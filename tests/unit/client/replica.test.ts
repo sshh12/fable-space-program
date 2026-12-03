@@ -563,4 +563,58 @@ describe('PredictingReplica alone: ahead of a twin island that is the server', (
     t.enter();
     t.expectTheServersIsland();
   });
+
+  it('STAND AT AN EARLIER TICK (a socket lost in a cruise): the ring is held while the link is down, the island goes back to the tick the server holds and is the island brought there directly; nothing is counted; without the hold the ring does not reach and nothing changes', () => {
+    // A craft that coasts alone: on rails, one state of the ring a frame, the frames of a cruise 20,000,000 ticks apart.
+    const body = s.system.body(bodyId);
+    const make = (): Island => {
+      const island = islandAt(s, bodyId);
+      island.add(orbiter(s.defs, 'alpha', 6, body.mu, body.radius + 400_000), { pilot: PILOT, attended: true });
+      island.refreshMargins();
+      return island;
+    };
+    const STEP = 20_000_000;
+    const FRAME = 1000 / 60;
+    const cruise = (hold: boolean): { replica: PredictingReplica; t0: number } => {
+      const server = make();
+      expect(server.mustIntegrate()).toBe(false);
+      const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 60, tailTicks: 360 });
+      replica.enter({ island: 1, islandId: 'i-1', epoch: 1, tick: server.tick }, server.encode());
+      let ms = 0;
+      for (let i = 1; i <= 90; i++) replica.advance(server.tick + i * STEP, (ms += FRAME));
+      // The link is lost: the picture stands for seven seconds (longer than the ring's span of time).
+      replica.holdRing = hold;
+      for (let i = 0; i < 420; i++) replica.advance(replica.island!.tick, (ms += FRAME));
+      return { replica, t0: server.tick };
+    };
+    const held = cruise(true);
+    const back = held.t0 + 60 * STEP + 12_345;
+    const before = { ...held.replica.stats };
+    expect(held.replica.standAt(back)).toBe(true);
+    expect(held.replica.island!.tick).toBe(back);
+    expect(held.replica.stats.rollbacks).toBe(before.rollbacks);
+    expect(held.replica.stats.corrections).toBe(before.corrections);
+    expect(held.replica.needsResync).toBeNull();
+    // The island brought to that tick directly.
+    const direct = make();
+    direct.advanceTo(back);
+    const a = held.replica.island!.stateOf('alpha')!;
+    const b = direct.stateOf('alpha')!;
+    const off = Math.hypot(a.r.x - b.r.x, a.r.y - b.r.y, a.r.z - b.r.z);
+    console.log(`stood back ${held.t0 + 90 * STEP - back} ticks along the rails: ${(off * 1000).toFixed(6)} mm from the island brought to the tick directly`);
+    expect(off).toBeLessThan(1e-3);
+    // It goes on from there, and the ticks after it are new again.
+    held.replica.holdRing = false;
+    held.replica.advance(back + 600, 1e6);
+    expect(held.replica.island!.tick).toBe(back + 600);
+    // Not after the tick it stands at, and not while it stands there.
+    expect(held.replica.standAt(back + 600)).toBe(false);
+    expect(held.replica.standAt(back + 10_000)).toBe(false);
+    // WITHOUT THE HOLD the states of before the loss have gone with their age: the ring does not reach, nothing changes, no island is asked for.
+    const lost = cruise(false);
+    const stood = lost.replica.island!.tick;
+    expect(lost.replica.standAt(lost.t0 + 60 * STEP + 12_345)).toBe(false);
+    expect(lost.replica.island!.tick).toBe(stood);
+    expect(lost.replica.needsResync).toBeNull();
+  });
 });

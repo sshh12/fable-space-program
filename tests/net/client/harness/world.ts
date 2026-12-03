@@ -20,7 +20,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type UniverseRules } from '@/core/contracts/net';
 import type { SimEvent, SimSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
-import { NetSession, type NetStats } from '@/client/net';
+import { NetSession, type NetSessionOptions, type NetStats } from '@/client/net';
 import { createLoopbackPair, injectTransport, ManualScheduler, roundTripProfile, type InjectedTransport, type InjectorProfile, type Transport } from '@/net';
 import { tickOfInstant } from '@/sim/clock';
 import { islandHash } from '@/sim/island';
@@ -110,6 +110,7 @@ export class Bot {
       rules: world.rules,
       random: seeded(hashOf(accountId)),
       countBytes: true,
+      ...world.botOptions(accountId),
     });
   }
 
@@ -227,6 +228,8 @@ export class World {
   readonly scheduler = new ManualScheduler(0);
   readonly server: InProcessServer;
   readonly bots: Bot[] = [];
+  /** Options a test gives the session of a bot it adds (its calibration score, its planning providers, the drain), by account. */
+  botOptions: (accountId: string) => Partial<Pick<NetSessionOptions, 'cpuScore' | 'planning' | 'drainUnderWatch' | 'renderRoot'>> = () => ({});
   private nextPumpAt = 0;
   private pumps = 0;
 

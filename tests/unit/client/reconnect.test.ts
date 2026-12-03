@@ -255,8 +255,11 @@ describe('reconnect and resume', () => {
     const serverClock = world.server.u.clockOf(world.server.u.pilots.get('ann')!.clockId!)!;
     const serverTick = world.server.u.tickOf(serverClock);
     const shown = bot.session.peek().time;
-    const backwards = Math.max(0, ...ticks.map((t, i) => (i > 0 ? ticks[i - 1]! - t : 0)));
-    const line = `at the loss the display stood at tick ${atLoss}; in the 6 s without a link it ran on by ${ranOn} ticks (at the cruise's rate it would be ${(6 * 1.2e9).toExponential(1)}); after the resume the server's clock holds at ${serverTick} (rate ${serverClock.rate}), ${serverTick - atLoss} ticks from the display's hold, and the display shows ${shown.myTick} at rate ${shown.rate}; the largest step backwards on screen ${backwards} ticks`;
+    const stepsBack = ticks.map((t, i) => (i > 0 ? ticks[i - 1]! - t : 0)).filter((d) => d > 0);
+    const cruise = bot.session.netStats().cruise;
+    // The craft as it is drawn against the directory's own vessel at the tick the display shows.
+    const drawn = bot.session.peek().vessels.find((v) => v.id === craft.vesselId)!;
+    const line = `at the loss the display stood at tick ${atLoss}; in the 6 s without a link it ran on by ${ranOn} ticks (at the cruise's rate it would be ${(6 * 1.2e9).toExponential(1)}); after the resume the server's clock holds at ${serverTick} (rate ${serverClock.rate}), ${serverTick - atLoss} ticks from the display's hold, and the display shows ${shown.myTick} at rate ${shown.rate}; steps backwards on screen: ${stepsBack.length} (${stepsBack.join(', ')} ticks); stood back ${cruise.stoodBack}, left ahead ${cruise.leftAheadTicks} ticks; corrections ${bot.session.correctionLog.map((c) => `${c.size.toExponential(2)} m at tick ${c.tick} (${c.causes.join('+')})`).join('; ') || 'none'}; islands entered ${bot.stats.enters}; the craft is drawn ${v3.len(drawn.r).toExponential(6)} m from its body's centre`;
     console.log(line);
     lostInCruise = { line, shown: shown.myTick, serverTick };
     expect(back, line).toBe(true);
@@ -265,19 +268,22 @@ describe('reconnect and resume', () => {
     // The server's clock was taken off the cruise (U16: "nothing runs on for years"), and stands at or before the tick the display held at.
     expect(serverClock.rate, line).toBeLessThanOrEqual(1);
     expect(serverTick, line).toBeLessThanOrEqual(atLoss + 1000);
-    expect(backwards, line).toBe(0);
+    // THE DISPLAY WENT BACK ONCE, to the tick the server holds its clock at, and nowhere else.
+    expect(stepsBack.length, line).toBe(1);
+    expect(cruise, line).toEqual({ stoodBack: 1, leftAheadTicks: 0 });
+    expect(bot.events.filter((e) => e.event.type === 'resynced').length, line).toBe(0);
+    // (The island of the resume is brought to the tick the display held at before the clock is stated: what it
+    // moves there, 3.5e11 m from the root body, is float noise and counted as the one correction of the test.)
+    expect(bot.stats.corrections.count, line).toBeLessThanOrEqual(1);
+    expect(bot.stats.corrections.maxSize, line).toBeLessThan(0.01);
     bot.session.dispose();
   }, 180_000);
 
-  // A MEASURED MISS OF THIS PACKAGE, kept as a failing case: the server holds the clock at the COMMITTED HEAD of
-  // the vessel (U16: "max(last stamped tick, committed head)"), which is a durable batch behind the tick the
-  // cruise's display had reached when the link went (6.0e8 ticks at 10,000,000x: half a second of cruise, 58
-  // days of the universe). The display holds there and does not go BACK to the server's tick: the session has
-  // no island at that tick to stand on (the vessel is the directory's in a cruise, no `islandEnter` comes with
-  // the resume), and a replica only moves forward. Until the clock has caught up or the next island arrives
-  // the time strip reads a tick the universe is not at. The cure is the replica's (a rails state taken back
-  // along its conic) and is not built.
-  it.fails('A SOCKET LOST AT 10,000,000x, THE MISS: after the resume the display stands at the tick the server holds its clock at', () => {
+  // THE ACCEPTANCE'S OWN WORDS ("the clock holds at the last stamped tick"): the server holds the clock at the
+  // COMMITTED HEAD of the vessel (U16: "max(last stamped tick, committed head)"), a durable batch behind the
+  // tick the cruise's display had reached when the link went (6.0e8 ticks at 10,000,000x: half a second of
+  // cruise, 58 days of the universe). The display goes back to it from the replica's ring (`NetSession.standBack`).
+  it('A SOCKET LOST AT 10,000,000x: after the resume the display stands at the tick the server holds its clock at', () => {
     expect(lostInCruise, 'the cruise test ran').not.toBeNull();
     expect(Math.abs(lostInCruise!.shown - lostInCruise!.serverTick), lostInCruise!.line).toBeLessThanOrEqual(120);
   });

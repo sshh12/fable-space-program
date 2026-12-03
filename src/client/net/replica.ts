@@ -172,6 +172,12 @@ export class PredictingReplica {
   needsResync: string | null = null;
   /** The replica never stands before this tick again (an own command the server applied later than the replica stood). */
   floorTick = 0;
+  /**
+   * While true no state of the ring is dropped for its age (`trim`): the session sets it while the link is
+   * lost in a cruise, where the picture stands and the server will state a clock that holds EARLIER than the
+   * tick displayed (`standAt` needs the state to go back to, however long the outage lasts).
+   */
+  holdRing = false;
   /** Departures of every advance since the last `takeDepartures` (a member that left for good, as it last was). */
   private departures: Departure[] = [];
   /** Events of the LIVE steps (first time through a tick) since the last `takeEvents`, with the tick they were produced in. */
@@ -587,6 +593,36 @@ export class PredictingReplica {
     this.mark(tick, 'left');
   }
 
+  /**
+   * THE PICTURE GOES BACK TO `tick` (a socket lost in a cruise: the server holds the pilot's clock at the
+   * committed head of the vessel, U16, which is a durable batch and a way of the wire BEFORE the tick the
+   * cruise's display had reached, and "the clock holds at the last stamped tick" is the acceptance). The
+   * newest state of the ring at or before `tick` is restored and brought to `tick` on its rails. It is no
+   * correction (nothing the server stated was wrong here: the display had run on a schedule the server took
+   * back), no rollback is counted, and the ticks after `tick` are new again when the clock comes to them.
+   * ONLY FOR AN ISLAND ON RAILS: the log of a cruise holds nothing after `tick` (the vessel is the
+   * directory's). False, and nothing changed, when the replica does not stand after `tick`, when it is being
+   * integrated, or when the ring does not reach back to `tick` (the caller says so: the display stays ahead).
+   */
+  standAt(tick: number): boolean {
+    const island = this.island;
+    if (!island || tick >= island.tick || island.mustIntegrate()) return false;
+    let at = -Infinity;
+    for (const t of this.ring.keys()) if (t <= tick && t > at) at = t;
+    if (at === -Infinity || !this.restore(tick)) return false;
+    this.run(tick, false);
+    this.frontier = this.island!.tick;
+    this.floorTick = Math.min(this.floorTick, this.island!.tick);
+    // (What had arrived for a tick from the restored state on is applied by this replay; what is older stays marked.)
+    if (this.dirty >= at) {
+      this.dirty = Infinity;
+      this.causes.clear();
+      this.wreck = new Set();
+    }
+    this.trim();
+    return this.island!.tick <= tick;
+  }
+
   /** The island's own answer to the command `id` when it executed it here: true, false, or null while it has not. */
   outcomeOf(id: string): boolean | null {
     return this.own.find((x) => x.id === id)?.ok ?? null;
@@ -902,7 +938,7 @@ export class PredictingReplica {
     // stays whatever its tick. (Found by the powered descent over the wire: an answer 899 ticks old, one way of
     // the wire at the rate of its coast, was "older than the ring" and the island was asked for again.)
     const spanMs = (span * 1000) / TICKS_PER_SECOND;
-    const young = (t: number): boolean => this.nowMs - (this.ringAt.get(t) ?? -Infinity) <= spanMs;
+    const young = (t: number): boolean => this.holdRing || this.nowMs - (this.ringAt.get(t) ?? -Infinity) <= spanMs;
     // (The newest entry at or before the horizon stays: a rails advance leaves the ring sparse, and that entry is the way back to every tick after it.)
     let keep = -Infinity;
     for (const t of this.ring.keys()) if (t <= oldest && t > keep) keep = t;
