@@ -258,5 +258,7 @@ describe('the vessel budget is a performance budget (7.2)', () => {
     expect(rg.u.islands.get(islandId)!.copies.has('late')).toBe(true);
     expect(rg.u.plan({ upMs: rg.time.upMs() }, (id) => rg.host.factsOf(id))[0]!.overBudget).toBe(true);
     void rulesWith;
-  });
+    // (Sixty-five real vessels in one island for up to a minute of flight: 20 to 30 s of a loaded machine, which was
+    // the runner's default limit; it timed out there in two builders' gates with nothing wrong.)
+  }, 180_000);
 });

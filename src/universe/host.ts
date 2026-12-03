@@ -2264,9 +2264,9 @@ export class UniverseHost {
    * callers allow for the relative motion of the tick difference. Two craft that had each burned and stopped
    * rested at two ticks and came inside the join distance unseen until one of them next looked (seen at 300 m/s
    * of closing: two islands at a gap of 570 m, the join distance 1,600 m, the armed margin 800 m). Its state at
-   * the tick is known: nothing must be integrated in the island, so its next move is a rails advance, which
-   * puts the member on THE CONIC THROUGH ITS CENTRE OF MASS AT THE TICK THE ISLAND STANDS AT (`Island.advanceTo`)
-   * and lands it on that conic's state. That state is given, exact.
+   * the tick is known: nothing acts on it (`Island.integrationCause` names no cause), so it is on THE CONIC
+   * THROUGH ITS CENTRE OF MASS AT THE TICK THE ISLAND STANDS AT, the one the island's next rails advance puts it
+   * on and lands it by (`Island.advanceTo`). That state is given, exact.
    */
   memberStateAt(h: HostedIsland, m: IslandMember, tick: number): { r: Vec3; v: Vec3; exact: boolean } {
     const island = h.island;
@@ -2286,8 +2286,9 @@ export class UniverseHost {
       const half = 0.5;
       return { r: at(ut), v: v3.scale(v3.sub(at(ut + half), at(ut - half)), 1 / (2 * half)), exact: true };
     }
-    // (A burning engine is the common reason a member is integrated, and is read off the vessel; anything else is the island's to say.)
-    if (!ruleOff('merge.restingState') && !anyEngineBurning(vessel) && !island.mustIntegrate()) {
+    // (Asked of the member alone, `Island.integrationCause`: one look at its own environment, whatever the island holds
+    // beside it. A burning engine is the common cause and is read off the vessel first.)
+    if (!ruleOff('merge.restingState') && !anyEngineBurning(vessel) && island.integrationCause(vessel.id) === null) {
       const com = vessel.mp.com;
       const arm = quat.rotate(vessel.q, com);
       const spin = quat.rotate(vessel.q, v3.cross(vessel.w, com));
