@@ -60,9 +60,11 @@ describe('the operator switch off: combined shape, host stack', () => {
     const list = (await packs.json()) as { v: number; mirrors: { id: string }[]; sets: Record<string, unknown> };
     expect(list.mirrors.length).toBeGreaterThanOrEqual(1);
     expect(typeof list.sets).toBe('object');
+    // (THE PLANNING ROUTE ANSWERS since builder 10's 3d88bdc7, and only a session that is online: without a token
+    // 401 and nothing computed. This line said 404, "no planning endpoint", from before the endpoint, and was red
+    // from that commit until builder 11 flew this suite again; tests/net/server/plan.test.ts has the endpoint.)
     const plan = await fetch(`${api}/api/plan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-    expect(plan.status).toBe(404);
-    expect(await plan.json()).toEqual({ error: 'This server has no planning endpoint' });
+    expect(plan.status).toBe(401);
 
     // THE CAP IN FORCE: two sessions stand, the third account is refused `full` and told when to ask again; one of the two reconnects freely.
     const defs = await loadLibrary();
