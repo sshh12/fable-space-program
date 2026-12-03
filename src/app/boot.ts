@@ -140,6 +140,8 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
     askEndpoints: settings.endpoints ?? !servedByDevServer(),
     bootPack: settings.bootPack,
     cache: settings.packCache,
+    // The menu path offers its key before the sky's faces are needed: the bridge holds them back until the game releases them.
+    holdBack: !direct,
     onBootPack: (received, total, done) => (done ? firstData?.done() : firstData?.progress(received, total)),
   });
   // (Awaited below the definitions; a failure of theirs must not leave this one unhandled.)

@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { BRIDGED, bridgeFileSets, fetchBootPack, findPackList, readEndpointDocument, resolveDelivery } from '@/app/delivery';
+import { BRIDGED, bridgeFileSets, fetchBootPack, findPackList, HELD_BACK, readEndpointDocument, resolveDelivery } from '@/app/delivery';
 
 const PAGE = 'http://page.test/';
 const DOC = { v: 1, build: 'b1', gate: ['ws://gate.test'], api: ['http://api-a.test', 'http://api-b.test'], pub: ['http://pub.test'], bootPack: { url: '/boot/x.pack', hash: '', bytes: 0 } };
@@ -136,6 +136,48 @@ describe('the page\'s one reader (request app-integration-26, item 1)', () => {
     const d = await resolveDelivery({ fetch: s.fetch, pageUrl: PAGE, sha256, log: (l) => lines.push(l), scope: { fetch: s.fetch }, reader: () => null });
     expect([d.kind, d.report().reader]).toEqual(['pack', 'own']);
     expect(lines.join(' ')).toContain('no reader worker on this page');
+    d.dispose();
+  });
+});
+
+describe('what the bridge holds back (the menu path)', () => {
+  const reader = (asked: string[]) => ({
+    manifest: () => Promise.resolve({} as never),
+    tile: () => Promise.resolve(null),
+    file: (set: string, rel: string) => (asked.push(`${set}/${rel}`), Promise.resolve(new Uint8Array(2))),
+    fileRange: () => Promise.resolve(new Uint8Array(0)),
+    sets: () => Promise.resolve(['sky']),
+    addBootPack: () => undefined,
+    stats: () => ({}) as never,
+  });
+  const routes = { 'http://page.test/endpoints.json': () => json({ ...DOC, bootPack: { url: '/boot/x.pack', hash: '', bytes: 0 } }), 'http://api-a.test/packs.json': () => json({ v: 1 }) };
+
+  it('answers the Milky Way\'s faces only after the page releases them, and everything else of the sky at once', async () => {
+    const asked: string[] = [];
+    const s = server(routes);
+    const scope = { fetch: s.fetch };
+    const d = await resolveDelivery({ fetch: s.fetch, pageUrl: PAGE, sha256, log: () => undefined, scope, bootPack: false, holdBack: true, reader: () => reader(asked) as never });
+    expect(HELD_BACK.some((r) => r.test('/sky/milkyway-px.rgb9e5'))).toBe(true);
+    expect(HELD_BACK.some((r) => r.test('/sky/stars.f32') || r.test('/sky/manifest.json') || r.test('/tiles/earth/globals/cloudCoverage.png'))).toBe(false);
+    let face: Response | null = null;
+    void scope.fetch('/sky/milkyway-px.rgb9e5').then((r) => (face = r));
+    expect((await scope.fetch('/sky/stars.f32')).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 5));
+    expect([face, asked]).toEqual([null, ['sky/stars.f32']]);
+    d.release();
+    await new Promise((r) => setTimeout(r, 5));
+    expect((face as Response | null)?.status).toBe(200);
+    expect(asked).toEqual(['sky/stars.f32', 'sky/milkyway-px.rgb9e5']);
+    d.dispose();
+  });
+
+  it('holds nothing back on a page that did not ask for it (the direct path waits for the sky\'s cube before its reveal)', async () => {
+    const asked: string[] = [];
+    const s = server(routes);
+    const scope = { fetch: s.fetch };
+    const d = await resolveDelivery({ fetch: s.fetch, pageUrl: PAGE, sha256, log: () => undefined, scope, bootPack: false, reader: () => reader(asked) as never });
+    expect((await scope.fetch('/sky/milkyway-px.rgb9e5')).status).toBe(200);
+    expect(asked).toEqual(['sky/milkyway-px.rgb9e5']);
     d.dispose();
   });
 });

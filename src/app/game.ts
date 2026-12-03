@@ -347,14 +347,19 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     pendingSession.follow({ stores: sim.stores, universe: sim.universe });
   }
   loading.update('sim', { detail: 'ground under the vehicle for the physics' });
-  // (Menu path: the home bodies' heights are asked for from here and wait for nobody: the first frame of the
-  // scene needs no height. A refusal is said; that body is then loaded by the flight that first names it.)
-  const held = deps.menu ? holdHomeHeights(terrain, homeBodies) : null;
-  homeHeights = held;
-  void held?.all.then(() => {
-    const why = held.failed();
-    if (why !== null) reportError(`terrain: ${why}`);
-  });
+  // (Menu path: the home bodies' heights wait for nobody and are asked for WHEN THE TITLE'S KEY IS OFFERED
+  // (`whileLoading`), not here: asked for at the authority's creation they crossed the link beside what the
+  // first frame and the key wait for - 92 MB of the 165 MB before the first frame of run c8.)
+  const startHomeHeights = (): void => {
+    if (!deps.menu || homeHeights) return;
+    const held = holdHomeHeights(terrain, homeBodies);
+    homeHeights = held;
+    // A refusal is said; that body is then loaded by the flight that first names it.
+    void held.all.then(() => {
+      const why = held.failed();
+      if (why !== null) reportError(`terrain: ${why}`);
+    });
+  };
   const simReady = sim.ready.then(() => {
     loading.finish('sim', { detail: 'ready' });
     // A start that is not on a pad is headed by its craft, as the snapshot names it (`peek` drains no event).
@@ -507,15 +512,19 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     if (ballast) await renderer.addFeature(ballast.feature);
     pipelinesPhase = 'shader modules compiled';
   })();
-  loading.begin('audio');
   loading.watch('audio', () => {
     const p = audio.probe();
     return { detail: 'sound assets decoded', done: p.assetsLoaded, total: p.assetsTotal };
   });
-  const audioInit = audio.init(defs, '/assets/audio').then(() => loading.finish('audio'));
-  // The direct path waits for the sound before its first frame (the reveal is the start of a flight). On the menu
-  // path the title's picture needs none of it: the first frames are drawn while the sound still decodes, and
-  // Play opens when it is in (`viewPending` names it until then).
+  // The direct path asks for the sound at once and waits for it before its first frame (the reveal is the start
+  // of a flight). On the menu path the title's picture needs none of it: it is asked for WHEN THE FEATURES HAVE
+  // STARTED (its 11 MB do not cross the link beside what the first frame waits for), the first frames are drawn
+  // while it decodes, and Play opens when it is in (`viewPending` names it until then).
+  const startAudio = (): Promise<void> => {
+    loading.begin('audio');
+    return audio.init(defs, '/assets/audio').then(() => loading.finish('audio'));
+  };
+  const audioInit = deps.menu ? featureInit.then(startAudio) : startAudio();
   if (deps.menu) {
     audioInit.catch((e: unknown) => {
       // The game is silent then, and says so in the errors; the title does not wait for a sound that will not come.
@@ -761,6 +770,12 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       targetEv100: e.targetEv100,
       settledFrames: settled,
     });
+    // THE KEY IS OFFERED: what waited behind it has the link now, in the order of who needs it first - the
+    // home bodies' heights (the turntable's craft, a launch), then what the page held back (the Milky Way's
+    // faces: delivery.ts `release`), then the calibration's data (`firstCalibration`, from the next frame).
+    startHomeHeights();
+    const held = homeHeights as HomeHeights | null;
+    void (held ? held.first : Promise.resolve()).then(() => deps.delivery.release());
   };
 
   const hudObstacles = (): { x: number; y: number; width: number; height: number }[] => {
@@ -938,7 +953,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   const firstCalibration = (g: AppGraphics, m: MenuHost): void => {
     const c = g.calibration;
     if (!settings.firstCalibration || !c.firstRunDue()) return;
-    if (!calibrationWarmed) {
+    // (Its data after the sites' body's heights: a craft on the turntable is wanted before a check is.)
+    if (!calibrationWarmed && (homeHeights?.ready() ?? true)) {
       calibrationWarmed = true;
       c.runner.warm().catch((e: unknown) => reportError(`calibration: its data could not be read: ${e instanceof Error ? e.message : String(e)}`));
     }
