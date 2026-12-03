@@ -6,6 +6,19 @@ then `git log --oneline -- <owned paths>`.
 
 ## 00. BUILDER 2's RUNNING STATE (the newest line is the truth; times UTC, 2026-12-03)
 
+- **11:15: tests/browser/integration FUNCTIONAL, HALF B, ON THE LIVE 32: 34 tests, 33 passed, 1 FAILED, THE
+  KNOWN ONE; 59 skipped by `curve-ab.spec.ts` itself** (`func-B.log`; contact, curve-ab, exact, exposure, lab,
+  menu-core, presentable, shadows, water `--project=functional`; pages of 3ff04113, 30.3 min; NOT SERVED
+  (uncommitted): three untracked files of labs/net, another builder's). GREEN: contact 3, exact 2, exposure
+  7, lab 4, menu-core 3, presentable 1, water 7, shadows 6 of 7. THE ONE RED: `shadows.spec.ts:50` (c) the
+  lunar terminator from 20,000 km, line 124 "shadows only darken": 12,257 of 103,919 lit pixels (11.8 %)
+  brighter with the terrain's shadows (allowed 0.2 %); 393 pixels in a terrain shadow; the 5,000 km twin
+  green with 0 brighter. THE SAME NUMBERS TO THE PIXEL as the session switch's reviewer found on THREE-BODY
+  pages (ff0e8247: 12,257 of 103,919): on the lead's list (two states by load), not the library's.
+  THE WHOLE FUNCTIONAL SUITE ON THE LIVE 32, both halves: 58 tests, 52 passed, 6 failed: the five known ones
+  (clouds (b), multi-pad, terrain (d) and (e), shadows (c)) and the `canopy` case's one-load state (request
+  bodies-activation-5; green twice by itself). NEXT: the integrated budget with `BUDGET_COMPARE=1`.
+
 - **10:40: THE `canopy` CASE OF THE ORIGIN SUITE DID NOT REPEAT: A ONE-LOAD STATE** (`origin-canopy.log`,
   pages of 5116dc5e, the case by itself twice: 2 passed, 5.7 min; the first `picture: 0 pixels differ`, the
   second `10 pixels differ, by up to 1 level(s)` inside its line). In half A its own control of three runs
