@@ -50,9 +50,12 @@ function ignoredDataDirs() {
 }
 
 if (!fs.existsSync(path.join(tree, 'package.json'))) {
-  // Older exports go first (best effort: a file another process holds stays, and is harmless).
+  // Exports older than twelve hours go first (best effort: a file another process holds stays, and is
+  // harmless). A younger export may be the tree a job of another builder is running in: never touched
+  // (request home-by-role-8: the first form kept the two newest and deleted the rest under running jobs).
   if (fs.existsSync(base)) {
-    const old = fs.readdirSync(base).map((n) => ({ n, t: fs.statSync(path.join(base, n)).mtimeMs })).sort((a, b) => b.t - a.t).slice(2);
+    const cutoff = Date.now() - 12 * 3600 * 1000;
+    const old = fs.readdirSync(base).map((n) => ({ n, t: fs.statSync(path.join(base, n)).mtimeMs })).filter((e) => e.t < cutoff);
     for (const { n } of old) {
       try {
         for (const d of ignoredDataDirs()) fs.rmSync(path.join(base, n, 'tree', 'data', d), { force: true, recursive: false });
