@@ -13,10 +13,11 @@
  *    the axis, is captured, hard-docks, undocks again and backs away. Counted from the events the snapshots
  *    showed; what the instrument read at the capture is held against the envelope.
  *
- * THE TARGET is a light one (a type C port on an avionics ring, 750 kg): the ferry is the dock's base and keeps
- * its vessel id. `DOCK_TARGET=station` flies the same against the fleet's station core (15 t, heavier than the
- * ferry: the ferry's vessel is absorbed at the hard dock), which a session does not follow yet (request
- * universe-directory-28: the directory's row of an absorbed vessel).
+ * THE TARGET of the instrument's and the commands' cases is a light one (a type C port on an avionics ring, 750
+ * kg: the ferry is the dock's base and keeps its vessel id); `DOCK_TARGET=station` runs them against the
+ * fleet's station core. THE PILOT'S FLIGHT is flown against both, each its own case: at the station (15 t,
+ * heavier than the ferry) the ferry's vessel is absorbed at the hard dock, the session seats the pilot on the
+ * assembly, and at the undock she leaves in her ferry (requests universe-directory-28 and contact-docking-2).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
@@ -167,14 +168,27 @@ describe('the session\'s share of docking: the instrument and the commands', () 
   });
 });
 
-describe('the docking pilot', () => {
-  it('a ferry that starts docked undocks, backs away, aligns and rolls to a step, comes back, is captured, hard-docks, undocks and backs away: through the snapshot, the levers and the commands alone', async () => {
+/**
+ * THE FLIGHT, against both targets (each its own case):
+ *  - 'buoy' (an avionics ring of 750 kg): the ferry is the dock's base and keeps its vessel object and id;
+ *  - 'station' (the fleet's Atoll core, 15 t): THE FERRY IS THE ABSORBED ONE. At the hard dock the pilot's vessel
+ *    is the assembly (the session follows the `docked` event the host has followed: request universe-directory-28)
+ *    and she flies it from her own port; at the undock she leaves IN HER FERRY (the island seats the pilot at
+ *    the helm in the piece that holds the part she flies from: request contact-docking-2), a vessel of the
+ *    ferry's own id again, and the station is a vessel of its own id again, held as a target.
+ */
+describe.each(['buoy', 'station'] as const)('the docking pilot at a %s', (target) => {
+  it('a ferry that starts docked undocks, backs away, aligns and rolls to a step, comes back, is captured, hard-docks, undocks and leaves by the target card: through the snapshot, the levers and the commands alone', async () => {
+    const { lib, scenario } = tandemLibrary(await loadLibrary(), target);
     const sim = await makeSim(lib, scenario, flatTerrain(lib));
     const start = sim.peek();
     const own = keyOf(active(start), FERRY_PORT);
+    const theirs = keyOf(active(start), STATION_PORT);
     const pilot = createDockingPilot(lib, scenario, { ownPort: own });
     const events: SimEvent[] = [];
     const phases: string[] = [];
+    /** The pilot's vessel, by id, at every change of it (as the snapshots name it). */
+    const flown: string[] = [];
     let rollAtDeparture: number | null = null;
     let most = { closing: 0, range: 0 };
     const t0 = start.simUt;
@@ -183,6 +197,9 @@ describe('the docking pilot', () => {
     for (; ticks < 9000 && !pilot.done && pilot.failure === null; ticks++) {
       const s = sim.snapshot();
       for (const e of s.events) if (e.type !== 'rcsPulse') events.push(e);
+      // (Never a frame without a vessel of hers: the session seats her on the assembly in the advance of the dock.)
+      expect(s.activeVesselId, `control tick ${ticks}`).not.toBeNull();
+      if (flown[flown.length - 1] !== s.activeVesselId) flown.push(s.activeVesselId!);
       sim.setControls(pilot.update(s, sim.commands, 4 / 120));
       if (phases[phases.length - 1] !== pilot.phase) phases.push(pilot.phase);
       const d = s.readouts.docking;
@@ -195,7 +212,7 @@ describe('the docking pilot', () => {
     const took = end.simUt - t0;
     const r = pilot.report;
     console.log(
-      `the docking pilot (${TARGET}): ${pilot.failure ?? 'done'} in ${took.toFixed(1)} s; phases ${phases.join(' > ')}; events ${events.map((e) => `${e.type}@${(e.ut - t0).toFixed(1)}`).join(', ')}; ` +
+      `the docking pilot (${target}): ${pilot.failure ?? 'done'} in ${took.toFixed(1)} s; phases ${phases.join(' > ')}; events ${events.map((e) => `${e.type}@${(e.ut - t0).toFixed(1)}`).join(', ')}; the pilot's vessel ${flown.join(' > ')}; ` +
         `at the capture: gap ${r.atCapture?.axial.toFixed(3)} m, lateral ${r.atCapture?.lateral.toFixed(3)} m, misalignment ${r.atCapture?.angleDeg.toFixed(2)} deg, roll ${r.atCapture?.rollDeg.toFixed(2)} deg, closing ${r.atCapture?.closing.toFixed(3)} m/s, lateral speed ${r.atCapture?.lateralSpeed.toFixed(3)} m/s, rate ${r.atCapture?.rateDegPerS.toFixed(3)} deg/s; ` +
         `the roll at the departure ${rollAtDeparture?.toFixed(1)} deg; the farthest ${most.range.toFixed(1)} m, the fastest ${most.closing.toFixed(2)} m/s; RCS propellant used ${(100 * r.propellantUsed).toFixed(2)} %`,
     );
@@ -203,7 +220,25 @@ describe('the docking pilot', () => {
     expect(pilot.done).toBe(true);
     expect(phases).toEqual(['depart', 'align', 'approach', 'capture', 'docked', 'leave']);
     // What happened, by the events: one undock, one capture (told to both craft), one hard dock, one undock; nothing lost, nothing broken.
-    expect(events.map((e) => e.type)).toEqual(['undocked', 'dockCapture', 'dockCapture', 'docked', 'undocked']);
+    // Against the station the pilot's vessel is another twice, said after the event that made it so: the assembly at the dock, her ferry at the undock.
+    // (The pilot's vessel by id: the mated pair the scenario starts with, her ferry after the first undock, the assembly of the dock, her ferry.)
+    const ferry = flown[1]!;
+    expect(flown).toHaveLength(4);
+    expect(flown[3]).toBe(ferry);
+    if (target === 'buoy') {
+      // The ferry is the base: one vessel object throughout (its id the assembly's while docked), and no change of the pilot's vessel is told.
+      expect(events.map((e) => e.type)).toEqual(['undocked', 'dockCapture', 'dockCapture', 'docked', 'undocked']);
+    } else {
+      expect(events.map((e) => e.type)).toEqual(['undocked', 'dockCapture', 'dockCapture', 'docked', 'activeVesselChanged', 'undocked', 'activeVesselChanged']);
+      const changes = events.filter((e): e is Extract<SimEvent, { type: 'activeVesselChanged' }> => e.type === 'activeVesselChanged');
+      const dock = events.find((e): e is Extract<SimEvent, { type: 'docked' }> => e.type === 'docked')!;
+      // THE FERRY WAS THE ABSORBED ONE, and she is aboard the assembly from the advance of the dock ...
+      expect(dock.absorbedVesselId).toBe(ferry);
+      expect(changes[0]).toMatchObject({ previousVesselId: ferry, vesselId: dock.vesselId });
+      // ... and IN HER FERRY again from the advance of the undock: a vessel of the ferry's own id, with her capsule.
+      expect(changes[1]).toMatchObject({ previousVesselId: dock.vesselId, vesselId: ferry });
+      expect(flown[2]).toBe(dock.vesselId);
+    }
     expect(r).toMatchObject({ undocks: 2, captures: 1, docks: 1, lost: [], approaches: 1 });
     // It had to roll: the mated pair starts 60 degrees from a step of the type C port's 120, and the envelope allows 6.
     expect(Math.abs(rollAtDeparture!)).toBeGreaterThan(40);
@@ -230,19 +265,33 @@ describe('the docking pilot', () => {
     expect(end.vessels).toHaveLength(2);
     const a = active(end);
     const b = other(end);
+    expect(a.id).toBe(ferry);
     expect(a.parts.some((p) => p.instanceId === 'capsule')).toBe(true);
+    expect(a.helm.controlPart).toBe(own);
+    // THE ROSTER NAMES EACH VESSEL ONCE (the object a dock emptied is gone from it), and the vessel she left has nobody at its helm.
     const roster = (sim as unknown as { roster: Vessel[] }).roster;
-    const va = roster.find((x) => x.id === a.id && x.parts.length > 0)!;
-    const vb = roster.find((x) => x.id === b.id && x.parts.length > 0)!;
+    expect(roster.map((x) => x.id).sort()).toEqual([a.id, b.id].sort());
+    expect(roster.every((x) => x.parts.length > 0)).toBe(true);
+    expect(b.parts.some((p) => p.instanceId === 'capsule')).toBe(false);
+    const va = roster.find((x) => x.id === a.id)!;
+    const vb = roster.find((x) => x.id === b.id)!;
     const pa = portsOf(va).find((p) => va.parts[p.part]!.instanceId === FERRY_PORT)!;
     const pb = portsOf(vb).find((p) => vb.parts[p.part]!.instanceId === STATION_PORT)!;
     const gap = measurePorts(vb, portFrame(vb.parts[pb.part]!, pb.def), va, portFrame(va.parts[pa.part]!, pa.def), 0);
-    expect(gap.axial).toBeGreaterThan(1.5);
-    // (Not closing again. The light target leaves at the port's spring impulse over its own mass, 0.8 m/s: the ferry's
-    // back-off is against its own motion, a few centimetres a second.)
+    // SHE LEFT BY THE TARGET CARD: out to the stand-off along the port's axis (8 m, within a metre), not closing.
+    expect(gap.axial).toBeGreaterThan(7);
     expect(gap.closing).toBeLessThan(0.05);
     expect(['ready', 'cooldown']).toContain(portOf(a, FERRY_PORT).state);
     expect(portOf(a, FERRY_PORT).peer).toBeNull();
+    // THE VESSEL SHE LEFT IS HELD AS A TARGET, by the port she left, for as long as she keeps it (two more seconds of frames).
+    const held = { kind: 'port', vesselId: b.id, portId: theirs };
+    expect(end.readouts.target?.ref).toEqual(held);
+    for (let k = 0; k < 60; k++) {
+      for (let i = 0; i < 4; i++) sim.step();
+      const s = sim.snapshot();
+      expect(s.readouts.target?.ref, `control tick ${k} after`).toEqual(held);
+      expect(s.activeVesselId).toBe(ferry);
+    }
     // The whole flight is a few minutes and a per cent or two of the thrusters' propellant.
     expect(took).toBeLessThan(300);
     expect(r.propellantUsed).toBeGreaterThan(0);

@@ -17,7 +17,9 @@
  *             the distance down to the middle of the envelope's band; inside the last metres the craft goes
  *             on only while the instrument's flags are green, and backs off to the stand-off when they are not
  *   capture   the latches have it (the instrument's phase is 'soft'): levers neutral, the SAS let go
- *   docked    the phase is 'hard'. After `stay` seconds: undock, back away, stop: done.
+ *   docked    the phase is 'hard'. After `stay` seconds: undock.
+ *   leave     the port it left is targeted on the vessel that has it again; back out along the axis to the
+ *             stand-off by the target card, braking only a motion toward the port: done.
  * A capture that is missed or lost (the `captureLost` event names why) sends it back to the stand-off for
  * another approach, up to `attempts` times.
  *
@@ -84,9 +86,6 @@ const NEAR = 2.5;
 const ROLL_GAIN = 0.4;
 const ROLL_RATE_MAX = 4 * DEG;
 const ROLL_LEVER_FULL = 2 * DEG;
-/** Leaving a port: seconds of full thrust back, and seconds of drift before the same thrust forward. */
-const LEAVE_BURN = 2;
-const LEAVE_DRIFT = 15;
 
 class Pilot extends PilotCore implements DockingPilot {
   readonly report: DockingReport = { undocks: 0, captures: 0, docks: 0, lost: [], approaches: 0, atCapture: null, propellantUsed: 0 };
@@ -355,18 +354,28 @@ class Pilot extends PilotCore implements DockingPilot {
   }
 
   /**
-   * Away from the port it has just left, by the clock: the thrusters push back along the port's axis for
-   * `LEAVE_BURN` seconds, the craft drifts, and the same push forward stops it (some metres off: beyond the
-   * distance at which the two ports forget each other). Flown without the target card: the port it left is a
-   * part of another vessel again from this tick, and the pilot needs nothing of it to back away.
+   * Away from the port it has just left, BY THE TARGET CARD: the port it left is a part of another vessel again
+   * from the tick of the undock (the vessel it was docked to, under its own id again), which is targeted as it
+   * was before the dock. The craft holds its axis on that port and backs out along it until the card's range
+   * along the axis is the stand-off, pushing away while it is short of it and braking only a motion TOWARD the
+   * port (a light target that the port's spring sent off is not followed): done when it is that far and not
+   * closing.
    */
   private leave(): void {
-    this.ensureSas('stability');
-    const t = this.phaseTime;
-    const push = t < LEAVE_BURN ? -1 : t >= LEAVE_BURN + LEAVE_DRIFT && t < 2 * LEAVE_BURN + LEAVE_DRIFT ? 1 : 0;
-    this.out.translate = v3.scale(this.axis, push);
-    if (t >= 2 * LEAVE_BURN + LEAVE_DRIFT) {
-      this.note('clear of the port');
+    if (!this.acquire()) return;
+    const rel = this.relative();
+    // (The first snapshots after the undock show the target card only once the port is selected on its vessel.)
+    if (!rel) return;
+    this.ensureSas('portAlign');
+    const short = this.standoff - rel.axial;
+    // The craft's velocity toward the port along its axis, by the card (positive: closing).
+    const closing = v3.dot(rel.u, this.axis);
+    const want = short > 0.3 ? -clamp(0.15 * short, 0.08, 0.4) : Math.min(closing, 0);
+    const error = want - closing;
+    this.out.translate = v3.scale(this.axis, Math.abs(error) < LEVER_DEADBAND ? 0 : clamp(error / LEVER_FULL, -1, 1));
+    if (short <= 1 && closing <= 0.03) {
+      this.out.translate = v3.zero();
+      this.note(`clear of the port: ${rel.axial.toFixed(1)} m off it by the target card, ${(-closing).toFixed(2)} m/s away from it`);
       this.done = true;
     }
   }

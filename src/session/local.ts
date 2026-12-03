@@ -1059,21 +1059,84 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     }
   }
 
+  /**
+   * TWO VESSELS OF THE SESSION DOCKED HARD (request universe-directory-28: the host has made the directory's rows
+   * follow before it tells the event; the session's half, written and flown by the universe's builder F13 and
+   * made this package's by the lead's word). The island merged the absorbed vessel into the other and emptied
+   * its object, which is no member, no far object and no departed vessel: it leaves the roster here (a craft
+   * that undocks alone later is a vessel of the same id, and the roster names it once). WHEN THE ABSORBED VESSEL
+   * WAS THE PILOT'S OWN she is aboard the merged one (the island moved her seat, the directory her session): it
+   * is the session's active vessel from here, the view follows it, and the plan of the vessel that is no more is
+   * dropped. Returns the change of the pilot's vessel when there was one (it is told after the `docked` event).
+   */
+  private docked(e: Extract<SimEvent, { type: 'docked' }>): { vesselId: string; previousVesselId: string } | null {
+    const merged = this.universeHost.vesselOf(e.vesselId)?.vessel ?? null;
+    const absorbed = this.roster.find((v) => v !== merged && v.id === e.absorbedVesselId && v.parts.length === 0) ?? null;
+    if (absorbed === null) return null;
+    this.roster = this.roster.filter((v) => v !== absorbed);
+    this.gone.delete(absorbed);
+    if (merged !== null && !this.roster.includes(merged)) this.roster.push(merged);
+    this.plan.stageInfoDirty = true;
+    this.touch();
+    if (absorbed !== this.active || merged === null) return null;
+    return this.sitIn(merged, absorbed.id);
+  }
+
+  /**
+   * A VESSEL OF THE SESSION UNDOCKED INTO TWO. The island seats the pilot at the helm in the piece that holds the
+   * part she flies from (`Island.seatOf`: a pilot stays with her craft, request contact-docking-2); when that
+   * piece is not the vessel object the session has as hers (the assembly's object goes with its first part: a
+   * station her ferry was docked to), the session's active vessel is the piece she is in. Returns the change.
+   */
+  private undocked(islandId: string, e: Extract<SimEvent, { type: 'undocked' }>): { vesselId: string; previousVesselId: string } | null {
+    const was = this.active;
+    const island = this.universeHost.islands.get(islandId)?.island ?? null;
+    if (was === null || island === null || this.noSeat || this.left) return null;
+    const seat = island.seatOf(PILOT_ACCOUNT);
+    if (!seat || seat.vesselId === was.id) return null;
+    const hers = this.universeHost.vesselOf(seat.vesselId)?.vessel ?? null;
+    if (hers === null || hers === was) return null;
+    if (!this.roster.includes(hers)) this.roster.push(hers);
+    // (The vessel she was in is the one that undocked, by the id the snapshots knew it by: the object she left has the id of its own piece now.)
+    return this.sitIn(hers, e.vesselId);
+  }
+
+  /** The pilot's vessel is another object now, and she is aboard it already (a dock, an undock): the session's active vessel, the view, the plan, the clock's limits. */
+  private sitIn(vessel: Vessel, previousVesselId: string): { vesselId: string; previousVesselId: string } {
+    this.active = vessel;
+    this.follow();
+    if (this.view.follow()) this.touch();
+    this.plan.clear();
+    this.warpStamp = -1;
+    this.mustStamp = -1;
+    this.touch();
+    return { vesselId: vessel.id, previousVesselId };
+  }
+
   /** Events of an island's advance or of the objects outside the islands, as the session keeps them: the view's queue, the plan, the objectives. */
   private heard(islandId: string | null, bodyId: string, events: readonly SimEvent[]): void {
     // (A craft that stood on its pad has its clamps released: the tick it lifted off at, for its ship record.)
     if (this.padded > 0) for (const e of events) if (e.type === 'clampsReleased') this.liftedOff(e.vesselId, nearestTick(e.ut));
-    for (const e of events) {
-      if (e.type === 'docked') this.absorbed.add(e.absorbedVesselId);
-      else if (e.type === 'undocked') for (const id of e.newVesselIds) this.absorbed.delete(id);
-    }
     if (islandId === null) {
       for (const e of events) this.view.push(e);
       return;
     }
+    // (A hard dock and an undock: the roster and the pilot's vessel follow before the view is told anything of this
+    // advance; that the pilot's vessel is another now is said after the event that made it so.)
+    let taken: { vesselId: string; previousVesselId: string } | null = null;
+    for (const e of events) {
+      if (e.type === 'docked') {
+        this.absorbed.add(e.absorbedVesselId);
+        taken = this.docked(e) ?? taken;
+      } else if (e.type === 'undocked') {
+        for (const id of e.newVesselIds) this.absorbed.delete(id);
+        taken = this.undocked(islandId, e) ?? taken;
+      }
+    }
     const mine = this.hosted !== null && islandId === this.hosted.id;
     // (The positions of an island's events are in that island's frame: the view is told whose they are.)
     this.view.pushAll(events, bodyId, mine ? undefined : this.universeHost.islands.get(islandId)?.island);
+    if (taken !== null) this.view.push({ type: 'activeVesselChanged', ut: this.ut, vesselId: taken.vesselId, previousVesselId: taken.previousVesselId });
     if (mine) for (const ev of events) this.plan.noteEvent(ev);
     // The objectives are those of the pilot's craft: the observer keeps the events of that craft's vessel and no other's.
     if (this.mission !== null) this.mission.heard(events);
