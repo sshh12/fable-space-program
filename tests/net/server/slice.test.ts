@@ -30,7 +30,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ControlInputs, Pilot, PlayerCommands } from '@/core/contracts/controls';
 import { TICKS_PER_SECOND, type WireControls } from '@/core/contracts/net';
-import type { SimSnapshot } from '@/core/contracts/sim';
+import { CONTROL_TICK_STEPS, type SimSnapshot } from '@/core/contracts/sim';
 import { hashLibrary } from '@/core/defs/hash';
 import { createAscentPilot } from '@/pilot/generic/ascent';
 import { runHeadless } from '@/pilot/runner';
@@ -182,15 +182,23 @@ describe('the vertical slice: combined shape, host stack', () => {
       else client.command(tick, i.command);
       sent++;
     };
-    /** EVERY INPUT SAMPLE THE CLIENT SENT IS ACKNOWLEDGED (applied as stamped, or late with its tick), within the batch interval and a little. */
+    /**
+     * EVERY INPUT SAMPLE THE CLIENT SENT IS ACKNOWLEDGED, within the batch interval and a little: by an `inputAck`
+     * (applied as stamped, or late with its tick), or BY THE RESUME'S `lastInputSeq` (`queuedAtFreeze`: a sample the
+     * island held in its lever queue for a stamp it had not reached when the drain froze it; the process was gone
+     * before any `inputAck` of it, the welcome's number is its acknowledgement, and the restored island applies it
+     * at its stamp).
+     */
     /** Samples that were on their way when the process stopped (sent, never held by the server): sent again after the resume under new numbers. */
     let lostInFlight = 0;
+    /** Samples the resume acknowledged and no `inputAck` had: each with its stamp, for the record. */
+    const queuedAtFreeze: { seq: number; stamp: number }[] = [];
     /** The script entry of each lever sample, by the client's number of it. */
     const entryOf = new Map<number, number>();
     const allAcknowledged = async (when: string): Promise<void> => {
-      await until(`every input acknowledged ${when} (${client.ackedInputs} of ${sentInputs})`, () => client.ackedInputs + lostInFlight >= sentInputs, 3_000, 20).catch(() => undefined);
+      await until(`every input acknowledged ${when} (${client.ackedInputs} of ${sentInputs})`, () => client.ackedInputs + lostInFlight + queuedAtFreeze.length >= sentInputs, 3_000, 20).catch(() => undefined);
       const o = await ops();
-      expect(client.ackedInputs + lostInFlight, `the acknowledgements ${when}: ${JSON.stringify({ acked: client.ackedInputs, lostInFlight, sentInputs, gateway: o.gateway?.inputs, shard: o.shard?.inputs })}`).toBeGreaterThanOrEqual(sentInputs);
+      expect(client.ackedInputs + lostInFlight + queuedAtFreeze.length, `the acknowledgements ${when}: ${JSON.stringify({ acked: client.ackedInputs, lostInFlight, queuedAtFreeze: queuedAtFreeze.length, sentInputs, gateway: o.gateway?.inputs, shard: o.shard?.inputs })}`).toBeGreaterThanOrEqual(sentInputs);
     };
     const play = (untilOffset: number): boolean => {
       const now = client.online ? client.tickNow() : null;
@@ -262,6 +270,18 @@ describe('the vertical slice: combined shape, host stack', () => {
         lostInFlight += inputsBefore - durable;
         next = entryOf.get(durable + 1)!;
       }
+      // WHAT THE RESUME'S NUMBER ACKNOWLEDGES AND NO `inputAck` DID (the run of 2026-12-03 17:25Z on f1f30f12, the
+      // first with the player that plays on until the process is gone: seven samples, and the flight whole with no
+      // sample late): the player keeps the island's lever queue `LEAD_TICKS` deep, so the samples stamped past the
+      // tick the island froze at are held durable, queued, and not yet applied; an `inputAck` is told when a sample
+      // is applied and rides with the next frame (a control tick at most), so one applied in the last two control
+      // ticks before the freeze may be untold as well. A sample stamped EARLIER than that and never acknowledged
+      // is a real miss, and this line is red.
+      for (let seq = 1; seq <= durable; seq++) {
+        if (client.answeredSeqs.has(seq)) continue;
+        queuedAtFreeze.push({ seq, stamp: stamps.get(seq)! });
+        expect(stamps.get(seq)!, `sample ${seq}, acknowledged by the resume alone, was stamped ${held.tick - stamps.get(seq)!} ticks before the tick the island froze at`).toBeGreaterThan(held.tick - 2 * CONTROL_TICK_STEPS);
+      }
       void lastControls;
       await until('the pilot connected again in the universe', async () => mine(await ops()).pilots[0]!.connected, 5_000, 100);
       return { label, stopMs: stopped.ms, startMs: started.ms, downMs, freezeMs: drain.freezeMs, flushMs: drain.flushMs, restoreMs: after.ready!.restoreMs, outageMs: after.ready!.outageMs, resumeMs, islandTick: held.tick, islandHash: held.hash, connectionsAfter: after.connections };
@@ -319,7 +339,7 @@ describe('the vertical slice: combined shape, host stack', () => {
       });
       const membersOf = (o: Ops): unknown => o.islands?.map((i) => ({ islandId: i.islandId, atS: offsetS(i.tick), members: i.members, held: i.held, behind: i.behind }));
       fs.mkdirSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence'), { recursive: true });
-      fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice-record.json'), `${JSON.stringify({ commit: servedCommit(), startTick, restart: report.restartInAscent, lateInputs: client.lateInputs, late: client.lateSamples.map((l) => ({ seq: l.seq, stampAtS: stamps.has(l.seq) ? offsetS(stamps.get(l.seq)!) : null, appliedAtS: offsetS(l.appliedTick), lateTicks: stamps.has(l.seq) ? l.appliedTick - stamps.get(l.seq)! : null })), droppedInputs: client.droppedInputs, islands: { beforeTheDrain: membersOf(midFlight), steppingAgain: membersOf(stepping), now: membersOf(flown) }, record }, null, 1)}\n`);
+      fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice-record.json'), `${JSON.stringify({ commit: servedCommit(), startTick, restart: report.restartInAscent, lateInputs: client.lateInputs, late: client.lateSamples.map((l) => ({ seq: l.seq, stampAtS: stamps.has(l.seq) ? offsetS(stamps.get(l.seq)!) : null, appliedAtS: offsetS(l.appliedTick), lateTicks: stamps.has(l.seq) ? l.appliedTick - stamps.get(l.seq)! : null })), droppedInputs: client.droppedInputs, lostInFlight, queuedAtFreeze: queuedAtFreeze.map((q) => ({ seq: q.seq, stampAtS: offsetS(q.stamp) })), islands: { beforeTheDrain: membersOf(midFlight), steppingAgain: membersOf(stepping), now: membersOf(flown) }, record }, null, 1)}\n`);
     }
     expect(mine(flown).members).toContain(vesselId);
     // (A joint that broke is a flight that came apart, whether or not its pieces met: until contact between
