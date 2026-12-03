@@ -21,7 +21,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertDiscreteGpu, expect, test, withGpuLock } from '../harness';
+import { assertDiscreteGpu, expect, openPage, test, withGpuLock } from '../harness';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 test.setTimeout(20 * 60_000);
@@ -55,9 +55,7 @@ test('the vehicle feature frame by frame from the pad into the pitch programme, 
   await withGpuLock(async () => {
     const load = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'dev', 'heavy.mjs'), '--status'], { encoding: 'utf8', timeout: 30_000 });
     const machine = `${load.stdout ?? ''}`.trim().replace(/\s+/g, ' ');
-    await page.goto('/?scenario=lunar-direct&governor=off&mute=1&capturepill=0');
-    await page.waitForFunction(() => window.__test !== undefined && window.__test.ready !== undefined, undefined, { timeout: 240_000 });
-    await page.evaluate(() => window.__test!.ready);
+    await openPage(page, '/?scenario=lunar-direct&governor=off&mute=1&capturepill=0', { timeoutMs: 240_000 });
     await assertDiscreteGpu(page);
     await page.waitForFunction(() => window.__app !== undefined && window.__app.inFlight() && window.__test!.isIdle(), undefined, { timeout: 600_000 });
     await page.evaluate(() => window.__test!.waitFrames(120));
