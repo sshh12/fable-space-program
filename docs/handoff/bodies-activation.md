@@ -808,6 +808,112 @@ d. **ONE SHORT RUN OF THE TRACKED `tools/bodies/browser/batch.mjs`** (section 0c
 e. Others', as filed: request bodies-activation-1 items 3 to 6, bodies-activation-3 (the pack tool's first
    paint; the committed boot manifest), the golden's two tile-identity lines (the user's consent).
 
+### 9.1 STEP (c) AS COMMANDS, WITH THE LINES TO EXPECT (for a successor cut in between the gate and the commit)
+
+ONLY ON THE LEAD'S WORD. Every heavy command in the background, one at a time; its log under
+`out/scratch/bodies-activation/`. Read where you are first: `git log --oneline -3 -- data/defs/bodies` (a
+commit "bodies-activation: THE ACTIVATION ..." after 8cf3a12e means it is made: go to C7) and `git status
+--short --untracked-files=all data/defs tests/unit/terrain-core | wc -l` (0: not applied; 70: `activate.mjs`
+has run and the commit is not made: go to C4's check, then C5).
+
+**C1. The hand-off's running state committed** (a docs/ commit; it lies inside the window).
+
+**C2. The gate on HEAD, the guard recorded** (about 13 minutes in the bake slot):
+`node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs --record-guard > out/scratch/bodies-activation/gate-run-<n>.log 2>&1`
+EXPECT, in this order (`grep -n "PASSED\|exit\|audit\|RECORDING\|the suites\|GREEN\|FAILED\|NOT LISTED\|kept by" <log>`):
+```
+[gate] the activation in the copy (34 s): PASSED
+[gate]   files: 68 (65 add, 2 replace, 1 same)
+[gate]   library: root sun, 32 bodies; stopped: done; 17 milestones (last: SPLASHDOWN); mission time 680521.9 s; 596915 steps; state hash d534fd6218d2189d; ...
+[gate] the terrain guard's recorder in the copy, --new-bodies (21 s): exit 0
+[gate] the terrain guard's recorder in the copy, --tiles-additions (66 s): exit 1          <- exit 1 IS RIGHT: it refuses the 25 never-recorded sets
+[gate]   the audit, earth: 9220 directories recorded, 9220 byte-identical, 0 changed, 0 added, 0 violations
+[gate]   the audit, moon: 2344 directories recorded, 2344 byte-identical, 0 changed, 0 added, 0 violations
+[gate] the terrain guard's recorder in the copy, --new-tilesets (13 s): exit 0
+[gate]   terrain-guard.heights.json: its first 247 lines are the recording's first 247 of 250 to the byte; line 248 was "  }" and is "  },": THE RECORDING IS KEPT ...
+[gate]   terrain-guard.tiles.json: THE RECORDING IS A PREFIX of the new file but for its closing braces: 1170036 of its 1170039 bytes, then ',"ariel":'
+[gate] the suites (600 s): 173 files, 1653 passed, 0 failed, 0 skipped                     <- the counts grow with the tree; 0 failed is the line
+[gate] kept by its commit: out/scratch/bodies-activation/gate/green/<sha>/ ...
+[gate] GREEN: the activation in the copy is the golden flight and no test fails. ...
+```
+NOT GREEN (`FAILED AND NOT LISTED ...` with the tests): STOP. Read each failure in
+`out/scratch/bodies-activation/gate/last/vitest.log`, tell the lead what it is and whose. Never put one on
+`gate-expected.json` without the lead's word. A step of the recorder that fails stops the run by itself.
+
+**C3. What the activation will say** (seconds; writes nothing): `node tools/bodies/activate.mjs --check-gate`
+EXPECT either `the gate on <sha8> was green (173 files, run <time>; kept under out/scratch/bodies-activation/gate/green/<sha>)`
+or, when allowed commits were made since the gate, `THE ACTIVATION STANDS ON THE GREEN GATE OF AN ANCESTOR OF
+HEAD, NOT OF HEAD'S OWN COMMIT: ...`, `HEAD <sha8> is <n> commit(s) after <sha8>, and every one of them
+touches only ...` and one row a commit; then
+```
+the terrain guard's recordings of the gate's copy are the ones the stamp names and WOULD BE carried: tests/unit/terrain-core/terrain-guard.heights.json (3486288 B, SHA-256 6dbc6b1d3823aa08), tests/unit/terrain-core/terrain-guard.tiles.json (2060162 B, SHA-256 b241c3e2a45b3e01)
+--check-gate: the activation would be accepted on this commit; nothing was changed
+```
+(the sizes and the SHA-256 were the same in runs 5 and 6: they change only with the tiles, the library or
+the recorder). `Error: REFUSED: ... of which <k> may not lie between a gate and the activation` with a row
+marked `<- NOT ALLOWED`: somebody committed outside the allowed trees: back to C2.
+
+**C4. THE ACTIVATION** (about a minute in the CPU slot; it changes `data/defs` and the guard's two files):
+`node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/activate.mjs > out/scratch/bodies-activation/activate-live.log 2>&1`
+EXPECT the gate's line(s) of C3, then
+```
+the reference of the library before the activation exists (tools/bodies/reference/v1): kept as it is
+the terrain guard's recordings of the gate's copy are carried into the working tree: ... (they belong in the activation's commit)
+ACTIVATION
+files: 68 (65 add, 2 replace, 1 same)
+  replace data/defs/bodies/earth.json  <- data/staged/bodies/earth.json
+  replace data/defs/bodies/sun.json  <- data/staged/bodies/sun.json
+credits: 35 entries merged into data/defs/visuals/credits.json
+findStartTime on the activated library: startUt 938240818.8416667 (recorded 938240818.8416667), opportunity 938241418.839663 (recorded 938241418.839663): REPRODUCED
+  library: root sun, 32 bodies; stopped: done; 17 milestones (last: SPLASHDOWN); mission time 680521.9 s; 596915 steps; state hash d534fd6218d2189d; ...
+  THE GOLDEN FLIGHT: the same state hash and step count. The activation moves no bit of the original mission.
+  NOTICE: the golden's tile-identity lines name other content hashes for earth, moon ...      <- known; the user's
+activated: data/defs holds the Sun-rooted library, and the mission on it is the golden flight
+```
+THE CHECK AFTER IT: `git status --short --untracked-files=all data/defs tests/unit/terrain-core` is 70
+lines: 65 `??` (30 under data/defs/bodies, 25 under data/defs/terrain, 10 under data/defs/render) and 5 ` M`
+(data/defs/bodies/earth.json, data/defs/bodies/sun.json, data/defs/visuals/credits.json, the guard's two
+files). ANYTHING ELSE, or `FAILED: ...` at the end of the log: DO NOT COMMIT and do not undo anything (no
+checkout, no reset): tell the lead with the lines; the files are uncommitted and the lead decides.
+
+**C5. The two lines by hand** (Edit tool; the overlay gives the same library, so this is for the name's sake):
+- tests/unit/reachability/reachability.test.ts: the import `loadLibraryOver` becomes `loadLibrary`
+  (`import { loadLibrary } from '../../../tools/sim/realWorld';`); in `beforeAll` the comment line `// THE
+  ACTIVATION'S COMMIT: ...` goes and `defs = await loadLibraryOver();` becomes `defs = await loadLibrary();`;
+  the header's paragraph "WHICH LIBRARY" says that the suite gates `data/defs` by itself since the activation.
+- tests/unit/solar-system/fixtures.ts: `loadStaged()` becomes `staged ??= loadDefs(fsDefSource(path.join(
+  repoRoot, 'data', 'defs'))).then((defs) => ({ defs, system: createBodySystem(defs) }));`, its comment and
+  the file's header say that the Sun-rooted library is the LIVE library since the activation, and the import
+  of `overlayDefSource` goes (`import { loadDefs } from '../../../src/core/defs/loader';`): `git show
+  d56ca40f -- tests/unit/solar-system/fixtures.ts` is the text (without its `loadLive` alias, which nothing
+  uses).
+Then `npm run typecheck:paths -- tests/unit/reachability tests/unit/solar-system` (clean) and
+`node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/reachability tests/unit/solar-system/libraryState.test.ts tests/unit/terrain-core/terrain-guard.test.ts`
+EXPECT `Test Files  3 passed (3)`, `Tests  22 passed (22)` (6, 6 and 10).
+
+**C6. ONE COMMIT, by explicit paths** (first `git status --short` of the eight paths: nothing of another
+owner is in them):
+```
+git add data/defs/bodies data/defs/terrain data/defs/render data/defs/visuals/credits.json tests/unit/terrain-core/terrain-guard.heights.json tests/unit/terrain-core/terrain-guard.tiles.json tests/unit/reachability/reachability.test.ts tests/unit/solar-system/fixtures.ts
+git commit -m "bodies-activation: THE ACTIVATION ..." -- <the same eight paths>
+```
+(the trailer `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`; the message names the gate's
+commit, its counts, the hash and the steps). EXPECT `git show --stat --format= HEAD | tail -1`: `72 files
+changed`. TELL THE LEAD THE COMMIT AT ONCE: every other builder's pages and suites are on 32 bodies from it.
+
+**C7. STRAIGHT AFTER IT, ON THE LIVE TREE** (one at a time; the numbers to the lead if anything is red that
+the gate did not show; this builder does not revert):
+
+| Line | Command (each through `node tools/dev/heavy.mjs --class=cpu -- `) | Expect |
+|---|---|---|
+| This package's suites and the boundaries | `npx vitest run src/sim/bodies src/sim/orbit src/sim/nav src/terrain tests/unit/solar-system tests/unit/sim-orbits tests/unit/terrain-core tests/unit/reachability tools/bodies tools/dev/boundaries.test.ts` | 0 failed (on the three-body tree: 51 files and 1 skipped, 582 passed, 15 skipped, the transfer flights; `tools/bodies` adds 1 file, 9) |
+| The session's gate (session-switch 2c) | `SOLAR_SYSTEM_FLIGHTS=1` before it: `npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts` | 0 failed, 0 skipped (home-by-role's run on the live three-body tree: 83 files, 756 of 756; one file more since, `sim-island/wire.test.ts` 2) |
+| The mission, TWICE | `npm run test:mission` | both times `Tests  1 failed | 38 passed (39)`; `out/mission/nominal.json`: `hash` `d534fd6218d2189d`, `stats.steps` 596915, `stats.railsAdvances` 65670, 17 milestones; the one red `determinism: ... and that state is the golden one` with the diff of the two tile-identity lines ONLY (earth, moon). Never `MISSION_UPDATE_GOLDEN`, never an edit of `tests/mission/golden.json` |
+| The terrain guard | `npx vitest run tests/unit/terrain-core/terrain-guard.test.ts` | 10 of 10 (27 bodies walked) |
+
+A whole-gate run on the live tree is `node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/gate.mjs`
+(WITHOUT `--record-guard`: the copy's activation finds every file `same`): optional, about twelve minutes.
+
 ### Builder 1's list (2026-12-03 05:25 UTC; kept as written; items 1 to 3 are done)
 
 THE ACTIVATION RETURNS ON THE LEAD'S WORD ONLY. What stands between the tree and a green gate, in order:
