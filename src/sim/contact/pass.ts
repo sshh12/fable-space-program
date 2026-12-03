@@ -1,0 +1,684 @@
+/**
+ * The pair pass of an island (ARCHITECTURE 6.2, 7.4; docs/research/v2/fleet-docking.md 4.3, 4.4): which pairs
+ * of vessels take the sub-stepped path in a tick, and the contact between them in its sub-steps.
+ *
+ * THE INTEGRATOR RULE. `regime` answers 'contact' for a pair in a tick exactly when the colliders of the two
+ * vessels, moved rigidly over the tick with the velocities and rates they have at its start, come within the
+ * speculative-contact margin of each other (first a sweep of their bounding spheres, then the conservative
+ * advancement of ./advance.ts over the collider trees). Every other pair is 'free' and its two vessels are
+ * stepped exactly as if the pass did not exist: `regime` reads, and changes nothing.
+ *
+ * THE CONTACT, per sub-step, between the force evaluation and the integration of the two vessels:
+ *  - a SLOW pair (it travels less than `speculativeTravelFraction` of its thinnest collider per tick) gets a
+ *    contact for every pair of pieces that can close within the sub-step: the closest points, the normal, the
+ *    gap. A contact that does not touch within the sub-step only limits the approach to the speed that closes
+ *    the gap (a speculative contact); one that touches is an impact when it closes faster than
+ *    `restitutionMinSpeed` (it leaves with `restitution` times that speed) and a resting contact otherwise
+ *    (no approach; penetration beyond the slop is taken out at a bounded speed);
+ *  - a FAST pair is advanced to its time of impact inside the sub-step; the one contact is where the first
+ *    pair of pieces touches;
+ *  - the contacts of the pair are solved by sequential impulses on the velocities the sub-step's forces would
+ *    give (`solverIterations` rounds, contacts in the order of the part indices, normal then two friction
+ *    directions with `friction`), and the impulses are handed to the two vessels as equal and opposite forces
+ *    and torques of this sub-step: the integrator applies them with everything else;
+ *  - an impact that closes faster than `hypervelocitySpeed` is not solved: it is recorded, and the pair is
+ *    left alone for the rest of the tick (the damage rules remove what it destroys when the tick is over).
+ *
+ * The pass keeps NOTHING between ticks: every contact is made again from the state of the sub-step, so an
+ * island restored from its codec in the middle of a contact goes on as the one that was never encoded, and
+ * a journal replayed on it solves the same contacts. What it keeps during a tick is the record of the tick's
+ * impacts per pair (`take`), from which the island applies the damage rules (./damage.ts) once the vessels of
+ * the group have finished their steps. A PREDICTING ISLAND DOES NOT ASK THE PASS (ARCHITECTURE 6.4; the reason
+ * is at `IslandImpl.pairGroups`): contact is the authoritative island's, and reaches a replica as the state of
+ * every member that was in it.
+ *
+ * A vessel that does not move in the step (held on the body) is an immovable body to the pass.
+ */
+import { PHYSICS_DT } from '@/core/contracts/defs';
+import type { UniverseRules } from '@/core/contracts/net';
+import { mat3 } from '@/core/math/mat';
+import type { SubstepRun } from '../dynamics/integrator';
+import type { Vessel } from '../vessel/types';
+import { advance, newImpact, newMotion, type Motion } from './advance';
+import { collidersOf, newPairHit, newRelPose, relPoseOf, walkPairs, type ColliderSet, type PairHit } from './colliders';
+import { CONTACT_REACH, CONTACT_SLOP, CORRECTION_FRACTION, CORRECTION_MAX_SPEED, IMPACT_TOLERANCE, REST_ROLLING_TIME, SPECULATIVE_MARGIN, SWEEP_SLACK } from './tuning';
+
+/** One impact of a tick between two parts. */
+export interface ImpactRecord {
+  /** Indices of the two parts in their vessels' part lists at the impact. */
+  partA: number;
+  partB: number;
+  /** Normal closing speed at the contact, m/s. */
+  speed: number;
+  /** Effective mass of the pair at the contact along the normal, kg. */
+  mass: number;
+  /** The contact point on each vessel, in that vessel's VES. */
+  pointA: [number, number, number];
+  pointB: [number, number, number];
+}
+
+/** The impacts of one pair in one tick (`a` < `b` by vessel id as the island orders its pairs). */
+export interface PairImpacts {
+  a: string;
+  b: string;
+  /** Relative speed of the two centres of mass at the first impact, m/s. */
+  relSpeed: number;
+  /** The first impact closed faster than the hypervelocity speed: nothing was solved. */
+  hypervelocity: boolean;
+  /** One record per pair of parts (the fastest of its impacts), in the order they first touched. */
+  impacts: ImpactRecord[];
+  /** Sum of the normal impulses the pass applied between the two vessels in the tick, N s. */
+  impulse: number;
+}
+
+export interface PassMember {
+  vessel: Vessel;
+}
+
+export interface PairPass {
+  regime(a: PassMember, b: PassMember, tick: number): 'free' | 'contact';
+  solve(a: PassMember, b: PassMember, runA: SubstepRun | null, runB: SubstepRun | null, tick: number, subStep: number): void;
+  /** The impacts the pass recorded between two vessels (by the ids they have) in the tick under way; the record is handed over once. */
+  take(a: string, b: string): PairImpacts | null;
+  /** Counters since the pass was made (not state). */
+  readonly counters: { sweeps: number; advances: number; contactTicks: number; solves: number; contacts: number; impacts: number };
+}
+
+/** One tick, s: the interval `regime` sweeps (the sub-steps of `solve` take theirs from the run). */
+const TICK = PHYSICS_DT;
+/** Contacts of one pair the solver takes in one sub-step (the closest, when more are found). */
+const MAX_CONTACTS = 64;
+
+/** A rigid body as the solver sees it: the centre of mass relative to the pair's origin, the velocities the sub-step's forces would give. */
+interface Body {
+  invMass: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  wx: number;
+  wy: number;
+  wz: number;
+  /** Inverse inertia about the centre of mass in the frame's axes (row-major, symmetric). */
+  I: Float64Array;
+  /** Rotation VES -> frame. */
+  m: Float64Array;
+  /** Body rate in VES axes (for the motion of a fast pair). */
+  bx: number;
+  by: number;
+  bz: number;
+  /** Centre of mass in VES. */
+  cx: number;
+  cy: number;
+  cz: number;
+  /** Impulse and angular impulse about the centre of mass given by the solve, frame axes. */
+  jx: number;
+  jy: number;
+  jz: number;
+  lx: number;
+  ly: number;
+  lz: number;
+}
+
+const newBody = (): Body => ({ invMass: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, I: new Float64Array(9), m: new Float64Array(9), bx: 0, by: 0, bz: 0, cx: 0, cy: 0, cz: 0, jx: 0, jy: 0, jz: 0, lx: 0, ly: 0, lz: 0 });
+
+interface Contact {
+  partA: number;
+  partB: number;
+  pieceA: number;
+  pieceB: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  /** Lever arms from the two centres of mass, frame axes. */
+  rax: number;
+  ray: number;
+  raz: number;
+  rbx: number;
+  rby: number;
+  rbz: number;
+  /** The contact points in the two vessels' VES. */
+  pa: [number, number, number];
+  pb: [number, number, number];
+  gap: number;
+  /** The normal relative velocity the contact asks for at least (positive = separating). */
+  target: number;
+  kn: number;
+  t1x: number;
+  t1y: number;
+  t1z: number;
+  t2x: number;
+  t2y: number;
+  t2z: number;
+  k1: number;
+  k2: number;
+  ln: number;
+  l1: number;
+  l2: number;
+  /** Closing speed before the solve; an impact when it touches within the sub-step faster than the restitution speed. */
+  closing: number;
+  impact: boolean;
+}
+
+/** Fill a body from a run between the force evaluation and the integration of a sub-step: the state plus what the forces add in it. */
+function bodyOfRun(run: SubstepRun, out: Body): void {
+  const b = run.body;
+  const v = run.vessel;
+  const mp = v.mp;
+  const h = run.h;
+  const J = mp.inv;
+  out.invMass = run.invMass;
+  out.x = b.rx;
+  out.y = b.ry;
+  out.z = b.rz;
+  out.vx = b.vx + h * run.Fx * run.invMass;
+  out.vy = b.vy + h * run.Fy * run.invMass;
+  out.vz = b.vz + h * run.Fz * run.invMass;
+  const m = b.m;
+  for (let i = 0; i < 9; i++) out.m[i] = m[i]!;
+  const wx = b.wx + h * (J[0] * run.Tx + J[3] * run.Ty + J[4] * run.Tz);
+  const wy = b.wy + h * (J[3] * run.Tx + J[1] * run.Ty + J[5] * run.Tz);
+  const wz = b.wz + h * (J[4] * run.Tx + J[5] * run.Ty + J[2] * run.Tz);
+  out.bx = wx;
+  out.by = wy;
+  out.bz = wz;
+  out.wx = m[0]! * wx + m[1]! * wy + m[2]! * wz;
+  out.wy = m[3]! * wx + m[4]! * wy + m[5]! * wz;
+  out.wz = m[6]! * wx + m[7]! * wy + m[8]! * wz;
+  out.cx = mp.com.x;
+  out.cy = mp.com.y;
+  out.cz = mp.com.z;
+  // I^-1 in the frame's axes: M J M^T.
+  const j = [J[0], J[3], J[4], J[3], J[1], J[5], J[4], J[5], J[2]];
+  const I = out.I;
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      let s = 0;
+      for (let p = 0; p < 3; p++) for (let q = 0; q < 3; q++) s += m[3 * r + p]! * j[3 * p + q]! * m[3 * c + q]!;
+      I[3 * r + c] = s;
+    }
+  }
+  out.jx = out.jy = out.jz = out.lx = out.ly = out.lz = 0;
+}
+
+/** A vessel that does not move in the step: immovable, with the velocity it rides the body at. */
+function bodyOfHeld(v: Vessel, out: Body): void {
+  const m = mat3.fromQuat(v.q);
+  const c = v.mp.mass > 0 ? v.mp.com : { x: 0, y: 0, z: 0 };
+  out.invMass = 0;
+  for (let i = 0; i < 9; i++) {
+    out.m[i] = m[i]!;
+    out.I[i] = 0;
+  }
+  out.x = v.r.x + m[0] * c.x + m[1] * c.y + m[2] * c.z;
+  out.y = v.r.y + m[3] * c.x + m[4] * c.y + m[5] * c.z;
+  out.z = v.r.z + m[6] * c.x + m[7] * c.y + m[8] * c.z;
+  const ux = v.w.y * c.z - v.w.z * c.y;
+  const uy = v.w.z * c.x - v.w.x * c.z;
+  const uz = v.w.x * c.y - v.w.y * c.x;
+  out.vx = v.v.x + m[0] * ux + m[1] * uy + m[2] * uz;
+  out.vy = v.v.y + m[3] * ux + m[4] * uy + m[5] * uz;
+  out.vz = v.v.z + m[6] * ux + m[7] * uy + m[8] * uz;
+  out.bx = v.w.x;
+  out.by = v.w.y;
+  out.bz = v.w.z;
+  out.wx = m[0] * v.w.x + m[1] * v.w.y + m[2] * v.w.z;
+  out.wy = m[3] * v.w.x + m[4] * v.w.y + m[5] * v.w.z;
+  out.wz = m[6] * v.w.x + m[7] * v.w.y + m[8] * v.w.z;
+  out.cx = c.x;
+  out.cy = c.y;
+  out.cz = c.z;
+  out.jx = out.jy = out.jz = out.lx = out.ly = out.lz = 0;
+}
+
+/** The motion of a vessel over a tick from its own state (the centre of mass as the reference point when its mass properties are there). */
+function motionOfVessel(v: Vessel, ox: number, oy: number, oz: number, out: Motion): void {
+  const m = mat3.fromQuat(v.q);
+  for (let i = 0; i < 9; i++) out.m[i] = m[i]!;
+  const has = v.mp.mass > 0;
+  const cx = has ? v.mp.com.x : 0;
+  const cy = has ? v.mp.com.y : 0;
+  const cz = has ? v.mp.com.z : 0;
+  out.cx = cx;
+  out.cy = cy;
+  out.cz = cz;
+  out.px = ox + m[0] * cx + m[1] * cy + m[2] * cz;
+  out.py = oy + m[3] * cx + m[4] * cy + m[5] * cz;
+  out.pz = oz + m[6] * cx + m[7] * cy + m[8] * cz;
+  const ux = v.w.y * cz - v.w.z * cy;
+  const uy = v.w.z * cx - v.w.x * cz;
+  const uz = v.w.x * cy - v.w.y * cx;
+  out.vx = v.v.x + m[0] * ux + m[1] * uy + m[2] * uz;
+  out.vy = v.v.y + m[3] * ux + m[4] * uy + m[5] * uz;
+  out.vz = v.v.z + m[6] * ux + m[7] * uy + m[8] * uz;
+  out.wx = v.w.x;
+  out.wy = v.w.y;
+  out.wz = v.w.z;
+}
+
+function motionOfBody(b: Body, ox: number, oy: number, oz: number, out: Motion): void {
+  for (let i = 0; i < 9; i++) out.m[i] = b.m[i]!;
+  out.px = b.x - ox;
+  out.py = b.y - oy;
+  out.pz = b.z - oz;
+  out.vx = b.vx;
+  out.vy = b.vy;
+  out.vz = b.vz;
+  out.wx = b.bx;
+  out.wy = b.by;
+  out.wz = b.bz;
+  out.cx = b.cx;
+  out.cy = b.cy;
+  out.cz = b.cz;
+}
+
+/** n . ((I^-1 (r x n)) x r): what a lever arm adds to the inverse effective mass along n. */
+function angular(I: Float64Array, rx: number, ry: number, rz: number, nx: number, ny: number, nz: number): number {
+  const cx = ry * nz - rz * ny;
+  const cy = rz * nx - rx * nz;
+  const cz = rx * ny - ry * nx;
+  const ix = I[0]! * cx + I[1]! * cy + I[2]! * cz;
+  const iy = I[3]! * cx + I[4]! * cy + I[5]! * cz;
+  const iz = I[6]! * cx + I[7]! * cy + I[8]! * cz;
+  return cx * ix + cy * iy + cz * iz;
+}
+
+/** Give body `b` the impulse (px, py, pz) at the lever arm r, scaled by `sign`. */
+function push(b: Body, sign: number, px: number, py: number, pz: number, rx: number, ry: number, rz: number): void {
+  if (b.invMass === 0) return;
+  px *= sign;
+  py *= sign;
+  pz *= sign;
+  b.vx += px * b.invMass;
+  b.vy += py * b.invMass;
+  b.vz += pz * b.invMass;
+  const lx = ry * pz - rz * py;
+  const ly = rz * px - rx * pz;
+  const lz = rx * py - ry * px;
+  const I = b.I;
+  b.wx += I[0]! * lx + I[1]! * ly + I[2]! * lz;
+  b.wy += I[3]! * lx + I[4]! * ly + I[5]! * lz;
+  b.wz += I[6]! * lx + I[7]! * ly + I[8]! * lz;
+  b.jx += px;
+  b.jy += py;
+  b.jz += pz;
+  b.lx += lx;
+  b.ly += ly;
+  b.lz += lz;
+}
+
+/** Hand the solve's impulse to the run as a force and a torque of this sub-step. */
+function hand(b: Body, run: SubstepRun | null): void {
+  if (run === null) return;
+  const h = run.h;
+  run.Fx += b.jx / h;
+  run.Fy += b.jy / h;
+  run.Fz += b.jz / h;
+  const m = b.m;
+  run.Tx += (m[0]! * b.lx + m[3]! * b.ly + m[6]! * b.lz) / h;
+  run.Ty += (m[1]! * b.lx + m[4]! * b.ly + m[7]! * b.lz) / h;
+  run.Tz += (m[2]! * b.lx + m[5]! * b.ly + m[8]! * b.lz) / h;
+}
+
+export function makePairPass(rules: UniverseRules): PairPass {
+  const cr = rules.contact;
+  const counters = { sweeps: 0, advances: 0, contactTicks: 0, solves: 0, contacts: 0, impacts: 0 };
+  const motionA = newMotion();
+  const motionB = newMotion();
+  const pose = newRelPose();
+  const impact = newImpact(newPairHit(), newRelPose());
+  const bodyA = newBody();
+  const bodyB = newBody();
+  const attitude = new Float64Array(9);
+  let logTick = NaN;
+  const log = new Map<string, PairImpacts>();
+  const spent = new Set<string>();
+  const atTick = (tick: number): void => {
+    if (tick === logTick) return;
+    logTick = tick;
+    log.clear();
+    spent.clear();
+  };
+  const contacts: Contact[] = [];
+
+  const regime = (a: PassMember, b: PassMember, tick: number): 'free' | 'contact' => {
+    atTick(tick);
+    const va = a.vessel;
+    const vb = b.vessel;
+    // Two vessels held on the body do not move against each other.
+    if (va.hold !== null && vb.hold !== null) return 'free';
+    if (va.parts.length === 0 || vb.parts.length === 0) return 'free';
+    const A = collidersOf(va);
+    const B = collidersOf(vb);
+    // The sweep of the two bounding spheres over the tick (origins on straight lines).
+    const px = vb.r.x - va.r.x;
+    const py = vb.r.y - va.r.y;
+    const pz = vb.r.z - va.r.z;
+    const ux = vb.v.x - va.v.x;
+    const uy = vb.v.y - va.v.y;
+    const uz = vb.v.z - va.v.z;
+    const uu = ux * ux + uy * uy + uz * uz;
+    let t = uu > 0 ? -(px * ux + py * uy + pz * uz) / uu : 0;
+    t = t < 0 ? 0 : t > TICK ? TICK : t;
+    const qx = px + ux * t;
+    const qy = py + uy * t;
+    const qz = pz + uz * t;
+    const reach = A.radius + B.radius + SPECULATIVE_MARGIN + SWEEP_SLACK;
+    counters.sweeps++;
+    if (qx * qx + qy * qy + qz * qz > reach * reach) return 'free';
+    // The colliders themselves, advanced over the tick.
+    motionOfVessel(va, 0, 0, 0, motionA);
+    motionOfVessel(vb, px, py, pz, motionB);
+    counters.advances++;
+    if (!advance(A, B, motionA, motionB, TICK, SPECULATIVE_MARGIN, impact)) return 'free';
+    counters.contactTicks++;
+    return 'contact';
+  };
+
+  const record = (a: PassMember, b: PassMember, relSpeed: number): PairImpacts => {
+    const key = `${a.vessel.id}\n${b.vessel.id}`;
+    let rec = log.get(key);
+    if (!rec) {
+      rec = { a: a.vessel.id, b: b.vessel.id, relSpeed, hypervelocity: false, impacts: [], impulse: 0 };
+      log.set(key, rec);
+    }
+    return rec;
+  };
+
+  /** A contact of the pair from a pair of pieces as a query found it (in A's VES, A's attitude `att`). */
+  const contactOf = (A: ColliderSet, B: ColliderSet, h: PairHit, att: Float64Array, touching: boolean): Contact => {
+    const R = pose.R;
+    const nx = att[0]! * h.nx + att[1]! * h.ny + att[2]! * h.nz;
+    const ny = att[3]! * h.nx + att[4]! * h.ny + att[5]! * h.nz;
+    const nz = att[6]! * h.nx + att[7]! * h.ny + att[8]! * h.nz;
+    // Lever arms: the point on A from A's centre of mass; the point on B from B's (B's centre of mass in A's VES through the pose).
+    const ax = h.ax - bodyA.cx;
+    const ay = h.ay - bodyA.cy;
+    const az = h.az - bodyA.cz;
+    const cbx = R[0]! * bodyB.cx + R[1]! * bodyB.cy + R[2]! * bodyB.cz + pose.tx;
+    const cby = R[3]! * bodyB.cx + R[4]! * bodyB.cy + R[5]! * bodyB.cz + pose.ty;
+    const cbz = R[6]! * bodyB.cx + R[7]! * bodyB.cy + R[8]! * bodyB.cz + pose.tz;
+    const bx = h.bx - cbx;
+    const by = h.by - cby;
+    const bz = h.bz - cbz;
+    // The point on B in B's own VES: R^T (p - t).
+    const dx = h.bx - pose.tx;
+    const dy = h.by - pose.ty;
+    const dz = h.bz - pose.tz;
+    const c: Contact = {
+      partA: A.pieces[h.pieceA]!.part,
+      partB: B.pieces[h.pieceB]!.part,
+      pieceA: h.pieceA,
+      pieceB: h.pieceB,
+      nx,
+      ny,
+      nz,
+      rax: att[0]! * ax + att[1]! * ay + att[2]! * az,
+      ray: att[3]! * ax + att[4]! * ay + att[5]! * az,
+      raz: att[6]! * ax + att[7]! * ay + att[8]! * az,
+      rbx: att[0]! * bx + att[1]! * by + att[2]! * bz,
+      rby: att[3]! * bx + att[4]! * by + att[5]! * bz,
+      rbz: att[6]! * bx + att[7]! * by + att[8]! * bz,
+      pa: [h.ax, h.ay, h.az],
+      pb: [R[0]! * dx + R[3]! * dy + R[6]! * dz, R[1]! * dx + R[4]! * dy + R[7]! * dz, R[2]! * dx + R[5]! * dy + R[8]! * dz],
+      gap: touching ? Math.min(h.dist, 0) : h.dist,
+      target: 0,
+      kn: 0,
+      t1x: 0,
+      t1y: 0,
+      t1z: 0,
+      t2x: 0,
+      t2y: 0,
+      t2z: 0,
+      k1: 0,
+      k2: 0,
+      ln: 0,
+      l1: 0,
+      l2: 0,
+      closing: 0,
+      impact: false,
+    };
+    return c;
+  };
+
+  /** Relative velocity of the contact point on B against the one on A, along (dx, dy, dz). */
+  const relVel = (c: Contact, dx: number, dy: number, dz: number): number => {
+    const a = bodyA;
+    const b = bodyB;
+    const vx = b.vx + (b.wy * c.rbz - b.wz * c.rby) - a.vx - (a.wy * c.raz - a.wz * c.ray);
+    const vy = b.vy + (b.wz * c.rbx - b.wx * c.rbz) - a.vy - (a.wz * c.rax - a.wx * c.raz);
+    const vz = b.vz + (b.wx * c.rby - b.wy * c.rbx) - a.vz - (a.wx * c.ray - a.wy * c.rax);
+    return vx * dx + vy * dy + vz * dz;
+  };
+
+  const solve = (a: PassMember, b: PassMember, runA: SubstepRun | null, runB: SubstepRun | null, tick: number, _subStep: number): void => {
+    atTick(tick);
+    if (runA === null && runB === null) return;
+    const key = `${a.vessel.id}\n${b.vessel.id}`;
+    if (spent.has(key)) return;
+    const A = collidersOf(a.vessel);
+    const B = collidersOf(b.vessel);
+    if (A.pieces.length === 0 || B.pieces.length === 0) return;
+    if (runA !== null) bodyOfRun(runA, bodyA);
+    else bodyOfHeld(a.vessel, bodyA);
+    if (runB !== null) bodyOfRun(runB, bodyB);
+    else bodyOfHeld(b.vessel, bodyB);
+    const h = (runA ?? runB)!.h;
+    counters.solves++;
+    // The pair's origin is A's centre of mass; B's is given relative to it (a difference of two states of one frame).
+    const ox = bodyA.x;
+    const oy = bodyA.y;
+    const oz = bodyA.z;
+    motionOfBody(bodyA, ox, oy, oz, motionA);
+    motionOfBody(bodyB, ox, oy, oz, motionB);
+    const ux = bodyB.vx - bodyA.vx;
+    const uy = bodyB.vy - bodyA.vy;
+    const uz = bodyB.vz - bodyA.vz;
+    const speed = Math.sqrt(ux * ux + uy * uy + uz * uz);
+    const wa = Math.hypot(bodyA.bx, bodyA.by, bodyA.bz);
+    const wb = Math.hypot(bodyB.bx, bodyB.by, bodyB.bz);
+    const C = speed + wa * (A.radius + Math.hypot(bodyA.cx, bodyA.cy, bodyA.cz)) + wb * (B.radius + Math.hypot(bodyB.cx, bodyB.cy, bodyB.cz));
+    const fast = C * TICK > cr.speculativeTravelFraction * Math.min(A.thin, B.thin);
+    contacts.length = 0;
+    if (fast) {
+      if (!advance(A, B, motionA, motionB, h, IMPACT_TOLERANCE, impact)) return;
+      // The contact where the first pair of pieces touches, with the lever arms of that instant.
+      pose.R.set(impact.pose.R);
+      pose.tx = impact.pose.tx;
+      pose.ty = impact.pose.ty;
+      pose.tz = impact.pose.tz;
+      contacts.push(contactOf(A, B, impact.hit, impact.attitudeA, true));
+    } else {
+      // B's VES in A's now: the origins are the centres of mass less the rotated offsets.
+      const ma = bodyA.m;
+      const mb = bodyB.m;
+      const dx = bodyB.x - ox - (mb[0]! * bodyB.cx + mb[1]! * bodyB.cy + mb[2]! * bodyB.cz) + (ma[0]! * bodyA.cx + ma[1]! * bodyA.cy + ma[2]! * bodyA.cz);
+      const dy = bodyB.y - oy - (mb[3]! * bodyB.cx + mb[4]! * bodyB.cy + mb[5]! * bodyB.cz) + (ma[3]! * bodyA.cx + ma[4]! * bodyA.cy + ma[5]! * bodyA.cz);
+      const dz = bodyB.z - oz - (mb[6]! * bodyB.cx + mb[7]! * bodyB.cy + mb[8]! * bodyB.cz) + (ma[6]! * bodyA.cx + ma[7]! * bodyA.cy + ma[8]! * bodyA.cz);
+      relPoseOf(ma, mb, dx, dy, dz, pose);
+      for (let i = 0; i < 9; i++) attitude[i] = ma[i]!;
+      walkPairs(A, B, pose, C * h + CONTACT_REACH, (hit) => {
+        contacts.push(contactOf(A, B, hit, attitude, false));
+        return C * h + CONTACT_REACH;
+      });
+      if (contacts.length === 0) return;
+      // The order of the solve: by part index, then by piece (ARCHITECTURE 7.4: a fixed order).
+      contacts.sort((p, q) => p.partA - q.partA || p.partB - q.partB || p.pieceA - q.pieceA || p.pieceB - q.pieceB);
+      if (contacts.length > MAX_CONTACTS) {
+        // More than the solver takes: the closest stay (ties by the order above).
+        const order = contacts.map((c, i) => i).sort((p, q) => contacts[p]!.gap - contacts[q]!.gap || p - q);
+        const keep = new Set(order.slice(0, MAX_CONTACTS));
+        let n = 0;
+        for (let i = 0; i < contacts.length; i++) if (keep.has(i)) contacts[n++] = contacts[i]!;
+        contacts.length = n;
+      }
+    }
+    // Prepare: the effective masses, the tangents, what each contact asks of the normal velocity.
+    let hyper: Contact | null = null;
+    for (const c of contacts) {
+      c.kn = bodyA.invMass + bodyB.invMass + angular(bodyA.I, c.rax, c.ray, c.raz, c.nx, c.ny, c.nz) + angular(bodyB.I, c.rbx, c.rby, c.rbz, c.nx, c.ny, c.nz);
+      // Two tangents: the normal crossed with the frame axis it is least along, and the third of the triad.
+      const ax = Math.abs(c.nx);
+      const ay = Math.abs(c.ny);
+      const az = Math.abs(c.nz);
+      let ex = 0;
+      let ey = 0;
+      let ez = 0;
+      if (ax <= ay && ax <= az) ex = 1;
+      else if (ay <= az) ey = 1;
+      else ez = 1;
+      let tx = c.ny * ez - c.nz * ey;
+      let ty = c.nz * ex - c.nx * ez;
+      let tz = c.nx * ey - c.ny * ex;
+      const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+      tx /= tl;
+      ty /= tl;
+      tz /= tl;
+      c.t1x = tx;
+      c.t1y = ty;
+      c.t1z = tz;
+      c.t2x = c.ny * tz - c.nz * ty;
+      c.t2y = c.nz * tx - c.nx * tz;
+      c.t2z = c.nx * ty - c.ny * tx;
+      c.k1 = bodyA.invMass + bodyB.invMass + angular(bodyA.I, c.rax, c.ray, c.raz, c.t1x, c.t1y, c.t1z) + angular(bodyB.I, c.rbx, c.rby, c.rbz, c.t1x, c.t1y, c.t1z);
+      c.k2 = bodyA.invMass + bodyB.invMass + angular(bodyA.I, c.rax, c.ray, c.raz, c.t2x, c.t2y, c.t2z) + angular(bodyB.I, c.rbx, c.rby, c.rbz, c.t2x, c.t2y, c.t2z);
+      c.closing = -relVel(c, c.nx, c.ny, c.nz);
+      const touches = c.gap <= c.closing * h;
+      if (touches && c.closing > cr.restitutionMinSpeed) {
+        c.impact = true;
+        c.target = cr.restitution * c.closing;
+        if (c.closing > cr.hypervelocitySpeed && (hyper === null || c.closing > hyper.closing)) hyper = c;
+      } else c.target = c.gap > 0 ? -c.gap / h : 0;
+    }
+    counters.contacts += contacts.length;
+    const noteImpact = (rec: PairImpacts, c: Contact): void => {
+      counters.impacts++;
+      const had = rec.impacts.find((x) => x.partA === c.partA && x.partB === c.partB);
+      if (had) {
+        if (c.closing > had.speed) {
+          had.speed = c.closing;
+          had.mass = c.kn > 0 ? 1 / c.kn : 0;
+          had.pointA = c.pa;
+          had.pointB = c.pb;
+        }
+      } else rec.impacts.push({ partA: c.partA, partB: c.partB, speed: c.closing, mass: c.kn > 0 ? 1 / c.kn : 0, pointA: c.pa, pointB: c.pb });
+    };
+    if (hyper !== null) {
+      // No rigid solve at this speed (ARCHITECTURE 7.4): the impact is recorded and the pair is left to the damage rules.
+      spent.add(key);
+      const rec = record(a, b, speed);
+      rec.hypervelocity = true;
+      noteImpact(rec, hyper);
+      return;
+    }
+    if (!(bodyA.invMass + bodyB.invMass > 0)) return;
+    for (let it = 0; it < cr.solverIterations; it++) {
+      for (const c of contacts) {
+        if (!(c.kn > 0)) continue;
+        const vn = relVel(c, c.nx, c.ny, c.nz);
+        let ln = c.ln + (c.target - vn) / c.kn;
+        if (ln < 0) ln = 0;
+        const dn = ln - c.ln;
+        c.ln = ln;
+        if (dn !== 0) {
+          push(bodyB, 1, dn * c.nx, dn * c.ny, dn * c.nz, c.rbx, c.rby, c.rbz);
+          push(bodyA, -1, dn * c.nx, dn * c.ny, dn * c.nz, c.rax, c.ray, c.raz);
+        }
+        const limit = cr.friction * c.ln;
+        if (limit > 0 || c.l1 !== 0 || c.l2 !== 0) {
+          if (c.k1 > 0) {
+            let l1 = c.l1 - relVel(c, c.t1x, c.t1y, c.t1z) / c.k1;
+            l1 = l1 > limit ? limit : l1 < -limit ? -limit : l1;
+            const d1 = l1 - c.l1;
+            c.l1 = l1;
+            if (d1 !== 0) {
+              push(bodyB, 1, d1 * c.t1x, d1 * c.t1y, d1 * c.t1z, c.rbx, c.rby, c.rbz);
+              push(bodyA, -1, d1 * c.t1x, d1 * c.t1y, d1 * c.t1z, c.rax, c.ray, c.raz);
+            }
+          }
+          if (c.k2 > 0) {
+            let l2 = c.l2 - relVel(c, c.t2x, c.t2y, c.t2z) / c.k2;
+            l2 = l2 > limit ? limit : l2 < -limit ? -limit : l2;
+            const d2 = l2 - c.l2;
+            c.l2 = l2;
+            if (d2 !== 0) {
+              push(bodyB, 1, d2 * c.t2x, d2 * c.t2y, d2 * c.t2z, c.rbx, c.rby, c.rbz);
+              push(bodyA, -1, d2 * c.t2x, d2 * c.t2y, d2 * c.t2z, c.rax, c.ray, c.raz);
+            }
+          }
+        }
+      }
+    }
+    hand(bodyA, runA);
+    hand(bodyB, runB);
+    // Positional correction: the deepest penetration beyond the slop is taken out in part by moving the two
+    // centres of mass apart along its normal, in proportion to their inverse masses. Positions only: it gives
+    // the vessels no velocity (a correction through the velocities would throw them apart).
+    let deep: Contact | null = null;
+    for (const c of contacts) if (c.gap < -CONTACT_SLOP && (deep === null || c.gap < deep.gap)) deep = c;
+    if (deep !== null) {
+      const shift = Math.min(CORRECTION_FRACTION * (-deep.gap - CONTACT_SLOP), CORRECTION_MAX_SPEED * h);
+      const total = bodyA.invMass + bodyB.invMass;
+      if (runA !== null) {
+        const k = (-shift * bodyA.invMass) / total;
+        runA.body.rx += k * deep.nx;
+        runA.body.ry += k * deep.ny;
+        runA.body.rz += k * deep.nz;
+      }
+      if (runB !== null) {
+        const k = (shift * bodyB.invMass) / total;
+        runB.body.rx += k * deep.nx;
+        runB.body.ry += k * deep.ny;
+        runB.body.rz += k * deep.nz;
+      }
+    }
+    let rec: PairImpacts | null = null;
+    let sum = 0;
+    for (const c of contacts) {
+      sum += c.ln;
+      if (!c.impact || !(c.ln > 0)) continue;
+      rec ??= record(a, b, speed);
+      noteImpact(rec, c);
+    }
+    // A vessel that a vessel held on the body carries is in contact with the body through it: the step's own rule
+    // of rest (slow against the ground, not turning, nothing thrusting, for the sleep time) then puts it to sleep
+    // where it lies, as it does a vessel that stands on its own probes. A wreck on a pad comes to rest piece by
+    // piece, and a pair of held vessels is no pair of the pass any more.
+    if (sum > 0 && (runA === null) !== (runB === null)) {
+      const run = (runA ?? runB)!;
+      const held = runA === null ? bodyA : bodyB;
+      run.any = true;
+      // ROLLING RESISTANCE of a contact that rests on the held vessel (no impact in it): a torque against the rate
+      // at which the carried vessel turns relative to its support, I w / time constant. The one contact point per
+      // pair of pieces carries no moment, and a vessel lying on a flat face would rock on it for ever; with it the
+      // rocking dies in about the time constant and the vessel comes to rest. (The support is held: the torque's
+      // reaction goes into the ground. Between two free vessels there is none.)
+      if (!contacts.some((c) => c.impact)) {
+        const m = run.body.m;
+        const wx = run.body.wx - (m[0]! * held.wx + m[3]! * held.wy + m[6]! * held.wz);
+        const wy = run.body.wy - (m[1]! * held.wx + m[4]! * held.wy + m[7]! * held.wz);
+        const wz = run.body.wz - (m[2]! * held.wx + m[5]! * held.wy + m[8]! * held.wz);
+        const I = run.vessel.mp.i;
+        const k = 1 / REST_ROLLING_TIME;
+        run.Tx -= k * (I[0] * wx + I[3] * wy + I[4] * wz);
+        run.Ty -= k * (I[3] * wx + I[1] * wy + I[5] * wz);
+        run.Tz -= k * (I[4] * wx + I[5] * wy + I[2] * wz);
+      }
+    }
+    // The impulse of a tick in which something struck: what the joints are judged by.
+    const have = rec ?? log.get(key);
+    if (have) have.impulse += sum;
+  };
+
+  const take = (a: string, b: string): PairImpacts | null => {
+    const key = `${a}\n${b}`;
+    const rec = log.get(key);
+    if (!rec) return null;
+    log.delete(key);
+    return rec;
+  };
+
+  return { regime, solve, take, counters };
+}

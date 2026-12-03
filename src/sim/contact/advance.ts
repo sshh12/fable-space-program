@@ -1,0 +1,219 @@
+/**
+ * Conservative advancement (ARCHITECTURE 7.4, "nothing tunnels"; docs/research/v2/fleet-docking.md 4.3): the
+ * first time within an interval at which the colliders of two moving vessels come within a tolerance of each
+ * other, with the pair of pieces that does and its closest points and normal at that time.
+ *
+ * The motion over the interval is rigid and unforced: a body-fixed reference point (the centre of mass) moves
+ * in a straight line, the body turns at its constant body rate about it. Over one step of 1/120 s what thrust
+ * and gravity gradient add to that is millimetres (0.5 a t^2), which the caller's margin covers.
+ *
+ * The advance: at time t every pair of pieces closer than a look-ahead L is found through the trees. A pair
+ * at distance d with unit normal n cannot come within the tolerance before
+ *     t + (d - tol) / c,   c = -(V_b - V_a) . n + |w_a| rho_a + |w_b| rho_b
+ * (the pieces are convex: along the fixed direction n their separation shrinks no faster than the reference
+ * points close along n plus what each body's turning can add at the piece's farthest point, rho, from its
+ * reference point; c <= 0: never), and a pair farther than L cannot before t + (L - tol) / C with C the
+ * same bound without a direction. The time moves to the smallest of these and the search repeats; it ends
+ * when a pair is within the tolerance (the impact) or the interval is over (none). Each bound is a true
+ * lower bound of the time of impact, so no impact inside the interval is passed over, whatever the speed:
+ * at 15.6 km/s the pieces are simply looked at more often along the 130 m of the step.
+ */
+import { walkPairs, type ColliderSet, type PairHit, type RelPose } from './colliders';
+
+/** A rigid motion over an interval: the reference point's position (relative to the pair's own origin) and velocity in the frame's axes, the attitude at the start, the body rate. */
+export interface Motion {
+  /** Reference point at the start, frame axes, relative to an origin the two motions of a pair share. */
+  px: number;
+  py: number;
+  pz: number;
+  /** Its velocity, frame axes, m/s. */
+  vx: number;
+  vy: number;
+  vz: number;
+  /** Rotation VES -> frame at the start (row-major). */
+  m: Float64Array;
+  /** Body rate in VES axes, rad/s. */
+  wx: number;
+  wy: number;
+  wz: number;
+  /** The reference point in VES. */
+  cx: number;
+  cy: number;
+  cz: number;
+}
+
+export const newMotion = (): Motion => ({ px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, m: new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), wx: 0, wy: 0, wz: 0, cx: 0, cy: 0, cz: 0 });
+
+/** The attitude of a motion at time t: M(t) = M(0) Rot(w t), into `out` (row-major). */
+export function attitudeAt(mo: Motion, t: number, out: Float64Array): void {
+  const rx = mo.wx * t;
+  const ry = mo.wy * t;
+  const rz = mo.wz * t;
+  const a2 = rx * rx + ry * ry + rz * rz;
+  const m = mo.m;
+  if (a2 === 0) {
+    for (let i = 0; i < 9; i++) out[i] = m[i]!;
+    return;
+  }
+  // Rodrigues: I + s K + k K^2 with K the cross matrix of the rotation vector, s = sin(a) / a, k = (1 - cos a) / a^2.
+  const a = Math.sqrt(a2);
+  const s = a < 1e-4 ? 1 - a2 / 6 : Math.sin(a) / a;
+  const k = a < 1e-4 ? 0.5 - a2 / 24 : (1 - Math.cos(a)) / a2;
+  const r00 = 1 - k * (ry * ry + rz * rz);
+  const r01 = k * rx * ry - s * rz;
+  const r02 = k * rx * rz + s * ry;
+  const r10 = k * rx * ry + s * rz;
+  const r11 = 1 - k * (rx * rx + rz * rz);
+  const r12 = k * ry * rz - s * rx;
+  const r20 = k * rx * rz - s * ry;
+  const r21 = k * ry * rz + s * rx;
+  const r22 = 1 - k * (rx * rx + ry * ry);
+  for (let i = 0; i < 3; i++) {
+    const x = m[3 * i]!;
+    const y = m[3 * i + 1]!;
+    const z = m[3 * i + 2]!;
+    out[3 * i] = x * r00 + y * r10 + z * r20;
+    out[3 * i + 1] = x * r01 + y * r11 + z * r21;
+    out[3 * i + 2] = x * r02 + y * r12 + z * r22;
+  }
+}
+
+const ma = new Float64Array(9);
+const mb = new Float64Array(9);
+
+/** The pose of the second body's VES in the first's at time t; the first body's attitude at t is left in `attitudeA`. */
+export function relPoseAt(a: Motion, b: Motion, t: number, out: RelPose, attitudeA: Float64Array = ma): void {
+  attitudeAt(a, t, attitudeA);
+  attitudeAt(b, t, mb);
+  const A = attitudeA;
+  // VES origins at t: the reference point less the rotated offset of the reference point.
+  const oax = a.px + a.vx * t - (A[0]! * a.cx + A[1]! * a.cy + A[2]! * a.cz);
+  const oay = a.py + a.vy * t - (A[3]! * a.cx + A[4]! * a.cy + A[5]! * a.cz);
+  const oaz = a.pz + a.vz * t - (A[6]! * a.cx + A[7]! * a.cy + A[8]! * a.cz);
+  const dx = b.px + b.vx * t - (mb[0]! * b.cx + mb[1]! * b.cy + mb[2]! * b.cz) - oax;
+  const dy = b.py + b.vy * t - (mb[3]! * b.cx + mb[4]! * b.cy + mb[5]! * b.cz) - oay;
+  const dz = b.pz + b.vz * t - (mb[6]! * b.cx + mb[7]! * b.cy + mb[8]! * b.cz) - oaz;
+  const R = out.R;
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) R[3 * i + j] = A[i]! * mb[j]! + A[3 + i]! * mb[3 + j]! + A[6 + i]! * mb[6 + j]!;
+  }
+  out.tx = A[0]! * dx + A[3]! * dy + A[6]! * dz;
+  out.ty = A[1]! * dx + A[4]! * dy + A[7]! * dz;
+  out.tz = A[2]! * dx + A[5]! * dy + A[8]! * dz;
+}
+
+/** How far ahead of the tolerance pairs are looked for in one advance, m (it bounds the pairs examined, not the result). */
+export const ADVANCE_LOOK = 2;
+/** A pair within the tolerance plus this is at the tolerance, m (the advance converges onto it geometrically). */
+export const ADVANCE_SLACK = 1e-4;
+/** More advances than this in one interval and the pair is taken as touching where it stands (a guard; a pass of 300 m at the look-ahead takes 150). */
+export const ADVANCE_MAX = 4000;
+
+export interface Impact {
+  /** Time into the interval, s. */
+  t: number;
+  /** The pair of pieces within the tolerance at that time, in the first body's VES at that time. */
+  hit: PairHit;
+  /** The pose of the second body in the first's, and the first body's attitude, at that time. */
+  pose: RelPose;
+  attitudeA: Float64Array;
+  /** Advances and pairs of pieces examined (diagnostic). */
+  advances: number;
+}
+
+export function newImpact(hit: PairHit, pose: RelPose): Impact {
+  return { t: 0, hit, pose, attitudeA: new Float64Array(9), advances: 0 };
+}
+
+/**
+ * The first time in [0, T] at which the colliders of the two bodies are within `tol` of each other. True: the
+ * time, the pair of pieces, the pose are in `out`. False: they stay farther apart than `tol` over the whole
+ * interval (under the motion stated above).
+ */
+export function advance(A: ColliderSet, B: ColliderSet, a: Motion, b: Motion, T: number, tol: number, out: Impact): boolean {
+  out.advances = 0;
+  if (A.pieces.length === 0 || B.pieces.length === 0) return false;
+  const ux = b.vx - a.vx;
+  const uy = b.vy - a.vy;
+  const uz = b.vz - a.vz;
+  const wa = Math.sqrt(a.wx * a.wx + a.wy * a.wy + a.wz * a.wz);
+  const wb = Math.sqrt(b.wx * b.wx + b.wy * b.wy + b.wz * b.wz);
+  const ca = Math.sqrt(a.cx * a.cx + a.cy * a.cy + a.cz * a.cz);
+  const cb = Math.sqrt(b.cx * b.cx + b.cy * b.cy + b.cz * b.cz);
+  const C = Math.sqrt(ux * ux + uy * uy + uz * uz) + wa * (A.radius + ca) + wb * (B.radius + cb);
+  const att = out.attitudeA;
+  const hit = out.hit;
+  let t = 0;
+  for (;;) {
+    relPoseAt(a, b, t, out.pose, att);
+    const look = Math.min(C * (T - t), ADVANCE_LOOK);
+    const limit = tol + ADVANCE_SLACK + look;
+    let safe = C > 0 ? look / C : Infinity;
+    let touching = false;
+    walkPairs(A, B, out.pose, limit, (h) => {
+      if (h.dist <= tol + ADVANCE_SLACK) {
+        // The deepest of the pairs within the tolerance; of equals the first met.
+        if (!touching || h.dist < hit.dist) {
+          touching = true;
+          hit.dist = h.dist;
+          hit.nx = h.nx;
+          hit.ny = h.ny;
+          hit.nz = h.nz;
+          hit.ax = h.ax;
+          hit.ay = h.ay;
+          hit.az = h.az;
+          hit.bx = h.bx;
+          hit.by = h.by;
+          hit.bz = h.bz;
+          hit.iterations = h.iterations;
+          hit.pieceA = h.pieceA;
+          hit.pieceB = h.pieceB;
+        }
+        return limit;
+      }
+      // The normal in the frame's axes, and how fast the pair can close along it.
+      const nx = att[0]! * h.nx + att[1]! * h.ny + att[2]! * h.nz;
+      const ny = att[3]! * h.nx + att[4]! * h.ny + att[5]! * h.nz;
+      const nz = att[6]! * h.nx + att[7]! * h.ny + att[8]! * h.nz;
+      const pa = A.pieces[h.pieceA]!;
+      const pb = B.pieces[h.pieceB]!;
+      const ra = Math.hypot(pa.cx - a.cx, pa.cy - a.cy, pa.cz - a.cz) + pa.bound;
+      const rb = Math.hypot(pb.cx - b.cx, pb.cy - b.cy, pb.cz - b.cz) + pb.bound;
+      const c = -(ux * nx + uy * ny + uz * nz) + wa * ra + wb * rb;
+      if (c > 0) {
+        const s = (h.dist - tol) / c;
+        if (s < safe) safe = s;
+      }
+      return limit;
+    });
+    out.advances++;
+    if (touching || out.advances >= ADVANCE_MAX) {
+      out.t = t;
+      if (!touching) {
+        // The guard: the closest pair where the search stands (none within reach: no impact).
+        let any = false;
+        walkPairs(A, B, out.pose, Infinity, (h) => {
+          if (any && h.dist >= hit.dist) return hit.dist;
+          any = true;
+          hit.dist = h.dist;
+          hit.nx = h.nx;
+          hit.ny = h.ny;
+          hit.nz = h.nz;
+          hit.ax = h.ax;
+          hit.ay = h.ay;
+          hit.az = h.az;
+          hit.bx = h.bx;
+          hit.by = h.by;
+          hit.bz = h.bz;
+          hit.pieceA = h.pieceA;
+          hit.pieceB = h.pieceB;
+          return h.dist;
+        });
+        return any;
+      }
+      return true;
+    }
+    if (!(safe < T - t)) return false;
+    t += safe;
+  }
+}

@@ -1,0 +1,295 @@
+/**
+ * The collider library (ARCHITECTURE 7.4; work package contact-docking): the distance between convex pieces
+ * against closed forms (parallel and nearly parallel faces among them), the pieces of real parts, the
+ * bounding-volume tree against every pair, and the clearance query it replaces.
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { CollisionShapeDef, DefLibrary } from '@/core/contracts/defs';
+import { quat, type Quat } from '@/core/math/quat';
+import { v3, type Vec3 } from '@/core/math/vec3';
+import { buildColliders, closestPair, collidersOf, newPairHit, queryCounters, resetQueryCounters, walkPairs } from '@/sim/contact/colliders';
+import { newClosest, pieceDistance, transformPiece, newPiece, type Piece } from '@/sim/contact/convex';
+import { partPieces, PIECE_MARGIN } from '@/sim/contact/shapes';
+import { poseBetween, vesselDistance } from '@/sim/contact/vessels';
+import { assembleVessel, seededCraftIds, splitForStage, vesselClearanceDetail, type Vessel } from '@/sim/vessel';
+import type { PartRuntime } from '@/sim/vessel/types';
+import { loadLibrary } from '../sim-island/helpers';
+
+let defs: DefLibrary;
+beforeAll(async () => {
+  defs = await loadLibrary();
+});
+
+/** The pieces of one authored shape placed at `pos` with attitude `rot`. */
+function shape(s: CollisionShapeDef, pos: Vec3 = v3.zero(), rot: Quat = quat.identity()): Piece[] {
+  const part = { def: { bounds: { radius: 1, yMin: 0, yMax: 1 }, collision: [s], modules: [] }, pos, rot, panel: null, modules: [] } as unknown as PartRuntime;
+  const out: Piece[] = [];
+  partPieces(part, 0, out);
+  return out;
+}
+const one = (s: CollisionShapeDef, pos?: Vec3, rot?: Quat): Piece => shape(s, pos, rot)[0]!;
+const cyl = (radius: number, yMin: number, yMax: number): CollisionShapeDef => ({ kind: 'cylinder', radius, yMin, yMax });
+const res = newClosest();
+const dist = (a: Piece, b: Piece): number => pieceDistance(a, b, res);
+const rotX = (angle: number): Quat => quat.fromAxisAngle({ x: 1, y: 0, z: 0 }, angle);
+const rotZ = (angle: number): Quat => quat.fromAxisAngle({ x: 0, y: 0, z: 1 }, angle);
+
+describe('distance between convex pieces', () => {
+  it('two parallel faces: the gap, exactly, and a normal along the axis', () => {
+    const a = one(cyl(1, -1, 1));
+    for (const gap of [1e-4, 0.003, 0.1, 0.5, 20]) {
+      for (const lateral of [0, 0.3, 1.2]) {
+        const b = one(cyl(0.78, 0, 0.5), { x: lateral, y: 1 + gap, z: 0 });
+        expect(Math.abs(dist(a, b) - gap)).toBeLessThan(1e-12);
+        expect(res.ny).toBeCloseTo(1, 12);
+        expect(res.iterations).toBeLessThan(12);
+      }
+    }
+  });
+
+  it('nearly parallel faces: the closest rim point, to a nanometre', () => {
+    const a = one(cyl(1, -1, 1));
+    for (const tilt of [1e-6, 1e-4, 1e-3, 0.01, 0.1]) {
+      // b's lower face is 0.2 above a's upper face at b's axis and tilted about x: its rim comes down by about r sin(tilt).
+      const r = 0.78;
+      const b = one(cyl(r, 0, 0.5), { x: 0, y: 1.2, z: 0 }, rotX(tilt));
+      // Closed form with the rim rounded by the margin m: the core rim circle (radius r - m, height m in b's frame) plus the ball.
+      const m = PIECE_MARGIN;
+      const lowest = 1.2 + m * Math.cos(tilt) - (r - m) * Math.sin(tilt) - m;
+      expect(Math.abs(dist(a, b) - (lowest - 1))).toBeLessThan(1e-9);
+    }
+  });
+
+  it('cylinders side by side, crossed, and end to side', () => {
+    const a = one(cyl(1, -2, 2));
+    expect(Math.abs(dist(a, one(cyl(0.5, -2, 2), { x: 1.7, y: 0, z: 0 })) - 0.2)).toBeLessThan(1e-10);
+    // Crossed at right angles: the two walls.
+    expect(Math.abs(dist(a, one(cyl(0.5, -2, 2), { x: 0, y: 0, z: 1.9 }, rotZ(Math.PI / 2))) - 0.4)).toBeLessThan(1e-10);
+    // b's end face against a's wall.
+    expect(Math.abs(dist(a, one(cyl(0.5, -2, 2), { x: 3.25, y: 0, z: 0 }, rotZ(Math.PI / 2))) - 0.25)).toBeLessThan(1e-10);
+  });
+
+  it('a flat face against a wall, in both orders (a search direction along an axis has no lateral part)', () => {
+    // A port's face 5 cm from a hull's side wall, the port's axis at right angles to the hull's: the closest
+    // features are a generator of the wall and the face. The search direction becomes the port's own axis to
+    // rounding; what the subtraction leaves of it must not be taken for a lateral direction.
+    const q = quat.fromTo({ x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: -1 });
+    for (const gap of [0.05, 0.5, 0.001]) {
+      for (const along of [0.4, 4, 4.8, 9]) {
+        const hull = one(cyl(2.2, 0, 9.6));
+        const port = one(cyl(0.78, 0, 0.5), { x: 0, y: along, z: 2.2 + 0.5 + gap }, q);
+        const capsule = one(cyl(2, -0.45, 2.85), { x: 0, y: along, z: 2.2 + 3.65 + gap }, q);
+        expect(Math.abs(dist(hull, port) - gap)).toBeLessThan(1e-9);
+        expect(res.iterations).toBeLessThan(12);
+        expect(Math.abs(dist(port, hull) - gap)).toBeLessThan(1e-9);
+        expect(Math.abs(dist(hull, capsule) - (gap + 0.8))).toBeLessThan(1e-9);
+        expect(Math.abs(dist(capsule, hull) - (gap + 0.8))).toBeLessThan(1e-9);
+      }
+    }
+  });
+
+  it('a capsule is exact; a frustum has its wall where the data puts it', () => {
+    const ball = (x: number, y: number, z: number, radius: number): Piece => one({ kind: 'capsule', a: [0, 0, 0], b: [0, 0, 0], radius }, { x, y, z });
+    expect(Math.abs(dist(ball(0, 0, 0, 0.4), ball(3, 4, 0, 0.6)) - 4)).toBeLessThan(1e-12);
+    const strut = one({ kind: 'capsule', a: [0, -1, 0], b: [0, 1, 0], radius: 0.1 });
+    expect(Math.abs(dist(strut, ball(2, 0.3, 0, 0.5)) - 1.4)).toBeLessThan(1e-12);
+    // A cone frustum r 2 -> 1 over 2 m of height: a small ball beside its wall at mid height.
+    const f = one({ kind: 'frustum', r0: 2, y0: 0, r1: 1, y1: 2 });
+    const slant = Math.hypot(1, 2);
+    const wall = (3 - 1.5) * (2 / slant);
+    expect(Math.abs(dist(f, ball(3, 1, 0, 0.05)) - (wall - 0.05))).toBeLessThan(1e-9);
+  });
+
+  it('boxes: face, edge and corner', () => {
+    const a = one({ kind: 'box', centre: [0, 0, 0], size: [2, 2, 2] });
+    const b = (x: number, y: number, z: number, rot?: Quat): Piece => one({ kind: 'box', centre: [0, 0, 0], size: [1, 1, 1] }, { x, y, z }, rot);
+    expect(Math.abs(dist(a, b(1.75, 0.2, -0.3)) - 0.25)).toBeLessThan(1e-12);
+    // Edge to edge and corner to corner, both rounded by the margin: the core edges are (1 - m) and (0.5 - m) from the centres.
+    const m = PIECE_MARGIN;
+    const core = Math.hypot(2 - (1 - m) - (0.5 - m), 2 - (1 - m) - (0.5 - m));
+    expect(Math.abs(dist(a, b(2, 2, 0)) - (core - 2 * m))).toBeLessThan(1e-12);
+    const corner = Math.sqrt(3) * (2 - (1 - m) - (0.5 - m));
+    expect(Math.abs(dist(a, b(2, 2, 2)) - (corner - 2 * m))).toBeLessThan(1e-12);
+  });
+
+  it('overlap: shallow by the same query, deep by the separating axes', () => {
+    const a = one(cyl(1, -1, 1));
+    // Faces 5 mm inside each other.
+    expect(Math.abs(dist(a, one(cyl(0.78, 0, 0.5), { x: 0.2, y: 0.995, z: 0 })) + 0.005)).toBeLessThan(1e-12);
+    expect(res.ny).toBeCloseTo(1, 12);
+    // 30 cm deep.
+    const deep = dist(a, one(cyl(0.78, 0, 0.5), { x: 0.2, y: 0.7, z: 0 }));
+    expect(Math.abs(deep + 0.3)).toBeLessThan(1e-9);
+    expect(res.ny).toBeCloseTo(1, 9);
+    const box = one({ kind: 'box', centre: [0, 0, 0], size: [2, 2, 2] });
+    const other = one({ kind: 'box', centre: [0, 0, 0], size: [1, 1, 1] }, { x: 1.2, y: 0.1, z: 0.2 });
+    expect(Math.abs(dist(box, other) + 0.3)).toBeLessThan(1e-9);
+    expect(res.nx).toBeCloseTo(1, 9);
+    // The witness points lie on the two surfaces along the normal.
+    expect(Math.abs(res.bx - res.ax + 0.3)).toBeLessThan(1e-9);
+  });
+
+  it('a shell is hollow: a ball inside it touches nothing, a wedge is where the ring is', () => {
+    const ring = shape({ kind: 'shell', rInner: 4.35, rOuter: 4.5, yMin: 0, yMax: 6.6, segments: 16 });
+    expect(ring.length).toBe(16);
+    const ball = one({ kind: 'capsule', a: [0, 0, 0], b: [0, 0, 0], radius: 2 }, { x: 0, y: 3, z: 0 });
+    let min = Infinity;
+    for (const w of ring) min = Math.min(min, dist(w, ball));
+    // The chord of the inner arc is 4.35 cos(pi / 16) from the axis.
+    expect(Math.abs(min - (4.35 * Math.cos(Math.PI / 16) - 2))).toBeLessThan(1e-9);
+    const outside = one({ kind: 'capsule', a: [0, 0, 0], b: [0, 0, 0], radius: 0.5 }, { x: 0, y: 3, z: 6 });
+    min = Infinity;
+    for (const w of ring) min = Math.min(min, dist(w, outside));
+    expect(min).toBeGreaterThan(6 - 4.5 / Math.cos(Math.PI / 16) - 0.5 - 1e-9);
+    expect(min).toBeLessThan(6 - 4.5 - 0.5 + 1e-9);
+  });
+
+  it('a random pair has the distance of a dense search over directions (a lower bound that is attained)', () => {
+    // For convex sets the distance is the largest separation over directions: h(d) = min_B p.d - max_A p.d.
+    let seed = 12345;
+    const rnd = (): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const shapes: CollisionShapeDef[] = [cyl(0.8, -0.6, 0.9), { kind: 'frustum', r0: 1.2, y0: -0.5, r1: 0.3, y1: 1.1 }, { kind: 'box', centre: [0.1, 0, -0.2], size: [1.5, 0.4, 0.9], rotationDeg: [10, 20, 30] }, { kind: 'capsule', a: [-0.5, 0, 0], b: [0.7, 0.2, 0], radius: 0.25 }, { kind: 'hull', points: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.8, 0.8, 0.8]] }];
+    let worst = 0;
+    for (let n = 0; n < 200; n++) {
+      const sa = shapes[Math.floor(rnd() * shapes.length)]!;
+      const sb = shapes[Math.floor(rnd() * shapes.length)]!;
+      const a = one(sa, v3.zero(), quat.normalize({ x: rnd() - 0.5, y: rnd() - 0.5, z: rnd() - 0.5, w: rnd() - 0.5 }));
+      const dir = v3.normalize({ x: rnd() - 0.5, y: rnd() - 0.5, z: rnd() - 0.5 });
+      const b = one(sb, v3.scale(dir, 2.5 + 3 * rnd()), quat.normalize({ x: rnd() - 0.5, y: rnd() - 0.5, z: rnd() - 0.5, w: rnd() - 0.5 }));
+      const d = dist(a, b);
+      if (d <= 0) continue;
+      // The normal GJK found separates the two by exactly d (checked through the pieces' own support in that direction).
+      const n1 = { x: res.nx, y: res.ny, z: res.nz };
+      const gapAlong = v3.dot(v3.sub({ x: res.bx, y: res.by, z: res.bz }, { x: res.ax, y: res.ay, z: res.az }), n1);
+      expect(Math.abs(gapAlong - d)).toBeLessThan(1e-9);
+      // No direction near the normal separates them by more (a perturbed normal gives less): d is the maximum.
+      for (let k = 0; k < 8; k++) {
+        const p = v3.normalize(v3.add(n1, v3.scale({ x: rnd() - 0.5, y: rnd() - 0.5, z: rnd() - 0.5 }, 0.05)));
+        const far = separation(a, b, p);
+        worst = Math.max(worst, far - d);
+        expect(far).toBeLessThan(d + 1e-9);
+      }
+      expect(separation(a, b, n1)).toBeGreaterThan(d - 1e-8);
+    }
+    expect(worst).toBeLessThan(1e-9);
+  });
+});
+
+/** min over B of p.d less max over A of p.d, by dense sampling of the two surfaces through the pieces' own distance to far planes. */
+function separation(a: Piece, b: Piece, d: Vec3): number {
+  // A very large flat box far away along +-d is a plane: the distance to it gives the extent of a piece along d.
+  const plane = (sign: number): Piece => {
+    const q = quat.fromTo({ x: 0, y: 1, z: 0 }, v3.scale(d, sign));
+    return one({ kind: 'box', centre: [0, 0, 0], size: [4000, 2, 4000] }, v3.scale(d, sign * 1001), q);
+  };
+  const tmp = newClosest();
+  const maxA = 1000 - pieceDistance(a, plane(1), tmp);
+  const minB = -(1000 - pieceDistance(b, plane(-1), tmp));
+  return minB - maxA;
+}
+
+function craft(id: string, stagesFired: number, r: Vec3, q: Quat = quat.identity()): Vessel {
+  const vessel = assembleVessel(defs, 'meridian-lunar', { stagesAlreadyFired: stagesFired, craft: { craftId: id, joinedTick: 0, ids: seededCraftIds() } });
+  vessel.r = r;
+  vessel.q = q;
+  return vessel;
+}
+
+describe('the colliders of a vessel', () => {
+  it('every part has its pieces; the tree finds the pair that every pair gives', () => {
+    const a = craft('a', 0, v3.zero());
+    const A = collidersOf(a);
+    expect(new Set(A.pieces.map((p) => p.part)).size).toBe(a.parts.length);
+    expect(collidersOf(a)).toBe(A);
+    let seed = 99;
+    const rnd = (): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const hit = newPairHit();
+    const moved = newPiece();
+    const each = newClosest();
+    for (let n = 0; n < 40; n++) {
+      const q = quat.normalize({ x: rnd() - 0.5, y: rnd() - 0.5, z: rnd() - 0.5, w: rnd() - 0.5 });
+      const b = craft('b', 4, { x: 8 + 20 * rnd(), y: 60 * rnd(), z: 10 * rnd() - 5 }, q);
+      const B = collidersOf(b);
+      const pose = poseBetween(a, b);
+      expect(closestPair(A, B, pose, Infinity, hit)).toBe(true);
+      let best = Infinity;
+      for (const pa of A.pieces) {
+        for (const pb of B.pieces) {
+          transformPiece(pb, pose.R, pose.tx, pose.ty, pose.tz, moved);
+          best = Math.min(best, pieceDistance(pa, moved, each));
+        }
+      }
+      expect(hit.dist).toBe(best);
+      // A limit below the distance finds nothing; the walk reports exactly the pairs inside a limit.
+      expect(closestPair(A, B, pose, best - 1e-6, newPairHit())).toBe(false);
+      let inside = 0;
+      for (const pa of A.pieces) {
+        for (const pb of B.pieces) {
+          transformPiece(pb, pose.R, pose.tx, pose.ty, pose.tz, moved);
+          if (pieceDistance(pa, moved, each) <= best + 2) inside++;
+        }
+      }
+      let walked = 0;
+      walkPairs(A, B, pose, best + 2, () => {
+        walked++;
+        return best + 2;
+      });
+      expect(walked).toBe(inside);
+    }
+  });
+
+  it('agrees with the clearance query on the pieces of the stack (bounds cylinders, panels, legs), and is exact where that one was long', () => {
+    // The pieces of every stage event of the stack, moved apart by a few metres in several directions.
+    let worst = 0;
+    let pairs = 0;
+    for (let stage = 0; stage < 10; stage++) {
+      const whole = assembleVessel(defs, 'meridian-lunar', { stagesAlreadyFired: stage, craft: { craftId: 's', joinedTick: 0, ids: seededCraftIds() } });
+      const made = splitForStage(defs, whole, stage);
+      const all = [made.vessel, ...made.spawned];
+      for (let i = 0; i < all.length; i++) {
+        for (let j = i + 1; j < all.length; j++) {
+          for (const shift of [{ x: 0, y: 3, z: 0 }, { x: 4, y: 1, z: 0 }, { x: 2, y: -2, z: 3 }]) {
+            const b = all[j]!;
+            const saved = b.r;
+            b.r = v3.add(saved, shift);
+            const old = vesselClearanceDetail(all[i]!, b);
+            const now = vesselDistance(all[i]!, b)!;
+            b.r = saved;
+            if (old.distance <= 0.02) continue;
+            pairs++;
+            // The pieces are the same envelopes with edges rounded by one centimetre: never closer than the old
+            // query's distance less its own error, never farther than the rounding allows.
+            worst = Math.max(worst, Math.abs(now.distance - old.distance));
+            expect(now.distance).toBeGreaterThan(old.distance - 0.005);
+            expect(now.distance).toBeLessThan(old.distance + 2 * PIECE_MARGIN);
+          }
+        }
+      }
+    }
+    expect(pairs).toBeGreaterThan(20);
+    expect(worst).toBeLessThan(2 * PIECE_MARGIN);
+  });
+
+  it('costs microseconds per pair of vessels at arm length', () => {
+    const a = craft('a', 4, v3.zero());
+    const b = craft('b', 4, { x: 9, y: 0, z: 0 });
+    const A = buildColliders(a);
+    const B = buildColliders(b);
+    const pose = poseBetween(a, b);
+    const hit = newPairHit();
+    resetQueryCounters();
+    const t0 = process.hrtime.bigint();
+    const N = 2000;
+    for (let n = 0; n < N; n++) closestPair(A, B, pose, Infinity, hit);
+    const us = Number(process.hrtime.bigint() - t0) / 1000 / N;
+    // (A report, not a gate: the machine is shared.)
+    console.log(`closestPair: ${A.pieces.length} x ${B.pieces.length} pieces, distance ${hit.dist.toFixed(3)} m: ${us.toFixed(2)} us per query, ${(queryCounters.nodePairs / N).toFixed(0)} node pairs, ${(queryCounters.piecePairs / N).toFixed(1)} piece pairs, ${(queryCounters.gjkIterations / N).toFixed(1)} GJK iterations`);
+    expect(us).toBeLessThan(2000);
+  });
+});

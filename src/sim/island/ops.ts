@@ -166,7 +166,6 @@ function executeOp(island: IslandImpl, op: IslandOp, vesselId: string | undefine
       const v = rec.vessel;
       const id = v.id;
       for (const i of op.parts) if (!Number.isInteger(i) || i < 0 || i >= v.parts.length) throw new IslandOpError('joint', `vessel "${v.id}" has no part ${i}`);
-      if (op.cause === 'collision') throw new IslandOpError('vessel', 'a collision destroys parts through the contact pass, which this island does not have');
       const ctx: StepContext = { ut: island.ut, env: access.envOf(rec), instant: false, events: [], spawned: [] };
       destroyParts(v, op.parts, op.cause, ctx);
       access.pushEvents(ctx.events);
@@ -174,6 +173,9 @@ function executeOp(island: IslandImpl, op: IslandOp, vesselId: string | undefine
       const gone = v.destroyed || v.parts.length === 0;
       const checksum = gone ? null : checksumOfVessel(v);
       access.pushOp({ tick, vesselId: id, body: op, checksum });
+      // An exploding tank reaches the other members: made by every holder of the island from the state the
+      // operation is applied to (a joint it breaks is the authoritative island's next operation).
+      access.blast(rec, ctx.events, ctx.spawned);
       if (gone) access.depart(rec, 'destroyed');
       else access.afterStructureChange(rec);
       return checksum;

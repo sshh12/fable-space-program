@@ -12,13 +12,21 @@ import type { IslandOpChecksum } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
 import type { VesselEnvironment } from '@/core/contracts/simInternal';
 import { quat, type Quat } from '@/core/math/quat';
-import { DEG } from '@/core/math/scalar';
+import { DEG, G0 } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { belowFloor, floorAltitude } from '../bodies/shape';
 import { CONTROL_TICKS, SUN_SAMPLE_TICKS, TICKS_PER_SECOND, ceilTick, utOfTick } from '../clock';
 import { nextRadiusCrossing } from '../orbit/events';
 import { rcsTranslationActive } from '../control/allocation';
+import { collidersOf } from '../contact/colliders';
+import { planCollision } from '../contact/damage';
+import { makePairPass, type PairPass } from '../contact/pass';
+import { EXPLOSION_REACH_MIN_DELTA_V, IMPACT_TIME } from '../contact/tuning';
+import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, presentedArea } from '../dynamics/failure';
 import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
+import { eventPartId, findPartByKey, partKeyOf } from '../vessel/ids';
+import { computeMassProps } from '../vessel/massProps';
+import { applyImpulse, separateVessel } from '../vessel/split';
 import { dirFromLatLon, enuBasis } from '../frames/bodyFrames';
 import { flightDirections } from '../nav/navball';
 import { propagate, type Orbit } from '../orbit/kepler';
@@ -43,7 +51,7 @@ import {
   type StepResult,
   type Vessel,
 } from '../vessel';
-import type { StructuralRecord } from '../vessel/types';
+import type { StepContext, StructuralRecord } from '../vessel/types';
 import {
   REFERENCE_SETTLE_DISTANCE,
   REFERENCE_SETTLE_SPEED,
@@ -193,7 +201,44 @@ export const orderedPair = (a: string, b: string): PairRef => (a < b ? { a, b } 
 /** Why a seat's controls and commands are refused on a vessel nobody aboard can command. */
 const NO_AUTHORITY = 'No command authority';
 
-const FREE_HOOK: PairHook = { regime: () => 'free', solve: () => undefined };
+/** What a group's collisions leave to do once its vessels' steps are closed (`IslandImpl.collide`). */
+interface Collided {
+  /** Parts to destroy on vessels that the collisions brought into being (by index in the piece), in the order they were decided. */
+  later: Map<Vessel, number[]>;
+  /** The members of the destructive collisions. */
+  whole: Rec[];
+}
+
+/**
+ * A step's collector for what is made when the step is over (a collision's damage): the same lists of events,
+ * new vessels and records, at the instant the step ends (the pieces' craft join at that tick, the events are
+ * of it), as a replica that applies the operations at their stamp has them.
+ */
+function atStepEnd(ctx: StepContext, ut: number): StepContext {
+  const out: StepContext = { ut, env: ctx.env, instant: false, events: ctx.events, spawned: ctx.spawned };
+  if (ctx.records) out.records = ctx.records;
+  return out;
+}
+
+/** The owners of a vessel's craft as one key (sorted, each once; nobody = the empty key). */
+function ownersOf(v: Vessel): string {
+  const ids = new Set<string>();
+  for (const c of v.crafts) if (c.ownerId !== null) ids.add(c.ownerId);
+  return [...ids].sort().join('\n');
+}
+
+/** A piece of a vessel that was held when a joint broke: asleep pieces wake, a piece without a closed clamp is no longer held by the clamps. */
+function releaseHold(v: Vessel, held: Vessel['hold']): void {
+  if (held === 'asleep') {
+    v.hold = null;
+    v.anchor = null;
+  } else if (held === 'clamps') {
+    const clamped = v.parts.some((p) => p.modules.some((m) => m.type === 'launchClamp' && !m.released));
+    v.hold = clamped ? 'clamps' : null;
+    if (!clamped) v.surface = 'none';
+    v.anchor = null;
+  }
+}
 
 function emptyReport(): AdvanceReport {
   return { events: [], ops: [], commands: [], departures: [], arrivals: [], replan: [], incompleteTerrain: false, held: false, frameChange: null };
@@ -228,7 +273,9 @@ export class IslandImpl implements Island {
   /** A rails advance is under way since the last step: attitudes were frozen or set to track once. */
   railsWarp = false;
 
-  private hook: PairHook = FREE_HOOK;
+  /** The pair pass (src/sim/contact): the island's hook unless a test replaces it. It keeps nothing between ticks. */
+  private readonly pass: PairPass;
+  private hook: PairHook;
   private report: AdvanceReport = emptyReport();
   private refOrbit: Orbit | null = null;
   private refCacheUt = NaN;
@@ -246,6 +293,8 @@ export class IslandImpl implements Island {
     this.tick = init.tick;
     this.bodyId = init.bodyId;
     this.mode = init.mode ?? 'authoritative';
+    this.pass = makePairPass(deps.rules);
+    this.hook = this.pass;
     this.rate = init.rate ?? 1;
     this.frames = frames ?? new BodyFrames(deps.system, deps.terrain, deps.ground, deps.rules.expiry.lostDistance);
     this.policy = deps.policy ?? new TerrainPolicy(deps.terrain);
@@ -1340,6 +1389,10 @@ export class IslandImpl implements Island {
       const rec = born[k]!;
       if (!rec.removed && this.stepMember(rec, ut0, utNew, dt, born)) incomplete = true;
     }
+    // The explosions of the step reach the other members now that each of them is at the new tick.
+    for (let k = 0; k < this.blasts.length; k++) this.blast(this.blasts[k]!.source, this.blasts[k]!.events, this.blasts[k]!.pieces, true);
+    this.blasts.length = 0;
+    this.late.clear();
     this.midStep = false;
     if (this.pendingHandOver) {
       const ev = this.pendingHandOver;
@@ -1359,6 +1412,27 @@ export class IslandImpl implements Island {
     if (this.anchorLeft && this.reference !== null && this.recs.length > 0) this.rebase(this.ut, 'anchor');
     this.anchorLeft = false;
     if (this.tick % CONTROL_TICKS === 0) this.upkeep();
+    if (this.tick % CONTROL_TICKS === 0 && this.contactGroups.length > 0) {
+      // CONTACT IS THE AUTHORITATIVE ISLAND'S ALONE (`pairGroups`): a replica steps every member as if no other were
+      // there. So every member that took the sub-stepped path with another since the last control tick is sent
+      // whole, pushed or not (the path itself is another integrator than the replica's).
+      const touched = new Set<Rec>();
+      for (const g of this.contactGroups) for (const r of g) touched.add(r);
+      // And every vessel that left one of them since (a stage it shed, a piece that broke off): the replica made it,
+      // or was told to make it, from a parent it had elsewhere.
+      for (let grew = true; grew; ) {
+        grew = false;
+        for (const b of this.bornSince) {
+          if (touched.has(b.child) || !touched.has(b.parent)) continue;
+          touched.add(b.child);
+          grew = true;
+        }
+      }
+      // (Not a member that is held on the body: the pass does not move it, and a replica holds it where it is.)
+      for (const r of touched) if (!r.removed && r.vessel.hold === null && !this.outcomes.has(r)) this.outcomes.set(r, []);
+      this.contactGroups.length = 0;
+    }
+    if (this.tick % CONTROL_TICKS === 0) this.bornSince.length = 0;
     if (this.outcomes.size > 0 && this.tick % CONTROL_TICKS === 0) {
       // When the whole step is done, its upkeep included: each member that had a threshold outcome, as it is now, in
       // slot order. (Every operation of a step carries the tick the step ended at: the tick of the state it leaves.)
@@ -1434,6 +1508,22 @@ export class IslandImpl implements Island {
   recordOps = false;
   /** Members that had a threshold outcome in the step under way (authoritative, `recordOps`): their `outcome` operations are written when all have stepped. */
   private readonly outcomes = new Map<Rec, ThresholdOutcome[]>();
+  /** Vessels the collisions of the step under way made when their vessels' steps were over: not stepped in this tick. Empty between steps. */
+  private readonly late = new Set<Vessel>();
+  /** A predicting island's nascent pairs as they stood before its own upkeep of the latest control tick (not state): see `settleNascent`. */
+  private nascentBefore: { tick: number; pairs: PairRef[] } | null = null;
+  /** The groups that took the sub-stepped path together since the last control tick (authoritative, `recordOps`; not state). */
+  private readonly contactGroups: Rec[][] = [];
+  /** The vessels that came into being since the last control tick, each with the member it left (authoritative, `recordOps`; not state). */
+  private readonly bornSince: { child: Rec; parent: Rec }[] = [];
+  /** The explosions of the step under way, in the order they happened: made on the other members when all have been stepped. */
+  private readonly blasts: { source: Rec; events: SimEvent[]; pieces: Vessel[] }[] = [];
+
+  private queueBlast(source: Rec, events: readonly SimEvent[], pieces: readonly Vessel[]): void {
+    if (this.mode !== 'authoritative') return;
+    const explosions = events.filter((e) => e.type === 'explosion');
+    if (explosions.length > 0) this.blasts.push({ source, events: explosions, pieces: pieces.slice() });
+  }
 
   /** One physics step of a member. Returns true when a terrain query ran on data that was not final. */
   private stepMember(rec: Rec, ut0: number, utNew: number, dt: number, born: Rec[]): boolean {
@@ -1455,10 +1545,15 @@ export class IslandImpl implements Island {
     }
     for (const ev of res.events) this.report.events.push(ev);
     if (res.records) this.reportRecords(rec, res.records);
+    // (After the step's own operations: a joint a blast breaks on another member is an operation that follows the destroy that caused it.)
+    if (res.events.length > 0) this.queueBlast(rec, res.events, res.spawned);
     const outcomes = this.recordOps && this.mode === 'authoritative' ? thresholdOutcomes(res.events, pre, v) : null;
     for (const s of res.spawned) {
       const child = this.adopt(s, rec);
-      born.push(child);
+      // A piece a collision made came into being when the step was over (`collide`): it IS at the new tick, and is
+      // not stepped in this one. Every other new vessel left its parent inside the parent's step, and takes its own.
+      if (this.late.has(s)) child.bornTick = this.tick + 1;
+      else born.push(child);
       // What a threshold outcome brought into being is sent whole too: the replica's pieces come from a state held at its limits.
       if (outcomes && outcomes.length > 0 && !this.outcomes.has(child)) this.outcomes.set(child, []);
     }
@@ -1508,6 +1603,7 @@ export class IslandImpl implements Island {
   private adopt(vessel: Vessel, parent: Rec): Rec {
     const rec = this.newRec(vessel, { bornTick: this.tick });
     this.insert(rec);
+    if (this.recordOps && this.mode === 'authoritative' && this.hook === this.pass) this.bornSince.push({ child: rec, parent });
     this.sunToEnv(rec);
     this.report.arrivals.push({ vesselId: vessel.id, fromVesselId: parent.vessel.id });
     for (const other of this.report.arrivals) {
@@ -1576,6 +1672,14 @@ export class IslandImpl implements Island {
     this.hook = hook;
   }
 
+  outcomePending(vesselId: string): boolean {
+    const rec = this.byVesselId.get(vesselId);
+    if (!rec) return false;
+    if (this.outcomes.has(rec)) return true;
+    for (const g of this.contactGroups) if (g.includes(rec)) return true;
+    return false;
+  }
+
   private exempt(a: string, b: string): boolean {
     for (const p of this.nascentPairs) if (p.a === a && p.b === b) return true;
     for (const p of this.clearingPairs) if (p.a === a && p.b === b) return true;
@@ -1587,7 +1691,13 @@ export class IslandImpl implements Island {
    * as a pair: both vessels take the sub-stepped path in the same tick and leave it in the same tick.
    */
   private pairGroups(): (Map<Rec, Rec[]> & { pairs: [Rec, Rec][] }) | null {
-    if (this.hook === FREE_HOOK || this.active.length < 2) return null;
+    if (this.active.length < 2) return null;
+    // CONTACT IS THE AUTHORITATIVE ISLAND'S ALONE (ARCHITECTURE 6.4, 7.4): a predicting island does not ask the pass.
+    // It would solve contacts between states the server is still to correct (a piece of a break-up it made a step
+    // late stands tens of metres from the server's at orbital speed), and what such a contact pushed, a member the
+    // server never saw touched, would stay wrong: the server has nothing to send for it. Every member the server's
+    // pass took through the sub-stepped path is sent whole at the control tick instead (`step`).
+    if (this.mode === 'predict' && this.hook === this.pass) return null;
     const pairs: [Rec, Rec][] = [];
     for (let i = 0; i < this.active.length; i++) {
       const a = this.active[i]!;
@@ -1632,6 +1742,7 @@ export class IslandImpl implements Island {
    * all of them advance together, with the pair pass between the force evaluation and the integration.
    */
   private stepGroup(group: Rec[], pairs: [Rec, Rec][], ut0: number, utNew: number, dt: number, born: Rec[]): boolean {
+    if (this.recordOps && this.mode === 'authoritative' && this.hook === this.pass) this.contactGroups.push(group);
     const pres = group.map((rec) => {
       // A member of a pair in the contact regime is integrated, whatever else holds.
       if (rec.vessel.hold === null) rec.forceIntegrate = true;
@@ -1679,9 +1790,197 @@ export class IslandImpl implements Island {
       if (!entered) enter(k + 1);
     };
     enter(0);
+    // What the tick's impacts destroy and break, decided when every vessel of the group has finished its step and
+    // made on the vessels before their steps are closed: the parts, the pieces and the operations are the step's.
+    const collided = this.hook === this.pass && this.mode === 'authoritative' ? this.collide(group, pairs, results, utNew) : null;
     let incomplete = false;
     for (let k = 0; k < group.length; k++) if (this.postStep(group[k]!, pres[k]!, results[k]!, ut0, utNew, dt, born)) incomplete = true;
+    if (collided !== null) this.afterCollisions(collided);
     return incomplete;
+  }
+
+  /**
+   * The damage of the tick's collisions (ARCHITECTURE 7.4; src/sim/contact/damage.ts): for every pair of the
+   * group with impacts, in the island's pair order, what the rules destroy and break is made on the two vessels
+   * through their own steps' collectors, so that the events, the new vessels and the operations (`destroy` with
+   * the cause 'collision', `split` for broken joints) leave with the step like every other structural change.
+   * Both parties get one `collision` event with the same numbers. Returns what is left to do once the pieces
+   * are members: parts of cut-off pieces to destroy, fragments beyond the rules' count, the vessels whose state
+   * a replica is sent whole.
+   */
+  private collide(group: Rec[], pairs: [Rec, Rec][], results: StepResult[], ut: number): Collided | null {
+    let out: Collided | null = null;
+    const cap = this.deps.rules.contact.maxFragmentsPerCollision;
+    for (const [a, b] of pairs) {
+      const ia = group.indexOf(a);
+      const ib = group.indexOf(b);
+      if (ia < 0 || ib < 0) continue;
+      const va = a.vessel;
+      const vb = b.vessel;
+      const hits = this.pass.take(va.id, vb.id);
+      if (hits === null || hits.impacts.length === 0) continue;
+      if (va.destroyed || vb.destroyed || va.parts.length === 0 || vb.parts.length === 0) continue;
+      const plan = planCollision(this.deps.rules, va, vb, hits);
+      const idA = va.id;
+      const idB = vb.id;
+      const destroyed = plan.destroyA.map((i) => partKeyOf(va, i)).concat(plan.destroyB.map((i) => partKeyOf(vb, i)));
+      const twoOwners = ownersOf(va) !== ownersOf(vb);
+      out ??= { later: new Map(), whole: [] };
+      const made: Vessel[] = [];
+      this.applyPlan(va, atStepEnd(results[ia] as StepContext, ut), plan.destroyA, plan.cutA, out.later, made);
+      this.applyPlan(vb, atStepEnd(results[ib] as StepContext, ut), plan.destroyB, plan.cutB, out.later, made);
+      for (const v of made) this.late.add(v);
+      if (made.length > cap) {
+        // At most `maxFragmentsPerCollision` new vessels: the heaviest stay (ties by id), the rest become effects.
+        for (const v of made) if (v.parts.length > 0 && !(v.mp.mass > 0)) computeMassProps(v);
+        const order = made.slice().sort((x, y) => y.mp.mass - x.mp.mass || byId(x.id, y.id));
+        for (const v of order.slice(cap)) out.later.set(v, v.parts.map((_, i) => i));
+      }
+      this.report.events.push({ type: 'collision', ut, vesselId: idA, otherVesselId: idB, relSpeed: hits.relSpeed, partsDestroyed: destroyed });
+      this.report.events.push({ type: 'collision', ut, vesselId: idB, otherVesselId: idA, relSpeed: hits.relSpeed, partsDestroyed: destroyed.slice() });
+      if (plan.regime !== 'contact') {
+        out.whole.push(a, b);
+        // Destructive between two owners: the host commits it at once (ARCHITECTURE 15.1).
+        if (twoOwners) this.report.flushNow = true;
+      }
+    }
+    return out;
+  }
+
+  /** Break the joints and destroy the parts a collision plan names on one vessel, inside its step. Parts that left with a cut-off piece are destroyed when the piece is a member (`later`). */
+  private applyPlan(v: Vessel, ctx: StepContext, destroy: readonly number[], cut: readonly number[], later: Map<Vessel, number[]>, made: Vessel[]): void {
+    if (destroy.length === 0 && cut.length === 0) return;
+    const before = ctx.spawned.length;
+    const keys = destroy.map((i) => partKeyOf(v, i));
+    let pieces: Vessel[] = [];
+    if (cut.length > 0) {
+      const held = v.hold;
+      for (const i of cut) ctx.events.push({ type: 'jointBroken', ut: ctx.ut, vesselId: v.id, partId: eventPartId(v, v.parts[i]!) });
+      pieces = separateVessel(v, cut, [], ctx);
+      for (const x of [v, ...pieces]) releaseHold(x, held);
+    }
+    if (keys.length > 0) {
+      const own = keys.map((k) => findPartByKey(v, k)).filter((i) => i >= 0).sort((x, y) => x - y);
+      if (own.length > 0) destroyParts(v, own, 'collision', ctx);
+      for (const piece of pieces) {
+        const there = keys.map((k) => findPartByKey(piece, k)).filter((i) => i >= 0).sort((x, y) => x - y);
+        if (there.length > 0) later.set(piece, there);
+      }
+    }
+    for (let k = before; k < ctx.spawned.length; k++) made.push(ctx.spawned[k]!);
+  }
+
+  private afterCollisions(c: Collided): void {
+    for (const [vessel, parts] of c.later) {
+      const rec = this.byVesselId.get(vessel.id);
+      if (rec && !rec.removed && rec.vessel === vessel) this.destroyMember(rec, parts);
+    }
+    // Both vessels of a destructive collision are sent whole at the control tick: a replica that held them at their limits has their states from there.
+    if (this.recordOps) for (const rec of c.whole) if (!rec.removed && !this.outcomes.has(rec)) this.outcomes.set(rec, []);
+  }
+
+  /** Destroy parts of a member inside the step under way (cause 'collision'): events, pieces, the operation stamped with the step's end. */
+  private destroyMember(rec: Rec, parts: readonly number[]): void {
+    const v = rec.vessel;
+    const ctx: StepContext = { ut: utOfTick(this.tick + 1), env: this.envAt(rec, this.ut), instant: false, events: [], spawned: [] };
+    if (this.recordOps) ctx.records = [];
+    destroyParts(v, parts, 'collision', ctx);
+    for (const e of ctx.events) this.report.events.push(e);
+    if (ctx.records) this.reportRecords(rec, ctx.records);
+    for (const s of ctx.spawned) {
+      // (Made when the step was over: at the new tick, not stepped in this one.)
+      const child = this.adopt(s, rec);
+      child.bornTick = this.tick + 1;
+      if (this.recordOps && !this.outcomes.has(child)) this.outcomes.set(child, []);
+    }
+    this.queueBlast(rec, ctx.events, ctx.spawned);
+    if (v.destroyed || v.parts.length === 0) this.depart(rec, 'impact', utOfTick(this.tick + 1));
+    else {
+      this.afterStructureChange(rec);
+      if (this.recordOps && !this.outcomes.has(rec)) this.outcomes.set(rec, ['partDestroyed']);
+    }
+  }
+
+  /**
+   * Break joints of a member outside its own step (a blast from another vessel): the pieces become members,
+   * the operation is the island's (`split`), stamped with the end of the step under way, or with the tick
+   * when no step is.
+   */
+  private breakJoints(rec: Rec, cut: readonly number[], inStep: boolean): void {
+    const v = rec.vessel;
+    const ctx: StepContext = { ut: inStep ? utOfTick(this.tick + 1) : this.ut, env: this.envAt(rec, this.ut), instant: false, events: [], spawned: [] };
+    if (this.recordOps) ctx.records = [];
+    const held = v.hold;
+    for (const i of cut) ctx.events.push({ type: 'jointBroken', ut: ctx.ut, vesselId: v.id, partId: eventPartId(v, v.parts[i]!) });
+    const pieces = separateVessel(v, cut, [], ctx);
+    for (const x of [v, ...pieces]) releaseHold(x, held);
+    for (const e of ctx.events) this.report.events.push(e);
+    if (ctx.records) {
+      for (const r of ctx.records) this.pushOp({ tick: inStep ? this.tick + 1 : this.tick, vesselId: r.vesselId, body: opFromRecord(r, rec.slot), checksum: checksumOfVessel(v) });
+    }
+    const whole = inStep && this.recordOps;
+    for (const s of ctx.spawned) {
+      const child = this.adopt(s, rec);
+      // (The blasts of a step are made when every member has been stepped: the pieces are of the new tick.)
+      if (inStep) child.bornTick = this.tick + 1;
+      if (whole && !this.outcomes.has(child)) this.outcomes.set(child, []);
+    }
+    this.afterStructureChange(rec);
+    if (whole) this.outcomes.set(rec, OUTCOME_ORDER.filter((o) => o === 'jointBroken' || (this.outcomes.get(rec) ?? []).includes(o)));
+  }
+
+  /**
+   * An explosion reaches the other vessels of the island (ARCHITECTURE 7.4; docs/research/v2/fleet-docking.md
+   * 4.6): each `explosion` event among `events` (made by `source`'s parts; the pieces of `source` were pushed
+   * where the parts were destroyed) gives every other free member the share of its impulse that the member's
+   * presented area cuts out of the sphere at its distance, capped like a piece's, when that changes its
+   * velocity by at least the reach threshold. Members in slot order; a member on a conic leaves it. The
+   * velocity change, taken over the nominal impact time, is an acceleration: every joint of the member that is
+   * weaker breaks (the rule of a collision's joints). The blasts of a step are made when every member has been
+   * stepped (`queueBlast`): on states of the new tick, in the order their explosions happened.
+   *
+   * WHO MAKES IT. The authoritative island: for the explosions of a step when the step is over; for those of an
+   * applied `destroy` (a destruct) at once. A REPLICA: when it applies a `destroy` it was sent, from the state it
+   * applies it to. That is the state the server's blast acted on (a step's operations are stamped with the
+   * tick the step ended at, and the server's blast is made on the states of that tick), so the push is the
+   * same and the replica has it at the stamp, not three ticks later. Where it is not the same (two explosions
+   * in one step: the server's first blast meets the pieces of the second break-up, the replica's the vessel
+   * still whole; a member the replica held elsewhere) the members a step's blast moved are sent whole at the
+   * control tick like every member with a threshold outcome. Whether a JOINT breaks is the authoritative
+   * island's to say: its `split` follows the `destroy` in the report, and a replica takes it from there.
+   */
+  private blast(source: Rec, events: readonly SimEvent[], pieces: readonly Vessel[], inStep: boolean): void {
+    if (inStep && this.mode !== 'authoritative') return;
+    for (const ev of events) {
+      if (ev.type !== 'explosion') continue;
+      const impulse = (ev.energy / EXPLOSION_ENERGY_PER_KG) * this.deps.rules.contact.explosionImpulsePerKg;
+      for (const other of this.recs.slice()) {
+        const v = other.vessel;
+        if (other === source || other.removed || v.hold !== null || v.destroyed || v.parts.length === 0 || pieces.includes(v)) continue;
+        this.fresh(other);
+        if (!(v.mp.mass > 0)) computeMassProps(v);
+        if (!(v.mp.mass > 0)) continue;
+        const area = presentedArea(v);
+        const com = v3.add(v.r, quat.rotate(v.q, v.mp.com));
+        const d = v3.sub(com, ev.posRoot);
+        const l = v3.len(d);
+        const dist = Math.max(l, Math.sqrt(area / Math.PI));
+        const push = Math.min((impulse * area) / (4 * Math.PI * dist * dist), EXPLOSION_MAX_DELTA_V * v.mp.mass);
+        if (push < EXPLOSION_REACH_MIN_DELTA_V * v.mp.mass) continue;
+        const dir = l > 1e-6 ? v3.scale(d, 1 / l) : quat.rotate(v.q, { x: 0, y: 1, z: 0 });
+        this.wake(other);
+        if (other.mode === 'rails') this.leaveRails(other);
+        other.coastTime = 0;
+        applyImpulse(v, dir.x * push, dir.y * push, dir.z * push);
+        this.report.replan.push(v.id);
+        if (inStep && this.recordOps && !this.outcomes.has(other)) this.outcomes.set(other, []);
+        if (this.mode !== 'authoritative') continue;
+        const g = push / v.mp.mass / IMPACT_TIME / G0;
+        const cut: number[] = [];
+        for (let i = 0; i < v.parts.length; i++) if (v.parts[i]!.parent >= 0 && g > v.parts[i]!.def.joint.maxAccelG) cut.push(i);
+        if (cut.length > 0) this.breakJoints(other, cut, inStep);
+      }
+    }
   }
 
   setNascent(pair: PairRef, on: boolean): void {
@@ -1730,8 +2029,26 @@ export class IslandImpl implements Island {
     this.checkSoiIntegrated();
     this.checkReference();
     this.refreshMargins();
+    // A predicting island judges its pairs on states the server may still correct at this tick: it keeps what it had (`settleNascent`).
+    this.nascentBefore = this.mode === 'predict' && this.nascentPairs.length > 0 ? { tick: this.tick, pairs: this.nascentPairs.slice() } : null;
     this.clearNascent();
     this.watchThresholds();
+  }
+
+  /**
+   * A replica's nascent pairs when the server's operations of a control tick arrive. The replica's own upkeep
+   * of that tick judged the pairs on its own states (pieces a threshold made a step late, a member a blast
+   * moved): a pair it let go there is put back, and the pairs are judged again on the states each operation
+   * leaves. When the last operation of the tick has been applied the states are the server's, and so is the list.
+   */
+  private settleNascent(): void {
+    const had = this.nascentBefore;
+    if (!this.applyingReported || had === null || had.tick !== this.tick) return;
+    // In the order the list had: what it held before the upkeep (of members that are still here), then what came since.
+    const before = new Set(had.pairs.map((p) => `${p.a}\n${p.b}`));
+    const next = had.pairs.filter((p) => this.byVesselId.has(p.a) && this.byVesselId.has(p.b));
+    for (const p of this.nascentPairs) if (!before.has(`${p.a}\n${p.b}`)) next.push(p);
+    this.nascentPairs = next;
   }
 
   /**
@@ -1782,6 +2099,30 @@ export class IslandImpl implements Island {
 
   private watchThresholds(): void {
     for (const rec of this.active) rec.thresholdWatch = rec.mode === 'integrated' && underThresholdWatch(rec.vessel);
+    // A COLLISION AHEAD is a threshold too (ARCHITECTURE 6.2, 7.4): two members whose bounding spheres meet within the
+    // watch time (`time.watchGroundTime`, as a probe within that time of the ground), closing along their line of
+    // centres faster than a contact can rest (`contact.restitutionMinSpeed`: a docking approach is slower and is not
+    // watched). Both are flagged: what the contact destroys is the server's to say, of either.
+    const within = this.deps.rules.time.watchGroundTime;
+    const least = this.deps.rules.contact.restitutionMinSpeed;
+    for (let i = 0; i < this.active.length; i++) {
+      const a = this.active[i]!;
+      for (let j = i + 1; j < this.active.length; j++) {
+        const b = this.active[j]!;
+        if ((a.thresholdWatch && b.thresholdWatch) || (a.vessel.hold !== null && b.vessel.hold !== null)) continue;
+        const px = b.vessel.r.x - a.vessel.r.x;
+        const py = b.vessel.r.y - a.vessel.r.y;
+        const pz = b.vessel.r.z - a.vessel.r.z;
+        const d = Math.sqrt(px * px + py * py + pz * pz);
+        if (!(d > 0)) continue;
+        const closing = -(px * (b.vessel.v.x - a.vessel.v.x) + py * (b.vessel.v.y - a.vessel.v.y) + pz * (b.vessel.v.z - a.vessel.v.z)) / d;
+        if (!(closing > least)) continue;
+        // (The radii last: most pairs are not closing.)
+        if (d - collidersOf(a.vessel).radius - collidersOf(b.vessel).radius > closing * within || this.exempt(a.vessel.id, b.vessel.id)) continue;
+        a.thresholdWatch = true;
+        b.thresholdWatch = true;
+      }
+    }
   }
 
   thresholdWatch(): boolean {
@@ -2315,6 +2656,9 @@ export class IslandImpl implements Island {
 
   private afterStructureChange(rec: Rec): void {
     this.wake(rec);
+    // The structure of the new part set, made now as the step that changes a part set makes it when it closes: the
+    // state that is ordered like it (`Vessel.carried`) starts here on every holder of the island alike.
+    structureOf(rec.vessel);
     rec.controllable = isControllable(rec.vessel);
     // The conic was that of the centre of mass before the change: a member on one (on rails, or Armed) is integrated from here.
     if (rec.vessel.hold === null && rec.mode === 'rails') {
@@ -2366,6 +2710,7 @@ export class IslandImpl implements Island {
       this.report.arrivals.push({ vesselId, fromVesselId: vesselId });
     },
     envOf: (rec: Rec): IslandEnv => this.envAt(rec, this.ut),
+    blast: (rec: Rec, events: readonly SimEvent[], pieces: readonly Vessel[]): void => this.blast(rec, events, pieces, false),
     /** An operation changes the member: an Armed one is first brought to the tick and taken out of its tier. */
     wake: (rec: Rec): void => this.wake(rec),
     /** The member's whole state is sent another way in this control tick (a `replace`): its `outcome` operation is not written. */
@@ -2390,6 +2735,7 @@ export class IslandImpl implements Island {
     settled: (): void => {
       if (this.tick % CONTROL_TICKS !== 0) return;
       this.refreshMargins();
+      this.settleNascent();
       this.clearNascent();
       this.watchThresholds();
     },

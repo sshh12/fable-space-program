@@ -172,7 +172,10 @@ describe('an island at 30 AU', () => {
     // tank lasts for 21 km of offset at full throttle).
     const island = islandAt(s, star);
     island.add(orbiter(s.defs, 'alpha', 3, mu, 30 * AU), { pilot: PILOT, attended: true });
-    island.add(orbiter(s.defs, 'bravo', 7, mu, 30 * AU, { x: 0, y: 100, z: 0 }));
+    // (Bravo stands 100 m BESIDE alpha, off the line of its thrust and of the stages it drops. Until contact was real
+    // (contact-docking) it stood 100 m ahead of it on that line and alpha flew through it; now it would be rammed in
+    // the first seconds of the burn.)
+    island.add(orbiter(s.defs, 'bravo', 7, mu, 30 * AU, { x: 0, y: 0, z: 100 }));
     island.applyInput(input(island.tick, { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0.4 }), sasHold: null }));
     for (let n = 0; n < 4 && island.member('alpha')!.vessel.thrust === 0; n++) {
       island.applyInput(input(island.tick, { kind: 'command', vesselId: 'alpha', command: { kind: 'stage' } }));

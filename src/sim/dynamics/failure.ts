@@ -11,7 +11,8 @@ import { crewAliveOf } from '../vessel/split';
 import { invalidateStructure, partPoint, structureOf } from '../vessel/structure';
 import { G_DOSE_LIMIT, type StepContext, type Vessel } from '../vessel/types';
 
-export type DestroyCause = 'impact' | 'overheat' | 'overstress' | 'explosion';
+/** 'collision': destroyed by a contact with another vessel (the island's pair pass, ARCHITECTURE 7.4). */
+export type DestroyCause = 'impact' | 'overheat' | 'overstress' | 'explosion' | 'collision';
 
 /**
  * Blast of an exploding tank: total radial impulse carried by the expanding gas over the whole sphere per
@@ -97,7 +98,7 @@ export function destroyParts(vessel: Vessel, indices: readonly number[], cause: 
   }
   if (crewLost) {
     vessel.crewAlive = crewAliveOf(vessel.parts);
-    ctx.events.push({ type: 'crewLost', ut: ctx.ut, vesselId, cause: cause === 'impact' ? 'Impact' : cause === 'overheat' ? 'Burned up' : 'Vehicle break-up' });
+    ctx.events.push({ type: 'crewLost', ut: ctx.ut, vesselId, cause: cause === 'impact' ? 'Impact' : cause === 'overheat' ? 'Burned up' : cause === 'collision' ? 'Collision' : 'Vehicle break-up' });
   }
   const hadHold = vessel.hold;
   const created = separateVessel(vessel, [], indices, ctx);

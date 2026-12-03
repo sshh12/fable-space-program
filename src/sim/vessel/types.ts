@@ -321,7 +321,7 @@ export interface Vessel {
  */
 export type StructuralRecord =
   | { op: 'split'; vesselId: string; cut: number[]; newVesselIds: string[] }
-  | { op: 'destroy'; vesselId: string; parts: number[]; cause: 'impact' | 'overheat' | 'overstress' | 'explosion'; newVesselIds: string[] };
+  | { op: 'destroy'; vesselId: string; parts: number[]; cause: 'impact' | 'overheat' | 'overstress' | 'explosion' | 'collision'; newVesselIds: string[] };
 
 /** Which path the integrator took for a vessel in one step. */
 export type StepPath = 'none' | 'held' | 'free' | 'substep';

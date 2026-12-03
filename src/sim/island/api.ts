@@ -375,6 +375,12 @@ export interface AdvanceReport {
   held: boolean;
   /** The frame changed: the SOI body before, or a new reference orbit (the view starts a new frame epoch). */
   frameChange: { fromBodyId: string; toBodyId: string; ut: number } | null;
+  /**
+   * FLUSH NOW (ARCHITECTURE 7.4, 15.1): a collision of this advance destroyed a part or broke a joint between
+   * vessels of different owners. The host commits the island's journal up to this advance at once and carries
+   * the outcome as provisional until it is durable. Absent in every other report.
+   */
+  flushNow?: true;
 }
 
 /**
@@ -458,9 +464,12 @@ export interface CaptureConstraint extends PairRef {
  * `solve` is called once per sub-step for each such pair, after the per-vessel force evaluation of EVERY
  * vessel of the group and before any of them is integrated: it reads and changes the two runs (the bodies'
  * sub-states and the force and torque totals; src/sim/dynamics/integrator.ts, `SubstepRun`). A run is null
- * for a vessel that does not move in the step (held on the body, or gone). This wave the island's own hook
- * is empty (it answers 'free' and solves nothing); contact-docking supplies the sweep, the speculative
- * contacts and the response.
+ * for a vessel that does not move in the step (held on the body, or gone).
+ *
+ * EVERY ISLAND HAS THE PAIR PASS OF src/sim/contact AS ITS HOOK (contact-docking): the sweep, the speculative
+ * contacts, the times of impact and the response, with the damage rules applied by the island when the
+ * vessels of a group have finished their steps. `setPairHook` REPLACES it (tests that force a regime): an
+ * island with another hook solves what that hook solves and applies no collision damage.
  */
 export interface PairHook {
   regime(a: IslandMember, b: IslandMember, tick: number): 'free' | 'contact';
@@ -649,6 +658,14 @@ export interface Island {
   // ---- the pair pass
 
   /** Replace the pair hook (contact-docking; tests force the pair regime with it). */
+  /**
+   * The member will be sent whole at the next control tick (authoritative, `recordOps`): it had a threshold
+   * outcome, a blast moved it, or it took the sub-stepped path with another member since the last control tick
+   * (contact is the server's alone: a replica has stepped it as if nothing touched it). A host that corrects
+   * poses leaves such a member alone until its `outcome` is out: a `pose` for it meets a replica that is
+   * metres per second from the server's state and is refused there ('bound'). A read; not state.
+   */
+  outcomePending(vesselId: string): boolean;
   setPairHook(hook: PairHook): void;
   /** Pairs born overlapping, U5 pairs and capture constraints, as the codec carries them. */
   readonly nascentPairs: readonly PairRef[];
