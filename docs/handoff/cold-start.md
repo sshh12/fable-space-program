@@ -173,7 +173,41 @@ src/terrain/tileSource.test.ts green (28), tools/dev/boundaries.test.ts green.
   the reduced cloud map, inside 5 + 20 MB, refined in place over the next 15 s. T2's 150 MB hold the full title
   picture (97 MB) and the sound (11 MB) with 40 MB to spare, IF the app defers the rest (app-integration-26).
 
-## 4. THE NEW NUMBERS - PENDING
+## 4. THE NEW NUMBERS, AGAINST T1 TO T3
+
+MEASURED ON THE PRODUCTION BUILD WITH THE READER: THE APP'S RUN c7 (2026-12-03 17:01 UTC, the app's spec, the
+stack's split shape, 50 Mbit/s and 20 ms, a clean profile; a build of the working tree that held this package's
+253dd21d and the app's and the sky's uncommitted work of that minute; `packcache=0`; green, no error;
+out/app-integration-1/coldstart-packcache-0.json). Megabytes are the page's own requests; the reader's are not in
+them (the app's spec does not read `window.__packReaders()`; about 138 MB by the terrain step's 22.1 s of link):
+
+| Moment | Run c6 (before) | Run c7 (the reader) | Target |
+|---|---|---|---|
+| The title (wordmark and status line), on black | 3.66 s, 4.98 MB | 3.58 s, 5.01 MB | - |
+| THE PLANET BEHIND THE TITLE (the first frame of the scene, coarse) | 98.2 s, 283.65 MB | 58.7 s, 282.87 MB | T1: 8 s, 25 MB - NOT MET |
+| The terrain feature's first view (the boot's `terrain` step) | 278.1 s | 22.1 s | - |
+| PLAY | 378.9 s, 433.86 MB (+ about 1.5 GB of the workers') | 95.1 s, 433.08 MB (+ about 138 MB of the reader's) | T2: 30 s, 150 MB - NOT MET |
+| After Play | nothing: everything is read before it | nothing | T3 - NOT MET |
+
+WHERE c7's 95 s GO: they are the link. 433 MB of the page's and 138 MB of the reader's at 6.25 MB/s are 91 s. The
+first frame waits for the features' starts in series with their data (the height authority's 99.66 MB to 22.5 s,
+then the vehicle's 95 MB, the material sets' 29 MB, the cockpit's 8 MB); Play waits for the sky's 134.5 MB (to
+93.1 s) and the cloud map's 38.35 MB (to 82.4 s), both through the app's bridge. None of it is the terrain's any
+more, and all of it is the ORDER: request app-integration-26.
+
+THIS PACKAGE'S OWN RUN (s1, tests/browser/cold-start/coldstart.spec.ts, which adds the reader's bytes to every
+mark; 17:36 UTC, build add457859957250f) DID NOT REACH THE FIRST FRAME: the working tree by then held the app's
+9b534e8a (request 26's items 1, 2, 4, 5: "built, not yet flown"), and its menu path stops with `frame: terrain:
+body "earth" is not loaded, so heightAt has no answer for it` - a frame hook asks the lazy height authority. The
+finding is in the request. THE MEASUREMENT WITH THE READER'S BYTES, AND WITH THE CACHE ON, IS THEREFORE NOT MADE:
+the first thing the next builder does, once the app's page starts again (section 7 has the command).
+
+WHAT THE TARGETS NEED, BY THE BYTES (section 3): T2 is reachable - the title's full picture is 97 MB (program 5,
+terrain 54, cloud map 38) and the sound 11: 108 MB, 17 s of the link, when the app reads nothing else before Play.
+T1 is NOT reachable at full detail: its floor is a level-1 planet under a reduced cloud map from a boot pack
+re-listed for it (platform-delivery-4), refined in place over the next 15 s.
+
+THE IMAGE GATE (33 checkpoints, compare only) on HEAD: see section 0's newest line.
 
 ## 5. THE FILE SETS A DEPLOYMENT DOES NOT SERVE: THE DELIVERY EACH SHOULD HAVE
 

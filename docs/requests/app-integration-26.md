@@ -31,6 +31,15 @@ order of what each buys:
    the Moon's material set, the level-3 tiles of the far side of the planet, the vehicle's textures - none of
    which the title's picture or the Hangar shows.
 
+## Finding on the first build of it (cold-start, 2026-12-03 17:37 UTC; for the app's builder 3)
+
+THE PAGE OF 9b534e8a STOPS BEFORE ITS FIRST FRAME ON THE MENU PATH (items 1, 2, 4, 5 "built, green in Node, not yet
+flown"): cold-start's run s1 of tests/browser/cold-start/coldstart.spec.ts on the stack's build add457859957250f
+(the working tree at 17:36, src/app clean) reached the title and then the page's own word:
+`frame: terrain: body "earth" is not loaded, so heightAt has no answer for it (an unloaded body has no heights,
+only its elevationRange): hold it first with loadBody("earth", slot) ...`. A frame hook asks the lazy authority
+for a height in the menu's universe (item 2's warning). out/scratch/cold-start/logs/s1-coldstart.log.
+
 ## Evidence
 
 docs/handoff/cold-start.md sections 1 to 4 (the headless measurement of the workers' requests, the browser batch
