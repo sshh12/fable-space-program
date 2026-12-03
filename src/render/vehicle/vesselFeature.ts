@@ -36,6 +36,7 @@ import { craftIdOf, craftOf } from '@/core/access/snapshotAccess';
 import { FrameEpochTracker, rebasePoint, rebaseVelocity } from '@/core/math/frame';
 import { quat, v3, type Quat, type Vec3 } from '@/core/math';
 import { coreOf, type MeshBatch, type MeshInstance, type ModelHandle, type TemporalFeature } from '@/render/core';
+import { composeItem, newItemPose } from './instancePose';
 import { DEFAULT_LOD_PIXELS, LodSelector, newLodState, type LodState } from './lod';
 import { registerCoarseTextures } from './materials';
 import { engineMounts } from './mounts';
@@ -223,6 +224,13 @@ export function stepNozzleTemp(T: number, firing: boolean, throttle: number, dt:
   return t;
 }
 
+/** A state eased towards its target at a constant rate: there after `seconds`; `dt` the time since the frame before. */
+function ease(cur: number, target: number, seconds: number, dt: number): number {
+  if (dt <= 0 || cur === target) return cur;
+  const step = dt / seconds;
+  return target > cur ? Math.min(target, cur + step) : Math.max(target, cur - step);
+}
+
 export function createVesselVisualFeature(options: VesselVisualOptions = {}): VesselVisualFeature {
   const exteriorGlass = options.exteriorGlass ?? true;
   const fadeSeconds = options.fadeSeconds ?? 1.2;
@@ -400,19 +408,16 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
     const heat = part.maxTemp > 0 ? (part.tempSkin / part.maxTemp - 0.5) / 0.4 : 0;
     const scorch = Math.max(char, Math.min(1, Math.max(0, heat)));
     if (scorch > a.soot) a.soot = scorch;
-    const ease = (cur: number, target: number, seconds: number): number => {
-      if (dt <= 0 || cur === target) return cur;
-      const step = dt / seconds;
-      return target > cur ? Math.min(target, cur + step) : Math.max(target, cur - step);
-    };
     // Frost sheds within about half a minute of leaving the pad (vibration, airflow, warming skin).
-    a.frost = prelaunch ? ease(a.frost, 1, 30) : a.frost * Math.exp(-dt / 9);
-    if (clampReleased !== null) a.clamp = ease(a.clamp, clampReleased ? 1 : 0, 1.4);
-    if (antenna !== null) a.antenna = ease(a.antenna, antenna ? 1 : 0, 5);
-    if (lamp !== null) a.lamp = ease(a.lamp, lamp ? 1 : 0, 0.2);
+    a.frost = prelaunch ? ease(a.frost, 1, 30, dt) : a.frost * Math.exp(-dt / 9);
+    if (clampReleased !== null) a.clamp = ease(a.clamp, clampReleased ? 1 : 0, 1.4, dt);
+    if (antenna !== null) a.antenna = ease(a.antenna, antenna ? 1 : 0, 5, dt);
+    if (lamp !== null) a.lamp = ease(a.lamp, lamp ? 1 : 0, 0.2, dt);
   };
 
-  const tmpPos: Vec3 = v3.zero();
+  /** The one instance handed to the batches, written anew for every item (its place: `itemPose`). */
+  const itemPose = newItemPose();
+  const itemInstance: MeshInstance = { originRelCam: itemPose.originRelCam, q: itemPose.q, prevOriginRelCam: itemPose.prevOriginRelCam, prevQ: itemPose.prevQ, bodyFixed: false };
   const lightBudget = { n: 0 };
   const lodSelector = new LodSelector();
 
@@ -432,7 +437,6 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
       const a = e.anim;
       const localPos = part.localPos;
       const localRot = part.localRot;
-      const identityRot = localRot.w === 1 || localRot.w === -1;
       let item = 0;
       e.visual.pose(e.input, (model, pos, rot, opts?: PoseOpts) => {
         const state = (e.lodStates[item++] ??= newLodState());
@@ -441,31 +445,16 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
         if (itemFade <= 0.01) return;
         const lods = e.models.lods[model];
         if (!lods) throw new Error(`vehicle: part "${e.def.id}" posed an unknown model "${model}"`);
-        let p: Vec3 = localPos;
-        if (pos) {
-          tmpPos.x = pos[0];
-          tmpPos.y = pos[1];
-          tmpPos.z = pos[2];
-          p = identityRot ? v3.add(localPos, tmpPos) : v3.add(localPos, quat.rotate(localRot, tmpPos));
-        }
-        let q: Quat | null = identityRot ? null : localRot;
-        if (rot) {
-          const r: Quat = { x: rot[0], y: rot[1], z: rot[2], w: rot[3] };
-          q = q ? quat.mul(q, r) : r;
-        }
-        const inst: MeshInstance = {
-          originRelCam: v3.add(parent.originRelCam, quat.rotate(parent.q, p)),
-          q: q ? quat.mul(parent.q, q) : parent.q,
-          prevOriginRelCam: v3.add(parent.prevOriginRelCam, quat.rotate(parent.prevQ, p)),
-          prevQ: q ? quat.mul(parent.prevQ, q) : parent.prevQ,
-          bodyFixed: false,
-          temperature: opts?.cold ? 0 : Math.max(part.tempSkin, opts?.temperature ?? 0),
-          soot: opts?.soot ?? a.soot,
-          frost: opts?.frost ?? Math.max(0, a.frost),
-          fade: itemFade,
-        };
-        if (opts?.emissive !== undefined) inst.emissiveScale = opts.emissive;
-        if (opts?.scale) inst.scale = opts.scale;
+        // Where the item is: written into the one instance this feature keeps (instancePose.ts: the same
+        // arithmetic as before, and no object an item; a batch copies what it is handed).
+        composeItem(itemPose, parent, localPos, localRot, pos, rot);
+        const inst = itemInstance;
+        inst.temperature = opts?.cold ? 0 : Math.max(part.tempSkin, opts?.temperature ?? 0);
+        inst.soot = opts?.soot ?? a.soot;
+        inst.frost = opts?.frost ?? Math.max(0, a.frost);
+        inst.fade = itemFade;
+        inst.emissiveScale = opts?.emissive;
+        inst.scale = opts?.scale;
         // The camera's copy casts nothing; the same instance is added to the two caster batches.
         inst.castShadow = false;
         const h0 = lods[0]!;

@@ -8,10 +8,11 @@
  * Bind groups of the shadow pipeline:   0 frame, 1 core shadow pass (cascade matrix), 2 batch.
  */
 import { MATERIAL_ID, OCEAN_WETNESS_SLOTS, RENDER_FORMATS, type FrameContext, type MeshData, type ModelData, type PbrMaterialDef, type ShadowCascadeView, type SharedResources } from '@/core/contracts/render';
-import { mat3, quat, v3, type Mat4, type Quat, type Vec3, type Vec3Tuple } from '@/core/math';
+import { quat, v3, type Mat4, type Quat, type Vec3, type Vec3Tuple } from '@/core/math';
 import { frustumTangents, lensShiftOf } from '../frame/math';
 import type { CoreShaderLibrary, Tracked } from '../shaders/library';
 import { createBufferChecked, f32ToF16 } from '../util/gpu';
+import { instanceRows } from './instanceRows';
 import type { TextureUploadStats } from './textureLoads';
 import type { ProceduralTexture, TextureManager, TextureRef } from './textures';
 
@@ -736,7 +737,7 @@ export function createMeshSystem(args: {
     },
 
     createBatch(label) {
-      const groups = new Map<string, Group>();
+      const groups = new Map<number, Group>();
       let buffer: GPUBuffer | null = null;
       let capacity = 0;
       let bindGroup: GPUBindGroup | null = null;
@@ -750,8 +751,12 @@ export function createMeshSystem(args: {
       let side = frustumTangents(1, 1, [0, 0]);
       const stats = { instances: 0, triangles: 0, shadowTriangles: 0 };
 
+      // (Nothing is allocated for an instance that is added: a number is the group's key, the rows and the
+      // bounding sphere are written into kept arrays. A frame adds every instance of the scene, three times
+      // over for a vessel's parts, and what each add left behind was the collector's to clear - in pauses that
+      // land in the frames that allocate; request app-integration-28.)
       const groupOf = (model: ModelImpl, lod: number, bodyFixed: boolean): Group => {
-        const key = `${model.uid}|${lod}|${bodyFixed ? 1 : 0}`;
+        const key = model.uid * 64 + lod * 2 + (bodyFixed ? 1 : 0);
         let g = groups.get(key);
         if (!g) {
           g = new Group(model, lod, bodyFixed);
@@ -760,7 +765,7 @@ export function createMeshSystem(args: {
         return g;
       };
 
-      const push = (g: Group, rows: Float64Array, prevRows: Float64Array, inst: MeshInstance, sphere: [number, number, number, number], inView: boolean, fade: number, invert: number): void => {
+      const push = (g: Group, rows: Float64Array, prevRows: Float64Array, inst: MeshInstance, cx: number, cy: number, cz: number, radius: number, inView: boolean, fade: number, invert: number): void => {
         if (g.count === g.flags.length) g.grow();
         const o = g.count * INSTANCE_FLOATS;
         const d = g.data;
@@ -776,26 +781,16 @@ export function createMeshSystem(args: {
         d[o + 29] = invert;
         d[o + 30] = inst.emissiveScale ?? 1;
         d[o + 31] = inst.displayBrightness ?? 1;
-        g.spheres.set(sphere, g.count * 4);
+        const s = g.count * 4;
+        g.spheres[s] = cx;
+        g.spheres[s + 1] = cy;
+        g.spheres[s + 2] = cz;
+        g.spheres[s + 3] = radius;
         g.flags[g.count] = (inView ? 1 : 0) | (inst.castShadow !== false && fade >= 0.5 ? 2 : 0);
         g.count++;
       };
 
-      const rowsOf = (out: Float64Array, origin: Vec3, q: Quat, sx: number, sy: number, sz: number): void => {
-        const r = mat3.fromQuat(q);
-        out[0] = r[0] * sx;
-        out[1] = r[1] * sy;
-        out[2] = r[2] * sz;
-        out[3] = origin.x;
-        out[4] = r[3] * sx;
-        out[5] = r[4] * sy;
-        out[6] = r[5] * sz;
-        out[7] = origin.y;
-        out[8] = r[6] * sx;
-        out[9] = r[7] * sy;
-        out[10] = r[8] * sz;
-        out[11] = origin.z;
-      };
+      const rowsOf = instanceRows;
       const rows = new Float64Array(12);
       const prevRows = new Float64Array(12);
 
@@ -840,7 +835,6 @@ export function createMeshSystem(args: {
             -vy < depth * side.bottom + radius * Math.hypot(1, side.bottom);
           const dist = Math.max(Math.hypot(cx, cy, cz), 1e-3);
           const sizePx = (radius / dist) * pxScale;
-          const sphere: [number, number, number, number] = [cx, cy, cz, radius];
           const fade = inst.fade ?? 1;
 
           let lod = 0;
@@ -849,10 +843,10 @@ export function createMeshSystem(args: {
           const t = lod < model.lodCount - 1 ? (model.lodPixels[lod] ?? 0) : 0;
           if (t > 0 && sizePx < t * (1 + LOD_FADE_BAND)) {
             const k = (sizePx - t * (1 - LOD_FADE_BAND)) / (2 * LOD_FADE_BAND * t);
-            push(groupOf(model, lod, inst.bodyFixed), rows, prevRows, inst, sphere, inView, fade * k, 0);
-            push(groupOf(model, lod + 1, inst.bodyFixed), rows, prevRows, inst, sphere, inView, fade * (1 - k), 1);
+            push(groupOf(model, lod, inst.bodyFixed), rows, prevRows, inst, cx, cy, cz, radius, inView, fade * k, 0);
+            push(groupOf(model, lod + 1, inst.bodyFixed), rows, prevRows, inst, cx, cy, cz, radius, inView, fade * (1 - k), 1);
           } else {
-            push(groupOf(model, lod, inst.bodyFixed), rows, prevRows, inst, sphere, inView, fade, 0);
+            push(groupOf(model, lod, inst.bodyFixed), rows, prevRows, inst, cx, cy, cz, radius, inView, fade, 0);
           }
         },
 

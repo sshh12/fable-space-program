@@ -64,6 +64,11 @@ test('the vehicle feature frame by frame from the pad into the pitch programme, 
 
     const browser = page.context().browser()!;
     await browser.startTracing(page, { categories: ['v8', 'devtools.timeline', 'blink.user_timing', 'disabled-by-default-v8.gc'] });
+    // Who makes the garbage: V8's sampling of allocations (one sample about every 32 kB allocated), the
+    // objects a collection has freed included.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('HeapProfiler.enable');
+    await cdp.send('HeapProfiler.startSampling', { samplingInterval: 32768, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
     // The frames' clock: an animation callback of the page's own, beside the app's, notes each frame.
     await page.evaluate(() => {
       const w = window as unknown as { __csFrames: { frame: number; at: number; phase: string | null; vessels: number; instances: number }[]; __csStop: boolean };
@@ -97,7 +102,37 @@ test('the vehicle feature frame by frame from the pad into the pitch programme, 
       const trace = window.__app!.takeCpuTrace();
       return { frames: w.__csFrames, trace, sync: w.__csSync, slowest: window.__app!.cpuSlowest().slice(0, 6), failure: window.__test!.pilot!.failure(), errors: window.__test!.errors.slice() };
     });
+    const sampled = (await cdp.send('HeapProfiler.stopSampling')).profile;
     const events = (JSON.parse((await browser.stopTracing()).toString('utf8')) as { traceEvents: TraceEvent[] }).traceEvents;
+    // Bytes allocated per place of the program: by directory of the source, and the dearest functions.
+    const byPlace = new Map<string, number>();
+    const byFunction = new Map<string, number>();
+    interface Node {
+      callFrame: { functionName: string; url: string; lineNumber: number };
+      selfSize: number;
+      children: Node[];
+    }
+    const placeOf = (url: string): string => {
+      const m = /\/(src\/[a-z-]+\/[a-z-]+|src\/[a-z-]+|node_modules\/[^/]+)/.exec(url);
+      return m ? m[1]! : url === '' ? '(the engine)' : url.replace(/^https?:\/\/[^/]+/, '').slice(0, 40);
+    };
+    const walk = (n: Node): void => {
+      if (n.selfSize > 0) {
+        const place = placeOf(n.callFrame.url);
+        byPlace.set(place, (byPlace.get(place) ?? 0) + n.selfSize);
+        const fn = `${n.callFrame.functionName || '(anonymous)'} ${n.callFrame.url.replace(/^https?:\/\/[^/]+\//, '').replace(/\?.*$/, '')}:${n.callFrame.lineNumber + 1}`;
+        byFunction.set(fn, (byFunction.get(fn) ?? 0) + n.selfSize);
+      }
+      for (const c of n.children) walk(c);
+    };
+    walk(sampled.head as unknown as Node);
+    const sampledTotal = [...byPlace.values()].reduce((a, b) => a + b, 0);
+    const top = (m: Map<string, number>, n: number): { where: string; mb: number; share: number }[] =>
+      [...m.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, n)
+        .map(([where, bytes]) => ({ where, mb: Math.round(bytes / 1e4) / 100, share: Math.round((1000 * bytes) / Math.max(sampledTotal, 1)) / 10 }));
+    const allocations = { sampledMB: Math.round(sampledTotal / 1e4) / 100, byPlace: top(byPlace, 14), byFunction: top(byFunction, 24) };
     expect(got.errors, 'the page has no error').toEqual([]);
     expect(got.trace, 'the app recorded its frames').not.toBeNull();
     const trace = got.trace!;
@@ -147,12 +182,13 @@ test('the vehicle feature frame by frame from the pad into the pitch programme, 
       msTotal: r2(collections.reduce((s, c) => s + c.ms, 0)),
       allocatedMBPerSecond: r2(allocated / 1e6 / Math.max(span, 1e-3)),
     };
-    const report = { page: '/?scenario=lunar-direct (the app, the URL flight, the mission\'s pilot; 2560 x 1440)', machine, pilotFailure: got.failure, perPhase, slowestFramesOfTheVehicle: slow, collections: gc, theAppsSlowestFrames: got.slowest.map((f) => ({ frame: f.frame, total: r2(f.total), vehiclePrepare: r2(f.hooks['vehicle.prepare'] ?? 0), terrainPrepare: r2(f.hooks['terrain.prepare'] ?? 0), sim: r2(f.stages.sim), note: f.note })) };
+    const report = { page: '/?scenario=lunar-direct (the app, the URL flight, the mission\'s pilot; 2560 x 1440)', machine, pilotFailure: got.failure, perPhase, slowestFramesOfTheVehicle: slow, collections: gc, allocations, theAppsSlowestFrames: got.slowest.map((f) => ({ frame: f.frame, total: r2(f.total), vehiclePrepare: r2(f.hooks['vehicle.prepare'] ?? 0), terrainPrepare: r2(f.hooks['terrain.prepare'] ?? 0), sim: r2(f.stages.sim), note: f.note })) };
     fs.mkdirSync(path.join(ROOT, 'out', 'cold-start'), { recursive: true });
     fs.writeFileSync(path.join(ROOT, 'out', 'cold-start', 'vehiclePrepare.json'), JSON.stringify({ ...report, rows }, null, 1));
     console.log(`[cold-start] vehicle.prepare, per phase: ${JSON.stringify(perPhase)}`);
     console.log(`[cold-start] vehicle.prepare, its slowest frames: ${JSON.stringify(slow)}`);
     console.log(`[cold-start] vehicle.prepare, the page's collections: ${JSON.stringify(gc)}`);
+    console.log(`[cold-start] vehicle.prepare, who allocates (sampled): ${JSON.stringify(allocations)}`);
     console.log(`[cold-start] vehicle.prepare, the app's slowest frames: ${JSON.stringify(report.theAppsSlowestFrames)}`);
     console.log(`[cold-start] vehicle.prepare, the machine beside it: ${machine}`);
   });
