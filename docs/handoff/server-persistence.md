@@ -10,17 +10,41 @@ version-1 island fixture (contact-docking's 2aabb258), review 1's rest, the two 
 ON THE WAY: request server-persistence-15 (two rule fields of contact, the definitions' hash moves once); the
 wreck's numbers are not comparable across contact-docking's 4565507d.**
 
-MISSES FIRST (builder 13, running; 22:35Z):
-- **NOTHING OF BUILDER 13 IS COMMITTED IN server/ YET.** In the working tree, proven in the unit rig on an export
-  with the files laid over and HELD FOR THE STACK'S "BEFORE" (a stack serves HEAD: the before series must run
-  without them): THE DOOR'S CUT in `server/shard/{core,directory,split}.ts` and `tests/unit/server/split.test.ts`
-  (item 1 below). A STACK SERIES IS RUNNING (`five` three times in each shape, labels before1..3, logs and reports
-  in `out/scratch/server-persistence/b13/`, one line a run in `b13/runs.log`); when it is over the cut is
-  committed.
+MISSES FIRST (builder 13, running; 23:00Z):
+- **THE MAIN THREAD'S SHARE PER CLIENT IS STILL MISSED WITH THE WORKER, AND THE DOOR'S CUT DID NOT MOVE THE STACK'S
+  NUMBER** (item 3 below has the two series): five under thrust, the islands in a worker, THE MAIN THREAD 10.2 %
+  (9.7 to 11.5 over three runs) = 2.05 % OF A CORE A PILOT against the bound of 1.1 %, 0.250 vCPU; ONE ISOLATE
+  4.1 % (4.0 to 4.3) = 0.82 % a pilot, 0.115 vCPU (the row's 0.15 is met by one isolate in six runs of six:
+  0.114 to 0.137; builder 12's 0.177 was read inside the terrain's window). Before the cut and before the
+  universe's cure of the clock message (98017598): 10.0 % (9.9 to 10.1), 0.228 vCPU. THE BEFORE SERIES IS NOT
+  "AT OR AFTER 98017598" as the lead asked at 22:57Z: 98017598 landed while it ran (five of its six runs serve
+  commits before it), and the door's cut was committed six minutes after it; a stack serves HEAD, so a before
+  with the cure and without the cut can no longer be flown. What each changed is in the unit rig's counts
+  (pinned commits), not in these two series.
+- **K3 / K4 ARE WRITTEN AND NOT COMMITTED (the working tree; `typecheck:paths` OK; NOT FLOWN: the gate's three cpu
+  slots are held by others)**: THE KILL TO THE UNIVERSE'S RULE (95a4279f: `DirectoryEndpoint.hostGone`, the
+  sessions told by the directory alone in the outage, the store read when it holds every batch, a new endpoint
+  and mirror, `restoreHost(.., { islands })`, `documents.restarted()`, `join.restarted(stored.seq)`;
+  `server/shard/gone.ts` goes) and NO SAMPLE LEFT UNANSWERED (the directory's thread keeps every input an island
+  took until its client is answered; at a worker's end it says the acknowledgements of those the store holds
+  and hands the dying pass's unanswered samples to the next worker again, first). Files: `server/shard/{core,
+  directory,split,host}.ts`, `server/roles/game.ts`, `tests/unit/server/{rig.ts,split.test.ts}`,
+  `tests/net/server/worker.test.ts`. A successor: `npm run typecheck:paths -- server tests/unit/server
+  tests/net/server`, then `npx vitest run tests/unit/server/split.test.ts --disable-console-intercept`.
+- **TWO CASES OF tests/unit/net ARE RED AT HEAD SINCE contact-docking's 4565507d (the lead, 22:57Z: take them
+  now)**: `replica.test.ts` "holds the server's hash at every control tick of a break-up" and
+  `wreckStream.test.ts` "A WRECK ON A LINK THAT CANNOT CARRY IT". NOT RESTATED: two diagnostics are queued behind
+  the gate (`b13/replicadiff.test.ts`: which member differs, by how much against `Island.contactTolerance`, and
+  whether the hash comes back; `b13/wreckorder.test.ts`: whether the state form that reached the replica after a
+  gap was reported before the island was told `replicaLost` (the sender's) or after (the island's)).
 - **THE LEAD'S CAUTION ON BUILDER 12's NUMBERS**: its five-pilot numbers of 21:36Z / 21:38Z on 77297b22 and its
   two-thread runs were taken while the height authority yielded a turn of the event loop by default (cf4f3317 to
-  1f11aa1f at HEAD; the working tree 21:05Z to 21:53Z): they are NOT a before. Builder 13's before and after are
-  on commits at or after 1f11aa1f, each named.
+  1f11aa1f at HEAD; the working tree 21:05Z to 21:53Z): they are NOT a before. Builder 13's series are on
+  commits after 1f11aa1f, each named.
+- **NOT BEGUN**: request server-persistence-15 (it waits for contact-docking's commit of the 1 m/s default, by the
+  lead's word); seed 1116 and the wreck suite on it; item 4's list with the worker; the rollout case with the
+  version-1 fixture (the fixture is an island of a scene of its own: a store has to be assembled around it);
+  review 1's rest; the wreck's 2,493 ms.
 - **ONE CALL OF THE DOOR A PASS FOR ALL SESSIONS IS BUILT AND NOT IN** (kept aside, `b13/tellAll/`): it makes
   every session's island part first and tells them in one call, and THAT ORDER IS NOT SAFE WHILE MAKING A
   SESSION'S CLOCK MESSAGE MARKS THE DIRECTORY (request universe-directory-31 item 2, the universe's to cure, F14
@@ -29,8 +53,9 @@ MISSES FIRST (builder 13, running; 22:35Z):
   every pass, for as long as an earlier session is seated (traced: `b13/clocktrace-*.log`; in today's order the
   flush of the next session's take writes the mark or finds it unchanged and clears it). On the flight log the
   only words it moved were six `clock` messages that repeat, word for word, the clock their session held, and
-  203 batches of one `chain` row; a prompt would have been held the same way. It goes in when the universe's
-  cure is named, with the flight log held to the byte.
+  203 batches of one `chain` row; a prompt would have been held the same way. THE CURE IS IN SINCE 98017598 (F14:
+  the clock message marks nothing): the one-call form can go in now, with the flight log held to the byte
+  against the commit before it; NOT DONE YET (the two red cases and the kill came first).
 - **A FLUSH WITH NOTHING TO CARRY AND A LEVER SAMPLE'S THREE EXCHANGES ARE THE MIRROR'S** (request -31 items 1a,
   1b): not cut on the server's side (a transport that answers an exchange of the mirror by itself would restate
   the mirror's status rules outside the universe). The counts below say what they are of a pass.
@@ -59,14 +84,33 @@ MISSES FIRST (builder 13, running; 22:35Z):
    batches). That is request universe-directory-31 item 2, the universe's (the lead, 22:15Z: do not cure it on
    the server's side; a cure was written here, measured, 563 -> 368 batches with every session's messages the
    same, and taken out again before any commit).
-2. **THE DOOR'S CUT (in the working tree, held as said above)**: of a pass's calls of the door three need no
-   answer of their own and are no calls any more with the core in a worker: THE PASS'S TIME is read where the
-   directory stands before the pass is handed over (`ToIsland.begun`); WHETHER THE EXPIRY SWEEP IS DUE the core
-   asks its port, whose status answers "none is due" without a message (`MirrorPort.sweepIfDue`); THE PASS'S
-   BATCHES LEAVE when its end is noted, with what the core said up to there (`FromIsland.done.flush`); and THE
-   WRITER'S WORD AT THE HEAD of what arrived is taken on the directory's thread before the pass is handed over.
-   One isolate does what it did (`DirectoryCore` is called as an object). THE FLIGHT LOG TO THE BYTE: to be
-   stated with the commit.
+2. **THE DOOR'S CUT (74dae9ad)**: of a pass's calls of the door three need no answer of their own and are no
+   calls any more with the core in a worker: THE PASS'S TIME is read where the directory stands before the pass
+   is handed over (`ToIsland.begun`); WHETHER THE EXPIRY SWEEP IS DUE the core asks its port, whose status
+   answers "none is due" without a message (`MirrorPort.sweepIfDue`); THE PASS'S BATCHES LEAVE when its end is
+   noted, with what the core said up to there (`FromIsland.done.flush`); and THE WRITER'S WORD AT THE HEAD of
+   what arrived is taken on the directory's thread before the pass is handed over. One isolate does what it did
+   (`DirectoryCore` is called as an object). THE FLIGHT LOG BOTH WAYS ON 74dae9ad IS NOT READ YET (its run was
+   stopped for the stack series, then the gate was full); the same mechanics with the one-call form laid over
+   4565507d: one isolate and two threads one sha256, no word differs.
+3. **THE STACK'S NUMBER, BOTH SHAPES BACK TO BACK, THREE RUNS EACH, TWICE** (`bash
+   out/scratch/server-persistence/b13/runs.sh <label> five+w five`, the two shapes alternating; `node
+   b13/five-sum.cjs before door`; the reports `b13/five-five-w-<label>.json`, `b13/five-five-<label>.json`).
+   THE MACHINE'S LOAD in both series: the gate's three cpu slots held by other builders' suites throughout, one
+   gpu slot held, 30 to 36 GB free.
+   | `five`, five under thrust (median, range of three) | the islands in a worker | one isolate |
+   |---|---|---|
+   | BEFORE, 22:29Z to 22:41Z: server/ of f814b279; served 6892f431, cfe5e30d, 8a506c09 (worker) and fa1bfe5a, 51040558, 98017598 (one isolate): all after 1f11aa1f, FIVE OF SIX BEFORE 98017598 | 0.228 vCPU (0.222 to 0.248); main 10.0 % (9.9 to 10.1), 2.00 % a pilot; `seam.door` 14.9, `seam.exchange` 21.4, gateway 15.3, writer 6.2 ms/s; a pass p50 5.0 ms | 0.126 vCPU (0.114 to 0.137); main 4.0 % (3.7 to 4.5), 0.80 % a pilot; link 3.5, gateway 15.7, writer 5.7 ms/s; a pass p50 1.4 ms |
+   | AFTER THE DOOR'S CUT (74dae9ad) AND THE UNIVERSE'S 98017598, 22:45Z to 22:57Z: served 74dae9ad, b089d200, b089d200 (worker) and 4644e380, b089d200, 8f5849aa | 0.250 vCPU (0.241 to 0.276); main 10.2 % (9.7 to 11.5), 2.05 % a pilot; `seam.door` 16.0, `seam.exchange` 17.6, gateway 16.7, writer 6.8 ms/s; a pass p50 5.8 ms (two runs with a p99 of 36 ms) | 0.115 vCPU (0.114 to 0.134); main 4.1 % (4.0 to 4.3), 0.82 % a pilot |
+   | one under thrust, four on their pads (the after series) | 0.140 vCPU, main 6.1 % | 0.076 vCPU, main 2.2 % |
+   WHAT IT SAYS: the cut and the cure are inside the runs' spread on the stack. `seam.exchange` fell by 4 ms/s
+   (the universe's cure: no mark behind a session's pass, fewer batches); `seam.door` did not fall (it holds the
+   door's work that moved onto the directory's thread, and is `tell`: 150 calls a second of about 100 us, the
+   join, the clocks and THE ENCODING OF EVERY SESSION'S FRAME, which the gateway decodes again on the same
+   thread). Some 45 ms/s of the main thread are in no section (the copies, the posts and the wakes of the
+   mirror's exchanges and the door's calls, not counted on the stack; 16 ms/s in one isolate). WHAT WOULD MOVE IT, none built: the frame handed to the gateway
+   as messages, not encoded for a link that is not there (builder 12's lever (iii)); the island's own messages
+   encoded where they are made; the mirror's flush and the lever sample's three exchanges (request -31 item 1).
 
 **BUILDER 12's RUNNING STATE (2026-12-03 from 20:25Z, kept true at every commit; builder 11's list below it stands
 where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 12: THE REAL WORKER IN THE GAME PROCESS, in
