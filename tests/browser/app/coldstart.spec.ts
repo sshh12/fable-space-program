@@ -22,6 +22,7 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { appUrl, assertDiscreteGpu, expect, saveScreenshot, test } from '../harness';
+import { recordGpuMade } from './menuDriver';
 
 test.setTimeout(15 * 60_000);
 
@@ -80,6 +81,17 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     query = `mute=1&menuscenario=lunar-direct${extra ? `&${extra}` : ''}`;
   }
   done.length = 0;
+  // THE PAGE'S OWN WORK BEFORE THE FIRST FRAME (the lead's word after run c9: it is the whole of T1 now and is
+  // measured before anyone cuts it): everything the device is asked to make, with its label and moment
+  // (menuDriver.ts `recordGpuMade`), and every task of 50 ms or more of the main thread from the navigation on.
+  await recordGpuMade(page);
+  await page.addInitScript(() => {
+    const all: { at: number; ms: number }[] = [];
+    (window as unknown as { __allLongTasks: typeof all }).__allLongTasks = all;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) all.push({ at: e.startTime, ms: e.duration });
+    }).observe({ type: 'longtask', buffered: true });
+  });
 
   t0 = Date.now();
   const seconds = (): number => (Date.now() - t0) / 1000;
@@ -181,6 +193,61 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     console.log(`cold start, calibration: ${calibration.ended !== null ? `${calibration.last?.outcome} ${calibration.last?.preset} in ${((calibration.last?.wallMs ?? 0) / 1000).toFixed(1)} s, begun at ${calibration.began?.toFixed(1)} s, over at ${calibration.ended.toFixed(1)} s` : `NOT ${calibration.began === null ? 'BEGUN' : 'ENDED'} within ten minutes of the key (${calibration.waitedFor})`}`);
   }
 
+  // THE BOOT'S TIMELINE BY FEATURE AND BY KIND: each step's window on the page's clock, what the device was asked
+  // to make in it (shader modules; pipelines made synchronously, which compile where they are made; pipelines
+  // made asynchronously), the shader modules still compiling at its end, and the main thread's long tasks in it.
+  // (What a feature's start does inside its window - tables computed, textures decoded - is not separated here:
+  // the window's length and its long tasks are what the page can see of it.)
+  const raw = await page.evaluate(() => ({
+    timeline: window.__app!.bootTimeline(),
+    made: (window as unknown as { __gpuMade?: { kind: string; label: string; at: number }[] }).__gpuMade ?? [],
+    tasks: (window as unknown as { __allLongTasks?: { at: number; ms: number }[] }).__allLongTasks ?? [],
+  }));
+  /** The features whose passes draw the title's picture (the planet from the menu's orbit): GPU time at the title of run k2 - core 1.09, atmosphere 1.52, terrain 0.44, sky 0.05 ms; every other feature 0.00 to 0.01. */
+  const TITLE_PICTURE = new Set(['terrain', 'atmosphere', 'sky']);
+  const tl = raw.timeline;
+  const windowOf = (name: string, pkg: string, from: number, to: number, extra: Record<string, unknown> = {}) => {
+    const made = raw.made.filter((m) => m.at >= from && m.at < to);
+    const tasks = raw.tasks.filter((x) => x.at >= from && x.at < to);
+    return {
+      step: name,
+      package: pkg,
+      fromS: Number((from / 1000).toFixed(2)),
+      toS: Number((to / 1000).toFixed(2)),
+      seconds: Number(((to - from) / 1000).toFixed(2)),
+      shaderModules: made.filter((m) => m.kind === 'createShaderModule').length,
+      pipelinesSync: made.filter((m) => m.kind === 'createRenderPipeline' || m.kind === 'createComputePipeline').length,
+      pipelinesAsync: made.filter((m) => m.kind === 'createRenderPipelineAsync' || m.kind === 'createComputePipelineAsync').length,
+      longTasks: tasks.length,
+      longTaskMs: Math.round(tasks.reduce((a, x) => a + x.ms, 0)),
+      longestTaskMs: Math.round(tasks.reduce((a, x) => Math.max(a, x.ms), 0)),
+      ...extra,
+    };
+  };
+  const firstFrameMs = tl.firstFrame ?? 0;
+  const playMs = tl.play ?? firstFrameMs;
+  const bootWindows = [
+    windowOf('before the render core (the program, the GPU, the definitions, the type, the shell)', '', 0, tl.core.from),
+    windowOf('the render core', 'core', tl.core.from, tl.core.to, { inTitlePicture: true }),
+    ...tl.features.map((f) => windowOf(`start of ${f.id}`, f.package, f.from, f.to, { compilingAtEnd: f.compilingAtEnd, inTitlePicture: TITLE_PICTURE.has(f.package) && f.id !== 'site' })),
+    ...(tl.graphics ? [windowOf('the graphics profile (the table, the canvas settled, setQuality)', 'app', tl.graphics.from, tl.graphics.to)] : []),
+    ...(tl.warm ? [windowOf('the wait for the pipelines made ahead (renderer.warm)', 'core', tl.warm.from, tl.warm.to)] : []),
+    windowOf('from there to the first frame', 'app', tl.warm?.to ?? tl.core.to, firstFrameMs),
+    windowOf('the first frame to the key', '', firstFrameMs, playMs),
+    windowOf('the three seconds after the key is offered (the home heights are asked for here)', '', playMs, playMs + 3000),
+  ];
+  const compiling = (ms: number): number => [...tl.compilations].reverse().find((c) => c[0] <= ms)?.[2] ?? 0;
+  const bootTimeline = {
+    windows: bootWindows,
+    compilationsOverTime: tl.compilations.map(([ms, total, pending]) => [Number((ms / 1000).toFixed(2)), total, pending]),
+    compilingAtTheFirstFrame: compiling(firstFrameMs),
+    startsOfFeaturesNotInTheTitlePictureS: Number((tl.features.filter((f) => !(TITLE_PICTURE.has(f.package) && f.id !== 'site')).reduce((a, f) => a + (f.to - f.from), 0) / 1000).toFixed(2)),
+    startsOfFeaturesInTheTitlePictureS: Number((tl.features.filter((f) => TITLE_PICTURE.has(f.package) && f.id !== 'site').reduce((a, f) => a + (f.to - f.from), 0) / 1000).toFixed(2)),
+  };
+  console.log('cold start, THE BOOT BY STEP (s on the page\'s clock; shader modules, pipelines made synchronously / asynchronously; long tasks):');
+  for (const w of bootWindows) console.log(`  ${w.fromS.toFixed(2)} -> ${w.toS.toFixed(2)} (${w.seconds.toFixed(2)} s) ${w.step}${'inTitlePicture' in w ? (w.inTitlePicture ? ' [IN THE TITLE\'S PICTURE]' : ' [not in the title\'s picture]') : ''}: ${w.shaderModules} modules, ${w.pipelinesSync} sync / ${w.pipelinesAsync} async pipelines${'compilingAtEnd' in w ? `, ${String(w.compilingAtEnd)} modules still compiling at its end` : ''}; ${w.longTasks} long task(s), ${w.longTaskMs} ms in all, the longest ${w.longestTaskMs} ms`);
+  console.log(`cold start, the features' starts: ${bootTimeline.startsOfFeaturesInTheTitlePictureS} s of features the title's picture shows, ${bootTimeline.startsOfFeaturesNotInTheTitlePictureS} s of features it does not; ${bootTimeline.compilingAtTheFirstFrame} shader modules still compiling at the first frame`);
+
   const readerAt = (t: number): { requests: number; bytes: number } => [...reader].reverse().find((r) => r.t <= t + 0.5) ?? { requests: 0, bytes: 0 };
   const bytesAt = (t: number): number => done.filter((d) => d.t <= t).reduce((a, d) => a + d.bytes, 0) + readerAt(t).bytes;
   const byKind = (t: number): Record<string, number> => {
@@ -211,6 +278,7 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     // (megabytes = the page's own requests + the reader's; `readerMegabytes` is the reader's share.)
     marks: Object.fromEntries(Object.entries(marks).map(([k, t]) => [k, { seconds: Number(t.toFixed(2)), megabytes: Number(mb(bytesAt(t))), readerMegabytes: Number(mb(readerAt(t).bytes)), requests: done.filter((d) => d.t <= t).length + readerAt(t).requests }])),
     calibration,
+    bootTimeline,
     // By file set at the two marks the targets are stated for: the page's own files by kind, and the reader's
     // megabytes by who asked (the heights and the bridged files as the page counted their bytes: a read the boot
     // pack answered is in them and not in the reader's network bytes, so "tiles" is a floor).

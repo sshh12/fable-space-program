@@ -107,6 +107,23 @@ const PACKAGE_LABEL: Record<string, string> = { terrain: 'terrain', vehicle: 've
 const NO_MAP: MapUpdateResult = { consumed: false };
 const count = (n: number): string => Math.round(n).toLocaleString('en-US');
 
+/**
+ * The boot on the page's clock (ms since the navigation): the render core's making, each feature's start in the
+ * order they are started (one after the other: `Renderer.addFeature` awaits a start) with the shader modules it
+ * created and how many were still compiling when it was over, the graphics profile's start, the wait for the
+ * pipelines made ahead (`renderer.warm()`), the first frame, the moment the key is offered, and the shader
+ * modules created and compiling at each change (`[ms, created, compiling]`).
+ */
+export interface BootTimeline {
+  core: { from: number; to: number; shaderModules: number };
+  features: { id: string; package: string; from: number; to: number; shaderModules: number; compilingAtEnd: number }[];
+  graphics: { from: number; to: number } | null;
+  warm: { from: number; to: number } | null;
+  firstFrame: number | null;
+  play: number | null;
+  compilations: [number, number, number][];
+}
+
 export interface GameDeps {
   canvas: HTMLCanvasElement;
   uiRoot: HTMLElement;
@@ -198,6 +215,8 @@ export interface Game {
   readonly featureInitMs: Readonly<Record<string, number>>;
   /** Wall time of `renderer.warm()` after the last feature's start-up, ms. */
   readonly warmMs: number;
+  /** The page's own work before the first frame, by step and by feature (the cold start's record). */
+  bootTimeline(): BootTimeline;
   /**
    * The camera at a frozen start (`?deterministic=1&paused=1`, request lead-6): whether the page is frozen
    * that way now, whether the camera stood still at the end of the last frame, and the rig steps the last frame
@@ -310,6 +329,10 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
 
   // --------------------------------------------------------------------------------------------- renderer
   loading.begin('pipelines', { detail: 'render core' });
+  // THE BOOT'S TIMELINE (`Game.bootTimeline()`, `window.__app.bootTimeline()`): the page's own work before the
+  // first frame, by step and by feature, on the page's clock (ms since the navigation). The cold-start spec
+  // writes it into its record with what the device made in each window (tests/browser/app/coldstart.spec.ts).
+  const bootTimeline: BootTimeline = { core: { from: performance.now(), to: 0, shaderModules: 0 }, features: [], graphics: null, warm: null, firstFrame: null, play: null, compilations: [] };
   const renderer = await createRenderer(canvas, gpu, defs, {
     onError: reportError,
     perfFeatures: settings.perfFeatures,
@@ -319,6 +342,16 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   rendererOrNull = renderer;
   const ctx = renderer.context;
   const core = coreOf(ctx);
+  bootTimeline.core.to = performance.now();
+  bootTimeline.core.shaderModules = core.shaders.compilations().total;
+  // (The shader modules created and still compiling, at each change, until the key is offered.)
+  const sampleCompilations = (): void => {
+    const c = core.shaders.compilations();
+    const last = bootTimeline.compilations[bootTimeline.compilations.length - 1];
+    if (!last || last[1] !== c.total || last[2] !== c.pending) bootTimeline.compilations.push([Math.round(performance.now()), c.total, c.pending]);
+  };
+  sampleCompilations();
+  const compilationsTimer = setInterval(sampleCompilations, 100);
   const fit = (): void => {
     const dpr = window.devicePixelRatio || 1;
     const max = gpu.device.limits.maxTextureDimension2D;
@@ -505,8 +538,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       pipelinesPhase = `starting ${PACKAGE_LABEL[features.packageOf[f.id] ?? ''] ?? f.id} (${done} of ${steps - 1}) · shader modules compiled`;
       loading.refresh();
       const t0 = performance.now();
+      const modules0 = core.shaders.compilations().total;
       await renderer.addFeature(timedFeature(f, timings.hook));
       featureInitMs[f.id] = performance.now() - t0;
+      const c = core.shaders.compilations();
+      bootTimeline.features.push({ id: f.id, package: features.packageOf[f.id] ?? '', from: t0, to: performance.now(), shaderModules: c.total - modules0, compilingAtEnd: c.pending });
       done++;
     }
     // The GPU ballast flag (`&ballast=`, ballast.ts): a pass of its own behind every feature of the game.
@@ -543,6 +579,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   // and before the title, with every feature's settings declared. A page that pins the renderer for a
   // measurement (`&governor=off`, `&scale=`) takes none.
   if (deps.menu && !settings.governorOff && settings.renderScale === null) {
+    const g0 = performance.now();
     try {
       graphics = await startAppGraphics({
         gpu,
@@ -559,12 +596,14 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     } catch (e) {
       reportError(`graphics: the profile could not be started: ${e instanceof Error ? e.message : String(e)}`);
     }
+    bootTimeline.graphics = { from: g0, to: performance.now() };
   }
   pipelinesPhase = 'pipelines created ahead of the first frame · shader modules compiled';
   loading.refresh();
   const warmStart = performance.now();
   await renderer.warm();
   const warmMs = performance.now() - warmStart;
+  bootTimeline.warm = { from: warmStart, to: warmStart + warmMs };
   pipelinesPhase = 'first frames · shader modules compiled';
 
   // ------------------------------------------------------------------------------------------ frame state
@@ -780,6 +819,9 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     // THE KEY IS OFFERED: what waited behind it has the link now, in the order of who needs it first - the
     // home bodies' heights (the turntable's craft, a launch), then what the page held back (the Milky Way's
     // faces: delivery.ts `release`), then the calibration's data (`firstCalibration`, from the next frame).
+    bootTimeline.play = performance.now();
+    sampleCompilations();
+    clearInterval(compilationsTimer);
     startHomeHeights();
     const held = homeHeights as HomeHeights | null;
     void (held ? held.first : Promise.resolve()).then(() => {
@@ -956,6 +998,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       // scripted pilot then takes the craft where the transit hands it over).
       if (!loading.active && settings.pilot && !menu) pilot.start();
     }
+    if (frames === 0) bootTimeline.firstFrame = performance.now();
     frames++;
     deps.onFrameDone();
   };
@@ -1101,6 +1144,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     loadingReport: () => loading.report(),
     featureInitMs,
     warmMs,
+    bootTimeline: () => structuredClone(bootTimeline),
     cameraRest: () => ({ frozen: frozen(), atRest: cameraAtRest, steps: cameraRestSteps }),
     renderExact(frames) {
       if (loading.active) return Promise.reject(new Error('renderExact: the loading screen is still up (wait for window.__test.ready)'));

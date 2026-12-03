@@ -16,7 +16,7 @@ import { diagnosticsOf } from '@/session';
 import type { FlightEnd } from '@/shell';
 import { bodyAngularRadius, discInFrame, projectToFrame } from './framing';
 import type { PictureStop, PictureStopHit } from './pictureStops';
-import type { Game } from './game';
+import type { BootTimeline, Game } from './game';
 import type { LoadingReport } from './loading';
 import type { FrameBreakdown, FrameStage, FrameTrace, WindowStats } from './timing';
 
@@ -93,6 +93,8 @@ export interface AppDebug {
   loading(): LoadingReport;
   /** Wall time of every render feature's start-up, ms, by feature id. */
   featureInitMs(): Record<string, number>;
+  /** The boot on the page's clock, by step and by feature (game.ts `BootTimeline`). */
+  bootTimeline(): BootTimeline;
   exposure(): ExposureInfo;
   viewMode(): string;
   viewBlending(): boolean;
@@ -344,6 +346,7 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
     },
     loading: () => game.loadingReport(),
     featureInitMs: () => ({ ...game.featureInitMs }),
+    bootTimeline: () => game.bootTimeline(),
     exposure: () => game.renderer.exposureInfo(),
     viewMode: () => game.views.mode,
     viewBlending: () => game.views.blending,
