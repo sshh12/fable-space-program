@@ -6,6 +6,14 @@ then `git log --oneline -- <owned paths>`.
 
 ## 00. BUILDER 2's RUNNING STATE (the newest line is the truth; times UTC, 2026-12-03)
 
+- **10:40: THE `canopy` CASE OF THE ORIGIN SUITE DID NOT REPEAT: A ONE-LOAD STATE** (`origin-canopy.log`,
+  pages of 5116dc5e, the case by itself twice: 2 passed, 5.7 min; the first `picture: 0 pixels differ`, the
+  second `10 pixels differ, by up to 1 level(s)` inside its line). In half A its own control of three runs
+  without a replacement was three pictures, 8 pixels apart by one level. By the lead's rule no control on a
+  three-body commit was flown (so that it is NOT the library's is not shown, only that it does not repeat);
+  it is filed for the parachute scene's owner as a load-dependent picture: docs/requests/bodies-activation-5.md.
+  Half B is in the GPU slot.
+
 - **10:15: tests/browser/integration FUNCTIONAL, HALF A, ON THE LIVE 32: 24 tests, 19 passed, 5 FAILED: the
   four known ones and ONE THAT IS NOT ON THE LIST** (`out/scratch/bodies-activation/browser/func-A.log`; `node
   tools/dev/heavy.mjs --class=gpu -- npx playwright test` of chase-framing, clouds, multi-pad, origin,
