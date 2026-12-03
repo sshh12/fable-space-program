@@ -17,7 +17,7 @@ after F8's section is the answer to the lead's question, with "AS BUILT" per sta
 ## 0.000000000000000 BUILDER F12 (GROUP C: THE DIRECTORY SEAM, STAGES 2 TO 4; REQUEST -23; 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
 
 **THE COMMIT THAT HOLDS EACH STAGE'S CODE: stage 2 cbf81eba; stage 3 8361a541; stage 4 de402401; request -23
-0a3bc5f7.** (The first 177 lines of this section's text were first committed in 2782f69b BY ACCIDENT,
+0a3bc5f7; request session-switch-10 8b447207; request -21 ee535ed1.** (The first 177 lines of this section's text were first committed in 2782f69b BY ACCIDENT,
 BEFORE THEIR CODE: F11's last hand-off commit took this file by path while F12's text was in it. At 2782f69b
 `src/universe/mirror.ts` was not tracked and stages 3 and 4 were in their gate.)
 
@@ -104,6 +104,8 @@ In one isolate: `directoryBeside(port, universe)` (port.ts) names the directory 
 | STAGE 3: the mirror in the same isolate | 8361a541 | `mirror.ts`, `core.ts` (`stateOffChain`, `ownersOfRow`, `pilotsAboardOf`, `timerHeadUpMs`), `port.ts` (`directoryBeside`) | `mirror.test.ts` (6), `portRig.ts` (`mirrorPort`), `seam-measure.test.ts`, `migration.test.ts` (the second host through `portOver`) | |
 | STAGE 4: the polls answered from the status; a flush carries the host's rows; ONE REPORT PER CONTROL TICK | de402401 (the mirror's status form is in 8361a541) | `mirror.ts` (`polls`), `host.ts` (`lookDue`) | `look-cadence.test.ts` (3), `mirror.test.ts` ("what a status says crosses no more") | `host.lookCadence` |
 | REQUEST -23 (the lead: "(a)"): the withheld-pose rule is an option of `HostMessages`, OFF BY DEFAULT | 0a3bc5f7 | `messages.ts` (`MessagesOptions.withholdDuePoses`) | `contact-stream.test.ts` (turns it on) | `key.outcomePending` |
+| REQUEST session-switch-10: the host's vessel codec (the hash of the whole definition library, 13 to 15 ms) is made in the constructor, not in the turn that seats the first pilot | 8b447207 | `host.ts` (the constructor's last statement) | `host-codec.test.ts` (the library is hashed once, at the constructor; the seat hashes nothing) | |
+| REQUEST universe-directory-21: the near tier's numbers are the rules' (`limits.nearReach`, `nearBand`, `nearWarmTau`; `relevant`'s distance `limits.relevantDistance`); `NearOptions`' three are optional overrides, so server/ and the client's harness compile until they take requests server-persistence-10 and netcode-client-3 | ee535ed1 | `messages.ts` (`NearOptions`, `near`, `relevant`) | `messages-rest.test.ts` ("the near tier's numbers are the rules'") | |
 
 **THE WITHHELD-POSE RULE (F11's 0bc1b4dd) IS OFF BY DEFAULT AND IS TURNED ON TOGETHER WITH PROTOCOL 9** (the
 lead's decision on request universe-directory-23: a compact, state-only contact outcome that leaves within a
@@ -207,8 +209,8 @@ WHAT WAS FOUND ON THE WAY, each mended where it lies:
    (`screenAgainstClock`), and the host's three (`load`, `admitCopy`, `passiveStateAt`: each subtracts the
    body's root state again). `stateOffChain` (core.ts, this round) is where a row's state about its own body
    can be had without the root. The two tolerances of `rules-u1-u5.test.ts` go back to 0.5 um and 1 um with it.
-3. **GROUP B (iii): REQUESTS -21 AND -20.** Not built. -21 can be made without breaking server/: `NearOptions`'
-   `reach`, `nearBand`, `warmTau` optional, read from `rules.limits` when absent; then the two request files.
+3. **GROUP B (iii): REQUEST -20** (a far set's origin that rests with a resting vessel): not built. (-21 is
+   built: 0.000000000000000.B.)
 4. **GROUP B (iv): A FATE'S SAMPLED WORLDLINE.** Not designed.
 5. **REQUEST universe-directory-24** (server-persistence, open, newer than F12's brief): a store restored from a
    dump holds rows whose island has no checkpoint; what `restoreUniverse` makes of them is to be stated.
@@ -245,9 +247,18 @@ suites through at-head after a commit.
   de402401 and 0a3bc5f7: the unit command 100 files, 1,084 passed, 3 skipped, 0 RED (everything of
   tests/universe, the mutation runner with it: every twin red); client, server and net 370 passed, 1 expected
   fail, 2 skipped, 1 red: `headSnapshot` in a snapshot. `crash.test.ts` seed 6 IS GREEN.
-- **THE WHOLE OF tests/universe OVER THE MIRROR AND OVER THE VERIFYING MIRROR**: 0.000000000000000.D (flown on
-  the working tree with the first form of the cadence and request -23; flown again on 0a3bc5f7 with the lanes).
-- **THE LANES, AND WHAT EACH PROVES** (each on a snapshot of 0a3bc5f7; "the old counts" are F11's last gate on
+- **THROUGH at-head ON f2e0959f** (the hand-off's commit, which holds 0a3bc5f7): client, server and net 369
+  passed, 1 expected fail, 2 skipped, 2 red that are the export's own (`headSnapshot`, the stand-alone proxy of
+  `transport.test.ts`).
+- **REQUEST session-switch-10 (8b447207)**, a snapshot of 8e943df3 with its two files: the unit command 1,086
+  passed, 3 skipped, 0 red; THE MISSION 38 of 39 at `d534fd6218d2189d` with 596,915 steps; the session's gate
+  826 passed, 0 red; client, server and net 372 passed, the one red `headSnapshot` in a snapshot.
+- **REQUEST universe-directory-21 (ee535ed1)**, a snapshot of 8b447207 with its files: the unit command 1,087
+  passed, 3 skipped, 0 red; client, server and net 373 passed, the one red `headSnapshot` in a snapshot.
+- **THE WHOLE OF tests/universe OVER THE MIRROR AND OVER THE VERIFYING MIRROR, AGAIN ON THE COMMITTED TREE**
+  (f2e0959f, the cadence as committed): 56 files passed, 1 skipped; 751 passed, 3 skipped, both ways
+  (0.000000000000000.D has the first flight, on the working tree with the first form of the cadence).
+- **THE LANES, AND WHAT EACH PROVES** (each on a snapshot of ee535ed1; "the old counts" are F11's last gate on
   3a948d02, 0.00000000000000.G: 120,000 operations, 565,061 s, vessels 28,937, U5 pairs 390, admissions asked
   10,143,357, reservations granted 17,930, denied 5,271, released 10,107, committed 4,073; the restore lane on
   real islands 1,000 sequences, 5,996 kills and restores, 39,975 operations compared, 0 differ):
