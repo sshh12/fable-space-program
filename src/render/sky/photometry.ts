@@ -137,6 +137,26 @@ export const impostorWeight = (diameterPx: number, phase: number): number =>
   (1 - smooth01((litWidthPx(diameterPx, phase) - IMPOSTOR_LIT_FULL_PX) / (IMPOSTOR_LIT_NONE_PX - IMPOSTOR_LIT_FULL_PX))) *
   (1 - smooth01((diameterPx - IMPOSTOR_DIAMETER_FULL_PX) / (IMPOSTOR_DIAMETER_NONE_PX - IMPOSTOR_DIAMETER_FULL_PX)));
 
+/** How many far images a frame draws (the list of shaders.ts `Impostors` has this length). */
+export const MAX_FAR_IMAGES = 16;
+
+/**
+ * WHICH FAR IMAGES A FRAME DRAWS where more bodies qualify than there are images: THE BRIGHTEST, by the
+ * illuminance each gives the camera (lux: the quantity its image is drawn with), equal ones by id. Never by
+ * a body's place in the snapshot: on a library of 32 bodies the first sixteen of the snapshot's order are
+ * moons no eye sees from the home body, and the brightest planet was left out on a third of its evenings
+ * (review 1 of bodies-activation, finding 3). A candidate without a finite illuminance goes last.
+ *
+ * Returned IN THE CANDIDATES' OWN ORDER: with no more candidates than images the list is the candidates,
+ * untouched.
+ */
+export function brightestFarImages<T extends { id: string; illuminance: number }>(candidates: readonly T[], max: number = MAX_FAR_IMAGES): T[] {
+  if (candidates.length <= max) return [...candidates];
+  const light = (c: T): number => (Number.isFinite(c.illuminance) ? c.illuminance : -Infinity);
+  const chosen = new Set([...candidates].sort((a, b) => light(b) - light(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, Math.max(0, max)));
+  return candidates.filter((c) => chosen.has(c));
+}
+
 /**
  * The far image of a body is its sunlit sphere sampled on a grid fixed to the body and convolved with the
  * point-spread function. The grid is in latitude / longitude about the axis perpendicular to the sun-observer

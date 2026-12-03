@@ -25,6 +25,7 @@ import {
   hapkeSingleScattering,
   impostorKernelPx,
   impostorLune,
+  brightestFarImages,
   impostorWeight,
   impostorWingShare,
   lambertPhase,
@@ -35,6 +36,7 @@ import {
   visibleFaceAlbedo,
   STAR_PSF_SIGMA_PX,
   STAR_QUAD_SIGMAS,
+  MAX_FAR_IMAGES,
   type FarBodyShading,
 } from './photometry';
 import { EnvironmentProbe, type ProbeState } from './probe';
@@ -126,7 +128,7 @@ export interface SkyFeature extends RenderFeature {
 const ADDITIVE: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
 const PREMULTIPLIED: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
 const SKY_UNIFORM_FLOATS = 20;
-const MAX_IMPOSTORS = 16;
+const MAX_IMPOSTORS = MAX_FAR_IMAGES;
 /** Floats per Impostor of IMPOSTOR_WGSL (8 vec4). */
 const IMPOSTOR_STRIDE = 32;
 const IMPOSTOR_FLOATS = 4 + MAX_IMPOSTORS * IMPOSTOR_STRIDE;
@@ -372,11 +374,12 @@ export function createSkyFeature(options: SkyFeatureOptions = {}): SkyFeature {
     const emission = defs.bodies[frame.sun.bodyId]?.emission;
     if (!emission) return;
     const camUp = { x: frame.view[1]!, y: frame.view[5]!, z: frame.view[9]! };
-    let n = 0;
-    // EVERY body of the snapshot, in the snapshot's order: `frame.bodies` holds the focus system only (the render
-    // core's frame/bodies.ts), and a planet outside it stays a point of light in the sky.
+    // EVERY body of the snapshot is a candidate: `frame.bodies` holds the focus system only (the render core's
+    // frame/bodies.ts), and a planet outside it stays a point of light in the sky. There are MAX_IMPOSTORS
+    // images: where more bodies qualify, the ones that give the camera the most light are drawn (photometry.ts
+    // brightestFarImages), never the first ones of the snapshot's order.
+    const candidates: { id: string; illuminance: number; snap: (typeof s.bodies)[number]; pose: ReturnType<FrameContext['bodyPose']>; R: number; dist: number; dir: Vec3; diameterPx: number; phase: number; weight: number; far: FarBody; light: Vec3Tuple; flux: Vec3Tuple }[] = [];
     for (const snap of s.bodies) {
-      if (n >= MAX_IMPOSTORS) break;
       if (snap.id === frame.sun.bodyId) continue;
       const def = defs.bodies[snap.id];
       if (!def) continue;
@@ -410,9 +413,12 @@ export function createSkyFeature(options: SkyFeatureOptions = {}): SkyFeature {
       const light: Vec3Tuple = [frame.sun.color[0] * eSun * vis, frame.sun.color[1] * eSun * vis, frame.sun.color[2] * eSun * vis];
       const ref = far.reference;
       const flux: Vec3Tuple = [light[0] * ref[0], light[1] * ref[1], light[2] * ref[2]];
-      const radiusPx = 0.5 * diameterPx;
       // Illuminance at the camera (lux): the disc's radiance integral x its solid angle per unit radius^2.
-      const e = luma(flux) * Math.asin(R / dist) ** 2;
+      candidates.push({ id: snap.id, illuminance: luma(flux) * Math.asin(R / dist) ** 2, snap, pose, R, dist, dir, diameterPx, phase, weight, far, light, flux });
+    }
+    let n = 0;
+    for (const { illuminance: e, snap, pose, R, dist, dir, diameterPx, phase, weight, far, light, flux } of brightestFarImages(candidates, MAX_IMPOSTORS)) {
+      const radiusPx = 0.5 * diameterPx;
       // Image plane at the body: x right, y up; the sun's direction in it orients the sample grid.
       const up = v3.normalize(v3.sub(camUp, v3.scale(dir, v3.dot(camUp, dir))));
       const right = v3.cross(dir, up);
