@@ -51,6 +51,26 @@ export function tableOf(results: readonly RunResult[]): string {
   return rows.join('\n');
 }
 
+/**
+ * THE RESYNCS AND THE STREAM'S ORDER PER KIND OF RUN (builder 7; the line of the cures for vessel contact is 0
+ * resyncs in the staging runs): the runs that asked for their island again, the resyncs asked, and of the runs
+ * that counted it (`RunResult.outcomeOrder`) the outcomes heard and those a frame had overtaken.
+ */
+export function orderOf(results: readonly RunResult[]): string {
+  const rows: string[] = [];
+  for (const kind of ['staging', 'overheat', 'landing'] as const) {
+    const rs = results.filter((r) => r.kind === kind);
+    if (rs.length === 0) continue;
+    const counted = rs.filter((r) => r.outcomeOrder !== undefined);
+    const sum = (list: readonly RunResult[], f: (r: RunResult) => number): number => list.reduce((a, r) => a + f(r), 0);
+    rows.push(
+      `${kind}: ${rs.length} runs, ${rs.filter((r) => r.resyncsAsked > 0).length} asked for their island again (${sum(rs, (r) => r.resyncsAsked)} resyncs, ${sum(rs, (r) => r.enters)} islands entered, ${sum(rs, (r) => r.resynced)} RESYNCED); ` +
+        `the stream's order in ${counted.length} of them: ${sum(counted, (r) => r.outcomeOrder!.outcomes)} outcomes heard, ${sum(counted, (r) => r.outcomeOrder!.overtaken)} after a frame of their own tick or a later one had stated their member (in ${counted.filter((r) => r.outcomeOrder!.overtaken > 0).length} runs; by up to ${Math.max(0, ...counted.map((r) => r.outcomeOrder!.overtakenByTicks))} ticks)`,
+    );
+  }
+  return rows.join('\n');
+}
+
 describe(`the zero-reversal line: seeds ${FROM} to ${FROM + COUNT - 1}`, () => {
   it('every seeded run is free of reversals, of rejoined pieces, of a staging event shown twice and of a threshold outcome shown before the server made it', async () => {
     mkdirSync(path.dirname(REPORT), { recursive: true });
@@ -65,6 +85,7 @@ describe(`the zero-reversal line: seeds ${FROM} to ${FROM + COUNT - 1}`, () => {
     const results = [...have.values()].filter((r) => r.seed >= FROM && r.seed < FROM + COUNT).sort((a, b) => a.seed - b.seed);
     const faulty = results.filter((r) => faultsOf(r).length > 0);
     console.log(`${results.length} runs (seeds ${FROM} to ${FROM + COUNT - 1}), ${faulty.length} with a fault\n${tableOf(results)}`);
+    console.log(`THE RESYNCS AND THE STREAM'S ORDER PER KIND OF RUN\n${orderOf(results)}`);
     console.log(`WHAT A PLAYER SAW OF THE CRASHES (runs flown since the picture is recorded: ${results.filter((r) => r.crash !== undefined).length})\n${crashTableOf(results)}`);
     for (const r of faulty.slice(0, 20)) console.log(`seed ${r.seed} (${r.kind}, ${r.profile}): ${faultsOf(r).join(' | ')}`);
     expect(faulty.map((r) => r.seed)).toEqual([]);

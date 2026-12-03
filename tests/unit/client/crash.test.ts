@@ -72,6 +72,28 @@ describe('the picture of a crash at 150 ms', () => {
     expect(r.resynced, text(r)).toBe(0);
   });
 
+  /**
+   * A FRAME AFTER A CONTACT WHOSE OUTCOME IS UNSENT (builder 7; the cause of the staging resyncs since vessel
+   * contact is real: the hand-off's first section). Contact is the server's alone, and a member that touched
+   * another is told whole by its `outcome`. The session's downstream budget lets the thirty-odd outcomes of
+   * this break-up out over tens of ticks while the frames go on, so a frame states a member where the contact
+   * left it BEFORE the session has been sent the outcome that says so: taken as a pose correction it is
+   * beyond the island's bounds, and the island is asked for again (three times in this run). THE LINE IS THE
+   * SERVER'S CURE (the session layer offers no pose of a member to a session while an outcome of that member
+   * is queued and unsent for it; server-persistence, builder 8): no frame names such a member, and the run
+   * asks for no island. EXPECTED TO FAIL UNTIL THAT COMMIT IS IN (counted at the replica's door,
+   * `watchOutcomeOrder`): the marker goes with it. The client is not adapted to the stream as it is: the
+   * outcome wait that tried (3efbd328) is taken out (94200e6c).
+   */
+  it.fails('seed 6: no frame states a member of which an outcome stamped at or before the frame has not been sent, and the island is never asked for again', () => {
+    const r = runs.get(6)!;
+    const order = r.outcomeOrder!;
+    console.log(`seed 6: ${order.outcomes} outcomes heard, ${order.overtaken} of a member that a frame of the outcome's tick or a later one had stated first (by up to ${order.overtakenByTicks} ticks); ${r.resyncsAsked} resyncs asked: ${r.resyncReasons.join('; ').slice(0, 300)}`);
+    expect(order.outcomes).toBeGreaterThan(10);
+    expect(order.overtaken, text(r)).toBe(0);
+    expect(r.resyncsAsked, text(r)).toBe(0);
+  });
+
   it('seed 7, the fallback: a canopy staged into the flow fails a lead and a way after the server failed it, and nothing moves', () => {
     const r = runs.get(7)!;
     console.log(text(r));

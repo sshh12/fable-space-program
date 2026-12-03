@@ -27,7 +27,7 @@ import type { ControlInputs } from '@/core/contracts/controls';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { SimEvent } from '@/core/contracts/sim';
 import { eventKey } from '@/client/net';
-import { PROFILE_NAMES, profileOf, seeded, World, type BotPilot, type ProfileName } from './world';
+import { PROFILE_NAMES, profileOf, seeded, World, type Bot, type BotPilot, type ProfileName } from './world';
 
 export const RUN_KINDS = ['staging', 'overheat', 'landing'] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
@@ -68,6 +68,58 @@ export interface RunResult {
   wallMs: number;
   /** What the player saw of the first destructive outcome and of the break-up after it; null when the server made none (absent in reports of before 2026-12-03). */
   crash?: CrashPicture | null;
+  /** The order of the stream as it arrived (`watchOutcomeOrder`; absent in reports of before builder 7). */
+  outcomeOrder?: OutcomeOrder;
+}
+
+/**
+ * THE ORDER IN WHICH A MEMBER'S OUTCOMES AND THE FRAMES THAT STATE IT ARRIVE (the cause of the staging resyncs
+ * since vessel contact is real, traced on both sides on 2026-12-03: at a break-up the shard reports some thirty
+ * whole-member `outcome` operations, the session's downstream budget lets them out over tens of ticks, and the
+ * frames do not wait). The line of the server's cure: A FRAME NAMES NO MEMBER OF WHICH AN OUTCOME STAMPED AT OR
+ * BEFORE THE FRAME'S TICK HAS NOT BEEN SENT TO THE SESSION. Counted where the stream arrives, at the replica's
+ * door: the outcomes heard, those of a member that a frame of the outcome's own tick or a later one had stated
+ * before the outcome arrived (`overtaken`), and by how many ticks at most.
+ */
+export interface OutcomeOrder {
+  outcomes: number;
+  overtaken: number;
+  overtakenByTicks: number;
+}
+
+export function watchOutcomeOrder(world: World, bot: Bot): OutcomeOrder {
+  const replica = bot.session.replica;
+  const out: OutcomeOrder = { outcomes: 0, overtaken: 0, overtakenByTicks: 0 };
+  /** The vessel at each slot of the key the frames are read against (the server's own record of the key it sent: the client's member list may be an operation behind). */
+  let slots = new Map<number, string>();
+  /** The newest tick at which a frame stated each vessel. */
+  const stated = new Map<string, number>();
+  const key = replica.key.bind(replica);
+  replica.key = (m) => {
+    const sent = world.server.keysSent.findLast((k) => k.tick === m.tick && k.vesselIds.length === m.vessels.length);
+    slots = new Map();
+    if (sent) m.vessels.forEach((v, i) => slots.set(v.slot, sent.vesselIds[i]!));
+    key(m);
+  };
+  const pose = replica.pose.bind(replica);
+  replica.pose = (tick, slot, pos, vel, att, rate) => {
+    const id = slots.get(slot);
+    if (id !== undefined && tick > (stated.get(id) ?? -Infinity)) stated.set(id, tick);
+    pose(tick, slot, pos, vel, att, rate);
+  };
+  const op = replica.op.bind(replica);
+  replica.op = (m) => {
+    if (m.body.op === 'outcome') {
+      out.outcomes++;
+      const by = (stated.get(m.vesselId) ?? -Infinity) - m.tick;
+      if (by >= 0) {
+        out.overtaken++;
+        out.overtakenByTicks = Math.max(out.overtakenByTicks, by);
+      }
+    }
+    op(m);
+  };
+  return out;
 }
 
 /** Outcomes that break something (a touchdown or a splash that breaks nothing is not one). */
@@ -229,6 +281,7 @@ export async function reversalRun(defs: DefLibrary, seed: number): Promise<RunRe
   const craft = await world.server.addScenarioCraft(plan.scenario.id, 'ann');
   const bot = world.addBot('ann', profileOf(profile, seed + 1));
   await world.seat(bot, craft.vesselId);
+  const outcomeOrder = watchOutcomeOrder(world, bot);
   /** Every frame: the scheduler's time and the tick it drew. */
   const frames: { atMs: number; tick: number }[] = [];
   bot.onFrame = (snapshot) => void frames.push({ atMs: world.scheduler.now(), tick: snapshot.time!.myTick });
@@ -293,6 +346,7 @@ export async function reversalRun(defs: DefLibrary, seed: number): Promise<RunRe
     predictedOpen: bot.session.openPredictions,
     wallMs: Date.now() - started,
     crash: crashOf(serverEvents, frames, bot.session.correctionLog),
+    outcomeOrder,
   };
   bot.session.stop();
   return result;
