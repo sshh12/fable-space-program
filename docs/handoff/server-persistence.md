@@ -15,8 +15,41 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
    the directory survives" need a step in src/universe that does not exist. This is the finding the split shape
    hangs on, and it is the lead's to schedule.
 
+4. **THE FLIGHT TO ORBIT IS NOT PART OF THE SLICE'S GREEN LINE.** The wire-level client has no replica, so it
+   replays the island inputs of a reference flight (the generic ascent pilot on an in-process session of the same
+   vehicle, pad and tick); run of 04:12Z with `SLICE_ORBIT=1`: the replay was played to its end (8,818 inputs),
+   the first 75 s and the restart in them were clean, and THE CRAFT WAS DESTROYED BEFORE THE SCRIPT'S ORBIT TICK
+   (the store afterwards: six vessels `destroyed`). A replay cannot correct, and the server's flight is not the
+   reference's to the bit (why, to the tick, was not found). What is green is the ascent to T+45 s, the drain and
+   the restart, the resume, and thirty more seconds of powered flight. A flight to orbit over the wire needs a
+   pilot that steers on the server's state: netcode-client's `NetSession`.
+5. **`npm run typecheck:paths`, the unit suite, the store suite (12 of 12) and the slice are green on the last
+   commit; nothing else of the brief's SELF-VERIFY was run** (no split, no launch, no load, no compose).
+
 ## STATE: the newest line is the truth
 
+- 2026-12-03 04:50Z, THE LAST COMMIT OF BUILDER 1 (b71d78d2 and this hand-off): typecheck OK; `tests/unit/server` 1
+  passed and 1 expected fail (the request's case); the store suite 12 of 12; THE SLICE GREEN on it (run of
+  04:40Z: the drain exits 0; freeze 25.1 ms, last batch durable 3.1 ms later, stop to exit 105 ms; restore
+  298 ms; stop to active 2.10 s; the client resumed 3.6 s after its network was back; the process 401 MB
+  resident; the shard's pass 0.72 ms median, 1.14 ms p99, 2.3 % of a core). The first mend of the drain (9cd21a87)
+  was WRONG and hung it (the freeze's own last batch follows its `frozen` in the same link batch and was
+  dropped: the run on it timed out at the stop); b71d78d2 is the mend. ONE THING IN THAT LAST RUN IS NOT
+  UNDERSTOOD: the client counted 682 acknowledged inputs of 1,488 sent, which is the number sent before the
+  restart; in the run of 04:31Z it counted 1,486 of 1,488. Either the acknowledgements after a restart do not
+  always reach the client, or the suite's count is wrong; the flight itself went on (no part destroyed, the
+  island stepping). It is the successor's first look (section 6, item 1). Nothing is running; no stack, no
+  database, no container.
+- 2026-12-03 04:40Z. THE STORE SUITE 12 OF 12 (`tests/net/server/store.test.ts`, 4.4 s on the stack). THE SLICE AS IT
+  STANDS, GREEN (run of 04:31Z, on the rule set `slice-no-range-safety`): numbers in 5.1. That run found a fault
+  of the drain (a batch of the closing sockets met the stopped store and the process exited with 1 after its
+  freeze and flush were done; the new process took the lease all the same): mended in 9cd21a87 (after the freeze
+  of a drain nothing more is written), and the slice run again on that commit: the line below when it is there.
+- 2026-12-03 04:25Z. `SLICE_ORBIT=1` (run of 04:12Z): RED at "a ships message after the orbit tick": miss 4 above.
+  What that flight left in the store (644 s of up-time, one pilot, 8,818 inputs): 17,357 batches of the directory
+  (27 a second: `HostMessages.take` makes one at every call) written in about 4 transactions a second; the
+  journal 755 chunks, 9,797 rows, 243 kB stored; 8 checkpoints, 11.4 kB; the hour's `island_jrnl` partition
+  393 kB on disk, `directory_doc` 90 kB.
 - 2026-12-03 04:15Z. THE SLICE RUNS END TO END on the host stack, combined shape (`tests/net/server/slice.test.ts`,
   short form, run of 04:05Z): a wire-level client makes an account with a device key, connects through the
   endpoint document, spawns `azimuth-pathfinder` on `ka-lae/lc-4`, plays 45 s of a recorded ascent over the
@@ -25,8 +58,7 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
   active 1.92 s after the process started; 2.2 s from the stop to active); the island is back at tick
   112588914549 with hash `7888f26d469856bc`, the same as the drain froze; `restoredInexact` empty; the live
   clock did not advance; the island stands, its pilot's socket gone, until the client finds the gateway again
-  through the endpoint document and resumes with its token. The full form (to orbit, and a second restart in
-  orbit) is the line below this one when it has run.
+  through the endpoint document and resumes with its token. (The form to orbit: the line of 04:25Z.)
 - 2026-12-03 03:36Z. The store over Postgres passes the universe's storage contract on the embedded Postgres 18
   (`tests/net/server/store.test.ts`: 10 of 12 on its first run; the two red ones were faults of the test, mended;
   the rerun is the line above when it has run).
@@ -114,7 +146,7 @@ npm run typecheck:paths -- server deploy tests/net/server tests/unit/server
 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/server           # 1 passed, 1 expected fail (the request's case)
 STACK_NAME=fsp-server-persistence NET=1 npm run stack -- -- npx vitest run tests/net/server/store.test.ts
 STACK_RULES_FILE=tests/net/server/fixtures/rules-slice.json STACK_NAME=fsp-server-persistence NET=1 \
-  npm run stack -- --fresh -- npx vitest run tests/net/server/slice.test.ts       # about 20 minutes; SLICE_ORBIT=0: about 6
+  npm run stack -- --fresh -- npx vitest run tests/net/server/slice.test.ts       # about 6 minutes; SLICE_ORBIT=1 adds the replay to orbit (RED, 12 minutes)
 node tools/dev/check-stubs.mjs; node tools/dev/check-secrets.mjs
 ```
 
@@ -182,7 +214,7 @@ file, the store suite neither; run the two files as above. The slice writes its 
 |---|---|---|
 | Idle, both levels, pinned image | NOT REACHED | The loop sleeps to the directory's earliest timer when nothing flies and nobody is connected, with a heartbeat batch every 5 s; no residency is released, there is no light level, nothing was measured |
 | Cost projection | NOT REACHED | No `usage_hour` writer, no formula. Raw numbers of one flight: section 5.1 |
-| Rollout during an ascent, a coast, a parked assembly | PARTLY, HOST STACK ONLY | The slice: a drain and a restart during an ascent (and in orbit, when the full form has run), one craft, combined shape, same process image; not the pinned image, no overlap of two processes, no assembly, no connection peak asserted |
+| Rollout during an ascent, a coast, a parked assembly | PARTLY, HOST STACK ONLY, NOT ON THE DEFAULT RULES | The slice: a drain and a restart during an ascent, one craft, combined shape: same island hash at the durable tick, the live clock where it stood, the island held until its client resumed, freeze 24 to 26 ms. Not the pinned image, no overlap of two processes (stop, then start), no coast, no assembly, no connection peak asserted (4 seen), and the throttle "where the client left it" holds only because the client resumed inside the latch and stated its levers again (universe-directory-12, item 3) |
 | Two directory processes overlapping | PARTLY | `store.test.ts`: a second directory stays in standby while the first holds the lock; once the token moves the old writer writes nothing and keeps its batch; one hand-over, not 200 seeded |
 | The stage move | NOT REACHED | No split shape |
 | Combined: an isolate killed; the process killed in 200 kill points | NOT REACHED | `POST /ops/fault/exit` and the launcher's `kill` exist; no kill-point suite; a dead isolate ends the process |
@@ -208,13 +240,45 @@ file, the store suite neither; run the two files as above. The slice writes its 
 | Restart: process start to active | 1.92 s | same |
 | Stop message to the new process active | 2.2 s (then the resume window of the rules, 30 s, holds the live clock) | same |
 | Isolate start in process (library 0.07 s, terrain of the launch system 0.7 s, universe and pads 0.2 s) | 1.0 s; heap 50 MB, process 400 to 450 MB resident | probe, 04:04Z |
-| Storage contract on Postgres | the seeded hour's 80-odd batches compared after every third; the directory restored from the store equal member by member | store.test.ts, 03:36Z |
+| Storage contract on Postgres | 12 of 12: the seeded hour's batches compared after every third, the directory restored from the store equal member by member; the fence, the kept batch, the partitions, the dump marker, the encoding | store.test.ts, 04:38Z |
+| The same drain and restart, second run: freeze / flush / stop to exit | 26.0 ms / 3.6 ms / 87 ms | slice, 04:31Z |
+| Restore / store read / stop message to active | 308 ms / 57 ms / 1.87 s | same |
+| The client: first connection to online; resume after its network was back (the session layer's backoff) | 52 ms; 3.98 s | same |
+| Inputs by T+75 s: sent / acknowledged / applied later than stamped | 1,488 / 1,486 / 8 | same |
+| The reference flight (the script): inputs, orbit, CPU to compute | 8,990 inputs, 188 x 206 km at T+492 s, 5.4 s | same |
+| Written by the process in the 40 s after its restart (30 s of resume window, then 30 s of powered flight with 15 inputs a second) | 142 transactions for 990 batches; 1,068 rows, 184 kB of values; journal 1,780 rows, 285 kB packed, 46.6 kB stored (deflate 6.1x: about 1.6 kB/s of powered flight); 1 checkpoint 3.8 kB | same |
+| Batch commit latency | median 3.6 ms, p99 8.3 ms | same |
+| The game process, one pilot under thrust | 408 MB resident (Windows working set, NOT a cgroup number); main heap 19.7 MB, isolate heap 28.3 MB; connections to Postgres 4 | same |
+| The shard's pass | median 0.78 ms, p99 1.47 ms; 2.6 % of one core | same |
+| Socket bytes to the one client | 185 kB in about 35 s online: 5.3 kB/s (the budget is 6) | same |
+| Process CPU over its 45 s of life | 5.7 s user + 1.3 s system. NOT A PER-PLAYER NUMBER: it holds the start, the restore and the suite's own /ops.json polls (each asks the shard); the main thread's utilisation is not yet a metric | same |
+
+**What these say about the two cost floors (nothing here is the pinned image or Railway; they are the reasons to
+measure, not measurements of the floors):** (1) MEMORY: 0.4 GB resident with one island and the launch system's
+pyramids is inside the 0.7 GB of the warm idle row and the 0.75 GB of the 5-player row, with little room: the
+isolate's terrain authority is the bulk, and five players on three bodies were not tried. (2) CPU: the shard's
+2.6 % of a core per thrusting island is fine for five; the MAIN THREAD is the unknown: every message for a session
+is decoded and encoded again there (3.5), a batch is packed by the shard and unpacked there 27 times a second,
+and the writer deflates there. The 0.15 vCPU of the 5-player row is at risk until that is measured and, if
+needed, the frames are encoded once and the writer moved to its thread. (3) POSTGRES: the universe's state
+documents (`look`, `mirror`, `hosted`) are UPDATEs at the transaction rate, about a dozen row versions a second
+per burning island, in a table that is not partitioned: vacuum work on a 0.5 GB, 1 vCPU database, and the one
+place where "nothing is rewritten in place" does not hold. Its cure is the universe's (review 2's leftover: the
+derived mirror); the store can only keep the newest per transaction, which it does. (4) IDLE: an idle universe
+writes one head row every 5 s and renews its lease every 5 s; nothing else was looked at.
 
 ## 6. WHAT IS LEFT, in the lead's order (a successor starts at the top)
 
+WHERE THIS BUILDER DEPARTED FROM THE ORDER: nowhere in sequence; it did not get past (a), and (a) itself is short
+of the lead's sentence in two points (the flight ends at T+75 s, not in orbit; the rules are not the default
+ones). Of (b) only the tools exist (the operator's exit command, the launcher's `kill` and `start`).
+
 0. Whatever of the newest STATE line is red.
-1. (a) THE SLICE'S REST: the flight on the DEFAULT rules once universe-directory-12 item 1 is mended (remove the
-   `it.fails` marker and the rules file); a coast and a parked three-craft assembly as fixtures; `ResumedSeat.
+1. (a) THE SLICE'S REST: FIRST the acknowledgements after a restart (the newest STATE line: 682 of 1,488 counted
+   in one run of two; assert `client.ackedInputs` against `sent` in `slice.test.ts` once it is understood); the flight on the DEFAULT rules once universe-directory-12 item 1 is mended (remove the
+   `it.fails` marker and the rules file); THE FLIGHT TO ORBIT, flown by a client that steers (netcode-client's
+   `NetSession` with the generic ascent pilot), then the restart in orbit that `SLICE_ORBIT=1` already holds;
+   a coast and a parked three-craft assembly as fixtures; `ResumedSeat.
    lastInputSeq` across a process restart (the client's sample number beside the batch: an extra of the store's
    transaction); the store suite and the slice in one `vitest run tests/net/server`.
 2. THE WIRE: request server-persistence-1 (`resync`, protocol 7); the account's downstream bucket kept across
@@ -230,7 +294,10 @@ file, the store suite neither; run the two files as above. The slice writes its 
    delete, bulk provisioning, the lobby list, `/packs.json`, the planning endpoint, the metrics text, the /ops
    page); the publisher with its budgets; `usage_hour` and the cost numbers; the admission cap.
 5. (d) THE PINNED IMAGE (deploy/Dockerfile: the image has neither the library nor tiles today; the shard needs
-   the pack source and the shared tile store of 10.5) and its rows; the load profile.
+   the pack source and the shared tile store of 10.5) and its rows; the load profile. No compose run was made by
+   this builder and the Docker daemon was never started: the cap of the Docker VM (`.wslconfig`, a file outside
+   the repository that an earlier session was refused) was neither needed nor touched, and is the user's to
+   decide before the first compose row.
 
 ## 7. Known limits (beyond what is left)
 
