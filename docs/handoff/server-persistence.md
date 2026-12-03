@@ -74,10 +74,18 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
 
 ## 0. For netcode-client (read this section; it changes when the wire does)
 
-- **PROTOCOL 7, ANNOUNCED BY BUILDER 4 (2026-12-03) BEFORE ITS COMMIT; ONE STEP; the line "PROTOCOL 7 IS IN"
-  below names the commit once it has landed. Until then the gateway serves protocol 6.** A client of protocol
-  6 is refused `protocol` by a gateway of 7 and the other way round: the client's builder takes the step with
-  the commit. THE SHAPES (src/core/contracts/net.ts, the wire section; codes in src/net/codec/messages.ts):
+- **PROTOCOL 7 IS IN: COMMIT 5260fb6e (builder 4, 2026-12-03; announced here in ab83f8b4 before it landed;
+  ONE STEP).** `WIRE_PROTOCOL_VERSION` is 7 for everybody who imports it: a client built before the commit is
+  refused `protocol`. The nine transcripts are recorded again (every stated outcome reached; 20 lines differ:
+  the Hello's version and what follows from it); `tests/unit/net/protocol7.test.ts` (13 cases) holds every
+  point below; the client's and the universe's wire suites are green on it as they stood (`tests/unit/client`
+  with its two expected fails, which are now the CLIENT's to turn: items 2 and universe-directory-15).
+  NEW IN THE SESSION LAYER'S CLIENT HALF: `ClientSession.resync(island, epoch, tick, reason): boolean`; an
+  `inputDropped` is delivered to the app like every message AFTER the half has forgotten the samples it names
+  (`InputWindow.dropped`: they are not repeated). ONE MORE THING THE SHARD DOES SINCE THE COMMIT: after ANY
+  `islandEnter` the next frame of the island is a KEY (it was a delta against the key of the replica the enter
+  replaces whenever the island and the epoch stayed: only a `resync` and an uncarried call got there).
+  THE SHAPES (src/core/contracts/net.ts, the wire section; codes in src/net/codec/messages.ts):
   1. **`resync`, client -> server, code 19, reliable** (request server-persistence-1, as asked):
      `{ type: 'resync'; island: number; epoch: number; tick: number; reason: 'ring' | 'checksum' | 'bound' |
      'operation' }` (`ResyncMessage`). `island` and `epoch` are those of the `islandEnter` the replica was made

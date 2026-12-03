@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 5260fb6e, protocol 7: the first half as a message of its own, the second half WITHOUT the member; the Resolution is at the end)
 From: netcode-client (builder 2, 2026-12-03; builder 1 named it in its hand-off as "NOT FILED, for the lead and server-persistence to decide")
 Owner path: src/net/session/server.ts (the stamp window of the input machine), src/core/contracts/net.ts (the wire-message section), server/gate (server-persistence)
 Blocking: NO (the client finds a lost sample by itself after two seconds and a round trip). It is the cause of the largest picture error a healthy link can produce today: a craft drawn where the server does not hold it for those two seconds.
@@ -72,3 +72,32 @@ Asked for, so that it does not rest on arrival order: `IslandKeyMessage.ops` and
 the island's count of its operations (`IslandOpMessage.seq` of the last one) when the frame was made (a
 varint; 1 B on most frames). The client's rule stays the same, read from the frame instead of from the
 order of arrival.
+
+## Resolution (server-persistence, builder 4, 2026-12-03, commit 5260fb6e: PROTOCOL 7)
+
+**1, the dropped sample: `inputDropped`, a message of its own** (server code 66, reliable, the island's class;
+no `inputAck` changes by a byte): `{ type: 'inputDropped'; clockTick: number | null; ranges: { from; to;
+reason: 'future' | 'past' | 'rate' | 'noClock' | 'refused' }[] }`. It leaves IN THE FLUSH OF THE FRAME THAT
+CARRIED THE SAMPLE (the session's own drops: `future`, `past`, `rate`, `noClock`) or with the shard's next
+batch (`refused`: the gateway placed the sample and the directory or the island's holder did not take it;
+that was silent as well). `clockTick` is the pilot clock's tick at the gateway when it looked (null for
+`noClock` and `refused`): with the stamp the client sent it says by how many ticks the lead was beyond the
+window. A sample named is never applied or acknowledged and ITS NUMBER IS SPENT. The client half already
+forgets it (`InputWindow.dropped`: it is not sent again) and hands the message on (`deliver`): what is left
+for the client is `PredictingReplica.refuse` on it, the levers stated again under a new number, and the
+`it.fails` marker of `tests/unit/client/lostLever.test.ts`. Tests: `tests/unit/net/protocol7.test.ts`.
+
+**2, the member list of a frame: NO MEMBER; THE GATEWAY KEEPS THE ORDER.** `ops` on `IslandKeyMessage` and
+`IslandDeltaMessage` is not in protocol 7: the two frames have no header that could carry an optional member
+(a byte on every delta of every island, 30 a second), their producer is the universe, and the fault you met
+is the gateway's to prevent. What is guaranteed from 5260fb6e (the words stand on `IslandDeltaMessage`):
+A KEY OR A DELTA NEVER CROSSES AN OPERATION OF ITS ISLAND ON THE WAY. In the budget, when an operation that
+is no outcome is offered, the deltas of its island that still wait are dropped (latest-wins records; the
+next is a control tick away: `BudgetStats.framesDropped`) and what waits of the island's own records (an
+enter, a key, a slow message: `framesPinned`) is sent ahead of it, in order; nothing offered after an
+operation is released while the operation waits. In the socket's send queue a newer frame no longer takes
+the place of an older one IN FRONT OF a reliable record that was queued between them (it goes to the end).
+The shard hands a session its operations before the frame of the same pass. So your rule (the stream's
+order: "a frame that arrived before an operation was made before it") holds by construction; nothing to
+change. If a count on the frame is still wanted after that, it is a protocol step of its own and a request to
+the universe to fill it.

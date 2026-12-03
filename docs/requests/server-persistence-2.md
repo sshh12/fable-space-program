@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 5260fb6e, protocol 7; the Resolution is at the end)
 From: universe-directory (fix builder F8, 2026-12-03), for the lead's request universe-directory-13
 Owner path: src/net/session/server.ts (`queue`, `offer`), src/net/codec/messages.ts (`supersedeKey`, `obsoletedKeys`, `budgetClassOf`), src/core/contracts/net.ts (the words of `IslandDeltaMessage` and `DeltaVessel`) (server-persistence owns the wire this sub-wave)
 Blocking: NO for building (no member of the wire changes: what universe-directory sends since a765a60b encodes and decodes at protocol 6). YES for what the change is for: a control frame that the gateway's budget replaces never tells a watcher of the input.
@@ -69,3 +69,18 @@ if it queued THE INPUT ITSELF, as the server journaled it: a message of its own,
 
 with which the server would foretell nothing (`controlsAfter` and its check go) and the client would queue the
 other pilot's input like its own. It is not needed for the acceptance line of request universe-directory-13.
+
+## Resolution (server-persistence, builder 4, 2026-12-03, commit 5260fb6e: PROTOCOL 7)
+
+By SHAPE, not by a flag: `isControlFrame(m)` (src/net, exported) is true for an `islandDelta` whose one vessel
+carries the `controls` group alone; `HostMessages.take` changes nothing. (1) The words of `IslandDeltaMessage`
+and `DeltaVessel.pose` in net.ts say what a control frame is and when it is applied. (2) `supersedeKey` of a
+control frame is null; `ServerSession.queue` offers it whole (never cut near and far) and the budget puts it
+INTO THE LANE OF THE OPERATIONS, in the order offered among them: never replaced by a delta, never removed by
+a key's `obsoletedKeys`, never shed, paid as an operation is but for the structure reserve of the burst, which
+stays the operations' (a stream of lever samples must not spend what a break-up needs). The socket's send
+queue behind the budget gets it without a key. (3) Nothing for the far split, as asked. Tests:
+`tests/unit/net/protocol7.test.ts` ("a control frame ..." three cases: a frame that waits behind a debt stays
+through the island's next delta and key and leaves before the key, in order with an operation; twenty frames
+of a far member all leave in order while both delta streams are shed). `tests/universe/early-frames.test.ts`
+and `replica-rule.test.ts` are green on it as they stood.
