@@ -1,4 +1,4 @@
-Status: open
+Status: NOT THE SHELL'S - WITHDRAWN AS A REQUEST TO src/shell, CURED IN src/app (b3cad5cf; the browser's word on it is M1's next run). The 238 to 269 ms in `onKeyDown` are the app's own callback: the hub's first screen asks `capabilities(vehicle, rules)` of its host, and the first analysis is the reach ladder over every body (measured in Node: 222 ms for the lunar stack, 187 of them `deltaVToOrbit` for 31 bodies). src/app/menu.ts now makes the reach cost of each body and then each vehicle's analysis one a frame behind the title's status line, so the key finds them. src/shell is untouched (the lead's word for a change there was not used)
 From: app-integration-1 (builder 2)
 Owner path: src/shell (shell.ts `onKeyDown` and what it builds: the hub's first screen)
 Blocking: yes for "the page never stalls: no frame of 33 ms or more from the title to control on the pad" (app-integration-1's acceptance); no for the flow, which works
