@@ -2197,6 +2197,16 @@ recorded group is in the manifest's commit named on the next line):**
 - 17:10 local: the batch is queued; nothing has run yet.
 - 17:10: THE GATE IS STARTING (the batch has the slot since 17:09:36; pages a snapshot of HEAD c35c6340,
   which holds 49b7a5b9; one load a checkpoint, about 20 minutes; it records nothing).
+- 17:27: the gate ended (13.7 minutes; pages of 17943005; look 3, the bound on): 7 the same, 26 DIFFER.
+  THE 17 SEA VIEWS WITHOUT A HUD ARE c7d90fa4's KEPT PICTURES TO THE BIT (the ocean's cure moved no pixel:
+  the views under cloud among them). NINE MORE DIFFER, AND NOT BY THE SEA: CHROME UPDATED ITSELF WITH THE
+  RESTART (157.0.8103.78 to 158.0.8127.107, the gate's own line "ENVIRONMENT CHANGED") and every view with
+  the HUD's text or a cabin display differs by up to 159 levels: `sweep-hud-leo`, `sweep-map-translunar`,
+  `sweep-separation-debris`, `sweep-lunar-orbit`, `sweep-rails-warp`, `sweep-app-pad`, `lunar-surface-cockpit`,
+  `sweep-cockpit-leo`, `sweep-app-cockpit`. BY THE LEAD'S CONDITION THE RECORDING IS STOPPED (the batch's
+  record step refuses: `gate.cureStop`); the pictures are kept in `gate-actuals/`; the lead is told.
+  THE EXPOSURE PROBES ARE STARTING (they record nothing; about 9 minutes), then the budget comparison and
+  the wire's round trip (they record nothing either).
 
 - The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
   five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands
