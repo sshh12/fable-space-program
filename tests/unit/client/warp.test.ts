@@ -295,4 +295,87 @@ describe('A DILATED ISLAND (U18): an island that cannot hold real time runs on a
     expect(bot.reappeared, summary).toBe(0);
     expect(Math.max(bot.drawn.ownCoasting, bot.drawn.ownThrusting), summary).toBeLessThan(0.01);
   });
+
+  /**
+   * HELD, MADE BY THE UNIVERSE (builder 7; the clock state the stores' test shows from a crafted message): the
+   * executor says the island is held (`fallBehind` at rate 0: for terrain, for a reservation answer, for its
+   * pilots after a recovery) and the directory puts it on a clock of its own that stands. What the player has:
+   * the time strip says so in the server's words, THE PICTURE STANDS (where the prediction had come to when the
+   * clock stopped: 27 ticks ahead of the tick the island holds at, at this link with a lead of 113 ms, and
+   * no tick further in the four seconds measured), the levers given meanwhile are not lost, and when the island
+   * holds real time again it runs on from that tick, behind the live clock, the replica the server's island.
+   */
+  it('HELD: the universe holds the island for five seconds; the strip says so, the picture stands (where its prediction had come to, and no tick further), nothing is corrected, and the flight goes on from there', async () => {
+    const orbit = thrusterCraftOnOrbit(defs);
+    const f = await seated(orbit.defs, orbit.id);
+    const { world, bot } = f;
+    const u = world.server.u;
+    let k = 0;
+    bot.pilot = (_s, commands) => {
+      k++;
+      if (k === 5) commands.setRcsEnabled(true);
+      return { pitch: 0, yaw: 0, roll: 0, translate: { x: k > 20 ? (Math.floor(k / 8) % 2 === 0 ? 1 : 0.6) : 0, y: 0, z: 0 }, throttle: 0 };
+    };
+    await world.run(4);
+    const islandId = world.server.host.islandOfMember(f.vesselId)!.id;
+    const tickAt = (): number => world.server.host.islandOfMember(f.vesselId)!.island.tick;
+    expect(bot.session.peek().time!.relation).toBe('live');
+
+    // THE HOLD: the executor says the island is held for its pilots (what a shard says after a recovery).
+    expect(u.fallBehind(islandId, 0, 'pilots')).not.toBeNull();
+    world.server.host.settle();
+    await world.run(1);
+    const heldAt = tickAt();
+    const drawn: number[] = [];
+    bot.onFrame = (s) => void drawn.push(s.time!.myTick);
+    await world.run(4);
+    bot.onFrame = null;
+    const held = bot.session.peek();
+    const serverMoved = tickAt() - heldAt;
+    const drawnSpan = Math.max(...drawn) - Math.min(...drawn);
+    const drawnPast = Math.max(...drawn) - heldAt;
+    const heldStats = bot.stats;
+    const leadMs = bot.session.netStats().leadMs;
+
+    // AND ON: the island holds real time again.
+    u.holdsAgain(islandId);
+    world.server.host.settle();
+    const inputs0 = world.server.inputsApplied;
+    await world.run(4);
+    const back = bot.session.peek();
+    const ranOn = tickAt() - heldAt;
+    world.finish();
+
+    const stats = bot.stats;
+    const summary = `held for 5 s: the server's island moved ${serverMoved} ticks in the last four; shown: rate ${held.time!.rate}, ${held.time!.relation}, "${held.time!.limitedBy?.text}" (${held.time!.limitedBy?.kind}), clock ${held.time!.clockKind}, ${Math.round(-held.time!.offset)} ticks behind the live clock; the picture moved ${drawnSpan} ticks in ${drawn.length} frames and stood ${drawnPast} ticks past the tick the island holds at (the lead ${leadMs.toFixed(0)} ms); corrections while held ${heldStats.corrections.count}, resyncs ${heldStats.resyncsAsked}; on again: the island ran ${ranOn} ticks in 4 s, rate ${back.time!.rate}, ${back.time!.relation}, ${world.server.inputsApplied - inputs0} levers applied; hashes ${bot.hashes.compared - bot.hashes.different}/${bot.hashes.compared}, ${stats.corrections.count} corrections (max ${(stats.corrections.maxSize * 1000).toFixed(3)} mm), ${stats.inputsLost} levers lost, ${stats.enters} islandEnter, ${stats.resyncsAsked} resyncs ${JSON.stringify(stats.resyncReasons)}, reversals ${stats.reversals}`;
+    console.log(summary);
+    // The island stood, and the session said so in the server's words.
+    expect(serverMoved, summary).toBe(0);
+    expect(held.time!.rate, summary).toBe(0);
+    expect(held.time!.relation, summary).toBe('behind');
+    expect(held.time!.limitedBy?.kind, summary).toBe('held');
+    expect(held.time!.limitedBy?.text, summary).toBe('Behind: held for its pilots');
+    expect(held.time!.clockKind, summary).toBe('private');
+    // The picture stands: no frame draws a tick the held clock has not reached, and nothing is taken back.
+    expect(drawn.length, summary).toBeGreaterThan(200);
+    expect(drawnSpan, summary).toBe(0);
+    // (It stands where the prediction had come to when the clock stopped: ahead of the island by the lead and by
+    // what the island stood behind its clock when it was held, 27 ticks here; never beyond the half second a
+    // session may predict.)
+    expect(drawnPast, summary).toBeGreaterThanOrEqual(0);
+    expect(drawnPast, summary).toBeLessThanOrEqual(TICKS_PER_SECOND / 2);
+    expect(heldStats.resyncsAsked, summary).toBe(0);
+    // On again from where it stood: real time, still behind the live clock, the levers applied, the replica the server's island.
+    expect(ranOn, summary).toBeGreaterThan(3.5 * TICKS_PER_SECOND);
+    expect(ranOn, summary).toBeLessThan(4.5 * TICKS_PER_SECOND);
+    expect(back.time!.rate, summary).toBe(1);
+    expect(back.time!.relation, summary).toBe('behind');
+    expect(world.server.inputsApplied - inputs0, summary).toBeGreaterThanOrEqual(8);
+    expect(stats.inputsLost, summary).toBe(0);
+    expect(stats.corrections.resynced, summary).toBe(0);
+    expect(stats.corrections.maxSize, summary).toBeLessThan(0.01);
+    expect(stats.resyncsAsked, summary).toBe(0);
+    expect(stats.reversals, summary).toBe(0);
+    expect(bot.hashes.different, `${summary}; first ${bot.hashes.first.join(', ')}`).toBe(0);
+  });
 });
