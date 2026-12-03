@@ -1118,7 +1118,12 @@ BUILDER 7's:
 | The operator switch; WIN1252; the name; callsigns | PARTLY | `store.test.ts`: the start check refuses a WIN1252 database; a name outside Windows-1252 and every float read back to the bit. The switch gates the fault command (403 when off; not tested). Callsign uniqueness is `citext` (not tested) |
 | No secret; client bundle; server/ imports nothing of deploy/ | PARTLY | `check-secrets` OK; `tools/dev/boundaries.test.ts` green on HEAD; the bundle boundary not tested by this package |
 
-### 5.0 EVERY ROW BY WHAT IT WAITS FOR (builder 7; the list the lead takes to the user)
+### 5.0 EVERY ROW BY WHAT IT WAITS FOR (kept current by builder 8, 2026-12-03; the list the lead takes to the user)
+
+(WHAT BUILDER 8 CHANGED IN THE THREE LISTS: nothing left (a) or (c); in (b) the parked assembly no longer waits
+for the vessel codec, the dump's content is stated and waits for `pg_dump` alone, and the kill row's host
+count is 5.8's. NEW, AND IN NO LIST BECAUSE IT WAITS FOR NEITHER: the slice is red at HEAD (6, item 1), which
+is the rollout row's host evidence; the planning endpoint waits for request lead-17.)
 
 (a) THE DIRECTORY SEAM'S REAL WORKER (islands in worker isolates, the directory on the main thread; with it the
 split and launch shapes):
@@ -1139,13 +1144,18 @@ source, which it does not, so `game` cannot start in it; then the Docker VM's ca
   Postgres inside 0.5 GB through an hour of lease writes and three dumps.
 - THE COST PROJECTION, both floors (0.081 vCPU and the memory lines are host numbers: a lower bound).
 - THE ROLLOUT SEQUENCE as a deploy overlap (the new process in standby, SIGTERM, the drain inside 45 s, peak
-  connections at most 12), with the coast and the parked assembly (the assembly also waits for request
-  contact-docking-1).
+  connections at most 12), with the coast and the parked assembly (a docked assembly parked by value decodes
+  since contact-docking's 505f6c08; ON THE HOST THE SLICE IS RED SINCE CONTACT IS REAL: 6, item 1).
 - TWO `game` PROCESSES overlapping for 20 s, 200 seeded hand-over points.
-- SIGKILL of `game` in 200 kill points (90 seeds are flown on the host by the launcher's kill and the
-  operator's exit; a dock waits for docking over the wire).
-- POSTGRES RESTARTED in the image (met on the host, combined shape; a dock commit waits for docking).
-- THE DUMP AND ITS RESTORE (`pg_dump` is not in the host's embedded bundle; the dump's content is not built).
+- SIGKILL of `game` in 200 kill points (the host's count by the launcher's kill and the operator's exit, with
+  the island's state held to the store replayed outside the process, is 5.8's; a dock waits for a scripted
+  approach over the wire).
+- POSTGRES RESTARTED in the image (met on the host, combined shape, flown again by builder 8; a dock commit
+  waits for docking).
+- THE DUMP AND ITS RESTORE WITH A REAL `pg_dump` (the host's embedded bundle has none): the plan of a lobby's
+  dump is stated and held on the host (server/db/dump.ts; a store as a restored copy holds it opens with
+  every passive record back); the role must take the plan (request platform-delivery-3), and the copy, its
+  size, the partitions' exclusion and `pg_restore` into an empty database are the image's.
 - MEMORY: the combined process at 0.75 GB with 5 clients and 1.6 GB with 50, the store cap honoured.
 
 (c) THE LOAD PROFILE (`--profile=load`, 16 GB free and nothing heavy beside it):
@@ -1158,7 +1168,17 @@ MET OR MEASURED ON THE HOST STACK OR IN THE UNIT RIG, AS FAR AS ONE ISOLATE AND 
 state at the warm level with a fate and an expiry inside the spell; Postgres restarted under the live
 directory; expiry with an injected wall clock; lane equivalence; the decode sweep; the operator switch, the
 WIN1252 refusal, the name outside Windows-1252, callsigns without regard to case; the publisher's line at
-stage-0 size; the normal mix's host numbers; 90 kill seeds.
+stage-0 size; the normal mix's host numbers; the kill seeds of 5.8. ADDED BY BUILDER 8 (5.8): the writer's
+interval as a bound on a batch's age when it is durable; the island's state at every kill held to the store
+replayed outside the process; a wreck on a pad through the gateway and a thirty-piece break-up through the
+session's budget; review 1's findings 7, 10, 11, 12, 13, 14 and what of 15 needs no protocol step; the
+admission queue; the pack list at the API; the dump's plan.
+
+**IS EVERYTHING PROVEN THAT THE HOST STACK WITH ONE ISOLATE CAN PROVE? NO.** Not proven there, though it could
+be: the rollout during an ascent (the slice is red: 6, item 1), with the coast and the parked assembly; the
+reviewer's kills in the states the harness never kills in (6, item 3); a dock at a kill, at a Postgres restart
+and as a flush-now (6, item 6); the decode sweep on the stack with a planted row; a fate and the trailing lane
+on a stack; the planning endpoint (a handler: lead-17); the cost of five under thrust on a quiet machine.
 
 ### 5.1 Measured by builder 1 (host stack, the rehearsal rules; kept for comparison)
 
@@ -1722,7 +1742,149 @@ into its interval, commits of 7 to 11 ms): what is left is the isolate's pass he
 named for the first time, as 6, item 1 reasons. NOT MEASURED: the pass's length during that load (the sample
 the harness reads is the second before the spawn).
 
-## 6. WHAT IS LEFT, after builder 7 (a successor starts at the top)
+### 5.8 Measured by builder 8 (THE HOST STACK: Windows host Node 24, embedded Postgres 18, combined shape, ONE isolate, the server processes built from the commit named; THE UNIT RIG where a line says so; other builders' suites ran on the machine beside every run, three CPU slots full throughout; NEVER a pinned-image or deployed number)
+
+**(1) FLOWN AGAIN ON HEAD, WHAT CHANGED UNDER IT** (each in its own run, 2026-12-03):
+
+| Suite | When, commit | Result |
+|---|---|---|
+| `pgrestart.test.ts` | 13:25Z, 5a73c91f | GREEN: four restarts under one live process (two in an ascent, two in a claim commit); the freeze 105 to 431 ms beyond the database's restart (the row: at most 2 s); the token up by one each time; no journal chunk or checkpoint twice, no frame back, no island sent anew |
+| `store.test.ts` + `slice.test.ts` | 13:26Z, fb779e4b | the store suite 14 of 14; **THE SLICE RED**: the drain (the freeze and the last batch as before), the restart and the resume held; in the thirty seconds of flight after it three parts destroyed by COLLISION (`azimuth-pathfinder~sc-fairing`, then the bus and the second stage's engine 22 ticks later), 11.9 s after the restored tick. Not mended: 6, item 1 |
+| `five.test.ts` | 13:34Z, ff4d2ab5 | GREEN: five under thrust 0.245 vCPU (0.251 at builder 6, 0.212 at builder 3), the main thread 4.6 %, the shard's passes 11.7 % of a core (p99 9.0 ms at most), 548 MB, 16.4 kB/s of socket bytes for five; one under thrust 0.071 vCPU, 500 MB; every input acknowledged; NO PART DESTROYED IN 95 s OF THE SCRIPT (the control for the slice) |
+| `idle.test.ts` (`IDLE_RELEASE_S=20`) | 14:06Z, 3c46e9ea | GREEN: at rest the launch body's pyramid alone (97.4 MiB), the spell of 60 s 0.0015 vCPU, 9 passes, 2 transactions, 416 MB; the first Deploy after it 322 ms (21 ms later than a busy server's; the wake 418 ms before the welcome) |
+
+**(2) A WRECK ON A PAD THROUGH THE GATEWAY** (`wreck.test.ts`, 14:28Z, c7f2f789, the default rules: a craft under
+full throttle for four seconds, the throttle closed; the first part broke 2.4 s later; seven parts destroyed; an
+island of eight to nine members that was gone two seconds after; a watcher seated on another pad of the site):
+
+| For a minute from the first part that broke | The pilot of the craft | The watcher |
+|---|---|---|
+| bytes a second, over the minute | 1,100 | **402** |
+| ... in its first five seconds / after them | 12,857 (34.9 kB in the worst second) / 31 | 2,324 (3.2 kB in the worst) / 224 |
+| ... in second 30 and in second 59 | 35 (control alone) | 126 (35 control, 91 of its own resting island) |
+| by class over the minute: control / the island / the near tier / the relevant set and the views | 5.5 kB / 51.4 kB / 0.4 kB / 8.8 kB | 1.1 kB / 1.9 kB / 18.0 kB / 3.1 kB |
+| outcomes released / replaced by a newer one before they left / pinned before an operation | 24 / 128 / 1 | 0 (the wreck was another island's: it came to the watcher as near-tier samples) |
+| the island's deltas a second while it lasted | 28 | (its own island rests) |
+| the longest a record that nothing replaces waited | 526 ms | 0 |
+| A COMMAND EVERY FIVE SECONDS (twelve each) | answered in 86 to 277 ms (not ok once the craft was gone: "not aboard") | answered ok in 86 to 277 ms |
+
+WHAT IT SAYS: a wreck that lies still costs nothing (the island's contact sleeps: contact-docking's law);
+while it breaks the pilot's link carries 12.9 kB/s for five seconds inside its burst, the budget replaces five
+outcomes in six before they leave, and NO OPERATION IS STARVED (the slowest answer 277 ms, asserted under 1.5 s).
+
+**(3) A THIRTY-PIECE BREAK-UP THROUGH THE SESSION'S BUDGET** (the unit rig, the real `ServerSession` on a
+virtual clock at the default limits; `tests/unit/net/outcomeOrder.test.ts`; a watcher 2 km from thirty members
+that break at one tick, the capsule of 2,200 bytes and twenty-nine pieces of 700, beside a key a second and a
+delta at every control tick of 31 members):
+
+| | the structure reserve there | the reserve's upper half and the ordinary burst spent a minute before |
+|---|---|---|
+| the first outcome out | at once: the capsule (the one member that is no debris) | at once: the capsule |
+| **THE LAST OUTCOME HAS GONE AFTER** | **0.00 s** (all thirty in the flush that follows them, from the reserve) | **11.0 s** |
+| bytes in each of the first ten seconds | 47,228, 21,798, 8,584, 27,609, 23,528 ... (22.5 kB/s: the burst) | 10,569, 5,988, 5,402, 5,855 ... (6.4 kB/s: the sustained rate) |
+| the watcher's near deltas a second | 26 to 31 | 10 (the floor) in every second |
+| poses withheld (a member left out of a key or a delta for an unsent outcome) | 0 | 3,711 |
+
+**(4) THE RESERVATION TAIL OF THE KILL ROW: WHAT IT WAS** (`tail.test.ts`, 14:28Z, c7f2f789; a pilot under
+thrust, no kill; `store.lag`: hand-over to durable of each transaction's oldest batch):
+
+| | the flight alone, 15 s | a reservation on the OTHER site (its ground loaded for it) | the other site again (held) | the pilot's own site (held), twice |
+|---|---|---|---|---|
+| the writer's lag, ms | p50 203.3, p99 207.8, **the largest 215.9** (73 transactions: 4.9 a second) | 199 to 214 | 203 to 208 | 196 to 207 |
+| commits, ms | p50 3.6, p99 11.2 | 3.2 to 14.5 | 3.8 to 10.0 | 3.0 to 8.1 |
+| the pass that carried the spawn / how late it began | (no pass over 16.7 ms; the latest 15.6 ms late) | **83.4 ms** / 12.3 ms | **71.7 ms** / 11.5 ms | **66.1 and 55.3 ms** / 0 and 8.1 ms |
+| the site's load (outside the pass) | | 203 ms | | |
+| the answer to the spawn | | 634 ms | 243 ms | 323 and 228 ms |
+| the flying pilot's longest time without a frame | 57 ms | 85 ms | 88 ms | 48 and 74 ms |
+
+WHAT IT SAYS. **THE TAIL WAS THE WRITER'S SCHEDULE, NOT THE SITE'S GROUND.** The timer was armed for a whole
+interval when a transaction ENDED, so a batch handed over as a commit began waited for that commit, the
+interval and its own commit (and a timer's grain of 15.6 ms on this host): 250 + 2 x 5 to 40 ms, the 300 and
+325 ms of seeds 31, 58 and 82. CURED (c7f2f789): the interval (`BATCH_MS`, 250) is a batch's age when it is
+DURABLE, counted from its hand-over; a transaction begins when its oldest batch is 250 ms old less the
+margin (`BATCH_MARGIN_MS`, 50) and the 95th percentile of the last commits. On the whole run of 313
+transactions: p50 203.4, p99 209.7, the largest 215.9 ms against the row's 250 less a control tick (216.7;
+asserted at the 99th percentile); the store suite's own case with every commit slowed to 40 ms: median 203,
+the largest 251 (the first transaction, before a commit was measured). The cost: 4.9 transactions a second
+where there were 3.8. THE SITE'S GROUND IS NOT IN THE PASS: its load runs beside the passes and the pass
+that then carried the request was 83 ms, against 55 to 72 ms for a spawn on a held site. **WHAT IS LEFT OF A
+RESERVATION POINT IS THE SPAWN'S OWN PASS, 55 TO 83 ms ON ANY SITE** (6, item 2).
+
+## 6. WHAT IS LEFT, after builder 8 (a successor starts at the top)
+
+WHERE BUILDER 8 DEPARTED FROM THE LEAD'S ORDER, AND WHY. (0) NOT IN THE ORDER, PUT FIRST BY THE LEAD MID-WORK: the
+gateway's budget (no pose ahead of an outcome: section 0's first paragraph), request server-persistence-7 and
+the question of where a capture, a release and a merge go. (1) Flown as ordered; THE SLICE IS RED AT HEAD and
+was not mended (5.8: a restart in the ascent, then three parts destroyed by collision twelve seconds later;
+item 1 below). (2) FINDING 8's "states the harness never kills in" (the reviewer's cases B to F) ARE NOT COPIED
+IN: the harness compares the island's state with the store replayed outside the process at every point, and
+that is all of finding 8 that is in. (3) "FLY A RANGE WITH BOTH SITES HELD" WAS REPLACED BY A MEASUREMENT
+WITHOUT A KILL (`tail.test.ts`: the pass's length and lateness during a site's load, beside the writer's own
+account of every transaction): it separates the two suspects directly, which a range of kills with the site
+held could only do by counting; then the cure, then the ranges with 250 ms asserted and the site NOT held,
+which is the harder case. (4) The planning endpoint is a ROUTE WITHOUT A HANDLER (request lead-17: the boundary
+rule stands in the way, as the order foresaw). (5) As ordered; the role's own change is passed on.
+THE CPU GATE COST THIS BUILDER ABOUT AN HOUR: three slots held by other packages' long runs (a two-hour fuzz,
+a thousand-seed line), every unit run of this package waited ten to twenty minutes for a slot.
+
+1. **THE SLICE IS RED AT HEAD (5.8), THE ROLLOUT ROW'S ONLY STACK EVIDENCE.** A drain at T+45 s of the scripted
+   ascent, a restart, the resume, and twelve seconds later the fairing, the bus and the second stage's engine
+   are destroyed by COLLISION (three events; run of 13:28Z on fb779e4b). Five pilots flying the same script
+   WITHOUT a restart reach T+95 s whole (13:34Z, ff4d2ab5), so the restart is in it. NOT FOUND WHY. The script
+   has no staging after lift-off (its only commands are `sas`, the lift-off `stage` and a velocity reference at
+   T+139 s), so the stack broke apart under load; what differs after a restart is (a) the restore and (b) the
+   replay: the wire-level client has no replica and cannot steer, eleven lever samples of the outage are
+   applied late, and before contact between vessels was real a stack that came apart was never seen by this
+   suite (it asserts `partDestroyed`, and pieces passed through one another). THE TOOL IS BUILT AND NOT RUN TO
+   ITS END: `SP_SCRIPT=out/scratch/server-persistence/script-cache.json npx vitest run
+   tests/unit/server/restartFlight.test.ts` flies the script in the unit rig without a restart, with a restart
+   and no late lever (the restore alone), and with a client away two seconds (the replay): the first case that
+   breaks names the owner. If the restore alone breaks the flight it is a fault of the island's restore under
+   contact (contact-docking's or the universe's: a request); if only the replay does, the slice must fly a
+   client that steers (the joint gate's) or stop asserting a flight a replay cannot hold.
+2. **THE KILL ROW**: the count and every miss are in 5.8. What stands between a RESERVATION point and the
+   row's 250 ms after the writer's cure: A SPAWN'S PASS IS 55 TO 83 ms ON ANY SITE (measured, `tail.test.ts`:
+   the craft is built on its pad inside the pass; the isolate steps no island meanwhile, and the frame after
+   it carries the catch-up). The ground of a site named for the first time is NOT in the pass (its load is
+   awaited outside it: the pass that carried the settled request was 83 ms against 55 to 72 on a held site,
+   and began 12 ms late). The metrics say what of a spawn's pass was the vehicle's measure (kept after the
+   first, since 7d927906) and what the directory and the craft on its pad (`shard.slow`): read it after a
+   range, then build the craft off the pass or in slices (`ShardCore.materialise` is this package's; the
+   session's round 3 slices the same work for the page).
+3. **REVIEW 1, WHAT IS STILL OPEN**: finding 8's cases B to F (kills during the restore, inside the resume
+   window, during a drain, while recovering, with two sessions: out/scratch/review-server/cases/kills.test.ts,
+   23 kB, not copied in); finding 15's callsign shape and reserved words (server/gate/identity.ts: they want a
+   field of `UniverseRules`, which is a protocol step), the list of commands an island executes
+   (`ISLAND_COMMANDS`: the island should export it) and `command: true` / the radius of a spawned vehicle
+   (`VehicleFacts`: the analysis should state both); finding 14's lease (`renewed_at` is read by nobody: a
+   standby cannot take over from a holder whose connection is half open) and an isolate that hangs WHILE IDLE
+   (the watch counts silence after "not idle"); finding 16's small things (the welcome told before its batch
+   is durable, the cap counting sockets and not held seats, `HEAD` counted with its body, `PgStore.recover`
+   without a test of its own); finding 1 (d): a deadline on the writer's statement, and a stack case for a
+   writer that FAILS after it waited.
+4. **THE PLANNING ENDPOINT'S HANDLER** (request lead-17): once the planning code has a home server/ may import,
+   one `PlanningHandler` on a thread of its own behind `ApiDeps.plan`; the route, its scope and its rate are
+   built and held by tests/unit/server/api.test.ts.
+5. **THE DUMP IN THE IMAGE**: deploy/roles/dump.ts takes `dumpPlan(schema)` and `readMarker` (request
+   platform-delivery-3, passed on); then with a real `pg_dump`: the copy's size and time beside a pilot, the
+   exclusion of the partitions' rows, the retention rule's drop giving way (review 1, finding 2), `pg_restore`
+   into an empty database and the directory's read. THE TRIGGER AT THE END OF A ROLLOUT'S FLUSH is not built
+   (the drain knows its last batch; nothing tells the job). The restore TOOL is `RESTORE_ORDER` as text and
+   `pgRestoreArgs`: nothing carries it out. WHAT A RESTORED COPY DOES WITH A FLIGHT THAT WAS IN PROGRESS is
+   printed by tests/unit/server/dump.test.ts and decided nowhere: read the line and decide (the row names an
+   island that a copy does not hold).
+6. **DOCKING OVER THE WIRE** (contact-docking's 505f6c08): `armPort` and `undock` reach the island; no server
+   suite flies a dock, so the kill row's dock point, the Postgres restart's dock commit and the flush-now of a
+   collision between two owners (wired and held by a unit case on the shard's side, never seen on a stack)
+   wait for a scripted approach of two craft: the seeding step can park them a few metres apart.
+7. THE ROLLOUT ROW WITH THE COAST AND THE ASSEMBLY ON THE STACK (builder 7's item 2, untouched; a parked
+   assembly decodes now), THE CPU OF FIVE UNDER THRUST (0.245 vCPU on ff4d2ab5: 5.8), THE TRAILING LANE BEYOND
+   THE UNIT RIG, `ClientDriver` AND A STANDBY CLOSE, A SPENT STAGE PAST THE NEAR TIER (builder 7's items 6 to
+   8, unchanged).
+8. WAITING FOR THE DIRECTORY SEAM'S TRANSPORT CONTRACT (unchanged), then the pinned image and its rows, and
+   the load profile: 5.0 has the three lists as they stand.
+
+WHAT STOOD HERE AT BUILDER 7's STOP (kept for its detail; superseded where the list above says so):
 
 WHERE BUILDER 7 DEPARTED FROM THE LEAD'S ORDER: (i) answered by the lead's own run while this builder's stood
 beside it (both reds were another builder's uncommitted src/sim; 5.7's first lines); (ii) built and flown, the

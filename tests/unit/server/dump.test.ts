@@ -12,6 +12,8 @@
  * The marker moving and standing (a heartbeat, the lease, `usage_hour` do not move it; a document does) is the
  * stack's store suite; `readMarker` against a lobby's schema is its case too.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DUMP_COPIES, dumpPlan, readMarker, RESTORE_ORDER, restoredFromDump } from '../../../server/db/dump';
 import type { Seed } from '../../../server/link/messages';
@@ -117,6 +119,12 @@ describe('the dump of a lobby: its content, restored', () => {
     const left = flown.map((id) => state.rows.find((r) => r.id === id) ?? null);
     console.log(`the dump restored: the flight's vessels ${JSON.stringify(flown)} are ${JSON.stringify(left.map((r) => (r === null ? 'no row' : { status: r.status, islandId: r.islandId, pad: r.pad, clockId: r.clockId })))}`);
     expect(state.islands).toEqual([]);
+    {
+      // (Kept beside the run: dump-restored.json under the scratch directory of the tree the suite runs in.)
+      const dir = process.env.SP_SCRATCH_DIR ?? path.join(process.cwd(), 'out', 'scratch', 'server-persistence');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'dump-restored.json'), `${JSON.stringify({ flown, left: left.map((r) => (r === null ? null : { status: r.status, islandId: r.islandId, pad: r.pad, clockId: r.clockId, kind: r.kind })) }, null, 1)}\n`);
+    }
     // And the restored lobby flies: a new pilot is seated and steps.
     b.tell({ t: 'open', session: 2, accountId: 'acc-2', callsign: 'BEA', token: 'tok-2', resume: false });
     b.client(2, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-2', slot: { kind: 'live' }, name: 'After' } });

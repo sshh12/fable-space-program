@@ -106,6 +106,10 @@ describe.skipIf(!SCRIPT)('a drain and a restart in the ascent: the restore again
     const restart = await fly(script, 'restart');
     const away = await fly(script, 'restartAway');
     console.log(`restart in the ascent: ${JSON.stringify({ none, restart, away })}`);
+    // (Kept beside the run: restart-flight.json under the scratch directory of the tree the suite runs in.)
+    const dir = process.env.SP_SCRATCH_DIR ?? path.join(process.cwd(), 'out', 'scratch', 'server-persistence');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'restart-flight.json'), `${JSON.stringify({ none, restart, away }, null, 1)}\n`);
     // THE CONTROL: the script without a restart breaks nothing.
     expect(none).toMatchObject({ firstBreakS: null, destroyed: 0, broken: 0 });
     // THE RESTORE: a flight that is restored at a tick and fed on time is the flight that was never stopped.

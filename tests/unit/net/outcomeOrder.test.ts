@@ -324,9 +324,10 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     gw.push(key(496, 3));
     for (let t = 4033; t <= 30_000; t += 33) gw.at(t);
     const all = names(sent);
-    // BOTH outcomes before the capture, in the lane of the operations; then the three operations in their order;
-    // the key after them, without the member whose outcome still waits (slot 2 now); that outcome last.
-    expect(all.slice(0, 5)).toEqual(['outcome:1', 'outcome:2', 'op:capture', 'op:release', 'op:merge']);
+    // BOTH outcomes before the capture, in the lane of the operations (in their rank's order: the member at slot 2
+    // is the nearer); then the three operations in their order; the key after them, without the member whose
+    // outcome still waits (slot 2 now); that outcome last.
+    expect(all.slice(0, 5)).toEqual(['outcome:2', 'outcome:1', 'op:capture', 'op:release', 'op:merge']);
     expect(gw.session.budget.stats.pinned).toBe(2);
     const keyAt = all.findIndex((n) => n.startsWith('key@496'));
     expect(keyAt).toBe(5);
