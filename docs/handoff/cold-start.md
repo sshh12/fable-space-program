@@ -10,7 +10,78 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
-- 2026-12-03 23:15 UTC, BUILDER 3, RUNNING. This line supersedes builder 3's lines of 22:50 and 22:32 below.
+- 2026-12-03 23:30 UTC, BUILDER 3, RUNNING (far into its context: THIS LINE IS WRITTEN AS A HAND-OFF). It
+  supersedes builder 3's lines below.
+  NOT MET / NOT DONE, said first:
+  - T1 IS NOT MEASURED AGAIN: the app's cold start is the app's run (its builder 4 has the numbers below for
+    the staged start). Nothing here is a number of the title.
+  - THE IMAGE GATE HAS NOT RUN ON: the atmosphere's start (b089d200), the vehicle's and the site's starts
+    (96b7325e, 51bd3e31), the cloud map's bands (committed with this line). THE NEXT THING TO FLY, in class
+    gpu-shared: `BASELINE_ACTUAL_DIR=out/screens/cold-start/baselines node tools/dev/heavy.mjs
+    --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts
+    --project=functional` (compare only), then `tests/browser/cold-start/cloudCover.spec.ts` on the same
+    commit (its 0 of 921,600 pixels at rest must hold on the bands). EXPECTED: the known ones at their counts
+    and nothing else - `pad-noon` 200, `pad-sunset` 127 (the terrain's selection rule 1d1906cc, found by the
+    lead's control), `ascent-cloud-deck` 909; the four views of the daylit sea are being re-recorded by the
+    lead on pages of 98017598 and are at 0 from its commit of the manifest on (compare against the manifest
+    as it is). IF A VIEW WITH A CRAFT OR A PAD DIFFERS, 96b7325e IS THE COMMIT (the models are created in
+    another order than at the old starts); IF THE AIR OR THE CLOUDS, b089d200 OR THE BANDS.
+  - ITEM 2a (request app-integration-28, the vehicle's single frames): NO BROWSER NUMBER YET. Job C is in the
+    GPU's line (out/scratch/cold-start/jobC.sh: the frames from the pad into the pitch programme AFTER on
+    HEAD and BEFORE on 77297b22 by the lead's control run, logs b3-p3, b3-p4, out/cold-start/
+    vehiclePrepare-after.json and -before.json; the spec's wait is new and unflown: it prints which features
+    are busy at the pilot's start - the name the lead asked for). WHAT THE FRAMES ARE, IF NOT THE COLLECTOR:
+    NOT LOOKED INTO.
+  - ITEM 5 (capability-settings-10): the recording is job C's first step (`NEEDS_RECORD=1`, the calibration
+    spec's first test: it rewrites src/bench/needs.json in the working tree). NOT RUN; if it has run, the file
+    is to be looked at (the reduced copies `/assets/vehicle/coarse/*.png` in the shots' lists), committed, the
+    spec flown once more without the switch for its coverage line, and the request answered.
+  - THE PRODUCTION BUILD HAS NOT BEEN BUILT WITH THE THREE NEW WORKERS (src/render/cockpit/cabinWorker.ts,
+    src/render/atmosphere/noiseWorker.ts, src/render/vehicle/modelWorker.ts: each started like the terrain's,
+    `new Worker(new URL('./x.ts', import.meta.url), { type: 'module', name })`). The dev pages run them (job B,
+    the gate); `npm run stack:client` and the app's cold start are the proof for the build. NOT RUN.
+  - NOT LOOKED AT: the pictures out/screens/cold-start/cockpit-start.png and vehicle-start.png (the specs
+    assert they are real images, nobody looked).
+  MET, WITH NUMBERS (job B, class gpu alone, pages of f2f036f3 = HEAD with every commit of builder 3 up to
+  2d321f0d; the "before" on 2e6132b8 by the lead's control run; logs out/scratch/cold-start/logs/b3-f1..f5,
+  b3-p1, b3-p2; out/cold-start/featureStarts-<lab>-{before,after}.json):
+  - THE STARTS IN TASKS (tests/browser/cold-start/featureStarts.perf.spec.ts: each feature on its own lab,
+    Chrome's trace, V8's samples laid over each task):
+    | Start | BEFORE | AFTER |
+    |---|---|---|
+    | cockpit | 0.892 s, ONE TASK OF 879 ms, 22 pipelines synchronous / 0 asynchronous | 0.027 s, no task of 50 ms, 0 / 23, the main thread busy 27 ms |
+    | vehicle | 0.381 s, inside ONE TASK OF 729 ms that began before it | 0.0002 s |
+    | site | 0.309 s, inside the same task | 0.001 s |
+    | atmosphere | 1.061 s, TWO TASKS OF 85 AND 96 ms (`generateNoise`), 34 / 18 | 0.013 s, no task, 0 / 24, busy 13 ms |
+    AFTER THE STARTS, UNTIL IDLE: the cockpit lab has NO task of 50 ms (the cabin's five steps, the library's
+    22 builds for keeps from the device's cache: 0.2 ms inside the 22 calls together); the vehicle lab has one
+    of 68 ms that is the lab's own environment (labs/vehicle/labEnv.ts; 73 ms before too) and none from the
+    features' steps; the atmosphere lab had ONE OF 66 ms WHEN THE FULL CLOUD MAP ARRIVES (`coverageFromFile`:
+    the whole 8192 x 4096 image in one copy; 64 ms before too) - CUT WITH THIS LINE, UNFLOWN: the image goes
+    up in bands of 256 rows, a task each (clouds.ts `COVERAGE_BAND_TEXELS`; the same call the mesh store's
+    proof shows exact).
+  - THE COCKPIT (cockpitStart.spec.ts green): 22 pipelines created asynchronously, none synchronously in the
+    start, one worker, the cabin 'building' 35 frames and 'uploading' 5, never drawn before whole, the bake
+    against the CPU inside the cockpit spec's bounds. THE GATE on it: 26 of 33, every checkpoint with the cabin
+    at 0 (below).
+  - THE VEHICLE AND THE SITE (vehicleStart.spec.ts green; nobody asked ahead, the stack on its pad): one
+    worker; no instance of the craft or of the pad drawn before it is whole; THE CRAFT WHOLE 693 ms AND THE
+    PAD 323 ms AFTER THE FIRST FRAME THAT WAITED (42 and 20 frames): what a first view of a craft waits for
+    when nobody asked ahead. `askTextures` of either feature brings the geometry with the maps (the app calls
+    both behind the title's key; request app-integration-35 says so beside the cabin's `askCabin`).
+  - ITEM 3, THE BANDS (textureProof.spec.ts GREEN ON THEM): a band, a staged band, a second whole copy each
+    0 bytes off one whole copy (six files); AT REST 70 TEXTURES, 777 MIP LEVELS, 0 BYTES off the old way.
+    THE LONGEST FRAME'S UPLOAD 1.93 ms (it was 4.72), the dearest piece 0.73 ms, the dearest end of an image
+    1.40 ms; 1,189 pieces for 138 images, at most 33 in a frame; every map on screen 1.5 s after the first
+    request, idle on the full maps 17.0 s after it (the link), as before (vehicleTextures.spec.ts).
+  - cloudCover.spec.ts green on the atmosphere's start: cover first, 0 of 921,600 pixels at rest.
+  - ITEMS 0 AND 1, THE PICTURES: the two gates of the line of 23:15 below (builder 2's two commits; the
+    cockpit's start and the bands): 26 of 33 each, the seven known at their counts, the cabin at 0.
+  WHAT IS WHERE (sections): 16 the cockpit, 17 the atmosphere, 18 the vehicle and the site; the core's
+  additions (`PipelineSet` with `whenReady` and `addFullscreenPipeline`, `MipGenerator.prepare`) are
+  src/render/core/shaders/pipelineSet.ts and util/gpu.ts, the lead's word given for each.
+
+- 2026-12-03 23:15 UTC, BUILDER 3 (superseded by the line above).
   NOT MET / NOT FLOWN, said first:
   - T1 IS NOT MEASURED AGAIN (the app's cold start is the app's run). Nothing below is a number of the title.
   - UNFLOWN IN A BROWSER, COMMITTED: the atmosphere's start (b089d200, section 17) and, with this line, THE

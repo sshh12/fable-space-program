@@ -60,6 +60,8 @@ interface CoverageEntry {
 const COVERAGE_WIDE_BLOCK = 8;
 /** A coverage map as the layer reads it: (cover, cloud top). */
 const COVERAGE_FORMAT: GPUTextureFormat = 'rg8unorm';
+/** Texels of a coverage map's file written to the GPU in one task (256 rows of the 8192-wide map: sixteen bands). */
+const COVERAGE_BAND_TEXELS = 8192 * 256;
 
 const COVERAGE_VERTEX_WGSL = /* wgsl */ `
         @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
@@ -785,7 +787,16 @@ export class CloudSystem {
       size: [bitmap.width, bitmap.height],
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
     });
-    device.queue.copyExternalImageToTexture({ source: bitmap }, { texture: staging, premultipliedAlpha: false }, [bitmap.width, bitmap.height]);
+    // The image goes to the staging texture in BANDS OF ROWS, a task each: the full map (8192 x 4096) in one copy
+    // was a task of 66 ms on the page's main thread when it arrived. A band written with an origin in the source
+    // and in the texture is, to the byte, the whole copy's rows (the same call as the mesh store's, whose proof
+    // shows it: tests/browser/cold-start/textureProof.spec.ts).
+    const bandRows = Math.max(1, Math.floor(COVERAGE_BAND_TEXELS / bitmap.width));
+    for (let row = 0; row < bitmap.height; row += bandRows) {
+      const rows = Math.min(bandRows, bitmap.height - row);
+      device.queue.copyExternalImageToTexture({ source: bitmap, origin: [0, row] }, { texture: staging, origin: [0, row], premultipliedAlpha: false }, [bitmap.width, rows]);
+      if (row + rows < bitmap.height) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
     const tex = this.createCoverageTexture(bodyId, bitmap.width, bitmap.height);
     bitmap.close();
     // rg = (coverage, cloud top): grey + alpha sources carry them in r and a, colour sources in r and g.
