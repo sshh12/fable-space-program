@@ -18,6 +18,7 @@ import { dirToTile, tileUvToDir, type TileKey } from '@/core/geo/cubeSphere';
 import { hash4, hashToUnit, mat3, quat, v3, type Mat3, type Vec3 } from '@/core/math';
 import { coreOf, type Tracked } from '@/render/core';
 import type { TerrainAuthority } from '@/terrain';
+import { groundUnder } from './ground';
 import type { MaterialSet, SurfaceParams } from './materials';
 import type { LodObserverFixed } from './quadtree';
 import { buildRockMesh, ROCK_LODS, ROCK_VARIANTS, ROCK_VERTEX_FLOATS } from './rockMesh';
@@ -524,23 +525,38 @@ export class RockRenderer {
     this.listsStale = true;
   }
 
-  /** Ground height above the reference radius under a direction, m (coarse: for range decisions only). */
+  /** Ground height above the reference radius under a direction, m (coarse: for range decisions only). On a loaded body only. */
   private groundHeight(b: RockBody, dir: Vec3): number {
     return this.provider.heightAt(b.info.id, dir, 20);
+  }
+
+  /**
+   * The authority does not hold the body (not yet, or no longer): a body that is not loaded has no heights
+   * and so no rocks (ground.ts). The discs this renderer held on it went with it, and the chunks in range are
+   * looked for again in the frame that finds the body loaded; nothing is asked of the authority until then.
+   */
+  private forgetHeights(b: RockBody): void {
+    b.loaded.fill(null);
+    b.scanned = [];
   }
 
   /** The chunks within range of the observers that are near the ground (and the data loads they need). */
   private scanChunks(b: RockBody, observers: readonly LodObserverFixed[]): void {
     const range = b.info.params.rockRangeM;
     const R = b.info.def.radius;
+    const top = b.info.def.terrain!.maxElevation;
     b.wanted.length = 0;
     this.listsStale = true;
     b.scanned = observers.map((o) => o.pos);
     const seen = new Set<number>();
+    let unloaded = false;
     observers.forEach((o, oi) => {
       if (oi >= 4) return;
-      const ground = this.groundHeight(b, o.dir);
-      if (o.r - R - ground > range) return;
+      // Before any height is asked for: is ground within range at all, and does the authority hold the body?
+      const under = groundUnder(this.provider, b.info.id, top, o.r - R, o.dir, range);
+      if (under.state === 'unloaded') unloaded = true;
+      if (under.state !== 'near') return;
+      const ground = under.height;
       // Height data for the rock queries around this observer (pinned under its own slot).
       const loaded = b.loaded[oi];
       const groundPos = v3.scale(o.dir, R + ground);
@@ -611,6 +627,8 @@ export class RockRenderer {
         }
       }
     });
+    // A body is loaded or not for every observer alike: with it out, no observer above has placed anything.
+    if (unloaded) this.forgetHeights(b);
   }
 
   prepare(frame: FrameContext, active: { id: string; bodyIndex: number; observers: readonly LodObserverFixed[] }[]): void {
@@ -641,6 +659,12 @@ export class RockRenderer {
       // Which chunks are in range changes slowly: scan again when an observer has moved a quarter chunk.
       const moved = b.scanned.length !== a.observers.length || a.observers.some((o, i) => v3.dist(o.pos, b.scanned[i]!) > 0.25 * b.chunkSize);
       if (moved) this.scanChunks(b, a.observers);
+      // The authority let go of the body since the scan (the observers stood still): as in the scan, a body
+      // that is not loaded has no rocks.
+      if (b.wanted.length > 0 && !this.provider.bodyLoaded(b.info.id)) {
+        b.wanted.length = 0;
+        this.forgetHeights(b);
+      }
       if (b.wanted.length === 0) {
         if (wasActive) this.listsStale = true;
         continue;

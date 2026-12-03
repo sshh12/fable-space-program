@@ -7,7 +7,6 @@
 import type { BodyDef, DefLibrary } from '@/core/contracts/defs';
 import { MATERIAL_ID, RENDER_FORMATS, type BodyPose, type FrameContext, type RenderContext, type RenderFeature, type ShadowCascadeView } from '@/core/contracts/render';
 import { TILE_LAYER, type TileManifest, type TileSource, type TileSourceSpec } from '@/core/contracts/terrain';
-import { padLocationOf, padsOf } from '@/core/defs/sites';
 import { dirToTile, latLonToDir, type TileKey } from '@/core/geo/cubeSphere';
 import { DEG, mat3, quat, v3, type Mat3, type Vec3 } from '@/core/math';
 import { coreOf, frustumTangents, lensShiftOf, MAX_BODIES, type SceneBindings, type TemporalFeature, type Tracked } from '@/render/core';
@@ -24,7 +23,7 @@ import { buildRecordConstants, type RecordContext, type SiteDisc } from './recor
 import { RockRenderer } from './rocks';
 import { BODY_UNIFORM_BYTES, MAX_OBSERVERS, RECORD_BYTES, RECORD_FLOATS, TERRAIN_SHADOW_WGSL, TILE_FRAME_BYTES, TILE_FRAME_FLOATS } from './shaders/common';
 import { regolithBrdfWgsl, TERRAIN_BRDF_WGSL } from './shaders/lighting';
-import { buildSitePlan, MAX_SITES } from './sitePlan';
+import { padPlacements, placePads, type PadPlacement } from './sitePlan';
 import { MATERIAL_UNIFORM_FLOATS, TERRAIN_GBUFFER_WGSL, TERRAIN_WATER_WGSL } from './shaders/surface';
 import { TileStreamer, type PoolDemand, type StreamBody, type StreamerOptions, type StreamStats } from './streamer';
 import { fetchTileSourceSpec, listTileSets } from './tileSourceSpec';
@@ -191,8 +190,16 @@ interface BodyState {
   params: SurfaceParams;
   set: MaterialSet;
   albedoAt: (dir: Vec3) => [number, number, number];
-  /** Launch sites on the body with their ground plans (nothing of the ground cover stands on them). */
+  /**
+   * The pads of the body whose centre is placed, by slot: as the tiles' records see them (`pads`, the array of
+   * `recordCtx`) and as the ground cover does (`sites`: nothing of it stands on a plan). `padsWaiting` are the
+   * pads that stand at the natural height of their centre while the authority does not hold the body
+   * (placeBodyPads); `groundPlans` counts the plans in the material uniform, placed or waiting.
+   */
+  pads: SiteDisc[];
   sites: CoverSite[];
+  padsWaiting: PadPlacement[];
+  groundPlans: number;
   landcover: TileManifest['layers'][string] | undefined;
   materialBuffer: GPUBuffer;
   uniform: GPUBuffer;
@@ -406,27 +413,15 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     const albedoLayer = manifest.layers[TILE_LAYER.albedo];
     if (!albedoLayer) throw new Error(`tile set "${terrain.tileset}" has no albedo layer`);
     const tree = new BodyQuadtree(def.radius, terrain.minElevation, terrain.maxElevation, def.ocean ? def.ocean.seaLevel : null);
-    const pads: SiteDisc[] = [];
-    const sitePlans: SiteGroundPlan[] = [];
-    const sites: CoverSite[] = [];
     // One ground plan per pad, in the pad's own frame; the material uniform holds MAX_SITES of them, so the
     // pads beyond that (in the order of the library: site by site, first pad first) are drawn without a plan.
-    for (const site of Object.values(ctx.defs.sites)) {
-      if (site.bodyId !== def.id || params.apronRadiusM <= 0) continue;
-      for (const pad of padsOf(site)) {
-        if (pads.length >= MAX_SITES) break;
-        const at = padLocationOf(site, pad.id);
-        const dir = latLonToDir(at.latDeg * DEG, at.lonDeg * DEG);
-        // The pad's ground plan lies on its flattened disc; its height is the pad's (flat within flatRadius).
-        const h = typeof at.padElevation === 'number' ? at.padElevation : provider.heightAt(def.id, dir);
-        const plan = buildSitePlan(pad, params);
-        const east = v3.normalize(v3.cross({ x: 0, y: 0, z: 1 }, dir));
-        const north = v3.cross(dir, east);
-        pads.push({ centre: v3.scale(dir, def.radius + h), radius: plan.reach, index: pads.length });
-        sitePlans.push({ plan, east: [east.x, east.y, east.z], north: [north.x, north.y, north.z] });
-        sites.push({ centre: v3.scale(dir, def.radius + h), east, north, plan });
-      }
-    }
+    // The uniform holds the plans and their axes, which need no height. A pad's CENTRE (the tiles' records,
+    // the ground cover) is placed by placeBodyPads: at once where the pad states its elevation or the
+    // authority holds the body, else in the frame that finds the body loaded.
+    const padsWaiting = padPlacements(Object.values(ctx.defs.sites), def.id, params);
+    const sitePlans: SiteGroundPlan[] = padsWaiting.map((p) => ({ plan: p.plan, east: [p.east.x, p.east.y, p.east.z], north: [p.north.x, p.north.y, p.north.z] }));
+    const pads: SiteDisc[] = [];
+    const sites: CoverSite[] = [];
     // Night lights are read `nightMinMip` levels above the layer's deepest level: its source cells are
     // coarser than its texels (the layer is baked at the imagery's resolution), and sampling whole tiles of
     // the coarser level instead of low mips of the finer one gives every drawn tile the same ground
@@ -451,7 +446,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       ],
     });
     const zero: [number, number] = [0, 0];
-    return {
+    const b: BodyState = {
       id: def.id,
       def,
       tree,
@@ -460,7 +455,10 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       params,
       set,
       albedoAt,
+      pads,
       sites,
+      padsWaiting,
+      groundPlans: sitePlans.length,
       landcover: manifest.layers[TILE_LAYER.landcover],
       materialBuffer,
       uniform,
@@ -494,6 +492,26 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       lists: { full: zero, quad: zero, waterFull: zero, waterQuad: zero },
       stats: { selected: 0, visible: 0, waterTiles: 0, casters: 0, deepestLevel: 0, cap: 0, groundSpeed: 0, fading: 0, nodes: 0, K: 0 },
     };
+    placeBodyPads(b);
+    return b;
+  };
+
+  /**
+   * Place the pads of a body whose centre can be placed now (sitePlan.ts `placePads`: a pad with a stated
+   * elevation at once, one at the natural height of its centre when the authority holds the body), where the
+   * tiles' records and the ground cover read them. A record built before a pad was placed does not name it:
+   * the body's records are built again when they are next drawn.
+   */
+  const placeBodyPads = (b: BodyState): void => {
+    const placed = placePads(b.padsWaiting, provider, b.id);
+    if (placed.length === 0) return;
+    for (const p of placed) {
+      const centre = v3.scale(p.dir, b.def.radius + p.elevation!);
+      b.pads.push({ centre, radius: p.plan.reach, index: p.index });
+      b.sites.push({ centre, east: p.east, north: p.north, plan: p.plan });
+    }
+    b.pads.sort((p, q) => p.index - q.index);
+    for (const n of b.tree.allNodes()) n.constants = null;
   };
 
   const surfaceGroupOf = (b: BodyState): GPUBindGroup => {
@@ -1033,6 +1051,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         b.centre = pose.centerRelCam;
         b.prevCentre = pose.prevCenterRelCam;
         active.push(b);
+        // (A pad that stands at the natural height of its centre: placed in the frame that finds its body loaded.)
+        if (b.padsWaiting.length > 0) placeBodyPads(b);
         selectBody(b, frame, pose);
       }
       ctx.perf.cpuEnd('terrain.select');
@@ -1255,7 +1275,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       },
       nearestCover(bodyId: string, kindId: string, latDeg: number, lonDeg: number) {
         const b = bodies.find((x) => x.id === bodyId);
-        if (!b || !cover) return null;
+        // (A body the authority does not hold has no heights and no cover built.)
+        if (!b || !cover || !provider.bodyLoaded(bodyId)) return null;
         const dir = latLonToDir(latDeg * DEG, lonDeg * DEG);
         const point = v3.scale(dir, b.def.radius + provider.heightAt(bodyId, dir));
         const hit = cover.nearest(bodyId, kindId, point);
@@ -1265,7 +1286,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       },
       provider: () => provider,
       bodies: () => bodies.map((b) => b.id),
-      groundPlans: (bodyId) => bodies.find((x) => x.id === bodyId)?.sites.length ?? 0,
+      groundPlans: (bodyId) => bodies.find((x) => x.id === bodyId)?.groundPlans ?? 0,
       residency(bodyId) {
         const b = bodies.find((x) => x.id === bodyId);
         if (!b || b.frameIndex < 0) return null;

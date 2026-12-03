@@ -12,8 +12,11 @@
  * Frame of a structure (src/render/vehicle/site/types.ts): +X east and +Z south at heading 0, turned
  * clockwise by the heading; `offsetEnu` is east, north, up from the pad centre.
  */
-import type { PadDef } from '@/core/contracts/defs';
-import { DEG } from '@/core/math';
+import type { LaunchSiteDef, PadDef } from '@/core/contracts/defs';
+import type { TerrainProvider } from '@/core/contracts/terrain';
+import { padLocationOf, padsOf } from '@/core/defs/sites';
+import { latLonToDir } from '@/core/geo/cubeSphere';
+import { DEG, v3, type Vec3 } from '@/core/math';
 
 export const MAX_SITES = 4;
 export const MAX_SITE_SHAPES = 24;
@@ -119,6 +122,71 @@ export function siteGround(plan: SitePlan, e: number, n: number): SiteGround {
   }
   o.gravel = Math.min(o.gravel, o.concrete - plan.shoulder);
   return o;
+}
+
+/**
+ * A pad of a body with its ground plan, as the terrain places it: where it is, the axes of its plan and its
+ * slot in the material uniform's site tables. The plan and the axes need no height; the pad's CENTRE does
+ * (`elevation`), and a pad whose definition leaves its elevation to the terrain ('terrain') has none until
+ * the height authority holds the body.
+ */
+export interface PadPlacement {
+  /** Slot of the plan in the material uniform: the order of the library (site by site, first pad first). */
+  index: number;
+  /** Unit direction of the pad centre (body-fixed), and the east and north unit vectors there. */
+  dir: Vec3;
+  east: Vec3;
+  north: Vec3;
+  plan: SitePlan;
+  /** Height of the pad's surface above the reference radius, m; null = the natural height at the pad centre, not yet taken. */
+  elevation: number | null;
+}
+
+/**
+ * The pads of a body that get a ground plan: the first MAX_SITES in the order of the library (the material
+ * uniform holds that many; the pads beyond are drawn without a plan). Nothing is asked of the height
+ * authority: a pad with a stated elevation has it, one without has `elevation` null (placePads).
+ */
+export function padPlacements(sites: Iterable<LaunchSiteDef>, bodyId: string, t: SitePlanTunables): PadPlacement[] {
+  const out: PadPlacement[] = [];
+  if (t.apronRadiusM <= 0) return out;
+  for (const site of sites) {
+    if (site.bodyId !== bodyId) continue;
+    for (const pad of padsOf(site)) {
+      if (out.length >= MAX_SITES) return out;
+      const at = padLocationOf(site, pad.id);
+      const dir = latLonToDir(at.latDeg * DEG, at.lonDeg * DEG);
+      const east = v3.normalize(v3.cross({ x: 0, y: 0, z: 1 }, dir));
+      out.push({ index: out.length, dir, east, north: v3.cross(dir, east), plan: buildSitePlan(pad, t), elevation: typeof at.padElevation === 'number' ? at.padElevation : null });
+    }
+  }
+  return out;
+}
+
+/**
+ * Take from `waiting` the pads whose centre can be placed now and return them with their elevation set, in
+ * the order of their slots: a pad with a stated elevation always; a pad that stands at the natural height of
+ * its centre only when the authority holds the body (request app-integration-30: an unloaded body has no
+ * heights, and none is asked of it; the pad's plan is placed by the call that finds the body loaded).
+ */
+export function placePads(waiting: PadPlacement[], provider: Pick<TerrainProvider, 'bodyLoaded' | 'heightAt'>, bodyId: string): PadPlacement[] {
+  const placed: PadPlacement[] = [];
+  let loaded: boolean | null = null;
+  for (let i = 0; i < waiting.length; ) {
+    const pad = waiting[i]!;
+    if (pad.elevation === null) {
+      loaded ??= provider.bodyLoaded(bodyId);
+      if (!loaded) {
+        i++;
+        continue;
+      }
+      // The pad's ground plan lies on its flattened disc; its height is the pad's (flat within flatRadius).
+      pad.elevation = provider.heightAt(bodyId, pad.dir);
+    }
+    waiting.splice(i, 1);
+    placed.push(pad);
+  }
+  return placed;
 }
 
 /** Rows of the material uniform that hold one site's shapes: two vec4f per shape. */

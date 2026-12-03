@@ -25,6 +25,7 @@ import { DEG, hash4, hashToUnit, mat3, quat, v3, type Mat3, type Vec3 } from '@/
 import { coreOf, mipCount, type Tracked } from '@/render/core';
 import type { TerrainAuthority } from '@/terrain';
 import { buildCoverMesh, COVER_LODS, COVER_SHAPES, COVER_VARIANTS, COVER_VERTEX_FLOATS, FOLIAGE_CELLS, type CoverShape } from './coverMesh';
+import { groundUnder } from './ground';
 import type { ViewFrustum } from './quadtree';
 import { siteGround, type SitePlan } from './sitePlan';
 import { tileId } from './tileMath';
@@ -1201,9 +1202,16 @@ export class CoverRenderer {
       b.centre = pose.centerRelCam;
       b.prevCentre = pose.prevCenterRelCam;
       const longest = b.tiers.reduce((m, t) => Math.max(m, t.kind.rangeM), 0);
-      if (o.r - R > longest + 12000) continue;
-      b.ground = this.provider.heightAt(b.info.id, o.dir, 20);
-      if (o.r - R - b.ground > longest) continue;
+      // Before any height is asked for: is ground within range at all, and does the authority hold the body?
+      // A body that is not loaded has no heights and so no cover yet (ground.ts): nothing is asked of it, the
+      // disc this renderer held on it went with it, and its chunks are built in the frames after it is in.
+      const under = groundUnder(this.provider, b.info.id, b.info.def.terrain!.maxElevation, o.r - R, o.dir, longest);
+      if (under.state === 'unloaded') {
+        b.loaded = null;
+        b.rest = null;
+      }
+      if (under.state !== 'near') continue;
+      b.ground = under.height;
       b.observer = o;
       if (!b.anchor || v3.dist(b.anchor, o.eye) > ANCHOR_REACH_M) {
         b.anchor = v3.clone(o.eye);
