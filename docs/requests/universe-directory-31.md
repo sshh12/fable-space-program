@@ -51,6 +51,29 @@ did the same at a migration (a new `HostMessages`).
 Asked, with the rule for a host that is gone: a call by which the documents and the join keep what they hold
 for the sessions and place it before everything the new host's stream says.
 
+## ADDED BY BUILDER 13 (2026-12-03 22:40Z; counts of the unit rig pinned to 221e81c6, scratch `out/scratch/server-persistence/b13/`)
+
+- ITEM 2, WHAT THE EXTRA BATCH HOLDS (`b13/batches.test.ts`, two pilots under thrust, one isolate): every batch of a
+  pass after the first holds ONE row, `{ kind: 'row', table: 'chain', key: <the vessel>, row: { headTick, bodyId,
+  r, v, asked: [<tick>] } }`; the flight log's 563 batches hold 409 `chain` rows, and 20 when the own clock's
+  message is made only when it is sent (a cure written on the server's side, measured, and taken out again by
+  the lead's word: the cure is the universe's). On pads the mark turns out unchanged at the next flush and
+  makes no batch (0.05 batches a pass for five seated sessions).
+- ITEM 2 HOLDS BACK ONE CALL OF THE DOOR A PASS: a server that makes every session's island part first and then
+  tells all sessions in one call has no flush between two sessions' passes, so the mark of the first session's
+  clock message stands when the second's `DirectoryDocuments.take` asks `provisionalNow`, and that session's
+  clocks and prompts (part 3) are held, every pass, for as long as an earlier session is seated (traced:
+  `b13/clocktrace-*.log`; in today's order the flush of the next session's `IslandStream.take` writes the mark
+  or finds it unchanged and clears it). Built, kept aside (`b13/tellAll/`), in when a document read marks nothing.
+- ITEM 1, PER PASS, FIVE SESSIONS (exchanges of the mirror): on their pads 8.10, of which `flush` 6.05 (one a
+  session and one for the pass's `Told`), `plan` 1.02, `sync` 0.98; one under thrust 12.99; five under thrust
+  32.61: `flush` 6.11, `holder.report` 5.00, `rangeSafety` 3.92, a lever sample 15.19 (`noteInput` 5.01,
+  `holder.acceptInput` 5.01, `write` 5.17), `plan` 1.00, `sync` 0.99. (a) as the mirror could answer it: a
+  `flush` whose `heartbeat` is not set and whose host has nothing to hand over (`rows` empty), while the last
+  status said `unwritten: false` and the news cell stands where that status read it, changes nothing in the
+  directory and answers `status.batchSeq` (it is what `MirrorPort.writeSeq` already concludes from the same two).
+  Not answered in the server's transport: that would restate the status's rules outside the universe.
+
 ## Workaround in place
 
 1 and 2: none (measured, said in the hand-off, the one-isolate shape stays the default). 3: both objects are
