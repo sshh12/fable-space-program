@@ -1715,9 +1715,26 @@ of the way down; (5) request `terrain-render-9`, read only. The first lines of t
 
 ### 16.0 State (read first)
 
-- NOTHING OF THIS ROUND HAS FLOWN IN A BROWSER YET (21:50Z): the GPU line had five tickets when the round
-  began, among them the first round's own `ocean-15` acceptance (queued by the first builder at 21:23Z, its
-  process outlived its session; it flies as this is written: out/scratch/terrain-render/logs/s1-states.log).
+- FLOWN SO FAR (22:26Z; 16.1): `smoke` and `integrity` GREEN (10 of 10) and the `ocean-15` acceptance (one
+  picture on 20 of 20 loads of `shoreline` and of `pad-noon`: the request is RESOLVED). Job 2 of the list
+  below stands in the GPU line (queued 22:15Z behind four others).
+- !! UNCOMMITTED IN THE WORKING TREE, ON PURPOSE, UNTIL JOB 2 HAS ITS SLOT (it is the BEFORE of the start and
+  the flight spec on the observer rule alone, and the harness serves HEAD): the cures of the start, of item 3
+  and of item 4 - `src/render/terrain/pipelines.ts` NEW, `rest.ts` NEW, `gpuPools.ts`, `streamer.ts`,
+  `feature.ts`, `rocks.ts`, `cover.ts`, `materials.ts`, `lowResAlbedo.ts`, `index.ts`,
+  `tests/unit/terrain-render/pipelines.test.ts` NEW, `rest.test.ts` NEW, `recordingGpu.ts`. Proved headless on
+  the working tree: `tests/unit/terrain-render src/render/terrain tools/dev/boundaries.test.ts` 206 of 206 in
+  16 files; typecheck:paths OK. WHAT THEY ARE: (a) the mip generator has ONE pipeline per texture format, made
+  ahead with the asynchronous call, a pass always with eight attachments (the places a batch does not fill are
+  scratch layers), and nothing is uploaded before they exist; (b) the eight shader pipelines are a set
+  (`TerrainPipelines`, the ocean's pattern) that is created ahead, that a frame never builds (it draws with
+  the last pipeline built, nothing before the first) and that keeps the feature busy until it is current; the
+  start no longer waits for it; (c) the start gives the thread away every 8 ms between its own computations
+  (noise volume in slabs, rock and cover meshes one by one, the colour map by rows); (d) the kept selection
+  compares the observers' bias and the frustum planes with a tolerance (they were compared exactly and to
+  1e-9: never equal in a flight); (e) a request-only pass that asked for nothing rests while nothing it
+  depends on changed; (f) a frame that uploaded tiles copies no material layer. IF THIS BUILDER STOPPED BEFORE
+  COMMITTING THEM: they are whole and green as they stand; commit them once job 2 has flown.
 - COMMITTED, read-outs and specs only, NOTHING DRAWN OR SELECTED OTHERWISE:
   - d1003606: `stats().cpu.walked` / `.walkWhy` (`WALK_WHY`, feature.ts: why the camera selection of the
     body nearest to the camera was walked in a frame, 0 = it stood) and the flight spec's line per group
@@ -1743,6 +1760,23 @@ of the way down; (5) request `terrain-render-9`, read only. The first lines of t
   texture format AND per number of layers in a batch, made at the first upload that has that number - in the
   start's root-tile loop, and later INSIDE A FRAME whenever a batch of a new size first occurs).
 - NOT BEGUN: items 3, 4, 5; the cure of the start.
+
+### 16.1 Item 1: what was not run on the first round's code
+
+Spec by spec, with the pages each flew on (the harness's own line). `smoke`, `integrity` and the `ocean-15`
+acceptance flew on the first round's code with the lead's observer rule and this round's read-outs only; what
+is marked (r2) flew on this round's code as well (16.2a to 16.4), because every GPU job waits half an hour in
+the line and the round's changes were ready before those jobs had their slot.
+
+| Spec | Pages | Result |
+|---|---|---|
+| `smoke.spec.ts` | b02611b8 | GREEN (1 of 1): both bodies, 100+ tiles ready, residency whole level by level, nothing compiling at rest, factor on K 1 |
+| `integrity.spec.ts` | b02611b8 | GREEN (9 of 9): no magenta pixel on either descent (12 heights x 4 captures each; Earth to level 20, Moon to level 18; 0 incomplete bakes); the hole marker; image tiles equal to a reference decode; the deepest mesh IS the collision surface (1,000 vertices of 22 / 18 tiles: 0.000 mm on both bodies); the ocean's near-field hand-over; no vertex jitter under millimetre moves |
+| `ocean/states.spec.ts` (the acceptance of `ocean-15`; the first builder's queued job) | 591d077a | `shoreline` ONE PICTURE ON 20 OF 20 LOADS (279 selected, 100 visible, 86 with a sea sheet: the headless numbers), `pad-noon` 20 OF 20; `sweep-app-pad` 19 of 20, the twentieth 12 pixels at a HUD chip's corners (lead-13: the DOM, not ground). The request is RESOLVED |
+
+Pictures looked at: `out/screens/terrain/cracks-earth-30.png` (apron, gravel margin, lava, scrub, grass, sea:
+whole, no hole, cover standing), `cracks-moon-8.png` (regolith, craters, rocks with their shadows to the
+horizon: whole).
 
 ### 16.5 Item 5: request terrain-render-9, READ ONLY - what it would move, and who records what again
 
