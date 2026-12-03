@@ -150,8 +150,10 @@ class Twin {
   give(id: string, input: OwnInput, up = WAY): number {
     const stamp = this.replica.ownInput(id, input)!;
     this.later(up, () => {
+      // (The route, as the universe names it: at once when its island stands at the stamp or past it, else queued.)
+      const atOnce = this.server.tick >= stamp;
       const applied = this.serverInput(input, stamp).appliedTick;
-      this.later(WAY, () => this.replica.confirm(id, applied === stamp ? null : applied));
+      this.later(WAY, () => this.replica.confirm(id, atOnce ? applied : null, atOnce));
     });
     return stamp;
   }
@@ -490,6 +492,32 @@ describe.each([[1], [RING_STRIDE]])('PredictingReplica alone: ahead of a twin is
     t.expectTheServersIsland();
   });
 
+  it('THE ROUTE AT THE STAMP (request universe-directory-17 item 2 as built): a lever that reaches the server as its island stands AT the stamp is applied at once; the answer names that route at the stamp tick, the replica takes it (rerouted, not re-timed) and is the server again', () => {
+    const t = new Twin(false);
+    t.run(40);
+    // (Stamped LEAD + 1 after the server's tick now: it arrives when the server stands exactly there.)
+    const stamp = t.lever('at-stamp', -0.8, LEAD + 1);
+    let stoodAt = -1;
+    t.later(LEAD + 1, () => (stoodAt = t.server.tick));
+    t.run(LEAD + 1);
+    expect(stoodAt).toBe(stamp);
+    expect(t.replica.unconfirmed).toBe(1);
+    t.run(WAY + 2);
+    expect(t.replica.unconfirmed).toBe(0);
+    // The same tick by the other route: no re-time, one change of route, and one restore for it.
+    expect(t.replica.stats.retimed).toBe(0);
+    expect(t.replica.stats.rerouted).toBe(1);
+    expect(t.replica.stats.rollbackCauses['route']).toBe(1);
+    t.run(30);
+    t.expectTheServersIsland();
+    // One that is queued (it arrives before its stamp) is answered "stamped" and changes nothing.
+    t.lever('queued', 0.4, 2);
+    t.run(LEAD + WAY + 4);
+    expect(t.replica.stats.rerouted).toBe(1);
+    expect(t.replica.stats.retimed).toBe(0);
+    t.expectTheServersIsland();
+  });
+
   it('THE ISLAND SENT AGAIN while an own input is unanswered: the input is applied on top of it (queued for its stamp, or at once where the island has passed it) and the replica stands where it stood', () => {
     for (const lostFor of [10, 40]) {
       const t = new Twin(false);
@@ -505,8 +533,9 @@ describe.each([[1], [RING_STRIDE]])('PredictingReplica alone: ahead of a twin is
       // (Nothing was drawn wrong yet: the replica had the input in both islands at the same tick, or a few ticks apart.)
       if (stamp > t.server.tick) expect(c).toBeNull();
       t.later(WAY, () => {
+        const atOnce = t.server.tick >= stamp;
         const applied = t.serverInput(input, stamp).appliedTick;
-        t.later(WAY, () => t.replica.confirm('lost', applied === stamp ? null : applied));
+        t.later(WAY, () => t.replica.confirm('lost', atOnce ? applied : null, atOnce));
       });
       t.run(2 * WAY + 2);
       expect(t.replica.unconfirmed).toBe(0);
