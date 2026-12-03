@@ -100,13 +100,32 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
      then 9.61 to 10.18 the graphics profile (0.5 s of it the table's canvas settle time), 10.18 to 13.41 THE
      WAIT FOR THE PIPELINES MADE AHEAD (`renderer.warm()`, 3.24 s; up to 47 modules compiling at once), 13.51 the
-     first frame. THE CUT: only the title's picture's features (terrain, sky, atmosphere, with the core) start
-     before the first frame, their pipelines made asynchronously side by side; the other six (1.91 s of starts,
-     60 of the 114 modules, their share of the 3.24 s) start behind the first frame without holding one
-     (request app-integration-11 part 1: the packages' creation sites). What needs deciding with the render
-     core's owner: `Renderer.addFeature` awaits a start and numbers the feature when it is over, so a feature
-     added behind the first frame takes its place in the hooks' order then. What a start does inside its window
-     (tables computed, textures decoded) is not separated by the record: its long tasks are.
+     first frame. THE CUT, IN THE LEAD'S WORDS (2026-12-03, on run c10):
+     (1) THE FEATURES' STARTS DO NOT WAIT FOR THE BOOT PACK (1.4 s today): only the reader needs it before the
+         terrain's workers ask; the starts run beside its download.
+     (2) ONLY THE TITLE'S PICTURE'S FEATURES START BEFORE THE FIRST FRAME (terrain, sky, atmosphere: 3.15 s of
+         the 5.06 s of starts), SIDE BY SIDE where their starts wait for compilation; vehicle, site, ocean,
+         effects, cockpit and map (1.91 s, 60 of the 114 modules) start BEHIND the first frame without holding
+         a frame.
+     (3) THE FIRST FRAME WAITS ONLY FOR THE PIPELINES OF ITS OWN PICTURE, not for `renderer.warm` of everything
+         (3.24 s today).
+     (4) The canvas's settle time in the graphics profile (0.5 s).
+     (5) The first 3.15 s (the program, the GPU, the definitions, the type, the shell): by step, what of it
+         runs side by side.
+     (6) NOT THE APP'S, routed by the lead: the terrain's start has ONE TASK OF 1,136 ms and 16 synchronous
+         pipelines (to the terrain-render builder of round 2), the cockpit's ONE OF 742 ms and 22 synchronous
+         (to the second cold-start builder, who has the cockpit), the atmosphere's two of about 90 ms.
+     With (1) to (4) the first frame is at about 3.2 + 1.6 + 1.5 s: inside 8. Megabytes follow the seconds
+     (13.6 MB of the 31 are the reader's tiles that crossed while the page worked).
+     What needs deciding with the render core's owner for (2): `Renderer.addFeature` awaits a start and numbers
+     the feature when it is over, so a feature added behind the first frame takes its place in the hooks' order
+     then (request app-integration-11 part 1 is the packages' creation sites). What a start does inside its
+     window (tables computed, textures decoded) is not separated by the record: its long tasks are.
+     ALSO: RUN c10's THREE SECONDS AFTER THE KEY HAVE NO FRAME INTERVALS IN THE RECORD (no task of 50 ms; 23 MB
+     of heights answered half a second after the key was offered; the dev server's pattern was also "no task of
+     50 ms"). The terrain-core builder of request -33 needs them: the successor (or that builder's own run)
+     records the display's frame intervals after the key on the production page
+     (`window.__app.rafIntervals()` after `resetCpu()` at the key, in coldstart.spec.ts).
   B. THE TRANSIT'S GATE, DECIDED BY THE LEAD (cold-start's -32, item 4): the transit never waits for the network
      and never shows less than what is there - it waits for the FULL maps for as long as its own camera flight
      lasts; if they are not in when the camera arrives it ends on the reduced copies and they refine in place
