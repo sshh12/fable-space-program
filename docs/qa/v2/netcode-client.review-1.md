@@ -23,7 +23,30 @@ IN PROGRESS (this file is written as the review goes; the verdict line is replac
 
 ## Findings
 
-(being written)
+(being written; the order is by severity once the review is complete)
+
+### F-A. THE LAB PAGE DOES NOT COME UP IN CHROME ON THE COMMIT THAT IS "READY FOR REVIEW": the package's browser batch is 1 of 7 (blocker for the row "the same client bundle runs in Node and in Chrome")
+
+- What: every flight page of `labs/net` stops in its boot at "the server worker". The worker of the page hosts
+  `InProcessServer` of `tests/net/client/harness/server.ts`, whose constructor calls `contactSettings()`
+  (line 99 to 102), which reads `process.env['NET_CONTACT']` with no guard: in a browser's worker `process`
+  does not exist. The function came with builder 7's contact-stream settings; builder 7 flew no browser batch.
+- Evidence: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test -c
+  tests/net/client/browser/playwright.config.ts`, pages a snapshot of HEAD = `0f4b666a` (the package's paths
+  there are those of 84656e5a: `git diff --stat 84656e5a 0f4b666a -- src/client labs/net tests/net/client
+  tests/unit/client` is empty). Log: `out/scratch/netcode-client-review/browser-batch.log`. Result: 1 passed
+  (the identity page), 6 failed, each with
+  `[test-api] the server worker: ReferenceError: process is not defined at contactSettings
+  (tests/net/client/harness/server.ts:20:15) at new InProcessServer (...server.ts:103:18) at
+  labs/net/server.worker.ts:60:13`, then `the boot stands at "the server worker" after 30 s`.
+- Pictures: the batch wrote ONE, `out/screens/netcode-client/identity-first-load.png` (11:06 local). The other
+  21 files in that directory are builder 6's of 05:28 to 05:29 (pages of 3efbd328, the codec's copier): they
+  are NOT pictures of the final client and nothing may be said of the final client from them.
+- Reproduce: the command above on any commit from the one that added `contactSettings` on.
+- For a player: none directly (the lab is a proof page, the fault is in the test harness's server half, not in
+  `src/client`). For the package: its only proof in a browser cannot be run, and "the state copy has never run
+  in a browser" was still true after the package's own batch. The reviewer therefore flew the same pages with
+  `process` defined for that one module (F-A2 below says how and what it showed).
 
 ## What holds (the reviewer's own numbers beside the builders')
 
