@@ -13,7 +13,9 @@
  * THE RULES ARE THE DEFAULT ONES (the pad duties of 9.4 with range safety: universe-directory-12 item 1 is mended
  * by ce8fdc17), on a new database:
  *
- *   STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh -- npx vitest run tests/net/server/slice.test.ts
+ *   STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server
+ *
+ * (the stack's own default is the library's rule set `local`; the store suite of the same directory runs beside it)
  *
  * THE LINE AS IT STANDS: the ascent to T+45 s, every input acknowledged, the drain and the restart, the resume
  * with the pilot's last durable input number, thirty more seconds of flight, every input acknowledged (about
@@ -133,7 +135,7 @@ describe('the vertical slice: combined shape, host stack', () => {
     const first = await ops();
     report.rules = first.rules;
     report.build = first.build;
-    expect(first.rules?.id, 'this line is flown on the default rules: start the stack without STACK_RULES_FILE').toBe('default');
+    expect(first.rules?.id, 'this line is flown on the default rules: start the stack with --rules=default and without STACK_RULES_FILE').toBe('default');
     expect(first.defsHash).toBe(hashLibrary(defs));
     expect(first.islands).toEqual([]);
 

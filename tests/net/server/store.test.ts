@@ -7,7 +7,7 @@
  * Runs on the host stack's embedded Postgres 18, each case in a lobby schema of its own.
  */
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { DirectoryWrite } from '@/core/contracts/universe';
 import { Lease } from '../../../server/db/lease';
 import { Db } from '../../../server/db/pool';
@@ -16,8 +16,10 @@ import { storageContract } from '../../universe/storage-contract';
 import { scratchLobby, stackState } from './stack';
 
 const lobbies: { dispose: () => Promise<void> }[] = [];
-afterAll(async () => {
-  for (const l of lobbies) await l.dispose();
+// A case's lobbies go with the case: each holds up to four connections, and the cluster has 40 for everybody
+// (the suite ran out of them, "too many clients already", the day it had a thirteenth case beside a game process).
+afterEach(async () => {
+  for (const l of lobbies.splice(0)) await l.dispose();
 });
 
 async function makeStore(tag: string, intervalMs = 5): Promise<{ lobby: Awaited<ReturnType<typeof scratchLobby>>; store: PgStore; faults: Error[]; wall: { ms: number } }> {
