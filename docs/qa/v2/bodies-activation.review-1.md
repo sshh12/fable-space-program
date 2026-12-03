@@ -2,24 +2,28 @@
 
 **MAY WAVE 5 BUILD ON THE LIVE 32: YES, WITH CONDITIONS.** The switch itself is sound. The original mission is
 the golden flight on the 32 bodies (this review's own run: 38 of 39, `d534fd6218d2189d`, 596,915 steps), the
-whole headless gate is green on HEAD with tests/universe in it and an empty list, and in the home system the
-frame holds the same three bodies in the same order as on three bodies, so the eclipses and the planetshine
-are the three-body numbers to 3e-13. No blocker was found. What was found lies where the builders did not
-look: one regression of the mission's own map (finding 1), two places where a fixed number of slots is filled
-in the snapshot's order and the wrong bodies fall out (findings 1 and 3), the first step out of the home
-sphere (finding 2), and three things of the tooling and the tree that the NEXT builder walks into (findings 4
-to 7). STATE OF THIS FILE: SECOND VERSION (the pictures of findings 2 and 8, the suites of no gate, the reach
-table, the provider in a browser and the two cures tried are in; PENDING and marked so: the picture of
-finding 1, the labs' specs on the live 32, the guard's audit, the page's fetches).
+whole headless gate is green on HEAD with tests/universe in it and an empty list, the image gate is 33 of 33
+with the 29 exact checkpoints at 0 pixels, and in the home system the frame holds the same three bodies in
+the same order as on three bodies, so the eclipses and the planetshine are the three-body numbers to 3e-13.
+NO BLOCKER WAS FOUND, AND NOTHING THAT MOVES THE ORIGINAL MISSION OR ITS PICTURES. What was found lies where
+the builders did not look, and it is what wave 5 meets first: two places where a fixed number of slots is
+filled in the snapshot's order and the wrong bodies fall out (the map's occluders, finding 1; the sky's far
+images, finding 3), the first step out of the home sphere (finding 2), and four things of the tooling and
+the tree that the NEXT builder walks into (findings 4 to 7). STATE OF THIS FILE: THIRD VERSION. CORRECTED
+SINCE THE SECOND: finding 1 said that the map of the original mission lost a line's hiding behind the Moon's
+ghost. The ghosts are drawn only with the map's at-intercept switch, WHICH ONLY THE MAP LAB TURNS ON (no line
+of src/app, src/ui or src/input calls `setDrawAtIntercept`): the app's map draws no ghost and is not touched.
+The defect stands for the sixteen bodies of the finding and for that switch; its rank stands, its "mission's
+own map" does not. PENDING and marked so: the labs' specs on the live 32, the guard's audit, the page's fetches.
 
 THE CONDITIONS, each a finding below:
 
-- **map-view / map-multiplayer, before the map is touched again (finding 1, MAJOR):** the map's line shader
-  takes the first 16 occluders of the scene, the scene lists the snapshot's 32 bodies first and the ghosts
-  after them, so NO GHOST HIDES A LINE any more: the lunar pass drawn about the Moon's place at the intercept
-  runs across the ghost where three bodies hid it (225 of 401 points of the pass, seen from the far side).
-  This is the map of the original mission between TLI and LOI. Charon, Saturn and Uranus with their moons and
-  Venus hide no line either.
+- **map-view / map-multiplayer, before a craft is offered a flight to Venus, Saturn, Uranus or Pluto (finding
+  1, MAJOR):** the map's line shader takes the first 16 occluders of the scene, and the scene lists the
+  snapshot's 32 bodies in its order. AT SIXTEEN BODIES (Venus, Charon, Saturn and its seven moons, Uranus and
+  its five) NO LINE IS HIDDEN BEHIND THE BODY: a craft's own orbit about Venus is drawn across the planet (129
+  of 360 points behind it, 0 hidden). The same list puts every ghost after the bodies, so the at-intercept
+  drawing (the lab's switch today) hides nothing behind a ghost either. A cure of twelve lines was tried.
 - **planet-render, its first item, and before any scenario that leaves the home sphere is offered (finding 2,
   MAJOR):** with the origin at the star the Moon is no frame body and its far image fades out: at 1080p the
   full Moon seen from beside the Earth's sphere is drawn by NOTHING out to 515,000 km and dimmed out to
@@ -88,34 +92,51 @@ provisional: two to four jobs of other builders ran beside every run.
 Ranked. BLOCKER: wave 5 may not build. MAJOR: a player can see it, or the next package is misled by it; it
 has an owner and a small cure. MINOR: a smell, a wrong sentence, a thing right by luck.
 
-### 1. MAJOR. On 32 bodies no ghost hides a line of the map, and sixteen bodies never do (map-view)
+### 1. MAJOR. At sixteen bodies the map hides no line behind the body, and no ghost hides one (map-view)
 
 - WHAT. `src/map/gpu/shaders.ts:20` `MAX_OCCLUDERS = 16`; `src/map/gpu/overlayRenderer.ts:181` hands the line
   shader `Math.min(MAX_OCCLUDERS, scene.occluders.length)` occluders, the FIRST ones; `src/map/scene.ts:669-679`
   fills `scene.occluders` with every body of the snapshot in the snapshot's order and THEN the ghosts. On three
-  bodies that is `earth moon sun` and the ghosts at 3 and 4: everything is an occluder. On 32 bodies the first
-  16 are `sun ceres earth moon jupiter callisto europa ganymede io mars deimos phobos mercury neptune triton
-  pluto`; NOT among them: `charon`, `saturn` and its seven moons, `uranus` and its five, `venus`, AND EVERY
-  GHOST (indices 32 and up). The CPU twin (`occlusionWeight`, src/map/occlusion.ts: markers, labels, picking
-  at controller.ts:805) walks all of them, so the two no longer agree.
-- THE EVIDENCE (`scripts/occluders.ts`, a real session at `qa-translunar` on both libraries, the camera
-  20,000 km from the Moon's ghost at the intercept on the side away from the periapsis of the pass, which is
-  115 km above the Moon): of 401 points of the lunar pass drawn about the ghost, 225 are behind the ghost.
-  `three bodies: scene.occluders 5 ... hidden by EVERY occluder 225; hidden by the FIRST 16 225`.
-  `32 bodies (live): scene.occluders 34 (32 bodies, then 2 ghosts at indices 32, 33) ... hidden by EVERY
-  occluder 225; hidden by the FIRST 16 0`. THE PICTURE: PENDING (section 5.3).
-- WHY IT MATTERS. It is the map of the original mission from TLI to LOI: the pass and the capture orbit are
-  drawn about the Moon's ghost, and their far half now runs across the ghost's outline where it was hidden;
-  the periapsis marker behind the ghost is hidden (the CPU twin) while its line is drawn, and a click on that
-  line finds nothing. No gate saw it: the headless suites have no ghost behind which a line of a 32-body
-  scene passes, and `sweep-map-translunar` is the overview, where the ghost is a few pixels.
-- THE SMALLEST CURE. In `scene.ts`, the ghosts first, then the bodies by apparent radius on screen (or the
-  bodies of the view's system first), so that the sixteen the shader gets are the sixteen that can hide
-  something; and one headless test that holds the GPU's list against the CPU's on a 32-body scene with a ghost.
+  bodies that is `earth moon sun` and whatever ghosts: everything is an occluder. On 32 bodies the first 16
+  are `sun ceres earth moon jupiter callisto europa ganymede io mars deimos phobos mercury neptune triton
+  pluto`; NOT among them: `charon`, `saturn` and its seven moons, `uranus` and its five, `venus`, and every
+  ghost (indices 32 and up). The CPU twin (`occlusionWeight`, src/map/occlusion.ts: markers, labels, and the
+  picking at controller.ts:805, "occluded parts of a trajectory cannot be clicked") walks all of them, so the
+  two no longer agree.
+- THE EVIDENCE, the default drawing (`scripts/occluders2.ts`: a real session in a low orbit about the body on
+  the live library, the map camera six radii out and 30 degrees above the orbit, 360 points of the craft's
+  own orbit judged by the twin with every occluder and with the first 16):
+
+  | The craft goes round | The body's place among the 32 occluders | Points behind the body | Hidden by the first 16 |
+  |---|---|---|---|
+  | earth | 2 | 131 | 131 |
+  | moon | 3 | 121 | 121 |
+  | mars | 9 | 127 | 127 |
+  | jupiter | 4 | 131 | 131 |
+  | **venus** | 31 | 129 | **0** |
+  | **saturn** | 17 | 131 | **0** |
+  | **titan** | 24 | 125 | **0** |
+  | **uranus** | 25 | 131 | **0** |
+  | **charon** | 16 | 107 | **0** |
+
+  THE GHOSTS (`scripts/occluders.ts`, the at-intercept drawing, a session at `qa-translunar`, the camera 20,000 km
+  from the Moon's ghost on the side away from the periapsis of the pass): of 401 points of the lunar pass
+  drawn about the ghost 225 are behind it; hidden by the first 16: 225 on three bodies (5 occluders), 0 on 32
+  (the ghosts at 32 and 33). THE PICTURE of that: PENDING (section 5.3).
+- WHY IT MATTERS. THE ORIGINAL MISSION IS NOT TOUCHED: the Earth and the Moon are second and third of the
+  list, and the app draws no ghost (`MapController.atIntercept` is false and nothing but labs/map-view calls
+  `setDrawAtIntercept`). But at half the destinations of the solar system the map draws every orbit across
+  the body it goes behind, while the markers there are hidden and a click on the line finds nothing: Venus is
+  a body the transfer pilot has flown to, Dione another. And whoever wires the at-intercept drawing into the
+  app (the switch is on `MapViewApi`) gets ghosts that hide nothing, which three bodies did not have. No gate
+  saw either: the headless suites judge the CPU twin, and no browser view is at such a body.
+- THE SMALLEST CURE. In `scene.ts`, the ghosts first, then the bodies by apparent radius on screen, so that the
+  sixteen the shader gets are the sixteen that can hide something; and one headless test that holds the
+  GPU's list against the CPU's on a 32-body scene at a body far down the snapshot's order.
   TRIED on a scratch export (twelve lines of `SceneBuilder.build`: the ghosts pushed first, the bodies sorted by
-  `vis / distance`): the first 16 hide 225 of the 225 on 32 bodies, as on three; tests/unit/map-view and src/map
-  pass with it (14 files, 130 of 130). On three bodies the list is the same five occluders in another order,
-  which the shader's loop does not see.
+  `vis / distance`): the first 16 hide 225 of the 225 behind the ghost on 32 bodies, as on three;
+  tests/unit/map-view and src/map pass with it (14 files, 130 of 130). On three bodies the list is the same
+  occluders in another order, which the shader's loop does not see.
 
 ### 2. MAJOR. One step outside the home sphere the Moon is drawn by nothing (planet-render)
 
@@ -327,7 +348,7 @@ list (`MAX_*` of src/render, src/map, src/ui).
 | src/render/atmosphere/feature.ts:372 | the feature's own selection | right as written |
 | src/net/codec/census.ts:400-554 | body names in generators | against rule 3 (9b) |
 | src/shell/*.ts, src/camera/menuRigs.ts:277, 286 | `'earth'` as a subject's name | a name, not an id (9b) |
-| src/map/gpu/overlayRenderer.ts:181 with scene.ts:669-679 | the first sixteen of the snapshot's order | **WRONG on 32 (finding 1)** |
+| src/map/gpu/overlayRenderer.ts:181 with scene.ts:669-679 | the first sixteen of the snapshot's order | **WRONG on 32 at sixteen bodies and for every ghost (finding 1)**; right in the home system |
 | src/render/sky/feature.ts:378-392 | the first sixteen in front of the camera | **WRONG on 32 (finding 3)** |
 | src/render/core/frame/bodies.ts:45 | the origin body's children | wrong at the star (finding 2); right in every sphere of a planet or moon |
 
