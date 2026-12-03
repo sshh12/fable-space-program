@@ -64,6 +64,31 @@ function countedDefSource(source: DefSource, onProgress: (read: number, listed: 
   };
 }
 
+/**
+ * The definitions' source with every listed file asked for AT ONCE. The loader reads its files one after the
+ * other (each `read` awaited before the next: about 250 of them), which on a real link is one round trip a
+ * file: measured on the production build at 50 Mbit/s and 20 ms of latency, 11.0 s for 0.83 MB (1.38 s to
+ * 12.42 s of the cold start, a file every 50 ms). Here the whole list is in flight when it is known, and the
+ * loader's reads are answered from those requests, in the loader's own order and with its own errors.
+ */
+function prefetchedDefSource(source: DefSource): DefSource {
+  const ahead = new Map<string, Promise<unknown | undefined>>();
+  return {
+    async list() {
+      const files = await source.list();
+      for (const file of files) {
+        if (ahead.has(file)) continue;
+        const read = source.read(file);
+        // (A read the loader never comes to, after an earlier file failed, must not be an unhandled rejection; the loader's own await of it still rejects.)
+        read.catch(() => undefined);
+        ahead.set(file, read);
+      }
+      return files;
+    },
+    read: (path) => ahead.get(path) ?? source.read(path),
+  };
+}
+
 /** The cards' pictures (renders of the game itself; public/assets/ui/cards/cards.json names them): `id -> URL`. A page without them shows none. */
 async function loadCards(): Promise<Record<string, string>> {
   const cards: Record<string, string> = {};
@@ -92,7 +117,7 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
   const cards = bootProgress ? loadCards() : Promise.resolve({});
 
   loading.begin('defs', { detail: 'bodies, sites, parts, vehicles, scenarios' });
-  const defs = await loadDefs(countedDefSource(fetchDefSource('/defs'), (read, listed) => loading.update('defs', { detail: 'files read', done: read, total: listed })));
+  const defs = await loadDefs(countedDefSource(prefetchedDefSource(fetchDefSource('/defs')), (read, listed) => loading.update('defs', { detail: 'files read', done: read, total: listed })));
   document.documentElement.dataset['bodies'] = Object.keys(defs.bodies).sort().join(',');
   const scenarioId = direct ? resolveScenario(defs, settings.scenarioId) : menuScenario(defs, settings.menuScenarioId);
   document.documentElement.dataset['scenario'] = scenarioId;
