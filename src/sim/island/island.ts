@@ -21,7 +21,7 @@ import { rcsTranslationActive } from '../control/allocation';
 import { collidersOf } from '../vessel/collide/colliders';
 import { planCollision } from '../contact/damage';
 import { makePairPass, type PairPass } from '../contact/pass';
-import { EXPLOSION_REACH_MIN_DELTA_V, IMPACT_TIME, OUTCOME_ANGLE_TOLERANCE, OUTCOME_FOLLOW_TIME, OUTCOME_POSITION_TOLERANCE, OUTCOME_VELOCITY_TOLERANCE } from '../contact/tuning';
+import { EXPLOSION_REACH_MIN_DELTA_V, FRAGMENT_MERGE_DISTANCE, FRAGMENT_MERGE_MASS, IMPACT_TIME, OUTCOME_ANGLE_TOLERANCE, OUTCOME_FOLLOW_TIME, OUTCOME_POSITION_TOLERANCE, OUTCOME_VELOCITY_TOLERANCE } from '../contact/tuning';
 import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, presentedArea } from '../dynamics/failure';
 import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
 import { eventPartId, findPartByKey, partKeyOf } from '../vessel/ids';
@@ -29,6 +29,8 @@ import { vesselLeaves } from '../vessel/leaves';
 import { computeMassProps } from '../vessel/massProps';
 import { armPort } from '../vessel/modules/dockingPortState';
 import { applyImpulse, separateVessel } from '../vessel/split';
+import { cloneVessel } from '../vessel/assemble';
+import { weldDebris } from '../vessel/weld';
 import { dirFromLatLon, enuBasis } from '../frames/bodyFrames';
 import { flightDirections } from '../nav/navball';
 import { propagate, type Orbit } from '../orbit/kepler';
@@ -91,9 +93,10 @@ import { POSE_CORRECTION_MAX_ANGLE, POSE_CORRECTION_MAX_DISTANCE, POSE_CORRECTIO
 import { ArmedTier, type ArmedModel } from './armed';
 import { GROUND_GATE_MARGIN, groundGate, IslandEnv, regimeAltitude, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
-import { encodeIsland, encodeMember, encodeStateOutcome, islandHash, memberVessel } from './codec';
+import { encodeIsland, encodeMember, encodeStateOutcome, encodeVesselBlob, islandHash, memberVessel } from './codec';
+import { isDebris } from './far';
 import { afterUndocked, dockingHead, dockingMemberGone, dockingRenamed, dockingStructureChanged, dockingTail, softSpecOf, strainOf, undockPort } from './docking';
-import { applyIslandOp, checksumOfVessel, decodeBlob, IslandOpError, opFromRecord, sameOperation } from './ops';
+import { applyIslandOp, checksumOfVessel, decodeBlob, executeIslandOp, IslandOpError, opFromRecord, sameOperation } from './ops';
 import { computeRailsEvent, crossSoi, orbitOf, railsEventOf, railsStateAt, resolveTerrainEvent, shifted, type RailsEvent } from './rails';
 import { IslandStateError, restoreIslandState, SavedState, saveIslandState } from './state';
 import { IMPACT_DISC_RADIUS, IMPACT_REFRESH_DISTANCE, TerrainPolicy, VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE, type TerrainRefusal } from './terrainPolicy';
@@ -2498,11 +2501,97 @@ export class IslandImpl implements Island {
     this.checkFloor();
     this.checkSoiIntegrated();
     this.checkReference();
+    // Above the vessel budget debris is welded into debris (the server's alone: a replica is sent each weld).
+    if (this.mode === 'authoritative' && this.recs.length > this.deps.rules.docking.islandVesselBudget) this.mergeFragments();
     this.refreshMargins();
     // A predicting island judges its pairs on states the server may still correct at this tick: it keeps what it had (`settleNascent`).
     this.nascentBefore = this.mode === 'predict' && this.nascentPairs.length > 0 ? { tick: this.tick, pairs: this.nascentPairs.slice() } : null;
     this.clearNascent();
     this.watchThresholds();
+  }
+
+  // -------------------------------------------------------------------------------- fragment merging
+
+  /** Members the host keeps apart whatever their vessels say (`Island.protect`). Not state. */
+  private readonly kept = new Set<string>();
+
+  protect(vesselId: string, on: boolean): void {
+    if (on) this.kept.add(vesselId);
+    else this.kept.delete(vesselId);
+  }
+
+  /** The member may be welded into another, or take another (`Island.protect` has the rule). */
+  private mergeable(rec: Rec): boolean {
+    if (rec.removed || rec.attended || rec.pilot !== null || rec.reservation !== 'none' || this.kept.has(rec.vessel.id)) return false;
+    const v = rec.vessel;
+    if (v.hold !== null || v.destroyed || v.parts.length === 0 || v.crafts.length !== 1 || v.crafts[0]!.parent === null || !isDebris(v)) return false;
+    for (const seat of this.seats.values()) if (seat.vesselId === v.id) return false;
+    return true;
+  }
+
+  /**
+   * FRAGMENT MERGING UNDER THE VESSEL BUDGET (`Island.protect` has the rule; called at a control tick, above the
+   * budget, on the states of that tick). Deterministic: the candidates in id order, the lightest first, the
+   * nearest partner, ties by id. Each weld is made as a replica makes it, by the two operations it is sent: the
+   * absorbed member is REMOVED and the other is REPLACED by the welded vessel in the vessel codec's bytes (so
+   * the server holds what a replica that decodes those bytes holds, to the bit).
+   */
+  private mergeFragments(): void {
+    let over = this.recs.length - this.deps.rules.docking.islandVesselBudget;
+    const cand: Rec[] = [];
+    for (const rec of this.active) if (this.mergeable(rec)) cand.push(rec);
+    if (over <= 0 || cand.length < 2) return;
+    const gone = new Set<Rec>();
+    // Passes over the pieces that are left, lightest first, until the island is at its budget or a pass welds nothing
+    // (a piece that took another in one pass is, as it is then, a piece of the next).
+    for (let welded = true; welded && over > 0; ) {
+      welded = false;
+      const order = cand.filter((r) => !gone.has(r)).sort((a, b) => a.vessel.mp.mass - b.vessel.mp.mass || byId(a.vessel.id, b.vessel.id));
+      for (const small of order) {
+        if (over <= 0) break;
+        if (gone.has(small) || small.vessel.mp.mass > FRAGMENT_MERGE_MASS) continue;
+        const reach = collidersOf(small.vessel).radius;
+        let partner: Rec | null = null;
+        let least = Infinity;
+        for (const other of cand) {
+          if (other === small || gone.has(other)) continue;
+          const gap = v3.dist(small.vessel.r, other.vessel.r) - reach - collidersOf(other.vessel).radius;
+          if (gap < least) {
+            partner = other;
+            least = gap;
+          }
+        }
+        if (partner === null || least > FRAGMENT_MERGE_DISTANCE) continue;
+        // The heavier stays (equal mass: the lower id), as at a dock.
+        const stays = partner.vessel.mp.mass > small.vessel.mp.mass || (partner.vessel.mp.mass === small.vessel.mp.mass && byId(partner.vessel.id, small.vessel.id) < 0) ? partner : small;
+        const ends = stays === partner ? small : partner;
+        this.weld(stays, ends);
+        gone.add(ends);
+        over--;
+        welded = true;
+      }
+    }
+  }
+
+  /** Weld the member `ends` into the member `stays`: the report's entry and event, and the two operations, executed here as on a replica. */
+  private weld(stays: Rec, ends: Rec): void {
+    // On copies: the vessel that ends leaves the island as it was (its departure carries it), the one that stays
+    // becomes what the blob decodes to.
+    const welded = cloneVessel(stays.vessel);
+    const absorbed = cloneVessel(ends.vessel);
+    const mass = absorbed.mp.mass;
+    const parts = absorbed.parts.length;
+    const record = weldDebris(welded, absorbed);
+    const bytes = encodeVesselBlob(this, welded);
+    const endsId = ends.vessel.id;
+    (this.report.merged ??= []).push({ vesselId: endsId, intoVesselId: stays.vessel.id, craftId: record.craftId, parent: record.parent, mass, parts, renamed: record.renamed });
+    this.report.events.push({ type: 'vesselRemoved', ut: this.ut, vesselId: endsId, reason: 'limit' });
+    // (What a replica holds of either is no longer what the island follows: the welded vessel is told whole.)
+    this.voidShadow(stays);
+    this.voidShadow(ends);
+    // (Reason 'removed': the object was not lost. Its `vesselRemoved` event is the one above, the server's.)
+    executeIslandOp(this, { op: 'remove', slot: ends.slot, reason: 'removed' }, undefined);
+    executeIslandOp(this, { op: 'replace', slot: stays.slot, vessel: { encoding: 'raw', rawLength: bytes.length, bytes } }, undefined);
   }
 
   /**
@@ -3587,6 +3676,7 @@ function mergeReports(into: AdvanceReport, from: AdvanceReport): void {
   for (const a of from.arrivals) into.arrivals.push(a);
   for (const id of from.replan) into.replan.push(id);
   if (from.frameChange) into.frameChange = from.frameChange;
+  if (from.merged) for (const m of from.merged) (into.merged ??= []).push(m);
 }
 
 function clampControls(inputs: ControlInputs): ControlInputs {

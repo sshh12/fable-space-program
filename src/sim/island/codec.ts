@@ -528,6 +528,11 @@ export function applyStateBytes(island: IslandImpl, rec: Rec, bytes: Uint8Array)
   if (items.mode === 'armed') island.opAccess.relist();
 }
 
+/** A vessel as an operation carries it (`add`, `replace`): the vessel codec's blob under the island's definitions, with its labels. */
+export function encodeVesselBlob(island: IslandImpl, vessel: Vessel): Uint8Array {
+  return encodeVessel(vessel, { defsHash: defsHashOf(island.deps) });
+}
+
 /** The vessel of a member blob (`encodeMember`): what a holder that takes the blob has of the member from there. */
 export function memberVessel(island: IslandImpl, bytes: Uint8Array): Vessel {
   return rMember(island, new Reader(bytes), island.deps.resolver ?? libraryResolver(island.deps.defs)).vessel;

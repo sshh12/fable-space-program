@@ -39,3 +39,10 @@ export const OUTCOME_ANGLE_TOLERANCE = 2e-5;
 export const OUTCOME_FOLLOW_TIME = 1;
 /** A blast reaches another vessel of the island when it changes its velocity by at least this much, m/s. */
 export const EXPLOSION_REACH_MIN_DELTA_V = 0.001;
+/**
+ * FRAGMENT MERGING above the island's vessel budget (`IslandImpl.mergeFragments`): a piece of debris of at most
+ * this mass, kg, is welded into the nearest other piece of debris when the gap between the two (between the
+ * spheres about what of each can touch) is at most this, m.
+ */
+export const FRAGMENT_MERGE_MASS = 5000;
+export const FRAGMENT_MERGE_DISTANCE = 5;

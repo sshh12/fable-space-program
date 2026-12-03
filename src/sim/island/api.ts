@@ -406,6 +406,29 @@ export interface AdvanceReport {
    * the outcome as provisional until it is durable. Absent in every other report.
    */
   flushNow?: true;
+  /**
+   * FRAGMENT MERGING (`Island.protect` says the rule): the pieces of debris this advance welded into others,
+   * in the order they were welded. Each is also a departure (reason 'removed': the object is gone, its parts
+   * fly on in the other; `Departure.vessel` is the piece as it was), a `vesselRemoved` event with the reason
+   * 'limit', and, for a replica, a `remove` (reason 'removed') and a `replace` operation. THE LINEAGE OF THE MERGED OBJECT is here: the vessel and the craft that ended,
+   * the craft that one had left, and the vessel that holds its parts now. Absent in every other report.
+   */
+  merged?: MergedFragment[];
+}
+
+/** One piece of debris welded into another (`AdvanceReport.merged`). */
+export interface MergedFragment {
+  /** The vessel that ended, and the vessel its parts are part of now. */
+  vesselId: string;
+  intoVesselId: string;
+  /** The craft that ended with it (a piece's own craft id), and the craft that one had separated from. */
+  craftId: string;
+  parent: string | null;
+  /** Its mass, kg, and how many parts it had. */
+  mass: number;
+  parts: number;
+  /** Instance ids the merged object's craft already had: each part's id before and after (`+2`, `+3`, ...). */
+  renamed: [from: string, to: string][];
 }
 
 /**
@@ -623,6 +646,23 @@ export interface Island {
   encode(options?: { names?: boolean }): Uint8Array;
   /** `islandHash` of the island as it stands: the hash of its codec output without any name. */
   hash(): string;
+  /**
+   * FRAGMENT MERGING UNDER THE VESSEL BUDGET (the lead's note of 2026-12-01; `rules.docking.islandVesselBudget` is
+   * a performance budget: nothing is ever refused for it). An AUTHORITATIVE island that has more members than
+   * the budget at a control tick welds debris into debris until it is at the budget or nothing more can be
+   * welded: the lightest piece first (ties by id), into the nearest other piece (ties by id), the heavier of
+   * the two being the one that stays; mass, linear and angular momentum of the pair are the merged object's
+   * (`weldDebris`). WHAT MAY BE WELDED is read off the member: free (not held), integrated or on rails in the
+   * Full tier, debris by its vessel (`isDebris`: no command authority, nobody aboard, no chute open, no docked
+   * link), a PIECE (its craft separated from another: a craft that was launched as one is somebody's ship,
+   * wrecked or not), with no pilot, no seat, no attendance and no reservation; AND NOT PROTECTED BY THE HOST:
+   * `protect(vesselId, true)` for what the island cannot read (a vessel some session targets or has selected, a
+   * row owned in a slot). The thresholds are `FRAGMENT_MERGE_MASS` and `FRAGMENT_MERGE_DISTANCE` of
+   * src/sim/contact/tuning.ts (request lead-16). A replica is sent each weld as a `remove` and a `replace`;
+   * `AdvanceReport.merged` has the lineage. `protect` is a host's setting like `recordOps`: not state, set
+   * again on an island that is decoded, and the same in a replay.
+   */
+  protect(vesselId: string, on: boolean): void;
   /**
    * THE STATE COPY (request island-core-12; ./state.ts says what is in it): the island's dynamic state, without
    * ids, definitions or structure, for a rollback ring. A read: it changes nothing. `into` is a state of an

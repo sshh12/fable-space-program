@@ -127,14 +127,15 @@ function sameIds(got: readonly Vessel[], stated: readonly string[]): boolean {
  * Returns the checksum of the vessel the operation leaves at its first slot.
  */
 export function applyIslandOp(island: IslandImpl, op: IslandOp, vesselId?: string): IslandOpChecksum | null {
-  const checksum = executeOp(island, op, vesselId);
+  const checksum = executeIslandOp(island, op, vesselId);
   // An operation applied on a control tick changes what the island's upkeep derived there from its members (the
   // armed margins, the pairs still overlapping, the watch flags): they are derived again from what it left.
   island.opAccess.settled();
   return checksum;
 }
 
-function executeOp(island: IslandImpl, op: IslandOp, vesselId: string | undefined): IslandOpChecksum | null {
+/** Execute one operation WITHOUT deriving the island's margins, pairs and watch flags again: for the island's own upkeep, which derives them itself when it has made all its operations (fragment merging). */
+export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: string | undefined): IslandOpChecksum | null {
   const access = island.opAccess;
   const tick = island.tick;
   switch (op.op) {
