@@ -141,9 +141,12 @@ contact is in a run): the unit suite as in the table; THE FIRST 100 SEEDS: state
 line, 45 resyncs in 32 of 34 staging runs; compact 0 reversals, 1 resync (seed 66), no frame ahead of an
 outcome, the line's assertion green, 4 runs under a name (seed 21 "the server's rule"; 47, 65, 82 "the
 picture at 300 ms"); a staging run's whole-member outcomes stay 2.8 a run (2.9 kB): NO SEED OF THE 100 HAS A
-LANDED PIECE SENT WHOLE AT EVERY CONTROL TICK (contact-docking's hand-off 11.4). THE 18 FLIGHTS, THE OBSERVED
-FLIGHT AND THE 1,000 SEEDS ON EACH STREAM ON THIS COMMIT: flying at this writing; their line replaces this
-sentence.
+LANDED PIECE SENT WHOLE AT EVERY CONTROL TICK (contact-docking's hand-off 11.4). THE 18 SOLO FLIGHTS: 18 OF 18,
+the test green, AND EVERY COUNTED FIELD OF EVERY FLIGHT IS fdde4338's (corrections, those beyond tolerance,
+the largest, the re-timings, the settled states compared and those that differ, the own craft's bound: 0 of
+18 flights differ between the state copy and the codec's copier). THE OBSERVED FLIGHT: 2 of 2, the same tier
+numbers (2.57 m and 14.33 m under thrust, 1.18 m coasting beyond 20 km, 0.001 m at rest; 14.78 m and 1.21 m
+with the reach raised). THE 1,000 SEEDS ON EACH STREAM ON THIS COMMIT: the line at the end of this section.
 
 THE STANDING PROOF, ALL ON fdde4338 (poses stated; reports `b7-*-fdde4338.*`):
 
