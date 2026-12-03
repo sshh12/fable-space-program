@@ -34,7 +34,10 @@ docs/handoff/cold-start.md sections 9 (the vehicle's textures: headless megabyte
    `createAtmosphereFeature({ files: packCoverageFiles(<the page's reader>) })` (`@/render/atmosphere`; the reader
    has `sets()`, `manifest(set)`, `file(set, path)`). The manifest and the reduced cover are then the boot
    pack's (no request at all once the candidate pack is served) and the bridge's `/tiles` can go. Without it the
-   layer reads `/tiles/earth/...` through the bridge as today, and finds the cover there too.
+   layer reads `/tiles/earth/...` through the bridge as today. EITHER WAY THE COVER IS FOUND ONLY WHEN THE BOOT
+   PACK'S OWN COPY OF THE EARTH'S MANIFEST NAMES IT: the deployed pack's does not (run c9: the key waited 16.7 s
+   for the full map); the candidate's does - fly with `STACK_BOOT_PACK=d5568d26a82417ffeb20846be8e907ec`
+   (docs/handoff/cold-start.md section 11).
 3. THE VEHICLE'S TEXTURES BEHIND THE KEY: once the title's key is offered and the link is free of what the key
    waited for, call `features.vessels.askTextures()` (every presentable vehicle; or `askTextures(vehicleId)` when
    the Hangar shows one) and `features.site.askTextures(siteId, padId)` for the pad a launch card names. The page

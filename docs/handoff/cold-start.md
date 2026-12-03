@@ -449,8 +449,12 @@ finer arrive after it) - that is the app's cold-start run with the candidate.
 THE EARTH'S SET IS REPACKED LOCALLY with its overlay (under the stack's and the bake's slots, 11 s): 71 packs,
 1 written (the plain files' pack, 41.7 MB), 70 unchanged; index `f9c6391aebc4af461369b3a76b6e6383`; contentHash
 2344143b520fd3c4, the bake's; `check` clean (750,486 tiles, 4 files, 10.72 GB, 0 mismatches, 53 s). The pointer
-of before is out/scratch/cold-start/earth-current-before.json. EVERY STACK RUN SEES THE COVER FROM NOW: the app's
-cloud layer finds `cloudCoverageCoarse` in `/tiles/earth/manifest.json` through its bridge.
+of before is out/scratch/cold-start/earth-current-before.json. A STACK SEES THE COVER ONLY WITH THE CANDIDATE
+BOOT PACK (or with `&bootpack=0`): the boot pack answers `earth/manifest.json` itself, before the set's packs are
+asked, and the deployed pack carries its own copy of the manifest, without `cloudCoverageCoarse` (the app's run
+c9 on the deployed pack: "the key still waited 16.7 s for the full map"; builder 2 had first said every stack
+run would see the cover, which was wrong). The deployed pack's manifest is also of ANOTHER BAKE than the tiles
+(built from contentHash ab20fdfc579d4015; the set is 2344143b520fd3c4).
 
 THE FILE SET OF A BUILD (tools/pack/buildSet.ts; request platform-delivery-4 item 1): `cli.ts files
 --build=data/stack/client/<hash>` packs `assets-<hash>` from the build's own `assets/` directories (277 files,
