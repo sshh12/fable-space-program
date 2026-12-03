@@ -538,6 +538,19 @@ describe('a wreck through the session layer to a predicting replica: the same fl
     expect(upTo(f.reported, 'remove').length).toBeGreaterThanOrEqual(welds);
     expect(upTo(f.heard, 'replace').map((o) => `${o.tick} ${o.vesselId}`)).toEqual(upTo(f.reported, 'replace').map((o) => `${o.tick} ${o.vesselId}`));
     expect(upTo(f.heard, 'remove').map((o) => `${o.tick} ${o.vesselId}`)).toEqual(upTo(f.reported, 'remove').map((o) => `${o.tick} ${o.vesselId}`));
+    // A WELD'S TWO OPERATIONS REACH THE REPLICA BACK TO BACK (the lead's word on contact-docking's 3a66d9f1: a replica
+    // retires the welded id at the pair): every `replace` is DIRECTLY preceded by the `remove` of its tick, with no
+    // other operation or outcome of the island between them, as the island reported the two and as the replica
+    // is given them. The budget, the loan, the backlog's letting go and a flush's boundary may delay them
+    // together; they never part them. (At the replica's door for operations: every operation and outcome it is
+    // given, in the order of arrival.)
+    const parted = (list: readonly Told[]): string[] =>
+      list.flatMap((o, i) => {
+        const before = list[i - 1];
+        return o.op === 'replace' && o.tick < ownGoneTick && !(before && before.op === 'remove' && before.tick === o.tick) ? [`the replace of ${o.vesselId} at ${o.tick} follows ${before ? `${before.op} ${before.vesselId} at ${before.tick}` : 'nothing'}`] : [];
+      });
+    expect(parted(f.reported)).toEqual([]);
+    expect(parted(f.heard)).toEqual([]);
     expect(p.faults).toEqual([]);
     expect([p.skippedWhole, p.skippedState]).toEqual([0, 0]);
     expect(p.unheard).toEqual([]);
