@@ -11,10 +11,10 @@
  */
 import type { DefLibrary } from '@/core/contracts/defs';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
+import { computePlan, requestProblem } from '@/sim/nav/planCompute';
+import { encodePlan, planKey, revivePlan, stillAnswers, type PlanRequest, type PlanResult } from '@/sim/nav/planRequest';
 import type { Endpoints } from '../endpoints';
 import type { WorkerLike } from '../net/keepAlive';
-import { computePlan, requestProblem } from './compute';
-import { encodePlan, planKey, revivePlan, type PlanRequest, type PlanResult } from './request';
 
 export interface PlanAnswer {
   result: PlanResult;
@@ -171,13 +171,6 @@ export interface PlanningHandlerStats {
 }
 
 const percentile = (sorted: readonly number[], q: number): number => (sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!);
-
-/** A cached answer of a call that asks for "the next" approaches is good while its first one has not passed. */
-export function stillAnswers(result: PlanResult, request: PlanRequest): boolean {
-  if (result.kind !== 'approaches') return true;
-  const first = result.approaches[0];
-  return first === undefined || first.ut >= request.ut;
-}
 
 /**
  * THE API'S HANDLER, in process: the same `computePlan`, cached per key (vessel revision, target revision and

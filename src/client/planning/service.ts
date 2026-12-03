@@ -22,9 +22,16 @@ import type { ClosestApproach, LaunchWindow, PlanningKey, PlanningService, Proxi
 import type { ManeuverNode, Marker, Patch } from '@/core/contracts/sim';
 import type { ConicElements } from '@/core/math/conic';
 import type { Vec3 } from '@/core/math/vec3';
+import { planKey, stillAnswers, type PlanRequest, type PlanResult, type PlanTarget, type PlanVessel } from '@/sim/nav/planRequest';
 import { choosePlanning, PlanEstimator, type PlanningChoice } from './chooser';
-import { PlanningUnavailable, stillAnswers, type PlanningProvider } from './providers';
-import { planKey, superseded, type PlanRequest, type PlanResult, type PlanTarget, type PlanVessel } from './request';
+import { PlanningUnavailable, type PlanningProvider } from './providers';
+
+/** The error a superseded key rejects with (session.ts: an `Error` whose `name` is 'PlanningSuperseded'). */
+export function superseded(what: string): Error {
+  const e = new Error(`planning: ${what}`);
+  e.name = 'PlanningSuperseded';
+  return e;
+}
 
 /** What the planning service reads of its session. */
 export interface PlanningSource {

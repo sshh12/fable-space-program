@@ -12,7 +12,7 @@
  * is given the one its platform has. A client with no calibration score (`cpuScore` null: a bot) is not weak.
  */
 import type { UniverseRules } from '@/core/contracts/net';
-import type { PlanRequest } from './request';
+import type { PlanRequest } from '@/sim/nav/planRequest';
 
 export type PlanningChoice = 'cache' | 'local' | 'endpoint';
 

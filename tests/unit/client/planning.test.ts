@@ -21,29 +21,25 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 import type { WorkerLike } from '@/client/net';
 import {
   choosePlanning,
-  computePlan,
   createClientPlanning,
-  decodePlan,
-  encodePlan,
   endpointProvider,
   inProcessEndpoint,
   inProcessProvider,
   planBodiesOf,
   PlanEstimator,
-  planKey,
   PlanningHandler,
-  revivePlan,
   servePlanning,
   workerProvider,
   type PlanningEndpoint,
   type PlanningProvider,
   type PlanningSource,
-  type PlanRequest,
   type PlanWorkerScope,
 } from '@/client/planning';
 import { createPlanningService } from '@/session/planning';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
+import { computePlan } from '@/sim/nav/planCompute';
+import { decodePlan, encodePlan, planKey, revivePlan, type PlanRequest } from '@/sim/nav/planRequest';
 import { chainClosestApproaches } from '@/sim/orbit/chainApproach';
 import { conicStateAtTime } from '@/sim/orbit/kepler';
 import { predictPatchesWithOrbits } from '@/sim/orbit/patches';

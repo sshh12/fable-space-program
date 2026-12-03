@@ -122,9 +122,14 @@ export function revivePlan<T>(parsed: unknown): T {
 
 export const decodePlan = <T>(text: string): T => revivePlan<T>(JSON.parse(text));
 
-/** The error a superseded key rejects with (session.ts: an `Error` whose `name` is 'PlanningSuperseded'). */
-export function superseded(what: string): Error {
-  const e = new Error(`planning: ${what}`);
-  e.name = 'PlanningSuperseded';
-  return e;
+/**
+ * WHETHER A RESULT HELD UNDER ITS KEY STILL ANSWERS A REQUEST OF THAT KEY: a call that asks for "the next"
+ * approaches is answered by a held result while its first one has not passed. A fact about a result and a
+ * request: every cache of planning results (the client's service, the client's in-process handler, the API's
+ * endpoint) asks it here, so they agree.
+ */
+export function stillAnswers(result: PlanResult, request: PlanRequest): boolean {
+  if (result.kind !== 'approaches') return true;
+  const first = result.approaches[0];
+  return first === undefined || first.ut >= request.ut;
 }

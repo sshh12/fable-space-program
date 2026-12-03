@@ -16,7 +16,7 @@ import { launchWindowsForPad } from '@/sim/nav/launchWindow';
 import { chainClosestApproaches, ownChain } from '@/sim/orbit/chainApproach';
 import { conicStateAtTime, makeOrbit, propagate } from '@/sim/orbit/kepler';
 import { predictPatches, predictPatchesWithOrbits, stateOnPatches, type PatchWithOrbit } from '@/sim/orbit/patches';
-import type { PlanRequest, PlanResult, PlanTarget, PlanVessel } from './request';
+import type { PlanRequest, PlanResult, PlanTarget, PlanVessel } from './planRequest';
 
 /** Largest number of launch opportunities one call lists (the in-process service's number). */
 const MAX_WINDOWS = 64;
