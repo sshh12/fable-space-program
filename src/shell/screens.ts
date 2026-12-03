@@ -1179,7 +1179,7 @@ export function flightMenuScreen(ctx: ScreenCtx, open: (what: 'controls' | 'rule
   const live = (): void => {
     const snap = deps.snapshot();
     // On the pad the sentence follows the seat's state as the pads store states it (flown or not: request shell-menu-10).
-    const outcome = snap ? leaveOutcome(snap, rules, deps.format, ctx.practice, seatFlown(ctx.session.stores.pads.get(), snap.activeVesselId)) : null;
+    const outcome = snap ? leaveOutcome(snap, rules, deps.format, ctx.practice, seatFlown(ctx.session.stores.pads.get(), snap.activeVesselId), ctx.session.stores.link.get().state === 'local') : null;
     const vessel = snap && snap.activeVesselId !== null ? snap.vessels.find((v) => v.id === snap.activeVesselId) : undefined;
     // No pause exists: say what the craft does meanwhile, as it is (it does not "keep flying" on the pad).
     const doing = vessel?.situation === 'prelaunch' ? 'Your craft stands on the pad' : vessel?.situation === 'landed' || vessel?.situation === 'splashed' ? 'Your craft is at rest' : 'Nothing is paused: your craft keeps flying';

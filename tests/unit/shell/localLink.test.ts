@@ -83,4 +83,21 @@ describe('leaving on the pad says what will happen, by the craft\'s state (c)', 
     // Practice keeps nothing, flown or not.
     expect(leaveOutcome(snap, rules, fmt, true, true)!.lines.join(' ')).toContain('Practice keeps nothing');
   });
+
+  it("on the page's own universe a never-flown craft waits on its pad until the next launch, and the sentence says so", () => {
+    const rules = defs.rules!['local']!;
+    const snap = createFakeSession(defs, { scene: 'pad' }).snapshot();
+    const local = leaveOutcome(snap, rules, fmt, false, false, true)!;
+    expect(local.lines).toHaveLength(1);
+    expect(local.lines[0]).toContain('waits on its pad until you launch again');
+    expect(local.lines[0]).toContain('sends it back to the hangar and frees its pad');
+    expect(local.lines[0]).toContain('not kept in My Ships');
+    // Nothing of it claims that the pad is free at the leave.
+    expect(local.lines[0]).not.toContain('the pad is released');
+    expect(local.tone).toBe('calm');
+    // A universe that is not this page's (a server frees the pad at the leave) keeps the sentence it had.
+    expect(leaveOutcome(snap, rules, fmt, false, false, false)!.lines[0]).toContain('goes back to the hangar and the pad is released');
+    // A flown craft is the same sentence on either: it stays and is kept.
+    expect(leaveOutcome(snap, rules, fmt, false, true, true)!.lines[0]).toContain('stays on its pad');
+  });
 });
