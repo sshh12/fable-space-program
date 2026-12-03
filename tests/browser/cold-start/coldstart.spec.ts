@@ -2,10 +2,10 @@
  * THE COLD START, WITH THE READER'S BYTES (cold-start, item 4): the app's measurement (tests/browser/app/
  * coldstart.spec.ts: a clean profile, 50 Mbit/s and 20 ms, the production build on the local stack) with what
  * that one cannot see added to every mark - the requests and the bytes of the page's ONE READER OF PACKS, a
- * worker (`window.__packReaders()`, src/render/terrain/sharedReader.ts). A page's emulated link and its byte count
- * reach the page's own requests only: the reader's bytes are counted here, and the time a 50 Mbit/s link needs
- * for them is stated beside each mark (they crossed the local stack's link unthrottled, as the eight tile
- * workers' requests did in the app's run c6).
+ * worker (`window.__packReaders()`, src/render/terrain/sharedReader.ts). The page's emulated link DOES throttle
+ * a worker's requests (tests/browser/cold-start/ranges.spec.ts measured it), but the page's network events do not
+ * have them: the reader's bytes are counted here from its own counters, and the share of the link's time they
+ * are is stated beside each mark.
  *
  *   STACK_NAME=fsp-cold-start node tools/dev/heavy.mjs --class=gpu -- npm run stack -- --page=build --shape=split -- npx playwright test tests/browser/cold-start/coldstart.spec.ts --project=functional
  *
@@ -102,7 +102,7 @@ test('cold start at 50 Mbit/s from a clean profile, the reader counted: the titl
   const readerAt = (t: number): (typeof reader)[number] => [...reader].reverse().find((r) => r.t <= t) ?? { t: 0, requests: 0, bytes: 0, fromBoot: 0, fromMemory: 0, fromCache: 0, fromNetwork: 0 };
   const report = {
     page: 'the local stack (production build)',
-    link: '50 Mbit/s, 20 ms, on the page\'s own requests; the reader\'s requests are a worker\'s and were not throttled',
+    link: "50 Mbit/s, 20 ms: the page's own requests and, through the same throttle, the reader's (a worker's)",
     query,
     marks: Object.fromEntries(
       Object.entries(marks).map(([k, t]) => {

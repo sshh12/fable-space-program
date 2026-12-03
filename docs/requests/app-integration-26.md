@@ -81,9 +81,11 @@ on ranged requests, the new run of the cold-start spec). out/app-integration-1/c
      gates: `models`, `ground`).
    What is still arriving after Play (the list `busy` of the test hook already has it) belongs on the shell's
    status line in small type ("still arriving: the sky, the far side").
-5. THE MEASUREMENT (tests/browser/app/coldstart.spec.ts). The reader's requests are a worker's: the page's
-   emulated link and its byte count do not see them (as they did not see the eight workers' in run c6). Add to the
+5. THE MEASUREMENT (tests/browser/app/coldstart.spec.ts). THE PAGE'S EMULATED LINK DOES REACH THE WORKERS
+   (tests/browser/cold-start/ranges.spec.ts: eight workers' 124 MB of ranged requests in 22.2 s under the page's
+   `Network.emulateNetworkConditions`, 0.7 s without): section 5a.1's "the workers' requests are outside the
+   page's network emulation ... so this is not the 50 Mbit/s link" holds for the byte COUNT only, and the 278 s
+   were the link (docs/handoff/cold-start.md 1a). What the spec cannot see is the workers' BYTES: add to the
    report `await page.evaluate(() => window.__packReaders?.())` and count `bytesReceived` to the megabytes of each
-   mark; and throttle the workers too (`Target.setAutoAttach` on the page's session, then
-   `Network.emulateNetworkConditions` on every attached worker session), or state the link's time for those bytes
-   beside the seconds. tests/browser/cold-start/coldstart.spec.ts does the first of the two today.
+   mark (tests/browser/cold-start/coldstart.spec.ts does it). Run c7 (`packcache=0`) was flown on a build that
+   already had the reader: its 95.1 s to Play are the reader's, not the cache's.

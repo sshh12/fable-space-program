@@ -6,8 +6,9 @@
  * and the indexes eight times, fetches every worker's resident pyramid eight times (levels 0..2 of two bodies:
  * 26 MB a worker), fetches a neighbour's tile again in every worker whose bake reads it, has the boot pack in
  * one of them only, and lets only the first context that opened the origin-private cache write to it. Measured
- * on the menu's view from orbit: 5,834 requests and 630 MB for about 130 MB of different bytes. One reader
- * holds the boot pack, the indexes, the cache's ownership and a memory of recent reads for all of them.
+ * on the menu's view from orbit: 5,834 requests and 630 MB for 121.6 MB of different bytes, and on a 50 Mbit/s
+ * link the terrain's first view took 278 s for it. One reader holds the boot pack, the indexes, the cache's
+ * ownership and a memory of recent reads for all of them: 2,204 requests and 133 MB for the same view.
  *
  *   servePackReader(source, port)   the reader's side: answers the requests that arrive on `port` from `source`.
  *                                   A request may hand over a further port (`connect`), served the same way.
