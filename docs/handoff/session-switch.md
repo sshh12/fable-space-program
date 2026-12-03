@@ -16,8 +16,8 @@ deleted. Builder 1 of the package, 2026-12-02.
   ten flights are pinned to their recorded states (7); after `detach()` `activeVesselId` is null, the debug
   mutators and `addNode` obey `ready`, a held jump says why (8); the dead `cycleActiveVessel` is gone (9).
   THE GOLDEN FLIGHT DID NOT MOVE: `d534fd6218d2189d`, 596,915 steps, on the three-body library and on the live
-  32 (10.7). COMMITS: 318e3b4e, 69f2a7be, and the seat suite's own commit after universe-directory's rider
-  (f), 2f541462 ("session-switch: (fix round 1) the seat suite in three scenes ..."). **PROTOCOL 7'S TWO MEMBERS ARE FILLED BY THIS PACKAGE'S PRODUCERS SINCE 69f2a7be** (the lead's rider,
+  32 (10.7). COMMITS: 318e3b4e, 69f2a7be, and ea6c77a9 (the seat suite in three scenes, on universe-directory's
+  rider (f), 2f541462). **PROTOCOL 7'S TWO MEMBERS ARE FILLED BY THIS PACKAGE'S PRODUCERS SINCE 69f2a7be** (the lead's rider,
   10.8): every `ShipRecord` of a `LocalSession` and of the fakes states `liftoffTick`, and the
   fake's rejoin offer states `toClockId`; a `LocalSession` makes no rejoin offer. The server's builder may
   remove the two `?` from `TimeOffer` 'rejoin' `toClockId` and `ShipRecord.liftoffTick` in
