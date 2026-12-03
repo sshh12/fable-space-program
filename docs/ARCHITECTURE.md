@@ -2003,7 +2003,9 @@ Server to client:
   never runs backwards on screen.
 - Observed flight has stated bounds (28.4): another pilot's craft in my island is drawn within 0.05 m of
   the server's state at the same tick while coasting and within 0.5 m under main-engine thrust; a
-  near-tier craft within 1 m while coasting, 5 m under thrust within 20 km and 50 m beyond; throttle and
+  near-tier craft within 1 m while coasting within 20 km and 2 m beyond (the far band's deltas are on a
+  1 m grid: the lead's decision of 2026-12-03 on request lead-15, measured 1.18 m at worst; a finer grid
+  beyond 20 km buys nothing an eye can see at that range), 5 m under thrust within 20 km and 50 m beyond; throttle and
   ignition state within 150 ms plus the round trip; each staging event is shown once and never reversed.
 
 ### 13.6 Lag, reconnects and simultaneous actions

@@ -1,4 +1,4 @@
-Status: open
+Status: DECIDED BY THE LEAD (2026-12-03). 1: yes - `LiveDocument` and `StatusDocument` go into net.ts with the publisher (server-persistence builds both; the client's own type goes when they land). 2: NO new dependency - `indexedDbStorage` is proven in Chrome only, on the browser line. 3: yes - the near tier's numbers become `UniverseRules` fields (the server's builder adds them to the type and the defaults; `HostMessages.near` and the client read them). 4: the bound is stated per band - 1 m coasting within 20 km, 2 m beyond (ARCHITECTURE 13.5 amended). 5: the architecture's road - a fate's sampled worldline to its owner and to nearby viewers: the universe states it, the gateway sends it, the client draws it; until all three exist the line "to impact" is flown with the harness's reach raised and says so
 From: netcode-client (builder 4, 2026-12-03)
 Owner path: src/core/contracts/net.ts (the lead's), package.json (the lead's), docs/ARCHITECTURE.md 13.5
 Blocking: NO (each has a stated stand-in in the client)
