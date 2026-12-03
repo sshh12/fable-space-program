@@ -127,11 +127,16 @@ for (const name of WANTED) {
       const events = (JSON.parse((await browser.stopTracing()).toString('utf8')) as { traceEvents: TraceEvent[] }).traceEvents;
       expect(got.errors, 'the page has no error').toEqual([]);
 
-      // The page's clock against the trace's: the mark made at the end.
+      // The page's clock against the trace's: the mark made at the end; without it (a trace that did not keep
+      // the mark) the page's last navigation start, which is the origin of its clock, and its main thread by name.
       const mark = events.find((e) => e.name === 'cs-sync');
-      expect(mark, 'the trace holds the synchronising mark').toBeDefined();
-      const toPage = (ts: number): number => got.sync + (ts - mark!.ts) / 1000;
-      const main = { pid: mark!.pid, tid: mark!.tid };
+      const navigation = [...events].reverse().find((e) => e.name === 'navigationStart');
+      const anchor = mark ? { ts: mark.ts, page: got.sync } : navigation ? { ts: navigation.ts, page: 0 } : null;
+      expect(anchor, 'the trace holds the synchronising mark or a navigation start').not.toBeNull();
+      const toPage = (ts: number): number => anchor!.page + (ts - anchor!.ts) / 1000;
+      const anchorEvent = (mark ?? navigation)!;
+      const named = events.find((e) => e.ph === 'M' && e.name === 'thread_name' && e.pid === anchorEvent.pid && (e.args as { name?: string } | undefined)?.name === 'CrRendererMain');
+      const main = { pid: anchorEvent.pid, tid: mark ? mark.tid : (named?.tid ?? anchorEvent.tid) };
 
       // V8's samples of the main thread: the profile begun on that thread.
       const profiles = new Map<string, { tid: number; t: number; nodes: Map<number, ProfileNode>; samples: { at: number; node: number }[] }>();
@@ -151,9 +156,9 @@ for (const name of WANTED) {
         }
       }
       const profile = [...profiles.values()].filter((p) => p.tid === main.tid).sort((a, b) => b.samples.length - a.samples.length)[0] ?? [...profiles.values()].sort((a, b) => b.samples.length - a.samples.length)[0];
-      expect(profile, 'the trace holds a profile of the page').toBeDefined();
-      const samples = profile!.samples;
-      const nodes = profile!.nodes;
+      // (A trace without V8's samples still gives the tasks and what the device was asked: the report says so.)
+      const samples = profile?.samples ?? [];
+      const nodes = profile?.nodes ?? new Map<number, ProfileNode>();
       const IDLE = new Set(['(idle)']);
       /** The main thread's sampled time in [from, to) of the page's clock: by place (self time), and by function with what it called. */
       const ran = (from: number, to: number): { busyMs: number; byPlace: { where: string; ms: number }[]; functions: { fn: string; ms: number }[]; self: { fn: string; ms: number }[] } => {
@@ -206,6 +211,8 @@ for (const name of WANTED) {
         page: spec.address,
         machine,
         idleAtMs: Math.round(idleAt),
+        clocksJoinedBy: mark ? 'the mark' : 'the navigation start',
+        profileSamples: samples.length,
         tasksFrom: runTasks.length > 0 ? "the trace's RunTask" : "the page's longtask entries",
         starts: starts
           .filter((s) => spec.features.includes(s.id))
