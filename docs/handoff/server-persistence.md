@@ -1,26 +1,29 @@
-# server-persistence: hand-off (RUNNING STATE; builder 2 of several; a successor continues from section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 3 of several; a successor continues from section 6)
 
 MEASURED MISSES, FIRST (each is said again where it belongs):
-1. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole. What exists is step (a) of the
-   lead's first order, the vertical slice in the combined shape ON THE HOST STACK AND NOW ON THE DEFAULT RULES, and
-   pieces of the rest (section 5). Nothing ran in the pinned image, in the split or launch shape, or under load.
-2. **ONE ISOLATE HOLDS THE UNIVERSE AND ITS HOST** (3.1; the lead has not decided: F8 writes the inventory of the
-   seam). Every row it limits says so: a dead isolate is the whole-universe crash, there is no second isolate
-   and no split shape. Nothing of a remote `Universe` was designed.
-3. **AFTER A RESTART NOTHING HOLDS A FLIGHT FOR ITS PILOT PAST THE RESUME WINDOW** (request
-   `docs/requests/universe-directory-14.md`, with a failing case in this package's suite): `heldFor: 'pilots'` is
-   never set in src/universe; a pilot who needs longer than 30 s to come back finds the craft flown on without
-   him (destroyed 40 s after the restart in the case, 80 s inside the reconnect grace). "Held for its client"
-   holds today only for a client that resumes inside the resume window, which is what the slice does.
-4. **THE FLIGHT TO ORBIT IS NOT IN THE SLICE AND IS LEFT TO THE JOINT GATE** (the lead's order (ii)): netcode-client's
-   `NetSession` flies the first half minute of an ascent against an in-process server today, not a whole flight
-   (its hand-off: "the three whole flights are not flown"); an open-loop replay cannot correct (builder 1's
-   `SLICE_ORBIT=1`, red) and is not offered as a flight.
-5. **NOT REACHED BY BUILDER 2** (context spent on (i) and (ii)): protocol 7 (`resync`; no
-   `docs/requests/server-persistence-2.md` existed at the stop), the account's downstream bucket across
-   reconnects, island frames encoded once, the kill-point harness, the Postgres restart, the idle state, the
-   trailing-lane executor, the decode sweep, the dump, the coast and the three-craft assembly as fixtures, and the
-   FIVE-PILOT measurement of the main thread (one pilot only: 5.2).
+1. **FIVE PILOTS UNDER THRUST AT ONCE COST 0.21 vCPU ON THE HOST; THE ROW IS 0.15** (5.3; host stack, one isolate,
+   five scripted ascents at once, which is NOT the row's "normal mix"; never a pinned-image number). Half of it is
+   the shard's pass (10.6 % of a core: 2.1 % per thrusting pilot), 3.7 % the main thread, the rest the process's
+   other threads. With ONE pilot under thrust and four on their pads the process takes 0.075 vCPU.
+2. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole (section 5). Nothing ran in the
+   pinned image, in the split or launch shape, or under the load profile.
+3. **THE LIGHT IDLE LEVEL IS NOT BUILT** (`IDLE_LEVEL=light` is read and does nothing more than warm): with one
+   isolate holding the universe, "no isolate" is a restore from the store at the first socket, and the universe
+   words every restore as a restart (the resume window holds the live clock 30 s). The warm level is built and
+   measured on the host (5.3). A fate inside the idle spell and an expiry due in it were not flown.
+4. **ONE ISOLATE HOLDS THE UNIVERSE AND ITS HOST** (3.1; the lead has not decided). Every row it limits says so:
+   a dead isolate is the whole-universe crash, there is no second isolate and no split shape.
+5. **THE MOON'S PYRAMID (65.4 MiB) STAYS RESIDENT WHILE ANYTHING FLIES**: the simulation asks a home body's
+   surface without holding it (3.12), so the smallest resident set of a busy shard is both home pyramids
+   (162.8 MiB of the 256). What went: the pads' ground until a site is asked for, half of the collision memo,
+   and everything but the launch body's pyramid at rest.
+6. **THE WORKING SET DOES NOT FOLLOW THE STORE DOWN ON WINDOWS**: at rest the store holds 97.4 MiB (196.3 busy)
+   and the process stands at 425 MB (461 busy). Whether a Linux container gives the pages back is the pinned
+   image's to say.
+7. **NOT REACHED BY BUILDER 3** (the context went to (i) to (iv)): the kill-point harness (0 of 200 points),
+   protocol 7 (three requests wait on it now: server-persistence-1, -2, -3), the account's downstream bucket,
+   the trailing-lane executor, the decode sweep, the dump, the coast and the assembly fixtures, the Postgres
+   restart. THE FLIGHT TO ORBIT stays with the joint gate (a replay cannot steer).
 
 ## STATE: the newest line is the truth
 
@@ -50,11 +53,24 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
 
 ## 0. For netcode-client (read this section; it changes when the wire does)
 
-- **THE WIRE IS PROTOCOL 6, UNCHANGED.** No message, no field, no transcript was touched by builder 1 or 2.
-  PROTOCOL 7 IS NOT ANNOUNCED YET: it will carry `resync` (request server-persistence-1, accepted as written)
-  TOGETHER with what F8 asks of the wire for universe-directory-13 (a control frame told when the input is
-  journaled), in ONE step; its exact shapes will stand HERE before the commit lands. Until then the work-round
-  (close with 4001 and resume) is what the gateway serves: a resume makes the shard call `HostMessages.resync`.
+- **THE WIRE IS PROTOCOL 6, UNCHANGED.** No message, no field, no transcript was touched by builder 1, 2 or 3.
+  PROTOCOL 7 IS NOT ANNOUNCED YET AND NOT BEGUN. It is ONE step and three requests wait on it:
+  `server-persistence-1` (`resync`, accepted as written), `server-persistence-2` (F8, for universe-directory-13:
+  NO member changes; a delta whose one vessel carries the `controls` group alone is a CONTROL FRAME whose tick
+  may lie ahead of the island, offered by `ServerSession.queue` with no supersede key, in order, never shed, and
+  not obsoleted by a key) and `server-persistence-3` (netcode-client: the gateway SAYS which input samples it
+  dropped for their stamp; today it only counts them). Its exact shapes will stand HERE before the commit lands.
+  Until then the work-round (close with 4001 and resume) is what the gateway serves, and a control frame that
+  waits in a session's queue IS STILL REPLACED by the island's next delta.
+- **NEW SINCE BUILDER 3 (no wire change): A SPAWN OR AN ATTACH MAY BE ANSWERED LATER.** The ground under a site's
+  pads is held from the first request that names the site: that request's `seatResult` waits for it (measured
+  on the host: 92 to 139 ms of loading; 561 ms from the request to the island in the client's hands against
+  240 ms on a site that is held). A site whose pads the tile store cannot hold answers `seatResult { ok: false,
+  reason: "Terrain memory is full: ..." }`. After the idle state the FIRST SOCKET'S WELCOME waits for the
+  home bodies (0.3 to 0.4 s).
+- **THE STACK'S SERVER PROCESSES ARE THE LATEST COMMIT'S** (`deploy/local/headSnapshot.ts`): uncommitted work in
+  src/ is not in a stack run any more (the start prints `NOT SERVED`); `STACK_SERVE=worktree` is the escape, and
+  the suites of tests/net/server refuse it. A client suite inside the stack reads `STACK_SERVED` / `STACK_COMMIT`.
 - **CHANGED IN THE SESSION LAYER'S CLIENT HALF (fab0927f): THE TIME SYNC IS THE CONNECTION'S.** At every welcome
   (new session or resume) `ClientSession` drops its sync samples and `ClientSession.clock` IS NULL until the
   first probe of the new connection is answered (probes go at once: one round trip). `NetSession.upNow` already
@@ -79,8 +95,9 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
 - **ACKNOWLEDGEMENTS** arrive when the batch that holds the input's journal row is durable (up to 250 ms after it
   was applied, 15.1), in the client's own sample numbers; an input stamped beyond clock(up) + the round-trip
   allowance is DROPPED WITHOUT A WORD (the gateway counts it: `/ops.json` `gateway.inputs.future`).
-- **AFTER A RESTART THE LIVE CLOCK STANDS FOR THE RESUME WINDOW (30 s)** and a flight is NOT held for a pilot who
-  comes back later than that (miss 3 above; request universe-directory-14): resume inside the window.
+- **AFTER A RESTART THE LIVE CLOCK STANDS FOR THE RESUME WINDOW (30 s)**, and since dc591b42 (F8,
+  universe-directory-14) a flight in progress IS held for its pilot past the window, inside the reconnect grace
+  (the unit case of this package is a plain test now; the stack slice still resumes inside the window).
 - **WHAT A SESSION IS SENT TODAY**: `rules` at the welcome; everything of `HostMessages.take` (island enter,
   operations, control frames, events, notices, the launch queue, seat results, the clocks); a key a second and a
   delta at every control tick of the pilot's island (the gateway's budget sheds); `islandSlow` at 2 Hz;
@@ -109,7 +126,9 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
 | `server/db/store.ts` | `UniverseStorage` over Postgres: the single batch writer, the read side, partitions, retention | `class PgStore { open(); write(batch, inputs?: SessionInput[]); flushNow(); resume(); stop(); read(); readSessionInputs(); dropExpired(); durableSeq; stats }`, `SessionInput { accountId, session, seq }`, `StoreOptions.timed?(ms)`, `LeaseLost`, `periodOf`, `StoreBatch` |
 | `server/link/messages.ts` | the one message schema between roles | `ToShard` (`start` carries `inputs?`), `FromShard` (`batch` carries `inputs?`), `IslandLine`, `ShardMetrics` (with `inputs`) |
 | `server/link/port.ts` | a batch per send over a `MessagePort` | `portLink<In, Out>(port, timed?): LinkEnd` |
-| `server/shard/core.ts` | the universe on real time, thread-free | `class ShardCore { receive(messages); pass(): Promise<number>; idle; onWake; time; storage }`, `ShardSettings`, `ShardDeps` |
+| `server/shard/core.ts` | the universe on real time, thread-free | `class ShardCore { receive(messages); pass(): Promise<number>; idle; resting; onWake; time; storage }`, `ShardSettings` (with `idleReleaseS`, `readyAheadS`), `ShardDeps` |
+| `server/shard/ground.ts` (builder 3) | what a shard keeps resident of the ground, and the settings its terrain authority is made with | `shardTerrainOptions(tileStoreBytes): { preload: []; cacheBytes; collisionCacheTiles: 512 }`, `homeGround(frames: BodyFrames): { home: string[]; launch: string[] }`, `class ShardGround { wake(): Promise<void>; rest(): Promise<void>; awake; site(siteId): Promise<TerrainLoadResult>; siteIn(siteId): boolean; heldSites(): string[]; counts }`, `PadGround`, `GroundDeps` |
+| `deploy/local/headSnapshot.ts` (builder 3) | the stack's server processes run the latest commit | `serve(repo, name, mode): Served`, `serveHeader(served, repo): string[]`, `serveMode(value)`, `removeExport(repo, name)`, `uncommitted(repo)`, `SERVE_SWITCH` (`STACK_SERVE`), `EXPORTED_PATHS` |
 | `server/shard/isolate.ts`, `entry.ts`, `host.ts` | the worker isolate, its way in from the one bundle, the process's side | `runIsolate()`, `ISOLATE_KIND`, `class ShardHost { start(); send(m, now?); flush(); terminate(); stats }` (`ShardHostOptions.timed?`) |
 | `server/gate/identity.ts` | device-key identity and accounts | `verifyDeviceKey`, `proofBytes`, `class Accounts { verify(proof); create(callsign, publicKey, address, now, unlimited?) }` |
 | `server/gate/gateway.ts` | sockets on the server half of the session layer | `class Gateway implements ServerHost { accept(ws, address); fromShard(m); flushForwarded(); endAll(); notice(); stats; inputs: GatewayInputs }` (`GatewayOptions.timed?`) |
@@ -122,8 +141,18 @@ refuses to start); `GATE_PORT` (ONLY AS AN EXPLICIT SETTING: a second listener f
 process's port; unset by default and on the stack), `LOBBY_SCHEMA` (lobby), `RULES` (default), `RULES_FILE` (a
 rehearsal's rules document, completed against the defaults; no file of that kind is in the repository any more),
 `DEFS_DIR`, `TILES_DIR`, `TILE_STORE_MB` (256), `BATCH_MS` (250), `LEASE_RENEW_MS` (5000), `STANDBY_POLL_MS`
-(1000), `LINK_FLUSH_MS` (8), `IDLE_HEARTBEAT_S` (5), `ISOLATE_HEAP_MB` (1024), `OPS_TOKEN`, `OPERATOR_SWITCH`
-(`on` on the stack only), `ACCOUNTS_PER_ADDRESS_HOUR` (5).
+(1000), `LINK_FLUSH_MS` (8), `IDLE_HEARTBEAT_S` (30 since builder 3; it was 5), `IDLE_LEVEL` (`warm`; `light` is
+read and NOT BUILT), `IDLE_RELEASE_S` (600: how long nothing flies, nobody is connected and no vessel is on a
+clock before the shard rests), `IDLE_READY_AHEAD_S` (60: how long before the directory's earliest timer a resting
+shard has its ground back), `ISOLATE_HEAP_MB` (1024), `OPS_TOKEN`, `OPERATOR_SWITCH` (`on` on the stack only),
+`ACCOUNTS_PER_ADDRESS_HOUR` (5). On the stack a variable `STACK_GAME_<NAME>` of the launcher's environment
+reaches the game role as `<NAME>` (`STACK_GAME_IDLE_RELEASE_S=20`).
+
+`/ops.json` since builder 3: `shard.ground` (`awake`, the sites whose pads are held, wakes, rests, the last
+wake, rest and site load in ms, refusals, requests waiting) and `shard.terrain` (the authority's own account:
+decoded tiles and charged memos in bytes, the cap, per body its state and bytes); `universe.resting`,
+`.heldSites`, `.nextDueUpMs`. THE SHARD'S METRICS ARE A SAMPLE A SECOND (a heartbeat's while idle): a suite that
+reads them after an event waits for the sample that was made after it.
 
 Routes of `game`: the gateway's sockets on the root path of `PORT` (upgrade); `POST /api/account`; `GET /ops.json`
 (header `x-ops-token`; 404 without the token: the state, the lease, the connections, the restore and the last
@@ -144,10 +173,20 @@ the game role; `--rules=<name>` names the library's rule set (THE STACK'S DEFAUL
 
 ```
 npm run typecheck:paths -- server deploy tests/net/server tests/unit/server src/net tests/unit/net
-node tools/dev/heavy.mjs --class=cpu -- npx vitest run tools/dev/boundaries.test.ts tests/unit/net tests/unit/server   # 221 passed, 1 expected fail (universe-directory-14's case)
-STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server   # the store suite and the slice, about 4 minutes
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run tools/dev/boundaries.test.ts tests/unit/net tests/unit/server   # 19 files, 228 passed, 1 skipped (the golden flight)
+SERVER_GOLDEN=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/server/serverTerrain.test.ts   # the mission on the server's authority is the golden flight, 45 s
+# ONE STACK SUITE AT A TIME, each in its own run (the slice restarts the game process; the suites would disturb one another):
+STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/store.test.ts tests/net/server/slice.test.ts   # about 4 minutes
+STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/five.test.ts   # 2 minutes
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_IDLE_RELEASE_S=20 npm run stack -- --fresh -- npx vitest run tests/net/server/idle.test.ts   # 5 minutes; IDLE_SPELL_S=600 for the ten-minute spell (15 minutes)
 node tools/dev/check-stubs.mjs; node tools/dev/check-secrets.mjs
 ```
+
+A stack run prints first what its server processes are: `SERVER PROCESSES: the bundle and the definitions of
+commit <sha> ...` and `NOT SERVED (uncommitted, n): ...`. COMMIT BEFORE A STACK RUN: what is not committed is
+not in it. The numbers of the suites: `out/scratch/server-persistence/{slice,five,idle,idle-600,server-terrain}.json`.
+The terrain probe (scratch, not tracked): `node tools/dev/heavy.mjs --class=cpu -- node --expose-gc --import tsx
+out/scratch/server-persistence/terrain-probe.ts [before|after|away]`.
 
 The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Logs:
 `data/stack/fsp-server-persistence/logs/game.log`. The memory probe of 5.2 is a scratch file
@@ -167,8 +206,9 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
    and c8296a4e). `GATE_PORT` is an explicit setting only.
 3. **The batch writer stays on the main thread UNTIL MEASURED WITH FIVE PILOTS.** Measured with ONE pilot under
    thrust (5.2): 3.1 ms of the main thread per second (0.3 % of a core) of 2.6 % utilisation in all; the gateway's
-   two directions take 10.1 ms/s, the link's containers 2.4 ms/s. Nothing in that asks for a worker thread. The
-   five-pilot measurement was NOT made; the meter is in place (`/ops.json` `mainThread`).
+   two directions take 10.1 ms/s, the link's containers 2.4 ms/s. Nothing in that asks for a worker thread.
+   MEASURED WITH FIVE UNDER THRUST AT ONCE (builder 3, 5.3): the writer 5.2 ms/s (0.5 % of a core), the main
+   thread 3.7 % in all. THE WRITER STAYS ON THE MAIN THREAD.
 4. **The link is flushed every 8 ms while anything waits**, not once per control tick (16.1): an input that
    waited a whole control tick on the main thread would lose 33 ms of its lead. A shard still sends one batch
    per pass.
@@ -188,9 +228,9 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 7. **A fault ends the process**: the isolate ending, the lease's token moving, the lease session lost, a writer
    fault. The Postgres-restart path of 15.4 has its parts (`Lease.takeToken(expect)`, `PgStore.resume`, the
    shard's `freeze: recovering` and `thaw`) and no wiring.
-8. **The ground under every pad is held for the shard's life** (`ShardCore.holdPads`): 50 MB of tiles and a
-   20.6 MB collision memo on the three-body library (5.2). The terrain authority is one per isolate over the
-   plain-file tile tree; the shard-wide store in shared memory over packs (10.5) is not built.
+8. (REPLACED BY 3.12: until builder 3 the ground under every pad was held for the shard's life, 50 MB of tiles
+   and a 20.6 MB memo.) The terrain authority is one per isolate over the plain-file tile tree; the shard-wide
+   store in shared memory over packs (10.5) is not built.
 9. **A rehearsal's rule set is a file** (`RULES_FILE`), kept outside the library so that its hash is the client's.
 10. **THE FREEZE LEAVES EVERY ISLAND AT ITS CLOCK** (e38d6840): it is carried out at the END of the pass that
     brought the islands to its up-time, and up-time stands at that value. Before, an island frozen one pass
@@ -198,11 +238,48 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 11. **The acknowledgement of an input is this core's own** (`ToldGate`, in the client's numbers);
     `HostMessages`' `inputAck` is passed over. F8's c85ddf1d (universe-directory-12 item 2) mends the universe's
     own; nothing was switched over.
+12. **THE SHARD'S RESIDENT TERRAIN (builder 3; replaces 3.8).** The authority is made with `preload: []` and
+    `server/shard/ground.ts` holds, under slots of its own (`shard/resident:<body>`, `shard/pad:<site>/<pad>`):
+    EVERY HOME BODY WHILE ANYTHING CAN BE SIMULATED, at its own resident level. Why not less: the simulation asks
+    a home body's surface WITHOUT holding it (`BodyFrames.surfaceFor`: the events of a conic that crosses into
+    its sphere; `FarSet.groundIn`), and `heldSurface` throws on a body that is not loaded; and the level of a
+    home body is what its stable surface IS (clients predict on the same). So the Moon's 65.4 MiB cannot be lazy
+    on a shard without a change of src/sim/island, and no level can be lowered without moving the golden.
+    A SITE'S PADS from the first request that names the site (a spawn, an attach to a craft on one of its pads,
+    a restored row on one) until the shard rests; the request waits, the passes go on. `materialise` THROWS if a
+    craft is ever seated on a site whose ground is not in (a fault that names itself; the restart heals it).
+    THE COLLISION MEMO of every body at 512 tiles (the authority's away capacity; 10.3 MiB for 20.6): a lazily
+    served body's memo is charged to the cap, so its size decides how many bodies fit.
+13. **THE IDLE STATE, WARM (builder 3).** QUIET = no island, no session, nothing waiting, and NO VESSEL ON A
+    CLOCK (`rec.clockId`: a piece in the air outside an island, a passive vessel whose fate a clock paces); after
+    `IDLE_RELEASE_S` of it, and with the directory's earliest timer farther than `IDLE_READY_AHEAD_S`, the shard
+    RESTS: every site's pads and every home body without a site are let go, and the launch bodies are RELEASED
+    AND LOADED AGAIN (0.4 to 0.5 s), because the authority's interface has no call that drops tiles that are
+    only evictable: a lazily served body drops everything with its last slot. A resting shard does not call
+    `runAwaited` (nothing is stepped, no sweep runs: the universe's own sweep runs only after an island's step
+    or at a session's first `take`), passes at the heartbeat (30 s), and WAKES (every home body held again)
+    before a socket's `open` is carried out and the lead before the directory's earliest timer.
+14. **The stack's server processes are built from an export of HEAD** (`deploy/local/headSnapshot.ts`; the
+    lead's order). The bundle's output stays `data/stack/server/main.mjs`.
+15. **Island frames are NOT encoded once, and the measurement does not ask for it** (5.3): the gateway's decode
+    and second encode are at most 8.1 ms/s of the main thread with five pilots (0.008 vCPU of 0.212). Each
+    session's key and delta are its own today (`HostMessages.key(accountId)`: the own slot); encoding once
+    pays when several sessions watch one island, which nothing measured yet.
 
 ## 4. Findings in other packages (requests)
 
-- `docs/requests/universe-directory-14.md` (FILED BY BUILDER 2, to the lead / F8): after a restart nothing holds a
-  flight in progress for its pilot (miss 3). The case: `tests/unit/server/shardCore.test.ts`, `it.fails`.
+- NO REQUEST WAS FILED BY BUILDER 3. Two things for the lead to decide whether they are requests (each needs
+  another package's code; neither blocks): (a) to src/terrain's owner: a call that drops every tile that is
+  only evictable (`trim()`), so that a rest need not release and reload the launch bodies (0.5 s, and it would
+  let a busy shard give back the discs of vessels that left: today the store fills to its cap over a long
+  flight, 235 of 256 MiB at the end of the mission); (b) to island-core: a home body that carries no site held
+  by whoever needs it (as an away body is), which is the only way the Moon's 65.4 MiB leave a busy shard
+  (3.12). (b) changes no height but changes which states wait for a load: the golden flight is the judge.
+- OPEN, ADDRESSED TO THIS PACKAGE, NOT BUILT: `docs/requests/server-persistence-2.md` (F8: the control frame's
+  delivery class) and `docs/requests/server-persistence-3.md` (netcode-client: the gateway says which samples
+  it dropped), both parts of protocol 7 with `server-persistence-1` (section 0).
+- `docs/requests/universe-directory-14.md` (filed by builder 2): MENDED by dc591b42 (F8). The case of
+  `tests/unit/server/shardCore.test.ts` is a plain test now (the `it.fails` marker is gone, f795c9d7).
 - `docs/requests/universe-directory-12.md`: item 1 IN (ce8fdc17: the `it.fails` marker and the rehearsal rule set
   are gone, the slice flies on the default rules); item 2 IN (c85ddf1d; see 3.11); item 3 (the U16 timers after a
   restart) is F8's and presupposes universe-directory-14.
@@ -216,9 +293,9 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 
 | Row | State | What exists, where it ran |
 |---|---|---|
-| Idle, both levels, pinned image | NOT REACHED | The loop sleeps to the directory's earliest timer when nothing flies and nobody is connected, with a heartbeat batch every 5 s; no residency is released, there is no light level, nothing was measured |
-| Cost projection | NOT REACHED | No `usage_hour` writer, no formula. Raw host numbers of one pilot: 5.2 |
-| Rollout during an ascent, a coast, a parked assembly | PARTLY, HOST STACK ONLY, ONE ISOLATE | The slice ON THE DEFAULT RULES: a drain and a restart during an ascent, one craft: same island hash at the durable tick, the live clock where it stood, the island at its clock (3.10), held while the resume window lasts, the client resumed with its last durable input number and every input acknowledged before and after. Not the pinned image, no overlap of two processes (stop, then start), no coast, no assembly (no fixture was built), no connection peak asserted (4 seen), and NOT HELD past the resume window (universe-directory-14) |
+| Idle, both levels, pinned image | WARM: BUILT AND MEASURED ON THE HOST STACK ONLY (5.3). LIGHT: NOT BUILT. NOT THE PINNED IMAGE | `tests/net/server/idle.test.ts`, asserted from the metrics: after the interval (shortened to 20 s by the setting) no island, no session, no tick timer (the isolate's passes are the heartbeat's), one isolate, the launch body's pyramid alone (97.4 MiB of tiles, nothing charged); CPU and working set over the spell; the first Deploy after it. NOT in it: fifteen minutes and the cgroup number, Postgres through an hour of lease writes and three dumps, a fate inside the spell, an expiry due in it (the universe's sweep runs at a session's first `take`: its own test, not repeated here) |
+| Cost projection | NOT REACHED | No `usage_hour` writer, no formula. Host numbers of one and of five pilots and of the idle state: 5.3, with what they say about the two floors |
+| Rollout during an ascent, a coast, a parked assembly | PARTLY, HOST STACK ONLY, ONE ISOLATE | The slice ON THE DEFAULT RULES: a drain and a restart during an ascent, one craft: same island hash at the durable tick, the live clock where it stood, the island at its clock (3.10), held while the resume window lasts, the client resumed with its last durable input number and every input acknowledged before and after. Not the pinned image, no overlap of two processes (stop, then start), no coast, no assembly (no fixture was built), no connection peak asserted (4 seen). Held past the resume window since dc591b42 in the unit case; the stack slice was NOT extended to stay away past the window, and WAS NOT RUN AGAIN by builder 3 after the terrain change (the unit rig's drain and restore are green on it) |
 | Two directory processes overlapping | PARTLY | `store.test.ts`: a second directory stays in standby while the first holds the lock; once the token moves the old writer writes nothing and keeps its batch; one hand-over, not 200 seeded |
 | The stage move | NOT REACHED | No split shape (3.1) |
 | Combined: an isolate killed; the process killed in 200 kill points | NOT REACHED | `POST /ops/fault/exit` and the launcher's `kill` exist; NO kill-point harness, no kill point was run; a dead isolate ends the process (one isolate) |
@@ -227,8 +304,8 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 | Lane equivalence and migration | NOT REACHED | The shard runs `host.runAwaited` at the real-time lane; no trailing-lane executor |
 | Decode sweep; restore from the dump | NOT REACHED | The dump role still has no schema knowledge; `meta.change_seq` is kept (a heartbeat does not move it) |
 | Expiry with an injected wall clock | NOT REACHED | The directory's own timers run in the shard's passes |
-| Memory rows | NOT REACHED (host numbers and a breakdown: 5.2) | |
-| Load, combined; 500 clients, split | NOT REACHED | The main thread's meter exists; one pilot measured |
+| Memory rows | NOT REACHED (host numbers: 5.3) | Windows working set of the game process, five pilots under thrust, both home bodies and two sites resident: 543 MB against the row's 0.75 GB; the tile store's cap honoured (a refusal is the request's answer), idle entries released at rest. No cgroup number, no 50 clients, no worker shard |
+| Load, combined; 500 clients, split | NOT REACHED | Five pilots under thrust at once measured on the host (5.3): 0.21 vCPU, the main thread 3.7 %. No load profile |
 | The operator switch; WIN1252; the name; callsigns | PARTLY | `store.test.ts`: the start check refuses a WIN1252 database; a name outside Windows-1252 and every float read back to the bit. The switch gates the fault command (403 when off; not tested). Callsign uniqueness is `citext` (not tested) |
 | No secret; client bundle; server/ imports nothing of deploy/ | PARTLY | `check-secrets` OK; `tools/dev/boundaries.test.ts` green on HEAD; the bundle boundary not tested by this package |
 
@@ -293,7 +370,118 @@ both scale with the pilots (NOT MEASURED WITH FIVE), above 0.15; the "normal mix
 is what the load profile must show. POSTGRES: unchanged from builder 1 (the universe's state documents are
 rewritten in place about a dozen times a second per burning island; vacuum work on a 0.5 GB database).
 
-## 6. WHAT IS LEFT, in the lead's order of 2026-12-03 (a successor starts at the top)
+### 5.3 Measured by builder 3 (HOST STACK: Windows host Node 24, embedded Postgres 18, combined shape, ONE isolate; the server processes built from the commit named; NEVER a pinned-image or deployed number)
+
+**THE RESIDENT TERRAIN** (the authority's own account, `diagnostics()`, MiB; the baked tiles; cap 256 MiB;
+`out/scratch/server-persistence/terrain-probe.ts` and `tests/unit/server/serverTerrain.test.ts`):
+
+| Item | Before (builder 2) | After |
+|---|---|---|
+| Pyramids of the home bodies | 162.8 for the process's life (Earth 97.4, Moon 65.4) | 162.8 while anything can be simulated; 97.4 at rest (the launch body's alone); 0 before the shard holds anything |
+| The pads' ground | 49.9 for life (25 pads of two sites) | 0 until a site is asked for; 23.2 for `ka-lae` (9 pads), 26.7 for `madrakah` (16 pads); 0 at rest |
+| The collision memo | 20.6, OUTSIDE the cap (a preloaded body's) | 10.3 a body, INSIDE the cap (512 tiles), from the body's first disc; 0 at rest |
+| Inside the cap with one site in use | 212.7 (and 20.6 beside it) | 196.3 |
+| Away bodies that fit (the staged library's 25 away bodies, 16.2 MiB a pyramid, 27 with a lander) | ONE with a lander, the second refused | one site in use: TWO with a lander (the third refused), or three in orbit; both sites in use: one with a lander, or two in orbit; no site in use: three with a lander |
+| What a player is told at the limit | (the island's hold) | the island that needs the body holds and its pilot reads the authority's sentence, e.g. "Terrain memory is full: ceres needs 16.2 MiB more, 250 of 256 MiB are in use (held: earth, moon, ariel, callisto)"; nobody else is held. A SPAWN whose site's pads do not fit is answered with the same sentence (unit case) |
+| Loading, ms | all at the isolate's start (928) | the home bodies at start 916; a site 92 to 139; a rest 392 to 592 (the launch body released and loaded again); the wake after a rest 296 to 380 |
+
+THE MISSION'S FLIGHT THROUGH A SESSION ON THE SERVER'S AUTHORITY IS THE GOLDEN FLIGHT: state hash
+d534fd6218d2189d, 596,915 steps, 43 s of wall clock, with the memo at 512 tiles (and at 1,024 and at 128: the
+memo's size changes no height); a touchdown at a site (the pad) and two in the open (five kilometres from the
+pad; the mission's landing place on the Moon): the collision surface, the stable surface and the normal on a 9 x
+9 grid are the default authority's TO THE BIT, before and after a rest. At the end of the mission the store
+holds 235 MiB of its 256: tiles that were pinned once stay until the cap pushes them out (section 4, (a)).
+
+**FIVE PILOTS** (`five.test.ts`, run of 2026-12-03 05:52Z, commit ab7438ea, the default rules; five accounts on
+`ka-lae/lc-1..lc-4` and `madrakah/lc-1`; `/ops.json` read twice per window; the process's CPU is user + system
+time of every thread):
+
+| What | One pilot under thrust, four on their pads (15 s) | Five under thrust at once (30 s) |
+|---|---|---|
+| vCPU of the game process | 0.075 | **0.212** (the row: 0.15) |
+| The shard's pass: share of a core / median / p99 | 3.8 % / 1.2 ms / 1.8 ms | 10.6 % mean, 16.6 % in the worst second / 3.4 ms / 10.7 ms worst |
+| The main thread's utilisation | 1.7 % | 3.7 % |
+| of it, ms per second: `gate.down.push` / `gate.up` / `writer` / `link.unpack` / `gate.down.decode` / `gate.forward` / `link.pack` | 4.2 / 0.9 / 2.9 / 1.4 / 1.1 / 0.1 / 0.1 | 6.9 / 5.6 / 5.2 / 2.7 / 1.2 / 1.2 / 0.9 (23.7 in the sections) |
+| Transactions; commit p99 | 3.7 a second; 11.6 ms | 3.7 a second; 11.5 ms |
+| Socket bytes to the five clients | 2.1 kB/s | 9.8 kB/s |
+| Working set (Windows) / isolate heap / terrain inside the cap | 508 MB / 67 MB / 224.9 MiB | 543 MB / 79 MB / 224.9 MiB (both home bodies, two sites) |
+| Input samples sent / acknowledged / late | | 2,849 / 2,849 / 0 (1,177 + 4 x 418) |
+
+The empty process stands at 411 MB (both home pyramids, no site); five pilots seated on their pads at 480 MB.
+WHAT DOMINATES AT FIVE: the shard's pass, 0.106 of 0.212; the main thread 0.037 (the gateway's two directions
+14.9 ms/s, which is 3 ms/s a pilot and not builder 2's 10: most of that was fixed cost; the writer 5.2 ms/s);
+about 0.07 is in neither account (the collector's and the pool's threads, the isolate outside its passes, seven
+`/ops.json` readings). Decoding the shard's frames and encoding them again for the session is at most 8.1 ms/s.
+
+**THE IDLE STATE, WARM** (`idle.test.ts`, the stack's `local` rules, `IDLE_RELEASE_S` shortened to 20; runs of
+05:58Z on 0e0fe6e4 and of 06:00Z on afb51f00):
+
+| What | Value |
+|---|---|
+| The shard at rest after the last client left | 121 s (about 100 s until no vessel is on a clock and no timer is near, then the interval) |
+| At rest, from the metrics | no island, no session, `ground.awake` false, no site; the terrain store 97.4 MiB (the launch body's pyramid alone; 196.3 busy), nothing charged; no timer of the directory armed |
+| The isolate's passes / transactions over a 60 s spell | 8 (two heartbeats, the suite's readings) / 2 |
+| CPU over a 60 s spell | no tick of the process's CPU account (its resolution here is 15.6 ms: under 0.0003 vCPU); the main thread 0.02 % |
+| CPU over the ten-minute spell | see the STATE line of the run |
+| Working set (Windows) busy / at rest | 461 / 425 MB (first run), 413 / 442 MB (second): IT DOES NOT FOLLOW THE STORE DOWN. The isolate's heap stands at 70 to 77 MB after the reload (27 to 32 when new) |
+| A busy server's Deploy (request to the island in the client's hands): the first on a site / on a held site | 561, 592 ms / 240, 310 ms |
+| The first Deploy after the spell | see the STATE line of the run |
+
+**WHAT THESE SAY ABOUT THE TWO FLOORS** (list prices of ARCHITECTURE 30: $20 a vCPU-month, $10 a GB-month,
+$0.05 a GB of egress; HOST NUMBERS PUT INTO THE FORMULA, not the projection of the row, which is the pinned
+image's):
+
+| Line | Idle (ceiling U + $5 <= $30) | Five players (ceiling U + $5 <= $50) |
+|---|---|---|
+| `game` memory | 0.43 to 0.44 GB: $4.4 | 0.54 GB with five under thrust: $5.4 |
+| `game` CPU | under 0.0003 vCPU: $0.01 | 0.21 vCPU if five thrust around the clock: $4.2 (one thrusting, four on pads: $1.5; the row's 0.15: $3.0) |
+| Socket egress | none | 9.8 kB/s around the clock is 25.6 GB: $1.3 |
+| Postgres (limit 0.5 GB), shell (limit 0.25 GB), the 5 GB volume | UNMEASURED BY THIS PACKAGE: at their limits $5.0 + $2.5 + $0.75 | the same, and Postgres's CPU under a dozen rewrites a second per burning island UNMEASURED |
+| U, with the unmeasured lines at their limits | about $12.7 | about $19.2 |
+| U + $5 | **about $18 of $30** | **about $24 of $50** |
+
+STILL UNMEASURED, and each can move a line: everything in the pinned image (cgroup `memory.current` with the
+page cache of plain-file tile reads: the pack source of 10.5 is not built; Railway's vCPU against this desktop's
+core); whether Linux gives back what a rest frees; Postgres and the shell at all; the "normal mix" for thirty
+minutes; the documents' egress; `usage_hour`.
+
+## 6. WHAT IS LEFT, in the lead's order to builder 3 (a successor starts at the top)
+
+WHERE BUILDER 3 DEPARTED FROM THE ORDER: (i) and (ii) whole; (iii) measured, and island frames were NOT encoded
+once because the measurement does not ask for it (3.15); (iv) the WARM level only, without the fate and the
+expiry inside the spell, and the isolate's half of it was built together with (ii) because it is one mechanism
+(what is held and when it is let go); (v), (vi), (vii) NOT REACHED: the context went to (ii) to (iv).
+
+0. Whatever of the newest STATE line is red or not run again (the slice after the terrain change, if the STATE
+   line says so).
+1. (v) THE KILL-POINT HARNESS on the host stack: 0 of the row's 200 points were flown. The operator's exit
+   command (`POST /ops/fault/exit`) and the launcher's `kill` exist; `tests/net/server/script.ts` has the
+   recorder for the ascent's first seconds and a player per client. Seeded points during an ascent, a
+   reservation and a claim commit, resumable by seed range; each island back at its own durable tick with at
+   most 250 ms re-run, two-owner transitions whole or absent, the flight held for its client (now also past the
+   resume window: make the client stay away 45 s once). Each point costs about 40 s (the resume window).
+   Then the coast and the parked three-craft assembly as fixtures of the rollout row (item 5 of 6.1).
+2. (vi) PROTOCOL 7, ONE STEP, THREE REQUESTS (section 0): `resync` (server-persistence-1), the control frame's
+   delivery class (server-persistence-2: `ServerSession.queue`, `supersedeKey`, `obsoletedKeys`,
+   `budgetClassOf`, the words of `IslandDeltaMessage` and `DeltaVessel.pose`), the gateway's word about a dropped
+   sample (server-persistence-3: netcode-client's `tests/unit/client/lostLever.test.ts` holds an `it.fails` for
+   it). Announce the shapes in section 0 BEFORE the commit; transcripts, tests/unit/net and the round-trip suite
+   in the same commit. Then the account's downstream bucket across reconnects with its reconnect-storm test.
+3. (iv), THE REST OF THE IDLE STATE: THE LIGHT LEVEL (what it needs: the process ends the isolate after a rest
+   whose last batch is durable, keeps the lease and the directory's earliest timer itself, starts an isolate
+   from `store.read()` for the first socket or the timer, keeps the gateway and its sockets across it, AND a
+   way to restore a universe that was never down without `Universe.restarted`'s resume window: a question for
+   F8 before any code); a fate inside the spell flown on time (the wake the lead before the directory's
+   earliest timer is built and has only its unit case); the one real ten-minute number is in 5.3; a collection
+   of the isolate's heap at rest (70 MB stand after the reload where 30 are used).
+4. (vii) The trailing-lane executor with lane equivalence, the decode sweep at start, the dump's content and
+   its restore.
+5. THE 0.15 vCPU ROW: half of 0.21 is the shard's pass (2.1 % of a core per thrusting pilot: the island's four
+   steps, the key or delta of its session, the journal). Measure the "normal mix" before anything is tuned; the
+   per-pass share of `HostMessages` (keys, deltas, slow frames) against the island's steps is not broken down.
+6. The slice's own copy of the script's recorder (tests/net/server/slice.test.ts) wants to use `script.ts`.
+
+### 6.1 Builder 2's list (kept for its detail; superseded where 6 says so)
 
 WHERE BUILDER 2 DEPARTED FROM THE ORDER: (i) whole; (ii) without the coast and the assembly fixtures and without
 the flight to orbit (left to the joint gate, as ordered, because `NetSession` does not fly a whole flight yet);
@@ -337,6 +525,16 @@ before (iii) to (v) because it needs no stack and decides the $50 floor; (iii), 
 ## 7. Known limits (beyond what is left)
 
 - One isolate; one terrain authority per isolate over plain files; the tile-store cap is the provider's cache size.
+- A site's pads, once held, stay held until the shard rests (not released ten minutes after the site's last
+  craft left); both sites of the library in use are 49.9 MiB.
+- The collision memo of a home body is 512 tiles on a shard: more than three touchdowns warming at once on one
+  body (155 tiles each at the finest tile) evict one another's vertices and evaluate them again (CPU, never a
+  different height). Not measured under such a load.
+- The rest releases and reloads the launch bodies (0.4 to 0.6 s in which the isolate does nothing else; nothing
+  flies then). A socket that arrives in that half second waits for it and for the wake.
+- QUIET looks at every vessel row once per idle pass (`rec.clockId`): a walk of the directory's rows every
+  heartbeat while nothing flies and the shard is still awake; nothing while it rests.
+- `IDLE_LEVEL=light` is read and ignored (miss 3). The metrics of the shard are a sample a second.
 - The link's handle table is never renewed (4 million strings is its end; an isolate restart renews it).
 - `AccountLimits` are per account across sockets; the downstream budget is per socket (item 2 above).
 - The socket bytes are recorded on the egress meter's route `sockets` without a budget of their own.
