@@ -183,10 +183,14 @@ describe('the vertical slice: combined shape, host stack', () => {
       sent++;
     };
     /** EVERY INPUT SAMPLE THE CLIENT SENT IS ACKNOWLEDGED (applied as stamped, or late with its tick), within the batch interval and a little. */
+    /** Samples that were on their way when the process stopped (sent, never held by the server): sent again after the resume under new numbers. */
+    let lostInFlight = 0;
+    /** The script entry of each lever sample, by the client's number of it. */
+    const entryOf = new Map<number, number>();
     const allAcknowledged = async (when: string): Promise<void> => {
-      await until(`every input acknowledged ${when} (${client.ackedInputs} of ${sentInputs})`, () => client.ackedInputs >= sentInputs, 3_000, 20).catch(() => undefined);
+      await until(`every input acknowledged ${when} (${client.ackedInputs} of ${sentInputs})`, () => client.ackedInputs + lostInFlight >= sentInputs, 3_000, 20).catch(() => undefined);
       const o = await ops();
-      expect({ acked: client.ackedInputs, gateway: o.gateway?.inputs, shard: o.shard?.inputs }, `the acknowledgements ${when}`).toMatchObject({ acked: sentInputs });
+      expect(client.ackedInputs + lostInFlight, `the acknowledgements ${when}: ${JSON.stringify({ acked: client.ackedInputs, lostInFlight, sentInputs, gateway: o.gateway?.inputs, shard: o.shard?.inputs })}`).toBeGreaterThanOrEqual(sentInputs);
     };
     const play = (untilOffset: number): boolean => {
       const now = client.online ? client.tickNow() : null;
@@ -195,6 +199,7 @@ describe('the vertical slice: combined shape, host stack', () => {
         const e = reference.script[next++]!;
         if (e.input.kind === 'controls') lastControls = e;
         send(e, startTick + e.offset);
+        if (e.input.kind === 'controls') entryOf.set(sentInputs, next - 1);
       }
       return next >= reference.script.length || reference.script[next]!.offset > untilOffset;
     };
@@ -206,12 +211,18 @@ describe('the vertical slice: combined shape, host stack', () => {
     /** The game process is stopped by the drain and started again; what must hold of it holds. */
     const restart = async (label: string): Promise<Record<string, unknown>> => {
       await allAcknowledged(`before the restart ${label}`);
-      const inputsBefore = sentInputs;
+      // THE PLAYER PLAYS ON UNTIL THE PROCESS IS GONE, with no bound but its lead: until builder 9 it stopped at the
+      // offset it had flown to while the island flew on to the drain's tick (0.13 s in the run of 2026-12-03
+      // 17:09Z), and the samples of that while were sent after the restart, 3 to 19 ticks late. A replay cannot
+      // correct: THE ISLAND'S LEVER QUEUE IS KEPT `LEAD_TICKS` DEEP TO THE TICK IT IS FROZEN AT, so the restored
+      // island holds its levers for that long after it moves again.
+      const keep = setInterval(() => void play(Number.MAX_SAFE_INTEGER), 4);
       const before = await ops();
       const tStop = performance.now();
       // The client's network is down from here: it cannot resume before it is let.
       client.blocked = true;
-      const stopped = await control('stop', 'game');
+      const stopped = await control('stop', 'game').finally(() => clearInterval(keep));
+      const inputsBefore = sentInputs;
       const drain = lastLogged('drain-frozen') as { freezeMs: number; flushMs: number; liveTick: number; islands: { id: string; tick: number; hash: string }[] };
       const started = await control('start', 'game');
       await until('the new game process active', async () => (await ops()).state === 'active', 60_000, 100);
@@ -238,22 +249,21 @@ describe('the vertical slice: combined shape, host stack', () => {
       await client.untilOnline(30_000);
       const resumeMs = performance.now() - tBack;
       const resumed = client.of('welcome').at(-1)!;
-      // THE PILOT'S LAST DURABLE INPUT ACROSS THE RESTART, in the client's own number: every sample sent before the
-      // drain was acknowledged, so it is the last one's (the samples are numbered from 1).
-      expect(resumed.resumed).toMatchObject({ vesselId, lastInputSeq: inputsBefore });
-      await until('the pilot connected again in the universe', async () => mine(await ops()).pilots[0]!.connected, 5_000, 100);
-      // The levers are where the client left them: it states them again, as a seat does when its link is back. THE
-      // SAMPLE THAT IS IN FORCE AT THE CLIENT'S TICK, not the last one sent (which was stamped up to LEAD_TICKS
-      // ahead): a replay cannot correct, so it must not move a lever off the script either.
-      {
-        const now = client.tickNow()!;
-        let inForce: ScriptEntry | null = null;
-        for (let k = 0; k < next; k++) {
-          const e = reference.script[k]!;
-          if (e.input.kind === 'controls' && startTick + e.offset <= now) inForce = e;
-        }
-        if (inForce ?? lastControls) send((inForce ?? lastControls)!, now);
+      // THE PILOT'S LAST DURABLE INPUT ACROSS THE RESTART, in the client's own number (the samples are numbered from
+      // 1): the last one the server held when it froze. The player sent until the socket went, so a few of the
+      // newest may have been on their way: those are sent again from the script, with their stamps (THE PLAYER
+      // GOES BACK TO THE ENTRY AFTER THE LAST DURABLE SAMPLE). Nothing else is restated: the restored island holds
+      // its queue.
+      expect(resumed.resumed).toMatchObject({ vesselId });
+      const durable = resumed.resumed!.lastInputSeq;
+      expect(durable, 'the last durable input is one the client sent').toBeLessThanOrEqual(inputsBefore);
+      expect(inputsBefore - durable, 'samples on their way when the process stopped').toBeLessThanOrEqual(8);
+      if (durable < inputsBefore) {
+        lostInFlight += inputsBefore - durable;
+        next = entryOf.get(durable + 1)!;
       }
+      void lastControls;
+      await until('the pilot connected again in the universe', async () => mine(await ops()).pilots[0]!.connected, 5_000, 100);
       return { label, stopMs: stopped.ms, startMs: started.ms, downMs, freezeMs: drain.freezeMs, flushMs: drain.flushMs, restoreMs: after.ready!.restoreMs, outageMs: after.ready!.outageMs, resumeMs, islandTick: held.tick, islandHash: held.hash, connectionsAfter: after.connections };
     };
 
