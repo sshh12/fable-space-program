@@ -7,19 +7,30 @@
  * tangent space with +Y up in v, ORM maps are R = ambient occlusion, G = roughness factor, B = metallic
  * factor (both factors multiply the material's values, so they stay at or below 1).
  * The tile sizes in metres must match `tile` in src/render/vehicle/materials.ts.
+ *
+ * Beside every map goes its REDUCED COPY, coarse/<name>.png (a quarter of the side, from the same pixels:
+ * ./coarse.ts), which a page shows first. `--coarse` bakes nothing and writes only the reduced copies of
+ * every library texture, the decal atlas's included, from the baked files as they are:
+ *
+ *   node tools/dev/heavy.mjs --class=bake -- npx tsx tools/vehicle/bake-textures.ts --coarse
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { libraryFile, writeAllCoarse, writeCoarse } from './coarse';
 import { Field, Image, cavity, clamp, fbm, hash, mix, mod, normalMap, ridged, smooth, srgb, vnoise, worley } from './texlib';
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'assets', 'vehicle');
-const only = new Set(process.argv.slice(2));
+const coarseOnly = process.argv.includes('--coarse');
+const only = new Set(process.argv.slice(2).filter((a) => a !== '--coarse'));
 let totalBytes = 0;
+let coarseBytes = 0;
 
 function save(name: string, img: Image): void {
   const bytes = img.save(path.join(outDir, `${name}.png`));
   totalBytes += bytes;
-  console.log(`${name}.png  ${img.w}x${img.h}  ${(bytes / 1024).toFixed(0)} KiB`);
+  const small = writeCoarse(libraryFile(name), img);
+  coarseBytes += small.bytes;
+  console.log(`${name}.png  ${img.w}x${img.h}  ${(bytes / 1024).toFixed(0)} KiB;  coarse/${name}.png  ${small.width}x${small.height}  ${(small.bytes / 1024).toFixed(0)} KiB`);
 }
 
 const orm = (w: number, h: number, f: (u: number, v: number, x: number, y: number) => [number, number, number]): Image => Image.from(w, h, f);
@@ -1118,8 +1129,13 @@ const recipes: Record<string, () => void> = {
 };
 
 const t0 = Date.now();
-for (const [name, bake] of Object.entries(recipes)) {
-  if (only.size > 0 && !only.has(name)) continue;
-  bake();
+if (coarseOnly) {
+  const done = writeAllCoarse((line) => console.log(line));
+  console.log(`${done.files} reduced copies, ${(done.coarseBytes / 1e6).toFixed(2)} MB for the maps' ${(done.fullBytes / 1e6).toFixed(2)} MB, into ${path.join(outDir, 'coarse')} in ${((Date.now() - t0) / 1000).toFixed(1)} s; nothing was baked`);
+} else {
+  for (const [name, bake] of Object.entries(recipes)) {
+    if (only.size > 0 && !only.has(name)) continue;
+    bake();
+  }
+  console.log(`baked ${(totalBytes / 1048576).toFixed(1)} MiB into ${outDir} in ${((Date.now() - t0) / 1000).toFixed(1)} s, and ${(coarseBytes / 1048576).toFixed(1)} MiB of reduced copies into ${path.join(outDir, 'coarse')}`);
 }
-console.log(`baked ${(totalBytes / 1048576).toFixed(1)} MiB into ${outDir} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);

@@ -32,7 +32,7 @@
 import { firstPresentableVehicleId } from '@/core/access/presentable';
 import type { RenderFeature } from '@/core/contracts/render';
 import { homeBodyId } from '@/core/defs/home';
-import { boxMesh, type MeshBatch, type ModelHandle, coreOf } from '@/render/core';
+import { boxMesh, type MeshBatch, type ModelHandle, type TextureUploadStats, coreOf } from '@/render/core';
 import { createLabApp, createLabPlanetFeature, type LabApp } from '@/render/core/lab';
 import { createSiteFeature, createVesselVisualFeature, materialDef, type SiteFeature, type VesselVisualFeature } from '@/render/vehicle';
 import type { FakeScene } from '@/core/fakes/fakeSim';
@@ -140,6 +140,8 @@ export interface VehicleLab {
   setSun(sun: SunSpec | null): void;
   /** Camera and look-at point in the frame of the active vessel, or of the vessel matching `focus` (nose up). */
   setView(eye: [number, number, number], at: [number, number, number], focus?: string | null): void;
+  /** The mesh store's texture loads (pending, total, unseen) and its uploads so far (pieces, images, ms). */
+  textures(): { loads: { pending: number; total: number; unseen: number }; uploads: TextureUploadStats };
 }
 
 declare global {
@@ -249,6 +251,10 @@ async function boot(): Promise<void> {
       eye = e;
       at = a;
       focus = f;
+    },
+    textures: () => {
+      const meshes = coreOf(app.renderer.context).meshes;
+      return { loads: meshes.loads(), uploads: meshes.textureUploads() };
     },
   };
   window.__veh = lab;

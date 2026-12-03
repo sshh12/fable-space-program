@@ -2,8 +2,14 @@
  * Material textures: webp/png URLs and procedural textures registered by id, uploaded with full mip chains.
  * A material holds a TextureRef; until an image has loaded the ref points at a neutral 1x1 texture and its
  * `version` changes when the real one arrives (the mesh system then rebuilds the material bind group).
+ *
+ * A URL that has a REDUCED COPY registered (`registerCoarse`: a smaller file made from the same bake) is shown
+ * in two steps: the reduced copy first, the full map in its place when it is in (`version` changes at each).
+ * The order on the link, the decoding and the spreading of the uploads over the frames are textureLoads.ts;
+ * `upload()` is the renderer's call, once per frame. Nothing is written to the GPU between frames.
  */
 import { createSolidTexture, createTextureChecked, mipCount, MipGenerator } from '../util/gpu';
+import { TextureLoads, type TextureUploadStats } from './textureLoads';
 
 export interface ProceduralTexture {
   width: number;
@@ -22,10 +28,11 @@ export type TextureRole = 'baseColor' | 'normal' | 'orm' | 'emissive';
 export class TextureManager {
   private readonly procedural = new Map<string, ProceduralTexture>();
   private readonly cache = new Map<string, TextureRef>();
+  /** The reduced copy of a texture, by the id or URL materials name it with. */
+  private readonly coarse = new Map<string, string>();
   private readonly defaults: Record<TextureRole, GPUTextureView>;
   private readonly mips: MipGenerator;
-  private pending = 0;
-  private started = 0;
+  private readonly loads: TextureLoads<Blob, ImageBitmap, GPUTexture>;
 
   constructor(
     private readonly device: GPUDevice,
@@ -41,6 +48,30 @@ export class TextureManager {
       orm: createSolidTexture(device, 'mesh.orm', 'rgba8unorm', [1, 1, 1, 1]).createView(),
       emissive: createSolidTexture(device, 'mesh.emissiveWhite', 'rgba8unorm-srgb', [1, 1, 1, 1]).createView(),
     };
+    this.loads = new TextureLoads<Blob, ImageBitmap, GPUTexture>(
+      {
+        fetch: async (url) => {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.blob();
+        },
+        decode: async (blob) => {
+          const image = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+          return { image, width: image.width, height: image.height };
+        },
+        create: (url, width, height, srgb) => this.create(url, width, height, srgb),
+        write: (texture, image, width, row, rows) => {
+          device.queue.copyExternalImageToTexture({ source: image, origin: [0, row] }, { texture, origin: [0, row], premultipliedAlpha: false }, [width, rows]);
+        },
+        complete: (texture, image) => {
+          image.close();
+          this.mips.generate(texture);
+        },
+        destroy: (texture) => texture.destroy(),
+        now: () => performance.now(),
+      },
+      reportError,
+    );
   }
 
   /** Register (or replace) a procedural texture; materials refer to it by `id` in PbrMaterialDef.textures. */
@@ -54,13 +85,41 @@ export class TextureManager {
     }
   }
 
+  /**
+   * Declare the reduced copy of a texture: `idOrUrl` as materials name it, `coarse` the smaller file (absolute,
+   * or relative to the assets base). A texture resolved after this is shown from the reduced copy first.
+   */
+  registerCoarse(idOrUrl: string, coarse: string): void {
+    this.coarse.set(idOrUrl, coarse);
+  }
+
+  /** Textures asked for whose full map is not yet shown. */
   pendingLoads(): number {
-    return this.pending;
+    return this.loads.pending();
   }
 
   /** Texture loads started so far (those still outstanding are `pendingLoads`). */
   startedLoads(): number {
-    return this.started;
+    return this.loads.started();
+  }
+
+  /** Textures asked for of which nothing is on screen yet (neither the reduced copy nor the full map). */
+  unseenLoads(): number {
+    return this.loads.unseen();
+  }
+
+  /** Once per frame (the renderer): write decoded images into their textures, in pieces, within the budget. */
+  uploadFrame(): void {
+    this.loads.upload();
+  }
+
+  /** Upload time per frame, ms: pieces after the frame's first are written only inside it. */
+  setUploadBudget(ms: number): void {
+    this.loads.setBudget(ms);
+  }
+
+  uploadStats(): TextureUploadStats {
+    return { ...this.loads.stats };
   }
 
   /** Resolve a material texture: a registered procedural id, else a URL (absolute, or relative to the assets base). */
@@ -78,21 +137,16 @@ export class TextureManager {
       ref.version++;
       return ref;
     }
-    const url = /^(https?:)?\/|^data:|^blob:/.test(idOrUrl) ? idOrUrl : `${this.assetsUrl}/${idOrUrl}`;
-    this.pending++;
-    this.started++;
-    this.load(url, srgb).then(
-      (tex) => {
-        ref.view = tex.createView();
-        ref.version++;
-        this.pending--;
-      },
-      (e: unknown) => {
-        this.pending--;
-        this.reportError(`texture ${url}: ${e instanceof Error ? e.message : String(e)}`);
-      },
-    );
+    const coarse = this.coarse.get(idOrUrl);
+    this.loads.request(this.urlOf(idOrUrl), coarse === undefined ? null : this.urlOf(coarse), srgb, (texture) => {
+      ref.view = texture.createView();
+      ref.version++;
+    });
     return ref;
+  }
+
+  private urlOf(idOrUrl: string): string {
+    return /^(https?:)?\/|^data:|^blob:/.test(idOrUrl) ? idOrUrl : `${this.assetsUrl}/${idOrUrl}`;
   }
 
   private create(label: string, width: number, height: number, srgb: boolean): GPUTexture {
@@ -112,17 +166,6 @@ export class TextureManager {
   private upload(label: string, t: ProceduralTexture, srgb: boolean): GPUTexture {
     const tex = this.create(label, t.width, t.height, srgb);
     this.device.queue.writeTexture({ texture: tex }, t.data, { bytesPerRow: t.width * 4 }, [t.width, t.height]);
-    this.mips.generate(tex);
-    return tex;
-  }
-
-  private async load(url: string, srgb: boolean): Promise<GPUTexture> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const bitmap = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-    const tex = this.create(url, bitmap.width, bitmap.height, srgb);
-    this.device.queue.copyExternalImageToTexture({ source: bitmap }, { texture: tex, premultipliedAlpha: false }, [bitmap.width, bitmap.height]);
-    bitmap.close();
     this.mips.generate(tex);
     return tex;
   }

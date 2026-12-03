@@ -231,3 +231,45 @@ export function materialTextureFiles(): string[] {
   }
   return [...out].sort();
 }
+
+/**
+ * The reduced copy of every library texture (request vehicle-pad-14): the same map with a quarter of the side,
+ * each texel the mean of 4 x 4 of the full map's, written beside it by the bakes (tools/vehicle/coarse.ts). A
+ * craft or a pad that enters the scene is drawn from the reduced copies first and the full maps replace them
+ * in place.
+ */
+export const COARSE_TEXTURE_DIVISOR = 4;
+
+/** The reduced copy of a library texture file (relative to the assets base URL, like the file). */
+export function coarseTextureFile(file: string): string {
+  const at = file.lastIndexOf('/');
+  return `${file.slice(0, at)}/coarse${file.slice(at)}`;
+}
+
+/**
+ * Which library textures hold colour (sampled as sRGB: base colour and emissive maps) and which hold numbers
+ * (normals, ORM): a reduced copy averages colour in linear light, as the mip chain of the full map does.
+ */
+export function materialTextureColour(): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  for (const id of MATERIAL_IDS) {
+    const t = materialDef(id).textures;
+    if (!t) continue;
+    for (const [role, f] of Object.entries(t)) {
+      if (!f) continue;
+      const colour = role === 'baseColor' || role === 'emissive';
+      const known = out.get(f);
+      if (known !== undefined && known !== colour) throw new Error(`vehicle materials: "${f}" is used both as a colour map and as a data map`);
+      out.set(f, colour);
+    }
+  }
+  return out;
+}
+
+/**
+ * Tell the mesh store the reduced copy of every library texture (once per feature that draws library
+ * materials; the store keeps one entry a file).
+ */
+export function registerCoarseTextures(meshes: { registerCoarseTexture(idOrUrl: string, coarse: string): void }): void {
+  for (const f of materialTextureFiles()) meshes.registerCoarseTexture(f, coarseTextureFile(f));
+}

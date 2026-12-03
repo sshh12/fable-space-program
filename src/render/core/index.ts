@@ -48,6 +48,7 @@ export {
   type ParentPose,
 } from './mesh/meshSystem';
 export type { ProceduralTexture } from './mesh/textures';
+export type { TextureUploadStats } from './mesh/textureLoads';
 export { boxMesh, cylinderMesh, planeMesh, sphereMesh, triangleCount } from './mesh/primitives';
 export { CASCADE_RADII, MAX_CASCADES } from './shadows/cascadeMath';
 export { EV_DARK_FLOOR, EV_MAX, EV_MIN, EXPOSURE_K, MID_GREY, exposureFromEv100, exposureHintOf, ev100ForMidGrey, followExposureHint, sunny16Ev } from './post/exposure';

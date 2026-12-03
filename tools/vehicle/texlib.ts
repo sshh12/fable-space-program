@@ -182,6 +182,16 @@ export class Image {
     return this;
   }
   withAlpha = false;
+  /** A baked map as it is on disk (8 bits a channel; with alpha when the file has it). */
+  static read(file: string): Image {
+    const bytes = fs.readFileSync(file);
+    const png = PNG.sync.read(bytes);
+    const img = new Image(png.width, png.height);
+    img.data.set(png.data);
+    // IHDR's colour type: 4 and 6 carry alpha.
+    img.withAlpha = bytes[25] === 6 || bytes[25] === 4;
+    return img;
+  }
   save(file: string): number {
     const colorType = this.withAlpha ? 6 : 2;
     const png = new PNG({ width: this.w, height: this.h, colorType, inputColorType: 6, inputHasAlpha: true });
@@ -211,6 +221,49 @@ export function normalMap(height: Field, metresPerTile: number, gain = 1): Image
 
 /** sRGB encode a linear value 0..1. */
 export const srgb = (x: number): number => (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055);
+
+/** sRGB decode a stored value 0..1. */
+export const linear = (x: number): number => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
+
+/**
+ * The reduced copy of a map: each texel the mean of `divisor` x `divisor` texels of `img` (a box filter; the
+ * sides must divide). `colour`: the map is stored sRGB (albedo, glow, markings) and its red, green and blue are
+ * averaged in linear light, as the mip chain of the full map is; alpha and data maps (normals, ORM) are
+ * averaged as stored.
+ */
+export function reduced(img: Image, divisor: number, colour: boolean): Image {
+  if (img.w % divisor !== 0 || img.h % divisor !== 0) throw new Error(`reduced: ${img.w} x ${img.h} does not divide by ${divisor}`);
+  const w = img.w / divisor;
+  const h = img.h / divisor;
+  const out = new Image(w, h);
+  out.withAlpha = img.withAlpha;
+  const toLinear = new Float64Array(256);
+  for (let i = 0; i < 256; i++) toLinear[i] = colour ? linear(i / 255) : i / 255;
+  const n = divisor * divisor;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      for (let j = 0; j < divisor; j++) {
+        let i = ((y * divisor + j) * img.w + x * divisor) * 4;
+        for (let k = 0; k < divisor; k++, i += 4) {
+          r += toLinear[img.data[i]!]!;
+          g += toLinear[img.data[i + 1]!]!;
+          b += toLinear[img.data[i + 2]!]!;
+          a += img.data[i + 3]!;
+        }
+      }
+      const o = (y * w + x) * 4;
+      out.data[o] = Math.round(clamp(colour ? srgb(r / n) : r / n) * 255);
+      out.data[o + 1] = Math.round(clamp(colour ? srgb(g / n) : g / n) * 255);
+      out.data[o + 2] = Math.round(clamp(colour ? srgb(b / n) : b / n) * 255);
+      out.data[o + 3] = Math.round(a / n);
+    }
+  }
+  return out;
+}
 
 /** Cheap ambient occlusion from a height field: how far a texel sits below its blurred surroundings. */
 export function cavity(height: Field, radius: number, strength: number): Field {

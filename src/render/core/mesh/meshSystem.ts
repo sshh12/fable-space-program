@@ -12,6 +12,7 @@ import { mat3, quat, v3, type Mat4, type Quat, type Vec3, type Vec3Tuple } from 
 import { frustumTangents, lensShiftOf } from '../frame/math';
 import type { CoreShaderLibrary, Tracked } from '../shaders/library';
 import { createBufferChecked, f32ToF16 } from '../util/gpu';
+import type { TextureUploadStats } from './textureLoads';
 import type { ProceduralTexture, TextureManager, TextureRef } from './textures';
 
 export const INSTANCE_FLOATS = 32;
@@ -369,6 +370,12 @@ export interface ModelHandle {
   readonly boundsRadius: number;
   /** Triangles per LOD. */
   readonly triangles: readonly number[];
+  /**
+   * Ask for the textures of the model's materials now. A model's textures are NOT asked for when it is created:
+   * they are asked for when the model is first added to a batch (it is in the scene), or here, by a feature
+   * that knows the model is about to be shown (a part's models that only some poses draw). Asked once.
+   */
+  requestTextures(): void;
   destroy(): void;
 }
 
@@ -399,10 +406,29 @@ export interface MeshSystem {
   createBatch(label: string): MeshBatch;
   /** Draw every live batch's casters into a spot-light shadow map (the core's own pass; request vehicle-pad-2). */
   drawSpotShadows(pass: GPURenderPassEncoder, viewProj: Mat4, frameIndex: number): void;
-  /** True when no texture is still loading. */
+  /**
+   * Declare the reduced copy of a texture (a smaller file made from the same bake): `idOrUrl` as
+   * PbrMaterialDef.textures names the map, `coarse` the reduced file. A texture asked for after this is shown
+   * from its reduced copy first and replaced in place when the full map is in (request vehicle-pad-14).
+   */
+  registerCoarseTexture(idOrUrl: string, coarse: string): void;
+  /**
+   * True when no texture that was asked for is still on its way: the textures of every model that has been in
+   * a batch (or was asked for with `requestTextures`) are their FULL maps. A reduced copy on screen is not idle.
+   */
   isIdle(): boolean;
-  /** Texture loads started so far and still outstanding, for a progress display (request app-integration-11). */
-  loads(): { pending: number; total: number };
+  /**
+   * Texture loads started so far and still outstanding, for a progress display (request app-integration-11);
+   * `unseen`: of the outstanding ones, those of which nothing is on screen yet (no reduced copy either).
+   */
+  loads(): { pending: number; total: number; unseen: number };
+  /**
+   * Textures are written to the GPU in the renderer's frames, in pieces: one piece in a frame, and more only
+   * inside this many milliseconds (default 1). A page that nobody watches frames of may raise it.
+   */
+  setTextureUploadBudget(ms: number): void;
+  /** Pieces and images written so far, the upload time of the last frame that wrote and of the longest one (ms). */
+  textureUploads(): TextureUploadStats;
   /** The system's tracked pipelines (G-buffer both cull modes, shadow, cut-out shadow), for `shaders.warm`. */
   pipelines(): Tracked<unknown>[];
 }
@@ -410,7 +436,8 @@ export interface MeshSystem {
 interface GpuMaterial {
   def: PbrMaterialDef;
   buffer: GPUBuffer;
-  refs: TextureRef[];
+  /** The material's four textures; null until they are asked for (`ModelHandle.requestTextures`). */
+  refs: TextureRef[] | null;
   versions: number;
   bindGroup: GPUBindGroup | null;
 }
@@ -429,6 +456,8 @@ interface ModelImpl extends ModelHandle {
   cutout: boolean;
   lodPixels: readonly number[];
   uid: number;
+  /** The materials' textures have been asked for. */
+  texturesAsked: boolean;
 }
 
 /** CIE 1931 colour matching functions, Wyman-Sloan-Shirley multi-lobe fit (wavelength in nm). */
@@ -598,15 +627,21 @@ export function createMeshSystem(args: {
     return b;
   };
 
+  const textureRefs = (m: GpuMaterial): TextureRef[] => {
+    const t = m.def.textures ?? {};
+    return (m.refs ??= [textures.resolve(t.baseColor, 'baseColor'), textures.resolve(t.normal, 'normal'), textures.resolve(t.orm, 'orm'), textures.resolve(t.emissive, 'emissive')]);
+  };
+
   const materialBindGroup = (m: GpuMaterial): GPUBindGroup => {
+    const refs = textureRefs(m);
     let v = 0;
-    for (const r of m.refs) v += r.version;
+    for (const r of refs) v += r.version;
     if (!m.bindGroup || v !== m.versions) {
       m.versions = v;
       m.bindGroup = device.createBindGroup({
         label: `mesh.material.${m.def.name}`,
         layout: materialLayout,
-        entries: [{ binding: 0, resource: { buffer: m.buffer } }, ...m.refs.map((r, i) => ({ binding: i + 1, resource: r.view }))],
+        entries: [{ binding: 0, resource: { buffer: m.buffer } }, ...refs.map((r, i) => ({ binding: i + 1, resource: r.view }))],
       });
     }
     return m.bindGroup;
@@ -620,8 +655,11 @@ export function createMeshSystem(args: {
       for (const b of batches) b.drawSpotShadow(pass, viewProj, frameIndex);
     },
     registerProceduralTexture: (id, texture) => textures.registerProcedural(id, texture),
+    registerCoarseTexture: (idOrUrl, coarse) => textures.registerCoarse(idOrUrl, coarse),
     isIdle: () => textures.pendingLoads() === 0,
-    loads: () => ({ pending: textures.pendingLoads(), total: textures.startedLoads() }),
+    loads: () => ({ pending: textures.pendingLoads(), total: textures.startedLoads(), unseen: textures.unseenLoads() }),
+    setTextureUploadBudget: (ms) => textures.setUploadBudget(ms),
+    textureUploads: () => textures.uploadStats(),
     pipelines: () => [gbufferPipelines, shadowPipeline, shadowCutoutPipeline],
 
     createModel(data, options = {}) {
@@ -654,14 +692,8 @@ export function createMeshSystem(args: {
         u.set([Math.max(def.alphaCutoff ?? 0, 0), 0, 0, 0], 16);
         const buffer = device.createBuffer({ label: `mesh.material.${def.name}`, size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         device.queue.writeBuffer(buffer, 0, u);
-        const t = def.textures ?? {};
-        return {
-          def,
-          buffer,
-          refs: [textures.resolve(t.baseColor, 'baseColor'), textures.resolve(t.normal, 'normal'), textures.resolve(t.orm, 'orm'), textures.resolve(t.emissive, 'emissive')],
-          versions: -1,
-          bindGroup: null,
-        };
+        // The textures are asked for when the model is first in a batch, or by `requestTextures`.
+        return { def, buffer, refs: null, versions: -1, bindGroup: null };
       });
       const b = data.lods[0]!.bounds;
       const center: Vec3Tuple = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
@@ -676,6 +708,12 @@ export function createMeshSystem(args: {
         materials,
         cutout: materials.some((m) => (m.def.alphaCutoff ?? 0) > 0),
         lodPixels: options.lodPixels ?? DEFAULT_LOD_PIXELS,
+        texturesAsked: false,
+        requestTextures() {
+          if (model.texturesAsked) return;
+          model.texturesAsked = true;
+          for (const m of materials) textureRefs(m);
+        },
         destroy() {
           for (const l of lods) {
             for (const buf of l.buffers) buf.destroy();
@@ -769,6 +807,8 @@ export function createMeshSystem(args: {
         add(handle, inst) {
           if (!frame) throw new Error(`mesh batch ${label}: add() before begin()`);
           const model = handle as ModelImpl;
+          // In the scene from now on: its textures are asked for (once).
+          if (!model.texturesAsked) model.requestTextures();
           const s = inst.scale ?? 1;
           const sx = typeof s === 'number' ? s : s[0];
           const sy = typeof s === 'number' ? s : s[1];

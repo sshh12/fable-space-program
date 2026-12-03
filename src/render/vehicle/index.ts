@@ -12,5 +12,5 @@ export { generatePart, generatorIds, hasGenerator, registerGenerator, NEUTRAL_AN
 export type { GenContext, PartAnim, PartGenerator, PartLight, PartModel, PartVisual, PoseInput, PoseOpts, PoseSink } from './parts';
 export { legPose, type LegPose } from './parts/lander';
 export { shieldGlowLuminance } from './parts/capsule';
-export { MATERIAL_IDS, materialDef, materialTextureFiles, type MatId } from './materials';
+export { COARSE_TEXTURE_DIVISOR, MATERIAL_IDS, coarseTextureFile, materialDef, materialTextureFiles, type MatId } from './materials';
 export { DECAL_SECTION, createDecalSheet, decalSheetOf, layoutDecals, type DecalSheet, type DecalSheetDef, type DecalSpec } from './decals';

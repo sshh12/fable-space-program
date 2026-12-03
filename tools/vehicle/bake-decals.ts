@@ -18,6 +18,7 @@ import { chromium } from '@playwright/test';
 import { fsDefSource } from '../../src/core/defs/fsSource';
 import { loadDefs } from '../../src/core/defs/loader';
 import { decalSheetOf, type DecalRect, type DecalSpec } from '../../src/render/vehicle/decals';
+import { writeCoarse } from './coarse';
 
 const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'assets', 'vehicle');
 const out = path.join(outDir, 'decals.png');
@@ -261,6 +262,9 @@ async function main(): Promise<void> {
       const png = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
       fs.writeFileSync(file, png);
       console.log(`${path.basename(file)} ${sheet.def.size}x${sheet.def.size} ${(png.length / 1024).toFixed(0)} KiB, ${sheet.def.decals.length} decals -> ${file}`);
+      // Its reduced copy, from the file just written (./coarse.ts).
+      const small = writeCoarse(`vehicle/${path.basename(file)}`);
+      console.log(`coarse/${path.basename(file)} ${small.width}x${small.height} ${(small.bytes / 1024).toFixed(0)} KiB`);
     }
   } finally {
     await browser.close();

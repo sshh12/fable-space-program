@@ -1100,6 +1100,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     // Shadow cascades are planned before prepare so features can cull against them.
     const shadowTargets = runCpu('core.shadowPlan', () => shadows.update(frame, snapshot, camera, defs));
 
+    // Material textures that have arrived are written here, a few pieces a frame (mesh/textureLoads.ts).
+    runCpu('core.textures', () => textures.uploadFrame());
+
     for (const f of features) if (f.prepare) runCpu(`${f.id}.prepare`, () => f.prepare!(frame));
 
     // Frame uniforms are written after prepare (lights and cloud-shadow placement are registered there).

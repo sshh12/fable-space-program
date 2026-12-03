@@ -24,6 +24,7 @@ import { latLonToDir } from '@/core/geo/cubeSphere';
 import { DEG, quat, v3, type Quat, type Vec3 } from '@/core/math';
 import { coreOf, type MeshBatch, type MeshInstance, type ModelHandle, type TemporalFeature } from '@/render/core';
 import { DEFAULT_LOD_PIXELS, LodSelector, newLodState, type LodState } from './lod';
+import { registerCoarseTextures } from './materials';
 import './site';
 import { LEVEL_GROUND } from './site/survey';
 import { FINE_SHADOW_TEXEL, NEAR_SHADOW_TEXEL, generateStructure, type SiteState, type SiteVisual } from './site/types';
@@ -78,6 +79,13 @@ export interface SiteFeature extends RenderFeature, TemporalFeature {
   state(siteId: string, padId?: string): SiteState | undefined;
   /** Pin parts of the state of a pad (labs and tests), `padId` absent = of every pad of the site; null releases it to the automatic rules. */
   override(siteId: string, patch: Partial<SiteState> | null, padId?: string): void;
+  /**
+   * Ask AHEAD for the textures of the structures of a site's pads (`padId` absent = of every pad of the site;
+   * no argument = of every site). Without it a pad's textures are asked for when the pad is first within the
+   * draw distance of the camera or of a vessel of the snapshot (a craft on the pad is in the scene, and so is
+   * the pad, while the camera is still far). The page is not idle until what was asked for is in.
+   */
+  askTextures(siteId?: string, padId?: string): void;
 }
 
 /** The models of one structure visual: every LOD as a single-LOD model, and the switch sizes. */
@@ -110,6 +118,8 @@ interface SiteRuntime {
   target: { arms: number; crewArm: number };
   seen: boolean;
   override: Partial<SiteState> | null;
+  /** The textures of the pad's structures have been asked for (the pad is in the scene). */
+  texturesAsked: boolean;
 }
 
 export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature {
@@ -177,7 +187,34 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       const origin = v3.add(v3.add(v3.add(centre, v3.scale(east, s.offsetEnu[0])), v3.scale(north, s.offsetEnu[1])), v3.scale(up, s.offsetEnu[2] + lift));
       return { visual: entry.visual, models: entry, lodStates: [], origin, q: quat.fromBasis(x, up, z) };
     });
-    return { site, pad, centre, up, east, north, placed, state: { night: 0, arms: 1, crewArm: 1 }, target: { arms: 1, crewArm: 1 }, seen: false, override: null };
+    return { site, pad, centre, up, east, north, placed, state: { night: 0, arms: 1, crewArm: 1 }, target: { arms: 1, crewArm: 1 }, seen: false, override: null, texturesAsked: false };
+  };
+
+  /**
+   * The pad is in the scene: the textures of every model of its structures are asked for, also of the models
+   * that only another state draws. The structures are generated at the feature's start; their textures are
+   * not (request vehicle-pad-14: from the menu's orbit no pad is in the scene, and none is asked for).
+   */
+  const askTextures = (rt: SiteRuntime): void => {
+    if (rt.texturesAsked) return;
+    rt.texturesAsked = true;
+    for (const pl of rt.placed) for (const list of Object.values(pl.models.lods)) for (const h of list) h.requestTextures();
+  };
+
+  /**
+   * Is a vessel of the snapshot within the draw distance of this pad? (Its craft will be looked at from close
+   * by.) `fixed` holds the vessels' body-fixed positions of this frame by body, filled on the first question.
+   */
+  const vesselNear = (rt: SiteRuntime, snapshot: SimSnapshot, fixed: Map<string, Vec3[]>): boolean => {
+    let at = fixed.get(rt.site.bodyId);
+    if (!at) {
+      at = [];
+      const body = snapshot.bodies.find((b) => b.id === rt.site.bodyId);
+      if (body) for (const v of snapshot.vessels) if (v.bodyId === rt.site.bodyId) at.push(quat.rotateInv(body.qFixedToRoot, v3.sub(v.rRoot, body.rRoot)));
+      fixed.set(rt.site.bodyId, at);
+    }
+    for (const p of at) if (v3.dist(p, rt.centre) <= drawDistance) return true;
+    return false;
   };
 
   /** Is a vessel standing on this pad, and is it firing? */
@@ -210,6 +247,9 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       if (pads.length === 0) throw new Error(padId === undefined ? `site feature: unknown site "${id}"` : `site feature: unknown pad "${padId}" of site "${id}"`);
       for (const rt of pads) rt.override = patch;
     },
+    askTextures(id, padId) {
+      for (const rt of sites) if ((id === undefined || rt.site.id === id) && (padId === undefined || rt.pad.id === padId)) askTextures(rt);
+    },
 
     init(c) {
       ctx = c;
@@ -221,6 +261,8 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       proxyBatch = coreOf(c).meshes.createBatch('site-shadow-proxies');
       proxyNearBatch = coreOf(c).meshes.createBatch('site-shadow-proxies-near');
       fineCasterBatch = coreOf(c).meshes.createBatch('site-casters-fine');
+      registerCoarseTextures(coreOf(c).meshes);
+      // (The structures of every pad are generated here; no texture is asked for: `askTextures`.)
       for (const site of Object.values(defs.sites)) for (const pad of padsOf(site)) sites.push(buildPad(site, pad));
     },
 
@@ -246,10 +288,14 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       stats.fading = 0;
       stats.movingInstances = 0;
       const lamps: { pos: Vec3; end: Vec3 | null; dir: Vec3 | null; cone: [number, number] | null; radius: number; castShadow: boolean; intensity: [number, number, number]; range: number; d: number }[] = [];
+      const vesselsFixed = new Map<string, Vec3[]>();
       for (const rt of sites) {
         const pose = frame.bodies.find((b) => b.id === rt.site.bodyId);
         if (!pose) continue;
-        if (v3.dist(pose.cameraFixed, rt.centre) > drawDistance) continue;
+        const drawn = v3.dist(pose.cameraFixed, rt.centre) <= drawDistance;
+        // In the scene: in the camera's reach, or a vessel is at it while the camera is still on its way.
+        if (!rt.texturesAsked && (drawn || vesselNear(rt, snapshot, vesselsFixed))) askTextures(rt);
+        if (!drawn) continue;
         stats.pads++;
         if (rt.site !== lastSite) stats.sites++;
         lastSite = rt.site;

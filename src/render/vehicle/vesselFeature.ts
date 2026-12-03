@@ -37,6 +37,7 @@ import { FrameEpochTracker, rebasePoint, rebaseVelocity } from '@/core/math/fram
 import { quat, v3, type Quat, type Vec3 } from '@/core/math';
 import { coreOf, type MeshBatch, type MeshInstance, type ModelHandle, type TemporalFeature } from '@/render/core';
 import { DEFAULT_LOD_PIXELS, LodSelector, newLodState, type LodState } from './lod';
+import { registerCoarseTextures } from './materials';
 import { engineMounts } from './mounts';
 import { PartHistory } from './partHistory';
 import { generatePart } from './parts';
@@ -95,6 +96,13 @@ export interface VesselVisualFeature extends RenderFeature, TemporalFeature {
   /** The generated visual of a part definition (undefined before init or for a part without one). */
   partVisual(defId: string): PartVisual | undefined;
   /**
+   * Ask AHEAD for the textures of every part of a presentable vehicle (`vehicleId`), or of every presentable
+   * vehicle (no argument): for a host that knows a craft is about to be shown, or that lets the textures arrive
+   * behind its menu. Without it a part's textures are asked for when the first vessel with the part is in the
+   * scene. The page is not idle until what was asked for is in (`MeshSystem.isIdle`).
+   */
+  askTextures(vehicleId?: string): void;
+  /**
    * Presentation state of one part (labs and tests set it to show a history without waiting): the part
    * `instanceId` of the craft `craftId` (`CraftSnapshot.id`, `PartSnapshot.craftId`; in a snapshot without
    * craft blocks the vessel's id). A piece that left the craft shares the state of the part it was: its craft
@@ -115,6 +123,8 @@ interface PartModels {
   /** The models drawn into the fine and into the coarse shadow cascades: LOD 1 and the last LOD. */
   fineCasters: Record<string, ModelHandle>;
   coarseCasters: Record<string, ModelHandle>;
+  /** The textures of the part's materials have been asked for (a vessel with this part is in the scene). */
+  texturesAsked: boolean;
 }
 
 /**
@@ -277,9 +287,21 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
       fineCasters[name] = list[Math.min(1, list.length - 1)]!;
       coarseCasters[name] = list[list.length - 1]!;
     }
-    const entry: PartModels = { visual, lods, lodPixels, fineCasters, coarseCasters };
+    const entry: PartModels = { visual, lods, lodPixels, fineCasters, coarseCasters, texturesAsked: false };
     visuals.set(defId, entry);
     return entry;
+  };
+
+  /**
+   * A vessel with this part is in the scene: the textures of EVERY model of the part are asked for, also of the
+   * models that only a later pose draws (a charred shield, a crushed pad, a lamp), so that none of them starts
+   * to arrive in the middle of a flight. The models themselves are generated at the feature's start; their
+   * textures are not (request vehicle-pad-14: the menu shows no craft and asks for none).
+   */
+  const askTextures = (models: PartModels): void => {
+    if (models.texturesAsked) return;
+    models.texturesAsked = true;
+    for (const list of Object.values(models.lods)) for (const h of list) h.requestTextures();
   };
 
   /** Changes when the part list of a vessel changes: its length and the part keys of its first and last part. */
@@ -312,6 +334,7 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]!;
       const v = visualOf(part.def);
+      askTextures(v);
       const def = defs.parts[part.def]!;
       const anim = history.of(snapshot, vessel, part);
       const engineAnims = (mounts.get(i) ?? []).map((e) => history.of(snapshot, vessel, parts[e]!));
@@ -495,6 +518,12 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
     ghostPlacements: () => ghostPlaces.map((g) => ({ vesselId: g.vesselId, originRelCam: { ...g.originRelCam } })),
     status: () => ({ notPresentable: [...notPresentable].map(([vehicleId, parts]) => ({ vehicleId, parts: [...parts] })) }),
     partVisual: (defId) => visuals.get(defId)?.visual,
+    askTextures(vehicleId) {
+      for (const vehicle of presentableVehicles(defs)) {
+        if (vehicleId !== undefined && vehicle.id !== vehicleId) continue;
+        for (const p of vehicle.parts) askTextures(visualOf(p.def));
+      }
+    },
     anim: (craftId, instanceId) => {
       pruneDue = true;
       return history.byId(latest, craftId, instanceId);
@@ -506,9 +535,11 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
       batch = coreOf(c).meshes.createBatch('vehicle');
       fineBatch = coreOf(c).meshes.createBatch('vehicle-casters-fine');
       coarseBatch = coreOf(c).meshes.createBatch('vehicle-casters-coarse');
+      registerCoarseTextures(coreOf(c).meshes);
       // Generate the models of every part a PRESENTABLE vehicle uses, so staging never builds geometry. A
       // vehicle with a part that has no visual definition yet is left alone: nothing of it is built, logged
-      // or thrown here (src/core/access/presentable.ts).
+      // or thrown here (src/core/access/presentable.ts). No texture is asked for here: a part's textures are
+      // asked for when the first vessel that has the part is in the scene (`askTextures`).
       for (const vehicle of presentableVehicles(defs)) for (const p of vehicle.parts) visualOf(p.def);
     },
 

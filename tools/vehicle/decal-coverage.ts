@@ -18,6 +18,7 @@ import { PNG } from 'pngjs';
 import { fsDefSource } from '../../src/core/defs/fsSource';
 import { getSection, loadDefs } from '../../src/core/defs/loader';
 import { DECAL_SECTION, layoutDecals, type DecalSheetDef } from '../../src/render/vehicle/decals';
+import { writeCoarse } from './coarse';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'assets', 'vehicle');
 
@@ -50,3 +51,6 @@ for (const d of sheet.decals) {
 const file = path.join(dir, 'decals_cut.png');
 fs.writeFileSync(file, PNG.sync.write(out));
 console.log(`decals_cut.png: ${sheet.decals.length} markings, ${keyed} keyed to their ink, ${(fs.statSync(file).size / 1024).toFixed(0)} KiB`);
+// Its reduced copy, from the file just written (./coarse.ts).
+const small = writeCoarse('vehicle/decals_cut.png');
+console.log(`coarse/decals_cut.png: ${small.width} x ${small.height}, ${(small.bytes / 1024).toFixed(0)} KiB`);
