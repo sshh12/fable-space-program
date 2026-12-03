@@ -3,7 +3,94 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-MEASURED MISSES, FIRST (builder 5, 2026-12-03, at its stop; section "Builder 5" has each in full):
+## AT BUILDER 6's STOP (2026-12-03): the proof on committed code, the misses, what a reviewer attacks first
+
+EVERY COUNT HERE WAS TAKEN THROUGH `node tools/dev/at-head.mjs` ON AN EXPORT OF THE COMMIT NAMED (never the
+working tree). THE PACKAGE'S PROOF COMMIT IS eead1e69: the last commit before vessel contact became real in
+the island (contact-docking's c6404a10; contact is outside this package's acceptance, and what HEAD shows with
+it is stated beside each line). After eead1e69 the client changed only by the ring's interface (cdd7498b,
+6bb3c2b0: the same copies through one more object; the replica's suite on both strides, the unit suite and
+100 seeds were flown on it at HEAD), the endpoint reader's `last` answer and the rule field read by the drain
+(the same value).
+
+THE PROOF (section "Builder 6" has the faults; the acceptance table below is restated where a row moved):
+
+| Line | Commit | Result |
+|---|---|---|
+| The unit suite, `npx vitest run src/client tests/unit/client tools/dev/boundaries.test.ts` | 7609c4e7 (HEAD then, with the pair pass) | 23 files, 244 passed, 0 failed, NO EXPECTED FAIL LEFT (the two-pilot line, the crash picture, conformance, warp, cruise, reconnect, endpoints, identity, planning, stores, the boot race, the route are in it). On bcd2ed4b, before any change of builder 6: 21 files, 232 passed, 1 expected fail |
+| THE ZERO-REVERSAL LINE from seed 0, builder 5's final src/client | bcd2ed4b | 1,000 OF 1,000 CLEAN, every total builder 4's to the unit: 0 reversals, 0 pieces rejoined, 0 vessels drawn again, 1,764 staging events shown of 1,764, 25,826 threshold outcomes and none before the server, 0 predictions open, 0 RESYNCS ASKED (builder 4: 0; builder 5's 1,248 were another builder's working tree), 1,000 islands entered, 2,097 commands, 2,034 re-timed, 2,306 corrections, 3 RESYNCED; 1,276 s |
+| THE ZERO-REVERSAL LINE from seed 0 on the final behaviour (the drain's new shape, the route, `ready`) | eead1e69 | the line under this table |
+| ... its first 100 seeds WITH THE PAIR PASS | 9732e744 (HEAD then) | 0 reversals, 0 rejoined, 0 drawn again, 0 staging events twice, 0 outcomes before the server; AND 121 RESYNCS ASKED IN 33 OF 34 STAGING RUNS, 191 islands entered, 33 `resynced`: each begins with a host pose correction for a piece the server's contact had just moved ("a pose out of the correction bounds"). The cure is the universe's (no pose correction while `Island.outcomePending`: its builder F11); fly these 100 again when its commit is named |
+| THE 18 SOLO FLIGHTS | eead1e69 | 18 OF 18 COMPLETED AND THE FLIGHT TEST IS GREEN (it was red on one row since builder 3): no resync asked in any flight, no reversal, nothing above 5 m, no correction outside a stall's second; the table is under "Acceptance table" |
+| The observed flight, the whole ascent at 150 ms, reach 300 km and 5,000 km | eead1e69 | 2 of 2; every tier number is builder 4's: under thrust 2.57 m within 20 km (5 m) and 14.33 m beyond (50 m), coasting beyond 20 km 1.18 m (2 m), in one island and at rest 0.00; with the reach raised 1.21 m and 14.78 m |
+| The two-pilot line | 7609c4e7 | in the unit suite, green (`twoPilots.test.ts`) |
+| The session's cost with THE SPLIT | 1b83facf | BOTH ROWS MISSED, and why: the table below |
+| The browser batch | the line under this table | |
+
+THE LINE ON eead1e69 AND THE BROWSER BATCH WERE QUEUED AS THIS WAS WRITTEN (reports
+`out/scratch/netcode-client/b6-rev-eead1e69.jsonl`, `b6-browser-1.log`): UNTIL THIS PARAGRAPH IS REPLACED BY
+THEIR RESULTS NEITHER IS PROVEN, the hidden tab's new way (focus emulation switched off over the DevTools
+protocol, then a minimised window) has not run, and the drain's new shape was seen headless only.
+
+THE TWO COST ROWS, WITH THE SPLIT "the client's own / the island's copy" (`NET=1 npx vitest run
+tests/net/client/cost.test.ts` on 1b83facf, through the CPU gate with other builders' jobs on every slot:
+provisional by PACKAGE_RULES 16). The island's copy is every copy and every restore of the ring, timed in the
+copier (`IslandCopier`, today the codec's); the client's own is what is left (the predict steps, the log, the
+pose tables, the view). median / p99, ms:
+
+| | bound | the whole | the island's copy | the client's own |
+|---|---|---|---|---|
+| THE FRAME, two integrated craft, corrected twice a second; a state every tick (what a session runs on) | p99 1.5 | 0.83 / 9.12 | 0.49 / 7.35 (6,795 copies and 80 restores in 2,401 frames) | 0.32 / 1.71 |
+| ... one state in four ticks (the option) | | 0.43 / 2.95 | 0.16 / 1.83 (1,679 copies, 80 restores) | 0.28 / 1.10 |
+| A RESTORE AND A REPLAY OF 18 TICKS, ten craft; a state every tick | 2 | 20.95 / 28.73 | 18.74 / 26.22 (18 copies, one restore) | 2.23 / 4.19 |
+| ... one state in four ticks | | 5.56 / 8.07 | 3.92 / 5.73 (4 or 5 copies, one restore) | 1.63 / 2.50 |
+| an `advance` of one tick, ten craft, no restore; every tick / one in four | | 1.09 / 0.07 | 1.01 / 0.00 | 0.08 / 0.05 |
+
+WHAT IT SAYS. Nine tenths of both rows is the island's copy (0.33 ms a copy of two craft, 1.0 ms of ten: the
+codec; request island-core-12, decided: `Island.saveState` when contact-docking lands it). THE CLIENT'S OWN
+SHARE STANDS AT THE BOUNDS WITH A FREE COPY: 1.1 to 1.7 ms at the frame's p99 against 1.5, 1.6 to 2.2 ms a
+replay against 2 (under load; to be measured on a quiet machine). WHY A TICK WITHOUT A CORRECTION COSTS A COPY
+AT ALL: it does not have to. The copy of every tick is the client's choice (a restore then needs no step);
+one copy in four ticks, on the grid of the server's frames, reaches any tick with at most three steps more,
+and cuts the frame's p99 to 2.95 ms and the replay to 5.56 ms with the same codec. THAT RING IS NOT THE
+DEFAULT: its one known failure is explained and gone (section "Builder 6"), but the 18 flights and the line
+were not flown on it (`NET_RING_STRIDE=4` flies them without an edit).
+
+MEASURED MISSES AND WHAT IS NOT PROVEN, FIRST (builder 6):
+
+1. **BOTH COST ROWS** (the table above): the frame p99 9.1 ms against 1.5, the replay of ten 21 ms against 2.
+   Waits for the island's state copy; the sparse ring would bring 2.95 and 5.6 ms and is not adopted.
+2. **WITH VESSEL CONTACT AT HEAD A STAGING BREAK-UP ASKS FOR ITS ISLAND** (121 resyncs in the first 100 seeds,
+   33 of 34 staging runs; 0 reversals): the universe's cure, not built at this stop. A member the server holds
+   at rest in contact is not yet drawn from its last outcome ("at rest": asked of the island's builder by the
+   lead; the crash suite's seed 6 has two corrections of 2.3 m of a piece of the wreck).
+3. **A COMMAND'S ROUTE IS NOT TOLD** (`commandResult` has no `atOnce`): a command that reaches the island
+   exactly at its stamp is taken for queued (request universe-directory-17 item 2 covers lever samples).
+4. **NOT REACHED** of the lead's (4): the clock states made by the universe for HELD and for THE RESUME WINDOW
+   (behind and the rejoin by `toClockId` are flown); THE SERVER-RESTART LINE; and, as before: a route for the
+   planning endpoint on any server, the weak client's halved rates, the game's renderer on a `NetSession`, the
+   "only debris in view" state of the seat, the observed flight at the other latency profiles, the 18 flights
+   and the line on the sparse ring, `checkSlow` dropping the live island's terrain slots (builder 3's miss 5).
+5. **THE ACCOUNT SERVICE OVER HTTP IS PROVEN AGAINST A HANDLER WRITTEN FROM THE SERVER'S HAND-OFF**, not
+   against the routes (net-joint-gate's).
+
+WHAT A REVIEWER SHOULD ATTACK FIRST: (a) `NetSession.towardsSeat` (the replica is stepped to a server frame's
+tick BEFORE `ready`: what else can an island hold in its queue at that moment, and is a correction before the
+first picture really nothing?); (b) `PredictingReplica.confirm` with `atOnce` and the guess `arrivedAtStamp`
+(an answered input takes the route it was told: the stalled descent is the one flight that needed it; the
+twin suite has one case of the route alone); (c) an acknowledged sample dropped later (`inputOwn.ackedAtMs`,
+kept 2 s and a round trip: a drop that comes later than that is ignored) and a command answered twice
+(`commandAnswered`, the newest 64); (d) the drain's law (`groundAhead` is a clearance over a speed read from
+the replica's own island: a member that hovers, skims or bounces, a horizon of zero, a clock that is not 1x)
+and its return at a tenth; (e) the crash suite's seed 6 as restated (it no longer bounds a piece of the wreck
+below 5 m: is that the right line for a pilot?); (f) the harness's glue for the drop (`tellDropped`,
+`queuedOf`: the newest 512) against what server/shard does; (g) `httpIdentityApi` against the real routes.
+
+BUILDER 5's MEASURED MISSES, as it wrote them (2026-12-03). WHAT BECAME OF THEM: 0 is answered (the line on
+bcd2ed4b is clean; the resyncs were the other tree; (c) the glue has the lines of request server-persistence-5
+now); 1 stands, with the split above; 2 stands (the failure's cause is gone, the flights were not flown on
+it); 3 is found and cured (the boot race); 4 and 5: the browser line under the table above; 6: (vii) as
+miss 4 of builder 6 says, the 18 flights and the line are flown.
 
 0. **THE ZERO-REVERSAL LINE WAS NOT FLOWN ON THE FINAL COMMITTED TREE, AND UNDER ANOTHER BUILDER'S UNCOMMITTED
    CONTACT PASS A STAGING BREAK-UP RESYNCS.** From 11:04Z the WORKING TREE (which every suite compiles
