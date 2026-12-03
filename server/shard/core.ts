@@ -818,8 +818,11 @@ export class ShardCore {
     for (const id of [...first.islands.keys()].sort()) {
       const m = first.emigrate(id);
       if (m === null) throw new Error(`shard: island "${id}" was refused its migration after it was found free to go`);
+      // (Counted before the island arrives: its bytes are the checkpoint the receiving host writes, and over a
+      // mirror a checkpoint's bytes are handed over to the directory's thread, not copied.)
+      const bytes = m.bytes.length;
       const h = second.immigrate(m);
-      moved.push({ islandId: id, tick: h.island.tick, hash: h.island.hash(), bytes: m.bytes.length });
+      moved.push({ islandId: id, tick: h.island.tick, hash: h.island.hash(), bytes });
     }
     first.dispose();
     this.host = second;

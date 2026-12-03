@@ -3,7 +3,19 @@
  * numbers of the test (an outage is wall time in which no up-time passes), every batch of what the two sides say
  * goes through the link's container as between roles, and the store is the reference rules of the storage
  * contract (`applyBatch`). The ground is the flat stand-in unless a provider is given.
+ *
+ * TWO SHAPES (`RigOptions.shape`, else the environment's `RIG_SHAPE`, else `one`):
+ *   `one`     the core with the directory's half in this isolate, as a shard of one isolate is;
+ *   `split`   THE DIRECTORY ON THE TEST'S THREAD AND THE CORE IN A WORKER THREAD (server/shard/split.ts), as the
+ *             game process has them: the worker runs the sources under tsx on the rig's clock (shared memory).
+ *             A rig that is handed a library, a ground or a migration registry of its own is made in one isolate
+ *             in either shape (none of the three crosses a thread).
+ * A suite that makes its rigs through `makeRig` is flown the other way round by `RIG_SHAPE=split`.
  */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { MessageChannel, Worker } from 'node:worker_threads';
+import { afterEach } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { ClientMessage, ServerMessage, UniverseRules } from '@/core/contracts/net';
 import type { MigrationRegistry } from '@/sim/vessel/migrations';
@@ -14,13 +26,26 @@ import { applyBatch, emptyStored } from '@/universe/stored';
 import type { SessionInput } from '../../../server/db/store';
 import type { FromShard, IslandLine, Seed, SeedAnswer, ToShard } from '../../../server/link/messages';
 import { pack, unpack } from '../../../server/pack';
-import { ShardCore } from '../../../server/shard/core';
+import { ShardCore, type ShardSettings } from '../../../server/shard/core';
+import { DirectoryThread, splitMemory } from '../../../server/shard/split';
 import { flatTerrain, loadLibrary } from '../session/fixtures';
+import type { SplitWorkerInit } from './splitWorker';
 
 export const RIG_EPOCH = 112_588_900_000;
 export const RIG_WALL0 = 1_900_000_000_000;
 
+/** What a rig drives: the shard's core in this isolate, or the directory's thread of a shard on two (`DirectoryThread`). */
+export type RigCore = Pick<ShardCore, 'receive' | 'pass' | 'idle' | 'resting' | 'time'>;
+
+/** The worker threads of the rigs of the test that runs: ended when it is over. */
+const workers: Worker[] = [];
+afterEach(async () => {
+  for (const w of workers.splice(0)) await w.terminate();
+});
+
 export interface RigOptions {
+  /** Where the core stands: in this isolate (`one`) or in a worker thread (`split`). Default: the environment's `RIG_SHAPE`, else `one`. */
+  shape?: 'one' | 'split';
   rules?: string;
   /** A rules document instead of a set of the library (a rehearsal's `RULES_FILE`). */
   rulesDoc?: UniverseRules;
@@ -57,7 +82,11 @@ export interface ShardState {
 }
 
 export interface Rig {
-  core: ShardCore;
+  core: RigCore;
+  /** The shape the rig was made in. */
+  shape: 'one' | 'split';
+  /** In the split shape: what the directory's thread answered (exchanges of the mirror, calls of the door) and the passes it drove; null in one isolate. */
+  seam: DirectoryThread['count'] | null;
   logged: Record<string, unknown>[];
   said: FromShard[];
   messages: Map<number, ServerMessage[]>;
@@ -86,7 +115,9 @@ export interface Rig {
 export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {}): Promise<Rig> {
   const defs = o.defs ?? (await loadLibrary());
   const inputs = new Map(o.storedInputs ?? []);
-  let now = o.startAtMs ?? 0;
+  // (The rig's clock is one float of shared memory: a core in a worker reads the number the test moves.)
+  const clock = new Float64Array(new SharedArrayBuffer(8));
+  clock[0] = o.startAtMs ?? 0;
   let skew = o.wallSkewMs ?? 0;
   const said: FromShard[] = [];
   const messages = new Map<number, ServerMessage[]>();
@@ -94,31 +125,56 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
   const store = stored ?? emptyStored();
   let asks = 0;
   const logged: Record<string, unknown>[] = [];
-  const core = new ShardCore({
-    defs,
-    terrain: o.terrain ?? flatTerrain(defs),
-    settings: { rulesName: o.rules ?? 'local', rulesDoc: o.rulesDoc ?? null, epochTick: RIG_EPOCH, cadence: o.cadence ?? DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, trailingBatchTicks: o.trailingBatchTicks ?? 30, shipsEveryS: 10, padGroundMarginM: 600 },
-    now: () => now,
-    wall: () => RIG_WALL0 + now + skew,
-    ...(o.migrations ? { migrations: o.migrations } : {}),
-    log: (event, fields) => void logged.push({ event, ...fields }),
-    send: (batch) => {
-      for (const m of unpack(pack(batch)) as FromShard[]) {
-        said.push(m);
-        if (m.t === 'batch') {
-          applyBatch(store, m.batch);
-          for (const i of m.inputs ?? []) inputs.set(i.accountId, i);
-          core.receive([{ t: 'durable', seq: m.batch.seq }]);
-        } else if (m.t === 'server') {
-          const decoded = decodeFrame(m.frame, { source: 'server', handles });
-          if (!decoded.ok) throw new Error(`a server frame of the link does not decode: ${decoded.error.code}`);
-          const list = messages.get(m.session) ?? [];
-          list.push(...(decoded.messages as ServerMessage[]));
-          messages.set(m.session, list);
-        } else if (m.t === 'fatal') throw new Error(m.error);
-      }
-    },
-  });
+  const settings: ShardSettings = { rulesName: o.rules ?? 'local', rulesDoc: o.rulesDoc ?? null, epochTick: RIG_EPOCH, cadence: o.cadence ?? DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, trailingBatchTicks: o.trailingBatchTicks ?? 30, shipsEveryS: 10, padGroundMarginM: 600 };
+  const wanted = o.shape ?? (process.env.RIG_SHAPE === 'split' ? 'split' : 'one');
+  const shape = wanted === 'split' && !o.defs && !o.terrain && !o.migrations ? 'split' : 'one';
+  const log = (event: string, fields?: Record<string, unknown>): void => void logged.push({ event, ...fields });
+  const send = (batch: FromShard[]): void => {
+    for (const m of unpack(pack(batch)) as FromShard[]) {
+      said.push(m);
+      if (m.t === 'batch') {
+        applyBatch(store, m.batch);
+        for (const i of m.inputs ?? []) inputs.set(i.accountId, i);
+        core.receive([{ t: 'durable', seq: m.batch.seq }]);
+      } else if (m.t === 'server') {
+        const decoded = decodeFrame(m.frame, { source: 'server', handles });
+        if (!decoded.ok) throw new Error(`a server frame of the link does not decode: ${decoded.error.code}`);
+        const list = messages.get(m.session) ?? [];
+        list.push(...(decoded.messages as ServerMessage[]));
+        messages.set(m.session, list);
+      } else if (m.t === 'fatal') throw new Error(m.error);
+    }
+  };
+  let core: RigCore;
+  let seam: DirectoryThread['count'] | null = null;
+  if (shape === 'split') {
+    const { port1, port2 } = new MessageChannel();
+    const memory = splitMemory();
+    let alive = true;
+    const worker = new Worker(path.join(path.dirname(fileURLToPath(import.meta.url)), 'splitWorker.ts'), { execArgv: ['--import', 'tsx'], workerData: { kind: 'split-test-isolate', port: port2, memory, clock: clock.buffer as SharedArrayBuffer, settings } satisfies SplitWorkerInit, transferList: [port2] });
+    workers.push(worker);
+    const thread = new DirectoryThread({
+      defs,
+      settings,
+      now: () => clock[0]!,
+      wall: () => RIG_WALL0 + clock[0]! + skew,
+      send,
+      log,
+      port: port1,
+      memory,
+      alive: () => alive,
+      // (The pass that is under way rejects with it, and every pass after it.)
+      onFatal: () => undefined,
+    });
+    worker.on('error', (e) => thread.fail(e));
+    worker.on('exit', () => {
+      alive = false;
+    });
+    core = thread;
+    seam = thread.count;
+  } else {
+    core = new ShardCore({ defs, terrain: o.terrain ?? flatTerrain(defs), settings, now: () => clock[0]!, wall: () => RIG_WALL0 + clock[0]! + skew, ...(o.migrations ? { migrations: o.migrations } : {}), log, send });
+  }
   const answered = async <T>(id: number): Promise<T> => {
     await core.pass();
     const a = said.find((m) => m.t === 'answer' && m.id === id) as Extract<FromShard, { t: 'answer' }> | undefined;
@@ -127,22 +183,24 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
   };
   const out: Rig = {
     core,
+    shape,
+    seam,
     logged,
     said,
     messages,
     stored: store,
     inputs,
-    now: () => now,
-    wall: () => RIG_WALL0 + now + skew,
+    now: () => clock[0]!,
+    wall: () => RIG_WALL0 + clock[0]! + skew,
     async run(seconds) {
-      const until = now + seconds * 1000;
-      while (now < until) {
+      const until = clock[0]! + seconds * 1000;
+      while (clock[0]! < until) {
         await core.pass();
-        now += 1000 / 30;
+        clock[0] = clock[0]! + 1000 / 30;
       }
     },
     async jump(seconds) {
-      now += seconds * 1000;
+      clock[0] = clock[0]! + seconds * 1000;
       return core.pass();
     },
     skipWall(seconds) {
@@ -171,7 +229,7 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
       for (let i = said.length - 1; i >= 0; i--) if (said[i]!.t === t) return said[i] as never;
       return undefined;
     },
-    restart: (outageS, more = {}) => makeRig(store, { ...o, ...more, startAtMs: now, wallSkewMs: skew + outageS * 1000, storedInputs: inputs }),
+    restart: (outageS, more = {}) => makeRig(store, { ...o, ...more, startAtMs: clock[0]!, wallSkewMs: skew + outageS * 1000, storedInputs: inputs }),
   };
   out.tell({ t: 'start', stored, buildChanged: false, inputs: [...inputs.values()] });
   await core.pass();

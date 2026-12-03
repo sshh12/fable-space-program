@@ -85,19 +85,29 @@ export async function flyLog(a: Rig): Promise<{ rigs: Rig[]; frozen: Extract<Fro
   const defs = await loadLibrary();
   const bodyId = defs.sites[SITE]!.bodyId;
   const orbit = (nu: number, alt: number): Extract<Seed, { form: 'vehicles' }>['orbit'] => ({ bodyId, periapsisAltitude: alt, apoapsisAltitude: alt, inclinationDeg: 20, lanDeg: 0, argPeDeg: 0, trueAnomalyDeg: nu });
-  const pass = (r: Rig, n = 1): Promise<void> => r.run(n / 30 - 0.001);
+  // ONE PASS AT A TIME, AND BETWEEN TWO PASSES EVERYTHING THE SHARD AWAITS HAS SETTLED (a turn of this thread's
+  // event loop): ground that a request waits for comes in between two passes, and WHICH pass carries the request
+  // out must not depend on how many turns a rig's shape happens to give it (a core in a worker has a turn of its
+  // own loop between two passes; a core in this isolate has none unless it is given one).
+  const pass = async (r: Rig): Promise<void> => {
+    await r.run(1 / 30 - 0.001);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  };
+  const run = async (r: Rig, seconds: number): Promise<void> => {
+    for (let n = Math.round(seconds * 30); n > 0; n--) await pass(r);
+  };
   const seatsOf = (r: Rig): string[] => r.said.filter((m): m is Extract<FromShard, { t: 'seat' }> => m.t === 'seat').map((m) => (m.result as { vesselId?: string }).vesselId ?? '');
 
   // Two pilots, each on a pad of the site.
   for (const [n, pad, vehicle] of [[1, 'lc-1', 'meridian-lunar'], [2, 'lc-2', 'meridian-lunar']] as const) {
     a.tell({ t: 'open', session: n, accountId: `acc-${n}`, callsign: `PILOT${n}`, token: `tok-${n}`, resume: false });
-    await a.run(0.2);
+    await run(a, 0.2);
     a.client(n, { type: 'subscribe', change: { padSites: [SITE] } }, { type: 'spawn', reqId: 1, request: { vehicleId: vehicle, site: SITE, pad, slot: { kind: 'live' }, name: `Log ${n}` } });
-    await a.run(0.5);
+    await run(a, 0.5);
   }
   const [first, second] = seatsOf(a) as [string, string];
   a.client(2, { type: 'names', vessels: [first, second], accounts: ['acc-1', 'acc-2'] }, { type: 'target', ref: { kind: 'vessel', id: first } });
-  await a.run(1);
+  await run(a, 1);
 
   // The first pilot lifts off: a lever sample every pass, stamped `LEAD` ticks ahead; the second pilot's seat
   // changes hands meanwhile, and the public documents are asked.
@@ -111,6 +121,8 @@ export async function flyLog(a: Rig): Promise<{ rigs: Rig[]; frozen: Extract<Fro
   for (let k = 1; k <= 240; k++) {
     await pass(a);
     a.client(1, lever(k));
+    // (Every island's tick and hash, three times a second: the flight itself is in the record, not only what was said of it.)
+    if (k % 10 === 5) a.tell({ t: 'ask', id: ++asked, what: 'islands' });
     // The second pilot lifts off too (two islands under thrust, each in the other's near tier), a sample every third pass.
     if (k === 20) a.client(2, { type: 'input', samples: [{ seq: 1, applyTick: t0 + LEAD + 4 * k, sasHold: null, throttle: 255, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 }] }, { type: 'command', cmdId: 20, tick: t0 + LEAD + 4 * k, command: { kind: 'stage' } });
     if (k > 20 && k % 3 === 0 && other !== null) a.client(other, { type: 'input', samples: [{ seq: k, applyTick: t0 + LEAD + 4 * k, sasHold: null, throttle: 255, pitch: (k % 5) - 2, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 }] });
@@ -138,29 +150,30 @@ export async function flyLog(a: Rig): Promise<{ rigs: Rig[]; frozen: Extract<Fro
     if (k === 210) a.tell({ t: 'freeze', reason: 'recovering' });
     if (k === 220) a.tell({ t: 'thaw' });
   }
-  await a.run(0.5);
+  await run(a, 0.5);
   a.tell({ t: 'ask', id: ++asked, what: 'state' });
   await pass(a);
 
   // The drain, and a shard made from what the store held twenty seconds later.
   a.tell({ t: 'freeze', reason: 'drain' });
-  await a.run(0.2);
+  await run(a, 0.2);
   const frozen = a.last('frozen')!;
   const b = await a.restart(20);
   const ready = b.last('ready')!;
   b.tell({ t: 'open', session: 11, accountId: 'acc-1', callsign: 'PILOT1', token: 'tok-1', resume: true }, { t: 'open', session: 12, accountId: 'acc-2', callsign: 'PILOT2', token: 'tok-2', resume: true });
-  await b.run(0.3);
+  await run(b, 0.3);
   // (The live clock is held for the resume window: the restored islands stand at the drain's tick until it ends,
   // then go on from it with their pilots. The levers are stamped ahead of the island.)
   await b.jump(31);
-  await b.run(0.2);
+  await run(b, 0.2);
   const t1 = Math.max(...(await b.islands()).map((i) => i.tick));
   for (let k = 0; k < 60; k++) {
     b.client(11, { type: 'input', samples: [{ seq: ++seq, applyTick: t1 + LEAD + 4 * k, sasHold: null, throttle: 255, pitch: k % 3, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 }] });
+    if (k % 10 === 5) b.tell({ t: 'ask', id: ++asked, what: 'islands' });
     await pass(b);
   }
   b.tell({ t: 'ask', id: ++asked, what: 'state' }, { t: 'ask', id: ++asked, what: 'live' });
-  await b.run(0.2);
+  await run(b, 0.2);
   if (answerOf(b, asked) === undefined) throw new Error('the flight log: the restored shard did not answer its last question');
   return { rigs: [a, b], frozen, ready };
 }
