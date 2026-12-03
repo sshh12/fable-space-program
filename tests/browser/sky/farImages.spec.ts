@@ -25,10 +25,11 @@ interface Look {
   /** Height of the camera above the reference radius, m. */
   alt: number;
 }
+/** In the order of their instants: the clock of a universe does not go back. */
 const LOOKS: Look[] = [
+  { name: 'before-dawn-pad', ut: 954556618.8416667, az: 106.93, el: 10.48, alt: 300 },
   { name: 'evening-pad', ut: 989171218.8416667, az: 289.91, el: 29.11, alt: 300 },
   { name: 'evening-20km', ut: 989171218.8416667, az: 289.91, el: 29.11, alt: 20_000 },
-  { name: 'before-dawn-pad', ut: 954556618.8416667, az: 106.93, el: 10.48, alt: 300 },
 ];
 
 /** The brightest level and the number of lit pixels (above 24) of the `size` by `size` pixels in the middle of a PNG. */
