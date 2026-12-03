@@ -20,13 +20,16 @@ WHAT IS NOT DONE OR WENT WRONG, FIRST:
    those runs' 1,936 outcomes arrive after a frame of their own tick or a later one had stated their member).
    0 reversals. It was 123 in 33 runs before 9ceab9bd took the client's own share out. NOT THE CLIENT'S TO CURE
    AND NOT ADAPTED TO (the lead's order; the outcome wait that tried is reverted). THE LEAD'S DECISIONS OF THE
-   DAY: the line "no piece moves by more than 5 m" stays; the cure is the compact contact outcome with both
-   withheld-pose rules on; THE MEASURE is the first 100 seeds at 0 reversals, 0 resyncs in the staging runs
-   and no piece put back by more than 5 m, then the 1,000. WHERE THAT MEASURE STANDS (fdde4338,
-   `NET_CONTACT=compact,withhold`): 0 reversals, 0 resyncs, AND A PIECE PUT BACK BY MORE THAN 5 m IN 22 OF 34
-   STAGING RUNS (the largest 93.5 m, the pilot's own craft 12.8 m), because the pieces born of a break are
-   still whole members (the first second of a break-up: 40 of them, 45.3 kB). To be flown again when
-   contact-docking's builder 3 names its commit for the born pieces: NOT DONE, the commit is not named.
+   DAY: the cure is the compact contact outcome (the island's state form) with both withheld-pose rules on,
+   behind settings that are off until the client's line holds on them; the line of a contact's corrections is
+   restated (the own craft within half a metre, a piece within the larger of 5 m and its speed x 0.3 s,
+   outside a stall's second). WHERE THAT STREAM STANDS (`NET_CONTACT=compact,withhold`, the first 100 seeds on
+   6bfab6bf, with the born pieces in the state form): 0 reversals, 1 resync in the 34 staging runs, no frame
+   ahead of an outcome, no piece beyond its bound, AND SIX RUNS THAT MISS THE RESTATED LINE BY THE PILOT'S OWN
+   CRAFT: three staging runs in which its own break is shown 5 to 9 ticks late (the session layer's budget
+   lets the own craft's state forms out in bunches: traced, told to the lead), and three runs at 300 ms that
+   are not about contact (two hard landings the drain does not wholly take, one canopy). THE 1,000 SEEDS ON
+   THAT STREAM ARE NOT FLOWN: they follow the lead's word to turn the settings on.
 2. **THE UNIT CASE "A STATE-FORM OUTCOME ARRIVES AND THE MEMBER IS THE SERVER'S TO THE BIT" IS NOT WRITTEN.** The
    state form needs no code of the client (an ordinary `outcome` through `applyReported`), and what stands for
    it is the line: 3,240 state forms applied in the 34 staging runs of the compact measure with no operation
@@ -156,9 +159,35 @@ ms (`b7-trace.ts`): `~vela-2-4`, born of a collision, its outcome stamped +1031 
 a fifth of a second after the picture had passed the stamp; its poses were withheld, the replica flew it free
 meanwhile, and it was 8.7 m off (it left the collision at 43 m/s). No outcome waited behind a frame (the
 longest 9 ticks). An outcome that is 0.2 s late (one way of the link and a control tick and a pump; or a stall)
-costs a piece that leaves a collision at 40 m/s more than 5 m, and no sender can cure that: THE LINE NEEDS
-THE LEAD'S WORD, or a picture that does not fly a member on whose outcome is known to be due (the host knows
-it when it withholds the pose; the client is not told).
+costs a piece that leaves a collision at 40 m/s more than 5 m, and no sender can cure that.
+
+THE LINE RESTATED BY THE LEAD ON THAT MEASURE (2026-12-03), AND THE 100 SEEDS AGAINST IT. Outside a stall's second:
+(1) THE PILOT'S OWN CRAFT is never put back by more than half a metre (a collision it can see coming arms the
+watch and the lead is drained before the contact); (2) A PIECE is never put back by more than the larger of
+5 m and (the speed the correction changed it by) x 0.3 s; inside a stall's second the moves are stated and not
+held. (3) The client told at once that a member's outcome is due, so that it holds the member at the stamp:
+"right for a later step", FILED AS REQUEST server-persistence-11 with seed 24's numbers and NOT BUILT. The line
+is measured in every run (`ContactBound` of tests/net/client/harness/reversalRuns.ts: every member a
+correction moved by more than half a metre, the speed it changed by, how many ticks the picture had passed
+the stamp; a member that LOST PARTS in the correction is its own break arriving, held for the own craft to the
+crash picture's two frames and stated for a piece), printed per kind of run by the line, HELD AS A FAULT OF THE
+LINE ON THE COMPACT STREAM, and it is `crash.test.ts` seed 6's line for a piece (was: no correction above 5 m).
+ON 6bfab6bf (`b7-rev-compact-6bfab6bf.jsonl`; `NET_CONTACT=compact,withhold`): 0 reversals; NO PIECE BEYOND ITS
+BOUND IN ANY RUN (the largest piece move 8.72 m against a bound of 10.55 m); the own craft never put back whole
+by a contact; inside a stall's second 121 moves in the 34 staging runs (the own craft up to 11.8 m, a piece up
+to 20.5 m). SIX RUNS MISS IT, all by the pilot's own craft:
+- THREE STAGING RUNS, THE OWN CRAFT'S OWN BREAK SHOWN LATE: seed 6 (150 ms) 9 ticks after the picture reached the
+  tick it broke at, seed 9 (300 ms) 5 ticks, seed 21 (50 ms) 7 ticks, where the line is 4. SEED 6 TRACED
+  (`b7-own6.ts`): the watch armed 3 s before the first contact and the lead was drained (the picture 10 to 12
+  ticks BEHIND the server, 217 ms of a lead of 108), the first contact's outcomes came 3 ticks before the
+  picture reached their stamps; the miss is the craft's second strike 4.6 s later: on the compact stream its
+  state forms of the second before were let out in bunches, 1 to 9 ticks past their stamps, and its `destroy`
+  behind them 8 ticks past; on the stream with poses stated, at the same commit, the same `destroy` arrives 4
+  ticks EARLY and the craft does not move. THE SESSION LAYER'S BUDGET FOR THE OWN CRAFT'S STATE FORMS (told to
+  the lead for the server's builder; not the island's watch, no request to contact-docking).
+- THREE RUNS THAT ARE NOT ABOUT CONTACT, all at 300 ms: landing seeds 47 and 65 (the own craft's break 22 and 30
+  ticks late: the hard landing at 300 ms that the drain does not wholly take, builder 3's miss 2, the same on
+  the standing stream) and overheat seed 82 (1.95 m: the canopy staged into the flow, the stated fallback).
 
 THE WRONG TURN IS TAKEN BACK (order (1)): 94200e6c is `git revert 3efbd328`, clean (one file,
 src/client/net/replica.ts, again what it was before the outcome wait). ON 94200e6c:
