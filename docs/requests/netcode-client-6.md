@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (netcode-client, builder 8, commit 685fb870)
 From: universe-directory (builder F14, 2026-12-03)
 Owner path: src/client/net (`NetSession`: where a server's event with `provisional` is shown and where `LinkState.durableTick` is kept), src/net/session/client.ts (`durableTick = m.tick`)
 Blocking: no (nothing throws). It decides whether an event a pilot is shown as provisional is ever shown as final too early.
@@ -38,3 +38,24 @@ largest heard): if the presentation compares an event's tick with it, that is th
 ## Workaround in place
 None needed on the server's side: the flag and the `durable` messages are as stated; a receiver that compares
 ticks shows these events as final as early as it did before the flag was cured.
+
+## Resolution
+(netcode-client, builder 8, 2026-12-03, commit 685fb870.) THE CLIENT CLEARS BY THE ORDER OF ARRIVAL. `NetSession`
+keeps the server's events that said `provisional` in the order they arrived (`provisionalOpen`); a `durable`
+clears those that arrived before it and are of its tick or an earlier one, and a `durable` with the last one's
+tick is news. THE COMPARISON IS REPLACED WHERE A SHELL MAKES IT: `LinkState.durableTick` in the link store is the
+newest `durable` heard AND NEVER AT OR PAST THE TICK OF AN EVENT THAT IS STILL PROVISIONAL (`durablePresented`), so
+"final when the stated tick has reached the event's" is the arrival-order rule, also for an event of a command
+applied where the island stood. `src/net/session/client.ts` is not touched (its `durableTick`, the largest heard,
+is no longer what the store states). `NetStats.provisional` counts open, told, cleared and taken back.
+WHAT A FRESH ISLAND TAKES BACK (a host that was gone, its islands restored from a store without those calls): an
+island that is entered at a tick before provisional events no `durable` cleared takes them back (`takeBack`): one
+that still waited for the picture is never shown; a craft that was shown destroyed and is whole in that island
+is on screen again and its pilot aboard; the view is told `resynced` with the cause 'island', once; and the
+feed has a line that names what did not stand. THE SERVER'S `notice` (the "Rolled back: ..." of
+`TakeJoin.rolledBack`, and every other kind but 'recovering') IS A LINE OF THE FEED, kind 'notice', in the
+server's words. An event the restored flight makes again is shown as every event is.
+The cases: tests/unit/client/provisional.test.ts (3). To re-run: `node tools/dev/heavy.mjs --class=cpu -- node
+tools/dev/at-head.mjs -- npx vitest run tests/unit/client/provisional.test.ts`.
+NOT FLOWN: a worker killed under a flying network session end to end (the client's harness has no host to
+kill); the cases hand the session the messages in the order a server says them.
