@@ -76,6 +76,18 @@ THE STANDING PROOF, ALL ON fdde4338 (poses stated; reports `b7-*-fdde4338.*`):
 | The two-pilot line | in the unit suite, green |
 | The session's cost (codec copier), median / p99 ms: the whole / the island's copy / the rest | THE FRAME, two craft: 0.52 / 4.93; 0.26 / 3.88; 0.26 / 1.12 (bound p99 1.5: MISSED). A RESTORE AND REPLAY OF 18 TICKS, ten craft: 15.01 / 26.17; 12.62 / 22.01; 2.27 / 5.20 (bound 2: MISSED). On one state in four ticks (the option): the frame 0.36 / 1.93, the replay 5.53 / 10.22 |
 
+THE SAME LINES ON THE COMPACT STREAM (`NET_CONTACT=compact,withhold` stated: the island's state form with both
+withheld-pose rules; the servers' settings for it are off until the user's word, so the harness's default is
+the stated-pose stream and the flip is one word, `CONTACT_DEFAULT`), ON a3b7d995 (the client of fdde4338; the
+server's 61474d91 "the own craft's records wait no pump" in; reports `b7-*-compact-a3b7d995.*`):
+
+| Line | Result |
+|---|---|
+| The unit suite | 23 files, 247 passed, 0 failed, no expected fail (the stream's order on seed 6 holds here; "THE SERVER'S RULE" on seed 6 holds since 61474d91) |
+| THE ZERO-REVERSAL LINE, 1,000 seeds from seed 0 | **0 REVERSALS**, 0 pieces rejoined, 0 vessels drawn again, 0 staging events twice (1,763 shown of 1,763), 56,256 threshold outcomes and none before the server, 0 predictions open; no outcome arrives after a frame had stated its member (0 of 58,554). RESYNCS PER KIND OF RUN: staging 3 in 3 of 334 runs (seeds 66, 228, 576; 493 in 325 on the stated stream), overheat 0, landing 0. A staging run's outcomes: 2.5 whole members (2.5 kB) and 167 state forms (49.9 kB); in the first second of its break-up 1.6 whole and 53 state forms (16.3 kB). THE LINE'S OWN ASSERTION IS RED ON THIS STREAM FOR 9 RUNS THAT MISS THE RESTATED LINE OF A CONTACT'S CORRECTIONS WITHOUT A NAME (below); 48 more miss it under a name |
+| ... the restated line: no piece beyond the larger of 5 m and its speed x 0.3 s, the own craft within half a metre and its own break within two frames, outside a stall's second | 945 of 1,000 runs hold it. NAMED MISSES: "the server's rule" 10 staging runs (the own craft's own break 5 to 69 ticks late behind records that wait in the session's budget: seeds 21, 132, 363, 396, 450, 510, 546, 585, 744, 777; requests server-persistence-12 and the lead's order to the server's builder 10); "the picture at 300 ms" 38 landing and overheat runs (there before contact). FAULTS, 9 RUNS, all records that waited in the session's budget (the same matter, with the server's builder): staging 171, 363, 450, 702 (a piece 6.8 to 27.5 m where its bound is 6.3 to 18.0 m, its outcome 31 to 104 ticks late), staging 363, 450, 906, 921 (the own craft put back whole 1.1 to 8.8 m), landing 674, 926, 998 at 150 ms (the own craft's break 11 to 14 ticks late). Inside a stall's second (not held): 1,127 moves in the staging runs, the own craft up to 11.8 m, a piece up to 21.0 m |
+| THE 18 SOLO FLIGHTS | 18 OF 18, the test green: every number of the stated-pose stream's table (a solo flight is contact-free) |
+
 THE THREE STREAMS, THE SAME CLIENT (through at-head on the commit named; seed 6 is `crash.test.ts`'s, the stack
 falling back on its pad at 150 ms; `b7-seed.ts`, `b7-trace.ts`, `b7-trace2.ts`):
 
