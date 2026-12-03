@@ -6,7 +6,7 @@
  * `controlsOfWire`, `inputsOfControlState` and `inputOfCommandEvent` are the functions of the same names in
  * src/universe/messages.ts, which the client may not import (tools/dev/boundaries.test.ts: src/client imports
  * src/core, src/sim and src/net only). They are stated again here, and `tests/unit/client/wire.test.ts` holds
- * the two sets equal on every field; request universe-directory-10 asks for one home both sides may import.
+ * the two sets equal on every field; request universe-directory-12 asks for one home both sides may import.
  */
 import type { ControlInputs } from '@/core/contracts/controls';
 import { TICKS_PER_SECOND, type WireControls, type WireControlState } from '@/core/contracts/net';

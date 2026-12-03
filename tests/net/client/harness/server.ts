@@ -84,6 +84,8 @@ export class InProcessServer implements ServerHost {
   private readonly gates = new Set<Gate>();
   private readonly byAccount = new Map<string, Gate>();
   private readonly byToken = new Map<string, string>();
+  /** The answers to the commands of each account, by `<account>/<cmdId>` (a command sent again on another socket is not applied again). */
+  private readonly answered = new Map<string, import('@/core/contracts/net').CommandResultMessage>();
   private tokens = 0;
   private readonly scheduler: ManualScheduler;
   private readonly terrain: TerrainProvider;
@@ -140,7 +142,7 @@ export class InProcessServer implements ServerHost {
    * The craft of a scenario, placed as the scenario says and entered into the universe as a craft of `owner`
    * (a session then takes its seat with `attach`). Returns its vessel id.
    */
-  async addScenarioCraft(scenarioId: string, owner: string, options: { name?: string } = {}): Promise<{ vesselId: string; bodyId: string; vessel: Vessel }> {
+  async addScenarioCraft(scenarioId: string, owner: string, options: { name?: string; seated?: boolean } = {}): Promise<{ vesselId: string; bodyId: string; vessel: Vessel }> {
     const { scenario, startPad } = scenarioOf(this.defs, scenarioId);
     const tick = Math.max(this.u.liveTick(), tickOfInstant(scenario.startUt, `scenarios/${scenarioId}.json: startUt`));
     const craftId = this.ids.next(scenario.vehicle);
@@ -156,7 +158,8 @@ export class InProcessServer implements ServerHost {
     if (options.name) vessel.name = options.name;
     for (const c of vessel.crafts) c.ownerId = owner;
     this.u.account(owner);
-    this.host.enter(vessel, bodyId, tick, this.u.live.id, { seated: true });
+    // (`seated`, the default: the craft is its pilot's whether or not it has command authority yet, as a session's own start craft is.)
+    this.host.enter(vessel, bodyId, tick, this.u.live.id, { seated: options.seated ?? true });
     if (kind === 'pad' || kind === 'landed') warmStartSurface(frames, bodyId, vessel, utOfTick(tick));
     this.host.settle();
     return { vesselId: vessel.id, bodyId, vessel };
@@ -283,6 +286,13 @@ export class InProcessServer implements ServerHost {
         return;
       }
       case 'command': {
+        // A request sent again after a resume is answered once ACROSS sockets (wire-protocol hand-off 4: the gateway
+        // session remembers per socket; the universe's side must across them): the answer of the first time.
+        const had = this.answered.get(`${accountId}/${message.cmdId}`);
+        if (had) {
+          driver.enter((s) => s.commandResult(had.cmdId, had.ok, had.appliedTick, had.reason, had.alternative));
+          return;
+        }
         const vesselId = pilot?.vesselId;
         const input = vesselId ? seatInputOf(vesselId, message.command) : null;
         if (!input) {
@@ -293,6 +303,8 @@ export class InProcessServer implements ServerHost {
         if (a.acceptance.accepted && a.receipt) gate.applied.set(a.seq, { wireSeq: null, tick: a.receipt.appliedTick });
         if (a.receipt) this.noteQueued(vesselId!, a.receipt.appliedTick);
         const r = commandResultOf(message.cmdId, a);
+        this.answered.set(`${accountId}/${message.cmdId}`, r);
+        if (this.answered.size > 4096) this.answered.delete(this.answered.keys().next().value as string);
         driver.enter((s) => s.commandResult(r.cmdId, r.ok, r.appliedTick, r.reason, r.alternative));
         return;
       }

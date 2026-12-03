@@ -64,8 +64,11 @@ export interface ReplicaStats {
   correctionSizes: number[];
   /** Own inputs the server applied at another tick than they were stamped for. */
   retimed: number;
-  /** Pose corrections asked for by a key or a delta out of tolerance. */
+  /** Pose corrections made for a key or a delta out of tolerance, and those left out because the pose was beyond the island's bounds while an own input was unanswered. */
   poseCorrections: number;
+  posesBeyondBounds: number;
+  /** Operations that did not fit the replica while an own input was unanswered (applied by the replay its answer brought). */
+  opsDeferred: number;
   /** Operations of the server that the replica had made itself (no restore was needed). */
   ownOpsConfirmed: number;
   enters: number;
@@ -156,7 +159,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, poseCorrections: 0, ownOpsConfirmed: 0, enters: 0, resyncs: 0, steps: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, enters: 0, resyncs: 0, steps: 0 };
 
   private readonly ring = new Map<number, Uint8Array>();
   private readonly poses = new Map<number, PoseTable>();
@@ -222,10 +225,11 @@ export class PredictingReplica {
     // be applied late (here, until the server says where).
     this.own = this.own.filter((e) => !e.confirmed);
     for (const e of this.own) {
+      // (Nothing of this replica is older than the island it was sent: an answer to one of these marks no tick before it.)
+      e.queuedAt = Math.max(e.queuedAt, message.tick);
       if (e.pending) continue;
       if (e.late !== null) e.late = Math.max(e.late, message.tick);
       else if (e.stamp <= message.tick) e.late = message.tick;
-      else e.queuedAt = Math.max(e.queuedAt, message.tick);
     }
     this.dirty = Infinity;
     this.causes.clear();
@@ -363,7 +367,12 @@ export class PredictingReplica {
         island.applyOp({ op: 'pose', slot: m.slot, r: s.pos, v: s.vel, q: s.att, w: s.rate });
         this.stats.poseCorrections++;
       } catch (e) {
-        this.needsResync = `a pose out of the correction bounds: ${e instanceof Error ? e.message : String(e)}`;
+        // Beyond the island's correction bounds. While the server has not answered an input of the pilot's given
+        // by then, that input explains it (a stage command held up by a stall: the replica has shut its engines
+        // down, the server's still burn, and half a second of that is 20 m/s): the answer will say where the
+        // server applied it and the replay from there mends the pose. Otherwise the island is asked for again.
+        if (this.own.some((x) => !x.confirmed && x.queuedAt <= tick)) this.stats.posesBeyondBounds++;
+        else this.needsResync = `a pose out of the correction bounds: ${e instanceof Error ? e.message : String(e)}`;
       }
     }
   }
@@ -569,8 +578,12 @@ export class PredictingReplica {
       try {
         island.applyReported({ tick: m.tick, vesselId: m.vesselId, body, checksum: m.checksum });
       } catch (e) {
-        // An operation that does not fit the replica's state: the island is asked for again.
-        this.needsResync = e instanceof IslandOpError ? `${e.message}` : `an operation failed: ${String(e)}`;
+        // An operation that does not fit the replica's state. While the server has not answered an input of the
+        // pilot's given by then, that input explains it (the replica has staged, the server's craft is still
+        // whole and loses a part the replica's no longer has): the operation stays in the log and is applied by
+        // the replay the answer brings. Otherwise the island is asked for again.
+        if (this.own.some((x) => !x.confirmed && x.queuedAt <= tick)) this.stats.opsDeferred++;
+        else this.needsResync = e instanceof IslandOpError ? `${e.message}` : `an operation failed: ${String(e)}`;
       }
     }
     this.fixPoses(tick);

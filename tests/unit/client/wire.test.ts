@@ -1,7 +1,7 @@
 /**
  * The conversions of src/client/net/wire.ts against the universe's own (src/universe/messages.ts), which the
  * client may not import: a gateway and a replica must latch the same levers and make the same inputs of a
- * reported control state and of a command event, to the bit. (Request universe-directory-10 asks for one home
+ * reported control state and of a command event, to the bit. (Request universe-directory-12 asks for one home
  * both may import; until then this test holds the two sets equal.)
  */
 import { describe, expect, it } from 'vitest';

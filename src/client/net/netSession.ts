@@ -79,6 +79,8 @@ export interface NetStats {
   corrections: { count: number; maxSize: number; sizes: readonly number[]; resynced: number; resyncedAtMs: number | null };
   /** Own inputs the server applied at another tick (each a correction, never a reversal). */
   retimed: number;
+  /** Lever samples the server never acknowledged (taken out of the replica and stated again). */
+  inputsLost: number;
   /** Predicted events and commands that the server never confirmed: must be 0. */
   reversals: number;
   reversalKeys: readonly string[];
@@ -104,6 +106,8 @@ const CONFIRM_SECONDS = 3;
 /** Visual error offsets decay over this long (ARCHITECTURE 13.5), ms; a correction above this size shows "RESYNCED", m. */
 const OFFSET_DECAY_MS = 150;
 const RESYNC_SIZE = 5;
+/** A lever sample not acknowledged this long (beside the round trip) with the link up is taken for lost, ms. */
+const INPUT_LOST_MS = 2000;
 /** Most ticks one `advance` steps (a frame that came very late catches up over several). */
 const MAX_TICKS_PER_ADVANCE = 2 * TICKS_PER_SECOND;
 
@@ -168,7 +172,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /** The tick at which the pilot's last input was queued in the replica (the island executes it at the next). */
   private queuedAt = -1;
   private ownSeq = 0;
-  private readonly inputOwn = new Map<number, string>();
+  private readonly inputOwn = new Map<number, { own: string; atMs: number }>();
+  /** The server has reported an input margin on this socket: the clock estimate the stamps are made with is confirmed. */
+  private marginSeen = false;
+  private inputsLost = 0;
   private readonly commandOwn = new Map<number, { own: string | null; shown: boolean; structural: boolean; kind: string }>();
   private readonly seatWaits = new Map<number, (r: SeatResult) => void>();
   private readonly resultWaits = new Map<number, (r: CommandResult) => void>();
@@ -187,6 +194,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /** Vessels the server told were removed (the server's stream tells an owner aboard the island twice). */
   private readonly removed = new Set<string>();
   private resyncsAsked = 0;
+  /** The server was asked for its island and has not sent it yet. */
+  private resyncWaiting = false;
   private readonly resyncReasons: string[] = [];
   private readonly bytes: NetStats['bytes'] = { island: 0, near: 0, relevant: 0, other: 0 };
   private readonly messageCounts: Record<string, number> = {};
@@ -349,7 +358,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.leadMs = initialLead(this.client.clock.rttMs, this.lead);
       this.leadSet = true;
     }
-    const lead = Math.min(this.leadMs, WIRE_CONSTANTS.maxPredictionMs);
+    let lead = Math.min(this.leadMs, WIRE_CONSTANTS.maxPredictionMs);
+    // UNTIL THE SERVER HAS REPORTED A MARGIN the clock estimate is good only to half the round trip of its best
+    // sample (a burst of probes that all met a stall is off by up to half the stall), and a stamp beyond
+    // clock(up) + roundTripAllowance is DROPPED by the gateway, silently: the lever would be applied here and
+    // nowhere else. The lead is held to the allowance less that uncertainty: a first input can then be late
+    // (a re-time), never beyond the window.
+    if (!this.marginSeen && this.client.clock) lead = Math.max(0, Math.min(lead, this.lead.capMs - this.client.clock.rttMs / 2 - 1000 / TICKS_PER_SECOND));
     const t = c.tick0 + (c.rate * TICKS_PER_SECOND * (this.upNow() + lead - c.anchorUpMs)) / 1000;
     return c.untilTick === null ? t : Math.min(c.untilTick, t);
   }
@@ -360,6 +375,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     void realDt;
     if (!this.replica.island) return;
     this.expirePredictions();
+    this.forgetLostInputs();
     this.took(this.replica.advance(this.replica.tick));
     if (this.replica.needsResync) this.askResync();
     const goalF = this.goalTick();
@@ -398,6 +414,24 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.lag = Math.max(0, Math.min(1 / TICKS_PER_SECOND, (this.replica.tick - goalF) / TICKS_PER_SECOND));
   }
 
+  /**
+   * A lever sample the server has not acknowledged `INPUT_LOST_MS` and a round trip after it was sent, with the
+   * link up, never steered anything there (the gateway drops a sample it cannot place, and says nothing): it
+   * is taken out of the replica (a replay without it), and the levers are stated again at the next control tick.
+   */
+  private forgetLostInputs(): void {
+    if (this.inputOwn.size === 0 || this.client.phase !== 'online') return;
+    const now = this.scheduler.now();
+    const limit = INPUT_LOST_MS + (this.client.clock ? this.client.clock.rttMs : 0);
+    for (const [seq, sent] of this.inputOwn) {
+      if (now - sent.atMs <= limit) continue;
+      this.inputOwn.delete(seq);
+      this.replica.refuse(sent.own);
+      this.inputsLost++;
+      this.sentControls = null;
+    }
+  }
+
   /** The control tick the replica stands at: the pilot's turn, then the levers go out stamped with this tick. */
   private controlTick(onControlTick?: () => void): void {
     const tick = this.replica.tick;
@@ -425,7 +459,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const stamp = this.replica.ownInput(own, { kind: 'controls', vesselId: this.activeId, controls: controlsOfWire(wire), sasHold: hold });
     if (stamp === null) return;
     this.queuedAt = tick;
-    this.inputOwn.set(seq, own);
+    this.inputOwn.set(seq, { own, atMs: this.scheduler.now() });
     this.driver.enter((s) => s.input(wire, stamp, hold));
     this.touch();
   }
@@ -568,6 +602,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
 
   /** The replica cannot be reconciled from what it holds: the server is asked for its island (a resume does that: the socket is opened again). */
   private askResync(): void {
+    // Asked once: until the island has arrived nothing more can be mended, and nothing is asked again.
+    if (this.resyncWaiting || this.client.phase !== 'online') {
+      this.replica.needsResync = null;
+      return;
+    }
+    this.resyncWaiting = true;
     this.resyncsAsked++;
     if (this.resyncReasons.length < 16) this.resyncReasons.push(`tick ${this.replica.tick}: ${this.replica.needsResync}`);
     this.replica.needsResync = null;
@@ -715,6 +755,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   }
 
   private entered(m: IslandEnterMessage, bytes: Uint8Array): void {
+    this.resyncWaiting = false;
     this.took(this.replica.enter(m, bytes));
     this.sentControls = null;
     this.syncRoster();
@@ -740,6 +781,9 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       case 'welcome':
         this.liveClock = m.liveClock;
         this.upOffsetFallback = m.upMs - this.scheduler.now();
+        this.marginSeen = false;
+        // (What the old socket had not acknowledged is sent again by the session layer: its samples count from now.)
+        for (const sent of this.inputOwn.values()) sent.atMs = this.scheduler.now();
         if (!m.resumed) {
           this.ownClock = null;
           this.net.removedShips.set([]);
@@ -781,14 +825,18 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         return;
       }
       case 'inputAck': {
-        if (m.marginMs !== null && this.leadSet) this.leadMs = nextLead(this.leadMs, m.marginMs, this.lead);
-        for (const [seq, own] of this.inputOwn) {
+        if (m.marginMs !== null) {
+          // The server has measured where this client's stamps land: the clock estimate is confirmed by it.
+          this.marginSeen = true;
+          if (this.leadSet) this.leadMs = nextLead(this.leadMs, m.marginMs, this.lead);
+        }
+        for (const [seq, sent] of this.inputOwn) {
           const late = m.late.find((l) => l.seq === seq);
           if (late) {
-            this.replica.confirm(own, late.appliedTick);
+            this.replica.confirm(sent.own, late.appliedTick);
             this.inputOwn.delete(seq);
           } else if (m.stamped.some((r) => seq >= r.from && seq <= r.to)) {
-            this.replica.confirm(own, null);
+            this.replica.confirm(sent.own, null);
             this.inputOwn.delete(seq);
           }
         }
@@ -1015,6 +1063,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       durableTick: this.client.durableTick,
       corrections: { count: r.corrections, maxSize, sizes: r.correctionSizes, resynced: this.resynced, resyncedAtMs: this.resyncedAtMs },
       retimed: r.retimed,
+      inputsLost: this.inputsLost,
       reversals: this.reversals,
       reversalKeys: this.reversalKeys,
       rollbacks: r.rollbacks,

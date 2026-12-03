@@ -102,14 +102,14 @@ function planOf(defs: DefLibrary, kind: RunKind, rnd: () => number): Plan {
   }
   if (kind === 'overheat') {
     const base = defs.scenarios['qa-entry']!;
-    const earth = defs.bodies['earth']!;
-    const r = earth.radius + 70_000 - rnd() * 8_000;
+    const bodyId = stateBodyOf(base);
+    const r = defs.bodies[bodyId]!.radius + 70_000 - rnd() * 8_000;
     const speed = 7400 + rnd() * 400;
     const gamma = ((4 + rnd() * 6) * Math.PI) / 180;
     const scenario: ScenarioDef = {
       ...base,
       id: 'reversal-overheat',
-      start: { kind: 'state', bodyId: 'earth', r: [r, 0, 0], v: [-speed * Math.sin(gamma), speed * Math.cos(gamma), 0], attitude: 'retrograde' },
+      start: { kind: 'state', bodyId, r: [r, 0, 0], v: [-speed * Math.sin(gamma), speed * Math.cos(gamma), 0], attitude: 'retrograde' },
       resources: { capsule: { RCSProp: 150, Ablator: rnd() * 12 } },
     };
     const tumble = 0.2 + rnd() * 0.8;
@@ -136,13 +136,13 @@ function planOf(defs: DefLibrary, kind: RunKind, rnd: () => number): Plan {
     };
   }
   const base = defs.scenarios['qa-powered-descent']!;
-  const moon = defs.bodies['moon']!;
+  const bodyId = stateBodyOf(base);
   const height = 14 + rnd() * 22;
   const sink = rnd() * 7;
   const scenario: ScenarioDef = {
     ...base,
     id: 'reversal-landing',
-    start: { kind: 'state', bodyId: 'moon', r: [0, 0, moon.radius + height], v: [0.05 * (rnd() - 0.5), 0, -sink], attitude: 'radialOut' },
+    start: { kind: 'state', bodyId, r: [0, 0, defs.bodies[bodyId]!.radius + height], v: [0.05 * (rnd() - 0.5), 0, -sink], attitude: 'radialOut' },
   };
   const legsAt = 8 + Math.floor(rnd() * 70);
   const stages = rnd() < 0.3;
@@ -167,6 +167,12 @@ function planOf(defs: DefLibrary, kind: RunKind, rnd: () => number): Plan {
       };
     },
   };
+}
+
+/** The body a scenario's state is about (the runs name no body: they take it from the scenario they are built on). */
+export function stateBodyOf(scenario: ScenarioDef): string {
+  if (scenario.start.kind !== 'state') throw new Error(`scenarios/${scenario.id}.json does not start from a state vector`);
+  return scenario.start.bodyId;
 }
 
 /** What `seed` flies: its kind and its profile. */
