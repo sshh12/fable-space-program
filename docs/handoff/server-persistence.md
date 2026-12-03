@@ -5,11 +5,14 @@ STACK, ONE ISOLATE, never of the pinned image or of a deployment):
 1. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole (section 5). Nothing ran in the
    pinned image, in the split or launch shape, or under the load profile. ONE ROW IS MET AS FAR AS THE HOST
    STACK AND THE COMBINED SHAPE GO: Postgres restarted under the live directory (5.5).
-2. **THE CPU ROW (0.15 vCPU FOR THE NORMAL MIX)**: 5.5 has the architecture's mix (0.75 integrated objects a
-   client, the row's own) beside builder 4's heavier one (2.0 a client: 0.166 vCPU, measured BEFORE the near
-   tier was sent and not flown again). If 5.5's table is not there, the architecture's mix was not finished.
-3. **THE KILL POINTS: STILL 54 OF THE ROW'S 200** unless 5.5 names more; the 300 ms of seed 31 stands against
-   the row's 250 ms, and `BATCH_MS` IS NOT DECIDED BY MEASUREMENT unless 5.5 says so (it stays 250).
+2. **THE CPU ROW (0.15 vCPU FOR THE NORMAL MIX) IS MISSED ON A MIX HEAVIER THAN THE ROW'S AND INSIDE ON THE
+   ROW'S OWN, ON THE HOST**: the architecture's mix (0.75 integrated objects a client) costs 0.081 vCPU, 666 MB
+   at most, with the near tier sent (5.5); builder 4's mix (2.0 a client) cost 0.166 vCPU before the near tier
+   was sent and WAS NOT FLOWN AGAIN with it. THIS BUILDER'S FIRST RUN OF THE ARCHITECTURE'S MIX WAS INVALID
+   (the pilots' craft were rolled back from their pads; said in 5.5). Neither is the pinned image.
+3. **THE KILL POINTS: STILL 54 OF THE ROW'S 200, AND `BATCH_MS` IS NOT DECIDED BY MEASUREMENT** (the lead's
+   word 3 is NOT carried out: no range at 200 ms was flown; it stays 250; 5.5's last paragraph). The 300 ms
+   of seed 31 stands against the row's 250 ms.
 4. **NOT BUILT**: any route of the API beyond the account's first, the publisher and its documents (both
    ANNOUNCED in section 0 for the client, which builds against them tonight); the coast and the three-craft
    assembly as fixtures; an expiry due inside the idle spell; the trailing-lane executor; the decode sweep;
@@ -79,6 +82,8 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03 10:35Z, BUILDER 5 AT ITS STOP. NOTHING IS RUNNING: no stack, no database, no container; the
+  architecture's mix is flown (09:58Z, f1d2cdbb, protocol 8: 5.5). The line below is the state of the tree.
 - 2026-12-03 09:30Z, BUILDER 5 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md`
   says whether this is its stop). THE WIRE IS PROTOCOL 8 (c6299412). `npm run typecheck:paths -- src tests
   server deploy tools labs` OK; `npx vitest run tools/dev/boundaries.test.ts tests/unit/net tests/unit/server`
@@ -617,7 +622,7 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 | Row | State | What exists, where it ran |
 |---|---|---|
 | Idle, both levels, pinned image | WARM: BUILT AND MEASURED ON THE HOST STACK ONLY (5.3); A FATE INSIDE THE IDLE STATE FLOWN ON TIME IN THE UNIT RIG (5.4); AN EXPIRY INSIDE THE SPELL NOT REACHED. LIGHT: WAITS FOR THE WORKER. NOT THE PINNED IMAGE | `tests/net/server/idle.test.ts`, asserted from the metrics: after the interval (shortened to 20 s by the setting) no island, no session, no tick timer (the isolate's passes are the heartbeat's), one isolate, the launch body's pyramid alone (97.4 MiB of tiles, nothing charged); CPU and working set over the spell; the first Deploy after it. NOT in it: fifteen minutes and the cgroup number, Postgres through an hour of lease writes and three dumps, a fate inside the spell, an expiry due in it (the universe's sweep runs at a session's first `take`: its own test, not repeated here) |
-| Cost projection | MEASURED ON THE HOST STACK, MISSED THERE (5.4); NOT THE PINNED IMAGE | THE NORMAL MIX for thirty minutes (`mix.test.ts`): 0.166 vCPU against 0.15, 673 MB at most against 0.75 GB, 3.9 kB/s of socket bytes a client; Postgres not measured. No `usage_hour` writer, no formula. The two floors line by line from host numbers: 5.4 (five players) and 5.3 (idle) |
+| Cost projection | MEASURED ON THE HOST STACK: INSIDE THE ROW'S NUMBERS ON THE ARCHITECTURE'S MIX (5.5: 0.081 vCPU, 666 MB at most, Postgres 230 MB as an upper bound), MISSED ON BUILDER 4's HEAVIER MIX (5.4: 0.166 vCPU); NOT THE PINNED IMAGE, so the row is not met | THE NORMAL MIX for thirty minutes (`mix.test.ts`): 0.166 vCPU against 0.15, 673 MB at most against 0.75 GB, 3.9 kB/s of socket bytes a client; Postgres not measured. No `usage_hour` writer, no formula. The two floors line by line from host numbers: 5.4 (five players) and 5.3 (idle) |
 | Rollout during an ascent, a coast, a parked assembly | PARTLY, HOST STACK ONLY, ONE ISOLATE | The slice ON THE DEFAULT RULES: a drain and a restart during an ascent, one craft: same island hash at the durable tick, the live clock where it stood, the island at its clock (3.10), held while the resume window lasts, the client resumed with its last durable input number and every input acknowledged before and after. Not the pinned image, no overlap of two processes (stop, then start), no coast, no assembly (no fixture was built), no connection peak asserted (4 seen). Held past the resume window since dc591b42 in the unit case; the stack slice was NOT extended to stay away past the window, and WAS NOT RUN AGAIN by builder 3 after the terrain change (the unit rig's drain and restore are green on it) |
 | (builder 5 on the rows above and below: the idle row's host suite is green again on protocol 8, 5.5; the cost row has the architecture's mix beside builder 4's, 5.5; the kill row's unanswered request is found and mended, 5.5; the rollout row is unchanged; the rows from "lane equivalence" down are as builder 4 left them, and no API or publisher row is built) | | |
 | Two directory processes overlapping | PARTLY | `store.test.ts`: a second directory stays in standby while the first holds the lock; once the token moves the old writer writes nothing and keeps its batch; one hand-over, not 200 seeded |
@@ -941,10 +946,54 @@ memory counted once a process: an upper bound) and 0.005 vCPU. The suite now fai
 samples are acknowledged, and the mix keeps a pilot AWAY WITHOUT A CRAFT between flights (`MIX_AWAY_MIN_S`,
 `MIX_AWAY_MAX_S`).
 
-**A RUN UNDER WAY WHEN THIS LINE WAS WRITTEN (10:00Z): THE ARCHITECTURE'S MIX, SECOND RUN**, thirty minutes (the
-stack `fsp-server-persistence` holds the one stack slot and stops what it started when the suite ends; if this
-line still stands, the run's numbers are in out/scratch/server-persistence/mix-architecture.json, whose
-`parkS` is [6, 22], or the run was cut off: `node tools/dev/heavy.mjs --status` says which).
+**THE ARCHITECTURE'S NORMAL MIX, FLOWN (the lead's word 2)** (`mix.test.ts` with `MIX_AWAY_MIN_S=90
+MIX_AWAY_MAX_S=138`, run of 09:58Z on f1d2cdbb, PROTOCOL 8, the default rules, 1,803 s, five accounts; the same
+flights as builder 4's mix, thirty seconds of the ascent and 26 s of coasting, with each pilot AWAY, connected
+and without a craft, for 90 to 138 s between two of them: the player in the menu, on the map or on rails at
+warp). THE NEAR TIER IS SENT in this run and was not in builder 4's, which was NOT flown again: its 0.166 is
+of the tree of 07:33Z.
+
+| What | THE ARCHITECTURE'S MIX (this run) | Builder 4's heavier mix (5.4, 07:33Z, before the near tier) | The row |
+|---|---|---|---|
+| Integrated objects per connected client | **0.75** (28.6's number for the normal mix) | 2.0 | |
+| By time, of five: under thrust / coasting / parked / away | 0.80 / 0.69 / 0.38 / 3.12 | 2.12 / 1.78 / 1.08 / 0 | |
+| Flights; input samples sent / acknowledged / late / told dropped | 48; 9,024 / 9,024 / 25 / 0 | 129; 24,252 / 24,252 / 0 / 0 | |
+| **vCPU of the game process** | **0.081** | 0.166 | **0.15: INSIDE ON THE HOST for the row's own mix** |
+| The isolate's passes | 42.8 ms/s: the universe's stepping 33.5, what the sessions are handed 5.1 (the near tier in it) | 93.5: 77.8, 7.5 | |
+| The main thread | 2.0 %; ms/s: `gate.down.push` 5.5, `writer` 3.2, `link.unpack` 2.0, `gate.up` 1.2 | 2.8 % | |
+| **Working set (Windows)** | **618 MB in the mean, 666 MB at most** (both sites' pads held: 220.9 MiB of terrain) | 649 / 673 | 0.75 GB: inside |
+| Socket bytes per client | 1,703 B/s: the island 922, THE NEAR TIER 563, the relevant set and the view models 177, control 41 | 3,899 (near tier 0) | (6,000 sustained) |
+| Written | 3.72 transactions/s; 70 rows/s, 10.2 kB/s of values; journal 49 rows/s, 0.82 kB/s stored | 3.75; 192; 26.9; 125; 2.07 | |
+| Batch commit | median 4.4 ms, p99 7.7 ms (largest p99 of a reading 27 ms) | 5.5 / 8.4 (32.7) | |
+| **Postgres** (the working sets of its 13 processes SUMMED, shared memory counted once a process: an upper bound, not a cgroup number; processor time of the processes alive at both readings) | **224 MB in the mean, 230 MB at most; 0.012 vCPU** | not measured | 0.5 GB: inside as an upper bound |
+| Per pilot, fitted over the five-second windows | under thrust 0.041 vCPU, coasting 0.020, before either 0.034 | 0.039, 0.016, 0.054 | |
+| At rest before the mix | five seated on their pads 0.036 vCPU (builder 4: 0.055); nobody connected 0.008 | | |
+
+**THE TWO FLOORS, LINE BY LINE** (list prices of ARCHITECTURE 30: $20 a vCPU-month, $10 a GB-month, $0.05 a GB
+of egress; HOST NUMBERS PUT INTO THE FORMULA, not the row's projection, which is the pinned image's):
+
+| Line | IDLE (ceiling U + $5 <= $30) | FIVE PLAYERS on the architecture's mix around the clock (ceiling U + $5 <= $50) |
+|---|---|---|
+| `game` memory | 0.43 GB at the start of a rest (builder 3: 0.23 GB ten minutes into it, a Windows trim): $4.3 | 0.62 GB in the mean (0.67 at most): $6.2 |
+| `game` CPU | 0.0005 vCPU over a minute at rest (builder 3: 0.00026 over ten): $0.01 | 0.081 vCPU: $1.6 |
+| Socket egress | none | 8.5 kB/s for the five is 22.4 GB a month: $1.1 |
+| Postgres | NOT MEASURED AT REST: at its limit of 0.5 GB $5.0 | 0.23 GB as an upper bound and 0.012 vCPU: $2.5 (at its limit: $5.2) |
+| Shell (limit 0.25 GB), the 5 GB volume | UNMEASURED BY THIS PACKAGE: $2.5 + $0.75 | the same |
+| U | about $12.6 | about $14.7 with Postgres as measured, $17.4 with it at its limit |
+| U + $5 | **about $18 of $30** (as builder 3 had it) | **about $20 to $22 of $50** (builder 4's heavier mix: about $26) |
+
+STILL UNMEASURED, and each can move a line: everything in the pinned image (cgroup `memory.current` with the
+page cache of plain-file tile reads; Railway's vCPU against this desktop's core); Postgres at rest and as a
+container; the shell; the documents' egress (no publisher); `usage_hour`. THE CPU ROW IS MET ON THE HOST FOR
+THE MIX THE ROW NAMES AND MISSED FOR A MIX 2.7 TIMES AS HEAVY; neither is the pinned image.
+
+**THE KILL POINTS AND `BATCH_MS`: NOTHING NEW FLOWN.** 54 seeds stand as builder 4 left them (53 clean), with
+seeds 0 and 17 flown three more times for the unanswered request (the last run clean). No range from seed 54
+on was flown and `BATCH_MS` WAS NOT MEASURED AT 200: the context went to the Postgres restart, the unanswered
+request, the lead's three words and the mix flown twice. THE HARNESS IS READY FOR IT (0cca8296): a range
+states its batch interval, the whole distribution of the loss and what the writer did (`STACK_GAME_BATCH_MS=200
+KILL_FROM=54 KILL_TO=72`, then the same seeds without the variable; the two summaries are
+kill-54-72-b200.json and kill-54-72.json). The row's 250 ms is not relaxed; seed 31's 300 ms stands against it.
 
 ## 6. WHAT IS LEFT, in the lead's order to builder 5 (a successor starts at the top)
 
