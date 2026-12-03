@@ -22,9 +22,9 @@ import { deepestAvailable, LANDCOVER_CLASS, TILE_LAYER, type TileLayerManifest, 
 import { dirToTile, tileUvToDir, type TileKey } from '@/core/geo/cubeSphere';
 import { decodeFrt1 } from '@/core/geo/tileCodec';
 import { DEG, hash4, hashToUnit, mat3, quat, v3, type Mat3, type Vec3 } from '@/core/math';
-import { coreOf, mipCount, type Tracked } from '@/render/core';
+import { coreOf, mipCount, PipelineSet, type AddPipeline, type Tracked } from '@/render/core';
 import type { TerrainAuthority } from '@/terrain';
-import { buildCoverMesh, COVER_LODS, COVER_SHAPES, COVER_VARIANTS, COVER_VERTEX_FLOATS, FOLIAGE_CELLS, type CoverShape } from './coverMesh';
+import { buildCoverMesh, COVER_LODS, COVER_SHAPES, COVER_VARIANTS, COVER_VERTEX_FLOATS, FOLIAGE_CELLS, type CoverMeshData, type CoverShape } from './coverMesh';
 import { groundUnder } from './ground';
 import type { ViewFrustum } from './quadtree';
 import { siteGround, type SitePlan } from './sitePlan';
@@ -140,6 +140,8 @@ export async function loadLeafAtlas(ctx: RenderContext, setId: string, file: str
     ctx.device.queue.copyExternalImageToTexture({ source: bitmap, origin: [(layer % side) * cell, Math.floor(layer / side) * cell] }, { texture, origin: [0, 0, layer], premultipliedAlpha: false }, [cell, cell]);
   }
   bitmap.close();
+  // (The generator's pipeline of the format exists before it is used: made ahead, never on the spot.)
+  await core.mips.prepare(texture.format);
   core.mips.generate(texture);
   return texture.createView({ dimension: '2d-array' });
 }
@@ -732,6 +734,10 @@ export class CoverRenderer {
   private readonly gbuffer: Tracked<GPURenderPipeline>;
   private readonly shadow: Tracked<GPURenderPipeline>;
   private readonly leafShadow: Tracked<GPURenderPipeline>;
+  /** The pipelines the frames draw with: the last ones taken from the set (`takePipelines`); null before the first. */
+  private gbufferNow: GPURenderPipeline | null = null;
+  private shadowNow: GPURenderPipeline | null = null;
+  private leafShadowNow: GPURenderPipeline | null = null;
   private readonly layout: GPUBindGroupLayout;
   private readonly emptyGroup: GPUBindGroup;
   private readonly recordBuffer: GPUBuffer;
@@ -759,19 +765,49 @@ export class CoverRenderer {
   private clock = 0;
   private frameIndex = 0;
 
+  /**
+   * The meshes of every shape, variant and level of detail, in the order the renderer holds them. 60 to 80 ms
+   * of computation in all (a tree is 5 ms): `between` is awaited after each mesh, so a start can give the
+   * thread away between two (feature.ts).
+   */
+  static async meshes(between: () => Promise<void>): Promise<CoverMeshData[]> {
+    const out: CoverMeshData[] = [];
+    for (const shape of COVER_SHAPES) {
+      for (let variant = 0; variant < COVER_VARIANTS; variant++) {
+        for (let lod = 0; lod < COVER_LODS; lod++) {
+          out.push(buildCoverMesh(shape, variant, lod));
+          await between();
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * `add`: adds a build to the set the renderer's pipelines belong to (the core's `PipelineSet`). Its owner (the
+   * feature: one creation ahead for the whole package) asks `ready()` of it, calls `takePipelines` when it says
+   * yes and reports busy until it has settled; neither the renderer's `prepare` nor its draws create a pipeline.
+   * Absent: a set of its own, which nobody asks (a renderer made without the feature draws nothing). `meshes`:
+   * what `CoverRenderer.meshes` returned; absent, they are built here.
+   */
   constructor(
     private readonly ctx: RenderContext,
     private readonly provider: TerrainAuthority,
     source: TileSource,
     private readonly noiseView: GPUTextureView,
     infos: CoverBodyInfo[],
+    add?: AddPipeline,
+    meshes?: readonly CoverMeshData[],
   ) {
     const device = (this.device = ctx.device);
     const core = coreOf(ctx);
+    const addPipeline = add ?? new PipelineSet(core.shaders, 'terrain cover', (m) => core.reportError(m)).add;
+    let meshIndex = 0;
     for (const shape of COVER_SHAPES) {
       for (let variant = 0; variant < COVER_VARIANTS; variant++) {
         for (let lod = 0; lod < COVER_LODS; lod++) {
-          const m = buildCoverMesh(shape, variant, lod);
+          const m = meshes ? meshes[meshIndex]! : buildCoverMesh(shape, variant, lod);
+          meshIndex++;
           const vertexBuffer = device.createBuffer({ label: `terrain.cover.${shape}.${variant}.${lod}`, size: m.vertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
           device.queue.writeBuffer(vertexBuffer, 0, m.vertices);
           const padded = m.indices.length % 2 === 0 ? m.indices : new Uint16Array(m.indices.length + 1);
@@ -809,8 +845,8 @@ export class CoverRenderer {
     };
     const emptyLayout = device.createBindGroupLayout({ label: 'terrain.cover.empty', entries: [] });
     this.emptyGroup = device.createBindGroup({ layout: emptyLayout, entries: [] });
-    this.gbuffer = core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('terrain.cover.gbuffer', COVER_GBUFFER_WGSL);
+    this.gbuffer = addPipeline((moduleOf) => {
+      const module = moduleOf('terrain.cover.gbuffer', COVER_GBUFFER_WGSL);
       return device.createRenderPipeline({
         label: 'terrain.cover.gbuffer',
         layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, emptyLayout, this.layout] }),
@@ -832,8 +868,8 @@ export class CoverRenderer {
         depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: true, depthCompare: 'greater' },
       });
     });
-    this.shadow = core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('terrain.cover.shadow', COVER_SHADOW_WGSL);
+    this.shadow = addPipeline((moduleOf) => {
+      const module = moduleOf('terrain.cover.shadow', COVER_SHADOW_WGSL);
       return device.createRenderPipeline({
         label: 'terrain.cover.shadow',
         layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, this.layout] }),
@@ -842,8 +878,8 @@ export class CoverRenderer {
         depthStencil: { format: RENDER_FORMATS.shadow, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.5 },
       });
     });
-    this.leafShadow = core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('terrain.cover.leafShadow', COVER_LEAF_SHADOW_WGSL);
+    this.leafShadow = addPipeline((moduleOf) => {
+      const module = moduleOf('terrain.cover.leafShadow', COVER_LEAF_SHADOW_WGSL);
       return device.createRenderPipeline({
         label: 'terrain.cover.leafShadow',
         layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, this.layout] }),
@@ -909,11 +945,6 @@ export class CoverRenderer {
         shadowLists: new Map(),
       });
     }
-  }
-
-  /** The renderer's pipelines, for the feature to have them created ahead (`shaders.warm`). */
-  pipelines(): Tracked<unknown>[] {
-    return [this.gbuffer, this.shadow, this.leafShadow];
   }
 
   /**
@@ -1543,12 +1574,25 @@ export class CoverRenderer {
     if (b.empty) b.empty = !b.tiers.some((t) => t.wanted.some((c) => c.listed));
   }
 
+  /**
+   * Every pipeline of the set is current (its owner asked `ready()`): the frames draw with these from now on
+   * (`get()` creates nothing then). Until the next call they draw with what they have.
+   */
+  takePipelines(): void {
+    this.gbufferNow = this.gbuffer.get();
+    this.shadowNow = this.shadow.get();
+    this.leafShadowNow = this.leafShadow.get();
+  }
+
   drawGBuffer(pass: GPURenderPassEncoder): void {
+    // (The last pipeline taken from the set; none yet: nothing is drawn, and the set's owner is not idle.)
+    const pipeline = this.gbufferNow;
+    if (!pipeline) return;
     let set = false;
     for (const b of this.bodies) {
       if (!b.active || b.empty) continue;
       if (!set) {
-        pass.setPipeline(this.gbuffer.get());
+        pass.setPipeline(pipeline);
         pass.setBindGroup(1, this.emptyGroup);
         set = true;
       }
@@ -1571,7 +1615,9 @@ export class CoverRenderer {
    */
   drawShadow(pass: GPURenderPassEncoder, cascade: ShadowCascadeView, bodyId: string): void {
     const b = this.bodies.find((x) => x.info.id === bodyId);
-    if (!b || !b.active || b.empty || !this.options.shadows) return;
+    const plain = this.shadowNow;
+    const leaves = this.leafShadowNow;
+    if (!plain || !leaves || !b || !b.active || b.empty || !this.options.shadows) return;
     const m = cascade.viewProj;
     const rot = b.rot;
     const opt = this.options;
@@ -1649,7 +1695,7 @@ export class CoverRenderer {
       if (count === 0) continue;
       const wantLeafy = SHAPE_LEAFY[COVER_SHAPES[Math.floor(k / (COVER_VARIANTS * COVER_LODS))]!];
       if (wantLeafy !== leafy) {
-        pass.setPipeline(wantLeafy ? this.leafShadow.get() : this.shadow.get());
+        pass.setPipeline(wantLeafy ? leaves : plain);
         leafy = wantLeafy;
       }
       const mesh = this.meshes[k]!;

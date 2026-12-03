@@ -9,7 +9,7 @@ import { MATERIAL_ID, RENDER_FORMATS, type BodyPose, type FrameContext, type Ren
 import { TILE_LAYER, type TileManifest, type TileSource, type TileSourceSpec } from '@/core/contracts/terrain';
 import { dirToTile, latLonToDir, type TileKey } from '@/core/geo/cubeSphere';
 import { DEG, mat3, quat, v3, type Mat3, type Vec3 } from '@/core/math';
-import { coreOf, frustumTangents, lensShiftOf, MAX_BODIES, type SceneBindings, type TemporalFeature, type Tracked } from '@/render/core';
+import { coreOf, frustumTangents, lensShiftOf, MAX_BODIES, PipelineSet, type SceneBindings, type TemporalFeature, type Tracked } from '@/render/core';
 import { TERRAIN_QUALITY } from './quality';
 import type { TerrainAuthority } from '@/terrain';
 import { createTileSource } from '@/terrain/tileSource';
@@ -20,12 +20,13 @@ import { buildMaterialUniform, createNoiseTexture, loadMaterialSet, MATERIAL_SCA
 import { BodyQuadtree, TILE_READY, type DrawItem, type LodObserverFixed, type SelectParams, type TileNode, type ViewFrustum } from './quadtree';
 import { CoverRenderer, loadLeafAtlas, type CoverBodyInfo, type CoverOptions, type CoverSite } from './cover';
 import { buildRecordConstants, type RecordContext, type SiteDisc } from './records';
+import { prefetchRests, PREFETCH_REST_STEP, sameView, WALK_WHY, type KeptView, type PrefetchRest } from './rest';
 import { RockRenderer } from './rocks';
 import { BODY_UNIFORM_BYTES, MAX_OBSERVERS, RECORD_BYTES, RECORD_FLOATS, TERRAIN_SHADOW_WGSL, TILE_FRAME_BYTES, TILE_FRAME_FLOATS } from './shaders/common';
 import { regolithBrdfWgsl, TERRAIN_BRDF_WGSL } from './shaders/lighting';
 import { padPlacements, placePads, type PadPlacement } from './sitePlan';
 import { DETAIL_SCALES, MATERIAL_UNIFORM_FLOATS, TERRAIN_GBUFFER_WGSL, TERRAIN_WATER_WGSL } from './shaders/surface';
-import { TileStreamer, type PoolDemand, type StreamBody, type StreamerOptions, type StreamStats } from './streamer';
+import { DEFAULT_STREAMER_OPTIONS, TileStreamer, type PoolDemand, type StreamBody, type StreamerOptions, type StreamStats } from './streamer';
 import { fetchTileSourceSpec, listTileSets } from './tileSourceSpec';
 import type { BoundSphere } from './tileMath';
 
@@ -76,70 +77,6 @@ export interface TerrainBodyStats {
   fading: number;
   nodes: number;
   K: number;
-}
-
-/** The view a body's camera selection was last walked for, while it wanted and faded nothing (BodyQuadtree.restamp). */
-interface KeptView {
-  /** The last frame the selection stood for, and the tree's version at the walk. */
-  frame: number;
-  version: number;
-  K: number;
-  cap: number;
-  observers: LodObserverFixed[];
-  planes: Vec3[];
-}
-
-/** An observer may move this far (m) from where it stood at the walk before the selection is walked again. */
-const KEEP_TOLERANCE_M = 1e-4;
-
-/**
- * WHY A BODY'S CAMERA SELECTION WAS WALKED IN A FRAME (`TerrainDebug.stats().cpu.walkWhy`, of the body nearest
- * to the camera), or that it was not: the first of these that applied. A view at rest is expected to read
- * `kept` in nearly every frame; any other value names what moved.
- */
-export const WALK_WHY = {
-  /** Not walked: the selection of the frame before stood. */
-  kept: 0,
-  /** The last walk asked for a tile, was still asking for its view whole, or drew a tile that was fading in. */
-  wanted: 1,
-  eager: 2,
-  fading: 3,
-  /** A camera cut; a restart of the temporal sequences; the body was not selected in the frame before. */
-  cut: 4,
-  resume: 5,
-  gap: 6,
-  /** A tile arrived or went; a tile that was given up for want of room may be asked for again. */
-  tiles: 7,
-  deferred: 8,
-  /** The level ranges (K) or the camera's warp cap changed. */
-  K: 9,
-  cap: 10,
-  /** Another number of observers; an observer's bias, kind or cap; the camera moved; another observer moved. */
-  observers: 11,
-  observerKind: 12,
-  cameraMoved: 13,
-  observerMoved: 14,
-  /** The camera turned (its frustum's planes in the body's frame). */
-  frustum: 15,
-} as const;
-
-/** Is the view of this frame the one a kept selection was walked for? `WALK_WHY.kept`, or what differs. */
-function sameView(kept: KeptView, observers: readonly LodObserverFixed[], frustum: ViewFrustum, K: number, cap: number): number {
-  if (kept.K !== K) return WALK_WHY.K;
-  if (kept.cap !== cap) return WALK_WHY.cap;
-  if (kept.observers.length !== observers.length) return WALK_WHY.observers;
-  for (let i = 0; i < observers.length; i++) {
-    const o = observers[i]!;
-    const k = kept.observers[i]!;
-    if (o.bias !== k.bias || o.vessel !== k.vessel || o.cap !== k.cap) return WALK_WHY.observerKind;
-    if (Math.abs(o.pos.x - k.pos.x) > KEEP_TOLERANCE_M || Math.abs(o.pos.y - k.pos.y) > KEEP_TOLERANCE_M || Math.abs(o.pos.z - k.pos.z) > KEEP_TOLERANCE_M) return i === 0 ? WALK_WHY.cameraMoved : WALK_WHY.observerMoved;
-  }
-  for (let i = 0; i < 4; i++) {
-    const pl = frustum.planes[i]!;
-    const k = kept.planes[i]!;
-    if (Math.abs(pl.x - k.x) > 1e-9 || Math.abs(pl.y - k.y) > 1e-9 || Math.abs(pl.z - k.z) > 1e-9) return WALK_WHY.frustum;
-  }
-  return WALK_WHY.kept;
 }
 
 /** The last settled view of a surface with a vessel on it, kept resident while the camera is in the map view. */
@@ -344,6 +281,8 @@ interface BodyState {
   /** Prefetch passes that are due (bit 1: two seconds ahead, bit 2: the impact point), and for how many frames the next one has been moved. */
   prefetchDue: number;
   prefetchLate: number;
+  /** By kind of pass (0: ahead of the camera, 1: over the impact point): the pass that last asked for nothing, else null. */
+  prefetchRest: [PrefetchRest | null, PrefetchRest | null];
   /** The view the camera selection was last walked for, when it can stand for the next frame; else null. */
   kept: KeptView | null;
   /** Why the last walk could not be kept (WALK_WHY: wanted, eager, fading), and why this frame's selection was walked (or `kept`). */
@@ -360,6 +299,8 @@ const MAX_INSTANCES = 1 << 16;
 const PREFETCH_EVERY = 8;
 /** A prefetch pass that falls on a frame with tiles to upload is moved by at most this many frames. */
 const PREFETCH_LATE_FRAMES = 3;
+/** A frame that uploaded tiles copies no layer of a material set, for at most this many frames in a row. */
+const MATERIAL_WAIT_FRAMES = 8;
 /** A camera that moved less than this share of its distance to the vessel in a frame is a settled view (worth parking). */
 const PARK_STEP = 0.02;
 /** The parked view is dropped when its vessel has moved this far, m. */
@@ -374,6 +315,20 @@ const FADE_SECONDS = 0.35;
 const SCALE_FADE_SECONDS = 0.5;
 /** Layers of a material set copied into their arrays per frame at the default upload budget (they scale with it). */
 const MATERIAL_LAYERS_PER_FRAME = 2;
+
+/** The start gives the thread away when it has held it for this long, ms: no task of the start is a long one (50 ms). */
+const START_SLICE_MS = 8;
+
+/** A turn of the event loop: the rest of the caller runs in a task of its own (a message, not a timer: no clamp of 4 ms). */
+const nextTurn = (): Promise<void> =>
+  new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(0);
+  });
 
 const mat3Columns = (m: Readonly<Mat3>, out: Float32Array, o: number): void => {
   out[o] = m[0];
@@ -400,9 +355,28 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
   let tiles: TileSource;
   let rocks: RockRenderer | null = null;
   let cover: CoverRenderer | null = null;
+  // THE PIPELINES ARE A SET OF THE CORE'S (`PipelineSet`, src/render/core/shaders/pipelineSet.ts): added in
+  // `init`, created ahead and asynchronously, never built by a frame. A frame asks `ready()`; when it says
+  // yes the frame takes the pipelines (`get()` creates nothing then) and KEEPS them, and a frame that is told
+  // no draws with the ones it kept: nothing of the terrain before the first build, the ground in its look of
+  // a moment ago while a pipeline is created again for a replaced chunk (another feature's start, a change of
+  // the quality level). The feature is busy until the set has settled.
+  let pipes: PipelineSet;
   let gbufferPipeline: Tracked<GPURenderPipeline>;
   let waterPipeline: Tracked<GPURenderPipeline>;
   let shadowPipeline: Tracked<GPURenderPipeline>;
+  let groundNow: GPURenderPipeline | null = null;
+  let waterNow: GPURenderPipeline | null = null;
+  let casterNow: GPURenderPipeline | null = null;
+  /** Once a frame: take the pipelines when every one of the set is current (and start what is missing when not). */
+  const takePipelines = (): void => {
+    if (!pipes.ready()) return;
+    groundNow = gbufferPipeline.get();
+    waterNow = waterPipeline.get();
+    casterNow = shadowPipeline.get();
+    rocks?.takePipelines();
+    cover?.takePipelines();
+  };
   let tileLayout: GPUBindGroupLayout;
   let surfaceLayout: GPUBindGroupLayout;
   let emptyGroup: GPUBindGroup;
@@ -462,6 +436,16 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
   const casterScratch: DrawItem[] = [];
   const cascadeA = new Float64Array(9);
   const cascadeB = new Float64Array(3);
+
+  // NO TASK OF THE START IS A LONG ONE: between two pieces of its own work (a pool, a mesh, a slab of the noise
+  // volume, rows of a body's colour map, a body) the start gives the thread away once it has held it for
+  // START_SLICE_MS.
+  let sliceFrom = 0;
+  const between = async (): Promise<void> => {
+    if (performance.now() - sliceFrom < START_SLICE_MS) return;
+    await nextTurn();
+    sliceFrom = performance.now();
+  };
 
   const reportOverflow = (what: string): void => {
     if (overflowReported) return;
@@ -534,7 +518,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     const terrain = def.terrain!;
     const params = readSurfaceParams(def.id, surface);
     const set = await loadMaterialSet(ctx, surface.materialSet);
-    const albedoAt = await loadLowResAlbedo(tiles, manifest, def.render.meanColor);
+    const albedoAt = await loadLowResAlbedo(tiles, manifest, def.render.meanColor, between);
+    await between();
     const albedoLayer = manifest.layers[TILE_LAYER.albedo];
     if (!albedoLayer) throw new Error(`tile set "${terrain.tileset}" has no albedo layer`);
     const tree = new BodyQuadtree(def.radius, terrain.minElevation, terrain.maxElevation, def.ocean ? def.ocean.seaLevel : null);
@@ -619,6 +604,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       eager: true,
       prefetchDue: 0,
       prefetchLate: 0,
+      prefetchRest: [null, null],
       kept: null,
       unkept: WALK_WHY.eager,
       walkWhy: WALK_WHY.eager,
@@ -636,6 +622,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
   // first, when a camera comes within the distance at which a scale begins to show (materialScalesFor), and
   // the ground cover's leaf atlas with the far layers. From orbit nothing is read and the picture is the same.
   const materialScale = new Float32Array(1);
+  /** Frames in a row in which a material set's layers waited for a frame without tile uploads (settleMaterials). */
+  let materialWait = 0;
   const materialWaiters: { body: BodyState; resolve: () => void; reject: (e: Error) => void }[] = [];
   const failedSets = new Set<string>();
   /** Everything of a body's set that a view of its ground reads is in and shown. */
@@ -672,9 +660,16 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
    * after a camera cut or a restart of the temporal sequences, else over SCALE_FADE_SECONDS.
    */
   const settleMaterials = (dt: number, snap: boolean): void => {
+    // ONE KIND OF UPLOAD A FRAME: a frame that uploaded tiles copies no layer of a material set (a 1024 x 1024
+    // copy is half a millisecond, and the mips of a scale that has just come in are a millisecond more: on
+    // the way down they fell into frames that had tiles to upload). Tiles arrive in one frame in four or five
+    // of a descent; a set waits MATERIAL_WAIT_FRAMES at most. Not under a raised budget (a loading screen).
+    const tilesFirst = streamer.uploaded > 0 && streamer.options.uploadMs <= DEFAULT_STREAMER_OPTIONS.uploadMs && materialWait < MATERIAL_WAIT_FRAMES;
+    let waited = false;
     for (const b of bodies) {
       if (b.set.scalesAsked > b.set.scalesIn) {
-        b.set.pump(MATERIAL_LAYERS_PER_FRAME);
+        if (tilesFirst) waited = true;
+        else b.set.pump(MATERIAL_LAYERS_PER_FRAME);
         const failure = b.set.failure;
         if (failure && !failedSets.has(b.id)) {
           failedSets.add(b.id);
@@ -688,6 +683,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         device.queue.writeBuffer(b.materialBuffer, MATERIAL_SCALES_FLOAT * 4, materialScale);
       }
     }
+    materialWait = waited ? materialWait + 1 : 0;
     for (let i = materialWaiters.length - 1; i >= 0; i--) {
       const w = materialWaiters[i]!;
       const failure = w.body.set.failure;
@@ -926,18 +922,31 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     const kind = (b.prefetchDue & 1) !== 0 ? 1 : 2;
     b.prefetchDue &= ~kind;
     const tPrefetch = performance.now();
-    prefetchBody(b, frame, base, frustum, cut, kind);
+    prefetchBody(b, frame, base, frustum, cut, kind, Math.max(1, pose.cameraAltitude));
     prefetchMs += performance.now() - tPrefetch;
   };
 
-  /** `kind` 1: where the camera will be in two seconds; 2: over the predicted impact point. */
-  const prefetchBody = (b: BodyState, frame: FrameContext, base: SelectParams, frustum: ViewFrustum, cut: boolean, kind: 1 | 2): void => {
+  /**
+   * `kind` 1: where the camera will be in two seconds; 2: over the predicted impact point. `altitude`: the
+   * camera's, m. A pass that asked for nothing rests while the tiles held, the ranges and its viewpoint are
+   * what they were (rest.ts `prefetchRests`): on the last metres of a descent the pass over the impact point
+   * was 2.06 ms of a frame of 5.49, to find every tile resident as eight frames before.
+   */
+  const prefetchBody = (b: BodyState, frame: FrameContext, base: SelectParams, frustum: ViewFrustum, cut: boolean, kind: 1 | 2, altitude: number): void => {
     const cam = base.observers[0]!.pos;
+    /** Walk the pass unless it rests; note whether it asked for anything. */
+    const pass = (eye: Vec3, reach: number, planes: Vec3[] | null, params: SelectParams): void => {
+      if (prefetchRests(b.prefetchRest[kind - 1] ?? null, frameIndex, b.tree.version, base.K, base.cap, eye, planes)) return;
+      const before = b.tree.wanted.length;
+      b.tree.select(params);
+      b.prefetchRest[kind - 1] =
+        b.tree.wanted.length > before ? null : { frame: frameIndex, version: b.tree.version, K: base.K, cap: base.cap, eye: v3.clone(eye), reach, planes: planes ? planes.map((p) => ({ ...p })) : null };
+    };
     if (kind === 1 && !cut) {
       const ahead = v3.addScaled(cam, b.velFixed, 2);
       if (v3.dist(ahead, cam) > 1) {
         const r = v3.len(ahead);
-        b.tree.select({ ...base, observers: [{ pos: ahead, r, dir: v3.scale(ahead, 1 / r), bias: 0, vessel: false, cap: base.cap }], frustum: { eye: ahead, planes: frustum.planes }, prefetch: 0.3 });
+        pass(ahead, PREFETCH_REST_STEP * altitude, frustum.planes, { ...base, observers: [{ pos: ahead, r, dir: v3.scale(ahead, 1 / r), bias: 0, vessel: false, cap: base.cap }], frustum: { eye: ahead, planes: frustum.planes }, prefetch: 0.3 });
       }
     } else if (kind === 2) {
       const impact = frame.snapshot.patches.current.flatMap((p) => p.markers).find((m) => m.kind === 'impact' && m.bodyId === b.id && m.latitude !== undefined && m.longitude !== undefined);
@@ -951,7 +960,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         const north = v3.cross(dir, east);
         const side = (a: Vec3, sign: number): Vec3 => v3.normalize(v3.addScaled(v3.neg(dir), a, sign));
         const r = v3.len(eye);
-        b.tree.select({
+        pass(eye, PREFETCH_REST_STEP * height, null, {
           ...base,
           observers: [{ pos: eye, r, dir: v3.scale(eye, 1 / r), bias: 0, vessel: true, cap: base.cap }],
           frustum: { eye, planes: [side(east, -1), side(east, 1), side(north, -1), side(north, 1)] },
@@ -1148,6 +1157,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         stepFrom = now;
       };
       const initFrom = stepFrom;
+      sliceFrom = stepFrom;
       provider = await terrainProviderFactory(ctx);
       stepDone('provider');
 
@@ -1164,6 +1174,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       // Land is lit by this package's version of the terrain BRDF (the shadows of relief below the mesh).
       if (candidates.some((d) => d.render.surface!.brdf !== 'hapke')) ctx.shaders.register('brdf_terrain', TERRAIN_BRDF_WGSL);
 
+      sliceFrom = performance.now();
       streamer = new TileStreamer(
         ctx,
         defs,
@@ -1186,6 +1197,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         if (slot > recordDirty[1]) recordDirty[1] = slot;
       };
       stepDone('streamer');
+      await between();
       slots = streamer.options.tileLayers;
       records = new Float32Array(slots * RECORD_FLOATS);
       tileFrames = new Float32Array(slots * TILE_FRAME_FLOATS);
@@ -1196,8 +1208,10 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       quadMesh = createGridMesh(device, GRID_QUADS / 2, 'terrain.gridQuadrant');
       tileSampler = device.createSampler({ label: 'terrain.tiles', minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 8, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
       stepDone('buffers');
-      noiseView = createNoiseTexture(ctx).createView({ dimension: '3d' });
+      await between();
+      noiseView = (await createNoiseTexture(ctx, between)).createView({ dimension: '3d' });
       stepDone('noise');
+      await between();
 
       const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
       tileLayout = device.createBindGroupLayout({
@@ -1241,9 +1255,13 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         { format: RENDER_FORMATS.gbufferExtra },
         { format: RENDER_FORMATS.hdr },
       ];
+      // THE PIPELINES ARE CREATED AHEAD AND ASYNCHRONOUSLY, AND THE START DOES NOT WAIT FOR THEM: on the
+      // browser's worker threads, beside the root tiles and the other features' starts. `renderer.warm()` and
+      // `isIdle()` wait for them; a frame that comes first draws no terrain.
+      pipes = new PipelineSet(core.shaders, 'terrain', (m) => core.reportError(m));
       const gbuffer = (label: string, wgsl: string): Tracked<GPURenderPipeline> =>
-        core.shaders.tracked(() => {
-          const module = ctx.shaders.createModule(label, wgsl);
+        pipes.add((moduleOf) => {
+          const module = moduleOf(label, wgsl);
           return device.createRenderPipeline({
             label,
             layout: gbufferLayout,
@@ -1255,8 +1273,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         });
       gbufferPipeline = gbuffer('terrain.gbuffer', TERRAIN_GBUFFER_WGSL.replace('OCEAN_NEAR_FIELD_BINDINGS', nearField.wgsl));
       waterPipeline = gbuffer('terrain.water', TERRAIN_WATER_WGSL.replace('OCEAN_NEAR_FIELD_BINDINGS', nearField.wgsl));
-      shadowPipeline = core.shaders.tracked(() => {
-        const module = ctx.shaders.createModule('terrain.shadow', TERRAIN_SHADOW_WGSL);
+      shadowPipeline = pipes.add((moduleOf) => {
+        const module = moduleOf('terrain.shadow', TERRAIN_SHADOW_WGSL);
         return device.createRenderPipeline({
           label: 'terrain.shadow',
           layout: device.createPipelineLayout({ label: 'terrain.shadow', bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, tileLayout] }),
@@ -1265,11 +1283,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
           depthStencil: { format: RENDER_FORMATS.shadow, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.5 },
         });
       });
-      // The pipelines are created ahead (RENDER_API section 5, request core-2): on the browser's worker
-      // threads, beside the manifests and the root tiles, not one after the other on the GPU process's main
-      // thread with the tile uploads of the first frame waiting behind them.
-      const ahead = [core.shaders.warm([gbufferPipeline, waterPipeline, shadowPipeline])];
-      stepDone('pipelinesBegun');
+      stepDone('layouts');
+      await between();
 
       for (const def of candidates) {
         const manifest = await source.manifest(def.terrain!.tileset);
@@ -1279,9 +1294,14 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         // The always-resident levels are on their way from here on: they bake while the other features start.
         streamer.setResidentLevels(b.stream, pinLevel, pinLevel);
         stepDone(`body.${def.id}`);
+        await between();
       }
-      if (options.rocks !== false) rocks = new RockRenderer(ctx, provider, bodies.map((b) => ({ id: b.id, def: b.def, params: b.params, set: b.set, albedoAt: b.albedoAt })));
+      if (options.rocks !== false) {
+        const meshes = await RockRenderer.meshes(between);
+        rocks = new RockRenderer(ctx, provider, bodies.map((b) => ({ id: b.id, def: b.def, params: b.params, set: b.set, albedoAt: b.albedoAt })), pipes.add, meshes);
+      }
       stepDone('rocks');
+      await between();
       if (options.cover !== false) {
         const covered: CoverBodyInfo[] = [];
         for (const b of bodies) {
@@ -1294,11 +1314,16 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
             b.groundReach[DETAIL_SCALES - 2] = def.kinds.reduce((m, k) => Math.max(m, k.rangeM), 0);
           }
         }
-        if (covered.length > 0) cover = new CoverRenderer(ctx, provider, source, noiseView, covered);
+        if (covered.length > 0) {
+          const meshes = await CoverRenderer.meshes(between);
+          cover = new CoverRenderer(ctx, provider, source, noiseView, covered, pipes.add, meshes);
+        }
       }
       stepDone('cover');
-      if (rocks) ahead.push(core.shaders.warm(rocks.pipelines()));
-      if (cover) ahead.push(core.shaders.warm(cover.pipelines()));
+      // Every pipeline of the package is in the set: their creation ahead begins here, all at once.
+      pipes.ready();
+      stepDone('pipelinesBegun');
+      await between();
 
       // The six root tiles of every body are there before the first frame: there is always something to draw.
       await new Promise<void>((resolve, reject) => {
@@ -1312,8 +1337,6 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         poll();
       });
       stepDone('roots');
-      await Promise.all(ahead);
-      stepDone('pipelines');
       performance.measure('terrain.init', { start: initFrom, end: stepFrom });
       initialised = true;
     },
@@ -1321,6 +1344,9 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     prepare(frame: FrameContext) {
       if (!initialised) return;
       const t0 = performance.now();
+      // (Whatever pipeline is not current - a chunk replaced by another feature's start or by a change of the
+      // quality level - is on its way from here on; the frame draws with the ones it kept.)
+      takePipelines();
       frameIndex = frame.frameIndex;
       clock += frame.realDt;
       recordsUsed = 0;
@@ -1416,27 +1442,33 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     drawGBuffer(_frame, pass) {
       if (!initialised) return;
       const t0 = performance.now();
-      pass.setBindGroup(1, emptyGroup);
-      // The sea-level sheet first: the seabed under it then fails the depth test.
-      let pipelineSet = false;
-      for (const b of active) {
-        const l = b.lists;
-        if (!b.hasOcean || l.waterFull[1] + l.waterQuad[1] === 0) continue;
-        if (!pipelineSet) {
-          pass.setPipeline(waterPipeline.get());
-          pipelineSet = true;
+      // The pipelines the frames have kept (takePipelines). The ground and its sea sheet are drawn together or
+      // not at all: before their first build the frame has no terrain, and the feature is not idle.
+      const ground = groundNow;
+      const water = waterNow;
+      if (ground && water) {
+        pass.setBindGroup(1, emptyGroup);
+        // The sea-level sheet first: the seabed under it then fails the depth test.
+        let pipelineSet = false;
+        for (const b of active) {
+          const l = b.lists;
+          if (!b.hasOcean || l.waterFull[1] + l.waterQuad[1] === 0) continue;
+          if (!pipelineSet) {
+            pass.setPipeline(water);
+            pipelineSet = true;
+          }
+          pass.setBindGroup(2, b.tileGroup);
+          pass.setBindGroup(3, surfaceGroupOf(b));
+          drawLists(pass, l.waterFull, l.waterQuad);
         }
-        pass.setBindGroup(2, b.tileGroup);
-        pass.setBindGroup(3, surfaceGroupOf(b));
-        drawLists(pass, l.waterFull, l.waterQuad);
-      }
-      pass.setPipeline(gbufferPipeline.get());
-      for (const b of active) {
-        const l = b.lists;
-        if (l.full[1] + l.quad[1] === 0) continue;
-        pass.setBindGroup(2, b.tileGroup);
-        pass.setBindGroup(3, surfaceGroupOf(b));
-        drawLists(pass, l.full, l.quad);
+        pass.setPipeline(ground);
+        for (const b of active) {
+          const l = b.lists;
+          if (l.full[1] + l.quad[1] === 0) continue;
+          pass.setBindGroup(2, b.tileGroup);
+          pass.setBindGroup(3, surfaceGroupOf(b));
+          drawLists(pass, l.full, l.quad);
+        }
       }
       if (!rocksSeparate) rocks?.drawGBuffer(pass);
       if (!coverSeparate) cover?.drawGBuffer(pass);
@@ -1449,7 +1481,9 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       if (!initialised) return;
       const t0 = performance.now();
       const b = cascadeBody(frame, cascade);
-      if (!b || !castEnabled) return;
+      // (No caster pipeline yet - the first moments after the start: nothing is cast, and the feature is not idle.)
+      const casterPipeline = casterNow;
+      if (!b || !castEnabled || !casterPipeline) return;
       // Cascade clip coordinates of a body-fixed point: clip_r = A_r . p + B_r (orthographic, w = 1).
       const m = cascade.viewProj;
       const A = cascadeA;
@@ -1487,7 +1521,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         uploadRecords();
         if (end > fullStart) device.queue.writeBuffer(instanceBuffer, fullStart * 4, instances, fullStart, end - fullStart);
         b.stats.casters += end - fullStart;
-        pass.setPipeline(shadowPipeline.get());
+        pass.setPipeline(casterPipeline);
         pass.setBindGroup(2, b.tileGroup);
         drawLists(pass, [fullStart, quadStart - fullStart], [quadStart, end - quadStart]);
       }
@@ -1529,6 +1563,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
 
     isIdle() {
       if (!initialised) return false;
+      // (A pipeline that is not built from the chunks as they are now: the picture is not the scene's yet.)
+      if (!pipes.settled()) return false;
       if (!streamer.isIdle()) return false;
       if (rocks && !rocks.isIdle()) return false;
       if (cover && !cover.isIdle()) return false;

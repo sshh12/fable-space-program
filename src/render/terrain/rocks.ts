@@ -16,12 +16,12 @@ import type { BodyDef } from '@/core/contracts/defs';
 import { MATERIAL_ID, RENDER_FORMATS, type FrameContext, type RenderContext, type ShadowCascadeView } from '@/core/contracts/render';
 import { dirToTile, tileUvToDir, type TileKey } from '@/core/geo/cubeSphere';
 import { hash4, hashToUnit, mat3, quat, v3, type Mat3, type Vec3 } from '@/core/math';
-import { coreOf, type Tracked } from '@/render/core';
+import { coreOf, PipelineSet, type AddPipeline, type Tracked } from '@/render/core';
 import type { TerrainAuthority } from '@/terrain';
 import { groundUnder } from './ground';
 import type { MaterialSet, SurfaceParams } from './materials';
 import type { LodObserverFixed } from './quadtree';
-import { buildRockMesh, ROCK_LODS, ROCK_VARIANTS, ROCK_VERTEX_FLOATS } from './rockMesh';
+import { buildRockMesh, ROCK_LODS, ROCK_VARIANTS, ROCK_VERTEX_FLOATS, type RockMeshData } from './rockMesh';
 import { tileId } from './tileMath';
 
 export interface RockBodyInfo {
@@ -318,6 +318,9 @@ export class RockRenderer {
   private readonly meshes: MeshBuffers[] = [];
   private readonly gbuffer: Tracked<GPURenderPipeline>;
   private readonly shadow: Tracked<GPURenderPipeline>;
+  /** The pipelines the frames draw with: the last ones taken from the set (`takePipelines`); null before the first. */
+  private gbufferNow: GPURenderPipeline | null = null;
+  private shadowNow: GPURenderPipeline | null = null;
   private readonly layout: GPUBindGroupLayout;
   private readonly rockBuffer: GPUBuffer;
   private readonly chunkBuffer: GPUBuffer;
@@ -349,16 +352,42 @@ export class RockRenderer {
   private unbuilt = 0;
   private readonly freeSlots: number[] = Array.from({ length: MAX_CHUNKS }, (_, i) => MAX_CHUNKS - 1 - i);
 
+  /**
+   * The rock meshes of every variant and level of detail, in the order the renderer holds them (variant by
+   * variant, its levels within). 10 to 22 ms of computation in all: `between` is awaited after each mesh, so
+   * a start can give the thread away between two (feature.ts).
+   */
+  static async meshes(between: () => Promise<void>): Promise<RockMeshData[]> {
+    const out: RockMeshData[] = [];
+    for (let variant = 0; variant < ROCK_VARIANTS; variant++) {
+      for (let lod = 0; lod < ROCK_LODS; lod++) {
+        out.push(buildRockMesh(variant, lod));
+        await between();
+      }
+    }
+    return out;
+  }
+
+  /**
+   * `add`: adds a build to the set the renderer's pipelines belong to (the core's `PipelineSet`). Its owner (the
+   * feature: one creation ahead for the whole package) asks `ready()` of it, calls `takePipelines` when it says
+   * yes and reports busy until it has settled; neither the renderer's `prepare` nor its draws create a pipeline.
+   * Absent: a set of its own, which nobody asks (a renderer made without the feature draws nothing). `meshes`:
+   * what `RockRenderer.meshes` returned; absent, they are built here.
+   */
   constructor(
     private readonly ctx: RenderContext,
     private readonly provider: TerrainAuthority,
     infos: RockBodyInfo[],
+    add?: AddPipeline,
+    meshes?: readonly RockMeshData[],
   ) {
     const device = (this.device = ctx.device);
     const core = coreOf(ctx);
+    const addPipeline = add ?? new PipelineSet(core.shaders, 'terrain rocks', (m) => core.reportError(m)).add;
     for (let variant = 0; variant < ROCK_VARIANTS; variant++) {
       for (let lod = 0; lod < ROCK_LODS; lod++) {
-        const m = buildRockMesh(variant, lod);
+        const m = meshes ? meshes[variant * ROCK_LODS + lod]! : buildRockMesh(variant, lod);
         const vertexBuffer = device.createBuffer({ label: `terrain.rock.${variant}.${lod}`, size: m.vertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
         device.queue.writeBuffer(vertexBuffer, 0, m.vertices);
         const indexBuffer = device.createBuffer({ label: `terrain.rock.${variant}.${lod}.i`, size: Math.ceil(m.indices.byteLength / 4) * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
@@ -396,8 +425,8 @@ export class RockRenderer {
     };
     const emptyLayout = device.createBindGroupLayout({ label: 'terrain.rocks.empty', entries: [] });
     this.emptyGroup = device.createBindGroup({ layout: emptyLayout, entries: [] });
-    this.gbuffer = core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('terrain.rocks.gbuffer', ROCK_GBUFFER_WGSL);
+    this.gbuffer = addPipeline((moduleOf) => {
+      const module = moduleOf('terrain.rocks.gbuffer', ROCK_GBUFFER_WGSL);
       return device.createRenderPipeline({
         label: 'terrain.rocks.gbuffer',
         layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, emptyLayout, this.layout] }),
@@ -418,8 +447,8 @@ export class RockRenderer {
         depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: true, depthCompare: 'greater' },
       });
     });
-    this.shadow = core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('terrain.rocks.shadow', ROCK_SHADOW_WGSL);
+    this.shadow = addPipeline((moduleOf) => {
+      const module = moduleOf('terrain.rocks.shadow', ROCK_SHADOW_WGSL);
       return device.createRenderPipeline({
         label: 'terrain.rocks.shadow',
         layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, this.layout] }),
@@ -1069,12 +1098,24 @@ export class RockRenderer {
     for (let j = 0; j < this.bucketCount.length; j++) this.triangles += (b.draws[j * 2 + 1]! * this.meshes[j]!.indexCount) / 3;
   }
 
+  /**
+   * Every pipeline of the set is current (its owner asked `ready()`): the frames draw with these from now on
+   * (`get()` creates nothing then). Until the next call they draw with what they have.
+   */
+  takePipelines(): void {
+    this.gbufferNow = this.gbuffer.get();
+    this.shadowNow = this.shadow.get();
+  }
+
   drawGBuffer(pass: GPURenderPassEncoder): void {
+    // (The last pipeline taken from the set; none yet: nothing is drawn, and the set's owner is not idle.)
+    const pipeline = this.gbufferNow;
+    if (!pipeline) return;
     let set = false;
     for (const b of this.bodies) {
       if (!b.active || b.empty) continue;
       if (!set) {
-        pass.setPipeline(this.gbuffer.get());
+        pass.setPipeline(pipeline);
         pass.setBindGroup(1, this.emptyGroup);
         set = true;
       }
@@ -1097,8 +1138,9 @@ export class RockRenderer {
    */
   drawShadow(pass: GPURenderPassEncoder, cascade: ShadowCascadeView, bodyId: string): void {
     if (cascade.texelSize > SHADOW_MAX_TEXEL) return;
+    const pipeline = this.shadowNow;
     const b = this.bodies.find((x) => x.info.id === bodyId);
-    if (!b || !b.active || b.empty) return;
+    if (!pipeline || !b || !b.active || b.empty) return;
     const m = cascade.viewProj;
     // A rock smaller than half a texel leaves no mark in the map.
     const texelRadius = 0.5 * cascade.texelSize;
@@ -1132,7 +1174,7 @@ export class RockRenderer {
     this.flushBuckets(ranges);
     if (this.instanceCount === start0) return;
     this.device.queue.writeBuffer(this.instanceBuffer, start0 * 4, this.instances, start0, this.instanceCount - start0);
-    pass.setPipeline(this.shadow.get());
+    pass.setPipeline(pipeline);
     pass.setBindGroup(2, b.group);
     for (let k = 0; k < this.bucketCount.length; k++) {
       const count = ranges[k * 2 + 1]!;
@@ -1151,11 +1193,6 @@ export class RockRenderer {
   /** `unbuilt`: chunks within the camera's range that the last frame left not built down to what the camera resolves (they draw what they held). */
   stats(): { instances: number; chunks: number; triangles: number; unbuilt: number } {
     return { instances: this.instanceCount, chunks: this.bodies.reduce((a, b) => a + b.chunks.size, 0), triangles: Math.round(this.triangles), unbuilt: this.unbuilt };
-  }
-
-  /** The renderer's pipelines, for the feature to have them created ahead (`shaders.warm`). */
-  pipelines(): Tracked<unknown>[] {
-    return [this.gbuffer, this.shadow];
   }
 
   dispose(): void {

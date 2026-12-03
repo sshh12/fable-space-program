@@ -1,8 +1,8 @@
 /**
  * A render context whose device only records: what the terrain's renderers (rocks.ts, cover.ts) need to be
- * constructed and to run their `prepare` in Node, without a GPU. Pipelines are tracked builds and are built
- * by the first draw, never by a `prepare`; buffers, layouts and bind groups are plain objects, and buffer
- * writes are counted by label.
+ * constructed and to run their `prepare` in Node, without a GPU. Their pipelines belong to a set that only its
+ * owner asks to be built (pipelines.ts: the feature; here nobody), and neither a `prepare` nor a draw creates
+ * one; buffers, layouts and bind groups are plain objects, and buffer writes are counted by label.
  *
  * Importing this module defines the two WebGPU flag tables the renderers read at construction.
  */

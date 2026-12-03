@@ -328,6 +328,13 @@ export async function loadMaterialSet(ctx: RenderContext, setId: string, files?:
   let scalesAsked = 0;
   let scalesIn = 0;
   let failure: string | null = null;
+  // The mips of the arrays are made by the core's generator: its pipelines of their two formats are made ahead
+  // (a scale that came in created one on the spot, in whatever frame it came in), and no scale is in before
+  // they exist.
+  let mipsAhead = false;
+  void Promise.all([core.mips.prepare('rgba8unorm-srgb'), core.mips.prepare('rgba8unorm')]).then(() => {
+    mipsAhead = true;
+  });
   // Layers of a scale that are not in their array yet (being read, being decoded, or waiting below), per scale.
   const outstanding = new Array<number>(DETAIL_SCALES).fill(0);
   const waiting: { bitmap: ImageBitmap; texture: GPUTexture; layer: number; scale: number }[] = [];
@@ -389,7 +396,7 @@ export async function loadMaterialSet(ctx: RenderContext, setId: string, files?:
       }
       // A scale is in when all its layers are, and the coarser scales before it: the mips of its two arrays
       // are made then (of the whole arrays: the layers of the other scales come out as they were).
-      while (scalesIn < scalesAsked && outstanding[DETAIL_SCALES - 1 - scalesIn] === 0 && failure === null) {
+      while (mipsAhead && scalesIn < scalesAsked && outstanding[DETAIL_SCALES - 1 - scalesIn] === 0 && failure === null) {
         const s = DETAIL_SCALES - 1 - scalesIn;
         for (const t of s === 0 ? [nearA, nearB] : [wideA, wideB]) core.mips.generate(t);
         scalesIn++;
@@ -533,6 +540,18 @@ const NOISE_TEXELS_PER_CELL = NOISE_SIZE / NOISE_PERIOD;
  * a = value, each as x * 0.5 + 0.5. Period NOISE_PERIOD cells in every axis.
  */
 export function buildNoiseVolume(seed: number): Uint8Array<ArrayBuffer> {
+  const steps = noiseVolumeSteps(seed);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * `buildNoiseVolume` in steps: one slab of the volume at a time (128 steps of a quarter of a millisecond; the
+ * whole is 30 to 40 ms of computation, which the feature's start does not hold the thread for in one piece).
+ */
+function* noiseVolumeSteps(seed: number): Generator<void, Uint8Array<ArrayBuffer>, void> {
   const n = NOISE_SIZE;
   const period = NOISE_PERIOD;
   const grad = new Float32Array(period * period * period * 3);
@@ -573,6 +592,7 @@ export function buildNoiseVolume(seed: number): Uint8Array<ArrayBuffer> {
         value[(k * n + j) * n + i] = v * 1.6;
       }
     }
+    yield;
   }
   const out = new Uint8Array(n * n * n * 4);
   const at = (i: number, j: number, k: number): number => value[((((k + n) % n) * n + ((j + n) % n)) * n + ((i + n) % n))]!;
@@ -589,11 +609,17 @@ export function buildNoiseVolume(seed: number): Uint8Array<ArrayBuffer> {
         out[o + 3] = enc(at(i, j, k));
       }
     }
+    yield;
   }
   return out;
 }
 
-export function createNoiseTexture(ctx: RenderContext): GPUTexture {
+/**
+ * The noise volume as a texture. Its bytes are computed slab by slab with `between` awaited after each (the
+ * feature's start gives the thread away between two when it has held it for a while); they are in the texture
+ * when the promise resolves.
+ */
+export async function createNoiseTexture(ctx: RenderContext, between: () => Promise<void>): Promise<GPUTexture> {
   const tex = coreOf(ctx).createTextureChecked({
     label: 'terrain.noise',
     format: 'rgba8unorm',
@@ -601,6 +627,12 @@ export function createNoiseTexture(ctx: RenderContext): GPUTexture {
     size: [NOISE_SIZE, NOISE_SIZE, NOISE_SIZE],
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   });
-  ctx.device.queue.writeTexture({ texture: tex }, buildNoiseVolume(0x51ed270b), { bytesPerRow: NOISE_SIZE * 4, rowsPerImage: NOISE_SIZE }, [NOISE_SIZE, NOISE_SIZE, NOISE_SIZE]);
+  const steps = noiseVolumeSteps(0x51ed270b);
+  let step = steps.next();
+  while (!step.done) {
+    await between();
+    step = steps.next();
+  }
+  ctx.device.queue.writeTexture({ texture: tex }, step.value, { bytesPerRow: NOISE_SIZE * 4, rowsPerImage: NOISE_SIZE }, [NOISE_SIZE, NOISE_SIZE, NOISE_SIZE]);
   return tex;
 }

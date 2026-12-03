@@ -36,11 +36,18 @@ interface Copy {
   layer: number;
 }
 
-/** A device that records what a material set does with it: textures made, layers copied in, mips made. */
-function stand() {
+/**
+ * A device that records what a material set does with it: textures made, layers copied in, mips made, and the
+ * formats whose mip pipeline it asked the core's generator to make ahead. `mipsLater`: those pipelines exist
+ * only once the returned `mipsExist()` was called (else at once).
+ */
+function stand(mipsLater = false) {
   const textures: { label: string; size: number[] }[] = [];
   const copies: Copy[] = [];
   const mips: string[] = [];
+  const prepared: string[] = [];
+  let exist: () => void = () => {};
+  const later = new Promise<void>((resolve) => (exist = resolve));
   const device = {
     queue: {
       copyExternalImageToTexture(_source: unknown, dst: { texture: { label: string }; origin: number[] }) {
@@ -54,10 +61,16 @@ function stand() {
       textures.push({ label: d.label, size: d.size });
       return { label: d.label, width: d.size[0], height: d.size[1], createView: () => ({ label: d.label }) };
     },
-    mips: { generate: (t: { label: string }) => mips.push(t.label) },
+    mips: {
+      generate: (t: { label: string }) => mips.push(t.label),
+      prepare: (format: string): Promise<void> => {
+        prepared.push(format);
+        return mipsLater ? later : Promise.resolve();
+      },
+    },
   };
   registerCore(ctx, core as unknown as CoreApi);
-  return { ctx, textures, copies, mips };
+  return { ctx, textures, copies, mips, prepared, mipsExist: exist };
 }
 
 /** The files of a set from the client build's own directory, with every read counted. */
@@ -103,6 +116,8 @@ describe('a material set is made from its set.json alone; its layers arrive by s
       ]);
       expect(s.copies).toEqual([]);
       expect(s.mips).toEqual([]);
+      // The generator's pipelines of the arrays' two formats are asked for ahead, with the set.
+      expect([...s.prepared].sort()).toEqual(['rgba8unorm', 'rgba8unorm-srgb']);
       // A frame's pump with nothing asked for does nothing and is not busy.
       expect(set.pump(8)).toBe(false);
     }
@@ -120,6 +135,25 @@ describe('a material set is made from its set.json alone; its layers arrive by s
     console.log(`material sets before the first frame: ${(before / 1e6).toFixed(2)} MB in ${beforeFiles} files before, ${(bytes / 1e6).toFixed(3)} MB in ${log.length} files now`);
     expect(before).toBeGreaterThan(29e6);
     expect(bytes).toBeLessThan(25_000);
+  });
+
+  it('no scale is in, and no mip is made, before the generator has the pipelines it was asked for ahead', async () => {
+    const id = SETS[0]!;
+    const s = stand(true);
+    const set = await loadMaterialSet(s.ctx, id, filesOf([]));
+    const count = set.manifest.materials.length;
+    set.request(1);
+    await settle(set, 1 + 2 * count);
+    // Every layer of the scale goes into its array; the scale waits for the pipelines.
+    for (let frame = 0; frame < 20; frame++) expect(set.pump(8)).toBe(true);
+    expect(s.copies.length).toBe(2 * count);
+    expect(set.scalesIn).toBe(0);
+    expect(s.mips).toEqual([]);
+    s.mipsExist();
+    await settle();
+    expect(set.pump(8)).toBe(false);
+    expect(set.scalesIn).toBe(1);
+    expect(s.mips.length).toBe(2);
   });
 
   it('a scale at a time, coarse first, a few layers a frame; every layer in the place the loader always put it', async () => {

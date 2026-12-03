@@ -21,6 +21,7 @@ import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '@/core/math';
 import { morphWindow } from '@/render/terrain/lod';
 import { BodyQuadtree, quadrantRanges, TILE_EMPTY, TILE_READY, type DrawItem, type LodObserverFixed, type SelectParams, type TileNode, type ViewFrustum } from '@/render/terrain/quadtree';
+import { KEEP_PLANE_TOLERANCE, KEEP_TOLERANCE_M } from '@/render/terrain/rest';
 import { frameDir, type BoundSphere } from '@/render/terrain/tileMath';
 import { heightAt, R } from './cdlodTwin';
 
@@ -390,6 +391,76 @@ describe('the bounds of a tile follow the bakes that are held, not the order of 
     const spare = [...kept.tree.allNodes()].find((n) => n.state !== TILE_READY)!;
     stand(smooth).arrive(kept.tree, spare);
     expect(kept.tree.version).toBe(version + 1);
+  });
+
+  it('a selection kept for a view within the tolerances of rest.ts: a walk for the view as it is would have drawn the same tiles (counted over 1,200 views)', () => {
+    // The feature keeps a selection while the observers stand within KEEP_TOLERANCE_M of where they stood at the
+    // walk and the frustum's planes within KEEP_PLANE_TOLERANCE (rest.ts). What a walk for the view as it is
+    // would have drawn instead is counted here: three views of two bodies, 200 views each at the corners and
+    // inside of the tolerance, each walked on the settled tree.
+    const views = [viewOf(3.1, 7.3, 350, 120, -18), viewOf(-22.4, 141.7, 2500, 40, -4), viewOf(48.2, -75.9, 30_000, 300, -55)];
+    let walks = 0;
+    let other = 0;
+    let wanted = 0;
+    for (const body of [smooth, rough]) {
+      for (const [v, view] of views.entries()) {
+        const s = load(body, view, 0, 3);
+        const random = rng(1000 + v);
+        let frame = s.frame;
+        for (let i = 0; i < 200; i++) {
+          // Half of them at the corners of the tolerance (every axis at its limit), half anywhere inside.
+          const d = (limit: number): number => (i % 2 === 0 ? (random() < 0.5 ? -limit : limit) : (2 * random() - 1) * limit);
+          const o = view.observer;
+          const pos = { x: o.pos.x + d(KEEP_TOLERANCE_M), y: o.pos.y + d(KEEP_TOLERANCE_M), z: o.pos.z + d(KEEP_TOLERANCE_M) };
+          const r = Math.hypot(pos.x, pos.y, pos.z);
+          const planes = view.frustum.planes.map((p) => {
+            const q = { x: p.x + d(KEEP_PLANE_TOLERANCE), y: p.y + d(KEEP_PLANE_TOLERANCE), z: p.z + d(KEEP_PLANE_TOLERANCE) };
+            const l = Math.hypot(q.x, q.y, q.z);
+            return { x: q.x / l, y: q.y / l, z: q.z / l };
+          }) as ViewFrustum['planes'];
+          const near: View = { observer: { ...o, pos, r, dir: { x: pos.x / r, y: pos.y / r, z: pos.z / r } }, frustum: { eye: pos, planes } };
+          s.tree.wanted.length = 0;
+          s.tree.select(paramsOf(s.tree, near, ++frame));
+          walks++;
+          if (s.tree.wanted.length > 0) wanted++;
+          const drawn = signature(s.tree.items);
+          if (drawn.length !== s.drawn.length || drawn.some((x, k) => x !== s.drawn[k])) other++;
+        }
+      }
+    }
+    expect(walks).toBe(1200);
+    // In none of them: the same tiles, the same quadrants, the same visibility flags, and nothing more to ask for.
+    expect(other, 'views within the tolerance whose walk draws another set than the kept one').toBe(0);
+    expect(wanted, 'views within the tolerance whose walk asks for a tile').toBe(0);
+    // The count is not blind: a view a hundredth of its height further on, or turned by a hundredth of a
+    // radian, draws another set in most cases.
+    let moved = 0;
+    let movedOther = 0;
+    for (const [v, view] of views.entries()) {
+      const s = load(smooth, view, 0, 3);
+      let frame = s.frame;
+      const o = view.observer;
+      const height = o.r - R;
+      for (let i = 1; i <= 8; i++) {
+        const step = (0.01 * height * i) / o.r;
+        const pos = { x: o.pos.x * (1 + step), y: o.pos.y * (1 + step), z: o.pos.z * (1 + step) };
+        const r = Math.hypot(pos.x, pos.y, pos.z);
+        const turn = 0.01 * i;
+        const planes = view.frustum.planes.map((p) => {
+          const q = { x: p.x + turn, y: p.y - turn, z: p.z + turn };
+          const l = Math.hypot(q.x, q.y, q.z);
+          return { x: q.x / l, y: q.y / l, z: q.z / l };
+        }) as ViewFrustum['planes'];
+        s.tree.wanted.length = 0;
+        s.tree.select(paramsOf(s.tree, { observer: { ...o, pos, r }, frustum: { eye: pos, planes } }, ++frame));
+        moved++;
+        const drawn = signature(s.tree.items);
+        if (drawn.length !== s.drawn.length || drawn.some((x, k) => x !== s.drawn[k])) movedOther++;
+      }
+      expect(v).toBeLessThan(3);
+    }
+    expect(moved).toBe(24);
+    expect(movedOther, 'views well beyond the tolerance that draw another set').toBeGreaterThan(12);
   });
 
   it('quadrant ranges hold the row and the column the quadrants share', () => {

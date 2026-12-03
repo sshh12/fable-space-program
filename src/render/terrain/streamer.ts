@@ -204,6 +204,8 @@ export class TileStreamer {
   private evictFailed = 0;
   /** Arrived tiles without a layer in the last upload pass. */
   private stalledNow = 0;
+  /** Tiles uploaded by the last upload pass. */
+  private uploadedNow = 0;
 
   constructor(
     private readonly ctx: RenderContext,
@@ -223,7 +225,10 @@ export class TileStreamer {
     // every always-resident tile can hold its lights within the VRAM budget.
     this.night = new LayerPool(ctx, 'terrain.night', 'r8unorm', NIGHT_SIZE, o.nightLayers, true, 1);
     this.s.poolBytes = this.heights.bytes + this.normals.bytes + this.albedo.bytes + this.aux.bytes + this.night.bytes;
+    // The mip pipelines are made ahead, asynchronously, one per format; nothing is uploaded before they exist
+    // (`upload`), and no upload creates one.
     this.mips = new BatchMipGenerator(ctx);
+    this.mips.prepare([this.normals, this.albedo, this.aux, this.night]).catch((e: unknown) => this.fail(`terrain: the mip pipelines could not be made: ${e instanceof Error ? e.message : String(e)}`));
 
     // The height authority in a worker needs the body and site definitions only.
     const workerDefs: DefLibrary = { bodies: defs.bodies, rootBodyId: defs.rootBodyId, sites: defs.sites, resources: {}, parts: {}, vehicles: {}, scenarios: {}, sections: {} };
@@ -422,7 +427,9 @@ export class TileStreamer {
   }
 
   private upload(): void {
-    if (this.arrived.length === 0) {
+    this.uploadedNow = 0;
+    // (Before the mip pipelines exist - the first moments of the start - what has arrived waits.)
+    if (this.arrived.length === 0 || !this.mips.ready) {
       this.s.lastUploadMs = 0;
       this.stalledNow = 0;
       return;
@@ -529,6 +536,7 @@ export class TileStreamer {
       this.onReady?.(a.body, n);
     }
     this.stalledNow = stalled;
+    this.uploadedNow = count;
     // With uploads stalled for good, what is still queued behind them is given up with them.
     if (stalled > 0 && count === 0) this.giveUpQueue();
     const tMips = performance.now();
@@ -682,6 +690,11 @@ export class TileStreamer {
     return this.arrived.length;
   }
 
+  /** Tiles the last `update` uploaded. */
+  get uploaded(): number {
+    return this.uploadedNow;
+  }
+
   get workersReady(): boolean {
     return this.workers.every((w) => w.ready);
   }
@@ -697,6 +710,7 @@ export class TileStreamer {
       a.result.albedo?.close();
     }
     this.arrived.length = 0;
+    this.mips.destroy();
     this.heights.destroy();
     this.normals.destroy();
     this.albedo.destroy();

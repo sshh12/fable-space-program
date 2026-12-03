@@ -8,6 +8,7 @@
  */
 export { createTerrainFeature } from './feature';
 export type { TerrainBodyStats, TerrainDebug, TerrainFeature, TerrainFeatureOptions, TerrainProviderFactory } from './feature';
+export { WALK_WHY } from './rest';
 export { DEFAULT_STREAMER_OPTIONS } from './streamer';
 export type { StreamerOptions, StreamStats } from './streamer';
 export { SURFACE_PARAM_KEYS } from './materials';

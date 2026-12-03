@@ -14,7 +14,7 @@ export const srgbToLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : (
  * body's mean colour everywhere (`meanColor`, BodyDef.render.meanColor). The map is a plain file of the tile
  * set, read through the tile source like every other byte of it (`TileSource.file`).
  */
-export async function loadLowResAlbedo(source: TileSource, manifest: TileManifest, meanColor: Vec3Tuple): Promise<(dir: Vec3) => Vec3Tuple> {
+export async function loadLowResAlbedo(source: TileSource, manifest: TileManifest, meanColor: Vec3Tuple, between: () => Promise<void> = () => Promise.resolve()): Promise<(dir: Vec3) => Vec3Tuple> {
   const g = manifest.globals?.albedoLowRes;
   if (!g) return () => [meanColor[0], meanColor[1], meanColor[2]];
   const bytes = await source.file(manifest.tileset, g.path);
@@ -25,12 +25,20 @@ export async function loadLowResAlbedo(source: TileSource, manifest: TileManifes
   const c2d = canvas.getContext('2d', { willReadFrequently: true })!;
   c2d.drawImage(bitmap, 0, 0);
   bitmap.close();
+  await between();
   const px = c2d.getImageData(0, 0, w, h).data;
+  // One power per distinct byte, not per channel of every pixel (a map of 1024 x 512 is 1.5 million of them).
+  const table = new Float32Array(256);
+  for (let v = 0; v < 256; v++) table[v] = srgbToLinear(v / 255);
   const lin = new Float32Array(w * h * 3);
-  for (let i = 0, o = 0; i < px.length; i += 4, o += 3) {
-    lin[o] = srgbToLinear(px[i]! / 255);
-    lin[o + 1] = srgbToLinear(px[i + 1]! / 255);
-    lin[o + 2] = srgbToLinear(px[i + 2]! / 255);
+  // (`between` after every 64 rows: the feature's start gives the thread away when it has held it for a while.)
+  for (let y = 0; y < h; y++) {
+    for (let i = y * w * 4, o = y * w * 3, end = (y + 1) * w * 4; i < end; i += 4, o += 3) {
+      lin[o] = table[px[i]!]!;
+      lin[o + 1] = table[px[i + 1]!]!;
+      lin[o + 2] = table[px[i + 2]!]!;
+    }
+    if ((y & 63) === 63) await between();
   }
   return (dir: Vec3): Vec3Tuple => {
     const lon = Math.atan2(dir.y, dir.x);
