@@ -115,16 +115,31 @@ export interface OutcomeForms {
  * lateness explains that much, and what is put back further is a fault. Inside a stall's second the moves are
  * counted and not held. Read at the replica's door (`watchCorrections`): every member a correction moved by
  * more than half a metre, with the speed it changed by and how many ticks the picture had passed the stamp.
+ * A MEMBER THAT LOST PARTS IN THE CORRECTION is its own break arriving (the wreck is where the server has it,
+ * and its origin moves with what it lost: no flight of what is drawn): for the pilot's own craft the line is
+ * the crash picture's, the break shown within two frames of the picture reaching its tick; for a piece it is
+ * stated and not held.
  */
 export interface ContactBound {
-  /** Moves of the pilot's own craft above half a metre outside a stall's second, and the largest of them, m. */
+  /** Moves of the pilot's own craft above half a metre outside a stall's second, the craft whole before and after, and the largest of them, m. */
   ownBeyond: number;
   ownLargest: number;
-  /** Moves of another member beyond its bound outside a stall's second. */
+  /**
+   * THE OWN CRAFT'S OWN BREAK (a move in which it lost parts: what is left of it is where the server has it, and
+   * its origin moves with what it lost) SHOWN LATE: outside a stall's second, more than two frames
+   * (`OWN_BREAK_TICKS`) after the picture had reached the tick it broke at. The count, the largest lateness in
+   * ticks, the largest move, m.
+   */
+  ownBreaksLate: number;
+  ownBreakLateTicks: number;
+  ownBreakLargest: number;
+  /** Moves of another member beyond its bound outside a stall's second (the member the same parts before and after). */
   pieceBeyond: number;
   /** The largest move of another member outside a stall's second, beside its bound; and the move that exceeds its bound by most (null: none does). */
   worst: MemberMove | null;
   worstBeyond: MemberMove | null;
+  /** Moves of another member in which it lost or gained parts (a break of its own arriving: stated, not held): the count, the largest, m, and the largest lateness, ticks. */
+  pieceBreaks: { moves: number; largest: number; lateTicks: number };
   /** Inside a stall's second: the moves above half a metre, and the largest of the own craft and of a piece, m. */
   inStall: { moves: number; ownLargest: number; pieceLargest: number };
 }
@@ -134,6 +149,8 @@ export interface MemberMove {
   atMs: number;
   vesselId: string;
   own: boolean;
+  /** The member had other parts after the correction than before it: its own break arrived with it. */
+  broke: boolean;
   /** How far, m; the speed the correction changed the member by, m/s; the bound that speed gives, m; how many ticks the picture had passed the tick the correction was replayed from. */
   size: number;
   speed: number;
@@ -145,38 +162,48 @@ export interface MemberMove {
 const OWN_BOUND = 0.5;
 const PIECE_BOUND = 5;
 const PIECE_LATENESS = 0.3;
+/** Two frames of 60 a second, in ticks: within them a break is shown as the picture comes to its tick (the crash picture's line). */
+const OWN_BREAK_TICKS = 4;
+
+interface Held {
+  x: number;
+  y: number;
+  z: number;
+  parts: number;
+}
 
 export function watchCorrections(world: World, bot: Bot, ownId: string): MemberMove[] {
   const replica = bot.session.replica;
   const moves: MemberMove[] = [];
-  const speedsNow = (): Map<string, { x: number; y: number; z: number }> => {
-    const out = new Map<string, { x: number; y: number; z: number }>();
-    if (replica.island) for (const m of replica.island.members) out.set(m.vessel.id, { x: m.vessel.v.x, y: m.vessel.v.y, z: m.vessel.v.z });
+  const heldNow = (): Map<string, Held> => {
+    const out = new Map<string, Held>();
+    if (replica.island) for (const m of replica.island.members) out.set(m.vessel.id, { x: m.vessel.v.x, y: m.vessel.v.y, z: m.vessel.v.z, parts: m.vessel.parts.length });
     return out;
   };
-  const note = (c: ReturnType<typeof replica.advance>, before: Map<string, { x: number; y: number; z: number }>): void => {
+  const note = (c: ReturnType<typeof replica.advance>, before: Map<string, Held>): void => {
     if (!c) return;
     for (const [id, off] of c.offsets) {
       const size = Math.hypot(off.x, off.y, off.z);
       if (size <= OWN_BOUND) continue;
       const was = before.get(id);
-      const now = replica.island?.member(id)?.vessel.v;
-      const speed = was && now ? Math.hypot(was.x - now.x, was.y - now.y, was.z - now.z) : 0;
+      const now = replica.island?.member(id)?.vessel;
+      const speed = was && now ? Math.hypot(was.x - now.v.x, was.y - now.v.y, was.z - now.v.z) : 0;
+      const broke = was !== undefined && now !== undefined && was.parts !== now.parts.length;
       // (The craft the pilot sits in now: the seat follows her through a staging.)
       const own = id === (bot.session.activeVesselId ?? ownId);
-      moves.push({ atMs: world.scheduler.now(), vesselId: id, own, size, speed, bound: own ? OWN_BOUND : Math.max(PIECE_BOUND, speed * PIECE_LATENESS), lateTicks: c.tick - c.fromTick, causes: c.causes });
+      moves.push({ atMs: world.scheduler.now(), vesselId: id, own, broke, size, speed, bound: own ? OWN_BOUND : Math.max(PIECE_BOUND, speed * PIECE_LATENESS), lateTicks: c.tick - c.fromTick, causes: c.causes });
     }
   };
   const advance = replica.advance.bind(replica);
   replica.advance = (target, nowMs) => {
-    const before = speedsNow();
+    const before = heldNow();
     const c = advance(target, nowMs);
     note(c, before);
     return c;
   };
   const enter = replica.enter.bind(replica);
   replica.enter = (message, bytes) => {
-    const before = speedsNow();
+    const before = heldNow();
     const c = enter(message, bytes);
     note(c, before);
     return c;
@@ -189,7 +216,7 @@ export function contactBoundOf(moves: readonly MemberMove[], bot: Bot): ContactB
   const stallEnds: number[] = [];
   for (const link of bot.link) for (const u of link.log) if (u.stalled) stallEnds.push(u.arriveMs);
   const inStall = (atMs: number): boolean => stallEnds.some((t) => atMs >= t - 20 && atMs <= t + 1000);
-  const out: ContactBound = { ownBeyond: 0, ownLargest: 0, pieceBeyond: 0, worst: null, worstBeyond: null, inStall: { moves: 0, ownLargest: 0, pieceLargest: 0 } };
+  const out: ContactBound = { ownBeyond: 0, ownLargest: 0, ownBreaksLate: 0, ownBreakLateTicks: 0, ownBreakLargest: 0, pieceBeyond: 0, worst: null, worstBeyond: null, pieceBreaks: { moves: 0, largest: 0, lateTicks: 0 }, inStall: { moves: 0, ownLargest: 0, pieceLargest: 0 } };
   for (const m of moves) {
     if (inStall(m.atMs)) {
       out.inStall.moves++;
@@ -198,8 +225,20 @@ export function contactBoundOf(moves: readonly MemberMove[], bot: Bot): ContactB
       continue;
     }
     if (m.own) {
-      out.ownBeyond++;
-      out.ownLargest = Math.max(out.ownLargest, m.size);
+      if (!m.broke) {
+        out.ownBeyond++;
+        out.ownLargest = Math.max(out.ownLargest, m.size);
+      } else if (m.lateTicks > OWN_BREAK_TICKS) {
+        out.ownBreaksLate++;
+        out.ownBreakLateTicks = Math.max(out.ownBreakLateTicks, m.lateTicks);
+        out.ownBreakLargest = Math.max(out.ownBreakLargest, m.size);
+      }
+      continue;
+    }
+    if (m.broke) {
+      out.pieceBreaks.moves++;
+      out.pieceBreaks.largest = Math.max(out.pieceBreaks.largest, m.size);
+      out.pieceBreaks.lateTicks = Math.max(out.pieceBreaks.lateTicks, m.lateTicks);
       continue;
     }
     if (out.worst === null || m.size > out.worst.size) out.worst = m;
@@ -217,6 +256,7 @@ export function contactFaultsOf(r: RunResult): string[] {
   if (!c) return [];
   const out: string[] = [];
   if (c.ownBeyond > 0) out.push(`the pilot's own craft was put back by more than half a metre ${c.ownBeyond} time(s) outside a stall's second, the largest ${c.ownLargest.toFixed(2)} m`);
+  if (c.ownBreaksLate > 0) out.push(`the pilot's own craft broke ${c.ownBreakLateTicks} ticks after the picture had reached the tick it broke at (${c.ownBreaksLate} time(s) more than two frames late outside a stall's second; what was left of it ${c.ownBreakLargest.toFixed(2)} m from where the craft was drawn)`);
   if (c.pieceBeyond > 0 && c.worstBeyond) {
     const w = c.worstBeyond;
     out.push(`${c.pieceBeyond} piece move(s) beyond what the piece's speed and the link explain, outside a stall's second: ${w.size.toFixed(2)} m of ${w.vesselId} where the bound is ${w.bound.toFixed(2)} m (its speed changed by ${w.speed.toFixed(1)} m/s; the picture ${w.lateTicks} ticks past the stamp; ${w.causes.join(',')})`);

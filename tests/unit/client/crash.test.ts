@@ -73,6 +73,7 @@ describe('the picture of a crash at 150 ms', () => {
     console.log(`seed 6, the restated line: ${JSON.stringify(r.contact)}`);
     expect(contactFaultsOf(r), text(r)).toEqual([]);
     expect(r.contact!.ownBeyond, text(r)).toBe(0);
+    expect(r.contact!.ownBreaksLate, text(r)).toBe(0);
     expect(r.contact!.pieceBeyond, text(r)).toBe(0);
     expect(r.resynced, text(r)).toBe(0);
   });

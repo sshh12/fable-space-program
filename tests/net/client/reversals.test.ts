@@ -87,7 +87,8 @@ export function orderOf(results: readonly RunResult[]): string {
       bounded.length === 0
         ? ''
         : `; THE RESTATED LINE (outside a stall's second: the own craft within half a metre, a piece within the larger of 5 m and its speed x 0.3 s) in ${bounded.length} runs: ${missing.length} miss it` +
-          ` (the own craft in ${bounded.filter((r) => r.contact!.ownBeyond > 0).length}, the largest ${Math.max(0, ...bounded.map((r) => r.contact!.ownLargest)).toFixed(2)} m; a piece in ${bounded.filter((r) => r.contact!.pieceBeyond > 0).length})` +
+          ` (the own craft put back whole in ${bounded.filter((r) => r.contact!.ownBeyond > 0).length}, the largest ${Math.max(0, ...bounded.map((r) => r.contact!.ownLargest)).toFixed(2)} m; its own break shown more than two frames late in ${bounded.filter((r) => r.contact!.ownBreaksLate > 0).length}, by up to ${Math.max(0, ...bounded.map((r) => r.contact!.ownBreakLateTicks))} ticks; a piece in ${bounded.filter((r) => r.contact!.pieceBeyond > 0).length})` +
+          `; pieces that broke in a correction ${sum(bounded, (r) => r.contact!.pieceBreaks.moves)} (stated, not held: the largest ${Math.max(0, ...bounded.map((r) => r.contact!.pieceBreaks.largest)).toFixed(2)} m, up to ${Math.max(0, ...bounded.map((r) => r.contact!.pieceBreaks.lateTicks))} ticks late)` +
           (worst ? `; the largest piece move ${worst.size.toFixed(2)} m against a bound of ${worst.bound.toFixed(2)} m (its speed changed by ${worst.speed.toFixed(1)} m/s, the picture ${worst.lateTicks} ticks past the stamp)` : '') +
           `; inside a stall's second ${sum(bounded, (r) => r.contact!.inStall.moves)} moves, the own craft up to ${Math.max(0, ...bounded.map((r) => r.contact!.inStall.ownLargest)).toFixed(2)} m, a piece up to ${Math.max(0, ...bounded.map((r) => r.contact!.inStall.pieceLargest)).toFixed(2)} m`;
     rows.push(
