@@ -2184,6 +2184,18 @@ recording, and the lead and the ocean's builder are told. `batch.mjs` applies it
 behind the session switch's, which has held the slot since 14:49. This paragraph is replaced by the
 section's text when the recording is made; until then it is what a successor needs.
 
+**THE MACHINE BUGCHECKED AT 16:47 local (0x4E), two minutes into this batch** (it had the slot from
+16:45:39; its gate had compared `pad-noon` and `pad-sunset`, 43,187 and 54,510 pixels, the counts of
+c7d90fa4). Nothing was recorded; after the restart the 33 reference PNGs are the manifest's, the 20 kept
+pictures are the ocean builder's (sha256), the scratch is whole. The batch is started again on the lead's
+order, first in the queue, and now WAITS FOR THE AGENT BEFORE EACH LONG STEP (`markers/<step>.ready`, then
+`markers/<step>.go`): the agent writes the step's line below and commits it before the step starts, and
+commits the manifest after each recorded group (the five-load views; then the others six at a time).
+
+**THE STEPS OF THE BATCH AFTER THE RESTART (each line written and committed before its step starts; a
+recorded group is in the manifest's commit named on the next line):**
+- 17:10 local: the batch is queued; nothing has run yet.
+
 - The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
   five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands
   in the working tree's manifest in place of its `notExact`, uncommitted, by the rule "the lead removes the
