@@ -53,6 +53,8 @@ import { validateTileManifest } from './tileSource';
 export const PENALTY_READS = 64;
 /** First read of an index object (the header usually fits). */
 const INDEX_HEAD_PROBE = 64 * 1024;
+/** The largest read the memory of recent reads keeps (tiles and index sections; not a sky face or a global map). */
+export const MEMORY_ENTRY_MAX_BYTES = 1024 * 1024;
 
 export interface PackSourceOptions {
   packListUrl: string;
@@ -77,6 +79,22 @@ export interface PackSourceOptions {
   batchTurns?: number;
   /** Requests in flight at once, over all mirrors (a burst of thousands of tiles is queued, not opened at once). Default 24. */
   maxConcurrent?: number;
+  /**
+   * Bytes of recent reads kept in memory (least recently used out first; entries of at most
+   * `MEMORY_ENTRY_MAX_BYTES`), in front of the cache and the network. Default 0: none. A source that SEVERAL
+   * readers share (packReader.ts: the page's one reader, asked by eight tile workers whose bakes read each
+   * other's neighbours) sets it, so that a byte range crosses the link once however many ask for it.
+   */
+  memoryCacheBytes?: number;
+  /**
+   * How a ranged request stands to the browser's HTTP cache. Default 'no-store': it neither reads nor writes
+   * it. A pack object is up to 256 MiB and immutable, and a browser's cache admits ONE writer per URL at a
+   * time, ranges included: eight tile workers' requests into the same object wait for each other there
+   * (measured, docs/handoff/cold-start.md section 1). What was read is kept by content address in the
+   * origin-private cache instead. 'default' leaves the request to the browser (whole slices always are: every
+   * slice has an address of its own).
+   */
+  rangeCacheMode?: 'no-store' | 'default';
   /**
    * Wall clock in ms, injected by the caller (src/terrain reads no clock). With it, the pack list is fetched
    * again once it is older than its `refreshAfterS`; without it, only after a 403.
@@ -104,6 +122,9 @@ export interface PackSourceStats {
   fromBoot: number;
   fromCache: number;
   fromNetwork: number;
+  /** Reads answered from the memory of recent reads (`memoryCacheBytes`), and the bytes it holds now. */
+  fromMemory: number;
+  memoryBytes: number;
   packListLoads: number;
   /** Cache operations that failed (each was treated as a miss or a no-op; a cache that did not open counts 1). */
   cacheErrors: number;
@@ -178,7 +199,29 @@ export function createPackTileSource(o: PackSourceOptions): PackTileSource {
     if (next) next();
     else active--;
   };
-  const stats: PackSourceStats = { requests: {}, bytesReceived: {}, failures: {}, bytesNeeded: 0, fromBoot: 0, fromCache: 0, fromNetwork: 0, packListLoads: 0, cacheErrors: 0 };
+  const memoryBudget = o.memoryCacheBytes ?? 0;
+  const rangeCacheMode = o.rangeCacheMode ?? 'no-store';
+  const stats: PackSourceStats = { requests: {}, bytesReceived: {}, failures: {}, bytesNeeded: 0, fromBoot: 0, fromCache: 0, fromNetwork: 0, fromMemory: 0, memoryBytes: 0, packListLoads: 0, cacheErrors: 0 };
+  // The memory of recent reads: content address -> bytes, in order of last use (a Map keeps insertion order).
+  const memory = new Map<string, Uint8Array>();
+  const remember = (key: string, bytes: Uint8Array): void => {
+    if (memoryBudget <= 0 || bytes.length > MEMORY_ENTRY_MAX_BYTES || bytes.length > memoryBudget || memory.has(key)) return;
+    // A read is often a view into the buffer of a merged range: keep a copy of its own bytes, not that buffer.
+    memory.set(key, bytes.length === bytes.buffer.byteLength ? bytes : bytes.slice());
+    stats.memoryBytes += bytes.length;
+    for (const [k, b] of memory) {
+      if (stats.memoryBytes <= memoryBudget) break;
+      memory.delete(k);
+      stats.memoryBytes -= b.length;
+    }
+  };
+  const recall = (key: string): Uint8Array | null => {
+    const b = memory.get(key);
+    if (!b) return null;
+    memory.delete(key);
+    memory.set(key, b);
+    return b;
+  };
   let cache: ByteCache | null = null;
   // A cache is an accelerator only: one that cannot open, or any error of one, is a miss (never a failed read).
   const cacheReady: Promise<void> = Promise.resolve(o.cache ?? null).then(
@@ -270,7 +313,8 @@ export function createPackTileSource(o: PackSourceOptions): PackTileSource {
     let r: Response;
     try {
       const signal = AbortSignal.timeout(timeoutFor(whole ?? end - start));
-      r = await doFetch(url, whole === null ? { headers: { Range: `bytes=${start}-${end - 1}` }, signal } : { signal });
+      // A ranged request stays out of the browser's HTTP cache (`rangeCacheMode`); a whole slice is left to it.
+      r = await doFetch(url, whole === null ? { headers: { Range: `bytes=${start}-${end - 1}` }, signal, ...(rangeCacheMode === 'no-store' ? { cache: 'no-store' as const } : {}) } : { signal });
     } catch (e) {
       const name = (e as { name?: string })?.name;
       throw new MirrorError(name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network', `${m.id}: ${(e as Error).message}`);
@@ -450,6 +494,11 @@ export function createPackTileSource(o: PackSourceOptions): PackTileSource {
   /** Bytes [offset, offset + length) of an immutable object: cache, then the network (batched). */
   const readBytes = (hash: string, offset: number, length: number): Promise<Uint8Array> => {
     const key = `${hash}.${offset}.${length}`;
+    const held = recall(key);
+    if (held) {
+      stats.fromMemory++;
+      return Promise.resolve(held);
+    }
     const existing = inFlight.get(key);
     if (existing) return existing;
     const p = (async () => {
@@ -462,6 +511,7 @@ export function createPackTileSource(o: PackSourceOptions): PackTileSource {
         });
         if (hit) {
           stats.fromCache++;
+          remember(key, hit);
           return hit;
         }
       }
@@ -471,6 +521,7 @@ export function createPackTileSource(o: PackSourceOptions): PackTileSource {
         pending.push({ hash, offset, length, resolve, reject });
         schedule();
       });
+      remember(key, bytes);
       if (c)
         await c.put(key, bytes.slice()).catch(() => {
           stats.cacheErrors++;

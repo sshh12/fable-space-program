@@ -24,6 +24,7 @@ import { GRID_VERTS } from './lod';
 import { BodyQuadtree, NIGHT_DARK, TILE_EMPTY, TILE_LOADING, TILE_QUEUED, TILE_READY, TILE_UPLOADING, type TileNode } from './quadtree';
 import { NIGHT_SIZE } from './nightImage';
 import { ownsData } from './records';
+import { sharedPackReader } from './sharedReader';
 import { absoluteTileSourceSpec, fetchTileSourceSpec } from './tileSourceSpec';
 import type { TileJob, TileResult, WorkerInit, WorkerResponse } from './workerProtocol';
 
@@ -225,12 +226,18 @@ export class TileStreamer {
     // The height authority in a worker needs the body and site definitions only.
     const workerDefs: DefLibrary = { bodies: defs.bodies, rootBodyId: defs.rootBodyId, sites: defs.sites, resources: {}, parts: {}, vehicles: {}, scenarios: {}, sections: {} };
     const init: WorkerInit = { type: 'init', defs: workerDefs, source: absoluteTileSourceSpec(source, globalThis.location.href), bodies: bodyIds, cacheBytes: o.workerCacheBytes };
+    // On packs the workers read through THE PAGE'S ONE READER (sharedReader.ts): each gets a port of it, and
+    // none makes a pack source of its own (eight sources read the indexes and the coarse pyramid eight times
+    // and each other's neighbours again: 630 MB for the menu's view, docs/handoff/cold-start.md).
+    const reader = init.source.kind === 'pack' ? sharedPackReader(init.source) : null;
     for (let i = 0; i < o.workers; i++) {
       const worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module', name: `terrain-tiles-${i}` });
       const slot: WorkerSlot = { worker, ready: false, job: null };
       worker.onmessage = (ev: MessageEvent<WorkerResponse>) => this.onMessage(slot, ev.data);
       worker.onerror = (ev) => this.fail(`terrain tile worker ${i}: ${ev.message || 'failed to start'}`);
-      worker.postMessage(init);
+      const port = reader?.connect();
+      if (port) worker.postMessage({ ...init, port } satisfies WorkerInit, [port]);
+      else worker.postMessage(init);
       this.workers.push(slot);
     }
   }
@@ -262,7 +269,11 @@ export class TileStreamer {
         // Pinned while it loads, so that the request is neither cancelled nor dropped on arrival.
         n.pinned = true;
         n.preload = !pin;
-        this.enqueue(n, body, 1e9 - n.level * 1e6);
+        // The always-resident levels go first, coarse before fine (they stand in for everything else). A level
+        // loaded AHEAD goes last, behind every tile a view wants now (a selection pass gives those a positive
+        // priority, also when they are of this level): what a first visitor looks at is not kept waiting by
+        // 384 tiles of the far side of the planet.
+        this.enqueue(n, body, pin ? 1e9 - n.level * 1e6 : -1 - n.level);
       } else if (n.state === TILE_READY) {
         n.pinned = pin;
         n.preload = false;
@@ -363,6 +374,17 @@ export class TileStreamer {
     st.imageMs = st.jobs > 0 ? this.imageSum / st.jobs : 0;
   }
 
+  /**
+   * The order in which queued tiles go to the workers (the highest first). An always-resident tile keeps the
+   * rank of its level whatever a selection pass has written into `priority` since (a pass overwrites it for a
+   * tile it wants), and goes before its level-mates when a view wants it now: of the coarse cover, what is
+   * looked at arrives first. Every other tile goes by its priority (a level loaded ahead: below zero).
+   */
+  private rank(n: TileNode): number {
+    if (n.pinned && !n.preload) return 1e9 - n.level * 1e6 + (n.wantedFrame >= this.frame - STALE_FRAMES ? 5e5 : 0);
+    return n.priority;
+  }
+
   private dispatch(): void {
     if (this.queue.size === 0) return;
     // While finished tiles wait for a layer, baking more of them only adds to the wait: pinned tiles alone go out.
@@ -370,7 +392,15 @@ export class TileStreamer {
     for (const slot of this.workers) {
       if (!slot.ready || slot.job) continue;
       let best: TileNode | null = null;
-      for (const n of this.queue) if ((!blocked || n.pinned) && (!best || n.priority > best.priority)) best = n;
+      let bestRank = -Infinity;
+      for (const n of this.queue) {
+        if (blocked && !n.pinned) continue;
+        const rank = this.rank(n);
+        if (!best || rank > bestRank) {
+          best = n;
+          bestRank = rank;
+        }
+      }
       if (!best) return;
       const body = this.queueBody.get(best)!;
       this.queue.delete(best);

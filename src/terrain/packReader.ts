@@ -1,0 +1,219 @@
+/**
+ * THE PAGE'S ONE READER OF PACKS (ARCHITECTURE 10.4; docs/handoff/cold-start.md section 2): one pack source,
+ * asked by many contexts through message ports.
+ *
+ * Why one. A pack source of its own per context (the page, and each of eight tile workers) reads the pack list
+ * and the indexes eight times, fetches every worker's resident pyramid eight times (levels 0..2 of two bodies:
+ * 26 MB a worker), fetches a neighbour's tile again in every worker whose bake reads it, has the boot pack in
+ * one of them only, and lets only the first context that opened the origin-private cache write to it. Measured
+ * on the menu's view from orbit: 5,834 requests and 630 MB for about 130 MB of different bytes. One reader
+ * holds the boot pack, the indexes, the cache's ownership and a memory of recent reads for all of them.
+ *
+ *   servePackReader(source, port)   the reader's side: answers the requests that arrive on `port` from `source`.
+ *                                   A request may hand over a further port (`connect`), served the same way.
+ *   connectPackReader(port)         a reader's side of a port: a `PackTileSource` whose every read is a message.
+ *                                   The requests made in one turn travel as ONE message, so the reader's source
+ *                                   sees them in one turn and merges neighbouring ranges as it does for a
+ *                                   caller of its own (a tile's layers lie next to each other in a pack).
+ *
+ * Headless: the ports are described by the two members used here (a `MessagePort`, a worker's global scope and a
+ * `Worker` all fit; Node's `MessageChannel` in the tests). Bytes travel as transferred buffers: the reader sends a
+ * copy of its own (what it holds may be a view into a merged range, the boot pack or its memory of recent reads).
+ */
+import type { TileManifest, TileSource } from '../core/contracts/terrain';
+import type { TileKey } from '../core/geo/cubeSphere';
+import type { PackList } from './packIndex';
+import type { PackSourceStats, PackTileSource } from './packSource';
+
+/** The part of a message port used here. */
+export interface ReaderPort {
+  postMessage(message: unknown, transfer?: any[]): void;
+  onmessage: ((ev: { data: any }) => void) | null;
+}
+
+type Ask =
+  | { op: 'manifest'; set: string }
+  | { op: 'tile'; set: string; layer: string; key: TileKey }
+  | { op: 'file'; set: string; path: string }
+  | { op: 'fileRange'; set: string; path: string; from: number; length: number }
+  | { op: 'sets' }
+  | { op: 'packList' }
+  | { op: 'stats' };
+
+/** Client to reader. */
+type ToReader = { t: 'ask'; asks: { id: number; ask: Ask }[] } | { t: 'bootPack'; bytes: Uint8Array } | { t: 'connect'; port: ReaderPort };
+/** Reader to client. */
+type FromReader = { t: 'answers'; answers: { id: number; ok: boolean; value?: unknown; error?: string }[]; stats: PackSourceStats | null };
+
+/** What a client of the reader has: the pack source's reads, and a further port to the same reader. */
+export interface PackReaderClient extends PackTileSource {
+  /**
+   * The reader's counters as this client last heard them (they come with every answer that leaves the reader
+   * with nothing more to answer on this port); `readStats()` asks for them now.
+   */
+  stats(): PackSourceStats;
+  readStats(): Promise<PackSourceStats>;
+  /** The reader is gone (its worker failed): every read that waits and every later one rejects with `reason`. */
+  fail(reason: string): void;
+}
+
+const EMPTY_STATS: PackSourceStats = { requests: {}, bytesReceived: {}, failures: {}, bytesNeeded: 0, fromBoot: 0, fromCache: 0, fromNetwork: 0, fromMemory: 0, memoryBytes: 0, packListLoads: 0, cacheErrors: 0 };
+
+/** A copy with a buffer of its own, fit to be transferred. */
+const own = (b: Uint8Array): Uint8Array<ArrayBuffer> => new Uint8Array(b) as Uint8Array<ArrayBuffer>;
+
+/** Serve `source` on `port`. Ports handed over by a `connect` message are served as well. */
+export function servePackReader(source: PackTileSource, port: ReaderPort): void {
+  let open = 0;
+  const run = (ask: Ask): Promise<unknown> => {
+    switch (ask.op) {
+      case 'manifest':
+        return source.manifest(ask.set);
+      case 'tile':
+        return source.tile(ask.set, ask.layer, ask.key);
+      case 'file':
+        return source.file(ask.set, ask.path);
+      case 'fileRange':
+        return source.fileRange(ask.set, ask.path, ask.from, ask.length);
+      case 'sets':
+        return source.sets();
+      case 'packList':
+        return source.packList();
+      case 'stats':
+        return Promise.resolve(source.stats());
+    }
+  };
+  port.onmessage = (ev) => {
+    const msg = ev.data as ToReader;
+    if (msg.t === 'connect') {
+      servePackReader(source, msg.port);
+      return;
+    }
+    if (msg.t === 'bootPack') {
+      source.addBootPack(msg.bytes);
+      return;
+    }
+    // Every ask of the message is started in this one turn: the source batches them together.
+    for (const { id, ask } of msg.asks) {
+      open++;
+      let p: Promise<unknown>;
+      try {
+        p = run(ask);
+      } catch (e) {
+        p = Promise.reject(e);
+      }
+      p.then(
+        (value) => {
+          open--;
+          const stats = open === 0 ? source.stats() : null;
+          if (value instanceof Uint8Array) {
+            const bytes = own(value);
+            port.postMessage({ t: 'answers', answers: [{ id, ok: true, value: bytes }], stats } satisfies FromReader, [bytes.buffer]);
+          } else {
+            port.postMessage({ t: 'answers', answers: [{ id, ok: true, value }], stats } satisfies FromReader);
+          }
+        },
+        (e: unknown) => {
+          open--;
+          port.postMessage({ t: 'answers', answers: [{ id, ok: false, error: e instanceof Error ? e.message : String(e) }], stats: open === 0 ? source.stats() : null } satisfies FromReader);
+        },
+      );
+    }
+  };
+}
+
+/** A pack source whose every read is asked of the reader behind `port`. `makeChannel` gives a new pair of ports (default: `MessageChannel`). */
+export function connectPackReader(port: ReaderPort, makeChannel: () => { port1: ReaderPort; port2: ReaderPort } = () => new (globalThis as unknown as { MessageChannel: new () => { port1: ReaderPort; port2: ReaderPort } }).MessageChannel()): PackReaderClient & { connect(): ReaderPort } {
+  const waiting = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
+  let nextId = 1;
+  let outbox: { id: number; ask: Ask }[] = [];
+  let lastStats: PackSourceStats = structuredClone(EMPTY_STATS);
+  const manifests = new Map<string, Promise<TileManifest>>();
+  port.onmessage = (ev) => {
+    const msg = ev.data as FromReader;
+    if (msg.stats) lastStats = msg.stats;
+    for (const a of msg.answers) {
+      const w = waiting.get(a.id);
+      if (!w) continue;
+      waiting.delete(a.id);
+      if (a.ok) w.resolve(a.value);
+      else w.reject(new Error(a.error ?? 'pack reader: failed'));
+    }
+  };
+  const flush = (): void => {
+    const asks = outbox;
+    outbox = [];
+    if (asks.length > 0) port.postMessage({ t: 'ask', asks } satisfies ToReader);
+  };
+  let failed: string | null = null;
+  const ask = <T>(a: Ask): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      if (failed !== null) {
+        reject(new Error(failed));
+        return;
+      }
+      const id = nextId++;
+      waiting.set(id, { resolve, reject });
+      // What is asked in one turn leaves as one message at the end of it.
+      if (outbox.push({ id, ask: a }) === 1) void Promise.resolve().then(flush);
+    });
+  const source: TileSource = {
+    manifest(set) {
+      let p = manifests.get(set);
+      if (!p) {
+        p = ask<TileManifest>({ op: 'manifest', set });
+        p.catch(() => manifests.delete(set));
+        manifests.set(set, p);
+      }
+      return p;
+    },
+    tile: (set, layer, key) => ask<Uint8Array | null>({ op: 'tile', set, layer, key: { face: key.face, level: key.level, x: key.x, y: key.y } }),
+    file: (set, path) => ask<Uint8Array>({ op: 'file', set, path }),
+  };
+  return {
+    ...source,
+    fileRange: (set, path, from, length) => ask<Uint8Array>({ op: 'fileRange', set, path, from, length }),
+    addBootPack(bytes) {
+      // A copy travels: the caller keeps its own (the boot pack is handed over once).
+      const copy = own(bytes);
+      port.postMessage({ t: 'bootPack', bytes: copy } satisfies ToReader, [copy.buffer]);
+    },
+    packList: () => ask<PackList>({ op: 'packList' }),
+    sets: () => ask<string[]>({ op: 'sets' }),
+    stats: () => structuredClone(lastStats),
+    readStats: async () => (lastStats = await ask<PackSourceStats>({ op: 'stats' })),
+    fail(reason) {
+      failed = reason;
+      for (const w of waiting.values()) w.reject(new Error(reason));
+      waiting.clear();
+    },
+    connect() {
+      const { port1, port2 } = makeChannel();
+      port.postMessage({ t: 'connect', port: port2 } satisfies ToReader, [port2]);
+      return port1;
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ the page's reader
+/** The description of a pack source (the `pack` kind of `TileSourceSpec`). */
+export interface PackSpec {
+  packListUrl: string;
+  cache?: { kind: 'opfs'; maxBytes: number } | null;
+}
+
+let factory: ((spec: PackSpec) => (PackReaderClient & { connect(): ReaderPort }) | null) | null = null;
+
+/**
+ * How this context gets THE reader of a pack description (a browser page installs it: src/render/terrain/
+ * sharedReader.ts starts one reader worker per description and hands out clients of it). `createTileSource` asks
+ * here first; without a factory (Node, a worker) it makes a pack source of its own, as before.
+ */
+export function setPackReaderFactory(f: typeof factory): void {
+  factory = f;
+}
+
+/** The page's reader for `spec`, or null where there is none. */
+export function packReaderFor(spec: PackSpec): (PackReaderClient & { connect(): ReaderPort }) | null {
+  return factory ? factory(spec) : null;
+}

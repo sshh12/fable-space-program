@@ -199,11 +199,30 @@ export interface MaterialSet {
   bytes: number;
 }
 
-export async function loadMaterialSet(ctx: RenderContext, setId: string): Promise<MaterialSet> {
+/** The file set of the packs that holds the material sets, as `terrain/<set id>/<file>` (deploy/pack-sets.json: `assets`). */
+export const ASSETS_FILE_SET = 'assets';
+
+/**
+ * The bytes of one file of a material set (`set.json`, a layer's image), by its name inside the set's directory.
+ * `packMaterialFiles` reads the pack reader's file set; without one the set is read from the client build's
+ * plain files under `RenderContext.assetsUrl`.
+ */
+export type MaterialFiles = (setId: string, file: string) => Promise<Uint8Array>;
+
+/** A material set's files from the file set `assets` of a pack reader (the page's one reader: a tile source on packs). */
+export function packMaterialFiles(source: { file(set: string, relPath: string): Promise<Uint8Array> }): MaterialFiles {
+  return (setId, file) => source.file(ASSETS_FILE_SET, `terrain/${setId}/${file}`);
+}
+
+export async function loadMaterialSet(ctx: RenderContext, setId: string, files?: MaterialFiles): Promise<MaterialSet> {
   const base = `${ctx.assetsUrl}/terrain/${setId}`;
-  const res = await fetch(`${base}/set.json`);
-  if (!res.ok) throw new Error(`terrain material set "${setId}": set.json HTTP ${res.status}`);
-  const manifest = (await res.json()) as MaterialSetManifest;
+  const read = async (file: string): Promise<Uint8Array> => {
+    if (files) return files(setId, file);
+    const r = await fetch(`${base}/${file}`);
+    if (!r.ok) throw new Error(`terrain material set "${setId}": ${file} HTTP ${r.status}`);
+    return new Uint8Array(await r.arrayBuffer());
+  };
+  const manifest = JSON.parse(new TextDecoder().decode(await read('set.json'))) as MaterialSetManifest;
   if (manifest.formatVersion !== 2 || !Array.isArray(manifest.materials) || manifest.materials.length === 0) throw new Error(`terrain material set "${setId}": bad set.json (formatVersion 2 expected)`);
   if (manifest.materials.length > MAX_MATERIALS) throw new Error(`terrain material set "${setId}": ${manifest.materials.length} materials, at most ${MAX_MATERIALS}`);
   if (manifest.materials.some((m) => m.layers.length !== DETAIL_SCALES)) throw new Error(`terrain material set "${setId}": every material needs ${DETAIL_SCALES} layers`);
@@ -223,9 +242,7 @@ export async function loadMaterialSet(ctx: RenderContext, setId: string): Promis
   const wideA = mk(`terrain.detailWideA.${setId}`, 'rgba8unorm-srgb', manifest.wideSize, count * wide);
   const wideB = mk(`terrain.detailWideB.${setId}`, 'rgba8unorm', manifest.wideSize, count * wide);
   const load = async (file: string, texture: GPUTexture, layer: number): Promise<void> => {
-    const r = await fetch(`${base}/${file}`);
-    if (!r.ok) throw new Error(`terrain material set "${setId}": ${file} HTTP ${r.status}`);
-    const bitmap = await createImageBitmap(await r.blob(), IMAGE_DECODE_OPTIONS);
+    const bitmap = await createImageBitmap(new Blob([(await read(file)) as Uint8Array<ArrayBuffer>]), IMAGE_DECODE_OPTIONS);
     if (bitmap.width !== texture.width || bitmap.height !== texture.height) throw new Error(`terrain material set "${setId}": ${file} is ${bitmap.width} x ${bitmap.height}, expected ${texture.width}`);
     ctx.device.queue.copyExternalImageToTexture({ source: bitmap }, { texture, origin: [0, 0, layer], premultipliedAlpha: false }, [texture.width, texture.height]);
     bitmap.close();

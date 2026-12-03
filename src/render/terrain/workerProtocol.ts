@@ -16,6 +16,12 @@ export interface WorkerInit {
    * absolute (`absoluteTileSourceSpec`): a worker resolves a relative URL against its own script.
    */
   source: TileSourceSpec;
+  /**
+   * A port to the page's one reader of packs (src/terrain/packReader.ts; transferred with this message). With
+   * it the worker reads through that reader (`connectPackReader`) and makes no pack source of its own: the
+   * pack list, the indexes, the boot pack, the cache and every byte range are then read once for the page.
+   */
+  port?: MessagePort;
   /** Bodies with terrain to serve. */
   bodies: string[];
   /** Decoded-tile cache budget of the worker's height authority, bytes. */

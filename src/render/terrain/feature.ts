@@ -17,7 +17,7 @@ import { createTileSource } from '@/terrain/tileSource';
 import { createGridMesh, GRID_VERTEX_LAYOUT, type GridMesh } from './gridMesh';
 import { loadLowResAlbedo, srgbToLinear } from './lowResAlbedo';
 import { capMaxLevel, capMorph, fitLodScale, GRID_QUADS, GRID_VERTS, GroundSpeed, levelRange, LOD_K_MAX, LOD_K_MIN, lodK, morphWindow, POOL_LOW, smooth01, warpLevelCap, type ReliefFloor } from './lod';
-import { buildMaterialUniform, createNoiseTexture, loadMaterialSet, materialRegions, readSurfaceParams, type MaterialSet, type SiteGroundPlan, type SurfaceParams } from './materials';
+import { ASSETS_FILE_SET, buildMaterialUniform, createNoiseTexture, loadMaterialSet, materialRegions, packMaterialFiles, readSurfaceParams, type MaterialFiles, type MaterialSet, type SiteGroundPlan, type SurfaceParams } from './materials';
 import { BodyQuadtree, TILE_READY, type DrawItem, type LodObserverFixed, type SelectParams, type TileNode, type ViewFrustum } from './quadtree';
 import { CoverRenderer, loadLeafAtlas, type CoverBodyInfo, type CoverOptions, type CoverSite } from './cover';
 import { buildRecordConstants, type RecordContext, type SiteDisc } from './records';
@@ -271,6 +271,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
   // what the feature itself needs (manifests, the low-resolution colour map, the cover's land-cover tiles).
   const sourceSpec = options.tileSource ?? fetchTileSourceSpec(ctx.tilesUrl);
   let tiles: TileSource;
+  /** Where the material sets are read from (materials.ts): the packs' file set, or undefined for the client build's files. */
+  let materialFiles: MaterialFiles | undefined;
   let rocks: RockRenderer | null = null;
   let cover: CoverRenderer | null = null;
   let gbufferPipeline: Tracked<GPURenderPipeline>;
@@ -401,7 +403,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     const surface = def.render.surface!;
     const terrain = def.terrain!;
     const params = readSurfaceParams(def.id, surface);
-    const set = await loadMaterialSet(ctx, surface.materialSet);
+    const set = await loadMaterialSet(ctx, surface.materialSet, materialFiles);
     const albedoAt = await loadLowResAlbedo(tiles, manifest, def.render.meanColor);
     const albedoLayer = manifest.layers[TILE_LAYER.albedo];
     if (!albedoLayer) throw new Error(`tile set "${terrain.tileset}" has no albedo layer`);
@@ -879,6 +881,9 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       tiles = createTileSource(sourceSpec);
       const source = tiles;
       const baked = await listTileSets(sourceSpec);
+      // The material sets come from where the tiles come from: on packs, from the file set `assets` of the same
+      // pack list when it offers one (a deployment serves them there); else from the client build's plain files.
+      materialFiles = sourceSpec.kind === 'pack' && baked !== null && baked.includes(ASSETS_FILE_SET) ? packMaterialFiles(source) : undefined;
       const defs: DefLibrary = ctx.defs;
       const candidates = Object.values(defs.bodies).filter((d) => d.terrain && d.render.surface && (!baked || baked.includes(d.terrain.tileset)));
       // Regolith surfaces are lit by this package's version of the regolith BRDF (shaders/lighting.ts).

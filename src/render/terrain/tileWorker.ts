@@ -9,6 +9,7 @@ import { deepestAvailable, layerHasTile, TILE_LAYER, type TileLayerManifest, typ
 import { tileKeyString, type TileKey } from '@/core/geo/cubeSphere';
 import { decodeTileFile, IMAGE_TILE_SIZE } from '@/core/geo/tileCodec';
 import { createTerrainProvider, type TerrainAuthority } from '@/terrain';
+import { connectPackReader, type ReaderPort } from '@/terrain/packReader';
 import { createTileSource } from '@/terrain/tileSource';
 import { buildNightImage } from './nightImage';
 import { settleAll } from './settle';
@@ -22,13 +23,20 @@ let source: TileSource | null = null;
 let ready: Promise<void> | null = null;
 const manifests = new Map<string, TileManifest>();
 const N = IMAGE_TILE_SIZE;
+/** The pyramid levels a worker's height authority holds from its start (the comment in `init`). */
+const WORKER_RESIDENT_LEVEL = 0;
 
 async function init(msg: WorkerInit): Promise<void> {
-  const tiles = createTileSource(msg.source);
+  // The page's one reader of packs when the streamer handed a port to it; else a source of this worker's own.
+  const tiles: TileSource = msg.port ? connectPackReader(msg.port as unknown as ReaderPort) : createTileSource(msg.source);
   source = tiles;
-  // Levels 0..2 of the pyramid per body (17 MB) instead of the manifest's resident level: a worker bakes
-  // tiles, it never answers collision queries.
-  provider = await createTerrainProvider(msg.defs, tiles, { bodies: msg.bodies, residentLevel: 2, cacheBytes: msg.cacheBytes });
+  // Level 0 of the pyramid per body instead of the manifest's resident level: a worker bakes tiles, it never
+  // answers collision queries, and every bake asks for all it reads itself (`prepareTile`: levels 0..its own
+  // over its widened footprint), so what is resident here changes no bake. It decides when the worker is READY:
+  // with levels 0..2 resident (as until cold-start) a worker waited for 26 MB of both bodies before its first
+  // job, 20 MB of them not in the boot pack - three seconds of a 50 Mbit/s link before the first tile of the
+  // title's planet; with level 0 it waits for twelve tiles the boot pack holds.
+  provider = await createTerrainProvider(msg.defs, tiles, { bodies: msg.bodies, residentLevel: WORKER_RESIDENT_LEVEL, cacheBytes: msg.cacheBytes });
   // Asked for together: a pack source reads the indexes of the sets it is asked for in one turn side by side.
   const tilesets = msg.bodies.map((id) => msg.defs.bodies[id]!.terrain!.tileset);
   const loaded = await Promise.all(tilesets.map((tileset) => tiles.manifest(tileset)));

@@ -6,7 +6,8 @@
  *   fetch  plain files over HTTP: `createFetchTileSource(baseUrl)` below, unchanged;
  *   pack   content-addressed packs from an ordered mirror list (`createPackTileSource`, packSource.ts), with
  *          the OPFS cache in front when the spec asks for it (opfsCache.ts; asking for it where there is no
- *          OPFS throws at once, while at run time any error of the cache is a miss);
+ *          OPFS throws at once, while at run time any error of the cache is a miss). On a page that has
+ *          installed THE reader of packs (packReader.ts) the source is a client of that one reader;
  *   fs     a directory of plain files. It needs the Node file system, which browser code must never import,
  *          so this module (part of the client bundle) does not construct it: Node code calls
  *          `createTileSource` of `tileSource.node.ts`, which builds `fs` with `createFsTileSource` (unchanged)
@@ -23,6 +24,7 @@ import { tilePath } from '../core/geo/cubeSphere';
 import type { TileManifest, TileSource, TileSourceSpec } from '../core/contracts/terrain';
 import { layerHasTile } from '../core/contracts/terrain';
 import { openOpfsCache, opfsAvailable } from './opfsCache';
+import { packReaderFor } from './packReader';
 import { createPackTileSource } from './packSource';
 
 /** A TileSource from its plain-data description (browser main thread, workers and Node; `fs` only through tileSource.node.ts). */
@@ -30,7 +32,11 @@ export function createTileSource(spec: TileSourceSpec): TileSource {
   switch (spec.kind) {
     case 'fetch':
       return createFetchTileSource(spec.baseUrl);
-    case 'pack':
+    case 'pack': {
+      // A page has ONE reader of a pack description, shared by the page and its workers (packReader.ts): where a
+      // factory of it is installed, the source is a client of that reader.
+      const shared = packReaderFor(spec);
+      if (shared) return shared;
       // Asking for the OPFS cache where there is none (Node) is a configuration error, said at once; at run
       // time every error of the cache is a miss (opfsCache.ts, packSource.ts).
       if (spec.cache && !opfsAvailable()) throw new Error('createTileSource: the pack spec asks for the OPFS cache, but the origin-private file system is not available here (a browser page or worker is needed)');
@@ -38,6 +44,7 @@ export function createTileSource(spec: TileSourceSpec): TileSource {
         packListUrl: spec.packListUrl,
         cache: spec.cache ? openOpfsCache({ maxBytes: spec.cache.maxBytes }) : null,
       });
+    }
     case 'fs':
       throw new Error(`createTileSource: the "fs" kind (${spec.root}) reads the file system; in Node use createTileSource from src/terrain/tileSource.node.ts`);
   }
