@@ -127,9 +127,12 @@ until its batch is durable and say from which place they hold (`DocumentsTake.he
 AFTER that place waits with it, in the join (it did in the one queue). Nothing else is state of the join.
 
 **AFTER ITEM (1), IN THE ORDER THE LEAD GAVE DURING THE ROUND (-29, -30, -28, then -25 item (3), -27, -26, group B):**
-- **REQUEST -29, c9848dc8: A SESSION FOLLOWS ITS ISLAND OUT WHEN THE ISLAND HAS ENDED ITS PILOT'S VESSEL. BUILT AS
-  AN OPTION OF THE ASSEMBLER, OFF BY DEFAULT (`MessagesOptions.followOut`), BECAUSE THE PREDICTING CLIENT THROWS
-  ON WHAT IT HANDS; the lead agreed (2026-12-03).** The rule (`IslandStream.followOut`, switch
+- **REQUEST -29, c9848dc8 AND a7ba3fed: A SESSION FOLLOWS ITS ISLAND OUT WHEN THE ISLAND HAS ENDED ITS PILOT'S
+  VESSEL. ON BY DEFAULT SINCE a7ba3fed ("THE STREAM CHANGES FOR A SESSION WHOSE PILOT'S VESSEL IS GONE"); it was
+  built at c9848dc8 as an option of the assembler that was OFF (`MessagesOptions.followOut`), because the
+  predicting client threw on what it hands; the lead turned it on when the seat's guard (1e4541f6) and the
+  client's (5cd01d33) were in. A gateway states `followOut: false` to have the stream as it was; the shard
+  states nothing and has the rule.** The rule (`IslandStream.followOut`, switch
   `stream.followOut`): a session whose pilot has no vessel and whose vessel of the last take is GONE (no row, or
   a tombstone that names no other) is handed the rest of the log of the island it followed, every operation
   and control frame once and in the island's order, up to the island's control tick that follows (the first at
@@ -139,10 +142,13 @@ AFTER that place waits with it, in the join (it did in the one queue). Nothing e
   `tests/universe/follow-out.test.ts` (7 with the twins). WITH THE RULE ON BY DEFAULT (an export of ad965cd8),
   `tests/unit/net/wreckStream.test.ts` goes from 4 passed + 1 expected fail to 3 failed: `TypeError ... (reading
   'bodyId')` at `PilotSeat.afterAdvance` seat.ts:173 (guarded since contact-docking's 1e4541f6) and `(reading
-  'mode')` at `NetSession.afterAdvance` netSession.ts:1067 (request `docs/requests/netcode-client-5.md`, the
-  client's builder 8). **WHEN THE CLIENT NAMES ITS COMMIT: turn the default (`options.followOut ?? true` in
-  `IslandStream`'s constructor), fly `wreckStream.test.ts` and the two-pilot table, and tell the server (its
-  `it.fails` turns).**
+  'mode')` at `NetSession.afterAdvance` netSession.ts:1067 (request `docs/requests/netcode-client-5.md`,
+  resolved by the client's 5cd01d33). PROOF OF THE DEFAULT (a7ba3fed, a snapshot of HEAD with its two files):
+  `wreckStream.test.ts` and `tests/unit/client/ownGone.test.ts` with `NET_FOLLOW_OUT=1` (the client's harness
+  states the option itself) and `follow-out.test.ts`: 23 passed, 1 expected fail (the server's case, whose
+  last line `replicaMembersAtEnd` is its owner's to restate), 0 failed; the two-pilot table to the byte in
+  process and over the mirror; the unit command 1,108 passed, 0 red; client, server and net 457 passed with
+  `headSnapshot` red in a snapshot.
 - **REQUEST -27, 6ce5f3e9: `stream-order.test.ts` IS GREEN AND TESTS WHAT IT MEANT.** The scene meets at 15 m/s and
   asserts that this is above the crash tolerance of every part of both craft; a `split` AND a `destroy`; the
   twin `stream.opsFirst` red. The unit command has NO RED since this commit (1,097 passed).
@@ -179,6 +185,42 @@ AFTER that place waits with it, in the join (it did in the one queue). Nothing e
   have it. With both halves the station flight ran to its end (`undocked, dockCapture, dockCapture, docked,
   activeVesselChanged, undocked`); with the host's half alone the session throws after the dock in the station
   case (local.ts:1029, `this.view.focus().mode`) and keeps a stale roster entry in the other, as before.
+
+- **REQUEST -26, THE ROWS OF FRAGMENT MERGING, d9a0d1c8** (gate: the unit command 1,108 passed, 0 red;
+  tests/unit/docking 107 passed; tests/universe over the mirror 770 passed; THE MISSION 38 of 39 at
+  `d534fd6218d2189d` with 596,915 steps; client, server and net 457 passed with `headSnapshot` red in a
+  snapshot; the session's gate not flown for it). A
+  wreck above the island's vessel budget (or a step with more pairs in contact than `contactPairBudget`) makes
+  the island weld debris, and nothing told the directory: THE ROW OF EVERY WELDED PIECE STOOD AMONG THE
+  ISLAND'S VESSELS FOR GOOD, a row that is no member (6 of them after a 150 m/s meeting with the budget at 6).
+  Now `UniverseHost.absorb` reads `AdvanceReport.merged` after the births of the advance are entered (switch
+  `host.welds`): `holder.welded(islandId, vesselId, intoVesselId, tick, epoch)` -> `lineage.weld`: the piece's
+  row is a tombstone that names the vessel its parts went into (the lineage holds along a chain of welds), the
+  staying row keeps its id and is reported anew. The port has 67 members. `weld-rows.test.ts` (with its twin).
+  NOT BUILT OF -26: `Island.protect` for what the island cannot read (a session's target or selection, a row
+  owned in a slot): the calls change which pieces a tick welds, so a replay and a restored host must make them
+  again. **THE LEAD HAS GRANTED THE JOURNAL ROW FOR IT (2026-12-03): a row of its own kind for what the host
+  tells the island to protect; additive; the directory's journal and its replay, a restored host and a migrated
+  island repeat the calls in order; nothing on the wire. THE SHAPE F13 WOULD GIVE IT (not built):**
+  (i) `JournalRow { kind: 'protect', tick: <the island's tick at the call>, input: { vesselId, on } }`
+  (src/core/contracts/universe.ts, the lead's file: the kind joins the union), written by the host BEFORE it
+  calls `island.protect(vesselId, on)`, as every row is (`UniverseHost.row`). (ii) WHEN: at the island's upkeep
+  (the control tick, before the step in which a weld can be decided), the host makes the set to protect of
+  what it can read and the island cannot: every member some pilot targets (`PilotRec.target`, through the
+  lineage) or that the host's own hook names (`UniverseHost.protect`, a session's selection), and every member
+  whose row is owned in a slot (what `FarSet.protect` is told today); it holds the set per island
+  (`HostedIsland`), and writes a row and makes the call for each id that entered or left it, in vessel-id
+  order. (iii) REPLAY (`replayJournal`, `restoreFrom`): a `protect` row is the call. The set AT A CHECKPOINT is
+  not in the island's bytes (it is a host's setting like `recordOps`), so the checkpoint's host part (the
+  `hosted` document) carries it as a sorted list and a restored host makes those calls on the decoded island
+  before it replays the rows after the checkpoint. (iv) MIGRATION: `MigratingIsland.protect: string[]`, set
+  again by the receiver in order. (v) THE STREAM: `IslandStream.journal` leaves the row out as it leaves
+  `margins` out (a replica welds nothing: it is sent the `remove` and the `replace`). (vi) THE PROOF: the
+  restore lane on real islands with a budget low enough to weld (the lane's default never welds) and a pilot
+  who targets a piece: killed and restored at every batch, the welds are those of the island that never
+  stopped. FOUND (contact-docking-2, section 3): the island issues THE VESSEL ID OF A WELDED PIECE
+  AGAIN for a piece that breaks off later (`alpha~vela-2v` twice, for the craft `alpha.vela-2v` and
+  `alpha.m3.vela-2v`); the directory reopens the row and the first vessel's lineage is gone.
 
 **REQUEST -25 ITEM (3), A HOST THAT IS GONE WHILE ITS DIRECTORY LIVES: THE RULE, ACCEPTED BY THE LEAD (2026-12-03)
 WITH ITS OPEN POINT DECIDED AND THREE SENTENCES ADDED. NOT BUILT: THE NEXT ITEM TO BUILD (the successor's
@@ -235,17 +277,24 @@ clock would make every pilot of the universe wait for one worker's death).** AND
   name, at the restore, those whose tick the restored island stands before: a `rolledBack` event per session
   that was told. Not designed further.)
 
-**NOT DONE, IN THE LEAD'S ORDER:** commit 5 of item (1) (above); the DEFAULT of `followOut` (it waits for the
-client); the session's half of -28 (contact-docking's builder 6) and the island's seat after an undock
-(contact-docking-2); -25 item (3) (the rule above: nothing built); -26 (fragment merging: nothing built;
-`MergedFragment.rule` says which rule welded, and the pile's welds happen for more than `contactPairBudget`
-pairs in contact whatever the island's count; the rules carry the eighteen fields of contact since 47ba10d8);
-group B (the first-touch commit and `flushNow`, which -28's unfollowed dock with a copy waits for; two rows of
-one body measured about that body; a fate's sampled worldline); -20, -24; the lanes F12 did not fly (the
-restore lane in process with the cadence on; the first lane; the lane on 02238db1; `LocalSession`'s step-cost
-A/B).
-**NOT RUN BY F13:** the suites through at-head on the commits themselves (every gate was a snapshot of HEAD with
-exactly the commit's files laid over it, F12's way); the island gate's 3,000 sequences and the restore lanes on
+**NOT DONE, IN THE LEAD'S ORDER:** commit 5 of item (1) (above); the session's half of -28 (contact-docking's
+builder 6 has it, from the diff) and the island's seat after an undock (contact-docking-2: the lead's word, a
+pilot stays with HER craft). **THE ORDER FOR A SUCCESSOR (the lead's, 2026-12-03):** (1) -25 ITEM (3) FIRST: the
+rule above as decided, with (b) said as it is (an island with no pilot does not catch up today); (2) -26's
+`protect` (granted: the shape above); (3) group B: the first-touch commit and `flushNow` (section
+0.000000000000000.E has the wiring; A DOCK WITH AN UNCOMMITTED COPY IS NOT FOLLOWED UNTIL IT IS IN), two rows of
+one body measured about that body, a fate's sampled worldline; (4) -20, -24; (5) the lanes not flown: the
+island gate's 3,000 and the restore lanes on these commits, the restore lane in process with the cadence on,
+the first lane, the lane on 02238db1, `LocalSession`'s step-cost A/B (commands: 0.000000000000000.G).
+**THROUGH at-head ON a7ba3fed (an export of the commit that holds every code commit of this round; `node
+tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs -- npx vitest run tests/universe tests/unit/session
+tests/unit/server tests/unit/net tests/unit/client tests/unit/docking tools/dev/boundaries.test.ts`; log
+`out/scratch/universe-f13/final-athead.log`): 191 files, 187 passed, 2 skipped; 1,660 TESTS PASSED, 2 expected
+fail, 5 skipped, 2 RED, THE TWO THAT ARE RED BY CONSTRUCTION INSIDE AN EXPORT (`transport.test.ts`'s stand-alone
+proxy: no `tsx` in the export; `headSnapshot.test.ts`).**
+**NOT RUN BY F13:** at-head on each commit by itself (each commit's gate was a snapshot of HEAD with exactly the
+commit's files laid over it, F12's way; the one at-head run is of the last); the session's gate for the
+commits after -28's (flown for -28: 839 passed); the island gate's 3,000 sequences and the restore lanes on
 any of these commits (the new line's 1,000 sequences fly the island gate's generator twice each, in process
 and over a mirror, with the lane's invariants after every operation; a sequence that fails one must fail both
 flights alike, and THE LINE DOES NOT COUNT SUCH SEQUENCES: it is no substitute for the gate's count);
