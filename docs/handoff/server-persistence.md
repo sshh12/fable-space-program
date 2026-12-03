@@ -798,7 +798,121 @@ piece's fall to the rest, and then the shard rests. The shard is idle and AWAKE 
 session (a crash leaves no wreck in the store: every piece is removed as destroyed; a craft left on its pad
 is rolled back), so it needs a seeded passive vessel.
 
-## 6. WHAT IS LEFT, in the lead's order to builder 4 (a successor starts at the top)
+### 5.5 Measured by builder 5 (HOST STACK: Windows host Node 24, embedded Postgres 18, combined shape, ONE isolate; the server processes built from the commit named; other builders' suites ran on the machine beside every run; NEVER a pinned-image or deployed number)
+
+**THE SUITES ON HEAD (protocol 7, the live 32 bodies; nothing of this package reads which library is live):**
+the store suite and the slice 14 of 14 (08:24Z, 7fffec9c: 1,486 of 1,486 input samples acknowledged, freeze
+27.3 ms, the restore 785 ms, stop to the new process active 1.41 s); `five.test.ts` green (08:27Z, 7fffec9c:
+one under thrust and four on pads 0.072 vCPU; FIVE UNDER THRUST 0.194 vCPU where builder 3 measured 0.212,
+528 MB, 2,859 of 2,859 input samples acknowledged, none late); `idle.test.ts` RED ONCE (08:30Z, ad64edef) on the suite's
+own reading: the shard's `idle` metric read its inbox, and a question of the operator's page had arrived
+during the half second of the rest, in the one sample a resting shard makes in thirty seconds; the metric
+states "nothing flies, nobody is connected, nothing waits for ground" since cf7f02e0, and THE SUITE IS GREEN
+AGAIN, ON PROTOCOL 8 (09:18Z, c6299412: at rest 121 s after the last client left, the launch body's pyramid
+alone, 97.4 MiB; over the 60 s spell 0.0005 vCPU, 9 passes of the isolate, 2 transactions; the first Deploy
+after it 565 ms with the site's pads loaded again in it; the ten-minute spell was not flown again).
+
+**POSTGRES RESTARTED UNDER THE LIVE DIRECTORY** (`pgrestart.test.ts`, run of 08:49Z on 69f2a7be, the default
+rules; the launcher's `pg_ctl stop`, a stated time down, `pg_ctl start`; ONE game process through all four):
+
+| Point | The database's restart (stop + down + start) | THE FREEZE (the process's own account) | Beyond the restart | Token | Batches kept at the loss / written after | The pilot's longest time without a frame |
+|---|---|---|---|---|---|---|
+| ascent at T+10 s, `fast` | 123 + 0 + 155 = 278 ms | 381 ms | 103 ms | 1 -> 2 | 1 / 3 | 374 ms |
+| ascent at T+20 s, `immediate`, 1.5 s down | 122 + 1,513 + 377 = 2,012 ms | 2,339 ms | 327 ms | 2 -> 3 | 3 / 5 | 2,340 ms |
+| claim commit at T+34 s (the attach sent 40 ms before the stop), `fast` | 125 + 0 + 265 = 390 ms | 956 ms | 566 ms | 3 -> 4 | 7 / 9 | (no seat) |
+| claim commit at T+42 s, `fast`, 0.5 s down | 126 + 511 + 158 = 795 ms | 1,319 ms | 525 ms | 4 -> 5 | 4 / 6 | (no seat) |
+
+What held at every point: the SAME process (its instance tag), the lease taken again with the next token; the
+pilot's island at the frozen tick in every reading of the recovering process (5 to 34 readings a point) and
+stepping on from it; no `islandEnter`, no reconnect, no frame whose tick went back; no journal chunk that
+overlaps another of its island, no island with two checkpoints of one transaction, the store's head equal to
+the process's durable batch; both claims answered `ok` ONCE after the thaw (neither had been answered before
+the stop), the pilot aboard, the craft there once. THE ROW'S "restart plus at most 2 s" HOLDS WITH 1.4 s TO
+SPARE on this host (a connection attempt to a server that is not there gives up after 1 s while recovering,
+and attempts are at most 0.5 s apart). The run's one red line was the suite's (levers sent behind a newer
+stamp are never put on the wire by the session layer: the script passes them over now); NOT FLOWN AGAIN since.
+NOT IN IT: a dock commit (no docking mechanics over the wire), the split shape, the pinned image, a restart
+that outlasts the sockets' loss timeout (3 s without a frame: the clients would reconnect and resume), a
+second directory taking the lease meanwhile (the process ends: `takeToken(expect)` says `superseded`).
+
+**THE UNANSWERED REQUEST ACROSS A KILL (builder 4's miss 3): FOUND, TWO CAUSES, BOTH MENDED.** Seeds 0 and 17 in
+one run reproduce it every time (08:52Z on e634f125; 08:59Z on 5d373965 with every socket's close kept): the
+claim sent again by the resumed session WAS CARRIED OUT (the pilot aboard, the island sent) and its answer,
+which waits for its batch, never reached a socket, because the client's sockets were closed one after another:
+25 sockets in the point, the last eight closed `4000 malformed`. (1) THE SESSION LAYER'S CLIENT HALF (this
+package's, src/net/session/client.ts) sent a resume's catch-up, every unacknowledged sample of the last five
+seconds, in ONE frame; with more than `limits.inputSamplesPerFrame` (128) samples the gateway reads the frame
+as malformed and closes, and the next resume sends the same frame: the session never comes back. MENDED in
+e19c118a (a message a flush; `tests/unit/net/resumeSync.test.ts`: 300 samples in five frames, each once). A
+pilot whose levers move at 30 Hz through an outage of 4.3 s had that many samples: NOT only the harness's.
+(2) THE HARNESS reached it by a script that took its whole rest for due: seed 0 holds its flight 45 s past the
+resume window, so the island is BEHIND the live clock; the pilot who leaves its seat for the claim reads the
+live clock, and the player sent 775 samples in one turn. The player stops when its pilot leaves the seat
+(5d373965). PROOF: with the storm KEPT (`KILL_PLAY_ON=1`) on the mended session layer the same two seeds are
+CLEAN (09:09Z on e19c118a: the claim answered `ok`, the pilot aboard). The universe is not involved: no request
+file.
+
+## 6. WHAT IS LEFT, in the lead's order to builder 5 (a successor starts at the top)
+
+WHERE BUILDER 5 DEPARTED FROM THE ORDER: (i) whole (one red of the idle suite's own, mended and flown again);
+(ii) found and mended (5.5: the session layer's client half and the harness; nothing of the universe's);
+(iii) THE POSTGRES RESTART FIRST (built and flown: it was the row with nothing), then the kill points and
+`BATCH_MS` as far as 5.5 says; THE COAST AND THE PARKED THREE-CRAFT ASSEMBLY WERE NOT BUILT AS FIXTURES;
+(iv) items 1 and 2 built, the rest answered in the request's file; THREE THINGS OF THE LEAD'S ARRIVED MID-WORK
+AND WERE TAKEN IN BEFORE (v): the two `?` (f4843962), the near tier's numbers as rule fields, which is
+PROTOCOL 8 (c6299412), and the contract types of the two public documents, which wait for the publisher;
+(v) NOT REACHED: the expiry due inside the idle spell, the trailing-lane executor, the decode sweep, the
+dump's content and its restore; (vi) ANNOUNCED IN SECTION 0, NOT BUILT: no route of the API beyond the
+account's first, no publisher.
+
+0. WHATEVER OF THE NEWEST STATE LINE IS RED OR NOT RUN AGAIN. `pgrestart.test.ts` once more (its one red line
+   was the suite's and is mended, not flown again); the store suite with the slice, `five.test.ts` and
+   `kill.test.ts` on protocol 8 (the unit suites and the runs named in the STATE line are on it).
+1. THE API AND THE PUBLISHER FOR STAGE 0 (the lead's (vi); the client's poller, endpoint reader and identity
+   are written against section 0's shapes). In this order: (a) `LiveDocument` and `StatusDocument` into
+   src/core/contracts/net.ts, keeping the members the client reads (`pollAfterS`, `summary`, `lobbies`, `feed`,
+   `pads`); (b) a link message by which the main thread asks the shard for a document (`ToShard { t: 'ask' }`
+   is the pattern; the builders are the universe's: `CensusBook.build / snapshot / delta`, `presenceOf`,
+   `padsMessageOf`; `CensusBook.build` RUNS THE EXPIRY SWEEP FIRST, which is the idle row's "an expiry that
+   fell due during the spell is applied before the first document is answered": assert it there with a
+   seeded passive vessel; a RESTING shard must answer a document without waking its ground, or wake first:
+   decide and say); (c) `server/pub`: the cache of a second, `pollAfterS` 4 stretched to 30 above the request
+   budget (50 a second), 429 with `Retry-After` beyond four times it, the day's byte budgets by the entry's
+   egress meter (taken by its shape, as `RoleContextLike.egress` is: server/ imports nothing of deploy/; the
+   entry already answers 429 for whatever no role meters itself, `metered` of `ctx.http.add`), the bearer
+   token of a live session (`Gateway` knows the tokens of its open sockets); (d) the account's recovery
+   (`recovery` is in the schema since version 1: `code_hash`; a slow hash is `crypto.scrypt`; the per-address
+   limit of creation is `Accounts.create`'s) and the lobby list, the metrics text, the cost lines of /ops with
+   `usage_hour` written in the normal batch.
+2. THE KILL POINTS towards the row's 200 (5.5 says how many are flown and from which seed to go on; 18 a run,
+   14 minutes), then the coast and the parked three-craft assembly as fixtures of the rollout row (nothing
+   over the wire makes either: a seeding step behind the operator switch, or a store written before the game
+   process starts; the same step seeds the passive vessel of item 1 (b)).
+3. THE CPU ROW (5.5: the two mixes). What a session costs per pass is the first thing to look at: since
+   cf7f02e0 every seated session is sent the near tier ten times a second (`HostMessages.near` walks the
+   vessels of the pilot's clock about its body), on top of `ShardCore.tell` reading both clocks as JSON text
+   at every pass; then the mix in the pinned image, which is the row.
+4. (v) THE REST: the trailing-lane executor against the universe's scheduler with lane equivalence (one
+   recorded input log through the real-time lane and the trailing lane in batches of 30 and 240 ticks:
+   identical island hashes; an input late by less than the lag costs no correction), the decode sweep at
+   start, the dump's content and its restore; a fate far enough ahead for the shard to rest before it (the
+   wake `forTimer` has no case of its own); a collection of the isolate's heap at rest.
+5. `ClientDriver` TAKES A STANDBY CLOSE FOR THE NEXT SOCKET'S LOSS (request server-persistence-4, item 6: 4.33 s
+   where 0.6 s is due; the client's `DeferredTransport` is the cure meanwhile). Tried and taken back: judging
+   the close after an entry of its own in which time passes moved the recorded transcript
+   `outage-beyond-grace` (207 frames against 139). It wants `transportClosed` to carry which attempt it is
+   of (the request's second variant), with the transcripts recorded on purpose.
+6. A SPENT STAGE PAST THE NEAR TIER is carried by its fate's sampled worldline to its owner and to nearby
+   viewers (ARCHITECTURE 14; the lead's word of 2026-12-03): the universe states it, THE GATEWAY SENDS IT, the
+   client draws it. Nothing of it exists; it comes after the universe's builder has the fate's samples.
+7. WAITING FOR THE DIRECTORY SEAM'S TRANSPORT CONTRACT (docs/handoff/universe-directory.md; NOT designed here,
+   by the lead's word): islands in a worker isolate with the directory on the main thread, "a worker dies, the
+   directory survives", the split and launch shapes, the light idle level. Then the pinned image and its
+   rows, and the load profile; the cap of the Docker VM is a file outside the repository and the user's.
+8. The slice's own copy of the script's recorder wants to use `script.ts`; the Chrome round trip of the wire
+   (tests/browser/net) on protocol 8.
+
+### 6.0 Builder 4's list (kept for its detail; superseded where 6 says so)
 
 WHERE BUILDER 4 DEPARTED FROM THE ORDER: (i) PROTOCOL 7 whole, with two things the order did not name (the
 gateway keeps the order of an island's stream instead of the `ops` member; after any `islandEnter` the next frame
