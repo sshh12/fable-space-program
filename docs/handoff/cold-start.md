@@ -378,10 +378,21 @@ maps' 95.22 MB. tools/vehicle/coarse.test.ts holds every copy on disk to the red
 The loader (src/render/core/mesh/textureLoads.ts, headless): NO FULL MAP IS ASKED FOR WHILE A REDUCED ONE IS ON
 ITS WAY; the reduced copy is shown, the full map replaces it in place, the reduced texture is given back.
 
-UPLOADS ARE SPREAD (the lead's addition). Nothing is written to the GPU between frames: the renderer calls the
-store once a frame (CPU scope `core.textures`), which writes pieces of whole rows - 64 rows of a 2048-wide map -
-always one, and more only inside 2 ms, by the running cost of a texel and of an image's mip chain. At most two
-full maps are decoded and unwritten (a decoded 2048^2 map is 16 MB).
+UPLOADS ARE SPREAD OVER THE FRAMES, ONE WHOLE IMAGE AT A TIME (the lead's addition; 84f984da). Nothing is written
+to the GPU between frames: the renderer calls the store once a frame (CPU scope `core.textures`), which writes
+one image - whole, by the call the store always made - and more only inside 2 ms, by the running cost of a
+texel and of an image's mip chain. At most two full maps are decoded and unwritten (a decoded 2048^2 map is
+16 MB). BANDS OF ROWS WERE TRIED AND TAKEN OUT (57479f32 wrote a map in bands of 64 rows with
+`copyExternalImageToTexture` and an origin): the terrain builder's image gate found `pad-noon` 200 pixels and
+`pad-sunset` 127 off their references, all on the lightning masts' wires (`steel-dark`: cast_n and cast_orm,
+512 x 512, written in two bands; a pixel-wide metal samples their smallest mip levels). At rest a texture must
+be, to the byte of every mip level, what one copy of the whole image gives, and only that call gives it by
+construction. THE PROOF stays in the suite: labs/vehicle/textureProof.ts and tests/browser/cold-start/
+textureProof.spec.ts compare all 70 library textures as the store shows them at rest, every mip level, byte for
+byte, with the same file loaded the old way on the same device; its first test prints how bands, staged bands
+and a second whole copy compare with one whole copy (worth knowing for the terrain's uploads too). WHAT THIS
+GIVES UP: one 2048 x 2048 image is written in one frame again (27 such frames when a craft and its pad first
+appear); the spreading of one image can come back only on a path the proof holds to the byte.
 
 MEGABYTES BEFORE A FIRST FRAME WITH A CRAFT IN IT (headless, on a mesh store that records what it is asked:
 tests/unit/vehicle/textures.test.ts):
