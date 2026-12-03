@@ -1267,9 +1267,22 @@ export class PredictingReplica {
       if (body === null) continue;
       if (body.op !== 'outcome' && m.seq > through) framesBefore(m.seq);
       try {
+        // A MERGE LEAVES A VESSEL OF ANOTHER ID (review 1, finding 4). The operation names the base by the id it had
+        // BEFORE (`AppliedOp.vesselId`), and its checksum is of the vessel it LEAVES, which a hard dock gives a new
+        // id; looked up by the old one the replica "held no such vessel", and every hard dock asked for the island
+        // (1 to 3 times a dock, a false alarm: the replica was the server's island by hash). The checksum is held
+        // against the vessel the operation left here: the one member that was not there before it. What the merge
+        // took (the two that docked) has no checksum of this stamp left to compare.
+        const had = body.op === 'merge' ? island.members.map((x) => x.vessel.id) : null;
         island.applyReported({ tick: m.tick, vesselId: m.vesselId, body, checksum: m.checksum });
-        if (m.checksum !== null) (last ??= new Map()).set(m.vesselId, { op: body.op, checksum: m.checksum });
-        else last?.delete(m.vesselId);
+        let named = m.vesselId;
+        if (had !== null) {
+          const born = island.members.filter((x) => !had.includes(x.vessel.id));
+          if (born.length === 1) named = born[0]!.vessel.id;
+          if (last) for (const id of had) if (id !== named && island.member(id) === null) last.delete(id);
+        }
+        if (m.checksum !== null) (last ??= new Map()).set(named, { op: body.op, checksum: m.checksum });
+        else last?.delete(named);
       } catch (e) {
         // An operation that does not fit the replica's state. While the server has not answered an input of the
         // pilot's given by then, that input explains it (the replica has staged, the server's craft is still
