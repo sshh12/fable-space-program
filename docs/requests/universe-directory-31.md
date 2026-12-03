@@ -1,0 +1,57 @@
+Status: open
+From: server-persistence (builder 12, 2026-12-03; the real worker in the game process: the universe on the main thread, its islands in a worker, `server/shard/split.ts`)
+Owner path: src/universe (`mirror.ts`: `MirrorPort`; `messages.ts`: `clockMessageOf`, `DirectoryDocuments`, `TakeJoin`)
+Blocking: NO for the rows flown so far (the slice and the five-pilot suite are green with the islands in a worker); items 1 and 2 are what the main thread's share per client is made of, item 3 stands between a replaced worker and "nothing a session was told is dropped"
+
+THE STREAM RUNS IN A WORKER (37f72bfb, 45f12e1b): one input log is the same 1,546 words to the byte in one isolate
+and on two threads (tests/unit/server/split.test.ts), and on the stack the restart slice and the five-pilot suite
+are green with `ISLAND_WORKERS=1`. What that showed of the universe's side, measured where the directory's
+thread answers (out/scratch/server-persistence/b12/seamProfile.test.ts: four pilots under thrust, a lever sample
+a pass each; and tests/net/server/five.test.ts on the stack, 21:05Z, server processes of 99d9f00d):
+
+## 1. THE EXCHANGES A PILOT COSTS THE DIRECTORY'S THREAD: 6.8 A PASS, AND THREE OF THEM COULD BE ONE OR NONE
+
+Per pilot under thrust and pass (the control rate): one `holder.report` (47 us on the directory's thread), ONE
+`flush` A SESSION (34 us; `IslandStream.take` flushes through the port for every session of a pass, and after the
+first of them the host has nothing to hand over and the directory nothing unwritten: the exchange is made all
+the same), one `rangeSafety` while the craft is in the range's reach (18 us), and THREE FOR ONE LEVER SAMPLE:
+`noteInput` (6 us), `holder.acceptInput` (5 us), `write` (2.5 us: the input's journal row, written alone); the
+`plan` and a `sync` are one a pass for all. On the stack, five pilots under thrust: 24.7 ms a second inside
+`DirectoryEndpoint.handle` and about as much again in the copies and posts of some 1,400 exchanges a second;
+THE MAIN THREAD AT 11.3 % WHERE IT IS 3.8 % WITH THE UNIVERSE IN THE ISLANDS' ISOLATE (2.3 % of a core a pilot
+under thrust against 0.8 %).
+
+Asked, in the order of what it would save: (a) a `flush` with nothing to carry and nothing unwritten on either
+side (the status says both) is answered by the mirror without an exchange; (b) the three calls of one input
+travel as ONE exchange (the endpoint takes several calls already: 0.000000000000000.A, item 1); (c) the mirror's
+scope (its "first optimisation": the records a worker's islands need, not every row).
+
+## 2. MAKING THE OWN CLOCK'S MESSAGE MARKS THE DIRECTORY
+
+`clockMessageOf(u, accountId, 'own')` (its `maxRate` or its `offers`: not traced further) leaves something for
+the next batch. A gateway asks it for every session at every pass (to send the clock when its state is another
+than the one the session holds: `DirectoryCore.tell`, as `ShardCore.tell` did), so a session that does nothing
+makes a batch a pass. Shown on the flight log: with the message made only when the clock's STATE differs
+(`clockState` alone compared), every session's messages are the same and the store's batches fall from 563 to
+368. That change was taken back (what is written is not the server's to change by the way), and the message is
+the larger half of what a session's pass costs the directory's thread (113 us with it, 70 us without).
+
+Asked: a read of a document does not write; or the server is told that it may compare `clockState` alone.
+
+## 3. A HOST THAT IS REPLACED: THE DOCUMENTS' QUEUE AND THE JOIN ARE IN THE DEAD HOST'S SEQUENCE
+
+`DirectoryDocuments` keeps what the directory decided for a session with its place in the sequence of the host
+that told it, and `TakeJoin` what the island said after a decision that waits. A host that replaces another
+(the worker killed under the gateway: request -25 item (3); a migration to a new host, `ShardCore.migrate`
+today) has a stream whose sequence and pass counts begin again, so the kept entries cannot be merged with it:
+the server makes both objects anew (`DirectoryDoor.streamRenewed`), AND WHAT WAS DECIDED FOR A SESSION AND NOT
+YET TOLD (a seat result, a notice, a launch-queue place waiting for its batch) IS DROPPED WITH THEM. One isolate
+did the same at a migration (a new `HostMessages`).
+
+Asked, with the rule for a host that is gone: a call by which the documents and the join keep what they hold
+for the sessions and place it before everything the new host's stream says.
+
+## Workaround in place
+
+1 and 2: none (measured, said in the hand-off, the one-isolate shape stays the default). 3: both objects are
+made anew, as before the cut.

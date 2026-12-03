@@ -8,9 +8,26 @@ the universe's rule `hostGone`, decided and not built); (4) the main thread's sh
 islands; (5) the light idle level, the split shape. Then builder 11's stack list, review 1's rest, the two things
 not traced.**
 
-MISSES FIRST (builder 12, running): NO ROW OF 5.0's LIST (a) IS MET YET. The game process still starts ONE isolate
-with the universe in it (server/roles/game.ts is untouched): what is built is the cut and its proof in the unit
-rig. Items (2) to (5) are not begun unless a line below says so.
+MISSES FIRST (builder 12, running):
+- **NO ROW OF 5.0's LIST (a) IS MET YET.** The real worker IS in the game process, BEHIND A SETTING THAT IS OFF BY
+  DEFAULT (`ISLAND_WORKERS=1`; a stack states `STACK_GAME_ISLAND_WORKERS=1`): the default shape is still one
+  isolate with the universe in it. Flown with it on the stack: the restart slice (16 of 16, ONCE) and the
+  five-pilot suite (1 of 1, ONCE). One run each is not a series.
+- **THE MAIN THREAD'S SHARE PER CLIENT IS MISSED AGAINST THE UNIT RIG'S BOUND, AND THE WORKER COSTS MORE CPU THAN
+  ONE ISOLATE** (item 2 below): five pilots under thrust 0.257 vCPU (0.189 in one isolate an hour before; the
+  row's 0.15 is missed by both), THE MAIN THREAD 11.3 % (3.8 %): 2.3 % OF A CORE A PILOT UNDER THRUST where the
+  rig's bound said 1.1 %; one pilot under thrust beside four on their pads 0.161 vCPU (0.071), the main thread
+  8.0 % (2.2 %). Where it goes is measured (item 2); the two levers on the universe's side are request
+  universe-directory-31.
+- **A WORKER THAT ENDS STILL ENDS THE PROCESS** (item (3), the kill under the gateway, is not built: the
+  universe's rule `hostGone` is decided and not built). 10 and 100 islands, the light idle level, the split
+  shape: NOT BEGUN. Two or more workers wait for the universe's F14 (a decision for a session whose island
+  another host holds is placed in the wrong host's sequence): nothing of a routing was built.
+- NOT A WORKER'S: flush-now on two threads is not flown (the unit case says the island's word through the
+  core's host); a rig handed a library, a ground or a registry of its own stays in one isolate.
+- `tools/dev/boundaries.test.ts` IS RED ON THE WORKING TREE at 21:20Z through another package's
+  `src/terrain/intake.ts:81` (a timer in a headless package; uncommitted or just committed terrain work): not
+  this package's, said to the lead.
 
 1. **(1) THE CORES ON TWO THREADS IN THE UNIT RIG: DONE, TO THE BYTE** (1c07e2fa, 37f72bfb).
    - **THE CUT (1c07e2fa; no behaviour moved)**: `server/shard/directory.ts`, `DirectoryCore`: what stands beside the
@@ -58,6 +75,55 @@ rig. Items (2) to (5) are not begun unless a line below says so.
      of its own (decodeSweep's restarts under another library), review 1's flush-now case (it says the island's
      word through the core's host), and `shardCore.test.ts`, which makes its own rig. FLUSH-NOW ON TWO THREADS
      IS THEREFORE NOT FLOWN.
+   - AT HEAD THROUGH at-head (db5c592f, 21:15Z): `tests/unit/server/split.test.ts` 1 of 1, the same digest.
+2. **(2) ON THE STACK WITH THE ISLANDS IN A WORKER, AND (4) THE MAIN THREAD'S SHARE** (45f12e1b: `ISLAND_WORKERS`,
+   `SplitShardHost` in server/shard/host.ts, `runIslandIsolate`, the role chooses the shape and nothing else of
+   server/roles/game.ts moved: either shape is told `ToShard` and says `FromShard`; the batches reach the writer
+   without a link; /ops.json states `islandWorkers` and the seam's counts). Runner: `WORKERS=1 bash
+   out/scratch/server-persistence/b12/runs.sh <label> <suite>` (builder 11's runner with the setting; logs and
+   reports in `b12/`).
+   | Suite | When, server processes | Count | What it read |
+   |---|---|---|---|
+   | `store` + `slice`, ISLAND_WORKERS=1 | 21:01Z, 4c4eb406 | GREEN 16 of 16, ONCE | the drain at T+45 s, the restart, the restored island the drained one (da71b046458fc749 at tick 112588909068; freeze 27 ms, restore 1,008 ms, resume 0.12 s), 1,477 inputs acknowledged, none late; one pilot under thrust: the main thread 6.4 % (the suite's /ops.json polls in it), `seam.exchange` 9.0 ms/s, `seam.door` 7.6 ms/s, writer 5.3, the gateway's four sections 12.7 |
+   | `five`, ISLAND_WORKERS=1 | 21:05Z, 99d9f00d | GREEN 1 of 1, ONCE | every input acknowledged, none late; the numbers below |
+   **THE COST, ONE RUN EACH WAY ON A BUSY MACHINE (five.json; one isolate: builder 11's run of 20:01Z on 2a92642e):**
+   | | one isolate | the islands in a worker |
+   |---|---|---|
+   | one pilot under thrust, four on their pads: vCPU / main thread / shard busy | 0.071 / 2.2 % / 3.2 % | **0.161 / 8.0 % / 12.1 %** |
+   | FIVE UNDER THRUST: vCPU / main thread / shard busy (mean) | 0.189 / 3.8 % / 7.3 % | **0.257 / 11.3 % / 18.3 %** |
+   | ... a pass, p50 / the largest p99 | 2.3 / 6.3 ms | 5.8 / 10.2 ms |
+   | ... the main thread by section, ms/s | link 3.5, gateway 15.3, writer 5.6 | `seam.exchange` 24.7, `seam.door` 17.4, gateway 16.7, writer 7.0 |
+   | ... bytes to the sockets | 16,363 B/s | 16,295 B/s |
+   | memory with five flying | 540 MB | 516 MB |
+   **THE ROW'S LINE: MISSED.** The main thread takes 2.3 % of a core a pilot under thrust (11.3 % for five; the
+   trigger of stage 2 is 50 %, so about twenty thrusting pilots a process where one isolate carried sixty by
+   the same reckoning), and the process takes more CPU, not less, with one worker: the directory's work moved
+   from the isolate to the main thread, and every call between them is a copy, a post and a wake each way. The
+   worker's "busy" includes the time it waits for the main thread's answers (it is the length of its passes).
+   **WHERE THE DIRECTORY'S THREAD SPENDS IT (the unit rig, four pilots under thrust, timed where the calls are
+   answered: `b12/seamProfile.test.ts`, `b12/profile-1.json`; a28ecd65's message has the table)**: 27.2 exchanges
+   and 10.3 door calls a pass; a session's pass (`DirectoryCore.tell`: the join, the clocks, the frame's
+   encoding) 113 us; the island's report 47 us; a flush 34 us AND ONE A SESSION A PASS; the range's judgement
+   18 us; a lever sample three exchanges. `told` exchanges: 15 in the flight log's 3,835 (one an effect, none a
+   tick). On the stack about as much again as the handlers is copies and posts (47 ms/s of the main thread is
+   in no section with five pilots, 14 ms/s in one isolate).
+   **THE LEVERS, NONE PULLED:** (i) the universe's (request universe-directory-31): a flush with nothing to carry
+   answered without an exchange, an input's three calls as one exchange, the mirror's scope; (ii) MAKING THE OWN
+   CLOCK'S MESSAGE MARKS THE DIRECTORY, so every session's every pass makes a batch: with the message made only
+   when the clock's state is another, every session's messages of the flight log are the same and the store's
+   batches fall from 563 to 368, and a session's pass costs 70 us (tried, measured, TAKEN BACK: what is written
+   is not this step's to change; in the request); (iii) this package's: ONE door call a pass for all sessions
+   instead of one a session (the worker's waits and the copies fall; the directory's own work does not), and
+   THE FRAME NOT ENCODED FOR A LINK THAT IS NOT THERE (the directory's thread encodes a session's frame against
+   the link's handle table and the gateway decodes it on the same thread, 1.3 ms/s of decoding and the larger
+   part of `tell`: handing the gateway the messages needs the proof that a session then sends the same bytes).
+3. **THE EXPECTED FAILURE OF `tests/unit/net/wreckStream.test.ts` IS A PLAIN CASE** (4c4eb406, on the universe's
+   a7ba3fed, `followOut` on by default; the shard states nothing): the `destroy` of the pilot's own craft
+   arrives once, everything the island reported up to it in order, then what the island still reported and
+   the removal of what was left when it ended (the stream's own word), and the replica ends with no member
+   as the server holds no island; under both senders; 6 of 6 on an export of d82ecd2a with the file laid over.
+4. **REQUEST universe-directory-31 FILED** (the exchanges a pilot costs; the own clock's message that marks;
+   the documents' queue and the join for a host that is replaced).
 
 **BUILDER 11's RUNNING STATE (2026-12-03 from 18:45Z, kept true at every commit; builder 10's list below it stands
 where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 11: 0 the cap is 6 s; 1 why the wreck is sent
