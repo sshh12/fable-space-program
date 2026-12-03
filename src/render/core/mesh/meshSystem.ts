@@ -429,6 +429,13 @@ export interface MeshSystem {
    * watches frames of (a loading screen, a held transit) may raise it.
    */
   setTextureUploadBudget(ms: number): void;
+  /**
+   * Whether a texture that has a reduced copy is shown from the copy first (default true). A host that has
+   * every full map on hand before anything is drawn - the calibration, whose needs list brings them - sets it
+   * false: the copies are then not asked for at all (8 MB the full maps would only replace at once). Textures
+   * resolved before the call keep the way they were asked.
+   */
+  setCoarseFirst(on: boolean): void;
   /** Pieces and images written so far, the upload time of the last frame that wrote and of the longest one (ms). */
   textureUploads(): TextureUploadStats;
   /**
@@ -666,6 +673,7 @@ export function createMeshSystem(args: {
     isIdle: () => textures.pendingLoads() === 0,
     loads: () => ({ pending: textures.pendingLoads(), total: textures.startedLoads(), unseen: textures.unseenLoads() }),
     setTextureUploadBudget: (ms) => textures.setUploadBudget(ms),
+    setCoarseFirst: (on) => textures.setCoarseFirst(on),
     textureUploads: () => textures.uploadStats(),
     textureOf: (idOrUrl, srgb) => textures.textureOf(idOrUrl, srgb),
     pipelines: () => [gbufferPipelines, shadowPipeline, shadowCutoutPipeline],

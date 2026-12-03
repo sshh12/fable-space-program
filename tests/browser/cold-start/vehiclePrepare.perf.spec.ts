@@ -57,16 +57,15 @@ test('the vehicle feature frame by frame from the pad into the pitch programme, 
     const machine = `${load.stdout ?? ''}`.trim().replace(/\s+/g, ' ');
     await openPage(page, '/?scenario=lunar-direct&governor=off&mute=1&capturepill=0', { timeoutMs: 240_000 });
     await assertDiscreteGpu(page);
-    // In flight on the pad with the craft and the pad whole: the vehicle's, the site's and the cockpit's features
-    // idle (their textures in). NOT the whole page's idle: on 2026-12-03 (pages of 2e6132b8) this spec waited ten
-    // minutes for `window.__test.isIdle()` and never got it - what is still busy is printed with the report.
+    // On the pad (the page is ready: its loading screen has gone) with the craft and the pad whole: the
+    // vehicle's, the site's and the cockpit's features idle. NOT `window.__app.inFlight()`: that is the page's
+    // leave guard (src/shell/leaveOutcome.ts `shouldGuardUnload`), false on a pad until a stage has fired - the
+    // spec waited for it three times on 2026-12-03, ten and five minutes each, before the flight it was about
+    // to start itself. What is still busy at the pilot's start is printed with the report.
     const settled = (): Promise<{ inFlight: boolean; busy: string[]; idle: boolean }> =>
       page.evaluate(() => ({ inFlight: window.__app !== undefined && window.__app.inFlight(), busy: window.__app?.busyFeatures() ?? [], idle: window.__test!.isIdle() }));
     await expect
-      .poll(async () => {
-        const s = await settled();
-        return s.inFlight && !s.busy.some((id) => id === 'vehicle' || id === 'site' || id === 'cockpit');
-      }, { timeout: 300_000, intervals: [1000], message: 'in flight on the pad, with the craft, the pad and the cabin whole' })
+      .poll(async () => !(await settled()).busy.some((id) => id === 'vehicle' || id === 'site' || id === 'cockpit'), { timeout: 300_000, intervals: [1000], message: 'on the pad, with the craft, the pad and the cabin whole' })
       .toBe(true);
     // Half a minute more for the rest (the terrain under the pad); then the flight starts whatever is still busy.
     for (let i = 0; i < 30 && !(await settled()).idle; i++) await page.waitForTimeout(1000);

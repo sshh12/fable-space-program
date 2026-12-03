@@ -32,6 +32,8 @@ export class TextureManager {
   private readonly cache = new Map<string, TextureRef>();
   /** The reduced copy of a texture, by the id or URL materials name it with. */
   private readonly coarse = new Map<string, string>();
+  /** A texture with a reduced copy is shown from the copy first (`setCoarseFirst`). */
+  private coarseFirst = true;
   private readonly defaults: Record<TextureRole, GPUTextureView>;
   private readonly mips: MipGenerator;
   /** The mip pipelines of the textures' two formats exist (they are created ahead: `uploadFrame` waits for them). */
@@ -105,6 +107,11 @@ export class TextureManager {
     this.coarse.set(idOrUrl, coarse);
   }
 
+  /** Reduced copies first (the default), or the full maps alone: for a host that has them on hand (MeshSystem.setCoarseFirst). */
+  setCoarseFirst(on: boolean): void {
+    this.coarseFirst = on;
+  }
+
   /** Textures asked for whose full map is not yet shown. */
   pendingLoads(): number {
     return this.loads.pending();
@@ -149,7 +156,7 @@ export class TextureManager {
       ref.version++;
       return ref;
     }
-    const coarse = this.coarse.get(idOrUrl);
+    const coarse = this.coarseFirst ? this.coarse.get(idOrUrl) : undefined;
     this.loads.request(this.urlOf(idOrUrl), coarse === undefined ? null : this.urlOf(coarse), srgb, (texture) => {
       ref.view = texture.createView();
       ref.texture = texture;
