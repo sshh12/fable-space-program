@@ -16,7 +16,7 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 import { createMissionPilot, entryDownRange, type MissionPilot } from '@/pilot';
 import { predictSplash, zoneMisses } from '@/pilot/targets';
 import { openSession, type DiagnosedSession } from '../../../tools/sim/realWorld';
-import { active, flatTerrain, loadLibrary, settleTerrain } from '../sim-world/helpers';
+import { active, flatTerrain, loadLibrary, settleTerrain } from './fixtures';
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;

@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadLibrary } from '../sim-world/helpers';
+import { loadLibrary } from './fixtures';
 import { driveAll, type ViewReference } from './viewReference';
 
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), 'viewReference.json');

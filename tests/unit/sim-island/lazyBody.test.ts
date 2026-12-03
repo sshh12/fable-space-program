@@ -32,7 +32,7 @@ import { assembleVessel, createCraft, holdOnGround, seededCraftIds, structureOf,
 import { createPart, emptyVessel } from '@/sim/vessel/assemble';
 import type { TerrainAuthority } from '@/terrain';
 import { createRealTerrain, loadLibraryOver } from '../../../tools/sim/realWorld';
-import { flatTerrain } from '../sim-world/helpers';
+import { flatTerrain } from '../session/fixtures';
 import { TICK0, VEHICLE } from './helpers';
 import { hasTiles, lattice, passOver, summitOf, terrainOf } from './lazyGround';
 

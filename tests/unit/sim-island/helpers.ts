@@ -14,7 +14,7 @@ import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { createIsland, type AdvanceReport, type AppliedOp, type Island, type IslandDeps, type IslandInput, type StepMode } from '@/sim/island';
 import { assembleVessel, seededCraftIds, type Vessel } from '@/sim/vessel';
 import { loadLibrary, loadLibraryOver } from '../../../tools/sim/realWorld';
-import { flatTerrain } from '../sim-world/helpers';
+import { flatTerrain } from '../session/fixtures';
 
 export { loadLibrary, loadLibraryOver };
 

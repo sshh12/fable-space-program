@@ -15,7 +15,7 @@ import {
   type ServedActions,
 } from '@/input';
 import { keyHelpLineShown } from '@/ui/model';
-import { flatTerrain, loadLibrary, makeSim } from '../sim-world/helpers';
+import { flatTerrain, loadLibrary, makeSim } from '../session/fixtures';
 
 describe('default binding table (ARCHITECTURE section 11)', () => {
   it('never uses Control, Alt or Meta as a key or modifier unless flagged requiresKeyboardLock', () => {

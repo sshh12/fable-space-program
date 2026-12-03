@@ -13,7 +13,7 @@ import { v3 } from '@/core/math/vec3';
 import { createLocalSession, type LocalUniverseSession } from '@/session';
 import type { Vessel } from '@/sim/vessel';
 import { orbiter } from '../sim-island/helpers';
-import { flatTerrain, loadLibrary, orbitScenario, withScenario } from '../sim-world/helpers';
+import { flatTerrain, loadLibrary, orbitScenario, withScenario } from './fixtures';
 
 const CAPSULE = 7;
 

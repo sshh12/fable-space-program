@@ -4,7 +4,7 @@
  * the scenes of the shared universe, which no session produces yet, against the contract and themselves.
  *
  * THE SAME SITUATION. The real session is `createSession` on flat terrain at the QA scenarios
- * (tests/unit/sim-world/helpers.ts), after its first step (before it nothing of the environment has been
+ * (tests/unit/session/fixtures.ts), after its first step (before it nothing of the environment has been
  * evaluated: no air on the pad, no contact). The fake is made for that situation: the session's time, its
  * part list, its vehicle, the stages the scenario starts with fired, the scenario's target and landing
  * point, the vessel's name. The situations a session has today and the fake's scene for each:
@@ -49,7 +49,7 @@ import { quat, type Quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { assembleVessel, vesselPartSnapshots } from '@/sim/vessel/public';
-import { flatTerrain, loadLibrary, makeSim, settleTerrain } from '../sim-world/helpers';
+import { flatTerrain, loadLibrary, makeSim, settleTerrain } from '../session/fixtures';
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;

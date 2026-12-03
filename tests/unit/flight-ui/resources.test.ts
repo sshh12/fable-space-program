@@ -18,7 +18,7 @@ import type { VesselSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { formatPercent } from '@/ui/format';
 import { describeResources, summarizeResources, type ResourceGroupView } from '@/ui/model';
-import { active, flatTerrain, loadLibrary, makeSim, orbitScenario } from '../sim-world/helpers';
+import { active, flatTerrain, loadLibrary, makeSim, orbitScenario } from '../session/fixtures';
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;

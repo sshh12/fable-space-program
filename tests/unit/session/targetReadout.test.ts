@@ -10,7 +10,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { Patch, SimSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { v3 } from '@/core/math/vec3';
-import { active, comState, flatTerrain, loadLibrary, makeSim } from '../sim-world/helpers';
+import { active, comState, flatTerrain, loadLibrary, makeSim } from './fixtures';
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;

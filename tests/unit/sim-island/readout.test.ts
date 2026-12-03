@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { createIsland, HAND_OVER_FROM, HAND_OVER_TO, type Island } from '@/sim/island';
 import { assembleVessel, radarAltitude, seededCraftIds } from '@/sim/vessel';
-import { flatTerrain } from '../sim-world/helpers';
+import { flatTerrain } from '../session/fixtures';
 import { loadLibrary, setup, TICK0, VEHICLE, type Setup } from './helpers';
 
 describe('the altitude read-out', () => {

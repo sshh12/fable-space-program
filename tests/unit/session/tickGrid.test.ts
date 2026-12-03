@@ -16,7 +16,7 @@ import { v3 } from '@/core/math/vec3';
 import { baseUtOfTick, ceilTick, floorTick, isTickInstant, nearestTick, offsetOfTick, snapToTick, tickOfInstant, TICKS_PER_SECOND, utOfTick } from '@/sim/clock';
 import { makeOrbit, propagate } from '@/sim/orbit';
 import { repoRoot } from '../../../tools/sim/realWorld';
-import { active, comState, flatTerrain, loadLibrary, makeSim, orbitScenario } from '../sim-world/helpers';
+import { active, comState, flatTerrain, loadLibrary, makeSim, orbitScenario } from './fixtures';
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;

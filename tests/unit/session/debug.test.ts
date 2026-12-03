@@ -13,7 +13,7 @@ import { createLocalSession, type LocalUniverseSession } from '@/session';
 import { ManualTime } from '@/universe/memory';
 import { debugRefusal, debugSetTick, debugSetVesselState } from '@/universe/sessionSupport';
 import { orbiter } from '../sim-island/helpers';
-import { comState, controls, flatTerrain, loadLibrary, orbitScenario, withScenario } from '../sim-world/helpers';
+import { comState, controls, flatTerrain, loadLibrary, orbitScenario, withScenario } from './fixtures';
 import { inconsistencies } from './helpers';
 
 const TPS = 120;

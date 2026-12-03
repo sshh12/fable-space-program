@@ -9,7 +9,7 @@ import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { createMissionPilot, runHeadless, type RunResult } from '@/pilot';
 import { diagnosticsOf, type DebrisFate, type LocalUniverseSession } from '@/session';
-import { createRealTerrain, loadLibrary } from '../sim-world/helpers';
+import { createRealTerrain, loadLibrary } from './fixtures';
 
 export type SessionFactory = (defs: DefLibrary, scenarioId: string, options: { terrain: TerrainProvider }) => LocalSession;
 

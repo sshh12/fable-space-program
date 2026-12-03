@@ -13,7 +13,7 @@ import { makeOrbit, propagate } from '@/sim/orbit';
 
 /** The conic at a tick as the world evaluates it: at the clock base of the tick plus the whole ticks since (src/sim/clock.ts). */
 const conicAt = (orbit: Parameters<typeof propagate>[0], ut: number) => propagate(orbit, baseUtOfTick(nearestTick(ut)), offsetOfTick(nearestTick(ut)));
-import { active, comState, controls, flatTerrain, loadLibrary, makeSim, orbitScenario } from '../sim-world/helpers';
+import { active, comState, controls, flatTerrain, loadLibrary, makeSim, orbitScenario } from './fixtures';
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;

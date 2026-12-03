@@ -18,7 +18,7 @@ import { v3 } from '@/core/math/vec3';
 import { createLocalSession, type LocalUniverseSession } from '@/session';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { orbiter } from '../sim-island/helpers';
-import { comState, controls, flatTerrain, loadLibrary, orbitScenario, withScenario } from '../sim-world/helpers';
+import { comState, controls, flatTerrain, loadLibrary, orbitScenario, withScenario } from './fixtures';
 import { inconsistencies } from './helpers';
 
 const TPS = 120;

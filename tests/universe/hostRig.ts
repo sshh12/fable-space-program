@@ -23,7 +23,7 @@ import { ManualTime, MemoryStorage } from '@/universe/memory';
 import type { Effect, VesselRec } from '@/universe/records';
 import { restoreUniverse } from '@/universe/universe';
 import { orbiter } from '../unit/sim-island/helpers';
-import { flatTerrain } from '../unit/sim-world/helpers';
+import { flatTerrain } from '../unit/session/fixtures';
 import { EPOCH, rig, TPS, type Rig } from './fixtures';
 
 /** Stages of the test vehicle that are gone: a capsule alone, and a ferry with an engine and propellant. */

@@ -22,7 +22,7 @@ import { utOfTick } from '../../src/sim/clock';
 import { createIsland, type Island, type IslandDeps } from '../../src/sim/island';
 import { makeOrbit, propagate } from '../../src/sim/orbit/kepler';
 import { assembleVessel, seededCraftIds, type Vessel } from '../../src/sim/vessel';
-import { flatTerrain } from '../../tests/unit/sim-world/helpers';
+import { flatTerrain } from '../../tests/unit/session/fixtures';
 import { loadLibrary } from './realWorld';
 
 const TICK0 = 112_588_900_008;

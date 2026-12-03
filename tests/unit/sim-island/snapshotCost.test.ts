@@ -17,7 +17,7 @@ import { planSubject, viewOfMember } from '@/sim/view/host';
 import { Planning } from '@/sim/view/planning';
 import { buildSnapshot, privateClockView, StageFigures, type ViewVessel } from '@/sim/view/snapshot';
 import { loadLibrary, orbiter, PILOT, TICK0 } from '../sim-island/helpers';
-import { flatTerrain } from '../sim-world/helpers';
+import { flatTerrain } from '../session/fixtures';
 
 const VESSELS = 64;
 const CUT = 10;

@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, MilestoneRuleDef, ScenarioDef } from '@/core/contracts/defs';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { repoRoot } from '../../../tools/sim/realWorld';
-import { active, controls, flatTerrain, loadLibrary, makeSim, stepUntil } from '../sim-world/helpers';
+import { active, controls, flatTerrain, loadLibrary, makeSim, stepUntil } from './fixtures';
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;

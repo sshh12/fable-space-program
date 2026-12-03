@@ -1,7 +1,9 @@
 # session-switch-3: five import lines of four other packages, so that tests/unit/sim-world can go (to the lead)
 
 From: session-switch (builder 2), 2026-12-03. To: the lead (the owners are fakes, fleet-data, flight-ui and
-wire-protocol; none of the five files is in session-switch's paths). State: OPEN. NONE OF THE FIVE IS EDITED.
+wire-protocol; none of the five files is in session-switch's paths). State: GRANTED BY THE LEAD (2026-12-03) AND
+CARRIED OUT: `tests/unit/sim-world/helpers.ts` is `tests/unit/session/fixtures.ts`, the five lines below import
+it from there (one line each; in fakeSession.test.ts also the header's path), and tests/unit/sim-world is gone.
 
 ## What stands
 

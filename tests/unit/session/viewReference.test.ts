@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
-import { loadLibrary } from '../sim-world/helpers';
+import { loadLibrary } from './fixtures';
 import { driveAll, firstDifference, VIEW_BLOCKS, type ViewBlock, type ViewReference, type ViewSample } from './viewReference';
 
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), 'viewReference.json');

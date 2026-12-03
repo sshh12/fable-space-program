@@ -20,7 +20,7 @@ import { dirFromLatLon } from '@/sim/frames/bodyFrames';
 import { BodyFrames, createIsland, stableHeight, type Island } from '@/sim/island';
 import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
 import { assembleVessel, seededCraftIds } from '@/sim/vessel';
-import { createRealTerrain } from '../sim-world/helpers';
+import { createRealTerrain } from '../session/fixtures';
 import { loadLibrary, TICK0, VEHICLE } from './helpers';
 
 const DEG = Math.PI / 180;

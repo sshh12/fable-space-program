@@ -16,7 +16,7 @@ import { createBodySystem } from '@/sim/bodies/bodySystem';
 import { makeOrbit, propagate } from '@/sim/orbit/kepler';
 import type { DiagnosedSession } from '../../../tools/sim/realWorld';
 import { loadLibraryOver } from '../sim-island/helpers';
-import { active, comState, flatTerrain, makeSim, orbitScenario } from '../sim-world/helpers';
+import { active, comState, flatTerrain, makeSim, orbitScenario } from './fixtures';
 
 const AU = 149_597_870_700;
 const DAY = 86_400;

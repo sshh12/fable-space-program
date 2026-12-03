@@ -1,5 +1,6 @@
 /**
- * Shared fixtures of the sim-world tests: the real definition library, a flat stand-in TerrainProvider
+ * Shared fixtures of the session's tests (and of the island's, the fleet's, the fake session's and the wire's
+ * that fly a session; it was tests/unit/sim-world/helpers.ts): the real definition library, a flat stand-in TerrainProvider
  * for tests of pure world logic (rails, warp, interpolation, commands, milestones), the real terrain
  * authority on the baked tiles for the tests that are about terrain, and small driving helpers.
  */

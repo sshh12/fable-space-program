@@ -13,7 +13,7 @@ import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { createSession, diagnosticsOf } from '@/session';
 import { runHeadless, type RunResult } from '@/pilot/runner';
-import { flatTerrain } from '../sim-world/helpers';
+import { flatTerrain } from '../session/fixtures';
 
 export interface SeparationRecord {
   /** When pieces left the active vessel, and their vessel ids (the root part of a piece names what it is). */

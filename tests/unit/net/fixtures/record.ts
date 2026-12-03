@@ -27,7 +27,7 @@ import { canonicalRadius } from '@/net/codec/census';
 import { quantizePose } from '@/net/codec/quant';
 import { encodeRecording, type RecordedFrame } from '@/net/record/recorder';
 import { setup } from '../../sim-island/helpers';
-import { controls as neutral, flatTerrain, loadLibrary, makeSim } from '../../sim-world/helpers';
+import { controls as neutral, flatTerrain, loadLibrary, makeSim } from '../../session/fixtures';
 import { flyBreakup } from '../helpers/breakup';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));

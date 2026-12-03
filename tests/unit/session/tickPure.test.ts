@@ -14,7 +14,7 @@ import { createBodySystem } from '@/sim/bodies';
 import { BASE_TICKS, baseTickOf, baseUtOfTick, nearestTick, offsetOfTick, SUN_SAMPLE_TICKS, utOfTick } from '@/sim/clock';
 import type { Vessel } from '@/sim/vessel';
 import type { DiagnosedSession } from '../../../tools/sim/realWorld';
-import { active, flatTerrain, loadLibrary, makeSim, orbitScenario } from '../sim-world/helpers';
+import { active, flatTerrain, loadLibrary, makeSim, orbitScenario } from './fixtures';
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;

@@ -15,7 +15,7 @@ import { v3 } from '@/core/math/vec3';
 import { baseUtOfTick, ceilTick, isTickInstant, nearestTick, offsetOfTick, snapToTick } from '@/sim/clock';
 import { makeOrbit, propagate } from '@/sim/orbit';
 import { repoRoot } from '../../../tools/sim/realWorld';
-import { active, comState, flatTerrain, loadLibrary, makeSim } from '../sim-world/helpers';
+import { active, comState, flatTerrain, loadLibrary, makeSim } from './fixtures';
 
 interface BaselineMilestone {
   id: string;

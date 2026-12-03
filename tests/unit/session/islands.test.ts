@@ -14,7 +14,7 @@ import { createLocalSession, type LocalUniverseSession } from '@/session';
 import type { Vessel } from '@/sim/vessel';
 import { viewOfMember } from '@/sim/view/host';
 import { orbiter } from '../sim-island/helpers';
-import { comState, flatTerrain, loadLibrary, orbitScenario, withScenario } from '../sim-world/helpers';
+import { comState, flatTerrain, loadLibrary, orbitScenario, withScenario } from './fixtures';
 import { inconsistencies } from './helpers';
 
 const CAPSULE = 7;

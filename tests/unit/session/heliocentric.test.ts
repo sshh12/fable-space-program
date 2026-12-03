@@ -12,7 +12,7 @@ import { v3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { makeOrbit, propagate } from '@/sim/orbit/kepler';
 import { loadLibraryOver } from '../sim-island/helpers';
-import { active, flatTerrain, makeSim } from '../sim-world/helpers';
+import { active, flatTerrain, makeSim } from './fixtures';
 
 describe('out of a planet\'s sphere on the Sun-rooted library', () => {
   let defs: DefLibrary;
