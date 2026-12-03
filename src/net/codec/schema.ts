@@ -131,6 +131,23 @@ export function awaited<T>(codec: Codec<T>, absent: T): Opt<T> {
   return always as unknown as Opt<T>;
 }
 
+/**
+ * A member of the contract THE WIRE DOES NOT CARRY (an optional member that only an in-process session reads:
+ * `SpawnRequest.mission`, which "a network session ignores today"): nothing is written for it and a reader
+ * states it absent. It is typed as the optional field it stands for and is a plain codec to `struct` (no
+ * presence bit, no byte): adding it changes no layout. The day the wire carries the member, this call becomes
+ * `opt(...)` or the member's codec, which IS a change of the layout and a protocol step.
+ */
+export function unsent<T>(): Opt<T> {
+  const nothing: Codec<T | undefined> = {
+    min: 0,
+    write: () => undefined,
+    read: () => undefined,
+    random: () => undefined,
+  };
+  return nothing as unknown as Opt<T>;
+}
+
 type FieldSpec<V> = undefined extends V ? Opt<Exclude<V, undefined>> : Codec<V>;
 /** One codec per field of T; optional fields take `opt(...)`. */
 export type Fields<T> = { [K in keyof T]-?: FieldSpec<T[K]> };

@@ -45,6 +45,7 @@ import { FrameVec3, WireEncodeError } from './bytes';
 import {
   array,
   awaited,
+  unsent,
   axis8,
   name as clientName,
   ranged,
@@ -542,7 +543,9 @@ export const spawnSlot: Codec<SpawnSlot> = union<SpawnSlot, 'kind'>('kind', {
   clock: { clockId: id },
 });
 
-export const spawnRequest: Codec<SpawnRequest> = struct<SpawnRequest>({ vehicleId: id, site: id, pad: id, slot: spawnSlot, name: clientName });
+// (`mission`: the contract's own words are "a network session ignores it today": the wire does not carry it, so no
+// byte and no layout changes with the member; `unsent` in ./schema.ts says what becomes of it the day it does.)
+export const spawnRequest: Codec<SpawnRequest> = struct<SpawnRequest>({ vehicleId: id, site: id, pad: id, slot: spawnSlot, name: clientName, mission: unsent<string>() });
 
 type SeatAlternative = Extract<SeatResult, { ok: false }>['alternative'];
 const seatAlternative: Codec<SeatAlternative> = {
