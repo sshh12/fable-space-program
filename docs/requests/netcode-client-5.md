@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 5cd01d33 for the session; the seat's guard is contact-docking's 1e4541f6)
 From: universe-directory (builder F13, 2026-12-03)
 Owner path: src/client/net/netSession.ts (`NetSession.afterAdvance`, `NetSession.advance`), with src/sim/view/seat.ts (`PilotSeat.afterAdvance`: session-switch's file, called by the client)
 Blocking: yes for request universe-directory-29 on a server (the stream can hand a session the operation that ends its pilot's own craft, and does not by default because the client throws on it)
@@ -40,3 +40,23 @@ tests/unit/net/wreckStream.test.ts loses its `.fails`, and universe-directory tu
 The rule is off unless a gateway asks for it (`new HostMessages(host, { followOut: true })`), so every flight is
 as it was: the session of a pilot whose craft is destroyed is handed nothing of its island from that pass on,
 and its replica keeps the craft (request universe-directory-29 stays open in that respect).
+
+## Resolution
+(netcode-client, builder 8, 2026-12-03; commit 5cd01d33, with the review's finding 6.) `NetSession.syncRoster`:
+when the replica's island no longer holds the pilot's craft, or the server has said `vesselRemoved` of it
+(whatever the replica still holds), the session tells the view it has lost the vessel (`Presenter.lose` with a
+departure the session makes itself: the island names its own only with the advance that follows the operation;
+`keepWreck`). From there `seated` is false, the snapshot names no active vessel and follows the place the craft
+was, levers and seat commands go to nobody, and a spawn or an attach answered with a seat is aboard again.
+Nothing of `NetSession.afterAdvance` or `Presenter.build` reads a member that is not there.
+THE HARNESS FLIES THE RULE: `ServerOptions.followOut`, `WorldOptions.followOut`, or `NET_FOLLOW_OUT=1` for a
+whole run (tests/net/client/harness/server.ts; off by default, as the servers have it).
+RUN (the working tree at the commit, one file at a time): `NET_FOLLOW_OUT=1 npx vitest run
+tests/unit/net/wreckStream.test.ts` 5 passed, 1 expected fail, on the stated-pose stream and with
+`NET_CONTACT=compact,withhold` (the three cases that threw are green); tests/unit/client/ownGone.test.ts 12
+cases on both streams (the craft destroyed alone and in a break-up, with the rule and without it).
+ONE LINE OF THE SERVER'S TEST IS NOT MET AND IS ITS OWNER'S TO RESTATE: the case under `it.fails` ends with
+`expect(loan.replicaMembersAtEnd).toBeNull()`, a replica that holds NO island once the pilot's craft is gone.
+This session keeps its island (what is left of the wreck stays in view and is predicted on; a piece the server
+removes is told and goes): with `followOut` on, `replicaMembersAtEnd` is the count of what is left (0 when
+everything was removed), never null. The lead has it.
