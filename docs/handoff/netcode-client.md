@@ -27,11 +27,13 @@ they stood before the commit named, single files or single seeds, outside the ga
 | 8 [12] | `correctionSizes` and `reported` grow without bound | CURED | 11a57237 | `tests/unit/client/replica.test.ts`, a new case on both copiers and both strides: 542 corrections, 512 sizes kept (`CORRECTION_SIZES_KEPT`), the largest of all kept apart (`ReplicaStats.correctionMax`); the control state of a vessel that is no member any more is let go; `PredictingReplica.held()` |
 | (lead) | `controlPoint { partKey }` from a network session (request server-persistence-14); `armPort` and `undock` were not mapped either | BUILT | 039f659d | `tests/unit/client/docking.test.ts`, the three commands behind a 150 ms link on the mated ferry: the control part `t-dock-tandem/capsule` -> `t-dock-tandem/port` on the server's helm and in the picture, the port disarmed then armed, the undock parts the pair. The harness's server takes the three as the shard does (4d0f6f94) |
 
-THE FINAL PROOFS, ON 685fb870 (the last commit that changes the package's code; every commit after it is this
-file or a request's). Each through `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs
---commit=685fb870 -- <command>`, one at a time (`out/scratch/netcode-client-b8/final.sh 685fb870` is the list);
-logs and reports in `out/scratch/netcode-client-b8/`, each named with the commit. The tree of 685fb870 holds
-the universe's 39fdadd1 (an event says `provisional` until the call that made it is durable) and 8f5849aa (the
+THE FINAL PROOFS, ON 86d2b000 (the client's code is 685fb870's; 86d2b000 is the harness's sender saying
+`Island.outcomeLost` where it drops a member's form, request server-persistence-16; every commit after it is
+this file or a request's). Each through `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs
+--commit=86d2b000 -- <command>`, one at a time (`out/scratch/netcode-client-b8/final.sh 86d2b000` is the list);
+logs and reports in `out/scratch/netcode-client-b8/`, each named with the commit. The tree of 86d2b000 holds
+contact-docking's d3dced20 (`Island.outcomeLost`; the debris tolerance 0.25 m and 1 m/s), the universe's
+39fdadd1 (an event says `provisional` until the call that made it is durable) and 8f5849aa (the
 retired ids travel with a vessel that changes islands), contact-docking's 4565507d (the grinding pair: a piece
 of debris in a lasting contact is told when it has left its tolerance), 3a66d9f1 (the island's bytes of version
 2: retired ids, `craftId`), 2206abb1 and e6726150, the server's da2614a7 (a member let go is told whole) and
