@@ -28,7 +28,7 @@ import { createFsTileSource } from '../../../src/terrain/fsTileSource';
 import { createTerrainProvider } from '../../../src/terrain/provider';
 import { makeSim, settleTerrain } from '../session/fixtures';
 import { passOver } from '../sim-island/lazyGround';
-import { loadLive, repoRoot, type World } from './fixtures';
+import { loadStaged, repoRoot, type World } from './fixtures';
 
 const TILES = path.join(repoRoot, 'data', 'tiles');
 const MOONS = ['io', 'europa', 'ganymede', 'callisto'] as const;
@@ -52,7 +52,8 @@ describe.skipIf(!HAS_TILES)('a 10,000,000x pass through the Jovian system', () =
   let world: World;
   let defs: DefLibrary;
   beforeAll(async () => {
-    world = await loadLive();
+    // the Sun-rooted library: the live one since the activation (fixtures.ts)
+    world = await loadStaged();
     defs = world.defs;
   });
 

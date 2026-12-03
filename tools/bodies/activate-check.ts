@@ -115,7 +115,16 @@ async function main(): Promise<void> {
       }
     }
   }
-  out['radii'] = radii;
+  // The giants' maps state the radii their bake projected with (render/<id>.maps.json): the body file's datum sphere.
+  let maps = 0;
+  for (const def of Object.values(defs.bodies)) {
+    const m = (await fsDefSource(defsRoot).read(`render/${def.id}.maps.json`)) as { body: string; radii: { mean: number } } | undefined;
+    if (m === undefined) continue;
+    maps++;
+    if (m.body !== def.id) radii.differences.push(`${def.id}: render/${def.id}.maps.json is of the body ${m.body}`);
+    if (m.radii.mean !== def.radius) radii.differences.push(`${def.id}: radius ${def.radius} m in its file, ${m.radii.mean} m in render/${def.id}.maps.json`);
+  }
+  out['radii'] = { ...radii, maps };
   for (const d of radii.differences) failures.push(`radii: ${d}`);
 
   // The credits: every entry of the staged credits is in the library's credits, field for field.

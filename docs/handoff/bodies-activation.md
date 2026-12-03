@@ -1,20 +1,34 @@
 # bodies-activation (wave 4.4): hand-off, kept as a running state
 
-The third risky switch: the Sun-rooted set of 32 bodies is the live library of `data/defs`. One builder, started
-2026-12-02 (evening). A successor reads section 0 first, then `git log --oneline -- <owned paths>`.
+The third risky switch: the Sun-rooted set of 32 bodies is the live library of `data/defs`. One builder,
+2026-12-02 (evening) to its stop. A successor reads section 0 first, then `git log --oneline -- <owned paths>`.
 
-## 0. STATE (the newest line is the truth)
+## 0. STATE AT THE BUILDER'S STOP (the newest line is the truth)
 
 - **THE 32 BODIES ARE LIVE: commit `d56ca40f`** (one commit: 65 files added, `earth.json`, `sun.json` and
-  `visuals/credits.json` changed). Prepared by `142a689c` (the provider's default, the reference of the library
-  before the activation, the tool's checks), which was green on the three-body library.
-- **The mission did not move.** Before (HEAD 24ecd7f7): `npm run test:mission` 38 of 39, state hash
-  `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 17 milestones. On the activated tree, flown by
-  `activate.mjs` itself: root sun, 32 bodies, the same hash and steps. The one red of `test:mission` is the two
-  tile-identity lines of `tests/mission/golden.json` (the tiles were re-baked; re-recording needs the user's
-  consent): NOT recorded, not edited, not worked round. NO golden, guard or capture was re-recorded.
-- **What is running or next** is the last line of section 2 (the gate after the activation) and section 9
-  (what is left).
+  `visuals/credits.json` changed). Prepared by `142a689c`, which was green on the three-body library.
+- **THE MISSION DID NOT MOVE.** Before and after, twice after: `npm run test:mission` 38 of 39, state hash
+  `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 17 milestones. The 1e-9 table is ZERO in every cell
+  (section 3). The one red of `test:mission` is the two tile-identity lines of `tests/mission/golden.json`
+  (re-baked tiles; the user's consent): NOT recorded, not edited, not worked round. NO golden, guard or capture
+  was re-recorded.
+- **THE PRESENTATION IS BROKEN ON THE LIVE LIBRARY, AND THIS BUILDER STOPPED THERE BY THE LEAD'S RULE.** The
+  labs, the fake session, test support and five browser specs take the ROOT of the body tree for the HOME body
+  (the Earth); the root is the Sun now. 49 lines in 27 files of other owners (section 7), the fake session's
+  whole universe among them, and the session's snapshot itself changed (its "bodies" block; the view
+  reference of tests/unit/session is red). The ocean lab does not start; the integration lab's splashdown is a
+  black sky over a white sea (the ocean's builder, on pages of 76bd2236 and 40dba272). The session's gate is
+  709 of 750 (36 failed in 7 files; it was 750 of 750). NOTHING OUTSIDE THIS PACKAGE'S PATHS WAS CHANGED: the
+  cure is larger than a dozen files and reaches the frame's origin, which the lead reserved for a decision
+  between the cure and taking `d56ca40f` back (request bodies-activation-1, item 0, has both roads).
+- **WHAT THIS BUILDER GOT WRONG:** it activated on the proof the brief names (the dry run, which flies the
+  mission) and ran the session's gate, the fakes' conformance and the flight-ui suites only AFTER the
+  activation. The headless test that catches the fault exists (tests/unit/fakes/fakeSession.test.ts: 14 red,
+  265 to 272 fields a scene) and would have been red on the staged overlay too. THE GATE OF A DATA STEP IS
+  SECTION 2's LAST THREE LINES, RUN ON THE ACTIVATED LAYOUT BEFORE THE STEP.
+- **NOT RUN AT ALL: every browser line** (the 33 reference images, tests/browser/integration, the budget
+  table), and the provider's cost in a browser's main thread and tile worker. With the pages broken, the image
+  gate would have compared broken pictures; nothing was queued.
 
 ## 1. What the activation is
 
@@ -28,69 +42,284 @@ The third risky switch: the Sun-rooted set of 32 bodies is the live library of `
 | 35 credits | `data/staged/credits.json` | merged into `data/defs/visuals/credits.json` (53 entries), each under the Credits screen's group "Planets and moons" (the staged entries state no `category`; the screen would list them under "Other") |
 
 - `earth.json` differs from before in exactly three members: `parent: "sun"`, `soiRadius: 924776246`,
-  `orbit: { kind: "sunLowPrecision", inverted: true }`. Every hand-tuned section (the swell, the render refs, the
-  terrain) is as it was (compared key by key before the run). `sun.json` is the root attractor (`parent: null`,
-  `gravityRole: "attractor"`, its rotation, mu of DE440).
+  `orbit: { kind: "sunLowPrecision", inverted: true }`. Every hand-tuned section is as it was (compared key by
+  key before the run). `sun.json` is the root attractor (`parent: null`, `gravityRole: "attractor"`, its
+  rotation, mu of DE440).
 - No body of the 29 has a render section (`surface`, `atmosphere`, `clouds`, `ocean` are null): the renderer's
-  terrain takes the bodies with `render.surface`, so it draws the Earth and the Moon and nothing else, and its
-  tile workers are given those two. The other bodies are the far impostor until planet-render (wave 5).
+  terrain takes the bodies with `render.surface`, so its tile workers are given the Earth and the Moon.
 - **`data/staged` STAYS IN PLACE**, identical to the live files (`liveLibrary.test.ts` holds them byte for
-  byte). Other packages' suites read it through the overlay source (tests/unit/fleet/reachTable.ts,
-  tests/unit/bodies, tests/unit/planet-bake, tests/unit/session, tests/universe, terrain-core's own): laid over
-  the live library it gives the same library. Deleting it is a later, separate step (request
-  bodies-activation-1, item 3).
+  byte): other packages' suites read it through the overlay source (request bodies-activation-1, item 4).
 - **THE LIBRARY OF BEFORE THE ACTIVATION IS KEPT** for comparison only: `tools/bodies/reference/v1/bodies/`
   (earth, moon, sun as they shipped), read by `v1LibrarySource()` of `tools/bodies/lib/v1Library.ts` (those three
   body files over every other file of the live library). Nothing that ships reads it.
+- DATA (the user's decision of 2026-12-02): nothing was fetched or baked. No line of the brief asked for a
+  dataset that is not on disk, so no line was replaced by a procedural equivalent.
+- `deploy/pack-sets.json` and `deploy/boot-manifest.json` were not touched; no step of `activate.mjs` writes
+  them or uploads.
 
 ### What changed in code, and why
 
 - **`createTerrainProvider`'s default `preload`** (src/terrain/provider.ts): a provider of the WHOLE library
   (no `bodies` option) preloads the LAUNCH SYSTEMS (the Earth and the Moon) and holds the 25 other terrain bodies
   lazily; a provider of a STATED list (`bodies`: a tile worker, a bake test, a tool) preloads that list, as
-  before. Without this the game (`src/app/game.ts:182`), four labs and `deploy/bench/derating.ts`, which all
-  create a whole-library provider with no options, would have read 25 resident pyramids at creation (404 MiB,
-  over the 384 MiB budget) and fetched tiles of bodies nobody flies to. On a library whose terrain bodies are
-  all in the launch systems the two defaults are the same set (the mission: unchanged). Held by
-  tests/unit/solar-system/defaults.test.ts (the tile reads are counted: only `earth` and `moon` are read).
-  WHAT IT CAN BREAK: a whole-library provider over a library with terrain bodies OUTSIDE its launch systems that
-  queries them without loading them. Found: the terrain-core fixture library (its "moon" is no moon of its
-  "earth"): `fixtureProvider` of tests/unit/terrain-core/helpers.ts now states `preload: 'all'`; two hand tools
-  of tools/terrain-core use the same library (request bodies-activation-1, item 1).
+  before. THIS WAS THE ONE THING THAT STILL LOADED EAGERLY: the game (`src/app/game.ts:182`), four labs and
+  `deploy/bench/derating.ts` create a whole-library provider with no options and would have read 25 resident
+  pyramids at creation (404 MiB, over the 384 MiB budget) and fetched tiles of bodies nobody flies to. On a
+  library whose terrain bodies are all in the launch systems the two defaults are the same set (the mission:
+  unchanged). Held by tests/unit/solar-system/defaults.test.ts (the tile reads are counted: only `earth` and
+  `moon`). What it can break: request bodies-activation-1, item 3.
 - **`tools/bodies/activate.mjs`**: writes the reference (`--reference-only`, and at the activation); judges the
   flight on its STATE HASH AND STEP COUNT first (equal is the golden flight; the golden's stale tile-identity
   lines are printed as a NOTICE: before, the tool refused to compare at all once a tile set was re-baked);
-  safe to run again on the activated library (every file "same": the standing gate of the live library).
+  safe to run again on the activated library (every file "same").
 - **`tools/bodies/activate-check.ts`**: besides the solstices, the start constraints and the Sun's declination,
   now the Sun's DIRECTION at the Earth and the place and velocity of the launch body's moons against the
-  reference at 1e-9 (1,001 instants, 2029 to 2031), every body's radius against `bodies/radii.json` and against
-  its tile set's manifest (the bake's product), and the staged credits in the library's.
-- **`tools/sim/activationTable.ts`**: the 1e-9 table (section 3).
-- **tests/unit/solar-system/fixtures.ts**: `loadStaged()` is the LIVE library (data/defs by itself), so every
+  reference at 1e-9 (1,001 instants, 2029 to 2031), every body's radius against `bodies/radii.json` (32), its
+  tile set's manifest (27: the bake's product) and the giants' maps (4), and the staged credits in the library's.
+- **tests/unit/solar-system/fixtures.ts**: `loadStaged()` (alias `loadLive`) is the LIVE library, so every
   solar-system suite runs on what ships; `loadShipped()` is the library of before the activation.
+- **tests/unit/sim-orbits**: the Earth is found BY ROLE (`mainIds`: the body of the launch sites), three frame
+  conversions (the Sun as seen from the Earth), the root's snapshot has no orbit, the SOI test counts the
+  transitions of the Moon's sphere. No number changed. 89 of 89.
+
+### Public API added
+
+- `tools/bodies/lib/v1Library.ts`: `v1LibrarySource(defsRoot?: string, referenceRoot?: string): DefSource`,
+  `V1_REFERENCE_ROOT`.
+- `tools/sim/activationTable.ts` (a command; `ACTIVATION_LINE = 1e-9`).
+- `tools/sim/reachability.ts`: `reachability(defs: DefLibrary): Reachability`,
+  `reachabilityMarkdown(t: Reachability): string`, `interface ReachabilityRow { bodyId; vehicle; depotFlights;
+  dropTanks; aerobraking; required; available; margin; marginal; evidence; proof: 'flight' | 'calculation' |
+  'plan'; note }`, `interface Reachability { root; bodies; launchBody; rows; blockers }`, `REACH_VEHICLE`,
+  `DEPOT_VEHICLE`, `MAX_DEPOT_FLIGHTS` (6), `TRANSFER_FLIGHTS`.
+- `tools/bodies/provider-cost.ts` (a command).
+- `node tools/bodies/activate.mjs [--dry-run] [--keep] [--skip-start-time] [--reference-only]`;
+  `npx tsx tools/bodies/activate-check.ts --defs <root> [--reference <root> | --v1 <reference root>] [--tiles <root>] [--staged <root>]`.
+- `TerrainProviderOptions.preload`: default `'launchSystems'` without `bodies`, `'all'` with it.
 
 ## 2. The gate, before and after (headless)
 
-| Line | Command | Before (HEAD 24ecd7f7, three bodies) | After (d56ca40f, 32 bodies) |
+| Line | Command | Before (HEAD 24ecd7f7, three bodies) | After (32 bodies) |
 |---|---|---|---|
-| The mission | `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission` | 38 of 39; state hash `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 17 milestones (out/mission/nominal.json); the one red: the golden's tile-identity lines | RUNNING (twice) |
-| The dry run | `node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/activate.mjs --dry-run` | passed: 68 files (65 add, 2 replace, 1 same); root sun, 32 bodies; Sun direction and Moon against the reference 0; radii 32 and 27, no difference; credits 35 of 35; start constraints ok; findStartTime REPRODUCED (startUt 938240818.8416667, opportunity 938241418.839663); the flight `d534fd6218d2189d`, 596,915 steps, 17 milestones to SPLASHDOWN | the real run: the same lines, on the live tree (out/scratch/bodies-activation/activate.log) |
-| The package's suites | `node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/sim/bodies src/sim/orbit src/sim/nav src/terrain tests/unit/solar-system tests/unit/sim-orbits tests/unit/terrain-core` | 49 files, 498 tests: every solar-system, sim-orbits, bodies, orbit and nav file green; in the terrain files 24 errors of ONE cause that is the machine's (the generated fixture tile sets in the temp directory had lost their files and their COMPLETE mark; removed as the error says, regenerated by the suites) and 1 of the new default (the fixture library, mended); the terrain files again: 21 files, 209 of 209 | PENDING |
-| The boundaries | `npx vitest run tools/dev/boundaries.test.ts` | 93 of 93 | PENDING |
-| The session's gate (hand-off session-switch 2c) | `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts` | 82 files, 750 of 750 (session-switch's run after the deletion) | PENDING |
+| The mission, twice | `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission` | 38 of 39; `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 17 milestones (out/mission/nominal.json); the one red: the golden's tile-identity lines | 38 of 39 TWICE on d56ca40f; `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 17 milestones both times; the same one red |
+| The dry run, then the activation | `node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/activate.mjs [--dry-run]` | the dry run passed: 68 files (65 add, 2 replace, 1 same); root sun, 32 bodies; Sun direction and Moon against the reference 0; radii without a difference; credits 35 of 35; start constraints ok; findStartTime REPRODUCED (startUt 938240818.8416667, opportunity 938241418.839663); the flight `d534fd6218d2189d`, 596,915 steps, 17 milestones to SPLASHDOWN | the real run: the same lines on the live tree |
+| The package's suites | `node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/sim/bodies src/sim/orbit src/sim/nav src/terrain tests/unit/solar-system tests/unit/sim-orbits tests/unit/terrain-core tests/unit/reachability tools/dev/boundaries.test.ts` | 49 files, 498 tests: every solar-system, sim-orbits, bodies, orbit and nav file green; in the terrain files 24 errors of ONE cause that was the machine's (the generated fixture tile sets in the temp directory had lost their files and their COMPLETE mark; removed as the error says, regenerated by the suites) and 1 of the new default (the fixture library, mended); the terrain files again: 21 files, 209 of 209 | SEE THE LINE UNDER THE TABLE |
+| The boundaries | in the command above | 93 of 93 | in the command above |
+| The session's gate (hand-off session-switch 2c) | `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts` | 82 files, 750 of 750 (session-switch's run after the deletion) | **82 files, 709 passed, 36 FAILED in 7 files, 5 skipped** (551 s): conjunction.test.ts 6, fakes/fakeSession.test.ts 14, flight-ui/camera.test.ts 4, displays.test.ts 9, shownAltitudes.test.ts 1, session/snapshotV2.test.ts 1, viewReference.test.ts 2: all of the root-for-home kind or the snapshot's "bodies" block (section 7). The 15 transfer flights, the fleet's flights, the island's and the session's other suites passed |
+
+THE PACKAGE'S SUITES AFTER THE ACTIVATION, first run on d56ca40f: 52 files, 598 tests, 39 failed in 9 files:
+sim-orbits 32 (mended in 40dba272: 89 of 89), this package's new Jovian test 1 (its pass started too far out;
+mended), and two files that are NOT this package's and stay red: `src/sim/orbit/conjunction/conjunction.test.ts`
+6 (universe-directory's: it finds the Earth as `system.rootId`; request item 2) and
+`tests/unit/terrain-core/terrain-guard.test.ts` 2 (the lead's: 25 new tile sets "baked but never recorded";
+the Earth's and the Moon's lines green; request item 1). THE LAST RUN OF THE WHOLE COMMAND, at this stop
+(`out/scratch/bodies-activation/post-unit-2.log`, 111 s): **53 files, 603 tests, 580 passed, 15 skipped, 8
+FAILED, all in those two files** (conjunction 6, the terrain guard 2); the boundaries 93 of 93 in it; every
+file of this package green, the reachability test and the Jovian pass among them.
 
 ## 3. The 1e-9 table
 
-PENDING: `node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/activationTable.ts` (the mission on the
-live library against tests/mission/trajectory-guard.json, recorded before the activation: 400 samples, 17 at the
-milestones; the Sun and the Moon against the reference library at the same instants).
+`node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/activationTable.ts` on d56ca40f: the mission on the
+live library (root sun, 32 bodies; `d534fd6218d2189d`, 596,915 steps) against tests/mission/trajectory-guard.json
+(recorded before the activation: the attended craft and the first vessel it shed at 400 control ticks as
+float64 bit patterns), and the Sun's direction at the craft and the Moon's place from the live body system
+against the body system of the library of before the activation at the same instants. Relative differences
+(attitude: the largest component difference; the Sun: rad). Two milestones fall on one control tick, so 16 rows.
 
-## 9. What is left, in order
+| Sample | T+ (s) | About | Position | Velocity | Attitude | Mass | First shed vessel | Sun direction (rad) | Moons of the launch body |
+|---|---|---|---|---|---|---|---|---|---|
+| LIFTOFF | 600.0 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| MAX_Q | 679.9 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| STAGE_SEP_1 | 761.9 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| FAIRING_JETTISON | 782.5 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| EARTH_ORBIT | 1179.6 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| TLI_COMPLETE | 11239.8 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| MOON_SOI_ENTER | 227974.2 | moon | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| LUNAR_ORBIT | 283916.6 | moon | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| LUNAR_TOUCHDOWN | 294035.8 | moon | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| LUNAR_LIFTOFF | 294946.8 | moon | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| MOON_SOI_EXIT | 445013.8 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| EARTH_PERIGEE_TARGETED | 445557.3 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| ENTRY_INTERFACE | 679448.1 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| DROGUE_DEPLOY | 680060.9 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| MAIN_DEPLOY | 680138.6 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| SPLASHDOWN | 680521.9 | earth | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| LARGEST OF ALL 400 SAMPLES | | | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-1. The gate after the activation (section 2), the table (section 3).
-2. The height authority's measurements: main thread, tile worker, Node; time and memory at 3 and 32 bodies; the
-   10,000,000x pass through the Jovian system; what still loads eagerly.
-3. tools/sim/reachability, its table, tests/unit/reachability.
-4. The boot set before and after; the request file.
-5. LAST: the browser lines (the 33 reference images, the integration tests, the budget table), in batches under
-   45 minutes.
+THE LARGEST DIFFERENCE IS 0. This table is of the SIMULATION'S STATE (body-centred). It says nothing of the
+snapshot the pages get, which did change (section 7).
+
+## 4. The height authority at 27 terrain bodies
+
+**Creation, at 3 bodies and at 32** (`node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/bodies/provider-cost.ts`;
+NODE, the file tile source, five processes a cell, median and range; two other builders' jobs on the machine):
+
+| Form of the call | Library | Served | Loaded at creation | Time, ms | Cache, MiB | Resident set, MiB | Heap + buffers, MiB |
+|---|---|---|---|---|---|---|---|
+| whole library, no options (the main thread's call, the headless sessions') | 3 bodies | 2 | earth, moon | 684 (673 to 866) | 162.8 | 404.3 (374.8 to 451.6) | 278.9 |
+| the same | 32 bodies | 27 | earth, moon | 683 (680 to 863) | 162.8 | 418.5 (398.7 to 423.7) | 282.9 |
+| the tile worker's call (`bodies`: those with a render surface, `residentLevel: 2`) | 3 bodies | 2 | earth, moon | 201 (198 to 224) | 40.2 | 228.9 (227.7 to 230.6) | 138.4 |
+| the same | 32 bodies | 2 | earth, moon | 198 (194 to 226) | 40.2 | 237.8 (228.9 to 252.2) | 138.6 |
+
+32 against 3: time -0.1 % and -1.4 %, cache 0.0 % and 0.0 % (to the byte), resident set +3.5 % and +3.9 %: within
+the 10 % line. **NOT MET AS WRITTEN: "main thread, worker and Node".** These are Node figures of the two forms
+of the call. The browser's main thread and a real tile worker were not measured: this package owns no page and
+no browser spec, and its browser lines were not reached (request bodies-activation-1, item 6).
+
+**The 10,000,000x pass through the Jovian system** (tests/unit/solar-system/jovianPass.test.ts; green): one
+craft in a session on the live library, the game's provider, rails frames of 166,667 s by the runner's loop;
+twelve passes (three rounds of Io, Europa, Ganymede, Callisto), each started about Jupiter just outside the
+moon's sphere, the periapsis 1,000 m above the TOP of the moon's elevation range (under the island's ground
+gate, above every height). At every pass: two rails advances (the first ends at the hand-over into the sphere,
+where the island holds the moon), 127 tile reads, 16.15 MiB held while the craft is about the moon, the moon let
+go at the hand-over back to Jupiter, the cache at its 162.75 MiB TO THE BYTE after each of the twelve, no slot
+holding anything, no tile of any other body read, the craft whole. NOT what the words "a pass" might suggest: it
+is twelve passes set up one after the other with `debug.setVesselState`, not one conic through four spheres.
+
+## 5. THE REACHABILITY TABLE (the live library; `tools/sim/reachability.ts`; tests/unit/reachability, 5 of 5)
+
+`node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/reachability.ts`: fleet-data's reach rule as
+corrected from flights (tests/unit/fleet/reachTable.ts over `analyzeVehicle` and `deltaVToOrbit`), run on
+`data/defs`. 31 rows (every body but the Earth), NO BLOCKER: every body has a profile with a positive margin,
+every profile within six depot flights. The test holds the 16 rows fleet-data's hand-off states to the metre
+per second, and fails on a body without a positive margin. Required and available are from where the tanks
+were last filled.
+
+| Body | Vehicle | Depot flights (as drop tanks) | Aerobraking | Required, m/s | Available, m/s | Margin, m/s | Proof | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| tethys | meridian-albatross | 4 | no | 10,110 | 10,234 | 124 MARGINAL | plan | MODELLED |
+| charon | meridian-albatross | 3 | no | 9,814 | 9,944 | 130 MARGINAL | plan | MODELLED |
+| pluto | meridian-albatross | 3 | no | 9,585 | 9,944 | 359 MARGINAL | plan | MODELLED |
+| ganymede | meridian-albatross | 2 | no | 7,671 | 8,222 | 551 | plan | MODELLED |
+| iapetus | meridian-albatross | 2 | no | 7,644 | 8,222 | 578 | plan | MODELLED |
+| dione | meridian-albatross | 3 | no | 9,261 | 9,944 | 683 | flight | FLOWN |
+| enceladus | meridian-albatross | 5 (1) | no | 10,739 | 11,461 | 722 | BY CALCULATION | PLANNED |
+| ariel | meridian-albatross | 4 | no | 9,455 | 10,234 | 779 | plan | PLANNED |
+| umbriel | meridian-albatross | 3 | no | 9,114 | 9,944 | 830 | plan | PLANNED |
+| mimas | meridian-albatross | 6 (2) | no | 11,670 | 12,517 | 848 | BY CALCULATION | MODELLED |
+| deimos | meridian-albatross | 0 | yes | 5,577 | 6,439 | 862 | plan | MODELLED |
+| europa | meridian-albatross | 3 | no | 9,082 | 9,944 | 863 | plan | PLANNED |
+| rhea | meridian-albatross | 3 | no | 9,054 | 9,944 | 891 | plan | MODELLED |
+| saturn | meridian-albatross | 1 | no | 5,169 | 6,079 | 910 | plan | MODELLED |
+| phobos | meridian-albatross | 0 | yes | 5,501 | 6,439 | 939 | flight | PLANNED |
+| io | meridian-albatross | 5 (1) | no | 10,548 | 11,518 | 970 | BY CALCULATION | PLANNED |
+| ceres | meridian-albatross | 2 | no | 7,185 | 8,222 | 1,037 | plan | MODELLED |
+| miranda | meridian-albatross | 5 (1) | no | 10,380 | 11,419 | 1,039 | BY CALCULATION | PLANNED |
+| mercury | meridian-albatross | 3 | no | 8,727 | 9,944 | 1,217 | flight | FLOWN |
+| titania | meridian-albatross | 3 | no | 8,454 | 9,944 | 1,490 | plan | PLANNED |
+| oberon | meridian-albatross | 3 | no | 8,265 | 9,944 | 1,680 | plan | PLANNED |
+| venus | meridian-albatross | 0 | yes | 4,749 | 6,439 | 1,690 | flight | MODELLED |
+| mars | meridian-albatross | 0 | yes | 4,724 | 6,439 | 1,716 | flight | MODELLED |
+| callisto | meridian-albatross | 2 | no | 6,366 | 8,222 | 1,856 | flight | PLANNED |
+| triton | meridian-albatross | 3 | no | 8,075 | 9,944 | 1,870 | plan | MODELLED |
+| jupiter | meridian-albatross | 1 | no | 4,037 | 6,079 | 2,043 | plan | MODELLED |
+| titan | meridian-albatross | 3 | yes | 7,762 | 9,944 | 2,183 | plan | MODELLED |
+| neptune | meridian-albatross | 2 | no | 6,010 | 8,222 | 2,212 | plan | MODELLED |
+| moon | meridian-albatross | 0 | no | 4,100 | 6,439 | 2,340 | plan | MODELLED |
+| uranus | meridian-albatross | 2 | no | 5,837 | 8,222 | 2,385 | plan | MODELLED |
+| sun | meridian-albatross | 0 | no | 3,369 | 6,439 | 3,071 | plan | MODELLED |
+
+- **By flight** (the transfer pilot): callisto, dione, mars, mercury, phobos, venus. "flight" on Mars, Venus,
+  Phobos and Callisto means the pilot flew a transfer to the body; the row's NUMBERS are the model's or the
+  planner's. Only Mercury and Dione are the flight's own margins (FLOWN).
+- **BY CALCULATION** (depots docked as drop tanks; flight pending a docked start, contact-docking):
+  enceladus, io, mimas, miranda. Marked in the table and held by the test, not hidden and not failed.
+- **By plan, unflown**: the other 21. THE SMALLEST MARGINS ARE ALL UNFLOWN AND MODELLED: Tethys 124 m/s (1.2 %
+  of its cost, on four depot flights), Charon 130, Pluto 359 (both stand only on broken-plane arcs).
+- The table is of ONE ship (the Albatross with Pelican depots), which is what fleet-data's table is. The brief's
+  "cheapest fleet profile (vehicle, ...)" over every vehicle of the fleet was NOT built: the vehicle column is
+  the same in every row.
+
+## 6. The boot set, and the credits
+
+- **Nothing of the 29 new bodies is a tile, a texture or a pack of the boot set.** `deploy/boot-pack.json`
+  lists items of `earth`, `moon` and `sky` only; `deploy/boot-manifest.json` (the pack tool's listing as
+  committed: pack 19,969,602 B, 23 items included, 8 deferred) was not rebuilt and is unchanged. The provider
+  reads no tile of a new body at creation (the reads are counted in two tests).
+- **WHAT DID GROW: the definitions**, which the build ships whole (tools/dev/build-client.mjs walks the `.json`
+  of `data/defs`; tools/pack/boot.ts counts them as `defsBytes`): **651,821 B in 174 files before, 767,736 B in
+  234 files after: +115,915 B** (the 29 body files, 25 terrain sections, the maps' and albedo descriptions, 35
+  credits). The 8,608,381 B of the giants' cloud-top and ring images under `data/defs/render` are NOT `.json`:
+  the build does not ship them and nothing fetches them.
+- NOT DONE AS ASKED: "from the pack tool's own listing". `npx tsx tools/pack/cli.ts boot` needs a client build
+  and writes a new manifest; it was not run. The figures above are `git ls-tree` sizes under the tool's own rule
+  (`defsBytes`: the `.json` under the build's `defs/`). The lead's 321.6 MB cold start was not re-measured.
+- **Credits**: every one of the 35 staged entries is in `visuals/credits.json` field for field (plus the group),
+  no id twice, every entry in a group; every body with a baked tile set is named by as many credits as its
+  manifest states sources, every giant by its maps' (liveLibrary.test.ts; `activate-check.ts`).
+
+## 7. THE OPEN FAULT: the root of the body tree taken for the home body (NOT cured; nothing changed)
+
+`git grep -n "rootBodyId\|bodies\[0\]" -- src labs tests tools` without src/sim, src/core/defs,
+src/core/contracts and this package's files. READ means this builder read the lines around it; LISTED means the
+grep line only. Every one needs its owner's or the curer's eye: none was pattern-matched into a verdict.
+
+| File: lines | What the root is taken for | |
+|---|---|---|
+| src/core/fakes/fakeSession.ts: 443, 1081, 1561 | the body its scenes stand on (`pad: { bodyId: root }`, the Moon as the root's child), `originIsRoot()`, the snapshot's build: THE FAKE'S WHOLE UNIVERSE IS ABOUT ITS ROOT | READ |
+| labs/ocean/main.ts: 134; labs/ocean/labSim.ts: 101-112 | `site.bodyId = defs.rootBodyId`; the star and the Moon moved about `rootBody.rRoot`: "Cannot read properties of null (reading 'seaLevel')" | READ |
+| labs/integration/main.ts: 267, 437, 457, 572, 1058 | the fallback body of its places and probes where a site has none; 267 is beside `site.bodyId` uses | READ (267), LISTED |
+| labs/render-core/world.ts: 73; labs/atmosphere/world.ts: 79; labs/sky/world.ts: 47 | the star moved to a direction about `root.rRoot` at the star's distance from the root: with the Sun as root it is moved about itself | READ (render-core), LISTED |
+| labs/render-core/main.ts: 80; labs/render-core/probes.ts: 1192 | the home body; the Moon as the root's child | LISTED |
+| labs/atmosphere/main.ts: 151, 159, 184 | the site's body, the body whose render section is read, the coverage map's key | LISTED |
+| labs/cockpit/main.ts: 146 | the root's snapshot as the home body | LISTED |
+| labs/flight-ui/main.ts: 333, 370 | the scene's body; `const earth = defs.bodies[defs.rootBodyId]` | LISTED |
+| labs/map-view/main.ts: 163, 187 | the map's focus body | LISTED |
+| labs/vehicle/main.ts: 179, 207 | the scene's body, the Moon as the root's child, the ground maps' key | LISTED |
+| labs/vfx/labSim.ts: 384; labs/vfx/scenes.ts: 60 | the day's length by `site.bodyId === root`; the Moon as the root's child | LISTED |
+| labs/terrain/main.ts: 192 | a fallback where no vessel is active | LISTED |
+| src/map/scene.ts: 884 | `encounterAnchors`: beside an explicit `frame.origin` body; may be right as the tree's root | READ, undecided |
+| src/map/testing/syntheticSnapshots.ts: 100, 714 | the synthetic snapshots' root and frame origin | LISTED |
+| src/core/fakes/menuStores.ts: 498 | names `'earth'` with the first body as fallback: not of this kind | READ |
+| src/render/atmosphere/feature.ts: 372 | `selection.bodies[0]` is the feature's own per-frame selection of bodies with air: NOT a root assumption | READ |
+| src/render/terrain/streamer.ts: 226 | copies `rootBodyId` into the worker's library: not an assumption | READ |
+| tests/browser/integration/exposure.spec.ts: 62; tests/browser/render-core/exposure.spec.ts: 65, 97; lighting.spec.ts: 465, 490, 502; tests/browser/sky/impostor.spec.ts: 35, 125, 152, 257, 307; sky/integration.spec.ts: 398, 402 | the Earth | LISTED |
+| tests/unit/session/snapshotV2.test.ts: 113-114; tests/unit/flight-ui/camera.test.ts: 727, 739; shownAltitudes.test.ts: 35; src/sim/orbit/conjunction/conjunction.test.ts: 41 | the frame's origin body, the home body | READ |
+
+Also searched, with no hit in the presentation: `gravityRole === 'lightOnly'` for the star, a parentless body
+for the home body (src/ui/hud/hud.ts:601 skips the parentless body in a list of attractors: to be read).
+
+**THE SNAPSHOT MOVED.** `tests/unit/session/viewReference.test.ts`: `sample 0 (lunar-direct, start, peek): block
+"bodies" differs` (32 body snapshots, their `rRoot` about the Sun). It names the first difference only: whether
+the vessels', the frame's or the read-outs' blocks differ was NOT established. The golden hash is of the
+simulation's state and does not see this.
+
+**FOR WHOEVER CURES IT.** By role: the home body is the body of `defs.sites` (as `launchBodyOf(defs)` of
+src/sim/nav/reach.ts and `mainIds` of tests/unit/sim-orbits/fixtures.ts); the star is the snapshot's `starId`; a
+moon is the home body's attractor child. The proof is the pictures (the ocean lab starts; the image gate 33 of
+33, 29 exact at 0 pixels) and, headless and FIRST, tests/unit/fakes and tests/unit/flight-ui green on the
+library the step would make live.
+
+## 8. For the next packages (as things stand: the activation may be taken back)
+
+- **contact-docking**: the reach table gates Enceladus, Io, Mimas and Miranda BY CALCULATION; a flight from a
+  docked start moves a row to `flight` by adding the body to `TRANSFER_FLIGHTS` of tools/sim/reachability.ts
+  (and to fleet-data's `FLOWN` with its margin). An island holds an away body under the ground gate; the Jovian
+  test is the pattern for a pass that loads and lets go.
+- **planet-render**: no body of the 29 has a render section yet; the giants' maps are under
+  `data/defs/render/<id>/` with `<id>.maps.json` (radii checked against the body files). A whole-library
+  provider holds the 25 away bodies lazily: a renderer that draws one asks for it (`loadBody`, or its own
+  worker with `bodies`). The horizon occluder reads `minElevation`, a proven bottom tens of kilometres down on
+  the cratered bodies (docs/handoff/solar-system-sim.md R2.8).
+- **app-integration-1**: `createTerrainProvider(defs, source)` in src/app/game.ts needs no option. THE APP WAS
+  NOT RUN IN A BROWSER on the live library by this package. Everything of section 7 stands between the live
+  library and a working page.
+- **server-persistence, netcode-client**: the library went from 3 to 32 bodies in d56ca40f; the flight is
+  bit-identical; body snapshots are 32 and about the Sun.
+
+## 9. What is left, exactly
+
+1. **THE LEAD'S DECISION** (request bodies-activation-1, item 0): the cure of section 7, or `git revert d56ca40f`
+   (`git show d56ca40f --binary | git apply --check -R` is clean on the tree at this stop; after it
+   tests/unit/reachability is red by design, everything else of this package runs on the staged overlay).
+2. After a cure: the browser lines, none of which was run: the ocean lab (tests/browser/ocean/ocean.perf.spec.ts
+   and integrated.spec.ts: the ceilings 0.76 / 0.99 / 1.11 and the box test's 1.5), the image gate
+   (`BASELINE_EXPECT_LOOK=3 BASELINE_EXPECT_INCIDENT=on node tools/dev/heavy.mjs --class=gpu -- npx playwright
+   test tests/browser/shell/baseline-look.spec.ts tests/browser/shell/baselines.record.spec.ts
+   --project=functional`, about 13 minutes), `tests/browser/integration --project=functional` in two batches,
+   the budget table (`BUDGET_COMPARE=1 ... "integration.budget\.perf\.spec\.ts" --project=perf`; medians, under
+   Chrome 158).
+3. The provider's creation in a browser's main thread and tile worker (request item 6).
+4. The lead's: the terrain guard's 25 recordings (item 1); the golden's tile lines (the user's consent).
+5. universe-directory's: conjunction.test.ts (item 2). The lead's word on `data/staged` (item 4).
+6. The boot listing from `tools/pack/cli.ts boot` on a client build (section 6).
