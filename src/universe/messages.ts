@@ -99,7 +99,7 @@ import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import type { AppliedOp, InputReceipt, Island, IslandInput, IslandMember } from '@/sim/island';
 import { makeOrbit, propagate } from '@/sim/orbit';
-import { legsDeployed, type Vessel } from '@/sim/vessel';
+import { legsDeployed, structureOf, type Vessel } from '@/sim/vessel';
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
 import { vesselReadouts } from '@/sim/vessel/facade';
 import { rejoinOffer } from './behind';
@@ -215,7 +215,7 @@ const poseOf = (m: IslandMember): PoseState => ({ pos: m.vessel.r, vel: m.vessel
  * (offsets from the reference orbit where the island has one), float64; attitude and rates as float32 values;
  * `acc` the proper acceleration of a thrusting member in island axes.
  */
-export function islandKeyOf(host: UniverseHost, islandId: string): KeyFrame | null {
+export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((m: IslandMember) => WireControlState) | null = null): KeyFrame | null {
   const h = host.islands.get(islandId);
   if (!h) return null;
   const vessels: KeyVessel[] = [];
@@ -231,7 +231,7 @@ export function islandKeyOf(host: UniverseHost, islandId: string): KeyFrame | nu
       att: { x: f32(v.q.x), y: f32(v.q.y), z: f32(v.q.z), w: f32(v.q.w) },
       rate: { x: f32(v.w.x), y: f32(v.w.y), z: f32(v.w.z) },
       acc: a ? { x: f32(a.x), y: f32(a.y), z: f32(a.z) } : null,
-      controls: wireControlsOf(h.island, m),
+      controls: controlsOf ? controlsOf(m) : wireControlsOf(h.island, m),
     });
     vesselIds.push(v.id);
   }
@@ -243,7 +243,7 @@ export function islandKeyOf(host: UniverseHost, islandId: string): KeyFrame | nu
  * quantiser. Null when the stepped members are no longer those of the key (a key must be sent: a delta
  * names a vessel by its slot in the last key) or the island is gone.
  */
-export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFrame, quantise: PoseQuantiser): IslandDeltaMessage | null {
+export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFrame, quantise: PoseQuantiser, controlsOf: ((m: IslandMember) => WireControlState) | null = null): IslandDeltaMessage | null {
   const h = host.islands.get(islandId);
   if (!h || h.island.tick < key.message.tick) return null;
   const stepped = h.island.members.filter((m) => m.mode === 'integrated');
@@ -259,7 +259,7 @@ export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFram
       const slot = m.slot;
       const pose = {} as DeltaPose;
       quantise(key.message.vessels[i]!, dt, poseOf(m), pose);
-      const now = wireControlsOf(h.island, m);
+      const now = controlsOf ? controlsOf(m) : wireControlsOf(h.island, m);
       const was = key.message.vessels[i]!.controls;
       const same = (Object.keys(now) as (keyof WireControlState)[]).every((k) => (k === 'sasHold' ? JSON.stringify(now.sasHold) === JSON.stringify(was.sasHold) : now[k] === was[k]));
       return { slot, pose, controls: same ? null : now, partFast: null, contact: null };
@@ -293,15 +293,16 @@ export function controlsOfWire(c: WireControls): ControlInputs {
   return { pitch: c.pitch / 127, yaw: c.yaw / 127, roll: c.roll / 127, translate: { x: c.tx / 127, y: c.ty / 127, z: c.tz / 127 }, throttle: c.throttle / 255 };
 }
 
-/** The control state an input of another pilot left on its vessel, at the tick the input was applied at. */
+/**
+ * The control state an input of a pilot leaves on its vessel, AT THE TICK THE INPUT IS APPLIED AT: said when the
+ * input is journaled, which for an input stamped ahead is before the island stands there (`HostMessages.foretell`).
+ */
 export interface ControlChange {
   tick: number;
   vesselId: string;
-  /** The member's slot at that tick. */
+  /** The member's slot (when the input was journaled; a slot that has moved by the tick is a resync: `HostMessages.seen`). */
   slot: number;
   author: string;
-  /** The member's pose at that tick (an input moves nothing). */
-  pose: PoseState;
   controls: WireControlState;
 }
 
@@ -311,26 +312,60 @@ export interface SessionFrames {
   quantise: PoseQuantiser;
 }
 
-const copyPose = (p: PoseState): PoseState => ({ pos: { ...p.pos }, vel: { ...p.vel }, att: { ...p.att }, rate: { ...p.rate } });
-
 /**
- * A CONTROL FRAME: the `islandDelta` at the tick an input of another pilot was applied at, naming that one
- * member with its control state. Against the session's key the pose is the delta's (quantised by the wire's
- * quantiser); a member the key does not hold (not stepped at the key, a slot that moved) and a session with no
- * key are given the exact form. Null when the change is older than the key (the key states it).
+ * A CONTROL FRAME: an `islandDelta` STAMPED WITH THE TICK AN INPUT OF ANOTHER PILOT IS APPLIED AT, naming that one
+ * member with the `controls` group alone: the control state the input leaves. It is made when the input is
+ * journaled (request universe-directory-13; ARCHITECTURE 14, "with inputs"), so its tick may lie AHEAD of the
+ * island by the input's margin: a receiver holds it until its replica stands at that tick and applies it there
+ * (`inputsOfControlState`), after the operations of that stamp. It carries no pose (an input moves nothing, and
+ * the pose of a tick that has not been stepped does not exist): the gateway's own deltas carry the poses.
+ * Null when the change is older than the session's key (the key states it).
  */
 export function controlFrameOf(island: number, c: ControlChange, frames: SessionFrames | null): IslandDeltaMessage | null {
   const key = frames ? frames.key.message : null;
   if (key && (key.island !== island || c.tick < key.tick)) return null;
-  const at = frames ? frames.key.vesselIds.indexOf(c.vesselId) : -1;
-  const kv = key && at >= 0 ? key.vessels[at]! : null;
-  let pose: DeltaPose | null = null;
-  if (frames && key && kv && kv.slot === c.slot) {
-    pose = {} as DeltaPose;
-    frames.quantise(kv, c.tick - key.tick, c.pose, pose);
+  return { type: 'islandDelta', island, tick: c.tick, keyTick: key ? key.tick : c.tick, vessels: [{ slot: c.slot, pose: null, controls: c.controls, partFast: null, contact: null }] };
+}
+
+/**
+ * THE CONTROL STATE AN INPUT LEAVES, from the state before it: what `Island.applyInput` does to what
+ * `wireControlsOf` reads, and nothing else. What the island refuses changes nothing: an input of an account that
+ * is not at the vessel's helm; a lever or a switch of a vessel without command authority; SAS switched on where
+ * there is none. Levers are taken to the wire's grid as `wireControlsOf` takes the seat's.
+ */
+export function controlsAfter(island: Island, m: IslandMember, state: WireControlState, input: IslandInput): WireControlState {
+  if (input.kind !== 'controls' && input.kind !== 'reference' && input.kind !== 'command') return state;
+  const seat = island.seatOf(input.accountId);
+  if (!seat || seat.vesselId !== m.vessel.id || m.pilot !== input.accountId) return state;
+  if (input.kind === 'reference') return { ...state, velocityReference: input.reference };
+  if (!m.controllable) return state;
+  if (input.kind === 'controls') {
+    const c = input.controls;
+    const hold = input.sasHold;
+    return {
+      ...state,
+      throttle: Math.max(0, Math.min(255, Math.round(c.throttle * 255))),
+      pitch: axis(c.pitch),
+      yaw: axis(c.yaw),
+      roll: axis(c.roll),
+      tx: axis(c.translate.x),
+      ty: axis(c.translate.y),
+      tz: axis(c.translate.z),
+      sasHold: hold ? { x: f32(hold.x), y: f32(hold.y), z: f32(hold.z) } : null,
+    };
   }
-  const exact = pose ? null : { ...copyPose(c.pose), probes: [], ports: [] };
-  return { type: 'islandDelta', island, tick: c.tick, keyTick: key ? key.tick : c.tick, vessels: [{ slot: c.slot, pose, controls: c.controls, partFast: null, contact: exact }] };
+  switch (input.command.kind) {
+    case 'sas':
+      return input.command.on && !structureOf(m.vessel).sasAvailable ? state : { ...state, sasEnabled: input.command.on };
+    case 'sasMode':
+      return { ...state, sasMode: input.command.mode };
+    case 'rcs':
+      return { ...state, rcsEnabled: input.command.on };
+    case 'fineControl':
+      return { ...state, fineControl: input.command.on };
+    default:
+      return state;
+  }
 }
 
 /**
@@ -1155,14 +1190,20 @@ export type EnterReason = 'entered' | 'moved' | 'epoch' | 'asked' | Uncarried;
 
 /** An input of a pilot that changes its vessel's control state, between its journal row and its effect. */
 interface PendingInput {
+  /** The tick it is applied at: the island's own for one given where the island stands, else its stamp. */
   tick: number;
   vesselId: string;
   author: string;
+  /** The member's slot when the input was journaled (what a frame of it names). */
   slot: number;
   /** Queued for a later tick (applied at the head of the advance that leaves it), not in the host's call. */
   queued: boolean;
-  pose: PoseState | null;
-  before: WireControlState | null;
+  input: IslandInput;
+  /** The control state of its vessel once it is applied, as foretold, and whether that is another than the state before it. */
+  after: WireControlState;
+  changes: boolean;
+  /** What the watchers were told for its tick (`after` as it was foretold then); null: nothing yet. */
+  told: WireControlState | null;
 }
 
 function sameControls(a: WireControlState, b: WireControlState): boolean {
@@ -1328,11 +1369,14 @@ export class HostMessages implements HostListener {
     }
     const input = row.input as IslandInput;
     if (input.kind === 'controls' || input.kind === 'reference' || (input.kind === 'command' && (input.command.kind === 'sas' || input.command.kind === 'sasMode' || input.command.kind === 'rcs' || input.command.kind === 'fineControl'))) {
-      // Applied in the call that follows (the island stands at its tick), or queued for a later one.
+      // Applied in the call that follows (the island stands at its tick), or queued for a later one. EITHER WAY THE
+      // WATCHERS ARE TOLD NOW what it leaves at the tick it is applied at (`foretell`).
       const m = h.island.member(input.vesselId);
       if (!m) return;
       const now = input.tick <= h.island.tick;
-      l.pending.push({ tick: now ? h.island.tick : input.tick, vesselId: input.vesselId, author: input.accountId, slot: m.slot, queued: !now, pose: now ? copyPose(poseOf(m)) : null, before: now ? wireControlsOf(h.island, m) : null });
+      const before = wireControlsOf(h.island, m);
+      l.pending.push({ tick: now ? h.island.tick : input.tick, vesselId: input.vesselId, author: input.accountId, slot: m.slot, queued: !now, input, after: before, changes: false, told: null });
+      this.foretell(l, h.island, input.vesselId);
       return;
     }
     // A stage and the legs are told by the island's own events, at the tick they are applied at.
@@ -1342,35 +1386,88 @@ export class HostMessages implements HostListener {
   }
 
   /**
-   * What the pending inputs of an island did, read off the island as it stands: one applied in the host's call is
-   * seen at the next word of the host; a queued one has its member's pose taken when the island stands at its
-   * tick, and its effect when the island has left it.
+   * A WATCHER IS TOLD OF ANOTHER PILOT'S INPUT WHEN IT IS JOURNALED (request universe-directory-13; ARCHITECTURE
+   * 14, the near tier "with inputs"): the control state each pending input of a vessel leaves, at the tick it is
+   * applied at, is worked out from the state the island holds now and the inputs before it (`controlsAfter`, in
+   * the order the island applies them: by tick, and within a tick as its one helm gave them), and every state
+   * that is another than the one before it, or than what was told for that input before, goes into the control
+   * frames. An input stamped ahead is therefore told one input margin before the island stands at its tick (a
+   * watcher that predicts ahead of the server no longer draws the other craft without the input until the input
+   * has been applied and has come back: 250 ms at a 150 ms round trip, 1.25 mm at 0.04 m/s^2). One given where
+   * the island stands is told in the same call, as before. What was foretold is checked against the island when
+   * the input has been applied (`seen`).
+   */
+  private foretell(l: IslandLog, island: Island, vesselId: string): void {
+    const m = island.member(vesselId);
+    if (!m) return;
+    let state = wireControlsOf(island, m);
+    // (Stable: the inputs of one tick in the order they were journaled, which is the order of their helm's numbers.)
+    const mine = l.pending.filter((p) => p.vesselId === vesselId).sort((a, b) => a.tick - b.tick);
+    // (A state that is told AGAIN, because an input stamped for an earlier tick came after it, is followed by every
+    // state after it once more: a receiver applies the states of one tick in the order they arrive.)
+    let again = false;
+    for (const p of mine) {
+      const next = controlsAfter(island, m, state, p.input);
+      p.changes = !sameControls(next, state);
+      p.after = next;
+      // (With the rule off: a queued input is told when it has been applied, `seen`.)
+      const early = !p.queued || !ruleOff('frame.early');
+      if (early && (p.told !== null ? again || !sameControls(p.told, next) : p.changes)) {
+        if (p.told !== null) again = true;
+        l.controls.push({ tick: p.tick, vesselId, slot: p.slot, author: p.author, controls: next });
+        p.told = next;
+      }
+      state = next;
+    }
+  }
+
+  /**
+   * What the pending inputs of an island did, read off the island as it stands. APPLIED: an input given where the
+   * island stood (in the host's call that followed its row), whatever was queued for that tick or an earlier one
+   * when it was (the island applies the due inputs together), and a queued one whose tick the island has left
+   * (it is applied at the head of the advance that leaves it). WHAT WAS FORETOLD IS THE ISLAND'S, OR THE WATCHERS
+   * ARE SENT THE ISLAND: the state of each vessel after the last of its applied inputs is what `foretell` said,
+   * at the slot its frames named; where it is not (a member order that moved between the row and the tick, an
+   * input the island refused for a reason that arose in between) the call has no carrier (`input unplaced`).
    */
   private seen(l: IslandLog, island: Island): void {
     if (l.pending.length === 0) return;
+    let given = -1;
+    for (let i = 0; i < l.pending.length; i++) if (!l.pending[i]!.queued) given = i;
     const left: PendingInput[] = [];
-    for (const p of l.pending) {
-      const m = island.member(p.vesselId);
-      if (!m) continue;
-      if (p.pose === null) {
-        if (island.tick < p.tick) left.push(p);
-        else if (island.tick === p.tick) {
-          p.pose = copyPose(poseOf(m));
-          p.before = wireControlsOf(island, m);
-          p.slot = m.slot;
-          left.push(p);
-        } else l.uncarried.push({ what: 'input unplaced', author: p.author });
-        continue;
-      }
-      // (A queued input is applied at the head of the advance that leaves its tick.)
-      if (island.tick === p.tick && p.queued) {
+    const last = new Map<string, PendingInput>();
+    for (let i = 0; i < l.pending.length; i++) {
+      const p = l.pending[i]!;
+      const applied = island.tick > p.tick || !p.queued || (i < given && p.tick <= l.pending[given]!.tick);
+      if (!applied) {
         left.push(p);
         continue;
       }
-      const after = wireControlsOf(island, m);
-      if (!sameControls(after, p.before!)) l.controls.push({ tick: p.tick, vesselId: p.vesselId, slot: p.slot, author: p.author, pose: p.pose, controls: after });
+      const held = last.get(p.vesselId);
+      if (!held || held.tick <= p.tick) last.set(p.vesselId, p);
+      // (With the rule `frame.early` off: a queued input is told here, when it has been applied.)
+      if (p.told === null && p.changes) l.controls.push({ tick: p.tick, vesselId: p.vesselId, slot: p.slot, author: p.author, controls: p.after });
     }
     l.pending = left;
+    for (const [vesselId, p] of last) {
+      const m = island.member(vesselId);
+      // (A member that is gone went by an operation of its own.)
+      if (!m) continue;
+      if ((m.slot !== p.slot || !sameControls(wireControlsOf(island, m), p.after)) && !ruleOff('frame.verified')) l.uncarried.push({ what: 'input unplaced', author: null });
+      // What is still to come of this vessel stands on the state the island holds now.
+      if (left.some((x) => x.vesselId === vesselId)) this.foretell(l, island, vesselId);
+    }
+  }
+
+  /**
+   * The control state a key or a delta states for a member AT THE ISLAND'S TICK: with the inputs queued for that
+   * tick, which the island applies before it steps from it (a replica that stands there steps with them too, and
+   * a frame of such an input, told when it was journaled, says the same state for the same tick).
+   */
+  private controlsAt(l: IslandLog, island: Island, m: IslandMember): WireControlState {
+    let out: WireControlState | null = null;
+    if (!ruleOff('frame.keyQueued')) for (const p of l.pending) if (p.queued && p.vesselId === m.vessel.id && p.tick <= island.tick) out = p.after;
+    return out ?? wireControlsOf(island, m);
   }
 
   inputApplied(accountId: string, islandId: string, seq: number, stampTick: number, appliedTick: number): void {
@@ -1719,7 +1816,7 @@ export class HostMessages implements HostListener {
    */
   key(accountId: string): SessionKey | null {
     const islandId = this.islandOf(accountId);
-    const frame = islandId !== null ? islandKeyOf(this.host, islandId) : null;
+    const frame = islandId !== null ? islandKeyOf(this.host, islandId, this.controlsNow(islandId)) : null;
     if (!frame) return null;
     const ownVesselId = this.u.pilots.get(accountId)?.vesselId ?? null;
     const at = ownVesselId !== null ? frame.vesselIds.indexOf(ownVesselId) : -1;
@@ -1729,7 +1826,16 @@ export class HostMessages implements HostListener {
   /** A delta of the session's island against `key`; null when a key must be sent instead. */
   delta(accountId: string, key: KeyFrame, quantise: PoseQuantiser): IslandDeltaMessage | null {
     const islandId = this.islandOf(accountId);
-    return islandId !== null && islandNumber(islandId) === key.message.island ? islandDeltaOf(this.host, islandId, key, quantise) : null;
+    return islandId !== null && islandNumber(islandId) === key.message.island ? islandDeltaOf(this.host, islandId, key, quantise, this.controlsNow(islandId)) : null;
+  }
+
+  /** The control states of an island's members for a key or a delta made now (`controlsAt`); null when the island is not held. */
+  private controlsNow(islandId: string): ((m: IslandMember) => WireControlState) | null {
+    const h = this.host.islands.get(islandId);
+    if (!h) return null;
+    const l = this.log(islandId);
+    this.seen(l, h.island);
+    return (m) => this.controlsAt(l, h.island, m);
   }
 
   /**

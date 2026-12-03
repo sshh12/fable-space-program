@@ -46,7 +46,7 @@ describe('an islandEnter is not a way to say that something changed', () => {
     // ANN'S WORK, by control tick of the window (30 a second): what a pilot does in a minute of a burn.
     // BOB FLIES FORMATION: he follows her levers a control tick later (not her switches, not her staging), so the
     // two burn side by side and stay one island; each session is the watcher of the other's stick.
-    const press = (input: SeatInput): void => ann.press(input);
+    const press = (input: SeatInput): void => void ann.press(input);
     const follow = new Map<number, Parameters<typeof wireExact>[0]>();
     let now = 0;
     let followed = 0;

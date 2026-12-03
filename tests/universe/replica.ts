@@ -98,16 +98,23 @@ export class Replica {
     this.due = [];
   }
 
-  /** The pilot presses something: the host is given it, and the client remembers what it sent. */
-  press(input: SeatInput): void {
+  /**
+   * The pilot presses something: the host is given it, and the client remembers what it sent. `ahead`: the input
+   * is STAMPED that many ticks ahead of the server's island (what a client that predicts ahead of the server
+   * does: its input reaches the server one input margin before its tick): the island queues it for that tick,
+   * and this client applies it when it stands there. Returns the stamp.
+   */
+  press(input: SeatInput, ahead = 0): number {
     const h = this.rg.host.islandOfMember(input.vesselId)!;
-    const answer = this.rg.host.input(this.accountId, input);
+    const stampTick = h.island.tick + ahead;
+    const answer = ahead > 0 ? this.rg.host.input(this.accountId, input, stampTick) : this.rg.host.input(this.accountId, input);
     expect(answer.acceptance.accepted).toBe(true);
-    this.sent.set(answer.seq, { input, stampTick: h.island.tick });
+    this.sent.set(answer.seq, { input, stampTick });
     // THE CLIENT APPLIES ITS OWN INPUT AT THE TICK IT STAMPED IT FOR (it stands there: it has just been brought to
     // the server's tick); it does not wait for the acknowledgement, which is sent only when the batch that holds
     // the input is durable (write, then tell) and says the tick again: a re-timed one is checked there.
-    this.due.push({ tick: h.island.tick, seq: answer.seq, input });
+    this.due.push({ tick: stampTick, seq: answer.seq, input });
+    return stampTick;
   }
 
   private count(m: ServerMessage, as: string = m.type): void {
@@ -249,12 +256,24 @@ export function sameIsland(r: Replica): boolean {
 /** The server's hash of every island at every control tick it stands at, taken when the host has done its work of that tick and before any input of it. */
 export class ServerHashes {
   readonly at = new Map<string, string>();
+  /** Control ticks at which the island held an input queued for a later tick, and no hash was taken (`settled`). */
+  unsettled = 0;
 
-  constructor(rg: HostRig) {
+  /**
+   * `settled`: only at the control ticks at which the island holds NO QUEUED INPUT. The hash of an island is the
+   * hash of its encoding, which holds its input queue (island-core: an island sent whole carries what waits in
+   * it). Between the journal row of an input stamped ahead and its tick the server's island holds that input and
+   * a replica that was told of it otherwise (its own pilot's, kept by the client until its tick; another's, as
+   * the control state of that tick) does not hold it IN ITS QUEUE: the two step alike and hash apart, until the
+   * tick. A suite whose inputs are stamped ahead compares where nothing waits.
+   */
+  constructor(rg: HostRig, settled = false) {
     rg.host.taps.push({
       advanced: (islandId) => {
         const h = rg.host.islands.get(islandId);
-        if (h && h.island.tick % 4 === 0) this.at.set(`${islandId}@${h.island.tick}`, h.island.hash());
+        if (!h || h.island.tick % 4 !== 0) return;
+        if (settled && (h.island as unknown as { queue: readonly unknown[] }).queue.length > 0) this.unsettled++;
+        else this.at.set(`${islandId}@${h.island.tick}`, h.island.hash());
       },
     });
   }
