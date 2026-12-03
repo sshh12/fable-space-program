@@ -19,7 +19,7 @@ import type { SeatResult } from '@/core/contracts/session';
 import { createLocalSession, type LocalUniverseSession } from '@/session';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { active, controls, createRealTerrain, loadLibrary } from './fixtures';
-import { inconsistencies, stateBits } from './helpers';
+import { bits, inconsistencies, stateBits } from './helpers';
 
 let defs: DefLibrary;
 beforeAll(async () => {
@@ -66,10 +66,17 @@ describe('a launch in slices (one slice per advance) and a launch in one turn', 
     expect(run.answer.ok).toBe(true);
     expect(sliced.launchSlices).toBeGreaterThan(100);
     expect(run.count).toBeGreaterThanOrEqual(sliced.launchSlices);
+    const seatHash = whole.island.hash();
+    const seatTick = whole.tick;
     expect(sliced.tick).toBe(whole.tick);
     expect(sliced.island.hash()).toBe(whole.island.hash());
     expect(sliced.stateHash()).toBe(whole.stateHash());
     expect(stateBits(active(sliced.peek()))).toBe(stateBits(active(whole.peek())));
+    // (Round 4.) A hundred ticks on the pad after the seat: the same island, to the bit.
+    for (const sim of [whole, sliced]) for (let k = 0; k < 100; k++) sim.step();
+    expect(sliced.island.hash()).toBe(whole.island.hash());
+    expect(sliced.stateHash()).toBe(whole.stateHash());
+    console.log(`the island at the seat ${seatHash} (tick ${seatTick}), 100 ticks after ${whole.island.hash()}`);
     for (const sim of [whole, sliced]) {
       sim.setControls(controls({ throttle: 1 }));
       expect(sim.commands.stage()).toEqual({ ok: true });
@@ -117,6 +124,74 @@ describe('a launch in slices (one slice per advance) and a launch in one turn', 
     }
     a.sim.dispose();
     b.sim.dispose();
+  }, 300_000);
+
+  /**
+   * ROUND 4 (what the app's builder saw in Chrome, request app-integration-17: one frame of 93 to 108 ms where the
+   * launch is seated, then 28 ms of `sim`). Headless, over 20 launches: the seat's turn was 105 ms (median), of
+   * which 79 ms `warmStartSurface`: THE CLOCK RUNS THROUGH THE SLICES, so the craft placed at the seat's tick has
+   * another body-fixed direction BY A ROUNDING than the one first placed, and the terrain authority gives a
+   * warm-up whose centre moved a disc a tenth wider - a fifth of the surface again, in one piece (round 3's test
+   * drove its slices by frames that pass no time, where the two directions are the same number). And the first
+   * snapshot with the craft was 13 ms: the authority's field of the stable surface's bound by place, built at
+   * the first question. What this test holds, with no clock: every warm-up of a launch has ONE centre, the seat
+   * is made in the turn of a look that evaluated nothing, and the bound by place is asked at the session's start
+   * and in a slice before the surface, never first by the seated craft.
+   */
+  it('frames of 1/60 s pass through the slices: every warm-up of the launch has one centre and the seat is made in the turn of a look that found the disc whole; the bound by place is asked at the start of the session and in a slice of the launch; the craft is that of a launch in one turn at the same tick, at the seat and 100 ticks after', async () => {
+    const sc = defs.scenarios['lunar-direct']!;
+    const bodyId = defs.sites[sc.site]!.bodyId;
+    const caps = analyzeVehicle(defs, defs.vehicles[sc.vehicle]!, { rules: defs.rules!['local']!, launchBodyId: bodyId });
+    const real = await createRealTerrain(defs);
+    // What the session asks of the terrain authority, in order (a warm-up by its centre and radius as bit patterns, and what it left missing).
+    const asked: string[] = [];
+    const terrain = Object.create(real) as typeof real;
+    terrain.prewarmCollision = (id, dir, radius, maxVertices) => {
+      const missing = real.prewarmCollision(id, dir, radius, maxVertices);
+      asked.push(`warm ${id} ${bits(dir.x)} ${bits(dir.y)} ${bits(dir.z)} ${bits(radius)} ${missing === 0 ? 'whole' : 'missing'}`);
+      return missing;
+    };
+    terrain.stableSurfaceBoundAt = (id, dir, lambdaMin) => {
+      asked.push(`bound ${id}`);
+      return real.stableSurfaceBoundAt(id, dir, lambdaMin);
+    };
+    const sliced = createLocalSession(defs, 'local-universe', { terrain, launchSliceVertices: 1024, vehicleFacts: () => caps });
+    await sliced.ready;
+    // The session's start asked the bound by place of its site's body (where no frame waits for the field behind it).
+    expect(asked).toEqual([`bound ${bodyId}`]);
+    for (let k = 0; k < 30; k++) sliced.advance(1 / 60);
+    asked.length = 0;
+    const pending = sliced.universe.spawn(request('Through the frames'));
+    for (let waiting = sliced.terrainPending(); waiting !== null; waiting = sliced.terrainPending()) await waiting;
+    const run = await frames(sliced, pending, 1 / 60);
+    expect(run.answer.ok).toBe(true);
+    const launch = [...asked];
+    // In a slice of its own, before the surface: the bound by place under the pad.
+    expect(launch[0]).toBe(`bound ${bodyId}`);
+    const warm = launch.filter((a) => a.startsWith('warm '));
+    expect(warm.length).toBeGreaterThan(100);
+    // ONE CENTRE AND ONE RADIUS for every warm-up of the launch, the seat's own look included.
+    expect(new Set(warm.map((a) => a.slice(0, a.lastIndexOf(' ')))).size).toBe(1);
+    // The disc was whole one look before the seat's: the look in the seat's turn evaluated nothing.
+    expect(warm.slice(-2).map((a) => a.slice(a.lastIndexOf(' ') + 1))).toEqual(['whole', 'whole']);
+    expect(warm.filter((a) => a.endsWith(' whole')).length).toBe(2);
+    // The warm-ups follow that question one after the other: nothing is warmed about the craft that was seated.
+    expect(launch.slice(1, 1 + warm.length)).toEqual(warm);
+    // THE SAME CRAFT as a launch in one turn that is asked at the tick this one was seated at.
+    const whole = await universe();
+    while (whole.tick < sliced.tick) whole.step();
+    expect((await whole.universe.spawn(request('Through the frames'))).ok).toBe(true);
+    expect(whole.tick).toBe(sliced.tick);
+    expect(sliced.island.hash()).toBe(whole.island.hash());
+    expect(sliced.stateHash()).toBe(whole.stateHash());
+    expect(stateBits(active(sliced.peek()))).toBe(stateBits(active(whole.peek())));
+    for (const sim of [whole, sliced]) for (let k = 0; k < 100; k++) sim.step();
+    expect(sliced.island.hash()).toBe(whole.island.hash());
+    expect(sliced.stateHash()).toBe(whole.stateHash());
+    expect(stateBits(active(sliced.peek()))).toBe(stateBits(active(whole.peek())));
+    expect(inconsistencies(sliced)).toEqual([]);
+    whole.dispose();
+    sliced.dispose();
   }, 300_000);
 
   it('the analysis a caller already has is taken (vehicleFacts): the launch makes none of its own, two slices fewer, the same craft', async () => {

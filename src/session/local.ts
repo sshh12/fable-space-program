@@ -29,13 +29,15 @@ import { MAX_PHYSICS_WARP_INDEX, PHYSICS_DT, WARP_LEVELS, type DefLibrary, type 
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type AssemblyView, type CensusEntry, type FeedEvent, type LinkState, type LobbySummary, type PadState, type PresenceSummary, type Prompt, type RosterEntry, type ShipRecord, type TimeOffer, type UniverseRules } from '@/core/contracts/net';
 import type { ClientStores, LaunchQueueEntry, LocalSession, PlanningService, SeatResult, SessionDebug, SpawnRequest, Subscriptions, UniverseCommands } from '@/core/contracts/session';
 import { CONTROL_TICK_STEPS, type MilestoneRecord, type SimEvent, type SimSnapshot, type SurfaceTarget } from '@/core/contracts/sim';
-import { padLimitsOf, padsOf as sitePads, padTitle } from '@/core/defs/sites';
+import { padLimitsOf, padLocationOf, padsOf as sitePads, padTitle } from '@/core/defs/sites';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { clockUpMsAt } from '@/core/contracts/universe';
 import { quat } from '@/core/math/quat';
+import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { ceilTick, nearestTick, tickOfInstant, utOfTick } from '@/sim/clock';
+import { dirFromLatLon } from '@/sim/frames/bodyFrames';
 import { refusalText, type AdvanceReport, type BodyFrames, type FarSet, type Island, type IslandCounters, type TerrainPolicy, type TerrainRefusal } from '@/sim/island';
 import { buildSurfaceTargets } from '@/sim/nav/surfaceTargets';
 import { makeOrbit } from '@/sim/orbit';
@@ -622,7 +624,17 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.endedWhileStarting();
     this.directory.connect(PILOT_ACCOUNT, PILOT_ACCOUNT);
     this.universeHost.settle();
-    this.view.reset(this.defs.sites[this.scenario.site]!.bodyId);
+    const site = this.defs.sites[this.scenario.site]!;
+    this.view.reset(site.bodyId);
+    // WHAT THE FIRST CRAFT'S FIRST READ-OUT WILL ASK OF THE TERRAIN AUTHORITY IS ASKED NOW, where no frame waits for
+    // it (round 4): the bound of the stable surface by place at the scenario's pad, whose field the authority builds
+    // at the first question (12 to 17 ms in one piece: it was most of the first frame with the pilot seated). A
+    // question of a body that is in memory, no request: nothing is held for it. (A launch from another body asks
+    // it in a slice of its own.)
+    if (this.frames.base(site.bodyId).hasTerrain && this.terrain.bodyLoaded(site.bodyId)) {
+      const where = padLocationOf(site, this.startPad);
+      this.frames.memberSurface(site.bodyId, dirFromLatLon(where.latDeg * DEG, where.lonDeg * DEG));
+    }
     this.warpStamp = -1;
     this.mustStamp = -1;
     this.far.stampAges(this.tick);
@@ -1913,15 +1925,33 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       // it was the greater part of one task of half a second at the seat). The pad is fixed to its body, so the
       // disc under the craft as it was first placed is the disc under the craft that will stand there; each slice
       // evaluates `launchSliceVertices` vertices of the memo and waits for the next `advance`. The request is pending
-      // meanwhile and changes nothing; what the seat warms below then finds its surface there.
+      // meanwhile and changes nothing.
+      //
+      // THE SEAT WARMS NOTHING AGAIN (round 4; the app's builder saw 93 to 108 ms of this continuation in Chrome,
+      // and headless it was 77 to 115 ms, of which 55 to 82 ms `warmStartSurface`). The clock runs through the
+      // slices, so the craft placed at the seat's tick has ANOTHER DIRECTION BY A ROUNDING than the one first
+      // placed, and the terrain authority gives a warm-up whose centre moved a disc a tenth wider: a fifth of
+      // the surface again, in one piece. So the disc is made whole about ONE centre, the first placement's, and
+      // the seat is made in the turn of the look that finds it whole (`warmed`: no second warm-up below).
+      let warmed = false;
       if (sliced && this.frames.base(first.bodyId).hasTerrain) {
         const dirFixed = quat.rotateInv(this.frames.orientAt(first.bodyId, firstUt), v3.normalize(first.vessel.r));
         const radius = Math.max(8, structureOf(first.vessel).boundingRadius * 0.25 + 3);
+        // What the craft's first read-out asks of the terrain authority about this body (the bound of the stable
+        // surface BY PLACE: a field the authority builds at the first question, 12 to 17 ms in one piece, which
+        // was most of the first frame with the pilot seated): asked here, in a slice of its own. A session that
+        // began with nobody in it has asked it at its start for the body of its site (`initialiseEmpty`).
+        if (!(await breathe())) return no(WITHDRAWN);
+        this.frames.memberSurface(first.bodyId, dirFixed);
+        // (`whole`: the look before this one found nothing missing, so this one was a look and no work.)
+        let whole = false;
         for (let guard = 0; guard < 1 << 20; guard++) {
           if (!(await breathe())) return no(WITHDRAWN);
-          if (this.frames.terrain.prewarmCollision(first.bodyId, dirFixed, radius, this.launchSliceVertices) === 0) break;
+          const missing = this.frames.terrain.prewarmCollision(first.bodyId, dirFixed, radius, this.launchSliceVertices);
+          if (missing === 0 && whole) break;
+          whole = missing === 0;
         }
-        if (!(await breathe())) return no(WITHDRAWN);
+        warmed = true;
       }
       // THE COMMIT POINT. From here the launch is answered in one piece: nothing waits, and a cancel that comes later finds no pending request.
       this.launching = null;
@@ -1983,7 +2013,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       }
       if (objectives !== null && objectives.target !== null && defs.bodies[objectives.target]) this.plan.setTarget({ kind: 'body', id: objectives.target }, 0, 0);
       this.seat.sendReference();
-      warmStartSurface(this.frames, placed.bodyId, vessel, this.ut);
+      // (In slices the surface under the pad was made whole before the commit point, in this turn's own look.)
+      if (!warmed) warmStartSurface(this.frames, placed.bodyId, vessel, this.ut);
       if (this.hostedIsland()) this.inputs.settle(vessel.id);
       if (this.view.follow()) this.touch();
       this.plan.clear();
