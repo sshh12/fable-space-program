@@ -17,7 +17,16 @@ after F8's section is the answer to the lead's question, with "AS BUILT" per sta
 ## 0.000000000000000 BUILDER F12 (GROUP C: THE DIRECTORY SEAM, STAGES 2 TO 4; REQUEST -23; 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
 
 **THE COMMIT THAT HOLDS EACH STAGE'S CODE: stage 2 cbf81eba; stage 3 8361a541; stage 4 de402401; request -23
-0a3bc5f7; request session-switch-10 8b447207; request -21 ee535ed1.** (The first 177 lines of this section's text were first committed in 2782f69b BY ACCIDENT,
+0a3bc5f7; request session-switch-10 8b447207; request -21 ee535ed1; **THE WITHHELD-POSE RULE ON BY DEFAULT
+aa8b99c6** (the lead's word on the contact stream: 0.000000000000000.B); request -25 item (2), what a migration
+carries, 2063fa90.** THE HOST'S DEFAULT IS ON; THE SERVER PASSES ITS OWN SETTING EXPLICITLY (off by default
+until the user answers), SO THE TWO DO NOT CONTRADICT ON A SERVER. **FOR THE SERVER'S BUILDER, THE COMMITS TO READ:
+8361a541 (the mirror: 0.000000000000000.A is its contract), de402401 (the look's cadence: what it means for a
+pilot, 0.000000000000000.A (e)), aa8b99c6 (the default of `withholdDuePoses`), 2063fa90
+(`MigratingIsland.inputSeqs`: `tests/unit/server/seam.test.ts`'s last assertion of "AN ISLAND MIGRATES BY VALUE"
+states the fault that is gone and is the server's to turn), ee535ed1 (request server-persistence-10: the near
+tier's call drops three arguments), and 0.000000000000000.H (request -25 item (1), `HostMessages` as two
+objects: DESIGNED, NOT BUILT).** (The first 177 lines of this section's text were first committed in 2782f69b BY ACCIDENT,
 BEFORE THEIR CODE: F11's last hand-off commit took this file by path while F12's text was in it. At 2782f69b
 `src/universe/mirror.ts` was not tracked and stages 3 and 4 were in their gate.)
 
@@ -103,16 +112,37 @@ In one isolate: `directoryBeside(port, universe)` (port.ts) names the directory 
 | STAGE 2: the host writes into no record it read; six calls; `HostMessages`' two handles | cbf81eba | `port.ts`, `host.ts`, `universe.ts`, `messages.ts`, `records.ts` (`PadPoint`), `clock.ts` (`ClockSchedule`), `screening.ts` | `port.test.ts` (7) | (the compiler) |
 | STAGE 3: the mirror in the same isolate | 8361a541 | `mirror.ts`, `core.ts` (`stateOffChain`, `ownersOfRow`, `pilotsAboardOf`, `timerHeadUpMs`), `port.ts` (`directoryBeside`) | `mirror.test.ts` (6), `portRig.ts` (`mirrorPort`), `seam-measure.test.ts`, `migration.test.ts` (the second host through `portOver`) | |
 | STAGE 4: the polls answered from the status; a flush carries the host's rows; ONE REPORT PER CONTROL TICK | de402401 (the mirror's status form is in 8361a541) | `mirror.ts` (`polls`), `host.ts` (`lookDue`) | `look-cadence.test.ts` (3), `mirror.test.ts` ("what a status says crosses no more") | `host.lookCadence` |
-| REQUEST -23 (the lead: "(a)"): the withheld-pose rule is an option of `HostMessages`, OFF BY DEFAULT | 0a3bc5f7 | `messages.ts` (`MessagesOptions.withholdDuePoses`) | `contact-stream.test.ts` (turns it on) | `key.outcomePending` |
+| REQUEST -23 (the lead: "(a)"): the withheld-pose rule is an option of `HostMessages` (off at 0a3bc5f7; ON BY DEFAULT since aa8b99c6, the lead's word on the contact stream) | 0a3bc5f7, aa8b99c6 | `messages.ts` (`MessagesOptions.withholdDuePoses`) | `contact-stream.test.ts` | `key.outcomePending` |
 | REQUEST session-switch-10: the host's vessel codec (the hash of the whole definition library, 13 to 15 ms) is made in the constructor, not in the turn that seats the first pilot | 8b447207 | `host.ts` (the constructor's last statement) | `host-codec.test.ts` (the library is hashed once, at the constructor; the seat hashes nothing) | |
-| REQUEST universe-directory-21: the near tier's numbers are the rules' (`limits.nearReach`, `nearBand`, `nearWarmTau`; `relevant`'s distance `limits.relevantDistance`); `NearOptions`' three are optional overrides, so server/ and the client's harness compile until they take requests server-persistence-10 and netcode-client-3 | ee535ed1 | `messages.ts` (`NearOptions`, `near`, `relevant`) | `messages-rest.test.ts` ("the near tier's numbers are the rules'") | |
+| REQUEST universe-directory-21: the near tier's numbers are the rules' (`limits.nearReach`, `nearBand`, `nearWarmTau`; `relevant`'s distance `limits.relevantDistance`); `NearOptions`' three are optional overrides, so server/ and the client's harness compile until they take requests server-persistence-10 and netcode-client-3 (the client has taken its) | ee535ed1 | `messages.ts` (`NearOptions`, `near`, `relevant`) | `messages-rest.test.ts` ("the near tier's numbers are the rules'") | |
 
-**THE WITHHELD-POSE RULE (F11's 0bc1b4dd) IS OFF BY DEFAULT AND IS TURNED ON TOGETHER WITH PROTOCOL 9** (the
-lead's decision on request universe-directory-23: a compact, state-only contact outcome that leaves within a
-few ticks of the touch; a pose withheld that long is right, one withheld for the second an outcome waits in the
-session layer's budget today puts a wreck's piece back by 13 to 24 m). `new HostMessages(host, {
-withholdDuePoses: true })` turns it on; only `contact-stream.test.ts` does. `tests/unit/client/crash.test.ts`
-seed 6 is green again on the working tree of the commit.
+**REQUEST universe-directory-25, ITEM (2): WHAT A MIGRATION CARRIES (2063fa90).** A host numbers an
+account's inputs itself (`inputSeq`), the island's queue and its order of the inputs of one tick carry those
+numbers, and `MigratingIsland` did not: the receiving host began at 1, the island's hash differed from the
+first pass after the move in which a queued input was given, and `(account, number)` named two inputs. NOW
+`MigratingIsland.inputSeqs` (`[accountId, seq][]`: the last number of every pilot aboard the island's vessels
+and of every account with an input in its queue), and `immigrate` goes on from them (written with the next
+batch, `host|seq/<account>`). `tests/universe/migration.test.ts`, second test: levers stamped six ticks ahead
+in every slice before and after the move, the hash of the island that never moved at every slice, the numbers
+1 to 80 with none twice; in process and with `HOST_RIG_PORT=mirror` (two mirrors, two endpoints, one
+directory). WHAT ELSE A HOST KEEPS BESIDE AN ISLAND, LOOKED AT FOR THIS: `opSeq`, `seq`, `upkeepTick`, `replan`,
+the copies, the orders and the queued inputs travel already; `behind` (U18: the island was behind its clock)
+does NOT travel: the receiver finds the island short again at its first pass and says so anew (the same
+clock, told twice: not mended). The cursors of a session's stream are `HostMessages`' (item (1)).
+
+**THE WITHHELD-POSE RULE (F11's 0bc1b4dd) IS ON BY DEFAULT SINCE aa8b99c6** (`MessagesOptions.withholdDuePoses`,
+default true; the lead's word on the contact stream, the same day). ITS HISTORY IN THIS ROUND: at 0a3bc5f7 it
+became an option that was OFF (request universe-directory-23, the lead's "(a)": an outcome was a whole member
+that could wait a second in the session layer's budget, and a pose withheld that long put a wreck's piece back
+by 13 to 24 m: `crash.test.ts` seed 6); then the island's compact outcomes landed (contact-docking's 319117c1,
+3f1934ea: a break-up's first second is 16 kB of state forms where it was 48 kB of whole members), the client's
+first 100 seeds on that stream with poses withheld read 0 reversals and 1 resync in 34 staging runs where the
+stated-pose stream has 45, and the lead turned the default on. `new HostMessages(host)` withholds; `{
+withholdDuePoses: false }` states every pose (a gateway that still sends whole members under a budget). The
+client's harness states the option itself (`tests/net/client/harness/server.ts`). THE TWO-PILOT TABLE IS
+IDENTICAL with it on, and with the look at the control tick: 1,800 of 1,800 control ticks, 2,991 B/s to the
+watcher (islandKey 217, islandDelta 2,556, event 55, controlFrame 80, inputAck 82, islandOp 1), 1,287 B/s at
+the floor. ITS PROOF THROUGH at-head: 0.000000000000000.G.
 
 ### 0.000000000000000.C THE MEASUREMENTS (against F8's and F9's figures; `SEAM_REPORT=1 npx vitest run tests/universe/seam-measure.test.ts --disable-console-intercept`)
 
@@ -202,6 +232,8 @@ WHAT WAS FOUND ON THE WAY, each mended where it lies:
 
 ### 0.000000000000000.F NOT DONE BY F12, in the order a successor takes it
 
+0. **REQUEST universe-directory-25, ITEM (1): `HostMessages` AS TWO OBJECTS** (0.000000000000000.H: designed, the
+   sites listed, the suites named, the commits in order). THE LEAD: A SUCCESSOR BUILDS IT FIRST. Nothing built.
 1. **GROUP B (i): THE FIRST-TOUCH COMMIT AND `flushNow`** (0.000000000000000.E has the wiring). Nothing built.
 2. **GROUP B (ii): TWO ROWS THAT SHARE A BODY ARE MEASURED ABOUT THAT BODY.** Nothing built. The sites, read:
    `UniverseCore.separation` (its ten callers in claims.ts, clockPlan.ts, timeRules.ts), the three subtractions
@@ -220,6 +252,56 @@ WHAT WAS FOUND ON THE WAY, each mended where it lies:
    island's tick): unchanged.
 8. **THE MIRROR'S FIRST OPTIMISATION**: its scope (0.000000000000000.A, 2). At 10,000 passive rows every change
    of a shell sends that shell whole; `measure.test.ts` over the plain mirror is green and slow.
+
+### 0.000000000000000.H REQUEST universe-directory-25, ITEM (1): `HostMessages` AS TWO OBJECTS, EACH CONSTRUCTIBLE ON ITS SIDE. DESIGNED, NOT BUILT (the lead: a successor builds it FIRST)
+
+WHY: the server's real worker (its builder 9, 4d9c2659, on the contract of 0.000000000000000.A) runs the host in
+a worker thread; a gateway whose sessions are fed from that worker needs the island's stream made THERE, from
+the host and its mirror alone. `HostMessages` reaches the directory itself (`localDirectory(host)`, which
+throws over a mirror that has no directory beside it).
+
+THE LINE IS DRAWN BY THE COMPILER ALREADY (stage 2): in `class HostMessages`, `this.port` is the host's port and
+`this.directory` is the `Universe`. EVERY SITE OF `this.directory`, AND WHAT EACH BECOMES:
+| Site (messages.ts) | Reads | In two objects |
+|---|---|---|
+| `decided` (a message the DIRECTORY decided is held for its batch) | `writeSeq` | the documents' object: it is on the directory's side |
+| `journal`, `inputApplied` (the batch of an input's row, for its acknowledgement) | `writeSeq` | the stream needs the number of the batch that will hold what the HOST has written: `batchSeq + 1` while anything is unwritten. The reply's status carries `batchSeq` and whether the directory has anything unwritten; the worker adds its own host's `unwritten()` |
+| `advanced` (the control-tick writes that are not durable yet), `durableTickOf`, `take` | `writeSeq`, `storage.durableSeq`, `flush()` | the status carries `durableSeq`; `flush` is on the port already (`MirrorPort.flush` carries the host's rows) |
+| `events`, the `removed` tell, the `clearing` effect | `provisionalNow(u)` | a function of `writeSeq` and `durableSeq`: with the two above |
+| `inputApplied` (the margin) | `up` | the mirror's time source (the port can state `up`: it reads it for `tickOf` already) |
+| `events` (a feed line: names) | `feedLineOf(u, e)`, `callsignOf`, `wall` | THE FEED'S NAMES ARE THE DIRECTORY'S: the stream hands the event with its vessel ids to the documents' object, which names it (accounts are not mirrored) |
+| `effect`: `spawnQueued` | `wall` | the documents' object (the effect is the directory's) |
+| `islandOf` | `vessel(id)` (the lineage: a row merged into another) | the mirror holds every row with `mergedInto`: the walk of `UniverseCore.vessel` as a function of the rows (as `stateOffChain` is), used by both |
+| `take`: the clocks and the prompts | `clockMessageOf`, `promptsOf` | the documents' object |
+| `relevant` | `relevantIdsOf`, `censusEntryOf`, `elementsOf` | the documents' object |
+
+THE TWO OBJECTS. `IslandStream(host, options)` (where the host stands; reaches `host.u` and nothing else): the
+island logs (`ops`, `controls`, `uncarried`, `pending`, `written`, `whole`), per session the cursors, `resync`,
+`enters`, `slowSent`, `nearOrigins`, `acks`, `dropped`, `marginMs`; `key`, `delta`, `near`, `slow`, the
+island's part of `take` (acknowledgements, `islandEnter` or operations and control frames), `events` as
+messages without names, `dropped`, `resync`, `entersOf`. `DirectoryDocuments(universe)` (where the directory
+stands): the queue of what the directory decided, held for its batch ("write, then tell"), the clocks, the
+prompts, `relevant`, the census, ships, pads, roster, the feed's names. `HostMessages` STAYS as what a
+one-isolate caller constructs (`LocalSession`, the suites, a server of one isolate): it makes both and its
+`take` is theirs in today's order.
+ONE QUESTION OF BEHAVIOUR, FOR THE LEAD: `take` hands out "what the directory and the island said" IN THE ORDER
+IT WAS SAID (one queue per session today: a notice and an event of one pass interleave as they happened). Two
+objects have two queues. Either each entry carries the batch number and a count within it and the gateway
+merges, or the order is restated (the stream's of a pass, then the documents'): the client's suites say
+whether it matters.
+THE SUITES THAT HOLD IT: `messages.test.ts` (a replica fed by nothing but the messages), `messages-rest.test.ts`,
+`replica-rule.test.ts` (the two-pilot table: 2,991 B/s, to the byte), `contact-stream`, `stream-order`,
+`ack-durable`, `input-route`, `removed-once`, `clearing`, `early-frames`, `key-helm`, `host-restore` (feeds
+across kills); each also with `HOST_RIG_PORT=mirror`; AND THE PROOF OF THE SPLIT: a rig kind in `portRig.ts`
+that makes the mirror WITHOUT `directoryBeside`, hands the stream the host alone and the documents the
+`Universe` alone, so that a reach across throws.
+THE ORDER OF COMMITS F12 WOULD MAKE: (1) the status of a reply carries `batchSeq`, `durableSeq` and the
+directory's own unwritten; the port gains `writeSeq` and `durableSeq` (62 members; in process they are the
+`Universe`'s; the mirror computes them), tested over the mirror against the directory's at every exchange;
+(2) `IslandStream` cut out of `HostMessages` inside messages.ts, `HostMessages` delegating: no behaviour moves,
+every suite above green, the two-pilot table to the byte; (3) `DirectoryDocuments` the same way; (4) the rig
+kind without the directory beside the stream, the stream suites over it; (5) with the server: which effects
+the endpoint hands a worker and which the main thread (0.000000000000000.A, (a)).
 
 ### 0.000000000000000.G THE GATE
 
@@ -255,6 +337,17 @@ suites through at-head after a commit.
   826 passed, 0 red; client, server and net 372 passed, the one red `headSnapshot` in a snapshot.
 - **REQUEST universe-directory-21 (ee535ed1)**, a snapshot of 8b447207 with its files: the unit command 1,087
   passed, 3 skipped, 0 red; client, server and net 373 passed, the one red `headSnapshot` in a snapshot.
+  Through at-head on ee535ed1: client, server and net 372 passed, the export's 2 red.
+- **REQUEST -25 ITEM (2), WHAT A MIGRATION CARRIES (2063fa90)**, a snapshot of HEAD (which holds aa8b99c6) with its
+  two files: the unit command 1,088 passed, 3 skipped, 0 red; THE MISSION 38 of 39 at `d534fd6218d2189d` with
+  596,915 steps; the session's gate 96 files green; client, server and net 382 passed and 2 red: `headSnapshot`
+  in a snapshot, AND `tests/unit/server/seam.test.ts` "AN ISLAND MIGRATES BY VALUE", whose last assertion states
+  the fault that is gone ("expected -1 to be 255": no record differs between the flight that migrated and the
+  one that never moved) and is the server's to turn, as request -25 says.
+- **THE WITHHELD-POSE RULE ON BY DEFAULT (aa8b99c6), THROUGH at-head**: `tests/universe` on 241731b6 (which holds
+  it): 57 files passed, 1 skipped; 753 passed, 3 skipped (`contact-stream` and its twin, `stream-order`, the
+  two-pilot suite); `tests/unit/client` on e5160ea2: 22 files, 153 passed, 1 expected fail (the crash suite
+  green). The two-pilot table: 0.000000000000000.B.
 - **THE WHOLE OF tests/universe OVER THE MIRROR AND OVER THE VERIFYING MIRROR, AGAIN ON THE COMMITTED TREE**
   (f2e0959f, the cadence as committed): 56 files passed, 1 skipped; 751 passed, 3 skipped, both ways
   (0.000000000000000.D has the first flight, on the working tree with the first form of the cadence).
