@@ -6,6 +6,18 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 13:35 UTC, builder 1, AT THE STOP. THE BROWSER MISSION BY URL IS FLOWN (section 5b): 17 of 17
+  milestones from the pad to the splashdown on the live 32 bodies through the app's direct path, every gate's
+  fact inside its gate, cheatCounter 0, no error, 45.8 min; GPU p99 at most 7.26 ms in every phase; the
+  frame-interval line and the main-thread line are NOT held (section 5b says where). THROUGH THE MENU IT IS NOT
+  FLOWN (it waits for the session's empty universe and the mission on the spawn). Nothing of this builder is
+  running or queued but the last cold-start run named in section 5a; every path of the package is committed.
+  THE SUCCESSOR'S FIRST THREE: (1) src/app takes the tile source from the endpoint document (section 5a, the
+  lead's decision on request -19); (2) when the session's round 3 is named at the top of
+  docs/handoff/session-switch.md: `menuScenario` on `local-universe` without `&menuscenario=`, the request's
+  `mission`, `presentationVessel` added to the snapshot the menu is drawn from, then M1 to the home pad and
+  the mission through the menu (`/?menu=1&pilot=1`); (3) the calibration's host (section 6, item 5).
+
 - 2026-12-03 12:45 UTC, builder 1, BEFORE THE BROWSER MISSION BY URL (queued behind the cold start's second
   run; `out/scratch/app-integration-1/logs/m1-mission-url.log`, `out/mission/browser-mission.json`). SINCE THE
   LINE BELOW:
@@ -205,6 +217,52 @@ needs stores that exist before the session (a `ShellSession` whose stores hold t
 lists until the session is made, then follow it); (3) Play offered when the HANGAR's data is in, not when every
 feature is idle (today "the view is final" waits for all of them). What it cannot: which mips and levels each
 feature fetches first, and reading the sky, the cloud map and the materials as file sets of the packs.
+
+## 5b. THE BROWSER MISSION BY URL (run m1, 2026-12-03 12:41 to 13:28 UTC; pages of 882ed74a; alone in the GPU slot)
+
+`node tools/dev/heavy.mjs --class=gpu -- npx playwright test --project=mission` (`/?scenario=lunar-direct&pilot=1&view=chase&scale=1&governor=off`,
+2560 x 1440, Chrome 158, the harness clock 60.00 Hz before and after). Log:
+out/scratch/app-integration-1/logs/m1-mission-url.log; out/mission/browser-mission.json; 40 pictures in
+out/screens/mission. The spec's own verdict is FAILED on its soft lines (82 of them, below); the flight is whole.
+
+- MILESTONES: 17 of 17 in order (LIFTOFF, MAX_Q 28.35 kPa at 11.0 km, STAGE_SEP_1, FAIRING_JETTISON,
+  STAGE_SEP_2, EARTH_ORBIT 181.0 x 257.2 km, TLI_COMPLETE, MOON_SOI_ENTER 0.000 s from the predicted time,
+  LUNAR_ORBIT 102.4 x 113.7 km, LUNAR_TOUCHDOWN 0.40 m from the target at 1.00 m/s down on data level 12 of 12,
+  tilt 0.36 deg, 4 of 4 legs, LUNAR_LIFTOFF after 916 s with the descent stage left landed, MOON_SOI_EXIT,
+  EARTH_PERIGEE_TARGETED 35.5 km, ENTRY_INTERFACE 122.0 km at 11.010 km/s, peak 5.89 g, ablator left 58.1 %,
+  DROGUE_DEPLOY, MAIN_DEPLOY, SPLASHDOWN on water 1,168 km from the centre of the Central Pacific zone at
+  7.82 m/s, upright after 30 s). 7.87 days of flight in 45.8 minutes of real time. Every gate's fact is inside
+  its gate.
+- RULES: cheatCounter 0; pad start, nothing fired; the mission not failed, the crew alive; terrain complete,
+  0 incomplete queries; `window.__test.errors` empty for the whole flight; the console: only Chrome's
+  powerPreference warning. 36 of 36 picture stops reached (the simulation held 41 s in all).
+- GPU, p99 per phase: at most 7.26 ms (ignition; the worst window 7.26 ms), against 11 ms: HELD IN EVERY PHASE.
+- THE FRAME-INTERVAL LINE (median within 1 % of the period, dropped frames at most 0.5 %, no frame of 33 ms or
+  more): the median is 16.700 ms (0.19 % off) in every phase; NOT HELD IN 7 PHASES OF 80, each for single
+  frames: prelaunch (1 of 2,071: 33.3 ms), ignition (2 of 181, 1.10 % dropped: 33.4 ms), vertical (1 of 336),
+  m2Ascent (1 of 6,072), tli:align (1 of 1,503: 83.3 ms), MOON ARRIVAL (1 of 1,500: 616.7 ms, the one long
+  stall of the flight: the frame in which the flight comes to the Moon's sphere of influence; whose it is was
+  not separated by this builder: the session's hand-over of the away body, the terrain's or the render's),
+  entry (2 of 11,397: 33.3 ms).
+- THE MAIN-THREAD FRAME (the v1 line of ARCHITECTURE 17: p99 at most 6 ms): NOT HELD IN 75 PHASES OF 80. p50 /
+  p99 per phase, ms: prelaunch 5.81 / 9.49; ignition 6.38 / 10.03; vertical 10.36 / 17.34 (sim 7.2 at warp 4);
+  pitch programme 7.00 / 9.82; M-2 ascent 5.91 / 7.77; parking coast 3.82 / 6.70 (cockpit 5.79 / 8.09); TLI
+  burn 4.22 / 6.36; translunar 5.16 / 7.90; coast to the Moon 4.92 / 6.62; LOI burn 4.84 / 6.71; PDI coast
+  4.77 / 7.63; braking 5.23 / 7.88; approach 5.90 / 9.69; TERMINAL 6.26 / 18.87 (terrain 15.6); touchdown
+  6.08 / 8.29 (cockpit 7.80 / 16.55); surface 5.68 / 8.19; lunar ascent 5.57 / 7.89; TEI burn 5.23 / 8.09;
+  trans-Earth 5.04 / 8.02; entry 5.73 / 8.13; chutes 5.55 / 7.28; splashdown 6.48 / 9.34. Held: tli:coast
+  5.55, moon arrival 4.55, mcc2:align 5.02, mcc2:coast 4.40, loi:coast 5.77. The largest item in nearly every
+  phase is the terrain's hooks (2 to 4 ms of p99; 15.6 in the terminal descent), then the simulation (1 to 3).
+  THE LEAD'S LINE FOR v2 (the CPU frame per phase is this package's to state): on this machine the frame
+  function's MEDIAN is between 3.6 and 7.0 ms in every phase but the vertical climb at warp 4 (10.4) and the
+  cockpit on the lunar surface (7.8); its p99 between 4.4 and 10.9 ms but for the three named.
+- AUDIO: the spec presses a key so that the context runs; the buses' reactions are not asserted by it (NOT
+  MEASURED by this builder).
+- PICTURES: the spec takes the chase view at every milestone and the cockpit at the parking orbit, on the lunar
+  surface and at the entry's peak heating; NOT "all three views at every milestone" (no map picture is taken).
+  LOOKED AT by this builder: `10-lunar-touchdown-chase` (the lander on the mare, 0.4 m on target, the HUD
+  whole), `17-splashdown-chase` (the capsule on the water at dusk, the mains beside it, INSIDE ZONE). The other
+  38 were asserted by their image statistics and by "the Earth or the Moon in the frame" only.
 
 ## 6. WHAT IS LEFT, IN ORDER
 
