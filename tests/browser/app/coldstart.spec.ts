@@ -133,6 +133,10 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   };
   await until(() => (window.__app?.frames() ?? 0) > 0, 'the first frame of the scene');
   marks['first frame of the scene'] = seconds();
+  // What the first frame was drawn without (the home bodies' heights wait for nobody: "ground heights 0 of 2"
+  // here is the planet drawn from its tiles with no height loaded).
+  const arrivingAtFirstFrame = await page.evaluate(() => window.__app!.arriving());
+  console.log(`cold start, still arriving at the first frame of the scene: ${arrivingAtFirstFrame.join(', ') || 'nothing'}`);
   await saveScreenshot(page, 'app-integration-1', 'coldstart-first-frame');
   await until(() => window.__boot?.().active === false, 'Play');
   marks['PLAY (the view is final)'] = seconds();
@@ -185,6 +189,7 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     // (megabytes = the page's own requests + the reader's; `readerMegabytes` is the reader's share.)
     marks: Object.fromEntries(Object.entries(marks).map(([k, t]) => [k, { seconds: Number(t.toFixed(2)), megabytes: Number(mb(bytesAt(t))), readerMegabytes: Number(mb(readerAt(t).bytes)), requests: done.filter((d) => d.t <= t).length + readerAt(t).requests }])),
     calibration,
+    arrivingAtFirstFrame,
     arrivingAtPlay: await page.evaluate(() => window.__boot!().reveal?.busy ?? []),
     byKindAtTitle: Object.fromEntries(Object.entries(byKind(marks['THE TITLE (wordmark and status line)']!)).map(([k, v]) => [k, Number(mb(v))])),
     byKindAtPlay: Object.fromEntries(Object.entries(byKind(marks['PLAY (the view is final)']!)).map(([k, v]) => [k, Number(mb(v))])),

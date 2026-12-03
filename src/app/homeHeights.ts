@@ -9,16 +9,15 @@
  *     systems (its moons with terrain), one after the other: a flight to one of them finds it resident, as it
  *     did when the authority preloaded it.
  *
- * THE FIRST FRAME WAITS FOR ALL OF THEM (game.ts), because the terrain feature asks a body's heights
- * synchronously in the frames that draw it (its ground cover and its rocks), as the camera code does once a
- * craft stands on a pad. What the menu path gains over the preloaded authority is that they cross the link
- * BESIDE the session's making and the features' starts instead of ahead of them; `first` and `ready()` are
- * there for the day the terrain feature draws a body without its heights (request app-integration-30): the
- * frame then waits for nothing, and the sites' body is what a craft on a pad waits for.
+ * NOTHING OF THE BOOT WAITS FOR THEM (game.ts): the terrain feature draws a body the authority does not hold
+ * from its tiles (request app-integration-30, terrain-render's 62082888), so the first frame of the scene and
+ * the title's key need no height. What stands on a body waits for it itself: the turntable's display craft
+ * (menu.ts `displayCraft` asks `bodyLoaded`: the camera code asks a body's heights for every craft in the
+ * frame), a launch (the session asks for the pad's disc and the transit's gate waits for it).
  *
  * A slot holds ONE body (src/terrain/provider.ts: "a slot holds the body its latest successful request named"),
- * so each body has a slot of its own. A refusal (the authority's budget) is kept and said (`failed()`): the boot
- * fails with it.
+ * so each body has a slot of its own. A refusal (the authority's budget) is kept and said (`failed()`): the page
+ * reports it, and that body is then loaded by the flight that first names it, as any away body is.
  */
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { TerrainLoadResult } from '@/core/contracts/terrain';

@@ -412,6 +412,11 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   const displayCraft = (snapshot: SimSnapshot, d: NonNullable<typeof display>): VesselSnapshot | null => {
     const body = snapshot.bodies.find((b) => b.id === site.bodyId);
     if (!body) return null;
+    // The craft stands on a pad of the sites' body, and the camera code asks that body's heights for every craft
+    // in the frame: on a height authority that holds its bodies lazily (the menu path's: homeHeights.ts) the
+    // craft arrives when its body is in; until then the turntable shows the pad.
+    const heights = deps.terrain();
+    if (!heights || !heights.bodyLoaded(site.bodyId)) return null;
     const place = { body, site: site.id, pad: d.padId };
     const elevation = { padElevation: padHeightOf(site, d.padId) };
     // The pad turns with its body and the frame's origin moves: the craft is stated anew for every frame's body

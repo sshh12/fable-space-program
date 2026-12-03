@@ -303,6 +303,9 @@ test('the menu path: the boot reports its steps, the title stands over the live 
   console.log(`menu boot: ${bootS.toFixed(1)} s to ready; steps: ${boot.steps.map((s) => `${s.id} ${((s.startMs ?? 0) / 1000).toFixed(1)}->${((s.endMs ?? 0) / 1000).toFixed(1)} s${s.total !== null ? ` ${s.done}/${s.total}` : ''}`).join('; ')}`);
   expect(boot.active, 'the boot is over').toBe(false);
   for (const s of boot.steps) expect(s.state, `boot step ${s.id}`).toBe('done');
+  // What still loads behind the title's key (the key is offered on the menu's data: request app-integration-26,
+  // item 4), and what did when it was offered; the home bodies' heights wait for nobody.
+  console.log(`behind the title: still arriving when Play was offered: ${boot.reveal?.busy.join(', ') || 'nothing'}; now: ${(await page.evaluate(() => window.__app!.arriving())).join(', ') || 'nothing'}`);
   let h = await hooks(page);
   expect(h.main).toBe('title');
   expect(h.opening, 'the opening move is over').toBe('done');
