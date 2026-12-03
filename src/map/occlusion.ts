@@ -70,6 +70,34 @@ export function occlusionWeight(p: Vec3, occluders: readonly Occluder[], focalPx
   return w;
 }
 
+/** An occluder of a scene with what `orderOccluders` needs of it. */
+export interface OccluderCandidate {
+  occluder: Occluder;
+  /** 0: a body of the view's system (bodyOrbits.ts `viewSystem`); 1: a ghost (a body drawn at an encounter); 2: every other body. */
+  tier: 0 | 1 | 2;
+  /** The body's id (a ghost's id for a ghost): the last word where two look the same size. */
+  id: string;
+}
+
+/**
+ * THE ORDER OF A SCENE'S OCCLUDERS. The CPU twin above walks every occluder of a scene; the line shader has
+ * room for a fixed number (gpu/shaders.ts `MAX_OCCLUDERS`) and takes the FIRST ones of the list. So the list is
+ * ordered by what can hide a line of the view, never by a body's place in the snapshot: the bodies of the
+ * view's system first, then the ghosts, then every other body, and inside each of the three the one that looks
+ * largest from the eye first (the angular size of its visible limb; a sphere the eye is inside hides nothing
+ * and goes last; equal sizes by id). With no more occluders than the shader has room for the two walk the
+ * same set, and the order is nothing either of them sees (each takes the largest weight).
+ */
+export function orderOccluders(candidates: readonly OccluderCandidate[]): Occluder[] {
+  const ranked = candidates.map((c) => {
+    const o = c.occluder;
+    const L = Math.sqrt(o.x * o.x + o.y * o.y + o.z * o.z);
+    return { c, size: L > o.radius ? o.vis / L : 0 };
+  });
+  ranked.sort((a, b) => a.c.tier - b.c.tier || b.size - a.size || (a.c.id < b.c.id ? -1 : a.c.id > b.c.id ? 1 : 0));
+  return ranked.map((r) => r.c.occluder);
+}
+
 /**
  * Height (m) of the visible limb above the datum of a body with this atmosphere: where the optical depth of
  * the strongest Rayleigh channel along a ray grazing the shell falls to `tau` (the column along a tangent ray

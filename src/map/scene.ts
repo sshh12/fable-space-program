@@ -17,7 +17,7 @@ import { conicFromState, conicMaxTrueAnomaly, conicPosition, conicRadiusCrossing
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { isFullRevolution } from './anomalyTime';
-import { bodyOrbitLineDrawn, orbitLineView } from './bodyOrbits';
+import { bodyOrbitLineDrawn, orbitLineView, viewSystem } from './bodyOrbits';
 import { ViewConic } from './conicCurve';
 import {
   AFTER_NODE_DIM,
@@ -46,7 +46,7 @@ import {
   type Rgba,
 } from './constants';
 import { locateNode, type NodeLocation, type PatchKey, type PatchList } from './nodes';
-import { occlusionWeight, visibleAtmosphereHeight, type Occluder } from './occlusion';
+import { occlusionWeight, orderOccluders, visibleAtmosphereHeight, type Occluder, type OccluderCandidate } from './occlusion';
 import { Projector, type Viewport } from './projection';
 import { FAINT_MAX_TURN, Sampler, type SampledCurve } from './sampler';
 
@@ -665,18 +665,23 @@ export class SceneBuilder {
     const anchors = options.atIntercept ? this.encounterAnchors(snapshot, bodies, scene) : null;
 
     // Occluders: every body at its current position (its visible limb includes the atmosphere glow), plus
-    // ghosts at their anchors (outlines of the solid sphere).
+    // ghosts at their anchors (outlines of the solid sphere). The line shader takes the first ones of the
+    // list (gpu/shaders.ts MAX_OCCLUDERS), so the list is in the order of what can hide a line of this view:
+    // the view's system, the ghosts, the rest by apparent size (occlusion.ts orderOccluders).
+    const system = viewSystem(snapshot, this.defs);
+    const candidates: OccluderCandidate[] = [];
     for (const b of bodies.values()) {
       if (!(b.radius > 0)) continue;
       const c = proj.toView(b.pos);
-      scene.occluders.push({ x: c.x, y: c.y, z: c.z, radius: b.radius, vis: b.vis });
+      candidates.push({ occluder: { x: c.x, y: c.y, z: c.z, radius: b.radius, vis: b.vis }, tier: system.has(b.id) ? 0 : 2, id: b.id });
     }
     for (const g of scene.ghosts) {
       const b = bodies.get(g.bodyId);
       if (!b || !(b.radius > 0)) continue;
       const c = proj.toView(g.pos);
-      scene.occluders.push({ x: c.x, y: c.y, z: c.z, radius: b.radius, vis: b.radius });
+      candidates.push({ occluder: { x: c.x, y: c.y, z: c.z, radius: b.radius, vis: b.radius }, tier: 1, id: g.id });
     }
+    scene.occluders = orderOccluders(candidates);
 
     const patchOrigin = (p: Patch): Vec3 => anchors?.get(p) ?? bodies.get(p.bodyId)?.pos ?? ORIGIN;
 

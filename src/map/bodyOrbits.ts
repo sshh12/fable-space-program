@@ -33,6 +33,28 @@ export function systemHead(defs: DefLibrary, bodyId: string, starId: string): st
 }
 
 /**
+ * THE VIEW'S SYSTEM: the body of the view's frame (`snapshot.frame.origin`), its ancestors up to the root of the
+ * tree, the star, and the frame body's attractor children. The bodies a line of the view can go behind before
+ * any other: the map's occluders are chosen by it (scene.ts with occlusion.ts `orderOccluders`), as the
+ * renderer's frame bodies are by the same rule (src/render/core/frame/bodies.ts `focusSystem`).
+ */
+export function viewSystem(snapshot: SimSnapshot, defs: DefLibrary): ReadonlySet<string> {
+  const frameBodyId = snapshot.frame.origin.bodyId;
+  const ids = new Set<string>([frameBodyId, snapshot.starId]);
+  let parent = defs.bodies[frameBodyId]?.parent ?? null;
+  // A tree is no deeper than it has bodies: no loop on a broken parent chain.
+  for (let depth = Object.keys(defs.bodies).length; parent !== null && depth > 0; depth--) {
+    ids.add(parent);
+    parent = defs.bodies[parent]?.parent ?? null;
+  }
+  for (const b of snapshot.bodies) {
+    const def = defs.bodies[b.id];
+    if (def?.parent === frameBodyId && def.gravityRole === 'attractor') ids.add(b.id);
+  }
+  return ids;
+}
+
+/**
  * The extent of a map view at a point: half the height of the picture at the point's distance from the eye, m
  * (what of the plane through the point, facing the camera, fits between the middle and the upper edge).
  */

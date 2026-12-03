@@ -178,6 +178,7 @@ export class OverlayRenderer {
     f[17] = proj.height;
     f[18] = 1 / proj.width;
     f[19] = 1 / proj.height;
+    // The first ones of the scene's list: the scene orders it by what can hide a line of the view (occlusion.ts).
     const nOcc = Math.min(MAX_OCCLUDERS, scene.occluders.length);
     f[20] = k;
     f[21] = proj.focal;
