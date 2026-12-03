@@ -220,7 +220,18 @@ correction bounds"): "the host sends no pose correction for a member while its o
   every control interval and is told at every control tick until it sleeps; a session layer that thins those
   outcomes must state the pose itself. `KeyFrame.ownSlot` is null while the pilot's own craft is left out of a
   key (`ServerSession.setOwnSlot(null)` for that key). THE REVERSAL LINE'S FIRST 100 SEEDS at 0bc1b4dd, through
-  at-head: REV_LINE
+  at-head (`out/scratch/universe-f11/rev100-0bc1b4dd.jsonl`): **0 reversals; 130 RESYNCS ASKED IN 33 OF THE 34
+  STAGING RUNS, 135 islands entered; none in the 66 other runs. THE RULE DOES NOT MOVE THE LINE.** The same
+  first 36 seeds at its parent 94200e6c (contact-docking's 40bc1d25 and the client's 3efbd328 in, the rule
+  out; `rev36-parent.jsonl`): 12 of 12 staging runs, 46 asked; with the rule 12 of 12, 50 asked (seed by seed:
+  3 3 3 4 4 5 3 4 3 6 4 4 against 3 3 3 4 3 7 3 4 3 6 4 7). SEED 0'S FIRST REASON IS THE SAME IN BOTH: tick
+  112588899460, "the pose of meridian-lunar~atlas-9 is 0.7 m, 23.89 m/s, 0.003 rad from the member's": a pose
+  the host states of a member whose outcome the ISLAND HAS REPORTED (it is not due any more) and the SESSION
+  HAS NOT BEEN SENT YET (the downstream budget). What the line needs is "no pose of a member whose outcome this
+  session has not been sent", which `HostMessages` cannot see past `take`: the session layer's, or the
+  client's cure. FOR THE LEAD: the rule is right for the stream the host makes and proven on it, and buys
+  nothing on that line; whether it stays is the lead's (to take it out: `git revert 0bc1b4dd`, messages.ts,
+  ruleSwitch.ts and the test file, nothing else touches them since).
 
 **P2, REQUEST universe-directory-22** (contact-docking's builder 2; its file has the status): `restart-hold.test.ts`
 stands beta beside alpha; `pad-launch.test.ts` bounds the altitude of the vessel the first range notice names.
@@ -277,10 +288,24 @@ says why). Logs: `out/scratch/universe-f11/<label>-*.log`, `<label>.log`.
   session's and the view's, red at HEAD since their own commits).
 - **P2 (3a948d02)**, on HEAD 8095fd36 with the commit's files: the unit command 93 files passed, 1,049 passed, 2
   skipped, 3 red (`viewReference`); EVERYTHING OF tests/universe GREEN.
-- **THE WHOLE GATE WITH THE LANES ON A SNAPSHOT OF 3a948d02** (`final-summary.log`): STARTED 13:20Z, RUNNING WHEN THIS LINE WAS WRITTEN (the unit command, the mission, the
-  session's gate, client/server/net, then the first lane with its restore lanes, the island gate's 3,000
-  sequences, the restore lane on real islands). A line under this one states each step when it has ended; a
-  step with no line here ended after F11 did, and its numbers are in that log and in `final-fuzz*.report`.
+- **THE WHOLE GATE WITH THE LANES ON A SNAPSHOT OF 3a948d02** (`final-summary.log`; the steps that had ended when F11 stopped):
+  THE UNIT COMMAND 94 files passed, 1,057 tests passed, 2 skipped, 4 RED THAT ARE NOT THIS PACKAGE'S AND ARE RED
+  ON HEAD WITHOUT IT: `tests/unit/session/viewReference.test.ts` three times (the session's recording against
+  the view's commits) and `tools/dev/boundaries.test.ts` once (`src/session/local.ts:91, 100, 1830...` uses a
+  timer and `performance`: the session's round 3). EVERYTHING OF tests/universe GREEN.
+  THE MISSION 38 of 39 at state hash `d534fd6218d2189d` with 596,915 steps (the one red: the tile lines).
+  THE SESSION'S GATE 91 files passed, 813 passed, the same 4 red.
+  `tests/unit/server tests/unit/net tests/unit/client`: 339 passed, 1 skipped, the one red `headSnapshot` (a
+  snapshot is no repository).
+  THE FIRST LANE: 10,000 sequences, 599,688 operations, 91,195 vessels, 4,531 grants: F10'S COUNTS TO THE DIGIT;
+  its restore lane and the pad crowd's 1,000 sequences each, 11,835 kills and restores, 239,000 lines each,
+  all equal.
+  THE ISLAND GATE'S 3,000 SEQUENCES AND THE RESTORE LANE ON REAL ISLANDS: the island gate began at 13:51Z (200
+  sequences, 0 failed, at 13:55Z); the restore lane follows it. IF NO LINE BELOW STATES THEIR ENDS, THEY ENDED
+  AFTER F11: `out/scratch/universe-f11/final-summary.log`, `final-fuzzIslands.report`,
+  `final-restoreIslands.report`.
+  (The stream's two commits after 3a948d02, aabb91cb and 0bc1b4dd, change `messages.ts` alone, which no lane of
+  the fuzzers reads; their own proofs are in 0.00000000000000.E.)
   WHAT F11 EXPECTS OF THE LANES, SAID BEFORE THEY END: the island gate's counts MAY MOVE against F10's
   (120,000 operations, 565,061 s, 28,931 vessels, 391 U5 pairs, 10,146,636 admissions asked, 17,930
   reservations granted, 5,303 denied) for THREE causes that are not told apart by one run: the pair pass
