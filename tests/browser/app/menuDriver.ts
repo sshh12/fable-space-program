@@ -60,6 +60,36 @@ export async function key(page: Page, code: string, expectState?: string): Promi
 }
 
 /**
+ * WHAT THE RENDERER MAKES, AND WHEN (call before the page is opened): every shader module and pipeline the page
+ * creates is kept with its label and the moment. A pipeline made synchronously at its first use is compiled
+ * inside the frame that first draws with it: the display stands still for as long as the compile takes, and no
+ * script shows it (a frame of 8.6 to 10.4 s at the first craft in the scene, runs m2).
+ */
+export async function recordGpuMade(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const made: { kind: string; label: string; at: number }[] = [];
+    (window as unknown as { __gpuMade: typeof made }).__gpuMade = made;
+    const proto = (globalThis as unknown as { GPUDevice?: { prototype: Record<string, (this: unknown, d: { label?: string }) => unknown> } }).GPUDevice?.prototype;
+    if (!proto) return;
+    for (const kind of ['createShaderModule', 'createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) {
+      const create = proto[kind]!;
+      proto[kind] = function (d) {
+        made.push({ kind, label: d.label ?? '(no label)', at: performance.now() });
+        return create.call(this, d);
+      };
+    }
+  });
+}
+
+/** What `recordGpuMade` has kept since `since` (the page's clock, ms), as lines "ShaderModule <label>", "RenderPipeline <label>", "RenderPipelineAsync <label>"; `now` is the page's clock at the read. */
+export async function gpuMadeSince(page: Page, since: number): Promise<{ now: number; lines: string[] }> {
+  return page.evaluate((t) => {
+    const made = (window as unknown as { __gpuMade?: { kind: string; label: string; at: number }[] }).__gpuMade ?? [];
+    return { now: performance.now(), lines: made.filter((m) => m.at > t).map((m) => `${m.kind.replace('create', '')} ${m.label}`) };
+  }, since);
+}
+
+/**
  * From here on, every task of 50 ms or more on the page's main thread is kept, whoever runs it (a frame of the
  * loop is one kind; a promise's continuation outside a frame, a worker's message, a timer are others the frame's
  * own timing cannot see), and the frame function's own breakdown starts again (`window.__app.cpuSlowest()`,

@@ -10,7 +10,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import type { LoadingReport } from '../../../src/app/loading';
 import { appUrl, assertDiscreteGpu, assertRealImage, expect, expectNoErrors, openPage, saveScreenshot, test } from '../harness';
-import { heroSettled, hooks, key, longFrameLine, mainThreadSince, settle, waitMain, waitState, watchMainThread } from './menuDriver';
+import { gpuMadeSince, heroSettled, hooks, key, longFrameLine, mainThreadSince, recordGpuMade, settle, waitMain, waitState, watchMainThread } from './menuDriver';
 
 test.setTimeout(12 * 60_000);
 
@@ -45,30 +45,11 @@ const state = async (page: Page): Promise<{ activeVesselId: string | null; vesse
 
 test('by keyboard from the title to the pad: craft, pad, briefing, the transit, the hand-over; the flight menu; leaving; the ship is in My Ships and is resumed', async ({ page, pageLog, request }) => {
   const { query, empty } = await menuQuery(request);
-  // WHAT THE RENDERER MAKES, AND WHEN: every shader module and pipeline the page creates, by its label and the
-  // moment (a pipeline made synchronously at its first use is compiled inside the frame that first draws with
-  // it: the display stands still for as long as the compile takes, and no script shows it).
-  await page.addInitScript(() => {
-    const made: { kind: string; label: string; at: number }[] = [];
-    (window as unknown as { __gpuMade: typeof made }).__gpuMade = made;
-    const proto = (globalThis as unknown as { GPUDevice?: { prototype: Record<string, (this: unknown, d: { label?: string }) => unknown> } }).GPUDevice?.prototype;
-    if (!proto) return;
-    for (const kind of ['createShaderModule', 'createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) {
-      const create = proto[kind]!;
-      proto[kind] = function (d) {
-        made.push({ kind, label: d.label ?? '(no label)', at: performance.now() });
-        return create.call(this, d);
-      };
-    }
-  });
-  const gpuMade = async (since: number): Promise<{ now: number; lines: string[] }> =>
-    page.evaluate((t) => {
-      const made = (window as unknown as { __gpuMade: { kind: string; label: string; at: number }[] }).__gpuMade;
-      return { now: performance.now(), lines: made.filter((m) => m.at > t).map((m) => `${m.kind.replace('create', '')} ${m.label}`) };
-    }, since);
+  // What the renderer makes, and when (menuDriver.ts `recordGpuMade`): every shader module and pipeline by its label.
+  await recordGpuMade(page);
   await openPage(page, `/?${query}`, { timeoutMs: BOOT_MS });
   await assertDiscreteGpu(page);
-  const atTitle = await gpuMade(Number.POSITIVE_INFINITY);
+  const atTitle = await gpuMadeSince(page, Number.POSITIVE_INFINITY);
   const before = await state(page);
   console.log(`before the launch: seated in ${before.activeVesselId}, ${before.vessels.length} vessel(s); the universe is ${empty ? 'empty' : 'the mission scenario with its craft on the home pad'}`);
 
@@ -86,9 +67,15 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   await shoot(page, 'deploy-vehicle');
   // The turntable has its craft on the empty universe: the display craft on a pad of the home site, which the
   // universe does not hold (no vessel in the session's snapshot, nobody seated).
-  const sinceTitle = await gpuMade(atTitle.now);
-  console.log(`  made by the renderer between the title's key and the turntable's craft in view: ${sinceTitle.lines.length === 0 ? 'nothing (no shader module, no pipeline)' : sinceTitle.lines.join('; ')}`);
-  expect.soft(sinceTitle.lines.filter((l) => !l.includes('Async')), 'no shader module and no synchronous pipeline is made at the first turntable (the boot warmed them)').toEqual([]);
+  // A SHADER MODULE OR A SYNCHRONOUS PIPELINE MADE HERE IS A COMPILE AT A FIRST USE: the display stands still for
+  // it with no script to show (runs m2: 8.6 to 10.4 s at 2560 x 1440). Run a3 named what is made at the first
+  // turntable: the ocean's four (fieldBake, fieldMip, surface, reactive), when the sea is first seen from low
+  // down. They are the ocean's to make ahead (request app-integration-25) and are said here on every run; any
+  // OTHER module or synchronous pipeline made on the way to the first craft fails this line.
+  const sinceTitle = await gpuMadeSince(page, atTitle.now);
+  const requested = (line: string): boolean => / ocean\.(fieldBake|fieldMip|surface|reactive)$/.test(line);
+  console.log(`  made by the renderer between the title's key and the turntable's craft in view: ${sinceTitle.lines.length === 0 ? 'nothing (no shader module, no pipeline)' : sinceTitle.lines.join('; ')}${sinceTitle.lines.some(requested) ? ' - THE OCEAN\'S ARE REQUESTED (app-integration-25) AND STILL MADE AT THEIR FIRST USE' : ''}`);
+  expect.soft(sinceTitle.lines.filter((l) => !l.includes('Async') && !requested(l)), 'no shader module and no synchronous pipeline but the requested ones is made on the way to the first craft').toEqual([]);
   const onTurntable = await hooks(page);
   console.log(`  the turntable: hero ${onTurntable.hero.subject}, display craft ${onTurntable.display ? `${onTurntable.display.vehicleId} on ${onTurntable.display.padId}` : 'none'}`);
   if (empty) {

@@ -54,7 +54,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { judgeIntervals, type IntervalVerdict } from '../../../src/app/frameIntervals';
-import { heroSettled, hooks, key, longFrameLine, mainThreadSince, slowFrameLine, waitMain, watchMainThread, type LongFrame } from '../app/menuDriver';
+import { gpuMadeSince, heroSettled, hooks, key, longFrameLine, mainThreadSince, recordGpuMade, slowFrameLine, waitMain, watchMainThread, type LongFrame } from '../app/menuDriver';
 import type { PictureStop, PictureStopHit } from '../../../src/app/pictureStops';
 import type { AppBrief } from '../../../src/app/testHooks';
 import type { FrameBreakdown } from '../../../src/app/timing';
@@ -393,6 +393,9 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
    * spec itself held the page (a picture stop's screenshots stall the page's frames: those are the harness's).
    */
   let flightLongFrames: LongFrame[] = [];
+  /** What the renderer made after the pad's pictures (shader modules, pipelines), by the phase it was made in (menuDriver.ts `recordGpuMade`). */
+  const madeInFlight: { phase: string; wallMs: number; lines: string[] }[] = [];
+  let madeAt = Number.POSITIVE_INFINITY;
   let flightWatchWall = 0;
   const heldSpans: { from: number; to: number }[] = [];
   const readLongFrames = async (): Promise<void> => {
@@ -411,7 +414,7 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `browser-mission${VIA === 'menu' ? '-menu' : ''}${PART ? `-${PART}` : ''}.json`);
     const rows = windows.length > 0 ? aggregate(windows, phaseLog, flightEndMs || Date.now(), period()) : [];
-    fs.writeFileSync(file, JSON.stringify({ when: new Date().toISOString(), via: VIA, menuLegs, longFrames: namedLongFrames(), realMinutes: ((flightEndMs || Date.now()) - t0) / 60_000, heldAtPictureStopsMinutes: heldMs / 60_000, clock, ...record, phases: rows, atMilestone, shots, errors: [...errorsSeen], console: pageLog.messages.slice(0, 50), phaseLog, windows }, null, 2));
+    fs.writeFileSync(file, JSON.stringify({ when: new Date().toISOString(), via: VIA, menuLegs, longFrames: namedLongFrames(), madeInFlight, realMinutes: ((flightEndMs || Date.now()) - t0) / 60_000, heldAtPictureStopsMinutes: heldMs / 60_000, clock, ...record, phases: rows, atMilestone, shots, errors: [...errorsSeen], console: pageLog.messages.slice(0, 50), phaseLog, windows }, null, 2));
     return file;
   };
 
@@ -515,6 +518,7 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
     await readLongFrames();
   };
 
+  await recordGpuMade(page);
   await withGpuLock(async () => {
     if (VIA === 'menu') {
       // `ready` resolves when the title offers its key (the view from the menu orbit final). The renderer is
@@ -606,6 +610,7 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
     const padFrom = Date.now();
     await shoot('PAD', '', MILESTONE_VIEWS, p.phase, null, async () => undefined);
     // From here every frame of 50 ms or more is kept with what ran in it (the pad's own pictures are behind).
+    madeAt = (await gpuMadeSince(page, Number.POSITIVE_INFINITY)).now;
     await watchMainThread(page);
     flightWatchWall = Date.now();
     heldSpans.push({ from: padFrom, to: flightWatchWall });
@@ -619,6 +624,14 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
     for (;;) {
       p = await poll(page);
       const now = Date.now();
+      // What the renderer made since the last poll, with the phase it was made in: a shader module or a
+      // synchronous pipeline made in flight is a compile at a first use (a frame with no script in it).
+      const made = await gpuMadeSince(page, madeAt);
+      madeAt = made.now;
+      if (made.lines.length > 0) {
+        madeInFlight.push({ phase: p.phase ?? phase, wallMs: now, lines: made.lines });
+        console.log(`[${((now - t0) / 60_000).toFixed(1)} min] made by the renderer in ${p.phase ?? phase}: ${made.lines.join('; ')}`);
+      }
       for (const e of p.errors)
         if (!errorsSeen.has(e)) {
           errorsSeen.add(e);
