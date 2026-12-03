@@ -9,7 +9,10 @@ hides vessels from the player (finding 2), two are holes the menu's flow will st
 - `bodies-activation`: may go on; **the 32 bodies must not go live in a page in which a seat can be taken or
   left until finding 1 is cured**, and finding 3 before a page replaces a session.
 - `app-integration-1`: may build on the live library; its launch flow needs finding 4, its "another flight"
-  flow finding 3; it flies the browser lines this review could not (section F).
+  flow finding 3. The browser lines the builders could not fly after the deletion are flown here (section
+  F): the budget within 3 % in every row, the functional specs 53 of 58 with the four known reds and ONE NEW
+  red on a page without a session (`shadows.spec.ts` (c) at 20,000 km: not the switch's; the lead's to
+  place).
 - `contact-docking`: yes; finding 2 is in its way (a second ship's pieces), finding 6 (the path counters).
 - `netcode-client`, `server-persistence`: yes; nothing found here touches the replica or the store. One
   thing for server-persistence to look at: the cause of finding 1 is in `UniverseHost`, which a shard runs
@@ -25,8 +28,13 @@ every log named below) is under `out/scratch/review-session-switch/` (git-ignore
 all through `tools/dev/heavy.mjs`. **Timings are provisional**: three to five jobs of four builders ran beside
 every measurement.
 
-THIRD COMMITTED STATE: sections A to E, G and H are complete; of section F (the browser lines) batch (i) and
-the first functional half are flown, the second half is queued and says so.
+Every section is complete. THE TREE MOVED UNDER THE REVIEW: the browser batches served later commits than
+the headless runs (ce8fdc17, e20c32f2, ff0e8247: section F names each). Between `ad530882` and the last of
+them universe-directory's builder F8 landed six commits in src/universe (the pads' range rule, the host's
+messages, the hold of a resumed session: 512 lines in seven files) and a new module src/sim/island/wire.ts;
+src/session did not change (`git diff --stat ad530882 ff0e8247 -- src/session src/sim src/universe`). The
+headless results of sections A to E and G are of the tree BEFORE those commits; section A's last row is the
+mission flown once more at the review's end.
 
 ---
 
@@ -292,6 +300,7 @@ did).
 | The boundary test | `npx vitest run tools/dev/boundaries.test.ts` (`logs/boundaries.log`) | **93 of 93** |
 | WHAT THE BUILDERS' COMMAND LEAVES OUT of the brief's SELF-VERIFY and of the gate's first line, run here | `npx vitest run src/universe tests/universe tests/unit/sim-vessel/trajectory-fixtures tools/dev/guard-pins.test.ts` (`logs/universe.log`) | **45 files, 652 passed, 1 skipped**, 91 s. The moves and the deletion (76912191, ee8aca7c, ac176b06) put two modules into src/universe and changed import lines of src/universe/objectives.ts, tests/universe/hostRig.ts and messages.test.ts; the hand-off lists no run of tests/universe or of the six fixtures after them |
 | The flight on both hosts once more | `scripts/missionAB.ts` on an export of ee8aca7c^ (section E) | `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances on `createWorld` and on `createLocalSession` |
+| The mission at the review's end (06:56 UTC) | `npm run test:mission` on the working tree at a30ea20b, which then held universe-directory's six later commits AND another builder's uncommitted src/universe/host.ts, pads.ts and ruleSwitch.ts (`mission-2.log`) | **38 of 39**, the same one red, 127.0 s; `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 17 milestones |
 
 **Does the proof see what it saw?** Yes. `git diff 74525ac1^ HEAD -- tests/mission vitest.config.ts`: two
 lines (the type `WorldStats` -> `SessionStats`, one comment). No comparison was weakened, skipped or
@@ -544,13 +553,18 @@ darken": **12,257 of 103,919 lit pixels (11.8 %) are BRIGHTER with the terrain's
   src/render/sky labs/integration src/core/fakes`): home-by-role's commits of today: src/render/sky/probe.ts
   (179 lines: the sky probe's albedo maps on first need, 16eaf735) and feature.ts, src/render/core/frame/
   bodies.ts and math.ts, lighting/deferred.ts, renderer.ts, labs/integration/main.ts, and the fake session.
-  The test's own comment (lines 96 to 101) tells of the night side lit by the environment probe "by whether
+  The test's own comment (lines 97 to 102) tells of the night side lit by the environment probe "by whether
   the probe had finished its first cycle" on 2026-11-12: the same organ.
 - THE TWO PICTURES LOOKED AT (`shadows-terminator-20000km.png`, `...-no-terrain-shadows.png`): the half Moon
   with its crater shadows along the terminator in both; to the eye they are one picture (the difference the
   test measures is in the scene's luminance, not visible at this size).
-- Whether it is red on every load: see the re-run below. FOR THE LEAD: a red test on HEAD that this review
-  found and does not own; its owner by the diff is home-by-role (or sky-lighting).
+- THE RE-RUN (`gpu-4-shadows-rerun.log`; the one test three times, `--repeat-each=3`, 58 s; `PAGES SERVED:
+  commit 6435ea21`): **red, GREEN, red. The page has two states by load:** the green load has the builders'
+  numbers to the pixel (405 of 104,011 shadowed, 0 brighter), the two red loads this batch's to the pixel
+  (393 of 103,919 shadowed, 12,257 brighter). Whether it had two states before today is not known (the
+  builders' run was one load, green).
+- FOR THE LEAD: a test that is red on two loads of three on HEAD, on a page without a session; this review
+  found it and does not own it; by the diff its owner is home-by-role or sky-lighting.
 
 BOTH HALVES: 58 tests, 53 passed, 5 failed: the four known ones and this one. (The builders' run 1 before
 the deletion: 53 and 5, the fifth being `origin` lunar-surface-cockpit, which is green here.) Of the 102
@@ -597,12 +611,31 @@ than the sentence says.
   38 of 39 three times; `run1`: the per-load frame samples behind 3.5; `run2.log`: 11 of 11 and the triage).
   It is candid about what it did not do.
 
+## What the lead must decide
+
+1. Finding 1: who cures it (the host's `moveIn` is universe-directory's, the seat's assertion is the view's,
+   the session's `takeVessel` this package's) and that the activation does not return to a page with seats
+   before it is cured.
+2. Finding 3: `dispose()` into the session contract (the lead's file), and who calls it.
+3. Finding 4: the contract's sentence "always in a `LocalSession`, which answers a spawn at once" is not
+   true of a browser; either the session withdraws a spawn in flight or the sentence changes.
+4. Finding 8, last item: what `activeVesselId` is after a `detach()`.
+5. Finding 10: the two golden comparisons before the tile lines, while the user's consent is open.
+6. Section E: the stated deviation on the step cost gains two lines (a rails advance 1.5 to 1.8; the ascent
+   with debris outside the island about 2 us a step over); "explained: cold caches" in MIGRATION_V2 step 4.3
+   and in the hand-off is a hypothesis.
+7. Section F: the new two-state red `shadows.spec.ts` (c) at 20,000 km goes to its owner.
+
 ## What could not be checked
 
-- The functional half of the browser lines (section F) in this state of the review.
 - The reference images on both hosts: the builders flew no host A/B (the lead's decision) and none can be
-  flown on HEAD; five session-driven checkpoints at 0 pixels before the deletion and two other packages'
-  33 of 33 after it are the evidence, as the hand-off says.
+  flown on HEAD; the evidence is five session-driven checkpoints at 0 pixels before the deletion (section F
+  says what the 33 of 33 after it prove). The image gate itself (`ultra-gate.spec.ts`) was not flown here.
+- The browser MISSION (app-integration-1's), `curve-ab` (skips itself), `quality-ab` and `quality-levels`
+  (not lines of the gate), the bench spec (green in the builders' run 2 after the deletion).
+- 167 of the 192 pictures the two functional halves wrote were not looked at (section F names the 15 that
+  were).
+- The cause of the new red `shadows.spec.ts` (c): placed by a diff, not found.
 - Finding 1 in a browser: the case is headless (the staged library on the baked tiles); no page has an away
   body today. Whether `spawn`, `cycleActiveVessel` or a merge can open an island over a waiting far object by
   another road than `attach` was not searched beyond the cases named.
