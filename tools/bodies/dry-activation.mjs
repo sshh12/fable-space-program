@@ -165,9 +165,10 @@ try {
   for (const [i, [name, gateOf, message]] of refusals.entries()) {
     layGate(gateOf);
     const r = activate(`refusal-${i + 1}`);
-    const line = r.out.split('\n').find((l) => l.includes('REFUSED')) ?? '(no REFUSED line)';
+    // the error as it was thrown (node prints the throwing source line above it: that line is not the message)
+    const line = r.out.split('\n').find((l) => l.startsWith('Error: REFUSED')) ?? '(no "Error: REFUSED" line)';
     const left = status();
-    hold(r.code !== 0 && message.test(r.out) && left.length === 0, `refused, ${name}: exit ${r.code}, "${line.trim().slice(0, 150)}"${left.length ? `; ${left.length} FILE(S) CHANGED BY A REFUSED RUN: ${left.map((s) => s.file).join(', ')}` : '; nothing changed'}`);
+    hold(r.code !== 0 && message.test(line) && left.length === 0, `refused, ${name}: exit ${r.code}, "${line.trim().slice(0, 170)}"${left.length ? `; ${left.length} FILE(S) CHANGED BY A REFUSED RUN: ${left.map((s) => s.file).join(', ')}` : '; nothing changed'}`);
   }
 
   // 3. the activation itself: on the kept green run, while gate/stamp.json is ANOTHER builder's later run of
