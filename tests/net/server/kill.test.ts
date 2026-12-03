@@ -363,7 +363,11 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
             const seatedNow = welcome.resumed?.vesselId ?? null;
             if (seatedNow !== (claimed ? f.vesselId : null)) fail(`the restored universe holds the claim as ${claimed ? 'made' : 'not made'} and the resumed session's seat is ${seatedNow ?? 'none'}`);
             const answered = await until('the answer to the claim', () => f.client.answerTo(reqId) !== null, 8_000, 50).then(() => true, () => false);
-            if (!answered) fail('the claim was never answered: not before the kill and not when the session sent it again');
+            if (!answered) {
+              fail('the claim was never answered: not before the kill and not when the session sent it again');
+              const o = await ops();
+              point.diagnosis = { reqId, pending: f.client.session.pendingRequests, heard: f.client.kept.slice(-14).map((m) => `${m.type}${'reqId' in m ? `#${m.reqId}` : 'cmdId' in m ? `#${m.cmdId}` : m.type === 'rateLimited' ? `:${m.what}` : m.type === 'welcome' ? `:${m.resumed ? 'resumed' : 'new'}` : ''}`), refusals: f.client.refusals, phase: f.client.session.phase, gateway: o.gateway, shardInputs: o.shard?.inputs, pilots: o.islands?.map((i) => i.pilots) };
+            }
             const answer = f.client.answerTo(reqId);
             point.answer = answer ? (answer.ok ? 'ok' : answer.reason) : null;
             await sleep(300);
