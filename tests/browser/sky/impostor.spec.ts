@@ -32,8 +32,9 @@ async function placeCamera(page: Page, distance: number, phaseDeg: number, moon 
     async ([d, phase, useMoon]) => {
       const lab = window.__lab!;
       const s = lab.snapshot();
-      const root = s.bodies.find((b) => b.id === lab.defs.rootBodyId)!;
-      const other = s.bodies.find((b) => b.id !== root.id && b.id !== s.starId)!;
+      // BY ROLE: the Earth is the body of the launch sites, the other body the attractor that goes round it.
+      const root = s.bodies.find((b) => b.id === Object.values(lab.defs.sites)[0]!.bodyId)!;
+      const other = s.bodies.find((b) => lab.defs.bodies[b.id]?.parent === root.id && lab.defs.bodies[b.id]?.gravityRole === 'attractor')!;
       const body = useMoon ? other : root;
       const partner = useMoon ? root : other;
       const sun = body.sunDir;
@@ -122,8 +123,9 @@ async function measure(page: Page, at: Placement, moon = false): Promise<Flux> {
       }
       lab.setLoop(true);
       const s = lab.snapshot();
-      const root = s.bodies.find((b) => b.id === lab.defs.rootBodyId)!;
-      const body = useMoon ? s.bodies.find((b) => b.id !== root.id && b.id !== s.starId)! : root;
+      // BY ROLE: the Earth is the body of the launch sites, the Moon the attractor that goes round it.
+      const root = s.bodies.find((b) => b.id === Object.values(lab.defs.sites)[0]!.bodyId)!;
+      const body = useMoon ? s.bodies.find((b) => lab.defs.bodies[b.id]?.parent === root.id && lab.defs.bodies[b.id]?.gravityRole === 'attractor')! : root;
       const def = lab.defs.bodies[body.id]!;
       const em = lab.defs.bodies[s.starId]!.emission!;
       const cam = lab.cameraState().positionRoot;
@@ -149,7 +151,7 @@ for (const phase of [50, 125]) {
     await assertDiscreteGpu(page);
     await waitIdle(page, 4, 300_000);
     await page.evaluate(() => window.__lab!.setPaused(true));
-    const radius = await page.evaluate(() => window.__lab!.defs.bodies[window.__lab!.defs.rootBodyId]!.radius);
+    const radius = await page.evaluate(() => window.__lab!.defs.bodies[Object.values(window.__lab!.defs.sites)[0]!.bodyId]!.radius); // the Earth by role
     const steps = 30;
     const diameters = Array.from({ length: steps }, (_, k) => 40 * (0.5 / 40) ** (k / (steps - 1)));
     const rows: { px: number; f: Flux }[] = [];
@@ -254,7 +256,7 @@ test('crescent Earth: a point far beyond the Moon, a sliver from a few pixels up
   await assertDiscreteGpu(page);
   await waitIdle(page, 4, 300_000);
   await page.evaluate(() => window.__lab!.setPaused(true));
-  const radius = await page.evaluate(() => window.__lab!.defs.bodies[window.__lab!.defs.rootBodyId]!.radius);
+  const radius = await page.evaluate(() => window.__lab!.defs.bodies[Object.values(window.__lab!.defs.sites)[0]!.bodyId]!.radius); // the Earth by role
   // Crescent: phase angle 125 deg, from half a pixel to 40 px (the geometry alone from 32 px). The exposure is the
   // automatic one of the largest tile, opened up by the fall of the flux with distance, so every tile shows the
   // body at the same brightness and only its shape changes.
@@ -304,7 +306,9 @@ test('crescent Moon (regolith, the tile set\'s albedo map): the far image has th
   const radius = await page.evaluate(() => {
     const lab = window.__lab!;
     const s = lab.snapshot();
-    return lab.defs.bodies[s.bodies.find((b) => b.id !== lab.defs.rootBodyId && b.id !== s.starId)!.id]!.radius;
+    // (The Moon BY ROLE: the attractor that goes round the body of the launch sites.)
+    const home = Object.values(lab.defs.sites)[0]!.bodyId;
+    return lab.defs.bodies[s.bodies.find((b) => lab.defs.bodies[b.id]?.parent === home && lab.defs.bodies[b.id]?.gravityRole === 'attractor')!.id]!.radius;
   });
   const results: Record<number, { px: number; f: Flux }[]> = {};
   for (const phase of [30, 90, 125]) {

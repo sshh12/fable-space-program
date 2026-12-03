@@ -62,7 +62,7 @@ test('a sunlit object covering 3 % of a black frame exposes within 0.5 EV of sun
   await page.evaluate(() => {
     window.__rc!.setSunOverride({
       dirRoot: (s) => {
-        const root = s.bodies.find((b) => b.id === window.__lab!.defs.rootBodyId)!.rRoot;
+        const root = s.bodies.find((b) => b.id === Object.values(window.__lab!.defs.sites)[0]!.bodyId)!.rRoot; // the Earth by role: the body of the launch sites
         const v = s.vessels.find((x) => x.id === s.activeVesselId)!.rRoot;
         const d = { x: root.x - v.x, y: root.y - v.y, z: root.z - v.z };
         const l = Math.hypot(d.x, d.y, d.z);
@@ -94,7 +94,7 @@ test('a sunlit object covering 3 % of a black frame exposes within 0.5 EV of sun
     const s = lab.snapshot();
     const v = s.vessels.find((x) => x.id === s.activeVesselId)!.rRoot;
     const sun = s.bodies.find((b) => b.id === s.starId)!.rRoot;
-    const root = s.bodies.find((b) => b.id === lab.defs.rootBodyId)!.rRoot;
+    const root = s.bodies.find((b) => b.id === Object.values(lab.defs.sites)[0]!.bodyId)!.rRoot; // the Earth by role: the body of the launch sites
     // Look along (vessel -> sun) x (vessel -> root): perpendicular to both the sun and the Earth.
     const a = { x: sun.x - v.x, y: sun.y - v.y, z: sun.z - v.z };
     const b = { x: root.x - v.x, y: root.y - v.y, z: root.z - v.z };

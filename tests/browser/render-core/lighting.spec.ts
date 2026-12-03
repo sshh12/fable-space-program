@@ -462,7 +462,7 @@ test('planetshine is gated by the baked occlusion: a surface that writes AO 0 re
       for (let i = 0; i < 25; i++) sum += 0.2126 * img.data[i * 4]! + 0.7152 * img.data[i * 4 + 1]! + 0.0722 * img.data[i * 4 + 2]!;
       return sum / 25;
     };
-    const earth = window.__rc!.directionAtSite(window.__lab!.defs.rootBodyId);
+    const earth = window.__rc!.directionAtSite(Object.values(window.__lab!.defs.sites)[0]!.bodyId); // the Earth by role: the body of the launch sites
     // The tops of the two boxes (z = 1).
     return { open: await lum([-12, -3, 1]), closed: await lum([-12, -5, 1]), earthElevation: earth.elDeg, exposure: window.__lab!.renderer.frameContext!.exposure };
   });
@@ -487,7 +487,7 @@ test('planetshine is hidden by the bodies in between: the Moon under a 200 km or
     await assertDiscreteGpu(page);
     await page.evaluate(() => {
       const lab = window.__lab!;
-      const root = lab.defs.rootBodyId;
+      const root = Object.values(lab.defs.sites)[0]!.bodyId; // the home body by role (the body of the launch sites), not the root of the body tree
       const moonId = Object.entries(lab.defs.bodies).find(([, b]) => b.parent === root && b.gravityRole === 'attractor')![0];
       const moon = window.__rc!.directionAtSite(moonId);
       window.__test!.setDeterministic(true);
@@ -499,7 +499,7 @@ test('planetshine is hidden by the bodies in between: the Moon under a 200 km or
     return page.evaluate(async () => {
       const lab = window.__lab!;
       await window.__test!.waitFrames(6);
-      const root = lab.defs.rootBodyId;
+      const root = Object.values(lab.defs.sites)[0]!.bodyId; // the home body by role (the body of the launch sites), not the root of the body tree
       const moonId = Object.entries(lab.defs.bodies).find(([, b]) => b.parent === root && b.gravityRole === 'attractor')![0];
       const f = lab.renderer.frameContext!;
       const [w, h] = f.renderSize;

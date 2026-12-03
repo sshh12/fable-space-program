@@ -59,7 +59,8 @@ test('a thin crescent Earth is exposed for its sunlit limb, not for the night si
   const info = await openIntegration(page, 'scene=translunar&hud=0');
   await page.evaluate(() => {
     const lab = window.__integration!;
-    lab.viewBodyAtPhase(lab.app.defs.rootBodyId, 160, 6e7);
+    // (The Earth BY ROLE: the body of the launch sites, not the root of the body tree.)
+    lab.viewBodyAtPhase(Object.values(lab.app.defs.sites)[0]!.bodyId, 160, 6e7);
   });
   const e = await exposure(page, 500);
   await save(page, 'exposure-crescent-earth');

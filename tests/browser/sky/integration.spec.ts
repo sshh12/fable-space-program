@@ -395,11 +395,13 @@ test('the Earth of the real renderers against the Lambert law its far image hand
       const r = await page.evaluate(
         async ([dPx, phase]) => {
           const lab = window.__lab!;
-          const earth = lab.defs.bodies[lab.defs.rootBodyId]!;
+          // (The Earth BY ROLE: the body of the launch sites, not the root of the body tree.)
+          const earthId = Object.values(lab.defs.sites)[0]!.bodyId;
+          const earth = lab.defs.bodies[earthId]!;
           const h0 = lab.renderer.frameContext!.renderSize[1];
           const pxAngle = (2 * Math.tan(lab.camera.settings.fovY / 2)) / h0;
           const distance = earth.radius / Math.sin((dPx! * pxAngle) / 2);
-          window.__integration!.viewBodyAtPhase(lab.defs.rootBodyId, phase!, distance);
+          window.__integration!.viewBodyAtPhase(earthId, phase!, distance);
           await window.__test!.waitFrames(40);
           const f = lab.renderer.frameContext!;
           const [w, h] = f.renderSize;
