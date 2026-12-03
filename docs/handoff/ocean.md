@@ -1702,3 +1702,73 @@ what a critic will see first in every near-surface frame, and they were not this
    radii); not changed, `swell.spec.ts` samples that zone.
 8. The mirror's lift is fitted for the sea of 7 m/s; on calmer unresolved slopes it turns the ray up too little
    between 1 and 8 degrees (under 0.7 sigma, a degree or two).
+
+## 18. Round of 2026-12-03 (the stall at the sea's first sight; the waiver's cure; one picture on every load; the slicks)
+
+Owned paths as before. New files: `src/render/ocean/pipelines.ts`, `src/render/ocean/shaders/cloudGridWgsl.ts`,
+`tests/unit/ocean/pipelines.test.ts`, `tests/browser/ocean/ahead.perf.spec.ts`. Batches: `out/scratch/ocean/r5/`
+(`batch.mjs <steps>`; a step `at=<sha>:<step>` runs a spec on pages of a named commit, from an export of it behind
+a page server of its own, for a before / after on one machine state). 17.10 item 0 is gone: since `1fac24b7` (the
+labs find their bodies by role) the ocean lab starts and the integration lab's splashdown is a sea again
+(`screens.spec.ts` midday and alt30k, `integrated.spec.ts`: 0.40 x / 0.08 x, the box test 1.318 against 1.5; looked at).
+
+### 18.1 Item 1 (request `app-integration-25`): no pipeline of the ocean is created in a frame - commit 3ae41f96
+
+**The fault.** In the app's menu the first craft on its pad stood for ONE FRAME OF 8.6 TO 10.4 s with no script in
+it: `ocean.fieldBake`, `ocean.fieldMip` and `ocean.reactive` were `fullscreenPipeline`s that nobody had asked for
+before their first use, and `ocean.surface`, although `init` forced it, was stale by then: `brdf_water` and
+`ocean_water_forward` were registered for no body in `init` and AGAIN for the first frame's body list, so the
+pipeline of `init` was thrown away and built again where the near field was first drawn - each with the
+synchronous `createRenderPipeline`, which the GPU process compiles on its main thread with every frame behind it.
+(The same second registration rebuilt the core's lighting pipeline in the first frame, and would have rebuilt
+both again whenever the focus system put the Earth at another place of `frame.bodies` or left it out.)
+
+**The cure** (`pipelines.ts`, `OceanPipelines`; `oceanFeature.ts`, `fft.ts`, `foamMap.ts`, `vessels.ts`).
+- EVERY pipeline of the package is added to one set in `init` (`pipes.add(build)`: `ocean.fieldBake`, `.fieldMip`,
+  `.surface`, `.reactive`, `.readback`, `.depthRead`, `.fft.spectrum / .rows / .columns / .mip`, `.foamMap`, `.wake`,
+  and `.cloudGrid` of 18.2), and the set is handed to `shaders.warm` at the end of `init`: created with
+  `create...PipelineAsync` on the browser's worker threads, NOT awaited in `init` (the other features start
+  beside it); `renderer.warm()` and the boot's status line (`pendingCompilations()`) wait for it.
+- A frame asks `pipes.ready()` before it uses any of them (`prepare`). True: every pipeline is built from the
+  chunks as they are now and `get()` creates nothing. False (the creation ahead is not done; or a chunk one of
+  them includes was replaced since: another feature's `init`, a quality level, a body list with another ocean):
+  THE FRAME DRAWS THE FAR FORM - the near field is published inactive exactly like a forced one
+  (`forceNearFieldOff`), the terrain keeps its sea-level sheet, the deferred lighting shades it with `brdf_water`,
+  nothing of the ocean is drawn or computed; the missing pipelines are created ahead again (asynchronously), and
+  `isIdle()` is false until they exist, so a frame-exact capture waits. The first frame with the pipelines is the
+  first frame of a near field like any descent's (`wasNear` false: a new FFT and foam history, the field baked in
+  that frame).
+- `Tracked` does not say whether its value is current, and `get()` would build on the spot. The set keeps the
+  library's own record beside each item: the chunks every run of a build included with their versions at that run
+  (each module of a build is made through the set's `module`, which notes them from `shaders.expand`), adopted as
+  the built value's record whenever the item's `generation` has moved. So `ready()` is exact - a chunk of no
+  pipeline of the ocean's leaves it true - and no `get()` of a frame builds.
+- THE CHUNK IS THE LIBRARY'S, NOT THE FRAME'S: with ONE ocean in the library (the Earth's, of the 32 bodies) every
+  place of the frame's body list gets that ocean's constants (`registerBrdf`), so `brdf_water` is registered once,
+  in `init`, and never again; with several oceans the constants go by the frame's list as before and a new list's
+  pipelines are created ahead while the far form is drawn (the core's lighting pipeline is then still rebuilt by
+  the core where the list changes: not this package's to cure, and not reached by today's library).
+- Debug hooks that replace the chunk (`setDirectSpecular`, `setCloudMirror`, `setFieldMeander`, `setForwardProbe`)
+  build on the spot, between frames (`pipes.buildNow()`), as their callers measure the next frame.
+  `?warm=0` (the core's switch) makes the whole set with the synchronous calls inside `init`.
+
+**The proof** (`tests/browser/ocean/ahead.perf.spec.ts`, perf project, 1280 x 720, the harness clock nominal): a
+page settles at 400 km over the open sea and CUTS to 2 m; every `createShaderModule` and
+`create*Pipeline[Async]` of the page is kept with its label, its time and whether it ran inside a frame callback,
+and every display interval from the cut on (three seconds of the low sea). Batch 1 (`r5/batch1.log`):
+
+| Pages of | Page | Created after the page settled | Longest display interval from the cut on |
+|---|---|---|---|
+| 7cc83ccc (before) | the ocean lab | `ShaderModule` and `RenderPipeline` of `ocean.fieldBake`, `.fieldMip`, `.surface`, `.reactive`: eight, IN A FRAME | 6,284 ms |
+| 7cc83ccc (before) | the integration lab (every package) | the same eight, IN A FRAME | 5,817 ms (and one of 450 ms) |
+| 3ae41f96 | the ocean lab | NOTHING | 16.8 ms (180 intervals, median 16.67, none of 33) |
+| 3ae41f96 | the integration lab (every package) | NOTHING | 16.9 ms (181 intervals, median 16.67, none of 33) |
+
+On 3ae41f96 each of the twelve pipelines is first created with the asynchronous call (the ocean lab: 1.0 s after
+navigation, done 5.7 s later; the integration lab: at 8.2 s, done at 14.6 s, under the loading screen) and its
+synchronous call afterwards is answered from the device's cache; none of either is inside a frame callback. The
+spec fails on: a pipeline of the ocean without an asynchronous creation before its synchronous one, anything of
+the ocean's created in a frame or after the page settled, an interval of 33 ms or more, a near field that is not
+active and drawn after the cut. Unit: `tests/unit/ocean/pipelines.test.ts` (5: created ahead on the first
+`ready()`; a chunk of one pipeline replaced, of none; a chunk replaced while the creation runs; a build on the
+spot meanwhile; a build that throws). The app's builder re-flies its menu test (the request file names the commit).
