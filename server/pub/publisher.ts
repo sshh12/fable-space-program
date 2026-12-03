@@ -282,7 +282,15 @@ export class Publisher {
 
   /** A request for one of the publisher's routes; null for a path that is not one of them. */
   async handle(req: PubRequest): Promise<PubResponse | null> {
-    const census = req.path.startsWith('/census/') ? decodeURIComponent(req.path.slice('/census/'.length)) : null;
+    let census: string | null = null;
+    if (req.path.startsWith('/census/')) {
+      try {
+        census = decodeURIComponent(req.path.slice('/census/'.length));
+      } catch {
+        // (A path that is no URL encoding names no sphere: not one of the publisher's routes.)
+        census = '';
+      }
+    }
     const route = req.path === '/live.json' ? 'live' : req.path === '/status.json' ? 'status' : census !== null && census !== '' && !census.includes('/') ? 'census' : null;
     if (route === null) return null;
     if (req.method === 'OPTIONS') return { status: 204, headers: PREFLIGHT, body: new Uint8Array(0) };

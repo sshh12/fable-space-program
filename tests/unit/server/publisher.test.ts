@@ -114,6 +114,8 @@ describe('the publisher: the documents, the request budget, the byte budget', ()
     expect(decodeDocument(delta.body)).toMatchObject({ ok: true, document: { type: 'censusDelta', baseSeq: 3, removed: ['v-1'], pollAfterS: 4 } });
     expect((await r.get('/census/nowhere'))!.status).toBe(404);
     expect(await r.get('/elsewhere')).toBeNull();
+    expect(await r.get('/census/%E0%A4%A')).toBeNull();
+    expect(await r.get('/census/a/b')).toBeNull();
     const pre = (await r.get('/live.json', { method: 'OPTIONS' }))!;
     expect(pre.status).toBe(204);
     expect(pre.headers['Access-Control-Allow-Headers']).toBe('authorization, content-type');
