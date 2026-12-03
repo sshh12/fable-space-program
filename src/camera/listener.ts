@@ -13,6 +13,15 @@ import { bodyById, vesselComRoot, viewForward, viewUp } from './cameraMath';
 
 /** Vessels closer than this to a surface are LOD observers (terrain under the gear at full detail). */
 export const OBSERVER_SURFACE_DISTANCE = 2000;
+/**
+ * A vessel that the viewer neither sits in nor follows is an observer only while the camera is within this
+ * distance of it, m. The ground under a craft is held at full depth for the craft the view is ABOUT (a round
+ * trip through the map shows it as it was left); a craft left behind - a descent stage on the Moon under a
+ * camera in a 100 km orbit - held 1,280 of 1,280 tile layers at level 18 for the rest of the flight and the
+ * coasts above it never came to rest (terrain-render's flight spec, 2026-12-03). A view that turns to such a
+ * craft streams its ground as any new view does.
+ */
+export const OBSERVER_CAMERA_RANGE = 20_000;
 /** Margin around a vessel's footprint within which the ground counts as under it, m. */
 export const OBSERVER_FOOTPRINT_MARGIN = 2;
 
@@ -103,15 +112,17 @@ export function buildAudioListener(defs: DefLibrary, s: SimSnapshot, camera: Cam
 }
 
 /**
- * The camera plus every vessel within OBSERVER_SURFACE_DISTANCE of a surface (as `vesselGroundObserver`). The
- * active vessel uses its radar altitude; other vessels the TerrainProvider when given, else their height
- * above the body's datum sphere.
+ * The camera plus every vessel within OBSERVER_SURFACE_DISTANCE of a surface (as `vesselGroundObserver`) that
+ * the view is about (the craft the viewer sits in, the craft it follows) or that the camera is within
+ * OBSERVER_CAMERA_RANGE of. The active vessel uses its radar altitude; other vessels the TerrainProvider when
+ * given, else their height above the body's datum sphere.
  */
 export function buildLodObservers(defs: DefLibrary, s: SimSnapshot, camera: CameraState, terrain?: TerrainProvider): LodObserver[] {
   const out: LodObserver[] = [{ positionRoot: v3.clone(camera.positionRoot), radiusBias: 0 }];
   for (const v of s.vessels) {
     const body = defs.bodies[v.bodyId];
     if (!body) continue;
+    if (v.id !== s.activeVesselId && v.id !== s.followedVesselId && v3.dist(vesselComRoot(v), camera.positionRoot) > OBSERVER_CAMERA_RANGE) continue;
     let height: number;
     // (The radar altitude is a read-out of the craft the viewer is SEATED in; a vessel that is only followed states none.)
     if (v.id === s.activeVesselId) height = s.readouts.altitudeRadar;

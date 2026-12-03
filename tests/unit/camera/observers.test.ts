@@ -3,7 +3,7 @@
  * ground and the radius of its footprint, from the envelope cylinders of its parts in their attitude.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildLodObservers, OBSERVER_FOOTPRINT_MARGIN, vesselComRoot, vesselGroundObserver } from '@/camera';
+import { buildLodObservers, OBSERVER_CAMERA_RANGE, OBSERVER_FOOTPRINT_MARGIN, vesselComRoot, vesselGroundObserver } from '@/camera';
 import type { DefLibrary, PartDef } from '@/core/contracts/defs';
 import type { CameraState } from '@/core/contracts/render';
 import type { PartSnapshot, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
@@ -84,6 +84,25 @@ describe('vessel ground observer', () => {
     // Above 2 km the vessel is not an observer.
     const high: SimSnapshot = { ...s, readouts: { ...s.readouts, altitudeRadar: 2500 } };
     expect(buildLodObservers(defs, high, camera).length).toBe(1);
+  });
+
+  it('a craft left behind is no observer for a far camera; the craft the view is about is one at any distance', () => {
+    // (terrain-render's flight spec, 2026-12-03: a descent stage on the Moon under a camera in a 100 km orbit held
+    // every tile layer for the rest of the flight.)
+    const v = stack();
+    const up = v3.normalize(v.r);
+    const far = { positionRoot: v3.addScaled(v.rRoot, up, OBSERVER_CAMERA_RANGE + 5_000), kind: 'external' } as unknown as CameraState;
+    const near = { positionRoot: v3.addScaled(v.rRoot, up, OBSERVER_CAMERA_RANGE - 5_000), kind: 'external' } as unknown as CameraState;
+    const onGround = { ...base.readouts, altitudeRadar: 0 };
+    // Neither seated in nor followed (the viewer flies another craft, which is not in this snapshot's list).
+    const leftBehind: SimSnapshot = { ...base, vessels: [v], activeVesselId: 'another', followedVesselId: 'another', readouts: onGround };
+    expect(buildLodObservers(defs, leftBehind, far).length).toBe(1);
+    expect(buildLodObservers(defs, leftBehind, near).length).toBe(2);
+    // The craft the viewer sits in, and the craft the view follows without a seat (a detached viewer): observers under a far camera (the map).
+    const seated: SimSnapshot = { ...base, vessels: [v], activeVesselId: v.id, followedVesselId: v.id, readouts: onGround };
+    expect(buildLodObservers(defs, seated, far).length).toBe(2);
+    const followed: SimSnapshot = { ...base, vessels: [v], activeVesselId: null, followedVesselId: v.id, readouts: onGround };
+    expect(buildLodObservers(defs, followed, far).length).toBe(2);
   });
 
   it('a vessel that is not the active one over a body the height authority does not hold: no height is asked for, the decision is taken against the top of the range', () => {
