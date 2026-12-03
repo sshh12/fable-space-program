@@ -112,6 +112,20 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03, BUILDER 6 AT ITS STOP (the last commit of `git log --oneline -- docs/handoff/server-persistence.md`
+  says whether this is its stop; 5.6's last paragraph says what of the kill ranges was flown). THE WIRE IS
+  PROTOCOL 8, unchanged. THE API AND THE ONE PUBLISHER FOR STAGE 0 ARE BUILT AND FLOWN ON THE HOST STACK
+  (fb05cd83, 1fe2aa5a, c043c9f1; section 0's first paragraph for the client, section 1 for the surface).
+  `npm run typecheck:paths -- server deploy tests/net/server tests/unit/server src/net tests/unit/net
+  src/core/contracts/net.ts` OK; `npx vitest run tools/dev/boundaries.test.ts tests/unit/net tests/unit/server`
+  23 files, 262 passed, 1 skipped, 2 RED IN `tests/unit/net/replica.test.ts` ON THE WORKING TREE (another
+  builder's uncommitted src/sim/island: 5.6); `check-stubs`, `check-secrets` OK. ON THE STACK, each in its own
+  run on server processes built from the commit named, ALL ON PROTOCOL 8: the store suite and the slice 14 of
+  14 (10:34Z, e83424d1), `five.test.ts` (10:38Z, 1d223ead: five under thrust 0.251 vCPU on a busy machine),
+  `idle.test.ts` (10:40Z, 7d9c400c), `pgrestart.test.ts` GREEN (11:21Z, 1fe2aa5a), `switch.test.ts` green
+  (11:21Z, 1fe2aa5a), `pub.test.ts` GREEN (11:22Z, c043c9f1). NOT RUN AGAIN after the last server commits:
+  the slice, `five.test.ts`, `idle.test.ts`, the mixes. Nothing is running unless 5.6's last paragraph says
+  a kill range is under way: no stack, no database, no container.
 - 2026-12-03 10:35Z, BUILDER 5 AT ITS STOP. NOTHING IS RUNNING: no stack, no database, no container; the
   architecture's mix is flown (09:58Z, f1d2cdbb, protocol 8: 5.5). The line below is the state of the tree.
 - 2026-12-03 09:30Z, BUILDER 5 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md`
@@ -729,7 +743,10 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 
 ## 4. Findings in other packages (requests)
 
-- BUILDER 6: NO REQUEST FILED. ANSWERED IN ITS FILE: `docs/requests/server-persistence-5.md` (universe F10's:
+- FILED BY BUILDER 6: `docs/requests/netcode-client-1.md` (to the client's builder, not blocking: the contract's
+  `LiveDocument` instead of its own, an `IdentityApi` over HTTP against the built routes, its harness's
+  three lines of server-persistence-5, and a question about the refused Hello).
+  ANSWERED IN ITS FILE: `docs/requests/server-persistence-5.md` (universe F10's:
   the acknowledgement's route and the input that is never applied; BUILT, its status line says how).
   OBSERVATIONS, NOT REQUESTS: (a) for netcode-client: the session layer's client half delivers NO message for
   a refused Hello (`ClientSession.refusal` holds it), so a `WireClient`-like harness that waits for a `refused`
@@ -1204,8 +1221,23 @@ PILOT UNDER THRUST on the same process through all of it; the run's one red line
 | The account's life | created 6 (one a callsign freed by a delete), recovered 1 on a new device key that then opened a session, 2 dead codes refused, renewed 1, renamed 1 (the second inside 30 days: 429 with its wait), deleted 1 (its key refused `auth` afterwards); a callsign in another case 409, a reserved one 400; 3 made by the operator's bulk route |
 
 THE SUITE'S RED LINE IN THAT RUN: it read `usage_hour` before the row that holds the spent bytes had been
-written (the hour's totals are written at most every thirty seconds); it waits for that row now. Flown again:
-the last table of this section.
+written (the hour's totals are written at most every thirty seconds); it waits for that row now. THE NEXT RUN
+(11:18Z, 1fe2aa5a) FOUND A REAL ONE: after a drain and a restart the month to date was 2.6 s SHORT of what
+the old process had counted (the totals left every thirty seconds only); they leave with the drain's last
+batch now (c043c9f1). Flown again, green: the table below.
+
+**THE SUITES FLOWN AGAIN ON BUILDER 6's LAST SERVER COMMITS:**
+
+| Suite | Run, commit | Result |
+|---|---|---|
+| `pub.test.ts` | 11:22Z, c043c9f1 | GREEN, every line of the table above again: the readers 140 a second at first and **45.2 settled** (peak 66), `pollAfterS` **10.5** (10 to 12), none refused, the estimate 474, 76 builds, 629 B a document; the burst 200 of 400 refused; the budget of 8 MB spent (8,001,158 B), 429 with 3,600 s, the pilot's token served; THE PILOT 28.4 frames a second before and **30.5 under the 500**, the longest time without a frame 78 ms before and **56 ms under load**. `usage_hour`: one row of the hour (153.8 s, 60.4 GB-seconds, 13.6 vCPU-seconds, bytes by route: documents 8,001,158, sockets 215,604, `documents.session` 11,868, api 1,337); AFTER A DRAIN AND A RESTART the new process read the row back (the month 155.0 s where the old one stood at 153.8), **THE SPENT BUDGET IS STILL SPENT** (an anonymous `live.json`: 429) |
+| `switch.test.ts` (`OPERATOR_SWITCH=off`, `ADMISSION_CAP=2`) | 11:21Z, 1fe2aa5a | GREEN: with the operator's token given, `POST /ops/accounts`, `POST /ops/admission` (to lift the cap, and to raise it) and `POST /ops/fault/exit` are each 403 "the operator switch is off", and the process stands (the same instance, active, the cap 2); two sessions stand, **the third account is refused `full`** with `retryAfterMs` 15,000; `status.json` says `online` 2 of `softCap` 2, `live.json`'s lobby `queued`. `ADMISSION_CAP=off` with the switch off refuses to start (unit) |
+| `pgrestart.test.ts` | 11:21Z, 1fe2aa5a | **GREEN ON PROTOCOL 8**: four restarts under one process, freezes 379, 2,340, 393 and 1,299 ms for restarts of 277, 2,005, 281 and 900 ms (**102 to 399 ms beyond the restart**; the row: at most 2 s), tokens 1 to 5, the kept batches written once, both claims answered ok once; BY SAMPLE NUMBER no lever sample silent, and at the two claims 4 and 5 samples TOLD DROPPED (queued when the pilot left its seat: request server-persistence-5 at work on the stack) |
+
+THE UNIT COMMAND at builder 6's stop: 23 files, 262 passed, 1 skipped, and 2 RED in
+`tests/unit/net/replica.test.ts` ON THE WORKING TREE (a break-up through the island: src/sim/island/island.ts,
+ops.ts and api.ts carry another builder's uncommitted edits at that minute; both cases were green in this
+package's run on fb05cd83, 263 passed, and nothing of src/net they use changed since).
 
 **WHAT THE READERS COST THE DAY'S BUDGET** (derived from the run's 629 B): a menu at 4 s is 21,600 polls and
 13.6 MB a day; five are 68 MB, a thirtieth of the 2 GB; the budget is spent by about 147 menus polling all
