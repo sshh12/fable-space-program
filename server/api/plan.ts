@@ -5,15 +5,22 @@
  * checked, its key, its computation, the answer's JSON), and what it answers is what the client's own in-process
  * handler answers for the same text, to the byte.
  *
- * WHERE THE FUNCTIONS COME FROM. They are pure and belong in src/sim/nav (the lead's decision on request
- * lead-17); today they stand in src/client/planning, which server/ may not import, and their move is request
- * netcode-client-4. Until it is in, no process makes a `PlanCache` and the route answers 404.
+ * WHERE THE FUNCTIONS COME FROM. They are pure and live in src/sim/nav (`planRequest.ts`, `planCompute.ts`: the
+ * lead's decision on request lead-17; moved there from src/client/planning by request netcode-client-4), which
+ * both the client's providers and this file import: `PLAN_FUNCTIONS` below is the six of them, and
+ * `createPlanCache` the cache over the body system of a definition library. THE CACHE RUNS ON A THREAD OF ITS OWN
+ * (`./planThread.ts`): a computation is the client's worker's work, and the process's main thread holds the
+ * gateway and the writer.
  *
  * THE SCOPE (`handle(body, scope)`): the key names REVISIONS and the states arrive in the request, so answers of
  * two callers that must not share them are kept apart by the scope the route passes (the caller's account).
  */
+import type { DefLibrary } from '@/core/contracts/defs';
+import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
+import { computePlan, requestProblem } from '@/sim/nav/planCompute';
+import { encodePlan, planKey, revivePlan, stillAnswers, type PlanRequest, type PlanResult } from '@/sim/nav/planRequest';
 
-/** The pure half, as src/sim/nav will export it (`planRequest.ts`, `planCompute.ts`). */
+/** The pure half, as src/sim/nav exports it (`planRequest.ts`, `planCompute.ts`). */
 export interface PlanFunctions<System, Request, Result> {
   /** The request from parsed JSON (numbers that JSON cannot carry are strings in it). */
   revive(parsed: unknown): Request;
@@ -88,4 +95,19 @@ export class PlanCache<System, Request, Result> {
   stats(): PlanCacheStats {
     return { ...this.counts, entries: this.kept.size };
   }
+}
+
+/** THE SIMULATION'S PLANNING FUNCTIONS, as the cache takes them: the same six the client's providers call. */
+export const PLAN_FUNCTIONS: PlanFunctions<BodySystem, PlanRequest, PlanResult> = {
+  revive: (parsed) => revivePlan<PlanRequest>(parsed),
+  problem: requestProblem,
+  key: planKey,
+  compute: computePlan,
+  stillAnswers,
+  encode: encodePlan,
+};
+
+/** The planning endpoint's cache over the bodies of a definition library (what `POST /api/plan` answers from). */
+export function createPlanCache(defs: Pick<DefLibrary, 'bodies' | 'rootBodyId'>, now: () => number, capacity?: number): PlanCache<BodySystem, PlanRequest, PlanResult> {
+  return new PlanCache(PLAN_FUNCTIONS, createBodySystem(defs as DefLibrary), now, capacity);
 }

@@ -31,6 +31,7 @@ import { DEFAULT_UNIVERSE_RULES, type StatusDocument, type UniverseRules } from 
 import { encodeDocument, WS_SERVER_OPTIONS } from '@/net';
 import { clientAddress } from '../address';
 import { Api } from '../api/api';
+import { PlanThread } from '../api/planThread';
 import { settingsFromEnv, type Env } from '../config';
 import { Lease } from '../db/lease';
 import { Db } from '../db/pool';
@@ -60,7 +61,7 @@ export interface RoleContextLike {
   egress: { record(route: string, bytes: number, address?: string): void };
   build: { buildId: string; commit: string | null };
   /** The entry's shared services: the pack list (10.4), where the process was configured with a bucket or a mirror. */
-  services?: { packList: { get(): Promise<unknown> } | null; planning?: { handle(body: string, scope: string): { status: number; body: string } | Promise<{ status: number; body: string }> } | null };
+  services?: { packList: { get(): Promise<unknown> } | null };
   http: {
     add(handler: (req: http.IncomingMessage, res: http.ServerResponse) => boolean | Promise<boolean>, options?: { metered?: (path: string) => boolean }): void;
     /** One handler for upgrade requests (a WebSocket) on a path of the process's one port. */
@@ -535,6 +536,8 @@ const gameRole = {
     };
     const publicState = (): StatusDocument['state'] => (state === 'active' ? 'open' : state === 'recovering' ? 'recovering' : 'maintenance');
     const liveSession = (token: string): boolean => gateway !== null && gateway.liveToken(token);
+    // (The planning endpoint's thread reads the definitions the isolate reads; nothing runs until a plan is asked.)
+    const planning = new PlanThread({ defsDir: settings.defsDir });
     const publisher = new Publisher({
       settings: settings.pub,
       now: () => Date.now(),
@@ -555,9 +558,9 @@ const gameRole = {
       sent: (bytes, address, anonymous) => sentOn(anonymous ? 'api' : 'api.session', bytes, address),
       // THE PACK LIST (10.4): the entry's service, answered at `<api>/packs.json` (server/api/api.ts).
       ...(ctx.services?.packList ? { packList: () => ctx.services!.packList!.get() } : {}),
-      // THE PLANNING ENDPOINT (6.3): the route is the API's; the handler is whoever may import the planning code
-      // (request lead-17: it lives in src/client today), handed over by its shape. Without one the route says so.
-      ...(ctx.services?.planning ? { plan: (body: string, scope: string) => ctx.services!.planning!.handle(body, scope) } : {}),
+      // THE PLANNING ENDPOINT (6.3): the route is the API's; its handler is the simulation's own planning functions
+      // behind a cache, on a thread of its own that the first request starts (../api/planThread.ts).
+      plan: (body: string, scope: string) => planning.handle(body, scope),
       accountOf: (token) => gateway?.accountOfToken(token) ?? null,
     });
     const budgetLines = (): BudgetLine[] => [
@@ -862,6 +865,8 @@ const gameRole = {
             mainThread: { totals: meter.totals(), lastMinute: meter.rate() },
             link: shard.stats,
             shard: metrics,
+            // THE PLANNING ENDPOINT's thread: started with its first request; its own time and the main thread's per request.
+            planning: { running: planning.running, ...planning.stats },
             memory: { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed, externalBytes: mem.external, arrayBuffersBytes: mem.arrayBuffers, billedBytes: usage.lastMemoryBytes, billedSource: usage.memorySource },
             cpu: process.cpuUsage(),
             islands,
@@ -1002,6 +1007,7 @@ const gameRole = {
         store.stop();
         await lease.release().catch((e: unknown) => log.warn('lease-release-failed', { error: (e as Error).message }));
         await shard.terminate();
+        await planning.stop();
         await new Promise<void>((resolve) => {
           for (const c of wss.clients) c.terminate();
           wss.close(() => (wsServer ? wsServer.close(() => resolve()) : resolve()));

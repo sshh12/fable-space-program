@@ -247,8 +247,25 @@ describe('the vertical slice: combined shape, host stack', () => {
       }
       return next >= reference.script.length || reference.script[next]!.offset > untilOffset;
     };
+    /**
+     * THE PLAYER IS ONE PUMP THAT NEVER PAUSES WHILE THE ISLAND FLIES (builder 10, from the flight of 2026-12-03
+     * 18:26Z on a8aaf385, whose record names it: sample 615, stamped T+45.033 s, was SENT TWO TICKS AFTER ITS
+     * STAMP). Until now `flyTo(offset)` played the entries stamped up to `offset` and nothing beyond: for the last
+     * `LEAD_TICKS` before T+45 s nothing was sent ahead, so when the clock reached T+45 s the island's lever queue
+     * was empty and the samples that followed left behind their stamps or a few ticks ahead of them (615: -2;
+     * the first after the pause for the acknowledgements, 617 or 619: +3, +2), each applied late with its
+     * `inputAck`, and the `late` in it, cut off by the drain. Every flight of this slice had that displaced
+     * lever at T+45.03 to T+45.2 s; two of six happened to fly whole. The pump plays whatever is due within the
+     * lead, every 4 ms, from the first entry to the end; `playing` is false only from the stop of the process
+     * until the restored island steps (nothing is played while an island stands).
+     */
+    let playing = true;
+    const pump = setInterval(() => {
+      if (playing) play(Number.MAX_SAFE_INTEGER);
+    }, 4);
+    pump.unref();
     const flyTo = async (offset: number, timeoutS: number): Promise<void> => {
-      await until(`the script played to T+${(offset / TICKS_PER_SECOND).toFixed(0)} s (at entry ${next} of ${reference.script.length})`, () => play(offset) && client.tickNow()! >= startTick + offset, timeoutS * 1000, 5);
+      await until(`the island's clock at T+${(offset / TICKS_PER_SECOND).toFixed(0)} s (the script at entry ${next} of ${reference.script.length})`, () => client.online && client.tickNow()! >= startTick + offset, timeoutS * 1000, 5);
     };
     const mine = (o: Ops): NonNullable<Ops['islands']>[number] => o.islands!.find((i) => i.members.includes(vesselId))!;
     /** The lever rows of the pilot's island in the store, from two seconds before `frozenTick` on: the journal row's own tick, the sample's stamp, and whether its levers are the script's entry of that stamp. */
@@ -291,16 +308,15 @@ describe('the vertical slice: combined shape, host stack', () => {
       // reaches the island after its stamp and is applied late; and the `inputAck` that would have said so was
       // in the batch the drain cut off (it is one of the samples the resume acknowledges alone). The whole flight
       // of 17:39Z had the same pause and its first sample three ticks ahead.
-      const keep = setInterval(() => void play(Number.MAX_SAFE_INTEGER), 4);
-      await allAcknowledged(`before the restart ${label}`).catch((e: unknown) => {
-        clearInterval(keep);
-        throw e;
-      });
+      // (The pump above is what plays on: through this wait, through the stop, until the process is gone.)
+      await allAcknowledged(`before the restart ${label}`);
       const before = await ops();
       const tStop = performance.now();
       // The client's network is down from here: it cannot resume before it is let.
       client.blocked = true;
-      const stopped = await control('stop', 'game').finally(() => clearInterval(keep));
+      const stopped = await control('stop', 'game').finally(() => {
+        playing = false;
+      });
       const inputsBefore = sentInputs;
       const drain = lastLogged('drain-frozen') as { freezeMs: number; flushMs: number; liveTick: number; islands: { id: string; tick: number; hash: string }[] };
       // THE DURABLE JOURNAL, READ WHILE THE PROCESS IS DOWN (builder 10, after the flight of 2026-12-03 18:14Z on
@@ -391,10 +407,13 @@ describe('the vertical slice: combined shape, host stack', () => {
     {
       const restoredTick = (report.restartInAscent as { islandTick: number }).islandTick;
       await until('the island stepping again', () => client.frameTick > restoredTick, 120_000, 2);
-      play(75 * TICKS_PER_SECOND);
+      playing = true;
+      play(Number.MAX_SAFE_INTEGER);
     }
     const stepping = await ops();
     await flyTo(75 * TICKS_PER_SECOND, 180);
+    // (The flight this slice asserts ends here: the pump stops, and what it sent ahead of T+75 s is acknowledged below.)
+    if (!ORBIT) playing = false;
     const flown = await ops();
     {
       // THE MAIN THREAD over the powered flight after the restart, one pilot: its utilisation and what of it the writer, the gateway and the link took.
@@ -476,6 +495,7 @@ describe('the vertical slice: combined shape, host stack', () => {
     fs.mkdirSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence'), { recursive: true });
     fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice.json'), `${JSON.stringify(report, null, 1)}\n`);
     console.log(JSON.stringify(report, null, 1));
+    clearInterval(pump);
     client.stop();
     expect(client.lateInputs, 'inputs applied later than their stamp').toBeLessThanOrEqual(ORBIT ? 60 : 30);
   }, 3_000_000);

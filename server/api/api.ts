@@ -45,9 +45,9 @@ export interface ApiDeps {
    * THE PLANNING ENDPOINT (6.3; `POST /api/plan`): the handler that answers a plan request's JSON text with a
    * status and a JSON text, the same pure functions as the client's providers, cached per vessel and target
    * revision and the call's arguments. `scope` separates callers that must not share answers (the states arrive
-   * in the request): the route passes the caller's ACCOUNT. The handler is given by its shape: the planning code
-   * lives where server/ may not import it today (request lead-17), so the role that has one hands it over, and a
-   * process without one answers 404 (a client moves to its next candidate, or plans in its own worker).
+   * in the request): the route passes the caller's ACCOUNT. The game role hands over its planning thread
+   * (`./planThread.ts`: the simulation's own functions of src/sim/nav behind `./plan.ts`'s cache); a process made
+   * without one answers 404 (a client moves to its next candidate, or plans in its own worker).
    */
   plan?: (body: string, scope: string) => { status: number; body: string } | Promise<{ status: number; body: string }>;
   /** The account of a live session's token (null: none): the planning route's scope. */
