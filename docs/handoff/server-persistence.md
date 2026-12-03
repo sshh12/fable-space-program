@@ -134,6 +134,10 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
      `liftoffTick: null`. A client treats `''` and `null` as "not said" (as today) and reads the values when
      they come: MET of a craft attached to in flight from `liftoffTick`, the one-key rejoin as
      `jumpToClock { clockId: toClockId }`. The commit that takes the `?` away changes no byte.
+     STATE: THE UNIVERSE STATES BOTH SINCE 810443a8 (F9: a server's `ships` and its rejoin offer carry them);
+     THE `?` IS STILL THERE, because `src/session/local.ts` and the fakes build a `ShipRecord` and a rejoin
+     offer without them (request universe-directory-16, its last section: the lead's to order). Note for MET:
+     the universe fills `liftoffTick` with the tick the PAD WAS CLEARED, not the release of the clamps.
   6. THE DOWNSTREAM BUDGET IS THE ACCOUNT'S (no wire change): a reconnect or a take-over continues the bucket,
      its burst allowance and its structure reserve where the account's last session left them.
 - **NEW SINCE BUILDER 3 (no wire change): A SPAWN OR AN ATTACH MAY BE ANSWERED LATER.** The ground under a site's
@@ -168,7 +172,8 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
   restart of the game process, inside the reconnect grace.
 - **ACKNOWLEDGEMENTS** arrive when the batch that holds the input's journal row is durable (up to 250 ms after it
   was applied, 15.1), in the client's own sample numbers; an input stamped beyond clock(up) + the round-trip
-  allowance is DROPPED WITHOUT A WORD (the gateway counts it: `/ops.json` `gateway.inputs.future`).
+  allowance is dropped AND SAID AT ONCE since protocol 7 (`inputDropped`, item 2 above; the gateway still
+  counts it: `/ops.json` `gateway.inputs.future`).
 - **AFTER A RESTART THE LIVE CLOCK STANDS FOR THE RESUME WINDOW (30 s)**, and since dc591b42 (F8,
   universe-directory-14) a flight in progress IS held for its pilot past the window, inside the reconnect grace
   (the unit case of this package is a plain test now; the stack slice still resumes inside the window).
@@ -209,6 +214,8 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
 | `server/roles/game.ts` | ROLES=game | default `RoleModule`-shaped `{ kind: 'service', start(ctx) }` |
 | `deploy/roles/types.ts`, `deploy/main.ts` (the lead's word, platform-delivery-2) | the upgrade hook | `HttpRouter.upgrade?(path, handler)`, `UpgradeHandler`, `class UpgradeTable { add(path, handler); dispatch(req, socket, head): boolean }` |
 | `src/net/session` (changed) | | `ServerSession.inputApplied(seq, tick): boolean`, `InputBuffer.applied(seq, tick): boolean`; `ClientSession.clock` null after every welcome until the first answered probe |
+| `src/net` (builder 4, PROTOCOL 7) | the step's new surface | `isControlFrame(m: Pick<IslandDeltaMessage, 'vessels'>): boolean`, `MAX_DROP_RANGES`; `ServerSession.inputRefused(seq): boolean`, `.resyncs` (by reason); `InputBuffer.refused(seq)`, `.noteDropped(seq, reason)`, `.spend(msg, 'noClock')`, `.takeDropped()`; `ClientSession.resync(island, epoch, tick, reason): boolean`; `InputWindow.dropped(m: InputDroppedMessage): InputSample[]`; `class BudgetAccount { tokens; last; bursts; bursting; structureDraws }`, `DownstreamBudget.adopt(account, nowMs)`; `AuthResult.budget?` / `ResumeResult.budget?: BudgetAccount`; `OfferInfo.island?`, `.frame?`, `.controlFrame?`; `BudgetStats.framesDropped`, `.framesPinned`; `awaited(codec, absent)` (src/net/codec/schema.ts: a member on the wire before its producers state it) |
+| `server/` (builder 4) | what protocol 7 and the measurements added | `FromShard { t: 'drop'; session; seq }` (a sample the universe did not take); `ShardMetrics.resyncs { done; stale }`, `.totals { busyMs; stepMs; tellMs; passes }` (the isolate's time since its start: two readings give any window exactly); `Gateway.bytesByClass`, `.bucketsKept`; `GatewayInputs.refusedTold`, `.resyncs` |
 
 Settings (`server/config.ts`): `DATABASE_URL`, `LOBBY_EPOCH_TICK` (needed, no default: a role that would guess
 refuses to start); `GATE_PORT` (ONLY AS AN EXPLICIT SETTING: a second listener for the gateway beside the
@@ -254,7 +261,15 @@ STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh --rules=default
 STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/five.test.ts   # 2 minutes
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_IDLE_RELEASE_S=20 npm run stack -- --fresh -- npx vitest run tests/net/server/idle.test.ts   # 5 minutes; IDLE_SPELL_S=600 for the ten-minute spell (15 minutes)
 node tools/dev/check-stubs.mjs; node tools/dev/check-secrets.mjs
+# BUILDER 4's stack suites (each in its own run; a run prints the commit its server processes are):
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 KILL_FROM=36 KILL_TO=54 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/kill.test.ts   # 18 kill points, 14 minutes; the summary is out/scratch/server-persistence/kill-36-54.json; KILL_SEEDS=0,17 flies single points again; start a range at a seed that is 0 or 1 mod 3 (its first point is the one that stays away 45 s, and a claim point does not hold an island)
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/mix.test.ts   # the normal mix, 30 minutes (MIX_MINUTES); out/scratch/server-persistence/mix.json. NOTHING ELSE HEAVY BESIDE IT: it is a CPU measurement
+npx tsx tests/unit/net/transcripts/record.ts   # after a protocol step on purpose: records the nine transcripts again (it checks every stated outcome first)
 ```
+
+The stack suites play a KEPT ascent script (`out/scratch/server-persistence/script-cache.json`, written by the
+first run that records one): the reference flight runs on the working tree's src/session, which another
+builder may have half edited at that minute; `SCRIPT_CACHE=0` records anew.
 
 A stack run prints first what its server processes are: `SERVER PROCESSES: the bundle and the definitions of
 commit <sha> ...` and `NOT SERVED (uncommitted, n): ...`. COMMIT BEFORE A STACK RUN: what is not committed is
@@ -340,18 +355,55 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
     session's key and delta are its own today (`HostMessages.key(accountId)`: the own slot); encoding once
     pays when several sessions watch one island, which nothing measured yet.
 
+16. **PROTOCOL 7 AS DECIDED BY BUILDER 4** (section 0 has the shapes). Where it departs from what was asked:
+    (a) `resync` has NO RULE FIELD OF ITS OWN: it is counted in the seat window (`limits.seatRequestsPerSecond`),
+    because a rate limit must be a `UniverseRules` field and the answer costs what an attach's does; (b) the
+    dropped sample is told by A MESSAGE OF ITS OWN (`inputDropped`), not by a member of `inputAck`: no ack
+    changes by a byte and nobody who builds an `InputAckMessage` had to change; it also names what the
+    UNIVERSE did not take (`refused`), which was as silent; (c) THE `ops` MEMBER ON KEYS AND DELTAS WAS NOT
+    MADE: the gateway's two queues keep the order instead (`DownstreamBudget.framesBefore`, the `Sender`'s
+    rule for an island frame behind a reliable record), which is what the client's rule rested on; (d) a
+    control frame travels in the operations' lane WITHOUT the structure reserve of the burst (a stream of lever
+    samples must not spend what a break-up needs); (e) `toClockId` and `liftoffTick` are on the wire in their
+    final form and OPTIONAL IN THE TYPE (`awaited(...)` in the codec) until every producer states them: the
+    universe's two are in (F9, 810443a8), `src/session/local.ts` and the fakes are not (request
+    universe-directory-16, its last section: the lead's).
+17. **THE DOWNSTREAM BUDGET IS THE ACCOUNT'S** (the brief's lead note 2): `BudgetAccount` holds the bucket, the
+    burst intervals and the draws on the structure reserve; the gateway keeps one per account
+    (`Gateway.bucketOf`, forgotten a burst window after the account's last use with no socket) and every
+    session adopts it at its welcome, after bringing it to now at the SUSTAINED rate (time away is no burst).
+    The floor credits and the delta schedules stay the socket's (they are permissions inside the same bucket).
+    NOT the account's: the 256 kB an `islandEnter` is free of (a reconnect's island is free again: 7, limits).
+18. **AFTER AN `islandEnter` THE NEXT FRAME IS A KEY** (`ShardCore.tell`): the shard forgets the session's key
+    when the take holds an enter. Found by the shard's own protocol-7 case (a resync was followed by deltas
+    against the key of the replica it replaced).
+19. **WHAT A KILL POINT IS ON THE HOST STACK** (tests/net/server/kill.test.ts; its header is the definition):
+    the ascent of the script, a RESERVATION = a spawn of a new account in flight when the process dies, a CLAIM
+    COMMIT = the attach of a pilot who left its seat IN FLIGHT (a craft on its pad does not stay without its
+    pilot: 9.4, so a pad cannot host it). "At most 250 ms re-run" is measured as the ticks between the last
+    frame the client was sent and the restored tick, with 50 ms of slack for the commit under way. Hashes are
+    compared from the moment the restart has told the island its pilot is away, and not across the resume
+    window's end (the universe tells the island both: its hash changes, its tick stands).
+20. **THE NORMAL MIX AS FLOWN** (tests/net/server/mix.test.ts; the lead's decision 2): ARCHITECTURE 28.6 gives
+    the number ("integrated objects per connected bot ... 0.75 for the normal mix") and no composition; the
+    composition is the lead's (two under thrust, two coasting integrated, one parked, rotating). A wire-level
+    client cannot circularise or warp, so nobody is on rails at warp: the parked fifth stands for it.
+
 ## 4. Findings in other packages (requests)
 
-- NO REQUEST WAS FILED BY BUILDER 3. Two things for the lead to decide whether they are requests (each needs
-  another package's code; neither blocks): (a) to src/terrain's owner: a call that drops every tile that is
-  only evictable (`trim()`), so that a rest need not release and reload the launch bodies (0.5 s, and it would
-  let a busy shard give back the discs of vessels that left: today the store fills to its cap over a long
-  flight, 235 of 256 MiB at the end of the mission); (b) to island-core: a home body that carries no site held
-  by whoever needs it (as an away body is), which is the only way the Moon's 65.4 MiB leave a busy shard
-  (3.12). (b) changes no height but changes which states wait for a load: the golden flight is the judge.
-- OPEN, ADDRESSED TO THIS PACKAGE, NOT BUILT: `docs/requests/server-persistence-2.md` (F8: the control frame's
-  delivery class) and `docs/requests/server-persistence-3.md` (netcode-client: the gateway says which samples
-  it dropped), both parts of protocol 7 with `server-persistence-1` (section 0).
+- FILED BY BUILDER 4: `docs/requests/universe-directory-16.md` (to the universe's builder: the two producers of
+  `toClockId` and `liftoffTick`; ANSWERED by F9 in 810443a8 for src/universe; its last section, the other
+  producers and the `?`, is the lead's) and `docs/requests/bodies-activation-4.md` (to the terrain's owner:
+  `trim(): number` on `TerrainProvider`, so that a rest need not release and reload the launch bodies and a
+  busy shard gives back the discs of vessels that left; NOT URGENT; the lead's named file,
+  `bodies-activation-3.md`, was taken). FOR THE LEAD, NOT A REQUEST: `liftoffTick` as the universe fills it is
+  the tick the PAD WAS CLEARED (31 s after the seat for the reference vehicle), not the release of the clamps
+  that `Readouts.met` counts from (said in universe-directory-16).
+- RESOLVED BY BUILDER 4 (commit 5260fb6e, each with its Resolution): `docs/requests/server-persistence-1.md`
+  (`resync`), `-2.md` (the control frame's delivery class), `-3.md` (the dropped sample told; the member list
+  of a frame answered by the gateway's order, without the member).
+- THE LEAD'S WORD ON BUILDER 3's (b): island-core does NOT hold a site-less home body on demand for now
+  (src/sim/island is signed; 65 MiB decide no floor): it is a known limit (7).
 - `docs/requests/universe-directory-14.md` (filed by builder 2): MENDED by dc591b42 (F8). The case of
   `tests/unit/server/shardCore.test.ts` is a plain test now (the `it.fails` marker is gone, f795c9d7).
 - `docs/requests/universe-directory-12.md`: item 1 IN (ce8fdc17: the `it.fails` marker and the rehearsal rule set
@@ -599,6 +651,23 @@ before (iii) to (v) because it needs no stack and decides the $50 floor; (iii), 
 ## 7. Known limits (beyond what is left)
 
 - One isolate; one terrain authority per isolate over plain files; the tile-store cap is the provider's cache size.
+- THE MOON'S PYRAMID (65.4 MiB) STAYS RESIDENT WHILE ANYTHING FLIES (the lead's NO of 2026-12-03 to a site-less
+  home body held on demand: src/sim/island is signed and 65 MiB decide no floor). The smallest resident set of
+  a busy shard is both home pyramids, 162.8 of the 256 MiB.
+- THE FREE BYTES OF AN `islandEnter` ARE PER ENTER, NOT PER ACCOUNT: the account's bucket, burst and structure
+  reserve survive a reconnect (3.17), the 256 kB an enter is free of do not; a client that reconnects in a
+  loop is sent its island free each time (bounded by the handshake: two round trips and a signature a time).
+- A `resync` shares the seat window (2 a second by default): a client that asks for its island twice a second
+  cannot spawn or attach in that second.
+- `inputDropped` names a sample of a pilot WITHOUT A SEAT too (reason `refused`): a client that keeps sending
+  levers after its craft is gone is told once per sample, up to its input rate.
+- The Chrome round trip of the wire (tests/browser/net) was NOT run on protocol 7 (no GPU class was taken by
+  this builder); the Node round-trip and fuzz suites cover the two new messages (they iterate `MESSAGE_SPECS`).
+- The kill points are flown with ONE pilot's island under thrust (and the pieces it shed); nothing kills the
+  process with several pilots' islands in the air, in a dock, or between two islands (no docking mechanics
+  over the wire; one craft per flight).
+- The stack suites replay a kept ascent script (2, the last paragraph): a change of the vehicle or of the
+  ascent pilot does not reach them until `SCRIPT_CACHE=0`.
 - A site's pads, once held, stay held until the shard rests (not released ten minutes after the site's last
   craft left); both sites of the library in use are 49.9 MiB.
 - The collision memo of a home body is 512 tiles on a shard: more than three touchdowns warming at once on one
@@ -610,11 +679,13 @@ before (iii) to (v) because it needs no stack and decides the $50 floor; (iii), 
   heartbeat while nothing flies and the shard is still awake; nothing while it rests.
 - `IDLE_LEVEL=light` is read and ignored (miss 3). The metrics of the shard are a sample a second.
 - The link's handle table is never renewed (4 million strings is its end; an isolate restart renews it).
-- `AccountLimits` are per account across sockets; the downstream budget is per socket (item 2 above).
+- `AccountLimits` and the downstream bucket are per account across sockets (3.17); neither is ever dropped for
+  an account that keeps a socket, and the limits' map is never pruned (the buckets' is).
 - The socket bytes are recorded on the egress meter's route `sockets` without a budget of their own.
 - Account creation's per-address limit is in memory (a restart forgets it).
-- A session whose input the directory refuses (`beyondClock`, `fenced`) or the gateway drops for its stamp is told
-  nothing; both are counted (`/ops.json`), the shard's refusals logged at most once a second.
+- (GONE WITH PROTOCOL 7: a sample the directory refuses or the gateway drops for its stamp is told at once,
+  `inputDropped`.) A COMMAND or a time request stamped beyond the window is still refused by its
+  `commandResult`, as before; the shard's refusals of inputs are counted and logged at most once a second.
 - `materialise` builds a craft only for a row the directory seated on a pad; a stored row no host holds is not
   loaded (the host holds every vessel it paces by value, and restores those itself).
 - The batches a shard makes after the freeze of a drain are dropped by the process (what the closing sockets
