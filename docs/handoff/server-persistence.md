@@ -219,7 +219,29 @@ request server-persistence-13 (not before contact-docking's builder 5 has commit
    throw where the host stands alone, the gateway needs ONE THING: `shipsOf`'s two figures a vessel from the
    worker (`crew`, `deltaVRemaining`), asked for as `shipFiguresOf(host, ids)` beside a `shipsOf(u, accountId,
    figures)`; `assemblyOf` is sent by no server today, the session support is the in-process session's.
-   NOTHING ELSE OF IT IS BUILT OR PREPARED.
+   NOTHING ELSE OF IT IS BUILT OR PREPARED. WHERE A SUCCESSOR BEGINS, FROM WHAT WAS READ (src/universe/messages.ts
+   at 42fd71f3, `StreamPlace`, `StreamTake`, `DocumentsTake`, `TakeJoin`; server/shard/core.ts): today ONE worker
+   isolate holds the directory (`Universe`), its host and `HostMessages`, and the main thread holds the gateway,
+   the writer and the API; the shard's `send` for a session (core.ts, the block around `this.feed.take`) calls,
+   in this order, `feed.take`, `feed.delta` or `feed.key`, `feed.near`, `feed.slow`, `feed.durable`,
+   `feed.relevant`, `feed.feedOf`, `shipsOf(host)`, and beside them the directory's own `clockMessageOf`,
+   `rulesOf`, `presenceOf`, `nameInfoOf`, `padsMessageOf`, `timeResultOf`, `CensusBook`. THE SPLIT: what reads
+   the host goes to the worker (`IslandStream`, whose methods are `take` for parts 0 to 2, `key`, `delta`,
+   `slow`, `near`, `durable`, `dropped`, `resync`, `entersOf` and the island's half of `feedOf`; beside it
+   `commandResultOf` of `host.input`'s answer, and `shipFiguresOf` when request -30 is in), what reads the
+   directory stays on the main thread (`DirectoryDocuments`: `take` for parts 1 and 3, `relevant`, the feed's
+   callsigns in its `feedOf`, `effect`; beside it the clocks, the rules, the names, the pads, the census and
+   the documents of the API and the publisher); a `StreamTake` is
+   plain data (`Placed[]` of wire messages with `{ pass, part, at }`) and travels over the link's container as
+   the session frames do; the main thread calls `documents.take(accountId, { pass, at })` with the take's own
+   two numbers and `TakeJoin.join` gives the bytes of today's order; `TakeJoin` keeps, per session, what the
+   island said after a decision that still waits for its batch, so it lives where the WRITER's durable number
+   is known: the main thread. THE DURABLE NUMBER ON SHARED MEMORY (`MirrorOptions.durable`): the writer's
+   `durableSeq` (server/db/store.ts) written into a `SharedArrayBuffer` after each commit and read by the
+   worker's mirror; the unit rig's store settles at once, so the rig's case needs a store that settles late to
+   mean anything. FIRST CASE TO WRITE, by the lead's order: the cores on two threads in the unit rig
+   (tests/unit/server/seam.test.ts has the worker threads and the comparison of ticks, hashes and batches
+   both ways: its sessions' bytes joined by `TakeJoin` against the one-isolate `ShardCore`'s, to the byte).
 5. **REVIEW 1's REST: NOT BEGUN** (8's cases B to F stand as the reviewer's scratch, out/scratch/review-server/
    cases/kills.test.ts with its lib.ts; 14, 15, 16 as section 6 has them).
 
