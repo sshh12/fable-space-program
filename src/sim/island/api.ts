@@ -743,6 +743,15 @@ export interface Island {
    */
   retiredIds(): readonly string[];
   /**
+   * THE HOST HANDS THE ISLAND RETIRED IDS IT CANNOT KNOW OF ITSELF: those of the island a member came from (a
+   * welded piece that changes islands takes none with it: without this, a part of it that roots a piece here is
+   * issued the id a weld ended there). The ids join `retiredIds`; one that is retired already changes nothing.
+   * IT IS STATE (the bytes, the hash, the shape): the host journals the call as it journals its `add`, and EVERY
+   * HOLDER OF THE ISLAND MUST BE GIVEN THE SAME IDS at the same tick - no operation carries them, so a replica is
+   * given the island anew (its bytes hold them) or the same call. Request universe-directory-32, item 3.
+   */
+  retire(vesselIds: readonly string[]): void;
+  /**
    * The environment of a member's READ-OUTS at the island's tick: the step's values (start-of-step values for the
    * next step), in an object of its own, with the altitude read-outs' surface a function of the member's state
    * (`IslandEnv.readout`: the stable surface above the radar altitude of the terrain regime, the step's surface

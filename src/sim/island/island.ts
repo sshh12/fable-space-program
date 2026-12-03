@@ -191,6 +191,8 @@ interface PreStep {
   id: string;
   hold: Vessel['hold'];
   surface: Vessel['surface'];
+  /** The part the helm is flown from, by its key, of a docked assembly somebody is seated in (an undock in the step: `reseat`); null otherwise. */
+  controlKey: string | null;
 }
 
 /** The order of `ThresholdOutcome` (an operation lists them in it). */
@@ -594,10 +596,14 @@ export class IslandImpl implements Island {
   }
 
   /** A vessel id is retired (a weld ended its craft; the decoder). */
-  retire(vesselId: string): void {
+  retireId(vesselId: string): void {
     if (this.retired.has(vesselId)) return;
     this.retired.add(vesselId);
     this.retiredSorted = null;
+  }
+
+  retire(vesselIds: readonly string[]): void {
+    for (const id of vesselIds) this.retireId(id);
   }
 
   /**
@@ -1977,7 +1983,8 @@ export class IslandImpl implements Island {
       this.leaveRails(rec);
       this.report.replan.push(v.id);
     }
-    return { env, must, parts: v.parts.length, crewAlive: v.crewAlive, id: v.id, hold: v.hold, surface: v.surface };
+    const controlKey = v.links.length > 0 && this.seats.size > 0 && v.helm.controlPart >= 0 && v.helm.controlPart < v.parts.length ? partKeyOf(v, v.helm.controlPart) : null;
+    return { env, must, parts: v.parts.length, crewAlive: v.crewAlive, id: v.id, hold: v.hold, surface: v.surface, controlKey };
   }
 
   /** A member's vessel id changed (a separation of an assembly renames its pieces): the order, the seat and the pair lists follow. */
@@ -2052,6 +2059,7 @@ export class IslandImpl implements Island {
     // (After the step's own operations: a joint a blast breaks on another member is an operation that follows the destroy that caused it.)
     if (res.events.length > 0) this.queueBlast(rec, res.events, res.spawned);
     const outcomes = this.recordOps && this.mode === 'authoritative' ? thresholdOutcomes(res.events, pre, v) : null;
+    let undocked: Rec[] | null = null;
     for (const s of res.spawned) {
       const child = this.adopt(s, rec);
       // A piece a collision made came into being when the step was over (`collide`): it IS at the new tick, and is
@@ -2060,7 +2068,11 @@ export class IslandImpl implements Island {
       else born.push(child);
       // What a threshold outcome brought into being is sent whole too: the replica's pieces come from a state held at its limits.
       if (outcomes && outcomes.length > 0 && !this.outcomes.has(child)) this.outcomes.set(child, []);
+      (undocked ??= []).push(child);
     }
+    // AN UNDOCK THE VESSEL'S OWN STEP MADE (a stage action on its craft's timer) is an undock like the command's: ONE
+    // RULE FOR EVERY UNDOCK, every pilot leaves in her own craft (`reseat`; the lead's word of 2026-12-03).
+    if (undocked !== null && this.seats.size > 0 && res.events.some((e) => e.type === 'undocked')) this.reseat(rec, undocked, pre.controlKey);
     if (outcomes && outcomes.length > 0) {
       // Folded into the one operation of the control tick: every kind once, in the order of `ThresholdOutcome`.
       const had = this.outcomes.get(rec);
@@ -3488,11 +3500,16 @@ export class IslandImpl implements Island {
       case 'abort': {
         const env = this.envAt(rec, ut);
         const idBefore = v.id;
+        // (The part the helm is flown from, should the stage undock: `reseat`.)
+        const controlKey = v.links.length > 0 && this.seats.size > 0 && v.helm.controlPart >= 0 && v.helm.controlPart < v.parts.length ? partKeyOf(v, v.helm.controlPart) : null;
         const res = c.kind === 'stage' ? fireNextStage(v, env) : abortVessel(v, env);
         if (!res.ok) return res.reason ?? (c.kind === 'stage' ? 'Staging refused' : 'Abort refused');
-        if (v.id !== idBefore) this.renamed(rec, idBefore);
+        // The ids of what the command brought into being are the island's to issue (and the member's own, when it is one craft now).
+        this.issue(rec, idBefore, res.spawned, res.events, undefined);
         for (const ev of res.events) this.report.events.push(ev);
-        for (const s of res.spawned) this.adopt(s, rec);
+        const pieces = res.spawned.map((s) => this.adopt(s, rec));
+        // A stage action that undocks is an undock like the command's: every pilot leaves in her own craft.
+        if (pieces.length > 0 && this.seats.size > 0 && res.events.some((e) => e.type === 'undocked')) this.reseat(rec, pieces, controlKey);
         this.afterStructureChange(rec);
         // A stage action that undocks: the two ports cool down against each other like any undock's.
         for (const ev of res.events) if (ev.type === 'undocked') afterUndocked(this, ev.partId, ev.otherPartId);
@@ -3705,7 +3722,7 @@ export class IslandImpl implements Island {
     welded: (): void => {
       const e = this.endedByOp;
       this.endedByOp = null;
-      if (e !== null && e.tick === this.tick) this.retire(e.vesselId);
+      if (e !== null && e.tick === this.tick) this.retireId(e.vesselId);
     },
     forget: (): void => {
       this.endedByOp = null;

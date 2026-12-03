@@ -674,7 +674,7 @@ export function decodeIslandInto(make: (init: IslandInit) => IslandImpl, deps: I
       }
       island.seats.set(accountId, seat);
     }
-    if (o.version >= 2) for (let n = r.uint(); n > 0; n--) island.retire(rStr(r));
+    if (o.version >= 2) for (let n = r.uint(); n > 0; n--) island.retireId(rStr(r));
     for (let n = r.uint(); n > 0; n--) island.queue.push(rInput(r, o.version));
     if (r.left !== 0) throw new IslandOpError('format', `the body has ${r.left} bytes this version does not read`);
     if (o.names) {

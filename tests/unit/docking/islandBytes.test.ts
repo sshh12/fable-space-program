@@ -19,12 +19,12 @@ import { v3 } from '@/core/math/vec3';
 import { createIsland, decodeIsland, IslandOpError, type AdvanceReport, type AppliedOp, type Island, type IslandDeps, type IslandInput, type IslandOp, type MergedFragment } from '@/sim/island';
 import { encodeIsland, ISLAND_CODEC_VERSION } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
-import { defaultControlPart, vesselClearance, type Vessel } from '@/sim/vessel';
+import { cloneVessel, defaultControlPart, vesselClearance, type Vessel } from '@/sim/vessel';
 import { partKeyOf } from '@/sim/vessel/ids';
 import { controls, input, islandAt, loadLibrary, orbiter, PILOT, replicaAgrees, setup, stepBoth, TICK0, type Setup } from '../sim-island/helpers';
 import { ringProof } from '../sim-island/stateRing';
 import { arm, meet, middle } from './dockScenes';
-import { craft, FERRY, lowOrbit } from './scenes';
+import { craft, FERRY, IN_ORBIT, lowOrbit } from './scenes';
 import { debrisOf, EARTH_MU, LEO, shedPieces, wreckRules } from './wreckScenes';
 
 const OTHER = 'pilot-b';
@@ -54,11 +54,11 @@ const serving = (island: Island): Island => {
  * Two ferries of one mass at each other's ports, in the middle of the capture envelope: `a-ferry` is the dock's
  * base (the lower id), `b-ferry` is absorbed. `b-ferry` is flown by OTHER; `a-ferry` by PILOT, or by nobody.
  */
-function ferries(basePiloted: boolean): Island {
-  const orbit = lowOrbit(s.defs, 'earth', 400e3);
-  const island = islandAt(s, 'earth');
-  const a = craft(s.defs, FERRY, 'a-ferry', orbit, v3.zero());
-  const b = craft(s.defs, FERRY, 'b-ferry', orbit, { x: 0, y: 0, z: 40 });
+function ferries(basePiloted: boolean, on: Setup = s): Island {
+  const orbit = lowOrbit(on.defs, 'earth', 400e3);
+  const island = islandAt(on, 'earth');
+  const a = craft(on.defs, FERRY, 'a-ferry', orbit, v3.zero());
+  const b = craft(on.defs, FERRY, 'b-ferry', orbit, { x: 0, y: 0, z: 40 });
   const pa = arm(a, 'sc-port');
   const pb = arm(b, 'sc-port');
   meet(a, pa, b, pb, middle(pa, pb));
@@ -176,6 +176,50 @@ describe('every pilot leaves an undock in her own craft', () => {
       if (server.tick % 4 === 0) expect(replicaAgrees(server, replica), `after the undock, control tick +${i}`).toBeNull();
     }
     expect(seatsOf(replica)).toBe(seatsOf(server));
+  });
+
+  describe('ONE RULE FOR EVERY UNDOCK: a stage action that undocks, at the press and on its craft\'s timer', () => {
+    /** The ferry's vehicle with one stage more, next after the stages it has fired in orbit: undock its port, at once or `delay` seconds after the press. */
+    function staged(delay: number): Setup {
+      const ferry = s.defs.vehicles[FERRY]!;
+      const stages = ferry.stages.slice();
+      stages.splice(IN_ORBIT, 0, { label: 'Undock', icon: 'decoupler', actions: [delay > 0 ? { kind: 'undock', part: 'sc-port', delay } : { kind: 'undock', part: 'sc-port' }] });
+      return setup({ ...s.defs, vehicles: { ...s.defs.vehicles, [FERRY]: { ...ferry, stages } } });
+    }
+
+    for (const delay of [0, 0.5]) {
+      it(`${delay === 0 ? 'at the press (the command\'s own division)' : `${delay} s after the press (the vessel's own step)`}: the pilot at the helm leaves in her ferry, the one aboard takes the helm of the craft she sits in; a replica makes the same undock by itself and is the server after it`, () => {
+        const t = staged(delay);
+        const server = ferries(false, t);
+        const replica = decodeIsland(t.deps, server.encode(), { mode: 'predict' });
+        const pending: AppliedOp[] = [];
+        const assemblyId = toDock(server, replica, pending).vesselId;
+        for (const island of [server, replica]) {
+          expect(island.applyInput(input(island.tick, { kind: 'seat', vesselId: assemblyId, aboard: true, craftId: 'a-ferry' })).accepted).toBe(true);
+          // The helm is the absorbed ferry's pilot's, of her craft: her stage press walks her craft's stack, whose next stage undocks.
+          expect(island.applyInput(input(island.tick, { kind: 'command', vesselId: assemblyId, command: { kind: 'stage' } }, OTHER)).outcome).toMatchObject({ ok: true });
+        }
+        let events: SimEvent[] = [];
+        for (let i = 0; i < Math.round(delay * 120) + 8; i++) events = events.concat(stepBoth(server, replica, pending).server.events);
+        if (delay > 0) expect(events.filter((e) => e.type === 'undocked')).toHaveLength(1);
+        for (const island of [server, replica]) {
+          expect(island.member(assemblyId)).toBeNull();
+          expect(island.seatOf(OTHER)).toMatchObject({ vesselId: 'b-ferry', craftId: 'b-ferry' });
+          expect(island.member('b-ferry')).toMatchObject({ pilot: OTHER, attended: true });
+          expect(island.seatOf(PILOT)).toMatchObject({ vesselId: 'a-ferry', craftId: 'a-ferry' });
+          const mine = island.member('a-ferry')!;
+          expect(mine).toMatchObject({ pilot: PILOT, attended: true });
+          expect(mine.vessel.crafts[mine.vessel.helm.craft]!.craftId).toBe('a-ferry');
+          expect(island.applyInput(input(island.tick, levers('b-ferry'), OTHER)).accepted).toBe(true);
+          expect(island.applyInput(input(island.tick, levers('a-ferry'))).accepted).toBe(true);
+        }
+        for (let i = 0; i < 120; i++) {
+          stepBoth(server, replica, pending);
+          if (server.tick % 4 === 0) expect(replicaAgrees(server, replica), `after the undock, control tick +${i}`).toBeNull();
+        }
+        expect(seatsOf(replica)).toBe(seatsOf(server));
+      });
+    }
   });
 
   describe('the state copy\'s ring across the dock and the undock of two piloted ferries', () => {
@@ -348,6 +392,31 @@ describe('an issued vessel id is never issued again for another craft', () => {
     expect(replica.hash()).toBe(server.hash());
     for (let i = 0; i < 3; i++) stepBoth(server, replica, pending);
     expect(replica.members.map((m) => m.vessel.id)).toEqual(server.members.map((m) => m.vessel.id));
+  });
+
+  it('THE RETIRED IDS ARE THE ISLAND\'S: a welded piece that is put into another island takes none with it, and its part roots a piece there under the id the weld ended; with `Island.retire` of the ids of the island it came from, it does not', () => {
+    const { island: from, towerId, coverId, coverRoot } = wreck();
+    for (let k = 0; k < 4; k++) from.step();
+    expect(from.retiredIds()).toEqual([coverId]);
+    const welded = from.member(towerId)!.vessel;
+    const arrives = (handOver: boolean): Island => {
+      const island = createIsland(deps(), { id: 'i-2', tick: from.tick, bodyId: 'earth' });
+      island.add(cloneVessel(welded));
+      if (handOver) island.retire(from.retiredIds());
+      return island;
+    };
+    // WITHOUT THE HAND-OVER the other island issues the old id again: the fault of request contact-docking-2, section 3, across two islands.
+    const bare = arrives(false);
+    expect(bare.retiredIds()).toEqual([]);
+    bare.applyOp(breakOff(bare, towerId, coverRoot, coverId));
+    expect(bare.member(coverId)).not.toBeNull();
+    // WITH IT the piece is the next that was never issued; the ids are of the island's bytes from there.
+    const told2 = arrives(true);
+    expect(told2.retiredIds()).toEqual([coverId]);
+    told2.applyOp(breakOff(told2, towerId, coverRoot, `${coverId}~2`));
+    expect(told2.member(`${coverId}~2`)).not.toBeNull();
+    expect(told2.member(coverId)).toBeNull();
+    expect(decodeIsland(deps(), told2.encode()).retiredIds()).toEqual([coverId]);
   });
 
   describe('the state copy\'s ring across a weld and the break that follows it', () => {
