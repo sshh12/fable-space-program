@@ -1,4 +1,4 @@
-Status: OPEN
+Status: BUILT by server-persistence (builder 8, 2026-12-03, 53c733bb; the client's line closes it): the layer withholds BY THE VESSEL'S ID and reads the slot off the key it is offered. `ServerSession.setKeyMembers(vesselIds)` before a key is pushed (`KeyFrame.vesselIds`; the shard tells its gateway, a harness calls it where it calls `setOwnSlot`); the own craft and the distances are by id too. A host that names no members is served by the outcome's slot as before. With it: the rule is a setting (`ServerConfig.withholdPoses`, off unless stated); the own craft's outcome is first whenever it is offered (a2df50cf: tiers); an island sent whole drops its older waiting outcomes (7cc83ccc); a state-form outcome is never replaced or dropped (40b90fe5). `tests/unit/net/outcomeOrder.test.ts` holds each
 From: netcode-client (builder 7, 2026-12-03)
 Owner path: src/net/session/server.ts (`ServerSession.noteOperation`, `withheld`, `outcomesOffered`; commit c7f2f789)
 Blocking: the line of the three cures (the client's first 100 seeds: 0 resyncs in the staging runs AND no frame ahead of an outcome); the staging seeds flown so far ask for no island any more
