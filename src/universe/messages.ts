@@ -1202,7 +1202,8 @@ interface Feed {
   nearOrigins: Map<number, NearOrigin>;
   /** Feed lines not yet taken. */
   lines: FeedEvent[];
-  acks: AppliedInput[];
+  /** The acknowledgements not yet told, in the order the inputs came, EACH WITH THE NUMBER OF THE BATCH THAT HOLDS ITS JOURNAL ROW (`take`). */
+  acks: (AppliedInput & { batch: number })[];
   marginMs: number | null;
   queue: ServerMessage[];
   ownClock: boolean;
@@ -1257,6 +1258,8 @@ export class HostMessages implements HostListener {
    * crash, and an event says `provisional` while that can still happen.)
    */
   private readonly writtenAt = new WeakMap<ServerMessage, number>();
+  /** The last input row the host journaled, with the number of the batch that holds it (`journal`, `inputApplied`). */
+  private journaled: { accountId: string; seq: number; batch: number } | null = null;
 
   private decided(accountId: string, message: ServerMessage): void {
     this.writtenAt.set(message, this.u.writeSeq);
@@ -1301,6 +1304,12 @@ export class HostMessages implements HostListener {
    * others aboard, a control frame or the island's event. Everything else has no carrier (`UNCARRIED`).
    */
   journal(islandId: string, row: JournalRow): void {
+    // THE BATCH OF AN INPUT'S ROW: the host has just written the row ahead, into the batch that is made next. (Not
+    // read when the input is acknowledged, a few lines later in the host: applying it may have made that batch.)
+    if (row.kind === 'input') {
+      const input = row.input as IslandInput;
+      this.journaled = { accountId: input.accountId, seq: input.seq, batch: this.u.writeSeq };
+    }
     // (A pose correction is the island's own `pose` operation: it comes with the operations of its next report.)
     if (row.kind === 'step' || row.kind === 'advance' || row.kind === 'margins' || row.kind === 'pose' || row.kind === 'refused') return;
     const h = this.host.islands.get(islandId);
@@ -1366,7 +1375,9 @@ export class HostMessages implements HostListener {
 
   inputApplied(accountId: string, islandId: string, seq: number, stampTick: number, appliedTick: number): void {
     const f = this.feed(accountId);
-    f.acks.push({ seq, stampTick, appliedTick });
+    // (The batch of its journal row, as `journal` saw the host write it; a host that told of no row: the next batch.)
+    const row = this.journaled;
+    f.acks.push({ seq, stampTick, appliedTick, batch: row && row.accountId === accountId && row.seq === seq ? row.batch : this.u.writeSeq });
     const applied = this.host.islands.get(islandId);
     if (applied) this.seen(this.log(islandId), applied.island);
     const h = this.host.islands.get(islandId);
@@ -1499,19 +1510,19 @@ export class HostMessages implements HostListener {
     const durable = this.u.storage.durableSeq;
     // AN ACKNOWLEDGEMENT IS WRITTEN FIRST TOO (the lead's decision on review 1, finding 3). An `inputAck` promises
     // an applied tick: after a crash that input IS applied at that tick (the restored island replays its journal
-    // row), or the acknowledgement was never sent. The batch above holds every journal row up to here
-    // (`UniverseCore.hostWrites`); while the store has not made it durable the acknowledgements wait, and the
-    // next `take` hands them out. (The batch just handed over, not `writeSeq`, which also counts a batch still
-    // to be made for a decision the host has not carried out yet.)
+    // row), or the acknowledgement was never sent. EACH IS KEPT WITH THE NUMBER OF THE BATCH THAT HOLDS ITS OWN
+    // JOURNAL ROW (`inputApplied`) and leaves when THAT batch is durable (request universe-directory-12 item 2),
+    // as a decision of the directory does (`writtenAt`). Not when the batch just handed over is: an island under
+    // thrust makes a batch at every `take`, and a store that commits a batch later than it takes it (any
+    // database) would then never have made "the batch of this take" durable, and no acknowledgement would leave.
     // THE REST OF THE ISLAND'S STREAM IS NOT HELD, as 15.1 has it: operations, control frames and the island
     // itself go out at their tick (a replica applies an operation AT its tick: one that arrives after the replica
     // has left the tick is no operation any more), events flagged `provisional`. What a crash may undo of them is
     // at most the flight since the last durable batch, and every session is sent the island after a restart.
-    const written = durable >= flushed;
-    if (written && f.acks.length > 0) {
-      out.push(inputAckOf(f.acks, f.marginMs));
-      f.acks = [];
-    }
+    let acked = 0;
+    if (ruleOff('ack.ownBatch')) acked = durable >= flushed ? f.acks.length : 0;
+    else while (acked < f.acks.length && f.acks[acked]!.batch <= durable) acked++;
+    if (acked > 0) out.push(inputAckOf(f.acks.splice(0, acked), f.marginMs));
     let told = 0;
     while (told < f.queue.length && (this.writtenAt.get(f.queue[told]!) ?? 0) <= durable) told++;
     out.push(...f.queue.splice(0, told));
