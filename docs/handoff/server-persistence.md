@@ -28,6 +28,26 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03 06:15Z, BUILDER 3 AT ITS STOP. On the last commit: `npm run typecheck:paths -- server deploy
+  tests/net/server tests/unit/server src/net tests/unit/net` OK; `npx vitest run tools/dev/boundaries.test.ts
+  tests/unit/net tests/unit/server` 19 files, 228 passed, 1 skipped (the golden flight, which is green with
+  `SERVER_GOLDEN=1`: d534fd6218d2189d, 596,915 steps); `check-stubs`, `check-secrets` OK. THE FOUR STACK SUITES
+  GREEN, each in its own run on server processes built from the commit named: the store suite and the slice
+  (14 of 14, run of 06:11Z on 8056f39b, `--fresh --rules=default`: 1,486 of 1,486 inputs acknowledged, freeze
+  26.3 ms, stop to the new process active 1.66 s, the restore 1,045 ms BECAUSE IT NOW HOLDS THE HOME BODIES'
+  LOAD, which the isolate did before its start until this builder; one pilot under thrust 352 MB where builder
+  2 measured 405), `five.test.ts` (05:52Z, ab7438ea), `idle.test.ts` with the ten-minute spell (06:00Z,
+  afb51f00). Nothing is running: no stack, no database, no container, no export under out/scratch/stack.
+  NOT RUN: `npm run test:mission` (untouched; the lead's 38 of 39), anything in the pinned image.
+- 2026-12-03 06:10Z. THE IDLE STATE AT THE WARM LEVEL, measured (5.3): 0.00026 vCPU over ten minutes at rest,
+  the launch body's pyramid alone, the first Deploy after the spell 9 ms later than a busy server's.
+- 2026-12-03 05:53Z. FIVE PILOTS UNDER THRUST AT ONCE, measured (5.3): 0.212 vCPU (the row: 0.15), the shard's
+  pass half of it; the writer 5.2 ms/s on the main thread and stays there; 543 MB.
+- 2026-12-03 05:48Z. THE SERVER'S RESIDENT TERRAIN (f795c9d7; 3.12, 5.3): nothing preloaded, the home bodies
+  held by the shard, a site's pads on demand, the memo at 512 tiles; two away bodies with a lander fit where one
+  did; the golden flight on the server's authority; the same heights to the bit.
+- 2026-12-03 05:27Z. THE STACK'S SERVER PROCESSES RUN A SNAPSHOT OF HEAD (dbd11523): builder 2's caution below
+  about the working tree is HISTORY.
 - 2026-12-03 05:20Z, BUILDER 2 AT ITS STOP. On the last commit: `npm run typecheck:paths -- server deploy
   tests/net/server tests/unit/server src/net tests/unit/net` OK; `npx vitest run tools/dev/boundaries.test.ts
   tests/unit/net tests/unit/server` 17 files, 221 passed and 1 expected fail (the case of universe-directory-14);
