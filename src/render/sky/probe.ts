@@ -8,7 +8,7 @@
  * The sky-view table is evaluated at the camera, so the probe is only re-evaluated while the camera is within
  * PROBE_MAX_CAMERA_OFFSET of the vessel (chase and cockpit views); beyond (map view) it holds its last state.
  */
-import type { DefLibrary } from '@/core/contracts/defs';
+import type { BodyDef, DefLibrary } from '@/core/contracts/defs';
 import type { FrameContext, RenderContext } from '@/core/contracts/render';
 import type { TileManifest } from '@/core/contracts/terrain';
 import { coreOf, createSceneBindings, f16ToF32, mipCount, type SceneBindings, type Tracked } from '@/render/core';
@@ -25,6 +25,45 @@ const SH_SOURCE_MIP = 2;
 export const PROBE_MAX_CAMERA_OFFSET = 50_000;
 const RAW_MIPS = mipCount(PROBE_SIZE, PROBE_SIZE);
 const PROBE_UNIFORM_FLOATS = 8 + 4 * 8;
+
+/** Albedo maps the probe's face shader binds at once. */
+export const PROBE_ALBEDO_SLOTS = 4;
+
+/**
+ * The bodies whose albedoLowRes map is fetched now (package home-by-role, the lead's decision of 2026-12-02):
+ * the frame's bodies (the focus system the render core chose: `FrameContext.bodies`, in the frame's order) that
+ * have terrain, are no star and were not asked for before. A body that is in no frame is never fetched, so a
+ * library of many bodies costs a cold start the maps of the system it starts in and no other; the rest are
+ * fetched on first need, when their system is the frame's. On a library of three bodies these are the maps the
+ * probe has always loaded, in the same order.
+ */
+export function albedoMapsWanted(frameIds: readonly string[], defs: DefLibrary, asked: ReadonlySet<string>): string[] {
+  return frameIds.filter((id) => {
+    const def = defs.bodies[id];
+    return def !== undefined && !def.emission && def.terrain !== null && !asked.has(id);
+  });
+}
+
+/**
+ * The slot a newly loaded map takes: the first free one; with none free, the slot of the body that has been
+ * out of the frame the longest (`lastInFrame`: the frame index at which a body was last a frame body; a body
+ * never seen in a frame goes first). -1 when every slot holds a body of the present frame.
+ */
+export function albedoSlotFor(slots: readonly (string | null)[], frameIds: readonly string[], lastInFrame: ReadonlyMap<string, number>): number {
+  const free = slots.indexOf(null);
+  if (free >= 0) return free;
+  let best = -1;
+  let bestSeen = Infinity;
+  slots.forEach((id, slot) => {
+    if (id === null || frameIds.includes(id)) return;
+    const seen = lastInFrame.get(id) ?? -1;
+    if (seen < bestSeen) {
+      bestSeen = seen;
+      best = slot;
+    }
+  });
+  return best;
+}
 
 export interface ProbeState {
   /** Completed probe cycles (the published probe exists once this is >= 1). */
@@ -67,8 +106,19 @@ export class EnvironmentProbe {
   private faceGroup: GPUBindGroup | null = null;
   private sceneGroup: GPUBindGroup | null = null;
   private sceneVersion = -1;
-  private readonly albedo = new Map<string, { view: GPUTextureView; slot: number }>();
+  private readonly albedo = new Map<string, { view: GPUTextureView; slot: number; texture: GPUTexture }>();
   private readonly albedoGrids = new Map<string, AlbedoGrid>();
+  /** The body whose map each slot of the face shader holds. */
+  private readonly albedoSlots: (string | null)[] = new Array<string | null>(PROBE_ALBEDO_SLOTS).fill(null);
+  /** Set by loadAlbedoMaps: the library and the server's list of baked tile sets (none where the listing failed). */
+  private albedoSource: { defs: DefLibrary; baked: Promise<string[]> } | null = null;
+  /** Bodies whose map was asked for (loaded, on its way, or found to have none): each is fetched once. */
+  private readonly albedoAsked = new Set<string>();
+  /** The maps are fetched one after the other, in the order they were asked for. */
+  private albedoChain: Promise<void> = Promise.resolve();
+  /** The present frame's bodies, and the frame index at which each body was last one. */
+  private frameBodyIds: string[] = [];
+  private readonly lastInFrame = new Map<string, number>();
   private readonly blank: GPUTextureView;
   private milkyWay: GPUTextureView;
   private milkyWayScale = 0;
@@ -190,54 +240,98 @@ export class EnvironmentProbe {
     });
   }
 
-  /** Start loading the albedoLowRes map of every body with a baked tile set (meanColor stays for the others). */
+  /**
+   * The albedoLowRes maps of the bodies with a baked tile set are wanted (meanColor stays for the others). The
+   * server's list of baked tile sets is fetched now; a body's map is fetched when the body is first a body of
+   * the frame (`albedoMapsWanted`, from prepare), never for a body that is in no frame.
+   */
   loadAlbedoMaps(defs: DefLibrary): void {
     const ctx = this.ctx;
     const core = coreOf(ctx);
-    const bodies = Object.values(defs.bodies).filter((b) => !b.emission && b.terrain);
-    if (bodies.length === 0) return;
+    if (this.albedoSource || !Object.values(defs.bodies).some((b) => !b.emission && b.terrain)) return;
     this.pending++;
-    const run = async (): Promise<void> => {
-      // The server lists baked tile sets; a tile set that is not there is not requested (a 404 is a console error).
+    // The server lists baked tile sets; a tile set that is not there is not requested (a 404 is a console error).
+    const list = async (): Promise<string[]> => {
       const index = await fetch(`${ctx.tilesUrl}/index.json`, { cache: 'no-cache' });
       if (!index.ok) throw new Error(`${ctx.tilesUrl}/index.json: HTTP ${index.status}`);
-      const baked = ((await index.json()) as { tilesets: string[] }).tilesets;
-      for (const def of bodies) {
-        const tileset = def.terrain!.tileset;
-        if (!baked.includes(tileset)) continue;
-        const base = `${ctx.tilesUrl}/${tileset}`;
-        const mres = await fetch(`${base}/manifest.json`);
-        if (!mres.ok) throw new Error(`${base}/manifest.json: HTTP ${mres.status}`);
-        const g = ((await mres.json()) as TileManifest).globals?.albedoLowRes;
-        if (!g) continue;
-        const img = await fetch(`${base}/${g.path}`);
-        if (!img.ok) throw new Error(`${base}/${g.path}: HTTP ${img.status}`);
-        const bitmap = await createImageBitmap(await img.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-        const tex = core.createTextureChecked({
-          label: `${this.featureId}.albedo.${def.id}`,
-          format: 'rgba8unorm-srgb',
-          size: [bitmap.width, bitmap.height],
-          mipLevelCount: mipCount(bitmap.width, bitmap.height),
-          usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
-        });
-        ctx.device.queue.copyExternalImageToTexture({ source: bitmap }, { texture: tex }, [bitmap.width, bitmap.height]);
-        core.mips.generate(tex);
-        // A coarse copy on the CPU: the far image of the body takes the mean albedo of the face it shows from it.
-        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-        const c2d = canvas.getContext('2d', { willReadFrequently: true });
-        if (c2d) {
-          c2d.drawImage(bitmap, 0, 0);
-          this.albedoGrids.set(def.id, albedoGridFromSrgb(c2d.getImageData(0, 0, bitmap.width, bitmap.height).data, bitmap.width, bitmap.height));
-        }
-        bitmap.close();
-        if (this.albedo.size < 4) this.albedo.set(def.id, { view: tex.createView(), slot: this.albedo.size });
-        this.faceGroup = null;
-        this.dataGeneration++;
-      }
+      return ((await index.json()) as { tilesets: string[] }).tilesets;
     };
-    run()
-      .catch((e: unknown) => core.reportError(`${this.featureId}: albedo maps: ${e instanceof Error ? e.message : String(e)}`))
+    const baked = list()
+      .catch((e: unknown): string[] => {
+        core.reportError(`${this.featureId}: albedo maps: ${e instanceof Error ? e.message : String(e)}`);
+        return [];
+      })
       .finally(() => this.pending--);
+    this.albedoSource = { defs, baked };
+  }
+
+  /** Ask for the maps of the frame's bodies that were not asked for yet (see albedoMapsWanted): one fetch after the other. */
+  private requestAlbedoMaps(frame: FrameContext): void {
+    const source = this.albedoSource;
+    this.frameBodyIds = frame.bodies.map((b) => b.id);
+    for (const id of this.frameBodyIds) this.lastInFrame.set(id, frame.frameIndex);
+    if (!source) return;
+    const core = coreOf(this.ctx);
+    for (const id of albedoMapsWanted(this.frameBodyIds, source.defs, this.albedoAsked)) {
+      this.albedoAsked.add(id);
+      this.pending++;
+      this.albedoChain = this.albedoChain
+        .then(async () => this.loadAlbedoMap(source.defs.bodies[id]!, await source.baked))
+        .catch((e: unknown) => core.reportError(`${this.featureId}: albedo maps: ${e instanceof Error ? e.message : String(e)}`))
+        .finally(() => this.pending--);
+    }
+  }
+
+  /** Fetch one body's albedoLowRes map, where its tile set is baked and has one, and give it a slot of the face shader. */
+  private async loadAlbedoMap(def: BodyDef, baked: readonly string[]): Promise<void> {
+    const ctx = this.ctx;
+    const core = coreOf(ctx);
+    const tileset = def.terrain!.tileset;
+    if (!baked.includes(tileset)) return;
+    const base = `${ctx.tilesUrl}/${tileset}`;
+    const mres = await fetch(`${base}/manifest.json`);
+    if (!mres.ok) throw new Error(`${base}/manifest.json: HTTP ${mres.status}`);
+    const g = ((await mres.json()) as TileManifest).globals?.albedoLowRes;
+    if (!g) return;
+    const img = await fetch(`${base}/${g.path}`);
+    if (!img.ok) throw new Error(`${base}/${g.path}: HTTP ${img.status}`);
+    const bitmap = await createImageBitmap(await img.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const tex = core.createTextureChecked({
+      label: `${this.featureId}.albedo.${def.id}`,
+      format: 'rgba8unorm-srgb',
+      size: [bitmap.width, bitmap.height],
+      mipLevelCount: mipCount(bitmap.width, bitmap.height),
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    ctx.device.queue.copyExternalImageToTexture({ source: bitmap }, { texture: tex }, [bitmap.width, bitmap.height]);
+    core.mips.generate(tex);
+    // A coarse copy on the CPU: the far image of the body takes the mean albedo of the face it shows from it.
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const c2d = canvas.getContext('2d', { willReadFrequently: true });
+    if (c2d) {
+      c2d.drawImage(bitmap, 0, 0);
+      this.albedoGrids.set(def.id, albedoGridFromSrgb(c2d.getImageData(0, 0, bitmap.width, bitmap.height).data, bitmap.width, bitmap.height));
+    }
+    bitmap.close();
+    // A slot of the face shader: a free one, else that of the body longest out of the frame, whose map goes
+    // (it is fetched again when its body is a frame body again). The frame moved on to other bodies while this
+    // map was on its way and every slot is theirs: the map is dropped and asked for again on its next need.
+    const slot = albedoSlotFor(this.albedoSlots, this.frameBodyIds, this.lastInFrame);
+    if (slot < 0) {
+      tex.destroy();
+      this.albedoAsked.delete(def.id);
+      return;
+    }
+    const evicted = this.albedoSlots[slot];
+    if (evicted != null) {
+      this.albedo.get(evicted)?.texture.destroy();
+      this.albedo.delete(evicted);
+      this.albedoAsked.delete(evicted);
+    }
+    this.albedoSlots[slot] = def.id;
+    this.albedo.set(def.id, { view: tex.createView(), slot, texture: tex });
+    this.faceGroup = null;
+    this.dataGeneration++;
   }
 
   /** Coarse linear-albedo grid of a body's albedoLowRes map, once it is loaded. */
@@ -270,6 +364,7 @@ export class EnvironmentProbe {
 
   /** CPU part of one frame: pick the cycle step, upload the probe scene. */
   prepare(frame: FrameContext, defs: DefLibrary): boolean {
+    this.requestAlbedoMaps(frame);
     const scene = probeSceneOf(frame, defs);
     this.state.holding = scene.cameraOffset > PROBE_MAX_CAMERA_OFFSET;
     if (this.state.holding) return false;
