@@ -71,7 +71,9 @@ describe('the idle state at the warm level: combined shape, host stack', () => {
     const pads = [scenario.pad!, ...site.pads.map((p) => p.id).filter((id) => id !== scenario.pad)];
     const one = await deploy('IDLEA', pads[0]!);
     const two = await deploy('IDLEB', pads[1]!);
-    const busy = await ops();
+    // (The shard's metrics are a sample a second: the one that was made with both pilots seated.)
+    let busy = await ops();
+    await until('the metrics of the busy shard', async () => ((busy = await ops()), busy.shard!.sessions === 2 && busy.shard!.ground.sites.length > 0), 10_000, 300);
     expect(busy.shard!.ground).toMatchObject({ awake: true, sites: [site.id] });
     report.busy = { firstOnTheSite: { onlineMs: Math.round(one.onlineMs), deployMs: Math.round(one.deployMs) }, onAHeldSite: { onlineMs: Math.round(two.onlineMs), deployMs: Math.round(two.deployMs) }, rssMB: mb(busy.memory.rssBytes), terrainStoreMB: busy.shard!.terrain ? mb(busy.shard!.terrain.bytes) : null, terrainChargedMB: busy.shard!.terrain ? mb(busy.shard!.terrain.charged) : null, bodies: busy.shard!.terrain ? Object.keys(busy.shard!.terrain.bodies).sort() : null };
     write();
