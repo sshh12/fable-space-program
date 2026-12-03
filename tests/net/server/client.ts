@@ -25,6 +25,8 @@ export class WireClient {
   readonly newest = new Map<string, ServerMessage>();
   /** Inputs the server applied later than they were stamped for. */
   lateInputs = 0;
+  /** Each of them: the client's number of the sample and the tick it was applied at. */
+  readonly lateSamples: { seq: number; appliedTick: number }[] = [];
   ackedInputs = 0;
   /** The newest of the client's own sample numbers that was acknowledged (the server's promise that it is durable). */
   lastAckedSeq = 0;
@@ -163,6 +165,7 @@ export class WireClient {
       for (const l of m.late) {
         this.lastAckedSeq = Math.max(this.lastAckedSeq, l.seq);
         this.answeredSeqs.add(l.seq);
+        this.lateSamples.push({ seq: l.seq, appliedTick: l.appliedTick });
       }
     } else if (m.type === 'inputDropped') {
       for (const r of m.ranges) {

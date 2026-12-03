@@ -43,6 +43,7 @@ import { controlsOfWire } from '@/universe/messages';
 import { createRealTerrain, loadLibrary, openSession, repoRoot } from '../../../tools/sim/realWorld';
 import { withScenario } from '../../unit/session/fixtures';
 import { WireClient } from './client';
+import { recordScript as keptScript } from './script';
 import { control, endpoints, servedCommit, sleep, stackState, until } from './stack';
 
 const SCENARIO = 'fleet-azimuth-pathfinder';
@@ -147,8 +148,14 @@ describe('the vertical slice: combined shape, host stack', () => {
     // (Online is the welcome; the pilot's clock needs the first time-sync answer as well: run of 2026-12-03 16:22Z read it one message early.)
     await until('the client reads its clock', () => client.tickNow() !== null, 5_000, 10);
     // The script, recorded for a start a little ahead of the live clock; then the craft on its pad.
-    let startTick = Math.ceil((client.tickNow()! + 75 * TICKS_PER_SECOND) / 4) * 4;
-    const reference = await recordScript(startTick);
+    let startTick = Math.ceil((client.tickNow()! + (ORBIT ? 75 : 25) * TICKS_PER_SECOND) / 4) * 4;
+    // THE SCRIPT: with `SLICE_ORBIT=1` the whole flight, flown here and now on the working tree's simulation; without
+    // it THE KEPT SCRIPT of the stack suites (`./script.ts`: its entries are offsets from lift-off), because a
+    // reference flown on the working tree is not the flight the server's HEAD makes while another builder has
+    // src/sim half edited (run of 2026-12-03 17:04Z: four files of src/sim uncommitted, the replay broke apart at
+    // T+55 s with the player at its levers 0.03 s after the restored island moved; the run of 16:36Z, no file of
+    // src/sim uncommitted, flew whole), and a replay cannot correct.
+    const reference = ORBIT ? await recordScript(startTick) : await keptScript(startTick, 95).then((k) => ({ ...k, orbitOffset: 0 }));
     report.reference = { inputs: reference.script.length, orbitAtS: reference.orbitOffset / TICKS_PER_SECOND, simSeconds: reference.simSeconds, periapsisKm: reference.periapsis / 1000, apoapsisKm: reference.apoapsis / 1000, cpuSeconds: reference.cpuSeconds };
     expect(client.tickNow()!, 'the reference flight took longer than the start was set ahead').toBeLessThan(startTick - 20 * TICKS_PER_SECOND);
     await until('twenty seconds before the start', () => client.tickNow()! >= startTick - 20 * TICKS_PER_SECOND, 120_000, 50);
@@ -163,11 +170,14 @@ describe('the vertical slice: combined shape, host stack', () => {
     /** The input samples among what was sent (the rest are commands: answered, not acknowledged). */
     let sentInputs = 0;
     let lastControls: ScriptEntry | null = null;
+    /** The stamp of each lever sample by the client's number of it (the samples are numbered from 1). */
+    const stamps = new Map<number, number>();
     const send = (e: ScriptEntry, tick: number): void => {
       const i = e.input;
       if (i.kind === 'controls') {
         client.input(wireOf(i.controls), tick, i.sasHold);
         sentInputs++;
+        stamps.set(sentInputs, tick);
       } else if (i.kind === 'reference') client.command(tick, { kind: 'velocityReference', reference: i.reference });
       else client.command(tick, i.command);
       sent++;
@@ -299,7 +309,7 @@ describe('the vertical slice: combined shape, host stack', () => {
       });
       const membersOf = (o: Ops): unknown => o.islands?.map((i) => ({ islandId: i.islandId, atS: offsetS(i.tick), members: i.members, held: i.held, behind: i.behind }));
       fs.mkdirSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence'), { recursive: true });
-      fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice-record.json'), `${JSON.stringify({ commit: servedCommit(), startTick, restart: report.restartInAscent, lateInputs: client.lateInputs, droppedInputs: client.droppedInputs, islands: { beforeTheDrain: membersOf(midFlight), steppingAgain: membersOf(stepping), now: membersOf(flown) }, record }, null, 1)}\n`);
+      fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice-record.json'), `${JSON.stringify({ commit: servedCommit(), startTick, restart: report.restartInAscent, lateInputs: client.lateInputs, late: client.lateSamples.map((l) => ({ seq: l.seq, stampAtS: stamps.has(l.seq) ? offsetS(stamps.get(l.seq)!) : null, appliedAtS: offsetS(l.appliedTick), lateTicks: stamps.has(l.seq) ? l.appliedTick - stamps.get(l.seq)! : null })), droppedInputs: client.droppedInputs, islands: { beforeTheDrain: membersOf(midFlight), steppingAgain: membersOf(stepping), now: membersOf(flown) }, record }, null, 1)}\n`);
     }
     expect(mine(flown).members).toContain(vesselId);
     // (A joint that broke is a flight that came apart, whether or not its pieces met: until contact between
