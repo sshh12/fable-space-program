@@ -95,6 +95,8 @@ export class InProcessServer implements ServerHost {
   standby: boolean;
   /** The server's hash of every island at every control tick it stood at, by `<islandId>@<tick>` (before any input of the tick). */
   readonly hashes = new Map<string, string>();
+  /** The residue (in a control tick's steps) of the tick each island stood at when the last pump ended: the grid its keys, deltas and `islandSlow` are made on. */
+  private readonly pumpResidue = new Map<string, number>();
   /** The centre-of-mass state about its body of every member at every tick an island stood at, by `<vesselId>@<tick>`; kept for `poseSeconds`. */
   readonly poses = new Map<string, ServerPose>();
   poseSeconds = 30;
@@ -154,7 +156,8 @@ export class InProcessServer implements ServerHost {
         const h = this.host.islands.get(islandId);
         if (!h) return;
         const island = h.island;
-        if (island.tick % 4 === 0) this.hashes.set(`${islandId}@${island.tick}`, island.hash());
+        // (Its control ticks, and the ticks of its residue at which a pump ends: the grid its frames are made on, which is the grid a replica's ring holds.)
+        if (island.tick % 4 === 0 || island.tick % 4 === this.pumpResidue.get(islandId)) this.hashes.set(`${islandId}@${island.tick}`, island.hash());
         this.notePoses(island);
       },
       events: (source, events) => {
@@ -461,6 +464,7 @@ export class InProcessServer implements ServerHost {
   /** One slice of the shard's work at the scheduler's time: every island to its plan, then every session its messages. */
   async pump(): Promise<void> {
     await this.host.runAwaited({ upMs: this.scheduler.now() });
+    for (const [id, h] of this.host.islands) this.pumpResidue.set(id, h.island.tick % 4);
     if (this.nearTier) this.noteFar();
     this.send();
   }

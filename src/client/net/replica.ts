@@ -85,6 +85,8 @@ export interface ReplicaStats {
   slowChecked: number;
   slowDiffered: number;
   slowResyncs: number;
+  /** `islandSlow` messages of a tick the ring holds no state of (a tick off the grid of the server's frames, or one a rails advance passed): not compared. */
+  slowUnheld: number;
   enters: number;
   resyncs: number;
   steps: number;
@@ -142,8 +144,17 @@ interface PoseTable {
 }
 
 export interface ReplicaOptions {
-  /** How far back the ring holds EVERY tick, ticks (ARCHITECTURE 13.5: the last second). */
+  /** How far back the ring is DENSE, ticks (ARCHITECTURE 13.5: the last second): one state in `ringStride` ticks of an island that is integrated, every state of one on rails. */
   ringTicks: number;
+  /**
+   * One state in this many ticks is kept of an island that is being integrated (default `RING_STRIDE`: every
+   * control tick). A codec copy of the island is what a step of the replica costs most (measured, ten craft
+   * of nine parts: 0.73 ms a copy against 0.04 ms a step; tests/net/client/cost.test.ts), and a restore
+   * reaches a tick between two states by restoring the one before it and stepping: at most three steps more.
+   * Every key, delta and `islandSlow` is of a control tick, so what the server states is compared at a tick
+   * the ring holds. 1: a state at every tick, as it was until 2026-12-03.
+   */
+  ringStride?: number;
   /**
    * How far back the ring's TAIL reaches, ticks: one state in `TAIL_STRIDE` ticks behind the dense second. An
    * `outcome` of a member that breaks up waits its turn under the downstream budget and arrives seconds after
@@ -155,6 +166,9 @@ export interface ReplicaOptions {
 
 /** One state in this many ticks is kept in the ring's tail. */
 export const TAIL_STRIDE = 8;
+
+/** One state in this many ticks is kept in the dense part of the ring while the island is integrated: the control ticks. */
+export const RING_STRIDE = CONTROL_TICK_STEPS;
 
 /** The grids of `islandSlow` (the wire's: a resource as a fraction of its capacity in a u16, a temperature in 0.1 K). */
 const SLOW_FRACTION_GRID = 65535;
@@ -185,7 +199,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, enters: 0, resyncs: 0, steps: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0 };
 
   private readonly ring = new Map<number, Uint8Array>();
   /** When each state of the ring was made, on the session's clock, ms (NaN when the caller states no time: the ring is then a span of ticks alone). */
@@ -231,11 +245,17 @@ export class PredictingReplica {
   private frontier = -Infinity;
   private lastKey: IslandKeyMessage | null = null;
 
+  private readonly stride: number;
+  /** The residue of the ticks the ring holds a state of while the island is integrated (`onGrid`). */
+  private phase = 0;
+
   constructor(
     readonly deps: IslandDeps,
     readonly accountId: string,
     readonly options: ReplicaOptions,
-  ) {}
+  ) {
+    this.stride = Math.max(1, Math.round(options.ringStride ?? RING_STRIDE));
+  }
 
   get tick(): number {
     return this.island ? this.island.tick : 0;
@@ -285,6 +305,7 @@ export class PredictingReplica {
     }
     this.dirty = Infinity;
     this.causes.clear();
+    this.onGrid(island.tick);
     this.ring.set(island.tick, bytes);
     this.ringAt.clear();
     this.ringAt.set(island.tick, this.nowMs);
@@ -375,6 +396,7 @@ export class PredictingReplica {
   /** The key of the island at a tick: every stepped member's exact pose (and the base of the deltas that follow). */
   key(m: IslandKeyMessage): void {
     if (!this.island || m.island !== this.islandNumber) return;
+    this.onGrid(m.tick);
     this.lastKey = m;
     for (const v of m.vessels) {
       this.controlState(m.tick, v.slot, v.controls);
@@ -452,7 +474,20 @@ export class PredictingReplica {
    */
   slow(m: IslandSlowMessage): void {
     if (!this.island || m.island !== this.islandNumber) return;
+    this.onGrid(m.tick);
     this.slowWaiting = m;
+  }
+
+  /**
+   * THE GRID OF THE RING IS THE GRID OF THE SERVER'S FRAMES. A key, a delta, an `islandSlow` and an `islandEnter`
+   * are made when the shard has run its slice, at the tick its island then stands at: one tick in a control
+   * tick's steps, the same residue for as long as the pump keeps its cadence, and NOT a multiple of the stride
+   * (the first half minute of the ascent: no `islandSlow` was compared while the ring held the multiples).
+   * The ring holds the states of that residue, so what the server states of a tick is compared with a state the
+   * replica has; a frame of another residue moves the grid from the next step on.
+   */
+  private onGrid(tick: number): void {
+    this.phase = ((tick % this.stride) + this.stride) % this.stride;
   }
 
   private checkSlow(): void {
@@ -461,6 +496,7 @@ export class PredictingReplica {
     this.slowWaiting = null;
     // A tick the ring does not hold every state of (a rails advance passed it, or it is older than the dense second): not compared.
     const bytes = this.ring.get(m.tick);
+    if (!bytes) this.stats.slowUnheld++;
     if (!bytes || !this.poses.has(m.tick)) return;
     // What can explain a difference without the replica being wrong: an own input the server has not answered,
     // and an operation stamped with that tick (the bytes are of before it, and the slots are the server's after it).
@@ -899,17 +935,25 @@ export class PredictingReplica {
       const now = island.tick;
       if (island.terrainHeld()) return;
       let report: AdvanceReport;
+      let stepped = true;
       if (!island.mustIntegrate()) {
         report = island.advanceTo(this.nextLogTick(now, target));
-        if (island.tick === now && !report.held) report = island.step();
+        stepped = false;
+        if (island.tick === now && !report.held) {
+          report = island.step();
+          stepped = true;
+        }
       } else report = island.step();
       if (report.held || island.tick === now) return;
       this.stats.steps++;
       const fresh = live && island.tick > this.frontier;
       this.absorb(report, fresh, island.tick);
       for (const op of report.ops) this.noteMade(now, op);
-      this.ring.set(island.tick, island.encode());
-      this.ringAt.set(island.tick, this.nowMs);
+      // (A state of every advance on rails, which may span any number of ticks; of a step, one in `ringStride`.)
+      if (!stepped || island.tick % this.stride === this.phase) {
+        this.ring.set(island.tick, island.encode());
+        this.ringAt.set(island.tick, this.nowMs);
+      }
       this.applyAt(island.tick);
     }
   }

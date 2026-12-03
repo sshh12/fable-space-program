@@ -15,7 +15,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { IslandKeyMessage, IslandOpBody, IslandOpMessage, IslandSlowMessage } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
-import { PredictingReplica, type Correction, type OwnInput } from '@/client/net/replica';
+import { PredictingReplica, RING_STRIDE, type Correction, type OwnInput } from '@/client/net/replica';
 import { canonicalPoseOp } from '@/net';
 import type { AdvanceReport, AppliedOp, InputReceipt, Island, IslandInput } from '@/sim/island';
 import { islandSlowOf, slowValuesOf, wireControlsOf } from '@/universe/messages';
@@ -66,7 +66,7 @@ class Twin {
     // The pilot's thrusters push from the start: the island is integrated, so the ring holds every tick.
     this.serverInput({ kind: 'command', vesselId: 'alpha', command: { kind: 'rcs', on: true } }, this.server.tick);
     this.serverInput({ kind: 'controls', vesselId: 'alpha', controls: controls({ translate: { x: 0.3, y: 0, z: 0 } }), sasHold: null }, this.server.tick);
-    this.replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720 });
+    this.replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: STRIDE });
     this.enter();
     this.advance();
   }
@@ -181,7 +181,24 @@ class Twin {
   }
 }
 
-describe('PredictingReplica alone: ahead of a twin island that is the server', () => {
+/**
+ * How many ticks apart the states of the ring are while the island is integrated: every test below runs with
+ * a state at every tick (as the replica was built) and with one at every control tick (`RING_STRIDE`, what a
+ * session runs). A restore then goes back to the state before the tick it is for: up to `STRIDE - 1` ticks more.
+ */
+let STRIDE = 1;
+
+/** A restore for a tick `exact` ticks back went that far, or to the state of the ring before it. */
+function expectDepth(deepest: number, exact: number): void {
+  expect(deepest).toBeGreaterThanOrEqual(exact);
+  expect(deepest).toBeLessThanOrEqual(exact + STRIDE - 1);
+}
+
+describe.each([[1], [RING_STRIDE]])('PredictingReplica alone: ahead of a twin island that is the server (a state of the ring every %i ticks)', (stride) => {
+  beforeAll(() => {
+    STRIDE = stride;
+  });
+
   it('fed on time it never restores: its own levers at their stamps, keys within tolerance, and the island is the server to the bit', () => {
     const t = new Twin(false);
     for (let k = 0; k < 12; k++) {
@@ -218,7 +235,7 @@ describe('PredictingReplica alone: ahead of a twin island that is the server', (
     expect(c.offsets.get('alpha')).toBeDefined();
     expect(t.replica.stats.retimed).toBe(1);
     expect(t.replica.stats.rollbacks).toBe(1);
-    expect(t.replica.stats.deepest).toBe(t.replica.tick - 1 - stoodAt);
+    expectDepth(t.replica.stats.deepest, t.replica.tick - 1 - stoodAt);
     t.expectTheServersIsland();
   });
 
@@ -227,8 +244,9 @@ describe('PredictingReplica alone: ahead of a twin island that is the server', (
     t.run(1000);
     const ticks = t.replica.ringTicks();
     const now = t.replica.tick;
-    expect(ticks[ticks.length - 1]).toBe(now);
-    expect(ticks.filter((x) => x >= now - 120).length).toBe(121);
+    // (The dense second: every tick of the grid of `STRIDE`, the newest one the last the replica stood at on it.)
+    expect(ticks[ticks.length - 1]).toBe(now - (now % STRIDE));
+    expect(ticks.filter((x) => x >= now - 120).length).toBe(Math.floor(now / STRIDE) - Math.ceil((now - 120) / STRIDE) + 1);
     const tail = ticks.filter((x) => x < now - 120);
     expect(tail[0]!).toBeGreaterThanOrEqual(now - 720 - 8);
     expect(tail[0]!).toBeLessThanOrEqual(now - 720);
@@ -251,7 +269,13 @@ describe('PredictingReplica alone: ahead of a twin island that is the server', (
     let rollbacks = t.replica.stats.rollbacks;
     const dense = heardLate(120, 0.5);
     expect(t.replica.stats.rollbacks).toBe(rollbacks + 1);
-    expect(t.replica.stats.deepest).toBe(120);
+    // (At the edge of the dense second: with a state at every tick exactly there; on the control ticks' grid the tick
+    // may lie between two states, and the one before it is already the tail's: at most a tail stride older.)
+    if (STRIDE === 1) expect(t.replica.stats.deepest).toBe(120);
+    else {
+      expect(t.replica.stats.deepest).toBeGreaterThanOrEqual(120);
+      expect(t.replica.stats.deepest).toBeLessThan(120 + 8);
+    }
     expect(dense!.causes).toEqual(['op']);
     expect(dense!.size).toBeGreaterThan(0.49);
     expect(dense!.size).toBeLessThan(0.51);
@@ -302,7 +326,7 @@ describe('PredictingReplica alone: ahead of a twin island that is the server', (
     expect(t.corrections.length).toBe(1);
     expect(t.corrections[0]!.causes).toEqual(['controls']);
     expect(t.corrections[0]!.vesselId).toBe('bravo');
-    expect(t.replica.stats.deepest).toBe(LEAD + WAY - 1);
+    expectDepth(t.replica.stats.deepest, LEAD + WAY - 1);
     // The same state reported again (every delta carries it) is no news.
     const rollbacks = t.replica.stats.rollbacks;
     const m = t.server.member('bravo')!;
@@ -460,7 +484,7 @@ describe('PredictingReplica alone: ahead of a twin island that is the server', (
     expect(t.replica.stats.retimed).toBe(3);
     expect(t.corrections.map((c) => c.causes)).toEqual([['pose'], ['retime']]);
     // The whole stall and the way back are replayed: inside the dense second.
-    expect(t.replica.stats.deepest).toBe(stall + WAY - 1);
+    expectDepth(t.replica.stats.deepest, stall + WAY - 1);
     // With every lever where the server applied it the key's pose is the replica's own again: no float32 attitude
     // is left behind, and the island is the server's to the bit.
     t.expectTheServersIsland();
@@ -535,8 +559,11 @@ describe('PredictingReplica alone: ahead of a twin island that is the server', (
 
   it('`islandSlow` IS A CHECK, NEVER A WRITE: the levels of the server at a tick agree with the replica at that tick; levels that differ in two messages in a row ask for the island', () => {
     const t = new Twin(false);
-    t.run(60);
+    // (Past the twin's first key, which is of a multiple of the stride: the ring's grid is the grid of the server's frames from there on.)
+    t.run(180);
     const slow = (change: (m: IslandSlowMessage) => IslandSlowMessage = (m) => m): void => {
+      // (The server states its levels on the grid of its frames, where the ring holds a state at either stride.)
+      while (t.server.tick % RING_STRIDE !== 0) t.run(1);
       const m = change(islandSlowOf('i-1', t.server.tick, slowValuesOf(t.server)));
       t.later(WAY, () => t.replica.slow({ ...m, island: 1 }));
       t.run(WAY + 1);

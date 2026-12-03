@@ -70,6 +70,8 @@ export class Bot {
   rejoined = 0;
   /** True: the tab is hidden, no frame is made (`World.run`). */
   hidden = false;
+  /** When set: the real time of every frame's `advance` (the pilot's turn included) and `snapshot`, ms (the session's cost on the app's thread). */
+  cost: { advance: number[]; snapshot: number[] } | null = null;
   frames = 0;
   last: SimSnapshot | null = null;
   private readonly pendingDrawn: { tick: number; id: string; r: { x: number; y: number; z: number }; own: boolean; thrusting: boolean }[] = [];
@@ -124,12 +126,19 @@ export class Bot {
     if (!s.replica.island) return;
     const pending = s.terrainPending();
     if (pending && !s.terrainRefusal()) await pending;
+    const t0 = this.cost ? performance.now() : 0;
     s.advance(1 / 60, () => {
       if (!this.pilot) return;
       const c = this.pilot(s.peek(), s.commands, s);
       if (c) s.setControls(c);
     });
+    const t1 = this.cost ? performance.now() : 0;
     const snap = s.snapshot();
+    if (this.cost) {
+      const t2 = performance.now();
+      this.cost.advance.push(t1 - t0);
+      this.cost.snapshot.push(t2 - t1);
+    }
     this.last = snap;
     this.frames++;
     const now = this.world.scheduler.now();
@@ -188,7 +197,8 @@ export class Bot {
     if (rate >= this.fast.rate || now - this.fast.atMs > 1000) this.fast = { rate: Math.max(1, rate), atMs: now };
     const settled = Math.min(serverTick, replica.tick) - (final ? 0 : (TICKS_PER_SECOND / 2) * this.fast.rate);
     for (const t of ticks) {
-      if (t % 4 !== 0 || t <= this.hashedThrough || t > settled) continue;
+      // (Every state the ring holds that the server hashed: the ticks of the grid its frames are made on.)
+      if (t <= this.hashedThrough || t > settled) continue;
       const theirs = server.hashes.get(`${replica.islandId}@${t}`);
       if (theirs === undefined) continue;
       this.hashedThrough = t;
