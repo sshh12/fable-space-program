@@ -207,9 +207,6 @@ async function boot(): Promise<void> {
     onReady = resolve;
     say({ type: 'boot', scenarios: [scenario], epoch: scenario.id });
   });
-  const craft = await ask<Extract<FromServer, { type: 'craft' }>>((id) => ({ type: 'craft', id, scenarioId: scenario.id, owner: 'ann', name: 'Alpha', seated: scenario.start.kind === 'pad' }));
-  lab.vesselId = craft.vesselId;
-  lab.server = () => ask<Extract<FromServer, { type: 'truth' }>>((id) => ({ type: 'truth', id, vesselId: craft.vesselId }));
 
   // ---- the session: its timers in the keep-alive worker, its planning in the planning worker, its link a port
   const hidden: HiddenReport = { visibility: [{ wallMs: wall(), state: document.visibilityState }], framesWhileHidden: 0, timersWhileHidden: 0, longestTimerGapMs: 0, link: [], sockets: 0, enters: 0, resyncs: 0 };
@@ -253,6 +250,23 @@ async function boot(): Promise<void> {
   });
   session.stores.link.subscribe(() => hidden.link.push({ wallMs: wall(), state: session.stores.link.get().state }));
   session.start();
+  // THE CRAFT IS ENTERED WHEN THE SESSION IS ONLINE (the handshake and the first time sync done), and the seat asked
+  // for at once: a craft that is entered falling comes to the ground whoever sits in it, and a handshake behind
+  // 300 ms would otherwise take a part of the fall this page exists to show.
+  await new Promise<void>((resolve) => {
+    const online = (): boolean => session.stores.link.get().state === 'online';
+    if (online()) resolve();
+    else {
+      const off = session.stores.link.subscribe(() => {
+        if (!online()) return;
+        off();
+        resolve();
+      });
+    }
+  });
+  const craft = await ask<Extract<FromServer, { type: 'craft' }>>((id) => ({ type: 'craft', id, scenarioId: scenario.id, owner: 'ann', name: 'Alpha', seated: scenario.start.kind === 'pad' }));
+  lab.vesselId = craft.vesselId;
+  lab.server = () => ask<Extract<FromServer, { type: 'truth' }>>((id) => ({ type: 'truth', id, vesselId: craft.vesselId }));
   const seat = await session.universe.attach(craft.vesselId);
   if (!seat.ok) throw new Error(`the seat was refused: ${seat.reason}`);
   await session.ready;
@@ -283,7 +297,8 @@ async function boot(): Promise<void> {
   const east = v3.normalize(v3.cross(Math.abs(up.z) > 0.9 ? { x: 0, y: 1, z: 0 } : { x: 0, y: 0, z: 1 }, up));
   const radius = defs.bodies[own0.bodyId]!.radius;
   const anchor = v3.clone(own0.r);
-  const span = mode === 'landing' ? Math.max(24, height * 1.25) : 90;
+  // (A landing is looked at over its last two seconds: 30 m of height fill the picture, the craft comes in from above.)
+  const span = mode === 'landing' ? 30 : 90;
   const view = { scale: (canvas.height * 0.82) / span, groundY: canvas.height * 0.9, cx: canvas.width * 0.5, follow: mode !== 'landing' };
   /** A point about the body in the plane: metres east of the anchor, metres above the ground (or above the anchor's height when the view follows the craft). */
   const plane = (p: Vec3, floor: number): { x: number; y: number } => ({ x: v3.dot(v3.sub(p, anchor), east), y: v3.dot(p, up) - floor });
@@ -419,7 +434,13 @@ async function boot(): Promise<void> {
       sg.fillRect(xOf(shownAtMs! + ms), gy, 1, 6);
     }
     for (let m = 0; m <= top; m += 5) sg.fillText(`${m} m`, 8, gy - m * sc + 4);
-    for (const b of bars) if (b.wallMs >= t0) paint(sg, b.bars, xOf(b.wallMs), gy, sc, 0.5);
+    // (The craft as it was drawn, one frame in every 200 ms, at 0.6 of its width so that the pictures stand apart.)
+    let nextAt = t0;
+    for (const b of bars) {
+      if (b.wallMs < nextAt) continue;
+      nextAt = b.wallMs + 200;
+      paint(sg, b.bars.map((x) => ({ ...x, ax: x.ax * 0.6, bx: x.bx * 0.6, w: x.w * 0.6 })), xOf(b.wallMs), gy, sc, 0.9);
+    }
     // (The origin of the craft as drawn, a blue mark a frame; the server's own, red: the two are compared like for like.)
     sg.fillStyle = '#4ab4ff';
     for (const f of win) if (Number.isFinite(f.origin)) sg.fillRect(xOf(f.wallMs) - 1, gy - f.origin * sc - 1, 3, 3);

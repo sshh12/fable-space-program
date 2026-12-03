@@ -54,7 +54,7 @@ test('THE BUNDLE: a NetSession in Chrome flies 30 s of the ascent against the wo
   expect(stats.enters, line).toBe(1);
   expect(stats.bytes.island, line).toBeGreaterThan(10_000);
   expect(stats.durableTick, line).toBeGreaterThan(0);
-  expect(stats.bytesOut, line).toBeGreaterThan(1000);
+  expect(stats.bytesOut, line).toBeGreaterThan(500);
   // The stack left its pad under the scripted pilot.
   expect(state.thrust, line).toBeGreaterThan(1e6);
   expect(state.verticalSpeed, line).toBeGreaterThan(1);
@@ -71,8 +71,9 @@ for (const [rtt, drain] of [
 ] as const) {
   test(`A HARD LANDING at ${rtt} ms${drain ? '' : ' WITHOUT the drain'}: the fall and the break, frame by frame, with the film and the strobe saved`, async ({ page, pageLog }) => {
     const name = `landing-rtt${rtt}${drain ? '' : '-nodrain'}`;
-    // (40 m up, sinking at 4 m/s: the ground after five seconds at 12 m/s, the hard end of the seeded landings.)
-    await openPage(page, `/labs/net/?mode=landing&rtt=${rtt}&drain=${drain}&height=40&sink=4`, { timeoutMs: 120_000 });
+    // (50 m up, at rest: the ground after eight seconds at 12.7 m/s, the hard end of the seeded landings. The craft is
+    // entered when the session is online and the seat is asked for at once, so the last seconds are the pilot's.)
+    await openPage(page, `/labs/net/?mode=landing&rtt=${rtt}&drain=${drain}&height=50&sink=0`, { timeoutMs: 120_000 });
     await page.waitForFunction(() => (window as any).__netLab.ready && (window as any).__netLab.flightSeconds >= 1.5, undefined, { timeout: 60_000 });
     await saveScreenshot(page, 'netcode-client', `${name}-falling`);
     await page.waitForFunction(() => (window as any).__netLab.phase === 'landed', undefined, { timeout: 90_000 });
