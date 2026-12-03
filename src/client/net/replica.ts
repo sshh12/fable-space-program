@@ -123,9 +123,19 @@ interface PoseTable {
 }
 
 export interface ReplicaOptions {
-  /** How far back the ring reaches, ticks (ARCHITECTURE 13.5: the last second). */
+  /** How far back the ring holds EVERY tick, ticks (ARCHITECTURE 13.5: the last second). */
   ringTicks: number;
+  /**
+   * How far back the ring's TAIL reaches, ticks: one state in `TAIL_STRIDE` ticks behind the dense second. An
+   * `outcome` of a member that breaks up waits its turn under the downstream budget and arrives seconds after
+   * its stamp (wire-protocol hand-off 0.8, point 6: 5.2 s in the measured break-up): it is applied by a
+   * restore of the tail's state before it and a replay from there. Older than the tail: a resync.
+   */
+  tailTicks: number;
 }
+
+/** One state in this many ticks is kept in the ring's tail. */
+export const TAIL_STRIDE = 8;
 
 const byTickSeq = (a: IslandOpMessage, b: IslandOpMessage): number => a.tick - b.tick || a.seq - b.seq;
 
@@ -644,12 +654,22 @@ export class PredictingReplica {
 
   private trim(): void {
     const island = this.island!;
-    const oldest = island.tick - this.options.ringTicks;
+    const dense = island.tick - this.options.ringTicks;
+    const oldest = island.tick - Math.max(this.options.ringTicks, this.options.tailTicks);
     // (The newest entry at or before the horizon stays: a rails advance leaves the ring sparse, and that entry is the way back to every tick after it.)
     let keep = -Infinity;
     for (const t of this.ring.keys()) if (t <= oldest && t > keep) keep = t;
-    for (const t of this.ring.keys()) if (t < keep) this.ring.delete(t);
-    for (const t of this.poses.keys()) if (t < oldest) this.poses.delete(t);
+    // THE TAIL: behind the dense second one state in `TAIL_STRIDE` ticks is kept (the ring is in tick order: a
+    // restore deletes everything after the tick it restores, and a replay sets it again in order).
+    let last = -Infinity;
+    for (const t of this.ring.keys()) {
+      if (t < keep) this.ring.delete(t);
+      else if (t < dense) {
+        if (t - last >= TAIL_STRIDE || t === keep) last = t;
+        else this.ring.delete(t);
+      }
+    }
+    for (const t of this.poses.keys()) if (t < dense) this.poses.delete(t);
     for (const t of this.made.keys()) if (t < oldest) this.made.delete(t);
     const horizon = keep === -Infinity ? oldest : keep;
     if (this.ops.length > 0 && this.ops[0]!.tick < horizon) this.ops = this.ops.filter((m) => m.tick >= horizon);

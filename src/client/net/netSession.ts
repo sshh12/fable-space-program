@@ -62,8 +62,9 @@ export interface NetSessionOptions {
   /** Random numbers in [0, 1) for the reconnect jitter. */
   random?: () => number;
   renderRoot?: 'soiBody' | 'rootBody';
-  /** How far back the replica can be restored, s (ARCHITECTURE 13.5: one second). */
+  /** How far back the replica holds every tick, s (ARCHITECTURE 13.5: one second), and how far its sparse tail reaches (for an outcome that arrives seconds late; default 6 s). */
   ringSeconds?: number;
+  tailSeconds?: number;
   /** Count the bytes of every message by tier (`netStats().bytes`): costs an encode per message. */
   countBytes?: boolean;
 }
@@ -74,8 +75,8 @@ export interface NetStats {
   inputMarginMs: number | null;
   leadMs: number;
   durableTick: number | null;
-  /** Corrections of what was drawn: count, the largest and every size, m. */
-  corrections: { count: number; maxSize: number; sizes: readonly number[]; resynced: number };
+  /** Corrections of what was drawn: count, the largest and every size, m; those above 5 m ("RESYNCED") and the scheduler's time of the last, ms. */
+  corrections: { count: number; maxSize: number; sizes: readonly number[]; resynced: number; resyncedAtMs: number | null };
   /** Own inputs the server applied at another tick (each a correction, never a reversal). */
   retimed: number;
   /** Predicted events and commands that the server never confirmed: must be 0. */
@@ -180,6 +181,11 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private reversals = 0;
   private readonly reversalKeys: string[] = [];
   private resynced = 0;
+  private resyncedAtMs: number | null = null;
+  /** The last tick at which a member of the replica was under a threshold watch. */
+  private lastWatchTick = -Infinity;
+  /** Vessels the server told were removed (the server's stream tells an owner aboard the island twice). */
+  private readonly removed = new Set<string>();
   private resyncsAsked = 0;
   private readonly resyncReasons: string[] = [];
   private readonly bytes: NetStats['bytes'] = { island: 0, near: 0, relevant: 0, other: 0 };
@@ -199,7 +205,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.frames = new BodyFrames(this.system, opts.terrain, {}, this.rules.expiry.lostDistance);
     this.policy = new TerrainPolicy(opts.terrain);
     this.deps = { defs: opts.defs, system: this.system, terrain: opts.terrain, rules: this.rules, policy: this.policy };
-    this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND) });
+    this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND) });
     this.plan = new Planning(this.frames);
     this.far = new FarSet(this.frames, { event: () => undefined, removed: () => undefined }, { policy: this.policy });
     this.view = new Presenter(this, opts.renderRoot ?? 'soiBody');
@@ -451,6 +457,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /** What an advance of the replica changed of the session's view of it. */
   private afterAdvance(): void {
     this.syncRoster();
+    // (A member held on the ground, clamped to its pad or asleep, meets no threshold: the watch that counts is of what moves.)
+    for (const m of this.replica.island!.members) {
+      if (!m.thresholdWatch || m.mode === 'landed') continue;
+      this.lastWatchTick = this.replica.tick;
+      break;
+    }
     for (const f of this.replica.takeFrameChanges()) {
       if (!this.view.present) continue;
       if (this.view.follow()) this.touch();
@@ -529,10 +541,11 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.offsets.set(id, { off: v3.add(rest, off), atMs: now });
     }
     if (c.size > RESYNC_SIZE) {
+      // Above 5 m nothing is blended: the craft is where it is, and the HUD says RESYNCED (`NetStats.corrections`:
+      // the count and the time of the last; the session contract has no event for it yet).
       this.resynced++;
-      // (Above 5 m nothing is blended: the HUD says RESYNCED and the craft is where it is.)
+      this.resyncedAtMs = now;
       this.offsets.clear();
-      this.view.push({ type: 'clockChanged', ut: utOfTick(this.replica.tick), vesselId: this.activeId ?? '', clockId: this.clockNow()?.id ?? null, rate: this.clockNow()?.rate ?? 1, reason: 'RESYNCED' });
     }
     this.plan.patchesDirty = true;
     this.touch();
@@ -564,12 +577,22 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
 
   // -------------------------------------------------------------------------------------- events
 
-  /** May the replica's own events be shown before the server's (ARCHITECTURE 6.4)? */
+  /**
+   * May the replica's own events and the pilot's structural commands be shown before the server's
+   * (ARCHITECTURE 6.4)? In a single-owner island, while the measured input margin is positive, AND WHILE NO
+   * MEMBER IS, OR JUST WAS, UNDER A THRESHOLD WATCH. The last condition is this package's (the hand-off says
+   * why): a threshold outcome the server made inside the span the client has predicted over and not yet heard
+   * of (the lead plus the way back) can take away what a predicted event needs (a motor that would have burnt
+   * out is destroyed first, a canopy that would have opened has failed), and that event, once shown, is a
+   * reversal. The watch is the island's own (`Island.thresholdWatch`), so both sides enter it together.
+   */
   private mayPredict(): boolean {
     const island = this.replica.island;
     if (!island || this.client.phase !== 'online') return false;
     const margin = this.client.inputMarginMs;
     if (margin === null || margin <= 0) return false;
+    const unheard = Math.ceil(((this.leadMs + (this.client.clock ? this.client.clock.rttMs : 0)) * TICKS_PER_SECOND) / 1000) + 2 * CONTROL_TICK_STEPS;
+    if (island.tick - this.lastWatchTick <= unheard) return false;
     for (const m of island.members) {
       if (m.pilot !== null && m.pilot !== this.accountId) return false;
       for (const c of m.vessel.crafts) if (c.ownerId !== null && c.ownerId !== this.accountId) return false;
@@ -600,6 +623,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
 
   /** An event of the server: shown now, unless this client showed it when it predicted it. */
   private serverEvent(event: SimEvent): void {
+    if (event.type === 'vesselRemoved') {
+      // (Told once: the island's own event and the fate's notice to the craft's owner are the same removal.)
+      if (this.removed.has(event.vesselId)) return;
+      this.removed.add(event.vesselId);
+      if (this.removed.size > 4096) this.removed.delete(this.removed.values().next().value as string);
+    }
     const key = eventKey(event);
     const shown = this.predicted.get(key);
     if (shown && shown.length > 0) {
@@ -984,7 +1013,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       inputMarginMs: this.client.inputMarginMs,
       leadMs: this.leadMs,
       durableTick: this.client.durableTick,
-      corrections: { count: r.corrections, maxSize, sizes: r.correctionSizes, resynced: this.resynced },
+      corrections: { count: r.corrections, maxSize, sizes: r.correctionSizes, resynced: this.resynced, resyncedAtMs: this.resyncedAtMs },
       retimed: r.retimed,
       reversals: this.reversals,
       reversalKeys: this.reversalKeys,

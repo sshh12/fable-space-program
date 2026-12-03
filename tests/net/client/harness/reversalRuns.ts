@@ -1,0 +1,272 @@
+/**
+ * THE SEEDED RUNS OF THE ZERO-REVERSAL LINE (brief `netcode-client`, acceptance: "ZERO REVERSALS in 1,000
+ * seeded runs of staging, overheating at the limit and a hard landing at crash tolerance, at every latency
+ * profile including 200 ms stalls (assert on the event stream the view emits); a stalled stage command is
+ * re-timed and counted as a correction, and the pieces never rejoin on screen").
+ *
+ * One seed is one flight of one bot: its kind is `seed mod 3`, its latency profile `floor(seed / 3) mod 6`, so
+ * every 18 consecutive seeds fly every kind at every profile once; everything else of the flight (when the
+ * pilot stages, how it steers, how much ablator the capsule has, how fast the lander falls) is drawn from a
+ * generator seeded with it, and so is the injector (its jitter and its stalls).
+ *
+ *   staging   the scenario's stack from the pad: lift-off by staging, the first separation (a timed sequence:
+ *             shutdown, retro motors, the decoupler two seconds later, the next engines three and a half) and
+ *             the tower and fairing jettison, under thrust, with pitch inputs;
+ *   overheat  the capsule alone at 70 km and orbital speed on a steep path, with a seeded rest of ablator and
+ *             a pilot that tumbles it off its shield and stages its parachutes into the flow: parts reach
+ *             their temperature limit, and on some seeds pass it;
+ *   landing   the lander above the lunar ground, falling: it meets the ground at 4 to 11 m/s, about the crash
+ *             tolerance of its legs; the pilot toggles the legs on the way down and on some seeds stages.
+ *
+ * WHAT A RUN ASSERTS ON (`RunResult`): the session's own count of reversals (a predicted event or a structural
+ * command the server never confirmed); the view's event stream (each staging event once and as often as the
+ * server told of it; every threshold outcome shown only at or after the server made it); the pieces drawn
+ * (a vessel that vanished and came back, a vessel that gained parts: pieces that rejoined).
+ */
+import type { ControlInputs } from '@/core/contracts/controls';
+import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
+import type { SimEvent } from '@/core/contracts/sim';
+import { eventKey } from '@/client/net';
+import { PROFILE_NAMES, profileOf, seeded, World, type BotPilot, type ProfileName } from './world';
+
+export const RUN_KINDS = ['staging', 'overheat', 'landing'] as const;
+export type RunKind = (typeof RUN_KINDS)[number];
+
+/** Events that are threshold outcomes (ARCHITECTURE 6.4): never shown before the server's. */
+const THRESHOLD: ReadonlySet<SimEvent['type']> = new Set<SimEvent['type']>(['partDestroyed', 'explosion', 'jointBroken', 'crewLost', 'chuteFailed', 'touchdown', 'splash', 'vesselRemoved', 'collision']);
+
+export interface RunResult {
+  seed: number;
+  kind: RunKind;
+  profile: ProfileName;
+  /** The session's count: predicted events and structural commands the server never confirmed. */
+  reversals: number;
+  reversalKeys: readonly string[];
+  /** A vessel that was drawn, vanished and was drawn again; a vessel that had more parts than a frame before. */
+  reappeared: number;
+  rejoined: number;
+  /** Staging events in the view's stream and in the server's; a (vessel, stage) shown more than once. */
+  stageEventsShown: number;
+  stageEventsServer: number;
+  stageEventsTwice: number;
+  /** Threshold outcomes shown, and those shown before the server had made them (or that it never made). */
+  thresholdShown: number;
+  thresholdBeforeServer: number;
+  unmatched: readonly string[];
+  resyncReasons: readonly string[];
+  /** What the server's flight held: its threshold outcomes by type. */
+  serverOutcomes: Record<string, number>;
+  corrections: number;
+  maxCorrection: number;
+  retimed: number;
+  resynced: number;
+  enters: number;
+  resyncsAsked: number;
+  /** Structural commands the pilot gave, and those shown at once (the presentation rule let them). */
+  commands: number;
+  predictedOpen: number;
+  wallMs: number;
+}
+
+const neutral = (throttle: number, pitch = 0, yaw = 0, roll = 0): ControlInputs => ({ pitch, yaw, roll, translate: { x: 0, y: 0, z: 0 }, throttle });
+
+interface Plan {
+  scenario: ScenarioDef;
+  seconds: number;
+  pilot: (rnd: () => number, note: () => void) => BotPilot;
+}
+
+function planOf(defs: DefLibrary, kind: RunKind, rnd: () => number): Plan {
+  if (kind === 'staging') {
+    const liftoff = 12 + Math.floor(rnd() * 20);
+    const first = liftoff + 30 * (5 + rnd() * 3);
+    const second = first + 30 * (4 + rnd() * 3);
+    const amplitude = 0.01 + rnd() * 0.03;
+    return {
+      scenario: defs.scenarios['lunar-direct']!,
+      seconds: 19,
+      pilot: (_r, note) => {
+        let k = 0;
+        let fired = 0;
+        return (_s, commands) => {
+          k++;
+          if ((fired === 0 && k >= liftoff) || (fired === 1 && k >= first) || (fired === 2 && k >= second)) {
+            fired++;
+            note();
+            commands.stage();
+          }
+          return neutral(1, k > liftoff + 150 && k % 4 === 0 ? amplitude * Math.sin(k * 0.07) : 0);
+        };
+      },
+    };
+  }
+  if (kind === 'overheat') {
+    const base = defs.scenarios['qa-entry']!;
+    const earth = defs.bodies['earth']!;
+    const r = earth.radius + 70_000 - rnd() * 8_000;
+    const speed = 7400 + rnd() * 400;
+    const gamma = ((4 + rnd() * 6) * Math.PI) / 180;
+    const scenario: ScenarioDef = {
+      ...base,
+      id: 'reversal-overheat',
+      start: { kind: 'state', bodyId: 'earth', r: [r, 0, 0], v: [-speed * Math.sin(gamma), speed * Math.cos(gamma), 0], attitude: 'retrograde' },
+      resources: { capsule: { RCSProp: 150, Ablator: rnd() * 12 } },
+    };
+    const tumble = 0.2 + rnd() * 0.8;
+    const sasOff = 20 + Math.floor(rnd() * 60);
+    const stageAt = 60 + Math.floor(rnd() * 240);
+    const again = stageAt + 60 + Math.floor(rnd() * 120);
+    return {
+      scenario,
+      seconds: 16,
+      pilot: (_r, note) => {
+        let k = 0;
+        let fired = 0;
+        return (_s, commands) => {
+          k++;
+          if (k === sasOff) commands.setSasEnabled(false);
+          if ((fired === 0 && k >= stageAt) || (fired === 1 && k >= again)) {
+            fired++;
+            note();
+            commands.stage();
+          }
+          return neutral(0, k >= sasOff ? tumble : 0, k >= sasOff ? tumble * 0.4 : 0);
+        };
+      },
+    };
+  }
+  const base = defs.scenarios['qa-powered-descent']!;
+  const moon = defs.bodies['moon']!;
+  const height = 14 + rnd() * 22;
+  const sink = rnd() * 7;
+  const scenario: ScenarioDef = {
+    ...base,
+    id: 'reversal-landing',
+    start: { kind: 'state', bodyId: 'moon', r: [0, 0, moon.radius + height], v: [0.05 * (rnd() - 0.5), 0, -sink], attitude: 'radialOut' },
+  };
+  const legsAt = 8 + Math.floor(rnd() * 70);
+  const stages = rnd() < 0.3;
+  const stageAt = 30 + Math.floor(rnd() * 150);
+  const burn = rnd() < 0.5 ? rnd() * 0.4 : 0;
+  return {
+    scenario,
+    seconds: 11,
+    pilot: (_r, note) => {
+      let k = 0;
+      return (_s, commands) => {
+        k++;
+        if (k === legsAt) {
+          note();
+          commands.toggleLegs();
+        }
+        if (stages && k === stageAt) {
+          note();
+          commands.stage();
+        }
+        return neutral(k < 90 ? burn : 0);
+      };
+    },
+  };
+}
+
+/** What `seed` flies: its kind and its profile. */
+export function runOf(seed: number): { kind: RunKind; profile: ProfileName } {
+  return { kind: RUN_KINDS[seed % 3]!, profile: PROFILE_NAMES[Math.floor(seed / 3) % PROFILE_NAMES.length]! };
+}
+
+export async function reversalRun(defs: DefLibrary, seed: number): Promise<RunResult> {
+  const started = Date.now();
+  const { kind, profile } = runOf(seed);
+  const rnd = seeded(seed * 7919 + 13);
+  const plan = planOf(defs, kind, rnd);
+  const lib: DefLibrary = { ...defs, scenarios: { ...defs.scenarios, [plan.scenario.id]: plan.scenario } };
+  const world = await World.create({ scenario: plan.scenario.id, defs: lib });
+  const serverEvents: { atMs: number; key: string; type: string; used: boolean }[] = [];
+  world.server.host.taps.push({
+    events: (_source, events) => {
+      for (const e of events) serverEvents.push({ atMs: world.scheduler.now(), key: eventKey(e), type: e.type, used: false });
+    },
+    // (A vessel that is gone outside every island is told to its owner as `vesselRemoved` off its fate.)
+    gone: (fate) => {
+      if (fate.reason === 'destroyed') return;
+      serverEvents.push({ atMs: world.scheduler.now(), key: eventKey({ type: 'vesselRemoved', ut: fate.ut, vesselId: fate.vesselId, reason: fate.reason as never }), type: 'vesselRemoved', used: false });
+    },
+  });
+  const craft = await world.server.addScenarioCraft(plan.scenario.id, 'ann');
+  const bot = world.addBot('ann', profileOf(profile, seed + 1));
+  await world.seat(bot, craft.vesselId);
+  let commands = 0;
+  bot.pilot = plan.pilot(rnd, () => void commands++);
+  await world.run(plan.seconds);
+  // The pilot rests and the link drains: what was predicted last is confirmed, or it is a reversal.
+  bot.pilot = () => null;
+  await world.run(5);
+  world.finish();
+  const stats = bot.stats;
+  const shownStage = new Map<string, number>();
+  let thresholdShown = 0;
+  let thresholdBeforeServer = 0;
+  const unmatched: string[] = [];
+  for (const { atMs, event } of bot.events) {
+    if (event.type === 'stageFired') shownStage.set(eventKey(event), (shownStage.get(eventKey(event)) ?? 0) + 1);
+    if (!THRESHOLD.has(event.type)) continue;
+    thresholdShown++;
+    const key = eventKey(event);
+    // (A removal is told once however often the server's stream states it: any copy of it the server made by then counts.)
+    const made = serverEvents.find((s) => (!s.used || s.type === 'vesselRemoved') && s.key === key && s.atMs <= atMs);
+    if (made) made.used = true;
+    else {
+      thresholdBeforeServer++;
+      if (unmatched.length < 8) unmatched.push(`${key} shown at ${atMs.toFixed(0)} ms (the server made ${serverEvents.filter((s) => s.key === key).map((s) => s.atMs.toFixed(0)).join(', ') || 'none'})`);
+    }
+  }
+  let stageEventsShown = 0;
+  let stageEventsTwice = 0;
+  for (const n of shownStage.values()) {
+    stageEventsShown += n;
+    if (n > 1) stageEventsTwice += n - 1;
+  }
+  const serverOutcomes: Record<string, number> = {};
+  for (const s of serverEvents) if (THRESHOLD.has(s.type as SimEvent['type'])) serverOutcomes[s.type] = (serverOutcomes[s.type] ?? 0) + 1;
+  const result: RunResult = {
+    seed,
+    kind,
+    profile,
+    reversals: stats.reversals,
+    reversalKeys: stats.reversalKeys,
+    reappeared: bot.reappeared,
+    rejoined: bot.rejoined,
+    stageEventsShown,
+    stageEventsServer: serverEvents.filter((s) => s.type === 'stageFired').length,
+    stageEventsTwice,
+    thresholdShown,
+    thresholdBeforeServer,
+    unmatched,
+    resyncReasons: stats.resyncReasons,
+    serverOutcomes,
+    corrections: stats.corrections.count,
+    maxCorrection: stats.corrections.maxSize,
+    retimed: stats.retimed,
+    resynced: stats.corrections.resynced,
+    enters: stats.enters,
+    resyncsAsked: stats.resyncsAsked,
+    commands,
+    predictedOpen: bot.session.openPredictions,
+    wallMs: Date.now() - started,
+  };
+  bot.session.stop();
+  return result;
+}
+
+/** The faults of a run against the zero-reversal line; empty = clean. */
+export function faultsOf(r: RunResult): string[] {
+  const out: string[] = [];
+  if (r.reversals > 0) out.push(`${r.reversals} reversal(s): ${r.reversalKeys.join('; ')}`);
+  if (r.predictedOpen > 0) out.push(`${r.predictedOpen} predicted event(s) still open at the end`);
+  if (r.rejoined > 0) out.push(`a vessel gained parts in ${r.rejoined} frame(s): pieces rejoined`);
+  if (r.reappeared > 0) out.push(`${r.reappeared} vessel(s) vanished and were drawn again`);
+  if (r.stageEventsTwice > 0) out.push(`${r.stageEventsTwice} staging event(s) shown twice`);
+  if (r.stageEventsShown !== r.stageEventsServer) out.push(`${r.stageEventsShown} staging events shown, the server told of ${r.stageEventsServer}`);
+  if (r.thresholdBeforeServer > 0) out.push(`${r.thresholdBeforeServer} threshold outcome(s) shown that the server had not made`);
+  return out;
+}
