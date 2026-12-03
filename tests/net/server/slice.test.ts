@@ -50,6 +50,8 @@ const SCENARIO = 'fleet-azimuth-pathfinder';
 const ORBIT = process.env.SLICE_ORBIT === '1';
 /** How far ahead of the pilot's clock an input is sent, ticks (150 ms: the local link has no lag to speak of). */
 const LEAD_TICKS = 18;
+/** The game role's batch interval in ticks (`STACK_GAME_BATCH_MS` when the run states one, else the role's 250 ms): an `inputAck` trails its sample by up to it. */
+const BATCH_TICKS = (Number(process.env.STACK_GAME_BATCH_MS ?? 250) / 1000) * TICKS_PER_SECOND;
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const wireOf = (c: ControlInputs): WireControls => ({ throttle: clamp(Math.round(c.throttle * 255), 0, 255), pitch: clamp(Math.round(c.pitch * 127), -127, 127), yaw: clamp(Math.round(c.yaw * 127), -127, 127), roll: clamp(Math.round(c.roll * 127), -127, 127), tx: clamp(Math.round(c.translate.x * 127), -127, 127), ty: clamp(Math.round(c.translate.y * 127), -127, 127), tz: clamp(Math.round(c.translate.z * 127), -127, 127) });
 
@@ -184,9 +186,10 @@ describe('the vertical slice: combined shape, host stack', () => {
     };
     /**
      * EVERY INPUT SAMPLE THE CLIENT SENT IS ACKNOWLEDGED, within the batch interval and a little: by an `inputAck`
-     * (applied as stamped, or late with its tick), or BY THE RESUME'S `lastInputSeq` (`queuedAtFreeze`: a sample the
-     * island held in its lever queue for a stamp it had not reached when the drain froze it; the process was gone
-     * before any `inputAck` of it, the welcome's number is its acknowledgement, and the restored island applies it
+     * (applied as stamped, or late with its tick), or BY THE RESUME'S `lastInputSeq` (`queuedAtFreeze`: a sample
+     * whose journal row the drain's flush made durable and whose `inputAck` was never told, because the batch that
+     * held it was not yet written when the island froze, or because the island held it in its lever queue for a
+     * stamp ahead; the welcome's number is its acknowledgement, and a queued one is applied by the restored island
      * at its stamp).
      */
     /** Samples that were on their way when the process stopped (sent, never held by the server): sent again after the resume under new numbers. */
@@ -271,16 +274,19 @@ describe('the vertical slice: combined shape, host stack', () => {
         next = entryOf.get(durable + 1)!;
       }
       // WHAT THE RESUME'S NUMBER ACKNOWLEDGES AND NO `inputAck` DID (the run of 2026-12-03 17:25Z on f1f30f12, the
-      // first with the player that plays on until the process is gone: seven samples, and the flight whole with no
-      // sample late): the player keeps the island's lever queue `LEAD_TICKS` deep, so the samples stamped past the
-      // tick the island froze at are held durable, queued, and not yet applied; an `inputAck` is told when a sample
-      // is applied and rides with the next frame (a control tick at most), so one applied in the last two control
-      // ticks before the freeze may be untold as well. A sample stamped EARLIER than that and never acknowledged
-      // is a real miss, and this line is red.
+      // first with the player that plays on until the process is gone: seven samples, numbers 615 to 621, and the
+      // flight whole with no sample late). AN `inputAck` IS THE SERVER'S WORD THAT THE SAMPLE IS DURABLE: the shard
+      // holds it until the batch with the sample's journal row is written (`acksWaiting`), so it trails the sample
+      // by up to the writer's interval; and the player keeps the island's lever queue `LEAD_TICKS` deep. So when
+      // the drain freezes the island, the samples of its last batch interval and those queued for stamps ahead are
+      // durable by the drain's flush and untold: the welcome's number is their acknowledgement. (The run of 17:29Z
+      // on 4880ae1d held them to two control ticks before the frozen tick and was red by that line alone: sample
+      // 615 was stamped 16 ticks before it, inside the batch interval.) A sample stamped EARLIER than a batch
+      // interval and two control ticks before the freeze and never acknowledged is a real miss: this line is red.
       for (let seq = 1; seq <= durable; seq++) {
         if (client.answeredSeqs.has(seq)) continue;
         queuedAtFreeze.push({ seq, stamp: stamps.get(seq)! });
-        expect(stamps.get(seq)!, `sample ${seq}, acknowledged by the resume alone, was stamped ${held.tick - stamps.get(seq)!} ticks before the tick the island froze at`).toBeGreaterThan(held.tick - 2 * CONTROL_TICK_STEPS);
+        expect(stamps.get(seq)!, `sample ${seq}, acknowledged by the resume alone, was stamped ${held.tick - stamps.get(seq)!} ticks before the tick the island froze at (the writer's interval is ${BATCH_TICKS} ticks)`).toBeGreaterThan(held.tick - BATCH_TICKS - 2 * CONTROL_TICK_STEPS);
       }
       void lastControls;
       await until('the pilot connected again in the universe', async () => mine(await ops()).pilots[0]!.connected, 5_000, 100);
