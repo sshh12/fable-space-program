@@ -510,21 +510,27 @@ GREEN ON THE REAL SESSION: `chase-framing` 5 of 5 (the app's page: qa-leo, qa-tr
 qa-trans-earth, qa-entry) and `pad-pools` 2 of 2 (the pad and the lander on the Moon at 1440p); `origin` 10
 of 10, `clouds` 2 of 3, `terrain` 1 of 3. Nothing else is red.
 
-PICTURES LOOKED AT (of the 40 this half wrote under out/screens): the app on the real session at the pad
-(`pad-1440p-rest.png`: the stack on its mount, T+00:00:00, radar 19.1 m "on pad", the launch panel with the
-plane crossing and the azimuth), in low orbit (`chase-qa-leo.png`: 201.9 km, 7,797.6 m/s, apoapsis 257.2 and
-periapsis 181.0 km, "Limited to x50: altitude too low"), in lunar orbit, on the entry coast and landed on the
-Moon (`lunar-surface-1440p-rest.png`: 0.0 m landed, 0.17 g, "0.1 m - on target"): every number is one the
-scenario should show and the HUD, the staging panel and the navball are whole. Of the red tests' pictures:
-the plume against the haze, the site from above, and `coverage-edge-earth-5km-L11-x0.png`, which is open sea
-with a glint and no land in it. For request session-switch-6's owner, as a hint and not a diagnosis (the
+PICTURES LOOKED AT: 13 of the 90 this half wrote under out/screens (9 of core-support, 24 of integration, 57
+of presentation-sweep, 53 of them the origin test's triples); the other 77 were NOT looked at. The app on
+the real session at the pad (`pad-1440p-rest.png`: the stack on its mount, T+00:00:00, radar 19.1 m "on
+pad", the launch panel with the plane crossing and the azimuth; `pad-1440p-back-settled.png` after the map
+round trip: the same pad six seconds of the clock on, the plane crossing counted down from 9:54 to 9:48), in
+low orbit (`chase-qa-leo.png`: 201.9 km, 7,797.6 m/s, apoapsis 257.2 and periapsis 181.0 km, "Limited to
+x50: altitude too low"), on the translunar coast, in lunar orbit, on the entry coast and landed on the Moon
+(`lunar-surface-1440p-rest.png`: 0.0 m landed, 0.17 g, "0.1 m - on target"): every number is one the
+scenario should show and the HUD, the staging panel and the navball are whole.
+`origin/lunar-surface-cockpit.focus.png` and its difference picture (the fifth known red, green here): the
+cabin's window on the lunar ground; the difference is black but for a few specks along two edges. Of the red
+tests' pictures: the plume against the haze, the site from above, a coast at 50 km, and
+`coverage-edge-earth-5km-L11-x0.png`, which is open sea with a glint and no land in it. For request session-switch-6's owner, as a hint and not a diagnosis (the
 metric's code was not read): the log's "worst line strength ... shading 256493292.1" is a boundary step
 over a median column step, and on a picture of nothing but sea that median is next to nothing.
 
 HALF B (`contact`, `exact`, `exposure`, `lab`, `menu-core`, `presentable`, `shadows`, `water`): queued; not
 flown in this state of the review.
 
-**The five known reds, from the builders' logs** (read, not re-flown):
+**"Fails on the commit before the flip too", from the builders' logs** (read; the old commit was not
+re-flown):
 `out/scratch/session-switch-2/run2.log`, pages of 992b1e69 (the commit before the flip; the header says "a
 snapshot of that commit, WHICH IS NOT HEAD"): `clouds.spec.ts:154` (b), `multi-pad.spec.ts:45`,
 `terrain.spec.ts:126` (d) for the Earth and `terrain.spec.ts:185` (e) FAIL there; (d) for the Moon and
