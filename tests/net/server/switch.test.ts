@@ -22,7 +22,18 @@ describe('the operator switch off: combined shape, host stack', () => {
     const headers = { 'content-type': 'application/json', 'x-ops-token': stackState().control!.token };
     await until('the game process active', async () => (await ops()).state === 'active', 60_000, 200);
     const first = (await ops()) as unknown as { instance: string; admission: { cap: number | null; operatorSwitch: boolean } };
-    expect(first.admission, 'start the stack with STACK_GAME_OPERATOR_SWITCH=off STACK_GAME_ADMISSION_CAP=2').toEqual({ cap: 2, refusedFull: 0, operatorSwitch: false });
+    expect(first.admission, 'start the stack with STACK_GAME_OPERATOR_SWITCH=off STACK_GAME_ADMISSION_CAP=2').toMatchObject({ cap: 2, refusedFull: 0, operatorSwitch: false });
+
+    // THE OPERATOR'S DOOR (review 1, finding 11): a wrong token, a token in the query and a bearer are answered as a
+    // path that is not there, AND COUNTED; the right one is let in.
+    const doorBefore = ((await ops()) as unknown as { operatorDoor: { refused: number } }).operatorDoor.refused;
+    for (const wrong of [{ 'x-ops-token': 'x'.repeat(32) }, { 'x-ops-token': stackState().control!.token.slice(0, -1) }, { authorization: `Bearer ${stackState().control!.token}` }, {} as Record<string, string>]) {
+      const r = await fetch(`${api}/ops.json`, { headers: wrong });
+      expect(r.status).toBe(404);
+      expect((await r.arrayBuffer()).byteLength).toBe(0);
+    }
+    expect((await fetch(`${api}/ops.json?token=${stackState().control!.token}`)).status).toBe(404);
+    expect(((await ops()) as unknown as { operatorDoor: { refused: number } }).operatorDoor.refused).toBe(doorBefore + 5);
 
     const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
     const publicKey = Buffer.from(await webcrypto.subtle.exportKey('raw', pair.publicKey)).toString('base64');
@@ -39,6 +50,20 @@ describe('the operator switch off: combined shape, host stack', () => {
     const after = (await ops()) as unknown as { instance: string; state: string; admission: { cap: number | null } };
     expect(after).toMatchObject({ instance: first.instance, state: 'active', admission: { cap: 2 } });
 
+    // THE PACK LIST AT THE API (builder 8): `<api>/packs.json` is the entry's list (on the stack: the bucket stand-in
+    // and the slice mirror over data/packs), as a page of another origin reads it; the planning route says that
+    // this server has no handler (request lead-17).
+    const packs = await fetch(`${api}/packs.json`);
+    expect(packs.status).toBe(200);
+    expect(packs.headers.get('access-control-allow-origin')).toBe('*');
+    expect(packs.headers.get('cache-control')).toBe('no-cache');
+    const list = (await packs.json()) as { v: number; mirrors: { id: string }[]; sets: Record<string, unknown> };
+    expect(list.mirrors.length).toBeGreaterThanOrEqual(1);
+    expect(typeof list.sets).toBe('object');
+    const plan = await fetch(`${api}/api/plan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    expect(plan.status).toBe(404);
+    expect(await plan.json()).toEqual({ error: 'This server has no planning endpoint' });
+
     // THE CAP IN FORCE: two sessions stand, the third account is refused `full` and told when to ask again; one of the two reconnects freely.
     const defs = await loadLibrary();
     const health = (await (await fetch(`${api}/healthz`)).json()) as { buildId: string };
@@ -52,13 +77,55 @@ describe('the operator switch off: combined shape, host stack', () => {
       }
       clients[2]!.connect();
       await until('the third session refused', () => clients[2]!.refusal !== null, 15_000, 50);
-      expect(clients[2]!.refusal).toEqual({ reason: 'full', retryAfterMs: 15_000 });
+      // THE ADMISSION QUEUE (server/gate/admission.ts): the refusal says where the account stands and when to ask again.
+      expect(clients[2]!.refusal).toEqual({ reason: 'full', retryAfterMs: 5000 });
+      expect(clients[2]!.session.admissionQueue).toEqual({ position: 1, etaSeconds: 300 });
+      expect(clients[2]!.session.linkState()).toMatchObject({ state: 'queued', queuePosition: 1, queueEtaSeconds: 300 });
       expect(clients[2]!.online).toBe(false);
       const status = (await (await fetch(`${endpoints().pub[0]}/status.json`)).json()) as StatusDocument;
       expect(status).toMatchObject({ state: 'open', online: 2, softCap: 2 });
       const live = (await (await fetch(`${endpoints().pub[0]}/live.json`)).json()) as { lobbies: { status: string }[] };
       expect(live.lobbies[0]!.status).toBe('queued');
       expect(((await ops()) as unknown as { admission: { refusedFull: number } }).admission.refusedFull).toBeGreaterThanOrEqual(1);
+      // A PLACE FREES, AND IT IS THE HEAD'S: a fourth account that asks at that moment is refused under the cap
+      // (one place is free and held for the third), the third is in at its next ask, and the fourth is the head then.
+      clients[0]!.stop();
+      await until('the place free', async () => ((await (await fetch(`${endpoints().pub[0]}/status.json`)).json()) as StatusDocument).online === 1, 10_000, 100);
+      const fourth = await WireClient.create(`cap3x${tag}`, health.buildId, hashLibrary(defs));
+      clients.push(fourth);
+      fourth.connect();
+      await until('the fourth session refused', () => fourth.refusal !== null, 15_000, 20);
+      expect(fourth.refusal).toEqual({ reason: 'full', retryAfterMs: 5000 });
+      expect(fourth.online).toBe(false);
+      await clients[2]!.untilOnline(12_000);
+      await until('the fourth told that it is the head', () => fourth.session.admissionQueue?.position === 1 && fourth.refusal !== null, 12_000, 50);
+      const queue = ((await ops()) as unknown as { admission: { queue: { waiting: number; admittedFromQueue: number; heldForTheQueue: number; refused: number } } }).admission.queue;
+      expect(queue.admittedFromQueue).toBe(1);
+      expect(queue.heldForTheQueue).toBeGreaterThanOrEqual(1);
+      expect(queue.waiting).toBe(1);
+
+      // SOCKETS WITHOUT A WELCOME ARE BOUNDED (review 1, finding 10: 2,000 idle sockets were all accepted): three
+      // hundred sockets opened from this one address that say nothing: sixteen stand (the default per address),
+      // the others are refused before their upgrade; the process stands and the two pilots stay online.
+      const { default: WebSocket } = await import('ws');
+      const gate = endpoints().gate[0]!;
+      const idle = await Promise.all(
+        Array.from({ length: 300 }, () =>
+          new Promise<{ open: boolean; ws: InstanceType<typeof WebSocket> }>((resolve) => {
+            const ws = new WebSocket(gate);
+            ws.once('open', () => resolve({ open: true, ws }));
+            ws.once('unexpected-response', () => resolve({ open: false, ws }));
+            ws.once('error', () => resolve({ open: false, ws }));
+          }),
+        ),
+      );
+      const stood = idle.filter((s) => s.open).length;
+      const sockets = ((await ops()) as unknown as { gateway: { beforeWelcome: number; refusedSocketsOfAddress: number; online: number } }).gateway;
+      for (const s of idle) s.ws.terminate();
+      expect(stood).toBeLessThanOrEqual(16);
+      expect(stood).toBeGreaterThan(0);
+      expect(sockets.refusedSocketsOfAddress).toBeGreaterThanOrEqual(300 - 16);
+      expect(sockets.online).toBe(2);
 
       // THE ADDRESS A LIMIT IS COUNTED ON, AS ON PRODUCTION'S DEFAULT (review 1, finding 4: no proxy is trusted, so a
       // forwarding header is the sender's own text). THE REVIEWER'S CASE: twelve accounts, each with an `X-Real-IP`
@@ -71,8 +138,9 @@ describe('the operator switch off: combined shape, host stack', () => {
         statuses.push(res.status);
         await res.arrayBuffer();
       }
-      expect(statuses.filter((s) => s === 201)).toHaveLength(2);
-      expect(statuses.filter((s) => s === 429)).toHaveLength(10);
+      // (Four accounts were made above since builder 8's queue case: one more is made, eleven are refused.)
+      expect(statuses.filter((s) => s === 201)).toHaveLength(1);
+      expect(statuses.filter((s) => s === 429)).toHaveLength(11);
       // Recovery codes likewise: ten an hour from the one address whatever the headers say, and one slow hash for each wrong code.
       const tries = await Promise.all(Array.from({ length: 48 }, (_, i) => fetch(`${api}/api/recover`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': `10.78.0.${i + 1}` }, body: JSON.stringify({ code: 'AAAAA-AAAAA-AAAAA-AAAAA', publicKey }) }).then(async (r) => (await r.arrayBuffer(), r.status))));
       expect(tries.filter((s) => s === 401).length + tries.filter((s) => s === 429).length).toBe(48);

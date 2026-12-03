@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 import type { ClientMessage, ServerMessage, UniverseRules } from '@/core/contracts/net';
 import { AccountLimits, BudgetAccount, decodeFrame, encodeFrame, HandleTableIn, MAX_CLIENT_FRAME_MESSAGES, nodeWsTransport, RealScheduler, ServerDriver, type IdentityProof, type ServerHost, type Transport, type WsSocketLike } from '@/net';
 import type { FromShard, ToShard } from '../link/messages';
+import type { AdmissionQueue } from './admission';
 import type { Accounts } from './identity';
 
 export interface GatewayOptions {
@@ -34,6 +35,10 @@ export interface GatewayOptions {
   log: (event: string, fields?: Record<string, unknown>) => void;
   /** THE ADMISSION CAP (16.2): the sessions that may stand at once; null: lifted. A new session beyond it is refused `full`; a resume and a take-over of an account that is in are not. */
   admissionCap?: () => number | null;
+  /** The admission queue (`./admission.ts`): who waits for a place, and what a refused account is told of its own. */
+  admission?: AdmissionQueue;
+  /** SOCKETS WITHOUT A WELCOME (review 1, finding 10): how many may stand at once in all and from one address (absent: unbounded, a test's gateway). */
+  socketsBeforeWelcome?: { total: number; perAddress: number };
   /** The thread's time in the gateway, by direction (`../meter.ts`): `gate.up` a client's frame through its session, `gate.forward` the frames for the shard, `gate.down.decode` and `gate.down.push` a shard's frame read and pushed through a session's budget to its socket. */
   timed?: (section: 'gate.up' | 'gate.forward' | 'gate.down.decode' | 'gate.down.push', ms: number) => void;
 }
@@ -68,6 +73,8 @@ interface Conn {
   token: string;
   /** What the shard's `opened` answers: an auth or a resume. */
   pending: 'auth' | 'resume' | null;
+  /** It has no session yet and is counted among the sockets before their welcome. */
+  waiting: boolean;
   /** The shard was told of it (`open`), and not yet that it is lost. */
   open: boolean;
   over: boolean;
@@ -85,6 +92,10 @@ export interface GatewayStats {
   bytesOut: number;
   /** New sessions refused `full` at the admission cap. */
   refusedFull: number;
+  /** Sockets that have no welcome yet, now; and sockets refused before their upgrade because that many stood already (in all, from their address). */
+  beforeWelcome: number;
+  refusedSockets: number;
+  refusedSocketsOfAddress: number;
 }
 
 export class Gateway implements ServerHost {
@@ -96,7 +107,9 @@ export class Gateway implements ServerHost {
   private handles = new HandleTableIn();
   private nextSession = 1;
   private dirty = new Set<Conn>();
-  readonly stats: GatewayStats = { sockets: 0, online: 0, accepted: 0, refusedStandby: 0, authFailed: 0, takenOver: 0, framesToShard: 0, bytesOut: 0, refusedFull: 0 };
+  readonly stats: GatewayStats = { sockets: 0, online: 0, accepted: 0, refusedStandby: 0, authFailed: 0, takenOver: 0, framesToShard: 0, bytesOut: 0, refusedFull: 0, beforeWelcome: 0, refusedSockets: 0, refusedSocketsOfAddress: 0 };
+  /** The sockets that have no session yet, per address (their sum is `stats.beforeWelcome`). */
+  private readonly waitingBy = new Map<string, number>();
   /** The input counts of the sessions that are closed (the open ones are read where they stand: `inputs`). */
   private readonly closedInputs: GatewayInputs = { accepted: 0, repeat: 0, rate: 0, future: 0, past: 0, noClock: 0, resumed: 0, acksUnmatched: 0, acks: 0, refusedTold: 0, resyncs: { ring: 0, checksum: 0, bound: 0, operation: 0 } };
   /**
@@ -137,6 +150,35 @@ export class Gateway implements ServerHost {
   /** A new shard link (the isolate was started again): its frames are against a new handle table. */
   linkRenewed(): void {
     this.handles = new HandleTableIn();
+  }
+
+  /**
+   * Whether one more socket may be taken from `address` (review 1, finding 10: 2,000 idle sockets were all
+   * accepted and held 25 to 35 kB each until the loss timeout ended them): false, and counted, when as many
+   * sockets as the setting allows stand WITHOUT A WELCOME, in all or from this address. The caller refuses the
+   * upgrade. A socket stops counting when its session is identified or it closes.
+   */
+  mayAccept(address: string): boolean {
+    const cap = this.opts.socketsBeforeWelcome;
+    if (!cap) return true;
+    if (this.stats.beforeWelcome >= cap.total) {
+      this.stats.refusedSockets++;
+      return false;
+    }
+    if ((this.waitingBy.get(address) ?? 0) >= cap.perAddress) {
+      this.stats.refusedSocketsOfAddress++;
+      return false;
+    }
+    return true;
+  }
+
+  private welcomed(conn: Conn): void {
+    if (!conn.waiting) return;
+    conn.waiting = false;
+    this.stats.beforeWelcome--;
+    const n = (this.waitingBy.get(conn.address) ?? 1) - 1;
+    if (n <= 0) this.waitingBy.delete(conn.address);
+    else this.waitingBy.set(conn.address, n);
   }
 
   accept(ws: WsSocketLike, address: string): void {
@@ -189,7 +231,9 @@ export class Gateway implements ServerHost {
       host: this,
       config: { build: opts.build, defsHash: opts.defsHash, serverId: opts.serverId, rules: opts.rules, nonce: () => new Uint8Array(randomBytes(16)), standby },
     });
-    this.conns.set(driver, { driver, address, n: null, accountId: null, callsign: '', token: '', pending: null, open: false, over: false, forward: [] });
+    this.conns.set(driver, { driver, address, n: null, accountId: null, callsign: '', token: '', pending: null, waiting: true, open: false, over: false, forward: [] });
+    stats.beforeWelcome++;
+    this.waitingBy.set(address, (this.waitingBy.get(address) ?? 0) + 1);
     stats.accepted++;
     stats.sockets = this.conns.size;
   }
@@ -229,6 +273,21 @@ export class Gateway implements ServerHost {
     return out;
   }
 
+  /**
+   * EACH OPEN SESSION'S DOWNSTREAM BUDGET AS IT STANDS (the operator's reading and a suite's: what one pilot's link
+   * was sent by class, what the budget shed of it, the rate of its island's deltas and the longest a record that
+   * nothing replaces has waited): the budget's own account, read where it stands.
+   */
+  sessionLines(): { accountId: string; callsign: string; sentBytes: [number, number, number, number]; superseded: [number, number, number, number]; outcomes: number; outcomesWaiting: number; outcomesFromReserve: number; outcomeReserveBytes: number; posesWithheld: number; pinned: number; deltas: number; deltaRateHz: number; farDeltas: number; framesDropped: number; nearDropped: number; maxReliableWaitMs: number; burstSeconds: number }[] {
+    const out: ReturnType<Gateway['sessionLines']> = [];
+    for (const conn of this.byAccount.values()) {
+      if (!conn.open || conn.accountId === null) continue;
+      const b = conn.driver.session.budget.stats;
+      out.push({ accountId: conn.accountId, callsign: conn.callsign, sentBytes: [...b.sentBytes], superseded: [...b.superseded], outcomes: b.outcomes, outcomesWaiting: conn.driver.session.budget.outcomesWaiting, outcomesFromReserve: b.outcomesFromReserve, outcomeReserveBytes: b.outcomeReserveBytes, posesWithheld: b.posesWithheld, pinned: b.pinned, deltas: b.deltas, deltaRateHz: b.deltaRateHz, farDeltas: b.farDeltas, framesDropped: b.framesDropped, nearDropped: b.nearDropped, maxReliableWaitMs: b.maxReliableWaitMs, burstSeconds: b.burstSeconds });
+    }
+    return out;
+  }
+
   private identify(req: IdentityProof, driver: ServerDriver, then: (conn: Conn, account: { accountId: string; callsign: string }) => void, refuse: () => void): void {
     const conn = this.conns.get(driver);
     if (!conn) return;
@@ -259,6 +318,7 @@ export class Gateway implements ServerHost {
       old.open = false;
       old.driver.enter((s) => s.takeOver());
     }
+    this.welcomed(conn);
     conn.n = this.nextSession++;
     conn.accountId = account.accountId;
     conn.callsign = account.callsign;
@@ -280,10 +340,22 @@ export class Gateway implements ServerHost {
         // THE ADMISSION CAP: a new session of an account that is not in is refused once the lobby is full (no
         // admission queue is kept yet: the client is told when to ask again, and watches from the public documents).
         const cap = this.opts.admissionCap?.() ?? null;
-        if (cap !== null && this.byAccount.size >= cap && !this.byAccount.has(account.accountId)) {
-          this.stats.refusedFull++;
-          driver.authResult({ ok: false, reason: 'full', text: `The lobby is full (${cap} pilots): try again in a moment.`, retryAfterMs: 15_000, queue: null });
-          return;
+        if (cap !== null && !this.byAccount.has(account.accountId)) {
+          // THE ADMISSION QUEUE (./admission.ts): the account is let in, or told its place and when to ask again;
+          // a place that frees is the head's. (A gateway that was given no queue refuses at the cap and says no more.)
+          const queue = this.opts.admission;
+          if (queue) {
+            const answer = queue.ask(account.accountId, this.byAccount.size, cap, Date.now());
+            if (!answer.admit) {
+              this.stats.refusedFull++;
+              driver.authResult({ ok: false, reason: 'full', text: `The lobby is full (${cap} pilots): you are number ${answer.position} in the queue.`, retryAfterMs: answer.retryAfterMs, queue: { position: answer.position, etaSeconds: answer.etaSeconds } });
+              return;
+            }
+          } else if (this.byAccount.size >= cap) {
+            this.stats.refusedFull++;
+            driver.authResult({ ok: false, reason: 'full', text: `The lobby is full (${cap} pilots).`, retryAfterMs: null, queue: null });
+            return;
+          }
         }
         this.open(conn, account, randomBytes(18).toString('base64url'), 'auth');
       },
@@ -295,6 +367,12 @@ export class Gateway implements ServerHost {
   liveToken(token: string): boolean {
     for (const conn of this.byAccount.values()) if (conn.open && conn.token === token) return true;
     return false;
+  }
+
+  /** The account of the session whose socket stands with `token` (null: none): the scope of what the API answers a pilot in flight. */
+  accountOfToken(token: string): string | null {
+    for (const conn of this.byAccount.values()) if (conn.open && conn.token === token) return conn.accountId;
+    return null;
   }
 
   resume(req: IdentityProof & { session: string; relevantSeq: number | null }, driver: ServerDriver): void {
@@ -328,11 +406,16 @@ export class Gateway implements ServerHost {
     if (!conn) return;
     if (conn.open && conn.n !== null) this.opts.toShard({ t: 'lost', session: conn.n, over: conn.over });
     conn.open = false;
+    this.welcomed(conn);
     this.addInputs(this.closedInputs, driver);
     for (let i = 0; i < 4; i++) this.closedClassBytes[i]! += driver.session.budget.stats.sentBytes[i]!;
     this.conns.delete(driver);
     if (conn.n !== null) this.bySession.delete(conn.n);
-    if (conn.accountId !== null && this.byAccount.get(conn.accountId) === conn) this.byAccount.delete(conn.accountId);
+    if (conn.accountId !== null && this.byAccount.get(conn.accountId) === conn) {
+      this.byAccount.delete(conn.accountId);
+      // (A place is free: the queue's estimate is made of when places free.)
+      this.opts.admission?.freed(Date.now());
+    }
     this.dirty.delete(conn);
     this.stats.sockets = this.conns.size;
     this.stats.online = this.byAccount.size;
@@ -390,7 +473,7 @@ export class Gateway implements ServerHost {
       this.opts.timed?.('gate.down.push', performance.now() - t1);
       return;
     }
-    if (m.t !== 'opened' && m.t !== 'clock' && m.t !== 'ownSlot' && m.t !== 'ack' && m.t !== 'drop' && m.t !== 'seat' && m.t !== 'cmd') return;
+    if (m.t !== 'opened' && m.t !== 'clock' && m.t !== 'ownSlot' && m.t !== 'debris' && m.t !== 'ack' && m.t !== 'drop' && m.t !== 'seat' && m.t !== 'cmd') return;
     const conn = this.bySession.get(m.session);
     if (m.t === 'ack') {
       this.closedInputs.acks++;
@@ -419,6 +502,9 @@ export class Gateway implements ServerHost {
         return;
       case 'ownSlot':
         d.enter((s) => s.setOwnSlot(m.slot));
+        return;
+      case 'debris':
+        d.enter((s) => s.setDebris(m.ids));
         return;
       case 'ack':
         d.enter((s) => {

@@ -97,7 +97,7 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
   const core = new ShardCore({
     defs,
     terrain: o.terrain ?? flatTerrain(defs),
-    settings: { rulesName: o.rules ?? 'local', rulesDoc: o.rulesDoc ?? null, epochTick: RIG_EPOCH, cadence: o.cadence ?? DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, trailingBatchTicks: o.trailingBatchTicks ?? 30 },
+    settings: { rulesName: o.rules ?? 'local', rulesDoc: o.rulesDoc ?? null, epochTick: RIG_EPOCH, cadence: o.cadence ?? DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, trailingBatchTicks: o.trailingBatchTicks ?? 30, shipsEveryS: 10, padGroundMarginM: 600 },
     now: () => now,
     wall: () => RIG_WALL0 + now + skew,
     ...(o.migrations ? { migrations: o.migrations } : {}),

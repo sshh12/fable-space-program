@@ -83,7 +83,7 @@ async function rig(stored: StoredUniverse | null, startAtMs = 0, storedInputs: M
   const core = new ShardCore({
     defs,
     terrain: o.terrain ?? flatTerrain(defs),
-    settings: { rulesName: o.rules ?? 'local', rulesDoc: null, epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, trailingBatchTicks: 30 },
+    settings: { rulesName: o.rules ?? 'local', rulesDoc: null, epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, trailingBatchTicks: 30, shipsEveryS: 10, padGroundMarginM: 600 },
     now: () => now,
     wall: () => 1_900_000_000_000 + now,
     log: (event, fields) => void logged.push({ event, ...fields }),
@@ -323,6 +323,9 @@ describe('the shard core', () => {
     expect(a.core.resting, `the shard rests (waited ${waited} s; logged ${JSON.stringify(a.logged)})`).toBe(true);
     expect(a.logged.map((l) => l.event)).toEqual(['ground-rest']);
     expect([...rec.held].sort()).toEqual(launchBodies.map((id) => `shard/resident:${id}`));
+    // (The report of a resting shard: the next one, a second on at most. Since builder 8 a report is also made at
+    // once when the shard goes idle, so the reports' seconds no longer fall on the pass that rests.)
+    await a.run(1.1);
     expect(a.last('metrics')!.metrics).toMatchObject({ idle: true, islands: 0, sessions: 0, ground: { awake: false, sites: [], rests: 1 } });
     // NO TICK TIMER: a pass of a resting shard asks to be called again at the heartbeat or the directory's earliest timer, never at the next control tick.
     const before = a.said.length;

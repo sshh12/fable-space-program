@@ -8,7 +8,8 @@
  * CLOSED AND THE ROWS ARE NAMED: no universe is made, nothing is written, a question is answered with the list.
  *
  * AND WHAT THE SWEEP FOUND ON ITS FIRST DAY (the last case; request contact-docking-1): a docked assembly
- * parked by value does not decode from the store.
+ * parked by value did not decode from the store. It does since contact-docking's 505f6c08, and the case holds
+ * the opening (request server-persistence-7).
  *
  * In the unit rig (the store is the storage contract's reference rules); the same sweep runs in the isolate of
  * the game process on what Postgres held.
@@ -136,16 +137,22 @@ describe('the decode sweep at start (ARCHITECTURE 7.2, 15.4)', () => {
     expect(c.last('ready')!.islands.map((i) => i.islandId)).toContain(island);
   });
 
-  it('WHAT THE SWEEP FOUND (request contact-docking-1): A DOCKED ASSEMBLY PARKED BY VALUE DOES NOT DECODE FROM THE STORE under the build that wrote it; the lobby stays closed and the assembly is named with the codec\'s sentence', async () => {
-    // (When the vessel codec reads a docked port again, this case turns red at its first line below and is rewritten
-    // as the opening it should have been: the assembly among the vessels of a sweep that is ok.)
+  it('A DOCKED ASSEMBLY PARKED BY VALUE OPENS AFTER THE SWEEP (what the sweep found on its first day, request contact-docking-1, mended by contact-docking\'s 505f6c08; request server-persistence-7): the assembly is among the vessels the sweep decoded, nothing is refused, and its three craft are there', async () => {
+    // (Until 505f6c08 the vessel codec refused a docked port's `peer`, and this case held the refusal: a lobby with
+    // a parked assembly stayed closed. A docked port decodes now; the rollout row's parked assembly can be restarted.)
     const { a, others } = await parked([{ form: 'vehicles', orbit: orbit(200), crafts: [{ vehicleId: 'solstice-atoll', stagesAlreadyFired: 4, ownerId: null }, { ...FERRY }, { vehicleId: 'solstice-pelican', stagesAlreadyFired: 4, ownerId: null }] }]);
     const assembly = others[0]!;
     expect(a.stored.dyn.has(assembly)).toBe(true);
     const b = await a.restart(5);
-    const closed = b.last('closed')!;
-    expect(closed, 'the store with a docked assembly does not open today').toBeDefined();
-    expect(closed.sweep).toMatchObject({ ok: false, refusedCount: 1, vessels: 3, checkpoints: 1 });
-    expect(closed.sweep.refused).toEqual([{ table: 'vessel_dyn', key: assembly, error: expect.stringMatching(/dock-port-c\): the block of module 0 is a "dockingPort" state that does not fit the definition's "dockingPort" module/) }]);
+    expect(b.last('closed'), 'the store with a docked assembly opens').toBeUndefined();
+    // Four vessels by value (the three ferries and the assembly of three craft) and the flight's checkpoint:
+    // nothing refused, nothing brought forward, the restore exact.
+    const ready = b.last('ready')!;
+    expect(ready.sweep).toMatchObject({ ok: true, refused: [], vessels: 4, checkpoints: 1 });
+    expect(ready.restoredInexact).toEqual([]);
+    const row = (await b.state()).rows.find((r) => r.id === assembly)!;
+    expect(row.crafts).toHaveLength(3);
+    // The vessel as the store holds it after the restart is the one that was parked, to the byte.
+    expect(Buffer.from(b.stored.dyn.get(assembly)!).equals(Buffer.from(a.stored.dyn.get(assembly)!))).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-Status: open
+Status: DONE by server-persistence (builder 8, 2026-12-03): the case is rewritten as the opening ("A DOCKED ASSEMBLY PARKED BY VALUE OPENS AFTER THE SWEEP": the sweep ok over four vessels and the flight's checkpoint, nothing refused, the restore exact, the assembly's three craft there and its stored bytes those that were parked). No blob of an assembly is asked for in the corpus of tests/unit/sim-vessel
 From: contact-docking (builder 2, 2026-12-03)
 Owner path: tests/unit/server/decodeSweep.test.ts ("WHAT THE SWEEP FOUND")
 Blocking: `npx vitest run tests/unit/server` has ONE red case from contact-docking's commit of docking inside one island on (the case asserts a refusal that is mended)

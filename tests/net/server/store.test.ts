@@ -13,7 +13,7 @@ import { Lease } from '../../../server/db/lease';
 import { Db } from '../../../server/db/pool';
 import { LeaseLost, periodOf, PgStore } from '../../../server/db/store';
 import { storageContract } from '../../universe/storage-contract';
-import { scratchLobby, stackState } from './stack';
+import { scratchLobby, sleep, stackState } from './stack';
 
 const lobbies: { dispose: () => Promise<void> }[] = [];
 // A case's lobbies go with the case: each holds up to four connections, and the cluster has 40 for everybody
@@ -104,6 +104,42 @@ describe('the store over Postgres: what the contract does not ask', () => {
     await store.flushNow();
     expect(await changeSeq()).toBe(before + 1);
   });
+
+  it('THE INTERVAL IS A BATCH\'S AGE WHEN IT IS DURABLE (the kill row\'s 250 ms): batches handed over at every control tick for six seconds, with every commit slowed to 40 ms, are each durable inside the interval; the writer begins early by its margin and the commit it measures', async () => {
+    // (Until builder 8 the timer was armed for a whole interval when a transaction ended: a batch handed over as a
+    // commit began waited for that commit, the interval and its own commit. With commits of 40 ms that is 330 ms.)
+    const INTERVAL = 250;
+    const { lobby, store } = await makeStore('interval', INTERVAL);
+    const slow = new PgStore({ db: lobby.db, leaseName: 'directory', token: () => lobby.lease.token, intervalMs: INTERVAL, marginMs: 50, codec: () => ({ vessel: 4, island: 1, defsHash: 'test' }), wallMs: () => Date.now() });
+    await slow.open();
+    expect(store.durableSeq).toBe(0);
+    // Every writer transaction of this lobby takes 40 ms more: a trigger on the head it moves.
+    await lobby.db.use('spare', async (c) => {
+      await c.query(`create function ${lobby.schema}.slow_head() returns trigger language plpgsql as $$ begin perform pg_sleep(0.04); return new; end $$`);
+      await c.query(`create trigger slow_head before update on ${lobby.schema}.store_head for each row execute function ${lobby.schema}.slow_head()`);
+    });
+    const t0 = performance.now();
+    let seq = 0;
+    while (performance.now() - t0 < 6000) {
+      seq++;
+      slow.write({ seq, upMs: seq, wallMs: Date.now(), writes: [doc(seq)] });
+      await sleep(33);
+    }
+    await slow.flushNow();
+    const lag = slow.stats.lagMs.slice().sort((a, b) => a - b);
+    const commit = slow.stats.commitMs.slice().sort((a, b) => a - b);
+    const line = { transactions: slow.stats.transactions, batches: slow.stats.batches, commitMedianMs: Math.round(commit[Math.floor(commit.length / 2)]!), lagMedianMs: Math.round(lag[Math.floor(lag.length / 2)]!), lagP99Ms: Math.round(lag[Math.min(lag.length - 1, Math.floor(lag.length * 0.99))]!), lagMax: slow.stats.lagMax, reserveMs: Math.round(slow.reserveMs()) };
+    console.log(`the writer's interval: ${JSON.stringify(line)}`);
+    expect(commit[Math.floor(commit.length / 2)]!).toBeGreaterThanOrEqual(40);
+    expect(slow.durableSeq).toBe(seq);
+    // The writer keeps its margin and the commit it measures: about 90 ms of the 250.
+    expect(slow.reserveMs()).toBeGreaterThanOrEqual(85);
+    expect(slow.reserveMs()).toBeLessThanOrEqual(125);
+    // EVERY transaction's oldest batch was durable inside the interval (the first ones, before a commit was
+    // measured, have the margin alone to cover it: 50 ms against 40).
+    expect(slow.stats.lagMax!.ms, `the oldest batch of a transaction when it was durable (${JSON.stringify(slow.stats.lagMax)})`).toBeLessThanOrEqual(INTERVAL);
+    expect(lag[Math.floor(lag.length / 2)]!).toBeLessThanOrEqual(INTERVAL - 30);
+  }, 30_000);
 
   it('a second directory stays in standby while the first holds the lock; once the token moves the old writer writes nothing and keeps its batch', async () => {
     const { lobby, store, faults } = await makeStore('fence');

@@ -22,7 +22,7 @@
  * command behind the operator's token and switch. server/ imports nothing of deploy/: what the entry hands a
  * role is typed here by its shape.
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import type { Duplex } from 'node:stream';
 import type pg from 'pg';
@@ -36,6 +36,7 @@ import { Lease } from '../db/lease';
 import { Db } from '../db/pool';
 import { migrate, startCheck } from '../db/schema';
 import { LeaseLost, PgStore } from '../db/store';
+import { AdmissionQueue } from '../gate/admission';
 import { Gateway } from '../gate/gateway';
 import { Meter } from '../meter';
 import { Accounts } from '../gate/identity';
@@ -58,6 +59,8 @@ export interface RoleContextLike {
   log: LoggerLike;
   egress: { record(route: string, bytes: number, address?: string): void };
   build: { buildId: string; commit: string | null };
+  /** The entry's shared services: the pack list (10.4), where the process was configured with a bucket or a mirror. */
+  services?: { packList: { get(): Promise<unknown> } | null; planning?: { handle(body: string, scope: string): { status: number; body: string } | Promise<{ status: number; body: string }> } | null };
   http: {
     add(handler: (req: http.IncomingMessage, res: http.ServerResponse) => boolean | Promise<boolean>, options?: { metered?: (path: string) => boolean }): void;
     /** One handler for upgrade requests (a WebSocket) on a path of the process's one port. */
@@ -112,6 +115,21 @@ const gameRole = {
     let frozen: Extract<FromShard, { t: 'frozen' }> | null = null;
     let lastDrain: Record<string, unknown> | null = null;
     let droppedAfterFreeze = 0;
+    /** Batches the shard marked `now` (flush-now, 15.1), and when the isolate last reported (`performance.now()`). */
+    let flushNows = 0;
+    let metricsAt = performance.now();
+    // THE OPERATOR'S DOOR (review 1, finding 11): the token is compared in constant time (over digests, so that
+    // neither its length nor its first wrong character is in the timing), and a wrong one is counted.
+    const tokenDigest = settings.opsToken === null ? null : createHash('sha256').update(settings.opsToken).digest();
+    const door = { refused: 0 };
+    const operatorToken = (given: string | string[] | undefined): boolean => {
+      if (tokenDigest !== null && typeof given === 'string' && timingSafeEqual(createHash('sha256').update(given).digest(), tokenDigest)) return true;
+      door.refused++;
+      return false;
+    };
+    // THE ADMISSION QUEUE (server/gate/admission.ts): one for the process's life, whichever gateway asks it.
+    const admissionQueue = new AdmissionQueue(settings.admissionQueue);
+    const socketsBeforeWelcome = { total: settings.socketsBeforeWelcome, perAddress: settings.socketsBeforeWelcomePerAddress };
     const up = { ms: 0, at: performance.now(), runs: false };
     // THE MAIN THREAD'S TIME (16.1: its utilisation is the trigger for stage 2), and what of it the writer, the
     // gateway and the link's containers take: sampled every five seconds, the last minute stated on /ops.json.
@@ -251,6 +269,30 @@ const gameRole = {
       log.info('writer-caught-up', lastRecovery);
       gateway?.notice({ type: 'notice', kind: 'info', text: 'The server has its database back: every flight goes on from where it was held.', untilUpMs: null });
     }
+    /**
+     * AN ISOLATE THAT HAS WORK AND REPORTS NOTHING IS A FAULT (review 1, finding 14: an isolate that spins left the
+     * process `active` and healthy). The shard reports once a second while anything flies or anybody is connected,
+     * and at once when it goes idle or is frozen; so with its last word "not idle, not frozen", silence past the
+     * bound means its thread is held: the process ends without draining and recovers from the store, as after any
+     * fault of the isolate. Not while a question of the operator is being answered (a seeding step builds craft
+     * by value and may take seconds).
+     */
+    const silence = { seenAt: metricsAt, lookedAt: performance.now(), ms: 0 };
+    function watchIsolate(): void {
+      const now = performance.now();
+      // (The silence is counted in this thread's own looks, each worth at most a tenth of a second: a main thread
+      // that was itself held for seconds finds the isolate's reports waiting behind its timer, and must not take
+      // its own pause for the isolate's.)
+      const step = Math.min(100, now - silence.lookedAt);
+      silence.lookedAt = now;
+      if (metricsAt !== silence.seenAt || settings.isolateSilenceMs <= 0 || state !== 'active' || metrics === null || metrics.idle || metrics.frozen || asks.size > 0) {
+        silence.seenAt = metricsAt;
+        silence.ms = 0;
+        return;
+      }
+      silence.ms += step;
+      if (silence.ms > settings.isolateSilenceMs) die('the shard isolate has work and reported nothing', { silentMs: Math.round(silence.ms), boundMs: settings.isolateSilenceMs });
+    }
     async function recoverAttempt(): Promise<void> {
       recoverTimer = null;
       const r = recovery;
@@ -297,6 +339,7 @@ const gameRole = {
       leaseName: 'directory',
       token: () => lease.token,
       intervalMs: settings.batchMs,
+      marginMs: settings.batchMarginMs,
       retentionLockTimeoutMs: settings.retentionLockTimeoutMs,
       codec: () => codec,
       wallMs: () => Date.now(),
@@ -338,7 +381,7 @@ const gameRole = {
     const accounts = new Accounts(db, write, { createPerAddressHour: settings.accountsPerAddressHour, recoverPerAddressHour: settings.recoverPerAddressHour, renameDays: settings.renameDays, slowHashesAtOnce: settings.slowHashesAtOnce, slowHashesWaiting: settings.slowHashesWaiting });
 
     const shard = new ShardHost({
-      init: { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS, trailingBatchTicks: settings.trailingBatchTicks },
+      init: { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS, trailingBatchTicks: settings.trailingBatchTicks, shipsEveryS: settings.shipsEveryS, padGroundMarginM: settings.padGroundMarginM },
       flushMs: settings.linkFlushMs,
       heapLimitMb: Number(ctx.env.ISOLATE_HEAP_MB ?? 1024),
       onMessage: (m) => fromShard(m),
@@ -366,9 +409,16 @@ const gameRole = {
             return;
           }
           store.write(m.batch, m.inputs);
+          // FLUSH NOW (15.1; review 1, finding 12): a destructive outcome between two owners is committed in its own
+          // transaction, at once. (`flushNow` resolves whatever came of it: a failure is the writer's own fault path.)
+          if (m.now) {
+            flushNows++;
+            void store.flushNow();
+          }
           return;
         case 'metrics':
           metrics = m.metrics;
+          metricsAt = performance.now();
           setUp(m.metrics.upMs, !m.metrics.frozen);
           return;
         case 'ready':
@@ -390,6 +440,8 @@ const gameRole = {
             log: (event, fields) => log.info(event, fields),
             timed: (section, ms) => meter.add(section, ms),
             admissionCap: () => admission.cap,
+            admission: admissionQueue,
+            socketsBeforeWelcome,
           });
           state = 'active';
           log.info('active', { restored: m.restored, restoreMs: Math.round(m.restoreMs), outageMs: m.outageMs, islands: m.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })), restoredInexact: m.restoredInexact, sinceStartMs: Date.now() - startedAt, token: lease.stats.token });
@@ -500,6 +552,12 @@ const gameRole = {
       lobbies: () => publisher.lobbies(),
       liveSession,
       sent: (bytes, address, anonymous) => sentOn(anonymous ? 'api' : 'api.session', bytes, address),
+      // THE PACK LIST (10.4): the entry's service, answered at `<api>/packs.json` (server/api/api.ts).
+      ...(ctx.services?.packList ? { packList: () => ctx.services!.packList!.get() } : {}),
+      // THE PLANNING ENDPOINT (6.3): the route is the API's; the handler is whoever may import the planning code
+      // (request lead-17: it lives in src/client today), handed over by its shape. Without one the route says so.
+      ...(ctx.services?.planning ? { plan: (body: string, scope: string) => ctx.services!.planning!.handle(body, scope) } : {}),
+      accountOf: (token) => gateway?.accountOfToken(token) ?? null,
     });
     const budgetLines = (): BudgetLine[] => [
       { route: 'documents', usedBytes: publisher.day.used, budgetBytes: publisher.day.bytesPerDay, refused: publisher.day.refused, spentDaysInWeek: publisher.day.spentInWeek(), whenSpent: 'Anonymous public documents: pollAfterS at its maximum from half of it, 429 once it is spent; a live session is still served.' },
@@ -572,7 +630,10 @@ const gameRole = {
         }, settings.leaseRenewMs);
         renewTimer.unref();
         // The watch on durability (review 1, finding 1): often enough that the freeze follows the bound by a control tick or two.
-        stallTimer = setInterval(watchDurability, Math.max(10, Math.min(50, settings.durableBoundMs / 5)));
+        stallTimer = setInterval(() => {
+          watchDurability();
+          watchIsolate();
+        }, Math.max(10, Math.min(50, settings.durableBoundMs / 5)));
         stallTimer.unref();
         // The retention rule, once a minute while anything was written since the last look (an idle universe drops nothing new).
         let lastTx = -1;
@@ -597,9 +658,17 @@ const gameRole = {
     // THE GATEWAY ACCEPTS SOCKETS ON THE PROCESS'S ONE PORT (16.1), at its root path, through the entry's upgrade
     // hook; and on a port of its own as well where `GATE_PORT` states one.
     const wss = new WebSocketServer({ noServer: true, ...WS_SERVER_OPTIONS });
-    const standbyGate = new Gateway({ rules: DEFAULT_UNIVERSE_RULES, build: ctx.build.buildId, defsHash: '', serverId: settings.schema, accounts, toShard: () => undefined, kick: () => undefined, standby: () => true, upMs: () => 0, sent: (bytes, address) => sentOn('sockets', bytes, address), log: (event, fields) => log.info(event, fields) });
+    const standbyGate = new Gateway({ rules: DEFAULT_UNIVERSE_RULES, build: ctx.build.buildId, defsHash: '', serverId: settings.schema, accounts, toShard: () => undefined, kick: () => undefined, standby: () => true, upMs: () => 0, sent: (bytes, address) => sentOn('sockets', bytes, address), log: (event, fields) => log.info(event, fields), socketsBeforeWelcome });
     const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer): void => {
-      wss.handleUpgrade(req, socket, head, (ws) => (state === 'active' && gateway ? gateway : standbyGate).accept(ws, addressOf(req)));
+      const gate = state === 'active' && gateway ? gateway : standbyGate;
+      const address = addressOf(req);
+      // SOCKETS WITHOUT A WELCOME ARE BOUNDED (review 1, finding 10): one beyond the bound, in all or from its
+      // address, is refused before its upgrade and costs the process no session.
+      if (!gate.mayAccept(address)) {
+        socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 2\r\nContent-Length: 0\r\n\r\n');
+        return;
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => gate.accept(ws, address));
     };
     if (ctx.http.upgrade) ctx.http.upgrade('/', upgrade);
     else if (settings.gatePort === null) throw new Error('the gateway has nowhere to accept sockets: the entry\'s router has no upgrade hook and GATE_PORT is not set');
@@ -632,14 +701,15 @@ const gameRole = {
         const r = await publisher.handle({ method: req.method ?? 'GET', path: p, since, authorization: req.headers.authorization ?? null, acceptsGzip: /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), address: addressOf(req) });
         if (r) return plain(res, r);
       }
-      if (p.startsWith('/api/')) {
+      if (p.startsWith('/api/') || p === '/packs.json') {
         let body: unknown;
-        if (req.method === 'POST') body = await readJson(req, 4096).catch(() => undefined);
-        const r = await api.handle({ method: req.method ?? 'GET', path: p, body, authorization: req.headers.authorization ?? null, address: addressOf(req) });
+        // (A plan request carries the states it asks about: its body may be sixteen times an account request's.)
+        if (req.method === 'POST') body = await readJson(req, p === '/api/plan' ? 65_536 : 4096).catch(() => undefined);
+        const r = await api.handle({ method: req.method ?? 'GET', path: p, body, authorization: req.headers.authorization ?? null, address: addressOf(req), acceptsGzip: /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')) });
         if (r) return plain(res, r);
       }
       if (p === '/metrics' || p === '/ops' || p === '/ops.json' || p.startsWith('/ops/')) {
-        if (!settings.opsToken || req.headers['x-ops-token'] !== settings.opsToken) {
+        if (!operatorToken(req.headers['x-ops-token'])) {
           res.writeHead(404, { 'Content-Length': '0', 'Cache-Control': 'no-store' }).end();
           return true;
         }
@@ -768,6 +838,7 @@ const gameRole = {
             }
           }
           const commit = store.stats.commitMs.slice().sort((a, b) => a - b);
+          const lag = store.stats.lagMs.slice().sort((a, b) => a - b);
           const mem = process.memoryUsage();
           return send(res, 200, {
             role: ctx.name,
@@ -784,8 +855,9 @@ const gameRole = {
             decodeSweep: closedBy ?? ready?.sweep ?? null,
             lastDrain,
             recovery: { count: recoveries, stalls, boundMs: settings.durableBoundMs, last: lastRecovery, now: recovery ? { why: recovery.why, stall: recovery.stall, attempts: recovery.attempts, forMs: performance.now() - recovery.t0 } : null },
-            store: { ...store.stats, oldestUnwrittenMs: store.oldestUnwrittenMs(), retention: { ...store.retention }, commitMs: undefined, durableSeq: store.durableSeq, commitP50: commit[Math.floor(commit.length / 2)] ?? null, commitP99: commit[Math.min(commit.length - 1, Math.floor(commit.length * 0.99))] ?? null },
-            gateway: gateway ? { ...gateway.stats, inputs: gateway.inputs, bytesByClass: gateway.bytesByClass, bucketsKept: gateway.bucketsKept } : null,
+            // (`lag*`: hand-over to durable of each transaction's oldest batch, over the last 512: what a kill can roll back, less a control tick.)
+            store: { ...store.stats, oldestUnwrittenMs: store.oldestUnwrittenMs(), retention: { ...store.retention }, commitMs: undefined, lagMs: undefined, durableSeq: store.durableSeq, commitP50: commit[Math.floor(commit.length / 2)] ?? null, commitP99: commit[Math.min(commit.length - 1, Math.floor(commit.length * 0.99))] ?? null, lagP50: lag[Math.floor(lag.length / 2)] ?? null, lagP99: lag[Math.min(lag.length - 1, Math.floor(lag.length * 0.99))] ?? null, lagMaxOfLast: lag[lag.length - 1] ?? null, lagRecent: store.stats.lagMs.slice(-16).map((x) => Math.round(x)), commitRecent: store.stats.commitMs.slice(-16).map((x) => Math.round(x * 10) / 10) },
+            gateway: gateway ? { ...gateway.stats, inputs: gateway.inputs, bytesByClass: gateway.bytesByClass, bucketsKept: gateway.bucketsKept, sessions: gateway.sessionLines() } : null,
             mainThread: { totals: meter.totals(), lastMinute: meter.rate() },
             link: shard.stats,
             shard: metrics,
@@ -801,7 +873,11 @@ const gameRole = {
             triggers: view.triggers,
             cannotSee: CANNOT_SEE,
             workspace,
-            admission: { cap: admission.cap, refusedFull: gateway?.stats.refusedFull ?? 0, operatorSwitch: settings.operatorSwitch },
+            admission: { cap: admission.cap, refusedFull: gateway?.stats.refusedFull ?? 0, operatorSwitch: settings.operatorSwitch, queue: { waiting: admissionQueue.length(Date.now()), placeS: admissionQueue.placeSeconds(), retryMs: settings.admissionQueue.retryMs, ...admissionQueue.counts } },
+            // (The operator's door: wrong tokens; flush-now batches; the isolate's silence as the watch counts it.)
+            operatorDoor: { refused: door.refused },
+            flushNows,
+            isolateWatch: { silentMs: Math.round(silence.ms), boundMs: settings.isolateSilenceMs },
             publisher: { ...publisher.stats, pollAfterS: publisher.pollAfterS(), readers: publisher.readers(), requestsPerS: publisher.rate(), stretchedForS: publisher.stretchedForS(), requestBudget: settings.pub.requestBudget, addresses: publisher.addresses.addresses },
             api: { ...api.stats },
             accounts: { ...accounts.counts, slowHashes: { ...accounts.slow.counts }, challenges: { ...accounts.challenges.counts, outstanding: accounts.challenges.outstanding } },
@@ -823,8 +899,39 @@ const gameRole = {
       },
       // (The documents and the API's routes count their own bytes against their own budgets; the operator's
       // routes and whatever else this process answers stay on the entry's `public` budget.)
-      { metered: (p) => isDocument(p) || p.startsWith('/api/') },
+      { metered: (p) => isDocument(p) || p.startsWith('/api/') || p === '/packs.json' },
     );
+
+    // THE LOG SAYS WHEN SOMEBODY LEANS ON THE DOOR (review 1, finding 13: seventy failed recoveries, fifteen refused
+    // operator requests, two thousand sockets and not a line). With no alert routed by decision, one line a minute
+    // while a counter of refusals moves, with what moved in that minute, is what an operator has.
+    const abuseCounters = (): Record<string, number> => ({
+      opsTokenRefused: door.refused,
+      recoverFailed: accounts.counts.recoverFailed,
+      accountsLimited: accounts.counts.limited,
+      slowHashesRefused: accounts.slow.counts.refused,
+      challengesRefused: accounts.challenges.counts.refused,
+      authFailed: (gateway?.stats.authFailed ?? 0) + standbyGate.stats.authFailed,
+      socketsRefused: (gateway?.stats.refusedSockets ?? 0) + standbyGate.stats.refusedSockets,
+      socketsRefusedOfAnAddress: (gateway?.stats.refusedSocketsOfAddress ?? 0) + standbyGate.stats.refusedSocketsOfAddress,
+      admissionRefused: gateway?.stats.refusedFull ?? 0,
+      documentsRefusedRate: publisher.stats.refusedRate,
+      documentsRefusedBytes: publisher.stats.refusedBytes,
+      documentsRefusedAddress: publisher.stats.refusedAddress,
+      documentsRefusedToken: publisher.stats.refusedToken,
+      apiRefusedBytes: api.stats.refusedBytes,
+      apiRefusedAddress: api.stats.refusedAddress,
+      apiRefusedToken: api.stats.refusedToken,
+    });
+    let abuseSeen = abuseCounters();
+    const abuseTimer = setInterval(() => {
+      const now = abuseCounters();
+      const moved: Record<string, number> = {};
+      for (const [name, value] of Object.entries(now)) if (value !== (abuseSeen[name] ?? 0)) moved[name] = value - (abuseSeen[name] ?? 0);
+      abuseSeen = now;
+      if (Object.keys(moved).length > 0) log.warn('refusals', { inTheLastS: settings.refusalLogS, ...moved });
+    }, settings.refusalLogS * 1000);
+    abuseTimer.unref();
 
     void acquire();
     log.info('game-standby', { instance, gatePort: settings.gatePort, schema: settings.schema, rules: settings.rulesFile ?? settings.rules });
@@ -850,15 +957,38 @@ const gameRole = {
         log.info('drain-start', { reason, was, deadlineInS: (deadlineMs - Date.now()) / 1000 });
         if (was === 'active') {
           gateway?.notice({ type: 'notice', kind: 'draining', text: 'The server is restarting: your flight is held and comes back in a moment.', untilUpMs: null });
+          // A DRAIN HAS A DEADLINE OF ITS OWN (review 1, finding 14: it awaited the freeze and the flush without a
+          // bound): `DRAIN_MAX_S`, and the platform's own deadline less a second where it states one. An isolate
+          // that does not freeze, or a writer that does not come back, by then: nobody is told `bye`, the process
+          // ends AS AFTER A CRASH and every island comes back at its durable tick. Never a half drain.
+          const until = Math.min(Date.now() + settings.drainMaxS * 1000, deadlineMs > Date.now() ? deadlineMs - 1000 : Infinity);
+          const within = <T>(p: Promise<T>, what: string): Promise<T> =>
+            new Promise<T>((resolve, reject) => {
+              const timer = setTimeout(() => {
+                log.error('drain-deadline', { waitingFor: what, afterMs: Math.round(performance.now() - t0), drainMaxS: settings.drainMaxS, durableSeq: store.durableSeq, oldestUnwrittenMs: store.oldestUnwrittenMs() });
+                state = 'stopped';
+                setTimeout(() => process.exit(1), 50);
+              }, Math.max(0, until - Date.now()));
+              p.then(
+                (v) => {
+                  clearTimeout(timer);
+                  resolve(v);
+                },
+                (e: unknown) => {
+                  clearTimeout(timer);
+                  reject(e instanceof Error ? e : new Error(String(e)));
+                },
+              );
+            });
           const waited = new Promise<void>((resolve) => {
             onFrozen = resolve;
           });
           shard.send({ t: 'freeze', reason: 'drain' }, true);
-          await waited;
+          await within(waited, 'the freeze');
           const tFrozen = performance.now();
           // The last batch is durable before anybody is told and before the lease is given up.
           while (store.durableSeq < frozen!.seq) {
-            await store.flushNow();
+            await within(store.flushNow(), 'the last batch');
             if (store.stats.paused) throw new Error('the last batch of the drain could not be written');
             // (A batch still on its way from the isolate.)
             if (store.durableSeq < frozen!.seq) await new Promise((resolve) => setTimeout(resolve, 5));

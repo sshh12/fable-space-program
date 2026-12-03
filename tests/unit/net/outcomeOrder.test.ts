@@ -1,0 +1,357 @@
+/**
+ * NO POSE AHEAD OF AN OUTCOME, AND THE ORDER OF THE OUTCOMES (the lead's decision of 2026-12-03; src/net/session/
+ * budget.ts "OUTCOMES AT A BREAK-UP", src/net/session/server.ts). THE TRACED SHAPE (the predicting client's
+ * resyncs since contact between vessels is real: out/scratch/netcode-client/b6-seed0-order.ts): at a break-up the
+ * shard reports some thirty `outcome` operations of one tick, the session's budget lets them out a few at a time,
+ * and the frames did not wait: a key of the next tick stated the pose of a member AFTER a contact whose outcome
+ * the session had not been sent. Held here on the REAL `ServerSession`:
+ *
+ *   - thirty outcomes of one tick, a key of the next, a budget that passes three: the key names no member whose
+ *     outcome is unsent, the pilot's own craft's outcome is the first out, then the nearest members;
+ *   - the deltas against that key never name a member the key left out; a member is back with the first key
+ *     offered after its outcome has gone, and never before;
+ *   - debris after every other member, whatever its distance; never by arrival;
+ *   - the structure reserve pays the outcomes of a break-up at once, and not a byte of the bucket goes with them;
+ *   - an operation that names a member still pins its waiting outcome before itself (protocol 4's rule), and a
+ *     pose offered after a `replace` cannot leave before it (the order of the stream, protocol 7).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { IslandOpBody, ServerMessage } from '@/core/contracts/net';
+import { assembleFrame, decodeFrame } from '@/net/codec/framing';
+import { randomMessage } from '@/net/codec/messages';
+import { Gen } from '@/net/codec/schema';
+import { TestGateway, type Sent } from './helpers/gateway';
+
+type Key = Extract<ServerMessage, { type: 'islandKey' }>;
+type Delta = Extract<ServerMessage, { type: 'islandDelta' }>;
+type Op = Extract<ServerMessage, { type: 'islandOp' }>;
+
+const decodeOne = (record: Uint8Array): ServerMessage => decodeFrame(assembleFrame([record]), { source: 'server' }).messages[0] as ServerMessage;
+
+function sampleOf<T>(make: (g: Gen) => T | undefined): T {
+  for (let seed = 1; seed < 500; seed++) {
+    const v = make(new Gen(seed));
+    if (v !== undefined) return v;
+  }
+  throw new Error('no random instance has what the test needs');
+}
+const keyVessel = sampleOf((g) => randomMessage('islandKey', g).vessels[0]);
+const pose = sampleOf((g) => randomMessage('islandDelta', g).vessels.find((v) => v.pose !== null)?.pose ?? undefined);
+
+const MEMBERS = 30;
+const ISLAND = 1;
+/** Member k is the pilot's own craft for k = 0; the others stand `distanceOf(k)` metres from it: FARTHER for a lower slot, so the order of arrival (slot order) is the reverse of the order of distance. */
+const distanceOf = (k: number): number => (k === 0 ? 0 : (MEMBERS - k) * 10);
+const idOf = (k: number): string => (k === 0 ? 'craft' : `craft~piece-${k}`);
+const key = (tick: number, members = MEMBERS): Key => ({ type: 'islandKey', island: ISLAND, tick, vessels: Array.from({ length: members }, (_, k) => ({ ...keyVessel, slot: k, acc: null, pos: { x: keyVessel.pos.x + distanceOf(k), y: keyVessel.pos.y, z: keyVessel.pos.z } })) });
+const delta = (tick: number, keyTick: number, members = MEMBERS): Delta => ({ type: 'islandDelta', island: ISLAND, tick, keyTick, vessels: Array.from({ length: members }, (_, k) => ({ slot: k, pose, controls: null, partFast: null, contact: null })) });
+let opSeq = 0;
+const op = (vesselId: string, tick: number, body: IslandOpBody): Op => ({ type: 'islandOp', island: ISLAND, epoch: 0, tick, seq: ++opSeq, vesselId, body, checksum: null });
+/** The whole member, 1,000 bytes of it. */
+const outcome = (k: number, tick: number, bytes = 1000): Op => op(idOf(k), tick, { op: 'outcome', slot: k, outcomes: ['partDestroyed'], member: new Uint8Array(bytes).fill(k + 1) });
+
+/** What left, in order, as text: `outcome:<slot>`, `key@<tick>[slots]`, `delta@<tick>[slots]`, `op:<kind>`. */
+function names(sent: Sent[]): string[] {
+  return sent.flatMap((s) => {
+    const m = decodeOne(s.record);
+    if (m.type === 'islandOp') return [m.body.op === 'outcome' ? `outcome:${m.body.slot}` : `op:${m.body.op}`];
+    if (m.type === 'islandKey') return [`key@${m.tick}[${m.vessels.map((v) => v.slot).join(',')}]`];
+    if (m.type === 'islandDelta') return [`delta@${m.tick}[${m.vessels.map((v) => v.slot).join(',')}]`];
+    return [];
+  });
+}
+const slotsOf = (name: string): number[] => {
+  const inner = name.slice(name.indexOf('[') + 1, -1);
+  return inner.length === 0 ? [] : inner.split(',').map(Number);
+};
+
+describe('no pose ahead of an outcome; the order of the outcomes under the budget', () => {
+  it('THE TRACED SHAPE: thirty outcomes of one tick, a key of the next, a budget that passes three: the key names no member whose outcome is unsent; the own craft\'s outcome is the first out, then the nearest', () => {
+    const sent: Sent[] = [];
+    // No burst and no structure reserve: the outcomes have their floor share of the sustained rate and nothing else.
+    const gw = new TestGateway({ bytesPerSecond: 6000, burstSeconds: 0 }, (s) => sent.push(s));
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.push(key(120));
+    gw.at(1033);
+    expect(names(sent)).toEqual([`key@120[${Array.from({ length: MEMBERS }, (_, k) => k).join(',')}]`]);
+    sent.length = 0;
+
+    // THE BREAK-UP: thirty outcomes stamped at one tick, offered in slot order (the farthest piece first, the pilot's own craft among them at slot 0).
+    for (let k = MEMBERS - 1; k >= 0; k--) gw.push(outcome(k, 124));
+    // (An outcome waits for the flush of what follows it: none has left on its own arrival.)
+    expect(names(sent)).toEqual([]);
+    // THE KEY OF THE NEXT TICK, offered before any time has passed: and the deltas against it.
+    gw.push(key(128));
+    const first = names(sent);
+    const outFirst = first.filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8)));
+    // The budget passed a few of the thirty (its bucket), THE OWN CRAFT FIRST, THEN THE NEAREST (slot 29 at 10 m, 28 at 20 m ...).
+    expect(outFirst.length).toBeGreaterThanOrEqual(1);
+    expect(outFirst.length).toBeLessThanOrEqual(5);
+    expect(outFirst[0]).toBe(0);
+    expect(outFirst.slice(1)).toEqual(Array.from({ length: outFirst.length - 1 }, (_, i) => MEMBERS - 1 - i));
+    for (let t = 1066; t <= 1500; t += 33) {
+      gw.at(t);
+      gw.push(delta(128 + Math.round((t - 1033) * 0.12), 128));
+    }
+    const all = names(sent);
+    const gone = new Set<number>();
+    let keySlots: number[] | null = null;
+    for (const n of all) {
+      if (n.startsWith('outcome:')) gone.add(Number(n.slice(8)));
+      else if (n.startsWith('key@128')) {
+        keySlots = slotsOf(n);
+        // THE KEY NAMES NO MEMBER WHOSE OUTCOME IS UNSENT: exactly the members whose outcome had left when it was offered.
+        expect(keySlots.sort((a, b) => a - b)).toEqual([...outFirst].sort((a, b) => a - b));
+      } else if (n.startsWith('delta@')) {
+        // A delta names only members its key holds (the others have no key state at the client), each with its outcome gone.
+        expect(keySlots, 'a delta left before its key').not.toBeNull();
+        for (const slot of slotsOf(n)) {
+          expect(keySlots!).toContain(slot);
+          expect(gone.has(slot), `a pose of slot ${slot} left before its outcome`).toBe(true);
+        }
+      }
+    }
+    expect(keySlots).not.toBeNull();
+    // THE ORDER OF THE OUTCOMES OVER THE WHOLE BREAK-UP: the own craft, then by distance (29, 28, ... 1): never by arrival.
+    for (let t = 1533; t <= 40_000; t += 33) gw.at(t);
+    const order = names(sent).filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8)));
+    expect(order).toEqual([0, ...Array.from({ length: MEMBERS - 1 }, (_, i) => MEMBERS - 1 - i)]);
+    expect(gw.session.budget.outcomesWaiting).toBe(0);
+    expect(gw.session.budget.stats.posesWithheld).toBeGreaterThan(0);
+
+    // THE NEXT KEY, with every outcome gone, holds every member again, and so do its deltas.
+    sent.length = 0;
+    gw.push(key(4800));
+    gw.at(40_100);
+    gw.push(delta(4804, 4800));
+    gw.at(40_200);
+    const after = names(sent);
+    expect(slotsOf(after.find((n) => n.startsWith('key@4800'))!)).toHaveLength(MEMBERS);
+    expect(slotsOf(after.find((n) => n.startsWith('delta@4804'))!)).toHaveLength(MEMBERS);
+  });
+
+  it('a member a key left out stays out of the deltas against that key AFTER its outcome has gone, and is back with the next key', () => {
+    const sent: Sent[] = [];
+    // A quarter of the default budget and no burst, three members whose deltas take what the bucket has: the
+    // outcome of slot 2 finds it empty and waits for bytes.
+    const N = 3;
+    const gw = new TestGateway({ bytesPerSecond: 1500, burstSeconds: 0 }, (s) => sent.push(s));
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.push(key(120, N));
+    for (let t = 1033; t < 3000; t += 33) {
+      gw.at(t);
+      gw.push(delta(120 + Math.round((t - 1000) * 0.12), 120, N));
+    }
+    gw.at(3000);
+    sent.length = 0;
+    gw.push(outcome(2, 364));
+    gw.push(key(368, N));
+    expect(gw.session.budget.outcomeWaits(`${ISLAND}:${idOf(2)}`)).toBe(true);
+    for (let t = 3033; t <= 12_000; t += 33) {
+      gw.at(t);
+      gw.push(delta(368 + Math.round((t - 3000) * 0.12), 368, N));
+    }
+    const all = names(sent);
+    const outAt = all.indexOf('outcome:2');
+    expect(outAt, 'the outcome left').toBeGreaterThan(0);
+    const keyOut = all.filter((n) => n.startsWith('key@368')).map(slotsOf);
+    expect(keyOut).toHaveLength(1);
+    expect(keyOut[0]).toContain(0);
+    expect(keyOut[0]).not.toContain(2);
+    const deltas = all.filter((n) => n.startsWith('delta@'));
+    expect(deltas.length).toBeGreaterThan(10);
+    // Before AND after the outcome: no delta against the key that left slot 2 out names it.
+    for (const d of deltas) expect(slotsOf(d)).not.toContain(2);
+    expect(all.slice(outAt + 1).some((n) => n.startsWith('delta@'))).toBe(true);
+    // The next key holds it, and the deltas against that key do.
+    sent.length = 0;
+    gw.push(key(1500, N));
+    for (let t = 12_033; t <= 16_000; t += 33) {
+      gw.at(t);
+      gw.push(delta(1504 + Math.round((t - 12_033) * 0.12), 1500, N));
+    }
+    const after = names(sent);
+    expect(slotsOf(after.find((n) => n.startsWith('key@1500'))!)).toContain(2);
+    const later = after.filter((n) => n.startsWith('delta@'));
+    expect(later.length).toBeGreaterThan(0);
+    for (const d of later) expect(slotsOf(d)).toContain(2);
+  });
+
+  it('DEBRIS LAST, whatever its distance; a newer outcome of a member takes the waiting one\'s place with its age and the rank stated now', () => {
+    const sent: Sent[] = [];
+    const gw = new TestGateway({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.push(key(120, 6));
+    for (let t = 1500; t <= 4000; t += 500) gw.at(t);
+    sent.length = 0;
+    // Slots 5 (10 m) and 4 (20 m) are debris; 3 (30 m), 2 (40 m), 1 (50 m) are craft. Offered nearest first.
+    gw.session.setDebris([idOf(5), idOf(4)]);
+    for (const k of [5, 4, 3, 2, 1]) gw.push(outcome(k, 480, 400));
+    // The member at slot 1 breaks again while its outcome waits: one record, in its place.
+    gw.push(outcome(1, 484, 400));
+    for (let t = 4033; t <= 20_000; t += 33) gw.at(t);
+    const order = names(sent).filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8)));
+    expect(order).toEqual([3, 2, 1, 5, 4]);
+    expect(gw.session.budget.stats.outcomes).toBe(5);
+  });
+
+  it('THE STRUCTURE RESERVE PAYS A BREAK-UP\'S OUTCOMES AT ONCE: thirty of them leave in the flush they were offered in, the bucket is not touched, and the key after them names every member', () => {
+    const sent: Sent[] = [];
+    // The default limits: 6 kB/s sustained, 24 kB/s for 60 s in 600, 5 % of that burst reserved for structure (54,000 bytes).
+    const gw = new TestGateway({}, (s) => sent.push(s));
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.push(key(120));
+    gw.at(2000);
+    sent.length = 0;
+    const b = gw.session.budget;
+    const reserve = b.structureLeft(2000);
+    expect(reserve).toBe(54_000);
+    // Thirty outcomes of 800 bytes: 24.6 kB, inside the half of the reserve the outcomes may draw (27 kB).
+    for (let k = MEMBERS - 1; k >= 0; k--) gw.push(outcome(k, 240, 800));
+    gw.push(key(244));
+    gw.at(2033);
+    const all = names(sent);
+    const outs = all.filter((n) => n.startsWith('outcome:'));
+    expect(outs).toHaveLength(MEMBERS);
+    expect(b.stats.outcomesFromReserve).toBe(MEMBERS);
+    expect(b.structureLeft(2033)).toBe(reserve - b.stats.outcomeReserveBytes);
+    expect(b.stats.outcomeReserveBytes).toBeGreaterThan(MEMBERS * 800);
+    expect(b.stats.outcomeReserveBytes).toBeLessThanOrEqual(reserve / 2);
+    // Every outcome had left when the key was offered: it names every member, and nothing was withheld.
+    expect(slotsOf(all.find((n) => n.startsWith('key@244'))!)).toHaveLength(MEMBERS);
+    expect(b.stats.posesWithheld).toBe(0);
+    expect(all.indexOf(all.find((n) => n.startsWith('key@244'))!)).toBeGreaterThan(all.lastIndexOf(outs[outs.length - 1]!));
+    // A SECOND BREAK-UP IN THE WINDOW finds the outcomes' half of the reserve spent but for two or three: the rest
+    // wait for the bucket and their floor share, in rank order, with their poses withheld; never below the half.
+    sent.length = 0;
+    for (let k = MEMBERS - 1; k >= 0; k--) gw.push(outcome(k, 360, 800));
+    gw.push(key(364));
+    const second = names(sent);
+    const paid = second.filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8)));
+    expect(paid.length).toBeLessThan(MEMBERS);
+    expect(paid[0]).toBe(0);
+    expect(b.outcomesWaiting).toBe(MEMBERS - paid.length);
+    expect(b.structureLeft(2033)).toBeGreaterThanOrEqual(reserve / 2);
+    expect(slotsOf(second.find((n) => n.startsWith('key@364'))!).sort((x, y) => x - y)).toEqual([...paid].sort((x, y) => x - y));
+  });
+
+  it('MEASURED: a watcher through a thirty-piece break-up at the default limits: bytes a second and the time until the last outcome has gone, with the structure reserve there and with it spent', () => {
+    // The watcher's own craft is member 30, 2 km from the nearest piece (the pieces are FAR members to it: their
+    // deltas are a part of their own); the thirty members that break are the capsule (2,200 bytes whole) and
+    // twenty-nine pieces of 700 bytes (the sizes a real break-up journals: bandwidth.test.ts, "what a real
+    // break-up costs"). A key a second and a delta at every control tick go on.
+    const WATCHER = MEMBERS;
+    const keyW = (tick: number): Key => ({ ...key(tick), vessels: [...key(tick).vessels, { ...keyVessel, slot: WATCHER, acc: null, pos: { x: keyVessel.pos.x - 2000, y: keyVessel.pos.y, z: keyVessel.pos.z } }] });
+    const deltaW = (tick: number, keyTick: number): Delta => ({ ...delta(tick, keyTick), vessels: [...delta(tick, keyTick).vessels, { slot: WATCHER, pose, controls: null, partFast: null, contact: null }] });
+    const lines: string[] = [];
+    for (const state of ['the structure reserve there', 'the structure reserve spent by a break-up a minute before'] as const) {
+      const sent: Sent[] = [];
+      const gw = new TestGateway({}, (s) => sent.push(s));
+      gw.session.setOwnSlot(WATCHER);
+      gw.session.setDebris(Array.from({ length: MEMBERS - 1 }, (_, i) => idOf(i + 1)));
+      let keyTick = 0;
+      const fly = (fromMs: number, toMs: number): void => {
+        for (let t = fromMs; t < toMs; t += 33) {
+          gw.at(t);
+          const tick = Math.round(t * 0.12);
+          if (Math.floor(t / 1000) !== Math.floor((t - 33) / 1000)) {
+            keyTick = tick;
+            gw.push(keyW(tick));
+          } else gw.push(deltaW(tick, keyTick));
+        }
+      };
+      const breakUp = (atMs: number): void => {
+        const tick = Math.round(atMs * 0.12);
+        for (let k = MEMBERS - 1; k >= 0; k--) gw.push(outcome(k, tick, k === 0 ? 2200 : 700));
+      };
+      let t0 = 5000;
+      fly(1000, t0);
+      if (state !== 'the structure reserve there') {
+        breakUp(t0);
+        fly(t0, t0 + 60_000);
+        expect(gw.session.budget.outcomesWaiting).toBe(0);
+        t0 += 60_000;
+      }
+      sent.length = 0;
+      const withheldBefore = gw.session.budget.stats.posesWithheld;
+      const reserveBefore = gw.session.budget.structureLeft(t0);
+      breakUp(t0);
+      fly(t0, t0 + 30_000);
+      const outs = sent.filter((s) => s.type === 'islandOp');
+      expect(outs).toHaveLength(MEMBERS);
+      const lastGoneS = (Math.max(...outs.map((s) => s.atMs)) - t0) / 1000;
+      const firstGoneS = (Math.min(...outs.map((s) => s.atMs)) - t0) / 1000;
+      const perSecond = Array.from({ length: 10 }, (_, i) => sent.filter((s) => s.atMs >= t0 + i * 1000 && s.atMs < t0 + (i + 1) * 1000).reduce((n, s) => n + s.record.length, 0));
+      const deltasPerSecond = Array.from({ length: 10 }, (_, i) => sent.filter((s) => s.key === `islandDelta:${ISLAND}` && s.atMs >= t0 + i * 1000 && s.atMs < t0 + (i + 1) * 1000).length);
+      const first = decodeOne(outs[0]!.record) as Op;
+      lines.push(`${state} (${reserveBefore} B of it): the first outcome after ${firstGoneS.toFixed(2)} s (slot ${first.body.op === 'outcome' ? first.body.slot : '?'}: the capsule, the one member that is no debris), THE LAST AFTER ${lastGoneS.toFixed(2)} s; bytes in each of the first ten seconds ${perSecond.join(', ')} (${Math.round(perSecond.reduce((a, b) => a + b, 0) / 10)} B/s over them); deltas a second ${deltasPerSecond.join(', ')}; poses withheld ${gw.session.budget.stats.posesWithheld - withheldBefore}; outcomes paid from the reserve ${gw.session.budget.stats.outcomesFromReserve}`);
+      // The capsule (the one craft among debris) is the first out, the watcher's deltas keep their floor, and the last outcome has gone inside the stated time.
+      expect(first.body.op === 'outcome' && first.body.slot).toBe(0);
+      expect(Math.min(...deltasPerSecond)).toBeGreaterThanOrEqual(10);
+      expect(lastGoneS).toBeLessThanOrEqual(state === 'the structure reserve there' ? 0.1 : 20);
+    }
+    console.log(lines.join('\n'));
+    // (The numbers, kept beside the run: out/scratch/server-persistence/breakup-watcher.txt of the tree the suite runs in.)
+    const dir = process.env.SP_SCRATCH_DIR ?? path.join(process.cwd(), 'out', 'scratch', 'server-persistence');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'breakup-watcher.txt'), `${lines.join('\n')}\n`);
+  });
+
+  it('A CAPTURE, A RELEASE AND A MERGE ARE STRUCTURAL OPERATIONS (docking inside one island, contact-docking 505f6c08): never dropped, in the order offered, ahead of every frame offered after them; and the waiting outcome of BOTH members one names leaves before it, the second\'s too, which the message names by its slot alone', () => {
+    const sent: Sent[] = [];
+    const gw = new TestGateway({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.push(key(120, 4));
+    for (let t = 1500; t <= 4000; t += 500) gw.at(t);
+    sent.length = 0;
+    // The members at slots 1 and 2 touch (an outcome each, which the budget cannot pay at once), then soft capture
+    // between their ports, the hard dock (the merge takes slot 2 out), and a release of what was captured before.
+    gw.push(outcome(1, 480, 700));
+    gw.push(outcome(2, 480, 700));
+    gw.push(outcome(3, 480, 700));
+    gw.push(op(idOf(1), 484, { op: 'capture', a: 1, aPort: 0, b: 2, bPort: 0, state: new Uint8Array(40) }));
+    gw.push(op(idOf(1), 488, { op: 'release', a: 1, aPort: 0, b: 2, bPort: 0 }));
+    gw.push(op(idOf(1), 492, { op: 'merge', base: 1, other: 2, basePort: 0, otherPort: 0, rollStep: 0 }));
+    // The key made after the merge: three members (the slot of the one that was merged away is gone; the member
+    // that was at slot 3 is at slot 2 now, and its outcome still waits).
+    gw.push(key(496, 3));
+    for (let t = 4033; t <= 30_000; t += 33) gw.at(t);
+    const all = names(sent);
+    // BOTH outcomes before the capture, in the lane of the operations; then the three operations in their order;
+    // the key after them, without the member whose outcome still waits (slot 2 now); that outcome last.
+    expect(all.slice(0, 5)).toEqual(['outcome:1', 'outcome:2', 'op:capture', 'op:release', 'op:merge']);
+    expect(gw.session.budget.stats.pinned).toBe(2);
+    const keyAt = all.findIndex((n) => n.startsWith('key@496'));
+    expect(keyAt).toBe(5);
+    expect(slotsOf(all[keyAt]!)).toEqual([0, 1]);
+    expect(all.indexOf('outcome:3')).toBeGreaterThan(keyAt);
+    expect(gw.session.budget.outcomesWaiting).toBe(0);
+  });
+
+  it('an operation that names a member still pins its waiting outcome before itself, and a pose offered after it leaves after both', () => {
+    const sent: Sent[] = [];
+    const gw = new TestGateway({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.push(key(120, 3));
+    for (let t = 1500; t <= 4000; t += 500) gw.at(t);
+    sent.length = 0;
+    gw.push(outcome(2, 480));
+    // A `replace` of the same member (the answer to a checksum mismatch): an operation that is no outcome.
+    gw.push(op(idOf(2), 484, { op: 'replace', slot: 2, vessel: { encoding: 'raw', rawLength: 300, bytes: new Uint8Array(300) } }));
+    // The key made after both: the outcome is pinned (it no longer waits for a turn), so the key holds the member,
+    // and it cannot leave before the two operations (the order of the stream).
+    gw.push(key(488, 3));
+    for (let t = 4033; t <= 12_000; t += 33) gw.at(t);
+    const all = names(sent);
+    expect(all.slice(0, 3)).toEqual(['outcome:2', 'op:replace', 'key@488[0,1,2]']);
+    expect(gw.session.budget.stats.pinned).toBe(1);
+  });
+});

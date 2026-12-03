@@ -266,6 +266,66 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## 0. For netcode-client (read this section; it changes when the wire does)
 
+- **BUILDER 8, 2026-12-03 (NO WIRE CHANGE, the protocol stays 8; the commit is named in the STATE line): A KEY
+  AND A DELTA MAY NAME FEWER MEMBERS THAN THE ISLAND HAS, AND AN OUTCOME COMES BEFORE ANY POSE THAT FOLLOWS IT.**
+  The lead's order after the client's trace (thirty `outcome` operations of one tick let out over up to eighty
+  ticks while the frames did not wait; 121 resyncs in 33 of 34 staging runs). The cure is the session layer's
+  (src/net/session/server.ts, budget.ts), because only it knows what a session has been SENT:
+  1. **NO POSE OF A MEMBER LEAVES WHILE AN `outcome` OF THAT MEMBER IS UNSENT TO THE SESSION.** While a member's
+     outcome waits in the session's budget its slot is LEFT OUT of every `islandKey` and `islandDelta` offered
+     (a frame made after the contact). A member that a key left out stays out of the deltas against THAT key
+     (the client holds no key state of it) and is back with the first key offered after its outcome has gone:
+     a second at most. Meanwhile the replica has the outcome (the whole member) and steps it. A DELTA MAY CARRY
+     NO VESSEL (the stream keeps its rate and its ticks); a key may name any subset, by slot, as always.
+     (`replace` and every other operation that is no outcome needed nothing: no frame crosses them since
+     protocol 7; an outcome that an operation pins leaves in the operations' lane ahead of what follows.)
+  2. **THE OUTCOMES LEAVE BY RANK, NEVER BY ARRIVAL**: the pilot's own craft first, then the members by their
+     distance from it (between the positions of the last key; a member the key does not hold after those),
+     debris and wrecks last (the gateway is told which vessels are by the directory's rows; a harness server may
+     say so with `ServerSession.setDebris(vesselIds)` or not at all). Within a ROUND (what is first offered
+     within 100 ms of one another); an earlier round goes first, so every member still has its turn. An
+     outcome pushed alone waits for the flush of what follows it (the next message, or a control tick).
+  3. **THE STRUCTURE RESERVE PAYS THE OUTCOMES OF A BREAK-UP** (`limits.downstreamBurstStructureShare`: 54 kB
+     in ten minutes by default): the outcomes that wait draw its UPPER HALF (27 kB) at once, without a byte of
+     the bucket; the other half stays the operations' and the pinned outcomes'. Beyond it they are on their
+     floor share (a quarter of 6 kB/s) and on what the burst leaves, as before.
+  4. **A `capture`, A `release` AND A `merge` ARE STRUCTURAL OPERATIONS TO THE GATEWAY** (docking inside one
+     island, contact-docking's 505f6c08: `opOfWire` returns their bodies; the lead's question): `budgetClassOf`
+     puts every `islandOp` in class 1 and `operationRole` gives the three the role of every operation that is
+     no outcome: NEVER DROPPED, in the order offered, paid from the bucket, the burst, the structure reserve or
+     on credit (level 1 of the budget), and no key or delta crosses them (the island's waiting deltas are
+     dropped, its waiting key leaves before them, what is offered after them leaves after them). NEW WITH
+     THIS COMMIT: the waiting outcome of BOTH members such an operation names is pinned before it; the message
+     states the second member by its slot alone (`b`, `other`), and the session resolves it
+     (`tests/unit/net/outcomeOrder.test.ts`, the capture case). THE SHARD CARRIES `armPort` AND `undock` to the
+     island since this commit (a `command` of a seat; what a port does with them is the island's): no server
+     suite flies a dock over the wire yet (section 6).
+  WHAT THE CLIENT CHANGES: nothing to decode. It must not take a member's absence from a key for the member's
+  removal (only an operation removes a member), must apply an outcome when it arrives whatever poses it holds,
+  and may rely on: a pose of a member in a key or a delta is never older than the member's last outcome SENT.
+  `tests/unit/net/outcomeOrder.test.ts` holds the traced shape. THE PROOF THAT IS THE CLIENT'S TO FLY WITH THIS
+  COMMIT: `tests/net/client/reversals.test.ts`, the first 100 seeds through at-head: 0 reversals and 0 resyncs
+  in the staging runs.
+- **BUILDER 8, THE API (no wire change of the socket):** (a) **`GET <api>/packs.json`** is answered by `game`
+  (it was the hello stand-in's): the entry's pack list, the shape `PackList` of src/terrain/packIndex.ts as
+  src/app/delivery.ts reads it, gzip for a reader that takes it, `Cache-Control: no-cache`, CORS and
+  `Cross-Origin-Resource-Policy: cross-origin`; 404 `{ error }` on a process configured with no bucket and no
+  mirror (ask the next candidate), 503 `{ error }` when the list cannot be made, 429 with `Retry-After` once
+  the anonymous API budget of the day is spent; answered in standby too. On the stack the URLs are the bucket
+  stand-in's. (b) **`POST <api>/api/plan`**: the planning endpoint's ROUTE: `authorization: Bearer <session
+  token>` of a session that is online (401 otherwise), the body a plan request's JSON (64 kB at most), the
+  answer `PlanningHandler.handle`'s status and JSON to the byte, scoped by the caller's account. **EVERY
+  PROCESS ANSWERS 404 `{ error: 'This server has no planning endpoint' }` TODAY**: server/ may not import the
+  handler from src/client (request lead-17 proposes its home); the client's own providers stay what it flies.
+  (c) **THE ADMISSION QUEUE**: a new session beyond the cap is refused `full` with `retryAfterMs: 5000` (it
+  was 15,000) and **`queue: { position, etaSeconds }`** (it was null): `LinkState` is `queued` with
+  `queuePosition` and `queueEtaSeconds` as the session layer's client half already states them. An account
+  keeps its place while it keeps asking (it is forgotten three intervals after its last ask); a place that
+  frees is the head's (a newcomer is refused under the cap while somebody waits); the estimate is the measured
+  time between freed places times the position (300 s a place until two have freed). A resume and a take-over
+  are never queued. (d) A socket beyond 16 from one address, or 256 in all, that has NO WELCOME yet is refused
+  before its upgrade (HTTP 503, `Retry-After: 2`): a client that opens one socket at a time never meets it.
+
 - **FROM CONTACT-DOCKING'S COMMIT OF THE ISLAND'S PAIR PASS ON (the lead's word of 2026-12-03; NO WIRE CHANGE,
   the protocol stays 8): A SERVER'S ISLAND RESOLVES CONTACT BETWEEN VESSELS** (ARCHITECTURE 7.4: a stack that
   falls back on the clamps it left strikes them) **AND TELLS EACH TOUCHED MEMBER'S `outcome` AT THE CONTROL

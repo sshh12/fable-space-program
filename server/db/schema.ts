@@ -155,15 +155,21 @@ export async function migrate(c: pg.Client | pg.PoolClient, schemaName: string):
  * provider is not the built-in one, at every stage and on the local stack. (A WIN1252 cluster cannot hold a ship
  * name outside that code page, and `citext` uniqueness would follow another collation than production's.)
  */
-export async function startCheck(c: pg.Client | pg.PoolClient): Promise<{ serverVersionNum: number; serverEncoding: string; localeProvider: string; locale: string | null }> {
-  const r = await c.query<{ v: string; enc: string; prov: string; loc: string | null }>(
+export async function startCheck(c: pg.Client | pg.PoolClient): Promise<{ serverVersionNum: number; serverEncoding: string; localeProvider: string; locale: string | null; fsync: string; synchronousCommit: string }> {
+  const r = await c.query<{ v: string; enc: string; prov: string; loc: string | null; fsync: string; sc: string }>(
     `select current_setting('server_version_num') as v, current_setting('server_encoding') as enc,
-            d.datlocprovider as prov, coalesce(d.datlocale, d.datcollate) as loc
+            d.datlocprovider as prov, coalesce(d.datlocale, d.datcollate) as loc,
+            current_setting('fsync') as fsync, current_setting('synchronous_commit') as sc
        from pg_database d where d.datname = current_database()`,
   );
   const row = r.rows[0]!;
   const provider = row.prov === 'b' ? 'builtin' : row.prov === 'i' ? 'icu' : row.prov === 'c' ? 'libc' : row.prov;
-  const facts = { serverVersionNum: Number(row.v), serverEncoding: row.enc, localeProvider: provider, locale: row.loc };
+  const facts = { serverVersionNum: Number(row.v), serverEncoding: row.enc, localeProvider: provider, locale: row.loc, fsync: row.fsync, synchronousCommit: row.sc };
+  // WHAT "DURABLE" RESTS ON (review 1, finding 14): a commit this server tells its pilots of must have reached the
+  // disk. A cluster that does not sync, or that answers a commit before its record is flushed, is refused.
+  if (facts.fsync === 'off' || facts.synchronousCommit === 'off') {
+    throw new Error(`start check: this database runs with fsync=${facts.fsync} and synchronous_commit=${facts.synchronousCommit}; an acknowledged batch must be on the disk (ARCHITECTURE 15.1): both must be on`);
+  }
   if (facts.serverEncoding !== 'UTF8' || facts.localeProvider !== 'builtin') {
     throw new Error(`start check: this database is ${facts.serverEncoding} with the ${facts.localeProvider} locale provider; the directory needs UTF8 and the built-in provider (initdb --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8; ARCHITECTURE 15.2)`);
   }

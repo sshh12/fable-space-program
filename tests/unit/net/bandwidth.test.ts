@@ -560,8 +560,11 @@ describe('the budget against real frames, per scenario', () => {
           // burst spent or not; the operations that are no outcome at once.
           expect(Math.min(...near)).toBeGreaterThanOrEqual(FLOOR);
           expect(wait((op) => op.body.op !== 'outcome')).toBeLessThanOrEqual(0.05);
-          // What the break-up draws is a part of the reserve: the margin of the rule's value.
-          expect(drawn).toBeLessThanOrEqual(reserve / 2);
+          // What the break-up's OPERATIONS AND PINNED OUTCOMES draw is a part of the reserve: the margin of the rule's
+          // value. The outcomes that wait their turn draw its other half and no more (the lead's decision of
+          // 2026-12-03: the reserve covers contact outcomes; src/net/session/budget.ts, level 1b).
+          expect(t.budget.stats.outcomeReserveBytes).toBeLessThanOrEqual(reserve / 2);
+          expect(drawn - t.budget.stats.outcomeReserveBytes).toBeLessThanOrEqual(reserve / 2);
           // Past the burst the budget holds: the sustained rate and what was drawn of the reserve, no more.
           if (warm > 0) expect(worstWindow(t.bytes, 10, warm) * 10).toBeLessThanOrEqual(RATE * 10 * 1.1 + drawn);
         }

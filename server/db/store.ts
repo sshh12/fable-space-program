@@ -2,9 +2,10 @@
  * THE STORE OVER POSTGRES (docs/ARCHITECTURE.md 15.2, 15.3): `UniverseStorage` of the storage contract
  * (src/core/contracts/universe.ts), held to it by `tests/universe/storage-contract.ts`.
  *
- * THE SINGLE BATCH WRITER. `write` takes a batch of the directory and returns at once; every `intervalMs`
- * (250 ms) while anything waits, ALL the batches taken since are written in ONE transaction on the writer
- * connection and `durableSeq` moves to the last of them. The contract allows that merge and says what it may
+ * THE SINGLE BATCH WRITER. `write` takes a batch of the directory and returns at once; while anything waits, ALL
+ * the batches taken since the last transaction are written in ONE transaction on the writer connection, begun
+ * early enough for the oldest of them to be durable `intervalMs` (250 ms) after its hand-over (`arm`), and
+ * `durableSeq` moves to the last of them. The contract allows that merge and says what it may
  * keep: the newest document of a `(table, key)`, the newest row of a vessel, the newest checkpoint of an island;
  * journal rows are all kept, and never half a batch. The transaction
  *
@@ -52,8 +53,10 @@ export interface StoreOptions {
   /** The lease's name and the token this writer holds (null: no lease, nothing may be written). */
   leaseName: string;
   token: () => bigint | null;
-  /** The transaction interval, ms (15.3: 250). */
+  /** The age a batch may reach before it is durable, ms (15.1, 15.3: 250): the writer's interval, counted from the batch's hand-over (`arm`). */
   intervalMs: number;
+  /** What of the interval is kept beside the measured commit, ms (`arm`; absent: 0, the interval is the wait for a turn alone). */
+  marginMs?: number;
   /** What `dyn` and the checkpoints are written under (15.2 `codec_version`, `defs_hash`). */
   codec: () => { vessel: number; island: number; defsHash: string };
   wallMs: () => number;
@@ -124,6 +127,14 @@ export interface StoreStats {
   checkpointBytesStored: number;
   /** Commit latency of the last transactions, ms (newest last; at most 512). */
   commitMs: number[];
+  /**
+   * HOW OLD THE OLDEST BATCH OF EACH OF THE LAST TRANSACTIONS WAS WHEN IT BECAME DURABLE, ms (newest last; at most
+   * 512): hand-over to durable, the wait for its turn and the commit together. It is what a kill can roll back of
+   * a flight, less the control tick the batch's own pass stepped (the kill row's 250 ms is a bound on THIS).
+   */
+  lagMs: number[];
+  /** The largest such age since the start, with the commit's own length, how long its oldest batch had waited for its turn and what the transaction held. */
+  lagMax: { ms: number; commitMs: number; waitedMs: number; batches: number; rows: number } | null;
   waiting: number;
   paused: boolean;
 }
@@ -274,7 +285,7 @@ export class PgStore implements UniverseStorage {
   private paused = false;
   private stopped = false;
   private readonly partitions = new Set<string>();
-  readonly stats: StoreStats = { transactions: 0, batches: 0, rows: 0, bytes: 0, journalRows: 0, journalBytesRaw: 0, journalBytesStored: 0, checkpoints: 0, checkpointBytesStored: 0, commitMs: [], waiting: 0, paused: false };
+  readonly stats: StoreStats = { transactions: 0, batches: 0, rows: 0, bytes: 0, journalRows: 0, journalBytesRaw: 0, journalBytesStored: 0, checkpoints: 0, checkpointBytesStored: 0, commitMs: [], lagMs: [], lagMax: null, waiting: 0, paused: false };
 
   constructor(private readonly opts: StoreOptions) {}
 
@@ -311,12 +322,32 @@ export class PgStore implements UniverseStorage {
     return first.done ? null : now - first.value;
   }
 
+  /**
+   * WHEN THE NEXT TRANSACTION BEGINS. `intervalMs` (250) IS THE AGE A BATCH MAY REACH BEFORE IT IS DURABLE, counted
+   * from its hand-over: what a kill may roll back of a flight (15.1; the kill row's "at most 250 ms re-run"). So
+   * the transaction of the oldest batch that waits begins when that batch is `intervalMs` old LESS what it still
+   * needs: the commit itself (the 95th percentile of the last 64, measured) and the margin of the setting
+   * (`marginMs`: the control tick whose step the batch holds, and the grain of a timer).
+   *
+   * (Until builder 8 the timer was armed for a whole interval when a transaction ENDED, whatever waited by then:
+   * a batch handed over as a commit began waited for that commit, the interval and its own commit, 250 + 2 x 5
+   * to 40 ms, and the kill points lost up to 325 ms where the writer was "on time".)
+   */
   private arm(): void {
     if (this.timer !== null || this.paused || this.stopped || this.queue.length === 0) return;
+    const oldest = this.handedAt.get(this.queue[0]!.seq) ?? performance.now();
+    const delay = Math.max(0, this.opts.intervalMs - this.reserveMs() - (performance.now() - oldest));
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.commit();
-    }, this.opts.intervalMs);
+    }, delay);
+  }
+
+  /** What the writer keeps of the interval for the commit and the margin, ms: never more than half of the interval. */
+  reserveMs(): number {
+    const recent = this.stats.commitMs.slice(-64).sort((a, b) => a - b);
+    const commit = recent.length === 0 ? 0 : recent[Math.min(recent.length - 1, Math.floor(recent.length * 0.95))]!;
+    return Math.min(this.opts.intervalMs / 2, (this.opts.marginMs ?? 0) + commit);
   }
 
   /** Write what waits now, and return when it is durable (a two-owner transition, a destructive outcome, a drain). */
@@ -384,6 +415,8 @@ export class PgStore implements UniverseStorage {
     this.stats.waiting = 0;
     const run = (async (): Promise<void> => {
       const t0 = performance.now();
+      const handed = this.handedAt.get(batches[0]!.seq) ?? t0;
+      const rowsBefore = this.stats.rows;
       try {
         await this.transact(batches);
         for (const b of batches) {
@@ -393,9 +426,15 @@ export class PgStore implements UniverseStorage {
         this.durableSeq = batches[batches.length - 1]!.seq;
         this.stats.transactions++;
         this.stats.batches += batches.length;
-        const ms = performance.now() - t0;
+        const end = performance.now();
+        const ms = end - t0;
         this.stats.commitMs.push(ms);
         if (this.stats.commitMs.length > 512) this.stats.commitMs.shift();
+        // (Hand-over to durable of the transaction's oldest batch: the wait for its turn and the commit.)
+        const lag = end - handed;
+        this.stats.lagMs.push(lag);
+        if (this.stats.lagMs.length > 512) this.stats.lagMs.shift();
+        if (this.stats.lagMax === null || lag > this.stats.lagMax.ms) this.stats.lagMax = { ms: lag, commitMs: ms, waitedMs: t0 - handed, batches: batches.length, rows: this.stats.rows - rowsBefore };
         this.opts.onDurable?.(this.durableSeq);
       } catch (e) {
         // Nothing of it was written: the batches are kept, in order, before whatever came since.

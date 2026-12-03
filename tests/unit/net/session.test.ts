@@ -354,7 +354,7 @@ describe('the downstream budget', () => {
     expect(t2.tier / SPAN).toBeLessThan(2);
   });
 
-  it('a share of the burst allowance is reserved for structure: only operations and the outcomes pinned before them draw it, and only when the bucket and the ordinary burst cannot pay', () => {
+  it('a share of the burst allowance is reserved for structure: operations and the outcomes pinned before them draw it when the bucket and the ordinary burst cannot pay, the outcomes that wait their turn its upper half, deltas and class 3 never', () => {
     const b = new DownstreamBudget({ burstSeconds: 60, burstStructureShare: 0.05 });
     const RESERVE = 60 * 0.05 * (24_000 - 6000);
     expect(b.structureLeft(0)).toBe(RESERVE);
@@ -374,17 +374,31 @@ describe('the downstream budget', () => {
     expect(b.stats.burstSeconds).toBeGreaterThan(56);
     expect(b.stats.burstSeconds).toBeLessThanOrEqual(57.1);
     expect(b.burstLeft(t)).toBeLessThanOrEqual(0);
-    // Deltas, class 3 and outcomes that wait their turn never draw the reserve, however short they are of bytes.
+    // Deltas and class 3 never draw the reserve, however short they are of bytes.
+    for (let k = 0; k < 300; k++) step(() => void (k % 30 === 0 && b.offer(rec(300), 3, null, t)));
+    expect(b.structureLeft(t)).toBe(RESERVE);
+    expect(b.stats.structureReserveBytes).toBe(0);
+    // OUTCOMES THAT WAIT THEIR TURN DRAW IT DOWN TO ITS HALF AND NO FURTHER (the lead's decision of 2026-12-03: the
+    // reserve covers contact outcomes as it covers structural operations; the other half stays the operations'):
+    // three members journalling 2 kB at every step, 120 kB/s against 6.
     for (let k = 0; k < 300; k++) {
       step(() => {
         if (k % 30 === 0) b.offer(rec(300), 3, null, t);
         b.offer(rec(2000), 1, null, t, { op: { outcomeOf: `1:m${seq++ % 3}`, names: [] } });
       });
     }
-    expect(b.structureLeft(t)).toBe(RESERVE);
-    expect(b.stats.structureReserveBytes).toBe(0);
+    expect(b.structureLeft(t)).toBeGreaterThanOrEqual(RESERVE / 2);
+    expect(b.structureLeft(t)).toBeLessThan(RESERVE / 2 + 2000);
+    expect(b.stats.outcomeReserveBytes).toBe(b.stats.structureReserveBytes);
     for (let k = 0; k < 600; k++) step();
     expect(b.waitingBytes()).toBeLessThan(1000);
+    // (The window passes: the reserve is whole again for what follows.)
+    const outcomesDrew = b.stats.structureReserveBytes;
+    {
+      const from = t;
+      while (t < from + 600_000 + 1000) step();
+    }
+    expect(b.structureLeft(t)).toBe(RESERVE);
     // A member breaks: ten times a second an outcome of 3 kB and then a destroy that names its vessel, so the
     // outcome is pinned: 30.5 kB/s of records that must go, against 6 kB/s. They are paid from the reserve, and
     // the near deltas keep their 10 Hz in every second meanwhile.
@@ -400,14 +414,14 @@ describe('the downstream budget', () => {
       perSecond.push(near);
     }
     expect(b.stats.pinned - before).toBe(10);
-    expect(b.stats.structureReserveBytes).toBeGreaterThan(10 * 3050 - 6000);
-    expect(b.stats.structureReserveBytes).toBeLessThanOrEqual(10 * 3050);
+    expect(b.stats.structureReserveBytes - outcomesDrew).toBeGreaterThan(10 * 3050 - 6000);
+    expect(b.stats.structureReserveBytes - outcomesDrew).toBeLessThanOrEqual(10 * 3050);
     expect(Math.min(...perSecond)).toBeGreaterThanOrEqual(10);
     expect(b.waitingBytes()).toBeLessThan(4000);
     // The reserve is bytes in a window: what is drawn is gone until the window has passed, and it is never overdrawn.
     while (b.structureLeft(t) >= 3050) for (let k = 0; k < 6; k++) step(k === 0 ? breaking : undefined);
     expect(b.structureLeft(t)).toBeGreaterThanOrEqual(0);
-    expect(b.stats.structureReserveBytes).toBeLessThanOrEqual(RESERVE);
+    expect(b.stats.structureReserveBytes - outcomesDrew).toBeLessThanOrEqual(RESERVE);
     const drawnAt = t;
     while (t < drawnAt + 600_000 + 1000) step();
     expect(b.structureLeft(t)).toBe(RESERVE);

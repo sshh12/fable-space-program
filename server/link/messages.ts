@@ -120,6 +120,13 @@ export interface StatusAnswer {
 /** The census of a sphere: the document, or null for a body the library does not have. */
 export interface CensusAnswer {
   document: CensusDocument | null;
+  /**
+   * The bases (`since`) the directory's book can still answer with a delta for this sphere, as far as its newest
+   * sequence number and its keep say: a publisher answers a base outside it from the sphere's snapshot of the
+   * second without asking (review 1, finding 7). Absent or null: not stated (a source that states none is asked
+   * for every base).
+   */
+  kept?: { from: number; to: number } | null;
 }
 
 export interface IslandLine {
@@ -144,6 +151,20 @@ export interface ShardMetrics {
   passP50: number;
   passP99: number;
   passMax: number;
+  /**
+   * HOW LATE A PASS BEGAN, ms, the largest since the last report: its start against the boundary the pass before
+   * it asked to be woken at (0 for a pass that an arrival woke early). A pass is late when something else held
+   * the isolate's thread between two passes: ground that is decoded for a site named for the first time, a
+   * collection of the heap. `passMax` does not see it (it is not inside a pass).
+   */
+  lateMax: number;
+  /**
+   * THE LAST PASSES THAT WERE LONG OR LATE (more than half a control tick either way; at most 32, oldest first):
+   * the directory's up-time at the pass, its length, its lateness, and what it carried out (`spawn`, `attach`,
+   * `open`, `seed`, `ground`: a request that had waited for a site's ground; `loading`: a site's ground was on
+   * its way while it ran).
+   */
+  slow: { upMs: number; passMs: number; lateMs: number; what: string[] }[];
   busy: number;
   idle: boolean;
   frozen: boolean;
@@ -191,6 +212,8 @@ export type FromShard =
   /** The session's pilot clock (stamped messages are measured on it), and the slot of its own vessel in its island's keys. */
   | { t: 'clock'; session: number; clock: ClockState }
   | { t: 'ownSlot'; session: number; slot: number | null }
+  /** These vessels are debris or wrecks by the directory's rows (said before the frame that carries an outcome of one: the session ranks their outcomes after every other member's, `ServerSession.setDebris`). */
+  | { t: 'debris'; session: number; ids: string[] }
   /** Input `seq` of the session (the client's own number) was applied at `tick` and is durable. */
   | { t: 'ack'; session: number; seq: number; tick: number; atOnce: boolean }
   /** Input `seq` of the session (the client's own number) was NOT taken by the universe and never will be: the session tells its client at once (`inputDropped`, protocol 7). */
@@ -199,7 +222,8 @@ export type FromShard =
   | { t: 'seat'; session: number; reqId: number; result: SeatResult }
   | { t: 'cmd'; session: number; cmdId: number; ok: boolean; appliedTick: number | null; reason: string | null; alternative: TimeOffer | null }
   /** A batch of the directory's writes for the store; `inputs`: the pilots' last input numbers (the client's own) whose journal rows it holds, written in its transaction. */
-  | { t: 'batch'; batch: StoreBatch; inputs?: SessionInput[] }
+  /** `now`: FLUSH NOW (15.1): an advance behind this batch was destructive between two owners; the writer commits it without waiting for its interval. */
+  | { t: 'batch'; batch: StoreBatch; inputs?: SessionInput[]; now?: true }
   /** The answer to `freeze`: every island stands at a tick boundary and is checkpointed; `seq` is the last batch (durable when the store says so). */
   | { t: 'frozen'; seq: number; freezeMs: number; liveTick: number; islands: IslandLine[] }
   | { t: 'metrics'; metrics: ShardMetrics }

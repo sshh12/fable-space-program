@@ -27,6 +27,9 @@
  * WHAT MUST HOLD after the start that follows, each checked and each failure kept with its seed:
  *  1. the restore is exact (`restoredInexact` empty) and EVERY island is back (the store's open islands are the
  *     process's islands, each at the tick and hash the restore states), standing there while its pilot is away;
+ *     AND EACH ISLAND'S STATE IS THE STORE'S (review 1, finding 8): while the process is down the store is read and
+ *     replayed in the suite's own process (./replay.ts), and the new process's islands are held to that replay by
+ *     tick and hash; no vessel is in two islands' checkpoints, or in a checkpoint and by value outside every island;
  *  2. AT MOST 250 ms ARE RE-RUN: the restored tick of the ascending island is no more than 250 ms (and the commit
  *     that was under way) behind the last frame its client was sent, and never before a tick the client was
  *     told is durable;
@@ -51,6 +54,7 @@ import { TICKS_PER_SECOND } from '@/core/contracts/net';
 import { hashLibrary } from '@/core/defs/hash';
 import { loadLibrary, repoRoot } from '../../../tools/sim/realWorld';
 import { WireClient } from './client';
+import { replayStore } from './replay';
 import { ops, recordScript, SCENARIO, ScriptPlayer, type Ops } from './script';
 import { control, endpoints, servedCommit, sleep, stackState, until } from './stack';
 
@@ -67,6 +71,10 @@ const SCRIPT_S = 70;
 const LIMIT_S = 45;
 /** A claim point is flown at least this far: the vehicle has cleared its pad by then (31 s after its seat at full throttle; universe-directory hand-off, the pad). */
 const CLEAR_S = 34;
+/** The store is replayed outside the process at every point (`KILL_REPLAY=0`: not; the points flown before builder 8 had none). */
+const REPLAY = process.env.KILL_REPLAY !== '0';
+/** Where the summary is written (`SP_SCRATCH_DIR`: a run through the at-head tool writes into the repository's scratch, not the export's). */
+const SCRATCH = process.env.SP_SCRATCH_DIR ?? path.join(repoRoot, 'out', 'scratch', 'server-persistence');
 /** THE ROW'S BOUND: at most 250 ms re-run, ticks. (Until review 1 the harness added 50 ms for a commit under way and a frame in flight, and was green at 300.) */
 const BATCH_TICKS = 0.25 * TICKS_PER_SECOND;
 
@@ -127,7 +135,7 @@ interface Flight {
 describe('the kill points: combined shape, host stack, one isolate', () => {
   it(`seeds ${LABEL}: the game process killed without a word during an ascent, a reservation and a claim commit, and started again`, async () => {
     const commit = servedCommit();
-    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', `kill-${LABEL}.json`);
+    const file = path.join(SCRATCH, `kill-${LABEL}.json`);
     const points: Record<string, unknown>[] = [];
     const failures: string[] = [];
     const summary: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, ONE isolate; never a pinned-image number', commit, batchMs: BATCH_MS ?? '250 (the role\'s default)', from: FROM, to: TO, awayS: AWAY_S, points, failures };
@@ -242,7 +250,7 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           // What the writer did since this process started (the cost of a batch interval: `STACK_GAME_BATCH_MS`).
           {
             const o = (await ops()) as Ops & { uptimeS?: number };
-            point.writer = { uptimeS: o.uptimeS, transactions: o.store.transactions, batches: o.store.batches, rows: o.store.rows, commitP50: o.store.commitP50, commitP99: o.store.commitP99, oldestUnwrittenMs: (o.store as { oldestUnwrittenMs?: number | null }).oldestUnwrittenMs ?? null, passMaxMs: o.shard?.passMax ?? null, passP99Ms: o.shard?.passP99 ?? null, lastSiteLoadMs: o.shard?.ground.lastSiteMs ?? null, sitesHeld: o.shard?.ground.sites ?? null };
+            point.writer = { uptimeS: o.uptimeS, transactions: o.store.transactions, batches: o.store.batches, rows: o.store.rows, commitP50: o.store.commitP50, commitP99: o.store.commitP99, oldestUnwrittenMs: (o.store as { oldestUnwrittenMs?: number | null }).oldestUnwrittenMs ?? null, lagP99Ms: (o.store as { lagP99?: number | null }).lagP99 ?? null, lagMax: (o.store as { lagMax?: unknown }).lagMax ?? null, passMaxMs: o.shard?.passMax ?? null, passP99Ms: o.shard?.passP99 ?? null, lastSiteLoadMs: o.shard?.ground.lastSiteMs ?? null, sitesHeld: o.shard?.ground.sites ?? null };
           }
           // ---- THE KILL. Every client's network is down from here: none resumes before it is let.
           const clients = [f.client, ...(actor && actor !== f.client ? [actor] : [])];
@@ -263,6 +271,17 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           const seen = { frameTick: f.client.frameTick, durableTick: f.client.durableTick, lastAckedSeq: f.client.lastAckedSeq, sentInputs: f.player.sentInputs, answered: actor && reqId >= 0 ? actor.answerTo(reqId) : null };
           point.seen = { ...seen, answered: seen.answered ? seen.answered.ok : null };
 
+          // ---- THE STORE REPLAYED OUTSIDE THE PROCESS (review 1, finding 8), while nothing writes: every open island
+          // from its last durable checkpoint with its journal, restored in this process (./replay.ts). What the new
+          // process says it restored is held to it below, island by island, to the tick and the hash.
+          const replayed = REPLAY ? await replayStore(defs) : null;
+          if (replayed) {
+            point.replay = { ms: Math.round(replayed.ms), seq: replayed.seq, islands: replayed.islands.length };
+            if (replayed.restoredInexact.length > 0) fail(`the replay outside the process restored inexactly: ${replayed.restoredInexact.join(', ')}`);
+            if (replayed.inTwoIslands.length > 0) fail(`a vessel is a member of two islands in the store's checkpoints: ${replayed.inTwoIslands.join(', ')}`);
+            if (replayed.inAnIslandAndByValue.length > 0) fail(`a vessel is in an island's checkpoint AND stored by value outside every island (vessel_dyn): ${replayed.inAnIslandAndByValue.join(', ')}`);
+          }
+
           // ---- THE START, and what the new process restored.
           const started = await control('start', 'game');
           await until('the new game process active', async () => (await ops()).state === 'active', 60_000, 100);
@@ -277,6 +296,14 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           // 1. Every island is back: the store's open islands are the process's.
           const restored = (after.ready?.islands ?? []).map((i) => i.islandId).sort();
           if (JSON.stringify(restored) !== JSON.stringify(store.openIslands)) fail(`the islands restored (${restored.join(', ')}) are not the store's open islands (${store.openIslands.join(', ')})`);
+          // 1b. THE ISLAND'S STATE: each island the new process restored stands at the tick AND THE HASH of the store's
+          // last durable checkpoint replayed through its journal outside the process.
+          if (replayed) {
+            const theirs = (after.ready?.islands ?? []).map((i) => `${i.islandId}@${i.tick}#${i.hash}`).sort();
+            const ours = replayed.islands.map((i) => `${i.islandId}@${i.tick}#${i.hash}`).sort();
+            point.replayAgrees = JSON.stringify(theirs) === JSON.stringify(ours);
+            if (!point.replayAgrees) fail(`the new process restored ${theirs.join(', ')}; the store replayed outside it gives ${ours.join(', ')}`);
+          }
           const mine = after.ready?.islands.find((i) => islandOf(after, f.vesselId)?.islandId === i.islandId);
           if (!mine) fail('the ascending island was not restored');
           else if (!seatedAtKill) {

@@ -114,7 +114,8 @@ export async function recordScript(startTick: number, seconds?: number): Promise
   // flown on the WORKING TREE's src/session and src/universe, which another builder may have half edited at this
   // minute (run of 2026-12-03 07:08Z: `w.heldFor is not a function`); the server processes are HEAD's either way.
   // `SCRIPT_CACHE=0` records anew.
-  const kept = path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'script-cache.json');
+  // (`SP_SCRATCH_DIR`: a run through the at-head tool reads the repository's kept script, not an empty export's.)
+  const kept = path.join(process.env.SP_SCRATCH_DIR ?? path.join(repoRoot, 'out', 'scratch', 'server-persistence'), 'script-cache.json');
   if (seconds !== undefined && process.env.SCRIPT_CACHE !== '0' && fs.existsSync(kept)) {
     const c = JSON.parse(fs.readFileSync(kept, 'utf8')) as { seconds: number; script: ScriptEntry[]; periapsis: number; apoapsis: number };
     if (c.seconds >= seconds) return { script: c.script.filter((e) => e.offset <= seconds * TICKS_PER_SECOND), orbitOffset: null, simSeconds: seconds, periapsis: c.periapsis, apoapsis: c.apoapsis, cpuSeconds: 0 };

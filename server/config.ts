@@ -27,8 +27,14 @@ export interface ServerSettings {
    */
   gatePort: number | null;
   host: string;
-  /** The writer's transaction interval, ms (15.3). */
+  /**
+   * THE WRITER'S INTERVAL (15.1, 15.3): how old a batch may be when it is durable, ms, counted from its hand-over
+   * (250: the kill row's "at most 250 ms re-run"), and what the writer keeps of it beside the commit it measures
+   * (`BATCH_MARGIN_MS`, 50: the control tick whose step a batch holds and the grain of a timer). A transaction
+   * begins when its oldest batch is `batchMs - batchMarginMs - (the recent commits' 95th percentile)` old.
+   */
   batchMs: number;
+  batchMarginMs: number;
   /**
    * THE CLOCKS NEVER RUN FAR AHEAD OF WHAT IS DURABLE (the lead's decision on review 1, finding 1): how long the
    * oldest batch handed to the writer may stay unwritten before every clock is frozen, ms (500: one batch in
@@ -58,8 +64,15 @@ export interface ServerSettings {
   readyAheadS: number;
   /** The trailing lane's batch, ticks (6.2; server/shard/lanes.ts): it comes into play only where the lobby's rules state a `lagCap` above 0, which no rule set of the library does. */
   trailingBatchTicks: number;
-  /** The operator's token for /ops and the metrics (absent: both answer 404). */
+  /** The operator's token for /ops and the metrics (absent: both answer 404; at least `OPS_TOKEN_MIN` characters). */
   opsToken: string | null;
+  /**
+   * SOCKETS THAT HAVE NO WELCOME YET (review 1, finding 10): how many may stand at once in all and from one
+   * address. One beyond is refused before its upgrade (503). The admission cap counts sessions; this bounds what
+   * a sender that opens sockets and says nothing can hold of the process's memory until the loss timeout ends them.
+   */
+  socketsBeforeWelcome: number;
+  socketsBeforeWelcomePerAddress: number;
   /** THE OPERATOR SWITCH (16.2, 28.7): bulk provisioning, the fault commands and a lifted admission cap. On for rehearsal environments and the local stack only. */
   operatorSwitch: boolean;
   /** Accounts one address may create in an hour, and recovery codes it may try (26); days between two renames (25). */
@@ -81,6 +94,23 @@ export interface ServerSettings {
    * refuses to start.
    */
   admissionCap: number | null;
+  /** THE ADMISSION QUEUE (server/gate/admission.ts): how often a refused client asks again, what a place is estimated to take before two have been seen to free, and the longest queue kept. */
+  admissionQueue: { retryMs: number; fallbackPlaceS: number; maxWaiting: number };
+  /**
+   * LIVENESS (review 1, finding 14). `isolateSilenceMs`: a shard isolate that has work (it did not say idle or
+   * frozen) and reports nothing for this long is a fault: the process ends without draining and recovers from
+   * the store (0: not watched). `drainMaxS`: the longest a drain waits for its freeze and its last batch; past it
+   * the process ends as after a crash, and every island comes back at its durable tick (the platform's own
+   * deadline, where it states one, is kept as well).
+   */
+  isolateSilenceMs: number;
+  drainMaxS: number;
+  /** How often the log states the refusals that moved (failed recoveries, wrong operator tokens, refused sockets, the publisher's and the API's refusals), s (review 1, finding 13: one line a minute while a counter moves). */
+  refusalLogS: number;
+  /** How often a connected pilot is sent its ships without a change of a seat, s (My Ships states the orbit; a deployment's setting, not a rule: review 1, finding 15). */
+  shipsEveryS: number;
+  /** How far beyond a pad's blend radius the ground is held final under a site's pads, m (the same finding: a number of the terrain's residency, stated by the deployment). */
+  padGroundMarginM: number;
   /** What `live.json` says of this lobby beyond what its directory knows. */
   lobbyName: string;
   lobbyRegion: string;
@@ -118,6 +148,25 @@ function idleLevelOf(env: Env): 'warm' | 'light' {
   return v;
 }
 
+/** The shortest operator token a role starts with (review 1, finding 11: a token of one character was accepted). */
+export const OPS_TOKEN_MIN = 16;
+
+/**
+ * THE OPERATOR'S DOOR AS THE ENVIRONMENT STATES IT (review 1, finding 11): a token shorter than `OPS_TOKEN_MIN`
+ * is refused at the start (an absent one closes the door: /ops and the metrics answer 404); and THE SWITCH IS
+ * REFUSED WHERE THE ENVIRONMENT NAMES ITSELF PRODUCTION (`ENVIRONMENT`, else the platform's own
+ * `RAILWAY_ENVIRONMENT_NAME`): "never on production" is then a refusal of the process, not a habit of whoever
+ * writes the variables.
+ */
+function operatorDoorOf(env: Env): { opsToken: string | null; operatorSwitch: boolean } {
+  const token = env.OPS_TOKEN === undefined || env.OPS_TOKEN === '' ? null : env.OPS_TOKEN;
+  if (token !== null && token.length < OPS_TOKEN_MIN) throw new Error(`OPS_TOKEN must be at least ${OPS_TOKEN_MIN} characters (it has ${token.length}): leave it out to close the operator's door`);
+  const on = env.OPERATOR_SWITCH === 'on';
+  const named = (env.ENVIRONMENT ?? env.RAILWAY_ENVIRONMENT_NAME ?? '').trim().toLowerCase();
+  if (on && (named === 'production' || named === 'prod')) throw new Error(`OPERATOR_SWITCH=on in an environment that names itself "${named}": the operator switch (bulk provisioning, the fault commands, a lifted admission cap) is for rehearsal environments and the local stack only (ARCHITECTURE 16.2, 28.7)`);
+  return { opsToken: token, operatorSwitch: on };
+}
+
 /** `ADMISSION_CAP`: a whole number of sessions (20 by default), or `off` for none, which needs the operator switch. */
 function admissionCapOf(env: Env): number | null {
   const v = env.ADMISSION_CAP;
@@ -145,6 +194,7 @@ export function settingsFromEnv(env: Env): ServerSettings {
     gatePort: env.GATE_PORT === undefined || env.GATE_PORT === '' ? null : numberOf(env, 'GATE_PORT', 0),
     host: env.HOST ?? '0.0.0.0',
     batchMs: numberOf(env, 'BATCH_MS', 250),
+    batchMarginMs: numberOf(env, 'BATCH_MARGIN_MS', 50),
     durableBoundMs: numberOf(env, 'DURABLE_BOUND_MS', 500),
     retentionLockTimeoutMs: numberOf(env, 'RETENTION_LOCK_TIMEOUT_MS', 200),
     leaseRenewMs: numberOf(env, 'LEASE_RENEW_MS', 5000),
@@ -156,8 +206,9 @@ export function settingsFromEnv(env: Env): ServerSettings {
     idleReleaseS: numberOf(env, 'IDLE_RELEASE_S', 600),
     readyAheadS: numberOf(env, 'IDLE_READY_AHEAD_S', 60),
     trailingBatchTicks: numberOf(env, 'TRAILING_BATCH_TICKS', 30),
-    opsToken: env.OPS_TOKEN ?? null,
-    operatorSwitch: env.OPERATOR_SWITCH === 'on',
+    ...operatorDoorOf(env),
+    socketsBeforeWelcome: numberOf(env, 'SOCKETS_BEFORE_WELCOME', 256),
+    socketsBeforeWelcomePerAddress: numberOf(env, 'SOCKETS_BEFORE_WELCOME_PER_ADDRESS', 16),
     accountsPerAddressHour: numberOf(env, 'ACCOUNTS_PER_ADDRESS_HOUR', 5),
     recoverPerAddressHour: numberOf(env, 'RECOVER_PER_ADDRESS_HOUR', 10),
     slowHashesAtOnce: numberOf(env, 'SLOW_HASHES_AT_ONCE', 2),
@@ -165,6 +216,12 @@ export function settingsFromEnv(env: Env): ServerSettings {
     trustedProxies: trustedProxiesOf(env.TRUSTED_PROXIES),
     renameDays: numberOf(env, 'RENAME_DAYS', 30),
     admissionCap: admissionCapOf(env),
+    admissionQueue: { retryMs: numberOf(env, 'ADMISSION_RETRY_MS', 5000), fallbackPlaceS: numberOf(env, 'ADMISSION_PLACE_S', 300), maxWaiting: numberOf(env, 'ADMISSION_QUEUE_MAX', 500) },
+    isolateSilenceMs: numberOf(env, 'ISOLATE_SILENCE_MS', 5000),
+    drainMaxS: numberOf(env, 'DRAIN_MAX_S', 40),
+    refusalLogS: numberOf(env, 'REFUSAL_LOG_S', 60),
+    shipsEveryS: numberOf(env, 'SHIPS_EVERY_S', 10),
+    padGroundMarginM: numberOf(env, 'PAD_GROUND_MARGIN_M', 600),
     lobbyName: env.LOBBY_NAME ?? 'Public',
     lobbyRegion: env.LOBBY_REGION ?? 'local',
     pub: {

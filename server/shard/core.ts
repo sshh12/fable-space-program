@@ -20,7 +20,7 @@
  */
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
-import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ClientMessage, type ClockState, type FeedEvent, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type CensusDocument, type ClientMessage, type ClockState, type FeedEvent, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
 import type { SeatResult } from '@/core/contracts/session';
 import { terrainRefusalText, type TerrainProvider } from '@/core/contracts/terrain';
 import type { CheckpointCadence, StoredUniverse, UniverseStorage, UniverseTimeSource } from '@/core/contracts/universe';
@@ -72,6 +72,10 @@ export interface ShardSettings {
   readyAheadS: number;
   /** The trailing lane's batch, ticks (`./lanes.ts`; it steps nothing in batches while `rules.time.lagCap` is 0, the default). */
   trailingBatchTicks: number;
+  /** How often a connected pilot is sent its ships without a change of a seat, s (My Ships states the orbit): a deployment's setting (`SHIPS_EVERY_S`). */
+  shipsEveryS: number;
+  /** How far beyond a pad's blend radius the ground must be final before a craft is put on the pad, m: a deployment's setting of the terrain's residency (`PAD_GROUND_MARGIN_M`). */
+  padGroundMarginM: number;
 }
 
 export interface ShardDeps {
@@ -173,6 +177,8 @@ interface Session {
   shipsAt: number;
   /** The clocks the session was last sent, as text (own and live). */
   clocksSent: { own: string; live: string };
+  /** The vessels the session's gateway was told are debris (`FromShard` `debris`). */
+  debrisTold: Set<string>;
 }
 
 const CONTROL_MS = (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
@@ -180,12 +186,18 @@ const SLOW_VALUES = 24;
 /** The lines `live.json` carries of the feed ticker (the newest), and how many builds of a sphere's census are kept for deltas. */
 const TICKER_LINES = 50;
 const CENSUS_KEEP = 64;
-/** How many rows of the directory the operator's state shows. */
+/** How long a sphere's census of the second is kept, ms of up-time (13.1: a document is built at most once a second). */
+const CENSUS_CACHE_MS = 1000;
+/** How many rows of the directory the operator's state shows, and how many long or late passes the metrics keep. */
 const ROWS_SHOWN = 200;
+const SLOW_PASSES_KEPT = 32;
+/** How many vessel names a session's gateway is remembered to have been told are debris. */
+const DEBRIS_TOLD_KEPT = 4096;
 /** How many of an account's newest lever samples are remembered by the host's number (five seconds of sixty a second: the input buffer's span). */
 const HOST_SEQS_KEPT = 300;
 /** The commands of a seat the island executes (`IslandCommand`); the rest of `WireCommand` has no mechanics yet (contact-docking). */
-const ISLAND_COMMANDS = new Set(['stage', 'abort', 'sas', 'sasMode', 'rcs', 'legs', 'lights', 'fineControl']);
+// (`armPort` and `undock` since contact-docking's 505f6c08: docking inside one island. What a port does with them is the island's.)
+const ISLAND_COMMANDS = new Set(['stage', 'abort', 'sas', 'sasMode', 'rcs', 'legs', 'lights', 'fineControl', 'armPort', 'undock']);
 
 export class ShardCore {
   readonly time: PassTime;
@@ -233,6 +245,19 @@ export class ShardCore {
   private lastHeartbeatUp = 0;
   private lastMetricsAt = 0;
   private passMs: number[] = [];
+  /** When the pass before asked to be woken (`deps.now`; null: by an arrival or never), the largest lateness since the last report, and the long or late passes kept (`ShardMetrics.slow`). */
+  private dueAt: number | null = null;
+  private lateMax = 0;
+  private lateNow = 0;
+  private readonly slow: ShardMetrics['slow'] = [];
+  /** What this pass carried out that can take long (`ShardMetrics.slow`). */
+  private readonly carried = new Set<string>();
+  /** What the last report said of `idle` and `frozen` (a change of either is reported at once). */
+  private saidIdle = false;
+  private saidFrozen = false;
+  /** An advance of this pass asked for its journal to be committed at once (`watch`), and how often one did. */
+  private flushNowAsked = false;
+  private flushNows = 0;
   private passes = 0;
   private busyMs = 0;
   private wake: (() => void) | null = null;
@@ -255,6 +280,10 @@ export class ShardCore {
   private readonly ticker: FeedEvent[] = [];
   /** Public documents answered, and the sweeps that ran before one (6.2) with what they removed. */
   private readonly documents = { asked: 0, sweeps: 0, swept: 0 };
+  /** THE CENSUS'S BOUND (`censusOf`): per sphere the snapshot and the deltas of the second; whether this pass has made its one build; and what was built, answered from what was kept, and made to wait a pass. */
+  private readonly censusKept = new Map<string, { atUp: number; snapshot: CensusDocument | null; deltas: Map<number, CensusDocument>; unknown: Set<number> }>();
+  private censusBuiltInPass = false;
+  private readonly censusCounts = { snapshots: 0, deltas: 0, fromKept: 0, waited: 0 };
   /** Sweeps the shard ran in a pass because a session was open and one was due (6.2). */
   private readonly sweeps = { inPass: 0 };
   /** The vessels the seeding step of this process's life made (`./seed.ts`; their craft carry the mark in their names for good). */
@@ -292,10 +321,19 @@ export class ShardCore {
   }
 
   private flushOut(): void {
-    for (const batch of this.storage.out.splice(0)) {
+    // (A flush that an advance asked for: what the universe has not written yet is written now, and the batch
+    // that holds it, the last of this pass, is marked.)
+    if (this.flushNowAsked && this.started && !this.frozen) this.u.flush(true);
+    const batches = this.storage.out.splice(0);
+    for (const [k, batch] of batches.entries()) {
       const inputs = this.inputsUpTo(batch.seq);
       for (const input of inputs) this.inputsSent.push({ at: batch.seq, input });
-      this.outbox.push(inputs.length > 0 ? { t: 'batch', batch, inputs } : { t: 'batch', batch });
+      const now = this.flushNowAsked && k === batches.length - 1;
+      if (now) {
+        this.flushNowAsked = false;
+        this.flushNows++;
+      }
+      this.outbox.push({ t: 'batch', batch, ...(inputs.length > 0 ? { inputs } : {}), ...(now ? { now: true as const } : {}) });
     }
     if (this.outbox.length === 0) return;
     const out = this.outbox;
@@ -329,7 +367,7 @@ export class ShardCore {
       const pads = padsOf(this.u);
       for (const pad of sitePads(site)) {
         const at = pads.get(`${site.id}/${pad.id}`);
-        if (at) out.push({ key: `${site.id}/${pad.id}`, bodyId: site.bodyId, dir: dirFromLatLon(at.latitude, at.longitude), radius: padOf(site, pad.id).blendRadius + 600 });
+        if (at) out.push({ key: `${site.id}/${pad.id}`, bodyId: site.bodyId, dir: dirFromLatLon(at.latitude, at.longitude), radius: padOf(site, pad.id).blendRadius + this.deps.settings.padGroundMarginM });
       }
     }
     this.padGrounds.set(siteId, out);
@@ -452,12 +490,27 @@ export class ShardCore {
     }
     this.gate = new ToldGate<FromShard>(this.u);
     this.lanes = new LaneExecutor(this.u, this.host, this.deps.settings.trailingBatchTicks);
+    this.watch(this.host);
     if (this.host.restoredInexact.length > 0) this.deps.log('restore-inexact', { islands: this.host.restoredInexact });
     this.u.flush(true);
     this.lastHeartbeatUp = this.time.upMs();
     this.started = true;
     const live = clockMessageOf(this.u, '', 'live')!.clock;
     this.say({ t: 'ready', restored: stored !== null, restoreMs: this.deps.now() - t0, outageMs, rules: this.rules, defsHash: hashLibrary(defs), codec: { vessel: CODEC_VERSION, island: ISLAND_CODEC_VERSION }, liveClock: live, upMs: this.time.upMs(), islands: restoredLines, restoredInexact: [...this.host.restoredInexact], sweep });
+  }
+
+  /**
+   * FLUSH NOW (ARCHITECTURE 7.4, 15.1; review 1, finding 12): an island's advance says so when a collision
+   * destroyed a part or broke a joint between vessels of two owners (`AdvanceReport.flushNow`: the island's rule,
+   * read here and decided nowhere in server/). The pass that hears it makes its batch at once and marks it: the
+   * writer commits it without waiting for its interval (`FromShard` `batch.now`).
+   */
+  private watch(host: UniverseHost): void {
+    host.taps.push({
+      advanced: (_islandId, report) => {
+        if (report.flushNow) this.flushNowAsked = true;
+      },
+    });
   }
 
   private islandLines(): IslandLine[] {
@@ -492,7 +545,7 @@ export class ShardCore {
     // (A second session of the account takes the first over; a resume is the same session's socket back.)
     const pilot = u.connect(m.accountId, m.callsign, m.token);
     this.host.settle();
-    const s: Session = { n: m.session, accountId: m.accountId, token: m.token, key: null, frameTick: -1, ownSlot: undefined, clock: '', secondAt: -Infinity, halfAt: -Infinity, nearAt: -Infinity, farAt: -Infinity, sites: [], relevantDistance: this.rules.limits.relevantDistance, out: [], fullRelevant: true, shipsDue: true, shipsAt: 0, clocksSent: { own: '', live: '' } };
+    const s: Session = { n: m.session, accountId: m.accountId, token: m.token, key: null, frameTick: -1, ownSlot: undefined, clock: '', secondAt: -Infinity, halfAt: -Infinity, nearAt: -Infinity, farAt: -Infinity, sites: [], relevantDistance: this.rules.limits.relevantDistance, out: [], fullRelevant: true, shipsDue: true, shipsAt: 0, clocksSent: { own: '', live: '' }, debrisTold: new Set() };
     this.sessions.set(s.n, s);
     this.byAccount.set(s.accountId, s);
     // Whatever replica the client holds is not the server's island any more: its next messages hold the island.
@@ -629,6 +682,7 @@ export class ShardCore {
         return;
       case 'spawn':
         if (this.awaitGround(s, m, m.request.site)) return;
+        this.carried.add('spawn');
         this.spawn(s, m);
         return;
       case 'spawnCancel':
@@ -639,6 +693,7 @@ export class ShardCore {
         // (A craft that stands on a pad and no host holds is built on the pad's ground when its seat is taken.)
         const pad = u.vessels.get(m.vesselId)?.pad ?? null;
         if (pad !== null && this.awaitGround(s, m, pad.slice(0, pad.indexOf('/')))) return;
+        this.carried.add('attach');
         const a = u.attach(s.accountId, m.vesselId, m.clockId);
         this.host.settle();
         this.seat(s, m.reqId, a.ok ? { ok: true, vesselId: a.vesselId, clockId: a.clockId } : { ok: false, reason: a.reason, alternative: null });
@@ -721,9 +776,22 @@ export class ShardCore {
           this.time.go();
         }
         return;
-      case 'ask':
+      case 'ask': {
+        if (m.what === 'census') {
+          // (The expiry sweep before the first document, then the census at its bounded cost: a request beyond the
+          // pass's one build waits in the inbox for the next pass.)
+          this.sweepBeforeDocument(m.what);
+          const census = this.censusOf(m.soi ?? '', m.since ?? null);
+          if (census === null) this.inbox.push(m);
+          else {
+            this.documents.asked++;
+            this.say({ t: 'answer', id: m.id, data: census });
+          }
+          return;
+        }
         this.say({ t: 'answer', id: m.id, data: m.what === 'islands' ? this.islandLines() : m.what === 'state' ? this.state() : this.document(m) });
         return;
+      }
       case 'migrate':
         this.say({ t: 'answer', id: m.id, data: this.migrate() });
         return;
@@ -746,25 +814,77 @@ export class ShardCore {
    * WITHOUT ITS GROUND: the documents read the directory's rows, the pads' timetables and committed coasts, never
    * a surface (a request does not wake the terrain, and a menu left open does not keep a shard from resting).
    */
-  private document(m: Extract<ToShard, { t: 'ask' }>): LiveAnswer | StatusAnswer | CensusAnswer {
+  /**
+   * THE CENSUS OF A SPHERE, AT A BOUNDED COST TO THE THREAD THAT STEPS THE ISLANDS (review 1, finding 7: a build
+   * walks the rows of its sphere, and one was made for every distinct base a reader named: at the lobby's object
+   * cap 75 ms each, 2.3 ms at 2,000 rows, by the review's bench of the universe's `CensusBook` on this host).
+   *
+   *   - ONE SNAPSHOT A SECOND PER SPHERE, whatever is asked: the snapshot of the second is kept, and a request
+   *     without a base, with a base the book no longer keeps, or beyond the pass's budget is answered by it (a
+   *     snapshot is always a valid answer to a delta's question: 13.1);
+   *   - A DELTA of a base is built once a second per sphere and base;
+   *   - AT MOST ONE BUILD A PASS (a control tick): a request that needs a second one, with no snapshot of the
+   *     second to answer it, waits for the next pass (null here: the caller asks again then).
+   *
+   * So THE WORST FRAME a census can cause is one snapshot build: 75 ms at the object cap in ONE sphere, once a
+   * second per sphere somebody asks for; a delta's look at the cap is 10 ms, at most one a control tick. Shorter
+   * needs the book itself to keep its sphere between looks: the universe's (said in the hand-off).
+   */
+  private censusOf(soi: string, since: number | null): CensusAnswer | null {
+    if (this.deps.defs.bodies[soi] === undefined) return { document: null, kept: null };
+    this.book ??= new CensusBook(this.u, 0, CENSUS_KEEP);
+    const up = this.time.upMs();
+    let c = this.censusKept.get(soi);
+    if (!c || up - c.atUp >= CENSUS_CACHE_MS || up < c.atUp) this.censusKept.set(soi, (c = { atUp: up, snapshot: null, deltas: new Map(), unknown: new Set() }));
+    const answer = (document: CensusDocument): CensusAnswer => ({ document, kept: { from: Math.max(0, document.seq - CENSUS_KEEP), to: document.seq } });
+    if (since !== null && !c.unknown.has(since)) {
+      const have = c.deltas.get(since);
+      if (have) {
+        this.censusCounts.fromKept++;
+        return answer(have);
+      }
+      if (!this.censusBuiltInPass) {
+        this.censusBuiltInPass = true;
+        const delta = this.book.delta(soi, since);
+        if (delta) {
+          this.censusCounts.deltas++;
+          c.deltas.set(since, delta);
+          return answer(delta);
+        }
+        c.unknown.add(since);
+      }
+    }
+    if (c.snapshot) {
+      this.censusCounts.fromKept++;
+      return answer(c.snapshot);
+    }
+    if (this.censusBuiltInPass) {
+      this.censusCounts.waited++;
+      return null;
+    }
+    this.censusBuiltInPass = true;
+    this.censusCounts.snapshots++;
+    c.snapshot = this.book.snapshot(soi);
+    return answer(c.snapshot);
+  }
+
+  /** THE EXPIRY SWEEP BEFORE A DOCUMENT, when it is due (6.2): what it removed leaves with a batch of its own. Returns how many rows it removed. */
+  private sweepBeforeDocument(what: string): number {
+    const u = this.u;
+    if (this.frozen || !sweepDue(u)) return 0;
+    const report = sweep(u);
+    const sweptNow = report.removed.length + report.accountsDeleted.length;
+    this.documents.sweeps++;
+    this.documents.swept += sweptNow;
+    u.flush();
+    if (sweptNow > 0 || report.lapsed.length > 0 || report.pressured.length > 0) this.deps.log('sweep-before-document', { what, removed: report.removed, lapsed: report.lapsed, pressured: report.pressured.length, accountsDeleted: report.accountsDeleted.length });
+    return sweptNow;
+  }
+
+  private document(m: Extract<ToShard, { t: 'ask' }>): LiveAnswer | StatusAnswer {
     const u = this.u;
     this.documents.asked++;
-    let sweptNow = 0;
-    if (!this.frozen && sweepDue(u)) {
-      const report = sweep(u);
-      sweptNow = report.removed.length + report.accountsDeleted.length;
-      this.documents.sweeps++;
-      this.documents.swept += sweptNow;
-      u.flush();
-      if (sweptNow > 0 || report.lapsed.length > 0 || report.pressured.length > 0) this.deps.log('sweep-before-document', { what: m.what, removed: report.removed, lapsed: report.lapsed, pressured: report.pressured.length, accountsDeleted: report.accountsDeleted.length });
-    }
-    if (m.what === 'census') {
-      const soi = m.soi ?? '';
-      if (this.deps.defs.bodies[soi] === undefined) return { document: null };
-      this.book ??= new CensusBook(u, 0, CENSUS_KEEP);
-      const since = m.since ?? null;
-      return { document: (since !== null ? this.book.delta(soi, since) : null) ?? this.book.snapshot(soi) };
-    }
+    const sweptNow = this.sweepBeforeDocument(m.what);
     const presence = presenceOf(u);
     let shipsSaved = 0;
     let stations = 0;
@@ -785,8 +905,10 @@ export class ShardCore {
     const u = this.u;
     return {
       documents: { ...this.documents },
+      census: { ...this.censusCounts },
       lanes: { ...this.lanes.counts, lagCap: u.rules.time.lagCap, trailingBatchTicks: this.deps.settings.trailingBatchTicks, migrations: this.migrations },
       sweepsInPass: this.sweeps.inPass,
+      flushNows: this.flushNows,
       seeded: [...this.seeded],
       passive: u.passiveCount,
       // (The rows that are not tombstones, with what the expiry rules look at: an operator's and a suite's reading; the first `ROWS_SHOWN` by id.)
@@ -843,6 +965,7 @@ export class ShardCore {
     }
     first.dispose();
     this.host = second;
+    this.watch(second);
     this.feed = new HostMessages(second);
     this.lanes = new LaneExecutor(this.u, second, this.deps.settings.trailingBatchTicks);
     for (const s of this.sessions.values()) {
@@ -879,6 +1002,7 @@ export class ShardCore {
   private tell(s: Session, second: boolean, half: boolean): void {
     const u = this.u;
     const out = s.out;
+    let debris: string[] | null = null;
     for (const m of this.feed.take(s.accountId, s.key ? { key: s.key, quantise: quantizePose } : null)) {
       // (The acknowledgements of the pilot's inputs are this core's own, in the client's numbers: `client`.)
       if (m.type === 'inputAck') continue;
@@ -887,8 +1011,19 @@ export class ShardCore {
       // The island sent whole (entered, moved, a new epoch, asked for again by `resync`): the replica made from
       // it holds no key, so the frame of this pass is a KEY, never a delta against the key of the replica it replaces.
       if (m.type === 'islandEnter') s.key = null;
+      // An outcome of a vessel that is debris or a wreck by the directory's row: the session is told so before the
+      // frame (its budget gives such an outcome its turn after every other member's; `ServerSession.setDebris`).
+      if (m.type === 'islandOp' && m.body.op === 'outcome' && !s.debrisTold.has(m.vesselId)) {
+        const kind = u.vessels.get(m.vesselId)?.kind;
+        if (kind === 'debris' || kind === 'wreck') {
+          if (s.debrisTold.size >= DEBRIS_TOLD_KEPT) s.debrisTold.clear();
+          s.debrisTold.add(m.vesselId);
+          (debris ??= []).push(m.vesselId);
+        }
+      }
       out.push(m);
     }
+    if (debris !== null) this.say({ t: 'debris', session: s.n, ids: debris });
     // The clocks as they stand, when the session was last sent another (the end of the resume window moves the
     // live clock's schedule without an effect of its own): a client stamps by them, so it is told at once.
     for (const role of ['own', 'live'] as const) {
@@ -965,8 +1100,8 @@ export class ShardCore {
         for (const line of feed.events) if (!this.ticker.some((t) => t.id === line.id)) this.ticker.push(line);
         if (this.ticker.length > TICKER_LINES) this.ticker.splice(0, this.ticker.length - TICKER_LINES);
       }
-      // The account's ships: after every change of a seat, and every ten seconds while it is connected (My Ships states the orbit).
-      if (s.shipsDue || this.time.upMs() - s.shipsAt >= 10_000) {
+      // The account's ships: after every change of a seat, and at the deployment's interval while it is connected (My Ships states the orbit).
+      if (s.shipsDue || this.time.upMs() - s.shipsAt >= this.deps.settings.shipsEveryS * 1000) {
         s.shipsDue = false;
         s.shipsAt = this.time.upMs();
         out.push(shipsOf(this.host, s.accountId));
@@ -1027,6 +1162,15 @@ export class ShardCore {
    */
   async pass(): Promise<number> {
     const t0 = this.deps.now();
+    // (How late this pass begins against the boundary the pass before asked for: `ShardMetrics.lateMax`.)
+    this.lateNow = this.dueAt === null ? 0 : Math.max(0, t0 - this.dueAt);
+    if (this.lateNow > this.lateMax) this.lateMax = this.lateNow;
+    const wait = await this.passOnce(t0);
+    this.dueAt = Number.isFinite(wait) && !this.idle ? this.deps.now() + wait : null;
+    return wait;
+  }
+
+  private async passOnce(t0: number): Promise<number> {
     if (this.closed) {
       // THE LOBBY IS CLOSED (the decode sweep): there is no universe to ask; a question is answered with the sweep.
       for (const m of this.inbox.splice(0)) if (m.t === 'ask' || m.t === 'seed' || m.t === 'migrate') this.say({ t: 'answer', id: m.id, data: { closed: true, sweep: this.closed } });
@@ -1054,9 +1198,17 @@ export class ShardCore {
         this.deps.log('ground-awake', { ms: Math.round(this.ground.counts.lastWakeMs), forTimer: due !== null && due - up <= lead });
       }
     }
-    for (const m of this.inbox.splice(0)) this.carryOut(m);
+    this.censusBuiltInPass = false;
+    if (this.groundWaits > 0) this.carried.add('loading');
+    for (const m of this.inbox.splice(0)) {
+      if (m.t === 'open' || m.t === 'seed') this.carried.add(m.t);
+      this.carryOut(m);
+    }
     // (What waited for the ground of a site: in arrival order, after what arrived in this pass.)
-    for (const fn of this.ready.splice(0)) fn();
+    for (const fn of this.ready.splice(0)) {
+      this.carried.add('ground');
+      fn();
+    }
     // (A resting shard steps nothing: no island, no session, no vessel on a clock and no timer within the lead.)
     if (!this.frozen && this.ground.awake) {
       const tStep = this.deps.now();
@@ -1175,7 +1327,17 @@ export class ShardCore {
     this.busyMs += ms;
     this.passes++;
     this.totals.busyMs += ms;
-    if (now - this.lastMetricsAt < 1000) return;
+    // (A pass that was long or late by more than half a control tick is kept with what it carried out.)
+    if (ms > CONTROL_MS / 2 || this.lateNow > CONTROL_MS / 2) {
+      this.slow.push({ upMs: this.time.upMs(), passMs: ms, lateMs: this.lateNow, what: [...this.carried].sort() });
+      if (this.slow.length > SLOW_PASSES_KEPT) this.slow.shift();
+    }
+    this.carried.clear();
+    // A report a second, and AT ONCE WHEN THE SHARD GOES IDLE OR IS FROZEN (or leaves either): the process watches
+    // for an isolate that has work and reports nothing (review 1, finding 14), and "has work" is the last report's word.
+    if (now - this.lastMetricsAt < 1000 && this.quiet === this.saidIdle && (this.frozen !== null) === this.saidFrozen) return;
+    this.saidIdle = this.quiet;
+    this.saidFrozen = this.frozen !== null;
     const span = this.lastMetricsAt === 0 ? 1000 : now - this.lastMetricsAt;
     const sorted = this.passMs.slice().sort((a, b) => a - b);
     const at = (q: number): number => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0;
@@ -1189,7 +1351,10 @@ export class ShardCore {
       passP50: at(0.5),
       passP99: at(0.99),
       passMax: sorted[sorted.length - 1] ?? 0,
-      busy: this.busyMs / span,
+      lateMax: this.lateMax,
+      slow: this.slow.slice(),
+      // (A report made at once after another, at an idle flip: no interval to divide by.)
+      busy: span > 0 ? this.busyMs / span : 0,
       idle: this.quiet,
       frozen: this.frozen !== null,
       heapUsedBytes: heap.heapUsed,
@@ -1204,6 +1369,7 @@ export class ShardCore {
     };
     this.say({ t: 'metrics', metrics });
     this.passMs = [];
+    this.lateMax = 0;
     this.busyMs = 0;
     this.lastMetricsAt = now;
   }

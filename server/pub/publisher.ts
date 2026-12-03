@@ -119,6 +119,9 @@ export interface PublisherStats {
   unavailable: number;
   bytes: number;
   bytesAnonymous: number;
+  /** Census snapshots answered from the bytes encoded for the same snapshot before, and census requests whose base the directory no longer keeps, answered by the sphere's snapshot of the second without asking for a build. */
+  snapshotsReused: number;
+  basesNotKept: number;
 }
 
 interface Built {
@@ -166,10 +169,13 @@ export function lobbySummaryOf(id: LobbyIdentity, facts: LobbyFacts, state: Stat
 export class Publisher {
   readonly day: DayBudget;
   readonly addresses: AddressWindow;
-  readonly stats: PublisherStats = { requests: 0, served: 0, servedSession: 0, builds: 0, refusedRate: 0, refusedBytes: 0, refusedAddress: 0, refusedToken: 0, unavailable: 0, bytes: 0, bytesAnonymous: 0 };
+  readonly stats: PublisherStats = { requests: 0, served: 0, servedSession: 0, builds: 0, refusedRate: 0, refusedBytes: 0, refusedAddress: 0, refusedToken: 0, unavailable: 0, bytes: 0, bytesAnonymous: 0, snapshotsReused: 0, basesNotKept: 0 };
   /** The rate of each live session's token. */
   readonly tokens: TokenRate;
   private readonly cache = new Map<string, { at: number; built: Promise<Built | null> }>();
+  /** Per sphere: the bases the directory's book still keeps (its last answer's word), and the snapshot as last encoded. */
+  private readonly censusKept = new Map<string, { from: number; to: number }>();
+  private readonly censusSnapshots = new Map<string, { seq: number; wallMs: number; pollAfterS: number; built: Built }>();
   /** Per second of the last `WINDOW_S`: requests, and the sum of the intervals their readers were told. */
   private readonly seconds = new Map<number, { requests: number; told: number }>();
   private firstRequestAt: number | null = null;
@@ -258,6 +264,20 @@ export class Publisher {
     }
     const a = await source.census(soi, since);
     if (!a.document) return { at, status: 404, type: 'application/json; charset=utf-8', raw: Buffer.from(JSON.stringify({ error: 'No such sphere of influence' })), gz: null, pollAfterS };
+    if (a.kept) this.censusKept.set(soi, a.kept);
+    // A SNAPSHOT IS ENCODED ONCE (review 1, finding 7: 52 ms of this thread at the object cap, and it was encoded
+    // again for every distinct base that the directory answered with it): the snapshot of a sphere at a sequence
+    // number and an instant is one document, whichever request it answers.
+    if (a.document.type === 'censusSnapshot') {
+      const have = this.censusSnapshots.get(soi);
+      if (have && have.seq === a.document.seq && have.wallMs === a.document.wallMs && have.pollAfterS === pollAfterS) {
+        this.stats.snapshotsReused++;
+        return { ...have.built, at };
+      }
+      const built: Built = { at, status: 200, type: 'application/octet-stream', raw: d.encodeCensus({ ...a.document, pollAfterS }), gz: null, pollAfterS };
+      this.censusSnapshots.set(soi, { seq: a.document.seq, wallMs: a.document.wallMs, pollAfterS, built });
+      return built;
+    }
     return { at, status: 200, type: 'application/octet-stream', raw: d.encodeCensus({ ...a.document, pollAfterS }), gz: null, pollAfterS };
   }
 
@@ -341,6 +361,16 @@ export class Publisher {
     let key = route === 'census' ? `census/${census}/${since ?? ''}` : route;
     // (More distinct bases than the cache holds in a second: the snapshot is every reader's answer.)
     if (route === 'census' && since !== null && !this.cache.has(key) && this.cache.size >= CACHE_KEYS) key = `census/${census}/`;
+    // A BASE THE DIRECTORY NO LONGER KEEPS IS THE SNAPSHOT'S QUESTION (review 1, finding 7: one build for every
+    // distinct base a reader named): by the range the directory's last answer for the sphere stated, such a
+    // request shares the snapshot's entry of the second, and nothing is asked for it.
+    if (route === 'census' && since !== null && key !== `census/${census}/`) {
+      const kept = this.censusKept.get(census ?? '');
+      if (kept && (since < kept.from || since > kept.to)) {
+        key = `census/${census}/`;
+        this.stats.basesNotKept++;
+      }
+    }
     const built = await this.cached(key, now, () => this.build(route, census ?? '', key.endsWith('/') ? null : since, tell));
     if (!built) {
       this.stats.unavailable++;

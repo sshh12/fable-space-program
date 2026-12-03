@@ -1,0 +1,172 @@
+/**
+ * A WRECK ON A PAD, THROUGH THE GATEWAY (combined shape, host stack, ONE isolate). Since contact between vessels
+ * is real in every island (ARCHITECTURE 7.4; contact-docking's pair pass), a stack that falls back on its pad
+ * strikes the clamps it left and the ground, and the server tells each touched member's `outcome` at the control
+ * tick; a replica solves no contact. WHAT THE GATEWAY OWES: under a wreck the budget sheds the outcomes first, an
+ * operation is never starved, and a pilot's deltas keep their floor. This suite makes the wreck over the wire and
+ * reads, for a minute from the first part that breaks, what it costs each of two links:
+ *
+ *   - THE PILOT of the craft that fell (`WRECK_THRUST_S` seconds of full throttle, default 4, then the throttle
+ *     closed): it holds the wreck's island for as long as it has a seat in it;
+ *   - A WATCHER seated on another pad of the same site, who never touches a lever.
+ *
+ * Per second and per link (the gateway's own account of each session's budget, `/ops.json` `gateway.sessions`):
+ * bytes by class, the outcomes released and the records the budget replaced, the rate of the island's deltas, the
+ * longest a record that nothing replaces has waited. Every five seconds each of the two sends a command and the
+ * time to its answer is taken: AN OPERATION IS ANSWERED INSIDE `WRECK_ANSWER_MS` (1,500) THROUGHOUT (asserted).
+ *
+ *   STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/wreck.test.ts
+ *
+ * The numbers: out/scratch/server-persistence/wreck.json. HOST NUMBERS on a loopback link, never a deployed number.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { hashLibrary } from '@/core/defs/hash';
+import { loadLibrary, repoRoot } from '../../../tools/sim/realWorld';
+import { WireClient } from './client';
+import { LEAD_TICKS, ops, SCENARIO, type Ops } from './script';
+import { endpoints, servedCommit, sleep, until } from './stack';
+
+const THRUST_S = Number(process.env.WRECK_THRUST_S ?? 4);
+const WATCH_S = Number(process.env.WRECK_WATCH_S ?? 60);
+const ANSWER_MS = Number(process.env.WRECK_ANSWER_MS ?? 1500);
+
+interface SessionLine {
+  accountId: string;
+  sentBytes: [number, number, number, number];
+  superseded: [number, number, number, number];
+  outcomes: number;
+  pinned: number;
+  deltas: number;
+  deltaRateHz: number;
+  farDeltas: number;
+  framesDropped: number;
+  nearDropped: number;
+  maxReliableWaitMs: number;
+}
+
+const lineOf = (o: Ops, accountId: string): SessionLine | null => ((o.gateway as unknown as { sessions?: SessionLine[] } | null)?.sessions ?? []).find((s) => s.accountId === accountId) ?? null;
+const sum = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0);
+
+describe('a wreck on a pad through the gateway: combined shape, host stack, one isolate', () => {
+  it(`a craft falls back on its pad after ${THRUST_S} s of thrust; for ${WATCH_S} s its pilot's link and a watcher's are read by class, and their commands are answered`, async () => {
+    const report: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, ONE isolate, a loopback link; never a deployed number', commit: servedCommit(), thrustS: THRUST_S, watchS: WATCH_S };
+    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', `wreck${process.env.WRECK_THRUST_S ? `-${THRUST_S}` : ''}.json`);
+    const write = (): void => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${JSON.stringify(report, null, 1)}\n`);
+    };
+    const defs = await loadLibrary();
+    const scenario = defs.scenarios[SCENARIO]!;
+    const health = (await (await fetch(`${endpoints().api[0]}/healthz`)).json()) as { buildId: string };
+    await until('the game process active', async () => (await ops()).state === 'active', 60_000, 200);
+    const first = await ops();
+    expect(first.defsHash).toBe(hashLibrary(defs));
+    const rules = (await (await fetch(`${endpoints().pub[0]}/status.json`)).json()) as { rulesId: string };
+    report.rules = rules.rulesId;
+
+    const rank = { light: 0, medium: 1, heavy: 2 } as const;
+    const own = defs.sites[scenario.site]!;
+    const need = rank[own.pads.find((p) => p.id === scenario.pad)!.class];
+    const beside = own.pads.filter((p) => p.id !== scenario.pad && rank[p.class] >= need)[0];
+    expect(beside, 'a second pad of the site that takes the vehicle').toBeDefined();
+    const tag = (Date.now() % 1_000_000).toString(36).toUpperCase();
+    const pilot = await WireClient.create(`WRK${tag}`.slice(0, 14), health.buildId, first.defsHash);
+    const watcher = await WireClient.create(`WAT${tag}`.slice(0, 14), health.buildId, first.defsHash);
+    for (const c of [pilot, watcher]) {
+      c.connect();
+      await c.untilOnline(20_000);
+    }
+    try {
+      const seatP = await pilot.spawn({ vehicleId: scenario.vehicle, site: own.id, pad: scenario.pad!, slot: { kind: 'live' }, name: 'Wreck' });
+      const seatW = await watcher.spawn({ vehicleId: scenario.vehicle, site: own.id, pad: beside!.id, slot: { kind: 'live' }, name: 'Watcher' });
+      expect(seatP.ok && seatW.ok, `the two seats: ${JSON.stringify([seatP, seatW])}`).toBe(true);
+      const vesselId = seatP.ok ? seatP.vesselId : '';
+      await sleep(1500);
+
+      // ---- THE FALL: the first stage lit and the clamps let go, full throttle, then the throttle closed.
+      const levers = (throttle: number) => ({ throttle, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 });
+      const t0 = pilot.tickNow()! + LEAD_TICKS;
+      pilot.input(levers(255), t0, null);
+      pilot.command(t0, { kind: 'stage' });
+      await sleep(THRUST_S * 1000);
+      pilot.input(levers(0), pilot.tickNow()! + LEAD_TICKS, null);
+      const tClosed = performance.now();
+      const destroyedAt = await until('the first part of the falling craft to break', () => pilot.of('event').some((m) => m.event.type === 'partDestroyed'), 90_000, 20).then(
+        () => performance.now(),
+        () => null,
+      );
+      report.fall = { brokeAfterTheThrottleClosedMs: destroyedAt === null ? null : Math.round(destroyedAt - tClosed) };
+      expect(destroyedAt, 'the craft came down and a part broke (a wreck): lengthen WRECK_THRUST_S if it settled whole').not.toBeNull();
+
+      // ---- THE MINUTE: each link by the gateway's account of its budget, once a second; a command of each every five.
+      const commands: { who: string; atS: number; answerMs: number | null; ok: boolean | null; reason: string | null }[] = [];
+      const ask = (who: string, c: WireClient, atS: number): void => {
+        const tick = c.tickNow();
+        if (tick === null) return;
+        const sent = performance.now();
+        const id = c.command(tick + LEAD_TICKS, { kind: 'lights' });
+        const entry: (typeof commands)[number] = { who, atS, answerMs: null, ok: null, reason: null };
+        commands.push(entry);
+        void until(`the answer to a command of ${who}`, () => c.of('commandResult').some((m) => m.cmdId === id), 10_000, 10).then(
+          () => {
+            const m = c.of('commandResult').find((x) => x.cmdId === id)!;
+            entry.answerMs = Math.round(performance.now() - sent);
+            entry.ok = m.ok;
+            entry.reason = m.reason;
+          },
+          () => undefined,
+        );
+      };
+      const seconds: Record<string, unknown>[] = [];
+      let before = await ops();
+      const start = before;
+      const islandOf = (o: Ops): NonNullable<Ops['islands']>[number] | undefined => o.islands?.find((i) => i.members.includes(vesselId));
+      const perLink = (a: Ops, b: Ops, c: WireClient): Record<string, unknown> | null => {
+        const x = lineOf(a, c.accountId);
+        const y = lineOf(b, c.accountId);
+        if (!x || !y) return null;
+        return { bytesByClass: y.sentBytes.map((v, i) => v - x.sentBytes[i]!), outcomes: y.outcomes - x.outcomes, replaced: y.superseded.map((v, i) => v - x.superseded[i]!), deltas: y.deltas - x.deltas, deltaRateHz: y.deltaRateHz, maxReliableWaitMs: Math.round(y.maxReliableWaitMs) };
+      };
+      const counts = (c: WireClient): Record<string, number> => Object.fromEntries(['islandOp', 'islandDelta', 'islandKey', 'near', 'event', 'islandEnter'].map((t) => [t, c.counts.get(t) ?? 0]));
+      let countsBefore = { pilot: counts(pilot), watcher: counts(watcher) };
+      for (let s = 0; s < WATCH_S; s++) {
+        if (s % 5 === 2) {
+          ask('pilot', pilot, s);
+          ask('watcher', watcher, s);
+        }
+        await sleep(1000);
+        const o = await ops();
+        const countsNow = { pilot: counts(pilot), watcher: counts(watcher) };
+        const heard = (who: 'pilot' | 'watcher'): Record<string, number> => Object.fromEntries(Object.entries(countsNow[who]).map(([t, n]) => [t, n - countsBefore[who][t]!]));
+        seconds.push({ s, island: islandOf(o) ? { members: islandOf(o)!.members.length, pilots: islandOf(o)!.pilots.length } : null, islands: o.islands?.length ?? 0, passP99Ms: o.shard?.passP99, passMaxMs: o.shard?.passMax, busy: o.shard?.busy, pilot: perLink(before, o, pilot), watcher: perLink(before, o, watcher), heard: { pilot: heard('pilot'), watcher: heard('watcher') } });
+        before = o;
+        countsBefore = countsNow;
+      }
+      await sleep(ANSWER_MS);
+      const end = await ops();
+      const whole = (c: WireClient): Record<string, unknown> | null => {
+        const x = lineOf(start, c.accountId);
+        const y = lineOf(end, c.accountId);
+        if (!x || !y) return null;
+        const bytes = y.sentBytes.map((v, i) => v - x.sentBytes[i]!);
+        const firstFive = seconds.slice(0, 5).map((r) => sum(((r[c === pilot ? 'pilot' : 'watcher'] as { bytesByClass: number[] } | null)?.bytesByClass ?? [])));
+        const rest = seconds.slice(5).map((r) => sum(((r[c === pilot ? 'pilot' : 'watcher'] as { bytesByClass: number[] } | null)?.bytesByClass ?? [])));
+        return { bytesByClass: { control: bytes[0], island: bytes[1], near: bytes[2], relevantAndViews: bytes[3] }, bytesPerS: Math.round(sum(bytes) / WATCH_S), bytesPerSFirstFive: Math.round(sum(firstFive) / Math.max(1, firstFive.length)), bytesPerSAfterFive: Math.round(sum(rest) / Math.max(1, rest.length)), peakBytesInASecond: Math.max(...firstFive, ...rest), outcomesReleased: y.outcomes - x.outcomes, outcomesReplacedBeforeTheyLeft: y.superseded[1]! - x.superseded[1]!, pinned: y.pinned - x.pinned, deltas: y.deltas - x.deltas, framesDropped: y.framesDropped - x.framesDropped, maxReliableWaitMsEver: Math.round(y.maxReliableWaitMs) };
+      };
+      report.minute = { pilot: whole(pilot), watcher: whole(watcher), partsDestroyed: pilot.of('event').filter((m) => m.event.type === 'partDestroyed').length, islandAtStart: islandOf(start) ? islandOf(start)!.members.length : null, islandAtEnd: islandOf(end) ? islandOf(end)!.members.length : null, sustainedBudgetBytesPerS: 6000 };
+      report.commands = commands;
+      report.seconds = seconds;
+      write();
+      console.log(JSON.stringify({ ...report, seconds: undefined }, null, 1));
+      // AN OPERATION IS NOT STARVED: every command sent during the minute was answered, inside the bound.
+      for (const c of commands) expect(c.answerMs, `the command of the ${c.who} at second ${c.atS} of the wreck's minute (answered ${c.ok === null ? 'never' : c.ok ? 'ok' : `no: ${c.reason}`})`).not.toBeNull();
+      const slowest = Math.max(...commands.map((c) => c.answerMs ?? Infinity));
+      expect(slowest, 'the slowest answer to a command while the wreck lay there, ms').toBeLessThanOrEqual(ANSWER_MS);
+    } finally {
+      pilot.stop();
+      watcher.stop();
+    }
+  }, 400_000);
+});

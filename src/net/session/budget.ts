@@ -10,8 +10,9 @@
  * A SHARE OF THAT BURST ALLOWANCE IS RESERVED FOR STRUCTURE (`burstStructureShare`; lead decision of
  * 2026-12-01): the ordinary burst is that much shorter, and what the share is worth beyond the sustained rate
  * (share x `burstSeconds` x (`burstBytesPerSecond` - `bytesPerSecond`), in any window) can be drawn only by
- * the records of level 1 below: the operations that are no outcome and the outcomes pinned before them. Never
- * by a delta, class 3 or an outcome that a later one may replace. So an island whose ordinary burst is spent
+ * the records of level 1 below, the operations that are no outcome and the outcomes pinned before them, and,
+ * since 2026-12-03, by the outcomes that wait for their turn (level 1b: a break-up IS its outcomes). Never by a
+ * delta or class 3. So an island whose ordinary burst is spent
  * still has the bytes of a break-up, and the allowance of a window is what it was. A record of level 1 is
  * paid from the bucket while the bucket holds its bytes (or the ordinary burst is there to repay a debt), else
  * from the reserve, and only when that is used up on credit.
@@ -22,6 +23,8 @@
  *   0  control (session, results, events, clocks, handles)                    may borrow one second of budget
  *   1  operations: every island operation that is not an `outcome`, in the     may borrow
  *      order offered; before each, the waiting outcome of a member it names
+ *   1b the outcomes that wait, by round and rank, from the upper half of       the reserve only
+ *      the structure reserve while it holds the one whose turn it is
  *   2  the island's own records: enter, keys, input acknowledgements,          may borrow
  *      `durable`, `islandSlow`
  *   3  NEAR deltas at `deltaRateFloor` (10 Hz)                                 may borrow
@@ -54,6 +57,24 @@
  * waiting outcome establishes: when one is offered, that outcome is PINNED: it moves to level 1, right before
  * the operation, and nothing replaces it any more (a later outcome of the member starts a new turn). A
  * released outcome carries no key: a sender queue behind this budget never drops one.
+ *
+ * OUTCOMES AT A BREAK-UP (the lead's decision of 2026-12-03, with real contact in every island: a break-up
+ * reports some thirty outcomes at one or two ticks, and while they left one by one the frames did not wait, so a
+ * key stated a member's pose AFTER a contact whose outcome its session had not been sent). Three rules:
+ *   - THE ORDER OF THE OUTCOMES IS THEIR RANK, never their arrival (`OfferInfo.rank`, lower first; the session
+ *     gives its pilot's own craft the first turn, then the members by their distance from it, debris last),
+ *     WITHIN A ROUND (the outcomes first offered within `OUTCOME_ROUND_MS` of one another): an earlier round goes
+ *     before a later one, so every member still has its turn; an outcome that takes a waiting one's place keeps
+ *     its age and its round and takes the new rank;
+ *   - THE STRUCTURE RESERVE PAYS A WAITING OUTCOME AS IT PAYS AN OPERATION (level 1b: after the operations, before
+ *     the island's own records, without a byte of the bucket), so the first second of a break-up is not starved:
+ *     DOWN TO HALF OF THE RESERVE of the window (27 kB of the default 54), the other half staying the operations'
+ *     and the pinned outcomes' alone; beyond it the outcomes are back on their floor share (level 6) and on what
+ *     the burst leaves (level 7);
+ *   - `outcomeWaits(member)` says whether a member's outcome is still unsent: the session offers NO POSE of such
+ *     a member (src/net/session/server.ts: its slot is left out of the keys and deltas made after the outcome).
+ *     An outcome that an operation pinned needs no such care: it is in the operations' lane, and nothing offered
+ *     after it is released before it.
  *
  * CONTROL FRAMES AND THE ORDER OF THE STREAM (protocol 7). A control frame (`OfferInfo.controlFrame`: a delta
  * that carries one member's control state alone, perhaps for a tick ahead of the island) is a reliable record
@@ -124,8 +145,12 @@ interface Waiting {
   outcome: boolean;
   /** The island whose member list this record is read in (an enter, a key, a delta, a slow message): it does not cross an operation of that island. Null for every other record. */
   frameOf: number | null;
-  /** May be paid from the structure reserve of the burst (an operation, a pinned outcome): never a frame that travels in the operations' lane. */
+  /** May be paid from the structure reserve of the burst (an operation, an outcome): never a frame that travels in the operations' lane. */
   reserve: boolean;
+  /** The turn of an outcome among the outcomes of its round (lower first; equal ranks by age). 0 for every other record. */
+  rank: number;
+  /** The round an outcome was first offered in (`OUTCOME_ROUND_MS`): an earlier round goes first, whatever the ranks. 0 for every other record. */
+  round: number;
 }
 
 export interface BudgetStats {
@@ -153,6 +178,11 @@ export interface BudgetStats {
   framesPinned: number;
   /** THE ORDER OF THE NEAR TIER: `near` samples dropped because a `nearOrigin` was offered while they waited. */
   nearDropped: number;
+  /** Outcomes paid from the structure reserve (level 1b), and their bytes. */
+  outcomesFromReserve: number;
+  outcomeReserveBytes: number;
+  /** Poses the session left out of a key or a delta because the member's outcome was still unsent (counted by the session: one per member per frame). */
+  posesWithheld: number;
 }
 
 export interface BudgetOptions {
@@ -188,6 +218,8 @@ export interface OfferInfo {
   controlFrame?: boolean;
   /** A `nearOrigin`: the `near` samples that wait were made against the orbit it replaces, and none crosses it. */
   nearOrigin?: boolean;
+  /** The turn of an `outcome` among the waiting outcomes (lower first; absent: 0, the order of arrival among equals). */
+  rank?: number;
 }
 
 /** Records released, in the order to send them, each with the key a sender queue may still supersede it under. */
@@ -197,6 +229,8 @@ export interface Released {
 }
 
 const CONTACT_RATE_HZ = 60;
+/** How long a round of outcomes is open from its first, ms: three control ticks (the outcomes of one break-up are stamped at one or two). */
+const OUTCOME_ROUND_MS = 100;
 const NEAR_DELTA = 'islandDelta:';
 const FAR_DELTA = 'islandDeltaFar:';
 
@@ -256,6 +290,9 @@ export class DownstreamBudget {
   private readonly lastRelease = new Map<string, number>();
   /** The near delta streams that are running: the size and the time of the last delta released of each key. */
   private readonly nearStreams = new Map<string, { cost: number; at: number; contact: boolean }>();
+  /** The round of the outcomes offered now, and when its first outcome was offered, ms. */
+  private round = 0;
+  private roundAt = -Infinity;
   /** The last time a near delta that was due had to wait for its bytes, ms. */
   private nearShortAt = -Infinity;
   /** Release times of the near deltas of the last second, ms. */
@@ -281,7 +318,7 @@ export class DownstreamBudget {
     this.acct.tokens = this.bucket;
     this.censusCredit = this.bucket * this.floorShare;
     this.outcomeCredit = this.bucket * this.outcomeShare;
-    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0 };
+    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0 };
   }
 
   // The account's part, read and written where it stands (this budget's own account until `adopt`).
@@ -366,7 +403,7 @@ export class DownstreamBudget {
         }
       }
     }
-    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false };
+    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0 };
     if (cls === 1 && info.controlFrame) {
       // A control frame: nothing replaces it, and it keeps its place among the operations (the slot it names
       // is read in the member list they leave).
@@ -444,13 +481,38 @@ export class DownstreamBudget {
       w.outcome = true;
       const i = this.outcomes.findIndex((x) => x.key === role.outcomeOf);
       if (i >= 0) {
-        // The newest blob in the waiting one's place: its turn and its age stay.
+        // The newest blob in the waiting one's place: its age stays (a member that keeps breaking is not sent
+        // to the back by its own newer outcomes), and its turn is its rank as it is stated now.
         w.since = this.outcomes[i]!.since;
-        this.outcomes[i] = w;
+        w.round = this.outcomes[i]!.round;
         this.stats.superseded[1]++;
-        return;
+        if (this.outcomes[i]!.rank === w.rank) {
+          this.outcomes[i] = w;
+          return;
+        }
+        this.outcomes.splice(i, 1);
+      } else {
+        // A ROUND is what is offered within `OUTCOME_ROUND_MS` of its first outcome (a break-up reports its
+        // outcomes at one or two ticks). Within a round the turn is the rank; an earlier round goes first, so a
+        // member that keeps breaking (the pilot's own craft, whose rank is the first) has one turn a round and
+        // every other member has its own (lead decision 1 (b) of 2026-12-01 stands).
+        if (w.since - this.roundAt > OUTCOME_ROUND_MS) {
+          this.round++;
+          this.roundAt = w.since;
+        }
+        w.round = this.round;
       }
-      this.outcomes.push(w);
+      // BY ROUND, THEN BY RANK, never by arrival: before the first that waits in a later round, or in the same
+      // round with a higher rank, or with the same rank and a later age.
+      let at = this.outcomes.length;
+      for (let k = 0; k < this.outcomes.length; k++) {
+        const o = this.outcomes[k]!;
+        if (o.round > w.round || (o.round === w.round && (o.rank > w.rank || (o.rank === w.rank && o.since > w.since)))) {
+          at = k;
+          break;
+        }
+      }
+      this.outcomes.splice(at, 0, w);
       return;
     }
     if (island !== null) this.framesBefore(island);
@@ -467,6 +529,21 @@ export class DownstreamBudget {
     }
     w.key = null;
     this.ops.push(w);
+  }
+
+  /**
+   * Whether an `outcome` of `member` (`OperationRole.outcomeOf`: island and vessel) waits for its turn: it is
+   * UNSENT, and a pose of the member made after it must not leave before it. False once it was released, and for
+   * one an operation pinned (it leaves in the operations' lane, ahead of everything offered after it).
+   */
+  outcomeWaits(member: string): boolean {
+    for (const o of this.outcomes) if (o.key === member) return true;
+    return false;
+  }
+
+  /** How many outcomes wait for their turn. */
+  get outcomesWaiting(): number {
+    return this.outcomes.length;
   }
 
   /** NEAR deltas released in the last second, Hz: what the budget leaves them, between the floor and the target. */
@@ -638,6 +715,17 @@ export class DownstreamBudget {
       this.ops.shift();
     }
     if (this.ops.length > 0) return out;
+    // 1b: THE OUTCOMES THAT WAIT, BY RANK, FROM THE STRUCTURE RESERVE while it holds the bytes of the one whose turn
+    // it is (a break-up's first second: the reserve covers contact outcomes as it covers structural operations).
+    // Not a byte of the bucket: the levels below have what they had.
+    // DOWN TO HALF OF THE RESERVE and no further: the other half stays the operations' and the pinned outcomes'
+    // (a wreck that keeps journalling cannot use up what the next split or dock needs).
+    while (this.outcomes.length > 0 && this.outcomes[0]!.cost <= this.structureLeft(nowMs) - this.structureReserve / 2) {
+      const w = this.outcomes.shift()!;
+      this.stats.outcomesFromReserve++;
+      this.stats.outcomeReserveBytes += w.cost;
+      this.release(w, nowMs, out, true);
+    }
     // 2: the island's own records, in order.
     while (this.island.length > 0 && this.mayBorrow(this.island[0]!)) this.release(this.island.shift()!, nowMs, out);
     if (this.island.length > 0) return out;
