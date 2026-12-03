@@ -1,20 +1,24 @@
 /**
- * THE HOME BODIES' HEIGHTS, HELD BEHIND THE FIRST FRAME (request app-integration-26, item 2).
+ * THE HOME BODIES' HEIGHTS, ASKED FOR BESIDE THE FEATURES' STARTS (request app-integration-26, item 2).
  *
  * On the menu path the height authority is made with `preload: []`: nothing of any body is read at its creation
- * (the launch systems' pinned pyramids were 99.66 MB before the first frame of the scene, run c6). The menu's
- * universe is empty and its camera collides with nothing, so the first frames need no height. What a flight and
- * the turntable's craft need is asked for HERE, once the scene is drawn, and held for the page's life:
+ * (the launch systems' pinned pyramids were 99.66 MB before the session and the features could be made, run c6).
+ * What the scene needs of them is asked for HERE, as soon as the authority exists, and held for the page's life:
  *
- *   - the launch sites' own body FIRST (the planet the pads stand on): the title's key waits for it (game.ts
- *     `viewPending`: 'ground heights'), because from the hub on a craft stands on a pad of it (the turntable's
- *     display craft, a launch) and the camera code asks its heights synchronously;
- *   - then the other bodies of the launch systems (its moons with terrain), one after the other, behind Play: a
- *     flight to one of them finds it resident, as it did when the authority preloaded it.
+ *   - the launch sites' own body FIRST (the planet the pads stand on), then the other bodies of the launch
+ *     systems (its moons with terrain), one after the other: a flight to one of them finds it resident, as it
+ *     did when the authority preloaded it.
+ *
+ * THE FIRST FRAME WAITS FOR ALL OF THEM (game.ts), because the terrain feature asks a body's heights
+ * synchronously in the frames that draw it (its ground cover and its rocks), as the camera code does once a
+ * craft stands on a pad. What the menu path gains over the preloaded authority is that they cross the link
+ * BESIDE the session's making and the features' starts instead of ahead of them; `first` and `ready()` are
+ * there for the day the terrain feature draws a body without its heights (request app-integration-30): the
+ * frame then waits for nothing, and the sites' body is what a craft on a pad waits for.
  *
  * A slot holds ONE body (src/terrain/provider.ts: "a slot holds the body its latest successful request named"),
- * so each body has a slot of its own. A refusal (the authority's budget) is kept and said: the page reports it,
- * and the body is then loaded by the flight that first names it, as any away body is.
+ * so each body has a slot of its own. A refusal (the authority's budget) is kept and said (`failed()`): the boot
+ * fails with it.
  */
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { TerrainLoadResult } from '@/core/contracts/terrain';
@@ -50,9 +54,9 @@ export interface HomeHeights {
   readonly first: Promise<void>;
   /** Resolves when every body was answered. */
   readonly all: Promise<void>;
-  /** True when the first body is resident: the menu may show a craft on a pad of it. */
+  /** True when the first body is resident: the scene may be drawn. */
   ready(): boolean;
-  /** Bodies resident of those asked for, and how many were asked (the status line). */
+  /** Bodies resident of those asked for, and how many were asked (what still arrives). */
   progress(): { done: number; total: number };
   /** The first refusal in words; null when none. */
   failed(): string | null;

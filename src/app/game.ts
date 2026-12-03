@@ -283,11 +283,15 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   // --------------------------------------------------------------------------------------- height authority
   // THE DIRECT PATH: started here and awaited below the renderer; its pinned pyramids (levels 0 to the resident
   // level of the launch system's bodies: the largest read of the boot) cross the network while the render core
-  // is made. THE MENU PATH READS NOTHING HERE (request app-integration-26, item 2: `preload: []`; those pyramids
-  // were 99.66 MB before the first frame): the menu's universe is empty and its camera collides with nothing;
-  // the home bodies are asked for behind the first frame and held for the page's life (homeHeights.ts), the
-  // sites' own body first, which the title's key waits for. The step counts the tiles and files the authority
-  // has asked of its source against those it has been answered.
+  // is made. THE MENU PATH READS NOTHING AT THE AUTHORITY'S CREATION (request app-integration-26, item 2:
+  // `preload: []`; those pyramids were 99.66 MB before the session and the features could be made): the session
+  // and the features are made at once, and the home bodies are asked for beside the features' starts and held
+  // for the page's life (homeHeights.ts). THEY ARE IN BEFORE THE FIRST FRAME: the terrain feature asks a body's
+  // heights synchronously in the frames that draw it (its ground cover and its rocks: src/render/terrain
+  // cover.ts, rocks.ts; a page that drew before stopped there with the authority's own word, the cold-start
+  // builder's run s1; request app-integration-30 asks the feature to draw a body without them, after which
+  // this wait goes). The step counts the tiles and files the authority has asked of its source against those
+  // it has been answered.
   const homeBodies = deps.menu ? homeTerrainBodies(defs) : [];
   let homeHeights: HomeHeights | null = null;
   loading.begin('sim', { detail: 'height authority, vehicle, scenario' });
@@ -343,7 +347,17 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     pendingSession.follow({ stores: sim.stores, universe: sim.universe });
   }
   loading.update('sim', { detail: 'ground under the vehicle for the physics' });
-  const simReady = sim.ready.then(() => {
+  // (Menu path: the home bodies' heights, from here; the first frame waits for them.)
+  const held = deps.menu ? holdHomeHeights(terrain, homeBodies) : null;
+  homeHeights = held;
+  const homeGround = held
+    ? held.all.then(() => {
+        const why = held.failed();
+        if (why !== null) throw new Error(`terrain: ${why}`);
+      })
+    : Promise.resolve();
+  homeGround.catch(() => undefined);
+  const simReady = Promise.all([sim.ready, homeGround]).then(() => {
     loading.finish('sim', { detail: 'ready' });
     // A start that is not on a pad is headed by its craft, as the snapshot names it (`peek` drains no event).
     const craft = sim.scenario.start.kind === 'pad' ? null : followedVesselOf(sim.peek());
@@ -587,13 +601,6 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     shellTicking = false;
     menu.shell.booted();
     menu.shell.gatePassed();
-    // The scene is drawn from here on: the home bodies' heights are asked for now, behind its frames.
-    const held = holdHomeHeights(terrain, homeBodies);
-    homeHeights = held;
-    void held.all.then(() => {
-      const why = held.failed();
-      if (why !== null) reportError(`terrain: ${why}`);
-    });
   }
 
   // The status line shows PAUSED for as long as it lasts (a toast would fade while the game stays paused).
@@ -676,8 +683,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     const out: string[] = [];
     // THE MENU PATH OFFERS ITS KEY WHEN THE MENU'S DATA IS IN (request app-integration-26, item 4), not when every
     // feature is idle: the title's picture and the hub need the shaders, the star catalogue and the light probe,
-    // the air, the clouds and the sea, the tiles the view from the menu's orbit wants, the sound and the home
-    // body's heights. NOT the Milky Way's faces (134.5 MB; nothing of them shows on the sunlit planet), not the
+    // the air, the clouds and the sea, the tiles the view from the menu's orbit wants and the sound (the sites'
+    // body's heights are in before the first frame). NOT the Milky Way's faces (134.5 MB; nothing of them shows on the sunlit planet), not the
     // craft's, the pads' and the cockpit's textures (the turntable and the transit have their own gates), not the
     // level the terrain loads ahead of the view, not the other home bodies. What is still arriving then is in
     // the reveal's record (`busy`) and in `window.__app.arriving()`.
@@ -708,7 +715,6 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     if (idle(features.terrain) || (menuPath && ground.wanted > 0 && ground.residentLevel >= ground.wantedLevel && ground.resident >= ground.wanted)) loading.finish('terrain');
     else out.push('terrain');
     if (sim.terrainPending() !== null) out.push('simulation terrain');
-    if (homeHeights && !homeHeights.ready() && homeHeights.failed() === null) out.push('ground heights');
     if (!cameraAtRest) out.push('camera');
     if (loading.state('audio') !== 'done') out.push('sound');
 
