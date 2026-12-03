@@ -173,8 +173,9 @@ function requireGreenGate() {
 /**
  * THE TERRAIN GUARD'S RECORDINGS OF THE NEW TILE SETS travel with the activation (the lead's word of 2026-12-03):
  * the two files the lead's recorder wrote in the gate's copy of this commit (gate.mjs --record-guard: --new-bodies
- * for the heights, --tiles-additions and the first recording of the never-recorded tile sets for the summaries;
- * the gate held every recorded body's entry to the recording, to the byte) are copied over the guard's two files.
+ * for the heights; for the summaries --tiles-additions as the audit of the recorded tile sets, then --new-tilesets,
+ * the first recording of the never-recorded ones, appended; the gate held the recording's text to the byte in
+ * both: every entry, its place, and the text before the appended entries) are copied over the guard's two files.
  * In the repository only, and only from a green gate of the same commit that recorded them: without them the
  * guard is red on the activated library, so a green gate has them.
  */

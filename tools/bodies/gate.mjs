@@ -13,7 +13,9 @@
  *   2. the activation IN THE COPY, by the copy's own tools/bodies/activate.mjs: the staged library into its
  *      data/defs, the checks, findStartTime, and the mission's flight against the golden;
  *   3. with --record-guard (the lead's word, hand-off section "The terrain guard"): the lead's recorder of the
- *      terrain guard in the copy, and a report of what it wrote (nothing is carried into the working tree here);
+ *      terrain guard in the copy (--new-bodies; --tiles-additions for its audit of the recorded tile sets;
+ *      --new-tilesets), and a report of what it wrote, held against the recording to the byte (nothing is
+ *      carried into the working tree here: the activation carries the two files of a green gate);
  *   4. the suites, in the copy, as ONE vitest run: the session's gate command of docs/handoff/session-switch.md
  *      2c (the transfer flights, src/session, src/sim, the session's, the island's, the fakes', the fleet's,
  *      the flight UI's and the pilot's suites, the boundary test), tests/unit/sim-orbits,
@@ -168,11 +170,15 @@ try {
 
   // 3. the terrain guard's recorder, in the copy
   if (flag('--record-guard')) {
-    // The lead's recorder (its header; the lead's word of 2026-12-03, request bodies-activation-2): --new-bodies
-    // is a first recording of the heights of the baked terrain bodies that have no entry, every recorded
-    // body's entry left untouched; --tiles-additions writes the tile summaries only if every recorded
-    // directory is byte-identical, and audits what it read (out/terrain-guard/additions.json). What they wrote
-    // is held against the recording here once more, body by body, to the byte. Nothing leaves the copy.
+    // The lead's recorder (its header; the lead's word after 3ab5348b and 07f9d261): THE FIRST RECORDING OF WHAT
+    // THE LIBRARY GAINS, AND NOTHING ELSE. --new-bodies: the heights of the baked terrain bodies that have no
+    // entry (every recorded body's entry untouched). --tiles-additions BEFORE the tiles' first recording, for
+    // its audit alone: it reads every recorded tile set and holds its directories byte for byte
+    // (out/terrain-guard/additions.json); it refuses the sets it has no recording of and writes nothing, which
+    // is its expected and ONLY complaint here. --new-tilesets: a first recording of the tile sets that have
+    // none, APPENDED (the recorded sets keep their summary and their place in the file). --tiles is never
+    // used: it rewrites the file in the library's order. What the recorder wrote is then held against the
+    // recording once more, to the byte of the text. Nothing leaves the copy.
     const GUARD_FILES = { heights: ['tests/unit/terrain-core/terrain-guard.heights.json', 'bodies'], tiles: ['tests/unit/terrain-core/terrain-guard.tiles.json', 'tilesets'] };
     const recordedText = Object.fromEntries(Object.entries(GUARD_FILES).map(([k, [file]]) => [k, fs.readFileSync(path.join(tree, file), 'utf8')]));
     const recorded = Object.fromEntries(Object.entries(GUARD_FILES).map(([k, [, member]]) => [k, JSON.parse(recordedText[k])[member]]));
@@ -185,9 +191,10 @@ try {
       console.log(r.out.trim().split('\n').slice(-6).map((l) => `[gate]   ${l.slice(0, 400)}`).join('\n'));
       return r;
     };
-    record('--new-bodies');
+    const textOf = (k) => fs.readFileSync(path.join(tree, GUARD_FILES[k][0]), 'utf8');
+    if (record('--new-bodies').code !== 0) throw new Error("the terrain guard's --new-bodies failed in the copy: nothing is taken");
+    // The audit of the recorded tile sets, directory by directory, BEFORE anything of the tiles is recorded.
     const additions = record('--tiles-additions');
-    // The audit of the tiles: every recorded tile set, directory by directory.
     const auditFile = path.join(tree, 'out', 'terrain-guard', 'additions.json');
     const audit = fs.existsSync(auditFile) ? JSON.parse(fs.readFileSync(auditFile, 'utf8')) : null;
     if (audit) {
@@ -195,36 +202,53 @@ try {
       report.audit = { violations: audit.violations, tilesets: Object.fromEntries(Object.entries(audit.tilesets).map(([id, t]) => [id, { recorded: t.recorded, unchanged: t.unchanged, changed: t.changed.length, added: t.added.length, violations: t.violations.length }])) };
       for (const [id, t] of Object.entries(report.audit.tilesets)) console.log(`[gate]   the audit, ${id}: ${t.recorded} directories recorded, ${t.unchanged} byte-identical, ${t.changed} changed, ${t.added} added, ${t.violations} violations`);
     }
-    // The additions mode refuses a tile set that was never recorded ("a first recording is --tiles"). Where that
-    // is its ONLY complaint and its audit shows every recorded directory byte-identical with nothing added, the
-    // first recording of the new tile sets is made with --tiles, as the recorder says; anything else stops here.
-    if (additions.code !== 0) {
-      const never = (audit?.violations ?? []).filter((v) => /never recorded/.test(v));
-      const recordedWhole = audit !== null && Object.values(report.audit.tilesets).every((t) => t.unchanged === t.recorded && t.changed === 0 && t.added === 0 && t.violations === 0);
-      if (audit === null || never.length === 0 || never.length !== audit.violations.length || !recordedWhole) throw new Error(`the terrain guard's --tiles-additions failed and not only for tile sets that were never recorded: nothing is taken (${(audit?.violations ?? []).slice(0, 5).join('; ')})`);
-      report.firstRecordingByTiles = never.length;
-      console.log(`[gate]   --tiles-additions REFUSES ${never.length} tile set(s) that were never recorded (its only violations) and its audit shows every recorded directory byte-identical, none added: their first recording is --tiles`);
-      const first = record('--tiles');
-      if (first.code !== 0) throw new Error("the terrain guard's --tiles failed in the copy");
-    }
+    // In a copy that gains tile sets the additions mode must refuse (exit 1), for the never-recorded sets and
+    // for nothing else, with every recorded directory byte-identical, none added, and the tiles file as it was.
+    const never = (audit?.violations ?? []).filter((v) => /never recorded/.test(v));
+    const recordedWhole = audit !== null && Object.keys(recorded.tiles).every((id) => audit.tilesets[id] !== undefined) && Object.values(report.audit.tilesets).every((t) => t.unchanged === t.recorded && t.changed === 0 && t.added === 0 && t.violations === 0);
+    if (additions.code === 0) throw new Error('--tiles-additions found no tile set without a recording and wrote the tiles file: --record-guard is for a copy whose library gains tile sets; nothing is taken');
+    if (audit === null || never.length === 0 || never.length !== audit.violations.length || !recordedWhole) throw new Error(`the terrain guard's --tiles-additions failed and not only for tile sets that were never recorded: nothing is taken (${(audit?.violations ?? []).slice(0, 5).join('; ')})`);
+    if (textOf('tiles') !== recordedText.tiles) throw new Error('--tiles-additions refused and the tiles file is not the recording any more: nothing is taken');
+    report.neverRecordedTilesets = never.length;
+    console.log(`[gate]   --tiles-additions REFUSES ${never.length} tile set(s) that were never recorded (its only violations), wrote nothing, and its audit shows every recorded directory byte-identical, none added: their first recording is --new-tilesets`);
+    if (record('--new-tilesets').code !== 0) throw new Error("the terrain guard's --new-tilesets failed in the copy: nothing is taken");
     for (const [k, [file, member]] of Object.entries(GUARD_FILES)) {
-      const now = JSON.parse(fs.readFileSync(path.join(tree, file), 'utf8'))[member];
+      const nowText = textOf(k);
+      const now = JSON.parse(nowText)[member];
       const kept = Object.keys(recorded[k]).filter((id) => JSON.stringify(now[id]) === JSON.stringify(recorded[k][id]));
       const moved = Object.keys(recorded[k]).filter((id) => !kept.includes(id));
       const added = Object.keys(now).filter((id) => !(id in recorded[k]));
-      const lines = (p) => fs.readFileSync(p, 'utf8').split('\n').length - 1;
-      report.files[file] = { recordedBefore: Object.keys(recorded[k]), unchangedToTheByte: kept, CHANGED: moved, added, linesBefore: lines(path.join(repo, file)), linesAfter: lines(path.join(tree, file)), bytesAfter: fs.statSync(path.join(tree, file)).size };
-      console.log(`[gate]   ${file}: recorded before ${Object.keys(recorded[k]).join(', ')}; unchanged to the byte: ${kept.join(', ') || 'NONE'}; CHANGED: ${moved.join(', ') || 'none'}; added: ${added.length} (${added.join(', ')}); ${report.files[file].linesBefore} lines before, ${report.files[file].linesAfter} after`);
-      // how many of the recording's lines are the new file's first lines to the byte (the heights: every line
-      // before the first new body but the last recorded body's closing brace, which gains its comma)
-      const a = recordedText[k].split('\n');
-      const b = fs.readFileSync(path.join(tree, file), 'utf8').split('\n');
-      let same = 0;
-      while (same < a.length && same < b.length && a[same] === b[same]) same++;
-      report.files[file].firstLinesEqualToTheRecording = same;
-      report.files[file].firstDifferingLine = same < a.length - 1 ? { recording: a[same].slice(0, 60), now: (b[same] ?? '').slice(0, 60) } : null;
-      console.log(`[gate]   ${path.basename(file)}: its first ${same} lines are the recording's first ${same} of ${a.length - 1} to the byte${same < a.length - 1 ? `; line ${same + 1} was "${a[same].slice(0, 40)}" and is "${(b[same] ?? '').slice(0, 40)}"` : ''}`);
-      if (moved.length) throw new Error(`${file}: the recorder changed the recorded ${moved.join(', ')}: nothing is taken`);
+      // the recorded entries keep their place: the file's keys begin with the recording's, in its order
+      const placeKept = Object.keys(recorded[k]).every((id, i) => Object.keys(now)[i] === id);
+      const lines = (text) => text.split('\n').length - 1;
+      report.files[file] = { recordedBefore: Object.keys(recorded[k]), unchangedToTheByte: kept, CHANGED: moved, placeKept, added, linesBefore: lines(recordedText[k]), linesAfter: lines(nowText), bytesBefore: Buffer.byteLength(recordedText[k]), bytesAfter: Buffer.byteLength(nowText) };
+      console.log(`[gate]   ${file}: recorded before ${Object.keys(recorded[k]).join(', ')}; unchanged to the byte: ${kept.join(', ') || 'NONE'}; CHANGED: ${moved.join(', ') || 'none'}; added: ${added.length} (${added.join(', ')}); ${report.files[file].linesBefore} lines and ${report.files[file].bytesBefore} bytes before, ${report.files[file].linesAfter} and ${report.files[file].bytesAfter} after`);
+      if (moved.length || !placeKept) throw new Error(`${file}: the recorder changed the recorded ${moved.join(', ') || 'entries\' place'}: nothing is taken`);
+      if (added.length === 0) throw new Error(`${file}: the recorder added nothing: nothing is taken`);
+      let textKept;
+      if (k === 'heights') {
+        // THE TEXT, the heights (one member a line): every line of the recording before the last recorded
+        // body's closing brace is the new file's line of the same number; that brace gains its comma.
+        const a = recordedText[k].split('\n');
+        const b = nowText.split('\n');
+        let same = 0;
+        while (same < a.length && same < b.length && a[same] === b[same]) same++;
+        // the recording ends: the last body's brace, the brace of `bodies`, the file's brace, the final newline
+        textKept = same === a.length - 4 && b[same] === `${a[same]},`;
+        report.files[file].firstLinesEqualToTheRecording = same;
+        report.files[file].firstDifferingLine = { number: same + 1, recording: a[same]?.slice(0, 60) ?? null, now: (b[same] ?? '').slice(0, 60) };
+        console.log(`[gate]   ${path.basename(file)}: its first ${same} lines are the recording's first ${same} of ${a.length - 1} to the byte; line ${same + 1} was "${(a[same] ?? '').slice(0, 40)}" and is "${(b[same] ?? '').slice(0, 40)}": ${textKept ? 'THE RECORDING IS KEPT but for the last recorded body\'s closing brace, which gains its comma' : 'NOT the recording with entries appended'}`);
+      } else {
+        // THE TEXT, the tiles (one line): the recording without its two closing braces and its newline is a
+        // prefix of the new file, which goes on with a comma and the first new tile set.
+        const stem = recordedText[k].endsWith('}}\n') ? recordedText[k].slice(0, -3) : null;
+        textKept = stem !== null && nowText.startsWith(`${stem},"${added[0]}":`) && nowText.endsWith('}}\n');
+        report.files[file].recordingIsAPrefix = textKept;
+        report.files[file].prefixBytes = stem === null ? 0 : Buffer.byteLength(stem);
+        console.log(`[gate]   ${path.basename(file)}: ${textKept ? `THE RECORDING IS A PREFIX of the new file but for its closing braces: ${report.files[file].prefixBytes} of its ${report.files[file].bytesBefore} bytes, then ',"${added[0]}":'` : 'the recording is NOT a prefix of the new file'}`);
+      }
+      report.files[file].recordingKeptToTheByte = textKept;
+      if (!textKept) throw new Error(`${file}: what the recorder wrote is not the recording's text with the new entries appended: nothing is taken`);
       // the files of the activation's commit, as the recorder wrote them (the suites below run on them)
       fs.copyFileSync(path.join(tree, file), path.join(runDir, path.basename(file)));
     }
