@@ -14,7 +14,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { PHYSICS_DT } from '@/core/contracts/defs';
 import type { SimEvent } from '@/core/contracts/sim';
-import { vesselDistance } from '@/sim/contact/vessels';
+import { vesselDistance } from '@/sim/vessel/collide/vessels';
 import { partMass } from '@/sim/vessel/massProps';
 import { loadLibrary, setup, type Setup } from '../sim-island/helpers';
 import { approach } from './scenes';

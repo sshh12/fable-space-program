@@ -5,7 +5,7 @@
  */
 import { mat3 } from '@/core/math/mat';
 import type { Vec3 } from '@/core/math/vec3';
-import type { Vessel } from '../vessel/types';
+import type { Vessel } from '../types';
 import { closestPair, collidersOf, newPairHit, newRelPose, relPoseOf, type RelPose } from './colliders';
 
 /** The pose of `b`'s VES in `a`'s. */

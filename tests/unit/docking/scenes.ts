@@ -7,7 +7,7 @@
 import type { DefLibrary } from '@/core/contracts/defs';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { vesselDistance } from '@/sim/contact/vessels';
+import { vesselDistance } from '@/sim/vessel/collide/vessels';
 import type { Island } from '@/sim/island';
 import { assembleVessel, computeMassProps, seededCraftIds, type Vessel } from '@/sim/vessel';
 import { combinedMomentum, momentumOf, type Momentum } from '@/sim/vessel/dock';

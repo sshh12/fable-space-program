@@ -10,8 +10,8 @@
  * answer in the FIRST vessel's VES, where every number is metres from that vessel's own origin: the island's
  * frame, at 30 AU as in low orbit, enters only through the difference of the two origins.
  */
-import { structureOf } from '../vessel/structure';
-import type { Vessel } from '../vessel/types';
+import { structureOf } from '../structure';
+import type { Vessel } from '../types';
 import { newClosest, newPiece, pieceDistance, transformPiece, type Closest, type Piece } from './convex';
 import { partPieces } from './shapes';
 

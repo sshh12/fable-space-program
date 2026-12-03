@@ -18,7 +18,7 @@ import { belowFloor, floorAltitude } from '../bodies/shape';
 import { CONTROL_TICKS, SUN_SAMPLE_TICKS, TICKS_PER_SECOND, ceilTick, utOfTick } from '../clock';
 import { nextRadiusCrossing } from '../orbit/events';
 import { rcsTranslationActive } from '../control/allocation';
-import { collidersOf } from '../contact/colliders';
+import { collidersOf } from '../vessel/collide/colliders';
 import { planCollision } from '../contact/damage';
 import { makePairPass, type PairPass } from '../contact/pass';
 import { EXPLOSION_REACH_MIN_DELTA_V, IMPACT_TIME } from '../contact/tuning';

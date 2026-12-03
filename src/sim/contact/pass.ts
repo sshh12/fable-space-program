@@ -40,7 +40,7 @@ import { mat3 } from '@/core/math/mat';
 import type { SubstepRun } from '../dynamics/integrator';
 import type { Vessel } from '../vessel/types';
 import { advance, newImpact, newMotion, type Motion } from './advance';
-import { collidersOf, newPairHit, newRelPose, relPoseOf, walkPairs, type ColliderSet, type PairHit } from './colliders';
+import { collidersOf, newPairHit, newRelPose, relPoseOf, walkPairs, type ColliderSet, type PairHit } from '../vessel/collide/colliders';
 import { CONTACT_REACH, CONTACT_SLOP, CORRECTION_FRACTION, CORRECTION_MAX_SPEED, IMPACT_TOLERANCE, REST_ROLLING_TIME, SPECULATIVE_MARGIN, SWEEP_SLACK } from './tuning';
 
 /** One impact of a tick between two parts. */

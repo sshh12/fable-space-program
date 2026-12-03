@@ -21,8 +21,8 @@ import type { CollisionShapeDef } from '@/core/contracts/defs';
 import { quat, type Quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import type { Vec3 } from '@/core/math/vec3';
-import { legFootLocal, panelAzimuth } from '../vessel/structure';
-import type { PartRuntime } from '../vessel/types';
+import { legFootLocal, panelAzimuth } from '../structure';
+import type { PartRuntime } from '../types';
 import { BOX, HULL, newPiece, ROUND, SEGMENT, type Piece } from './convex';
 
 /** Number of convex wedges that cover one fairing panel, and the inner radius of its sector as a fraction of the bounds radius. */

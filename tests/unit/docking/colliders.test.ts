@@ -7,10 +7,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { CollisionShapeDef, DefLibrary } from '@/core/contracts/defs';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { buildColliders, closestPair, collidersOf, newPairHit, queryCounters, resetQueryCounters, walkPairs } from '@/sim/contact/colliders';
-import { newClosest, pieceDistance, transformPiece, newPiece, type Piece } from '@/sim/contact/convex';
-import { partPieces, PIECE_MARGIN } from '@/sim/contact/shapes';
-import { poseBetween, vesselDistance } from '@/sim/contact/vessels';
+import { buildColliders, closestPair, collidersOf, newPairHit, queryCounters, resetQueryCounters, walkPairs } from '@/sim/vessel/collide/colliders';
+import { newClosest, pieceDistance, transformPiece, newPiece, type Piece } from '@/sim/vessel/collide/convex';
+import { partPieces, PIECE_MARGIN } from '@/sim/vessel/collide/shapes';
+import { poseBetween, vesselDistance } from '@/sim/vessel/collide/vessels';
 import { assembleVessel, seededCraftIds, splitForStage, vesselClearanceDetail, type Vessel } from '@/sim/vessel';
 import type { PartRuntime } from '@/sim/vessel/types';
 import { loadLibrary } from '../sim-island/helpers';
@@ -244,10 +244,12 @@ describe('the colliders of a vessel', () => {
     }
   });
 
-  it('agrees with the clearance query on the pieces of the stack (bounds cylinders, panels, legs), and is exact where that one was long', () => {
-    // The pieces of every stage event of the stack, moved apart by a few metres in several directions.
-    let worst = 0;
+  it('IS the clearance query (src/sim/vessel/clearance.ts): one distance, one pair of parts, on the pieces of the stack (bounds cylinders, panels, legs)', () => {
+    // (Until builder 2 the clearance query had envelopes and a distance of its own, alternating projections; at
+    // builder 1's commit this case held the two within 2 cm of each other on these pairs, the new one never
+    // closer than the old less 5 mm. `clearance.ts` is the library now: the same call.)
     let pairs = 0;
+    let overlapping = 0;
     for (let stage = 0; stage < 10; stage++) {
       const whole = assembleVessel(defs, 'meridian-lunar', { stagesAlreadyFired: stage, craft: { craftId: 's', joinedTick: 0, ids: seededCraftIds() } });
       const made = splitForStage(defs, whole, stage);
@@ -258,22 +260,21 @@ describe('the colliders of a vessel', () => {
             const b = all[j]!;
             const saved = b.r;
             b.r = v3.add(saved, shift);
-            const old = vesselClearanceDetail(all[i]!, b);
+            const query = vesselClearanceDetail(all[i]!, b);
             const now = vesselDistance(all[i]!, b)!;
             b.r = saved;
-            if (old.distance <= 0.02) continue;
             pairs++;
-            // The pieces are the same envelopes with edges rounded by one centimetre: never closer than the old
-            // query's distance less its own error, never farther than the rounding allows.
-            worst = Math.max(worst, Math.abs(now.distance - old.distance));
-            expect(now.distance).toBeGreaterThan(old.distance - 0.005);
-            expect(now.distance).toBeLessThan(old.distance + 2 * PIECE_MARGIN);
+            if (now.distance < 0) overlapping++;
+            expect(query.distance).toBe(now.distance);
+            expect(query.partA).toBe(all[i]!.parts[now.partA]!.instanceId);
+            expect(query.partB).toBe(b.parts[now.partB]!.instanceId);
           }
         }
       }
     }
     expect(pairs).toBeGreaterThan(20);
-    expect(worst).toBeLessThan(2 * PIECE_MARGIN);
+    // (Some of the shifted pieces still stand inside each other: the query answers there too, with the overlap.)
+    expect(overlapping).toBeGreaterThan(0);
   });
 
   it('costs microseconds per pair of vessels at arm length', () => {

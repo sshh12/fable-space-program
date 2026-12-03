@@ -18,7 +18,7 @@
  * lower bound of the time of impact, so no impact inside the interval is passed over, whatever the speed:
  * at 15.6 km/s the pieces are simply looked at more often along the 130 m of the step.
  */
-import { walkPairs, type ColliderSet, type PairHit, type RelPose } from './colliders';
+import { walkPairs, type ColliderSet, type PairHit, type RelPose } from '../vessel/collide/colliders';
 
 /** A rigid motion over an interval: the reference point's position (relative to the pair's own origin) and velocity in the frame's axes, the attitude at the start, the body rate. */
 export interface Motion {

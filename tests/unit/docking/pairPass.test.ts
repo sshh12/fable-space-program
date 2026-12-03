@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { SimEvent } from '@/core/contracts/sim';
 import { v3 } from '@/core/math/vec3';
-import { vesselDistance } from '@/sim/contact/vessels';
+import { vesselDistance } from '@/sim/vessel/collide/vessels';
 import { utOfTick } from '@/sim/clock';
 import { decodeIsland, type AppliedOp, type Island } from '@/sim/island';
 import { applyPose, landedPose } from '@/sim/island/scenarioStart';
