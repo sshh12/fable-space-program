@@ -54,10 +54,11 @@ describe('Moon ephemeris', () => {
   });
 
   it('velocity is the time derivative of position (Moon and Sun)', () => {
+    // as seen from the Earth (the Sun's low-precision motion is the Earth's orbit since the activation)
     for (const id of [MOON, SUN]) {
-      const s = sys.stateRelParent(id, T_REF);
-      const a = sys.stateRelParent(id, T_REF - 1).r;
-      const b = sys.stateRelParent(id, T_REF + 1).r;
+      const s = sys.stateRelative(id, EARTH, T_REF);
+      const a = sys.stateRelative(id, EARTH, T_REF - 1).r;
+      const b = sys.stateRelative(id, EARTH, T_REF + 1).r;
       const num = v3.scale(v3.sub(b, a), 0.5);
       expect(v3.dist(num, s.v) / v3.len(s.v)).toBeLessThan(1e-6);
     }
@@ -148,14 +149,14 @@ describe('low-precision Sun', () => {
   ];
   it('declination at solstices and equinoxes within 0.05 deg', () => {
     for (const [ut, dec] of events) {
-      const s = sys.stateRoot(SUN, ut).r;
+      const s = sys.stateRelative(SUN, EARTH, ut).r;
       const d = Math.asin(s.z / v3.len(s)) * RAD;
       expect(Math.abs(d - dec)).toBeLessThan(0.05);
     }
   });
   it('distance within the perihelion/aphelion range', () => {
     for (let k = 0; k < 24; k++) {
-      const d = v3.len(sys.stateRoot(SUN, T_REF + k * 15.2 * 86400).r);
+      const d = v3.len(sys.stateRelative(SUN, EARTH, T_REF + k * 15.2 * 86400).r);
       expect(d).toBeGreaterThan(1.4709e11);
       expect(d).toBeLessThan(1.5210e11);
     }
@@ -207,11 +208,12 @@ describe('sun visibility', () => {
   });
 
   it("vessel in Earth's shadow: umbra behind Earth, penumbra at the shadow edge", () => {
-    const sun = sys.stateRoot(SUN, T_REF).r;
+    // points about the Earth's centre (the Earth was the root of the body tree until the activation)
+    const sun = sys.stateRelative(SUN, EARTH, T_REF).r;
     const anti = v3.normalize(v3.neg(sun));
     const R = defs.bodies[EARTH]!.radius;
-    expect(sys.sunVisibility(v3.scale(anti, R + 400e3), T_REF)).toBe(0);
-    expect(sys.sunVisibility(v3.scale(v3.normalize(sun), R + 400e3), T_REF)).toBe(1);
+    expect(sys.sunVisibilityAt(EARTH, v3.scale(anti, R + 400e3), T_REF)).toBe(0);
+    expect(sys.sunVisibilityAt(EARTH, v3.scale(v3.normalize(sun), R + 400e3), T_REF)).toBe(1);
     // Scan across the shadow edge at 400 km (edge near asin(R / (R + 400 km)) = 70 deg off the axis):
     // visibility rises monotonically from 0 to 1 through a penumbra.
     const side = v3.normalize(v3.cross(anti, v3.unitZ()));
@@ -219,7 +221,7 @@ describe('sun visibility', () => {
     let partial = 0;
     for (let a = 0; a <= 90 * DEG; a += 0.01 * DEG) {
       const p = v3.scale(v3.add(v3.scale(anti, Math.cos(a)), v3.scale(side, Math.sin(a))), R + 400e3);
-      const vis = sys.sunVisibility(p, T_REF);
+      const vis = sys.sunVisibilityAt(EARTH, p, T_REF);
       expect(vis).toBeGreaterThanOrEqual(prev - 1e-9);
       if (vis > 0 && vis < 1) partial++;
       prev = vis;
@@ -366,8 +368,13 @@ describe('body snapshots', () => {
     expect(Math.abs(moon.orbit!.tPeriapsis - T_REF)).toBeLessThanOrEqual(moon.orbit!.period! / 2);
     expect(moon.soiRadius).toBe(sys.body(MOON).soiRadius);
     const earth = snaps.find((s) => s.id === EARTH)!;
-    expect(earth.orbit).toBeNull();
-    expect(earth.soiRadius).toBeNull();
+    // the root of the body tree has no orbit and no sphere (the Earth until the activation, the star since);
+    // every other body has both, the launch body among them
+    const root = snaps.find((s) => s.id === sys.rootId)!;
+    expect(root.orbit).toBeNull();
+    expect(root.soiRadius).toBeNull();
+    expect(earth.orbit === null).toBe(sys.rootId === EARTH);
+    expect(earth.soiRadius).toBe(sys.body(EARTH).soiRadius);
     expect(v3.len(earth.sunDir)).toBeCloseTo(1, 12);
     const sun = snaps.find((s) => s.id === SUN)!;
     expect(sun.orbit).toBeNull();

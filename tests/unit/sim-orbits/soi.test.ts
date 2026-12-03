@@ -225,8 +225,10 @@ describe('SOI transitions vs a patched-gravity RK4 reference', () => {
       const ref = reference(c.bodyId, c.r, c.v, T0, tEnd);
       const predicted: Transition[] = [];
       for (const p of current) {
-        if (p.endReason === 'soiEnter' && p.tEnd <= tEnd) predicted.push({ kind: 'enter', t: p.tEnd });
-        if (p.endReason === 'soiExit' && p.tEnd <= tEnd) predicted.push({ kind: 'exit', t: p.tEnd });
+        // The transitions of the Moon's sphere, which the reference integrates. (Since the activation the
+        // Earth has a sphere of its own in the star's: leaving it is a transition the reference does not model.)
+        if (p.endReason === 'soiEnter' && p.nextBodyId === MOON && p.tEnd <= tEnd) predicted.push({ kind: 'enter', t: p.tEnd });
+        if (p.endReason === 'soiExit' && p.bodyId === MOON && p.tEnd <= tEnd) predicted.push({ kind: 'exit', t: p.tEnd });
       }
       const refEvents = ref.events.filter((e) => e.t <= tEnd - 1);
       const predEvents = predicted.filter((e) => e.t <= tEnd - 1);

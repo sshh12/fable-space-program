@@ -20,11 +20,19 @@ export function utOf(year: number, month: number, day: number, hour = 0, minute 
   return (Date.UTC(year, month - 1, day, hour, minute, second) - Date.UTC(2000, 0, 1, 12, 0, 0)) / 1000;
 }
 
-/** Root (Earth) and the first attractor child (Moon) ids, discovered from data. */
+/**
+ * The body the suites fly about (the Earth), its first attractor child (the Moon) and the star, discovered from
+ * data BY ROLE. `root` is the LAUNCH BODY: the body of the library's launch sites. Until the activation of the
+ * Sun-rooted set (MIGRATION_V2 step 4.4) that was the root of the body tree, hence the name; since then the
+ * tree's root is the star and the launch body is one of its planets. The numbers the suites hold are unchanged.
+ */
 export function mainIds(system: BodySystem): { root: string; moon: string; star: string } {
-  const moon = system.body(system.rootId).childIds[0];
-  if (!moon) throw new Error('fixture: root body has no attractor child');
-  return { root: system.rootId, moon, star: system.starId };
+  const site = Object.values(system.defs.sites)[0];
+  if (!site) throw new Error('fixture: the library has no launch site');
+  const root = site.bodyId;
+  const moon = system.body(root).childIds[0];
+  if (!moon) throw new Error('fixture: the launch body has no attractor child');
+  return { root, moon, star: system.starId };
 }
 
 export { repoRoot };
