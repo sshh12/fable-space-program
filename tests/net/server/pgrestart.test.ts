@@ -35,7 +35,7 @@ import { TICKS_PER_SECOND } from '@/core/contracts/net';
 import { hashLibrary } from '@/core/defs/hash';
 import { loadLibrary, repoRoot } from '../../../tools/sim/realWorld';
 import { WireClient } from './client';
-import { ops, recordScript, SCENARIO, ScriptPlayer, type Ops } from './script';
+import { LEAD_TICKS, ops, recordScript, SCENARIO, ScriptPlayer, type Ops } from './script';
 import { endpoints, pgRestart, servedCommit, sleep, stackState, until } from './stack';
 
 const SCRIPT_S = 80;
@@ -225,8 +225,16 @@ describe('Postgres restarted under a live directory: combined shape, host stack,
           await sleep(300);
           const pilots = islandOf(await ops())?.pilots ?? [];
           if (!pilots.some((x) => x.accountId === client.accountId)) fail('the claim is answered and the pilot is not aboard');
+          // The script goes on from now: what it held for the time without a seat is passed over (a client never
+          // stamps behind a sample it has sent: the session layer repeats only what is within a quarter of a
+          // second of its newest stamp), and the levers are stated again where the pilot left them.
+          const now = client.tickNow()!;
+          while (player.next < player.script.length && player.startTick + player.script[player.next]!.offset <= now + LEAD_TICKS) {
+            const e = player.script[player.next++]!;
+            if (e.input.kind === 'controls') player.lastControls = e;
+          }
+          if (player.lastControls) player.send(player.lastControls, now + LEAD_TICKS);
           playing = true;
-          if (player.lastControls) player.send(player.lastControls, client.tickNow()!);
         }
 
         // 3. Written once; no input silent.

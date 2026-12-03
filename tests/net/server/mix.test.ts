@@ -26,6 +26,7 @@
  * ms per second = base + thrust x n(thrust) + coast x n(coast); the base with five at rest on their pads and
  * with nobody connected is measured before the mix starts.
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -34,14 +35,23 @@ import { hashLibrary } from '@/core/defs/hash';
 import { loadLibrary, repoRoot } from '../../../tools/sim/realWorld';
 import { WireClient } from './client';
 import { LEAD_TICKS, mainThreadBetween, ops, recordScript, SCENARIO, ScriptPlayer, type Ops } from './script';
-import { endpoints, servedCommit, sleep, until } from './stack';
+import { endpoints, servedCommit, sleep, stackState, until } from './stack';
 
 const MINUTES = Number(process.env.MIX_MINUTES ?? 30);
 const PILOTS = 5;
 const THRUST_S = 30;
 const COAST_S = 26;
-const PARK_MIN_S = 6;
-const PARK_MAX_S = 22;
+/**
+ * How long a pilot stands on its pad between two flights, s. 6 to 22 (the default) is builder 4's composition: two
+ * under thrust, two coasting, one parked, which holds 2.0 integrated objects a client with what flies on
+ * unattended. `MIX_PARK_MIN_S=104 MIX_PARK_MAX_S=152 MIX_LABEL=architecture` IS THE ARCHITECTURE'S NORMAL MIX BY ITS
+ * NUMBER (28.6: 0.75 integrated objects per connected client): the same flights, each pilot longer on its pad (a
+ * flight leaves about 140 object-seconds of integration behind, the pilot's own 56 among them: 0.75 a client is
+ * one flight in 186 s). The ratio measured is printed beside the 0.75 either way.
+ */
+const PARK_MIN_S = Number(process.env.MIX_PARK_MIN_S ?? 6);
+const PARK_MAX_S = Number(process.env.MIX_PARK_MAX_S ?? 22);
+const LABEL = process.env.MIX_LABEL ?? '';
 const SAMPLE_MS = 5000;
 const mb = (bytes: number): number => Math.round((bytes / 2 ** 20) * 10) / 10;
 
@@ -53,6 +63,31 @@ interface Sample {
   phases: Record<Phase, number>;
   /** Vessels in islands whose tick moved since the last sample: the integrated objects. */
   integrated: number;
+}
+
+/**
+ * POSTGRES AS THE HOST SEES IT (Windows only; null elsewhere): the working sets of the postmaster and its children
+ * summed, and their processor time. THE SUM COUNTS SHARED MEMORY ONCE PER PROCESS THAT TOUCHED IT (the shared
+ * buffers are in every backend's working set), so it is an upper bound and NOT what a container's cgroup would
+ * state; the processor time of a backend that ended between two readings is not in the second.
+ */
+function postgresNow(): { rssBytes: number; cpuS: number; processes: number } | null {
+  const pid = stackState().postgres.postmasterPid;
+  if (process.platform !== 'win32' || !pid) return null;
+  const ps = `$p = Get-CimInstance Win32_Process -Filter "ProcessId=${pid} OR ParentProcessId=${pid}"; $p | ForEach-Object { "g $($_.ProcessId) $($_.WorkingSetSize) $([double]$_.KernelModeTime + [double]$_.UserModeTime)" }`;
+  const r = spawnSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8', windowsHide: true });
+  let rssBytes = 0;
+  let cpuS = 0;
+  let processes = 0;
+  for (const line of (r.stdout ?? '').split(/\r?\n/)) {
+    const m = /^g (\d+) (\d+) ([\d.eE+]+)$/.exec(line.trim());
+    if (!m) continue;
+    processes++;
+    rssBytes += Number(m[2]);
+    // (Win32_Process states processor time in units of 100 ns.)
+    cpuS += Number(m[3]) / 1e7;
+  }
+  return processes > 0 ? { rssBytes, cpuS, processes } : null;
 }
 
 /** Least squares of y on the columns of x (with the intercept as a column of ones), by the normal equations. */
@@ -79,8 +114,8 @@ function fit(x: number[][], y: number[]): number[] {
 
 describe('the normal mix: five wire-level clients, combined shape, host stack, one isolate', () => {
   it(`${MINUTES} minutes of two under thrust, two coasting, one parked, rotating: vCPU, working set, bytes per client by class, rows and bytes written, commit latency; what one island costs`, async () => {
-    const report: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, ONE isolate; never a pinned-image number', commit: servedCommit(), minutes: MINUTES };
-    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', MINUTES === 30 ? 'mix.json' : `mix-${MINUTES}.json`);
+    const report: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, ONE isolate; never a pinned-image number', commit: servedCommit(), minutes: MINUTES, label: LABEL, parkS: [PARK_MIN_S, PARK_MAX_S], thrustS: THRUST_S, coastS: COAST_S };
+    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', `mix${LABEL ? `-${LABEL}` : ''}${MINUTES === 30 ? '' : `-${MINUTES}`}.json`);
     const write = (): void => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${JSON.stringify(report, null, 1)}\n`);
@@ -223,12 +258,22 @@ describe('the normal mix: five wire-level clients, combined shape, host stack, o
       lastTicks = ticks;
       samples.push({ atMs: performance.now(), o, phases: count(), integrated });
     };
+    // Postgres, once a minute (a reading is a PowerShell call: not in every five-second window).
+    const pgReadings: { atMs: number; rssBytes: number; cpuS: number; processes: number }[] = [];
+    const readPg = (): void => {
+      const p = postgresNow();
+      if (p) pgReadings.push({ atMs: performance.now(), ...p });
+    };
     const sampler = (async (): Promise<void> => {
+      let n = 0;
+      readPg();
       while (performance.now() < tEnd) {
         await sample();
+        if (++n % 12 === 0) readPg();
         await sleep(SAMPLE_MS);
       }
       await sample();
+      readPg();
     })();
     try {
       await Promise.all([sampler, ...clients.map((_, k) => cycle(k))]);
@@ -265,6 +310,16 @@ describe('the normal mix: five wire-level clients, combined shape, host stack, o
       written: { transactionsPerS: (b.store.transactions - a.store.transactions) / seconds, rowsPerS: (b.store.rows - a.store.rows) / seconds, bytesPerS: (b.store.bytes - a.store.bytes) / seconds, journalRowsPerS: (b.store.journalRows - a.store.journalRows) / seconds, journalStoredBytesPerS: (b.store.journalBytesStored - a.store.journalBytesStored) / seconds, checkpoints: b.store.checkpoints - a.store.checkpoints, checkpointStoredBytes: b.store.checkpointBytesStored - a.store.checkpointBytesStored },
       commitMs: { p50: b.store.commitP50, p99: b.store.commitP99, p99Max: Math.max(...samples.map((s) => s.o.store.commitP99 ?? 0)) },
       connections: b.connections,
+      postgres:
+        pgReadings.length >= 2
+          ? {
+              note: 'Windows working sets of the postmaster and its children SUMMED (shared buffers counted once per process that touched them: an upper bound, not a cgroup number), and their processor time between the first and the last reading',
+              rssMB: { mean: mb(mean(pgReadings.map((p) => p.rssBytes))), max: mb(Math.max(...pgReadings.map((p) => p.rssBytes))), last: mb(pgReadings.at(-1)!.rssBytes) },
+              vCpu: (pgReadings.at(-1)!.cpuS - pgReadings[0]!.cpuS) / ((pgReadings.at(-1)!.atMs - pgReadings[0]!.atMs) / 1000),
+              processes: pgReadings.at(-1)!.processes,
+              readings: pgReadings.length,
+            }
+          : null,
       spawnMs: { median: [...spawnMs].sort((x, y) => x - y)[Math.floor(spawnMs.length / 2)], max: Math.max(...spawnMs) },
       inputs: { sent: sent.reduce((x, y) => x + y, 0), acked: clients.reduce((n, c) => n + c.ackedInputs, 0), late: clients.reduce((n, c) => n + c.lateInputs, 0), saidDropped: clients.reduce((n, c) => n + c.droppedInputs, 0), gateway: b.gateway?.inputs, shard: b.shard?.inputs },
       errors,
