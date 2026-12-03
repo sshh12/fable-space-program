@@ -2228,6 +2228,10 @@ recorded group is in the manifest's commit named on the next line):**
   c7d90fa4's kept picture to the bit. GROUP 2 IS STARTING: `ocean-climb-200m`, `splashdown`,
   `parachute-descent`, `pad-sunset`, `ocean-climb-400km`, `ocean-climb-20km`, three loads each (about 9
   minutes).
+- 18:05: GROUP 2 IS RECORDED AND COMMITTED WITH THIS LINE (pages of fd4b305b; 7.3 minutes): the six, each
+  EXACT on three loads, each the gate's capture and c7d90fa4's kept picture to the bit. GROUP 3 IS STARTING:
+  `ascent-10km`, `ascent-40km`, `leo-day`, `leo-terminator`, `leo-nadir-day`, `reentry-peak-heating`,
+  `translunar-earth`, `lunar-terminator-5000km`, three loads each (about 11 minutes).
 
 - The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
   five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands
