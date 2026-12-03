@@ -559,7 +559,9 @@ export class InProcessServer implements ServerHost {
         const near = now - gate.lastNearAt >= 1000 / limits.nearRate - 1e-6;
         const far = now - gate.lastFarAt >= 1000 / limits.nearFarRate - 1e-6;
         if (near || far) {
-          const n = this.feed.near(accountId, { reach, nearBand: limits.nearBand, warmTau: limits.nearWarmTau, attitude: nearAttitude });
+          // (The band and the warm-up are the rules' and the host reads them itself since ee535ed1, request
+          // netcode-client-3; the reach is stated because a test may widen a session's.)
+          const n = this.feed.near(accountId, { reach, attitude: nearAttitude });
           for (const o of n.origins) gate.driver.push(o);
           if (near) {
             gate.lastNearAt = now;

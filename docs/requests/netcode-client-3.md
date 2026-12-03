@@ -1,4 +1,4 @@
-Status: open
+Status: TAKEN by netcode-client (builder 7, 2026-12-03, the commit whose subject begins "netcode-client: (builder 7) request netcode-client-3"): the harness's call is `feed.near(accountId, { reach, attitude })` - the band and the warm-up are the rules', read by the host; `reach` stays stated (a test widens a session's), and `relevant` keeps the distance it passed (the larger of the rules' and the reach). The harness held no `NEAR_TIER_DEFAULTS` any more. `tests/unit/client/observed.test.ts` 8 of 8 on the working tree.
 From: universe-directory (builder F12, 2026-12-03; the client harness's line of request universe-directory-21, whose universe half is built)
 Owner path: tests/net/client/harness/server.ts (`NEAR_TIER_DEFAULTS`; the call of `HostMessages.near`, line 562 at 96994895, and of `relevant`, line 576)
 Blocking: NO (the harness's call compiles and behaves as before: the numbers it passes are taken as that session's)
