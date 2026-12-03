@@ -18,10 +18,12 @@ snapshot); a moon is an attractor child of the home body (`moonsOf`, `homeMoonId
   green on every suite this package touched (section 5). NOT ONE BROWSER RUN WAS MADE: no page of any lab was
   opened, on either library. Section 6 is what is left, in order.
 - DONE: item 1 (section 1: the contract holds); the helper (section 2); item 2, the fake session (section 3);
-  item 3, the labs and the presentation's own lines (section 4); of item 4 the unit tests but two (section 5).
-- NOT DONE: of item 4 `viewReference.test.ts`, `snapshotV2.test.ts` and the six browser specs; item 5 (the
-  guard); the lead's decisions 1 (its unit test), 2 (the render core's frame bodies), 3 (the map's orbit lines)
-  and 5 (the sky probe's albedo maps); every line of THE PROOF.
+  item 3, the labs and the presentation's own lines (section 4); item 4's unit tests, the view reference and
+  snapshotV2 among them (3138b5dd: NO RE-RECORD); the lead's decision 1 with its unit test (ad530882); item 5,
+  THE GUARD (5bc0f1ac: tests/unit/fakes/homeByRole.test.ts).
+- NOT DONE: of item 4 the six browser specs; the lead's decisions 2 (the render core's frame bodies), 3 (the
+  map's orbit lines) and 5 (the sky probe's albedo maps); five tests red on the activated layout (section 5);
+  every line of THE PROOF.
 - 2026-12-02 20:20 local: item 1 ESTABLISHED (section 1: THE SESSION'S SNAPSHOT MEETS THE CONTRACT on the
   Sun-rooted library; nothing to cure in src/session or src/sim/view). The helper `src/core/defs/home.ts` with
   its test (3 of 3) is committed.
@@ -175,7 +177,26 @@ Section 2 lists the lines. What a reader of another package needs:
 |---|---|---|
 | `npx vitest run tests/unit/fakes src/core/fakes src/core/defs/home.test.ts` | 10 files, 142 of 142 | 142 of 142 |
 | `npx vitest run tests/unit/flight-ui tests/unit/map-view tests/unit/render-core tests/unit/sky tests/unit/atmosphere src/sim/orbit/conjunction src/map src/ui tests/unit/fakes` | 52 files, 676 of 676 | 671 of 676; 5 RED, NOT CURED: tests/unit/map-view/controller.test.ts 2 ("a click on another body sets it as target", "markers behind the planet are faded out": not read), tests/unit/render-core/frameMath.test.ts 1 ("hides a shining body behind the others": `angularRadius` of undefined), tests/unit/sky/probeScene.test.ts 2 (THE CORE'S PLANETSHINE LIST FOR THE EARTH IS `moon, venus` ON 32 BODIES: `planetshineAt` goes through every body of the snapshot - it belongs to decision 2: the shine's sources should be the frame's bodies) |
-| `npx vitest run tools/dev/boundaries.test.ts`; `npx tsc --noEmit -p tsconfig.json` and `-p tsconfig.node.json` | 93 of 93; clean | - |
+| `npx vitest run tests/unit/session/viewReference.test.ts tests/unit/session/snapshotV2.test.ts tools/dev/boundaries.test.ts tests/unit/fakes/deprecated.test.ts` | 4 files, 121 of 121 | 121 of 121 |
+| `npx vitest run tests/unit/map-view/encounterAnchors.test.ts` (decision 1) | 4 of 4 | 4 of 4 |
+| `npx vitest run tests/unit/fakes/homeByRole.test.ts` (THE GUARD, 5 tests) | 5 of 5 | 5 of 5 |
+| `npx tsc --noEmit -p tsconfig.json` and `-p tsconfig.node.json` | clean | - |
+
+THE GUARD against the fake of before the cure on the overlay (`out/scratch/home-by-role/guardMutation.ts`): the
+pad's vessel is on `sun` about `sun`, the lunar orbit is about `ceres`, the first four bodies are `ariel,
+callisto, ceres, charon`: its body, origin and frame lines refuse each. It drives both libraries whichever is
+live (three bodies live: the staged overlay beside it; 32 live: `v1LibrarySource()` beside it), as the view
+reference and the anchors test do, so a step of the library's data is judged BEFORE it is made.
+
+THE VIEW REFERENCE (tests/unit/session/viewReference.test.ts, 4 tests): the recording is untouched. Its drive
+picks the target by role. On a library rooted at the star the hashes of `bodies` and `navball` are not
+compared with the recording; instead both libraries are driven and those two blocks are held BY VALUE, body by
+body by id: `rRoot` within 1e-4 m and `vRoot` within 1e-11 m/s (1.53e-5 and 1.9e-12 measured), the star's place
+to the bit, orientation, spin, `sunDir`, `sunDistance` of the home body and the Moon and the Moon's orbit and
+SOI to the bit, the navball's target markers within 1e-12 (6.0e-14 measured), every other navball member
+equal; the home body's orbit and SOI and the star's own orientation are the designed differences. Every other
+block is the recording's to the bit on both libraries, and the three-body library is held to the whole
+recording whichever library is live.
 
 NOT RUN: the session's gate command (750 of 750 before this package) on either library after the changes; `npm
 run test:mission` (no file of src/sim, src/session or src/sim/view was changed except one test); the whole
@@ -185,21 +206,11 @@ stop; read it with the one-liner of section 7.
 
 ## 6. LEFT, EXACTLY, in order
 
-1. **Item 4, the two session tests.** `tests/unit/session/viewReference.ts`, line 114: the drive's target is
-   "the first body that is neither the vessel's nor the star" - by role it is the home body's moon for a vessel
-   at the home body and the home body for a vessel at its moon (`otherBodyByRole` in `establish.ts`); with that
-   every block but `bodies` and `navball` equals the recording to the bit on BOTH libraries (section 1; on three
-   bodies the choice is the same body, so the recording stands). `viewReference.test.ts` on a Sun-rooted
-   library: compare `bodies` and `navball` BY VALUE against a drive of the three-body library in the same test
-   (three bodies live: the other library is `loadLibraryOver()`; 32 live: `v1LibrarySource()` of
-   tools/bodies/lib/v1Library.ts), by id, with the bounds of section 1 (the Moon's and the Earth's `rRoot`
-   1e-4 m, `vRoot` 1e-11 m/s, the star's to the bit, navball markers 1e-12; `orbit`, `soiRadius` of the home
-   body and the star's own orientation, spin and `sunDir` stated as designed). NO RE-RECORD IS NEEDED.
-   `tests/unit/session/snapshotV2.test.ts`: what is red on the activated layout is line 76 (and 77, 78, 96,
-   100), not 113: `frame.rebase` and `frame.previous` are computed between the two bodies, the body snapshots
-   through the tree's root, and the two differ by 1.8e-7 m at 1 AU: state the equality with a bound (0 where
-   the home body is the root, 1e-4 m and 1e-9 m/s else). Lines 113-114 hold as written on both (`renderRoot:
-   'rootBody'` of a session IS the tree's root: the Sun there; say so in the test's words).
+1. (DONE, 3138b5dd: the two session tests. What was red in snapshotV2 on the activated layout was line 76 and
+   its like, not 113: `frame.rebase` and `frame.previous` are computed between the two bodies, the body
+   snapshots through the tree's root, and the two differ by 1.8e-7 m at 1 AU; the equality is stated with a
+   bound, 0 where the home body is the root. Lines 113-114 hold as written on both: `renderRoot: 'rootBody'`
+   of a SESSION is the tree's root, the Sun there; the test says so.)
 2. **Item 4, the browser specs** (none touched): tests/browser/integration/exposure.spec.ts:62;
    tests/browser/render-core/exposure.spec.ts:65, 97; lighting.spec.ts:465, 490, 502; tests/browser/sky/
    impostor.spec.ts:35, 125, 152, 257, 307; sky/integration.spec.ts:398, 402: each `defs.rootBodyId` is the
@@ -207,8 +218,7 @@ stop; read it with the one-liner of section 7.
    (`Object.values(lab.defs.sites)[0].bodyId`) as the specs' own one-liner. impostor.spec.ts:307 takes "the
    body that is neither the root nor the star" for the Moon: the home body's attractor child.
 3. **The 5 red of section 5** on the activated layout.
-4. **Decision 1's unit test** (both libraries; qa-translunar: no anchor for the home body after the Moon's
-   pass; an entry into a child's sphere and into a sibling's still anchored). `mapGhosts.ts` is the start.
+4. (DONE, ad530882: decision 1's unit test, tests/unit/map-view/encounterAnchors.test.ts.)
 5. **DECISION 2, THE RENDER CORE'S FRAME BODIES** (the lead's word to build it in src/render/core as a small
    PURE function with its unit test, called at renderer.ts:961 and 1102): the frame is given THE FOCUS SYSTEM
    BY ROLE - the body of `snapshot.frame.origin`, its ancestors up to the root (the star among them), and the
@@ -234,12 +244,10 @@ stop; read it with the one-liner of section 7.
    the first frame (files, bytes); if the cure is a filter by the selection of decision 2 with the rest on
    first need, make it (src/render/sky, one place, unit-tested); else a request to planet-render with the
    numbers and the bytes to the lead.
-8. **Item 5, the guard** (`tests/unit/fakes/homeByRole.test.ts`, not written): on the overlay library, for the
-   fake session and each lab world module that loads headless, the scene's home body has the sites, the ocean,
-   the air and the render sections; no vessel is further from the body of `frame.origin` than that body's
-   sphere of influence and that body's own `rRoot` is exactly zero (write it with differences: the sweep's rule
-   `origin` in tests/unit/fakes/deprecated.test.ts refuses `len()` of a ROOT position); the home body and its
-   moon are among the frame's bodies of decision 2.
+8. (DONE, 5bc0f1ac: item 5, the guard.) OWED TO IT: when decision 2 is built, its line "the first MAX_BODIES
+   bodies of the snapshot hold the home body, its moon and the star" becomes "the frame's bodies chosen by
+   role hold them, at the indices of the three-body library"; of the labs' worlds only labs/sky/world.ts is
+   loaded headless (render-core's, atmosphere's and the ocean's import `@/render/core/lab`: not tried).
 9. **THE PROOF, all of it.** (a) headless on both libraries: the session's gate (session-switch 2c) on the
    live tree and bodies-activation's whole-gate dry run. (b) the browser on the live tree: the image gate 33 of
    33 (compare only) and the cheapest spec of each lab touched (ocean, integration, render-core, atmosphere,
