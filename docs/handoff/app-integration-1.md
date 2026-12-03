@@ -19,7 +19,9 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   - A LAUNCH IS ANSWERED IN SLICES (`launchSliceVertices: 1024`): the 527 ms task at the launch key is gone;
     WHAT IS LEFT are two tasks where the launch is seated, 1.9 s into the transit: 119 ms and 69 ms (display
     intervals of 116.7, 66.7 and 33.3 ms at frames 115, 116 and 118 of 375). "The page never stalls" is still
-    NOT MET, by those three frames (request app-integration-17 says so in its status line).
+    NOT MET, by those three frames (the status line of request app-integration-17 is the session's builder's
+    and says "not yet seen in a browser": this run is that look; what the seat's commit does in one piece was
+    not separated here).
   - A craft that was never flown is not among the ships (M1 asserts it); leave-and-resume flies its craft
     first (M2: the throttle lever moved and closed), leaves, finds it in My Ships and resumes it.
   - THE DEFINITIONS ARE ASKED FOR AT ONCE (256edebf): on the production build the loader's one-after-the-other
