@@ -2116,6 +2116,8 @@ export class FakeSession implements LocalSession {
       starId: star?.id ?? this.defs.rootBodyId,
       vessels,
       activeVesselId: vessel.id,
+      // (The fake never leaves its seat and never loses its craft: what the view follows is the craft it sits in.)
+      followedVesselId: vessel.id,
       appliedControls: { ...this.controls, translate: v3.clone(this.controls.translate) },
       navball: { mode: this.navballMode, qVesselToHorizon, markers, pitchDeg, headingDeg, rollDeg },
       readouts,

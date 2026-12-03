@@ -8,7 +8,7 @@ import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
-import { activeVesselOf } from '@/core/access/snapshotAccess';
+import { followedVesselOf } from '@/core/access/snapshotAccess';
 import { bodyById, vesselComRoot, viewForward, viewUp } from './cameraMath';
 
 /** Vessels closer than this to a surface are LOD observers (terrain under the gear at full detail). */
@@ -71,9 +71,11 @@ export function pressureAtCamera(defs: DefLibrary, s: SimSnapshot, v: VesselSnap
 }
 
 export function buildAudioListener(defs: DefLibrary, s: SimSnapshot, camera: CameraState): AudioListener {
-  const v = activeVesselOf(s);
+  // The listener is stated about the vessel the view FOLLOWS (`followedVesselId`): the craft the viewer sits in, and
+  // also one that is only watched (a craft that was left, a piece of debris): the flight world is heard about it.
+  const v = followedVesselOf(s);
   if (!v) {
-    // No vessel to be heard from (the menu, a spectator, between ships): the listener is the camera itself, in
+    // No vessel to be heard from (the menu, a spectator with nothing in view): the listener is the camera itself, in
     // ROOT axes, attached to nothing and in no air.
     return {
       mode: camera.mode,
@@ -111,6 +113,7 @@ export function buildLodObservers(defs: DefLibrary, s: SimSnapshot, camera: Came
     const body = defs.bodies[v.bodyId];
     if (!body) continue;
     let height: number;
+    // (The radar altitude is a read-out of the craft the viewer is SEATED in; a vessel that is only followed states none.)
     if (v.id === s.activeVesselId) height = s.readouts.altitudeRadar;
     else {
       const r = v3.len(v.r);

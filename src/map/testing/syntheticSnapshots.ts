@@ -740,6 +740,7 @@ export function createSyntheticFixture(defs: DefLibrary, opts: SyntheticOptions 
     starId: eph.starId,
     vessels,
     activeVesselId: active.id,
+    followedVesselId: active.id,
     appliedControls: { ...NEUTRAL_CONTROLS, translate: v3.zero() },
     navball: {
       mode: 'orbit',

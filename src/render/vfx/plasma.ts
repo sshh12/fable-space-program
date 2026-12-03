@@ -506,10 +506,11 @@ export class PlasmaRenderer {
     }
     if (this.placed.length > 0) this.device.queue.writeBuffer(this.buffer, 0, D, 0, this.placed.length * INST_FLOATS);
 
-    // The light the sheath throws into the cabin of the active vessel (the cockpit's cabin light reads it, so
-    // that what the windows show and what they light agree): the mean over streaks and flicker, zero without a sheath.
+    // The light the sheath throws into the cabin of the vessel the view follows (`followedVesselId`: the cabin the
+    // cockpit feature draws first; its cabin light reads this, so that what the windows show and what they light
+    // agree): the mean over streaks and flicker, zero without a sheath.
     const W = this.windowData;
-    const active = frame.snapshot.vessels.find((v) => v.id === frame.snapshot.activeVesselId);
+    const active = frame.snapshot.vessels.find((v) => v.id === frame.snapshot.followedVesselId);
     const before = [W[0], W[1], W[2], W[3]];
     W.fill(0);
     if (active && list.includes(active)) {

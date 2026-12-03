@@ -901,7 +901,8 @@ export function createHud(opts: HudOptions): HudImpl {
         notify(`Crew lost: ${e.cause}`);
         break;
       case 'partDestroyed':
-        if (e.vesselId === s.activeVesselId) notify(`Part destroyed (${e.cause})`);
+        // (Of the vessel the view follows: the craft the viewer sits in, or the one it watches.)
+        if (e.vesselId === s.followedVesselId) notify(`Part destroyed (${e.cause})`);
         break;
       case 'activeVesselChanged': {
         const v = s.vessels.find((x) => x.id === e.vesselId);

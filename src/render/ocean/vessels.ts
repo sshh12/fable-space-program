@@ -196,7 +196,8 @@ export class OceanVessels {
       if (height > reach && v.contact.waterSubmersion <= 0 && v.situation !== 'splashed') continue;
       out.push({ v, hull, dirFixed, posFixed, height, water });
     }
-    out.sort((a, b) => (a.v.id === frame.snapshot.activeVesselId ? -1 : b.v.id === frame.snapshot.activeVesselId ? 1 : a.height - b.height));
+    // (First the vessel the view follows, `followedVesselId`: the craft the viewer sits in, or the one it watches.)
+    out.sort((a, b) => (a.v.id === frame.snapshot.followedVesselId ? -1 : b.v.id === frame.snapshot.followedVesselId ? 1 : a.height - b.height));
     return out;
   }
 

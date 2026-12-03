@@ -429,9 +429,14 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.stateSerial++;
   }
 
-  /** `PresentedHost.seated`: false while the pilot is between ships (it left its seat and has taken no other). */
+  /**
+   * `PresentedHost.seated`: false while the pilot sits in no vessel (lead decision after review 2, finding 7:
+   * WATCHED IS NOT SEATED). She left her seat and has taken no other, or the session follows a piece nobody can
+   * be seated in after the loss of her craft: the snapshot names no active vessel either way, and names the
+   * vessel the frame follows as `followedVesselId`.
+   */
   get seated(): boolean {
-    return !this.left;
+    return !this.noSeat;
   }
 
   /**

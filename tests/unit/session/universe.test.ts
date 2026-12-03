@@ -296,7 +296,15 @@ describe('the seat: attach, detach, cycling, and a vessel nobody can be seated i
     sim.universeHost.settle();
     for (let k = 0; k < 8; k++) sim.step();
     const s = sim.peek();
-    expect(s.activeVesselId).toBe(piece.id);
+    // WATCHED IS NOT SEATED (the lead's decision after review 2, finding 7): the piece is what the view follows, and
+    // it is nobody's vessel: no vessel is named as flown, and the blocks of the seat are the neutral ones.
+    expect(s.followedVesselId).toBe(piece.id);
+    expect(s.activeVesselId).toBeNull();
+    expect(byId(s, piece.id)).toMatchObject({ controllable: false });
+    expect(s.appliedControls).toEqual(controls());
+    expect(s.readouts.altitudeAsl).toBe(0);
+    expect(s.staging).toEqual({ nextStage: 0, stages: [], lockout: false });
+    expect(s.patches).toEqual({ current: [], planned: [] });
     expect(byId(s, own)).toBeUndefined();
     expect(u.pilots.get(PILOT)).toMatchObject({ vesselId: null });
     expect(s.mission).toMatchObject({ failed: true, failureReason: 'Every command part was lost' });

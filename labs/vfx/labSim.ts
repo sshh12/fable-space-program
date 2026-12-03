@@ -355,6 +355,7 @@ export class LabSim implements LocalSession {
       ...base,
       vessels,
       activeVesselId: active?.id ?? base.activeVesselId,
+      followedVesselId: active?.id ?? base.followedVesselId,
       events: [...base.events, ...events],
       readouts: {
         ...base.readouts,

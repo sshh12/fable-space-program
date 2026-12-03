@@ -54,7 +54,7 @@ import { quat, type Quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { craftsOf } from '@/core/access/snapshotAccess';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { activeVessel, approach, bodyById, bodyDef, enuAt, lookRotation, slerpDir, smoothBlend, vesselComRoot, type FlightCameraRig } from './cameraMath';
+import { approach, bodyById, bodyDef, enuAt, followedVessel, lookRotation, slerpDir, smoothBlend, vesselComRoot, type FlightCameraRig } from './cameraMath';
 
 export interface ChaseRigOptions {
   defs: DefLibrary;
@@ -451,7 +451,8 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     get roll() {
       return roll;
     },
-    isAvailable: (s) => s.vessels.some((x) => x.id === s.activeVesselId),
+    // (The chase view is of the vessel the view FOLLOWS: the craft the viewer sits in, and also one that is only watched: a craft that was left, a piece of debris, a wreck.)
+    isAvailable: (s) => s.vessels.some((x) => x.id === s.followedVesselId),
     setOrbit(az, el, dist) {
       pendingOrbit = { azimuth: az, elevation: el, distance: dist };
     },
@@ -461,7 +462,7 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     activate(from, s) {
       // What the player set stays with the rig through the cockpit and the map; a first activation, or another
       // vessel, starts from the defaults. (The view manager blends the switch itself.)
-      const v = activeVessel(s);
+      const v = followedVessel(s);
       if (!initialised || v.id !== vesselId) init(s, v);
       else {
         swing = null;
@@ -478,7 +479,7 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
       }
     },
     update(s: SimSnapshot, input: CameraInput, realDt: number): CameraState {
-      const v = activeVessel(s);
+      const v = followedVessel(s);
       if (!initialised || v.id !== vesselId) init(s, v);
       const lim = chaseDistanceLimits(defs, v);
       // What is left after a separation is approached over a second, not in a snap.

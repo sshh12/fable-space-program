@@ -993,6 +993,13 @@ export interface SimSnapshot {
    * of the session). Every consumer handles null.
    */
   activeVesselId: string | null;
+  /**
+   * The vessel the view follows: the craft the pilot sits in while she sits in one (then equal to
+   * `activeVesselId`); otherwise what the session keeps in view - the piece of debris it follows, the craft she
+   * left - or null when there is nothing. A camera, a HUD's read-outs of the watched craft and the map's focus
+   * read THIS; whether the pilot can fly it is `activeVesselId`.
+   */
+  followedVesselId: string | null;
   /** Controls actually applied this step (after SAS, fine-control scaling and clamping). */
   appliedControls: ControlInputs;
   navball: NavballState;

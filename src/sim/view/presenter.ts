@@ -47,9 +47,11 @@ export interface PresentedHost {
   /** The pilot's vessel. */
   readonly active: Vessel;
   /**
-   * False while the viewer sits in no vessel (it left its seat and has taken no other): the snapshot names no
-   * active vessel and states the neutral singleton blocks (`SimSnapshot.activeVesselId`); `active` is then the
-   * vessel that was left, which the frame still follows. Absent = always seated.
+   * False while the viewer sits in no vessel (it left its seat and has taken no other; what it follows is a
+   * piece nobody can be seated in): the snapshot names no active vessel and states the neutral singleton blocks
+   * (`SimSnapshot.activeVesselId`); `active` is then the vessel the frame still follows, which the snapshot
+   * names as `followedVesselId`. Absent = always seated. (A vessel that is gone is sat in by nobody: the
+   * snapshot does not ask this while `present` is false.)
    */
   readonly seated?: boolean;
   readonly tick: number;

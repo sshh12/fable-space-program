@@ -4,7 +4,7 @@
 import type { BodyDef, DefLibrary } from '@/core/contracts/defs';
 import type { CameraInput, CameraState, ViewKind } from '@/core/contracts/render';
 import type { BodySnapshot, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
-import { activeVesselOf } from '@/core/access/snapshotAccess';
+import { followedVesselOf } from '@/core/access/snapshotAccess';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 
@@ -19,22 +19,25 @@ export interface FlightCameraRig {
 }
 
 /**
- * The vessel the viewer is seated in, for a rig that needs one (the chase and the cockpit rig, which say so in
- * `isAvailable`): throws without one. Code that also runs with no active vessel (the menu, a spectator, a
- * pilot between ships) asks `activeVesselOf` and handles null.
+ * The vessel the view follows (`SimSnapshot.followedVesselId`: the craft the viewer sits in, else what the
+ * session keeps in view), for a rig that needs one (the chase and the cockpit rig, which say so in
+ * `isAvailable`): throws without one. Code that also runs with nothing in view (the menu, a spectator) asks
+ * `followedVesselOf` and handles null. A rig follows what is WATCHED; whether the viewer is seated in it is
+ * `activeVesselId`.
  */
-export function activeVessel(s: SimSnapshot): VesselSnapshot {
-  const v = activeVesselOf(s);
-  if (!v) throw new Error(`snapshot has no active vessel ${s.activeVesselId}`);
+export function followedVessel(s: SimSnapshot): VesselSnapshot {
+  const v = followedVesselOf(s);
+  if (!v) throw new Error(`snapshot has no vessel in view ${s.followedVesselId}`);
   return v;
 }
 
 /**
- * The body a view falls back to when it has nothing else to look at: the active vessel's SOI body, else the
- * body at the render root. `defs` is not read; the parameter stays for the callers of the earlier signature.
+ * The body a view falls back to when it has nothing else to look at: the SOI body of the vessel the view
+ * follows, else the body at the render root. `defs` is not read; the parameter stays for the callers of the
+ * earlier signature.
  */
 export function fallbackBodyId(_defs: DefLibrary, s: SimSnapshot): string {
-  const v = activeVesselOf(s);
+  const v = followedVesselOf(s);
   return v ? v.bodyId : s.frame.origin.bodyId;
 }
 

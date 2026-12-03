@@ -48,7 +48,7 @@ const craftBlock = (id: string, parent: string | null, vehicleId: string): Craft
 /** A vessel snapshot of the given parts and craft, on the fake's flight state. */
 const vesselOf = (id: string, parts: PartSnapshot[], crafts: CraftSnapshot[]): VesselSnapshot => ({ ...base.vessels[0]!, id, parts, crafts, links: [] });
 
-const snapshotOf = (vessels: VesselSnapshot[]): SimSnapshot => ({ ...base, vessels, activeVesselId: vessels[0]!.id });
+const snapshotOf = (vessels: VesselSnapshot[]): SimSnapshot => ({ ...base, vessels, activeVesselId: vessels[0]!.id, followedVesselId: vessels[0]!.id });
 
 const blocksOf = (vessel: Vessel): CraftSnapshot[] => vessel.crafts.map((c) => craftBlock(c.craftId, c.parent, c.vehicleId));
 

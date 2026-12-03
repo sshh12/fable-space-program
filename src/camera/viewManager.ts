@@ -22,7 +22,7 @@ import type { CameraInput, CameraRig, CameraState, LodObserver, ViewKind, ViewMo
 import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { observeFrame, rebaseHeldAt, rebaseSnapshot } from '@/core/access/frameAccess';
-import { activeVesselOf } from '@/core/access/snapshotAccess';
+import { followedVesselOf } from '@/core/access/snapshotAccess';
 import { FrameEpochTracker, rebasePoint } from '@/core/math/frame';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
@@ -145,9 +145,9 @@ export function createViewManager(rigs: readonly CameraRig[], opts: ViewManagerO
     return k;
   };
 
-  /** The camera relative to the active vessel of the snapshot it was computed from; null without one (nothing to blend about). */
+  /** The camera relative to the vessel the view follows in the snapshot it was computed from; null without one (nothing to blend about). */
   const freeze = (c: CameraState, s: SimSnapshot): Frozen | null => {
-    const v = activeVesselOf(s);
+    const v = followedVesselOf(s);
     if (!v) return null;
     if (c.kind === 'interior') {
       return { kind: c.kind, pos: quat.rotateInv(v.q, v3.sub(c.positionRoot, v.rRoot)), q: quat.mul(quat.conj(v.q), c.qViewToRoot), state: c };
@@ -299,8 +299,8 @@ export function createViewManager(rigs: readonly CameraRig[], opts: ViewManagerO
       const target = rig.update(s, input, realDt);
       kinds.set(rig.mode, target.kind);
       let camera = target;
-      // A blend swings about the active vessel: without one (the seat was left mid-blend) the view cuts to the rig's.
-      const pivotVessel = blend ? activeVesselOf(s) : null;
+      // A blend swings about the vessel the view follows: without one (nothing is in view any more) the view cuts to the rig's.
+      const pivotVessel = blend ? followedVesselOf(s) : null;
       if (blend && !pivotVessel) blend = null;
       if (blend && pivotVessel) {
         blend.t = Math.min(1, blend.t + Math.max(0, realDt) / blendSeconds);

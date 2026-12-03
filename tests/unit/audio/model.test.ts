@@ -411,7 +411,15 @@ describe('no active vessel, and two craft of one vehicle', () => {
     const l = listener(externalAt(80), labVesselId(base));
     const flown = m.update({ snapshot: compose(base, { parts, aero: { pressure: SEA_LEVEL } }, 0, 0), listener: l, realDt: DT, warpFactor: 1, paused: false });
     expect(flown.engines.length).toBeGreaterThan(0);
-    const unseated = { ...compose(base, { parts, aero: { pressure: SEA_LEVEL }, events: [makeEvent('decoupled', base.ut, labVesselId(base), base)] }, DT, 1), activeVesselId: null };
+    const composed = compose(base, { parts, aero: { pressure: SEA_LEVEL }, events: [makeEvent('decoupled', base.ut, labVesselId(base), base)] }, DT, 1);
+    // WATCHED, NOT SEATED (`followedVesselId` names the vessel, `activeVesselId` none: a craft that was left, a piece of
+    // debris): the flight world is heard about it as it was from the seat.
+    const watching = m.update({ snapshot: { ...composed, activeVesselId: null }, listener: l, realDt: DT, warpFactor: 1, paused: false });
+    expect(watching.problems).toEqual([]);
+    expect(watching.engines.length).toBe(flown.engines.length);
+    expect(watching.oneShots.some((o) => o.bus !== 'ui')).toBe(true);
+    // Nothing is in view (the menu, a spectator): nothing of the flight world is heard.
+    const unseated = { ...composed, activeVesselId: null, followedVesselId: null };
     const out = m.update({ snapshot: unseated, listener: { ...l, attachedVesselId: null, ambientPressure: 0 }, realDt: DT, warpFactor: 1, paused: false });
     expect(out.problems).toEqual([]);
     expect(out.engines).toEqual([]);

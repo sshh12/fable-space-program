@@ -528,7 +528,7 @@ const NO_PREDICTION = 'the fake predicts nothing: no arrival point, no approach,
  */
 const TOLERANCES: readonly Row[] = [
   // ---- ids
-  { at: ['activeVesselId', 'vessels[].id', 'vessels[].crafts[].id', 'vessels[].helm.craftId', 'vessels[].parts[].craftId', 'scenario.id'], check: { is: 'id' }, why: "ids are opaque: the fake issues its own ('fake-vessel', 'fake-pad') where the session issues its craft's and its scenario's" },
+  { at: ['activeVesselId', 'followedVesselId', 'vessels[].id', 'vessels[].crafts[].id', 'vessels[].helm.craftId', 'vessels[].parts[].craftId', 'scenario.id'], check: { is: 'id' }, why: "ids are opaque: the fake issues its own ('fake-vessel', 'fake-pad') where the session issues its craft's and its scenario's" },
   { at: ['vessels[].helm.controlPart'], check: { is: 'partKey' }, why: 'a part key is composed of the craft id: it names the same part of the same craft' },
   { at: ['vessels'], check: apart('vessel by vessel: the active vessel against the active vessel (compare); a vessel only the session has is a row of its own'), why: 'the list is matched by role, not by position' },
   { at: ['vessels(session only)'], scenes: ['ascent'], check: apart('named in the row'), why: 'the launch mount the session leaves standing on the pad at lift-off is a vessel of its own (ground structure); the fake starts in the climb and never had one' },
@@ -1862,10 +1862,15 @@ describe('the fake session: dispose (FlightSession.dispose), as the real session
     for (const session of [fake, real]) {
       const seated = session.peek().activeVesselId;
       expect(seated).not.toBeNull();
+      // Seated: the vessel the view follows is the one the viewer sits in.
+      expect(session.peek().followedVesselId).toBe(seated);
       const left = await session.universe!.detach();
       const s = session.peek();
       expect(s.activeVesselId === null, `detach answered ${JSON.stringify(left)}`).toBe(left.ok);
       if (!left.ok) expect(s.activeVesselId).toBe(seated);
+      // WATCHED IS NOT SEATED: whoever left the seat still has the craft in view, and the snapshot says which (`followedVesselId`).
+      expect(s.followedVesselId).toBe(seated);
+      expect(s.vessels.some((v) => v.id === s.followedVesselId)).toBe(true);
       // Whichever it is, the snapshot is whole: the singleton blocks are there, and a vessel that is named is listed.
       expect(Number.isFinite(s.readouts.altitudeAsl)).toBe(true);
       expect(Array.isArray(s.staging.stages)).toBe(true);

@@ -41,7 +41,7 @@ const oneCraft = (id: string, craftId: string, parent: string | null, instanceId
     [craftBlock(craftId, parent)],
   );
 
-const snapshotOf = (vessels: VesselSnapshot[]): SimSnapshot => ({ ...base, vessels, activeVesselId: vessels[0]!.id });
+const snapshotOf = (vessels: VesselSnapshot[]): SimSnapshot => ({ ...base, vessels, activeVesselId: vessels[0]!.id, followedVesselId: vessels[0]!.id });
 
 /** What the feature does when it builds the plans of a snapshot: the state of every part of every vessel. */
 const draw = (history: PartHistory, snapshot: SimSnapshot): void => {

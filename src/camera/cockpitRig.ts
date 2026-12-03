@@ -20,7 +20,7 @@ import { activeVesselOf, cabinOf } from '@/core/access/snapshotAccess';
 import { quat, type Quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { activeVessel, approach, lookRotation, type FlightCameraRig } from './cameraMath';
+import { approach, followedVessel, lookRotation, type FlightCameraRig } from './cameraMath';
 
 export interface CockpitRigOptions {
   defs: DefLibrary;
@@ -212,6 +212,8 @@ export function createCockpitRig(opts: CockpitRigOptions): CockpitRig {
     get seatId() {
       return seatNow;
     },
+    // (The view from a couch is the SEATED viewer's: a craft that is only watched, `followedVesselId`, is seen from
+    // outside. While this holds the vessel the view follows is the one the viewer sits in.)
     isAvailable: (s) => {
       const v = activeVesselOf(s);
       return v !== null && (resolveSeatPose(defs, v, chosenIn(v)) ?? resolveSeatPose(defs, v)) !== null;
@@ -232,7 +234,7 @@ export function createCockpitRig(opts: CockpitRigOptions): CockpitRig {
       return chosenSeat;
     },
     update(s: SimSnapshot, input: CameraInput, realDt: number): CameraState {
-      const vessel = activeVessel(s);
+      const vessel = followedVessel(s);
       seen = vessel;
       // A chosen seat the command part no longer has (another craft at the helm) gives way to the default.
       const found = findCockpitSeat(defs, vessel, chosenIn(vessel)) ?? findCockpitSeat(defs, vessel);

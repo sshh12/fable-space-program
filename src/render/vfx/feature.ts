@@ -8,7 +8,7 @@
 import type { FrameContext, LocalLight, RenderContext, RenderFeature } from '@/core/contracts/render';
 import type { VesselSnapshot } from '@/core/contracts/sim';
 import { isPresentableVessel } from '@/core/access/presentable';
-import { activeVesselOf } from '@/core/access/snapshotAccess';
+import { followedVesselOf } from '@/core/access/snapshotAccess';
 import { quat, v3, type Vec3, type Vec3Tuple } from '@/core/math';
 import { coreOf, sunVisibilityAt } from '@/render/core';
 import { VFX_QUALITY } from './quality';
@@ -125,13 +125,14 @@ const GROUND_LIGHT_RING = 1;
 
 /**
  * The vessel the effects are computed around (the effect domain rides with it, the focus probe stands on
- * it): the vessel the viewer flies; without one (a spectator, between ships) the vessel the camera follows,
- * else the vessel nearest to the camera. Null in a world without vessels.
+ * it): the vessel the view follows (`followedVesselId`: the craft the viewer flies, or the one it watches);
+ * without one (a spectator) the vessel the camera follows, else the vessel nearest to the camera. Null in a
+ * world without vessels.
  */
 function focusVesselOf(frame: FrameContext): VesselSnapshot | null {
   const snap = frame.snapshot;
-  const active = activeVesselOf(snap);
-  if (active) return active;
+  const inView = followedVesselOf(snap);
+  if (inView) return inView;
   const followed = frame.camera.focusVesselId;
   let nearest: VesselSnapshot | null = null;
   let nearestDistance = Infinity;

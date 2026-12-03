@@ -29,7 +29,7 @@ const vesselOf = (id: string): VesselSnapshot => {
   return { ...base.vessels[0]!, id, parts, crafts: [{ ...base.vessels[0]!.crafts![0]!, id: craftId, parent: null }] };
 };
 
-const snapshotOf = (vessels: VesselSnapshot[], events: SimEvent[] = []): SimSnapshot => ({ ...base, vessels, events, activeVesselId: vessels[0]!.id });
+const snapshotOf = (vessels: VesselSnapshot[], events: SimEvent[] = []): SimSnapshot => ({ ...base, vessels, events, activeVesselId: vessels[0]!.id, followedVesselId: vessels[0]!.id });
 
 const ids = (vessels: VesselSnapshot[]): string[] => vessels.map((v) => v.id);
 

@@ -46,6 +46,21 @@ export function activeVesselOf(snapshot: SimSnapshot): VesselSnapshot | null {
   return null;
 }
 
+/**
+ * The vessel the view follows (`followedVesselId`), or null: the craft the viewer is seated in while it is
+ * seated, otherwise what the session keeps in view (a craft that was left, a piece of debris, a wreck); there
+ * is none in the menu and for a spectator with nothing in view, and an id the snapshot no longer holds names
+ * none. WHERE TO LOOK, WHAT TO DRAW IN FRONT AND WHERE TO LISTEN FROM is this vessel; whose levers, read-outs,
+ * stages and plan the singleton blocks state is `activeVesselOf`, and without a seat they are the neutral ones.
+ */
+export function followedVesselOf(snapshot: SimSnapshot): VesselSnapshot | null {
+  const id = snapshot.followedVesselId;
+  if (id === null) return null;
+  const vessels = snapshot.vessels;
+  for (let i = 0; i < vessels.length; i++) if (vessels[i]!.id === id) return vessels[i]!;
+  return null;
+}
+
 /** The craft of a vessel, base craft first (`VesselSnapshot.crafts`). */
 export function craftsOf(vessel: VesselSnapshot): readonly CraftSnapshot[] {
   return vessel.crafts;

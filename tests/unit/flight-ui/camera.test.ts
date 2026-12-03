@@ -343,7 +343,7 @@ describe('cockpit rig', () => {
     rig.activate(null, s);
     rig.update(s, IDLE, DT);
     expect(rig.seatId).toBe('ms');
-    const other: SimSnapshot = { ...s, activeVesselId: 'other', vessels: [{ ...v, id: 'other' }] };
+    const other: SimSnapshot = { ...s, activeVesselId: 'other', followedVesselId: 'other', vessels: [{ ...v, id: 'other' }] };
     expect(rig.isAvailable(other)).toBe(true);
     rig.update(other, IDLE, DT);
     expect(rig.seatId).toBe('plt');
@@ -470,8 +470,8 @@ describe('camera rigs without a vehicle definition and without an active vessel 
 
   it('copes with no active vessel: the flight rigs are unavailable, the map opens on the body at the render root, the listener is the camera', () => {
     const s = createFakeSession(defs, { scene: 'lunarOrbit', vehicleId: LAB_VEHICLE_ID, parts: labVehicleParts(defs) }).snapshot();
-    // What a menu or a spectator's session states: the vessels are there, nobody is seated in one.
-    const unseated = { ...s, activeVesselId: null };
+    // What a menu or a spectator's session states: the vessels are there, nobody is seated in one and none is followed.
+    const unseated = { ...s, activeVesselId: null, followedVesselId: null };
     expect(createChaseRig({ defs }).isAvailable(unseated)).toBe(false);
     expect(createCockpitRig({ defs }).isAvailable(unseated)).toBe(false);
     const map = createMapRig({ defs });

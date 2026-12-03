@@ -328,6 +328,7 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     const up = sim.peek();
     const id = up.activeVesselId!;
     expect(id).toBe(sim.active.id);
+    expect(up.followedVesselId).toBe(id);
     expect(up.appliedControls.throttle).toBe(1);
     expect(up.readouts.altitudeAsl).toBeGreaterThan(50);
     expect(up.staging.stages.length).toBeGreaterThan(0);
@@ -336,6 +337,8 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     expect(await sim.universe.detach()).toEqual({ ok: true });
     for (const s of [sim.peek(), sim.snapshot()]) {
       expect(s.activeVesselId).toBeNull();
+      // WATCHED, NOT SEATED: the view still follows the craft she left, and the snapshot says so.
+      expect(s.followedVesselId).toBe(id);
       expect(s.appliedControls).toEqual(controls());
       expect(s.readouts.altitudeAsl).toBe(0);
       expect(s.readouts.target).toBeNull();
@@ -358,9 +361,45 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     expect((await sim.universe.attach(id)).ok).toBe(true);
     const back = sim.peek();
     expect(back.activeVesselId).toBe(id);
+    expect(back.followedVesselId).toBe(id);
     expect(back.readouts.altitudeAsl).toBeGreaterThan(50);
     expect(back.staging.stages.length).toBeGreaterThan(0);
     expect(back.nodes).toEqual([]);
+    sim.dispose();
+  });
+
+  it('WATCHED IS NOT SEATED for a wreck too: a seated pilot whose only craft is destroyed sits in nothing; the view follows what is left of it', async () => {
+    const lib = { ...live, scenarios: { ...live.scenarios, 't-orbit': orbitScenario(live.scenarios['lunar-direct']!, 't-orbit', 'earth', 300_000, 300_000, CAPSULE) } };
+    const sim = createLocalSession(lib, 't-orbit', { terrain: flatTerrain(lib, { earth: 21.62, moon: -1900 }) });
+    await sim.ready;
+    for (let k = 0; k < 120; k++) sim.step();
+    const id = sim.active.id;
+    expect(sim.peek()).toMatchObject({ activeVesselId: id, followedVesselId: id });
+    sim.setControls(controls({ throttle: 1 }));
+    sim.directory.remove(id, 'destroyed', true);
+    sim.universeHost.settle();
+    // In the step of its end the craft is no vessel of the snapshot any more, and the view is still where it was.
+    const gone = sim.peek();
+    expect(gone.activeVesselId).toBeNull();
+    expect(gone.followedVesselId).toBe(id);
+    expect(gone.vessels.some((v) => v.id === id)).toBe(false);
+    for (let k = 0; k < 8; k++) sim.step();
+    const s = sim.snapshot();
+    expect(s.activeVesselId).toBeNull();
+    expect(s.followedVesselId).toBe(id);
+    expect(s.vessels.find((v) => v.id === id)).toMatchObject({ controllable: false, parts: [] });
+    expect(s.appliedControls).toEqual(controls());
+    expect(s.readouts.altitudeAsl).toBe(0);
+    expect(s.patches).toEqual({ current: [], planned: [] });
+    expect(s.mission).toMatchObject({ failed: true });
+    expect(sim.commands.stage()).toMatchObject({ ok: false });
+    expect(() => {
+      for (let k = 0; k < 120; k++) {
+        sim.setControls(controls({ throttle: 1 }));
+        sim.advance(1 / 60);
+        sim.snapshot();
+      }
+    }).not.toThrow();
     sim.dispose();
   });
 
@@ -379,6 +418,7 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     const end = sim.snapshot();
     expect(end.mission.failed).toBe(true);
     expect(end.activeVesselId).toBeNull();
+    expect(end.followedVesselId).toBe(id);
     expect(sim.directory.pilots.get('local')?.vesselId ?? null).toBeNull();
     expect(() => {
       for (let k = 0; k < 240; k++) {
@@ -421,6 +461,9 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     expect(end.activeVesselId).toBeNull();
     expect(changes).toEqual([]);
     expect(end.appliedControls.throttle).toBe(0);
+    // What is in view is what is left of the craft she left: its wreck, a vessel of the snapshot that nobody can fly.
+    expect(end.followedVesselId).toBe(id);
+    expect(end.vessels.find((v) => v.id === id)).toMatchObject({ controllable: false, parts: [] });
     // THE PARKED SHIP IS AS IT WAS: a passive row outside every island, on its conic, with no seat and no lever (as built
     // before, it was attended at full throttle from the tick the other craft was lost).
     expect(sim.directory.vessels.get('second')?.status).toBe('passive');
@@ -435,6 +478,8 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     for (let k = 0; k < 240; k++) frame(0);
     const back = sim.peek();
     expect(back.activeVesselId).toBe('second');
+    expect(back.followedVesselId).toBe('second');
+    expect(back.vessels.some((v) => v.id === id)).toBe(false);
     expect(sim.directory.pilots.get('local')?.vesselId).toBe('second');
     expect(back.readouts.altitudeAsl).toBeGreaterThan(250_000);
     expect(changes).toHaveLength(1);

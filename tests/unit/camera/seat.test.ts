@@ -27,7 +27,10 @@ const bare = (): SimSnapshot => {
   const s = cabin();
   return { ...s, vessels: s.vessels.map((v) => ({ ...v, ...(v.crafts ? { crafts: v.crafts.map((c) => ({ ...c, cockpit: null })) } : {}) })) };
 };
-const unseated = (s: SimSnapshot): SimSnapshot => ({ ...s, activeVesselId: null });
+/** Nobody is seated and nothing is in view (the menu, a spectator before a vessel is followed). */
+const unseated = (s: SimSnapshot): SimSnapshot => ({ ...s, activeVesselId: null, followedVesselId: null });
+/** WATCHED, NOT SEATED: the viewer sits in no vessel, and the view still follows one (a craft that was left, a piece of debris). */
+const watched = (s: SimSnapshot): SimSnapshot => ({ ...s, activeVesselId: null });
 
 const rigs = (): CameraRig[] => [createChaseRig({ defs }), createCockpitRig({ defs }), createMapRig({ defs })];
 const frames = (views: ViewManager, s: SimSnapshot, n: number): void => {
@@ -107,6 +110,44 @@ describe('the view manager when the seat is left and regained', () => {
     expect(views.mode).toBe('map');
     views.update(bare(), IDLE, DT);
     expect(views.mode).toBe('chase');
+  });
+
+  it('WATCHED IS NOT SEATED: the chase view stays on a vessel the view follows though nobody sits in it; the couch is the seated viewer\'s, so the cockpit gives way to the chase view, not to the map', () => {
+    const s = cabin();
+    const id = s.followedVesselId!;
+    expect(id).toBe(s.activeVesselId);
+    // In the chase view: the seat is left, and the view goes on about the craft.
+    const chase = createViewManager(rigs(), { defs, initialMode: 'chase' });
+    const control = createViewManager(rigs(), { defs, initialMode: 'chase' });
+    frames(chase, s, 3);
+    frames(control, s, 3);
+    const left = chase.update(watched(s), IDLE, DT);
+    const stayed = control.update(s, IDLE, DT);
+    expect(chase.mode).toBe('chase');
+    expect(left.camera.kind).toBe('external');
+    expect(left.camera.focusVesselId).toBe(id);
+    // The camera and the listener are those of a viewer who stayed in the seat, to the bit.
+    expect(left.camera).toEqual(stayed.camera);
+    expect(left.listener).toEqual(stayed.listener);
+    expect(left.listener.attachedVesselId).toBe(id);
+    frames(chase, watched(s), 30);
+    expect(chase.mode).toBe('chase');
+    // In the cockpit: nobody sits there any more. The craft is seen from outside, and M still goes to the map and back.
+    const couch = createViewManager(rigs(), { defs, initialMode: 'cockpit' });
+    frames(couch, s, 3);
+    expect(couch.mode).toBe('cockpit');
+    couch.update(watched(s), IDLE, DT);
+    expect(couch.mode).toBe('chase');
+    couch.update(watched(s), IDLE, DT, new Set(['cycleCamera'] as const));
+    expect(couch.mode).toBe('chase');
+    couch.update(watched(s), IDLE, DT, new Set(['toggleMap'] as const));
+    expect(couch.mode).toBe('map');
+    couch.update(watched(s), IDLE, DT, new Set(['toggleMap'] as const));
+    expect(couch.mode).toBe('chase');
+    // The rigs say it themselves.
+    expect(createChaseRig({ defs }).isAvailable(watched(s))).toBe(true);
+    expect(createCockpitRig({ defs }).isAvailable(watched(s))).toBe(false);
+    expect(createChaseRig({ defs }).isAvailable(unseated(s))).toBe(false);
   });
 
   it('a flight view that stood in for another one is not left by itself (a vessel without a cabin is seen from outside until the player asks)', () => {

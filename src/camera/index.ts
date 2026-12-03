@@ -3,7 +3,7 @@
  * switching, LOD observers, the audio listener and the InputFrame -> CameraInput mapper.
  * See docs/handoff/flight-ui.md.
  */
-export { activeVessel, lookRotation, smoothBlend, vesselComRoot, viewForward, viewUp, type FlightCameraRig } from './cameraMath';
+export { followedVessel, lookRotation, smoothBlend, vesselComRoot, viewForward, viewUp, type FlightCameraRig } from './cameraMath';
 export { COCKPIT_REST_PITCH, cockpitDefaultSeatId, cockpitHost, cockpitSeatOrder, createCockpitRig, findCockpitSeat, resolveSeatPose, type CockpitHost, type CockpitRig, type CockpitRigOptions, type CockpitSeat, type SeatPose } from './cockpitRig';
 export {
   CHASE_AUTO_SECONDS,

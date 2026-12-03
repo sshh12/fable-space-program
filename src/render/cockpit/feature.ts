@@ -302,8 +302,9 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
    */
   const pick = (frame: FrameContext): { gm: GpuModel; vessel: VesselSnapshot; part: PartSnapshot } | null => {
     const s = frame.snapshot;
-    const active: string | null = s.activeVesselId;
-    const order = [frame.camera.insideVesselId, active, ...s.vessels.map((v) => v.id)];
+    // (After the vessel the camera is inside: the vessel the view follows, `followedVesselId`: the craft the viewer sits in, or the one it watches.)
+    const followed: string | null = s.followedVesselId;
+    const order = [frame.camera.insideVesselId, followed, ...s.vessels.map((v) => v.id)];
     for (const id of order) {
       if (!id) continue;
       const vessel = s.vessels.find((v) => v.id === id);

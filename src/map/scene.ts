@@ -702,8 +702,10 @@ export class SceneBuilder {
       this.addSphereOutline(scene, `ghost:${g.id}`, 'ghostBody', proj.toView(g.pos), b.radius, COLORS.ghost, FAINT_LINE_WIDTH_PX);
     }
     for (const v of snapshot.vessels) {
+      // (The craft the viewer sits in is drawn from the snapshot's patches. A vessel that is only followed has none
+      // there: its own orbit is drawn here, a piece of debris included, which is otherwise drawn only when asked for.)
       if (v.id === snapshot.activeVesselId) continue;
-      if (!v.controllable && !options.debrisOrbits && v.id !== options.highlightVesselId) continue;
+      if (!v.controllable && !options.debrisOrbits && v.id !== options.highlightVesselId && v.id !== snapshot.followedVesselId) continue;
       this.addVesselOrbit(scene, v, bodies, snapshot.ut);
     }
     for (const t of snapshot.surfaceTargets) {
@@ -848,7 +850,7 @@ export class SceneBuilder {
       // Debris are dots: only vessels drawn as arrowheads need their heading on screen.
       const speed = v.controllable ? v3.len(v.v) : 0;
       const heading = speed > 0 ? this.axisScreen(scene, view, v3.scale(v.v, 1 / speed)) : NO_HEADING;
-      const item: VesselItem = { id: v.id, x: 0, y: 0, front: false, hidden: 1, view, vesselId: v.id, bodyId: v.bodyId, name: v.name, active: v.id === snapshot.activeVesselId, debris: !v.controllable, dirX: heading.extent > 0 ? heading.dx : 0, dirY: heading.extent > 0 ? heading.dy : 0 };
+      const item: VesselItem = { id: v.id, x: 0, y: 0, front: false, hidden: 1, view, vesselId: v.id, bodyId: v.bodyId, name: v.name, active: v.id === snapshot.followedVesselId, debris: !v.controllable, dirX: heading.extent > 0 ? heading.dx : 0, dirY: heading.extent > 0 ? heading.dy : 0 };
       this.place(scene, item);
       scene.vessels.push(item);
     }

@@ -18,7 +18,7 @@ import type { SimSnapshot } from '@/core/contracts/sim';
 import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { activeVesselOf } from '@/core/access/snapshotAccess';
+import { followedVesselOf } from '@/core/access/snapshotAccess';
 import { approach, fallbackBodyId, lookRotation, smoothBlend, vesselComRoot, type FlightCameraRig } from './cameraMath';
 
 export const MAP_MIN_DISTANCE = 1e5;
@@ -71,7 +71,8 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
     if (f.kind === 'vessel') return 2e6;
     const body = defs.bodies[f.id];
     const R = body?.radius ?? 1e6;
-    const v = activeVesselOf(s);
+    // (The vessel the view follows; its apoapsis is a read-out of the seated viewer's craft and 0 for one that is only watched, whose altitude then frames it.)
+    const v = followedVesselOf(s);
     let reach = 1.6 * R;
     if (v && v.bodyId === f.id) {
       const ap = s.readouts.apoapsisAltitude;

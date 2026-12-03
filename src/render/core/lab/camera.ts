@@ -116,7 +116,8 @@ export class LabCamera {
       return b;
     };
     const vessel = (id: string): SimSnapshot['vessels'][number] => {
-      const v = snapshot.vessels.find((x) => x.id === (id === 'active' ? snapshot.activeVesselId : id));
+      // (The target 'active' is the vessel the view follows, `followedVesselId`: the craft the lab's session sits in, or the one it watches.)
+      const v = snapshot.vessels.find((x) => x.id === (id === 'active' ? snapshot.followedVesselId : id));
       if (!v) throw new Error(`lab camera: unknown vessel "${id}"`);
       return v;
     };
@@ -180,7 +181,7 @@ export class LabCamera {
       positionRoot = v3.addScaled(target, dirOut, s.distance);
       qViewToRoot = lookRotation(v3.neg(dirOut), up);
     }
-    const insideVesselId = this.settings.kind === 'interior' ? (focusVesselId ?? snapshot.activeVesselId) : null;
+    const insideVesselId = this.settings.kind === 'interior' ? (focusVesselId ?? snapshot.followedVesselId) : null;
     return {
       mode: this.settings.kind === 'interior' ? 'cockpit' : this.settings.kind === 'map' ? 'map' : 'chase',
       kind: this.settings.kind,
@@ -245,7 +246,7 @@ export function labCameraFromQuery(params: URLSearchParams, snapshot: SimSnapsho
   } else if (params.has('vessel')) {
     spec = { type: 'vessel', vesselId: params.get('vessel')!, offset: tuple(params.get('offset'), [0, -30, 10]), lookAt: tuple(params.get('look'), [0, 0, 0]) };
   } else {
-    const active = snapshot.vessels.find((v) => v.id === snapshot.activeVesselId);
+    const active = snapshot.vessels.find((v) => v.id === snapshot.followedVesselId);
     const o = tuple(params.get('orbit'), [30, 15, 3 * (active?.boundingRadius ?? 20)]);
     let target: Extract<LabCameraSpec, { type: 'orbit' }>['target'] = { vesselId: 'active' };
     const t = params.get('target');

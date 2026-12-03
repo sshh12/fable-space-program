@@ -53,7 +53,7 @@ const stackAt = (id: string, x: number): VesselSnapshot => {
   return vesselAt(id, x, parts, craftId);
 };
 
-const snapshotOf = (vessels: VesselSnapshot[], events: SimEvent[] = []): SimSnapshot => ({ ...base, vessels, events, activeVesselId: vessels[0]!.id });
+const snapshotOf = (vessels: VesselSnapshot[], events: SimEvent[] = []): SimSnapshot => ({ ...base, vessels, events, activeVesselId: vessels[0]!.id, followedVesselId: vessels[0]!.id });
 
 /** What the director reads of a frame: the snapshot, the eye at the ROOT origin and the vessels where the snapshot has them. */
 const frameOf = (snapshot: SimSnapshot): FrameContext =>

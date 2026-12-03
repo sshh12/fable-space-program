@@ -85,10 +85,10 @@ export function probeGroundSphere(referenceRadius: number, distance: number, gro
   return { radius: referenceRadius - lower, height: hd + lower };
 }
 
-/** The probe scene for this frame: the active vessel (or the camera when there is none) and the frame's first bodies. */
+/** The probe scene for this frame: the vessel the view follows (or the camera when there is none) and the frame's first bodies. */
 export function probeSceneOf(frame: FrameContext, defs: DefLibrary): ProbeScene {
   const s = frame.snapshot;
-  const vessel = s.vessels.find((v) => v.id === s.activeVesselId);
+  const vessel = s.vessels.find((v) => v.id === s.followedVesselId);
   const positionRoot = vessel ? vessel.rRoot : frame.camera.positionRoot;
   const relCam = v3.sub(positionRoot, frame.camera.positionRoot);
   const shine = planetshineWeights(positionRoot, frame.camera.positionRoot, s, defs);

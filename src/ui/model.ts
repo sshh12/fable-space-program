@@ -5,7 +5,7 @@
 import type { SasMode } from '@/core/contracts/controls';
 import type { DefLibrary, ParachuteEnvelope } from '@/core/contracts/defs';
 import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
-import { activeVesselOf, craftIdOf, craftOf, craftsOf, targetNameOf } from '@/core/access/snapshotAccess';
+import { activeVesselOf, craftIdOf, craftOf, craftsOf, followedVesselOf, targetNameOf } from '@/core/access/snapshotAccess';
 import {
   formatAltitude,
   formatApsis,
@@ -626,7 +626,9 @@ export interface ResourceGroupView {
  * a vehicle whose file lists two groups the other way round than its parts carry them to the file's order.
  */
 export function describeResources(s: SimSnapshot, defs: DefLibrary): ResourceGroupView[] {
-  const v = activeVesselOf(s);
+  // (What a vessel carries is stated vessel by vessel: the panel is of the vessel the view follows, `followedVesselId`,
+  // the craft the viewer sits in or the one it watches. The read-outs beside it are the seated viewer's, neutral without a seat.)
+  const v = followedVesselOf(s);
   if (!v) return [];
   const crafts = craftsOf(v);
   const several = crafts.length > 1;

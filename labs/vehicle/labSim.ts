@@ -405,7 +405,7 @@ export class VehicleLabSim implements LocalSession {
     });
     const events = drain ? this.pendingEvents.map((e) => ({ ...e, ut: snap.ut })) : [];
     if (drain) this.pendingEvents = [];
-    return { ...snap, vessels, activeVesselId: this.mainId, events: [...snap.events, ...events] };
+    return { ...snap, vessels, activeVesselId: this.mainId, followedVesselId: this.mainId, events: [...snap.events, ...events] };
   }
 
   // -------------------------------------------------------------------------------------------- Sim

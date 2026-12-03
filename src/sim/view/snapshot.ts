@@ -20,7 +20,7 @@ import { comStateOf, type BodyFrames } from '../island/frames';
 import { computeLandingTargetReadout, groundTrackDirection } from '../nav/landingTarget';
 import { launchWindowReadout } from '../nav/launchWindow';
 import { computeNavball } from '../nav/navball';
-import { bodyTargetReadout, computeOrbitalReadouts } from '../nav/readouts';
+import { computeOrbitalReadouts } from '../nav/readouts';
 import { makeOrbit, propagate, type Orbit } from '../orbit/kepler';
 import { G_DOSE_LIMIT, helmCraft, nextLiveStage, shownRadarAltitude, stagingInfo, surfaceSituation, toVesselSnapshot, vesselReadouts, type Vessel } from '../vessel';
 import type { RenderRoot } from './frame';
@@ -341,10 +341,11 @@ export interface SnapshotSource {
   focus: ViewVessel;
   focusPresent: boolean;
   /**
-   * False: the viewer sits in NO vessel (a pilot who left its seat and has taken no other: "between ships").
-   * The snapshot then names no active vessel (`activeVesselId` null) and its singleton blocks are the neutral
-   * ones (`neutralFlightBlocks`); `focus` is still the vessel the frame follows (the one that was left).
-   * Absent = true.
+   * False: the viewer sits in NO vessel: a pilot who left its seat and has taken no other ("between ships"), a
+   * session that follows a piece nobody can be seated in. The snapshot then names no active vessel
+   * (`activeVesselId` null) and its singleton blocks are the neutral ones (`neutralFlightBlocks`); `focus` is
+   * still the vessel the frame follows, and `followedVesselId` names it.
+   * Absent = true. A focus that is gone (`focusPresent` false) is never sat in, whatever this says.
    */
   seated?: boolean;
   /** Kept in view of a focus vessel that was destroyed with nothing left to take over. */
@@ -458,14 +459,13 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
   let nextStage = 0;
   let lockout = false;
   let complete = true;
-  const seated = s.seated !== false;
+  // The viewer is SEATED in the focus vessel only while the host says so and the vessel is there: nobody sits in a
+  // craft that was left, in a piece nobody can be seated in, or in what is left in view of a vessel that is gone.
+  const seated = s.seated !== false && s.focusPresent;
   const neutral = seated ? null : neutralFlightBlocks();
   if (neutral !== null) {
     // Nobody sits in the vessel the frame follows: no read-out, stage or lever of it is the viewer's (the navball needs a state to be one, and has that vessel's).
     readouts = neutral.readouts;
-    navball = computeNavball({ mode: planning.navballMode, q: a.vessel.q, r: a.r, v: a.v, qFixedToInertial: env.qFixedToInertial, spin: env.spin });
-  } else if (!s.focusPresent) {
-    readouts = emptyReadouts(planning.targetBodyId === null ? null : bodyTargetReadout(system, a.bodyId, a.r, a.v, simUt, planning.targetBodyId, null, null));
     navball = computeNavball({ mode: planning.navballMode, q: a.vessel.q, r: a.r, v: a.v, qFixedToInertial: env.qFixedToInertial, spin: env.spin });
   } else {
     const v = a.vessel;
@@ -504,6 +504,10 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
     starId: system.starId,
     vessels,
     activeVesselId: neutral === null ? a.vessel.id : neutral.activeVesselId,
+    // What the view follows is the focus: the craft the viewer sits in, the craft that was left, the piece that is
+    // followed, the wreck that is kept. (Between the step in which the focus is lost and the control tick that puts
+    // its wreck or a survivor in view, the id names no vessel of `vessels`: the events of its end still name it.)
+    followedVesselId: a.vessel.id,
     appliedControls: neutral === null ? cloneControls(a.vessel.appliedControls) : neutral.appliedControls,
     navball,
     readouts,

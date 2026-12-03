@@ -18,7 +18,7 @@
 import type { AudioFrame } from '@/core/contracts/audio';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { ModuleState, PartSnapshot, SimEvent, SimEventType, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
-import { activeVesselOf, eventPartOf, partKeyOf } from '@/core/access/snapshotAccess';
+import { eventPartOf, followedVesselOf, partKeyOf } from '@/core/access/snapshotAccess';
 import { Prng } from '@/core/math/hash';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
@@ -252,7 +252,10 @@ export class SoundModel {
     const snap = frame.snapshot;
     const problems: string[] = [];
     const continuous = continuousAudible(frame.warpFactor, this.config.mix.warp.threshold) ? 1 : 0;
-    const active = activeVesselOf(snap);
+    // The flight world is placed about the vessel the view FOLLOWS (`SimSnapshot.followedVesselId`, as the listener is:
+    // src/camera/listener.ts): the craft the viewer sits in, and also one that is only watched (a craft that was left,
+    // a piece of debris).
+    const active = followedVesselOf(snap);
     if (!active) return this.withoutVessel(frame, continuous, problems);
     const geom = this.listenerGeometry(frame, active, problems);
     const eventsAllowed = !snap.warp.onRails && !frame.paused;
@@ -290,8 +293,8 @@ export class SoundModel {
   }
 
   /**
-   * No vessel to be heard from (the menu, a spectator, between ships; `activeVesselId` names none): every
-   * source of the flight world is placed about the active vessel, so without one the flight world is silent.
+   * No vessel to be heard from (the menu, a spectator with nothing in view; `followedVesselId` names none): every
+   * source of the flight world is placed about the vessel the view follows, so without one the flight world is silent.
    * What the player does still clicks, and the alarm reads the readouts as they are (the neutral blocks).
    */
   private withoutVessel(frame: AudioFrame, continuous: number, problems: string[]): ModelOutput {
@@ -690,7 +693,11 @@ export class SoundModel {
     const v = geom.active;
     const water = v.situation === 'splashed' || v.contact.waterSubmersion > 0;
     const bed = water ? a.beds.water : a.beds.land;
-    const share = water ? 1 : surfaceFactor(snap.readouts.altitudeRadar, a.surfaceAltitude[0], a.surfaceAltitude[1]);
+    // (The radar altitude is a read-out of the craft the viewer is SEATED in. A vessel that is only followed states
+    // none: its height above its body's reference radius stands in, as it does for the camera's terrain observers.)
+    const body = this.defs.bodies[v.bodyId];
+    const height = v.id === snap.activeVesselId ? snap.readouts.altitudeRadar : body ? Math.max(0, v3.len(v.r) - body.radius) : Infinity;
+    const share = water ? 1 : surfaceFactor(height, a.surfaceAltitude[0], a.surfaceAltitude[1]);
     const level = pressureGain(geom.pressure, prop) * share * (geom.interior ? dbToGain(a.hullGainDb) : 1);
     const gains: Record<string, number> = {};
     for (const id of this.ambienceAssets) gains[id] = 0;
