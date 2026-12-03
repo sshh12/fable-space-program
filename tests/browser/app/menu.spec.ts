@@ -112,15 +112,22 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   await heroSettled(page);
   await shoot(page, 'deploy-briefing');
   expect(atPad.context).toBe('menu');
+  // From here every frame's main-thread breakdown is kept: the transit may not stall (ARCHITECTURE 23), and a
+  // frame that does is named below by what it was made of.
+  await page.evaluate(() => window.__app!.resetCpu());
   await page.keyboard.press('Enter');
   await waitMain(page, 'transit', 30_000);
   expect((await hooks(page)).context, 'the transit has its own key table').toBe('transit');
   // The transit: about ten seconds, with a holding drift while a gate is open; then the flight's rigs have the view.
   await page.waitForFunction(() => ((window.__menu!.hooks() as { transit: { u: number } | null }).transit?.u ?? 1) > 0.35, undefined, { polling: 50, timeout: 60_000 });
-  await shoot(page, 'transit-mid');
   await waitMain(page, 'flight', 180_000);
   const flight = await hooks(page);
   const t = flight.lastTransit!;
+  const slowest = await page.evaluate(() => window.__app!.cpuSlowest().slice(0, 3));
+  for (const f of slowest) {
+    const parts = (o: Record<string, number>, min: number): string => Object.entries(o).filter(([, v]) => v >= min).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ');
+    console.log(`  slow frame ${f.frame}: ${f.total.toFixed(1)} ms on the main thread; stages ${parts(f.stages, 0.5)}; hooks ${parts(f.hooks, 0.5)}; ${f.note}`);
+  }
   const worst = Math.max(...t.frameMs);
   const over = t.steps.filter((s, i) => s > t.bounds[i]! * 1.05 + 0.5).length;
   console.log(`transit to ${t.site}/${t.pad}: ${t.steps.length} frames, the worst ${worst.toFixed(1)} ms, ${t.frameMs.filter((x) => x >= 33).length} of 33 ms or more; ${over} steps over the path's bound; exposure at the hand-over EV ${t.handOverEv.toFixed(2)} for a meter of ${t.handOverTarget.toFixed(2)}`);
@@ -158,21 +165,57 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   expect(await page.evaluate(() => window.__app!.hudVisible())).toBe(false);
   await shoot(page, 'after-leave-hub');
 
-  // My Ships lists the ship that was left; Enter resumes it: the view flies to it and the flight has it again.
-  h = await key(page, 'KeyE');
-  h = await key(page, 'KeyE', 'hub/ships');
-  await heroSettled(page);
-  await shoot(page, 'my-ships');
+  // The ship that was left is one of the account's ships.
   const ships = (await page.evaluate(() => window.__test!.stores!()))!.ships;
   console.log(`My Ships: ${ships.map((s) => `${s.name} (${s.vesselId}, ${s.situation}, ${s.sessionState})`).join('; ')}`);
   expect(ships.map((s) => s.vesselId)).toContain(flight.flown);
-  for (let i = 0; i < 6 && h.focus !== `ship-${flight.flown}`; i++) h = await key(page, 'ArrowDown');
-  expect(h.focus, 'the ship that was flown is in the list').toBe(`ship-${flight.flown}`);
+  await expectNoErrors(page, pageLog);
+});
+
+/** The keys from the title to a flight on a pad (the flow of the test above, without its pictures); the craft that is flown. */
+async function toThePad(page: Page): Promise<string> {
+  await key(page, 'Enter', 'hub/play');
+  await key(page, 'Enter', 'deploy/vehicle');
+  await key(page, 'Enter', 'deploy/pad');
+  await key(page, 'Enter', 'deploy/briefing');
+  await page.keyboard.press('Enter');
+  await waitMain(page, 'flight', 240_000);
+  await page.waitForFunction(() => !window.__app!.viewBlending(), undefined, { timeout: 20_000 });
+  const flown = (await hooks(page)).flown;
+  expect(flown).not.toBeNull();
+  return flown!;
+}
+
+/** Esc, "Leave the flight": back at the hub with the seat left. */
+async function leaveTheFlight(page: Page): Promise<void> {
+  let h = await key(page, 'Escape', 'flightMenu');
+  for (let i = 0; i < 8 && h.focus !== 'fm-leave'; i++) h = await key(page, 'ArrowDown');
+  expect(h.focus).toBe('fm-leave');
+  await page.keyboard.press('Enter');
+  await waitMain(page, 'hub', 60_000);
+  await heroSettled(page);
+}
+
+test('leave and resume a parked ship: My Ships lists the ship that was left on its pad, Enter resumes it, the view flies to it and the flight has it again', async ({ page, pageLog, request }) => {
+  const { query } = await menuQuery(request);
+  await openPage(page, `/?${query}`, { timeoutMs: BOOT_MS });
+  await assertDiscreteGpu(page);
+  const flown = await toThePad(page);
+  await leaveTheFlight(page);
+  let h = await key(page, 'KeyE');
+  h = await key(page, 'KeyE', 'hub/ships');
+  for (let i = 0; i < 6 && h.focus !== `ship-${flown}`; i++) h = await key(page, 'ArrowDown');
+  expect(h.focus, 'the ship that was flown is in the list').toBe(`ship-${flown}`);
+  await heroSettled(page);
+  await shoot(page, 'my-ships');
+  // The shell offers a resume only while its lobby's link is 'online' (src/shell/shell.ts `linkUp`); the page's
+  // lobby is the local universe, whose link is 'local' (request shell-menu-10).
+  expect((await page.locator('[data-testid="ship-detail"]').textContent()) ?? '', 'My Ships offers the resume on the local universe (request shell-menu-10)').not.toMatch(/cannot be reached/i);
   await page.keyboard.press('Enter');
   await waitMain(page, 'flight', 120_000).catch(async () => Promise.reject(new Error(`the resume did not reach the flight: ${JSON.stringify(await hooks(page))}`)));
-  const resumed = await state(page);
-  expect(resumed.activeVesselId, 'the pilot sits in the resumed ship').toBe(flight.flown);
-  await settle(page, 120);
+  expect((await state(page)).activeVesselId, 'the pilot sits in the resumed ship').toBe(flown);
+  expect(await page.evaluate(() => window.__app!.hudVisible())).toBe(true);
+  await settle(page, 240);
   await shoot(page, 'flight-resumed');
   await expectNoErrors(page, pageLog);
 });

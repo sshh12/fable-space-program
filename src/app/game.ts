@@ -234,6 +234,8 @@ export async function createGame(deps: GameDeps): Promise<Game> {
    */
   let menu = null as MenuHost | null;
   let shellTicking = false;
+  /** Whether the HUD was shown when the flight menu opened over the flight (it is hidden under the menu and comes back as it was); null while no flight menu is open. */
+  let hudUnderMenu: boolean | null = null;
   makeMenu();
   /** The graphics profile and the Settings screen's model (menu path; graphics.ts). */
   let graphics: AppGraphics | null = null;
@@ -290,6 +292,7 @@ export async function createGame(deps: GameDeps): Promise<Game> {
         views.setMode('chase', snapshot);
         chase.resetView();
         controller.setThrottle(0);
+        hudUnderMenu = null;
         hud.setVisible(settings.hud);
         hand = v && seconds > 0 ? { offset: v3.sub(from.positionRoot, vesselComRoot(v)), q: from.qViewToRoot, t: 0, seconds, arrived } : null;
         if (!hand) arrived();
@@ -299,6 +302,7 @@ export async function createGame(deps: GameDeps): Promise<Game> {
       },
       leaveFlight() {
         hand = null;
+        hudUnderMenu = null;
         pilot.stop();
         hud.setVisible(false);
       },
@@ -715,7 +719,17 @@ export async function createGame(deps: GameDeps): Promise<Game> {
       cameraRestSteps = 0;
     }
     timings.mark('views');
-    // The HUD belongs to the flight: while the menu has the view it is hidden and not updated.
+    // The HUD belongs to the flight: while the menu has the view it is hidden and not updated, and while the
+    // flight menu stands over the flight its panels make room (the flight itself stays in view and runs on).
+    if (menu && !menuCamera) {
+      if (menu.flightMenuOpen && hudUnderMenu === null) {
+        hudUnderMenu = hud.visible;
+        hud.setVisible(false);
+      } else if (!menu.flightMenuOpen && hudUnderMenu !== null) {
+        hud.setVisible(hudUnderMenu);
+        hudUnderMenu = null;
+      }
+    }
     if (!menuCamera) {
       hud.update(snapshot, view.camera, realDt);
       status.update({ paused, pilotPhase: pilot.engaged ? (pilot.pilot?.phase ?? null) : null, hudVisible: hud.visible });

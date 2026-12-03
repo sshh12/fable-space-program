@@ -166,6 +166,8 @@ export interface MenuHost {
   readonly owns: boolean;
   /** True once the opening move is over: the view has looked along the home pad's bearing and come round to the menu's framing. */
   readonly opened: boolean;
+  /** True while the flight menu stands over the live flight (the flight's own panels make room for it). */
+  readonly flightMenuOpen: boolean;
   /** The view at the present bearing is final (game.ts, under the boot): the opening move goes on. */
   viewSettled(): void;
   /** One frame while the menu or the transit has the view: the camera to render with; null in flight. */
@@ -713,6 +715,9 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     },
     get opened() {
       return opening.phase === 'done';
+    },
+    get flightMenuOpen() {
+      return shell.machine.state().main === 'flightMenu';
     },
     viewSettled() {
       if (opening.phase === 'warm') opening.phase = 'settle';
