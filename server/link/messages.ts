@@ -42,7 +42,13 @@ export type ToShard =
    * wire can make today, entered at the live tick and MARKED SEEDED (`../shard/seed.ts`). Answered by `answer`
    * with the same `id` and a `SeedAnswer`.
    */
-  | { t: 'seed'; id: number; seeds: Seed[] };
+  | { t: 'seed'; id: number; seeds: Seed[] }
+  /**
+   * MIGRATION BY VALUE between two hosts of the isolate (7.3; `ShardCore.migrate`): every island leaves the host
+   * that holds it as its bytes and goes on in a new one. Answered by `answer` with `{ moved: { islandId, tick,
+   * hash, bytes }[]; refused: string[] }` (nothing moves while an island is in contact or soft capture, or frozen).
+   */
+  | { t: 'migrate'; id: number };
 
 /** An orbit about a body as a scenario states one (`ScenarioStart` of kind `orbit`, without its kind). */
 export interface SeedOrbit {

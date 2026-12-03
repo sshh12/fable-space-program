@@ -275,7 +275,7 @@ const gameRole = {
     const accounts = new Accounts(db, write, { createPerAddressHour: settings.accountsPerAddressHour, recoverPerAddressHour: settings.recoverPerAddressHour, renameDays: settings.renameDays });
 
     const shard = new ShardHost({
-      init: { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS },
+      init: { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS, trailingBatchTicks: settings.trailingBatchTicks },
       flushMs: settings.linkFlushMs,
       heapLimitMb: Number(ctx.env.ISOLATE_HEAP_MB ?? 1024),
       onMessage: (m) => fromShard(m),
@@ -384,6 +384,20 @@ const gameRole = {
           resolve(data as SeedAnswer);
         });
         shard.send({ t: 'seed', id, seeds }, true);
+      });
+    /** MIGRATION BY VALUE between two hosts of the isolate (`ShardCore.migrate`), answered like a question. */
+    const migrateIslands = (): Promise<unknown> =>
+      new Promise((resolve, reject) => {
+        const id = nextAsk++;
+        const timer = setTimeout(() => {
+          asks.delete(id);
+          reject(new Error('the shard did not answer in 30 s'));
+        }, 30_000);
+        asks.set(id, (data) => {
+          clearTimeout(timer);
+          resolve(data);
+        });
+        shard.send({ t: 'migrate', id }, true);
       });
 
     // THE ONE PUBLISHER AND THE API'S PUBLIC ROUTES (13.1, 16.1): in `game` the directory that builds a document
@@ -638,6 +652,19 @@ const gameRole = {
           try {
             const answer = await seed(body.seeds as Seed[]);
             log.warn('seeded', { asked: body.seeds.length, made: answer.made.filter((m) => m.ok).length, tick: answer.tick });
+            return send(res, 200, answer);
+          } catch (e) {
+            return send(res, 504, { error: (e as Error).message });
+          }
+        }
+        if (p === '/ops/migrate' && req.method === 'POST') {
+          // EVERY ISLAND TO A NEW HOST OF THE ISOLATE, BY VALUE (7.3): the move a rehearsal asks for by hand until the
+          // directory seam's real worker decides it. Refused unless the operator switch is on.
+          if (!settings.operatorSwitch) return send(res, 403, { error: 'the operator switch is off' });
+          if (state !== 'active') return send(res, 503, { error: 'standby' });
+          try {
+            const answer = await migrateIslands();
+            log.warn('migrated', { answer });
             return send(res, 200, answer);
           } catch (e) {
             return send(res, 504, { error: (e as Error).message });

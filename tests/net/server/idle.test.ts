@@ -93,11 +93,14 @@ describe('the idle state at the warm level: combined shape, host stack', () => {
     // EVERYBODY LEAVES. Nothing flies, nobody is connected, and when no vessel is on a clock any more the interval runs.
     await leave(one);
     await leave(two);
+    let last0: Ops = busy;
     // THE FIXTURES OF THE EXPIRY PART, seeded when the last socket has closed (no session is open from here on, so
     // nothing sweeps until a document is asked for): a ship and a three-craft assembly of nobody's, by value on an
     // orbit of the launch body, and a piece of debris.
     let seeded: { vesselId: string; craftIds: string[]; kind: string }[] = [];
     if (EXPIRY) {
+      // (The universe sweeps after an island's step: the craft the pilots gave up are first off their pads.)
+      await until('no island and no session', async () => ((last0 = await ops()), (last0.islands ?? []).length === 0 && last0.shard!.sessions === 0), 180_000, 1_000);
       expect(first.rules?.id, 'IDLE_EXPIRY=1 needs the staging rules (--rules=staging): their retention ends inside a spell').toBe('staging');
       expect(SPELL_S, 'the spell must outlast what is nobody\'s (120 s on the staging rules)').toBeGreaterThanOrEqual(130);
       const at = (nu: number): { bodyId: string; periapsisAltitude: number; apoapsisAltitude: number; inclinationDeg: number; lanDeg: number; argPeDeg: number; trueAnomalyDeg: number } => ({ bodyId: site.bodyId, periapsisAltitude: 400_000, apoapsisAltitude: 400_000, inclinationDeg: 20, lanDeg: 0, argPeDeg: 0, trueAnomalyDeg: nu });

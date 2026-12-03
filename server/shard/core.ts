@@ -35,7 +35,7 @@ import { dirFromLatLon } from '@/sim/frames/bodyFrames';
 import { ISLAND_CODEC_VERSION, type IslandCommand } from '@/sim/island';
 import { BodyFrames } from '@/sim/island/frames';
 import { placeStart, warmStartSurface } from '@/sim/island/start';
-import type { Vessel } from '@/sim/vessel';
+import { cloneVessel, type Vessel } from '@/sim/vessel';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { CODEC_VERSION } from '@/sim/vessel/codec';
 import { restoreHost, UniverseHost, type SeatInput } from '@/universe/host';
@@ -48,6 +48,7 @@ import { restoreUniverse, Universe } from '@/universe/universe';
 import type { SessionInput, StoreBatch } from '../db/store';
 import type { CensusAnswer, FromShard, IslandLine, LiveAnswer, LobbyFacts, ShardMetrics, StatusAnswer, ToShard } from '../link/messages';
 import { homeGround, ShardGround, type PadGround } from './ground';
+import { LaneExecutor } from './lanes';
 import { seedVessels } from './seed';
 
 export interface ShardSettings {
@@ -67,6 +68,8 @@ export interface ShardSettings {
   idleReleaseS: number;
   /** How long before the directory's earliest timer a resting shard has its ground back, s (6.2: "ready 60 s before it"). */
   readyAheadS: number;
+  /** The trailing lane's batch, ticks (`./lanes.ts`; it steps nothing in batches while `rules.time.lagCap` is 0, the default). */
+  trailingBatchTicks: number;
 }
 
 export interface ShardDeps {
@@ -189,6 +192,10 @@ export class ShardCore {
   private host!: UniverseHost;
   private feed!: HostMessages;
   private gate!: ToldGate<FromShard>;
+  private lanes!: LaneExecutor;
+  /** What every host of this isolate is made with (`migrate` makes a second). */
+  private hostOptions!: { terrain: TerrainProvider; recordOps: boolean; canonicalPose: typeof canonicalPoseOp; checkpoints: CheckpointCadence; materialise: (rec: VesselRec) => Vessel | null };
+  private migrations = 0;
   private frames!: BodyFrames;
   private ground!: ShardGround;
   private readonly padGrounds = new Map<string, PadGround[]>();
@@ -401,6 +408,7 @@ export class ShardCore {
     if (stored) this.storage.durableSeq = stored.seq;
     const deps = { defs, system: this.system, rules: this.rules, time: this.time, storage: this.storage, epochTick: this.deps.settings.epochTick };
     const options = { terrain: this.deps.terrain, recordOps: true, canonicalPose: canonicalPoseOp, checkpoints: this.deps.settings.cadence, materialise: (rec: VesselRec) => this.materialise(rec) };
+    this.hostOptions = options;
     // THE GROUND THE SIMULATION IS PROMISED (`./ground.ts`): which bodies are home is `BodyFrames`' statement of the
     // library, read here and decided nowhere in server/. Every home body is in before anything of the universe is made.
     this.frames = new BodyFrames(this.system, this.deps.terrain);
@@ -425,6 +433,7 @@ export class ShardCore {
       this.feed = new HostMessages(this.host);
     }
     this.gate = new ToldGate<FromShard>(this.u);
+    this.lanes = new LaneExecutor(this.u, this.host, this.deps.settings.trailingBatchTicks);
     if (this.host.restoredInexact.length > 0) this.deps.log('restore-inexact', { islands: this.host.restoredInexact });
     this.u.flush(true);
     this.lastHeartbeatUp = this.time.upMs();
@@ -697,6 +706,9 @@ export class ShardCore {
       case 'ask':
         this.say({ t: 'answer', id: m.id, data: m.what === 'islands' ? this.islandLines() : m.what === 'state' ? this.state() : this.document(m) });
         return;
+      case 'migrate':
+        this.say({ t: 'answer', id: m.id, data: this.migrate() });
+        return;
       case 'seed': {
         // THE SEEDING STEP (`./seed.ts`; the operator switch is the process's to check): refused while frozen.
         const answer = this.frozen ? { tick: Math.ceil(this.u.liveTick()), made: m.seeds.map(() => ({ ok: false as const, error: 'the universe is frozen' })) } : seedVessels({ defs: this.deps.defs, u: this.u, host: this.host, log: this.deps.log }, m.seeds);
@@ -755,6 +767,7 @@ export class ShardCore {
     const u = this.u;
     return {
       documents: { ...this.documents },
+      lanes: { ...this.lanes.counts, lagCap: u.rules.time.lagCap, trailingBatchTicks: this.deps.settings.trailingBatchTicks, migrations: this.migrations },
       sweepsInPass: this.sweeps.inPass,
       seeded: [...this.seeded],
       passive: u.passiveCount,
@@ -778,6 +791,51 @@ export class ShardCore {
       durableSeq: this.storage.durableSeq,
       terrainRefusals: this.host.terrainRefusals(),
     };
+  }
+
+  /**
+   * MIGRATION BY VALUE BETWEEN TWO HOSTS OF THIS ISOLATE (7.3; the lanes' row of the brief): every island leaves
+   * the host that holds it as its bytes in the island codec (`UniverseHost.emigrate`) and goes on in a NEW host
+   * over the same directory (`immigrate`: the same tick, the same hash, its queue with it, its checkpoint in the
+   * store the bytes that arrived); the vessels the directory holds outside islands are handed over as they stand.
+   * All or nothing: while any island has a pair in contact or soft capture nothing moves (the universe refuses
+   * such an island) and the islands that could not are named. Every session is sent its island whole next (its
+   * replica is of the host that let go). WHICH worker an island should be on, and when, is the directory seam's
+   * real worker's to decide: this is the move itself, behind the operator's hand until then.
+   */
+  private migrate(): { moved: { islandId: string; tick: number; hash: string; bytes: number }[]; refused: string[] } {
+    const first = this.host;
+    const refused = [...first.islands.values()].filter((h) => h.island.captures.length > 0 || h.island.members.some((m) => m.vessel.hold === null && m.vessel.contact.anyContact)).map((h) => h.id).sort();
+    if (this.frozen || refused.length > 0) return { moved: [], refused: this.frozen ? [...first.islands.keys()].sort() : refused };
+    first.settle();
+    const second = new UniverseHost({
+      universe: this.u,
+      ...this.hostOptions,
+      materialise: (rec: VesselRec) => {
+        const at = first.vesselOf(rec.id);
+        return at ? cloneVessel(at.vessel) : this.materialise(rec);
+      },
+    });
+    const moved: { islandId: string; tick: number; hash: string; bytes: number }[] = [];
+    for (const id of [...first.islands.keys()].sort()) {
+      const m = first.emigrate(id);
+      if (m === null) throw new Error(`shard: island "${id}" was refused its migration after it was found free to go`);
+      const h = second.immigrate(m);
+      moved.push({ islandId: id, tick: h.island.tick, hash: h.island.hash(), bytes: m.bytes.length });
+    }
+    first.dispose();
+    this.host = second;
+    this.feed = new HostMessages(second);
+    this.lanes = new LaneExecutor(this.u, second, this.deps.settings.trailingBatchTicks);
+    for (const s of this.sessions.values()) {
+      s.key = null;
+      s.frameTick = -1;
+      this.feed.resync(s.accountId);
+    }
+    second.settle();
+    this.migrations++;
+    this.deps.log('migrated', { islands: moved.length, bytes: moved.reduce((n, m) => n + m.bytes, 0) });
+    return { moved, refused: [] };
   }
 
   /**
@@ -978,7 +1036,8 @@ export class ShardCore {
     // (A resting shard steps nothing: no island, no session, no vessel on a clock and no timer within the lead.)
     if (!this.frozen && this.ground.awake) {
       const tStep = this.deps.now();
-      await this.host.runAwaited({ upMs: up });
+      // (The lanes' executor: every island to its clock while `lagCap` is 0; a freeze that was asked brings them there in any lane.)
+      await this.lanes.pass(up, this.freezeAsked !== null);
       // THE EXPIRY SWEEP WHILE A SESSION IS OPEN (6.2: it "is skipped while no session is open and no public document
       // is requested"): the universe runs it after an island's step, at a connect, a spawn and a census; a pilot in
       // the menu with nothing in the air is none of those, and what was past its date stood in My Ships until

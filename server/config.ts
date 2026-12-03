@@ -47,6 +47,8 @@ export interface ServerSettings {
   idleLevel: 'warm' | 'light';
   idleReleaseS: number;
   readyAheadS: number;
+  /** The trailing lane's batch, ticks (6.2; server/shard/lanes.ts): it comes into play only where the lobby's rules state a `lagCap` above 0, which no rule set of the library does. */
+  trailingBatchTicks: number;
   /** The operator's token for /ops and the metrics (absent: both answer 404). */
   opsToken: string | null;
   /** THE OPERATOR SWITCH (16.2, 28.7): bulk provisioning, the fault commands and a lifted admission cap. On for rehearsal environments and the local stack only. */
@@ -133,6 +135,7 @@ export function settingsFromEnv(env: Env): ServerSettings {
     idleLevel: idleLevelOf(env),
     idleReleaseS: numberOf(env, 'IDLE_RELEASE_S', 600),
     readyAheadS: numberOf(env, 'IDLE_READY_AHEAD_S', 60),
+    trailingBatchTicks: numberOf(env, 'TRAILING_BATCH_TICKS', 30),
     opsToken: env.OPS_TOKEN ?? null,
     operatorSwitch: env.OPERATOR_SWITCH === 'on',
     accountsPerAddressHour: numberOf(env, 'ACCOUNTS_PER_ADDRESS_HOUR', 5),

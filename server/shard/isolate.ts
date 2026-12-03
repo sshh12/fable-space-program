@@ -33,6 +33,7 @@ export interface IsolateInit {
   idleHeartbeatS: number;
   idleReleaseS: number;
   readyAheadS: number;
+  trailingBatchTicks: number;
 }
 
 export async function runIsolate(): Promise<void> {
@@ -61,7 +62,7 @@ export async function runIsolate(): Promise<void> {
     const core = new ShardCore({
       defs,
       terrain,
-      settings: { rulesName, rulesDoc, epochTick: init.epochTick, cadence: init.cadence, idleHeartbeatS: init.idleHeartbeatS, idleReleaseS: init.idleReleaseS, readyAheadS: init.readyAheadS },
+      settings: { rulesName, rulesDoc, epochTick: init.epochTick, cadence: init.cadence, idleHeartbeatS: init.idleHeartbeatS, idleReleaseS: init.idleReleaseS, readyAheadS: init.readyAheadS, trailingBatchTicks: init.trailingBatchTicks },
       now: () => performance.now(),
       wall: () => Date.now(),
       send: (messages) => link.send(messages),

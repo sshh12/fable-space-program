@@ -21,6 +21,8 @@ import { ShardCore } from '../../../server/shard/core';
 import { flatTerrain, loadLibrary } from '../session/fixtures';
 
 const EPOCH = 112_588_900_000;
+/** The stick of the fate case's flight, of 127: enough to come down clear of the pad's pieces. */
+const PITCH_OVER = 30;
 
 interface Rig {
   core: ShardCore;
@@ -81,7 +83,7 @@ async function rig(stored: StoredUniverse | null, startAtMs = 0, storedInputs: M
   const core = new ShardCore({
     defs,
     terrain: o.terrain ?? flatTerrain(defs),
-    settings: { rulesName: o.rules ?? 'local', rulesDoc: null, epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60 },
+    settings: { rulesName: o.rules ?? 'local', rulesDoc: null, epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, trailingBatchTicks: 30 },
     now: () => now,
     wall: () => 1_900_000_000_000 + now,
     log: (event, fields) => void logged.push({ event, ...fields }),
@@ -399,9 +401,12 @@ describe('the shard core', () => {
       a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
       await a.run(0.5);
       expect(a.last('seat')!.result).toMatchObject({ ok: true });
-      // Full throttle and the first stage, fourteen seconds up, the throttle closed: the craft comes down and is destroyed.
+      // Full throttle and the first stage, fourteen seconds up WITH THE STICK HELD OVER, the throttle closed: the craft
+      // comes down AWAY FROM ITS PAD and is destroyed. (Request server-persistence-6: since the island resolves
+      // contact between vessels, a stack that falls straight back strikes the clamps it left on the pad, and
+      // nothing is left there; what the case needs is something left with a fate ahead.)
       const t0 = await a.liveTick();
-      const levers = (seq: number, applyTick: number, throttle: number) => ({ seq, applyTick, sasHold: null, throttle, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 });
+      const levers = (seq: number, applyTick: number, throttle: number) => ({ seq, applyTick, sasHold: null, throttle, pitch: throttle > 0 ? PITCH_OVER : 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 });
       a.client(1, { type: 'input', samples: [levers(1, t0 + 12, 255)] }, { type: 'command', cmdId: 7, tick: t0 + 12, command: { kind: 'stage' } });
       await a.run(14);
       a.client(1, { type: 'input', samples: [levers(2, (await a.liveTick()) + 12, 0)] });

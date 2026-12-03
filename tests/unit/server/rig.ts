@@ -28,6 +28,8 @@ export interface RigOptions {
   /** The monotonic clock at the start, ms, and how far the wall clock is ahead of `RIG_WALL0 + now`, ms. */
   startAtMs?: number;
   wallSkewMs?: number;
+  /** The trailing lane's batch, ticks (`ShardSettings.trailingBatchTicks`; 30 unless given). */
+  trailingBatchTicks?: number;
   storedInputs?: Map<string, SessionInput>;
 }
 
@@ -90,7 +92,7 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
   const core = new ShardCore({
     defs,
     terrain: o.terrain ?? flatTerrain(defs),
-    settings: { rulesName: o.rules ?? 'local', rulesDoc: o.rulesDoc ?? null, epochTick: RIG_EPOCH, cadence: o.cadence ?? DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60 },
+    settings: { rulesName: o.rules ?? 'local', rulesDoc: o.rulesDoc ?? null, epochTick: RIG_EPOCH, cadence: o.cadence ?? DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, trailingBatchTicks: o.trailingBatchTicks ?? 30 },
     now: () => now,
     wall: () => RIG_WALL0 + now + skew,
     log: (event, fields) => void logged.push({ event, ...fields }),
