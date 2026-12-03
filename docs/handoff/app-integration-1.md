@@ -6,6 +6,38 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 16:05 UTC, BUILDER 2, RUNNING STATE (written before each batch; the builder's last line supersedes it).
+  NOT MET, FIRST:
+  - THE COLD START ON THE PRODUCTION BUILD IS NOT MEASURED BY THIS BUILDER YET: the page's side is built and
+    unit-tested (section 5a); the run needs the GPU and the stack slots free together and has been stopped twice
+    for the other one (the lead's word: never hold one while waiting for the other).
+  - "THE PAGE NEVER STALLS" from the title to control on the pad: NOT MET, by three things (run m2, 2560 x 1440):
+    the first craft in the scene (a frame of 8.6 to 10.4 s with no script in it: four shader modules compiled at
+    their first use; the app's warm-up in the boot is built, 72bdde76, UNFLOWN), the title's key (238 to 269 ms:
+    the app's own analysis in the shell's handler; made ahead a piece a frame, b3cad5cf, UNFLOWN), and the seat
+    (display intervals of 83 to 122 ms: 93 to 108 ms of the spawn's continuation and 28 ms of `sim`: the
+    session's round 4, request app-integration-17).
+  - THE FRAME-INTERVAL LINE in the mission: not held in 4 phases of 78 through the menu (7 of 80 by URL); the
+    main thread's p99 over 6 ms in 70 of 78 (section 5c). None of it is the app's own stages.
+  - CALIBRATION: NOT BUILT (the host, the first Play's probe, Ultra from a clean profile, the ballast flag).
+  - tests/browser/app: M4 (by mouse through Practice with every server refused) is written and UNFLOWN; the
+    gate's block pages on the two-chunk build were not re-flown; the v2 budget columns (menu and turntable,
+    transit, map) are not measured as columns.
+  WHAT IS:
+  - THE MISSION THROUGH THE MENU IS FLOWN (run m2, section 5c): 17 of 17 milestones to the splashdown,
+    cheatCounter 0, no error, the lift-off at the scenario's own instant; GPU p99 at most 7.51 ms; the audio buses
+    asserted at eight moments; 78 pictures, every milestone in the chase, map and cockpit views, all looked at.
+  - The app on the session's round 3, whole: the empty universe, the mission on the spawn, the slices with
+    `vehicleFacts`, the turntable's display craft (run a2: M1, M3 and the direct path 3 of 3 green).
+  - The tile source from the endpoint document, the file-set bridge, the shell before the session (the title
+    on the page from the program, the definitions and the type): built; green on the dev server, where the page
+    reads plain tiles.
+  - The URL flight's 40 pictures looked at and its long frames named (sections 5b.1, 5b.2).
+  THE SUCCESSOR'S FIRST THREE (if this is the last line): (1) M1 once (`-g "by keyboard"`): does the boot's
+  warm-up reach the four shader modules (the spec names every module and pipeline made at the first turntable),
+  and is the title's key short; (2) the cold start (section 5, the command with the GPU slot first); (3) the
+  calibration's host (section 6, item 5).
+
 - 2026-12-03 14:00 UTC, builder 1, THE LAST LINE OF THIS BUILDER (it supersedes the stop line below where they
   differ). THE SESSION'S ROUND 3 IS IN AND THE APP IS ON IT (820e9402; run b6, pages of 820e9402, 4 of 4 green:
   M1, M2, M3 and the direct path's "boots on the pad"):
@@ -388,6 +420,71 @@ out/screens/mission. The spec's own verdict is FAILED on its soft lines (82 of t
 The stages that are the app's own (input, views, hud, audio, shell) are under 1 ms at p99 in every phase
 (`hud` 0.3 to 0.7): NO LONG FRAME OF THE URL FLIGHT IS THE APP'S. The main thread's p99 per phase is `render`
 (of which the terrain's hooks 2.2 to 8.1 ms, 15.6 in the terminal descent) and `sim` (1.2 to 3.5; 7.2 at warp 4).
+
+## 5c. THE BROWSER MISSION THROUGH THE MENU (builder 2; run m2, 2026-12-03, pages of c85a3067; alone in the GPU slot; 46.4 min)
+
+`MISSION_VIA=menu node tools/dev/heavy.mjs --class=gpu -- npx playwright test --project=mission`
+(`/?menu=1&pilot=1&scale=1&governor=off`, 2560 x 1440, Chrome 158, the harness clock 59.99 and 60.00 Hz).
+Log: out/scratch/app-integration-1/logs/m2-mission-menu.log; out/mission/browser-mission-menu.json; 78 pictures
+in out/screens/mission-menu. The spec's verdict is FAILED on its soft lines (77: the frame lines below and the
+menu's legs); the flight is whole.
+
+- THE START, BY KEYBOARD: the title, Enter (the hub), Enter ("Choose a craft": the display craft on LC-1),
+  Enter ("Choose a pad"), Enter (the briefing), Enter (the launch), the transit, the hand-over on ka-lae/lc-1
+  (the home pad). The universe is empty before the launch (asserted), the launched craft has no milestone yet
+  and the scripted pilot has it from the hand-over. THE LIFT-OFF IS AT THE SCENARIO'S OWN INSTANT: UT
+  938241418.87, the same in the URL flight (the universe's instant + 600.03 s: the pilot waits for the plane
+  crossing; the seat came less than a minute after the instant). From the ascent on the flight is its own:
+  EARTH_ORBIT +0.03 s against the URL flight, MOON_SOI_ENTER -66.8 s, LUNAR_TOUCHDOWN -107.4 s, SPLASHDOWN -6.9 s.
+- MILESTONES: 17 of 17 in order. Orbit 181.0 x 257.8 km; touchdown 0.82 m from the target at 1.00 m/s, tilt
+  0.36 deg, 4 of 4 legs, data level 12 of 12, 911 s on the surface; entry 122.0 km at 11.010 km/s, peak 5.88 g,
+  ablator left 58.0 %; splashdown on water 1,172 km from the centre of the Central Pacific zone at 7.82 m/s,
+  upright. RULES: cheatCounter 0 at every milestone and at the end; mission not failed, crew alive; 0
+  incomplete terrain queries; `window.__test.errors` empty for the whole flight; `snapshot.scenario` is
+  `{ id: 'local-universe', startKind: 'none', stagesAlreadyFired: 0 }` throughout.
+- GPU p99 per phase: at most 7.51 ms (vertical), against 11: HELD IN EVERY PHASE.
+- THE FRAME-INTERVAL LINE: the median is 16.70 ms in every phase; NOT HELD IN 4 PHASES OF 78: vertical at warp
+  4 (12 of 316 frames of 33 ms, 3.80 % dropped: the frame function's slowest 32.0 ms, `render` 26.8 with
+  `vehicle.prepare` 9.4 and `terrain.prepare` 6.4, `sim` 4.3), ignition (1 of 181), tli:align (1: 66.7 ms),
+  lunarAscent (1 of 6,229: 33.3 ms). THE MOON'S ARRIVAL HOLDS IT in this flight (the longest interval 17.5 ms:
+  the URL flight's 617 ms of `sky.prepare` did not come; request app-integration-20 stays open: what differs
+  is that this flight had opened the map and the cockpit at every stop before).
+- THE MAIN THREAD: p99 over 6 ms in 70 phases of 78; medians 3.1 to 13.6 ms. The worst: vertical 13.59 / 20.55
+  (terrain 8.7, core 3.6, sim 5.0), terminal 6.63 / 19.89 (the terrain's hooks 17.2), pitch programme 8.68 /
+  14.64, M-1 separation 6.98 / 14.40, touchdown from the cockpit 7.53 / 13.30, approach 6.43 / 12.52.
+- EVERY FRAME OF 50 ms OR MORE OF THE FLIGHT, BY WHAT RAN IN IT (Chrome's long animation frames, outside the
+  spec's own picture stops): ONE. tli:align, 68 ms at 8.7 min: 6 ms of script (the game loop's frame), 62 ms
+  in no script: the browser's own work (a compile at a first use, or a collection). The same phase had the URL
+  flight's 83.3 ms.
+- THE MENU'S LEGS (the display's intervals of 33 ms or more, each leg ending before its picture): title to
+  "Choose a craft" 6 (83.3, 100.0, 250.0 ms at the title's key: 238 ms in the shell's key handler, the app's
+  analysis; then 8,550.7 ms when the craft first stands in the scene: shader modules 157 at the title and at
+  the hub, 161 with the craft in view, model textures 69 throughout); "Choose a craft" to "Choose a pad" 1
+  (50.0 ms, 47 ms of it in no script); to the briefing 0 (the longest 16.7 ms); the launch key to control on the
+  pad 3 (83.3 and 50.0 ms at the seat: 98 ms in the game loop's task, of which 93.3 ms are promise continuations
+  after the frame function and the shell's part of them 0.1 ms; 33.4 ms at the hand-over).
+- AUDIO, asserted (RMS of the bus at the picture): engines 0.0597 at the lift-off and 0.0000 on the pad; aero
+  0.0172 at max Q; cabin 0.0036 from inside in Earth orbit and 0.0000 from outside; master 0.0000 in the coast
+  at the Moon's sphere of influence; reentry 0.0129 at peak heating; events 0.0344 at the splash. All eight held.
+- PICTURES: 74 of the flight (every milestone in the chase, map and cockpit views, and the spec's extra moments
+  in the chase view) and 4 of the menu, ALL LOOKED AT (contact sheets of twenty at a fifth of their size:
+  out/scratch/app-integration-1/sheets/menu-0N.png; `09-lunar-orbit-map` at full size).
+  - The menu: `menu-0-title` (the wordmark over the lit planet), `menu-1-craft` (CHOOSE A CRAFT: the stack on
+    LC-1 beside its tower at dawn, the stage strip and the reach ladder), `menu-2-pad` (the two sites, the pads
+    marked on the sea and the coast from above), `menu-3-briefing` (the island's coast from the hold, LAUNCH).
+  - The chase view: as the URL flight's (section 5b.1); at the splashdown the canopy lies in the picture behind
+    the capsule.
+  - THE MAP: on the Earth (pad to the parking orbit, the entry, the chutes, the splashdown) the globe with the
+    launch site, the recovery zones, the trajectory and its impact mark; at TLI, at the Moon's sphere's exit, at
+    the perigee's targeting and at the entry interface the Earth-Moon system with the path and its marks. AT
+    THE MOON THE MAP STILL SHOWS THE EARTH (MOON_SOI_ENTER, LUNAR_ORBIT, LUNAR_TOUCHDOWN, LUNAR_LIFTOFF: the
+    Earth's globe with its site and zones; the craft and its lunar orbit are not in the picture): the map rig
+    keeps the focus of its first opening (src/camera/mapRig.ts: the body at the render root, the Earth on the
+    pad), and nothing moves it when the sphere of influence changes. Said to the lead (the camera's or the map's).
+  - THE COCKPIT: the panel and its three displays in every picture; AT FAIRING_JETTISON THE PICTURE IS WHITE
+    (luma 232 of 255; EV100 6.95 on a target of 6.95: the meter has the dark cabin, the windows have the sun);
+    the windows burnt out white in Earth orbit and at the Moon, dark with a bright glow at peak heating, blue
+    sky on the pad and under the chutes. Said to the lead (the cockpit's or the render core's).
 
 ## 6. WHAT IS LEFT, IN ORDER
 
