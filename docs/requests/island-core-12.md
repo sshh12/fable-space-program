@@ -30,8 +30,11 @@ A CPU profile of a replica that restores and replays 18 ticks of ten vessels twe
 `ref` 3.7 %, `writeParts` 2.9 %, `writeBody` 2.5 %: 70 % of the replica's time was the vessel codec writing,
 a quarter of it the UTF-8 of strings (ids and definition names, written again at every copy).
 
-What the client did about it inside its own paths (commit of this request): the ring keeps ONE state in four
-ticks (the grid of the server's frames) instead of every tick. Measured before and after
+What the client tried inside its own paths: a ring that keeps ONE state in four ticks (the grid of the
+server's frames) instead of every tick (`ReplicaOptions.ringStride`). IT IS AN OPTION AND NOT THE DEFAULT: one
+flight of 18 (the powered descent at 150 ms with stalls, after the resync it asks for) differed from the
+server at 4,061 of 4,088 compared states on it, where it differs at 48 on the dense ring; the session runs on
+the dense ring and pays the left column. Measured on both
 (`NET=1 npx vitest run tests/net/client/cost.test.ts`, through the CPU gate):
 
 | | a state every tick | one in four |
@@ -40,9 +43,9 @@ ticks (the grid of the server's frames) instead of every tick. Measured before a
 | restore and replay of 18 ticks, ten craft: median / p99 | 25.3 / 30.2 ms | 7.1 / 10.4 ms |
 | an `advance` of one tick, ten craft, no restore: median | 1.21 ms | 0.074 ms |
 
-The bounds are 1.5 ms (p99) and 2 ms. What remains is four or five `encode()` of the island inside a replay
-(3.3 ms of the 7.1 for ten craft) and one `decodeIsland` (0.47 ms, a third of it `computeMassProps` and
-`rebuildStructure`).
+The bounds are 1.5 ms (p99) and 2 ms. Even on the sparse ring what remains is four or five `encode()` of the
+island inside a replay (3.3 ms of the 7.1 for ten craft) and one `decodeIsland` (0.47 ms, a third of it
+`computeMassProps` and `rebuildStructure`): the bounds are not reachable from the client's side.
 
 ## Requested change
 

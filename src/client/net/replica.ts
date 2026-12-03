@@ -147,12 +147,16 @@ export interface ReplicaOptions {
   /** How far back the ring is DENSE, ticks (ARCHITECTURE 13.5: the last second): one state in `ringStride` ticks of an island that is integrated, every state of one on rails. */
   ringTicks: number;
   /**
-   * One state in this many ticks is kept of an island that is being integrated (default `RING_STRIDE`: every
-   * control tick). A codec copy of the island is what a step of the replica costs most (measured, ten craft
-   * of nine parts: 0.73 ms a copy against 0.04 ms a step; tests/net/client/cost.test.ts), and a restore
-   * reaches a tick between two states by restoring the one before it and stepping: at most three steps more.
-   * Every key, delta and `islandSlow` is of a control tick, so what the server states is compared at a tick
-   * the ring holds. 1: a state at every tick, as it was until 2026-12-03.
+   * One state in this many ticks is kept of an island that is being integrated. DEFAULT 1: A STATE AT EVERY
+   * TICK, the ring every proof of this package was flown on. A codec copy of the island is what a step of the
+   * replica costs most (measured, ten craft of nine parts: 0.73 ms a copy against 0.04 ms a step;
+   * tests/net/client/cost.test.ts), and with `RING_STRIDE` (one state in a control tick's steps, on the grid of
+   * the server's frames: `onGrid`) a restore reaches a tick between two states by restoring the one before it
+   * and stepping, at most three steps more: the frame of a session with two craft fell from a p99 of 8.3 ms
+   * to 2.2 ms. IT IS NOT THE DEFAULT BECAUSE ONE FLIGHT OF 18 DOES NOT HOLD ON IT: the powered descent at
+   * 150 ms with stalls, after the resync it asks for (request universe-directory-17 item 2), differed from the
+   * server at 4,061 of 4,088 compared states and had six corrections beyond tolerance outside a stall's
+   * second, where on the dense ring it has 48 and none (the hand-off's first lines; not traced).
    */
   ringStride?: number;
   /**
@@ -167,7 +171,7 @@ export interface ReplicaOptions {
 /** One state in this many ticks is kept in the ring's tail. */
 export const TAIL_STRIDE = 8;
 
-/** One state in this many ticks is kept in the dense part of the ring while the island is integrated: the control ticks. */
+/** The stride of a ring that holds one state in a control tick's steps (`ReplicaOptions.ringStride`: an option, not the default). */
 export const RING_STRIDE = CONTROL_TICK_STEPS;
 
 /** The grids of `islandSlow` (the wire's: a resource as a fraction of its capacity in a u16, a temperature in 0.1 K). */
@@ -254,7 +258,7 @@ export class PredictingReplica {
     readonly accountId: string,
     readonly options: ReplicaOptions,
   ) {
-    this.stride = Math.max(1, Math.round(options.ringStride ?? RING_STRIDE));
+    this.stride = Math.max(1, Math.round(options.ringStride ?? 1));
   }
 
   get tick(): number {

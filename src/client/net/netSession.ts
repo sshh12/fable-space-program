@@ -70,6 +70,8 @@ export interface NetSessionOptions {
   /** How far back the replica holds every tick, s (ARCHITECTURE 13.5: one second), and how far its sparse tail reaches (for an outcome that arrives seconds late; default 6 s). */
   ringSeconds?: number;
   tailSeconds?: number;
+  /** One state of the ring in this many ticks while the island is integrated (`ReplicaOptions.ringStride`; default 1: every tick. `RING_STRIDE` is measured and NOT proven: one flight of 18 does not hold on it). */
+  ringStride?: number;
   /** Count the bytes of every message by tier (`netStats().bytes`): costs an encode per message. */
   countBytes?: boolean;
   /** Let the picture fall back to the server's outcomes while a threshold watch is armed (`NetSession.drain`; default true). False: the picture keeps its lead and a craft that breaks stands whole for the lead and the way back. */
@@ -353,6 +355,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
    * (`standBack`). The replica keeps its ring meanwhile (`PredictingReplica.holdRing`).
    */
   private cruiseLost: 'lost' | 'stated' | null = null;
+  /** The server answered a detach and no seat was taken since: the pilot is between ships (`seated`). */
+  private detached = false;
   /** How often the display of a cruise went back to the server's held tick after a lost link, and by how many ticks it stayed ahead when the ring did not reach (0: it never did). */
   private cruiseStoodBack = 0;
   private cruiseLeftAhead = 0;
@@ -372,7 +376,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.ownPolicy = new SessionPolicy(opts.terrain);
     this.policy = this.ownPolicy;
     this.deps = { defs: opts.defs, system: this.system, terrain: opts.terrain, rules: this.rules, policy: this.policy };
-    this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND) });
+    this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND), ...(opts.ringStride !== undefined ? { ringStride: opts.ringStride } : {}) });
     this.plan = new Planning(this.frames);
     this.near = new NearSet(this.frames, this.policy, opts.defs, this.census, () => this.scheduler.now());
     this.far = this.near;
@@ -998,7 +1002,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.rosterMembers = members.length;
       this.touch();
     }
-    const seat = island.seatOf(this.accountId);
+    // (Between ships the view stays with the craft that was left: a seat the held island still states is not taken.)
+    const seat = this.detached ? null : island.seatOf(this.accountId);
     const id = seat ? seat.vesselId : this.activeId;
     if (id !== this.activeId && id !== null) {
       // (Another vessel: the mission time starts again with its lift-off. The first seat keeps what the app gave.)
@@ -1029,13 +1034,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.syncRoster();
     const s = this.view.snapshot(this.lag);
     this.applyOffsets(s);
-    return s;
+    return this.follow(s);
   }
 
   peek(): SimSnapshot {
     this.live();
     this.syncRoster();
-    return this.view.peek();
+    return this.follow(this.view.peek());
   }
 
   setControls(inputs: ControlInputs): void {
@@ -1433,7 +1438,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         this.seatWaits.delete(m.reqId);
         if (this.spawnReq?.reqId === m.reqId) this.spawnReq = null;
         this.net.launchQueue.set(null);
-        if (m.result.ok) this.activeId = m.result.vesselId;
+        if (m.result.ok) {
+          this.activeId = m.result.vesselId;
+          // (A seat: the pilot is aboard again.)
+          this.detached = false;
+          this.touch();
+        }
         wait?.(m.result);
         return;
       }
@@ -1687,7 +1697,16 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       detach: () => {
         let reqId = 0;
         this.driver.enter((s) => (reqId = s.detach()));
-        return result(reqId);
+        // A DETACHED PILOT STAYS BETWEEN SHIPS (the lead's word of 2026-12-03): from the server's answer on the
+        // session sits in no vessel (`seated`), whatever the island it still holds says of a seat, until a spawn or
+        // an attach is answered with one.
+        return result(reqId).then((answer) => {
+          if (answer.ok) {
+            this.detached = true;
+            this.touch();
+          }
+          return answer;
+        });
       },
       subscribe: (change: Subscriptions) => this.driver.enter((s) => s.subscribe(change)),
       rename: (craftId, name) => {
@@ -1770,9 +1789,30 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     return { tick: island.tick, bodyId: island.bodyId, states };
   }
 
-  /** The id of the vessel the session is seated in (null before a seat). */
+  /** The id of the vessel the session's view follows: the craft the pilot sits in, or the one that was left or lost (null before a seat). `seated` says which. */
   get activeVesselId(): string | null {
     return this.activeId;
+  }
+
+  /**
+   * False while the pilot sits in NO vessel (`PresentedHost.seated`): after a detach that the server answered
+   * (she stays between ships: no seat is taken in a survivor until a spawn or an attach is answered with one),
+   * and while the view follows what is left of a craft that is gone from the island (debris, a wreck). The
+   * snapshot then names no active vessel and states the neutral singleton blocks.
+   */
+  get seated(): boolean {
+    return !this.detached && this.view.present;
+  }
+
+  /**
+   * `SimSnapshot.followedVesselId`, stated AHEAD OF THE CONTRACT (the lead's word of 2026-12-03; the member
+   * comes with the session switch's second fix round): THE VESSEL THE VIEW FOLLOWS. The craft the pilot sits
+   * in while she sits in one (then equal to `activeVesselId`); otherwise what the session keeps in view (the
+   * craft she left, what is left of the one that broke), or null before the first seat.
+   */
+  private follow(s: SimSnapshot): SimSnapshot {
+    (s as SimSnapshot & { followedVesselId: string | null }).followedVesselId = s.activeVesselId ?? this.activeId;
+    return s;
   }
 }
 

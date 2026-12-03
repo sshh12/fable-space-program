@@ -27,7 +27,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ControlInputs } from '@/core/contracts/controls';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
-import { PredictingReplica } from '@/client/net/replica';
+import { PredictingReplica, RING_STRIDE } from '@/client/net/replica';
 import type { IslandInput } from '@/sim/island';
 import { wireControlsOf } from '@/universe/messages';
 import { controls, islandAt, orbiter, PILOT, setup } from '../../unit/sim-island/helpers';
@@ -35,6 +35,11 @@ import { stateBodyOf } from './harness/reversalRuns';
 import { library, profileOf, World } from './harness/world';
 
 const ASSERT = process.env.COST_ASSERT === '1';
+/** The ring a session runs on, and the sparse one that is measured beside it (`ReplicaOptions.ringStride`: an option that one flight of 18 does not hold on). */
+const RINGS: [string, number][] = [
+  ['a state of the ring at every tick (what a session runs on)', 1],
+  ['one state in four ticks (an option, measured and not adopted)', RING_STRIDE],
+];
 const REPORT = process.env.COST_REPORT ?? '';
 
 interface Line {
@@ -69,8 +74,9 @@ function twoOnOrbit(defs: DefLibrary): DefLibrary {
 }
 
 describe("the session's cost on the app's thread", () => {
-  it('THE FRAME WITH TWO VESSELS: `advance` and `snapshot` of a session that predicts two integrated craft behind 150 ms and is corrected several times a second', async () => {
+  it.each(RINGS)('THE FRAME WITH TWO VESSELS, %s: `advance` and `snapshot` of a session that predicts two integrated craft behind 150 ms and is corrected several times a second', async (ring, stride) => {
     const world = await World.create({ scenario: 'cost-a', defs: twoOnOrbit(await library()) });
+    world.botOptions = () => ({ ringStride: stride });
     const a = await world.server.addScenarioCraft('cost-a', 'ann', { name: 'Alpha', seated: false });
     const b = await world.server.addScenarioCraft('cost-b', 'bob', { name: 'Beta', seated: false });
     const ann = world.addBot('ann', profileOf('rtt150', 3));
@@ -99,20 +105,20 @@ describe("the session's cost on the app's thread", () => {
     const whole = cost.advance.map((x, i) => x + cost.snapshot[i]!);
     const l = { frame: lineOf(whole), advance: lineOf(cost.advance), snapshot: lineOf(cost.snapshot) };
     const line =
-      `two vessels in one island (${island.members.length} members, ${island.members.filter((m) => m.mode === 'integrated').length} integrated), 150 ms, 40 s: THE FRAME ${text(l.frame)}; of it \`advance\` ${text(l.advance)}, \`snapshot\` ${text(l.snapshot)}; ` +
+      `${ring}: two vessels in one island (${island.members.length} members, ${island.members.filter((m) => m.mode === 'integrated').length} integrated), 150 ms, 40 s: THE FRAME ${text(l.frame)}; of it \`advance\` ${text(l.advance)}, \`snapshot\` ${text(l.snapshot)}; ` +
       `${stats.rollbacks - rollbacks0} restores replayed ${stats.replayTicks - replay0} ticks (${((stats.rollbacks - rollbacks0) / 40).toFixed(1)} a second, the deepest ${stats.deepestRollback} ticks); ${stats.corrections.count} corrections, the largest ${(stats.corrections.maxSize * 1000).toFixed(2)} mm`;
     console.log(line);
-    report({ what: 'frame-two-vessels', ...l, rollbacks: stats.rollbacks - rollbacks0, replayTicks: stats.replayTicks - replay0 });
+    report({ what: 'frame-two-vessels', stride, ...l, rollbacks: stats.rollbacks - rollbacks0, replayTicks: stats.replayTicks - replay0 });
     expect(island.members.length, line).toBe(2);
     expect(island.members.every((m) => m.mode === 'integrated'), line).toBe(true);
     expect(stats.rollbacks - rollbacks0, line).toBeGreaterThan(40);
     expect(l.frame.n, line).toBeGreaterThan(2000);
-    if (ASSERT) expect(l.frame.p99, line).toBeLessThanOrEqual(1.5);
+    if (ASSERT && stride === 1) expect(l.frame.p99, line).toBeLessThanOrEqual(1.5);
     ann.session.dispose();
     bob.session.dispose();
   }, 600_000);
 
-  it('A 150 ms REPLAY OF TEN VESSELS: the `advance` of a replica that restores the tick 18 ticks back and replays them, ten integrated craft in its island', async () => {
+  it.each(RINGS)('A 150 ms REPLAY OF TEN VESSELS, %s: the `advance` of a replica that restores the tick 18 ticks back and replays them, ten integrated craft in its island', async (ring, stride) => {
     const s = setup(await library());
     const bodyId = stateBodyOf(s.defs.scenarios['qa-entry']!);
     const body = s.system.body(bodyId);
@@ -131,7 +137,7 @@ describe("the session's cost on the app's thread", () => {
       server.applyInput({ kind: 'command', vesselId: `craft-${i}`, command: { kind: 'rcs', on: true }, tick: server.tick, accountId: pilotOf(i), seq: ++seq } as IslandInput);
       give(i, 0.3);
     }
-    const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720 });
+    const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: stride });
     replica.enter({ island: 1, islandId: 'i-1', epoch: 1, tick: server.tick }, server.encode());
     let ms = 0;
     const frame = (): number => {
@@ -173,18 +179,18 @@ describe("the session's cost on the app's thread", () => {
     const members = replica.island!.members;
     const l = { replay: lineOf(replays), plain: lineOf(plain) };
     const line =
-      `ten vessels in one island (${members.filter((m) => m.mode === 'integrated').length} integrated; ${members.reduce((n, m) => n + m.vessel.parts.length, 0)} parts in all), the replica ${LEAD} ticks ahead: A RESTORE AND A REPLAY OF ${Math.min(...depths)} TO ${Math.max(...depths)} TICKS, with the step to the next tick: ${text(l.replay)}; ` +
+      `${ring}: ten vessels in one island (${members.filter((m) => m.mode === 'integrated').length} integrated; ${members.reduce((n, m) => n + m.vessel.parts.length, 0)} parts in all), the replica ${LEAD} ticks ahead: A RESTORE AND A REPLAY OF ${Math.min(...depths)} TO ${Math.max(...depths)} TICKS, with the step to the next tick: ${text(l.replay)}; ` +
       `an \`advance\` of one tick without a restore: ${text(l.plain)}; ${replica.stats.resyncs} resyncs asked`;
     console.log(line);
-    report({ what: 'replay-ten-vessels', ...l, depthMin: Math.min(...depths), depthMax: Math.max(...depths) });
+    report({ what: 'replay-ten-vessels', stride, ...l, depthMin: Math.min(...depths), depthMax: Math.max(...depths) });
     expect(members.length, line).toBe(10);
     expect(members.every((m) => m.mode === 'integrated'), line).toBe(true);
     expect(replays.length, line).toBe(300);
     // (A restore goes to the state of the ring before the tick: up to three ticks more than the 18.)
     expect(Math.min(...depths), line).toBeGreaterThanOrEqual(LEAD);
-    expect(Math.max(...depths), line).toBeLessThanOrEqual(LEAD + 3);
+    expect(Math.max(...depths), line).toBeLessThanOrEqual(LEAD + stride - 1);
     expect(replica.needsResync, line).toBeNull();
-    if (ASSERT) expect(l.replay.p50, line).toBeLessThanOrEqual(2);
+    if (ASSERT && stride === 1) expect(l.replay.p50, line).toBeLessThanOrEqual(2);
     replica.dispose();
   }, 600_000);
 });

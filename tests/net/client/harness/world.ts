@@ -239,7 +239,7 @@ export class World {
   readonly server: InProcessServer;
   readonly bots: Bot[] = [];
   /** Options a test gives the session of a bot it adds (its calibration score, its planning providers, the drain), by account. */
-  botOptions: (accountId: string) => Partial<Pick<NetSessionOptions, 'cpuScore' | 'planning' | 'drainUnderWatch' | 'renderRoot'>> = () => ({});
+  botOptions: (accountId: string) => Partial<Pick<NetSessionOptions, 'cpuScore' | 'planning' | 'drainUnderWatch' | 'renderRoot' | 'ringStride'>> = () => ({});
   private nextPumpAt = 0;
   private pumps = 0;
 

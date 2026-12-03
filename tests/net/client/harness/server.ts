@@ -16,7 +16,7 @@
 import type { DefLibrary } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ClientMessage, type ClockState, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
 import type { TerrainProvider } from '@/core/contracts/terrain';
-import { nearAttitude, quantizePose, ServerDriver, type IdentityProof, type ManualScheduler, type ServerHost, type Transport } from '@/net';
+import { nearAttitude, quantizePose, ServerDriver, type IdentityProof, type Scheduler, type ServerHost, type Transport } from '@/net';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { tickOfInstant, utOfTick } from '@/sim/clock';
 import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, warmStartSurface } from '@/sim/island/start';
@@ -30,7 +30,8 @@ import { Universe } from '@/universe/universe';
 export interface ServerOptions {
   defs: DefLibrary;
   terrain: TerrainProvider;
-  scheduler: ManualScheduler;
+  /** The clock of the directory's up-time: a virtual one in the suites, the real one in a page (labs/net hosts this server in a worker). */
+  scheduler: Scheduler;
   /** The tick of the live clock at up-time 0 (the lobby epoch). */
   epochTick: number;
   rules?: UniverseRules;
@@ -132,7 +133,7 @@ export class InProcessServer implements ServerHost {
   /** The answers to the commands of each account, by `<account>/<cmdId>` (a command sent again on another socket is not applied again). */
   private readonly answered = new Map<string, import('@/core/contracts/net').CommandResultMessage>();
   private tokens = 0;
-  private readonly scheduler: ManualScheduler;
+  private readonly scheduler: Scheduler;
   private readonly terrain: TerrainProvider;
 
   constructor(opts: ServerOptions) {

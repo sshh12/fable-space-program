@@ -13,10 +13,14 @@
  */
 import type { Scheduler, TimerHandle } from '@/net';
 
-/** The part of a `Worker` this module uses. */
+/**
+ * The part of a `Worker` this module uses. (The handler's event is loosely typed so that a real `Worker`, whose
+ * `onmessage` takes a `MessageEvent`, IS one: found when the first page passed one in; a handler reads `data`.)
+ */
 export interface WorkerLike {
   postMessage(message: unknown): void;
-  onmessage: ((event: { data: unknown }) => void) | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onmessage: ((this: any, event: any) => unknown) | null;
   terminate(): void;
 }
 
@@ -28,7 +32,7 @@ export const KEEP_ALIVE_WORKER_SOURCE =
 export function workerScheduler(worker: WorkerLike, now: () => number): Scheduler & { dispose(): void; readonly waiting: number } {
   const live = new Map<number, () => void>();
   let nextId = 1;
-  worker.onmessage = (event) => {
+  worker.onmessage = (event: { data: unknown }) => {
     const id = (event.data as { id?: unknown } | null)?.id;
     if (typeof id !== 'number') return;
     const fn = live.get(id);

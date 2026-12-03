@@ -179,7 +179,24 @@ async function pairOf(scenarioId: string, fly: number): Promise<Pair> {
     else sim.advanceRails(utOfTick(tick));
   }
   await settleTerrain(sim);
-  return { net, local: sim.peek(), bot };
+  return { net: sameContract(net, sim.peek()), local: sim.peek(), bot };
+}
+
+/**
+ * `SimSnapshot.followedVesselId` IS STATED BY A `NetSession` AHEAD OF THE CONTRACT (the lead's word of
+ * 2026-12-03: the member comes with the session switch's second fix round). While a `LocalSession` does not
+ * state it, it is held here to what the lead said of it (the craft the pilot sits in: equal to
+ * `activeVesselId` while she sits in one) and left out of the walk; FROM THE COMMIT THAT MAKES A LocalSession
+ * STATE IT the two are walked like every other field, with no change here.
+ */
+function sameContract(net: SimSnapshot, local: SimSnapshot): SimSnapshot {
+  if ('followedVesselId' in local) return net;
+  const stated = net as SimSnapshot & { followedVesselId?: string | null };
+  expect(stated.followedVesselId).toBe(net.activeVesselId);
+  expect(net.activeVesselId).not.toBeNull();
+  const { followedVesselId: _ahead, ...rest } = stated;
+  void _ahead;
+  return rest as SimSnapshot;
 }
 
 describe('conformance: a NetSession over the in-process host against createSession in the same situation at the same tick', () => {

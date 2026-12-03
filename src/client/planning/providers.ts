@@ -107,7 +107,7 @@ export function workerProvider(worker: WorkerLike, bodies: PlanBodies): Planning
   const waiting = new Map<number, { resolve: (a: PlanAnswer) => void; reject: (e: Error) => void }>();
   let nextId = 1;
   let ended = false;
-  worker.onmessage = (event) => {
+  worker.onmessage = (event: { data: unknown }) => {
     const m = event.data as PlanWorkerOut;
     const w = waiting.get(m.id);
     if (!w) return;
