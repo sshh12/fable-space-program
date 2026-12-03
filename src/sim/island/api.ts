@@ -852,6 +852,18 @@ export interface Island {
    */
   inContact(vesselId: string): boolean;
   /**
+   * WHAT A REPLICA'S COPY OF A MEMBER IN CONTACT IS HELD TO (`inContact`; null for a member that is not): the
+   * rules' reconciliation tolerances (m, m/s, rad) - and for A PIECE OF DEBRIS (a piece nobody flies, sits in,
+   * attends, reserves or protects: what may be welded, `protect`) THE DEBRIS TOLERANCES, the rules'
+   * `contact.debrisOutcomePositionTolerance` and `...VelocityTolerance` (0.25 m and 0.25 m/s; the angle is the
+   * position's over the piece's bounding radius): a debris member that grinds in a lasting contact is told when
+   * it has left THOSE against what a replica predicts of it from its last outcome, not at every control tick,
+   * and once more when it moves as predicted again (the hand-off of contact-docking, 14.2). A piloted or
+   * targeted craft is held to the reconciliation tolerances as before. Whoever compares a replica with its
+   * server compares a member in contact by these. A read; not state.
+   */
+  contactTolerance(vesselId: string): { position: number; velocity: number; angle: number } | null;
+  /**
    * Write the STATE-ONLY form of a contact's outcome where it is exact (`isStateOutcome`), the whole member
    * otherwise. A host's setting like `recordOps` (not state; false until the sender keeps the one rule of the
    * form: none is dropped). With it the island also knows what a replica holds of a member FROM THE TICK IT

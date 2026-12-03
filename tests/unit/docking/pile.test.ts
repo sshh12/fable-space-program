@@ -439,7 +439,16 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
           }
           if (both.server.merged) {
             weldTicks++;
-            if (replica.hash() !== server.hash()) throw new Error(`step +${k}: the replica has not the server's hash at the tick of the welds`);
+            // (Not one hash there since the debris tolerances: a piece that touches and was not welded is within them, not
+            // told. THE WELDED OBJECTS are the server's to the bit, the retired ids the server's, and the law holds below.)
+            for (const m of both.server.merged) {
+              const a = server.member(m.intoVesselId)?.vessel;
+              const b = replica.member(m.intoVesselId)?.vessel;
+              // (A piece welded into one that was itself welded on in the same control tick is in the last one.)
+              if (!a) continue;
+              if (!b || replica.member(m.vesselId) !== null || a.parts.length !== b.parts.length || v3.dist(a.r, b.r) !== 0 || v3.dist(a.v, b.v) !== 0 || v3.dist(a.w, b.w) !== 0 || a.q.w !== b.q.w) throw new Error(`step +${k}: the replica has not the server's welded object "${m.intoVesselId}" to the bit at the tick of its weld`);
+            }
+            if (replica.retiredIds().join() !== server.retiredIds().join()) throw new Error(`step +${k}: the replica has not retired the ids the server has`);
           }
           if (server.tick % 4 === 0) {
             const wrong = replicaAgrees(server, replica);

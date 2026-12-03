@@ -64,3 +64,41 @@ export function contactTuning(rules: UniverseRules): Readonly<ContactTuning> {
   made.set(rules, out);
   return out;
 }
+
+/**
+ * THE TOLERANCE OF A DEBRIS MEMBER IN A CONTACT THAT PERSISTS (`IslandImpl.contactDue`; the lead's order of
+ * 2026-12-03: a wreck that grinds told every member in such a pair at every control tick, 23 kB a second a
+ * pair): TWO RULE FIELDS of `rules.contact`, `debrisOutcomePositionTolerance` (m) and
+ * `debrisOutcomeVelocityTolerance` (m/s). THE CONTRACT DOES NOT HAVE THEM YET: request server-persistence-15
+ * asks the contract's owner for the two fields with the values below in the default document.
+ *
+ * UNTIL THAT COMMIT a rules document that does not state one of them is read as `DEBRIS_OUTCOME_TOLERANCE_DEFAULT`
+ * - HERE, THE ONE PLACE (the lead's word; the request names it). A document that states them is read as it
+ * states them, today already. With the contract's commit the two names join `CONTACT_TUNING_FIELDS`, this
+ * function reads `contactTuning(rules)` and the default is taken out.
+ */
+export const DEBRIS_OUTCOME_TOLERANCE_DEFAULT = { position: 0.25, velocity: 0.25 } as const;
+
+export interface DebrisOutcomeTolerance {
+  /** How far a debris member in a lasting contact may stand from what a replica predicts of it, m (its origin, and its rim by its attitude). */
+  position: number;
+  /** And by how much its velocity may differ, m/s (its origin's, and its rim's by its body rate). */
+  velocity: number;
+}
+
+const madeDebris = new WeakMap<UniverseRules, Readonly<DebrisOutcomeTolerance>>();
+
+export function debrisOutcomeTolerance(rules: UniverseRules): Readonly<DebrisOutcomeTolerance> {
+  let out = madeDebris.get(rules);
+  if (out !== undefined) return out;
+  const stated = rules.contact as unknown as Record<string, unknown>;
+  const read = (name: string, unstated: number): number => {
+    const value = stated[name];
+    if (value === undefined) return unstated;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`debrisOutcomeTolerance: the rules state contact.${name} as ${String(value)}`);
+    return value;
+  };
+  out = Object.freeze({ position: read('debrisOutcomePositionTolerance', DEBRIS_OUTCOME_TOLERANCE_DEFAULT.position), velocity: read('debrisOutcomeVelocityTolerance', DEBRIS_OUTCOME_TOLERANCE_DEFAULT.velocity) });
+  madeDebris.set(rules, out);
+  return out;
+}

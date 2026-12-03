@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Prng } from '@/core/math/hash';
 import { v3 } from '@/core/math/vec3';
 import { decodeIsland, IslandOpError, POSE_CORRECTION_MAX_DISTANCE, type AppliedOp, type Island } from '@/sim/island';
-import { controls, input, islandAt, loadLibrary, orbiter, PILOT, setup, stepBoth, type Setup } from './helpers';
+import { controls, input, islandAt, loadLibrary, orbiter, PILOT, replicaAgrees, setup, stepBoth, type Setup } from './helpers';
 
 const EARTH_MU = 3.986004418e14;
 
@@ -24,6 +24,9 @@ describe('threshold outcomes and pose corrections as operations', () => {
   it('a replica that applies the server\'s operations by the rule has the server\'s hash at every control tick, through heat, loads, canopies, touchdowns and sleep; a member has at most one outcome operation per control tick', () => {
     let withOutcome = 0;
     let folded = 0;
+    /** Control ticks at which the replica had the server's hash, and at which it was the server by the outcome law alone. */
+    let same = 0;
+    let within = 0;
     const kinds = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
       // The capsule thrown at the atmosphere too steep and too fast, its chutes commanded out at seeded ticks (the
@@ -61,8 +64,20 @@ describe('threshold outcomes and pose corrections as operations', () => {
           outcomes++;
           if (op.body.op === 'outcome') for (const o of op.body.outcomes) kinds.add(o);
         }
-        if (server.tick % 4 === 0 && replica.hash() !== server.hash()) throw new Error(`seed ${seed}, tick +${k}: the replica is not the server after its operations [${fromServer.ops.map((o) => o.body.op).join(', ')}]`);
+        // THE SERVER'S HASH, or the law of a contact's outcomes: a piece the capsule shed that still touches it is DEBRIS
+        // IN A CONTACT, held within the debris tolerances and not told at every control tick (contact-docking, the
+        // grinding pair); every other member, the capsule among them, is the server's to the bit (`replicaAgrees`).
+        if (server.tick % 4 === 0) {
+          if (replica.hash() === server.hash()) same++;
+          else {
+            const wrong = replicaAgrees(server, replica);
+            if (wrong !== null) throw new Error(`seed ${seed}, tick +${k}: the replica is not the server after its operations [${fromServer.ops.map((o) => o.body.op).join(', ')}]: ${wrong}`);
+            within++;
+          }
+        }
       }
+      // (And at one hash again when the run ends: nothing touches then.)
+      if (server.members.length > 0) expect(replica.hash(), `seed ${seed}, at the end`).toBe(server.hash());
       expect(replica.members.length, `seed ${seed}`).toBe(server.members.length);
       if (outcomes > 0) withOutcome++;
     }
@@ -70,6 +85,9 @@ describe('threshold outcomes and pose corrections as operations', () => {
     expect(withOutcome).toBeGreaterThan(30);
     expect(kinds.size).toBeGreaterThanOrEqual(3);
     expect(folded).toBeGreaterThan(0);
+    // One hash at all but a handful of control ticks (a shed piece that scrapes the capsule on its way off).
+    console.log(`threshold outcomes, 40 seeds: the replica at the server's hash at ${same} control ticks, the server by the law of a contact's outcomes at ${within} more`);
+    expect(within).toBeLessThan(same / 50);
   }, 300_000);
 
   it('a pose-only correction sets one member\'s position, velocity, attitude and rates; beyond its bounds it is refused', () => {

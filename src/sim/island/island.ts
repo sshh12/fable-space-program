@@ -21,7 +21,7 @@ import { rcsTranslationActive } from '../control/allocation';
 import { collidersOf } from '../vessel/collide/colliders';
 import { planCollision } from '../contact/damage';
 import { makePairPass, type PairPass } from '../contact/pass';
-import { contactTuning, type ContactTuning } from '../contact/tuning';
+import { contactTuning, debrisOutcomeTolerance, type ContactTuning, type DebrisOutcomeTolerance } from '../contact/tuning';
 import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, presentedArea } from '../dynamics/failure';
 import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
 import { eventPartId, findPartByKey, partKeyOf } from '../vessel/ids';
@@ -262,6 +262,11 @@ interface Shadow {
   seat: Seat | null;
   /** The tick until which the member is followed whatever else holds (the rules' `outcomeFollowTime` after a threshold outcome or a break it was cut by). */
   until: number;
+  /** The control tick at which a piece of debris that was in a contact was first found out of it (it is followed on for the rules' `outcomeFollowTime`: `contactOutcomes`); undefined while it touches. */
+  apart?: number;
+  /** A piece of debris within the debris tolerances (`contactDue`): how far it stood from the twin at the last control tick's look, m, and the tick that distance last changed. */
+  off?: number;
+  still?: number;
   /**
    * The twin took an operation or a blast since the member's last outcome (or was cut by one): a replica has what
    * the twin has only when that operation has reached it, so a POSE of the member meanwhile is no correction
@@ -354,6 +359,8 @@ export class IslandImpl implements Island {
   private readonly tuning: Readonly<ContactTuning>;
   /** `tuning.outcomeFollowTime` in ticks. */
   private readonly followTicks: number;
+  /** The tolerances of a debris member in a contact that persists (`contactDue`; src/sim/contact/tuning.ts). */
+  private readonly debrisTolerance: Readonly<DebrisOutcomeTolerance>;
   private hook: PairHook;
   private report: AdvanceReport = emptyReport();
   private refOrbit: Orbit | null = null;
@@ -376,6 +383,7 @@ export class IslandImpl implements Island {
     this.hook = this.pass;
     this.tuning = contactTuning(deps.rules);
     this.followTicks = Math.round(this.tuning.outcomeFollowTime * TICKS_PER_SECOND);
+    this.debrisTolerance = debrisOutcomeTolerance(deps.rules);
     this.rate = init.rate ?? 1;
     this.frames = frames ?? new BodyFrames(deps.system, deps.terrain, deps.ground, deps.rules.expiry.lostDistance);
     this.policy = deps.policy ?? new TerrainPolicy(deps.terrain);
@@ -1664,7 +1672,8 @@ export class IslandImpl implements Island {
    *  - when it has no shadow (its first tick in contact; its structure, its frame or its control state changed;
    *    an operation was applied to it; the island was restored: shadows are not state), or
    *  - when its position, velocity or attitude differs from the shadow's by more than the reconciliation
-   *    tolerances (the rules' `outcomePositionTolerance`, `...Velocity...`, `...Angle...`: what the client compares with).
+   *    tolerances (the rules' `outcomePositionTolerance`, `...Velocity...`, `...Angle...`: what the client compares with);
+   *    A PIECE OF DEBRIS THAT GRINDS, by more than the debris tolerances (`contactDue` has that rule).
    * Two craft that lie against each other in free fall move as one, each almost as it would alone: they are told
    * when the tide between them has moved a replica's copy by the tolerance, seconds apart, where each control
    * tick told both before. A member that has LEFT contact while its shadow is not its state to the bit is told
@@ -1678,15 +1687,29 @@ export class IslandImpl implements Island {
       // while it is touched, for what a contact may break of it.)
       if (r.removed || (r.vessel.hold !== null && !follow)) this.shadows.delete(r);
       const s = this.shadows.get(r);
-      if (s) s.touch = true;
+      if (s) {
+        s.touch = true;
+        s.apart = undefined;
+      }
       if (r.removed || r.vessel.hold !== null || this.outcomes.has(r)) continue;
-      if (!s || !s.ok || !this.shadowHolds(r, s, false)) this.outcomes.set(r, []);
+      if (!s || !s.ok || this.contactDue(r, s, controlTick)) this.outcomes.set(r, []);
     }
     if (!controlTick) return;
     for (const [r, s] of this.shadows) {
       if (touched.has(r)) continue;
+      // A PIECE OF DEBRIS THAT LEFT A CONTACT IS FOLLOWED ON for the rules' `outcomeFollowTime` (pieces of a wreck that
+      // grinds part and meet again within ticks; put right at every parting, each was told thirty times a second all
+      // the same): judged by the debris tolerances as in the contact (`contactDue`), and put right, exactly and once,
+      // when it has stayed apart that long - or goes on under the tolerances when it touches again before.
+      if (s.touch && s.ok && !r.removed && r.vessel.hold === null && !this.outcomes.has(r) && this.mergeable(r)) {
+        s.apart ??= this.tick;
+        if (this.tick - s.apart < this.followTicks) {
+          if (this.contactDue(r, s, true)) this.outcomes.set(r, []);
+          else continue;
+        }
+      }
       // It left the sub-stepped path (or the island): what the replica holds of it is put right once, and let go.
-      if (!r.removed && r.vessel.hold === null && !this.outcomes.has(r) && (!s.ok || !this.shadowHolds(r, s, true))) this.outcomes.set(r, []);
+      if (!r.removed && r.vessel.hold === null && !this.outcomes.has(r) && (!s.ok || !this.shadowExact(r, s))) this.outcomes.set(r, []);
       // (Kept under the threshold watch where the island follows the break-ups: the twin of a member that may break next.)
       if (!this.outcomes.has(r) && !(follow && !r.removed && r.vessel.hold === null && ((r.thresholdWatch && r.mode === 'integrated') || s.until > this.tick))) this.shadows.delete(r);
       else s.touch = false;
@@ -1698,16 +1721,55 @@ export class IslandImpl implements Island {
     return rec.vessel.parts.length === s.parts && rec.vessel.id === s.id && this.reference === s.reference && this.bodyId === s.bodyId;
   }
 
-  /** The shadow agrees with the member: to the bit (`exact`), or within the reconciliation tolerances. */
-  private shadowHolds(rec: Rec, s: Shadow, exact: boolean): boolean {
+  /** The shadow is the member's pose to the bit (a member that left contact is put right once unless it is: `contactOutcomes`; within the tolerances while in contact: `contactDue`). */
+  private shadowExact(rec: Rec, s: Shadow): boolean {
     const a = rec.vessel;
     const b = s.rec.vessel;
     if (a.parts.length !== s.parts || a.id !== s.id || this.reference !== s.reference || this.bodyId !== s.bodyId) return false;
+    return v3.dist(a.r, b.r) === 0 && v3.dist(a.v, b.v) === 0 && a.q.x === b.q.x && a.q.y === b.q.y && a.q.z === b.q.z && a.q.w === b.q.w && v3.dist(a.w, b.w) === 0;
+  }
+
+  /**
+   * A MEMBER IN CONTACT THAT IS FOLLOWED IS DUE AN OUTCOME (`contactOutcomes`): it has left the reconciliation
+   * tolerances against what a replica holds of it - EXCEPT A PIECE OF DEBRIS (the lead's order of 2026-12-03: THE
+   * GRINDING PAIR). A wreck that grinds told every member of such a pair at every control tick (measured: the
+   * tenth that grinds hardest leaves the 0.2 mm inside one control tick, and is 12 cm off after a whole second
+   * without a word, against a client's bound for a piece of 5 m). So, for a member that is DEBRIS (`mergeable`:
+   * a piece nobody flies, sits in, attends, reserves or protects - a piloted or targeted craft keeps the rule
+   * above) and that was told before (it has a twin: the contact persists), an outcome is due
+   *  - when it has left THE DEBRIS TOLERANCES (the rules' `debrisOutcomePositionTolerance` and `...Velocity...`,
+   *    `debrisOutcomeTolerance`): its origin stands further from the twin's, or its rim by the two attitudes (the
+   *    angle between them times the bounding radius), than the one; its velocity, or its rim's by the two body
+   *    rates, differs by more than the other; or
+   *  - when it has left the reconciliation tolerances and WHAT STANDS BETWEEN THE TWO HAS STOPPED CHANGING: from
+   *    one control tick to the next by no more than the reconciliation tolerance of position, for the rules'
+   *    `outcomeFollowTime` on end. It grinds no longer (nor is it pushed out of another piece: the pass corrects
+   *    a penetration in position, at a speed, without a velocity), and it is put right once: a wreck that has
+   *    come to rest is within the reconciliation tolerances again, as it always was.
+   * NOTHING OF THE FLIGHT CHANGES: this says WHEN an outcome is due, and an outcome changes no member of the
+   * authoritative island. A replica's copy of a grinding piece is within the debris tolerances of the server's
+   * at every tick (it is judged at every tick), where it was within the reconciliation tolerances.
+   */
+  private contactDue(rec: Rec, s: Shadow, controlTick: boolean): boolean {
+    const a = rec.vessel;
+    const b = s.rec.vessel;
+    if (a.parts.length !== s.parts || a.id !== s.id || this.reference !== s.reference || this.bodyId !== s.bodyId) return true;
     const dr = v3.dist(a.r, b.r);
     const dv = v3.dist(a.v, b.v);
-    if (exact) return dr === 0 && dv === 0 && a.q.x === b.q.x && a.q.y === b.q.y && a.q.z === b.q.z && a.q.w === b.q.w && v3.dist(a.w, b.w) === 0;
     const turned = 2 * Math.acos(Math.min(1, Math.abs(a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z + a.q.w * b.q.w)));
-    return dr <= this.tuning.outcomePositionTolerance && dv <= this.tuning.outcomeVelocityTolerance && turned <= this.tuning.outcomeAngleTolerance;
+    const t = this.tuning;
+    if (dr <= t.outcomePositionTolerance && dv <= t.outcomeVelocityTolerance && turned <= t.outcomeAngleTolerance) return false;
+    if (!this.mergeable(rec)) return true;
+    const d = this.debrisTolerance;
+    const reach = structureOf(a).boundingRadius;
+    const rim = v3.dist(a.w, b.w) * reach;
+    const off = Math.max(dr, turned * reach);
+    if (off > d.position || dv > d.velocity || rim > d.velocity) return true;
+    // Within the debris tolerances: not due while what stands between the two still changes. Looked at once a control tick.
+    if (!controlTick) return false;
+    if (s.off === undefined || Math.abs(off - s.off) > t.outcomePositionTolerance) s.still = this.tick;
+    s.off = off;
+    return this.tick - (s.still ?? this.tick) >= this.followTicks;
   }
 
   /** Begin (again) to follow what a replica holds of a member: the member an outcome's blob states. */
@@ -2234,6 +2296,15 @@ export class IslandImpl implements Island {
     if (this.shadows.get(rec)?.touch === true) return true;
     for (const g of this.contactGroups) if (g.includes(rec)) return true;
     return false;
+  }
+
+  contactTolerance(vesselId: string): { position: number; velocity: number; angle: number } | null {
+    const rec = this.byVesselId.get(vesselId);
+    if (!rec || !this.inContact(vesselId)) return null;
+    const t = this.tuning;
+    if (!this.mergeable(rec)) return { position: t.outcomePositionTolerance, velocity: t.outcomeVelocityTolerance, angle: t.outcomeAngleTolerance };
+    const d = this.debrisTolerance;
+    return { position: d.position, velocity: d.velocity, angle: d.position / structureOf(rec.vessel).boundingRadius };
   }
 
   private exempt(a: string, b: string): boolean {

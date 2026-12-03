@@ -124,10 +124,17 @@ export function replicaAgrees(server: Island, replica: Island): string | null {
     // (The vector part of the relative rotation: an arc cosine near 1 has a floor of 1e-7 rad.)
     const rel = quat.mul(quat.conj(a.q), b.q);
     const turned = 2 * Math.asin(Math.min(1, Math.hypot(rel.x, rel.y, rel.z)));
-    if (server.inContact(a.id)) {
+    // (What the server holds a replica's copy of this member to: the reconciliation tolerances, or, for a piece of
+    // debris that grinds in a lasting contact, the rules' debris tolerances: `Island.contactTolerance`.)
+    const held = server.contactTolerance(a.id);
+    if (held !== null) {
       followed++;
       if (a.parts.length !== b.parts.length) return `"${a.id}" is in contact and has ${a.parts.length} parts on the server, ${b.parts.length} on the replica`;
-      if (dr > 2 * TOLERANCE.position || dv > 2 * TOLERANCE.velocity || turned > 2 * TOLERANCE.angle) return `"${a.id}" is in contact and ${dr.toExponential(2)} m, ${dv.toExponential(2)} m/s, ${turned.toExponential(2)} rad from the server's: beyond the tolerances`;
+      const debris = held.position > TOLERANCE.position;
+      // A debris member is judged at every tick against its own tolerances: never further than they say. Any other, twice the tolerances as before.
+      const k = debris ? 1 + 1e-9 : 2;
+      const limit = debris ? held : TOLERANCE;
+      if (dr > k * limit.position || dv > k * limit.velocity || turned > k * limit.angle) return `"${a.id}" is in contact and ${dr.toExponential(2)} m, ${dv.toExponential(2)} m/s, ${turned.toExponential(2)} rad from the server's: beyond the ${debris ? 'debris ' : ''}tolerances (${limit.position} m, ${limit.velocity} m/s, ${limit.angle.toExponential(2)} rad)`;
       continue;
     }
     const ca = server.checksumOf(a.id);
