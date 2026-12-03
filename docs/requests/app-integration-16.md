@@ -1,4 +1,4 @@
-Status: open
+Status: DONE by session-switch round 3 (2026-12-03; the commit "(round 3, item 4)"): `presentationVessel(defs, vehicleId, { body, site, pad }, { explode? })` of src/sim/view/presentation.ts, exported by src/session; the audio model (src/audio/model.ts, two reads) and the map's scene (src/map/scene.ts, two loops) skip `presentation: true`; no nameplate code exists yet to skip it; `buildLodObservers` keeps it. Its craft lists no stage figures (they are of an environment, and it has none). tests/unit/session/presentationVessel.test.ts. The hand-off's top section has the call
 From: app-integration-1
 Owner path: src/sim/view (the snapshot's builder; the session's owner) or src/session (a call of the LocalSession); src/camera/listener.ts, src/map, src/audio, src/ui (the consumers the contract names)
 Blocking: yes for the Hangar's picture on the menu path (the turntable and the exploded stage view); no for the Deploy flow and the mission

@@ -707,6 +707,8 @@ export class SceneBuilder {
       this.addSphereOutline(scene, `ghost:${g.id}`, 'ghostBody', proj.toView(g.pos), b.radius, COLORS.ghost, FAINT_LINE_WIDTH_PX);
     }
     for (const v of snapshot.vessels) {
+      // (A presentation-only vessel, the menu's turntable, is not in the universe: the map shows neither it nor an orbit of it.)
+      if (v.presentation === true) continue;
       // (The craft the viewer sits in is drawn from the snapshot's patches. A vessel that is only followed has none
       // there: its own orbit is drawn here, a piece of debris included, which is otherwise drawn only when asked for.)
       if (v.id === snapshot.activeVesselId) continue;
@@ -851,6 +853,7 @@ export class SceneBuilder {
       scene.bodies.push(this.bodyItem(scene, g.id, b, g.pos, true, pxScale, `${b.name} (${g.plannedOnly ? 'planned encounter' : 'encounter'})`));
     }
     for (const v of snapshot.vessels) {
+      if (v.presentation === true) continue;
       const view = proj.toView(v.rRoot);
       // Debris are dots: only vessels drawn as arrowheads need their heading on screen.
       const speed = v.controllable ? v3.len(v.v) : 0;

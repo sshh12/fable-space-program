@@ -42,6 +42,12 @@ export interface SessionDiagnostics {
 }
 
 export type { DebrisFate, SessionStats };
+/**
+ * The presentation vessel (`VesselSnapshot.presentation`): a vehicle of the library standing on a pad as a
+ * snapshot and nothing else, for a menu's turntable. A pure function of the library and of the body's snapshot:
+ * no session is needed, none holds it. The app adds it to the snapshot it renders.
+ */
+export { presentationVessel, presentationVesselId, stagePieces, PRESENTATION_PIECE_GAP, type PresentationPlace, type PresentationOptions } from '@/sim/view/presentation';
 export { LocalUniverseSession, type LocalSessionOptions } from './local';
 
 const diagnostics = new WeakMap<LocalSession, SessionDiagnostics>();

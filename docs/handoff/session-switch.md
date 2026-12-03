@@ -71,7 +71,43 @@ deleted. Builder 1 of the package, 2026-12-02.
   first launch may still be near 45 ms there; it is one piece by design (nothing of a launch is placed before
   it), and what is left in it is the session's first island, not the pad.
 
+- **THE PRESENTATION VESSEL (request app-integration-16): the commit named "(round 3, item 4)".**
+  `import { presentationVessel } from '@/session'` (it is src/sim/view/presentation.ts; no session is needed):
+  `presentationVessel(defs, vehicleId, { body, site, pad }, { explode? }): VesselSnapshot`, `body` being the
+  site's body of the snapshot it is added to (`snapshot.bodies.find((b) => b.id === defs.sites[site].bodyId)`):
+  the vehicle on the pad's mount in the pad's frame, where and as a spawned craft stands (within a millimetre
+  of the session's own, part for part), `presentation: true`, `controllable: false`, nobody at the helm, id
+  `presentation:<vehicleId>`; `explode` in 0..1 lifts each stage piece by its rank times a tenth of the stack's
+  height (`stagePieces(defs, vehicleId)` gives the pieces). A pad whose definition says 'terrain' needs
+  `{ padElevation }`. Its craft lists no stage figures (delta-v "now" is of an environment, and it has none).
+  WHO SKIPS A VESSEL WITH `presentation: true`: src/audio/model.ts:260 (never the vessel heard) and :501 (no
+  source of it), src/map/scene.ts:711 (no orbit) and :857 (no item). THE HUD HAS NO NAMEPLATES YET (src/ui: no
+  such code; src/core/contracts/ui.ts names them for flight-hud-multiplayer): nothing to skip there today. The
+  map's census is the directory's, where it is not. `buildLodObservers` keeps it (untouched).
+  src/core/contracts/audio.ts: the listener's position is in the frame of the vessel the view FOLLOWS.
+
 ## 0. STATE (read first; the newest line is the truth)
+
+- 2026-12-03 14:30 UTC, ROUND 3 (the builder of the afternoon; THE SECTION ABOVE IS THE ROUND, with every call).
+  Seven decisions of the lead are built, each with tests in tests/unit/session: the empty local universe
+  (2bf1291e), the mission on the spawn (97ece908), the pad that was asked and the ship list (442c65cf), the
+  launch in slices (69138983), the presentation vessel and the audio contract's words (the commit after it).
+  THE GOLDEN FLIGHT DID NOT MOVE, AND THE MISSION THROUGH THE MENU'S PATH IS THE GOLDEN FLIGHT: a craft spawned
+  with `mission: 'lunar-direct'` into `local-universe` at its instant ends in the state hash
+  `d534fd6218d2189d` after 596,915 steps. FOR THE LEAD TO KNOW: (1) ONE LINE WAS ADDED IN THE SIGNED ISLAND:
+  src/sim/island/start.ts `placeStart`, `case 'none': throw` - the contract's new start kind made that file
+  the tree's only type error (`bodyId` used before assigned), and nothing else could cure it; no statement of
+  the four kinds changed. (2) tests/unit/flight-ui/resources.test.ts (flight-ui's) walks the scenarios that
+  enter a craft: with a scenario of kind 'none' in the library its count could not hold. (3) `cheatCounter`
+  stays the session's count, not a craft's: a debug mutator used before a spawn voids the mission of the craft
+  spawned after it. (4) After a LOSS the session still hands the pilot to a survivor with the objectives she
+  flew for (a failure stays told, what is left of a mission craft may finish it); a craft she TAKES (spawn,
+  attach, cycle) has its own or none. (5) THE LOCAL UNIVERSE NOW RUNS ONE PAD DUTY: a flown craft's stay on a
+  pad ends `pads.maxStay` (300 s) after the first flight to it WHEN A LAUNCH WAITS FOR THAT PAD, and it is
+  rolled back at that launch's seat; without that the queue's seconds could not be honest. (6) src/shell/
+  leaveOutcome.ts:33 reads `scenario.startKind !== 'pad'` as a flight under way: 'none' is there now. (7) NOT
+  RUN: a launch more than 600 s after the universe's instant (the pilot's next plane crossing); any browser.
+  The gate at the last commit is in the builder's report and in the next line of this section.
 
 - 2026-12-03 11:50 UTC, FIX ROUND 2 AFTER REVIEW 2 (fix builder 2; SECTION 11 IS THE ROUND). Review 2
   (docs/qa/v2/session-switch.review-2.md: YES WITH CONDITIONS, NO BLOCKER) left the session's minors and two

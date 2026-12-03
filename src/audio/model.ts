@@ -256,7 +256,8 @@ export class SoundModel {
     // src/camera/listener.ts): the craft the viewer sits in, and also one that is only watched (a craft that was left,
     // a piece of debris).
     const active = followedVesselOf(snap);
-    if (!active) return this.withoutVessel(frame, continuous, problems);
+    // (A presentation-only vessel, the menu's turntable, is never the vessel heard: `VesselSnapshot.presentation`.)
+    if (!active || active.presentation === true) return this.withoutVessel(frame, continuous, problems);
     const geom = this.listenerGeometry(frame, active, problems);
     const eventsAllowed = !snap.warp.onRails && !frame.paused;
 
@@ -496,6 +497,8 @@ export class SoundModel {
     };
 
     for (const vessel of snap.vessels) {
+      // (A presentation-only vessel has no physics and makes no sound: `VesselSnapshot.presentation`.)
+      if (vessel.presentation === true) continue;
       for (const part of vessel.parts) {
         const def = this.defs.parts[part.def];
         part.modules.forEach((m, i) => {

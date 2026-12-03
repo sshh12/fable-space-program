@@ -32,10 +32,14 @@ export interface AudioListener {
    */
   attachedVesselId: string | null;
   /**
-   * Listener position in the active vessel's VES frame, m (external cameras: where the chase camera is).
+   * Listener position in the VES frame of THE VESSEL THE VIEW FOLLOWS (`SimSnapshot.followedVesselId`: the
+   * craft the viewer sits in, and equally one that is only watched - a craft that was left, a piece of debris),
+   * m (external cameras: where the chase camera is). With nothing in view (the menu's universe with nobody in
+   * it, a spectator) there is no such frame: the listener is the camera itself in ROOT axes, attached to
+   * nothing, in no air. A presentation-only vessel (`VesselSnapshot.presentation`) is never the vessel heard.
    * For `kind: 'map'` the audio engine ignores position, orientation and `ambientPressure`: a map camera is
    * 100 km or more away in vacuum, so the engine places a map listener where the last outside flight camera
-   * of the active vessel was (with that camera's attachment), in that vessel's air; before any outside
+   * of the followed vessel was (with that camera's attachment), in that vessel's air; before any outside
    * camera was seen it uses the stand-in position of the audio mix data. Producers need no special case.
    */
   positionVes: Vec3;
