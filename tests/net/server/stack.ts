@@ -1,0 +1,104 @@
+/**
+ * What a suite of tests/net/server reads of the local stack it runs inside (docs/ARCHITECTURE.md 16.4): the
+ * launcher's state file (`STACK_STATE`), the endpoint document (`STACK_ENDPOINTS`) and the launcher's control
+ * port (stop a role by the drain message, exit it without draining, start it again: the host stack's stand-in
+ * for SIGTERM, SIGKILL and a restart policy; deploy/local/launcher.ts).
+ *
+ * Nothing here is handed a gateway address: a client finds the roles through the endpoint document.
+ */
+import fs from 'node:fs';
+import pg from 'pg';
+import { Db } from '../../../server/db/pool';
+import { Lease } from '../../../server/db/lease';
+import { migrate, startCheck } from '../../../server/db/schema';
+
+export interface StackState {
+  name: string;
+  options: { shape: 'combined' | 'split' | 'launch'; profile: string; rules: string; compose: boolean };
+  processes: { name: string; pid: number; port: number | null; roles: string }[];
+  postgres: { url: string; port: number };
+  control?: { url: string; token: string };
+  dataDir: string;
+}
+
+export interface EndpointDocument {
+  v: number;
+  build: string | null;
+  gate: string[];
+  api: string[];
+  pub: string[];
+}
+
+const HOW = 'run it inside the local stack: STACK_NAME=fsp-server-persistence NET=1 npm run stack -- -- npx vitest run tests/net/server';
+
+export function stackState(): StackState {
+  const file = process.env.STACK_STATE;
+  if (!file) throw new Error(`STACK_STATE is not set: ${HOW}`);
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as StackState;
+}
+
+export function endpoints(): EndpointDocument {
+  const file = process.env.STACK_ENDPOINTS;
+  if (!file) throw new Error(`STACK_ENDPOINTS is not set: ${HOW}`);
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as EndpointDocument;
+}
+
+/** A call on the launcher's control port: `stop`, `kill`, `start` a process of the shape by name, or `status`. */
+export async function control(action: 'stop' | 'kill' | 'start' | 'status', name = ''): Promise<{ ok: boolean; [k: string]: unknown }> {
+  const c = stackState().control;
+  if (!c) throw new Error('the stack has no control port (the launcher of this build writes it into its state file)');
+  const res = await fetch(`${c.url}/${action}${name ? `?name=${encodeURIComponent(name)}` : ''}`, { method: 'POST', headers: { 'x-stack-token': c.token } });
+  const body = (await res.json()) as { ok: boolean };
+  if (!res.ok) throw new Error(`stack control ${action} ${name}: ${res.status} ${JSON.stringify(body)}`);
+  return body;
+}
+
+let counter = 0;
+
+/**
+ * A lobby schema of its own in the stack's database, with the lease held: what a directory has before it
+ * reads or writes. `dispose` drops the schema and closes the connections.
+ */
+export async function scratchLobby(tag: string): Promise<{ db: Db; lease: Lease; schema: string; url: string; dispose: () => Promise<void> }> {
+  const url = stackState().postgres.url;
+  const schema = `t_${tag}_${process.pid}_${Date.now().toString(36)}_${counter++}`.toLowerCase();
+  const db = new Db({ url, schema, appName: `test-${tag}` });
+  const lease = new Lease({ db, name: 'directory', holder: `test-${tag}`, onLost: () => undefined });
+  await db.use('lease', async (c) => {
+    await startCheck(c);
+  });
+  if (!(await lease.tryLock())) throw new Error(`scratch lobby ${schema}: the advisory lock of a new schema is held`);
+  await db.use('lease', async (c) => {
+    await migrate(c, schema);
+  });
+  const got = await lease.takeToken();
+  if (!got.held) throw new Error(`scratch lobby ${schema}: the token was not taken`);
+  return {
+    db,
+    lease,
+    schema,
+    url,
+    dispose: async () => {
+      await db.close();
+      const c = new pg.Client({ connectionString: url });
+      await c.connect();
+      try {
+        await c.query(`drop schema if exists ${schema} cascade`);
+      } finally {
+        await c.end();
+      }
+    },
+  };
+}
+
+export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Wait until `test` answers true (polled every `everyMs`); throws with `what` after `timeoutMs`. */
+export async function until(what: string, test: () => boolean | Promise<boolean>, timeoutMs: number, everyMs = 50): Promise<number> {
+  const t0 = performance.now();
+  for (;;) {
+    if (await test()) return performance.now() - t0;
+    if (performance.now() - t0 > timeoutMs) throw new Error(`timed out after ${timeoutMs} ms waiting for ${what}`);
+    await sleep(everyMs);
+  }
+}

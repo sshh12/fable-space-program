@@ -1,0 +1,734 @@
+/**
+ * THE STORE OVER POSTGRES (docs/ARCHITECTURE.md 15.2, 15.3): `UniverseStorage` of the storage contract
+ * (src/core/contracts/universe.ts), held to it by `tests/universe/storage-contract.ts`.
+ *
+ * THE SINGLE BATCH WRITER. `write` takes a batch of the directory and returns at once; every `intervalMs`
+ * (250 ms) while anything waits, ALL the batches taken since are written in ONE transaction on the writer
+ * connection and `durableSeq` moves to the last of them. The contract allows that merge and says what it may
+ * keep: the newest document of a `(table, key)`, the newest row of a vessel, the newest checkpoint of an island;
+ * journal rows are all kept, and never half a batch. The transaction
+ *
+ *   1. reads the lease's token under a share lock and stops when it is not this writer's (15.3: the old
+ *      directory's writes fail from the moment the token moves; `LeaseLost`);
+ *   2. passes over what the store already holds (`store_head.seq`: facts are idempotent, 15.4);
+ *   3. writes the documents, the vessel rows with their derived columns and craft, the worldlines, the stored
+ *      vessels, ONE journal chunk per island (its rows packed and deflated), the checkpoints, the events;
+ *   4. moves `meta.change_seq` when it wrote anything but the head (15.2: what "something changed" means to the
+ *      dump job; a heartbeat batch writes the head alone and does not move it);
+ *   5. moves `store_head`.
+ *
+ * `island_jrnl`, `island_ckpt` and `event_log` are insert-only and partitioned on the transaction's wall time;
+ * the writer creates a partition when it first writes into its period, and `dropExpired` drops the ones the
+ * retention rule lets go of. A failed transaction changes nothing and its batches are KEPT, in order: the store
+ * pauses, tells its owner (`onFault`), and writes them once when it is resumed (a Postgres restart, 15.4).
+ *
+ * THE READ SIDE (`read`): what the store holds as of its last durable batch, in one read-only snapshot.
+ */
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import type pg from 'pg';
+import { DIRECTORY_TABLES, type DirectoryTable, type DirectoryWrite, type IslandCheckpoint, type JournalRow, type RemovalReason, type StoredUniverse, type StoredValue, type UniverseStorage, type VesselRow, type WorldlineRow } from '@/core/contracts/universe';
+import { docFromText, docToText } from '../doc';
+import { pack, unpack } from '../pack';
+import type { Db } from './pool';
+import { VESSEL_STATE } from './schema';
+
+export interface StoreBatch {
+  seq: number;
+  upMs: number;
+  wallMs: number;
+  writes: DirectoryWrite[];
+}
+
+/** The writer's token is not the lease's any more: another directory holds the lobby. Nothing was written. */
+export class LeaseLost extends Error {
+  constructor(held: string, found: string | null) {
+    super(`the writer lease moved: this writer holds token ${held}, the row holds ${found ?? 'none'}`);
+  }
+}
+
+export interface StoreOptions {
+  db: Db;
+  /** The lease's name and the token this writer holds (null: no lease, nothing may be written). */
+  leaseName: string;
+  token: () => bigint | null;
+  /** The transaction interval, ms (15.3: 250). */
+  intervalMs: number;
+  /** What `dyn` and the checkpoints are written under (15.2 `codec_version`, `defs_hash`). */
+  codec: () => { vessel: number; island: number; defsHash: string };
+  wallMs: () => number;
+  /** The last batch that is durable moved to `seq`. */
+  onDurable?: (seq: number) => void;
+  /** A transaction failed and its batches are kept: the store is paused until `resume`. */
+  onFault?: (error: Error) => void;
+  /** Hours, minutes and days the partitions of the journal, the checkpoints and the event log are kept at least. */
+  retention?: { journalHours: number; checkpointMinutes: number; eventDays: number };
+}
+
+export interface StoreStats {
+  transactions: number;
+  batches: number;
+  /** Rows written (inserted, replaced or deleted), and the bytes of their values as sent to the database. */
+  rows: number;
+  bytes: number;
+  journalRows: number;
+  journalBytesRaw: number;
+  journalBytesStored: number;
+  checkpoints: number;
+  checkpointBytesStored: number;
+  /** Commit latency of the last transactions, ms (newest last; at most 512). */
+  commitMs: number[];
+  waiting: number;
+  paused: boolean;
+}
+
+const WORLDLINE_KIND: Record<WorldlineRow['kind'], number> = { conic: 0, arc: 1, landed: 2, forecast: 3 };
+const CLOCK_KIND: Record<string, number> = { live: 0, cohort: 1, private: 2, shared: 3 };
+const PAD_STATE: Record<string, number> = { reserved: 0, occupied: 1, safing: 2, done: 3 };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Bytes under this are stored as they are; above, deflated when that is smaller. */
+const DEFLATE_FROM = 256;
+
+function squeeze(bytes: Uint8Array): { enc: number; data: Uint8Array } {
+  if (bytes.length < DEFLATE_FROM) return { enc: 0, data: bytes };
+  const d = deflateRawSync(bytes, { level: 6 });
+  return d.length < bytes.length ? { enc: 1, data: d } : { enc: 0, data: bytes };
+}
+
+function unsqueeze(enc: number, data: Uint8Array): Uint8Array {
+  return enc === 1 ? new Uint8Array(inflateRawSync(data)) : new Uint8Array(data);
+}
+
+/** What one transaction holds of the batches it merges. */
+class Pending {
+  fromSeq = 0;
+  toSeq = 0;
+  upMs = 0;
+  wallMs = 0;
+  readonly docs = new Map<string, { tbl: string; key: string; body: string | null }>();
+  readonly vessels = new Map<string, VesselRow | null>();
+  readonly removed: { id: string; reason: RemovalReason; wallMs: number }[] = [];
+  readonly worldlines = new Map<string, { discard: boolean; rows: WorldlineRow[] }>();
+  readonly dyn = new Map<string, Uint8Array | null>();
+  readonly journal = new Map<string, JournalRow[]>();
+  readonly checkpoints = new Map<string, IslandCheckpoint>();
+  readonly outages: { from: number; to: number }[] = [];
+  readonly events: { wallMs: number; tick: number | null; kind: string; data: string }[] = [];
+  readonly clocks = new Map<string, Extract<DirectoryWrite, { kind: 'clock' }>['clock']>();
+  readonly pads = new Map<string, Extract<DirectoryWrite, { kind: 'padInterval' }>>();
+  readonly accounts = new Map<string, { lastSessionWallMs: number; sessions: number }>();
+
+  private doc(tbl: string, key: string, body: string | null): void {
+    this.docs.set(`${tbl}\u0000${key}`, { tbl, key, body });
+  }
+
+  add(b: StoreBatch): void {
+    if (this.fromSeq === 0) this.fromSeq = b.seq;
+    this.toSeq = b.seq;
+    this.upMs = b.upMs;
+    this.wallMs = b.wallMs;
+    for (const w of b.writes) {
+      switch (w.kind) {
+        case 'row':
+          this.doc(w.table, w.key, w.row === null ? null : docToText(w.row, `${w.table}/${w.key}`));
+          break;
+        case 'vessel':
+          this.vessels.set(w.row.vesselId, w.row);
+          this.doc('mirror', w.row.vesselId, null);
+          break;
+        case 'removed':
+          this.vessels.set(w.vesselId, null);
+          this.worldlines.set(w.vesselId, { discard: true, rows: [] });
+          this.doc('mirror', w.vesselId, null);
+          this.doc('chain', w.vesselId, null);
+          this.removed.push({ id: w.vesselId, reason: w.reason, wallMs: w.wallMs });
+          this.events.push({ wallMs: b.wallMs, tick: null, kind: 'removed', data: JSON.stringify({ vesselId: w.vesselId, reason: w.reason }) });
+          break;
+        case 'worldline': {
+          const have = this.worldlines.get(w.row.vesselId);
+          if (have) have.rows.push(w.row);
+          else this.worldlines.set(w.row.vesselId, { discard: false, rows: [w.row] });
+          break;
+        }
+        case 'forecastDiscarded':
+          this.worldlines.set(w.vesselId, { discard: true, rows: [] });
+          break;
+        case 'journal': {
+          if (w.row.seq === undefined) break;
+          const list = this.journal.get(w.row.islandId);
+          if (list) list.push(w.row);
+          else this.journal.set(w.row.islandId, [w.row]);
+          break;
+        }
+        case 'checkpoint':
+          this.checkpoints.set(w.checkpoint.islandId, w.checkpoint);
+          break;
+        case 'dyn':
+          this.dyn.set(w.vesselId, w.bytes);
+          break;
+        case 'outage':
+          this.outages.push({ from: w.fromWallMs, to: w.toWallMs });
+          this.events.push({ wallMs: b.wallMs, tick: null, kind: 'outage', data: JSON.stringify({ fromWallMs: w.fromWallMs, toWallMs: w.toWallMs }) });
+          break;
+        case 'clock':
+          this.clocks.set(w.clockId, w.clock);
+          break;
+        case 'padInterval':
+          this.pads.set(`${w.siteId}/${w.padId}/${w.vesselId ?? ''}`, w);
+          this.events.push({ wallMs: b.wallMs, tick: w.fromTick, kind: 'padInterval', data: JSON.stringify({ siteId: w.siteId, padId: w.padId, vesselId: w.vesselId, accountId: w.accountId, phase: w.phase, ended: w.ended }) });
+          break;
+        case 'account':
+          this.accounts.set(w.accountId, { lastSessionWallMs: w.lastSessionWallMs, sessions: w.sessions });
+          break;
+        case 'reservation':
+          this.events.push({ wallMs: b.wallMs, tick: w.tick, kind: 'reservation', data: JSON.stringify({ vesselId: w.vesselId, islandId: w.islandId, epoch: w.epoch, result: w.result }) });
+          break;
+        case 'holder':
+          // The row of the same batch holds the holder and the epoch; the hand-overs themselves are not kept (they are the commonest event there is).
+          break;
+      }
+    }
+  }
+
+  /** Whether the transaction writes anything but the head (15.2: `meta.change_seq`). */
+  get changes(): boolean {
+    return this.docs.size + this.vessels.size + this.removed.length + this.worldlines.size + this.dyn.size + this.journal.size + this.checkpoints.size + this.outages.length + this.events.length + this.clocks.size + this.pads.size + this.accounts.size > 0;
+  }
+}
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/** The partition of a period that holds `ms`: its name's suffix and its bounds. */
+export function periodOf(ms: number, minutes: number): { suffix: string; from: string; to: string; fromMs: number; toMs: number } {
+  const span = minutes * 60_000;
+  const fromMs = Math.floor(ms / span) * span;
+  const d = new Date(fromMs);
+  const day = `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}`;
+  const suffix = minutes >= 1440 ? day : minutes >= 60 ? `${day}${pad2(d.getUTCHours())}` : `${day}${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}`;
+  return { suffix, from: new Date(fromMs).toISOString(), to: new Date(fromMs + span).toISOString(), fromMs, toMs: fromMs + span };
+}
+
+const PARTITIONED: Record<string, number> = { island_jrnl: 60, island_ckpt: 5, event_log: 1440 };
+
+export class PgStore implements UniverseStorage {
+  durableSeq = 0;
+  private queue: StoreBatch[] = [];
+  private takenSeq = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private running: Promise<void> | null = null;
+  private paused = false;
+  private stopped = false;
+  private readonly partitions = new Set<string>();
+  readonly stats: StoreStats = { transactions: 0, batches: 0, rows: 0, bytes: 0, journalRows: 0, journalBytesRaw: 0, journalBytesStored: 0, checkpoints: 0, checkpointBytesStored: 0, commitMs: [], waiting: 0, paused: false };
+
+  constructor(private readonly opts: StoreOptions) {}
+
+  /** The head the store holds (the last durable batch), read once at start: `durableSeq` goes on from it. */
+  async open(): Promise<number> {
+    const head = await this.opts.db.use('writer', async (c) => (await c.query<{ seq: string }>('select seq from store_head where id = 1')).rows[0]);
+    this.durableSeq = head ? Number(head.seq) : 0;
+    this.takenSeq = this.durableSeq;
+    return this.durableSeq;
+  }
+
+  write(batch: StoreBatch): void {
+    if (this.stopped) throw new Error('store: stopped');
+    // A batch that was seen is passed over (the contract; a shard that re-registers sends again).
+    if (batch.seq <= this.takenSeq) return;
+    if (batch.seq !== this.takenSeq + 1) throw new Error(`store: batch ${batch.seq} follows batch ${this.takenSeq}: batches are numbered without gaps`);
+    this.takenSeq = batch.seq;
+    this.queue.push(batch);
+    this.stats.waiting = this.queue.length;
+    this.arm();
+  }
+
+  private arm(): void {
+    if (this.timer !== null || this.paused || this.stopped || this.queue.length === 0) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.commit();
+    }, this.opts.intervalMs);
+  }
+
+  /** Write what waits now, and return when it is durable (a two-owner transition, a destructive outcome, a drain). */
+  async flushNow(): Promise<void> {
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    await this.commit();
+    // (Batches taken while that transaction ran.)
+    if (this.queue.length > 0 && !this.paused) await this.commit();
+  }
+
+  /** After a fault was mended (the connection is back, the lease is held again): the kept batches are written once. */
+  resume(): void {
+    this.paused = false;
+    this.stats.paused = false;
+    this.arm();
+  }
+
+  /** No further batch is taken; what waits stays where it is (the caller flushes first when it wants it written). */
+  stop(): void {
+    this.stopped = true;
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  private commit(): Promise<void> {
+    if (this.running) return this.running.then(() => (this.queue.length > 0 && !this.paused ? this.commit() : undefined));
+    if (this.queue.length === 0 || this.paused) return Promise.resolve();
+    const batches = this.queue;
+    this.queue = [];
+    this.stats.waiting = 0;
+    const run = (async (): Promise<void> => {
+      const t0 = performance.now();
+      try {
+        await this.transact(batches);
+        this.durableSeq = batches[batches.length - 1]!.seq;
+        this.stats.transactions++;
+        this.stats.batches += batches.length;
+        const ms = performance.now() - t0;
+        this.stats.commitMs.push(ms);
+        if (this.stats.commitMs.length > 512) this.stats.commitMs.shift();
+        this.opts.onDurable?.(this.durableSeq);
+      } catch (e) {
+        // Nothing of it was written: the batches are kept, in order, before whatever came since.
+        this.queue = [...batches, ...this.queue];
+        this.stats.waiting = this.queue.length;
+        this.paused = true;
+        this.stats.paused = true;
+        this.opts.onFault?.(e as Error);
+      }
+    })();
+    this.running = run.finally(() => {
+      this.running = null;
+      this.arm();
+    });
+    return this.running;
+  }
+
+  private count(rows: number, bytes: number): void {
+    this.stats.rows += rows;
+    this.stats.bytes += bytes;
+  }
+
+  private async ensurePartition(c: pg.Client, table: string, ms: number): Promise<void> {
+    const p = periodOf(ms, PARTITIONED[table]!);
+    const name = `${table}_${p.suffix}`;
+    if (this.partitions.has(name)) return;
+    await c.query(`create table if not exists ${name} partition of ${table} for values from ('${p.from}') to ('${p.to}')`);
+    this.partitions.add(name);
+  }
+
+  private async transact(batches: StoreBatch[]): Promise<void> {
+    const token = this.opts.token();
+    if (token === null) throw new LeaseLost('none', null);
+    const p = new Pending();
+    for (const b of batches) p.add(b);
+    const codec = this.opts.codec();
+    const atMs = this.opts.wallMs();
+    const at = new Date(atMs).toISOString();
+    await this.opts.db.use('writer', async (c) => {
+      await c.query('begin');
+      try {
+        const lease = await c.query<{ token: string }>('select token from lease where name = $1 for share', [this.opts.leaseName]);
+        const found = lease.rows[0]?.token ?? null;
+        if (found === null || BigInt(found) !== token) throw new LeaseLost(token.toString(), found);
+        const head = await c.query<{ seq: string }>('select seq from store_head where id = 1 for update');
+        if (head.rows[0] && Number(head.rows[0].seq) >= p.toSeq) {
+          await c.query('rollback');
+          return;
+        }
+        await this.writeAll(c, p, codec, at, atMs);
+        if (p.changes) await c.query(`update meta set value = value + 1 where key = 'change_seq'`);
+        await c.query(
+          `insert into store_head (id, seq, up_ms, wall_ms) values (1, $1, $2, $3)
+             on conflict (id) do update set seq = excluded.seq, up_ms = excluded.up_ms, wall_ms = excluded.wall_ms`,
+          [p.toSeq, p.upMs, p.wallMs],
+        );
+        await c.query('commit');
+      } catch (e) {
+        await c.query('rollback').catch(() => undefined);
+        // (A partition made inside the transaction went with it.)
+        this.partitions.clear();
+        throw e;
+      }
+    });
+  }
+
+  private async writeAll(c: pg.Client, p: Pending, codec: { vessel: number; island: number; defsHash: string }, at: string, atMs: number): Promise<void> {
+    // Documents: the newest of a key, or its deletion.
+    const up = [...p.docs.values()].filter((d) => d.body !== null);
+    const del = [...p.docs.values()].filter((d) => d.body === null);
+    if (del.length > 0) {
+      await c.query(`delete from directory_doc d using unnest($1::text[], $2::text[]) as x(tbl, key) where d.tbl = x.tbl and d.key = x.key`, [del.map((d) => d.tbl), del.map((d) => d.key)]);
+      this.count(del.length, 0);
+    }
+    if (up.length > 0) {
+      await c.query(
+        `insert into directory_doc (tbl, key, body) select * from unnest($1::text[], $2::text[], $3::text[])
+           on conflict (tbl, key) do update set body = excluded.body`,
+        [up.map((d) => d.tbl), up.map((d) => d.key), up.map((d) => d.body)],
+      );
+      this.count(up.length, up.reduce((n, d) => n + d.body!.length + d.key.length, 0));
+    }
+
+    // Vessel rows, with their derived columns and craft.
+    const gone = [...p.vessels.entries()].filter(([, row]) => row === null).map(([id]) => id);
+    const rows = [...p.vessels.values()].filter((row): row is VesselRow => row !== null);
+    const touched = [...p.vessels.keys()];
+    if (touched.length > 0) await c.query('delete from craft where vessel_id = any($1::text[])', [touched]);
+    if (gone.length > 0) {
+      await c.query('delete from vessel where id = any($1::text[])', [gone]);
+      this.count(gone.length, 0);
+    }
+    if (p.removed.length > 0) {
+      await c.query(
+        `insert into vessel_removed (vessel_id, reason, wall_ms) select * from unnest($1::text[], $2::text[], $3::float8[])
+           on conflict (vessel_id) do update set reason = excluded.reason, wall_ms = excluded.wall_ms`,
+        [p.removed.map((r) => r.id), p.removed.map((r) => r.reason), p.removed.map((r) => r.wallMs)],
+      );
+      this.count(p.removed.length, p.removed.length * 24);
+    }
+    if (rows.length > 0) {
+      const docs = rows.map((r) => docToText(r, `the row of ${r.vesselId}`));
+      const expires = rows.map((r) => (r.expiresWallMs !== null && Number.isFinite(r.expiresWallMs) && Math.abs(r.expiresWallMs) < 8.0e15 ? r.expiresWallMs : null));
+      await c.query(
+        `insert into vessel (id, kind, state, holder, epoch, reserved_by, reserved_epoch, reserved_tick, merged_into, split_into, lineage_tick,
+                             head_tick, mass, bounding_radius, pad, clock_id, island_id, expires_at, row_version, doc)
+         select x.id, x.kind, x.state, x.holder, x.epoch, x.reserved_by, x.reserved_epoch, x.reserved_tick, x.merged_into,
+                case when x.split_into is null then null else array(select jsonb_array_elements_text(x.split_into::jsonb)) end,
+                x.lineage_tick, x.head_tick, x.mass, x.bounding_radius, x.pad, x.clock_id, x.island_id,
+                case when x.expires_ms is null then null else to_timestamp(x.expires_ms / 1000.0) end, $20::bigint, x.doc
+           from unnest($1::text[], $2::text[], $3::smallint[], $4::text[], $5::bigint[], $6::text[], $7::bigint[], $8::float8[], $9::text[], $10::text[],
+                       $11::float8[], $12::float8[], $13::real[], $14::real[], $15::text[], $16::text[], $17::text[], $18::float8[], $19::text[])
+                as x(id, kind, state, holder, epoch, reserved_by, reserved_epoch, reserved_tick, merged_into, split_into,
+                     lineage_tick, head_tick, mass, bounding_radius, pad, clock_id, island_id, expires_ms, doc)
+         on conflict (id) do update set kind = excluded.kind, state = excluded.state, holder = excluded.holder, epoch = excluded.epoch,
+           reserved_by = excluded.reserved_by, reserved_epoch = excluded.reserved_epoch, reserved_tick = excluded.reserved_tick,
+           merged_into = excluded.merged_into, split_into = excluded.split_into, lineage_tick = excluded.lineage_tick, head_tick = excluded.head_tick,
+           mass = excluded.mass, bounding_radius = excluded.bounding_radius, pad = excluded.pad, clock_id = excluded.clock_id,
+           island_id = excluded.island_id, expires_at = excluded.expires_at, row_version = excluded.row_version, doc = excluded.doc`,
+        [
+          rows.map((r) => r.vesselId),
+          rows.map((r) => r.kind),
+          rows.map((r) => VESSEL_STATE[r.status] ?? 0),
+          rows.map((r) => (r.holder.kind === 'island' ? r.holder.islandId : 'directory')),
+          rows.map((r) => r.epoch),
+          rows.map((r) => r.reservation?.islandId ?? null),
+          rows.map((r) => r.reservation?.epoch ?? null),
+          rows.map((r) => r.reservationTick ?? null),
+          rows.map((r) => r.mergedInto),
+          rows.map((r) => (r.splitInto ? JSON.stringify(r.splitInto) : null)),
+          rows.map((r) => r.lineageTick),
+          rows.map((r) => r.headTick),
+          rows.map((r) => r.massKg),
+          rows.map((r) => r.radius),
+          rows.map((r) => r.pad ?? null),
+          rows.map((r) => r.clockId),
+          rows.map((r) => (r.holder.kind === 'island' ? r.holder.islandId : null)),
+          expires,
+          docs,
+          p.toSeq,
+        ],
+      );
+      this.count(rows.length, docs.reduce((n, d) => n + d.length, 0));
+      const crafts = rows.flatMap((r) => r.crafts.map((k) => ({ vesselId: r.vesselId, k })));
+      if (crafts.length > 0) {
+        await c.query(
+          `insert into craft (id, vessel_id, owner_account, slot_account, vehicle_id, name, joined_tick, advance_limit_ticks, station, abandoned_by)
+           select * from unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::float8[], $8::float8[], $9::bool[], $10::text[])
+           on conflict (id) do update set vessel_id = excluded.vessel_id, owner_account = excluded.owner_account, slot_account = excluded.slot_account,
+             vehicle_id = excluded.vehicle_id, name = excluded.name, joined_tick = excluded.joined_tick,
+             advance_limit_ticks = excluded.advance_limit_ticks, station = excluded.station, abandoned_by = excluded.abandoned_by`,
+          [
+            crafts.map((x) => x.k.craftId),
+            crafts.map((x) => x.vesselId),
+            crafts.map((x) => x.k.ownerId),
+            crafts.map((x) => x.k.ownerId ?? x.k.abandonedBy),
+            crafts.map((x) => x.k.vehicleId),
+            crafts.map((x) => x.k.name),
+            crafts.map((x) => x.k.joinedTick),
+            crafts.map((x) => x.k.advanceLimit),
+            crafts.map((x) => x.k.station),
+            crafts.map((x) => x.k.abandonedBy),
+          ],
+        );
+        this.count(crafts.length, crafts.length * 64);
+      }
+    }
+
+    // Worldlines: a discard drops what stands, then the segments written since are appended.
+    const discarded = [...p.worldlines.entries()].filter(([, w]) => w.discard).map(([id]) => id);
+    if (discarded.length > 0) await c.query('delete from worldline where vessel_id = any($1::text[])', [discarded]);
+    const segments = [...p.worldlines.values()].flatMap((w) => w.rows);
+    if (segments.length > 0) {
+      const data = segments.map((s) => docToText(s, `a worldline of ${s.vesselId}`));
+      await c.query(
+        `insert into worldline (vessel_id, tick_start, tick_end, kind, body_id, data)
+         select * from unnest($1::text[], $2::float8[], $3::float8[], $4::smallint[], $5::text[], $6::text[])`,
+        [segments.map((s) => s.vesselId), segments.map((s) => s.fromTick), segments.map((s) => s.toTick), segments.map((s) => WORLDLINE_KIND[s.kind]), segments.map((s) => s.bodyId), data],
+      );
+      this.count(segments.length, data.reduce((n, d) => n + d.length, 0));
+    }
+
+    // The stored vessels (15.2 `dyn`).
+    const dynGone = [...p.dyn.entries()].filter(([, b]) => b === null).map(([id]) => id);
+    const dynSet = [...p.dyn.entries()].filter((e): e is [string, Uint8Array] => e[1] !== null);
+    if (dynGone.length > 0) await c.query('delete from vessel_dyn where vessel_id = any($1::text[])', [dynGone]);
+    if (dynSet.length > 0) {
+      const packed = dynSet.map(([, b]) => squeeze(b));
+      await c.query(
+        `insert into vessel_dyn (vessel_id, codec_version, defs_hash, enc, dyn)
+         select x.id, $2::int, $3::text, x.enc, x.dyn from unnest($1::text[], $4::smallint[], $5::bytea[]) as x(id, enc, dyn)
+         on conflict (vessel_id) do update set codec_version = excluded.codec_version, defs_hash = excluded.defs_hash, enc = excluded.enc, dyn = excluded.dyn`,
+        [dynSet.map(([id]) => id), codec.vessel, codec.defsHash, packed.map((x) => x.enc), packed.map((x) => Buffer.from(x.data.buffer, x.data.byteOffset, x.data.byteLength))],
+      );
+      this.count(dynSet.length, packed.reduce((n, x) => n + x.data.length, 0));
+    }
+
+    // The journal: one chunk per island and transaction.
+    if (p.journal.size > 0) {
+      await this.ensurePartition(c, 'island_jrnl', atMs);
+      const ids: string[] = [];
+      const seqs: number[] = [];
+      const seqTos: number[] = [];
+      const tickFrom: number[] = [];
+      const tickTo: number[] = [];
+      const counts: number[] = [];
+      const data: Buffer[] = [];
+      for (const [islandId, list] of p.journal) {
+        const raw = pack(list.map((r) => [r.seq, r.epoch, r.kind, r.tick, r.input ?? null, r.bytes ?? null]), `the journal of ${islandId}`);
+        const stored = deflateRawSync(raw, { level: 6 });
+        ids.push(islandId);
+        seqs.push(list[0]!.seq!);
+        seqTos.push(list[list.length - 1]!.seq!);
+        tickFrom.push(list.reduce((m, r) => Math.min(m, r.tick), Infinity));
+        tickTo.push(list.reduce((m, r) => Math.max(m, r.tick), -Infinity));
+        counts.push(list.length);
+        data.push(stored);
+        this.stats.journalRows += list.length;
+        this.stats.journalBytesRaw += raw.length;
+        this.stats.journalBytesStored += stored.length;
+      }
+      await c.query(
+        `insert into island_jrnl (island_id, seq, seq_to, tick_from, tick_to, rows, data, at)
+         select x.*, $8::timestamptz from unnest($1::text[], $2::bigint[], $3::bigint[], $4::float8[], $5::float8[], $6::int[], $7::bytea[]) as x`,
+        [ids, seqs, seqTos, tickFrom, tickTo, counts, data, at],
+      );
+      this.count(ids.length, data.reduce((n, d) => n + d.length, 0));
+    }
+
+    // The checkpoints: the newest of an island in this transaction; `state` null closes it.
+    if (p.checkpoints.size > 0) {
+      await this.ensurePartition(c, 'island_ckpt', atMs);
+      const list = [...p.checkpoints.values()];
+      const packed = list.map((k) => (k.bytes ? squeeze(k.bytes) : null));
+      await c.query(
+        `insert into island_ckpt (island_id, ord, tick, epoch, journal_seq, codec_version, defs_hash, enc, state, host, at)
+         select x.island_id, $2::bigint, x.tick, x.epoch, x.journal_seq, $3::int, $4::text, x.enc, x.state, x.host, $5::timestamptz
+           from unnest($1::text[], $6::float8[], $7::bigint[], $8::bigint[], $9::smallint[], $10::bytea[], $11::text[]) as x(island_id, tick, epoch, journal_seq, enc, state, host)`,
+        [
+          list.map((k) => k.islandId),
+          p.toSeq,
+          codec.island,
+          codec.defsHash,
+          at,
+          list.map((k) => k.tick),
+          list.map((k) => k.epoch),
+          list.map((k) => k.journalSeq),
+          packed.map((x) => x?.enc ?? 0),
+          packed.map((x) => (x ? Buffer.from(x.data.buffer, x.data.byteOffset, x.data.byteLength) : null)),
+          list.map((k) => docToText(k.host, `the checkpoint of ${k.islandId}`)),
+        ],
+      );
+      const bytes = packed.reduce((n, x) => n + (x?.data.length ?? 0), 0);
+      this.stats.checkpoints += list.length;
+      this.stats.checkpointBytesStored += bytes;
+      this.count(list.length, bytes);
+    }
+
+    if (p.outages.length > 0) {
+      await c.query('insert into outage (from_wall_ms, to_wall_ms) select * from unnest($1::float8[], $2::float8[])', [p.outages.map((o) => o.from), p.outages.map((o) => o.to)]);
+      this.count(p.outages.length, p.outages.length * 16);
+    }
+
+    // The derived tables of 15.2 that events feed.
+    const clockGone = [...p.clocks.entries()].filter(([, k]) => k === null).map(([id]) => id);
+    const clockSet = [...p.clocks.values()].filter((k): k is NonNullable<typeof k> => k !== null);
+    if (clockGone.length > 0) await c.query('delete from clock where id = any($1::text[])', [clockGone]);
+    if (clockSet.length > 0) {
+      await c.query(
+        `insert into clock (id, kind, tick0, anchor_uptime_ms, rate, until_tick)
+         select * from unnest($1::text[], $2::smallint[], $3::float8[], $4::float8[], $5::float8[], $6::float8[])
+         on conflict (id) do update set kind = excluded.kind, tick0 = excluded.tick0, anchor_uptime_ms = excluded.anchor_uptime_ms, rate = excluded.rate, until_tick = excluded.until_tick`,
+        [clockSet.map((k) => k.id), clockSet.map((k) => CLOCK_KIND[k.kind] ?? 0), clockSet.map((k) => k.tick0), clockSet.map((k) => k.anchorUpMs), clockSet.map((k) => k.rate), clockSet.map((k) => k.untilTick)],
+      );
+      this.count(clockSet.length, clockSet.length * 40);
+    }
+    if (p.pads.size > 0) {
+      const ended = [...p.pads.values()].filter((i) => i.ended);
+      const live = [...p.pads.values()].filter((i) => !i.ended);
+      if (ended.length > 0) {
+        await c.query(
+          `delete from pad_slot s using unnest($1::text[], $2::text[], $3::text[]) as x(site_id, pad_id, vessel_id)
+            where s.site_id = x.site_id and s.pad_id = x.pad_id and s.vessel_id = x.vessel_id`,
+          [ended.map((i) => i.siteId), ended.map((i) => i.padId), ended.map((i) => i.vesselId ?? '')],
+        );
+      }
+      if (live.length > 0) {
+        await c.query(
+          `insert into pad_slot (site_id, pad_id, vessel_id, tick_from, tick_to, account_id, state)
+           select * from unnest($1::text[], $2::text[], $3::text[], $4::float8[], $5::float8[], $6::text[], $7::smallint[])
+           on conflict (site_id, pad_id, vessel_id) do update set tick_from = excluded.tick_from, tick_to = excluded.tick_to, account_id = excluded.account_id, state = excluded.state`,
+          [live.map((i) => i.siteId), live.map((i) => i.padId), live.map((i) => i.vesselId ?? ''), live.map((i) => i.fromTick), live.map((i) => i.toTick), live.map((i) => i.accountId), live.map((i) => PAD_STATE[i.phase] ?? 0)],
+        );
+      }
+      this.count(p.pads.size, p.pads.size * 48);
+    }
+    const accounts = [...p.accounts.entries()].filter(([id]) => UUID.test(id));
+    if (accounts.length > 0) {
+      await c.query(
+        `update account a set last_session_at = to_timestamp(x.wall_ms / 1000.0), session_count = x.sessions
+           from unnest($1::uuid[], $2::float8[], $3::int[]) as x(id, wall_ms, sessions) where a.id = x.id`,
+        [accounts.map(([id]) => id), accounts.map(([, a]) => a.lastSessionWallMs), accounts.map(([, a]) => a.sessions)],
+      );
+      this.count(accounts.length, accounts.length * 16);
+    }
+    if (p.events.length > 0) {
+      await this.ensurePartition(c, 'event_log', atMs);
+      await c.query(
+        `insert into event_log (at, tick, kind, data) select $1::timestamptz, x.tick, x.kind, x.data::jsonb from unnest($2::float8[], $3::text[], $4::text[]) as x(tick, kind, data)`,
+        [at, p.events.map((e) => e.tick), p.events.map((e) => e.kind), p.events.map((e) => e.data)],
+      );
+      this.count(p.events.length, p.events.reduce((n, e) => n + e.data.length, 0));
+    }
+  }
+
+  /**
+   * THE RETENTION RULE (15.3). Partitions are dropped, never vacuumed:
+   *   island_ckpt   every partition that ends before the one that holds the second-newest checkpoint of any
+   *                 island that is not closed (its newest when it has one), and is older than the minimum;
+   *   island_jrnl   every partition that ends before the newest checkpoint of any island that is not closed
+   *                 (its rows from that checkpoint's `journal_seq` on were written with it or after), and is
+   *                 older than the minimum (two hours);
+   *   event_log     older than its days.
+   * An island that coasts for hours has an old checkpoint (the cadence counts ticks stepped): its partitions
+   * stay for as long as it does. Returns the partitions dropped.
+   */
+  async dropExpired(): Promise<string[]> {
+    const token = this.opts.token();
+    if (token === null) return [];
+    const keep = this.opts.retention ?? { journalHours: 2, checkpointMinutes: 15, eventDays: 30 };
+    const now = this.opts.wallMs();
+    return this.opts.db.use('writer', async (c) => {
+      const ranked = await c.query<{ at: Date; closed: boolean; rn: string }>(
+        `select at, closed, rn from (select at, state is null as closed, row_number() over (partition by island_id order by ord desc) as rn,
+                                            first_value(state is null) over (partition by island_id order by ord desc) as gone
+                                       from island_ckpt) r where rn <= 2 and not gone`,
+      );
+      let ckptFrom = now - keep.checkpointMinutes * 60_000;
+      let jrnlFrom = now - keep.journalHours * 3_600_000;
+      for (const r of ranked.rows) {
+        const ms = r.at.getTime();
+        ckptFrom = Math.min(ckptFrom, ms);
+        if (Number(r.rn) === 1) jrnlFrom = Math.min(jrnlFrom, ms);
+      }
+      const bounds: Record<string, number> = { island_ckpt: ckptFrom, island_jrnl: jrnlFrom, event_log: now - keep.eventDays * 86_400_000 };
+      const parts = await c.query<{ parent: string; child: string }>(
+        `select p.relname as parent, k.relname as child from pg_inherits i join pg_class k on k.oid = i.inhrelid join pg_class p on p.oid = i.inhparent
+          where p.relnamespace = (select oid from pg_namespace where nspname = current_schema()) and p.relname = any($1::text[])`,
+        [Object.keys(PARTITIONED)],
+      );
+      const dropped: string[] = [];
+      for (const { parent, child } of parts.rows) {
+        const suffix = child.slice(parent.length + 1);
+        if (!/^\d{8,12}$/.test(suffix)) continue;
+        const fromMs = Date.UTC(Number(suffix.slice(0, 4)), Number(suffix.slice(4, 6)) - 1, Number(suffix.slice(6, 8)), suffix.length >= 10 ? Number(suffix.slice(8, 10)) : 0, suffix.length >= 12 ? Number(suffix.slice(10, 12)) : 0);
+        const toMs = fromMs + PARTITIONED[parent]! * 60_000;
+        if (toMs > bounds[parent]!) continue;
+        await c.query('begin');
+        try {
+          const lease = await c.query<{ token: string }>('select token from lease where name = $1 for share', [this.opts.leaseName]);
+          if (!lease.rows[0] || BigInt(lease.rows[0].token) !== token) throw new LeaseLost(token.toString(), lease.rows[0]?.token ?? null);
+          await c.query(`drop table if exists ${child}`);
+          await c.query('commit');
+        } catch (e) {
+          await c.query('rollback').catch(() => undefined);
+          throw e;
+        }
+        this.partitions.delete(child);
+        dropped.push(child);
+      }
+      return dropped;
+    });
+  }
+
+  async read(): Promise<StoredUniverse | null> {
+    return this.opts.db.use('reader', async (c) => {
+      await c.query('begin isolation level repeatable read read only');
+      try {
+        const head = (await c.query<{ seq: string; up_ms: number; wall_ms: number }>('select seq, up_ms, wall_ms from store_head where id = 1')).rows[0];
+        if (!head) return null;
+        const rows = new Map<DirectoryTable, Map<string, StoredValue>>();
+        for (const t of DIRECTORY_TABLES) rows.set(t, new Map());
+        for (const d of (await c.query<{ tbl: string; key: string; body: string }>('select tbl, key, body from directory_doc')).rows) {
+          const table = rows.get(d.tbl as DirectoryTable);
+          if (!table) throw new Error(`store: a document of the unknown table "${d.tbl}" (key ${d.key}) is stored: this build does not read it`);
+          table.set(d.key, docFromText(d.body));
+        }
+        const vessels = new Map<string, VesselRow>();
+        for (const v of (await c.query<{ id: string; doc: string }>('select id, doc from vessel')).rows) vessels.set(v.id, docFromText(v.doc) as unknown as VesselRow);
+        const removed = new Map<string, { reason: RemovalReason; wallMs: number }>();
+        for (const r of (await c.query<{ vessel_id: string; reason: string; wall_ms: number }>('select vessel_id, reason, wall_ms from vessel_removed')).rows) removed.set(r.vessel_id, { reason: r.reason as RemovalReason, wallMs: r.wall_ms });
+        const worldlines = new Map<string, WorldlineRow[]>();
+        for (const w of (await c.query<{ vessel_id: string; data: string }>('select vessel_id, data from worldline order by ord')).rows) {
+          const row = docFromText(w.data) as unknown as WorldlineRow;
+          const list = worldlines.get(w.vessel_id);
+          if (list) list.push(row);
+          else worldlines.set(w.vessel_id, [row]);
+        }
+        const dyn = new Map<string, Uint8Array>();
+        for (const d of (await c.query<{ vessel_id: string; enc: number; dyn: Buffer }>('select vessel_id, enc, dyn from vessel_dyn')).rows) dyn.set(d.vessel_id, unsqueeze(d.enc, d.dyn));
+        // The newest checkpoint of every island; one whose newest closes it is gone.
+        const islands: StoredUniverse['islands'] = new Map();
+        const newest = await c.query<{ island_id: string; tick: number; epoch: string; journal_seq: string; enc: number; state: Buffer | null; host: string }>(
+          'select distinct on (island_id) island_id, tick, epoch, journal_seq, enc, state, host from island_ckpt order by island_id, ord desc',
+        );
+        const closed = new Set<string>();
+        const from = new Map<string, number>();
+        for (const k of newest.rows) {
+          if (k.state === null) {
+            closed.add(k.island_id);
+            continue;
+          }
+          const checkpoint: IslandCheckpoint = { islandId: k.island_id, epoch: Number(k.epoch), tick: k.tick, journalSeq: Number(k.journal_seq), bytes: unsqueeze(k.enc, k.state), host: docFromText(k.host) };
+          islands.set(k.island_id, { checkpoint, journal: [] });
+          from.set(k.island_id, checkpoint.journalSeq);
+        }
+        const chunks = await c.query<{ island_id: string; data: Buffer }>(
+          `with newest as (select distinct on (island_id) island_id, journal_seq, state is null as closed from island_ckpt order by island_id, ord desc)
+           select j.island_id, j.data from island_jrnl j left join newest n on n.island_id = j.island_id
+            where n.island_id is null or (not n.closed and j.seq_to >= n.journal_seq)
+            order by j.island_id, j.seq`,
+        );
+        for (const ch of chunks.rows) {
+          if (closed.has(ch.island_id)) continue;
+          let island = islands.get(ch.island_id);
+          if (!island) islands.set(ch.island_id, (island = { checkpoint: null, journal: [] }));
+          const first = from.get(ch.island_id) ?? 0;
+          for (const [seq, epoch, kind, tick, input, bytes] of unpack(new Uint8Array(inflateRawSync(ch.data))) as [number, number, JournalRow['kind'], number, unknown, Uint8Array | null][]) {
+            if (seq < first) continue;
+            const row: JournalRow = { islandId: ch.island_id, epoch, kind, tick, input, seq };
+            if (bytes) row.bytes = bytes;
+            island.journal.push(row);
+          }
+        }
+        const outages = (await c.query<{ from_wall_ms: number; to_wall_ms: number }>('select from_wall_ms, to_wall_ms from outage order by ord')).rows.map((o) => ({ fromWallMs: o.from_wall_ms, toWallMs: o.to_wall_ms }));
+        return { seq: Number(head.seq), upMs: head.up_ms, wallMs: head.wall_ms, vessels, removed, worldlines, rows, islands, dyn, outages };
+      } finally {
+        await c.query('commit').catch(() => undefined);
+      }
+    });
+  }
+}
