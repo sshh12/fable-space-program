@@ -222,7 +222,9 @@ export class ShardCore {
   private wake: (() => void) | null = null;
   private inputsRefused = 0;
   private refusalLoggedUp = -Infinity;
-  private readonly inputCounts = { applied: 0, noSession: 0, noSeat: 0, acksTold: 0, droppedQueued: 0, ackedThenDropped: 0 };
+  private readonly inputCounts = { applied: 0, noSession: 0, noSeat: 0, acksTold: 0, droppedQueued: 0, ackedThenDropped: 0, droppedCommands: 0 };
+  /** Per account, the host's number of each command the island queued for its stamp -> the client's `cmdId` (the newest). */
+  private readonly hostCmds = new Map<string, Map<number, number>>();
   /** Per account, the host's number of each lever sample the island took -> the client's own number of it (the newest `HOST_SEQS_KEPT`). */
   private readonly hostSeqs = new Map<string, Map<number, number>>();
   /** Acknowledgements withdrawn before they were told (`session:seq`), and per session the client's numbers that were told acknowledged (the newest). */
@@ -529,6 +531,13 @@ export class ShardCore {
     const answer = this.host.input(s.accountId, input, m.tick);
     const r = commandResultOf(m.cmdId, answer);
     this.gate.hold({ t: 'cmd', session: s.n, cmdId: m.cmdId, ok: r.ok, appliedTick: r.appliedTick, reason: r.reason, alternative: r.alternative });
+    // (A command the island queued for its stamp: the host's number of it, for a drop the universe may still tell.)
+    if (r.ok && answer.fate === 'queued') {
+      let cmds = this.hostCmds.get(s.accountId);
+      if (!cmds) this.hostCmds.set(s.accountId, (cmds = new Map()));
+      cmds.set(answer.seq, m.cmdId);
+      if (cmds.size > HOST_SEQS_KEPT) cmds.delete(cmds.keys().next().value!);
+    }
   }
 
   /**
@@ -575,7 +584,8 @@ export class ShardCore {
             seqs.set(r.seq, sample.seq);
             if (seqs.size > HOST_SEQS_KEPT) seqs.delete(seqs.keys().next().value!);
             this.inputRows.push({ at: this.u.writeSeq, accountId: s.accountId, session: s.token, seq: sample.seq });
-            this.gate.hold({ t: 'ack', session: s.n, seq: sample.seq, tick: r.receipt.appliedTick });
+            // (THE ROUTE, request server-persistence-5 A: `atOnce` = the island stood at the stamp or past it and applied the sample within the call; else it waits in the island's queue for its stamp.)
+            this.gate.hold({ t: 'ack', session: s.n, seq: sample.seq, tick: r.receipt.appliedTick, atOnce: r.fate === 'atOnce' });
           } else this.refusedInput(s, sample.seq, r.acceptance.accepted ? r.receipt?.reason ?? 'not applied' : r.acceptance.reason);
         }
         return;
@@ -949,25 +959,31 @@ export class ShardCore {
       await this.host.runAwaited({ upMs: up });
       this.totals.stepMs += this.deps.now() - tStep;
     }
-    // A SAMPLE THAT WAS QUEUED FOR ITS TICK AND WHOSE VESSEL LEFT BEFORE IT (the pilot left its seat) IS NEVER
-    // APPLIED: the universe says so (`HostMessages.dropped`, in the host's numbers), its acknowledgement that still
-    // waits for its batch is withdrawn, and the client is told `drop` in its own number. One whose acknowledgement
-    // has left already stays acknowledged (counted: `ackedThenDropped`): a sample is never told both.
+    // AN INPUT THAT WAS QUEUED FOR ITS TICK AND WHOSE VESSEL LEFT ITS ISLAND BEFORE IT IS NEVER APPLIED (request
+    // server-persistence-5 B): the universe says so (`HostMessages.dropped`, in the host's numbers). A LEVER SAMPLE:
+    // its acknowledgement that still waits for its batch is withdrawn, and the client is told `drop` in its own
+    // number; one whose acknowledgement has left already is told dropped all the same (the later word is the
+    // truth; counted: `ackedThenDropped`). A COMMAND: its `commandResult` is said again, not ok.
     for (const s of this.sessions.values()) {
       const dropped = this.feed.dropped(s.accountId);
       if (dropped.length === 0) continue;
       const seqs = this.hostSeqs.get(s.accountId);
+      const cmds = this.hostCmds.get(s.accountId);
       for (const d of dropped) {
+        const cmdId = cmds?.get(d.seq);
+        if (cmdId !== undefined) {
+          cmds!.delete(d.seq);
+          this.inputCounts.droppedCommands++;
+          this.gate.hold({ t: 'cmd', session: s.n, cmdId, ok: false, appliedTick: null, reason: 'The craft left its island before the command was applied', alternative: null });
+          continue;
+        }
         const seq = seqs?.get(d.seq);
-        // (Not a lever sample of this core's: a command, whose answer is its `commandResult`.)
         if (seq === undefined) continue;
         seqs!.delete(d.seq);
         if (this.acksTold.get(s.n)?.has(seq)) this.inputCounts.ackedThenDropped++;
-        else {
-          this.withdrawn.add(`${s.n}:${seq}`);
-          this.inputCounts.droppedQueued++;
-          this.say({ t: 'drop', session: s.n, seq });
-        }
+        else this.withdrawn.add(`${s.n}:${seq}`);
+        this.inputCounts.droppedQueued++;
+        this.say({ t: 'drop', session: s.n, seq });
       }
     }
     // Written, then told: the answers of the calls that are durable now.
@@ -1066,7 +1082,7 @@ export class ShardCore {
       heapTotalBytes: heap.heapTotal,
       batches: this.storage.batches,
       restoredInexact: this.host.restoredInexact.length,
-      inputs: { applied: this.inputCounts.applied, refused: this.inputsRefused, noSession: this.inputCounts.noSession, noSeat: this.inputCounts.noSeat, acksTold: this.inputCounts.acksTold, acksWaiting: this.gate.waiting, droppedQueued: this.inputCounts.droppedQueued, ackedThenDropped: this.inputCounts.ackedThenDropped },
+      inputs: { applied: this.inputCounts.applied, refused: this.inputsRefused, noSession: this.inputCounts.noSession, noSeat: this.inputCounts.noSeat, acksTold: this.inputCounts.acksTold, acksWaiting: this.gate.waiting, droppedQueued: this.inputCounts.droppedQueued, ackedThenDropped: this.inputCounts.ackedThenDropped, droppedCommands: this.inputCounts.droppedCommands },
       resyncs: { ...this.resyncs },
       totals: { ...this.totals, passes: this.passes },
       ground: { awake: this.ground.awake, sites: this.ground.heldSites(), wakes: this.ground.counts.wakes, rests: this.ground.counts.rests, lastWakeMs: this.ground.counts.lastWakeMs, lastRestMs: this.ground.counts.lastRestMs, lastSiteMs: this.ground.counts.lastSiteMs, sitesRefused: this.ground.counts.sitesRefused, waiting: this.groundWaits },

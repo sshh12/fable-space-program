@@ -199,6 +199,23 @@ describe('inputs, backoff', () => {
     expect(b.retained()).toEqual([]);
   });
 
+  it('REQUEST server-persistence-5: an acknowledgement says the route (applied at once is `late`, whatever the tick), and an input that was queued and never applied is told dropped though the buffer held it as applied', () => {
+    const b = new InputBuffer(60);
+    b.accept({ type: 'input', samples: [sample(1, 10), sample(2, 14), sample(3, 18), sample(4, 22)] }, 0, 0, 1, 1e9, -1e9);
+    // 1: queued for its stamp. 2: applied at once AT its stamp. 3: applied at once past it. 4: queued, acknowledged, then its vessel left.
+    b.applied(1, 10);
+    b.applied(2, 14, true);
+    b.applied(3, 20, true);
+    b.applied(4, 22);
+    expect(b.takeAck(0)).toMatchObject({ stamped: [{ from: 1, to: 1 }, { from: 4, to: 4 }], late: [{ seq: 2, appliedTick: 14 }, { seq: 3, appliedTick: 20 }] });
+    expect(b.refused(4)).toBe(true);
+    expect(b.takeDropped()).toEqual([{ from: 4, to: 4, reason: 'refused' }]);
+    expect(b.retained().map((r) => r.sample.seq)).toEqual([1, 2, 3]);
+    // (What the buffer does not hold is nobody's to drop.)
+    expect(b.refused(4)).toBe(false);
+    expect(b.refused(9)).toBe(false);
+  });
+
   it('backs off 0.5, 1, 2, 4, 8 s, then every 15 s, each within the jitter', () => {
     const j = WIRE_CONSTANTS.reconnectJitter;
     const bases = [500, 1000, 2000, 4000, 8000, 15000, 15000, 15000];

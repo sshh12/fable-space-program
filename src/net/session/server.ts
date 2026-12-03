@@ -327,9 +327,13 @@ export class ServerSession {
     this.ownSlot = slot;
   }
 
-  /** The shard applied input `seq` at `tick`: acknowledged with the next key or delta. False when this session does not hold that input. */
-  inputApplied(seq: number, tick: number): boolean {
-    return this.inputs.applied(seq, tick);
+  /**
+   * The shard applied input `seq` at `tick`: acknowledged with the next key or delta. `atOnce`: the island stood at
+   * the stamp or past it and applied the input within the call (it is acknowledged under `late`, whatever the
+   * tick); else it waited in the island's queue for its stamp. False when this session does not hold that input.
+   */
+  inputApplied(seq: number, tick: number, atOnce = false): boolean {
+    return this.inputs.applied(seq, tick, atOnce);
   }
 
   /**

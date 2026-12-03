@@ -1,7 +1,37 @@
-# server-persistence: hand-off (RUNNING STATE; builder 5 of several; a successor continues from section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 6 of several; a successor continues from section 6)
 
-MEASURED MISSES, FIRST (builder 5, 2026-12-03; each is said again where it belongs; EVERY NUMBER IS OF THE HOST
+MEASURED MISSES, FIRST (builder 6, 2026-12-03; each is said again where it belongs; EVERY NUMBER IS OF THE HOST
 STACK, ONE ISOLATE, never of the pinned image or of a deployment):
+1. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole (section 5). Nothing ran in the
+   pinned image, in the split or launch shape, or under the load profile. MET AS FAR AS THE HOST STACK AND THE
+   COMBINED SHAPE GO: Postgres restarted under the live directory (5.5, flown again on protocol 8: 5.6), THE
+   PUBLISHER'S LINE AT STAGE-0 SIZE (5.6: 500 polling readers beside a pilot under thrust) and THE OPERATOR
+   SWITCH (5.6).
+2. **FIVE PILOTS UNDER THRUST AT ONCE COST 0.251 vCPU ON HEAD** (5.6; `five.test.ts`, run of 10:38Z on 1d223ead,
+   three other builders' suites on the machine): builder 5 measured 0.194 at 08:27Z BEFORE THE NEAR TIER WAS
+   SENT, builder 3 0.212. The run is one, on a busy machine; what the near tier costs five pilots who are all
+   in one another's reach was not separated from the machine's load. The row's "normal mix" (0.081, 5.5) was
+   not flown again.
+3. **THE KILL POINTS AND `BATCH_MS`**: 5.6's last paragraph says what was flown by this builder and what the
+   two intervals cost; the row's 200 points are not reached and the row's 250 ms is not relaxed.
+4. **A LEVER SAMPLE WAS ACKNOWLEDGED THAT WAS NEVER APPLIED** (found in the unit rig while the Postgres-restart
+   suite's red line was looked at; the red line itself was the suite's own, a third time): a sample the island
+   queued for its stamp whose pilot left the seat before it. MENDED with request server-persistence-5 (5.6);
+   what the universe does not tell (the request's part C) stands.
+5. **AN EXPIRY DUE INSIDE THE IDLE SPELL IS APPLIED BEFORE THE FIRST DOCUMENT IN THE UNIT RIG ONLY, AND FOR AN
+   ACCOUNT, NOT FOR A VESSEL** (5.6): nothing over the wire parks a passive vessel off its pad, and no seeding
+   step was built. Not flown on the stack.
+6. **NOT BUILT**: the pack list and the planning endpoint of the API; an admission QUEUE (a session beyond the
+   cap is refused `full` and told when to ask again); the menu region's markers and the wait per pad class
+   in `live.json` (the universe states neither); a public feed of the directory's own (the ticker is what
+   connected pilots were sent); the coast and the three-craft assembly as fixtures; the trailing-lane
+   executor; the decode sweep; the dump's content and its restore; `/ops` as a page of HTML (it is text).
+7. **WAITING, BY THE LEAD'S DECISION** (the directory seam's transport contract): a second isolate, "a worker
+   dies, the directory survives", the split and launch shapes (and with them `ROLES=pub` and `ROLES=api`
+   alone: the two modules are built to be started so, and nothing starts them), the light idle level.
+
+MEASURED MISSES AS BUILDER 5 LEFT THEM (kept for their numbers; 4's API and publisher are built since, 6's
+suite is flown again, the others stand or are restated above):
 1. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole (section 5). Nothing ran in the
    pinned image, in the split or launch shape, or under the load profile. ONE ROW IS MET AS FAR AS THE HOST
    STACK AND THE COMBINED SHAPE GO: Postgres restarted under the live directory (5.5).
@@ -193,9 +223,28 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   follows; `notice { kind: 'info' }` when the clocks run again. Inputs stamped inside the window while the
   clocks stand are taken and acknowledged after the thaw; one stamped beyond it is told `inputDropped
   { reason: 'future' }` as always. Measured on the host stack: 0.4 to 2.3 s without a frame (5.5).
-- **ANNOUNCED, NOT BUILT (the lead's order (vi); request server-persistence-4, items 4 and 5; request lead-15,
-  item 1): THE API AND THE PUBLISHER AS THEY WILL BE.** Nothing below exists but `POST /api/account` in its
-  present form (`{ accountId, callsign }`), `GET /healthz` and the operator's `GET /ops.json`.
+- **BUILT (builder 6, commit fb05cd83; NO WIRE CHANGE): THE API AND THE PUBLISHER ARE AS THE TWO PARAGRAPHS
+  BELOW ANNOUNCED THEM, with these differences from the announcement: (f) NO ADMISSION QUEUE IS KEPT, so the
+  refusal `full` carries `queue: null` and `retryAfterMs: 15000`; `GET /census/<soi>` of a body the library
+  does not have is 404 with a JSON body; a server that is in standby, starting or draining answers
+  `status.json` with `state: 'maintenance'` and every other document 503 with `Retry-After: 4`; the documents
+  are sent gzip to a reader that accepts it (a `fetch` does, and unpacks it itself: 629 B a `live.json`
+  instead of about 6 kB). WHAT THE CLIENT CHANGES. THE POLLER (src/client/poll): take `LiveDocument` from
+  src/core/contracts/net.ts (every member is there in every document: `pollAfterS`, `summary`, `lobbies` with
+  this one lobby, `feed`, `pads` of every site) and drop its own type; it may send `authorization: Bearer
+  <session token>` on `live.json` too while a session lives (it does on the census): such a request is never
+  refused and is outside the day's budget; a 429's `Retry-After` can be an hour (the day's budget is spent):
+  keep the last picture, as it does. THE ENDPOINT READER (src/client/endpoints): nothing; `api` and `pub` of
+  the stack's document are the game process's port, and the stack has one candidate each. THE IDENTITY
+  (src/client/identity, `IdentityApi` over HTTP, which nobody has written): `createAccount` = `POST
+  <api>/api/account { callsign, publicKey: base64 }` -> 201 `{ accountId, callsign, recoveryCode }`; `recover`
+  = `POST <api>/api/recover { code, publicKey }` -> 200 the same three; `renewRecoveryCode` = `POST
+  <api>/api/recovery/renew { accountId, proof: base64 }` -> 200 `{ recoveryCode }`; every refusal is `{ error }`
+  (the reason to show) with its status, a 429 with `retryAfterS` beside it. The proof it already signs
+  (utf8('renew:' + accountId), r || s) is the one checked. A cross-origin page is answered its preflight.
+  PROVEN ON THE STACK by a wire-level client, not by src/client: tests/net/server/pub.test.ts (5.6).**
+- **ANNOUNCED BEFORE IT WAS BUILT, AND BUILT AS WRITTEN HERE (the lead's order (vi); request
+  server-persistence-4, items 4 and 5; request lead-15, item 1): THE API AND THE PUBLISHER.**
   THE API (`<api>` of the endpoint document; JSON; every answer `Cache-Control: no-store`):
   `POST /api/account { callsign, publicKey }` -> 201 `{ accountId, callsign, recoveryCode }` (the code is shown
   once; the store keeps its slow hash); `POST /api/recover { code, publicKey }` -> 200 `{ accountId, callsign,
@@ -215,9 +264,9 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   number, or of the snapshot when the base is no longer kept; a request with `authorization: Bearer <session
   token>` of a live session is outside the anonymous budgets; 429 with `Retry-After` in seconds beyond four
   times the request budget, once the day's byte budget is spent, and past the address's limit; `pollAfterS`
-  (4, up to 30) in every document, the census's inside its document. `LiveDocument` and `StatusDocument` GO
-  INTO src/core/contracts/net.ts WITH THE COMMIT THAT BUILDS THE PUBLISHER (the lead's word): until then the
-  client keeps its own `LiveDocument` (src/client/poll/index.ts).
+  (4, up to 30) in every document, the census's inside its document. `LiveDocument` and `StatusDocument` ARE
+  IN src/core/contracts/net.ts SINCE fb05cd83 (the lead's word on lead-15): the client's own `LiveDocument`
+  (src/client/poll/index.ts) is the client's to drop.
 - **ANNOUNCED BY BUILDER 6 BEFORE IT LANDS (2026-12-03; what the paragraph above did not say; NO WIRE CHANGE,
   the protocol stays 8).** (a) EVERY ROUTE OF THE API AND OF THE PUBLISHER ANSWERS A PREFLIGHT: `OPTIONS` ->
   204 with `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET, POST, OPTIONS`,
@@ -232,8 +281,8 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   /api/account/delete { accountId, proof }` -> 200 `{ deleted: true }` (`proof` over utf8('delete:' +
   accountId)): the account, its device keys and its recovery code are gone and the callsign is free; its
   ships are the universe's and lapse by the expiry rules. (f) A NEW SESSION BEYOND THE ADMISSION CAP is
-  refused `full` with `queue { position, etaSeconds }` and `retryAfterMs` (a resume is never refused by the
-  cap). (g) `LiveDocument.lobbies` holds this one lobby; `LiveDocument.feed` holds the newest 50 lines the
+  refused `full` with `retryAfterMs` (AS BUILT: `queue` is null, no admission queue is kept; a resume and a
+  take-over of an account that is in are never refused by the cap). (g) `LiveDocument.lobbies` holds this one lobby; `LiveDocument.feed` holds the newest 50 lines the
   directory made for any connected pilot (the universe states no public ticker of its own).
 - **PROTOCOL 7 IS IN: COMMIT 5260fb6e (builder 4, 2026-12-03; announced here in ab83f8b4 before it landed;
   ONE STEP).** `WIRE_PROTOCOL_VERSION` is 7 for everybody who imports it: a client built before the commit is
@@ -396,6 +445,43 @@ The local stack: the control port's `POST /pg-restart?mode=fast|immediate&downMs
 downMs, startMs, ms }` (deploy/local/launcher.ts `restartPostgres`; tests/net/server/stack.ts `pgRestart`).
 The suites' client keeps `closes` (how each socket ended).
 
+BUILDER 6's SURFACE (exact; commits fb05cd83 and the one of request server-persistence-5):
+
+| File | What | Exports |
+|---|---|---|
+| `src/core/contracts/net.ts` | the two public documents | `LiveDocument { pollAfterS; summary: PresenceSummary; lobbies: LobbySummary[]; feed: FeedEvent[]; pads: PadState[] }`, `StatusDocument { pollAfterS; state: 'open' \| 'maintenance' \| 'recovering'; build; defsHash; rulesId; rulesVersion; liveTick; online; softCap }` |
+| `server/pub/publisher.ts` | `pub`, THE ONE PUBLISHER, in plain values (no socket in it) | `class Publisher { handle(req: PubRequest): Promise<PubResponse \| null>; lobbies(): Promise<LobbySummary[] \| null>; pollAfterS(now?); readers(now?); rate(now?); stretchedForS(now?); day: DayBudget; addresses: AddressWindow; stats: PublisherStats; lastFacts }`, `PublisherSettings`, `PUBLISHER_DEFAULTS`, `DocumentSource { live(); status(); census(soi, since) }`, `LobbyIdentity`, `PublisherDeps`, `PubRequest`, `PubResponse`, `PREFLIGHT`, `lobbySummaryOf(identity, facts, state)` |
+| `server/pub/budget.ts` | the byte budgets and the per-address limits | `class DayBudget { restore(bytesToday); used; open; half; add(bytes); refuse(); refused; spentDays; spentInWeek(); secondsToReset() }`, `class AddressWindow { use(address); open(address); add(address, bytes); refuse(); addresses }`, `class AddressCount { take(address, now): number \| null }` |
+| `server/api/api.ts` | the API's public routes, in plain values | `class Api { handle(req: ApiRequest): Promise<ApiResponse \| null>; day; addresses; stats }`, `ApiSettings`, `ApiDeps` |
+| `server/gate/identity.ts` (rewritten) | the account: one for the gateway's challenge and the API | `class Accounts { verify(proof); create(callsign, publicKey, address, now, unlimited?); recover(code, publicKey, address, now); renew(accountId, signature); rename(accountId, callsign, signature, now); delete(accountId, signature); counts }` (constructor: `(db, write, { createPerAddressHour, recoverPerAddressHour, renameDays })`), `verifySignature(publicKey, signature, message)`, `newRecoveryCode(random?)`, `normaliseRecoveryCode(text): string \| null`, `hashRecoveryCode(code): Promise<string>`, `RESERVED_CALLSIGNS` |
+| `server/usage.ts` | the cost numbers | `class UsageMeter { sample(); due(everyMs?): UsageRow[]; written(rows); restore(rows); month(): MonthUsage; today(route): number; memorySource; lastMemoryBytes; counts }`, `costOf(month, prices): CostLines`, `billedMemory(): { bytes; source: 'cgroup' \| 'rss' }`, `CANNOT_SEE`, `UsageRow`, `Prices` |
+| `server/ops.ts` | what an operator reads | `triggersOf(input: TriggerInput): Trigger[]`, `metricsText(families): string`, `opsText(...)`, `Trigger { name; value; threshold; unit; met; what }`, `BudgetLine` |
+| `server/link/messages.ts` | the documents over the role link | `ToShard { t: 'ask'; what: 'islands' \| 'state' \| 'live' \| 'status' \| 'census'; soi?; since? }`, `LiveAnswer { summary; feed; pads; lobby: LobbyFacts }`, `StatusAnswer { lobby }`, `CensusAnswer { document: CensusDocument \| null }`, `LobbyFacts`; `FromShard` `ack` carries `atOnce: boolean`; `ShardMetrics.inputs.droppedQueued / ackedThenDropped / droppedCommands` |
+| `server/db/store.ts`, `schema.ts` | `usage_hour` in the normal batch | `StoreOptions.usage?: { due(): UsageRow[]; written(rows) }`, `PgStore.readUsage(sinceMs): Promise<UsageRow[]>`; `SCHEMA_VERSION` 3 (`usage_hour.seconds`; a unique index on `recovery.code_hash`) |
+| `server/gate/gateway.ts` | the cap and the token | `GatewayOptions.admissionCap?: () => number \| null`, `Gateway.liveToken(token): boolean`, `GatewayStats.refusedFull` |
+| `src/net/session` | request server-persistence-5 | `ServerSession.inputApplied(seq, tick, atOnce = false)`, `InputBuffer.applied(seq, tick, atOnce = false)` (an at-once input is acknowledged under `late` whatever its tick), `InputBuffer.refused(seq)` takes a sample it holds as applied too |
+
+THE ROUTES OF `game` SINCE BUILDER 6 (the paragraph "Routes of `game`" below stands for the rest). PUBLIC, the
+publisher's: `GET /live.json`, `GET /status.json`, `GET /census/<soi>[?since=<seq>]` (`Cache-Control: public,
+max-age=1, s-maxage=1`; 429 and 503 with `Retry-After` and `{ error, retryAfterS }`). PUBLIC, the API's (JSON,
+`no-store`): `POST /api/account`, `POST /api/recover`, `POST /api/recovery/renew`, `POST /api/account/rename`,
+`POST /api/account/delete`, `GET /api/lobbies`; every one answers `OPTIONS`. THE OPERATOR'S (header
+`x-ops-token`; 404 without it): `GET /metrics` (Prometheus text), `GET /ops` (the page as text: the cost lines,
+the budgets, every trigger with its value and threshold, what it cannot see, the workspace reading with its
+date), `GET /ops.json` (the same and everything it had: `cost`, `usage`, `egress`, `budgets`, `triggers`,
+`cannotSee`, `workspace`, `admission`, `publisher`, `api`, `accounts`), `POST /ops/workspace` (the reading
+`deploy/stage.mjs status --push` posts, kept in memory with its date); BEHIND THE OPERATOR SWITCH AS WELL (403
+"the operator switch is off"): `POST /ops/fault/exit`, `POST /ops/accounts { accounts: [{ callsign, publicKey
+}] }` (bulk provisioning, no address limit, at most 5,000 a call), `POST /ops/admission { cap: n | null }`.
+
+SETTINGS SINCE BUILDER 6: `ADMISSION_CAP` (20; `off` lifts it and is REFUSED AT THE START unless
+`OPERATOR_SWITCH=on`), `LOBBY_NAME` (Public), `LOBBY_REGION` (local), `RECOVER_PER_ADDRESS_HOUR` (10),
+`RENAME_DAYS` (30), `PUB_POLL_S` (4), `PUB_POLL_MAX_S` (30), `PUB_REQUESTS_PER_S` (50), `PUB_REFUSE_FACTOR` (4),
+`PUB_CACHE_MS` (1000), `PUB_BYTES_PER_DAY` (2e9), `PUB_PER_ADDRESS_BYTES` (20e6) in
+`PUB_PER_ADDRESS_WINDOW_S` (600), `API_BYTES_PER_DAY` (1e9), `API_PER_ADDRESS_BYTES` (2e6) in
+`API_PER_ADDRESS_WINDOW_S` (600), `PRICE_VCPU_MONTH` (20), `PRICE_GB_MONTH` (10), `PRICE_EGRESS_GB` (0.05),
+`PRICE_MONTH_HOURS` (730), `USAGE_SERVICE` (game).
+
 Settings (`server/config.ts`): `DATABASE_URL`, `LOBBY_EPOCH_TICK` (needed, no default: a role that would guess
 refuses to start); `GATE_PORT` (ONLY AS AN EXPLICIT SETTING: a second listener for the gateway beside the
 process's port; unset by default and on the stack), `LOBBY_SCHEMA` (lobby), `RULES` (default), `RULES_FILE` (a
@@ -448,8 +534,11 @@ npx tsx tests/unit/net/transcripts/record.ts   # after a protocol step on purpos
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/pgrestart.test.ts   # Postgres restarted four times under one live game process, 3 minutes; out/scratch/server-persistence/pgrestart.json
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 MIX_AWAY_MIN_S=90 MIX_AWAY_MAX_S=138 MIX_LABEL=architecture npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/mix.test.ts   # THE ARCHITECTURE'S NORMAL MIX (0.75 integrated objects a client: each pilot away, without a craft, between two flights), 30 minutes; mix-architecture.json. Without the three variables: builder 4's heavier mix, mix.json
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 STACK_GAME_BATCH_MS=200 KILL_FROM=54 KILL_TO=72 npm run stack -- ...kill.test.ts   # a kill range at another batch interval (the summary names no interval: copy it aside); KILL_SEEDS=0,17 KILL_PLAY_ON=1 is the storm of 5.5 kept
+# BUILDER 6's stack suites (each in its own run):
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 STACK_GAME_PUB_BYTES_PER_DAY=8000000 STACK_GAME_PUB_PER_ADDRESS_BYTES=300000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/pub.test.ts   # the account's life over the API, the operator's routes, 500 polling readers beside a pilot under thrust, the budgets spent, usage_hour across a restart; 4 minutes; pub.json. THE DAY'S BUDGET AND THE ADDRESS WINDOW ARE MADE SMALL BY THE TWO VARIABLES (the suite refuses a stack without them)
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_OPERATOR_SWITCH=off STACK_GAME_ADMISSION_CAP=2 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/switch.test.ts   # the operator switch off, as on production, and the cap in force; 1 minute
 ```
-The unit command of this section is 21 files, 248 passed, 1 skipped at builder 5's stop. `src/core/defs/loader.test.ts`
+The unit command of this section is 25 files at builder 6's stop (the STATE line has the count); it was 21 files, 248 passed, 1 skipped at builder 5's stop. `src/core/defs/loader.test.ts`
 (not this package's) has two reds on HEAD: the root body of the live library, and twelve wall timers where it counts eleven.
 
 The stack suites play a KEPT ascent script (`out/scratch/server-persistence/script-cache.json`, written by the
@@ -595,7 +684,59 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 24. **`BATCH_MS` STAYS 250 UNTIL IT IS MEASURED AT 200** (the lead's word 3: decided by measurement; 5.5 says how
     far the measurement came). The row's "at most 250 ms re-run" is not relaxed.
 
+25. **THE BYTE BUDGETS OF THE DOCUMENTS AND OF THE API ARE COUNTED IN server/pub/budget.ts, NOT BY THE ENTRY'S
+    EGRESS METER** (builder 6; the brief says "counted per route with the egress meter"). The meter the program
+    entry hands a role (deploy/roles/egress.ts, platform-delivery's) has the static roles' budgets and one
+    `public` budget for whatever no role meters itself; it has no budget, no half-way mark and no notion of a
+    session for a route of the game, and server/ imports nothing of deploy/. So the two modules count their own
+    anonymous bytes per UTC day and per address, AND RECORD EVERY BYTE ON THE ENTRY'S METER under `documents`,
+    `documents.session`, `api`, `api.session` and `sockets` (the per-route egress of section 27 is in one
+    place; the routes are registered `metered`, so the entry does not count them a second time against
+    `public`). The operator's routes stay on the entry's `public` budget. Moving the two budgets into the
+    entry's meter is a change of deploy/roles/egress.ts (two budgets, the half mark): not asked for.
+26. **`pollAfterS` IS THE INTERVAL AT WHICH THE READERS MAKE THE BUDGET** (13.1 says "raises up to 30 s when its
+    request rate passes its budget" and no law). The publisher estimates its readers (each request of the last
+    30 s counts for the interval its reader was told, summed and divided by the window) and tells them
+    `ceil(readers / budget)` seconds, between 4 and 30, with a tenth of slack at the low end; a stretch by the
+    rate alone swings (at 10 s five hundred readers are exactly the budget, and the rate says "fine, 4 s").
+    Beyond four times the budget IN ONE SECOND an anonymous request is refused 429 with the interval as its
+    `Retry-After`. EVERY request counts in the rate, a session's too; a session's is never refused.
+27. **A RESTING SHARD ANSWERS A DOCUMENT WITHOUT WAKING ITS GROUND** (6, item 1 (b) of builder 5's list asked
+    to decide): the documents read the directory's rows, the pads' timetables and committed coasts, never a
+    surface; a menu left open must not keep a shard from resting, and a request does not load terrain. THE
+    EXPIRY SWEEP RUNS FIRST when it is due (`ShardCore.document`), in the resting shard too, and what it
+    decided leaves in a batch at once.
+28. **THE DOCUMENTS ARE GZIP WHERE THE READER ACCEPTS IT** (not in the architecture): the day's budget is
+    counted in bytes sent, and 13.1's "2 GB a day, about ten times what 5 players and their menus use" holds
+    for a `live.json` of about 2 kB; with every pad of two sites it is about 6 kB as JSON and 0.63 kB packed.
+29. **THE RECOVERY CODE'S HASH IS ITS LOOKUP KEY** (`POST /api/recover` names no account): scrypt (N = 2^15, on
+    the thread pool) with ONE CONSTANT SALT, unique in `recovery.code_hash`. A code is 100 random bits, so a
+    table over it is not a threat a salt of its own would answer; the slow hash bounds a stolen dump.
+    RECOVERING KEEPS THE ACCOUNT'S OTHER DEVICE KEYS (25: "binds that device's key"; no key is revoked).
+30. **AN ACCOUNT DELETED BY ITS OWNER LEAVES ITS SHIPS TO THE EXPIRY RULES**: the API removes the record, the
+    device keys and the code (nobody signs in as it again, the callsign is free); the universe's own account
+    record and craft are the universe's, and no call of src/universe removes an account on request.
+31. **THE ADMISSION CAP IS THE GATEWAY'S COUNT OF ACCOUNTS WITH A SOCKET**, refused `full` beyond it; `off`
+    needs the operator switch at the start and `POST /ops/admission` needs it at run time; a number above 20
+    needs neither (16.2: the limits of a stage are variables and a rollout). No queue is kept.
+32. **`usage_hour` HAS A COLUMN MORE THAN 15.2 (`seconds`)** and is written as the hour's TOTALS, at most every
+    thirty seconds and at once when an hour ends, in the transaction of the batch that is being written anyway
+    (an idle universe's heartbeat carries it); it does not move `meta.change_seq`. Without the seconds a month
+    to date cannot be projected (an hour the process was down for half of is not an hour).
+33. **REQUEST server-persistence-5, PART B, BY POLLING** (`HostMessages.dropped` once a pass, before the durable
+    answers are released), not by a tap on the host: the order against the gate's release is then the pass's
+    own, and the universe built the poll for it.
+
 ## 4. Findings in other packages (requests)
+
+- BUILDER 6: NO REQUEST FILED. ANSWERED IN ITS FILE: `docs/requests/server-persistence-5.md` (universe F10's:
+  the acknowledgement's route and the input that is never applied; BUILT, its status line says how).
+  OBSERVATIONS, NOT REQUESTS: (a) for netcode-client: the session layer's client half delivers NO message for
+  a refused Hello (`ClientSession.refusal` holds it), so a `WireClient`-like harness that waits for a `refused`
+  message waits for ever; and section 0's first paragraph names what its poller and identity change.
+  (b) for the universe's builder: `live.json` has no public feed and no menu region to draw markers from, and
+  no wait per pad class (lead-15, item 1 asked for both members); the type states neither until something
+  states their content. (c) for platform-delivery: decision 3.25.
 
 - FILED BY BUILDER 5: `docs/requests/universe-directory-20.md` (to the universe's builder: the far set's
   reference orbit through a craft that rests on its body, passed on from the client's request
@@ -642,6 +783,7 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 | Cost projection | MEASURED ON THE HOST STACK: INSIDE THE ROW'S NUMBERS ON THE ARCHITECTURE'S MIX (5.5: 0.081 vCPU, 666 MB at most, Postgres 230 MB as an upper bound), MISSED ON BUILDER 4's HEAVIER MIX (5.4: 0.166 vCPU); NOT THE PINNED IMAGE, so the row is not met | THE NORMAL MIX for thirty minutes (`mix.test.ts`): 0.166 vCPU against 0.15, 673 MB at most against 0.75 GB, 3.9 kB/s of socket bytes a client; Postgres not measured. No `usage_hour` writer, no formula. The two floors line by line from host numbers: 5.4 (five players) and 5.3 (idle) |
 | Rollout during an ascent, a coast, a parked assembly | PARTLY, HOST STACK ONLY, ONE ISOLATE | The slice ON THE DEFAULT RULES: a drain and a restart during an ascent, one craft: same island hash at the durable tick, the live clock where it stood, the island at its clock (3.10), held while the resume window lasts, the client resumed with its last durable input number and every input acknowledged before and after. Not the pinned image, no overlap of two processes (stop, then start), no coast, no assembly (no fixture was built), no connection peak asserted (4 seen). Held past the resume window since dc591b42 in the unit case; the stack slice was NOT extended to stay away past the window, and WAS NOT RUN AGAIN by builder 3 after the terrain change (the unit rig's drain and restore are green on it) |
 | (builder 5 on the rows above and below: the idle row's host suite is green again on protocol 8, 5.5; the cost row has the architecture's mix beside builder 4's, 5.5; the kill row's unanswered request is found and mended, 5.5; the rollout row is unchanged; the rows from "lane equivalence" down are as builder 4 left them, and no API or publisher row is built) | | |
+| (builder 6 on the rows: IDLE gains "an expiry that fell due during the spell is applied before the first document is answered" IN THE UNIT RIG, for an account and not for a vessel, 5.6; COST gains `usage_hour` and the one formula for the game's own lines, read back at a start, 5.6: the row's projection is still the pinned image's; POSTGRES RESTARTED is flown again on protocol 8, 5.6; THE LOAD ROW'S PUBLISHER LINE is flown at stage-0 size on the host stack, 5.6, not under the load profile; THE OPERATOR SWITCH row: the switch off refuses bulk provisioning, the fault command and a lifted cap, on the stack and at the start, 5.6: callsign uniqueness without regard to case is flown, the crash rows "with it on" are the kill points) | | |
 | Two directory processes overlapping | PARTLY | `store.test.ts`: a second directory stays in standby while the first holds the lock; once the token moves the old writer writes nothing and keeps its batch; one hand-over, not 200 seeded |
 | The stage move | NOT REACHED | No split shape (3.1) |
 | Combined: an isolate killed; the process killed in 200 kill points | PARTLY, HOST STACK ONLY, ONE ISOLATE (5.4 has the count) | `kill.test.ts`: seeded points by the launcher's kill and by the operator's exit command in turn, during an ascent, a reservation (a spawn in flight) and a claim commit (an attach in flight to a craft in the air): the restore exact, every open island of the store back at its tick and hash, the loss against the last frame sent, no acknowledged input lost, the transition whole or absent in the store's rows and whole when answered, the island standing for its pilot (45 s, past the resume window, once a range). NOT: a dock, a claim between two islands, SIGKILL in the pinned image, an isolate killed (a dead isolate ends the process: one isolate, waiting for the worker) |
@@ -1012,7 +1154,105 @@ states its batch interval, the whole distribution of the loss and what the write
 KILL_FROM=54 KILL_TO=72`, then the same seeds without the variable; the two summaries are
 kill-54-72-b200.json and kill-54-72.json). The row's 250 ms is not relaxed; seed 31's 300 ms stands against it.
 
-## 6. WHAT IS LEFT, in the lead's order to builder 5 (a successor starts at the top)
+### 5.6 Measured by builder 6 (HOST STACK: Windows host Node 24, embedded Postgres 18, combined shape, ONE isolate; the server processes built from the commit named; other builders' suites ran on the machine beside every run; NEVER a pinned-image or deployed number)
+
+**THE SUITES ON HEAD UNDER PROTOCOL 8** (each in its own run):
+
+| Suite | Run, commit | Result |
+|---|---|---|
+| the store suite and the slice | 10:34Z, e83424d1 | 14 of 14: 1,486 of 1,486 input samples acknowledged; freeze 26.0 ms, last batch durable 4.6 ms later; the restore 1,083 ms; the client resumed 338 ms after its network was back; the main thread 3.1 % with one pilot under thrust |
+| `five.test.ts` | 10:38Z, 1d223ead | green: one under thrust and four on pads 0.090 vCPU; **FIVE UNDER THRUST 0.251 vCPU** (builder 5: 0.194 before the near tier was sent; builder 3: 0.212), main thread 4.5 %, 16.4 kB/s of socket bytes for the five, 544 MB, commit p99 9.9 ms. Three other builders' suites held the machine's three CPU slots: one run, not a comparison |
+| `idle.test.ts` (20 s interval, 60 s spell) | 10:40Z, 7d9c400c | green: at rest 121 s after the last client left, the launch body's pyramid alone (97.4 MiB); over the spell 0.0005 vCPU, 8 passes, 2 transactions; the first Deploy after it 705 ms (395 ms later than a busy server's, the wake 652 ms in it) |
+| `pgrestart.test.ts` | 10:44Z, 3d15c221 | RED ON ITS OWN LINE A THIRD TIME, every point of the row held: freezes 879, 2,355, 982 and 1,330 ms for restarts of 519, 2,127, 436 and 900 ms (228 to 546 ms beyond the restart; the row: 2 s), tokens 1 to 5, the kept batches written once, no island anew, no frame back. The line: "of 593 input samples 590 are acknowledged": a COUNT against a script that plays on (the newest few samples are always on their way to their batch). The suite now asks BY SAMPLE NUMBER, of the samples sent up to the check |
+| `pgrestart.test.ts` again | see the last table of this section | |
+
+**FOUND WHILE THAT LINE WAS LOOKED AT, AND MENDED (request server-persistence-5 arrived for the same lines the
+same hour):** in the unit rig a lever sample the island had QUEUED for its stamp, whose pilot left the seat
+before that tick, was ACKNOWLEDGED (the shard's own acknowledgement waits for the batch, not for the tick) and
+never applied. Now the shard reads what the universe says was dropped (`HostMessages.dropped`) once a pass,
+takes the waiting acknowledgement out of its gate and tells the client `inputDropped { reason: 'refused' }`;
+a sample whose acknowledgement has left is told dropped all the same; a queued command is answered again,
+not ok; and an acknowledgement says its route (`atOnce`: under `late`). `tests/unit/server/shardCore.test.ts`
+"NO SAMPLE IS SILENT" (red before: acknowledged 1 and 2 where 2 was never applied), `tests/unit/net/session.test.ts`.
+
+**THE DOCUMENTS OF A RESTING SHARD AND THE EXPIRY BEFORE THE FIRST OF THEM** (`tests/unit/server/shardCore.test.ts`,
+the default rules, a real `ShardCore` on a clock the test moves): with a pilot on a pad `live`, `status` and
+the census of the pad's body are the directory's (every pad of both sites, one occupied; the census entry
+without its name; a delta from the snapshot's number; the snapshot for a base that was never built; nothing
+for a body the library does not have). The pilot goes, the shard rests 118 s later; asked while resting it
+answers and STAYS AT REST. Then a spell of 100 days in which nobody asks: nothing sweeps. THE FIRST `live`
+AFTER IT: the sweep ran first, once, and deleted THE ACCOUNT (15.5: no ships, ninety days without a session);
+the batch that holds it left with the answer; the shard is still at rest. NOT A VESSEL: nothing over the wire
+parks a passive vessel off its pad.
+
+**THE PUBLISHER'S LINE AT STAGE-0 SIZE** (`pub.test.ts`, run of 11:05Z on a0d55bc3, the default rules; the day's
+budget set to 8 MB and the address window to 300 kB by the run's two variables; 500 readers as loops of the
+test process, each with an address of its own, obeying `pollAfterS` with the client's quarter of jitter; ONE
+PILOT UNDER THRUST on the same process through all of it; the run's one red line was the suite's, see below):
+
+| What | Value |
+|---|---|
+| The readers' requests a second: the first seconds / settled (the last 30 s of 75) | 140 / **46.1** (peak 63); the budget is 50 |
+| `pollAfterS` the settled readers were told | **10.3 in the mean (10 to 12)**; 4 before the stretch; the publisher's estimate of its readers 462 of 500; the stretch on for 62 s of the 75 |
+| Readers refused while they obeyed | **0** of 5,063 requests |
+| Documents built by the directory | 76 in the 75 s and the windows about it (one a second at most) |
+| A `live.json` on the wire | **629 B** (gzip; every pad of both sites, the lobby, the presence); 3.19 MB to the 500 in the run |
+| 400 anonymous requests in one instant | 200 served, **200 refused 429** with `Retry-After: 11` and `{ error: 'The lobby is busy', retryAfterS: 11 }`; the pilot's request with its session token in the same second: 200 |
+| One address past its window (300 kB in 10 minutes here) | 429 "Too many requests from this address"; the next address is served |
+| THE DAY'S BYTE BUDGET (8 MB here) | spent by 860 more requests in 5.5 s: **429 with `Retry-After: 3600`** to every anonymous request, `status.json` too; **the pilot's `live.json` and census with its session token: 200**, `pollAfterS` 30; `/ops.json` shows 8,000,259 of 8,000,000 bytes, 6 refused, the trigger met |
+| **THE PILOT'S SOCKET, BEFORE AND UNDER THE 500** | frames a second 29.3 before, **30.5 under load**; the longest time without a frame 63 ms before, **76 ms under load**; one socket through all of it; every lever sample sent acknowledged |
+| The account's life | created 6 (one a callsign freed by a delete), recovered 1 on a new device key that then opened a session, 2 dead codes refused, renewed 1, renamed 1 (the second inside 30 days: 429 with its wait), deleted 1 (its key refused `auth` afterwards); a callsign in another case 409, a reserved one 400; 3 made by the operator's bulk route |
+
+THE SUITE'S RED LINE IN THAT RUN: it read `usage_hour` before the row that holds the spent bytes had been
+written (the hour's totals are written at most every thirty seconds); it waits for that row now. Flown again:
+the last table of this section.
+
+**WHAT THE READERS COST THE DAY'S BUDGET** (derived from the run's 629 B): a menu at 4 s is 21,600 polls and
+13.6 MB a day; five are 68 MB, a thirtieth of the 2 GB; the budget is spent by about 147 menus polling all
+day at 4 s, and from half of it they are told 30 s, at which 2 GB hold 1,100 menus.
+
+**`usage_hour`, THE ONE FORMULA AND THE READ-BACK**: flown by the same suite (the last table); the formula in
+`tests/unit/server/usage.test.ts` (0.62 GB, 0.081 vCPU and 8.5 kB/s held for 730 hours are $6.20, $1.62 and
+$1.12: the lines of 5.5's five-player floor). MEMORY ON THE HOST IS THE RESIDENT SET (`billedSource: 'rss'`,
+said on `/ops`): the cgroup's `memory.current` is read where there is one, which no run here had.
+
+## 6. WHAT IS LEFT, in the lead's order to builder 6 (a successor starts at the top)
+
+WHERE BUILDER 6 DEPARTED FROM THE ORDER: (i) whole; the one red (the Postgres-restart suite's own line) led
+to a real one in the unit rig, mended with request server-persistence-5, which arrived meanwhile and was taken
+in before (ii) was flown on the stack. (ii) built as far as the combined shape needs it; NOT built of the
+brief's API scope: the pack list, the planning endpoint, an admission queue; `/ops` is text and JSON, not
+HTML. (iii) and (iv): 5.6's last paragraphs say how far; of (iv) only the expiry before the first document
+(the account row, unit rig). The trailing-lane executor, the decode sweep and the dump were not begun.
+
+1. THE EXPIRY OF A PASSIVE VESSEL DUE INSIDE THE IDLE SPELL, ON THE STACK, with the coast and the parked
+   three-craft assembly: all three need ONE SEEDING STEP (a store written before the game process starts, or a
+   route behind the operator switch that parks a craft by value): nothing over the wire makes a passive vessel
+   off its pad. The sweep before the first document is built and proven for the account row (5.6); the stack's
+   `idle.test.ts` should then ask `live.json` after its spell and read the row gone.
+2. THE KILL POINTS towards the row's 200 and `BATCH_MS` (5.6's last paragraph: what is flown and what the two
+   intervals cost; 18 a run, 14 minutes; start a range at a seed that is 0 or 1 mod 3).
+3. THE CPU OF FIVE UNDER THRUST WITH THE NEAR TIER (5.6: 0.251 against 0.194 before it was sent, one run on a
+   busy machine): fly `five.test.ts` on a quiet machine, then look at what a session costs a pass
+   (`HostMessages.near` walks the vessels of the pilot's clock ten times a second for every seated session;
+   `ShardCore.tell` reads both clocks as JSON text every pass); then the architecture's mix again (0.081).
+4. THE REST OF THE API'S SCOPE: the pack list (presigned on the packs bucket, the date quantised to the UTC
+   day: platform-delivery's `services.packList` is already in the entry's context), the planning endpoint
+   (the client's providers' pure functions, cached per vessel and target revision), an admission queue with a
+   place and a wait (the session layer carries `queue`; nothing keeps one).
+5. THE TRAILING-LANE EXECUTOR with lane equivalence, THE DECODE SWEEP at start, THE DUMP'S CONTENT AND ITS
+   RESTORE (as 6.0 words them; none begun). `meta.change_seq` is kept as the dump needs it (a heartbeat and a
+   `usage_hour` row do not move it; an account's write does).
+6. `ClientDriver` TAKES A STANDBY CLOSE FOR THE NEXT SOCKET'S LOSS (builder 5's item 5, unchanged), and a
+   refused Hello is delivered to nobody (4, observation (a)).
+7. A SPENT STAGE PAST THE NEAR TIER by its fate's sampled worldline (builder 5's item 6: the gateway's part is
+   to send what the universe states; the client's builder reports its side built against a crafted message).
+8. WAITING FOR THE DIRECTORY SEAM'S TRANSPORT CONTRACT (unchanged): islands in a worker isolate with the
+   directory on the main thread, the split and launch shapes (there `Publisher` and `Api` are given a
+   `DocumentSource` over the link between services instead of the isolate's, and `ROLES=pub` / `ROLES=api`
+   get their role modules), the light idle level. Then the pinned image and its rows, and the load profile.
+
+WHAT STOOD HERE AT BUILDER 5's STOP (kept for its detail; superseded where the list above says so):
 
 WHERE BUILDER 5 DEPARTED FROM THE ORDER: (i) whole (one red of the idle suite's own, mended and flown again);
 (ii) found and mended (5.5: the session layer's client half and the harness; nothing of the universe's);
@@ -1167,6 +1407,36 @@ before (iii) to (v) because it needs no stack and decides the $50 floor; (iii), 
    outside the repository) was neither needed nor touched and is the user's to decide before the first compose row.
 
 ## 7. Known limits (beyond what is left)
+
+BUILDER 6's (the API, the publisher, the cost numbers):
+- THE CLIENT ADDRESS IS `X-Real-IP` WHEN THE HEADER IS THERE (26: Railway's edge sets it), else the socket's:
+  on the local stack any client can name its own address, which is how the suite's 500 readers are 500
+  addresses. A deployment whose edge does not overwrite the header has no per-address limit worth the name.
+- THE PER-ADDRESS LIMITS AND THE CREATION AND RECOVERY COUNTS ARE IN MEMORY: a restart forgets them (the day's
+  byte budgets are read back from `usage_hour`, to the last row written: at most thirty seconds of bytes are
+  forgiven by a crash).
+- THE DAY'S BUDGET IS CHECKED BEFORE A RESPONSE AND COUNTED AFTER IT: requests in flight at the moment it is
+  spent overshoot it by their own bodies (259 B over 8 MB in 5.6's run). A refusal's body (about 60 B) is
+  metered and outside the budget.
+- THE READERS' ESTIMATE NEEDS A WINDOW TO SETTLE: the first seconds of a crowd are over the budget (140 a
+  second for four seconds in 5.6) before `pollAfterS` reaches them; four times the budget is the hard stop.
+- A CENSUS DELTA IS CACHED PER BASE: up to 256 distinct bases a second are asked of the directory one by one;
+  beyond that a delta is answered by the snapshot.
+- `live.json`: `feed` is the newest 50 lines THE DIRECTORY MADE FOR A CONNECTED PILOT (an event nobody
+  witnessed makes no line; the ticker is empty after a restart); `lobbies[0].timeModelSummary` is the rules'
+  id and version, not a sentence about the time model; `buildCompatible` is always true (the reader compares
+  `status.json`'s `build` and `defsHash`); `status` is `queued` when the cap is reached though no queue is
+  kept; a lifted cap reads as `softCap` 9007199254740991.
+- A DELETED ACCOUNT'S OPEN SESSION IS NOT CLOSED (its next Hello is refused `auth`); a renamed account's
+  callsign reaches the universe with its next session; the reserved callsigns are a list of sixteen words in
+  server/gate/identity.ts, and THE WORD LIST OF 25 IS NOT BUILT.
+- THE COST LINES ARE THIS PROCESS'S OWN and say so: memory is the resident set where there is no cgroup; the
+  projection is the mean of the hours measured this month times 730; a sample's gap above five minutes is
+  not counted. The workspace reading posted to `/ops/workspace` is kept in memory only.
+- A DROPPED INPUT WHOSE ACKNOWLEDGEMENT HAS LEFT is told `stamped` and then `inputDropped` (the request's
+  word: the later one is the truth); what the client does with the second is netcode-client's. Request
+  server-persistence-5's part C stands (a helm left before the stamp; a drop between a restart and the stamp).
+- `/metrics` and `/ops` ask the database for its size at most once a minute on the reader connection.
 
 - One isolate; one terrain authority per isolate over plain files; the tile-store cap is the provider's cache size.
 - THE MOON'S PYRAMID (65.4 MiB) STAYS RESIDENT WHILE ANYTHING FLIES (the lead's NO of 2026-12-03 to a site-less

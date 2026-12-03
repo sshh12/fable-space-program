@@ -349,14 +349,18 @@ describe('the API and the publisher: combined shape, host stack, one isolate', (
       write();
 
       // ---------------------------------------------------------------- usage_hour, in the normal batch
-      await until('the usage rows written', async () => (await more()).usage.rows.written > 0, 60_000, 500);
-      const u1 = await more();
       const c = new pg.Client({ connectionString: stackState().postgres.url });
       await c.connect();
       let rows: { service: string; seconds: number; gb_seconds: number; vcpu_seconds: number; egress_bytes: Record<string, number> }[] = [];
       let changeSeq = 0n;
+      let u1 = await more();
       try {
-        rows = (await c.query('select service, seconds, gb_seconds, vcpu_seconds, egress_bytes from lobby.usage_hour order by hour')).rows;
+        // (The hour's totals are written at most every thirty seconds: the row that holds the bytes just spent is the next one.)
+        await until('the usage row that holds the spent budget', async () => {
+          rows = (await c.query('select service, seconds, gb_seconds, vcpu_seconds, egress_bytes from lobby.usage_hour order by hour')).rows;
+          return rows.reduce((n2, r) => n2 + (r.egress_bytes.documents ?? 0), 0) >= documents.budgetBytes * 0.95;
+        }, 60_000, 1000);
+        u1 = await more();
         changeSeq = BigInt((await c.query<{ value: string }>(`select value from lobby.meta where key = 'change_seq'`)).rows[0]!.value);
       } finally {
         await c.end();

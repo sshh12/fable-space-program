@@ -181,7 +181,7 @@ describe('the shard core', () => {
     a.client(1, { type: 'input', samples: [{ seq: 1, applyTick: t0 + 12, sasHold: null, throttle: 255, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 }] }, { type: 'command', cmdId: 7, tick: t0 + 12, command: { kind: 'stage' } });
     await a.run(6);
     expect(a.logged).toEqual([]);
-    expect(a.said.filter((m) => m.t === 'ack')).toEqual([{ t: 'ack', session: 1, seq: 1, tick: t0 + 12 }]);
+    expect(a.said.filter((m) => m.t === 'ack')).toEqual([{ t: 'ack', session: 1, seq: 1, tick: t0 + 12, atOnce: false }]);
     expect(a.last('cmd')).toMatchObject({ cmdId: 7, ok: true, appliedTick: t0 + 12 });
     const sent = a.messages.get(1)!;
     expect(sent.filter((m) => m.type === 'islandKey').length).toBeGreaterThanOrEqual(5);

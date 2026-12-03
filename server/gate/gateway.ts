@@ -422,7 +422,7 @@ export class Gateway implements ServerHost {
         return;
       case 'ack':
         d.enter((s) => {
-          if (!s.inputApplied(m.seq, m.tick)) this.closedInputs.acksUnmatched++;
+          if (!s.inputApplied(m.seq, m.tick, m.atOnce)) this.closedInputs.acksUnmatched++;
         });
         return;
       case 'drop':

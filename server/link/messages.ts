@@ -108,7 +108,7 @@ export interface ShardMetrics {
    * with no vessel (`noSeat`); and their acknowledgements: told, and waiting for their batch to be durable.
    */
   /** `droppedQueued`: samples the island took for a later tick and whose pilot left the seat before it, told dropped with their acknowledgement withdrawn; `ackedThenDropped`: those whose acknowledgement had left already. */
-  inputs: { applied: number; refused: number; noSession: number; noSeat: number; acksTold: number; acksWaiting: number; droppedQueued: number; ackedThenDropped: number };
+  inputs: { applied: number; refused: number; noSession: number; noSeat: number; acksTold: number; acksWaiting: number; droppedQueued: number; ackedThenDropped: number; droppedCommands: number };
   /** `resync` requests of the clients (protocol 7): carried out (the island is in the session's next frame), and dropped because the island or the epoch named was not the session's any more. */
   resyncs: { done: number; stale: number };
   /** The isolate's time in its passes SINCE IT STARTED, ms (two readings give any window's average exactly): all of it, the universe's stepping, what the sessions are handed; and the passes made. */
@@ -137,7 +137,7 @@ export type FromShard =
   | { t: 'clock'; session: number; clock: ClockState }
   | { t: 'ownSlot'; session: number; slot: number | null }
   /** Input `seq` of the session (the client's own number) was applied at `tick` and is durable. */
-  | { t: 'ack'; session: number; seq: number; tick: number }
+  | { t: 'ack'; session: number; seq: number; tick: number; atOnce: boolean }
   /** Input `seq` of the session (the client's own number) was NOT taken by the universe and never will be: the session tells its client at once (`inputDropped`, protocol 7). */
   | { t: 'drop'; session: number; seq: number }
   /** The answer to a spawn or an attach, and to a command, a time request or a detach (the session answers a repeated request from it). */

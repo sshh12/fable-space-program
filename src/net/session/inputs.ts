@@ -116,6 +116,8 @@ interface Buffered {
   receivedMs: number;
   /** The tick the shard applied it at; null until it says. */
   appliedTick: number | null;
+  /** The island applied it at once, at the tick it stood at (not queued for its stamp): acknowledged under `late`. */
+  atOnce: boolean;
   /** Reported in an acknowledgement already. */
   acked: boolean;
 }
@@ -155,12 +157,16 @@ export class InputBuffer {
   }
 
   /**
-   * The shard did not take input `seq` (the directory or the island's holder refused it). False when the buffer
-   * does not hold that input, or holds it as applied. It is never acknowledged; the client is told (`takeDropped`).
+   * The shard did not take input `seq` (the directory or the island's holder refused it), or took it for a tick
+   * still ahead and its vessel left the island before (request server-persistence-5). False when the buffer does
+   * not hold that input. The client is told (`takeDropped`).
    */
   refused(seq: number): boolean {
     const i = this.buffer.findIndex((x) => x.sample.seq === seq);
-    if (i < 0 || this.buffer[i]!.appliedTick !== null) return false;
+    // (A sample held as applied is taken too: it was queued for a tick still ahead, and its vessel left the island
+    // before it. If its acknowledgement has left, the client has `stamped` and then `inputDropped` for one number:
+    // the later one is the truth.)
+    if (i < 0) return false;
     this.buffer.splice(i, 1);
     this.droppedNow.push({ seq, reason: 'refused' });
     return true;
@@ -240,7 +246,7 @@ export class InputBuffer {
       }
       this.lastSeq = s.seq;
       this.stats.accepted++;
-      this.buffer.push({ sample: s, receivedMs: nowMs, appliedTick: null, acked: false });
+      this.buffer.push({ sample: s, receivedMs: nowMs, appliedTick: null, atOnce: false, acked: false });
       const perTick = rate > 0 ? 1000 / (TICKS_PER_SECOND * rate) : 0;
       const m = Math.max(-WIRE_RANGES.marginMaxMs, Math.min(WIRE_RANGES.marginMaxMs, (s.applyTick - clockTick) * perTick));
       this.margins.push({ atMs: nowMs, ms: Math.round(m * 10) / 10 });
@@ -251,9 +257,12 @@ export class InputBuffer {
   }
 
   /** The shard applied input `seq` at `tick`. False when the buffer does not hold that input (older than its span, or never accepted here). */
-  applied(seq: number, tick: number): boolean {
+  applied(seq: number, tick: number, atOnce = false): boolean {
     const b = this.buffer.find((x) => x.sample.seq === seq);
-    if (b && b.appliedTick === null) b.appliedTick = tick;
+    if (b && b.appliedTick === null) {
+      b.appliedTick = tick;
+      b.atOnce = atOnce;
+    }
     return b !== undefined;
   }
 
@@ -290,7 +299,8 @@ export class InputBuffer {
       if (b.appliedTick === null || b.acked) continue;
       b.acked = true;
       const seq = b.sample.seq;
-      if (b.appliedTick === b.sample.applyTick) {
+      // (`late` = applied at once at this tick, not queued for its stamp; the tick may be the stamp.)
+      if (b.appliedTick === b.sample.applyTick && !b.atOnce) {
         const last = stamped[stamped.length - 1];
         if (last && last.to === seq - 1) last.to = seq;
         else stamped.push({ from: seq, to: seq });
