@@ -3,6 +3,35 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
+## BUILDER 7, RUNNING STATE (2026-12-03; rewritten at its stop): read this first, it overrides builder 6's section below where they differ
+
+EVERY COUNT THROUGH `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=<sha> -- <command>`
+(an export of the commit named, never the working tree). Reports and logs: `out/scratch/netcode-client/b7-*`.
+
+WHAT IS NOT DONE OR WENT WRONG, FIRST (kept current):
+
+1. **THE CLIENT'S UNIT SUITE IS RED AT HEAD SINCE THE UNIVERSE'S 0bc1b4dd (the withheld-pose rule), ONE TEST:
+   `crash.test.ts` seed 6** (2 corrections above 5 m, 15.0 and 16.7 m, of two pieces of the wreck whose outcomes
+   waited 40 to 60 ticks in the downstream budget while no frame stated them). On 94200e6c, the commit before
+   the rule, the same client is green. Request universe-directory-23 has the table; the decision is the
+   lead's (the rule off until the session layer's cure is in, or the test's line restated). NOT the client's
+   to adapt to.
+2. **THE STAGING RUNS STILL ASK FOR THEIR ISLAND** (the stream's fault, the server's cure not committed at this
+   writing): the table below.
+
+THE WRONG TURN IS TAKEN BACK (order (1)): 94200e6c is `git revert 3efbd328`, clean (one file,
+src/client/net/replica.ts, again what it was before the outcome wait). ON 94200e6c:
+- the unit suite: all 22 files of the client green, 243 passed (crash.test.ts 4 of 4: seed 6 has 0 corrections
+  above 5 m, the largest 0.86 m, the pilot's own craft 0); the one red of that run was the boundary test on
+  src/session/local.ts, another package's, cured since by its d0837bbd;
+- THE FIRST 100 SEEDS OF THE LINE (`b7-rev100-94200e6c.jsonl`): 0 reversals, 0 pieces rejoined, 0 vessels drawn
+  again, 0 staging events twice (174 of 174 shown), 5,475 threshold outcomes and none before the server, 0
+  predictions open; **123 RESYNCS ASKED IN 33 OF 34 STAGING RUNS** (builder 6 on 9732e744: 121 in 33 of 34), 128
+  islands entered in those 34, 49 RESYNCED, 85 corrections above 5 m in 27 of them; THE OVERHEAT AND LANDING
+  RUNS: 0 resyncs in 66 runs. Seed 6 traced (`b7-trace.ts`): 39 of its 45 outcomes arrived after a frame of
+  their own tick or a later one had already stated their member, by up to 429 ticks; the three resyncs begin
+  with such a pose ("5.1 m, 16.22 m/s from the member's").
+
 ## AT BUILDER 6's STOP (2026-12-03): the proof on committed code, the misses, what a reviewer attacks first
 
 EVERY COUNT HERE WAS TAKEN THROUGH `node tools/dev/at-head.mjs` ON AN EXPORT OF THE COMMIT NAMED (never the
