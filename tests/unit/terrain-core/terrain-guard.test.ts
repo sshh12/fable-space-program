@@ -23,6 +23,7 @@ import {
   hexToNumber,
   latLonOf,
   loadRealDefs,
+  namedPlaces,
   openTerrain,
   PAD_LAYOUT,
   PAD_POINTS,
@@ -72,7 +73,10 @@ describe('terrain guard', () => {
       const dirs = directionsOf(body.directions);
       const total = body.groups.reduce((n, g) => n + g.count, 0);
       expect(dirs.length, bodyId).toBe(total);
-      expect(total, bodyId).toBeGreaterThanOrEqual(UNIFORM_POINTS + PLACE_POINTS);
+      // A body for which the library names a place carries at least one place group beside the uniform one;
+      // a body without one (most bodies of the Sun-rooted library) is recorded with the uniform group alone.
+      const places = defs.bodies[bodyId] ? namedPlaces(defs, bodyId).length : 0;
+      expect(total, bodyId).toBeGreaterThanOrEqual(UNIFORM_POINTS + (places > 0 ? PLACE_POINTS : 0));
       expect(body.collision.length, bodyId).toBe(total * 16);
       for (const l of BAND_LIMITS) expect(body.band[String(l)]!.length, bodyId).toBe(total * 16);
       for (const d of dirs) expect(Math.abs(Math.hypot(d.x, d.y, d.z) - 1)).toBeLessThan(1e-12);

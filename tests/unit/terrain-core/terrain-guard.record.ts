@@ -42,8 +42,13 @@
  *       FIRST RECORDING OF BODIES THAT HAVE NONE (a library that gained terrain bodies): a uniform group and
  *       one group per named place for every baked terrain body that is not in the heights file yet. Every
  *       recorded body keeps its entry untouched; refused if the file as it stands is not in the recorder's
- *       own form (it would be re-written, not appended to) or if no body is new. The tiles' side of the
- *       same step is --tiles-additions, which holds every recorded directory byte for byte.
+ *       own form (it would be re-written, not appended to) or if no body is new. A body for which the
+ *       library names no place is recorded with its uniform group alone.
+ *   node tools/dev/heavy.mjs --class=bake -- npx tsx tests/unit/terrain-core/terrain-guard.record.ts --new-tilesets
+ *       the tiles' side of the same step: a first recording (the full form) of the tile sets that have no
+ *       summary yet, appended; every recorded tile set keeps its summary and its place in the file and is
+ *       not read. Run --tiles-additions on the library BEFORE the step to hold the recorded sets byte for
+ *       byte (it refuses a set it has no recording of, which is why this mode exists).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -327,6 +332,25 @@ if (argv.includes('--new-heights')) {
   }
   fs.writeFileSync(TILES_FILE, `${JSON.stringify(tiles)}\n`);
   console.log(`terrain guard: wrote ${path.relative(REPO_ROOT, TILES_FILE)}`);
+} else if (argv.includes('--new-tilesets')) {
+  // The tiles' side of --new-bodies: a first recording of the tile sets that have none. Every recorded tile
+  // set keeps its summary and its place in the file; nothing of it is read again (hold it with
+  // --tiles-additions, which audits the recorded sets byte for byte and refuses a set it does not know).
+  const before = fs.readFileSync(TILES_FILE, 'utf8');
+  const tiles = JSON.parse(before) as GuardTiles;
+  if (`${JSON.stringify(tiles)}\n` !== before) throw new Error('--new-tilesets: the tiles file is not in the recorder\'s own form; writing it would change recorded lines. Nothing written.');
+  const fresh = bakedTerrainBodies(defs).filter(({ tileset }) => !tiles.tilesets[tileset]);
+  if (fresh.length === 0) throw new Error('--new-tilesets: every baked tile set of the library is recorded already. Nothing written.');
+  for (const { tileset } of fresh) {
+    const t0 = Date.now();
+    const summary = await summariseTileset(tileset, true);
+    tiles.tilesets[tileset] = summary;
+    const files = Object.values(summary).reduce((n, d) => n + d.files, 0);
+    const bytes = Object.values(summary).reduce((n, d) => n + d.bytes, 0);
+    console.log(`terrain guard: ${tileset}: ${Object.keys(summary).length} directories, ${files} files, ${(bytes / 1e9).toFixed(2)} GB in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  }
+  fs.writeFileSync(TILES_FILE, `${JSON.stringify(tiles)}\n`);
+  console.log(`terrain guard: --new-tilesets recorded ${fresh.map((f) => f.tileset).join(', ')}; every other tile set's summary is as it was; wrote ${path.relative(REPO_ROOT, TILES_FILE)}`);
 } else {
   console.error('usage: terrain-guard.record.ts --resample | --add-place <bodyId> <key> <latDeg> <lonDeg> | --add-pads <bodyId> <key> <pads.json> | --resample-group <bodyId> <key> [--dry-run] | --tiles-additions [--changed <tileset>/<dir> ...] | --tiles-replaced --footprint <file.json> [--changed <tileset>/<dir> ...] | --tiles | --new-heights');
   process.exit(2);
