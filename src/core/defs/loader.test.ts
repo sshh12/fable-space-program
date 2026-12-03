@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { fsDefSource } from './fsSource';
 import type { CapsuleMouldLineDef } from '../contracts/defs';
 import { DEFAULT_PAD_CLASS_LIMITS, DEFAULT_UNIVERSE_RULES, UNIVERSE_RULE_TIMERS } from '../contracts/net';
+import { homeBodyId, homeMoonId, starBodyId } from './home';
 import { padLimitsOf, padOf, padsOf } from './sites';
-import fs from 'node:fs';
-import path from 'node:path';
 import { DefError, getSection, listSections, loadDefs, overlayDefSource, resolveRefs, TABLE_FILES, type DefSource } from './loader';
 
 /** A site file with one pad, as small as a valid one gets. */
@@ -51,9 +50,14 @@ function memorySource(files: Record<string, unknown>): DefSource {
 describe('definition loader', () => {
   it('loads the repository definitions and resolves every $ref', async () => {
     const lib = await loadDefs(fsDefSource());
-    expect(lib.rootBodyId).toBe('earth');
-    expect(Object.keys(lib.bodies).sort()).toEqual(['earth', 'moon', 'sun']);
-    const earth = lib.bodies['earth']!;
+    // BY ROLE (home.ts): the home body is the body of the launch sites, never the root of the tree (the star,
+    // since the Sun-rooted library is live) and never a name.
+    const [homeId, moonId, starId] = [homeBodyId(lib), homeMoonId(lib)!, starBodyId(lib)!];
+    expect(lib.bodies[lib.rootBodyId]!.parent).toBeNull();
+    expect(Object.values(lib.bodies).filter((b) => b.parent === null).map((b) => b.id)).toEqual([lib.rootBodyId]);
+    expect(new Set([homeId, moonId, starId]).size).toBe(3);
+    for (const b of Object.values(lib.bodies)) if (b.parent !== null) expect(lib.bodies[b.parent], `${b.id}: its parent ${b.parent}`).toBeDefined();
+    const earth = lib.bodies[homeId]!;
     // The $ref to render/earth.atmosphere.json is resolved (the numbers are the atmosphere package's to tune:
     // only their order of magnitude and "blue scatters more than red" are held here).
     const rayleigh = earth.render.atmosphere!.rayleighScattering;
@@ -67,9 +71,9 @@ describe('definition loader', () => {
     expect(earth.ocean!.swell.length).toBeLessThanOrEqual(8);
     for (const c of earth.ocean!.swell) expect(Math.hypot(...c.dir)).toBeCloseTo(1, 9);
     expect(earth.warpAltitudeLimits!.length).toBe(7);
-    expect(lib.bodies['moon']!.parent).toBe('earth');
-    expect(lib.bodies['moon']!.render.surface?.brdf).toBe('hapke');
-    expect(lib.bodies['sun']!.emission?.illuminance).toBe(128000);
+    expect(lib.bodies[moonId]!.parent).toBe(homeId);
+    expect(lib.bodies[moonId]!.render.surface?.brdf).toBe('hapke');
+    expect(lib.bodies[starId]!.emission?.illuminance).toBe(128000);
     const site = lib.sites['ka-lae']!;
     expect(site.location.latDeg).toBeGreaterThan(18);
     expect(site.location.latDeg).toBeLessThan(20.9);
@@ -306,7 +310,8 @@ describe('definition loader', () => {
       expect(Object.keys(lib.rules!).sort()).toEqual(['default', 'local', 'staging']);
       expect(lib.rules!['default']).toEqual(plain(DEFAULT_UNIVERSE_RULES));
       const wall = Object.keys(UNIVERSE_RULE_TIMERS).filter((p) => UNIVERSE_RULE_TIMERS[p] === 'wall');
-      expect(wall.length).toBe(11);
+      // Twelve since protocol 5 (commit 8cfc33db: `expiry.pressureNotice`, request universe-directory-7).
+      expect(wall.length).toBe(12);
       const differing = (id: string): string[] => {
         const doc = plain(lib.rules![id]) as Record<string, Record<string, unknown>>;
         const standard = plain(DEFAULT_UNIVERSE_RULES) as Record<string, Record<string, unknown>>;
@@ -410,26 +415,6 @@ describe('definition loader', () => {
       expect(lib2.bodies['radii']).toBeUndefined();
     });
 
-    it('the staged body library of this repository loads over data/defs', async () => {
-      const stagedRoot = path.resolve(process.cwd(), 'data/staged');
-      const stagedBodies = path.join(stagedRoot, 'bodies');
-      if (!fs.existsSync(stagedBodies)) {
-        console.log('[overlay] data/staged/bodies is not in this tree: the staged library is not loaded');
-        return;
-      }
-      const lib = await loadDefs(overlayDefSource(fsDefSource(), fsDefSource(stagedRoot)));
-      const expected = fs
-        .readdirSync(stagedBodies)
-        .filter((f) => f.endsWith('.json') && f.slice(0, -5).indexOf('.') === -1 && !TABLE_FILES.includes(`bodies/${f}`))
-        .map((f) => f.slice(0, -5));
-      const base = await loadDefs(fsDefSource());
-      expect(Object.keys(lib.bodies).sort()).toEqual([...new Set([...expected, ...Object.keys(base.bodies)])].sort());
-      expect(lib.bodies[lib.rootBodyId]!.parent).toBeNull();
-      // Everything but the bodies is the first root's.
-      expect(Object.keys(lib.sites)).toEqual(Object.keys(base.sites));
-      expect(Object.keys(lib.vehicles)).toEqual(Object.keys(base.vehicles));
-      expect(Object.keys(lib.sections)).toEqual(Object.keys(base.sections));
-    });
   });
 
   it('exposes audio/ and visuals/ files as sections with refs resolved', async () => {

@@ -44,11 +44,18 @@ export function loadLibrary(): Promise<DefLibrary> {
 }
 
 /**
- * The library with a second root laid over data/defs (`overlayDefSource`): the bodies of `overlayRoot`
- * replace or add to the repository's. Default: the staged body library, data/staged.
+ * THE LIVE LIBRARY, data/defs BY ITSELF, loaded afresh (an object of the caller's own; `loadLibrary` shares one).
+ * With `overlayRoot`, that root laid over data/defs (`overlayDefSource`): its files replace or add to the
+ * repository's.
+ *
+ * Until 2026-12-03 the default overlay was data/staged, the Sun-rooted body library before its activation, and
+ * the suites that ask for "the library the activation makes live" call this without a root. That library IS
+ * data/defs since a08688f8 and data/staged holds no second copy of it any more (review 1 of bodies-activation,
+ * finding 4: a change of a live definition was invisible to every caller): no root, no overlay.
  */
-export function loadLibraryOver(overlayRoot = path.join(repoRoot, 'data', 'staged')): Promise<DefLibrary> {
-  return loadDefs(overlayDefSource(fsDefSource(path.join(repoRoot, 'data', 'defs')), fsDefSource(overlayRoot)));
+export function loadLibraryOver(overlayRoot?: string): Promise<DefLibrary> {
+  const live = fsDefSource(path.join(repoRoot, 'data', 'defs'));
+  return loadDefs(overlayRoot === undefined ? live : overlayDefSource(live, fsDefSource(overlayRoot)));
 }
 
 /** Tile sets every terrain body of the library needs; throws naming the first one that is not baked. */

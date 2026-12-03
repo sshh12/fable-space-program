@@ -1,17 +1,23 @@
 #!/usr/bin/env node
-// Generates the staged body library from the source tables (tools/bodies/sources) and the live v1 Earth, Moon
-// and Sun files (read only):
+// Generates the body library from the source tables (tools/bodies/sources) and the Earth, Moon and Sun files
+// of data/defs (read: the generator keeps them but for the Earth's parent, orbit and sphere of influence):
 //
-//   data/staged/bodies/<id>.json              one BodyDef per body of ARCHITECTURE 8.1 (32)
-//   data/staged/terrain/<id>.terrain.json     the terrain section of each new solid body (25)
-//   data/staged/bodies/radii.json             id, mean, equatorial and polar radius (m) per body
+//   data/defs/bodies/<id>.json                one BodyDef per body of ARCHITECTURE 8.1 (32)
+//   data/defs/terrain/<id>.terrain.json       the terrain section of each new solid body (25)
+//   data/defs/bodies/radii.json               id, mean, equatorial and polar radius (m) per body
 //   tools/bodies/provenance.json              the source (URL, time of retrieval) and derivation of every value
 //   tests/unit/bodies/stagedBodies.generated.ts   the same files as typed TypeScript literals (the typed fixture)
 //
-//   node tools/bodies/generate.mjs           write them
 //   node tools/bodies/generate.mjs --check   fail (exit 1) when any file on disk differs from what would be written
+//   node tools/bodies/generate.mjs           write them
 //
-// No network: refresh the sources with fetch-sources.mjs. data/defs is never written.
+// THE OUTPUT IS THE LIVE LIBRARY. Until 2026-12-03 the generator wrote data/staged/bodies and data/staged/terrain,
+// which the activation (a08688f8) copied into data/defs to the byte; that second copy is removed (review 1 of
+// bodies-activation, finding 4) and --check holds data/defs itself: A BODY FILE OF data/defs IS THIS GENERATOR'S
+// OUTPUT, and a hand edit of one is red in tests/unit/bodies/staged.test.ts until the tables or lib/build.mjs
+// say the same. WRITING IS A DATA STEP of the game's library: prove the working tree with
+// `node tools/bodies/activate.mjs --dry-run` (the checks and the golden flight) before its commit and run the
+// gate (tools/bodies/gate.mjs) on the commit. No network: refresh the sources with fetch-sources.mjs.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { BODY_ORDER } from './lib/catalogue.mjs';
@@ -21,8 +27,9 @@ import { REPO_ROOT } from './lib/http.mjs';
 import { LOBBY_EPOCH_UT } from './lib/orbits.mjs';
 import { loadBake, loadLive, loadSources } from './lib/sources.mjs';
 
-export const STAGED_BODIES = 'data/staged/bodies';
-export const STAGED_TERRAIN = 'data/staged/terrain';
+/** Where the body files and the terrain sections are written (the names are of the time they stood under data/staged). */
+export const STAGED_BODIES = 'data/defs/bodies';
+export const STAGED_TERRAIN = 'data/defs/terrain';
 export const FIXTURE = 'tests/unit/bodies/stagedBodies.generated.ts';
 export const PROVENANCE = 'tools/bodies/provenance.json';
 

@@ -17,7 +17,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '../../../src/core/contracts/defs';
 import type { TerrainLoadResult } from '../../../src/core/contracts/terrain';
 import { fsDefSource } from '../../../src/core/defs/fsSource';
-import { loadDefs, overlayDefSource } from '../../../src/core/defs/loader';
+import { loadDefs } from '../../../src/core/defs/loader';
 import { HEIGHT_TILE_STORED } from '../../../src/core/geo/tileCodec';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
 import { AWAY_COLLISION_TILES, AWAY_RESIDENT_LEVEL, createTerrainProvider, type TerrainAuthority } from '../../../src/terrain/provider';
@@ -52,7 +52,8 @@ function leave(tp: TerrainAuthority, id: string): void {
 
 describe.skipIf(!HAS_ALL)('the terrain budget: bounded, released, and refused with a result', () => {
   beforeAll(async () => {
-    staged = await loadDefs(overlayDefSource(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')), fsDefSource(path.join(REPO_ROOT, 'data', 'staged'))));
+    // The live library, data/defs by itself (the name is of the time the 32 bodies stood under data/staged).
+    staged = await loadDefs(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')));
   });
 
   it('landers on six bodies at the default budget, five released, landers on six others', async () => {

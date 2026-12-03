@@ -30,7 +30,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '../../../src/core/contracts/defs';
 import { TerrainNotLoadedError, type TileManifest } from '../../../src/core/contracts/terrain';
 import { fsDefSource } from '../../../src/core/defs/fsSource';
-import { loadDefs, overlayDefSource } from '../../../src/core/defs/loader';
+import { loadDefs } from '../../../src/core/defs/loader';
 import { faceStToDir, latLonToDir, tileUvToDir, type FaceId } from '../../../src/core/geo/cubeSphere';
 import { decodeTileFile } from '../../../src/core/geo/tileCodec';
 import type { Vec3 } from '../../../src/core/math/vec3';
@@ -216,7 +216,8 @@ describe.skipIf(!HAS_ALL)('the bound of the stable surface by place, on the bake
   let staged: DefLibrary;
   const source = createFsTileSource(TILES);
   beforeAll(async () => {
-    staged = await loadDefs(overlayDefSource(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')), fsDefSource(path.join(REPO_ROOT, 'data', 'staged'))));
+    // The live library, data/defs by itself (the name is of the time the 32 bodies stood under data/staged).
+    staged = await loadDefs(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')));
   });
 
   interface Near {

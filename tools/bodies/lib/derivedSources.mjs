@@ -214,16 +214,16 @@ export async function buildColourSources(sbdbCeres) {
   // Ceres: SBDB (Tedesco UBV mean values).
   bodies.ceres = { bv: Number(sbdbCeres.phys.BV.value), vr: null, source: src(sbdbCeres.source), note: `JPL SBDB B-V (${sbdbCeres.phys.BV.ref})` };
   // The bodies without a published Johnson B-V in the sources above (Io and Ganymede have global colour maps): the
-  // CHROMATICITY of planet-bake's baked level-0 albedo (data/staged/render/albedo-means.json, its tracked output,
+  // CHROMATICITY of planet-bake's baked level-0 albedo (data/defs/render/albedo-means.json, its tracked output,
   // read only; request bodies-ephemeris-5). Its luminance is the bake's calibration and is not used: the
   // generator scales the colour to the body's geometric albedo. Each row states its colour basis (Harris 1961,
   // Karkoschka 2001; Mimas none: neutral grey).
-  const meansPath = join(REPO_ROOT, 'data/staged/render/albedo-means.json');
+  const meansPath = join(REPO_ROOT, 'data/defs/render/albedo-means.json');
   const means = JSON.parse(readFileSync(meansPath, 'utf8')).bodies;
   for (const id of ['io', 'ganymede', 'europa', 'callisto', 'mimas', 'iapetus', 'miranda', 'ariel', 'umbriel']) {
     const m = means[id];
     need(m && Array.isArray(m.meanLinearRgb) && m.meanLinearRgb.length === 3, `albedo-means.json: no mean colour for ${id}`);
-    bodies[id] = { bv: null, vr: null, linearRgb: m.meanLinearRgb, source: { path: 'data/staged/render/albedo-means.json (planet-bake)' }, note: `chromaticity of planet-bake's baked level-0 albedo (${m.colourBasis})` };
+    bodies[id] = { bv: null, vr: null, linearRgb: m.meanLinearRgb, source: { path: 'data/defs/render/albedo-means.json (planet-bake)' }, note: `chromaticity of planet-bake's baked level-0 albedo (${m.colourBasis})` };
   }
   return { description: 'Broadband colour indices (Johnson B-V; V-R in the Cousins system) of the Sun and the bodies, for the mean colour of the far-field disc', sun, bodies };
 }

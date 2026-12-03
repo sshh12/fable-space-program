@@ -23,7 +23,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '../../../src/core/contracts/defs';
 import { TerrainNotLoadedError, type TileSource } from '../../../src/core/contracts/terrain';
 import { fsDefSource } from '../../../src/core/defs/fsSource';
-import { loadDefs, overlayDefSource } from '../../../src/core/defs/loader';
+import { loadDefs } from '../../../src/core/defs/loader';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
 import { AWAY_RESIDENT_LEVEL, createTerrainProvider } from '../../../src/terrain/provider';
 import { v1LibrarySource } from '../../../tools/bodies/lib/v1Library';
@@ -49,7 +49,8 @@ describe.skipIf(!HAS_ALL)('lazy per-body residency on the baked tile sets', () =
   beforeAll(async () => {
     // the library of before the activation (three bodies; tools/bodies/lib/v1Library.ts): the two-body provider
     shipped = await loadDefs(v1LibrarySource(path.join(REPO_ROOT, 'data', 'defs')));
-    staged = await loadDefs(overlayDefSource(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')), fsDefSource(path.join(REPO_ROOT, 'data', 'staged'))));
+    // The live library, data/defs by itself (the name is of the time the 32 bodies stood under data/staged).
+    staged = await loadDefs(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')));
   });
 
   it("a provider with all 27 terrain bodies ('launchSystems') costs what today's two-body provider costs: the same reads and the cache within 10 % (always), the time within 10 % (TERRAIN_PERF=1)", async () => {

@@ -1,10 +1,9 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { BodyDef, DefLibrary } from '../contracts/defs';
 import { fsDefSource } from './fsSource';
 import { homeBodyId, homeMoonId, moonsOf, starBodyId } from './home';
-import { loadDefs, overlayDefSource } from './loader';
+import { loadDefs } from './loader';
 
 const body = (id: string, parent: string | null, more: Partial<BodyDef> = {}): BodyDef => ({ id, parent, gravityRole: 'attractor', emission: null, ...more }) as BodyDef;
 const library = (bodies: BodyDef[], siteBodies: Record<string, string>): DefLibrary =>
@@ -36,12 +35,13 @@ describe('bodies by role', () => {
     expect(homeMoonId(library([body('rock', null)], {}))).toBeNull();
   });
 
-  it('on the shipped library and on the staged bodies laid over it the home body is one body with the sites, the sea and the air, its moon and the star the same', async () => {
-    const root = path.resolve(process.cwd(), 'data');
-    const live = await loadDefs(fsDefSource(path.join(root, 'defs')));
-    const libs: DefLibrary[] = [live];
-    // (The staged tree is there until its bodies are the shipped ones for good; then the shipped library is the Sun-rooted one by itself.)
-    if (fs.existsSync(path.join(root, 'staged', 'bodies'))) libs.push(await loadDefs(overlayDefSource(fsDefSource(path.join(root, 'defs')), fsDefSource(path.join(root, 'staged')))));
+  it('on the shipped library, and on the same library with its tree hung from the home body, the home body is one body with the sites, the sea and the air, its moon and the star the same', async () => {
+    const live = await loadDefs(fsDefSource(path.join(path.resolve(process.cwd(), 'data'), 'defs')));
+    // The other layout of the same bodies (the library of before the activation had it): the home body the
+    // root, its moon and the star its children. The roles are read off the sites and the light, not the tree.
+    const [home0, moon0, star0] = [homeBodyId(live), homeMoonId(live)!, starBodyId(live)!];
+    const rehung: DefLibrary = { ...live, rootBodyId: home0, bodies: { [home0]: { ...live.bodies[home0]!, parent: null }, [moon0]: live.bodies[moon0]!, [star0]: { ...live.bodies[star0]!, parent: home0 } } };
+    const libs: DefLibrary[] = [live, rehung];
     for (const lib of libs) {
       const home = homeBodyId(lib);
       for (const site of Object.values(lib.sites)) expect(site.bodyId, site.id).toBe(home);

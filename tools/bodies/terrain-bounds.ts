@@ -32,7 +32,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FaceId } from '../../src/core/geo/cubeSphere';
 import { fsDefSource } from '../../src/core/defs/fsSource';
-import { loadDefs, overlayDefSource } from '../../src/core/defs/loader';
+import { loadDefs } from '../../src/core/defs/loader';
 import { BodyTerrain } from '../../src/terrain/body';
 import { createFsTileSource } from '../../src/terrain/fsTileSource';
 import { AWAY_RESIDENT_LEVEL } from '../../src/terrain/provider';
@@ -92,7 +92,7 @@ export interface BodyBoundsRecord {
 }
 
 async function main(): Promise<void> {
-  const defs = await loadDefs(overlayDefSource(fsDefSource(path.join(repoRoot, 'data', 'defs')), fsDefSource(path.join(repoRoot, 'data', 'staged'))));
+  const defs = await loadDefs(fsDefSource(path.join(repoRoot, 'data', 'defs')));
   const tiles = createFsTileSource(path.join(repoRoot, 'data', 'tiles'));
   const wanted = arg('bodies')?.split(',');
   const record: { description: string; bodies: Record<string, BodyBoundsRecord> } = fs.existsSync(RECORD)

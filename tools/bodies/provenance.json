@@ -1500,7 +1500,7 @@
       "render.meanColor": {
         "value": [0.8613, 0.5976, 0.2699],
         "source": {
-          "path": "data/staged/render/albedo-means.json (planet-bake)"
+          "path": "data/defs/render/albedo-means.json (planet-bake)"
         },
         "note": "chromaticity of planet-bake's baked level-0 albedo (colour map); luminance scaled to the geometric albedo 0.63"
       },
@@ -1588,7 +1588,7 @@
       "render.meanColor": {
         "value": [0.7697, 0.6542, 0.5329],
         "source": {
-          "path": "data/staged/render/albedo-means.json (planet-bake)"
+          "path": "data/defs/render/albedo-means.json (planet-bake)"
         },
         "note": "chromaticity of planet-bake's baked level-0 albedo (MONOCHROME map x the config's tint [1.1803, 1.0, 0.8166]); luminance scaled to the geometric albedo 0.67"
       },
@@ -1676,7 +1676,7 @@
       "render.meanColor": {
         "value": [0.4621, 0.4285, 0.3504],
         "source": {
-          "path": "data/staged/render/albedo-means.json (planet-bake)"
+          "path": "data/defs/render/albedo-means.json (planet-bake)"
         },
         "note": "chromaticity of planet-bake's baked level-0 albedo (colour map (chroma mode with a mono map)); luminance scaled to the geometric albedo 0.43"
       },
@@ -1764,7 +1764,7 @@
       "render.meanColor": {
         "value": [0.1936, 0.1663, 0.1367],
         "source": {
-          "path": "data/staged/render/albedo-means.json (planet-bake)"
+          "path": "data/defs/render/albedo-means.json (planet-bake)"
         },
         "note": "chromaticity of planet-bake's baked level-0 albedo (MONOCHROME map x the config's tint [1.1715, 1.0, 0.8241]); luminance scaled to the geometric albedo 0.17"
       },
@@ -1852,7 +1852,7 @@
       "render.meanColor": {
         "value": [0.6, 0.6, 0.6],
         "source": {
-          "path": "data/staged/render/albedo-means.json (planet-bake)"
+          "path": "data/defs/render/albedo-means.json (planet-bake)"
         },
         "note": "chromaticity of planet-bake's baked level-0 albedo (procedural: the config's colour (no measured colour index exists for Mimas (Pace 1971 lists only bracketed values without a reference; Morrison & Cruikshank 1974: photographic magnitudes only): neutral grey; brightening of fresh crater interiors and ejecta)); luminance scaled to the geometric albedo 0.6"
       },
@@ -2443,7 +2443,7 @@
       "render.meanColor": {
         "value": [0.6221, 0.5971, 0.5637],
         "source": {
-          "path": "data/staged/render/albedo-means.json (planet-bake)"
+          "path": "data/defs/render/albedo-means.json (planet-bake)"
         },
         "note": "chromaticity of planet-bake's baked level-0 albedo (MONOCHROME map x the config's tint [1.0463, 1.0, 0.9462]); luminance scaled to the geometric albedo 0.6"
       },
@@ -2531,7 +2531,7 @@
       "render.meanColor": {
         "value": [0.269, 0.2702, 0.2708],
         "source": {
-          "path": "data/staged/render/albedo-means.json (planet-bake)"
+          "path": "data/defs/render/albedo-means.json (planet-bake)"
         },
         "note": "chromaticity of planet-bake's baked level-0 albedo (procedural: the config's colour (disc-integrated colour B-V 0.64, V-R 0.52 (Karkoschka 2001, Icarus 151:51, table VIII (HST)); tint = relative reflectance (R, V, B) as linear sRGB (R, G, B): rho_B/rho_V = 10^(-0.4 ((B-V) - (B-V)sun)), rho_R/rho_V = 10^(0.4 ((V-R) - (V-R)sun)), or without V-R the B-V slope continued linearly in wavelength (B 440, V 550, R 640 nm: rho_R/rho_V = (rho_V/rho_B)^(90/110)); (B-V)sun 0.65, (V-R)sun 0.53 (Johnson, as Karkoschka 2001); brightening of fresh crater interiors and ejecta)); luminance scaled to the geometric albedo 0.27"
       },
@@ -2619,7 +2619,7 @@
       "render.meanColor": {
         "value": [0.3474, 0.3387, 0.3313],
         "source": {
-          "path": "data/staged/render/albedo-means.json (planet-bake)"
+          "path": "data/defs/render/albedo-means.json (planet-bake)"
         },
         "note": "chromaticity of planet-bake's baked level-0 albedo (procedural: the config's colour (disc-integrated colour B-V 0.66, V-R 0.55 (Karkoschka 2001, Icarus 151:51, table VIII (HST)); tint = relative reflectance (R, V, B) as linear sRGB (R, G, B): rho_B/rho_V = 10^(-0.4 ((B-V) - (B-V)sun)), rho_R/rho_V = 10^(0.4 ((V-R) - (V-R)sun)), or without V-R the B-V slope continued linearly in wavelength (B 440, V 550, R 640 nm: rho_R/rho_V = (rho_V/rho_B)^(90/110)); (B-V)sun 0.65, (V-R)sun 0.53 (Johnson, as Karkoschka 2001); brightening of fresh crater interiors and ejecta)); luminance scaled to the geometric albedo 0.34"
       },
@@ -2707,7 +2707,7 @@
       "render.meanColor": {
         "value": [0.18, 0.18, 0.1795],
         "source": {
-          "path": "data/staged/render/albedo-means.json (planet-bake)"
+          "path": "data/defs/render/albedo-means.json (planet-bake)"
         },
         "note": "chromaticity of planet-bake's baked level-0 albedo (procedural: the config's colour (disc-integrated colour B-V 0.66, V-R 0.54 (Karkoschka 2001, Icarus 151:51, table VIII (HST)); tint = relative reflectance (R, V, B) as linear sRGB (R, G, B): rho_B/rho_V = 10^(-0.4 ((B-V) - (B-V)sun)), rho_R/rho_V = 10^(0.4 ((V-R) - (V-R)sun)), or without V-R the B-V slope continued linearly in wavelength (B 440, V 550, R 640 nm: rho_R/rho_V = (rho_V/rho_B)^(90/110)); (B-V)sun 0.65, (V-R)sun 0.53 (Johnson, as Karkoschka 2001); brightening of fresh crater interiors and ejecta)); luminance scaled to the geometric albedo 0.18"
       },

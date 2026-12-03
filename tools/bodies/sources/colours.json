@@ -220,7 +220,7 @@
         0.26599
       ],
       "source": {
-        "path": "data/staged/render/albedo-means.json (planet-bake)"
+        "path": "data/defs/render/albedo-means.json (planet-bake)"
       },
       "note": "chromaticity of planet-bake's baked level-0 albedo (colour map)"
     },
@@ -233,7 +233,7 @@
         0.35898
       ],
       "source": {
-        "path": "data/staged/render/albedo-means.json (planet-bake)"
+        "path": "data/defs/render/albedo-means.json (planet-bake)"
       },
       "note": "chromaticity of planet-bake's baked level-0 albedo (colour map (chroma mode with a mono map))"
     },
@@ -246,7 +246,7 @@
         0.54203
       ],
       "source": {
-        "path": "data/staged/render/albedo-means.json (planet-bake)"
+        "path": "data/defs/render/albedo-means.json (planet-bake)"
       },
       "note": "chromaticity of planet-bake's baked level-0 albedo (MONOCHROME map x the config's tint [1.1803, 1.0, 0.8166])"
     },
@@ -259,7 +259,7 @@
         0.15294
       ],
       "source": {
-        "path": "data/staged/render/albedo-means.json (planet-bake)"
+        "path": "data/defs/render/albedo-means.json (planet-bake)"
       },
       "note": "chromaticity of planet-bake's baked level-0 albedo (MONOCHROME map x the config's tint [1.1715, 1.0, 0.8241])"
     },
@@ -272,7 +272,7 @@
         0.60053
       ],
       "source": {
-        "path": "data/staged/render/albedo-means.json (planet-bake)"
+        "path": "data/defs/render/albedo-means.json (planet-bake)"
       },
       "note": "chromaticity of planet-bake's baked level-0 albedo (procedural: the config's colour (no measured colour index exists for Mimas (Pace 1971 lists only bracketed values without a reference; Morrison & Cruikshank 1974: photographic magnitudes only): neutral grey; brightening of fresh crater interiors and ejecta))"
     },
@@ -285,7 +285,7 @@
         0.31218
       ],
       "source": {
-        "path": "data/staged/render/albedo-means.json (planet-bake)"
+        "path": "data/defs/render/albedo-means.json (planet-bake)"
       },
       "note": "chromaticity of planet-bake's baked level-0 albedo (MONOCHROME map x the config's tint [1.0463, 1.0, 0.9462])"
     },
@@ -298,7 +298,7 @@
         0.32172
       ],
       "source": {
-        "path": "data/staged/render/albedo-means.json (planet-bake)"
+        "path": "data/defs/render/albedo-means.json (planet-bake)"
       },
       "note": "chromaticity of planet-bake's baked level-0 albedo (procedural: the config's colour (disc-integrated colour B-V 0.64, V-R 0.52 (Karkoschka 2001, Icarus 151:51, table VIII (HST)); tint = relative reflectance (R, V, B) as linear sRGB (R, G, B): rho_B/rho_V = 10^(-0.4 ((B-V) - (B-V)sun)), rho_R/rho_V = 10^(0.4 ((V-R) - (V-R)sun)), or without V-R the B-V slope continued linearly in wavelength (B 440, V 550, R 640 nm: rho_R/rho_V = (rho_V/rho_B)^(90/110)); (B-V)sun 0.65, (V-R)sun 0.53 (Johnson, as Karkoschka 2001); brightening of fresh crater interiors and ejecta))"
     },
@@ -311,7 +311,7 @@
         0.38051
       ],
       "source": {
-        "path": "data/staged/render/albedo-means.json (planet-bake)"
+        "path": "data/defs/render/albedo-means.json (planet-bake)"
       },
       "note": "chromaticity of planet-bake's baked level-0 albedo (procedural: the config's colour (disc-integrated colour B-V 0.66, V-R 0.55 (Karkoschka 2001, Icarus 151:51, table VIII (HST)); tint = relative reflectance (R, V, B) as linear sRGB (R, G, B): rho_B/rho_V = 10^(-0.4 ((B-V) - (B-V)sun)), rho_R/rho_V = 10^(0.4 ((V-R) - (V-R)sun)), or without V-R the B-V slope continued linearly in wavelength (B 440, V 550, R 640 nm: rho_R/rho_V = (rho_V/rho_B)^(90/110)); (B-V)sun 0.65, (V-R)sun 0.53 (Johnson, as Karkoschka 2001); brightening of fresh crater interiors and ejecta))"
     },
@@ -324,7 +324,7 @@
         0.20978
       ],
       "source": {
-        "path": "data/staged/render/albedo-means.json (planet-bake)"
+        "path": "data/defs/render/albedo-means.json (planet-bake)"
       },
       "note": "chromaticity of planet-bake's baked level-0 albedo (procedural: the config's colour (disc-integrated colour B-V 0.66, V-R 0.54 (Karkoschka 2001, Icarus 151:51, table VIII (HST)); tint = relative reflectance (R, V, B) as linear sRGB (R, G, B): rho_B/rho_V = 10^(-0.4 ((B-V) - (B-V)sun)), rho_R/rho_V = 10^(0.4 ((V-R) - (V-R)sun)), or without V-R the B-V slope continued linearly in wavelength (B 440, V 550, R 640 nm: rho_R/rho_V = (rho_V/rho_B)^(90/110)); (B-V)sun 0.65, (V-R)sun 0.53 (Johnson, as Karkoschka 2001); brightening of fresh crater interiors and ejecta))"
     }

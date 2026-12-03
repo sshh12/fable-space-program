@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Validates the staged orbits (data/staged/bodies) against JPL Horizons over the validity window 2029-09-01 ..
+// Validates the generated orbits (data/defs/bodies: the generator's output, "staged" in this file's names from
+// the time it stood under data/staged) against JPL Horizons over the validity window 2029-09-01 ..
 // 2060-01-01 (about 2,000 states per body, the ones fit-orbits.mjs fitted, cached under
 // data/cache/bodies/horizons/), ICRF axes, parent-centred, body centres, with the tolerance table
 // tools/bodies/tolerances.json (the lead's decision on request bodies-ephemeris-4):
@@ -23,9 +24,10 @@ import { WINDOW_START_JD, WINDOW_STOP_JD, windowSamples } from './lib/window.mjs
 
 const readJson = (p) => JSON.parse(readFileSync(join(REPO_ROOT, p), 'utf8'));
 
+/** The body files of the live library, data/defs/bodies, by id. */
 export function loadStaged() {
   const out = {};
-  for (const id of BODY_ORDER) out[id] = readJson(`data/staged/bodies/${id}.json`);
+  for (const id of BODY_ORDER) out[id] = readJson(`data/defs/bodies/${id}.json`);
   return out;
 }
 

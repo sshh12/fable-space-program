@@ -23,7 +23,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fsDefSource } from '../../src/core/defs/fsSource';
-import { loadDefs, overlayDefSource } from '../../src/core/defs/loader';
+import { loadDefs } from '../../src/core/defs/loader';
 import { HEIGHT_TILE_STORED } from '../../src/core/geo/tileCodec';
 import { createFsTileSource } from '../../src/terrain/fsTileSource';
 import { createTerrainProvider } from '../../src/terrain/provider';
@@ -60,7 +60,7 @@ interface Dir {
 }
 
 async function main(): Promise<void> {
-  const defs = await loadDefs(overlayDefSource(fsDefSource(path.join(repoRoot, 'data', 'defs')), fsDefSource(path.join(repoRoot, 'data', 'staged'))));
+  const defs = await loadDefs(fsDefSource(path.join(repoRoot, 'data', 'defs')));
   const tiles = createFsTileSource(path.join(repoRoot, 'data', 'tiles'));
   const wanted = arg('bodies')?.split(',');
   const samples = Number(arg('samples') ?? 400000);

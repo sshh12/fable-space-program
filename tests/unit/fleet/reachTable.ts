@@ -1,6 +1,6 @@
 /**
- * Reach by refuelling (fleet-data scope E): the Albatross against every body of the solar system, on the staged
- * body library (data/staged/bodies over data/defs: the 32 bodies of the activation), with solar-system-sim's
+ * Reach by refuelling (fleet-data scope E): the Albatross against every body of the solar system, on the live
+ * body library (data/defs: the 32 bodies, live since the activation), with solar-system-sim's
  * `deltaVToOrbit` (src/sim/nav/reach.ts) for the legs and these choices:
  *   - the heliocentric leg: the best window over SEARCH_SPAN (several synodic periods), a broken-plane arc where it
  *     is cheaper (`brokenPlane`); no aerobraking (the cruiser has no heat shield: `entrySpeedLimit` null);
@@ -23,7 +23,7 @@
  */
 import type { DefLibrary } from '@/core/contracts/defs';
 import { fsDefSource } from '@/core/defs/fsSource';
-import { loadDefs, overlayDefSource } from '@/core/defs/loader';
+import { loadDefs } from '@/core/defs/loader';
 import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
@@ -55,8 +55,12 @@ export const LEAD_DECISIONS: Readonly<Record<string, { date: string; decision: s
 /** What a row that closes only with depots docked as drop tanks can claim (lead decision of 2026-11-30). */
 export const DOCKED_START_PENDING = 'reach by calculation; flight pending a docked start (request fleet-data-8)';
 
+/**
+ * The library of the table: data/defs by itself. (Called "staged" since the 32 bodies stood under data/staged,
+ * laid over the live library; they are the live library since the activation, and no second copy is read.)
+ */
 export async function stagedLibrary(): Promise<DefLibrary> {
-  return loadDefs(overlayDefSource(fsDefSource(), fsDefSource('data/staged')));
+  return loadDefs(fsDefSource());
 }
 
 /** The cruiser as the analysis states it. */

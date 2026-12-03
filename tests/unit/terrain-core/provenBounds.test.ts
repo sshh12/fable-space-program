@@ -20,7 +20,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '../../../src/core/contracts/defs';
 import { TerrainNotLoadedError } from '../../../src/core/contracts/terrain';
 import { fsDefSource } from '../../../src/core/defs/fsSource';
-import { loadDefs, overlayDefSource } from '../../../src/core/defs/loader';
+import { loadDefs } from '../../../src/core/defs/loader';
 import { decodeTileFile } from '../../../src/core/geo/tileCodec';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
 import { PROVEN_SURFACES } from '../../../src/terrain/provenSurfaces';
@@ -74,7 +74,8 @@ describe.skipIf(!HAS_ALL)('the proven terrain bounds on the baked tile sets', ()
   let staged: DefLibrary;
   const source = createFsTileSource(TILES);
   beforeAll(async () => {
-    staged = await loadDefs(overlayDefSource(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')), fsDefSource(path.join(REPO_ROOT, 'data', 'staged'))));
+    // The live library, data/defs by itself (the name is of the time the 32 bodies stood under data/staged).
+    staged = await loadDefs(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')));
   });
 
   it('every staged body with terrain outside the launch system has a proof record', () => {

@@ -13,7 +13,7 @@ import { poleQuat } from '../../../src/sim/bodies/rotation';
 import { angleBetween, keplerState, matVec, orbitState, poleFrame, type V3 } from '../../../tools/bodies/lib/kepler.mjs';
 
 const ROOT = join(__dirname, '../../..');
-const staged = (id: string): { orbit: OrbitDef; mu: number; parent: string } => JSON.parse(readFileSync(join(ROOT, 'data/staged/bodies', `${id}.json`), 'utf8'));
+const staged = (id: string): { orbit: OrbitDef; mu: number; parent: string } => JSON.parse(readFileSync(join(ROOT, 'data/defs/bodies', `${id}.json`), 'utf8'));
 const tuple = (v: { x: number; y: number; z: number }): V3 => [v.x, v.y, v.z];
 
 /** ut of 2029-01-01T00:00 and 2031-01-01T00:00 (seconds since J2000.0). */

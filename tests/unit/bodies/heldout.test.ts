@@ -18,7 +18,7 @@ interface Staged {
   orbit: OrbitDef;
   rotation: { mode: string; poleRaDeg?: number; poleDecDeg?: number };
 }
-const staged = (id: string): Staged => readJson(`data/staged/bodies/${id}.json`) as Staged;
+const staged = (id: string): Staged => readJson(`data/defs/bodies/${id}.json`) as Staged;
 const truth = readJson('tests/unit/bodies/horizons-heldout.json') as { ttMinusUtcS: number; bodies: Record<string, { rows: number[][] }> };
 const tol = readJson('tools/bodies/tolerances.json') as {
   classes: Record<string, { angleDeg: number; radial: number }>;

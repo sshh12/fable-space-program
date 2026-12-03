@@ -27,13 +27,34 @@
  * The flight is a heavy command (minutes of one core when the mission completes): it goes through the machine's
  * gate (tools/dev/heavy.mjs, class cpu) unless this tool already runs under it.
  *
- * What moves (the same relative layout, so no $ref changes):
- *   data/staged/bodies/<id>.json and radii.json   -> data/defs/bodies/   (the 32 bodies; earth, moon and sun replaced)
+ * THE ACTIVATION OF THE 32 BODIES WAS MADE AT a08688f8, AND data/staged HOLDS NO SECOND COPY OF THE LIBRARY ANY
+ * MORE (removed on 2026-12-03, review 1 of bodies-activation, findings 4 and 6: 32 test files read it over the
+ * live files, and this tool copied whatever stood there uncommitted). WHAT IS KEPT IS WHAT A LATER DATA STEP
+ * NEEDS (a render section in the body files, a new body, a re-fitted orbit):
+ *   - THE PROOF BEFORE THE COMMIT: `--dry-run` copies the WORKING TREE's data/defs, applies a staged step to the
+ *     copy if one stands (below), and makes the checks of the library, findStartTime and the golden flight on it.
+ *     A step that edits data/defs in place (the generator, tools/bodies/generate.mjs, writes there) is proven so.
+ *   - THE GATE: tools/bodies/gate.mjs on the step's commit, the whole headless gate on a copy of it, and its
+ *     --record-guard where the step brings a tile set (the guard's recordings travel with `carryTerrainGuard`).
+ *   - A STEP GATED BEFORE IT IS LIVE, where the lead wants one: its files are laid under data/staged in the
+ *     layout below and COMMITTED; the gate's copy applies them; this tool, on a green gate of that commit,
+ *     copies them into data/defs; the step's commit holds the changed data/defs AND removes data/staged/<dir>
+ *     again (`git rm -r`). While a step is staged NOTHING BUT THIS TOOL AND THE GATE'S COPY READS IT: every
+ *     loader of the tests and the tools reads data/defs by itself (tests/unit/solar-system/libraryState.test.ts).
+ *     In the repository the tool REFUSES when data/staged or data/defs holds anything uncommitted: the gate
+ *     ran the commit's files, and what is copied is what the gate ran (finding 6).
+ *   - The window between a green gate and the step (tools/bodies/lib/gateWindow.mjs).
+ * With nothing staged (the tree between two steps) every run makes the checks and the flight on data/defs as it
+ * is and moves no file.
+ *
+ * What a staged step moves (the same relative layout, so no $ref changes):
+ *   data/staged/bodies/<id>.json and radii.json   -> data/defs/bodies/
  *   data/staged/terrain/<id>.terrain.json         -> data/defs/terrain/
  *   data/staged/render/**                         -> data/defs/render/   (the giants' maps, albedo means)
  *   data/staged/credits.json                      -> merged into data/defs/visuals/credits.json (each entry under the
- *                                                    Credits screen's group "Planets and moons")
- * Not moved: data/staged/sites (the sites live in data/defs/sites, fleet-data's).
+ *                                                    Credits screen's group "Planets and moons"; the planet
+ *                                                    bake's own list, tracked: every entry is merged already)
+ * Not moved: data/staged/sites (site-bake's resolved pads; the sites live in data/defs/sites, fleet-data's).
  *
  * The checks are TypeScript (tools/bodies/activate-check.ts, tools/sim/findStartTime.ts and tools/bodies/
  * activate-flight.ts) and run through tsx (its CLI from node_modules, run by this node). In a dry run
@@ -78,6 +99,8 @@ const rel = (p) => path.relative(repo, p).split(path.sep).join('/');
 const sameBytes = (a, b) => fs.existsSync(b) && Buffer.compare(fs.readFileSync(a), fs.readFileSync(b)) === 0;
 function walk(dir) {
   const out = [];
+  // No such directory: nothing of that kind is staged (the tree between two data steps).
+  if (!fs.existsSync(dir)) return out;
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...walk(p));
@@ -180,6 +203,13 @@ const GUARD_RECORDINGS = ['terrain-guard.heights.json', 'terrain-guard.tiles.jso
  */
 function requireGreenGate() {
   if (!fs.existsSync(path.join(repo, '.git'))) return { lines: ['a copy without .git (the gate\'s own): the activation is applied'], stamp: null, dir: null };
+  // WHAT IS COPIED IS WHAT THE GATE RAN (review 1 of bodies-activation, finding 6): the gate ran the commit's
+  // data/staged and data/defs; a file of either that is modified, added or untracked in the working tree was
+  // never in a gate, and the step's commit would carry it.
+  const dirty = spawnSync('git', ['status', '--porcelain', '--untracked-files=all', '--', 'data/staged', 'data/defs'], { cwd: repo, encoding: 'utf8' });
+  const dirtyLines = (dirty.stdout ?? '').split('\n').filter((l) => l.trim() !== '');
+  if (dirty.status !== 0) throw new Error(`REFUSED: git status of data/staged and data/defs could not be read: ${(dirty.stderr ?? '').trim()}`);
+  if (dirtyLines.length > 0) throw new Error(`REFUSED: ${dirtyLines.length} file(s) of data/staged or data/defs differ from the commit HEAD names (the gate ran the commit's): commit them and run the gate on that commit, or put them back\n${dirtyLines.slice(0, 12).map((l) => `  ${l}`).join('\n')}${dirtyLines.length > 12 ? '\n  ...' : ''}`);
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).stdout.trim();
   const how = 'run node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs --record-guard on this commit first';
   const read = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
@@ -306,7 +336,7 @@ const moves = plan(targetDefs);
 const credits = mergedCredits(targetDefs);
 console.log(`${dryRun ? 'DRY RUN (data/defs is not touched; the activation is applied to a copy)' : 'ACTIVATION'}`);
 const counts = moves.reduce((m, x) => ((m[x.kind] = (m[x.kind] ?? 0) + 1), m), {});
-console.log(`files: ${moves.length} (${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ')})`);
+console.log(`files: ${moves.length} (${moves.length === 0 ? 'nothing is staged: data/defs is checked and flown as it is' : Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ')})`);
 for (const m of moves.filter((x) => x.kind === 'replace')) console.log(`  replace data/defs/${path.relative(targetDefs, m.to).split(path.sep).join('/')}  <- ${rel(m.from)}`);
 for (const m of moves) {
   fs.mkdirSync(path.dirname(m.to), { recursive: true });
@@ -323,7 +353,9 @@ const failures = [];
 // The reference: the body files of before the activation over the other files of the library where they are kept
 // (always after the activation itself); the untouched data/defs in a dry run of a library that has none yet.
 const referenceArgs = fs.existsSync(path.join(reference, 'bodies')) ? ['--v1', reference] : ['--reference', defs];
-const check = tsx([path.join(repo, 'tools', 'bodies', 'activate-check.ts'), '--defs', targetDefs, ...referenceArgs, '--tiles', path.join(repo, 'data', 'tiles'), '--staged', staged], repo);
+// The staged credits are held against the library's where the bake's list stands.
+const stagedArgs = fs.existsSync(path.join(staged, 'credits.json')) ? ['--staged', staged] : [];
+const check = tsx([path.join(repo, 'tools', 'bodies', 'activate-check.ts'), '--defs', targetDefs, ...referenceArgs, '--tiles', path.join(repo, 'data', 'tiles'), ...stagedArgs], repo);
 console.log('\nchecks of the activated library (tools/bodies/activate-check.ts):');
 console.log(check.out.trim());
 if (check.code !== 0) failures.push('activate-check failed');
