@@ -74,6 +74,13 @@ export interface CockpitFeatureOptions {
 }
 
 export interface CockpitFrameStats {
+  /**
+   * The cabin's detail maps (two strips, 8 MB): 'none' until a cabin is first drawn (nothing of them is asked
+   * for before, the menu's title included), 'loading' while they are on the link, being decoded or being
+   * written to the GPU (the cabin is drawn without its fine relief meanwhile, and the feature is not idle),
+   * 'ready', or 'failed' (reported).
+   */
+  detailMaps: 'none' | 'loading' | 'ready' | 'failed';
   active: boolean;
   layout: string | null;
   vesselId: string | null;
@@ -272,7 +279,19 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
   let displayProbe: Tracked<GPURenderPipeline>;
   let windowProbe: Tracked<GPURenderPipeline>;
   let lastProbeModel: GpuModel | null = null;
+  /**
+   * The detail arrays the cabin binds. From the feature's start: the layers of the manifest (478 bytes) and
+   * NEUTRAL arrays; the two maps (8 MB) are asked for when a cabin is first drawn (`askDetail`), written a
+   * layer a frame (`writeDetail`), and then take the neutral arrays' place. Until then the cabin is shaded
+   * with its detail layers switched off, the state the shader has for it (ABLATE.detailTextures).
+   */
   let detail: DetailTextures;
+  let detailManifest: DetailManifest;
+  let detailUpload: DetailUpload | null = null;
+  /** Changes when the arrays are replaced: the cabin's bind groups are made again. */
+  let detailVersion = 0;
+  /** The neutral arrays, kept until dispose (a group bound before may be drawn once more). */
+  const detailRetired: GPUTexture[] = [];
   let displays: MfdDisplays | null = null;
   let navballVersion = -1;
 
@@ -291,7 +310,7 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
   let lastLod: LodName | null = null;
   let lastStates: ControlState[] = [];
   let debugView = 0;
-  const st: CockpitFrameStats = { active: false, layout: null, vesselId: null, vesselActive: false, lod: null, inside: false, triangles: 0, shadowTriangles: 0, drawnTriangles: 0, polys: 0, patches: 0, sunLit: false, covered: [], tunnel: 0, vibration: 0, displayBrightness: 0, prepareMs: 0 };
+  const st: CockpitFrameStats = { detailMaps: 'none', active: false, layout: null, vesselId: null, vesselActive: false, lod: null, inside: false, triangles: 0, shadowTriangles: 0, drawnTriangles: 0, polys: 0, patches: 0, sunLit: false, covered: [], tunnel: 0, vibration: 0, displayBrightness: 0, prepareMs: 0 };
 
   /**
    * The cabin to draw: the vessel the camera is inside, else the active vessel, else the first vessel with a
@@ -316,6 +335,47 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       return { gm, vessel, part: cabin.part };
     }
     return null;
+  };
+
+  /** A cabin is drawn for the first time: its detail maps are asked for (once). */
+  const askDetail = (): void => {
+    if (st.detailMaps !== 'none') return;
+    st.detailMaps = 'loading';
+    fetchDetailMaps(ctx, detailManifest).then(
+      (upload) => {
+        detailUpload = upload;
+      },
+      (e: unknown) => {
+        st.detailMaps = 'failed';
+        coreOf(ctx).reportError(e instanceof Error ? e.message : String(e));
+      },
+    );
+  };
+
+  /**
+   * Once a frame: the decoded strips go to the GPU a few layers at a time (a layer is 512 x 512 texels; all
+   * sixteen at once were a frame of their own), then their mip chains, then they take the neutral arrays' place.
+   */
+  const writeDetail = (): void => {
+    const u = detailUpload;
+    if (!u) return;
+    const S = detailManifest.size;
+    const layers = detailManifest.layers.length;
+    for (let k = 0; k < DETAIL_COPIES_PER_FRAME && u.next < 2 * layers; k++, u.next++) {
+      const strip = u.next < layers ? u.n : u.m;
+      const layer = u.next % layers;
+      ctx.device.queue.copyExternalImageToTexture({ source: strip.bitmap, origin: [0, layer * S] }, { texture: strip.texture, origin: [0, 0, layer], premultipliedAlpha: false }, [S, S]);
+    }
+    if (u.next < 2 * layers) return;
+    for (const strip of [u.n, u.m]) {
+      strip.bitmap.close();
+      coreOf(ctx).mips.generate(strip.texture);
+    }
+    detailRetired.push(detail.n, detail.m);
+    detail = { n: u.n.texture, m: u.m.texture, layers: detail.layers };
+    detailUpload = null;
+    detailVersion++;
+    st.detailMaps = 'ready';
   };
 
   const feature: CockpitFeature = {
@@ -520,7 +580,10 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       if (c.resources.version('ui.navball') === 0) c.resources.publish('ui.navball', opts.navball.view);
       sunMap = new CabinSunMap(device, Math.max(256, ...all.map((l) => l.transport.sunMapSize)), (label, code) => c.shaders.createModule(label, code), (desc) => core.createTextureChecked(desc));
       lampMaps = new CabinLampMaps(device, Math.max(256, ...all.map((l) => l.transport.lampMapSize)), (label, code) => c.shaders.createModule(label, code), (desc) => core.createTextureChecked(desc));
-      detail = await loadDetailTextures(c);
+      // The detail layers' names and tiles now (478 bytes: the materials are packed with them); the maps
+      // themselves when a cabin is first drawn.
+      detailManifest = await loadDetailManifest(c);
+      detail = neutralDetail(c, detailManifest);
       for (const id of layoutIds) models.set(id, uploadModel(c, buildCockpitModel(defs, id), detail, sunMap, lampMaps));
       // Compile now so that shader errors surface before the first frame.
       ambientPipe.get();
@@ -546,6 +609,7 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       // picture animates; with frozen time (a deterministic screenshot, a frame-exact capture) the frames since
       // the sequences last started at the fixed step, so the picture after N frames depends on the scene and N.
       clock = frame.animate ? clock + frame.realDt : coreOf(ctx).sequenceIndex() * EXACT_STEP;
+      writeDetail();
       const p = pick(frame);
       if (!p) {
         st.layout = null;
@@ -557,6 +621,9 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       const model = gm.model;
       const vp = frame.vesselPose(vessel.id);
       if (!vp) return;
+      // A cabin is in the scene (a pilot is seated in a craft, a capsule stands on the turntable): from this
+      // frame its detail maps are on their way.
+      askDetail();
       const src = instrumentSource(frame.snapshot, vessel);
       const origin0 = v3.add(vp.originRelCam, quat.rotate(vp.q, part.localPos));
       const q = quat.mul(vp.q, part.localRot);
@@ -670,7 +737,8 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
         camPart,
         inside,
         debugView,
-        ablation,
+        // (Until the detail maps are in, the cabin is shaded with its detail layers off.)
+        ablation: st.detailMaps === 'ready' ? ablation : ablation | ABLATE.detailTextures,
         covered,
       });
       ctx.device.queue.writeBuffer(gm.cabin, 0, gm.cabinData);
@@ -701,7 +769,7 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
 
       // ---- bind group (rebuilt when a shared resource is re-published)
       const nv = ctx.resources.version('ui.navball');
-      const ver = scene.version() + nv * 7919 + ctx.resources.version('ui.mfd') * 104729;
+      const ver = scene.version() + nv * 7919 + ctx.resources.version('ui.mfd') * 104729 + detailVersion * 15485863;
       if (!gm.group || gm.groupVersion !== ver || nv !== navballVersion) {
         navballVersion = nv;
         gm.groupVersion = ver;
@@ -949,9 +1017,11 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       if (ambientBuf) ctx.device.queue.writeBuffer(ambientBuf, (2 + MAX_CABIN_POLYS) * 16, new Float32Array(9 * 4));
     },
 
-    // Busy while a camera can read the screens and one is not painted yet, while the lamps' shadow maps are
-    // being rendered again, and until the probe's inter-reflection has had its frames.
+    // Busy while the detail maps are on their way (asked for by the first cabin drawn), while a camera can read
+    // the screens and one is not painted yet, while the lamps' shadow maps are being rendered again, and until
+    // the probe's inter-reflection has had its frames.
     isIdle: () => {
+      if (st.detailMaps === 'loading') return false;
       if (!active) return true;
       const gm = active.gm;
       if (displays?.pending()) return false;
@@ -970,6 +1040,14 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       probe?.dispose();
       detail?.n.destroy();
       detail?.m.destroy();
+      for (const t of detailRetired) t.destroy();
+      if (detailUpload) {
+        for (const strip of [detailUpload.n, detailUpload.m]) {
+          strip.bitmap.close();
+          strip.texture.destroy();
+        }
+        detailUpload = null;
+      }
       tunnelBuffer?.destroy();
       ambientBuf?.destroy();
     },
@@ -1067,38 +1145,69 @@ function buffer(device: GPUDevice, label: string, data: ArrayBufferView<ArrayBuf
   return b;
 }
 
-/** The detail texture arrays (two vertical strips of square layers) and their manifest. */
-async function loadDetailTextures(ctx: RenderContext): Promise<DetailTextures> {
+/** The detail layers of public/assets/cockpit/detail.json: the side of a layer and each layer's name and tile. */
+interface DetailManifest {
+  size: number;
+  layers: { name: string; tile: number }[];
+}
+
+/** A decoded strip of square layers and the array texture it is being written into. */
+interface DetailStrip {
+  bitmap: ImageBitmap;
+  texture: GPUTexture;
+}
+
+/** The two strips on their way to the GPU; `next` counts the layer copies made (first the normals', then the materials'). */
+interface DetailUpload {
+  n: DetailStrip;
+  m: DetailStrip;
+  next: number;
+}
+
+/** Layer copies written in one frame (a layer is 512 x 512 texels). */
+const DETAIL_COPIES_PER_FRAME = 1;
+
+const fetchCockpitFile = async (ctx: RenderContext, file: string): Promise<Response> => {
+  const url = `${ctx.assetsUrl}/cockpit/${file}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`cockpit: ${url}: HTTP ${res.status}`);
+  return res;
+};
+
+/** The manifest of the detail layers (the feature's start reads it: the materials are packed with its layers). */
+async function loadDetailManifest(ctx: RenderContext): Promise<DetailManifest> {
+  return (await (await fetchCockpitFile(ctx, 'detail.json')).json()) as DetailManifest;
+}
+
+/**
+ * The arrays the cabin binds before its detail maps are in: one texel a layer. They are never sampled for a
+ * picture: until the maps are in the shader's detail layers are switched off (ABLATE.detailTextures).
+ */
+function neutralDetail(ctx: RenderContext, manifest: DetailManifest): DetailTextures {
+  const make = (label: string): GPUTexture => ctx.device.createTexture({ label, format: 'rgba8unorm', size: [1, 1, manifest.layers.length], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  const layers: DetailTextures['layers'] = {};
+  manifest.layers.forEach((l, index) => (layers[l.name] = { index, tile: l.tile }));
+  return { n: make('cockpit.detail-n.neutral'), m: make('cockpit.detail-m.neutral'), layers };
+}
+
+/** The two detail strips (two vertical strips of square layers), decoded, each with its empty array texture. */
+async function fetchDetailMaps(ctx: RenderContext, manifest: DetailManifest): Promise<DetailUpload> {
   const core = coreOf(ctx);
-  const base = `${ctx.assetsUrl}/cockpit`;
-  const fetchOk = async (url: string): Promise<Response> => {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`cockpit: ${url}: HTTP ${res.status}`);
-    return res;
-  };
-  const manifest = (await (await fetchOk(`${base}/detail.json`)).json()) as { size: number; layers: { name: string; tile: number }[] };
-  const load = async (file: string): Promise<GPUTexture> => {
-    const bitmap = await createImageBitmap(await (await fetchOk(`${base}/${file}`)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-    const S = manifest.size;
+  const S = manifest.size;
+  const load = async (file: string): Promise<DetailStrip> => {
+    const bitmap = await createImageBitmap(await (await fetchCockpitFile(ctx, file)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     if (bitmap.width !== S || bitmap.height !== S * manifest.layers.length) throw new Error(`cockpit: ${file} is ${bitmap.width} x ${bitmap.height}, expected ${S} x ${S * manifest.layers.length}`);
-    const tex = core.createTextureChecked({
+    const texture = core.createTextureChecked({
       label: `cockpit.${file}`,
       format: 'rgba8unorm',
       size: [S, S, manifest.layers.length],
       mipLevelCount: mipCount(S, S),
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
     });
-    for (let k = 0; k < manifest.layers.length; k++) {
-      ctx.device.queue.copyExternalImageToTexture({ source: bitmap, origin: [0, k * S] }, { texture: tex, origin: [0, 0, k], premultipliedAlpha: false }, [S, S]);
-    }
-    bitmap.close();
-    core.mips.generate(tex);
-    return tex;
+    return { bitmap, texture };
   };
   const [n, m] = await Promise.all([load('detail-n.png'), load('detail-m.png')]);
-  const layers: DetailTextures['layers'] = {};
-  manifest.layers.forEach((l, index) => (layers[l.name] = { index, tile: l.tile }));
-  return { n, m, layers };
+  return { n, m, next: 0 };
 }
 
 /** Pack an occlusion record as the shader's occUnpack reads it (four vec4). */
