@@ -1,6 +1,34 @@
-# server-persistence: hand-off (RUNNING STATE; builder 3 of several; a successor continues from section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 4 of several; a successor continues from section 6)
 
-MEASURED MISSES, FIRST (each is said again where it belongs):
+MEASURED MISSES, FIRST (builder 4, 2026-12-03; each is said again where it belongs; EVERY NUMBER IS OF THE HOST
+STACK, ONE ISOLATE, never of the pinned image or of a deployment):
+1. **THE NORMAL MIX COSTS 0.166 vCPU; THE ROW IS 0.15** (5.4: five wire-level clients for thirty minutes, by
+   time 2.12 under thrust, 1.78 coasting and 1.08 parked; working set 649 MB in the mean, 673 MB at most,
+   where the row is 0.75 GB). The mix as flown holds 2.0 integrated objects per connected client (what the
+   launchers shed and the craft their pilots left fly on) where ARCHITECTURE 28.6 names 0.75 for the normal
+   mix: it is heavier than the row's. By the fit of the same run a pilot under thrust costs 0.039 vCPU, a
+   coasting one 0.016, and 0.054 is there before either. FIVE UNDER THRUST AT ONCE stay the stated worst case:
+   0.212 (builder 3).
+2. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole (section 5). Nothing ran in the
+   pinned image, in the split or launch shape, or under the load profile.
+3. **A REQUEST THAT CROSSED A KILL WAS NEVER ANSWERED, ONCE** (5.4: seed 17, one flight of its three: an attach
+   sent 55 ms before the operator's exit, sent again by the resumed session, no answer in 8 s). Not found why.
+4. **THE KILL POINTS: 54 OF THE ROW'S 200 FLOWN** (5.4: 53 clean; seed 17 is miss 3). The largest loss was
+   300 ms, once in 36 seated points, where the row says "at most 250 ms re-run" (the batch interval plus the
+   commit under way): 6, item 2.
+5. **NOT BUILT OR NOT REACHED**: the coast and the three-craft assembly as fixtures; an expiry due inside the
+   idle spell and a fate the shard rests before (a fate inside the idle state IS flown on time: a unit case);
+   the trailing-lane executor, the decode sweep, the dump and its restore; the Postgres restart; the Chrome
+   round trip of the wire on protocol 7; builder 3's three stack suites were not run again on protocol 7.
+6. **WAITING, BY THE LEAD'S DECISION OF 2026-12-03** (the directory seam: one `Universe` on the main thread,
+   the real worker built with the server once the universe's builder has left its transport contract): a
+   second isolate, "a worker dies, the directory survives", the split and launch shapes, THE LIGHT IDLE LEVEL.
+   Every row they limit says so. Until then one isolate holds the universe and its host.
+7. **THE MOON'S PYRAMID (65.4 MiB) STAYS RESIDENT WHILE ANYTHING FLIES** (the lead's NO to holding a site-less
+   home body on demand: section 7), and THE WORKING SET DOES NOT FOLLOW THE STORE DOWN AT ONCE (builder 3's
+   miss 6 below stands as measured).
+
+MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7 are superseded by the list above):
 1. **FIVE PILOTS UNDER THRUST AT ONCE COST 0.21 vCPU ON THE HOST; THE ROW IS 0.15** (5.3; host stack, one isolate,
    five scripted ascents at once, which is NOT the row's "normal mix"; never a pinned-image number). Half of it is
    the shard's pass (10.6 % of a core: 2.1 % per thrusting pilot), 3.7 % the main thread, the rest the process's
@@ -28,6 +56,19 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03, BUILDER 4 AT ITS STOP (the last commit of `git log --oneline -- docs/handoff/server-persistence.md`).
+  `npm run typecheck:paths -- server deploy tests/net/server tests/unit/server src/net tests/unit/net` OK;
+  `npx vitest run tools/dev/boundaries.test.ts tests/unit/net tests/unit/server` 20 files, 243 passed, 1 skipped
+  (the golden flight, green with `SERVER_GOLDEN=1` at builder 3's stop; NOT run again); `check-stubs`,
+  `check-secrets` OK. ON THE STACK, each in its own run on server processes built from the commit named: THE
+  KILL POINTS (5.4: the ranges, their commits and their counts) and THE NORMAL MIX (07:33Z, cd11dfca, green:
+  129 flights, 24,252 of 24,252 input samples acknowledged). NOT RUN AGAIN ON PROTOCOL 7: `slice.test.ts`,
+  `five.test.ts`, `idle.test.ts`, `store.test.ts` (last green at builder 3's stop on protocol 6). Nothing is
+  running: no stack, no database, no container, no export under out/scratch/stack.
+- 2026-12-03 07:33Z. THE NORMAL MIX, measured (5.4): 0.166 vCPU where the row says 0.15; 673 MB at most.
+- 2026-12-03 06:55Z to 07:50Z. THE KILL POINTS (5.4), on the harness of tests/net/server/kill.test.ts.
+- 2026-12-03 06:40Z. PROTOCOL 7 IS IN (5260fb6e; section 0): `resync`, `inputDropped`, the control frame's
+  delivery class, the order of an island's stream, `toClockId` and `liftoffTick`, the account's bucket.
 - 2026-12-03 06:15Z, BUILDER 3 AT ITS STOP. On the last commit: `npm run typecheck:paths -- server deploy
   tests/net/server tests/unit/server src/net tests/unit/net` OK; `npx vitest run tools/dev/boundaries.test.ts
   tests/unit/net tests/unit/server` 19 files, 228 passed, 1 skipped (the golden flight, which is green with
@@ -262,7 +303,7 @@ STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh --rules=default
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_IDLE_RELEASE_S=20 npm run stack -- --fresh -- npx vitest run tests/net/server/idle.test.ts   # 5 minutes; IDLE_SPELL_S=600 for the ten-minute spell (15 minutes)
 node tools/dev/check-stubs.mjs; node tools/dev/check-secrets.mjs
 # BUILDER 4's stack suites (each in its own run; a run prints the commit its server processes are):
-STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 KILL_FROM=36 KILL_TO=54 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/kill.test.ts   # 18 kill points, 14 minutes; the summary is out/scratch/server-persistence/kill-36-54.json; KILL_SEEDS=0,17 flies single points again; start a range at a seed that is 0 or 1 mod 3 (its first point is the one that stays away 45 s, and a claim point does not hold an island)
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 KILL_FROM=54 KILL_TO=72 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/kill.test.ts   # 18 kill points, 14 minutes (seeds 0 to 53 are flown); the summary is out/scratch/server-persistence/kill-54-72.json; KILL_SEEDS=0,17 flies single points again; start a range at a seed that is 0 or 1 mod 3 (its first point is the one that stays away 45 s, and a claim point does not hold an island)
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/mix.test.ts   # the normal mix, 30 minutes (MIX_MINUTES); out/scratch/server-persistence/mix.json. NOTHING ELSE HEAVY BESIDE IT: it is a CPU measurement
 npx tsx tests/unit/net/transcripts/record.ts   # after a protocol step on purpose: records the nine transcripts again (it checks every stated outcome first)
 ```
@@ -419,19 +460,19 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 
 | Row | State | What exists, where it ran |
 |---|---|---|
-| Idle, both levels, pinned image | WARM: BUILT AND MEASURED ON THE HOST STACK ONLY (5.3). LIGHT: NOT BUILT. NOT THE PINNED IMAGE | `tests/net/server/idle.test.ts`, asserted from the metrics: after the interval (shortened to 20 s by the setting) no island, no session, no tick timer (the isolate's passes are the heartbeat's), one isolate, the launch body's pyramid alone (97.4 MiB of tiles, nothing charged); CPU and working set over the spell; the first Deploy after it. NOT in it: fifteen minutes and the cgroup number, Postgres through an hour of lease writes and three dumps, a fate inside the spell, an expiry due in it (the universe's sweep runs at a session's first `take`: its own test, not repeated here) |
-| Cost projection | NOT REACHED | No `usage_hour` writer, no formula. Host numbers of one and of five pilots and of the idle state: 5.3, with what they say about the two floors |
+| Idle, both levels, pinned image | WARM: BUILT AND MEASURED ON THE HOST STACK ONLY (5.3); A FATE INSIDE THE IDLE STATE FLOWN ON TIME IN THE UNIT RIG (5.4); AN EXPIRY INSIDE THE SPELL NOT REACHED. LIGHT: WAITS FOR THE WORKER. NOT THE PINNED IMAGE | `tests/net/server/idle.test.ts`, asserted from the metrics: after the interval (shortened to 20 s by the setting) no island, no session, no tick timer (the isolate's passes are the heartbeat's), one isolate, the launch body's pyramid alone (97.4 MiB of tiles, nothing charged); CPU and working set over the spell; the first Deploy after it. NOT in it: fifteen minutes and the cgroup number, Postgres through an hour of lease writes and three dumps, a fate inside the spell, an expiry due in it (the universe's sweep runs at a session's first `take`: its own test, not repeated here) |
+| Cost projection | MEASURED ON THE HOST STACK, MISSED THERE (5.4); NOT THE PINNED IMAGE | THE NORMAL MIX for thirty minutes (`mix.test.ts`): 0.166 vCPU against 0.15, 673 MB at most against 0.75 GB, 3.9 kB/s of socket bytes a client; Postgres not measured. No `usage_hour` writer, no formula. The two floors line by line from host numbers: 5.4 (five players) and 5.3 (idle) |
 | Rollout during an ascent, a coast, a parked assembly | PARTLY, HOST STACK ONLY, ONE ISOLATE | The slice ON THE DEFAULT RULES: a drain and a restart during an ascent, one craft: same island hash at the durable tick, the live clock where it stood, the island at its clock (3.10), held while the resume window lasts, the client resumed with its last durable input number and every input acknowledged before and after. Not the pinned image, no overlap of two processes (stop, then start), no coast, no assembly (no fixture was built), no connection peak asserted (4 seen). Held past the resume window since dc591b42 in the unit case; the stack slice was NOT extended to stay away past the window, and WAS NOT RUN AGAIN by builder 3 after the terrain change (the unit rig's drain and restore are green on it) |
 | Two directory processes overlapping | PARTLY | `store.test.ts`: a second directory stays in standby while the first holds the lock; once the token moves the old writer writes nothing and keeps its batch; one hand-over, not 200 seeded |
 | The stage move | NOT REACHED | No split shape (3.1) |
-| Combined: an isolate killed; the process killed in 200 kill points | NOT REACHED | `POST /ops/fault/exit` and the launcher's `kill` exist; NO kill-point harness, no kill point was run; a dead isolate ends the process (one isolate) |
+| Combined: an isolate killed; the process killed in 200 kill points | PARTLY, HOST STACK ONLY, ONE ISOLATE (5.4 has the count) | `kill.test.ts`: seeded points by the launcher's kill and by the operator's exit command in turn, during an ascent, a reservation (a spawn in flight) and a claim commit (an attach in flight to a craft in the air): the restore exact, every open island of the store back at its tick and hash, the loss against the last frame sent, no acknowledged input lost, the transition whole or absent in the store's rows and whole when answered, the island standing for its pilot (45 s, past the resume window, once a range). NOT: a dock, a claim between two islands, SIGKILL in the pinned image, an isolate killed (a dead isolate ends the process: one isolate, waiting for the worker) |
 | Postgres restarted under a live directory | NOT REACHED | The process exits and recovers; parts only (3.7) |
 | Split: shard and directory killed | NOT REACHED | |
 | Lane equivalence and migration | NOT REACHED | The shard runs `host.runAwaited` at the real-time lane; no trailing-lane executor |
 | Decode sweep; restore from the dump | NOT REACHED | The dump role still has no schema knowledge; `meta.change_seq` is kept (a heartbeat does not move it) |
 | Expiry with an injected wall clock | NOT REACHED | The directory's own timers run in the shard's passes |
-| Memory rows | NOT REACHED (host numbers: 5.3) | Windows working set of the game process, five pilots under thrust, both home bodies and two sites resident: 543 MB against the row's 0.75 GB; the tile store's cap honoured (a refusal is the request's answer), idle entries released at rest. No cgroup number, no 50 clients, no worker shard |
-| Load, combined; 500 clients, split | NOT REACHED | Five pilots under thrust at once measured on the host (5.3): 0.21 vCPU, the main thread 3.7 %. No load profile |
+| Memory rows | NOT REACHED (host numbers: 5.3, and 5.4: the normal mix stands at 649 MB in the mean and 673 MB at most with both sites in use) | Windows working set of the game process, five pilots under thrust, both home bodies and two sites resident: 543 MB against the row's 0.75 GB; the tile store's cap honoured (a refusal is the request's answer), idle entries released at rest. No cgroup number, no 50 clients, no worker shard |
+| Load, combined; 500 clients, split | NOT REACHED | Five pilots under thrust at once measured on the host (5.3): 0.21 vCPU, the main thread 3.7 %; the normal mix of five (5.4): 0.166 vCPU, the main thread 2.8 %, bytes per client by class, commit p99 8.4 ms. No load profile |
 | The operator switch; WIN1252; the name; callsigns | PARTLY | `store.test.ts`: the start check refuses a WIN1252 database; a name outside Windows-1252 and every float read back to the bit. The switch gates the fault command (403 when off; not tested). Callsign uniqueness is `citext` (not tested) |
 | No secret; client bundle; server/ imports nothing of deploy/ | PARTLY | `check-secrets` OK; `tools/dev/boundaries.test.ts` green on HEAD; the bundle boundary not tested by this package |
 
@@ -571,12 +612,120 @@ page cache of plain-file tile reads: the pack source of 10.5 is not built; Railw
 core); whether Linux gives back what a rest frees; Postgres and the shell at all; the "normal mix" for thirty
 minutes; the documents' egress; `usage_hour`.
 
+### 5.4 Measured by builder 4 (HOST STACK: Windows host Node 24, embedded Postgres 18, combined shape, ONE isolate; the server processes built from the commit named; other builders' suites and a bake ran on the machine beside every run; NEVER a pinned-image or deployed number)
+
+**THE KILL POINTS: 54 OF THE ROW'S 200 FLOWN, 53 CLEAN, ONE WITH A FAILURE IN ONE FLIGHT OF ITS THREE**
+(`kill.test.ts`, the default rules, a new database a range; 3.19 says what a point is; summaries in
+out/scratch/server-persistence/kill-*.json):
+
+| Range | Run, commit | Points | Result |
+|---|---|---|---|
+| seeds 0 to 17 | 06:55Z, 74366cec | 18 | 16 clean; seeds 0 and 17 called failures by the harness for what is the universe's stated behaviour (3.19: the hash past the resume window; a claim sent again after the resume), each flown again below |
+| seeds 0 and 17 again | 07:09Z, 6f88f439 | 2 | seed 0 CLEAN (its clients 45 s away); **seed 17 FAILED: the claim sent again by the resumed session was never answered in 8 s** |
+| seed 17 again | 07:13Z, the commit after | 1 | clean (the claim sent again answered ok, the pilot aboard) |
+| seeds 18 to 35 | 07:15Z, f6ed4494 | 18 | 18 clean |
+| seeds 36 to 53 | 08:06Z, 4449a646 | 18 | 18 clean |
+
+| What, over the 54 seeds (their last flight) | Value |
+|---|---|
+| By the launcher's kill / by the operator's exit command | 27 / 27 |
+| The restore exact (`restoredInexact` empty), the store's open islands = the islands restored | 54 of 54 (57 of 57 flights); up to 4 islands at once (the pilot's, what its launcher shed, a craft left by the flight before) |
+| The isolate's restore; from the kill to the new process active | median 1.30 s, at most 1.77 s; median 2.14 s, at most 2.76 s |
+| **Between the last frame the client was sent and the restored tick** (36 points with the pilot seated) | median 142 ms, **at most 300 ms: ONE POINT OVER THE ROW'S 250 ms** (seed 31), the others at most 242 ms; never before a tick the client had been told is durable |
+| Acknowledged inputs lost | none: the resumed `lastInputSeq` is at least the newest acknowledged number in every point (up to 315 samples sent) |
+| A RESERVATION under way (18): whole / absent | 9 / 9; none half (the craft, its vessel on its pad and the pad's interval, or none of the three); every one answered before the kill was whole |
+| A CLAIM COMMIT under way (18): made / not made in the restored universe | 11 / 7; the one craft there once, its owner's; every one answered before the kill was made |
+| Requests answered before the kill (of the 36) and there after it | 19 of 19 |
+| A request that crossed the kill, after the resume | answered ONCE: ok when the resumed session sent it again (the account has one craft); "the session ended" where a session younger than the last durable batch did not survive (4 reservations, absent); **never answered in one flight of seed 17** |
+| HELD FOR ITS CLIENT: the island at its restored tick, its pilot away, 2.2 s after the restart | every seated point (36); the hash that of 1.2 s after the restart |
+| ... PAST THE RESUME WINDOW (the clients 45 s away; the first point of a range) | 4 of 4: the tick stands, `held` true; the hash is another from the window's end (the universe puts a held island on a private clock and tells it); the island steps 30 ms after its pilot is back |
+| The island stepping again after the resume (inside the window) | 23 to 27 s after the pilot is back (the rest of the resume window) |
+| Parts destroyed in any flight | 0 |
+
+WHAT THE HARNESS DOES NOT DO: a dock; a claim between two islands; several pilots' islands in the air at the
+kill; SIGKILL in the pinned image; the Postgres side of a kill (the database stays up). THE ONE FAILURE: 6, item 1.
+
+**THE NORMAL MIX** (`mix.test.ts`, run of 2026-12-03 07:33Z, commit cd11dfca, the default rules, 1,802 s; five
+accounts, 25 pads of two sites dealt five a pilot; `/ops.json` read every five seconds; the process's CPU is
+user + system time of every thread). WHAT WAS FLOWN, by the lead's decision 2: ARCHITECTURE 28.6 says what the
+normal mix IS as a number ("integrated objects per connected bot ... 0.75 for the normal mix, 1.35 for the
+launch-day mix") and names no composition; the composition is the lead's (two under thrust, two coasting
+integrated, one parked or on rails, rotating). Every pilot went round: parked on a pad a seeded 6 to 22 s, the
+ascent script for 30 s, 26 s coasting seated on a closed throttle, leave the seat, the next pad. A wire-level
+client has no replica and cannot circularise or warp, so NOBODY WAS ON RAILS AT WARP.
+
+| What | Value | The row |
+|---|---|---|
+| Flights; by time under thrust / coasting / parked / between | 129; 2.12 / 1.78 / 1.08 / 0.02 of five | |
+| Integrated objects per connected client (vessels in islands whose tick moved, sampled) | **2.0** (the pilots' own 0.78; the rest is what the launchers shed and the craft their pilots left, which fly on unattended until they are down) | 0.75 names the normal mix (28.6): THE MIX FLOWN IS HEAVIER |
+| Input samples per second per client | 2.6 (187 a 30 s burn); 24,252 sent, 24,252 acknowledged, 0 late, 0 dropped | |
+| **vCPU of the game process** | **0.166** | **0.15: MISSED ON THE HOST** |
+| The isolate's passes | 93.5 ms/s (9.3 % of a core): the universe's stepping 77.8, what the sessions are handed 7.5 | |
+| The main thread | 2.8 %; ms/s: `gate.down.push` 7.8, `writer` 4.7, `link.unpack` 2.6, `gate.up` 2.1, `gate.down.decode` 1.2, `gate.forward` 0.3, `link.pack` 0.3 | |
+| **Working set (Windows)** | **649 MB in the mean, 673 MB at most** (both home pyramids and both sites' pads: 220.9 MiB of terrain; isolate heap 67 MB) | 0.75 GB: inside, by a tenth |
+| Socket bytes per client | 3,899 B/s; by the budget's class: the island 3,079, the relevant set and the view models 653, control 177, the near tier 0 (not sent yet) | (6,000 sustained) |
+| Written | 3.75 transactions/s; 192 rows/s, 26.9 kB/s of values; journal 125 rows/s, 2.07 kB/s stored; 247 checkpoints, 47.9 kB stored | |
+| Batch commit | median 5.5 ms, p99 8.4 ms (the largest p99 of any reading: 32.7 ms) | |
+| A Deploy (request to the seat's answer) | median 264 ms, at most 738 ms (129 of them) | |
+| Postgres | NOT MEASURED (4 connections) | 0.5 GB |
+
+**WHAT ONE ISLAND COSTS** (the same run; `shard.totals` between the 358 five-second windows fitted on how many
+pilots thrust and coast in each; a control tick is a thirtieth of a second; at rest from ten seconds with five
+seated on their pads before the mix, against ten seconds with nobody connected):
+
+| | The isolate's pass, per island | of it the universe's stepping | of it the session's frames | The process's CPU, per pilot |
+|---|---|---|---|---|
+| UNDER THRUST | 16.1 ms/s = 0.54 ms a control tick | 0.58 ms | 0.01 ms | 39 ms/s = 0.039 vCPU |
+| COASTING, integrated | 10.2 ms/s = 0.34 ms a control tick | 0.36 ms | 0.01 ms | 16 ms/s = 0.016 vCPU |
+| AT REST on its pad, its pilot seated | 4.0 ms/s = 0.13 ms a control tick (five: 20.2 ms/s, of it stepping 9.9, the sessions 6.8) | | | five: 0.055 vCPU in all, 0.019 with nobody connected just after the start |
+| Before either (the fit's constant: the parked fifth, what flies on unattended, five sessions) | 41.2 ms/s | 21.4 ms/s | 6.4 ms/s | 54 ms/s = 0.054 vCPU |
+
+What it says. (1) THE LEAD'S COMPOSITION FROM THE PARTS: 0.054 + 2 x 0.039 + 2 x 0.016 = 0.164, the measured
+0.166. (2) THE ISOLATE'S PASS IS 0.094 OF THE 0.166 and the universe's stepping is 83 % of the pass; the main
+thread is 0.028; about 0.045 is in neither account (the collector's and the pool's threads, the isolate outside
+its passes, the readings). (3) A RESTING ISLAND IS NOT FREE: 0.13 ms a control tick with its pilot seated, a
+quarter of a thrusting one; five parked pilots are a third of the row. Of it `ShardCore.tell` (1.4 ms/s a
+session: the take, both clocks read and compared as JSON text at every pass) is this package's to cut; the
+universe's pass over an island that stands is the larger half. (4) WHAT THE 0.75 MIX OF 28.6 WOULD COST IS NOT
+MEASURED: the 0.054 before any pilot flies holds about six unattended objects that a mix of 0.75 would not
+have, and a pilot on rails at warp costs what the parked one does (no step).
+
+**THE FLOOR AT FIVE PLAYERS, LINE BY LINE** (list prices of ARCHITECTURE 30: $20 a vCPU-month, $10 a GB-month,
+$0.05 a GB of egress; HOST NUMBERS PUT INTO THE FORMULA, not the row's projection, which is the pinned
+image's; THE IDLE FLOOR is builder 3's table in 5.3, unchanged: about $18 of $30):
+
+| Line | Five players in the mix around the clock (ceiling U + $5 <= $50) |
+|---|---|
+| `game` memory | 0.65 GB in the mean (0.67 at most): $6.5 (the row's 0.75 GB: $7.5) |
+| `game` CPU | 0.166 vCPU: $3.3 (the row's 0.15: $3.0; five under thrust at once, 0.212: $4.2) |
+| Socket egress | 19.5 kB/s for the five is 51 GB a month: $2.6 (builder 3's five under thrust: 9.8 kB/s; the mix sends the relevant set and a new island every round) |
+| Postgres (limit 0.5 GB), shell (limit 0.25 GB), the 5 GB volume | UNMEASURED BY THIS PACKAGE: at their limits $5.0 + $2.5 + $0.75; Postgres's CPU under 192 rows a second UNMEASURED |
+| U, with the unmeasured lines at their limits | about $20.7 |
+| U + $5 | **about $26 of $50** |
+
+STILL UNMEASURED, and each can move a line: everything in the pinned image (cgroup `memory.current` with the
+page cache of plain-file tile reads; Railway's vCPU against this desktop's core: the CPU row is missed HERE by
+a tenth and a slower core misses it by more); Postgres and the shell at all; the documents' egress (no
+publisher); `usage_hour`; the mix with a pilot on rails at warp and at the architecture's 0.75.
+
+**THE IDLE STATE AND A FATE** (`tests/unit/server/shardCore.test.ts`, the unit rig on a clock the test moves; the
+flat ground): one flight twice (lift-off, fourteen seconds up, the throttle closed, the craft destroyed on the
+ground, the pilot gone, the last piece down). What is left is on no island: the launch clamp on its pad, to be
+recovered when the pad's safing ends. With no island and no session the shard asks to be called at the
+directory's earliest timer and not at the next control tick: THE CLAMP IS RECOVERED 48.07 s AFTER THE START BY
+THE ONE TIMER AND 48.10 s BY A LOOP THAT TICKS (its next control tick), in 10 passes against 570 from the last
+piece's fall to the rest, and then the shard rests. The shard is idle and AWAKE through it (a timer inside the
+60 s lead keeps the ground). NOT REACHED: a fate far enough ahead for the shard to rest before it (the wake
+`forTimer`), and AN EXPIRY DUE INSIDE THE SPELL: nothing a wire-level flight leaves outlives its pilot's
+session (a crash leaves no wreck in the store: every piece is removed as destroyed; a craft left on its pad
+is rolled back), so it needs a seeded passive vessel.
+
 ## 6. WHAT IS LEFT, in the lead's order to builder 4 (a successor starts at the top)
 
 WHERE BUILDER 4 DEPARTED FROM THE ORDER: (i) PROTOCOL 7 whole, with two things the order did not name (the
 gateway keeps the order of an island's stream instead of the `ops` member; after any `islandEnter` the next frame
 is a key) and one it named that is half done (`toClockId` and `liftoffTick` are on the wire and optional in
-the type: 3.16 (e)); (ii) the harness and 36 of the row's 200 points; a claim commit is of a craft IN FLIGHT
+the type: 3.16 (e)); (ii) the harness and 54 of the row's 200 points; a claim commit is of a craft IN FLIGHT
 (3.19); the coast and the parked three-craft assembly were NOT built as fixtures; (iii) the mix flown once for
 thirty minutes, with nobody on rails at warp (3.20), the floors laid out from it (5.4); (iv) a fate inside the
 idle state as a unit case with the shard idle and awake; a fate the shard RESTS before, and an expiry due
@@ -592,8 +741,8 @@ the same gateway on it; the unit suites are green).
    stepping at once after the restart where the two other flights of the seed found it standing for the resume
    window. `KILL_SEEDS=17` flies it; the point's `diagnosis` (what the client still waits for, the last
    messages it heard, the gateway's and the shard's counts) is written when it happens again. Not found why.
-2. THE KILL POINTS: 164 of the 200 are to fly (seeds 36 up; 18 a run, 14 minutes; the command in section 2).
-   Then THE ROW'S 250 ms: the largest loss was 300 ms once in 30 seated points (the batch interval plus the
+2. THE KILL POINTS: 146 of the 200 are to fly (seeds 54 up; 18 a run, 14 minutes; the command in section 2).
+   Then THE ROW'S 250 ms: the largest loss was 300 ms once in 36 seated points (the batch interval plus the
    commit under way and a frame): `BATCH_MS=200` would hold the row's number; the lead decides whether the
    brief's "250 ms batches" or its "at most 250 ms re-run" gives. Then the coast and the parked three-craft
    assembly as fixtures of the rollout row: nothing over the wire makes either (a replay cannot reach orbit, the
