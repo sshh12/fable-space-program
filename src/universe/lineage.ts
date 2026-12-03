@@ -62,16 +62,18 @@ export function bornInIsland(u: UniverseCore, islandId: string, v: BornVessel): 
 /**
  * Two vessels of one island dock at the island's tick (U3: only vessels that may interact). The vessel of
  * the two keeps or gets its assembly id; the row that is no longer a vessel becomes a tombstone that points
- * at it. Returns the row of the assembly.
+ * at it. Returns the row of the assembly. `at`: THE TICK OF THE DOCK WHERE THE ISLAND'S HOLDER SAYS IT (the island
+ * merges at a tick of its own, which may be past the tick of its last report: the id of a new assembly is a
+ * function of that tick, and the row's id is the vessel's); null: the tick the directory holds the island at.
  */
-export function dock(u: UniverseCore, baseId: string, otherId: string): VesselRec | null {
+export function dock(u: UniverseCore, baseId: string, otherId: string, at: number | null = null): VesselRec | null {
   const base = u.vessels.get(baseId);
   const other = u.vessels.get(otherId);
   if (!base || !other || base === other || base.islandId === null || base.islandId !== other.islandId) return null;
   if (!mayInteract(u, base, other)) return null;
   const island = u.islandRec(base.islandId);
   if (!island) return null;
-  const tick = island.tick;
+  const tick = at ?? island.tick;
   const pilots = [...u.pilotsAboard(base.id), ...u.pilotsAboard(other.id)];
   const crafts = [...base.crafts, ...other.crafts.map((c) => ({ ...c, joinedTick: tick }))];
   let keep: VesselRec;
@@ -138,13 +140,14 @@ export interface Piece {
 /**
  * An assembly parts into pieces at its island's tick. Ids by the rule of the module comment. Pilots stay
  * with the piece that holds `seatOf(accountId)`'s craft. Returns the rows of the pieces, in the order given.
+ * `at`: the tick of the undock where the island's holder says it (`dock`); null: the directory's tick of the island.
  */
-export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readonly Piece[], seatCraft: (accountId: string) => string | null = () => null): VesselRec[] {
+export function undock(u: UniverseCore, assemblyVesselId: string, pieces: readonly Piece[], seatCraft: (accountId: string) => string | null = () => null, at: number | null = null): VesselRec[] {
   const whole = u.vessels.get(assemblyVesselId);
-  if (!whole || whole.islandId === null || pieces.length < 2) return [];
+  if (!whole || whole.status === 'tombstone' || whole.islandId === null || pieces.length < 2) return [];
   const island = u.islandRec(whole.islandId);
   if (!island) return [];
-  const tick = island.tick;
+  const tick = at ?? island.tick;
   const craftOf = new Map(whole.crafts.map((c) => [c.craftId, c] as const));
   // The piece that keeps the assembly id: the most craft, tie the lowest craft id; only with two or more.
   let keeper = -1;

@@ -76,6 +76,21 @@ export interface HolderCalls {
   completeMerge(a: string, b: string, epochs: readonly [number, number]): IslandRec | null;
   split(islandId: string, vesselIds: readonly string[], epoch: number): IslandRec | null;
   born(islandId: string, v: BornVessel, epoch: number): VesselRec | null;
+  /**
+   * TWO MEMBERS OF THE ISLAND HARD-DOCKED AT `tick` (7.5; ARCHITECTURE 3; request universe-directory-28): `baseId`
+   * and `otherId` are the rows the two vessels had. The directory makes the rows follow by its own rule of ids
+   * (./lineage.ts, `dock`): the row that is no vessel any more is a tombstone that names the assembly, its craft
+   * are the assembly's, the pilots that were aboard either are aboard it. The row of the assembly, or null when
+   * the two are not both vessels of the island that may interact.
+   */
+  docked(islandId: string, baseId: string, otherId: string, tick: number, epoch: number): VesselRec | null;
+  /**
+   * AN ASSEMBLY OF THE ISLAND PARTED INTO `pieces` AT `tick` (./lineage.ts, `undock`): each piece a row by the rule
+   * of ids (a craft that leaves alone reopens its own row), `seats`: the craft each pilot aboard sits in
+   * (`[accountId, craftId]`). The rows of the pieces in the order given; none when the assembly is no vessel of
+   * the island.
+   */
+  undocked(islandId: string, assemblyVesselId: string, pieces: readonly Piece[], seats: readonly (readonly [string, string])[], tick: number, epoch: number): VesselRec[];
   fallBehind(islandId: string, rate: number, why: BehindCause, epoch: number): ClockRec | null;
   holdsAgain(islandId: string, epoch: number): void;
 }
@@ -321,6 +336,12 @@ export class Universe extends UniverseCore {
     completeMerge: (a, b, epochs) => (this.holds(a, epochs[0], 'completeMerge') && this.holds(b, epochs[1], 'completeMerge') ? this.completeMerge(a, b) : null),
     split: (islandId, vesselIds, epoch) => (this.holds(islandId, epoch, 'split') ? this.split(islandId, vesselIds) : null),
     born: (islandId, v, epoch) => (this.holds(islandId, epoch, 'born') ? this.born(islandId, v) : null),
+    docked: (islandId, baseId, otherId, tick, epoch) => (this.holds(islandId, epoch, 'docked') && this.vessels.get(baseId)?.islandId === islandId ? this.dock(baseId, otherId, tick) : null),
+    undocked: (islandId, assemblyVesselId, pieces, seats, tick, epoch) => {
+      if (!this.holds(islandId, epoch, 'undocked') || this.vessels.get(assemblyVesselId)?.islandId !== islandId) return [];
+      const craftOf = new Map(seats);
+      return this.undock(assemblyVesselId, pieces, (accountId) => craftOf.get(accountId) ?? null, tick);
+    },
     fallBehind: (islandId, rate, why, epoch) => (this.holds(islandId, epoch, 'fallBehind') ? this.fallBehind(islandId, rate, why) : null),
     holdsAgain: (islandId, epoch) => void (this.holds(islandId, epoch, 'holdsAgain') && this.holdsAgain(islandId)),
   };
@@ -430,12 +451,12 @@ export class Universe extends UniverseCore {
     return this.done(bornInIsland(this, islandId, v));
   }
 
-  dock(baseId: string, otherId: string): VesselRec | null {
-    return this.done(dock(this, baseId, otherId));
+  dock(baseId: string, otherId: string, tick: number | null = null): VesselRec | null {
+    return this.done(dock(this, baseId, otherId, tick));
   }
 
-  undock(assemblyVesselId: string, pieces: readonly Piece[], seatCraft?: (accountId: string) => string | null): VesselRec[] {
-    return this.done(undock(this, assemblyVesselId, pieces, seatCraft));
+  undock(assemblyVesselId: string, pieces: readonly Piece[], seatCraft?: (accountId: string) => string | null, tick: number | null = null): VesselRec[] {
+    return this.done(undock(this, assemblyVesselId, pieces, seatCraft, tick));
   }
 
   /** U18: the executor of an island says what it achieves (`rate` of real time, 0 = held). */

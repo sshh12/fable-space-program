@@ -48,7 +48,7 @@ import { committedTick, scheduleTick } from './clock';
 import { ownersOfRow, pilotsAboardOf, stateOffChain, type NewVessel } from './core';
 import type { SweepReport } from './expiry';
 import type { VesselReport } from './islands';
-import type { BornVessel } from './lineage';
+import type { BornVessel, Piece } from './lineage';
 import type { DirectoryPort, PortClock, PortIsland, PortVessel } from './port';
 import { VesselRec, type ClockRec, type Effect, type IslandRec, type PadPoint, type PilotRec } from './records';
 import { ruleOff } from './ruleSwitch';
@@ -409,6 +409,8 @@ export class DirectoryEndpoint {
       'holder.completeMerge': (a: string, b: string, epochs: readonly [number, number]) => holder.completeMerge(a, b, epochs)?.id ?? null,
       'holder.split': (islandId: string, vesselIds: string[], epoch: number) => holder.split(islandId, vesselIds, epoch)?.id ?? null,
       'holder.born': (islandId: string, v: BornVessel, epoch: number) => holder.born(islandId, v, epoch)?.id ?? null,
+      'holder.docked': (islandId: string, baseId: string, otherId: string, tick: number, epoch: number) => holder.docked(islandId, baseId, otherId, tick, epoch)?.id ?? null,
+      'holder.undocked': (islandId: string, assemblyVesselId: string, pieces: Piece[], seats: [string, string][], tick: number, epoch: number) => holder.undocked(islandId, assemblyVesselId, pieces, seats, tick, epoch).map((rec) => rec.id),
       'holder.fallBehind': (islandId: string, rate: number, why: BehindCause, epoch: number) => holder.fallBehind(islandId, rate, why, epoch)?.id ?? null,
       'holder.holdsAgain': (islandId: string, epoch: number) => holder.holdsAgain(islandId, epoch),
     };
@@ -1045,6 +1047,8 @@ export class MirrorPort implements DirectoryPort {
     completeMerge: (a, b, epochs) => this.recordOf(this.tables.islands, this.ask('holder.completeMerge', [a, b, epochs]) as string | null),
     split: (islandId, vesselIds, epoch) => this.recordOf(this.tables.islands, this.ask('holder.split', [islandId, vesselIds, epoch]) as string | null),
     born: (islandId, v, epoch) => this.recordOf(this.tables.vessels, this.ask('holder.born', [islandId, v, epoch]) as string | null),
+    docked: (islandId, baseId, otherId, tick, epoch) => this.recordOf(this.tables.vessels, this.ask('holder.docked', [islandId, baseId, otherId, tick, epoch]) as string | null),
+    undocked: (islandId, assemblyVesselId, pieces, seats, tick, epoch) => (this.ask('holder.undocked', [islandId, assemblyVesselId, pieces, seats, tick, epoch]) as string[]).map((id) => this.tables.vessels.get(id)!),
     fallBehind: (islandId, rate, why, epoch) => this.recordOf(this.tables.clocks, this.ask('holder.fallBehind', [islandId, rate, why, epoch]) as string | null),
     holdsAgain: (islandId, epoch) => void this.ask('holder.holdsAgain', [islandId, epoch]),
   };

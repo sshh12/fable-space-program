@@ -85,7 +85,7 @@ import { anyPending, cloneVessel, decodeVessel, encodeVessel, isControllable, li
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
 import type { NewVessel } from './core';
 import type { VesselReport } from './islands';
-import type { BornVessel } from './lineage';
+import type { BornVessel, Piece } from './lineage';
 import { clearOfPad, threatensPad } from './pads';
 import { bandOf } from './screening';
 import { TPS, type Craft, type Effect, type VesselRec } from './records';
@@ -2623,11 +2623,26 @@ export class UniverseHost {
   private absorb(h: HostedIsland, report: AdvanceReport): void {
     const island = h.island;
     this.touched(h);
+    // THE DIRECTORY'S ROWS FOLLOW A DOCK AND AN UNDOCK BEFORE ANYBODY IS TOLD OF IT (7.5: "the directory makes that
+    // change ... before the `docked` event is released"; request universe-directory-28): `docked`, `undocked`.
+    let parted: Set<string> | null = null;
+    if (report.events.length > 0 && !ruleOff('host.docks')) {
+      for (const e of report.events) {
+        if (e.type === 'docked') this.docked(h, e);
+        else if (e.type === 'undocked') this.undocked(h, e, (parted ??= new Set()));
+      }
+    }
     if (report.events.length > 0) this.tell('events', { islandId: h.id, clockId: h.clockId, bodyId: island.bodyId, tick: island.tick }, report.events);
     if (report.ops.length > 0) this.tell('ops', h.id, report.ops);
     for (const a of report.arrivals) {
       const m = island.member(a.vesselId);
-      if (!m || this.u.vessels.has(a.vesselId)) continue;
+      if (!m) continue;
+      if (parted !== null && parted.has(a.vesselId)) {
+        // (A piece of an undock: its row was made, or reopened, with the assembly's by the directory's rule of ids.)
+        this.tell('born', h.id, a.vesselId, a.fromVesselId);
+        continue;
+      }
+      if (this.u.vessels.has(a.vesselId)) continue;
       this.orderOf(a.vesselId);
       const born = this.bornOf(island, m);
       if (this.u.islands.has(h.id)) this.u.holder.born(h.id, born, this.epochOf(h.id));
@@ -2645,6 +2660,111 @@ export class UniverseHost {
       if (this.u.islandRec(h.id)) this.u.islandBody(h.id, island.bodyId);
       for (const m of island.members) h.replan.add(m.vessel.id);
     }
+  }
+
+  /**
+   * THE HOST FOLLOWS A HARD DOCK (request universe-directory-28; ARCHITECTURE 3, 7.5). The island merged two of its
+   * members into one (src/sim/island/docking.ts): the absorbed member is gone WITHOUT a departure, every seat that
+   * was in it is a seat in the merged vessel, and the merged vessel has the id the rule of ids gives it (an
+   * assembly keeps its id; two single craft become `a~<lower id>~<tick>`). Nothing told the directory: the row of
+   * the absorbed vessel stood, attended by a pilot who sat elsewhere, and a session that asked for its pilot's
+   * vessel found none. NOW the two rows the vessels had are handed to the directory with the tick of the dock
+   * (`holder.docked`: its own rule makes the same id, entombs the row that is no vessel with the assembly's name
+   * on it, and seats the pilots of both on the assembly), and what the host kept by an id that is gone goes with
+   * it. NOT FOLLOWED, and said (a `log` effect): a dock with a member the directory does not count among the
+   * island's vessels (a copy that was not committed: the first-touch commit is what makes it the island's).
+   */
+  private docked(h: HostedIsland, e: Extract<SimEvent, { type: 'docked' }>): void {
+    const u = this.u;
+    const rec = u.islands.get(h.id);
+    const m = h.island.member(e.vesselId);
+    if (!rec || !m) return;
+    // The row the merged vessel had before: the vessel of the island, other than the absorbed one, that holds a craft of it.
+    const crafts = new Set(m.vessel.crafts.map((c) => c.craftId));
+    let baseId: string | null = null;
+    for (const id of [...rec.vessels].sort(byId)) {
+      if (id === e.absorbedVesselId) continue;
+      if (u.vessels.get(id)?.crafts.some((c) => crafts.has(c.craftId))) {
+        baseId = id;
+        break;
+      }
+    }
+    const tick = Math.round(e.ut * TPS);
+    const kept = baseId !== null && rec.vessels.has(e.absorbedVesselId) ? u.holder.docked(h.id, baseId, e.absorbedVesselId, tick, this.epochOf(h.id)) : null;
+    if (!kept || baseId === null) {
+      this.tell('effect', { kind: 'log', what: 'dock', detail: `the dock of "${e.absorbedVesselId}" into "${e.vesselId}" at tick ${tick} is not followed by the directory: the two are not both vessels of island ${h.id} that may interact` });
+      return;
+    }
+    if (kept.id !== e.vesselId) throw new Error(`universe host: the directory names the vessel of the dock at tick ${tick} "${kept.id}" and its island "${e.vesselId}"`);
+    for (const id of [baseId, e.absorbedVesselId]) if (id !== kept.id) this.renamed(h, id);
+    this.orderOf(kept.id);
+    h.replan.add(kept.id);
+  }
+
+  /**
+   * THE HOST FOLLOWS AN UNDOCK (`docked`): the island parted an assembly into the piece that keeps the vessel
+   * object and the new ones (`undocked.newVesselIds`), each with the id the rule of ids gives it. The pieces are
+   * handed to the directory with the tick (`holder.undocked`: a craft that leaves alone REOPENS ITS OWN ROW, the
+   * piece with the most craft keeps the assembly's while it has two or more, the pilots go with the piece their
+   * seat is in), and the ids the directory gives must be the island's. `parted` takes the ids of the new pieces:
+   * their arrivals are not entered a second time.
+   */
+  private undocked(h: HostedIsland, e: Extract<SimEvent, { type: 'undocked' }>, parted: Set<string>): void {
+    const u = this.u;
+    const island = h.island;
+    const whole = u.vessels.get(e.vesselId);
+    if (!whole || whole.status === 'tombstone' || whole.islandId !== h.id || e.newVesselIds.length === 0) return;
+    const before = new Set(whole.crafts.map((c) => c.craftId));
+    // The piece that keeps the vessel object, whatever its id is now: the member, not among the new ones, that holds a craft of the assembly.
+    const members: IslandMember[] = [];
+    for (const m of island.members) {
+      if (e.newVesselIds.includes(m.vessel.id) || !m.vessel.crafts.some((c) => before.has(c.craftId))) continue;
+      members.push(m);
+      break;
+    }
+    for (const id of e.newVesselIds) {
+      const m = island.member(id);
+      if (m) members.push(m);
+    }
+    if (members.length < 2) return;
+    const pieces: Piece[] = members.map((m) => {
+      const born = this.bornOf(island, m);
+      const craftIds = born.crafts.map((c) => c.craftId);
+      return { craftIds, bodyId: born.bodyId, landed: born.landed, r: born.r, v: born.v, radius: born.radius, massKg: born.massKg, ...(craftIds.length === 1 ? { singleVesselId: m.vessel.id } : {}) };
+    });
+    const seats: [string, string][] = [];
+    for (const p of u.pilotsAboard(e.vesselId, true)) {
+      const seat = island.seatOf(p.accountId);
+      const craftId = seat ? members.find((m) => m.vessel.id === seat.vesselId)?.vessel.crafts[0]?.craftId : undefined;
+      if (craftId !== undefined) seats.push([p.accountId, craftId]);
+    }
+    const tick = Math.round(e.ut * TPS);
+    const rows = u.holder.undocked(h.id, e.vesselId, pieces, seats, tick, this.epochOf(h.id));
+    if (rows.length !== members.length) {
+      this.tell('effect', { kind: 'log', what: 'undock', detail: `the undock of "${e.vesselId}" at tick ${tick} is not followed by the directory: it is no vessel of island ${h.id}` });
+      return;
+    }
+    rows.forEach((row, i) => {
+      if (row.id !== members[i]!.vessel.id) throw new Error(`universe host: the directory names a piece of the undock at tick ${tick} "${row.id}" and its island "${members[i]!.vessel.id}"`);
+    });
+    for (const id of e.newVesselIds) parted.add(id);
+    if (!rows.some((row) => row.id === e.vesselId)) this.renamed(h, e.vesselId);
+    for (const m of members) {
+      this.orderOf(m.vessel.id);
+      h.replan.add(m.vessel.id);
+    }
+  }
+
+  /** A row that a dock or an undock made a tombstone while its vessel lives on under another id: what the host kept by the id goes with it. Nothing is gone: no fate is told. */
+  private renamed(h: HostedIsland, vesselId: string): void {
+    this.home.delete(vesselId);
+    if (this.carried.delete(vesselId)) this.putCarried(vesselId);
+    if (this.cadence !== null && this.orders.delete(vesselId)) this.put('host', `order/${vesselId}`, null);
+    this.policy.drop(`vessel:${vesselId}`);
+    h.replan.delete(vesselId);
+    this.cloneOf(h.id, vesselId, false);
+    // (What a pilot was told is queued for a vessel of that id is never applied: the island holds none.)
+    if (this.queuedInputs.size > 0) this.dropQueued(h, vesselId);
   }
 
   private bornOf(island: Island, m: IslandMember): BornVessel {
