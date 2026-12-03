@@ -8,6 +8,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03, builder 2, IN PROGRESS (section 9 is builder 2's; where it differs from 1 to 8, 9 is right).
+  **`Island.outcomePending` means what it says since commit 40bc1d25** (the universe's F11 lands its host patch
+  on it): an outcome is due and not yet reported; false for a member held on the body, asleep and told, or at
+  rest against another within the tolerances. Committed before it: 2047563f (`clearance.ts` IS the collider
+  library; the geometry lives in `src/sim/vessel/collide`), 67d751c7 (the law of a contact's outcomes: a pair
+  at rest in free fall 165 kB/s -> 276 B/s; a pair's sub-step is second order; a pair in contact 174 -> 64 us
+  a step). Docking inside one island: being built (`src/sim/contact/capture.ts`, `src/sim/island/docking.ts`).
 - 2026-12-03, builder 1, AT THE STOP: (a) the collider library, (b) the pair pass and (c) the damage regimes
   are in every island and committed; (d) docking is not started. The golden flight did not move (section 2).
   Two of the lead's conditions of this morning are met for a wreck on the ground and NOT for a pair that rests
