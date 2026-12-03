@@ -1,7 +1,30 @@
-# server-persistence: hand-off (RUNNING STATE; builder 4 of several; a successor continues from section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 5 of several; a successor continues from section 6)
 
-MEASURED MISSES, FIRST (builder 4, 2026-12-03; each is said again where it belongs; EVERY NUMBER IS OF THE HOST
+MEASURED MISSES, FIRST (builder 5, 2026-12-03; each is said again where it belongs; EVERY NUMBER IS OF THE HOST
 STACK, ONE ISOLATE, never of the pinned image or of a deployment):
+1. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole (section 5). Nothing ran in the
+   pinned image, in the split or launch shape, or under the load profile. ONE ROW IS MET AS FAR AS THE HOST
+   STACK AND THE COMBINED SHAPE GO: Postgres restarted under the live directory (5.5).
+2. **THE CPU ROW (0.15 vCPU FOR THE NORMAL MIX)**: 5.5 has the architecture's mix (0.75 integrated objects a
+   client, the row's own) beside builder 4's heavier one (2.0 a client: 0.166 vCPU, measured BEFORE the near
+   tier was sent and not flown again). If 5.5's table is not there, the architecture's mix was not finished.
+3. **THE KILL POINTS: STILL 54 OF THE ROW'S 200** unless 5.5 names more; the 300 ms of seed 31 stands against
+   the row's 250 ms, and `BATCH_MS` IS NOT DECIDED BY MEASUREMENT unless 5.5 says so (it stays 250).
+4. **NOT BUILT**: any route of the API beyond the account's first, the publisher and its documents (both
+   ANNOUNCED in section 0 for the client, which builds against them tonight); the coast and the three-craft
+   assembly as fixtures; an expiry due inside the idle spell; the trailing-lane executor; the decode sweep;
+   the dump and its restore; `usage_hour` and the cost formula.
+5. **THE NEAR TIER IS SENT SINCE cf7f02e0 AND NO CLIENT HAS SEEN IT ON A STACK** (unit rig only); what it costs
+   a shard is in the mix of 5.5 and nowhere else.
+6. **THE POSTGRES RESTART'S SUITE WAS FLOWN ONCE**, on protocol 7; its one red line was the suite's own, mended
+   and not flown again. A dock commit, the split shape and a restart longer than the sockets' loss timeout
+   are not in it.
+7. **WAITING, BY THE LEAD'S DECISION** (the directory seam's transport contract): a second isolate, "a worker
+   dies, the directory survives", the split and launch shapes, the light idle level. And builder 4's misses
+   6 and 7 below stand as written (the Moon's pyramid; the working set does not follow the store down).
+
+MEASURED MISSES AS BUILDER 4 LEFT THEM (kept for their numbers; 3 is FOUND AND MENDED, 5's Postgres restart is
+built and flown, the others stand or are restated above):
 1. **THE NORMAL MIX COSTS 0.166 vCPU; THE ROW IS 0.15** (5.4: five wire-level clients for thirty minutes, by
    time 2.12 under thrust, 1.78 coasting and 1.08 parked; working set 649 MB in the mean, 673 MB at most,
    where the row is 0.75 GB). The mix as flown holds 2.0 integrated objects per connected client (what the
@@ -907,6 +930,11 @@ live clock, and the player sent 775 samples in one turn. The player stops when i
 (5d373965). PROOF: with the storm KEPT (`KILL_PLAY_ON=1`) on the mended session layer the same two seeds are
 CLEAN (09:09Z on e19c118a: the claim answered `ok`, the pilot aboard). The universe is not involved: no request
 file.
+
+**A RUN UNDER WAY WHEN THIS LINE WAS WRITTEN (09:28Z): THE ARCHITECTURE'S MIX**, thirty minutes on fdf175de's
+tree (the stack `fsp-server-persistence` holds the one stack slot and stops what it started when the suite
+ends; if this line still stands, the run's numbers are in out/scratch/server-persistence/mix-architecture.json
+or the run was cut off: `node tools/dev/heavy.mjs --status` and `npm run stack -- status` say which).
 
 ## 6. WHAT IS LEFT, in the lead's order to builder 5 (a successor starts at the top)
 
