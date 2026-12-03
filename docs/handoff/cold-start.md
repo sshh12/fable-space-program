@@ -10,6 +10,35 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 18:20 UTC, THE LAST LINE OF BUILDER 1. Every path of the package is committed; nothing of it runs.
+  MET: item 1 (the terrain's 278 s: the cause found and cured, section 1a and 2; 278 s -> 22.1 s in the browser,
+  5,834 requests and 630.6 MB -> 2,204 and 132.9 MB headless); the cloud loader's error word with its test; the
+  delivery per file set (section 5); five requests filed.
+  NOT MET, said plainly:
+  - T1, T2, T3 (section 4): the planet behind the title at 58.7 s, Play at 95.1 s and 571 MB, nothing arrives
+    after Play. What is left is the order in src/app (request app-integration-26: its builder has items 1, 2, 4, 5
+    built and unflown; the page of 9b534e8a stops before its first frame on the menu path, the terrain feature's
+    cover and rocks ask the lazy height authority) and the four other requests.
+  - ITEM 4's MEASUREMENT WITH THE READER'S BYTES AND THE CACHE ON IS NOT MADE (run s1 met that stop). The numbers
+    of section 4 are the app's run c7 on a build with the reader, `packcache=0`.
+  - The sky's stages are a module, not wired (feature.ts was not to be touched); the vehicle's textures and the
+    material sets are still read at their features' starts.
+  THE IMAGE GATE (compare only, pages of 43f52f91, out/scratch/cold-start/logs/g1-image-gate.log): 28 OF 33 THE
+  SAME, every view of the terrain among them (the pads, the ascents, the five LEO views, the translunar pair, the
+  five lunar ones, the shoreline, the reentry, the sweeps): the workers' level 0 and the streamer's order moved no
+  pixel. FIVE DIFFER, with the pixel counts of the ocean builder's own gate of 17:18 UTC to the pixel: the four
+  views of the daylit sea of the ocean's running round (`parachute-descent` 459,323, `splashdown` 510,995,
+  `ocean-climb-2m` 872,361, `ocean-climb-200m` 824,535) and `ascent-cloud-deck` (909 pixels by one level, in the
+  plume's trail: docs/handoff/ocean.md 18.3 has it as a sighting of 2026-12-02's cluster, the lead's request
+  ocean-18). NOT SHOWN BY A RUN OF MY OWN: that `ascent-cloud-deck` differed before 253dd21d (the last gate that
+  had it the same is of 14:28 UTC, before the ocean's commits of 16:10 to 16:36 and before mine).
+  KNOWN LIMITS: a reader whose worker dies fails the page's client (`fail`), but the tile workers' reads on their
+  own ports wait for ever; a read of the network is answered after its write to the cache (0.88 ms a 100 kB put);
+  the reader's memory is 96 MiB beside each worker's 96 MiB of decoded tiles.
+  THE NEXT BUILDER'S FIRST THREE: (1) the cold start with the reader's bytes once the app's page starts
+  (section 7's command; out/cold-start/coldstart.json); (2) request sky-lighting-12's thirty lines when feature.ts
+  is free; (3) the material sets and the vehicle's textures out of the features' starts with their owners.
+
 - 2026-12-03 17:30 UTC. THE CAUSE OF THE TERRAIN'S 278 s IS FOUND AND CURED (sections 1a and 2): the page's
   emulated link reaches its workers, and eight pack sources that shared nothing carried about 1.5 GB over it; with
   ONE reader the same view is 132.9 MB and 2,204 requests headless (630.6 MB and 5,834 before), and the terrain's
