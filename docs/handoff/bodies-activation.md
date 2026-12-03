@@ -6,6 +6,31 @@ then `git log --oneline -- <owned paths>`.
 
 ## 00. BUILDER 2's RUNNING STATE (the newest line is the truth; times UTC, 2026-12-03)
 
+- **11:35, BUILDER 2's STOP: THE 32 BODIES ARE LIVE (a08688f8) AND EVERY LINE OF THE BRIEF'S BROWSER PROOF IS
+  FLOWN ON THEM. THE INTEGRATED BUDGET WITH `BUDGET_COMPARE=1`: 10 of 10, every row's MEDIAN within 3 %**
+  (`out/scratch/bodies-activation/browser/budget.log`; `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu
+  -- npx playwright test tests/browser/integration/budget.perf.spec.ts --project=perf`; pages of ac81d8f7,
+  12.7 min; the machine's Chrome 158.0.8127.107 as the image gate of the same morning stated it; the GPU slot
+  alone, CPU jobs of other builders beside it):
+
+  | Row | Frame's median, ms | Recorded | | The reviewer's run on THREE bodies (ce8fdc17) |
+  |---|---|---|---|---|
+  | pad lift-off | 5.19 | 5.09 | +1.8 % | +1.0 % |
+  | ascent 10-40 km | 2.88 | 2.86 | +0.9 % | +0.7 % |
+  | LEO | 2.46 | 2.44 | +0.5 % | +0.8 % |
+  | LEO cockpit | 2.73 | 2.74 | -0.5 % | +0.5 % |
+  | lunar descent | 2.85 | 2.84 | +0.5 % | +0.5 % |
+  | reentry | 2.41 | 2.39 | +0.6 % | +1.4 % |
+  | splashdown (waived at +3.8 %) | 4.48 | 4.37 | +2.6 % | +3.0 % |
+  | stony ground | 5.30 | 5.25 | +0.9 % | +1.2 % |
+  | among kiawe | 4.63 | 4.59 | +0.8 % | +1.8 % |
+  | thickets from 120 m | 5.61 | 5.57 | +0.8 % | +1.4 % |
+
+  The sums of the p99s are 5 to 23 % above the recorded ones (the core's and the atmosphere's rows, as in every
+  run since Chrome 158: STATUS; the three-body run of the same night had 13 to 29 %): not judged by this gate,
+  and not different on 32 bodies. These pages fly the fake session.
+  **WHAT IS LEFT is section 9, as amended at this stop.**
+
 - **11:15: tests/browser/integration FUNCTIONAL, HALF B, ON THE LIVE 32: 34 tests, 33 passed, 1 FAILED, THE
   KNOWN ONE; 59 skipped by `curve-ab.spec.ts` itself** (`func-B.log`; contact, curve-ab, exact, exposure, lab,
   menu-core, presentable, shadows, water `--project=functional`; pages of 3ff04113, 30.3 min; NOT SERVED
@@ -863,7 +888,7 @@ moon is the home body's attractor child. The proof is the pictures (the ocean la
 33, 29 exact at 0 pixels) and, headless and FIRST, tests/unit/fakes and tests/unit/flight-ui green on the
 library the step would make live.
 
-## 8. For the next packages (as things stand: the activation may be taken back)
+## 8. For the next packages (the library is the 32 bodies since a08688f8)
 
 - **contact-docking**: the reach table gates Enceladus, Io, Mimas and Miranda BY CALCULATION; a flight from a
   docked start moves a row to `flight` by adding the body to `TRANSFER_FLIGHTS` of tools/sim/reachability.ts
@@ -874,15 +899,37 @@ library the step would make live.
   provider holds the 25 away bodies lazily: a renderer that draws one asks for it (`loadBody`, or its own
   worker with `bodies`). The horizon occluder reads `minElevation`, a proven bottom tens of kilometres down on
   the cratered bodies (docs/handoff/solar-system-sim.md R2.8).
-- **app-integration-1**: `createTerrainProvider(defs, source)` in src/app/game.ts needs no option. THE APP WAS
-  NOT RUN IN A BROWSER on the live library by this package. Everything of section 7 stands between the live
-  library and a working page.
-- **server-persistence, netcode-client**: the library went from 3 to 32 bodies in d56ca40f; the flight is
-  bit-identical; body snapshots are 32 and about the Sun.
+- **app-integration-1**: `createTerrainProvider(defs, source)` in src/app/game.ts needs no option (a whole
+  library's provider preloads the launch systems: on 32 bodies it reads what it read on three, 1,530 tiles of
+  the Earth and the Moon). ON THE LIVE 32 THE APP'S PAGE WAS FLOWN by the suites, not looked at by a person:
+  chase-framing 5 of 5 and pad-pools 2 of 2, `sweep-app-pad` inside its tolerance and `sweep-app-cockpit` at 0
+  pixels. Section 7's fault is cured by home-by-role (the home body by role: `src/core/defs/home.ts`). FOR
+  THE APP: a page that states the provider's creation time and cache bytes (section 9, c); the pack tool's
+  first paint without the 3.5 MB entry chunk (request bodies-activation-3); the frame holds the focus system
+  only (docs/handoff/home-by-role.md 8.1), a body outside it is a far image.
+- **server-persistence, netcode-client**: the library is 32 bodies since a08688f8; the flight is
+  bit-identical (the mission's hash twice on the live tree); body snapshots are 32, the frame's origin is the
+  focus's SOI body as before. Request bodies-activation-4 (`trim()`) is open and not started.
+- **Whoever makes the next DATA step**: the gate is `tools/bodies/gate.mjs` (tests/universe is in its list
+  since a9349452); a wall-clock assertion is no line of it; `tools/bodies` is an input of it.
 
 ## 9. What is left, exactly
 
-**AS IT STANDS (builder 2, 2026-12-03 06:40 UTC). THE ACTIVATION RETURNS ON THE LEAD'S WORD ONLY.** Items 1 to
+**AT BUILDER 2's STOP (2026-12-03 11:35 UTC): THE ACTIVATION IS MADE (a08688f8) AND PROVEN HEADLESS AND IN THE
+BROWSER (section 00).** Of the list below: a (the commit and the live tree's lines) and b (the image gate 33
+of 33, the functional suite 52 of 58 with the five known reds and one one-load state, the budget 10 of 10)
+are DONE; c, d, e and f stand as written. NOT MET, PLAINLY: (1) the provider's creation time and memory in a
+browser's main thread and in a tile worker (item c: no page states them; Node figures only); (2) the tracked
+`tools/bodies/browser/batch.mjs` was never flown and has no use any more (item d); (3) the whole gate was not
+flown again after the wall-clock line left `lazyResidency.test.ts` (the lead's word: no second flight; the
+file is 5 of 5 in both modes and run 9 was green in everything else, tests/universe 703 of 703 among it);
+(4) the brief's "terrain guard is green" holds for 27 bodies on the lead's recorder's files, and the brief's
+"mission passes all gates" is 38 of 39: the golden's two tile-identity lines wait for the user; (5) the
+`canopy` case's one-load state was not held against a three-body control (request bodies-activation-5); (6)
+the 321.6 MB cold start was not re-measured in a browser; (7) request bodies-activation-4 (`trim()` on the
+height authority) is not started. The list as it was written before the activation:
+
+**AS IT STOOD (builder 2, 2026-12-03 06:40 UTC). THE ACTIVATION RETURNS ON THE LEAD'S WORD ONLY.** Items 1 to
 3 of builder 1's list below are DONE (the planetshine's three and the guard's group test are green on the
 copy; the gate has been green three times; the stamp's acceptance and the carrying are proven: sections 0b,
 0e, 0f). What is left, in order:
