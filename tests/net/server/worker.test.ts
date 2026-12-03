@@ -11,12 +11,16 @@
  *     measured at the client, beside the outage as the directory's thread saw it and the restore in the new isolate;
  *  3. THE ISLAND IS RESTORED AT A TICK THE STORE HELD: how far behind the last frame the pilot was sent (what is
  *     flown again: at most a batch) is measured and held to the writer's interval and a pass;
- *  4. THE FLIGHT GOES ON: frames past the last one, samples acknowledged again; the samples that were neither
- *     acknowledged nor told dropped are counted (the dying pass's: nothing replays them from the gateway).
+ *  4. THE FLIGHT GOES ON, AND NO SAMPLE IS LEFT UNANSWERED: the pilot moves a lever thirty times a second from two
+ *     seconds before the kill to ten seconds after it, so samples are in flight when the worker ends (in its
+ *     pass, and acknowledgements waiting in it for their batch); every sample sent up to the hand-over is
+ *     acknowledged or told dropped (`silent` is empty);
+ *  5. TO THE UNIVERSE'S RULE FOR A HOST THAT IS GONE (src/universe/hostGone.ts): THE ISLAND IS NOT RUN FAST
+ *     AFTERWARDS (no frame jumps to the clock: ten seconds on it stands behind the live clock by about the
+ *     outage); the pilot was told her clock STANDS (rate 0, held, in words) during the outage, then a notice in
+ *     words that the flight was restored and how far she is behind, and she is on a clock of her own at 1x.
  *
- * To the universe's rule for a host that is gone AS FAR AS THE SERVER CAN SAY IT (server/shard/gone.ts): the
- * directory neither fences nor follows the island back yet, and what the pilot's clock does after the outage is
- * recorded, not asserted. With ONE worker there is no other worker's session to hold untouched.
+ * With ONE worker there is no other worker's session to hold untouched.
  *
  *   STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ISLAND_WORKERS=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/worker.test.ts
  *
@@ -75,9 +79,21 @@ describe('a worker isolate killed under the gateway: combined shape, host stack,
     }, 2);
     const islandOf = (o: Ops): NonNullable<Ops['islands']>[number] | undefined => o.islands?.find((i) => i.members.includes(vesselId));
 
+    // THE PILOT'S OWN HAND ON A LEVER, thirty times a second while it is switched on: the throttle open, the yaw
+    // lever between two notches, each sample stamped a quarter of a second ahead of her clock as she reads it.
+    let wiggle = false;
+    let wiggles = 0;
+    const hand = setInterval(() => {
+      const now = client.tickNow();
+      if (!wiggle || now === null) return;
+      client.input({ throttle: 255, pitch: 0, yaw: wiggles++ % 2, roll: 0, tx: 0, ty: 0, tz: 0 }, Math.ceil((now + TICKS_PER_SECOND / 4) / 4) * 4, null);
+    }, 33);
+
     try {
-      // Twenty seconds first (the script's lift-off and the ascent under way): frames, acknowledgements, a writer that commits.
-      await sleep(20_000);
+      // Eighteen seconds first (the script's lift-off and the ascent under way), then two with her hand on the lever: frames, acknowledgements, a writer that commits.
+      await sleep(18_000);
+      wiggle = true;
+      await sleep(2_000);
       const before = (await ops()) as WorkerOps;
       expect(before.state).toBe('active');
       expect(before.takeover.last).toBeNull();
@@ -92,6 +108,9 @@ describe('a worker isolate killed under the gateway: combined shape, host stack,
 
       // THE OPERATOR'S COMMAND: the worker isolate is ended without a word.
       const frameBefore = client.frameTick;
+      const clocksBefore = client.of('clock').length;
+      // (What is in flight at the command: the samples sent and not answered yet.)
+      const inFlightAtTheCommand = client.silent(1, client.nextInputSeq() - 1).length;
       const tKill = performance.now();
       const res = await fetch(`${api}/ops/fault/worker`, { method: 'POST', headers: { 'x-ops-token': stackState().control!.token } });
       expect(res.status).toBe(202);
@@ -124,13 +143,36 @@ describe('a worker isolate killed under the gateway: combined shape, host stack,
       const flownAgainMs = msOf(Math.max(0, frameBefore - restoredTick));
       expect(flownAgainMs, 'what is flown again, ms: at most the writer\'s interval, the commit under way and a pass').toBeLessThanOrEqual(BATCH_MS + 250);
 
-      // 4. THE FLIGHT GOES ON: ten more seconds; frames, and samples acknowledged again.
+      // 4. THE FLIGHT GOES ON: ten more seconds with her hand on the lever, then two for the last answers; frames,
+      // and samples acknowledged again.
       await sleep(10_000);
+      wiggle = false;
+      await sleep(2_000);
       const later = (await ops()) as WorkerOps;
       expect(later.state).toBe('active');
       expect(islandOf(later)?.tick ?? 0).toBeGreaterThan(restoredTick + 5 * TICKS_PER_SECOND);
       expect(client.ackedInputs).toBeGreaterThan(ackedBefore);
       expect(client.connects).toBe(connectsBefore);
+      // NO SAMPLE IS LEFT UNANSWERED: every one sent up to the hand-over is acknowledged or told dropped.
+      const silent = client.silent(1, sentByThen);
+      expect(silent, 'samples sent up to the hand-over that were neither acknowledged nor told dropped').toEqual([]);
+
+      // 5. TO THE RULE. THE ISLAND WAS NOT RUN FAST: twelve seconds after the hand-over it has flown at most twelve
+      // seconds and a half from where it was restored (a jump to its clock would add the outage), and it stands
+      // behind the live clock.
+      const flownSinceMs = msOf(islandOf(later)!.tick - restoredTick);
+      const sinceTakeoverMs = performance.now() - tTold;
+      expect(flownSinceMs, 'what the island flew since it was restored, ms: no more than the time since').toBeLessThanOrEqual(sinceTakeoverMs + 500);
+      // SHE WAS TOLD: her clock stood (rate 0, held, in words), then a notice that the flight was restored; she is on a clock of her own at 1x.
+      const clocks = client.of('clock').slice(clocksBefore).filter((m) => m.role === 'own');
+      const held = clocks.find((m) => m.clock.rate === 0 && m.clock.limitedBy?.kind === 'held');
+      expect(held, 'her clock, standing and held, told during the outage').toBeDefined();
+      const restoredNotice = client.of('notice').slice(noticesBefore).find((n) => n.text.startsWith('Flight restored:'));
+      expect(restoredNotice?.text ?? '', 'the notice in words').toMatch(/^Flight restored: the server that flew it failed/);
+      // (Nothing she was told was rolled back: the store was read when it held every batch.)
+      expect(client.of('notice').slice(noticesBefore).filter((n) => n.kind === 'resync')).toEqual([]);
+      expect(client.ownClock?.rate).toBe(1);
+      expect(client.ownClock?.id, 'a clock of her own, not the live one').not.toBe('live');
 
       // WHAT THE PILOT SAW: the longest gap between two frames over the kill, against the gaps of the ten seconds before it.
       const over = frames.filter((f) => f.atMs >= tKill - 100);
@@ -153,11 +195,13 @@ describe('a worker isolate killed under the gateway: combined shape, host stack,
         restored: took.islands[0],
         flownAgainMs: Math.round(flownAgainMs),
         islandEnters: (client.counts.get('islandEnter') ?? 0) - entersBefore,
-        noticesSince: client.of('notice').slice(noticesBefore).map((n) => n.kind),
-        ownClockAfter: client.ownClock ? { id: client.ownClock.id, kind: client.ownClock.kind, rate: client.ownClock.rate } : null,
-        islandAfterTenSeconds: islandOf(later) ? { tick: islandOf(later)!.tick, behind: islandOf(later)!.behind, held: islandOf(later)!.held } : null,
-        // (`silentOfThoseSentUpToTheTakeover`: the samples sent before the frames went on that were neither acknowledged nor told dropped ten seconds later.)
-        inputs: { sentBefore, acknowledgedBefore: ackedBefore, sentAfter, acknowledged: client.ackedInputs, toldDropped: client.droppedInputs, late: client.lateInputs, silentOfThoseSentUpToTheTakeover: client.silent(1, sentByThen) },
+        noticesSince: client.of('notice').slice(noticesBefore).map((n) => ({ kind: n.kind, text: n.text })),
+        herClockInTheOutage: held ? { rate: held.clock.rate, limitedBy: held.clock.limitedBy } : null,
+        ownClockAfter: client.ownClock ? { id: client.ownClock.id, kind: client.ownClock.kind, rate: client.ownClock.rate, limitedBy: client.ownClock.limitedBy?.kind ?? null } : null,
+        offersAfter: clocks.at(-1)?.offers.map((x) => x.kind) ?? [],
+        islandTwelveSecondsOn: islandOf(later) ? { tick: islandOf(later)!.tick, behind: islandOf(later)!.behind, held: islandOf(later)!.held, flownSinceItWasRestoredMs: Math.round(flownSinceMs), sinceTheTakeoverWasStatedMs: Math.round(sinceTakeoverMs) } : null,
+        // (`inFlightAtTheCommand`: sent and not answered when the command was given. `silentOfThoseSentUpToTheTakeover`: the samples sent before the frames went on that were neither acknowledged nor told dropped twelve seconds later.)
+        inputs: { sentBefore, acknowledgedBefore: ackedBefore, inFlightAtTheCommand, sentAfter, acknowledged: client.ackedInputs, toldDropped: client.droppedInputs, late: client.lateInputs, silentOfThoseSentUpToTheTakeover: silent },
         seam: later.link,
         reconnects: client.connects - connectsBefore,
       };
@@ -165,6 +209,7 @@ describe('a worker isolate killed under the gateway: combined shape, host stack,
       console.log(`a worker isolate killed under the gateway: ${JSON.stringify(report.kill)}`);
     } finally {
       clearInterval(pump);
+      clearInterval(hand);
       clearInterval(watch);
       client.stop();
     }

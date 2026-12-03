@@ -392,17 +392,22 @@ const gameRole = {
     };
     const heapLimitMb = Number(ctx.env.ISOLATE_HEAP_MB ?? 1024);
     // A WORKER THAT ENDS WHILE THE UNIVERSE STANDS ON THIS THREAD IS REPLACED (15.4: "a worker dies, the directory
-    // survives"; server/shard/gone.ts for what of the universe's rule stands today): every batch the directory
-    // handed over is made durable, the store is read as at a restart, another worker restores the islands from
-    // it, and the sessions keep their sockets. What it took, and what a pilot waited, is on /ops.json.
-    let takeover: { at: number; wallAt: number; code: number; islands: string[]; sessions: number } | null = null;
+    // survives"; the universe's rule for a host that is gone, server/shard/host.ts `takeOver`): every batch the
+    // directory handed over is made durable, the store is read as at a restart when it holds them all, another
+    // worker restores the islands the universe holds for it, and the sessions keep their sockets. What it took,
+    // and what a pilot waited, is on /ops.json.
+    let takeover: { at: number; wallAt: number; code: number; islands: string[]; closed: string[]; pilots: string[]; sessions: number } | null = null;
     let lastTakeover: Record<string, unknown> | null = null;
-    const restoreUnderDirectory = async (): Promise<StoredUniverse> => {
-      await store.flushNow();
-      if (store.stats.paused) throw new Error('the batches the directory handed over could not be written before the islands are restored');
-      const stored = await store.read();
-      if (!stored) throw new Error('the store holds no universe to restore the islands from');
-      return stored;
+    const storeUnderDirectory = {
+      flush: async (): Promise<void> => {
+        await store.flushNow();
+        if (store.stats.paused) throw new Error('the batches the directory handed over could not be written before the islands are restored');
+      },
+      read: async (): Promise<StoredUniverse> => {
+        const stored = await store.read();
+        if (!stored) throw new Error('the store holds no universe to restore the islands from');
+        return stored;
+      },
     };
     const shard: ShardLike =
       settings.islandWorkers === 1
@@ -412,10 +417,10 @@ const gameRole = {
             onMessage: (m) => fromShard(m),
             onExit: shardExit,
             timed: (section, ms) => meter.add(section, ms),
-            restore: restoreUnderDirectory,
+            store: storeUnderDirectory,
             onTakeover: (what) => {
               takeover = { at: performance.now(), wallAt: Date.now(), ...what };
-              log.warn('worker-ended', { code: what.code, islands: what.islands, sessions: what.sessions });
+              log.warn('worker-ended', { code: what.code, islands: what.islands, closed: what.closed, pilots: what.pilots, sessions: what.sessions });
             },
           })
         : new ShardHost({ init: shardInit, flushMs: settings.linkFlushMs, heapLimitMb, onMessage: (m) => fromShard(m), onExit: shardExit, timed: (section, ms) => meter.add(section, ms) });
@@ -490,7 +495,7 @@ const gameRole = {
           // ANOTHER WORKER HAS THE ISLANDS OF THE ONE THAT ENDED: where each stands again, and how long its pilots waited.
           const t = takeover;
           takeover = null;
-          lastTakeover = { at: t ? new Date(t.wallAt).toISOString() : null, code: t?.code ?? null, outageMs: t ? performance.now() - t.at : null, restoreMs: m.restoreMs, sessions: t?.sessions ?? null, islands: m.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })), restoredInexact: m.restoredInexact };
+          lastTakeover = { at: t ? new Date(t.wallAt).toISOString() : null, code: t?.code ?? null, outageMs: t ? performance.now() - t.at : null, restoreMs: m.restoreMs, sessions: t?.sessions ?? null, held: t?.islands ?? null, closed: t?.closed ?? null, pilots: t?.pilots ?? null, islands: m.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash, behind: i.behind, held: i.held })), restoredInexact: m.restoredInexact };
           log.warn('worker-took-over', lastTakeover);
           return;
         }

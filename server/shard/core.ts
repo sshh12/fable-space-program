@@ -50,7 +50,7 @@ import { cloneVessel, type Vessel } from '@/sim/vessel';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { CODEC_VERSION } from '@/sim/vessel/codec';
 import type { MigrationRegistry } from '@/sim/vessel/migrations';
-import { restoreHost as restoreWholeHost, UniverseHost, type SeatInput } from '@/universe/host';
+import { restoreHost, UniverseHost, type SeatInput } from '@/universe/host';
 import { commandResultOf, controlsOfWire, islandNumber, IslandStream, shipFiguresOf, type SessionKey } from '@/universe/messages';
 import type { DirectoryPort, PortVessel } from '@/universe/port';
 import type { Effect, VehicleFacts } from '@/universe/records';
@@ -58,7 +58,6 @@ import type { SessionInput } from '../db/store';
 import type { FromShard, IslandLine, ShardMetrics, ToShard } from '../link/messages';
 import { decodeSweep, type DecodeSweepReport } from './decodeSweep';
 import { DirectoryCore, rulesOfSettings, type DirectoryDoor, type IslandPart } from './directory';
-import { restoreHost } from './gone';
 import { homeGround, ShardGround, type PadGround } from './ground';
 import { LaneExecutor } from './lanes';
 import { seedVessels } from './seed';
@@ -424,7 +423,7 @@ export class ShardCore {
     this.port = this.deps.directory ? this.deps.directory.port() : this.local!.u;
     if (stored) {
       await this.holdSeatedPads();
-      this.host = await restoreWholeHost({ universe: this.port, ...options }, stored);
+      this.host = await restoreHost({ universe: this.port, ...options }, stored);
       this.stream = this.streamOf(this.host);
       // (The islands as they were restored, before anything is said to them: what `ready` states, and what a
       // drain's `frozen` is compared with. The restart itself is an input: every pilot's socket is lost.)
@@ -448,12 +447,15 @@ export class ShardCore {
 
   /**
    * THE ISOLATE THAT HELD THE ISLANDS IS GONE AND THE DIRECTORY LIVES: THIS ONE TAKES THEM OVER (15.4; the
-   * universe's rule for a host that is gone, `./gone.ts`). The universe is not made: it stands, with its clocks,
-   * its seats and its sessions. This isolate's port to it is made, the ground is held, THE ISLANDS NAMED ARE
-   * RESTORED FROM WHAT THE STORE HOLDS, each at its last durable tick, and the sessions that stand are this
-   * core's to tell: none of them lost its socket, so nothing is said to the directory of them, and each is sent
-   * its island whole next (the stream that knew what it held is gone with the host). What the dead host had
-   * decided and not handed over is not here: at most a batch of flight is flown again.
+   * universe's rule for a host that is gone, src/universe/hostGone.ts). The universe is not made: it stands, with
+   * its clocks, its seats and its sessions, and holds the islands named, fenced, for this host. This isolate's
+   * port to it is made, the ground is held, THE ISLANDS NAMED AND NO OTHERS ARE RESTORED FROM WHAT THE STORE HOLDS
+   * (`restoreHost(.., { islands })`), each at its last durable tick, and the sessions that stand are this core's
+   * to tell: none of them lost its socket, so nothing is said to the directory of them, and each is sent its
+   * island whole next (the stream that knew what it held is gone with the host). THE HOST'S FIRST LOOK
+   * (`settle`) SAYS WHERE THE ISLANDS STAND (`holder.restored`): the directory follows each back and releases
+   * it, its pilots behind the clock they were on, on a clock of their own, with the rejoin offered; an island
+   * with nobody aboard is brought to its clock by the passes that follow. Nothing is run fast for anybody.
    */
   private async takeOver(m: Extract<ToShard, { t: 'takeover' }>): Promise<void> {
     if (!this.deps.directory) throw new Error('shard: a takeover was told to a core whose directory stands in its own isolate (it ended with it)');
@@ -673,7 +675,7 @@ export class ShardCore {
             if (!seqs) this.hostSeqs.set(s.accountId, (seqs = new Map()));
             seqs.set(r.seq, sample.seq);
             if (seqs.size > HOST_SEQS_KEPT) seqs.delete(seqs.keys().next().value!);
-            this.dir.inputRow({ at: u.writeSeq, accountId: s.accountId, session: s.token, seq: sample.seq });
+            this.dir.inputRow({ at: u.writeSeq, accountId: s.accountId, session: s.token, seq: sample.seq, tick: r.receipt.appliedTick, atOnce: r.fate === 'atOnce' });
             // (THE ROUTE, request server-persistence-5 A: `atOnce` = the island stood at the stamp or past it and applied the sample within the call; else it waits in the island's queue for its stamp.)
             this.gate.hold({ t: 'ack', session: s.n, seq: sample.seq, tick: r.receipt.appliedTick, atOnce: r.fate === 'atOnce' });
           } else this.refusedInput(s, sample.seq, r.acceptance.accepted ? r.receipt?.reason ?? 'not applied' : r.acceptance.reason);

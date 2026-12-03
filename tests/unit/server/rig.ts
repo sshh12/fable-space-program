@@ -22,6 +22,7 @@ import type { MigrationRegistry } from '@/sim/vessel/migrations';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { DEFAULT_CHECKPOINT_CADENCE, type CheckpointCadence, type StoredUniverse } from '@/core/contracts/universe';
 import { decodeFrame, encodeFrame, HandleTableIn } from '@/net';
+import type { HostGone } from '@/universe/hostGone';
 import { applyBatch, emptyStored } from '@/universe/stored';
 import type { SessionInput } from '../../../server/db/store';
 import type { FromShard, IslandLine, Seed, SeedAnswer, ToShard } from '../../../server/link/messages';
@@ -113,11 +114,13 @@ export interface Rig {
   /**
    * THE SPLIT SHAPE ONLY: THE WORKER THREAD IS ENDED UNDER ITS DIRECTORY (between two passes, or with a pass under
    * way), and another one takes its islands over from what the store holds, the directory, its clocks and its
-   * sessions standing (`DirectoryThread.workerGone`, `replaceWorker`, the `takeover` message). Resolves when the
-   * new worker's first pass is over, with what it was told to take. The rig's clock is not moved: an outage is
-   * the test's to state before or after.
+   * sessions standing (`DirectoryThread.workerGone`, `passAlone`, `replaceWorker`, `takeOver`). Resolves when the
+   * new worker's first pass is over, with what the universe answered when it was told its host was gone, how
+   * many sessions stood and how many passes the directory made alone. `outageS`: the rig's clock stands that
+   * much later when the new worker takes over (the directory's passes alone at the control rate meanwhile);
+   * without it the clock is not moved.
    */
-  kill(how?: { midPass?: boolean }): Promise<{ islands: string[]; sessions: { session: number; accountId: string; token: string }[]; frozen: 'drain' | 'recovering' | null }>;
+  kill(how?: { midPass?: boolean; outageS?: number }): Promise<{ gone: HostGone; sessions: number; alone: number }>;
 }
 
 export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {}): Promise<Rig> {
@@ -192,15 +195,31 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
       await now.worker.terminate();
       thread.fail(new Error('the isolate was ended'));
       if (dying) await dying.catch(() => undefined);
-      // THE DIRECTORY LIVES: the islands are named, what was said and made leaves (the store has it), and another
-      // isolate is told to take the islands over from the store, with the sessions that stand.
-      const gone = thread.workerGone();
+      // THE DIRECTORY LIVES (the order of server/shard/host.ts, `takeOver`): the universe is told, what was said and
+      // made leaves, another isolate is started; the sessions are told by the directory alone until the store
+      // holds every batch it was handed (this rig's store has a batch when it is said: its word is in the inbox)
+      // and once more for what waited for that; then the new isolate is told to take the islands over from the
+      // store, with the sessions that stand.
+      const { gone, sessions } = thread.workerGone();
       now = isolate();
       now.worker.on('error', (e) => thread.fail(e));
       thread.replaceWorker(now.port, now.alive);
-      thread.receive([{ t: 'takeover', stored: structuredClone(store), ...gone }]);
+      for (let n = 0; ; n++) {
+        thread.passAlone();
+        if (thread.storeHoldsAll()) break;
+        if (n > 30) throw new Error('rig: the store never held every batch of the directory while its worker was gone');
+      }
+      thread.passAlone();
+      if (how.outageS !== undefined) {
+        // (An outage: the rig's clock stands that much later, a pass alone at every control tick of it.)
+        for (const until = clock[0]! + how.outageS * 1000; clock[0]! < until; ) {
+          clock[0] = clock[0]! + 1000 / 30;
+          thread.passAlone();
+        }
+      }
+      thread.takeOver(structuredClone(store));
       await thread.pass();
-      return gone;
+      return { gone, sessions, alone: thread.count.passesAlone };
     };
   } else {
     core = new ShardCore({ defs, terrain: o.terrain ?? flatTerrain(defs), settings, now: () => clock[0]!, wall: () => RIG_WALL0 + clock[0]! + skew, ...(o.migrations ? { migrations: o.migrations } : {}), log, send });

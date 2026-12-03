@@ -7,6 +7,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
+import { TICKS_PER_SECOND } from '@/core/contracts/net';
+import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import type { StoredUniverse } from '@/core/contracts/universe';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
@@ -122,6 +124,10 @@ export interface ShardLike {
   terminate(): Promise<void>;
 }
 
+/** A pass without a worker is made at the control rate, ms; and how many of them may each hand the store a batch before the store is given up on as never whole. */
+const ALONE_PASS_MS = (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
+const ALONE_PASSES_TO_A_WHOLE_STORE = 30;
+
 export interface SplitShardHostOptions {
   init: Omit<IsolateInit, 'kind'>;
   /** The worker isolate's old-generation heap limit, MB. */
@@ -133,12 +139,13 @@ export interface SplitShardHostOptions {
   timed?: (section: 'seam.exchange' | 'seam.door', ms: number) => void;
   /**
    * A WORKER THAT ENDS WHILE THE DIRECTORY LIVES IS REPLACED (15.4: "a worker dies, the directory survives"), when
-   * this is given: what the store holds once every batch the directory handed over is durable (the caller's
-   * writer flushes, then reads). Absent: a worker that ends is said by `onExit`, and its process decides.
+   * this is given: the caller's writer, to make every batch it was handed durable (`flush`: the writer's word
+   * `durable` is sent to this host as ever) and to read what the store holds (`read`, as at a restart). Absent:
+   * a worker that ends is said by `onExit`, and its process decides.
    */
-  restore?: () => Promise<StoredUniverse>;
-  /** Told when a worker ended and another takes its islands over: the exit code, the islands named, the sessions that stand. */
-  onTakeover?: (what: { code: number; islands: string[]; sessions: number }) => void;
+  store?: { flush: () => Promise<void>; read: () => Promise<StoredUniverse> };
+  /** Told when a worker ended and another takes its islands over: the exit code, the islands the universe holds for the next host (and those it had closed since their last batch), the pilots aboard them, the sessions that stand. */
+  onTakeover?: (what: { code: number; islands: string[]; closed: string[]; pilots: string[]; sessions: number }) => void;
 }
 
 /**
@@ -204,7 +211,7 @@ export class SplitShardHost implements ShardLike {
       const thread = this.thread;
       // THE DIRECTORY LIVES: another worker takes the islands over, where the process gave this host the way to
       // read the store and the universe stands. Else the end of the worker is the process's to judge.
-      if (thread && thread.directory.made && this.opts.restore && !this.taking) {
+      if (thread && thread.directory.made && this.opts.store && !this.taking) {
         void this.takeOver(thread, code);
         return;
       }
@@ -260,24 +267,53 @@ export class SplitShardHost implements ShardLike {
   }
 
   /**
-   * A WORKER ENDED AND THE DIRECTORY LIVES (15.4; the universe's rule for a host that is gone, `./gone.ts`): the
-   * pass that was under way ends with it; the islands are named to the directory; what the dead worker's core had
-   * said and the batches that were made leave; the store is read when all of it is durable; ANOTHER WORKER is
-   * started and told to take the islands over with the sessions that stand; and the passes go on. The gateway's
-   * sockets are not touched: a pilot's island stands for as long as this takes.
+   * A WORKER ENDED AND THE DIRECTORY LIVES (15.4; the universe's rule for a host that is gone,
+   * src/universe/hostGone.ts; `DirectoryThread.workerGone`). In this order:
+   *   1. the pass that was under way ends with the worker; THE UNIVERSE IS TOLD (the islands fenced and held, their
+   *      pilots on a clock of their own that stands), what the dead worker's core had said and the batches that
+   *      were made leave, and ANOTHER WORKER IS STARTED at once (it loads its library and its ground meanwhile);
+   *   2. THE STORE IS READ WHEN IT HOLDS EVERY BATCH THE DIRECTORY HANDED IT (the writer is flushed and its word
+   *      taken in until the two numbers are one: a batch that is not durable yet holds rows of the dead host's
+   *      journals), and until then and until the new worker stands THE SESSIONS ARE TOLD BY THE DIRECTORY ALONE,
+   *      at the control rate (`passAlone`: a held pilot her clock, which stands);
+   *   3. the new worker is told to take the islands over with the sessions that stand, and the passes go on.
+   * The gateway's sockets are not touched. Nobody's island is run fast afterwards: a held island's pilots are
+   * behind the clock they were on, by the outage, and are offered the rejoin.
    */
   private async takeOver(thread: DirectoryThread, code: number): Promise<void> {
     this.taking = true;
     try {
+      const store = this.opts.store!;
       thread.fail(new Error(`the shard's isolate ended (exit code ${code})`));
       this.wake?.();
-      const gone = thread.workerGone();
-      this.opts.onTakeover?.({ code, islands: gone.islands, sessions: gone.sessions.length });
-      const stored = await this.opts.restore!();
-      if (this.thread !== thread) return;
+      const { gone, sessions } = thread.workerGone();
+      this.opts.onTakeover?.({ code, islands: gone.held.map((g) => g.islandId), closed: gone.closed, pilots: gone.held.flatMap((g) => g.pilots), sessions });
       const { worker, port } = this.isolate();
       thread.replaceWorker(port, () => this.worker === worker);
-      thread.receive([{ t: 'takeover', stored, ...gone }]);
+      for (let n = 0; ; n++) {
+        thread.passAlone();
+        await store.flush();
+        if (this.thread !== thread) return;
+        if (thread.storeHoldsAll()) break;
+        // (A pass alone hands the store a batch when something was decided; one that does so every time would never let the store be read.)
+        if (n >= ALONE_PASSES_TO_A_WHOLE_STORE) throw new Error(`the store did not hold every batch of the directory after ${n} passes without a worker: the islands of the worker that ended are not restored`);
+      }
+      // (What waited for that batch is told before the store is read: the held pilots' clock.)
+      thread.passAlone();
+      const stored = await store.read();
+      let stands = false;
+      void thread.ready.then(
+        () => (stands = true),
+        () => (stands = true),
+      );
+      while (!stands && this.thread === thread) {
+        await new Promise<void>((resolve) => setTimeout(resolve, ALONE_PASS_MS));
+        if (!stands && this.thread === thread) thread.passAlone();
+      }
+      if (this.thread !== thread) return;
+      // (A worker that ended before it stood: the takeover's own failure, said by `ready`.)
+      await thread.ready;
+      thread.takeOver(stored);
       this.takeovers++;
       this.taking = false;
       await this.loop(thread);

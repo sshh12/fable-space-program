@@ -24,9 +24,12 @@
  */
 import type { MessagePort } from 'node:worker_threads';
 import type { DefLibrary } from '@/core/contracts/defs';
+import type { ClientMessage, InputSample } from '@/core/contracts/net';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import type { DirectoryWrite, StoredUniverse, UniverseTimeSource } from '@/core/contracts/universe';
+import { decodeFrame, encodeFrame } from '@/net';
 import { createBodySystem } from '@/sim/bodies/bodySystem';
+import type { HostGone } from '@/universe/hostGone';
 import type { MigrationRegistry } from '@/sim/vessel/migrations';
 import { DirectoryEndpoint, MirrorPort, type Exchange, type HostAsk, type Reply } from '@/universe/mirror';
 import type { FromShard, ToShard } from '../link/messages';
@@ -67,6 +70,9 @@ type ToIsland = { t: 'pass'; id: number; messages: ToShard[]; begun: boolean };
  * (it arrives in the order it was written, before the end of its pass).
  */
 type FromIsland = { t: 'ready' } | { t: 'done'; id: number; wait: number; idle: boolean; resting: boolean; running: boolean; flush: boolean; notes: DoorNote[]; late: DoorNote[] } | { t: 'wake' } | { t: 'log'; event: string; fields: Record<string, unknown> | null } | { t: 'fatal'; error: string };
+
+/** How many lever samples one `input` message of a replayed frame holds at most (what a client's own resend holds: src/net/session/inputs.ts). */
+const REPLAY_SAMPLES = 64;
 
 /** The checkpoints an exchange carries are handed over, not copied (`./seam.ts`: their sender holds them nowhere else). */
 function checkpointsOf(exchange: Exchange): ArrayBuffer[] {
@@ -130,9 +136,17 @@ export class DirectoryThread {
    * What this thread answered: exchanges of the mirror (`told`: those by which the worker's stream handed on an
    * effect the directory decided for a session, one each: `MirrorPort.told`), calls of the door, and the passes it drove.
    */
-  readonly count = { exchanges: 0, told: 0, doorCalls: 0, passes: 0, lostWithAWorker: 0 };
+  readonly count = { exchanges: 0, told: 0, doorCalls: 0, passes: 0, lostWithAWorker: 0, replayed: 0, passesAlone: 0 };
   /** What was handed to the pass that is under way (`workerGone` says what becomes of it when the worker ends in that pass). */
   private handed: ToShard[] = [];
+  /**
+   * A WORKER IS GONE AND ITS ISLANDS WAIT FOR THE NEXT (from `workerGone` to `takeOver`): what the next worker is
+   * told to restore, whether the universe stood frozen, and what of the dying pass is handed to it first. The
+   * sessions are told by this thread alone meanwhile (`passAlone`).
+   */
+  private waitingForAHost: { islands: string[]; frozen: 'drain' | 'recovering' | null; again: ToShard[] } | null = null;
+  /** The last batch that holds rows of the dead host's journals, when the host was found gone inside a flush (its part of that batch was never handed over: the batch was made without it). */
+  private lostAfter: number | null = null;
 
   constructor(private readonly o: DirectoryThreadOptions) {
     const time = new SharedTime(o.memory.time);
@@ -145,6 +159,7 @@ export class DirectoryThread {
       log: o.log,
       timeTold: (upMs, wallMs) => time.set(upMs, wallMs),
       durableTold: (seq) => void (o.memory.durable[0] = seq),
+      outlivesHost: true,
     });
     this.alive = o.alive;
     this.ready = this.awaited();
@@ -229,6 +244,8 @@ export class DirectoryThread {
         return this.duplex.call({ t: 'ask', q } satisfies DownCall, undefined, this.o.askDeadlineMs ?? 2000);
       } catch (e) {
         if (!(e instanceof PeerGone)) throw e;
+        // (The batch being made is made without this host's part: the last that holds rows of its journals is the one before.)
+        this.lostAfter ??= this.directory.u.batchState.batchSeq;
         this.fail(e);
         return nothing;
       }
@@ -262,38 +279,99 @@ export class DirectoryThread {
   }
 
   /**
-   * THE WORKER IS GONE AND THE DIRECTORY LIVES (after `fail`): its islands are named to the directory, what its
-   * core had said and the batches that were made leave now, and what the isolate that takes the islands over
-   * is told is returned (`DirectoryCore.hostGone`). Nothing is asked of the dead worker.
+   * THE WORKER IS GONE AND THE DIRECTORY LIVES (after `fail`; 15.4; the universe's rule, src/universe/hostGone.ts).
+   * THE UNIVERSE IS TOLD, ONCE, THROUGH THE DEAD ISOLATE'S ENDPOINT (`DirectoryEndpoint.hostGone`: the islands its
+   * host held are FENCED, a new epoch, and HELD for the host that restores them; their pilots are on a clock of
+   * their own that stands; what the dead host wrote since its last batch is in no batch), the directory's half
+   * tells the sessions from here by itself (`DirectoryCore.hostGone`, `passAlone`), what the dead core had said
+   * and the batches that were made leave now, and nothing is asked of the dead worker again. Returns what the
+   * universe answered and how many sessions stand.
+   *
+   * WHAT WAS HANDED TO THE PASS THE WORKER ENDED IN. How far it was carried out nobody knows, so what may be said
+   * twice goes to the next worker again, ahead of what arrived since: a question (its answer is a reading), a
+   * socket that was lost (the directory's half forgets a session once), a freeze and its thaw, an `open` whose
+   * session the directory does not hold yet (its `opened` was not said). AND EVERY LEVER SAMPLE OF
+   * A CLIENT'S FRAME THAT NOBODY ANSWERED AND THAT IS NOT IN THE ISLAND THAT COMES BACK IS FLOWN AGAIN
+   * (`DirectoryCore.replays`): the frame is this thread's own copy of what the gateway's input buffer holds, its
+   * samples go to the next worker in a frame of their own, first, and the host that restored the island takes
+   * each at its stamp or refuses it, so that its client is told `ack` or `drop`: AN UNACKNOWLEDGED SAMPLE IS
+   * EITHER APPLIED OR TOLD DROPPED. The rest is lost with the worker and counted (`lostWithAWorker`): whatever
+   * else a client's frame held (a spawn, an attach, a command, a time request: its answer never comes), a seed,
+   * a migration, a replica that was let go (every island is sent whole next anyway).
    */
-  workerGone(): ReturnType<DirectoryCore['hostGone']> {
+  workerGone(): { gone: HostGone; sessions: number } {
     if (!this.gone) throw new Error('split: the worker is named gone while it is taken to live');
-    const told = this.directory.hostGone();
+    const endpoint = this.endpoint;
+    if (!endpoint) throw new Error('split: a worker is named gone before the universe was made: there is no island to restore');
+    const lostAfter = this.lostAfter ?? this.directory.u.batchState.batchSeq;
+    this.lostAfter = null;
+    const gone = endpoint.hostGone();
+    this.endpoint = null;
+    // (The writer's word that was handed to the dying pass is taken here: it is true whether or not the dead core had carried it out.)
+    const handed = this.handed.splice(0);
+    for (const m of handed) if (m.t === 'durable') this.directory.durable(m.seq);
+    const told = this.directory.hostGone(gone, lostAfter);
     for (const batch of this.outgoing.splice(0)) this.o.send(batch);
-    // WHAT WAS HANDED TO THE PASS THE WORKER ENDED IN. How far it was carried out nobody knows, so only what may be
-    // said twice goes to the next worker, ahead of what arrived since: the writer's word, a question (its answer is
-    // a reading), a socket that was lost (the directory's half forgets a session once), a freeze and its thaw, and
-    // an `open` whose session the directory does not hold yet (its `opened` was not said). THE REST IS LOST WITH
-    // THE WORKER AND COUNTED: a client's frame (its samples are neither acknowledged nor told dropped: an input
-    // that was not acknowledged is lost, as after a restart, and nothing replays it from the gateway), a seed, a
-    // migration, a replica that was let go (every island is sent whole next anyway).
     const again: ToShard[] = [];
-    for (const m of this.handed.splice(0)) {
-      if (m.t === 'durable' || m.t === 'ask' || m.t === 'lost' || m.t === 'freeze' || m.t === 'thaw' || (m.t === 'open' && !this.directory.hasSeat(m.session))) again.push(m);
-      else if (m.t !== 'start' && m.t !== 'takeover') this.count.lostWithAWorker++;
+    for (const m of handed) {
+      if (m.t === 'durable') continue;
+      if (m.t === 'ask' || m.t === 'lost' || m.t === 'freeze' || m.t === 'thaw' || (m.t === 'open' && !this.directory.hasSeat(m.session))) again.push(m);
+      else if (m.t === 'client') {
+        const samples: InputSample[] = [];
+        for (const c of decodeFrame(m.frame, { source: 'client' }).messages as ClientMessage[]) {
+          if (c.type !== 'input') this.count.lostWithAWorker++;
+          else for (const s of c.samples) if (this.directory.replays(m.session, s.seq)) samples.push(s);
+        }
+        for (let i = 0; i < samples.length; i += REPLAY_SAMPLES) again.push({ t: 'client', session: m.session, frame: encodeFrame([{ type: 'input', samples: samples.slice(i, i + REPLAY_SAMPLES) }]) });
+        this.count.replayed += samples.length;
+      } else if (m.t !== 'start' && m.t !== 'takeover') this.count.lostWithAWorker++;
     }
-    this.inbox.unshift(...again);
-    return told;
+    this.waitingForAHost = { islands: told.islands, frozen: told.frozen, again };
+    return { gone, sessions: this.directory.standing().length };
+  }
+
+  /**
+   * A PASS WITH NO WORKER (between `workerGone` and `takeOver`): the writer's word is taken wherever it waits
+   * among what arrived (everything else waits for the next worker, in order), and every session is told what the
+   * directory decided for it (`DirectoryCore.passAlone`): a pilot of a held island her clock, which stands.
+   */
+  passAlone(): void {
+    if (!this.waitingForAHost) throw new Error('split: a pass without a worker is made only while a dead worker\'s islands wait for the next');
+    this.count.passesAlone++;
+    this.takeDurable();
+    this.directory.passAlone();
+    for (const batch of this.outgoing.splice(0)) this.o.send(batch);
+  }
+
+  /**
+   * WHETHER THE STORE HOLDS EVERY BATCH THE DIRECTORY HANDED IT (with the writer's word taken in first): the store
+   * is read for the islands' restore only then (a batch that is not durable yet holds rows of the dead host's
+   * journals: restored from an older state, the next host would write rows whose numbers the store then holds twice).
+   */
+  storeHoldsAll(): boolean {
+    this.takeDurable();
+    return this.directory.storeHoldsAll;
+  }
+
+  private takeDurable(): void {
+    for (let i = 0; i < this.inbox.length; ) {
+      const m = this.inbox[i]!;
+      if (m.t !== 'durable') i++;
+      else {
+        this.directory.durable(m.seq);
+        this.inbox.splice(i, 1);
+      }
+    }
   }
 
   /**
    * ANOTHER WORKER STANDS IN THE DEAD ONE'S PLACE: this thread's end of a new exchange on the port to it (the
-   * same shared memory: the times, the durable number, the endpoint's news), the same endpoint of the universe
-   * (the new host's mirror says `hello` and is sent every record), and the passes go on with what is received
-   * from here (`takeover` first).
+   * same shared memory: the times, the durable number, the count of marks) and A NEW ENDPOINT OF THE UNIVERSE for
+   * its host's mirror (the dead isolate's endpoint is gone with it: what a second copy of that host still says
+   * there is refused). It is told nothing yet: `takeOver` hands it the islands.
    */
   replaceWorker(port: MessagePort, alive: () => boolean): void {
-    if (!this.gone) throw new Error('split: a worker is replaced that was not named gone');
+    if (!this.gone || !this.waitingForAHost) throw new Error('split: a worker is replaced that was not named gone');
     this.alive = alive;
     this.gone = null;
     this.waiting = null;
@@ -302,6 +380,24 @@ export class DirectoryThread {
     this.runningNow = false;
     this.ready = this.awaited();
     this.duplex = this.exchangeOn(port);
+    this.listen();
+  }
+
+  /**
+   * THE NEXT WORKER IS TOLD TO TAKE THE ISLANDS OVER FROM WHAT THE STORE HOLDS (`stored`: read when the store held
+   * every batch the directory had handed it, `storeHoldsAll`): the islands the universe holds for it and the
+   * ones it had closed since their last batch, the sessions that stand, and whether the universe stood frozen;
+   * then what of the dying pass goes to it again, then what arrived since. What the directory's half holds for
+   * the sessions is placed before everything the new host's stream says (`DirectoryCore.hostRestored`). The
+   * passes go on from here.
+   */
+  takeOver(stored: StoredUniverse): void {
+    const w = this.waitingForAHost;
+    if (!w || this.gone) throw new Error('split: the islands are handed to a worker that does not stand in a dead one\'s place');
+    this.waitingForAHost = null;
+    this.directory.hostRestored(stored.seq);
+    this.inbox.unshift({ t: 'takeover', stored, islands: w.islands, sessions: this.directory.standing(), frozen: w.frozen }, ...w.again);
+    this.wake?.();
   }
 
   /** Something arrived: it is carried out by the next pass. */
@@ -340,6 +436,7 @@ export class DirectoryThread {
   async pass(): Promise<number> {
     await this.ready;
     if (this.gone) throw this.gone;
+    if (this.waitingForAHost) throw new Error('split: a pass was asked of a worker that has not been handed the dead one\'s islands (`takeOver`)');
     if (this.waiting) throw new Error('split: a pass was asked while one is under way');
     const id = ++this.nextId;
     this.count.passes++;

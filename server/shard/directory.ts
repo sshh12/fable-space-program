@@ -30,8 +30,8 @@ import type { SpawnAnswer } from '@/universe/pads';
 import type { Effect, VehicleFacts } from '@/universe/records';
 import { restoreUniverse, Universe } from '@/universe/universe';
 import type { SessionInput, StoreBatch } from '../db/store';
+import type { HostGone } from '@/universe/hostGone';
 import type { CensusAnswer, FromShard, LiveAnswer, LobbyFacts, StatusAnswer } from '../link/messages';
-import { hostGone } from './gone';
 
 /** What of a shard's settings the directory's half reads. */
 export interface DirectorySettings {
@@ -116,12 +116,14 @@ class BatchStorage implements UniverseStorage {
   }
 }
 
-/** An input an island took: the batch its journal row is in (`at`) and the client's own number of it. */
+/** An input an island took: the batch its journal row is in (`at`), the client's own number of it, and what its acknowledgement says (the tick it is applied at; whether the island applied it at once). */
 export interface InputRow {
   at: number;
   accountId: string;
   session: string;
   seq: number;
+  tick: number;
+  atOnce: boolean;
 }
 
 /**
@@ -232,6 +234,12 @@ export interface DirectoryDeps {
   /** Up-time and the wall clock whenever a pass reads them anew, and the store's durable number when it moves: for an isolate that reads them off shared memory. */
   timeTold?: (upMs: number, wallMs: number) => void;
   durableTold?: (seq: number) => void;
+  /**
+   * THE DIRECTORY OUTLIVES THE HOST OF ITS ISLANDS (it stands on another thread than they do): it then keeps every
+   * input an island took until its client was answered (`hostGone`: no sample is left unanswered when the host
+   * dies with the answer). Absent or false: the directory ends with its host, and keeps none.
+   */
+  outlivesHost?: boolean;
 }
 
 /** What the directory's half keeps of a session. */
@@ -295,6 +303,21 @@ export class DirectoryCore implements DirectoryDoor {
   private readonly censusKept = new Map<string, { atUp: number; snapshot: CensusDocument | null; deltas: Map<number, CensusDocument>; unknown: Set<number> }>();
   private censusBuiltInPass = false;
   private readonly censusCounts = { snapshots: 0, deltas: 0, fromKept: 0, waited: 0 };
+  /**
+   * WHERE THE DIRECTORY OUTLIVES ITS ISLANDS' HOST (`DirectoryDeps.outlivesHost`): every input an island took whose
+   * client has been told neither `ack` nor `drop` yet, by session and the client's number (`unanswered`); the
+   * numbers told dropped in the pass under way (`droppedInPass`); and, once the host is gone, the
+   * acknowledgements of the inputs it took whose journal rows the store holds, each waiting for its batch to be
+   * durable (`ownedAcks`), with every number that is answered or will be (`settled`: what is not replayed).
+   */
+  private readonly unanswered = new Map<number, Map<number, { at: number; tick: number; atOnce: boolean }>>();
+  private readonly droppedInPass = new Map<number, Set<number>>();
+  private ownedAcks: { at: number; session: number; seq: number; tick: number; atOnce: boolean }[] = [];
+  private readonly settled = new Map<number, Set<number>>();
+  /** No host stands behind the islands (from `hostGone` to `hostRestored`): the sessions are told what the directory decided, and nothing of an island. */
+  private hostless = false;
+  /** How many acknowledgements the directory said for a host that was gone. */
+  readonly counts = { acksForAGoneHost: 0, passesAlone: 0 };
 
   constructor(private readonly deps: DirectoryDeps) {
     this.time = new PassTime(deps.now, deps.wall, deps.timeTold ?? null);
@@ -318,10 +341,24 @@ export class DirectoryCore implements DirectoryDoor {
 
   say(m: FromShard): void {
     this.outbox.push(m);
+    if (!this.deps.outlivesHost) return;
+    if (m.t === 'ack') this.unanswered.get(m.session)?.delete(m.seq);
+    else if (m.t === 'drop') {
+      this.unanswered.get(m.session)?.delete(m.seq);
+      let dropped = this.droppedInPass.get(m.session);
+      if (!dropped) this.droppedInPass.set(m.session, (dropped = new Set()));
+      dropped.add(m.seq);
+    }
   }
 
   inputRow(row: InputRow): void {
     this.inputRows.push(row);
+    if (!this.deps.outlivesHost) return;
+    const seat = this.byAccount.get(row.accountId);
+    if (!seat || seat.token !== row.session) return;
+    let rows = this.unanswered.get(seat.n);
+    if (!rows) this.unanswered.set(seat.n, (rows = new Map()));
+    rows.set(row.seq, { at: row.at, tick: row.tick, atOnce: row.atOnce });
   }
 
   shipsDue(session: number): void {
@@ -360,23 +397,126 @@ export class DirectoryCore implements DirectoryDoor {
   }
 
   /**
-   * THE HOST OF THE DIRECTORY'S ISLANDS IS GONE AND THE DIRECTORY LIVES (15.4; the universe's rule, `./gone.ts`):
-   * called where the directory stands when the isolate has ended, before another takes the islands over.
-   * Returns what that isolate is told: the islands, and the sessions that stand (no socket was lost).
-   *   - the islands are named to the directory (`hostGone`);
+   * THE HOST OF THE DIRECTORY'S ISLANDS IS GONE AND THE DIRECTORY LIVES (15.4; the universe's rule,
+   * src/universe/hostGone.ts): called where the directory stands when the isolate has ended and the universe was
+   * told (`gone`: what `DirectoryEndpoint.hostGone` answered: the islands fenced and held, their pilots on a
+   * clock of their own that stands), before another isolate restores them. Returns what that isolate is told to
+   * restore, and whether the universe stood frozen.
+   *   - THE PILOTS OF THE HELD ISLANDS ARE TOLD THEIR CLOCK, which stands with its held text
+   *     (`DirectoryDocuments.hostGone`: a decision of the directory, it leaves when its batch is durable), and
+   *     from here the sessions are told by the directory alone (`passAlone`);
    *   - what the dead isolate's core had said and the batches the directory had made before it ended LEAVE NOW:
    *     they are true of the directory as it stands, and the store is read after them;
-   *   - the numbers of the inputs whose journal rows the dead host had not handed over leave with no batch
-   *     (their rows are in none: an input that was not acknowledged is lost, as after a restart);
-   *   - the stream of the next host begins its sequence anew, so what the documents and the join kept in the
-   *     dead host's sequence is dropped with it (request universe-directory-31, item 3).
+   *   - THE INPUTS THE DEAD HOST TOOK AND ANSWERED NOBODY FOR (`lostAfter`: the last batch that holds rows of its
+   *     journals): one whose journal row is in a batch IS IN THE ISLAND THAT COMES BACK, and its acknowledgement
+   *     is the directory's to say when that batch is durable (`ownedAcks`: written, then told, as the dead core's
+   *     gate held it); one whose row is in no batch is not, and is flown again from the frame that carried it
+   *     (`replays`) or told dropped by the host that then refuses it. The numbers of the rows that are in no
+   *     batch leave with none.
    */
-  hostGone(): { islands: string[]; sessions: { session: number; accountId: string; token: string }[]; frozen: 'drain' | 'recovering' | null } {
-    const islands = hostGone(this.u, [...this.u.islands.keys()]);
+  hostGone(gone: HostGone, lostAfter: number): { islands: string[]; frozen: 'drain' | 'recovering' | null } {
+    this.docs!.hostGone(gone);
+    this.hostless = true;
+    this.settled.clear();
+    const settle = (session: number, seq: number): void => {
+      let seqs = this.settled.get(session);
+      if (!seqs) this.settled.set(session, (seqs = new Set()));
+      seqs.add(seq);
+    };
+    for (const [session, rows] of this.unanswered) {
+      for (const [seq, r] of rows) {
+        if (r.at > lostAfter) continue;
+        this.ownedAcks.push({ at: r.at, session, seq, tick: r.tick, atOnce: r.atOnce });
+        settle(session, seq);
+      }
+    }
+    this.ownedAcks.sort((a, b) => a.at - b.at || a.session - b.session || a.seq - b.seq);
+    for (const [session, seqs] of this.droppedInPass) for (const seq of seqs) settle(session, seq);
+    this.unanswered.clear();
+    this.inputRows = this.inputRows.filter((r) => r.at <= lostAfter);
     this.flushOut(false);
     this.inputRows = [];
-    this.streamRenewed();
-    return { islands, sessions: [...this.seats.values()].map((s) => ({ session: s.n, accountId: s.accountId, token: s.token })), frozen: this.frozenAs };
+    return { islands: [...gone.held.map((g) => g.islandId), ...gone.closed], frozen: this.frozenAs };
+  }
+
+  /** Whether a sample a dead host was handed is flown again: not one that was told dropped in the pass it died in, nor one that is in the island that comes back (`hostGone`). */
+  replays(session: number, seq: number): boolean {
+    return this.settled.get(session)?.has(seq) !== true;
+  }
+
+  /** The acknowledgements of a dead host's inputs whose batch is durable are said (`hostGone`). */
+  private sayOwnedAcks(): void {
+    const durable = this.storage.durableSeq;
+    let n = 0;
+    while (n < this.ownedAcks.length && this.ownedAcks[n]!.at <= durable) n++;
+    for (const a of this.ownedAcks.splice(0, n)) {
+      // (A session that is gone since is told nothing.)
+      if (!this.seats.has(a.session)) continue;
+      this.counts.acksForAGoneHost++;
+      this.outbox.push({ t: 'ack', session: a.session, seq: a.seq, tick: a.tick, atOnce: a.atOnce });
+    }
+  }
+
+  /**
+   * A PASS WITH NO HOST (from `hostGone` to `hostRestored`; `HostMessages.take` of a stream that is hostless):
+   * every session is handed what the directory decided for it and may be told (a held pilot's clock, which
+   * stands, when its batch is durable), and nothing of an island: no frame, no near tier, no feed. The pilot's
+   * clock as the gateway's session measures stamps on it is said when she was told another.
+   */
+  passAlone(): void {
+    if (!this.hostless) throw new Error('shard: a pass without a host was asked of a directory whose islands have one');
+    this.beginPass();
+    this.counts.passesAlone++;
+    this.sayOwnedAcks();
+    const u = this.u;
+    for (const s of this.seats.values()) {
+      const decided = this.docs!.take(s.accountId);
+      let own: ClockState | null = null;
+      let live: ClockState | null = null;
+      for (const m of this.joined.join(s.accountId, { pass: decided.pass, at: 0, entries: [] }, decided)) {
+        if (m.type === 'inputAck') continue;
+        if (m.type === 'clock') {
+          s.clocksSent[m.role] = JSON.stringify(m.clock);
+          if (m.role === 'own') own = m.clock;
+          else live = m.clock;
+        }
+        if (m.type === 'seatResult') s.shipsDue = true;
+        s.out.push(m);
+      }
+      const told = u.pilots.get(s.accountId)?.clockId ? own : live;
+      if (told) {
+        const text = JSON.stringify(told);
+        if (text !== s.clock) {
+          s.clock = text;
+          this.say({ t: 'clock', session: s.n, clock: told });
+        }
+      }
+      this.frame(s);
+    }
+    this.flushOut(false);
+  }
+
+  /**
+   * ANOTHER HOST HAS THE ISLANDS (it restored them from the store's state `storedSeq`): its stream numbers what it
+   * says from zero, and what the documents and the join hold for the sessions is placed before all of it
+   * (`DirectoryDocuments.restarted`, `TakeJoin.restarted`: what a session was told of a batch after `storedSeq` is
+   * of a flight that is flown again).
+   */
+  hostRestored(storedSeq: number): void {
+    this.docs!.restarted();
+    this.joined.restarted(storedSeq);
+    this.hostless = false;
+    this.settled.clear();
+  }
+
+  /** THE STORE HOLDS EVERY BATCH THE DIRECTORY HANDED IT (the universe's condition for reading it after a host is gone: a batch that is not durable yet holds rows of the dead host's journals). */
+  get storeHoldsAll(): boolean {
+    return this.storage.durableSeq === this.u.batchState.batchSeq;
+  }
+
+  /** The sessions that stand. */
+  standing(): { session: number; accountId: string; token: string }[] {
+    return [...this.seats.values()].map((s) => ({ session: s.n, accountId: s.accountId, token: s.token }));
   }
 
   /** Whether the directory's half holds the session (its `opened` was said). */
@@ -393,6 +533,7 @@ export class DirectoryCore implements DirectoryDoor {
   beginPass(): void {
     this.time.sync();
     this.censusBuiltInPass = false;
+    if (this.droppedInPass.size > 0) this.droppedInPass.clear();
   }
 
   stopTime(reason: 'drain' | 'recovering'): void {
@@ -419,7 +560,10 @@ export class DirectoryCore implements DirectoryDoor {
   opened(session: number, accountId: string, token: string, resume: boolean): void {
     const u = this.u;
     const old = this.byAccount.get(accountId);
-    if (old) this.seats.delete(old.n);
+    if (old) {
+      this.seats.delete(old.n);
+      this.unanswered.delete(old.n);
+    }
     const pilot = u.pilots.get(accountId)!;
     const s: Seat = { n: session, accountId, token, out: [], clock: '', clocksSent: { own: '', live: '' }, sites: [], relevantDistance: this.rules.limits.relevantDistance, fullRelevant: true, shipsDue: true, shipsAt: 0 };
     this.seats.set(s.n, s);
@@ -441,6 +585,7 @@ export class DirectoryCore implements DirectoryDoor {
     const s = this.seats.get(session);
     if (!s) return;
     this.seats.delete(session);
+    this.unanswered.delete(session);
     if (this.byAccount.get(s.accountId) === s) this.byAccount.delete(s.accountId);
     if (over) return;
     // Declared at once (U16; D84, D89): the latches and the grace begin, a waiting launch request is passed over.
@@ -545,6 +690,8 @@ export class DirectoryCore implements DirectoryDoor {
       }
       if (n > 0) this.inputsSent.splice(0, n);
     }
+    // (What a host that is gone took and never answered for, once its batch is durable: `hostGone`.)
+    if (this.ownedAcks.length > 0) this.sayOwnedAcks();
     const batches = this.storage.out.splice(0);
     let marked = false;
     for (const [k, batch] of batches.entries()) {
