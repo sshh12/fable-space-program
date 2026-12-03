@@ -93,10 +93,16 @@ if (flag('--remove')) {
   process.exit(0);
 }
 
+/** The list of known failures (tools/bodies/gate-expected.json: groups by file), one entry a test. */
+function readExpected() {
+  if (!fs.existsSync(EXPECTED_FILE)) return [];
+  return JSON.parse(fs.readFileSync(EXPECTED_FILE, 'utf8')).groups.flatMap((g) => g.tests.map((test) => ({ file: g.file, test, owner: g.owner, why: g.why })));
+}
+
 if (flag('--report')) {
   // The last run's failures against the list as it is now: no test is run, no stamp is written.
   const last = JSON.parse(fs.readFileSync(path.join(GATE_DIR, 'last', 'gate.json'), 'utf8'));
-  const expected = fs.existsSync(EXPECTED_FILE) ? JSON.parse(fs.readFileSync(EXPECTED_FILE, 'utf8')).failures : [];
+  const expected = readExpected();
   const k = (f) => `${f.file} > ${f.test}`;
   const want = new Set(expected.map(k));
   const got = new Set(last.failures.map(k));
@@ -197,7 +203,7 @@ try {
   }).sort((a, b) => (a.file < b.file ? -1 : 1));
 
   // 5. the table, and the failures against the list
-  const expected = fs.existsSync(EXPECTED_FILE) ? JSON.parse(fs.readFileSync(EXPECTED_FILE, 'utf8')).failures : [];
+  const expected = readExpected();
   const key = (file, test) => `${file} > ${test}`;
   const expectedKeys = new Map(expected.map((e) => [key(e.file, e.test), e]));
   const failures = files.flatMap((f) => f.failed.map((test) => ({ file: f.file, test })));
