@@ -23,7 +23,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { loadLibraryOver } from '../../../tools/sim/realWorld';
-import { MAX_DEPOT_FLIGHTS, REACH_VEHICLE, reachability, reachabilityMarkdown, TRANSFER_FLIGHTS, type Reachability, type ReachabilityRow } from '../../../tools/sim/reachability';
+import { analyzeVehicle } from '@/sim/vessel/analyze';
+import { fleetProfiles, MAX_DEPOT_FLIGHTS, REACH_VEHICLE, reachability, reachabilityMarkdown, TRANSFER_FLIGHTS, type Reachability, type ReachabilityRow } from '../../../tools/sim/reachability';
 
 /**
  * fleet-data's table as it stands (its hand-off, REACH ROUND 3, 2026-12-01): depot flights, of them drop tanks,
@@ -105,6 +106,28 @@ describe('the reachability table on the library the activation makes live', () =
     // the bodies the transfer pilot has flown are marked as flown, and none of them needs a drop tank
     for (const id of TRANSFER_FLIGHTS) expect(row(id).proof, id).toBe('flight');
     expect(table.rows.filter((r) => r.proof === 'flight').map((r) => r.bodyId).sort()).toEqual([...TRANSFER_FLIGHTS].sort());
+  });
+
+  it('the vehicle column over the whole fleet: the cheapest profile of every body lifts no more than the table\'s row, and a vehicle that reaches a body alone has the margin its analysis and the cost function give', () => {
+    const profiles = fleetProfiles(defs, table);
+    expect(profiles.map((p) => p.bodyId)).toEqual(table.rows.map((r) => r.bodyId));
+    for (const p of profiles) {
+      expect(p.cheapest.margin, p.bodyId).toBeGreaterThan(0);
+      expect(p.cheapest.liftOffMass, p.bodyId).toBeLessThanOrEqual(p.table.liftOffMass);
+      expect(p.table.launches, p.bodyId).toBe(1 + row(p.bodyId).depotFlights);
+      for (const d of p.direct) {
+        const a = analyzeVehicle(defs, defs.vehicles[d.vehicle]!);
+        expect(d.liftOffMass, `${p.bodyId} by ${d.vehicle}`).toBe(a.massWet);
+        expect(d.margin, `${p.bodyId} by ${d.vehicle}`).toBeCloseTo(a.deltaVInOrbit! - d.required, 9);
+        expect(d.margin, `${p.bodyId} by ${d.vehicle}`).toBeGreaterThan(0);
+      }
+      // lightest first; the cheapest is the lightest direct profile where that is lighter than the table's row
+      expect(p.direct.map((d) => d.liftOffMass)).toEqual([...p.direct.map((d) => d.liftOffMass)].sort((x, y) => x - y));
+      if (p.cheapest.basis === 'direct') expect(p.cheapest.vehicle, p.bodyId).toBe(p.direct[0]!.vehicle);
+    }
+    // the Moon is reached by vehicles lighter than the deep-space ship; the bodies that need drop tanks by none alone
+    expect(profiles.find((p) => p.bodyId === 'moon')!.cheapest.basis).toBe('direct');
+    for (const id of BY_CALCULATION) expect(profiles.find((p) => p.bodyId === id)!.direct, id).toEqual([]);
   });
 
   it("is fleet-data's table as it stands: the rows its hand-off states, to the metre per second", () => {

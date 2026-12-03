@@ -26,6 +26,7 @@
  */
 import type { DefLibrary } from '@/core/contracts/defs';
 import { deltaVToOrbit, launchBodyOf } from '@/sim/nav/reach';
+import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { ARRIVAL_CONFIRMED_BY_FLIGHT, FLOWN, reachTable, type ReachRow } from '../../tests/unit/fleet/reachTable';
 import { loadLibrary, loadLibraryOver } from './realWorld';
 
@@ -97,6 +98,74 @@ export function reachability(defs: DefLibrary): Reachability {
   return { root: defs.rootBodyId, bodies: Object.keys(defs.bodies).length, launchBody, rows, blockers };
 }
 
+/** One vehicle of the fleet against one body, flown by itself from low orbit with what its ascent left (no depot). */
+export interface DirectProfile {
+  vehicle: string;
+  /** Lift-off mass, kg. */
+  liftOffMass: number;
+  /** Delta-v left in low orbit and what the orbit about the body takes (`analyzeVehicle`'s ladder), m/s. */
+  required: number;
+  margin: number;
+}
+
+/** The cheapest profile of the WHOLE fleet for a body: the least mass lifted off the pad, over every launch of the profile. */
+export interface FleetProfile {
+  bodyId: string;
+  /** Every vehicle of the library that reaches an orbit about the body by itself, the lightest first. */
+  direct: DirectProfile[];
+  /** The table's row (the deep-space ship with its depot flights) as launches and mass lifted. */
+  table: { vehicle: string; depotFlights: number; launches: number; liftOffMass: number; margin: number };
+  /** The lighter of the lightest direct profile and the table's row. */
+  cheapest: { vehicle: string; depotFlights: number; launches: number; liftOffMass: number; margin: number; basis: 'direct' | 'table' };
+}
+
+/**
+ * THE VEHICLE COLUMN OVER THE WHOLE FLEET. The table above is of one ship. Here every vehicle of the library is
+ * asked what it reaches BY ITSELF: the delta-v `analyzeVehicle` says it has left in low orbit after its own
+ * ascent (`deltaVInOrbit`: every stage it still carries, burnt in order) against `deltaVToOrbit(defs, body).total`
+ * (the default profile from the 200 km parking orbit with the function's own allowances and aerobraking, not the
+ * table's integrated and flown losses), and a body's cheapest profile is the one that lifts the least mass off the pad:
+ * the lightest vehicle that reaches it alone, or the table's row counted as the ship's launch plus one launch of
+ * the depot vehicle for every depot flight. A direct profile is a CALCULATION (no flight of that vehicle to that
+ * body is claimed); the table's row keeps its own proof.
+ */
+export function fleetProfiles(defs: DefLibrary, table: Reachability): FleetProfile[] {
+  const analyses = Object.values(defs.vehicles).map((v) => analyzeVehicle(defs, v));
+  const massOf = (id: string): number => {
+    const a = analyses.find((x) => x.vehicleId === id);
+    if (!a) throw new Error(`fleetProfiles: the library has no vehicle "${id}"`);
+    return a.massWet;
+  };
+  return table.rows.map((row) => {
+    // from the 200 km parking orbit to the orbit about the body, the function's own allowances included
+    const required = deltaVToOrbit(defs, row.bodyId).total;
+    const direct: DirectProfile[] = analyses
+      .flatMap((a) => (a.deltaVInOrbit !== null && a.deltaVInOrbit > required ? [{ vehicle: a.vehicleId, liftOffMass: a.massWet, required, margin: a.deltaVInOrbit - required }] : []))
+      .sort((x, y) => x.liftOffMass - y.liftOffMass);
+    const tableProfile = { vehicle: row.vehicle, depotFlights: row.depotFlights, launches: 1 + row.depotFlights, liftOffMass: massOf(row.vehicle) + row.depotFlights * massOf(DEPOT_VEHICLE), margin: row.margin };
+    const lightest = direct[0];
+    const cheapest =
+      lightest && lightest.liftOffMass < tableProfile.liftOffMass
+        ? { vehicle: lightest.vehicle, depotFlights: 0, launches: 1, liftOffMass: lightest.liftOffMass, margin: lightest.margin, basis: 'direct' as const }
+        : { ...tableProfile, basis: 'table' as const };
+    return { bodyId: row.bodyId, direct, table: tableProfile, cheapest };
+  });
+}
+
+/** The fleet's profiles as Markdown, in the table's order of margins. */
+export function fleetProfilesMarkdown(table: Reachability, profiles: readonly FleetProfile[]): string {
+  const t = (kg: number): string => `${(kg / 1000).toFixed(0)} t`;
+  const lines = ['| Body | Cheapest profile | Launches | Mass lifted off | Margin, m/s | Basis | Every vehicle that reaches it alone (margin, m/s) |', '|---|---|---|---|---|---|---|'];
+  for (const row of [...table.rows].sort((a, b) => a.margin - b.margin)) {
+    const p = profiles.find((x) => x.bodyId === row.bodyId)!;
+    const c = p.cheapest;
+    lines.push(
+      `| ${p.bodyId} | ${c.vehicle}${c.depotFlights ? ` + ${c.depotFlights} depot flight${c.depotFlights > 1 ? 's' : ''}` : ''} | ${c.launches} | ${t(c.liftOffMass)} | ${Math.round(c.margin).toLocaleString('en-US')} | ${c.basis === 'direct' ? 'the vehicle alone (calculation)' : 'the table'} | ${p.direct.map((d) => `${d.vehicle} ${Math.round(d.margin).toLocaleString('en-US')}`).join('; ') || 'none'} |`,
+    );
+  }
+  return lines.join('\n');
+}
+
 /** The table as Markdown, the smallest margin first. */
 export function reachabilityMarkdown(t: Reachability): string {
   const f = (x: number): string => Math.round(x).toLocaleString('en-US');
@@ -126,6 +195,11 @@ if (process.argv[1]?.split('\\').join('/').endsWith('tools/sim/reachability.ts')
   console.log(`by flight: ${by('flight')}`);
   console.log(`BY CALCULATION (flight pending a docked start): ${by('calculation')}`);
   console.log(`by plan (unflown): ${by('plan')}`);
+  console.log('');
+  console.log('THE CHEAPEST PROFILE OF THE WHOLE FLEET (the least mass lifted off the pad; a vehicle alone is a calculation):');
+  console.log('');
+  console.log(fleetProfilesMarkdown(t, fleetProfiles(defs, t)));
+  console.log('');
   console.log(`REACHABILITY ${JSON.stringify({ root: t.root, bodies: t.bodies, rows: t.rows.length, blockers: t.blockers, smallest: [...t.rows].sort((a, b) => a.margin - b.margin).slice(0, 5).map((r) => ({ bodyId: r.bodyId, margin: Math.round(r.margin), depotFlights: r.depotFlights, dropTanks: r.dropTanks, proof: r.proof })) })}`);
   if (t.blockers.length) {
     console.log(`\nBLOCKER: no profile of positive margin for ${t.blockers.map((b) => `${b.bodyId} (short by ${Math.round(b.shortfall)} m/s)`).join(', ')}`);
