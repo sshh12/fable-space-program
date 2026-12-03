@@ -144,6 +144,7 @@ failure left in its list is not a green gate). The whole per-file table of a run
 | 5 | e0b39aac (home-by-role's "the proof so far"; HEAD at its start) | 05:47 to 05:58 (667 s) | PASSED: the same lines | yes: the same counts and the same bytes as run 4 (heights 650 lines, 3,486,288 B, the first 247 lines the recording's; tiles 2,060,162 B, 1,170,036 bytes a prefix; the audit earth 9,220, moon 2,344; `--new-bodies` 21 s, `--tiles-additions` 66 s, `--new-tilesets` 13 s) | **173 files, 1,653 passed, 0 failed, 0 skipped** (531 s): run 4's files with the same counts and one file more, `tests/unit/sim-island/wire.test.ts` 2 (new on that commit) | NOTHING. GREEN, and KEPT BY ITS COMMIT (`gate/green/e0b39aac.../`; SHA-256 of the recordings: heights `6dbc6b1d3823aa08...`, tiles `b241c3e2a45b3e01...`) |
 
 | 6 | e055fbfb (this package's "the window"; HEAD at its start) | 06:15 to 06:27 (757 s) | PASSED: the same lines | yes: the same counts and the same bytes (SHA-256 as in run 5) | **173 files, 1,653 passed, 0 failed, 0 skipped** (600 s) | NOTHING. GREEN, KEPT BY ITS COMMIT (`gate/green/e055fbfb.../`) |
+| 7 | ec02c53a (this package's hand-off commit; HEAD at its start) | 06:35 to 06:47 (691 s) | PASSED: the same lines | yes: the same counts and the same SHA-256 | **173 files, 1,653 passed, 0 failed, 0 skipped** (539 s) | NOTHING. GREEN, KEPT BY ITS COMMIT. (Seven commits later `--check-gate` refused again: two of them, the server's protocol 7 through `src/core/contracts` and the universe's directory seam in `src/universe`, lie outside the window. As it must.) |
 
 RUN 4 BY SUITE (files, passed; none failed, none skipped): tests/unit/solar-system 20, 148 (the 15 transfer
 flights among them, `SOLAR_SYSTEM_FLIGHTS=1`; libraryState 6); src/sim 2, 59; src/terrain 2, 9;
@@ -807,6 +808,14 @@ d. **ONE SHORT RUN OF THE TRACKED `tools/bodies/browser/batch.mjs`** (section 0c
    live tree IS the activated layout): if it is not flown before, say so and leave it.
 e. Others', as filed: request bodies-activation-1 items 3 to 6, bodies-activation-3 (the pack tool's first
    paint; the committed boot manifest), the golden's two tile-identity lines (the user's consent).
+f. **A REQUEST TO THIS PACKAGE'S PATHS, NOT BUILT: docs/requests/bodies-activation-4.md** (filed by
+   server-persistence on the lead's word, 2026-12-03; "Blocking: NO. NOT URGENT"): one call `trim(): number`
+   on `TerrainProvider` (the lead's contract file) and on the height authority of `src/terrain`, which drops
+   every decoded tile and collision-memo entry that no slot pins, so that a resting server need not release
+   and load its launch bodies again (0.4 to 0.6 s) and a busy one gives back the discs of vessels that left
+   (235 of 256 MiB at the mission's end). It changes `src/terrain` (an input of the gate) and the contract:
+   it was NOT started while the activation waits for its window; the golden flight on the server's authority
+   is its judge.
 
 ### 9.1 STEP (c) AS COMMANDS, WITH THE LINES TO EXPECT (for a successor cut in between the gate and the commit)
 
