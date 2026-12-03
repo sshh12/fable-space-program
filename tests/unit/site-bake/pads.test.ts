@@ -337,7 +337,6 @@ describe('site-bake: resolved pads', () => {
       it(`${L.key}: resolved on the live tile set; height at the centre, slope over the disc and no sea within the shore distance`, async () => {
         if (!terrain) throw new Error('the terrain provider did not load');
         const d = L.doc;
-        expect(d.tilesetContentHash, 'the pads record the tile set they were resolved on: the live one').toBe(contentHash);
         const finest = Math.max(...Object.keys(coverage).map(Number));
         const covered = d.pads.filter((p) => {
           const k = tileOf(dirOf(p.latDeg, p.lonDeg), finest);
@@ -376,8 +375,13 @@ describe('site-bake: resolved pads', () => {
           if (!p.fixed && slope >= r.maxSlopeDeg + 0.05) problems.push(`${p.id}: slope ${slope.toFixed(2)} deg`);
           if (!p.fixed && sea > 0) problems.push(`${p.id}: ${sea} points below sea level within ${r.minShoreDistanceM} m`);
         }
-        console.log(`[site-bake] ${L.key}: height authority vs padElevation within ${worstHeight.toFixed(2)} m, steepest disc ${worstSlope.toFixed(2)} deg`);
+        console.log(`[site-bake] ${L.key}: height authority vs padElevation within ${worstHeight.toFixed(2)} m, steepest disc ${worstSlope.toFixed(2)} deg (live tile set ${contentHash}, recorded ${d.tilesetContentHash})`);
+        // The measurement is judged FIRST, on the tiles as they are: what a pad needs of the ground holds or it does
+        // not, whatever the file's stamp says. The identity line comes last, so that a tile set re-baked since the
+        // pads were resolved shows as that one line and never hides a pad that no longer stands on its ground (the
+        // mission's test orders its tile lines the same way since 44584982).
         expect(problems).toEqual([]);
+        expect(d.tilesetContentHash, 'the pads record the tile set they were resolved on: the live one').toBe(contentHash);
       }, 600_000);
     }
   });
