@@ -378,7 +378,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.deps = { defs: opts.defs, system: this.system, terrain: opts.terrain, rules: this.rules, policy: this.policy };
     this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND), ...(opts.ringStride !== undefined ? { ringStride: opts.ringStride } : {}) });
     this.plan = new Planning(this.frames);
-    this.near = new NearSet(this.frames, this.policy, opts.defs, this.census, () => this.scheduler.now());
+    this.near = new NearSet(this.frames, this.policy, opts.defs, this.census, () => this.scheduler.now(), this.rules.limits);
     this.far = this.near;
     this.view = new Presenter(this, opts.renderRoot ?? 'soiBody');
     this.seat = new PilotSeat(this, this.accountId);
@@ -808,7 +808,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.took(this.replica.advance(this.replica.tick, this.scheduler.now()));
     if (this.replica.needsResync) this.askResync();
     if (this.cruiseLost === 'stated' && this.client.phase === 'online') this.standBack();
-    if (this.near.prune(this.scheduler.now())) this.touch();
+    if (this.near.prune(this.scheduler.now(), this.replica.tick)) this.touch();
     let goalF = this.goalTick();
     let goal = Math.ceil(goalF - 1e-9);
     let budget = MAX_TICKS_PER_ADVANCE;
@@ -1333,6 +1333,11 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       case 'nearOrigin':
         this.near.origin(m);
         return;
+      case 'worldline':
+        // (The committed worldline of a vessel the picture holds: it carries the vessel past the near tier's reach, `NearSet.worldline`.)
+        this.near.worldline(m);
+        this.touch();
+        return;
       case 'near': {
         const island = this.replica.island;
         const events = this.near.band(m,this.scheduler.now(), this.replica.tick, (id) => island !== null && island.member(id) !== null);
@@ -1366,6 +1371,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         this.rules = m.rules;
         this.deps.rules = m.rules;
         this.lead = leadParams(m.rules);
+        this.near.rates(m.rules.limits);
         this.net.rules.set(m.rules);
         return;
       case 'islandEnter':

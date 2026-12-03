@@ -14,7 +14,7 @@
  *      launch queue as session.ts states it, the clock states as the server words them.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CENSUS_FOR_EVER_TICKS, type CensusEntry, type ClockState, type FeedEvent, type MovedShip, type PadState, type RemovedShip, type ShipRecord, type TimeOffer } from '@/core/contracts/net';
+import { CENSUS_FOR_EVER_TICKS, type AssemblyView, type CensusEntry, type ClockState, type FeedEvent, type MovedShip, type PadState, type Prompt, type RemovedShip, type RosterEntry, type ShipRecord, type TimeOffer } from '@/core/contracts/net';
 import type { SeatResult } from '@/core/contracts/session';
 import { Endpoints, type HttpFetch, type HttpResponse } from '@/client/endpoints';
 import { classify, ClientCensus, createNetStores, patchAt } from '@/client/net';
@@ -295,7 +295,7 @@ describe('the stores from the socket, through the real server half', () => {
     vesselId = craft.vesselId;
     bot = world.addBot('ann', profileOf('rtt50', 3));
     // (Seated, with the relevant set sent for its first seconds as a gateway will send it.)
-    world.server.nearTier = { reach: 300_000, nearBand: 20_000, warmTau: 60, relevantDistance: 2_000_000 };
+    world.server.nearTier = {};
     await world.seat(bot, vesselId);
     await world.run(2.5);
     world.server.nearTier = null;
@@ -461,5 +461,65 @@ describe('the stores from the socket, through the real server half', () => {
     expect(range.maxRate).toBe(1);
     expect(range.relation).toBe('live');
     expect(bot.session.peek().warp.maxIndex).toBe(0);
+  });
+
+  // (No producer the client was run against sends these four: the universe's host has no roster, no assembly
+  // view, no prompt card and no feed for a session yet. They are pushed through the real server half and its
+  // codec as a gateway would send them, and read from the stores the panels read.)
+  it('ROSTER, ASSEMBLY, PROMPTS AND FEED: each message is its store; a roster page and a prompt list replace what was there, a null assembly empties it, the feed appends and keeps its newest lines', async () => {
+    const stores = bot.session.stores;
+    const versions = { roster: stores.roster.version, assembly: stores.assembly.version, prompts: stores.prompts.version, feed: stores.feed.version };
+    const feedBefore = stores.feed.get().length;
+    let rosterChanges = 0;
+    const off = stores.roster.subscribe(() => rosterChanges++);
+    const entries: RosterEntry[] = [
+      { accountId: 'bob', callsign: 'BOB', relation: 'nearby', vesselId: 'st1', bodyId: 'moon', timeOffset: 0, linked: true, blocked: false },
+      { accountId: 'cyd', callsign: 'CYD', relation: 'lobby', vesselId: null, bodyId: null, timeOffset: -3600, linked: false, blocked: true },
+    ];
+    push({ type: 'roster', filter: 'lobby', cursor: null, next: 'page-2', entries });
+    const view: AssemblyView = {
+      vesselId,
+      crafts: [
+        { craftId: 'c1', name: 'Alpha', vehicleId: 'meridian-lunar', ownerId: 'ann', ownerCallsign: 'ANN', attended: true, seniority: 0, policy: world.rules.docking.defaultLendPolicy, ports: [{ portId: 'c1/port-a', portType: 'standard', state: 'hard', armed: false, peerCraftId: 'c2' }] },
+        { craftId: 'c2', name: 'Beta', vehicleId: 'meridian-lunar', ownerId: null, ownerCallsign: null, attended: false, seniority: 1, policy: world.rules.docking.defaultLendPolicy, ports: [{ portId: 'c2/port-a', portType: 'standard', state: 'hard', armed: false, peerCraftId: 'c1' }] },
+      ],
+      links: [{ a: 'c1/port-a', b: 'c2/port-a' }],
+      anchorCraftId: 'c1',
+      helm: { accountId: 'ann', callsign: 'ANN', craftId: 'c1', request: { fromAccountId: 'bob', fromCallsign: 'BOB', expiresUpMs: 90_000 } },
+    };
+    push({ type: 'assembly', view });
+    const prompts: Prompt[] = [
+      { id: 'p1', kind: 'helmRequest', fromCallsign: 'BOB', text: 'BOB asks for the helm', expiresUpMs: 90_000, onExpire: 'decline' },
+      { id: 'p2', kind: 'notice', fromCallsign: null, text: 'Rules changed', expiresUpMs: null, onExpire: 'none' },
+    ];
+    push({ type: 'prompts', prompts });
+    const line = (i: number): FeedEvent => ({ id: `f${i}`, wallMs: 1_700_000_000_000 + i, tick: i % 2 === 0 ? 1000 + i : null, kind: i % 2 === 0 ? 'launch' : 'notice', text: `line ${i}`, vesselIds: i % 2 === 0 ? ['st1'] : [], callsigns: ['BOB'], provisional: i % 3 === 0 });
+    push({ type: 'feed', events: [line(0), line(1), line(2)] });
+    await world.run(0.5);
+    expect(stores.roster.get()).toEqual(entries);
+    expect(stores.assembly.get()).toEqual(view);
+    expect(stores.prompts.get()).toEqual(prompts);
+    // (The feed of this session holds the lines of the cases before this one: the new ones follow them.)
+    expect(stores.feed.get().slice(feedBefore)).toEqual([line(0), line(1), line(2)]);
+    expect(rosterChanges).toBe(1);
+    for (const k of ['roster', 'assembly', 'prompts', 'feed'] as const) expect(stores[k].version, k).toBeGreaterThan(versions[k]);
+    // The next page replaces the roster; an empty list closes every prompt; the assembly ends; the feed goes on.
+    push({ type: 'roster', filter: 'lobby', cursor: 'page-2', next: null, entries: [entries[1]!] });
+    push({ type: 'prompts', prompts: [] });
+    push({ type: 'assembly', view: null });
+    const more = Array.from({ length: 250 }, (_, i) => line(3 + i));
+    push({ type: 'feed', events: more.slice(0, 120) });
+    push({ type: 'feed', events: more.slice(120) });
+    // (Some 20 kB of feed lines: they wait their turn under the session's downstream budget.)
+    await world.run(10, () => stores.feed.get().some((e) => e.id === 'f252'));
+    off();
+    expect(stores.roster.get()).toEqual([entries[1]]);
+    expect(stores.prompts.get()).toEqual([]);
+    expect(stores.assembly.get()).toBeNull();
+    const feed = stores.feed.get();
+    expect(feed.length).toBe(200);
+    expect(feed[feed.length - 1]).toEqual(line(252));
+    expect(feed[0]).toEqual(line(53));
+    expect(rosterChanges).toBe(2);
   });
 });

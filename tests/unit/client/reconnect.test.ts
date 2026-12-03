@@ -17,7 +17,6 @@ import { ManualScheduler } from '@/net';
 import { createBodySystem } from '@/sim/bodies/bodySystem';
 import { warpAltitudeLimitsOf } from '@/sim/bodies/shape';
 import { stateBodyOf } from '../../net/client/harness/reversalRuns';
-import { NEAR_TIER_DEFAULTS } from '../../net/client/harness/server';
 import { library, profileOf, World, type Bot } from '../../net/client/harness/world';
 
 const levers = (throttle: number): ControlInputs => ({ pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle });
@@ -192,7 +191,7 @@ describe('reconnect and resume', () => {
     });
     await f.world.run(8, () => answered);
     // (The craft coasts and its island rests: the server's state at every tick is recorded with the near tier's record, `InProcessServer.noteFar`.)
-    f.world.server.nearTier = NEAR_TIER_DEFAULTS;
+    f.world.server.nearTier = {};
     await f.world.run(1);
     // (What was drawn from here on, against the server at the same tick: the outage's own record is set aside.)
     f.bot.drawn.ownCoasting = 0;

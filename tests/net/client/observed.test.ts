@@ -15,10 +15,10 @@
 import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
-import { NEAR_LOST_MS } from '@/client/net';
+import { nearLostMs } from '@/client/net';
 import { createMissionPilot } from '@/pilot';
 import { OBSERVED_BOUNDS, OBSERVED_TIERS, percentile, tierLines, Watch } from './harness/observed';
-import { NEAR_TIER_DEFAULTS } from './harness/server';
+import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
 import { library, profileOf, World, type ProfileName } from './harness/world';
 
 const PROFILES = (process.env.OBSERVED_PROFILES ?? 'rtt150').split(',') as ProfileName[];
@@ -45,7 +45,8 @@ async function observe(profile: ProfileName, reach: number): Promise<Observed> {
   const sb: ScenarioDef = { ...base, id: 'obs-b', milestones: [], pad: other.id };
   const defs: DefLibrary = { ...defs0, scenarios: { ...defs0.scenarios, 'obs-a': sa, 'obs-b': sb } };
   const world = await World.create({ scenario: 'obs-a', defs });
-  world.server.nearTier = { ...NEAR_TIER_DEFAULTS, reach, relevantDistance: Math.max(NEAR_TIER_DEFAULTS.relevantDistance, reach) };
+  // (The tier's numbers are the rules'; `reach` raises its reach for the line that follows the first stage to its impact.)
+  world.server.nearTier = { reach };
   const a = await world.server.addScenarioCraft('obs-a', 'ann', { name: 'Alpha', seated: false });
   const b = await world.server.addScenarioCraft('obs-b', 'bob', { name: 'Beta', seated: false });
   const ann = world.addBot('ann', profileOf(profile, 3));
@@ -107,11 +108,11 @@ function hold(o: Observed, profile: ProfileName): void {
   expect(w.tiers.farThrusting.compared, o.lines).toBeGreaterThan(1000);
   expect(w.tiers.farThrusting.max, o.lines).toBeLessThan(OBSERVED_BOUNDS.farThrusting);
   expect(w.tiers.atRest.max, o.lines).toBeLessThan(0.1);
-  // COASTING BEYOND 20 km: A MEASURED MISS OF THE 1 m BOUND. The far band's grid is 1 m and 1 m/s (the wire's
-  // `NEAR_COARSE`): a sample alone is up to 0.87 m off, and its velocity carries that much a second. Held here
-  // to what was measured, not to the bound: the 99th percentile within the bound, nothing beyond 2 m.
-  expect(percentile(w.tiers.farCoasting, 0.99), o.lines).toBeLessThan(OBSERVED_BOUNDS.farCoasting + 0.25);
-  expect(w.tiers.farCoasting.max, o.lines).toBeLessThan(2);
+  // COASTING BEYOND 20 km: THE BOUND IS 2 m (ARCHITECTURE 13.5 as amended by the lead's decision of 2026-12-03 on
+  // request lead-15; within 20 km it stays 1 m). The far band's grid is 1 m and 1 m/s (the wire's `NEAR_COARSE`):
+  // a sample alone is up to 0.87 m off, and its velocity carries that much a second; 1.18 m was measured at worst.
+  expect(w.tiers.farCoasting.max, o.lines).toBeLessThan(OBSERVED_BOUNDS.farCoasting);
+  expect(percentile(w.tiers.farCoasting, 0.99), o.lines).toBeLessThan(1.25);
   // Debris outside every island is the directory's half-second point mass, a straight line between its steps:
   // what is drawn is held to that model's own coarseness, not to a craft's bound.
   expect(percentile(w.tiers.outsideIslands, 0.99), o.lines).toBeLessThan(25);
@@ -138,7 +139,7 @@ function hold(o: Observed, profile: ProfileName): void {
 
 describe.each(PROFILES)('B watches A fly the ascent from the neighbouring pad at %s', (profile) => {
   it('with the tier of ARCHITECTURE 14 (reach 300 km): the bounds per tier, the engines, each staging once, every piece in every frame while the tier names it', async () => {
-    const o = await observe(profile, NEAR_TIER_DEFAULTS.reach);
+    const o = await observe(profile, DEFAULT_UNIVERSE_RULES.limits.nearReach);
     hold(o, profile);
   }, 900_000);
 
@@ -154,7 +155,7 @@ describe.each(PROFILES)('B watches A fly the ascent from the neighbouring pad at
     expect(stage.missing, o.lines).toBe(0);
     // (Drawn until the server had none of it left, and gone within the time a vessel no sample names is kept.)
     expect(stage.lastMs, o.lines).toBeGreaterThan(stage.fateMs! - 2000);
-    expect(stage.lastMs, o.lines).toBeLessThan(stage.fateMs! + NEAR_LOST_MS.far + 1500);
+    expect(stage.lastMs, o.lines).toBeLessThan(stage.fateMs! + nearLostMs(DEFAULT_UNIVERSE_RULES.limits).far + 1500);
     expect(stage.lastMs - stage.firstMs, o.lines).toBeGreaterThan(300_000);
     // Its place never steps by more than the directory's half-second model of debris moves it between two of its own steps.
     expect(stage.maxStep, o.lines).toBeLessThan(8);

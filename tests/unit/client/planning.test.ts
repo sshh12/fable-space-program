@@ -48,7 +48,6 @@ import { chainClosestApproaches } from '@/sim/orbit/chainApproach';
 import { conicStateAtTime } from '@/sim/orbit/kepler';
 import { predictPatchesWithOrbits } from '@/sim/orbit/patches';
 import { stateBodyOf } from '../../net/client/harness/reversalRuns';
-import { NEAR_TIER_DEFAULTS } from '../../net/client/harness/server';
 import { library, profileOf, World } from '../../net/client/harness/world';
 
 let defs: DefLibrary;
@@ -350,7 +349,7 @@ describe('planning over the wire: a client under the weak-client threshold', () 
     const scenarios = { ...base.scenarios, 'plan-a': at('plan-a', 400_000, 0, 0), 'plan-b': at('plan-b', 430_000, 0.3, 400_000 / (body.radius + 400_000)) };
     const rules: UniverseRules = { ...DEFAULT_UNIVERSE_RULES, planning: { workerMaxEstimateMs: 50, weakClientCpuScore: 0.5 } };
     const world = await World.create({ scenario: 'plan-a', defs: { ...base, scenarios }, rules });
-    world.server.nearTier = NEAR_TIER_DEFAULTS;
+    world.server.nearTier = {};
     const serverSystem = createBodySystem(world.defs);
     const handler = new PlanningHandler(serverSystem, now);
     // The API behind 150 ms of round trip.

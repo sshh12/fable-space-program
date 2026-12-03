@@ -11,10 +11,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { expectNoErrors, openPage, saveScreenshot, test } from '../../../browser/harness';
 
-const SCREENS = path.resolve(__dirname, '..', '..', '..', '..', 'out', 'screens', 'netcode-client');
+const SCREENS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'out', 'screens', 'netcode-client');
 
 function savePng(name: string, dataUrl: string | null): string | null {
   if (!dataUrl) return null;
@@ -69,7 +70,8 @@ for (const [rtt, drain] of [
 ] as const) {
   test(`A HARD LANDING at ${rtt} ms${drain ? '' : ' WITHOUT the drain'}: the fall and the break, frame by frame, with the film and the strobe saved`, async ({ page, pageLog }) => {
     const name = `landing-rtt${rtt}${drain ? '' : '-nodrain'}`;
-    await openPage(page, `/labs/net/?mode=landing&rtt=${rtt}&drain=${drain}`, { timeoutMs: 120_000 });
+    // (40 m up, sinking at 4 m/s: the ground after five seconds at 12 m/s, the hard end of the seeded landings.)
+    await openPage(page, `/labs/net/?mode=landing&rtt=${rtt}&drain=${drain}&height=40&sink=4`, { timeoutMs: 120_000 });
     await page.waitForFunction(() => (window as any).__netLab.ready && (window as any).__netLab.flightSeconds >= 1.5, undefined, { timeout: 60_000 });
     await saveScreenshot(page, 'netcode-client', `${name}-falling`);
     await page.waitForFunction(() => (window as any).__netLab.phase === 'landed', undefined, { timeout: 90_000 });

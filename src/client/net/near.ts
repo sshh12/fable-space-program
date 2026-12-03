@@ -29,25 +29,29 @@
  * the presenter makes, and a near vessel is in the snapshot as an object outside the island, solid.
  */
 import type { DefLibrary } from '@/core/contracts/defs';
-import { TICKS_PER_SECOND, type NearMessage, type NearOriginMessage, type NearVessel } from '@/core/contracts/net';
+import { TICKS_PER_SECOND, type NearMessage, type NearOriginMessage, type NearVessel, type WorldlineMessage, type WorldlineSegment } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { NEAR_COARSE, NEAR_FINE, nearQuat } from '@/net';
 import { utOfTick } from '@/sim/clock';
 import { FarSet, IslandEnv, type BodyFrames, type FarObject, type TerrainPolicy } from '@/sim/island';
-import { makeOrbit, propagate, type Orbit } from '@/sim/orbit/kepler';
+import { conicStateAtTime, makeOrbit, propagate, type Orbit } from '@/sim/orbit/kepler';
 import { assembleVessel, computeMassProps, eventPartId, splitForStage, structureOf, type Vessel } from '@/sim/vessel';
 import type { ClientCensus } from './census';
 
 /** The blend from the drawn motion to a new sample's, ms of real time from the sample's arrival (13.5). */
 export const NEAR_BLEND_MS = 150;
 /**
- * A vessel no sample has named for this long is no longer in the tier, ms: five periods of the 10 Hz band,
- * three of the 2 Hz band (a stall of 200 ms loses nobody; a craft that left the tier under thrust is carried
- * on its last conic no longer than this, 34 m at 3 g).
+ * A vessel no sample has named for this long is no longer in the tier, ms: FIVE PERIODS OF THE NEAR BAND, THREE
+ * OF THE FAR BAND, by the rates of the rules document in force (`UniverseRules.limits.nearRate`,
+ * `nearFarRate`, protocol 8: 10 and 2 a second by default, so 500 and 1,500 ms; a stall of 200 ms loses
+ * nobody, and a craft that left the tier under thrust is carried on its last conic no longer than this, 34 m
+ * at 3 g).
  */
-export const NEAR_LOST_MS = { near: 500, far: 1500 } as const;
+export function nearLostMs(limits: { nearRate: number; nearFarRate: number }): { near: number; far: number } {
+  return { near: (5 * 1000) / Math.max(limits.nearRate, 1e-3), far: (3 * 1000) / Math.max(limits.nearFarRate, 1e-3) };
+}
 /** A staging whose pieces the server has not named after this long is shown in the structure anyway, ms. */
 const STAGE_WAIT_MS = 8000;
 /** No vessel is pushed harder than this, m/s^2 (twenty g: an escape motor, a hard aerobraking; beyond it a sample's place is doubted, `NearSet.band`). */
@@ -85,6 +89,12 @@ interface Track {
   doubted: boolean;
 }
 
+/** A vessel's committed worldline as it was sent, and when the picture went over to it (null: samples still name the vessel). */
+interface Line {
+  segments: WorldlineSegment[];
+  sinceMs: number | null;
+}
+
 export interface NearStats {
   /** Vessels tracked, and those of them drawn (a structure is known). */
   tracked: number;
@@ -105,6 +115,8 @@ export class NearSet extends FarSet {
   /** Pieces the client made at a staging it showed, until the server names them. */
   private readonly pieces = new Map<string, Vessel>();
   private readonly stagesShown = new Set<string>();
+  /** The committed worldlines the session was sent, by vessel (`worldline`). */
+  private readonly lines = new Map<string, Line>();
   private order = 0;
   private samples = 0;
   private lost = 0;
@@ -118,8 +130,18 @@ export class NearSet extends FarSet {
     private readonly defs: DefLibrary,
     private readonly census: ClientCensus,
     private readonly now: () => number,
+    limits: { nearRate: number; nearFarRate: number },
   ) {
     super(nearFrames, { event: () => undefined, removed: () => undefined }, { policy, id: 'near' });
+    this.lostMs = nearLostMs(limits);
+  }
+
+  /** How long a vessel stays in the picture without a sample, per band, ms (`nearLostMs` of the rules in force). */
+  private lostMs: { near: number; far: number };
+
+  /** The rules document changed (a `rules` message): the bands' rates are read again. */
+  rates(limits: { nearRate: number; nearFarRate: number }): void {
+    this.lostMs = nearLostMs(limits);
   }
 
   // ------------------------------------------------------------------------------ the view's two calls
@@ -156,6 +178,21 @@ export class NearSet extends FarSet {
   }
 
   private stateAtTick(t: Track, tick: number): { r: Vec3; v: Vec3; q: Quat } {
+    const sampled = this.sampledAtTick(t, tick);
+    // ON ITS WORLDLINE (`worldline`): no sample names it any more; the picture goes over within the blend's time.
+    const line = this.lines.get(t.id);
+    if (!line || line.sinceMs === null || this.now() - t.heardMs <= this.lostMs[t.band]) return sampled;
+    const on = this.lineState(line, tick);
+    if (!on) return sampled;
+    const w = (this.now() - line.sinceMs) / NEAR_BLEND_MS;
+    if (w >= 1 || on.bodyId !== t.bodyId) {
+      t.bodyId = on.bodyId;
+      return { r: on.r, v: on.v, q: sampled.q };
+    }
+    return { r: v3.lerp(sampled.r, on.r, Math.max(0, w)), v: v3.lerp(sampled.v, on.v, Math.max(0, w)), q: sampled.q };
+  }
+
+  private sampledAtTick(t: Track, tick: number): { r: Vec3; v: Vec3; q: Quat } {
     const w = this.weight(t);
     const b = this.evaluate(t.to, tick);
     if (w >= 1 || t.from === null) return { r: b.r, v: b.v, q: t.qTo };
@@ -403,17 +440,99 @@ export class NearSet extends FarSet {
     return out.sort((a, b) => a.order - b.order).map((o) => o.vessel);
   }
 
-  /** Drop what no sample names any more. True when the list changed. */
-  prune(nowMs: number): boolean {
+  /**
+   * Drop what no sample names any more, at `nowMs` with the viewer standing at `viewerTick`. A vessel whose
+   * WORLDLINE says where it is at that tick stays, and is drawn on it from here on (`worldline`). True when the
+   * list changed.
+   */
+  prune(nowMs: number, viewerTick?: number): boolean {
     let changed = false;
     for (const [id, t] of this.tracks) {
-      if (nowMs - t.heardMs <= NEAR_LOST_MS[t.band]) continue;
+      const line = this.lines.get(id);
+      if (nowMs - t.heardMs <= this.lostMs[t.band]) {
+        // (A sample names it again: the samples draw it from here.)
+        if (line && line.sinceMs !== null) line.sinceMs = null;
+        continue;
+      }
+      if (line && viewerTick !== undefined && this.lineState(line, viewerTick) !== null) {
+        if (line.sinceMs === null) line.sinceMs = nowMs;
+        continue;
+      }
       this.tracks.delete(id);
+      this.lines.delete(id);
       this.lost++;
       changed = true;
     }
     if (changed) this.serial++;
     return changed;
+  }
+
+  // ------------------------------------------------------------------------------------- worldlines
+
+  /**
+   * THE COMMITTED WORLDLINE OF A VESSEL (`WorldlineMessage`; ARCHITECTURE 14: "a spent stage stays visible and
+   * continuous after it leaves its island: near-tier samples while it is in the Reduced tier, the census while
+   * it is passive, its fate's sampled worldline to its owner and to nearby viewers"; the lead's decision on
+   * request lead-15, item 5). The near tier names a vessel only within its reach; past it, a vessel the picture
+   * holds (it left the pilot's island, or was sampled) is carried by its worldline: when no sample has named it
+   * for the band's time and a worldline states its place at the viewer's tick, the picture goes over to the
+   * worldline within the blend's 150 ms and follows it to its end, which is the vessel's (its impact, its
+   * expiry): it is then gone from the picture as any vessel no sample names. A sample that names the vessel
+   * again takes it back.
+   * A segment is a conic (evaluated exactly), an arc of 1 Hz samples (a cubic through the two samples about the
+   * tick, their velocities its slopes), or a rest (a place on the turning body). A message replaces what was
+   * held of its vessel; one without segments ends it. NO SERVER SENDS A FATE'S WORLDLINE YET: this is built
+   * against the contract's message and proven with a crafted one (tests/unit/client/worldline.test.ts).
+   */
+  worldline(m: WorldlineMessage): void {
+    if (m.segments.length === 0) {
+      this.lines.delete(m.vesselId);
+      return;
+    }
+    this.lines.set(m.vesselId, { segments: m.segments, sinceMs: this.lines.get(m.vesselId)?.sinceMs ?? null });
+  }
+
+  /** True while the picture draws `vesselId` on its worldline. */
+  onWorldline(vesselId: string): boolean {
+    return this.tracks.has(vesselId) && (this.lines.get(vesselId)?.sinceMs ?? null) !== null;
+  }
+
+  /** Where a worldline has its vessel at `tick`; null where it says nothing. */
+  private lineState(line: Line, tick: number): { bodyId: string; r: Vec3; v: Vec3 } | null {
+    const ut = utOfTick(tick);
+    for (const s of line.segments) {
+      if (s.kind === 'conic') {
+        if (tick < s.fromTick || tick > s.toTick) continue;
+        const at = conicStateAtTime(s.conic, ut);
+        return { bodyId: s.bodyId, r: at.r, v: at.v };
+      }
+      if (s.kind === 'rest') {
+        if (tick < s.fromTick || tick > s.toTick) continue;
+        const radius = this.nearFrames.info(s.bodyId).radius + s.altitude;
+        const cl = Math.cos(s.latitude);
+        const r = quat.rotate(this.nearFrames.orientAt(s.bodyId, ut), { x: radius * cl * Math.cos(s.longitude), y: radius * cl * Math.sin(s.longitude), z: radius * Math.sin(s.latitude) });
+        return { bodyId: s.bodyId, r, v: v3.cross(this.nearFrames.info(s.bodyId).spin, r) };
+      }
+      const a = s.samples;
+      if (a.length === 0 || tick < a[0]!.tick || tick > a[a.length - 1]!.tick) continue;
+      let i = 0;
+      while (i + 2 < a.length && a[i + 1]!.tick <= tick) i++;
+      const p = a[i]!;
+      const q = a[Math.min(i + 1, a.length - 1)]!;
+      if (q.tick === p.tick) return { bodyId: s.bodyId, r: p.r, v: p.v };
+      // The cubic through the two samples whose slopes are their velocities (exact to its fourth order for a second of flight).
+      const h = (q.tick - p.tick) / TICKS_PER_SECOND;
+      const u = (tick - p.tick) / (q.tick - p.tick);
+      const u2 = u * u;
+      const u3 = u2 * u;
+      const mix = (c0: number, c1: number, c2: number, c3: number): Vec3 => ({
+        x: c0 * p.r.x + c1 * h * p.v.x + c2 * q.r.x + c3 * h * q.v.x,
+        y: c0 * p.r.y + c1 * h * p.v.y + c2 * q.r.y + c3 * h * q.v.y,
+        z: c0 * p.r.z + c1 * h * p.v.z + c2 * q.r.z + c3 * h * q.v.z,
+      });
+      return { bodyId: s.bodyId, r: mix(2 * u3 - 3 * u2 + 1, u3 - 2 * u2 + u, -2 * u3 + 3 * u2, u3 - u2), v: v3.scale(mix(6 * u2 - 6 * u, 3 * u2 - 4 * u + 1, -6 * u2 + 6 * u, 3 * u2 - 2 * u), 1 / h) };
+    }
+    return null;
   }
 
   /** The state every tracked vessel is drawn with at the viewer's tick (the tests compare it with the server's at that tick). */
@@ -444,5 +563,6 @@ export class NearSet extends FarSet {
     this.tracks.clear();
     this.origins.clear();
     this.pieces.clear();
+    this.lines.clear();
   }
 }

@@ -11,6 +11,8 @@ import { chromeArgs } from '../../../browser/chromeArgs';
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test -c tests/net/client/browser/playwright.config.ts
  */
 const runId = (process.env.E2E_RUN_ID ??= `${Date.now()}-${process.pid}`);
+/** The arguments that keep a background tab running at full rate (the harness's and Playwright's): not used by this batch. */
+const BACKGROUND = ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-features=CalculateNativeWinOcclusion'];
 
 export default defineConfig({
   testDir: '.',
@@ -28,7 +30,12 @@ export default defineConfig({
     headless: process.env.E2E_HEADED ? false : true,
     viewport: { width: 1280, height: 720 },
     deviceScaleFactor: 1,
-    launchOptions: { args: chromeArgs() },
+    // A HIDDEN TAB MUST BE A PLAYER'S HIDDEN TAB: the harness's arguments and Playwright's own defaults both switch
+    // the throttling of background tabs off (their timers, their renderer's priority, the occlusion check), which
+    // is right for a renderer's measurement and wrong here. This batch leaves those as Chrome ships them, so that
+    // a tab behind another gets no animation frame and one timer a second: the condition the session's keep-alive
+    // worker exists for. (Every other test of the batch has its page in front.)
+    launchOptions: { args: chromeArgs().filter((a) => !BACKGROUND.includes(a)), ignoreDefaultArgs: BACKGROUND },
     trace: 'off',
     video: 'off',
   },

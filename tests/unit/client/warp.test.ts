@@ -255,7 +255,11 @@ describe('A DILATED ISLAND (U18): an island that cannot hold real time runs on a
     await world.run(3);
     const coasting = bot.session.peek();
     const offer = coasting.time!.offers.find((o) => o.kind === 'rejoin');
-    bot.session.commands.jump!({ clockId: u.live.id });
+    // THE ONE-KEY REJOIN IS THE OFFER'S OWN CLOCK (`TimeOffer.toClockId`, stated by the universe since 810443a8): the
+    // session knows no clock id of its own to jump onto.
+    const toClockId = offer && offer.kind === 'rejoin' ? offer.toClockId : '';
+    expect(toClockId).toBe(u.live.id);
+    bot.session.commands.jump!({ clockId: toClockId });
     await world.run(3);
     const rejoined = bot.session.peek();
     world.finish();

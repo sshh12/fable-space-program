@@ -20,7 +20,6 @@ import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import { createMissionPilot } from '@/pilot';
 import { OBSERVED_BOUNDS, tierLines, Watch } from '../../net/client/harness/observed';
 import { stateBodyOf } from '../../net/client/harness/reversalRuns';
-import { NEAR_TIER_DEFAULTS } from '../../net/client/harness/server';
 import { library, profileOf, World, type Bot } from '../../net/client/harness/world';
 
 const levers = (throttle: number): ControlInputs => ({ pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle });
@@ -51,7 +50,7 @@ const afterShutdown = new Map<number, { before: number[]; after: number[]; coast
 async function burn(separation: number): Promise<Burn> {
   const defs = twoOnOrbit(await library(), separation);
   const world = await World.create({ scenario: 'burn-a', defs });
-  world.server.nearTier = NEAR_TIER_DEFAULTS;
+  world.server.nearTier = {};
   const a = await world.server.addScenarioCraft('burn-a', 'ann', { name: 'Alpha', seated: false });
   const b = await world.server.addScenarioCraft('burn-b', 'bob', { name: 'Beta', seated: false });
   const ann = world.addBot('ann', profileOf('rtt150', 3));
@@ -144,11 +143,10 @@ describe('a burn watched from 5 km: two islands, the watcher draws the near tier
     expect(b.bob.reappeared, b.lines).toBe(0);
   });
 
-  // REQUEST universe-directory-19: once the engine is off the craft's island is quiescent and no longer stepped,
-  // and the near tier states its member where it WAS under ticks that go on: the watcher draws it sliding back
-  // along its orbit (steps of 170 m a frame, measured). The day the universe carries the state on, this
-  // passes, the marker goes, and the line above ("up to the end of its burn") is of the whole run again.
-  it.fails('REQUEST universe-directory-19: after the engine is off the craft coasts on in the picture without a step', () => {
+  // (Request universe-directory-19, BUILT in a815a515: the near tier states a member of a quiescent island where it
+  // IS at the sample's tick. Before it the watcher drew the craft sliding back along its orbit after the engine's
+  // end, steps of 170 m a frame; this case was the expected fail that held it.)
+  it('after the engine is off the craft coasts on in the picture without a step, within the coasting bound of the server', () => {
     expect(afterShutdown.get(5000)!.after[0], b.lines).toBeLessThan(0.25);
     expect(Math.max(b.watch.tiers.nearCoasting.max, b.watch.tiers.farCoasting.max), b.lines).toBeLessThan(OBSERVED_BOUNDS.nearCoasting);
   });
@@ -172,7 +170,7 @@ describe('the first 45 s of an ascent watched from a neighbouring pad', () => {
     const sb: ScenarioDef = { ...base, id: 'obs-b', milestones: [], pad: other.id };
     const defs: DefLibrary = { ...defs0, scenarios: { ...defs0.scenarios, 'obs-a': sa, 'obs-b': sb } };
     const world = await World.create({ scenario: 'obs-a', defs });
-    world.server.nearTier = NEAR_TIER_DEFAULTS;
+    world.server.nearTier = {};
     const a = await world.server.addScenarioCraft('obs-a', 'ann', { name: 'Alpha', seated: false });
     const b = await world.server.addScenarioCraft('obs-b', 'bob', { name: 'Beta', seated: false });
     craftId = a.vesselId;

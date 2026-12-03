@@ -61,17 +61,16 @@ interface Gate {
   closed: boolean;
 }
 
-/** The near tier as a gateway would ask the universe for it (ARCHITECTURE 14, tier B): reach, the end of the 10 Hz band, the warm reach time. */
+/**
+ * The near tier and the relevant set as a gateway sends them (ARCHITECTURE 14, tiers B and C1). EVERY NUMBER
+ * IS THE RULES DOCUMENT'S (`UniverseRules.limits`, protocol 8: `nearReach`, `nearBand`, `nearRate`,
+ * `nearFarRate`, `nearWarmTau`, `relevantDistance`); a suite switches the tier on with `{}`. `reach` raises the
+ * tier's reach over the rule's for the one line that follows a spent stage to its impact (past the rule's
+ * reach a stage is carried by its fate's worldline, which no server sends yet: the line says so).
+ */
 export interface NearTierOptions {
-  reach: number;
-  nearBand: number;
-  warmTau: number;
-  /** The distance tier of the relevant set, m (sent at 1 Hz with the tier). */
-  relevantDistance: number;
+  reach?: number;
 }
-
-/** The numbers of ARCHITECTURE 14: within 300 km, 10 Hz within 20 km and 2 Hz beyond, warm from 60 s; the relevant set within 2,000 km. */
-export const NEAR_TIER_DEFAULTS: NearTierOptions = { reach: 300_000, nearBand: 20_000, warmTau: 60, relevantDistance: 2_000_000 };
 
 /** A pose of every member of an island at a tick, as the server held it (the bots compare what they drew with it). */
 export interface ServerPose {
@@ -511,10 +510,12 @@ export class InProcessServer implements ServerHost {
       // the relevant set at 1 Hz, in full the first time and after a resume.
       const tier = this.nearTier;
       if (tier) {
-        const near = now - gate.lastNearAt >= 100 - 1e-6;
-        const far = now - gate.lastFarAt >= 500 - 1e-6;
+        const limits = this.rules.limits;
+        const reach = tier.reach ?? limits.nearReach;
+        const near = now - gate.lastNearAt >= 1000 / limits.nearRate - 1e-6;
+        const far = now - gate.lastFarAt >= 1000 / limits.nearFarRate - 1e-6;
         if (near || far) {
-          const n = this.feed.near(accountId, { reach: tier.reach, nearBand: tier.nearBand, warmTau: tier.warmTau, attitude: nearAttitude });
+          const n = this.feed.near(accountId, { reach, nearBand: limits.nearBand, warmTau: limits.nearWarmTau, attitude: nearAttitude });
           for (const o of n.origins) gate.driver.push(o);
           if (near) {
             gate.lastNearAt = now;
@@ -528,7 +529,7 @@ export class InProcessServer implements ServerHost {
         if (now - gate.lastRelevantAt >= 1000 - 1e-6) {
           const first = gate.lastRelevantAt === -Infinity;
           gate.lastRelevantAt = now;
-          const r = this.feed.relevant(accountId, tier.relevantDistance, first);
+          const r = this.feed.relevant(accountId, Math.max(limits.relevantDistance, reach), first);
           if (r) gate.driver.push(r);
         }
       }

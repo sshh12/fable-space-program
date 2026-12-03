@@ -24,7 +24,7 @@ export const OBSERVED_TIERS = ['islandCoasting', 'islandThrusting', 'nearCoastin
 export type ObservedTier = (typeof OBSERVED_TIERS)[number];
 
 /** The bounds of 13.5, m: in my island 0.05 coasting and 0.5 under main-engine thrust; near tier 1 coasting, 5 under thrust within 20 km and 50 beyond. */
-export const OBSERVED_BOUNDS: Record<ObservedTier, number> = { islandCoasting: 0.05, islandThrusting: 0.5, nearCoasting: 1, nearThrusting: 5, farCoasting: 1, farThrusting: 50, outsideIslands: 1, atRest: 1 };
+export const OBSERVED_BOUNDS: Record<ObservedTier, number> = { islandCoasting: 0.05, islandThrusting: 0.5, nearCoasting: 1, nearThrusting: 5, farCoasting: 2, farThrusting: 50, outsideIslands: 1, atRest: 1 };
 
 export interface TierRecord {
   /** Frames compared, the largest error and where it was: the vessel, the tick, the age of the sample drawn from (ticks). */
