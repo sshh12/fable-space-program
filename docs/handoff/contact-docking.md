@@ -14,7 +14,11 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   A nine-part vessel: save 1.44 us, restore in place 2.10 us (the codec 61.8 and 58.7); ten: 13.1 and 11.6 (492.6
   and 321.2); a 38-part vessel 3.92 and 3.40 (the architecture assumed 8 to 9). A state is of ONE SHAPE of the
   island and is REFUSED on another (`IslandStateError`, nothing changed): across a structural operation the
-  holder keeps the island's bytes of the shape.
+  holder keeps the island's bytes of the shape. **0b05a6a7: FRAGMENT MERGING UNDER THE VESSEL BUDGET, the
+  simulation's half** (11.2; request universe-directory-26 for the host's): above 64 members an authoritative
+  island welds debris into debris, as `remove` and `replace` operations, the lineage in `AdvanceReport.merged`;
+  200 pieces in contact: a step 39.0 ms -> 16.0 ms (NOT inside a tick: the cost is the pairs in contact, not
+  the count: a finding for the lead in 11.2).
 
 - 2026-12-03, builder 3, AT THE STOP (section 10 is builder 3's; where it differs from 1 to 9, 10 is right).
   **319117c1 and 3f1934ea: THE FIRST BURST OF A BREAK-UP IS TOLD IN THE STATE FORM** (`Island.compactOutcomes`
@@ -867,7 +871,64 @@ class IslandStateError extends Error { problem: 'structure' | 'foreign' | 'midSt
   bytes alone. A STATE HAS NO BYTES: `bytes(copy)` (the harness's hashes, `checkSlow`) is an `encode` of an
   island at that state, 62 us a nine-part vessel, so it is taken when asked for and not at every copy. The
   names are in a state; a decoded shape's bytes carry them too (`encode()` with names, as the ring takes them).
+- **THE AT-HEAD GATE ON 241731b6**: `tests/unit/session` 42 files, 227 passed (the fleet's ten hashes, the view
+  reference); `tests/universe` 57 files passed and 1 skipped, 753 passed; `tests/unit/server tests/unit/net
+  tests/unit/client` 55 files passed, 2 RED, both of the export and neither reaching src/sim (told to the
+  lead): `transport.test.ts` "the stand-alone proxy process injects its profile into a TCP link" (`proxy exited
+  1`) and `headSnapshot.test.ts` "the export holds the commit's files to the byte" (an export taken inside an
+  export). The mission on the working tree: 38 of 39 at `d534fd6218d2189d`, 596,915 steps.
 - **NOT FLOWN ON THE COPY**: the ground of an AWAY body (the island's hold of a body and its terrain requests are
   left as they are by a restore and asked again by the next step; `decoded.test.ts`'s two away-body flights are
   not on the ring); a restore inside a rails advance's landing sequence other than the fuzz's; the client's
   own suites and flights (src/client is not this builder's).
+
+### 11.2 Fragment merging under the island's vessel budget (the lead's note of 2026-12-01; the simulation's half)
+
+| Path | What |
+|---|---|
+| `src/sim/vessel/weld.ts` | `weldDebris(base, other): WeldRecord`: two free pieces become one rigid object where they are; the parts of `other` become parts of the base's ONE craft (its root hangs on the base's root; an instance id the craft already has gets `+2`, `+3`, ...); mass, centre of mass, linear momentum and angular momentum about the common centre of mass are the pair's |
+| `src/sim/island/island.ts` | `mergeFragments` (in the upkeep of a control tick, authoritative only, only above the budget), `mergeable`, `weld`; `Island.protect(vesselId, on)` |
+| `src/sim/island/api.ts` | `AdvanceReport.merged?: MergedFragment[]` (`{ vesselId, intoVesselId, craftId, parent, mass, parts, renamed }`): THE LINEAGE of every weld; `Island.protect` with the rule |
+| `tests/unit/docking/fragmentMerge.test.ts` | 6 tests |
+
+- **THE RULE.** `rules.docking.islandVesselBudget` (64) is a performance budget: nothing is refused for it. An
+  authoritative island with more members than the budget at a control tick welds debris into debris, on the
+  states of that tick, until it is at the budget or a pass over the pieces welds nothing: THE LIGHTEST PIECE
+  FIRST (ties by id) INTO THE NEAREST OTHER PIECE (the gap between the spheres about what of each can touch; ties
+  by id), the heavier of the two staying (equal mass: the lower id). THRESHOLDS: the absorbed piece is at most
+  `FRAGMENT_MERGE_MASS` (5,000 kg) and the gap at most `FRAGMENT_MERGE_DISTANCE` (5 m); rule fields by request
+  server-persistence-13. WHAT MAY BE WELDED, read off the member: free (not held), in the Full tier, debris by
+  its vessel (`isDebris` of the far set: no command authority, nobody aboard, no chute open, no docked link), A
+  PIECE (its craft has a lineage parent: a craft that was launched as one is somebody's ship, wrecked or not),
+  no pilot, no seat, no attendance, no reservation, AND NOT PROTECTED BY THE HOST (`Island.protect`: what the
+  island cannot read: a vessel a session targets or has selected, a row owned in a slot; a host's setting like
+  `recordOps`, not state: request universe-directory-26).
+- **AS OPERATIONS, MADE ON THE SERVER AS A REPLICA MAKES THEM.** Each weld is two operations stamped with the
+  control tick, and the island executes those very operations on itself: `remove { reason: 'removed' }` on the
+  absorbed member and `replace` on the one that stays, with the welded vessel in the vessel codec's bytes
+  (the server holds what a replica that decodes them holds, to the bit). Also per weld: a `Departure` (reason
+  'removed', the piece as it was), a `vesselRemoved` event with the reason 'limit' (what a pilot is told), the
+  `merged` entry. NO NEW WIRE BODY. A predicting island welds nothing by itself. Deterministic: the same island
+  whatever order its members were added in, and again from the same calls (tested: one hash).
+- **MEASURED** (`npx vitest run tests/unit/docking/fragmentMerge.test.ts --reporter=verbose`):
+  the weld of three pieces: linear momentum to 2e-21, angular to 8e-11 relative, every part where it stood.
+  SIXTEEN MEMBERS OVER A BUDGET OF SIX: ten welds at the first control tick; the piloted craft, a launched craft,
+  a protected piece, a 12 t piece and a piece 400 m off untouched; mass and momentum of the debris as in the
+  island that welds nothing (1e-13 and 1e-9 relative); a replica holds the server's hash at the control tick
+  of the welds (12.7 kB of replaced vessels). **200 PIECES AND A PILOTED CRAFT** (apex covers, fairing panels and
+  escape towers, 60 kg to 3.8 t, in a lattice 8 m apart with up to 0.3 m/s of their own; the default budget):
+  137 welds at the first control tick, that step 76 ms, 198 kB of replaced vessels for a replica (1.4 kB a
+  weld); 64 members after, the largest of 19 parts. THE STEP: 39.0 ms with the 201 members and no weld, 16.0 ms
+  with the 64 (`out/scratch/contact-docking/b4-cloud.ts`).
+- **A FINDING FOR THE LEAD: THE BUDGET COUNTS MEMBERS, THE COST IS THE PAIRS IN CONTACT.** Of the 39.0 ms, 38.5 are
+  the pair pass (the same 201 members with the pass off: 0.47 ms; the 64 welded: 0.13 ms): an 8 m lattice of
+  9 m panels is one pile in mutual contact. The same 200 pieces 30 m apart cost 1.09 ms a step, inside a tick
+  eight times over, and nothing is welded there (out of reach), rightly. So the rule as ordered halves a dense
+  wreck's step (2.4 times) and leaves it at twice a tick (the island dilates and says so: U18); what would
+  bring it inside a tick is welding what TOUCHES, whatever the count (not built: it is another rule than the
+  budget's).
+- **KNOWN LIMITS.** Only FREE debris is welded: a wreck that lies asleep on the ground is not (it costs no
+  integration; it counts as members). The absorbed craft's record ends (its lineage is in the report, not in
+  the vessel); a joint that later breaks in the merged object makes a piece of the STAYING craft. A weld is
+  1.4 kB on the wire where a `weld` body with the two slots and a pose would be under 100 B: worth a wire
+  body only if break-ups above the budget turn out to be common. `protect` is not state.
