@@ -22,7 +22,21 @@ B (the body frame of two rows, the near tier's numbers from the rules, a fate's 
 (THE SEAM, STAGES 2 TO 4) ARE NOT BUILT: nothing of them is begun, and 0.00000000000000.F says what is left, in
 the lead's order (A done; then C; then B).**
 
-**THE REGRESSION OF F11's FIRST COMMIT (1aaffaec) IS CURED BY 7020a526** (0.00000000000000.B). Requests -5 (the
+**DOES THE HOST STATE THE ORDER OF OPERATIONS AND FRAMES? IT DID NOT; IT DOES NOW (aabb91cb).** A frame of tick T
+describes the island after every operation stamped T or earlier: that held by construction (an operation is in
+the island's log the moment its advance reports it, and `key` / `delta` read the island as it stands). THAT THE
+OPERATIONS ARE HANDED TO THE SESSION BEFORE THE FRAME was nowhere stated: `take` and `key` / `delta` are separate
+calls and nothing bound their order; every caller took first (server/shard/core.ts 882 before 909 and 911, the
+client's harness, the suites). NOW `HostMessages.key` and `.delta` give a session NO FRAME while it has
+operations of its island still to take (`operationsTaken`, switch `stream.opsFirst`,
+`tests/universe/stream-order.test.ts`). What the session layer does with the two after that (one ordered
+channel, or a frame that can overtake) is not the host's to see.
+
+**THE REGRESSION OF F11's FIRST COMMIT (1aaffaec) IS CURED BY 7020a526** (0.00000000000000.B). **THE WITHHELD-POSE
+PATCH WAITS FOR contact-docking's `Island.outcomePending`** (the lead's routing: land
+`out/scratch/universe-f11/p1-pose-withheld.patch` with its test `contact-stream.test.ts.kept` on the commit that
+builder names at the top of docs/handoff/contact-docking.md, when that test and the client's
+`crash.test.ts` seed 6 are both green; not before). Requests -5 (the
 server's half of -17) and -19 stand as F10 left them; **NO REQUEST FILE FOR server/ OR tests/net/client WAS WRITTEN
 BY F11**: request -21 (the near tier's numbers) is not built, so nothing of theirs changes for it.
 
@@ -38,6 +52,7 @@ Every change to a tracked file with Write and Edit.
 | A3c. A RESTORED HOST KNOWS WHAT ITS ISLANDS' QUEUES WERE ANSWERED | 40aa276c | `host.ts` (`hostedDoc`, `restoreFrom`) | `input-route.test.ts` | `ack.restoredQueue` |
 | P1 (the lead, after the pair pass c6404a10). NO POSE IS SENT OF A MEMBER WHOSE OUTCOME IS PENDING | **NOT COMMITTED** (0.00000000000000.E; kept as `out/scratch/universe-f11/p1-pose-withheld.patch`) | `messages.ts` | `contact-stream.test.ts.kept` (scratch) | |
 | P2. REQUEST universe-directory-22 (two scenes in which vessels now meet); the island gate's limit | 3a948d02 | | `restart-hold.test.ts`, `pad-launch.test.ts`, `fuzz-islands.test.ts` | |
+| P3 (the lead). THE ORDER OF THE STREAM: no frame for a session that has operations still to take | aabb91cb | `messages.ts` (`operationsTaken`, `key`, `delta`) | `stream-order.test.ts` | `stream.opsFirst` |
 
 ### 0.00000000000000.A Item 1: what the two ships 60 m apart were, and what was mended
 
