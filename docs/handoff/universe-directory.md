@@ -162,10 +162,10 @@ builders' load (the counts are exact, the times are of a loaded machine: read th
 | the same beside eight parked ships | | 0.669 / 0.974 / 0.855 | 0.240 / 0.364 / **0.239** |
 | THE EXCHANGE'S COST WITH THE IN-ISOLATE MIRROR (the status form; two pilots under thrust): the directory's side (`handle`: the calls, the copies of what changed) / the transport's two `structuredClone` | | 0.042 ms / 0.072 ms a control tick for 5.08 exchanges | **0.021 ms / 0.033 ms a control tick for 2.09 exchanges** (some 10 us and 16 us an exchange) |
 
-`LocalSession`'S STEP COST PER REGIME, before stage 2 against after stage 4: NOT MEASURED WHEN THIS LINE WAS
-COMMITTED (the A/B in alternation of two snapshots, cbf81eba^ and 0a3bc5f7, with `out/scratch/universe-f12/
-ab.mjs` and `stepCost.ts`, F9's harness: it is the run after the lanes; a line below this one states it when it
-has ended). What stage 2 to 4 put on a step of `LocalSession`: nothing but that `stateAt`, `ownersOf` and
+`LocalSession`'S STEP COST PER REGIME, before stage 2 against after stage 4: **NOT MEASURED BY F12** (it stopped
+when its lanes had ended). What stands ready: the two snapshots `out/scratch/universe-f12/tree-02238db1` (the
+commit before stage 2) and `tree-ee535ed1`, F9's harness in each; the A/B in alternation is `node
+out/scratch/universe-f12/ab.mjs tree-02238db1 tree-ee535ed1 3`. What stage 2 to 4 put on a step of `LocalSession`: nothing but that `stateAt`, `ownersOf` and
 `pilotsAboard` of the directory call a function of the module (`stateOffChain`, `ownersOfRow`,
 `pilotsAboardOf`) where their bodies stood; `LocalSession` does not use the executor (`lookDue`) nor a mirror.
 
@@ -234,6 +234,12 @@ WHAT WAS FOUND ON THE WAY, each mended where it lies:
 
 0. **REQUEST universe-directory-25, ITEM (1): `HostMessages` AS TWO OBJECTS** (0.000000000000000.H: designed, the
    sites listed, the suites named, the commits in order). THE LEAD: A SUCCESSOR BUILDS IT FIRST. Nothing built.
+0a. **REQUEST universe-directory-27** (contact-docking, BLOCKING `npm run gate:all`): `tests/universe/
+   stream-order.test.ts` is RED ON HEAD since 8ce4b333 (the floor changed its 5 m/s scene; nothing of the stream
+   is wrong, the request says): the scene is to be restated. Not looked at by F12 (it was green on 241731b6,
+   through at-head, an hour before).
+0b. **REQUEST universe-directory-26** (contact-docking, not blocking): `AdvanceReport.merged` (debris welded
+   above the island's vessel budget: the directory's rows and the journal must follow) and `protect`. Not built.
 1. **GROUP B (i): THE FIRST-TOUCH COMMIT AND `flushNow`** (0.000000000000000.E has the wiring). Nothing built.
 2. **GROUP B (ii): TWO ROWS THAT SHARE A BODY ARE MEASURED ABOUT THAT BODY.** Nothing built. The sites, read:
    `UniverseCore.separation` (its ten callers in claims.ts, clockPlan.ts, timeRules.ts), the three subtractions
@@ -381,8 +387,9 @@ suites through at-head after a commit.
   through messages alone as in process; (b) THE 33 ADMISSIONS ASKED MORE THAN F11's RUN ARE NOT THE MIRROR'S:
   they are of the tree, between 3a948d02 and ee535ed1, with the cadence's switch off. Whether they are of
   another package's commits to src/sim in between or of stages 2 to 4 with the switch off (whose statements
-  are the old ones by construction) is said by the lane ON THE COMMIT BEFORE STAGE 2 (02238db1, label
-  `parent`): its end is stated below when it has ended; if no line states it, it had not.
+  are the old ones by construction) is said by the lane ON THE COMMIT BEFORE STAGE 2 (02238db1): **NOT FLOWN BY
+  F12** (`node out/scratch/universe-f12/gate.mjs parent --tree 02238db1 fuzzIslands`; 10,143,390 there says
+  they are another package's, 10,143,357 that they are stage 2 to 4's).
 - **ENDED, LANE (2): THE ISLAND GATE IN PROCESS WITH THE CADENCE ON (what is committed), on ee535ed1: 3,000
   SEQUENCES, 0 FAILED. THE NEW COUNTS, AGAINST THE SAME TREE WITH THE SWITCH OFF:**
   | Count | switch off (the look after every step) | ON (the look at the control tick) | moved |
