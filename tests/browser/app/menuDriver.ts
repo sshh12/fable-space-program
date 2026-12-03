@@ -19,6 +19,8 @@ export interface MenuHooks {
   homeSite: string;
   homePad: string;
   hero: { subject: string; gliding: boolean; arriving: boolean };
+  /** The turntable's display craft (a presentation vessel the universe does not hold), while the menu shows one. */
+  display: { vehicleId: string; padId: string; explode: number; want: number } | null;
   transit: { u: number; holding: boolean; acknowledged: boolean; site: string; pad: string } | null;
   lastTransit: { steps: number[]; bounds: number[]; frameMs: number[]; handOverEv: number; handOverTarget: number; site: string; pad: string } | null;
 }

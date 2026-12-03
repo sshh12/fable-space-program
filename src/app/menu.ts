@@ -59,6 +59,7 @@ import {
 import { DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BINDINGS, type InputSystem } from '@/input';
 import { UI_SCRIM_BYTES } from '@/core/contracts/render';
 import { writeScrimRects, type CoreRenderer } from '@/render/core';
+import { presentationVessel } from '@/session';
 import { createShell, type BootProgress, type FlightEnd, type HeroSubject, type ScrimRect, type SettingsHost, type Shell, type ShellSession } from '@/shell';
 import { deltaVToOrbit } from '@/sim/nav/reach';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
@@ -68,6 +69,8 @@ import { mixAbout, smoother } from './poseMath';
 import { isMissionScenario } from './settings';
 
 const DEG = Math.PI / 180;
+/** Seconds the stage pieces of the turntable's craft take to draw apart or to close (the Hangar's stage view). */
+const EXPLODE_S = 0.8;
 /** The vertical field of view of the menu's camera: the chase rig's, so the hand-over has no zoom. */
 export const MENU_FOV_Y = 55 * DEG;
 /** Seconds a glide between two screens' heroes takes, and the rise back from a flight. */
@@ -182,6 +185,11 @@ export interface MenuHost {
   readonly flightMenuOpen: boolean;
   /** The view at the present bearing is final (game.ts, under the boot): the opening move goes on. */
   viewSettled(): void;
+  /**
+   * The snapshot the frame is drawn from: the session's, with the turntable's display craft added while the menu
+   * shows one (a presentation vessel: the universe does not hold it). Called before `frame`, which is given the result.
+   */
+  present(snapshot: SimSnapshot, realDt: number): SimSnapshot;
   /** One frame while the menu or the transit has the view: the camera to render with; null in flight. */
   frame(snapshot: SimSnapshot, realDt: number, frameMs: number): CameraState | null;
   /** After the frame: the shell's own update, and the flight menu's key. */
@@ -352,9 +360,46 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   /** The craft the turntable can show: a vessel of the wanted vehicle that stands in the snapshot (the craft on its pad). */
   const turntableVessel = (vehicleId: string | null): VesselSnapshot | null => {
     const s = snap;
-    // A presentation vessel of the vehicle (request app-integration-16: `presentationVessel` of src/sim/view, added
-    // to the snapshot the menu is drawn from), else the craft the view follows when it is of that vehicle.
+    // The display craft of the vehicle (`present` adds it to the snapshot the menu is drawn from), else the craft
+    // the view follows when it is of that vehicle.
     return vehicleId === null || !s ? null : (s.vessels.find((v) => v.vehicleId === vehicleId && (v.presentation === true || v.id === s.followedVesselId)) ?? null);
+  };
+  /**
+   * THE DISPLAY CRAFT (request app-integration-16; `presentationVessel` of the session's package): the vehicle the
+   * turntable shows, standing on a pad of the home site as a snapshot and nothing else. The universe does not
+   * know it: no session holds it, nobody sits in it, and `window.__test.state()` never lists it. `explode` goes
+   * to `want` over EXPLODE_S (the Hangar's stage view draws the stage pieces apart).
+   */
+  let display: { vehicleId: string; padId: string; explode: number; want: number } | null = null;
+  /** How far each part of a vehicle is lifted in the stage view drawn fully apart, by part instance: made once per vehicle. */
+  const apart = new Map<string, Map<string, number>>();
+  /**
+   * The pad of the home site the display craft stands on: the first one no craft of the universe stands on or is
+   * bound for (the pads store's word); null when every pad is taken (the vehicle is then listed over the planet).
+   */
+  const displayPad = (): string | null => {
+    const taken = new Set(stores.pads.get().filter((p) => p.siteId === site.id && p.state !== 'free').map((p) => p.padId));
+    return padsOf(site).find((p) => !taken.has(p.id))?.id ?? null;
+  };
+  const displayCraft = (snapshot: SimSnapshot, d: NonNullable<typeof display>): VesselSnapshot | null => {
+    const body = snapshot.bodies.find((b) => b.id === site.bodyId);
+    if (!body) return null;
+    const place = { body, site: site.id, pad: d.padId };
+    const elevation = { padElevation: padHeightOf(site, d.padId) };
+    // The pad turns with its body and the frame's origin moves: the craft is stated anew for every frame's body
+    // (0.4 ms for the lunar stack; the stage view's offsets, 1.9 ms to derive, are kept per vehicle).
+    const vessel = presentationVessel(defs, d.vehicleId, place, elevation);
+    if (d.explode > 0) {
+      let dy = apart.get(d.vehicleId);
+      if (!dy) {
+        const whole = new Map(vessel.parts.map((p) => [p.instanceId, p.localPos.y]));
+        dy = new Map(presentationVessel(defs, d.vehicleId, place, { ...elevation, explode: 1 }).parts.map((p) => [p.instanceId, p.localPos.y - (whole.get(p.instanceId) ?? p.localPos.y)]));
+        apart.set(d.vehicleId, dy);
+      }
+      const k = smoother(d.explode);
+      for (const p of vessel.parts) p.localPos = { ...p.localPos, y: p.localPos.y + (dy.get(p.instanceId) ?? 0) * k };
+    }
+    return vessel;
   };
   /** The turntable: the craft seen from a slow orbit about it, at the distance from which the whole stack fills most of the free area's height. */
   const turntablePose = (h: Hero): EyePose | null => {
@@ -616,8 +661,13 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       switch (i.kind) {
         case 'frame': {
           if (transit || !owns) return;
-          // The turntable shows a craft that stands in the scene; a vehicle that has none there is listed over the planet.
-          const subject: HeroSubject = i.subject === 'flight' || (i.subject === 'turntable' && (i.vehicleId === null || !presentable.has(i.vehicleId) || turntableVessel(i.vehicleId) === null)) ? 'earth' : i.subject;
+          // The turntable shows the display craft of the vehicle on a pad of the home site that nobody has, or the
+          // craft the view follows when it is of that vehicle; a vehicle with neither is listed over the planet.
+          const wanted = i.subject === 'turntable' && i.vehicleId !== null && presentable.has(i.vehicleId) ? i.vehicleId : null;
+          const followed = wanted !== null && snap !== null && snap.vessels.some((v) => v.vehicleId === wanted && v.id === snap!.followedVesselId);
+          const padId = wanted !== null && !followed ? (display?.vehicleId === wanted ? display.padId : displayPad()) : null;
+          if (wanted !== null && padId !== null) display = { vehicleId: wanted, padId, explode: display?.vehicleId === wanted ? display.explode : 0, want: i.exploded ? 1 : 0 };
+          const subject: HeroSubject = i.subject === 'flight' || (i.subject === 'turntable' && !followed && padId === null) ? 'earth' : i.subject;
           const next: Hero = { subject, siteId: i.siteId, padId: i.padId, vehicleId: i.vehicleId, quiet: i.quiet, free: i.free };
           // A new subject is glided to; the same subject in another free area only moves its target. The planet is
           // one subject with a framing per screen (the title, the hub, behind a reading panel): it is glided between them too.
@@ -766,6 +816,19 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     viewSettled() {
       if (opening.phase === 'warm') opening.phase = 'settle';
     },
+    present(snapshot, realDt) {
+      if (!display) return snapshot;
+      // The display craft stands while the turntable is the hero and until the camera has left it (a glide away
+      // from the pad still sees it); a transit and a flight have none.
+      if (!owns || transit || (hero.subject !== 'turntable' && glide === null)) {
+        display = null;
+        return snapshot;
+      }
+      const step = Math.max(0, realDt) / EXPLODE_S;
+      display.explode = display.explode < display.want ? Math.min(display.want, display.explode + step) : Math.max(display.want, display.explode - step);
+      const craft = displayCraft(snapshot, display);
+      return craft ? { ...snapshot, vessels: [...snapshot.vessels, craft] } : snapshot;
+    },
     frame(snapshot, realDt, frameMs) {
       // A new ROOT origin (the frame follows a craft that changed its sphere of influence, or another session):
       // a pose held from the old frame is not a pose of this one. The view cuts to where the screen wants it.
@@ -804,6 +867,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       flown,
       acknowledged: acknowledged.slice(),
       hero: { ...hero, lens, gliding: glide !== null, arriving: arriving && !transit && owns },
+      display: display ? { ...display } : null,
       sites: sites.map((s) => ({ id: s.id, name: s.name, pads: padsOf(s).map((p) => ({ id: p.id, name: p.name, class: p.class })) })),
       homeSite: site.id,
       homePad: homePad.id,

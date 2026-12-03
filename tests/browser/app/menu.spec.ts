@@ -55,6 +55,15 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   await key(page, 'Enter', 'deploy/vehicle');
   await heroSettled(page);
   await shoot(page, 'deploy-vehicle');
+  // The turntable has its craft on the empty universe: the display craft on a pad of the home site, which the
+  // universe does not hold (no vessel in the session's snapshot, nobody seated).
+  const onTurntable = await hooks(page);
+  console.log(`  the turntable: hero ${onTurntable.hero.subject}, display craft ${onTurntable.display ? `${onTurntable.display.vehicleId} on ${onTurntable.display.padId}` : 'none'}`);
+  if (empty) {
+    expect(onTurntable.hero.subject, 'the turntable is the hero of "Choose a craft"').toBe('turntable');
+    expect(onTurntable.display?.padId, 'the display craft stands on the home pad of the empty universe').toBe(onTurntable.homePad);
+    expect((await state(page)).vessels, 'the display craft is not a craft of the universe').toEqual([]);
+  }
   await key(page, 'Enter', 'deploy/pad');
   await heroSettled(page);
   await shoot(page, 'deploy-pad');

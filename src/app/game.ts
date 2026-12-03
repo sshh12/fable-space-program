@@ -767,10 +767,13 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     }
     timings.mark('sim');
 
-    const menuCamera = menu ? menu.frame(snapshot, realDt, frameMs) : null;
+    // What the frame is drawn from: the session's snapshot, with the turntable's display craft while the menu
+    // shows one (menu.ts `present`: a presentation vessel, which the universe does not hold and `snapshot` never lists).
+    const shown = menu ? menu.present(snapshot, realDt) : snapshot;
+    const menuCamera = menu ? menu.frame(shown, realDt, frameMs) : null;
     if (menuCamera) {
       // The menu's camera (the planet from its orbit, a turntable, a site, a pad, the transit): the same outputs the view manager builds.
-      view = { camera: menuCamera, target: menuCamera, observers: buildLodObservers(defs, snapshot, menuCamera, terrain), listener: buildAudioListener(defs, snapshot, menuCamera) };
+      view = { camera: menuCamera, target: menuCamera, observers: buildLodObservers(defs, shown, menuCamera, terrain), listener: buildAudioListener(defs, shown, menuCamera) };
     } else {
       view = views.update(snapshot, mapper.map(f, realDt, { pointerConsumed: map.consumed, ...(map.focus ? { focus: map.focus } : {}) }), realDt, f.pressed);
       if (hand) view = handedOver(view, realDt);
@@ -802,9 +805,9 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       status.update({ paused, pilotPhase: pilot.engaged ? (pilot.pilot?.phase ?? null) : null, hudVisible: hud.visible });
     }
     timings.mark('hud');
-    audio.update({ snapshot, listener: view.listener, realDt, warpFactor: snapshot.warp.factor, paused: paused || held });
+    audio.update({ snapshot: shown, listener: view.listener, realDt, warpFactor: snapshot.warp.factor, paused: paused || held });
     timings.mark('audio');
-    renderer.render(snapshot, view.camera, view.observers, realDt);
+    renderer.render(shown, view.camera, view.observers, realDt);
     timings.mark('render');
     // The shell's own frame (its screens read the stores; ARCHITECTURE 17.2), inside the CPU line.
     if (menu) menu.update(realDt, flightMenuPressed && !held);
