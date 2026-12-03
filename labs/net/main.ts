@@ -10,7 +10,8 @@
  *   ?mode=burn      a lander on a low orbit, its main engine open (the hidden-tab line)
  *   ?mode=identity  no flight: the device identity in this browser's IndexedDB (`identity.ts`)
  *   &rtt=0|50|150|300   round trip of the link, ms (default 150)     &stalls=1   5 % stalls of 200 ms
- *   &drain=0            the picture keeps its lead under a threshold watch (`drainUnderWatch: false`)
+ *   &drain=0            the picture keeps its lead under a threshold watch and flies through a foreseen outcome of the
+ *                       pilot's craft (`drainUnderWatch: false`, `holdForeseen: false`: the picture before either rule)
  *   &height=30&sink=2   the landing's start, m and m/s
  *
  * THE PICTURE IS A SIDE VIEW, NOT THE GAME'S RENDERER: every part of every vessel in view as a bar of its
@@ -67,6 +68,8 @@ interface DrawnFrame {
   leadMs: number;
   drainMs: number;
   events: SimEvent['type'][];
+  /** The picture stands before a foreseen outcome of the pilot's craft (`NetStats.foreseen.standing`). */
+  standing: boolean;
 }
 
 interface LandingReport {
@@ -271,7 +274,9 @@ async function boot(): Promise<void> {
     build: ready.build,
     defsHash: ready.defsHash,
     countBytes: true,
+    // (`drain=0`: the picture as it was before either rule, the comparison: it keeps its lead under a watch AND flies through a foreseen outcome.)
     drainUnderWatch: drain,
+    holdForeseen: drain,
     planning: { local: planner, now: () => performance.now() },
   });
   session.stores.link.subscribe(() => hidden.link.push({ wallMs: wall(), state: session.stores.link.get().state }));
@@ -489,6 +494,11 @@ async function boot(): Promise<void> {
     sg.fillStyle = '#ffd24a';
     sg.fillRect(xOf(shownAtMs!), 60, 1, gy - 60);
     sg.fillText('the break is shown', xOf(shownAtMs!) + 6, 54);
+    // (Where the picture STOOD before a foreseen outcome: a green bar under the ground line, a frame wide each.)
+    const stood = win.filter((f) => f.standing);
+    sg.fillStyle = '#5fd38a';
+    for (const f of stood) sg.fillRect(xOf(f.wallMs) - 2, gy + 34, 6, 8);
+    if (stood.length > 0) sg.fillText(`the picture stands (${Math.round(stood[stood.length - 1]!.wallMs - stood[0]!.wallMs + 1000 / 60)} ms)`, Math.max(60, xOf(stood[0]!.wallMs) - 250), gy + 58);
     sg.fillStyle = '#cfd6e4';
     sg.fillText(`hard landing, round trip ${rtt} ms, drain ${drain ? 'on' : 'off'}: the craft as drawn in every frame (white), the server's own lowest point (red)`, 60, 18);
     lab.film = () => film.toDataURL('image/png');
@@ -518,7 +528,7 @@ async function boot(): Promise<void> {
     for (const e of snap.events) if (e.type !== 'rcsPulse' && e.type !== 'commandResult') recent.push({ at, text: e.type });
     while (recent.length > 0 && at - recent[0]!.at > 2500) recent.shift();
     const ownNow = snap.vessels.find((v) => v.id === lab.vesselId);
-    frames.push({ wallMs: at, tick: snap.time.myTick, altitude: drawn.lowest, origin: ownNow ? v3.len(ownNow.r) - radius : NaN, ownParts: drawn.ownParts, vessels: snap.vessels.length, parts: drawn.parts, leadMs: stats.leadMs, drainMs: stats.drainMs, events: shown });
+    frames.push({ wallMs: at, tick: snap.time.myTick, altitude: drawn.lowest, origin: ownNow ? v3.len(ownNow.r) - radius : NaN, ownParts: drawn.ownParts, vessels: snap.vessels.length, parts: drawn.parts, leadMs: stats.leadMs, drainMs: stats.drainMs, events: shown, standing: stats.foreseen.standing });
     if (frames.length > 40_000) frames.splice(0, 20_000);
     flightFrom ??= at;
     lab.flightSeconds = (at - flightFrom) / 1000;
@@ -544,7 +554,7 @@ async function boot(): Promise<void> {
     info.textContent =
       `net lab: ${mode}   round trip ${rtt} ms${stalls ? ' with stalls' : ''}   drain ${drain ? 'on' : 'off'}   link ${session.stores.link.get().state}   ${lab.phase}\n` +
       `lowest point ${Number.isFinite(drawn.lowest) ? drawn.lowest.toFixed(2) : '-'} m   vertical ${r.verticalSpeed.toFixed(2)} m/s   parts ${drawn.ownParts} (${drawn.parts} in view, ${snap.vessels.length} vessels)\n` +
-      `rtt ${stats.rttMs === null ? '-' : stats.rttMs.toFixed(0)} ms   lead ${stats.leadMs.toFixed(0)} ms   drain ${stats.drainMs.toFixed(0)} ms   margin ${stats.inputMarginMs === null ? '-' : stats.inputMarginMs.toFixed(0)} ms   corrections ${stats.corrections.count}   reversals ${stats.reversals}`;
+      `rtt ${stats.rttMs === null ? '-' : stats.rttMs.toFixed(0)} ms   lead ${stats.leadMs.toFixed(0)} ms   drain ${stats.drainMs.toFixed(0)} ms   margin ${stats.inputMarginMs === null ? '-' : stats.inputMarginMs.toFixed(0)} ms   corrections ${stats.corrections.count}   reversals ${stats.reversals}   stood ${stats.foreseen.stands}x ${stats.foreseen.stoodMs.toFixed(0)} ms${stats.foreseen.standing ? ' STANDING' : ''}`;
 
     if (mode === 'landing' && !landing) {
       bars.push({ wallMs: at, bars: drawn.bars });

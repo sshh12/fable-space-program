@@ -84,6 +84,13 @@ export interface NetSessionOptions {
   /** Let the picture fall back to the server's outcomes while a threshold watch is armed (`NetSession.drain`; default true). False: the picture keeps its lead and a craft that breaks stands whole for the lead and the way back. */
   drainUnderWatch?: boolean;
   /**
+   * Let the picture STAND before a foreseen outcome of the pilot's own craft until the server has spoken
+   * (`NetSession.stand`, `PredictingReplica.standsBefore`; default true). False: the craft is flown through its
+   * own break for what is left of the lead and the way back (with `drainUnderWatch: false`, the picture as it
+   * was before either: the lab's comparison page).
+   */
+  holdForeseen?: boolean;
+  /**
    * The providers of `planning` (src/client/planning): `local` is the planning worker in a browser
    * (`workerProvider`), absent: the in-process provider (Node, bots); `endpoint` is the API's
    * (`endpointProvider`), absent or null: every request runs locally; `now`: the clock the service's own time
@@ -136,6 +143,13 @@ export interface NetStats {
   relevantGaps: number;
   /** A socket lost in a cruise (`standBack`): how often the display went back to the tick the server held its clock at, and by how many ticks it stayed ahead the last time the ring did not reach (0: never). */
   cruise: { stoodBack: number; leftAheadTicks: number };
+  /**
+   * THE STANDS BEFORE A FORESEEN OUTCOME OF THE PILOT'S OWN CRAFT (`NetSession.stand`): how often the picture
+   * stood, for how long in all and at the longest, ms of the scheduler's time; the twin's looks; and how the
+   * replica's stands ended (`ReplicaStats.foresight`: the server's frame heard, let go as overdue, looked at
+   * again after a replay). `standing`: the picture stands now.
+   */
+  foreseen: { stands: number; stoodMs: number; longestMs: number; looks: number; heard: number; letGo: number; replayed: number; standing: boolean };
 }
 
 /** Events a predicting replica may show before the server's (none is a threshold outcome). */
@@ -158,6 +172,15 @@ const DRAIN_HOLD_SECONDS = 1;
 const DRAIN_TAIL_MS = 250;
 /** The rate at which the last of a change is taken (a ramp ends in finite time; two parts in a hundred are not seen). */
 const DRAIN_END_RATE = 0.02;
+/**
+ * A stand before a foreseen outcome (`NetSession.stand`) is given up when the picture has stood this long past
+ * the point at which the server's frame of the tick is due on a link that keeps its time (the whole drain: one
+ * way and a control tick behind the server's clock), ms: two control ticks. Beyond it the frame is stalled or
+ * lost, and the picture runs on as it did before the rule (inside a stall's second no line is held).
+ */
+const STAND_SLACK_MS = (2 * CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
+/** The longest an event of the server waits for the picture to reach its tick (`NetSession.showDue`), ms: two control ticks, the most a picture that keeps its time stands behind the frame that brought it. */
+const EVENT_WAIT_MS = (2 * CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
 /** A lever sample not acknowledged this long (beside the round trip) with the link up is taken for lost, ms. */
 const INPUT_LOST_MS = 2000;
 /** How many answered commands of the seat are kept for a second answer (`NetSession.commandAnswered`). */
@@ -369,6 +392,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       return h;
     },
   };
+  /** Events of the server of a tick the picture has not reached yet, in the order they came (`showDue`). */
+  private readonly eventsWaiting: { tick: number; atMs: number; event: SimEvent }[] = [];
   /** Messages that wait for an `islandEnter` whose blob is being inflated (the stream's order is the rule). */
   private gate: ServerMessage[] | null = null;
   private heldFlag = false;
@@ -389,6 +414,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private drainMs = 0;
   private drainAtMs: number | null = null;
   private readonly drainUnderWatch: boolean;
+  /** The lead the last goal was made with, before the drain, ms (`goalTick`). */
+  private leadNowMs = 0;
+  /** THE STAND (`stand`): the option; the tick the picture stands at before a foreseen outcome (null: it does not), when that stand began, and the count, the time in all and the longest, ms. */
+  private readonly holdForeseen: boolean;
+  private standTick: number | null = null;
+  private standSinceMs = 0;
+  private readonly stands = { count: 0, totalMs: 0, longestMs: 0 };
   /** The scheduler's time of the last `advance` (null: none yet), and whether the frames wait for the island a returning hidden tab asked for. */
   private lastAdvanceMs: number | null = null;
   private awaitingIsland = false;
@@ -417,12 +449,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.accountId = opts.identity.accountId;
     this.countBytes = opts.countBytes ?? false;
     this.drainUnderWatch = opts.drainUnderWatch ?? true;
+    this.holdForeseen = opts.holdForeseen ?? true;
     this.system = createBodySystem(opts.defs);
     this.frames = new BodyFrames(this.system, opts.terrain, {}, this.rules.expiry.lostDistance);
     this.ownPolicy = new SessionPolicy(opts.terrain);
     this.policy = this.ownPolicy;
     this.deps = { defs: opts.defs, system: this.system, terrain: opts.terrain, rules: this.rules, policy: this.policy };
-    this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND), ...(opts.ringStride !== undefined ? { ringStride: opts.ringStride } : {}), ...(opts.copier ? { copier: opts.copier } : {}) });
+    this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND), ...(opts.ringStride !== undefined ? { ringStride: opts.ringStride } : {}), ...(opts.copier ? { copier: opts.copier } : {}), foresee: this.holdForeseen });
     this.plan = new Planning(this.frames);
     this.near = new NearSet(this.frames, this.policy, opts.defs, this.census, () => this.scheduler.now(), this.rules.limits);
     this.far = this.near;
@@ -514,6 +547,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.driver.stop();
     this.failWaits('The session was disposed');
     this.gate = null;
+    this.eventsWaiting.length = 0;
     this.planning.dispose();
     this.replica.dispose();
     this.near.clear();
@@ -728,7 +762,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // directory's rails), no lever is stamped, and the server's promise about `untilTick` (U10: it only shortens
     // to a tick not yet displayed) is about the schedule at the up-time, not about a client that draws ahead of it.
     if (c.rate > PHYSICS_WARP_RATE) lead = 0;
-    else lead -= this.drain(lead);
+    else {
+      this.leadNowMs = lead;
+      lead -= this.drain(lead);
+    }
     // A SOCKET LOST IN A CRUISE: THE DISPLAY HOLDS (U16: the server's clock goes to hold where it stood when it
     // found the socket gone; "nothing runs on for years"). The schedule the session holds would carry the
     // picture on at the cruise's rate for as long as the link is down (11 days a second at 10,000,000x), and the
@@ -831,8 +868,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (this.drainUnderWatch && island && this.client.phase === 'online') {
       const hold = TICKS_PER_SECOND * DRAIN_HOLD_SECONDS;
       if (island.tick - this.lastWatchTick <= hold) {
-        // (One way behind, and one control tick: the cadence the server's operations leave at.)
-        target = lead + (this.client.clock ? this.client.clock.rttMs / 2 : 0) + (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
+        target = this.drainWhole(lead);
         // (The ground ahead of a member that is under the watch NOW: the time it has left, on the pilot's clock.)
         if (this.groundAhead !== null && island.tick - this.lastWatchTick <= CONTROL_TICK_STEPS) {
           const c = this.clockNow();
@@ -845,6 +881,61 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (left > 0) this.drainMs += Math.min(left, Math.min(DRAIN_RATE, Math.max(DRAIN_END_RATE, left / over)) * dt);
     else if (left < 0) this.drainMs += Math.max(left, -Math.min(DRAIN_BACK_RATE, Math.max(DRAIN_END_RATE, -left / DRAIN_TAIL_MS)) * dt);
     return this.drainMs;
+  }
+
+  /** THE WHOLE DRAIN: the picture one way and a control tick BEHIND the server's clock (the cadence the server's operations and frames leave at), where what the server decided of a tick has arrived when the picture comes to it; ms back from the lead. */
+  private drainWhole(lead: number): number {
+    return lead + (this.client.clock ? this.client.clock.rttMs / 2 : 0) + (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
+  }
+
+  /**
+   * THE STAND BEFORE A FORESEEN OUTCOME OF THE PILOT'S OWN CRAFT (the lead's rule after review 1, finding 2; the
+   * replica's half is `PredictingReplica.standsBefore`: it looks ahead with the island's own code and does not
+   * step into a tick at which the pilot's craft breaks before a frame of the server of that tick is heard).
+   * This is what the picture does with it. A stand is THE REST OF THE DRAIN TAKEN AT ONCE: the drain is set to
+   * the whole (`drainWhole`), so the picture waits at the tick before the event until the server's clock has
+   * passed it by one way and a control tick, which is when the server's word on it is due; and for as long as
+   * the replica still stands after that (the frame is late), what the goal runs ahead of the picture is added
+   * to the drain, so that the picture goes on FROM WHERE IT STOOD when the word comes and never jumps forward.
+   * It stands exactly at its tick (no presentation lag is drawn back from it). WHAT THE PILOT SEES: the craft
+   * stops at the last tick it was whole at, for at most the lead and one way and a control tick less what was
+   * drained (about 0.2 s at 150 ms and 0.37 s at 300 ms when nothing was drained, nothing when the drain had
+   * its two seconds), then the server's outcome at its own tick. Nothing is drawn past the event and nothing is
+   * shown that the server has not made (zero reversals: a stand shows no event).
+   *
+   * GIVEN UP after `STAND_SLACK_MS` beyond the whole drain, and at once when the link is not up: the frame is
+   * stalled or lost, and the picture runs on as before the rule (the replica holds the craft at its limits, the
+   * outcome arrives as a correction: inside a stall's second, where no line is held).
+   *
+   * While it stands, and for `DRAIN_HOLD_SECONDS` after, the craft counts as under a watch: the drain stays, and
+   * nothing is shown ahead of the server (`mayPredict`).
+   */
+  private stand(): void {
+    const s = this.replica.standing;
+    const now = this.scheduler.now();
+    if (s === null || s.tick !== this.replica.tick) {
+      if (this.standTick !== null) {
+        const ms = now - this.standSinceMs;
+        this.stands.totalMs += ms;
+        this.stands.longestMs = Math.max(this.stands.longestMs, ms);
+        this.standTick = null;
+      }
+      return;
+    }
+    const whole = this.drainWhole(this.leadNowMs);
+    if (this.standTick === null) {
+      this.standSinceMs = now;
+      this.stands.count++;
+      // What is left of the drain is taken at once: the picture is where the server's word reaches it in time.
+      this.drainMs = Math.max(this.drainMs, whole);
+    }
+    this.standTick = s.tick;
+    this.lastWatchTick = this.replica.tick;
+    // (Still wanted further: it stands, and what the goal is ahead by is drain.)
+    const c = this.clockNow();
+    const ahead = this.goalTick() - this.replica.tick;
+    if (ahead > 0) this.drainMs += (ahead * 1000) / ((c && c.rate > 0 ? c.rate : 1) * TICKS_PER_SECOND);
+    if (this.drainMs > whole + STAND_SLACK_MS || this.client.phase !== 'online') this.replica.letGo();
   }
 
   /** How many ticks after the tick the replica stands at an input given now is stamped: one, and the drain (`drain`). */
@@ -861,6 +952,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (!this.replica.island) return;
     this.expirePredictions();
     this.forgetLostInputs();
+    this.showDue();
     // A RETURNING HIDDEN TAB (ARCHITECTURE 13.6): "rebuilds its replica from a fresh IslandEnter, never by
     // fast-forward". No frame was asked for longer than the replica's ring holds (the tab was hidden: no
     // animation frame comes, while the session layer's timers keep the socket, the pings and the latched
@@ -877,6 +969,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       if (this.resyncWaiting && this.client.phase === 'online') return;
       this.awaitingIsland = false;
     }
+    // (The picture stands before a foreseen outcome only while the server can say what became of it.)
+    this.replica.foresee = this.holdForeseen && this.client.phase === 'online';
     this.took(this.replica.advance(this.replica.tick, this.scheduler.now()));
     if (this.replica.needsResync) this.askResync();
     if (this.cruiseLost === 'stated' && this.client.phase === 'online') this.standBack();
@@ -924,7 +1018,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         this.seat.afterAdvance();
       }
     }
-    this.lag = Math.max(0, Math.min(1 / TICKS_PER_SECOND, (this.replica.tick - goalF) / TICKS_PER_SECOND));
+    this.showDue();
+    this.stand();
+    // (A picture that stands before a foreseen outcome stands AT its tick: nothing is drawn back from it.)
+    this.lag = this.standTick !== null ? 0 : Math.max(0, Math.min(1 / TICKS_PER_SECOND, (this.replica.tick - goalF) / TICKS_PER_SECOND));
   }
 
   /**
@@ -1065,6 +1162,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // A craft that is integrated (under thrust, in the air) leaves its conic all the time: the plan is made again
     // at the cadence a LocalSession has (every `PATCH_REFRESH_STEPS` steps), here on the tick grid.
     if (this.view.present && this.replica.tick % PATCH_REFRESH_STEPS === 0 && this.view.focus().mode !== 'rails') this.plan.patchesDirty = true;
+    this.showDue();
     this.emitPredicted();
     this.touch();
     this.revision++;
@@ -1288,6 +1386,19 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.touch();
   }
 
+  /** The server's events that waited for the picture to reach their tick (`handle`, 'event'), in the order they came: shown when it has, or when one has waited `EVENT_WAIT_MS` (`all`: every one, now). */
+  private showDue(all = false): void {
+    if (this.eventsWaiting.length === 0) return;
+    const now = this.scheduler.now();
+    const tick = this.replica.island ? this.replica.tick : Infinity;
+    while (this.eventsWaiting.length > 0) {
+      const head = this.eventsWaiting[0]!;
+      if (!all && head.tick > tick && now - head.atMs < EVENT_WAIT_MS) return;
+      this.eventsWaiting.shift();
+      this.serverEvent(head.event);
+    }
+  }
+
   /** The mission time of the pilot's vessel counts from the release of its clamps (as a LocalSession's does). */
   private noteLiftoff(event: SimEvent): void {
     if (event.type === 'clampsReleased' && event.vesselId === this.activeId && this.liftoffUt === null) this.liftoffUt = event.ut;
@@ -1378,6 +1489,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
 
   private entered(m: IslandEnterMessage, bytes: Uint8Array): void {
     this.resyncWaiting = false;
+    // (What waited for a tick of the island that is replaced is shown now: the island that comes stands where the server says.)
+    this.showDue(true);
     this.took(this.replica.enter(m, bytes));
     this.sentControls = null;
     this.syncRoster();
@@ -1515,6 +1628,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
             if (kv && dequantizePose(kv, m.tick - key.tick, v.pose, pose)) this.replica.pose(m.tick, v.slot, pose.pos, pose.vel, pose.att, pose.rate);
           }
         }
+        // (A frame of the server of this tick: every operation of the ticks up to it stood before it in the stream.)
+        if (m.island === this.replica.islandNumber) this.replica.frame(m.tick);
         this.towardsSeat(m.tick);
         return;
       }
@@ -1561,7 +1676,11 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       }
       case 'event':
         this.replica.commandEvent(m.tick, m.event);
-        this.serverEvent(m.event);
+        // AN EVENT OF A TICK THE PICTURE HAS NOT REACHED WAITS FOR IT (a picture that stands before a foreseen outcome,
+        // or is drained behind the server's frames, hears of a break a frame or two before it draws the tick): the
+        // effect of a break and the broken craft are then in ONE frame. Never longer than `EVENT_WAIT_MS`.
+        if (this.eventsWaiting.length > 0 || (this.replica.island !== null && m.tick > this.replica.tick)) this.eventsWaiting.push({ tick: m.tick, atMs: this.scheduler.now(), event: m.event });
+        else this.serverEvent(m.event);
         return;
       case 'commandResult':
         this.commandResult(m.cmdId, m.ok, m.appliedTick, m.reason);
@@ -1916,6 +2035,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       near: this.near.stats,
       relevantGaps: this.census.gaps,
       cruise: { stoodBack: this.cruiseStoodBack, leftAheadTicks: this.cruiseLeftAhead },
+      foreseen: { stands: this.stands.count, stoodMs: this.stands.totalMs + (this.standTick !== null ? this.scheduler.now() - this.standSinceMs : 0), longestMs: Math.max(this.stands.longestMs, this.standTick !== null ? this.scheduler.now() - this.standSinceMs : 0), looks: r.foresight.looks, heard: r.foresight.heard, letGo: r.foresight.letGo, replayed: r.foresight.replayed, standing: this.standTick !== null },
     };
   }
 

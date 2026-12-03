@@ -27,7 +27,7 @@ import type { ControlInputs } from '@/core/contracts/controls';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { SimEvent } from '@/core/contracts/sim';
 import { TICKS_PER_SECOND } from '@/core/contracts/net';
-import { eventKey } from '@/client/net';
+import { eventKey, type NetStats } from '@/client/net';
 import { isStateOutcome } from '@/sim/island';
 import { PROFILE_NAMES, profileOf, seeded, World, type Bot, type BotPilot, type ProfileName } from './world';
 
@@ -74,6 +74,8 @@ export interface RunResult {
   outcomeOrder?: OutcomeOrder;
   /** The corrections of a contact against the line as the lead restated it (`ContactBound`; absent in reports of before it). */
   contact?: ContactBound;
+  /** The stands of the picture before a foreseen outcome of the pilot's own craft (`NetStats.foreseen`; absent in reports of before builder 8). */
+  foreseen?: NetStats['foreseen'];
 }
 
 /**
@@ -271,32 +273,33 @@ export function contactMissesOf(r: RunResult): ContactMiss[] {
 }
 
 /**
- * THE MISSES OF THE RESTATED LINE THAT ARE KNOWN AND NAMED (the lead's word of 2026-12-03 on the first 100 seeds
- * of the compact stream), each by whose it is; null: a fault.
- *   'the server's rule'   a staging run in which the pilot's own craft's OWN BREAK is shown more than two frames
- *                         late because a record of the own craft waited a pump or more in the session layer.
- *                         The rule (the own craft's records leave in the pump of the control tick that made
- *                         them, ahead of everything) is in for its outcomes since the server's 61474d91 (seeds
- *                         6 and 9: cured); what the name still covers is a STRUCTURAL operation of the own
- *                         craft that waits (seed 21 at 50 ms: a `split` stamped 7 ticks behind the picture
- *                         where the `destroy` before it was 2 ticks early; the blast that made it changed the
- *                         craft's speed by 30.7 m/s). When the rule holds for those too this name goes and
- *                         the miss is a fault.
- *   'the picture at 300 ms'  a landing or an overheat run at a round trip of 300 ms whose own craft's outcome
- *                         meets a picture that is not wholly drained (a hard landing: the watch arms two seconds
- *                         before the ground and the drain is a fifth; a canopy staged into the flow: no watch
- *                         can arm). There before vessel contact and stated since builder 3.
+ * EVERY MISS OF THE RESTATED LINE IS A FAULT (builder 8, after review 1). Two names stood here until then and
+ * both are gone with what they covered:
+ *   'the picture at 300 ms'  a landing or an overheat run whose own craft's outcome met a picture that was not
+ *                         wholly drained (38 runs of 1,000; and without a name the watch that armed late at
+ *                         150 ms: the review's finding 2). The picture now STANDS before a foreseen outcome of
+ *                         the pilot's own craft (`NetSession.stand`): a miss of this kind is the client's fault.
+ *   'the server's rule'   a staging run whose own craft's own break was shown late because a record of it
+ *                         waited in the session's budget. The server's loan (6e6e8535, the cap at 6 s:
+ *                         8541177e) and its backlog rule (da2614a7: the review's seed 1116) cured it: a miss of
+ *                         this kind is the sender's, and it is named to the lead with its seed, not hidden.
+ * The faults of a run against the restated line, on the compact stream.
  */
-export function knownMissOf(r: RunResult, miss: ContactMiss): string | null {
-  if (r.kind === 'staging' && miss.what === 'ownBreak') return "the server's rule";
-  if (r.kind !== 'staging' && r.profile.startsWith('rtt300') && miss.what !== 'piece') return 'the picture at 300 ms';
-  return null;
+export function contactFaultsOf(r: RunResult): string[] {
+  return contactMissesOf(r).map((m) => m.text);
 }
 
-/** The misses of the restated line that no name covers: faults of a run on the compact stream. */
-export function contactFaultsOf(r: RunResult): string[] {
+/**
+ * THE OWN CRAFT'S LINE WHERE IT DOES NOT DEPEND ON THE STREAM (builder 8): a landing and an overheat run have
+ * no vessel contact that waits in a budget, and the own craft's line (within half a metre whole; its own break
+ * within two frames of the picture reaching its tick; outside a stall's second) is the client's alone to hold:
+ * on BOTH contact streams. A staging run's own craft is held on the compact stream with the whole restated line
+ * (`contactFaultsOf`); on the stated-pose stream its island is asked for again, which is that stream's fault.
+ */
+export function ownCraftFaultsOf(r: RunResult): string[] {
+  if (r.kind === 'staging') return [];
   return contactMissesOf(r)
-    .filter((m) => knownMissOf(r, m) === null)
+    .filter((m) => m.what !== 'piece')
     .map((m) => m.text);
 }
 
@@ -488,13 +491,22 @@ export function runOf(seed: number): { kind: RunKind; profile: ProfileName } {
   return { kind: RUN_KINDS[seed % 3]!, profile: PROFILE_NAMES[Math.floor(seed / 3) % PROFILE_NAMES.length]! };
 }
 
-export async function reversalRun(defs: DefLibrary, seed: number): Promise<RunResult> {
+/** How a seed is flown when it is not flown as the session flies by default: `holdForeseen: false`, the picture as it was before it stood before a foreseen outcome (the comparison of tests/unit/client/foresee.test.ts). */
+export interface RunOptions {
+  holdForeseen?: boolean;
+}
+
+export async function reversalRun(defs: DefLibrary, seed: number, options: RunOptions = {}): Promise<RunResult> {
   const started = Date.now();
   const { kind, profile } = runOf(seed);
   const rnd = seeded(seed * 7919 + 13);
   const plan = planOf(defs, kind, rnd);
   const lib: DefLibrary = { ...defs, scenarios: { ...defs.scenarios, [plan.scenario.id]: plan.scenario } };
   const world = await World.create({ scenario: plan.scenario.id, defs: lib });
+  if (options.holdForeseen !== undefined) {
+    const base = world.botOptions;
+    world.botOptions = (accountId) => ({ ...base(accountId), holdForeseen: options.holdForeseen! });
+  }
   const serverEvents: { atMs: number; tick: number; key: string; type: string; used: boolean; shownAtMs: number | null }[] = [];
   world.server.host.taps.push({
     events: (source, events) => {
@@ -578,6 +590,7 @@ export async function reversalRun(defs: DefLibrary, seed: number): Promise<RunRe
     crash: crashOf(serverEvents, frames, bot.session.correctionLog),
     outcomeOrder,
     contact: contactBoundOf(moves, bot),
+    foreseen: stats.foreseen,
   };
   bot.session.stop();
   return result;

@@ -135,6 +135,7 @@ describe("the replica's scratch islands and the live island's ground, over an au
     const slots = bySlot(f.terrain.log);
     const line = `slots ${JSON.stringify([...slots])}; islandSlow compared ${stats.slowChecked}; asks of scratch islands left out ${stats.slotsLeftOut}; hashes compared ${f.bot.hashes.compared}; frames ${f.bot.frames}`;
     // The scratch islands were there, and asked: `checkSlow` compared, the hash line read the ring.
+    console.log(`[slots] a fall of 12 s: ${line}`);
     expect(stats.slowChecked, line).toBeGreaterThan(10);
     expect(f.bot.hashes.compared, line).toBeGreaterThan(50);
     expect(stats.slotsLeftOut, line).toBeGreaterThan(stats.slowChecked);

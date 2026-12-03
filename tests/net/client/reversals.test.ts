@@ -16,37 +16,25 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contactFaultsOf, contactMissesOf, crashTableOf, faultsOf as lineFaultsOf, knownMissOf, reversalRun, type RunResult } from './harness/reversalRuns';
+import { contactFaultsOf, contactMissesOf, crashTableOf, faultsOf as lineFaultsOf, ownCraftFaultsOf, reversalRun, type RunResult } from './harness/reversalRuns';
 import { contactSettings } from './harness/server';
 import { library, PROFILE_NAMES } from './harness/world';
 
 /**
- * ON THE STREAM OF THE COMPACT CONTACT OUTCOME (`contactSettings().compact`: the harness's default once the
- * servers have it, or `NET_CONTACT=compact,withhold`) THE LINE OF A CONTACT'S CORRECTIONS IS HELD TOO, as the
- * lead restated it (`ContactBound`): outside a stall's second the pilot's own craft is put back by no more
- * than half a metre and a piece by no more than the larger of 5 m and its speed x 0.3 s. A miss that is known
- * and named (`knownMissOf`: the server's rule for the own craft's records; the picture at 300 ms) is printed
- * under its name and is no fault. On the stream with every pose stated (`NET_CONTACT=stated`) the line is
- * printed and not held: there a break-up asks for its island, which is the known fault of that stream.
+ * THE LINE OF A CONTACT'S CORRECTIONS, as the lead restated it (`ContactBound`): outside a stall's second the
+ * pilot's own craft is put back by no more than half a metre, its own break is shown within two frames of the
+ * picture reaching its tick, and a piece is put back by no more than the larger of 5 m and its speed x 0.3 s.
+ * WHAT IS HELD PER STREAM (`contactSettings().compact`: the harness's default once the servers have it, or
+ * `NET_CONTACT=compact,withhold`):
+ *   - ON BOTH STREAMS: the own craft's line in every landing and overheat run (`ownCraftFaultsOf`: it is the
+ *     client's alone since the picture stands before a foreseen outcome, review 1 finding 2);
+ *   - ON THE COMPACT STREAM: the whole line in every run, the staging runs with it (`contactFaultsOf`);
+ *   - ON THE STREAM WITH EVERY POSE STATED the staging runs' line is printed and not held: there a break-up
+ *     asks for its island, which is the known fault of that stream.
+ * No miss has a name any more: every one is a fault (./harness/reversalRuns.ts, `contactFaultsOf`).
  */
 const HOLD_CONTACT = contactSettings().compact;
-const faultsOf = (r: RunResult): string[] => (HOLD_CONTACT ? [...lineFaultsOf(r), ...contactFaultsOf(r)] : lineFaultsOf(r));
-
-/** The known misses of the restated line in a report, by name: how many runs, and the first seeds. */
-export function knownOf(results: readonly RunResult[]): string {
-  const by = new Map<string, number[]>();
-  for (const r of results) {
-    for (const m of contactMissesOf(r)) {
-      const name = knownMissOf(r, m);
-      if (name === null) continue;
-      const seeds = by.get(name) ?? [];
-      if (!seeds.includes(r.seed)) seeds.push(r.seed);
-      by.set(name, seeds);
-    }
-  }
-  if (by.size === 0) return 'none';
-  return [...by].map(([name, seeds]) => `"${name}": ${seeds.length} runs (seeds ${seeds.slice(0, 12).join(', ')}${seeds.length > 12 ? ', ...' : ''})`).join('; ');
-}
+const faultsOf = (r: RunResult): string[] => [...lineFaultsOf(r), ...(HOLD_CONTACT ? contactFaultsOf(r) : ownCraftFaultsOf(r))];
 
 const FROM = Number(process.env['REVERSAL_FROM'] ?? 0);
 const COUNT = Number(process.env['REVERSAL_COUNT'] ?? 1000);
@@ -101,12 +89,11 @@ export function orderOf(results: readonly RunResult[]): string {
     // THE RESTATED LINE OF A CONTACT'S CORRECTIONS (`ContactBound`): the runs that miss it, by what, and the largest piece move beside its bound.
     const bounded = rs.filter((r) => r.contact !== undefined);
     const missing = bounded.filter((r) => contactMissesOf(r).length > 0);
-    const unnamed = bounded.filter((r) => contactFaultsOf(r).length > 0);
     const worst = bounded.map((r) => r.contact!.worst).filter((w) => w !== null).sort((a, b) => b!.size - a!.size)[0] ?? null;
     const restated =
       bounded.length === 0
         ? ''
-        : `; THE RESTATED LINE (outside a stall's second: the own craft within half a metre, a piece within the larger of 5 m and its speed x 0.3 s) in ${bounded.length} runs: ${missing.length} miss it, ${unnamed.length} of them by a miss that has no name` +
+        : `; THE RESTATED LINE (outside a stall's second: the own craft within half a metre, a piece within the larger of 5 m and its speed x 0.3 s) in ${bounded.length} runs: ${missing.length} miss it` +
           ` (the own craft put back whole in ${bounded.filter((r) => r.contact!.ownBeyond > 0).length}, the largest ${Math.max(0, ...bounded.map((r) => r.contact!.ownLargest)).toFixed(2)} m; its own break shown more than two frames late in ${bounded.filter((r) => r.contact!.ownBreaksLate > 0).length}, by up to ${Math.max(0, ...bounded.map((r) => r.contact!.ownBreakLateTicks))} ticks; a piece in ${bounded.filter((r) => r.contact!.pieceBeyond > 0).length})` +
           `; pieces that broke in a correction ${sum(bounded, (r) => r.contact!.pieceBreaks.moves)} (stated, not held: the largest ${Math.max(0, ...bounded.map((r) => r.contact!.pieceBreaks.largest)).toFixed(2)} m, up to ${Math.max(0, ...bounded.map((r) => r.contact!.pieceBreaks.lateTicks))} ticks late)` +
           (worst ? `; the largest piece move ${worst.size.toFixed(2)} m against a bound of ${worst.bound.toFixed(2)} m (its speed changed by ${worst.speed.toFixed(1)} m/s, the picture ${worst.lateTicks} ticks past the stamp)` : '') +
@@ -137,7 +124,7 @@ describe(`the zero-reversal line: seeds ${FROM} to ${FROM + COUNT - 1}`, () => {
     const faulty = results.filter((r) => faultsOf(r).length > 0);
     console.log(`${results.length} runs (seeds ${FROM} to ${FROM + COUNT - 1}), ${faulty.length} with a fault\n${tableOf(results)}`);
     console.log(`THE RESYNCS AND THE STREAM'S ORDER PER KIND OF RUN\n${orderOf(results)}`);
-    console.log(`THE RESTATED LINE IS ${HOLD_CONTACT ? 'HELD' : 'PRINTED, NOT HELD (the stream with every pose stated)'}; its misses that are known and named: ${knownOf(results)}`);
+    console.log(`THE RESTATED LINE IS ${HOLD_CONTACT ? 'HELD IN EVERY RUN (the compact stream)' : "HELD FOR THE OWN CRAFT IN THE LANDING AND OVERHEAT RUNS; the staging runs' is printed, not held (the stream with every pose stated)"}; runs that miss it anywhere: ${results.filter((r) => contactMissesOf(r).length > 0).map((r) => r.seed).join(', ') || 'none'}`);
     console.log(`WHAT A PLAYER SAW OF THE CRASHES (runs flown since the picture is recorded: ${results.filter((r) => r.crash !== undefined).length})\n${crashTableOf(results)}`);
     for (const r of faulty.slice(0, 20)) console.log(`seed ${r.seed} (${r.kind}, ${r.profile}): ${faultsOf(r).join(' | ')}`);
     expect(faulty.map((r) => r.seed)).toEqual([]);

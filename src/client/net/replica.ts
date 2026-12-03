@@ -29,8 +29,8 @@ import { CONTROL_TICK_STEPS, type SimEvent } from '@/core/contracts/sim';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { quatAngle } from '@/net';
-import { checksumsAgree, decodeIsland, IslandOpError, IslandStateError, opOfWire, sameIslandShape, sameOperation, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState } from '@/sim/island';
-import { legsDeployed } from '@/sim/vessel';
+import { checksumsAgree, decodeIsland, IslandOpError, IslandStateError, opOfWire, sameIslandShape, sameOperation, underThresholdWatch, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState } from '@/sim/island';
+import { anyPending, legsDeployed, type Vessel } from '@/sim/vessel';
 import { slotGuard, type SlotGuard } from './slots';
 import { inputOfCommandEvent, inputsOfControlState } from './wire';
 
@@ -100,6 +100,24 @@ export interface ReplicaStats {
   /** Asks of the terrain policy by scratch islands that were left out (`SlotGuard.leftOut`), and slots of a replaced island that its successor does not hold, let go (`reap`). */
   slotsLeftOut: number;
   slotsReaped: number;
+  /**
+   * THE FORESEEN OUTCOME OF THE PILOT'S OWN CRAFT (`PredictingReplica.standsBefore`): steps of the authoritative
+   * twin (`looks`), the times the replica stood before a tick for one (`stands`), and how each stand ended: the
+   * server's frame of the tick was heard (`heard`: its operations are in the log, or it made none), the caller
+   * let it go (`letGo`: the server's word was overdue), or a replay took the replica back behind the tick
+   * (`replayed`: the stand is looked at again).
+   */
+  foresight: { looks: number; stands: number; heard: number; letGo: number; replayed: number };
+}
+
+/** Events of the pilot's own craft before which the picture stands until the server has spoken (`PredictingReplica.standsBefore`): the outcomes that change what the craft is or how it flies. */
+const FORESEEN: ReadonlySet<SimEvent['type']> = new Set<SimEvent['type']>(['partDestroyed', 'jointBroken', 'chuteFailed', 'explosion']);
+
+/** A canopy that is still stowed where opening it destroys it, on a craft with a staging sequence under way: the step that opens it is the step that fails it, and no watch is armed before (`underThresholdWatch` reads the canopies that are open). */
+function canopyAtRisk(v: Vessel, staging: boolean): boolean {
+  if (!staging && !anyPending(v)) return false;
+  for (const p of v.parts) for (const m of p.modules) if (m.type === 'parachute' && m.state === 'stowed' && m.envelope === 'unsafe') return true;
+  return false;
 }
 
 /**
@@ -183,6 +201,13 @@ export interface ReplicaOptions {
    * Default: the island's state copy (`stateCopier`).
    */
   copier?: IslandCopier | ((deps: IslandDeps) => IslandCopier);
+  /**
+   * THE PICTURE STANDS BEFORE A FORESEEN OUTCOME OF THE PILOT'S OWN CRAFT (`PredictingReplica.standsBefore`).
+   * Default true. False: the replica steps through the tick at which the server breaks the pilot's craft and
+   * holds the craft whole at its limits until the outcome arrives (every line up to review 1 was flown so; the
+   * lab's comparison page).
+   */
+  foresee?: boolean;
 }
 
 /**
@@ -355,7 +380,26 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 } };
+
+  /**
+   * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
+   * and the vessel is in its island). `standing`: the tick the replica stands at before a foreseen outcome of
+   * the pilot's own craft, with the event the twin made; null: it stands for none. `passed`: the tick whose
+   * step has been looked at and may be made. `heard`: the newest tick of which a frame of the server has
+   * arrived (the stream's order: every operation of the ticks up to it stands before it). The twin: an
+   * AUTHORITATIVE island of the replica's island's shape, a scratch island, onto which the replica's state is
+   * put before a look.
+   */
+  foresee: boolean;
+  standing: { tick: number; event: SimEvent['type'] } | null = null;
+  private passed = -Infinity;
+  private heard = -Infinity;
+  /** The newest frame heard when the caller last gave a stand up (`letGo`): until a newer one comes no stand is made. NaN: none was given up. */
+  private heardAtLetGo = NaN;
+  private twin: Island | null = null;
+  private twinShape: IslandShape | null = null;
+  private twinState: IslandState | undefined = undefined;
 
   /** The deps every island of this replica is made with: the given ones, their terrain policy behind the replica's slot guard (./slots.ts). */
   readonly deps: IslandDeps;
@@ -425,6 +469,135 @@ export class PredictingReplica {
     this.slots = slotGuard(deps);
     this.deps = this.slots.deps;
     this.copier = typeof options.copier === 'function' ? options.copier(this.deps) : (options.copier ?? stateCopier(this.deps));
+    this.foresee = options.foresee ?? true;
+  }
+
+  /**
+   * AN EVENT OF THE PILOT'S OWN CRAFT THAT THE CLIENT CAN FORESEE IS NOT FLOWN THROUGH (the lead's rule after
+   * review 1, finding 2: "the ground met above the craft's tolerance, a part over its temperature, a canopy's
+   * opening or failing ... the picture holds the craft at the event until the server's outcome arrives, however
+   * late the watch armed; nothing is ever drawn below the ground").
+   *
+   * WHAT WENT WRONG. The replica never decides a threshold outcome: stepped past the tick at which the server
+   * broke the craft, it holds the craft whole at its limits (a predicting island's rule) until the outcome
+   * arrives. The drain (`NetSession.drain`) lets the picture fall back behind the server's outcomes while a
+   * watch is armed, and where it has not finished when the event comes (a watch that armed under a second
+   * before the ground; a round trip of 300 ms; a canopy staged into the flow, where no watch arms) the craft
+   * was drawn whole and sinking into the ground for the rest of the way, the bang in the middle, the wreck
+   * metres off in one frame.
+   *
+   * THE RULE. Before a step that is new (beyond the frontier), with the pilot's craft integrated and near a
+   * threshold (the island's own watch, `underThresholdWatch` asked fresh, or a stowed canopy that opening would
+   * destroy while a staging sequence runs), THE CLIENT LOOKS AHEAD WITH THE ISLAND'S OWN CODE: the replica's
+   * state is put onto a twin island in the AUTHORITATIVE mode and the twin makes the step. If the twin breaks
+   * the pilot's craft in it (`FORESEEN`), the replica DOES NOT MAKE THE STEP: it stands at the tick before, and
+   * the picture with it, until a frame of the server of that tick or a later one has been heard. The stream is
+   * ordered, so by then the operations of that tick are in the log (the step is made and they are applied where
+   * they belong: the wreck is the server's, at its tick, and nothing was drawn past it) or the server made none
+   * (the step is made as ever). No look is made while the server's frames are ahead of the replica (a picture
+   * that is drained): there the outcomes are in the log before their tick is reached, which is the drain's own
+   * line.
+   *
+   * ZERO REVERSALS: NOTHING THAT IS FORESEEN IS SHOWN. The twin's events, operations and state are thrown away;
+   * what a stand shows is the last tick the craft was whole at, for longer. A foreseen break that the server
+   * does not confirm (the replica's state was not the server's: a lever on its way, another helm) was never
+   * drawn as a break: the stand ends with the server's frame and the picture runs on.
+   *
+   * THE COST: one authoritative step of the island for each new tick near a threshold while the picture is ahead
+   * of the server's frames, and a save and a restore of the island's state copy (microseconds); an encode and
+   * a decode when the island's shape changed since the last look. The twin is scratch (./slots.ts).
+   *
+   * True: the replica stands at `now`.
+   */
+  private standsBefore(now: number): boolean {
+    const standing = this.standing;
+    if (standing !== null && standing.tick !== now) {
+      // (It stands elsewhere than the stand was made for: a replay took it back, or the island was sent again.)
+      this.standing = null;
+      this.stats.foresight.replayed++;
+    }
+    if (!this.foresee) {
+      this.standing = null;
+      return false;
+    }
+    if (this.passed === now) return false;
+    // (The caller gave a stand up as overdue and no frame has come since: the server is not heard, and nothing is waited for.)
+    if (this.heard === this.heardAtLetGo) return false;
+    if (this.heard > now) {
+      // The server's frame of the next tick (or a later one) is in: what the server did there is in the log.
+      if (this.standing !== null) {
+        this.standing = null;
+        this.stats.foresight.heard++;
+      }
+      this.passed = now;
+      return false;
+    }
+    if (this.standing !== null) return true;
+    const island = this.island!;
+    const seat = island.seatOf(this.accountId);
+    const member = seat ? island.member(seat.vesselId) : null;
+    if (!member || member.mode !== 'integrated') return false;
+    const v = member.vessel;
+    const staging = this.own.some((e) => !e.pending && (e.late ?? e.stamp) === now && e.input.kind === 'command' && (e.input.command.kind === 'stage' || e.input.command.kind === 'abort'));
+    if (!member.thresholdWatch && !underThresholdWatch(v) && !canopyAtRisk(v, staging)) return false;
+    const event = this.lookAhead(v.id);
+    if (event === null) {
+      this.passed = now;
+      return false;
+    }
+    this.standing = { tick: now, event };
+    this.stats.foresight.stands++;
+    return true;
+  }
+
+  /** The twin's step from the replica's state as it stands: the first foreseen event of the vessel in it, or null. */
+  private lookAhead(vesselId: string): SimEvent['type'] | null {
+    const island = this.island!;
+    this.stats.foresight.looks++;
+    return this.slots.scratch(() => {
+      const state = island.saveState(this.twinState);
+      this.twinState = state;
+      let twin = this.twin;
+      if (twin !== null && this.twinShape !== null && (state.shape === this.twinShape || sameIslandShape(state.shape, this.twinShape))) {
+        try {
+          twin.restoreState(state);
+        } catch (e) {
+          if (!(e instanceof IslandStateError) || e.problem !== 'structure') throw e;
+          twin = null;
+        }
+      } else twin = null;
+      if (twin === null) {
+        // Another shape (or no twin yet): the island's bytes of this very instant, read in the authoritative mode.
+        this.twin?.dispose();
+        twin = decodeIsland(this.deps, island.encode(), { mode: 'authoritative' });
+        this.twin = twin;
+      }
+      this.twinShape = state.shape;
+      if (twin.terrainHeld()) return null;
+      const report = twin.step();
+      if (report.held) return null;
+      for (const e of report.events) if (e.vesselId === vesselId && FORESEEN.has(e.type)) return e.type;
+      return null;
+    });
+  }
+
+  /** A frame of the server of `tick` has arrived (a key, a delta): every operation of the ticks up to it stood before it in the stream. */
+  frame(tick: number): void {
+    if (tick > this.heard) this.heard = tick;
+  }
+
+  /**
+   * The caller ends the stand (the server's word on the tick is overdue: a stall, a link that went): the step is
+   * made as it was before the rule, AND NO OTHER STAND IS MADE UNTIL A FRAME OF THE SERVER IS HEARD AGAIN (a
+   * break-up has an outcome at tick after tick: a picture that stood again before each of them would crawl
+   * through the stall a tick a frame).
+   */
+  letGo(): void {
+    if (this.standing === null) return;
+    this.passed = this.standing.tick;
+    this.standing = null;
+    this.heardAtLetGo = this.heard;
+    this.stats.foresight.letGo++;
   }
 
   /**
@@ -506,6 +679,13 @@ export class PredictingReplica {
     this.lastKey = null;
     this.slowWaiting = null;
     this.slowSuspectTick = null;
+    // (The island is the server's word through its tick; a stand that was made on the island it replaces is looked at again.)
+    if (this.standing !== null) {
+      this.standing = null;
+      this.stats.foresight.replayed++;
+    }
+    this.passed = -Infinity;
+    this.heard = Math.max(this.heard, message.tick);
     // Own inputs: what the server answered before this island was sent is in it (applied, or in its queue). The
     // rest it had not seen: an input stamped after the island's tick is queued again from here, an older one will
     // be applied late (here, until the server says where).
@@ -628,6 +808,7 @@ export class PredictingReplica {
       this.controlState(m.tick, v.slot, v.controls);
       this.pose(m.tick, v.slot, v.pos, v.vel, v.att, v.rate);
     }
+    this.frame(m.tick);
   }
 
   get heldKey(): IslandKeyMessage | null {
@@ -1039,6 +1220,12 @@ export class PredictingReplica {
     this.island = this.copier.restore(this.ring.get(at), held);
     // (Another island object in its place: the one that was held is let go as scratch, `retire`.)
     if (this.island !== held) this.retire(held);
+    // (A stand before a foreseen outcome was made on the state that is replayed now: it is looked at again.)
+    if (this.standing !== null) {
+      this.standing = null;
+      this.stats.foresight.replayed++;
+    }
+    if (this.passed >= at) this.passed = -Infinity;
     // What was made and held from there on is made again.
     for (const t of [...this.ring.keys()]) if (t > at) this.drop(t);
     for (const t of [...this.poses.keys()]) if (t >= at) this.poses.delete(t);
@@ -1176,6 +1363,8 @@ export class PredictingReplica {
     while (island.tick < target) {
       const now = island.tick;
       if (island.terrainHeld()) return;
+      // (A step that is new: not into a foreseen outcome of the pilot's own craft before the server has spoken.)
+      if (live && now >= this.frontier && this.standsBefore(now)) return;
       let report: AdvanceReport;
       let stepped = true;
       if (!island.mustIntegrate()) {
@@ -1363,6 +1552,10 @@ export class PredictingReplica {
   dispose(): void {
     this.island?.dispose();
     this.island = null;
+    const twin = this.twin;
+    this.twin = null;
+    if (twin) this.slots.scratch(() => twin.dispose());
+    this.standing = null;
     // (What an island that was replaced held and nobody holds now goes with it.)
     this.reap();
     this.dropAll();

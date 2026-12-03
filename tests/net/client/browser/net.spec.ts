@@ -54,6 +54,9 @@ test('THE BUNDLE: a NetSession in Chrome flies 30 s of the ascent against the wo
   expect(stats.reversals, line).toBe(0);
   expect(stats.resyncsAsked, line).toBe(0);
   expect(stats.enters, line).toBe(1);
+  // (The pilot's own craft is never put back by half a metre and nothing reads RESYNCED: a read-out until review 1, finding 11.)
+  expect(probe!.maxCorrection, line).toBeLessThan(0.5);
+  expect(stats.corrections.resynced, line).toBe(0);
   expect(stats.bytes.island, line).toBeGreaterThan(10_000);
   expect(stats.durableTick, line).toBeGreaterThan(0);
   expect(stats.bytesOut, line).toBeGreaterThan(500);
@@ -84,9 +87,20 @@ for (const [rtt, drain] of [
     const film = savePng(`${name}-film`, await lab<string | null>(page, '(l) => l.film()'));
     const strobe = savePng(`${name}-strobe`, await lab<string | null>(page, '(l) => l.strobe()'));
     const stats = await lab<Record<string, any>>(page, '(l) => l.net()');
-    const frames = r.frames as { wallMs: number; tick: number; altitude: number; origin: number; ownParts: number; drainMs: number; leadMs: number }[];
+    const probe = await page.evaluate(() => window.__test!.net!());
+    const frames = r.frames as { wallMs: number; tick: number; altitude: number; origin: number; ownParts: number; drainMs: number; leadMs: number; standing: boolean }[];
     const before = frames.filter((f) => f.wallMs < r.shownAtMs);
     const drained = Math.max(...frames.map((f) => f.drainMs));
+    // THE PICTURE AGAINST THE SERVER'S CRAFT AT THE SAME TICK (not the same instant: the picture stands behind the server
+    // under a watch): the largest difference of the drawn origin from the server's own record of that tick, m, over the
+    // last second before the break is shown; and how far past the tick of the server's break the picture stood when it
+    // showed it, ticks.
+    const atTick = new Map<number, number>();
+    for (const t of r.server as { tick: number; altitude: number }[]) atTick.set(t.tick, t.altitude);
+    const offServer = before.filter((f) => f.wallMs > r.shownAtMs - 1000 && atTick.has(f.tick)).map((f) => Math.abs(f.origin - atTick.get(f.tick)!));
+    const shownFrame = frames.find((f) => f.wallMs >= r.shownAtMs)!;
+    const shownPast = shownFrame.tick - r.serverBrokeTick;
+    const stoodFrames = frames.filter((f) => f.standing).length;
     // The picture against the server's own record at the same instant of the wall clock: how far behind (+) or ahead (-) the drawn origin is, m, in the last second before the break.
     const server = r.server as { wallMs: number; altitude: number; parts: number }[];
     const behind: number[] = [];
@@ -99,7 +113,9 @@ for (const [rtt, drain] of [
       `the craft stood whole on screen for ${r.wholeAfterBreakMs.toFixed(0)} ms after it; the lowest point in the frame before the break ${r.altitudeBeforeBreak.toFixed(2)} m; the largest step of it between two frames ${r.largestStep.toFixed(3)} m; ` +
       `the picture's rate over each 200 ms from -2.5 s: ${(r.rates as { rate: number }[]).map((x) => x.rate.toFixed(2)).join(' ')}; the drain reached ${drained.toFixed(0)} ms (lead ${frames[0]!.leadMs.toFixed(0)} ms); ` +
       `in the last second the drawn origin was ${behind.length ? `${Math.min(...behind).toFixed(2)} to ${Math.max(...behind).toFixed(2)} m above the server's at the same instant` : 'not compared'}; parts of the pilot's craft before ${before[before.length - 1]?.ownParts}, after ${frames[frames.length - 1]!.ownParts}; ` +
-      `corrections ${stats.corrections.count} (largest ${(stats.corrections.maxSize * 1000).toFixed(1)} mm), reversals ${stats.reversals}, RESYNCED ${stats.corrections.resynced}; film ${film}, strobe ${strobe}`;
+      `corrections ${stats.corrections.count} (largest ${(stats.corrections.maxSize * 1000).toFixed(1)} mm; of the pilot's own craft ${(probe!.maxCorrection * 1000).toFixed(1)} mm), reversals ${stats.reversals}, RESYNCED ${stats.corrections.resynced}, resyncs asked ${stats.resyncsAsked}; ` +
+      `THE PICTURE STOOD before a foreseen outcome ${stats.foreseen.stands} time(s), ${stats.foreseen.stoodMs.toFixed(0)} ms in all, the longest ${stats.foreseen.longestMs.toFixed(0)} ms (${stoodFrames} frames of the window; heard ${stats.foreseen.heard}, let go ${stats.foreseen.letGo}, looks ${stats.foreseen.looks}); the break was shown with the picture ${shownPast} ticks past the tick the server broke the craft at; ` +
+      `the drawn origin against the server's craft AT THE SAME TICK in the last second: ${offServer.length} frames compared, the largest difference ${offServer.length ? Math.max(...offServer).toFixed(3) : '-'} m; film ${film}, strobe ${strobe}`;
     console.log(line);
     fs.writeFileSync(path.join(SCREENS, `${name}.json`), JSON.stringify(r));
     // A HARD LANDING DOES NOT SPEED UP BEFORE IT HITS (builder 6: the drain is spread over the time to the ground). The
@@ -114,6 +130,23 @@ for (const [rtt, drain] of [
       expect(last.length, line).toBeGreaterThanOrEqual(1);
       expect(mean(last) - mean(early), line).toBeLessThan(0.05);
       expect(mean(last), line).toBeLessThan(0.99);
+      // THE OWN CRAFT'S LINE IN CHROME (review 1, findings 2 and 11: these were read-outs, never assertions). The break is
+      // shown as the picture comes to the tick the server broke the craft at, never before it and within two frames of
+      // it; until then the picture IS the server's craft at the same tick (nothing is drawn past the event: no whole
+      // craft sinking on below where the server's stood); the pilot's own craft is never put back by half a metre; the
+      // island is never asked for again and nothing reads RESYNCED.
+      expect(shownPast, line).toBeGreaterThanOrEqual(0);
+      expect(shownPast, line).toBeLessThanOrEqual(4);
+      expect(offServer.length, line).toBeGreaterThanOrEqual(3);
+      expect(Math.max(...offServer), line).toBeLessThan(0.05);
+      expect(probe!.maxCorrection, line).toBeLessThan(0.5);
+      expect(stats.resyncsAsked, line).toBe(0);
+      expect(stats.corrections.resynced, line).toBe(0);
+      expect(stats.foreseen.letGo, line).toBe(0);
+    } else {
+      // THE COMPARISON (neither rule): it must look wrong, and does: the craft is flown through its own break.
+      expect(stats.foreseen.stands, line).toBe(0);
+      expect(shownPast, line).toBeGreaterThan(4);
     }
     expect(r.shownAtMs, line).not.toBeNull();
     expect(r.serverBrokeAtMs, line).not.toBeNull();

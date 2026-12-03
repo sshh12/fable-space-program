@@ -7,8 +7,9 @@
  * picture fall back to where the server's outcomes arrive (`NetSession.drain`), so a craft that meets the
  * ground or falls back on its pad breaks AS THE PICTURE COMES TO THE TICK IT BROKE AT: it does not stand whole
  * for the lead and the way back, and the wreck is not somewhere else (before: 200 to 250 ms whole, then 5 to
- * 14 m away in one frame). A watch that arms as the outcome is made cannot drain: a canopy staged into the
- * flow fails on screen a lead and a way after the server failed it, and nothing moves.
+ * 14 m away in one frame). Where the drain has not finished when the event comes (a watch that armed late, a
+ * canopy staged into the flow where no watch arms) the picture STANDS before the foreseen outcome of the
+ * pilot's own craft until the server has spoken (`NetSession.stand`; tests/unit/client/foresee.test.ts).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
@@ -120,14 +121,22 @@ describe('the picture of a crash at 150 ms', () => {
     expect(r.resyncsAsked, text(r)).toBe(0);
   });
 
-  it('seed 7, the fallback: a canopy staged into the flow fails a lead and a way after the server failed it, and nothing moves', () => {
+  /**
+   * RESTATED BY BUILDER 8 (review 1, finding 2; the lead's rule: a foreseeable event of the own craft is not flown
+   * through). This was "the fallback": no watch arms before a canopy that is staged into the flow, so nothing
+   * was drained, and the canopy stood open on screen for a lead and a way after the server had failed it (100
+   * to 300 ms; at 300 ms the craft was then put back by up to 1.3 m). The replica now LOOKS AHEAD at the step
+   * that opens it (`PredictingReplica.standsBefore`) and the picture stands before it until the server's frame
+   * of that tick is heard: the canopy fails as the picture comes to the tick it failed at.
+   */
+  it('seed 7, a canopy staged into the flow: the picture stands before the step that opens it, and it fails as the picture comes to the tick the server failed it at; nothing moves', () => {
     const r = runs.get(7)!;
     console.log(text(r));
     expect(r.crash, text(r)).not.toBeNull();
     expect(r.crash!.type, text(r)).toBe('chuteFailed');
-    expect(r.crash!.heldMs, text(r)).toBeGreaterThan(100);
-    expect(r.crash!.heldMs, text(r)).toBeLessThanOrEqual(300);
+    expect(Math.abs(r.crash!.heldMs), text(r)).toBeLessThanOrEqual(34);
     expect(r.crash!.jump, text(r)).toBeLessThan(0.5);
+    expect(r.contact!.ownBeyond, text(r)).toBe(0);
     expect(r.resynced, text(r)).toBe(0);
   });
 });
