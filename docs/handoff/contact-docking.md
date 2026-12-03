@@ -26,10 +26,15 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   to the bit (14.2). At the island's level a wreck of twelve pieces went from 84 kB a second to 8 and then 1;
   THE SERVER'S SEED 1116 AS A STREAM on 0.25 m/s: the wreck's outcomes 215 kB > 82 kB, the target of 2 kB a
   second a pair NOT met there (the hardest piece 1.5 to 1.9 kB a second). **4a4a87fb THE STREAM CHANGED ONCE
-  MORE: THE VELOCITY TOLERANCE OF DEBRIS IS 1 m/s (the lead's decision; the position tolerance stays 0.25 m),
-  AND A MEMBER SAID LOST WITHOUT A TWIN IS TOLD WHOLE** (`Island.replicaLost` did nothing for a member the
-  island no longer follows: a fault a test of the server found on 4565507d, the island's, cured: 14.2);
-  `Island.counters` say which tolerance an outcome of debris was due by. **THE REHEARSAL AS SLICES OF THE
+  MORE: THE VELOCITY TOLERANCE OF DEBRIS IS 1 m/s (the lead's decision; the position tolerance stays 0.25 m)**;
+  `Island.counters` say which tolerance an outcome of debris was due by; seed 1116 on it: 57 kB of state forms
+  where the law as it was has 150, no debris member above 13 outcomes, THE TARGET MET. **d3dced20 (LAST):
+  `Island.outcomeLost(vesselId)` - A SENDER DID NOT DELIVER AN OUTCOME: a member without a twin, or held on the
+  body, is told whole at once** (the fault a test of the server found on 4565507d: `replicaLost` did nothing
+  for a member the island no longer follows). 4a4a87fb HAD PUT THAT INTO `replicaLost` ITSELF, WHICH WAS WRONG
+  (the shard says `replicaLost` of every member at every `islandEnter`: a whole outcome of each): d3dced20
+  made `replicaLost` what it was. THE SERVER'S AND THE HARNESS'S DROPPED-FORM PATHS MUST CALL `outcomeLost`
+  (request server-persistence-16): until then the fault stands on their streams (14.2). **THE REHEARSAL AS SLICES OF THE
   SESSION IS BUILT** (14.3: `rehearse` of src/session; 8a506c09 the first form, 4a4a87fb THE FORM FOR A PAGE:
   the scratch craft launched by the session's sliced launch, no slice of a third of a second; request
   app-integration-34 for the app's call; the whole mission after it the same to the hash, its ignition's
@@ -2361,6 +2366,13 @@ said when they are not). The server's "a version-1 checkpoint restored through a
   did nothing: 14.2). Found by the universe's F14, a commit later.
 - THE REHEARSAL'S FIRST FORM (8a506c09) HAD A SLICE OF A THIRD OF A SECOND (the scratch craft launched in one
   slice): the lead refused it; the sliced launch is the form for a page (14.3).
+- 4a4a87fb PUT THE CURE OF THE LOST WORD INTO `replicaLost` WITHOUT READING WHO ELSE CALLS IT: the shard says it
+  of every member at every `islandEnter`, and that commit answered each with a whole member. Seen in seed
+  1116's first second through at-head, one commit later; d3dced20 takes it out again and gives the cure its
+  own entry (14.2). The commits between the two are on the stream with that fault.
+- THE MISSION WAS NOT FLOWN AGAIN ON d3dced20 (flown on the tree of 4a4a87fb: 38 of 39 at the hash; d3dced20
+  moves two entries nothing of a flight without a sender calls); THE WHOLE at-head GATE over universe, server,
+  net and client was run on 3a66d9f1 only - on 4a4a87fb two files of tests/unit/net and seed 1116.
 - Counters were put into `island.ts` three times to see why a member was due, run on the working tree and taken
   out again before each commit; a scratch run changed `DEBRIS_OUTCOME_TOLERANCE_DEFAULT` in its own process (the
   probe at 1 m/s): nothing of either is committed.
