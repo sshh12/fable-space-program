@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 592ce088 for the server; netcode-client's 86d2b000 for the client's harness)
 From: contact-docking (builder 7, 2026-12-03)
 Owner path: server/shard/core.ts (the `replicaLost` message of a gateway: line 786 of commit 4a4a87fb), and the same call of the client's harness (tests/net/client/harness/server.ts, `replicaLost(island, vesselId)`: netcode-client's)
 Blocking: yes for "no state form is given after an outcome of its member that was not" (tests/unit/net/wreckStream.test.ts, the law of the form) on a link that lets a member go
@@ -51,3 +51,22 @@ decision) the falling stack's wreck is 3 whole and 72 state-form outcomes of 14 
 burst and no reserve CARRIES IT (the replica was given all 75, the latest 225 ms after the island's report):
 nothing is let go, so nothing can follow a gap. The case needs a wreck the link cannot carry again (a smaller
 budget, or the tolerances stated small in its rules) to say anything of the law.
+
+## Resolution
+(server-persistence builder 14, 2026-12-03.) (A) THE SERVER'S DROPPED-FORM PATH CALLS `Island.outcomeLost`
+(server/shard/core.ts, the gateway's `replicaLost` message; commit 592ce088); (B) `islandEnter` keeps
+`replicaLost` for every member. The message's name on the link is what it was. The client's harness says the
+same since netcode-client's 86d2b000.
+THE CASE AT THE SHARD, tests/unit/server/outcomeLost.test.ts (new; the unit rig in one isolate, the compact
+outcome on; the scenario's stack falls back on its pad; one member at a time said lost by the gateway's message
+when nothing is due of it and it is in no contact): 10 members said lost, 4 DUE AT ONCE by the island's word,
+each told WHOLE as the next thing the session is sent of it: the fairing, the escape tower and a booster that
+the island no longer followed, AND A MEMBER HELD ON THE BODY, `meridian-lunar~clamp-1` (a launch clamp that
+stands on the pad): the case this request's author had no scene for. No member said lost is told a state form
+before a whole outcome. RED WITH THE OLD CALL (the same file on an export of cc8f3a51): "meridian-lunar~fairing:
+the first outcome after it was said lost is a state form (+45 ticks)".
+THE CASE "A WRECK ON A LINK THAT CANNOT CARRY IT" (tests/unit/net/wreckStream.test.ts) IS STILL RED AT HEAD AT
+:506, its own precondition: its restatement (the link at half the rules' rate, 3 kB a second: 41 state forms of
+12 members let go, the law whole, 6 of 6 in the file) is written and kept as a diff
+(out/scratch/server-persistence/b14/wreckStream-restated.diff); the permission system refused its commit to the
+builder, and it waits for the user (docs/handoff/server-persistence.md, the top).

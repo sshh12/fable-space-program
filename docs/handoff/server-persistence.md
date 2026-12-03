@@ -1,4 +1,58 @@
-# server-persistence: hand-off (RUNNING STATE; builder 13 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 14 of several; a successor continues from the list below, then section 6)
+
+**BUILDER 14's RUNNING STATE (2026-12-03 from 23:28Z machine time, kept true at every commit; builder 13's list
+below it stands where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 14, IN ORDER: (1) what stood
+red and what waited on others' commits (the wreck-stream case; request -15; then seed 1116 and the wreck suite
+on that tree), with request -16 added on the way; (2) THE STACK LIST nobody has flown since builder 11, both
+shapes where the shape matters; (3) the worker shape's main thread (measured on a commit at or after the
+universe's d5c6ee43, a before flown before this builder's changes; one call of the door a pass may be tried
+again); (4) the rollout case with the version-1 island fixture; (5) the kill's row beyond one island and one
+pilot; (6) two workers on the universe's d72e1a3c; (7) the light idle level, the split shape's row, review 1's
+rest, the wreck's 2,493 ms.**
+
+MISSES FIRST (builder 14, running; 23:50Z):
+- **ONE CASE OF tests/unit/net IS RED AT HEAD, AND ITS CURE WAITS FOR THE USER: `wreckStream.test.ts` "A WRECK ON A
+  LINK THAT CANNOT CARRY IT", AT :506, BY ITS OWN PRECONDITION** (`stateOutcomesLost` 0: with the velocity
+  tolerance of debris at 1 m/s the rules' 6 kB a second with no burst and no reserve carries all 75 outcomes
+  of the falling stack, so nothing is let go and the law of the form has nothing to say; through at-head on
+  605080f2, 5 of 6 in the file green). THE PERMISSION SYSTEM REFUSED THE COMMIT OF ITS RESTATEMENT TO THIS
+  BUILDER; NOT RETRIED, AND THE FILE IS TAKEN BACK (the lead's word: the working tree holds HEAD's file; the
+  lead does not make a commit that was refused to a builder: it goes to the user). THE RESTATEMENT IS KEPT AS A
+  DIFF THAT APPLIES TO HEAD, `out/scratch/server-persistence/b14/wreckStream-restated.diff` (`git apply` it):
+  only the link (the lead's word), the same flight on HALF the rules' rate, `limits: { downstreamBurstSeconds:
+  0, downstreamBytesPerSecond: 3000 }`, the count of MEMBERS let go asserted before the law (at least three,
+  not the pilot's craft alone), the asserts of the law untouched. With it, on the working tree through the gate
+  (`b14/wreckStream-wt.log`, `b14/wreck-stream.txt`): the file 6 of 6; 41 state forms of 12 members let go (3
+  of 5 of the pilot's own craft), 14 whole members given, faults none, nothing unheard, 0 reversals, 0
+  resyncs, one entry. Tried at 4.5 / 3 / 2 / 1.5 kB a second in a scratch overlay of 7142ec70: 33 / 41 / 35 /
+  39 forms of 12 / 12 / 11 / 11 members, the law whole at each; at 1.5 kB the replica asks a resync.
+  MEANWHILE THE LAW IT ASSERTS IS HELD, AT THE SHARD, BY `tests/unit/server/outcomeLost.test.ts` (item 2 below:
+  four members due at once, one held on the body, each told whole; red with the old call). EVERY COUNT OF
+  tests/unit/net BELOW NAMES THIS ONE RED.
+- NOT BEGUN (in the order's sequence): item 1 (c) seed 1116 and the wreck suite on this tree; item 2, the stack
+  list; items 3 to 7.
+
+1. **REQUEST server-persistence-15: THE DEFINITIONS' HASH MOVED ONCE, 57d396c1188fa094 -> 6ea2689bef64f9f7
+   (d82be883)**: `UniverseRules.contact` has `debrisOutcomePositionTolerance` 0.25 m and
+   `debrisOutcomeVelocityTolerance` 1 m/s, in the default document, STATED AND NOT CARRIED (the codec's
+   `UNSENT_CONTACT_KEYS`): the `rules` message of the default document is the 1,470 bytes it was (sha256
+   57d2b7656a97c600 before and after; `b14/defshash.test.ts` prints both). No flight changes (the island read
+   the same two numbers from its stated default). Contact has 34 fields, 14 carried and 20 not
+   (`src/core/contracts/net.test.ts`, `tests/unit/net/protocol7.test.ts`). LEFT TO contact-docking (its builder
+   7 stopped): the two names in `CONTACT_TUNING_FIELDS`, `DEBRIS_OUTCOME_TOLERANCE_DEFAULT` out, the two values
+   in `tests/unit/docking/rules.test.ts`.
+2. **REQUEST server-persistence-16: THE SHARD'S DROPPED-FORM PATH SAYS `Island.outcomeLost` (592ce088)**:
+   `ToShard` `replicaLost` (the gateway's word that a session's budget let a state form go) tells the island
+   `outcomeLost`; `islandEnter` keeps `replicaLost` for every member. THE CASE,
+   `tests/unit/server/outcomeLost.test.ts` (the unit rig in one isolate with `RigOptions.compactOutcomes`, new;
+   the scenario's stack falls back on its pad; one member at a time said lost when nothing is due of it and it
+   is in no contact): 10 members said lost, 4 DUE AT ONCE by the island's word, each told WHOLE as the next
+   thing the session is sent of it (one tick on; four for a booster): the fairing, the escape tower, a booster,
+   AND `meridian-lunar~clamp-1` HELD ON THE BODY (a launch clamp standing on the pad: the case contact-docking
+   had no scene for). RED WITH THE OLD CALL (the same file on an export of cc8f3a51 with the case laid over):
+   "~fairing: the first outcome after it was said lost is a state form (+45 ticks)". Through at-head on
+   592ce088: the case, `net.test.ts`, `protocol7.test.ts` 3 files, 22 passed. The client's harness says the
+   same since netcode-client's 86d2b000.
 
 **BUILDER 13's RUNNING STATE (2026-12-03 from 21:50Z, kept true at every commit; builder 12's list below it stands
 where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 13: (1) the main thread's share per client:

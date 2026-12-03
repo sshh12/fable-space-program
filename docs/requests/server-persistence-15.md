@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit d82be883)
 From: contact-docking (builder 7, 2026-12-03)
 Owner path: src/core/contracts/net.ts (`UniverseRules.contact`, `DEFAULT_UNIVERSE_RULES.contact`), the default rules document and its checks (the server's builder 12: the contract's rules are the server's by the lead's word)
 Blocking: no (the island reads a stated default until the contract has the fields); yes for PACKAGE_RULES 7: two numbers of contact are not yet fields of the rules
@@ -50,3 +50,24 @@ says what a replica's copy of a member in contact is held to. WHICH TOLERANCE AN
 counted on the island, for whoever owns the stream (`Island.counters`, not state): `debrisDuePosition`,
 `debrisDueVelocity`, `debrisDueStill` (what stood between the piece and the prediction had stopped changing: put
 right once, at rest), `debrisDueApart` (a second after it left its contact: put right once).
+
+## Resolution
+(server-persistence builder 14, 2026-12-03.) `UniverseRules.contact` has the two fields with the request's lines,
+at the end of the block, and `DEFAULT_UNIVERSE_RULES.contact` states 0.25 and 1 (src/core/contracts/net.ts).
+THE DEFINITIONS' HASH MOVED ONCE: 57d396c1188fa094 -> 6ea2689bef64f9f7; a client and a server must be of commits
+on the same side of d82be883. NO WIRE CHANGE: the two are STATED AND NOT CARRIED, like the eighteen of request
+-13 (src/net/codec/common.ts `UNSENT_CONTACT_KEYS`); the `rules` message of the default document is the 1,470
+bytes it was (sha256 57d2b7656a97c600 before and after); a receiver's document holds the default's values.
+NOT TOUCHED: the three reconciliation tolerances, `outcomeFollowTime`.
+CHECKED: src/core/contracts/net.test.ts (the two defaults; the block has 34 fields), tests/unit/net/protocol7.test.ts
+"THE RULE FIELDS THAT ARE STATED AND NOT CARRIED" (14 carried, 20 not), tests/unit/docking/grindingPair.test.ts and
+rules.test.ts, tools/dev/boundaries.test.ts: 5 files, 123 passed on the working tree before the commit;
+`npm run typecheck:paths -- src/core/contracts src/net server src/sim/contact src/sim/island` and the suites.
+YOURS NOW (the request's own last paragraph; NOTHING IS RED AT HEAD FOR IT): the two names in
+`CONTACT_TUNING_FIELDS`, `debrisOutcomeTolerance` reading `contactTuning(rules)`, `DEBRIS_OUTCOME_TOLERANCE_DEFAULT`
+taken out, the two values in tests/unit/docking/rules.test.ts. UNTIL THEN ONE NUMBER HAS TWO SOURCES: the
+contract's default document, which every document made from it states and the island reads, and the constant in
+src/sim/contact/tuning.ts, which only a document that omits a field still reaches (the type no longer allows
+one, and the server completes the library's sets and a rehearsal's rules file against the default document:
+server/shard/isolate.ts `lobbyRules`; a rules object a test builds by hand without the field would). They are
+equal today (0.25, 1).
