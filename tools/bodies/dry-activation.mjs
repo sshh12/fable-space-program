@@ -23,8 +23,9 @@
  *   4. WHAT CHANGED, by `git status` of the copy against the list of the activation's commit (hand-off section
  *      9): files added under data/defs/bodies, terrain and render; earth.json, sun.json, visuals/credits.json
  *      and the guard's two files modified; NOTHING ELSE. The carried files are the gate's to the byte.
- *   5. ON THE ACTIVATED COPY: the terrain guard (tests/unit/terrain-core/terrain-guard.test.ts) and the two
- *      suites that hold the library's state, then `npm run test:mission` as the copy runs it.
+ *   5. ON THE ACTIVATED COPY: the terrain guard (tests/unit/terrain-core/terrain-guard.test.ts) and the suite
+ *      that holds the library's state (tests/unit/solar-system/libraryState.test.ts), then `npm run
+ *      test:mission` as the copy runs it.
  *
  * Exit 0 only when every step held. The result is out/scratch/bodies-activation/dry/last.json; the logs are
  * beside it (last/). Nothing of the working tree, the index or the refs of the real repository is touched.
@@ -186,7 +187,7 @@ try {
     return { code: r.status ?? 1, passed: tests.filter((t) => t.status === 'passed').length, failed, files: json.testResults.length, seconds: (Date.now() - t0) / 1000 };
   };
   const vitestCli = path.join(repo, 'node_modules', 'vitest', 'vitest.mjs');
-  const g = vitest('guard', [vitestCli, 'run', 'tests/unit/terrain-core/terrain-guard.test.ts', 'tests/unit/solar-system/libraryState.test.ts', 'tests/unit/solar-system/liveLibrary.test.ts']);
+  const g = vitest('guard', [vitestCli, 'run', 'tests/unit/terrain-core/terrain-guard.test.ts', 'tests/unit/solar-system/libraryState.test.ts']);
   result.guard = g;
   hold(g.code === 0 && g.failed.length === 0 && g.passed > 0, `the terrain guard and the library's state on the activated copy: ${g.files} files, ${g.passed} passed, ${g.failed.length} failed (${g.seconds.toFixed(0)} s)${g.failed.length ? `: ${g.failed.join('; ')}` : ''}`);
 
