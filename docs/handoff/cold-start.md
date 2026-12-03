@@ -27,7 +27,10 @@ for another's data without need.
     `BASELINE_ACTUAL_DIR=out/screens/cold-start/baselines npx playwright test tests/browser/shell/
     baselines.record.spec.ts --project=functional`; its logs: out/scratch/cold-start/logs/
     b2-p2-vehiclePrepare-after.log (and out/cold-start/vehiclePrepare.json) and b2-g4-image-gate.log. READ
-    THEM FIRST. Expected of the gate: the count of the gate below, with the cockpit's checkpoints
+    THEM FIRST. AT BUILDER 2's STOP (21:48Z) THE JOB STILL WAITED IN THE GATE behind a gpu-shared run: if the two
+    logs are not there, it did not outlive the stop - both commits are then COMMITTED AND UNFLOWN IN A BROWSER
+    (the cockpit's maps were flown functionally on 77297b22; the cuts never), and the two commands above are
+    the first thing to fly. Expected of the gate: the count of the gate below, with the cockpit's checkpoints
     (`lunar-surface-cockpit`, `sweep-cockpit-leo`, `sweep-app-cockpit`) at 0.
   - THE PADS' WIRES (`pad-noon` 200 pixels, `pad-sunset` 127): CLEARED OF THE TEXTURES AS FAR AS BYTES CAN SAY,
     CAUSE NOT FOUND; the lead flies the control by commits (04d4608a at 0, 4b830da3 at 200; the list of the
