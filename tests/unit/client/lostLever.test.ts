@@ -41,8 +41,10 @@ beforeAll(async () => {
   vesselId = craft.vesselId;
   bot = world.addBot('ann', profileOf('rtt150', 7));
   await world.seat(bot, vesselId);
-  // The throttle goes up at the first control tick (THAT SAMPLE IS DROPPED), the stage command a second later.
+  // The throttle goes up at the first control tick (THAT SAMPLE IS DROPPED, WITHOUT A WORD: the gateway of protocol 6,
+  // and since protocol 7 the last resort for a notice that never comes), the stage command a second later.
   world.server.dropLevers = 1;
+  world.server.dropSilently = true;
   let k = 0;
   bot.pilot = (_s, commands) => {
     k++;
@@ -105,13 +107,49 @@ describe('a lever sample the gateway dropped without a word', () => {
     expect(bot.hashes.different, summary).toBeLessThan(bot.hashes.compared / 2);
   });
 
-  it.fails('REQUEST server-persistence-3 (red today): the gateway says what it dropped, and nothing is shown that the server never made', () => {
-    // Today: the ignitions of the client's own engines were shown and never confirmed.
-    expect(bot.stats.reversals, summary).toBe(0);
-  });
-
-  it.fails('REQUEST universe-directory-15 (red today): a key states the craft the server holds at rest under its pilot', () => {
+  it('a key states the craft the server holds at rest under its pilot (request universe-directory-15, built in 4adef02d)', () => {
     expect(keysWhileAlone, summary).toBeGreaterThan(0);
-    expect(keysOfTheCraftWhileAlone, summary).toBeGreaterThan(0);
+    expect(keysOfTheCraftWhileAlone, summary).toBe(keysWhileAlone);
   });
+});
+
+describe('a lever sample the server says it dropped (`inputDropped`, protocol 7; request server-persistence-3, built in 5260fb6e)', () => {
+  it('is taken out of the replica a round trip after it was sent and stated again: nothing is shown that the server never made', async () => {
+    const w = await World.create({ scenario: 'lunar-direct' });
+    const craft = await w.server.addScenarioCraft('lunar-direct', 'ann');
+    const b = w.addBot('ann', profileOf('rtt150', 7));
+    await w.seat(b, craft.vesselId);
+    w.server.dropLevers = 1;
+    let k = 0;
+    let sent = 0;
+    let takenBack: number | null = null;
+    let ignitions = 0;
+    b.pilot = (_s, commands) => {
+      k++;
+      if (k === 1) sent = w.scheduler.now();
+      if (k === 30) commands.stage();
+      return levers(1);
+    };
+    b.onFrame = (snap, session) => {
+      for (const e of snap.events) if (e.type === 'engineIgnition') ignitions++;
+      if (takenBack === null && session.netStats().inputsDropped > 0) takenBack = w.scheduler.now();
+    };
+    await w.run(8);
+    w.finish();
+    const stats = b.stats;
+    const text = `dropped ${w.server.leversDropped.join(', ')}; sent at ${sent.toFixed(0)} ms, taken back at ${takenBack === null ? 'never' : (takenBack as number).toFixed(0)} ms; ${ignitions} ignitions shown; ${stats.inputsDropped} dropped, ${stats.inputsLost} lost, ${stats.reversals} reversals ${JSON.stringify(stats.reversalKeys)}`;
+    console.log(text);
+    expect(w.server.leversDropped.length, text).toBe(1);
+    expect(stats.inputsDropped, text).toBe(1);
+    expect(stats.inputsLost, text).toBe(0);
+    // One round trip and a frame, where the client's own rule took two seconds and a round trip.
+    expect(takenBack, text).not.toBeNull();
+    expect((takenBack as unknown as number) - sent, text).toBeLessThan(150 + 60);
+    expect(stats.reversals, text).toBe(0);
+    expect(stats.resyncsAsked, text).toBe(0);
+    // The levers were stated again and the server holds them; the nine engines lit once.
+    expect(w.server.host.islandOfMember(craft.vesselId)!.island.seatOf('ann')!.controls.throttle, text).toBe(1);
+    expect(ignitions, text).toBe(9);
+    b.session.stop();
+  }, 120_000);
 });

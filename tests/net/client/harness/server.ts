@@ -24,7 +24,7 @@ import type { Island } from '@/sim/island';
 import { seededCraftIds, type CraftIdSource, type Vessel } from '@/sim/vessel';
 import { UniverseHost, type SeatInput } from '@/universe/host';
 import { MemoryStorage } from '@/universe/memory';
-import { clockMessageOf, commandResultOf, controlsOfWire, HostMessages, timeResultOf, type SessionKey } from '@/universe/messages';
+import { clockMessageOf, commandResultOf, controlsOfWire, HostMessages, islandNumber, timeResultOf, type SessionKey } from '@/universe/messages';
 import { Universe } from '@/universe/universe';
 
 export interface ServerOptions {
@@ -87,6 +87,12 @@ export class InProcessServer implements ServerHost {
   /** The next this many new lever samples are dropped as a gateway drops a sample it cannot place: nothing is applied, nothing is said (and the samples dropped so far). */
   dropLevers = 0;
   readonly leversDropped: number[] = [];
+  /** True: a sample that is not applied is dropped without a word (the gateway of protocol 6). False, the default: its client is told (`inputDropped`, reason 'refused'). */
+  dropSilently = false;
+  /** Lever samples the universe did not take, told to their client. */
+  inputsRefused = 0;
+  /** `resync` messages answered with the island (protocol 7). */
+  resyncs = 0;
   /** Keys sent, with the vessel ids each stated. */
   readonly keysSent: { tick: number; vesselIds: readonly string[] }[] = [];
   /** Events the host told of, in order. */
@@ -288,16 +294,22 @@ export class InProcessServer implements ServerHost {
         const vesselId = pilot?.vesselId;
         if (!vesselId) return;
         for (const sample of message.samples) {
-          // (A sample the gateway cannot place, a stamp beyond its window, is dropped without a word: `dropLevers` stands for that.)
+          // (A sample that is not applied: `dropLevers` stands for a sample the universe does not take. Since protocol 7
+          // its client is told at once, `inputDropped`; `dropSilently` is the gateway of before, which said nothing.)
           if (this.dropLevers > 0 && sample.seq > gate.lastWireSeq) {
             this.dropLevers--;
             this.leversDropped.push(sample.seq);
+            if (!this.dropSilently) driver.enter((s) => void s.inputRefused(sample.seq));
           }
           if (this.leversDropped.includes(sample.seq)) continue;
           const a = this.host.input(accountId, { kind: 'controls', vesselId, controls: controlsOfWire(sample), sasHold: sample.sasHold }, sample.applyTick);
           if (a.acceptance.accepted && a.receipt) {
             gate.applied.set(a.seq, { wireSeq: sample.seq, tick: a.receipt.appliedTick });
             this.inputsApplied++;
+          } else if (!this.dropSilently) {
+            // The universe did not take it (the vessel is no island's, the holder refused): the gateway says so (server/gate/gateway.ts).
+            driver.enter((s) => void s.inputRefused(sample.seq));
+            this.inputsRefused++;
           }
           if (a.receipt) this.noteQueued(vesselId, a.receipt.appliedTick);
           if (sample.seq > gate.lastWireSeq) gate.lastWireSeq = sample.seq;
@@ -332,6 +344,14 @@ export class InProcessServer implements ServerHost {
         const r = timeResultOf(this.u, accountId, message.cmdId, this.u.timeRequest(accountId, message.tick, message.request));
         this.host.settle();
         driver.enter((s) => s.commandResult(r.cmdId, r.ok, r.appliedTick, r.reason, r.alternative));
+        return;
+      }
+      case 'resync': {
+        // (As the shard does: one that names an island or an epoch the session is no longer in is dropped; else the island is in the session's next frame.)
+        const hosted = pilot?.vesselId ? this.host.islandOfMember(pilot.vesselId) : null;
+        if (!hosted || islandNumber(hosted.id) !== message.island || this.u.islands.get(hosted.id)?.epoch !== message.epoch) return;
+        this.feed.resync(accountId);
+        this.resyncs++;
         return;
       }
       case 'target':

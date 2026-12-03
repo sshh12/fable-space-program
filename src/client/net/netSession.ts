@@ -67,6 +67,8 @@ export interface NetSessionOptions {
   tailSeconds?: number;
   /** Count the bytes of every message by tier (`netStats().bytes`): costs an encode per message. */
   countBytes?: boolean;
+  /** Let the picture fall back to the server's outcomes while a threshold watch is armed (`NetSession.drain`; default true). False: the picture keeps its lead and a craft that breaks stands whole for the lead and the way back. */
+  drainUnderWatch?: boolean;
 }
 
 /** What `window.__test.net()` reports (and what the bots assert on). */
@@ -74,6 +76,8 @@ export interface NetStats {
   rttMs: number | null;
   inputMarginMs: number | null;
   leadMs: number;
+  /** How far the picture stands back from the lead under a threshold watch, ms (`NetSession.drain`): the picture is `leadMs - drainMs` ahead of the server's clock. */
+  drainMs: number;
   durableTick: number | null;
   /** Corrections of what was drawn: count, the largest and every size, m; those above 5 m ("RESYNCED") and the scheduler's time of the last, ms. */
   corrections: { count: number; maxSize: number; sizes: readonly number[]; resynced: number; resyncedAtMs: number | null };
@@ -81,6 +85,8 @@ export interface NetStats {
   retimed: number;
   /** Lever samples the server never acknowledged (taken out of the replica and stated again). */
   inputsLost: number;
+  /** Lever samples the server said it dropped (`inputDropped`, protocol 7: taken out of the replica at once and stated again). */
+  inputsDropped: number;
   /** Predicted events and commands that the server never confirmed: must be 0. */
   reversals: number;
   reversalKeys: readonly string[];
@@ -110,6 +116,9 @@ const CONFIRM_SECONDS = 3;
 /** Visual error offsets decay over this long (ARCHITECTURE 13.5), ms; a correction above this size shows "RESYNCED", m. */
 const OFFSET_DECAY_MS = 150;
 const RESYNC_SIZE = 5;
+/** The drain under a threshold watch (`NetSession.drain`): the largest change of the picture's rate, and how long after the last watch the picture stays back, s. */
+const DRAIN_RATE = 0.2;
+const DRAIN_HOLD_SECONDS = 1;
 /** A lever sample not acknowledged this long (beside the round trip) with the link up is taken for lost, ms. */
 const INPUT_LOST_MS = 2000;
 /** How many corrections `NetSession.correctionLog` keeps. */
@@ -195,6 +204,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /** The server has reported an input margin on this socket: the clock estimate the stamps are made with is confirmed. */
   private marginSeen = false;
   private inputsLost = 0;
+  private inputsDropped = 0;
   private readonly commandOwn = new Map<number, { own: string | null; shown: boolean; structural: boolean; kind: string }>();
   private readonly seatWaits = new Map<number, (r: SeatResult) => void>();
   private readonly resultWaits = new Map<number, (r: CommandResult) => void>();
@@ -226,7 +236,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
    * The last corrections of what was drawn, oldest first: the scheduler's time, the tick drawn, the largest
    * move of a member and the move of the pilot's own vessel, m, and what arrived (`Correction.causes`).
    */
-  readonly correctionLog: { atMs: number; tick: number; size: number; own: number; causes: readonly string[] }[] = [];
+  readonly correctionLog: { atMs: number; tick: number; size: number; own: number; causes: readonly string[]; wreck: boolean }[] = [];
   /** A request for a lower rate whose clock has not come: the display holds at the tick it was stamped with (U7). */
   private stopAt: (Asked & { tick: number }) | null = null;
   /** A rate request on its way (the same one is not sent again). */
@@ -235,6 +245,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private railsAsked: Asked | null = null;
   /** How many `clock` messages of the pilot's own clock have arrived. */
   private ownClocks = 0;
+  /** THE DRAIN (`drain`): how far the picture has been let fall back from the lead, ms of up-time, and the scheduler's time it was last moved at. */
+  private drainMs = 0;
+  private drainAtMs: number | null = null;
+  private readonly drainUnderWatch: boolean;
   /** The flight's named places and the instant its mission time counts from (`setFlight`). */
   private surfaceTargets: SurfaceTarget[] = [];
   private liftoffUt: number | null = null;
@@ -245,6 +259,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.rules = opts.rules ?? DEFAULT_UNIVERSE_RULES;
     this.accountId = opts.identity.accountId;
     this.countBytes = opts.countBytes ?? false;
+    this.drainUnderWatch = opts.drainUnderWatch ?? true;
     this.system = createBodySystem(opts.defs);
     this.frames = new BodyFrames(this.system, opts.terrain, {}, this.rules.expiry.lostDistance);
     this.policy = new TerrainPolicy(opts.terrain);
@@ -386,8 +401,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       milestones: [],
       mission: { failed: false, failureReason: null, crewAlive: true },
       cheatCounter: 0,
-      liftoffUt: this.liftoffUt,
+      liftoffUt: this.liftoffUt ?? this.recordedLiftoff(),
     };
+  }
+
+  /** Where the mission time of the pilot's vessel counts from as its ship record states it (`ShipRecord.liftoffTick`, protocol 7; null until a producer states it): for a craft the session did not see lift off. */
+  private recordedLiftoff(): number | null {
+    if (this.activeId === null) return null;
+    for (const ship of this.net.ships.get()) if (ship.vesselId === this.activeId) return ship.liftoffTick != null ? utOfTick(ship.liftoffTick) : null;
+    return null;
   }
 
   /**
@@ -445,11 +467,56 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // directory's rails), no lever is stamped, and the server's promise about `untilTick` (U10: it only shortens
     // to a tick not yet displayed) is about the schedule at the up-time, not about a client that draws ahead of it.
     if (c.rate > PHYSICS_WARP_RATE) lead = 0;
+    else lead -= this.drain(lead);
     let t = c.tick0 + (c.rate * TICKS_PER_SECOND * (this.upNow() + lead - c.anchorUpMs)) / 1000;
     if (c.untilTick !== null) t = Math.min(c.untilTick, t);
     if (this.stopAt || this.rateAsked || this.railsAsked) this.settleRate();
     if (this.stopAt) t = Math.min(t, this.stopAt.tick);
     return t;
+  }
+
+  /**
+   * THE DRAIN UNDER A THRESHOLD WATCH (the lead's decision of 2026-12-03 on the crash picture; ARCHITECTURE
+   * 6.4: "the outcome arrives with the server's event ... because a threshold watch has already drained the
+   * lag"). The replica never decides a threshold outcome: a craft that breaks is held whole until the server
+   * says what broke, and a picture that runs the lead ahead of the server shows it whole for the lead plus the
+   * way back (a quarter of a second at 150 ms), then the wreck somewhere else. So while a member that is not
+   * held on the ground is under the island's threshold watch (within two seconds of the ground, a part near a
+   * limit: both sides arm it at the same tick), the picture is let fall back from `lead` ahead of the server's
+   * clock to ONE WAY AND A CONTROL TICK BEHIND it, where an outcome has arrived when the picture comes to its
+   * tick: the craft neither stands nor jumps. A second after the last watch it runs back up.
+   *
+   * SMOOTHLY: the picture's rate changes by at most `DRAIN_RATE` (one fifth). At that rate the whole lead and
+   * the way back of a 300 ms link (400 ms) are gone inside the two seconds the ground watch arms before
+   * contact; a fall that comes a fifth slower for two seconds reads as weight, a rate that halves reads as a
+   * stutter. A watch that arms later than that (a collision out of nowhere) leaves the rest as the stand.
+   *
+   * THE LEVERS KEEP THEIR STAMPS: an input is stamped with the tick the lead gives, which now lies `stampAhead`
+   * ticks after the tick the replica stands at; the replica's island holds it in its queue until it comes
+   * there, as the server's does. What the pilot pays is that a lever is SEEN to act the drained time later
+   * (217 ms at 150 ms) in the seconds of a watch; nothing is shown ahead of the server there anyway
+   * (`mayPredict`). Returns the drain, ms.
+   */
+  private drain(lead: number): number {
+    const now = this.scheduler.now();
+    const dt = this.drainAtMs === null ? 0 : Math.max(0, now - this.drainAtMs);
+    this.drainAtMs = now;
+    const island = this.replica.island;
+    let target = 0;
+    if (this.drainUnderWatch && island && this.client.phase === 'online') {
+      const hold = TICKS_PER_SECOND * DRAIN_HOLD_SECONDS;
+      // (One way behind, and one control tick: the cadence the server's operations leave at.)
+      if (island.tick - this.lastWatchTick <= hold) target = lead + (this.client.clock ? this.client.clock.rttMs / 2 : 0) + (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
+    }
+    const step = DRAIN_RATE * dt;
+    this.drainMs += Math.max(-step, Math.min(step, target - this.drainMs));
+    return this.drainMs;
+  }
+
+  /** How many ticks after the tick the replica stands at an input given now is stamped: one, and the drain (`drain`). */
+  private stampAhead(): number {
+    const c = this.clockNow();
+    return 1 + Math.ceil((this.drainMs * (c ? c.rate : 1) * TICKS_PER_SECOND) / 1000);
   }
 
   // ------------------------------------------------------------------------------------ the frame
@@ -575,7 +642,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const seq = this.client.inputs.next;
     const own = `i${++this.ownSeq}`;
     // Queued in the replica's island for the next tick, as the server's island will hold it: that tick is its stamp.
-    const stamp = this.replica.ownInput(own, { kind: 'controls', vesselId: this.activeId, controls: controlsOfWire(wire), sasHold: hold });
+    const stamp = this.replica.ownInput(own, { kind: 'controls', vesselId: this.activeId, controls: controlsOfWire(wire), sasHold: hold }, this.stampAhead());
     if (stamp === null) return;
     this.queuedAt = tick;
     this.inputOwn.set(seq, { own, atMs: this.scheduler.now() });
@@ -696,19 +763,35 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (!c) return;
     const now = this.scheduler.now();
     const own = this.activeId !== null ? c.offsets.get(this.activeId) : undefined;
-    this.correctionLog.push({ atMs: now, tick: c.tick, size: c.size, own: own ? v3.len(own) : 0, causes: c.causes });
+    this.correctionLog.push({ atMs: now, tick: c.tick, size: c.size, own: own ? v3.len(own) : 0, causes: c.causes, wreck: c.vesselId !== null && c.wreck.has(c.vesselId) });
     if (this.correctionLog.length > CORRECTION_LOG) this.correctionLog.splice(0, this.correctionLog.length - CORRECTION_LOG);
+    // THE WRECK IS NO CORRECTION (the lead's decision of 2026-12-03 on the crash picture): what a threshold
+    // outcome of the server moved (the craft that broke, its pieces) is where the server has it, at once. It is
+    // not blended out of the place the whole craft was held at, and it is no RESYNCED: the event's own effect
+    // says what happened. What else the replay moved is blended and judged as ever.
+    let size = 0;
+    let worst: string | null = null;
     for (const [id, off] of c.offsets) {
+      if (c.wreck.has(id)) {
+        this.offsets.delete(id);
+        continue;
+      }
+      const d = v3.len(off);
+      if (d > size) {
+        size = d;
+        worst = id;
+      }
       const old = this.offsets.get(id);
       const rest = old ? v3.scale(old.off, Math.max(0, 1 - (now - old.atMs) / OFFSET_DECAY_MS)) : v3.zero();
       this.offsets.set(id, { off: v3.add(rest, off), atMs: now });
     }
-    if (c.size > RESYNC_SIZE) {
-      // Above 5 m nothing is blended: the craft is where it is, and the HUD says RESYNCED (`NetStats.corrections`:
-      // the count and the time of the last; the session contract has no event for it yet).
+    if (size > RESYNC_SIZE && worst !== null) {
+      // Above 5 m nothing is blended: the craft is where it is, and the HUD says RESYNCED (the event of the
+      // contract, with the member that moved most; the count stays in `NetStats.corrections` for the tests).
       this.resynced++;
       this.resyncedAtMs = now;
       this.offsets.clear();
+      this.view.push({ type: 'resynced', ut: utOfTick(this.replica.tick), vesselId: worst, size, cause: c.causes.includes('enter') ? 'island' : 'correction' });
     }
     this.plan.patchesDirty = true;
     this.touch();
@@ -729,7 +812,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     }
   }
 
-  /** The replica cannot be reconciled from what it holds: the server is asked for its island (a resume does that: the socket is opened again). */
+  /** The replica cannot be reconciled from what it holds: the server is asked for its island (`resync`, protocol 7). */
   private askResync(): void {
     // Asked once: until the island has arrived nothing more can be mended, and nothing is asked again.
     if (this.resyncWaiting || this.client.phase !== 'online') {
@@ -738,10 +821,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     }
     this.resyncWaiting = true;
     this.resyncsAsked++;
-    if (this.resyncReasons.length < 16) this.resyncReasons.push(`tick ${this.replica.tick}: ${this.replica.needsResync}`);
+    const why = this.replica.needsResync ?? '';
+    if (this.resyncReasons.length < 16) this.resyncReasons.push(`tick ${this.replica.tick}: ${why}`);
     this.replica.needsResync = null;
-    const t = this.driver.transport;
-    if (t && t.state !== 'closed') t.close(4001, 'resync');
+    // PROTOCOL 7: the `resync` message (the answer is the `islandEnter` of the session's next frame; one for an
+    // island or an epoch the session is no longer in is dropped by the shard, the enter of the new one being on
+    // its way). The socket stays, and so do the time sync and the subscriptions.
+    const reason = why.startsWith('checksum') ? 'checksum' : why.includes("older than the replica's ring") ? 'ring' : why.startsWith('a pose out of the correction bounds') ? 'bound' : 'operation';
+    const island = this.replica.islandNumber;
+    if (island !== null) this.driver.enter((s) => s.resync(island, this.replica.epoch, this.replica.tick, reason));
   }
 
   // -------------------------------------------------------------------------------------- events
@@ -990,6 +1078,19 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         }
         return;
       }
+      case 'inputDropped': {
+        // PROTOCOL 7: these samples steer nothing and never will (stamped beyond the gateway's window, over its
+        // rate, or not taken by the universe). They are taken out of the replica at once (a replay without
+        // them) and the levers are stated again under new numbers at the next turn.
+        for (const [seq, sent] of this.inputOwn) {
+          if (!m.ranges.some((r) => seq >= r.from && seq <= r.to)) continue;
+          this.inputOwn.delete(seq);
+          this.replica.refuse(sent.own);
+          this.inputsDropped++;
+          this.sentControls = null;
+        }
+        return;
+      }
       case 'event':
         this.replica.commandEvent(m.tick, m.event);
         this.serverEvent(m.event);
@@ -1039,7 +1140,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const show = own !== null && (!structural || this.mayPredict());
     const ownId = own !== null ? `c${++this.ownSeq}` : null;
     // Stamped for the tick after the one the replica stands at: where its own island executes it when it is shown.
-    const stamp = (own && ownId ? (show ? this.replica.ownInput(ownId, own) : this.replica.ownPending(ownId, own)) : null) ?? island.tick + 1;
+    const ahead = this.stampAhead();
+    const stamp = (own && ownId ? (show ? this.replica.ownInput(ownId, own, ahead) : this.replica.ownPending(ownId, own, ahead)) : null) ?? island.tick + ahead;
     if (show) this.queuedAt = island.tick;
     let cmdId = 0;
     this.driver.enter((s) => (cmdId = s.command(stamp, wire)));
@@ -1250,10 +1352,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       rttMs: this.client.clock ? this.client.clock.rttMs : null,
       inputMarginMs: this.client.inputMarginMs,
       leadMs: this.leadMs,
+      drainMs: this.drainMs,
       durableTick: this.client.durableTick,
       corrections: { count: r.corrections, maxSize, sizes: r.correctionSizes, resynced: this.resynced, resyncedAtMs: this.resyncedAtMs },
       retimed: r.retimed,
       inputsLost: this.inputsLost,
+      inputsDropped: this.inputsDropped,
       reversals: this.reversals,
       reversalKeys: this.reversalKeys,
       rollbacks: r.rollbacks,

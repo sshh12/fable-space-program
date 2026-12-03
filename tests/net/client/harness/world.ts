@@ -187,7 +187,7 @@ export class Bot {
       if (theirs === undefined) continue;
       this.hashedThrough = t;
       // (While an input waits in the server island's queue its bytes hold it; the replica's hold its own copy at other ticks.)
-      if (server.inputQueuedAt(replica.islandId, t)) {
+      if (server.inputQueuedAt(replica.islandId, t) || replica.ownQueuedAt(t)) {
         this.hashes.queued++;
         continue;
       }

@@ -50,8 +50,15 @@ export interface Correction {
   vesselId: string | null;
   /** Per member: drawn position minus true position, island frame, m (the session's visual offset). */
   offsets: Map<string, Vec3>;
-  /** Why: the kinds of what arrived ('op', 'retime', 'controls', 'event', 'pose', 'enter', 'refused', 'late'). */
+  /** Why: the kinds of what arrived ('op', 'outcome', 'retime', 'controls', 'event', 'pose', 'enter', 'refused', 'late', 'left'). */
   causes: string[];
+  /**
+   * THE WRECK ARRIVING: the vessels the server's threshold operations that brought this replay about are of (an
+   * `outcome`, a `destroy`: the craft that broke and every piece the break brought into being). What they
+   * moved by is no error of the prediction: the replica held the craft whole at its limits until the server
+   * said what broke (ARCHITECTURE 6.4).
+   */
+  wreck: ReadonlySet<string>;
 }
 
 export interface ReplicaStats {
@@ -212,6 +219,8 @@ export class PredictingReplica {
   /** The oldest tick something arrived for since the last advance (Infinity = nothing), and what. */
   private dirty = Infinity;
   private causes = new Set<string>();
+  /** The vessels of the threshold operations that arrived for the past since the last advance (`Correction.wreck`). */
+  private wreck = new Set<string>();
   /** The highest tick the replica ever stood at: steps beyond it are live. */
   private frontier = -Infinity;
   private lastKey: IslandKeyMessage | null = null;
@@ -307,7 +316,9 @@ export class PredictingReplica {
       return;
     }
     this.insertOp(m);
-    this.mark(m.tick, 'op');
+    const threshold = body.op === 'outcome' || body.op === 'destroy';
+    if (threshold && m.tick <= island.tick) this.wreck.add(m.vesselId);
+    this.mark(m.tick, threshold ? 'outcome' : 'op');
   }
 
   private bodyOf(m: IslandOpMessage): IslandOp | null {
@@ -497,23 +508,27 @@ export class PredictingReplica {
   /**
    * An input of the pilot, given NOW: queued in the replica's island for the next tick (its stamp, which is
    * returned and is what the wire carries) and remembered under `id` until the server has said where it applied
-   * it. Null without an island.
+   * it. Null without an island. `ahead`: how many ticks after the one the replica stands at the stamp lies
+   * (more than one while the session has drained its lead under a threshold watch and the replica stands
+   * behind the tick its inputs must be stamped with: the island holds the input in its queue until then, as
+   * the server's does).
    */
-  ownInput(id: string, input: OwnInput): number | null {
+  ownInput(id: string, input: OwnInput, ahead = 1): number | null {
     const island = this.island;
     if (!island) return null;
-    const entry: OwnEntry = { id, stamp: island.tick + 1, queuedAt: island.tick, late: null, pending: false, input, confirmed: false, order: ++this.order, ok: null, guard: this.guardOf(input) };
+    const entry: OwnEntry = { id, stamp: island.tick + Math.max(1, ahead), queuedAt: island.tick, late: null, pending: false, input, confirmed: false, order: ++this.order, ok: null, guard: this.guardOf(input) };
     this.own.push(entry);
     this.queueOwn(entry);
     return entry.stamp;
   }
 
   /** An input of the pilot that is NOT shown before the server's answer: it is applied where `confirm` says. Returns its stamp. */
-  ownPending(id: string, input: OwnInput): number | null {
+  ownPending(id: string, input: OwnInput, ahead = 1): number | null {
     const island = this.island;
     if (!island) return null;
-    this.own.push({ id, stamp: island.tick + 1, queuedAt: island.tick, late: null, pending: true, input, confirmed: false, order: ++this.order, ok: null, guard: null });
-    return island.tick + 1;
+    const stamp = island.tick + Math.max(1, ahead);
+    this.own.push({ id, stamp, queuedAt: island.tick, late: null, pending: true, input, confirmed: false, order: ++this.order, ok: null, guard: null });
+    return stamp;
   }
 
   /**
@@ -527,18 +542,21 @@ export class PredictingReplica {
     const at = appliedTick ?? e.stamp;
     if (e.pending) {
       // Shown from the server's answer on: by its queue at the stamp, or at once where the server applied it late.
+      // (Nothing of it was shown: a tick the replica has not reached is reached in its own time.)
       e.pending = false;
       if (at !== e.stamp) e.late = at;
       this.mark(at === e.stamp ? e.queuedAt : at, 'late');
-    } else {
-      if (at === (e.late ?? e.stamp)) return;
-      e.late = at === e.stamp ? null : at;
-      this.stats.retimed++;
-      this.mark(e.queuedAt, 'retime');
+      return;
     }
-    // Applied by the server at a tick this replica has not reached: it stands there from now on (the server's
-    // clock has passed that tick, so this is no prediction, and what was shown stays shown).
-    if (at > this.island.tick) this.floorTick = Math.max(this.floorTick, at);
+    if (at === (e.late ?? e.stamp)) return;
+    // (An input whose stamp the replica has not come to was not executed here yet: nothing of it was shown.)
+    const shown = (e.late ?? e.stamp) <= this.island.tick;
+    e.late = at === e.stamp ? null : at;
+    this.stats.retimed++;
+    this.mark(e.queuedAt, 'retime');
+    // Shown, and applied by the server at a tick this replica has not reached: it stands there from now on (the
+    // server's clock has passed that tick, so this is no prediction, and what was shown stays shown).
+    if (shown && at > this.island.tick) this.floorTick = Math.max(this.floorTick, at);
   }
 
   /** The server refused the input `id`: it never happened. True when this replica's island had executed it (what was shown is taken back). */
@@ -667,9 +685,11 @@ export class PredictingReplica {
     let correction: Correction | null = null;
     if (this.dirty !== Infinity) {
       const causes = [...this.causes];
+      const wreck = this.wreck;
       const from = this.dirty;
       this.dirty = Infinity;
       this.causes.clear();
+      this.wreck = new Set();
       const stoodAt = island.tick;
       const before = this.posesNow();
       if (this.restore(from)) {
@@ -678,7 +698,7 @@ export class PredictingReplica {
         this.stats.deepest = Math.max(this.stats.deepest, stoodAt - this.island!.tick);
         this.stats.replayTicks += stoodAt - this.island!.tick;
         this.run(stoodAt, false);
-        correction = this.correctionAgainst(before, from, causes);
+        correction = this.correctionAgainst(before, from, causes, wreck);
       }
     }
     this.checkSlow();
@@ -938,7 +958,7 @@ export class PredictingReplica {
     return { ids, data };
   }
 
-  private correctionAgainst(before: PoseTable, fromTick: number, causes: string[]): Correction | null {
+  private correctionAgainst(before: PoseTable, fromTick: number, causes: string[], wreck: ReadonlySet<string> = new Set()): Correction | null {
     const island = this.island!;
     const offsets = new Map<string, Vec3>();
     let size = 0;
@@ -964,12 +984,22 @@ export class PredictingReplica {
     if (!beyond) return null;
     this.stats.corrections++;
     this.stats.correctionSizes.push(size);
-    return { tick: island.tick, fromTick, size, vesselId: worst, offsets, causes };
+    return { tick: island.tick, fromTick, size, vesselId: worst, offsets, causes, wreck };
   }
 
   /** The replica's hash of the island as it stood at `tick` BEFORE anything stamped with it (control ticks compare with the server's); null when the ring holds no entry. */
   bytesAt(tick: number): Uint8Array | null {
     return this.ring.get(tick) ?? null;
+  }
+
+  /**
+   * True when the ring's bytes of `tick` hold an input of the pilot's in the island's queue (queued before the
+   * tick for a stamp at or after it): the server's island holds its copy over another span (from its arrival),
+   * so the two are not comparable byte for byte there.
+   */
+  ownQueuedAt(tick: number): boolean {
+    for (const e of this.own) if (!e.pending && e.late === null && e.queuedAt < tick && e.stamp >= tick) return true;
+    return false;
   }
 
   /** The ticks the ring holds, ascending. */
