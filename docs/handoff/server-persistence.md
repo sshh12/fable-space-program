@@ -940,7 +940,13 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   WORKING TREE AT 7d263d45: tests/unit/server tests/unit/net 38 files, 253 passed, 2 skipped; `RIG_SHAPE=split`
   tests/unit/server 80 passed, 2 skipped; `tools/dev/boundaries.test.ts` RED through another package's
   `src/terrain/intake.ts:81` (not this package's). THROUGH at-head: `split.test.ts` on db5c592f (the flight log
-  both ways). ON THE STACK WITH `ISLAND_WORKERS=1`: the top's tables. NOT RUN with the worker: `idle`,
+  both ways). AT THE STOP, 21:50Z, THROUGH at-head ON d84d2b12 (it holds every commit of this builder;
+  `b12/at-head-final.log`, `at-head-final-split.log`): tools/dev/boundaries.test.ts tests/unit/net
+  tests/unit/server 39 files, **344 passed**, 2 skipped, the two reds the export's own (`headSnapshot.test.ts`,
+  `transport.test.ts`'s stand-alone proxy; the boundary test is green there); `RIG_SHAPE=split` tests/unit/server
+  20 files, **79 passed**, 2 skipped, the one red the export's own. NOTHING IS RUNNING: no stack, no database,
+  no container, no background command; the stack slot is free; every path of this package is committed. ON
+  THE STACK WITH `ISLAND_WORKERS=1`: the top's tables. NOT RUN with the worker: `idle`,
   `pgrestart`, `stall`, `pub`, `switch`, `tail`, `wreck`, `plan`, the kill ranges, the mixes. NOT RUN AT ALL BY
   BUILDER 12: builder 11's stack list (the kill ranges, `mix`, `mix-arch`, `wreck-noloan`, second runs), review
   1's rest, the two things builder 11 did not trace. Scratch (not tracked): out/scratch/server-persistence/b12/.
