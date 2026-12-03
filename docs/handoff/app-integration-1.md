@@ -301,6 +301,55 @@ out/screens/mission. The spec's own verdict is FAILED on its soft lines (82 of t
   whole), `17-splashdown-chase` (the capsule on the water at dusk, the mains beside it, INSIDE ZONE). The other
   38 were asserted by their image statistics and by "the Earth or the Moon in the frame" only.
 
+### 5b.1 THE URL RUN'S PICTURES, ALL 40 LOOKED AT (builder 2; contact sheets of nine at a third of their size: out/scratch/app-integration-1/sheets/url-0N.png, made by out/scratch/app-integration-1/sheet.mjs)
+
+- `00-pad`: the stack on LC-1 beside its red tower, low sun over the sea and the island's coast, the HUD whole
+  (RAILS x50, ON PAD 19.1 m, the launch panel with the Moon as target and the plane crossing's countdown).
+  `01-liftoff`: the exhaust cloud rolling out of the flame trench, "Lift-off". `02-max-q`: 14.9 km, the stack
+  pitched over a deck of broken cloud. `03-stage-sep-1` (three): 77 to 79 km, the first stage dropping behind its
+  plume over the limb. `04-fairing-jettison` (three): the tower and the fairing halves leaving, the panels
+  tumbling in the third. `05-stage-sep-2` (three) and `06-earth-orbit-chase`: 183.8 km, the M-2 stage and the
+  craft over the clouds; AT THIS SIZE THE SEPARATION IS NOT TO BE SEEN in the +0.5 s and +2 s pictures (the
+  stage still reads as attached: to be looked at in the full picture by whoever owns the stage's look).
+- `07-tli-complete`: the craft with its plume over the limb, 299.9 km. `08-moon-soi-enter`: the craft lit
+  against black, the Moon a small disc at the lower left. `09-lunar-orbit`: 104.7 km over the grey limb, the
+  engine burning. `10-lunar-touchdown-descent-30m/-10m/-3m`, `-contact`, `-contact-plus-1s`, `-chase`: the lander
+  over and on the mare with its own shadow coming to meet it, craters to the horizon, on target 0.4 m; NO PLUME
+  AND NO DUST is to be seen at 30, 10 and 3 m with the engine at 12 to 21 % (a look for the effects' owner).
+  `11-lunar-liftoff`: the ascent stage at 50 m, its shadow on the ground. `12-moon-soi-exit`,
+  `13-earth-perigee-targeted`: the capsule with its service stage against black, the Moon and then the Earth
+  small at the lower left.
+- `14-entry-interface`: 121.9 km over the night side, the capsule dark on black (a rim of blue only).
+  `14-...-peak-g`: 54.6 km, THE PLASMA'S GLOW FILLS THE UPPER HALF OF THE PICTURE WHITE and the capsule is not to
+  be seen in it. `14-...-peak-heating-chase`: the capsule's outline inside a bright sheath. `15-drogue-deploy`
+  (two), `16-main-deploy` (two): the capsule under a dusk sky over pink cloud, "Drogues deployed" / "Mains
+  deployed": THE CANOPIES ARE ABOVE THE PICTURE'S TOP in all four (the chase rig frames the capsule; only the
+  risers show, in `main-deploy-plus-8s`). `17-splashdown-splash-plus-0.2s/-1s/-3s/-10s`, `17-splashdown`: the
+  crown of spray, the foam, then the capsule upright on dark water with the orange and white canopy on the
+  water to its left, INSIDE ZONE.
+- THE THREE COCKPIT PICTURES (`06-earth-orbit`, `10-lunar-touchdown`, `14-...-peak-heating`): the panel with its
+  three displays lit and readable (the attitude ball, the orbit, the systems page); THE WINDOWS ARE BURNT OUT
+  WHITE in Earth orbit and on the lunar surface (no Earth and no ground to be seen through them), and glow
+  white at peak heating in a dark cabin.
+- No map picture exists in that run (the spec took none; from builder 2 on every milestone is taken in the
+  chase, map and cockpit views).
+
+### 5b.2 THE URL RUN'S LONG FRAMES, EACH BY WHAT IT WAS MADE OF (builder 2, from the run's own record: `windows[].slowest`)
+
+| Phase | Display intervals of 33 ms or more | The frame function's slowest frame in that window | Whose |
+|---|---|---|---|
+| MOON ARRIVAL | 616.7 ms | 621.0 ms: `render` 619.8, of which the hook `sky.prepare` 617.1; every other hook and stage under 1 ms | src/render/sky: request app-integration-20 (routed by the lead to the builder in that path) |
+| tli:align | 83.3 ms | 6.1 ms | NOT the frame function: a task between two frames (a collection, a worker's message, a promise). The spec now keeps Chrome's long animation frames with their scripts for the whole flight: the menu's flight names it (section 5c) |
+| vertical (warp 4) | 33.3 ms | 29.3 ms: `render` 25.4, of which `terrain.prepare` 12.0; `sim` 3.4 | src/render/terrain's prepare hook, with the session's four steps a frame |
+| ignition | 33.4, 33.3 ms | 23.4 ms: `sim` 11.1, `render` 10.3 (`terrain.prepare` 3.5) | the session's step in the frame of the ignition |
+| m2Ascent | 33.3 ms | 20.8 ms: `render` 16.2 (`terrain.prepare` 3.3, `cockpit.prepare` 1.1) | the render core's own part of `render` (no hook above 3.3) |
+| prelaunch | 33.3 ms | 18.9 ms: `render` 9.9, `sim` 5.0 | the render core and the session, one frame |
+| entry | 33.3 ms twice | 14.4 ms | NOT the frame function (it fits a period): outside it |
+
+The stages that are the app's own (input, views, hud, audio, shell) are under 1 ms at p99 in every phase
+(`hud` 0.3 to 0.7): NO LONG FRAME OF THE URL FLIGHT IS THE APP'S. The main thread's p99 per phase is `render`
+(of which the terrain's hooks 2.2 to 8.1 ms, 15.6 in the terminal descent) and `sim` (1.2 to 3.5; 7.2 at warp 4).
+
 ## 6. WHAT IS LEFT, IN ORDER
 
 1. The queued run of M1 (the transit's long frame named) and M2 (the resume on the mended shell); look at
