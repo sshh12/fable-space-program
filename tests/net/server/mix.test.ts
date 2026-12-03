@@ -42,20 +42,29 @@ const PILOTS = 5;
 const THRUST_S = 30;
 const COAST_S = 26;
 /**
- * How long a pilot stands on its pad between two flights, s. 6 to 22 (the default) is builder 4's composition: two
- * under thrust, two coasting, one parked, which holds 2.0 integrated objects a client with what flies on
- * unattended. `MIX_PARK_MIN_S=104 MIX_PARK_MAX_S=152 MIX_LABEL=architecture` IS THE ARCHITECTURE'S NORMAL MIX BY ITS
- * NUMBER (28.6: 0.75 integrated objects per connected client): the same flights, each pilot longer on its pad (a
- * flight leaves about 140 object-seconds of integration behind, the pilot's own 56 among them: 0.75 a client is
- * one flight in 186 s). The ratio measured is printed beside the 0.75 either way.
+ * How long a pilot stands on its pad before a flight, s. 6 to 22 (the default) with no time away is builder 4's
+ * composition: two under thrust, two coasting, one parked, which holds 2.0 integrated objects a client with what
+ * flies on unattended. THE ARCHITECTURE'S NORMAL MIX BY ITS NUMBER (28.6: 0.75 integrated objects per connected
+ * client) is the same flights with each pilot AWAY between two of them (`MIX_AWAY_*`, below): a flight leaves
+ * about 140 object-seconds of integration behind, the pilot's own 56 among them, so 0.75 a client is one flight
+ * in 186 s. The ratio measured is printed beside the 0.75 either way. (NOT a longer park: see `MIX_AWAY_*`.)
  */
 const PARK_MIN_S = Number(process.env.MIX_PARK_MIN_S ?? 6);
 const PARK_MAX_S = Number(process.env.MIX_PARK_MAX_S ?? 22);
+/**
+ * How long a pilot is AWAY between two flights: connected, without a craft (a player in the menu, on the map, or
+ * on rails at warp: nothing of it is stepped), s. 0 (the default): builder 4's mix. THE ARCHITECTURE'S MIX IS
+ * `MIX_AWAY_MIN_S=90 MIX_AWAY_MAX_S=138 MIX_LABEL=architecture` WITH THE PARK TIMES LEFT AT 6 TO 22 (NOT a longer
+ * park: a craft that stands on its pad for minutes is rolled back by the pad duties and its pilot's levers are
+ * all told dropped; the suite fails now when fewer than 98 of 100 samples are acknowledged).
+ */
+const AWAY_MIN_S = Number(process.env.MIX_AWAY_MIN_S ?? 0);
+const AWAY_MAX_S = Number(process.env.MIX_AWAY_MAX_S ?? 0);
 const LABEL = process.env.MIX_LABEL ?? '';
 const SAMPLE_MS = 5000;
 const mb = (bytes: number): number => Math.round((bytes / 2 ** 20) * 10) / 10;
 
-type Phase = 'parked' | 'thrust' | 'coast' | 'between';
+type Phase = 'parked' | 'thrust' | 'coast' | 'between' | 'away';
 
 interface Sample {
   atMs: number;
@@ -216,7 +225,17 @@ describe('the normal mix: five wire-level clients, combined shape, host stack, o
     const cycle = async (k: number): Promise<void> => {
       const c = clients[k]!;
       // (The first round's rest is the pilot's turn in the rotation.)
-      let rest = (k * (THRUST_S + COAST_S + (PARK_MIN_S + PARK_MAX_S) / 2)) / PILOTS;
+      const away = (): number => AWAY_MIN_S + (AWAY_MAX_S - AWAY_MIN_S) * rnd();
+      let rest = (k * (THRUST_S + COAST_S + (PARK_MIN_S + PARK_MAX_S) / 2 + (AWAY_MIN_S + AWAY_MAX_S) / 2)) / PILOTS;
+      if (AWAY_MAX_S > 0) {
+        // A pilot that is away has no craft (one that stands on its pad longer than the pad duties allow is rolled
+        // back, and every lever after that is told dropped: the first run of this mix, 09:22Z, flew almost nothing).
+        phase[k] = 'away';
+        await c.detach().catch(() => undefined);
+        await sleep(rest * 1000);
+        await seatOn(k);
+        rest = PARK_MIN_S + (PARK_MAX_S - PARK_MIN_S) * rnd();
+      }
       while (performance.now() < tEnd) {
         try {
           phase[k] = 'parked';
@@ -234,9 +253,14 @@ describe('the normal mix: five wire-level clients, combined shape, host stack, o
           c.input({ throttle: 0, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 }, c.tickNow()! + LEAD_TICKS, null);
           sent[k]!++;
           await sleep(COAST_S * 1000);
-          // The pilot leaves; the next pad.
+          // The pilot leaves; (connected and without a craft for the time away, where the mix has one;) the next pad.
           phase[k] = 'between';
           await c.detach().catch(() => undefined);
+          if (AWAY_MAX_S > 0 && performance.now() < tEnd) {
+            phase[k] = 'away';
+            await sleep(away() * 1000);
+            phase[k] = 'between';
+          }
           await seatOn(k);
         } catch (e) {
           errors.push(`pilot ${k + 1}, flight ${flights[k]}: ${(e as Error).message}`);
@@ -248,7 +272,7 @@ describe('the normal mix: five wire-level clients, combined shape, host stack, o
       }
     };
     const samples: Sample[] = [];
-    const count = (): Record<Phase, number> => ({ parked: phase.filter((p) => p === 'parked').length, thrust: phase.filter((p) => p === 'thrust').length, coast: phase.filter((p) => p === 'coast').length, between: phase.filter((p) => p === 'between').length });
+    const count = (): Record<Phase, number> => ({ parked: phase.filter((p) => p === 'parked').length, thrust: phase.filter((p) => p === 'thrust').length, coast: phase.filter((p) => p === 'coast').length, between: phase.filter((p) => p === 'between').length, away: phase.filter((p) => p === 'away').length });
     let lastTicks = new Map<string, number>();
     const sample = async (): Promise<void> => {
       const o = await ops();
@@ -290,7 +314,7 @@ describe('the normal mix: five wire-level clients, combined shape, host stack, o
     const classes = (o: Ops): number[] => (o.gateway as unknown as { bytesByClass?: number[] }).bytesByClass ?? [0, 0, 0, 0];
     const byClass = classes(b).map((v, i) => (v - classes(a)[i]!) / seconds / PILOTS);
     const main = mainThreadBetween(a, b);
-    const composition = { thrust: mean(samples.map((s) => s.phases.thrust)), coast: mean(samples.map((s) => s.phases.coast)), parked: mean(samples.map((s) => s.phases.parked)), between: mean(samples.map((s) => s.phases.between)) };
+    const composition = { thrust: mean(samples.map((s) => s.phases.thrust)), coast: mean(samples.map((s) => s.phases.coast)), parked: mean(samples.map((s) => s.phases.parked)), between: mean(samples.map((s) => s.phases.between)), away: mean(samples.map((s) => s.phases.away)) };
     const shard = shardBetween(a, b);
     report.mix = {
       seconds,
@@ -360,5 +384,9 @@ describe('the normal mix: five wire-level clients, combined shape, host stack, o
     console.log(JSON.stringify(report, null, 1));
     for (const c of clients) c.stop();
     expect(errors, 'the pilots\' rounds').toEqual([]);
+    // A MIX IN WHICH THE LEVERS DID NOT ARRIVE IS NO MIX (the run of 09:22Z: 564 of 10,152 samples acknowledged, the rest told dropped, and the suite was green).
+    const totalSent = sent.reduce((x, y) => x + y, 0);
+    const totalAcked = clients.reduce((n, c) => n + c.ackedInputs, 0);
+    expect(totalAcked, `input samples acknowledged of the ${totalSent} sent`).toBeGreaterThanOrEqual(0.98 * totalSent);
   }, (MINUTES + 10) * 60_000);
 });

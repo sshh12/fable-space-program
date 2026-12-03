@@ -424,7 +424,7 @@ STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=100
 npx tsx tests/unit/net/transcripts/record.ts   # after a protocol step on purpose: records the nine transcripts again (it checks every stated outcome first)
 # BUILDER 5's stack suites and switches:
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/pgrestart.test.ts   # Postgres restarted four times under one live game process, 3 minutes; out/scratch/server-persistence/pgrestart.json
-STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 MIX_PARK_MIN_S=104 MIX_PARK_MAX_S=152 MIX_LABEL=architecture npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/mix.test.ts   # THE ARCHITECTURE'S NORMAL MIX (0.75 integrated objects a client), 30 minutes; mix-architecture.json. Without the three variables: builder 4's heavier mix, mix.json
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 MIX_AWAY_MIN_S=90 MIX_AWAY_MAX_S=138 MIX_LABEL=architecture npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/mix.test.ts   # THE ARCHITECTURE'S NORMAL MIX (0.75 integrated objects a client: each pilot away, without a craft, between two flights), 30 minutes; mix-architecture.json. Without the three variables: builder 4's heavier mix, mix.json
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 STACK_GAME_BATCH_MS=200 KILL_FROM=54 KILL_TO=72 npm run stack -- ...kill.test.ts   # a kill range at another batch interval (the summary names no interval: copy it aside); KILL_SEEDS=0,17 KILL_PLAY_ON=1 is the storm of 5.5 kept
 ```
 The unit command of this section is 21 files, 248 passed, 1 skipped at builder 5's stop. `src/core/defs/loader.test.ts`
@@ -931,10 +931,20 @@ live clock, and the player sent 775 samples in one turn. The player stops when i
 CLEAN (09:09Z on e19c118a: the claim answered `ok`, the pilot aboard). The universe is not involved: no request
 file.
 
-**A RUN UNDER WAY WHEN THIS LINE WAS WRITTEN (09:28Z): THE ARCHITECTURE'S MIX**, thirty minutes on fdf175de's
-tree (the stack `fsp-server-persistence` holds the one stack slot and stops what it started when the suite
-ends; if this line still stands, the run's numbers are in out/scratch/server-persistence/mix-architecture.json
-or the run was cut off: `node tools/dev/heavy.mjs --status` and `npm run stack -- status` say which).
+**THE ARCHITECTURE'S MIX, FIRST RUN: INVALID, AND SAID SO** (09:22Z on 13e9d253, thirty minutes, the suite
+green): this builder made the mix lighter by keeping each pilot 104 to 152 s ON ITS PAD between flights; a
+craft that stands that long is rolled back by the pad duties, and 9,588 of the 10,152 lever samples were
+told dropped (564 acknowledged): almost nothing flew (0.40 integrated objects a client, 0.0255 vCPU, 516 MB
+in the mean). What it does show: five connected clients of whom hardly any flies cost 0.026 vCPU; the near
+tier is 329 B/s a client there; Postgres stood at 220 MB (the working sets of its 13 processes SUMMED, shared
+memory counted once a process: an upper bound) and 0.005 vCPU. The suite now fails when fewer than 98 of 100
+samples are acknowledged, and the mix keeps a pilot AWAY WITHOUT A CRAFT between flights (`MIX_AWAY_MIN_S`,
+`MIX_AWAY_MAX_S`).
+
+**A RUN UNDER WAY WHEN THIS LINE WAS WRITTEN (10:00Z): THE ARCHITECTURE'S MIX, SECOND RUN**, thirty minutes (the
+stack `fsp-server-persistence` holds the one stack slot and stops what it started when the suite ends; if this
+line still stands, the run's numbers are in out/scratch/server-persistence/mix-architecture.json, whose
+`parkS` is [6, 22], or the run was cut off: `node tools/dev/heavy.mjs --status` says which).
 
 ## 6. WHAT IS LEFT, in the lead's order to builder 5 (a successor starts at the top)
 
