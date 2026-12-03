@@ -300,10 +300,17 @@ says why). Logs: `out/scratch/universe-f11/<label>-*.log`, `<label>.log`.
   THE FIRST LANE: 10,000 sequences, 599,688 operations, 91,195 vessels, 4,531 grants: F10'S COUNTS TO THE DIGIT;
   its restore lane and the pad crowd's 1,000 sequences each, 11,835 kills and restores, 239,000 lines each,
   all equal.
-  THE ISLAND GATE'S 3,000 SEQUENCES AND THE RESTORE LANE ON REAL ISLANDS: the island gate began at 13:51Z (200
-  sequences, 0 failed, at 13:55Z); the restore lane follows it. IF NO LINE BELOW STATES THEIR ENDS, THEY ENDED
-  AFTER F11: `out/scratch/universe-f11/final-summary.log`, `final-fuzzIslands.report`,
-  `final-restoreIslands.report`.
+  **THE ISLAND GATE: 3,000 SEQUENCES, 0 FAILED** (2,744 s; its vitest case green on its new limit), AND FIVE OF
+  ITS COUNTS MOVED AGAINST F10'S (the others to the digit: 120,000 operations, 565,061 s, 17,930 reservations
+  granted, 4,073 committed, 14,184 attaches asked): **vessels 28,937 (28,931: +6), U5 pairs 390 (391: -1),
+  admissions asked 10,143,357 (10,146,636: -3,279), reservations denied 5,271 (5,303: -32), released 10,107
+  (10,106: +1).** NOT ATTRIBUTED: between F10's run and this one lie the pair pass (c6404a10: six vessels more
+  is what pieces of collisions would be), A1's `merge.restingState` and A3a's `U13.runRecord`; one run does not
+  tell them apart, and F11 did not fly the lane at de949355 (A1 alone, before the pass) and at c6404a10^ /
+  c6404a10. THAT IS THE NEXT BUILDER'S FIRST RUN: the three lanes at those commits, then the seed that differs
+  (`FUZZ_ISLAND_FROM`, `FUZZ_ISLAND_SEQUENCES`, the report's per-seed lines).
+  THE RESTORE LANE ON REAL ISLANDS began when the island gate ended (14:37Z) and was running when F11 stopped:
+  its end is in `out/scratch/universe-f11/final-summary.log` and `final-restoreIslands.report`.
   (The stream's two commits after 3a948d02, aabb91cb and 0bc1b4dd, change `messages.ts` alone, which no lane of
   the fuzzers reads; their own proofs are in 0.00000000000000.E.)
   WHAT F11 EXPECTS OF THE LANES, SAID BEFORE THEY END: the island gate's counts MAY MOVE against F10's
