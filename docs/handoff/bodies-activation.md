@@ -1,9 +1,24 @@
 # bodies-activation (wave 4.4): hand-off, kept as a running state
 
-The third risky switch: the Sun-rooted set of 32 bodies as the live library of `data/defs`. One builder,
-2026-12-02 (evening). A successor reads sections 0 and 0a first, then `git log --oneline -- <owned paths>`.
+The third risky switch: the Sun-rooted set of 32 bodies as the live library of `data/defs`. Builder 1,
+2026-12-02 (evening); builder 2 from 2026-12-03 05:30 UTC. A successor reads section 00 first, then 0 and 0a,
+then `git log --oneline -- <owned paths>`.
 
-## 0. STATE NOW: THE ACTIVATION WAS MADE (d56ca40f) AND TAKEN BACK (8cf3a12e)
+## 00. BUILDER 2's RUNNING STATE (the newest line is the truth; times UTC, 2026-12-03)
+
+- **05:50: THE GATE IS GREEN FOR THE FIRST TIME. THE 32 BODIES ARE NOT LIVE: the activation's commit waits for
+  the lead's word.** Run 4, on a copy of 98c185b9 with the activation applied and the guard recorded by
+  `--new-bodies` and `--new-tilesets`: the golden flight, **172 files, 1,651 passed, 0 failed, 0 skipped**;
+  the list of expected failures is EMPTY (section 0b has the table). A second run on the HEAD of the moment,
+  whose result is kept by its commit, is under way; the dry activation (section 0f) follows it.
+- WHAT CHANGED IN THE TOOLS (98c185b9, a5b18e84, 884a3478; section 0b, 0e, 0f): the guard's step of the gate is
+  `--new-bodies`, `--tiles-additions` for its audit alone, `--new-tilesets`, each held to the recording's
+  TEXT; a green gate that recorded the guard is KEPT BY ITS COMMIT and the activation stands on that (another
+  builder ran the gate beside this one tonight: the last stamp is whoever's); the recordings' SHA-256 are in
+  the stamp; `tools/bodies/dry-activation.mjs` proves the acceptance and the carrying in a scratch repository;
+  `tools/bodies/boot-set.mjs` takes the boot set from the pack tool's own listing (NOT YET RUN).
+
+## 0. STATE AT BUILDER 1's STOP: THE ACTIVATION WAS MADE (d56ca40f) AND TAKEN BACK (8cf3a12e)
 
 - **TAKEN BACK by the lead at `8cf3a12e`** (2026-12-02, 20:03 local; `git revert d56ca40f`, nothing else). WHY:
   the activation left a red tree under two other builders and a review (36 unit tests, every browser page: the
@@ -101,9 +116,40 @@ suites **169 files, 1,624 passed, 5 FAILED, 0 skipped** (500 s):
 THE LIST NOW (`tools/bodies/gate-expected.json`): those four tests, and the guard's two "never recorded" lines
 for a run without `--record-guard`. `gate.mjs --report` on the third run: 4 failed as listed, 1 not listed (the
 sky data file), 2 listed and not failing. THE STAMP: 03056c0e, NOT GREEN, the guard recorded.
-NOT PROVEN BY A RUN: the GREEN path with the refusal lifted and the guard's files carried by `activate.mjs`
-(nothing has been green yet: `carryTerrainGuard` and the acceptance of a green stamp have never executed), and
-the exit code 0 of a run whose failures are all listed.
+NOT PROVEN BY A RUN at builder 1's stop: the GREEN path with the refusal lifted and the guard's files carried
+by `activate.mjs` (section 0f since), and the exit code 0 of a run whose failures are all listed (the list is
+empty now: there is no such run any more).
+
+### BUILDER 2's RUNS (the command: `node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs --record-guard`)
+
+THE LIST IS EMPTY (`tools/bodies/gate-expected.json`, since 98c185b9, the lead's word: a gate with an expected
+failure left in its list is not a green gate). The whole per-file table of a run is in its log
+(`out/scratch/bodies-activation/gate-run-<n>.log`, `gate-run-<n>.gate.json`).
+
+| Run | Copy of | When | The activation in the copy | The guard recorded | Suites | Red, and whose |
+|---|---|---|---|---|---|---|
+| 4 | 98c185b9 | 05:34 to 05:47 (762 s) | PASSED: 68 files (65 add, 2 replace, 1 same), root sun, 32 bodies, the golden flight (`d534fd6218d2189d`, 596,915 steps, 17 milestones) | yes (section 0e) | **172 files, 1,651 passed, 0 failed, 0 skipped** (576 s) | NOTHING. GREEN |
+
+RUN 4 BY SUITE (files, passed; none failed, none skipped): tests/unit/solar-system 20, 148 (the 15 transfer
+flights among them, `SOLAR_SYSTEM_FLIGHTS=1`; libraryState 6); src/sim 2, 59; src/terrain 2, 9;
+tests/unit/session 32, 165; sim-island 21, 108; fakes 9, 124; fleet 9, 74; flight-ui 7, 107; map-view 10, 97;
+render-core 18, 229; sky 5, 56; atmosphere 3, 43; src/map 4, 33; pilot 1, 11; sim-orbits 8, 89; terrain-core
+19, 200; reachability 1, 6; the boundaries 1, 93. (`src/session` and `src/ui` hold no test file today.)
+THE FIVE OF THE THIRD RUN, each by its file in run 4: `frameMath.test.ts` 23 of 23 and `probeScene.test.ts` 8
+of 8 (home-by-role's decision A, 0ea4e4e2: CONFIRMED on this copy); `terrain-guard.test.ts` 10 of 10 (the
+lead's 07f9d261, on the two files the recorder wrote in the copy); `skyData.test.ts` 7 of 7 (the copy has
+`data/sky` linked: the third run's false failure is gone, by a run).
+
+THE STAMP AND WHO ELSE RUNS THE GATE. While run 4 ran, another builder ran `node tools/bodies/activate.mjs
+--gate` (no guard) in the CPU slot: `gate/stamp.json` and `gate/last/` are the LAST run's, whoever made it, and
+such a run is red on the guard's "never recorded" lines by construction. Since 884a3478 a green run that
+recorded the guard is KEPT BY ITS COMMIT (`out/scratch/bodies-activation/gate/green/<sha>/`: the stamp, the
+two recordings, the reports; the three newest stay) and `activate.mjs` stands on that: it needs a kept run of
+the commit HEAD names; the stamp states the recordings' SHA-256 and those bytes and no others are carried; a
+LATER run of the same commit WITH the guard recorded that was red takes the green one away; a later run
+without the guard takes nothing away (it is no gate of the activation). A NOTE FOR WHOEVER RUNS IT AGAIN ON
+AN ACTIVATED TREE: `--record-guard` is for a library that gains tile sets (it stops when `--tiles-additions`
+finds none without a recording); on the activated tree the gate is `gate.mjs` without it.
 
 ## 0e. The terrain guard for the 25 new tile sets (NOT recorded; the lead's word covers the activation's commit only)
 
@@ -154,6 +200,52 @@ before the activation: (1) the audit the lead asked for "must show 25 tile sets 
 cannot show that as it stands (terrain-guard.record.ts:276); what stands in its place is its audit of the two
 recorded sets and this gate's entry-by-entry comparison after `--tiles`; (2) the guard's own test of the groups
 fails on the 25 new bodies (1,200 directions each, the test asks for 2,000): section 0b, the third run.
+
+**SETTLED BY THE LEAD (07f9d261) AND BUILT (98c185b9): THE STEP IS `--new-bodies`, THEN `--new-tilesets`;
+`--tiles` IS NEVER USED** (it rewrites the file in the library's order). The recorder's `--new-tilesets` is a
+first recording of the tile sets that have none, APPENDED: the recorded sets keep their summary and their
+place and are not read. `--tiles-additions` is run BETWEEN the two, BEFORE the tiles' first recording, FOR ITS
+AUDIT ALONE: it must refuse (exit 1) for the never-recorded sets and for nothing else, write nothing, and show
+every recorded directory byte-identical with none added; the gate stops with nothing taken otherwise. Then the
+gate holds what the recorder wrote to the recording's TEXT, not only entry by entry: any miss stops the run.
+The guard's group test takes a body without a named place with its uniform group alone (the lead's), so the
+suite is 10 of 10 on the recorded copy.
+
+**RUN 4 (a copy of 98c185b9 with the activation applied; `gate-run-4.record-guard.json`):**
+
+| Step | Time | Result |
+|---|---|---|
+| `--new-bodies` | 29 s | exit 0; 25 bodies added (ariel to venus, a uniform group of 1,200 directions each) |
+| `--tiles-additions`, BEFORE the first recording of a tile set | 94 s | exit 1, NOTHING WRITTEN (the tiles file still the recording, compared as text); 25 violations, every one `<tileset>: never recorded: a first recording is --tiles`; ITS AUDIT: **earth 9,220 directories recorded, 9,220 byte-identical, 0 changed, 0 added, 0 violations; moon 2,344 recorded, 2,344 byte-identical, 0 changed, 0 added, 0 violations** |
+| `--new-tilesets` | 18 s | exit 0; 25 tile sets added (the full form: every file of the 25 read) |
+
+| File | Before | After | The recorded content |
+|---|---|---|---|
+| `terrain-guard.heights.json` | 250 lines, 600,084 B (earth, moon) | 650 lines, 3,486,288 B (27 bodies) | THE FIRST 247 LINES ARE THE RECORDING'S FIRST 247 OF 250 TO THE BYTE: every line before the first new body but the Moon's closing brace, line 248, which was `  }` and is `  },`. Both entries equal as JSON, in their place (first and second) |
+| `terrain-guard.tiles.json` | 1 line, 1,170,039 B (earth, moon) | 1 line, 2,060,162 B (27 tile sets) | THE RECORDING IS A PREFIX OF THE NEW FILE BUT FOR ITS CLOSING BRACES: 1,170,036 of its 1,170,039 bytes (all but `}}` and the newline), then `,"ariel":`. Both summaries equal as JSON, in their place |
+
+(Builder 1's table above said 460 lines for the heights: the recorder of then; with the recorder as it is now
+a new body's entry is 16 lines.) NOTHING IS IN THE WORKING TREE: both files travel in the activation's commit
+and in no commit before it; `activate.mjs` carries them from the kept green run of HEAD's commit, held to the
+SHA-256 the stamp states.
+
+## 0f. THE ACTIVATION END TO END IN A SCRATCH REPOSITORY (`tools/bodies/dry-activation.mjs`)
+
+`node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/dry-activation.mjs` (after a green gate with the
+guard recorded; the newest kept run, or `--sha=<commit>`). The acceptance of a green stamp and
+`carryTerrainGuard` are skipped in a copy without `.git`, so the gate never executes them. This tool exports
+the green gate's commit as the gate does and MAKES THE COPY A REPOSITORY WHOSE HEAD NAMES THAT COMMIT (`git
+init` there, the real repository's object store as its alternate: nothing copied, nothing written to the real
+one; HEAD set to the commit, the index read from it), so `git status` in the copy is what it will be in the
+repository. Then: TEN REFUSALS, each on a clean copy and each held to leave it clean (no gate; nothing kept
+and the last gate another commit's, red, or without the guard; a kept stamp of another commit, not green, or
+without the guard; a later recorded run of the commit red; a recording missing; a recording of other bytes);
+THE ACTIVATION ITSELF, the copy's own `activate.mjs` with no option, with another builder's later guard-less
+run as the last stamp; `git status` of the copy against the list of the activation's commit; the guard and
+`libraryState.test.ts` on the activated copy; `npm run test:mission` there. The result is
+`out/scratch/bodies-activation/dry/last.json`, the logs beside it. (What it found before its first run:
+`carryTerrainGuard` copied the heights file before it looked for the tiles file, so a refusal half way left
+the working tree changed; both are held before either is written now.)
 
 ## 0c. The activated layout before its commit (FOR THE SECOND BUILDER'S BROWSER PROOF)
 
