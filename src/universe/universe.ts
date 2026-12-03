@@ -9,7 +9,7 @@
  */
 import type { PadState, RemovedShip, TimeOffer, TimeRequest, UniverseRules } from '@/core/contracts/net';
 import type { SpawnRequest } from '@/core/contracts/session';
-import { cancelSpawn, flownTo, padCleared, padStates, padVehicleGone, rangeSafety, recoverResting, rulesChanged, spawn, withdrawPad, type SpawnAnswer } from './pads';
+import { cancelSpawn, flownTo, padCleared, padStates, padVehicleGone, padsOf, rangeSafety, recoverResting, rulesChanged, spawn, withdrawPad, type SpawnAnswer } from './pads';
 import type { InputAcceptance, IslandFacts, IslandPlan, RemovalReason, StepBudget, StoredUniverse } from '@/core/contracts/universe';
 import { timerKind } from './timers';
 import type { Vec3 } from '@/core/math/vec3';
@@ -18,12 +18,12 @@ import { admit, beginReservation, commit, releaseCopy, requestReservation, type 
 import { atHorizon, fateBegan } from './fates';
 import { acceptInput, planIslands } from './scheduler';
 import { reanchor, scheduleTick } from './clock';
-import { cohortClock, planClock, settleCarry, touchClock } from './clockPlan';
+import { cohortClock, localState, planClock, settleCarry, touchClock } from './clockPlan';
 import { UniverseCore, type NewVessel, type UniverseDeps } from './core';
 import { abandon, noteOutage, removeVessel, sweep, sweepDue, type SweepReport } from './expiry';
 import { absorb, appeared, completeMerge, decideMerge, fenceIsland, refusedCall, reportIsland, reportReduced, splitIsland, toPassive, toReduced, type VesselReport } from './islands';
 import { bornInIsland, dock, undock, type BornVessel, type Piece } from './lineage';
-import type { ClockRec, IslandRec, MovedShip, PilotRec, TimeAnswer, VehicleFacts, VesselRec } from './records';
+import { VesselRec, type ClockRec, type IslandRec, type MovedShip, type PadPoint, type PilotRec, type TimeAnswer, type VehicleFacts } from './records';
 import { connect, endSeat, holdForPilots, pilotHoldsBehind, releasePilotHold, seatPilot, socketBack, socketLost, type SeatAnswer } from './sessions';
 import { ruleOff } from './ruleSwitch';
 import { timeRequest } from './timeRules';
@@ -460,6 +460,60 @@ export class Universe extends UniverseCore {
   islandOf(vesselId: string): IslandRec | null {
     const rec = this.vessel(vesselId);
     return rec && rec.islandId !== null ? this.islands.get(rec.islandId) ?? null : null;
+  }
+
+  // ------------------------------------------------------------- what a host says of a record it read
+  //
+  // THE DIRECTORY SEAM, STAGE 2 (./port.ts). A host reads the directory's records and changes none of them: what
+  // it wrote into a record it had read is one of the calls below, each exactly the statements the host made (the
+  // same fields, the same marks, the same order), so that a host over a mirror says them to the one directory.
+
+  /** Where the pads are (9.4: the shared range of a host is about them): by `site/pad`. The pads are made of the site files at the first look (`pads.padsOf`). */
+  padPoints(): ReadonlyMap<string, PadPoint> {
+    return padsOf(this);
+  }
+
+  /** State of a coasting row at `tick` in BCI of its body; null when it is not computed there (`clockPlan.localState`: it extends the row's forecast, which is state). */
+  localState(rec: Pick<VesselRec, 'id'>, tick: number): { bodyId: string; r: Vec3; v: Vec3 } | null {
+    // (In process the host hands over the row it read; a mirror's caller names it.)
+    const row = rec instanceof VesselRec ? rec : this.vessels.get(rec.id);
+    return row ? localState(this, row, tick) : null;
+  }
+
+  /**
+   * THE ROW OF A MEMBER THAT LEAVES ITS ISLAND FOLLOWS THE VESSEL before the directory judges it (a host says it
+   * ahead of `holder.toPassive`): where it is at the island's tick when its head is not past it, no forecast of
+   * before, nothing acting on it, and nobody can command it when the vessel is not controllable.
+   */
+  rowSettled(vesselId: string, tick: number, bodyId: string, landed: boolean, r: Vec3, v: Vec3, controllable: boolean): void {
+    const row = this.vessels.get(vesselId);
+    if (!row) return;
+    if (row.headTick <= tick) this.setState(row, tick, bodyId, landed, r, v);
+    this.chains.delete(vesselId);
+    row.integrated = false;
+    row.inContact = false;
+    if (!controllable) for (const c of row.crafts) c.command = false;
+  }
+
+  /** The body an island is about, as its host holds it (the island it opened is about the body of its first vessel; a frame change). The record is not marked by this: a host that changes it at a frame change takes it by `islandRec` first. */
+  islandBody(islandId: string, bodyId: string): void {
+    const island = this.islands.get(islandId);
+    if (island) island.bodyId = bodyId;
+  }
+
+  /** The number of the next directory input of an island, taken (a host numbers the seats it gives back by it; it takes the record by `islandRec` first, which marks it). Null when the directory has no such island. */
+  nextInputSeq(islandId: string): number | null {
+    const island = this.islands.get(islandId);
+    return island ? island.inputSeq++ : null;
+  }
+
+  /** The words of a clock's hold (U18: the island of the clock is held for the ground of a body, and its host has the provider's sentence). False when the clock is not limited. */
+  clockHeldText(clockId: string, text: string): boolean {
+    const clock = this.clocks.get(clockId);
+    if (!clock?.limitedBy) return false;
+    clock.limitedBy = { ...clock.limitedBy, text };
+    this.effect({ kind: 'clock', clockId: clock.id });
+    return true;
   }
 
   // ---------------------------------------------------------------------------------------------- pads

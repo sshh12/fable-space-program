@@ -40,8 +40,10 @@ const PAD = 'lc-1';
 const VEHICLE = 'meridian-lunar';
 
 /** The craft of a row the directory seated on a pad: built from its vehicle on the pad, at the row's tick (what a shard's `materialise` does). */
-function materialise(rg: HostRig, rec: VesselRec): Vessel | null {
-  if (rec.pad === null || !rec.landed || rec.crafts.length !== 1) return null;
+function materialise(rg: HostRig, asked: Pick<VesselRec, 'id'>): Vessel | null {
+  // (The host names the row as its port has it; what is written is the directory's own.)
+  const rec = rg.u.row(asked.id);
+  if (!rec || rec.pad === null || !rec.landed || rec.crafts.length !== 1) return null;
   const craft = rec.crafts[0]!;
   const [siteId, padId] = rec.pad.split('/') as [string, string];
   if (!rg.defs.vehicles[craft.vehicleId]) return null;

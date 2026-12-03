@@ -465,6 +465,9 @@ export interface PadRec {
   withdrawn: boolean;
 }
 
+/** Where a pad is, as a host of islands reads it (9.4: the shared range; `Universe.padPoints`): its body, its point and its keep-out radius. */
+export type PadPoint = Readonly<Pick<PadRec, 'bodyId' | 'latitude' | 'longitude' | 'altitude' | 'keepOutRadius'>>;
+
 /** A launch request that waits for a pad (the visible launch queue of 5.9). */
 export interface QueueEntry {
   accountId: string;

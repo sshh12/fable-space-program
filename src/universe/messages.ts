@@ -109,8 +109,8 @@ import type { HostFate, HostListener, InputFate, UniverseHost } from './host';
 import { TPS, type ClockRec, type Effect, type TimeAnswer, type VesselRec } from './records';
 import { screenVessel } from './screening';
 import { limitTickFor, partyOf, viewOf } from './solid';
-import { localDirectory } from './port';
-import type { Universe } from './universe';
+import { localDirectory, type DirectoryPort } from './port';
+import type { HeldUniverse, Universe } from './universe';
 
 /** The pose of a member as a delta is quantised from it (the wire's `IslandPose`). */
 export interface PoseState {
@@ -1279,7 +1279,22 @@ export class HostMessages implements HostListener {
     host.taps.push(this);
   }
 
-  private get u(): Universe {
+  /**
+   * THE TWO HANDLES (the directory seam, stage 2; ./port.ts). `port` is the host's own port: what THE ISLAND'S
+   * STREAM is made of (who is aboard an island, its epoch, a pilot's vessel and clock, the clock's tick: the
+   * records as a host reads them, a mirror's own where the host stands in a worker). `directory` is the
+   * directory itself, where it stands in this isolate: what THE DIRECTORY'S DOCUMENTS are made of (the clocks
+   * and prompts of a session, the relevant set, the feed's names, a lineage) AND WHAT THE STREAM STILL ASKS OF
+   * THE ONE WRITER: the number of the batch that holds, or will hold, a journal row (`writeSeq`: `decided`,
+   * `journal`, `inputApplied`, `advanced`), what the store has made durable (`storage.durableSeq`: `take`,
+   * `durableTickOf`), whether a moment is provisional (`provisionalNow`), up-time and wall time (`inputApplied`'s
+   * margin, a feed line). A stream half that stands in a worker is given those five by its exchange.
+   */
+  private get port(): DirectoryPort {
+    return this.host.u;
+  }
+
+  private get directory(): HeldUniverse {
     return localDirectory(this.host);
   }
 
@@ -1313,7 +1328,7 @@ export class HostMessages implements HostListener {
   private journaled: { accountId: string; seq: number; batch: number } | null = null;
 
   private decided(accountId: string, message: ServerMessage): void {
-    this.writtenAt.set(message, this.u.writeSeq);
+    this.writtenAt.set(message, this.directory.writeSeq);
     this.feed(accountId).queue.push(message);
   }
 
@@ -1332,10 +1347,10 @@ export class HostMessages implements HostListener {
 
   /** The sessions that follow an island: the pilots aboard its vessels. */
   private aboard(islandId: string): string[] {
-    const rec = this.u.islands.get(islandId);
+    const rec = this.port.islands.get(islandId);
     if (!rec) return [];
     const out: string[] = [];
-    for (const p of this.u.pilots.values()) if (p.vesselId !== null && rec.vessels.has(p.vesselId)) out.push(p.accountId);
+    for (const p of this.port.pilots.values()) if (p.vesselId !== null && rec.vessels.has(p.vesselId)) out.push(p.accountId);
     return out.sort();
   }
 
@@ -1374,7 +1389,7 @@ export class HostMessages implements HostListener {
     // read when the input is acknowledged, a few lines later in the host: applying it may have made that batch.)
     if (row.kind === 'input') {
       const input = row.input as IslandInput;
-      this.journaled = { accountId: input.accountId, seq: input.seq, batch: this.u.writeSeq };
+      this.journaled = { accountId: input.accountId, seq: input.seq, batch: this.directory.writeSeq };
     }
     // (A pose correction is the island's own `pose` operation: it comes with the operations of its next report.)
     if (row.kind === 'step' || row.kind === 'advance' || row.kind === 'margins' || row.kind === 'pose' || row.kind === 'refused') return;
@@ -1510,21 +1525,21 @@ export class HostMessages implements HostListener {
     }
     // (The batch of its journal row, as `journal` saw the host write it; a host that told of no row: the next batch.)
     const row = this.journaled;
-    f.acks.push({ seq, stampTick, appliedTick, ...(fate === 'atOnce' ? { atOnce: true } : {}), batch: row && row.accountId === accountId && row.seq === seq ? row.batch : this.u.writeSeq });
+    f.acks.push({ seq, stampTick, appliedTick, ...(fate === 'atOnce' ? { atOnce: true } : {}), batch: row && row.accountId === accountId && row.seq === seq ? row.batch : this.directory.writeSeq });
     const applied = this.host.islands.get(islandId);
     if (applied) this.seen(this.log(islandId), applied.island);
     const h = this.host.islands.get(islandId);
-    const clock = h ? this.u.clocks.get(h.clockId) : null;
+    const clock = h ? this.port.clocks.get(h.clockId) : null;
     const at = clock ? upMsAtTick(clock, stampTick) : null;
-    f.marginMs = at === null ? f.marginMs : at - this.u.up;
+    f.marginMs = at === null ? f.marginMs : at - this.directory.up;
   }
 
   events(source: { islandId: string | null; clockId: string; bodyId: string; tick: number }, events: readonly SimEvent[]): void {
     // An island's event is provisional until the island is durable up to its tick (the batch of that control tick
     // is written after the step that made the event); an event of the directory's own, while writes are pending.
-    const provisional = source.islandId !== null ? source.tick > this.durableTickOf(this.log(source.islandId)) : provisionalNow(this.u);
-    const to = source.islandId !== null ? this.aboard(source.islandId) : [...(this.u.clocks.get(source.clockId)?.members.keys() ?? [])].sort();
-    const epoch = source.islandId !== null ? this.u.islands.get(source.islandId)?.epoch ?? 0 : 0;
+    const provisional = source.islandId !== null ? source.tick > this.durableTickOf(this.log(source.islandId)) : provisionalNow(this.directory);
+    const to = source.islandId !== null ? this.aboard(source.islandId) : [...(this.port.clocks.get(source.clockId)?.members.keys() ?? [])].sort();
+    const epoch = source.islandId !== null ? this.port.islands.get(source.islandId)?.epoch ?? 0 : 0;
     // (A stage and the legs are a helm's commands: their event says the tick the command was applied at, which a
     // replica of another session applies it at. Every other event has the tick its advance ended at.)
     const tickOf = (e: SimEvent): number => (source.islandId !== null && (e.type === 'stageFired' || e.type === 'legsToggled') ? Math.round(e.ut * TPS) : source.tick);
@@ -1540,11 +1555,11 @@ export class HostMessages implements HostListener {
     }
     // The feed ticker and the ops log: a line for what the feed tells of, to the same pilots, with the same flag.
     for (const e of events) {
-      const line = feedLineOf(this.u, e);
+      const line = feedLineOf(this.directory, e);
       if (!line) continue;
       const callsigns = new Set<string>();
-      for (const id of line.vesselIds) for (const c of this.u.vessels.get(id)?.crafts ?? []) if (c.ownerId !== null) callsigns.add(this.u.callsignOf(c.ownerId));
-      const event = feedEventOf(++this.feedSeq, this.u.wall, source.tick, line.kind, line.text, line.vesselIds, [...callsigns].sort(), provisional);
+      for (const id of line.vesselIds) for (const c of this.port.vessels.get(id)?.crafts ?? []) if (c.ownerId !== null) callsigns.add(this.directory.callsignOf(c.ownerId));
+      const event = feedEventOf(++this.feedSeq, this.directory.wall, source.tick, line.kind, line.text, line.vesselIds, [...callsigns].sort(), provisional);
       for (const accountId of to) this.feed(accountId).lines.push(event);
     }
   }
@@ -1555,7 +1570,7 @@ export class HostMessages implements HostListener {
     if (!h) return;
     const l = this.log(islandId);
     this.seen(l, h.island);
-    const seq = this.u.writeSeq;
+    const seq = this.directory.writeSeq;
     const last = l.written[l.written.length - 1];
     if (last && last.seq === seq) last.tick = h.island.tick;
     else l.written.push({ seq, tick: h.island.tick });
@@ -1581,8 +1596,8 @@ export class HostMessages implements HostListener {
     if (rec) for (const c of rec.crafts) if (c.ownerId !== null) owners.add(c.ownerId);
     const event: SimEvent = { type: 'vesselRemoved', ut: fate.ut, vesselId: fate.vesselId, reason };
     for (const accountId of owners) {
-      if (!this.u.pilots.has(accountId) || (told?.has(accountId) && !ruleOff('removed.once'))) continue;
-      this.feed(accountId).queue.push(eventMessageOf(event, Math.round(fate.ut * TPS), 0, provisionalNow(this.u)));
+      if (!this.port.pilots.has(accountId) || (told?.has(accountId) && !ruleOff('removed.once'))) continue;
+      this.feed(accountId).queue.push(eventMessageOf(event, Math.round(fate.ut * TPS), 0, provisionalNow(this.directory)));
     }
   }
 
@@ -1591,7 +1606,7 @@ export class HostMessages implements HostListener {
   }
 
   effect(e: Effect): void {
-    const u = this.u;
+    const u = this.port;
     switch (e.kind) {
       case 'clock': {
         const clock = u.clocks.get(e.clockId);
@@ -1621,7 +1636,7 @@ export class HostMessages implements HostListener {
       case 'clearing': {
         // U5, "RANGE: CLEARING": told to the pilots of both vessels, each about the other.
         for (const [mine, other] of [[e.a, e.b], [e.b, e.a]] as const) {
-          for (const p of u.pilotsAboard(mine)) this.feed(p.accountId).queue.push(eventMessageOf({ type: 'rangeClearing', ut: e.tick / TPS, vesselId: mine, otherVesselId: other, active: e.on }, e.tick, u.islands.get(e.islandId)?.epoch ?? 0, provisionalNow(u)));
+          for (const p of u.pilotsAboard(mine)) this.feed(p.accountId).queue.push(eventMessageOf({ type: 'rangeClearing', ut: e.tick / TPS, vesselId: mine, otherVesselId: other, active: e.on }, e.tick, u.islands.get(e.islandId)?.epoch ?? 0, provisionalNow(this.directory)));
         }
         return;
       }
@@ -1632,7 +1647,7 @@ export class HostMessages implements HostListener {
         return;
       }
       case 'spawnQueued':
-        this.decided(e.accountId, spawnQueuedOf(u, e));
+        this.decided(e.accountId, spawnQueuedOf(this.directory, e));
         return;
       case 'seatResult':
         this.decided(e.accountId, seatResultOf(e));
@@ -1646,8 +1661,8 @@ export class HostMessages implements HostListener {
 
   /** The island a session's pilot is in, as the host holds it. */
   private islandOf(accountId: string): string | null {
-    const pilot = this.u.pilots.get(accountId);
-    const rec = pilot?.vesselId ? this.u.vessel(pilot.vesselId) : null;
+    const pilot = this.port.pilots.get(accountId);
+    const rec = pilot?.vesselId ? this.directory.vessel(pilot.vesselId) : null;
     return rec && rec.islandId !== null && this.host.islands.has(rec.islandId) ? rec.islandId : null;
   }
 
@@ -1663,8 +1678,8 @@ export class HostMessages implements HostListener {
     const f = this.feed(accountId);
     const out: ServerMessage[] = [];
     // Write, then tell: the batch of what was decided so far goes to the store before anything of it goes out.
-    const flushed = this.u.flush();
-    const durable = this.u.storage.durableSeq;
+    const flushed = this.directory.flush();
+    const durable = this.directory.storage.durableSeq;
     // AN ACKNOWLEDGEMENT IS WRITTEN FIRST TOO (the lead's decision on review 1, finding 3). An `inputAck` promises
     // an applied tick: after a crash that input IS applied at that tick (the restored island replays its journal
     // row), or the acknowledgement was never sent. EACH IS KEPT WITH THE NUMBER OF THE BATCH THAT HOLDS ITS OWN
@@ -1688,7 +1703,7 @@ export class HostMessages implements HostListener {
     if (islandId !== null && h) {
       const l = this.log(islandId);
       this.seen(l, h.island);
-      const epoch = this.u.islands.get(islandId)?.epoch ?? 0;
+      const epoch = this.port.islands.get(islandId)?.epoch ?? 0;
       const uncarried = l.uncarried.from(f.uncarriedCursor).find((x) => x.author !== accountId);
       const why: EnterReason | null = f.islandId === null ? 'entered' : f.islandId !== islandId ? 'moved' : f.epoch !== epoch ? 'epoch' : f.resync ? 'asked' : uncarried ? uncarried.what : null;
       if (why !== null) {
@@ -1714,19 +1729,19 @@ export class HostMessages implements HostListener {
       this.trim(islandId, l);
     } else f.islandId = null;
     // (The clocks and the prompts are told as they stand: not while what they stand at is not durable.)
-    if (provisionalNow(this.u)) return out;
+    if (provisionalNow(this.directory)) return out;
     if (f.ownClock) {
-      const m = clockMessageOf(this.u, accountId, 'own');
+      const m = clockMessageOf(this.directory, accountId, 'own');
       if (m) out.push(m);
       f.ownClock = false;
     }
     if (f.liveClock) {
-      const m = clockMessageOf(this.u, accountId, 'live');
+      const m = clockMessageOf(this.directory, accountId, 'live');
       if (m) out.push(m);
       f.liveClock = false;
     }
     if (f.prompts) {
-      out.push(promptsOf(this.u, accountId));
+      out.push(promptsOf(this.directory, accountId));
       f.prompts = false;
     }
     return out;
@@ -1796,7 +1811,7 @@ export class HostMessages implements HostListener {
    */
   near(accountId: string, o: NearOptions): NearTier {
     const out: NearTier = { origins: [], near: null, far: null };
-    const u = this.u;
+    const u = this.port;
     const f = this.feed(accountId);
     const pilot = u.pilots.get(accountId);
     const islandId = this.islandOf(accountId);
@@ -1881,8 +1896,8 @@ export class HostMessages implements HostListener {
 
   /** What is durable of an island: the last tick whose batch the store has made durable. */
   private durableTickOf(l: IslandLog): number {
-    for (const w of l.written) if (w.seq <= this.u.storage.durableSeq && w.tick > l.durableTick) l.durableTick = w.tick;
-    l.written = l.written.filter((w) => w.seq > this.u.storage.durableSeq);
+    for (const w of l.written) if (w.seq <= this.directory.storage.durableSeq && w.tick > l.durableTick) l.durableTick = w.tick;
+    l.written = l.written.filter((w) => w.seq > this.directory.storage.durableSeq);
     return l.durableTick;
   }
 
@@ -1896,7 +1911,7 @@ export class HostMessages implements HostListener {
     if (islandId !== null && !this.operationsTaken(accountId, islandId)) return null;
     const frame = islandId !== null ? islandKeyOf(this.host, islandId, this.controlsNow(islandId), this.sentWhole(islandId)) : null;
     if (!frame) return null;
-    const ownVesselId = this.u.pilots.get(accountId)?.vesselId ?? null;
+    const ownVesselId = this.port.pilots.get(accountId)?.vesselId ?? null;
     const at = ownVesselId !== null ? frame.vesselIds.indexOf(ownVesselId) : -1;
     return { ...frame, ownVesselId, ownSlot: at >= 0 ? frame.message.vessels[at]!.slot : null };
   }
@@ -1943,7 +1958,7 @@ export class HostMessages implements HostListener {
    * Null when nothing changed.
    */
   relevant(accountId: string, distance: number, full = false): RelevantFullMessage | RelevantDeltaMessage | null {
-    const u = this.u;
+    const u = this.directory;
     const f = this.feed(accountId);
     const ids = relevantIdsOf(u, accountId, distance);
     const tick = u.liveTick();

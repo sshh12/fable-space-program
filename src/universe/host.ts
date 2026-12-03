@@ -83,16 +83,15 @@ import { dirFromLatLon } from '@/sim/frames/bodyFrames';
 import { makeOrbit, propagate, type Orbit } from '@/sim/orbit';
 import { anyPending, cloneVessel, decodeVessel, encodeVessel, isControllable, libraryResolver, structureOf, type DefResolver, type Vessel } from '@/sim/vessel';
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
-import { localState } from './clockPlan';
 import type { NewVessel } from './core';
 import type { VesselReport } from './islands';
 import type { BornVessel } from './lineage';
-import { clearOfPad, padsOf, threatensPad } from './pads';
+import { clearOfPad, threatensPad } from './pads';
 import { bandOf } from './screening';
 import { TPS, type Craft, type Effect, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { dilationOf } from './scheduler';
-import type { DirectoryPort } from './port';
+import type { DirectoryPort, PortVessel } from './port';
 
 /** An input of a pilot's seat without its stamp (the host stamps it): controls, the velocity reference, a command. */
 export type SeatInput = { [K in 'controls' | 'reference' | 'command']: Omit<Extract<IslandInput, { kind: K }>, 'tick' | 'accountId' | 'seq'> }['controls' | 'reference' | 'command'];
@@ -193,7 +192,7 @@ export interface HostOptions {
    * for when an island must take the row's vessel in. Its pose is set from the row. Absent, or null: nothing
    * is stored, and no island takes it.
    */
-  materialise?: (rec: VesselRec) => Vessel | null;
+  materialise?(rec: PortVessel): Vessel | null;
   /**
    * Whose a craft is, when the vessel itself does not say (an in-process universe of one account: everything
    * it launches and sheds is that account's). Default: the craft's own `ownerId`.
@@ -484,7 +483,7 @@ export class UniverseHost {
   private readonly recordOps: boolean;
   private readonly canonicalPose: (op: PoseOp) => PoseOp;
   private readonly padDuties: boolean;
-  private readonly materialise: ((rec: VesselRec) => Vessel | null) | null;
+  private readonly materialise: ((rec: PortVessel) => Vessel | null) | null;
   private readonly ownerOf: ((vessel: Vessel, craftId: string) => string | null) | null;
   private readonly fars = new Map<string, FarSet>();
   /** The clock whose far set holds a vessel the directory holds. */
@@ -1233,7 +1232,7 @@ export class UniverseHost {
    * alone): the vessel is asked for (`HostOptions.materialise`) and held from here like every other. Null when
    * nothing is stored of it.
    */
-  private load(rec: VesselRec): { far: FarSet; object: FarObject; clockId: string } | null {
+  private load(rec: PortVessel): { far: FarSet; object: FarObject; clockId: string } | null {
     if (rec.status === 'tombstone') return null;
     const vessel = this.materialise?.(rec) ?? null;
     if (!vessel) return null;
@@ -1577,7 +1576,7 @@ export class UniverseHost {
             break;
           }
         }
-        if (rec) rec.bodyId = bodyId;
+        if (rec) u.islandBody(e.islandId, bodyId);
         const island = createIsland(this.islandDeps, { id: e.islandId, tick: e.tick, bodyId, rate: clock ? Math.min(clock.rate, u.rules.time.physicsWarpMax) : 1 });
         island.recordOps = this.recordOps;
         const h: HostedIsland = { id: e.islandId, island, clockId: e.clockId, journal: [], replan: new Set(), stepRun: 0, opSeq: 0, behind: false, upkeepTick: -1, terrainWait: false, terrainHold: false, terrainText: null, seq: 0, order: this.opened++, checkpointTick: e.tick, journalBytes: 0, stepped: 0, tail: null };
@@ -2073,7 +2072,7 @@ export class UniverseHost {
     // warp, has no record to number its inputs by: the vessel passes through it with its seats, and nothing follows.)
     let passing = 0;
     for (const s of seats) {
-      const at = (): { tick: number; accountId: string; seq: number } => ({ tick: h.island.tick, accountId: s.accountId, seq: rec ? rec.inputSeq++ : passing++ });
+      const at = (): { tick: number; accountId: string; seq: number } => ({ tick: h.island.tick, accountId: s.accountId, seq: (rec ? this.u.nextInputSeq(h.id) : null) ?? passing++ });
       if (!s.helm) {
         give({ ...at(), kind: 'seat', vesselId, aboard: true });
         continue;
@@ -2132,7 +2131,7 @@ export class UniverseHost {
         copy.v = v3.sub(s.v, about.v);
       }
     } else {
-      const s = localState(this.u, rec, island.tick);
+      const s = this.u.localState(rec, island.tick);
       if (!s || s.bodyId !== island.bodyId) return;
       setFromCom(copy, s.r, s.v);
       const orbit = orbitOf(this.frames, island.bodyId, s, island.ut);
@@ -2631,8 +2630,7 @@ export class UniverseHost {
     }
     for (const id of report.replan) h.replan.add(id);
     if (report.frameChange) {
-      const rec = this.u.islandRec(h.id);
-      if (rec) rec.bodyId = island.bodyId;
+      if (this.u.islandRec(h.id)) this.u.islandBody(h.id, island.bodyId);
       for (const m of island.members) h.replan.add(m.vessel.id);
     }
   }
@@ -3011,7 +3009,7 @@ export class UniverseHost {
   }
 
   /** The state of a passive row about `bodyId` at `tick` on its committed coast; null when it is not about that body there, or not computed. */
-  private passiveStateAt(rec: VesselRec, bodyId: string, tick: number): { r: Vec3; v: Vec3 } | null {
+  private passiveStateAt(rec: PortVessel, bodyId: string, tick: number): { r: Vec3; v: Vec3 } | null {
     const u = this.u;
     if (rec.landed) {
       if (rec.bodyId !== bodyId) return null;
@@ -3026,7 +3024,7 @@ export class UniverseHost {
       const at = propagate(makeOrbit(bodyId, u.system.body(bodyId).mu, { x: rec.x, y: rec.y, z: rec.z }, { x: rec.vx, y: rec.vy, z: rec.vz }, rec.headTick / TPS), tick / TPS);
       return { r: at.r, v: at.v };
     }
-    const s = localState(u, rec, tick);
+    const s = u.localState(rec, tick);
     return s && s.bodyId === bodyId ? { r: s.r, v: s.v } : null;
   }
 
@@ -3280,13 +3278,7 @@ export class UniverseHost {
     // and that nothing acts on it (the island's own rule let it go: nothing pending, nothing burning).
     const s = island.stateOf(id)!;
     const state = this.rowState(v, island.bodyId, s.r, s.v, island.tick);
-    const settleRow = (): void => {
-      if (row.headTick <= island.tick) u.setState(row, island.tick, island.bodyId, state.landed, state.r, state.v);
-      u.chains.delete(id);
-      row.integrated = false;
-      row.inContact = false;
-      if (!isControllable(v)) for (const c of row.crafts) c.command = false;
-    };
+    const settleRow = (): void => u.rowSettled(id, island.tick, island.bodyId, state.landed, state.r, state.v, isControllable(v));
     const epoch = this.epochOf(h.id);
     if (v.hold !== null) {
       settleRow();
@@ -3335,7 +3327,7 @@ export class UniverseHost {
     if (!rec) return;
     const body = this.frames.info(island.bodyId);
     // (The range is where pads are: an impact point is never searched on a body without one, whose ground the host does not hold.)
-    this.padBodies ??= new Set([...padsOf(u).values()].map((p) => p.bodyId));
+    this.padBodies ??= new Set([...u.padPoints().values()].map((p) => p.bodyId));
     for (const id of this.padBodies.has(island.bodyId) ? [...rec.vessels].sort(byId) : []) {
       const row = u.vessels.get(id);
       if (!row || (row.pad === null && row.landed)) continue;
@@ -3350,7 +3342,7 @@ export class UniverseHost {
       // TO THE PAD (`threatensPad`: above the range's altitude, or its impact point outside the pad's keep-out).
       // (About another body than its pad's it has left the pad by any measure.)
       if (row.pad !== null) {
-        const pad = padsOf(u).get(row.pad);
+        const pad = u.padPoints().get(row.pad);
         const at = pad && pad.bodyId === island.bodyId ? v3.scale(quat.rotate(this.frames.orientAt(island.bodyId, island.ut), dirFromLatLon(pad.latitude, pad.longitude)), body.radius + pad.altitude) : null;
         if (!pad || !at || (clearOfPad(u, v3.len(s.r) - v3.len(at), v3.dist(s.r, at)) && !threatensPad(u, pad, altitude, impact))) u.padCleared(id, island.tick);
       }
@@ -3654,11 +3646,7 @@ export class UniverseHost {
     }
     if (text === null || text === h.terrainText) return;
     h.terrainText = text;
-    const clock = this.u.clocks.get(rec.clockId);
-    if (clock?.limitedBy) {
-      clock.limitedBy = { ...clock.limitedBy, text };
-      this.u.effect({ kind: 'clock', clockId: clock.id });
-    }
+    this.u.clockHeldText(rec.clockId, text);
     const accountIds: string[] = [];
     for (const p of this.u.pilots.values()) if (p.vesselId !== null && rec.vessels.has(p.vesselId)) accountIds.push(p.accountId);
     this.u.effect({ kind: 'notice', accountIds: accountIds.sort(), notice: 'behind', text, vesselIds: [...rec.vessels].sort(), untilUpMs: null });

@@ -43,17 +43,20 @@ export function newClock(id: string, kind: ClockKind, tick0: number, anchorUpMs:
   };
 }
 
+/** The schedule of a clock: what its closed form reads, and nothing else of the record (a mirror of the directory answers these of its own copy: ./mirror.ts). */
+export type ClockSchedule = Readonly<Pick<ClockRec, 'kind' | 'tick0' | 'anchorUpMs' | 'rate' | 'untilTick'>>;
+
 /** Where the schedule stands at `upMs`. */
-export const scheduleTick = (c: ClockRec, upMs: number): number => clockTickAt(c, upMs);
+export const scheduleTick = (c: ClockSchedule, upMs: number): number => clockTickAt(c, upMs);
 
 /** The committed tick of U7 (see the module comment). */
-export function committedTick(c: ClockRec, upMs: number, rules: UniverseRules): number {
+export function committedTick(c: ClockSchedule, upMs: number, rules: UniverseRules): number {
   if (c.kind !== 'private' || c.rate <= rules.time.physicsWarpMax || ruleOff('U7.stopWindow')) return clockTickAt(c, upMs);
   return clockTickAt(c, upMs - msOf(rules.time.stopWindow));
 }
 
 /** The up-time at which the schedule reads `tick`; null when it never does. */
-export const upMsAtTick = (c: ClockRec, tick: number): number | null => clockUpMsAt(c, tick);
+export const upMsAtTick = (c: ClockSchedule, tick: number): number | null => clockUpMsAt(c, tick);
 
 /** Re-anchor the schedule: from `upMs` on it runs from `tick` at `rate` up to `untilTick`. */
 export function reanchor(c: ClockRec, upMs: number, tick: number, rate: number, untilTick: number | null, limitedBy: TimeLimit | null): void {

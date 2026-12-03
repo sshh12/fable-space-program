@@ -1,14 +1,17 @@
 /**
- * THE DIRECTORY SEAM, STAGE 1 (src/universe/port.ts): `UniverseHost` reaches its directory through
- * `DirectoryPort` and through nothing else. THE SURFACE CANNOT GROW UNSEEN:
+ * THE DIRECTORY SEAM, STAGES 1 AND 2 (src/universe/port.ts): `UniverseHost` reaches its directory through
+ * `DirectoryPort` and through nothing else, and writes into no record it read. THE SURFACE CANNOT GROW UNSEEN:
  *
  *   by its source   src/universe/host.ts names no `Universe`, `HeldUniverse` or `UniverseCore`; every member it
  *                   reaches on `u` is a member of the port, every member of the port is reached by it, and the
- *                   port is handed to no function but the four that take a stated part of it;
+ *                   port is handed to no function but the three that take its rules and its bodies;
+ *   by its types    the port's tables hold the records read-only to any depth (`Seen`): a statement of the host
+ *                   that writes one does not compile (the compiler is the test; what a host has to say of a
+ *                   record is a call: `islandBody`, `nextInputSeq`, `rowSettled`, `clockHeldText`);
  *   as it runs      a host over a proxy that throws at any other member (`strictPort`) flies two pilots under
  *                   thrust beside parked ships with the range's duties on, is killed and restored, and ends in
  *                   the state of the host that was handed the `Universe` itself;
- *   by its size     59 members. A member more or less changes the number in this file.
+ *   by its size     60 members. A member more or less changes the number in this file.
  *
  * (The compiler says the same of the types: `UniverseHost.u` is a `DirectoryPort`. This says it of a cast, of a
  * helper that is handed the port, and of what runs. A whole suite or a fuzz lane runs behind the proxy with
@@ -35,27 +38,32 @@ function code(file: string): string {
 
 /** The functions the host hands its port to, each with the members of the port it reaches (its parameter's type says so: `Pick<UniverseCore, ...>`). */
 const HANDED_TO: Record<string, readonly string[]> = {
-  localState: ['chainOf'],
   bandOf: ['system'],
-  padsOf: ['pads', 'defs', 'rules', 'touch'],
   clearOfPad: ['rules'],
   threatensPad: ['rules', 'system'],
 };
 
-describe('the directory port: what a host reaches of its directory (the seam, stage 1)', () => {
-  it('has 59 members: 27 calls, 18 tables and fields, 14 calls of a holder', () => {
-    expect(DIRECTORY_PORT_CALLS.length).toBe(27);
-    expect(DIRECTORY_PORT_FIELDS.length).toBe(18);
+describe('the directory port: what a host reaches of its directory (the seam, stages 1 and 2)', () => {
+  it('has 60 members: 30 calls, 16 tables and fields, 14 calls of a holder', () => {
+    expect(DIRECTORY_PORT_CALLS.length).toBe(30);
+    expect(DIRECTORY_PORT_FIELDS.length).toBe(16);
     expect(DIRECTORY_PORT_HOLDER_CALLS.length).toBe(14);
-    expect(DIRECTORY_PORT_MEMBERS.length).toBe(59);
-    expect(new Set(DIRECTORY_PORT_MEMBERS).size).toBe(59);
+    expect(DIRECTORY_PORT_MEMBERS.length).toBe(60);
+    expect(new Set(DIRECTORY_PORT_MEMBERS).size).toBe(60);
+  });
+
+  it('a host sets nothing on its port but that it writes the journals and what it hands over at a flush, and no member of the port reaches into the directory by reference', () => {
+    const source = code(HOST_SOURCE);
+    expect([...new Set([...source.matchAll(/(?<![\w.$])(?:this\.)?u\.(\w+)\s*=(?!=)/g)].map((m) => m[1]))].sort()).toEqual(['hostJournals', 'hostWrites']);
+    // (What reached into the directory by reference at stage 1: the forecast chains, the pads' records, the mark of a change.)
+    for (const gone of ['chains', 'chainOf', 'pads', 'touch', 'setState']) expect(DIRECTORY_PORT_MEMBERS).not.toContain(gone);
   });
 
   it('host.ts names no Universe: its one handle on the directory is the port', () => {
     const source = code(HOST_SOURCE);
     expect(source.match(/\b(Universe|HeldUniverse|UniverseCore)\b/g) ?? []).toEqual([]);
     // (What it imports of the directory's modules by name: the port's type, and types of what a call takes.)
-    expect(source).toMatch(/import type \{ DirectoryPort \} from '\.\/port';/);
+    expect(source).toMatch(/import type \{ DirectoryPort, PortVessel \} from '\.\/port';/);
     expect(source.match(/from '\.\/(universe|core)'/g) ?? []).toEqual(["from './core'"]);
     expect(source).toMatch(/import type \{ NewVessel \} from '\.\/core';/);
     // (No way round the type.)
@@ -72,9 +80,9 @@ describe('the directory port: what a host reaches of its directory (the seam, st
     for (const m of source.matchAll(/\b(\w+)\((?:this\.)?u\s*[,)]/g)) handed.add(m[1]!);
     expect([...handed].sort()).toEqual(Object.keys(HANDED_TO).sort());
     for (const name of handed) for (const member of HANDED_TO[name]!) reached.add(member);
-    // (Nothing else holds the port: it is assigned once, aliased only as `const u = this.u`, and handed to those four.)
+    // (Nothing else holds the port: it is assigned once, aliased only as `const u = this.u`, and handed to those three.)
     const bare = (source.match(/\bthis\.u\b(?![.\w])/g) ?? []).length;
-    const known = [/const u = this\.u;/g, /this\.u = options\.universe;/g, /\b(?:localState|bandOf|padsOf|clearOfPad)\(this\.u[,)]/g].reduce((n, re) => n + (source.match(re) ?? []).length, 0);
+    const known = [/const u = this\.u;/g, /this\.u = options\.universe;/g, /\b(?:bandOf|clearOfPad|threatensPad)\(this\.u[,)]/g].reduce((n, re) => n + (source.match(re) ?? []).length, 0);
     expect(bare).toBe(known);
     expect((source.match(/this\.u = options\.universe;/g) ?? []).length).toBe(1);
     const port = new Set(DIRECTORY_PORT_MEMBERS);

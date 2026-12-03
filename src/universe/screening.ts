@@ -22,7 +22,7 @@ import { ruleOff } from './ruleSwitch';
 import { solidWindow, type Viewer } from './solid';
 
 /** Periapsis and apoapsis radius of a coasting row from its state alone (no chain); `ra` is Infinity when open. */
-export function bandOf(u: Pick<UniverseCore, 'system'>, rec: VesselRec): { rp: number; ra: number } {
+export function bandOf(u: Pick<UniverseCore, 'system'>, rec: Pick<VesselRec, 'bodyId' | 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz'>): { rp: number; ra: number } {
   const mu = u.system.body(rec.bodyId).mu;
   const r = Math.hypot(rec.x, rec.y, rec.z);
   const v2 = rec.vx * rec.vx + rec.vy * rec.vy + rec.vz * rec.vz;
