@@ -19,10 +19,20 @@ MISSES FIRST (builder 12, running):
   rig's bound said 1.1 %; one pilot under thrust beside four on their pads 0.161 vCPU (0.071), the main thread
   8.0 % (2.2 %). Where it goes is measured (item 2); the two levers on the universe's side are request
   universe-directory-31.
-- **A WORKER THAT ENDS STILL ENDS THE PROCESS** (item (3), the kill under the gateway, is not built: the
-  universe's rule `hostGone` is decided and not built). 10 and 100 islands, the light idle level, the split
-  shape: NOT BEGUN. Two or more workers wait for the universe's F14 (a decision for a session whose island
-  another host holds is placed in the wrong host's sequence): nothing of a routing was built.
+- **A WORKER KILLED UNDER THE GATEWAY IS REPLACED, BUT NOT TO THE WHOLE RULE** (item 5 below): the server's side is
+  built to the universe's rule for a host that is gone, which is decided and NOT BUILT, so TWO STAND-INS carry
+  the rule's two calls (`server/shard/gone.ts`): the directory neither fences nor holds nor FOLLOWS AN ISLAND
+  BACK, and after the outage the island is not put behind its clock with a rejoin offer for its pilots: it
+  catches up by itself (on the stack it jumped 1.6 s in one frame). WHAT WAS HANDED TO THE WORKER IN THE PASS IT
+  ENDED IN AND MAY NOT BE SAID TWICE IS LOST (a client's frame: its samples are neither acknowledged nor told
+  dropped; THE REPLAY FROM THE GATEWAY'S INPUT BUFFER IS NOT BUILT). What the documents and the join held for
+  a session in the dead host's sequence is dropped (request universe-directory-31, item 3). ON THE STACK THE
+  KILL IS FLOWN ONCE GREEN (one island; red once before by the suite's own count); 100 islands only in the unit
+  rig.
+- THE LIGHT IDLE LEVEL AND THE SPLIT SHAPE: NOT BEGUN. Two or more workers wait for the universe's F14 (a
+  decision for a session whose island another host holds is placed in the wrong host's sequence): nothing of a
+  routing was built. A PASS OF A HUNDRED ATTENDED ISLANDS TAKES 72 ms ON TWO THREADS IN THE UNIT RIG (over a
+  control tick; seen in the 100-island kill case, not traced).
 - NOT A WORKER'S: flush-now on two threads is not flown (the unit case says the island's word through the
   core's host); a rig handed a library, a ground or a registry of its own stays in one isolate.
 - `tools/dev/boundaries.test.ts` IS RED ON THE WORKING TREE at 21:20Z through another package's
@@ -124,6 +134,49 @@ MISSES FIRST (builder 12, running):
    as the server holds no island; under both senders; 6 of 6 on an export of d82ecd2a with the file laid over.
 4. **REQUEST universe-directory-31 FILED** (the exchanges a pilot costs; the own clock's message that marks;
    the documents' queue and the join for a host that is replaced).
+5. **(3) A WORKER KILLED UNDER THE GATEWAY** (221e81c6, 7d263d45; the suite 84f6d2cb, da740f74; ONLY WITH
+   `ISLAND_WORKERS=1`). THE RULE (the lead, 2026-12-03; the universe's F14 builds it): the SERVER names the dead
+   isolate's islands, `hostGone(islandIds)`; the directory fences each (a new epoch) and holds it (no plan
+   steps it, no timer ends it, seats stand: no socket was lost, no grace runs); `restoreHost(options, stored,
+   { islands })` restores only those, at their last durable batch, and the directory follows the island back
+   (the first report of the new epoch is taken although its tick is earlier; a row born after the batch is
+   removed as rolled back); then the island is released, BEHIND ITS CLOCK BY THE OUTAGE: its pilots get a clock
+   of their own and the rejoin offer, nobody else's clock moves; an island with no pilot catches up by itself.
+   - **WHAT STANDS IN (`server/shard/gone.ts`, by the rule's names; the two functions become the two calls when
+     F14 names its commit)**: `hostGone(u, islandIds)` names the islands and changes nothing (no fence: the
+     isolate was ended by its process; no hold: the directory's thread makes no pass between two workers);
+     `restoreHost(options, stored, { islands })` restores EVERY island the store holds and refuses a store that
+     holds one it was not told. NOT STOOD IN FOR: following an island back; the clock of its pilots after.
+   - **THE SERVER'S SIDE**: `ToShard` `takeover` (the store's value, the islands, the sessions that stand, whether
+     the universe stood frozen) and `FromShard` `tookOver`; `ShardCore.takeOver` (the universe is not made, it
+     stands: the port, the ground, the islands restored, the sessions adopted with no word to the directory,
+     each sent its island whole); `DirectoryCore.hostGone` (what the dead core had said and the batches made
+     leave; input numbers whose rows were never handed over leave with no batch; documents and join anew);
+     `DirectoryThread.workerGone` / `replaceWorker` (a new exchange, the same endpoint: the new mirror says
+     hello); what was handed to the dying pass: `durable`, `ask`, `lost`, `freeze`, `thaw` and an `open` not yet
+     held go to the next worker, THE REST IS LOST AND COUNTED (`lostWithAWorker`); `SplitShardHost` replaces a
+     worker that ends while the universe stands (the role gives it the store's read: the writer flushed, then
+     the read of a restart) and has THE OPERATOR'S TERMINATE-WORKER COMMAND, `POST /ops/fault/worker` (behind the
+     operator switch; 409 with `ISLAND_WORKERS=0`); /ops.json `takeover.last` (the outage as the directory's
+     thread saw it, the restore, the islands), the log lines `worker-ended` / `worker-took-over`.
+   - **THE UNIT RIG (`tests/unit/server/split.test.ts`, `Rig.kill`; report `split.json`)**: KILLED BETWEEN TWO
+     PASSES, a pilot under thrust with moving levers: the island back at the tick and hash it stood at, the
+     session kept and sent its island once more, 240 of 240 samples acknowledged, AND THE FLIGHT THE FLIGHT THAT
+     WAS NEVER KILLED: 239 ticks compared, 0 differ (the rig's clock does not move over the kill). KILLED WITH A
+     PASS UNDER WAY: the directory is not left waiting, the island back where the last whole pass left it, the
+     flight goes on; THE DYING PASS'S SAMPLE IS NEITHER ACKNOWLEDGED NOR TOLD DROPPED (239 of 240) and the
+     flight differs from the one never killed from the first tick after the restore. ONE, TEN AND A HUNDRED
+     ISLANDS (ships parked by value, each attended and holding its attitude three seconds): every island back at
+     its tick and hash (1 / 10 / 100 of them), every session sent its island; 689 / 722 / 762 ms from the
+     worker's end to the new worker's first pass, a thread's start under tsx in each (about 70 ms more for a
+     hundred islands of 277 journal rows than for one).
+   - **THE STACK (`tests/net/server/worker.test.ts`; `WORKERS=1 bash b12/runs.sh <label> worker`)**:
+     | When, server processes | Count | What the pilot saw |
+     |---|---|---|
+     | 21:25Z, 84f6d2cb | RED before the kill, BY THE SUITE'S OWN COUNT (it asked for a hundred samples acknowledged in ten seconds; the scripted ascent sends few before lift-off) | not flown to the kill |
+     | 21:26Z, da740f74 | GREEN 1 of 1 | the process, the lease and the socket stood (no reconnect, no notice); THE OUTAGE AS THE DIRECTORY'S THREAD SAW IT 1,530 ms, of which THE RESTORE IN THE NEW ISOLATE 1,269 ms (its library, the home bodies' ground, the island); THE LONGEST GAP BETWEEN TWO FRAMES 1,598 ms (31 ms at the median before); the island restored at tick ...273 where the last frame before the kill was ...268: NOTHING FLOWN AGAIN in this run; sent whole once; no sample lost (263 of 268 acknowledged ten seconds on, the rest on their way); THEN THE ISLAND JUMPED 190 TICKS (1.6 s) TO ITS CLOCK IN ONE FRAME and flew on, the pilot's clock the live one (under the rule it would stand behind its clock with a rejoin offer); the operator's page waited 5 s for its own question, lost with the worker (cured at 7d263d45) |
+     ONE GREEN RUN, ONE ISLAND, A KILL THAT FELL BETWEEN TWO PASSES. NOT FLOWN: a kill inside a pass on the stack,
+     several islands, a second pilot (with ONE worker there is no other worker's session to hold untouched).
 
 **BUILDER 11's RUNNING STATE (2026-12-03 from 18:45Z, kept true at every commit; builder 10's list below it stands
 where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 11: 0 the cap is 6 s; 1 why the wreck is sent
@@ -829,6 +882,26 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03 21:40Z, BUILDER 12 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md` says
+  whether this is its stop). THE WIRE IS PROTOCOL 8, unchanged; THE DEFINITIONS' HASH DID NOT MOVE; NO RULE FIELD
+  MOVED; the contact stream's two settings are OFF BY DEFAULT as before. THE DEFAULT SHAPE OF THE GAME PROCESS IS
+  UNCHANGED (one isolate with the universe in it): `ISLAND_WORKERS=1` puts the universe on the main thread and
+  the islands in one worker. IN SINCE BUILDER 11, by commit: the shard's core cut in two along the seam, still
+  one isolate, to the byte (1c07e2fa: `server/shard/directory.ts`, `DirectoryCore` behind `DirectoryDoor`;
+  request server-persistence-10 and F12's `materialise` word with it); the shard on two threads in the unit rig
+  and the flight log both ways to the byte (37f72bfb: `server/shard/split.ts`, `tests/unit/server/flightLog.ts`,
+  `split.test.ts`, the rig's two shapes); the game process's setting and `SplitShardHost` (45f12e1b); the
+  expected failure of the wreck suite a plain case on the universe's `followOut` (4c4eb406); the seam's `told`
+  count and the profile's findings (a28ecd65); a worker killed under its directory replaced, the operator's
+  command, the stand-ins for the universe's rule (221e81c6, 7d263d45: `server/shard/gone.ts`), its stack suite
+  (84f6d2cb, da740f74: `tests/net/server/worker.test.ts`). REQUEST FILED: universe-directory-31. COUNTS ON THE
+  WORKING TREE AT 7d263d45: tests/unit/server tests/unit/net 38 files, 253 passed, 2 skipped; `RIG_SHAPE=split`
+  tests/unit/server 80 passed, 2 skipped; `tools/dev/boundaries.test.ts` RED through another package's
+  `src/terrain/intake.ts:81` (not this package's). THROUGH at-head: `split.test.ts` on db5c592f (the flight log
+  both ways). ON THE STACK WITH `ISLAND_WORKERS=1`: the top's tables. NOT RUN with the worker: `idle`,
+  `pgrestart`, `stall`, `pub`, `switch`, `tail`, `wreck`, `plan`, the kill ranges, the mixes. NOT RUN AT ALL BY
+  BUILDER 12: builder 11's stack list (the kill ranges, `mix`, `mix-arch`, `wreck-noloan`, second runs), review
+  1's rest, the two things builder 11 did not trace. Scratch (not tracked): out/scratch/server-persistence/b12/.
 - 2026-12-03 20:10Z, BUILDER 11 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md` says
   whether this is its stop). THE WIRE IS PROTOCOL 8, unchanged. THE DEFINITIONS' HASH MOVED TWICE: at 8541177e (the
   loan's cap 4 -> 6 s) and at 47ba10d8 (nineteen rule fields in one step: request -13's eighteen of contact, the
@@ -1765,6 +1838,25 @@ not in it. The numbers of the suites: `out/scratch/server-persistence/{slice,fiv
 The terrain probe (scratch, not tracked): `node tools/dev/heavy.mjs --class=cpu -- node --expose-gc --import tsx
 out/scratch/server-persistence/terrain-probe.ts [before|after|away]`.
 
+BUILDER 12's (THE REAL WORKER; each heavy one through `node tools/dev/heavy.mjs --class=cpu --`, the stack ones
+take the stack slot themselves):
+- THE FLIGHT LOG BOTH WAYS, THE KILLS, 1 / 10 / 100 ISLANDS (the unit rig on real worker threads): `npx vitest run
+  tests/unit/server/split.test.ts --disable-console-intercept` (4 cases, about 25 s; report
+  `out/scratch/server-persistence/split.json`; two flights that differ are kept word for word beside it).
+- EVERY SUITE THAT MAKES ITS RIG THROUGH `makeRig`, WITH ITS CORE IN A WORKER: `RIG_SHAPE=split npx vitest run
+  tests/unit/server`.
+- THE CORE BEFORE AND AFTER A CHANGE, WORD FOR WORD (scratch): `bash out/scratch/server-persistence/b12/oldnew.sh
+  <commit>` flies `tests/unit/server/flightLog.ts` on an export of that commit and on the working tree and
+  names the first word that differs.
+- WHERE THE DIRECTORY'S THREAD SPENDS ITS TIME (scratch): copy `b12/seamProfile.test.ts` beside
+  `tests/unit/server/rig.ts` as `seamProfile.scratch.test.ts`, `PROFILE_OUT=<file> npx vitest run` it, delete it.
+- ON THE STACK WITH THE UNIVERSE ON THE MAIN THREAD: `WORKERS=1 bash out/scratch/server-persistence/b12/runs.sh
+  <label> <suite>...` (builder 11's runner with `STACK_GAME_ISLAND_WORKERS=1`; without `WORKERS` it is builder
+  11's: one isolate). THE WORKER KILLED UNDER THE GATEWAY: the suite `worker` (it refuses a stack without the
+  setting); by hand: `STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ISLAND_WORKERS=1
+  STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run
+  tests/net/server/worker.test.ts`.
+
 The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Logs:
 `data/stack/fsp-server-persistence/logs/game.log`. The memory probe of 5.2 is a scratch file
 (`out/scratch/server-persistence/mem-probe.ts`, not tracked): `node tools/dev/heavy.mjs --class=cpu -- node
@@ -2210,8 +2302,25 @@ is. (a) NOW WAITS FOR REQUEST universe-directory-25 FIRST (the sessions' stream 
 for the split of `ShardCore` that 3.1 describes. In (b): the rollout row's host evidence, the slice, is as 5.9
 says. The planning endpoint waits for request netcode-client-4, the move the lead decided on lead-17.)
 
+**(a) AS BUILDER 12 LEAVES IT (2026-12-03 21:40Z): EVERY ROW MET OR MISSED, WITH ITS NUMBER AND COMMAND. NONE IS
+MET WHOLE. The real worker is in the game process behind `ISLAND_WORKERS=1`, OFF BY DEFAULT; every number is of
+the host stack or the unit rig, one run unless said.**
+| Row of (a) | State | Number, command |
+|---|---|---|
+| The universe on the main thread, the islands in a worker: the same game as one isolate | MET IN THE UNIT RIG, TO THE BYTE; ON THE STACK the slice and the five-pilot suite GREEN | `npx vitest run tests/unit/server/split.test.ts`: 1,546 words, one sha256 both ways; `RIG_SHAPE=split npx vitest run tests/unit/server` 80 passed; `WORKERS=1 bash out/scratch/server-persistence/b12/runs.sh <label> slice five` (the top's table has the runs) |
+| The main thread's share per connected client | **MISSED** against the unit rig's bound of 1.1 % | 2.3 % of a core a pilot under thrust (11.3 % for five; 3.8 % in one isolate); the process 0.257 vCPU for five under thrust (0.189); `five` with `WORKERS=1`, 21:05Z on 99d9f00d |
+| COMBINED: a worker isolate killed during an ascent; the operator's terminate-worker command | **PARTLY MET ON THE HOST, ONE ISLAND, ONE RUN; MISSED AS A ROW** | the command is built (`POST /ops/fault/worker`); outage 1,530 ms, restore 1,269 ms, the longest gap between two frames 1,598 ms, nothing flown again, the socket kept: `WORKERS=1 bash b12/runs.sh <label> worker`, 21:26Z on da740f74. MISSED: the universe's rule is stood in for (no fence, no hold, the island not followed back nor put behind its clock); NOT replayed from the gateway's input buffer (not built: what was handed to the dying pass is lost) |
+| ... its 100 islands restored by another isolate within 10 s | MET IN THE UNIT RIG ONLY | 100 of 100 islands at their tick and hash, 762 ms with the thread's start (689 ms with one): `npx vitest run tests/unit/server/split.test.ts -t "HUNDRED"`. NOT on a stack; the islands are attended ships that hold their attitude, not ascents |
+| IDLE at the LIGHT level | **MISSED: NOT BUILT** | the worker still drives the rest and answers the documents through the door; ending it at rest and starting one for the first socket is not wired |
+| The stage move in both directions; the docking line in `--shape=launch` | **MISSED: NOT BUILT** | no split shape |
+| SPLIT SHAPE: a shard killed, the directory killed with live shards, a shard frozen 5 s, two `dir` processes, Postgres restarted | **MISSED: NOT BUILT** | the exchange needs a link thread and a stream (3.1) |
+| Migration "between workers"; a second isolate when the step budget asks | **MISSED: NOT BUILT** | one worker; two wait for the universe's F14 (the place of a decision for a session whose island another host holds) |
+| MEMORY: a shard of 2 and of 4 workers | **MISSED: NOT MEASURED** | one worker, five flying: 516 MB of the process (540 MB in one isolate) |
+| 500 clients in the split shape | **MISSED: NOT BUILT** | |
+
 (a) THE DIRECTORY SEAM'S REAL WORKER (islands in worker isolates, the directory on the main thread; with it the
-split and launch shapes). NONE MET; what stands of each:
+split and launch shapes), AS BUILDER 9 LEFT THE LIST (kept for its detail; the table above is the state). NONE
+MET; what stood of each:
 - IDLE at the LIGHT level (no worker isolate, no resident terrain, the first Deploy within 3 s): NOT BUILT. It
   is "no worker" once the directory is on the main thread, which it is not in the game process.
 - THE STAGE MOVE in both directions, and the docking line in `--shape=launch`: NOT BUILT (no split shape).
