@@ -10,10 +10,104 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F11, FOLLOW NEWEST FIRST: SECTION 0.00000000000000 (F11) IS THE
-STATE NOW; THE DIRECTORY SEAM after F8's section is the answer to the lead's question, with "AS BUILT" per stage.
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F12, FOLLOW NEWEST FIRST: SECTION 0.000000000000000 (F12) IS THE
+STATE NOW (it holds THE TRANSPORT CONTRACT of the directory seam for the server's builder); THE DIRECTORY SEAM
+after F8's section is the answer to the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 
-## 0.00000000000000 BUILDER F11 (GROUP A, AND THREE ITEMS THE LEAD PUT AHEAD OF IT, 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
+## 0.000000000000000 BUILDER F12 (GROUP C: THE DIRECTORY SEAM, STAGES 2 TO 4; REQUEST -23; 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
+
+**THE SEAM'S STAGES 2, 3 AND 4 ARE BUILT.** A `UniverseHost` writes into no record it read (stage 2); it flies
+over a `MirrorPort` that reaches the one `Universe` through messages alone, with the results of the host in
+process (stage 3: `src/universe/mirror.ts`); the polls of a settle are gone and a stepped island makes ONE
+REPORT PER CONTROL TICK (stage 4: over the mirror 2.05 exchanges a control tick, one report and one plan).
+STAGE 5 (islands in a worker thread, the directory on the main thread) IS THE SERVER'S, WITH THE CONTRACT BELOW.
+"THE DIRECTORY SEAM, AS BUILT" (after F8's section) says what each stage is; this section has the contract,
+the commits, what the suites over the mirror showed, the measurements, the gate, and what is left.
+
+### 0.000000000000000.A THE TRANSPORT CONTRACT OF THE REAL WORKER, EXACT (for server-persistence; `src/universe/mirror.ts` is its types)
+
+1. **ONE WAY UP: `Exchange { seq, calls: PortCall[], decided? }`**, `PortCall { call, args }`. `call` is a
+   member of `DirectoryPort` by name (a holder's as `holder.<call>`; `DirectoryEndpoint.callNames` lists them)
+   or one of `hello` (the first exchange: the reply holds every record), `sync` (nothing to say: the reply holds
+   what changed), `decided`, `hostAttached(journals, writes, stateless)`. `args` are the call's own arguments
+   with A RECORD NAMED BY ITS ID (`stateAt`, `localState`: the vessel id) and `plan`'s `factsOf` as a
+   `Map<islandId, IslandFacts>` of every island the mirror knows; `flush` is `(heartbeat, rows)`, `rows` the
+   host's part of the batch (`DirectoryWrite[]`) or null. Everything is structured-clone-safe: ids, numbers,
+   strings, plain objects, arrays, `Map`, `Set`, `Uint8Array` (a journal row's and a checkpoint's bytes: the ones
+   to TRANSFER). Today the mirror sends one call per exchange; the endpoint takes several, in order.
+2. **ONE WAY DOWN: `Reply { seq, answers, changed, status }`.** `answers[i]` answers `calls[i]` (a record by its
+   id, or null). `changed { islands, vessels, clocks, pilots: [id, RecordDoc | null][]; shells: [bodyId,
+   string[] | null][]; wanderers: string[] | null; rules: UniverseRules | null }`: every record that differs
+   from what this endpoint last sent, WHOLE (`null`: gone), the passive index whole per body that changed.
+   `status { news, effects, timerUpMs, lastSweepWallMs, shellSeq, decided }`. V1: the mirror holds EVERY row of
+   the directory (a neighbour scan walks every passive row of a body); narrowing it to the islands a worker
+   holds and their neighbour lists is the first optimisation, and it is the endpoint's `collect` alone.
+3. **THE WORKER WAITS.** `MirrorOptions.send(exchange): Reply` returns when the reply is there: in a worker,
+   post the exchange, `Atomics.wait` on a shared `Int32Array` cell, read the reply; the main thread handles
+   (`DirectoryEndpoint.handle`), posts, `Atomics.notify`. Nothing of the worker's islands moves meanwhile: the
+   barrier is the call, K = 0. WHILE IT WAITS THE WORKER ANSWERS WHAT THE DIRECTORY ASKS OF ITS HOST
+   (`HostAsk`: `{ ask: 'write' }`: run the host's `hostWrites.write()`, whose rows come up as `write` calls;
+   `{ ask: 'unwritten' }`: a boolean): `MirrorPort.asked(q)` on the worker's side, `DirectoryEndpoint.attach(ask)`
+   on the main thread's. The directory asks at the head of a flush SOMEBODY ELSE made (a flush the host asks for
+   carries its rows and is not asked) and whenever it counts the batch (`writeSeq`).
+4. **THE MAIN THREAD IS LATE: THE ISLANDS STAND, THEN U18.** No timeout decides anything. When the reply comes the
+   executor's own measure says what happened: `UniverseHost.run` finds the island short of its due tick, and
+   `holder.fallBehind(island, rate, 'overload')` puts its clock behind exactly as an overloaded isolate today.
+5. **ONE BATCH SEQUENCE, THE DIRECTORY'S; THE TIME SOURCE IS THE DIRECTORY'S.** A worker never writes a batch. The
+   endpoints of one `Universe` install ONE `hostWrites` that asks every attached host that writes, in the order
+   the endpoints were made. `MirrorOptions.time` must read THE SAME up-time and wall time as the directory's
+   `UniverseTimeSource` (a clock's schedule is closed form on up-time; the mirror answers `tickOf`, `liveTick`,
+   `timersDue` and the sweep's date from it): a shared base, never a clock of the worker's own start.
+   `MirrorOptions.news` (optional) is the endpoint's count of marks (`DirectoryEndpoint.news`, an `Int32Array`
+   of one number that may lie on shared memory): given it, the mirror pulls before a read whenever a session
+   changed something on the main thread since its last reply; without it the worker learns at its next exchange.
+
+**THE ENTRY POINTS server/ CALLS.** Main thread: `new DirectoryEndpoint(universe, { news? })`,
+`endpoint.attach((q: HostAsk) => answer)`, `endpoint.handle(exchange): Reply`. Worker: `new MirrorPort({ defs,
+system, time, send, news?, polls? })`, `port.asked(q)`, `new UniverseHost({ universe: port, ... })` /
+`restoreHost({ universe: port, ... }, stored)`; `UniverseHost.emigrate` / `immigrate` move an island by value
+between two hosts (flown between two mirrors on one directory: `migration.test.ts` with `HOST_RIG_PORT=mirror`).
+In one isolate: `directoryBeside(port, universe)` (port.ts) names the directory for `HostMessages` and
+`sessionSupport` beside a host whose port is a mirror (the suites' rig does: `tests/universe/portRig.ts`,
+`mirrorPort`, which is also the reference transport: every message through `structuredClone`).
+
+**WHAT THE SERVER'S BUILDER MUST DO FOR STAGE 5, AND WHAT IS NOT DECIDED** (none of it is built):
+- (a) EFFECTS ARE HANDED TO WHOEVER DRAINS. With one host that is right. With two workers each `drainEffects`
+  takes everything, also an `islandInput` of an island the other worker holds: the directory has to hand each
+  host ITS effects (those that name an island, to its holder; `handover` by its `from` / `to`; the rest to the
+  main thread's listeners). A routing rule on the endpoint; not designed further.
+- (b) `materialise` (server/shard/core.ts 415; the same in `tests/universe/pad-launch.test.ts` until this round)
+  WRITES THE ROW IT IS HANDED (`this.u.setState(rec, ...)`) through its own `Universe`, and takes craft ids from
+  `this.u.craftIds`. Over a mirror `rec` is the mirror's copy: the write must be made on the directory (look the
+  row up by `rec.id` on the main thread, as the suite's hook now does), or the craft placed before the island
+  asks for it.
+- (c) THE STREAM HALF OF `HostMessages` (what would stand in the worker) still asks the one writer for `writeSeq`,
+  `storage.durableSeq`, `flush()`, `provisionalNow`, `up`, `wall`, `callsignOf` and `vessel(id)` (its `directory`
+  handle: the compiler lists the sites). The status of a reply can carry the batch number and the durable one.
+- (d) A worker's `time`, and the main thread's stall: contract 4 and 5.
+- (e) WHAT THE LOOK'S CADENCE MEANS FOR A PILOT (0.000000000000000.C): under `run` an admission, a parting, a
+  merge decided by formation and the range's judgement come AT THE CONTROL TICK, up to three steps (25 ms)
+  later than before; no rule's margin is that fine (the join distance and the armed margin each allow 2 s of
+  closing: `claim.joinClosingTime`, `claim.armedClosingTime`). The operations formation makes are stamped at
+  control ticks, rails landings and merge ticks, where they were stamped at any tick.
+
+### 0.000000000000000.B What was built, by commit
+
+| Item | Commit | Files (src/universe) | Test (tests/universe) | Switch (twin red) |
+|---|---|---|---|---|
+| STAGE 2: the host writes into no record it read; six calls; `HostMessages`' two handles | cbf81eba | `port.ts`, `host.ts`, `universe.ts`, `messages.ts`, `records.ts` (`PadPoint`), `clock.ts` (`ClockSchedule`), `screening.ts` | `port.test.ts` (7) | (the compiler) |
+| STAGE 3: the mirror in the same isolate | (see the gate) | `mirror.ts`, `core.ts` (`stateOffChain`, `ownersOfRow`, `pilotsAboardOf`, `timerHeadUpMs`), `port.ts` (`directoryBeside`) | `mirror.test.ts` (6), `portRig.ts` (`mirrorPort`), `seam-measure.test.ts`, `migration.test.ts` (the second host through `portOver`) | |
+| STAGE 4: the polls answered from the status; a flush carries the host's rows; ONE REPORT PER CONTROL TICK | (see the gate) | `mirror.ts` (`polls`), `host.ts` (`lookDue`) | `look-cadence.test.ts` (2), `mirror.test.ts` ("what a status says crosses no more") | `host.lookCadence` |
+| REQUEST -23 (the lead: "(a)"): the withheld-pose rule is an option of `HostMessages`, OFF BY DEFAULT | (see the gate) | `messages.ts` (`MessagesOptions.withholdDuePoses`) | `contact-stream.test.ts` (turns it on) | `key.outcomePending` |
+
+**THE WITHHELD-POSE RULE (F11's 0bc1b4dd) IS OFF BY DEFAULT AND IS TURNED ON TOGETHER WITH PROTOCOL 9** (the
+lead's decision on request universe-directory-23: a compact, state-only contact outcome that leaves within a
+few ticks of the touch; a pose withheld that long is right, one withheld for the second an outcome waits in the
+session layer's budget today puts a wreck's piece back by 13 to 24 m). `new HostMessages(host, {
+withholdDuePoses: true })` turns it on; only `contact-stream.test.ts` does. `tests/unit/client/crash.test.ts`
+seed 6 is green again on the working tree of the commit.
+
+
 
 **F11 STOPPED AFTER GROUP A (items 1 to 3), THE CURE OF ITS OWN REGRESSION, REQUEST -22 AND THE LEAD'S THREE ITEMS
 AFTER THE PAIR PASS (the order of the stream, aabb91cb; no pose of a member whose outcome is due, 0bc1b4dd, landed
@@ -309,8 +403,13 @@ says why). Logs: `out/scratch/universe-f11/<label>-*.log`, `<label>.log`.
   tell them apart, and F11 did not fly the lane at de949355 (A1 alone, before the pass) and at c6404a10^ /
   c6404a10. THAT IS THE NEXT BUILDER'S FIRST RUN: the three lanes at those commits, then the seed that differs
   (`FUZZ_ISLAND_FROM`, `FUZZ_ISLAND_SEQUENCES`, the report's per-seed lines).
-  THE RESTORE LANE ON REAL ISLANDS began when the island gate ended (14:37Z) and was running when F11 stopped:
-  its end is in `out/scratch/universe-f11/final-summary.log` and `final-restoreIslands.report`.
+  **THE RESTORE LANE ON REAL ISLANDS: 1,000 SEQUENCES, 5,996 KILLS AND RESTORES, 39,975 OPERATIONS COMPARED, 0
+  SEQUENCES DIFFER** (2,565 s; F10's lane had 6,002 kills and 39,994 operations: the sequences are not the same
+  sequences since the pass, the same three causes as above; nothing restored differs from what was killed,
+  with the queued inputs of A3c in the islands' documents and the records of un-paced runs following their
+  islands).
+  THE GATE AT 3a948d02 IS COMPLETE: everything of this package green; the reds are the session's four and the
+  snapshot's `headSnapshot`.
   (The stream's two commits after 3a948d02, aabb91cb and 0bc1b4dd, change `messages.ts` alone, which no lane of
   the fuzzers reads; their own proofs are in 0.00000000000000.E.)
   WHAT F11 EXPECTS OF THE LANES, SAID BEFORE THEY END: the island gate's counts MAY MOVE against F10's
@@ -1000,7 +1099,86 @@ step, the median of the blocks, three rounds): ascent 26.73 / 22.39 / 20.70; low
 entry 4.49 / 4.39 / 4.44; drogues 10.84 / 9.99 / 9.79; powered descent 58.53 / 56.07 / 55.69; landed 5.70 /
 5.18 / 4.94 (the least block: 17.96, 6.55, 4.25, 9.13, -, 4.70).
 
-**STAGES 2 TO 4: NOT BUILT. AS DESIGNED, for whoever builds them** (F9 read every site; nothing below is code).
+**STAGES 2 TO 4: BUILT (builder F12, 2026-12-03; the commits and their gates are in section 0.000000000000000).
+THIS BLOCK IS WHAT STANDS; F9's design below it is kept for its reasons and is overridden where the two differ.**
+
+STAGE 2, AS BUILT: A HOST WRITES INTO NO RECORD IT READ. `port.ts`: **60 MEMBERS: 30 calls, 16 tables and
+fields, 14 calls of a holder.** The tables hold the records READ-ONLY TO ANY DEPTH BY TYPE (`Seen<T>`:
+`PortIsland`, `PortVessel`, `PortClock`, `PortPilot`): a statement of host.ts that writes one does not compile.
+THE COMPILER FOUND ONE WRITE MORE THAN F9's LIST (a craft's `command` flag, set in place in `settleRow`). What
+the host wrote is six calls, each exactly the statements the host made, the same marks in the same order:
+`islandBody(islandId, bodyId)` (no mark: at a frame change the host takes `islandRec` first, which marks, as it
+did), `nextInputSeq(islandId)`, `rowSettled(vesselId, tick, bodyId, landed, r, v, controllable)` (the state when
+the head is not past the tick, the forecast discarded, nothing acting, no command when not controllable),
+`clockHeldText(clockId, text)` (with its `clock` effect), `localState(rec, tick)` and `padPoints()` (a
+`ReadonlyMap<string, PadPoint>`: body, latitude, longitude, altitude, keep-out radius). `chains`, `chainOf`,
+`pads`, `touch` and `setState` LEFT the port; `effects` is `{ length }`. The five calls that take or give a
+record are stated with the record as a host has it (`DirectoryPortRecordCalls`). Helpers are typed by what they
+read (`screening.bandOf`, `clock.ClockSchedule`); `HostOptions.materialise` takes a `PortVessel`.
+`HostMessages` HAS TWO HANDLES: `port` (the island's stream: who is aboard, an island's epoch, a pilot's
+vessel and clock, a clock's tick) and `directory` (`localDirectory(host)`: the documents, AND WHAT THE STREAM
+STILL ASKS OF THE ONE WRITER: `writeSeq` in `decided`, `journal`, `inputApplied`, `advanced`;
+`storage.durableSeq` and `flush` in `take` and `durableTickOf`; `provisionalNow`; `up` for an acknowledgement's
+margin; `wall` and `callsignOf` for a feed line; `vessel(id)` in `islandOf`). A stream half that stands in a
+worker is given those by its exchange: stage 5's, with the server.
+
+STAGE 3, AS BUILT: `src/universe/mirror.ts`. `DirectoryEndpoint` (the directory's side: `handle(exchange):
+Reply`, `attach(ask)`) and `MirrorPort implements DirectoryPort` (the host's side: its own records, patched in
+place). `tests/universe/portRig.ts`: `HOST_RIG_PORT=mirror | mirror-asked | mirror-verify` puts one under every
+suite and lane of tests/universe, each exchange, reply and question passed through `structuredClone` both ways;
+`directoryBeside(port, universe)` (port.ts) names the directory for the callers beside the host.
+- THE RECORDS TRAVEL AS DEEP COPIES OF THEIR OWN MEMBERS (`copyOfRecord`: `Map`, `Set`, arrays, plain objects; a
+  row's private members under their own names; no `watch`, no function): generic, so a member a record gains
+  later travels without a line here. The mirror keeps real `VesselRec` instances (`watch` null) and plain
+  records, patches each IN PLACE (`patchRecord`: the same object for the same id; a set or map inside it keeps
+  its identity and the directory's order; arrays are replaced) and deletes what the reply says is gone.
+- WHICH RECORDS CHANGED: the endpoint taps the marks ON THAT ONE `Universe` INSTANCE (`touch`, `changed.rows`,
+  `changed.mirrors`, `vessels.set` / `.delete`, `carryLooks`, `indexPassive` / `unindexPassive`, `effect`,
+  `drainEffects`, `write`, `flush`, and `plan` for an island held for its pilots). A marked row names its
+  island and its clocks before and after. Every candidate is copied, compared with what was last sent to the
+  bit (`recordDiffers`: `Object.is` on every leaf, the order of every set and map) and sent whole when it
+  differs. THE THREE WRITES OF A HOST THAT CARRY NO MARK are marked by their calls (`islandBody`,
+  `nextInputSeq`, `rowSettled`). The passive index goes whole per body whose shell changed; the rules whole.
+- `verify` (`mirror-verify`): after every exchange every record of the four tables, every shell and the rules
+  are compared with what was last sent; a difference throws with the table, the id and the path.
+- WHAT THE MIRROR ANSWERS ITSELF: the tables, `live`, `rules`, `shellSeq`, `liveTick`, `tickOf`, `ownersOf`,
+  `pilotsAboard` (the directory's own functions: `core.ownersOfRow`, `pilotsAboardOf`, `clock.committedTick`),
+  `stateAt` of a landed row and of a row at its head (`core.stateOffChain`), `localState` at the head,
+  `padPoints` after the first asking (until the rules change). EVERYTHING ELSE IS A CALL IN AN EXCHANGE:
+  `stateAt` / `localState` on a row's chain (the forecast is state), `islandRec` (it marks), `plan` (with the
+  facts of every island the mirror knows, by id: the directory asks them in that order), the holder's calls
+  (a record answered by id), the one-way calls, `write`, `flush`.
+- NEWS FROM OTHER CALLERS: the endpoint counts its marks in one cell (`news`, an `Int32Array` of one number);
+  a mirror that is given the cell to read looks at it before every read and pulls (`sync`) when it moved.
+- SEVERAL HOSTS ON ONE DIRECTORY: the endpoints of one `Universe` install ONE `hostWrites` that asks every
+  host that writes, in the order the endpoints were made (`migration.test.ts` flies its second host through
+  `portOver`: over the mirror that is two mirrors and two endpoints on one directory).
+
+STAGE 4, AS BUILT.
+- THE POLLS ARE GONE (`polls: 'known'`, the default; `'asked'` keeps every poll a message, for the measure):
+  every reply ends with `status { news, effects, timerUpMs, lastSweepWallMs, shellSeq, decided }`, and the
+  mirror answers `effects.length`, `timersDue()` (`UniverseCore.timerHeadUpMs()` against its own reading of the
+  time source), `run()` with no timer due, `drainEffects()` with nothing waiting and `sweepIfDue()` with none
+  due from it, with no message. EFFECTS STAY THE DIRECTORY'S UNTIL DRAINED: a reply carries their count, never
+  the effects.
+- `decided` TRAVELS WITH THE REPORT (the host asks it next, `batchDue`): `Exchange.decided`.
+- A FLUSH THE HOST ASKS FOR CARRIES THE HOST'S ROWS (`MirrorPort.flush`: `hostWrites.write()` runs at the mirror
+  first, the rows go up with the call, the directory makes the batch without asking). A flush somebody else
+  makes asks the host (`HostAsk`). `writeAhead` runs exactly where it runs in process: THE BATCHES ARE THE SAME
+  ROW FOR ROW (`mirror.test.ts` compares every batch of a flight with a kill in it, text for text).
+- ONE REPORT PER ISLAND PER CONTROL TICK. F8's "4 reports a control tick" WERE THE EXECUTOR'S: `run` looked at
+  an island (`upkeep`: the report, the reservations, formation, the range) whenever formation had "not looked
+  at this tick", which a stepped island answers no after every step that does not land on a control tick. A
+  session that steps its island itself (`LocalSession`) never did. NOW `UniverseHost.lookDue`: the executor
+  looks where formation has not looked since the last control tick the island stood at or passed (a new
+  island, one that arrived, one that was held). Switch `host.lookCadence`, `tests/universe/look-cadence.test.ts`
+  (2, twins red). IT CHANGES WHEN A HOST UNDER THE EXECUTOR ADMITS, PARTS AND REPORTS (to the control tick): the
+  lanes' counts that move with it are named in section 0.000000000000000.
+
+**F9's DESIGN OF STAGES 2 TO 4, AS IT WAS WRITTEN BEFORE THEY WERE BUILT** (kept for its reasons; nothing below is
+code, and the block above overrides it).
+
+
 
 STAGE 2, WHAT IS LEFT OF THE READ SITES. The tables are read through the port already (read-only by type).
 What still reaches INTO the directory by reference, each a small accessor `Universe` gains and the port names
