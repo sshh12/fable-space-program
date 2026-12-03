@@ -2,8 +2,13 @@
  * createCockpitFeature: the capsule interior as ordinary scene geometry in the one scene, drawn wherever a
  * vessel whose vehicle names a cockpit layout carries its command part.
  *
- *  - init: builds every layout's interior, bakes its occlusion on the GPU (occlusion.ts), loads the detail
- *    textures (public/assets/cockpit, baked by tools/cockpit/bake-textures.ts);
+ *  - init: the layouts, the passes' targets and the detail layers' manifest; every pipeline is added to one set
+ *    and created from there on, ahead and asynchronously (PipelineSet: none is created synchronously, none in a
+ *    frame). NO CABIN IS BUILT HERE: a layout's interior is built in a worker (cabinBuild.ts, cabinWorker.ts)
+ *    when a cabin of it is first in the scene or is asked for ahead (`askCabin`), then written to the GPU and
+ *    baked (occlusion.ts) a step a frame; the detail textures (public/assets/cockpit, baked by
+ *    tools/cockpit/bake-textures.ts) are asked for by the first frame with a cabin. Until its pipelines, its
+ *    geometry and its bake are all in, NOTHING of a cabin is drawn and the feature is busy (`isIdle()` false);
  *  - prepare: picks the cockpit vessel, places the interior in the command part's frame (float64 ->
  *    camera-relative), selects the detail level (inside / outside near / outside far), evaluates the
  *    instruments, the cabin light sources and the crew-experience effects, uploads the uniforms;
@@ -22,21 +27,23 @@ import type { CockpitControls, MfdPainter, NavballRenderer } from '@/core/contra
 import { isPresentableVessel } from '@/core/access/presentable';
 import { cabinOf } from '@/core/access/snapshotAccess';
 import { mat3, mat4, quat, v3, type Quat, type Vec3 } from '@/core/math';
-import { coreOf, createSceneBindings, MAX_BODIES, mipCount, nearestBody, sunVisibilityAt, type SceneBindings, type TemporalFeature, type Tracked } from '@/render/core';
+import { coreOf, createSceneBindings, MAX_BODIES, mipCount, nearestBody, PipelineSet, sunVisibilityAt, type SceneBindings, type TemporalFeature, type Tracked } from '@/render/core';
 import { BALL_RADIUS_FRACTION } from '@/ui';
 import { paintLabelAtlas } from './atlas';
-import { buildCockpitModel, displayVertices, meshBvh, meshPositions, sunRange, type CockpitModel, type LodName } from './build';
+import { displayVertices, sunRange, type CockpitModel, type LodName } from './build';
+import { cabinModel, type CabinAnswer, type CabinBuild, type CabinRequest } from './cabinBuild';
 import { ATLAS_HEIGHT, ATLAS_WIDTH, seatFrames } from './cabin/context';
+import { visibleRuns, type Chunk } from './chunks';
 import { createCockpitControls, type CockpitControlsImpl } from './controls';
 import { DISPLAY_CPU_BUDGET, MfdDisplays } from './displays';
 import { controlStates, instrumentSource, updateMemory, type ControlState, type InstrumentMemory } from './instruments';
 import { CabinLampMaps, LAMP_NEAR, lampMatrix } from './lampmap';
-import { cockpitLayouts, DETAIL_KINDS, MAX_WINDOWS } from './layout';
+import { cockpitLayouts, DETAIL_KINDS, loadCockpitLayout, MAX_WINDOWS } from './layout';
 import { CabinProbe, PROBE_DEPTH_FORMAT, PROBE_FORMAT } from './probe';
 import { cabinSources, castCabinRay, coveredWindows, floodLevel, floodLuminance, frameCoverage, glassTransmittance, MAX_CABIN_POLYS, sheathLuminance, type CabinPoly } from './lighting';
 import { VERTEX_STRIDE } from './mesh';
 import { insideDistance, mouldOf } from './mould';
-import { bakeOcclusion, OCC_STRIDE, occlusionAt, occlusionSources, type VertexOcclusion } from './occlusion';
+import { bakeOcclusion, OCC_STRIDE, occlusionAt, occlusionBake, occlusionSources, type OcclusionBake, type VertexOcclusion } from './occlusion';
 import {
   AMBIENT_SCENE_BINDING,
   AMBIENT_VEC4S,
@@ -75,6 +82,15 @@ export interface CockpitFeatureOptions {
 
 export interface CockpitFrameStats {
   /**
+   * The cabin of the vessel a frame would draw: 'none' (no such vessel yet, or nothing asked), 'building' (its
+   * geometry is in the worker), 'uploading' (its buffers are being written and its occlusion baked, a step a
+   * frame), 'ready', or 'failed' (reported). Nothing of a cabin is drawn before 'ready', and the feature is
+   * not idle while one is on its way.
+   */
+  cabin: 'none' | 'building' | 'uploading' | 'ready' | 'failed';
+  /** Every pipeline of the feature exists (they are created ahead from `init` on; a frame before that draws no cabin). */
+  pipelines: boolean;
+  /**
    * The cabin's detail maps (two strips, 8 MB): 'none' until a cabin is first drawn (nothing of them is asked
    * for before, the menu's title included), 'loading' while they are on the link, being decoded or being
    * written to the GPU (the cabin is drawn without its fine relief meanwhile, and the feature is not idle),
@@ -105,8 +121,16 @@ export interface CockpitFrameStats {
 }
 
 export interface CockpitFeature extends RenderFeature, TemporalFeature {
-  /** Built interiors by layout id (available after init). */
+  /** The interior of a layout, once its geometry is in (a cabin of it was in the scene, or `askCabin`). */
   model(layout: string): CockpitModel | undefined;
+  /**
+   * Ask for a layout's cabin ahead of the first frame that would draw it (the app: behind the title's key, on
+   * the way to a craft): its geometry is built in a worker, then written to the GPU and baked a step a frame.
+   * Resolves with the interior when its geometry is in (`model(layout)` answers from then on; it is drawn
+   * once `stats().cabin` is 'ready'); rejects, and reports once, when it cannot be built. Asking twice costs
+   * nothing; a frame with a cabin of the layout in the scene asks by itself.
+   */
+  askCabin(layout: string): Promise<CockpitModel>;
   /** What the last prepared frame drew. */
   stats(): CockpitFrameStats;
   readonly displays: MfdDisplays | null;
@@ -157,18 +181,21 @@ export const ABLATE = {
   sunMapCache: 16384,
 } as const;
 
-/** A run of consecutive triangles of one assembly of the full detail level, with its bounding sphere (part frame). */
-interface Chunk {
-  start: number;
-  count: number;
-  centre: Vec3;
-  radius: number;
-  family: string;
+/**
+ * One layout's cabin on its way to the screen. 'building': its geometry is in the worker; 'uploading': the
+ * geometry is in and `upload` writes its buffers, bakes its occlusion and paints its labels, a step a frame;
+ * 'ready': `gm` can be drawn; 'failed': reported once, never asked again.
+ */
+interface Cabin {
+  state: 'building' | 'uploading' | 'ready' | 'failed';
+  model: CockpitModel | null;
+  upload: Generator<void, GpuModel> | null;
+  gm: GpuModel | null;
+  /** What the upload has created so far (given back by a feature disposed before the last step). */
+  made: { destroy(): void }[];
+  /** Resolves with the interior when its geometry is in. */
+  geometry: Promise<CockpitModel>;
 }
-/** Triangles per chunk of the full detail level (frustum culling granularity). */
-const CHUNK_TRIANGLES = 768;
-/** Margin of a chunk's bounding sphere for its animated controls (levers, guards, hand controllers), m. */
-const CHUNK_MARGIN = 0.04;
 
 interface GpuModel {
   model: CockpitModel;
@@ -245,7 +272,14 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
   const controls: CockpitControlsImpl = createCockpitControls(pages, first ? first.displays.pages : [pages[0]!, pages[1 % pages.length]!, pages[2 % pages.length]!]);
 
   let ctx: RenderContext;
-  const models = new Map<string, GpuModel>();
+  /** The cabins asked for so far, by layout id. */
+  const cabins = new Map<string, Cabin>();
+  /** Every pipeline of the feature: created ahead from `init` on; a frame asks `pipes.ready()` before it uses one. */
+  let pipes: PipelineSet;
+  /** The occlusion bake's pipeline (one of the set) and its layout. */
+  let bake: OcclusionBake;
+  /** The core's mip pipelines for the label atlas and the detail arrays exist (created ahead from `init` on). */
+  let mipsIn = false;
   let layout: GPUBindGroupLayout;
   let shadowLayout: GPUBindGroupLayout;
   let tunnelLayout: GPUBindGroupLayout;
@@ -310,16 +344,65 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
   let lastLod: LodName | null = null;
   let lastStates: ControlState[] = [];
   let debugView = 0;
-  const st: CockpitFrameStats = { detailMaps: 'none', active: false, layout: null, vesselId: null, vesselActive: false, lod: null, inside: false, triangles: 0, shadowTriangles: 0, drawnTriangles: 0, polys: 0, patches: 0, sunLit: false, covered: [], tunnel: 0, vibration: 0, displayBrightness: 0, prepareMs: 0 };
+  const st: CockpitFrameStats = { cabin: 'none', pipelines: false, detailMaps: 'none', active: false, layout: null, vesselId: null, vesselActive: false, lod: null, inside: false, triangles: 0, shadowTriangles: 0, drawnTriangles: 0, polys: 0, patches: 0, sunLit: false, covered: [], tunnel: 0, vibration: 0, displayBrightness: 0, prepareMs: 0 };
+
+  /**
+   * A layout's cabin, asked for once: the page validates the layout, a worker builds the interior from it
+   * (0.7 to 1.2 s that were one task of the feature's start), and the arrays come back transferred.
+   */
+  const cabinOfLayout = (layoutId: string): Cabin => {
+    const known = cabins.get(layoutId);
+    if (known) return known;
+    const cabin: Cabin = { state: 'building', model: null, upload: null, gm: null, made: [], geometry: null as unknown as Promise<CockpitModel> };
+    cabins.set(layoutId, cabin);
+    cabin.geometry = (async (): Promise<CockpitModel> => {
+      const { layout: def, mould } = loadCockpitLayout(defs, layoutId);
+      const build = await requestCabin({ layoutId, layout: def, mould });
+      const model = cabinModel(build, def, mould);
+      cabin.model = model;
+      cabin.upload = uploadModel(ctx, model, build, detail, sunMap, lampMaps, bake, cabin.made);
+      cabin.state = 'uploading';
+      return model;
+    })();
+    cabin.geometry.catch((e: unknown) => {
+      cabin.state = 'failed';
+      coreOf(ctx).reportError(`cockpit ${layoutId}: ${e instanceof Error ? e.message : String(e)}`);
+    });
+    return cabin;
+  };
+
+  /**
+   * Once a frame whose pipelines are in: ONE step of the upload of a cabin whose geometry has arrived (the
+   * vertex and index buffers; the occlusion bake; the small buffers; the label atlas; the groups). A cabin is
+   * drawn when its last step is done, never before.
+   */
+  const stepCabins = (): void => {
+    for (const [layoutId, cabin] of cabins) {
+      if (cabin.state !== 'uploading' || !cabin.upload) continue;
+      try {
+        const step = cabin.upload.next();
+        if (step.done) {
+          cabin.gm = step.value;
+          cabin.upload = null;
+          cabin.state = 'ready';
+        }
+      } catch (e) {
+        cabin.upload = null;
+        cabin.state = 'failed';
+        coreOf(ctx).reportError(`cockpit ${layoutId}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      return;
+    }
+  };
 
   /**
    * The cabin to draw: the vessel the camera is inside, else the active vessel, else the first vessel with a
-   * cabin whose layout is loaded. The cabin is the craft's own (its command part and the layout id it states,
-   * `cabinOf`): no vehicle definition is read, and there may be no active vessel. A vessel that is not
+   * cabin whose layout is in the library. The cabin is the craft's own (its command part and the layout id it
+   * states, `cabinOf`): no vehicle definition is read, and there may be no active vessel. A vessel that is not
    * presentable (src/core/access/presentable.ts) is not drawn by the vessel feature, and its cabin is not
    * drawn here: a cabin without the vehicle around it is half a vessel.
    */
-  const pick = (frame: FrameContext): { gm: GpuModel; vessel: VesselSnapshot; part: PartSnapshot } | null => {
+  const pick = (frame: FrameContext): { layoutId: string; vessel: VesselSnapshot; part: PartSnapshot } | null => {
     const s = frame.snapshot;
     // (After the vessel the camera is inside: the vessel the view follows, `followedVesselId`: the craft the viewer sits in, or the one it watches.)
     const followed: string | null = s.followedVesselId;
@@ -330,9 +413,9 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       if (!vessel || !isPresentableVessel(defs, vessel)) continue;
       const cabin = cabinOf(vessel);
       if (!cabin) continue;
-      const gm = models.get(cabin.cockpitId);
-      if (!gm) continue;
-      return { gm, vessel, part: cabin.part };
+      // (A layout the library does not have, or one whose cabin could not be built, is no cabin to draw.)
+      if (!layoutIds.includes(cabin.cockpitId) || cabins.get(cabin.cockpitId)?.state === 'failed') continue;
+      return { layoutId: cabin.cockpitId, vessel, part: cabin.part };
     }
     return null;
   };
@@ -366,7 +449,8 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       const layer = u.next % layers;
       ctx.device.queue.copyExternalImageToTexture({ source: strip.bitmap, origin: [0, layer * S] }, { texture: strip.texture, origin: [0, 0, layer], premultipliedAlpha: false }, [S, S]);
     }
-    if (u.next < 2 * layers) return;
+    // (The mip chains once the core's mip pipeline of the arrays' format exists: it is created ahead, not here.)
+    if (u.next < 2 * layers || !mipsIn) return;
     for (const strip of [u.n, u.m]) {
       strip.bitmap.close();
       coreOf(ctx).mips.generate(strip.texture);
@@ -384,8 +468,9 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
     get displays() {
       return displays;
     },
-    model: (id) => models.get(id)?.model,
-    occlusion: (id) => models.get(id)?.occlusion,
+    model: (id) => cabins.get(id)?.model ?? undefined,
+    askCabin: (id) => (layoutIds.includes(id) ? cabinOfLayout(id).geometry : Promise.reject(new Error(`cockpit: the library has no layout "${id}"`))),
+    occlusion: (id) => cabins.get(id)?.gm?.occlusion,
     stats: () => ({ ...st }),
     controlStates: () => lastStates,
     setDebugView(view) {
@@ -401,6 +486,9 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       const device = c.device;
       const core = coreOf(c);
       core.shaders.register('cockpit_cabin', CABIN_CHUNK);
+      // Every pipeline below is added to this set and created ahead, asynchronously, from the end of this
+      // start on (twenty-one were created synchronously here, 0.7 s with the cabin's geometry: cold-start).
+      pipes = new PipelineSet(core.shaders, 'cockpit', core.reportError);
       scene = createSceneBindings(c, 1, CABIN_SCENE_BINDING, ['env', 'atmosphereLuts', 'transparency', 'plasmaWindow']);
       ambientScene = createSceneBindings(c, 1, AMBIENT_SCENE_BINDING, ['env', 'atmosphereLuts', 'cloudShadow', 'plasmaWindow']);
       // (COPY_DST: resetTemporal zeroes the probe's bounce coefficients in it.)
@@ -414,11 +502,11 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
           ...ambientScene.layoutEntries,
         ],
       });
-      ambientPipe = core.shaders.tracked(() =>
+      ambientPipe = pipes.add((module) =>
         device.createComputePipeline({
           label: 'cockpit.ambient',
           layout: device.createPipelineLayout({ label: 'cockpit.ambient', bindGroupLayouts: [c.frameBindGroupLayout, ambientLayout] }),
-          compute: { module: c.shaders.createModule('cockpit.ambient', AMBIENT_WGSL(ambientScene.wgsl)), entryPoint: 'main' },
+          compute: { module: module('cockpit.ambient', AMBIENT_WGSL(ambientScene.wgsl)), entryPoint: 'main' },
         }),
       );
       const FV = GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX;
@@ -484,8 +572,8 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       const decalBlend: GPUBlendState = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } };
       const decalTargets = gbufferTargets.map((t, i): GPUColorTargetState => (i === 0 || i === 5 ? { ...t, blend: decalBlend } : { ...t, writeMask: 0 }));
       const gpipe = (label: string, code: string, buffers: GPUVertexBufferLayout[], pass: 'single' | 'depth' | 'shade' | 'decal' = 'single'): Tracked<GPURenderPipeline> =>
-        core.shaders.tracked(() => {
-          const module = c.shaders.createModule(label, code);
+        pipes.add((moduleOf) => {
+          const module = moduleOf(label, code);
           return device.createRenderPipeline({
             label,
             layout: plLayout,
@@ -514,8 +602,8 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       decals = gpipe('cockpit.labels', INTERIOR_WGSL(decls), interiorLayout, 'decal');
       display = gpipe('cockpit.display', DISPLAY_WGSL(decls), [vtx([[0, 'float32x3', 0], [1, 'float32x3', 12], [2, 'float32x2', 24], [3, 'float32', 32]], 36)]);
       ballPipe = gpipe('cockpit.ball', BALL_WGSL(decls), [vtx([[0, 'float32x3', 0], [1, 'float32x3', 12], [2, 'float32x2', 24]], 32)]);
-      shadow = core.shaders.tracked(() => {
-        const module = c.shaders.createModule('cockpit.shadow', SHADOW_WGSL);
+      shadow = pipes.add((moduleOf) => {
+        const module = moduleOf('cockpit.shadow', SHADOW_WGSL);
         return device.createRenderPipeline({
           label: 'cockpit.shadow',
           layout: device.createPipelineLayout({ label: 'cockpit.shadow', bindGroupLayouts: [c.frameBindGroupLayout, core.shadowPassLayout, shadowLayout] }),
@@ -526,11 +614,11 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       });
       const glassBuffers = [vtx([[0, 'float32x3', 0], [1, 'float32x3', 12], [2, 'float32x2', 24], [3, 'float32x2', 32]], PANE_FLOATS * 4)];
       // The cabin probe: the interior, the displays and the window openings into one face of the cube.
-      probe = new CabinProbe(device, Math.max(32, ...layoutIds.map((id) => cockpitLayouts(defs)[id]!.transport.probeSize)), (label, code) => c.shaders.createModule(label, code), (desc) => core.createTextureChecked(desc));
+      probe = new CabinProbe(device, Math.max(32, ...layoutIds.map((id) => cockpitLayouts(defs)[id]!.transport.probeSize)), pipes.add, (desc) => core.createTextureChecked(desc));
       const probeLayout = device.createPipelineLayout({ label: 'cockpit.probe', bindGroupLayouts: [c.frameBindGroupLayout, layout, probe.faceLayout] });
       const probePipe = (label: string, code: string, vertexEntry: string, fragmentEntry: string, buffers: GPUVertexBufferLayout[]): Tracked<GPURenderPipeline> =>
-        core.shaders.tracked(() => {
-          const module = c.shaders.createModule(label, code);
+        pipes.add((moduleOf) => {
+          const module = moduleOf(label, code);
           return device.createRenderPipeline({
             label,
             layout: probeLayout,
@@ -544,8 +632,8 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       displayProbe = probePipe('cockpit.probe.display', DISPLAY_WGSL(decls), 'vsProbe', 'fsProbe', [vtx([[0, 'float32x3', 0], [1, 'float32x3', 12], [2, 'float32x2', 24], [3, 'float32', 32]], 36)]);
       windowProbe = probePipe('cockpit.probe.window', PROBE_WINDOW_WGSL(decls), 'vs', 'fs', [vtx([[0, 'float32x3', 0], [3, 'float32x2', 32]], PANE_FLOATS * 4)]);
       const glassPipe = (entry: 'fsMultiply' | 'fsAdd'): Tracked<GPURenderPipeline> =>
-        core.shaders.tracked(() => {
-          const module = c.shaders.createModule('cockpit.glass', GLASS_WGSL(decls));
+        pipes.add((moduleOf) => {
+          const module = moduleOf('cockpit.glass', GLASS_WGSL(decls));
           const blend: GPUBlendState =
             entry === 'fsMultiply'
               ? { color: { srcFactor: 'zero', dstFactor: 'src', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } }
@@ -561,11 +649,16 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
         });
       glassMul = glassPipe('fsMultiply');
       glassAdd = glassPipe('fsAdd');
-      tunnelPipe = core.fullscreenPipeline({
-        label: 'cockpit.tunnel',
-        fragment: TUNNEL_WGSL,
-        targets: [{ format: c.canvasFormat, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } } }],
-        layouts: [tunnelLayout],
+      // (A pass over the whole target, as the core's fullscreenPipeline builds it: group 0 = the frame.)
+      tunnelPipe = pipes.add((moduleOf) => {
+        const module = moduleOf('cockpit.tunnel', `#include "frame"\n#include "fullscreen"\n${TUNNEL_WGSL}`);
+        return device.createRenderPipeline({
+          label: 'cockpit.tunnel',
+          layout: device.createPipelineLayout({ label: 'cockpit.tunnel', bindGroupLayouts: [c.frameBindGroupLayout, tunnelLayout] }),
+          vertex: { module, entryPoint: 'fullscreenVs' },
+          fragment: { module, entryPoint: 'fs', targets: [{ format: c.canvasFormat, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } } }] },
+          primitive: { topology: 'triangle-list' },
+        });
       });
       tunnelBuffer = device.createBuffer({ label: 'cockpit.tunnel', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       tunnelGroup = device.createBindGroup({ label: 'cockpit.tunnel', layout: tunnelLayout, entries: [{ binding: 0, resource: { buffer: tunnelBuffer } }] });
@@ -573,32 +666,23 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       // Displays: one array for every layout (the largest display count).
       const all = layoutIds.map((id) => cockpitLayouts(defs)[id]!);
       if (first) {
-        displays = new MfdDisplays(device, Math.max(1, ...all.map((l) => l.console.displays.length)), first.displays.width, first.displays.height, { rateHz: first.displays.rateHz, fastPages: first.displays.fastPages, cpuBudget: DISPLAY_CPU_BUDGET, slowMinHz: first.displays.slowMinHz }, opts.mfdPainter, defs, c.perf);
+        displays = new MfdDisplays(device, pipes.add, Math.max(1, ...all.map((l) => l.console.displays.length)), first.displays.width, first.displays.height, { rateHz: first.displays.rateHz, fastPages: first.displays.fastPages, cpuBudget: DISPLAY_CPU_BUDGET, slowMinHz: first.displays.slowMinHz }, opts.mfdPainter, defs, c.perf);
         c.resources.publish('ui.mfd', displays.view);
         controls.onChange((d) => displays?.markDirty(d));
       }
       if (c.resources.version('ui.navball') === 0) c.resources.publish('ui.navball', opts.navball.view);
-      sunMap = new CabinSunMap(device, Math.max(256, ...all.map((l) => l.transport.sunMapSize)), (label, code) => c.shaders.createModule(label, code), (desc) => core.createTextureChecked(desc));
-      lampMaps = new CabinLampMaps(device, Math.max(256, ...all.map((l) => l.transport.lampMapSize)), (label, code) => c.shaders.createModule(label, code), (desc) => core.createTextureChecked(desc));
+      sunMap = new CabinSunMap(device, Math.max(256, ...all.map((l) => l.transport.sunMapSize)), pipes.add, (desc) => core.createTextureChecked(desc));
+      lampMaps = new CabinLampMaps(device, Math.max(256, ...all.map((l) => l.transport.lampMapSize)), pipes.add, (desc) => core.createTextureChecked(desc));
+      bake = occlusionBake(device, pipes.add);
       // The detail layers' names and tiles now (478 bytes: the materials are packed with them); the maps
       // themselves when a cabin is first drawn.
       detailManifest = await loadDetailManifest(c);
       detail = neutralDetail(c, detailManifest);
-      for (const id of layoutIds) models.set(id, uploadModel(c, buildCockpitModel(defs, id), detail, sunMap, lampMaps));
-      // Compile now so that shader errors surface before the first frame.
-      ambientPipe.get();
-      interiorDepth.get();
-      interior.get();
-      decals.get();
-      display.get();
-      ballPipe.get();
-      shadow.get();
-      glassMul.get();
-      glassAdd.get();
-      tunnelPipe.get();
-      interiorProbe.get();
-      displayProbe.get();
-      windowProbe.get();
+      // From here on every pipeline is being created, off the main thread (shader errors surface as they
+      // always did, through the library's reports, when the compilations end); the core's mip pipelines for
+      // the label atlas and the detail arrays with them. No cabin is built here: `cabinOfLayout`.
+      pipes.ready();
+      void Promise.all([core.mips.prepare(LABEL_ATLAS_FORMAT), core.mips.prepare(DETAIL_FORMAT)]).then(() => (mipsIn = true));
     },
 
     prepare(frame) {
@@ -610,20 +694,37 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       // the sequences last started at the fixed step, so the picture after N frames depends on the scene and N.
       clock = frame.animate ? clock + frame.realDt : coreOf(ctx).sequenceIndex() * EXACT_STEP;
       writeDetail();
+      // The pipelines: all of them exist, or what is missing is being created (asynchronously) and this frame
+      // draws no cabin. With them, one step of a cabin whose geometry has arrived.
+      const pipelines = pipes.ready();
+      st.pipelines = pipelines;
+      if (pipelines && mipsIn) stepCabins();
       const p = pick(frame);
       if (!p) {
+        st.cabin = 'none';
         st.layout = null;
         st.vesselId = null;
         st.prepareMs = performance.now() - t0;
         return;
       }
-      const { gm, vessel, part } = p;
-      const model = gm.model;
+      const { vessel, part } = p;
       const vp = frame.vesselPose(vessel.id);
       if (!vp) return;
       // A cabin is in the scene (a pilot is seated in a craft, a capsule stands on the turntable): from this
-      // frame its detail maps are on their way.
+      // frame its geometry and its detail maps are on their way.
       askDetail();
+      const cabin = cabinOfLayout(p.layoutId);
+      st.cabin = cabin.state;
+      const gm = cabin.gm;
+      // NOTHING OF A CABIN IS DRAWN BEFORE ALL OF IT IS IN (its pipelines, its geometry, its occlusion): the
+      // feature is busy until then (`isIdle`).
+      if (!pipelines || !gm) {
+        st.layout = null;
+        st.vesselId = null;
+        st.prepareMs = performance.now() - t0;
+        return;
+      }
+      const model = gm.model;
       const src = instrumentSource(frame.snapshot, vessel);
       const origin0 = v3.add(vp.originRelCam, quat.rotate(vp.q, part.localPos));
       const q = quat.mul(vp.q, part.localRot);
@@ -1017,11 +1118,16 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
       if (ambientBuf) ctx.device.queue.writeBuffer(ambientBuf, (2 + MAX_CABIN_POLYS) * 16, new Float32Array(9 * 4));
     },
 
-    // Busy while the detail maps are on their way (asked for by the first cabin drawn), while a camera can read
-    // the screens and one is not painted yet, while the lamps' shadow maps are being rendered again, and until
-    // the probe's inter-reflection has had its frames.
+    // Busy while the pipelines are being created, while a cabin that was asked for is being built, written or
+    // baked, while the detail maps are on their way (asked for by the first cabin in the scene), while a camera
+    // can read the screens and one is not painted yet, while the lamps' shadow maps are being rendered again,
+    // and until the probe's inter-reflection has had its frames.
     isIdle: () => {
       if (st.detailMaps === 'loading') return false;
+      if (!pipes.settled()) return false;
+      // (A set that could not be built is settled and never current: reported, no cabin will be drawn, and
+      // none is on its way.)
+      if (pipes.current()) for (const cabin of cabins.values()) if (cabin.state === 'building' || cabin.state === 'uploading') return false;
       if (!active) return true;
       const gm = active.gm;
       if (displays?.pending()) return false;
@@ -1030,9 +1136,10 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
     },
 
     dispose() {
-      for (const gm of models.values()) {
-        for (const b of [gm.vertex, gm.index, gm.occlusion, gm.display, gm.ball, gm.glass, gm.probeWindows, gm.cabin, gm.controls, gm.materials]) b.destroy();
-        gm.atlas.destroy();
+      // (Every buffer and the label atlas of every cabin, written whole or not.)
+      for (const cabin of cabins.values()) {
+        cabin.upload = null;
+        for (const made of cabin.made) made.destroy();
       }
       displays?.dispose();
       sunMap?.dispose();
@@ -1055,82 +1162,28 @@ export function createCockpitFeature(ctx0: RenderContext, opts: CockpitFeatureOp
   return { feature, controls };
 }
 
-/**
- * The chunks of the full detail level: runs of at most CHUNK_TRIANGLES consecutive triangles of one assembly
- * (the builders emit part after part, so a run is a patch of wall, a row of switches, one couch pad), each
- * with the sphere that holds it.
- */
-export function buildChunks(model: CockpitModel): Chunk[] {
-  const mesh = model.mesh;
-  const f32 = new Float32Array(mesh.vertices);
-  const r = mesh.ranges.lod0!;
-  const chunks: Chunk[] = [];
-  const close = (start: number, end: number, group: number): void => {
-    if (end <= start) return;
-    const min = [Infinity, Infinity, Infinity];
-    const max = [-Infinity, -Infinity, -Infinity];
-    for (let i = start; i < end; i++) {
-      const o = (mesh.indices[i]! * VERTEX_STRIDE) / 4;
-      for (let k = 0; k < 3; k++) {
-        const x = f32[o + k]!;
-        if (x < min[k]!) min[k] = x;
-        if (x > max[k]!) max[k] = x;
-      }
-    }
-    const centre = { x: (min[0]! + max[0]!) / 2, y: (min[1]! + max[1]!) / 2, z: (min[2]! + max[2]!) / 2 };
-    let r2 = 0;
-    for (let i = start; i < end; i++) {
-      const o = (mesh.indices[i]! * VERTEX_STRIDE) / 4;
-      r2 = Math.max(r2, (f32[o]! - centre.x) ** 2 + (f32[o + 1]! - centre.y) ** 2 + (f32[o + 2]! - centre.z) ** 2);
-    }
-    chunks.push({ start, count: end - start, centre, radius: Math.sqrt(r2) + CHUNK_MARGIN, family: mesh.groupNames[group]!.split(':')[0]! });
-  };
-  let start = r.start;
-  let group = -1;
-  for (let i = r.start; i < r.start + r.count; i += 3) {
-    const g = mesh.vertexGroup[mesh.indices[i]!]!;
-    if (g !== group || i - start >= CHUNK_TRIANGLES * 3) {
-      close(start, i, group);
-      start = i;
-      group = g;
-    }
-  }
-  close(start, r.start + r.count, group);
-  return chunks;
-}
+/** The formats of the label atlas and of the detail arrays (the core's mip pipelines for them are created ahead). */
+const LABEL_ATLAS_FORMAT: GPUTextureFormat = 'r8unorm';
+const DETAIL_FORMAT: GPUTextureFormat = 'rgba8unorm';
 
 /**
- * The index runs to draw: the chunks whose sphere reaches into the view frustum (the four side planes of
- * `viewProj`, camera-relative ROOT; part frame -> ROOT by the rotation rows `rot` and `origin`), neighbours
- * merged into one draw. `cull` false: every chunk; chunks of the `without` families are left out.
+ * A cabin's geometry from a worker of its own (cabinWorker.ts): one request, one answer whose arrays are
+ * transferred; the worker is ended with its answer.
  */
-export function visibleRuns(chunks: readonly Chunk[], viewProj: ArrayLike<number>, rot: ArrayLike<number>, origin: Vec3, cull: boolean, without: readonly string[] = []): { start: number; count: number }[] {
-  const m = viewProj;
-  // Planes row3 +- row0, row3 +- row1 of the column-major matrix, normalised.
-  const planes: [number, number, number, number][] = [];
-  for (const [row, sign] of [[0, 1], [0, -1], [1, 1], [1, -1]] as const) {
-    const a = m[3]! + sign * m[row]!;
-    const b = m[7]! + sign * m[4 + row]!;
-    const c = m[11]! + sign * m[8 + row]!;
-    const d = m[15]! + sign * m[12 + row]!;
-    const l = Math.hypot(a, b, c) || 1;
-    planes.push([a / l, b / l, c / l, d / l]);
-  }
-  const runs: { start: number; count: number }[] = [];
-  for (const ch of chunks) {
-    if (without.length > 0 && without.includes(ch.family)) continue;
-    if (cull) {
-      const p = ch.centre;
-      const x = rot[0]! * p.x + rot[1]! * p.y + rot[2]! * p.z + origin.x;
-      const y = rot[3]! * p.x + rot[4]! * p.y + rot[5]! * p.z + origin.y;
-      const z = rot[6]! * p.x + rot[7]! * p.y + rot[8]! * p.z + origin.z;
-      if (planes.some((pl) => pl[0] * x + pl[1] * y + pl[2] * z + pl[3] < -ch.radius)) continue;
-    }
-    const last = runs[runs.length - 1];
-    if (last && last.start + last.count === ch.start) last.count += ch.count;
-    else runs.push({ start: ch.start, count: ch.count });
-  }
-  return runs;
+function requestCabin(request: CabinRequest): Promise<CabinBuild> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./cabinWorker.ts', import.meta.url), { type: 'module', name: `cockpit-cabin-${request.layoutId}` });
+    worker.onmessage = (ev: MessageEvent<CabinAnswer>): void => {
+      worker.terminate();
+      if (ev.data.ok) resolve(ev.data.build);
+      else reject(new Error(`the cabin could not be built: ${ev.data.error}`));
+    };
+    worker.onerror = (ev): void => {
+      worker.terminate();
+      reject(new Error(`the cabin's worker failed${ev.message ? `: ${ev.message}` : ''}`));
+    };
+    worker.postMessage(request);
+  });
 }
 
 /** Camera-relative ROOT position of a part-frame point with this frame's cabin transform. */
@@ -1139,7 +1192,7 @@ function toRootPoint(gm: GpuModel, p: Vec3): Vec3 {
   return { x: d[0]! * p.x + d[1]! * p.y + d[2]! * p.z + d[3]!, y: d[4]! * p.x + d[5]! * p.y + d[6]! * p.z + d[7]!, z: d[8]! * p.x + d[9]! * p.y + d[10]! * p.z + d[11]! };
 }
 
-function buffer(device: GPUDevice, label: string, data: ArrayBufferView<ArrayBuffer>, usage: GPUBufferUsageFlags): GPUBuffer {
+function writtenBuffer(device: GPUDevice, label: string, data: ArrayBufferView<ArrayBuffer>, usage: GPUBufferUsageFlags): GPUBuffer {
   const b = device.createBuffer({ label, size: Math.max(16, Math.ceil(data.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(b, 0, data);
   return b;
@@ -1184,7 +1237,7 @@ async function loadDetailManifest(ctx: RenderContext): Promise<DetailManifest> {
  * picture: until the maps are in the shader's detail layers are switched off (ABLATE.detailTextures).
  */
 function neutralDetail(ctx: RenderContext, manifest: DetailManifest): DetailTextures {
-  const make = (label: string): GPUTexture => ctx.device.createTexture({ label, format: 'rgba8unorm', size: [1, 1, manifest.layers.length], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  const make = (label: string): GPUTexture => ctx.device.createTexture({ label, format: DETAIL_FORMAT, size: [1, 1, manifest.layers.length], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   const layers: DetailTextures['layers'] = {};
   manifest.layers.forEach((l, index) => (layers[l.name] = { index, tile: l.tile }));
   return { n: make('cockpit.detail-n.neutral'), m: make('cockpit.detail-m.neutral'), layers };
@@ -1199,7 +1252,7 @@ async function fetchDetailMaps(ctx: RenderContext, manifest: DetailManifest): Pr
     if (bitmap.width !== S || bitmap.height !== S * manifest.layers.length) throw new Error(`cockpit: ${file} is ${bitmap.width} x ${bitmap.height}, expected ${S} x ${S * manifest.layers.length}`);
     const texture = core.createTextureChecked({
       label: `cockpit.${file}`,
-      format: 'rgba8unorm',
+      format: DETAIL_FORMAT,
       size: [S, S, manifest.layers.length],
       mipLevelCount: mipCount(S, S),
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
@@ -1218,16 +1271,31 @@ function packOcclusion(o: VertexOcclusion): Float32Array {
   return new Float32Array([o.ao, o.flood, w(0), w(1), w(2), w(3), w(4), w(5), w(6), w(7), d(0), d(1), d(2), d(3), 0, 0, f(0), f(1), f(2), f(3), f(4), f(5), f(6), f(7)]);
 }
 
-function uploadModel(ctx: RenderContext, model: CockpitModel, detail: DetailTextures, sunMap: CabinSunMap, lampMaps: CabinLampMaps): GpuModel {
+/**
+ * A cabin's geometry onto the GPU, A STEP A FRAME (the feature calls `next()` once a frame; each `yield` ends
+ * a step): the vertex and index buffers (16 and 5 MB for the Kestrel); the occlusion bake's buffers and its
+ * dispatch; the small buffers; the label atlas (painted, copied, its mip chain); the groups. What comes out is
+ * what one call made when the feature built every cabin at its start: the same buffers, written from the same
+ * arrays in the same order. `extra` is what the worker computed beside the interior (cabinBuild.ts); `made`
+ * collects what was created, for a feature disposed before the last step.
+ */
+function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pick<CabinBuild, 'bvhLod1' | 'bvhLod2' | 'chunks'>, detail: DetailTextures, sunMap: CabinSunMap, lampMaps: CabinLampMaps, bake: OcclusionBake, made: { destroy(): void }[]): Generator<void, GpuModel> {
   const device = ctx.device;
   const core = coreOf(ctx);
   const id = model.layoutId;
   const mesh = model.mesh;
+  const buffer = (dev: GPUDevice, label: string, data: ArrayBufferView<ArrayBuffer>, usage: GPUBufferUsageFlags): GPUBuffer => {
+    const b = writtenBuffer(dev, label, data, usage);
+    made.push(b);
+    return b;
+  };
   // STORAGE: the occlusion bake reads the vertices.
   const vertex = buffer(device, `cockpit.${id}.vertices`, new Uint8Array(mesh.vertices), GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE);
   const index = buffer(device, `cockpit.${id}.indices`, mesh.indices as Uint32Array<ArrayBuffer>, GPUBufferUsage.INDEX);
-  const positions = meshPositions(mesh);
-  const occlusion = bakeOcclusion(device, model, vertex, { lod0: model.bvh, lod1: meshBvh(mesh, 'lod1', positions), lod2: meshBvh(mesh, 'lod2', positions) }, (label, code) => ctx.shaders.createModule(label, code));
+  yield;
+  const occlusion = bakeOcclusion(device, bake, model, vertex, { lod0: model.bvh, lod1: extra.bvhLod1, lod2: extra.bvhLod2 });
+  made.push(occlusion);
+  yield;
 
   // Display screens: two triangles each, uv (0,0) top-left.
   const dv = displayVertices(model);
@@ -1350,21 +1418,27 @@ function uploadModel(ctx: RenderContext, model: CockpitModel, detail: DetailText
     );
   });
   const materials = buffer(device, `cockpit.${id}.materials`, mats, GPUBufferUsage.UNIFORM);
+  yield;
 
-  // Label atlas: painted once, single channel, mip-mapped.
+  // Label atlas: painted once (a step of its own: a canvas of eight megapixels), single channel, mip-mapped.
+  const painted = paintLabelAtlas(model.labels);
+  yield;
   const atlas = core.createTextureChecked({
     label: `cockpit.${id}.labels`,
-    format: 'r8unorm',
+    format: LABEL_ATLAS_FORMAT,
     size: [ATLAS_WIDTH, ATLAS_HEIGHT],
     mipLevelCount: mipCount(ATLAS_WIDTH, ATLAS_HEIGHT),
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
   });
-  device.queue.copyExternalImageToTexture({ source: paintLabelAtlas(model.labels) }, { texture: atlas }, [ATLAS_WIDTH, ATLAS_HEIGHT]);
+  made.push(atlas);
+  device.queue.copyExternalImageToTexture({ source: painted }, { texture: atlas }, [ATLAS_WIDTH, ATLAS_HEIGHT]);
   core.mips.generate(atlas);
+  yield;
 
   const cabin = device.createBuffer({ label: `cockpit.${id}.cabin`, size: CABIN_UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const controlCount = Math.max(1, model.controls.length);
   const controls = device.createBuffer({ label: `cockpit.${id}.controls`, size: controlCount * CONTROL_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  made.push(cabin, controls);
   const shadowGroup = device.createBindGroup({
     label: `cockpit.${id}.shadow`,
     layout: shadowLayoutOf.get(ctx) ?? shadowLayoutFor(ctx),
@@ -1447,7 +1521,7 @@ function uploadModel(ctx: RenderContext, model: CockpitModel, detail: DetailText
     controlData: new Float32Array(controlCount * CONTROL_FLOATS),
     prevControls: null,
     memory: { lastStageUt: null },
-    chunks: buildChunks(model),
+    chunks: extra.chunks,
   };
 }
 

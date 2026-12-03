@@ -89,6 +89,12 @@ interface PaintRecord {
 
 interface CockpitLabApi {
   scene: string;
+  /**
+   * The cabin's way onto the screen, a sample a displayed frame from the feature's start until the lab was
+   * ready: what the feature said of the cabin and of its pipelines, whether a cabin was drawn, whether the
+   * feature was idle (tests/browser/cold-start/cockpitStart.spec.ts: nothing of a cabin before all of it).
+   */
+  startLog(): { cabin: string; pipelines: boolean; active: boolean; idle: boolean }[];
   look(yawDeg: number, pitchDeg: number, fovDeg?: number): void;
   aim(target: string, fovDeg?: number): [number, number];
   chase(windowId: string, distance: number, offsetDeg?: number, target?: string): void;
@@ -310,11 +316,23 @@ async function boot(): Promise<void> {
   await app.renderer.addFeature(feature);
   // (The cockpit's start in the page's performance timeline, as the lab kit notes the starts of its own list.)
   performance.measure(`lab.start:${feature.id}`, { start: startFrom, end: performance.now() });
+  // From here until the lab is ready: what the feature says of its cabin, once a displayed frame.
+  const startLog: ReturnType<CockpitLabApi['startLog']> = [];
+  let starting = true;
+  const noteStart = (): void => {
+    if (!starting) return;
+    const s = created.feature.stats();
+    startLog.push({ cabin: s.cabin, pipelines: s.pipelines, active: s.active, idle: created.feature.isIdle?.() ?? true });
+    requestAnimationFrame(noteStart);
+  };
+  requestAnimationFrame(noteStart);
   if (params.has('dbg')) feature.setDebugView(Number(params.get('dbg')));
   if (params.has('ablate')) feature.setAblation(Number(params.get('ablate')), params.get('without')?.split(',') ?? []);
   const ballast = createBallastFeature(Number(params.get('ballast') ?? 0));
   if (params.has('ballast')) await app.renderer.addFeature(ballast);
-  const model = feature.model(cockpitId)!;
+  // The cabin's geometry is built off the main thread, asked for by the first frame with the capsule in the
+  // scene; the lab asks at once and places its camera from the interior when it is in.
+  const model = await feature.askCabin(cockpitId);
 
   // ---- seat camera
   // (The eye's seat: &seat=, else the layout's default seat, else the craft's own camera seat.)
@@ -400,6 +418,7 @@ async function boot(): Promise<void> {
 
   window.__cockpit = {
     scene: sceneName,
+    startLog: () => startLog.slice(),
     look(yaw, pitch, fov) {
       look.yaw = yaw;
       look.pitch = pitch;
@@ -497,7 +516,11 @@ async function boot(): Promise<void> {
     },
     debug: () => ({ navballDefault: app.renderer.resources.isDefault('ui.navball'), mfdDefault: app.renderer.resources.isDefault('ui.mfd'), exposure: app.renderer.exposureInfo() }),
   };
+  // The lab is ready when its cabin can be drawn (its buffers written and its occlusion baked, a step a frame),
+  // or when that has failed, which the error list then says.
+  while (feature.occlusion(cockpitId) === undefined && app.testApi.api.errors.length === 0) await app.testApi.api.waitFrames(1);
   await app.testApi.api.waitFrames(3);
+  starting = false;
   app.testApi.markReady(app.testApi.api.errors.length === 0);
 }
 

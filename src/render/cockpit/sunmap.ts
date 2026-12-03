@@ -15,6 +15,7 @@
  * interior as a moving caster with its openings closed, so that the core's sun never lights the cabin.
  */
 import { v3, type Vec3 } from '@/core/math';
+import type { AddPipeline, Tracked } from '@/render/core';
 import type { ApertureMeta } from './cabin/context';
 import { MAX_WINDOWS } from './layout';
 import { VERTEX_STRIDE } from './mesh';
@@ -131,7 +132,8 @@ export class CabinSunMap {
   readonly texture: GPUTexture;
   readonly view: GPUTextureView;
   readonly size: number;
-  private readonly pipeline: GPURenderPipeline;
+  /** Created ahead by the feature's set (`add`): `render` is for frames whose set is ready. */
+  private readonly pipeline: Tracked<GPURenderPipeline>;
   readonly layout: GPUBindGroupLayout;
   private readonly xf: GPUBuffer;
   private readonly xfData = new Float32Array((SLOTS * SLOT_BYTES) / 4);
@@ -139,7 +141,7 @@ export class CabinSunMap {
   constructor(
     private readonly device: GPUDevice,
     size: number,
-    createModule: (label: string, code: string) => GPUShaderModule,
+    add: AddPipeline,
     createTexture: (desc: GPUTextureDescriptor) => GPUTexture,
   ) {
     this.size = size;
@@ -153,19 +155,21 @@ export class CabinSunMap {
         { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
       ],
     });
-    this.pipeline = device.createRenderPipeline({
-      label: 'cockpit.sunMap',
-      layout: device.createPipelineLayout({ label: 'cockpit.sunMap', bindGroupLayouts: [this.layout] }),
-      vertex: {
-        module: createModule('cockpit.sunMap', SUNMAP_WGSL),
-        entryPoint: 'vs',
-        buffers: [{ arrayStride: VERTEX_STRIDE, attributes: [{ shaderLocation: 0, format: 'float32x3', offset: 0 }, { shaderLocation: 6, format: 'uint16x2', offset: 44 }] }],
-      },
-      primitive: { topology: 'triangle-list', cullMode: 'none' },
-      // Slope-scaled: a caster the light grazes (the panel that also receives the patch) is pushed back by
-      // what its depth changes across a texel, so it does not shade itself.
-      depthStencil: { format: SUN_MAP_FORMAT, depthWriteEnabled: true, depthCompare: 'less', depthBias: 0, depthBiasSlopeScale: 1.5 },
-    });
+    this.pipeline = add((module) =>
+      device.createRenderPipeline({
+        label: 'cockpit.sunMap',
+        layout: device.createPipelineLayout({ label: 'cockpit.sunMap', bindGroupLayouts: [this.layout] }),
+        vertex: {
+          module: module('cockpit.sunMap', SUNMAP_WGSL),
+          entryPoint: 'vs',
+          buffers: [{ arrayStride: VERTEX_STRIDE, attributes: [{ shaderLocation: 0, format: 'float32x3', offset: 0 }, { shaderLocation: 6, format: 'uint16x2', offset: 44 }] }],
+        },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        // Slope-scaled: a caster the light grazes (the panel that also receives the patch) is pushed back by
+        // what its depth changes across a texel, so it does not shade itself.
+        depthStencil: { format: SUN_MAP_FORMAT, depthWriteEnabled: true, depthCompare: 'less', depthBias: 0, depthBiasSlopeScale: 1.5 },
+      }),
+    );
   }
 
   /** Size of one tile in atlas uv for an atlas of perSide x perSide tiles (whole texels). */
@@ -195,7 +199,7 @@ export class CabinSunMap {
       depthStencilAttachment: { view: this.view, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
       ...(timestampWrites ? { timestampWrites } : {}),
     });
-    pass.setPipeline(this.pipeline);
+    pass.setPipeline(this.pipeline.get());
     pass.setVertexBuffer(0, vertex);
     pass.setIndexBuffer(index, 'uint32');
     const T = Math.floor(this.size / t.perSide);

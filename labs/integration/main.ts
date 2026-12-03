@@ -1082,6 +1082,16 @@ async function boot(): Promise<void> {
         `camera ${c.kind}  fov ${(c.fovY / DEG).toFixed(0)} deg`;
     }, 250);
   }
+  // The cockpit builds a cabin's interior off the main thread, from the first frame with the craft in the scene:
+  // the lab is ready when the interior of the active vessel's cabin is in (the cabin's views read its windows).
+  // A cabin that cannot be built is reported by the feature; a layout the library does not have is no cabin.
+  {
+    const s = app.snapshot();
+    const active = s.vessels.find((x) => x.id === s.activeVesselId);
+    const layoutId = active ? (cabinOf(active)?.cockpitId ?? null) : null;
+    const cockpit = (built.handles['cockpit.createCockpitFeature'] as { feature?: { askCabin?(id: string): Promise<unknown> } } | undefined)?.feature;
+    if (layoutId !== null && loaded.includes('cockpit') && cockpit?.askCabin) await cockpit.askCabin(layoutId).catch(() => undefined);
+  }
   await app.testApi.api.waitFrames(3);
   app.testApi.markReady(app.testApi.api.errors.length === 0);
 }

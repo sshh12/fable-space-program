@@ -10,6 +10,59 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 22:32 UTC, BUILDER 3, RUNNING (the lead's five items; this line is kept true with each step).
+  NOT MET / NOT FLOWN, said first:
+  - THE COCKPIT'S START (item 1) IS COMMITTED AND HAS NOT RUN IN A BROWSER (section 16; unit-tested and
+    type-checked only). Its first flight is builder 3's image gate, the next ticket in the GPU's line
+    (out/scratch/cold-start/logs/b3-g0-image-gate.log: it flies whatever is HEAD when it starts); then
+    tests/browser/cold-start/cockpitStart.spec.ts and tests/browser/cockpit, and featureStarts for the tasks
+    before (the lead's control run on 2e6132b8) and after. IF A PAGE WITH A CABIN FAILS, THE COCKPIT'S COMMIT IS
+    THE ONE TO LOOK AT.
+  - BUILDER 2's LAST JOB DID OUTLIVE ITS STOP (it kept its ticket and started at 22:15Z).
+    ITS MEASUREMENT AFTER THE CUTS FAILED (b2-p2-vehiclePrepare-after.log): the spec waited 600 s for the whole
+    page's `window.__test.isIdle()` on the app's URL flight at 2560 x 1440 and never got it - a miss of the
+    spec's wait, nothing about the cuts. WHICH FEATURE KEPT THAT PAGE FROM IDLE IS NOT KNOWN YET (the lead asks
+    for its name); the wait is rewritten in the working tree (in flight with the craft, the pad and the cabin
+    whole; what is still busy is printed) and is flown short before it is relied on.
+    ITS IMAGE GATE took pages of 36afa2a2 at 22:26Z (builder 2's 6c411db7 and d8b9b23d, builder 3's measuring
+    commit, other packages' commits; NOT the cockpit's start): RUNNING, not read (b2-g4-image-gate.log).
+  - Items 2 (the vehicle's single frames; its and the site's starts - headless numbers below), 3 (the bands:
+    written in the working tree, NOT COMMITTED, NOT FLOWN), 4 (the atmosphere's start: read, nothing changed),
+    5: open.
+  THE VEHICLE'S AND THE SITE'S STARTS, HEADLESS (out/scratch/cold-start/vehicleBuild.ts; logs/
+  b3-h2-vehicleBuild.log): the vehicle generates 25 parts in 487 ms on cold code / 432 warm (959,234 triangles,
+  54.9 MB of arrays; of 50 ms or more: meridian-m1 77, kestrel-capsule 75, meridian-m2 55, heron-descent-stage
+  52), the site 34 structures in 276 ms (the umbilical tower 101 ms, the fence 45, the groundworks 39). Both
+  are synchronous `init`s, so in the app's run c10 they are INSIDE the task booked to the terrain's window
+  (its "one task of 1,136 ms": the tail of the terrain's start, the vehicle's whole start, the site's whole
+  start and the head of the ocean's are one task; told to the lead, who told the terrain's builder). THE
+  LEAD'S WORD FOR ITEM 2b: nothing of their geometry before a craft or a pad is in the scene or asked ahead;
+  the generation in a worker, the arrays transferred, the same bytes by unit test, never half a craft.
+  MEASURED HEADLESS (out/scratch/cold-start/cockpitBuild.ts; logs/b3-h1-cockpitBuild.log): THE COCKPIT'S ONE
+  TASK OF 742 ms IS THE CABIN'S GEOMETRY ON THE MAIN THREAD, NOT COMPILATION - `buildCockpitModel` 1,151 ms on
+  cold code and 704 ms on a second run (329,447 vertices; 327,681 triangles of the full level; a BVH of
+  5.9 MB), `meshBvh` of the two reduced levels 72 + 9 ms, `buildChunks` 13 ms. The library has ONE layout.
+  The 22 synchronous pipelines: 13 `.get()` at the end of `init`, 7 in the constructors of the probe (3), the
+  sun map, the lamp maps and the displays (2), the occlusion bake's, and the core's mip pipeline for the
+  label atlas (`mipgen.r8unorm`, created at the atlas's first use).
+  COMMITTED, NONE OF IT FLOWN IN A BROWSER:
+  (1) 2e6132b8 - tests/browser/cold-start/featureStarts.perf.spec.ts (a start's tasks of 50 ms with what ran
+      in them, the pipelines by kind, the busy time by place; the cockpit, the vehicle with the site, the
+      atmosphere) and the lab kit's `lab.start:<id>` marks (the lead's word given).
+  (2) 6892f431 - the render core's two additions (the lead's word given; the terrain's builder is told to use
+      the first): `PipelineSet` (src/render/core/shaders/pipelineSet.ts: the ocean's set made general;
+      tests/unit/render-core/pipelineSet.test.ts 6 of 6, with the case of a shader that does not compile ending
+      in the words of a synchronous failure) and `MipGenerator.prepare(format)`.
+  (3) THE COCKPIT'S START (section 16): the cabin built in a worker when a cabin is first in the scene or
+      asked for (`askCabin`), its arrays transferred (tests/unit/cockpit/cabinBuild.test.ts: the bytes of
+      `buildCockpitModel` on the spot, every array handed over); every pipeline through a `PipelineSet`, with
+      explicit layouts where 'auto' stood; the cabin's upload a step a frame; nothing of a cabin drawn before
+      all of it is in, the feature busy until then; the cockpit lab and the integration lab wait for the cabin
+      before they say ready; tests/browser/cold-start/cockpitStart.spec.ts; request app-integration-35 (the
+      app asks for the cabins behind the title's key).
+  Working tree at that commit: tests/unit/cockpit, tests/unit/vehicle, pipelineSet, shaderLibrary,
+  textureLoads, boundaries: 22 files, 237 passed; typecheck:paths OK; check-stubs OK.
+
 - 2026-12-03 21:50 UTC, THE LAST LINE OF BUILDER 2 (stopped on context). Every path of builder 2 is committed.
   NOT MET / NOT DONE, said first:
   - T1 (the title over the planet in 8 s and 25 MB): 13.6 s and 31.0 MB in the app's run c10 ON THE CANDIDATE
@@ -667,3 +720,45 @@ const BOOT_PACK_SWITCH = 'STACK_BOOT_PACK';  chooseBootPack(repo, candidateId): 
 - the cover alone: `npx tsx tools/pack/cli.ts derive --sets=earth`; a set with it: `node tools/dev/heavy.mjs --class=stack -- node tools/dev/heavy.mjs --class=bake -- npx tsx tools/pack/cli.ts tiles --sets=earth` (THE STACK'S SLOT TOO: the stack's stand-in serves data/packs, and a pointer must not move under a running stack), then `... cli.ts check --sets=earth`
 - the boot pack: `npx tsx tools/pack/cli.ts boot --build=data/stack/client/<hash>`; the file set of a build: `... cli.ts files --build=data/stack/client/<hash>`
 - the browser, each by itself: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/cold-start/vehicleTextures.spec.ts tests/browser/cold-start/cloudCover.spec.ts tests/browser/cold-start/cockpitMaps.spec.ts --project=functional`
+
+## 16. THE COCKPIT'S START (builder 3; the lead's item 1 of 2026-12-03). State and numbers: section 0
+
+WHAT THE START WAS: `init` built the interior of every layout of the library on the main thread
+(`buildCockpitModel`: 0.7 to 1.2 s headless for the Kestrel's 330 thousand vertices - the app's one task of
+742 ms), wrote its buffers, baked its occlusion, and created 22 pipelines synchronously.
+
+WHAT IT IS NOW.
+- NO CABIN IS BUILT AT THE START. A layout's cabin is asked for by the first frame that has a vessel with that
+  cabin in the scene, or ahead by `CockpitFeature.askCabin(layoutId)` (resolves with the interior when its
+  geometry is in). The geometry is built IN A WORKER: src/render/cockpit/cabinBuild.ts is the one pure function
+  (`buildCabin`: the interior, the BVHs of the two reduced levels for the bake, the full level's chunks),
+  cabinWorker.ts runs it and posts the answer with every array in the transfer list (`cabinTransfer`), the
+  feature puts the definitions back (`cabinModel`: a region's opening crosses as its id, because an opening
+  carries its outline as a function) and ends the worker. tests/unit/cockpit/cabinBuild.test.ts: the message
+  that crosses is, byte for byte (vertices, indices, the assemblies, three BVHs) and field for field, what
+  `buildCockpitModel` gives on the spot; every array of the message is in the transfer list and the sender
+  keeps none.
+- THE UPLOAD IS A STEP A FRAME (`uploadModel` is a generator; `stepCabins` in `prepare`): the vertex and index
+  buffers; the occlusion bake's buffers and dispatch; the small buffers; the label atlas painted; the atlas
+  written with its mip chain; the groups. The statements and their order are the ones of the old single call.
+- EVERY PIPELINE GOES THROUGH A SET (`PipelineSet`, src/render/core/shaders/pipelineSet.ts: the ocean's
+  `OceanPipelines` made general, for any feature): added in `init`, created ahead and asynchronously from the
+  end of `init` on (`shaders.warm`), `ready()` asked by every frame before it uses one; a chunk replaced later
+  starts the creation again, asynchronously, and the frames meanwhile draw no cabin. The probe's three filter
+  pipelines, the displays' two and the bake's had `layout: 'auto'` and now have explicit layouts (a set's
+  build runs for keeps after the asynchronous creation and must meet the device's cache: PipelineSet says
+  why); `interiorSingle` (cost attribution only) is created ahead with the rest instead of at its first use.
+  THE CORE'S MIP PIPELINE of the atlas's format was the 22nd synchronous one: `MipGenerator.prepare(format)`
+  (src/render/core/util/gpu.ts) creates a format's pipeline ahead and asynchronously; the cockpit asks for
+  'r8unorm' and 'rgba8unorm' at its start and steps no cabin, and ends no detail map, before they exist.
+- NOTHING OF A CABIN IS DRAWN BEFORE ALL OF IT IS IN (its pipelines, its geometry, its bake), and `isIdle()`
+  is false while the pipelines are being created or a cabin that was asked for is on its way.
+  `stats().cabin` is 'none' | 'building' | 'uploading' | 'ready' | 'failed', `stats().pipelines` whether the
+  set is ready. A cabin that cannot be built is reported once and is no cabin to draw.
+- THE PAGES: labs/cockpit/main.ts asks at once and says ready when the cabin can be drawn (it keeps a
+  `startLog` of the feature's words frame by frame); labs/integration/main.ts waits for the interior of the
+  active vessel's cabin before it says ready (its cabin views read the windows). THE APP asks nowhere yet: a
+  cabin first appears about a second after its craft (request app-integration-35).
+- SPECS: tests/browser/cold-start/cockpitStart.spec.ts (functional: no synchronous pipeline in the start,
+  every synchronous creation after the asynchronous one of the same pipeline, the worker, the frames' words,
+  the bake against the CPU); featureStarts.perf.spec.ts (the tasks and what ran in them).

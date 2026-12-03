@@ -13,6 +13,7 @@
  * up).
  */
 import { mat4, v3, type Mat4, type Vec3 } from '@/core/math';
+import type { AddPipeline, Tracked } from '@/render/core';
 import type { FloodMeta } from './cabin/context';
 import { MAX_FLOODS } from './layout';
 import { VERTEX_STRIDE } from './mesh';
@@ -66,14 +67,15 @@ export class CabinLampMaps {
   readonly size: number;
   readonly layers: number;
   private readonly layerViews: GPUTextureView[] = [];
-  private readonly pipeline: GPURenderPipeline;
+  /** Created ahead by the feature's set (`add`): `render` is for frames whose set is ready. */
+  private readonly pipeline: Tracked<GPURenderPipeline>;
   readonly layout: GPUBindGroupLayout;
   private readonly xf: GPUBuffer;
 
   constructor(
     private readonly device: GPUDevice,
     size: number,
-    createModule: (label: string, code: string) => GPUShaderModule,
+    add: AddPipeline,
     createTexture: (desc: GPUTextureDescriptor) => GPUTexture,
   ) {
     this.size = size;
@@ -89,18 +91,20 @@ export class CabinLampMaps {
         { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
       ],
     });
-    this.pipeline = device.createRenderPipeline({
-      label: 'cockpit.lampMaps',
-      layout: device.createPipelineLayout({ label: 'cockpit.lampMaps', bindGroupLayouts: [this.layout] }),
-      vertex: {
-        module: createModule('cockpit.lampMaps', LAMPMAP_WGSL),
-        entryPoint: 'vs',
-        buffers: [{ arrayStride: VERTEX_STRIDE, attributes: [{ shaderLocation: 0, format: 'float32x3', offset: 0 }, { shaderLocation: 6, format: 'uint16x2', offset: 44 }] }],
-      },
-      primitive: { topology: 'triangle-list', cullMode: 'none' },
-      // Slope-scaled: a caster the light grazes is pushed back by what its depth changes across a texel.
-      depthStencil: { format: LAMP_MAP_FORMAT, depthWriteEnabled: true, depthCompare: 'less', depthBias: 0, depthBiasSlopeScale: 1.75 },
-    });
+    this.pipeline = add((module) =>
+      device.createRenderPipeline({
+        label: 'cockpit.lampMaps',
+        layout: device.createPipelineLayout({ label: 'cockpit.lampMaps', bindGroupLayouts: [this.layout] }),
+        vertex: {
+          module: module('cockpit.lampMaps', LAMPMAP_WGSL),
+          entryPoint: 'vs',
+          buffers: [{ arrayStride: VERTEX_STRIDE, attributes: [{ shaderLocation: 0, format: 'float32x3', offset: 0 }, { shaderLocation: 6, format: 'uint16x2', offset: 44 }] }],
+        },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        // Slope-scaled: a caster the light grazes is pushed back by what its depth changes across a texel.
+        depthStencil: { format: LAMP_MAP_FORMAT, depthWriteEnabled: true, depthCompare: 'less', depthBias: 0, depthBiasSlopeScale: 1.75 },
+      }),
+    );
   }
 
   /** Bind group of a model's control buffer for these maps. */
@@ -130,7 +134,7 @@ export class CabinLampMaps {
       depthStencilAttachment: { view: this.layerViews[lamp]!, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
       ...(timestampWrites ? { timestampWrites } : {}),
     });
-    pass.setPipeline(this.pipeline);
+    pass.setPipeline(this.pipeline.get());
     pass.setVertexBuffer(0, vertex);
     pass.setIndexBuffer(index, 'uint32');
     pass.setBindGroup(0, group, [lamp * SLOT_BYTES]);

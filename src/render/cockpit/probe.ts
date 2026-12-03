@@ -15,6 +15,7 @@
  * cube level 0, the blurred levels, the coefficients; 'cockpit.probeFilter').
  */
 import { v3, type Vec3 } from '@/core/math';
+import type { AddPipeline, Tracked } from '@/render/core';
 import { AMBIENT_VEC4S, PROBE_MIPS_WGSL, PROBE_SCALE, PROBE_SH_WGSL } from './shaders';
 
 export const PROBE_FORMAT: GPUTextureFormat = 'rgba16float';
@@ -118,11 +119,11 @@ export class CabinProbe {
   private readonly faces: GPUBuffer;
   private readonly faceGroups: GPUBindGroup[] = [];
   private readonly params: GPUBuffer;
-  private readonly copyPipe: GPUComputePipeline;
+  private readonly copyPipe: Tracked<GPUComputePipeline>;
   private readonly copyGroup: GPUBindGroup;
-  private readonly mipPipe: GPUComputePipeline;
+  private readonly mipPipe: Tracked<GPUComputePipeline>;
   private readonly mipGroups: GPUBindGroup[] = [];
-  private readonly shPipe: GPUComputePipeline;
+  private readonly shPipe: Tracked<GPUComputePipeline>;
   private readonly shLayout: GPUBindGroupLayout;
   private centre: Vec3 | null = null;
   private warm = 0;
@@ -130,7 +131,7 @@ export class CabinProbe {
   constructor(
     private readonly device: GPUDevice,
     size: number,
-    createModule: (label: string, code: string) => GPUShaderModule,
+    add: AddPipeline,
     createTexture: (desc: GPUTextureDescriptor) => GPUTexture,
   ) {
     if (size % PROBE_BOUNCE_BLOCK !== 0) throw new Error(`cockpit probe: face size ${size} is not a multiple of ${PROBE_BOUNCE_BLOCK}`);
@@ -166,23 +167,37 @@ export class CabinProbe {
     this.params = device.createBuffer({ label: 'cockpit.probe.params', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
     const level = (m: number, dimension: GPUTextureViewDimension): GPUTextureView => this.cube.createView({ dimension, baseMipLevel: m, mipLevelCount: 1 });
-    this.copyPipe = device.createComputePipeline({ label: 'cockpit.probe.copy', layout: 'auto', compute: { module: createModule('cockpit.probe.copy', PROBE_COPY_WGSL), entryPoint: 'main' } });
+    // The three filter pipelines are created ahead by the feature's set, each with an explicit layout
+    // (PipelineSet says why).
+    const written = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: PROBE_FORMAT, viewDimension: '2d-array' } });
+    const filter = (label: string, code: string, layout: GPUBindGroupLayout): Tracked<GPUComputePipeline> =>
+      add((module) => device.createComputePipeline({ label, layout: device.createPipelineLayout({ label, bindGroupLayouts: [layout] }), compute: { module: module(label, code), entryPoint: 'main' } }));
+    const copyLayout = device.createBindGroupLayout({ label: 'cockpit.probe.copy', entries: [{ binding: 0, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float' } }, written(1), written(2)] });
+    this.copyPipe = filter('cockpit.probe.copy', PROBE_COPY_WGSL, copyLayout);
     this.copyGroup = device.createBindGroup({
       label: 'cockpit.probe.copy',
-      layout: this.copyPipe.getBindGroupLayout(0),
+      layout: copyLayout,
       entries: [
         { binding: 0, resource: this.atlasView },
         { binding: 1, resource: level(0, '2d-array') },
         { binding: 2, resource: this.bounce.createView({ dimension: '2d-array' }) },
       ],
     });
-    this.mipPipe = device.createComputePipeline({ label: 'cockpit.probe.mips', layout: 'auto', compute: { module: createModule('cockpit.probe.mips', PROBE_MIPS_WGSL), entryPoint: 'main' } });
+    const mipLayout = device.createBindGroupLayout({
+      label: 'cockpit.probe.mips',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float', viewDimension: 'cube' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, sampler: { type: 'filtering' } },
+        written(2),
+      ],
+    });
+    this.mipPipe = filter('cockpit.probe.mips', PROBE_MIPS_WGSL, mipLayout);
     const sampler = device.createSampler({ label: 'cockpit.probe', magFilter: 'linear', minFilter: 'linear' });
     for (let m = 1; m < this.levels; m++) {
       this.mipGroups.push(
         device.createBindGroup({
           label: `cockpit.probe.mip${m}`,
-          layout: this.mipPipe.getBindGroupLayout(0),
+          layout: mipLayout,
           entries: [
             { binding: 0, resource: level(m - 1, 'cube') },
             { binding: 1, resource: sampler },
@@ -199,11 +214,7 @@ export class CabinProbe {
         { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
       ],
     });
-    this.shPipe = device.createComputePipeline({
-      label: 'cockpit.probe.sh',
-      layout: device.createPipelineLayout({ label: 'cockpit.probe.sh', bindGroupLayouts: [this.shLayout] }),
-      compute: { module: createModule('cockpit.probe.sh', PROBE_SH_WGSL), entryPoint: 'main' },
-    });
+    this.shPipe = filter('cockpit.probe.sh', PROBE_SH_WGSL, this.shLayout);
   }
 
   /** Bind group of the coefficient pass for a cabin ambient buffer (AMBIENT_VEC4S vec4). */
@@ -295,16 +306,16 @@ export class CabinProbe {
     }
     pass.end();
     const filter = encoder.beginComputePass({ label: 'cockpit.probeFilter', ...(timed && d.timestamps?.filter ? { timestampWrites: d.timestamps.filter } : {}) });
-    filter.setPipeline(this.copyPipe);
+    filter.setPipeline(this.copyPipe.get());
     filter.setBindGroup(0, this.copyGroup);
     filter.dispatchWorkgroups(Math.ceil(S / 8), Math.ceil(S / 8), 6);
-    filter.setPipeline(this.mipPipe);
+    filter.setPipeline(this.mipPipe.get());
     for (let m = 1; m < this.levels; m++) {
       const s = Math.max(1, S >> m);
       filter.setBindGroup(0, this.mipGroups[m - 1]!);
       filter.dispatchWorkgroups(Math.ceil(s / 8), Math.ceil(s / 8), 6);
     }
-    filter.setPipeline(this.shPipe);
+    filter.setPipeline(this.shPipe.get());
     filter.setBindGroup(0, d.shGroup);
     filter.dispatchWorkgroups(1);
     filter.end();

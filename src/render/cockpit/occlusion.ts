@@ -21,6 +21,7 @@
  * the browser spec compares it with the GPU result).
  */
 import { v3, type Vec3 } from '@/core/math';
+import type { AddPipeline, Tracked } from '@/render/core';
 import { bvhRay, type Bvh } from './bvh';
 import type { CockpitModel } from './build';
 import { MAX_DISPLAYS, MAX_FLOODS, MAX_WINDOWS } from './layout';
@@ -339,16 +340,43 @@ export function bakeParams(model: CockpitModel, sources: OccSources, first: numb
   return d;
 }
 
+/** The bake's pipeline and the layout of its one group. */
+export interface OcclusionBake {
+  /** Created ahead by the feature's set: `bakeOcclusion` is for frames whose set is ready. */
+  pipeline: Tracked<GPUComputePipeline>;
+  layout: GPUBindGroupLayout;
+}
+
+/**
+ * The bake's pipeline, added to the feature's set (created ahead and asynchronously, once for every cabin),
+ * with an explicit layout (PipelineSet says why).
+ */
+export function occlusionBake(device: GPUDevice, add: AddPipeline): OcclusionBake {
+  const read = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } });
+  const layout = device.createBindGroupLayout({
+    label: 'cockpit.occlusionBake',
+    entries: [{ binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } }, read(1), read(2), read(3), { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }],
+  });
+  const pipeline = add((module) =>
+    device.createComputePipeline({
+      label: 'cockpit.occlusionBake',
+      layout: device.createPipelineLayout({ label: 'cockpit.occlusionBake', bindGroupLayouts: [layout] }),
+      compute: { module: module('cockpit.occlusionBake', OCCLUSION_WGSL), entryPoint: 'main' },
+    }),
+  );
+  return { pipeline, layout };
+}
+
 /**
  * Bake every detail level of a model on the GPU: returns the occlusion vertex stream (STORAGE | VERTEX,
  * OCC_STRIDE bytes per vertex). `bvhs` holds the BVH of each detail level's triangles, `vertex` the mesh's
  * vertex buffer (with STORAGE usage).
  */
-export function bakeOcclusion(device: GPUDevice, model: CockpitModel, vertex: GPUBuffer, bvhs: Record<string, Bvh>, createModule: (label: string, code: string) => GPUShaderModule): GPUBuffer {
+export function bakeOcclusion(device: GPUDevice, bake: OcclusionBake, model: CockpitModel, vertex: GPUBuffer, bvhs: Record<string, Bvh>): GPUBuffer {
   const sources = occlusionSources(model);
   // COPY_SRC: tests read the bake back and compare it with occlusionAt.
   const out = device.createBuffer({ label: `cockpit.${model.layoutId}.occlusion`, size: Math.max(16, model.mesh.vertexCount * OCC_STRIDE), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_SRC });
-  const pipeline = device.createComputePipeline({ label: 'cockpit.occlusionBake', layout: 'auto', compute: { module: createModule('cockpit.occlusionBake', OCCLUSION_WGSL), entryPoint: 'main' } });
+  const pipeline = bake.pipeline.get();
   const temp: GPUBuffer[] = [];
   const enc = device.createCommandEncoder({ label: 'cockpit.occlusionBake' });
   for (const [lod, range] of Object.entries(model.mesh.vertexRanges)) {
@@ -365,7 +393,7 @@ export function bakeOcclusion(device: GPUDevice, model: CockpitModel, vertex: GP
     const nBuf = mk(`cockpit.occlusionBake.nodes.${lod}`, new Uint8Array(bvh.nodes), GPUBufferUsage.STORAGE);
     const tBuf = mk(`cockpit.occlusionBake.tris.${lod}`, bvh.tris, GPUBufferUsage.STORAGE);
     const group = device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
+      layout: bake.layout,
       entries: [
         { binding: 0, resource: { buffer: pBuf } },
         { binding: 1, resource: { buffer: nBuf } },

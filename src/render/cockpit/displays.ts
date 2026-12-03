@@ -14,7 +14,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { PerfRecorder } from '@/core/contracts/render';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import type { MfdPage, MfdPainter } from '@/core/contracts/ui';
-import { mipCount } from '@/render/core';
+import { mipCount, type AddPipeline, type Tracked } from '@/render/core';
 import { DisplayPacer, type PacingRule } from './pacing';
 
 export const MFD_FORMAT: GPUTextureFormat = 'rgba8unorm-srgb';
@@ -74,8 +74,10 @@ export class MfdDisplays {
   readonly height: number;
   private readonly canvases: OffscreenCanvas[] = [];
   private readonly contexts: OffscreenCanvasRenderingContext2D[] = [];
-  private readonly pipeline: GPURenderPipeline;
-  private readonly upload: GPURenderPipeline;
+  /** The mip pass's and the upload pass's pipelines: created ahead by the feature's set (`add`), for frames whose set is ready. */
+  private readonly pipeline: Tracked<GPURenderPipeline>;
+  private readonly upload: Tracked<GPURenderPipeline>;
+  private readonly uploadLayout: GPUBindGroupLayout;
   private readonly sampler: GPUSampler;
   /** Frames imported this update: closed at the next update, after the encoder that uses them was submitted. */
   private frames: VideoFrame[] = [];
@@ -89,6 +91,7 @@ export class MfdDisplays {
 
   constructor(
     private readonly device: GPUDevice,
+    add: AddPipeline,
     count: number,
     width: number,
     height: number,
@@ -110,20 +113,33 @@ export class MfdDisplays {
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT,
     });
     this.view = this.texture.createView({ dimension: '2d-array' });
-    const module = device.createShaderModule({ label: 'cockpit.mfdMips', code: MIP_WGSL });
-    this.pipeline = device.createRenderPipeline({
+    // (Explicit layouts, as every pipeline of a set has: PipelineSet says why.)
+    const mipLayout = device.createBindGroupLayout({
       label: 'cockpit.mfdMips',
-      layout: 'auto',
-      vertex: { module, entryPoint: 'vs' },
-      fragment: { module, entryPoint: 'fs', targets: [{ format: MFD_FORMAT }] },
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+      ],
     });
-    const uploadModule = device.createShaderModule({ label: 'cockpit.mfdUpload', code: UPLOAD_WGSL });
-    this.upload = device.createRenderPipeline({
+    this.uploadLayout = device.createBindGroupLayout({
       label: 'cockpit.mfdUpload',
-      layout: 'auto',
-      vertex: { module: uploadModule, entryPoint: 'vs' },
-      fragment: { module: uploadModule, entryPoint: 'fs', targets: [{ format: MFD_FORMAT }] },
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, externalTexture: {} },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+      ],
     });
+    const pass = (label: string, code: string, layout: GPUBindGroupLayout): Tracked<GPURenderPipeline> =>
+      add((module) => {
+        const m = module(label, code);
+        return device.createRenderPipeline({
+          label,
+          layout: device.createPipelineLayout({ label, bindGroupLayouts: [layout] }),
+          vertex: { module: m, entryPoint: 'vs' },
+          fragment: { module: m, entryPoint: 'fs', targets: [{ format: MFD_FORMAT }] },
+        });
+      });
+    this.pipeline = pass('cockpit.mfdMips', MIP_WGSL, mipLayout);
+    this.upload = pass('cockpit.mfdUpload', UPLOAD_WGSL, this.uploadLayout);
     this.sampler = device.createSampler({ label: 'cockpit.mfdMips', minFilter: 'linear', magFilter: 'linear' });
     for (let i = 0; i < count; i++) {
       const c = new OffscreenCanvas(width, height);
@@ -138,7 +154,7 @@ export class MfdDisplays {
       for (let l = 1; l < levels; l++) {
         groups.push(
           device.createBindGroup({
-            layout: this.pipeline.getBindGroupLayout(0),
+            layout: mipLayout,
             entries: [
               { binding: 0, resource: views[l - 1]! },
               { binding: 1, resource: this.sampler },
@@ -242,7 +258,7 @@ export class MfdDisplays {
     const frame = new VideoFrame(this.canvases[layer]!, { timestamp: 0, alpha: 'discard' });
     this.frames.push(frame);
     const group = this.device.createBindGroup({
-      layout: this.upload.getBindGroupLayout(0),
+      layout: this.uploadLayout,
       entries: [
         { binding: 0, resource: this.device.importExternalTexture({ source: frame }) },
         { binding: 1, resource: this.sampler },
@@ -254,7 +270,7 @@ export class MfdDisplays {
       colorAttachments: [{ view: this.mipViews[layer]![0]!, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
       ...(ts ? { timestampWrites: ts } : {}),
     });
-    pass.setPipeline(this.upload);
+    pass.setPipeline(this.upload.get());
     pass.setBindGroup(0, group);
     pass.draw(3);
     pass.end();
@@ -271,7 +287,7 @@ export class MfdDisplays {
         colorAttachments: [{ view: views[l]!, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
         ...(ts ? { timestampWrites: ts } : {}),
       });
-      pass.setPipeline(this.pipeline);
+      pass.setPipeline(this.pipeline.get());
       pass.setBindGroup(0, groups[l - 1]!);
       pass.draw(3);
       pass.end();
