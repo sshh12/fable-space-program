@@ -442,6 +442,7 @@ const gameRole = {
             admissionCap: () => admission.cap,
             admission: admissionQueue,
             socketsBeforeWelcome,
+            withholdPoses: settings.withholdPoses,
           });
           state = 'active';
           log.info('active', { restored: m.restored, restoreMs: Math.round(m.restoreMs), outageMs: m.outageMs, islands: m.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })), restoredInexact: m.restoredInexact, sinceStartMs: Date.now() - startedAt, token: lease.stats.token });

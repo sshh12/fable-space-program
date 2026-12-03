@@ -30,8 +30,10 @@ export class TestGateway {
     budget: BudgetOptions,
     private readonly onSent: (sent: Sent) => void,
     rules: UniverseRules = DEFAULT_UNIVERSE_RULES,
+    /** `ServerConfig.withholdPoses`: no pose of a member while its outcome is unsent (a setting, off unless stated). */
+    withholdPoses = false,
   ) {
-    const s = new ServerSession({ build: 'b', defsHash: 'd', serverId: 'gw', rules, nonce: () => new Uint8Array(8), budget }, 0, 0);
+    const s = new ServerSession({ build: 'b', defsHash: 'd', serverId: 'gw', rules, nonce: () => new Uint8Array(8), budget, withholdPoses }, 0, 0);
     s.messages([{ type: 'hello', protocol: WIRE_PROTOCOL_VERSION, build: 'b', defsHash: 'd', cpuScore: null, resume: null }]);
     s.messages([{ type: 'auth', accountId: 'a', signature: new Uint8Array(2) }]);
     s.authResult({ ok: true, accountId: 'a', callsign: 'A', session: 'tok', liveClock: LIVE, serverMs: 0, upMs: 0 });

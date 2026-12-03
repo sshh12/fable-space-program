@@ -1062,6 +1062,9 @@ export class ShardCore {
             this.say({ t: 'ownSlot', session: s.n, slot: key.ownSlot });
           }
           s.key = key;
+          // (The key's members by id, said before the frame that carries it: the session withholds the poses of
+          // a member whose outcome it has not sent BY THE MEMBER'S ID, read off this key; request server-persistence-8.)
+          this.say({ t: 'keyMembers', session: s.n, ids: key.vesselIds });
           out.push(key.message);
         }
       } else out.push(delta);

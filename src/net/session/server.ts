@@ -27,7 +27,8 @@
  *  - the per-client downstream budget (DownstreamBudget) with session-local handles; an island delta is cut
  *    into the members NEAR the pilot's own vessel and the FAR ones, which the budget sends at rates of their
  *    own (`setOwnSlot`; `limits.deltaNearDistance`, `deltaFarRateFloor`);
- *  - NO POSE AHEAD OF AN OUTCOME (the lead's decision of 2026-12-03; budget.ts, "OUTCOMES AT A BREAK-UP"): only
+ *  - NO POSE AHEAD OF AN OUTCOME (the lead's decision of 2026-12-03; budget.ts, "OUTCOMES AT A BREAK-UP"; A SETTING,
+ *    `ServerConfig.withholdPoses`, OFF BY DEFAULT UNTIL PROTOCOL 9; the order of the outcomes below is not): only
  *    this layer knows what a session has been SENT. While an `outcome` of a member waits in the session's budget,
  *    the member's slot is left out of every key and delta offered: such a frame was made after the contact, and
  *    a replica that has not been sent the outcome would find the pose out of its bounds and ask for the whole
@@ -106,6 +107,15 @@ export interface ServerConfig {
   budget?: BudgetOptions;
   /** True while the role is in standby (a stage move): every Hello is refused with 'standby'. */
   standby?: boolean;
+  /**
+   * NO POSE AHEAD OF AN OUTCOME (the file's header): the rule is A SETTING, OFF UNLESS THIS IS TRUE (the lead's
+   * decision of 2026-12-03, until protocol 9's compact contact outcome: with a whole member an outcome, thirty of
+   * them take up to a second under the budget, and a piece that has neither pose nor outcome meanwhile is put
+   * back by 13 to 24 m when its outcome arrives; without the rule the client asks for its island a few times in
+   * a break-up and its picture is right). The outcomes' order by rank and their share of the structure reserve
+   * are not part of the setting: they hold either way.
+   */
+  withholdPoses?: boolean;
 }
 
 /**
@@ -181,7 +191,9 @@ export class ServerSession {
    * distance from that vessel, m (empty while the own slot is not known or not in the key), and the slots that
    * were LEFT OUT of it because their member's outcome was unsent (they stay out of the deltas against this key).
    */
-  private keyView: { island: number; tick: number; far: Set<number>; dist: Map<number, number>; cut: Set<number> } | null = null;
+  private keyView: { island: number; tick: number; far: Set<number>; dist: Map<number, number>; cut: Set<number>; ids: Map<number, string> | null; distById: Map<string, number>; ownId: string | null } | null = null;
+  /** The vessel id of each entry of the key that is pushed next (`setKeyMembers`); null: the host named none. */
+  private keyIds: readonly string[] | null = null;
   /** The members whose `outcome` was offered and may still wait in the budget: `island:vesselId` -> the island and the member's slot in the frames offered now. */
   private readonly outcomesOffered = new Map<string, { island: number; slot: number }>();
   /** The vessels the host called debris (`setDebris`): their outcomes take their turn after every other member's. */
@@ -347,6 +359,18 @@ export class ServerSession {
    */
   setOwnSlot(slot: number | null): void {
     this.ownSlot = slot;
+  }
+
+  /**
+   * THE MEMBERS OF THE KEY THAT IS PUSHED NEXT, BY ID: `vesselIds[i]` is the vessel of the key's `vessels[i]` (the
+   * universe's `KeyFrame.vesselIds`). The host says it before it pushes a key (as it says the own slot). With it
+   * the session knows which member a slot of that key, and of every delta against it, IS: it withholds the poses
+   * of a member whose outcome is unsent by the member's id, gives the pilot's own craft the first turn by its
+   * id and ranks the others by theirs. A host that names none is served by the slots the outcomes named
+   * (`unsentSlots`).
+   */
+  setKeyMembers(vesselIds: readonly string[]): void {
+    this.keyIds = vesselIds;
   }
 
   /**
@@ -678,8 +702,8 @@ export class ServerSession {
     }
     if (m.type === 'islandKey') {
       this.classify(m);
-      // NO POSE AHEAD OF AN OUTCOME: the members whose outcome this session has not been sent are left out of the key.
-      const held = this.withheld(m.island);
+      // NO POSE AHEAD OF AN OUTCOME (where the setting is on): the members whose outcome this session has not been sent are left out of the key.
+      const held = this.cfg.withholdPoses === true ? this.unsentSlots(m.island, this.keyView!) : null;
       if (held !== null) {
         const vessels = m.vessels.filter((v) => !held.has(v.slot));
         this.budget.stats.posesWithheld += m.vessels.length - vessels.length;
@@ -694,7 +718,7 @@ export class ServerSession {
     if (m.type === 'islandDelta' && !isControlFrame(m)) {
       const ofView = view !== null && view.island === m.island && view.tick === m.keyTick ? view : null;
       // ... and out of the deltas: while the outcome waits, and for as long as the delta's key does not hold the member.
-      const held = this.withheld(m.island);
+      const held = this.cfg.withholdPoses === true ? this.unsentSlots(m.island, ofView) : null;
       // (A delta that loses members is still sent, with those it keeps, be it none: the stream of the island's
       // frames keeps its rate and its ticks while an outcome waits.)
       let cutSome = false;
@@ -730,16 +754,29 @@ export class ServerSession {
    */
   private noteOperation(m: Extract<ServerMessage, { type: 'islandOp' }>): { rank?: number; alsoNames?: string[] } {
     const body = m.body;
+    const view = this.keyView !== null && this.keyView.island === m.island ? this.keyView : null;
     if (body.op === 'outcome') {
+      // (What is remembered by slot is forgotten when its outcome has gone: here, where the host names its keys' members and nothing else looks.)
+      if (this.outcomesOffered.size >= 256) for (const member of this.outcomesOffered.keys()) if (!this.budget.outcomeWaits(member)) this.outcomesOffered.delete(member);
       this.outcomesOffered.set(`${m.island}:${m.vesselId}`, { island: m.island, slot: body.slot });
+      // (BY THE VESSEL'S ID where the host named the last key's members: a slot is the member order's at the
+      // operation's tick, and the order changes with every member that leaves.)
+      if (view !== null && view.ids !== null) {
+        if (m.vesselId === view.ownId) return { rank: 0 };
+        return { rank: (this.debris.has(m.vesselId) ? 2 : 1) * RANK_TIER + (view.distById.get(m.vesselId) ?? RANK_UNKNOWN_DISTANCE) };
+      }
       if (this.ownSlot !== null && body.slot === this.ownSlot) return { rank: 0 };
-      const view = this.keyView;
-      const distance = view !== null && view.island === m.island ? view.dist.get(body.slot) : undefined;
+      const distance = view !== null ? view.dist.get(body.slot) : undefined;
       return { rank: (this.debris.has(m.vesselId) ? 2 : 1) * RANK_TIER + (distance ?? RANK_UNKNOWN_DISTANCE) };
     }
     const seconds = body.op === 'merge' ? [body.base, body.other] : body.op === 'capture' || body.op === 'release' ? [body.a, body.b] : [];
     let alsoNames: string[] | undefined;
-    for (const [member, at] of this.outcomesOffered) if (at.island === m.island && seconds.includes(at.slot)) (alsoNames ??= []).push(member);
+    if (view !== null && view.ids !== null) {
+      for (const slot of seconds) {
+        const id = view.ids.get(slot);
+        if (id !== undefined && this.budget.outcomeWaits(`${m.island}:${id}`)) (alsoNames ??= []).push(`${m.island}:${id}`);
+      }
+    } else for (const [member, at] of this.outcomesOffered) if (at.island === m.island && seconds.includes(at.slot)) (alsoNames ??= []).push(member);
     const gone = body.op === 'remove' ? body.slot : body.op === 'merge' ? body.other : null;
     if (gone !== null) {
       for (const [member, at] of this.outcomesOffered) {
@@ -751,7 +788,24 @@ export class ServerSession {
     return alsoNames ? { alsoNames } : {};
   }
 
-  /** The slots of `island` whose member's outcome is unsent (it still waits in the budget for its turn); null when there is none. */
+  /**
+   * The slots of a frame of `island` whose member's outcome is UNSENT (it still waits in the budget for its turn);
+   * null when there is none. BY THE VESSEL'S ID where the host named the members of the frame's key
+   * (`setKeyMembers`: the truth of that key and of every delta against it; request server-persistence-8: a
+   * `destroy` that leaves nothing of its vessel takes the member out of the island, a `split` adopts pieces, and
+   * a slot remembered from the outcome's own tick is then another member's). Without the key's members, by the
+   * slot the outcome named, moved by the operations that state a slot's end (`withheld`): right until a member
+   * leaves in another way.
+   */
+  private unsentSlots(island: number, view: { ids: Map<number, string> | null } | null): Set<number> | null {
+    if (view === null || view.ids === null) return this.withheld(island);
+    if (this.budget.outcomesWaiting === 0) return null;
+    let out: Set<number> | null = null;
+    for (const [slot, id] of view.ids) if (this.budget.outcomeWaits(`${island}:${id}`)) (out ??= new Set()).add(slot);
+    return out;
+  }
+
+  /** The slots of `island` whose member's outcome is unsent, by the slot each outcome named; null when there is none. */
   private withheld(island: number): Set<number> | null {
     if (this.outcomesOffered.size === 0) return null;
     let out: Set<number> | null = null;
@@ -793,7 +847,20 @@ export class ServerSession {
         if (d2 > reach * reach) far.add(v.slot);
       }
     }
-    this.keyView = { island: key.island, tick: key.tick, far, dist, cut: new Set() };
+    // The members of THIS key by id, where the host named them for it (`setKeyMembers`: one id an entry).
+    const named = this.keyIds !== null && this.keyIds.length === key.vessels.length ? this.keyIds : null;
+    this.keyIds = null;
+    let ids: Map<number, string> | null = null;
+    const distById = new Map<string, number>();
+    if (named !== null) {
+      ids = new Map();
+      key.vessels.forEach((v, i) => {
+        ids!.set(v.slot, named[i]!);
+        const d = dist.get(v.slot);
+        if (d !== undefined) distById.set(named[i]!, d);
+      });
+    }
+    this.keyView = { island: key.island, tick: key.tick, far, dist, cut: new Set(), ids, distById, ownId: ids !== null && this.ownSlot !== null ? ids.get(this.ownSlot) ?? null : null };
   }
 
   /** Encode a message (against the session's handles) and offer it to the budget under `key`; `rank`: the turn of an outcome among the waiting ones; `alsoNames`: members an operation names beyond those its message states (`noteOperation`). */

@@ -107,6 +107,12 @@ export interface ServerSettings {
   drainMaxS: number;
   /** How often the log states the refusals that moved (failed recoveries, wrong operator tokens, refused sockets, the publisher's and the API's refusals), s (review 1, finding 13: one line a minute while a counter moves). */
   refusalLogS: number;
+  /**
+   * NO POSE OF A MEMBER WHILE ITS OUTCOME IS UNSENT TO A SESSION (the gateway's session layer; `WITHHOLD_POSES=on`).
+   * OFF BY DEFAULT UNTIL PROTOCOL 9 (the lead's decision of 2026-12-03: an outcome is a whole member today, and
+   * with poses withheld a wreck's piece is put back by 13 to 24 m when its outcome is let out).
+   */
+  withholdPoses: boolean;
   /** How often a connected pilot is sent its ships without a change of a seat, s (My Ships states the orbit; a deployment's setting, not a rule: review 1, finding 15). */
   shipsEveryS: number;
   /** How far beyond a pad's blend radius the ground is held final under a site's pads, m (the same finding: a number of the terrain's residency, stated by the deployment). */
@@ -220,6 +226,7 @@ export function settingsFromEnv(env: Env): ServerSettings {
     isolateSilenceMs: numberOf(env, 'ISOLATE_SILENCE_MS', 5000),
     drainMaxS: numberOf(env, 'DRAIN_MAX_S', 40),
     refusalLogS: numberOf(env, 'REFUSAL_LOG_S', 60),
+    withholdPoses: env.WITHHOLD_POSES === 'on',
     shipsEveryS: numberOf(env, 'SHIPS_EVERY_S', 10),
     padGroundMarginM: numberOf(env, 'PAD_GROUND_MARGIN_M', 600),
     lobbyName: env.LOBBY_NAME ?? 'Public',

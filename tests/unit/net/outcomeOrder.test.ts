@@ -19,6 +19,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { IslandOpBody, ServerMessage } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
+import type { BudgetOptions } from '@/net/session/budget';
 import { assembleFrame, decodeFrame } from '@/net/codec/framing';
 import { randomMessage } from '@/net/codec/messages';
 import { Gen } from '@/net/codec/schema';
@@ -29,6 +31,13 @@ type Delta = Extract<ServerMessage, { type: 'islandDelta' }>;
 type Op = Extract<ServerMessage, { type: 'islandOp' }>;
 
 const decodeOne = (record: Uint8Array): ServerMessage => decodeFrame(assembleFrame([record]), { source: 'server' }).messages[0] as ServerMessage;
+
+/**
+ * A gateway session WITH THE RULE ON (`ServerConfig.withholdPoses`). The rule is a setting, OFF BY DEFAULT until
+ * protocol 9's compact contact outcome (the lead's decision of 2026-12-03): every case below but the one that
+ * says "off" runs with it on, as it will run once the outcomes are small enough to leave within a few ticks.
+ */
+const withholding = (budget: BudgetOptions, onSent: (s: Sent) => void, on = true): TestGateway => new TestGateway(budget, onSent, DEFAULT_UNIVERSE_RULES, on);
 
 function sampleOf<T>(make: (g: Gen) => T | undefined): T {
   for (let seed = 1; seed < 500; seed++) {
@@ -71,7 +80,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
   it('THE TRACED SHAPE: thirty outcomes of one tick, a key of the next, a budget that passes three: the key names no member whose outcome is unsent; the own craft\'s outcome is the first out, then the nearest', () => {
     const sent: Sent[] = [];
     // No burst and no structure reserve: the outcomes have their floor share of the sustained rate and nothing else.
-    const gw = new TestGateway({ bytesPerSecond: 6000, burstSeconds: 0 }, (s) => sent.push(s));
+    const gw = withholding({ bytesPerSecond: 6000, burstSeconds: 0 }, (s) => sent.push(s));
     gw.session.setOwnSlot(0);
     gw.at(1000);
     gw.push(key(120));
@@ -138,7 +147,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     // A quarter of the default budget and no burst, three members whose deltas take what the bucket has: the
     // outcome of slot 2 finds it empty and waits for bytes.
     const N = 3;
-    const gw = new TestGateway({ bytesPerSecond: 1500, burstSeconds: 0 }, (s) => sent.push(s));
+    const gw = withholding({ bytesPerSecond: 1500, burstSeconds: 0 }, (s) => sent.push(s));
     gw.session.setOwnSlot(0);
     gw.at(1000);
     gw.push(key(120, N));
@@ -183,7 +192,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
 
   it('DEBRIS LAST, whatever its distance; a newer outcome of a member takes the waiting one\'s place with its age and the rank stated now', () => {
     const sent: Sent[] = [];
-    const gw = new TestGateway({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
+    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
     gw.session.setOwnSlot(0);
     gw.at(1000);
     gw.push(key(120, 6));
@@ -203,7 +212,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
   it('THE STRUCTURE RESERVE PAYS A BREAK-UP\'S OUTCOMES AT ONCE: thirty of them leave in the flush they were offered in, the bucket is not touched, and the key after them names every member', () => {
     const sent: Sent[] = [];
     // The default limits: 6 kB/s sustained, 24 kB/s for 60 s in 600, 5 % of that burst reserved for structure (54,000 bytes).
-    const gw = new TestGateway({}, (s) => sent.push(s));
+    const gw = withholding({}, (s) => sent.push(s));
     gw.session.setOwnSlot(0);
     gw.at(1000);
     gw.push(key(120));
@@ -252,7 +261,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     const lines: string[] = [];
     for (const state of ['the structure reserve there', 'the structure reserve spent by a break-up a minute before'] as const) {
       const sent: Sent[] = [];
-      const gw = new TestGateway({}, (s) => sent.push(s));
+      const gw = withholding({}, (s) => sent.push(s));
       gw.session.setOwnSlot(WATCHER);
       gw.session.setDebris(Array.from({ length: MEMBERS - 1 }, (_, i) => idOf(i + 1)));
       let keyTick = 0;
@@ -303,9 +312,84 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     fs.writeFileSync(path.join(dir, 'breakup-watcher.txt'), `${lines.join('\n')}\n`);
   });
 
+  it('THE RULE IS A SETTING, OFF BY DEFAULT UNTIL PROTOCOL 9: with it off a key and its deltas name every member while outcomes wait, and the outcomes still leave by rank, the own craft first', () => {
+    const sent: Sent[] = [];
+    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s), false);
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.session.setKeyMembers([0, 1, 2, 3].map(idOf));
+    gw.push(key(120, 4));
+    for (let t = 1500; t <= 4000; t += 500) gw.at(t);
+    sent.length = 0;
+    for (const k of [1, 2, 3, 0]) gw.push(outcome(k, 480, 700));
+    gw.session.setKeyMembers([0, 1, 2, 3].map(idOf));
+    gw.push(key(484, 4));
+    expect(gw.session.budget.outcomesWaiting).toBeGreaterThan(0);
+    for (let t = 4033; t <= 20_000; t += 33) {
+      gw.at(t);
+      if (t < 5000) gw.push(delta(484 + Math.round((t - 4000) * 0.12), 484, 4));
+    }
+    const all = names(sent);
+    expect(slotsOf(all.find((n) => n.startsWith('key@484'))!)).toEqual([0, 1, 2, 3]);
+    const deltas = all.filter((n) => n.startsWith('delta@'));
+    expect(deltas.length).toBeGreaterThan(0);
+    for (const d of deltas) expect(slotsOf(d)).toEqual([0, 1, 2, 3]);
+    expect(gw.session.budget.stats.posesWithheld).toBe(0);
+    // The order of the outcomes holds either way: the own craft, then the nearest (slot 3 at 270 m, 2, 1).
+    expect(all.filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8)))).toEqual([0, 3, 2, 1]);
+  });
+
+  it('BY THE MEMBER\'S ID, NOT BY A SLOT THAT WENT STALE (request server-persistence-8): a member leaves the island by a `destroy` that leaves nothing of it, and the next key, whose members the host names, leaves out exactly the members whose outcomes are unsent, at the slots they have NOW; its deltas likewise; the own craft\'s outcome is first by its id', () => {
+    const sent: Sent[] = [];
+    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
+    const ids = (slots: number[]): string[] => slots.map(idOf);
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.session.setKeyMembers(ids([0, 1, 2, 3, 4]));
+    gw.push(key(120, 5));
+    for (let t = 1500; t <= 4000; t += 500) gw.at(t);
+    sent.length = 0;
+    // The pieces at slots 3 and 4 and the pilot's own craft journal an outcome each (the budget cannot pay them at
+    // once); the piece at slot 1 is destroyed whole: it leaves the island, and every member behind it moves up.
+    gw.push(outcome(3, 480, 700));
+    gw.push(outcome(4, 480, 700));
+    gw.push(outcome(0, 480, 700));
+    gw.push(op(idOf(1), 484, { op: 'destroy', slot: 1, parts: [0], cause: 'collision' }));
+    // THE HOST'S NEXT KEY: four members, the craft at slot 0, the pieces 2, 3 and 4 at slots 1, 2 and 3.
+    gw.session.setKeyMembers(ids([0, 2, 3, 4]));
+    gw.push(key(488, 4));
+    const first = names(sent);
+    // The own craft's outcome was the first out (by its id), and the key that follows it holds the craft and the
+    // piece that has no outcome waiting (slots 0 and 1): NOT the pieces 3 and 4, which are at slots 2 and 3 now
+    // (by the slots their outcomes named, 3 and 4, the key would have stated piece 3 at slot 2).
+    expect(first[0]).toBe('outcome:0');
+    expect(first).toContain('op:destroy');
+    for (let t = 4033; t <= 4400; t += 33) {
+      gw.at(t);
+      gw.push(delta(488 + Math.round((t - 4000) * 0.12), 488, 4));
+    }
+    const early = names(sent);
+    const keyOut = early.find((n) => n.startsWith('key@488'))!;
+    expect(slotsOf(keyOut)).toEqual([0, 1]);
+    const gone = new Set<number>();
+    for (const n of early) {
+      if (n.startsWith('outcome:')) gone.add(Number(n.slice(8)));
+      // A delta against that key names the craft and piece 2 only, whatever has gone meanwhile.
+      if (n.startsWith('delta@')) for (const slot of slotsOf(n)) expect([0, 1]).toContain(slot);
+    }
+    // The outcomes of pieces 3 and 4 leave in time, and the next key names all four at their slots.
+    for (let t = 4433; t <= 20_000; t += 33) gw.at(t);
+    expect(names(sent).filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8))).sort()).toEqual([0, 3, 4]);
+    sent.length = 0;
+    gw.session.setKeyMembers(ids([0, 2, 3, 4]));
+    gw.push(key(2400, 4));
+    gw.at(20_100);
+    expect(slotsOf(names(sent).find((n) => n.startsWith('key@2400'))!)).toEqual([0, 1, 2, 3]);
+  });
+
   it('A CAPTURE, A RELEASE AND A MERGE ARE STRUCTURAL OPERATIONS (docking inside one island, contact-docking 505f6c08): never dropped, in the order offered, ahead of every frame offered after them; and the waiting outcome of BOTH members one names leaves before it, the second\'s too, which the message names by its slot alone', () => {
     const sent: Sent[] = [];
-    const gw = new TestGateway({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
+    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
     gw.session.setOwnSlot(0);
     gw.at(1000);
     gw.push(key(120, 4));
@@ -338,7 +422,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
 
   it('an operation that names a member still pins its waiting outcome before itself, and a pose offered after it leaves after both', () => {
     const sent: Sent[] = [];
-    const gw = new TestGateway({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
+    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
     gw.session.setOwnSlot(0);
     gw.at(1000);
     gw.push(key(120, 3));

@@ -87,10 +87,11 @@ describe('the operator switch off: combined shape, host stack', () => {
       const live = (await (await fetch(`${endpoints().pub[0]}/live.json`)).json()) as { lobbies: { status: string }[] };
       expect(live.lobbies[0]!.status).toBe('queued');
       expect(((await ops()) as unknown as { admission: { refusedFull: number } }).admission.refusedFull).toBeGreaterThanOrEqual(1);
-      // A PLACE FREES, AND IT IS THE HEAD'S: a fourth account that asks at that moment is refused under the cap
-      // (one place is free and held for the third), the third is in at its next ask, and the fourth is the head then.
+      // A PLACE FREES, AND IT IS THE HEAD'S: a fourth account that asks then is refused (the free place is held for
+      // the third, or the third has taken it already), the third is in at its next ask, and the fourth is the head
+      // then. (That a newcomer is refused UNDER the cap while somebody waits is the unit suite's case: here the
+      // third's next ask and the fourth's first race.)
       clients[0]!.stop();
-      await until('the place free', async () => ((await (await fetch(`${endpoints().pub[0]}/status.json`)).json()) as StatusDocument).online === 1, 10_000, 100);
       const fourth = await WireClient.create(`cap3x${tag}`, health.buildId, hashLibrary(defs));
       clients.push(fourth);
       fourth.connect();
@@ -101,7 +102,6 @@ describe('the operator switch off: combined shape, host stack', () => {
       await until('the fourth told that it is the head', () => fourth.session.admissionQueue?.position === 1 && fourth.refusal !== null, 12_000, 50);
       const queue = ((await ops()) as unknown as { admission: { queue: { waiting: number; admittedFromQueue: number; heldForTheQueue: number; refused: number } } }).admission.queue;
       expect(queue.admittedFromQueue).toBe(1);
-      expect(queue.heldForTheQueue).toBeGreaterThanOrEqual(1);
       expect(queue.waiting).toBe(1);
 
       // SOCKETS WITHOUT A WELCOME ARE BOUNDED (review 1, finding 10: 2,000 idle sockets were all accepted): three

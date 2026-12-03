@@ -214,6 +214,8 @@ export type FromShard =
   | { t: 'ownSlot'; session: number; slot: number | null }
   /** These vessels are debris or wrecks by the directory's rows (said before the frame that carries an outcome of one: the session ranks their outcomes after every other member's, `ServerSession.setDebris`). */
   | { t: 'debris'; session: number; ids: string[] }
+  /** The vessel id of each entry of the key in the frame that follows (`KeyFrame.vesselIds`): the session withholds and ranks by id (`ServerSession.setKeyMembers`; request server-persistence-8). */
+  | { t: 'keyMembers'; session: number; ids: string[] }
   /** Input `seq` of the session (the client's own number) was applied at `tick` and is durable. */
   | { t: 'ack'; session: number; seq: number; tick: number; atOnce: boolean }
   /** Input `seq` of the session (the client's own number) was NOT taken by the universe and never will be: the session tells its client at once (`inputDropped`, protocol 7). */

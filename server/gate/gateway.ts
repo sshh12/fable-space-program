@@ -37,6 +37,8 @@ export interface GatewayOptions {
   admissionCap?: () => number | null;
   /** The admission queue (`./admission.ts`): who waits for a place, and what a refused account is told of its own. */
   admission?: AdmissionQueue;
+  /** NO POSE OF A MEMBER WHILE ITS OUTCOME IS UNSENT (`ServerConfig.withholdPoses` of the session layer): a deployment's setting, off unless true (off until protocol 9, by the lead's decision). */
+  withholdPoses?: boolean;
   /** SOCKETS WITHOUT A WELCOME (review 1, finding 10): how many may stand at once in all and from one address (absent: unbounded, a test's gateway). */
   socketsBeforeWelcome?: { total: number; perAddress: number };
   /** The thread's time in the gateway, by direction (`../meter.ts`): `gate.up` a client's frame through its session, `gate.forward` the frames for the shard, `gate.down.decode` and `gate.down.push` a shard's frame read and pushed through a session's budget to its socket. */
@@ -229,7 +231,7 @@ export class Gateway implements ServerHost {
       upMs: opts.upMs,
       wallMs: () => Date.now(),
       host: this,
-      config: { build: opts.build, defsHash: opts.defsHash, serverId: opts.serverId, rules: opts.rules, nonce: () => new Uint8Array(randomBytes(16)), standby },
+      config: { build: opts.build, defsHash: opts.defsHash, serverId: opts.serverId, rules: opts.rules, nonce: () => new Uint8Array(randomBytes(16)), standby, withholdPoses: opts.withholdPoses === true },
     });
     this.conns.set(driver, { driver, address, n: null, accountId: null, callsign: '', token: '', pending: null, waiting: true, open: false, over: false, forward: [] });
     stats.beforeWelcome++;
@@ -473,7 +475,7 @@ export class Gateway implements ServerHost {
       this.opts.timed?.('gate.down.push', performance.now() - t1);
       return;
     }
-    if (m.t !== 'opened' && m.t !== 'clock' && m.t !== 'ownSlot' && m.t !== 'debris' && m.t !== 'ack' && m.t !== 'drop' && m.t !== 'seat' && m.t !== 'cmd') return;
+    if (m.t !== 'opened' && m.t !== 'clock' && m.t !== 'ownSlot' && m.t !== 'debris' && m.t !== 'keyMembers' && m.t !== 'ack' && m.t !== 'drop' && m.t !== 'seat' && m.t !== 'cmd') return;
     const conn = this.bySession.get(m.session);
     if (m.t === 'ack') {
       this.closedInputs.acks++;
@@ -505,6 +507,9 @@ export class Gateway implements ServerHost {
         return;
       case 'debris':
         d.enter((s) => s.setDebris(m.ids));
+        return;
+      case 'keyMembers':
+        d.enter((s) => s.setKeyMembers(m.ids));
         return;
       case 'ack':
         d.enter((s) => {
