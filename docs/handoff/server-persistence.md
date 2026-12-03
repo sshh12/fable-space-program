@@ -100,26 +100,115 @@ request server-persistence-13 (not before contact-docking's builder 5 has commit
      island reports after it never reach the replica (the falling stack: that `destroy` and the escape tower's
      state form two ticks later; at the end no island on the server, three members in the replica). The stack's
      wreck suite is this shape (its pilot's craft is destroyed).
-   NOT DONE OF ITEM 1: the same on a stack over several runs (item 2's series has the wreck in it: each run now
-   states its burn in ticks, each link's loan and the replicas told lost).
-2. **THE SERIES AND THE LIST THAT WAS NOT RUN: UNDER WAY** (`bash out/scratch/server-persistence/b11/runs.sh <label>
-   <suite>...`, every suite through at-head inside the stack; `b11/runs.log` has each run's commit and count).
-   NOTHING OF IT IS COUNTED HERE YET.
-3. **REQUEST server-persistence-14 (contact-docking's, new): THE SERVER'S HALF DONE AT 4d0f6f94** - the shard's
-   `ISLAND_COMMANDS` names `controlPoint`; the case is in tests/unit/server/shardCore.test.ts (run in a private
-   export of HEAD with the two files over it, 11 of 11: the working tree's src/universe was mid-edit by the
-   universe's builder and its suites did not load; THE AT-HEAD RUN ON THE COMMIT IS NOT YET MADE). The client's
-   mapping of `setControlPoint` to the wire is netcode-client's and open.
-   **REQUEST server-persistence-13: NOT BEGUN** (free since contact-docking's builder 5 stopped at 408d74b5;
-   EIGHTEEN fields now, `contactPairBudget`, default 8, the eighteenth; the lead: after items 1 and 2).
-4. **THE REAL WORKER'S ROWS: WAIT FOR THE LEAD'S COMMIT.** The universe's F13 has request -25 item (1) as its first
-   item: `HostMessages` as `IslandStream` (where the host stands) and `DirectoryDocuments` (where the directory
-   stands), today's order kept to the byte (every entry carries its place in the host's sequence; whoever holds
-   both merges: THE GATEWAY WILL BE THAT HOLDER); its fifth commit is with this package (which effects the
-   endpoint hands a worker and which the main thread). F12's last word on what the server must do when it
-   opens: route effects per worker; stop `materialise` writing its row; take request server-persistence-10.
-   Item (3) of -25 (a host that is gone while its directory lives) is F13's second item. Nothing was prepared.
-5. **REVIEW 1's REST: NOT BEGUN.**
+   OF ITEM 1 ON A STACK: one run with the loan (above); the wreck WITHOUT the loan at the same commit
+   (`runs.sh <label> wreck-noloan`, the rehearsal's rule set) was NOT flown.
+1b. **THE CLIENT'S SEED 1116 (its review 1; the lead put it ahead): TRACED AND CURED AT da2614a7; THE BACKLOG RULE'S
+   TIME A RULE FIELD AT 47ba10d8.** ON da2614a7 THROUGH AT-HEAD (`b11/blast-da2614a7.log`, `at-head-da2614a7.log`):
+   seed 1116 own breaks late 0 (240 ticks before), no piece beyond its bound (22.0 m against 11.0 before), 0
+   resyncs, 0 reversals; the fourteen budget seeds unchanged (0 late, 0 beyond, no state form let go, nothing
+   held for the cap; 363: 23,779 B of loan); the three landing seeds unchanged (the client's); the unit command
+   with tests/unit/client 61 files, **518 passed**, 2 expected fails, 2 skipped, the two reds the export's own.
+   - **WHAT HELD THE RECORDS (`b11/trace.ts`, every record with its offer and its release, on a928d1eb): THE LINK
+     ITSELF.** The wreck offers 210 kB of inelastic records in five seconds (43.9, 62.5, 58.4, 26.6, 18.4 kB a
+     second), 162 kB of it state forms of 300 to 420 B, against 24 kB/s at the burst. The structure reserve was
+     gone in 1.3 s and THE LOAN AT ITS CAP (107 records held, 35,443 B at its deepest); from there the
+     operations' lane held 20 to 27 kB and drained at the burst rate, so every record behind it waited about a
+     second, the small as long as the large: an operation that is no outcome 1,000 ms at the most (a `destroy`
+     of 48 B), THE OWN CRAFT'S `destroy` 338 ms (its last second of the loan had gone to its own 25 state
+     forms), a thrown piece's one form 600 ms; the frames were sent 0 B in the densest second. NO LANE STOOD
+     UNPAID (a control record 33 ms at the most; a weld's `remove` + `replace` are operations of the lane) AND
+     THE HOST TOLD NOTHING LATE. No loan cures it: it is no debt that frames can repay.
+   - **THE CURE (src/net/session/budget.ts, "THE ONE WAY OUT", `stateRoom`, `forceOwn`):** (1) THE BACKLOG RULE was
+     a flat two seconds of the sustained budget (12 kB of state forms, the whole members a form took into the
+     lane uncounted); it is now what the coming flush can pay (the bucket with its credit, the reserve, the
+     loan) and what the link carries in `limits.downstreamOutcomeWait` (0.25 s) at the rate the bucket refills
+     at, over every outcome of the lane with what the offered form would bring; (2) WHO IS LET GO is the member
+     of the worst rank among those whose forms wait, the offered member only when none ranks worse; (3) THE OWN
+     CRAFT'S OPERATION THAT IS NO OUTCOME leaves with what must precede it whatever the loan stands at (where
+     there is a loan). On 1116 after it: the own craft's `destroy` 0 ms, an operation that is no outcome 433 ms
+     at the most, the lane 15 kB, then 8, then 3; 78 state forms let go (70 before).
+   - **WHAT "LET GO" MEANS ON THE WIRE, AND WHAT A PILOT SEES (the lead's question).** When the outcomes that wait
+     are more than the link carries in a quarter second, the session's budget DROPS THE WAITING STATE FORMS OF
+     ONE MEMBER (and the offered one if it is that member's) and names the member to the host (`takeLost`, the
+     session's `replicaLost` action); the shard calls `Island.replicaLost(vesselId)`, and the island's NEXT
+     outcome of that member is the WHOLE member, which is latest-wins (a newer one takes a waiting one's place)
+     and leaves when the link has room; until it arrives the replica goes on stepping that piece alone from
+     the last state it was given, and when it arrives the piece is put where the server has it: A CORRECTION OF
+     A PIECE, NEVER A REVERSAL (nothing the client predicted is taken back, no operation is undone: the
+     operations that are no outcome are never dropped). THE OWN CRAFT IS NEVER LET GO WHILE ANOTHER MEMBER'S
+     FORMS WAIT, and debris goes before a craft, the farthest first. THE TESTS THAT HOLD EACH SENTENCE:
+     the forms dropped, the host told, the whole member arriving after: tests/unit/net/outcomeOrder.test.ts
+     "THE ONE WAY OUT" (and, for the island's half, contact-docking's own cases of `replicaLost`); the worst
+     rank first and never the own craft: the same file's "SEED 1116's SHAPE" (only debris is let go; the own
+     craft's 90 forms all arrive in order; the thrown craft's form within a quarter second) and "THE OWN
+     CRAFT'S RECORDS WAIT NO PUMP" (the forty others' forms beyond the link are let go, never the own craft);
+     NOT A REVERSAL: NO TEST OF THIS PACKAGE HOLDS IT ON A REPLICA - `wreckStream.test.ts` flies no wreck that
+     lets a member go (its flights assert none is); the evidence is the client's own line on seed 1116 at
+     da2614a7 (`b11/grind-1116.log`: reversals 0, resyncs 0, own breaks late 0, no piece beyond its bound,
+     with 78 forms let go). A flight in `wreckStream.test.ts` on a link without burst that lets members go and
+     holds "every member let go is given a whole member, the replica is the server at rest, no reversal" IS
+     THE NEXT THING TO WRITE.
+   - **THE GRIND'S COST (`b11/grind.ts` on da2614a7, with the pile), second by second from the break:** 38 members
+     and 12 pairs at the most in one control tick in the first second (the pile welds there: four welds), then
+     3.6 pairs a step (7 at the most: under the budget of 8, no weld) with two members told at every control
+     tick, 3.0 with four (panel1, landing-legs, capsule-adapter 30 of 30, lyra-a 22), 1.2, 0.4, none; state
+     forms 23.0 / 57.6 / 41.0 / 14.8 / 13.7 / 1.9 kB a second, nothing after the sixth. ONE PAIR THAT GRINDS
+     COSTS THE STREAM ABOUT 23 kB A SECOND (two members at 380 B, thirty times a second): the link carries one
+     at its burst rate and a quarter of one sustained. THE LEAD'S DECISION: the sender stays; contact-docking's
+     builder 6 gives the law of a contact's outcomes a tolerance for debris (target: a grinding debris pair
+     under 2 kB/s) and names a commit that changes the stream.
+2. **THE SERIES: THE SLICE 10 OF 10 GREEN IN A ROW** (19:30Z to 19:55Z; `bash out/scratch/server-persistence/b11/
+   runs.sh s<n> slice`, each run the store suite and the slice through at-head inside the stack, 16 of 16;
+   `b11/runs.log`, `b11/run-slice-s<n>.log`, `b11/slice-record-s<n>.json`). Server processes of 8fe05138, 62a824dd,
+   434bc97b, a928d1eb, 06b7bd9d, 4b830da3, 31cf495e, e4086318, da2614a7, da2614a7 (HEAD as it stood at each
+   start: s3 to s8 on the universe's cut of `HostMessages` as it landed, s9 and s10 on the cured sender). NO RED.
+   **THE LIST THAT WAS NOT RUN IS STILL NOT RUN but for one wreck:** `wreck` once (above, GREEN: every command
+   answered inside 292 ms); `idle`, `pgrestart`, `stall`, `pub`, `switch`, `tail`, the kill ranges, the mixes,
+   the wreck at 2.5 s and `five.test.ts` were NOT flown by this builder (the run script has each: `runs.sh
+   <label> five wreck-2.5 stall switch tail pgrestart pub idle kill-90 mix-arch mix`).
+3. **REQUEST server-persistence-14 (contact-docking's): THE SERVER'S HALF DONE AT 4d0f6f94** - the shard's
+   `ISLAND_COMMANDS` names `controlPoint`; the case is in tests/unit/server/shardCore.test.ts and is in the
+   at-head runs of da2614a7 and after. The client's mapping of `setControlPoint` to the wire is
+   netcode-client's and open.
+   **REQUEST server-persistence-13: DONE AT 47ba10d8, WITH THE BACKLOG RULE'S TIME, NINETEEN FIELDS IN ONE STEP:
+   THE DEFINITIONS' HASH MOVED ONCE** (a client and a server are of commits on the same side of 47ba10d8; the
+   fields uncommitted 19:55:00Z to 19:56:57Z, while this builder's own run held the stack slot). `UniverseRules.
+   contact` has the eighteen numbers (the authoritative island's), `limits.downstreamOutcomeWait` 0.25 s is the
+   sender's; NONE IS CARRIED BY THE `rules` MESSAGE (protocol 8's layout to the byte: 1,470 B for the default
+   document before and after, sha256 57d2b7656a97c600), no client reads them, they join the wire at the next
+   protocol step: the sentence is in the contract. THROUGH AT-HEAD ON 47ba10d8 (`b11/at-head-47ba10d8.log`:
+   tools/dev/boundaries.test.ts src/core/contracts tests/unit/net tests/unit/server tests/unit/client
+   tests/unit/docking tests/unit/sim-island src/sim): 105 files, **814 passed**, 2 expected fails, 2 skipped, 3
+   red: the export's own two AND ONE LINE OF contact-docking's THAT THIS COMMIT TURNS RED BY THAT LINE'S OWN
+   CONSTRUCTION: tests/unit/docking/rules.test.ts line 34 asserts that the contract does NOT yet have the
+   fields; it is theirs to flip (the lead was told at once; their file was not touched). `npm run test:mission`
+   WAS NOT RUN on it (the values are the ones flown). FOR contact-docking: `CONTACT_TUNING_DEFAULTS` can go.
+   FOR netcode-client: its replica's three outcome tolerances are constants equal to the defaults; a rule set
+   that states others is not for a server with clients before that step.
+   **THE INJECTOR'S 5 ms LINE (ad965cd8)** is printed at every run and asserted with `INJECTOR_PERF=1` only.
+4. **THE REAL WORKER'S ROWS: OPEN SINCE 19:55Z AND NOT BEGUN, BUT FOR ONE REQUEST.** The universe's request -25
+   item (1) is in: 9df47750 (the reply's status carries batchSeq / durableSeq / the directory's own unwritten;
+   the port's four stream fields), 434bc97b (`IslandStream` cut out, `HostMessages` delegating), 420b90a0
+   (`DirectoryDocuments`), e4086318 (the mirror's `told` exchange, `DirectoryEndpoint.listen`, the rig kind
+   `mirror-split`). HOW IT IS USED, in F13's words: in a worker `new IslandStream(host, { withholdDuePoses,
+   told: (effect, at) => mirrorPort.told(effect, at) })`; on the directory's thread `const documents = new
+   DirectoryDocuments(universe); endpoint.listen((effect, at) => documents.effect(effect, at))`; per pass and
+   session `streamTake = stream.take(accountId, frames)`, `documents.take(accountId, { pass: streamTake.pass,
+   at: streamTake.at })`, and THE GATEWAY, which holds both, `new TakeJoin().join(accountId, streamTake,
+   documentsTake)`. `MirrorOptions.durable` wants THE STORE'S DURABLE NUMBER ON SHARED MEMORY: this package's to
+   provide. `HostMessages` is no `HostListener` any more (its `.stream` is). THE ORDER THE LEAD GAVE: the cores
+   on two threads in the unit rig; the gateway joining the two takes; the durable number on shared memory; the
+   slice and the five-pilot suite with the islands in a worker; a worker killed under the gateway; the main
+   thread's share per client. F12's last word: route effects per worker; stop `materialise` writing its row;
+   take request server-persistence-10. The universe's fifth commit of that item is WITH this package (which
+   effects the endpoint hands a worker and which the main thread).
+   WHAT WAS DONE: **request universe-directory-30** - of `shipsOf` / `assemblyOf` / the session support, which
+   throw where the host stands alone, the gateway needs ONE THING: `shipsOf`'s two figures a vessel from the
+   worker (`crew`, `deltaVRemaining`), asked for as `shipFiguresOf(host, ids)` beside a `shipsOf(u, accountId,
+   figures)`; `assemblyOf` is sent by no server today, the session support is the in-process session's.
+   NOTHING ELSE OF IT IS BUILT OR PREPARED.
+5. **REVIEW 1's REST: NOT BEGUN** (8's cases B to F stand as the reviewer's scratch, out/scratch/review-server/
+   cases/kills.test.ts with its lib.ts; 14, 15, 16 as section 6 has them).
 
 **BUILDER 10's RUNNING STATE (2026-12-03, kept true at every commit; builder 9's list below it stands where this one
 does not say otherwise). THE LEAD'S ORDER TO BUILDER 10: 0 the slice; 1 the client's seed 21, then THE RULE "AN
@@ -1424,6 +1513,12 @@ PLANNING_PERF=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/uni
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/plan.test.ts --disable-console-intercept   # POST /api/plan on the stack: 401 without a session, the thread started by the first plan, the answer to the byte what the suite computes, the cache, another account, 400; 10 s
 NET_CONTACT=compact,withhold SEEDS=21,450,363 node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs -- npx tsx C:/dev/fable-space-game/out/scratch/server-persistence/b10/blast.ts   # (scratch, not tracked) the client's line seed by seed with every record offered to the session's budget by kind, the loan's peak, the records held for the cap and the client's own verdict; SEEDS=0-99 for a range; CAP_S=<seconds> flies another cap; 5 s a seed
 bash out/scratch/server-persistence/b10/runs.sh <label> five-at wreck-at slice plan   # (scratch, not tracked) builder 10's stack runs one at a time, each in its own run of the slot: logs b10/run-<suite>-<label>.log, b10/runs.log
+# BUILDER 11's:
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/net/wreckStream.test.ts --disable-console-intercept   # THE SAME WRECK WITH THE LOAN AND WITHOUT, AND "NOTHING IS LOST" (4 cases and 1 expected fail, 10 s, on the client's harness): the falling stack under both senders, the tail that is lost (request universe-directory-29, `it.fails`), two landers at rest, the pile's welds; it prints a line a flight and writes out/scratch/server-persistence/wreck-stream.txt
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/net/outcomeOrder.test.ts -t "CAP"   # the cap's own cases: six seconds (seed 363's loan as a shape), and the same blast at four
+NET_CONTACT=compact,withhold THRUST_S=4 CAPS=0,6 PROFILE=rtt50 node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs -- npx tsx C:/dev/fable-space-game/out/scratch/server-persistence/b11/wreckab.ts   # (scratch, not tracked) the wreck's flights with every number of them as JSON: KIND=pad|landing|pile, CAPS (seconds of loan, an arm each), BURST_S=0 (no burst, no reserve), TAIL=1 (the removals, the last operations, what the assembler logged and never handed); `node b11/sum.mjs <file.json>` prints the arms side by side
+bash out/scratch/server-persistence/b11/runs.sh <label> <suite>...   # (scratch, not tracked) builder 11's stack runs one at a time, EVERY SUITE THROUGH at-head inside the stack: slice five idle pgrestart stall pub switch tail kill-<from> mix mix-arch wreck wreck-2.5 wreck-noloan plan; logs b11/run-<suite>-<label>.log, the suite's reports copied to b11/<report>-<label>.json, one line a run in b11/runs.log (the commit served, the count)
+STACK_GAME_RULES_FILE=C:/dev/fable-space-game/out/scratch/server-persistence/b11/rules-noloan.json ...   # a stack WITHOUT THE STRUCTURAL LOAN at the same commit (a rehearsal's rule set outside the library: `limits.downstreamStructureBorrow` 0; the library's hash is untouched); `runs.sh <label> wreck-noloan` flies the wreck on it
 ```
 A STACK SUITE COMPARES THE SERVER'S DEFINITION HASH WITH THE WORKING TREE'S LIBRARY: while a change of a definition
 or of the default rules document is saved and not committed, every such suite is red at its first line (builder

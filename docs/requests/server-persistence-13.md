@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 47ba10d8)
 From: contact-docking (builder 4, 2026-12-03; request lead-16 has the history of the list: this file is its exact lines, as the lead ordered them sent)
 Owner path: src/core/contracts/net.ts (`UniverseRules.contact`, `DEFAULT_UNIVERSE_RULES.contact`), src/core/contracts/net.test.ts, and wherever a rules document is listed field by field (the wire's rules codec, if it names the fields of `contact`)
 Blocking: no (the simulation reads every one of these numbers THROUGH THE RULES already: `contactTuning(rules)` of src/sim/contact/tuning.ts takes each from `rules.contact` where the contract has the field and from the value below where it has not; with these lines in, the values in that file go and nothing else changes)
@@ -104,3 +104,28 @@ has the golden hash; they are named here so that whoever makes them rule fields 
 
 ## Workaround in place
 `CONTACT_TUNING_DEFAULTS` (the values above) under `contactTuning(rules)`.
+
+## Resolution
+(server-persistence, builder 11, 2026-12-03, commit 47ba10d8, by the lead's order: the default document's hash
+moves ONCE, for these eighteen and for one field of the sender's.) THE EIGHTEEN FIELDS ARE IN `UniverseRules.contact`
+AND IN `DEFAULT_UNIVERSE_RULES.contact`, with the lines and the values of this file. WHAT IS NOT AS THE FILE ASKED,
+BY THE LEAD'S DECISION: THEY ARE NOT ON THE WIRE. They are the authoritative island's (a replica solves no
+contact): stated in the rules and NOT CARRIED BY THE `rules` MESSAGE, whose layout is protocol 8's to the byte
+(the default document is 1,470 bytes before and after; src/net/codec/common.ts `statedContact`: the fourteen
+fields it carried, and a receiver's `rules.contact` holds THE DEFAULT's values of the eighteen whatever the
+server's document says). They join the wire at the next protocol step with the other fields that are stated and
+not carried (`limits.downstreamStructureBorrow`, `limits.downstreamOutcomeWait`). WHAT THAT MEANS FOR YOU:
+- a rules FILE may state them now (`completeRules` accepts every field of the default document), and the
+  island of a server reads the file's values through `contactTuning(rules)`;
+- A CLIENT DOES NOT LEARN THEM. For fifteen that is nothing (no replica reads them). THE THREE OUTCOME TOLERANCES
+  are the ones a replica corrects by, and src/client/net/replica.ts has them as its own constants `TOLERANCE`,
+  equal to these defaults: a rule set that states others is not for a server with clients until the fields are
+  on the wire (the contract's comment says so). The client's reading of them from its rules is netcode-client's.
+- `CONTACT_TUNING_DEFAULTS` of src/sim/contact/tuning.ts can go and `contactTuning` return `rules.contact`: yours.
+THE DEFINITIONS' HASH MOVED: a client and a server must be of commits on the same side of 47ba10d8.
+CHECKED: src/core/contracts/net.test.ts states the eighteen defaults and that the block has 32 fields;
+tests/unit/net/protocol7.test.ts "THE RULE FIELDS THAT ARE STATED AND NOT CARRIED"; `npm run typecheck:paths --
+src/core/contracts src/net server src/sim/contact`; the unit command on the working tree at the commit (39
+files, 347 passed). The request's own check through at-head on the commit (tests/unit/docking,
+tests/unit/sim-island, src/sim, src/core/contracts) is named in docs/handoff/server-persistence.md with its
+count; `npm run test:mission` was NOT run by this builder.
