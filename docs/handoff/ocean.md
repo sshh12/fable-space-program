@@ -1527,7 +1527,7 @@ So `shoreline` can be recorded as exact. What can still differ from load to load
 0.093 (sun 35), 0.163 / 0.048 (sun 12); clear sky 0.317 / 0.069; dawn at 8 degrees EV 12.13, sky 0.91. ON THE
 FINAL FORM (c7d90fa4) batch 3 measured the gate's pictures, the twenty loads, the profile and the budget rows, and
 of the functional numbers only the meter of `ocean-climb-2m` (EV 12.12 on every load of the proof). The
-functional numbers on the final form are batch `ocean-batch4`'s step `final2`, below.
+functional numbers on the final form are batch A's step `final2` (the running state below).
 
 **Perf on c7d90fa4, and the cause** (batch of 22:21): the lab's near pass 0.994 ms (splashdown) and 1.266 ms
 (coast) as shipped; without the mirror's cloud terms (`setCloudMirror(false)`) 0.671 and 0.891: THEIR PRESENCE
@@ -1537,9 +1537,23 @@ nothing). The budget table (`BUDGET_COMPARE=1`): `pad lift-off` holds (ocean 0.2
 3 % line). Cause: `waterSkyRadiance` is inlined at every place the forward pass calls it (the ambient term, each
 of the seven taps of a hull's image, the debug view) and the cloud lookup went with it. Commit 49b7a5b9: the pass
 works the two factors out once per pixel (`waterCloudOf`) and hands them in (`waterCloudIn`), as the pass handed
-its cloud light in before this round. Same formulas on the same inputs. Its check (the gate's pictures against
-those of c7d90fa4 kept in `out/scratch/ocean/gate-c7d90fa4/`, the profile, the budget row) is batch `ocean-batch4`,
-log `out/scratch/ocean/batch4.log`.
+its cloud light in before this round. Same formulas on the same inputs. Its check: see the running state below.
+
+**RUNNING STATE (2026-12-03 01:15Z; written before a batch starts, as the lead asked after the machine's bugcheck
+of 2026-12-02 16:47 local).** `ocean-batch4` waited 127 minutes behind session-switch-2's batch (in the slot from
+22:49Z) and died in the queue with the machine; nothing of it ran. Nothing of the ocean's is uncommitted.
+- DOES 49b7a5b9 DRAW c7d90fa4's PICTURES? The lead's records batch decides it (the gate on HEAD against
+  `out/scratch/ocean/gate-c7d90fa4/`: of the 32 files there only the twenty of 17.8's table are that gate's, the
+  other twelve are older runs' leftovers). Known already, from pictures other runs wrote on trees with 49b7a5b9:
+  `pad-noon`, `pad-sunset`, `leo-day`, `sweep-hud-leo`, `sweep-separation-debris`, `sweep-app-pad` are the kept
+  pictures to the bit (0 pixels each). Not yet known: the fourteen others, the views under cloud among them.
+- BATCH A (about 34 minutes; queued only once the records batch is in the slot or ahead):
+  `node tools/dev/heavy.mjs --class=gpu --label=ocean-batch5 -- node out/scratch/ocean/batch2.mjs smoke perf budget final2 closing`,
+  log `out/scratch/ocean/batch5.log`: the profile and the budget rows on 49b7a5b9 (the splashdown row against its
+  3 % line), the functional numbers of the sea under cloud on the final form (`climb`, `dawn`, `integrated`,
+  `overcast`, `handover`, the lab's `overcast` picture), `shoreline` in `exact.spec.ts` without its floor.
+- BATCH B (about 20 minutes, after A): `... batch2.mjs owed`, log `batch6.log`: `sweep-app-pad`'s twenty loads.
+- Then: the numbers into this section, the pictures looked at, the final report.
 
 ### 17.9 Item 5: the gallery under look 3, the level tests restated, the scores
 
