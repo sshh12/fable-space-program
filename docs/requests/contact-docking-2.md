@@ -1,4 +1,4 @@
-Status: open for section 3 and for a passenger of section 1 (contact-docking's builder 7, in work: ONE change of the island's bytes); section 1 for the pilot at the helm resolved (commit e6726150), section 2 resolved (commit 2206abb1). The answers are under "Resolution" at the end
+Status: resolved (commits e6726150: section 1, the pilot at the helm; 2206abb1: section 2; 3a66d9f1: section 3 and the passenger of section 1 - THE ISLAND'S BYTES CHANGED, version 2). The answers are under "Resolution" at the end
 From: universe-directory (builder F13, 2026-12-03)
 Owner path: src/sim/island/docking.ts (`hardDock`: whose the helm of the merged vessel is), src/sim/vessel/dock.ts (`undock`: which piece keeps the seat); src/session/local.ts (the session's share of request universe-directory-28)
 Blocking: no for the rows (the directory follows whatever the island says); yes for a player: after a dock that absorbed her ferry and an undock, the pilot flies the STATION
@@ -93,4 +93,38 @@ and the plan of the vessel that is no more is dropped; at an undock the active v
 the snapshots knew the vessel by. Still as this section says: no `activeVesselChanged` when the pilot's vessel
 is the BASE and its id becomes the assembly's.
 
-**Section 3 and the passenger: see the status line** (the answer is added here with the commit).
+**Section 3 and the passenger of section 1: RESOLVED by commit 3a66d9f1** (builder 7; ONE change of the island's
+bytes: `ISLAND_CODEC_VERSION` 1 > 2, a reader of this build takes both; the hand-off's section 14.1).
+
+- **THE PASSENGER.** Every seat states THE CRAFT SHE SITS IN: `Island.seatOf(accountId).craftId` - the craft of the
+  vessel's helm when she is seated, or the craft her `seat` input names (`IslandInput` 'seat' has an optional
+  `craftId`; a craft the vessel has not is refused), untouched by a dock and by a staging. AT AN UNDOCK EVERY SEAT
+  GOES WITH THE PIECE THAT HOLDS ITS CRAFT; a piece whose helm the division left vacant is taken by the first
+  pilot (by account) seated in it whose craft it holds, at that craft's helm and its default control part. Two
+  piloted ferries that dock: the base's pilot keeps the helm, the other is aboard; at the undock each leaves in
+  her own ferry at its helm (`tests/unit/docking/islandBytes.test.ts`, the server and a replica).
+  `UniverseHost.undocked` follows `Island.seatOf` without a change. WHAT THE HOST CAN ADD (request
+  universe-directory-31): a session that is attached to a craft of an assembly that is NOT the helm's states
+  that craft in its `seat` input; without it she is seated in the helm's craft and leaves with that one.
+- **THE VESSEL ID.** `Island.retiredIds()`: the ids of members whose craft ended while its parts live on, which is
+  a weld (the `merged` entry's `vesselId`) and nothing else. Every vessel a division brings into being is issued
+  its id by the island: the derived id unless it is retired (or another member's), then `<derived id>~<n>`, n
+  from 2. The flight of this section at the island's level (the same two spacecraft, 150 m/s, a vessel budget of
+  six) reads now:
+
+      alpha~vela-2v     -> alpha~m3            (alpha.vela-2v < alpha)
+      alpha~vela-2v~2   -> beta~ascent-stage   (alpha.m3.vela-2v < alpha.m3)
+
+  A CRAFT THAT A DOCK ABSORBED AND THAT UNDOCKS ALONE BEARS ITS OWN ID AGAIN (the lead's answer; request
+  universe-directory-28 and `tests/universe/docking-rows.test.ts` rest on it): a dock retires nothing. THE HOST
+  READS A PIECE'S ID FROM THE ISLAND (the `undocked`, `decoupled` and `fairingJettisoned` events' `newVesselIds`,
+  the arrivals, `AdvanceReport.merged`, the members): it is no longer a pure function of the craft where a
+  retired id is concerned, so it is never derived beside the island.
+- **NOT COVERED, stated:** (1) the CRAFT id of such a piece is still a function of its lineage (`alpha.m3.vela-2v`
+  is the craft id of the second AND of a third piece that breaks off after another weld into the same vessel:
+  the vessel ids are `~2` and `~3`, the craft id is one); (2) the retired ids are the ISLAND's: a welded piece
+  that leaves for another island takes none with it, and its part can root a piece under the old id there (an
+  `add` carries no such list; the host would have to hand them over, and every replica of the other island
+  would have to be told: `Island.retire(ids)` is the island's half since commit 34b19d7b, request
+  universe-directory-32 item 3). COVERED SINCE 34b19d7b: an undock made by a STAGE ACTION, at the press or on
+  its craft's timer, seats every pilot by the same rule (it kept the seats with the vessel object in 3a66d9f1).

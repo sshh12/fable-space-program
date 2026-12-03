@@ -8,7 +8,20 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
-- 2026-12-03, builder 6, RUNNING (section 13 is builder 6's; where it differs from 1 to 12, 13 is right). NINE
+- 2026-12-03, builder 7, RUNNING (section 14 is builder 7's; where it differs from 1 to 13, 14 is right).
+  **3a66d9f1 THE ISLAND'S BYTES AND THE STREAM CHANGED: `ISLAND_CODEC_VERSION` 2** (a reader takes 1 and 2; written
+  in 2 only): every seat states the craft she sits in and EVERY PILOT LEAVES AN UNDOCK IN HER OWN CRAFT, at its
+  helm; `Island.retiredIds()` and AN ISSUED VESSEL ID IS NEVER ISSUED AGAIN FOR ANOTHER CRAFT (a weld alone
+  retires an id; the piece that breaks off again is `alpha~vela-2v~2`); `IslandShape.retired`; a `seat` input
+  may name `craftId` (14.1). The mission on the tree with it: 38 of 39 at `d534fd6218d2189d`, 596,915 steps.
+  Request contact-docking-2 is answered in its file; universe-directory-32 is new (the host's three shares).
+  **34b19d7b ONE RULE FOR EVERY UNDOCK** (a stage action that undocks, at the press and on its craft's timer,
+  seats every pilot as the command does; the stage and abort commands issue their pieces' ids; no bytes change)
+  and `Island.retire(ids)`, the island's half of the carrier for a welded piece that changes islands (14.1b).
+  The mission on that tree: 38 of 39 at the same hash and steps. **NOT STARTED, in the lead's order:** the
+  tolerance for a grinding debris pair and seed 1116 on it (14.2 has the design), the rehearsal as slices of
+  the session, the pile's first control tick, what is not built of docking.
+- 2026-12-03, builder 6, AT THE STOP (section 13 is builder 6's; where it differs from 1 to 12, 13 is right). NINE
   COMMITS. **e6726150 CHANGES WHAT A HARD DOCK AND AN UNDOCK DO TO THE HELM AND THE SEAT**: a pilot stays with her
   craft (13.8). **2206abb1 DOCKING IN A SESSION WHEN THE PILOT'S CRAFT IS THE ABSORBED ONE: the ferry at the 15 t
   station is flown through the controls** (13.8: the session follows `docked` and `undocked`; the docking pilot
@@ -1849,3 +1862,162 @@ is the proof's switch; `queryCounters.parted` counts.
   before it (46 to 76 ms: 108 pairs solved, not the mid-phase): what a weld's 0.8 ms is and what bounds the
   steps before the first control tick were NOT looked at (the lead: not before the bytes, the grinding pair
   and the rehearsal). What is in the p99 that is left (5.4 ms) was not taken apart either.
+
+## 14. BUILDER 7 (2026-12-03): the island's bytes, version 2, and what is left
+
+The lead's items, in order: (1) the island's bytes, one change (14.1: BUILT, commit 3a66d9f1); (2) the tolerance
+for a grinding debris pair and the server's seed 1116 on it (14.2); (3) the rehearsal as slices of the session;
+(4) the pile's first control tick; (5) what is not built of docking. Where this section and 1 to 13 differ,
+this one is right. Request contact-docking-2 is answered in its file.
+
+### 14.1 THE ISLAND'S BYTES, VERSION 2 (commit 3a66d9f1; requests contact-docking-2 and universe-directory-32)
+
+| Path | What |
+|---|---|
+| `src/sim/island/codec.ts` | `ISLAND_CODEC_VERSION` 2, `ISLAND_CODEC_FIRST_VERSION` 1; a seat's `craftId` after `latchOpenTick`; after the seats a count and THE RETIRED IDS, sorted; a queued `seat` input's `craftId`; `encodeIsland(island, names, 1)` writes the old body (for the proof) |
+| `src/sim/island/api.ts` | `Island.seatOf(..).craftId`, `Island.retiredIds()`, `IslandShape.retired`, `IslandInput` 'seat' `craftId?` |
+| `src/sim/island/island.ts` | `Seat.craftId`; `issue` (the ids of what a division brings into being), `issuedId`, `takeIssuedIds` (the twins); `reseat` (every seat with the piece that holds its craft; the helms); `retireId`; `opAccess.ended` / `welded` / `forget` |
+| `src/sim/island/ops.ts` | a `split` and a `destroy` issue before the ids are held against the operation's; a `remove` 'removed' directly followed by a `replace` at the same tick is a weld: the removed member's id is retired |
+| `src/sim/island/state.ts` | a seat's craft is a reference of the STATE beside the seat's vessel; the retired ids are of the SHAPE |
+| `tests/unit/docking/islandBytes.test.ts` | 10 tests (below) |
+
+- **THE BYTES.** Version 2 = version 1 with: per seat, after `latchOpenTick`, an optional string `craftId`; after the
+  seats, `uint` count and the retired vessel ids, sorted; in a queued `seat` input, after `aboard`, an optional
+  string `craftId`. A READER OF THIS BUILD TAKES 1 AND 2. A version-1 body is an island that has retired
+  nothing and whose seats are each in the craft of the helm of the vessel they are in (what a seat made at that
+  moment states: the pilot of an absorbed ferry at the base's helm still leaves an undock in her ferry). AN
+  ISLAND IS WRITTEN IN VERSION 2 ONLY: one that was read from a version-1 blob hashes, from then on, as its
+  version-2 body, not as that blob (`islandHash(bytes)` of the stored blob is the hash of ITS body: whoever
+  keeps a stored hash beside stored version-1 bytes compares it with the blob, never with `island.hash()`).
+  `server/shard/core.ts` says `codec.island` in its `ready` and `closed` lines: it reads 2.
+- **THE SEATS.** `Seat.craftId`: THE CRAFT SHE SITS IN. Set when she is seated: `add` with a pilot and a `helm`
+  input that seats her (the craft of the vessel's helm), a `seat` input (the craft it names: a craft of that
+  vessel, anything else is refused 'No such craft'; with none, the helm's craft; a seat that moves to another
+  vessel takes that vessel's helm craft unless the input names one). UNTOUCHED by a dock (a craft keeps its id
+  in an assembly), by a staging (the craft stays with the piece that holds its root part) and by a `helm` input
+  on the vessel she is in. AT AN UNDOCK (`dockAccess.divided` > `reseat`; the command and a link that broke):
+  every seat of the divided member goes with the piece that holds its craft, seats in the order of their
+  accounts; a seat that states no craft, or one no piece has: the pilot at the helm goes with the part the
+  helm is flown from (e6726150's rule), anyone else stays with the vessel object. THE HELMS: the pilot who was
+  at the helm is at the helm of the piece she is in (the helm itself went with its control part); a piece
+  whose helm the division left vacant - a new piece, or the one the helm's pilot left - is taken by the first
+  pilot seated in it whose craft it holds, at that craft's helm and its default control part (`rec.pilot`
+  only, as a `seat` input takes a vacant helm: `Vessel.helm.accountId` is the host's grant). Attendance follows
+  the seats.
+- **THE RETIRED IDS.** `Island.retiredIds()`: the vessel ids of members whose craft ended while its parts live on:
+  A WELD (`IslandImpl.weld`, both rules) and nothing else. NOT a vessel that was destroyed, that left, or that
+  a dock absorbed (the lead's answer to builder 6's question: a craft that undocks alone IS the same craft and
+  bears its own id again; `tests/universe/docking-rows`, the docking pilot's station case and the two-ferry
+  cases here hold that: nothing is retired by a dock). ON EVERY HOLDER BY ONE RULE: a weld is executed, on the
+  server as on a replica, as `remove { reason: 'removed' }` and `replace` (11.2); `executeIslandOp` retires the
+  removed member's id when the `replace` is THE VERY NEXT OPERATION EXECUTED, AT THE SAME TICK. So: a replica
+  must be given a weld's two operations back to back, as the report has them (the lead told the server's and
+  the client's builders); a `remove` 'removed' of the host's own (an expiry, a recovery) retires nothing; no
+  wire body changed and the PROTOCOL stays 8. The list grows by one id (some 20 bytes) a weld and is never
+  pruned: the dense cloud's 137 welds are 3 kB in the island's bytes (a checkpoint's, not a tick's).
+- **THE ISLAND ISSUES THE IDS** (`IslandImpl.issue`, called where a division has been made and BEFORE anything of
+  it is reported or held against an operation): a member's step (`postStep`: stagings, breaks, a collision's
+  pieces, a stage-action undock on its timer), `destroyMember`, `breakJoints` (a blast's cut), the `split` and
+  `destroy` operations (ops.ts), an undock (`divided`). For the member's own id, when the division derived it
+  anew (the piece of an assembly that is one craft now), and for every vessel it brought into being: the id
+  the vessel package derived (`singleCraftVesselId`: a pure function of the craft) unless that id is retired or
+  another member's; then `<that id>~<n>`, n the smallest from 2 that is neither. The events that name the new
+  vessels (`decoupled`, `fairingJettisoned`, `undocked`: `newVesselIds`) and the structural records the
+  operations are made of carry the issued ids. A REPLICA issues the same from the same members and the same
+  retired ids before its ids are held against a `split`'s `newVesselIds`; THE ISLAND'S TWINS (`followOps`) take
+  the ids the server issued (a `split`'s from the operation, a `destroy`'s from the step's record:
+  `takeIssuedIds`, each stated id must be the twin's derived id or `<it>~<n>`). A member whose own id a
+  division derives anew is now filed under it in every path (`issue` > `renamed`): the `split` and `destroy`
+  operations, a blast's cut and a collision's destroy left the island's index under the old id until this
+  commit (a docked assembly cut at its port by a blast).
+- **THE ID'S FORM AGAINST THE ID RULES** (src/sim/vessel/ids.ts: an issued craft id and an instance id contain
+  none of '/', '~', '.'). A derived piece id has exactly ONE '~' (`<launched craft>~<root part>`), a launched
+  craft's vessel id none: `<derived>~<n>` (two '~', a decimal generation) is neither, and has no '/' and no
+  '.'. IT COLLIDES WITH A CRAFT'S OWN NAMING IN ONE CASE: a launched craft whose id is exactly `a` - its piece
+  `a~x`, issued again as `a~x~2`, reads as the assembly id of a vessel `x` formed at tick 2 (`a~<id>~<tick>`).
+  That hazard is `isAssemblyId`'s already (every piece of a craft named `a` is "an assembly" to it) and ticks
+  are of the order 1e11; the cure is the id source's (never issue `a`). Who takes a vessel id apart takes the
+  part before the FIRST '~' (src/client/net/near.ts, src/universe/pads.ts): unchanged by a generation. The
+  wire's id is 256 bytes.
+- **THE STATE COPY** (`Island.saveState` / `restoreState`): WHAT THE SHAPE HOLDS is the frame body, every member's
+  id and part set in slot order, AND THE RETIRED IDS (`IslandShape.retired`, held by content in
+  `sameIslandShape`): only a weld retires an id and a weld is two structural operations, so no state can be
+  of the same members and other retired ids; a state of an island that has retired others is refused all the
+  same. WHAT THE STATE HOLDS of the seats is what it held, and the craft of each (a `seat` input changes it
+  and is no structural operation).
+- **THE PROOFS** (`npx vitest run tests/unit/docking/islandBytes.test.ts --reporter=verbose`): TWO PILOTED FERRIES
+  DOCK (the base's pilot at the helm, the other aboard: her levers refused) AND UNDOCK: each in her own ferry,
+  at its helm, attended, her levers reaching hers and no other; the server and a replica at one hash after the
+  dock, by the law of a contact's outcomes at every control tick through the undock, the same seats at the
+  end; nothing retired. A PILOT WHO BOARDS THE BASE'S CRAFT BY A `seat` INPUT THAT NAMES IT: when the helm's
+  pilot leaves in her ferry she takes the helm of the craft she sits in. THE RING across that dock and undock,
+  authoritative and as a replica (191 and 195 rollbacks, 8 and 7 through the bytes of the state's shape, 1,223
+  and 1,281 ticks flown again beside the island decoded there). A COVER WELDED INTO A TOWER OF ITS OWN WRECK
+  AND BROKEN OFF AGAIN is `alpha~apex-cover~2` (the operation that states the old id is refused 'ids'); welded
+  and broken off once more, `~3`; a replica at the server's hash after each. THE RING across weld, break and
+  weld in both modes. THE UNIVERSE'S FLIGHT OF contact-docking-2, SECTION 3, AT THE ISLAND'S LEVEL (two
+  spacecraft meet at 150 m/s, a vessel budget of six, eight seconds): seven welds, `alpha~vela-2v -> alpha~m3`
+  and then `alpha~vela-2v~2 -> beta~ascent-stage` where the same id stood twice; no id a weld ended is borne
+  again, none is welded away twice; a replica bears the server's ids and retired ids and is the server by the
+  outcome law at every control tick. A VERSION-1 BLOB read (the same hash once written again; the absorbed
+  ferry's pilot leaves in her ferry); a version 3 refused by its number.
+- **SUITES AND THE MISSION.** On the working tree with the change: `tests/unit/docking tests/unit/sim-island
+  tests/unit/sim-vessel src/sim src/pilot tests/unit/session tools/dev/boundaries.test.ts` 109 files, 837
+  passed (the island's fuzz and its ring, `decoded.test.ts`, among them); THE MISSION 38 of 39 at
+  `d534fd6218d2189d`, 596,915 steps (the one red the two tile-identity lines; working tree). THE AT-HEAD GATE
+  (the export of fedf0aa1, which holds 3a66d9f1: docking, session, tests/universe, tests/unit/server, net,
+  client, sim-island): 217 files, 211 passed, 2 skipped, 4 RED - the two of the export (`headSnapshot`, the
+  stand-alone proxy); `tests/universe/weld-rows.test.ts:67` "`alpha~vela-2v~2` leads to undefined" (the
+  directory's lineage does not know the generation: the universe's F14, told by the lead);
+  `tests/unit/client/pile.test.ts:49`, seed 1116 (ITS CASE ASSERTS THE FAULT: "a welded piece came back under
+  its id" at least once; it is `<id>~2` now, 0 come back; every line of its picture holds: the client's builder
+  8 restates the case). Log: `out/scratch/contact-docking/b7-gate-3a66d9f1.log`.
+- **WHAT IT DOES NOT COVER.**
+  1. THE ISLAND'S FUZZ HAS NO CONFIGURATION THAT DOCKS (`decoded.test.ts`: its generator makes no docking call;
+     the lead's list asked for one with two piloted vessels that dock and undock). What stands in its place:
+     the ring over that flight in both modes (every rollback is held against the island decoded there).
+  2. THE CRAFT ID of a re-broken piece is still a function of its lineage: `alpha.m3.vela-2v` is the craft id of
+     the second piece and of a third that breaks off after another weld into the same vessel (the vessel ids
+     are `~2` and `~3`).
+  3. `commandOnTwin` (a stage or abort command followed on the twin of a member in contact) knows a piece by
+     its derived id: where the island issued another, the member is told whole (the safe side).
+  4. THE RETIRED IDS ARE THE ISLAND'S (the lead asked for exactly what can happen). ISLAND A welds
+     `alpha~apex-cover` into `alpha~les` and retires the id. The welded tower then becomes a member of ISLAND B
+     (it parts from A by distance and joins B; it is parked in the far set and admitted to an island later; A
+     is merged into B member by member): B has retired nothing. A contact in B breaks the cover's part off: B
+     issues `alpha~apex-cover`, the id that ended in A, and the directory reopens that tombstone - the fault of
+     section 3 again, across two islands (the case "THE RETIRED IDS ARE THE ISLAND'S" flies both sides). IT
+     CANNOT HAPPEN within A, on a replica of A (the weld's operations and A's bytes), across a checkpoint or
+     across a migration of A to another host: `MigratingIsland.bytes` ARE the island's bytes and hold the ids,
+     so that record needs no field. THE CARRIER for a member that changes islands is the host's call
+     `to.retire(from.retiredIds())` at the `add` (`Island.retire`: 14.1b), journaled as the host journals its
+     `add`; a piece that waits in the far set between two islands needs the ids kept with it (the `FarObject`,
+     or simply the directory: every id a weld ended is a tombstone row with `mergedInto`, so the host can hand
+     an island the tombstoned ids of an arriving vessel's launched craft). THE REPLICAS OF B are the open half:
+     no operation carries retired ids, so a replica is given the island anew (its bytes hold them) or the wire
+     gets a body for it (a protocol step): the lead's decision, request universe-directory-32 item 3.
+
+### 14.1b One rule for every undock, and `Island.retire` (commit 34b19d7b; the lead's two words on 3a66d9f1)
+
+- **A STAGE ACTION THAT UNDOCKS IS AN UNDOCK LIKE THE COMMAND'S.** 3a66d9f1 seated the pilots by `reseat` only where
+  `dockAccess.divided` divides (the `undock` command, a link that broke). An undock made by a stage action kept
+  the seats with the vessel object: at the press (`IslandImpl.command`, 'stage' and 'abort': the command's own
+  division) and on its craft's timer (the vessel's own step: `postStep`). Both call `reseat` now when the
+  division's events hold an `undocked` and somebody is seated; the part the helm is flown from is taken before
+  the division (`PreStep.controlKey`, made only for a docked assembly somebody is seated in). THE GOLDEN FLIGHT
+  DID NOT MOVE (its stage presses go through that command path): 38 of 39 at `d534fd6218d2189d`, 596,915 steps.
+- **THE STAGE AND ABORT COMMANDS ISSUE THEIR PIECES' IDS.** The design named four places where the island takes
+  born vessels; the command executed at once is a fifth (`fireNextStage` / `abortVessel` in `command`). Its
+  pieces' ids were not issued in 3a66d9f1 (a stage press on a vessel that holds a welded part of a retired
+  name would have borne the old id); they are now.
+- **`Island.retire(vesselIds)`** (the contract, api.ts): the ids join `retiredIds()`. State: bytes, hash, shape.
+  For the host that moves a member from one island to another (14.1, "what it does not cover", item 4;
+  request universe-directory-32 item 3 has the host's half and the open half, the replicas).
+- **THE PROOFS** (three more cases of `tests/unit/docking/islandBytes.test.ts`, 13 in all): two ferries docked, the
+  absorbed one's pilot at the helm and another pilot aboard in the base's craft; her stage press fires her
+  craft's Undock stage AT ONCE and 0.5 s LATER ON THE TIMER - each on the server and on a replica that makes
+  the same undock by itself: she leaves in her ferry at its helm, the one aboard takes the helm of the craft
+  she sits in, each one's levers reach her own craft, the replica is the server by the outcome law through the
+  next second, with the same seats; the welded tower in another island, with and without `retire`. On the
+  working tree: the same seven paths as 14.1, 109 files, 840 passed.
+- **NOT RUN ON 34b19d7b:** the at-head gate over universe, server, net and client (3a66d9f1's stands: 14.1).
