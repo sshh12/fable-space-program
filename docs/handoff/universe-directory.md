@@ -205,8 +205,11 @@ WHAT WAS FOUND ON THE WAY, each mended where it lies:
 5. **THE VERIFYING MIRROR AND THE SUITES THAT MEASURE AT SCALE**: `measure.test.ts` and `host-measure.test.ts`
    (10,000 passive rows, 1,000 islands) take the plain mirror where the rig asks for the verifying one
    (`portRig.measuringPortKind`): a walk of every record after every exchange is hours there.
-**THE LANES OVER THE MIRROR AND WITH THE CADENCE'S SWITCH OFF AND ON: NOT FLOWN WHEN THIS LINE WAS COMMITTED**
-(0.000000000000000.G says which run proves what; a line there states each lane when it has ended).
+**THE LANES OVER THE MIRROR** (0.000000000000000.G has each with its counts): THE ISLAND GATE'S 3,000 SEQUENCES
+OVER THE MIRROR GIVE THE COUNTS OF THE SAME TREE IN PROCESS TO THE LAST DIGIT (0 failed; ten million admissions
+asked, 120,000 operations), and THE RESTORE LANE ON REAL ISLANDS OVER THE MIRROR gives F11's (1,000 sequences,
+5,996 kills and restores, 39,975 operations compared, 0 differ). NO DIFFERENCE FROM THE RUN IN PROCESS WAS
+FOUND BY ANY LANE.
 
 ### 0.000000000000000.E FOR CONTACT-DOCKING (0.00000000000000.D stands as F11 wrote it; what this round changes of it)
 
@@ -373,8 +376,8 @@ suites through at-head after a commit.
   carries everything (3,000 sequences through messages alone) and that stages 2 to 4 moved nothing but the
   cadence. (2) THE ISLAND GATE IN PROCESS WITH THE CADENCE ON: the new counts, each named with what moved.
   (3) THE RESTORE LANE ON REAL ISLANDS over the mirror with the switch off (the old counts), and in process
-  with it on. (4) THE FIRST LANE (records alone) and its restore lanes. THEIR ENDS ARE STATED BELOW THIS LINE;
-  IF NONE IS, THEY HAD NOT ENDED WHEN F12 STOPPED: `out/scratch/universe-f12/<label>-summary.log` and
+  with it on. (4) THE FIRST LANE (records alone) and its restore lanes. THE ENDS OF THOSE THAT WERE FLOWN ARE STATED BELOW
+  THIS LINE, AND WHICH WERE NOT; the logs: `out/scratch/universe-f12/<label>-summary.log` and
   `<label>-fuzzIslands.report`, `<label>-restoreIslands.report` (labels `dprime`: the mirror with the switch
   off; `aprime`: in process with the switch off; `lanes`: in process).
 - **ENDED, LANE (1): THE ISLAND GATE OVER THE MIRROR WITH `host.lookCadence` OFF, on ee535ed1: 3,000 SEQUENCES, 0
@@ -414,6 +417,21 @@ suites through at-head after a commit.
   it asked after every step (-91); the six grants and three releases fewer are reservations that were asked
   and given back between two control ticks. NO VESSEL, NO U5 PAIR, NO COMMIT AND NO OPERATION MOVED, and no
   sequence failed an invariant.
+- **ENDED, LANE (3), THE FIRST HALF: THE RESTORE LANE ON REAL ISLANDS OVER THE MIRROR WITH THE SWITCH OFF, on
+  ee535ed1: 1,000 SEQUENCES, 5,996 KILLS AND RESTORES, 39,975 OPERATIONS COMPARED, 0 SEQUENCES DIFFER: F11's
+  COUNTS TO THE DIGIT** (2,740 s). A universe and its host killed at every batch and made again from the store
+  (`restoreUniverse`, `restoreHost` over a NEW mirror and endpoint each time) go on as the ones that were never
+  killed, through messages alone.
+- **NOT FLOWN BY F12, LEFT TO THE SUCCESSOR BY THE LEAD'S WORD** (it flies them on its own commits as part of
+  item (1)'s proof): THE RESTORE LANE ON REAL ISLANDS IN PROCESS WITH THE CADENCE ON, and THE FIRST LANE (records
+  alone, with its restore lanes and the pad crowd's): `node out/scratch/universe-f12/gate.mjs lanes --tree
+  <commit> restoreIslands fuzzFirst` (in the tree itself: `RESTORE_REPORT=<file> FUZZ_ISLAND_FROM=1
+  FUZZ_ISLAND_RESTORE_SEQUENCES=1000 npx vitest run tests/universe/fuzz-islands.test.ts -t "killed and restored
+  from its store"`, and `FUZZ_REPORT=<file> FUZZ_RESTORE_SEQUENCES=1000 npx vitest run
+  tests/universe/fuzz.test.ts`). Over the mirror: `--env HOST_RIG_PORT=mirror` before `--tree`; with the
+  cadence's switch off: `--env FUZZ_RULE_OFF=host.lookCadence`. (The first lane drives the directory without
+  a host: nothing of stages 2 to 4 is on its path but `core.ts`'s three functions, which the unit command
+  holds: 1,088 passed.)
 
 
 
