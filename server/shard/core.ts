@@ -225,7 +225,7 @@ export class ShardCore {
   private readonly slow: ShardMetrics['slow'] = [];
   /** What this pass carried out that can take long (`ShardMetrics.slow`). */
   private readonly carried = new Set<string>();
-  /** Members a gateway session was not sent a state-form outcome of, told to their island (`ToShard` `replicaLost`). */
+  /** Members a gateway session was not sent a state-form outcome of, told to their island (`ToShard` `replicaLost`: `Island.outcomeLost`). */
   private replicasLost = 0;
   /** What a pad is asked to take of each vehicle on each launch body (`spawn`): measured once. */
   private readonly vehicleFacts = new Map<string, VehicleFacts>();
@@ -777,13 +777,17 @@ export class ShardCore {
         this.dir.durable(m.seq);
         return;
       case 'replicaLost': {
-        // A session was not sent a state-form outcome of this member (its budget let it go): the island is told
-        // that it no longer knows what a replica holds of it, and reports the member whole next
-        // (docs/requests/server-persistence-9.md). An island of a build without the compact outcome has no such
-        // call and reports every outcome whole already. (Since contact-docking's 9788028f the island has the call.)
+        // A session was not sent a state-form outcome of this member (its budget let it go): THE ISLAND IS TOLD THAT
+        // A SENDER DID NOT DELIVER AN OUTCOME (`Island.outcomeLost`, contact-docking's d3dced20; request
+        // server-persistence-16): it no longer knows what a replica holds of the member and reports it whole next
+        // (docs/requests/server-persistence-9.md), AND A MEMBER IT HAS NO TWIN OF (a piece it no longer follows: its
+        // last word was the one that was let go) OR THAT IS HELD ON THE BODY IS DUE A WHOLE OUTCOME AT ONCE: nothing
+        // else would ever put that replica right, and the member's next state form would be against a state the
+        // replica never had. (`Island.replicaLost` is the other word, of a session that was SENT THE ISLAND WHOLE:
+        // `islandEnter` below; nothing is due of a member such a replica holds to the bit.)
         for (const h of this.host.islands.values()) {
           if (islandNumber(h.id) !== m.island) continue;
-          h.island.replicaLost(m.vesselId);
+          h.island.outcomeLost(m.vesselId);
           this.replicasLost++;
         }
         return;

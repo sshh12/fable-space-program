@@ -62,6 +62,8 @@ export interface RigOptions {
   /** The trailing lane's batch, ticks (`ShardSettings.trailingBatchTicks`; 30 unless given). */
   trailingBatchTicks?: number;
   storedInputs?: Map<string, SessionInput>;
+  /** THE COMPACT CONTACT OUTCOME (`ShardSettings.compactOutcomes`, a deployment's `COMPACT_OUTCOMES=on`): the shard's islands report state-form outcomes where they are exact. Off unless given, as every server has it. */
+  compactOutcomes?: boolean;
 }
 
 export interface ShardState {
@@ -136,7 +138,7 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
   const store = stored ?? emptyStored();
   let asks = 0;
   const logged: Record<string, unknown>[] = [];
-  const settings: ShardSettings = { rulesName: o.rules ?? 'local', rulesDoc: o.rulesDoc ?? null, epochTick: RIG_EPOCH, cadence: o.cadence ?? DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, trailingBatchTicks: o.trailingBatchTicks ?? 30, shipsEveryS: 10, padGroundMarginM: 600 };
+  const settings: ShardSettings = { rulesName: o.rules ?? 'local', rulesDoc: o.rulesDoc ?? null, epochTick: RIG_EPOCH, cadence: o.cadence ?? DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, trailingBatchTicks: o.trailingBatchTicks ?? 30, shipsEveryS: 10, padGroundMarginM: 600, ...(o.compactOutcomes ? { compactOutcomes: true } : {}) };
   const wanted = o.shape ?? (process.env.RIG_SHAPE === 'split' ? 'split' : 'one');
   const shape = wanted === 'split' && !o.defs && !o.terrain && !o.migrations ? 'split' : 'one';
   const log = (event: string, fields?: Record<string, unknown>): void => void logged.push({ event, ...fields });
