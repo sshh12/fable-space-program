@@ -6,16 +6,20 @@ then `git log --oneline -- <owned paths>`.
 
 ## 00. BUILDER 2's RUNNING STATE (the newest line is the truth; times UTC, 2026-12-03)
 
-- **06:10: THE GATE IS GREEN TWICE AND THE ACTIVATION IS PROVEN END TO END IN A SCRATCH REPOSITORY. THE 32
-  BODIES ARE NOT LIVE: the activation's commit waits for the lead's word.** Run 5, on a copy of e0b39aac: the
-  golden flight, **173 files, 1,653 passed, 0 failed, 0 skipped**, kept by its commit (section 0b). The dry
-  activation on that run (section 0f): ten refusals, the stamp accepted, the guard's two files carried to the
-  byte, `git status` 65 added and 5 modified and nothing else, the guard 10 of 10, the mission 38 of 39 at
-  `d534fd6218d2189d` with 596,915 steps (the one red the golden's two tile-identity lines). THE LEAD IS TOLD.
-  WHAT THE ACTIVATION NEEDS OF THE TREE: a kept green run OF THE COMMIT HEAD NAMES, so from the start of the
-  gate (about twelve minutes) to the start of `activate.mjs` NOBODY MAY COMMIT; HEAD moved on during both of
-  tonight's runs (five builders commit in this tree). NEXT, while waiting: the boot set from the pack tool
-  (`tools/bodies/boot-set.mjs`, NOT YET RUN), then one short run of the tracked browser batch.
+- **06:40: THE GATE IS GREEN THREE TIMES, THE WINDOW IS BUILT AND PROVEN, THE BOOT SET IS MEASURED. THE 32
+  BODIES ARE NOT LIVE: the activation's commit waits for the lead's word** (the lead, 06:15: it comes when
+  home-by-role reports its browser proof). Run 6, on a copy of e055fbfb: the golden flight, 173 files, 1,653
+  passed, 0 failed, 0 skipped, kept by its commit. THE WINDOW (the lead's word and allow-list; section 0b):
+  the activation stands on the kept green run of HEAD's commit OR of an ancestor from which every commit
+  touches only the server's and the client's own trees and docs/; `node tools/bodies/activate.mjs
+  --check-gate` says which, and changes nothing. The dry activation on run 6 (section 0f): 25 steps of 25,
+  its real activation standing on an ancestor's run. THE BOOT SET (section 6): the pack tool lists the SAME
+  24 items and the SAME pack object on both libraries, nothing of a new body; the definitions grow by 117,423
+  B. STEP (c) WHEN THE WORD COMES: commit the hand-off, run the gate once on HEAD with the guard recorded,
+  `--check-gate`, activate, the two by-hand lines, ONE commit by explicit paths, then the live tree's lines.
+  NOT YET: one short run of the tracked browser batch (home-by-role's proof batches go first in the GPU queue).
+- 06:10: the gate green twice (run 5, a copy of e0b39aac: 173 files, 1,653 passed, 0 failed, kept by its
+  commit) and the activation proven end to end in a scratch repository of it; the lead told.
 - 05:50: THE GATE IS GREEN FOR THE FIRST TIME. Run 4, on a copy of 98c185b9 with the activation applied and
   the guard recorded by `--new-bodies` and `--new-tilesets`: the golden flight, 172 files, 1,651 passed, 0
   failed, 0 skipped; the list of expected failures is EMPTY (section 0b has the table).
@@ -139,6 +143,8 @@ failure left in its list is not a green gate). The whole per-file table of a run
 | 4 | 98c185b9 | 05:34 to 05:47 (762 s) | PASSED: 68 files (65 add, 2 replace, 1 same), root sun, 32 bodies, the golden flight (`d534fd6218d2189d`, 596,915 steps, 17 milestones) | yes (section 0e) | **172 files, 1,651 passed, 0 failed, 0 skipped** (576 s) | NOTHING. GREEN |
 | 5 | e0b39aac (home-by-role's "the proof so far"; HEAD at its start) | 05:47 to 05:58 (667 s) | PASSED: the same lines | yes: the same counts and the same bytes as run 4 (heights 650 lines, 3,486,288 B, the first 247 lines the recording's; tiles 2,060,162 B, 1,170,036 bytes a prefix; the audit earth 9,220, moon 2,344; `--new-bodies` 21 s, `--tiles-additions` 66 s, `--new-tilesets` 13 s) | **173 files, 1,653 passed, 0 failed, 0 skipped** (531 s): run 4's files with the same counts and one file more, `tests/unit/sim-island/wire.test.ts` 2 (new on that commit) | NOTHING. GREEN, and KEPT BY ITS COMMIT (`gate/green/e0b39aac.../`; SHA-256 of the recordings: heights `6dbc6b1d3823aa08...`, tiles `b241c3e2a45b3e01...`) |
 
+| 6 | e055fbfb (this package's "the window"; HEAD at its start) | 06:15 to 06:27 (757 s) | PASSED: the same lines | yes: the same counts and the same bytes (SHA-256 as in run 5) | **173 files, 1,653 passed, 0 failed, 0 skipped** (600 s) | NOTHING. GREEN, KEPT BY ITS COMMIT (`gate/green/e055fbfb.../`) |
+
 RUN 4 BY SUITE (files, passed; none failed, none skipped): tests/unit/solar-system 20, 148 (the 15 transfer
 flights among them, `SOLAR_SYSTEM_FLIGHTS=1`; libraryState 6); src/sim 2, 59; src/terrain 2, 9;
 tests/unit/session 32, 165; sim-island 21, 108; fakes 9, 124; fleet 9, 74; flight-ui 7, 107; map-view 10, 97;
@@ -159,6 +165,34 @@ LATER run of the same commit WITH the guard recorded that was red takes the gree
 without the guard takes nothing away (it is no gate of the activation). A NOTE FOR WHOEVER RUNS IT AGAIN ON
 AN ACTIVATED TREE: `--record-guard` is for a library that gains tile sets (it stops when `--tiles-additions`
 finds none without a recording); on the activated tree the gate is `gate.mjs` without it.
+
+**THE WINDOW BETWEEN THE GATE AND THE ACTIVATION (e055fbfb; the lead's word and list of 2026-12-03 06:15;
+`tools/bodies/lib/gateWindow.mjs`).** The gate takes twelve minutes and HEAD moved on during every run of
+this night. The activation accepts the kept green run OF AN ANCESTOR of HEAD when EVERY commit since that
+ancestor touches ONLY paths under `docs/`, `server/`, `src/net/`, `src/client/`, `deploy/`, `labs/net/`,
+`tests/net/`, `tests/unit/server/`, `tests/unit/client/`, `tests/unit/net/` (the server's and the client's
+own trees, which no suite of the gate imports), and PRINTS the ancestor, every commit since with its paths,
+and the sentence that it stands on an ancestor's run. ONE commit since that touches anything else, a rename
+across the line (read with rename detection off: a deletion and an addition, both paths), or a MERGE (refused
+outright), and it refuses with the commits listed and the offending paths marked. The nearest kept ancestor
+is taken. A RED run of the gate with the guard recorded is kept by its commit too (`gate/red/<sha>.json`):
+a later red gate on the kept commit or on any commit since takes the green run away.
+- `node tools/bodies/activate.mjs --check-gate`: what the activation would say of its gate (the lines above,
+  or the refusal), the recordings held to the stamp's SHA-256; NOTHING IS WRITTEN. Run it before the
+  activation. On the tree at 06:14 (HEAD bc86b602): refused, 13 commits since the kept e0b39aac, 11 of them
+  in the allowed trees (the server's, the client's, three hand-offs, a review), 2 of this package's own under
+  `tools/bodies` (which is an input of the gate: so every commit of these tools needs a gate after it).
+- THE DECISION IS PURE AND UNIT-TESTED: `tools/bodies/lib/gateWindow.test.ts`, 9 tests on made-up commit lists
+  (`npx vitest run tools/bodies/lib`): the list to the letter; 11 allowed paths and 42 that are not (every
+  kind of input of the gate's suites, names that only begin like an allowed tree, `..`, a backslash, another
+  case); no commit; allowed commits only; ONE forbidden path (named with its commit); a rename across the
+  line in both directions, as a rename and as a deletion with an addition, and a copy; a merge and a
+  parentless commit refused outright; the entries of `git diff-tree --name-status -z`; the later red run.
+  The whole of it on real commits: section 0f.
+- WHY THE SECOND HALF OF STEP (c) IS NOT OPTIONAL (the lead): the boundary test itself reads `server/` and
+  `src/client`, so a commit the window lets through can still turn a line of the gate. Straight after the
+  activation's commit, on the live tree: this package's suites, the session's gate, the boundary test, the
+  mission twice, the guard.
 
 ## 0e. The terrain guard for the 25 new tile sets (NOT recorded; the lead's word covers the activation's commit only)
 
@@ -275,6 +309,30 @@ of one line (the library's line is indented) and judged the refusals on node's e
 line: both mended (90c57d39, dd1ec827) and re-run. WHAT THE DRY ACTIVATION DOES NOT SHOW: the two test files
 edited by hand in the activation's commit (the gate's copy and this one run those suites on the overlay,
 which gives the same library), and nothing of a browser.
+
+**AGAIN WITH THE WINDOW, 06:27 to 06:31 UTC (`dry-3.log`, 233 s; on the kept green run of e055fbfb, run 6):
+25 steps of 25 held, exit 0.** The ten refusals as above (the second now reads `no green gate of HEAD's
+commit e055fbfb or of an ancestor of it is kept`). THE WINDOW'S SEVEN CASES, on commits MADE UP in the copy
+after the gate's commit (git plumbing in an index of their own: no file of the copy changes; their objects
+go to the copy's own store), each through `activate.mjs --check-gate`:
+
+| HEAD of the copy | Verdict |
+|---|---|
+| the gate's own commit | ACCEPTED, `the gate on e055fbfb was green ...`, no word of an ancestor |
+| one commit since, `docs/dry-activation-probe.md` | ACCEPTED: `THE ACTIVATION STANDS ON THE GREEN GATE OF AN ANCESTOR OF HEAD, NOT OF HEAD'S OWN COMMIT`, `is 1 commit(s) after`, the commit and its path listed |
+| two commits since, a file in every one of the nine other allowed trees | ACCEPTED, `is 2 commit(s) after`, every path listed |
+| three commits since, one of them adding `src/sim/dry-activation-probe.ts` beside a docs file | REFUSED: `... the nearest kept green gate, of e055fbfb, is 3 commit(s) before HEAD of which 1 may not lie between a gate and the activation`, the row marked `<- NOT ALLOWED: src/sim/dry-activation-probe.ts` |
+| a file of `server/` moved into `src/sim/` | REFUSED: the row lists both paths and marks the one under `src/sim/` |
+| a merge (two parents) that touches docs/ only | REFUSED: `A MERGE   <- NOT ALLOWED` |
+| two allowed commits, and a later red gate with the guard recorded on the first of them (`gate/red/`) | REFUSED: `a later gate on db49b481 (...) was not green ...: the green run of ... on e055fbfb does not stand alone` |
+
+After them the copy is at the gate's commit and clean. THEN THE REAL ACTIVATION STANDING ON AN ANCESTOR'S
+RUN: HEAD of the copy the made-up docs commit db49b481, the kept run e055fbfb's: exit 0 in 32 s, the
+ancestor's line and `db49b481 "made-up: a hand-off (docs/ only)": docs/dry-activation-probe.md` printed, and
+every line of the table above again: the two files carried to the byte, 68 files, 35 credits, the start time,
+the golden flight, `git status` 65 added and 5 modified and nothing else, the guard and libraryState 16 of
+16, `npm run test:mission` 38 of 39 at `d534fd6218d2189d` with 596,915 steps and 65,670 rails advances (the
+one red the same golden test).
 
 ## 0c. The activated layout before its commit (FOR THE SECOND BUILDER'S BROWSER PROOF)
 
@@ -603,9 +661,42 @@ lunar stack's lander and return stage). It ranks the fleet; it does not replace 
   234 files after: +115,915 B** (the 29 body files, 25 terrain sections, the maps' and albedo descriptions, 35
   credits). The 8,608,381 B of the giants' cloud-top and ring images under `data/defs/render` are NOT `.json`:
   the build does not ship them and nothing fetches them.
-- NOT DONE AS ASKED: "from the pack tool's own listing". `npx tsx tools/pack/cli.ts boot` needs a client build
-  and writes a new manifest; it was not run. The figures above are `git ls-tree` sizes under the tool's own rule
-  (`defsBytes`: the `.json` under the build's `defs/`). The lead's 321.6 MB cold start was not re-measured.
+- (Builder 1: not done as asked, "from the pack tool's own listing"; the figures above are `git ls-tree`
+  sizes under the tool's own rule.) **DONE BY BUILDER 2, FROM THE PACK TOOL'S OWN LISTING**
+  (`node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/boot-set.mjs`; `boot-2.log`, a copy of 8af1b016,
+  06:33 UTC): in ONE scratch copy two arms, each the copy's own client build
+  (`tools/dev/build-client.mjs --target=stack`, under the copy's `data/stack`) and `tools/pack/cli.ts boot
+  --build=<it>` (under the copy's `data/packs`). Nothing is written outside the copy:
+  `deploy/boot-manifest.json` and `deploy/pack-sets.json` are untouched and nothing was uploaded.
+
+  | Arm | Client build | First paint (the tool's) | Definitions | The boot pack | THE BOOT SET (the tool's sum) | Items |
+  |---|---|---|---|---|---|---|
+  | HEAD's library, 3 bodies | 389 files, 161.716 MB | 24,233 B (`index.html` alone) | 657,291 B in 175 files | 23,382,454 B, object `78980b13068c2cbf...` | 24,063,978 B of 25,000,000 | 24 included, 7 deferred |
+  | activated, 32 bodies | 449 files, 161.833 MB | 24,233 B | 774,714 B in 235 files | 23,382,454 B, THE SAME OBJECT | **24,181,401 B** of 25,000,000 (818,599 B left) | 24 included, 7 deferred: THE SAME ITEMS WITH THE SAME BYTES |
+
+  **NOTHING OF THE 29 NEW BODIES IS IN THE BOOT SET**: every one of the 24 items is of the boot list's sets
+  (earth, moon, sky; the list is in the log); no file of the activated build outside `defs/` is named after a
+  new body; under `defs/` the build ships `.json` only (the giants' 8.6 MB of images are not in it); the
+  build has no file the other lacks outside `defs/` and the hashed chunks. WHAT GROWS IS THE DEFINITIONS:
+  **+117,423 B in 60 files** (builder 1's `git ls-tree` figure was +115,915 B on the tree of then).
+- **BESIDE THE 321.6 MB.** That figure (capability-settings: 3,283 files over the wire before anything can
+  run) is the page's cold start WITHOUT packs, another quantity than the tool's 25 MB boot set, and it was
+  NOT RE-MEASURED in a browser by this package. What the activation adds to it by the files: the definitions'
+  117,423 B (0.04 %), and, since home-by-role's 16eaf735, nothing of the 25 new terrain bodies' albedo maps
+  at a start in the home system (before that cure the sky probe fetched 14.27 MB more: their measurement).
+- **TWO THINGS THE LISTING SHOWS THAT ARE NOT THE ACTIVATION'S** (both arms alike; request bodies-activation-3):
+  (1) THE TOOL'S FIRST PAINT IS `index.html` ALONE, 24,233 B: since the capability gate is compiled into the
+  page, no script is named there and `firstPaintBytes` (tools/pack/boot.ts) does not follow the gate's import
+  of the program's entry chunk, `assets/main-*.js`, 3.504 MB (every `.js` of the build: 4.112 MB). Whether
+  that chunk belongs to the first paint is the pack tool's owner's to say (the gate imports it dynamically;
+  the committed manifest counted it); with it the boot set is about 27.7 MB against the 25 MB budget on
+  EITHER library, and the greedy fill would defer more. (2) THE PACK THE TOOL MAKES TODAY IS NOT THE COMMITTED MANIFEST'S: `deploy/boot-manifest.json`
+  says 19,969,602 B, 23 items, first paint 2,221,065 B with `assets/main-*.js`, definitions 229,510 B; today
+  24 items fit (`moon/albedo levels 3-3`, 3,373,080 B, is the one more) because the first paint is counted
+  2.2 MB smaller, and eight of the 23 common items differ in bytes because the Earth's and the Moon's tiles
+  were re-baked since (built from earth `ab20fdfc579d4015` and moon `597c5d666b132450` then, `2344143b520fd3c4`
+  and `76a83c421fcae8c9` now). Neither file of `deploy/` was edited and nothing was uploaded: both wait for
+  the user.
 - **Credits**: every one of the 35 staged entries is in `visuals/credits.json` field for field (plus the group),
   no id twice, every entry in a group; every body with a baked tile set is named by as many credits as its
   manifest states sources, every giant by its maps' (liveLibrary.test.ts; `activate-check.ts`).
@@ -669,7 +760,55 @@ library the step would make live.
 - **server-persistence, netcode-client**: the library went from 3 to 32 bodies in d56ca40f; the flight is
   bit-identical; body snapshots are 32 and about the Sun.
 
-## 9. What is left, exactly (at the builder's second stop, 2026-12-03 05:25 UTC)
+## 9. What is left, exactly
+
+**AS IT STANDS (builder 2, 2026-12-03 06:40 UTC). THE ACTIVATION RETURNS ON THE LEAD'S WORD ONLY.** Items 1 to
+3 of builder 1's list below are DONE (the planetshine's three and the guard's group test are green on the
+copy; the gate has been green three times; the stamp's acceptance and the carrying are proven: sections 0b,
+0e, 0f). What is left, in order:
+
+a. **THE ACTIVATION'S COMMIT, on the lead's word** (the lead gives it when home-by-role reports the image
+   gate on the live tree at 0 pixels and the activated layout flown):
+   1. commit the hand-off's running state (a docs/ commit: inside the window);
+   2. `node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs --record-guard` on HEAD (about
+      thirteen minutes; GREEN, or stop and tell the lead what is red and whose);
+   3. `node tools/bodies/activate.mjs --check-gate` (HEAD's own run, or an ancestor's with the commits since
+      listed; a refusal names the commit and the path: then the gate again);
+   4. `node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/activate.mjs`;
+   5. BY HAND, in the same commit: tests/unit/reachability/reachability.test.ts, the marked line
+      (`loadLibraryOver()` to `loadLibrary()`, its import, the header's paragraph "WHICH LIBRARY");
+      tests/unit/solar-system/fixtures.ts, `loadStaged()` to data/defs by itself (as d56ca40f had it) with
+      its comment and the unused `overlayDefSource` import; then `npx vitest run tests/unit/reachability
+      tests/unit/solar-system/libraryState.test.ts` under the CPU slot;
+   6. ONE COMMIT by explicit paths: `git add data/defs/bodies data/defs/terrain data/defs/render
+      data/defs/visuals/credits.json tests/unit/terrain-core/terrain-guard.heights.json
+      tests/unit/terrain-core/terrain-guard.tiles.json tests/unit/reachability/reachability.test.ts
+      tests/unit/solar-system/fixtures.ts` and `git commit ... -- <the same paths>` (the dry activation's
+      `git status`: 65 added, 5 modified; with the two test files 72 paths; `git status --short` of those
+      paths BEFORE the add must show nothing but them);
+   7. STRAIGHT AFTER IT, ON THE LIVE TREE: this package's suites with `tools/bodies` (section 0a's first
+      line), the session's gate (session-switch 2c; it holds the boundary test), the mission twice (the hash
+      reproduces), the terrain guard. ANYTHING RED THAT THE GATE DID NOT SHOW goes to the lead at once with
+      the numbers: the lead decides between a cure and taking it back; this builder does not revert.
+b. **THE BROWSER ON THE LIVE 32**, in batches under 45 minutes, one queued at a time, the hand-off committed
+   before each: the image gate (33 checkpoints: 29 exact at 0 pixels, four inside their tolerances; Chrome
+   158.0.8127.107; `ENVIRONMENT CHANGED` stops the run and goes to the lead); tests/browser/integration
+   functional in two halves (known red and not this package's: clouds (b), multi-pad, terrain (d) and (e);
+   origin `lunar-surface-cockpit` red once); the integrated budget with `BUDGET_COMPARE=1` (the 3 % line on
+   the frame's MEDIAN; `splashdown` waived at +3.8 %).
+c. **NOT MEASURABLE TODAY: the provider's creation time and memory in a browser's main thread and in a tile
+   worker.** No page states them. The pages that would: `src/app/game.ts:182` and `labs/bench/main.ts:135`
+   (the main thread's whole-library provider: the milliseconds of `createTerrainProvider` and
+   `diagnostics().cache.bytes` on `window.__test`), and `src/render/terrain/tileWorker.ts:31` (the worker's
+   provider: the same two numbers in its ready message). Request bodies-activation-1, item 6, stands; the
+   Node figures of both forms of the call are section 4.
+d. **ONE SHORT RUN OF THE TRACKED `tools/bodies/browser/batch.mjs`** (section 0c: it has passed `node
+   --check` and nothing else), behind home-by-role's proof batches. After the activation it has no use (the
+   live tree IS the activated layout): if it is not flown before, say so and leave it.
+e. Others', as filed: request bodies-activation-1 items 3 to 6, bodies-activation-3 (the pack tool's first
+   paint; the committed boot manifest), the golden's two tile-identity lines (the user's consent).
+
+### Builder 1's list (2026-12-03 05:25 UTC; kept as written; items 1 to 3 are done)
 
 THE ACTIVATION RETURNS ON THE LEAD'S WORD ONLY. What stands between the tree and a green gate, in order:
 
