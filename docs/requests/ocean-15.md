@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 1d1906cc; the acceptance command flew on 2026-12-03 22:05Z, see ACCEPTANCE at the end)
 From: ocean (visual round of 2026-12-02, item 1: request lead-9, the far sea's second state)
 Owner path: src/render/terrain/quadtree.ts, src/render/terrain/feature.ts (terrain-render: the camera selection and the caster selection)
 Blocking: no for the sea (the ocean no longer reads the seabed under deep water, see below); yes for "a picture is a function of the scene" wherever the ground itself is what differs
@@ -88,3 +88,16 @@ THE IMAGE GATE on pages of 4b830da3: `shoreline` 0 pixels on its first load, as 
 the one picture it settles on is the recorded one.
 NOT SETTLED BY IT: with the tile pools full the factor on K is a state of its own (every reference view has it
 at 1).
+
+ACCEPTANCE (terrain-render's second builder, 2026-12-03; the first builder's queued run flew 21:39Z to 22:05Z on
+pages of 591d077a, which holds every commit of that round and the lead's observer rule 18926bbe; `gpu-shared`, 20
+loads a checkpoint; out/scratch/terrain-render/logs/s1-states.log):
+- `shoreline`: ONE PICTURE ON 20 OF 20 LOADS. Inputs that differ from the first load: none on twelve loads,
+  `frame.time` alone on eight (and not where a picture differs: there is one picture) - `gbuffer.material`,
+  `scene.depthOpaque` and `shadow.cascades` are the same hash on every load. The selection: 279 selected, 100
+  visible, 86 with a sea sheet: the numbers the headless run on the real tiles gave (section 15.3 of the hand-off).
+- `pad-noon`: ONE PICTURE ON 20 OF 20 LOADS, inputs as above (309 selected, 107 visible, 72 with a sea sheet).
+- `sweep-app-pad` (the app's page: no ocean handle, so pictures only): 19 of 20 loads one picture; load 20 differs
+  in 12 of 921,600 pixels by up to 18 levels, in a box of 87 x 17 at x 99-185, y 89-105, at mirrored places (101,89)
+  and (183,89): the corners of a HUD chip (request lead-13: the DOM under Chrome 158; this checkpoint is compared
+  within a tolerance for it). The spec's line for that checkpoint is red for those 12 pixels; none is ground.
