@@ -188,11 +188,6 @@ const RULES: readonly Rule[] = [
     exceptions: [
       // By an id that is not out of a snapshot.
       {
-        file: 'src/app/main.ts',
-        line: "loading.setHeading(scenario.name, scenario.start.kind === 'pad' ? (defs.sites[scenario.site]?.name ?? '') : (defs.vehicles[scenario.vehicle]?.name ?? ''));",
-        reason: 'not a runtime id: the vehicle a SCENARIO of the definitions names (`scenario.vehicle`), for the heading of the loading screen',
-      },
-      {
         file: 'src/core/fakes/fakeSession.ts',
         line: "const vehicle = this.scenario.vehicle !== '' ? this.defs.vehicles[this.scenario.vehicle] : undefined;",
         reason: 'a producer: the vehicle the fake is published as (its own `scenario.vehicle`), from which it states the craft block and the stage words as a session does',
