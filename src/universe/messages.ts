@@ -1841,6 +1841,7 @@ export class HostMessages implements HostListener {
    */
   key(accountId: string): SessionKey | null {
     const islandId = this.islandOf(accountId);
+    if (islandId !== null && !this.operationsTaken(accountId, islandId)) return null;
     const frame = islandId !== null ? islandKeyOf(this.host, islandId, this.controlsNow(islandId)) : null;
     if (!frame) return null;
     const ownVesselId = this.u.pilots.get(accountId)?.vesselId ?? null;
@@ -1848,10 +1849,31 @@ export class HostMessages implements HostListener {
     return { ...frame, ownVesselId, ownSlot: at >= 0 ? frame.message.vessels[at]!.slot : null };
   }
 
-  /** A delta of the session's island against `key`; null when a key must be sent instead. */
+  /** A delta of the session's island against `key`; null when a key must be sent instead, and while the session has operations of the island still to take (`operationsTaken`). */
   delta(accountId: string, key: KeyFrame, quantise: PoseQuantiser): IslandDeltaMessage | null {
     const islandId = this.islandOf(accountId);
+    if (islandId !== null && !this.operationsTaken(accountId, islandId)) return null;
     return islandId !== null && islandNumber(islandId) === key.message.island ? islandDeltaOf(this.host, islandId, key, quantise, this.controlsNow(islandId)) : null;
+  }
+
+  /**
+   * THE ORDER OF THE STREAM, STATED (builder F11, 2026-12-03; the lead's question after the pair pass): A FRAME OF
+   * TICK T DESCRIBES THE ISLAND AFTER EVERY OPERATION STAMPED T OR EARLIER, AND THOSE OPERATIONS ARE HANDED TO THE
+   * SESSION BEFORE THE FRAME. A key names members by their slot in the member list as it stands when the key is
+   * made, that is after the `split`, `destroy`, `add` and `remove` of its tick; a session that reads a key
+   * against a list one of those has still to change puts a neighbour's pose on a member (the client's reversal
+   * line after contact-docking's pass, whose collisions stamp `split` and `destroy` at any tick: a piece that
+   * lived three ticks was "corrected" by 45.68 m/s, the speed of the neighbour that had destroyed it). Every
+   * operation is in the island's log the moment its advance reports it (`ops`), so the first half holds by
+   * construction; the second was the caller's habit (`take`, then `key` or `delta`: the shard, the client's
+   * harness and the suites all do) and is now the stream's: while the session has operations of its island still
+   * to take, it is given no frame. True when nothing waits.
+   */
+  private operationsTaken(accountId: string, islandId: string): boolean {
+    if (ruleOff('stream.opsFirst')) return true;
+    const f = this.feeds.get(accountId);
+    const l = this.logs.get(islandId);
+    return !f || !l || f.islandId !== islandId || f.opCursor >= l.ops.end;
   }
 
   /** The control states of an island's members for a key or a delta made now (`controlsAt`); null when the island is not held. */
