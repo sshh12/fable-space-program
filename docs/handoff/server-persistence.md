@@ -1,7 +1,43 @@
-# server-persistence: hand-off (RUNNING STATE; builder 6 of several; a successor continues from section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 7 of several; a successor continues from section 6)
 
-MEASURED MISSES, FIRST (builder 6, 2026-12-03; each is said again where it belongs; EVERY NUMBER IS OF THE HOST
-STACK, ONE ISOLATE, never of the pinned image or of a deployment):
+MEASURED MISSES, FIRST (builder 7, 2026-12-03; each is said again where it belongs; EVERY NUMBER IS OF THE HOST
+STACK OR OF THE UNIT RIG, ONE ISOLATE, never of the pinned image or of a deployment):
+1. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole (section 5; 5.7 for what builder
+   7 added). Nothing ran in the pinned image, in the split or launch shape, or under the load profile.
+2. **THE PINNED IMAGE CANNOT START `game` TODAY** (review 1, finding 5; THE LEAD'S TO TAKE TO THE USER, with
+   compose and the Docker VM's cap): `deploy/Dockerfile` copies neither the definitions (`data/defs`) nor a
+   terrain source, the isolate reads both from plain directories, and the brief's shard-wide tile store over
+   the pack source is not built. EVERY ROW THAT NAMES THE IMAGE WAITS ON THIS FIRST, and no line of either cost
+   floor is a measurement of what will be billed.
+3. **0.081 vCPU FOR THE NORMAL MIX IS A HOST LOWER BOUND, NOT "INSIDE THE ROW"** (review 1, finding 6): process
+   CPU on a loopback link of a mix in which, by time, 3.12 of 5 clients hold no vessel; Railway's vCPU is
+   derated about 2.5 to 3 times at one worker by the architecture's own numbers (0.20 to 0.24: the row's 0.15
+   missed). THE TWO COST ROWS ARE UNMET AND UNREADABLE UNTIL THE IMAGE RUNS. Nothing asserts either number.
+4. **A KILL STILL LOSES MORE THAN THE ROW'S 250 ms**: (a) WHILE THE WRITER WAITS the loss is the durability
+   bound and its notice, 608 ms measured where the review measured 8,675 (5.7: the blocker is cured as the
+   lead decided: a freeze, never an unbounded loss); (b) the harness now ASSERTS 250 ms, and of the range flown
+   with it (seeds 72 to 89: 5.7's last table) ONE POINT IS RED: seed 82, a reservation, 325 ms; the other
+   eleven seated points lost at most 242; (c) WHY A RESERVATION POINT LOSES MORE IS REASONED AND HALF SHOWN (6,
+   item 1: the writer was on time; the site named for the first time loads its ground in the isolate), not
+   measured. 90 of the row's 200 seeds are flown.
+5. **A DOCKED ASSEMBLY PARKED BY VALUE CANNOT BE RESTARTED** (found by the decode sweep at HEAD de949355;
+   request contact-docking-1): the vessel codec refuses a hard-docked port's `peer`. The sweep keeps such a
+   lobby closed and names the row. The rollout row's parked assembly waits for it.
+6. **THE DUMP ROLE WOULD DUMP AT EVERY DUE RUN AND CARRY THE JOURNAL** (by reading, not run: request
+   platform-delivery-3): the marker and the exclusions lack the lobby's schema; the partitioned tables are
+   excluded by their parents only. The dump's content, its restore and the restore tool are NOT BUILT.
+7. **OF THE REVIEW'S ORDER: 1, 2, 3, 4, 5 AND THE FIRST HALF OF 6 ARE IN** (5.7); NOT IN: the kill harness's
+   comparison of a restored island with its durable checkpoint replayed (second half of 6), the census
+   build's cost cap (7: one request with an unknown base still walks its sphere on the stepping thread, 75 ms
+   at the object cap by the review's bench), every minor (sockets before the welcome, the operator door's
+   hygiene, the rule-3 numbers in server/, `flush-now`, the log of abuse, liveness).
+8. **NOT BUILT** (the lead's order to builder 7): the dump (iv), the reservation tail's measurement and the
+   kill count (v), the pack list, the planning endpoint and the admission queue (vi). The trailing lane and
+   the decode sweep are proven in the unit rig only; nothing flies them on a stack.
+9. **WAITING, BY THE LEAD'S DECISION** (the directory seam's transport contract): a second isolate, "a worker
+   dies, the directory survives", the split and launch shapes, the light idle level.
+
+MEASURED MISSES AS BUILDER 6 LEFT THEM (kept for their numbers; superseded where the list above says so):
 1. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole (section 5). Nothing ran in the
    pinned image, in the split or launch shape, or under the load profile. MET AS FAR AS THE HOST STACK AND THE
    COMBINED SHAPE GO: Postgres restarted under the live directory (5.5, flown again on protocol 8: 5.6), THE
@@ -114,6 +150,27 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03 13:10Z, BUILDER 7 AT ITS STOP. THE WIRE IS PROTOCOL 8, unchanged; THE API CHANGED (section 0's
+  first paragraphs: a proof is over a nonce of `GET /api/challenge`). In since builder 6: the seeding step and
+  expiry on the staging rules (974afb23), the trailing-lane executor with lane equivalence and migration
+  (278a6f25), the decode sweep at start (0b1cd4bc), and OF REVIEW 1 (docs/qa/v2/server-persistence.review-1.md):
+  finding 1, the blocker (d2163a01, 4b0d9177), 2 (4209b32d), 3 (7609c4e7), 4 (9732e744), 9 (11b9c010), the
+  first half of 8 (54075ab0). COUNTS, EACH WITH WHERE IT WAS TAKEN. `npm run typecheck:paths -- server deploy
+  tests/unit/server tests/net/server`: OK on the working tree; **src/net DOES NOT TYPECHECK ON THE WORKING
+  TREE** while another builder's uncommitted `src/core/contracts/session.ts` adds `SpawnRequest.mission` (the
+  wire codec's spawn request has no such member; at HEAD it is clean). THE UNIT COMMAND AT HEAD (the lead's
+  tools/dev/at-head.mjs, on 974afb23): 24 files, 267 passed, 1 skipped, 2 red that are the export's own
+  (`headSnapshot.test.ts` needs the repository; `transport.test.ts`'s stand-alone proxy starts
+  `node_modules/tsx` beside the tree); NOT RUN AT HEAD AGAIN after the later commits. `tests/unit/server` ON
+  THE WORKING TREE at 11b9c010 (it carries contact-docking's uncommitted src/sim): 12 files, 48 passed, 1
+  skipped. `check-stubs`, `check-secrets` OK. ON THE STACK, each in its own run on server processes built from
+  the commit named: `idle.test.ts` with `IDLE_EXPIRY=1` on `--rules=staging` GREEN (12:42Z, 0b1cd4bc),
+  `stall.test.ts` GREEN (12:47Z, 4b0d9177), `store.test.ts` 14 of 14 (12:49Z, 4209b32d), `switch.test.ts`
+  GREEN (12:59Z, 11b9c010), `pub.test.ts` GREEN (12:59Z, 11b9c010), THE KILL RANGE 72 TO 89 WITH THE ROW'S 250
+  ms ASSERTED: RED AT ONE POINT OF 18 (13:17Z, 54075ab0: seed 82, a reservation, 325 ms; 5.7's last table). NOT RUN AGAIN by builder 7: the slice, `five.test.ts`,
+  `pgrestart.test.ts`, the mixes (the store, the game role's recovery path and the gateway's address changed
+  under them: fly `pgrestart.test.ts` and the slice first). NOTHING IS RUNNING: no stack, no database, no
+  container.
 - 2026-12-03 11:55Z, BUILDER 6 AT ITS STOP. THE WIRE IS
   PROTOCOL 8, unchanged. THE API AND THE ONE PUBLISHER FOR STAGE 0 ARE BUILT AND FLOWN ON THE HOST STACK
   (fb05cd83, 1fe2aa5a, c043c9f1; section 0's first paragraph for the client, section 1 for the surface).
@@ -205,6 +262,40 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 - 2026-12-03 04:50Z, builder 1's stop (ad450a9c): the slice on a rehearsal rule set, the store suite 12 of 12.
 
 ## 0. For netcode-client (read this section; it changes when the wire does)
+
+- **FROM CONTACT-DOCKING'S COMMIT OF THE ISLAND'S PAIR PASS ON (the lead's word of 2026-12-03; NO WIRE CHANGE,
+  the protocol stays 8): A SERVER'S ISLAND RESOLVES CONTACT BETWEEN VESSELS** (ARCHITECTURE 7.4: a stack that
+  falls back on the clamps it left strikes them) **AND TELLS EACH TOUCHED MEMBER'S `outcome` AT THE CONTROL
+  TICK; A REPLICA SOLVES NO CONTACT.** A client applies the outcomes it is sent (latest wins per member, never
+  across a structural operation of the same member: protocol 4's rule, unchanged) and must not expect its
+  replica to stand where the server's island stands between two outcomes of a pair in contact. WHAT THE
+  GATEWAY OWES: the budget classes of `outcome` must not starve under a wreck (outcomes are the first thing
+  the sender sheds: lead note 1 of the brief). NOT MEASURED: the commit is not in at builder 7's stop; the
+  contact-docking builder is asked to make a pair at rest cost nothing on the wire; A WRECK ON A PAD FOR A
+  MINUTE THROUGH THE GATEWAY (bytes by class, outcomes shed, the pilot's deltas kept at their floor) is to be
+  measured when it is (6, item 3). The server's own suite that met it is mended (request server-persistence-6).
+- **THE API CHANGED (builder 7, commit 7609c4e7; review 1, finding 3; NO CHANGE OF THE SOCKET'S WIRE, the
+  protocol stays 8): A PROOF IS GOOD ONCE.** `GET <api>/api/challenge` -> 200 `{ nonce: string, expiresInS:
+  120 }`. The sentence the device key signs for renew, rename and delete ENDS WITH THAT NONCE, and the request
+  carries it: `POST /api/recovery/renew { accountId, nonce, proof }` with `proof` over utf8('renew:' +
+  accountId + ':' + nonce); `POST /api/account/rename { accountId, callsign, nonce, proof }` over utf8('rename:'
+  + accountId + ':' + CALLSIGN + ':' + nonce); `POST /api/account/delete { accountId, nonce, proof }` over
+  utf8('delete:' + accountId + ':' + nonce). A nonce is spent when it is presented, whatever comes of it, and
+  lapses after two minutes: 401 `{ error: 'This proof was used already or has lapsed: ask for a new challenge' }`
+  (ask again and sign again); 400 without `nonce`. WHAT THE CLIENT CHANGES: `IdentityApi.renewRecoveryCode`
+  (and rename, delete) fetch a challenge first; the sentence of before is refused. `create` and `recover` are
+  unchanged. ALSO NEW AT THE DOOR (no change for a client that behaves): **a live session's token has a rate of
+  its own** at the publisher (5 a second after a burst of 20) and the API (2 after 10): 429 `{ error: 'Too many
+  requests with this session', retryAfterS: 1 }` beyond it (a client that obeys `pollAfterS` never meets it);
+  **an account request can be answered 429 `{ error: 'Too many account requests at once ...', retryAfterS: 2 }`**
+  (the slow hash of recovery codes runs two at a time); **a notice `recovering` can come without the database
+  being gone** (the writer waits: the clocks stand until the commit lands; the same picture as section 0's
+  "A FREEZE THE SOCKET LIVES THROUGH"), and `status.json` says `recovering` meanwhile.
+- **BUILT BY BUILDER 7, NO WIRE CHANGE: a session that is open and has nothing in the air now meets the expiry
+  sweep** (it runs in the shard's pass when due; before, My Ships of a pilot in the menu could show a craft
+  past its date until somebody flew); **a lobby whose store this build cannot decode stays CLOSED**
+  (`status.json` says `maintenance`, every other document 503 with `Retry-After`, a socket is refused
+  `standby`): the same picture as a server that is starting, for as long as an operator needs.
 
 - **PROTOCOL 8 (builder 5, 2026-12-03; the lead's decision on request lead-15, item 3; ONE STEP, announced by
   this line in the commit before it lands; its commit's subject begins "server-persistence: PROTOCOL 8").**
@@ -483,6 +574,42 @@ BUILDER 6's SURFACE (exact; commits fb05cd83 and the one of request server-persi
 | `server/gate/gateway.ts` | the cap and the token | `GatewayOptions.admissionCap?: () => number \| null`, `Gateway.liveToken(token): boolean`, `GatewayStats.refusedFull` |
 | `src/net/session` | request server-persistence-5 | `ServerSession.inputApplied(seq, tick, atOnce = false)`, `InputBuffer.applied(seq, tick, atOnce = false)` (an at-once input is acknowledged under `late` whatever its tick), `InputBuffer.refused(seq)` takes a sample it holds as applied too |
 
+BUILDER 7's SURFACE (exact; commits 974afb23, 278a6f25 and the decode sweep's):
+
+| File | What | Exports |
+|---|---|---|
+| `server/shard/seed.ts` | THE SEEDING STEP: fixtures no flight over the wire makes, marked seeded | `seedVessels(deps: SeedDeps, seeds: readonly Seed[]): SeedAnswer`, `SEEDED_MARK` (` (seeded)`, the end of every seeded craft's name), `SeedDeps { defs; u; host; log }` |
+| `server/shard/lanes.ts` | THE LANES' EXECUTOR: which up-time a pass hands the universe's loop | `class LaneExecutor { constructor(u, host, batchTicks); pass(upMs, flush = false): Promise<void>; counts: LaneCounts }`, `LaneCounts { realTime; batches; skipped; batchTicks }` |
+| `server/shard/decodeSweep.ts` | THE DECODE SWEEP AT START | `decodeSweep(defs, defsHash, stored, islandDeps, now, migrations?): DecodeSweepReport & { refusedCount }`, `DecodeSweepReport { ok; vessels; checkpoints; bytes; versions; migrated; otherLibrary; refused: RefusedRow[]; ms }`, `RefusedRow { table: 'vessel_dyn' \| 'island_ckpt'; key; error }` |
+| `server/link/messages.ts` | the three over the role link | `ToShard { t: 'seed'; id; seeds: Seed[] }` -> `answer` with `SeedAnswer { tick; made: ({ ok: true; vesselId; craftIds; kind; clockId } \| { ok: false; error })[] }`; `ToShard { t: 'migrate'; id }` -> `answer` with `{ moved: { islandId; tick; hash; bytes }[]; refused: string[] }`; `Seed` = `{ form: 'vehicles'; orbit: SeedOrbit; crafts: { vehicleId; stagesAlreadyFired; ownerId; name? }[] }` (one craft: a ship by value; several: docked by value on their first free ports of one type) or `{ form: 'row'; kind: 'ship' \| 'assembly' \| 'debris' \| 'wreck'; crafts: { vehicleId; ownerId; command; name? }[]; massKg; radius; at: { orbit } \| { bodyId; landed; r; v } }` (a row of the directory alone); `SeedOrbit` (a scenario's orbit start without its kind); `FromShard` `ready` carries `sweep: DecodeSweepReport \| null`; `FromShard { t: 'closed'; sweep; rules; defsHash; codec }` (the lobby stays closed) |
+| `server/shard/core.ts` | | `ShardSettings.trailingBatchTicks`, `ShardDeps.migrations?` (the registry the sweep reads through; absent: the released one); the operator's `state` answer gains `rows` (the first 200 rows that are not tombstones: id, kind, status, clockId, islandId, pad, `anchor`, `expiry` = the universe's `ExpiryView`, crafts with owner, name and command), `seeded`, `sweepsInPass`, `lanes { realTime; batches; skipped; batchTicks; lagCap; trailingBatchTicks; migrations }`; a closed shard answers every question with `{ closed: true, sweep }` |
+| `server/roles/game.ts` | | the state `closed`; `/ops.json` `decodeSweep` |
+| `tests/unit/server/rig.ts` | a shard core on two clocks the test moves (up-time and wall time apart) | `makeRig(stored, options): Promise<Rig>`, `Rig { run; jump; skipWall; tell; client; ask; seed; islands; state; liveTick; last; restart(outageS, options) }`, `RigOptions { rules; rulesDoc; defs; migrations; trailingBatchTicks; idleReleaseS; ... }`, `ShardState` |
+| `tests/net/server/script.ts` | | `seed(seeds): Promise<{ vesselId; craftIds; kind }[]>` (the operator's route on the stack), `Ops.universe.rows / documents / seeded` |
+
+BUILDER 7's SURFACE FOR REVIEW 1 (exact):
+
+| File | What | Exports |
+|---|---|---|
+| `server/db/store.ts` | the age of what is not durable; the retention rule off the writer's connection | `PgStore.oldestUnwrittenMs(now?): number \| null`; `PgStore.retention { dropped; passedOver; lastPassedOver }`; `StoreOptions.retentionLockTimeoutMs?`; `dropExpired()` runs on the spare connection with `set local lock_timeout` and ends its sweep at the first partition it cannot lock (55P03) |
+| `server/db/pool.ts` | | every connection with TCP keep-alive (first probe after 10 s) |
+| `server/address.ts` | whose address a limit is counted on | `clientAddress(peer, forwarded, trusted): string`, `trustedProxiesOf(text): TrustedProxy[]` (addresses and CIDR blocks; an entry that is neither throws), `addressKey(address): string` (IPv4 as it is, mapped or not; IPv6 by its /64), `TrustedProxy` |
+| `server/gate/identity.ts` | the nonces of the proofs; the slow hash as a bounded resource | `class Challenges { issue(now): { nonce; expiresInS }; spend(nonce, now): boolean; outstanding; counts }`, `class SlowHashes { run<T>(fn): Promise<T \| null>; counts }`; `Accounts.challenges`, `Accounts.slow`; `Accounts.renew(accountId, nonce, signature, now)`, `.rename(accountId, callsign, nonce, signature, now)`, `.delete(accountId, nonce, signature, now)`; `AccountLimitsOptions.slowHashesAtOnce / slowHashesWaiting` |
+| `server/pub/budget.ts` | a live session's token has a rate of its own | `class TokenRate { take(token): boolean; refused; perS; burst }` |
+| `server/pub/publisher.ts`, `server/api/api.ts` | | `PublisherSettings.tokenRequestsPerS / tokenBurst`, `PublisherStats.refusedToken`, `Publisher.tokens`; `ApiSettings.tokenRequestsPerS / tokenBurst`, `Api.tokens`, `Api.stats.refusedToken`; the route `GET /api/challenge` |
+| `server/roles/game.ts` | the watch on durability | `/ops.json` `recovery { stalls; boundMs; now.stall; last.stall }`, `store { oldestUnwrittenMs; retention }`, `accounts { slowHashes; challenges }`, `door { trustedProxies }`; `health().detail { degraded; why; forMs; oldestUnwrittenMs }` (the entry's public `/healthz` states `ok` alone: 200 through a freeze) |
+
+SETTINGS SINCE BUILDER 7's REVIEW ROUND: `DURABLE_BOUND_MS` (500), `RETENTION_LOCK_TIMEOUT_MS` (200),
+`TRUSTED_PROXIES` (none), `SLOW_HASHES_AT_ONCE` (2), `SLOW_HASHES_WAITING` (8), `PUB_TOKEN_REQUESTS_PER_S` (5),
+`PUB_TOKEN_BURST` (20), `API_TOKEN_REQUESTS_PER_S` (2), `API_TOKEN_BURST` (10). A stack suite whose clients name
+their addresses by header is started with `STACK_GAME_TRUSTED_PROXIES=127.0.0.1` (`pub.test.ts` refuses a
+stack without it).
+
+THE OPERATOR'S ROUTES SINCE BUILDER 7 (header `x-ops-token`; 403 "the operator switch is off" unless
+`OPERATOR_SWITCH=on`; 503 unless active): `POST /ops/seed { seeds: Seed[] }` (at most 500) -> 200 `SeedAnswer`;
+`POST /ops/migrate` -> 200 `{ moved, refused }`. SETTING: `TRAILING_BATCH_TICKS` (30; it comes into play only
+under rules with `time.lagCap` above 0, which no rule set of the library states).
+
 THE ROUTES OF `game` SINCE BUILDER 6 (the paragraph "Routes of `game`" below stands for the rest). PUBLIC, the
 publisher's: `GET /live.json`, `GET /status.json`, `GET /census/<soi>[?since=<seq>]` (`Cache-Control: public,
 max-age=1, s-maxage=1`; 429 and 503 with `Retry-After` and `{ error, retryAfterS }`). PUBLIC, the API's (JSON,
@@ -559,6 +686,14 @@ STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=100
 # BUILDER 6's stack suites (each in its own run):
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 STACK_GAME_PUB_BYTES_PER_DAY=8000000 STACK_GAME_PUB_PER_ADDRESS_BYTES=300000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/pub.test.ts   # the account's life over the API, the operator's routes, 500 polling readers beside a pilot under thrust, the budgets spent, usage_hour across a restart; 4 minutes; pub.json. THE DAY'S BUDGET AND THE ADDRESS WINDOW ARE MADE SMALL BY THE TWO VARIABLES (the suite refuses a stack without them)
 STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_OPERATOR_SWITCH=off STACK_GAME_ADMISSION_CAP=2 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/switch.test.ts   # the operator switch off, as on production, and the cap in force; 1 minute
+# BUILDER 7's (a proof run reads committed files only: the lead's tools/dev/at-head.mjs):
+node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs -- npx vitest run tools/dev/boundaries.test.ts tests/unit/net tests/unit/server   # the unit command on an export of HEAD; two cases cannot run in an export and are red there by construction: headSnapshot.test.ts (it needs the repository) and transport.test.ts's stand-alone proxy (it starts node_modules/tsx beside the tree)
+node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/server/expiry.test.ts tests/unit/server/lanes.test.ts tests/unit/server/decodeSweep.test.ts   # expiry on the staging rules with an injected wall clock (5), lane equivalence and migration (2), the decode sweep (2); 10 s
+STACK_NAME=fsp-server-persistence NET=1 IDLE_EXPIRY=1 IDLE_SPELL_S=150 STACK_GAME_IDLE_RELEASE_S=20 npm run stack -- --fresh --rules=staging -- npx vitest run tests/net/server/idle.test.ts   # the idle suite WITH THE EXPIRY PART: seeded vessels of nobody's fall due inside the spell and are gone before the first document; 7 minutes; idle-expiry.json
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/stall.test.ts   # REVIEW 1's BLOCKER: the writer made to wait behind a lock under a pilot in thrust, twice, the second time with a kill; 1 minute; stall.json
+STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/store.test.ts   # with the retention rule against a reader's lock (review 1, finding 2); 14 cases
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 STACK_GAME_PUB_BYTES_PER_DAY=8000000 STACK_GAME_PUB_PER_ADDRESS_BYTES=300000 STACK_GAME_TRUSTED_PROXIES=127.0.0.1 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/pub.test.ts   # builder 6's command WITH THE TRUSTED PROXY (the suite's readers name their addresses by header); it holds the replayed proof and the token's rate now
+STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_OPERATOR_SWITCH=off STACK_GAME_ADMISSION_CAP=2 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/switch.test.ts   # unchanged command; it holds the reviewer's twelve accounts with headers of their own now (no proxy trusted, as on production)
 ```
 The unit command of this section is 25 files at builder 6's stop (the STATE line has the count); it was 21 files, 248 passed, 1 skipped at builder 5's stop. `src/core/defs/loader.test.ts`
 (not this package's) has two reds on HEAD: the root body of the live library, and twelve wall timers where it counts eleven.
@@ -749,7 +884,104 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
     answers are released), not by a tap on the host: the order against the gate's release is then the pass's
     own, and the universe built the poll for it.
 
+34. **THE SEEDING STEP IS A ROUTE BEHIND THE OPERATOR SWITCH, NOT A STORE WRITTEN BEFORE THE START** (builder 7;
+    6's item 1 left both open). A seed of the form `vehicles` is built by the simulation's own functions
+    (`placeStart` on an orbit, `dockMerge` at `snapPose` on the first pair of free ports of one type) and enters
+    as a parked vessel does (`UniverseHost.enter`: the row and the vessel BY VALUE in the far set of the live
+    clock); a seed of the form `row` is `Universe.addPassive` alone (debris, a wreck, an object far out: nothing
+    a vehicle of the library is; no host can seat a pilot in it). server/shard/seed.ts holds no rule and names
+    no vehicle; the request does. THE MARK is the name (` (seeded)` at its end: in the row, the census, My
+    Ships, the store, across a restart). Why not a written store: a store written beside the universe is a
+    second writer of the directory's documents, and the fixtures would be of a build nobody ran.
+35. **THE EXPIRY SWEEP RUNS IN THE PASS WHILE A SESSION IS OPEN** (builder 7; 6.2: "skipped while no session is
+    open and no public document is requested"). The universe runs it after an island's step, at a connect, a
+    spawn and a census; with a pilot in the menu and nothing in the air none of those happens, and what was
+    past its date stood until somebody flew (found by the budgets case of `expiry.test.ts`: 26 pieces of
+    debris of an account that was online stayed 26). `ShardCore.pass` calls `Universe.sweepIfDue` when one is
+    due and any session is open (`sweepsInPass` in the operator's state); a resting shard still sweeps only
+    before a document (3.27).
+36. **THE TRAILING LANE IS A CHOICE OF UP-TIME, AND ITS WINDOW IS THE LAG LESS A BATCH** (builder 7;
+    server/shard/lanes.ts). `UniverseHost.run` steps every island to its clock AT THE BUDGET'S UP-TIME, so the
+    executor steps a trailing island by handing the loop an up-time that lies behind now: when an island falls
+    short of its due tick (the clock's tick less its lag L) the pass's budget is `now - (L - batch)`, the
+    islands land a batch past their due tick, and the next `batch` ticks ask for nothing (`host.settle()` only).
+    AN ISLAND THEREFORE STANDS BETWEEN L - batch AND L BEHIND ITS CLOCK, never later than 6.2's bound, and what
+    6.2 promises a solo pilot ("a stall shorter than L costs no correction") holds for a stall shorter than
+    L - batch: at the row's batch of 240 ticks with a lag of 2 s there is no window left (the island is stepped
+    to its clock every 2 s), at 30 ticks it is 1.75 s. ONE BUDGET FOR ALL ISLANDS OF A HOST: while any island
+    is in the real-time lane, has no lag at the moment (a threshold watch, another owner within reach), is an
+    un-paced run or is on a clock off 1x, every island is brought to its clock; the saving for a host of mixed
+    lanes needs `UniverseHost.run` to take a budget per island (NOT asked of the universe's builder: `lagCap`
+    is 0). A freeze brings every island to its clock first, so a drain and a lost database leave what the
+    real-time lane leaves (3.10).
+37. **A MIGRATION IS THE WHOLE HOST'S, BY THE OPERATOR'S HAND** (builder 7; `ShardCore.migrate`). With one
+    isolate there is no second worker to move an island to; the move itself (`emigrate`, the bytes,
+    `immigrate` into a new `UniverseHost` over the same directory, the checkpoint in the store the bytes that
+    arrived) is carried out for every island at once, all or nothing (the universe refuses an island with a
+    pair in contact or soft capture: then nothing moves), and every session is sent its island whole (one
+    `islandEnter` each). WHICH island goes to WHICH worker and when is the real worker's.
+38. **A STORE THE BUILD CANNOT DECODE CLOSES THE LOBBY AND DOES NOT END THE PROCESS** (builder 7;
+    server/shard/decodeSweep.ts). The sweep runs in the isolate (the library and the codecs are there) after
+    the home bodies are in and BEFORE a universe is made of the store; on a refusal the shard says `closed`
+    with the rows and makes nothing, the game role keeps the lease (state `closed`: no socket is accepted,
+    `status.json` says maintenance, every other document 503, `/ops.json` `decodeSweep` names the rows, the log
+    line `lobby-closed` too) and DOES NOT EXIT: a restart would find the same rows, and a second instance of
+    the same build must not take the lease to find them again. Nothing is deleted or rewritten: the cure is an
+    entry in src/sim/vessel/migrations or the build before. The sweep reads through the released registry
+    (`MIGRATIONS`), as every decode of the build does; `ShardDeps.migrations` exists for the suite only (the
+    universe's own lazy decode has no such argument: universe-directory's, should a rehearsal ever need one).
+    WHAT THE SWEEP DOES NOT COVER: the journal (valid only for its build; a vessel by value inside an `add`
+    row is not decoded here), and the directory's documents (text; `restoreUniverse` reads them or throws,
+    which still ends the process).
+
+39. **THE CLOCKS NEVER RUN FAR AHEAD OF WHAT IS DURABLE** (the lead's decision on review 1, finding 1; builder
+    7). The game role watches `PgStore.oldestUnwrittenMs()` (every 50 ms); past `DURABLE_BOUND_MS` it FREEZES
+    the universe exactly as for a lost database (state `recovering`, the shard's `freeze: recovering`, the
+    notice, new sockets refused `standby`) and DOES NOT touch the lease or the connection: the transaction that
+    waits is left to come back. When everything handed over is durable, the freeze's own batch with it, it
+    thaws: the clocks run on from the frozen tick. If the transaction FAILS meanwhile, or the lease session
+    goes, `recover` takes over from the frozen state (the batches kept, the token taken again, each written
+    once). WHAT IT IS NOT: a deadline on the statement. No `statement_timeout` or `lock_timeout` is set on the
+    writer or the lease session, so a peer that never answers freezes the universe until the kernel's
+    keep-alive ends the connection (minutes), which then is a lost database. THE BOUND IS NOT THE ROW'S 250 ms:
+    a kill inside a wait loses up to the bound plus what it takes to notice it (608 ms measured at 500).
+    `/healthz` STAYS 200 THROUGH A FREEZE (it states `ok` alone, and a platform that restarted the process
+    would make the loss): the degraded word is `status.json`'s `recovering` and `/ops.json`'s.
+40. **THE RETENTION RULE GIVES WAY** (review 1, finding 2): its `DROP` asks for its lock for 200 ms on the spare
+    connection and ends the sweep at the first refusal; a lock REQUEST still queues the writer's next
+    transaction behind it for that long, once a sweep, which is why the timeout is under the durability bound.
+41. **A PROOF'S NONCE IS THE SERVER'S AND IS SPENT BY ANY ATTEMPT** (review 1, finding 3; the lead's word: "the
+    proof signs ... a server nonce that is spent on use"). The sentence names no public key: a renewal binds
+    none (what binds a device is the recovery code at `recover`, single-use and rotated); if the lead wants
+    `recover` to carry a proof of possession by the NEW key over a nonce, it is one more field and is not
+    built. The nonces are in memory: a restart forgets them (a client asks again); no route lists or revokes
+    an account's device keys (the review's remark stands).
+42. **NO FORWARDING HEADER IS BELIEVED BY DEFAULT** (review 1, finding 4; the lead's decision). `TRUSTED_PROXIES`
+    names the peers whose `X-Real-IP` counts. WHAT RAILWAY'S EDGE SENDS, AND FROM WHICH ADDRESSES, IS
+    UNVERIFIED: it is deploy-loadtest's to establish with one request against the deployed stage, and until the
+    variable is set every limit counts the edge's own address (too strict for real players behind one edge
+    address, never open). The entry's own `public` budget (deploy/roles/http.ts) reads the first
+    `X-Forwarded-For` entry and is NOT this package's: said to the lead here, no request filed.
+43. **A SESSION'S TOKEN IS RATED, NOT BUDGETED IN BYTES** (review 1, finding 9): requests a second after a burst,
+    per token, at the publisher and the API; its bytes still go to `documents.session` without a byte window
+    (five census snapshots a second of a large sphere are still megabytes: the census cost cap, finding 7, is
+    what bounds that and is not built).
+
 ## 4. Findings in other packages (requests)
+
+BUILDER 7's:
+- `docs/requests/platform-delivery-3.md` (OPEN, to platform-delivery or the lead): THE DUMP ROLE READS ITS
+  CHANGE MARKER AND NAMES ITS EXCLUDED TABLES WITHOUT THE LOBBY'S SCHEMA, and excludes the two partitioned
+  tables by their parents only: as written every due run dumps (the marker is never found) and the dump would
+  carry the journal and the checkpoints. By reading, NOT RUN (the host has no `pg_dump`).
+- `docs/requests/server-persistence-6.md` (FROM contact-docking, ANSWERED in 278a6f25): the fate case of
+  `shardCore.test.ts` holds the stick over, so that the stack comes down clear of the clamps it left on its
+  pad; green on the tree that has the pair pass and at HEAD.
+- OBSERVED, NOT FILED (the universe's rule, said here for whoever reads 15.5 against it): a vessel that an
+  island has ADMITTED AS A COPY (a parked ship of nobody's 240 m from a pilot's coasting island) is removed
+  by the sweep when its date comes, with the copy leaving the island; only a reservation that is not yet
+  committed defers a removal (`removeVessel`). 15.5 says "never removes a vessel that is attended, in an
+  island or reserved": the copy is none of the three by the universe's reading.
 
 - FILED BY BUILDER 6: `docs/requests/netcode-client-1.md` (to the client's builder, not blocking: the contract's
   `LiveDocument` instead of its own, an `IdentityApi` over HTTP against the built routes, its harness's
@@ -809,6 +1041,7 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 | Rollout during an ascent, a coast, a parked assembly | PARTLY, HOST STACK ONLY, ONE ISOLATE | The slice ON THE DEFAULT RULES: a drain and a restart during an ascent, one craft: same island hash at the durable tick, the live clock where it stood, the island at its clock (3.10), held while the resume window lasts, the client resumed with its last durable input number and every input acknowledged before and after. Not the pinned image, no overlap of two processes (stop, then start), no coast, no assembly (no fixture was built), no connection peak asserted (4 seen). Held past the resume window since dc591b42 in the unit case; the stack slice was NOT extended to stay away past the window, and WAS NOT RUN AGAIN by builder 3 after the terrain change (the unit rig's drain and restore are green on it) |
 | (builder 5 on the rows above and below: the idle row's host suite is green again on protocol 8, 5.5; the cost row has the architecture's mix beside builder 4's, 5.5; the kill row's unanswered request is found and mended, 5.5; the rollout row is unchanged; the rows from "lane equivalence" down are as builder 4 left them, and no API or publisher row is built) | | |
 | (builder 6 on the rows: IDLE gains "an expiry that fell due during the spell is applied before the first document is answered" IN THE UNIT RIG, for an account and not for a vessel, 5.6; COST gains `usage_hour` and the one formula for the game's own lines, read back at a start, 5.6: the row's projection is still the pinned image's; POSTGRES RESTARTED is flown again on protocol 8, 5.6; THE LOAD ROW'S PUBLISHER LINE is flown at stage-0 size on the host stack, 5.6, not under the load profile; THE OPERATOR SWITCH row: the switch off refuses bulk provisioning, the fault command and a lifted cap, on the stack and at the start, 5.6: callsign uniqueness without regard to case is flown, the crash rows "with it on" are the kill points) | | |
+| (builder 7 on the rows, 5.7 for each: IDLE's last sentence, "an expiry that fell due during the spell is applied before the first document is answered", is MET ON THE HOST STACK FOR VESSELS (a ship, a three-craft assembly and debris, seeded); the rest of the row waits for the image and the light level. EXPIRY WITH AN INJECTED WALL CLOCK is MET IN THE UNIT RIG as far as one isolate goes: every row of 15.5 the sweep owns with its reason, the pressure rule, the outage; NOT a reserved vessel (it waits for the real worker), a helm request (docking over the wire), fragments (the island's rule). LANE EQUIVALENCE AND MIGRATION is MET IN THE UNIT RIG, executors only; the row names tests/net/server and "between workers": nothing flies it on a stack, and a migration is between two hosts of one isolate. THE DECODE SWEEP is MET IN THE UNIT RIG except that a restore itself takes no test registry; THE RESTORE FROM THE DUMP is NOT BUILT. ROLLOUT gains its fixtures (the seeding step) and no run; a parked assembly cannot be restarted (request contact-docking-1). THE KILL ROW's bound is asserted at 250 ms; the writer that waits is bounded. THE OPERATOR SWITCH row's suite holds the address a limit is counted on) | | |
 | Two directory processes overlapping | PARTLY | `store.test.ts`: a second directory stays in standby while the first holds the lock; once the token moves the old writer writes nothing and keeps its batch; one hand-over, not 200 seeded |
 | The stage move | NOT REACHED | No split shape (3.1) |
 | Combined: an isolate killed; the process killed in 200 kill points | PARTLY, HOST STACK ONLY, ONE ISOLATE (5.4 has the count) | `kill.test.ts`: seeded points by the launcher's kill and by the operator's exit command in turn, during an ascent, a reservation (a spawn in flight) and a claim commit (an attach in flight to a craft in the air): the restore exact, every open island of the store back at its tick and hash, the loss against the last frame sent, no acknowledged input lost, the transition whole or absent in the store's rows and whole when answered, the island standing for its pilot (45 s, past the resume window, once a range). NOT: a dock, a claim between two islands, SIGKILL in the pinned image, an isolate killed (a dead isolate ends the process: one isolate, waiting for the worker) |
@@ -821,6 +1054,48 @@ The slice writes its numbers to `out/scratch/server-persistence/slice.json`. Log
 | Load, combined; 500 clients, split | NOT REACHED | Five pilots under thrust at once measured on the host (5.3): 0.21 vCPU, the main thread 3.7 %; the normal mix of five (5.4): 0.166 vCPU, the main thread 2.8 %, bytes per client by class, commit p99 8.4 ms. No load profile |
 | The operator switch; WIN1252; the name; callsigns | PARTLY | `store.test.ts`: the start check refuses a WIN1252 database; a name outside Windows-1252 and every float read back to the bit. The switch gates the fault command (403 when off; not tested). Callsign uniqueness is `citext` (not tested) |
 | No secret; client bundle; server/ imports nothing of deploy/ | PARTLY | `check-secrets` OK; `tools/dev/boundaries.test.ts` green on HEAD; the bundle boundary not tested by this package |
+
+### 5.0 EVERY ROW BY WHAT IT WAITS FOR (builder 7; the list the lead takes to the user)
+
+(a) THE DIRECTORY SEAM'S REAL WORKER (islands in worker isolates, the directory on the main thread; with it the
+split and launch shapes):
+- IDLE at the LIGHT level (no worker isolate, no resident terrain, the first Deploy within 3 s).
+- THE STAGE MOVE in both directions, and the docking line in `--shape=launch`.
+- COMBINED: a worker isolate killed during an ascent, its 100 islands restored by another isolate within 10 s
+  and replayed to the last sent frame; the operator's terminate-worker command.
+- SPLIT SHAPE, all of it: a shard killed, the directory killed with live shards, a shard frozen for 5 s; two
+  `dir` processes overlapping; Postgres restarted in the split shape.
+- LANE EQUIVALENCE's migration "between workers" (met between two hosts of one isolate); a mixed-lane host's
+  saving; EXPIRY's reserved vessel (a reservation is answered within the call in one isolate).
+- MEMORY: a shard of 2 and of 4 workers with islands on four bodies, per isolate, main thread and store.
+- 500 clients in the split shape.
+
+(b) THE PINNED IMAGE AND COMPOSE (and BEFORE ANY OF IT: the image must hold the definitions and a terrain
+source, which it does not, so `game` cannot start in it; then the Docker VM's cap, the user's to decide):
+- IDLE as billed: cgroup `memory.current` at 0.7 GB and 0.02 vCPU fifteen minutes after the last client,
+  Postgres inside 0.5 GB through an hour of lease writes and three dumps.
+- THE COST PROJECTION, both floors (0.081 vCPU and the memory lines are host numbers: a lower bound).
+- THE ROLLOUT SEQUENCE as a deploy overlap (the new process in standby, SIGTERM, the drain inside 45 s, peak
+  connections at most 12), with the coast and the parked assembly (the assembly also waits for request
+  contact-docking-1).
+- TWO `game` PROCESSES overlapping for 20 s, 200 seeded hand-over points.
+- SIGKILL of `game` in 200 kill points (90 seeds are flown on the host by the launcher's kill and the
+  operator's exit; a dock waits for docking over the wire).
+- POSTGRES RESTARTED in the image (met on the host, combined shape; a dock commit waits for docking).
+- THE DUMP AND ITS RESTORE (`pg_dump` is not in the host's embedded bundle; the dump's content is not built).
+- MEMORY: the combined process at 0.75 GB with 5 clients and 1.6 GB with 50, the store cap honoured.
+
+(c) THE LOAD PROFILE (`--profile=load`, 16 GB free and nothing heavy beside it):
+- COMBINED under load at 5, 50 and 200 clients: main-thread utilisation per client, step time, bytes per tier,
+  commit p99; the publisher under 500 polling clients UNDER THAT PROFILE (flown at stage-0 size on the host).
+- 500 clients in the split shape (also (a)).
+- MEMORY at 50 clients (also (b)).
+
+MET OR MEASURED ON THE HOST STACK OR IN THE UNIT RIG, AS FAR AS ONE ISOLATE AND THE COMBINED SHAPE GO: the idle
+state at the warm level with a fate and an expiry inside the spell; Postgres restarted under the live
+directory; expiry with an injected wall clock; lane equivalence; the decode sweep; the operator switch, the
+WIN1252 refusal, the name outside Windows-1252, callsigns without regard to case; the publisher's line at
+stage-0 size; the normal mix's host numbers; 90 kill seeds.
 
 ### 5.1 Measured by builder 1 (host stack, the rehearsal rules; kept for comparison)
 
@@ -1285,7 +1560,193 @@ islands at the kill; SIGKILL in the pinned image.
 
 NOTHING IS RUNNING at builder 6's stop: no stack, no database, no container.
 
-## 6. WHAT IS LEFT, in the lead's order to builder 6 (a successor starts at the top)
+### 5.7 Measured by builder 7 (THE UNIT RIG: a real `ShardCore` in process on clocks the test moves, the flat stand-in for ground, the store the storage contract's reference rules; and THE HOST STACK: Windows host Node 24, embedded Postgres 18, combined shape, ONE isolate, the server processes built from the commit named; other builders' suites ran on the machine beside every run; NEVER a pinned-image or deployed number)
+
+**(i) THE TWO REDS OF BUILDER 6's UNIT COMMAND WERE ANOTHER BUILDER'S UNCOMMITTED src/sim.** On an export of
+889e11e5 (this builder's, and the lead's own with tools/dev/at-head.mjs): `replica.test.ts` and the shard's fate
+case GREEN; on the working tree both red, through `src/sim/island/island.ts` (the island's pair pass of
+contact-docking: `makePairPass` as the island's hook, with src/sim/contact). The fate case's scene is mended for
+that pass (request server-persistence-6: the stick held over, 30 of 127): green on the tree that has it and at
+HEAD.
+
+**(ii) THE SEEDING STEP, EXPIRY, THE IDLE ROW'S LAST SENTENCE.** `tests/unit/server/expiry.test.ts`, the staging
+rules (the retention table 1,440 times faster), wall clock and up-time moved apart by the test, 5 cases:
+
+| What | Result |
+|---|---|
+| A spell with nobody asking, the shard at rest, a ship of nobody's and debris long past their dates | nothing swept (0 documents, 0 sweeps); THE FIRST `live`: the sweep ran first, 2 removed with reason `expired` in a batch that left with the answer; the shard still at rest; the owner's ship and assembly stand |
+| Debris and a landed wreck (5 s) | `expired` |
+| A ship escaping at 101 AU from the root | `lost`, in the first sweep, whoever owns it (a bound orbit out there is not lost: the body system's rule) |
+| An owner's ship: 840 s after the session's end, then 120 s as nobody's | owner cleared at the lapse, the date My Ships shows 900 to 960 s ahead; removed `expired` |
+| A craft docked in an assembly whose owner lapsed | UNOWNED-ATTACHED: owner cleared, still one of three craft; THE ANCHOR PASSED to the most senior craft with an unexpired owner |
+| The assembly's last owner lapsed | removed WHOLE 120 s later, `expired`; none of its craft in any row |
+| The craft a pilot sits in (a coasting island of a seeded ship) and a parked ship of an owner who is online | there through 2,400 s (`attended`; "kept while its owner is online") |
+| An account with no ships | deleted 5,400 s after its last session (the store's row gone) |
+| 26 pieces of debris of one account | the 2 oldest `limit` at the first sweep, the rest `expired` 5 s on |
+| Ten craft of an account, an eleventh launch | refused with the question which to abandon; seated once one is abandoned |
+| The pressure rule (the staging rules with a lobby of 20 objects, 18 ships of single-session accounts that left) | nobody inside its 60 s floor; then 4 removed with reason `pressure`, down to the threshold of 14; a new pilot's launch is seated |
+| UP-TIME ACROSS A 40 s OUTAGE (the default rules; the process killed and back 40 s of wall time later) | up-time went on from the store's last batch; a pad held for a pilot who had not flown stood at 55 s of up-time (95 s on the wall; the hold is 90 s) and was rolled back (`rolledBack`) by 100 s; a session's reconnect grace of 120 s ended by up-time, 40 s later than a wall clock would have ended it |
+
+FOUND BY IT, AND MENDED: with a session open and nothing in the air NO SWEEP RAN (3.35). NOT IN IT: a reserved
+vessel, a helm request, fragments (the suite's header says why).
+
+ON THE STACK (`idle.test.ts`, `IDLE_EXPIRY=1 IDLE_SPELL_S=150`, `--rules=staging`; 12:42Z, 0b1cd4bc; the third
+flight: the first found the debris swept after an island's step, so the seeds are made once no island and no
+session is left; the second held every line but the suite's own race with the writer's interval):
+
+| What | Value |
+|---|---|
+| The seeds (`POST /ops/seed`, 12 ms for the three) | a ship and a three-craft assembly of nobody's BY VALUE, a piece of debris; every craft's name ends `(seeded)` |
+| At rest after the last client left | 60 s; the launch body's pyramid alone (97.4 MiB) |
+| The spell: 150 s in which nobody asked | 0.0010 vCPU, 14 passes, 5 transactions, 234 MB at its end; the three rows still there, 91 s (ship, assembly) and 206 s (debris) past their dates |
+| THE FIRST DOCUMENT (the census of the launch body, 6 ms) | answered WITHOUT the three; the shard's line `sweep-before-document`: the three with reason `expired`; the store's sequence moved; THE SHARD STILL AT REST |
+| The first Deploy after it | 622 ms (187 ms later than a busy server's; the wake 478 ms in it) |
+
+**(iii) LANE EQUIVALENCE AND MIGRATION** (`tests/unit/server/lanes.test.ts`, 2 cases; a 16 s ascent with seven
+stamped lever samples and a staging command, each handed over 18 ticks before its stamp; the trailing runs on a
+rules document with `lagCap` 2 s):
+
+| Run | At the freeze |
+|---|---|
+| the real-time lane (`lagCap` 0, the rules as they ship) | the reference: tick and island hash; every pass brought every island to its clock, no batch, no pass skipped |
+| the trailing lane in batches of 30 ticks | THE SAME TICK AND HASH; (the suite's bounds, not counts:) more than 40 batches of 24 to 40 ticks each, more than four passes in five stepped nothing, under a third of the real-time lane's deltas |
+| the trailing lane in batches of 240 ticks | THE SAME TICK AND HASH; (bounds:) 5 to 13 batches of more than 180 ticks each |
+| batches of 30 with A MIGRATION between two hosts of the isolate at tick +900 | THE SAME TICK AND HASH; one move, one `islandEnter` more to the pilot |
+| every run | every sample acknowledged at its stamped tick |
+| AN INPUT 1.5 s LATE, trailing lane (lag 2 s, batch 30) | acknowledged at its stamped tick; the island is the on-time run's (no correction) |
+| the same late input, real-time lane | applied where the island stood (re-timed by at least 176 ticks): another hash |
+| an input later than the lag, trailing lane | re-timed, not refused |
+
+**(iv) THE DECODE SWEEP** (`tests/unit/server/decodeSweep.test.ts`, 3 cases, a real `ShardCore` restarted from
+its store): a store with a blob of codec version 3 (the released corpus) OPENS (3 vessels: versions 4, 4 and
+3); under a changed part definition (a capsule with a second light) with its entry in the registry THE SWEEP IS
+OK and names the three it brought forward, the old-version blob among them (the sweep called directly: a
+restore takes no test registry, 3.38); without the entry THE LOBBY STAYS CLOSED naming the three with the
+codec's sentence; a vessel cut short and a checkpoint damaged: closed, both named, nothing written, a question
+answered with the list, and with the rows put right the same store opens with the flight where the drain left
+it. **FOUND BY THE SWEEP: a docked assembly parked by value does not decode** (request contact-docking-1; the
+third case holds the refusal). THE DUMP: nothing built or run; request platform-delivery-3 is by reading.
+
+**REVIEW 1, WHAT IS IN, each with the reviewer's case:**
+
+| Finding | The case | Result |
+|---|---|---|
+| 1, THE BLOCKER (`stall.test.ts`, 12:47Z, 4b0d9177; the lease's row held `for update` under a pilot in thrust) | the wait | noticed 451 ms after the lock (`writer-stalled`: the oldest batch 557 ms old, 10 waiting); the pilot told `recovering`, `status.json` recovering; the island standing at one tick for the 2.8 s the lock was held, no frame past it, nothing told durable |
+| | the lock let go | the clocks on from the frozen tick 92 ms later (`writer-caught-up`, freeze 2,406 ms); no island sent anew, the same lease token |
+| | 8.6 s behind the lock, then the process killed (the reviewer: 8,675 ms rolled back) | restored exactly, at the tick the client had been told durable, **608 ms behind the last frame it was sent** (the bound 500 and its notice) |
+| 2 (`store.test.ts`, 12:49Z, 4209b32d, 14 of 14) | a reader holds ACCESS SHARE on a partition for the drop's whole attempt | the drop came back empty inside its lock timeout, a batch handed over meanwhile was durable at once (it waited 4,009 ms), the next sweep dropped the partition |
+| 3 (`pub.test.ts`, 12:59Z, 11b9c010) | the same renew request again 1.5 s later from another address | 401 (it was 200 with a second recovery code); the sentence of before 400; a nonce never handed out, a nonce spent by a proof that did not verify, a delete replayed: 401 |
+| 4 (`switch.test.ts`, 12:59Z, 11b9c010, no proxy trusted) | twelve accounts, each with an `X-Real-IP` of its own | 2 made (three were made before them: five an hour), 10 refused 429 (it was 201 twelve times); 48 recoveries at once with headers of their own: held to the address's ten |
+| | (unit) 48 slow hashes at once | 2 at a time, 8 waited, 38 refused |
+| 9 (`pub.test.ts`, the same run) | the pilot's token on 1,200 requests in three seconds, a new address each | 30 served, 1,170 refused 429 (it was 2,425 of 2,425); a second later the pilot is served |
+| 8, first half | the kill harness's bound | 250 ms asserted (it was 300) |
+
+**THE KILL POINTS: 90 OF THE ROW'S 200 SEEDS FLOWN (0 to 89), THE LAST RANGE WITH THE ROW'S 250 ms ASSERTED**
+(`kill.test.ts`, seeds 72 to 89, 13:04Z to 13:17Z on 54075ab0, the default rules and `BATCH_MS` 250, the
+durability watch in; six ascents, six reservations, six claim commits; kill-72-90.json):
+
+| What | Value |
+|---|---|
+| Points flown / clean | 18 / **17**: every restore exact, every transition whole or absent, no acknowledged input lost |
+| The loss of the 12 seated points, ms | 33, 75, 92, 108, 142, 167, 192, 200, 233, 233, 242, **325** (median 192) |
+| ... of the six ascents / the six reservations | 33, 92, 108, 142, 233, 242 / 75, 167, 192, 200, 233, **325** |
+| THE ONE RED: seed 82, A RESERVATION POINT (the operator's exit) | 325 ms where the row says 250. What the harness names of the moment before the kill: commit median 7.2 ms and p99 11.0 ms, the oldest unwritten batch 245 ms old (inside its interval), the isolate's passes 2.9 ms at most, ONE SITE HELD (the pilot's): the reservation's spawn names the other site, whose ground the isolate loads when it is first named (the last such load: 104 ms) |
+| Commit p99 over the range | 25.4 ms at most |
+
+WHAT IT SAYS: **THE ROW'S 250 ms IS NOT MET, AND IT IS A RESERVATION POINT AGAIN** (three of three losses past
+250 ms since builder 4: seeds 31, 58 and 82; 69 of 72 seated points inside). The writer was not late (245 ms
+into its interval, commits of 7 to 11 ms): what is left is the isolate's pass held up by the ground of a site
+named for the first time, as 6, item 1 reasons. NOT MEASURED: the pass's length during that load (the sample
+the harness reads is the second before the spawn).
+
+## 6. WHAT IS LEFT, after builder 7 (a successor starts at the top)
+
+WHERE BUILDER 7 DEPARTED FROM THE LEAD'S ORDER: (i) answered by the lead's own run while this builder's stood
+beside it (both reds were another builder's uncommitted src/sim; 5.7's first lines); (ii) built and flown, the
+rollout row's coast and assembly as FIXTURES ONLY (the seeding step makes both; the slice was not extended to
+drain with them: item 2); (iii) built and proven in the unit rig; (iv) THE DECODE SWEEP built and proven in the
+unit rig, NOT flown on the stack; THE DUMP NOT BUILT (found by reading that the dump role cannot find the
+marker or exclude the tables: request platform-delivery-3; nothing of it runs on the host, which has no
+`pg_dump`); (v) AND (vi) NOT REACHED: no kill point was flown (72 of 200 stand), the reservation tail was not
+looked at, and nothing of the API's rest (the pack list, the planning endpoint, the admission queue) was
+begun. The context went to (ii) to (iv), to two things that arrived (request server-persistence-6, the
+at-head tool) AND TO REVIEW 1, WHICH THE LEAD PUT BEFORE THE REST: findings 1, 2, 3, 4, 9 and half of 8 are in
+(5.7's last table).
+
+0. WHAT IS LEFT OF REVIEW 1 (docs/qa/v2/server-persistence.review-1.md; the lead's order, each its own commit
+   with the reviewer's case as its test; the cases are in out/scratch/review-server/cases/):
+   (a) FINDING 8, SECOND HALF: the kill harness compares THE RESTORED ISLAND WITH ITS LAST DURABLE CHECKPOINT
+   REPLAYED outside the process. How: between the kill and the start nothing writes, so the suite reads the
+   store on a connection of its own (`PgStore.read()` over a `Db` of the stack's database, schema `lobby`),
+   restores it in a `ShardCore` of the test process over the same tile tree (`createTerrainProvider(defs,
+   createFsTileSource(tiles), shardTerrainOptions(bytes))`, as server/shard/isolate.ts does) and holds the
+   new process's `ready.islands` to that core's by tick and hash; and looks for a vessel that is in two
+   checkpoints, or in a checkpoint and in `vessel_dyn`. The states the harness never kills in (during the
+   restore, inside the resume window, during a drain, while recovering, with two sessions of an account) are
+   the reviewer's cases B to F: copy them in with their lines asserted.
+   (b) FINDING 7, THE CENSUS BUILD'S COST: an unknown base is answered from the snapshot of the second (one
+   build a second whatever is asked: `Publisher.cached`'s key for a base the book does not keep becomes the
+   snapshot's), the build itself in slices or at most once a second per sphere on the stepping thread, and
+   THE WORST FRAME IT CAN CAUSE STATED (the review's bench: 75 ms at 50,000 rows, 2.3 ms at 2,000).
+   (c) THE MINORS, as the review proposes: sockets without a welcome capped in all and per address (10); the
+   operator's door (a constant-time compare, a count and a log line for a wrong token, a minimum token length,
+   a refusal to start with the switch on where the environment names itself production) (11); `flush-now` over
+   the link (12); a log line a minute while an abuse counter moves (13); the isolate's metrics missing for
+   five seconds as a fault, a drain with a deadline of its own, `synchronous_commit` and `fsync` in the start
+   check (14); the rule-3 numbers out of server/ (15: the ships list's ten seconds, `retryAfterMs`, the pad
+   disc's 600 m, the callsign's shape and reserved words are the directory's or the rules' to state).
+   (d) OF FINDING 1: a deadline on the writer's statement (3.39 says why none is set) and a stack case for a
+   writer that FAILS after it waited (the escalation path is by reading only).
+1. THE KILL ROW'S RESERVATION TAIL, THEN ITS COUNT (the lead's (v)). WHY A RESERVATION POINT LOSES MORE, AS FAR
+   AS READING GOES (NOT MEASURED): the loss is the last frame sent less the last durable tick; the writer arms
+   its next interval when a transaction ENDS (`PgStore.commit`'s `finally`), so a row can wait the interval,
+   the commit before it and its own, and a control tick: about 250 + 2 x 5 to 12 + 33 ms, which is the 300 ms
+   that was seen at any kind of point; and a reservation point's spawn names a site whose pads are not held
+   yet: the isolate loads that ground (92 to 139 ms measured by builder 3) and a pass that is late by it hands
+   its batch late while the frame of that pass carries the whole catch-up. WHAT WOULD HOLD THE ROW WITHOUT
+   RELAXING IT: the writer's interval counted from the START of the transaction before, at a value that
+   leaves room for a commit and a control tick (200 ms), and the site's ground loaded off the pass. WHAT THE
+   RANGE OF 5.7 ADDS: at seed 82 (325 ms) the writer was ON TIME (245 ms into its interval, commits of 7 to 11
+   ms) and only the pilot's site was held: the ground of the site the spawn named is the suspect. WHAT TO
+   MEASURE FIRST: the pass's length while a site's ground loads (`shard.passMax` in the second AFTER a spawn
+   that names a new site, without a kill), then a range with both sites held before the kill (a spawn on the
+   other site first): if the reservation points then stay inside 250 ms the tail is the load's. Then seeds 90
+   to 199, 18 a run (13 minutes), starting at a seed that is 0 or 1 mod 3.
+   The seeding step can now put a coasting island and a parked assembly beside the ascent at a kill.
+2. THE ROLLOUT ROW WITH THE COAST AND THE ASSEMBLY, ON THE STACK: `slice.test.ts` seeds a ship of the pilot's
+   account and a three-craft assembly (`seed` of tests/net/server/script.ts), a second client attaches to the
+   ship (an island that coasts), and the drain and the restart are held to: the coasting island at its tick
+   and hash, the assembly's row and its `dyn` byte for byte, the decode sweep's counts in `/ops.json`
+   (`decodeSweep`: 2 vessels at least, 2 checkpoints). And THE DECODE SWEEP ON THE STACK: a planted row needs
+   one SQL statement on the scratch lobby between the stop and the start (`scratchLobby` of stack.ts gives the
+   connection): the process must come up `closed`, name the row on `/ops.json`, refuse a socket with `standby`
+   and answer `status.json` with maintenance.
+3. A WRECK ON A PAD THROUGH THE GATEWAY, when contact-docking's pair pass is committed (section 0's first
+   paragraph: bytes by class for a minute, the outcomes shed, the pilot's delta floor), and the unit command
+   at HEAD again on that commit.
+4. THE DUMP'S CONTENT AND ITS RESTORE (the lead's (iv), second half; request platform-delivery-3 says what the
+   role must be given): a module of server/ that states the marker's SQL and pg_dump's arguments for a lobby's
+   schema (`--exclude-table-data-and-children` for the two partitioned tables), the trigger at the end of a
+   rollout's flush, the restore tool, and the test "an empty database, the restore, the directory's own read:
+   every passive record back". ON THE HOST: only what needs no `pg_dump` (the marker moving and not moving,
+   which `store.test.ts` half holds; the retention against the bucket stand-in is platform-delivery's own
+   suite). IN THE PINNED IMAGE: the dump, its size, the restore.
+5. THE REST OF THE API'S SCOPE (the lead's (vi), untouched; builder 6's item 4 stands): the pack list
+   presigned against the local stand-in (the shape and the signing only), the planning endpoint, the admission
+   queue with a place and a wait.
+6. THE CPU OF FIVE UNDER THRUST WITH THE NEAR TIER (builder 6's item 3, untouched: 0.251 vCPU in one run on a
+   busy machine).
+7. THE TRAILING LANE BEYOND THE UNIT RIG: nothing flies it on a stack (`lagCap` is 0 in every rule set); a
+   budget per island in the universe's loop for a host of mixed lanes (3.36); the gateway's stamp bound and
+   the client's prediction under a lag are 28.4's profile, not begun.
+8. `ClientDriver` TAKES A STANDBY CLOSE FOR THE NEXT SOCKET'S LOSS, A SPENT STAGE PAST THE NEAR TIER (builder
+   6's items 6 and 7, unchanged).
+9. WAITING FOR THE DIRECTORY SEAM'S TRANSPORT CONTRACT (unchanged): islands in a worker isolate with the
+   directory on the main thread (then `migrate` moves ONE island to ANOTHER worker, a reserved vessel can meet
+   a sweep, and "a worker dies, the directory survives" exists), the split and launch shapes, the light idle
+   level. Then the pinned image and its rows, and the load profile.
+
+WHAT STOOD HERE AT BUILDER 6's STOP (kept for its detail; superseded where the list above says so):
 
 WHERE BUILDER 6 DEPARTED FROM THE ORDER: (i) whole; the one red (the Postgres-restart suite's own line) led
 to a real one in the unit rig, mended with request server-persistence-5, which arrived meanwhile and was taken
@@ -1477,6 +1938,36 @@ before (iii) to (v) because it needs no stack and decides the $50 floor; (iii), 
    outside the repository) was neither needed nor touched and is the user's to decide before the first compose row.
 
 ## 7. Known limits (beyond what is left)
+
+BUILDER 7's:
+- `SpawnRequest.mission` IS COMING (the lead's decision for the menu's session; another builder's uncommitted
+  `src/core/contracts/session.ts` has it): the wire codec's spawn request (src/net/codec/common.ts) has no such
+  member, so src/net does not typecheck on a tree that has the contract change. It is a change of the wire's
+  layout (a protocol step by this package's convention, 3.23) and is NOT made: nobody ordered it of this builder.
+- A SEED OF THE FORM `row` IS A ROW ALONE: no host holds a vessel for it, so nobody can be seated in it (an
+  attach is refused by the universe); a seed of several vehicles needs a free pair of ports of one type and is
+  docked on the first such pair in part order. A seeded assembly lives for one process's life (it cannot be
+  restored: request contact-docking-1). Seeds are made at the live tick only.
+- THE DECODE SWEEP DECODES EVERY STORED VESSEL AND CHECKPOINT AT EVERY START, on the isolate, before the
+  universe exists: 0 ms for a handful; NOT MEASURED at a lobby's size (10 to 20 thousand vessels of 5 to 25 kB:
+  the freeze of a rollout grows by it). It names at most 200 refused rows (the count is whole). A closed lobby
+  holds its lease and its terrain and is left only by a restart with a build that decodes the rows.
+- THE TRAILING LANE'S WINDOW IS THE LAG LESS A BATCH (3.36), and one island without lag brings every island of
+  the host to its clock. `TRAILING_BATCH_TICKS` above the lag in ticks is not refused (the islands are then
+  brought to their clock every lag, which is the row's 240 at 2 s).
+- A MIGRATION SENDS EVERY SESSION ITS ISLAND WHOLE (256 kB free of the budget each time, 7's limit on
+  `islandEnter`), and the host that let go stays referenced by the new one for the vessels outside islands
+  until the next start (its terrain holds are given back).
+- THE DURABILITY WATCH FREEZES EVERYBODY for one writer: with one database there is one writer. It polls every
+  50 ms (the freeze follows the bound by up to that and a control tick). A drain asked during a stall takes the
+  recovering path's rule (nothing more is written; the kept batches are lost with the process).
+- THE ADDRESS SETTING IS EXACT ADDRESSES AND CIDR BLOCKS, read at the start; a list in the forwarding header is
+  read by its LAST entry. The gateway's sockets are counted on the same function. Nothing bounds sockets
+  before a welcome yet (review 1, finding 10).
+- THE NONCES AND THE TOKEN BUCKETS ARE IN MEMORY (a restart forgets them; 20,000 nonces and 10,000 tokens at
+  most). `GET /api/challenge` is an anonymous route under the API's budgets: a spent day refuses proofs too.
+- `/ops.json`'s `universe.rows` walks and sorts the directory's rows at every reading (the first 200 are
+  shown): an operator's page, not a document; at the object cap it is the census build's cost (finding 7).
 
 BUILDER 6's (the API, the publisher, the cost numbers):
 - THE CLIENT ADDRESS IS `X-Real-IP` WHEN THE HEADER IS THERE (26: Railway's edge sets it), else the socket's:
