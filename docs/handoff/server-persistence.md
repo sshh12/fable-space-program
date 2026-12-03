@@ -155,15 +155,18 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   expiry on the staging rules (974afb23), the trailing-lane executor with lane equivalence and migration
   (278a6f25), the decode sweep at start (0b1cd4bc), and OF REVIEW 1 (docs/qa/v2/server-persistence.review-1.md):
   finding 1, the blocker (d2163a01, 4b0d9177), 2 (4209b32d), 3 (7609c4e7), 4 (9732e744), 9 (11b9c010), the
-  first half of 8 (54075ab0). COUNTS, EACH WITH WHERE IT WAS TAKEN. `npm run typecheck:paths -- server deploy
-  tests/unit/server tests/net/server`: OK on the working tree; **src/net DOES NOT TYPECHECK ON THE WORKING
-  TREE** while another builder's uncommitted `src/core/contracts/session.ts` adds `SpawnRequest.mission` (the
-  wire codec's spawn request has no such member; at HEAD it is clean). THE UNIT COMMAND AT HEAD (the lead's
-  tools/dev/at-head.mjs, on 974afb23): 24 files, 267 passed, 1 skipped, 2 red that are the export's own
+  first half of 8 (54075ab0); and d83c1bc8: THE WIRE PACKAGE COMPILES AGAIN AT HEAD, no byte changed (the
+  session's commit 97ece908 gave `SpawnRequest` an optional `mission` that "a network session ignores today";
+  the codec had no word for it: `unsent<T>()` of src/net/codec/schema.ts, nothing written, read as absent).
+  COUNTS, EACH WITH WHERE IT WAS TAKEN. `npm run typecheck:paths -- src/net tests/unit/net server deploy
+  tests/unit/server tests/net/server src/core/contracts/net.ts`: OK on the working tree at d83c1bc8. THE UNIT
+  COMMAND AT HEAD (the lead's tools/dev/at-head.mjs, 13:22Z on 451734a3, which holds every commit of this
+  builder): 29 files, **279 passed**, 1 skipped, 3 red, NONE THIS PACKAGE'S: two are the export's own
   (`headSnapshot.test.ts` needs the repository; `transport.test.ts`'s stand-alone proxy starts
-  `node_modules/tsx` beside the tree); NOT RUN AT HEAD AGAIN after the later commits. `tests/unit/server` ON
-  THE WORKING TREE at 11b9c010 (it carries contact-docking's uncommitted src/sim): 12 files, 48 passed, 1
-  skipped. `check-stubs`, `check-secrets` OK. ON THE STACK, each in its own run on server processes built from
+  `node_modules/tsx` beside the tree), and **`tools/dev/boundaries.test.ts` IS RED AT HEAD THROUGH
+  `src/session/local.ts`** (committed timers and `performance.*` in a headless package, lines 91, 100, 1830,
+  1833, 1835, 1996: the session's fix round's; said to the lead in the report). Every case of tests/unit/net and
+  tests/unit/server is green there. `check-stubs`, `check-secrets` OK. ON THE STACK, each in its own run on server processes built from
   the commit named: `idle.test.ts` with `IDLE_EXPIRY=1` on `--rules=staging` GREEN (12:42Z, 0b1cd4bc),
   `stall.test.ts` GREEN (12:47Z, 4b0d9177), `store.test.ts` 14 of 14 (12:49Z, 4209b32d), `switch.test.ts`
   GREEN (12:59Z, 11b9c010), `pub.test.ts` GREEN (12:59Z, 11b9c010), THE KILL RANGE 72 TO 89 WITH THE ROW'S 250
@@ -1940,10 +1943,11 @@ before (iii) to (v) because it needs no stack and decides the $50 floor; (iii), 
 ## 7. Known limits (beyond what is left)
 
 BUILDER 7's:
-- `SpawnRequest.mission` IS COMING (the lead's decision for the menu's session; another builder's uncommitted
-  `src/core/contracts/session.ts` has it): the wire codec's spawn request (src/net/codec/common.ts) has no such
-  member, so src/net does not typecheck on a tree that has the contract change. It is a change of the wire's
-  layout (a protocol step by this package's convention, 3.23) and is NOT made: nobody ordered it of this builder.
+- `SpawnRequest.mission` IS NOT ON THE WIRE (the session's commit 97ece908; the contract: "a network session
+  ignores it today"): the codec's spawn request names it `unsent` (d83c1bc8: no byte, read as absent), so a
+  client that states a mission in a spawn over a socket is seated without one. The day a server is to apply a
+  scenario's objectives to a spawned craft, the member goes on the wire: a change of the layout, a protocol
+  step (3.23), with the universe taking the id. Nobody ordered it.
 - A SEED OF THE FORM `row` IS A ROW ALONE: no host holds a vessel for it, so nobody can be seated in it (an
   attach is refused by the universe); a seed of several vehicles needs a free pair of ports of one type and is
   docked on the first such pair in part order. A seeded assembly lives for one process's life (it cannot be
