@@ -21,7 +21,7 @@ import { rcsTranslationActive } from '../control/allocation';
 import { collidersOf } from '../vessel/collide/colliders';
 import { planCollision } from '../contact/damage';
 import { makePairPass, type PairPass } from '../contact/pass';
-import { EXPLOSION_REACH_MIN_DELTA_V, FRAGMENT_MERGE_DISTANCE, FRAGMENT_MERGE_MASS, IMPACT_TIME, OUTCOME_ANGLE_TOLERANCE, OUTCOME_FOLLOW_TIME, OUTCOME_POSITION_TOLERANCE, OUTCOME_VELOCITY_TOLERANCE } from '../contact/tuning';
+import { contactTuning, type ContactTuning } from '../contact/tuning';
 import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, presentedArea } from '../dynamics/failure';
 import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
 import { eventPartId, findPartByKey, partKeyOf } from '../vessel/ids';
@@ -205,7 +205,6 @@ function hasArmedEngine(v: Vessel): boolean {
 }
 
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const FOLLOW_TICKS = Math.round(OUTCOME_FOLLOW_TIME * TICKS_PER_SECOND);
 const sameNumbers = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const sameStrings = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 /** The canonical order of inputs (ARCHITECTURE 6.1): tick, account id, sequence. */
@@ -239,7 +238,7 @@ interface Shadow {
   /** The member's controls and helm seat as the step under way began with them (a member that leaves inside the step loses its seat; a replica stepped it with them). */
   controls: ControlInputs | null;
   seat: Seat | null;
-  /** The tick until which the member is followed whatever else holds (`OUTCOME_FOLLOW_TIME` after a threshold outcome or a break it was cut by). */
+  /** The tick until which the member is followed whatever else holds (the rules' `outcomeFollowTime` after a threshold outcome or a break it was cut by). */
   until: number;
   /**
    * The twin took an operation or a blast since the member's last outcome (or was cut by one): a replica has what
@@ -323,6 +322,10 @@ export class IslandImpl implements Island {
 
   /** The pair pass (src/sim/contact): the island's hook unless a test replaces it. It keeps nothing between ticks. */
   private readonly pass: PairPass;
+  /** The numbers of contact, of its outcomes and of fragment merging as the rules state them (src/sim/contact/tuning.ts). */
+  private readonly tuning: Readonly<ContactTuning>;
+  /** `tuning.outcomeFollowTime` in ticks. */
+  private readonly followTicks: number;
   private hook: PairHook;
   private report: AdvanceReport = emptyReport();
   private refOrbit: Orbit | null = null;
@@ -343,6 +346,8 @@ export class IslandImpl implements Island {
     this.mode = init.mode ?? 'authoritative';
     this.pass = makePairPass(deps.rules);
     this.hook = this.pass;
+    this.tuning = contactTuning(deps.rules);
+    this.followTicks = Math.round(this.tuning.outcomeFollowTime * TICKS_PER_SECOND);
     this.rate = init.rate ?? 1;
     this.frames = frames ?? new BodyFrames(deps.system, deps.terrain, deps.ground, deps.rules.expiry.lostDistance);
     this.policy = deps.policy ?? new TerrainPolicy(deps.terrain);
@@ -1514,7 +1519,7 @@ export class IslandImpl implements Island {
         const inTouch = touched !== null && touched.has(rec);
         // (Followed on: a member still in contact; and, where the island follows the break-ups, one under the threshold watch.)
         const s = this.shadows.get(rec);
-        const until = follow && outcomes.length > 0 ? this.tick + FOLLOW_TICKS : (s?.until ?? 0);
+        const until = follow && outcomes.length > 0 ? this.tick + this.followTicks : (s?.until ?? 0);
         const keep = rec.vessel.hold === null && (inTouch || (follow && ((rec.thresholdWatch && rec.mode === 'integrated') || until > this.tick)));
         // THE STATE-ONLY FORM where it is exact (`compactOutcomes`, `StateOp`): a shadow that is what a replica holds,
         // and the shadow with the stated leaves IS the member in the vessel codec's bytes. A threshold kind is told
@@ -1563,7 +1568,7 @@ export class IslandImpl implements Island {
    *  - when it has no shadow (its first tick in contact; its structure, its frame or its control state changed;
    *    an operation was applied to it; the island was restored: shadows are not state), or
    *  - when its position, velocity or attitude differs from the shadow's by more than the reconciliation
-   *    tolerances (`OUTCOME_POSITION_TOLERANCE`, `_VELOCITY_`, `_ANGLE_`: what the client compares with).
+   *    tolerances (the rules' `outcomePositionTolerance`, `...Velocity...`, `...Angle...`: what the client compares with).
    * Two craft that lie against each other in free fall move as one, each almost as it would alone: they are told
    * when the tide between them has moved a replica's copy by the tolerance, seconds apart, where each control
    * tick told both before. A member that has LEFT contact while its shadow is not its state to the bit is told
@@ -1606,7 +1611,7 @@ export class IslandImpl implements Island {
     const dv = v3.dist(a.v, b.v);
     if (exact) return dr === 0 && dv === 0 && a.q.x === b.q.x && a.q.y === b.q.y && a.q.z === b.q.z && a.q.w === b.q.w && v3.dist(a.w, b.w) === 0;
     const turned = 2 * Math.acos(Math.min(1, Math.abs(a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z + a.q.w * b.q.w)));
-    return dr <= OUTCOME_POSITION_TOLERANCE && dv <= OUTCOME_VELOCITY_TOLERANCE && turned <= OUTCOME_ANGLE_TOLERANCE;
+    return dr <= this.tuning.outcomePositionTolerance && dv <= this.tuning.outcomeVelocityTolerance && turned <= this.tuning.outcomeAngleTolerance;
   }
 
   /** Begin (again) to follow what a replica holds of a member: the member an outcome's blob states. */
@@ -1619,7 +1624,7 @@ export class IslandImpl implements Island {
     const twin = this.newRec(vessel, { bornTick });
     twin.env.sunDir = vessel.sun.dir;
     twin.env.sunVisibility = vessel.sun.visibility;
-    const s: Shadow = { rec: twin, parts: vessel.parts.length, id: vessel.id, reference: this.reference, bodyId: this.bodyId, ok: true, tick: this.tick, touch: false, own: null, from, controls: this.controlsOf(rec), seat: this.seatFor(rec), until: from !== null ? this.tick + FOLLOW_TICKS : 0 };
+    const s: Shadow = { rec: twin, parts: vessel.parts.length, id: vessel.id, reference: this.reference, bodyId: this.bodyId, ok: true, tick: this.tick, touch: false, own: null, from, controls: this.controlsOf(rec), seat: this.seatFor(rec), until: from !== null ? this.tick + this.followTicks : 0 };
     this.shadows.set(rec, s);
     return s;
   }
@@ -1690,7 +1695,7 @@ export class IslandImpl implements Island {
     const l = v3.len(d);
     const dist = Math.max(l, Math.sqrt(area / Math.PI));
     const push = Math.min((impulse * area) / (4 * Math.PI * dist * dist), EXPLOSION_MAX_DELTA_V * v.mp.mass);
-    if (push < EXPLOSION_REACH_MIN_DELTA_V * v.mp.mass) return null;
+    if (push < this.tuning.explosionReachMinDeltaV * v.mp.mass) return null;
     const dir = l > 1e-6 ? v3.scale(d, 1 / l) : quat.rotate(v.q, { x: 0, y: 1, z: 0 });
     return v3.scale(dir, push);
   }
@@ -1725,7 +1730,7 @@ export class IslandImpl implements Island {
       const twin = this.newRec(piece, { bornTick: this.tick });
       twin.env.sunDir = piece.sun.dir;
       twin.env.sunVisibility = piece.sun.visibility;
-      const t: Shadow = { rec: twin, parts: piece.parts.length, id: piece.id, reference: parent.reference, bodyId: parent.bodyId, ok: true, tick: this.tick, touch: false, own: null, from: source, controls: null, seat: null, until: this.tick + FOLLOW_TICKS };
+      const t: Shadow = { rec: twin, parts: piece.parts.length, id: piece.id, reference: parent.reference, bodyId: parent.bodyId, ok: true, tick: this.tick, touch: false, own: null, from: source, controls: null, seat: null, until: this.tick + this.followTicks };
       t.moved = true;
       byId.set(piece.id, t);
       born.push({ s: t, id: piece.id });
@@ -2425,7 +2430,7 @@ export class IslandImpl implements Island {
         const l = v3.len(d);
         const dist = Math.max(l, Math.sqrt(area / Math.PI));
         const push = Math.min((impulse * area) / (4 * Math.PI * dist * dist), EXPLOSION_MAX_DELTA_V * v.mp.mass);
-        if (push < EXPLOSION_REACH_MIN_DELTA_V * v.mp.mass) continue;
+        if (push < this.tuning.explosionReachMinDeltaV * v.mp.mass) continue;
         const dir = l > 1e-6 ? v3.scale(d, 1 / l) : quat.rotate(v.q, { x: 0, y: 1, z: 0 });
         if (inStep && this.following()) {
           // WHAT A REPLICA HOLDS OF A MEMBER A BLAST REACHES is the member as it stands here, at the end of its step and
@@ -2448,7 +2453,7 @@ export class IslandImpl implements Island {
         this.report.replan.push(v.id);
         if (inStep && this.recordOps && !this.outcomes.has(other)) this.outcomes.set(other, []);
         if (this.mode !== 'authoritative') continue;
-        const g = push / v.mp.mass / IMPACT_TIME / G0;
+        const g = push / v.mp.mass / this.tuning.impactTime / G0;
         const cut: number[] = [];
         for (let i = 0; i < v.parts.length; i++) if (v.parts[i]!.parent >= 0 && g > v.parts[i]!.def.joint.maxAccelG) cut.push(i);
         if (cut.length > 0) this.breakJoints(other, cut, inStep);
@@ -2549,7 +2554,7 @@ export class IslandImpl implements Island {
       const order = cand.filter((r) => !gone.has(r)).sort((a, b) => a.vessel.mp.mass - b.vessel.mp.mass || byId(a.vessel.id, b.vessel.id));
       for (const small of order) {
         if (over <= 0) break;
-        if (gone.has(small) || small.vessel.mp.mass > FRAGMENT_MERGE_MASS) continue;
+        if (gone.has(small) || small.vessel.mp.mass > this.tuning.fragmentMergeMass) continue;
         const reach = collidersOf(small.vessel).radius;
         let partner: Rec | null = null;
         let least = Infinity;
@@ -2561,7 +2566,7 @@ export class IslandImpl implements Island {
             least = gap;
           }
         }
-        if (partner === null || least > FRAGMENT_MERGE_DISTANCE) continue;
+        if (partner === null || least > this.tuning.fragmentMergeDistance) continue;
         // The heavier stays (equal mass: the lower id), as at a dock.
         const stays = partner.vessel.mp.mass > small.vessel.mp.mass || (partner.vessel.mp.mass === small.vessel.mp.mass && byId(partner.vessel.id, small.vessel.id) < 0) ? partner : small;
         const ends = stays === partner ? small : partner;

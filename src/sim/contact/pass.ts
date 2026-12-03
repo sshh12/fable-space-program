@@ -42,7 +42,7 @@ import type { SubstepRun } from '../dynamics/integrator';
 import type { Vessel } from '../vessel/types';
 import { advance, newImpact, newMotion, type Motion } from './advance';
 import { collidersOf, newPairHit, newRelPose, relPoseOf, walkPairs, type ColliderSet, type PairHit } from '../vessel/collide/colliders';
-import { CONTACT_REACH, CONTACT_SLOP, CORRECTION_FRACTION, CORRECTION_MAX_SPEED, IMPACT_TOLERANCE, REST_ROLLING_TIME, SPECULATIVE_MARGIN, SWEEP_SLACK } from './tuning';
+import { contactTuning } from './tuning';
 
 /** One impact of a tick between two parts. */
 export interface ImpactRecord {
@@ -381,6 +381,17 @@ function hand(b: Body, run: SubstepRun | null): void {
 
 export function makePairPass(rules: UniverseRules): PairPass {
   const cr = rules.contact;
+  // The pass's own numbers, as the rules state them (./tuning.ts: each a rule field by request lead-16).
+  const {
+    speculativeMargin: SPECULATIVE_MARGIN,
+    sweepSlack: SWEEP_SLACK,
+    contactReach: CONTACT_REACH,
+    impactTolerance: IMPACT_TOLERANCE,
+    penetrationSlop: CONTACT_SLOP,
+    correctionFraction: CORRECTION_FRACTION,
+    correctionMaxSpeed: CORRECTION_MAX_SPEED,
+    restRollingTime: REST_ROLLING_TIME,
+  } = contactTuning(rules);
   const counters = { sweeps: 0, advances: 0, contactTicks: 0, solves: 0, contacts: 0, impacts: 0 };
   const motionA = newMotion();
   const motionB = newMotion();

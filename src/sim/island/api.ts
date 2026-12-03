@@ -657,8 +657,8 @@ export interface Island {
    * link), a PIECE (its craft separated from another: a craft that was launched as one is somebody's ship,
    * wrecked or not), with no pilot, no seat, no attendance and no reservation; AND NOT PROTECTED BY THE HOST:
    * `protect(vesselId, true)` for what the island cannot read (a vessel some session targets or has selected, a
-   * row owned in a slot). The thresholds are `FRAGMENT_MERGE_MASS` and `FRAGMENT_MERGE_DISTANCE` of
-   * src/sim/contact/tuning.ts (request lead-16). A replica is sent each weld as a `remove` and a `replace`;
+   * row owned in a slot). The thresholds are the rules' `fragmentMergeMass` and `fragmentMergeDistance`
+   * (`contactTuning` of src/sim/contact/tuning.ts). A replica is sent each weld as a `remove` and a `replace`;
    * `AdvanceReport.merged` has the lineage. `protect` is a host's setting like `recordOps`: not state, set
    * again on an island that is decoded, and the same in a replay.
    */

@@ -28,7 +28,7 @@ import { partMass } from '../vessel/massProps';
 import { partPoint } from '../vessel/structure';
 import type { PartRuntime, Vessel } from '../vessel/types';
 import type { PairImpacts } from './pass';
-import { HYPERVELOCITY_REFERENCE_SPEED, IMPACT_TIME } from './tuning';
+import { contactTuning } from './tuning';
 
 export type CollisionRegime = 'contact' | 'crash' | 'hypervelocity';
 
@@ -89,6 +89,7 @@ const all = (v: Vessel): number[] => v.parts.map((_, i) => i);
 /** What the impacts of one pair in one tick destroy and break. `a` and `b` are the vessels of `rec.a` and `rec.b`. */
 export function planCollision(rules: UniverseRules, a: Vessel, b: Vessel, rec: PairImpacts): CollisionPlan {
   const cr = rules.contact;
+  const { hypervelocityReferenceSpeed: HYPERVELOCITY_REFERENCE_SPEED, impactTime: IMPACT_TIME } = contactTuning(rules);
   const plan: CollisionPlan = { regime: 'contact', destroyA: [], destroyB: [], cutA: [], cutB: [], gA: 0, gB: 0 };
   if (rec.impacts.length === 0) return plan;
   if (rec.hypervelocity) {

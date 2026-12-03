@@ -10,7 +10,7 @@ import { G0 } from '@/core/math/scalar';
 import { v3 } from '@/core/math/vec3';
 import { crashToleranceOf, planCollision } from '@/sim/contact/damage';
 import type { PairImpacts } from '@/sim/contact/pass';
-import { HYPERVELOCITY_REFERENCE_SPEED, IMPACT_TIME } from '@/sim/contact/tuning';
+import { contactTuning } from '@/sim/contact/tuning';
 import type { Vessel } from '@/sim/vessel';
 import { partMass } from '@/sim/vessel/massProps';
 import { partPoint } from '@/sim/vessel/structure';
@@ -18,6 +18,7 @@ import { loadLibrary } from '../sim-island/helpers';
 import { craft, FERRY, lowOrbit, STATION } from './scenes';
 
 const rules = DEFAULT_UNIVERSE_RULES;
+const { hypervelocityReferenceSpeed: HYPERVELOCITY_REFERENCE_SPEED, impactTime: IMPACT_TIME } = contactTuning(rules);
 const cr = rules.contact;
 let defs: DefLibrary;
 let ferry: Vessel;

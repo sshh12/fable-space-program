@@ -1,4 +1,4 @@
-Status: open
+Status: open - THE SIMULATION'S SIDE IS DONE (contact-docking builder 4, 2026-12-03): no file of src/sim states one of these numbers any more; the pass, the damage plan and the island read each through `contactTuning(rules)` of src/sim/contact/tuning.ts, which takes it from `rules.contact` where the contract has the field. WHAT IS LEFT IS THE CONTRACT'S: the exact lines of `UniverseRules.contact` and of its default document are in docs/requests/server-persistence-13.md (seventeen fields: the fifteen below and `fragmentMergeMass` 5,000 kg, `fragmentMergeDistance` 5 m of fragment merging), as the lead ordered them sent to the server's builder
 From: contact-docking (builder 1)
 Owner path: src/core/contracts/net.ts (`UniverseRules.contact`, `DEFAULT_UNIVERSE_RULES`), data/defs/rules/*.json
 Blocking: no

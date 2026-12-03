@@ -8,10 +8,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { v3 } from '@/core/math/vec3';
 import { decodeIsland, type AppliedOp } from '@/sim/island';
-import { OUTCOME_ANGLE_TOLERANCE, OUTCOME_POSITION_TOLERANCE, OUTCOME_VELOCITY_TOLERANCE } from '@/sim/contact/tuning';
+import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
+import { contactTuning } from '@/sim/contact/tuning';
 import type { Vessel } from '@/sim/vessel';
 import { loadLibrary, setup, stepBoth, type Setup } from '../sim-island/helpers';
 import { approach } from './scenes';
+
+const { outcomeAngleTolerance: OUTCOME_ANGLE_TOLERANCE, outcomePositionTolerance: OUTCOME_POSITION_TOLERANCE, outcomeVelocityTolerance: OUTCOME_VELOCITY_TOLERANCE } = contactTuning(DEFAULT_UNIVERSE_RULES);
 
 let defs: DefLibrary;
 let s: Setup;

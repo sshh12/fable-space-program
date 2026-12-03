@@ -17,7 +17,7 @@ import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
 import { Prng } from '@/core/math/hash';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { FRAGMENT_MERGE_MASS } from '@/sim/contact/tuning';
+import { contactTuning } from '@/sim/contact/tuning';
 import { createIsland, decodeIsland, isDebris, type AdvanceReport, type AppliedOp, type Island, type IslandDeps } from '@/sim/island';
 import { cloneVessel, computeMassProps, type Vessel } from '@/sim/vessel';
 import { combinedMomentum, momentumOf, type Momentum } from '@/sim/vessel/dock';
@@ -28,11 +28,12 @@ import { input, islandAt, loadLibrary, orbiter, PILOT, replicaAgrees, setup, TIC
 const EARTH_MU = 3.986004418e14;
 const LEO = 6_371_000 + 400_000;
 const SPEED = Math.sqrt(EARTH_MU / LEO);
+const FRAGMENT_MERGE_MASS = contactTuning(DEFAULT_UNIVERSE_RULES).fragmentMergeMass;
 
 let s: Setup;
 /**
  * Pieces the stack sheds when it is staged, debris with a lineage: `pieces`, the ones a weld may absorb (at most
- * `FRAGMENT_MERGE_MASS`: an apex cover of 60 kg, four fairing panels of 1.5 t, an escape tower of 3.8 t),
+ * the rules' `fragmentMergeMass`: an apex cover of 60 kg, four fairing panels of 1.5 t, an escape tower of 3.8 t),
  * lightest first; `heavy`, the lightest of the others (a capsule adapter of 12 t).
  */
 let pieces: Vessel[];

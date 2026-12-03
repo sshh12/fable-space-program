@@ -1,48 +1,100 @@
 /**
- * Numbers of the pair pass that `UniverseRules.contact` does not carry yet (ARCHITECTURE 7.4; each is asked
- * for as a rule field with this default in docs/requests/lead-16.md). Until the contract has
- * them they are the constants of this one file, and nothing else in src/sim states one of them.
+ * THE NUMBERS OF THE PAIR PASS, THE DAMAGE REGIMES, THE LAW OF A CONTACT'S OUTCOMES AND FRAGMENT MERGING AS THE
+ * RULES STATE THEM (ARCHITECTURE 7.4; the brief: every number of the damage regimes is a rule field).
+ *
+ * Nothing in src/sim states one of these numbers: the pass, the damage plan and the island take them from
+ * `contactTuning(rules)`, and that takes each from `rules.contact` WHERE THE CONTRACT HAS THE FIELD. Seventeen
+ * of them the contract does not have yet (requests lead-16 and server-persistence-13: the exact lines of
+ * `UniverseRules.contact` and of its default document, with these names and these values): until it has,
+ * `CONTACT_TUNING_DEFAULTS` below is what the rules say of them, in every rule set alike. When the lines are
+ * in, the defaults here go and `contactTuning` is `rules.contact`.
  */
+import type { UniverseRules } from '@/core/contracts/net';
 
-/** A pair is in the contact regime in a step in which its colliders come this close, m (the speculative-contact margin). */
-export const SPECULATIVE_MARGIN = 0.01;
-/** Added to the bounding-sphere sweep of a step for what thrust and the gravity gradient move a vessel off its straight line, m. */
-export const SWEEP_SLACK = 0.05;
-/** Contacts are made for pieces this much farther apart than they can close in one sub-step, m. */
-export const CONTACT_REACH = 0.005;
-/** A fast pair's time of impact is the time its colliders are this close, m. */
-export const IMPACT_TOLERANCE = 0.002;
-/** Penetration that is left alone, m, the fraction of the rest corrected per sub-step, and the largest speed a correction adds, m/s. */
-export const CONTACT_SLOP = 0.005;
-export const CORRECTION_FRACTION = 0.2;
-export const CORRECTION_MAX_SPEED = 0.5;
-/** A collision's velocity change is taken to have happened over this long when it is compared with a joint's g limit, s. */
-export const IMPACT_TIME = 0.05;
-/** The speed at which a hypervelocity impactor removes its own mass from the target (the mass removed goes with the square of the speed over this), m/s. */
-export const HYPERVELOCITY_REFERENCE_SPEED = 1000;
-/** Time constant of the rolling resistance of a vessel that rests on a vessel held on the body, s (its rocking dies in about this long). */
-export const REST_ROLLING_TIME = 0.25;
+export interface ContactTuning {
+  /** A pair is in the contact regime in a step in which its colliders come this close, m (the speculative-contact margin). */
+  speculativeMargin: number;
+  /** Added to the bounding-sphere sweep of a step for what thrust and the gravity gradient move a vessel off its straight line, m. */
+  sweepSlack: number;
+  /** Contacts are made for pieces this much farther apart than they can close in one sub-step, m. */
+  contactReach: number;
+  /** A fast pair's time of impact is the time its colliders are this close, m. */
+  impactTolerance: number;
+  /** Penetration that is left alone, m, the fraction of the rest corrected per sub-step, and the largest speed a correction adds, m/s. */
+  penetrationSlop: number;
+  correctionFraction: number;
+  correctionMaxSpeed: number;
+  /** A collision's velocity change is taken to have happened over this long when it is compared with a joint's g limit, s. */
+  impactTime: number;
+  /** The speed at which a hypervelocity impactor removes its own mass from the target (the mass removed goes with the square of the speed over this), m/s. */
+  hypervelocityReferenceSpeed: number;
+  /** A blast reaches another vessel of the island when it changes its velocity by at least this much, m/s. */
+  explosionReachMinDeltaV: number;
+  /** Time constant of the rolling resistance of a vessel that rests on a vessel held on the body, s (its rocking dies in about this long). */
+  restRollingTime: number;
+  /**
+   * A member in contact is told (an `outcome`) when its state differs by more than these from what a replica
+   * that steps it alone since its last outcome holds: m, m/s, rad. The reconciliation tolerances of
+   * ARCHITECTURE 13.4, which the client compares with (`TOLERANCE` of src/client/net/replica.ts).
+   */
+  outcomePositionTolerance: number;
+  outcomeVelocityTolerance: number;
+  outcomeAngleTolerance: number;
+  /**
+   * How long the island goes on following what a replica holds of a member after a threshold outcome of it, or
+   * after it was cut from a member that broke, s (`IslandImpl.followOps`, `Island.compactOutcomes`): what broke
+   * once breaks again within the second, and a piece that is still followed then is told by its leaves, not
+   * whole. No number of the flight: it decides the form of an outcome only.
+   */
+  outcomeFollowTime: number;
+  /**
+   * FRAGMENT MERGING above the island's vessel budget (`IslandImpl.mergeFragments`): a piece of debris of at
+   * most this mass, kg, is welded into the nearest other piece of debris when the gap between the two (between
+   * the spheres about what of each can touch) is at most this, m.
+   */
+  fragmentMergeMass: number;
+  fragmentMergeDistance: number;
+}
+
+/** What the rules say of the numbers the contract has no field for yet (requests lead-16, server-persistence-13). */
+export const CONTACT_TUNING_DEFAULTS: Readonly<ContactTuning> = {
+  speculativeMargin: 0.01,
+  sweepSlack: 0.05,
+  contactReach: 0.005,
+  impactTolerance: 0.002,
+  penetrationSlop: 0.005,
+  correctionFraction: 0.2,
+  correctionMaxSpeed: 0.5,
+  impactTime: 0.05,
+  hypervelocityReferenceSpeed: 1000,
+  explosionReachMinDeltaV: 0.001,
+  restRollingTime: 0.25,
+  outcomePositionTolerance: 2e-4,
+  outcomeVelocityTolerance: 2e-4,
+  outcomeAngleTolerance: 2e-5,
+  outcomeFollowTime: 1,
+  fragmentMergeMass: 5000,
+  fragmentMergeDistance: 5,
+};
+
+const NAMES = Object.keys(CONTACT_TUNING_DEFAULTS) as (keyof ContactTuning)[];
+const made = new WeakMap<UniverseRules, Readonly<ContactTuning>>();
+
 /**
- * A member in contact is sent whole (an `outcome`) when its state differs by more than these from what a replica
- * that steps it alone since its last outcome holds: m, m/s, rad. The reconciliation tolerances of ARCHITECTURE
- * 13.4, which the client compares with (`TOLERANCE` of src/client/net/replica.ts).
+ * The numbers as a rule set states them: each from `rules.contact` where the contract has the field, else as
+ * `CONTACT_TUNING_DEFAULTS` has it. One object per rules document (a rules document is not changed once it is
+ * handed to an island).
  */
-export const OUTCOME_POSITION_TOLERANCE = 2e-4;
-export const OUTCOME_VELOCITY_TOLERANCE = 2e-4;
-export const OUTCOME_ANGLE_TOLERANCE = 2e-5;
-/**
- * How long the island goes on following what a replica holds of a member after a threshold outcome of it, or
- * after it was cut from a member that broke, s (`IslandImpl.followOps`, `Island.compactOutcomes`): what broke
- * once breaks again within the second, and a piece that is still followed then is told by its leaves, not whole.
- * No number of the flight: it decides the form of an outcome only.
- */
-export const OUTCOME_FOLLOW_TIME = 1;
-/** A blast reaches another vessel of the island when it changes its velocity by at least this much, m/s. */
-export const EXPLOSION_REACH_MIN_DELTA_V = 0.001;
-/**
- * FRAGMENT MERGING above the island's vessel budget (`IslandImpl.mergeFragments`): a piece of debris of at most
- * this mass, kg, is welded into the nearest other piece of debris when the gap between the two (between the
- * spheres about what of each can touch) is at most this, m.
- */
-export const FRAGMENT_MERGE_MASS = 5000;
-export const FRAGMENT_MERGE_DISTANCE = 5;
+export function contactTuning(rules: UniverseRules): Readonly<ContactTuning> {
+  let out = made.get(rules);
+  if (out !== undefined) return out;
+  const stated = rules.contact as unknown as Partial<Record<keyof ContactTuning, unknown>>;
+  const next: ContactTuning = { ...CONTACT_TUNING_DEFAULTS };
+  for (const name of NAMES) {
+    const value = stated[name];
+    if (typeof value === 'number' && Number.isFinite(value)) next[name] = value;
+  }
+  out = Object.freeze(next);
+  made.set(rules, out);
+  return out;
+}
