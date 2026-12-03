@@ -6,6 +6,31 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 11:50 UTC, FIX ROUND 2 AFTER REVIEW 2 (fix builder 2; SECTION 11 IS THE ROUND). Review 2
+  (docs/qa/v2/session-switch.review-2.md: YES WITH CONDITIONS, NO BLOCKER) left the session's minors and two
+  decisions of the lead; all are built with tests, in three commits, the golden flight unmoved at each
+  (`d534fd6218d2189d`, 596,915 steps).
+  **FOR app-integration-1 AND FOR THE NETWORK CLIENT: THE COMMIT THAT LANDS `SimSnapshot.followedVesselId` ON
+  THE CONTRACT IS 796d7852** (src/core/contracts/sim.ts, beside `activeVesselId`; stated by `LocalSession` and
+  by the fake session; `followedVesselOf(snapshot)` in src/core/access/snapshotAccess.ts). `activeVesselId` is
+  null whenever the pilot sits in no craft (after `detach`, on a followed piece of debris, on a wreck);
+  `followedVesselId` names what the view follows in each of those states (11.1 has the table).
+  THIS ROUND EDITED NOTHING UNDER src/app (it had no uncommitted edit there when the directory became
+  app-integration-1's): what src/app reads of `activeVesselId` for the view is listed with file and line in
+  11.4 for its builder, with where a session is let go there without `dispose()`. Nothing under src/client
+  was edited either (11.3, 11.5).
+  2ff29f38: a withdrawn launch changes nothing (the unflown craft is rolled back when the next launch is
+  SEATED), a late withdrawn launch leaves a later launch's 'pad' slot, `addVessel` on a disposed session
+  throws, labs/bench always disposes. 330e5456: the sentence of a held clock has one source and says the
+  refusal while it stands; a detached pilot stays between ships. 796d7852: watched is not seated.
+  **NOT BUILT: THE LEAD'S LAST ITEM** (given at about 11:00 UTC: a scenario start of kind 'none' and the
+  scenario `local-universe`; `SpawnRequest.mission`; a spawn seated on the pad that was asked): this builder
+  stopped before it, as the lead allowed, with everything else committed. No file of it is touched, so THERE
+  IS NO COMMIT AND NO CALL FOR THE APP TO NAME YET; 11.8 says what a successor finds. THE GATE at the last
+  commit (11.6): the mission green; the session's command and tests/universe are red on the working tree for
+  contact-docking's uncommitted src/sim and green on the source of HEAD with this round's files, but for one
+  test that fails on src/app/boot.ts:101 (app-integration-1's). THE BROWSER: 11.7.
+
 - 2026-12-03 08:45 UTC, FIX ROUND 1 AFTER THE INDEPENDENT REVIEW (the fix builder; SECTION 10 IS THE ROUND, read it
   before sections 6 and 8). The review (docs/qa/v2/session-switch.review-1.md: YES WITH CONDITIONS) found four
   defects of the session and eight minors; all that are this package's are built with tests: a seat that waits
@@ -774,7 +799,8 @@ switch `host.handOverHold`). THE GOLDEN FLIGHT DID NOT MOVE (10.7).
   had, and the next `spawn` is taken at once. With nothing pending: `{ ok: false, reason: 'No launch request is
   waiting: Practice has its own pads and never queues' }`. A craft the session spawned EARLIER and never flew
   to is still rolled back when the next spawn is ASKED (`padReleased` 'rolledBack'), before that spawn waits:
-  withdrawing the new request does not bring it back. The contract's sentence was corrected (the lead's word).
+  withdrawing the new request does not bring it back. (CHANGED IN FIX ROUND 2, 11.1: the roll-back is made
+  when the next spawn is SEATED; a withdrawn request changes nothing.) The contract's sentence was corrected (the lead's word).
   NOT CORRECTED, the lead's: the paragraph above `LaunchQueueEntry` in session.ts still ends "A `LocalSession`
   ... never queues and answers a spawn at once: its store is always null and `cancelSpawn` reports that nothing
   waits" (the store IS always null; "at once" and "reports that nothing waits" are no longer true of a browser).
@@ -788,6 +814,8 @@ switch `host.handOverHold`). THE GOLDEN FLIGHT DID NOT MOVE (10.7).
   follows a piece nobody can be seated in after the loss of its craft still names that piece
   (`activeVesselId` = the piece), and a pilot who left a seat is still seated BY THE SESSION ITSELF in a
   surviving controllable craft when the craft it left is destroyed (`handOver`). 10.5 lists the consumers.
+  (BOTH DECIDED AND CHANGED IN FIX ROUND 2, 11.1: a followed piece is not named as the active vessel, and a
+  pilot who left her seat is seated nowhere; `followedVesselId` says what the view follows.)
 - **A SEAT CAN WAIT FOR ITS CRAFT** (finding 1). While the pilot's craft is not a member of the island the
   directory opened for its seat (it waits in the far set for the ground of an away body), the clock is HELD:
   `held` true, `time.limitedBy` `{ kind: 'held', text: 'NAME is waiting for the ground of BODY: its seat is
@@ -958,3 +986,247 @@ are within 1.5 %). NOT MEASURED ON A QUIET MACHINE: the lead re-measures if the 
   record of the fakes states liftoffTick").
 - NOT THIS PACKAGE'S: the `?` of the two members in src/core/contracts/net.ts (the server's builder removes
   them on this commit, by the lead's word), `NetSession`'s records (the wire's, always stated).
+
+## 11. FIX ROUND 2 AFTER REVIEW 2 (fix builder 2, 2026-12-03; docs/qa/v2/session-switch.review-2.md: YES WITH CONDITIONS, NO BLOCKER)
+
+The review's findings 2 to 8 and the lead's decisions on its open points. Commits: 2ff29f38 (findings 3, 4, 5, 6),
+330e5456 (finding 2; the detached pilot), and the commit named in section 0 for `followedVesselId`. Finding 1
+(`UniverseHost.moveInWaiting` outside the hand-over hold) is universe-directory's (its builder F10); this
+package never edits src/universe. THE GOLDEN FLIGHT DID NOT MOVE (11.6).
+
+### 11.1 What a holder of a session must know now
+
+- **WATCHED IS NOT SEATED: `SimSnapshot.followedVesselId`** (the lead's member, sim.ts beside `activeVesselId`).
+  `activeVesselId` is the craft the pilot SITS IN and is null whenever she sits in none; `followedVesselId` is
+  the vessel the view follows. What a `LocalSession` states, state by state:
+
+  | State | `activeVesselId` | `followedVesselId` | The singleton blocks |
+  |---|---|---|---|
+  | seated (also while the seat waits for its craft, 10.1) | the craft | the craft | the craft's |
+  | after `universe.detach()` | null | the craft she left | neutral (`neutralFlightBlocks()`), the navball of the craft's state |
+  | the craft she left is lost | null | its wreck (a vessel of `vessels`: no parts, `controllable` false) | neutral |
+  | her craft is lost while she sat in it, a piece is left | null (it WAS the piece) | the piece (`controllable` false) | neutral (they WERE the piece's read-outs, stages and plan) |
+  | her craft is lost, nothing is left | null (it WAS the lost craft's id) | the wreck | neutral (read-outs were empty already; now also levers at rest, no patch, no node, no body-target read-out) |
+  | the step in which the followed vessel ends, until the next control tick | null | the id of the vessel that ended (in `vessels` no more: its wreck or a survivor is there from the control tick) | neutral |
+
+  One rule in `buildSnapshot` (src/sim/view/snapshot.ts): the viewer is seated when the host says so
+  (`PresentedHost.seated`; `LocalUniverseSession`: it has a seat) AND the focus is present. `NetSession` stated
+  the member ahead of the contract by a cast (src/client/net/netSession.ts:1811): the cast is no longer needed,
+  and `buildSnapshot` now states the member itself (the focus's id) before `NetSession` overwrites it.
+  A PILOT'S FLIGHT ENDS WITH THE SEAT: `MissionPilot` and the generic pilots read `activeVesselId` and fail
+  with "the active vessel is gone" when it names none (they went on with a wreck or a piece before).
+- **A DETACHED PILOT STAYS BETWEEN SHIPS** (the lead's decision 1). When the craft she left is lost, nobody
+  seats her in a survivor (`LocalUniverseSession.handOver` is not made while `left`): the wreck stays in view,
+  no `activeVesselChanged` follows the loss (it is told by `vesselRemoved` and `crewLost`), the levers her
+  frame loop gives go nowhere, `cycleActiveVessel` answers "No other controllable vessel in range", and she
+  comes back by `universe.attach` (the map, My Ships) or `spawn`. A pilot who was SEATED when her craft was
+  lost is still handed to a surviving craft of hers with a command part, as before.
+- **A WITHDRAWN LAUNCH CHANGES NOTHING** (the lead's decision 3; corrects 10.1's "rolled back when the next
+  spawn is ASKED"). A craft the session spawned and never flew to is rolled back (`padReleased` 'rolledBack',
+  `vesselRemoved`) at THE COMMIT POINT of the next spawn: the ground under the pad is in and the new craft is
+  put down. Until then it stands on its pad with the pilot in it if she sat there; `cancelSpawn` leaves all of
+  it. Its pad counts as FREE when the next spawn's pad is chosen (the new craft may stand where it stood). If
+  the pilot FLIES that craft while the new launch waits, it keeps its pad and the launch is refused: "NAME
+  was flown while the launch waited for its ground, and stands on PAD", with another free pad as the
+  alternative. The contract says it (`UniverseCommands.cancelSpawn`, and the paragraph above `LaunchQueueEntry`,
+  which no longer says a `LocalSession` answers a spawn at once: the lead's word for both).
+- **THE SENTENCE OF A HELD CLOCK HAS ONE SOURCE** (the lead's decision 4): `LocalUniverseSession.holdSentence`.
+  `time.limitedBy` (kind 'held'), `warp.limitedBy`, a `jump` refused meanwhile and a refused debug mutator say
+  its words. While the terrain authority's refusal stands they are the refusal's, whatever seat is taken; a
+  refused request that is being asked again (every 120th look, and after any slot is let go) keeps the
+  refusal's sentence; `terrainRefusal()` itself is unchanged (the protocol's answer: null while the request
+  is in flight again).
+- **`addVessel()` and `form()` on a disposed session throw "the session was disposed"** and take no hold.
+- labs/bench/main.ts: `placeScene` disposes a session whose `ready` rejects, `cpuProbe` disposes in a `finally`.
+- Finding 8 (the 30 s limit of tests/universe/adversarial-islands.test.ts:242): NOTHING OF THIS PACKAGE. It is
+  the machine's load (30.8 s and 30.3 s in two of this round's runs beside three jobs, 22 to 26 s alone); the
+  file is universe-directory's.
+
+### 11.2 The findings and decisions
+
+| Item | What was built | Test |
+|---|---|---|
+| Decision 1 (finding 7b): a detached pilot stays between ships | `handOver`: `if (this.left) keepWreck()` | tests/unit/session/lifecycle.test.ts "A DETACHED PILOT STAYS BETWEEN SHIPS" (the reviewer's P2: a parked ship stays a passive row on rails with thrust 0 and no seat, no `activeVesselChanged`, `attach(second)` seats her) and "the craft that was left is lost and nothing else of hers flies"; both fail on the old hand-over |
+| Decision 2 (finding 7a): `followedVesselId` | 11.1, 11.3 | lifecycle.test.ts (between ships; "WATCHED IS NOT SEATED for a wreck too"), universe.test.ts (the followed piece: no vessel named, neutral blocks), tests/unit/fakes/fakeSession.test.ts (the table's id row; seated: equal; after `detach`: the craft she left), tests/unit/camera/seat.test.ts "WATCHED IS NOT SEATED" (the chase camera and the listener of a watched craft equal those of a viewer who stayed seated, to the bit; the cockpit gives way to the chase view), tests/unit/audio/model.test.ts (a watched craft is heard; nothing in view is silent) |
+| Decision 3 (finding 3): `cancelSpawn` leaves the pilot where she was | `spawn`: the roll-back at the commit point | lifecycle.test.ts "asked from a craft that was never flown, and withdrawn" (the reviewer's K4) and "the craft that stood unflown on the pad is flown while the launch waits" |
+| Decision 4 (finding 2): the refusal's sentence | `holdSentence`, `heldRefusal`, `restateHold` | tests/unit/session/heldSentence.test.ts (the reviewer's frame loop on a budget of 1.9 away bodies, four phases of 150 frames: the strip never fails to say a refusal that stands; without the restatement 141 of 150 frames said "Terrain data loading") |
+| Finding 4: the 'pad' slot of a later launch | a withdrawn launch that returns late lets go of nothing (its one request was given back at the withdrawal) | lifecycle.test.ts "a withdrawn launch whose wait ends after a later launch was seated" (fails on the old line: `stateOf('pad')` null) |
+| Finding 5 | `this.live()` in `addVessel` and `form` | lifecycle.test.ts (the list of calls that throw; on the real authority: holdings stay `[]`) |
+| Finding 6 | labs/bench/main.ts, two call sites (the lead's word); `Game.stop()`: 11.4 | typecheck |
+| Finding 8 | nothing (11.1) | - |
+
+### 11.3 Who reads which member (decision 2)
+
+THE RULE: a read that takes the vessel for WHERE IT IS, WHAT IT LOOKS LIKE OR WHAT IT CARRIES (the per-vessel
+data of `vessels`) reads `followedVesselId`; a read that qualifies a SINGLETON BLOCK (`readouts`, `staging`,
+`patches`, `nodes`, `appliedControls`: the seated pilot's, neutral without a seat) or asks whether she can fly
+stays on `activeVesselId`. `followedVesselOf(snapshot)` is new in src/core/access/snapshotAccess.ts beside
+`activeVesselOf`.
+
+MOVED to `followedVesselId` (file:line after the commit):
+- src/camera/cameraMath.ts:28 `followedVessel(s)` (it was `activeVessel(s)`; src/camera/index.ts exports the new
+  name) and :40 `fallbackBodyId`; chaseRig.ts:455 `isAvailable`, :465 `activate`, :482 `update`; cockpitRig.ts:237
+  `update`; listener.ts:76 `buildAudioListener` (AUDIO'S LISTENER); mapRig.ts:75 `defaultDistance`;
+  viewManager.ts:150 `freeze`, :303 the blend's pivot.
+- src/audio/model.ts:258 (the vessel the flight world is placed about; its `ambience` takes the radar altitude
+  only for the seated craft and the height above the body's reference radius for a watched one).
+- src/map/scene.ts:853 (`VesselItem.active`: the map's highlighted vessel) and :708 (the orbit of a followed
+  piece of debris is drawn: the seated craft's trajectory comes from `patches`, a watched vessel has none there).
+- src/render: cockpit/feature.ts:306 (which cabin is drawn first), ocean/vessels.ts:200, sky/probeScene.ts:91,
+  vfx/feature.ts:134, vfx/plasma.ts:513, core/lab/camera.ts:120, :184, :249 (THE LABS' CAMERA TARGET 'active').
+- src/ui: model.ts:631 `describeResources` (what the vessel in view carries), hud/hud.ts:905 ("Part destroyed"
+  of the vessel in view).
+- Producers that restate the active vessel of an inner session now restate both: labs/vehicle/labSim.ts:408,
+  labs/vfx/labSim.ts:358; src/map/testing/syntheticSnapshots.ts:743 and src/core/fakes/fakeSession.ts:2120
+  state the member.
+
+NOT MOVED, BY INTENT (they stay on `activeVesselId`):
+- src/camera/cockpitRig.ts:218 `isAvailable` (the view from a couch is the seated viewer's: a watched craft is
+  seen from outside); listener.ts:117 (`readouts.altitudeRadar` is the seated craft's).
+- src/ui/model.ts:71, 281, 395, 559, 748, 759, 779, 991, hud/hud.ts:1113, 1249, 1264, mfd/mfdPainter.ts:180,
+  895, 1326 (each qualifies `readouts`, `staging` or `patches`); src/map/controller.ts:905 (a click sets the
+  PILOT's target), :1896 (`readouts.altitudeAsl`), scene.ts:707 and :1290 (`patches`); src/render/cockpit/
+  instruments.ts:30 and vfx/director.ts:150 (read-outs); src/shell/leaveOutcome.ts:25, 29 and screens.ts:1182
+  ("if you leave now": the seat); src/pilot (a pilot flies the seat).
+- The labs' own mains (labs/*/main.ts, about seventy reads): their sessions never leave a seat and never lose
+  their craft; what they share, the lab camera, is moved.
+
+COULD NOT BE MOVED BY THIS PACKAGE:
+- src/app (app-integration-1's since 2026-12-03; this round edited NOTHING under src/app): 11.4.
+- src/client (the network client's): no read of `activeVesselId` for the view was found there; its own
+  statement of the member is netSession.ts:1811-1814.
+- src/core/contracts/audio.ts:35-39 still says the listener's position is "in the active vessel's VES frame":
+  since this round it is the frame of the vessel the view FOLLOWS (the same vessel whenever the pilot is
+  seated). The lead's file.
+
+WHAT A PLAYER SEES DIFFERENTLY, and only without a seat (seated, `followedVesselId` equals `activeVesselId`
+and every moved read returns the vessel it returned before): after the loss of her craft the HUD's read-outs,
+stages and plan are the neutral ones where they were the followed piece's (the camera, the sound, the map's
+highlighted vessel, the resource panel and the "Part destroyed" notes stay on the piece); the pilots stop
+with "the active vessel is gone"; after `detach()` (no page of today detaches) the chase view, the sound and
+the map's highlight stay on the craft she left, where the view went to the map and the flight world fell silent.
+
+### 11.4 For app-integration-1
+
+- **THE READS OF src/app FOR THE VIEW, to be moved to `followedVesselId` by the app's builder** (lines of
+  3ff04113; this round did not touch the directory): game.ts:365 (`readGround`: the terrain residency of the
+  body in view), testHooks.ts:231 (`groundSamples`: the ground about the vessel in view), testHooks.ts:297
+  (`terrainResidency`). TO STAY on `activeVesselId`: game.ts:509 (the couch's name: the seated viewer's),
+  pictureStops.ts:77 and :87 (a stop armed for the flown craft; `readouts`), testHooks.ts:342 (`brief`:
+  `readouts`). The view manager needs no change: with the three rigs a watched craft stays in the chase view,
+  and the cockpit view gives way to it (tests/unit/camera/seat.test.ts).
+- **WHERE A SESSION IS LET GO IN src/app TODAY WITHOUT `dispose()`** (finding 6). src/app REPLACES NO SESSION:
+  `createGame` (game.ts:177) makes the page's one terrain authority (:182) and one session (:183), and `boot`
+  (main.ts:80) makes one game a page and keeps it. The session is let go undisposed in three places: (1) the
+  frame's fatal path, game.ts:597-604 (`running = false`, `deps.onFatal`): the game stops drawing and its
+  session stands; (2) `createGame` itself when it rejects after :183 (the renderer's creation fails, `sim.ready`
+  rejects for a refused start): the session made at :183 is dropped with the promise (boot's catch shows the
+  fatal); (3) the page's end. `Game.stop()` (game.ts:672-686) is the only caller of `sim.dispose()` and has NO
+  CALLER. No harm while a page has one authority and one flight; it is a leak from the day one authority
+  serves two flights: whoever replaces the flight stops drawing from the old session, calls `dispose()`, and
+  only then awaits the next one's `ready` (10.1).
+- The launch flow: a withdrawn launch changes nothing, and the unflown craft is rolled back when the next
+  launch is SEATED (11.1); the menu's roll-back notice (`padReleased` 'rolledBack') therefore arrives with the
+  seat of the next launch, not with the request.
+- "Leave the seat" (`universe.detach()`): the pilot is between ships until she `attach`es or spawns (11.1).
+
+### 11.5 For flight-hud-multiplayer and for the network client
+
+- flight-hud-multiplayer: without a seat the singleton blocks are neutral BY CONTRACT, in both sessions; what
+  a HUD shows of a WATCHED craft it takes from that craft's `VesselSnapshot` (`followedVesselOf`). Today's HUD
+  shows, of a watched craft, its resources and its "Part destroyed" notes; the altitude, the speed, the stages
+  and the trajectory of a watched craft are not stated anywhere but in `vessels` (position, velocity, `crafts`).
+  The cockpit rig is the seat's; the cabin of a watched craft is still drawn (cockpit/feature.ts picks the
+  followed vessel's cabin) and seen from outside.
+- the network client: the member is on the contract (the cast of netSession.ts:1812 can go); `buildSnapshot`
+  treats a focus that is gone as unseated whatever `PresentedHost.seated` says (it did so for `NetSession`
+  already, which states `!detached && view.present`); `emptyReadouts(target)` is no longer called with a
+  target by the view (a lost focus has the neutral blocks). tests/unit/client is in this round's wide run
+  (11.6). A `LocalSession` names the vessel that just ended as `followedVesselId` for the frames until its
+  wreck is in `vessels`; `NetSession` states `activeVesselId ?? activeId`: the same reading.
+
+### 11.6 The gate of the round (every heavy command through `tools/dev/heavy.mjs --class=cpu`, one at a time; two to three jobs of other builders beside each)
+
+The three commands of 10.7, at each of the round's three commits; and, at the third, the consumers' suites.
+
+| At | The mission | The session's command (2) | tests/universe (3) |
+|---|---|---|---|
+| 2ff29f38 (findings 3 to 6) | 38 of 39, the one red at full-mission.test.ts:526 after 524 and 525 passed; `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances | 88 files, 796 of 796, 738 s | 726 passed, 0 failed, 2 skipped (a first run met universe-directory's commit 00a2e559 under it and the 30 s limit: 2 red; both files pass alone) |
+| 330e5456 (finding 2; decision 1) | 38 of 39; `d534fd6218d2189d`, 596,915 steps | 89 files, 798 of 798 | 725 passed, 1 failed, 2 skipped: adversarial-islands' 30 s limit at 30.25 s (finding 8); the file passes alone, 6 of 6 in 26 s |
+| 796d7852 (`followedVesselId`) | 38 of 39; `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances (the run of 11:03 to 11:06 UTC, this commit's files in the tree) | ON THE WORKING TREE: 7 files red, 9 tests of 799 (below). ON THE SOURCE OF HEAD WITH THIS COMMIT'S FILES: 786 passed, 1 failed | ON THE WORKING TREE: 14 failed in 4 files. ON THE SOURCE OF HEAD: 726 passed, 0 failed, 2 skipped |
+
+THE THIRD COMMIT'S UNIT RUNS MET ANOTHER BUILDER'S UNCOMMITTED WORK IN src/sim (contact-docking, from about
+11:07 UTC: island/island.ts +222 lines, island/ops.ts, island/api.ts, dynamics/failure.ts, vessel/types.ts, the
+new src/sim/contact). On that tree `fleet-meridian-egret` ends in another state hash at the same 85,631 steps,
+the view reference differs from sample 43 on (the vessel's own block, 72 steps after a staging), four files of
+tests/unit/sim-island and four of tests/universe are red. None of it can be this round's: its diff under
+src/sim is two files of src/sim/view. SHOWN, not argued: `out/scratch/session-switch-fix2/vitest.clean.config.ts`
+runs the same commands with `@` aliased to `git archive HEAD src` (c043c9f1) plus the 24 source files of this
+commit: the session's command 87 files of 89 green, 786 passed, 1 failed; tests/universe 53 files green, 726
+passed, 2 skipped. The two that are not green there: tests/unit/fakes/deprecated.test.ts, the presentation
+sweep's rule "vehicles" on src/app/boot.ts:101 (app-integration-1's new file: its builder's or the lead's
+exception list); and src/sim/orbit/conjunction/conjunction.test.ts, which cannot be loaded from an export (it
+imports tools/ by a relative path; its 12 tests passed in the working tree's run).
+THE CONSUMERS (camera, audio, map-view, cockpit, vfx, shell, vehicle, render-core, ocean, sky, client,
+terrain-view under tests/unit, and the unit tests in src/app, src/core, src/camera, src/ui, src/map, src/audio,
+src/render), on the working tree at 11:00 to 11:03 UTC, before the session's command met the other builder's work: 115 files, 1,164 passed, 2
+failed, both in src/core/defs/loader.test.ts (it expects the root body 'earth' and a count of 11 where the
+live library has 'sun' and 12: the library's, since the activation; not this round's). tests/unit/client is
+green in it. The typecheck of the whole tree (`typecheck-paths.mjs src labs tests tools server bots deploy`):
+OK. `node tools/dev/check-stubs.mjs`: OK.
+
+### 11.7 The browser (the lead's one batch: the eight session-driven reference views and the chase framing, compare only)
+
+`BASELINE_ONLY=sweep-hud-leo,sweep-map-translunar,sweep-cockpit-leo,sweep-separation-debris,sweep-rails-warp,sweep-lunar-orbit,sweep-app-pad,sweep-app-cockpit node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench/ultra-gate.spec.ts tests/browser/integration/chase-framing.spec.ts --project=functional`,
+QUEUED at 11:47 UTC from the committed state 796d7852 (a run serves a snapshot of HEAD), behind
+app-integration-1's batch, which held the one GPU slot since 11:44 UTC. NOT FLOWN WHEN THIS SECTION WAS
+WRITTEN: section 0's newest line says whether it ran and what it said (`out/scratch/session-switch-fix2/browser.log`).
+What it would be proof of: seated, `followedVesselId` equals `activeVesselId`, so every read that was moved
+returns the vessel it returned before; headless, tests/unit/camera/seat.test.ts holds the chase camera and the
+listener of a watched craft to those of a seated viewer, to the bit.
+
+### 11.8 NOT BUILT, FOR A SUCCESSOR: the lead's last item of the round (the empty local universe; the mission on the spawn; the pad that was asked)
+
+The lead's decision came while this round's third step was in the gate (2026-12-03, about 11:00 UTC): (1) a
+scenario start of kind 'none' and one scenario `local-universe` in data/defs/scenarios, a `LocalSession` with
+nobody in it; (2) `SpawnRequest.mission?: string`, the objectives of that scenario on the spawned craft, for
+every such spawn; (3) a spawn to a free pad is seated on the pad that was asked, and a taken pad is answered
+honestly, never by a silent move; with the tests the lead names (the empty universe; the scripted mission
+pilot on a spawned craft to all 17 milestones, on time and 300 s late; two missions in one session), the
+golden flight untouched. THIS BUILDER STOPPED BEFORE IT, as the lead allowed: nothing of it is begun, no file
+of it is touched. What this builder knows of the ground, for whoever builds it:
+
+- THE SESSION ASSUMES A CRAFT FROM ITS CONSTRUCTOR ON. src/session/local.ts: the constructor places the
+  scenario's craft (`placeStart`, `this.placed`, `this.active = placed.vessel`), `initialise()` enters it into
+  the directory, seats the pilot, calls `flownTo` and marks it `onPad` with `flown: true` (the lines the app's
+  builder found). `active: Vessel` is not nullable and is read all over the class and by its narrow hosts
+  (`PresentedHost.active`, `SeatHost.active`, `CommandHost.active`, `LadderHost.view.focus()`); the view's
+  `Presenter.focus()` is `lost ?? entry(active)!`, and `buildSnapshot` makes the navball and the render root of
+  the focus. An empty universe needs a third state of the view beside "present" and "lost" (NOTHING IN VIEW: no
+  focus; `followedVesselId` null; the render root at the home site's body; a neutral navball), not a stand-in
+  vessel. `placeStart` and `scenarioOf` are src/sim/island/start.ts, which is SIGNED: the 'none' start must
+  not reach them.
+- WHAT ALREADY BEHAVES AS "BETWEEN SHIPS": `noSeat` (levers dropped in `setControls`, the seat's hooks skipped
+  in `step`), the island's refusal of the seat's commands, `cycle` ("No other controllable vessel in range"),
+  `handOver` (not made while `left`), a clock that runs with no island of the pilot's (`step`: `clockTick++`,
+  `universeHost.tickFar`). `spawn` already ends every such state (`noSeat`, `left`, `seatWaits` cleared,
+  `view.regain()`).
+- THE OBJECTIVES are one `ObjectivesObserver` (src/universe/objectives.ts, universe-directory's: read-only for
+  this package), made in the constructor of the session's scenario for the start craft and RE-ATTACHED to every
+  spawned craft (`this.mission.attach(craftId); this.mission.liftoffUt = null` in `spawn`): today a spawned
+  craft inherits the session scenario's objectives and whatever milestones were already reached. A mission
+  per spawn is a NEW observer made of the mission's scenario when the craft is seated (the field is `readonly`
+  today; `blocks()`, `heard`, `afterAdvance`, `upkeep` and the ladder's `altitudeAlarms` read it).
+- THE PAD. `spawn` chooses "the requested pad first; when a craft the pilot has flown stands on it, the next
+  free pad of the site that takes the vehicle" (`kept` / `chosen`, after this round's commit 2ff29f38): that
+  is the silent move. The contract has two honest answers: a refusal with `alternative: { site, pad, slot }`
+  (`SeatResult`), and the queue's entry with its `reason` (`LaunchQueueEntry`), which a `LocalSession` never
+  fills (`stores.launchQueue` is a fixed null store, and session.ts says "Always null in a `LocalSession`").
+  The second needs the lead's word on that sentence. tests/unit/session/pads.test.ts and universe.test.ts hold
+  the present move.
+- THE MISSION PILOT (`createMissionPilot(defs, scenario)`, src/pilot/missionPilot.ts) is made of a scenario and
+  flown by `runHeadless` in tests/unit/session/helpers.ts (`Flown`); whether its launch timing takes a start
+  300 s after the scenario's instant was NOT looked at.
+- A new member of the scenario's start union reaches every `switch` on `start.kind` of the tree (the fakes,
+  the tools, the labs, `snapshot.scenario.startKind` and its readers: src/shell/leaveOutcome.ts:33 treats
+  every kind but 'pad' as a flight under way, after its own test for a seat).
