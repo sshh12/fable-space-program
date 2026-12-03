@@ -23,6 +23,7 @@
  * and by which offer the two come together.
  */
 import { describe, expect, it } from 'vitest';
+import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import { decodeIsland } from '@/sim/island';
 import { structureOf } from '@/sim/vessel';
@@ -199,6 +200,61 @@ describe('two piloted craft near each other on one clock are one island (6.1, 7.
     rg.host.dispose();
   }, 120_000);
 
+
+  // THE REGRESSION OF THIS RULE'S FIRST FORM (commit 1aaffaec; found by netcode-client's observed flight, bisected by
+  // its builder): the member was given the conic of its centre of mass and its ORIGIN LEFT UN-TURNED, and the state
+  // was called exact. A craft that turns while its island rests carries its origin round its centre of mass; the
+  // near tier stated it right (`memberShownAt`), and whoever took `memberStateAt` for the craft's place (the
+  // client's harness takes it for the server's truth) read the watcher's picture 2.5 m off.
+  rule('merge.restingState', 'a craft that TURNS while its island rests after its burn, watched from 5 km: what `memberStateAt` calls exact is the craft\'s ORIGIN where a copy of its island brought to the tick has it, within a millimetre (the origin left un-turned is more than half a metre away), and it is the state the near tier shows the watcher (`memberShownAt`) to the bit', async () => {
+    const { rg } = await rigWithMessages();
+    rg.parked('alpha', 'ann', 0, undefined, FERRY);
+    rg.parked('beta', 'bob', 5000, undefined, FERRY);
+    rg.seat('ann', 'alpha');
+    rg.seat('bob', 'beta');
+    await rg.fly(1);
+    expect(rg.host.input('bob', { kind: 'command', vesselId: 'beta', command: { kind: 'sas', on: false } }).receipt?.accepted).toBe(true);
+    expect(rg.host.input('bob', { kind: 'controls', vesselId: 'beta', controls: controls({ throttle: 1, pitch: 0.3 }), sasHold: null }).receipt?.accepted).toBe(true);
+    await rg.fly(3);
+    expect(rg.host.input('bob', { kind: 'controls', vesselId: 'beta', controls: controls({}), sasHold: null }).receipt?.accepted).toBe(true);
+    const hb = rg.host.islandOfMember('beta')!;
+    expect(hb.id).not.toBe(rg.host.islandOfMember('alpha')!.id);
+    for (let k = 0; k < 100 && hb.island.integrationCause('beta') !== null; k++) await rg.fly(0.1);
+    expect(hb.island.integrationCause('beta')).toBeNull();
+    const m = hb.island.member('beta')!;
+    const stood = hb.island.tick;
+    let compared = 0;
+    let worst = 0;
+    let unturned = 0;
+    let turnRate = 0;
+    // FIVE SECONDS OF REST: the island's tick stands, its member has no conic, the craft turns.
+    await rg.fly(5, () => {
+      if (hb.island.tick !== stood || m.orbit !== null) return;
+      const tick = rg.u.liveTick();
+      if (tick === stood) return;
+      const copy = decodeIsland(rg.host.islandDeps, hb.island.encode());
+      copy.advanceTo(tick);
+      expect(copy.tick).toBe(tick);
+      const there = copy.stateOf('beta')!;
+      const said = rg.host.memberStateAt(hb, m, tick);
+      expect(said.exact, 'its state at the tick is known').toBe(true);
+      worst = Math.max(worst, v3.len(v3.sub(said.r, there.r)));
+      // (The first form: the conic of the centre of mass, the origin by the attitude of the island's tick.)
+      const com = m.vessel.mp.com;
+      const comThere = v3.add(there.r, quat.rotate(copy.member('beta')!.vessel.q, com));
+      unturned = Math.max(unturned, v3.len(v3.sub(v3.sub(comThere, quat.rotate(m.vessel.q, com)), there.r)));
+      turnRate = v3.len(m.vessel.w);
+      const shown = rg.host.memberShownAt(hb, m, tick);
+      expect(said.r).toEqual(shown.r);
+      expect(said.v).toEqual(shown.v);
+      compared++;
+    });
+    expect(compared).toBeGreaterThan(20);
+    expect((turnRate * 180) / Math.PI, 'the craft turns, deg/s').toBeGreaterThan(2);
+    expect(unturned, 'how far the un-turned origin is from the craft\'s origin over the rest, m: the test can see the fault').toBeGreaterThan(0.5);
+    expect(worst, 'what memberStateAt calls exact, against a copy of the island brought to the tick, m').toBeLessThan(1e-3);
+    rg.host.dispose();
+  }, 120_000);
 });
 
 /**

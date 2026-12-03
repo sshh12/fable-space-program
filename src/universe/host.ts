@@ -2289,13 +2289,45 @@ export class UniverseHost {
     // (Asked of the member alone, `Island.integrationCause`: one look at its own environment, whatever the island holds
     // beside it. A burning engine is the common cause and is read off the vessel first.)
     if (!ruleOff('merge.restingState') && !anyEngineBurning(vessel) && island.integrationCause(vessel.id) === null) {
-      const com = vessel.mp.com;
-      const arm = quat.rotate(vessel.q, com);
-      const spin = quat.rotate(vessel.q, v3.cross(vessel.w, com));
-      const at = railsStateAt(orbitOf(this.frames, island.bodyId, { r: v3.add(s.r, arm), v: v3.add(s.v, spin) }, island.ut), tick / TPS);
-      return { r: v3.sub(at.r, arm), v: v3.sub(at.v, spin), exact: true };
+      // ITS ORIGIN, NOT ONLY ITS CENTRE OF MASS (`carriedTo`): a craft that turns while its island rests carries its
+      // origin round its centre of mass, and what is called exact here is taken as the craft's place by whoever asks
+      // (the client's harness takes it for the server's truth: with the origin left un-turned a watcher's picture,
+      // which the near tier had right, read 2.5 m off a lander that turned at 5.6 deg/s).
+      const c = this.carriedTo(h, m, tick);
+      return { r: c.r, v: c.v, exact: true };
     }
     return { r: s.r, v: s.v, exact: false };
+  }
+
+  /**
+   * A FREE MEMBER THAT NOTHING ACTS ON, CARRIED FROM ITS ISLAND'S TICK TO `tick` AS THE ISLAND'S OWN RAILS ADVANCE
+   * WOULD LAND IT (`Island.advanceTo`, `enterRailsWarp`): its centre of mass on its conic (the member's own, or the
+   * conic through its state at the island's tick), its attitude turned, its origin round its centre of mass with
+   * the attitude. One computation for whoever draws it (`memberShownAt`) and whoever measures it (`memberStateAt`).
+   */
+  private carriedTo(h: HostedIsland, m: IslandMember, tick: number): { r: Vec3; v: Vec3; q: Quat } {
+    const island = h.island;
+    const vessel = m.vessel;
+    // ITS ATTITUDE AT THE TICK, as the island's own advance leaves it: a vessel that is really turning is carried on
+    // at its body rate, a slow residual rate is stopped, and one whose SAS holds a direction does not turn. The
+    // vessel's ORIGIN goes round its centre of mass with it: a lander that turns at 5.6 deg/s after its burn, its
+    // origin 4.7 m from its centre of mass, was 2.3 m from where its island landed after a rest of five seconds
+    // (the client's observed flight). On its conic already the island has decided (`trackHold`, and a rate it
+    // stopped is zero); before that it is decided here by the island's bound, and a pilot's SAS in a mode that
+    // holds a direction is taken to hold it (the island asks how far off the direction the craft points, which
+    // only it can).
+    const rate = v3.len(vessel.w);
+    const turning = m.orbit !== null ? !m.trackHold && rate > 0 : rate >= ROTATION_WARP_LIMIT && !(m.pilot !== null && vessel.sas.enabled && vessel.sas.mode !== 'stability');
+    const q = turning ? quat.normalize(quat.mul(vessel.q, quat.fromRotVec(v3.scale(vessel.w, (tick - island.tick) / TPS)))) : vessel.q;
+    // ITS CENTRE OF MASS ON ITS CONIC: the member's own, or the conic through its state at the island's tick.
+    const com = vessel.mp.com;
+    let orbit = m.orbit;
+    if (orbit === null) {
+      const s = island.stateOf(vessel.id)!;
+      orbit = orbitOf(this.frames, island.bodyId, { r: v3.add(s.r, quat.rotate(vessel.q, com)), v: v3.add(s.v, quat.rotate(vessel.q, v3.cross(vessel.w, com))) }, island.ut);
+    }
+    const at = railsStateAt(orbit, tick / TPS);
+    return { r: v3.sub(at.r, quat.rotate(q, com)), v: turning ? v3.sub(at.v, quat.rotate(q, v3.cross(vessel.w, com))) : at.v, q };
   }
 
   /**
@@ -2314,30 +2346,16 @@ export class UniverseHost {
   memberShownAt(h: HostedIsland, m: IslandMember, tick: number): { r: Vec3; v: Vec3; q: Quat } {
     const island = h.island;
     const vessel = m.vessel;
-    if (island.tick === tick || vessel.hold !== null || ruleOff('near.coast')) {
+    if (island.tick === tick || vessel.hold !== null) {
       const s = this.memberStateAt(h, m, tick);
       return { r: s.r, v: s.v, q: vessel.q };
     }
-    // ITS ATTITUDE AT THE TICK, as the island's own advance leaves it (`Island.advanceTo`, `enterRailsWarp`): a
-    // vessel that is really turning is carried on at its body rate, a slow residual rate is stopped, and one whose
-    // SAS holds a direction does not turn. The vessel's ORIGIN goes round its centre of mass with it: a lander
-    // that turns at 5.6 deg/s after its burn, its origin 4.7 m from its centre of mass, was 2.3 m from where its
-    // island landed after a rest of five seconds (the client's observed flight). On its conic already the island
-    // has decided (`trackHold`, and a rate it stopped is zero); before that it is decided here by the island's
-    // bound, and a pilot's SAS in a mode that holds a direction is taken to hold it (the island asks how far
-    // off the direction the craft points, which only it can).
-    const rate = v3.len(vessel.w);
-    const turning = m.orbit !== null ? !m.trackHold && rate > 0 : rate >= ROTATION_WARP_LIMIT && !(m.pilot !== null && vessel.sas.enabled && vessel.sas.mode !== 'stability');
-    const q = turning ? quat.normalize(quat.mul(vessel.q, quat.fromRotVec(v3.scale(vessel.w, (tick - island.tick) / TPS)))) : vessel.q;
-    // ITS CENTRE OF MASS ON ITS CONIC: the member's own, or the conic through its state at the island's tick.
-    const com = vessel.mp.com;
-    let orbit = m.orbit;
-    if (orbit === null) {
-      const s = island.stateOf(vessel.id)!;
-      orbit = orbitOf(this.frames, island.bodyId, { r: v3.add(s.r, quat.rotate(vessel.q, com)), v: v3.add(s.v, quat.rotate(vessel.q, v3.cross(vessel.w, com))) }, island.ut);
+    if (ruleOff('near.coast')) {
+      // (The mutation: a member its island integrates where it stood at the island's tick; one on its conic by the conic, un-turned.)
+      const s = m.orbit !== null ? this.memberStateAt(h, m, tick) : island.stateOf(vessel.id)!;
+      return { r: s.r, v: s.v, q: vessel.q };
     }
-    const at = railsStateAt(orbit, tick / TPS);
-    return { r: v3.sub(at.r, quat.rotate(q, com)), v: turning ? v3.sub(at.v, quat.rotate(q, v3.cross(vessel.w, com))) : at.v, q };
+    return this.carriedTo(h, m, tick);
   }
 
   /**
