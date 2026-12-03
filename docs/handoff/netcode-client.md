@@ -27,19 +27,28 @@ they stood before the commit named, single files or single seeds, outside the ga
 | 8 [12] | `correctionSizes` and `reported` grow without bound | CURED | 11a57237 | `tests/unit/client/replica.test.ts`, a new case on both copiers and both strides: 542 corrections, 512 sizes kept (`CORRECTION_SIZES_KEPT`), the largest of all kept apart (`ReplicaStats.correctionMax`); the control state of a vessel that is no member any more is let go; `PredictingReplica.held()` |
 | (lead) | `controlPoint { partKey }` from a network session (request server-persistence-14); `armPort` and `undock` were not mapped either | BUILT | 039f659d | `tests/unit/client/docking.test.ts`, the three commands behind a 150 ms link on the mated ferry: the control part `t-dock-tandem/capsule` -> `t-dock-tandem/port` on the server's helm and in the picture, the port disarmed then armed, the undock parts the pair. The harness's server takes the three as the shard does (4d0f6f94) |
 
-THE FINAL PROOFS, ON 1e49ca00 (the last commit that changes the package's code; every commit after it is this
-file or a request's). Each through `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs
---commit=1e49ca00 -- <command>`, one at a time (`out/scratch/netcode-client-b8/final.sh 1e49ca00` is the list);
-logs and reports in `out/scratch/netcode-client-b8/`, each named with the commit. The tree of 1e49ca00 holds
-contact-docking's 3a66d9f1 (the island's bytes of version 2: retired ids, `craftId`), 2206abb1 and e6726150, the
-server's da2614a7 (a member let go is told whole) and 4d0f6f94, and the universe's a7ba3fed (`followOut` on by
-default).
+THE FINAL PROOFS, ON 7551e949 (the last commit that changes the package's tests; the client's code is b3e7012a's;
+every commit after it is this file or a request's). Each through `node tools/dev/heavy.mjs --class=cpu -- node
+tools/dev/at-head.mjs --commit=7551e949 -- <command>`, one at a time (`out/scratch/netcode-client-b8/final.sh
+7551e949` is the list); logs and reports in `out/scratch/netcode-client-b8/`, each named with the commit. The
+tree of 7551e949 holds contact-docking's 4565507d (the grinding pair: a piece of debris in a lasting contact is
+told when it has left its tolerance), 3a66d9f1 (the island's bytes of version 2: retired ids, `craftId`),
+2206abb1 and e6726150, the server's da2614a7 (a member let go is told whole) and 4d0f6f94, and the universe's
+a7ba3fed (`followOut` on by default).
 
 BEING FLOWN: the table is written here when the list has run. WHAT WAS FLOWN BEFORE IT AND IS NOT THE FINAL COUNT:
 the unit suite on 039f659d, both streams, 31 files, 312 passed, 2 skipped; the compact stream's seeds 0 to 999
 on 039f659d: 0 reversals, the own craft's line held in every run, 4 runs red (66, 123, 228: my own parts count,
 restated in 3b5ea337; 807: the answered command, cured in b3e7012a); the stated-pose stream's seeds 0 to 999 on
-3b5ea337 (the tree before 3a66d9f1): 0 with a fault.
+3b5ea337 (the tree before 3a66d9f1): 0 with a fault; on 1e49ca00 (the tree before 4565507d) the unit suite with
+the server's wreckStream, both streams, 33 files, 324 passed, 2 skipped, and the compact stream's seeds 0 to
+635, where the list was stopped for the stream's change: 0 with a fault.
+
+THE STREAM OF 4565507d (7551e949): nothing of the client changes; the harness keeps `Island.contactTolerance`
+with every server pose and counts, not holds, the members in contact as the replica held them at each frame
+(`Bot.grind`), with THE SLIDES (a member in contact more than 0.25 m off for longer than a second on end, in
+all and within 100 m of the pilot's craft) to be named from the ranges. "No frame of a member ahead of that
+member's contact outcome" is said to be about an outcome THAT IS DUE where it is counted (`OutcomeOrder`).
 
 MISSES AND DEPARTURES OF BUILDER 8, FIRST:
 - A REVERSAL THE PACKAGE'S OWN COUNT DID NOT SEE, FOUND ONLY BY THE THOUSAND SEEDS OF THE FINAL STEP (seed 807: pieces
