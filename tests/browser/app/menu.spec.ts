@@ -45,8 +45,30 @@ const state = async (page: Page): Promise<{ activeVesselId: string | null; vesse
 
 test('by keyboard from the title to the pad: craft, pad, briefing, the transit, the hand-over; the flight menu; leaving; the ship is in My Ships and is resumed', async ({ page, pageLog, request }) => {
   const { query, empty } = await menuQuery(request);
+  // WHAT THE RENDERER MAKES, AND WHEN: every shader module and pipeline the page creates, by its label and the
+  // moment (a pipeline made synchronously at its first use is compiled inside the frame that first draws with
+  // it: the display stands still for as long as the compile takes, and no script shows it).
+  await page.addInitScript(() => {
+    const made: { kind: string; label: string; at: number }[] = [];
+    (window as unknown as { __gpuMade: typeof made }).__gpuMade = made;
+    const proto = (globalThis as unknown as { GPUDevice?: { prototype: Record<string, (this: unknown, d: { label?: string }) => unknown> } }).GPUDevice?.prototype;
+    if (!proto) return;
+    for (const kind of ['createShaderModule', 'createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) {
+      const create = proto[kind]!;
+      proto[kind] = function (d) {
+        made.push({ kind, label: d.label ?? '(no label)', at: performance.now() });
+        return create.call(this, d);
+      };
+    }
+  });
+  const gpuMade = async (since: number): Promise<{ now: number; lines: string[] }> =>
+    page.evaluate((t) => {
+      const made = (window as unknown as { __gpuMade: { kind: string; label: string; at: number }[] }).__gpuMade;
+      return { now: performance.now(), lines: made.filter((m) => m.at > t).map((m) => `${m.kind.replace('create', '')} ${m.label}`) };
+    }, since);
   await openPage(page, `/?${query}`, { timeoutMs: BOOT_MS });
   await assertDiscreteGpu(page);
+  const atTitle = await gpuMade(Number.POSITIVE_INFINITY);
   const before = await state(page);
   console.log(`before the launch: seated in ${before.activeVesselId}, ${before.vessels.length} vessel(s); the universe is ${empty ? 'empty' : 'the mission scenario with its craft on the home pad'}`);
 
@@ -57,6 +79,9 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   await shoot(page, 'deploy-vehicle');
   // The turntable has its craft on the empty universe: the display craft on a pad of the home site, which the
   // universe does not hold (no vessel in the session's snapshot, nobody seated).
+  const sinceTitle = await gpuMade(atTitle.now);
+  console.log(`  made by the renderer between the title's key and the turntable's craft in view: ${sinceTitle.lines.length === 0 ? 'nothing (no shader module, no pipeline)' : sinceTitle.lines.join('; ')}`);
+  expect.soft(sinceTitle.lines.filter((l) => !l.includes('Async')), 'no shader module and no synchronous pipeline is made at the first turntable (the boot warmed them)').toEqual([]);
   const onTurntable = await hooks(page);
   console.log(`  the turntable: hero ${onTurntable.hero.subject}, display craft ${onTurntable.display ? `${onTurntable.display.vehicleId} on ${onTurntable.display.padId}` : 'none'}`);
   if (empty) {

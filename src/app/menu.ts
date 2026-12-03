@@ -377,6 +377,8 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
    * to `want` over EXPLODE_S (the Hangar's stage view draws the stage pieces apart).
    */
   let display: { vehicleId: string; padId: string; explode: number; want: number } | null = null;
+  /** The vehicle whose display craft stands in the scene during the boot's warm-up (`present`): the first one the menu can show. */
+  const warmVehicle = presentableVehicles(defs)[0]?.id ?? null;
   /** The last launch's answer: ms of main thread the shell's continuation of it took (null before a launch was answered). */
   let spawnAnswerMs: number | null = null;
   /** How far each part of a vehicle is lifted in the stage view drawn fully apart, by part instance: made once per vehicle. */
@@ -835,7 +837,15 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       return caps ? { massWet: caps.massWet, diameter: caps.diameter, height: caps.height } : null;
     },
     present(snapshot, realDt) {
-      if (!display) return snapshot;
+      if (!display) {
+        // THE BOOT'S WARM-UP (the opening's first phase, behind the title's status line): the display craft of the
+        // menu's first vehicle stands on the home pad while the boot's frames are drawn, so that what the renderer
+        // makes when a craft first stands in the scene (run m2: four shader modules compiled at their first use,
+        // a frame of 8.6 to 10.4 s at the first turntable) is asked for before the title offers its key.
+        if (opening.phase !== 'warm' || warmVehicle === null) return snapshot;
+        const craft = displayCraft(snapshot, { vehicleId: warmVehicle, padId: homePad.id, explode: 0, want: 0 });
+        return craft ? { ...snapshot, vessels: [...snapshot.vessels, craft] } : snapshot;
+      }
       // The display craft stands while the turntable is the hero and until the camera has left it (a glide away
       // from the pad still sees it); a transit and a flight have none.
       if (!owns || transit || (hero.subject !== 'turntable' && glide === null)) {
