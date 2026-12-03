@@ -17,10 +17,14 @@ export interface LinkEnd<In, Out> {
 export function portLink<In, Out>(port: MessagePort | Worker): LinkEnd<In, Out> {
   const stats = { sent: 0, sentBytes: 0, received: 0, receivedBytes: 0 };
   let handler: ((messages: In[]) => void) | null = null;
+  /** What arrived before anybody listened (an isolate loads its library before it takes its first batch): kept, in order. */
+  let early: In[][] = [];
   port.on('message', (bytes: Uint8Array) => {
     stats.received++;
     stats.receivedBytes += bytes.byteLength;
-    handler?.(unpack(bytes) as In[]);
+    const batch = unpack(bytes) as In[];
+    if (handler) handler(batch);
+    else early.push(batch);
   });
   return {
     stats,
@@ -33,6 +37,9 @@ export function portLink<In, Out>(port: MessagePort | Worker): LinkEnd<In, Out> 
     },
     onBatch(fn) {
       handler = fn;
+      const waiting = early;
+      early = [];
+      for (const batch of waiting) fn(batch);
     },
   };
 }

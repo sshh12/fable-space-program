@@ -39,6 +39,7 @@ import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { CODEC_VERSION } from '@/sim/vessel/codec';
 import { restoreHost, UniverseHost, type SeatInput } from '@/universe/host';
 import { clockMessageOf, commandResultOf, controlsOfWire, HostMessages, nameInfoOf, padsMessageOf, rulesOf, shipsOf, timeResultOf, type SessionKey } from '@/universe/messages';
+import { padsOf } from '@/universe/pads';
 import type { VehicleFacts, VesselRec } from '@/universe/records';
 import { ToldGate } from '@/universe/told';
 import { restoreUniverse, Universe } from '@/universe/universe';
@@ -226,12 +227,13 @@ export class ShardCore {
    */
   private async holdPads(): Promise<void> {
     const frames = this.host.frames;
+    const pads = padsOf(this.u);
     for (const site of Object.values(this.deps.defs.sites).sort((a, b) => (a.id < b.id ? -1 : 1))) {
       const base = frames.base(site.bodyId);
       if (!base.hasTerrain) continue;
       for (const pad of sitePads(site)) {
         const where = padOf(site, pad.id);
-        const at = this.u.pads.get(`${site.id}/${pad.id}`);
+        const at = pads.get(`${site.id}/${pad.id}`);
         if (!at) continue;
         await this.host.policy.request(`pad:${site.id}/${pad.id}`, site.bodyId, base.info.radius, dirFromLatLon(at.latitude, at.longitude), where.blendRadius + 600);
       }
