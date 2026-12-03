@@ -147,16 +147,14 @@ const RESYNC_SIZE = 5;
 /**
  * The drain under a threshold watch (`NetSession.drain`): the largest change of the picture's rate on the way
  * back from the lead and on the way up to it again, how long after the last watch the picture stays back, s,
- * the time over which what is left of a change is taken when nothing says how long there is, ms (a rate that
- * ends in a ramp and not in a step), and the longest a drain is spread over the time to the ground, s (the
- * island arms its ground watch that long before contact: `WATCH_GROUND_TIME` of src/sim/island; a ground
- * further off did not arm the watch, and whatever did is not waited for).
+ * and the time over which what is left of a change is taken when nothing says how long there is, ms (a rate
+ * that ends in a ramp and not in a step). The longest a drain is spread over the time to the ground is the
+ * rules' `time.watchGroundTime` (the island arms its ground watch that long before contact).
  */
 const DRAIN_RATE = 0.2;
 const DRAIN_BACK_RATE = 0.1;
 const DRAIN_HOLD_SECONDS = 1;
 const DRAIN_TAIL_MS = 250;
-const DRAIN_SPREAD_SECONDS = 2;
 /** The rate at which the last of a change is taken (a ramp ends in finite time; two parts in a hundred are not seen). */
 const DRAIN_END_RATE = 0.02;
 /** A lever sample not acknowledged this long (beside the round trip) with the link up is taken for lost, ms. */
@@ -347,7 +345,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /**
    * THE GROUND AHEAD (`drain`): the shortest time to the ground of a watched member that is coming down on it,
    * s of the island's time, as the island's own watch measures it (the clearance of its lowest probe over its
-   * speed, at least 1 m/s); null when no watched member is closing on the ground within `DRAIN_SPREAD_SECONDS`.
+   * speed, at least 1 m/s); null when no watched member is closing on the ground within the rules' `time.watchGroundTime`.
    * And the clearance of every member at the last advance (a member is closing when it has less now).
    */
   private groundAhead: number | null = null;
@@ -1054,7 +1052,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     }
     this.clearancesBefore = before;
     this.clearances = now;
-    this.groundAhead = ahead <= DRAIN_SPREAD_SECONDS ? ahead : null;
+    // (The ground arms the watch `time.watchGroundTime` before contact: a ground further off did not arm it, and whatever did is not waited for.)
+    this.groundAhead = ahead <= this.rules.time.watchGroundTime ? ahead : null;
     for (const f of this.replica.takeFrameChanges()) {
       if (!this.view.present) continue;
       if (this.view.follow()) this.touch();
