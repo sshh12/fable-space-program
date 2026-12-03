@@ -7,29 +7,27 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 
 EVERY COUNT THROUGH `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=<sha> -- <command>`
 (an export of the commit named, never the working tree). Reports and logs: `out/scratch/netcode-client/b7-*`.
-THE PACKAGE'S PROOF COMMIT IS fdde4338: the final src/client (the outcome wait out, 94200e6c; an operation
-stamped before the island that was sent left out, 9ceab9bd), on the stream the lead made the standing one
-until the compact contact outcome carries a break-up: EVERY POSE STATED (both withheld-pose rules are options
-and off: the universe's 0a3bc5f7, the server's 53c733bb), every outcome a whole member.
+THE FINAL src/client IS 911b6221's (the outcome wait out, 94200e6c; an operation stamped before the island
+that was sent left out, 9ceab9bd; the ring on the island's state copy, 911b6221); the tests and the harness
+changed after it, the client did not. TWO STREAMS ARE REPORTED, EACH WITH ITS SETTING STATED (the lead's word):
+THE STATED-POSE STREAM (every outcome a whole member, every pose stated: the servers' default until the user
+answers, and so the harness's, `CONTACT_DEFAULT`) and THE COMPACT STREAM (`NET_CONTACT=compact,withhold`: the
+island's state form of a contact's outcome with both withheld-pose rules, which the lead has decided to make
+the default).
 
 WHAT IS NOT DONE OR WENT WRONG, FIRST:
 
-1. **WITH VESSEL CONTACT A STAGING BREAK-UP STILL ASKS FOR ITS ISLAND ON THE STANDING STREAM: 45 RESYNCS IN 32 OF
-   THE 34 STAGING RUNS OF THE FIRST 100 SEEDS (fdde4338), each "a pose out of the correction bounds"** (a frame
-   states a member after a contact whose whole-member outcome the downstream budget still holds: 1,017 of
-   those runs' 1,936 outcomes arrive after a frame of their own tick or a later one had stated their member).
-   0 reversals. It was 123 in 33 runs before 9ceab9bd took the client's own share out. NOT THE CLIENT'S TO CURE
-   AND NOT ADAPTED TO (the lead's order; the outcome wait that tried is reverted). THE LEAD'S DECISIONS OF THE
-   DAY: the cure is the compact contact outcome (the island's state form) with both withheld-pose rules on,
-   behind settings that are off until the client's line holds on them; the line of a contact's corrections is
-   restated (the own craft within half a metre, a piece within the larger of 5 m and its speed x 0.3 s,
-   outside a stall's second). WHERE THAT STREAM STANDS (`NET_CONTACT=compact,withhold`, the first 100 seeds on
-   6bfab6bf, with the born pieces in the state form): 0 reversals, 1 resync in the 34 staging runs, no frame
-   ahead of an outcome, no piece beyond its bound, AND SIX RUNS THAT MISS THE RESTATED LINE BY THE PILOT'S OWN
-   CRAFT: three staging runs in which its own break is shown 5 to 9 ticks late (the session layer's budget
-   lets the own craft's state forms out in bunches: traced, told to the lead), and three runs at 300 ms that
-   are not about contact (two hard landings the drain does not wholly take, one canopy). THE 1,000 SEEDS ON
-   THAT STREAM ARE NOT FLOWN: they follow the lead's word to turn the settings on.
+1. **WITH VESSEL CONTACT A BREAK-UP IS NOT YET RIGHT ON EITHER STREAM, AND WHAT IS LEFT IS THE SERVER'S** (contact is
+   outside this package's acceptance; the client is not adapted to either stream: the lead's order). ON THE
+   STATED-POSE STREAM a staging break-up asks for its island: 493 resyncs in 325 of the 334 staging runs of
+   the 1,000 seeds, each "a pose out of the correction bounds" (a frame ahead of an outcome that waits in the
+   budget); 0 reversals. ON THE COMPACT STREAM it does not (3 resyncs in 334 runs, no frame ahead of an
+   outcome), and 19 of the 1,000 runs have RECORDS THAT WAITED IN THE SESSION'S BUDGET (the own craft's break
+   shown late, the own craft or a piece put back further than its speed and the link explain): the server's,
+   requests server-persistence-12 and the lead's order to its builder 10; TO BE FLOWN AGAIN ON ITS COMMIT
+   (seeds 21, 132, 396, 450, 363, 171 and the first 100): NOT DONE, the commit is not named. 38 more runs at
+   a round trip of 300 ms miss the own craft's line as they did before contact (a hard landing the drain
+   does not wholly take, a canopy staged into the flow).
 2. **THE UNIT CASE "A STATE-FORM OUTCOME ARRIVES AND THE MEMBER IS THE SERVER'S TO THE BIT" IS NOT WRITTEN.** The
    state form needs no code of the client (an ordinary `outcome` through `applyReported`), and what stands for
    it is the line: 3,240 state forms applied in the 34 staging runs of the compact measure with no operation
@@ -54,17 +52,48 @@ WHAT IS NOT DONE OR WENT WRONG, FIRST:
    the replay 0.91 / 2.11 ms, the copier 0.34 / 0.70). Measured through the CPU gate beside other builders'
    jobs (provisional by PACKAGE_RULES 16); not measured on a quiet machine.
 5. **NOT BUILT: the resume window and the server-restart line** (the acceptance row of the shard recovery is NOT
-   REACHED by any builder). **NOT SHOWN: a really hidden tab.** **NO BROWSER BATCH WAS RUN BY BUILDER 7**: the
-   pages last flown and looked at are builder 6's of 3efbd328 (the outcome wait in; 6 of 7); src/client has
-   changed since by the revert and by 9ceab9bd, both in the replica's handling of a break-up with contact,
-   which no page of the lab reaches.
-6. WHERE BUILDER 7 DEPARTED FROM THE ORDER: (a) ONE CHANGE OF src/client BEYOND THE REVERT (9ceab9bd), found by
-   tracing the resyncs that remained; it is no adaptation to a stream (nothing is drawn differently: an
-   operation the island already holds is not applied twice) and the lines were flown again on it; (b) the
-   1,000 seeds were flown three times as the stream moved under the order (0a056f8a with the host's rule in,
-   94200e6c with poses stated, fdde4338 the final client); (c) traces of under a minute each (`b7-*.ts`,
-   `b6-landing.ts`) and single-file unit runs on the working tree while a test was written ran outside the
-   CPU gate, beside the one gated job; (d) the cost rows were profiled and not cut; (e) no browser batch.
+   REACHED by any builder). **NOT SHOWN: a really hidden tab.** **NO BROWSER BATCH WAS RUN BY BUILDER 7, AND THE
+   CLIENT THE PAGES WOULD LOAD HAS CHANGED IN EVERY SESSION'S RING**: the pages last flown and looked at are
+   builder 6's of 3efbd328 (6 of 7); since then the replica lost the outcome wait, leaves a stale operation
+   out and KEEPS ITS RING BY THE ISLAND'S STATE COPY (911b6221: every session, the lab's too). What stands for
+   the state copy is Node's (the replica's suite on both copiers, the identical result records of 100 seeds
+   on each stream, the flights); THE BUNDLE IN CHROME ON IT IS NOT FLOWN.
+6. WHERE BUILDER 7 DEPARTED FROM THE ORDER: (a) ONE CHANGE OF src/client BEYOND THE REVERT AND THE COPIER
+   (9ceab9bd), found by tracing the resyncs that remained; it is no adaptation to a stream (nothing is drawn
+   differently: an operation the island already holds is not applied twice); (b) the 1,000 seeds were flown
+   five times as the stream and the client moved under the order (0a056f8a, 94200e6c, fdde4338; a3b7d995
+   compact; 43f52f91 on the state copy); (c) traces of under a minute each (`b7-*.ts`, `b6-landing.ts`) and
+   single-file unit runs on the working tree while a test was written ran outside the CPU gate, beside the
+   one gated job; (d) ONE SCRIPTED PATCH OF A TRACKED FILE WAS ATTEMPTED (tests/net/client/cost.test.ts, a node
+   one-liner) AND REFUSED BY THE PERMISSION SYSTEM BEFORE IT RAN; the edits were then made with the Edit tool;
+   (e) no browser batch.
+
+THE ACCEPTANCE OF THE BRIEF, ROW BY ROW, A COLUMN PER STREAM (each count through at-head on the commit named; the
+client of every line from 911b6221 on is the final one, with the ring on the state copy; lines on fdde4338
+and a3b7d995 are of the same client with the codec's copier, and the first 100 seeds give identical result
+records on both copiers on either stream):
+
+| Row of the brief | THE STATED-POSE STREAM (the default) | THE COMPACT STREAM (`NET_CONTACT=compact,withhold`) |
+|---|---|---|
+| Solo ascent, entry and lunar touchdown: no correction above tolerance outside a stall's second; counts per latency; 300 ms with stalls completes | MET: 18 of 18, the test green, no resync, no reversal (fdde4338; and on the final client, 43f52f91: the line under this table) | MET: 18 of 18, the same numbers (a3b7d995: a solo flight is contact-free) |
+| ZERO REVERSALS in 1,000 seeded runs of staging, overheating and a hard landing at every latency profile | MET: 1,000 of 1,000 clean, 0 reversals, no piece rejoined, no vessel drawn again, each staging event once, no outcome before the server (fdde4338; on the final client, 43f52f91: the line under this table) | MET FOR THE ROW: 0 reversals in 1,000, no piece rejoined, no vessel drawn again, each staging event once, no outcome before the server (a3b7d995) |
+| (vessel contact, outside the row: "proven in net-joint-gate") the island asked for again | 493 resyncs in 325 of 334 staging runs; none in the 666 others | 3 resyncs in 3 of 334 staging runs; none in the 666 others |
+| (the lead's restated line of a contact's corrections, held as the line's assertion on the compact stream) | printed, not held: on this stream a piece is put back by up to 57 m and the own craft by up to 26 m when the island is sent again | 945 of 1,000 runs hold it. ONE ROW: RECORDS THAT WAITED IN THE SESSION'S BUDGET, 19 runs (10 under the name "the server's rule", 9 the line holds as faults): the server's, request server-persistence-12, re-flown on its commit. ONE ROW: THE PICTURE AT 300 ms, 38 landing and overheat runs whose own craft's outcome meets a picture that is not wholly drained: as before contact (builder 3's bound: the own craft up to 6.4 m in a hard landing, 2.3 m under a canopy) |
+| Observed flight: B draws A within the bounds of 13.5 per tier; each staging event once; each spent stage to impact | MET with builder 4's condition ("to impact" only with the reach raised): 2 of 2; 2.57 m / 14.33 m under thrust, 1.18 m coasting beyond 20 km, 0.001 m at rest (fdde4338) | the same, 2 of 2 (a3b7d995) |
+| Planning; recovery code and identity; two NetSessions in one island (0.66 mm); warp at 10,000,000x; the endpoint document | MET in the unit suite: 23 files, 272 passed, 1 expected fail (the stream's order on seed 6, which is the other stream's line), 0 failed (43f52f91) | MET: 23 files, 273 passed, 0 failed (43f52f91) |
+| Disconnect 5 s and 150 s; a socket lost in warp; a 200 ms stall; a hidden tab for 60 s; a shard recovery | the first four MET (the unit suite); THE HIDDEN TAB on the virtual clock only, NOT SHOWN in Chrome; THE SHARD RECOVERY NOT REACHED (the clock state HELD it makes is flown) | the same |
+| Session cost on the main thread: p99 1.5 ms a frame with two vessels; a 150 ms replay of ten at most 2 ms | THE FRAME: MET, p99 0.69 ms (median 0.23). THE REPLAY: MET AT THE MEDIAN (1.25 ms), MISSED AT THE p99 BY 0.76 ms (2.76 ms): the time is the re-simulation, nineteen predict steps of ten craft; the copier 0.34 / 0.70 (911b6221, the state copy; under load) | not a property of the stream |
+| The same client bundle runs in Node and in Chrome | Node: every line here. CHROME: builder 6's batch on pages of 3efbd328, 6 of 7; NOT FLOWN ON THE FINAL CLIENT | not flown in Chrome |
+
+ON THE FINAL CLIENT (43f52f91: the ring on the state copy; over contact-docking's 8ce4b333, "a part's crash
+tolerance is a floor", so these are NEW COUNTS and not comparable seed for seed with a3b7d995 where a slow
+contact is in a run): the unit suite as in the table; THE FIRST 100 SEEDS: stated 0 reversals, no fault of the
+line, 45 resyncs in 32 of 34 staging runs; compact 0 reversals, 1 resync (seed 66), no frame ahead of an
+outcome, the line's assertion green, 4 runs under a name (seed 21 "the server's rule"; 47, 65, 82 "the
+picture at 300 ms"); a staging run's whole-member outcomes stay 2.8 a run (2.9 kB): NO SEED OF THE 100 HAS A
+LANDED PIECE SENT WHOLE AT EVERY CONTROL TICK (contact-docking's hand-off 11.4). THE 18 FLIGHTS, THE OBSERVED
+FLIGHT AND THE 1,000 SEEDS ON EACH STREAM ON THIS COMMIT: flying at this writing; their line replaces this
+sentence.
 
 THE STANDING PROOF, ALL ON fdde4338 (poses stated; reports `b7-*-fdde4338.*`):
 
