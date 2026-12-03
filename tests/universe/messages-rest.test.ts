@@ -9,11 +9,13 @@ import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
 import { nearAttitude, nearQuat } from '@/net/codec/quant';
+import { decodeIsland } from '@/sim/island';
 import { makeOrbit, propagate } from '@/sim/orbit';
 import { assemblyOf, assemblyViewOf, commandResultOf, farSetNumber, islandNumber, slowValuesOf, timeResultOf, worldlineOf, type NearOptions } from '@/universe/messages';
 import { controls } from '../unit/sim-island/helpers';
 import { TPS } from './fixtures';
 import { FERRY } from './hostRig';
+import { rule } from './mutation';
 import { overTheWire, rigWithMessages } from './replica';
 
 const wire = <T extends ServerMessage>(m: T): T => {
@@ -147,6 +149,133 @@ describe('the messages that complete the set, each through the wire\'s codec', (
     expect(sent).toBe(3);
     expect(nearSeen).toBe(80);
     expect(farSeen).toBe(40);
+  }, 300_000);
+
+  // REQUEST universe-directory-19 (netcode-client: a burn watched from 5 km). Once another pilot's engine is off
+  // her island is quiescent and RESTS: it is not stepped, its tick stands, and its member is still integrated,
+  // with no conic. The near tier stated that member where it WAS under ticks that went on, and a watcher drew
+  // the craft sliding back along its orbit at orbital speed.
+  rule('near.coast', 'the near tier of a craft whose engine has stopped: its island rests behind the samples\' ticks, and every sample states the craft where it IS at the sample\'s tick: it moves on at its orbital speed, its engine is told off, and the island, brought to the tick of the last sample, stands where that sample said', async () => {
+    const { rg, feed } = await rigWithMessages();
+    rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+    rg.ship('beta', 'bob', { x: 0, y: 5000, z: 0 }, v3.zero(), FERRY);
+    rg.seat('ann', 'alpha');
+    rg.seat('bob', 'beta');
+    await rg.fly(1);
+    rg.host.input('bob', { kind: 'command', vesselId: 'beta', command: { kind: 'sas', on: false } });
+    rg.host.input('bob', { kind: 'controls', vesselId: 'beta', controls: controls({ throttle: 1, pitch: 0.3 }), sasHold: null });
+    await rg.fly(3);
+    const hb = rg.host.islandOfMember('beta')!;
+    expect(hb.id).not.toBe(rg.host.islandOfMember('alpha')!.id);
+    const options: NearOptions = { reach: 100_000, nearBand: 20_000, warmTau: 60, attitude: nearAttitude };
+    const origins = new Map<number, NearOriginMessage>();
+    const mu = rg.mu;
+    /** The sample of beta in ann's near tier now, as a client reads it: the reference orbit at the sample's tick and the offset on the millimetre grid. */
+    const sample = (): { tick: number; r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number }; b: NearMessage['vessels'][number] } => {
+      const tier = feed.near('ann', options);
+      for (const o of tier.origins) origins.set(o.island, wire(o));
+      const m = wire(tier.near!);
+      const b = m.vessels.find((v) => v.vesselId === 'beta')!;
+      const o = origins.get(b.island)!;
+      const at = o.tick === m.tick ? { r: o.r, v: o.v } : propagate(makeOrbit(o.bodyId, mu, o.r, o.v, o.tick / TPS), m.tick / TPS);
+      return { tick: m.tick, b, r: { x: at.r.x + b.px / 1000, y: at.r.y + b.py / 1000, z: at.r.z + b.pz / 1000 }, v: { x: at.v.x + b.vx / 1000, y: at.v.y + b.vy / 1000, z: at.v.z + b.vz / 1000 } };
+    };
+    /** WHERE THE CRAFT IS AT `tick`: its island's state there, or a copy of the island brought to the tick as the island itself would be (stepped while something in it must be integrated, on rails otherwise). */
+    const truthAt = (tick: number): { r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number }; q: { x: number; y: number; z: number; w: number } } => {
+      if (hb.island.tick === tick) return { ...hb.island.stateOf('beta')!, q: hb.island.member('beta')!.vessel.q };
+      const copy = decodeIsland(rg.host.islandDeps, hb.island.encode());
+      for (let k = 0; k < 4096 && copy.tick < tick; k++) {
+        if (copy.mustIntegrate()) copy.step();
+        else copy.advanceTo(tick);
+      }
+      expect(copy.tick).toBe(tick);
+      return { ...copy.stateOf('beta')!, q: copy.member('beta')!.vessel.q };
+    };
+    /** How far the attitude a sample states is from an attitude, rad. */
+    const turned = (b: NearMessage['vessels'][number], q: { x: number; y: number; z: number; w: number }): number => {
+      const s = nearQuat(b.attLargest, b.qa, b.qb, b.qc, quat.identity());
+      return 2 * Math.acos(Math.min(1, Math.abs(s.x * q.x + s.y * q.y + s.z * q.z + s.w * q.w)));
+    };
+    // UNDER THRUST, THROUGH THE LEVER'S RETURN AND WHILE THE ENGINE RUNS DOWN: every sample within the grid of where the craft is at the sample's tick.
+    let worstBurning = 0;
+    let burningSamples = 0;
+    const compare = (): void => {
+      const s = sample();
+      worstBurning = Math.max(worstBurning, v3.dist(s.r, truthAt(s.tick).r));
+      burningSamples++;
+    };
+    await rg.fly(1, compare);
+    rg.host.input('bob', { kind: 'controls', vesselId: 'beta', controls: controls({}), sasHold: null });
+    for (let k = 0; k < 100 && hb.island.integrationCause('beta') !== null; k++) await rg.fly(0.1, compare);
+    expect(burningSamples).toBeGreaterThan(10);
+    expect(worstBurning, 'a sample under thrust and while the engine runs down, against the craft at the sample\'s tick').toBeLessThan(0.01);
+    // (Nothing in it must be integrated any more, and nothing steps it: its tick stands while the clock goes on.)
+    expect(hb.island.integrationCause('beta')).toBeNull();
+    expect(hb.island.mustIntegrate()).toBe(false);
+    let last: { tick: number; r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number } } | null = null;
+    let behind = 0;
+    let samples = 0;
+    let slowest = Infinity;
+    let worstResting = 0;
+    let worstTurn = 0;
+    let staleTurn = 0;
+    // (It turns: the pitch lever was held through the burn, and nothing stops the rate.)
+    const rate = v3.len(hb.island.member('beta')!.vessel.w);
+    expect(rate).toBeGreaterThan(0.02);
+    await rg.fly(4, () => {
+      const { tick, r, v, b } = sample();
+      const m = { tick };
+      // The engine is off, and told off.
+      expect(b.burning).toBe(false);
+      expect(b.thrust).toBeNull();
+      expect(b.throttle).toBe(0);
+      if (hb.island.tick < m.tick) behind++;
+      const truth = truthAt(tick);
+      worstResting = Math.max(worstResting, v3.dist(r, truth.r));
+      worstTurn = Math.max(worstTurn, turned(b, truth.q));
+      staleTurn = Math.max(staleTurn, turned(b, hb.island.member('beta')!.vessel.q));
+      if (last && m.tick > last.tick) {
+        // BETWEEN TWO SAMPLES IT MOVES AS ITS VELOCITY SAYS (some 7.7 km/s): a state that stands under a later tick moves by nothing.
+        const speed = v3.dist(r, last.r) / ((m.tick - last.tick) / TPS);
+        slowest = Math.min(slowest, speed / v3.len(v));
+        expect(speed / v3.len(v), `the craft drawn between the ticks ${last.tick} and ${m.tick} (its island stands at ${hb.island.tick})`).toBeGreaterThan(0.999);
+        expect(speed / v3.len(v)).toBeLessThan(1.001);
+      }
+      last = { tick: m.tick, r, v };
+      samples++;
+    });
+    expect(samples).toBe(40);
+    // (It is the request's case: the island was not stepped while it was watched.)
+    expect(behind, 'samples at which the island of the craft stood behind the sample\'s tick').toBeGreaterThan(30);
+    // THE ISLAND, BROUGHT TO THE TICK OF THE LAST SAMPLE, STANDS WHERE THE SAMPLE SAID (13.5: a near-tier craft within 1 m while coasting; here the grid's millimetre and the turn of the craft about its centre of mass).
+    for (let k = 0; k < 64 && hb.island.tick < last!.tick; k++) if (rg.host.advanceTo(hb.id, last!.tick) === null) break;
+    expect(hb.island.tick).toBe(last!.tick);
+    const now = hb.island.stateOf('beta')!;
+    const off = v3.dist(now.r, last!.r);
+    console.info(`near, after the engine's end: ${samples} samples, ${behind} with the island behind the sample's tick; the slowest drawn speed ${(slowest * 100).toFixed(3)} % of the craft's; the worst sample ${(worstResting * 1000).toFixed(2)} mm from a copy of the island brought to its tick (${burningSamples} samples under thrust and while the engine ran down: ${(worstBurning * 1000).toFixed(2)} mm); the last sample ${(off * 1000).toFixed(2)} mm from the island brought to its tick`);
+    expect(worstResting, 'a sample of the resting island against a copy of the island brought to the sample\'s tick').toBeLessThan(0.01);
+    // ITS ATTITUDE TOO: the craft turns at its body rate while its island rests, and the samples say so (the attitude the island stands with is up to the whole rest behind).
+    console.info(`near, after the engine's end: the craft turns at ${((rate * 180) / Math.PI).toFixed(2)} deg/s; the worst sample's attitude ${((worstTurn * 180) / Math.PI).toFixed(4)} deg from the copy's (the island's own, where it stands: up to ${((staleTurn * 180) / Math.PI).toFixed(2)} deg behind)`);
+    expect(worstTurn).toBeLessThan(0.002);
+    expect(staleTurn).toBeGreaterThan(0.05);
+    expect(off).toBeLessThan(0.05);
+    expect(v3.dist(now.v, last!.v)).toBeLessThan(0.05);
+    // ON ITS CONIC NOW (the island's advance put it there), STILL TURNING, its island at rest again: the same holds.
+    expect(hb.island.member('beta')!.orbit).not.toBeNull();
+    let railsBehind = 0;
+    let worstRails = 0;
+    let worstRailsTurn = 0;
+    await rg.fly(1.5, () => {
+      const s = sample();
+      const truth = truthAt(s.tick);
+      if (hb.island.tick < s.tick) railsBehind++;
+      worstRails = Math.max(worstRails, v3.dist(s.r, truth.r));
+      worstRailsTurn = Math.max(worstRailsTurn, turned(s.b, truth.q));
+    });
+    console.info(`near, on its conic and turning: ${railsBehind} samples with the island behind; the worst ${(worstRails * 1000).toFixed(2)} mm and ${((worstRailsTurn * 180) / Math.PI).toFixed(4)} deg from the copy's`);
+    expect(railsBehind).toBeGreaterThan(5);
+    expect(worstRails).toBeLessThan(0.01);
+    expect(worstRailsTurn).toBeLessThan(0.002);
   }, 300_000);
 
   it('worldline, assembly, feed, commandResult: from the store\'s rows, the directory\'s row, the island\'s events and the host\'s answers', async () => {

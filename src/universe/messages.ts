@@ -940,9 +940,10 @@ export function farSetNumber(clockId: string): number {
 const NEAR_FINE_GRID = 1000;
 const NEAR_COARSE_GRID = 1;
 
-function nearVesselOf(vessel: Vessel, island: number, s: { r: Vec3; v: Vec3 }, at: { r: Vec3; v: Vec3 }, coarse: boolean, controls: WireControlState | null, attitude: NearAttitude): NearVessel {
+function nearVesselOf(vessel: Vessel, island: number, s: { r: Vec3; v: Vec3; q?: Quat }, at: { r: Vec3; v: Vec3 }, coarse: boolean, controls: WireControlState | null, attitude: NearAttitude): NearVessel {
   const grid = coarse ? NEAR_COARSE_GRID : NEAR_FINE_GRID;
-  const [attLargest, qa, qb, qc] = attitude(vessel.q);
+  // (Its attitude at the sample's tick where the host states one, `UniverseHost.memberShownAt`: a craft that turns while its island rests.)
+  const [attLargest, qa, qb, qc] = attitude(s.q ?? vessel.q);
   const burning = anyEngineBurning(vessel);
   const push = vessel.thrust > 0 && v3.len(vessel.properAccel) > 0 ? v3.normalize(vessel.properAccel) : null;
   let flameout = false;
@@ -1724,13 +1725,16 @@ export class HostMessages implements HostListener {
     // others from theirs, a craft that is being integrated from its island, which stands at the clock).
     const clock = u.clocks.get(h.clockId);
     const tick = Math.max(h.island.tick, clock ? u.tickOf(clock) : h.island.tick);
-    const me = this.host.memberStateAt(h, mine, tick);
+    // (WHERE EACH IS AT THAT TICK, `memberShownAt`: a member its island integrates is carried on from the island's
+    // tick along its own conic. An island whose engine has just stopped rests, and its member has no conic yet:
+    // request universe-directory-19.)
+    const me = this.host.memberShownAt(h, mine, tick);
     const bodyId = h.island.bodyId;
     const mu = u.system.body(bodyId).mu;
     const near: NearVessel[] = [];
     const far: NearVessel[] = [];
     const used = new Set<number>();
-    const place = (island: number, own: NearOrigin | null, vessel: Vessel, s: { r: Vec3; v: Vec3 }, controls: WireControlState | null): void => {
+    const place = (island: number, own: NearOrigin | null, vessel: Vessel, s: { r: Vec3; v: Vec3; q?: Quat }, controls: WireControlState | null): void => {
       const distance = v3.dist(s.r, me.r);
       if (distance > o.reach) return;
       let origin = own ?? f.nearOrigins.get(island) ?? null;
@@ -1755,7 +1759,7 @@ export class HostMessages implements HostListener {
       const ref = other.island.reference;
       const own: NearOrigin | null = ref ? { bodyId, tick: ref.tick, r: ref.r0, v: ref.v0 } : null;
       // (Each member where it IS at this session's tick: an island that rests stands at the tick of its last landing.)
-      for (const m of other.island.members) place(islandNumber(other.id), own, m.vessel, this.host.memberStateAt(other, m, tick), warm && m.pilot !== null ? wireControlsOf(other.island, m) : null);
+      for (const m of other.island.members) place(islandNumber(other.id), own, m.vessel, this.host.memberShownAt(other, m, tick), warm && m.pilot !== null ? wireControlsOf(other.island, m) : null);
     }
     const outside = this.host.far(h.clockId);
     for (const obj of outside.objects) {
