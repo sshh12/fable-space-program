@@ -32,6 +32,8 @@ interface Rig {
   inputs: Map<string, SessionInput>;
   /** Run passes for `seconds` of the test's clock, a control tick at a time; every batch is durable at once. */
   run(seconds: number): Promise<void>;
+  /** The test's clock (up-time and wall time alike) stands `seconds` later, and one pass is made there (what a process that slept on its one timer does); resolves with the milliseconds that pass asks to be called again in. */
+  jump(seconds: number): Promise<number>;
   tell(...m: ToShard[]): void;
   client(session: number, ...m: ClientMessage[]): void;
   islands(): Promise<IslandLine[]>;
@@ -114,6 +116,10 @@ async function rig(stored: StoredUniverse | null, startAtMs = 0, storedInputs: M
         await core.pass();
         now += 1000 / 30;
       }
+    },
+    async jump(seconds) {
+      now += seconds * 1000;
+      return core.pass();
     },
     tell(...m) {
       core.receive(unpack(pack(m)) as ToShard[]);
@@ -375,6 +381,96 @@ describe('the shard core', () => {
     const notices = a.messages.get(1)!.filter((m) => m.type === 'notice').map((m) => (m.type === 'notice' ? m.text : ''));
     expect({ destroyed, notices }).toEqual({ destroyed: 0, notices: [] });
   }, 120_000);
+
+  /**
+   * THE REST OF THE IDLE ROW (6.2): "a fate whose horizon falls inside the idle spell is still flown on time".
+   * A flight that ends on the ground leaves, after its pilot has gone, NO ISLAND AND NO SESSION, and what the
+   * launcher left on its pad: pieces whose recovery the pad's safing sets for a later tick (a fate on the live
+   * clock). The same flight twice: once with a pass at every control tick to the end (what a ticking loop does),
+   * once with a pass only when the pass before asked for one (the one timer of the idle state). The fate is
+   * flown at the same instant either way, the idle shard makes a handful of passes where the loop makes hundreds,
+   * and then it rests. (NOT HERE, said in the hand-off: a fate far enough ahead for the shard to REST before it,
+   * and an expiry due inside the spell: nothing a wire-level flight leaves outlives its pilot's session today.)
+   */
+  it('THE IDLE STATE AND A FATE: with no island and no session the shard makes no tick; its one timer flies the fate that falls inside the spell at its instant, and then the shard rests', async () => {
+    const flight = async (byTimer: boolean): Promise<{ left: string[]; fates: Map<string, { reason: string; wallMs: number } | undefined>; passes: number; seconds: number; rested: boolean; logged: unknown[] }> => {
+      const a = await rig(null, 0, new Map(), { idleReleaseS: 20, rules: 'default' });
+      a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
+      a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
+      await a.run(0.5);
+      expect(a.last('seat')!.result).toMatchObject({ ok: true });
+      // Full throttle and the first stage, fourteen seconds up, the throttle closed: the craft comes down and is destroyed.
+      const t0 = await a.liveTick();
+      const levers = (seq: number, applyTick: number, throttle: number) => ({ seq, applyTick, sasHold: null, throttle, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 });
+      a.client(1, { type: 'input', samples: [levers(1, t0 + 12, 255)] }, { type: 'command', cmdId: 7, tick: t0 + 12, command: { kind: 'stage' } });
+      await a.run(14);
+      a.client(1, { type: 'input', samples: [levers(2, (await a.liveTick()) + 12, 0)] });
+      let flown = 0;
+      while ((await a.islands()).length > 0 && flown < 120) {
+        await a.run(1);
+        flown += 1;
+      }
+      expect((await a.islands()).length, 'the flight is over').toBe(0);
+      // The pilot goes. What is left is on no island: the pieces on the pad, with their fate ahead.
+      a.tell({ t: 'lost', session: 1, over: false });
+      // (What the craft shed is paced in the air a few seconds longer: the tick loop runs until the last piece is down.)
+      let falling = 0;
+      do {
+        await a.run(1);
+        falling += 1;
+      } while (!a.core.idle && falling < 60);
+      expect(a.core.idle, `idle once the last piece is down (vessels ${[...a.stored.vessels.keys()].join(', ')})`).toBe(true);
+      expect(a.core.resting).toBe(false);
+      const left = [...a.stored.vessels.keys()].sort();
+      const said = a.said.length;
+      let passes = 0;
+      let seconds = 0;
+      if (byTimer) {
+        // THE ONE TIMER: a pass is made when the pass before asked for it, and not before.
+        let wait = await a.core.pass();
+        passes++;
+        while (!a.core.resting && seconds < 600 && Number.isFinite(wait)) {
+          const step = Math.max(wait, 1) / 1000;
+          seconds += step;
+          wait = await a.jump(step);
+          passes++;
+        }
+      } else {
+        while (!a.core.resting && seconds < 600) {
+          await a.run(1);
+          seconds += 1;
+          passes += 30;
+        }
+      }
+      // (Nothing is said to a client in all of it.)
+      expect(a.said.slice(said).filter((m) => m.t === 'server' || m.t === 'ack' || m.t === 'seat')).toEqual([]);
+      const fates = new Map(left.map((id) => [id, a.stored.removed.get(id)]));
+      return { left, fates, passes, seconds, rested: a.core.resting, logged: a.logged.map((l) => l.event) };
+    };
+    const loop = await flight(false);
+    const timer = await flight(true);
+    // Something was left with a fate ahead, the same in both runs, and it is gone at the end of both.
+    expect(loop.left.length).toBeGreaterThan(0);
+    expect(timer.left).toEqual(loop.left);
+    for (const id of loop.left) {
+      const a = loop.fates.get(id);
+      const b = timer.fates.get(id);
+      expect(a, `${id} was removed in the ticking run`).toBeDefined();
+      expect(b, `${id} was removed in the timer's run`).toBeDefined();
+      expect(b!.reason).toBe(a!.reason);
+      // ON TIME: at its instant by the timer; the ticking loop reaches it at its next control tick.
+      expect(b!.wallMs).toBeLessThanOrEqual(a!.wallMs);
+      expect(a!.wallMs - b!.wallMs).toBeLessThanOrEqual(1000 / 30 + 1);
+    }
+    // No tick timer: the idle shard's passes are the fate's, the heartbeats' and the rest's.
+    expect(loop.passes).toBeGreaterThan(300);
+    expect(timer.passes).toBeLessThan(24);
+    expect(timer.rested).toBe(true);
+    expect(loop.rested).toBe(true);
+    expect(timer.logged).toEqual(['ground-rest']);
+    const at = (r: typeof loop): string => [...r.fates.values()].map((f) => ((f!.wallMs - 1_900_000_000_000) / 1000).toFixed(2)).join(', ');
+    console.log(`the idle state and a fate: left on the pad ${loop.left.join(', ')}; removed (${[...loop.fates.values()].map((f) => f!.reason).join(', ')}) ${at(loop)} s after the start by the ticking loop and ${at(timer)} s by the one timer; passes from the pilot's leaving to the rest: ${loop.passes} ticking, ${timer.passes} by the timer (${timer.seconds.toFixed(1)} s)`);
+  }, 600_000);
 
   it('PROTOCOL 7 in the shard: a `resync` that names the session\'s island and epoch is answered by the island in the next frame, one that names another is dropped; a sample the universe does not take is said (`drop`)', async () => {
     const a = await rig(null);

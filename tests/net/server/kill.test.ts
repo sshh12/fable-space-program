@@ -56,6 +56,9 @@ import { control, endpoints, servedCommit, sleep, stackState, until } from './st
 
 const FROM = Number(process.env.KILL_FROM ?? 0);
 const TO = Number(process.env.KILL_TO ?? FROM + 3);
+/** `KILL_SEEDS=0,17`: these seeds instead of a range (a point flown again; the summary is kill-seeds-<list>.json). */
+const SEEDS = process.env.KILL_SEEDS ? process.env.KILL_SEEDS.split(',').map(Number) : Array.from({ length: TO - FROM }, (_, i) => FROM + i);
+const LABEL = process.env.KILL_SEEDS ? `seeds-${SEEDS.join('-')}` : `${FROM}-${TO}`;
 const AWAY_S = Number(process.env.KILL_AWAY_S ?? 45);
 /** The script is recorded for this long; a flight hosts kill points until `LIMIT_S`. */
 const SCRIPT_S = 70;
@@ -113,9 +116,9 @@ interface Flight {
 }
 
 describe('the kill points: combined shape, host stack, one isolate', () => {
-  it(`seeds ${FROM} to ${TO - 1}: the game process killed without a word during an ascent, a reservation and a claim commit, and started again`, async () => {
+  it(`seeds ${LABEL}: the game process killed without a word during an ascent, a reservation and a claim commit, and started again`, async () => {
     const commit = servedCommit();
-    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', `kill-${FROM}-${TO}.json`);
+    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', `kill-${LABEL}.json`);
     const points: Record<string, unknown>[] = [];
     const failures: string[] = [];
     const summary: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, ONE isolate; never a pinned-image number', commit, from: FROM, to: TO, awayS: AWAY_S, points, failures };
@@ -182,11 +185,11 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
     const token = stackState().control!.token;
 
     try {
-      for (let seed = FROM; seed < TO; seed++) {
+      for (const seed of SEEDS) {
         const rnd = seeded(seed);
         const kind = (['ascent', 'reservation', 'claim'] as const)[seed % 3]!;
         const method = Math.floor(seed / 3) % 2 === 0 ? 'kill' : 'exit';
-        const awayS = seed === FROM ? AWAY_S : 0;
+        const awayS = seed === SEEDS[0] ? AWAY_S : 0;
         const point: Record<string, unknown> = { seed, kind, method };
         const fail = (what: string): void => {
           failures.push(`seed ${seed} (${kind}, ${method}): ${what}`);
@@ -409,6 +412,6 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
     }, {});
     write();
     console.log(JSON.stringify({ ...summary, points: undefined }, null, 1));
-    expect(failures, `kill points ${FROM} to ${TO - 1}`).toEqual([]);
+    expect(failures, `kill points ${LABEL}`).toEqual([]);
   }, 3_000_000);
 });
