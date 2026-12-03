@@ -4,6 +4,25 @@ The gated switch: `createSession` returns `LocalSession` over the universe code 
 src/universe), every flight suite of wave 4 passes on it, the single-clock host `World` (src/sim/world) is
 deleted. Builder 1 of the package, 2026-12-02.
 
+## ROUND 4 (2026-12-03 evening, one job: the last long frame of a launch through the menu; request app-integration-17). THE GATE AT HEAD, every count through `tools/dev/at-head.mjs` on an export of 3474ad9e, which holds the round's code (7d8d046f, e45e1bfd)
+
+| Command | Count |
+|---|---|
+| `npx vitest run tests/unit/session tools/dev/boundaries.test.ts` | **43 files, 320 of 320** (the boundary test 93 of 93; tests/unit/session/spawnSlices.test.ts 5 of 5; the view reference is green again since contact-docking's 3edf2001) |
+| `npx vitest run tests/universe` | **56 files passed, 1 skipped; 751 passed, 3 skipped** |
+| the mission (`MISSION=1 ... at-head -- npx vitest run`) | **38 of 39**, the one red at tests/mission/full-mission.test.ts:526 (the tile sets' identity) AFTER lines 524 and 525 passed: **`d534fd6218d2189d`, 596,915 steps** |
+
+THE CRAFT IS THE SAME TO THE BIT: the island at the seat `a13ec30787a990d7` and 100 ticks after `410341d1f08dd263`
+(the session hash `ea2ae8fe62c50cfc`), on f4de7892 (before the round), 7d8d046f and e45e1bfd alike, sliced and in one
+turn (spawnSlices.test.ts holds the two against each other at the seat, 100 ticks after and after ten seconds of
+flight; and, driven by frames of 1/60 s, against a launch in one turn asked at the tick of the seat).
+OPEN, NOT THIS PACKAGE'S: **request session-switch-10** (universe-directory, src/universe/host.ts: the definition
+library's hash is made at a host's first vessel by value: 13 to 15 ms that are still in the seat's turn of a
+session's first launch; with it made ahead the seat's turn is 7.4 ms, measured) and **session-switch-11**
+(src/terrain: the field of the bound by place is built at the first question, 12 to 17 ms; the session asks it
+where no frame waits, for its site's body only). What the statement for the app says is in the next section's
+first item.
+
 ## THE GATE OF ROUND 3 AT HEAD (every count through `tools/dev/at-head.mjs`, on an export of the commit named; all hold the round's last code commit d0837bbd)
 
 | Command | On | Count |
@@ -28,7 +47,73 @@ stops at the first difference) are stated in the list, or the pair pass is cured
 ALSO OPEN AGAINST THIS PACKAGE'S PATHS, not in this round: docs/requests/session-switch-8.md (contact-docking,
 builder 2: `Readouts.docking`, the target SAS modes, `armPort`, `undock`).
 
-## FOR app-integration-1 (round 3, the builder of 2026-12-03 afternoon; each line is a commit that is IN, with the exact call)
+## FOR app-integration-1 (rounds 3 and 4, the builders of 2026-12-03 afternoon and evening; each line is a commit that is IN, with the exact call)
+
+- **ROUND 4, THE LAST LONG FRAME OF A LAUNCH (request app-integration-17, "SEEN IN A BROWSER"): 7d8d046f, with
+  e45e1bfd.** NO CALL CHANGES: `createSession(defs, 'local-universe', { terrain, launchSliceVertices: 1024,
+  vehicleFacts })` as before.
+  WHAT THE APP MUST DO: (1) KEEP CALLING `advance` EVERY FRAME while `universe.spawn` is pending (a launch has
+  two slices more than in round 3: 114 for the lunar stack on a cold pad, about two seconds of frames after the
+  ground is in). (2) THE STATE IT WAITS FOR BEFORE THE HAND-OVER IS THE ANSWER OF `universe.spawn` (`{ ok: true,
+  vesselId }`): at that answer the craft is placed at the answer's tick, entered, seated and settled, the
+  collision surface under it is whole, and the terrain authority's field for its read-outs is built; the
+  snapshot of the next frame names it (`activeVesselId`), and that first snapshot and first step build the
+  craft's own view and nothing else (1.9 ms the two, median; 11.6 in a new process). Then, as the transit
+  already does, `terrainPending() === null && !held` and the models. Nothing of a launch is left for the frames
+  after the answer. (3) `await ready` of the menu's session is about 10 ms longer (14 ms where it was 4): the
+  field is built there, under the title's status line.
+  MEASURED HEADLESS, PER PART (out/scratch/session-round4/launchCost.ts, its logs beside it: 20 launches of
+  `meridian-lunar` on Ka Lae LC-1 into `local-universe` with `mission: 'lunar-direct'` and `vehicleFacts`, each in a
+  session and a terrain authority of its own, driven as the app drives it: `advance(1/60)`, `snapshot()`, then the
+  turn's end; a TASK is those three; instance methods wrapped by name, and a CPU profile of the first and the last
+  launch; Node 24.16 on this machine beside two or three other jobs; ms, median and worst of the 20):
+
+  | A task of a launch | BEFORE (f4de7892) | AFTER (e45e1bfd) | after, with the host's codec made ahead (what request session-switch-10 asks; measured by the harness reaching into the host) |
+  |---|---|---|---|
+  | the launch key's own (the request, the first placement, the ground's request) | 3.7, 5.8 | 4.0, 6.4 | 3.7, 6.7 |
+  | a slice (1,024 vertices), the median of a launch's | 3.5, 3.8 | 3.7, 3.8 | 3.7, 3.8 |
+  | the largest frame before the seat (the worst is the first surface slice of a new process) | 4.1, 11.3 | 4.4, 13.3 (and ONE slice of 30.3 among 2,280, in the middle of a launch, in no other run: not explained) | 4.1, 13.1 |
+  | **THE FRAME THAT SEATS** | **105.1, 115.7** (a second run: 110.2, 143.2) | **27.3, 31.1** (on 7d8d046f: 21.1, 25.7) | **7.4, 11.1** |
+  | THE FIRST FRAME WITH THE PILOT SEATED | 14.0, 18.6 | 1.9, 11.6 (the worst is the first launch of the process; of the other 19: 4.5) | 2.8, 11.7 |
+  | the largest from the second frame seated on (240 frames) | 2.0, 4.0 | 2.2, 5.4 | 1.2, 3.0 |
+  | **THE LARGEST SINGLE TASK OF A LAUNCH** | **105.1, 115.7** | **27.6, 31.1** | **7.4, 13.1** |
+
+  WHAT WAS IN THE TWO FRAMES (before; the seat's turn is the spawn's continuation after the `advance` that finished
+  the slices):
+
+  | Part of the seat's turn | median | worst | |
+  |---|---|---|---|
+  | `warmStartSurface` | 78.9 | 88.5 | THE CURE OF ROUND 3 DID NOT HOLD WHEN TIME PASSES: see below |
+  | `UniverseHost.settle` after `Universe.attach` | 20.6 | 22.8 | of which `hashLibrary` 13 to 15 (the profile), `encodeVessel` 1 to 5, the island 1: request session-switch-10 |
+  | `UniverseHost.enter` | 1.3 | 1.8 | |
+  | `Universe.attach` | 1.1 | 1.3 | |
+  | `placeStart` (final) with `settleLanded` | 1.0 | 1.6 | |
+  | the rest (the roll-back of an unflown craft, the objectives, `follow`, the navball, the target, the seat's reference, `inputs.settle`, the view, the events, the stores) | 1.0 | 1.5 | each under 0.4 |
+
+  | Part of the first frame seated | median | worst | |
+  |---|---|---|---|
+  | `snapshot()` | 12.7 | 16.9 | of which 12 to 16.5 the terrain authority's `SurfaceField` (the profile): `buildReadouts` > `shownRadarAltitude` > `probeClearance` > `regimeAltitude` > `stableSurfaceBoundAt`, the first by-place question about the body |
+  | `advance()` | 0.65 | 3.95 | the island's first step with the new member (`UniverseHost.step`) 0.3, 2.5; the objectives' first look and the plan 0.1 to 0.6; NO terrain disc and nothing of the island's that is long |
+
+  THE THREE CAUSES AND WHAT WAS DONE. (a) THE SEAT WARMED A FIFTH OF THE SURFACE AGAIN, IN ONE PIECE: the clock runs
+  through the slices, so the craft placed at the seat's tick has another body-fixed direction BY A ROUNDING than
+  the one first placed, and `prewarmCollision` gives a warm-up whose centre moved a disc a tenth wider (its slack
+  for a moving touchdown point): 23,741 vertices beside the disc's 113,198 (21.0 %, counted:
+  out/scratch/session-round4/ring.ts), all at `warmStartSurface`. Round 3 did not see it because its test
+  and its measure drove the slices by frames that pass no time, where the two directions are one number; the
+  app's frames pass time. Now every warm-up of a launch has ONE centre (the first placement's), the seat is made in
+  the turn of a look that found the disc whole, and it calls no `warmStartSurface` (the path without slices does,
+  as before). (b) THE FIRST SNAPSHOT BUILT THE TERRAIN'S FIELD: a session that begins with nobody in it asks the
+  bound by place at its start for its site's body (`initialiseEmpty`), and a launch in slices asks it in a slice
+  of its own (for a launch from another body). (c) THE HOST'S HASH OF THE LIBRARY is the universe's and is still
+  there: request session-switch-10; nothing in src/session can have it made earlier. Also: the first look at the
+  surface evaluates nothing (the authority's list of the disc's tiles is a slice of its own).
+  IN CHROME (the app's run a3, pages of 3faf5adf, which hold 7d8d046f; app-integration-1's 3474ad9e): the transit
+  has no interval of 33 ms or more, and 16.0 ms of continuations are left after the seat's frame (93 to 108 before).
+  NOT DONE, SAID PLAINLY: "no single task above a few milliseconds" is NOT met by the seat's turn (27 ms headless,
+  16 in Chrome) while the hash is made there; with request session-switch-10 answered it is 7.4 ms, all of it calls
+  of the universe and of `placeStart` that are one piece each (the largest `UniverseHost.settle` at 2.8). A slice is
+  3.7 ms at 1,024 vertices: the app may ask for fewer.
 
 - **THE EMPTY UNIVERSE: 2bf1291e.** `createSession(defs, 'local-universe', { terrain })` (the scenario
   `data/defs/scenarios/local-universe.json`: `start: { kind: 'none' }`, the default mission's instant, site
@@ -76,6 +161,8 @@ builder 2: `Readouts.docking`, the target SAS modes, `armPort`, `undock`).
 - **THE LAUNCH IN SLICES, AS IT STANDS AFTER THE LEAD'S CORRECTION (the commit named "(round 3, rider A,
   cured)"; what the paragraph below says of turns of the event loop, of `spawnWarmVertices` and of tasks is
   HISTORY: 69138983 read a clock and set timers in src/session, against PACKAGE_RULES 4, and is cured).**
+  (ITS FIGURES FOR THE COMMIT ARE SUPERSEDED BY ROUND 4, the first item of this section: "29 ms in Node" was
+  measured with frames that pass no time; with the app's frames the seat's turn was 105 ms.)
   THE CALL: `createSession(defs, 'local-universe', { terrain, launchSliceVertices: 1024, vehicleFacts })`.
   With `launchSliceVertices` a launch prepares the craft's place in slices, ONE SLICE PER CALL OF `advance`
   (1,024 vertices of the collision surface under the pad, about 3 ms of a desktop core in Node; the vehicle's
@@ -129,6 +216,22 @@ builder 2: `Readouts.docking`, the target SAS modes, `armPort`, `undock`).
   src/core/contracts/audio.ts: the listener's position is in the frame of the vessel the view FOLLOWS.
 
 ## 0. STATE (read first; the newest line is the truth)
+
+- 2026-12-03 16:15 UTC, ROUND 4 (the builder of the evening; one job, request app-integration-17's second half:
+  the long frame where a launch through the menu is seated). THE TOP OF THIS FILE HAS THE GATE AND THE SECTION
+  "FOR app-integration-1" HAS THE STATEMENT WITH EVERY NUMBER. In short: the frame that seats a launch was
+  105 ms headless (93 to 108 in Chrome), of which 79 ms a second warm-up of the surface that round 3's slices
+  were meant to have made unnecessary (the clock runs through the slices; the centre moved by a rounding; the
+  terrain authority's slack) and 21 ms the host's `settle` (the library's hash); the frame after it 14 ms, of
+  which 12.7 the terrain's field of the bound by place. CURED IN THE SESSION (7d8d046f, e45e1bfd): one centre
+  for every warm-up and no warm-up at the seat; the field asked at the session's start and in a slice. THE
+  LARGEST SINGLE TASK OF A LAUNCH: 105.1 ms before, 27.6 after (median of 20, headless), 7.4 once request
+  session-switch-10 is answered (universe-directory: measured with the host's codec made ahead). In Chrome
+  (the app's a3): no interval of 33 ms or more in the transit. THE CRAFT AND THE GOLDEN FLIGHT DID NOT MOVE.
+  Requests of the round: session-switch-10 (src/universe/host.ts, blocking for "a few milliseconds"),
+  session-switch-11 (src/terrain, not blocking). NOT DONE: nothing of src/session is left open by this round;
+  a slice of 1,024 vertices is 3.7 ms and the seat's turn without the hash is 7.4 ms, each one call of the
+  universe's or of `placeStart`. Nothing of this builder is running or queued; nothing of its paths is uncommitted.
 
 - 2026-12-03 14:30 UTC, ROUND 3 (the builder of the afternoon; THE SECTION ABOVE IS THE ROUND, with every call).
   Seven decisions of the lead are built, each with tests in tests/unit/session: the empty local universe
@@ -732,6 +835,16 @@ AS THE CODE MOVED, every file by `git mv`, the one changed line of each being it
   lunar-surface-cockpit). Four fail on the commit before the flip too (run 2); the fifth was red once under
   Chrome 157 and green on the older commit under Chrome 158. The first failing commit was found for none.
   Nothing was fixed.
+
+- `docs/requests/session-switch-10.md` (round 4, to universe-directory, OPEN, blocking for "no task of a launch
+  above a few milliseconds"): the definition library's hash is made at a host's first vessel by value
+  (`UniverseHost` `get codec`): 13 to 15 ms in the seat's turn of a session's first launch. Asked: in the
+  constructor, or a public `prepare()`, or `hashLibrary` kept per library. WHEN IT IS ANSWERED BY A MEMBER TO
+  CALL (its roads 2 or 3), THE SESSION'S ONE LINE GOES INTO `initialise` and `initialiseEmpty` of
+  src/session/local.ts, beside the question of the terrain's field; with road 1 nothing changes here.
+- `docs/requests/session-switch-11.md` (round 4, to the terrain's owner, OPEN, not blocking): the field of the
+  stable surface's bound by place is built at the first by-place question about a body (12 to 17 ms): the
+  session asks it where no frame waits, for its site's body only.
 
 ### 5a. The three files of request session-switch-1 (builder 2)
 
