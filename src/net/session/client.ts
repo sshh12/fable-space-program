@@ -37,7 +37,7 @@ import type { LaunchQueueEntry, SpawnRequest, Subscriptions } from '@/core/contr
 import type { Vec3 } from '@/core/math/vec3';
 import type { DecodeError } from '../codec/bytes';
 import { encodeMessage } from '../codec/framing';
-import { addSample, estimateClock, type SyncEstimate, type SyncSample } from '../time/sync';
+import { addSample, estimateClock, upAnchorMoved, type SyncEstimate, type SyncSample } from '../time/sync';
 import type { CloseInfo } from '../transport/types';
 import { CLOSE } from '../transport/types';
 import { InputWindow } from './inputs';
@@ -377,7 +377,15 @@ export class ClientSession {
         const sent = this.syncSent.get(m.seq);
         if (sent === undefined) return;
         this.syncSent.delete(m.seq);
-        this.samples = addSample(this.samples, { clientSendMs: sent, serverRecvMs: m.serverRecvMs, serverSendMs: m.serverSendMs, clientRecvMs: this.now, upMs: m.upMs });
+        const sample = { clientSendMs: sent, serverRecvMs: m.serverRecvMs, serverSendMs: m.serverSendMs, clientRecvMs: this.now, upMs: m.upMs };
+        if (upAnchorMoved(this.samples, sample)) {
+          // The directory's up-time stood against the server's wall clock (a freeze the socket lives through,
+          // 15.4): the estimate takes the new anchor from this sample, and the probes go as after a welcome until
+          // two in a row agree, so that the anchor is the running clock's within a probe of the thaw.
+          this.syncCount = 0;
+          this.nextSyncAt = Math.min(this.nextSyncAt, this.now + SYNC_BURST_GAP_MS);
+        }
+        this.samples = addSample(this.samples, sample);
         this.clock = estimateClock(this.samples);
         this.status();
         return;
@@ -528,6 +536,15 @@ export class ClientSession {
         break;
       case 'clock':
         if (m.role === 'own') this.clockId = m.clock.id;
+        break;
+      case 'notice':
+        // `recovering`: the directory's clocks are about to stand (15.4). The probes go at the burst's rate from
+        // now, so that the mapping is the new one within a probe of the clocks running again (`upAnchorMoved`
+        // keeps the burst going for as long as the up-time stands).
+        if (m.kind === 'recovering') {
+          this.syncCount = 0;
+          this.nextSyncAt = this.now;
+        }
         break;
       default:
         break;

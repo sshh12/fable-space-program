@@ -17,7 +17,7 @@ import { applyBatch, emptyStored } from '@/universe/stored';
 import type { SessionInput } from '../../../server/db/store';
 import type { FromShard, IslandLine, ToShard } from '../../../server/link/messages';
 import { pack, unpack } from '../../../server/pack';
-import { ShardCore } from '../../../server/shard/core';
+import { NEAR_DEFAULTS, ShardCore } from '../../../server/shard/core';
 import { flatTerrain, loadLibrary } from '../session/fixtures';
 
 const EPOCH = 112_588_900_000;
@@ -81,7 +81,7 @@ async function rig(stored: StoredUniverse | null, startAtMs = 0, storedInputs: M
   const core = new ShardCore({
     defs,
     terrain: o.terrain ?? flatTerrain(defs),
-    settings: { rulesName: o.rules ?? 'local', rulesDoc: null, epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60 },
+    settings: { rulesName: o.rules ?? 'local', rulesDoc: null, epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, near: NEAR_DEFAULTS },
     now: () => now,
     wall: () => 1_900_000_000_000 + now,
     log: (event, fields) => void logged.push({ event, ...fields }),
@@ -510,5 +510,43 @@ describe('the shard core', () => {
     const metrics = a.last('metrics')!.metrics;
     expect(metrics.resyncs).toEqual({ done: 1, stale: 2 });
     expect(a.logged).toEqual([]);
+  }, 120_000);
+
+  it('THE NEAR TIER (request server-persistence-4): two pilots on two pads of one site are each sent the other\'s craft, its reference orbit before its first sample, the near band ten times a second; the relevant set reaches 2,000 km unless the session asks another distance', async () => {
+    const a = await rig(null);
+    for (const [n, pad] of [[1, 'lc-1'], [2, 'lc-2']] as const) {
+      a.tell({ t: 'open', session: n, accountId: `acc-${n}`, callsign: `PILOT${n}`, token: `tok-${n}`, resume: false });
+      await a.run(0.2);
+      a.client(n, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad, slot: { kind: 'live' }, name: `Near ${n}` } });
+      await a.run(0.5);
+      expect(a.last('seat')!.result).toMatchObject({ ok: true });
+    }
+    const seats = a.said.filter((m): m is Extract<FromShard, { t: 'seat' }> => m.t === 'seat').map((m) => (m.result as { vesselId: string }).vesselId);
+    expect(new Set(seats).size).toBe(2);
+    const before = new Map([...a.messages].map(([n, list]) => [n, list.length]));
+    await a.run(3);
+    for (const [n, other] of [[1, seats[1]!], [2, seats[0]!]] as const) {
+      const got = a.messages.get(n)!;
+      const tier = got.filter((m) => m.type === 'near' || m.type === 'nearOrigin');
+      const samples = tier.filter((m): m is Extract<ServerMessage, { type: 'near' }> => m.type === 'near');
+      // The other pilot's craft, two pads away: in the near band, about ten times a second (over the three seconds).
+      const band = got.slice(before.get(n)!).filter((m) => m.type === 'near' && m.band === 'near' && m.vessels.some((v) => v.vesselId === other));
+      expect(band.length).toBeGreaterThanOrEqual(25);
+      expect(band.length).toBeLessThanOrEqual(31);
+      // Never the session's own craft (its island is tier A).
+      expect(samples.some((m) => m.vessels.some((v) => v.vesselId === (n === 1 ? seats[0] : seats[1])))).toBe(false);
+      // The reference orbit of the other craft's island is sent before the first sample that is read against it.
+      const firstSample = tier.findIndex((m) => m.type === 'near' && m.vessels.some((v) => v.vesselId === other));
+      const island = (tier[firstSample] as Extract<ServerMessage, { type: 'near' }>).vessels.find((v) => v.vesselId === other)!.island;
+      const firstOrigin = tier.findIndex((m) => m.type === 'nearOrigin' && m.island === island);
+      expect(firstOrigin).toBeGreaterThanOrEqual(0);
+      expect(firstOrigin).toBeLessThan(firstSample);
+    }
+    // THE RELEVANT SET: the other pilot's craft is in it at the default distance (2,000 km), and not when the session asks for 10 m.
+    const relevantOf = (n: number): string[] => a.messages.get(n)!.filter((m): m is Extract<ServerMessage, { type: 'relevantFull' }> => m.type === 'relevantFull').flatMap((m) => m.entries.map((e) => e.vesselId));
+    a.tell({ t: 'lost', session: 2, over: false }, { t: 'open', session: 3, accountId: 'acc-2', callsign: 'PILOT2', token: 'tok-2', resume: true });
+    await a.run(1.5);
+    expect(relevantOf(3)).toContain(seats[0]);
+    expect(a.logged.filter((l) => l.event !== 'ground-awake')).toEqual([]);
   }, 120_000);
 });

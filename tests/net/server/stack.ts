@@ -65,6 +65,16 @@ export async function control(action: 'stop' | 'kill' | 'start' | 'status', name
   return body;
 }
 
+/** The stack's database restarted under the live roles (the control port's `pg-restart`): `pg_ctl stop -m <mode>`, `downMs` down, `pg_ctl start`; resolves when it accepts connections again, with what each part took. */
+export async function pgRestart(mode: 'fast' | 'immediate', downMs: number): Promise<{ ok: boolean; mode: string; stopMs: number; downMs: number; startMs: number; ms: number }> {
+  const c = stackState().control;
+  if (!c) throw new Error('the stack has no control port (the launcher of this build writes it into its state file)');
+  const res = await fetch(`${c.url}/pg-restart?mode=${mode}&downMs=${downMs}`, { method: 'POST', headers: { 'x-stack-token': c.token } });
+  const body = (await res.json()) as { ok: boolean; mode: string; stopMs: number; downMs: number; startMs: number; ms: number };
+  if (!res.ok) throw new Error(`stack control pg-restart: ${res.status} ${JSON.stringify(body)}`);
+  return body;
+}
+
 let counter = 0;
 
 /**

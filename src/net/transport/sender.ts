@@ -27,8 +27,12 @@ export interface SenderOptions {
   maxQueueAgeMs?: number;
 }
 
-/** The supersede keys of an island's keys and deltas (near part and far part). */
-const ISLAND_FRAME = /^island(Key|Delta|DeltaFar):/;
+/**
+ * The supersede keys of the records that are read against what a reliable record establishes: an island's keys
+ * and deltas, near part and far part (the member list its operations change), and the near tier's two bands
+ * (the reference orbit a `nearOrigin` replaces: request server-persistence-4, item 2).
+ */
+const ISLAND_FRAME = /^(island(Key|Delta|DeltaFar)|near):/;
 
 interface Queued {
   record: Uint8Array;
@@ -87,9 +91,10 @@ export class Sender {
       if (i >= 0) {
         this.stats.superseded++;
         // THE ORDER OF THE STREAM (protocol 7): an island frame names members by their slots, and a reliable
-        // record queued after the older frame may be an operation that changes what a slot means. The newer
-        // frame was made after it, so it takes no place before it: the older one goes and the newer is queued
-        // at the end. Every other 'latest' record, and a frame with nothing reliable behind it, is replaced in place.
+        // record queued after the older frame may be an operation that changes what a slot means (for a `near`
+        // sample: the `nearOrigin` its offsets are from). The newer frame was made after it, so it takes no
+        // place before it: the older one goes and the newer is queued at the end. Every other 'latest' record,
+        // and a frame with nothing reliable behind it, is replaced in place.
         if (ISLAND_FRAME.test(key) && this.queue.some((q, at) => at > i && q.key === null)) {
           this.bytesQueued -= this.queue[i]!.record.length;
           this.queue.splice(i, 1);

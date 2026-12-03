@@ -28,7 +28,7 @@ import { padOf, padsOf as sitePads } from '@/core/defs/sites';
 import { hashLibrary } from '@/core/defs/hash';
 import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
-import { assembleFrame, canonicalPoseOp, decodeFrame, encodeMessage, HandleTableOut, quantizePose } from '@/net';
+import { assembleFrame, canonicalPoseOp, decodeFrame, encodeMessage, HandleTableOut, nearAttitude, quantizePose } from '@/net';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
 import { dirFromLatLon } from '@/sim/frames/bodyFrames';
@@ -65,7 +65,26 @@ export interface ShardSettings {
   idleReleaseS: number;
   /** How long before the directory's earliest timer a resting shard has its ground back, s (6.2: "ready 60 s before it"). */
   readyAheadS: number;
+  /**
+   * THE NEAR TIER AND THE RELEVANT SET AS A SESSION IS SENT THEM (14, tiers B and C1; request server-persistence-4):
+   * the tier's reach about the pilot's vessel, where its 10 Hz band ends, the reach time from which an island is
+   * warm, the two bands' periods, and the distance of the relevant set until a session subscribes to another.
+   * Deployment settings until the rules hold them (request lead-15, item 3).
+   */
+  near: NearSettings;
 }
+
+export interface NearSettings {
+  reachM: number;
+  bandM: number;
+  warmTauS: number;
+  nearPeriodMs: number;
+  farPeriodMs: number;
+  relevantDistanceM: number;
+}
+
+/** ARCHITECTURE 14: within 300 km, 10 Hz within 20 km and 2 Hz beyond, warm from 60 s; the relevant set within 2,000 km. */
+export const NEAR_DEFAULTS: NearSettings = { reachM: 300_000, bandM: 20_000, warmTauS: 60, nearPeriodMs: 100, farPeriodMs: 500, relevantDistanceM: 2_000_000 };
 
 export interface ShardDeps {
   defs: DefLibrary;
@@ -153,6 +172,9 @@ interface Session {
   /** Up-time of the last once-a-second work (the relevant set, `durable`, the pads, the ships). */
   secondAt: number;
   halfAt: number;
+  /** Up-time of the last sample of each band of the near tier. */
+  nearAt: number;
+  farAt: number;
   sites: string[];
   relevantDistance: number;
   out: ServerMessage[];
@@ -165,7 +187,6 @@ interface Session {
 
 const CONTROL_MS = (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
 const SLOW_VALUES = 24;
-const DEFAULT_RELEVANT_DISTANCE = 50_000;
 /** The commands of a seat the island executes (`IslandCommand`); the rest of `WireCommand` has no mechanics yet (contact-docking). */
 const ISLAND_COMMANDS = new Set(['stage', 'abort', 'sas', 'sasMode', 'rcs', 'legs', 'lights', 'fineControl']);
 
@@ -434,7 +455,7 @@ export class ShardCore {
     // (A second session of the account takes the first over; a resume is the same session's socket back.)
     const pilot = u.connect(m.accountId, m.callsign, m.token);
     this.host.settle();
-    const s: Session = { n: m.session, accountId: m.accountId, token: m.token, key: null, frameTick: -1, ownSlot: undefined, clock: '', secondAt: -Infinity, halfAt: -Infinity, sites: [], relevantDistance: DEFAULT_RELEVANT_DISTANCE, out: [], fullRelevant: true, shipsDue: true, shipsAt: 0, clocksSent: { own: '', live: '' } };
+    const s: Session = { n: m.session, accountId: m.accountId, token: m.token, key: null, frameTick: -1, ownSlot: undefined, clock: '', secondAt: -Infinity, halfAt: -Infinity, nearAt: -Infinity, farAt: -Infinity, sites: [], relevantDistance: this.deps.settings.near.relevantDistanceM, out: [], fullRelevant: true, shipsDue: true, shipsAt: 0, clocksSent: { own: '', live: '' } };
     this.sessions.set(s.n, s);
     this.byAccount.set(s.accountId, s);
     // Whatever replica the client holds is not the server's island any more: its next messages hold the island.
@@ -744,6 +765,28 @@ export class ShardCore {
       s.key = null;
       s.frameTick = -1;
     }
+    // THE NEAR TIER (14, tier B; request server-persistence-4): the vessels of the other islands of the pilot's
+    // clock and the objects outside every island within the tier's reach of its vessel, the near band at 10 Hz
+    // and the far band at 2 Hz, each its own message; EVERY NEW REFERENCE ORBIT FIRST (a sample is an offset from
+    // its island's orbit: the gateway's queues keep that order to the socket, src/net/session/budget.ts).
+    {
+      const tier = this.deps.settings.near;
+      const up = this.time.upMs();
+      const nearDue = up - s.nearAt >= tier.nearPeriodMs;
+      const farDue = up - s.farAt >= tier.farPeriodMs;
+      if ((nearDue || farDue) && pilot?.vesselId) {
+        const n = this.feed.near(s.accountId, { reach: tier.reachM, nearBand: tier.bandM, warmTau: tier.warmTauS, attitude: nearAttitude });
+        for (const o of n.origins) out.push(o);
+        if (nearDue) {
+          s.nearAt = up;
+          if (n.near) out.push(n.near);
+        }
+        if (farDue) {
+          s.farAt = up;
+          if (n.far) out.push(n.far);
+        }
+      }
+    }
     if (half) {
       const slow = this.feed.slow(s.accountId, SLOW_VALUES);
       if (slow) out.push(slow);
@@ -778,7 +821,16 @@ export class ShardCore {
 
   /** Whether nothing flies and nobody is connected: the tick loop may stop (6.2). */
   get idle(): boolean {
-    return this.started && this.host.islands.size === 0 && this.sessions.size === 0 && this.inbox.length === 0 && this.ready.length === 0 && this.groundWaits === 0;
+    return this.quiet && this.inbox.length === 0;
+  }
+
+  /**
+   * Nothing flies, nobody is connected and nothing waits for ground: what the metrics state as `idle`. (Not the
+   * inbox: a question of the operator's page that arrives while a pass awaits, a rest takes half a second, is in
+   * the inbox when that pass's sample is made, and the sample of a resting shard is the heartbeat's only one.)
+   */
+  private get quiet(): boolean {
+    return this.started && this.host.islands.size === 0 && this.sessions.size === 0 && this.ready.length === 0 && this.groundWaits === 0;
   }
 
   /** The shard rests (6.2, the warm level): only the launch bodies' pyramids are resident, and nothing is stepped. */
@@ -921,7 +973,7 @@ export class ShardCore {
       passP99: at(0.99),
       passMax: sorted[sorted.length - 1] ?? 0,
       busy: this.busyMs / span,
-      idle: this.idle,
+      idle: this.quiet,
       frozen: this.frozen !== null,
       heapUsedBytes: heap.heapUsed,
       heapTotalBytes: heap.heapTotal,

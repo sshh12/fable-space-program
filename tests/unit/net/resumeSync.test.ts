@@ -103,4 +103,51 @@ describe('the client\'s time sync across a resume', () => {
     expect(l.c.clock!.rttMs).toBeCloseTo(40, 6);
     expect(l.c.clock!.samples).toBe(answered);
   });
+
+  it('A FREEZE THE SOCKET LIVES THROUGH (Postgres restarted under a live directory, 15.4): up-time stands for six seconds and runs on; the estimate is the new mapping within two probes of the thaw, and the probes go at the burst\'s rate from the notice on', () => {
+    const l = new Link();
+    l.at(0);
+    l.c.connect();
+    l.at(0);
+    l.welcome(false);
+    // (The server answers the client's pings: the socket lives.)
+    const pong = (): void => {
+      const pings = l.sent.filter((m): m is Extract<ClientMessage, { type: 'ping' }> => m.type === 'ping');
+      l.sent = l.sent.filter((m) => m.type !== 'ping');
+      for (const p of pings) l.hear({ type: 'pong', seq: p.seq });
+    };
+    // A quiet link for twenty seconds: the window holds samples of 2 ms round trips, the probes are ten pings apart.
+    for (let t = 0; t <= 20_000; t += 50) {
+      l.at(Math.max(l.now, t));
+      pong();
+      l.answerProbes(2);
+    }
+    expect(l.c.phase).toBe('online');
+    expect(l.c.clock!.upOffsetMs).toBeCloseTo(-500, 6);
+    // THE FREEZE: told (`recovering`), then up-time stands from 20.1 s to 26.1 s on a link that got worse (30 ms).
+    l.at(20_050);
+    l.hear({ type: 'notice', kind: 'recovering', text: 'held', untilUpMs: null });
+    const freezeAt = 20_100;
+    const thawAt = 26_100;
+    const upOffsetAt = (ms: number): number => -500 - Math.max(0, Math.min(ms, thawAt) - freezeAt);
+    let probesInTheFreeze = 0;
+    let settledAt: number | null = null;
+    for (let t = 20_050; t <= 30_000; t += 10) {
+      l.upOffset = upOffsetAt(t);
+      l.at(Math.max(l.now, t));
+      pong();
+      const n = l.answerProbes(30);
+      if (t > freezeAt && t < thawAt) probesInTheFreeze += n;
+      // (The mapping after the thaw: up-time is six seconds behind where the old samples put it.)
+      if (settledAt === null && t >= thawAt && l.c.clock !== null && Math.abs(l.c.clock.upOffsetMs - -6500) < 1) settledAt = l.now;
+    }
+    // At the burst's rate while the up-time stood (a probe every quarter of a second), not one in ten pings.
+    expect(probesInTheFreeze).toBeGreaterThanOrEqual(20);
+    // The new mapping within two probes of the thaw, although every old sample has the smaller round trip: the
+    // server's wall clock is still read off the best sample of the window (2 ms), the up-time's anchor off the newest.
+    expect(settledAt).not.toBeNull();
+    expect(settledAt! - thawAt).toBeLessThanOrEqual(600);
+    expect(l.c.clock!.upOffsetMs).toBeCloseTo(-6500, 6);
+    expect(l.c.clock!.offsetMs).toBeCloseTo(1000, 6);
+  });
 });

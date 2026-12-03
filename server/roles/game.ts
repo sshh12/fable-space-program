@@ -10,10 +10,13 @@
  *   drain     (SIGTERM through the program entry, or the stack's stop message) the gateway refuses new sockets,
  *             the shard freezes every clock at a tick boundary and checkpoints every island, the last batch is
  *             made durable, the sessions are told and closed, the lease is released. The freeze is logged.
- *   fault     the isolate ends or says `fatal`, the lease's token moves, or the writer faults: the process
- *             exits WITHOUT draining (the platform's restart policy starts it again, and it recovers from the
- *             store: the whole-universe crash of 15.4). The recovery of a dead isolate inside the process and
- *             the Postgres-restart path are not built yet (docs/handoff/server-persistence.md).
+ *   recover   the lease session is gone or a batch could not be written (Postgres restarted under the live
+ *             directory, 15.4): every clock freezes, the batches are kept, the lease is taken again with the
+ *             next token, the kept batches are written once, the clocks run on (`recover`, below).
+ *   fault     the isolate ends or says `fatal`, or the lease's token moves: the process exits WITHOUT draining
+ *             (the platform's restart policy starts it again, and it recovers from the store: the
+ *             whole-universe crash of 15.4). The recovery of a dead isolate inside the process is not built
+ *             yet (docs/handoff/server-persistence.md).
  *
  * Routes: POST /api/account (a new account with its device key), GET /ops.json and the operator's fault
  * command behind the operator's token and switch. server/ imports nothing of deploy/: what the entry hands a
@@ -63,7 +66,7 @@ export interface RoleHandleLike {
   drain(reason: string, deadlineMs: number): Promise<void>;
 }
 
-type State = 'standby' | 'starting' | 'active' | 'draining' | 'stopped';
+type State = 'standby' | 'starting' | 'active' | 'recovering' | 'draining' | 'stopped';
 
 function send(res: http.ServerResponse, status: number, body: unknown): true {
   const b = Buffer.from(JSON.stringify(body));
@@ -128,11 +131,82 @@ const gameRole = {
       schema: settings.schema,
       appName: `${ctx.name}-${instance}`,
       onLost: (purpose, error) => {
-        log.warn('db-connection-lost', { purpose, error: error?.message ?? null });
-        if (purpose === 'lease' && (state === 'active' || state === 'starting')) die('the lease session is gone (the recovery of a Postgres restart is not built)');
+        log.warn('db-connection-lost', { purpose, error: error?.message ?? null, state });
+        if (purpose !== 'lease') return;
+        // The lease session is gone and the advisory lock with it (a Postgres restart, 15.4).
+        if (state === 'active') recover('the lease session is gone');
+        else if (state === 'starting') die('the lease session was lost during the start');
       },
     });
     const lease = new Lease({ db, name: 'directory', holder: `${ctx.build.buildId}/${instance}`, onLost: (reason) => die(`the lease is lost (${reason})`) });
+
+    /**
+     * POSTGRES RESTARTED UNDER THE LIVE DIRECTORY (15.4). The lease session is gone, or a batch could not be
+     * written: every clock freezes at the next tick boundary (the shard's `freeze: recovering`: up-time stands),
+     * the clients are told `recovering`, the unwritten batches are KEPT (the store is paused; what the frozen
+     * universe still decides is kept behind them), and the database is asked again with a backoff of at most one
+     * second: the advisory lock, then the token, moved up by one ONLY IF THE ROW STILL HOLDS THIS PROCESS'S (no
+     * other holder wrote in between: a row that holds another ends this process), then the kept batches, each
+     * written exactly once (`PgStore.recover` passes over a transaction the database carried out and could not
+     * answer), and the clocks run again from the tick they froze at. Nothing is rolled back.
+     */
+    let recovery: { why: string; t0: number; wallAt: number; attempts: number; writeFailures: number; expect: bigint | null; kept: number } | null = null;
+    let lastRecovery: Record<string, unknown> | null = null;
+    let recoveries = 0;
+    let recoverTimer: ReturnType<typeof setTimeout> | null = null;
+    function recover(why: string): void {
+      if (state !== 'active') return;
+      state = 'recovering';
+      const expect = lease.sessionLost();
+      store.pause();
+      db.connectTimeoutMs = 1000;
+      recovery = { why, t0: performance.now(), wallAt: Date.now(), attempts: 0, writeFailures: 0, expect, kept: store.stats.waiting };
+      shard.send({ t: 'freeze', reason: 'recovering' }, true);
+      gateway?.notice({ type: 'notice', kind: 'recovering', text: 'The server lost its database for a moment: every flight is held where it is and goes on from there.', untilUpMs: null });
+      log.warn('recovering', { why, token: expect?.toString() ?? null, batchesKept: recovery.kept });
+      void recoverAttempt();
+    }
+    async function recoverAttempt(): Promise<void> {
+      recoverTimer = null;
+      const r = recovery;
+      if (state !== 'recovering' || !r) return;
+      r.attempts++;
+      try {
+        if (!(await lease.tryLock())) return die('another directory holds the lease after the database came back');
+        const got = await lease.takeToken(r.expect);
+        if (!got.held) return die(`the lease's token moved while the database was away (${got.reason}): another directory wrote`);
+        // (A later attempt of this recovery expects the token this one took.)
+        r.expect = got.token;
+        const already = await store.recover();
+        const kept = store.stats.waiting;
+        store.resume();
+        await store.flushNow();
+        if (store.stats.paused) {
+          // (The database answers and holds this process's token, and the batches still cannot be written: not an
+          // outage. Three such attempts end the process: it recovers from the store, as after any fault.)
+          if (++r.writeFailures >= 3) return die('the kept batches could not be written with the lease held again');
+          throw new Error('the kept batches could not be written');
+        }
+        if (state !== 'recovering') return;
+        shard.send({ t: 'thaw' }, true);
+        setUp(upNow(), true);
+        state = 'active';
+        db.connectTimeoutMs = 5000;
+        recoveries++;
+        lastRecovery = { why: r.why, at: new Date(r.wallAt).toISOString(), freezeMs: performance.now() - r.t0, attempts: r.attempts, token: got.token.toString(), previous: got.previous?.toString() ?? null, batchesKeptAtTheLoss: r.kept, batchesWrittenAfter: kept, batchesTheDatabaseAlreadyHeld: already, durableSeq: store.durableSeq, frozenLiveTick: frozen?.liveTick ?? null, frozenIslands: frozen?.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })) ?? [] };
+        recovery = null;
+        // (The freeze of this recovery is over: a drain's own `frozen` is the next one.)
+        frozen = null;
+        log.info('recovered', lastRecovery);
+        gateway?.notice({ type: 'notice', kind: 'info', text: 'The server has its database back: every flight goes on from where it was held.', untilUpMs: null });
+      } catch (e) {
+        if (state !== 'recovering') return;
+        if (e instanceof LeaseLost) return die('the lease moved under the writer during the recovery', { error: e.message });
+        if (r.attempts === 1 || r.attempts % 10 === 0) log.warn('recover-retry', { attempts: r.attempts, error: (e as Error).message });
+        // (At most half a second between two attempts, and an attempt gives up after one: the freeze outlasts the database's restart by under two seconds.)
+        recoverTimer = setTimeout(() => void recoverAttempt(), Math.min(500, 100 * 2 ** Math.min(r.attempts - 1, 3)));
+      }
+    }
     const store = new PgStore({
       db,
       leaseName: 'directory',
@@ -142,7 +216,17 @@ const gameRole = {
       wallMs: () => Date.now(),
       onDurable: (seq) => shard.send({ t: 'durable', seq }, true),
       timed: (ms) => meter.add('writer', ms),
-      onFault: (e) => die(e instanceof LeaseLost ? 'the lease moved under the writer' : 'the batch writer failed', { error: e.message }),
+      onFault: (e) => {
+        // The token moved: another directory is the writer, and this process ends. Anything else is the database
+        // gone or a transaction it could not carry out: the batches are kept and the recovery writes them once.
+        if (e instanceof LeaseLost) {
+          if (state !== 'recovering') die('the lease moved under the writer', { error: e.message });
+          return;
+        }
+        log.warn('writer-fault', { error: e.message, state });
+        if (state === 'active') recover('a batch could not be written');
+        else if (state !== 'recovering') die('the batch writer failed', { error: e.message });
+      },
     });
     /** A write of the directory outside the universe's batches (an account): fenced like a batch, and it moves the dump's marker. */
     const write = async (fn: (c: pg.Client) => Promise<void>): Promise<void> => {
@@ -165,7 +249,7 @@ const gameRole = {
     const accounts = new Accounts(db, write, settings.accountsPerAddressHour);
 
     const shard = new ShardHost({
-      init: { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS },
+      init: { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS, near: settings.near },
       flushMs: settings.linkFlushMs,
       heapLimitMb: Number(ctx.env.ISOLATE_HEAP_MB ?? 1024),
       onMessage: (m) => fromShard(m),
@@ -350,7 +434,7 @@ const gameRole = {
         if (p === '/ops.json') {
           let islands: IslandLine[] | null = null;
           let universe: unknown = null;
-          if (state === 'active') {
+          if (state === 'active' || state === 'recovering') {
             try {
               universe = await ask('state');
               islands = (universe as { islands: IslandLine[] }).islands;
@@ -372,6 +456,7 @@ const gameRole = {
             connections: db.open,
             ready: ready ? { restored: ready.restored, restoreMs: ready.restoreMs, outageMs: ready.outageMs, islands: ready.islands, restoredInexact: ready.restoredInexact } : null,
             lastDrain,
+            recovery: { count: recoveries, last: lastRecovery, now: recovery ? { why: recovery.why, attempts: recovery.attempts, forMs: performance.now() - recovery.t0 } : null },
             store: { ...store.stats, commitMs: undefined, durableSeq: store.durableSeq, commitP50: commit[Math.floor(commit.length / 2)] ?? null, commitP99: commit[Math.min(commit.length - 1, Math.floor(commit.length * 0.99))] ?? null },
             gateway: gateway ? { ...gateway.stats, inputs: gateway.inputs, bytesByClass: gateway.bytesByClass, bucketsKept: gateway.bucketsKept } : null,
             mainThread: { totals: meter.totals(), lastMinute: meter.rate() },
@@ -408,6 +493,9 @@ const gameRole = {
         const t0 = performance.now();
         state = 'draining';
         if (pollTimer !== null) clearTimeout(pollTimer);
+        // (A drain while the database is away: nothing can be written; the kept batches are lost with the process
+        // and every island comes back at its durable tick, as after a crash.)
+        if (recoverTimer !== null) clearTimeout(recoverTimer);
         clearInterval(meterTimer);
         if (renewTimer !== null) clearInterval(renewTimer);
         if (sweepTimer !== null) clearInterval(sweepTimer);

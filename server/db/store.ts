@@ -305,6 +305,35 @@ export class PgStore implements UniverseStorage {
     if (this.queue.length > 0 && !this.paused) await this.commit();
   }
 
+  /** Nothing more is written until `resume` (the database is gone: 15.4); what waits and what arrives is kept, in order. */
+  pause(): void {
+    this.paused = true;
+    this.stats.paused = true;
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /**
+   * THE KEPT BATCHES ARE WRITTEN EXACTLY ONCE (15.4): a transaction whose commit the database carried out and whose
+   * answer was lost with the connection is found here by the store's head, and its batches are taken out of what
+   * is kept (a transaction is whole: the head is either before the first of its batches or at the last). Called
+   * with the lease held again, before `resume`. Returns how many batches the database already held.
+   */
+  async recover(): Promise<number> {
+    if (this.running) await this.running;
+    const head = await this.opts.db.use('writer', async (c) => (await c.query<{ seq: string }>('select seq from store_head where id = 1')).rows[0]);
+    const seq = head ? Number(head.seq) : 0;
+    let n = 0;
+    while (n < this.queue.length && this.queue[n]!.seq <= seq) this.beside.delete(this.queue[n++]!.seq);
+    if (n > 0) this.queue.splice(0, n);
+    this.stats.waiting = this.queue.length;
+    if (seq > this.durableSeq) {
+      this.durableSeq = seq;
+      this.opts.onDurable?.(seq);
+    }
+    return n;
+  }
+
   /** After a fault was mended (the connection is back, the lease is held again): the kept batches are written once. */
   resume(): void {
     this.paused = false;

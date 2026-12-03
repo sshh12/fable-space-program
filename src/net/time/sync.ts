@@ -45,18 +45,44 @@ export interface SyncEstimate {
 /** The minimum-round-trip filter over `samples` (null when there is none; samples with a negative round trip are discarded). */
 export function estimateClock(samples: readonly SyncSample[]): SyncEstimate | null {
   let best: SyncSample | null = null;
+  let newest: SyncSample | null = null;
   let n = 0;
   for (const s of samples) {
     const r = rttOf(s);
     if (!(r >= 0)) continue;
     n++;
+    newest = s;
     if (!best || r < rttOf(best)) best = s;
   }
-  if (!best) return null;
+  if (!best || !newest) return null;
   const offsetMs = offsetOf(best);
-  // Up-time advances with the server's wall clock; at the reply's send it was upMs.
-  const upOffsetMs = best.upMs - best.serverSendMs + offsetMs;
+  // Up-time advances with the server's wall clock; at a reply's send it was `upMs`. THE UP-TIME'S ANCHOR ON THE
+  // SERVER'S WALL CLOCK IS THE NEWEST SAMPLE'S, not the best one's: both numbers are read by the server in one
+  // instant, so the network adds no error to their difference, and it MOVES when the directory's clocks stand
+  // (15.4: Postgres restarted under a live directory; the socket lives, every clock freezes and runs on from
+  // where it stood). The best sample of before a freeze states an up-time that is ahead by the freeze's length;
+  // with its anchor a pilot would stamp ahead by that much, and every input would be dropped as beyond the
+  // allowance, for as long as that sample's round trip is the smallest of the window.
+  const upOffsetMs = newest.upMs - newest.serverSendMs + offsetMs;
   return { offsetMs, upOffsetMs, rttMs: rttOf(best), samples: n };
+}
+
+/**
+ * How far the directory's up-time may move against the server's wall clock between two samples before the
+ * client takes its clocks to be standing and probes at the burst's rate, ms (well over what a gateway's own
+ * estimate of the up-time jitters by; well under the rules' round-trip allowance of a quarter of a second).
+ */
+export const UP_ANCHOR_TOLERANCE_MS = 100;
+
+/**
+ * THE DIRECTORY'S UP-TIME STOOD OR JUMPED AGAINST THE SERVER'S WALL CLOCK since the newest sample kept: a freeze
+ * the socket lives through is under way or just ended (`estimateClock` takes the new anchor from this sample; the
+ * session probes at the burst's rate until two samples in a row agree, so that the anchor is the running clock's
+ * within a probe of the thaw).
+ */
+export function upAnchorMoved(samples: readonly SyncSample[], s: SyncSample): boolean {
+  const last = samples[samples.length - 1];
+  return last !== undefined && Math.abs(s.upMs - s.serverSendMs - (last.upMs - last.serverSendMs)) > UP_ANCHOR_TOLERANCE_MS;
 }
 
 /** Keep the newest `keep` samples (the filter's window). */

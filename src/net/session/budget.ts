@@ -151,6 +151,8 @@ export interface BudgetStats {
   /** THE ORDER OF THE STREAM: deltas dropped because an operation of their island was offered while they waited, and the island's own records (an enter, a key, a slow message) sent ahead of such an operation. */
   framesDropped: number;
   framesPinned: number;
+  /** THE ORDER OF THE NEAR TIER: `near` samples dropped because a `nearOrigin` was offered while they waited. */
+  nearDropped: number;
 }
 
 export interface BudgetOptions {
@@ -184,6 +186,8 @@ export interface OfferInfo {
   frame?: boolean;
   /** A control frame (`isControlFrame`): reliable, in the operations' lane in the order offered; it draws no structure reserve. */
   controlFrame?: boolean;
+  /** A `nearOrigin`: the `near` samples that wait were made against the orbit it replaces, and none crosses it. */
+  nearOrigin?: boolean;
 }
 
 /** Records released, in the order to send them, each with the key a sender queue may still supersede it under. */
@@ -277,7 +281,7 @@ export class DownstreamBudget {
     this.acct.tokens = this.bucket;
     this.censusCredit = this.bucket * this.floorShare;
     this.outcomeCredit = this.bucket * this.outcomeShare;
-    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0 };
+    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0 };
   }
 
   // The account's part, read and written where it stands (this budget's own account until `adopt`).
@@ -375,6 +379,20 @@ export class DownstreamBudget {
       return;
     }
     const q = this.laneOf(cls, key);
+    if (info.nearOrigin) {
+      // THE ORDER OF THE NEAR TIER (request server-persistence-4, item 2): a `near` sample is an offset from its
+      // island's reference orbit, and says no more of the orbit than the island's number. A sample that still
+      // waits was made against the orbit this record replaces: it is dropped (a latest-wins record: the next of
+      // its band is a period away). What is offered from here on is queued BEHIND the origin (nothing is left
+      // for it to replace in place) and the lane releases nothing past a keyless record that cannot be paid: a
+      // sample never arrives before the origin it was made against, nor an older one after it.
+      for (let i = q.length - 1; i >= 0; i--) {
+        if (q[i]!.key === null) continue;
+        q.splice(i, 1);
+        this.stats.superseded[cls]++;
+        this.stats.nearDropped++;
+      }
+    }
     if (key !== null) {
       const i = q.findIndex((x) => x.key === key);
       if (i >= 0) {

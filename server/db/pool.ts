@@ -31,6 +31,8 @@ export class Db {
   private readonly held = new Map<Purpose, Held>();
   private readonly opening = new Map<Purpose, Promise<Held>>();
   private closed = false;
+  /** How long a connection attempt may take, ms. (Shortened while a lost database is asked again, 15.4: an attempt that hangs on a server that is not there yet must not outlast the server's start by seconds.) */
+  connectTimeoutMs = 5000;
 
   constructor(private readonly opts: DbOptions) {
     this.schema = checkedIdent(opts.schema, 'the lobby schema');
@@ -42,7 +44,7 @@ export class Db {
   }
 
   private async connect(purpose: Purpose): Promise<Held> {
-    const client = new pg.Client({ connectionString: this.opts.url, connectionTimeoutMillis: 5000, application_name: `${this.opts.appName}:${purpose}` });
+    const client = new pg.Client({ connectionString: this.opts.url, connectionTimeoutMillis: this.connectTimeoutMs, application_name: `${this.opts.appName}:${purpose}` });
     const lost = (error: Error | null): void => {
       if (this.held.get(purpose)?.client !== client) return;
       this.held.delete(purpose);

@@ -40,6 +40,8 @@ export interface Ops {
   lease: { token: string | null };
   connections: number;
   ready: { restored: boolean; restoreMs: number; outageMs: number; islands: { islandId: string; tick: number; hash: string }[]; restoredInexact: string[] } | null;
+  /** The recoveries of a database that went away under the live directory (15.4): how many, the last one, the one under way. */
+  recovery?: { count: number; last: { why: string; freezeMs: number; attempts: number; token: string; previous: string | null; batchesKeptAtTheLoss: number; batchesWrittenAfter: number; batchesTheDatabaseAlreadyHeld: number; durableSeq: number; frozenLiveTick: number | null; frozenIslands: { id: string; tick: number; hash: string }[] } | null; now: { why: string; attempts: number; forMs: number } | null };
   store: { transactions: number; batches: number; rows: number; bytes: number; journalRows: number; journalBytesRaw: number; journalBytesStored: number; checkpoints: number; checkpointBytesStored: number; durableSeq: number; commitP50: number | null; commitP99: number | null };
   gateway: { bytesOut: number; framesToShard: number; online: number; inputs: Record<string, number> } | null;
   mainThread: { totals: { wallMs: number; activeMs: number; idleMs: number; sections: Record<string, { ms: number; n: number }> } };
