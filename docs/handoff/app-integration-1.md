@@ -6,6 +6,28 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 14:00 UTC, builder 1, THE LAST LINE OF THIS BUILDER (it supersedes the stop line below where they
+  differ). THE SESSION'S ROUND 3 IS IN AND THE APP IS ON IT (820e9402; run b6, pages of 820e9402, 4 of 4 green:
+  M1, M2, M3 and the direct path's "boots on the pad"):
+  - THE MENU'S UNIVERSE IS EMPTY (`local-universe`, taken by `menuScenario`; no `&menuscenario=`): nobody
+    seated, no vessel; the launch by keyboard goes to THE HOME PAD (Ka Lae LC-1) and is seated there.
+  - A LAUNCH THROUGH THE MENU CARRIES ITS MISSION (menu.ts `missionOf`: the first mission scenario of the
+    definitions for that vehicle from that site, added to the shell's request where it leaves for the
+    universe): the launched craft's target is the Moon, cheatCounter 0, no milestone yet; with `&pilot=1` the
+    scripted pilot is started on that mission at the hand-over. THE MISSION THROUGH THE MENU ITSELF IS NOT
+    FLOWN (`/?menu=1&pilot=1` and the keys of M1, then the mission spec's loop: not written).
+  - A LAUNCH IS ANSWERED IN SLICES (`launchSliceVertices: 1024`): the 527 ms task at the launch key is gone;
+    WHAT IS LEFT are two tasks where the launch is seated, 1.9 s into the transit: 119 ms and 69 ms (display
+    intervals of 116.7, 66.7 and 33.3 ms at frames 115, 116 and 118 of 375). "The page never stalls" is still
+    NOT MET, by those three frames (request app-integration-17 says so in its status line).
+  - A craft that was never flown is not among the ships (M1 asserts it); leave-and-resume flies its craft
+    first (M2: the throttle lever moved and closed), leaves, finds it in My Ships and resumes it.
+  - THE DEFINITIONS ARE ASKED FOR AT ONCE (256edebf): on the production build the loader's one-after-the-other
+    reads were 11.0 s of the cold start; now 1.7 s (section 5a).
+  NOT DONE OF ROUND 3: `presentationVessel` (7fafc0ce) is not added to the snapshot the menu is drawn from
+  (the Hangar on the empty universe shows the planet); `vehicleFacts` is not handed to the session (the
+  vehicle's analysis is a slice of the launch; menu.ts has the analysis per vehicle and rules).
+
 - 2026-12-03 13:35 UTC, builder 1, AT THE STOP. THE BROWSER MISSION BY URL IS FLOWN (section 5b): 17 of 17
   milestones from the pad to the splashdown on the live 32 bodies through the app's direct path, every gate's
   fact inside its gate, cheatCounter 0, no error, 45.8 min; GPU p99 at most 7.26 ms in every phase; the
@@ -189,6 +211,19 @@ that serves plain tile trees. On the production build the game does not reach it
 serves with `--page=build` has no tile files and no `/sky`, and the client reads plain files (first stop: the
 height authority, `tile set "earth": manifest HTTP 404`). What the production page reaches before that word
 is in the table of section 0 when the spec has been flown again (out/app-integration-1/coldstart-stopped.json).
+
+ON THE PRODUCTION BUILD, TO THE FATAL WORD, NOT TO THE TITLE (the stack's `--page=build`, 50 Mbit/s and 20 ms,
+a clean profile, real Chrome; `tests/browser/app/coldstart.spec.ts`, out/app-integration-1/coldstart-stopped.json):
+
+| What the page has reached | Run c3 (build of 40bc1d25, before the definitions' prefetch) | Run c4 (build of 0a056f8a, with it) |
+|---|---|---|
+| First paint (the boot screen of index.html) | 0.08 s, 0.025 MB, 1 request | 0.14 s, 0.025 MB, 1 request |
+| The status line reports the boot (the program runs) | 1.24 s, 3.842 MB, 3 requests (index.html 24,635 B; the entry 14,467 B; the program 3,803,312 B, sent uncompressed by the stack's page) | 1.21 s, 3.843 MB, 3 requests |
+| The definitions (index and 235 to 248 files, 0.83 MB) | 1.38 s to 12.42 s: one file after the other, a file every 50 ms | 1.34 s to 3.07 s |
+| The page's fatal word, `tile set "earth": manifest HTTP 404` | 12.79 s, 4.832 MB | 3.56 s, 4.86 MB |
+
+So the program, the definitions and the type are 4.86 MB and 3.6 s of the 25 MB and 8 s; everything else of
+the budget is the scene's data, which the page cannot ask for on this path yet.
 
 WHAT THE PAGE ASKS FOR TODAY, per asker (megabytes: request capability-settings-6, measured on the page that
 renders the calibration's shots, and docs/STATUS.md's 321.6 MB; the program's own from the build of 580d7564;
