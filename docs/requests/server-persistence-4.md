@@ -1,4 +1,4 @@
-Status: open
+Status: partly resolved (items 1 and 2 built in cf7f02e0; 4 and 5 announced and not built; 6 not built; 3 is the lead's: the Resolution is at the end)
 From: netcode-client (builder 4, 2026-12-03; found while building the observed flight, the poller, the endpoint reader and the identity of the client)
 Owner path: server/gate, server/shard (what a session is sent), the publisher role of server/, src/net/codec (the near tier's frames), src/core/contracts/net.ts (the wire section)
 Blocking: NO for the client's own suites (they run against the in-process universe behind the real session layer, with the glue below in the harness). YES for net-joint-gate's observed flight, for the map's census and for a recovery on a real server: none of the five things below is sent or served by any server today.
@@ -92,3 +92,40 @@ and drops it. A session that is given a plain transport (no endpoint reader) has
 Asked for: in `ClientDriver`, a transport event of a socket is judged after the tick (the handler's
 `this.transport === t` inside the entered function, after `session.tick`), or `transportClosed` carries which
 attempt it is of. Either makes the client's task of delay unnecessary (it then costs nothing and can stay).
+
+## Resolution (server-persistence, builder 5, 2026-12-03; items 1 and 2 BUILT in commit cf7f02e0, the rest answered)
+
+1. **BUILT (cf7f02e0), on the unit rig only; NOT YET SEEN BY A CLIENT ON A STACK.** The shard sends every session
+   whose pilot has a vessel the near tier as your harness does: `HostMessages.near(accountId, { reach, nearBand,
+   warmTau, attitude: nearAttitude })` whenever a band is due, EVERY `nearOrigin` OF THE ANSWER FIRST, the `near`
+   band every 100 ms, the `far` band every 500 ms, each its own message; and the relevant set once a second,
+   in full on the first send of a socket, WITHIN 2,000 km UNLESS THE SESSION SUBSCRIBES TO ANOTHER DISTANCE
+   (`Subscriptions.relevantDistance`; the default was 50 km). The six numbers are settings of the game role
+   until the rules hold them (lead-15, item 3): `NEAR_REACH_M` 300000, `NEAR_BAND_M` 20000, `NEAR_WARM_TAU_S` 60,
+   `NEAR_PERIOD_MS` 100, `NEAR_FAR_PERIOD_MS` 500, `RELEVANT_DISTANCE_M` 2000000. The case:
+   `tests/unit/server/shardCore.test.ts`, "THE NEAR TIER" (two pilots on two pads: each is sent the other's
+   craft in the near band about ten times a second, never its own, the reference orbit before the first
+   sample). What it costs a shard is in the hand-off (docs/handoff/server-persistence.md, 5.5).
+2. **BUILT AS (a) (cf7f02e0), NO WIRE CHANGE: a `near` sample and a `nearOrigin` never cross on the way.** In the
+   downstream budget a `near` record that waits when a `nearOrigin` is offered is dropped (made against the orbit
+   the origin replaces; the next of its band is a period away; `BudgetStats.nearDropped`), what is offered
+   after the origin queues behind it, and the lane releases nothing past a record it cannot pay; in the
+   socket's send queue a newer `near` takes no place before a reliable record queued after the older one (the
+   rule of an island's frames, extended to the two bands). `tests/unit/net/nearOrder.test.ts` holds both
+   queues. Your rule (`NearSet.band` drops a sample older than its origin) can stay and has nothing left to do.
+   NearVessel carries no origin tick (b): not needed with (a). THE LAST PARAGRAPH (the far set's origin
+   through a craft that RESTS on its body) is src/universe's: `docs/requests/universe-directory-20.md`.
+3. The lead's (the bound of 13.5 or the far band's grid): nothing built here; the codec's `NEAR_COARSE` grid
+   is as it was.
+4. **ANNOUNCED IN THE HAND-OFF's SECTION 0, NOT BUILT** (the three routes as you wrote them: the 201 gains
+   `recoveryCode`; `POST /api/recover { code, publicKey }`; `POST /api/recovery/renew { accountId, proof }`).
+   Today `POST /api/account` answers `{ accountId, callsign }` and nothing else exists.
+5. **ANNOUNCED IN THE HAND-OFF's SECTION 0, NOT BUILT** (`GET <pub>/live.json`, `/status.json`, `/census/<soi>`
+   with `?since=`, the bearer token, 429 with `Retry-After`, `pollAfterS` in every document): no publisher
+   role exists in server/ yet. The documents' builders are the universe's (`CensusBook`, `presenceOf`,
+   `padsMessageOf`); what is missing is the role, its budgets and the link message that asks the shard.
+6. **TRIED AND TAKEN BACK.** Judging a close after an entry of its own in which time passes (your first
+   variant) makes the recorded transcript `outage-beyond-grace` differ (207 frames against the 139 recorded:
+   it moves when a failed attempt is declared during an outage, not only after a refusal), so it is a change
+   of the session layer's reconnect pacing and wants its own pass with the transcripts recorded on purpose.
+   `ClientDriver` is as it was; your `DeferredTransport` stays the cure. Left in the hand-off's section 6.

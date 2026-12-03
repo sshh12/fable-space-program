@@ -56,6 +56,15 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03 09:00Z, BUILDER 5, RUNNING STATE (not its stop). ON HEAD, protocol 7, the live 32 bodies: the store
+  suite and the slice 14 of 14 (08:24Z on 7fffec9c), `five.test.ts` green (08:27Z on 7fffec9c: five under
+  thrust 0.194 vCPU, 528 MB), `idle.test.ts` RED ONCE on a reading of the suite's own (08:30Z on ad64edef: the
+  `idle` metric read the inbox, and a question of the operator's page had arrived during the half second of
+  the rest; mended in cf7f02e0, NOT YET FLOWN AGAIN). NEW AND FLOWN: THE POSTGRES RESTART UNDER THE LIVE
+  DIRECTORY (cf7f02e0; `pgrestart.test.ts`, run of 08:49Z on 69f2a7be: 5.5). NEW, UNIT ONLY: the near tier sent
+  by the shard and kept in order by the gateway's queues (cf7f02e0). THE UNANSWERED CLAIM OF SEED 17 IS THE
+  HARNESS'S (5d373965; 5.5). `npx vitest run tests/unit/net` 16 files, 139 passed; typecheck of the package's
+  paths OK.
 - 2026-12-03, BUILDER 4 AT ITS STOP (the last commit of `git log --oneline -- docs/handoff/server-persistence.md`).
   `npm run typecheck:paths -- server deploy tests/net/server tests/unit/server src/net tests/unit/net` OK;
   `npx vitest run tools/dev/boundaries.test.ts tests/unit/net tests/unit/server` 20 files, 243 passed, 1 skipped
