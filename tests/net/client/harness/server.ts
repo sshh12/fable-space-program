@@ -397,11 +397,19 @@ export class InProcessServer implements ServerHost {
     this.gates.add(gate);
   }
 
-  /** A session's budget let go of a state-form outcome of this member (`ServerHost.replicaLost`): its next outcome is whole. */
+  /**
+   * A session's budget let go of a state-form outcome of this member (`ServerHost.replicaLost`, the session layer's
+   * name for it): THE SENDER DID NOT DELIVER AN OUTCOME, which the island is told by `Island.outcomeLost` since
+   * contact-docking's d3dced20 (request server-persistence-16) - as `replicaLost`, the member's next outcome is
+   * whole, AND a member the island no longer follows (a piece that left its contact, was put right once and let
+   * go) is due a whole outcome at once. `Island.replicaLost` is "the replica's copy is void", said of every
+   * member when a session is sent the island whole; with it a piece whose last word was dropped was told state
+   * forms at its next touch against a state the replica never had.
+   */
   replicaLost(island: number, vesselId: string): void {
     for (const h of this.host.islands.values()) {
       if (islandNumber(h.id) !== island) continue;
-      h.island.replicaLost(vesselId);
+      h.island.outcomeLost(vesselId);
       this.replicasLost++;
     }
   }
