@@ -8,7 +8,10 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 - 2026-12-02, builder 1, AT ITS STOP. Built and proven: (a) the harness, and of (b) the predicting replica
   (prediction ahead by the lead, the ring and its tail, the log, restore-and-replay, InputAck re-timing,
   IslandOp handling, pose samples, the presentation rule, the visual offsets) with THE ZERO-REVERSAL LINE:
-  LINE_RESULT. NOT BUILT: everything of (c), (d), (e), (f) and the rows of the table below marked "not
+  1,000 of 1,000 seeded runs clean on its second pass (commit 86518a94); ITS FIRST PASS HAD ONE FAULT IN
+  1,000 (seed 714: point 10 below, mended and flown again from seed 0). MEASURED AND MISSED: the 1 mm line of
+  two pilots in one island is 1.26 mm (request universe-directory-13). NOT BUILT: everything of (c), (d),
+  (e), (f) and the rows of the table below marked "not
   reached"; nothing of them is thinned or stubbed, the code that is there is whole for what it does.
   `NetSession` has no `planning` member yet (the contract lets it be absent), draws nothing outside the pilot's
   island, and has no neutral snapshot before its first island (`snapshot()` throws before `ready`, as a
@@ -27,9 +30,9 @@ with 5 % of the sends starting a stall of 200 ms; `roundTripProfile` of src/net)
 
 | Row of the brief | Command | Result |
 |---|---|---|
-| ZERO REVERSALS in 1,000 seeded runs of staging, overheating at the limit and a hard landing at crash tolerance, at every latency profile | `NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=1000 REVERSAL_REPORT=out/scratch/netcode-client/reversals.jsonl npx vitest run tests/net/client/reversals.test.ts` (resumable: seeds in the report are not flown again); the slice of 18 in `npx vitest run tests/unit/client/reversals.test.ts` | LINE_ROW |
-| Solo ascent to orbit, entry and a lunar touchdown at 150 ms: no correction above tolerance outside the first second after a stall; count and size per latency; at 300 ms with stalls the flight completes | (the first 30 s of the ascent only) `npx vitest run tests/unit/client/solo.test.ts` | NOT MET AS WRITTEN: the three whole flights are not flown (they need rails, warp and the scripted mission pilot over the wire: step (c)). What is proven on 30 s of ascent with staging and pitch inputs eight times a second, 6 of 6: corrections (count, largest) rtt0 0; rtt50 0 (1 input re-timed, below tolerance); rtt150 0; rtt300 0; rtt150-stalls 10, 2.9 mm (13 re-timed); rtt300-stalls 14, 5.3 mm (17 re-timed). Replica bit-equal to the server at 741 / 631 / 656 / 734 / 532 / 577 settled control ticks, none different. Drawn against the server at the same tick: 0, 3e-9, 0, 0 m without stalls; 3.3 mm and 5.4 mm with. |
-| Two NetSessions in one island: both draw both vessels at the same predicted tick; a 0.04 m/s^2 RCS input by one mispredicted by the other by less than 1 mm at 150 ms | `npx vitest run tests/unit/client/twoPilots.test.ts` | TWO_ROW |
+| ZERO REVERSALS in 1,000 seeded runs of staging, overheating at the limit and a hard landing at crash tolerance, at every latency profile | `NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=1000 REVERSAL_REPORT=out/scratch/netcode-client/reversals.jsonl npx vitest run tests/net/client/reversals.test.ts` (resumable: seeds in the report are not flown again); the slice of 18 in `npx vitest run tests/unit/client/reversals.test.ts` | MET on the second pass, with the reading stated here: 1,000 runs IN ALL (seed mod 3 is the kind, floor(seed / 3) mod 6 the profile: 55 or 56 runs of each of the 18 combinations), not 1,000 per profile. 0 reversals, 0 pieces rejoined, 0 vessels drawn again after vanishing, 0 staging events shown twice (1,764 shown, the server told of 1,764), 25,735 threshold outcomes shown and none before the server had made it, 0 predictions left open; 2,097 structural commands, 2,284 inputs re-timed; one `islandEnter` a run, no resync asked. 860 s of one core. THE FIRST PASS (commit d7f710b0) WAS 999 OF 1,000: seed 714 (staging, rtt150-stalls) showed a stage the server never fired, pieces that rejoined and a staging event twice; its cause and what was changed is point 10 below. CORRECTIONS IN THESE FLIGHTS ARE LARGE AND MANY, because every one of them ends in a threshold cascade (the stack falls back on its pad, the capsule burns, the lander breaks its legs) in which the replica holds parts at their limits until the server's outcome arrives: 5,394 corrections, 1,290 of them above 5 m ("RESYNCED"); largest per kind and profile, m: staging 6.5 / 9.6 / 14.8 / 22.3 / 32.4 / 54.2, overheat 0.008 / 0.07 / 0.86 / 7.1 / 7.2 / 16.9, landing 4.0 / 9.5 / 14.1 / 24.0 / 24.5 / 26.0 (rtt0, 50, 150, 300, 150-stalls, 300-stalls). The table of the report is printed by the test. |
+| Solo ascent to orbit, entry and a lunar touchdown at 150 ms: no correction above tolerance outside the first second after a stall; count and size per latency; at 300 ms with stalls the flight completes | (the first 30 s of the ascent only) `npx vitest run tests/unit/client/solo.test.ts` | NOT MET AS WRITTEN: the three whole flights are not flown (they need rails, warp and the scripted mission pilot over the wire: step (c)). What is proven on 30 s of ascent with staging and pitch inputs eight times a second, 6 of 6 (on HEAD): corrections (count, largest) rtt0 0; rtt50 0 (1 input re-timed, below tolerance); rtt150 0; rtt300 0 (1 re-timed: the first lever, point 10); rtt150-stalls 10, 2.9 mm (13 re-timed); rtt300-stalls 20, 5.5 mm (15 re-timed). Replica bit-equal to the server at 741 / 631 / 656 / 695 / 532 / 557 settled control ticks, none different. Drawn against the server at the same tick: 0, 3e-9, 0, 7e-9 m without stalls; 3.3 mm and 5.5 mm with. |
+| Two NetSessions in one island: both draw both vessels at the same predicted tick; a 0.04 m/s^2 RCS input by one mispredicted by the other by less than 1 mm at 150 ms | `npx vitest run tests/unit/client/twoPilots.test.ts` | NOT MET: 1.26 mm (0.881 mm measured at the 0.028 m/s^2 the thrusters gave). Both replicas are the server's island bit for bit (277 of 277 settled control ticks each), each pilot draws its own craft exactly (0 m), the watcher corrects twice (push on, push off). The whole error is the window in which the watcher has not heard of the input: its lead 142 ms + the pump after the input was applied + one way 75 ms = 250 ms; a control frame sent when the input is journaled would make it 0.94 mm (request universe-directory-13; the line is kept as `it.fails`). |
 | Observed flight: B watches A's ascent from a neighbouring pad, burns at 500 m and 5 km | | not reached (the near tier is not built) |
 | Planning (weak client, endpoint p95, cache hit rate, no main-thread task above 1 ms) | | not reached |
 | Recovery code and identity | | not reached |
@@ -38,6 +41,7 @@ with 5 % of the sends starting a stall of 200 ms; `roundTripProfile` of src/net)
 | Session cost on the main thread | | not measured |
 | Endpoint document | | not reached |
 | The same client bundle runs in Node and in Chrome | | Node only. No browser run was made; labs/net does not exist |
+| (the lead's note of 2026-12-03) nothing depends on which definition library is live | `npx vitest run tests/unit/client/stagedLibrary.test.ts` | one flight of the first proof on data/staged over the live library (32 bodies, root `sun`), rtt150 with stalls: 7 corrections, largest 2.7 mm, hashes 490 of 490, no reversal. src/client names no body; the harness takes its bodies from the scenarios it is built on. Every number in this table was measured on HEAD after the activation was taken back (8cf3a12e) |
 | Conformance of the fake session (tests/unit/fakes, 72 tests) on `NetSession` | | not run |
 
 ## What the client does that the documents did not say (each found by the harness)
@@ -84,6 +88,30 @@ with 5 % of the sends starting a stall of 200 ms; `roundTripProfile` of src/net)
 9. **"RESYNCED" has no carrier in the session contract.** A correction above 5 m is counted
    (`NetStats.corrections.resynced`, `resyncedAtMs`) and nothing is blended; the HUD needs an event or a
    `LinkState` field for it (the lead's to decide; flight-hud-multiplayer reads it).
+10. **A stamp beyond `clock(up) + roundTripAllowance` is DROPPED by the gateway session, silently, and the
+    client then flies alone** (seed 714 of the reversal line, the one fault of its first pass). A time-sync
+    burst whose probes all met a stall is off by up to half the stall; the first lever (throttle up) was
+    stamped 266 ms ahead, dropped, never acknowledged, never sent again (the levers did not change); the
+    client lifted off, the server's craft stood on its pad with its engines at zero, and A CRAFT THE SERVER
+    HOLDS ON THE GROUND IS IN NO KEY: nothing corrected the client for five seconds, until its second stage
+    command met another craft. What the client does now: (a) until the server has reported an input margin on
+    the socket, the lead is held to `roundTripAllowance - rtt/2 - one tick` of the best sync sample (a first
+    input can be late, never beyond the window; at 300 ms it is late once: 1 re-timed input in the solo
+    flight); (b) a lever sample not acknowledged 2 s and a round trip after it was sent, with the link up, is
+    taken out of the replica and the levers are stated again (`NetStats.inputsLost`). STILL OPEN, for the
+    lead: a member the server holds landed or on rails while a replica integrates it is not seen by any key
+    (keys list stepped members only); (b) covers the one way found into that state, not the state.
+11. **A pose or an operation that an unanswered own input explains waits for the answer.** With a stage
+    command held up by chained stalls the replica has shut its engines down and the server's still burn: the
+    server's pose is 20 m/s off (beyond the island's correction bound of 10 m/s) and the server's `destroy`
+    names a part the replica's craft no longer has. Neither is a reason for the island: the answer says where
+    the command was applied and the replay from there mends both (`ReplicaStats.posesBeyondBounds`,
+    `opsDeferred`). Without an unanswered input they are a resync, asked ONCE until the island has arrived.
+12. **A craft entered into the universe with `seated: true` is admitted by no other island** (the harness:
+    `InProcessServer.addScenarioCraft(..., { seated })`). Two craft 80 m apart entered that way stay two
+    islands with a pilot in each, for ever; entered with `seated: false` the first seat's island admits the
+    other. Stated for whoever spawns neighbours on a pad row (net-joint-gate): this client has only been
+    flown in one island with a craft entered unseated.
 
 ## Files and public API
 
@@ -138,6 +166,11 @@ The brief's SELF-VERIFY line names `tests/net/client` beside the unit paths: vit
   working tree's `universe-directory-10.md` is theirs, and this package does not commit it.)
 - `docs/requests/universe-directory-11.md` (to the lead): `vesselRemoved` of one vessel is sent twice to an
   owner aboard its island.
+- `docs/requests/universe-directory-13.md` (to the lead): a control frame when another pilot's input is
+  journaled, not when it has been applied (the 1 mm line).
+- NOT FILED, for the lead and server-persistence to decide (point 10): the gateway session drops an input
+  stamped beyond the allowance without a word; a `rateLimited`-like notice naming the dropped samples would
+  let a client take them back at once instead of after two seconds.
 
 ## For the next packages
 
