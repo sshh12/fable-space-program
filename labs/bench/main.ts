@@ -193,7 +193,11 @@ async function main(): Promise<void> {
     // A session takes its place once it is ready (request session-switch-1): the page's frame loop draws from
     // `current` at every frame and never awaits, and a session answers no snapshot before its `ready`.
     const next = createSession(defs, shot.scenario, { terrain });
-    await next.ready;
+    // (A session whose start was refused is ended too: it keeps what its start asked of the terrain authority otherwise.)
+    await next.ready.catch((e: unknown) => {
+      next.dispose();
+      throw e;
+    });
     // (The session that is replaced is ended, `FlightSession.dispose`, once the loop draws from the next one: a
     // disposed session answers no snapshot. The shots are about the home bodies: the two never compete for terrain.)
     const replaced = current;
@@ -394,14 +398,17 @@ async function main(): Promise<void> {
     },
     async cpuProbe(): Promise<number> {
       const s = createSession(defs, table.shots.find((x) => x.ignite)?.scenario ?? table.shots[0]!.scenario, { terrain });
-      await s.ready;
-      s.setControls({ ...NEUTRAL_CONTROLS, translate: v3.zero(), throttle: 1 });
-      s.commands.stage();
-      const t0 = performance.now();
-      for (let i = 0; i < table.cpuReference.simSteps; i++) s.step();
-      const elapsed = performance.now() - t0;
-      s.dispose();
-      return elapsed;
+      // (Ended whatever happens: a `ready` that rejects and a step that throws leave no session behind.)
+      try {
+        await s.ready;
+        s.setControls({ ...NEUTRAL_CONTROLS, translate: v3.zero(), throttle: 1 });
+        s.commands.stage();
+        const t0 = performance.now();
+        for (let i = 0; i < table.cpuReference.simSteps; i++) s.step();
+        return performance.now() - t0;
+      } finally {
+        s.dispose();
+      }
     },
   };
 

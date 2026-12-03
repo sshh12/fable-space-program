@@ -974,6 +974,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * pilot is not flying (a second ship left parked, a scene of a lab or a test).
    */
   addVessel(vessel: Vessel, bodyId: string): void {
+    // (A session that was disposed takes nothing in: the far set would ask the terrain authority for the craft's body, and nothing would give it back.)
+    this.live();
     this.universeHost.enter(vessel, bodyId, this.tick);
     if (!this.roster.includes(vessel)) this.roster.push(vessel);
     this.warpStamp = -1;
@@ -983,6 +985,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   /** Formation about the pilot's island, now (the host's rule: ARCHITECTURE 7.3). */
   form(): void {
+    this.live();
     const h = this.hostedIsland();
     if (h) this.universeHost.form(h);
     this.universeHost.settle();
@@ -1479,9 +1482,15 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * while one of the session's own craft stands on it. Refused, with the reason: an unknown site, pad or
    * vehicle; a slot that is not "now" (Practice has no cohort and no other clock); a vehicle too large for
    * the pad's class (9.3: the class limits of the rules; the alternative names a pad that takes it); every pad
-   * that takes the vehicle occupied. The requested pad first; when a craft stands on it, the next free pad of
-   * the site that takes the vehicle. A craft the session spawned and never flew to is rolled back to the hangar
-   * first (its pad is free again); the seat the pilot has is left (U16) and its craft stays the account's.
+   * that takes the vehicle occupied. The requested pad first; when a craft the pilot has flown stands on it, the
+   * next free pad of the site that takes the vehicle.
+   *
+   * THE COMMIT POINT is where the ground is in and the craft is put down: from there the launch is answered in
+   * one piece. Until then the request changes NOTHING of the session (lead decision after review 2, finding 3):
+   * withdrawn, the pilot sits where it sat, in a craft it never flew too. At the commit point a craft the session
+   * spawned earlier and never flew to is rolled back to the hangar (`padReleased` 'rolledBack'; its pad counts
+   * as free when the pad is chosen, and the new craft may stand where it stood), the seat the pilot has is left
+   * (U16), whose craft stays the account's when it was flown, and the pilot is seated in the new craft.
    */
   private async spawn(request: SpawnRequest, answer: (result: SeatResult) => void): Promise<SeatResult> {
     const no = (reason: string, alternative: Extract<SeatResult, { ok: false }>['alternative'] = null): SeatResult => ({ ok: false, reason, alternative });
@@ -1517,10 +1526,13 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.spawning = true;
     this.launching = answer;
     try {
-      // A craft the session spawned and never flew to goes back to the hangar: its pad is free again.
-      this.rollBackUnflown();
-      const standing = this.standing();
-      const chosen = standing.has(`${site.id}/${pad.id}`) ? fitting.find((p) => !standing.has(`${site.id}/${p.padId}`)) : fitting.find((p) => p.padId === pad.id);
+      // A pad is taken by a craft the pilot has flown that stands on it. One the session spawned and never flew to
+      // does not keep its pad: it goes back to the hangar when this launch is seated (the commit point below).
+      const kept = (padId: string): Vessel | null => {
+        const on = this.standing().get(`${site.id}/${padId}`);
+        return on && on.flown ? on.vessel : null;
+      };
+      const chosen = kept(pad.id) !== null ? fitting.find((p) => kept(p.padId) === null) : fitting.find((p) => p.padId === pad.id);
       if (!chosen) return no(`Every pad of ${site.name} that takes ${vehicle.name} has one of your craft standing on it`, elsewhere());
       const craftId = this.ids.next(vehicle.id);
       const scenario = (startUt: number): ScenarioDef => ({ ...this.scenario, id: `spawn:${craftId}`, name: request.name, vehicle: vehicle.id, site: site.id, start: { kind: 'pad' }, startUt, stagesAlreadyFired: 0, resources: undefined, milestones: [] });
@@ -1534,11 +1546,11 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         failed = e ?? new Error('the terrain under the pad could not be loaded');
       }
       if (mine !== this.spawnSeq || this.disposed) {
-        // WITHDRAWN WHILE IT WAITED (`cancelSpawn`, or the session's end): nothing is placed, nobody is seated, the
-        // pilot keeps the seat it has. What this request asked of the terrain since the withdrawal is let go; the
-        // pad's ground only when no later request has asked for its own.
-        this.policy.drop(`vessel:${first.vessel.id}`);
-        if (!this.spawning) this.policy.drop('pad');
+        // WITHDRAWN WHILE IT WAITED (`cancelSpawn`, or the session's end): nothing is placed, nobody is seated,
+        // nothing was rolled back: the session is as it was before the request. NOTHING IS LET GO HERE EITHER: what
+        // the request had asked of the terrain authority (the pad's ground: its one question, asked before the
+        // wait) was given back when it was withdrawn (`withdraw`), and the 'pad' slot may by now be a LATER
+        // request's, seated or still waiting (review 2, finding 4: this return dropped the later launch's pad).
         return no(WITHDRAWN);
       }
       if (failed !== null) {
@@ -1549,8 +1561,16 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         this.policy.drop(`vessel:${first.vessel.id}`);
         return no(`The ground under ${padTitle(site, chosen.padId)} could not be loaded: ${said.startsWith(prefix) ? said.slice(prefix.length) : said}`);
       }
-      // (From here the launch is answered in one piece: nothing waits, and a cancel that comes later finds no pending request.)
+      // THE COMMIT POINT. From here the launch is answered in one piece: nothing waits, and a cancel that comes later finds no pending request.
       this.launching = null;
+      // (The clock ran while the ground came in: a craft that stood unflown on the chosen pad may have been flown since, and then keeps its pad.)
+      const flownSince = kept(chosen.padId);
+      if (flownSince !== null) {
+        const free = fitting.find((p) => kept(p.padId) === null);
+        return no(`${flownSince.name} was flown while the launch waited for its ground, and stands on ${padTitle(site, chosen.padId)}`, free ? { site: site.id, pad: free.padId, slot: { kind: 'live' } } : elsewhere());
+      }
+      // A craft the session spawned and never flew to goes back to the hangar now that another takes the pilot: its pad is free again.
+      this.rollBackUnflown();
       // (The clock may have moved while the terrain came in: the craft is put on the pad at the tick the launch is answered at.)
       const tick = this.tick;
       const sc = scenario(utOfTick(tick));

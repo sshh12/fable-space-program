@@ -153,8 +153,10 @@ export type SeatResult =
  * first): it is a new session and does not inherit the waiting request; the first tab's promise resolves
  * refused, and the new tab's `launchQueue` is null until it asks for a launch itself.
  *
- * A `LocalSession` (Practice, the labs, the headless mission) has its own pads, never queues and answers a
- * spawn at once: its store is always null and `cancelSpawn` reports that nothing waits.
+ * A `LocalSession` (Practice, the labs, the headless mission) has its own pads and never queues: its store is
+ * always null. It answers a spawn as soon as the ground under the pad is in memory: at once where it is, after
+ * a fetch of tiles in a browser. The spawn is pending meanwhile and `cancelSpawn` withdraws it; with no spawn
+ * pending `cancelSpawn` reports that nothing waits.
  */
 export interface LaunchQueueEntry {
   /** The request that waits, as `spawn` was given it. */
@@ -219,7 +221,10 @@ export interface UniverseCommands {
    * or the request was seated or refused before the cancel arrived (a seat that won the race stands; the
    * pad is given up with `detach()`). A `LocalSession` never queues, and its spawn is pending only while the
    * ground under the pad is on its way from the tiles (a fetch, in a browser): withdrawn then, nothing was
-   * placed, no pad is held and the pilot keeps the seat it had.
+   * placed, no pad is held and the pilot keeps the seat it had. A WITHDRAWN SPAWN CHANGES NOTHING: a craft the
+   * session had spawned before and never flew to still stands on its pad, with the pilot in it if she sat
+   * there. A `LocalSession` rolls such a craft back (`padReleased` 'rolledBack') only when the NEXT spawn is
+   * SEATED, never when it is asked.
    */
   cancelSpawn(): Promise<CommandResult>;
   /** Take the seat of one of the account's craft. `clockId` is honoured only as rule U8b allows. */
