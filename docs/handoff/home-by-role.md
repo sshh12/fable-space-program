@@ -10,11 +10,22 @@ site (`site.bodyId`), or, for code that has no site, `homeBodyId(defs)` of `src/
 the library's launch sites); the star is the snapshot's `starId` (`starBodyId(defs)` where there is no
 snapshot); a moon is an attractor child of the home body (`moonsOf`, `homeMoonId`).
 
-**TO bodies-activation's BUILDER: `tools/bodies/gate-expected.json` CAN LOSE THE THREE OF THIS PACKAGE FROM
-COMMIT 0ea4e4e2 ON** (tests/unit/render-core/frameMath.test.ts "hides a shining body behind the others ...";
-tests/unit/sky/probeScene.test.ts "low orbit: ..." and "far out (translunar) ...", THE SECOND RENAMED to "far
-out (translunar) every body of the focus system is planetshine and the probe holds the sky only"): all three
-are green on the activated layout (section 8). What stays on the list is the terrain guard's group, the lead's.
+**TO bodies-activation's BUILDER (and its successor): THE PLANETSHINE'S THREE ARE GREEN ON THE ACTIVATED
+LAYOUT, AND YOUR GATE MUST STAND ON COMMIT 16eaf735 OR LATER** (it holds this package's three decisions:
+0ea4e4e2 the frame's bodies, 05af17c0 the map's orbit lines, 16eaf735 the probe's albedo maps).
+`tools/bodies/gate-expected.json` CAN LOSE THIS PACKAGE'S THREE from 0ea4e4e2 on:
+tests/unit/render-core/frameMath.test.ts "hides a shining body behind the others ..."; tests/unit/sky/
+probeScene.test.ts "low orbit: ..." and "far out (translunar) ...", THE SECOND RENAMED to "far out
+(translunar) every body of the focus system is planetshine and the probe holds the sky only". Measured on
+this package's own activated layout (`act2`, the working tree at 05af17c0): tests/unit/map-view, src/map,
+tests/unit/render-core, tests/unit/sky, tests/unit/fakes 45 files, 535 of 535. What stays on your list is the
+terrain guard's group, the lead's.
+
+**A FINDING OF BUILDER 2, FOR EVERY READER (section 8.3): ON THE ACTIVATED LIBRARY THE SKY PROBE FETCHED 55
+FILES, 15,052,486 BYTES, AT EVERY START (three bodies: 5 files, 782,566 bytes) AND GAVE ITS FOUR ALBEDO SLOTS
+TO `ariel, callisto, ceres, charon`: THE EARTH AND THE MOON HAD NO MAP IN THE PROBE.** Cured at 16eaf735: a
+body's map is fetched when the body is first a body of the frame; both libraries fetch the same 5 files at a
+start in the home system.
 
 ## 0. STATE (the newest line is the truth)
 
@@ -357,8 +368,11 @@ tools/bodies/lib/layout.mjs). Refresh it after every edit: it is a copy.
   the feature's own selection; the star's index is `counts.w`, never 0 by assumption.
 - **WHAT DRAWS A BODY THAT IS NOT IN THE FRAME: THE SKY'S FAR IMAGES, and nothing else.** sky/feature.ts
   `prepareImpostors` walked `frame.bodies`; it walks `frame.snapshot.bodies` now and takes each pose from
-  `frame.bodyPose(id)` (two lines; on three bodies the same bodies in the same order). Terrain, air, sea,
-  clouds and the lab planet draw frame bodies only, as they did for a body beyond the first four.
+  `frame.bodyPose(id)` (on three bodies the same bodies in the same order). Terrain, air, sea, clouds and the
+  lab planet draw frame bodies only, as they did for a body beyond the first four. THE LINES, outside this
+  builder's listed paths and COVERED BY THE LEAD'S WORD ON DECISION A (2026-12-02): src/render/sky/feature.ts
+  376-383, where `for (const pose of frame.bodies)` with `const snap = s.bodies.find((b) => b.id === pose.id)`
+  became `for (const snap of s.bodies)` with `const pose = frame.bodyPose(snap.id)` (and a comment).
 - **PROVEN.** (1) THREE BODIES, TO THE BIT: `out/scratch/home-by-role/frameBits.ts` recorded, on the tree of
   c8296a4e with the renderer's old lines, the whole frame uniform block (760 floats), the frame's ids, the
   Hapke ids and the shadow plan's bodies of 114 frames (the fake's 16 scenes under both render roots and with

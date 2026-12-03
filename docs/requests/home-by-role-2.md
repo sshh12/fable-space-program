@@ -8,7 +8,11 @@ Blocking: no        (nothing here stands between the activation and its return; 
 The lead's decisions 2, 3 and 5 of request home-by-role-1 are built (docs/handoff/home-by-role.md, section 8).
 What follows was found on the way, was NOT changed, and is each owner's.
 
-## 1. docs/RENDER_API.md states the old rule in two places (to the lead)
+ANSWERED BY THE LEAD (2026-12-02): item 1 is DONE (acc90eb7: docs/RENDER_API.md and the comments on
+`FrameContext.bodies` and `bodyPose` in src/core/contracts/render.ts); items 2 to 5 go into planet-render's and
+sky-lighting's briefs as lead notes; none blocks the activation.
+
+## 1. docs/RENDER_API.md states the old rule in two places (to the lead) - DONE, acc90eb7
 
 ### Problem
 Line 126: `frame.bodies[i] <-> FrameContext.bodies[i] (first 4 bodies of the snapshot)`. Line 183:
