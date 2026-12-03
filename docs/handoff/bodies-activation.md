@@ -6,6 +6,24 @@ then `git log --oneline -- <owned paths>`.
 
 ## 00. BUILDER 2's RUNNING STATE (the newest line is the truth; times UTC, 2026-12-03)
 
+- **09:25: THE IMAGE GATE ON THE LIVE 32 IS 33 OF 33** (`out/scratch/bodies-activation/browser/images-live.log`;
+  `BASELINE_EXPECT_LOOK=3 BASELINE_EXPECT_INCIDENT=on node tools/dev/heavy.mjs --class=gpu -- npx playwright
+  test tests/browser/shell/baseline-look.spec.ts tests/browser/shell/baselines.record.spec.ts
+  --project=functional`, compare only; `[harness] PAGES SERVED: commit a9349452` = a08688f8 and two commits
+  of this package, a snapshot of HEAD; NOT SERVED (uncommitted): src/universe/host.ts, ruleSwitch.ts, another
+  builder's; 2 passed, 21.9 min). **THE 29 EXACT CHECKPOINTS AT 0 PIXELS; the four others inside their
+  tolerances**: `lunar-touchdown` mean 0.0008 (0.02), 99.9th percentile 1 (3), max 7, 0.155 % of pixels;
+  `sweep-map-translunar` max 1, 0.000 %; `sweep-lunar-orbit` 0; `sweep-app-pad` mean 0.0001, max 18, 0.001 %.
+  TWO THINGS THE GATE PRINTED, both told to the lead: (1) `OTHER STATE ... sweep-hud-leo: the reference on
+  load 2; before it load 1: 1 pixels by up to 1 level(s)` (an exact checkpoint with a second state on one
+  load); (2) `ENVIRONMENT CHANGED since the recording: chrome 157.0.8103.78 -> 158.0.8127.107` on SEVEN lines
+  (ascent-cloud-deck, leo-night, leo-nadir-night, translunar-moon, lunar-terminator-20000km,
+  lunar-orbit-low-sun, lunar-touchdown: the entries recorded before Chrome updated itself; six at 0 pixels,
+  the seventh inside its tolerance). The machine's Chrome is 158.0.8127.107, the one the lead named: no NEW
+  change of the environment. NEXT: tests/browser/integration functional, half A (chase-framing, clouds,
+  multi-pad, origin, pad-pools, terrain), then half B (contact, curve-ab, exact, exposure, lab, menu-core,
+  presentable, shadows, water), then the budget with `BUDGET_COMPARE=1`.
+
 - **08:55: THE LIVE TREE'S HEADLESS LINES AFTER THE ACTIVATION ARE GREEN IN EVERY LINE BUT ONE THAT THE GATE
   DID NOT HOLD: tests/universe.** On a08688f8 with the working tree as it stood (logs and reports:
   `out/scratch/bodies-activation/live/`, `live-1.log`; a live-tree vitest run reads the WORKING TREE, and the
