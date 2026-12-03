@@ -606,7 +606,14 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
 
   const feature: OceanFeature = {
     id: options.id ?? OCEAN_FEATURE_ID,
-    order: options.order ?? 0,
+    // After the features of order 0 in every hook (the atmosphere and its clouds among them, which the app and the
+    // labs register after the water): the cloud grid of `compute` reads the cloud maps the clouds render in THEIR
+    // `compute`, and must read this frame's. With the default 0 it ran before them and held the maps of the frame
+    // before: in the first frame of a frame-exact capture, those of before the capture - the first capture of a
+    // page under a deck was metered on another sea than the next (exact.spec.ts `splashdown`, capture 1 against 2).
+    // Nothing else of this feature depends on its place: it alone draws in the water pass, its compute passes read
+    // no other feature's output, and the reactive mask is blended with max.
+    order: options.order ?? 1,
     requires: ['scene.colorCopy', 'post.reactive'],
     debug,
 
