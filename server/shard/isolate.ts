@@ -6,7 +6,7 @@
  * The terrain authority reads the plain-file tile tree (`TILES_DIR`), which is what the host stack has. The
  * shard-wide store in shared memory over the pack source (10.5) is not built yet: docs/handoff/server-persistence.md.
  */
-import { parentPort, workerData } from 'node:worker_threads';
+import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
 import path from 'node:path';
 import type { UniverseRules } from '@/core/contracts/net';
 import type { CheckpointCadence } from '@/core/contracts/universe';
@@ -17,8 +17,9 @@ import { createFsTileSource } from '@/terrain/fsTileSource';
 import fs from 'node:fs';
 import type { FromShard, ToShard } from '../link/messages';
 import { portLink } from '../link/port';
-import { ShardCore } from './core';
+import { ShardCore, type ShardSettings } from './core';
 import { shardTerrainOptions } from './ground';
+import { IslandThread, type SplitMemory } from './split';
 
 export interface IsolateInit {
   kind: string;
@@ -40,6 +41,44 @@ export interface IsolateInit {
   withholdPoses: boolean;
 }
 
+/** The lobby's rule set by a shard's start settings: a set of the library by name, or a rehearsal's document outside the library (`rulesFile`), completed against the defaults like the library's own. */
+export function lobbyRules(init: Pick<IsolateInit, 'rules' | 'rulesFile'>, log: (event: string, fields?: Record<string, unknown>) => void): { rulesName: string; rulesDoc: UniverseRules | null } {
+  if (!init.rulesFile) return { rulesName: init.rules, rulesDoc: null };
+  const file = path.resolve(init.rulesFile);
+  const stated = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+  delete stated.$comment;
+  const doc: UniverseRules = completeRules(stated, file);
+  validateRules(doc, file);
+  // (The library stays as it is: its hash is what a client's is compared with. The rules reach a client in the `rules` message.)
+  log('rules-file', { file: init.rulesFile, id: doc.id });
+  return { rulesName: doc.id, rulesDoc: doc };
+}
+
+/** A shard's settings of what an isolate is started with and the lobby's rules. */
+export function shardSettings(init: Omit<IsolateInit, 'kind'>, rules: { rulesName: string; rulesDoc: UniverseRules | null }): ShardSettings {
+  return { ...rules, epochTick: init.epochTick, cadence: init.cadence, idleHeartbeatS: init.idleHeartbeatS, idleReleaseS: init.idleReleaseS, readyAheadS: init.readyAheadS, trailingBatchTicks: init.trailingBatchTicks, shipsEveryS: init.shipsEveryS, padGroundMarginM: init.padGroundMarginM, compactOutcomes: init.compactOutcomes, withholdPoses: init.withholdPoses };
+}
+
+/** What an isolate that holds the islands alone is started with (`./split.ts`): the port and the memory it shares with the directory's thread, and the lobby's rules as that thread read them. */
+export interface IslandIsolateInit extends IsolateInit {
+  port: MessagePort;
+  memory: SplitMemory;
+  lobby: { rulesName: string; rulesDoc: UniverseRules | null };
+}
+
+/**
+ * A SHARD'S ISOLATE THAT HOLDS THE ISLANDS ALONE (`./split.ts`, `IslandThread`): its own definition library and
+ * terrain authority, as every isolate; the universe stands on the process's main thread, which drives the passes
+ * and is called through the blocking exchange. An error before the core stands ends the thread (its starter
+ * hears the thread's error); one of a pass is said through the exchange.
+ */
+export async function runIslandIsolate(): Promise<void> {
+  const init = workerData as IslandIsolateInit;
+  const defs = await loadDefs(fsDefSource(path.resolve(init.defsDir)));
+  const terrain = await createTerrainProvider(defs, createFsTileSource(path.resolve(init.tilesDir)), shardTerrainOptions(init.tileStoreBytes));
+  new IslandThread({ defs, terrain, settings: shardSettings(init, init.lobby), port: init.port, memory: init.memory, now: () => performance.now() });
+}
+
 export async function runIsolate(): Promise<void> {
   const init = workerData as IsolateInit;
   const port = parentPort;
@@ -48,25 +87,12 @@ export async function runIsolate(): Promise<void> {
   const log = (event: string, fields?: Record<string, unknown>): void => void process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), level: 'info', event, role: init.name, thread: 'isolate', ...fields })}\n`);
   try {
     const defs = await loadDefs(fsDefSource(path.resolve(init.defsDir)));
-    let rulesName = init.rules;
-    let rulesDoc: UniverseRules | null = null;
-    if (init.rulesFile) {
-      // A rehearsal's rule set: a document outside the library, completed against the defaults like the library's own.
-      const file = path.resolve(init.rulesFile);
-      const stated = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
-      delete stated.$comment;
-      const doc: UniverseRules = completeRules(stated, file);
-      validateRules(doc, file);
-      // (The library stays as it is: its hash is what a client's is compared with. The rules reach a client in the `rules` message.)
-      rulesName = doc.id;
-      rulesDoc = doc;
-      log('rules-file', { file: init.rulesFile, id: doc.id });
-    }
+    const rules = lobbyRules(init, log);
     const terrain = await createTerrainProvider(defs, createFsTileSource(path.resolve(init.tilesDir)), shardTerrainOptions(init.tileStoreBytes));
     const core = new ShardCore({
       defs,
       terrain,
-      settings: { rulesName, rulesDoc, epochTick: init.epochTick, cadence: init.cadence, idleHeartbeatS: init.idleHeartbeatS, idleReleaseS: init.idleReleaseS, readyAheadS: init.readyAheadS, trailingBatchTicks: init.trailingBatchTicks, shipsEveryS: init.shipsEveryS, padGroundMarginM: init.padGroundMarginM, compactOutcomes: init.compactOutcomes, withholdPoses: init.withholdPoses },
+      settings: shardSettings(init, rules),
       now: () => performance.now(),
       wall: () => Date.now(),
       send: (messages) => link.send(messages),

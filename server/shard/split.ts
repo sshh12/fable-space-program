@@ -276,6 +276,9 @@ export class DirectoryThread {
     this.idleNow = done.idle;
     this.restingNow = done.resting;
     for (const batch of this.outgoing.splice(0)) this.o.send(batch);
+    // (What arrived here while the worker was in its pass is not in the worker's count of what waits: a shard that
+    // would sleep to its timer, or for ever, carries it out at once, as a core does that finds its inbox filled.)
+    if (this.inbox.length > 0 && (done.idle || !Number.isFinite(done.wait))) return 0;
     return done.wait;
   }
 

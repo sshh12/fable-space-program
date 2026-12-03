@@ -44,7 +44,7 @@ import { Accounts } from '../gate/identity';
 import type { CensusAnswer, FromShard, IslandLine, LiveAnswer, Seed, SeedAnswer, ShardMetrics, StatusAnswer, ToShard } from '../link/messages';
 import { metricsText, opsText, triggersOf, type BudgetLine } from '../ops';
 import { Publisher, type DocumentSource } from '../pub/publisher';
-import { ShardHost } from '../shard/host';
+import { ShardHost, SplitShardHost, type ShardLike } from '../shard/host';
 import { billedMemory, CANNOT_SEE, costOf, UsageMeter } from '../usage';
 
 interface LoggerLike {
@@ -381,16 +381,18 @@ const gameRole = {
     };
     const accounts = new Accounts(db, write, { createPerAddressHour: settings.accountsPerAddressHour, recoverPerAddressHour: settings.recoverPerAddressHour, renameDays: settings.renameDays, slowHashesAtOnce: settings.slowHashesAtOnce, slowHashesWaiting: settings.slowHashesWaiting });
 
-    const shard = new ShardHost({
-      init: { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS, trailingBatchTicks: settings.trailingBatchTicks, shipsEveryS: settings.shipsEveryS, padGroundMarginM: settings.padGroundMarginM, compactOutcomes: settings.compactOutcomes, withholdPoses: settings.withholdPoses },
-      flushMs: settings.linkFlushMs,
-      heapLimitMb: Number(ctx.env.ISOLATE_HEAP_MB ?? 1024),
-      onMessage: (m) => fromShard(m),
-      onExit: (code) => {
-        if (state === 'active' || state === 'starting') die('the shard isolate ended', { code });
-      },
-      timed: (section, ms) => meter.add(section, ms),
-    });
+    // THE SHARD, IN THE SHAPE THE DEPLOYMENT STATES (`ISLAND_WORKERS`; server/shard/host.ts): one isolate with the
+    // universe in it, or THE UNIVERSE ON THIS THREAD and its islands in a worker (the directory seam's stage 5).
+    // Either is told and says the same words (`ToShard`, `FromShard`), so nothing below knows which it is.
+    const shardInit = { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS, trailingBatchTicks: settings.trailingBatchTicks, shipsEveryS: settings.shipsEveryS, padGroundMarginM: settings.padGroundMarginM, compactOutcomes: settings.compactOutcomes, withholdPoses: settings.withholdPoses };
+    const shardExit = (code: number): void => {
+      if (state === 'active' || state === 'starting') die('the shard isolate ended', { code });
+    };
+    const heapLimitMb = Number(ctx.env.ISOLATE_HEAP_MB ?? 1024);
+    const shard: ShardLike =
+      settings.islandWorkers === 1
+        ? new SplitShardHost({ init: shardInit, heapLimitMb, onMessage: (m) => fromShard(m), onExit: shardExit, timed: (section, ms) => meter.add(section, ms) })
+        : new ShardHost({ init: shardInit, flushMs: settings.linkFlushMs, heapLimitMb, onMessage: (m) => fromShard(m), onExit: shardExit, timed: (section, ms) => meter.add(section, ms) });
 
     const upNow = (): number => (up.runs ? up.ms + (performance.now() - up.at) : up.ms);
     const setUp = (ms: number, runs: boolean): void => {
@@ -863,6 +865,9 @@ const gameRole = {
             store: { ...store.stats, oldestUnwrittenMs: store.oldestUnwrittenMs(), retention: { ...store.retention }, commitMs: undefined, lagMs: undefined, durableSeq: store.durableSeq, commitP50: commit[Math.floor(commit.length / 2)] ?? null, commitP99: commit[Math.min(commit.length - 1, Math.floor(commit.length * 0.99))] ?? null, lagP50: lag[Math.floor(lag.length / 2)] ?? null, lagP99: lag[Math.min(lag.length - 1, Math.floor(lag.length * 0.99))] ?? null, lagMaxOfLast: lag[lag.length - 1] ?? null, lagRecent: store.stats.lagMs.slice(-16).map((x) => Math.round(x)), commitRecent: store.stats.commitMs.slice(-16).map((x) => Math.round(x * 10) / 10) },
             gateway: gateway ? { ...gateway.stats, inputs: gateway.inputs, bytesByClass: gateway.bytesByClass, bucketsKept: gateway.bucketsKept, sessions: gateway.sessionLines() } : null,
             mainThread: { totals: meter.totals(), lastMinute: meter.rate() },
+            // (Where the universe stands: 0 in the shard's one isolate, 1 on this thread with the islands in a worker; and
+            // what that shape counts of its own traffic: a link's containers, or the seam's exchanges, door calls and passes.)
+            islandWorkers: settings.islandWorkers,
             link: shard.stats,
             shard: metrics,
             // THE PLANNING ENDPOINT's thread: started with its first request; its own time and the main thread's per request.
