@@ -110,6 +110,8 @@ interface NetLab {
   flightSeconds: number;
   net(): (NetStats & { planning: PlanningStats; bytesIn: number; bytesOut: number; frames: number; frameMs: { p50: number; p99: number; max: number } }) | null;
   landing(): LandingReport | null;
+  /** The pilot's craft now, as the session states it at its tick. */
+  flight(): { altitudeAsl: number; verticalSpeed: number; thrust: number; activeVesselId: string | null } | null;
   hidden(): HiddenReport;
   server(): Promise<Extract<FromServer, { type: 'truth' }>>;
   film(): string | null;
@@ -158,6 +160,7 @@ async function boot(): Promise<void> {
     flightSeconds: 0,
     net: () => null,
     landing: () => null,
+    flight: () => null,
     hidden: () => ({ visibility: [], framesWhileHidden: 0, timersWhileHidden: 0, longestTimerGapMs: 0, link: [], sockets: 0, enters: 0, resyncs: 0 }),
     server: () => Promise.reject(new Error('no server')),
     film: () => null,
@@ -522,6 +525,11 @@ async function boot(): Promise<void> {
     const sorted = [...frameMs].sort((a, b) => a - b);
     const p = probe();
     return { ...session.netStats(), planning: session.planning.stats, bytesIn: p.bytesIn, bytesOut: p.bytesOut, frames: frames.length, frameMs: { p50: sorted[sorted.length >> 1] ?? 0, p99: sorted[Math.floor(0.99 * sorted.length)] ?? 0, max: sorted[sorted.length - 1] ?? 0 } };
+  };
+  lab.flight = () => {
+    const s = session.peek();
+    const own = s.vessels.find((v) => v.id === lab.vesselId);
+    return { altitudeAsl: s.readouts.altitudeAsl, verticalSpeed: s.readouts.verticalSpeed, thrust: own ? own.thrust : 0, activeVesselId: s.activeVesselId };
   };
   lab.landing = () => (landing && landing.frames.length > 0 ? landing : null);
   lab.hidden = () => {

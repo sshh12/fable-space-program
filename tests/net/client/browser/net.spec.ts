@@ -32,12 +32,12 @@ test('THE BUNDLE: a NetSession in Chrome flies 30 s of the ascent against the wo
   await page.waitForFunction(() => (window as any).__netLab.ready && (window as any).__netLab.flightSeconds >= 30, undefined, { timeout: 120_000 });
   const probe = await page.evaluate(() => window.__test!.net!());
   const stats = await lab<Record<string, any>>(page, '(l) => l.net()');
-  const state = await page.evaluate(() => window.__test!.state()!);
+  const state = await lab<{ altitudeAsl: number; verticalSpeed: number; thrust: number }>(page, '(l) => l.flight()');
   const planned = await lab<{ patches: number; mainThreadMaxMs: number }>(page, '(l) => l.plan()');
   const after = await lab<Record<string, any>>(page, '(l) => l.net()');
   const phase = await lab<string>(page, '(l) => l.phase');
   const line =
-    `Chrome ${await page.evaluate(() => navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0])}: ${stats.frames} frames in ${(await lab<number>(page, '(l) => l.flightSeconds')).toFixed(1)} s, the pilot in phase ${phase}, altitude ${state.readouts.altitudeAsl.toFixed(0)} m; ` +
+    `Chrome ${await page.evaluate(() => navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0])}: ${stats.frames} frames in ${(await lab<number>(page, '(l) => l.flightSeconds')).toFixed(1)} s, the pilot in phase ${phase}, altitude ${state.altitudeAsl.toFixed(0)} m, climbing at ${state.verticalSpeed.toFixed(1)} m/s under ${(state.thrust / 1e6).toFixed(1)} MN; ` +
     `link ${probe!.link.state}; round trip ${stats.rttMs?.toFixed(1)} ms, input margin ${stats.inputMarginMs?.toFixed(1)} ms, lead ${stats.leadMs.toFixed(0)} ms; ` +
     `corrections ${stats.corrections.count} (the largest ${(stats.corrections.maxSize * 1000).toFixed(2)} mm), re-timed ${stats.retimed}, reversals ${stats.reversals}, resyncs asked ${stats.resyncsAsked}, islands entered ${stats.enters}; ` +
     `bytes by tier: island ${stats.bytes.island}, near ${stats.bytes.near}, relevant ${stats.bytes.relevant}, other ${stats.bytes.other} (the socket: ${stats.bytesIn} in, ${stats.bytesOut} out); durable tick ${stats.durableTick}; ` +
@@ -56,7 +56,8 @@ test('THE BUNDLE: a NetSession in Chrome flies 30 s of the ascent against the wo
   expect(stats.durableTick, line).toBeGreaterThan(0);
   expect(stats.bytesOut, line).toBeGreaterThan(1000);
   // The stack left its pad under the scripted pilot.
-  expect(state.readouts.altitudeAsl, line).toBeGreaterThan(200);
+  expect(state.thrust, line).toBeGreaterThan(1e6);
+  expect(state.verticalSpeed, line).toBeGreaterThan(1);
   expect(planned.patches, line).toBeGreaterThan(0);
   expect(after.planning.byChoice.local, line).toBeGreaterThan(0);
   await expectNoErrors(page, pageLog);
