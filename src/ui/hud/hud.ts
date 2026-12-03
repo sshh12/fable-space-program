@@ -1136,8 +1136,10 @@ export function createHud(opts: HudOptions): HudImpl {
     const noTarget = r.target === null;
     let targetButtonsShown = 0;
     for (const [id, b] of targetButtons) {
-      // The body the vessel sits on cannot be its target.
-      const allowed = id !== v?.bodyId;
+      // The body the vessel sits on cannot be its target, and a launch target goes round that body: its plane is
+      // what a launch is timed for (the Moon from the Earth; not the Earth itself or another planet, which are
+      // attractors with a parent too once the root of the body tree is the star).
+      const allowed = id !== v?.bodyId && (v === null || defs.bodies[id]?.parent === v.bodyId);
       b.show.set(allowed && targetBody === id);
       b.offer.set(allowed && noTarget);
       if (allowed) targetButtonsShown++;

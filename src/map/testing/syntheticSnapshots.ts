@@ -16,13 +16,16 @@
  *   Every MarkerKind is present; nodes A and B sit on different patches, B 2.5 revolutions ahead.
  *   20 debris orbits, one other vessel, the landing target, the launch site and its recovery zones.
  *
- * Bodies are found generically: the root body, its first attractor child with an SOI (the "moon"), and
- * the star. Body positions come from the fixture's own ephemeris (Kepler orbit from the BodyDef elements),
+ * Bodies are found BY ROLE: the home body (the body of the launch sites: `homeBodyId`; it is the origin of the
+ * fixture's ROOT positions and what `rootId` names), its first attractor child with an SOI (the "moon"), and
+ * the star. The snapshot lists these three and no other body of the library: the fixture has an ephemeris for
+ * them alone. Body positions come from the fixture's own ephemeris (Kepler orbit from the BodyDef elements),
  * exposed as `bodyPosition` so tests can check continuity in the ROOT frame.
  */
 import { NEUTRAL_CONTROLS } from '@/core/contracts/controls';
 import { WARP_LEVELS, type BodyDef, type DefLibrary, type KeplerOrbitDef } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND } from '@/core/contracts/net';
+import { homeBodyId } from '@/core/defs/home';
 import { padOf } from '@/core/defs/sites';
 import type { BodySnapshot, ManeuverNode, Marker, Patch, Readouts, SimSnapshot, SurfaceTarget, VesselSnapshot } from '@/core/contracts/sim';
 import { dirToLatLon, latLonToDir } from '@/core/geo/cubeSphere';
@@ -62,7 +65,7 @@ export interface SyntheticFixture {
   snapshot: SimSnapshot;
   /** ROOT-frame position of a body at time t (the fixture's ephemeris). */
   bodyPosition(bodyId: string, t: number): Vec3;
-  /** Ids of the root body, the moon and the star used. */
+  /** Ids of the home body (the origin of the fixture's ROOT positions; the root of the body tree only in a library rooted at it), the moon and the star used. */
   rootId: string;
   moonId: string;
   starId: string;
@@ -97,10 +100,11 @@ function sunPosition(t: number): Vec3 {
 const rotX = (v: Vec3, a: number): Vec3 => ({ x: v.x, y: Math.cos(a) * v.y - Math.sin(a) * v.z, z: Math.sin(a) * v.y + Math.cos(a) * v.z });
 
 function buildEphemeris(defs: DefLibrary): Ephemeris {
-  const rootId = defs.rootBodyId;
+  // BY ROLE: the fixture's universe is about the home body, the body of the launch sites (not the root of the body tree).
+  const rootId = homeBodyId(defs);
   const root = defs.bodies[rootId]!;
   const moonDef = Object.values(defs.bodies).find((b) => b.parent === rootId && b.gravityRole === 'attractor' && b.orbit?.kind === 'kepler');
-  if (!moonDef) throw new Error('synthetic fixture: the root body needs an attractor child with a Kepler orbit');
+  if (!moonDef) throw new Error('synthetic fixture: the home body needs an attractor child with a Kepler orbit');
   const star = Object.values(defs.bodies).find((b) => b.emission !== null);
   if (!star) throw new Error('synthetic fixture: no star in the definitions');
   const o = moonDef.orbit as KeplerOrbitDef;
@@ -565,7 +569,9 @@ export function createSyntheticFixture(defs: DefLibrary, opts: SyntheticOptions 
   const moon = defs.bodies[eph.moonId]!;
   const starPos = eph.position(eph.starId, ut);
 
-  const bodies: BodySnapshot[] = Object.values(defs.bodies).map((b) => {
+  // (The three bodies the fixture has an ephemeris for; any other body of the library would stand at the origin.)
+  const placed = new Set([eph.rootId, eph.moonId, eph.starId]);
+  const bodies: BodySnapshot[] = Object.values(defs.bodies).filter((b) => placed.has(b.id)).map((b) => {
     const pos = eph.position(b.id, ut);
     const o = eph.orientation(b.id, ut);
     const toSun = v3.sub(starPos, pos);
@@ -710,8 +716,8 @@ export function createSyntheticFixture(defs: DefLibrary, opts: SyntheticOptions 
     ut,
     simUt: ut,
     revision: 1,
-    // ROOT positions are about the library's root body, and the clock is a private one at the live tick, as `warp` describes it.
-    frame: { epoch: 0, origin: { kind: 'body', bodyId: defs.rootBodyId }, rebase: null },
+    // ROOT positions are about the home body, and the clock is a private one at the live tick, as `warp` describes it.
+    frame: { epoch: 0, origin: { kind: 'body', bodyId: eph.rootId }, rebase: null },
     time: {
       myTick: Math.round(ut * TICKS_PER_SECOND),
       liveTick: Math.round(ut * TICKS_PER_SECOND),

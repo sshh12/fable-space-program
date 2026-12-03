@@ -874,8 +874,10 @@ export class SceneBuilder {
    * its patch relative to where the frame's origin body is then. The two agree only in a frame whose origin
    * is the body of `prev`, which a session's frame is not once the origin is the body of another sphere of
    * influence.) A planned list that starts inside an encounter of the current list (its first node lies
-   * there) continues that encounter and shares its anchor. Not anchored: the root body, and the run the
-   * vessel is in now (current[0], drawn where its body is now). Fills scene.ghosts / ghostAnchors.
+   * there) continues that encounter and shares its anchor. Not anchored: the root body (the root of the body
+   * tree: nothing is above it to meet it from), a body the trajectory comes back up into out of the sphere of
+   * one that goes round it (it continues its earlier run there), and the run the vessel is in now (current[0],
+   * drawn where its body is now). Fills scene.ghosts / ghostAnchors.
    */
   private encounterAnchors(s: SimSnapshot, bodies: Map<string, BodyInfo>, scene: MapScene): Map<Patch, Vec3> {
     const anchors = new Map<Patch, Vec3>();
@@ -901,6 +903,20 @@ export class SceneBuilder {
         // first patch of a run
         anchor = null;
         if (p.bodyId === root || !bodies.has(p.bodyId)) continue;
+        // An exit upward, out of a sphere of influence into the body it goes round, is no encounter: the
+        // trajectory goes on about that body as this list draws it already, about the anchor of its earlier
+        // run there, else about the body where it is now. (While the tree had two levels that body was the
+        // root, above. Under a root that is the star, the Earth after a pass of the Moon is such a body: it is
+        // not drawn a second time, a pass's length of the Moon's way off.)
+        if (prev && this.isAbove(p.bodyId, prev.bodyId)) {
+          for (let k = i - 1; k >= 0; k--) {
+            if (list[k]!.bodyId !== p.bodyId) continue;
+            anchor = anchors.get(list[k]!) ?? null;
+            break;
+          }
+          if (anchor) anchors.set(p, anchor);
+          continue;
+        }
         if (prev) {
           const drawn = anchors.get(prev) ?? bodies.get(prev.bodyId)?.pos ?? ORIGIN;
           anchor = v3.sub(v3.add(drawn, conicPosition(prev.conic, prev.nuEnd)), conicPosition(p.conic, p.nuStart));
@@ -928,6 +944,12 @@ export class SceneBuilder {
       scene.ghostAnchors.set(id, pos);
     }
     return anchors;
+  }
+
+  /** True when body `a` is above body `b` in the body tree: its parent, or that body's, and so on. */
+  private isAbove(a: string, b: string): boolean {
+    for (let p = this.defs.bodies[b]?.parent ?? null; p !== null; p = this.defs.bodies[p]?.parent ?? null) if (p === a) return true;
+    return false;
   }
 
   private bodyInfo(s: SimSnapshot): Map<string, BodyInfo> {
