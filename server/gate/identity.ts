@@ -100,6 +100,9 @@ export interface AccountLimitsOptions {
   recoverPerAddressHour: number;
   /** Days between two renames of an account (25). */
   renameDays: number;
+  /** How many slow hashes of recovery codes run at once, and how many more may wait (beyond: 429). */
+  slowHashesAtOnce: number;
+  slowHashesWaiting: number;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -148,6 +151,46 @@ export class Challenges {
   }
 }
 
+/**
+ * THE SLOW HASH IS A BOUNDED RESOURCE (review 1, finding 4): a recovery code's hash is 99 ms of a pool thread,
+ * and whoever can ask for them without bound takes the cores the simulation runs on (48 recoveries at once: 3.9
+ * vCPU while they lasted). So at most `atOnce` hashes run, at most `waiting` more wait their turn, and one beyond
+ * that is REFUSED (the caller answers 429): the bound does not depend on any address.
+ */
+export class SlowHashes {
+  private running = 0;
+  private readonly queue: (() => void)[] = [];
+  readonly counts = { run: 0, waited: 0, refused: 0 };
+
+  constructor(
+    private readonly atOnce: number,
+    private readonly waiting: number,
+  ) {}
+
+  /** `fn` when its turn comes; null when even the queue is full. */
+  async run<T>(fn: () => Promise<T>): Promise<T | null> {
+    if (this.running >= this.atOnce) {
+      if (this.queue.length >= this.waiting) {
+        this.counts.refused++;
+        return null;
+      }
+      this.counts.waited++;
+      await new Promise<void>((resolve) => this.queue.push(resolve));
+    } else this.running++;
+    try {
+      this.counts.run++;
+      return await fn();
+    } finally {
+      // (The turn passes to whoever waits; else one runs less.)
+      const next = this.queue.shift();
+      if (next) next();
+      else this.running--;
+    }
+  }
+}
+
+const BUSY: Refused = { ok: false, status: 429, reason: 'Too many account requests at once: try again in a moment', retryAfterS: 2 };
+
 const SPENT: Refused = { ok: false, status: 401, reason: 'This proof was used already or has lapsed: ask for a new challenge' };
 
 export class Accounts {
@@ -156,6 +199,8 @@ export class Accounts {
   readonly counts = { created: 0, recovered: 0, recoverFailed: 0, renewed: 0, renamed: 0, deleted: 0, limited: 0 };
   /** The nonces the proofs of renew, rename and delete are signed over (`GET /api/challenge`). */
   readonly challenges = new Challenges();
+  /** The slow hashes of recovery codes: a few at once, a few waiting, the rest refused. */
+  readonly slow: SlowHashes;
 
   constructor(
     private readonly db: Db,
@@ -165,6 +210,7 @@ export class Accounts {
   ) {
     this.created = new AddressCount(limits.createPerAddressHour, 3_600_000);
     this.recoveries = new AddressCount(limits.recoverPerAddressHour, 3_600_000);
+    this.slow = new SlowHashes(limits.slowHashesAtOnce, limits.slowHashesWaiting);
   }
 
   private async keysOf(accountId: string): Promise<{ callsign: string; keys: Uint8Array[] } | null> {
@@ -218,7 +264,8 @@ export class Accounts {
     }
     const id = randomUUID();
     const recoveryCode = newRecoveryCode();
-    const hash = await hashRecoveryCode(recoveryCode);
+    const hash = await this.slow.run(() => hashRecoveryCode(recoveryCode));
+    if (hash === null) return BUSY;
     try {
       // (A write of the directory like every other: in a transaction that holds the lease's token, 15.3.)
       await this.write(async (c) => {
@@ -248,9 +295,17 @@ export class Accounts {
       this.counts.recoverFailed++;
       return unknown;
     }
-    const hash = await hashRecoveryCode(code);
+    const hash = await this.slow.run(() => hashRecoveryCode(code));
+    if (hash === null) return BUSY;
+    // (ONE slow hash for a code that is not known: the new code is hashed only when the old one is found.)
+    const known = await this.db.use('reader', async (c) => (await c.query('select 1 from recovery where code_hash = $1', [hash])).rows.length > 0);
+    if (!known) {
+      this.counts.recoverFailed++;
+      return unknown;
+    }
     const recoveryCode = newRecoveryCode();
-    const next = await hashRecoveryCode(recoveryCode);
+    const next = await this.slow.run(() => hashRecoveryCode(recoveryCode));
+    if (next === null) return BUSY;
     let found: { id: string; callsign: string } | null = null;
     await this.write(async (c) => {
       const row = (await c.query<{ id: string; callsign: string }>('select a.id, a.callsign from recovery r join account a on a.id = r.account_id where r.code_hash = $1 for update of r', [hash])).rows[0];
@@ -277,7 +332,8 @@ export class Accounts {
     if (!this.challenges.spend(nonce, now)) return SPENT;
     if (!(await this.signedBy(accountId, signature, `renew:${accountId}:${String(nonce)}`))) return { ok: false, status: 401, reason: 'This device key is not known' };
     const recoveryCode = newRecoveryCode();
-    const hash = await hashRecoveryCode(recoveryCode);
+    const hash = await this.slow.run(() => hashRecoveryCode(recoveryCode));
+    if (hash === null) return BUSY;
     await this.write(async (c) => {
       await c.query(
         `insert into recovery (account_id, code_hash) values ($1::uuid, $2)

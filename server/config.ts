@@ -4,6 +4,7 @@
  * guess refuses to start.
  */
 import { DEFAULT_CHECKPOINT_CADENCE, type CheckpointCadence } from '@/core/contracts/universe';
+import { trustedProxiesOf, type TrustedProxy } from './address';
 
 export type Env = Record<string, string | undefined>;
 
@@ -64,6 +65,15 @@ export interface ServerSettings {
   /** Accounts one address may create in an hour, and recovery codes it may try (26); days between two renames (25). */
   accountsPerAddressHour: number;
   recoverPerAddressHour: number;
+  /** The slow hash of a recovery code as a bounded resource (review 1, finding 4): how many run at once and how many more may wait; beyond, 429. */
+  slowHashesAtOnce: number;
+  slowHashesWaiting: number;
+  /**
+   * WHO MAY NAME A CLIENT'S ADDRESS (`TRUSTED_PROXIES`; server/address.ts): the peers whose forwarding header is
+   * believed. Default: none, every limit is counted on the socket's own address. What Railway's edge sends, and
+   * from where, is unverified: deploy-loadtest's to establish, and this is then a variable of the deployment.
+   */
+  trustedProxies: TrustedProxy[];
   renameDays: number;
   /**
    * THE ADMISSION CAP (16.2: 20 at stage 0): sessions beyond it are refused `full`. Null: LIFTED, which only the
@@ -150,6 +160,9 @@ export function settingsFromEnv(env: Env): ServerSettings {
     operatorSwitch: env.OPERATOR_SWITCH === 'on',
     accountsPerAddressHour: numberOf(env, 'ACCOUNTS_PER_ADDRESS_HOUR', 5),
     recoverPerAddressHour: numberOf(env, 'RECOVER_PER_ADDRESS_HOUR', 10),
+    slowHashesAtOnce: numberOf(env, 'SLOW_HASHES_AT_ONCE', 2),
+    slowHashesWaiting: numberOf(env, 'SLOW_HASHES_WAITING', 8),
+    trustedProxies: trustedProxiesOf(env.TRUSTED_PROXIES),
     renameDays: numberOf(env, 'RENAME_DAYS', 30),
     admissionCap: admissionCapOf(env),
     lobbyName: env.LOBBY_NAME ?? 'Public',

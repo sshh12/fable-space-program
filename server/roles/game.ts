@@ -29,6 +29,7 @@ import type pg from 'pg';
 import { WebSocketServer } from 'ws';
 import { DEFAULT_UNIVERSE_RULES, type StatusDocument, type UniverseRules } from '@/core/contracts/net';
 import { encodeDocument, WS_SERVER_OPTIONS } from '@/net';
+import { clientAddress } from '../address';
 import { Api } from '../api/api';
 import { settingsFromEnv, type Env } from '../config';
 import { Lease } from '../db/lease';
@@ -90,12 +91,13 @@ async function readJson(req: http.IncomingMessage, maxBytes: number): Promise<un
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-const addressOf = (req: http.IncomingMessage): string => String(req.headers['x-real-ip'] ?? req.socket.remoteAddress ?? 'unknown');
-
 const gameRole = {
   kind: 'service' as const,
   async start(ctx: RoleContextLike): Promise<RoleHandleLike> {
     const settings = settingsFromEnv(ctx.env);
+    // THE ADDRESS EVERY LIMIT IS COUNTED ON (server/address.ts; review 1, finding 4): the socket's peer, and the
+    // forwarding header only when that peer is a proxy this deployment trusts (`TRUSTED_PROXIES`; default none).
+    const addressOf = (req: http.IncomingMessage): string => clientAddress(req.socket.remoteAddress, req.headers['x-real-ip'], settings.trustedProxies);
     const instance = randomBytes(4).toString('hex');
     const log = ctx.log;
     const startedAt = Date.now();
@@ -333,7 +335,7 @@ const gameRole = {
         }
       });
     };
-    const accounts = new Accounts(db, write, { createPerAddressHour: settings.accountsPerAddressHour, recoverPerAddressHour: settings.recoverPerAddressHour, renameDays: settings.renameDays });
+    const accounts = new Accounts(db, write, { createPerAddressHour: settings.accountsPerAddressHour, recoverPerAddressHour: settings.recoverPerAddressHour, renameDays: settings.renameDays, slowHashesAtOnce: settings.slowHashesAtOnce, slowHashesWaiting: settings.slowHashesWaiting });
 
     const shard = new ShardHost({
       init: { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS, trailingBatchTicks: settings.trailingBatchTicks },
@@ -802,7 +804,8 @@ const gameRole = {
             admission: { cap: admission.cap, refusedFull: gateway?.stats.refusedFull ?? 0, operatorSwitch: settings.operatorSwitch },
             publisher: { ...publisher.stats, pollAfterS: publisher.pollAfterS(), readers: publisher.readers(), requestsPerS: publisher.rate(), stretchedForS: publisher.stretchedForS(), requestBudget: settings.pub.requestBudget, addresses: publisher.addresses.addresses },
             api: { ...api.stats },
-            accounts: { ...accounts.counts },
+            accounts: { ...accounts.counts, slowHashes: { ...accounts.slow.counts }, challenges: { ...accounts.challenges.counts, outstanding: accounts.challenges.outstanding } },
+            door: { trustedProxies: settings.trustedProxies.map((t) => t.text) },
           });
         }
         if (p === '/ops/fault/exit' && req.method === 'POST') {
