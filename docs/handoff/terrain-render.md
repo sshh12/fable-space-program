@@ -1381,14 +1381,19 @@ first lines of this section are always true; they are rewritten with every step.
 
 ### 15.0 State (read first)
 
-- BUILT AND COMMITTED: item 1, request `app-integration-30` (62082888; section 15.1). Proved headless on an
-  export of the commit: `tests/unit/terrain-render`, `src/render/terrain` and the boundaries test.
-- LEFT, IN ORDER: item 2 (`app-integration-27`: the hook's breakdown, then `terrain.prepare` <= 2 ms at p99 in
-  a phase that crosses no tile boundary and no frame over 6 ms on the way down); item 3 (`ocean-15`: the
-  settled selection a function of the camera and the body; a test that loads one view N times); item 4
+- BUILT AND COMMITTED, proved headless (183 of 183 in 13 files with the boundaries test on f73cf5c3):
+  item 1, request `app-integration-30` (62082888; 15.1; FLOWN by the app's builder: the cold start's run c8);
+  item 2's BREAKDOWN and the spec that reads it in the app's flight (d1369e2c; 15.2: the BEFORE figures are
+  measured, the cures are NOT built yet); item 3, request `ocean-15` (1d1906cc; 15.3); the lead's item of
+  the cold start: the material sets are not read before a view needs them (f73cf5c3; 15.4).
+- LEFT, IN ORDER: item 2's cures (15.2 lists them with their evidence: the rock field's chunk builds, the
+  rock lists made again every frame while two bodies are in the frame, a child visited under a cap no
+  observer in its range has, the tiles' record constants built in the frame that first draws them); the GPU
+  batch (the image gate, the flight spec AFTER, the ocean's states spec, the budget table); item 4
   (`terrain-render-9`: read, done only if still true).
-- NOT RUN: anything in a browser on this round's code. The image gate (33 checkpoints, compare only), the
-  budget table and the flight's pages wait for this round's one GPU batch.
+- NOT RUN: the image gate on items 3 and 15.4 (queued behind the GPU slot at the time of writing; it is what
+  says whether the ONE picture a view now settles on is the recorded one, and whether orbit is the same
+  pixels without the material sets); the ocean's acceptance spec of `ocean-15`; the budget table.
 
 ### 15.1 Item 1: a body the authority does not hold (request app-integration-30; 62082888)
 
@@ -1442,3 +1447,154 @@ instances; let go and back: the same counts, 0 refusals throughout. Pads: slots 
 stated elevation placed without the authority, the natural-height pads when the body is in. On 62082888:
 `tests/unit/terrain-render`, `src/render/terrain`, `tools/dev/boundaries.test.ts` 168 of 168 in 11 files;
 scoped typecheck clean; stub scan clean.
+
+### 15.2 Item 2: the hook's main-thread time in the app's flight (request app-integration-27)
+
+**The breakdown (d1369e2c).** `TerrainDebug.stats().cpu` carries, per frame, `prepare` (the whole hook: what
+the app's timer books as `terrain.prepare`) and the parts that add up to it: `select`, `prefetch`, `stream`
+(`upload` of it), `records`, `lists`, `rocksPrepare`, `coverPrepare`; and `uploads` (tiles uploaded in the
+frame). They reach the app's page through `window.__app.terrainStats().cpu` as they are.
+`tests/browser/terrain/flight.perf.spec.ts` opens the app's own page at the QA captures of the nominal
+flight, 2560 x 1440, scale 1, governor off, samples EVERY frame and prints p50 / p99 / max of the hook and of
+each part, the frames over 2 and over 6 ms, the tiles uploaded and the worst frame with all its parts; under
+the pilot it groups the frames by the pilot's phase and the clock rate. `FLIGHT_PHASES=<part of a name>,...`
+runs some of them; the numbers go to `out/terrain/flight-perf-<commit>.json`. The request's two lines are
+asserted softly (at rest p99 <= 2 ms; no frame over 6 ms on the way down).
+
+**BEFORE** (runs f1 on pages of 7846433f and f2 on 10b55fa9, both with the breakdown and none of the cures;
+other builders' CPU jobs in all three slots: provisional by rule 16). `terrain.prepare`, ms:
+
+| Phase (clock rate) | p50 / p99 / max | Over 2 ms / over 6 ms, of frames | The largest parts at p99; the worst frame |
+|---|---|---|---|
+| parked on the Moon (1x) | 0.79 / **2.60** / 3.64 | 43 / 0 of 900 | select 1.78, rocks 0.53; worst: select 2.27 + rocks 0.84 |
+| parked on the Moon (100x) | 0.80 / **2.53** / 3.28 | 41 / 0 of 900 | select 1.68, rocks 0.51 |
+| the same under the pilot before lift-off (100x) | 1.00 / **3.43** / 3.77 | 48 / 0 of 417 | select 2.03 (p50 0.58), rocks 0.58 (p50 0.27) |
+| translunar coast (1x; 1000x) | 0.36 / 0.84 / 0.99; 0.09 / 0.15 / 0.17 | 0 / 0 of 900 each | select 0.64 |
+| trans-Earth coast (1000x) | 0.09 / 0.13 / 0.21 | 0 / 0 of 900 | - |
+| lunar orbit, 100 km (1x; 1000x) | 0.31 / 0.69 / 1.21; 0.09 / 0.14 / 0.19 | 0 / 0 of 900 each | stream 0.37 (11 tiles) |
+| parking orbit (1x; 50x) | 0.33 / 0.69 / 0.94; 0.21 / 0.30 / 0.34 | 0 / 0 of 900 each | stream 0.37 (16 tiles) |
+| DESCENT, pdiCoast (50x) | 0.26 / 3.14 / 5.52 | 42 / 0 of 624 | stream 2.00 (421 tiles) |
+| DESCENT, braking (4x; 1x) | 0.53 / 2.27 / 5.05; 0.84 / 4.02 / **11.18** | 88 / 0 of 5030; 360 / **5** of 4874 | rocks 2.88; worst: rocks 8.05 at 250 m; records 2.42 in one frame |
+| DESCENT, approach (1x) | 1.11 / 4.36 / **9.58** | 58 / **10** of 1386 | rocks 3.29; worst: rocks 7.96 at 125 m |
+| DESCENT, terminal (1x) | 1.37 / 12.89 / **13.42** | 142 / **81** of 2048 | rocks 11.69; worst: rocks 12.64 at 12 m |
+| DESCENT, touchdown (1x) | 1.42 / 2.03 / 2.95 | 4 / 0 of 179 | select 1.06, prefetch 0.76 |
+| after lift-off, the descent stage left behind: ascent (4x) | 1.03 / 2.16 / 3.54 | 82 / 0 of 6240 | rocks p50 0.24 in EVERY frame; stream 0.88 |
+| ... lunarCircularise:coast (100x; 50x; 10x) | 0.53 / 0.69 / 2.04; 0.56 / **2.70** / 3.73; 0.74 / **2.11** / **6.45** | 1, 19, 14 over 2 ms; 1 over 6 | stream 1.71; worst: stream 2.59 + records 2.79 |
+| ... tei:coast, 100 km (1000x) | 0.58 / **2.68** / **6.38** | 74 / 1 of 1498 | stream 1.47 (518 tiles in 217 frames); worst: stream 3.51 + records 1.77 |
+
+What the QA pages do NOT reproduce of the mission's table (run m2: 'surface' 7.2 ms with p50 near 6.5,
+'terminal' 21.6, the far coasts 6 to 8): that run had three vessels and every CPU slot of the machine busy.
+The same phases are 2 to 5 times cheaper here; the STRUCTURE of the cost is what these runs establish.
+
+**What the cost is made of** (each with its evidence above; the cures are the next builder's work list):
+1. THE ROCK FIELD'S CHUNK BUILDS ARE THE WAY DOWN'S SPIKES: 8 to 12.6 ms in single frames below 250 m.
+   `rocks.ts` `buildChunk` asks the authority for every rock of a 40 m chunk down to the smallest radius the
+   camera can now resolve and computes each rock's record; the 0.6 ms budget is tested BETWEEN chunks, so one
+   chunk of a thousand or more small rocks is one frame. Each rebuild also packs and uploads EVERY built
+   rock again (`packRocks`). Cure: a chunk built over frames (its sub-cells queried one by one inside the
+   budget), records appended to the GPU buffer as the cover's are.
+2. THE ROCK LISTS ARE MADE AGAIN IN EVERY FRAME WHILE TWO BODIES ARE IN THE FRAME: `scanChunks` sets
+   `listsStale` whenever it runs, and it runs every frame for the far body (its fixed frame turns under the
+   camera). At rest on the Moon that is the 0.27 to 0.5 ms of `rocks`. Cure: stale only when the set of
+   wanted chunks changed.
+3. A VESSEL LEFT ON A SURFACE IS AN OBSERVER FOR THE REST OF THE FLIGHT (`src/camera/listener.ts`: every
+   vessel within 2 km of a surface). After the lunar lift-off the pools stay FULL with the ground around the
+   descent stage (1280 tiles ready, level 18, from a 100 km orbit), its rocks are scanned and listed in every
+   frame (rocks p50 0.24 to 0.27 ms in every phase after lift-off), and at high clock rates the camera's
+   passes over it stream hundreds of tiles: in `BodyQuadtree.distance` a tile within the parked observer's
+   range takes that observer's cap, and its children near the CAMERA are then visited, wanted and drawn
+   fully morphed although no observer in THEIR range has a cap for their level (518 tiles in 217 frames at
+   1000x). Cures in this package: a child is not visited when no observer within its range has a cap for its
+   level; rocks are listed by their distance to the CAMERA (a rock is drawn by that alone in the shader).
+   NOT this package's alone: whether an observer the camera cannot resolve should hold tiles at all - the
+   integration spec `pad-pools.spec.ts` asserts the ground under a vessel DRAWN at level 20 under the map
+   camera, so capping a far observer by what the camera resolves is the lead's decision.
+4. THE RECORD CONSTANTS OF A TILE ARE BUILT IN THE FRAME THAT FIRST DRAWS IT (`recordOf`): 1.8 to 2.8 ms in
+   the frames after a batch of uploads. Cure: built with the upload, inside the upload's budget.
+5. THE SELECTION AT REST: p50 0.58 to 0.84 ms with 1,300 tiles and p99 1.7 to 2.0 (every part of such a
+   frame is two to three times its median: the collector or the scheduler, with other builders' jobs
+   running). A selection kept while nothing changed (request core-2, part 3) is what takes the rest line
+   under 2 ms with margin; it is not built.
+
+### 15.3 Item 3: the settled selection is a function of the camera and the body (request ocean-15; 1d1906cc)
+
+**Found headless, on the real tiles**: `tools/terrain/select-states.ts` runs the quadtree with every tile's
+height range from the bake a worker makes of it (terrain-core over the fs source), a stand-in streamer with
+an arrival order of its own and a history of other cameras before the view. BEFORE: the shoreline
+checkpoint's view, 13 loads, NINE settled sets (276 or 279 selected, 98 to 105 visible: the browser's
+numbers of the request). EVERY difference was the visibility flag of a quadrant a tile draws itself (and the
+whole-or-quadrants emission that follows); no load differed in which tiles are split.
+
+**The cause.** That flag was decided by the bounds of the CHILD that is not drawn: the child's own where it
+happened to be resident (an eager descent, a prefetch of an earlier frame), its inherited ones where not.
+And those bound another surface than the one drawn (the child's level, not the tile's quadrant).
+
+**The cure** (`quadtree.ts`):
+1. A quadrant is seen by the bound of what the tile draws there: its own vertices over the quadrant with
+   their morph towards the parent, from the tile's own bake (`TileNode.standIn`; `quadrantRanges` of the
+   65 x 65 heights at the upload, `applyBake(n, hMin, hMax, quads)`).
+2. A tile's bounds are derived from the bakes that are HELD and from nothing else (`derive`: again when a
+   parent's bake arrives or goes). A node made before its parent's bake no longer keeps the wider range of
+   that moment; a child baked before its parent no longer keeps the parent's inherited range in its morph;
+   an evicted tile has what its parent allows again (`release`, called by the streamer).
+3. A tile is never nearer, nor more in view, by its own bounds than by the ones it is asked for with: the
+   distance is taken to its range held inside what its parent's range allows (`dMin`, `dMax`: the same
+   numbers wherever a tile stays within the slack of its level), it is out of view when the sphere it was
+   asked for with is (`ask`: two nested ranges do not have nested bounding spheres), hidden by the lower of
+   the two tops. So a tile that would be drawn once resident is always asked for.
+`selectCasters` is a function of the camera selection and needed nothing.
+
+**AFTER, on the real tiles**: ONE set in 40 loads of the shoreline view (279 selected, 100 visible, 86 with
+a sea sheet), one in 25 of a pad view, one in 25 of a climb over the sea.
+`npx tsx tools/terrain/select-states.ts [loads] [shoreline|pad|climb] [seed]`.
+
+**Unit**: `tests/unit/terrain-render/determinism.test.ts` (9): two bodies (a smooth one; a rough one where
+one tile in three stands a fifth of its size beyond its parent's surface, fifteen times the slack), three
+views each, 16 loads with histories and evictions, then EVERY child of every drawn tile made resident: the
+same drawn set, visibility flags and casters. Shown to fail with the old quadrant rule (all six) and without
+rule 3 (the rough body). Bounds independent of the order of arrival; quadrant ranges.
+
+**What is NOT settled by it**, said plainly: (a) with the pools full the factor on K (`lodScale`) is a
+state of its own and depends on the path there; every reference view has it at 1. (b) Whether the one
+picture is the RECORDED one: rule 1 culls by the true bound of what is drawn, where a load used to cull by
+a child's; a view whose reference was taken in a state that drew or culled otherwise will differ - the
+image gate says which, and such a view is brought to the lead, not recorded. (c) `stats().casters` counts
+the casters of the cascades rendered in that frame (they are staggered): it differs between frames of one
+settled view and says nothing about the selection.
+
+### 15.4 The material sets are not read before a view needs them (the lead's item; f73cf5c3)
+
+**Megabytes before the first frame from orbit**: BEFORE 29.18 MB in 83 files (`earth-volcanic-coast`
+12.11 MB, `lunar-regolith` 17.06 MB: every layer, the two `set.json`, the leaf atlas); AFTER 21,025 bytes in
+2 files (the two `set.json`). Counted headless on the game's own files (`materials.test.ts`).
+
+**How.** `loadMaterialSet` makes the manifest (what the material uniform, the rock field and the ground
+cover read) and the four texture arrays, EMPTY: the same arrays and views throughout, so no bind group
+changes. The layers arrive BY SCALE, COARSE FIRST (aerial, far, mid, near: the same files; no reduced copy
+exists or is made) when a camera comes within the distance at which a scale begins to show:
+`materialScalesFor`, from the shader's own rule (`terrainDetail`: a scale is drawn where one repeat spans
+more than 8 pixels and no further than `detailFadeDistanceM`). With the nearest ground further than
+`min(fade distance, period / (8 x pixel angle))` nothing of the scale is on screen: at 1440 lines and 60
+degrees that is 90 km / 17.1 km / 2.2 km / 312 m (720 lines: 70 km / 8.6 km / 1.1 km / 156 m). "Nearest" is
+the camera's height over the TOP of the body's elevation range: a lower bound that needs no height, so a
+set is asked for from higher up than strictly needed (below about 9 km over the Earth's datum everything
+is). Asked for at 1.5 times the reach. What stands on the ground carries a scale as far as it is drawn: the
+rocks the near layers (their range), the ground cover its leaf atlas (read with the far layers;
+`CoverRenderer.setLeaves` makes the body's bind group again); neither is placed before those are in.
+Layers go into their arrays two a frame inside `prepare` (a 1024 x 1024 copy is main-thread time); a scale
+is in when all its layers and the arrays' mips are; the material uniform then lets it show: `mat.p2.z` =
+scales shown, counted from the coarsest, and the shader multiplies the weight of scale s by
+`saturate(p2.z - (3 - s))`: EXACTLY 1 for a scale that is in, a ramp of half a second for one that has just
+arrived (at once within three seconds of a camera cut and after `resetTemporal`).
+
+**`isIdle()`** waits for every scale the camera of the frame can show and for the atlas where cover can be
+drawn: a frame-exact capture near the ground has the full set; one from orbit has none and needs none.
+
+**API**: `TerrainFeature.requestMaterials(bodyId): Promise<void>` - the whole set ahead of the camera (the
+menu's transit to a pad, a launch); the app does not call it yet. `TerrainDebug.materials()`: per body the
+scales needed, asked for, in and shown, the atlas, and the files and bytes read.
+
+**Known limits.** A failed layer is reported once and its scale never comes in: the feature stays busy
+near that ground (it used to fail the start). The first frames after a scale arrives near the eye show it
+fading in; rocks appear when the near layers are in. The mips of the two wide arrays are made three times
+(once per scale that arrives), of the whole arrays.
