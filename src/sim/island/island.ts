@@ -26,6 +26,7 @@ import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, presented
 import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
 import { eventPartId, findPartByKey, partKeyOf } from '../vessel/ids';
 import { computeMassProps } from '../vessel/massProps';
+import { armPort } from '../vessel/modules/dockingPortState';
 import { applyImpulse, separateVessel } from '../vessel/split';
 import { dirFromLatLon, enuBasis } from '../frames/bodyFrames';
 import { flightDirections } from '../nav/navball';
@@ -87,6 +88,7 @@ import { ArmedTier, type ArmedModel } from './armed';
 import { GROUND_GATE_MARGIN, groundGate, IslandEnv, regimeAltitude, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
 import { encodeIsland, encodeMember, islandHash, memberVessel } from './codec';
+import { afterUndocked, dockingHead, dockingMemberGone, dockingRenamed, dockingStructureChanged, dockingTail, softSpecOf, strainOf, undockPort } from './docking';
 import { applyIslandOp, checksumOfVessel, decodeBlob, IslandOpError, opFromRecord, sameOperation } from './ops';
 import { computeRailsEvent, crossSoi, orbitOf, railsEventOf, railsStateAt, resolveTerrainEvent, shifted, type RailsEvent } from './rails';
 import { IMPACT_DISC_RADIUS, IMPACT_REFRESH_DISTANCE, TerrainPolicy, VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE, type TerrainRefusal } from './terrainPolicy';
@@ -146,6 +148,8 @@ export interface Rec {
   prevR: Vec3;
   prevV: Vec3;
   prevQ: Quat;
+  /** The body rate before the member's last step (the strength of its docked links reads the change; not state). */
+  prevW: Vec3;
   admittedFromHead: number | null;
   reservation: ReservationState;
   removed: boolean;
@@ -956,6 +960,7 @@ export class IslandImpl implements Island {
       prevR: v3.clone(vessel.r),
       prevV: v3.clone(vessel.v),
       prevQ: quat.clone(vessel.q),
+      prevW: v3.clone(vessel.w),
       admittedFromHead: o.admittedFromHead ?? null,
       reservation: 'none',
       removed: false,
@@ -1076,7 +1081,7 @@ export class IslandImpl implements Island {
     for (const [account, seat] of this.seats) if (seat.vesselId === id) this.seats.delete(account);
     this.nascentPairs = this.nascentPairs.filter((p) => p.a !== id && p.b !== id);
     this.clearingPairs = this.clearingPairs.filter((p) => p.a !== id && p.b !== id);
-    this.captures = this.captures.filter((p) => p.a !== id && p.b !== id);
+    if (this.captures.length > 0) dockingMemberGone(this, id);
     this.shadows.delete(rec);
   }
 
@@ -1379,6 +1384,9 @@ export class IslandImpl implements Island {
     const ut0 = this.ut;
     const dt = PHYSICS_DT;
     const utNew = utOfTick(this.tick + 1);
+    // Docking, on the states of this tick: cooldowns that are over, ports that have come to each other's faces (./docking.ts).
+    // The server's alone: a replica is sent the capture, the miss and the release as operations stamped with this tick.
+    if (this.mode === 'authoritative' && this.hook === this.pass) dockingHead(this);
     // An Armed member whose conic has an event in this step is on rails from here, and is stepped as such.
     if (this.armedTier.count > 0) this.armedTier.wakeDue(this.tick, utNew);
     if (this.tick % CONTROL_TICKS === 0) this.terrainWork();
@@ -1427,6 +1435,9 @@ export class IslandImpl implements Island {
     // The anchor left inside the step: the reference orbit goes to the new anchor now, when every state is this tick's.
     if (this.anchorLeft && this.reference !== null && this.recs.length > 0) this.rebase(this.ut, 'anchor');
     this.anchorLeft = false;
+    // Docking, on the states of the new tick: the items' timers, the hard dock, the strength of docked links (./docking.ts).
+    if (this.captures.length > 0) dockingTail(this, (a, b) => this.hook === this.pass && this.pass.softClamped(a, b));
+    for (const rec of this.active.slice()) if (!rec.removed && rec.vessel.links.length > 0) strainOf(this, rec);
     if (this.tick % CONTROL_TICKS === 0) this.upkeep();
     let touched: Set<Rec> | null = null;
     if (this.contactGroups.length > 0 || this.shadows.size > 0) {
@@ -1574,6 +1585,7 @@ export class IslandImpl implements Island {
     rec.prevQ.y = v.q.y;
     rec.prevQ.z = v.q.z;
     rec.prevQ.w = v.q.w;
+    v3.copyTo(rec.prevW, v.w);
     rec.previous = { r: rec.prevR, v: rec.prevV, q: rec.prevQ };
     const env = this.envAt(rec, ut0);
     if (this.tick % SUN_SAMPLE_TICKS === 0) this.refreshSun(rec, ut0);
@@ -1597,7 +1609,7 @@ export class IslandImpl implements Island {
     const rename = <T extends PairRef>(p: T): T => ({ ...p, ...orderedPair(p.a === oldId ? id : p.a, p.b === oldId ? id : p.b) });
     this.nascentPairs = this.nascentPairs.map(rename);
     this.clearingPairs = this.clearingPairs.map(rename);
-    this.captures = this.captures.filter((c) => c.a !== oldId && c.b !== oldId);
+    dockingRenamed(this, oldId, id);
     this.policy.drop(`vessel:${oldId}`);
     this.policy.drop(`impact:${oldId}`);
   }
@@ -1670,6 +1682,9 @@ export class IslandImpl implements Island {
     }
     // Command authority goes with the command parts and with their crew.
     if (v.parts.length !== pre.parts || v.crewAlive !== pre.crewAlive) rec.controllable = isControllable(v);
+    if (this.captures.length > 0 && v.parts.length !== pre.parts && !v.destroyed && v.parts.length > 0) dockingStructureChanged(this, v.id);
+    // (A stage action that undocked on its timer: the two ports cool down against each other.)
+    if (res.spawned.length > 0) for (const ev of res.events) if (ev.type === 'undocked') afterUndocked(this, ev.partId, ev.otherPartId);
     if (v.destroyed || v.parts.length === 0) {
       const burned = res.events.some((x) => x.type === 'partDestroyed' && x.cause === 'overheat');
       this.depart(rec, burned ? 'burnedUp' : 'impact', utNew);
@@ -1820,7 +1835,12 @@ export class IslandImpl implements Island {
       for (let j = i + 1; j < this.active.length; j++) {
         const b = this.active[j]!;
         if (b.tier !== 'full' || this.exempt(a.vessel.id, b.vessel.id)) continue;
-        if (this.hook.regime(a, b, this.tick) === 'contact') pairs.push([a, b]);
+        // A pair in soft capture takes the sub-stepped path whatever its colliders say: the pass holds the constraint there.
+        const soft = this.captures.length > 0 && this.hook === this.pass ? softSpecOf(this, a, b) : null;
+        if (soft !== null) {
+          this.pass.soft(a.vessel.id, b.vessel.id, this.tick, soft);
+          pairs.push([a, b]);
+        } else if (this.hook.regime(a, b, this.tick) === 'contact') pairs.push([a, b]);
       }
     }
     if (pairs.length === 0) return null;
@@ -1865,6 +1885,8 @@ export class IslandImpl implements Island {
     });
     const runs: (SubstepRun | null)[] = group.map(() => null);
     const results: StepResult[] = [];
+    // A group in free fall (no vessel of it held on the body) takes the second-order sub-step (`StepOptions.pairFree`).
+    const pairFree = group.every((rec) => rec.vessel.hold === null);
     const lockstep = (): void => {
       let count = 0;
       for (const run of runs) if (run) count = run.count;
@@ -1894,6 +1916,7 @@ export class IslandImpl implements Island {
         dt,
         this.stepOptions({
           pairContact: true,
+          pairFree,
           lockstep: (run) => {
             entered = true;
             runs[k] = run;
@@ -2744,7 +2767,19 @@ export class IslandImpl implements Island {
         for (const ev of res.events) this.report.events.push(ev);
         for (const s of res.spawned) this.adopt(s, rec);
         this.afterStructureChange(rec);
+        // A stage action that undocks: the two ports cool down against each other like any undock's.
+        for (const ev of res.events) if (ev.type === 'undocked') afterUndocked(this, ev.partId, ev.otherPartId);
         return null;
+      }
+      case 'armPort': {
+        const i = findPartByKey(v, c.portId);
+        if (i < 0 || !armPort(v, i, c.armed)) return 'No such docking port';
+        return null;
+      }
+      case 'undock': {
+        const i = findPartByKey(v, c.portId);
+        if (i < 0) return 'No such docking port';
+        return undockPort(this, rec, i);
       }
       case 'sas':
         if (c.on && !structureOf(v).sasAvailable) return 'No SAS on this vessel';
@@ -2777,6 +2812,8 @@ export class IslandImpl implements Island {
     // state that is ordered like it (`Vessel.carried`) starts here on every holder of the island alike.
     structureOf(rec.vessel);
     rec.controllable = isControllable(rec.vessel);
+    // What stands between its ports and another vessel's names parts by their place in the part list (./docking.ts).
+    if (this.captures.length > 0) dockingStructureChanged(this, rec.vessel.id);
     // The conic was that of the centre of mass before the change: a member on one (on rails, or Armed) is integrated from here.
     if (rec.vessel.hold === null && rec.mode === 'rails') {
       rec.mode = 'integrated';
@@ -2814,6 +2851,44 @@ export class IslandImpl implements Island {
     const rec = this.member(vesselId) as Rec | null;
     return rec ? checksumOfVessel(rec.vessel) : null;
   }
+
+  /** The docking module's way in (./docking.ts): what a capture, a hard dock and an undock touch of the island's own lists. */
+  readonly dockAccess = {
+    fresh: (rec: Rec): void => this.fresh(rec),
+    exempt: (a: string, b: string): boolean => this.exempt(a, b),
+    pushEvents: (events: readonly SimEvent[]): void => {
+      for (const e of events) this.report.events.push(e);
+    },
+    pushOp: (op: AppliedOp): void => this.pushOp(op),
+    envOf: (rec: Rec): IslandEnv => this.envAt(rec, this.ut),
+    /**
+     * A hard dock made `base`'s vessel of the two: the absorbed member is gone (no departure: nothing left the
+     * island), every seat that was in it is a seat in the merged vessel, a vacant helm of the base goes to the
+     * absorbed vessel's pilot (ARCHITECTURE 7.5: a vacant helm is granted at once to a pilot aboard; whom the
+     * helm policy admits is the host's to say with a `helm` input), and the merged vessel is sent whole at the
+     * control tick (a replica made it of two vessels it held within the tolerances).
+     */
+    absorbed: (base: Rec, other: Rec, idBefore: string, absorbedId: string): void => {
+      this.wake(base);
+      const wasAnchor = this.reference !== null && this.anchor() === other;
+      for (const seat of this.seats.values()) if (seat.vesselId === absorbedId) seat.vesselId = idBefore;
+      if (base.pilot === null && other.pilot !== null) base.pilot = other.pilot;
+      base.attended = base.attended || other.attended;
+      this.detach(other);
+      if (base.vessel.id !== idBefore) this.renamed(base, idBefore);
+      this.afterStructureChange(base);
+      this.report.replan.push(base.vessel.id);
+      if (wasAnchor && this.reference !== null && this.recs.length > 0) this.rebase(this.ut, 'anchor');
+      if (this.recordOps && this.mode === 'authoritative' && !this.outcomes.has(base)) this.outcomes.set(base, []);
+    },
+    /** An undock divided a member: the pieces are members born at this tick and nascent pairs of it and of each other. */
+    divided: (rec: Rec, idBefore: string, spawned: readonly Vessel[]): void => {
+      if (rec.vessel.id !== idBefore) this.renamed(rec, idBefore);
+      for (const s of spawned) this.adopt(s, rec);
+      this.afterStructureChange(rec);
+      this.report.replan.push(rec.vessel.id);
+    },
+  };
 
   /** The operations module's way in: the pieces of `applyOp` that touch the island's own lists. */
   readonly opAccess = {

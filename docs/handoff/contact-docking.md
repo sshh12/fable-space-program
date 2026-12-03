@@ -277,3 +277,185 @@ All on the tree of the last commit. `node tools/dev/heavy.mjs --class=cpu --` be
   and something is left): the request stands as a note about the scene, no longer as a red test.
 - `docs/requests/netcode-client-2.md`: what a predicting client must know (contact is the server's alone; the
   collision watch; `destroy` with the cause 'collision'). `crash.test.ts` seed 6 is green on this tree.
+
+## 9. BUILDER 2 (2026-12-03): what changed in 1 to 8, docking inside one island, and what is left
+
+Still `src/sim` only (and the tests of `tests/unit/docking`, `tests/unit/sim-island`). Where this section and
+sections 1 to 8 differ, this one is right.
+
+### 9.1 What builder 1 left open
+
+- **The suites it had not flown.** `tests/universe` at HEAD (at-head): 724 passed, 2 red, both SCENES in which two
+  vessels now really meet (a craft burned into the one placed on its thrust line; a break-up's pieces that are
+  solid to each other): request universe-directory-22, built by F11 the same hour; on 67d751c7: 734 passed.
+  The fleet's ten flights hold on every commit of this section; the island's fuzz lanes inside tests/universe green.
+- **`clearance.ts` IS the collider library** (2047563f). The geometry moved to `src/sim/vessel/collide/`
+  (`convex.ts`, `shapes.ts`, `colliders.ts`, `vessels.ts`: the layer rule lets `src/sim/vessel` import nothing of
+  `src/sim/contact`, and the vehicle validation needs the distance); `src/sim/contact` keeps the pass, the
+  advancement, the damage, the tuning and (new) `capture.ts`. `vesselClearance(a, b)` is
+  `vesselDistance(a, b).distance`; the old envelopes and their alternating projections are gone. The mission's
+  hash did not move.
+- **The cost of a pair in contact: 174 us a step -> 64** (`npx tsx out/scratch/contact-docking/b2-contact-prof.ts`;
+  free 9, the sub-stepped path alone 17). Where it went: GJK (58 % of a profile's samples; the sub-stepped path
+  itself is 11 us of the 174). The cut: two FREE vessels that move less than the slop (5 mm) in a tick find the
+  pieces that can touch ONCE per tick and take each pair's gap again at every sub-step from its witness points.
+  Not for a vessel on a held one (it must find its one contact point again every sub-step, or it does not come
+  to rest). The floor that is left is the query of the first sub-step and `regime`'s own.
+
+### 9.2 The law of a contact's outcomes (the lead's condition: a pair at rest in free fall), commits 67d751c7, 40bc1d25
+
+- The island keeps, for every member in contact, WHAT A REPLICA THAT STEPS IT ALONE SINCE ITS LAST OUTCOME HOLDS
+  (a shadow: the outcome's blob decoded, stepped in the predict mode at every tick under the member's controls
+  and its seat's SAS hold; not state, not in the codec: a restored island follows nobody until the next touch).
+  A member that took the sub-stepped path with another is DUE an outcome when it has no shadow (first touch;
+  its structure, its frame, a command or an operation changed it), when its position, velocity or attitude is
+  beyond 0.2 mm, 0.2 mm/s, 2e-5 rad of the shadow's (`OUTCOME_*_TOLERANCE` of `tuning.ts`: the client's
+  `TOLERANCE`), and ONCE, exactly, when it has left the contact with a shadow that is not its state to the bit.
+  Judged at every tick; the operation is written at the control tick.
+- **MEASURED** (`tests/unit/docking/restOutcomes.test.ts`: a ferry drifts into a station's wall at 5 cm/s in low
+  orbit and lies there): BEFORE 3,588 outcomes in the minute, 9.9 MB, **165 kB/s**; AFTER **6 outcomes, 16.6 kB,
+  276 B/s**: four at the touch, two when they part 44 s later, NONE while they lie together; the replica within
+  2.8e-7 m and 4.5e-10 m/s of the server at every control tick.
+- **What stood in the way, and is changed: A PAIR IN FREE FALL HAS A SECOND-ORDER SUB-STEP**
+  (`substepIntegrate`, `SubstepRun.pair`, `StepOptions.pairFree`: the group holds no vessel that is held on the
+  body). The v1 sub-step kicks with the gravity of the sub-step's start: 0.075 mm a tick off the free path in low
+  orbit, 9 mm/s, so every member in contact was 0.2 mm from a replica in three ticks whatever the contact did.
+  Now: the sub-step's forces kick at its start (where the pass evaluated them: a contact's or a capture's equal
+  and opposite impulses keep the pair's angular momentum about any fixed point exactly), gravity is drift, kick,
+  drift, and the turn keeps the vessel's angular momentum in the frame to rounding (the attitude by the
+  mid-point rate, the new body rate from the kept momentum). A group that stands on the body through a held
+  vessel keeps the v1 sub-step bit for bit (with the second-order one a capsule on a landed station rocked on
+  its one contact point and never slept). The mission and the fleet's ten hashes did not move.
+- **`Island.outcomePending(id)`**: an outcome is due and not yet reported (the island's own record: true from
+  the step that found it until the control tick's step has put the operation into its report). FALSE for a
+  member held on the body, for one asleep and told so, for two craft at rest against each other within the
+  tolerances. **`Island.inContact(id)`** (new): the member is followed through a contact; a replica holds it
+  within the tolerances and not to the bit. `tests/unit/sim-island/outcomePending.test.ts` (the three states).
+- **BIT-EQUALITY AT CONTROL TICKS IS GIVEN UP FOR MEMBERS IN CONTACT** (the lead's law): `replicaAgrees(server,
+  replica)` of `tests/unit/sim-island/helpers.ts` is the comparison: one hash, or only members with `inContact`
+  differ, each within twice the tolerances, every other member to the bit. island-core's 40 seeded entries and
+  the pass's rest case use it. tests/unit/net, server and client did not need it (green as they were).
+
+### 9.3 Docking inside one island (`src/sim/contact/capture.ts`, `src/sim/island/docking.ts`, `pass.ts`)
+
+| Path | What |
+|---|---|
+| `src/sim/contact/capture.ts` | `portFrame(part, module)`; `measurePorts(a, fa, b, fb, rollStepDeg)`: axial gap, lateral offset, misalignment, roll to the nearest step, closing and lateral speed, relative rate; `pairEnvelope`, `withinEnvelope`, `missedLimit`, `portsCompatible`; the form of an item's state (`CaptureState`, 12 bytes) and of a `capture` operation's blob |
+| `src/sim/island/docking.ts` | `portsOf(vessel)`; `dockingHead` (cooldowns over, captures: the server's, at the head of a step); `softSpecOf` (the constraint the pass holds); `dockingTail` (timers, clamp and timeout, THE HARD DOCK); `undockPort`; `strainOf` (the strength of docked links); `applyCaptureOp`, `applyReleaseOp`, `applyMergeOp`; the header says what the island reports for the directory's rows |
+| `src/sim/contact/pass.ts` | `PairPass.soft(a, b, tick, spec)` / `softClamped`: the compliant six-axis constraint (`SoftSpec`) in every sub-step of the pair, before its contacts; the two port parts' pieces do not collide while it lasts |
+| `src/sim/island/api.ts` | `IslandOp` includes the wire's `capture`, `release`, `merge` (`opOfWire` passes them); `IslandCommand` has `armPort { portId, armed }` and `undock { portId }` (the island codec writes them in queued inputs: appended kinds) |
+| `tests/unit/docking/` | `capture.test.ts` (16), `docking.test.ts` (3), `dockingOps.test.ts` (3), `assemblies.test.ts` (3), `dockScenes.ts` |
+
+- **The port state machine.** `disabled` (not armed, shielded), `occupied`, `ready` are the vessel's own
+  (`derivedPortState`); `soft` and `cooldown` are set by the island with an ITEM in `Island.captures` (the island
+  codec's capture slots, filled: `state` is `[phase, module of port A, of port B, roll step + 128, float64 gap at
+  capture]`, `ageTicks`, `clampTicks`, `dwellTicks`); `hard` is the dock link's. Items: 'soft' and 'cooldown'
+  between two vessels (`a` < `b`), 'strain' on one vessel (`a` = `b`: a link over its strength). A slot of another
+  form (set through `Island.setCapture`) is carried as it is and not looked at.
+- **Capture** is judged ONCE, at the head of the step in which two compatible ports that are `ready` come to
+  each other's faces: the axial gap within `capture.range` either way, the lateral offset within the two rings'
+  radii, the faces opposed. Inside the six limits: `dockCapture` for both, both ports `soft`, the item, the
+  operation `capture`. Outside: `captureLost { reason: 'envelope', limit }` for both (the first limit missed in
+  the order lateral, angle, roll, closing, lateralSpeed, rate), both ports cool down (10 s, or 1 m apart), and
+  the ports are ordinary colliders. A port already in another craft's soft capture answers `occupied` to the
+  craft that came second (pairs are judged in the order of the vessel ids); an assembly beyond
+  `docking.maxCraftPerAssembly` / `maxPartsPerAssembly` is refused the same way. ROLL ZERO is where the two
+  ports' roll references (the part's +X on the face) coincide; the steps are multiples of `rollStepDeg` from it.
+- **Soft capture**: `F = -k x - c v` at ONE point (the second port's face point), `k = mu wn^2`, `c = 2 zeta mu wn`,
+  and the torque likewise with the reduced inertia (of the two mean inverse inertias), each clamped at the
+  weaker port's `soft` limits; the target gap retracts at `retractRate`; clamped for more than
+  `docking.softCaptureClampTime` in a row: `captureLost { reason: 'clamped' }`; older than `soft.timeout`:
+  `'timeout'` (by the code path; no test flies 60 s of it); both then cool down.
+- **Hard dock** at the tick at which offset, angle (and roll error) and relative speed have been under
+  `docking.hardDockOffset`, `hardDockAngleDeg`, `hardDockSpeed` for `hardDockDwell`: `dockMerge` with the two port
+  frames mated EXACTLY (faces together, axes opposed, the roll at its step); the heavier vessel is the base
+  (equal mass: the lower id); the absorbed member is gone, its seats are seats of the merged vessel, a vacant
+  helm of the base goes to the absorbed vessel's pilot; the merged vessel is told whole at the control tick.
+- **Undock** is the COMMAND `undock` of the pilot at the helm (and the stage action, as before): an input every
+  holder applies; the link goes, the forest divides, the spring acts equal and opposite AT THE PORT POINT, the
+  pieces are nascent, both ports cool down. A link of a ring separates nothing. No operation (it is an input).
+- **Link strength** (`strainOf`, every tick, both kinds of island count, only the server breaks): the lighter
+  side's `m x |proper acceleration|` against `hard.maxForce`, its `I x |angular acceleration|` (parts as points
+  about its own centre of mass) against `hard.maxTorque`; over for `docking.linkBreakTime` in a row: `jointBroken`,
+  the operation `release` on the one vessel (`a` = `b`), the pieces part without the spring.
+- **Operations a replica applies at their stamp**: `capture` (an item made or changed; its blob carries the
+  timers and THE SECOND VESSEL'S ID after the state, so no slot is trusted), `release` between two vessels (the
+  item is gone), `merge` (the base by `vesselId`; the other found by the soft capture at those ports), `release`
+  on one vessel (a broken link). A replica ages items and counts strain by itself; it decides nothing.
+
+### 9.4 Acceptance: the brief's docking lines that are the simulation's
+
+| Line | Test | Result |
+|---|---|---|
+| Capture 1 % inside and failing 1 % outside each of the six limits, both port types; a miss bounces and names the limit | `capture.test.ts` (16) | MET: 7 edges (the closing band at both ends) x C and H: inside, `dockCapture` x 2 and both ports `soft` at the first step; outside, `captureLost { envelope, <the limit> }` x 2, cooldown, no capture and nothing destroyed in 3 s, the faces never deeper in each other than they began |
+| Soft capture as a constraint; hard dock with momentum conserved (linear 1e-6, angular 1e-9 relative through capture, merge and release) | `docking.test.ts`, at 30 AU from the corner of the envelope (75 % of every limit at once) | MET: C: hard dock 8.22 s after capture; through capture and merge linear 1.1e-15 (of m x 0.1 m/s), angular 1.5e-13 relative; through the release 3e-19 and 3.8e-17. H: 7.49 s; 1.8e-15 and 8.6e-13; 1.0e-16 and 2.9e-16 |
+| Undock: part poses restored to 1e-9 m | the same | MET: 1.6e-15 m (C), 7.2e-15 m (H) |
+| A dock at 30 AU (island frame): relative speed noise under 1 mm/s; a hard dock meets its 3 mm/s | the same | MET: at the dock 1.54 mm/s (C), 1.67 mm/s (H), every tick of the dwell under 3; its noise from tick to tick 0.006 and 0.019 mm/s |
+| A side-port undock produces the computed turn | `assemblies.test.ts` (a Pelican's side port on a station) | MET: dv = J / m to 1e-9 m/s, dw = I^-1 (r x J) to 1e-12 rad/s for both pieces (station 2.70 cm/s and 0.526 deg/s, tug 2.61 cm/s and 0.797 deg/s) |
+| A ring of three is one vessel | the same | MET: three stations, two docked through the island, the ring closed by `addLink`; one link released: one vessel, the same id, `newVesselIds: []`; a second: two vessels (1 and 2 craft) |
+| A 1 MN burn through a C port breaks the link, a Pelican push does not | the same | MET: a Pelican (200 kN) pushing a station: 4.45 m/s2, 99 kN through the port, holds 5 s; a 918 kN stage pushing 151 t (mated by value): over the limit from the tick the engine is up, broken exactly 0.200 s later, `release` reported |
+| Two craft reaching one port in one step: the second gets `captureLost { reason: 'occupied' }`, identical live and in replay | `dockingOps.test.ts` | MET: the lower id captured; the second told `occupied` and cooled; the same events and hash replayed from the bytes of the tick before, and in a second build |
+| All of it as operations a replica applies with the server's ids | the same | MET in low orbit: the replica has the server's member ids at every tick, `replicaAgrees` at every control tick, the items equal at every control tick, ONE HASH again within a control tick of the merge and after the undock; `release` ends the cooldown. THE COST: 301 outcomes, 852 kB in the 7.4 s of the soft capture (115 kB/s: the constraint moves both craft beyond the tolerances in most control intervals) |
+| A checkpoint and restore mid-capture continue bit-identically | the same | MET: eight restore points through a soft capture, the hash of the live island at every tick to the dock and the same events; the docked assembly restored and stepped 240 ticks: one hash (request contact-docking-1, built) |
+| The latches let go at the clamp | `docking.test.ts` | MET: a station that burns across its side port: `clamped` for both 139 ticks later, cooldown, both ports `ready` again a metre apart |
+| The stage action undock | - | NOT TESTED by builder 2 (the vessel package's own tests hold the action; the island cools the two ports after it by the same `afterUndocked` as the command's) |
+| `Readouts.docking`, the SAS modes target, antiTarget, portAlign | - | NOT BUILT: src/sim/view and the seat's target are the session's; request session-switch-8 has the reads the simulation offers |
+
+### 9.5 Findings for the lead
+
+- **The energy rule and a port.** A part is destroyed when its half of `1/2 mu vn^2 (1 - e^2)` exceeds
+  `1/2 m tol^2`: `vn > tol x sqrt(2 m / (mu (1 - e^2)))`. A type C port (350 kg, 2.5 m/s): 0.90 m/s between two
+  11 t ferries, 0.78 m/s between a ferry and a 22 t station, 0.64 m/s against a station of any mass. A type H
+  port (900 kg) between two 22 t stations: 1.03 m/s. THE DOCKING ENVELOPE'S CEILINGS ARE 0.30 (C) AND 0.15 m/s
+  (H): a miss at the ceiling is a factor 2 to 3 in speed (4.5 to 9 in energy) below the break; `capture.test.ts`
+  holds it at 1 % over. The two do not contradict. What does NOT hold is the research document's sentence
+  "outside the envelope but slower than the crash tolerance: the craft bounce" between about 0.7 and 2.5 m/s
+  port first: there the port is destroyed below "its" tolerance, because a 350 kg part takes half the energy of
+  a meeting of tonnes. If 2.5 m/s is meant as the speed a port survives, the rule needs the part's share by
+  mass, or the port's tolerance stated as an energy; built as written.
+- **A type H pair cannot be at the capture range with more than 3.95 deg of misalignment** without its rings in
+  each other (1.45 m x sin 5 deg = 12.6 cm against a range of 10 cm): the 5 deg limit binds only below that.
+- **Heavy pairs and the soft clamp.** The constraint's damping is `2 zeta mu wn v`: with a reduced mass of 76 t
+  (two stacks of 151 t) the 15 kN clamp of a type C port is reached above 0.08 m/s and held for `mu v / F`:
+  0.8 s from the middle of the closing band, more than the 0.5 s after which the latches let go.
+- **Two Heron landers cannot fly nose to nose**: the solid cylinder that stands for the stowed legs
+  (`heron-landing-legs`, radius 7.25 m) reaches 7 cm past the port's face on each (fleet-data's geometry).
+
+### 9.6 For the successors (it replaces the docking rows of section 6)
+
+- **The universe (the directory's rows, the helm, U5).** A hard dock shows as ONE `docked` event (`vesselId` the
+  merged vessel's id, `partId` / `otherPartId` the base's and the other's port keys, `absorbedVesselId`) and,
+  with `recordOps`, the `merge` operation stamped with the same tick (`AppliedOp.vesselId` = the base's id BEFORE
+  the merge). The absorbed member is in NO `departures` (nothing left the island): its row becomes a tombstone
+  on that event. An undock: `undocked { vesselId, partId, otherPartId, newVesselIds }` in the command's receipt
+  and one `arrivals` entry per piece. Seats: every seat of the absorbed vessel is a seat of the merged one; the
+  merged member's pilot is the base's, or the absorbed vessel's when the base had none; after an undock the
+  seats stay with the vessel object that keeps the id (the universe says who sits where with `seat` / `helm`).
+  NOT BUILT, all the universe's and the session's: the anchor and the helm rules, lend policies and docked free
+  drift (every armed engine of an assembly answers the helm's throttle today), craft sovereignty (only the
+  helm's pilot can command `undock` / `armPort`), first-touch commit, the clearing input of U5, transfer and
+  cross-feed, the docked start of a scenario (by value it works: `dockMerge` then `Island.add`; request
+  contact-docking-1 is built, a docked assembly decodes).
+- **The wire.** `capture`, `release`, `merge` are island operations now; the wire's bodies are the island's
+  (`opOfWire` returns them). A `capture` blob is 24 bytes and the second vessel's id. The undock and `armPort`
+  are COMMANDS (inputs with their applied tick). The standing cost of a soft capture is the outcomes of the two
+  craft: 115 kB/s for the seven seconds it lasts; a `pose` form of an outcome (104 B) would be 6 kB/s.
+- **The session and the view**: request session-switch-8 (`Readouts.docking` from `measurePorts` and
+  `withinEnvelope`; the three SAS modes from a seat's target; the two commands).
+- **The pilots**: a port is armed by `armPort`; the approach is judged by `measurePorts` against `pairEnvelope`
+  (the instrument's numbers are the judge's); the capture is the island's, at the first tick the faces are
+  within range; nothing else is needed of the simulation.
+
+### 9.7 NOT DONE by builder 2, in the order to take them
+
+1. **`Island.saveState()` / `restoreState()`** (request island-core-12): not started. What a save must hold
+   beyond the members: the nascent, clearing and capture lists (items with their timers: the soft capture's and
+   the strain's ARE carried between steps), the queue, the seats. Not state: the shadows of 9.2 (a restore
+   voids them: the members in contact are told whole at the next control tick), `contactGroups`, `bornSince`,
+   `blasts`, `late`, `Rec.prevW`. A dock, an undock and a break are structural: older saves are void across
+   them. The vessel codec's "a string's UTF-8 once": not done either.
+2. **Fragment merging under the vessel budget** (the lead's note of 2026-12-01): not started.
+3. **The contact's numbers as rule fields** (request lead-16, with builder 2's three tolerances added): the
+   constants are still `src/sim/contact/tuning.ts`; `UniverseRules.contact` has no such fields yet.
+4. The 60 s timeout of a soft capture and the stage action undock have no test of their own; a predicting
+   island restored from its bytes cannot tell the server's copy of a broken link's `release` from one to make.

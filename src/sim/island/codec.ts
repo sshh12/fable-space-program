@@ -43,7 +43,8 @@ const EVENT_KINDS: readonly RailsEventKind[] = ['soiEnter', 'soiExit', 'atmosphe
 const RESERVATIONS: readonly ReservationState[] = ['none', 'requested', 'granted', 'denied'];
 const TIMERS: readonly IslandTimer[] = ['socketLost', 'socketBack', 'latchEnd', 'deadManRotation', 'deadManThrottle', 'graceEnd'];
 const INPUT_KINDS: readonly IslandInput['kind'][] = ['controls', 'reference', 'command', 'seat', 'helm', 'add', 'remove', 'reservation', 'destruct', 'timer', 'rate', 'mergeAt'];
-const COMMAND_KINDS: readonly IslandCommand['kind'][] = ['stage', 'abort', 'sas', 'sasMode', 'rcs', 'legs', 'lights', 'fineControl'];
+/** (Appended to, never reordered: the index is in the bytes of a queued input. `armPort` and `undock` came with contact-docking.) */
+const COMMAND_KINDS: readonly IslandCommand['kind'][] = ['stage', 'abort', 'sas', 'sasMode', 'rcs', 'legs', 'lights', 'fineControl', 'armPort', 'undock'];
 const SAS_MODES: readonly string[] = ['stability', 'prograde', 'retrograde', 'normal', 'antinormal', 'radialOut', 'radialIn', 'maneuver', 'target', 'antiTarget', 'portAlign'];
 
 const indexIn = <T>(list: readonly T[], x: T, what: string): number => {
@@ -116,6 +117,8 @@ function wInput(w: Writer, i: IslandInput): void {
       w.u8(indexIn(COMMAND_KINDS, i.command.kind, 'command'));
       if (i.command.kind === 'sas' || i.command.kind === 'rcs' || i.command.kind === 'fineControl') w.bool(i.command.on);
       if (i.command.kind === 'sasMode') w.u8(indexIn(SAS_MODES, i.command.mode, 'SAS mode'));
+      if (i.command.kind === 'armPort' || i.command.kind === 'undock') wStr(w, i.command.portId);
+      if (i.command.kind === 'armPort') w.bool(i.command.armed);
       break;
     case 'seat':
       wStr(w, i.vesselId);
@@ -170,6 +173,8 @@ function rInput(r: Reader): IslandInput {
       let command: IslandCommand;
       if (c === 'sas' || c === 'rcs' || c === 'fineControl') command = { kind: c, on: r.bool() };
       else if (c === 'sasMode') command = { kind: c, mode: fromIndex(SAS_MODES, r.u8(), 'SAS mode') as Extract<IslandCommand, { kind: 'sasMode' }>['mode'] };
+      else if (c === 'armPort') command = { kind: c, portId: rStr(r), armed: r.bool() };
+      else if (c === 'undock') command = { kind: c, portId: rStr(r) };
       else command = { kind: c };
       return { ...base, kind, vesselId, command };
     }

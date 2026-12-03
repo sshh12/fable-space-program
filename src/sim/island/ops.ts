@@ -17,6 +17,7 @@ import type { StepContext, StructuralRecord } from '../vessel/types';
 import type { AppliedOp, IslandErrorInfo, IslandOp } from './api';
 import { POSE_CORRECTION_MAX_ANGLE, POSE_CORRECTION_MAX_DISTANCE, POSE_CORRECTION_MAX_RATE, POSE_CORRECTION_MAX_SPEED } from './api';
 import { restoreMemberBytes } from './codec';
+import { applyCaptureOp, applyMergeOp, applyReleaseOp } from './docking';
 import type { IslandImpl, Rec } from './island';
 
 /** Thrown by `applyOp`, `applyReported` and `decodeIsland`: the data does not fit the state or the codec. */
@@ -91,17 +92,13 @@ export function sameOperation(a: AppliedOp, b: AppliedOp): boolean {
 /**
  * The island's operation of a wire body and the stamp of its message (`IslandOpMessage.tick`). The wire's body
  * IS the island's (protocol 4; request island-core-7): whoever sends an `AppliedOp` sends its `body`, its
- * `vesselId` and its `tick` as the message's. Null for the
- * bodies this wave does not execute (`merge`, `capture`, `release`: contact-docking's). A `rebase` is the
+ * `vesselId` and its `tick` as the message's. No body is null any more (`merge`, `capture` and `release` are
+ * executed since contact-docking: ./docking.ts; the return type keeps the null for a caller's sake). A `rebase` is the
  * body itself: its epoch is the stamp by the rule of `AppliedOp`, and one that states another is refused here
  * as the wire's codec refuses it ('tick': an orbit must not be taken at another tick than its own).
  */
 export function opOfWire(body: IslandOpBody, stamp: number): IslandOp | null {
   switch (body.op) {
-    case 'merge':
-    case 'capture':
-    case 'release':
-      return null;
     case 'rebase':
       if (body.tick !== stamp) throw new IslandOpError('tick', `the rebase states the epoch ${body.tick}, its message is stamped ${stamp}`, stamp);
       return body;
@@ -187,6 +184,31 @@ function executeOp(island: IslandImpl, op: IslandOp, vesselId: string | undefine
       access.arrive(vessel.id);
       const checksum = checksumOfVessel(vessel);
       access.pushOp({ tick, vesselId: vessel.id, body: op, checksum });
+      return checksum;
+    }
+    case 'capture': {
+      // (Docking's three: an item between two ports made or changed, an item gone or a link cut, the hard dock. ./docking.ts.)
+      const a = memberAt(island, op.a, vesselId);
+      applyCaptureOp(island, op, a);
+      const checksum = checksumOfVessel(a.vessel);
+      access.pushOp({ tick, vesselId: a.vessel.id, body: op, checksum });
+      return checksum;
+    }
+    case 'release': {
+      const a = memberAt(island, op.a, vesselId);
+      const id = a.vessel.id;
+      applyReleaseOp(island, op, a);
+      const checksum = a.removed ? null : checksumOfVessel(a.vessel);
+      access.pushOp({ tick, vesselId: id, body: op, checksum });
+      return checksum;
+    }
+    case 'merge': {
+      const base = memberAt(island, op.base, vesselId);
+      const id = base.vessel.id;
+      access.wake(base);
+      applyMergeOp(island, op, base);
+      const checksum = checksumOfVessel(base.vessel);
+      access.pushOp({ tick, vesselId: id, body: op, checksum });
       return checksum;
     }
     case 'remove': {

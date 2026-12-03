@@ -81,6 +81,14 @@ export interface StepOptions {
   /** The vessel's pair is inside the speculative-contact margin: the step takes the sub-stepped path whatever its own probes say. */
   pairContact?: boolean;
   /**
+   * The pair's group is IN FREE FALL: no vessel of it is held on the body. Its sub-steps are then second order
+   * and keep momentum to rounding (`substepIntegrate`: a docking, two craft at rest against each other, a
+   * collision in flight). A group that stands on the body through a held vessel (a wreck on a pad, a piece on a
+   * landed craft) keeps the sub-step of a vessel at its own probes, with which a vessel under its weight comes to
+   * rest on its support (the second-order one left it rocking on its one contact point: it never slept).
+   */
+  pairFree?: boolean;
+  /**
    * The island's lockstep: called once, when the vessel is ready for its sub-steps, with the run that holds
    * them. The callee runs `substepForces` and `substepIntegrate` for every sub-step of this run (and of the
    * runs of the other vessels of the group, which it may start from inside this call, each with its own
@@ -130,7 +138,7 @@ export interface SubstepRun {
   any: boolean;
   submerged: number;
   out: ContactOut;
-  /** The vessel sub-steps because its pair is in the contact regime (`StepOptions.pairContact`): its sub-step is second order (`substepIntegrate`). */
+  /** The vessel sub-steps because its pair is in the contact regime and the pair's group is in free fall (`StepOptions.pairFree`): its sub-step is second order (`substepIntegrate`). */
   pair: boolean;
   /** The state is an offset from the island's reference point: its state and acceleration at the step start. */
   offset: boolean;
@@ -365,14 +373,21 @@ export function substepIntegrate(run: SubstepRun, i: number): void {
   run.sumz += bm[2]! * Fx + bm[5]! * Fy + bm[8]! * Fz;
   const invMass = run.invMass;
   if (run.pair) {
-    // A PAIR'S SUB-STEP IS DRIFT, KICK, DRIFT (second order): half the drift, gravity where that puts the vessel,
-    // the kick, the other half. The step of a vessel at its own probes (below) kicks with the gravity of the
+    // A PAIR'S SUB-STEP IS DRIFT, KICK, DRIFT IN GRAVITY (second order): half the drift, gravity where that puts the
+    // vessel, the kick, the other half. The step of a vessel at its own probes (below) kicks with the gravity of the
     // sub-step's start and drifts with the new velocity: against free flight (RK4) that moves a vessel by
     // a h^2 / 2 per sub-step along gravity, 0.075 mm a tick in low orbit, 9 mm a second. Two craft in contact
     // moved so together, and nothing between them saw it (the integrator rule); but a replica steps a member in
     // contact alone, on the free path, and was 0.2 mm from the server in three ticks whatever the contact did.
     // With the second-order sub-step a pair in the contact regime stays on its free path to 1e-11 m a tick, and
     // what a replica must be told of it is what the contact itself does (`IslandImpl.contactOutcomes`).
+    // (The forces of the sub-step, the pair's among them, kick WHERE THEY WERE EVALUATED, at the sub-step's start: a
+    // contact's or a capture's equal and opposite impulses act at one point of the frame there, and the angular
+    // momentum of the pair about any fixed point is kept exactly. Kicked at the half drift they left a moment of
+    // h^2 / 2 x (relative velocity x force) per sub-step: 1.6e-5 of a docking pair's angular momentum in 8 s.)
+    b.vx += Fx * invMass * h;
+    b.vy += Fy * invMass * h;
+    b.vz += Fz * invMass * h;
     const hh = 0.5 * h;
     b.rx += b.vx * hh;
     b.ry += b.vy * hh;
@@ -380,22 +395,46 @@ export function substepIntegrate(run: SubstepRun, i: number): void {
     if (run.offset) {
       const tau = i * h + hh;
       gravityDifference(run.env.mu, run.ox + (run.ovx + 0.5 * run.oax * tau) * tau, run.oy + (run.ovy + 0.5 * run.oay * tau) * tau, run.oz + (run.ovz + 0.5 * run.oaz * tau) * tau, b.rx, b.ry, b.rz, gd);
-      b.vx += (gd[0]! + Fx * invMass) * h;
-      b.vy += (gd[1]! + Fy * invMass) * h;
-      b.vz += (gd[2]! + Fz * invMass) * h;
+      b.vx += gd[0]! * h;
+      b.vy += gd[1]! * h;
+      b.vz += gd[2]! * h;
     } else {
       const r2 = b.rx * b.rx + b.ry * b.ry + b.rz * b.rz;
       const kg = -run.env.mu / (r2 * Math.sqrt(r2));
-      b.vx += (kg * b.rx + Fx * invMass) * h;
-      b.vy += (kg * b.ry + Fy * invMass) * h;
-      b.vz += (kg * b.rz + Fz * invMass) * h;
+      b.vx += kg * b.rx * h;
+      b.vy += kg * b.ry * h;
+      b.vz += kg * b.rz * h;
     }
-    integrateRate(run.vessel, run.Tx, run.Ty, run.Tz, h, 1, b);
+    // THE TURN KEEPS THE ANGULAR MOMENTUM EXACTLY: the vessel's angular momentum in the frame's axes after the
+    // sub-step is the one before plus the sub-step's angular impulse (the torque of the sub-step's start, turned
+    // into the frame there: what the pair pass handed as equal and opposite impulses), the attitude turns by the
+    // mid-point rate (the implicit mid-point rule's, iterated), and the new body rate is THAT momentum seen from
+    // the new attitude. (Rate and attitude each advanced by its own rule, as a vessel at its own probes has them,
+    // kept a docking pair's angular momentum to 1e-6 of itself over the seconds of a soft capture.)
+    const I = run.vessel.mp.i;
+    const J = run.vessel.mp.inv;
+    const w0x = b.wx;
+    const w0y = b.wy;
+    const w0z = b.wz;
+    const gx = I[0] * w0x + I[3] * w0y + I[4] * w0z + run.Tx * h;
+    const gy = I[3] * w0x + I[1] * w0y + I[5] * w0z + run.Ty * h;
+    const gz = I[4] * w0x + I[5] * w0y + I[2] * w0z + run.Tz * h;
+    const Lx = bm[0]! * gx + bm[1]! * gy + bm[2]! * gz;
+    const Ly = bm[3]! * gx + bm[4]! * gy + bm[5]! * gz;
+    const Lz = bm[6]! * gx + bm[7]! * gy + bm[8]! * gz;
+    integrateRate(run.vessel, run.Tx, run.Ty, run.Tz, h, 4, b);
     b.rx += b.vx * hh;
     b.ry += b.vy * hh;
     b.rz += b.vz * hh;
-    run.q = quat.normalize(quat.mul(run.q, quat.fromRotVec({ x: b.wx * h, y: b.wy * h, z: b.wz * h })));
-    b.m = mat3.fromQuat(run.q) as number[];
+    run.q = quat.normalize(quat.mul(run.q, quat.fromRotVec({ x: 0.5 * (w0x + b.wx) * h, y: 0.5 * (w0y + b.wy) * h, z: 0.5 * (w0z + b.wz) * h })));
+    const nm = mat3.fromQuat(run.q) as number[];
+    b.m = nm;
+    const kx = nm[0]! * Lx + nm[3]! * Ly + nm[6]! * Lz;
+    const ky = nm[1]! * Lx + nm[4]! * Ly + nm[7]! * Lz;
+    const kz = nm[2]! * Lx + nm[5]! * Ly + nm[8]! * Lz;
+    b.wx = J[0] * kx + J[3] * ky + J[4] * kz;
+    b.wy = J[3] * kx + J[1] * ky + J[5] * kz;
+    b.wz = J[4] * kx + J[5] * ky + J[2] * kz;
     return;
   }
   if (run.offset) {
@@ -795,7 +834,7 @@ export function stepVessel(vessel: Vessel, env: VesselEnvironment, controls: Con
     run.any = false;
     run.submerged = 0;
     run.offset = origin !== undefined;
-    run.pair = opts !== undefined && opts.pairContact === true;
+    run.pair = opts !== undefined && opts.pairContact === true && opts.pairFree === true;
     if (origin !== undefined) {
       run.ox = origin.r.x;
       run.oy = origin.r.y;

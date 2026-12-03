@@ -143,7 +143,11 @@ export type IslandCommand =
   | { kind: 'rcs'; on: boolean }
   | { kind: 'legs' }
   | { kind: 'lights' }
-  | { kind: 'fineControl'; on: boolean };
+  | { kind: 'fineControl'; on: boolean }
+  /** Arm or disarm the docking ports of a part of the vessel (`portId`: the part key `craftId/instanceId`); it persists. */
+  | { kind: 'armPort'; portId: string; armed: boolean }
+  /** Release the docked joint of a port part of the vessel (`portId`: its part key): ARCHITECTURE 7.5, src/sim/island/docking.ts. */
+  | { kind: 'undock'; portId: string };
 
 /** What the reservation of an admitted copy stands at (ARCHITECTURE U4). */
 export type ReservationState = 'none' | 'requested' | 'granted' | 'denied';
@@ -236,7 +240,7 @@ export interface CommandOutcome {
  * (inside a step slots shift), and parts by index in `Vessel.parts`. A slot is therefore good only on that
  * island at that moment: whoever hands an operation on hands on `AppliedOp`, which names the vessel by id.
  */
-export type IslandOp = Extract<IslandOpBody, { op: 'split' | 'destroy' | 'add' | 'remove' | 'replace' }> | RebaseOp | OutcomeOp | PoseOp;
+export type IslandOp = Extract<IslandOpBody, { op: 'split' | 'destroy' | 'add' | 'remove' | 'replace' | 'merge' | 'capture' | 'release' }> | RebaseOp | OutcomeOp | PoseOp;
 
 /**
  * A new reference orbit (the star's sphere of influence): the orbit through `r`, `v` (BCI of `bodyId`,

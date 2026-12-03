@@ -76,9 +76,44 @@ export interface PassMember {
   vessel: Vessel;
 }
 
+/**
+ * A SOFT CAPTURE between a pair (ARCHITECTURE 7.5; docs/research/v2/fleet-docking.md 3.3): the compliant
+ * six-axis constraint between the two port frames. In every sub-step of the pair, before its contacts:
+ *  - the force `F = -k x - c v` on the second vessel, with `x` the second port's face point from where it
+ *    belongs (the first port's face point moved out along its axis by `gap`), `v` the velocity of the second
+ *    port's point relative to the first vessel's material there, `k = mu wn^2`, `c = 2 zeta mu wn`, `mu` the
+ *    reduced mass, `wn = 2 pi frequencyHz`; clamped at `maxForce`; applied equal and opposite AT ONE POINT
+ *    (the second port's face point), so it carries no moment of its own;
+ *  - the torque `T = ka theta - ca (wB - wA)` with `theta` the rotation that takes the second port's frame to
+ *    its mated attitude (axes opposed; the roll reference at `roll` about the first port's axis, or free),
+ *    `ka`, `ca` the same with the reduced inertia (of the two mean inverse inertias); clamped at `maxTorque`;
+ *    equal and opposite.
+ * Both are handed to the two runs with the contacts' impulses. The pieces of the two port parts do not collide
+ * with each other while the capture lasts. `softClamped` says whether a clamp was reached in the tick.
+ */
+export interface SoftSpec {
+  /** Part indices of the two ports in their vessels. */
+  aPort: number;
+  bPort: number;
+  /** The two port frames in their vessels' VES: face point, outward axis, roll reference. */
+  fa: { pos: { x: number; y: number; z: number }; n: { x: number; y: number; z: number }; u: { x: number; y: number; z: number } };
+  fb: { pos: { x: number; y: number; z: number }; n: { x: number; y: number; z: number }; u: { x: number; y: number; z: number } };
+  /** The axial gap the constraint holds now, m; the roll it holds, rad (null = any roll). */
+  gap: number;
+  roll: number | null;
+  frequencyHz: number;
+  damping: number;
+  maxForce: number;
+  maxTorque: number;
+}
+
 export interface PairPass {
   regime(a: PassMember, b: PassMember, tick: number): 'free' | 'contact';
   solve(a: PassMember, b: PassMember, runA: SubstepRun | null, runB: SubstepRun | null, tick: number, subStep: number): void;
+  /** The pair is in soft capture in this tick (told before the tick's sub-steps; the pair takes the sub-stepped path whatever `regime` says). */
+  soft(a: string, b: string, tick: number, spec: SoftSpec): void;
+  /** The soft capture between the two reached its force or torque clamp in a sub-step of the tick under way. */
+  softClamped(a: string, b: string): boolean;
   /** The impacts the pass recorded between two vessels (by the ids they have) in the tick under way; the record is handed over once. */
   take(a: string, b: string): PairImpacts | null;
   /** Counters since the pass was made (not state). */
@@ -354,12 +389,111 @@ export function makePairPass(rules: UniverseRules): PairPass {
   /** The pieces of a pair at rest that can touch in the tick under way (`solve`): made in the tick, gone with it. */
   const seeds = new Map<string, Seed[]>();
   const hitOf = newPairHit();
+  /** The soft captures of the tick under way, and whether each reached a clamp in it. */
+  const softs = new Map<string, { spec: SoftSpec; clamped: boolean }>();
   const atTick = (tick: number): void => {
     if (tick === logTick) return;
     logTick = tick;
     log.clear();
     spent.clear();
     seeds.clear();
+    softs.clear();
+  };
+
+  /** Give body `b` the angular impulse (lx, ly, lz) about its centre of mass, frame axes, scaled by `sign`. */
+  const twist = (b: Body, sign: number, lx: number, ly: number, lz: number): void => {
+    if (b.invMass === 0) return;
+    lx *= sign;
+    ly *= sign;
+    lz *= sign;
+    const I = b.I;
+    b.wx += I[0]! * lx + I[1]! * ly + I[2]! * lz;
+    b.wy += I[3]! * lx + I[4]! * ly + I[5]! * lz;
+    b.wz += I[6]! * lx + I[7]! * ly + I[8]! * lz;
+    b.lx += lx;
+    b.ly += ly;
+    b.lz += lz;
+  };
+
+  /** The soft capture's force and torque of a sub-step of length `h` on the two bodies (`SoftSpec`). */
+  const capture = (entry: { spec: SoftSpec; clamped: boolean }, h: number): void => {
+    const s = entry.spec;
+    const A = bodyA;
+    const B = bodyB;
+    const total = A.invMass + B.invMass;
+    if (!(total > 0)) return;
+    const ma = A.m;
+    const mb = B.m;
+    const rot = (m: Float64Array, x: number, y: number, z: number): [number, number, number] => [m[0]! * x + m[1]! * y + m[2]! * z, m[3]! * x + m[4]! * y + m[5]! * z, m[6]! * x + m[7]! * y + m[8]! * z];
+    // Lever arms of the two face points from their centres of mass, the axes and the roll references, frame axes.
+    const ra = rot(ma, s.fa.pos.x - A.cx, s.fa.pos.y - A.cy, s.fa.pos.z - A.cz);
+    const rb = rot(mb, s.fb.pos.x - B.cx, s.fb.pos.y - B.cy, s.fb.pos.z - B.cz);
+    const nA = rot(ma, s.fa.n.x, s.fa.n.y, s.fa.n.z);
+    const nB = rot(mb, s.fb.n.x, s.fb.n.y, s.fb.n.z);
+    const uA = rot(ma, s.fa.u.x, s.fa.u.y, s.fa.u.z);
+    const uB = rot(mb, s.fb.u.x, s.fb.u.y, s.fb.u.z);
+    // B's face point from A's (a difference of the two centres of mass first), and from where it belongs.
+    const dx = B.x - A.x + (rb[0] - ra[0]);
+    const dy = B.y - A.y + (rb[1] - ra[1]);
+    const dz = B.z - A.z + (rb[2] - ra[2]);
+    const ex = dx - s.gap * nA[0];
+    const ey = dy - s.gap * nA[1];
+    const ez = dz - s.gap * nA[2];
+    // A's lever arm to B's face point: both impulses act there.
+    const qx = ra[0] + dx;
+    const qy = ra[1] + dy;
+    const qz = ra[2] + dz;
+    const vx = B.vx + (B.wy * rb[2] - B.wz * rb[1]) - A.vx - (A.wy * qz - A.wz * qy);
+    const vy = B.vy + (B.wz * rb[0] - B.wx * rb[2]) - A.vy - (A.wz * qx - A.wx * qz);
+    const vz = B.vz + (B.wx * rb[1] - B.wy * rb[0]) - A.vz - (A.wx * qy - A.wy * qx);
+    const wn = 2 * Math.PI * s.frequencyHz;
+    const mu = 1 / total;
+    const k = mu * wn * wn;
+    const c = 2 * s.damping * mu * wn;
+    let fx = -k * ex - c * vx;
+    let fy = -k * ey - c * vy;
+    let fz = -k * ez - c * vz;
+    const f = Math.sqrt(fx * fx + fy * fy + fz * fz);
+    if (f > s.maxForce) {
+      const scale = s.maxForce / f;
+      fx *= scale;
+      fy *= scale;
+      fz *= scale;
+      entry.clamped = true;
+    }
+    push(B, 1, fx * h, fy * h, fz * h, rb[0], rb[1], rb[2]);
+    push(A, -1, fx * h, fy * h, fz * h, qx, qy, qz);
+    // The attitude: theta takes B's port frame to its mated one (half the sum of the cross products of the frame's axes with their targets).
+    const cross = (a: readonly number[], b: readonly number[]): [number, number, number] => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
+    const back: [number, number, number] = [-nA[0], -nA[1], -nA[2]];
+    let th = cross(nB, back);
+    if (s.roll !== null) {
+      const side = cross(nA, uA);
+      const cr = Math.cos(s.roll);
+      const sr = Math.sin(s.roll);
+      const uT: [number, number, number] = [uA[0] * cr + side[0] * sr, uA[1] * cr + side[1] * sr, uA[2] * cr + side[2] * sr];
+      const t1 = cross(uB, uT);
+      const t2 = cross(cross(nB, uB), cross(back, uT));
+      th = [0.5 * (th[0] + t1[0] + t2[0]), 0.5 * (th[1] + t1[1] + t2[1]), 0.5 * (th[2] + t1[2] + t2[2])];
+    }
+    const invI = (A.I[0]! + A.I[4]! + A.I[8]!) / 3 + (B.I[0]! + B.I[4]! + B.I[8]!) / 3;
+    if (!(invI > 0)) return;
+    const red = 1 / invI;
+    const ka = red * wn * wn;
+    const ca = 2 * s.damping * red * wn;
+    let tx = ka * th[0] - ca * (B.wx - A.wx);
+    let ty = ka * th[1] - ca * (B.wy - A.wy);
+    let tz = ka * th[2] - ca * (B.wz - A.wz);
+    const t = Math.sqrt(tx * tx + ty * ty + tz * tz);
+    if (t > s.maxTorque) {
+      const scale = s.maxTorque / t;
+      tx *= scale;
+      ty *= scale;
+      tz *= scale;
+      entry.clamped = true;
+    }
+    twist(B, 1, tx * h, ty * h, tz * h);
+    twist(A, -1, tx * h, ty * h, tz * h);
   };
   const contacts: Contact[] = [];
 
@@ -487,6 +621,22 @@ export function makePairPass(rules: UniverseRules): PairPass {
     else bodyOfHeld(b.vessel, bodyB);
     const h = (runA ?? runB)!.h;
     counters.solves++;
+    // The soft capture of the pair acts first: its force and torque are in the velocities the contacts are solved on,
+    // and are handed to the runs with the contacts' impulses (or alone, when nothing touches).
+    const soft = softs.get(key);
+    if (soft !== undefined) capture(soft, h);
+    const handSoft = (): void => {
+      if (soft === undefined) return;
+      hand(bodyA, runA);
+      hand(bodyB, runB);
+    };
+    // (The pieces of the two port parts do not collide with each other while the capture lasts.)
+    const offPorts = (): void => {
+      if (soft === undefined) return;
+      let n = 0;
+      for (const c of contacts) if (!(c.partA === soft.spec.aPort && c.partB === soft.spec.bPort)) contacts[n++] = c;
+      contacts.length = n;
+    };
     // The pair's origin is A's centre of mass; B's is given relative to it (a difference of two states of one frame).
     const ox = bodyA.x;
     const oy = bodyA.y;
@@ -503,13 +653,21 @@ export function makePairPass(rules: UniverseRules): PairPass {
     const fast = C * TICK > cr.speculativeTravelFraction * Math.min(A.thin, B.thin);
     contacts.length = 0;
     if (fast) {
-      if (!advance(A, B, motionA, motionB, h, IMPACT_TOLERANCE, impact)) return;
+      if (!advance(A, B, motionA, motionB, h, IMPACT_TOLERANCE, impact)) {
+        handSoft();
+        return;
+      }
       // The contact where the first pair of pieces touches, with the lever arms of that instant.
       pose.R.set(impact.pose.R);
       pose.tx = impact.pose.tx;
       pose.ty = impact.pose.ty;
       pose.tz = impact.pose.tz;
       contacts.push(contactOf(A, B, impact.hit, impact.attitudeA, true));
+      offPorts();
+      if (contacts.length === 0) {
+        handSoft();
+        return;
+      }
     } else {
       // B's VES in A's now: the origins are the centres of mass less the rotated offsets.
       const ma = bodyA.m;
@@ -579,7 +737,11 @@ export function makePairPass(rules: UniverseRules): PairPass {
           return reach;
         });
       }
-      if (contacts.length === 0) return;
+      offPorts();
+      if (contacts.length === 0) {
+        handSoft();
+        return;
+      }
       // The order of the solve: by part index, then by piece (ARCHITECTURE 7.4: a fixed order).
       contacts.sort((p, q) => p.partA - q.partA || p.partB - q.partB || p.pieceA - q.pieceA || p.pieceB - q.pieceB);
       if (contacts.length > MAX_CONTACTS) {
@@ -647,6 +809,7 @@ export function makePairPass(rules: UniverseRules): PairPass {
       const rec = record(a, b, speed);
       rec.hypervelocity = true;
       noteImpact(rec, hyper);
+      handSoft();
       return;
     }
     if (!(bodyA.invMass + bodyB.invMass > 0)) return;
@@ -756,5 +919,11 @@ export function makePairPass(rules: UniverseRules): PairPass {
     return rec;
   };
 
-  return { regime, solve, take, counters };
+  const soft = (a: string, b: string, tick: number, spec: SoftSpec): void => {
+    atTick(tick);
+    softs.set(`${a}\n${b}`, { spec, clamped: false });
+  };
+  const softClamped = (a: string, b: string): boolean => softs.get(`${a}\n${b}`)?.clamped === true;
+
+  return { regime, solve, take, soft, softClamped, counters };
 }

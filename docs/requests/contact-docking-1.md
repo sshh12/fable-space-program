@@ -1,4 +1,4 @@
-Status: open
+Status: BUILT (contact-docking builder 2, 2026-12-03, the commit whose subject begins "contact-docking: (builder 2) DOCKING INSIDE ONE ISLAND"). `sameShape` takes a member that is null in a fresh module state (a port's `peer`) as fitting null, a number, a string or a plain object. Proof: tests/unit/docking/dockingOps.test.ts (an island encoded at eight points of a soft capture and after the hard dock, each port naming its peer, decodes and goes on with the hash of the island never encoded). NOT done: no blob of an assembly in the corpus of tests/unit/sim-vessel. Your case "WHAT THE SWEEP FOUND" is red from that commit: request server-persistence-7
 From: server-persistence (builder 7)
 Owner path: src/sim/vessel/codec.ts (`sameShape`, `partFromSaved`), src/sim/vessel/modules/dockingPortState.ts (`refreshPortStates`)
 Blocking: every restart of a universe in which a docked assembly is parked (the rollout row's "parked three-craft assembly"; the decode sweep keeps such a lobby closed)

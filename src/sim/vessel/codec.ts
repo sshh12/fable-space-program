@@ -512,9 +512,16 @@ function str(strings: readonly string[], i: number): string {
   return s;
 }
 
-/** True when `x` has the shape of `model`: the same keys with values of the same kind, arrays of the same length. */
+/**
+ * True when `x` has the shape of `model`: the same keys with values of the same kind, arrays of the same length.
+ * A member that is NULL in the model (a fresh state's: a docking port's `peer`, which names the port it is
+ * captured by or docked to once it is) says nothing of the shape it has when it is set: null, a number, a
+ * string or a plain object fit it (request contact-docking-1: a docked port's peer made every docked assembly
+ * undecodable).
+ */
 function sameShape(model: unknown, x: unknown): boolean {
-  if (model === null || x === null) return model === x || typeof model === 'number' || typeof x === 'number';
+  if (model === null) return x === null || typeof x === 'number' || typeof x === 'string' || (typeof x === 'object' && !Array.isArray(x));
+  if (x === null) return typeof model === 'number';
   if (Array.isArray(model)) return Array.isArray(x) && x.length === model.length && model.every((m, i) => sameShape(m, x[i]));
   if (typeof model === 'object') {
     if (typeof x !== 'object' || Array.isArray(x)) return false;
