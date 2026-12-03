@@ -511,8 +511,10 @@ export class DirectoryEndpoint {
   private routed(take: false): number;
   private routed(take: boolean): Effect[] | number {
     const u = this.u;
-    const all = (ENDPOINTS.get(u) ?? []).filter((e) => !e.gone);
-    if (all.length <= 1 || ruleOff('effects.routed')) return take ? u.drainEffects() : u.effects.length;
+    const made = ENDPOINTS.get(u) ?? [];
+    const all = made.filter((e) => !e.gone);
+    // (One host, and none that is gone: everything is its own.)
+    if ((all.length <= 1 && all.length === made.length) || ruleOff('effects.routed')) return take ? u.drainEffects() : u.effects.length;
     if (u.effects.length === 0) return take ? [] : 0;
     const outside = all.find((e) => e.outside) ?? all[0]!;
     const holderOf = (islandId: string): DirectoryEndpoint | null => {
@@ -523,8 +525,11 @@ export class DirectoryEndpoint {
     const left = new Map<string, string>();
     const removedFrom = new Map<string, string>();
     const opened = new Map<string, DirectoryEndpoint>();
-    const ofIsland = (islandId: string): DirectoryEndpoint => opened.get(islandId) ?? holderOf(islandId) ?? outside;
-    const ofAccount = (accountId: string): DirectoryEndpoint => {
+    // (AN ISLAND THAT IS HELD FOR A HOST THAT IS GONE HAS NO HOLDER YET: what names it, and what was decided for a
+    // session aboard it, WAITS IN THE QUEUE for the host that restores it, whose first report makes it the
+    // holder. The host of the outside is not handed another host's island for want of a holder.)
+    const ofIsland = (islandId: string): DirectoryEndpoint | null => opened.get(islandId) ?? holderOf(islandId) ?? (u.islands.get(islandId)?.heldFor.has('host') ? null : outside);
+    const ofAccount = (accountId: string): DirectoryEndpoint | null => {
       const pilot = u.pilots.get(accountId);
       const rec = pilot && pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null;
       return rec && rec.islandId !== null ? ofIsland(rec.islandId) : outside;
@@ -533,8 +538,8 @@ export class DirectoryEndpoint {
     const rest: Effect[] = [];
     let count = 0;
     for (const e of u.effects) {
-      /** The addressee. */
-      let to: DirectoryEndpoint;
+      /** The addressee; null: nobody yet (it waits). */
+      let to: DirectoryEndpoint | null;
       switch (e.kind) {
         case 'islandInput':
           if (e.input.kind === 'remove') removedFrom.set(e.input.vesselId, e.islandId);
@@ -557,7 +562,7 @@ export class DirectoryEndpoint {
           let from: string | undefined;
           for (const id of e.vesselIds) if ((from = left.get(id)) !== undefined) break;
           to = from !== undefined ? ofIsland(from) : outside;
-          opened.set(e.islandId, to);
+          if (to !== null) opened.set(e.islandId, to);
           break;
         }
         case 'reduced':
