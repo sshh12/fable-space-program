@@ -230,7 +230,65 @@ plain step costs, and the snapshot after it is not built anew); (b) A REPLAY OF 
 ONLY: a predicting island solves no contact, its members do not act on each other, so a lever of another helm
 needs that helm's craft restored and stepped again and no other (a tenth of the ten-craft row). It needs a
 per-member save, restore and step of the island (not asked for in a request yet: it belongs with
-island-core-12).
+island-core-12), and it holds only for members that no constraint binds (a soft capture, a dock in progress).
+(The profile above was taken on 94200e6c; the rows of fdde4338 in the standing proof are with the codec that
+encodes a string once, contact-docking's 8d0e4b04: a copy of two craft about 0.17 ms where it was 0.33, of
+ten about 0.62 ms where it was 0.93, by the copier's time over its copies in a frame with a restore.)
+
+BUILDER 7's ADDITIONS (the API, the harness, how to run, the requests):
+- `src/client/net/replica.ts`: `ReplicaStats.opsBeforeEnter`; `PredictingReplica.op` leaves out an operation
+  stamped before the tick of the island that was last sent. `PredictingReplica.awaited` and the outcome wait
+  are GONE (the revert). Nothing else of src/client or labs/net changed.
+- The harness: `NET_CONTACT=compact,withhold` (tests/net/client/harness/server.ts, `InProcessServer.contact`,
+  `.replicasLost`): `compact` = `Island.compactOutcomes` on every island of the in-process host, with
+  `Island.replicaLost` for the members of an island a session is sent whole and for a state form the
+  session's budget let go (the shard's glue of 33a7cda1); `withhold` = both withheld-pose rules
+  (`MessagesOptions.withholdDuePoses`, `ServerConfig.withholdPoses`); `setKeyMembers(key.vesselIds)` is called
+  before every key, always. `watchOutcomeOrder(world, bot)` and `RunResult.outcomeOrder` (the outcomes heard,
+  those overtaken by a frame, the outcomes by form and bytes, those of a break-up's first second);
+  `InProcessServer.keysSent[].slots`; the line prints `orderOf` (resyncs, the stream's order, the forms and the
+  largest piece put back per kind of run).
+- Tests added: `crash.test.ts` "seed 6: no frame states a member of which an outcome ... has not been sent"
+  (EXPECTED FAIL while the withheld-pose rules are off by default: the marker goes when they are on);
+  `warp.test.ts` "HELD: the universe holds the island for five seconds"; `replica.test.ts`, the stale
+  operation at the end of "THE RING'S EDGES" (both strides).
+- HOW TO RUN (every proof through at-head, an ABSOLUTE report path):
+  ```
+  node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=<sha> -- npx vitest run src/client tests/unit/client tools/dev/boundaries.test.ts
+  NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=1000 REVERSAL_REPORT=<abs>.jsonl node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=<sha> -- npx vitest run tests/net/client/reversals.test.ts
+  NET_CONTACT=compact,withhold NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=100 REVERSAL_REPORT=<abs>.jsonl node tools/dev/heavy.mjs ... reversals.test.ts   # the lead's measure
+  node out/scratch/netcode-client/b7-sum.mjs <report.jsonl> [from] [to]        # a report per kind of run: faults, resyncs, order, forms, the largest piece
+  node out/scratch/netcode-client/b3-crashtable.mjs <report.jsonl> 0 999       # the crash picture's table of a report
+  SEEDS=6,0,324 [NET_CONTACT=...] node tools/dev/at-head.mjs --commit=<sha> -- npx tsx C:/dev/fable-space-game/out/scratch/netcode-client/b7-seed.ts   # single seeds
+  ```
+  Traces (each prints what it is for in its header): `b7-trace.ts` (the corrections above 5 m of a seed and
+  how late their outcomes came), `b7-trace2.ts` (an overtaken outcome: handed late by the host, or overtaken
+  in the session layer; the layer's remembered slots), `b7-ring.ts` (a restore the ring cannot reach: what
+  arrived), `b7-reappear.ts` (a vessel drawn again: the frames around it), `b7-softlanding.ts` (the drain in
+  a soft landing), `b7-own.ts` and `b7-own-frame.ts` (the self time of a replay and of a frame),
+  `b7-touch.ts` (the two craft that pass through each other).
+- REQUESTS FILED BY BUILDER 7: `universe-directory-23` (the host's withheld-pose rule turns crash seed 6 red:
+  BUILT as an option that is off, 0a3bc5f7), `server-persistence-8` (the session layer's remembered slots go
+  stale: BUILT, by id, 53c733bb). SAID TO THE LEAD AND NOT FILED: the session layer could drop the outcomes
+  stamped before an island it sends whole (each is a whole member the budget pays for nothing; the client
+  leaves them out since 9ceab9bd).
+- FOR net-joint-gate AND flight-hud-multiplayer: on the standing stream a staging break-up with contact asks
+  for its island about 1.3 times (count `resyncsAsked`; `resynced` reads on screen 17 times in 34 such runs);
+  near the ground the picture is slowed and every lever acts the drained time later, from 2 s before a
+  touchdown until the craft sleeps (the table of the soft landing above).
+
+WHAT A REVIEWER SHOULD ATTACK FIRST (builder 7's; builder 6's list below stands with it):
+(a) `PredictingReplica.op` and `enteredTick`: is every operation of an earlier stamp really in the island an
+`islandEnter` carries (a structural operation the session's budget still holds when the island is sent; an
+island sent for a new epoch; an operation stamped AT the tick, which is applied as before)? (b) WHAT THE
+SESSION DRAWS BETWEEN "the island is asked for" AND ITS ARRIVAL (`askResync` asks once and draws on: before
+9ceab9bd seed 324 drew one member of six for a frame; the own craft is put back by up to 16 m in a staging run
+with stalls when the island comes). (c) THE DRAIN ON A LANDING THAT DOES NOT BREAK: two seconds of levers that
+act 60 to 360 ms late, and for as long as the craft stands awake on its legs. (d) THE HARNESS'S GLUE FOR THE
+CONTACT STREAM against what server/shard and the gateway do (`NET_CONTACT`: `replicaLost` at every island
+sent whole, `setKeyMembers`, the island's switch), and `watchOutcomeOrder`'s reading of a slot. (e) THE TWO
+CRAFT THAT PASS THROUGH EACH OTHER in the harness (`b7-touch.ts`): the harness's entry of a second craft, or
+the universe's. (f) The expected fail of `crash.test.ts`: it asserts the stream of a setting that is off.
 
 ## AT BUILDER 6's STOP (2026-12-03): the proof on committed code, the misses, what a reviewer attacks first
 
