@@ -42,7 +42,7 @@ struct TerrainMaterial {
   albedoGain: array<vec4f, 6>,                // weight added per unit of the imagery's darkness [0, 1], saturation [2, 3], greenness [4, 5]
   p0: vec4f,                                  // slope range lo, hi; apron material index (-1 = none); material count
   p1: vec4f,                                  // detail albedo strength, detail normal strength, height-blend contrast (per layer height range), macro noise wavelength (m)
-  p2: vec4f,                                  // base roughness, Toksvig gain, apron edge width (m), lake depth (m)
+  p2: vec4f,                                  // base roughness, Toksvig gain, detail scales shown (from the coarsest; a fraction lets the next in), lake depth (m)
   p3: vec4f,                                  // shore wetness height (m), brightening of fresh material, AO strength of the detail maps, chroma share of the detail ratio
   p4: vec4f,                                  // texel size on the ground of the near, mid, far and aerial layers (m)
   p5: vec4f,                                  // hexagon blend: weight (octaves) per unit of height above / below the layer's mean; share of the far and aerial relief the terrain's own normal map replaces; width of the gravel shoulder around a site's concrete (m)
@@ -815,7 +815,10 @@ fn terrainDetail(t: TileRecord, local: vec3f, dlx: vec3f, dly: vec3f, facing: ve
     let texel = mat.p4[s];
     // A scale shows while one repeat spans more than 8 pixels, fully from 24; and it has gone again where
     // one of its texels spans some tens of pixels (the ground at one's feet shows nothing of the aerial layer).
-    let f = smoothstep(8.0, 24.0, period / footprint) * distFade * (1.0 - smoothstep(16.0, 64.0, texel / footprint));
+    // And only once its layers are in the textures (mat.p2.z counts the scales that are, from the coarsest:
+    // a set's layers are read when a view comes within their reach, materials.ts): the last factor is exactly
+    // 1 for a scale that is in, and lets one that has just arrived in over half a second.
+    let f = smoothstep(8.0, 24.0, period / footprint) * distFade * (1.0 - smoothstep(16.0, 64.0, texel / footprint)) * saturate(mat.p2.z - f32(${DETAIL_SCALES - 1} - s));
     if (s == ${DETAIL_SCALES - 1}) { o.aerial = f; }
     if (f <= 0.0) { continue; }
     // A site's slab shows its first scales only (mat.p10.w): poured concrete has grain and stains, and

@@ -197,7 +197,57 @@ export interface MaterialSet {
   index: Map<string, number>;
   /** Bytes of the four arrays with their mip chains. */
   bytes: number;
+  /**
+   * THE LAYERS ARRIVE BY SCALE, COARSE FIRST, WHEN THEY ARE ASKED FOR (`loadMaterialSet` reads `set.json` alone).
+   * `scalesIn` = how many of the detail scales are in the textures, counted from the coarsest (0 = none: the
+   * arrays are there and empty; 1 = the aerial layers; .. DETAIL_SCALES = all, the near layers last).
+   * `scalesAsked` = how many were asked for. A scale is in when every one of its layers is in its array and
+   * the array's mips are made; the arrays and their views are the same objects throughout.
+   */
+  readonly scalesIn: number;
+  readonly scalesAsked: number;
+  /** Ask for the `count` coarsest scales (no effect for a count already asked for). Their files are read at once, coarse first. */
+  request(count: number): void;
+  /**
+   * Once a frame: put layers that are decoded and waiting into their arrays, at most `maxLayers` of them
+   * (a 1024 x 1024 copy is main-thread time: a scale goes in over the frames it has layers), coarse first.
+   * True while a scale that was asked for is not in.
+   */
+  pump(maxLayers: number): boolean;
+  /** The first failure of a read or a decode, or null: a set with one stays short of what was asked for. */
+  readonly failure: string | null;
+  /** Bytes read so far (set.json and layers), and files. */
+  readonly read: { files: number; bytes: number };
 }
+
+/**
+ * How many of a body's detail scales (counted from the coarsest) the view of a camera can show, and how many
+ * to ask for ahead of that. A scale is drawn where one of its repeats spans more than 8 pixels and no further
+ * than `detailFadeDistanceM` (terrainDetail in shaders/surface.ts: `smoothstep(8, 24, period / footprint)`,
+ * `dist < fadeEnd`), so nothing of it is on screen while the nearest ground is further than
+ *   reach(scale) = min(detailFadeDistanceM, detailScale / (8 x pixelAngle)).
+ * `nearest` = a lower bound of the distance from the camera to the body's ground, m (the camera's height over
+ * the top of the body's elevation range); `pixelAngle` = 2 tan(fovY / 2) / render height, the angle of a
+ * pixel. `groundReachM` = distances within which something else needs a scale: [the mid layers, the far ones
+ * (the ground cover's leaf atlas goes with them), ... ] by scale index, 0 where nothing does (the rock field
+ * carries the near layers at any size on screen: its range stands for scale 0).
+ * `asked` looks ASK_AHEAD times as far, so that a scale is in before the camera can see it.
+ */
+export function materialScalesFor(nearest: number, pixelAngle: number, p: Pick<SurfaceParams, 'detailFadeDistanceM' | 'detailScale0M' | 'detailScale1M' | 'detailScale2M' | 'detailScale3M'>, groundReachM: readonly number[] = []): { needed: number; asked: number } {
+  const periods = [p.detailScale0M, p.detailScale1M, p.detailScale2M, p.detailScale3M];
+  let needed = 0;
+  let asked = 0;
+  for (let s = 0; s < DETAIL_SCALES; s++) {
+    const reach = Math.max(Math.min(p.detailFadeDistanceM, periods[s]! / (8 * pixelAngle)), groundReachM[s] ?? 0);
+    // Counted from the coarsest: a finer scale that is needed takes every coarser one with it.
+    if (nearest < reach) needed = Math.max(needed, DETAIL_SCALES - s);
+    if (nearest < ASK_AHEAD * reach) asked = Math.max(asked, DETAIL_SCALES - s);
+  }
+  return { needed, asked };
+}
+
+/** A scale is asked for when the camera is within this many times the distance at which it begins to show. */
+export const ASK_AHEAD = 1.5;
 
 /** The file set of the packs that holds the material sets, as `terrain/<set id>/<file>` (deploy/pack-sets.json: `assets`). */
 export const ASSETS_FILE_SET = 'assets';
@@ -221,13 +271,26 @@ export function packMaterialFiles(source: { file(set: string, relPath: string): 
   return (setId, file) => source.file(ASSETS_FILE_SET, `terrain/${setId}/${file}`);
 }
 
+/**
+ * A material set from its `set.json` ALONE: the manifest (what the material uniform, the rock field and the
+ * ground cover read) and the four texture arrays, empty. The layers, 29 MB over the two sets of the game, are
+ * read when a view needs them (`MaterialSet.request`, `materialScalesFor`): from orbit no detail scale is on
+ * screen and the picture is the same without them.
+ */
 export async function loadMaterialSet(ctx: RenderContext, setId: string, files?: MaterialFiles): Promise<MaterialSet> {
   const base = `${ctx.assetsUrl}/terrain/${setId}`;
+  const counted = { files: 0, bytes: 0 };
   const read = async (file: string): Promise<Uint8Array> => {
-    if (files) return files(setId, file);
-    const r = await fetch(`${base}/${file}`);
-    if (!r.ok) throw new Error(`terrain material set "${setId}": ${file} HTTP ${r.status}`);
-    return new Uint8Array(await r.arrayBuffer());
+    let bytes: Uint8Array;
+    if (files) bytes = await files(setId, file);
+    else {
+      const r = await fetch(`${base}/${file}`);
+      if (!r.ok) throw new Error(`terrain material set "${setId}": ${file} HTTP ${r.status}`);
+      bytes = new Uint8Array(await r.arrayBuffer());
+    }
+    counted.files++;
+    counted.bytes += bytes.byteLength;
+    return bytes;
   };
   const manifest = JSON.parse(new TextDecoder().decode(await read('set.json'))) as MaterialSetManifest;
   if (manifest.formatVersion !== 2 || !Array.isArray(manifest.materials) || manifest.materials.length === 0) throw new Error(`terrain material set "${setId}": bad set.json (formatVersion 2 expected)`);
@@ -248,18 +311,44 @@ export async function loadMaterialSet(ctx: RenderContext, setId: string, files?:
   const wide = DETAIL_SCALES - 1;
   const wideA = mk(`terrain.detailWideA.${setId}`, 'rgba8unorm-srgb', manifest.wideSize, count * wide);
   const wideB = mk(`terrain.detailWideB.${setId}`, 'rgba8unorm', manifest.wideSize, count * wide);
-  const load = async (file: string, texture: GPUTexture, layer: number): Promise<void> => {
-    const bitmap = await createImageBitmap(new Blob([(await read(file)) as Uint8Array<ArrayBuffer>]), IMAGE_DECODE_OPTIONS);
-    if (bitmap.width !== texture.width || bitmap.height !== texture.height) throw new Error(`terrain material set "${setId}": ${file} is ${bitmap.width} x ${bitmap.height}, expected ${texture.width}`);
-    ctx.device.queue.copyExternalImageToTexture({ source: bitmap }, { texture, origin: [0, 0, layer], premultipliedAlpha: false }, [texture.width, texture.height]);
-    bitmap.close();
+  // The layers of one scale: where each file goes (scale 0 = the near arrays; 1..3 = the wide ones).
+  const layersOf = (s: number): { file: string; texture: GPUTexture; layer: number }[] =>
+    manifest.materials.flatMap((m, i) => {
+      const l = m.layers[s]!;
+      return s === 0
+        ? [
+            { file: l.albedoHeight, texture: nearA, layer: i },
+            { file: l.normalRoughAo, texture: nearB, layer: i },
+          ]
+        : [
+            { file: l.albedoHeight, texture: wideA, layer: wide * i + s - 1 },
+            { file: l.normalRoughAo, texture: wideB, layer: wide * i + s - 1 },
+          ];
+    });
+  let scalesAsked = 0;
+  let scalesIn = 0;
+  let failure: string | null = null;
+  // Layers of a scale that are not in their array yet (being read, being decoded, or waiting below), per scale.
+  const outstanding = new Array<number>(DETAIL_SCALES).fill(0);
+  const waiting: { bitmap: ImageBitmap; texture: GPUTexture; layer: number; scale: number }[] = [];
+  const fetchScale = (s: number): void => {
+    for (const { file, texture, layer } of layersOf(s)) {
+      outstanding[s]!++;
+      read(file)
+        .then((bytes) => createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>]), IMAGE_DECODE_OPTIONS))
+        .then((bitmap) => {
+          if (bitmap.width !== texture.width || bitmap.height !== texture.height) {
+            const size = `${bitmap.width} x ${bitmap.height}`;
+            bitmap.close();
+            throw new Error(`${file} is ${size}, expected ${texture.width}`);
+          }
+          waiting.push({ bitmap, texture, layer, scale: s });
+        })
+        .catch((e: unknown) => {
+          failure ??= `terrain material set "${setId}": ${e instanceof Error ? e.message : String(e)}`;
+        });
+    }
   };
-  await Promise.all(
-    manifest.materials.flatMap((m, i) =>
-      m.layers.flatMap((l, s) => (s === 0 ? [load(l.albedoHeight, nearA, i), load(l.normalRoughAo, nearB, i)] : [load(l.albedoHeight, wideA, wide * i + s - 1), load(l.normalRoughAo, wideB, wide * i + s - 1)])),
-    ),
-  );
-  for (const t of [nearA, nearB, wideA, wideB]) core.mips.generate(t);
   return {
     manifest,
     nearA,
@@ -272,6 +361,41 @@ export async function loadMaterialSet(ctx: RenderContext, setId: string, files?:
     viewWideB: wideB.createView({ dimension: '2d-array' }),
     index: new Map(manifest.materials.map((m, i) => [m.id, i])),
     bytes,
+    get scalesIn() {
+      return scalesIn;
+    },
+    get scalesAsked() {
+      return scalesAsked;
+    },
+    get failure() {
+      return failure;
+    },
+    get read() {
+      return { ...counted };
+    },
+    request(count: number): void {
+      // Coarse first: the aerial layers (the last scale), then towards the near ones.
+      while (scalesAsked < Math.min(count, DETAIL_SCALES)) fetchScale(DETAIL_SCALES - 1 - scalesAsked++);
+    },
+    pump(maxLayers: number): boolean {
+      for (let n = 0; n < maxLayers && waiting.length > 0; n++) {
+        // The coarsest scale that waits goes first.
+        let at = 0;
+        for (let i = 1; i < waiting.length; i++) if (waiting[i]!.scale > waiting[at]!.scale) at = i;
+        const w = waiting.splice(at, 1)[0]!;
+        ctx.device.queue.copyExternalImageToTexture({ source: w.bitmap }, { texture: w.texture, origin: [0, 0, w.layer], premultipliedAlpha: false }, [w.texture.width, w.texture.height]);
+        w.bitmap.close();
+        outstanding[w.scale]!--;
+      }
+      // A scale is in when all its layers are, and the coarser scales before it: the mips of its two arrays
+      // are made then (of the whole arrays: the layers of the other scales come out as they were).
+      while (scalesIn < scalesAsked && outstanding[DETAIL_SCALES - 1 - scalesIn] === 0 && failure === null) {
+        const s = DETAIL_SCALES - 1 - scalesIn;
+        for (const t of s === 0 ? [nearA, nearB] : [wideA, wideB]) core.mips.generate(t);
+        scalesIn++;
+      }
+      return scalesIn < scalesAsked;
+    },
   };
 }
 
@@ -315,6 +439,14 @@ export function materialRegions(layer: TileLayerManifest, calibrationLevel: numb
   }));
 }
 
+/**
+ * Float index, in the material uniform, of the number of detail scales that are SHOWN, counted from the
+ * coarsest (`mat.p2.z` of the shader: scale s has the weight saturate(p2.z - (DETAIL_SCALES - 1 - s)), so 0
+ * shows none, DETAIL_SCALES all of them at their full weight, and a fraction lets the next one in). The
+ * feature writes it as the layers of the set arrive (feature.ts).
+ */
+export const MATERIAL_SCALES_FLOAT = MAX_CLASSES * 12 + MAX_MATERIALS * DETAIL_SCALES * 8 + 48 + 10;
+
 /** The TerrainMaterial uniform (shaders/surface.ts) of a body. `sites`: at most MAX_SITES, in the order of their index. */
 export function buildMaterialUniform(set: MaterialSet, p: SurfaceParams, sites: readonly SiteGroundPlan[] = [], regions: readonly MaterialRegion[] = []): Float32Array<ArrayBuffer> {
   const f = new Float32Array(MATERIAL_UNIFORM_FLOATS);
@@ -357,6 +489,9 @@ export function buildMaterialUniform(set: MaterialSet, p: SurfaceParams, sites: 
   const macroRatio = Math.max(1, Math.round(p.orbitalWavelengthM / p.macroNoiseWavelengthM));
   f.set([p.slopeLo, p.slopeHi, m.apronMaterial ? idx(m.apronMaterial) : -1, m.materials.length], o);
   f.set([p.detailAlbedoStrength, p.detailNormalStrength, p.detailHeightContrast, p.orbitalWavelengthM / macroRatio], o + 4);
+  // p2.z = how many detail scales are shown (MATERIAL_SCALES_FLOAT): none until the feature says so, as the
+  // layers of the set arrive.
+  if (o + 10 !== MATERIAL_SCALES_FLOAT) throw new Error('terrain: MATERIAL_SCALES_FLOAT does not name p2.z of the material uniform');
   f.set([p.baseRoughness, p.toksvigGain, 0, p.lakeDepthM], o + 8);
   f.set([p.shoreWetnessHeightM, p.freshAlbedoBoost, p.detailAoStrength, p.detailChroma], o + 12);
   f.set([p.detailScale0M / m.nearSize, p.detailScale1M / m.wideSize, p.detailScale2M / m.wideSize, p.detailScale3M / m.wideSize], o + 16);

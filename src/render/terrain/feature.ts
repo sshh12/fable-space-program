@@ -16,7 +16,7 @@ import { createTileSource } from '@/terrain/tileSource';
 import { createGridMesh, GRID_VERTEX_LAYOUT, type GridMesh } from './gridMesh';
 import { loadLowResAlbedo, srgbToLinear } from './lowResAlbedo';
 import { capMaxLevel, capMorph, fitLodScale, GRID_QUADS, GRID_VERTS, GroundSpeed, levelRange, LOD_K_MAX, LOD_K_MIN, lodK, morphWindow, POOL_LOW, smooth01, warpLevelCap, type ReliefFloor } from './lod';
-import { buildMaterialUniform, createNoiseTexture, loadMaterialSet, materialRegions, readSurfaceParams, type MaterialSet, type SiteGroundPlan, type SurfaceParams } from './materials';
+import { buildMaterialUniform, createNoiseTexture, loadMaterialSet, MATERIAL_SCALES_FLOAT, materialRegions, materialScalesFor, readSurfaceParams, type MaterialSet, type SiteGroundPlan, type SurfaceParams } from './materials';
 import { BodyQuadtree, TILE_READY, type DrawItem, type LodObserverFixed, type SelectParams, type TileNode, type ViewFrustum } from './quadtree';
 import { CoverRenderer, loadLeafAtlas, type CoverBodyInfo, type CoverOptions, type CoverSite } from './cover';
 import { buildRecordConstants, type RecordContext, type SiteDisc } from './records';
@@ -24,7 +24,7 @@ import { RockRenderer } from './rocks';
 import { BODY_UNIFORM_BYTES, MAX_OBSERVERS, RECORD_BYTES, RECORD_FLOATS, TERRAIN_SHADOW_WGSL, TILE_FRAME_BYTES, TILE_FRAME_FLOATS } from './shaders/common';
 import { regolithBrdfWgsl, TERRAIN_BRDF_WGSL } from './shaders/lighting';
 import { padPlacements, placePads, type PadPlacement } from './sitePlan';
-import { MATERIAL_UNIFORM_FLOATS, TERRAIN_GBUFFER_WGSL, TERRAIN_WATER_WGSL } from './shaders/surface';
+import { DETAIL_SCALES, MATERIAL_UNIFORM_FLOATS, TERRAIN_GBUFFER_WGSL, TERRAIN_WATER_WGSL } from './shaders/surface';
 import { TileStreamer, type PoolDemand, type StreamBody, type StreamerOptions, type StreamStats } from './streamer';
 import { fetchTileSourceSpec, listTileSets } from './tileSourceSpec';
 import type { BoundSphere } from './tileMath';
@@ -178,6 +178,12 @@ export interface TerrainDebug {
   residency(bodyId: string): { wantedLevel: number; residentLevel: number; wanted: number[]; resident: number[] } | null;
   /** Ground plans the body's material holds: one per pad of its sites, at most MAX_SITES (sitePlan.ts). For tests. */
   groundPlans(bodyId: string): number;
+  /**
+   * The material set of every body: how many detail scales (from the coarsest) the last frame's camera could
+   * show (`needed`), were asked for, are in the textures and are shown; the leaf atlas of its ground cover
+   * ('none' = the set has none); and what was read of the set so far (files, bytes; `set.json` included).
+   */
+  materials(): Record<string, { needed: number; asked: number; in: number; shown: number; leaves: 'none' | 'waiting' | 'asked' | 'in'; files: number; bytes: number }>;
 }
 
 export interface TerrainFeature extends RenderFeature, TemporalFeature {
@@ -186,6 +192,16 @@ export interface TerrainFeature extends RenderFeature, TemporalFeature {
   readonly rocks: RenderFeature | null;
   /** With `rocksSeparate`: the feature that draws the ground cover (add it after this one); else null. */
   readonly cover: RenderFeature | null;
+  /**
+   * A VIEW OF A BODY'S GROUND IS COMING (the menu's transit to a pad, a launch, a seat on a landed craft): ask
+   * for the whole of its material set now, ahead of the camera. The feature starts with a set's `set.json`
+   * alone and reads its layers (12 and 17 MB for the two bodies of the game) by scale, coarse first, when the
+   * camera comes within the distance at which a scale begins to show; without this call a cut to the ground
+   * finds the feature busy (`isIdle()` false) until they are in. Resolves when everything of the set is in its
+   * textures and shown; frames must be running (layers go into their arrays a few a frame). Rejects when a
+   * file of the set cannot be read, or for a body the feature does not draw.
+   */
+  requestMaterials(bodyId: string): Promise<void>;
 }
 
 interface BodyState {
@@ -208,6 +224,19 @@ interface BodyState {
   padsWaiting: PadPlacement[];
   groundPlans: number;
   landcover: TileManifest['layers'][string] | undefined;
+  /**
+   * THE SET'S LAYERS ARRIVE WHEN A VIEW NEEDS THEM (materials.ts: the set is made from its `set.json` alone).
+   * `scalesNeeded` = how many detail scales (from the coarsest) the camera of the last frame could show of
+   * this body; `scalesShown` = how many the material uniform lets in (it follows `set.scalesIn`, half a second
+   * a scale; the feature is busy until it has reached what is needed). `groundReach` = within which distance
+   * of the ground something else carries a scale: the rock field the near layers, the ground cover the leaf
+   * atlas (read with the far layers). `leaves`: the atlas of the set's ground cover: 'none' = the set has
+   * none; else not asked for, on its way, in.
+   */
+  scalesNeeded: number;
+  scalesShown: number;
+  groundReach: number[];
+  leaves: 'none' | 'waiting' | 'asked' | 'in';
   materialBuffer: GPUBuffer;
   uniform: GPUBuffer;
   uniformData: Float32Array<ArrayBuffer>;
@@ -261,6 +290,10 @@ const RELIEF_RADII = 16;
 const FAST_FADE_SECONDS = 0.12;
 const FAST_FADE_WINDOW = 3;
 const FADE_SECONDS = 0.35;
+/** A detail scale whose layers have arrived is let in over this long, s (at once right after a camera cut). */
+const SCALE_FADE_SECONDS = 0.5;
+/** Layers of a material set copied into their arrays per frame at the default upload budget (they scale with it). */
+const MATERIAL_LAYERS_PER_FRAME = 2;
 
 const mat3Columns = (m: Readonly<Mat3>, out: Float32Array, o: number): void => {
   out[o] = m[0];
@@ -325,6 +358,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
   let initialised = false;
   let overflowReported = false;
   let fastFadeUntil = -1;
+  // After resetTemporal: a detail scale that is in is shown at once (settleMaterials), for one frame.
+  let snapMaterials = false;
   // Seconds of rendered frames: the clock of the fade-ins. (FrameContext.realTime stands still while a
   // deterministic screenshot is taken; a tile that arrives then must still relax.)
   let clock = 0;
@@ -470,6 +505,11 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       padsWaiting,
       groundPlans: sitePlans.length,
       landcover: manifest.layers[TILE_LAYER.landcover],
+      scalesNeeded: 0,
+      scalesShown: 0,
+      // By scale: the rocks carry the near layers as far as they are drawn; the cover's reach is set with the cover.
+      groundReach: [options.rocks !== false ? params.rockRangeM : 0, 0, 0, 0],
+      leaves: 'none',
       materialBuffer,
       uniform,
       uniformData: new Float32Array(BODY_UNIFORM_BYTES / 4),
@@ -504,6 +544,73 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     };
     placeBodyPads(b);
     return b;
+  };
+
+  // ------------------------------------------------------------------------------------ material sets
+  // A set is made from its set.json alone; its layers (29 MB over the two sets) are read by scale, coarse
+  // first, when a camera comes within the distance at which a scale begins to show (materialScalesFor), and
+  // the ground cover's leaf atlas with the far layers. From orbit nothing is read and the picture is the same.
+  const materialScale = new Float32Array(1);
+  const materialWaiters: { body: BodyState; resolve: () => void; reject: (e: Error) => void }[] = [];
+  const failedSets = new Set<string>();
+  /** Everything of a body's set that a view of its ground reads is in and shown. */
+  const materialsWhole = (b: BodyState): boolean => b.scalesShown >= DETAIL_SCALES && b.leaves !== 'waiting' && b.leaves !== 'asked';
+
+  /** Ask for the `scales` coarsest detail scales of a body's set (and, from the far layers on, its leaf atlas). */
+  const askMaterials = (b: BodyState, scales: number): void => {
+    if (scales > b.set.scalesAsked) b.set.request(scales);
+    if (scales >= 2 && b.leaves === 'waiting') {
+      b.leaves = 'asked';
+      loadLeafAtlas(ctx, b.set.manifest.id, b.set.manifest.cover!.foliage).then(
+        (view) => {
+          cover?.setLeaves(b.id, view);
+          b.leaves = 'in';
+        },
+        (e: unknown) => coreOf(ctx).reportError(e instanceof Error ? e.message : String(e)),
+      );
+    }
+  };
+
+  /** What the camera of this frame can show of a body's detail scales: asked for ahead, needed within reach. */
+  const materialsFor = (b: BodyState, frame: FrameContext, pose: BodyPose): void => {
+    const pixelAngle = (2 * Math.tan(frame.camera.fovY / 2)) / frame.renderSize[1];
+    // (A lower bound of the distance to any ground of the body: the camera's height over the top of its range.)
+    const nearest = Math.max(0, pose.cameraAltitude - b.def.terrain!.maxElevation);
+    const { needed, asked } = materialScalesFor(nearest, pixelAngle, b.params, b.groundReach);
+    b.scalesNeeded = needed;
+    askMaterials(b, asked);
+  };
+
+  /**
+   * Once a frame: layers that have arrived go into their arrays (a few a frame: a copy of a 1024 x 1024 image
+   * is main-thread time), and the material uniform lets a scale that is in show: at once within the seconds
+   * after a camera cut or a restart of the temporal sequences, else over SCALE_FADE_SECONDS.
+   */
+  const settleMaterials = (dt: number, snap: boolean): void => {
+    for (const b of bodies) {
+      if (b.set.scalesAsked > b.set.scalesIn) {
+        b.set.pump(MATERIAL_LAYERS_PER_FRAME);
+        const failure = b.set.failure;
+        if (failure && !failedSets.has(b.id)) {
+          failedSets.add(b.id);
+          coreOf(ctx).reportError(failure);
+        }
+      }
+      const target = b.set.scalesIn;
+      if (b.scalesShown !== target) {
+        b.scalesShown = snap ? target : Math.min(target, b.scalesShown + dt / SCALE_FADE_SECONDS);
+        materialScale[0] = b.scalesShown;
+        device.queue.writeBuffer(b.materialBuffer, MATERIAL_SCALES_FLOAT * 4, materialScale);
+      }
+    }
+    for (let i = materialWaiters.length - 1; i >= 0; i--) {
+      const w = materialWaiters[i]!;
+      const failure = w.body.set.failure;
+      if (!failure && !materialsWhole(w.body)) continue;
+      materialWaiters.splice(i, 1);
+      if (failure) w.reject(new Error(failure));
+      else w.resolve();
+    }
   };
 
   /**
@@ -1019,7 +1126,11 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         for (const b of bodies) {
           const def = b.set.manifest.cover;
           if (def && b.landcover) {
-            covered.push({ id: b.id, def: b.def, cover: def, tileset: b.def.terrain!.tileset, landcover: b.landcover, sites: b.sites, seaLevel: b.hasOcean ? b.seaLevel : null, leaves: await loadLeafAtlas(ctx, b.set.manifest.id, def.foliage ?? null) });
+            // The renderer is made with the one-texel stand-in of a set without leaves; the set's own atlas is
+            // read when a view comes within the cover's reach (materialsFor), and no cover is drawn before.
+            covered.push({ id: b.id, def: b.def, cover: def, tileset: b.def.terrain!.tileset, landcover: b.landcover, sites: b.sites, seaLevel: b.hasOcean ? b.seaLevel : null, leaves: await loadLeafAtlas(ctx, b.set.manifest.id, null) });
+            if (def.foliage) b.leaves = 'waiting';
+            b.groundReach[DETAIL_SCALES - 2] = def.kinds.reduce((m, k) => Math.max(m, k.rangeM), 0);
           }
         }
         if (covered.length > 0) cover = new CoverRenderer(ctx, provider, source, noiseView, covered);
@@ -1067,6 +1178,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         // (A pad that stands at the natural height of its centre: placed in the frame that finds its body loaded.)
         if (b.padsWaiting.length > 0) placeBodyPads(b);
         selectBody(b, frame, pose);
+        materialsFor(b, frame, pose);
       }
       ctx.perf.cpuEnd('terrain.select');
       resumeFrame = undefined;
@@ -1085,22 +1197,28 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       }
       streamer.noteFit(lodScale, demand);
       streamer.update(frameIndex);
+      settleMaterials(frame.realDt, snapMaterials || clock < fastFadeUntil);
+      snapMaterials = false;
       ctx.perf.cpuEnd('terrain.stream');
       const t2 = performance.now();
       for (const b of active) buildBody(b, frame, frame.bodies[b.bodyIndex]!);
       uploadRecords();
       if (instanceCount > 0) device.queue.writeBuffer(instanceBuffer, 0, instances, 0, instanceCount);
       const t3 = performance.now();
-      rocks?.prepare(frame, rocksEnabled ? active.map((b) => ({ id: b.id, bodyIndex: b.bodyIndex, observers: b.observers })) : []);
+      // (Rocks carry the near layers of their body's set, the ground cover its leaf atlas: neither is placed
+      // before those are in. Both are needed, and awaited by isIdle, wherever either could be drawn.)
+      rocks?.prepare(frame, rocksEnabled ? active.filter((b) => b.set.scalesIn >= DETAIL_SCALES).map((b) => ({ id: b.id, bodyIndex: b.bodyIndex, observers: b.observers })) : []);
       const t3b = performance.now();
       cover?.prepare(
         frame,
         coverEnabled
-          ? active.map((b) => {
-              const pose = frame.bodies[b.bodyIndex]!;
-              const o = b.observers[0]!;
-              return { id: b.id, bodyIndex: b.bodyIndex, eye: o.pos, r: o.r, dir: o.dir, frustum: frustumOf(frame, pose) };
-            })
+          ? active
+              .filter((b) => b.set.manifest.cover !== null && b.landcover !== undefined && (b.leaves === 'in' || b.leaves === 'none'))
+              .map((b) => {
+                const pose = frame.bodies[b.bodyIndex]!;
+                const o = b.observers[0]!;
+                return { id: b.id, bodyIndex: b.bodyIndex, eye: o.pos, r: o.r, dir: o.dir, frustum: frustumOf(frame, pose) };
+              })
           : [],
       );
       const streamed = streamer.stats();
@@ -1234,6 +1352,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     resetTemporal() {
       if (!initialised) return;
       resumeFrame = frameIndex;
+      snapMaterials = true;
       for (const b of bodies) {
         b.K = 0;
         for (const n of b.tree.allNodes()) n.fadeSeconds = 0;
@@ -1247,7 +1366,19 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       if (rocks && !rocks.isIdle()) return false;
       if (cover && !cover.isIdle()) return false;
       // A tile still relaxing from its fade-in changes the image, and so do level ranges that are still moving.
-      return bodies.every((b) => b.frameIndex !== frameIndex || (b.tree.fading === 0 && Math.abs(b.K - b.targetK) <= 0.002 * b.targetK));
+      // And so does a detail scale the view can show whose layers are not in yet, or are still being let in
+      // (with the far layers: the ground cover's leaf atlas).
+      return bodies.every(
+        (b) => b.frameIndex !== frameIndex || (b.tree.fading === 0 && Math.abs(b.K - b.targetK) <= 0.002 * b.targetK && b.scalesShown >= b.scalesNeeded && (b.scalesNeeded < 2 || (b.leaves !== 'waiting' && b.leaves !== 'asked'))),
+      );
+    },
+
+    requestMaterials(bodyId: string): Promise<void> {
+      const b = bodies.find((x) => x.id === bodyId);
+      if (!b) return Promise.reject(new Error(`terrain: no body "${bodyId}" is drawn`));
+      askMaterials(b, DETAIL_SCALES);
+      if (materialsWhole(b)) return Promise.resolve();
+      return new Promise<void>((resolve, reject) => materialWaiters.push({ body: b, resolve, reject }));
     },
 
     rocks: rocksFeature,
@@ -1311,6 +1442,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       provider: () => provider,
       bodies: () => bodies.map((b) => b.id),
       groundPlans: (bodyId) => bodies.find((x) => x.id === bodyId)?.groundPlans ?? 0,
+      materials: () => Object.fromEntries(bodies.map((b) => [b.id, { needed: b.scalesNeeded, asked: b.set.scalesAsked, in: b.set.scalesIn, shown: b.scalesShown, leaves: b.leaves, ...b.set.read }])),
       residency(bodyId) {
         const b = bodies.find((x) => x.id === bodyId);
         if (!b || b.frameIndex < 0) return null;

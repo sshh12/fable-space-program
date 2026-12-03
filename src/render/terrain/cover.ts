@@ -763,7 +763,7 @@ export class CoverRenderer {
     private readonly ctx: RenderContext,
     private readonly provider: TerrainAuthority,
     source: TileSource,
-    noiseView: GPUTextureView,
+    private readonly noiseView: GPUTextureView,
     infos: CoverBodyInfo[],
   ) {
     const device = (this.device = ctx.device);
@@ -914,6 +914,29 @@ export class CoverRenderer {
   /** The renderer's pipelines, for the feature to have them created ahead (`shaders.warm`). */
   pipelines(): Tracked<unknown>[] {
     return [this.gbuffer, this.shadow, this.leafShadow];
+  }
+
+  /**
+   * The leaf atlas of a body's set has arrived (it is read when a view comes within the cover's reach, with
+   * the far layers of the set: feature.ts): the body's bind group is made again with it. Until then the body
+   * is given no observer, so nothing of its cover is drawn with the stand-in the renderer was made with.
+   */
+  setLeaves(bodyId: string, leaves: GPUTextureView): void {
+    const b = this.bodies.find((x) => x.info.id === bodyId);
+    if (!b) return;
+    b.info.leaves = leaves;
+    b.group = this.device.createBindGroup({
+      label: `terrain.cover.${bodyId}`,
+      layout: this.layout,
+      entries: [
+        { binding: 0, resource: { buffer: b.uniform } },
+        { binding: 1, resource: { buffer: this.recordBuffer } },
+        { binding: 2, resource: { buffer: this.chunkBuffer } },
+        { binding: 3, resource: { buffer: this.instanceBuffer } },
+        { binding: 4, resource: this.noiseView },
+        { binding: 5, resource: leaves },
+      ],
+    });
   }
 
   /**
