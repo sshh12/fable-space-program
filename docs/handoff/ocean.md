@@ -1493,12 +1493,12 @@ Looked at beside the recorded picture (sheets recorded | actual at half size, `o
 
 | Checkpoint | px that differ | What is different | |
 |---|---|---|---|
-| `ocean-climb-2m` | 921,550 | the overcast sky has its clouds (the brighter sea stops the meter down 0.8 EV); a slate sea with a sheen on the wave faces where a flat warm grey lay under a blank band | better |
-| `ocean-climb-200m` | 921,428 | the same; the slick hairlines are faint streaks | better |
+| `ocean-climb-2m` | 921,550 | the overcast sky has its clouds (the brighter sea stops the meter down 1.3 EV, 10.84 -> 12.12; the 0.8 this line gave first was the second form's); a slate sea with a sheen on the wave faces where a flat warm grey lay under a blank band | better |
+| `ocean-climb-200m` | 921,428 | the same (the meter about 1.3 EV down as well); the slicks under the horizon: faint streaks to the builder, PALE BLUE FILMS WITH DRAWN EDGES to the lead's records agent, whose reading stands (17.10 item 5) | better for the sky and the sea's level; the slicks are not |
 | `ocean-climb-20km` | 327,755 | the concentric lines in the glint are gone | better |
 | `ocean-climb-400km` | 83,876 | nothing the eye finds (mean 0.06 level) | same |
 | `splashdown` | 672,441 | the sea greys towards the horizon, whitecaps and wave texture; no calm pond under the capsule | better |
-| `parachute-descent` | 660,356 | the sea greys towards the horizon where it was navy to the haze | better |
+| `parachute-descent` | 660,356 | the sea greys towards the horizon where it was navy to the haze | better to the builder; THE SAME to the lead's records agent, whose reading stands |
 | `shoreline` | 28 % | the dark smear band (a cloud's shadow mirroring the cloud base) and the pale level lines are gone | better |
 | `pad-noon` | 43,187 | the far sea a shade lighter, its pale straight lines gone | better |
 | `pad-sunset` | 54,510 | the sea strip mirrors the evening sky, light blue-grey where it was dark grey: the largest change of a clear-sky view | better, for the lead's eye |
@@ -1521,10 +1521,13 @@ does, compared with the first load's picture; per-load hashes in `out/screens/oc
 So `shoreline` can be recorded as exact. What can still differ from load to load is the terrain where it is seen
 (`ocean-15`).
 
-**Numbers on the final form** (c7d90fa4 where it differs from 17.6's "after"): `ocean-climb-2m` far sea / band
-0.197 on 8e35feaf (the gate's picture of c7d90fa4 looked at: a slate sea with a sheen on the wave faces);
-`ocean-climb-200m` 0.293; overcast splashdown 0.319 / 0.093 (sun 35), 0.163 / 0.048 (sun 12); clear sky 0.317 /
-0.069; dawn at 8 degrees EV 12.13, sky 0.91.
+**Numbers on the SECOND form** (8e35feaf; batch 3's step with the functional specs served the snapshot of
+80603553, the tree BEFORE c7d90fa4: the harness says so in `out/scratch/ocean/batch3.log`, line 1218):
+`ocean-climb-2m` far sea / band 0.197, EV 11.65; `ocean-climb-200m` 0.293, EV 11.90; overcast splashdown 0.319 /
+0.093 (sun 35), 0.163 / 0.048 (sun 12); clear sky 0.317 / 0.069; dawn at 8 degrees EV 12.13, sky 0.91. ON THE
+FINAL FORM (c7d90fa4) batch 3 measured the gate's pictures, the twenty loads, the profile and the budget rows, and
+of the functional numbers only the meter of `ocean-climb-2m` (EV 12.12 on every load of the proof). The
+functional numbers on the final form are batch `ocean-batch4`'s step `final2`, below.
 
 **Perf on c7d90fa4, and the cause** (batch of 22:21): the lab's near pass 0.994 ms (splashdown) and 1.266 ms
 (coast) as shipped; without the mirror's cloud terms (`setCloudMirror(false)`) 0.671 and 0.891: THEIR PRESENCE
