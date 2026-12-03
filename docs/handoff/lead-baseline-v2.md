@@ -2173,13 +2173,15 @@ the maintainer names for the deck from 20 km (not built).
 
 ## 34. The sea views re-recorded after the ocean's visual round (2026-12-02; a successor records agent)
 
-**RUNNING STATE, 14:45 local (22:45 UTC): NOTHING IS RE-RECORDED, AND THE LEAD HOLDS THE RECORDING** until
-the ocean's builder has shown that its cure of the splashdown budget row (49b7a5b9: the mirror's cloud terms
-worked out once per pixel; no change of the picture intended) draws c7d90fa4's pictures to the bit. The
-recording is then made on HEAD at or after 49b7a5b9, on the lead's word. While it is held, the queued batch
-runs only its `ev` and `net` steps (a batch without named steps does so while `lead-word.txt` is missing
-beside `batch.mjs`, and its record step refuses to run without that file; the agent writes it, with the
-lead's sentence, when the word has come, and queues the batch again). This paragraph is replaced by the
+**RUNNING STATE, 16:50 local (00:50 UTC): NOTHING IS RE-RECORDED YET; THE LEAD'S WORD IS GIVEN WITH A
+CONDITION** (its text: `out/scratch/lead-records-2/lead-word.txt`). The recording was held from 14:40 while
+the ocean's builder cured its splashdown budget row (49b7a5b9: the mirror's cloud terms worked out once per
+pixel; no change of the picture intended). The word of 16:45: record on HEAD, which holds 49b7a5b9, in one
+batch whose gate comes first, IF that gate's pictures are c7d90fa4's kept pictures to the bit or differ from
+them only by single levels in sea pixels; anything else (more than one level, or outside the sea) stops the
+recording, and the lead and the ocean's builder are told. `batch.mjs` applies it (`summary.json`:
+`gate.pictures[*].cure`, `gate.cureStop`; the boxes that hold no sea are its `NO_SEA`). The batch is queued
+behind the session switch's, which has held the slot since 14:49. This paragraph is replaced by the
 section's text when the recording is made; until then it is what a successor needs.
 
 - The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
