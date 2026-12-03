@@ -6,6 +6,25 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 12:45 UTC, builder 1, BEFORE THE BROWSER MISSION BY URL (queued behind the cold start's second
+  run; `out/scratch/app-integration-1/logs/m1-mission-url.log`, `out/mission/browser-mission.json`). SINCE THE
+  LINE BELOW:
+  - M1 AND M2 ARE GREEN on the mended shell (b4, pages of 39214106): by keyboard to the pad and back, and
+    LEAVE AND RESUME A PARKED SHIP (My Ships offers "Resume", Enter flies the view to the ship in 3 s, the
+    flight has it again with its HUD: `my-ships.png`, `flight-resumed.png`, `flight-menu.png` without the
+    flight's panels, LOOKED AT; the top bar's dot is the neutral one).
+  - THE TRANSIT'S ONE LONG FRAME IS A MAIN-THREAD TASK OF 527 ms AT THE LAUNCH KEY (frame 0 of 508; every other
+    interval of the 9.4 s transit is under 33 ms; the frame function's slowest frame in it is 18.5 ms): the
+    `LocalSession`'s spawn, in the key's own task. Request app-integration-17 to the session's builder. "The
+    page never stalls from the title to control on the pad" is NOT MET by that one frame.
+  - The session's round 2 for src/app (12bc732f): the view's reads follow `followedVesselId`; a session is
+    disposed wherever it is let go; no vehicle definition is looked up by a value.
+  - The leave sentence for a never-flown craft on the page's own universe says what happens there (66be806b,
+    the lead's second word on shell-menu-10).
+  - THE COLD START'S FIRST RUN MEASURED NOTHING: the spec opened the page without `&menuscenario=` and met the
+    page's own "the menu needs a scenario whose start enters no craft" (mended, 9c22bf0a; the second run is in
+    the queue). The stack served the production build of 12bc732f.
+
 - 2026-12-03 12:15 UTC, builder 1. THE GAME BOOTS INTO THE MENU AND IS DRIVEN BY KEYBOARD TO A FLIGHT AND BACK
   (batch 2, pages of c5c57e5f, real Chrome 158.0.8127.107 on the RTX 5090, 1280 x 720, dev server):
   - `/` (no scenario): no loading screen; the shell's title over the live planet at the dawn line, its key
@@ -225,7 +244,8 @@ game.ts. (3) `window.__test.sessionKind` is the literal 'local' in testHooks.ts.
 | Request | To | State |
 |---|---|---|
 | app-integration-15: two specs of others loaded the page without a scenario | the lead | DONE by the lead (5eeaaa89); flown in batch 2: shell.spec.ts 2 of 2 green; pad-pools.spec.ts test 1 green, TEST 2 RED once ("the lander on the Moon at 1440p": app frame p99 7.07 ms against 6, three CPU jobs of others beside it; the lead takes it for load; to be flown once more alone) |
-| app-integration-16: nothing makes or honours a `presentation` vessel | the session's builder (the lead's routing) | open |
+| app-integration-16: nothing makes or honours a `presentation` vessel | the session's builder (the lead's routing: its round 3 brings `presentationVessel(defs, vehicleId, at, opts)` in src/sim/view) | open; the app's `turntableVessel` already takes a vessel with `presentation: true`, and ADDING it to the snapshot the menu is drawn from is left (game.ts, where `menu.frame(snapshot, ...)` is called) |
+| app-integration-17: a launch holds the main thread for 527 ms in one task at the launch key | the session's builder | open; decides "the page never stalls" |
 | shell-menu-10: the shell took a local link for down; the leave sentence | built by this builder on the lead's word | items 1, 2, 4 done; item 3 open |
 | bodies-activation-3 (the entry chunk in the first paint) | answered in this package's paths | the entry is 14 kB; the pack tool's count is its owner's |
 
