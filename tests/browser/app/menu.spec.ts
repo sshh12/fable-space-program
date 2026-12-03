@@ -38,13 +38,23 @@ const hooks = (page: Page): Promise<MenuHooks> => page.evaluate(() => window.__m
 const waitMain = (page: Page, main: string, timeout = 60_000): Promise<unknown> => page.waitForFunction((m) => (window.__menu?.hooks() as { main?: string } | undefined)?.main === m, main, { polling: 100, timeout });
 const waitState = (page: Page, state: string, timeout = 60_000): Promise<unknown> => page.waitForFunction((s) => (window.__menu?.hooks() as { state?: string } | undefined)?.state === s, state, { polling: 100, timeout });
 const settle = (page: Page, frames = 40): Promise<void> => page.evaluate((n) => window.__test!.waitFrames(n), frames);
-/** The camera has arrived at the screen's hero (no glide, the exposure where the screen wants it) and the scene is idle. */
+/**
+ * The camera has arrived at the screen's hero: no glide, and the exposure where the screen wants it. (Not "the
+ * renderer is idle": a turntable that turns streams ground for as long as it turns.) A camera that does not
+ * arrive fails with what the host says of it.
+ */
 async function heroSettled(page: Page): Promise<void> {
-  await page.waitForFunction(() => {
-    const h = (window.__menu!.hooks() as { hero: { gliding: boolean; arriving: boolean } }).hero;
-    return !h.gliding && !h.arriving && window.__test!.isIdle();
-  }, undefined, { polling: 200, timeout: 90_000 });
-  await settle(page, 20);
+  try {
+    await page.waitForFunction(() => {
+      const h = (window.__menu!.hooks() as { hero: { gliding: boolean; arriving: boolean } }).hero;
+      return !h.gliding && !h.arriving;
+    }, undefined, { polling: 200, timeout: 60_000 });
+  } catch {
+    const h = await hooks(page);
+    const exposure = await page.evaluate(() => window.__app!.exposure());
+    throw new Error(`the menu's camera did not arrive at ${h.state}: hero ${JSON.stringify(h.hero)}, exposure EV ${exposure.ev100.toFixed(2)} for a target of ${exposure.targetEv100.toFixed(2)}`);
+  }
+  await settle(page, 30);
 }
 
 async function shoot(page: Page, name: string): Promise<void> {

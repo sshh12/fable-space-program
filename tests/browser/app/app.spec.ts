@@ -70,7 +70,10 @@ async function openWithin(page: Page, pathAndQuery: string, timeoutMs: number): 
 }
 
 async function openGame(page: Page, query = ''): Promise<void> {
-  await openWithin(page, `/${query}`, BOOT_MS);
+  // The direct path: the definitions' mission scenario unless the query names one (a page without a scenario is
+  // the menu since app-integration-1: tests/browser/app/menu.spec.ts).
+  const direct = /[?&]scenario=/.test(query) ? query : `?scenario=lunar-direct${query.startsWith('?') ? `&${query.slice(1)}` : query}`;
+  await openWithin(page, `/${direct}`, BOOT_MS);
   await assertDiscreteGpu(page);
 }
 
