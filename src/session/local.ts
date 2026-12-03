@@ -189,8 +189,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   /**
    * The pilot LEFT its seat (`universe.detach`) and has taken no other: it is between ships. The snapshot then
    * names no active vessel (`activeVesselId` null, sim.ts) and states the neutral singleton blocks, while the
-   * frame still follows the craft that was left (`active`). It ends with the next vessel the session takes.
-   * (A session that follows a piece nobody can be seated in, after the loss of its craft, names that piece.)
+   * frame still follows the craft that was left (`active`), and its wreck when that craft is lost: nobody seats
+   * her in a survivor (`handOver`). It ends with the next vessel the session takes (`attach`, `spawn`).
    */
   private left = false;
   /**
@@ -207,6 +207,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private carried: ControlInputs | null = null;
   /** Why the directory refused the last seat the session asked for (`takeVessel`); null when it gave it. */
   private seatRefusal: string | null = null;
+  /** The terrain authority's refusal the clock was last said to be held for, with the policy's slot it answered (`heldRefusal`). */
+  private refusedAt: { slot: string; refusal: TerrainRefusal } | null = null;
 
   /** Every vessel of the session in the order it came into being (the order of the snapshot and of the state hash). */
   roster: Vessel[] = [];
@@ -621,8 +623,19 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     }
   }
 
-  /** The active vessel is gone: the nearest survivor takes over, a controllable one first, else the heaviest piece. */
+  /**
+   * The vessel the view follows is gone: a survivor takes over, a controllable one first, else the heaviest
+   * piece; the pilot is seated in it when the directory seats her there (a craft of hers with a command part).
+   * NOT FOR A PILOT WHO LEFT HER SEAT (lead decision after review 2, finding 7): she sits in no craft until she
+   * takes one herself (`attach`, `spawn`). The craft she left is gone: its wreck stays in view, no survivor is
+   * seated, and the levers her frame loop still gives go nowhere (as built before, a ship parked in orbit took
+   * them: full throttle in a craft she never asked to fly).
+   */
   private handOver(): void {
+    if (this.left) {
+      this.view.keepWreck();
+      return;
+    }
     let next: Vessel | null = null;
     for (const v of this.roster) {
       if (this.gone.has(v)) continue;
@@ -745,13 +758,60 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * seat waits for it, else that terrain data is loading. Null = the clock is not held.
    */
   heldFor(): string | null {
-    if (!this.held) return null;
-    const refused = this.terrainRefusal();
+    return this.held ? this.holdSentence() : null;
+  }
+
+  /**
+   * THE SENTENCE OF A HELD CLOCK, ITS ONE SOURCE (lead decision after review 2, finding 2): `time.limitedBy`
+   * and `warp.limitedBy` (through the ladder, which is made of it), a jump refused meanwhile and a refused
+   * debug mutator all say what this says. A read: it looks at nothing and asks the terrain for nothing; it is
+   * asked while the last look found the clock held.
+   */
+  private holdSentence(): string {
+    const refused = this.heldRefusal();
     if (refused !== null) return refusalText(refused);
     if (!this.seatWaits) return TERRAIN_LOADING;
     const bodyId = this.directory.vessels.get(this.active.id)?.bodyId;
     const body = bodyId !== undefined ? this.defs.bodies[bodyId] : undefined;
     return `${this.active.name} is waiting for the ground of ${body ? body.name : 'its body'}: its seat is taken, and it can be flown when the ground is in`;
+  }
+
+  /**
+   * The refusal the clock is held for, AS THE SENTENCE HAS IT. `terrainRefusal()` is the protocol's answer, and
+   * there a refused request that is being asked again is in flight, not refused: the policy asks a refused slot
+   * again at every 120th look of its owner and whenever any slot is let go, which every seat change does. For
+   * what the player is told that moment is still the refusal (nothing has come in, and the authority answers
+   * the same until memory comes free), so the refusal is KEPT WHILE ITS SLOT WAITS FOR THAT ANSWER, and
+   * forgotten when the slot is in, is gone, or asks for another body.
+   */
+  private heldRefusal(): TerrainRefusal | null {
+    const now = this.terrainRefusal();
+    if (now !== null) {
+      if (this.refusedAt?.refusal !== now) {
+        const at = this.policy.refusals().find((x) => x.refusal === now);
+        this.refusedAt = at ? { slot: at.slot, refusal: now } : null;
+      }
+      return now;
+    }
+    const kept = this.refusedAt;
+    if (kept === null) return null;
+    if (this.policy.stateOf(kept.slot) === 'loading' && this.policy.bodyOf(kept.slot) === kept.refusal.bodyId) return kept.refusal;
+    this.refusedAt = null;
+    return null;
+  }
+
+  /**
+   * THE LADDER SAYS THE SENTENCE OF NOW. What a held clock is held for changes with no change of the session's
+   * state: the terrain authority answers a request between two looks (a refusal, after a seat change had the
+   * body asked for again). The ladder was made at one instant, and nothing touches a session whose clock is
+   * held (review 2, finding 2: after a seat change the strip said "it can be flown when the ground is in" for
+   * good, under a refusal). So wherever the ladder is about to be read, its sentence is held against the source's:
+   * when they differ the state is touched, and the ladder, the snapshot's two blocks and the peek are made again.
+   * No look at the terrain is made for it (`wasHeld` is the last look's answer): a refusal is asked again no
+   * more often.
+   */
+  private restateHold(): void {
+    if (this.wasHeld && this.ladder.limitKind === 'held' && this.ladder.limitedBy !== this.holdSentence()) this.touch();
   }
 
   /** The terrain authority's refusal that holds the clock (over its byte budget), null = none. */
@@ -1069,6 +1129,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   /** Recompute the highest allowed warp level, why, and the next warp-limiting event; step down if needed. */
   refreshWarp(): void {
+    this.restateHold();
     if (this.warpStamp === this.stateSerial) return;
     this.ladder.refreshFor(this);
     this.nameTheHolder();
@@ -1151,6 +1212,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   peek(): SimSnapshot {
     this.live();
+    // (The peek is kept by the state's serial: a held clock whose sentence is another now is a new state.)
+    this.restateHold();
     return this.view.peek();
   }
 

@@ -26,6 +26,7 @@ import { loadLibraryOver, tilesRoot } from '../../../tools/sim/realWorld';
 import { orbiter, TICK0 } from '../sim-island/helpers';
 import { hasTiles } from '../sim-island/lazyGround';
 import { controls, flatTerrain, loadLibrary, orbitScenario } from './fixtures';
+import { inconsistencies } from './helpers';
 
 const CAPSULE = 7;
 const FIRST = 'mercury';
@@ -363,7 +364,7 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     sim.dispose();
   });
 
-  it('the craft that was left is lost: the session follows what is left as it always did, and names it', async () => {
+  it('the craft that was left is lost and nothing else of hers flies: no vessel is named, and the frames go on', async () => {
     const sim = createLocalSession(live, 'lunar-direct', { terrain: flatTerrain(live, { earth: 21.62, moon: -1900 }) });
     await sim.ready;
     sim.commands.setSasEnabled(true);
@@ -377,8 +378,8 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     for (let k = 0; k < 8; k++) sim.step();
     const end = sim.snapshot();
     expect(end.mission.failed).toBe(true);
-    // (Every command part was lost: the view is on a piece nobody can be seated in, or on the wreck.)
-    expect(end.activeVesselId).not.toBe(id);
+    expect(end.activeVesselId).toBeNull();
+    expect(sim.directory.pilots.get('local')?.vesselId ?? null).toBeNull();
     expect(() => {
       for (let k = 0; k < 240; k++) {
         sim.setControls(controls());
@@ -386,6 +387,58 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
         sim.snapshot();
       }
     }).not.toThrow();
+    sim.dispose();
+  });
+
+  it('A DETACHED PILOT STAYS BETWEEN SHIPS: the craft she left is lost while another ship of hers is parked in orbit; nobody seats her there, the levers of her frames go nowhere, and she takes the ship herself (review 2, finding 7)', async () => {
+    const sim = createLocalSession(live, 'lunar-direct', { terrain: flatTerrain(live, { earth: 21.62, moon: -1900 }) });
+    await sim.ready;
+    const earth = live.bodies['earth']!;
+    const parked = orbiter(live, 'second', CAPSULE, earth.mu, earth.radius + 300_000);
+    parked.name = 'Second';
+    sim.addVessel(parked, 'earth');
+    sim.commands.setSasEnabled(true);
+    sim.setControls(controls({ throttle: 1 }));
+    sim.commands.stage();
+    for (let k = 0; k < 120 * 25; k++) sim.step();
+    const id = sim.active.id;
+    expect(await sim.universe.detach()).toEqual({ ok: true });
+    // Her frame loop still holds the throttle lever at 1, as the app's input does, while the craft she left falls back and is lost.
+    const changes: string[] = [];
+    const frame = (throttle: number): void => {
+      sim.setControls(controls({ throttle }));
+      sim.advance(1 / 60);
+      for (const e of sim.snapshot().events) if (e.type === 'activeVesselChanged') changes.push(`${e.previousVesselId} -> ${e.vesselId}`);
+    };
+    const alive = (): boolean => sim.directory.vessels.has(id) && sim.directory.vessels.get(id)!.status !== 'tombstone';
+    for (let k = 0; k < 60 * 400 && alive(); k++) frame(1);
+    expect(alive()).toBe(false);
+    for (let k = 0; k < 120; k++) frame(1);
+    const end = sim.peek();
+    expect(end.mission.failed).toBe(true);
+    // NOBODY SEATED HER: the directory has no seat for her, the snapshot names no vessel, no change of vessel was told.
+    expect(sim.directory.pilots.get('local')?.vesselId ?? null).toBeNull();
+    expect(end.activeVesselId).toBeNull();
+    expect(changes).toEqual([]);
+    expect(end.appliedControls.throttle).toBe(0);
+    // THE PARKED SHIP IS AS IT WAS: a passive row outside every island, on its conic, with no seat and no lever (as built
+    // before, it was attended at full throttle from the tick the other craft was lost).
+    expect(sim.directory.vessels.get('second')?.status).toBe('passive');
+    expect(sim.universeHost.islandOfMember('second') ?? null).toBeNull();
+    expect(end.vessels.find((v) => v.id === 'second')).toMatchObject({ tier: 'rails', thrust: 0 });
+    expect(inconsistencies(sim)).toEqual([]);
+    // No command reaches a craft from between ships, and there is no vessel to cycle from.
+    expect(sim.commands.stage().ok).toBe(false);
+    expect(sim.commands.cycleActiveVessel(1).ok).toBe(false);
+    // She takes the parked ship herself (the map, My Ships): the seat is hers.
+    expect(await sim.universe.attach('second')).toMatchObject({ ok: true, vesselId: 'second' });
+    for (let k = 0; k < 240; k++) frame(0);
+    const back = sim.peek();
+    expect(back.activeVesselId).toBe('second');
+    expect(sim.directory.pilots.get('local')?.vesselId).toBe('second');
+    expect(back.readouts.altitudeAsl).toBeGreaterThan(250_000);
+    expect(changes).toHaveLength(1);
+    expect(inconsistencies(sim)).toEqual([]);
     sim.dispose();
   });
 });
