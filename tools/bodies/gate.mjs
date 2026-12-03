@@ -47,8 +47,12 @@ const GATE_DIR = path.join(repo, 'out', 'scratch', 'bodies-activation', 'gate');
 /** The stamp of the last gate run with the activation applied (tools/bodies/activate.mjs reads the same path). */
 const STAMP_FILE = path.join(GATE_DIR, 'stamp.json');
 const EXPECTED_FILE = path.join(repo, 'tools', 'bodies', 'gate-expected.json');
-/** What the copy needs that git does not track: the packages, the baked tiles (read through links). */
-const LINKED = ['node_modules', 'data/tiles'];
+/**
+ * What the copy needs that git does not track, read through links: the packages, the baked tiles, and the baked
+ * sky (tests/unit/sky/skyData.test.ts reads data/sky/manifest.json: without the link that file does not load,
+ * which the third run of 2026-12-03 showed as a failure that was the copy's, not the library's).
+ */
+const LINKED = ['node_modules', 'data/tiles', 'data/sky'];
 /** The suites of the gate (the module comment), as vitest takes them. */
 const SUITES = [
   'tests/unit/solar-system',

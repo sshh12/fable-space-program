@@ -84,9 +84,26 @@ AND NOT FAILING ANY MORE: 39`); the two that failed were the guard's own tests o
 `--new-heights` had re-made them (section 0e). The 37 are off the list since 03056c0e.
 **THE SUITES WERE WIDENED AFTER IT** by the presentation's headless ones (tests/unit/map-view, render-core, sky,
 atmosphere, src/map, src/ui): home-by-role found three tests red on an activated copy there (the render core's
-planetshine over 32 bodies). THE THIRD RUN, with them and with the lead's recorder as it is now, is the last
-line of section 9.
-NOT PROVEN BY A RUN: the GREEN path with the refusal lifted (nothing has been green yet).
+planetshine over 32 bodies).
+**THE THIRD RUN** (05:06 to 05:18 UTC, a copy of 03056c0e; `--record-guard` under the bake slot; 690 s): the
+activation PASSED (the golden flight); the guard recorded in the copy by the lead's recorder (section 0e); the
+suites **169 files, 1,624 passed, 5 FAILED, 0 skipped** (500 s):
+- `tests/unit/render-core/frameMath.test.ts` 1 and `tests/unit/sky/probeScene.test.ts` 2: the planetshine over
+  the 32 bodies of the frame (home-by-role's successor's; LISTED);
+- `tests/unit/terrain-core/terrain-guard.test.ts` 1, FOR THE LEAD: `the stored directions are unit vectors laid
+  out in their groups: 4,200 on Earth and 2,000 on the Moon today` fails at line 75 with `ariel: expected 1200
+  to be greater than or equal to 2000`: the guard's test asks every recorded body for at least 2,000 directions,
+  and `--new-bodies` records a body without a named place with its uniform group of 1,200 alone. The guard's
+  two other tests (the heights, the tile directories) PASS on the recorded copy. LISTED;
+- `tests/unit/sky/skyData.test.ts` did not load: THE COPY'S FAULT, not the library's (it reads
+  `data/sky/manifest.json` and the copy linked only the packages and the tiles). `data/sky` is linked since
+  (gate.mjs `LINKED`); not listed; NOT RE-RUN.
+THE LIST NOW (`tools/bodies/gate-expected.json`): those four tests, and the guard's two "never recorded" lines
+for a run without `--record-guard`. `gate.mjs --report` on the third run: 4 failed as listed, 1 not listed (the
+sky data file), 2 listed and not failing. THE STAMP: 03056c0e, NOT GREEN, the guard recorded.
+NOT PROVEN BY A RUN: the GREEN path with the refusal lifted and the guard's files carried by `activate.mjs`
+(nothing has been green yet: `carryTerrainGuard` and the acceptance of a green stamp have never executed), and
+the exit code 0 of a run whose failures are all listed.
 
 ## 0e. The terrain guard for the 25 new tile sets (NOT recorded; the lead's word covers the activation's commit only)
 
@@ -120,8 +137,23 @@ violation stops the run with nothing taken. THE TWO FILES AND THE AUDIT of a run
 `out/scratch/bodies-activation/gate/last/` (terrain-guard.heights.json, terrain-guard.tiles.json,
 terrain-guard.additions.json, record-guard.changed.json). They go into the working tree ONLY at the activation
 itself: `activate.mjs` copies them from a green gate of the same commit that recorded them (`carryTerrainGuard`;
-refused without them), so they are in the activation's commit and in no commit before it. THE RESULT OF THE
-RUN WITH THE NEW MODES is the last line of section 9.
+refused without them), so they are in the activation's commit and in no commit before it.
+
+**THE RUN WITH THE NEW MODES** (the third gate run, a copy of 03056c0e with the activation applied; the files
+are in `out/scratch/bodies-activation/gate/last/`; NOTHING IS IN THE WORKING TREE):
+
+| Step | Time | Result |
+|---|---|---|
+| `--new-bodies` | 22 s | exit 0. `terrain-guard.heights.json`: the Earth's and the Moon's entries the recording's to the byte; 25 bodies added (ariel to venus); 250 lines before, 460 after; ITS FIRST 247 LINES ARE THE RECORDING'S FIRST 247 OF 250 TO THE BYTE; line 248 was `  }` and is `  },` (the Moon's closing brace and its comma) |
+| `--tiles-additions` | 65 s | exit 1, NOTHING WRITTEN: 25 violations, all `<tileset>: never recorded: a first recording is --tiles`. ITS AUDIT (`terrain-guard.additions.json`): **earth 9,220 directories recorded, 9,220 byte-identical, 0 changed, 0 added, 0 violations; moon 2,344 recorded, 2,344 byte-identical, 0 changed, 0 added, 0 violations**. The audit does NOT list the 25 new tile sets: the mode skips a tile set it has no recording of |
+| `--tiles` (the first recording the message names) | 71 s | exit 0. `terrain-guard.tiles.json`: the Earth's and the Moon's summaries the recording's to the byte (entry by entry); 25 tile sets added. The file is one line and its KEY ORDER CHANGED (the recorder writes the tile sets in the library's order: `ariel` first, where the recording began with `earth`) |
+
+THE DIFF'S FILE LIST: two files, `tests/unit/terrain-core/terrain-guard.heights.json` (+210 lines, 1 changed
+by a comma) and `tests/unit/terrain-core/terrain-guard.tiles.json` (its one line). FOR THE LEAD TO SETTLE
+before the activation: (1) the audit the lead asked for "must show 25 tile sets added": `--tiles-additions`
+cannot show that as it stands (terrain-guard.record.ts:276); what stands in its place is its audit of the two
+recorded sets and this gate's entry-by-entry comparison after `--tiles`; (2) the guard's own test of the groups
+fails on the 25 new bodies (1,200 directions each, the test asks for 2,000): section 0b, the third run.
 
 ## 0c. The activated layout before its commit (FOR THE SECOND BUILDER'S BROWSER PROOF)
 
@@ -511,19 +543,40 @@ library the step would make live.
 - **server-persistence, netcode-client**: the library went from 3 to 32 bodies in d56ca40f; the flight is
   bit-identical; body snapshots are 32 and about the Sun.
 
-## 9. What is left, exactly
+## 9. What is left, exactly (at the builder's second stop, 2026-12-03 05:25 UTC)
 
-1. **THE LEAD'S DECISION** (request bodies-activation-1, item 0): the cure of section 7, or `git revert d56ca40f`
-   (`git show d56ca40f --binary | git apply --check -R` is clean on the tree at this stop; after it
-   tests/unit/reachability is red by design, everything else of this package runs on the staged overlay).
-2. After a cure: the browser lines, none of which was run: the ocean lab (tests/browser/ocean/ocean.perf.spec.ts
-   and integrated.spec.ts: the ceilings 0.76 / 0.99 / 1.11 and the box test's 1.5), the image gate
-   (`BASELINE_EXPECT_LOOK=3 BASELINE_EXPECT_INCIDENT=on node tools/dev/heavy.mjs --class=gpu -- npx playwright
-   test tests/browser/shell/baseline-look.spec.ts tests/browser/shell/baselines.record.spec.ts
-   --project=functional`, about 13 minutes), `tests/browser/integration --project=functional` in two batches,
-   the budget table (`BUDGET_COMPARE=1 ... "integration.budget\.perf\.spec\.ts" --project=perf`; medians, under
-   Chrome 158).
-3. The provider's creation in a browser's main thread and tile worker (request item 6).
-4. The lead's: the terrain guard's 25 recordings (item 1); the golden's tile lines (the user's consent).
-5. universe-directory's: conjunction.test.ts (item 2). The lead's word on `data/staged` (item 4).
-6. The boot listing from `tools/pack/cli.ts boot` on a client build (section 6).
+THE ACTIVATION RETURNS ON THE LEAD'S WORD ONLY. What stands between the tree and a green gate, in order:
+
+1. **The planetshine over 32 bodies** (3 tests; home-by-role's successor): the gate's list names them.
+2. **The lead's, on the terrain guard** (section 0e): the guard's test of the groups against `--new-bodies`
+   (1,200 directions a new body, the test asks for 2,000), and whether `--tiles` after a refusing
+   `--tiles-additions` is the first recording of the 25 tile sets the lead accepts (the additions mode cannot
+   add a tile set it has no recording of).
+3. **A gate run that is GREEN**: `node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs
+   --record-guard` on the commit to activate (about twelve minutes). It has never been green, so three things
+   have NEVER RUN: the stamp's acceptance, `carryTerrainGuard`, and a run with `data/sky` linked (the fix of
+   the third run's one false failure).
+4. **THE ACTIVATION'S COMMIT**, when the lead says so, on the commit of that green gate:
+   `node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/activate.mjs` (refuses without the green stamp;
+   copies the staged library, merges the credits, carries the guard's two files, flies the mission); then BY
+   HAND, in the same commit: `loadLibraryOver()` to `loadLibrary()` at the marked line of
+   tests/unit/reachability/reachability.test.ts, and `loadStaged()` of tests/unit/solar-system/fixtures.ts to
+   data/defs by itself (as d56ca40f had it; the overlay gives the same library, so this is for the name's sake
+   only). libraryState.test.ts needs no edit. Paths of the commit: `data/defs/bodies data/defs/terrain
+   data/defs/render data/defs/visuals/credits.json tests/unit/terrain-core/terrain-guard.heights.json
+   tests/unit/terrain-core/terrain-guard.tiles.json` and the two test files.
+5. **The browser lines, NONE OF WHICH THIS BUILDER FLEW** beyond the one case of section 0c: the image gate on
+   the activated pages (33 checkpoints, 29 exact at 0 pixels: section 0c has the command), the ocean lab's perf
+   (the ceilings 0.76 / 0.99 / 1.11, the box test's 1.5), `tests/browser/integration`, the budget table
+   (medians, under Chrome 158).
+6. **Of this package's own list, NOT DONE**: the provider's creation time and memory in a browser's main
+   thread and in a tile worker (needs a page that states them: request bodies-activation-1, item 6; the Node
+   figures are section 4); the boot set from `tools/pack/cli.ts boot` on a client build (section 6 has the
+   definitions' bytes by the tool's rule instead).
+7. Others': `data/staged` after the activation (request bodies-activation-1, item 4); two hand tools of
+   tools/terrain-core (item 3); the golden's tile lines (the user's consent).
+
+DONE SINCE THE FIRST STOP: no red test on the reverted tree (0a); the gate of the step, its list, the refusal
+(0b); the pages of the activated layout before its commit, proven by a run (0c); the terrain guard recorded in
+a scratch copy by the lead's recorder (0e); the vehicle column of the reach table over the whole fleet
+(section 5).
