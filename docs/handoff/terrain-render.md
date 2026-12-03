@@ -1704,3 +1704,42 @@ NOT done, for three reasons that are each the lead's to lift: the change is in `
 authority: not this package's path); it moves the collision surface on every rock class, and with it the
 terrain guard (`tests/unit/terrain-core`, not this round's to record again); and it moves every ground
 reference image near the pad, which this round was told to keep at 0 pixels. The request stays open.
+
+## 16. The second round of 2026-12-03: the first round's code flown, the observer rule, the start (RUNNING STATE)
+
+One builder after the first (which stopped on context at 48490c8f with its own browser specs not run). The
+lead's items in order: (1) what was not run on the round's code; (2) the lead's observer rule (18926bbe)
+flown; (2a, added by the lead during the round) the feature's start: no synchronous pipeline, no task over
+50 ms; (3) parked on the Moon under the pilot and the selection kept at rest; (4) a margin for the 6 ms line
+of the way down; (5) request `terrain-render-9`, read only. The first lines of this section are always true.
+
+### 16.0 State (read first)
+
+- NOTHING OF THIS ROUND HAS FLOWN IN A BROWSER YET (21:50Z): the GPU line had five tickets when the round
+  began, among them the first round's own `ocean-15` acceptance (queued by the first builder at 21:23Z, its
+  process outlived its session; it flies as this is written: out/scratch/terrain-render/logs/s1-states.log).
+- COMMITTED, read-outs and specs only, NOTHING DRAWN OR SELECTED OTHERWISE:
+  - d1003606: `stats().cpu.walked` / `.walkWhy` (`WALK_WHY`, feature.ts: why the camera selection of the
+    body nearest to the camera was walked in a frame, 0 = it stood) and the flight spec's line per group
+    ("selection kept in N of M frames (walked because: ...)"); `stats().rocks.unbuilt`,
+    `stats().cover.unbuilt` / `.fading`.
+  - 98d33be5: the lab's `flyLive`; `tests/browser/terrain/arrival.spec.ts` (three flights over the ground in
+    real time: what a view in motion still waits for, ten pictures each); `left-behind.spec.ts` (the
+    observer rule in the app's lunar lift-off by distance; the cut to ground nobody holds, frame by frame).
+  - 23964248: the start's steps as user-timing measures (`terrain.init.<step>`) and
+    `tests/browser/terrain/start.perf.spec.ts` (the ocean's ahead-proof for the terrain, with long tasks).
+- QUEUED / TO FLY, in this order (one job a builder; `gpu` = alone, `gpu-shared` = no time asserted):
+  1. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/smoke.spec.ts tests/browser/terrain/integrity.spec.ts --project=functional` (QUEUED 21:35Z; log r2-01-smoke-integrity.log)
+  2. `TERRAIN_START_REPORT=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/terrain/flight.perf.spec.ts tests/browser/terrain/start.perf.spec.ts --project=perf` (item 2a of the lead's list and the start's BEFORE: to fly BEFORE any commit that changes behaviour)
+  3. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/pops.spec.ts --project=functional`
+  4. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/views.spec.ts tests/browser/terrain/arrival.spec.ts tests/browser/terrain/left-behind.spec.ts --project=functional`
+  5. `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/pad-pools.spec.ts --project=functional`, then `... tests/browser/terrain/terrain.perf.spec.ts --project=perf`
+  6. `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/budget.perf.spec.ts --project=perf`
+  7. the image gate, compare only: `BASELINE_ACTUAL_DIR=out/screens/terrain-render/baselines node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts --project=functional`
+- FOUND HEADLESS SO FAR (16.2a): the start's own computations are 112 to 134 ms in all (noise volume 30 to
+  39 ms, rock meshes 10 to 22, cover meshes 60 to 80: `npx tsx tools/terrain/start-cost.ts`): NOT the task of
+  1,136 ms. The eight pipelines the app's record counts as synchronous beside the eight warmed ones are the
+  MIP GENERATOR's (`gpuPools.ts` `BatchMipGenerator.pipeline(format, count)`: one module and one pipeline per
+  texture format AND per number of layers in a batch, made at the first upload that has that number - in the
+  start's root-tile loop, and later INSIDE A FRAME whenever a batch of a new size first occurs).
+- NOT BEGUN: items 3, 4, 5; the cure of the start.
