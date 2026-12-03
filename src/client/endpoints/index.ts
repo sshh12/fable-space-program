@@ -82,8 +82,8 @@ export function retryAfterSeconds(res: HttpResponse): number | null {
 /** What a request through the candidates came to. */
 export type HttpOutcome =
   | { ok: true; response: HttpResponse; base: string }
-  /** Every candidate answered 429 or 5xx, or could not be reached: the last answer (null: a network failure) and what it asked to wait. */
-  | { ok: false; status: number | null; retryAfterS: number | null; tried: string[] };
+  /** Every candidate answered 429 or 5xx, or could not be reached: the last answer (null: a network failure), what it asked to wait, and the answer itself where there was one (its body says why: `{ error }`). */
+  | { ok: false; status: number | null; retryAfterS: number | null; tried: string[]; last: HttpResponse | null };
 
 export class Endpoints {
   private doc: EndpointDocument | null = null;
@@ -127,12 +127,13 @@ export class Endpoints {
     const tried: string[] = [];
     let status: number | null = null;
     let retryAfterS: number | null = null;
+    let last: HttpResponse | null = null;
     for (;;) {
       const candidates = this.doc ? this.doc[list] : [];
       const held = this.preferred[list];
       const ordered = held !== null && candidates.includes(held) ? [held, ...candidates.filter((c) => c !== held)] : candidates;
       const base = ordered.find((c) => !tried.includes(c));
-      if (base === undefined) return { ok: false, status, retryAfterS, tried };
+      if (base === undefined) return { ok: false, status, retryAfterS, tried, last };
       tried.push(base);
       try {
         const response = await this.fetch(base + path, init);
@@ -142,9 +143,11 @@ export class Endpoints {
         }
         status = response.status;
         retryAfterS = retryAfterSeconds(response);
+        last = response;
       } catch {
         status = null;
         retryAfterS = null;
+        last = null;
       }
       // (This candidate is busy, broken or gone: a stage move or a new publisher is in the document as it now reads.)
       if (this.preferred[list] === base) this.preferred[list] = null;

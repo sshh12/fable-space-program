@@ -76,7 +76,9 @@ describe('the endpoint document: the reader', () => {
     };
     const e = new Endpoints('shell://endpoints.json', fetch);
     const out = await e.request('pub', '/census/home');
-    expect(out).toEqual({ ok: false, status: 503, retryAfterS: 12, tried: ['pub://a', 'pub://b'] });
+    expect(out).toMatchObject({ ok: false, status: 503, retryAfterS: 12, tried: ['pub://a', 'pub://b'] });
+    // (The last answer itself is handed on: its body says why.)
+    expect(out.ok === false && out.last !== null && out.last.status).toBe(503);
     // (Read at boot, and again after each failure.)
     expect(asked.filter((u) => u === 'shell://endpoints.json').length).toBe(3);
   });

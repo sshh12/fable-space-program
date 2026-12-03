@@ -376,15 +376,21 @@ export type AccountRefusal = { ok: false; reason: string; status: number | null;
 export function httpIdentityApi(endpoints: Pick<Endpoints, 'request'>): Required<IdentityApi> {
   const post = async (path: string, body: Record<string, string>): Promise<{ ok: true; json: Record<string, unknown> } | AccountRefusal> => {
     const out = await endpoints.request('api', path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    if (!out.ok) return { ok: false, reason: unavailable(out.status, out.retryAfterS), status: out.status, retryAfterS: out.retryAfterS };
-    const status = out.response.status;
-    let json: unknown = null;
-    try {
-      json = await out.response.json();
-    } catch {
-      json = null;
+    const read = async (response: { json(): Promise<unknown> }): Promise<Record<string, unknown>> => {
+      try {
+        const json = await response.json();
+        return typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
+      } catch {
+        return {};
+      }
+    };
+    if (!out.ok) {
+      // (Every candidate said 429 or 5xx. A 429 that is a RULE's, not a budget's, says why in its body: a callsign changed too soon.)
+      const said = out.last && out.status === 429 ? (await read(out.last))['error'] : null;
+      return { ok: false, reason: typeof said === 'string' && said !== '' ? said : unavailable(out.status, out.retryAfterS), status: out.status, retryAfterS: out.retryAfterS };
     }
-    const fields = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
+    const status = out.response.status;
+    const fields = await read(out.response);
     if (status === 200 || status === 201) return { ok: true, json: fields };
     const said = typeof fields['error'] === 'string' && fields['error'] !== '' ? fields['error'] : `The account service refused the request (${status}).`;
     return { ok: false, reason: said, status, retryAfterS: typeof fields['retryAfterS'] === 'number' ? fields['retryAfterS'] : null };

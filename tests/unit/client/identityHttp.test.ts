@@ -243,8 +243,7 @@ describe('the account service over HTTP, against an in-process handler of the se
     routes.state.set('api://b', 45);
     const other = await DeviceIdentity.open({ storage: memoryStorage(), api, subtle });
     const refused = await other.create('HERON');
-    expect(refused).toMatchObject({ ok: false, status: 429, retryAfterS: 30 });
-    expect((refused as { reason: string }).reason).toMatch(/Too many requests.*30 s/);
+    expect(refused).toMatchObject({ ok: false, reason: 'Too many requests from this address', status: 429, retryAfterS: 30 });
     expect(other.accountId).toBeNull();
     // Standby (a stage move): 503 with Retry-After 4 from both.
     routes.state.set('api://a', 'standby');
