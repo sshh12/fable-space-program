@@ -25,9 +25,9 @@ import { DEG, quat, v3, type Quat, type Vec3 } from '@/core/math';
 import { coreOf, type MeshBatch, type MeshInstance, type ModelHandle, type TemporalFeature } from '@/render/core';
 import { DEFAULT_LOD_PIXELS, LodSelector, newLodState, type LodState } from './lod';
 import { registerCoarseTextures } from './materials';
-import './site';
-import { LEVEL_GROUND } from './site/survey';
-import { FINE_SHADOW_TEXEL, NEAR_SHADOW_TEXEL, generateStructure, type SiteState, type SiteVisual } from './site/types';
+import { hollowStructure, type BuiltModels, type ModelRequest } from './modelBuild';
+import { sharedModelSource, type ModelSource } from './modelSource';
+import { FINE_SHADOW_TEXEL, NEAR_SHADOW_TEXEL, type SiteState, type SiteVisual } from './site/types';
 
 export interface SiteFeatureOptions {
   /**
@@ -52,6 +52,11 @@ export interface SiteFeatureOptions {
   maxLights?: number;
   /** Camera distance beyond which a site is not drawn, m (default 80 km). */
   drawDistance?: number;
+  /**
+   * Where the structures' geometry is built (modelSource.ts). Default: the page's worker, shared with the
+   * vessel feature (`sharedModelSource`); a unit test or a headless count passes `directModelSource(defs)`.
+   */
+  models?: ModelSource;
 }
 
 export interface SiteStats {
@@ -67,6 +72,8 @@ export interface SiteStats {
   movingInstances: number;
   lights: number;
   updateMs: number;
+  /** Pads whose structures were asked for and are still on their way (such a pad is not drawn yet; the feature is not idle). */
+  building: number;
 }
 
 export interface SiteFeature extends RenderFeature, TemporalFeature {
@@ -105,6 +112,17 @@ interface Placed {
   q: Quat;
 }
 
+/**
+ * A structure on its way: the worker's arrays (`built`), the generator's functions from its run without
+ * geometry (`visual`), and - both in, the buffers written - its models.
+ */
+interface BuildingStructure {
+  request: Extract<ModelRequest, { kind: 'structure' }>;
+  visual: SiteVisual | null;
+  built: BuiltModels | null;
+  models: StructureModels | null;
+}
+
 /** One pad of a site: its frame on the body, its structures and its own arm state. */
 interface SiteRuntime {
   site: LaunchSiteDef;
@@ -113,7 +131,17 @@ interface SiteRuntime {
   up: Vec3;
   east: Vec3;
   north: Vec3;
-  placed: Placed[];
+  /** Height of the pad's surface above the body's radius, m. */
+  padHeight: number;
+  /** The structures where they stand: null until every one of them is in (a pad is drawn whole or not at all). */
+  placed: Placed[] | null;
+  /**
+   * 'none': nothing of the pad's geometry was asked for (it was never in the scene); 'building': it is on its
+   * way; 'ready'; 'failed' (reported once: the pad is not drawn).
+   */
+  structures: 'none' | 'building' | 'ready' | 'failed';
+  /** The pad's structures by `structureKey`, from the asking on. */
+  building: Map<string, BuildingStructure>;
   state: SiteState;
   target: { arms: number; crewArm: number };
   seen: boolean;
@@ -140,9 +168,11 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
   /** Simplified casters of dense lattices for the fine cascades (never drawn into the G-buffer). */
   let fineCasterBatch: MeshBatch;
   const sites: SiteRuntime[] = [];
+  /** Where the structures' geometry is built (SiteFeatureOptions.models; the page's shared worker from `init` on). */
+  let source: ModelSource;
   let lastUt = Number.NaN;
   const lodSelector = new LodSelector();
-  const stats: SiteStats = { sites: 0, pads: 0, instances: 0, triangles: 0, shadowTriangles: 0, fading: 0, movingInstances: 0, lights: 0, updateMs: 0 };
+  const stats: SiteStats = { sites: 0, pads: 0, instances: 0, triangles: 0, shadowTriangles: 0, fading: 0, movingInstances: 0, lights: 0, updateMs: 0, building: 0 };
 
   const elevationOf = (site: LaunchSiteDef, pad: PadDef): number => {
     if (options.padElevation) return options.padElevation(site, pad);
@@ -161,23 +191,94 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
     const north = v3.cross(up, east);
     const padHeight = elevationOf(site, pad);
     const centre = v3.scale(up, body.radius + padHeight);
-    const meshes = coreOf(ctx).meshes;
-    const cache = new Map<string, StructureModels>();
-    const placed: Placed[] = pad.structures.map((s) => {
-      // (A structure is built on the ground where it stands: the placement is part of what it is.)
-      const key = `${s.model}|${JSON.stringify(s.params ?? {})}|${s.offsetEnu.join(',')}|${s.headingDeg}`;
-      let entry = cache.get(key);
-      if (!entry) {
-        const visual = generateStructure(defs, site, s.model, s.params ?? {}, s, options.levelGround ? LEVEL_GROUND : undefined, pad);
-        const lods: Record<string, ModelHandle[]> = {};
-        const lodPixels: Record<string, readonly number[]> = {};
-        for (const [name, model] of Object.entries(visual.models)) {
-          lods[name] = model.lods.map((mesh, i) => meshes.createModel({ name: `${model.name}.lod${i}`, lods: [mesh], materials: model.materials }));
-          lodPixels[name] = model.lodPixels ?? DEFAULT_LOD_PIXELS;
-        }
-        entry = { visual, lods, lodPixels };
-        cache.set(key, entry);
+    return { site, pad, centre, up, east, north, padHeight, placed: null, structures: 'none', building: new Map(), state: { night: 0, arms: 1, crewArm: 1 }, target: { arms: 1, crewArm: 1 }, seen: false, override: null, texturesAsked: false };
+  };
+
+  /** (A structure is built on the ground where it stands: the placement is part of what it is. Two alike are one.) */
+  const structureKey = (s: PadDef['structures'][number]): string => `${s.model}|${JSON.stringify(s.params ?? {})}|${s.offsetEnu.join(',')}|${s.headingDeg}`;
+
+  /**
+   * The pad is in the scene, or was asked for: its structures' geometry is asked for (once). NOTHING IS
+   * GENERATED ON THE SPOT - the arrays are the worker's (modelBuild.ts), each structure's functions come from
+   * its generator run without its geometry, a step of a later frame (`stepPads`).
+   */
+  const askStructures = (rt: SiteRuntime): void => {
+    if (rt.structures !== 'none') return;
+    rt.structures = 'building';
+    rt.pad.structures.forEach((s, index) => {
+      const key = structureKey(s);
+      if (rt.building.has(key)) return;
+      const request = { kind: 'structure' as const, siteId: rt.site.id, padId: rt.pad.id, index, levelGround: options.levelGround === true };
+      const structure: BuildingStructure = { request, visual: null, built: null, models: null };
+      rt.building.set(key, structure);
+      source.build(request).then(
+        (models) => {
+          structure.built = models;
+        },
+        (e: unknown) => failed(rt, e),
+      );
+    });
+    if (rt.building.size === 0) place(rt);
+  };
+
+  const failed = (rt: SiteRuntime, e: unknown): void => {
+    if (rt.structures !== 'building') return;
+    rt.structures = 'failed';
+    coreOf(ctx).reportError(`site "${rt.site.id}", pad "${rt.pad.id}": ${e instanceof Error ? e.message : String(e)}`);
+  };
+
+  /**
+   * Once a frame: the next steps of the pads on their way, in the frame's share of the page's main thread
+   * (ModelSource.step, shared with the vessel feature): every structure's functions, then, as the worker's
+   * arrays arrive, its models' buffers; a pad whose structures are all in is placed, and drawn from then on -
+   * whole or not at all.
+   */
+  const stepPads = (frameIndex: number): void => {
+    for (const rt of sites) {
+      if (rt.structures !== 'building') continue;
+      for (const structure of rt.building.values()) {
+        if (structure.visual) continue;
+        if (!source.step(frameIndex, () => {
+          try {
+            structure.visual = hollowStructure(defs, structure.request);
+          } catch (e) {
+            failed(rt, e);
+          }
+        })) return;
+        if (rt.structures !== 'building') break;
       }
+      if (rt.structures !== 'building') continue;
+      let whole = true;
+      for (const structure of rt.building.values()) {
+        if (structure.models) continue;
+        const built = structure.built;
+        const hollow = structure.visual;
+        if (!built || !hollow) {
+          whole = false;
+          continue;
+        }
+        if (!source.step(frameIndex, () => {
+          const meshes = coreOf(ctx).meshes;
+          const lods: Record<string, ModelHandle[]> = {};
+          const lodPixels: Record<string, readonly number[]> = {};
+          for (const [name, model] of Object.entries(built)) {
+            lods[name] = model.lods.map((mesh, i) => meshes.createModel({ name: `${model.name}.lod${i}`, lods: [mesh], materials: model.materials }));
+            lodPixels[name] = model.lodPixels ?? DEFAULT_LOD_PIXELS;
+          }
+          // (The structure's visual whole again: the functions of the hollow run with the models of the worker's.)
+          hollow.models = built;
+          structure.models = { visual: hollow, lods, lodPixels };
+        })) return;
+      }
+      if (whole) place(rt);
+    }
+  };
+
+  /** Every structure of the pad is in: each is placed where it stands, and the pad is drawn from the next frame on. */
+  const place = (rt: SiteRuntime): void => {
+    const { site, pad, centre, up, east, north, padHeight } = rt;
+    rt.placed = pad.structures.map((s) => {
+      const entry = rt.building.get(structureKey(s))!.models!;
       const h = s.headingDeg * DEG;
       // Model +X = east turned clockwise by the heading, +Y = up, +Z = -(the heading direction).
       const x = v3.sub(v3.scale(east, Math.cos(h)), v3.scale(north, Math.sin(h)));
@@ -187,18 +288,25 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       const origin = v3.add(v3.add(v3.add(centre, v3.scale(east, s.offsetEnu[0])), v3.scale(north, s.offsetEnu[1])), v3.scale(up, s.offsetEnu[2] + lift));
       return { visual: entry.visual, models: entry, lodStates: [], origin, q: quat.fromBasis(x, up, z) };
     });
-    return { site, pad, centre, up, east, north, placed, state: { night: 0, arms: 1, crewArm: 1 }, target: { arms: 1, crewArm: 1 }, seen: false, override: null, texturesAsked: false };
+    rt.structures = 'ready';
+    if (rt.texturesAsked) requestTextures(rt);
+  };
+
+  const requestTextures = (rt: SiteRuntime): void => {
+    for (const pl of rt.placed ?? []) for (const list of Object.values(pl.models.lods)) for (const h of list) h.requestTextures();
   };
 
   /**
-   * The pad is in the scene: the textures of every model of its structures are asked for, also of the models
-   * that only another state draws. The structures are generated at the feature's start; their textures are
-   * not (request vehicle-pad-14: from the menu's orbit no pad is in the scene, and none is asked for).
+   * The pad is in the scene (or is asked for ahead): its structures' geometry is asked for, and the textures of
+   * every model of them, also of the models that only another state draws - when the geometry is in. Neither
+   * is touched at the feature's start (request vehicle-pad-14 for the textures, cold-start for the geometry:
+   * from the menu's orbit no pad is in the scene, and nothing is asked for).
    */
   const askTextures = (rt: SiteRuntime): void => {
     if (rt.texturesAsked) return;
     rt.texturesAsked = true;
-    for (const pl of rt.placed) for (const list of Object.values(pl.models.lods)) for (const h of list) h.requestTextures();
+    askStructures(rt);
+    requestTextures(rt);
   };
 
   /**
@@ -262,7 +370,10 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       proxyNearBatch = coreOf(c).meshes.createBatch('site-shadow-proxies-near');
       fineCasterBatch = coreOf(c).meshes.createBatch('site-casters-fine');
       registerCoarseTextures(coreOf(c).meshes);
-      // (The structures of every pad are generated here; no texture is asked for: `askTextures`.)
+      // Every pad's frame on its body, and NOTHING OF ITS STRUCTURES (the start generated them all on the main
+      // thread: 34 structures in 0.28 s for a menu that shows no pad): a pad's geometry and textures are asked
+      // for when it is in the scene, or ahead (`askTextures`).
+      source = options.models ?? sharedModelSource(defs);
       for (const site of Object.values(defs.sites)) for (const pad of padsOf(site)) sites.push(buildPad(site, pad));
     },
 
@@ -289,13 +400,15 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       stats.movingInstances = 0;
       const lamps: { pos: Vec3; end: Vec3 | null; dir: Vec3 | null; cone: [number, number] | null; radius: number; castShadow: boolean; intensity: [number, number, number]; range: number; d: number }[] = [];
       const vesselsFixed = new Map<string, Vec3[]>();
+      stepPads(frame.frameIndex);
       for (const rt of sites) {
         const pose = frame.bodies.find((b) => b.id === rt.site.bodyId);
         if (!pose) continue;
         const drawn = v3.dist(pose.cameraFixed, rt.centre) <= drawDistance;
         // In the scene: in the camera's reach, or a vessel is at it while the camera is still on its way.
         if (!rt.texturesAsked && (drawn || vesselNear(rt, snapshot, vesselsFixed))) askTextures(rt);
-        if (!drawn) continue;
+        // (A pad whose structures are not all in yet is not drawn: whole or not at all.)
+        if (!drawn || !rt.placed) continue;
         stats.pads++;
         if (rt.site !== lastSite) stats.sites++;
         lastSite = rt.site;
@@ -390,6 +503,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
         stats.lights++;
       }
       ctx.perf.cpuEnd('site.instances');
+      stats.building = sites.reduce((n, rt) => n + (rt.structures === 'building' ? 1 : 0), 0);
       stats.updateMs = performance.now() - t0;
     },
 
@@ -416,7 +530,8 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       stats.shadowTriangles = casterBatch.stats.shadowTriangles + nearBatch.stats.shadowTriangles + fineBatch.stats.shadowTriangles + fineCasterBatch.stats.shadowTriangles + proxyBatch.stats.shadowTriangles + proxyNearBatch.stats.shadowTriangles;
     },
 
-    isIdle: () => coreOf(ctx).meshes.isIdle(),
+    // (Busy while a pad that was asked for is on its way: a picture is not taken of a scene whose pad is not in.)
+    isIdle: () => !sites.some((rt) => rt.structures === 'building') && coreOf(ctx).meshes.isIdle(),
 
     /**
      * Frame-exact capture (RENDER_API 13): every LOD is chosen afresh from where the camera stands (no
@@ -424,7 +539,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
      */
     resetTemporal() {
       for (const rt of sites) {
-        for (const pl of rt.placed) pl.lodStates.length = 0;
+        for (const pl of rt.placed ?? []) pl.lodStates.length = 0;
         rt.state.arms = rt.target.arms;
         rt.state.crewArm = rt.target.crewArm;
       }
@@ -438,13 +553,10 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       proxyBatch.destroy();
       proxyNearBatch.destroy();
       fineCasterBatch.destroy();
-      const done = new Set<StructureModels>();
+      // (Every structure whose buffers were written, placed or not.)
       for (const rt of sites) {
-        for (const pl of rt.placed) {
-          if (done.has(pl.models)) continue;
-          done.add(pl.models);
-          for (const list of Object.values(pl.models.lods)) for (const h of list) h.destroy();
-        }
+        for (const structure of rt.building.values()) if (structure.models) for (const list of Object.values(structure.models.lods)) for (const h of list) h.destroy();
+        rt.structures = 'failed';
       }
       sites.length = 0;
     },

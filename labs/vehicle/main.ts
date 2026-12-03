@@ -276,6 +276,10 @@ async function boot(): Promise<void> {
   if (params.get('hold') === '1') app.setPaused(true);
   if (params.get('hud') === '0') info.style.display = 'none';
   await app.testApi.api.waitFrames(2);
+  // The geometry of what the scene shows is asked for by the first frame that has it (a worker builds it, the
+  // features put it in a step a frame): the lab is ready when the craft and the pad stand whole - or when that
+  // has failed, which the error list then says. (Their textures still arrive behind: `isIdle`.)
+  while (app.testApi.api.errors.length === 0 && (vehicle.stats.building > 0 || vehicle.stats.waiting > 0 || (site !== null && site.stats.building > 0))) await app.testApi.api.waitFrames(1);
   app.testApi.markReady(app.testApi.api.errors.length === 0);
 }
 

@@ -1093,6 +1093,16 @@ async function boot(): Promise<void> {
     if (layoutId !== null && loaded.includes('cockpit') && cockpit?.askCabin) await cockpit.askCabin(layoutId).catch(() => undefined);
   }
   await app.testApi.api.waitFrames(3);
+  // The vehicle's and the launch complex's geometry likewise: asked for by the first frame with a craft or a pad
+  // in the scene, built in a worker, put in a step a frame. The lab is ready when the craft and the pads of its
+  // scene stand whole (a feature that was switched off no longer counts; half a minute of frames at most).
+  {
+    type Counts = { stats?: { building?: number; waiting?: number } };
+    const vessels = loaded.includes('vehicle') ? (built.handles['vehicle.createVesselVisualFeature'] as Counts | undefined) : undefined;
+    const pads = loaded.includes('vehicle') ? (built.handles['vehicle.createSiteFeature'] as Counts | undefined) : undefined;
+    const onTheirWay = (): boolean => (vessels?.stats?.building ?? 0) > 0 || (vessels?.stats?.waiting ?? 0) > 0 || (pads?.stats?.building ?? 0) > 0;
+    for (let i = 0; i < 1800 && onTheirWay(); i++) await app.testApi.api.waitFrames(1);
+  }
   app.testApi.markReady(app.testApi.api.errors.length === 0);
 }
 

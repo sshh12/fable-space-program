@@ -166,6 +166,18 @@ export class MeshBuilder {
   soot = 0;
   frost = 0;
 
+  /**
+   * Set by `withoutGeometry` while a generator runs for what it returns BESIDE its geometry (a part's `pose`
+   * and `lights`, a structure's): a builder then emits nothing - no vertex, no triangle, no mask - and builds an
+   * empty mesh. The geometry of the same generator is made where it costs the page nothing (modelWorker.ts).
+   */
+  static hollow = false;
+
+  /** Nothing is emitted (`MeshBuilder.hollow`): a primitive returns before it computes anything. */
+  get skips(): boolean {
+    return MeshBuilder.hollow;
+  }
+
   /** `lod`: 0 = full detail, 1 = medium, 2 = silhouette only. */
   constructor(readonly lod: number) {}
 
@@ -244,6 +256,7 @@ export class MeshBuilder {
 
   /** Add a vertex in local coordinates (the current transform is applied). Returns its index. */
   v(px: number, py: number, pz: number, nx: number, ny: number, nz: number, tx: number, ty: number, tz: number, u: number, v: number, tw = 1): number {
+    if (MeshBuilder.hollow) return 0;
     const i = this.count++;
     this.p.ensure(3);
     this.nrm.ensure(3);
@@ -301,6 +314,7 @@ export class MeshBuilder {
 
   /** Override the masks of an emitted vertex. */
   setMask(i: number, wear: number, ao: number, soot: number, frost: number): void {
+    if (MeshBuilder.hollow) return;
     const M = this.mk;
     M[i * 4] = Math.round(clamp01(wear) * 255);
     M[i * 4 + 1] = Math.round(clamp01(ao) * 255);
@@ -329,6 +343,7 @@ export class MeshBuilder {
   }
 
   tri(a: number, b: number, c: number): void {
+    if (MeshBuilder.hollow) return;
     const cur = this.current;
     if (!cur) throw new Error('MeshBuilder: no material selected');
     if (this.comp < 0) throw new Error('MeshBuilder: triangle outside a component (call begin)');
@@ -344,6 +359,7 @@ export class MeshBuilder {
 
   /** Position of an emitted vertex (already transformed). */
   position(i: number): Vec3Tuple {
+    if (MeshBuilder.hollow) return [0, 0, 0];
     const P = this.p.a;
     return [P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!];
   }
@@ -393,6 +409,20 @@ export class MeshBuilder {
 }
 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
+
+/**
+ * Run a generator for what it returns beside its geometry: every builder made meanwhile is hollow
+ * (`MeshBuilder.hollow`). What the generator returns then has empty meshes; its functions are whole.
+ */
+export function withoutGeometry<T>(run: () => T): T {
+  const was = MeshBuilder.hollow;
+  MeshBuilder.hollow = true;
+  try {
+    return run();
+  } finally {
+    MeshBuilder.hollow = was;
+  }
+}
 
 /**
  * Combine the LOD meshes of one model: every LOD must index the same material list, so the union of the

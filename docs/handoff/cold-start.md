@@ -10,7 +10,37 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
-- 2026-12-03 22:50 UTC, BUILDER 3, RUNNING. This line supersedes builder 3's line of 22:32 below.
+- 2026-12-03 23:15 UTC, BUILDER 3, RUNNING. This line supersedes builder 3's lines of 22:50 and 22:32 below.
+  NOT MET / NOT FLOWN, said first:
+  - T1 IS NOT MEASURED AGAIN (the app's cold start is the app's run). Nothing below is a number of the title.
+  - UNFLOWN IN A BROWSER, COMMITTED: the atmosphere's start (b089d200, section 17) and, with this line, THE
+    VEHICLE'S AND THE SITE'S STARTS (section 18: nothing generated at a start, a worker, the page's hollow runs,
+    a craft and a pad whole or not at all). If a page shows no craft or no pad, or stays busy, the vehicle's
+    commit is the one to look at; if the air or the clouds differ, the atmosphere's.
+  - NOT RUN YET (job B stands in the GPU's line, out/scratch/cold-start/jobB.sh, logs b3-f1 to b3-f4 and
+    b3-p1, b3-p2): cockpitStart.spec.ts; featureStarts after (HEAD) and before (the lead's control run on
+    2e6132b8) - THE COCKPIT'S, THE VEHICLE'S, THE SITE'S AND THE ATMOSPHERE'S STARTS IN TASKS; textureProof.spec.ts
+    (it must be green on the bands); vehicleTextures.spec.ts (the longest frame's upload); cloudCover.spec.ts.
+    JOB B FLIES WHATEVER IS HEAD WHEN EACH OF ITS STEPS STARTS.
+  - ITEM 2a (request app-integration-28): no browser number, before or after; the spec's new wait is unflown.
+  - ITEM 5 (capability-settings-10): not begun.
+  - THE THREE PARTS AND THE GROUNDWORKS WHOSE HOLLOW RUN IS 31 TO 45 ms HEADLESS (section 18) are single
+    steps of the page's main thread close to the 50 ms line; in a browser they are not measured.
+  MET SO FAR:
+  - ITEM 0: builder 2's gate is the first browser proof of 6c411db7 and d8b9b23d: 26 of 33, the seven known at
+    their counts, every checkpoint with the cabin at 0 (the line of 22:20 below).
+  - ITEM 1, THE PICTURE: BUILDER 3's GATE ON THE COCKPIT'S START (644eedca) AND THE BANDS (cfe5e30d), pages of
+    98017598, compare only (out/scratch/cold-start/logs/b3-g0-image-gate.log): 26 OF 33 THE SAME, THE SEVEN
+    KNOWN AT THEIR COUNTS TO THE PIXEL (`pad-noon` 200, `pad-sunset` 127, `ascent-cloud-deck` 909,
+    `parachute-descent` 459,323, `splashdown` 510,995, `ocean-climb-2m` 872,361, `ocean-climb-200m` 824,535),
+    EVERY CHECKPOINT WITH THE CABIN AT 0 PIXELS (`lunar-surface-cockpit`, `sweep-cockpit-leo`,
+    `sweep-app-cockpit`; the ascents, the LEO views, `sweep-hud-leo`, `sweep-separation-debris`,
+    `sweep-rails-warp`). The cabin built in a worker and written a step a frame is the cabin it was; THE BANDS
+    LEAVE THE PADS' WIRES WHERE THE WHOLE-IMAGE WRITE HAD THEM (200 and 127).
+  - THE CORE'S ADDITIONS (the lead's word given for each): 6892f431 `PipelineSet`, `MipGenerator.prepare`;
+    f12a689d `PipelineSet.whenReady()`, `addFullscreenPipeline` (pipelineSet.test.ts 8 of 8).
+
+- 2026-12-03 22:50 UTC, BUILDER 3 (superseded by the line above).
   NOT MET / NOT FLOWN, said first:
   - T1 IS NOT MEASURED AGAIN (the app's cold start is the app's run); what this builder cuts is the starts' own
     work: the cockpit's (0.77 s in c10), the atmosphere's wait for its own compilation (1.61 s) and its two
@@ -861,3 +891,55 @@ WHAT IT IS NOW.
   from the first `prepare`. Its WGSL is the text that stood inline; the group's layout is explicit.
 - NOT FLOWN: any of it. The pictures are the image gate's (every view of the Earth's air and clouds);
   tests/browser/cold-start/cloudCover.spec.ts and tests/browser/atmosphere are its functional specs.
+
+## 18. THE VEHICLE'S AND THE SITE'S STARTS (builder 3; the lead's item 2b). State and numbers: section 0
+
+WHAT THE STARTS WERE: two synchronous `init`s that generated, on the page's main thread, every part of every
+presentable vehicle (25 parts, 959,234 triangles, 54.9 MB of arrays: 487 ms headless on cold code; four parts
+of 50 ms or more) and every structure of every pad (34 structures, 529,098 triangles, 46.9 MB: 276 ms; the
+umbilical tower 101 ms) - for a menu whose orbit shows neither a craft nor a pad. In the app's run c10 both
+are inside the one task booked to the terrain's window (the app's loop runs on through a synchronous `init`
+by microtasks, and a long task is booked to the window it began in).
+
+WHAT THEY ARE NOW.
+- NOTHING IS GENERATED AT A START. The vessel feature's `init` makes its batches; the site feature's `init`
+  works out each pad's frame on its body and nothing of its structures.
+- WHEN: a part is asked for when the first vessel that has it is in the scene (`buildPlan` asks for every part
+  of that vessel at once), a pad's structures when the pad is within its draw distance of the camera or of a
+  vessel - the moments builder 2 chose for their textures - or AHEAD by the features' `askTextures`, which now
+  asks for the geometry and the maps (the app calls both behind the title's key, game.ts `whileLoading`: no
+  change of the app is needed).
+- WHERE: IN A WORKER, shared by the two features (src/render/vehicle/modelSource.ts `sharedModelSource`: one
+  worker a definition library, started by the first request with the definitions as a structured clone -
+  4.7 ms headless -, ended when nothing is outstanding). src/render/vehicle/modelBuild.ts `buildModels` is the
+  one pure function; modelWorker.ts runs it and answers with every array in the transfer list.
+- THE FUNCTIONS A VISUAL CARRIES (`pose`, `lights`) cannot cross a message. The page gets them by running the
+  SAME GENERATOR WITHOUT ITS GEOMETRY (`hollowPart`, `hollowStructure`: geom/builder.ts `withoutGeometry` sets
+  `MeshBuilder.hollow`, under which a builder emits nothing and geom/prims.ts's primitives return before they
+  compute anything). Headless (out/scratch/cold-start/vehicleHollow.ts): 25 parts in 146 ms cold (the dearest
+  heron-descent-stage 45, kestrel-capsule 31, heron-ascent-stage 31; every other under 7), 34 structures in
+  82 ms (the groundworks 38). What those three parts and the groundworks still compute hollow is their own
+  loops outside the primitives (lander.ts `foil`, capsule.ts, site/ground.ts): NOT CUT.
+- THE STEPS: what the main thread still does - a hollow run, a part's or a structure's buffers
+  (`createModel`) - is done in steps inside the frame's share (`ModelSource.step`: a frame begins another step
+  only while its steps took under 3 ms, so the small ones go several a frame and a dear one alone; the two
+  features share the frame through the shared source).
+- NEVER HALF A CRAFT, NEVER HALF A PAD: a vessel is drawn when every part of it is in (`stats.waiting` counts
+  the vessels that wait, `stats.building` the parts on their way), a pad when every structure of it is in
+  (`SiteStats.building`); both features are busy (`isIdle()` false) meanwhile. A part or a pad that cannot be
+  built is reported once and is not drawn.
+- THE PROOF (tests/unit/vehicle/modelBuild.test.ts, 5 cases): for all 25 parts and all 34 structures the
+  worker's models are, array for array, the bytes generated on the spot, and every array is in the transfer
+  list and leaves the sender; the hollow run poses and lights every part as the whole run does in 36 states a
+  part (its modules at rest and varied, three histories, a petal's sector) and every structure in six; the
+  worker's own file takes the definitions once, answers by id, and answers a part it cannot build with the
+  generator's word. tests/unit/vehicle/textures.test.ts is rewritten for the new order (nothing at a start;
+  a craft and a pad drawn whole and not before; `askTextures` asks ahead for both).
+- THE PAGES: labs/vehicle/main.ts and labs/integration/main.ts say ready when the craft and the pads of their
+  scene stand whole (their textures still arrive behind, as before).
+- WHAT A FIRST VIEW OF THE HANGAR WAITS FOR: the parts of the craft on the turntable - asked for behind the
+  title's key with every other presentable vehicle's and the home pad's structures. From the asking: the
+  worker's 0.8 s for all 25 parts and the home pad, and beside it about a hundred frames of steps on the page
+  (headless figures; NOT MEASURED IN A BROWSER). A player who reaches the Hangar sooner sees the turntable
+  without its craft until the craft is whole; the feature is busy meanwhile.
+- NOT FLOWN IN A BROWSER: any of it.

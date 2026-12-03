@@ -21,6 +21,7 @@ import { registerCore, type CoreApi } from '@/render/core/coreApi';
 import { buildBodyPoses, buildProjection, buildVesselPoses } from '@/render/core/frame/math';
 import { COARSE_TEXTURE_DIVISOR, coarseTextureFile, materialTextureColour, materialTextureFiles } from '@/render/vehicle/materials';
 import { createSiteFeature } from '@/render/vehicle/siteFeature';
+import { directModelSource } from '@/render/vehicle/modelSource';
 import { createVesselVisualFeature } from '@/render/vehicle/vesselFeature';
 import { assembleVessel, vesselPartSnapshots } from '@/sim/vessel/public';
 
@@ -68,8 +69,23 @@ function recordingStore() {
       stats: { instances: 0, triangles: 0, shadowTriangles: 0 },
     }),
     registerCoarseTexture: (id: string, c: string) => void coarse.set(id, c),
+    isIdle: () => true,
   };
   return { meshes, asked, coarse, models: () => models };
+}
+
+/**
+ * Frames of `frame(i)` from `from` on until the feature is idle: what it asked of its model source arrives a
+ * turn later (as a worker's answer would), and is put in a step a frame. Returns the next frame's index.
+ */
+async function framesUntilIdle(feature: { prepare?(frame: FrameContext): void; isIdle?(): boolean }, frame: (i: number) => FrameContext, from: number, each: (i: number) => void = () => {}): Promise<number> {
+  for (let i = from; i < from + 4000; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    feature.prepare!(frame(i));
+    each(i);
+    if (feature.isIdle!()) return i + 1;
+  }
+  throw new Error('the feature did not come to rest in 4000 frames');
 }
 
 let defs: DefLibrary;
@@ -149,19 +165,32 @@ describe('the material library and its reduced copies', () => {
 });
 
 describe('when the vehicle feature asks for textures', () => {
-  it('none at its start and none for a scene without a craft; a craft in the scene asks for the maps of its parts, every model of them', () => {
+  it('NOTHING at its start and nothing for a scene without a craft - no model, no map; a craft in the scene asks for its parts, is drawn when all of them are in and never before, and asks for the maps of every model of them', async () => {
     const store = recordingStore();
-    const feature = createVesselVisualFeature();
+    const feature = createVesselVisualFeature({ models: directModelSource(defs) });
     feature.init!(contextFor(store));
-    // The models of every presentable vehicle's parts are generated at the start (staging builds no geometry).
-    expect(store.models()).toBeGreaterThan(0);
-    expect(store.asked.size).toBe(0);
+    // No geometry at the start (it generated every part of every presentable vehicle there: half a second).
+    expect([store.models(), store.asked.size]).toEqual([0, 0]);
     // The menu's universe: no vessel.
     const eye = overPad(pad, Object.keys(defs.sites)[0]!, padsOf(Object.values(defs.sites)[0]!)[0]!.id, 800_000);
     feature.prepare!(frameOf({ ...pad, vessels: [] }, eye, 0));
-    expect(store.asked.size).toBe(0);
-    // The craft enters the scene.
+    expect([store.models(), store.asked.size, feature.isIdle!()]).toEqual([0, 0, true]);
+    // The craft enters the scene: its parts are asked for, the feature is busy, and nothing of the craft is
+    // drawn - not the parts that are in already - until every part of it is in.
     feature.prepare!(frameOf(pad, eye, 1));
+    expect([feature.stats.vessels, feature.stats.waiting, feature.isIdle!()]).toEqual([0, 1, false]);
+    let waited = 0;
+    let stepped = 0;
+    await framesUntilIdle(feature, (i) => frameOf(pad, eye, i), 2, () => {
+      if (feature.stats.waiting === 0) return;
+      waited++;
+      if (store.models() > 0) stepped++;
+      // (The maps of a part are asked for as it comes in: they cross while the others are still being built.)
+      expect([feature.stats.vessels, feature.stats.instances], 'nothing is drawn of a craft that is not whole').toEqual([0, 0]);
+    });
+    expect(waited, 'the parts arrive over frames').toBeGreaterThan(0);
+    expect(stepped, 'some parts were in while the craft still waited for the others').toBeGreaterThan(0);
+    expect(feature.stats.building).toBe(0);
     const want = new Set<string>();
     for (const p of pad.vessels[0]!.parts) {
       const visual = feature.partVisual(p.def)!;
@@ -178,76 +207,108 @@ describe('when the vehicle feature asks for textures', () => {
         `AFTER nothing until a craft is in the scene, then for "${vehicleId}" ${mb(store.asked, coarseTextureFile).toFixed(2)} MB of reduced copies in ${store.asked.size} files first, ` +
         `and its ${mb(store.asked).toFixed(2)} MB of full maps behind them, replaced in place`,
     );
-    // A second frame asks for nothing more.
-    const before = store.asked.size;
-    feature.prepare!(frameOf(pad, eye, 2));
-    expect(store.asked.size).toBe(before);
+    // A later frame asks for nothing more, and builds nothing more.
+    const before = [store.asked.size, store.models()];
+    feature.prepare!(frameOf(pad, eye, 5000));
+    expect([store.asked.size, store.models()]).toEqual(before);
   });
 
-  it('askTextures asks ahead: one vehicle, or every presentable one', () => {
+  it('askTextures asks ahead, for the geometry and the maps: one vehicle, or every presentable one', async () => {
     const store = recordingStore();
-    const feature = createVesselVisualFeature();
+    const feature = createVesselVisualFeature({ models: directModelSource(defs) });
     feature.init!(contextFor(store));
     const vehicles = presentableVehicles(defs);
+    const empty = { ...pad, vessels: [] };
+    const eye = overPad(pad, Object.keys(defs.sites)[0]!, padsOf(Object.values(defs.sites)[0]!)[0]!.id, 800_000);
     feature.askTextures(vehicles[0]!.id);
+    // (Asked: busy until the parts are in; their maps are asked for as each part comes in.)
+    expect([store.models(), feature.isIdle!()]).toEqual([0, false]);
+    let next = await framesUntilIdle(feature, (i) => frameOf(empty, eye, i), 0);
     const one = store.asked.size;
-    expect(one).toBeGreaterThan(0);
+    const oneModels = store.models();
+    expect([one > 0, oneModels > 0]).toEqual([true, true]);
+    for (const p of vehicles[0]!.parts) expect(feature.partVisual(p.def), `the part ${p.def} is in`).toBeDefined();
     feature.askTextures();
+    next = await framesUntilIdle(feature, (i) => frameOf(empty, eye, i), next);
     expect(store.asked.size).toBeGreaterThanOrEqual(one);
+    expect(store.models()).toBeGreaterThanOrEqual(oneModels);
+    // Asking again asks for nothing.
+    feature.askTextures();
+    expect(feature.isIdle!()).toBe(true);
     for (const v of vehicles) {
-      console.log(`  vehicle "${v.id}": ${(() => {
-        const s = recordingStore();
-        const f = createVesselVisualFeature();
-        f.init!(contextFor(s));
-        f.askTextures(v.id);
-        return `${s.asked.size} maps, ${mb(s.asked, coarseTextureFile).toFixed(2)} MB reduced, ${mb(s.asked).toFixed(2)} MB full`;
-      })()}`);
+      const s = recordingStore();
+      const f = createVesselVisualFeature({ models: directModelSource(defs) });
+      f.init!(contextFor(s));
+      f.askTextures(v.id);
+      await framesUntilIdle(f, (i) => frameOf(empty, eye, i), 0);
+      console.log(`  vehicle "${v.id}": ${s.asked.size} maps, ${mb(s.asked, coarseTextureFile).toFixed(2)} MB reduced, ${mb(s.asked).toFixed(2)} MB full`);
     }
-  });
+  }, 120_000);
 });
 
 describe('when the site feature asks for textures', () => {
-  it('none at its start and none from the menu orbit; a pad asks for its maps when the camera or a vessel is within its draw distance', () => {
+  it('NOTHING at its start and nothing from the menu orbit - no model, no map; a pad asks for its structures and their maps when the camera or a vessel is within its draw distance, and is drawn when all of them are in', async () => {
     const store = recordingStore();
-    const feature = createSiteFeature({ padElevation: () => 0 });
+    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(defs) });
     feature.init!(contextFor(store));
-    expect(store.models()).toBeGreaterThan(0);
-    expect(store.asked.size).toBe(0);
+    // No geometry at the start (it generated every structure of every pad there: a quarter of a second).
+    expect([store.models(), store.asked.size]).toEqual([0, 0]);
     const site = Object.values(defs.sites).find((s) => s.bodyId === pad.vessels[0]!.bodyId)!;
     const first = padsOf(site)[0]!;
     // From 800 km over the pad, the scene without a vessel: nothing.
     const far = overPad(pad, site.id, first.id, 800_000);
     feature.prepare!(frameOf({ ...pad, vessels: [] }, far, 0));
-    expect([feature.stats.pads, store.asked.size]).toEqual([0, 0]);
+    expect([feature.stats.pads, store.models(), store.asked.size, feature.isIdle!()]).toEqual([0, 0, 0, true]);
     // A craft stands on a pad of the site and the camera is still 800 km up: the pad is not drawn, and its
-    // maps are asked for (the transit's gate waits for them with the craft's).
+    // structures and their maps are asked for (the transit's gate waits for them with the craft's).
     feature.prepare!(frameOf(pad, far, 1));
-    expect(feature.stats.pads).toBe(0);
+    expect([feature.stats.pads, feature.isIdle!()]).toEqual([0, false]);
+    let next = await framesUntilIdle(feature, (i) => frameOf(pad, far, i), 2, () => expect(feature.stats.pads).toBe(0));
     const withCraft = store.asked.size;
-    expect(withCraft).toBeGreaterThan(0);
+    expect([withCraft > 0, store.models() > 0]).toEqual([true, true]);
     console.log(`the launch complex with a craft on it: ${withCraft} maps, ${mb(store.asked, coarseTextureFile).toFixed(2)} MB reduced, ${mb(store.asked).toFixed(2)} MB full`);
-    // The camera at the pad: drawn; nothing new is asked for by the pad that was asked already.
+    // The camera at the pad: drawn; nothing new is asked for or built by the pad that was asked already.
     const near = overPad(pad, site.id, first.id, 300);
-    feature.prepare!(frameOf(pad, near, 2));
+    const models = store.models();
+    feature.prepare!(frameOf(pad, near, next++));
     expect(feature.stats.pads).toBeGreaterThan(0);
-  });
+    expect(store.models()).toBe(models);
+  }, 120_000);
 
-  it('the camera alone brings a pad into the scene', () => {
+  it('the camera alone brings a pad into the scene: asked for in that frame, drawn whole when its structures are in and not before', async () => {
     const store = recordingStore();
-    const feature = createSiteFeature({ padElevation: () => 0 });
+    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(defs) });
     feature.init!(contextFor(store));
     const site = Object.values(defs.sites)[0]!;
     const snapshot = { ...pad, vessels: [] };
-    feature.prepare!(frameOf(snapshot, overPad(pad, site.id, padsOf(site)[0]!.id, 300), 0));
+    const near = overPad(pad, site.id, padsOf(site)[0]!.id, 300);
+    feature.prepare!(frameOf(snapshot, near, 0));
+    expect([feature.stats.instances, store.models(), feature.isIdle!()]).toEqual([0, 0, false]);
+    // Frame by frame: while the feature is busy with the pad nothing of it is drawn, though some of its
+    // structures are in already; when it is idle the pad stands whole.
+    let undrawn = 0;
+    let stepped = 0;
+    await framesUntilIdle(feature, (i) => frameOf(snapshot, near, i), 1, () => {
+      if (feature.isIdle!()) return;
+      undrawn++;
+      if (store.models() > 0) stepped++;
+      expect(feature.stats.instances, 'nothing is drawn of a pad that is not whole').toBe(0);
+    });
+    expect([undrawn > 0, stepped > 0]).toEqual([true, true]);
+    // (The frame after the last structure came in draws it.)
+    feature.prepare!(frameOf(snapshot, near, 5000));
     expect(feature.stats.pads).toBeGreaterThan(0);
+    expect(feature.stats.instances).toBeGreaterThan(0);
     expect(store.asked.size).toBeGreaterThan(0);
-  });
+  }, 120_000);
 
-  it('askTextures asks ahead for a site', () => {
+  it('askTextures asks ahead for a site: its structures and their maps', async () => {
     const store = recordingStore();
-    const feature = createSiteFeature({ padElevation: () => 0 });
+    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(defs) });
     feature.init!(contextFor(store));
     feature.askTextures(Object.keys(defs.sites)[0]!);
-    expect(store.asked.size).toBeGreaterThan(0);
-  });
+    expect([store.models(), feature.isIdle!()]).toEqual([0, false]);
+    await framesUntilIdle(feature, (i) => frameOf({ ...pad, vessels: [] }, overPad(pad, Object.keys(defs.sites)[0]!, padsOf(Object.values(defs.sites)[0]!)[0]!.id, 800_000), i), 0);
+    expect([store.models() > 0, store.asked.size > 0]).toEqual([true, true]);
+  }, 120_000);
 });

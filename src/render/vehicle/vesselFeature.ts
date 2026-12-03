@@ -39,9 +39,10 @@ import { coreOf, type MeshBatch, type MeshInstance, type ModelHandle, type Tempo
 import { composeItem, newItemPose } from './instancePose';
 import { DEFAULT_LOD_PIXELS, LodSelector, newLodState, type LodState } from './lod';
 import { registerCoarseTextures } from './materials';
+import { hollowPart, type BuiltModels } from './modelBuild';
+import { sharedModelSource, type ModelSource } from './modelSource';
 import { engineMounts } from './mounts';
 import { PartHistory } from './partHistory';
-import { generatePart } from './parts';
 import type { PartAnim, PartVisual, PoseInput, PoseOpts } from './parts/types';
 
 export interface VesselVisualOptions {
@@ -59,6 +60,11 @@ export interface VesselVisualOptions {
   fadeSeconds?: number;
   /** Most local lights this feature registers per frame (default 4 of the core's 16). */
   maxLights?: number;
+  /**
+   * Where the parts' geometry is built (modelSource.ts). Default: the page's worker, shared with the site
+   * feature (`sharedModelSource`); a unit test or a headless count passes `directModelSource(defs)`.
+   */
+  models?: ModelSource;
 }
 
 export interface VesselVisualStats {
@@ -83,6 +89,13 @@ export interface VesselVisualStats {
   updateMs: number;
   /** Vessels of the last frame that were not drawn because they are not presentable (`status()` says which vehicles). */
   notShown: number;
+  /**
+   * Vessels of the last frame that were not drawn YET: the geometry of one of their parts is still on its way
+   * (a craft is drawn whole or not at all), and the parts that are on their way now. The feature is not idle
+   * while there are any.
+   */
+  waiting: number;
+  building: number;
 }
 
 export interface VesselVisualFeature extends RenderFeature, TemporalFeature {
@@ -94,13 +107,15 @@ export interface VesselVisualFeature extends RenderFeature, TemporalFeature {
   status(): VesselVisualStatus;
   /** Where the ghosts of the last frame were drawn (vessels that left the snapshot and fade out), camera-relative, m. For tests. */
   ghostPlacements(): { vesselId: string; originRelCam: Vec3 }[];
-  /** The generated visual of a part definition (undefined before init or for a part without one). */
+  /** The generated visual of a part definition (undefined until its geometry is in: a vessel with it was in the scene, or `askTextures`). */
   partVisual(defId: string): PartVisual | undefined;
   /**
-   * Ask AHEAD for the textures of every part of a presentable vehicle (`vehicleId`), or of every presentable
-   * vehicle (no argument): for a host that knows a craft is about to be shown, or that lets the textures arrive
-   * behind its menu. Without it a part's textures are asked for when the first vessel with the part is in the
-   * scene. The page is not idle until what was asked for is in (`MeshSystem.isIdle`).
+   * Ask AHEAD for every part of a presentable vehicle (`vehicleId`), or of every presentable vehicle (no
+   * argument) - ITS GEOMETRY AND ITS TEXTURES: for a host that knows a craft is about to be shown, or that
+   * lets them arrive behind its menu. Without it a part is asked for when the first vessel with the part is in
+   * the scene (nothing is generated at the feature's start: the menu's orbit shows no craft). The geometry is
+   * built in a worker and written a part a frame; a vessel is drawn when every part of it is in, and the
+   * feature is not idle until what was asked for is in (`isIdle`).
    */
   askTextures(vehicleId?: string): void;
   /**
@@ -243,6 +258,16 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
   let fineBatch: MeshBatch;
   let coarseBatch: MeshBatch;
   const visuals = new Map<string, PartModels>();
+  /** Where the parts' geometry is built (VesselVisualOptions.models; the page's shared worker from `init` on). */
+  let source: ModelSource;
+  /**
+   * The parts that were asked for and are not in yet, in the order asked. Each takes two steps of the page's
+   * main thread (ModelSource.step: one a frame for the dear ones): the generator run WITHOUT ITS GEOMETRY for
+   * the part's functions (`visual`), and, once the worker's arrays are in (`built`), its models' buffers.
+   */
+  const building = new Map<string, { visual: PartVisual | null; built: BuiltModels | null; textures: boolean }>();
+  /** Parts whose geometry could not be built (reported once): a vessel with one is not drawn. */
+  const unbuilt = new Set<string>();
   /** The state of the parts that are drawn, each filed under its lineage key. */
   const history = new PartHistory();
   /**
@@ -274,30 +299,79 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
     fading: 0,
     updateMs: 0,
     notShown: 0,
+    waiting: 0,
+    building: 0,
   };
 
-  /** The models of a part that has a visual definition (built once). Only parts of presentable vehicles and vessels come here. */
-  const visualOf = (defId: string): PartModels => {
+  /**
+   * The models of a part that has a visual definition, or null while its geometry is on its way (asked for
+   * here, once) or could not be built. Only parts of presentable vehicles and vessels come here. NOTHING IS
+   * GENERATED ON THE SPOT: the arrays are the worker's (modelBuild.ts), the part's functions come from the
+   * generator run without its geometry, a step of a later frame (`stepBuilding`).
+   */
+  const visualOf = (defId: string): PartModels | null => {
     const hit = visuals.get(defId);
     if (hit) return hit;
-    const def = defs.parts[defId];
-    if (!def) throw new Error(`vehicle: unknown part definition "${defId}"`);
-    const visual = generatePart(defs, def);
-    const lods: Record<string, ModelHandle[]> = {};
-    const lodPixels: Record<string, readonly number[]> = {};
-    const fineCasters: Record<string, ModelHandle> = {};
-    const coarseCasters: Record<string, ModelHandle> = {};
-    const meshes = coreOf(ctx).meshes;
-    for (const [name, model] of Object.entries(visual.models)) {
-      const list = model.lods.map((mesh, i) => meshes.createModel({ name: `${model.name}.lod${i}`, lods: [mesh], materials: model.materials }));
-      lods[name] = list;
-      lodPixels[name] = model.lodPixels ?? DEFAULT_LOD_PIXELS;
-      fineCasters[name] = list[Math.min(1, list.length - 1)]!;
-      coarseCasters[name] = list[list.length - 1]!;
+    if (building.has(defId) || unbuilt.has(defId)) return null;
+    if (!defs.parts[defId]) throw new Error(`vehicle: unknown part definition "${defId}"`);
+    const part: { visual: PartVisual | null; built: BuiltModels | null; textures: boolean } = { visual: null, built: null, textures: false };
+    building.set(defId, part);
+    source.build({ kind: 'part', defId }).then(
+      (models) => {
+        part.built = models;
+      },
+      (e: unknown) => failed(defId, e),
+    );
+    return null;
+  };
+
+  const failed = (defId: string, e: unknown): void => {
+    if (!building.delete(defId)) return;
+    unbuilt.add(defId);
+    coreOf(ctx).reportError(`vehicle: part "${defId}": ${e instanceof Error ? e.message : String(e)}`);
+  };
+
+  /**
+   * Once a frame: the next steps of the parts on their way, in the frame's share of the page's main thread
+   * (ModelSource.step). First every part's functions (they wait for nobody), then, part by part as the
+   * worker's arrays arrive, the models' buffers - with which the part is in.
+   */
+  const stepBuilding = (frameIndex: number): void => {
+    for (const [defId, part] of building) {
+      if (part.visual) continue;
+      if (!source.step(frameIndex, () => {
+        try {
+          part.visual = hollowPart(defs, defId);
+        } catch (e) {
+          failed(defId, e);
+        }
+      })) return;
     }
-    const entry: PartModels = { visual, lods, lodPixels, fineCasters, coarseCasters, texturesAsked: false };
-    visuals.set(defId, entry);
-    return entry;
+    for (const [defId, part] of building) {
+      const built = part.built;
+      const hollow = part.visual;
+      if (!built || !hollow) continue;
+      if (!source.step(frameIndex, () => {
+        const lods: Record<string, ModelHandle[]> = {};
+        const lodPixels: Record<string, readonly number[]> = {};
+        const fineCasters: Record<string, ModelHandle> = {};
+        const coarseCasters: Record<string, ModelHandle> = {};
+        const meshes = coreOf(ctx).meshes;
+        for (const [name, model] of Object.entries(built)) {
+          const list = model.lods.map((mesh, i) => meshes.createModel({ name: `${model.name}.lod${i}`, lods: [mesh], materials: model.materials }));
+          lods[name] = list;
+          lodPixels[name] = model.lodPixels ?? DEFAULT_LOD_PIXELS;
+          fineCasters[name] = list[Math.min(1, list.length - 1)]!;
+          coarseCasters[name] = list[list.length - 1]!;
+        }
+        // (The part's visual whole again: the functions of the hollow run with the models of the worker's.)
+        hollow.models = built;
+        const entry: PartModels = { visual: hollow, lods, lodPixels, fineCasters, coarseCasters, texturesAsked: false };
+        visuals.set(defId, entry);
+        building.delete(defId);
+        if (part.textures) askTextures(entry);
+      })) return;
+    }
   };
 
   /**
@@ -321,7 +395,8 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
     return `${parts.length}|${craftIdOf(vessel, first)}/${first.instanceId}|${craftIdOf(vessel, last)}/${last.instanceId}`;
   };
 
-  const buildPlan = (snapshot: SimSnapshot, vessel: VesselSnapshot): VesselPlan => {
+  /** The plan of a vessel, or null while the geometry of one of its parts is on its way (asked for here: a craft is drawn whole or not at all). */
+  const buildPlan = (snapshot: SimSnapshot, vessel: VesselSnapshot): VesselPlan | null => {
     const parts = vessel.parts;
     pruneDue = true;
     // A vessel one of whose parts has no visual definition is not presentable: it is not drawn at all (not
@@ -337,11 +412,22 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
       }
       return { key: planKey(vessel), entries: [], shown: false };
     }
+    // Every part must be in. One that is not is asked for (all of the vessel's at once), with its textures:
+    // the craft is in the scene. A part that could not be built leaves the vessel undrawn, as one without a
+    // visual does.
+    let whole = true;
+    for (const part of parts) {
+      if (visualOf(part.def)) continue;
+      whole = false;
+      const onItsWay = building.get(part.def);
+      if (onItsWay) onItsWay.textures = true;
+    }
+    if (!whole) return parts.some((p) => unbuilt.has(p.def)) ? { key: planKey(vessel), entries: [], shown: false } : null;
     const mounts = engineMounts(defs, parts, (part) => craftIdOf(vessel, part));
     const entries: PartEntry[] = [];
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]!;
-      const v = visualOf(part.def);
+      const v = visuals.get(part.def)!;
       askTextures(v);
       const def = defs.parts[part.def]!;
       const anim = history.of(snapshot, vessel, part);
@@ -510,7 +596,15 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
     askTextures(vehicleId) {
       for (const vehicle of presentableVehicles(defs)) {
         if (vehicleId !== undefined && vehicle.id !== vehicleId) continue;
-        for (const p of vehicle.parts) askTextures(visualOf(p.def));
+        for (const p of vehicle.parts) {
+          const models = visualOf(p.def);
+          if (models) askTextures(models);
+          else {
+            // (On its way: its textures are asked for when it is in.)
+            const onItsWay = building.get(p.def);
+            if (onItsWay) onItsWay.textures = true;
+          }
+        }
       }
     },
     anim: (craftId, instanceId) => {
@@ -525,11 +619,12 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
       fineBatch = coreOf(c).meshes.createBatch('vehicle-casters-fine');
       coarseBatch = coreOf(c).meshes.createBatch('vehicle-casters-coarse');
       registerCoarseTextures(coreOf(c).meshes);
-      // Generate the models of every part a PRESENTABLE vehicle uses, so staging never builds geometry. A
-      // vehicle with a part that has no visual definition yet is left alone: nothing of it is built, logged
-      // or thrown here (src/core/access/presentable.ts). No texture is asked for here: a part's textures are
-      // asked for when the first vessel that has the part is in the scene (`askTextures`).
-      for (const vehicle of presentableVehicles(defs)) for (const p of vehicle.parts) visualOf(p.def);
+      // NOTHING IS GENERATED HERE (the start built every part of every presentable vehicle on the main thread:
+      // 25 parts in 0.49 s for a menu that shows no craft). A part is asked for when the first vessel that has
+      // it is in the scene, or ahead by `askTextures`: every part of that craft at once, so staging builds no
+      // geometry in a frame either. A vehicle with a part that has no visual definition is left alone as
+      // before (src/core/access/presentable.ts).
+      source = options.models ?? sharedModelSource(defs);
     },
 
     prepare(frame) {
@@ -547,6 +642,9 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
       stats.fading = 0;
       stats.vessels = 0;
       stats.notShown = 0;
+      stats.waiting = 0;
+      stepBuilding(frame.frameIndex);
+      stats.building = building.size;
       stats.shadowTriangles = 0;
       lightBudget.n = 0;
       // A ghost holds the ROOT position and velocity its vessel had when it left the snapshot. When the origin
@@ -569,7 +667,13 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
         alive.add(vessel.id);
         let plan = plans.get(vessel.id);
         if (!plan || plan.key !== planKey(vessel)) {
-          plan = buildPlan(snapshot, vessel);
+          const built = buildPlan(snapshot, vessel);
+          // (The geometry of one of its parts is on its way: nothing of the craft is drawn until all of it is in.)
+          if (!built) {
+            stats.waiting++;
+            continue;
+          }
+          plan = built;
           plans.set(vessel.id, plan);
         }
         if (!plan.shown) {
@@ -636,7 +740,8 @@ export function createVesselVisualFeature(options: VesselVisualOptions = {}): Ve
       stats.shadowTriangles += drawn;
     },
 
-    isIdle: () => coreOf(ctx).meshes.isIdle(),
+    // (Busy while a part that was asked for is on its way: a picture is not taken of a scene whose craft is not in.)
+    isIdle: () => building.size === 0 && coreOf(ctx).meshes.isIdle(),
 
     /**
      * Frame-exact capture (RENDER_API 13): every LOD is chosen afresh from where the camera stands, without

@@ -254,6 +254,7 @@ export function phisWith(segs: number, bounds: number[]): number[] {
 
 /** Surface of revolution of `prof` about +Y. */
 export function lathe(b: MeshBuilder, prof: Profile, o: LatheOpts = {}): void {
+  if (b.skips) return;
   const pts = prof.pts;
   const K = pts.length;
   if (K < 2) throw new Error('lathe: profile needs two points');
@@ -496,6 +497,7 @@ export function frustum(b: MeshBuilder, r0: number, r1: number, y0: number, y1: 
 
 /** Closed cylinder between two points. */
 export function rod(b: MeshBuilder, from: Vec3Tuple, to: Vec3Tuple, radius: number, segs: number, tag = 'rod'): void {
+  if (b.skips) return;
   const l = len3(sub3(to, from));
   if (l < 1e-6) return;
   b.at(xf.along(from, to), () => frustum(b, radius, radius, 0, l, segs, tag));
@@ -508,6 +510,7 @@ export function ringSolid(b: MeshBuilder, rIn: number, rOut: number, y0: number,
 
 /** Torus about +Y: major radius R at height y, tube radius r. */
 export function torus(b: MeshBuilder, R: number, r: number, y: number, segs: number, tubeSegs: number, tag = 'torus'): void {
+  if (b.skips) return;
   const p = new Profile();
   for (let i = 0; i <= tubeSegs; i++) {
     // Travel counter-clockwise in (r, y): the right-hand normal then points out of the tube.
@@ -523,6 +526,7 @@ export function torus(b: MeshBuilder, R: number, r: number, y: number, segs: num
 
 /** Sphere (or ellipsoid with half height hy) centred on the axis at height y. */
 export function ball(b: MeshBuilder, radius: number, y: number, segs: number, rings: number, hy = radius, tag = 'ball'): void {
+  if (b.skips) return;
   const p = Profile.at(0, y - hy);
   for (let i = 1; i < rings; i++) {
     const a = -Math.PI / 2 + (Math.PI * i) / rings;
@@ -535,6 +539,7 @@ export function ball(b: MeshBuilder, radius: number, y: number, segs: number, ri
 
 /** Pressure vessel: cylinder of the given length between hemi-ellipsoidal ends (total length = length + 2 dome). */
 export function bottle(b: MeshBuilder, radius: number, length: number, dome: number, segs: number, tag = 'bottle'): void {
+  if (b.skips) return;
   const n = b.pick(8, 5, 3);
   const p = Profile.at(0, -dome);
   for (let i = 1; i <= n; i++) {
@@ -553,6 +558,7 @@ export function bottle(b: MeshBuilder, radius: number, length: number, dome: num
 
 /** Axis-aligned closed box centred at `c` with full extents (sx, sy, sz). */
 export function box(b: MeshBuilder, sx: number, sy: number, sz: number, c: Vec3Tuple = [0, 0, 0], tag = 'box'): void {
+  if (b.skips) return;
   b.begin(true, tag);
   const h: Vec3Tuple = [sx / 2, sy / 2, sz / 2];
   // normal axis, sign, tangent axis, bitangent axis with n = t x b.
@@ -588,6 +594,7 @@ export function box(b: MeshBuilder, sx: number, sy: number, sz: number, c: Vec3T
 
 /** Box between two points: length along the segment, width along `xHint`, depth along the third axis. */
 export function beam(b: MeshBuilder, from: Vec3Tuple, to: Vec3Tuple, width: number, depth: number, xHint: Vec3Tuple = [1, 0, 0], tag = 'beam'): void {
+  if (b.skips) return;
   const l = len3(sub3(to, from));
   if (l < 1e-6) return;
   b.at(xf.along(from, to, xHint), () => box(b, width, l, depth, [0, l / 2, 0], tag));
@@ -645,6 +652,7 @@ export function triangulate(poly: readonly (readonly [number, number])[]): numbe
  * (looking down the -Y direction), extruded from y0 to y1. `smooth` shades the side as one curved surface.
  */
 export function extrude(b: MeshBuilder, poly: readonly (readonly [number, number])[], y0: number, y1: number, smooth = false, tag = 'extrude'): void {
+  if (b.skips) return;
   b.begin(true, tag);
   const n = poly.length;
   // Seen from +Y a polygon that is counter-clockwise in (x, z) with z toward the viewer's bottom is
@@ -848,6 +856,7 @@ export interface TubeOpts {
  * path (bellows, reducers). Capped and watertight unless `open`.
  */
 export function tube(b: MeshBuilder, path: Vec3Tuple[], radius: number | ((i: number, n: number) => number), o: TubeOpts = {}): void {
+  if (b.skips) return;
   const segs = o.segs ?? b.pick(12, 8, 5);
   // Drop repeated points.
   const P: Vec3Tuple[] = [];
@@ -940,6 +949,7 @@ export function tube(b: MeshBuilder, path: Vec3Tuple[], radius: number | ((i: nu
 
 /** Pipe through way-points with rounded bends. */
 export function pipe(b: MeshBuilder, points: Vec3Tuple[], radius: number, bend: number, o: TubeOpts = {}): void {
+  if (b.skips) return;
   tube(b, fillet(points, bend, b.pick(5, 3, 1)), radius, o);
 }
 
@@ -966,6 +976,8 @@ export function patchVertex(b: MeshBuilder, q: PatchVertex): number {
  * dP/ds x dP/dt. Open sheet; start a component before calling. Returns the vertex index grid [row][col].
  */
 export function gridPatch(b: MeshBuilder, nu: number, nv: number, f: (s: number, t: number) => PatchVertex): number[][] {
+  // (A builder that emits nothing: the grid's shape, no vertex computed.)
+  if (b.skips) return Array.from({ length: nv + 1 }, () => new Array<number>(nu + 1).fill(0));
   const rows: number[][] = [];
   for (let j = 0; j <= nv; j++) {
     const row: number[] = [];
@@ -982,6 +994,7 @@ export function gridPatch(b: MeshBuilder, nu: number, nv: number, f: (s: number,
  * full turn. `outerFirst` = loop A is the outer one and the front face looks along the loops' winding axis.
  */
 export function zipLoops(b: MeshBuilder, A: number[], angA: number[], B: number[], angB: number[], flip = false): void {
+  if (b.skips) return;
   const na = A.length;
   const nb = B.length;
   const frac = (a: number): number => {
@@ -1027,6 +1040,7 @@ export function bolt(b: MeshBuilder, r: number, h: number): void {
 
 /** Bolts on a circle about +Y at height y, heads pointing along +Y (or -Y when `down`). */
 export function boltCircle(b: MeshBuilder, radius: number, y: number, count: number, r: number, h: number, down = false, phase = 0): void {
+  if (b.skips) return;
   for (let i = 0; i < count; i++) {
     const phi = phase + (i / count) * TAU;
     const t = xf.mul(xf.translate(radius * Math.sin(phi), y, radius * Math.cos(phi)), down ? xf.rotX(Math.PI) : xf.identity());
@@ -1036,6 +1050,7 @@ export function boltCircle(b: MeshBuilder, radius: number, y: number, count: num
 
 /** Bolts on a cylinder wall, heads pointing radially outward (or inward). */
 export function boltRing(b: MeshBuilder, radius: number, y: number, count: number, r: number, h: number, inward = false, phase = 0): void {
+  if (b.skips) return;
   for (let i = 0; i < count; i++) {
     const phi = phase + (i / count) * TAU;
     // Local +Y -> radial direction.
