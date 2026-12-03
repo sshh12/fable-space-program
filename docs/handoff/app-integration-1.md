@@ -6,6 +6,32 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 16:25 UTC, BUILDER 2, AFTER THE MENU'S FLIGHT (runs a3, m3; it supersedes the 16:05 line below where
+  they differ). THE BRIEF'S ACCEPTANCE, LINE BY LINE:
+
+  | Acceptance line | State | Where |
+  |---|---|---|
+  | The browser mission, all milestones, cheatCounter 0, no errors, started once by URL and once through the menu by keyboard | MET: 17 of 17 by URL (run m1) and 17 of 17 through the menu (run m2), cheatCounter 0, `window.__test.errors` empty in both | 5b, 5c |
+  | ... per-phase perf: GPU p99 at or under 11 ms | MET in every phase of both flights (at most 7.26 and 7.51 ms) | 5b, 5c |
+  | ... the frame-interval line (median within 1 %, dropped at most 0.5 %, no frame of 33 ms or more) | NOT MET: 7 phases of 80 by URL, 4 of 78 through the menu (vertical at warp 4, ignition, tli:align, lunarAscent). None is the app's own stage: the terrain's and the vehicle's hooks, the session's step, and at tli:align 62 to 67 ms of the browser's own work at the same instant of every flight (509.81 s after the pad's pictures) with no script in it and NO shader module or pipeline made (recorded: the renderer makes nothing between the pad and TLI): a first draw | 5b.2, 5c |
+  | ... audio bus reactions | MET, asserted at eight moments in the mission spec (engines, aero, cabin inside and outside, silence in the coast, reentry, the splash) | 5c |
+  | ... screenshots at every milestone in all three views, LOOKED AT | MET for the menu's flight (74 pictures, all looked at; what is wrong in them is requested: -22, -23, -24); the URL flight has the chase view and three cockpit pictures (40, all looked at) | 5b.1, 5c |
+  | Calibration from a clean profile chooses Ultra, read back in flight; the ballast flag | NOT MET, NOT BUILT. The page takes the starting preset of the adapter's class (High at 2.4 MP on the reference GPU) and reads it back in flight | 6, item 5 |
+  | The v2 budget columns that exist (menu and turntable, transit, low Mars orbit, map); reference images | NOT MEASURED as columns. The transit: 6.3 s, about 380 frames; its frame line is the row below | 6, item 7 |
+  | Cold start on the production build at 50 Mbit/s from a clean profile: bytes and seconds to the title (25 MB, 8 s) and to the end of calibration | NOT MEASURED by this builder (the run is queued for the GPU and the stack together; the lead's word: the split shape's stand-in pack list is a measurement of the client's side, the acceptance is flown on the combined shape when the game role serves the list). The page's side is built: 5a | 5a |
+  | The page never stalls: no frame of 33 ms or more from the title to control on the pad | NOT MET, by: THE OCEAN'S FOUR SHADER MODULES AND SYNCHRONOUS PIPELINES made when the sea is first seen from low down (one frame of 8.6 to 11.1 s at 2560 x 1440: request -25, the ocean's); 83 to 122 ms of the browser's own work in the two frames after the title's key (the hub's first paint: no script in them); 51 ms of the same kind at "Choose a pad"; one dropped frame (33.4 ms) at the seat and one at the hand-over. CURED SINCE THE 16:05 LINE: the title's key (238 to 269 ms were the app's own analysis in the shell's handler: made ahead, no task of 50 ms now) and the seat (the session's round 4: no task of 50 ms, 20 ms of continuations) | 5c, runs a3 and m3 |
+  | tests/browser/app: menu to pad by keyboard and by mouse; leave and resume a parked ship; Practice with the network blocked; the gate's block pages do not request the main bundle | by keyboard M1 GREEN but for its one soft line (the ocean's four, said on every run); BY MOUSE THROUGH PRACTICE WITH EVERY SERVER REFUSED M4 GREEN (run a3: five real clicks, no request outside the page's own files); leave and resume M2 green on builder 1's run b6, not re-flown by builder 2; the gate's block pages on the two-chunk build: NOT RE-FLOWN (tests/browser/gate/built.spec.ts holds it; a built page now asks for `/endpoints.json` once the program runs, never before the gate has passed) | 3 |
+
+  REQUESTS OPEN (section 9): -17 (the seat: the session's round 4 holds it but for one dropped frame), -20 (the
+  sky's 617 ms at the Moon's arrival: seen by URL, not through the menu), -22 (the map at the Moon shows the
+  Earth), -23 (the cockpit white at the fairing's jettison; the windows burnt out), -24 (the canopies above the
+  chase picture), -25 (the ocean's pipelines at their first use). -21 is withdrawn (the app's own, cured).
+  NOTHING OF THIS BUILDER RUNS but the cold start named above; every path of the package is committed.
+  THE SUCCESSOR'S FIRST THREE: (1) the cold start's numbers (section 5, the command with the GPU slot first;
+  out/app-integration-1/coldstart.json) into section 5a; (2) THE CALIBRATION'S HOST (section 6, item 5: the
+  largest piece left, unstarted); (3) the v2 budget columns as a spec of their own, and M1 to M4 once in one
+  batch when request -25 names its commit (M1's exception `requested` then goes).
+
 - 2026-12-03 16:05 UTC, BUILDER 2, RUNNING STATE (written before each batch; the builder's last line supersedes it).
   NOT MET, FIRST:
   - THE COLD START ON THE PRODUCTION BUILD IS NOT MEASURED BY THIS BUILDER YET: the page's side is built and
