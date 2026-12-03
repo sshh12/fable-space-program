@@ -3530,8 +3530,8 @@ export class UniverseHost {
         if (this.waitsForTerrain(h)) break;
         // Its clock jumped (U8, U9): the island lands where the directory holds it before anything looks at it.
         if (this.land(h)) continue;
-        if (h.upkeepTick !== h.island.tick) {
-          // Formation has not looked at this tick yet (a new island, an island that was held): it does before anything moves.
+        if (this.lookDue(h)) {
+          // Formation has not looked yet (a new island, an island that arrived, an island that was held): it does before anything moves.
           this.upkeep(h);
           this.settle();
           continue;
@@ -3617,6 +3617,29 @@ export class UniverseHost {
     // (An island that fell behind in this pass is on its own clock from here.)
     for (const h of this.islands.values()) this.onClock(h);
     return plans;
+  }
+
+  /**
+   * THE EXECUTOR'S OWN LOOK (`upkeep`: the report to the directory, the reservations, formation, the range) IS DUE
+   * WHERE FORMATION HAS NOT LOOKED SINCE THE LAST CONTROL TICK THE ISLAND STOOD AT OR PASSED: an island it has
+   * never looked at (opened, arrived by value, restored), and one that came past a control tick by a road that
+   * does not look. The cadence of the look is the control tick (7.3; `after` makes it when an advance lands on
+   * one, on a rails landing and at a pending merge tick). The executor asked "has formation looked at THIS
+   * TICK", which a stepped island answers no after every step that does not land on a control tick: it was
+   * looked at, and reported, after every step, four times a control tick where a session that steps its island
+   * itself makes one (the directory seam, stage 4: one report per island per control tick).
+   *
+   * AN ISLAND THAT IS NOT BEING INTEGRATED IS LOOKED AT WHERE IT STANDS, AS EVER, BEFORE IT RESTS OR GOES ON RAILS:
+   * what stopped its stepping may have changed who is in it (the directory took its pilot's craft out between
+   * two control ticks and left a piece that formation lets go: the island must be closed there, and what was
+   * queued for its pilot told dropped, not at the next event of its own), and an island that rests is one the
+   * directory holds where it stands. The cadence is of the island that is stepped.
+   */
+  private lookDue(h: HostedIsland): boolean {
+    const tick = h.island.tick;
+    if (h.upkeepTick === tick) return false;
+    if (ruleOff('host.lookCadence') || !h.island.mustIntegrate()) return true;
+    return h.upkeepTick < tick - (tick % CONTROL_TICK_STEPS);
   }
 
   /** True while the island, or an object of its clock outside it, waits for the ground of a body: the island does not move (5.6). Asking is the request. */
