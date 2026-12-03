@@ -1410,23 +1410,24 @@ first lines of this section are always true; they are rewritten with every step.
 - LEFT, IN ORDER, WITH THE EXACT COMMANDS (one queued GPU job a builder at a time; `gpu` = alone on the GPU,
   for anything that measures a time; `gpu-shared` = runs that assert no time and write into a directory of
   their own):
-  1. THE FLIGHT SPEC AFTER, without which item 2's two lines are NOT shown met (25 minutes of GPU):
-     `node tools/dev/heavy.mjs --class=gpu -- node out/scratch/terrain-render/batch.mjs flight a`
-     (= `npx playwright test tests/browser/terrain/flight.perf.spec.ts --project=perf`; the log goes to
-     out/scratch/terrain-render/logs/a-flight.log, the numbers to out/terrain/flight-perf-<commit>.json;
-     read its `[flight]` lines against the BEFORE table of 15.2). It was queued at 20:46Z of 2026-12-03 -
-     queued a second time: the first ticket, of 20:04Z, was given up by this builder's own cancel and
-     re-queue, against the lead's rule, which arrived a minute later; the place in the line was lost.
-  2. THE OCEAN'S STATES SPEC, the acceptance of `ocean-15` (pictures compared, no time):
+  1. DONE: the flight spec AFTER flew at 21:13Z on pages of a28ecd65 (15.2 has its table: the way down's
+     line met, the rest line met parked and on the far coasts and NOT met in five groups). Its first
+     ticket, of 20:04Z, was given up by this builder's own cancel and re-queue, against the lead's rule,
+     which arrived a minute later: the place in the line was lost and the run flew 27 minutes later for it.
+  2. THE OCEAN'S STATES SPEC, the acceptance of `ocean-15` (pictures compared, no time) - QUEUED at 21:23Z
+     with 20 loads and NOT YET FLOWN when this builder stopped (its log, if it flew:
+     out/scratch/terrain-render/logs/s1-states.log; a builder's process may not outlive its session):
      `OCEAN_STATES_CHECKPOINTS=shoreline,pad-noon,sweep-app-pad OCEAN_STATES_LOADS=20 node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/ocean/states.spec.ts --project=functional`
   3. THE TERRAIN'S OWN SPECS on this round's code (no holes on the descents, the pop detector's six paths):
      `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/smoke.spec.ts tests/browser/terrain/integrity.spec.ts tests/browser/terrain/pops.spec.ts --project=functional`
   4. THE BUDGET TABLE (within 3 % on the median):
      `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/budget.perf.spec.ts --project=perf`
-  5. The resolutions of requests `app-integration-27` and `ocean-15` (both still `open`) with what 1 and 2
-     say. Item 4 (`terrain-render-9`) is read and NOT done: 15.5.
-- NOT RUN: 1 to 4 above. Nothing of item 2's cures and of the selection kept at rest has been MEASURED in
-  a browser; what is shown of them is headless (counts) and the image gate (the pictures did not move).
+  5. Both requests carry their resolutions and stay `open`: `app-integration-27` for the lead's decision
+     on observers the camera is far from (15.2, finding 3) and the five groups over the rest line;
+     `ocean-15` until 2 has flown. Item 4 (`terrain-render-9`) is read and NOT done: 15.5.
+- NOT RUN: 2, 3 and 4 above. The image gate was NOT run again after the flight (the gate of 4b830da3 holds
+  every code commit of this round; later commits are documents and one spec).
+- NOT INVESTIGATED: why the selection kept at rest does not take effect parked on the Moon (15.2).
 
 ### 15.1 Item 1: a body the authority does not hold (request app-integration-30; 62082888)
 
@@ -1519,8 +1520,46 @@ What the QA pages do NOT reproduce of the mission's table (run m2: 'surface' 7.2
 'terminal' 21.6, the far coasts 6 to 8): that run had three vessels and every CPU slot of the machine busy.
 The same phases are 2 to 5 times cheaper here; the STRUCTURE of the cost is what these runs establish.
 
-**BUILT for each of the five findings below** (06b7bd9d, 4b830da3; headless proofs named; NOT yet measured
-in a browser):
+**AFTER** (run a of 2026-12-03 21:13Z, pages of a28ecd65 = every commit of this round; the same spec, the
+same pages; out/scratch/terrain-render/logs/a-flight.log, out/terrain/flight-perf-a28ecd65.json; other
+builders' CPU jobs running: provisional by rule 16). `terrain.prepare`, ms, against the BEFORE table:
+
+| Phase (clock rate) | BEFORE p50 / p99 / max | AFTER p50 / p99 / max | Over 2 / over 6 ms AFTER |
+|---|---|---|---|
+| parked on the Moon (1x) | 0.79 / 2.60 / 3.64 | 1.01 / **1.27** / 1.59 | 0 / 0 of 900 |
+| parked on the Moon (100x) | 0.80 / 2.53 / 3.28 | 0.97 / **1.31** / 1.93 | 0 / 0 of 900 |
+| parked, under the pilot (100x; 50x; 10x; 5x; 1x) | 1.00 / 3.43 / 3.77 (100x) | p99 2.00; **2.24**; **2.05**; 1.48; 1.28 | 4, 4, 7, 0, 0 / 0 |
+| translunar coast (1x; 1000x), trans-Earth (1000x) | p99 0.84; 0.15; 0.13 | p99 0.50; 0.14; 0.11 | 0 / 0 |
+| lunar orbit 100 km (1x; 1000x), parking orbit (1x; 50x) | p99 0.69; 0.14; 0.69; 0.30 | p99 0.53; 0.16; 0.74; 0.36 | 0 / 0 |
+| DESCENT, pdiCoast (50x; 10x; 4x; 1x) | max 5.52; 4.53; 2.77; 2.48 | max 5.74; 3.69; 3.17; 3.29 | 0 over 6 |
+| DESCENT, braking (4x; 1x) | max 5.05; **11.18** (5 over 6) | max 5.91; 4.41 | 0 over 6 |
+| DESCENT, approach (1x) | 1.11 / 4.36 / **9.58** (10 over 6) | 1.85 / 2.73 / 4.30 | 0 over 6 |
+| DESCENT, terminal (1x) | 1.37 / 12.89 / **13.42** (81 over 6) | 1.90 / 3.65 / 5.49 | 0 over 6 |
+| DESCENT, touchdown (1x) | 1.42 / 2.03 / 2.95 | 1.86 / 2.87 / 2.94 | 0 over 6 |
+| lift-off and ascent (1x; 4x), the descent stage left behind | max 3.46; 3.54 | max 3.18; 5.00 | 0 over 6 |
+| lunarCircularise:coast (100x; 50x; 10x) | p99 0.69; 2.70; 2.11; max 6.45 | p99 0.63; **2.83**; **2.23**; max 5.79 | 0 over 6 |
+| tei:coast, 100 km (1000x) | 0.58 / 2.68 / 6.38 | 0.36 / **2.58** / 5.78 | 47 over 2, 0 over 6 of 1498 |
+
+**THE WAY DOWN'S LINE IS MET IN THIS RUN: no frame of `terrain.prepare` over 6 ms in the 16,953 frames of
+the descent (96 before), nor in the 13,000 of the lift-off, ascent and coasts (2 before)**; the rock field is
+0.7 to 1.1 ms at p99 where it was 3.3 to 11.7 (12.6 at the worst). The margin is thin in three frames (5.91,
+5.74, 5.49): two are uploads of 4.6 ms for two to four tiles (the upload loop tests its clock between tiles;
+one `copyExternalImageToTexture` can take milliseconds), one is a prefetch pass of 2.06 ms beside a selection
+of 1.80 at 7 m.
+**THE REST LINE IS MET where the camera crosses no tile boundary and nothing else moves** (parked without
+the pilot 1.27 and 1.31 where it was 2.60 and 2.53; every far coast 0.11 to 0.74) and **NOT MET in five
+groups** (bold): parked under the pilot at 50x and 10x by 0.24 and 0.05 ms (at 100x it stands on the line),
+and the low lunar orbit coasts at 50x, 10x and 1000x by 0.2 to 0.8 ms, where tiles ARE uploaded (172 in 73
+frames, 400 in 203 frames at 1000x where 518 in 217 were): the pools are FULL there with the ground around
+the descent stage that was left behind (1280 of 1280 tiles ready, level 18, from a 100 km orbit), so the
+camera's own coarse tiles are evicted and streamed again. That is finding 3 below, and the lead's decision.
+**NOT SHOWN: the selection kept at rest.** Parked on the Moon the selection is still 0.78 ms at p50 (as
+walked): the kept path is not taken there. Not investigated; the pools are full in that view (1280 of 1280),
+so the fit of K or a tile given up and asked for again may never rest, or the observers move more than a
+tenth of a millimetre between frames. Its unit proof (the stamps) stands; its effect is not measured.
+
+**BUILT for each of the five findings below** (06b7bd9d, 4b830da3; headless proofs named; measured in the
+AFTER table above):
 1. `rocks.ts` `stepBuild`: a chunk is asked for sub-cell by sub-cell (4 x 4, 8 x 8 or 16 x 16 by the
    smallest rock; measured on the lunar site: a whole chunk is 1.4 ms with six rocks and 8.6 to 10.3 ms
    with 1,400 to 2,300, a cell 0.1 to 0.9), one cell a step, every rock's record computed with its cell, the

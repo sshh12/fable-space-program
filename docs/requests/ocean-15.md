@@ -62,4 +62,29 @@ between 60 and 150 m of depth in `brdf_water` (both passes), so the deep sea is 
 seabed's level, a missing seabed tile included. Shallower water still shows the bed the terrain draws.
 
 ## Resolution
-(open)
+BUILT (terrain-render, 2026-12-03, commit 1d1906cc; docs/handoff/terrain-render.md section 15.3). THE STATUS STAYS
+OPEN UNTIL THE ACCEPTANCE COMMAND ABOVE HAS RUN: it was queued (20 loads, `--class=gpu-shared`) and had not got its
+slot when this was written; out/scratch/terrain-render/logs/s1-states.log is its log if it ran.
+
+THE CAUSE, found headless on the real tiles (tools/terrain/select-states.ts: the quadtree with every tile's range
+from a worker's bake, an arrival order and a history of its own per load; the shoreline view, 13 loads: NINE
+settled sets, 276 or 279 selected, 98 to 105 visible): no load differed in which tiles are split. Every
+difference was the VISIBILITY FLAG OF A QUADRANT A TILE DRAWS ITSELF, which was decided by the bounds of the
+child that is not drawn - the child's own where it happened to be resident, its inherited ones where not - and
+those bound the child's surface, not the quadrant that is drawn. (The request's reading, a child judged out of
+range by inherited bounds, is the other way round in the data: inherited bounds were the wider ones.)
+
+THE CURE (quadtree.ts): a quadrant is seen by the bound of what the tile draws there, from the tile's own bake;
+a tile's bounds are derived from the bakes that are held and nothing else (not from the moment a node was made
+or the order of arrival); a tile is never nearer nor more in view by its own bounds than by the ones it is asked
+for with, so what would be drawn once resident is always asked for. `selectCasters` is a function of the camera
+selection; `stats().casters` counts the cascades rendered in that frame (they are staggered) and says nothing
+about the selection.
+
+SHOWN: one set in 40 loads of the shoreline view on the real tiles, one in 25 of a pad view and of a climb
+(headless); tests/unit/terrain-render/determinism.test.ts (two bodies, three views, 16 loads with histories, then
+every child of every drawn tile resident: the same drawn set, flags and casters; fails with the old rule);
+THE IMAGE GATE on pages of 4b830da3: `shoreline` 0 pixels on its first load, as every other exact terrain view -
+the one picture it settles on is the recorded one.
+NOT SETTLED BY IT: with the tile pools full the factor on K is a state of its own (every reference view has it
+at 1).

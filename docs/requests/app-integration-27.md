@@ -70,3 +70,40 @@ measure it against. To fly one of them alone: `/?scenario=lunar-direct&pilot=1&s
 scenario of the direct path that starts where the figure is wanted (tests/browser/app/app.perf.spec.ts opens
 `/?scenario=<id>&scale=1&governor=off&mute=1`): on either page `window.__app.cpu()` gives the per-hook p99 and
 `window.__app.cpuSlowest()` the slowest frames with their hooks.
+
+## Resolution (in part; the request stays open for the lead's decision named below)
+
+terrain-render, 2026-12-03, commits d1369e2c (the breakdown), 06b7bd9d (the cures), 4b830da3 (a selection kept
+at rest); docs/handoff/terrain-render.md section 15.2 has the tables and what each cure is.
+
+THE BREAKDOWN: `TerrainDebug.stats().cpu` (through `window.__app.terrainStats().cpu`) carries, per frame,
+`prepare` and the parts that add up to it (`select`, `prefetch`, `stream` with `upload` of it, `records`,
+`lists`, `rocksPrepare`, `coverPrepare`) and `uploads`. tests/browser/terrain/flight.perf.spec.ts reads it in the
+app's own pages (the QA captures of the nominal flight; 2560 x 1440, scale 1, governor off; under the pilot by
+phase and clock rate) and asserts the two lines softly:
+`node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/terrain/flight.perf.spec.ts --project=perf`.
+
+WHAT IT WAS (BEFORE, the same spec): the way down's spikes were the ROCK FIELD (a chunk's query of 8 to 12.6 ms
+in one frame below 250 m: terminal p99 12.89, 81 frames of 2048 over 6 ms); at rest the rock lists were made
+again in every frame while two bodies are in the frame; a tile's record was built in the frame that first drew
+it (1.8 to 2.8 ms after a batch of uploads); a craft left on a surface is an observer for the rest of the flight.
+The mission's own figures (surface 7.2, the far coasts 6 to 8) were NOT reproduced by the QA pages: that run had
+three vessels and every CPU slot busy; the same phases are 2 to 5 times cheaper in these runs, before and after.
+
+AFTER (pages of a28ecd65, run a, 2026-12-03 21:13Z, other builders' CPU jobs running), `terrain.prepare`:
+- NO FRAME OVER 6 ms ON THE WAY DOWN: 0 of the 16,953 frames of the powered descent (96 before); terminal
+  1.90 / 3.65 / 5.49 ms (p50 / p99 / max; 1.37 / 12.89 / 13.42 before), approach max 4.30 (9.58), braking max
+  4.41 and 5.91 (11.18 and 5.05). None either in the 13,000 frames of the lift-off, the ascent and the coasts
+  after it (2 before). The line is met in this run with a thin margin in three frames (5.91, 5.74, 5.49).
+- AT REST, p99 <= 2 ms: parked on the Moon 1.27 and 1.31 ms at 1x and 100x (2.60 and 2.53 before); the far
+  coasts 0.11 to 0.74. NOT MET in five groups: parked under the pilot at 50x and 10x (2.24, 2.05; 2.00 at
+  100x), and the low lunar orbit coasts at 50x, 10x and 1000x (2.83, 2.23, 2.58), where tiles are uploaded.
+
+WHAT IS LEFT, AND WHOSE IT IS: after the lunar lift-off the descent stage stays an observer of the terrain
+(src/camera/listener.ts: every vessel within 2 km of a surface) and the tile pools stay FULL with the ground
+around it (1280 of 1280, level 18, seen from a 100 km orbit), so the camera's own tiles are evicted and streamed
+again in every pass (400 tiles in 203 frames at 1000x). The terrain could cap an observer by what the camera can
+resolve of its ground, but tests/browser/integration/pad-pools.spec.ts asserts the ground under a craft DRAWN at
+its deepest level under the map camera: which observers hold tiles, and how deep when the camera is far, is the
+lead's decision. Also not shown: the selection kept at rest does not take effect parked on the Moon (the
+selection is 0.78 ms at p50 there, as walked; not investigated: the pools are full in that view).
