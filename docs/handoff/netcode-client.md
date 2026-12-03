@@ -5,24 +5,29 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 
 MEASURED MISSES, FIRST (builder 5, 2026-12-03, at its stop; section "Builder 5" has each in full):
 
-0. **ON HEAD (11:32Z) A STAGING BREAK-UP RESYNCS, AND THE UNIT SUITE IS RED FOR IT: IT WAS GREEN ON THE SAME
-   src/client 70 MINUTES BEFORE.** `npx vitest run tests/unit/client/crash.test.ts`: seed 6 (the stack breaking
-   on its pad at 150 ms) holds the whole craft 200 ms, has 79 corrections, the largest 49.8 m, 4 RESYNCED
-   (it passed in the suite run of 10:21:47Z: 232 passed; src/client has not changed since, commit 1f7ee76b).
-   THE ZERO-REVERSAL LINE FLOWN FROM SEED 0 FROM 11:10Z: in its first 363 seeds 116 of the 121 STAGING runs
+0. **THE ZERO-REVERSAL LINE WAS NOT FLOWN ON THE FINAL COMMITTED TREE, AND UNDER ANOTHER BUILDER'S UNCOMMITTED
+   CONTACT PASS A STAGING BREAK-UP RESYNCS.** From 11:04Z the WORKING TREE (which every suite compiles
+   against) held uncommitted edits of the signed island that are not this package's: src/sim/island/island.ts
+   (+277 lines, saved again at 11:34Z), api.ts, ops.ts, src/sim/dynamics/failure.ts (a destroy cause
+   'collision': "the island's pair pass, ARCHITECTURE 7.4"), src/sim/vessel/types.ts. UNDER THEM:
+   `npx vitest run tests/unit/client/crash.test.ts` is red at 11:32Z (seed 6, the stack breaking on its pad at
+   150 ms: the whole craft held 200 ms, 79 corrections, the largest 49.8 m, 4 RESYNCED), where the same
+   src/client (unchanged since 1f7ee76b) passed it in the whole suite at 10:21:47Z (232 passed); and the
+   zero-reversal line started from seed 0 at 11:10Z has, in its first 363 seeds, 116 of 121 STAGING runs that
    ask for their island (450 resyncs, 739 islands entered where it was one a run, 221 RESYNCED; the first
-   reason is always "a pose out of the correction bounds" of a piece of the first staging, then "older than
-   the replica's ring" after the island was sent again); the overheat and the landing runs are clean; AND
-   STILL 0 REVERSALS, 0 pieces rejoined, 0 staging events shown twice, 0 outcomes before the server.
-   WHAT CHANGED BETWEEN: the universe's 00a2e559 (10:27Z, "a seat ends a fate's unattended run"), the session
-   switch's 2ff29f38 and 330e5456, server-persistence's fb05cd83 and 1fe2aa5a (the session layer's client and
-   server halves, request server-persistence-5). NOT TRACED, AND NOT SHOWN TO BE THE CLIENT'S OR ANOTHER'S:
-   seed 0 is the same with the universe's switches `ack.route`, `ack.dropped`, `ack.ownBatch` and
-   `U13.seatEnds` off (`npx tsx out/scratch/netcode-client/b5-seed0.ts`); the server half's change keeps the
-   old acknowledgement when `inputApplied` is given no `atOnce`, which is how the harness's glue calls it.
-   THE HARNESS'S GLUE HAS NOT TAKEN THE LINES OF docs/requests/server-persistence-5.md (the fate of an input as
-   `HostListener.inputApplied`'s sixth argument, `dropped(accountId)`, a second `commandResult`): start there,
-   then at 00a2e559 with a staging seed (`SEED=0 npx tsx out/scratch/netcode-client/b5-seed0.ts`, 10 s).
+   reason is always "a pose out of the correction bounds" of a piece of the first staging, the server's
+   outcomes of seed 0 list 16 `collision` events), the overheat and landing runs clean, AND STILL 0 REVERSALS,
+   0 pieces rejoined, 0 staging events twice, 0 outcomes before the server. THIS IS NOT A FINDING ABOUT HEAD:
+   no committed tree was flown after 10:21Z. Seed 0 is the same with the universe's switches `ack.route`,
+   `ack.dropped`, `ack.ownBatch` and `U13.seatEnds` off (`npx tsx out/scratch/netcode-client/b5-seed0.ts`,
+   10 s). WHAT IT MEANS: (a) the line on builder 5's final src/client (its replica file changed: `standAt`,
+   `holdRing`, the stride option at 1) stands UNPROVEN and must be flown once on a clean tree (resumable:
+   `REVERSAL_REPORT`), with the 18 flights; (b) when the contact pass is committed, pieces of one break-up
+   that destroy each other are outcomes the replica does not hold its pieces for: contact is outside this
+   package's acceptance (the brief: "proven in net-joint-gate"), and the line and crash.test.ts will need
+   their word on it; (c) the harness's glue has not taken the lines of docs/requests/server-persistence-5.md
+   (an input's fate as `HostListener.inputApplied`'s sixth argument, `dropped(accountId)`, a second
+   `commandResult`): the old lines still work (`atOnce` defaults to false) and are the old route ambiguity.
 
 1. **THE SESSION'S COST ON THE APP'S THREAD MISSES BOTH BOUNDS**: the frame with two integrated craft p99 8.0
    to 8.3 ms (median 0.7 ms) where the bound is 1.5 ms; a 150 ms replay of ten craft 25.3 ms where it is
@@ -130,8 +135,9 @@ above lists; (vi) is not.
 ## STATE: the newest line is the truth
 
 - 2026-12-03, BUILDER 5, AT ITS STOP (the commit of this hand-off; src/client as of 1f7ee76b, labs/net and the
-  browser spec as of the commits after it). THE SUITE IS RED ON HEAD SINCE SOMETHING THAT LANDED BETWEEN 10:22Z
-  AND 11:10Z OUTSIDE src/client (miss 0 at the top: crash.test.ts seed 6, a staging break-up that resyncs).
+  browser spec as of the commits after it). THE SUITE IS RED IN THE WORKING TREE SINCE 11:04Z UNDER ANOTHER
+  BUILDER'S UNCOMMITTED EDITS OF src/sim/island (miss 0 at the top: crash.test.ts seed 6, a staging break-up
+  that resyncs); it was not run on a clean tree after that.
   AS LAST RUN WHOLE (10:21:47Z, the same src/client): `npx vitest run src/client tests/unit/client
   tools/dev/boundaries.test.ts` 21 files, 232 passed and 1 EXPECTED FAIL (request universe-directory-17 item 1:
   cruise.test.ts; the markers of universe-directory-19 and of this package's own cruise miss are gone).
@@ -151,8 +157,9 @@ above lists; (vi) is not.
   THE ZERO-REVERSAL LINE ON THE FINAL TREE (the replica's file changed: `standAt`, `holdRing`, the stride
   option at 1, `onGrid`, `slowUnheld`; the session's: the way back in a cruise, the seat, planning, the
   worldline) WAS STARTED FROM SEED 0 AT 11:10Z (report `out/scratch/netcode-client/b5-rev-final.jsonl`, log
-  beside it; resumable by seed) AND HAD NOT ENDED WHEN THIS LINE WAS WRITTEN: 75 seeds in its first four
-  minutes. If no line below this one says how it ended, look at the report and fly the rest.
+  beside it) AND IS NO PROOF OF THE COMMITTED TREE: it flew under the uncommitted island edits of miss 0 (its
+  staging runs resync; 0 reversals in what it flew). The line on this src/client is to be flown on a clean
+  tree. The 18 flights: on 79d21950 (before any change) and on 9291ccd7 (the sparse ring), not after.
 - 2026-12-03, BUILDER 4, AT ITS STOP (commit de83ec81 and this hand-off). The suite: `npx vitest run src/client
   tests/unit/client tools/dev/boundaries.test.ts` 18 files, 207 passed and 3 EXPECTED FAILS (request
   universe-directory-17 item 1, as before; request universe-directory-19: the near tier after an engine's
