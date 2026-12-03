@@ -11,7 +11,9 @@
       "licence": "Public domain",
       "licenceUrl": "https://www.ncei.noaa.gov/products/etopo-global-relief-model",
       "attribution": "NOAA National Centers for Environmental Information 2022, ETOPO 2022 15 Arc-Second Global Relief Model, DOI 10.25921/fd45-gt74",
-      "bodies": ["Earth"]
+      "bodies": [
+        "Earth"
+      ]
     },
     {
       "id": "terrarium",
@@ -22,7 +24,9 @@
       "licence": "Free with attribution",
       "licenceUrl": "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
       "attribution": "Terrain Tiles on AWS, Mapzen Terrarium; USGS 3D Elevation Program (public domain)",
-      "bodies": ["Earth"]
+      "bodies": [
+        "Earth"
+      ]
     },
     {
       "id": "copernicus-glo30",
@@ -33,7 +37,9 @@
       "licence": "Copernicus DEM licence (free of charge, any use, with attribution)",
       "licenceUrl": "https://spacedata.copernicus.eu/documents/20123/121286/CSCDA_ESA_Mission-specific+Annex_31_Oct_22.pdf",
       "attribution": "Produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
-      "bodies": ["Earth"]
+      "bodies": [
+        "Earth"
+      ]
     },
     {
       "id": "blue-marble-ng",
@@ -44,7 +50,9 @@
       "licence": "Public domain",
       "licenceUrl": "https://earthobservatory.nasa.gov/image-use-policy",
       "attribution": "NASA Earth Observatory (Reto Stockli, NASA GSFC)",
-      "bodies": ["Earth"]
+      "bodies": [
+        "Earth"
+      ]
     },
     {
       "id": "sentinel-2-cloudless",
@@ -55,7 +63,9 @@
       "licence": "CC BY-NC-SA 4.0",
       "licenceUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
       "attribution": "Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data)",
-      "bodies": ["Earth"]
+      "bodies": [
+        "Earth"
+      ]
     },
     {
       "id": "black-marble-2016",
@@ -66,7 +76,9 @@
       "licence": "Public domain",
       "licenceUrl": "https://earthobservatory.nasa.gov/image-use-policy",
       "attribution": "NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data",
-      "bodies": ["Earth"]
+      "bodies": [
+        "Earth"
+      ]
     },
     {
       "id": "modis-water-mask",
@@ -77,7 +89,9 @@
       "licence": "Public domain",
       "licenceUrl": "https://earthdata.nasa.gov/earth-observation-data/data-use-policy",
       "attribution": "NASA Global Imagery Browse Services (GIBS), MODIS MOD44W",
-      "bodies": ["Earth"]
+      "bodies": [
+        "Earth"
+      ]
     },
     {
       "id": "esa-worldcover-2021",
@@ -88,7 +102,9 @@
       "licence": "CC BY 4.0",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
       "attribution": "ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
-      "bodies": ["Earth"]
+      "bodies": [
+        "Earth"
+      ]
     },
     {
       "id": "cloud-map",
@@ -99,7 +115,9 @@
       "licence": "No licence stated by the service",
       "licenceUrl": "https://clouds.matteason.co.uk",
       "attribution": "Cloud map from clouds.matteason.co.uk, derived from EUMETSAT, NOAA and JMA geostationary satellite data",
-      "bodies": ["Earth"]
+      "bodies": [
+        "Earth"
+      ]
     },
     {
       "id": "solar-system-scope-earth-clouds",
@@ -110,7 +128,9 @@
       "licence": "CC BY 4.0",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
       "attribution": "Solar System Scope, based on NASA imagery",
-      "bodies": ["Earth"]
+      "bodies": [
+        "Earth"
+      ]
     },
     {
       "id": "lola-ldem",
@@ -121,7 +141,9 @@
       "licence": "Public domain",
       "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
       "attribution": "NASA/GSFC LRO LOLA Team; USGS Astrogeology mosaic Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014",
-      "bodies": ["Moon"]
+      "bodies": [
+        "Moon"
+      ]
     },
     {
       "id": "sldem2015",
@@ -132,7 +154,9 @@
       "licence": "Public domain",
       "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
       "attribution": "Barker et al. 2016, Icarus 273 (LOLA + SELENE/Kaguya TC, NASA GSFC, JAXA); USGS mosaic",
-      "bodies": ["Moon"]
+      "bodies": [
+        "Moon"
+      ]
     },
     {
       "id": "lroc-nac-apollo11",
@@ -143,7 +167,9 @@
       "licence": "Public domain",
       "licenceUrl": "https://www.lroc.asu.edu/about/terms",
       "attribution": "NASA/GSFC/Arizona State University (LROC NAC DTM Apollo 11, WAC global morphology mosaic, June 2013)",
-      "bodies": ["Moon"]
+      "bodies": [
+        "Moon"
+      ]
     },
     {
       "id": "cgi-moon-kit",
@@ -154,7 +180,9 @@
       "licence": "Public domain",
       "licenceUrl": "https://svs.gsfc.nasa.gov/help/#apiusage",
       "attribution": "NASA's Scientific Visualization Studio, CGI Moon Kit",
-      "bodies": ["Moon"]
+      "bodies": [
+        "Moon"
+      ]
     },
     {
       "id": "deep-star-maps-2020",
@@ -199,6 +227,489 @@
       "licenceUrl": "https://openfontlicense.org",
       "attribution": "Barlow by Jeremy Tribby, Copyright 2017 The Barlow Project Authors",
       "bodies": []
+    },
+    {
+      "id": "dlr-phobos-hrsc-dem",
+      "category": "Planets and moons",
+      "title": "Phobos HRSC global DEM, 2 ppd (Willner et al. 2010)",
+      "author": "ESA/DLR/FU Berlin (Mars Express HRSC), DLR Institute of Planetary Research (K. Willner); NASA/JPL Viking Orbiter; USGS Astrogeology Science Center (distribution)",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Phobos_ME_HRSC_DEM_Global_2ppd.tif",
+      "licence": "No access or use constraints (provider statement in the product metadata: Access_Constraints None, Use_Constraints None), credited: a third licence class beside public domain and CC BY",
+      "licenceUrl": "https://planetarymaps.usgs.gov/mosaic/Phobos_ME_HRSC_DEM_Global_2ppd.tif.xml",
+      "attribution": "Phobos shape: ESA/DLR/FU Berlin (Mars Express HRSC) and NASA/JPL Viking, DLR (Willner et al. 2010); USGS Astrogeology",
+      "bodies": [
+        "Phobos"
+      ]
+    },
+    {
+      "id": "hst-opal-neptune-2015a",
+      "category": "Planets and moons",
+      "title": "Hubble OPAL global map of Neptune, 2015 (HLSP opal, doi:10.17909/T9G593), modified (regridded, limb latitudes cut and filled, seam feathered)",
+      "author": "NASA/ESA Hubble Space Telescope, OPAL programme (PI A. Simon, GO13937)",
+      "url": "https://archive.stsci.edu/hlsps/opal/",
+      "licence": "CC BY 4.0",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Neptune map: NASA/ESA Hubble Space Telescope, OPAL program (PI: Simon, GO13937), doi:10.17909/T9G593; modified by the game (regridded, limb latitudes cut and filled zonally, hemisphere seam feathered) (CC BY 4.0)",
+      "bodies": [
+        "Neptune"
+      ]
+    },
+    {
+      "id": "hst-opal-uranus-2014a",
+      "category": "Planets and moons",
+      "title": "Hubble OPAL global map of Uranus, 2014 (HLSP opal, doi:10.17909/T9G593), modified (regridded, limb latitudes cut and filled, seam feathered)",
+      "author": "NASA/ESA Hubble Space Telescope, OPAL programme (PI A. Simon, GO13937)",
+      "url": "https://archive.stsci.edu/hlsps/opal/",
+      "licence": "CC BY 4.0",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Uranus map: NASA/ESA Hubble Space Telescope, OPAL program (PI: Simon, GO13937), doi:10.17909/T9G593; modified by the game (regridded, limb latitudes cut and filled zonally, hemisphere seam feathered) (CC BY 4.0)",
+      "bodies": [
+        "Uranus"
+      ]
+    },
+    {
+      "id": "naif-pck00011",
+      "category": "Planets and moons",
+      "title": "Planetary constants kernel pck00011 (IAU WGCCRE 2015 radii and orientation)",
+      "author": "NASA/JPL NAIF; IAU Working Group on Cartographic Coordinates and Rotational Elements (Archinal et al. 2018)",
+      "url": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+      "licence": "Public domain (NASA)",
+      "licenceUrl": "https://naif.jpl.nasa.gov/naif/rules.html",
+      "attribution": "Body radii and orientation: NASA/JPL NAIF pck00011 (IAU WGCCRE)",
+      "bodies": [
+        "Ariel",
+        "Callisto",
+        "Ceres",
+        "Charon",
+        "Deimos",
+        "Dione",
+        "Enceladus",
+        "Europa",
+        "Ganymede",
+        "Iapetus",
+        "Io",
+        "Jupiter",
+        "Mars",
+        "Mercury",
+        "Mimas",
+        "Miranda",
+        "Neptune",
+        "Oberon",
+        "Phobos",
+        "Pluto",
+        "Rhea",
+        "Saturn",
+        "Tethys",
+        "Titan",
+        "Titania",
+        "Triton",
+        "Umbriel",
+        "Uranus",
+        "Venus"
+      ]
+    },
+    {
+      "id": "nasa-pia07782-jupiter",
+      "category": "Planets and moons",
+      "title": "Cassini global map of Jupiter, December 2000 (NASA Photojournal PIA07782)",
+      "author": "NASA/JPL/Space Science Institute",
+      "url": "https://science.nasa.gov/photojournal/ (PIA07782)",
+      "licence": "Public domain (NASA/JPL: may be used for any purpose with credit)",
+      "licenceUrl": "https://www.jpl.nasa.gov/jpl-image-use-policy",
+      "attribution": "Jupiter cloud map: NASA/JPL/Space Science Institute (Cassini ISS, PIA07782)",
+      "bodies": [
+        "Jupiter"
+      ]
+    },
+    {
+      "id": "nssdc-saturn-rings",
+      "category": "Planets and moons",
+      "title": "Saturnian Rings Fact Sheet (ring radii and albedos)",
+      "author": "NASA Space Science Data Coordinated Archive (D. R. Williams)",
+      "url": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html",
+      "licence": "Public domain (NASA)",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "attribution": "Saturn ring albedos: NASA NSSDCA Saturnian Rings Fact Sheet",
+      "bodies": [
+        "Saturn"
+      ]
+    },
+    {
+      "id": "pds-cassini-iss-saturn-map",
+      "category": "Planets and moons",
+      "title": "Cassini ISS RGB global colour map of Saturn, August 2011 (PDS4 bundle co_iss_global-maps, doi:10.17189/rkkb-6y30)",
+      "author": "NASA/JPL-Caltech/Space Science Institute (Cassini ISS); NASA PDS Atmospheres Node",
+      "url": "https://atmos.nmsu.edu/PDS/data/PDS4/co_iss_global-maps/",
+      "licence": "Public domain (NASA Planetary Data System)",
+      "licenceUrl": "https://pds.nasa.gov/datastandards/about/",
+      "attribution": "Saturn cloud map: NASA/JPL-Caltech/Space Science Institute (Cassini ISS global maps, PDS doi:10.17189/rkkb-6y30)",
+      "bodies": [
+        "Saturn"
+      ]
+    },
+    {
+      "id": "pds-rings-cassini-uvis-betcen",
+      "category": "Planets and moons",
+      "title": "Cassini UVIS beta Centauri ring occultation (2008-231), normal optical depth in 10 km bins (COUVIS_8001)",
+      "author": "NASA/JPL-Caltech/University of Colorado LASP (Cassini UVIS); NASA PDS Ring-Moon Systems Node",
+      "url": "https://pds-rings.seti.org/holdings/volumes/COUVIS_8xxx/COUVIS_8001/",
+      "licence": "Public domain (NASA Planetary Data System)",
+      "licenceUrl": "https://pds.nasa.gov/datastandards/about/",
+      "attribution": "Saturn ring optical depth: NASA/JPL-Caltech/LASP (Cassini UVIS); PDS Ring-Moon Systems Node",
+      "bodies": [
+        "Saturn"
+      ]
+    },
+    {
+      "id": "usgs-callisto-voyager-galileo",
+      "category": "Planets and moons",
+      "title": "Callisto Voyager / Galileo SSI global mosaic, 1 km",
+      "author": "NASA/JPL (Voyager, Galileo SSI); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Callisto_Voyager_GalileoSSI_global_mosaic_1km.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Callisto imagery: NASA/JPL Voyager and Galileo SSI; USGS Astrogeology",
+      "bodies": [
+        "Callisto"
+      ]
+    },
+    {
+      "id": "usgs-ceres-dawn-fc",
+      "category": "Planets and moons",
+      "title": "Ceres Dawn FC global mosaic, 20 ppd (DLR, October 2015)",
+      "author": "NASA/JPL-Caltech/UCLA/MPS/DLR/IDA (Dawn Framing Camera); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Ceres_Dawn_FC_DLR_global_20ppd_Oct2015.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Ceres imagery: NASA/JPL-Caltech/UCLA/MPS/DLR/IDA (Dawn FC); USGS Astrogeology",
+      "bodies": [
+        "Ceres"
+      ]
+    },
+    {
+      "id": "usgs-ceres-dawn-hamo-dtm",
+      "category": "Planets and moons",
+      "title": "Ceres Dawn FC HAMO global DTM, 60 ppd (DLR, October 2016; Preusker et al. 2016)",
+      "author": "NASA/JPL-Caltech/UCLA/MPS/DLR/IDA (Dawn Framing Camera); DLR; USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Ceres_Dawn_FC_HAMO_DTM_DLR_Global_60ppd_Oct2016.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Ceres topography: Dawn FC HAMO DTM (Preusker et al. 2016), NASA/JPL-Caltech/DLR; USGS Astrogeology",
+      "bodies": [
+        "Ceres"
+      ]
+    },
+    {
+      "id": "usgs-charon-new-horizons",
+      "category": "Planets and moons",
+      "title": "Charon New Horizons LORRI/MVIC global mosaic, 300 m (July 2017)",
+      "author": "NASA/JHUAPL/SwRI (New Horizons); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Charon_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Charon imagery: NASA/JHUAPL/SwRI (New Horizons); USGS Astrogeology",
+      "bodies": [
+        "Charon"
+      ]
+    },
+    {
+      "id": "usgs-charon-new-horizons-dem",
+      "category": "Planets and moons",
+      "title": "Charon New Horizons global DEM, 300 m (July 2017; Schenk et al. 2018)",
+      "author": "NASA/JHUAPL/SwRI (New Horizons); Lunar and Planetary Institute; USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Charon_NewHorizons_Global_DEM_300m_Jul2017_16bit.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Charon topography: NASA/JHUAPL/SwRI New Horizons (Schenk et al. 2018); USGS Astrogeology",
+      "bodies": [
+        "Charon"
+      ]
+    },
+    {
+      "id": "usgs-dione-cassini-voyager",
+      "category": "Planets and moons",
+      "title": "Dione Cassini / Voyager global mosaic, 154 m",
+      "author": "NASA/JPL-Caltech/Space Science Institute (Cassini ISS), NASA/JPL (Voyager); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Dione_Cassini_Voyager_mosaic_global_154m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Dione imagery: NASA/JPL-Caltech/Space Science Institute (Cassini ISS) and Voyager; USGS Astrogeology",
+      "bodies": [
+        "Dione"
+      ]
+    },
+    {
+      "id": "usgs-enceladus-bland-2020-shape",
+      "category": "Planets and moons",
+      "title": "Enceladus global shape model, 2 ppd (Bland, Weller, Mayer and Archinal 2020)",
+      "author": "USGS Astrogeology Science Center (M. T. Bland, L. A. Weller, D. P. Mayer, B. A. Archinal); NASA/JPL-Caltech/Space Science Institute (Cassini ISS)",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Enceladus/enceladus_cassini_iss_shapemodel_bland_2019/enceladus_2019pm_radius.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Enceladus shape: USGS Astrogeology (Bland et al. 2020, doi:10.5194/isprs-annals-V-3-2020-579-2020) from Cassini ISS images (NASA/JPL-Caltech/SSI)",
+      "bodies": [
+        "Enceladus"
+      ]
+    },
+    {
+      "id": "usgs-enceladus-cassini",
+      "category": "Planets and moons",
+      "title": "Enceladus Cassini ISS global mosaic, 100 m (high-pass filtered)",
+      "author": "NASA/JPL-Caltech/Space Science Institute (Cassini ISS); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Enceladus_Cassini_ISS_Global_Mosaic_100m_HPF.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Enceladus imagery: NASA/JPL-Caltech/Space Science Institute (Cassini ISS); USGS Astrogeology",
+      "bodies": [
+        "Enceladus"
+      ]
+    },
+    {
+      "id": "usgs-europa-voyager-galileo",
+      "category": "Planets and moons",
+      "title": "Europa Voyager / Galileo SSI global mosaic, 500 m",
+      "author": "NASA/JPL (Voyager, Galileo SSI); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Europa_Voyager_GalileoSSI_global_mosaic_500m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Europa imagery: NASA/JPL Voyager and Galileo SSI; USGS Astrogeology",
+      "bodies": [
+        "Europa"
+      ]
+    },
+    {
+      "id": "usgs-ganymede-colour",
+      "category": "Planets and moons",
+      "title": "Ganymede Voyager / Galileo SSI global colour mosaic, 1435 m",
+      "author": "NASA/JPL (Voyager, Galileo SSI); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Ganymede_Voyager_GalileoSSI_Global_ClrMosaic_1435m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Ganymede colour: NASA/JPL Voyager and Galileo SSI colour mosaic; USGS Astrogeology",
+      "bodies": [
+        "Ganymede"
+      ]
+    },
+    {
+      "id": "usgs-ganymede-voyager-galileo",
+      "category": "Planets and moons",
+      "title": "Ganymede Voyager / Galileo SSI global mosaic, 1 km",
+      "author": "NASA/JPL (Voyager, Galileo SSI); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Ganymede_Voyager_GalileoSSI_global_mosaic_1km.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Ganymede imagery: NASA/JPL Voyager and Galileo SSI; USGS Astrogeology",
+      "bodies": [
+        "Ganymede"
+      ]
+    },
+    {
+      "id": "usgs-iapetus-cassini-voyager",
+      "category": "Planets and moons",
+      "title": "Iapetus Cassini / Voyager global mosaic, 783 m",
+      "author": "NASA/JPL-Caltech/Space Science Institute (Cassini ISS), NASA/JPL (Voyager); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Iapetus_Cassini_Voyager_mosaic_global_783m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Iapetus imagery: NASA/JPL-Caltech/Space Science Institute (Cassini ISS) and Voyager; USGS Astrogeology",
+      "bodies": [
+        "Iapetus"
+      ]
+    },
+    {
+      "id": "usgs-io-galileo-voyager",
+      "category": "Planets and moons",
+      "title": "Io Galileo SSI / Voyager global colour merge, 1 km",
+      "author": "NASA/JPL (Galileo SSI, Voyager); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Io_GalileoSSI-Voyager_Global_Mosaic_ClrMerge_1km.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Io imagery: NASA/JPL Galileo SSI and Voyager; USGS Astrogeology",
+      "bodies": [
+        "Io"
+      ]
+    },
+    {
+      "id": "usgs-mars-mola",
+      "category": "Planets and moons",
+      "title": "Mars MGS MOLA global DEM, 463 m",
+      "author": "NASA/GSFC MOLA Science Team (Mars Global Surveyor); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Mars_MGS_MOLA_DEM_mosaic_global_463m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Mars topography: NASA/GSFC MGS MOLA Science Team; USGS Astrogeology",
+      "bodies": [
+        "Mars"
+      ]
+    },
+    {
+      "id": "usgs-mars-viking-colour",
+      "category": "Planets and moons",
+      "title": "Mars Viking colour mosaic, 925 m",
+      "author": "NASA/JPL (Viking Orbiter); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Mars_Viking_ClrMosaic_global_925m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Mars colour: NASA/JPL Viking Orbiter colour mosaic; USGS Astrogeology",
+      "bodies": [
+        "Mars"
+      ]
+    },
+    {
+      "id": "usgs-mars-viking-mdim21",
+      "category": "Planets and moons",
+      "title": "Mars Viking MDIM 2.1 global mosaic, 232 m",
+      "author": "NASA/JPL (Viking Orbiter); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Mars_Viking_MDIM21_Mosaic_global_232m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Mars imagery: NASA/JPL Viking Orbiter MDIM 2.1; USGS Astrogeology",
+      "bodies": [
+        "Mars"
+      ]
+    },
+    {
+      "id": "usgs-mercury-dem",
+      "category": "Planets and moons",
+      "title": "Mercury MESSENGER global DEM, 665 m, v2 (Becker et al. 2016)",
+      "author": "NASA/JHUAPL/Carnegie Institution of Washington; USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Mercury_Messenger_USGS_DEM_Global_665m_v2.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Mercury topography: MESSENGER global DEM (Becker et al. 2016), NASA/JHUAPL/CIW; USGS Astrogeology",
+      "bodies": [
+        "Mercury"
+      ]
+    },
+    {
+      "id": "usgs-mercury-mdis-loi",
+      "category": "Planets and moons",
+      "title": "Mercury MESSENGER MDIS Basemap LOI (low-incidence) global mosaic, 166 m",
+      "author": "NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of Washington; USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Mercury imagery: NASA/JHUAPL/Carnegie Institution of Washington (MESSENGER MDIS low-incidence basemap); USGS Astrogeology",
+      "bodies": [
+        "Mercury"
+      ]
+    },
+    {
+      "id": "usgs-phobos-viking",
+      "category": "Planets and moons",
+      "title": "Phobos Viking global mosaic, 40 ppd (DLR control network)",
+      "author": "NASA/JPL (Viking Orbiter); DLR; USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Phobos_Viking_Mosaic_40ppd_DLRcontrol.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Phobos imagery: NASA/JPL Viking Orbiter, DLR control network; USGS Astrogeology",
+      "bodies": [
+        "Phobos"
+      ]
+    },
+    {
+      "id": "usgs-pluto-new-horizons",
+      "category": "Planets and moons",
+      "title": "Pluto New Horizons LORRI/MVIC global mosaic, 300 m (July 2017)",
+      "author": "NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute; USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Pluto imagery: NASA/JHUAPL/SwRI (New Horizons); USGS Astrogeology",
+      "bodies": [
+        "Pluto"
+      ]
+    },
+    {
+      "id": "usgs-pluto-new-horizons-dem",
+      "category": "Planets and moons",
+      "title": "Pluto New Horizons global DEM, 300 m (July 2017; Schenk et al. 2018)",
+      "author": "NASA/JHUAPL/SwRI (New Horizons); Lunar and Planetary Institute; USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Pluto_NewHorizons_Global_DEM_300m_Jul2017_16bit.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Pluto topography: NASA/JHUAPL/SwRI New Horizons (Schenk et al. 2018); USGS Astrogeology",
+      "bodies": [
+        "Pluto"
+      ]
+    },
+    {
+      "id": "usgs-rhea-cassini-voyager",
+      "category": "Planets and moons",
+      "title": "Rhea Cassini / Voyager global mosaic, 417 m",
+      "author": "NASA/JPL-Caltech/Space Science Institute (Cassini ISS), NASA/JPL (Voyager); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Rhea_Cassini_Voyager_mosaic_global_417m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Rhea imagery: NASA/JPL-Caltech/Space Science Institute (Cassini ISS) and Voyager; USGS Astrogeology",
+      "bodies": [
+        "Rhea"
+      ]
+    },
+    {
+      "id": "usgs-tethys-cassini",
+      "category": "Planets and moons",
+      "title": "Tethys Cassini global mosaic, 293 m",
+      "author": "NASA/JPL-Caltech/Space Science Institute (Cassini ISS); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Tethys_Cassini_mosaic_global_293m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Tethys imagery: NASA/JPL-Caltech/Space Science Institute (Cassini ISS); USGS Astrogeology",
+      "bodies": [
+        "Tethys"
+      ]
+    },
+    {
+      "id": "usgs-titan-cassini-iss",
+      "category": "Planets and moons",
+      "title": "Titan Cassini ISS global mosaic at 938 nm, 4 km",
+      "author": "NASA/JPL-Caltech/Space Science Institute (Cassini ISS); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Titan_ISS_P19658_Mosaic_Global_4km.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Titan surface: NASA/JPL-Caltech/Space Science Institute (Cassini ISS, 938 nm); USGS Astrogeology",
+      "bodies": [
+        "Titan"
+      ]
+    },
+    {
+      "id": "usgs-triton-voyager",
+      "category": "Planets and moons",
+      "title": "Triton Voyager 2 global colour mosaic (filled), 600 m",
+      "author": "NASA/JPL (Voyager 2); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Triton_Voyager2_ClrMosaic_GlobalFill_600m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Triton imagery: NASA/JPL Voyager 2; USGS Astrogeology",
+      "bodies": [
+        "Triton"
+      ]
+    },
+    {
+      "id": "usgs-venus-magellan-mdir",
+      "category": "Planets and moons",
+      "title": "Venus Magellan C3-MDIR global radar mosaic, 2025 m",
+      "author": "NASA/JPL (Magellan); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Venus_Magellan_C3-MDIR_Global_Mosaic_2025m.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Venus surface: NASA/JPL Magellan radar mosaic (C3-MDIR); USGS Astrogeology",
+      "bodies": [
+        "Venus"
+      ]
+    },
+    {
+      "id": "usgs-venus-magellan-topo",
+      "category": "Planets and moons",
+      "title": "Venus Magellan global topography, 4641 m, v02",
+      "author": "NASA/JPL (Magellan altimetry); USGS Astrogeology Science Center",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Venus_Magellan_Topography_Global_4641m_v02.tif",
+      "licence": "Public domain (U.S. Government work)",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Venus topography: NASA/JPL Magellan altimetry; USGS Astrogeology",
+      "bodies": [
+        "Venus"
+      ]
     }
   ]
 }
