@@ -74,8 +74,14 @@ interface TerrainFeature extends RenderFeature {
   readonly debug: TerrainDebug;
   readonly rocks: RenderFeature | null; // with rocksSeparate: the feature that draws the rock field
   readonly cover: RenderFeature | null; // with rocksSeparate: the feature that draws the ground cover
+  requestMaterials(bodyId: string): Promise<void>; // round of 2026-12-03 (15.4): a body's whole material set ahead of the camera
 }
 ```
+
+Since the round of 2026-12-03 (section 15): `init` reads the material sets' `set.json` alone (their layers
+arrive when a camera comes within reach of the ground: 15.4); the factory's authority may hold no body (15.1:
+nothing is asked of a body that is not loaded); `TerrainDebug` gains `materials()` and, in `stats().cpu`, the
+`prepare` hook's own breakdown (15.2).
 
 Use: `const terrain = createTerrainFeature(renderer.context, () => theAuthorityTheSimUses); await renderer.addFeature(terrain);`
 The factory must return the SAME height authority the simulation collides with: the mesh at the deepest level
