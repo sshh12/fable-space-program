@@ -102,7 +102,8 @@ export interface DirectoryThreadOptions {
 export class DirectoryThread {
   readonly directory: DirectoryCore;
   private endpoint: DirectoryEndpoint | null = null;
-  private readonly duplex: SyncDuplex;
+  private duplex: SyncDuplex;
+  private alive: () => boolean;
   private readonly inbox: ToShard[] = [];
   /** What the store held, kept from the `start` message for the universe that is made of it here (the worker has its own copy for its host). */
   private stored: StoredUniverse | null = null;
@@ -116,7 +117,7 @@ export class DirectoryThread {
   private readyResolve!: () => void;
   private readyReject!: (e: Error) => void;
   /** Settles when the worker has its core. */
-  readonly ready: Promise<void>;
+  ready: Promise<void>;
   /**
    * What this thread answered: exchanges of the mirror (`told`: those by which the worker's stream handed on an
    * effect the directory decided for a session, one each: `MirrorPort.told`), calls of the door, and the passes it drove.
@@ -135,17 +136,29 @@ export class DirectoryThread {
       timeTold: (upMs, wallMs) => time.set(upMs, wallMs),
       durableTold: (seq) => void (o.memory.durable[0] = seq),
     });
-    this.ready = new Promise((resolve, reject) => {
+    this.alive = o.alive;
+    this.ready = this.awaited();
+    this.duplex = this.exchangeOn(o.port);
+  }
+
+  /** A promise for the worker's `ready` (a worker that ends before anybody awaits its start is no unhandled rejection: `onFatal` says it). */
+  private awaited(): Promise<void> {
+    const ready = new Promise<void>((resolve, reject) => {
       this.readyResolve = resolve;
       this.readyReject = reject;
     });
-    // (A worker that ends before anybody awaits its start is no unhandled rejection: `onFatal` says it.)
-    this.ready.catch(() => undefined);
-    this.duplex = new SyncDuplex({
-      port: o.port,
+    ready.catch(() => undefined);
+    return ready;
+  }
+
+  /** This thread's end of the blocking exchange with a worker, on the port to it. */
+  private exchangeOn(port: MessagePort): SyncDuplex {
+    const o = this.o;
+    return new SyncDuplex({
+      port,
       cells: o.memory.cells,
       end: 0,
-      alive: o.alive,
+      alive: () => this.alive(),
       onCall: (body) => {
         const c = body as UpCall;
         if (!o.timed) return this.answer(c);
@@ -236,6 +249,35 @@ export class DirectoryThread {
     this.waiting = null;
     this.duplex.close();
     this.o.onFatal(e.message);
+  }
+
+  /**
+   * THE WORKER IS GONE AND THE DIRECTORY LIVES (after `fail`): its islands are named to the directory, what its
+   * core had said and the batches that were made leave now, and what the isolate that takes the islands over
+   * is told is returned (`DirectoryCore.hostGone`). Nothing is asked of the dead worker.
+   */
+  workerGone(): ReturnType<DirectoryCore['hostGone']> {
+    if (!this.gone) throw new Error('split: the worker is named gone while it is taken to live');
+    const told = this.directory.hostGone();
+    for (const batch of this.outgoing.splice(0)) this.o.send(batch);
+    return told;
+  }
+
+  /**
+   * ANOTHER WORKER STANDS IN THE DEAD ONE'S PLACE: this thread's end of a new exchange on the port to it (the
+   * same shared memory: the times, the durable number, the endpoint's news), the same endpoint of the universe
+   * (the new host's mirror says `hello` and is sent every record), and the passes go on with what is received
+   * from here (`takeover` first).
+   */
+  replaceWorker(port: MessagePort, alive: () => boolean): void {
+    if (!this.gone) throw new Error('split: a worker is replaced that was not named gone');
+    this.alive = alive;
+    this.gone = null;
+    this.waiting = null;
+    this.idleNow = false;
+    this.restingNow = false;
+    this.ready = this.awaited();
+    this.duplex = this.exchangeOn(port);
   }
 
   /** Something arrived: it is carried out by the next pass. */

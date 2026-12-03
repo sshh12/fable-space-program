@@ -28,6 +28,7 @@ import type { Duplex } from 'node:stream';
 import type pg from 'pg';
 import { WebSocketServer } from 'ws';
 import { DEFAULT_UNIVERSE_RULES, type StatusDocument, type UniverseRules } from '@/core/contracts/net';
+import type { StoredUniverse } from '@/core/contracts/universe';
 import { encodeDocument, WS_SERVER_OPTIONS } from '@/net';
 import { clientAddress } from '../address';
 import { Api } from '../api/api';
@@ -286,7 +287,8 @@ const gameRole = {
       // its own pause for the isolate's.)
       const step = Math.min(100, now - silence.lookedAt);
       silence.lookedAt = now;
-      if (metricsAt !== silence.seenAt || settings.isolateSilenceMs <= 0 || state !== 'active' || metrics === null || metrics.idle || metrics.frozen || asks.size > 0) {
+      // (Nor while a worker that ended is being replaced under the living directory: its silence is the takeover's.)
+      if (metricsAt !== silence.seenAt || settings.isolateSilenceMs <= 0 || state !== 'active' || metrics === null || metrics.idle || metrics.frozen || asks.size > 0 || shard.restoring) {
         silence.seenAt = metricsAt;
         silence.ms = 0;
         return;
@@ -389,9 +391,33 @@ const gameRole = {
       if (state === 'active' || state === 'starting') die('the shard isolate ended', { code });
     };
     const heapLimitMb = Number(ctx.env.ISOLATE_HEAP_MB ?? 1024);
+    // A WORKER THAT ENDS WHILE THE UNIVERSE STANDS ON THIS THREAD IS REPLACED (15.4: "a worker dies, the directory
+    // survives"; server/shard/gone.ts for what of the universe's rule stands today): every batch the directory
+    // handed over is made durable, the store is read as at a restart, another worker restores the islands from
+    // it, and the sessions keep their sockets. What it took, and what a pilot waited, is on /ops.json.
+    let takeover: { at: number; wallAt: number; code: number; islands: string[]; sessions: number } | null = null;
+    let lastTakeover: Record<string, unknown> | null = null;
+    const restoreUnderDirectory = async (): Promise<StoredUniverse> => {
+      await store.flushNow();
+      if (store.stats.paused) throw new Error('the batches the directory handed over could not be written before the islands are restored');
+      const stored = await store.read();
+      if (!stored) throw new Error('the store holds no universe to restore the islands from');
+      return stored;
+    };
     const shard: ShardLike =
       settings.islandWorkers === 1
-        ? new SplitShardHost({ init: shardInit, heapLimitMb, onMessage: (m) => fromShard(m), onExit: shardExit, timed: (section, ms) => meter.add(section, ms) })
+        ? new SplitShardHost({
+            init: shardInit,
+            heapLimitMb,
+            onMessage: (m) => fromShard(m),
+            onExit: shardExit,
+            timed: (section, ms) => meter.add(section, ms),
+            restore: restoreUnderDirectory,
+            onTakeover: (what) => {
+              takeover = { at: performance.now(), wallAt: Date.now(), ...what };
+              log.warn('worker-ended', { code: what.code, islands: what.islands, sessions: what.sessions });
+            },
+          })
         : new ShardHost({ init: shardInit, flushMs: settings.linkFlushMs, heapLimitMb, onMessage: (m) => fromShard(m), onExit: shardExit, timed: (section, ms) => meter.add(section, ms) });
 
     const upNow = (): number => (up.runs ? up.ms + (performance.now() - up.at) : up.ms);
@@ -460,6 +486,14 @@ const gameRole = {
           state = 'closed';
           log.error('lobby-closed', { why: 'the decode sweep', refused: m.sweep.refusedCount, rows: m.sweep.refused.slice(0, 50), vessels: m.sweep.vessels, checkpoints: m.sweep.checkpoints });
           return;
+        case 'tookOver': {
+          // ANOTHER WORKER HAS THE ISLANDS OF THE ONE THAT ENDED: where each stands again, and how long its pilots waited.
+          const t = takeover;
+          takeover = null;
+          lastTakeover = { at: t ? new Date(t.wallAt).toISOString() : null, code: t?.code ?? null, outageMs: t ? performance.now() - t.at : null, restoreMs: m.restoreMs, sessions: t?.sessions ?? null, islands: m.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })), restoredInexact: m.restoredInexact };
+          log.warn('worker-took-over', lastTakeover);
+          return;
+        }
         case 'frozen':
           frozen = m;
           setUp(upNow(), false);
@@ -869,6 +903,8 @@ const gameRole = {
             // what that shape counts of its own traffic: a link's containers, or the seam's exchanges, door calls and passes.)
             islandWorkers: settings.islandWorkers,
             link: shard.stats,
+            // (A worker that ended under the living directory: the last one that was replaced, and one under way.)
+            takeover: { last: lastTakeover, now: takeover ? { forMs: performance.now() - takeover.at, code: takeover.code, islands: takeover.islands } : null },
             shard: metrics,
             // THE PLANNING ENDPOINT's thread: started with its first request; its own time and the main thread's per request.
             planning: { running: planning.running, ...planning.stats },
@@ -902,6 +938,16 @@ const gameRole = {
           send(res, 202, { exiting: true });
           setTimeout(() => process.exit(137), 20);
           return true;
+        }
+        if (p === '/ops/fault/worker' && req.method === 'POST') {
+          // THE OPERATOR'S TERMINATE-WORKER COMMAND (28.7): the worker isolate is ended without a word. Refused unless
+          // the operator switch is on, and where the universe stands in the worker itself (its end is the whole
+          // universe's: that is `/ops/fault/exit`).
+          if (!settings.operatorSwitch) return send(res, 403, { error: 'the operator switch is off' });
+          if (state !== 'active') return send(res, 409, { error: `the role is ${state}` });
+          const ended = shard.faultWorker();
+          log.warn('fault-command', { command: 'worker', ended });
+          return send(res, ended ? 202 : 409, ended ? { ended: true } : { error: 'no worker isolate that another could replace (ISLAND_WORKERS is 0, or one is being replaced)' });
         }
         res.writeHead(404, { 'Content-Length': '0' }).end();
         return true;

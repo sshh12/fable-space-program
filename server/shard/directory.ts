@@ -31,6 +31,7 @@ import type { Effect, VehicleFacts } from '@/universe/records';
 import { restoreUniverse, Universe } from '@/universe/universe';
 import type { SessionInput, StoreBatch } from '../db/store';
 import type { CensusAnswer, FromShard, LiveAnswer, LobbyFacts, StatusAnswer } from '../link/messages';
+import { hostGone } from './gone';
 
 /** What of a shard's settings the directory's half reads. */
 export interface DirectorySettings {
@@ -347,6 +348,26 @@ export class DirectoryCore implements DirectoryDoor {
 
   restarted(buildChanged: boolean): number {
     return this.u.restarted(buildChanged);
+  }
+
+  /**
+   * THE HOST OF THE DIRECTORY'S ISLANDS IS GONE AND THE DIRECTORY LIVES (15.4; the universe's rule, `./gone.ts`):
+   * called where the directory stands when the isolate has ended, before another takes the islands over.
+   * Returns what that isolate is told: the islands, and the sessions that stand (no socket was lost).
+   *   - the islands are named to the directory (`hostGone`);
+   *   - what the dead isolate's core had said and the batches the directory had made before it ended LEAVE NOW:
+   *     they are true of the directory as it stands, and the store is read after them;
+   *   - the numbers of the inputs whose journal rows the dead host had not handed over leave with no batch
+   *     (their rows are in none: an input that was not acknowledged is lost, as after a restart);
+   *   - the stream of the next host begins its sequence anew, so what the documents and the join kept in the
+   *     dead host's sequence is dropped with it (request universe-directory-31, item 3).
+   */
+  hostGone(): { islands: string[]; sessions: { session: number; accountId: string; token: string }[] } {
+    const islands = hostGone(this.u, [...this.u.islands.keys()]);
+    this.flushOut(false);
+    this.inputRows = [];
+    this.streamRenewed();
+    return { islands, sessions: [...this.seats.values()].map((s) => ({ session: s.n, accountId: s.accountId, token: s.token })) };
   }
 
   liveClock(): ClockState {

@@ -20,8 +20,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { FromShard, IslandLine } from '../../../server/link/messages';
 import { firstDifference, flyLog, recordOf } from './flightLog';
-import { makeRig } from './rig';
+import { makeRig, type Rig } from './rig';
 
 const report: Record<string, unknown> = { where: 'the unit rig: one process, the directory on the test thread, the shard\'s core in a worker thread under tsx; the flat stand-in for ground; the rig\'s clock' };
 function keep(): void {
@@ -86,5 +87,160 @@ describe('the shard on two threads: the universe and the join on this thread, th
     expect([...split.rigs[1]!.stored.vessels.keys()].sort()).toEqual([...one.rigs[1]!.stored.vessels.keys()].sort());
     // (And the two logs: what a shard writes of its own work, line for line.)
     expect(split.rigs.map((r) => r.logged)).toEqual(one.rigs.map((r) => r.logged));
+  }, 600_000);
+
+  /**
+   * A WORKER KILLED UNDER ITS DIRECTORY (15.4: "a worker dies, the directory survives"), to the universe's rule for
+   * a host that is gone AS FAR AS THE SERVER CAN SAY IT TODAY (server/shard/gone.ts says what stands in for the
+   * rule's two calls): the directory, its clocks and its sessions stand; the dead isolate's islands are named;
+   * another isolate restores them from the store and the sessions are its to tell.
+   */
+  const SEAT = { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1' };
+  const LEAD = 18;
+  interface Killed {
+    /** The island's hash at every tick a pass left it at. */
+    hashes: Map<number, string>;
+    acked: number[];
+    dropped: number[];
+    sent: number;
+    enters: number;
+    tookOver: Extract<FromShard, { t: 'tookOver' }> | null;
+    before: IslandLine | null;
+    gone: Awaited<ReturnType<Rig['kill']>> | null;
+    killWallMs: number;
+    said: Record<string, number>;
+    logged: Record<string, unknown>[];
+  }
+  /**
+   * A pilot lifts off and flies `passes` passes with a lever sample each (the island's line is asked BEFORE each
+   * sample: every line is an island as a pass left it). Before pass `at` the island's line is taken (`before`);
+   * then the worker is ended, between two passes or with the pass of that sample under way, and another takes
+   * over; or never (the flight the others are held against, with the same passes).
+   */
+  async function flight(how: 'never' | 'between' | 'midPass', at = 120, passes = 240): Promise<Killed> {
+    const a = await makeRig(null, { rules: 'default', shape: 'split' });
+    const settled = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+    const pass = async (): Promise<void> => {
+      await a.run(1 / 30 - 0.001);
+      await settled();
+    };
+    a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
+    for (let n = 0; n < 6; n++) await pass();
+    a.client(1, { type: 'spawn', reqId: 1, request: { ...SEAT, slot: { kind: 'live' }, name: 'Killed' } });
+    for (let n = 0; n < 30; n++) await pass();
+    const t0 = await a.liveTick();
+    const out: Killed = { hashes: new Map(), acked: [], dropped: [], sent: 0, enters: 0, tookOver: null, before: null, gone: null, killWallMs: 0, said: {}, logged: a.logged };
+    let asked = 1000;
+    a.client(1, { type: 'command', cmdId: 7, tick: t0 + LEAD, command: { kind: 'sas', on: true } }, { type: 'command', cmdId: 8, tick: t0 + LEAD, command: { kind: 'stage' } });
+    const sample = (k: number): void => {
+      a.tell({ t: 'ask', id: ++asked, what: 'islands' });
+      a.client(1, { type: 'input', samples: [{ seq: ++out.sent, applyTick: t0 + LEAD + 4 * k, sasHold: null, throttle: 255, pitch: -(k % 4), yaw: k % 7 === 0 ? 2 : 0, roll: 0, tx: 0, ty: 0, tz: 0 }] });
+    };
+    for (let k = 0; k < passes; k++) {
+      if (k === at) {
+        // (Asked twice: the pass that answers the first question brings the island to the clock, the second finds it standing there.)
+        await a.islands();
+        out.before = (await a.islands())[0] ?? null;
+        await settled();
+        if (how !== 'never') {
+          // (With a pass under way: the pass that carries this sample is the one the thread ends in.)
+          if (how === 'midPass') sample(k);
+          const t = performance.now();
+          out.gone = await a.kill({ midPass: how === 'midPass' });
+          out.killWallMs = performance.now() - t;
+          out.tookOver = a.last('tookOver') ?? null;
+          await settled();
+          if (how === 'midPass') {
+            // (The pass that ended with its thread was this sample's: the clock goes on by its control tick.)
+            await a.jump(1 / 30);
+            await settled();
+            continue;
+          }
+        }
+      }
+      sample(k);
+      await pass();
+    }
+    // (The last samples' acknowledgements wait for their batch: a few passes more.)
+    for (let n = 0; n < 8; n++) await pass();
+    for (const m of a.said) {
+      out.said[m.t] = (out.said[m.t] ?? 0) + 1;
+      if (m.t === 'ack') out.acked.push(m.seq);
+      if (m.t === 'drop') out.dropped.push(m.seq);
+      // (The FIRST line seen at a tick: the island as the pass that brought it there left it. A line asked again at
+      // the same tick, after a sample was queued for a later one, is the same island with another queue.)
+      if (m.t === 'answer' && Array.isArray(m.data)) for (const line of m.data as IslandLine[]) if (!out.hashes.has(line.tick)) out.hashes.set(line.tick, line.hash);
+    }
+    out.enters = (a.messages.get(1) ?? []).filter((m) => m.type === 'islandEnter').length;
+    return out;
+  }
+
+  it('A WORKER KILLED BETWEEN TWO PASSES: another isolate takes the island from the store at the tick and hash it stood at; the session keeps its socket and is sent the island whole; no acknowledged input is lost; AND THE FLIGHT GOES ON AS THE FLIGHT THAT WAS NEVER KILLED, hash for hash', async () => {
+    const never = await flight('never');
+    const killed = await flight('between');
+    // The flight that was never killed is a flight under thrust, every sample acknowledged.
+    expect(never.hashes.size).toBeGreaterThan(200);
+    expect(never.acked.length).toBe(never.sent);
+    expect(never.enters).toBe(1);
+    // THE DIRECTORY STOOD: the island was named, the session kept (no socket lost, nothing opened again).
+    expect(killed.gone).toEqual({ islands: ['i1'], sessions: [{ session: 1, accountId: 'acc-1', token: 'tok-1' }] });
+    expect(killed.said.opened).toBe(1);
+    expect(killed.said.tookOver).toBe(1);
+    // THE ISLAND IS BACK AT THE TICK AND HASH IT STOOD AT WHEN THE WORKER WAS ENDED (every pass's rows were with the
+    // directory, and the store has what the directory made), which is the hash that tick has in the flight never killed.
+    const restored = killed.tookOver!.islands;
+    expect(restored).toHaveLength(1);
+    expect({ tick: restored[0]!.tick, hash: restored[0]!.hash }).toEqual({ tick: killed.before!.tick, hash: killed.before!.hash });
+    expect(never.hashes.get(restored[0]!.tick)).toBe(restored[0]!.hash);
+    expect(killed.tookOver!.restoredInexact).toEqual([]);
+    // THE SESSION IS SENT ITS ISLAND WHOLE, ONCE MORE (the stream that knew what its replica held is gone with the host).
+    expect(killed.enters).toBe(2);
+    // NO ACKNOWLEDGED INPUT IS LOST, and none is dropped: every sample is acknowledged in both flights.
+    expect(killed.dropped).toEqual([]);
+    expect(killed.acked.length).toBe(killed.sent);
+    // AND THE FLIGHT GOES ON AS THE ONE THAT WAS NEVER KILLED: every tick both flights saw has one hash (the rig's
+    // clock did not move over the kill: an outage is another case).
+    let compared = 0;
+    const differ: number[] = [];
+    for (const [tick, hash] of killed.hashes) {
+      const other = never.hashes.get(tick);
+      if (other === undefined) continue;
+      compared++;
+      if (other !== hash) differ.push(tick);
+    }
+    report.killBetweenPasses = { restored: restored.map((i) => [i.islandId, i.tick, i.hash]), ticksCompared: compared, ticksThatDiffer: differ.length, firstThatDiffers: differ[0] ?? null, inputs: { sent: killed.sent, acknowledged: killed.acked.length, dropped: killed.dropped.length }, islandEnters: killed.enters, killToTheNewWorkersFirstPassWallMs: killed.killWallMs, note: 'the wall time holds the second worker thread\'s start under tsx (the transpiler, the library)' };
+    keep();
+    console.log(`the shard on two threads, a worker killed between two passes: ${JSON.stringify(report.killBetweenPasses)}`);
+    expect(compared).toBeGreaterThan(200);
+    expect(differ).toEqual([]);
+    expect(killed.logged).toEqual(never.logged);
+  }, 600_000);
+
+  it('A WORKER KILLED WITH A PASS UNDER WAY: the directory is not left waiting, another isolate takes the island from what was written, the session is sent it whole and the flight goes on under its pilot (what is flown again and what the directory makes of an island it knew ahead is said, not asserted: the rule that follows an island back is the universe\'s and is not built)', async () => {
+    const never = await flight('never');
+    const killed = await flight('midPass');
+    expect(killed.gone).toEqual({ islands: ['i1'], sessions: [{ session: 1, accountId: 'acc-1', token: 'tok-1' }] });
+    expect(killed.said.tookOver).toBe(1);
+    const restored = killed.tookOver!.islands;
+    expect(restored).toHaveLength(1);
+    // Restored at the tick the island stood at before the pass it ended in, with the hash of that tick: what the
+    // store held is the island as the last whole pass left it.
+    expect({ tick: restored[0]!.tick, hash: restored[0]!.hash }).toEqual({ tick: killed.before!.tick, hash: killed.before!.hash });
+    expect(never.hashes.get(restored[0]!.tick)).toBe(restored[0]!.hash);
+    expect(killed.enters).toBe(2);
+    // THE FLIGHT GOES ON: the island is stepped far past the tick it was restored at.
+    const last = Math.max(...killed.hashes.keys());
+    expect(last - restored[0]!.tick).toBeGreaterThan(100 * 4);
+    let compared = 0;
+    const differ: number[] = [];
+    for (const [tick, hash] of killed.hashes) {
+      const other = never.hashes.get(tick);
+      if (other === undefined) continue;
+      compared++;
+      if (other !== hash) differ.push(tick);
+    }
+    report.killInAPass = { restored: restored.map((i) => [i.islandId, i.tick, i.hash]), lastTick: last, ticksCompared: compared, ticksThatDiffer: differ.length, firstThatDiffers: differ.length > 0 ? Math.min(...differ) : null, inputs: { sent: killed.sent, acknowledged: killed.acked.length, dropped: killed.dropped.length }, logged: killed.logged.map((l) => l.event) };
+    keep();
+    console.log(`the shard on two threads, a worker killed with a pass under way: ${JSON.stringify(report.killInAPass)}`);
   }, 600_000);
 });

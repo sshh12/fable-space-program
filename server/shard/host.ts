@@ -6,14 +6,15 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MessageChannel, Worker } from 'node:worker_threads';
+import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
+import type { StoredUniverse } from '@/core/contracts/universe';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
 import type { FromShard, ToShard } from '../link/messages';
 import { portLink, type LinkEnd } from '../link/port';
 import { ISLAND_KIND, ISOLATE_KIND } from './entry';
 import { lobbyRules, type IslandIsolateInit, type IsolateInit } from './isolate';
-import { DirectoryThread, splitMemory } from './split';
+import { DirectoryThread, splitMemory, type SplitMemory } from './split';
 
 export interface ShardHostOptions {
   init: Omit<IsolateInit, 'kind'>;
@@ -41,6 +42,15 @@ export class ShardHost {
 
   get stats(): LinkEnd<FromShard, ToShard>['stats'] | null {
     return this.link?.stats ?? null;
+  }
+
+  /** (The universe is in the isolate: when it ends, nothing is left to restore under.) */
+  get restoring(): boolean {
+    return false;
+  }
+
+  faultWorker(): boolean {
+    return false;
   }
 
   start(): void {
@@ -102,6 +112,10 @@ export interface ShardLike {
   readonly running: boolean;
   /** What the shape counts of its own traffic, for the operator's page. */
   readonly stats: Record<string, number> | null;
+  /** Whether a worker that ended is being replaced under the living directory (never, where the universe is in the worker). */
+  readonly restoring: boolean;
+  /** The operator's terminate-worker command: true when a worker was ended that another will replace; false where that is not this shape's (a worker that ends is the whole universe's end). */
+  faultWorker(): boolean;
   start(): void;
   send(message: ToShard, now?: boolean): void;
   flush(): void;
@@ -117,6 +131,14 @@ export interface SplitShardHostOptions {
   onExit: (code: number) => void;
   /** The main thread's time answering the worker: the exchanges of its host's mirror and the calls of the door (`../meter.ts`). */
   timed?: (section: 'seam.exchange' | 'seam.door', ms: number) => void;
+  /**
+   * A WORKER THAT ENDS WHILE THE DIRECTORY LIVES IS REPLACED (15.4: "a worker dies, the directory survives"), when
+   * this is given: what the store holds once every batch the directory handed over is durable (the caller's
+   * writer flushes, then reads). Absent: a worker that ends is said by `onExit`, and its process decides.
+   */
+  restore?: () => Promise<StoredUniverse>;
+  /** Told when a worker ended and another takes its islands over: the exit code, the islands named, the sessions that stand. */
+  onTakeover?: (what: { code: number; islands: string[]; sessions: number }) => void;
 }
 
 /**
@@ -135,6 +157,11 @@ export class SplitShardHost implements ShardLike {
   /** What was sent before the directory's thread stood (the library is read first). */
   private early: ToShard[] = [];
   private wake: (() => void) | null = null;
+  /** A worker ended and another is taking its islands over: the passes stand until it has them. */
+  private taking = false;
+  private takeovers = 0;
+  private memory: SplitMemory | null = null;
+  private lobby: IslandIsolateInit['lobby'] | null = null;
 
   constructor(private readonly opts: SplitShardHostOptions) {}
 
@@ -142,44 +169,68 @@ export class SplitShardHost implements ShardLike {
     return this.worker !== null;
   }
 
-  get stats(): Record<string, number> | null {
-    return this.thread ? { ...this.thread.count } : null;
+  /** Whether a worker that ended is being replaced (its islands stand until the next one has them). */
+  get restoring(): boolean {
+    return this.taking;
   }
 
-  start(): void {
-    if (this.worker) return;
-    const init = this.opts.init;
-    const log = (event: string, fields?: Record<string, unknown>): void => void process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), level: 'info', event, role: init.name, thread: 'isolate', ...fields })}\n`);
-    const fatal = (e: unknown): void => this.opts.onMessage({ t: 'fatal', error: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
+  get stats(): Record<string, number> | null {
+    return this.thread ? { ...this.thread.count, takeovers: this.takeovers } : null;
+  }
+
+  private fatal(e: unknown): void {
+    this.opts.onMessage({ t: 'fatal', error: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
+  }
+
+  /** A worker isolate that holds the islands, on a port of its own to this thread; its end is taken note of here. */
+  private isolate(): { worker: Worker; port: MessagePort } {
     // One bundle in the image and on the stack (`main.mjs`: a worker runs the same file); the sources under tsx otherwise.
     const self = fileURLToPath(import.meta.url);
     const bundled = !self.endsWith('.ts');
     const file = bundled ? self : path.join(path.dirname(self), 'entry.ts');
-    let lobby: IslandIsolateInit['lobby'];
-    try {
-      lobby = lobbyRules(init, log);
-    } catch (e) {
-      fatal(e);
-      return;
-    }
     const { port1, port2 } = new MessageChannel();
-    const memory = splitMemory();
     const worker = new Worker(file, {
-      workerData: { ...init, kind: ISLAND_KIND, port: port2, memory, lobby } satisfies IslandIsolateInit,
+      workerData: { ...this.opts.init, kind: ISLAND_KIND, port: port2, memory: this.memory!, lobby: this.lobby! } satisfies IslandIsolateInit,
       transferList: [port2],
       execArgv: bundled ? [] : ['--import', 'tsx'],
       resourceLimits: { maxOldGenerationSizeMb: this.opts.heapLimitMb },
     });
     this.worker = worker;
-    worker.on('error', (e) => fatal(e));
+    worker.on('error', (e) => this.fatal(e));
     worker.on('exit', (code) => {
+      // (Ended by `terminate`: this host let go of it first.)
       if (this.worker !== worker) return;
       this.worker = null;
       const thread = this.thread;
+      // THE DIRECTORY LIVES: another worker takes the islands over, where the process gave this host the way to
+      // read the store and the universe stands. Else the end of the worker is the process's to judge.
+      if (thread && thread.directory.made && this.opts.restore && !this.taking) {
+        void this.takeOver(thread, code);
+        return;
+      }
       this.thread = null;
       thread?.fail(new Error(`the shard's isolate ended (exit code ${code})`));
       this.opts.onExit(code);
     });
+    return { worker, port: port1 };
+  }
+
+  private log(event: string, fields?: Record<string, unknown>): void {
+    process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), level: 'info', event, role: this.opts.init.name, thread: 'isolate', ...fields })}\n`);
+  }
+
+  start(): void {
+    if (this.worker) return;
+    const init = this.opts.init;
+    try {
+      this.lobby = lobbyRules(init, (event, fields) => this.log(event, fields));
+    } catch (e) {
+      this.fatal(e);
+      return;
+    }
+    const lobby = this.lobby;
+    const memory = (this.memory = splitMemory());
+    const { worker, port } = this.isolate();
     void (async () => {
       const defs = await loadDefs(fsDefSource(path.resolve(init.defsDir)));
       if (this.worker !== worker) return;
@@ -191,12 +242,13 @@ export class SplitShardHost implements ShardLike {
         send: (messages) => {
           for (const m of messages) this.opts.onMessage(m);
         },
-        log,
-        port: port1,
+        log: (event, fields) => this.log(event, fields),
+        port,
         memory,
         alive: () => this.worker === worker,
         onFatal: (error) => {
-          if (this.thread === thread) this.opts.onMessage({ t: 'fatal', error });
+          // (Not while a worker that ended is being replaced: its end is not the shard's.)
+          if (this.thread === thread && !this.taking) this.opts.onMessage({ t: 'fatal', error });
         },
         ...(this.opts.timed ? { timed: this.opts.timed } : {}),
       });
@@ -204,18 +256,57 @@ export class SplitShardHost implements ShardLike {
       thread.onWake = () => this.wake?.();
       thread.receive(this.early.splice(0));
       await this.loop(thread);
-    })().catch(fatal);
+    })().catch((e) => this.fatal(e));
+  }
+
+  /**
+   * A WORKER ENDED AND THE DIRECTORY LIVES (15.4; the universe's rule for a host that is gone, `./gone.ts`): the
+   * pass that was under way ends with it; the islands are named to the directory; what the dead worker's core had
+   * said and the batches that were made leave; the store is read when all of it is durable; ANOTHER WORKER is
+   * started and told to take the islands over with the sessions that stand; and the passes go on. The gateway's
+   * sockets are not touched: a pilot's island stands for as long as this takes.
+   */
+  private async takeOver(thread: DirectoryThread, code: number): Promise<void> {
+    this.taking = true;
+    try {
+      thread.fail(new Error(`the shard's isolate ended (exit code ${code})`));
+      this.wake?.();
+      const gone = thread.workerGone();
+      this.opts.onTakeover?.({ code, islands: gone.islands, sessions: gone.sessions.length });
+      const stored = await this.opts.restore!();
+      if (this.thread !== thread) return;
+      const { worker, port } = this.isolate();
+      thread.replaceWorker(port, () => this.worker === worker);
+      thread.receive([{ t: 'takeover', stored, ...gone }]);
+      this.takeovers++;
+      this.taking = false;
+      await this.loop(thread);
+    } catch (e) {
+      this.taking = false;
+      if (this.thread === thread) this.fatal(e);
+    }
+  }
+
+  /**
+   * THE OPERATOR'S TERMINATE-WORKER COMMAND (28.7): the worker isolate is ended without a word, as a fault would
+   * end it. True when a worker was there to end.
+   */
+  faultWorker(): boolean {
+    const w = this.worker;
+    if (!w || this.taking) return false;
+    void w.terminate();
+    return true;
   }
 
   /** The passes, one after another: the next at the boundary the pass before named, at once when it is behind, and when something arrives for a shard that sleeps on its timer. */
   private async loop(thread: DirectoryThread): Promise<void> {
-    while (this.thread === thread) {
+    while (this.thread === thread && !this.taking) {
       let wait: number;
       try {
         wait = await thread.pass();
       } catch (e) {
-        // (The worker is gone or its pass failed: `onFatal` and `onExit` have said so.)
-        if (this.thread === thread) this.opts.onMessage({ t: 'fatal', error: e instanceof Error ? e.message : String(e) });
+        // (The worker is gone or its pass failed: `onFatal` and `onExit` have said so; a worker that is being replaced has another loop coming.)
+        if (this.thread === thread && !this.taking) this.opts.onMessage({ t: 'fatal', error: e instanceof Error ? e.message : String(e) });
         return;
       }
       if (wait <= 0) {

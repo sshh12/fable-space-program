@@ -110,6 +110,14 @@ export interface Rig {
   last<T extends FromShard['t']>(t: T): Extract<FromShard, { t: T }> | undefined;
   /** A core made from what the store holds now, `outageS` of wall time later: the process died and came back (no up-time passed). */
   restart(outageS: number, o?: RigOptions): Promise<Rig>;
+  /**
+   * THE SPLIT SHAPE ONLY: THE WORKER THREAD IS ENDED UNDER ITS DIRECTORY (between two passes, or with a pass under
+   * way), and another one takes its islands over from what the store holds, the directory, its clocks and its
+   * sessions standing (`DirectoryThread.workerGone`, `replaceWorker`, the `takeover` message). Resolves when the
+   * new worker's first pass is over, with what it was told to take. The rig's clock is not moved: an outage is
+   * the test's to state before or after.
+   */
+  kill(how?: { midPass?: boolean }): Promise<{ islands: string[]; sessions: { session: number; accountId: string; token: string }[] }>;
 }
 
 export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {}): Promise<Rig> {
@@ -147,12 +155,21 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
   };
   let core: RigCore;
   let seam: DirectoryThread['count'] | null = null;
+  let kill: Rig['kill'] = () => Promise.reject(new Error('rig: only a core in a worker thread can be killed under its directory (the split shape)'));
   if (shape === 'split') {
-    const { port1, port2 } = new MessageChannel();
     const memory = splitMemory();
-    let alive = true;
-    const worker = new Worker(path.join(path.dirname(fileURLToPath(import.meta.url)), 'splitWorker.ts'), { execArgv: ['--import', 'tsx'], workerData: { kind: 'split-test-isolate', port: port2, memory, clock: clock.buffer as SharedArrayBuffer, settings } satisfies SplitWorkerInit, transferList: [port2] });
-    workers.push(worker);
+    /** A worker thread with the shard's core, on a port of its own; `alive` says whether it still runs. */
+    const isolate = (): { worker: Worker; port: MessageChannel['port1']; alive: () => boolean } => {
+      const { port1, port2 } = new MessageChannel();
+      let alive = true;
+      const worker = new Worker(path.join(path.dirname(fileURLToPath(import.meta.url)), 'splitWorker.ts'), { execArgv: ['--import', 'tsx'], workerData: { kind: 'split-test-isolate', port: port2, memory, clock: clock.buffer as SharedArrayBuffer, settings } satisfies SplitWorkerInit, transferList: [port2] });
+      workers.push(worker);
+      worker.on('exit', () => {
+        alive = false;
+      });
+      return { worker, port: port1, alive: () => alive };
+    };
+    let now = isolate();
     const thread = new DirectoryThread({
       defs,
       settings,
@@ -160,18 +177,31 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
       wall: () => RIG_WALL0 + clock[0]! + skew,
       send,
       log,
-      port: port1,
+      port: now.port,
       memory,
-      alive: () => alive,
+      alive: now.alive,
       // (The pass that is under way rejects with it, and every pass after it.)
       onFatal: () => undefined,
     });
-    worker.on('error', (e) => thread.fail(e));
-    worker.on('exit', () => {
-      alive = false;
-    });
+    now.worker.on('error', (e) => thread.fail(e));
     core = thread;
     seam = thread.count;
+    kill = async (how = {}) => {
+      // (With a pass under way: the thread ends somewhere inside it, wherever the two threads happen to stand.)
+      const dying = how.midPass ? thread.pass() : null;
+      await now.worker.terminate();
+      thread.fail(new Error('the isolate was ended'));
+      if (dying) await dying.catch(() => undefined);
+      // THE DIRECTORY LIVES: the islands are named, what was said and made leaves (the store has it), and another
+      // isolate is told to take the islands over from the store, with the sessions that stand.
+      const gone = thread.workerGone();
+      now = isolate();
+      now.worker.on('error', (e) => thread.fail(e));
+      thread.replaceWorker(now.port, now.alive);
+      thread.receive([{ t: 'takeover', stored: structuredClone(store), ...gone }]);
+      await thread.pass();
+      return gone;
+    };
   } else {
     core = new ShardCore({ defs, terrain: o.terrain ?? flatTerrain(defs), settings, now: () => clock[0]!, wall: () => RIG_WALL0 + clock[0]! + skew, ...(o.migrations ? { migrations: o.migrations } : {}), log, send });
   }
@@ -230,6 +260,7 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
       return undefined;
     },
     restart: (outageS, more = {}) => makeRig(store, { ...o, ...more, startAtMs: clock[0]!, wallSkewMs: skew + outageS * 1000, storedInputs: inputs }),
+    kill: (how) => kill(how),
   };
   out.tell({ t: 'start', stored, buildChanged: false, inputs: [...inputs.values()] });
   await core.pass();

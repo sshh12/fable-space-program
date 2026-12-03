@@ -50,7 +50,7 @@ import { cloneVessel, type Vessel } from '@/sim/vessel';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { CODEC_VERSION } from '@/sim/vessel/codec';
 import type { MigrationRegistry } from '@/sim/vessel/migrations';
-import { restoreHost, UniverseHost, type SeatInput } from '@/universe/host';
+import { restoreHost as restoreWholeHost, UniverseHost, type SeatInput } from '@/universe/host';
 import { commandResultOf, controlsOfWire, islandNumber, IslandStream, shipFiguresOf, type SessionKey } from '@/universe/messages';
 import type { DirectoryPort, PortVessel } from '@/universe/port';
 import type { Effect, VehicleFacts } from '@/universe/records';
@@ -58,6 +58,7 @@ import type { SessionInput } from '../db/store';
 import type { FromShard, IslandLine, ShardMetrics, ToShard } from '../link/messages';
 import { decodeSweep, type DecodeSweepReport } from './decodeSweep';
 import { DirectoryCore, rulesOfSettings, type DirectoryDoor, type IslandPart } from './directory';
+import { restoreHost } from './gone';
 import { homeGround, ShardGround, type PadGround } from './ground';
 import { LaneExecutor } from './lanes';
 import { seedVessels } from './seed';
@@ -423,7 +424,7 @@ export class ShardCore {
     this.port = this.deps.directory ? this.deps.directory.port() : this.local!.u;
     if (stored) {
       await this.holdSeatedPads();
-      this.host = await restoreHost({ universe: this.port, ...options }, stored);
+      this.host = await restoreWholeHost({ universe: this.port, ...options }, stored);
       this.stream = this.streamOf(this.host);
       // (The islands as they were restored, before anything is said to them: what `ready` states, and what a
       // drain's `frozen` is compared with. The restart itself is an input: every pilot's socket is lost.)
@@ -443,6 +444,48 @@ export class ShardCore {
     this.started = true;
     const live = this.dir.liveClock();
     this.say({ t: 'ready', restored: stored !== null, restoreMs: this.deps.now() - t0, outageMs, rules: this.rules, defsHash: hashLibrary(defs), codec: { vessel: CODEC_VERSION, island: ISLAND_CODEC_VERSION }, liveClock: live, upMs: this.time.upMs(), islands: restoredLines, restoredInexact: [...this.host.restoredInexact], sweep });
+  }
+
+  /**
+   * THE ISOLATE THAT HELD THE ISLANDS IS GONE AND THE DIRECTORY LIVES: THIS ONE TAKES THEM OVER (15.4; the
+   * universe's rule for a host that is gone, `./gone.ts`). The universe is not made: it stands, with its clocks,
+   * its seats and its sessions. This isolate's port to it is made, the ground is held, THE ISLANDS NAMED ARE
+   * RESTORED FROM WHAT THE STORE HOLDS, each at its last durable tick, and the sessions that stand are this
+   * core's to tell: none of them lost its socket, so nothing is said to the directory of them, and each is sent
+   * its island whole next (the stream that knew what it held is gone with the host). What the dead host had
+   * decided and not handed over is not here: at most a batch of flight is flown again.
+   */
+  private async takeOver(m: Extract<ToShard, { t: 'takeover' }>): Promise<void> {
+    if (!this.deps.directory) throw new Error('shard: a takeover was told to a core whose directory stands in its own isolate (it ended with it)');
+    const t0 = this.deps.now();
+    const defs = this.deps.defs;
+    this.system = createBodySystem(defs);
+    this.rules = rulesOfSettings(defs, this.deps.settings);
+    const options = { terrain: this.deps.terrain, recordOps: true, canonicalPose: canonicalPoseOp, checkpoints: this.deps.settings.cadence, materialise: (rec: PortVessel) => this.materialise(rec) };
+    this.hostOptions = options;
+    this.frames = new BodyFrames(this.system, this.deps.terrain);
+    this.ground = new ShardGround({ terrain: this.deps.terrain, ...homeGround(this.frames), pads: (siteId) => this.padGround(siteId), now: this.deps.now, log: this.deps.log });
+    await this.ground.wake();
+    this.port = this.deps.directory.port();
+    await this.holdSeatedPads();
+    this.host = await restoreHost({ universe: this.port, ...options }, m.stored, { islands: m.islands });
+    this.stream = this.streamOf(this.host);
+    this.lanes = new LaneExecutor(this.port, this.host, this.deps.settings.trailingBatchTicks);
+    this.watch(this.host);
+    if (this.host.restoredInexact.length > 0) this.deps.log('restore-inexact', { islands: this.host.restoredInexact });
+    const restored = this.islandLines();
+    for (const s of m.sessions) {
+      const session: Session = { n: s.session, accountId: s.accountId, token: s.token, key: null, frameTick: -1, ownSlot: undefined, secondAt: -Infinity, halfAt: -Infinity, nearAt: -Infinity, farAt: -Infinity, debrisTold: new Set() };
+      this.sessions.set(session.n, session);
+      this.byAccount.set(session.accountId, session);
+      // (Whatever replica the client holds was made of the dead host's stream: its next messages hold the island.)
+      this.stream.resync(session.accountId);
+    }
+    this.host.settle();
+    this.port.flush(true);
+    this.lastHeartbeatUp = this.time.upMs();
+    this.started = true;
+    this.say({ t: 'tookOver', restoreMs: this.deps.now() - t0, islands: restored, restoredInexact: [...this.host.restoredInexact] });
   }
 
   /**
@@ -769,6 +812,7 @@ export class ShardCore {
         return;
       }
       case 'start':
+      case 'takeover':
         return;
     }
   }
@@ -1009,10 +1053,11 @@ export class ShardCore {
       return Infinity;
     }
     if (!this.started) {
-      const first = this.inbox.findIndex((m) => m.t === 'start');
+      const first = this.inbox.findIndex((m) => m.t === 'start' || m.t === 'takeover');
       if (first < 0) return Infinity;
-      const [m] = this.inbox.splice(first, 1) as [Extract<ToShard, { t: 'start' }>];
-      await this.start(m.stored, m.buildChanged, m.inputs ?? []);
+      const [m] = this.inbox.splice(first, 1) as [Extract<ToShard, { t: 'start' | 'takeover' }>];
+      if (m.t === 'start') await this.start(m.stored, m.buildChanged, m.inputs ?? []);
+      else await this.takeOver(m);
       this.flushOut();
       return 0;
     }
