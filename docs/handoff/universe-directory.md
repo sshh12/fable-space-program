@@ -36,8 +36,78 @@ lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   skipped, 1 red (`stream-order.test.ts`, request -27's, red on HEAD); tests/universe over `mirror-verify` and
   over `mirror` 754 passed, 3 skipped, the same red; client, server and net 418 passed, 1 expected fail, 2
   skipped, 1 red (`headSnapshot` in a snapshot).
-- COMMITS 2 TO 4 (`IslandStream` cut out; `DirectoryDocuments` cut out; the rig kind without the directory beside
-  the stream and the new line over the island gate's sequences): IN WORK, this section says when each is in.
+- **COMMIT 2, 434bc97b: `IslandStream` CUT OUT, `HostMessages` DELEGATING. No behaviour moves.** `new
+  IslandStream(host, options)` is the host's listener (`host.taps`) and reaches the host and its port alone: the
+  island logs, per session the cursors, the acknowledgements, the events, `islandEnter` or operations and control
+  frames (`take(accountId, frames): StreamTake`), `key`, `delta`, `slow`, `near`, `durable`, `dropped`, `resync`,
+  `entersOf`, `drop`, and `feedOf(accountId): FeedLine[]` (the feed's lines worded, numbered and dated where the
+  host stands, with the OWNERS of their vessels' craft where the feed states callsigns). A lineage is walked
+  over the port's rows (`core.vesselOfRows`). `HostMessages` IS NO `HostListener` ANY MORE: its `.stream` is.
+- **COMMIT 3, 420b90a0: `DirectoryDocuments` CUT OUT. No behaviour moves.** `new DirectoryDocuments(universe)`:
+  `effect(e, at)` (what a host told, at its place), `take(accountId, of): DocumentsTake` (the decisions whose
+  batch is durable, `heldFrom`, the clocks and the prompts; with no `of` it hands the batch to the store itself
+  and counts its own passes: a session nobody takes an island's stream for), `relevant`, `feedOf(lines)` (the
+  callsigns), `drop`. `new HostMessages(host, options)` makes both in one isolate and joins them, as before;
+  `new HostMessages(stream, documents)` holds two that were made each on its side.
+- **COMMIT 4, e4086318: THE TWO OBJECTS EACH ON ITS SIDE OF A MIRROR, AND THE PROOF.** `MirrorPort.told(effect, at)`
+  (NOT a member of the port: the stream says it) is ONE EXCHANGE whose call `told` the endpoint hands to
+  `DirectoryEndpoint.listen(fn)` (one per endpoint; a second call replaces the first). THE RIG KIND
+  `HOST_RIG_PORT=mirror-split` (`portRig.ts`): the mirror WITHOUT `directoryBeside`; `messagesOver(host, u,
+  options)` makes the two objects each on its side and holds them as a gateway would; the stream suites make
+  their stream through it. A REACH ACROSS THROWS (`localDirectory(host)`, `new HostMessages(host)`,
+  `shipsOf(host)`: asserted).
+- **COMMIT 5 (with the server: which effects the endpoint hands a worker and which the main thread): NOT BEGUN.**
+  What item (1) decides of it: every effect that is the directory's to word passes THROUGH the host that
+  carried out the drain (it is told there, in the host's sequence, which is what places it), so with ONE worker
+  nothing is to be routed for the stream. With two workers the open points are (i) the effects a host carries
+  out (`islandInput`, `handover`, `admit`, `absorbed`, `reduced`, `paced`, `clearing`, `relocate`, `removed`,
+  `islandOpen`, `islandClosed`) go to the host that holds the island or the far set they name: the rule
+  0.000000000000000.A (a) states; and (ii) a decision for a session whose island ANOTHER host holds is placed
+  in the sequence of the host that told it, which is not the sequence that session's island events are
+  numbered in: places are comparable within one host's stream only (`StreamPlace`). Not designed further.
+
+**THE PROOF OF ITEM (1)** (each commit on a snapshot of HEAD with exactly its files; logs
+`out/scratch/universe-f13/c<n>-*.log`): the unit command per commit 1,088 / 1,088 / 1,088 / 1,090 passed, 3
+skipped, ONE red in each, `stream-order.test.ts` (request -27's, red on HEAD before this round); `tests/universe`
+over `mirror` 754 / 754 / 754 / 756 passed, the same red; over `mirror-verify` (commit 1) 754 passed. THE
+TWO-PILOT TABLE TO THE BYTE at commits 2, 3 and 4, in process, over `mirror` and over `mirror-split`: 1,800 of
+1,800 control ticks, 2,991 B/s to the watcher (islandKey 217, islandDelta 2,556, event 55, controlFrame 80,
+inputAck 82, islandOp 1), 1,287 B/s at the floor. **THE NEW LINE** (`fuzz-islands.test.ts`, "the sessions'
+stream as two objects"; `FUZZ_SPLIT_SEQUENCES=1000 FUZZ_ISLAND_FROM=1 npx vitest run
+tests/universe/fuzz-islands.test.ts -t "entry for entry"`): every sequence of the island gate flown twice with
+a gateway's pass after every operation (for every pilot: `take`, a delta or a key, `durable`, the feed, the
+dropped inputs, the reasons of the enters), in one isolate and each on its side of a mirror with no directory
+beside the host: **1,000 SEQUENCES, 305,672 ENTRIES COMPARED ENTRY FOR ENTRY (49,490 messages of takes, 25,366
+of them what the directory decided, clocks and prompts), 0 SEQUENCES DIFFER** (1,107 s, on the snapshot of
+commit 4's files). THE WHOLE OF `tests/universe` OVER `mirror-split`: 749 passed, 3 skipped, 8 red: request
+-27's, and SEVEN THAT THROW "the directory does not stand in this isolate" where a case asks `shipsOf(host)`,
+`assemblyOf(host)` or the session support (`clearing` and `review1-expiry` with their two mutation twins,
+`messages` "every store", `messages-rest` "worldline, assembly, feed", `pad-launch` "full throttle and stage"):
+by construction. Client, server and net per commit: 418 / 423 / 422 / 425 passed with `headSnapshot` red in a
+snapshot; at commit 3 also `tests/unit/net/transport.test.ts` "the injector reproduces a scripted profile
+within 5 ms on real timers" (7.26 ms: a wall-clock line of src/net under load, green before and after).
+
+**FOR THE SERVER'S BUILDER: WHAT STAGE 5 CONSTRUCTS (it adds to 0.000000000000000.A).**
+- IN THE WORKER: `const stream = new IslandStream(host, { withholdDuePoses, told: (effect, at) =>
+  port.told(effect, at) })` (`port`: the host's `MirrorPort`). Per pass and session: `const s =
+  stream.take(accountId, frames)` (it flushes through the port: the host's rows travel in that exchange), then
+  `stream.key` / `delta` / `slow` / `near` / `durable` / `dropped` / `feedOf` as the gateway's cadence asks.
+- ON THE DIRECTORY'S THREAD: `const documents = new DirectoryDocuments(universe); endpoint.listen((effect, at)
+  => documents.effect(effect, at))`. Per pass and session: `const d = documents.take(accountId, { pass: s.pass,
+  at: s.at })` (what was decided up to the host's sequence `s.at`, durable; it does not flush: the stream's take
+  did), `documents.relevant(...)`, `documents.feedOf(lines)`.
+- WHOEVER HOLDS BOTH: `new TakeJoin().join(accountId, s, d): ServerMessage[]`, today's list. `StreamTake` and
+  `DocumentsTake` are structured-clone-safe (numbers, the wire's messages, an island's bytes). The join's one
+  piece of state per session is what the island said after a decision that waits (`drop(accountId)` clears it).
+- THE COST: one exchange for every effect of the eight kinds a host tells (a seat, a clock that changed, a
+  notice, a prompt, the launch queue): not per tick. NOT MEASURED over the three scenes of seam-measure.
+- `MirrorOptions.durable`: the store's durable number on shared memory (else `durable`, the provisional flag
+  and an acknowledgement's release lag by one exchange of the worker).
+- NOT SPLIT, THEY THROW WHERE THE HOST STANDS ALONE: `shipsOf(host)` (request universe-directory-30 asks its two
+  figures as `shipFiguresOf(host, ids)`: see below), `assemblyOf(host)` / `assemblyViewOf` (no server sends
+  it), the session support.
+- A SESSION'S CURSORS DO NOT TRAVEL WITH A MIGRATING ISLAND: the stream of the host that receives the island
+  sends the session `islandEnter` ('entered'), as after a restart.
 
 **THE PLACE OF AN ENTRY (the lead's answer to H's one question, as it is built; `messages.ts`, `StreamPlace`).**
 Every entry either object hands out is `{ place: { pass, part, at }, message }`. `pass`: the session's take (the
@@ -56,13 +126,16 @@ part 1 of both by `at`; the island; the clocks. WRITE, THEN TELL ACROSS THE TWO:
 until its batch is durable and say from which place they hold (`DocumentsTake.heldFrom`); what the island said
 AFTER that place waits with it, in the join (it did in the one queue). Nothing else is state of the join.
 
-**NOT DONE, IN THE LEAD'S ORDER (as of this commit):** commits 2 to 5 of item (1); then REQUEST -29 (a session
-whose pilot's vessel is gone is handed the rest of its island's log: a change of behaviour, in a commit of its
-own AFTER commit 4, in `IslandStream`: F13 had begun the cut when the request came); REQUEST -28 (the host
-follows `docked` and `undocked`); -25 item (3) (a host that is gone while its directory lives: the rule is
-stated here before it is built); -27 (`stream-order.test.ts`, red on HEAD); -26 (fragment merging:
-`MergedFragment.rule` says which rule welded); group B; -20, -24; the lanes F12 did not fly.
-**NOT RUN BY F13 SO FAR:** the mission, the session's gate, any long lane.
+**NOT DONE, IN THE LEAD'S ORDER (as of this commit):** commit 5 of item (1) (above); REQUEST -29 (a session
+whose pilot's vessel is gone is handed the rest of its island's log: BUILT AS AN OPTION OF THE ASSEMBLER, in its
+gate: the next commit says); REQUEST -30 (`shipFiguresOf` beside `shipsOf(u, accountId, figures)`); REQUEST -28
+(the host follows `docked` and `undocked`); -25 item (3) (a host that is gone while its directory lives: the
+rule is stated here before it is built); -27 (`stream-order.test.ts`: restated, in the same gate as -29); -26
+(fragment merging: `MergedFragment.rule` says which rule welded; the rules carry the eighteen fields of contact
+since 47ba10d8); group B; -20, -24; the lanes F12 did not fly.
+**NOT RUN BY F13 SO FAR:** the mission, the session's gate (`LocalSession` constructs `HostMessages` nowhere: the
+unit command holds tests/unit/session at every commit), the suites through at-head on the commits themselves
+(every gate was a snapshot of HEAD with the commit's files), the island gate's 3,000 and the restore lanes.
 
 ## 0.000000000000000 BUILDER F12 (GROUP C: THE DIRECTORY SEAM, STAGES 2 TO 4; REQUEST -23; 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
 
