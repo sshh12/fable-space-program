@@ -61,7 +61,7 @@ interface Group {
 interface Sampled {
   groups: Group[];
   /** At the end of the window: what the selection and the placements held. */
-  end: { warp: number; altitudeRadar: number; situation: string; vessels: number; bodies: Record<string, { deepestLevel: number; nodes: number }>; rocks: Record<string, number>; cover: Record<string, number>; ready: number; queued: number; lodScale: number; demandTiles: number; freeTileLayers: number; dropped: number };
+  end: { warp: number; altitudeRadar: number; situation: string; vessels: number; bodies: Record<string, { deepestLevel: number; nodes: number }>; rocks: Record<string, number>; cover: Record<string, number>; ready: number; queued: number; lodScale: number; demandTiles: number; freeTileLayers: number; dropped: number; stalled: number; stalledTotal: number; uploading: number; loading: number; evicted: number; cancelled: number };
   /** The app's own timer over the same frames: the main thread's frame and the terrain's hooks (p50 / p99 / max). */
   app: { frame: Stat; terrain: Stat };
 }
@@ -196,7 +196,7 @@ async function sample(page: Page, phase: Phase): Promise<Sampled> {
           kept: g.why[0]!,
           walkedWhy: Object.fromEntries(why.map((w, k) => [w, g.why[k]!] as const).filter(([, n], k) => k > 0 && n > 0)),
         })),
-        end: { warp: b.warpFactor, altitudeRadar: b.altitudeRadar, situation: b.situation, vessels: b.vessels, bodies: Object.fromEntries(Object.entries(t.bodies).map(([id, x]) => [id, { deepestLevel: x.deepestLevel, nodes: x.nodes }])), rocks: t.rocks, cover: t.cover, ready: t.stream['ready'] ?? 0, queued: t.stream['queued'] ?? 0, lodScale: t.stream['lodScale'] ?? 1, demandTiles: t.stream['demandTiles'] ?? 0, freeTileLayers: t.stream['freeTileLayers'] ?? 0, dropped: t.stream['droppedTotal'] ?? 0 },
+        end: { warp: b.warpFactor, altitudeRadar: b.altitudeRadar, situation: b.situation, vessels: b.vessels, bodies: Object.fromEntries(Object.entries(t.bodies).map(([id, x]) => [id, { deepestLevel: x.deepestLevel, nodes: x.nodes }])), rocks: t.rocks, cover: t.cover, ready: t.stream['ready'] ?? 0, queued: t.stream['queued'] ?? 0, lodScale: t.stream['lodScale'] ?? 1, demandTiles: t.stream['demandTiles'] ?? 0, freeTileLayers: t.stream['freeTileLayers'] ?? 0, dropped: t.stream['droppedTotal'] ?? 0, stalled: t.stream['stalled'] ?? 0, stalledTotal: t.stream['stalledTotal'] ?? 0, uploading: t.stream['uploading'] ?? 0, loading: t.stream['loading'] ?? 0, evicted: t.stream['evictedTotal'] ?? 0, cancelled: t.stream['cancelledTotal'] ?? 0 },
         app: {
           frame: { p50: cpuApp.frame.p50, p99: cpuApp.frame.p99, max: cpuApp.frame.max },
           terrain: { p50: cpuApp.features['terrain']?.p50 ?? 0, p99: cpuApp.features['terrain']?.p99 ?? 0, max: cpuApp.features['terrain']?.max ?? 0 },
@@ -219,7 +219,7 @@ function print(phase: Phase, s: Sampled): void {
     );
   }
   console.log(
-    `[flight] ${phase.name}: at the end warp ${s.end.warp}x, radar ${s.end.altitudeRadar.toFixed(0)} m, ${s.end.situation}, ${s.end.vessels} vessel(s); ${Object.entries(s.end.bodies).map(([id, b]) => `${id} level ${b.deepestLevel}, ${b.nodes} nodes`).join('; ')}; rocks ${s.end.rocks['instances']} in ${s.end.rocks['chunks']} chunks, cover ${s.end.cover['instances']}; ${s.end.ready} tiles ready, ${s.end.queued} queued, ${s.end.freeTileLayers} tile layers free, live demand ${s.end.demandTiles} tiles, factor on K ${s.end.lodScale.toFixed(3)}, ${s.end.dropped} given up; ` +
+    `[flight] ${phase.name}: at the end warp ${s.end.warp}x, radar ${s.end.altitudeRadar.toFixed(0)} m, ${s.end.situation}, ${s.end.vessels} vessel(s); ${Object.entries(s.end.bodies).map(([id, b]) => `${id} level ${b.deepestLevel}, ${b.nodes} nodes`).join('; ')}; rocks ${s.end.rocks['instances']} in ${s.end.rocks['chunks']} chunks, cover ${s.end.cover['instances']}; ${s.end.ready} tiles ready, ${s.end.queued} queued, ${s.end.freeTileLayers} tile layers free, live demand ${s.end.demandTiles} tiles, factor on K ${s.end.lodScale.toFixed(3)}, ${s.end.dropped} given up; arrived and waiting ${s.end.uploading} (${s.end.stalled} of them for a layer; ${s.end.stalledTotal} such waits so far), ${s.end.loading} baking, ${s.end.evicted} evicted and ${s.end.cancelled} cancelled so far; ` +
       `the app's timer: frame p50 ${ms(s.app.frame.p50)} / p99 ${ms(s.app.frame.p99)}, terrain's hooks p50 ${ms(s.app.terrain.p50)} / p99 ${ms(s.app.terrain.p99)} (its last 300 frames)`,
   );
 }
