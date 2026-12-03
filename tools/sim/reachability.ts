@@ -7,8 +7,10 @@
  * fleet-data.md, REACH ROUND 3): the deep-space ship (the Albatross: `analyzeVehicle`) against `deltaVToOrbit`
  * of every body, with the fewest depot flights that close, the losses planned or modelled per leg, a moon's
  * arrival costed by the model and by the transfer pilot's planner, and depots kept docked as drop tanks where
- * full tanks are not enough. This tool runs that rule ON THE LIVE LIBRARY (the Sun-rooted set of data/defs, not
- * the staged overlay) and states, beside each row, HOW IT IS PROVEN:
+ * full tanks are not enough. This tool runs that rule ON THE LIVE LIBRARY once that is the Sun-rooted set of
+ * data/defs; while the activation is not made (it was taken back at 8cf3a12e), on the library the activation
+ * would make live, data/staged laid over data/defs, and its first line says which. Beside each row it states
+ * HOW IT IS PROVEN:
  *
  *   flight        the transfer pilot has flown the body under real physics (tests/unit/solar-system/
  *                 transferFlight.test.ts: Mars, Venus, Phobos, Callisto, Mercury, Dione), or the row's whole
@@ -25,7 +27,7 @@
 import type { DefLibrary } from '@/core/contracts/defs';
 import { deltaVToOrbit, launchBodyOf } from '@/sim/nav/reach';
 import { ARRIVAL_CONFIRMED_BY_FLIGHT, FLOWN, reachTable, type ReachRow } from '../../tests/unit/fleet/reachTable';
-import { loadLibrary } from './realWorld';
+import { loadLibrary, loadLibraryOver } from './realWorld';
 
 /** The ship of the table (fleet-data's cruiser) and the vehicle that flies its depots. */
 export const REACH_VEHICLE = 'meridian-albatross';
@@ -110,9 +112,13 @@ export function reachabilityMarkdown(t: Reachability): string {
 }
 
 if (process.argv[1]?.split('\\').join('/').endsWith('tools/sim/reachability.ts')) {
-  const defs = await loadLibrary();
+  // The live library where it is the Sun-rooted one (its root is the star); until the activation, the library
+  // the activation would make live: data/staged laid over data/defs. The first line says which.
+  const live = await loadLibrary();
+  const activated = live.bodies[live.rootBodyId]!.emission !== null;
+  const defs = activated ? live : await loadLibraryOver();
   const t = reachability(defs);
-  console.log(`the live library: root ${t.root}, ${t.bodies} bodies, launch body ${t.launchBody}; ${t.rows.length} rows; ship ${REACH_VEHICLE}, depots by ${DEPOT_VEHICLE}`);
+  console.log(`${activated ? 'THE LIVE LIBRARY (data/defs)' : 'NOT ACTIVATED: the library the activation would make live (data/staged over data/defs)'}: root ${t.root}, ${t.bodies} bodies, launch body ${t.launchBody}; ${t.rows.length} rows; ship ${REACH_VEHICLE}, depots by ${DEPOT_VEHICLE}`);
   console.log('');
   console.log(reachabilityMarkdown(t));
   console.log('');

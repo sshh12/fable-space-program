@@ -1,20 +1,28 @@
 /**
- * THE REACHABILITY TABLE GATES THE FLEET ON THE LIVE LIBRARY (ARCHITECTURE 8.1, 9.1; package bodies-activation).
+ * THE REACHABILITY TABLE GATES THE FLEET ON THE SUN-ROOTED LIBRARY (ARCHITECTURE 8.1, 9.1; package
+ * bodies-activation).
  *
  * tools/sim/reachability.ts runs fleet-data's reach rule (the Albatross, depot flights, drop tanks, the losses
- * and the moon arrivals as corrected from flights) on data/defs as it ships. This suite FAILS when a body of the
- * live library has no profile with a positive margin: such a body is a blocker to report (OPEN_QUESTIONS Q17, a
+ * and the moon arrivals as corrected from flights) on the library of 32 bodies. This suite FAILS when a body of
+ * that library has no profile with a positive margin: such a body is a blocker to report (OPEN_QUESTIONS Q17, a
  * fleet fix), never a line to relax. It also holds the table to fleet-data's as it stands (docs/handoff/
  * fleet-data.md, REACH ROUND 3: the rows it states, to the metre per second), every profile to six depot
  * flights, and the bodies that are proven only by calculation to exactly the four that need a docked start,
  * marked as such.
+ *
+ * WHICH LIBRARY (2026-12-02, the lead's word): the activation of the 32 bodies was made at d56ca40f and TAKEN
+ * BACK at 8cf3a12e until the presentation is ready for a Sun-rooted library. Until it returns this suite gates
+ * THE LIBRARY THE STEP WOULD MAKE LIVE: data/defs with data/staged laid over it through the loader's overlay
+ * source (`loadLibraryOver()`), which is the activated library file for file (the activation copies exactly
+ * those files; tools/bodies/activate.mjs). IN THE ACTIVATION'S COMMIT it goes back to data/defs by itself
+ * (`loadLibrary()`): the one line marked below.
  *
  * About two minutes of one core (the window searches): run under the gate,
  *   node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/reachability
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
-import { loadLibrary } from '../../../tools/sim/realWorld';
+import { loadLibraryOver } from '../../../tools/sim/realWorld';
 import { MAX_DEPOT_FLIGHTS, REACH_VEHICLE, reachability, reachabilityMarkdown, TRANSFER_FLIGHTS, type Reachability, type ReachabilityRow } from '../../../tools/sim/reachability';
 
 /**
@@ -50,13 +58,14 @@ const row = (id: string): ReachabilityRow => {
 };
 
 beforeAll(async () => {
-  defs = await loadLibrary();
+  // THE ACTIVATION'S COMMIT: `loadLibrary()` (data/defs by itself) in place of the overlay.
+  defs = await loadLibraryOver();
   table = reachability(defs);
   if (process.env['SOLAR_SYSTEM_VERBOSE']) console.log(reachabilityMarkdown(table));
 }, 900_000);
 
-describe('the reachability table on the live library', () => {
-  it('is made on the Sun-rooted library of data/defs and has a row for every body but the launch body', () => {
+describe('the reachability table on the library the activation makes live', () => {
+  it('is made on the Sun-rooted library of 32 bodies and has a row for every body but the launch body', () => {
     expect(table.root).toBe('sun');
     expect(table.bodies).toBe(32);
     const wanted = Object.values(defs.bodies)

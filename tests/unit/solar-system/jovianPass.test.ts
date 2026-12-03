@@ -2,7 +2,8 @@
  * A 10,000,000x PASS THROUGH THE JOVIAN SYSTEM LOADS AND RELEASES BODIES WITHOUT GROWTH (package
  * bodies-activation, the height authority at 27 terrain bodies).
  *
- * One craft in a session on the live library, its terrain the game's (`createRealTerrain`: the Earth and the
+ * One craft in a session on the Sun-rooted library (fixtures.ts `loadStaged`: data/staged over data/defs until
+ * the activation, the same library live after it), its terrain the game's (`createRealTerrain`: the Earth and the
  * Moon resident, every other body lazy), advanced on rails in frames of 10,000,000 / 60 s (the top rails level
  * at 60 frames a second: 1.93 days a frame) by the runner's loop (await `terrainPending`, then advance or step).
  * Four passes a round, three rounds: Io, Europa, Ganymede, Callisto. Each pass starts ABOUT JUPITER, outside the
