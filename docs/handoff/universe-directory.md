@@ -131,12 +131,27 @@ unit suites in the `server` step; logs `out/scratch/universe-f10/<label>-*.log`)
   792; `tests/unit/server tests/unit/net tests/unit/client` 287 passed, 2 expected fails, 1 skipped, and 1 red
   that is the snapshot's own (`headSnapshot.test.ts` exports the commit with git).
 - GROUP A (2e3cded7, items 1 to 3): the unit suites 1,015 passed, 2 skipped; the mission 38 of 39 at
-  `d534fd6218d2189d` with 596,915 steps. THE SESSION'S GATE, THE SERVER'S AND CLIENT'S UNIT SUITES AND THE THREE
-  FUZZER LANES WERE RUNNING WHEN THIS WAS WRITTEN: `out/scratch/universe-f10/gA-summary.log`; a line below
-  states them if it was added when they ended.
-- ITEM 4 (00a2e559): before the commit `fate-run` 10, `lazy-terrain` 14, `port` 5 and the mutation guard green,
-  typecheck OK. ITS WHOLE GATE AND THE LANES (the island fuzzer seats pilots: the scheduler's assertion is
-  under it for the first time) ARE NOT RUN UNTIL A LINE BELOW SAYS SO.
+  `d534fd6218d2189d` with 596,915 steps; the session's gate 88 files, 792 of 792; the server's, the net's and
+  the client's unit suites 37 files green and two red: `headSnapshot.test.ts` (the snapshot's own) and
+  `tests/unit/client/observed.test.ts`, WHOSE `it.fails` MARKER OF REQUEST -19 NOW FAILS TO FAIL (the client's
+  to remove). THE FUZZER LANES WERE NOT RUN ON GROUP A ALONE: F10 stopped that run when the lanes began and
+  flew them ONCE, on item 4's commit, which holds items 1 to 4 (the next line); a count that differs there is
+  not attributed until the lane is flown again on 2e3cded7.
+- **ITEMS 1 TO 4 TOGETHER, THE WHOLE GATE WITH THE LANES** (a snapshot of bf3f78d2, which is item 4's code
+  00a2e559 and the hand-off; `i4-summary.log`): the unit suites and the mutation runner 1,018 passed, 2
+  skipped; the mission 38 of 39 at `d534fd6218d2189d` with 596,915 steps; the session's gate 88 files, 792 of
+  792; the server's, the net's and the client's unit suites 39 files green (293 passed, 1 expected fail, 1
+  skipped: the client's marker is gone) and `headSnapshot.test.ts` red, the snapshot's own. THE PLAIN ISLAND
+  GATE: 3,000 sequences, 0 failed, EVERY COUNT F9'S TO THE LAST DIGIT (120,000 operations, 565,061 s, 28,931
+  vessels, 391 U5 pairs, 10,146,636 admissions asked, 14,184 attaches asked, 17,930 reservations granted, 5,303
+  denied, 10,106 released, 4,073 committed): the scheduler's assertion did not fire and no seed moved. ITS
+  VITEST CASE IS RED ALL THE SAME, ON ITS OWN 30-MINUTE LIMIT: the lane wrote DONE after 1,933 s of a loaded
+  machine (F9's run took 33 minutes too); the limit is `fuzz-islands.test.ts:744` and wants raising, or the
+  lane flying in two halves (`FUZZ_ISLAND_FROM`). THE FIRST LANE: 10,000 sequences, 599,688 operations, 91,195
+  vessels, 4,531 grants; its restore lane and the pad crowd's 1,000 sequences each, 11,835 kills and restores,
+  239,000 lines each, all equal. THE RESTORE LANE ON REAL ISLANDS: 1,000 sequences, 6,002 kills and restores,
+  39,994 operations compared, 0 differ. (The lanes were flown once, on the four items together: nothing moved,
+  so nothing is to be attributed.)
 - F9'S RESTORE LANE ON REAL ISLANDS AT 2f541462 ENDED GREEN at 10:15Z: 1,000 sequences, 6,002 kills and
   restores, 39,994 operations compared, 0 differ (the three-body library's counts).
 
