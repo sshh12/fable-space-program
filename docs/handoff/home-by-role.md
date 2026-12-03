@@ -29,6 +29,17 @@ start in the home system.
 
 ## 0. STATE (the newest line is the truth)
 
+- **2026-12-02 23:25 local, BUILDER 2'S STOP: THE THREE DECISIONS ARE BUILT AND THE PROOF IS WHOLE (sections 8
+  and 9). THE PRESENTATION IS THE SAME ON BOTH LIBRARIES TO THE PIXEL: the image gate is 33 of 33 with the 29
+  exact checkpoints at 0 pixels ON THE LIVE TREE (d8ed48db) AND ON THE ACTIVATED PAGES (bddd1e4a = 58d9a4ac +
+  the activation).** Headless: the session's gate on the live tree 83 files, 756 of 756; the activation's whole
+  gate on a copy of 3b3b52fd 172 files, 1,649 passed, 2 failed, both the terrain guard's (the lead's). The
+  live tree's browser: the five specs 32 of 32, the labs 33 of 33 and 6 of 6. The activated layout's ocean:
+  medians 0.748 / 0.967 / 1.059 ms under 0.76 / 0.99 / 1.11, the box test 1.443 under 1.5. Everything is
+  committed; nothing is queued; no scratch layout with links is left (`act2` is removed). MAY THE ACTIVATION
+  RETURN: YES for the presentation, on a HEAD that holds 16eaf735, once bodies-activation's own gate is green
+  (the terrain guard's recording) and on the lead's word.
+
 - **2026-12-02 21:30 local, BUILDER 2: THE THREE DECISIONS ARE BUILT AND COMMITTED, each with its unit test
   on both libraries: decision 2, the frame's bodies (0ea4e4e2); decision 3, the map's body-orbit lines
   (05af17c0); decision 5, the sky probe's albedo maps (16eaf735). Section 8 has each.** Headless on the
@@ -492,3 +503,27 @@ after the other; on the activated layout through bodies-activation's object and 
 | Batch | Pages | Result |
 |---|---|---|
 | THE OCEAN (`batch.mjs act-ocean`, 8.3 min): tests/browser/ocean/integrated.spec.ts (functional) and ocean.perf.spec.ts (perf) | object 3c945f68 = a30ea20b + the activation (the header: the Sun-rooted library of 32 bodies, 68 paths under data/defs) | **THE OCEAN LAB STARTS AND DRAWS; 1 OF 1 AND 2 OF 2 PASSED.** THE NEAR PASS'S MEDIANS AGAINST THE WAIVER'S CEILINGS: splashdown 0.748 ms (0.76; p99 1.223), coast at 60 m 0.967 ms (0.99; p99 1.311), the ocean at the coast 1.059 ms (1.11; p99 1.443): all three under. LEO: the ocean 0.000 ms against its 0.1. THE FAR VIEW'S BOX TEST: the largest step between neighbouring columns 1.443 x against the bound 1.5 (the water in front of the capsule 0.61 x of the water beside it). The GPU slot was this batch's alone; what ran on the CPU slots beside it was not recorded (PACKAGE_RULES 16: provisional). LOOKED AT: ocean/perf-coast-1440p.png (the lab's coast: sand, surf, the shallows, the deep sea to the horizon under a clear sky), ocean/integrated-capsule-from-afar.png (the capsule under two chutes over the overcast sea, no box round it) |
+| THE IMAGE GATE ON THE ACTIVATED PAGES, compare only (`batch.mjs act-images`, 15.0 min; the lead's gates took the control commit: nothing REFUSED) | object bddd1e4a = 58d9a4ac + the activation | **33 OF 33 ON THE FIRST LOAD. THE 29 EXACT CHECKPOINTS AT 0 PIXELS, each: NOT ONE PIXEL MOVES BETWEEN THE TWO LIBRARIES.** The four with a tolerance, inside it: `lunar-touchdown` mean 0.0010, 99.9th percentile 1, max 6, 0.180 % of pixels (the live tree's load: 0.0013, 1, 10, 0.222 %: its known load-to-load spread, request lead-8); `sweep-lunar-orbit` max 0; `sweep-app-pad` mean 0.0001, max 18, 0.001 % (as on the live tree); `sweep-map-translunar` max 0, 0.000 % (the map of a home-system view with 32 bodies: the Moon's orbit line and no planet's). ENVIRONMENT CHANGED for the same seven recordings of Chrome 157 and no other. Nothing was recorded |
+
+### What this proof does not hold (said plainly)
+
+- ON THE ACTIVATED LAYOUT only the ocean's two specs and the image gate were flown (the brief's list). The five
+  specs of (b) and the labs' specs were NOT flown there; `tests/browser/integration --project=functional` and
+  the budget table on the activated pages are lines of bodies-activation's own list (its hand-off, section 9).
+- OF THE PICTURES the specs saved (some sixty) SEVEN WERE LOOKED AT, each named in the tables above; the image
+  gate's 33 are compared by the gate, to the pixel.
+- The map with planets' lines (a view zoomed out of the Earth's sphere on 32 bodies) and a frame outside the
+  home system (Mars, a giant) were NOT looked at in a browser: no scene of today goes there; the unit tests
+  hold the rules.
+- `npm run test:mission` was not run by this builder (nothing of src/sim or src/session was changed); the
+  activation's gate flew the golden flight on its copy (`d534fd6218d2189d`, 596,915 steps).
+- The ocean's medians were taken with the GPU slot held alone and the CPU slots not recorded.
+
+### LEFT, EXACTLY (after builder 2)
+
+1. Nothing of the lead's five decisions and nothing of the proof's list (a) to (c).
+2. Request home-by-role-2, items 2 to 5 (planet-render: a frame about the star holds no moon; the choice
+   beyond four bodies has no memory; sky-lighting: 16 far images in the snapshot's order; a far image outside
+   the frame has no albedo grid): lead notes for those packages, none blocks the activation.
+3. For bodies-activation: its list of expected failures loses this package's three; the terrain guard's two
+   (the lead's recorder, `--record-guard`) are what stands between its gate and green.
