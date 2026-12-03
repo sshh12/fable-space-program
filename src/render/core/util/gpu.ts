@@ -128,17 +128,50 @@ export class MipGenerator {
     });
   }
 
+  private descriptor(format: GPUTextureFormat): GPURenderPipelineDescriptor {
+    return {
+      label: `mipgen.${format}`,
+      layout: 'auto',
+      vertex: { module: this.module, entryPoint: 'vs' },
+      fragment: { module: this.module, entryPoint: 'fs', targets: [{ format }] },
+    };
+  }
+
+  /** The creations ahead that are under way, by format. */
+  private readonly ahead = new Map<GPUTextureFormat, Promise<void>>();
+
+  /**
+   * Create a format's pipeline AHEAD, asynchronously (the browser compiles it off the main thread): a
+   * `generate` for that format after the promise has resolved creates nothing. Without the call, and while it
+   * is under way, `generate` creates the pipeline on the spot at its first texture of a format, as it always
+   * did (the display stands for the compile). Asking twice costs nothing. The promise resolves also when the
+   * creation failed: `generate` then creates on the spot and the device reports the error as before.
+   */
+  prepare(format: GPUTextureFormat): Promise<void> {
+    if (this.pipelines.has(format)) return Promise.resolve();
+    let run = this.ahead.get(format);
+    if (!run) {
+      run = this.device.createRenderPipelineAsync(this.descriptor(format)).then(
+        (pipeline) => {
+          this.ahead.delete(format);
+          // (A `generate` that came first has made its own: that one is kept, its groups are from its layout.)
+          if (!this.pipelines.has(format)) this.pipelines.set(format, pipeline);
+        },
+        () => {
+          this.ahead.delete(format);
+        },
+      );
+      this.ahead.set(format, run);
+    }
+    return run;
+  }
+
   /** Fill mip levels 1.. of `texture` (which must have RENDER_ATTACHMENT | TEXTURE_BINDING usage). */
   generate(texture: GPUTexture): void {
     if (texture.mipLevelCount <= 1) return;
     let pipeline = this.pipelines.get(texture.format);
     if (!pipeline) {
-      pipeline = this.device.createRenderPipeline({
-        label: `mipgen.${texture.format}`,
-        layout: 'auto',
-        vertex: { module: this.module, entryPoint: 'vs' },
-        fragment: { module: this.module, entryPoint: 'fs', targets: [{ format: texture.format }] },
-      });
+      pipeline = this.device.createRenderPipeline(this.descriptor(texture.format));
       this.pipelines.set(texture.format, pipeline);
     }
     const encoder = this.device.createCommandEncoder({ label: 'mipgen' });
