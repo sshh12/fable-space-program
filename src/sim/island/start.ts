@@ -1,7 +1,8 @@
 /**
  * The start state of a scenario: the scenario's vehicle assembled and placed (on a pad, on an orbit, at a
  * state, or set down on a surface). Spawn poses on pads take this over in `src/universe` (MIGRATION_V2
- * section 5); the placing itself is v1's, unchanged.
+ * section 5); the placing itself is v1's, unchanged. (It stood in src/sim/world until session-switch: it reads
+ * the island's environment and terrain policy, and a session of src/session places its craft with it.)
  */
 import { NEUTRAL_CONTROLS } from '@/core/contracts/controls';
 import { PHYSICS_DT, type DefLibrary, type ScenarioDef } from '@/core/contracts/defs';
@@ -13,9 +14,9 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 import { utOfTick } from '../clock';
 import { dirFromLatLon } from '../frames/bodyFrames';
 import { resolvePadElevation } from '../frames/padState';
-import { finalHeight, IslandEnv, stableHeight } from '../island/environment';
-import { IMPACT_PREDICTION_LAMBDA, type BodyFrames } from '../island/frames';
-import { refusalText, VESSEL_DISC_RADIUS, type TerrainPolicy } from '../island/terrainPolicy';
+import { finalHeight, IslandEnv, stableHeight } from './environment';
+import { IMPACT_PREDICTION_LAMBDA, type BodyFrames } from './frames';
+import { refusalText, VESSEL_DISC_RADIUS, type TerrainPolicy } from './terrainPolicy';
 import { assembleVessel, holdOnGround, rideBody, stepVessel, structureOf, type CraftIdSource, type Vessel } from '../vessel';
 import { applyPose, applyStartResources, landedPose, orbitPose, padPose, statePose } from './scenarioStart';
 

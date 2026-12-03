@@ -47,7 +47,7 @@ import { PILOT_ACCOUNT, type WorldStats } from '@/sim/world/api';
 import { makeCommands } from '@/sim/world/commands';
 import { Debris, type DebrisFate } from '@/sim/world/debris';
 import { FramePacer, type PacedClock } from '@/sim/world/pacing';
-import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, settleRequests, warmStartSurface } from '@/sim/world/start';
+import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, settleRequests, warmStartSurface } from '@/sim/island/start';
 import { sessionStateHash } from '@/sim/world/stateHash';
 import { WarpLadder } from '@/sim/world/warpLadder';
 import { UniverseHost, type HostFate, type HostedIsland } from '@/universe/host';

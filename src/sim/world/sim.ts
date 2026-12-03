@@ -28,7 +28,7 @@ import { makeCommands, makeDebug } from './commands';
 import { Debris } from './debris';
 import { MissionWatch } from './mission';
 import { FramePacer, type PacedClock } from './pacing';
-import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, settleRequests, warmStartSurface } from './start';
+import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, settleRequests, warmStartSurface } from '../island/start';
 import { sessionStateHash } from './stateHash';
 import { WarpLadder } from './warpLadder';
 

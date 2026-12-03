@@ -20,7 +20,7 @@ import { assembleFrame, decodeDocument, decodeFrame, encodeDocument } from '@/ne
 import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
 import { dequantizePose, makePose, quantizePose } from '@/net/codec/quant';
 import { seededCraftIds } from '@/sim/vessel';
-import { placeStart, settleLanded } from '@/sim/world/start';
+import { placeStart, settleLanded } from '@/sim/island/start';
 import { budgetOptionsOf } from '@/net/session/server';
 import { CensusBook, censusEntryOf, nameInfoOf, padsMessageOf, presenceOf, rosterOf, rulesOf, shipsOf, type KeyFrame, type SessionKey } from '@/universe/messages';
 import { TestGateway } from '../unit/net/helpers/gateway';

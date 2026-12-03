@@ -118,8 +118,8 @@ describe('no height of an unloaded body under src/sim', () => {
     // The gates: the island moves only with the ground it needs.
     expect(island.match(/if \(!this\.groundGate\(\)\) \{/g)).toHaveLength(2);
     // The stable surface is named in these modules and no other (each behind `ground`, `grounded` or a held body).
-    expect(having(/\bstableHeight\(/)).toEqual(['island/environment.ts', 'island/frames.ts', 'island/island.ts', 'world/start.ts']);
-    expect(text('world/start.ts')).toMatch(/base\.home && terrain\.bodyLoaded\(id\) \? stableHeight\(terrain, id, dir, IMPACT_PREDICTION_LAMBDA\) : base\.top/);
+    expect(having(/\bstableHeight\(/)).toEqual(['island/environment.ts', 'island/frames.ts', 'island/island.ts', 'island/start.ts']);
+    expect(text('island/start.ts')).toMatch(/base\.home && terrain\.bodyLoaded\(id\) \? stableHeight\(terrain, id, dir, IMPACT_PREDICTION_LAMBDA\) : base\.top/);
     // The ceiling of the ground queries is the body's.
     expect(having(/groundCeiling/).filter((f) => f.startsWith('dynamics/') || f.startsWith('vessel/'))).toEqual(['dynamics/contact.ts', 'dynamics/reduced.ts', 'vessel/facade.ts']);
     expect(text('vessel/facade.ts')).not.toMatch(/boundingRadius < 25000/);
