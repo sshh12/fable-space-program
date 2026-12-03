@@ -116,9 +116,13 @@ export function contactSettings(): { compact: boolean; withhold: boolean } {
 }
 
 /**
- * `NET_FOLLOW_OUT=1` / `NET_FOLLOW_OUT=0` in the environment of a run: the stream follows a session out of the
- * island that ended its pilot's vessel, or does not (`ServerOptions.followOut`). Unset, and in a page: undefined,
- * THE UNIVERSE'S OWN DEFAULT (`MessagesOptions.followOut`), which is what the servers fly.
+ * THE STREAM THE SUITES FLY ON FOR A SESSION WHOSE PILOT'S VESSEL IS GONE IS THE PRODUCT'S: the universe's own
+ * default of `MessagesOptions.followOut`, which is ON since the universe's a7ba3fed (the session is handed the
+ * operation that ended its pilot's craft and what the island reports up to the control tick that follows; the
+ * shard has the rule from that commit). The harness states the option only when a run or a test does:
+ * `NET_FOLLOW_OUT=1` / `NET_FOLLOW_OUT=0` in the environment of a run, or `ServerOptions.followOut` (the two
+ * arms of tests/unit/client/ownGone.test.ts). Unset, and in a page: undefined, the universe's default.
+ * (Until builder 8's 8269c406 the harness stated `false` itself, as every server had it then.)
  */
 export function followOutSetting(): boolean | undefined {
   const stated = typeof process !== 'undefined' && process.env ? process.env['NET_FOLLOW_OUT'] : undefined;
