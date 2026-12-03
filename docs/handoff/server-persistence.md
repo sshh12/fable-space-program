@@ -74,15 +74,60 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
 
 ## 0. For netcode-client (read this section; it changes when the wire does)
 
-- **THE WIRE IS PROTOCOL 6, UNCHANGED.** No message, no field, no transcript was touched by builder 1, 2 or 3.
-  PROTOCOL 7 IS NOT ANNOUNCED YET AND NOT BEGUN. It is ONE step and three requests wait on it:
-  `server-persistence-1` (`resync`, accepted as written), `server-persistence-2` (F8, for universe-directory-13:
-  NO member changes; a delta whose one vessel carries the `controls` group alone is a CONTROL FRAME whose tick
-  may lie ahead of the island, offered by `ServerSession.queue` with no supersede key, in order, never shed, and
-  not obsoleted by a key) and `server-persistence-3` (netcode-client: the gateway SAYS which input samples it
-  dropped for their stamp; today it only counts them). Its exact shapes will stand HERE before the commit lands.
-  Until then the work-round (close with 4001 and resume) is what the gateway serves, and a control frame that
-  waits in a session's queue IS STILL REPLACED by the island's next delta.
+- **PROTOCOL 7, ANNOUNCED BY BUILDER 4 (2026-12-03) BEFORE ITS COMMIT; ONE STEP; the line "PROTOCOL 7 IS IN"
+  below names the commit once it has landed. Until then the gateway serves protocol 6.** A client of protocol
+  6 is refused `protocol` by a gateway of 7 and the other way round: the client's builder takes the step with
+  the commit. THE SHAPES (src/core/contracts/net.ts, the wire section; codes in src/net/codec/messages.ts):
+  1. **`resync`, client -> server, code 19, reliable** (request server-persistence-1, as asked):
+     `{ type: 'resync'; island: number; epoch: number; tick: number; reason: 'ring' | 'checksum' | 'bound' |
+     'operation' }` (`ResyncMessage`). `island` and `epoch` are those of the `islandEnter` the replica was made
+     from, `tick` where the replica stands. The gateway counts it IN THE SEAT WINDOW
+     (`limits.seatRequestsPerSecond`, 2 a second by default: no new rule field; one dropped by the rate is said
+     by `rateLimited { what: 'seat' }` with no id) and forwards it; the shard drops one whose island or epoch
+     is not the session's any more (the `islandEnter` of the new one is on its way) and otherwise calls
+     `HostMessages.resync`: THE ANSWER IS THE `islandEnter` IN THE SESSION'S NEXT FRAME (a control tick). No
+     other answer. WHAT THE CLIENT CHANGES: `NetSession.askResync` sends this instead of closing with 4001.
+  2. **`inputDropped`, server -> client, code 66, reliable, the island's class, SENT AT ONCE** (request
+     server-persistence-3, its first half; a message of its own, so that no `inputAck` changes by a byte):
+     `{ type: 'inputDropped'; clockTick: number | null; ranges: { from: number; to: number; reason: 'future' |
+     'past' | 'rate' | 'noClock' | 'refused' }[] }` (`InputDroppedMessage`). `ranges` are inclusive, in the
+     client's own sample numbers, ascending; `clockTick` is the tick of the pilot's clock at the gateway when
+     it looked (null: the session had no pilot clock). `future`: stamped beyond clock(up) + the round-trip
+     allowance; `past`: before the input buffer's span; `rate`: over `inputsPerSecond` (the `rateLimited`
+     message of the window still follows, as today); `noClock`; `refused`: the gateway placed it and THE
+     UNIVERSE DID NOT TAKE IT (the directory or the island's holder refused it: this was silent too). A SAMPLE
+     NAMED HERE STEERS NOTHING, WILL NEVER BE APPLIED OR ACKNOWLEDGED, AND ITS NUMBER IS SPENT (the same number
+     sent again is a repeat). It leaves in the same flush as the frame that carried the sample (the gateway's
+     drops) or with the shard's next batch (`refused`). WHAT THE CLIENT CHANGES: on it, take the samples out
+     of the replica (`PredictingReplica.refuse`) and state the levers again under new numbers; from `clockTick`
+     and the stamp it sent it knows by how many ticks its lead was beyond the window. The `it.fails` of
+     `tests/unit/client/lostLever.test.ts` (its third test) goes with that.
+  3. **A CONTROL FRAME IS A RELIABLE RECORD IN THE ORDER OF THE OPERATIONS** (request server-persistence-2; NO
+     MEMBER): an `islandDelta` whose ONE vessel carries the `controls` group alone (`isControlFrame(m)`,
+     exported by src/net) has NO supersede key, is never shed, is not obsoleted by a key, is not cut into a
+     near and a far part, and leaves in the lane of the island's operations, in the order offered among them
+     (it does not draw the structure reserve of the burst). Its `tick` is the tick the input is applied at and
+     may lie ahead of the island (the words of `IslandDeltaMessage` and `DeltaVessel.pose` say so now).
+     WHAT THE CLIENT CHANGES: nothing in the decoding; it may rely on every control frame arriving, once, in
+     order with the operations.
+  4. **A KEY OR A DELTA NEVER CROSSES AN OPERATION OF ITS ISLAND ON THE WAY** (the second half of
+     server-persistence-3, ANSWERED WITHOUT A MEMBER: `ops` on the key and the delta is NOT in protocol 7; the
+     two frames have no header to carry an optional member, their producer is the universe, and what the
+     client's rule rests on is the gateway's to guarantee). When an operation that is no outcome is offered, the
+     deltas of its island that still wait are dropped (the next is a control tick away) and a key of its island
+     that still waits is sent before it; a frame offered after an operation never leaves before it, in the
+     budget and in the socket's send queue alike. So "what arrived before an operation was made before it"
+     HOLDS BY CONSTRUCTION, and the client's rule (the stream's order) needs no change.
+  5. **`TimeOffer` 'rejoin' gains `toClockId: string`, `ShipRecord` gains `liftoffTick: number | null`**
+     (request lead-14, items 3 and 4, the lead's word). ON THE WIRE BOTH ARE ALWAYS THERE from protocol 7 (the
+     id after `toTick`; a nullable tick after `presence`). IN THE TYPE BOTH ARE OPTIONAL (`?`) UNTIL THEIR
+     PRODUCERS STATE THEM (request universe-directory-16 to the universe's builder; the other producers of a
+     `ShipRecord` are named there): a producer that leaves one out is read back as `toClockId: ''` and
+     `liftoffTick: null`. A client treats `''` and `null` as "not said" (as today) and reads the values when
+     they come: MET of a craft attached to in flight from `liftoffTick`, the one-key rejoin as
+     `jumpToClock { clockId: toClockId }`. The commit that takes the `?` away changes no byte.
+  6. THE DOWNSTREAM BUDGET IS THE ACCOUNT'S (no wire change): a reconnect or a take-over continues the bucket,
+     its burst allowance and its structure reserve where the account's last session left them.
 - **NEW SINCE BUILDER 3 (no wire change): A SPAWN OR AN ATTACH MAY BE ANSWERED LATER.** The ground under a site's
   pads is held from the first request that names the site: that request's `seatResult` waits for it (measured
   on the host: 92 to 139 ms of loading; 561 ms from the request to the island in the client's hands against
