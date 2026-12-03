@@ -136,7 +136,18 @@ test('the terrain start: its steps, its long tasks, and every module and pipelin
   expect(first.tasks.every((t) => t.start >= 0), 'the browser reports long tasks').toBe(true);
   const tasks = first.tasks.filter((t) => t.start + t.duration > from && t.start < to);
   console.log(`[start] pages of commit ${commit}: THE TERRAIN'S START took ${whole!.duration.toFixed(0)} ms (from ${from.toFixed(0)} ms of the page). Its steps: ${steps.map((s) => `${s.name.replace('terrain.init.', '')} ${s.duration.toFixed(0)}`).join(', ')} ms`);
-  console.log(`[start] LONG TASKS (50 ms or more) inside the start: ${tasks.length === 0 ? 'NONE' : tasks.map((t) => `${t.duration.toFixed(0)} ms at ${t.start.toFixed(0)} (it begins in the step ${stepAt(t.start)}, ends in ${stepAt(t.start + t.duration)})`).join('; ')}`);
+  // (A long task is booked where it BEGAN: one that runs on past the end of the start holds what came after it
+  // too - in the app, the next features' synchronous starts. The share of it inside the start is printed.)
+  const inside = (t: Task): number => Math.min(t.start + t.duration, to) - Math.max(t.start, from);
+  const stepsOf = (t: Task): string =>
+    steps
+      .map((s) => ({ name: s.name.replace('terrain.init.', ''), ms: Math.min(t.start + t.duration, s.start + s.duration) - Math.max(t.start, s.start) }))
+      .filter((s) => s.ms >= 1)
+      .map((s) => `${s.name} ${s.ms.toFixed(0)}`)
+      .join(' + ');
+  console.log(
+    `[start] LONG TASKS (50 ms or more) inside the start: ${tasks.length === 0 ? 'NONE' : tasks.map((t) => `${t.duration.toFixed(0)} ms at ${t.start.toFixed(0)}, ${inside(t).toFixed(0)} ms of it inside the start (by step, ms: ${stepsOf(t)}; it begins in ${stepAt(t.start)}, ends in ${stepAt(t.start + t.duration)})`).join('; ')}`,
+  );
   const before = first.made.filter(isTerrain);
   const inStart = before.filter((m) => m.at >= from && m.at <= to);
   const count = (list: Made[], kind: (k: string) => boolean): number => list.filter((m) => kind(m.kind)).length;
