@@ -38,7 +38,7 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   SESSION IS BUILT** (14.3: `rehearse` of src/session; 8a506c09 the first form, 4a4a87fb THE FORM FOR A PAGE:
   the scratch craft launched by the session's sliced launch, no slice of a third of a second; request
   app-integration-34 for the app's call; the whole mission after it the same to the hash, its ignition's
-  frame 2 ms where it was 11 to 12). THE COMMIT AFTER d3dced20: A SLICE NEVER WAITS (it answers "not yet" where
+  frame 2 ms where it was 11 to 12). **1bff71ef (LAST):** A SLICE NEVER WAITS (it answers "not yet" where
   the scratch session or its ground is not in); THE REHEARSAL'S SLICES BESIDE THE REAL SPAWN'S OWN (14.3): the
   real spawn's seat is 11.3 ms, its bound by place 9.6, the frame after its seat 8.0 TODAY, and after a
   rehearsal it is 4 slices, 2.4 ms in all - BUT THE REHEARSAL'S OWN FOUR LARGE SLICES (making 10.6 ms, the bound
@@ -2197,7 +2197,7 @@ said when they are not). The server's "a version-1 checkpoint restored through a
   NOTHING; `outcomeLost`: ONE outcome at the next control tick, whole, the replica at the server's hash);
   `tests/unit/sim-island/outcomes.test.ts` (the last member of each of 40 seeded entries: nothing due after
   `replicaLost`, told whole after `outcomeLost`, one hash); A MEMBER HELD ON THE BODY (`grindingPair.test.ts`,
-  the commit after d3dced20: a craft on its pad, held by its clamps - the island of a session of the launch
+  commit 1bff71ef: a craft on its pad, held by its clamps - the island of a session of the launch
   scenario taken as its bytes: nothing due after `replicaLost`; after `outcomeLost` ONE outcome at the next
   control tick, whole, the craft still on its clamps, the replica at the server's hash); THE SEEDED WRECKS'
   FUZZ (`pile.test.ts`, 24 wrecks of 64
@@ -2285,7 +2285,7 @@ said when they are not). The server's "a version-1 checkpoint restored through a
   craft>, { terrain, launchSliceVertices, vehicleFacts, launch: <the flight's own spawn request> })`. The first
   form (8a506c09: the scenario's own craft, launched in one slice) had ONE SLICE OF 334 ms; with `launch` the
   scratch craft goes through the session's sliced launch and NO SLICE OF THE REHEARSAL IS LARGER THAN A SLICE OF
-  A LAUNCH. **A SLICE NEVER WAITS** (the commit after d3dced20; the lead's condition (c)): nothing is awaited inside
+  A LAUNCH. **A SLICE NEVER WAITS** (commit 1bff71ef; the lead's condition (c)): nothing is awaited inside
   one. Where the scratch session is not ready yet or the ground it needs is being read, the slice does nothing,
   answers false ("not yet": `r.waits` counts them apart from `r.slices`) and the caller's frame goes on. The 41.1
   ms "slice" of 4a4a87fb's measurement WAS SUCH A WAIT AND NO WORK: it is 40 slices that answer "not yet" now
