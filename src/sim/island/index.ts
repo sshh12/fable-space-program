@@ -14,6 +14,7 @@ export { computeRailsEvent, railsEventOf, resolveTerrainEvent, railsStateAt, orb
 export { TerrainPolicy, refusalText, type TerrainRefusal, type TerrainHoldState } from './terrainPolicy';
 export { checksumOfVessel, checksumsAgree, craftListHash, IslandOpError, opOfWire, sameOperation } from './ops';
 export { ISLAND_CODEC_VERSION } from './codec';
+export { IslandStateError, sameIslandShape } from './state';
 export { ArmedAuditError } from './armed';
 export { controlsOfWire, inputOfCommandEvent, inputsOfControlState, wireControlsOf } from './wire';
 export { pairReach, reachTime, underThresholdWatch, ROTATION_WARP_LIMIT, SAS_TRACK_ERROR, type Seat } from './island';

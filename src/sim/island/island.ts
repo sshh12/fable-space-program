@@ -75,6 +75,8 @@ import {
   type IslandInput,
   type IslandMember,
   type IslandOp,
+  type IslandShape,
+  type IslandState,
   type MemberMode,
   type MemberTier,
   type PairHook,
@@ -93,6 +95,7 @@ import { encodeIsland, encodeMember, encodeStateOutcome, islandHash, memberVesse
 import { afterUndocked, dockingHead, dockingMemberGone, dockingRenamed, dockingStructureChanged, dockingTail, softSpecOf, strainOf, undockPort } from './docking';
 import { applyIslandOp, checksumOfVessel, decodeBlob, IslandOpError, opFromRecord, sameOperation } from './ops';
 import { computeRailsEvent, crossSoi, orbitOf, railsEventOf, railsStateAt, resolveTerrainEvent, shifted, type RailsEvent } from './rails';
+import { IslandStateError, restoreIslandState, SavedState, saveIslandState } from './state';
 import { IMPACT_DISC_RADIUS, IMPACT_REFRESH_DISTANCE, TerrainPolicy, VESSEL_DISC_RADIUS, VESSEL_REFRESH_DISTANCE, type TerrainRefusal } from './terrainPolicy';
 
 /** Inertial body rate above which a vessel keeps turning through a rails advance instead of being frozen, rad/s. */
@@ -3491,6 +3494,75 @@ export class IslandImpl implements Island {
   hash(): string {
     for (const rec of this.armedTier.armed) this.fresh(rec);
     return islandHash(encodeIsland(this, false));
+  }
+
+  // --------------------------------------------------------------------------------------- state copy
+
+  /** The shape of the island at its last `saveState` (./state.ts: kept while it still is the island's). Not state. */
+  stateShape: IslandShape | null = null;
+  /** What `stateShape` was last held against, two per slot: the member's vessel object and its structure cache. Not state. */
+  readonly stateSeen: unknown[] = [];
+  /** How many numbers the last `saveState` wrote: the size a new state begins with. Not state. */
+  stateSize = 0;
+  private readonly stateKept: boolean[] = [];
+
+  saveState(into?: IslandState): IslandState {
+    if (this.midStep) throw new IslandStateError('midStep', `island ${this.id}: a state is saved between two steps, not inside one`);
+    if (into !== undefined && !(into instanceof SavedState)) throw new IslandStateError('foreign', `island ${this.id}: the state to write into is not one of saveState`);
+    // (As `encode`: an Armed member's vessel is evaluated at the tick, as by any read.)
+    for (const rec of this.armedTier.armed) this.fresh(rec);
+    return saveIslandState(this, into);
+  }
+
+  /**
+   * WHAT A RESTORE LEAVES IS WHAT A DECODE LEAVES (./state.ts): the state's numbers in the island's own objects, and
+   * of everything the island keeps besides its state exactly what an island made by `decodeIsland` has: no
+   * report under way and none brought forward, no outcome due, no twin, no memory of its own operations, the
+   * lists that follow the members' modes and the Armed tier's schedule made again, no previous pose. The
+   * host's settings, the counters, the terrain's requests and holds, the environments stay.
+   */
+  restoreState(state: IslandState): void {
+    if (this.midStep) throw new IslandStateError('midStep', `island ${this.id}: a state is put back between two steps, not inside one`);
+    if (!(state instanceof SavedState)) throw new IslandStateError('foreign', `island ${this.id}: the state is not one of saveState`);
+    const kept = this.stateKept;
+    restoreIslandState(this, state, kept);
+    for (let slot = 0; slot < this.recs.length; slot++) {
+      const rec = this.recs[slot]!;
+      const v = rec.vessel;
+      // Command authority goes with the parts and the crew, and both replace the structure cache when they change.
+      if (!kept[slot]) rec.controllable = isControllable(v);
+      rec.previous = null;
+      v3.copyTo(rec.prevR, v.r);
+      v3.copyTo(rec.prevV, v.v);
+      rec.prevQ.x = v.q.x;
+      rec.prevQ.y = v.q.y;
+      rec.prevQ.z = v.q.z;
+      rec.prevQ.w = v.q.w;
+      v3.copyTo(rec.prevW, v.w);
+      rec.stateTick = -1;
+      rec.sunTick = -1;
+      rec.gateUt = null;
+      rec.groundPath = false;
+      this.sunToEnv(rec);
+    }
+    this.relist();
+    this.refCacheUt = NaN;
+    this.report = emptyReport();
+    this.carried = emptyReport();
+    this.outcomes.clear();
+    this.late.clear();
+    this.nascentBefore = null;
+    this.contactGroups.length = 0;
+    this.shadows.clear();
+    this.bornSince.length = 0;
+    this.blasts.length = 0;
+    this.opSource.clear();
+    this.pushedBy.clear();
+    this.own.length = 0;
+    this.anchorLeft = false;
+    this.pendingHandOver = null;
+    // (The pass knows a tick by its number: what it holds of the tick it last saw is of another state.)
+    this.pass.forget();
   }
 }
 

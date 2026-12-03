@@ -116,6 +116,12 @@ export interface PairPass {
   softClamped(a: string, b: string): boolean;
   /** The impacts the pass recorded between two vessels (by the ids they have) in the tick under way; the record is handed over once. */
   take(a: string, b: string): PairImpacts | null;
+  /**
+   * Drop what the pass holds of the tick under way (the impacts, the pairs spent, the pieces found to touch, the
+   * soft captures). The pass keeps nothing between ticks, but it knows a tick by its NUMBER: an island that is
+   * put back to a tick it has stepped from before (`Island.restoreState`) is another state at the same number.
+   */
+  forget(): void;
   /** Counters since the pass was made (not state). */
   readonly counters: { sweeps: number; advances: number; contactTicks: number; solves: number; contacts: number; impacts: number };
 }
@@ -925,5 +931,13 @@ export function makePairPass(rules: UniverseRules): PairPass {
   };
   const softClamped = (a: string, b: string): boolean => softs.get(`${a}\n${b}`)?.clamped === true;
 
-  return { regime, solve, take, soft, softClamped, counters };
+  const forget = (): void => {
+    logTick = NaN;
+    log.clear();
+    spent.clear();
+    seeds.clear();
+    softs.clear();
+  };
+
+  return { regime, solve, take, soft, softClamped, forget, counters };
 }

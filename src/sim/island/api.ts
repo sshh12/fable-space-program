@@ -38,7 +38,7 @@ import type { Vec3 } from '@/core/math/vec3';
 import type { BodySystem } from '../bodies/bodySystem';
 import type { SubstepRun } from '../dynamics/integrator';
 import type { Orbit } from '../orbit/kepler';
-import type { DefResolver, Vessel, VesselIntegrationCause } from '../vessel';
+import type { DefResolver, Vessel, VesselIntegrationCause, VesselShape } from '../vessel';
 import type { GroundOptions } from './frames';
 import type { RailsEvent } from './rails';
 import type { TerrainPolicy, TerrainRefusal } from './terrainPolicy';
@@ -501,6 +501,24 @@ export interface PairHook {
   solve(a: IslandMember, b: IslandMember, runA: SubstepRun | null, runB: SubstepRun | null, tick: number, subStep: number): void;
 }
 
+// ---------------------------------------------------------------------------------------- state copy
+
+/** What a state copy is valid for: the frame body, and the ids and part set of every member in slot order (compare with `sameIslandShape`). */
+export interface IslandShape {
+  readonly bodyId: string;
+  readonly vessels: readonly VesselShape[];
+}
+
+/** A copy of an island's dynamic state (`Island.saveState`). Opaque but for what it is of. */
+export interface IslandState {
+  /** The tick the state is of. */
+  readonly tick: number;
+  /** The shape the state is valid for. */
+  readonly shape: IslandShape;
+  /** How many numbers the state holds (8 bytes each). */
+  readonly numbers: number;
+}
+
 // ---------------------------------------------------------------------------------------------- island
 
 export interface Island {
@@ -605,6 +623,25 @@ export interface Island {
   encode(options?: { names?: boolean }): Uint8Array;
   /** `islandHash` of the island as it stands: the hash of its codec output without any name. */
   hash(): string;
+  /**
+   * THE STATE COPY (request island-core-12; ./state.ts says what is in it): the island's dynamic state, without
+   * ids, definitions or structure, for a rollback ring. A read: it changes nothing. `into` is a state of an
+   * earlier `saveState` that is no longer needed: its arrays are written again (no allocation once they have
+   * their size). `IslandState.shape` is what the state is valid for; it is THE SAME OBJECT as the last save's
+   * for as long as no structural operation was made between the two (whoever keeps states across one takes the
+   * island's bytes when it sees another object).
+   */
+  saveState(into?: IslandState): IslandState;
+  /**
+   * Put a state of `saveState` back: the island is, from here on, the island `decodeIsland` makes of the bytes
+   * `encode` gave when the state was saved (the same hash at every later tick under the same calls), in the
+   * mode it is in. THROWS `IslandStateError` 'structure', changing nothing, when the island has not the shape
+   * the state is of (a stage, a break, a dock, an undock, a destroyed part, a member that came or went, another
+   * frame body since or before): a state is NOT carried across a structural operation. The state is not
+   * consumed. What an authoritative island follows of its replicas (twins, outcomes not yet written) is
+   * dropped, as by a decode.
+   */
+  restoreState(state: IslandState): void;
 
   // ---- queries
 

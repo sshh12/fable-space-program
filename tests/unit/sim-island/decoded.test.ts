@@ -27,6 +27,10 @@
  *  - THE ASSERTION MODE (`auditArmedTier`) is on in all of them, on both islands: every answer of the Armed
  *    tier's schedule is compared with the rule evaluated on every pair at every test tick, from what `encode`
  *    writes. The schedule is derived and differs between the two islands; what it answers may not.
+ *  - THE STATE COPY ON A RING (request island-core-12; `rollbacks`): over the same sequences an island that
+ *    keeps `saveState` states of itself is rolled back after every call (`restoreState`, in place or through
+ *    the bytes of the state's shape) and given the calls since again beside the island decoded from its bytes
+ *    of that point: one answer to every call.
  *  - The cases that were found, each by itself: the fuzzer's seed 412 at the island's level (the tier empties
  *    between two test ticks, the island coasts on, members are armed again), a newcomer put in at a test tick
  *    without `refreshMargins`, a hand-over put off for a companion that leaves its conic at the landing.
@@ -80,6 +84,7 @@ import { encodeMember } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
 import { assembleVessel, decodeVessel, encodeVessel, hashBytes, libraryResolver, seededCraftIds, type Vessel } from '@/sim/vessel';
 import { blob, controls, loadLibrary, loadLibraryOver, PILOT, setup, TICK0, VEHICLE, type Setup, type Unstamped } from './helpers';
+import { StateRing, type RingCopy } from './stateRing';
 
 const AU = 149_597_870_700;
 const TEST_TICKS = 12;
@@ -674,6 +679,74 @@ function landings(cfg: Config, seed: number, count: number, t: Tally): void {
   }
 }
 
+// ------------------------------------------------------------------------------------ the state copy
+
+/** What the ring of the state copy counted in the sequences. */
+interface RingTally {
+  rollbacks: number;
+  inPlace: number;
+  decoded: number;
+  calls: number;
+}
+
+const RING_DEPTH = 12;
+const FAR_CALLS: readonly Op['k'][] = ['outside', 'guest', 'join', 'park'];
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * THE STATE COPY OVER THE SAME SEQUENCES (request island-core-12; `Island.saveState` / `restoreState`): a second
+ * island is given every call beside the one that was never encoded and keeps a state of itself before every
+ * call, in a ring of states that are written again (`StateRing`: with the island's bytes of each shape a
+ * state names). After every call it is ROLLED BACK up to eleven calls (as far as the far set did not change:
+ * the ring holds the island, not the host's far set), in place where the island still has the state's shape,
+ * through the shape's bytes where a stage, a destruct, a vessel put in or taken out lies between; restored, its
+ * bytes are the bytes of that point; and it is given the calls since again BESIDE THE ISLAND DECODED FROM THOSE
+ * BYTES: the two answer every call alike (the return, the picture, the hash), and as the island that was never
+ * encoded answered it the first time.
+ */
+function rollbacks(cfg: Config, seed: number, count: number, t: RingTally): void {
+  const live = newRig(cfg);
+  const host = new Host(cfg, seed);
+  const ringed = decoded(live);
+  const ring = new StateRing(cfg.s.deps, 'authoritative', (island) => dress(cfg, island));
+  const rng = new Prng(seed * 2_654_435 + 17);
+  const ops: Op[] = [];
+  const wants: string[] = [];
+  const copies: RingCopy[] = [];
+  const bytes: Uint8Array[] = [];
+  const total = cfg.initial.length + count;
+  for (let n = 0; n < total; n++) {
+    const op = n < cfg.initial.length ? cfg.initial[n]! : host.next(live);
+    ops.push(op);
+    copies[n % RING_DEPTH] = ring.save(ringed.island, copies[n % RING_DEPTH]);
+    bytes[n % RING_DEPTH] = ringed.island.encode();
+    const want = answer(live, op, true);
+    wants.push(want);
+    const got = answer(ringed, op, true);
+    if (got !== want) throw new Error(`${cfg.name}, seed ${seed}: the island on the ring answers call ${n + 1} (${say(op)}) otherwise than the island that was never encoded:${parting(want, got)}`);
+    // How far back: as long as no call in between moved a vessel between the island and the far set.
+    let reach = 0;
+    while (reach < RING_DEPTH - 1 && reach <= n && !FAR_CALLS.includes(ops[n - reach]!.k)) reach++;
+    if (reach === 0) continue;
+    const depth = 1 + Math.floor(rng.next() * reach);
+    const m = n + 1 - depth;
+    const before = ring.counts.decoded;
+    ringed.island = ring.restore(copies[m % RING_DEPTH]!, ringed.island);
+    t.rollbacks++;
+    if (ring.counts.decoded > before) t.decoded++;
+    else t.inPlace++;
+    if (!sameBytes(ringed.island.encode(), bytes[m % RING_DEPTH]!)) throw new Error(`${cfg.name}, seed ${seed}: after call ${n + 1} the island was put back to the state before call ${m + 1} (${say(ops[m]!)}) and its bytes are not the bytes it had there`);
+    const twin: Rig = { ...decoded(ringed), island: dress(cfg, decodeIsland(cfg.s.deps, bytes[m % RING_DEPTH]!)) };
+    for (let j = m; j <= n; j++) {
+      const a = answer(ringed, ops[j]!, true);
+      const b = answer(twin, ops[j]!, true);
+      t.calls++;
+      if (a !== b) throw new Error(`${cfg.name}, seed ${seed}: put back to the state before call ${m + 1} after call ${n + 1}, the island answers call ${j + 1} (${say(ops[j]!)}) otherwise than the island decoded from the bytes of that point:${parting(b, a)}`);
+      if (a !== wants[j]) throw new Error(`${cfg.name}, seed ${seed}: put back to the state before call ${m + 1} after call ${n + 1}, the island answers call ${j + 1} (${say(ops[j]!)}) otherwise than the island that was never encoded did:${parting(wants[j]!, a)}`);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------------- the configurations
 
 describe('an island decoded from its codec answers every call as the island that was never encoded', () => {
@@ -800,6 +873,34 @@ describe('an island decoded from its codec answers every call as the island that
     for (const k of ['step', 'advance', 'add', 'addValue:call', 'addValue:op', 'outside', 'guest', 'join', 'park', 'remove', 'settle', 'margins', 'pose', 'outcome', 'pair', 'terrain', 'hint']) expect(all.kinds.has(k), k).toBe(true);
     for (const k of ['controls', 'command', 'seat', 'helm', 'timer', 'reservation', 'rate', 'mergeAt', 'add', 'remove', 'destruct']) expect([...all.kinds].some((x) => x.startsWith(`input:${k}`)), `input ${k}`).toBe(true);
     expect([...all.kinds].some((x) => x.endsWith(' ahead'))).toBe(true);
+  }, 3_600_000);
+
+  it(`the state copy on a ring over ${SEEDS} seeded sequences of ${CALLS} calls in each of seven configurations: rolled back after every call and given the calls again, the island is the island decoded from its bytes of that point at every call`, () => {
+    const lines: string[] = [];
+    const differences: string[] = [];
+    const all: RingTally = { rollbacks: 0, inPlace: 0, decoded: 0, calls: 0 };
+    for (const cfg of configs) {
+      const t: RingTally = { rollbacks: 0, inPlace: 0, decoded: 0, calls: 0 };
+      for (let seed = 1; seed <= SEEDS; seed++) {
+        try {
+          rollbacks(cfg, seed, CALLS, t);
+        } catch (e) {
+          differences.push(e instanceof Error ? e.message : String(e));
+        }
+      }
+      lines.push(`${cfg.name}: ${t.rollbacks} rollbacks (${t.inPlace} in place, ${t.decoded} through the bytes of the state's shape), ${t.calls} calls given again beside the decoded island`);
+      all.rollbacks += t.rollbacks;
+      all.inPlace += t.inPlace;
+      all.decoded += t.decoded;
+      all.calls += t.calls;
+    }
+    tell(`the state copy on a ring, the sequences (${SEEDS} seeds of ${CALLS} calls):\n  ${lines.join('\n  ')}\n  differences: ${differences.length}${differences.map((d) => `\n    ${d.split('\n')[0]!.slice(0, 400)}`).join('')}`);
+    console.log(`the state copy on a ring over the island's fuzz sequences: ${all.rollbacks} rollbacks (${all.inPlace} in place, ${all.decoded} through the bytes of the state's shape), ${all.calls} calls given again beside the island decoded at that point`);
+    expect(differences.join('\n\n')).toBe('');
+    expect(all.rollbacks).toBeGreaterThan(SEEDS * 7 * CALLS * 0.8);
+    // Both ways back are taken: in place, and through the bytes of a shape a structural call left behind.
+    expect(all.inPlace).toBeGreaterThan(all.rollbacks / 2);
+    expect(all.decoded).toBeGreaterThan(SEEDS * 7);
   }, 3_600_000);
 
   const LANDING_CALLS = Number(process.env.DECODED_LANDING_CALLS ?? 26);

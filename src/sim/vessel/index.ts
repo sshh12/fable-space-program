@@ -36,6 +36,7 @@ export {
 } from './codec';
 export { dropModule, fitResources, fitSurfaces, insertModule, MigrationRegistry, MIGRATIONS, type PartMigration, type SavedModule, type SavedPart } from './migrations';
 export { captureVessel, restoreVessel, type VesselCapture } from './capture';
+export { hasVesselShape, readVesselState, sameVesselShape, StateBuffer, vesselShapeOf, VesselStateError, writeVesselState, type VesselShape } from './state';
 export { computeMassProps, vesselMass, partMass } from './massProps';
 export { structureOf, rebuildStructure, invalidateStructure, vesselBaseY, panelAzimuth, legFootLocal } from './structure';
 export type { Structure } from './structure';
