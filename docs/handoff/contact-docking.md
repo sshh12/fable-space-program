@@ -18,7 +18,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   simulation's half** (11.2; request universe-directory-26 for the host's): above 64 members an authoritative
   island welds debris into debris, as `remove` and `replace` operations, the lineage in `AdvanceReport.merged`;
   200 pieces in contact: a step 39.0 ms -> 16.0 ms (NOT inside a tick: the cost is the pairs in contact, not
-  the count: a finding for the lead in 11.2).
+  the count: a finding for the lead in 11.2). **080dbe4a: THE NUMBERS OF CONTACT ARE THE RULES'** (11.3:
+  `contactTuning(rules)`; the contract's exact lines are request server-persistence-13). **8ce4b333: A PART'S
+  CRASH TOLERANCE IS A FLOOR** (11.4, the lead's rule: a miss at a port from 0.30 to 2.5 m/s bounces and breaks
+  nothing; THE CLIENT'S AND THE SERVER'S SEEDS WITH SLOW CONTACTS ARE TO BE FLOWN AGAIN ON IT), with the open
+  lines flown (the 60 s timeout, the stage-action undock). **NOT STARTED: THE PILE** (the lead's two weld
+  rules, "a pile at rest is one body" and the cost backstop, with the line of 8.33 ms for 200 pieces: 11.5 has
+  what was worked out and the question to decide first). The sim suites on 8ce4b333: 61 files, 574 passed;
+  the mission 38 of 39 at `d534fd6218d2189d`, 596,915 steps.
 
 - 2026-12-03, builder 3, AT THE STOP (section 10 is builder 3's; where it differs from 1 to 9, 10 is right).
   **319117c1 and 3f1934ea: THE FIRST BURST OF A BREAK-UP IS TOLD IN THE STATE FORM** (`Island.compactOutcomes`
@@ -927,8 +934,176 @@ class IslandStateError extends Error { problem: 'structure' | 'foreign' | 'midSt
   wreck's step (2.4 times) and leaves it at twice a tick (the island dilates and says so: U18); what would
   bring it inside a tick is welding what TOUCHES, whatever the count (not built: it is another rule than the
   budget's).
+- **THE AT-HEAD GATE ON 0b05a6a7**: `tests/universe` 57 files, 753 passed (no island of it is above its budget
+  with debris in reach: nothing moved); session, server, net and client 96 files passed, 3 RED, none reaching
+  the island: the two of the export (11.1) and a WALL-CLOCK line of the client, `tests/unit/client/
+  planning.test.ts:497` (`mainThread.maxMs < 1`, beside three busy CPU slots; green on 241731b6): the lead's
+  word: it goes to the server's builder 10 as a perf-run line.
 - **KNOWN LIMITS.** Only FREE debris is welded: a wreck that lies asleep on the ground is not (it costs no
   integration; it counts as members). The absorbed craft's record ends (its lineage is in the report, not in
   the vessel); a joint that later breaks in the merged object makes a piece of the STAYING craft. A weld is
   1.4 kB on the wire where a `weld` body with the two slots and a pose would be under 100 B: worth a wire
   body only if break-ups above the budget turn out to be common. `protect` is not state.
+
+### 11.3 The numbers of contact are the rules' (request lead-16; the exact lines: request server-persistence-13)
+
+- `src/sim/contact/tuning.ts` is no list of constants any more: `contactTuning(rules): ContactTuning` gives the
+  seventeen numbers of the pass (`speculativeMargin`, `sweepSlack`, `contactReach`, `impactTolerance`,
+  `penetrationSlop`, `correctionFraction`, `correctionMaxSpeed`, `restRollingTime`), of the damage regimes
+  (`impactTime`, `hypervelocityReferenceSpeed`, `explosionReachMinDeltaV`), of the law of a contact's outcomes
+  (`outcomePositionTolerance`, `outcomeVelocityTolerance`, `outcomeAngleTolerance`, `outcomeFollowTime`) and of
+  fragment merging (`fragmentMergeMass`, `fragmentMergeDistance`) AS A RULE SET STATES THEM: each from
+  `rules.contact` where the contract has the field. `makePairPass(rules)`, `planCollision(rules, ...)` and the
+  island read them there and nowhere else (`tests/unit/docking/rules.test.ts`: a rule set that states the
+  margin, the impact time or a merge threshold flies with it).
+- THE CONTRACT HAS NONE OF THE SEVENTEEN YET, and a rules FILE may state only fields of the contract's default
+  document (`completeRules` refuses any other by its path), so they cannot be put into data/defs/rules before
+  it has. Until then `CONTACT_TUNING_DEFAULTS` of that file is what every rule set says of them (the values
+  flown since builder 1). REQUEST server-persistence-13 has the exact lines of the type and of the default
+  document, as the lead ordered them sent; with them in, the defaults go and `contactTuning` is
+  `rules.contact`. NOT IN THE LIST, named in the request: the vessel code's own v1 constants the island reads
+  (the explosion's cap and energy per kg, the rule of rest's 5 cm/s, 0.2 deg/s and 2 s).
+
+### 11.4 The open lines of docking (builders 1 and 2), and the crash tolerance as a floor
+
+`tests/unit/docking/openLines.test.ts` (4 tests).
+
+- **THE 60 s TIMEOUT OF A SOFT CAPTURE IS FLOWN.** The case: two type C ports captured in the middle of their
+  envelope; the FERRY's thrusters pull it back along its nose (the pilot's translate lever, RCS on): far under
+  the latches' 15 kN, and enough to keep the faces apart by more than the hard dock's 3 mm. Both craft are
+  told `captureLost { reason: 'timeout' }` at tick 7,201 from the capture (`soft.timeout` 60 s x 120, and the
+  tick the capture is made in), both ports cool down and are `ready` again. (A STATION that burns its engine
+  across the port takes the latches to their CLAMP instead, from 1.2 kN of its 60: `clamped` after 0.5 s at
+  the clamp, as `docking.test.ts` has it. So the timeout is what a pilot who holds back with thrusters sees,
+  the clamp what one who burns sees.)
+- **THE STAGE ACTION `undock` IN AN ISLAND IS FLOWN, AND ONE THING IS NOT BUILT.** A ferry of the fleet whose
+  next stage is `undock` (the vehicle definition with one stage more, made in the test), docked to a station
+  through the island: the stage command of the pilot AT THE HELM OF THE FERRY'S CRAFT releases it: one
+  `undocked` with the two part keys, two members, both ports `cooldown` against each other (an item of the
+  island), a nascent pair, `ready` again a metre apart, no capture on the way out. NOT BUILT: the walk of a
+  launch sequence ACROSS the craft of an assembly (the lead's note of 2026-11-12: the helm rules', the
+  universe's and the session's share): with the helm on the capsule's craft of the pre-mated `test-tandem` the
+  stage command answers "No stages left", because a craft fires only the actions on its own parts; with the
+  helm on the tug's craft the same sequence fires and undocks (tested).
+- **A PART'S CRASH TOLERANCE IS A FLOOR** (the lead's rule of 2026-12-03, `planCollision`, one line for each of the
+  two parts of an impact): no contact destroys a part while the normal closing speed AT THAT PART is at or
+  under its own `crashTolerance`; above it the energy rule decides as before. WHY: the energy rule gives each
+  of the two parts HALF OF WHAT THE PAIR LOSES, `1/2 mu vn^2 (1 - e^2)` with `mu` the effective mass of the two
+  CRAFT at the contact, against `1/2 m tol^2` with `m` the PART's own mass: a light part between two heavy
+  craft fell far below the speed its data calls survivable. THE THREE NUMBERS of a type C port (350 kg, a ferry
+  of 11.2 t at a station of 22.2 t): the envelope's closing limit 0.30 m/s; the energy rule's break, 0.78 m/s
+  by the formula and BETWEEN 0.9 AND 1.0 m/s AS FLOWN before the floor (both ports destroyed at 1.0); the
+  port's crash tolerance 2.5 m/s. WHAT A PILOT WHO MISSES SEES NOW (flown at 0.303, 0.35, 0.5, 0.7, 0.9, 1.0,
+  1.5, 2.0, 2.4 m/s): `captureLost { reason: 'envelope', limit: 'closing' }` for both craft, a bounce (leaving
+  at 0.05 to 0.41 m/s: the restitution is 0.2), NOTHING BROKEN, no part and no joint; at 2.6, 3.0 and 4.0 m/s
+  both ports are destroyed, by the energy rule, as any part is. THE BRIEF'S LINE "a miss below crash tolerance
+  bounces and names the limit" IS MET.
+- **WHAT THE FLOOR MOVED ELSEWHERE** (the sim suites flown with it: 61 files; every expectation that changed, and
+  why; nothing else did: the island's fuzz with the ring, the sweep's 5,120 flights, the docking suites, the
+  state copy's proofs are as they were):
+  1. `damage.test.ts`, "one per cent either side": the speed from which a part is destroyed is THE LARGER of its
+     tolerance and the energy rule's speed. For the capsule against a core the energy rule still binds; for a
+     port or a thruster quad between two craft the tolerance does (a port: 2.5 m/s where it was 0.815). Intended.
+  2. `damage.test.ts`, the case that destroyed a thruster quad at 0.19 m/s between 4,000 t ("below the restitution
+     speed nothing is given back"): a slow crush is exactly what the floor ends. It is the floor's own case now:
+     not destroyed up to its tolerance however much energy the pair loses, destroyed one per cent above. (The
+     `e = 0` branch below the restitution speed stays in the formula and decides no destruction any more: no
+     part has a tolerance under 0.3 m/s.)
+  3. `breakupOutcomes.test.ts`, the staging scene (the stack that comes down on what it left on its pad): MORE OF
+     THE WRECK SURVIVES ITS OWN FALL. Whole-member run: 42 -> 49 outcomes in the first second, 49.7 -> 56.0 kB.
+     With the state form: 1 whole and 41 forms (13.7 kB) -> 5 whole and 44 forms (18.2 kB). The four new whole
+     members are ONE piece, `stack~m2`, an engine the fall used to destroy under its tolerance: it lies in the
+     wreck now, and TRACED (`out/scratch/contact-docking/b4-m2.ts`): the server has it `surface: 'landed'`, a
+     replica's copy stepped in the predict mode (which confirms no touchdown) has it `'none'`, and a STRING IS NO
+     LEAF OF THE STATE FORM, so it is told whole (835 B) at every control tick at which it is due. A STANDING GAP
+     OF THE FORM that the floor only uncovered (any piece that touches down and lies awake has it): the cure is
+     the form's (the surface state among what it states, as it states the pose), builder 3's whole-case 2; not
+     built. The test names the case (a whole member is a launch clamp or a piece that lies landed).
+  The client's seeds with slow contacts will have other outcomes on this commit (told to the lead: its builder
+  and the server's re-fly them).
+- **WHEN DOES A PILE GO TO SLEEP, AND CAN IT SOONER** (builder 3's standing stream of pieces that lie awake on each
+  other, 50 kB a staging run): a piece sleeps when the rule of rest has held for 2 s (`SLEEP_TIME`): in contact
+  with the ground, OR RESTING ON A VESSEL THAT IS HELD, under 5 cm/s over the ground and 0.2 deg/s, nothing
+  thrusting or pending. A piece that rests on a piece that is itself AWAKE counts no time: the pass tells the
+  step "in contact with the ground through it", and gives the rolling resistance that ends the rocking, only
+  against a held support. SO A PILE SLEEPS FROM THE GROUND UP, A LAYER AT A TIME: each layer its own settling and
+  then two seconds after the layer below it sleeps; three layers are more than six seconds, and all that time
+  every piece of the upper layers is due at every control tick. IT CAN SOONER, WITHOUT A VISIBLE FREEZE (the
+  thresholds are what makes a sleep invisible: nothing is put to sleep that is not standing already), in two
+  ways: (1) a support that itself rests counts as ground for the rule of rest (the layers' timers run
+  together: the pile sleeps two seconds after it is still); (2) THE LEAD'S RULE OF 2026-12-03, "a pile at rest
+  is one body" (11.5, item 1): the pieces weld after a second under 0.2 m/s, and the one body sleeps by the
+  rule as it is. NEITHER IS BUILT; (2) is ordered and makes (1) unnecessary.
+
+### 11.5 NOT DONE by builder 4, in the order to take them
+
+1. **THE PILE: TWO WELD RULES OF THE ISLAND** (the lead's order after 0b05a6a7; NOT STARTED: context). The budget that
+   matters is the pair pass's cost, not the member count (11.2). Both rules deterministic, at a control tick,
+   through `IslandImpl.weld` as it is (`remove` + `replace`, `AdvanceReport.merged`, `mergeable` with
+   `Island.protect`); the count budget stays. THE LINE: 200 pieces and a piloted craft in one dense cloud, the
+   island's step under ONE TICK (8.33 ms) from the second control tick on, and what it is at the first; the same
+   pieces 30 m apart untouched (1.09 ms, no weld). `out/scratch/contact-docking/b4-cloud.ts` measures both
+   (`SPACING=8`, `SPACING=30`) with the pass's share. Worked out while building the count budget:
+   - **(b) THE COST BACKSTOP is memoryless and is the one to build first.** "When the pairs the narrow phase solved
+     in a step exceed a stated number, touching debris pairs weld, slowest closing speed first, lightest into
+     nearest by id, until the count is under it; the mass and distance limits do not apply to pieces that
+     touch." The pass keeps a record of the tick under way already (`log`, `seeds`, `softs`; dropped by
+     `atTick` and `forget`): it needs one more, the pairs whose solve carried load (`sum > 0` at the end of
+     `solve`) with the relative speed at the contact, read by the island at the control tick
+     (`PairPass.touching()`). The record is made by the step from the state, so an island decoded at any tick
+     has the same one: no new state. Weld, then count again (a weld folds the absorbed piece's pairs into the
+     staying one's). THE NUMBER: one pair resting in contact is about 64 us a step (9.1), the 64 welded members
+     of the dense cloud cost 16.0 ms: about a hundred pairs in contact fill a tick on this machine; measure
+     `pass.counters.solves` per step on the cloud and size it so that the step is inside the tick.
+   - **(a) A PILE AT REST IS ONE BODY needs a timer per pair, and the timer is STATE.** "Two debris pieces in contact
+     whose relative speed at the contact stayed under 0.2 m/s for 1 s weld, whatever the count." An island
+     decoded from its bytes must weld at the tick the island that was never encoded welds (invariant 1 of
+     island-core; the fuzz of `decoded.test.ts` holds every island to it), so the time a pair has been at rest
+     cannot be a field the codec does not write. THE PLACE EXISTS: the island's capture slots (`captures`: the
+     'soft', 'cooldown' and 'strain' items of `src/sim/island/docking.ts`, each with `ageTicks`; the codec and
+     the state copy carry any item): a 'rest' item between two members, made at the control tick at which a
+     `mergeable` pair is found touching under the speed, aged, dropped when the pair parts or is faster,
+     welded at the rule's age. THE QUESTION TO DECIDE BEFORE BUILDING IS THE REPLICA: items are in the island's
+     hash and a replica solves no contact, so either the server tells each item (`capture` and `release`
+     operations as for a soft capture: about 40 B a pair, twice, some hundreds of pairs in a wreck's first
+     second), or the items of this kind are the server's alone and `replicaAgrees` learns to pass them (it
+     passes the poses of members in contact today, not the items: `dockingOps.test.ts` compares them).
+   - **THE PROOFS OWED, for these and for the count budget of 11.2**: THE FUZZ WITH WELDS ON (no configuration of
+     `decoded.test.ts` is above 64 members, so NO FUZZ SEQUENCE WELDS TODAY: give one a budget of 4 and debris
+     pieces in reach); THE RING ACROSS A WELD (a weld is another shape: the state refused, the bytes of the
+     shape: the ring is proven across splits, destroys, docks and whole members, not across a weld by name);
+     the mission's hash (no vessel contact in it).
+2. **THE STATE FORM STATES NO `surface`** (11.4, item 3 of what the floor moved): a piece that lies landed and awake
+   is told whole at every control tick at which it is due. The form's cure (builder 3's whole-case 2).
+3. **THE CONTRACT'S LINES of request server-persistence-13**; then `CONTACT_TUNING_DEFAULTS` goes (11.3).
+4. **THE HOST'S HALF OF FRAGMENT MERGING** (request universe-directory-26: `Island.protect`, the rows on
+   `AdvanceReport.merged`).
+5. Builder 3's 10.5, items 4 and 5 (the overheat runs' whole members; the limits of the following), unchanged.
+6. Of the state copy: the away-body flights on the ring (11.1).
+
+**THE PACKAGE'S REMAINING SHARES, in the order to build them** (nothing of them is in src/sim): the UNIVERSE: the
+helm rules with the launch-sequence walk across the craft of an assembly (11.4: "No stages left" today),
+lend policies and craft sovereignty, first-touch commit, the clearing input of U5, the docked start of a
+scenario, fragment merging's host half; the SESSION: `Readouts.docking` and the SAS modes target, antiTarget,
+portAlign (request session-switch-8); the CLIENT: its ring on `Island.saveState` (11.1); the WIRE: nothing new
+is needed by anything built here (a dock, an undock, a weld travel as the operations there are); the PILOTS:
+rendezvous and docking on `measurePorts`, `pairEnvelope`, `armPort` (9.6), then the refuelled profile and the
+docked-start flight of the lead's note of 2026-11-30.
+
+### 11.6 Where builder 4 departed from the order, and what went wrong
+
+- The order held: (1) the state copy, (2) fragment merging, (3) the rule fields, (4) the open lines; added on
+  the lead's word mid-round: the crash tolerance as a floor (with (4)). THE PILE (ordered after 0b05a6a7) IS NOT
+  STARTED: 11.5 has what was worked out.
+- The message of commit 241731b6 states 6,058 rollbacks; 5,954 is right (11.1).
+- ONE APPEND BY THE SHELL to `tests/unit/sim-island/stateRing.ts` while the file was new and not yet tracked
+  (the `ringProof` function, before its first commit; read back in full). Every edit of a tracked file was
+  made with the Write or Edit tool.
+- The rule fields (080dbe4a) and the floor's commit were flown TOGETHER through the sim suites on one tree (61
+  files: green but the three expectations the floor moved), then each with the files it touches, and the
+  mission once on each tree (the floor out, the floor in): `d534fd6218d2189d`, 596,915 steps both times.
+- The mission is flown on the WORKING TREE (it does not start through `at-head`), with src/sim at the commit
+  named beside it. The at-head gate (session, server, net, client, tests/universe) was flown on 241731b6 and
+  on 0b05a6a7; `npm run gate:all` before the stop: the STATE line has it.
+- Scratch of this round: `out/scratch/contact-docking/b4-*` (the cloud's cost, the trace of the engine that
+  lies landed, the ports of a miss, the logs of every gate run).
