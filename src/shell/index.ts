@@ -11,7 +11,8 @@ export { createShellMachine, DEPLOY_STEPS, HUB_TABS, INITIAL_SHELL_STATE, MAIN_S
 export { createSpawnFlow, formatEstimate, ordinal, sameRequest, type RefusalCause, type SpawnFlow, type SpawnPhase } from './spawnFlow';
 export { classOutlook, classOutlooks, launchesPerHour, padHosts, padRows, PAD_CLASSES, usableClasses, type ClassOutlook, type PadRow, type VehicleFit } from './pads';
 export { formatSpan, isNever, retentionSentence, rulesView, type PadsByClass, type RuleHeadline, type RuleLine, type RuleSection, type RulesView } from './rulesView';
-export { leaveOutcome, shouldGuardUnload, type LeaveOutcome } from './leaveOutcome';
+export { leaveOutcome, seatFlown, shouldGuardUnload, type LeaveOutcome } from './leaveOutcome';
+export { LINK_DOT_CLASS, linkReachable, linkTone, linkWords, type LinkTone } from './link';
 export { formatSolarClock, solarViewAt, type SolarView } from './solar';
 export { creditEntries } from './screensMore';
 export { identityLocked, needsIdentity, newIdentityFlow, type IdentityFlow } from './identity';

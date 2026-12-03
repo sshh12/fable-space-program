@@ -40,6 +40,7 @@ import { progressWords, type SettingsSection } from './settingsView';
 import { coastFor, mapPath, scaleBar, siteMapOf } from './siteMap';
 import { activate, byFocusId, clipText, el, focusable, installShellStyles, keyCap, MIN_WINDOW, nextInDirection, playerText, refreshScrollCues, revealInScroll, scrimRectsOf, setText, type Direction, type ScrimRect } from './dom/kit';
 import { identityLocked, identityScreen, needsIdentity, newIdentityFlow, replacedCodeFlow, type IdentityFlow } from './identity';
+import { LINK_DOT_CLASS, linkReachable, linkTone, linkWords } from './link';
 import { createShellMachine, DEPLOY_STEPS, HUB_TABS, stateName, type DeployStep, type ShellEvent, type ShellMachine, type ShellState } from './machine';
 import { delayWords } from './notices';
 import { formatSpan, isNever } from './rulesView';
@@ -247,7 +248,8 @@ export function createShell(deps: ShellDeps): Shell {
   let heroKey = '';
 
   const span = (seconds: number): string => formatSpan(seconds, (x, d = 0) => deps.format.number(x, d));
-  const linkUp = (): boolean => deps.lobby.stores.link.get().state === 'online';
+  // The lobby's link carries the live flow while the universe is reachable: a server that answers, or the page's own universe (link.ts).
+  const linkUp = (): boolean => linkReachable(deps.lobby.stores.link.get().state);
 
   const send = (e: ShellEvent): void => {
     if (!machine.send(e)) return;
@@ -997,29 +999,12 @@ export function createShell(deps: ShellDeps): Shell {
       whoName.replaceChildren(playerText(callsign, 24));
     }
     const link = deps.lobby.stores.link.get();
+    // A head count only beside a server that answers (a local universe has none to state).
     const up = link.state === 'online';
-    // A number only while it is known: no stale round trip and no stale head count beside a lost link.
-    const words = practiceOn()
-      ? 'Practice · offline'
-      : up
-        ? link.rttMs !== null
-          ? `Link ${deps.format.number(link.rttMs)} ms`
-          : 'Online'
-        : link.state === 'reconnecting'
-          ? 'Reconnecting'
-          : link.state === 'connecting'
-            ? 'Connecting'
-            : link.state === 'queued'
-              ? 'Waiting for a place'
-              : link.state === 'takenOver'
-                ? 'Flown elsewhere'
-                : link.state === 'maintenance'
-                  ? 'Maintenance'
-                  : link.state === 'incompatible'
-                    ? 'New version'
-                    : 'Offline';
-    setText(whoLink, words);
-    whoDot.className = `sh-dot ${practiceOn() ? 'sh-off' : up ? '' : link.state === 'reconnecting' || link.state === 'connecting' || link.state === 'queued' ? 'sh-stale' : 'sh-down'}`;
+    // A number only while it is known: no stale round trip and no stale head count beside a lost link. The words
+    // and the dot are link.ts's: a local universe is a neutral state, not a fault (request shell-menu-10).
+    setText(whoLink, linkWords(link, practiceOn(), (n) => deps.format.number(n)));
+    whoDot.className = `sh-dot ${LINK_DOT_CLASS[linkTone(link.state, practiceOn())]}`;
     // Hidden AND emptied: a stale head count is not in the page at all while the link is down.
     const count = !practiceOn() && up;
     whoOnline.hidden = !count;

@@ -1,4 +1,4 @@
-Status: open
+Status: items 1, 2 and 4 DONE by app-integration-1 ON THE LEAD'S WORD of 2026-12-03 (the shell's package is closed): src/shell/link.ts (new: `linkReachable`, `linkTone`, `linkWords`, `LINK_DOT_CLASS`), shell.ts (`linkUp` and the top bar's words and dot through link.ts), leaveOutcome.ts (`seatFlown`; `leaveOutcome(..., flown)`: a flown craft on its pad stays and is kept), screens.ts (the flight menu hands the seat's state from the pads store), index.ts (the exports); tests/unit/shell/localLink.test.ts (each test fails on the shell as it stood). Item 3 (the Play card's "LIVE UNIVERSE" on a local lobby) is OPEN: not in the lead's word. Not flown in a browser at this line: the app's menu.spec.ts (third test) is the check
 From: app-integration-1
 Owner path: src/shell/shell.ts (`linkUp`, line 250; the top bar's words, lines 999 to 1027), src/shell/leaveOutcome.ts (the flight menu's "If you leave now"), tests/unit/shell (shell-menu)
 Blocking: YES for "leave and resume a parked ship" of app-integration-1's acceptance (tests/browser/app/menu.spec.ts, third test: red with this reason)

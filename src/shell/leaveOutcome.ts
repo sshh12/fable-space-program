@@ -8,7 +8,7 @@
  * Also the page's leave-guard rule (`shouldGuardUnload`): only a flight under way arms the browser's "leave
  * this page?" question; a session without an active vessel (the menu, a lobby) never does.
  */
-import type { UniverseRules } from '@/core/contracts/net';
+import type { PadState, UniverseRules } from '@/core/contracts/net';
 import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import type { NumberFormat } from './format';
 import { formatSpan, retentionSentence } from './rulesView';
@@ -34,9 +34,28 @@ export function shouldGuardUnload(s: SimSnapshot): boolean {
 }
 
 /**
- * `practice`: a LocalSession (offline): nothing of it is kept, and the lines say so instead of the retention rule.
+ * Whether the session HAS FLOWN TO the craft it sits in, as the pads store states it (`PadState.state` of the
+ * pad the craft stands on: 'reserved' = a seat nobody has flown to yet, the hold "through briefing and transit";
+ * 'occupied' = the craft was flown: a live input since its seat). Null when the craft stands on no pad of the
+ * stores (it has left its pad, or the session watches no pad of its site).
  */
-export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<NumberFormat, 'apsis' | 'duration' | 'number'>, practice = false): LeaveOutcome | null {
+export function seatFlown(pads: readonly Pick<PadState, 'vesselId' | 'state'>[], vesselId: string | null): boolean | null {
+  if (vesselId === null) return null;
+  const pad = pads.find((p) => p.vesselId === vesselId);
+  return !pad ? null : pad.state === 'occupied' ? true : pad.state === 'reserved' ? false : null;
+}
+
+/**
+ * `practice`: a LocalSession (offline): nothing of it is kept, and the lines say so instead of the retention rule.
+ * `flown`: on the pad, whether the session has flown to the craft (`seatFlown`); null or absent = not stated,
+ * and the craft counts as never flown (the seat's own state right after a launch).
+ *
+ * ON THE PAD THE SENTENCE FOLLOWS THE CRAFT'S STATE (request shell-menu-10, the lead's decision of 2026-12-03):
+ * a craft that was never flown goes back to the hangar and nothing is added to My Ships (rolled back, not kept:
+ * ARCHITECTURE 9.4, 15.5); a craft that WAS flown stays on its pad and is one of the account's ships, kept as
+ * the rules say. Both are true of a session, each in its state; the menu used to say the first for both.
+ */
+export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<NumberFormat, 'apsis' | 'duration' | 'number'>, practice = false, flown: boolean | null = null): LeaveOutcome | null {
   const formatApsis = fmt.apsis;
   const formatDuration = fmt.duration;
   const v = activeOf(s);
@@ -58,7 +77,12 @@ export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<Num
   switch (v.situation) {
     case 'prelaunch':
       statusParts.unshift('ON THE PAD');
-      // Rolled back, not kept: a craft that never left the pad is no ship of the account (ARCHITECTURE 9.4, 15.5).
+      if (flown === true && !practice) {
+        // Flown and still on its pad: it stays there and is one of the account's ships (the retention line below).
+        lines.push(`${name} stays on its pad.`);
+        break;
+      }
+      // Rolled back, not kept: a craft that was never flown is no ship of the account (ARCHITECTURE 9.4, 15.5).
       lines.push(practice ? `${name} is taken off the pad. Practice keeps nothing.` : `${name} goes back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships.`);
       return { status: statusParts.join(' · '), lines, tone: 'calm' };
     case 'landed':
