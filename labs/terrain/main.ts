@@ -78,6 +78,56 @@ export interface TerrainLab {
    * a time and drowns the measurement: the horizon alone changes its block by 3-5 levels every few frames.)
    */
   flyPath(spec: PathSpec): Promise<PathResult>;
+  /**
+   * Fly a camera OVER THE GROUND with the loop stopped, one rendered frame per animation frame (streaming, the
+   * rock field's gathering and the material layers run in real time, as in a flight): along a heading at a
+   * ground speed that changes linearly from `speedFrom` to `speedTo`, the height above the ground UNDER THE
+   * CAMERA falling (or rising) exponentially. Nothing is compared: every frame's counts of what the terrain
+   * still waits for are returned (`LiveResult`), and the canvas as presented at the frames named in `shots`.
+   */
+  flyLive(spec: LivePathSpec): Promise<LiveResult>;
+}
+
+export interface LivePathSpec {
+  bodyId: string;
+  latDeg: number;
+  lonDeg: number;
+  headingDeg: number;
+  /** Ground speed at the start and at the end of the path, m/s. */
+  speedFrom: number;
+  speedTo: number;
+  /** Height above the ground under the camera at the start and at the end, m. */
+  from: number;
+  to: number;
+  pitchFromDeg: number;
+  pitchToDeg: number;
+  frames: number;
+  /** Frames whose picture is returned (PNG data URLs, the canvas as presented). */
+  shots: number[];
+}
+
+/** Per frame of a live path (index = frame). */
+export interface LiveResult {
+  /** Height above the ground and distance travelled, m. */
+  height: number[];
+  travelled: number[];
+  rocks: number[];
+  rocksUnbuilt: number[];
+  cover: number[];
+  coverUnbuilt: number[];
+  coverFading: number[];
+  /** Detail scales of the body's material set the camera could show, and how many are shown (fractional while one is let in). */
+  scalesNeeded: number[];
+  scalesShown: number[];
+  /** The body's camera selection: tiles selected, in view, fading in, and the deepest level drawn. */
+  selected: number[];
+  visible: number[];
+  fading: number[];
+  deepest: number[];
+  /** Tiles queued, baking or waiting for upload; tiles uploaded in the frame. */
+  queue: number[];
+  uploads: number[];
+  shots: { frame: number; png: string }[];
 }
 
 export interface PathResult {
@@ -354,6 +404,53 @@ async function boot(): Promise<void> {
         app.setLoop(true);
       }
       return { diffs, blocks, queue, deepest };
+    },
+    async flyLive(spec) {
+      const radius = ctx.defs.bodies[spec.bodyId]!.radius;
+      const r: LiveResult = { height: [], travelled: [], rocks: [], rocksUnbuilt: [], cover: [], coverUnbuilt: [], coverFading: [], scalesNeeded: [], scalesShown: [], selected: [], visible: [], fading: [], deepest: [], queue: [], uploads: [], shots: [] };
+      // The heights along the whole track (and a margin) before the first frame: the camera's height is then a plain query.
+      const length = 0.5 * (spec.speedFrom + spec.speedTo) * (spec.frames / 60);
+      const start = latLonToDir(spec.latDeg * DEG, spec.lonDeg * DEG);
+      await provider.ensureLoaded(spec.bodyId, start, length + 500, 'lab:camera');
+      const cosH = Math.cos(spec.headingDeg * DEG);
+      const sinH = Math.sin(spec.headingDeg * DEG);
+      let travelled = 0;
+      app.setLoop(false);
+      try {
+        for (let f = 0; f < spec.frames; f++) {
+          const t = f / Math.max(1, spec.frames - 1);
+          travelled += (spec.speedFrom + (spec.speedTo - spec.speedFrom) * t) / 60;
+          const latDeg = spec.latDeg + ((travelled * cosH) / radius) / DEG;
+          const lonDeg = spec.lonDeg + ((travelled * sinH) / (radius * Math.cos(spec.latDeg * DEG))) / DEG;
+          const height = spec.from * (spec.to / spec.from) ** t;
+          const ground = provider.heightAt(spec.bodyId, latLonToDir(latDeg * DEG, lonDeg * DEG));
+          app.camera.spec = { type: 'surface', bodyId: spec.bodyId, latDeg, lonDeg, alt: ground + height, headingDeg: spec.headingDeg, pitchDeg: spec.pitchFromDeg + (spec.pitchToDeg - spec.pitchFromDeg) * t };
+          app.renderFrame(1 / 60);
+          if (spec.shots.includes(f)) r.shots.push({ frame: f, png: canvas.toDataURL('image/png') });
+          const st = terrain.debug.stats();
+          const m = terrain.debug.materials()[spec.bodyId];
+          const b = st.bodies[spec.bodyId];
+          r.height.push(height);
+          r.travelled.push(travelled);
+          r.rocks.push(st.rocks.instances);
+          r.rocksUnbuilt.push(st.rocks.unbuilt);
+          r.cover.push(st.cover.instances);
+          r.coverUnbuilt.push(st.cover.unbuilt);
+          r.coverFading.push(st.cover.fading);
+          r.scalesNeeded.push(m?.needed ?? 0);
+          r.scalesShown.push(m?.shown ?? 0);
+          r.selected.push(b?.selected ?? 0);
+          r.visible.push(b?.visible ?? 0);
+          r.fading.push(b?.fading ?? 0);
+          r.deepest.push(b?.deepestLevel ?? 0);
+          r.queue.push(st.stream.queued + st.stream.loading + st.stream.uploading);
+          r.uploads.push(st.cpu.uploads);
+          await new Promise(requestAnimationFrame);
+        }
+      } finally {
+        app.setLoop(true);
+      }
+      return r;
     },
   };
   window.__terrain = lab;
