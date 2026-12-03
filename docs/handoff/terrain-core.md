@@ -504,10 +504,12 @@ THE STATE (these lines are true at every commit of this section; the newest comm
   of 21:39:00Z (the island's bytes and stream, src/sim/island), and red on every commit after it (fedf0aa1,
   1f11aa1f); it was green in the at-head run of cf4f3317 at 21:31Z, before that commit; log
   weld-rows-attribution.log has the five runs.
-- AFTER THE FETCH SOURCE'S BOUND (the commit that adds this line): `npx vitest run src/terrain
-  tests/unit/terrain-core/intake.test.ts tools/dev/boundaries.test.ts` 4 files, 111 tests; typecheck:paths OK.
-  NOT RUN AFTER IT: the whole of tests/unit/terrain-core, the at-head suites, the mission (a headless flight
-  reads files, not a fetch source: the bound is not in its path).
+- AFTER THE FETCH SOURCE'S BOUND (27856ccd), THROUGH AT-HEAD ON IT: `node tools/dev/heavy.mjs --class=cpu --
+  node tools/dev/at-head.mjs --commit=27856ccd -- npx vitest run tests/unit/terrain-core src/terrain
+  tests/unit/session tests/universe tools/dev/boundaries.test.ts` 129 files passed and 1 skipped, 1,362 tests
+  passed and 3 skipped, NO RED (weld-rows.test.ts is green again there: somebody's commit after 1f11aa1f; log
+  at-head-27856ccd.log). NOT RUN AFTER IT: the mission (a headless flight reads files, not a fetch source: the
+  bound is not in its path; its last flight is the one on the injection's working tree, above).
 
 ### The measurement (headless, Node 24, this machine beside other builders' runs; `npx tsx tools/terrain-core/intake-probe.ts`)
 
