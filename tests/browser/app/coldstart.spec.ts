@@ -243,8 +243,14 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   console.log(`cold start, by kind at Play (MB): ${JSON.stringify(report.byKindAtPlay)}`);
   const out = path.resolve('out', 'app-integration-1');
   fs.mkdirSync(out, { recursive: true });
-  const tag = extra ? `-${extra.replace(/[^A-Za-z0-9]+/g, '-')}` : '';
-  fs.writeFileSync(path.join(out, process.env.STACK_URL ? `coldstart${tag}.json` : `coldstart-harness${tag}.json`), JSON.stringify({ ...report, query }, null, 2));
+  // WHICH BOOT PACK THE STACK SERVED (the lead's word: never one number without its heading). `STACK_BOOT_PACK`
+  // names a candidate pack of data/packs/boot that is not the deploy manifest's: its numbers are "with the
+  // candidate boot pack, not deployed", and they are written beside the others, never over them.
+  const candidate = process.env.STACK_BOOT_PACK ?? '';
+  const heading = candidate ? `WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED (${candidate})` : "THE DEPLOY MANIFEST'S BOOT PACK";
+  console.log(`cold start, the boot pack: ${heading}`);
+  const tag = `${extra ? `-${extra.replace(/[^A-Za-z0-9]+/g, '-')}` : ''}${candidate ? '-candidate-boot-pack' : ''}`;
+  fs.writeFileSync(path.join(out, process.env.STACK_URL ? `coldstart${tag}.json` : `coldstart-harness${tag}.json`), JSON.stringify({ heading, ...report, query }, null, 2));
 
   // What this page holds: the title (the wordmark, the status line with a step named) is on the page before
   // the first frame of the scene, and the picture of it is a real one; the status line moved while the data
