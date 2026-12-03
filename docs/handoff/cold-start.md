@@ -10,7 +10,29 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
-- 2026-12-03 18:50 UTC, BUILDER 2, RUNNING. BUILT AND COMMITTED: the vehicle's textures (79ac4d7f, 57479f32;
+- 2026-12-03 19:25 UTC, BUILDER 2, RUNNING. NOT MET, said first: T1, T2, T3 as a whole (the app's run c8, WITH
+  the vehicle's textures out of the start: the planet behind the title 32.6 s / 165.5 MB, Play 50.2 s / 263.1 MB;
+  the app flies the next runs). NOT RUN: THE IMAGE GATE on anything below (queued behind the GPU slot, on
+  10b55fa9); the cloud cover in the browser; the vehicle's textures with the smaller piece; the cockpit's change
+  in the browser (it is written, NOT COMMITTED until the gate's pages are taken). NOT STARTED: request
+  app-integration-28's vehicle section.
+  COMMITTED, each unit-tested (sections 9 to 13):
+  (1) 79ac4d7f, 57479f32 THE VEHICLE'S TEXTURES asked for when a craft or a pad is in the scene, reduced copies
+      first, uploads in pieces (section 9);
+  (2) 0c513bba THE CLOUD MAP COARSE FIRST: a 2.92 MB cover derived when the set is packed, never written into
+      the baked set (section 10);
+  (3) fb180ad7 THE BOOT PACK'S LIST FOR THE TITLE'S PICTURE (8.17 MB where it was 19.97), the file set of a
+      build, the budget's count of the program corrected (section 11); LOCALLY the Earth's set is repacked with
+      its cover (every stack run sees the cover from now) and the candidate boot pack is built;
+  (4) 10b55fa9 STACK_BOOT_PACK=<pack id>: the local stack serves a candidate boot pack, said in words; flown
+      once with it and once without (section 11).
+  WAITING FOR THE USER (cold-start wrote neither file and uploaded nothing): deploy/boot-manifest.json and
+  deploy/pack-sets.json; what each would hold is in request platform-delivery-5 and section 11.
+  REQUESTS FILED BY BUILDER 2: app-integration-32 (the key on the cover, the reader for the cloud layer,
+  askTextures behind the key, the upload budget), capability-settings-10 (the bench's needs list),
+  platform-delivery-5 (the two files; the index head read before the boot pack answers).
+
+- 2026-12-03 18:50 UTC, BUILDER 2. BUILT AND COMMITTED: the vehicle's textures (79ac4d7f, 57479f32;
   section 9): asked for when a craft or a pad is in the scene, reduced copies first, written to the GPU in
   pieces inside a frame budget. Headless: 95.22 MB at the features' start BEFORE; AFTER nothing from the menu's
   orbit, 5.21 MB then 62.72 MB for the lunar stack, 3.31 MB then 35.43 MB for the launch complex. In the browser
@@ -315,3 +337,200 @@ function milkyWayStages(faceSize: number, mipLevels: number, limit: number, want
 app-integration-26 (the order in src/app: one reader, lazy heights, parallel starts, Play), sky-lighting-12 (the
 sky's stages wired), vehicle-pad-14 (the vehicle's textures), platform-delivery-4 (the stale `assets` set, the
 reduced cloud map, the boot pack's list), atmosphere-clouds-14 (the procedural cover; coarse first until then).
+By builder 2: app-integration-32, capability-settings-10, platform-delivery-5 (section 0's newest line).
+
+## 9. THE VEHICLE'S TEXTURES (builder 2; request vehicle-pad-14; 79ac4d7f, 57479f32)
+
+WHEN. A model's textures are no longer asked for by `MeshSystem.createModel`. They are asked for when the model
+is first added to a batch (it is in the scene) or by `ModelHandle.requestTextures()`. The vessel feature asks
+for EVERY model of a part when the first vessel that has the part is in the scene (also the models only a
+later pose draws: the charred shield, a crushed pad, a lamp - none starts to arrive in the middle of a flight);
+the site feature for a pad's structures when the pad is within its draw distance (80 km) of the camera OR of a
+vessel of the snapshot (a craft on the pad is in the scene, and so is its pad, while the camera is still in
+orbit: the transit's gate waits for both together). Both generate their geometry at their start as before.
+`isIdle()` is "no texture that was asked for is still on its way": a reduced copy on screen is NOT idle.
+
+COARSE FIRST. Beside every map `public/assets/vehicle/<name>.png` lies `coarse/<name>.png`: a quarter of the
+side, the mean of 4 x 4 texels of the baked map, colour maps in linear light (tools/vehicle/coarse.ts; written
+by each bake for what it bakes, and by `bake-textures.ts --coarse` from the baked files as they are - NO MAP WAS
+BAKED AGAIN, the decal atlas is Chrome's drawing and would not come out the same). 70 copies, 8.23 MB for the
+maps' 95.22 MB. tools/vehicle/coarse.test.ts holds every copy on disk to the reduction of its map on disk.
+The loader (src/render/core/mesh/textureLoads.ts, headless): NO FULL MAP IS ASKED FOR WHILE A REDUCED ONE IS ON
+ITS WAY; the reduced copy is shown, the full map replaces it in place, the reduced texture is given back.
+
+UPLOADS ARE SPREAD (the lead's addition). Nothing is written to the GPU between frames: the renderer calls the
+store once a frame (CPU scope `core.textures`), which writes pieces of whole rows - 64 rows of a 2048-wide map -
+always one, and more only inside 2 ms, by the running cost of a texel and of an image's mip chain. At most two
+full maps are decoded and unwritten (a decoded 2048^2 map is 16 MB).
+
+MEGABYTES BEFORE A FIRST FRAME WITH A CRAFT IN IT (headless, on a mesh store that records what it is asked:
+tests/unit/vehicle/textures.test.ts):
+
+| | Before | After |
+|---|---|---|
+| The menu's orbit, no craft | 95.22 MB in 70 files, at the features' start | 0 |
+| The lunar stack enters the scene | (already asked) | 46 maps: 5.21 MB of reduced copies, then 62.72 MB |
+| The launch complex with a craft on it | (already asked) | 35 maps: 3.31 MB, then 35.43 MB |
+
+IN THE BROWSER (batch A, pages of e821c887, the vehicle lab's pad scene, 50 Mbit/s and 20 ms, HTTP cache off;
+tests/browser/cold-start/vehicleTextures.spec.ts; out/cold-start/vehicleTextures.json): 69 maps in 138 requests,
+every reduced copy whole before the first full map is asked for (asserted); 8.23 MB of reduced copies in 1.45 s
+(every map of the scene on screen 1.5 s after the first request); 95.13 MB of full maps in their place, idle
+17.0 s after the first request - the link. The two pictures were looked at (out/screens/cold-start/
+vehicle-pad-coarse.png, -full.png: the same scene; the stencils and the skin's panel lines are soft on the
+copies). Uploads with the FIRST piece size (2048 x 256 texels inside 1 ms): 353 pieces for 138 images, at most
+5 in a frame, the longest frame's upload 3.37 ms. With the piece and the budget as they are now: see section 0.
+
+KNOWN LIMITS. A craft's textures arrive when it spawns, not behind the title's key: the app can ask ahead
+(`askTextures`, request app-integration-32). The bench's needs list does not name the copies (request
+capability-settings-10). Textures are written only in frames: a page that renders none shows none and is not
+idle. A texture that is asked for is never given back when its craft leaves.
+
+## 10. THE CLOUD MAP, COARSE FIRST (builder 2; requests atmosphere-clouds-14, platform-delivery-4 item 2; 0c513bba)
+
+THE COVER IS DERIVED WHEN A SET IS PACKED; THE BAKED SET IS NOT TOUCHED (the lead confirmed the decision). A tile
+set's `contentHash` is the hash of its manifest's body, `globals` included (tools/bake/common/layout.py), and it
+is the set's identity: the proven terrain bounds, the pads' record, the golden's tile lines and
+deploy/pack-sets.json are keyed by it. So the brief's "named in the manifest's globals" is true of the PACKED
+manifest: tools/pack/derived.ts makes an overlay, data/cache/pack-derived/<set>/, with
+`globals/cloudCoverage-2048.png` (2048 x 1024, the mean of 4 x 4 texels of the baked 8192 x 4096 map, the same
+two channels: 2.92 MB for 38.35 MB) and a manifest that is the bake's plus the global `cloudCoverageCoarse`,
+the bake's contentHash unchanged. The packer packs a plain file of the overlay in the place of or beside the
+source's (`PackOptions.overlay`), the boot pack takes it from there, and `check` holds the overlay to a fresh
+derivation: an overlay of another bake and a pack without its derived files are both refused. `cli.ts derive`
+makes only the overlay; `cli.ts tiles` derives, then packs. THE DEV SERVER'S PLAIN FILES NAME NO COVER: a page
+on them loads the full map alone, as before.
+
+THE LOADER (src/render/atmosphere/coverageSource.ts): `CoverageFiles` is where manifests and maps are read -
+`urlCoverageFiles(tilesUrl)` (the default) or `packCoverageFiles(<the page's pack reader>)`;
+`resolveCoverageMap` names the map and, when the manifest has `<map>Coarse`, its cover. The error words are
+builder 1's (a manifest's 404 is an error; on packs the reader's own word).
+
+THE LAYER (clouds.ts): cover first - the entry is `ready` and `refining`, the layer draws,
+`status().coverage` is `{ loaded, total, refining }` and `isIdle()` is false; then the full map takes its place
+in the same entry (texture, wide map, width): the next frame rebinds, the published `clouds.coverageMap` is made
+anew and the shadow map is marched whole. The textures it replaced are kept until `dispose`. A cover that
+cannot be read is reported and the full map still comes; a full map that fails leaves the cover drawing,
+reported. WHEN THE COVER BECOMES PROCEDURAL: `REDUCED_GLOBALS` (derived.ts) is emptied, the overlay and the
+`coarse` branch of `loadCoverage` go, and nothing else knows of it.
+
+IN THE BROWSER: tests/browser/cold-start/cloudCover.spec.ts (the atmosphere lab from 800 km; the spec answers
+the packed set's two addresses with the derived files as they are on disk): cover before map, drawn and not
+idle on the cover, and THE FRAME-EXACT PICTURE AT REST AGAINST A PAGE THAT LOADED THE MAP ALONE, pixel for
+pixel. Results: section 0.
+
+## 11. THE BOOT PACK FOR THE TITLE'S PICTURE; THE FILE SET OF A BUILD; THE CANDIDATE ON THE LOCAL STACK (builder 2; fb180ad7, 10b55fa9)
+
+deploy/boot-pack.json says of every megabyte whether the picture from orbit needs it. An item with `after` is
+measured and NOT packed: it comes after the first frame from the sets' own packs, and stands in the manifest's
+`deferred` with its bytes and the reason.
+
+| | MB | |
+|---|---|---|
+| IN THE PACK: the manifests of the Earth (the packed one), the Moon and the sky | 0.03 | every feature's start |
+| the star catalogue and the named stars | 0.30 | the sky feature's start reads them |
+| THE REDUCED CLOUD COVER | 2.92 | the title's picture is the cloud deck |
+| the Earth's low-resolution albedo | 0.37 | the probe's first frame |
+| the whole Earth at levels 0 and 1, every layer | 4.54 | heights 3.07, images 1.47: what the first frame is drawn from |
+| THE PACK | 8.17 | it was 19.97 |
+| AFTER THE FIRST FRAME: the Earth's images of level 2 | 3.96 | a tenth of the level is under the camera from 800 km |
+| the Milky Way's coarse faces | 2.10 | no star at the title's exposure; today's loader never read them from the pack |
+| the Moon (low-resolution albedo, albedo 0-2, heights 0-1) | 4.97 | behind the Earth's tiles in view |
+| the Earth's masks and night lights of level 3 | 3.55 | of no use before level 3's albedo and heights (46 MB) |
+
+With the program (4.65 MB: page, the gate's entry, the program behind it, the reader worker and the tile worker)
+and the definitions (0.78 MB) the title's set is 13.60 MB of the 25. THE BUDGET HAD COUNTED THE PROGRAM AS
+0.04 MB: the entry (14 kB, named by a meta tag) starts the program with a dynamic import and `firstPaintBytes`
+followed static imports only (corrected, tools/pack/boot.ts). The pack: `d5568d26a82417ffeb20846be8e907ec`,
+8,171,669 bytes, in data/packs/boot with its manifest. NOT MEASURED: what a page's first frame reads beyond
+the pack on a real flight (the index heads of three sets, the pack list; the view's own tiles at levels 2 and
+finer arrive after it) - that is the app's cold-start run with the candidate.
+
+THE EARTH'S SET IS REPACKED LOCALLY with its overlay (under the stack's and the bake's slots, 11 s): 71 packs,
+1 written (the plain files' pack, 41.7 MB), 70 unchanged; index `f9c6391aebc4af461369b3a76b6e6383`; contentHash
+2344143b520fd3c4, the bake's; `check` clean (750,486 tiles, 4 files, 10.72 GB, 0 mismatches, 53 s). The pointer
+of before is out/scratch/cold-start/earth-current-before.json. EVERY STACK RUN SEES THE COVER FROM NOW: the app's
+cloud layer finds `cloudCoverageCoarse` in `/tiles/earth/manifest.json` through its bridge.
+
+THE FILE SET OF A BUILD (tools/pack/buildSet.ts; request platform-delivery-4 item 1): `cli.ts files
+--build=data/stack/client/<hash>` packs `assets-<hash>` from the build's own `assets/` directories (277 files,
+152.0 MB on e1e67a26; `check` clean), named by the build, checked against the build byte for byte; the local
+sets of builds that are gone are removed; the set `assets` of public/assets is no longer packed. No loader
+reads the set (the files' delivery stays the client build's static files, section 5); a loader that does
+names it `assets-<the endpoint document's build>` (src/render/terrain/materials.ts still says `assets`: the
+terrain's file).
+
+THE CANDIDATE ON THE LOCAL STACK (the lead's word; deploy/local/bootPackChoice.ts). The launcher serves the deploy
+manifest's pack while that pack is local. `STACK_BOOT_PACK=<pack id>` makes the LOCAL stack serve a pack of
+data/packs/boot instead, for measuring: the stack's first log line, its endpoint document (`bootPackIs`), its
+state and `status` say `CANDIDATE BOOT PACK <id>, NOT THE DEPLOY MANIFEST'S`; nothing of deploy/*.json is read or
+written; no role sees the variable; refused with `--compose`. FLOWN ONCE EACH WAY (--page=dev --shape=split):
+with it, the shell served 8,171,669 bytes whose SHA-256 begins with the id; without it, 19,969,602 bytes of
+`5b7c3d4f...`, no CANDIDATE word in the log, no `bootPackIs` key, the state's manifest deploy/boot-manifest.json.
+THE COMMAND FOR A COLD START ON THE CANDIDATE: `STACK_NAME=<name> STACK_BOOT_PACK=d5568d26a82417ffeb20846be8e907ec
+node tools/dev/heavy.mjs --class=gpu -- npm run stack -- --page=build --shape=split -- npx playwright test
+tests/browser/app/coldstart.spec.ts --project=functional`.
+
+WAITING FOR THE USER (cold-start wrote neither and uploaded nothing): deploy/boot-manifest.json would be the
+manifest of `d5568d26...`; deploy/pack-sets.json would name the Earth's index `f9c6391a...` and drop `assets`
+for `assets-<build>`. Request platform-delivery-5 has both, and one finding: the pack source reads a set's index
+head before it answers even the boot pack's own files of that set.
+
+## 12. THE COCKPIT'S DETAIL MAPS (builder 2; the lead's item of 2026-12-03)
+
+src/render/cockpit/feature.ts read `detail.json` and the two strips (detail-n.png 4.06 MB, detail-m.png 3.98 MB)
+at its start. Now the start reads the manifest alone (478 bytes: the materials are packed with its layers) and
+binds neutral one-texel arrays; the two maps are asked for by the first frame that draws a cabin (`askDetail`:
+a vessel with a cabin has a pose - a seated pilot's craft, a capsule on the turntable), decoded, written a
+layer a frame (`writeDetail`; sixteen layers of 512 x 512) and then take the arrays' place. Until then the
+cabin is shaded with its detail layers off - the state the shader has for it (`ABLATE.detailTextures`) - and
+`isIdle()` is false; `stats().detailMaps` is `'none' | 'loading' | 'ready' | 'failed'`. Once in, nothing differs
+from before: the same textures, the same mip chains, the ablation mask as the caller set it. Spec:
+tests/browser/cold-start/cockpitMaps.spec.ts. State and results: section 0.
+
+## 13. THE SKY: NOT WIRED (the brief's item 4)
+
+src/render/sky/feature.ts and flare.ts hold another builder's uncommitted change: untouched. The thirty lines
+are request sky-lighting-12's "Requested change", as builder 1 wrote them, with ONE CORRECTION for the candidate
+boot pack of section 11: the coarse faces are no longer in the pack, so the coarse stage is six ranges of
+349,524 bytes from the sky set (after the title's key, where the app holds the sky back), not "0 from the
+network"; the manifest and the catalogue are the pack's as before.
+
+## 14. PUBLIC API ADDED BY BUILDER 2
+
+```ts
+// src/render/core (mesh store)
+ModelHandle.requestTextures(): void
+MeshSystem.registerCoarseTexture(idOrUrl: string, coarse: string): void
+MeshSystem.loads(): { pending: number; total: number; unseen: number }
+MeshSystem.setTextureUploadBudget(ms: number): void                 // default 2
+MeshSystem.textureUploads(): TextureUploadStats                     // { pieces, images, lastMs, maxMs, maxPieces, maxPieceMs, maxFinishMs }
+// src/render/vehicle
+VesselVisualFeature.askTextures(vehicleId?: string): void
+SiteFeature.askTextures(siteId?: string, padId?: string): void
+const COARSE_TEXTURE_DIVISOR = 4;  function coarseTextureFile(file: string): string
+// src/render/atmosphere
+interface CoverageFiles { sets(): Promise<readonly string[] | null>; manifest(tileset: string): Promise<TileManifest>; file(tileset: string, path: string): Promise<Uint8Array> }
+function urlCoverageFiles(tilesUrl: string, fetchFn?): CoverageFiles
+function packCoverageFiles(source: { sets(); manifest(tileset); file(tileset, relPath) }): CoverageFiles
+function resolveCoverageMap(files: CoverageFiles, tileset: string, mapName: string): Promise<CoverageMapAddress | null>   // { path, global, coarse: { path, global } | null }
+AtmosphereFeatureOptions.files?: CoverageFiles
+AtmosphereStatus.coverage: { loaded: number; total: number; refining: number }
+// src/render/cockpit
+CockpitFrameStats.detailMaps: 'none' | 'loading' | 'ready' | 'failed'
+// tools/pack
+PackOptions.overlay?: string | null;  PackOptions.only?: (relPath: string) => boolean
+deriveTileSet({ sourceDir, derivedDir, log? }): DerivedSet;  derivedProblems({ sourceDir, derivedDir }): string[];  reducePng(bytes, divisor)
+buildSetName(build: string): string   // 'assets-<build>'
+BootItem.after?: string               // measured, not packed
+// deploy/local
+const BOOT_PACK_SWITCH = 'STACK_BOOT_PACK';  chooseBootPack(repo, candidateId): BootPackChoice | null;  roleBaseEnv(env)
+```
+
+## 15. HOW TO RUN (builder 2)
+
+- unit: `npx vitest run tests/unit/render-core/textureLoads.test.ts tests/unit/vehicle/textures.test.ts tools/vehicle/coarse.test.ts tests/unit/atmosphere/coverageSource.test.ts tools/pack tests/unit/platform/bootPackChoice.test.ts`
+- the reduced copies of the vehicle's maps, from the baked files: `node tools/dev/heavy.mjs --class=bake -- npx tsx tools/vehicle/bake-textures.ts --coarse`
+- the cover alone: `npx tsx tools/pack/cli.ts derive --sets=earth`; a set with it: `node tools/dev/heavy.mjs --class=stack -- node tools/dev/heavy.mjs --class=bake -- npx tsx tools/pack/cli.ts tiles --sets=earth` (THE STACK'S SLOT TOO: the stack's stand-in serves data/packs, and a pointer must not move under a running stack), then `... cli.ts check --sets=earth`
+- the boot pack: `npx tsx tools/pack/cli.ts boot --build=data/stack/client/<hash>`; the file set of a build: `... cli.ts files --build=data/stack/client/<hash>`
+- the browser, each by itself: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/cold-start/vehicleTextures.spec.ts tests/browser/cold-start/cloudCover.spec.ts tests/browser/cold-start/cockpitMaps.spec.ts --project=functional`
