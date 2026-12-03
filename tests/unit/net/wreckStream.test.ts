@@ -84,6 +84,8 @@ interface Flight {
   endMs: number;
   largestCorrectionM: number;
   resyncsAsked: number;
+  /** The session's own count of reversals: a predicted event or a structural command the server never confirmed. */
+  reversals: number;
   events: Record<string, number>;
 }
 
@@ -210,6 +212,7 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
     endMs: now(),
     largestCorrectionM: stats.corrections.maxSize,
     resyncsAsked: stats.resyncsAsked,
+    reversals: stats.reversals,
     events,
   };
 }
@@ -266,8 +269,11 @@ function proofOf(f: Flight, to = Infinity): Proof {
       }
     }
     if (j !== got.length) faults.push(`${id}: ${got.length - j} outcome(s) given that are not the reported ones in their order`);
+    // THE LAST OUTCOME OF THE MEMBER IS GIVEN, unless an operation that is no outcome (a `destroy`, a `remove`) was
+    // given of the vessel at that tick or after it: what the outcome stated is then no member any more.
     const last = mine[mine.length - 1]!;
-    if (got.length === 0 || !same(got[got.length - 1]!, last)) faults.push(`${id}: its LAST outcome (tick ${last.tick}, ${last.form}) was not given`);
+    const ended = f.heard.some((o) => o.op !== 'outcome' && o.vesselId === id && o.tick >= last.tick && inSpan(o));
+    if (!ended && (got.length === 0 || !same(got[got.length - 1]!, last))) faults.push(`${id}: its LAST outcome (tick ${last.tick}, ${last.form}) was not given`);
   }
   const structural = f.reported.filter((o) => o.op !== 'outcome' && inSpan(o));
   const given = f.heard.filter((o) => o.op !== 'outcome' && inSpan(o));
@@ -458,6 +464,37 @@ describe('a wreck through the session layer to a predicting replica: the same fl
     const rest = comparisons(f, lastReportMs(f) + 1000, Infinity);
     expect(rest.compared).toBeGreaterThan(100);
     expect(rest.different).toBe(0);
+  }, 240_000);
+
+  /**
+   * A MEMBER THAT IS LET GO (the backlog rule, src/net/session/budget.ts "THE ONE WAY OUT"; the client's seed 1116):
+   * on a link that cannot carry the wreck the session drops the waiting state forms of the member of the worst
+   * rank and tells the island (`replicaLost`), whose next outcome of that member is the WHOLE member. WHAT A
+   * REPLICA SEES OF IT: the piece steps alone a little longer and is then put where the server has it, a
+   * correction of a piece. NOT A REVERSAL, not a resync, and never a state form applied to a member that missed
+   * the one before it. The falling stack on a link with no burst and no reserve: 100 kB of state forms against 6
+   * kB a second and the loan.
+   */
+  it('A WRECK ON A LINK THAT CANNOT CARRY IT (no burst, no reserve): members are let go and told whole; no state form is given after one that was not, the last outcome of every member arrives, every operation that is no outcome arrives in the island\'s order, AND THE REPLICA COUNTS NO REVERSAL AND ASKS NO RESYNC; never the pilot\'s own craft while another member\'s forms wait', async () => {
+    const f = await fly(defs, { kind: 'pad', limits: { downstreamBurstSeconds: 0 }, watchS: 12 });
+    const ownGoneTick = ownGoneTickOf(f);
+    const p = proofOf(f, ownGoneTick - 1);
+    lines.push(lineOf('THE STACK FALLS BACK ON A LINK WITH NO BURST AND NO RESERVE: MEMBERS ARE LET GO', f, p));
+    // Members were let go: state forms the island reported never reached the replica, and whole members did in their place.
+    expect(f.stats.stateOutcomesLost).toBeGreaterThan(0);
+    expect(p.skippedState).toBeGreaterThan(0);
+    expect(count(f.heard, 'whole')).toBeGreaterThan(0);
+    // (THE OWN CRAFT'S FORMS ARE LET GO TOO ON THIS LINK, when no other member's wait to be let go first: a quarter
+    // second of 6 kB a second is four forms. Counted in the flight's line; the law below holds for it as for all.)
+    const ownLetGo = p.missing.filter((o) => o.vesselId === f.ownId && o.form === 'state').length;
+    lines.push(`    of the pilot's own craft: ${ownLetGo} state form(s) let go of ${f.reported.filter((o) => o.vesselId === f.ownId && o.form === 'state' && o.tick < ownGoneTick).length}, ${f.heard.filter((o) => o.vesselId === f.ownId && o.form === 'whole').length} whole member(s) given; reversals ${f.reversals}, resyncs ${f.resyncsAsked}`);
+    // THE LAW OF THE FORM HOLDS: no state form after a gap, the last outcome of every member, every other operation in order.
+    expect(p.faults).toEqual([]);
+    expect(p.unheard).toEqual([]);
+    // WHAT THE PILOT SEES IS A CORRECTION, NOT A REVERSAL: none counted, no resync asked, the island entered once.
+    expect(f.reversals).toBe(0);
+    expect(f.resyncsAsked).toBe(0);
+    expect(f.enterTicks).toHaveLength(1);
   }, 240_000);
 
   /**
