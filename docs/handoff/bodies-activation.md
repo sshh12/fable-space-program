@@ -6,6 +6,32 @@ then `git log --oneline -- <owned paths>`.
 
 ## 00. BUILDER 2's RUNNING STATE (the newest line is the truth; times UTC, 2026-12-03)
 
+- **10:00: THE GATE WITH tests/universe ON A COPY OF THE LIVE HEAD, AND THE ONE WALL-CLOCK LINE TAKEN OUT OF
+  IT.** Run 9 (`gate-run-9-live.log`; `node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/gate.mjs`,
+  no guard step, a copy of 575bfb7f with universe-directory's cure f808928a in it; 808 s, beside the
+  integration batch in the GPU slot and a universe fuzzer): the copy's activation `files: 68 (68 same)`, the
+  golden flight; the suites **228 files, 2,389 passed, 1 FAILED, 2 skipped** (759 s). tests/universe in it:
+  **51 files, 703 passed, 0 failed, 2 skipped** (`expiry.test.ts` 1 and `seam-measure.test.ts` 1, skipped by
+  the files themselves); THE DIRECTORY ADDS ABOUT 3.5 MINUTES (759 s for 228 files against run 8's 545 s for
+  175, both beside other jobs; its slowest files 138 s, 71 s, 29 s). THE ONE RED was this package's own
+  `tests/unit/terrain-core/lazyResidency.test.ts`, the TIME line of "a provider with all 27 terrain bodies
+  costs within 10 % of today's two-body provider": 1,056 ms against a bound of 1,022 (884 ms x 1.1 + 50); its
+  memory line held; alone, three times straight after, 5 of 5; green in runs 4 to 8 and on the live tree.
+  THE LEAD'S WORD: a wall-clock assertion is no line of a correctness gate (PACKAGE_RULES 16). BUILT: the test
+  asserts ALWAYS what the time stood for, counted at the tile source: a creation over the 27 terrain bodies
+  READS WHAT A CREATION OVER TWO READS, to the file and the byte (2 manifests, 1,530 tiles, 0 plain files,
+  99,664,245 B, of `earth` and `moon` alone; every one of the six creations the same), and the cache within
+  10 % (162.8 MiB both); the TIME is asserted only with `TERRAIN_PERF=1` (the suite's switch), in a run of
+  the file by itself under the machine's gate, and printed otherwise (`--silent=false` shows it). Both modes
+  5 of 5 (`lazy-default.log`, `lazy-perf.log`). THE MEASURED LINE is section 4's: 684 ms on three bodies, 683
+  ms on 32, a process a creation (in one process the second set of creations runs on the heap the first left:
+  811 and 981 ms beside a GPU batch, the reads identical). THE GATE'S LIST IS EMPTY, as before: the red line
+  was never listed, and it is no line of the gate any more. NOT RE-FLOWN: the whole gate after this change
+  (the lead: no second flight for it).
+- `sweep-hud-leo`'s other state on its first load (the image gate, below): ONE pixel, x 811, y 691 of 1280 by
+  720 (the HUD's lowest band, right of the middle), blue 55 where the reference has 56 (28, 42, 55 against
+  28, 42, 56); with request lead-13 (the lead's).
+
 - **09:25: THE IMAGE GATE ON THE LIVE 32 IS 33 OF 33** (`out/scratch/bodies-activation/browser/images-live.log`;
   `BASELINE_EXPECT_LOOK=3 BASELINE_EXPECT_INCIDENT=on node tools/dev/heavy.mjs --class=gpu -- npx playwright
   test tests/browser/shell/baseline-look.spec.ts tests/browser/shell/baselines.record.spec.ts

@@ -2,7 +2,11 @@
  * Lazy per-body residency of the terrain provider (ARCHITECTURE 10.2, 10.5; MIGRATION_V2 4.1c) on the baked
  * tile sets, and the rule of review 1, finding 1: AN UNLOADED BODY HAS NO HEIGHTS, ONLY BOUNDS.
  *  - a provider over the staged library (27 terrain bodies) with `preload: 'launchSystems'` costs what today's
- *    two-body provider costs;
+ *    two-body provider costs: it READS THE SAME (manifests, tile files, plain files and their bytes, counted at
+ *    the tile source, of the launch bodies alone) and holds a cache within 10 %, asserted always; the TIME
+ *    within 10 % is asserted only with TERRAIN_PERF=1, in a run of this file by itself under the machine's
+ *    gate, and printed otherwise (a wall-clock line is no line of a correctness gate: on 2026-12-03 it was
+ *    the one red of a gate run beside six workers, a GPU batch and a fuzzer, and green alone three times);
  *  - on a body that is not loaded every surface query throws a `TerrainNotLoadedError` (never 0, never the
  *    datum), `elevationRange` answers from the definition, `bodyLoaded` and `residency` say what is there;
  *  - the stable surface is a function of the body, the direction and the band alone: the review's probe F3
@@ -17,7 +21,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '../../../src/core/contracts/defs';
-import { TerrainNotLoadedError } from '../../../src/core/contracts/terrain';
+import { TerrainNotLoadedError, type TileSource } from '../../../src/core/contracts/terrain';
 import { fsDefSource } from '../../../src/core/defs/fsSource';
 import { loadDefs, overlayDefSource } from '../../../src/core/defs/loader';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
@@ -48,34 +52,83 @@ describe.skipIf(!HAS_ALL)('lazy per-body residency on the baked tile sets', () =
     staged = await loadDefs(overlayDefSource(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')), fsDefSource(path.join(REPO_ROOT, 'data', 'staged'))));
   });
 
-  it("a provider with all 27 terrain bodies ('launchSystems') costs within 10 % of today's two-body provider, time and memory", async () => {
+  it("a provider with all 27 terrain bodies ('launchSystems') costs what today's two-body provider costs: the same reads and the cache within 10 % (always), the time within 10 % (TERRAIN_PERF=1)", async () => {
     const terrainBodies = Object.keys(staged.bodies).filter((id) => staged.bodies[id]!.terrain !== null);
     expect(terrainBodies.length).toBe(27);
-    const measure = async (defs: DefLibrary, opts: Parameters<typeof createTerrainProvider>[2]): Promise<{ ms: number; bytes: number; heap: number; loaded: string[] }> => {
-      const runs: { ms: number; bytes: number; heap: number; loaded: string[] }[] = [];
+    /** What a creation asks of its tile source: manifests, tile files and plain files, the bytes of the two last, and of which tile sets. */
+    interface Reads {
+      manifests: number;
+      tiles: number;
+      files: number;
+      bytes: number;
+      tilesets: string[];
+    }
+    interface Run {
+      ms: number;
+      bytes: number;
+      heap: number;
+      loaded: string[];
+      reads: Reads;
+    }
+    const measure = async (defs: DefLibrary, opts: Parameters<typeof createTerrainProvider>[2]): Promise<{ median: Run; runs: Run[] }> => {
+      const runs: Run[] = [];
       for (let i = 0; i < 3; i++) {
+        const fsSource = createFsTileSource(TILES);
+        const reads: Reads = { manifests: 0, tiles: 0, files: 0, bytes: 0, tilesets: [] };
+        const of = (tileset: string): void => void (reads.tilesets.includes(tileset) || reads.tilesets.push(tileset));
+        const counting: TileSource = {
+          manifest: (tileset) => (of(tileset), reads.manifests++, fsSource.manifest(tileset)),
+          tile: async (tileset, layer, key) => {
+            of(tileset);
+            const b = await fsSource.tile(tileset, layer, key);
+            reads.tiles++;
+            reads.bytes += b?.length ?? 0;
+            return b;
+          },
+          file: async (tileset, relPath) => {
+            of(tileset);
+            const b = await fsSource.file(tileset, relPath);
+            reads.files++;
+            reads.bytes += b.length;
+            return b;
+          },
+        };
         const h0 = process.memoryUsage();
         const t0 = performance.now();
-        const tp = await createTerrainProvider(defs, createFsTileSource(TILES), opts);
+        const tp = await createTerrainProvider(defs, counting, opts);
         const ms = performance.now() - t0;
         const h1 = process.memoryUsage();
-        runs.push({ ms, bytes: tp.diagnostics().cache.bytes, heap: h1.heapUsed + h1.arrayBuffers - (h0.heapUsed + h0.arrayBuffers), loaded: tp.loadedBodies() });
+        reads.tilesets.sort();
+        runs.push({ ms, bytes: tp.diagnostics().cache.bytes, heap: h1.heapUsed + h1.arrayBuffers - (h0.heapUsed + h0.arrayBuffers), loaded: tp.loadedBodies(), reads });
       }
-      runs.sort((a, b) => a.ms - b.ms);
-      return runs[1]!;
+      return { median: [...runs].sort((a, b) => a.ms - b.ms)[1]!, runs };
     };
-    const today = await measure(shipped, {});
-    const all27 = await measure(staged, { preload: 'launchSystems' });
-    if (process.env['SOLAR_SYSTEM_VERBOSE']) {
-      console.log(
-        `two-body provider (shipped library, default): ${today.ms.toFixed(0)} ms, cache ${(today.bytes / 1048576).toFixed(1)} MiB, heap+buffers ${(today.heap / 1048576).toFixed(1)} MiB, loaded ${today.loaded.join(', ')}\n` +
-          `27-body provider (staged library, launchSystems): ${all27.ms.toFixed(0)} ms, cache ${(all27.bytes / 1048576).toFixed(1)} MiB, heap+buffers ${(all27.heap / 1048576).toFixed(1)} MiB, loaded ${all27.loaded.join(', ')}`,
-      );
-    }
+    const { median: today, runs: todayRuns } = await measure(shipped, {});
+    const { median: all27, runs: all27Runs } = await measure(staged, { preload: 'launchSystems' });
+    const perf = process.env['TERRAIN_PERF'] === '1';
+    const line = (name: string, r: Run): string =>
+      `${name}: ${r.ms.toFixed(0)} ms, cache ${(r.bytes / 1048576).toFixed(1)} MiB, heap+buffers ${(r.heap / 1048576).toFixed(1)} MiB, loaded ${r.loaded.join(', ')}; read ${r.reads.manifests} manifests, ${r.reads.tiles} tiles and ${r.reads.files} files, ${r.reads.bytes} B, of ${r.reads.tilesets.join(', ')}`;
+    console.log(
+      `${line('two-body provider (the library of before the activation, default)', today)}\n${line("27-body provider (the Sun-rooted library, 'launchSystems')", all27)}\n` +
+        `the time line (27 bodies within 10 % + 50 ms of two) is ${perf ? 'ASSERTED (TERRAIN_PERF=1)' : 'printed, not asserted: a wall-clock figure is judged alone under the lock (TERRAIN_PERF=1)'}`,
+    );
     expect(all27.loaded).toEqual(['earth', 'moon']);
     expect(today.loaded).toEqual(['earth', 'moon']);
+    // THE CAUSE A TIME LINE STANDS FOR, asserted always: a creation over 27 terrain bodies reads what a creation
+    // over two reads, to the file and to the byte, and nothing of a body outside the launch systems; every
+    // creation of either reads the same (it is no measurement: the three runs agree).
+    for (const r of [...todayRuns, ...all27Runs]) expect(r.reads).toEqual(today.reads);
+    expect(today.reads.tilesets).toEqual(['earth', 'moon']);
+    expect(today.reads.tiles + today.reads.files).toBeGreaterThan(0);
     expect(all27.bytes).toBeLessThanOrEqual(today.bytes * 1.1);
-    expect(all27.ms).toBeLessThanOrEqual(today.ms * 1.1 + 50);
+    // THE TIME (the median of three creations each): a wall-clock assertion is no line of a correctness gate
+    // (PACKAGE_RULES 16): asserted only in a perf run of this file by itself,
+    //   TERRAIN_PERF=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/terrain-core/lazyResidency.test.ts
+    // (add --silent=false to see the figures printed above). In ONE process the second set of creations runs on
+    // the heap the first left behind (811 and 981 ms beside a GPU batch on 2026-12-03, the reads identical):
+    // The measured line (tools/bodies/provider-cost.ts, a process a creation, the median of five; hand-off
+    // bodies-activation, section 4): 684 ms on the library of three bodies, 683 ms on the library of 32.
+    if (perf) expect(all27.ms).toBeLessThanOrEqual(today.ms * 1.1 + 50);
   });
 
   it('an unloaded body has no heights, only bounds: every surface query throws, the elevation range answers', async () => {
