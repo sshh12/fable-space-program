@@ -290,11 +290,18 @@ stands): the queue of what the directory decided, held for its batch ("write, th
 prompts, `relevant`, the census, ships, pads, roster, the feed's names. `HostMessages` STAYS as what a
 one-isolate caller constructs (`LocalSession`, the suites, a server of one isolate): it makes both and its
 `take` is theirs in today's order.
-ONE QUESTION OF BEHAVIOUR, FOR THE LEAD: `take` hands out "what the directory and the island said" IN THE ORDER
-IT WAS SAID (one queue per session today: a notice and an event of one pass interleave as they happened). Two
-objects have two queues. Either each entry carries the batch number and a count within it and the gateway
-merges, or the order is restated (the stream's of a pass, then the documents'): the client's suites say
-whether it matters.
+THE ONE QUESTION OF BEHAVIOUR, AND THE LEAD'S ANSWER (2026-12-03): `take` hands out "what the directory and the
+island said" IN THE ORDER IT WAS SAID (one queue per session today: a notice and an event of one pass
+interleave as they happened), and two objects have two queues. **TODAY'S ORDER IS KEPT, TO THE BYTE: the two
+objects do not restate the order of a pass.** EVERY ENTRY EITHER OBJECT HANDS OUT CARRIES ITS PLACE: the pass,
+and its place within the pass AS THE HOST'S SEQUENCE SAW IT (the host's exchanges with the directory are
+synchronous points of that sequence, so what the directory decided at an exchange has a place among what the
+island said before and after it); whoever holds both (the gateway; `HostMessages` in one isolate) merges by
+that place. THE PROOF: the suites named below with the two-pilot table to the byte, AND ONE NEW LINE: over the
+island gate's sequences the merged output of the two objects on a mirror WITHOUT the directory beside the
+stream equals the one-isolate `HostMessages` output entry for entry. THE REASON: the client's lines (0
+reversals; no frame ahead of an outcome in 58,554) were flown on today's order and are not re-opened for a
+refactor.
 THE SUITES THAT HOLD IT: `messages.test.ts` (a replica fed by nothing but the messages), `messages-rest.test.ts`,
 `replica-rule.test.ts` (the two-pilot table: 2,991 B/s, to the byte), `contact-stream`, `stream-order`,
 `ack-durable`, `input-route`, `removed-once`, `clearing`, `early-frames`, `key-helm`, `host-restore` (feeds
