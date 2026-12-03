@@ -1,85 +1,104 @@
 # app-integration-1 (wave 4.5): the app on LocalSession - hand-off, kept as a RUNNING STATE
 
 Builder 1, 2026-12-03. The brief: `docs/WORK_PACKAGES_V2.json`, id `app-integration-1`. Paths: `src/app/**`,
-`index.html`, `tests/browser/app/**`, `tests/browser/mission/**`, `tests/unit/app/**`, this file.
+`index.html`, `tests/browser/app/**`, `tests/browser/mission/**`, `tests/unit/app/**`, this file; and, on the
+lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/shell` and one test (section 8).
 
 ## 0. STATE (read first; the newest line is the truth)
 
-- 2026-12-03 11:40 UTC, builder 1. THE MENU PATH HAS BEEN SEEN IN A BROWSER (batch 1, pages of c043c9f1, real
-  Chrome 158 on the RTX 5090, 1280 x 720): the page without a scenario boots with no loading screen to the
-  shell's title over the live planet at the dawn line in 33.3 s on the dev server (GPU 0.7 s; definitions
-  0.9 s; the session ready 2.8 s; the sound 2.9 s; render pipelines 2.4 to 26.8 s, 157 shader modules; sky,
-  atmosphere, models 22.4 to 27.0 / 27.2 / 30.1 s; the ground 31.4 s; the opening move and the final view
-  33.2 s), the graphics profile of the adapter is in force before the title (clean profile: the starting
-  preset High at 2.4 MP, origin 'seed', a calibration due), a key opens the hub on Play ("Launch", "Resume",
-  "Practice"; the top bar says OFFLINE: the link is 'local'). LOOKED AT: `menu-title.png`, `menu-hub-play.png`
-  (out/screens/app-integration-1). The run's menu test then stopped in the Hangar (its wait asked for an idle
-  renderer under a turning turntable: the spec's fault, mended; batch 2 is in the queue with the tabs, the ten
-  direct-path tests and the two specs of request -15). On that run five direct-path tests of app.spec.ts were
-  red for one reason: they opened the page without a scenario (mended in the spec: a048d371).
-  SINCE THE FIRST JOIN: the graphics profile (src/app/graphics.ts, 4aada2e2); the title's first frames do not
-  wait for the sound (12f14d73); THE ENTRY IS A SMALL CHUNK (580d7564: the built page's `fsp-main` is
-  `main-*.js` of 14,088 B, the program `boot-*.js` of 3,764,740 B is asked for with import() once the boot's
-  progress is on the page; before the split the entry was one chunk of 3,775,429 B); request
-  app-integration-16 (nothing makes or honours a presentation vessel: the Hangar has no craft to show in the
-  empty universe); the cold-start spec for the production build (written, not yet flown: it needs the stack
-  slot and the GPU slot).
-
-- 2026-12-03, builder 1, FIRST JOIN COMMITTED (not yet seen in a browser when this line was written: the batch
-  that looks at it is queued behind this commit; section 3 gets its result). THE PAGE HAS TWO PATHS
-  (`src/app/settings.ts` `isDirectPath`): without `?scenario=` it is THE GAME (no loading screen: the shell's
-  title over the live scene from the boot on, the hub, a flight where the transit hands it over: `src/app/menu.ts`
-  over `src/shell`, on one `LocalSession` for the page's life, which is the shell's `lobby` AND `practice`); with
-  `?scenario=<id>` (or `&pilot=1` alone) it is THE DIRECT PATH, unchanged (loading screen, the scenario flown
-  at once): the image gate, the budget, every integration spec and the browser mission by URL keep their pages.
-  WAITING FOR THE SESSION (the lead's decision of this morning, section 2): a scenario whose start enters no
-  craft (kind 'none') and the mission riding on the spawn. Until its commit, the menu path is opened with
-  `&menuscenario=<a scenario id>` (the spec does it and says so); without it the page says which scenario is
-  missing.
+- 2026-12-03 12:15 UTC, builder 1. THE GAME BOOTS INTO THE MENU AND IS DRIVEN BY KEYBOARD TO A FLIGHT AND BACK
+  (batch 2, pages of c5c57e5f, real Chrome 158.0.8127.107 on the RTX 5090, 1280 x 720, dev server):
+  - `/` (no scenario): no loading screen; the shell's title over the live planet at the dawn line, its key
+    offered 29.5 s after the navigation (33.3 s in batch 1); six tabs, each with its screen;
+  - title -> hub -> "Choose a craft" (the turntable shows the craft on its pad) -> "Choose a pad" (the live
+    globe with the coast and the pads marked) -> briefing -> the transit (508 frames, every camera step inside
+    the path's bound, the exposure at the hand-over EV 14.52 on a meter of 14.52) -> the flight in the chase
+    view with the HUD -> Esc: the flight menu over the running clock -> "Leave the flight" -> the hub, the seat
+    left, the ship in My Ships;
+  - the graphics profile of the adapter is started before the title and is the one in force in flight;
+  - the direct path (`?scenario=`): 9 of 10 as on HEAD before this package (section 1).
+  THAT RUN FLEW THE MENU WITH `&menuscenario=lunar-direct` (the mission scenario: its craft stands on LC-1, the
+  launch went to LC-2): THE EMPTY UNIVERSE AND THE MISSION ON THE SPAWN ARE NOT IN THE SESSION YET (the lead's
+  decision, section 2; their commit will be named at the top of docs/handoff/session-switch.md).
+  NOT YET SEEN: the resume from My Ships after the shell's change of request shell-menu-10 (f5d05ae2: built and
+  unit-tested, the browser run is queued); the cold start on the production build (the spec is written, the
+  build is made: `data/stack/client/a943abbb786c4020`); the browser mission (neither by URL nor through the
+  menu); the frame per phase; ONE FRAME OF 524 ms inside the transit of batch 2 (suspected: the spec's own
+  screenshot in the middle of the transit, taken out since; the queued run names every slow frame).
+  Section 6 is what is left, in order; section 7 what is not met.
 
 ## 1. THE APP AS IT STOOD ON HEAD BEFORE THIS PACKAGE (3d15c221, measured before any change)
 
 | What | State on 3d15c221 | How it was seen |
 |---|---|---|
-| What boots | The v1 game on `createSession` (LocalSession over the universe): `/` flies the definitions' mission scenario behind the loading screen; the capability gate runs first (index.html, src/gate); NO shell, NO menu, NO graphics profile from a calibration (the renderer runs at its defaults), Esc / P is a local pause, `Game.stop()` has no caller | reading src/app/main.ts, game.ts |
-| tests/browser/app, functional | 9 of 10 passed in 14.0 min. THE ONE RED: "frozen start ... a second load gives the same picture": chase, load 1 against load 2, max 18 of 255 on 0.001 % of the values (the class of request lead-13: a view with the HUD is not one picture on every load under Chrome 158; not this package's change: the pages were HEAD's) | `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app --project=functional` (out/scratch/app-integration-1/logs/a-head-functional.log) |
-| Seconds to the revealed view, dev server, 1280 x 720, cold | 72.4 s to the pad's final view (GPU 0.8 to 0.9 s; definitions to 1.2 s, 222 files; simulation ready 4.1 s; render pipelines 3.4 to 55.1 s, 161 shader modules; sky, atmosphere, models 32.6 to 55.1 / 55.9 / 59.2 s; sound 4.3 s; terrain at the start to 71.8 s, 447 tiles, level 20; first frames 72.0 s). Lunar surface cockpit 47.1 s, trans-Earth coast 36.3 s. Three CPU jobs of other builders ran beside it | the same run, test 1 and 2 |
-| A short flight | lift-off, 4.08 km at MET 45.3 s, 201 m/s up; the display's frame interval in that climb at 1280 x 720 p50 17.4 ms (the harness's own clock, not the 60 Hz line) | the same run, test 5 |
-| The frame per phase (existing instruments), the bytes and seconds to the title on the production build | NOT YET MEASURED on HEAD by this builder (section 6 says what is left); the lead's numbers of this morning stand meanwhile: CPU frame at lift-off 6.88 / 10.98 ms median / p95 (15.4 / 25.9 at half speed); 321.6 MB fetched before flight | docs/STATUS.md |
+| What boots | The v1 game on `createSession` (LocalSession over the universe): `/` flies the definitions' mission scenario behind the loading screen; the capability gate runs first (index.html, src/gate); NO shell, NO menu, NO graphics profile (the renderer at its defaults), Esc / P a local pause, `Game.stop()` without a caller | reading src/app/main.ts, game.ts |
+| tests/browser/app, functional | 9 of 10 in 14.0 min. THE ONE RED: "frozen start ... a second load gives the same picture": chase, load 1 against load 2, max 18 of 255 on 0.001 % of the values (the class of request lead-13). It is a flake of the page as it was: green in batch 1 of this package, red again in batch 2, the same numbers | `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app --project=functional` (out/scratch/app-integration-1/logs/a-head-functional.log) |
+| Seconds to the revealed view, dev server, 1280 x 720, cold | 72.4 s to the pad's final view (GPU 0.9 s; definitions 1.2 s, 222 files; simulation ready 4.1 s; render pipelines 3.4 to 55.1 s, 161 shader modules; sky, atmosphere, models 32.6 to 55.9 / 55.1 / 59.2 s; sound 4.3 s; terrain at the start to 71.8 s, 447 tiles, level 20; first frames 72.0 s). Lunar surface cockpit 47.1 s, trans-Earth coast 36.3 s. Three CPU jobs of other builders ran beside it (batch 2 of this package, quieter: about 58 s for the same test) | the same run, tests 1 and 2 |
+| A short flight | lift-off, 4.08 km at MET 45.3 s, 201 m/s up | the same run, test 5 |
+| The program | one entry chunk of 3,504,076 B that the gate names (request bodies-activation-3) | the request; `npm run stack:client` |
+| The frame per phase, the bytes and seconds to the title on the production build | NOT MEASURED on HEAD by this builder; the lead's numbers of that morning stand: CPU frame at lift-off 6.88 / 10.98 ms median / p95 (15.4 / 25.9 at half speed); 321.6 MB fetched before flight | docs/STATUS.md |
 
 ## 2. DECISIONS
 
 - THE MENU'S UNIVERSE (the lead, 2026-12-03, on this builder's question): a `LocalSession` always entered its
-  scenario's craft, seated and counted flown on its pad, so a menu launch to that pad was moved silently to the
-  next pad. NOT an adapter in src/app. The session's builder gives: (1) a scenario whose start enters no craft
-  (start kind 'none', the default mission's instant): nobody seated, every pad free, the clock running: this is
-  what the menu path holds for its life, as `lobby` and `practice` (link 'local': the title says Offline;
-  app-integration-2 hands the NetSession in as `lobby`, `src/app/menu.ts` `createShell({ lobby, practice })`);
-  (2) `SpawnRequest.mission`: the id of a scenario whose objectives apply to the spawned craft. A craft launched
-  through the menu lifts off later than the scenario's instant: the menu-started mission is not the golden
-  flight to the bit; its acceptance is all milestones, cheatCounter 0, no errors.
+  scenario's craft, seated and counted flown on its pad, so a menu launch to that pad is moved to the next pad
+  (seen: the launch went to LC-2). NOT an adapter in src/app. The session's builder gives: (1) a scenario whose
+  start enters no craft (start kind 'none', the default mission's instant): nobody seated, every pad free, the
+  clock running: this is what the menu path holds for its life, as `lobby` AND `practice` (link 'local';
+  app-integration-2 hands the NetSession in as `lobby`: `src/app/menu.ts`, `createShell({ lobby: local,
+  practice: local })`); (2) `SpawnRequest.mission`: the id of a scenario whose objectives apply to the spawned
+  craft. A craft launched through the menu lifts off later than the scenario's instant: the menu-started
+  mission is not the golden flight to the bit; its acceptance is all milestones, cheatCounter 0, no errors; if
+  the mission's pilot cannot take a lift-off some minutes late, that is a finding for the lead with the numbers.
 - `src/app/settings.ts` `menuScenario`: the first scenario in id order whose start is of kind 'none'; no
   scenario id is named in code and there is no other default (a library without one cannot open the menu and
-  the error says so; `&menuscenario=<id>` names one for a test).
-- Two specs of other packages loaded the page without a scenario and expected the pad: request
-  `docs/requests/app-integration-15.md` (pad-pools.spec.ts:74, shell/shell.spec.ts:8).
+  the error says so; `&menuscenario=<id>` names one for a test). `ScenarioDef.start.kind` has no 'none' yet:
+  the comparison is written through `as string` and loses the cast when the type has it.
+- THE DIRECT PATH TAKES NO GRAPHICS PROFILE: its pages are the reference images' and the budget's, which are
+  stated at the renderer's defaults; a page that pins the renderer (`&governor=off`, `&scale=`) takes none
+  either. The profile is the menu path's.
+- THE SHELL ON A LOCAL UNIVERSE (the lead's word on request shell-menu-10): a 'local' link is reachable (My
+  Ships resumes), the top bar is neutral for it, the leave sentence on the pad follows the seat's state. Built
+  by this builder in src/shell (section 8).
 
 ## 3. THE JOINS MADE (each with its spec)
 
+Specs: `tests/browser/app/menu.spec.ts` (M1 "by keyboard from the title to the pad ...", M2 "leave and resume
+a parked ship ...", M3 "the menu path: the boot reports its steps ..."), `tests/browser/app/app.spec.ts` (the
+direct path's ten), `tests/browser/app/coldstart.spec.ts`, `tests/unit/app/entry.test.ts`,
+`tests/unit/shell/localLink.test.ts`.
+
 | Join | Where | Spec | State |
 |---|---|---|---|
-| Two paths; the direct path unchanged | settings.ts `isDirectPath`, main.ts | tests/browser/app/app.spec.ts (the ten of section 1) | built; browser run queued |
-| The boot without a loading screen: the steps of the direct path's loading screen, kept without a screen and reported by the title's status line; the first paint's boot screen (index.html) carries the step until the shell is on the page | bootProgress.ts, main.ts, index.html | menu.spec.ts, first test | built; browser run queued |
-| The shell over the live scene: made before the renderer (its title stands while the scene is built), ticked by its own loop until the frame loop exists; `booted()` and `gatePassed()` when the scene exists; Play opens when the view is final | game.ts `makeMenu`, menu.ts | menu.spec.ts, first test | built; browser run queued |
-| The opening move (shell-menu 0c (e)): the boot's last frames look along the bearing a dive to the home pad begins with until the scene there is final, then come round to the menu orbit | menu.ts `opening`, game.ts `whileLoading` | menu.spec.ts (`opening === 'done'` before the title offers its key) | built; browser run queued |
-| The menu's camera per screen (planet from the menu orbit with `menuFraming`, turntable, site, pad), glides, lens shift, exposure hints | menu.ts | menu.spec.ts (screens of every tab) | built; browser run queued. The turntable shows a craft only when one of that vehicle stands in the scene (an empty universe has none: section 6) |
-| Input contexts (menu, transit, flight) from the shell's intent; the flight menu on Esc / P over the live flight (no pause on the menu path) | game.ts, menu.ts `intent` | to write | built, unseen |
-| The transit with its gates (the launch acknowledged, the simulation's ground in, the craft's models in), the holding drift with its words, the hand-over into the chase rig (a blend about the craft in log distance) | menu.ts `transitFrame`, game.ts `handedOver` | to write, when the session's commit is in | built, unseen |
-| Leaving (detach, the rise back, `left()`), a resume (attach, a log-distance arc to the ship), a lost craft ("Back to the menu" on the HUD's failure card) | menu.ts `riseToMenu`, `resume`, game.ts | to write | built, unseen |
-| The leave guard by the shell's rule (request shell-menu-2) | game.ts `inFlight` = `shouldGuardUnload` | unit: tests/unit/shell/model.test.ts (the shell's) | built |
-| The menu's type faces before the title (request shell-menu-4, item 2, for the menu; the HUD's family is the lead's `UI_FONT_FAMILY`) | main.ts `loadShellFonts` | menu.spec.ts | built |
-| The session is let go with the page | main.ts `pagehide` -> `Game.stop()` -> `sim.dispose()` | none | built |
-| `window.__test.sessionKind` ('local'), `stores()`; `window.__menu` (the shell's hooks with the host's) | testHooks.ts | menu.spec.ts | built |
+| Two paths; the direct path unchanged | settings.ts `isDirectPath`, main.ts, boot.ts | app.spec.ts | GREEN as on HEAD (9 of 10) |
+| The entry is a small chunk: main.ts installs window.__test, reads the path, puts the boot's progress on the page and asks for the program with import() (request bodies-activation-3) | main.ts, boot.ts | entry.test.ts (the entry's static graph reaches no part of the program; 3 tests); the build: `fsp-main` = main-*.js 14,088 B, boot-*.js 3,764,740 B | GREEN (unit); the built page not yet loaded in a browser |
+| The boot without a loading screen: the steps of the direct path's loading screen kept without a screen, reported by the title's status line; the first paint's boot screen (index.html) carries the step until the shell is on the page | bootProgress.ts, boot.ts, index.html | M3 | GREEN |
+| The shell over the live scene: made before the renderer, ticked by its own loop until the frame loop exists; `booted()` and `gatePassed()` when the scene exists; Play opens when the view is final; the title's first frames do not wait for the sound (Play does) | game.ts `makeMenu`, menu.ts | M3 | GREEN |
+| The opening move (shell-menu 0c (e)): the boot's last frames look along the bearing a dive to the home pad begins with until the scene there is final, then come round to the menu orbit | menu.ts `opening`, game.ts `whileLoading` | M3 (`opening === 'done'` before the key) | GREEN; whether it keeps the dive free of a long frame is the queued run's question |
+| The menu's camera per screen (planet from the menu orbit with `menuFraming`, turntable, site, pad), glides, lens shift, exposure hints | menu.ts | M3 (six tabs), M1 (the three deploy screens); LOOKED AT | GREEN. The turntable shows a craft only when one of that vehicle stands in the scene (request app-integration-16) |
+| Input contexts (menu, transit, flight) from the shell's intent; Esc / P opens the flight menu over the live flight (no pause on the menu path); the HUD makes room while it is open | game.ts, menu.ts `intent` | M1 | GREEN (the HUD's hiding under the flight menu: built after batch 2, unseen) |
+| The transit with its gates (the launch acknowledged, the simulation's ground in, the craft's models in), the holding drift with its words, the hand-over into the chase rig (a blend about the craft in log distance, 1.2 s) | menu.ts `transitFrame`, game.ts `handedOver` | M1 | GREEN but for one frame of 524 ms in 508 (under inquiry) |
+| Leaving (detach, the rise back, `left()`) | menu.ts `riseToMenu` | M1 | GREEN |
+| A resume (attach, the view flies to the ship in log distance over 3 s, then control) | menu.ts `resume` | M2 | built; was RED on the shell's rule (request shell-menu-10), mended in src/shell, the browser run queued |
+| A lost craft: "Back to the menu" on the HUD's failure card ends the flight through the shell | game.ts `failureActions`, menu.ts `endFlight` | none yet | built, unseen |
+| The graphics profile: the gate's report, `startGraphics` on the settled canvas, `Renderer.setQuality` before the title, the Settings screen's `GraphicsHost`, `fitToCanvas` on a grown canvas, `announceDrawing`, the floor meter written at pagehide | graphics.ts, game.ts | M3 (clean profile: High, 2.4 MP, origin 'seed', calibration due, stale 'notCalibrated'), M1 (read back in flight: the same) | GREEN for the start and the read-back; a change through the Settings screen is unseen |
+| The leave guard by the shell's rule (request shell-menu-2) | game.ts `inFlight` = `shouldGuardUnload` | the shell's tests/unit/shell/model.test.ts | built |
+| The menu's type faces before the title (request shell-menu-4, item 2, for the menu) | boot.ts `loadShellFonts` | M3 (the pictures) | GREEN |
+| The session is let go with the page | boot.ts `pagehide` -> `Game.stop()` -> `sim.dispose()` | none | built |
+| `window.__test.sessionKind` ('local'), `stores()`; `window.__menu`; `window.__graphics` | testHooks.ts | M1 to M3 | GREEN |
+
+PICTURES LOOKED AT (out/screens/app-integration-1, batch 2 unless said): `menu-title` (the wordmark, the lit
+planet with the limb in the upper third, PRESS ANY KEY on its plate, the clock in the foot), `menu-hub-play`
+(Launch / Resume / Practice, the top bar OFFLINE with a red dot: mended in the shell since), `deploy-vehicle`
+(the stack on LC-1 at dawn beside its tower, the stage strip, the reach ladder), `deploy-pad` (two sites with
+their local time and sun, LC-1 "In use", LC-2 free, the pads marked on the live globe inside the coast's
+outline), `deploy-briefing`, `transit-mid` (the dive over the island, "TO THE PAD" and SPACE SKIP),
+`flight-handover` (the stack on LC-2's bare apron in the chase view, the HUD whole; LC-2 has no tower: the
+site's data), `flight-menu` (over the flight; the HUD's panels showed beside and under the rail: hidden under
+the flight menu since), `my-ships` (two ships; "CANNOT BE RESUMED NOW": the shell's rule, mended since),
+`menu-hub-settings` (Graphics: High, NOT CALIBRATED), `menu-hub-credits` (the sources by section). NOT LOOKED
+AT: `menu-hub-hangar`, `menu-hub-ships`, `menu-hub-universe`, `after-leave-hub` (saved, asserted as real
+images by their statistics only).
 
 ## 4. PUBLIC API (src/app)
 
@@ -88,54 +107,131 @@ Builder 1, 2026-12-03. The brief: `docs/WORK_PACKAGES_V2.json`, id `app-integrat
 isDirectPath(settings: Pick<AppSettings, 'scenarioId' | 'pilot' | 'menu'>): boolean
 menuScenario(defs: DefLibrary, requested: string | null): string        // throws when no start of kind 'none' is defined
 AppSettings += menu, menuScenarioId, reducedMotion, uiScale             // &menu=1, &menuscenario=, &reduced=1, &uiscale=
+// main.ts (the entry chunk) -> boot.ts (the program)
+bootGame(deps: BootDeps): Promise<Game>          // { settings, direct, testApi, loading, bootProgress, onFatal }
 // bootProgress.ts
 createBootProgress(): BootProgressTracker        // a LoadingScreen without a screen; steps(): BootStep[]; extra(label); mounting()
 // menu.ts
-createMenuHost(deps: MenuDeps): MenuHost         // shell, owns, opened, viewSettled(), frame(snapshot, dt, frameMs): CameraState | null,
+createMenuHost(deps: MenuDeps): MenuHost         // shell, owns, opened, flightMenuOpen, viewSettled(), frame(snapshot, dt, frameMs): CameraState | null,
                                                  // update(dt, flightMenuPressed), endFlight(end), hooks(), dispose()
-MENU_FOV_Y, RESUME_BLEND_S, HAND_OVER_BLEND_S
+MENU_FOV_Y, RESUME_BLEND_S = 3, HAND_OVER_BLEND_S = 1.2
+// graphics.ts
+startAppGraphics(deps: { gpu, canvas, renderer, reportError }): Promise<AppGraphics>   // host: GraphicsHost, boot: GraphicsBoot, applied(), state(), frame(dt), dispose()
 // game.ts
 GameDeps.menu?: { boot(): BootProgress; settings: SettingsHost; cards; mounting(); reducedMotion?; uiScale? }
-Game.menu: MenuHost | null
+Game.menu: MenuHost | null        Game.graphics: AppGraphics | null
 // pilot.ts
 PilotDriver.start(mission?: ScenarioDef)         // the menu path names the mission the launched craft carries
 // timing.ts
-FRAME_STAGES += 'shell'                          // the shell's update is inside the CPU frame line
+FRAME_STAGES += 'shell'                          // the shell's update and the floor meter are inside the CPU frame line
+// poseMath.ts
+smoother(x), slerpDir(a, b, t), mixAbout(pivot, a, b, k, lift?)
 // window
-window.__menu: { hooks(), action(action), endFlight(end) }     window.__test.sessionKind, stores()
+window.__menu: { hooks(), action(action), endFlight(end) }     window.__graphics(): { started, state, applied, governor }
+window.__test.sessionKind, stores()
 ```
 
 URL: `/` the game; `/?scenario=<id>[&pilot=1]` the direct path; `/?pilot=1` the direct path on the definitions'
-mission; `/?menu=1&pilot=1` the menu path with the scripted pilot taking the craft at the hand-over.
+mission; `/?menu=1&pilot=1` the menu path with the scripted pilot taking the craft at the hand-over (it flies
+`snapshot.scenario`'s mission: with the session's change, the mission the spawn carries).
+
+WHERE app-integration-2 PLUGS IN: (1) the lobby: `src/app/menu.ts`, `createShell({ lobby: local, practice:
+local })`: `lobby` becomes the NetSession's `{ stores, universe }`; the menu host's `session` (the one the frame
+loop draws) then has to follow the shell's `practice` side, and whoever replaces the drawn session disposes it
+first (`Game.stop()` does for the page's end; a swap inside a page is not built: the menu path holds one
+session). (2) The planning service: nothing in src/app chooses a provider today; the map and the HUD are fed
+`sim.commands` and the snapshot as in v1 (the session's in-process planning is behind them); the chooser of
+src/client/planning goes where `features.map.update(...)` and `createHud({ commands })` take their inputs in
+game.ts. (3) `window.__test.sessionKind` is the literal 'local' in testHooks.ts.
 
 ## 5. HOW TO RUN AND VERIFY
 
-- `npx vitest run src/app tests/unit/app tools/dev/boundaries.test.ts`; `npm run typecheck:paths -- src/app tests/browser/app tests/browser/mission`
-- `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app --project=functional`
-- the mission: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test --project=mission` (alone in the GPU slot, about 45 minutes)
+- `npx vitest run src/app tests/unit/app tests/unit/shell tools/dev/boundaries.test.ts`; `npm run typecheck:paths -- src/app src/shell tests/browser/app tests/browser/mission tests/unit/app tests/unit/shell`
+- `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app --project=functional` (about 25 min: split it; `-g "by keyboard"` is M1 alone, 3 min)
+- the cold start: `npm run stack:client`, then `STACK_NAME=fsp-app-integration-1 npm run stack -- --page=build -- node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app/coldstart.spec.ts --project=functional` (writes out/app-integration-1/coldstart.json)
+- the mission: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test --project=mission` (alone in the GPU slot, about 45 minutes; `MISSION_UNTIL=MAX_Q` for three minutes of it)
 
-## 6. WHAT IS LEFT, IN ORDER (the successor's list; nothing below is done unless section 0 says so)
+## 6. WHAT IS LEFT, IN ORDER
 
-1. LOOK at the first join in a browser (the queued batch): the title, the hub's tabs, no error; the direct
-   path's ten specs still as in section 1.
-2. Graphics: `window.__fspGate`, the quality table, `startGraphics` after the canvas has settled,
-   `renderer.setQuality(boot.profile)` before the title, the resize rule, `announceDrawing`, the Settings
-   screen's `GraphicsHost` (labs/shell/settingsHost.ts is the reference; capability-settings 10 and 10b), the
-   profile read back in flight; then the calibration host over the app's session and cameras (labs/bench/main.ts
-   is the reference) and the first Play's probe.
-3. The Deploy flow when the session's commit is in (the scenario of kind 'none', `SpawnRequest.mission`):
-   by keyboard and by mouse to the pad; leave and resume a parked ship; Practice with the network blocked;
-   Credits; the block pages still do not request the main bundle (the gate's specs hold that today).
-4. The turntable's display vessel in an empty universe (`VesselSnapshot.presentation`: the contract names it;
-   the app adds the craft to the snapshot it renders) and the exploded stage view.
-5. The browser mission by URL (one run, alone in the GPU slot), then through the menu by keyboard
-   (`/?menu=1&pilot=1`), with the per-phase lines.
-6. The budgets: the frame per phase (app.perf.spec.ts and the mission's lines), the v2 columns (menu and
-   turntable, transit, low Mars orbit, map), the cold start on the production build against 25 MB and 8 s
-   (`npm run stack:client`; `STACK_NAME=fsp-app-integration-1 npm run stack -- --page=build -- ...`), the gate's
-   entry chunk in the first paint (request bodies-activation-3), "the page never stalls" from the title to
-   control on the pad.
+1. The queued run of M1 (the transit's long frame named) and M2 (the resume on the mended shell); look at
+   `flight-resumed`, `my-ships`, the flight menu without the HUD.
+2. The cold start on the production build (the spec and the build exist), then what the numbers say: the
+   title's status line is on the page with the 14 kB entry, but the SCENE behind the title needs what the
+   features fetch at their start (the lead's 321.6 MB), which is other packages' to defer (request
+   capability-settings-6 names each; the client does not read the boot pack or the pack source yet:
+   docs/handoff/platform-delivery.md).
+3. The browser mission by URL (one run, alone in the GPU slot, from a committed state), its per-phase lines.
+4. When the session's commit is in: `menuScenario` without `&menuscenario=`; the request's `mission` (where the
+   Hangar's "LUNAR LANDING - ADVANCED" comes from is where the id comes from: the shell builds the request, so
+   this is a line of src/shell's deploy flow or of the app's `universe` hand-over, to be read then); M1 to the
+   HOME pad; the mission through the menu (`/?menu=1&pilot=1`, the keys of M1, then the mission spec's loop:
+   add a `MISSION_VIA=menu` opening to tests/browser/mission/lunar-direct.spec.ts line 475).
+5. The calibration's host over the app's session and cameras (labs/bench/main.ts is the reference:
+   `CalibrationHost` with `runShot`, `cpuProbe`, `canvasSettled`, `appliedProfile`), the first Play's probe,
+   `storeProbe` / `storeCalibration`, the probe check, the Settings screen's re-run (graphics.ts
+   `calibration.run` is null today and the screen says why); then "Ultra on the reference GPU from a clean
+   profile" and the ballast flag.
+6. By mouse to the pad; Practice with the network blocked; the block pages still do not request the main
+   bundle (tests/browser/gate holds that; not re-flown on the two-chunk build by this builder).
+7. The budgets: the frame per phase (tests/browser/app/app.perf.spec.ts and the mission's lines), the v2
+   columns (menu and turntable, transit, low Mars orbit from a scenario start, map), "the page never stalls"
+   from the title to control on the pad as a spec of its own (the transit's frame times are in
+   `window.__menu.hooks().lastTransit.frameMs`; `window.__app.cpuSlowest()` names a frame).
+8. The turntable's display vessel on the empty universe and the exploded stage view (request
+   app-integration-16; the app's side: menu.ts `turntableVessel` takes a vessel with `presentation: true`).
+9. pad-pools.spec.ts test 2 once more alone on a quiet machine (the lead's word; section 9).
 
-## 7. NOT MET (said plainly; this list is the truth until a line above says otherwise)
+## 7. NOT MET (said plainly)
 
-Everything of the brief's ACCEPTANCE is unproven at this commit: no browser has seen the menu path yet.
+- THE BROWSER MISSION: not flown, by URL or through the menu.
+- CALIBRATION: not built. From a clean profile the page takes the starting preset of the adapter's class (High
+  at 2.4 MP on the reference GPU, not Ultra) and the Settings screen says the check cannot be run from this
+  page; no ballast run.
+- THE COLD START: not measured on the production build; the 25 MB and 8 s to the title cannot be met by
+  src/app alone (item 2 of section 6).
+- THE v2 BUDGET COLUMNS, THE CPU FRAME PER PHASE, "THE PAGE NEVER STALLS": not measured; one frame of 524 ms
+  was seen in a transit.
+- tests/browser/app does not yet cover: menu to pad BY MOUSE, Practice with the network blocked, the gate's
+  block pages on the two-chunk build. Leave and resume: written, red before the shell's change, not re-flown.
+- THE DEPLOY FLOW TO THE HOME PAD ON THE EMPTY UNIVERSE and the mission on the spawn: wait for the session.
+- THE HANGAR'S TURNTABLE on the empty universe: the planet (request app-integration-16); the exploded stage
+  view is not drawn by the app at all (the shell asks for it; the app frames the whole craft).
+- A resume flies a log-distance arc about the craft over 3 s from wherever the menu's camera is; a resume of a
+  ship around another body than the menu's planet was not tried (the menu's camera state says `focusBodyId` =
+  the home site's body).
+
+## 8. OUTSIDE src/app, ON THE LEAD'S WORD (request shell-menu-10; commit f5d05ae2)
+
+- `src/shell/link.ts` (NEW): `linkReachable(state)` ('online' or 'local'), `linkTone(state, practice)`,
+  `linkWords(link, practice, number)`, `LINK_DOT_CLASS`.
+- `src/shell/shell.ts`: `linkUp` = `linkReachable(...)` (was `state === 'online'`); the top bar's words and
+  dot through link.ts (a 'local' link: "Offline" with the neutral dot `sh-off`; the head count stays with
+  'online'). `src/shell/screens.ts:328` (the title's head count and ticker) still asks for 'online': a local
+  universe has no head count to state.
+- `src/shell/leaveOutcome.ts`: `seatFlown(pads, vesselId)` (the pad's state in the pads store: 'reserved' =
+  never flown, 'occupied' = flown); `leaveOutcome(s, rules, fmt, practice, flown)`: on the pad a flown craft
+  "stays on its pad" and is saved in My Ships with the rule's sentence; never flown (or not stated): as before.
+- `src/shell/screens.ts`: the flight menu hands `seatFlown(ctx.session.stores.pads.get(), ...)` in.
+- `src/shell/index.ts`: the exports. `tests/unit/shell/localLink.test.ts`: 6 tests.
+- NOT CHANGED: item 3 of the request (the Play card says "LIVE UNIVERSE" on a local lobby), and Settings says
+  "Sound comes with a later update. The game is silent for now" (the app has its sound in flight: the shell's
+  `SettingsHost` has no audio member).
+- WHAT THE SESSION DOES WITH A CRAFT THAT WAS NEVER FLOWN (read in src/session/local.ts 1495, 1728): `detach()`
+  leaves it on its pad; it is rolled back when the NEXT launch is seated, not at the leave. The sentence "goes
+  back to the hangar and the pad is released" is therefore true at the next launch, not at once.
+
+## 9. REQUESTS AND FINDINGS
+
+| Request | To | State |
+|---|---|---|
+| app-integration-15: two specs of others loaded the page without a scenario | the lead | DONE by the lead (5eeaaa89); flown in batch 2: shell.spec.ts 2 of 2 green; pad-pools.spec.ts test 1 green, TEST 2 RED once ("the lander on the Moon at 1440p": app frame p99 7.07 ms against 6, three CPU jobs of others beside it; the lead takes it for load; to be flown once more alone) |
+| app-integration-16: nothing makes or honours a `presentation` vessel | the session's builder (the lead's routing) | open |
+| shell-menu-10: the shell took a local link for down; the leave sentence | built by this builder on the lead's word | items 1, 2, 4 done; item 3 open |
+| bodies-activation-3 (the entry chunk in the first paint) | answered in this package's paths | the entry is 14 kB; the pack tool's count is its owner's |
+
+Open requests of others that name src/app, as they stand: shell-menu-2 (the leave guard: DONE here, game.ts
+`inFlight`); shell-menu-4 item 2 (the type before the HUD: the menu's faces are loaded before the title; the
+HUD's family is the lead's constant); capability-settings-4 / -5 (the cockpit's read-outs at low profiles: not
+in this package's way); capability-settings-6 (what the page loads to draw anything: IN THE WAY of the cold
+start); capability-settings-9 (the Settings screen behind the model: `GraphicsHost.stale()` of graphics.ts
+already returns `staleNow`'s six reasons).
