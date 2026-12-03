@@ -278,6 +278,10 @@ export class UniverseCore {
   });
   /** Forecast chains and coasts that somebody needed, by vessel id (U14: lazy). */
   readonly chains = new RecordMap<ForecastChain>().watched((id) => this.touch('chain', id));
+  /** Documents being made (`reading`), nested. */
+  private reads = 0;
+  /** What documents asked of the coasts of rows an island flies (`coastRead`): a memo by vessel id, no state. `of`, `patches`: the kept chain it was copied from, as it stood. */
+  private readonly coasts = new Map<string, { chain: ForecastChain; of: ForecastChain | null; patches: ForecastChain['patches'] | null }>();
   /** Acts that wait for a reserved vessel's release (U4). */
   readonly deferred = new RecordMap<DeferredAct[]>().watched((id) => this.touch('deferred', id));
   /** The per-body passive index: closed orbits that are clear for ever, by the body they circle. */
@@ -1038,6 +1042,7 @@ export class UniverseCore {
     rec.lineageTick = tick;
     rec.crafts = [];
     this.chains.delete(rec.id);
+    this.coasts.delete(rec.id);
     this.writeRow(rec);
   }
 
@@ -1052,6 +1057,7 @@ export class UniverseCore {
     this.vessels.delete(rec.id);
     this.goneIds.add(rec.id);
     this.chains.delete(rec.id);
+    this.coasts.delete(rec.id);
     this.deferred.delete(rec.id);
     this.write({ kind: 'removed', vesselId: rec.id, reason, wallMs: this.wall });
     // 15.5, "shown as such, with its reason" (review 1, finding 17): an owner WITHOUT a session is told when it comes
@@ -1137,6 +1143,7 @@ export class UniverseCore {
    */
   chainOf(rec: VesselRec, toTick: number): ForecastChain | null {
     if (rec.landed || rec.status === 'tombstone') return null;
+    if (this.reads > 0 && rec.islandId !== null && !ruleOff('chain.read')) return this.coastRead(rec, toTick);
     let chain = this.chains.get(rec.id);
     if (!chain || chain.headTick > rec.headTick) {
       chain = createChain({ bodyId: rec.bodyId, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } }, rec.headTick);
@@ -1164,6 +1171,55 @@ export class UniverseCore {
       this.effect({ kind: 'census', vesselId: rec.id });
     }
     return chain;
+  }
+
+  /**
+   * A DOCUMENT IS MADE: what `make` asks of the coast of a row AN ISLAND FLIES is computed and handed back
+   * without being kept (request universe-directory-31, item 2). A read of a document does not write.
+   *
+   * WHY THOSE ROWS: how far a chain is computed is state (above), and `asked` is what a restart makes the same
+   * chain from. But the head of a row an island flies moves with every report, and its chain is void with it
+   * (`islands.report`): a gateway that asks the own clock's message of a session at every pass (where is the
+   * craft NOW, for the warp its altitude and the launch range allow: `clockPlan.situation`) made the chain again
+   * at every pass, with one tick asked, and that was a row of `chain` and a batch behind every pass of every
+   * flying session, each of them the state of a question, not of the universe. Nothing a session is shown of
+   * such a row comes from the stored chain that does not come from the row's own state, which the report's
+   * batch holds. A DECISION (a clock's plan, a screening, a fate) asks outside `reading`, and what it had
+   * computed is kept and written as before; the chain of a row no island flies (passive, cruising) stays where
+   * it is extended, by a read too: its head does not move, it is computed once, and what a viewer had computed
+   * further is published (U14).
+   */
+  reading<T>(make: () => T): T {
+    this.reads++;
+    try {
+      return make();
+    } finally {
+      this.reads--;
+    }
+  }
+
+  /**
+   * The coast of a row an island flies, for a read: the kept chain where it reaches `toTick` as it stands, else
+   * A COPY of it (or a chain from the row's head when none is kept) extended to `toTick` - `extendChain` is a
+   * function of the chain as it stands and of the tick asked for, and replaces the patches it computes, so the
+   * copy is what the kept chain would have become and the kept chain is not touched. The copy is remembered
+   * while the row and the kept chain stand as they stood when it was made (a memo: no state, never written, a
+   * restart computes it when it is asked again).
+   */
+  private coastRead(rec: VesselRec, toTick: number): ForecastChain {
+    const held = this.chains.get(rec.id);
+    const kept = held && held.headTick <= rec.headTick ? held : null;
+    if (kept && kept.patches.length > 0 && (kept.terminal !== null || kept.capped || kept.endTick >= toTick)) return kept;
+    let memo = this.coasts.get(rec.id);
+    const stands = memo !== undefined && (kept ? memo.of === kept && memo.patches === kept.patches : memo.of === null && memo.chain.headTick === rec.headTick && memo.chain.start.bodyId === rec.bodyId && memo.chain.start.r.x === rec.x && memo.chain.start.r.y === rec.y && memo.chain.start.r.z === rec.z && memo.chain.start.v.x === rec.vx && memo.chain.start.v.y === rec.vy && memo.chain.start.v.z === rec.vz);
+    if (!memo || !stands) {
+      const chain: ForecastChain = kept ? { ...kept, work: 0 } : createChain({ bodyId: rec.bodyId, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } }, rec.headTick);
+      delete chain.asked;
+      memo = { chain, of: kept, patches: kept ? kept.patches : null };
+      this.coasts.set(rec.id, memo);
+    }
+    extendChain(this.system, memo.chain, toTick, { maxPatches: ruleOff('U14.cap') ? Number.MAX_SAFE_INTEGER : this.rules.time.forecastMaxPatches, terrainHeight: this.terrainHeight, lostDistance: this.rules.expiry.lostDistance });
+    return memo.chain;
   }
 
   /** A commit changed the row's orbit: its forecast is discarded (U14). */

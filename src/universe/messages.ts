@@ -438,13 +438,14 @@ export function clockMessageOf(u: Universe, accountId: string, role: 'own' | 'li
   const pilot = u.pilots.get(accountId);
   const clock = role === 'live' ? u.live : pilot?.clockId ? u.clocks.get(pilot.clockId) ?? null : null;
   if (!clock) return null;
-  return {
+  // (A read: where the pilot's craft and its target are NOW is asked of their coasts without the answer being kept, `UniverseCore.reading`.)
+  return u.reading(() => ({
     type: 'clock',
     role,
     clock: clockState(clock, (id) => u.callsignOf(id), (id) => u.isIdle(id)),
     maxRate: role === 'own' ? maxRateOf(u, accountId) : 1,
     offers: role === 'own' ? offersOf(u, accountId) : [],
-  };
+  }));
 }
 
 // -------------------------------------------------------------------------------------------- the census
@@ -475,7 +476,8 @@ export function censusEntryOf(u: Universe, rec: VesselRec, viewer: string | null
   const head = u.headOf(rec);
   // (The chain is asked for past its head only: what a viewer, a screening or a horizon search has had computed
   // further is published as it is, U14.)
-  const chain = rec.landed ? null : u.chainOf(rec, rec.headTick + 1);
+  // (A read, `UniverseCore.reading`: of a row an island flies the entry states what a decision or an earlier read of this pass had computed, and keeps nothing.)
+  const chain = rec.landed ? null : u.reading(() => u.chainOf(rec, rec.headTick + 1));
   // A chain that never ends (a clear orbit; a vessel at rest has none) ends "for ever" after its head.
   const forEver = head + CENSUS_FOR_EVER_TICKS;
   const chainEndTick = chain ? Math.min(chain.endTick, forEver) : forEver;
@@ -626,7 +628,7 @@ function coastAt(u: Universe, rec: VesselRec, bodyId: string, tick: number): { r
     const at = propagate(makeOrbit(bodyId, u.system.body(bodyId).mu, { x: rec.x, y: rec.y, z: rec.z }, { x: rec.vx, y: rec.vy, z: rec.vz }, rec.headTick / TPS), Math.max(tick, rec.headTick) / TPS);
     return { r: at.r, v: at.v };
   }
-  const s = localState(u, rec, Math.max(tick, u.headOf(rec)));
+  const s = u.reading(() => localState(u, rec, Math.max(tick, u.headOf(rec))));
   return s && s.bodyId === bodyId ? { r: s.r, v: s.v } : null;
 }
 

@@ -120,6 +120,7 @@ export const RULE_SWITCHES = {
   'U13.unpaced': ['U13','an object whose private pacing clock ended is never resolved un-paced: the live clock paces it (fates.watchFate)'],
   'U13.reach': ['U13', 'an object whose private pacing clock ended is resolved un-paced although another owner\'s vessel is within reach of its arc (fates.watchFate)'],
   'U14.cap': ['U14', 'a chain is extended past forecastMaxPatches (core.chainOf)'],
+  'chain.read': ['U14', 'a document that asks the coast of a row an island flies extends the kept chain: a row of `chain` and a batch behind every pass of a flying session (core.chainOf, core.reading)'],
   'U14.segments': ['U14', 'new forecast patches are not written as worldline segments (core.chainOf)'],
   'U14.discard': ['U14', 'a commit keeps the forecast (core.discardChain)'],
   'U14.earliest': ['U14', 'a clock does not clamp to a sphere-of-influence crossing of a member (clockPlan.planClock)'],
