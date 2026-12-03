@@ -374,7 +374,15 @@ suites through at-head after a commit.
   million; no admission more was GRANTED and no vessel, pair or reservation differs).** Which of the two it is,
   the mirror or a commit to src/sim between 3a948d02 and ee535ed1 (contact-docking's compact outcomes and
   docking operations lie between), this run alone does not say: THE SAME LANE IN PROCESS WITH THE SWITCH OFF
-  (label `aprime`) DOES; its end is stated below when it has ended.
+  (label `aprime`) DOES.
+- **ENDED: THE SAME LANE IN PROCESS WITH THE SWITCH OFF, on ee535ed1: 3,000 sequences, 0 failed, AND EVERY COUNT
+  IS THE MIRROR'S TO THE LAST DIGIT, ADMISSIONS ASKED 10,143,390 AMONG THEM.** SO: (a) **THE MIRROR CARRIES
+  EVERYTHING**: 3,000 sequences, 120,000 operations and ten million admissions asked give the same counts
+  through messages alone as in process; (b) THE 33 ADMISSIONS ASKED MORE THAN F11's RUN ARE NOT THE MIRROR'S:
+  they are of the tree, between 3a948d02 and ee535ed1, with the cadence's switch off. Whether they are of
+  another package's commits to src/sim in between or of stages 2 to 4 with the switch off (whose statements
+  are the old ones by construction) is said by the lane ON THE COMMIT BEFORE STAGE 2 (02238db1, label
+  `parent`): its end is stated below when it has ended; if no line states it, it had not.
 
 
 
