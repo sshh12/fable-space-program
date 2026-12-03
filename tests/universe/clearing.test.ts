@@ -15,12 +15,13 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 import { canonicalPoseOp, isCanonicalPoseOp } from '@/net';
 import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
 import { replayJournal, rowRadius } from '@/universe/host';
-import { HostMessages, shipsOf } from '@/universe/messages';
+import { shipsOf, type HostMessages } from '@/universe/messages';
 import type { Effect } from '@/universe/records';
 import { orbiter } from '../unit/sim-island/helpers';
 import { aboutBody, TPS } from './fixtures';
 import { structureOf } from '@/sim/vessel';
 import { CAPSULE, FERRY, hostRig, type HostRig } from './hostRig';
+import { messagesOver } from './portRig';
 import { rule } from './mutation';
 import { Replica, ServerHashes, flyControlTicks, overTheWire, sameIsland } from './replica';
 
@@ -49,7 +50,7 @@ function enterIntruder(rg: HostRig, head: number, gap: number, dv: Vec3): void {
 /** A pilot flying `victim` for a second, then `intruder` (another owner's, unattended) appearing `gap` x its radius away with `dv`. */
 async function appear(gap: number, dv: Vec3): Promise<{ rg: HostRig; feed: HostMessages; islandId: string; radius: number; checkpoint: { bytes: Uint8Array; journalIndex: number; tick: number } }> {
   const rg = await hostRig(undefined, { padDuties: false });
-  const feed = new HostMessages(rg.host);
+  const feed = messagesOver(rg.host, rg.u);
   rg.ship('victim', 'vic');
   // (Its head one control tick after the second the pilot flies first: it appears at the first control tick after `appear` returns.)
   enterIntruder(rg, rg.u.liveTick() + TPS + 4, gap, dv);
@@ -263,7 +264,7 @@ describe('U5 on real islands: the clearing effect and what the host hands the is
 describe('U5 at the timeout: the move reaches a replica as an operation (lead decision D-U5)', () => {
   it('the island reports ONE pose operation in the wire\'s canonical form, stamped with the tick of the timeout; a session aboard the moved ship, fed nothing but the wire\'s messages, holds the server\'s island at every control tick before and after the move (TODAY the end of the pair is an islandEnter, which holds the move: the clearing pair has no carrier, request universe-directory-6)', async () => {
     const rg = await hostRig(undefined, { recordOps: true, padDuties: false, canonicalPose: canonicalPoseOp });
-    const feed = new HostMessages(rg.host);
+    const feed = messagesOver(rg.host, rg.u);
     rg.ship('victim', 'vic');
     // (Entered in the instant the victim was, its head a second ahead: the piloted ship is the later arrival by the tie-break.)
     enterIntruder(rg, rg.u.liveTick() + TPS, 1.2, v3.zero());

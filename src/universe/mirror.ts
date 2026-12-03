@@ -288,6 +288,7 @@ export class DirectoryEndpoint {
   private sentWanderers: string[] = [];
   private sentRules: UniverseRules | null = null;
   private ask: ((q: HostAsk) => unknown) | null = null;
+  private hears: ((effect: Effect, at: number) => void) | null = null;
   /** What the host behind this endpoint said of itself (`hostJournals`, `hostWrites`). */
   private host = { journals: false, writes: false, stateless: false };
   /** The host's rows of the batch came with the `flush` being handled: it is not asked for them. */
@@ -335,6 +336,11 @@ export class DirectoryEndpoint {
       // (An exchange with nothing to say: its reply is what changed since the last one.)
       sync: () => null,
       decided: () => u.decided,
+      // (The host has carried out an effect the directory decided for a session, and its stream says so with its place in the host's sequence: `listen`.)
+      told: (effect: Effect, at: number) => {
+        if (!this.hears) throw new Error('universe: the stream of a host told an effect the directory decided for a session, and nothing stands beside the directory to word it (DirectoryEndpoint.listen)');
+        this.hears(effect, at);
+      },
       // ---- the polls of a settle
       timersDue: () => u.timersDue(),
       run: () => u.run(),
@@ -411,6 +417,18 @@ export class DirectoryEndpoint {
   /** How the directory asks the host behind this endpoint for its part of a batch (`HostAsk`): synchronous, answered before the batch is made. */
   attach(ask: (q: HostAsk) => unknown): void {
     this.ask = ask;
+  }
+
+  /**
+   * WHERE WHAT THE DIRECTORY DECIDED FOR A SESSION IS WORDED (request universe-directory-25, item 1): the host
+   * behind this endpoint carries out the directory's effects, and its stream hands on those that are the
+   * directory's to word (`IslandStream`, `StreamOptions.told`: in a worker `MirrorPort.told`) AT THE MOMENT THE
+   * HOST TELLS THEM, as a call of an exchange, with their place in the host's sequence. `hears` is what stands
+   * beside the directory for that host's sessions (`DirectoryDocuments.effect`). One per endpoint: the stream of
+   * one host; a second call replaces the first.
+   */
+  listen(hears: ((effect: Effect, at: number) => void) | null): void {
+    this.hears = hears;
   }
 
   private askHost(q: HostAsk): unknown {
@@ -731,6 +749,17 @@ export class MirrorPort implements DirectoryPort {
     if (this.durableNow !== null) return this.durableNow();
     this.fresh();
     return this.status.durableSeq;
+  }
+
+  /**
+   * WHAT THE STREAM OF THIS MIRROR'S HOST HANDS ON TO THE DIRECTORY'S SIDE (`StreamOptions.told`; not a member of
+   * the port: the host does not say it, its stream does): an effect the host has carried out that the directory
+   * decided for a session, with its place in the host's sequence. One exchange, which the host waits for: what
+   * stands beside the directory words it there, of the directory's records as they are at that point
+   * (`DirectoryEndpoint.listen`).
+   */
+  told(effect: Effect, at: number): void {
+    this.ask('told', [effect, at]);
   }
 
   /** What the directory asks of the host over this mirror (`DirectoryEndpoint.attach`). */

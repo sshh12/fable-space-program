@@ -26,9 +26,10 @@ import type { TerrainProvider } from '@/core/contracts/terrain';
 import type { StoredUniverse } from '@/core/contracts/universe';
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
 import type { HostListener, HostOptions } from '@/universe/host';
-import { HostMessages } from '@/universe/messages';
+import type { HostMessages } from '@/universe/messages';
 import { applyBatch, copyBatch, copyStored, emptyStored, type Batch } from '@/universe/stored';
 import { hostRig, type HostRig } from './hostRig';
+import { messagesOver } from './portRig';
 import { storedDiff } from './storage-contract';
 
 /** One operation of a script: something done through the public surface; `say` puts its answer in the transcript. */
@@ -158,7 +159,7 @@ function flagsOf(f: Flight): string[] {
 }
 
 function listen(f: Flight): void {
-  f.feed = new HostMessages(f.rg.host);
+  f.feed = messagesOver(f.rg.host, f.rg.u);
   f.rg.host.taps.push(recorder(f));
   watch(f);
 }
@@ -256,7 +257,7 @@ export async function flyCut(f: Flight, script: Script, to: number, cuts: readon
       const taps = f.rg.host.taps;
       // (The host's listener is the island's stream of the assembler: `HostMessages.stream`.)
       taps.splice(taps.indexOf(f.feed.stream), 1);
-      f.feed = new HostMessages(f.rg.host);
+      f.feed = messagesOver(f.rg.host, f.rg.u);
       return;
     }
     await f.rg.restore(f.rg.storage.read()!, f.terrain ? await f.terrain() : undefined);

@@ -19,14 +19,22 @@
  *   `mirror-verify`     `mirror`, and after every exchange the endpoint compares EVERY record of the directory
  *                       with what it last sent and throws at a change no mark covered. It walks every record:
  *                       for suites, not for the long lanes.
+ *   `mirror-split`      `mirror` WITH NO DIRECTORY BESIDE THE HOST (request universe-directory-25, item 1): the
+ *                       host stands as it stands in a worker. Whatever takes the directory by the host
+ *                       (`localDirectory`: `new HostMessages(host)`, `shipsOf`, the session support) THROWS.
+ *                       A suite's stream is then the two objects made each on its side (`messagesOver`): an
+ *                       `IslandStream` of the host alone, told to a `DirectoryDocuments` of the `Universe`
+ *                       alone through the mirror's exchange.
  */
+import type { UniverseHost } from '@/universe/host';
+import { DirectoryDocuments, HostMessages, IslandStream, type MessagesOptions } from '@/universe/messages';
 import { DirectoryEndpoint, MirrorPort } from '@/universe/mirror';
-import { DIRECTORY_PORT_CALLS, DIRECTORY_PORT_FIELDS, DIRECTORY_PORT_HOLDER_CALLS, directoryBeside, type DirectoryPort } from '@/universe/port';
+import { DIRECTORY_PORT_CALLS, DIRECTORY_PORT_FIELDS, DIRECTORY_PORT_HOLDER_CALLS, directoryBeside, directoryOf, type DirectoryPort } from '@/universe/port';
 import type { Universe } from '@/universe/universe';
 
-export type PortKind = 'direct' | 'strict' | 'mirror' | 'mirror-asked' | 'mirror-verify';
+export type PortKind = 'direct' | 'strict' | 'mirror' | 'mirror-asked' | 'mirror-verify' | 'mirror-split';
 
-const KINDS: readonly PortKind[] = ['direct', 'strict', 'mirror', 'mirror-asked', 'mirror-verify'];
+const KINDS: readonly PortKind[] = ['direct', 'strict', 'mirror', 'mirror-asked', 'mirror-verify', 'mirror-split'];
 
 /** The two ends of a mirror the rig made, by its port (what a measurement reads: `DirectoryEndpoint.count`, `MirrorPort.count`). */
 const ENDS = new WeakMap<DirectoryPort, { endpoint: DirectoryEndpoint; port: MirrorPort }>();
@@ -41,7 +49,7 @@ export function mirrorEnds(port: DirectoryPort): { endpoint: DirectoryEndpoint; 
  * question of the directory through `structuredClone`. The directory itself is named beside the port for the
  * callers that are not the host (`directoryBeside`: `HostMessages`' documents, the session support).
  */
-export function mirrorPort(u: Universe, options: { polls?: 'known' | 'asked'; verify?: boolean; /** A measurement: the time inside the directory's side of the exchanges (`handleMs`) and in the transport's two copies of each (`cloneMs`). */ meter?: { handleMs: number; cloneMs: number } } = {}): MirrorPort {
+export function mirrorPort(u: Universe, options: { polls?: 'known' | 'asked'; verify?: boolean; /** The directory is NOT named beside the port (`mirror-split`): the host stands as in a worker. */ alone?: boolean; /** A measurement: the time inside the directory's side of the exchanges (`handleMs`) and in the transport's two copies of each (`cloneMs`). */ meter?: { handleMs: number; cloneMs: number } } = {}): MirrorPort {
   const endpoint = new DirectoryEndpoint(u, { verify: options.verify ?? false });
   const meter = options.meter;
   // WHAT THE ISLAND'S STREAM ASKS OF ITS PORT IS THE DIRECTORY'S AT EVERY EXCHANGE (the verifying mirror; request
@@ -87,9 +95,27 @@ export function mirrorPort(u: Universe, options: { polls?: 'known' | 'asked'; ve
   });
   made = port;
   endpoint.attach((q) => structuredClone(port.asked(structuredClone(q))));
-  directoryBeside(port, u);
+  if (!options.alone) directoryBeside(port, u);
   ENDS.set(port, { endpoint, port });
   return port;
+}
+
+/**
+ * THE STREAM OF A SUITE'S SESSIONS over a host of this rig and its directory `u`: `new HostMessages(host, options)`
+ * as a one-isolate caller makes it, wherever the directory stands in the host's isolate (in process, or beside a
+ * mirror). OVER A MIRROR WITH NO DIRECTORY BESIDE THE HOST (`mirror-split`) THE TWO OBJECTS ARE MADE EACH ON ITS
+ * SIDE: `DirectoryDocuments` of the `Universe` alone, listening at the host's endpoint; `IslandStream` of the host
+ * alone, which hands what its host told on through the mirror (`MirrorPort.told`: one exchange, through
+ * `structuredClone` like every other); and `HostMessages` holds the two as a gateway would, joining what each
+ * hands a session by its place. A reach across throws: the stream has the host and its port, the documents the
+ * directory, and `localDirectory(host)` has nothing to answer with.
+ */
+export function messagesOver(host: UniverseHost, u: Universe, options: MessagesOptions = {}): HostMessages {
+  const ends = mirrorEnds(host.u);
+  if (!ends || directoryOf(host) !== null) return new HostMessages(host, options);
+  const documents = new DirectoryDocuments(u);
+  ends.endpoint.listen((effect, at) => documents.effect(effect, at));
+  return new HostMessages(new IslandStream(host, { ...options, told: (effect, at) => ends.port.told(effect, at) }), documents);
 }
 
 /** The kind `HOST_RIG_PORT` names; `direct` when it is unset. */
@@ -153,6 +179,8 @@ export function portOver(u: Universe, kind: PortKind = portKind()): DirectoryPor
       return mirrorPort(u, { polls: 'asked' });
     case 'mirror-verify':
       return mirrorPort(u, { verify: true });
+    case 'mirror-split':
+      return mirrorPort(u, { alone: true });
     default:
       return u;
   }
