@@ -6,6 +6,53 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 19:15 UTC, BUILDER 3, RUNNING STATE (it supersedes the 17:35 line below; the builder's last line
+  supersedes it). QUEUED AT THIS WRITING: the ballast run and the budget columns (log b3-k2-perf.log), the cold
+  start on the new order (b3-c9-coldstart.log), the menu's legs at 2560 x 1440 (b3-m4-legs.log), all under
+  out/scratch/app-integration-1/logs. NOT MET, FIRST:
+  - THE COLD START'S TARGETS (run c8, the production build on packs, 50 Mbit/s, a clean profile, the cache on, the
+    reader's bytes counted): the planet behind the title 32.6 s and 165.5 MB (T1: 8 s, 25 MB); Play 50.2 s and
+    263.1 MB (T2: 30 s, 150 MB); to the end of calibration 184.3 s and 619.6 MB. The shell's title on black: 3.5 s,
+    5.1 MB (inside the brief's 8 s and 25 MB). The app's order after that run (092726bd: the heights, the
+    Milky Way's faces and the calibration's data behind the key, the sound behind the features' starts) is
+    UNFLOWN on the production build.
+  - "THE PAGE NEVER STALLS": three frames with no script in them, each the first paint of a screen the shell has
+    just built (run a2, 1280 x 720: 70 and 60 ms after the title's key, 96 ms at "Choose a craft"; 6 intervals of
+    33 ms or more in 145 frames, the longest 66.7 ms). The transit has none. NOT CURED (the lead's word for
+    src/shell is there; not reached). NOT RE-FLOWN at 2560 x 1440 yet.
+  - THE FRAME-INTERVAL LINE AND THE MAIN THREAD'S 6 ms IN THE MISSION: as builder 2 left them (4 phases of 78; 76 of
+    78 over 6 ms at p99). None is the app's stages; by owner in requests -27 (the terrain: largest in 72 phases)
+    and -28 (vehicle, session, core, sky, effects).
+  - THE CALIBRATION TAKES 35.0 s ON THE DEV SERVER AND 45.3 s ON THE PRODUCTION PAGE against "under 30 s"
+    (ARCHITECTURE 29.2): the first look's scene needs 8.5 s to be idle. It is NOT SKIPPABLE and there is NO PROBE
+    CHECK (request -29: the shell's plate has no control; the lead gave its shell side to this package, not
+    reached). THE LIFT-OFF'S EXHAUST CLOUD STAYS ON THE HOME PAD FOR THE NEXT SCENE (request -31, the effects').
+  - THE BALLAST RUN, THE BUDGET COLUMNS: specs written, queued, no result yet.
+  WHAT IS (flown, green):
+  - CALIBRATION FROM A CLEAN PROFILE (run k1, dev server, 2560 x 1440, GPU lock): the page begins it by itself
+    1.5 s after the title's key when the 2,200 files of the shots' data are in; the shell's plate, no key under
+    it, a second `Shell.calibrate()` false; ULTRA AT NATIVE (probe 5.39 ms at High, shots at Ultra: 6.70, 7.12,
+    2.06, 1.56 ms p95; confirmation 7.12 of 11 ms; CPU score 89.9); stored under the gate's fingerprint; THE
+    PROFILE IN FORCE IN FLIGHT ON THE PAD IS THE STORED ONE (native, quality scale 1); a second load starts on
+    it and begins nothing; Settings > Graphics shows it, a change there is in force and the player's own, reset
+    brings it back, "Run the calibration again" flies it (31.9 s, Ultra). On the production page: Ultra too.
+  - REQUEST app-integration-26: item 1 (one reader), item 2 (no height before the first frame; with
+    terrain-render's 62082888 nothing waits for one but what stands on a body), item 4 (the key on the menu's
+    data), item 5 (the reader's bytes in every mark) FLOWN in run c8; item 3 is the loaders'.
+  - M1 TO M4 AND THE GATE'S BLOCK PAGES (run a2, pages of 2cbdf319): 6 of 6; the block pages also on the
+    production build (run c8). The menu boots to the title's key in 14.6 s on the dev server (29.5 s before).
+  PICTURES LOOKED AT (contact sheets out/scratch/app-integration-1/sheets/b3-*.png): the nine of the calibration
+  (the result's card "CALIBRATED - This machine runs Ultra"; Settings > Graphics "CHOSEN FOR THIS MACHINE /
+  ULTRA / NVIDIA GeForce RTX 5090 - calibrated <date>" with every row, its milliseconds and the strip; "YOUR
+  OWN CHOICE, OVER THE CALIBRATION / LOW" after the change; the four shots under the plate "CALIBRATING GRAPHICS
+  FOR THIS MACHINE - ABOUT 35 S - Flight n of 7": the pad at dawn, the lift-off, the craft over the limb, the
+  cockpit with its three displays; the flight on the pad at Ultra) and the nineteen of run a2 (the title, the
+  six tabs - THE HANGAR NOW SHOWS THE CRAFT ON ITS PAD, My Ships empty and with the left ship, the rules, the
+  credits - the three deploy screens, the hand-over, the flight menu, the resume, Practice's briefing and
+  flight, the two block pages). Wrong in them: the exhaust cloud of request -31 (two pictures); Settings still
+  says "Sound comes with a later update" (the shell's line, section 8).
+  REQUESTS FILED BY THIS BUILDER: -27, -28, -29, -30 (BUILT by terrain-render, 62082888), -31.
+
 - 2026-12-03 17:35 UTC, BUILDER 3, RUNNING STATE BEFORE ITS FIRST BROWSER BATCH (written before the batch; the
   builder's last line supersedes it). BUILT AND COMMITTED, GREEN IN NODE (159 unit tests of src/app and
   tests/unit/app, the boundary test, the typecheck of src/app, the specs and src/shell), NOT YET FLOWN IN A BROWSER:
