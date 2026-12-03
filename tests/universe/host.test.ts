@@ -118,12 +118,16 @@ describe('UniverseHost: the scheduler and its executor (6.2)', () => {
     rg.time.advance(1000);
     const [plan] = rg.u.plan({ upMs: rg.time.upMs() }, (id) => rg.host.factsOf(id));
     expect(plan).toMatchObject({ islandId, lane: 'realTime', tick: EPOCH, targetTick: EPOCH + TPS, limitTick: EPOCH + TPS, dueTick: EPOCH + TPS, lagTicks: 0, heldFor: [] });
+    // (Held for a pilot who is awaited, as after a restart, 15.4: one whose socket is back is awaited by nothing,
+    // and the hold goes where the plan is made: `sessions.releasePilotHold`.)
+    rg.u.pilot('ann')!.connected = false;
     rg.u.islands.get(islandId)!.heldFor.add('pilots');
     const [held] = rg.u.plan({ upMs: rg.time.upMs() }, (id) => rg.host.factsOf(id));
     expect(held).toMatchObject({ limitTick: EPOCH, dueTick: EPOCH, heldFor: ['pilots'] });
     rg.host.run({ upMs: rg.time.upMs() });
     expect(island.tick).toBe(EPOCH);
-    rg.u.islands.get(islandId)!.heldFor.delete('pilots');
+    rg.u.pilot('ann')!.connected = true;
+    expect(rg.u.plan({ upMs: rg.time.upMs() }, (id) => rg.host.factsOf(id))[0]).toMatchObject({ limitTick: EPOCH + TPS, heldFor: [] });
     rg.host.run({ upMs: rg.time.upMs() });
     // (It coasts alone: it RESTS until formation must look again, `UniverseHost.rests`, and is not behind; a pilot's
     // input brings it to its clock's tick.)
