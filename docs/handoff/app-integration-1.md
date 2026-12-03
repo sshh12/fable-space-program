@@ -141,6 +141,13 @@ direct path's ten), `tests/browser/app/coldstart.spec.ts`, `tests/unit/app/entry
 | The menu's type faces before the title (request shell-menu-4, item 2, for the menu) | boot.ts `loadShellFonts` | M3 (the pictures) | GREEN |
 | The session is let go with the page | boot.ts `pagehide` -> `Game.stop()` -> `sim.dispose()` | none | built |
 | `window.__test.sessionKind` ('local'), `stores()`; `window.__menu`; `window.__graphics` | testHooks.ts | M1 to M3 | GREEN |
+| (builder 2) THE TILE SOURCE FROM THE ENDPOINT DOCUMENT: `/endpoints.json`, the first API candidate that serves `/packs.json`, the pack source with the origin-private cache for the height authority and the same `TileSourceSpec` for the terrain feature and its workers; the boot pack checked (length, SHA-256) and asked for with the first read, behind the title; plain `/tiles` where the page serves no document or no candidate serves a pack list, with the reason; the dev server's page does not ask (`&endpoints=1` does) | delivery.ts, boot.ts, game.ts, features.ts, settings.ts | tests/unit/app/delivery.test.ts (9); coldstart.spec.ts on the stack | unit GREEN; the production page: section 5a |
+| (builder 2) THE FILE-SET BRIDGE: the sky's and the cloud map's plain addresses (`/sky/*`, `/tiles/index.json`, `/tiles/<set>/manifest.json`, `/tiles/<set>/globals/*`) answered from the packs' file sets, counted | delivery.ts `bridgeFileSets` | delivery.test.ts; coldstart.spec.ts (`delivery.bridge`) | unit GREEN; section 5a |
+| (builder 2) THE SHELL BEFORE THE SESSION: the title is on the page from the program, the definitions and the type; the height authority, the renderer and the session are made behind it; the status line counts the boot pack's bytes and the heights read | pendingSession.ts, game.ts (`makeMenu` first), menu.ts (`session: ShellSession`, `terrain()`), bootProgress.ts (`extra().progress`) | tests/unit/app/pendingSession.test.ts (3); M1, M3 (run a2) | GREEN |
+| (builder 2) THE TURNTABLE'S DISPLAY CRAFT on the empty universe (request app-integration-16, the app's side): `presentationVessel` of the session's package on the first pad of the home site nobody has, stated for every frame's body, the stage view eased over 0.8 s; the universe never holds it | menu.ts `present`, `displayCraft`, `displayPad`; game.ts draws `shown` | M1 (run a2: hero 'turntable', `meridian-lunar` on `lc-1`, `state().vessels` empty); the pictures `deploy-vehicle`, `menu-hub-hangar` LOOKED AT | GREEN; the stage view drawn apart is unseen |
+| (builder 2) The menu's own analysis handed to the session (`SessionOptions.vehicleFacts`) | menu.ts `vehicleFacts`, game.ts | M1 | GREEN |
+| (builder 2) What a frame leaves to run after it in its task (promise continuations), measured; the shell's continuation of a launch's answer timed apart | timing.ts `after`, game.ts loop, menu.ts `spawnAnswerMs`, testHooks.ts `cpuAfterFrame` | the mission's menu opening (run m2) | GREEN |
+| (builder 2) The boot's warm-up: the display craft stands on the home pad while the boot's frames are drawn | menu.ts `present` (the opening's first phase) | M1 (soft: no shader module and no synchronous pipeline made at the first turntable) | built; NOT YET FLOWN at this line's writing: section 0 says |
 
 PICTURES LOOKED AT (out/screens/app-integration-1, batch 2 unless said): `menu-title` (the wordmark, the lit
 planet with the limb in the upper third, PRESS ANY KEY on its plate, the clock in the foot), `menu-hub-play`
@@ -184,6 +191,34 @@ smoother(x), slerpDir(a, b, t), mixAbout(pivot, a, b, k, lift?)
 // window
 window.__menu: { hooks(), action(action), endFlight(end) }     window.__graphics(): { started, state, applied, governor }
 window.__test.sessionKind, stores()
+
+// ---- builder 2 ----
+// delivery.ts
+resolveDelivery(o: DeliveryOptions): Promise<Delivery>      // { fetch, pageUrl, askEndpoints?, bootPack?, cache?, onBootPack?, sha256?, now?, scope?, log? }
+Delivery: { kind: 'pack' | 'fetch'; spec: TileSourceSpec; source: TileSource; endpoints; reason; heights; boot; report(): DeliveryReport; dispose() }
+readEndpointDocument(fetch, url): Promise<EndpointDocument | null>     findPackList(fetch, doc, pageUrl): Promise<{ url: string | null; tried: string[] }>
+fetchBootPack(fetch, pack, pageUrl, sha256, onProgress?): Promise<Uint8Array>
+bridgeFileSets(scope, packs, pageUrl, now): { counts, files, remove() }      BRIDGED, ENDPOINTS_URL, PLAIN_TILES_URL, PACK_CACHE_BYTES (2 GiB)
+// pendingSession.ts
+createPendingSession(defs): PendingSession                  // { stores: ClientStores; universe: UniverseCommands; following; follow({ stores, universe }) }
+followingStore<T>(initial: T): FollowingStore<T>            localRules(defs): UniverseRules
+// game.ts
+GameDeps.delivery: Delivery                                  // required: where the page reads its baked data from
+// features.ts
+FeatureDeps.tileSource: TileSourceSpec
+// menu.ts
+MenuDeps.session: ShellSession (was LocalSession)            MenuDeps.terrain(): TerrainProvider | null (was a value)
+MenuHost.present(snapshot, realDt): SimSnapshot              // the snapshot the frame is drawn from: with the turntable's display craft
+MenuHost.vehicleFacts(vehicle): { massWet, diameter, height } | null
+hooks(): + display: { vehicleId, padId, explode, want } | null, spawnAnswerMs: number | null
+// timing.ts
+FrameTimings.after(frameNumber, ms), afterSlowest(): { frame, ms }[]
+// settings.ts
+AppSettings += endpoints: boolean | null, bootPack, packCache        // &endpoints=1|0, &bootpack=0, &packcache=0
+// bootProgress.ts
+extra(label): { progress(done, total), done() }
+// window
+window.__delivery(): DeliveryReport                          window.__app.cpuAfterFrame()
 ```
 
 URL: `/` the game; `/?scenario=<id>[&pilot=1]` the direct path; `/?pilot=1` the direct path on the definitions'
@@ -205,6 +240,10 @@ game.ts. (3) `window.__test.sessionKind` is the literal 'local' in testHooks.ts.
 - `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app --project=functional` (about 25 min: split it; `-g "by keyboard"` is M1 alone, 3 min)
 - the cold start: `npm run stack:client`, then `STACK_NAME=fsp-app-integration-1 npm run stack -- --page=build -- node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app/coldstart.spec.ts --project=functional` (writes out/app-integration-1/coldstart.json)
 - the mission: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test --project=mission` (alone in the GPU slot, about 45 minutes; `MISSION_UNTIL=MAX_Q` for three minutes of it)
+- (builder 2) THE MISSION THROUGH THE MENU: the same command with `MISSION_VIA=menu` (pictures under out/screens/mission-menu, the record out/mission/browser-mission-menu.json; `MISSION_VIA=menu MISSION_UNTIL=MAX_Q` proves the opening in three minutes). Every milestone is now taken in the chase, map and cockpit views on either path.
+- (builder 2) THE COLD START, WITH THE GPU SLOT TAKEN BEFORE THE STACK'S (the lead's word of 2026-12-03: a stack is not held while its suite waits for the GPU): `npm run stack:client` first (the launcher builds it otherwise, inside both slots, behind the CPU queue), then, when `node tools/dev/heavy.mjs --status` shows the stack free, `STACK_NAME=fsp-app-integration-1 node tools/dev/heavy.mjs --class=gpu -- npm run stack -- --page=build --shape=split -- npx playwright test tests/browser/app/coldstart.spec.ts --project=functional`. `--shape=split`: the page reads packs only where an API candidate serves `/packs.json`, and the combined shape's game role does not yet.
+- (builder 2) by mouse through Practice: `-g "by mouse through Practice"` of menu.spec.ts (M4).
+- contact sheets of a run's pictures (nine to a sheet, a third of their size): `node out/scratch/app-integration-1/sheet.mjs <out prefix> 3 3 3 <png...>` (scratch, pngjs).
 
 ## 5a. THE COLD START AS IT STANDS (for the builder of the features' loading; the lead's decision on request app-integration-19)
 
