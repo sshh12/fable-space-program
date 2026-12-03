@@ -345,14 +345,17 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## 0. For netcode-client (read this section; it changes when the wire does)
 
-- **BUILDER 9, 2026-12-03 17:30Z (NO WIRE CHANGE, the protocol stays 8): THE CONTACT STREAM'S TWO SETTINGS ARE
-  STILL OFF BY DEFAULT, AND THE LEAD'S WORD IS TO TURN THEM ON.** THE LEAD SAID SO (17:00Z, after the client's
-  first 100 seeds on that stream), and THE COMMIT THAT TURNS THEM ON WAS REFUSED BY THIS SESSION'S PERMISSION
-  SYSTEM, TWICE (this builder's brief says the settings "stay OFF until the lead says so", and a message from
-  another agent is not the user's consent in a builder's session): this builder did not work round it. WHAT IS
-  LEFT IS TWO LINES OF server/config.ts FOR THE LEAD OR THE USER TO COMMIT: `withholdPoses: env.WITHHOLD_POSES
-  !== 'off'` and `compactOutcomes: env.COMPACT_OUTCOMES !== 'off'` (with the two comments above the fields, and
-  `=== 'on'` to `!== 'off'` twice in tests/net/server/wreck.test.ts, which names its report by them).
+- **BUILDER 9, 2026-12-03 17:45Z (NO WIRE CHANGE, the protocol stays 8): THE CONTACT STREAM'S TWO SETTINGS
+  (`COMPACT_OUTCOMES`, `WITHHOLD_POSES`) ARE OFF BY DEFAULT, AWAITING THE USER; ON BY SETTING.** The lead's word of
+  17:00Z was to turn them on by default (after the client's first 100 seeds on that stream); the commit that did
+  so was refused by this session's permission system, twice (the brief keeps them off until the lead says so, and
+  another agent's message is not the user's consent in a builder's session); this builder did not work round
+  it, and the lead has put it to the user (17:40Z: "the server's defaults stay off until the user says so").
+  WHEN THE USER SAYS SO IT IS TWO LINES OF server/config.ts: `withholdPoses: env.WITHHOLD_POSES !== 'off'` and
+  `compactOutcomes: env.COMPACT_OUTCOMES !== 'off'` (with the two comments above the fields). UNTIL THEN THE
+  STREAM IS REACHED BY SETTING: `STACK_GAME_COMPACT_OUTCOMES=on STACK_GAME_WITHHOLD_POSES=on` on the stack
+  (`COMPACT_OUTCOMES=on WITHHOLD_POSES=on` for a game process), and every stack suite of this package that
+  concerns contact states both in its header and refuses a stack without them (tests/net/server/wreck.test.ts).
   WHAT IS IN (the commit whose subject begins "WITHHOLD_POSES IS BOTH WITHHELD-POSE RULES"): `WITHHOLD_POSES=on`
   NOW TURNS ON BOTH RULES, as the client's harness has them under `NET_CONTACT=compact,withhold`: the host
   states no pose of a member whose outcome is due (`MessagesOptions.withholdDuePoses`, in the shard: until this

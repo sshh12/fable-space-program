@@ -15,9 +15,16 @@
  * longest a record that nothing replaces has waited. Every five seconds each of the two sends a command and the
  * time to its answer is taken: AN OPERATION IS ANSWERED INSIDE `WRECK_ANSWER_MS` (1,500) THROUGHOUT (asserted).
  *
- *   STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/wreck.test.ts
+ * THE CONTACT STREAM THIS SUITE FLIES IS THE ONE THE CLIENT'S LINE WAS FLOWN ON: BOTH SETTINGS ON
+ * (`STACK_GAME_COMPACT_OUTCOMES=on`: the state form; `STACK_GAME_WITHHOLD_POSES=on`: both withheld-pose rules, the
+ * host's and the session layer's). THE SERVER'S DEFAULTS ARE OFF, awaiting the user's word (the lead, 2026-12-03),
+ * so the command states them and the suite refuses a stack that has not both; `WRECK_STATED=1` flies the
+ * stated-pose stream with whole members on purpose (the comparison of 5.8).
  *
- * The numbers: out/scratch/server-persistence/wreck.json. HOST NUMBERS on a loopback link, never a deployed number.
+ *   STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 STACK_GAME_COMPACT_OUTCOMES=on STACK_GAME_WITHHOLD_POSES=on npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/wreck.test.ts
+ *
+ * The numbers: out/scratch/server-persistence/wreck-compact-withhold.json (`wreck.json` with `WRECK_STATED=1`).
+ * HOST NUMBERS on a loopback link, never a deployed number.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,6 +64,10 @@ describe('a wreck on a pad through the gateway: combined shape, host stack, one 
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${JSON.stringify(report, null, 1)}\n`);
     };
+    // THE STREAM IS STATED, NEVER ASSUMED: both settings on (the file's header), or the stated-pose stream on purpose.
+    const both = process.env.STACK_GAME_COMPACT_OUTCOMES === 'on' && process.env.STACK_GAME_WITHHOLD_POSES === 'on';
+    if (process.env.WRECK_STATED === '1') expect(process.env.STACK_GAME_COMPACT_OUTCOMES !== 'on' && process.env.STACK_GAME_WITHHOLD_POSES !== 'on', 'WRECK_STATED=1 flies the stated-pose stream: neither setting on').toBe(true);
+    else expect(both, 'this suite flies the contact stream with both settings on: start the stack with STACK_GAME_COMPACT_OUTCOMES=on STACK_GAME_WITHHOLD_POSES=on (or WRECK_STATED=1 for the stated-pose stream)').toBe(true);
     const defs = await loadLibrary();
     const scenario = defs.scenarios[SCENARIO]!;
     const health = (await (await fetch(`${endpoints().api[0]}/healthz`)).json()) as { buildId: string };
