@@ -65,20 +65,32 @@ export async function key(page: Page, code: string, expectState?: string): Promi
  * inside the frame that first draws with it: the display stands still for as long as the compile takes, and no
  * script shows it (a frame of 8.6 to 10.4 s at the first craft in the scene, runs m2).
  */
-export async function recordGpuMade(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+export async function recordGpuMade(page: Page, opts: { textures?: boolean } = {}): Promise<void> {
+  await page.addInitScript((textures) => {
     const made: { kind: string; label: string; at: number }[] = [];
     (window as unknown as { __gpuMade: typeof made }).__gpuMade = made;
     const proto = (globalThis as unknown as { GPUDevice?: { prototype: Record<string, (this: unknown, d: { label?: string }) => unknown> } }).GPUDevice?.prototype;
     if (!proto) return;
-    for (const kind of ['createShaderModule', 'createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) {
+    // (`textures`: every texture the page creates as well, with its size - a stall with no script in it may be
+    // the GPU process allocating one.)
+    for (const kind of ['createShaderModule', 'createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync', ...(textures ? ['createTexture'] : [])]) {
       const create = proto[kind]!;
       proto[kind] = function (d) {
-        made.push({ kind, label: d.label ?? '(no label)', at: performance.now() });
+        const size = kind === 'createTexture' ? (d as { size?: number[] | { width: number; height?: number; depthOrArrayLayers?: number } }).size : undefined;
+        const dims = size === undefined ? '' : ` ${Array.isArray(size) ? size.join('x') : `${size.width}x${size.height ?? 1}x${size.depthOrArrayLayers ?? 1}`}`;
+        made.push({ kind, label: `${d.label ?? '(no label)'}${dims}`, at: performance.now() });
         return create.call(this, d);
       };
     }
-  });
+  }, opts.textures === true);
+}
+
+/** What `recordGpuMade` has kept between two moments of the page's clock (ms), with the moment of each: "RenderPipeline <label>", "Texture <label> <size>". */
+export async function gpuMadeBetween(page: Page, from: number, to: number): Promise<{ at: number; line: string }[]> {
+  return page.evaluate(
+    ([a, b]) => ((window as unknown as { __gpuMade?: { kind: string; label: string; at: number }[] }).__gpuMade ?? []).filter((m) => m.at > a! && m.at <= b!).map((m) => ({ at: m.at, line: `${m.kind.replace('create', '')} ${m.label}` })),
+    [from, to],
+  );
 }
 
 /** What `recordGpuMade` has kept since `since` (the page's clock, ms), as lines "ShaderModule <label>", "RenderPipeline <label>", "RenderPipelineAsync <label>"; `now` is the page's clock at the read. */

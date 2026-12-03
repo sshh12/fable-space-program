@@ -29,6 +29,22 @@ test.setTimeout(15 * 60_000);
 /** 50 Mbit/s down and up, 20 ms of latency. */
 const LINK = { downloadThroughput: (50e6 / 8) | 0, uploadThroughput: (50e6 / 8) | 0, latency: 20 };
 const BUDGET = { titleBytes: 25e6, titleSeconds: 8 };
+/** `COLDSTART_RUN` names the run (c11, c12) in the record's and the pictures' names, so that a later run does not write over them. */
+const RUN = (process.env.COLDSTART_RUN ?? '').replace(/[^A-Za-z0-9]+/g, '-');
+const shotName = (what: string): string => `coldstart${RUN ? `-${RUN}` : ''}-${what}`;
+/** Seconds after the key is offered whose frame intervals are kept (the home bodies' heights are asked for at the offer). */
+const AFTER_KEY_SECONDS = 4;
+/** A list of frame intervals in one line: how many, the median, those of 33 ms or more with their place and the seconds into the list at which each fell. */
+const intervalLine = (list: readonly number[]): { frames: number; median: number; longest: number; of33: { i: number; atS: number; ms: number }[] } => {
+  const sorted = [...list].sort((a, b) => a - b);
+  let at = 0;
+  const of33: { i: number; atS: number; ms: number }[] = [];
+  list.forEach((ms, i) => {
+    at += ms;
+    if (ms >= 33) of33.push({ i, atS: Number((at / 1000).toFixed(2)), ms: Number(ms.toFixed(1)) });
+  });
+  return { frames: list.length, median: Number((sorted[Math.floor(sorted.length / 2)] ?? 0).toFixed(2)), longest: Number((sorted[sorted.length - 1] ?? 0).toFixed(1)), of33 };
+};
 
 const kindOf = (pathname: string): string => {
   if (pathname.startsWith('/tiles/')) return `tiles/${pathname.split('/')[2] ?? ''}`;
@@ -114,11 +130,11 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     const dir = path.resolve('out', 'app-integration-1');
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, process.env.STACK_URL ? 'coldstart-stopped.json' : 'coldstart-harness-stopped.json'), JSON.stringify(stopped, null, 2));
-    await saveScreenshot(page, 'app-integration-1', 'coldstart-stopped');
+    await saveScreenshot(page, 'app-integration-1', shotName('stopped'));
   }
   expect(await page.locator('#fatal.visible').count(), `the page could not start: ${await page.locator('#fatal-message').textContent()}`).toBe(0);
   marks['THE TITLE (wordmark and status line)'] = seconds();
-  const titleShot = await saveScreenshot(page, 'app-integration-1', 'coldstart-title');
+  const titleShot = await saveScreenshot(page, 'app-integration-1', shotName('title'));
   // The status line while the scene's data loads behind the title: its words every two seconds (real progress,
   // not a spinner: the line must name more than one step and its count must move).
   const statusLine: { t: number; words: string }[] = [];
@@ -152,17 +168,29 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   };
   await until(() => (window.__app?.frames() ?? 0) > 0, 'the first frame of the scene');
   marks['first frame of the scene'] = seconds();
+  // THE DISPLAY'S FRAME INTERVALS FROM HERE ON (the page's own list, `rafIntervals()`, begun again at each read):
+  // from the first frame to the key, and the seconds after the key is offered (the home bodies' heights arrive
+  // there: request app-integration-33). A page with `bootTimeline().frames` has them with their moments as well.
+  await page.evaluate(() => window.__app!.resetCpu());
   // What the first frame was drawn without (the home bodies' heights wait for nobody: "ground heights 0 of 2"
   // here is the planet drawn from its tiles with no height loaded).
   const arrivingAtFirstFrame = await page.evaluate(() => window.__app!.arriving());
   console.log(`cold start, still arriving at the first frame of the scene: ${arrivingAtFirstFrame.join(', ') || 'nothing'}`);
-  await saveScreenshot(page, 'app-integration-1', 'coldstart-first-frame');
+  await saveScreenshot(page, 'app-integration-1', shotName('first-frame'));
   await until(() => window.__boot?.().active === false, 'Play');
   marks['PLAY (the view is final)'] = seconds();
+  const intervalsToKey = await page.evaluate(() => {
+    const list = window.__app!.rafIntervals();
+    window.__app!.resetCpu();
+    return list;
+  });
+  // (No picture and no question of the page for these seconds: a screenshot stops the page's frames.)
+  await page.waitForTimeout(AFTER_KEY_SECONDS * 1000);
+  const intervalsAfterKey = await page.evaluate(() => window.__app!.rafIntervals());
   await page.waitForFunction(() => window.__test !== undefined, undefined, { timeout: 60_000 });
   expect(await page.evaluate(() => window.__test!.ready), 'the page is ready with no error').toBe(true);
   await assertDiscreteGpu(page);
-  await saveScreenshot(page, 'app-integration-1', 'coldstart-play');
+  await saveScreenshot(page, 'app-integration-1', shotName('play'));
   await sample();
 
   // TO THE END OF CALIBRATION (the brief's line): the title's key, then the page's own first calibration, begun
@@ -202,10 +230,22 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     timeline: window.__app!.bootTimeline(),
     made: (window as unknown as { __gpuMade?: { kind: string; label: string; at: number }[] }).__gpuMade ?? [],
     tasks: (window as unknown as { __allLongTasks?: { at: number; ms: number }[] }).__allLongTasks ?? [],
+    // The page's own steps as user-timing measures: `app.boot.<step>` (main.ts, boot.ts, game.ts: the program, the
+    // GPU, the definitions, the type, the delivery, the boot pack, the shell, ...) and `terrain.init.<step>`.
+    measures: performance
+      .getEntriesByType('measure')
+      .filter((m) => m.name.startsWith('app.boot.') || m.name.startsWith('terrain.init'))
+      .map((m) => ({ name: m.name, from: m.startTime, to: m.startTime + m.duration })),
   }));
-  /** The features whose passes draw the title's picture (the planet from the menu's orbit): GPU time at the title of run k2 - core 1.09, atmosphere 1.52, terrain 0.44, sky 0.05 ms; every other feature 0.00 to 0.01. */
-  const TITLE_PICTURE = new Set(['terrain', 'atmosphere', 'sky']);
   const tl = raw.timeline;
+  // (A page of before the staged start has no `stage`, no `frames` and no `behind`: every start was before the first frame.)
+  const stageOf = (f: object): 'first' | 'behind' => (f as { stage?: 'first' | 'behind' }).stage ?? 'first';
+  const frameList: [number, number][] = (tl as { frames?: [number, number][] }).frames ?? [];
+  /** The display's frame intervals whose frame fell in a window of the page's clock: how many, the longest, those of 33 ms or more. */
+  const framesIn = (from: number, to: number): { frames: number; longestMs: number; of33: number[] } => {
+    const inside = frameList.filter(([at]) => at > from && at <= to).map(([, ms]) => ms);
+    return { frames: inside.length, longestMs: Number(Math.max(0, ...inside).toFixed(1)), of33: inside.filter((ms) => ms >= 33).map((ms) => Number(ms.toFixed(1))) };
+  };
   const windowOf = (name: string, pkg: string, from: number, to: number, extra: Record<string, unknown> = {}) => {
     const made = raw.made.filter((m) => m.at >= from && m.at < to);
     const tasks = raw.tasks.filter((x) => x.at >= from && x.at < to);
@@ -226,27 +266,49 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   };
   const firstFrameMs = tl.firstFrame ?? 0;
   const playMs = tl.play ?? firstFrameMs;
+  const first = tl.features.filter((f) => stageOf(f) === 'first');
+  const behind = tl.features.filter((f) => stageOf(f) === 'behind');
+  const firstFrom = Math.min(...first.map((f) => f.from));
+  const firstTo = Math.max(...first.map((f) => f.to));
   const bootWindows = [
     windowOf('before the render core (the program, the GPU, the definitions, the type, the shell)', '', 0, tl.core.from),
-    windowOf('the render core', 'core', tl.core.from, tl.core.to, { inTitlePicture: true }),
-    ...tl.features.map((f) => windowOf(`start of ${f.id}`, f.package, f.from, f.to, { compilingAtEnd: f.compilingAtEnd, inTitlePicture: TITLE_PICTURE.has(f.package) && f.id !== 'site' })),
-    ...(tl.graphics ? [windowOf('the graphics profile (the table, the canvas settled, setQuality)', 'app', tl.graphics.from, tl.graphics.to)] : []),
-    ...(tl.warm ? [windowOf('the wait for the pipelines made ahead (renderer.warm)', 'core', tl.warm.from, tl.warm.to)] : []),
+    windowOf('the render core', 'core', tl.core.from, tl.core.to),
+    // BEFORE THE FIRST FRAME. On a page with the staged start these are the features of the title's picture, begun
+    // side by side: their windows overlap, and what the device made in a window is whoever's.
+    windowOf(`THE STARTS BEFORE THE FIRST FRAME, ${first.length} of ${tl.features.length} features (${first.map((f) => f.id).join(', ')})`, '', firstFrom, firstTo),
+    ...first.map((f) => windowOf(`start of ${f.id} [before the first frame]`, f.package, f.from, f.to, { compilingAtEnd: f.compilingAtEnd, stage: 'first' })),
+    ...(tl.graphics ? [windowOf('the graphics profile (the table and the canvas settled beside the starts; then setQuality)', 'app', tl.graphics.from, tl.graphics.to)] : []),
+    ...(tl.warm ? [windowOf('the wait for the pipelines made ahead (renderer.warm of what has started)', 'core', tl.warm.from, tl.warm.to)] : []),
     windowOf('from there to the first frame', 'app', tl.warm?.to ?? tl.core.to, firstFrameMs),
-    windowOf('the first frame to the key', '', firstFrameMs, playMs),
-    windowOf('the three seconds after the key is offered (the home heights are asked for here)', '', playMs, playMs + 3000),
+    // BEHIND THE FIRST FRAME, one at a time, with the display's frames while each start ran: a start that holds a
+    // frame shows here as an interval of 33 ms or more, and its task as a long task.
+    ...behind.map((f) => windowOf(`start of ${f.id} [BEHIND THE FIRST FRAME]`, f.package, f.from, f.to, { compilingAtEnd: f.compilingAtEnd, stage: 'behind', display: framesIn(f.from, f.to + 20) })),
+    windowOf('the first frame to the key', '', firstFrameMs, playMs, { display: framesIn(firstFrameMs, playMs) }),
+    windowOf('the three seconds after the key is offered (the home heights are asked for here)', '', playMs, playMs + 3000, { display: framesIn(playMs, playMs + 3000) }),
   ];
   const compiling = (ms: number): number => [...tl.compilations].reverse().find((c) => c[0] <= ms)?.[2] ?? 0;
+  const sumS = (list: readonly { from: number; to: number }[]): number => Number((list.reduce((a, f) => a + (f.to - f.from), 0) / 1000).toFixed(2));
   const bootTimeline = {
     windows: bootWindows,
+    // The page's own steps, by their beginning (they overlap where the page runs them side by side).
+    steps: [...raw.measures].sort((a, b) => a.from - b.from).map((m) => ({ step: m.name, fromS: Number((m.from / 1000).toFixed(3)), toS: Number((m.to / 1000).toFixed(3)), seconds: Number(((m.to - m.from) / 1000).toFixed(3)) })),
     compilationsOverTime: tl.compilations.map(([ms, total, pending]) => [Number((ms / 1000).toFixed(2)), total, pending]),
     compilingAtTheFirstFrame: compiling(firstFrameMs),
-    startsOfFeaturesNotInTheTitlePictureS: Number((tl.features.filter((f) => !(TITLE_PICTURE.has(f.package) && f.id !== 'site')).reduce((a, f) => a + (f.to - f.from), 0) / 1000).toFixed(2)),
-    startsOfFeaturesInTheTitlePictureS: Number((tl.features.filter((f) => TITLE_PICTURE.has(f.package) && f.id !== 'site').reduce((a, f) => a + (f.to - f.from), 0) / 1000).toFixed(2)),
+    startsBeforeTheFirstFrame: { features: first.map((f) => f.id), sumS: sumS(first), fromFirstToLastS: Number(((firstTo - firstFrom) / 1000).toFixed(2)) },
+    startsBehindTheFirstFrame: { features: behind.map((f) => f.id), sumS: sumS(behind) },
+    // Every frame interval of 33 ms or more from the first frame until the record ends, with its moment (s on the page's clock).
+    framesOf33: frameList.filter(([, ms]) => ms >= 33).map(([at, ms]) => ({ atS: Number((at / 1000).toFixed(2)), ms: Number(ms.toFixed(1)) })),
   };
   console.log('cold start, THE BOOT BY STEP (s on the page\'s clock; shader modules, pipelines made synchronously / asynchronously; long tasks):');
-  for (const w of bootWindows) console.log(`  ${w.fromS.toFixed(2)} -> ${w.toS.toFixed(2)} (${w.seconds.toFixed(2)} s) ${w.step}${'inTitlePicture' in w ? (w.inTitlePicture ? ' [IN THE TITLE\'S PICTURE]' : ' [not in the title\'s picture]') : ''}: ${w.shaderModules} modules, ${w.pipelinesSync} sync / ${w.pipelinesAsync} async pipelines${'compilingAtEnd' in w ? `, ${String(w.compilingAtEnd)} modules still compiling at its end` : ''}; ${w.longTasks} long task(s), ${w.longTaskMs} ms in all, the longest ${w.longestTaskMs} ms`);
-  console.log(`cold start, the features' starts: ${bootTimeline.startsOfFeaturesInTheTitlePictureS} s of features the title's picture shows, ${bootTimeline.startsOfFeaturesNotInTheTitlePictureS} s of features it does not; ${bootTimeline.compilingAtTheFirstFrame} shader modules still compiling at the first frame`);
+  for (const w of bootWindows) {
+    const d = (w as { display?: { frames: number; longestMs: number; of33: number[] } }).display;
+    console.log(`  ${w.fromS.toFixed(2)} -> ${w.toS.toFixed(2)} (${w.seconds.toFixed(2)} s) ${w.step}: ${w.shaderModules} modules, ${w.pipelinesSync} sync / ${w.pipelinesAsync} async pipelines${'compilingAtEnd' in w ? `, ${String(w.compilingAtEnd)} modules still compiling at its end` : ''}; ${w.longTasks} long task(s), ${w.longTaskMs} ms in all, the longest ${w.longestTaskMs} ms${d ? `; the display: ${d.frames} frames, the longest interval ${d.longestMs} ms, ${d.of33.length} of 33 ms or more${d.of33.length > 0 ? ` (${d.of33.slice(0, 12).join(', ')}${d.of33.length > 12 ? ', ...' : ''})` : ''}` : ''}`);
+  }
+  console.log(`cold start, the features' starts: before the first frame ${bootTimeline.startsBeforeTheFirstFrame.features.join(', ')} (${bootTimeline.startsBeforeTheFirstFrame.fromFirstToLastS} s from the first to begin to the last to end; ${bootTimeline.startsBeforeTheFirstFrame.sumS} s were they one after the other); behind it ${bootTimeline.startsBehindTheFirstFrame.features.join(', ') || 'none'} (${bootTimeline.startsBehindTheFirstFrame.sumS} s); ${bootTimeline.compilingAtTheFirstFrame} shader modules still compiling at the first frame`);
+  if (bootTimeline.steps.length > 0) {
+    console.log("cold start, THE PAGE'S OWN STEPS (s on the page's clock, by their beginning):");
+    for (const s of bootTimeline.steps) console.log(`  ${s.fromS.toFixed(2)} -> ${s.toS.toFixed(2)} (${s.seconds.toFixed(2)} s) ${s.step}`);
+  }
 
   const readerAt = (t: number): { requests: number; bytes: number } => [...reader].reverse().find((r) => r.t <= t + 0.5) ?? { requests: 0, bytes: 0 };
   const bytesAt = (t: number): number => done.filter((d) => d.t <= t).reduce((a, d) => a + d.bytes, 0) + readerAt(t).bytes;
@@ -279,6 +341,10 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     marks: Object.fromEntries(Object.entries(marks).map(([k, t]) => [k, { seconds: Number(t.toFixed(2)), megabytes: Number(mb(bytesAt(t))), readerMegabytes: Number(mb(readerAt(t).bytes)), requests: done.filter((d) => d.t <= t).length + readerAt(t).requests }])),
     calibration,
     bootTimeline,
+    // The display's frame intervals as the page's loop counted them: the first frame to the key (the spec's read
+    // of the key is up to a quarter of a second late: the list's end is that much into the next), and the seconds
+    // after the key was offered.
+    frameIntervals: { firstFrameToKey: intervalLine(intervalsToKey), [`the ${AFTER_KEY_SECONDS} s after the key is offered`]: intervalLine(intervalsAfterKey) },
     // By file set at the two marks the targets are stated for: the page's own files by kind, and the reader's
     // megabytes by who asked (the heights and the bridged files as the page counted their bytes: a read the boot
     // pack answered is in them and not in the reader's network bytes, so "tiles" is a floor).
@@ -308,6 +374,7 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     for (const f of d.bridgedFiles) console.log(`cold start, bridged file ${f.url}: ${mb(f.bytes)} MB in ${(f.ms / 1000).toFixed(2)} s`);
   }
   for (const [k, m] of Object.entries(report.marks)) console.log(`cold start: ${k}: ${m.seconds} s, ${m.megabytes} MB (the reader's ${m.readerMegabytes}) in ${m.requests} requests`);
+  for (const [k, v] of Object.entries(report.frameIntervals)) console.log(`cold start, frame intervals, ${k}: ${v.frames} frames, median ${v.median} ms, the longest ${v.longest} ms, ${v.of33.length} of 33 ms or more${v.of33.length > 0 ? `: ${v.of33.map((f) => `${f.ms} ms at ${f.atS} s`).join(', ')}` : ''}`);
   console.log(`cold start, still arriving when Play was offered: ${report.arrivingAtPlay.join(', ') || 'nothing'}`);
   console.log(`cold start, BY FILE SET BEFORE THE FIRST FRAME (MB): ${JSON.stringify(report.bySetAtFirstFrame)}`);
   console.log(`cold start, BY FILE SET BEFORE THE KEY (MB): ${JSON.stringify(report.bySetAtPlay)}`);
@@ -332,8 +399,9 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   };
   const tree = { commit: git('rev-parse --short=8 HEAD'), modified: git('status --short --untracked-files=no').split('\n').filter((l) => l.trim() !== '').map((l) => l.trim()) };
   console.log(`cold start, the tree: ${tree.commit}${tree.modified.length > 0 ? ` with ${tree.modified.length} tracked file(s) modified beyond it: ${tree.modified.join(', ')}` : ', nothing modified beyond it'}`);
-  const tag = `${extra ? `-${extra.replace(/[^A-Za-z0-9]+/g, '-')}` : ''}${candidate ? '-candidate-boot-pack' : ''}`;
-  fs.writeFileSync(path.join(out, process.env.STACK_URL ? `coldstart${tag}.json` : `coldstart-harness${tag}.json`), JSON.stringify({ heading, tree, ...report, query }, null, 2));
+  const run = RUN;
+  const tag = `${extra ? `-${extra.replace(/[^A-Za-z0-9]+/g, '-')}` : ''}${candidate ? '-candidate-boot-pack' : ''}${run ? `-${run}` : ''}`;
+  fs.writeFileSync(path.join(out, process.env.STACK_URL ? `coldstart${tag}.json` : `coldstart-harness${tag}.json`), JSON.stringify({ heading, run: run || null, tree, ...report, query }, null, 2));
 
   // What this page holds: the title (the wordmark, the status line with a step named) is on the page before
   // the first frame of the scene, and the picture of it is a real one; the status line moved while the data

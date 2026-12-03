@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderFeature } from '@/core/contracts/render';
 import type { TemporalFeature } from '@/render/core';
-import { MEMBERS, timedFeature } from './featureTiming';
+import { MEMBERS, rankedOrder, timedFeature } from './featureTiming';
 
 type Contract = RenderFeature & TemporalFeature;
 
@@ -97,5 +97,70 @@ describe('timedFeature', () => {
     const failing = timedFeature({ id: 'x', init: () => undefined, prepare: () => { now += 5; throw new Error('boom'); } } as unknown as RenderFeature, (id, key, ms) => sunk.push([id, key, ms]));
     expect(() => failing.prepare!({} as never)).toThrow('boom');
     expect(sunk[sunk.length - 1]).toEqual(['x', 'x.prepare', 5]);
+  });
+});
+
+describe('the registration order stated in `order` (rankedOrder)', () => {
+  /** The game's features with their own orders, in the page's list order (src/app/features.ts). */
+  const LIST: { id: string; order?: number }[] = [
+    { id: 'terrain', order: -50 },
+    { id: 'vessels', order: 0 },
+    { id: 'site', order: 0 },
+    { id: 'ocean', order: 1 },
+    { id: 'sky', order: 0 },
+    { id: 'atmosphere', order: 0 },
+    { id: 'vfx' },
+    { id: 'cockpit', order: 100 },
+    { id: 'map', order: 100 },
+  ];
+  /** The core's rule (src/render/core/renderer.ts `sortFeatures`): ascending `order`, ties by the number given when the start ended. */
+  const coreOrder = (added: { id: string; order?: number }[]): string[] =>
+    added
+      .map((f, seq) => ({ f, seq }))
+      .sort((a, b) => (a.f.order ?? 0) - (b.f.order ?? 0) || a.seq - b.seq)
+      .map((x) => x.f.id);
+  /** The order of the hooks when the starts were one after the other: the list's order under the core's rule. */
+  const sequential = coreOrder(LIST);
+
+  it('one after the other, the ranks change nothing', () => {
+    expect(sequential).toEqual(['terrain', 'vessels', 'site', 'sky', 'atmosphere', 'vfx', 'ocean', 'cockpit', 'map']);
+    expect(coreOrder(LIST.map((f, rank) => ({ id: f.id, order: rankedOrder(f.order, rank) })))).toEqual(sequential);
+  });
+
+  it('whatever order the starts end in, the hooks run in the order of starts one after the other', () => {
+    const ranked = LIST.map((f, rank) => ({ id: f.id, order: rankedOrder(f.order, rank) }));
+    // The staged start: the title's picture first (ending in any order), the rest behind the first frame.
+    const staged = ['atmosphere', 'sky', 'ocean', 'terrain', 'vessels', 'site', 'vfx', 'cockpit', 'map'];
+    expect(coreOrder(staged.map((id) => ranked.find((f) => f.id === id)!))).toEqual(sequential);
+    // Without the ranks that order of ends puts the sky's and the air's hooks before the craft's.
+    expect(coreOrder(staged.map((id) => LIST.find((f) => f.id === id)!))).not.toEqual(sequential);
+    // Every rotation and the reverse of the list.
+    for (let k = 0; k < ranked.length; k++) expect(coreOrder([...ranked.slice(k), ...ranked.slice(0, k)])).toEqual(sequential);
+    expect(coreOrder([...ranked].reverse())).toEqual(sequential);
+  });
+
+  it('never moves a feature past one of another order, at any rank', () => {
+    expect(rankedOrder(0, 1023)).toBeLessThan(rankedOrder(1, 0));
+    expect(rankedOrder(-50, 1023)).toBeLessThan(rankedOrder(-49, 0));
+    expect(rankedOrder(undefined, 5)).toBe(5 / 1024);
+    // The sum is exact: a rank is a multiple of 2^-10.
+    expect(rankedOrder(100, 8) - 100).toBe(8 / 1024);
+  });
+
+  it('refuses an order that is not a whole number and a rank outside the list', () => {
+    expect(() => rankedOrder(0.5, 0)).toThrow('whole number');
+    expect(() => rankedOrder(0, 1024)).toThrow('rank');
+    expect(() => rankedOrder(0, -1)).toThrow('rank');
+    expect(() => rankedOrder(0, 1.5)).toThrow('rank');
+  });
+
+  it('the wrapper states the order it is given, also for a feature that has none; every other member is as without it', () => {
+    const bare = { id: 'bare', init: () => undefined, drawGBuffer: () => undefined } as unknown as RenderFeature;
+    const wrapped = timedFeature(bare, () => undefined, { order: rankedOrder(undefined, 6) });
+    expect(wrapped.order).toBe(6 / 1024);
+    expect(Object.keys(wrapped).sort()).toEqual(['drawGBuffer', 'id', 'init', 'order']);
+    const full = fullFeature([]);
+    expect(timedFeature(full, () => undefined, { order: 7.25 }).order).toBe(7.25);
+    expect(timedFeature(full, () => undefined).order).toBe(7);
   });
 });
