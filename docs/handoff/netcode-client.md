@@ -32,6 +32,94 @@ src/client/net/replica.ts, again what it was before the outcome wait). ON 94200e
   their own tick or a later one had already stated their member, by up to 429 ticks; the three resyncs begin
   with such a pose ("5.1 m, 16.22 m/s from the member's").
 
+THE FRAMES OF THE HARD LANDING, LOOKED AT (order (3); the strobes and films of builder 6's batch, pages of
+3efbd328, `out/screens/netcode-client/landing-rtt{0,150,300}-{strobe,film,wreck}.png` and `-rtt150-nodrain-*`):
+- WHAT A PLAYER SEES, at 0, 150 and 300 ms alike: the lander comes down along one unbroken line, a little faster
+  with every frame; the foot pads reach the ground line in the last whole frame (35 to 44 ms before the break is
+  shown); in the next frame the landing stage is gone in a flash ON THE GROUND and the cabin goes on from the
+  place it was drawn at. NO FRAME DRAWS THE CRAFT WHOLE BELOW THE GROUND AND NOTHING JUMPS. IT READS AS A HIT.
+  The slow-down itself cannot be seen in the strobe: the spacing of the silhouettes has no step where the watch
+  arms (the rate goes from 1.00 to 0.95 / 0.86 / 0.86 and stays). The break is shown 9, 99 and 153 ms after
+  the server made it, and that is all the latency a player can find in the picture.
+- WITHOUT THE DRAIN at 150 ms (the comparison strobe) the same landing is plainly wrong: the craft is drawn whole
+  about 1.5 m INTO the ground for three frames, then the cabin jumps up by about 6 m in one frame.
+- NOT THE CLIENT'S, SEEN IN EVERY FILM: after the break the cabin leaves UPWARD at 12.6 m/s (it came down at
+  12.7): the server's island says so (the red marks of the strobe are the server's own craft, and the wreck
+  picture's read-out: "vertical 12.59 m/s", 16 m up, labelled "landed"). A hard landing that throws the cabin
+  back up at the speed it came in with is the simulation's to look at (contact-docking / the failure model).
+- A NORMAL SOFT LANDING UNDER THE SAME LAW, MEASURED (the powered descent of the solo flights, the scripted
+  pilot at the levers; `b7-softlanding.ts` on 94200e6c; the watch arms by the island's own rule, the ground
+  within 2 s at the craft's speed or at 1 m/s):
+
+  | round trip | the picture is slowed from | for | at | it stands back by | corrections |
+  |---|---|---|---|---|---|
+  | 0 ms | 2.05 s before the touchdown, 0.98 m/s down | 1.2 s | 0.95 | 60 ms | 0 |
+  | 150 ms | 2.20 s before, 0.89 m/s down | 2.0 s | 0.86 to 0.91 | 208 ms | 0 |
+  | 300 ms | 2.33 s before, 0.83 m/s down | 2.2 s | 0.82 to 0.86 | 360 ms | 0 |
+
+  IS THAT TOO LONG FOR A LANDING THAT DOES NOT BREAK? As a picture, no: two seconds in which a descent of 0.9 m/s
+  is drawn at 0.8 m/s, and nothing catches up afterwards. AS A CONTROL, IT COSTS WHAT IT WAS BUILT TO COST AND
+  AT THE WORST MOMENT: for the last two seconds of a powered landing, and then FOR AS LONG AS THE CRAFT STANDS
+  AWAKE ON ITS LEGS (the watch stays armed within 2 m of the ground: 10 s and more in these flights, until the
+  craft sleeps or the pilot warps), every lever is seen to act the drained time later (60 / 208 / 360 ms): the
+  craft answers like one that is not predicted. The lead comes back a second after the watch ends, a tenth
+  fast (2 to 3.6 s). A watch that arms and nothing happens buys nothing for it. NOT CHANGED BY BUILDER 7 (it is
+  the lead's decision on the crash picture, and the watch is the island's): what would spare a soft landing
+  is a ground watch that arms on a closing speed that can break something (the craft's lowest crash tolerance,
+  a rules fraction of it) instead of on 1 m/s; the client's drain could apply the same test to `groundAhead`
+  by itself, at the price of a first frame of a break that is a lead late when the test is wrong.
+
+WHAT WAS OWED (order (4)):
+- THE UNIT CASE OF A FRAME AFTER A CONTACT WHOSE OUTCOME IS UNSENT: written (aa657005), as the line of the
+  server's cure and EXPECTED TO FAIL until it is in (`crash.test.ts`, the second case of seed 6;
+  `watchOutcomeOrder` counts it at the replica's door in every run of the line from that commit on).
+- THE CLOCK STATE 'HELD' MADE BY THE UNIVERSE: flown (d7896b40, `warp.test.ts`): the island held for five
+  seconds for its pilots; the strip says it in the server's words; the picture moves 0 ticks in 241 frames
+  and stands 27 ticks ahead of the tick the island holds at (where its prediction had come to); 0 corrections,
+  0 resyncs; on again at 1x, behind, 14 levers applied and none lost, the replica the server's island at 252
+  of 252 states.
+- NOT BUILT: THE RESUME WINDOW AND THE SERVER-RESTART LINE (the acceptance row "after a simulated shard recovery
+  the island is held until the client resumes and the burn continues under the pilot's hands" is NOT REACHED
+  by any builder). The harness cannot restore its universe: it needs `restoreUniverse` / `restoreHost` over
+  its `MemoryStorage`, new server halves of the session layer in front of the restored host, and the session
+  tokens across the restart as server/shard keeps them. The hold itself is what the 'held' case above flies.
+- THE HIDDEN TAB: NOT SHOWN IN A REALLY HIDDEN TAB, and builder 7 ran no browser batch. WHAT IS PROVEN: on the
+  virtual clock, a tab that makes no frame for 60 s keeps the burn (`reconnect.test.ts`: never offline, no new
+  socket, the server's throttle 1, one `resync` and one island at the first frame back, 0 ticks replayed);
+  the keep-alive scheduler (timers that wait in a worker and run on the page, a cleared timer never fires:
+  the same file, a worker in process). WHAT IS NOT: Chrome throttling a hidden page's timers under that
+  scheduler. Builder 6's two ways left the page 'visible' (focus emulation off behind another tab; a
+  CDP-minimised window), and that with Chrome started WITHOUT the switches that stop the backgrounding of
+  occluded and hidden pages (the spec's own config takes them out: `ignoreDefaultArgs`). Not tried: a second
+  OS window that really covers the first, the old headless mode.
+
+THE TWO COST ROWS: WHERE THE CLIENT'S OWN SHARE GOES (order (5); `Island.saveState` is not named at the top of
+docs/handoff/contact-docking.md at this writing: the copier is the codec's still, and the rows are builder
+6's). The self time of every part, on 94200e6c under load (`b7-own.ts`, `b7-own-frame.ts`; means, ms):
+
+| | the copier | the island's own calls (its `step` in predict mode) | the replica's code | the session's code (with the view's snapshot) |
+|---|---|---|---|---|
+| A RESTORE AND A REPLAY OF 18 TICKS, ten craft (bound 2) | 23.4 (19 copies, one restore) | 2.74 (19 steps, 0.14 each) | 0.29 | - |
+| a plain `advance` of one tick, ten craft | 1.18 | 0.089 (one step) | 0.022 | - |
+| THE FRAME WITH A RESTORE, two craft (3.3 % of the frames: the p99; bound 1.5) | 6.05 | 0.85 | 0.22 | 0.35 |
+| the frame without, two craft | 0.45 | 0.07 | 0.044 | 0.21 |
+
+WHAT IT SAYS. "The client's own" 1.71 and 2.23 ms of builder 6's split are NOT THE CLIENT'S CODE: they are the
+island's steps of the replay (nineteen steps of ten craft; some twenty of two) with the replica's and the
+session's code on top, and that code is 0.29 ms of a replay of ten (applyAt 0.12, run 0.06, the pose tables
+0.04, the rest under 0.02 each) and 0.57 ms of a frame with a restore of two (the view's snapshot of a
+freshly decoded island 0.23, applyAt 0.07, run 0.05, trim 0.03). WITH A COPY THAT COSTS NOTHING THE ROWS STAND
+AT THEIR BOUNDS AND NOT UNDER THEM: a replay of ten is nineteen steps, 1.7 ms at the cost of a step in a plain
+advance and 2.7 ms at what a step costs after a codec restore (a decoded island steps half again as dear:
+nothing of it is warm), plus 0.3; a frame with a restore of two is 0.85 + 0.57. NOTHING WAS CUT: what is the
+client's own is a seventh of either row without the copy, and the two places that would move a row are not in
+src/client: (a) the state copy (the restore keeps the island's objects: the steps of a replay cost what a
+plain step costs, and the snapshot after it is not built anew); (b) A REPLAY OF THE MEMBERS THAT CHANGED
+ONLY: a predicting island solves no contact, its members do not act on each other, so a lever of another helm
+needs that helm's craft restored and stepped again and no other (a tenth of the ten-craft row). It needs a
+per-member save, restore and step of the island (not asked for in a request yet: it belongs with
+island-core-12).
+
 ## AT BUILDER 6's STOP (2026-12-03): the proof on committed code, the misses, what a reviewer attacks first
 
 EVERY COUNT HERE WAS TAKEN THROUGH `node tools/dev/at-head.mjs` ON AN EXPORT OF THE COMMIT NAMED (never the
