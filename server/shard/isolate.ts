@@ -37,6 +37,7 @@ export interface IsolateInit {
   shipsEveryS: number;
   padGroundMarginM: number;
   compactOutcomes: boolean;
+  withholdPoses: boolean;
 }
 
 export async function runIsolate(): Promise<void> {
@@ -65,7 +66,7 @@ export async function runIsolate(): Promise<void> {
     const core = new ShardCore({
       defs,
       terrain,
-      settings: { rulesName, rulesDoc, epochTick: init.epochTick, cadence: init.cadence, idleHeartbeatS: init.idleHeartbeatS, idleReleaseS: init.idleReleaseS, readyAheadS: init.readyAheadS, trailingBatchTicks: init.trailingBatchTicks, shipsEveryS: init.shipsEveryS, padGroundMarginM: init.padGroundMarginM, compactOutcomes: init.compactOutcomes },
+      settings: { rulesName, rulesDoc, epochTick: init.epochTick, cadence: init.cadence, idleHeartbeatS: init.idleHeartbeatS, idleReleaseS: init.idleReleaseS, readyAheadS: init.readyAheadS, trailingBatchTicks: init.trailingBatchTicks, shipsEveryS: init.shipsEveryS, padGroundMarginM: init.padGroundMarginM, compactOutcomes: init.compactOutcomes, withholdPoses: init.withholdPoses },
       now: () => performance.now(),
       wall: () => Date.now(),
       send: (messages) => link.send(messages),

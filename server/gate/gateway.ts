@@ -37,7 +37,7 @@ export interface GatewayOptions {
   admissionCap?: () => number | null;
   /** The admission queue (`./admission.ts`): who waits for a place, and what a refused account is told of its own. */
   admission?: AdmissionQueue;
-  /** NO POSE OF A MEMBER WHILE ITS OUTCOME IS UNSENT (`ServerConfig.withholdPoses` of the session layer): a deployment's setting, off unless true (off until protocol 9, by the lead's decision). */
+  /** NO POSE OF A MEMBER WHILE ITS OUTCOME IS UNSENT (`ServerConfig.withholdPoses` of the session layer): a deployment's setting (`WITHHOLD_POSES`, which turns the host's rule on in the shard as well; a gateway made without it has the rule off). */
   withholdPoses?: boolean;
   /** SOCKETS WITHOUT A WELCOME (review 1, finding 10): how many may stand at once in all and from one address (absent: unbounded, a test's gateway). */
   socketsBeforeWelcome?: { total: number; perAddress: number };

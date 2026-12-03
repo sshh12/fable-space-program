@@ -108,16 +108,19 @@ export interface ServerSettings {
   /** How often the log states the refusals that moved (failed recoveries, wrong operator tokens, refused sockets, the publisher's and the API's refusals), s (review 1, finding 13: one line a minute while a counter moves). */
   refusalLogS: number;
   /**
-   * NO POSE OF A MEMBER WHILE ITS OUTCOME IS UNSENT TO A SESSION (the gateway's session layer; `WITHHOLD_POSES=on`).
-   * OFF BY DEFAULT UNTIL PROTOCOL 9 (the lead's decision of 2026-12-03: an outcome is a whole member today, and
-   * with poses withheld a wreck's piece is put back by 13 to 24 m when its outcome is let out).
+   * NO POSE OF A MEMBER WHOSE OUTCOME IS DUE OR UNSENT, BOTH RULES UNDER ONE SETTING (`WITHHOLD_POSES`): the host
+   * states no pose of a member whose outcome is due (`MessagesOptions.withholdDuePoses` of src/universe, in the
+   * shard), and the gateway's session layer leaves a member whose outcome a session has not been sent out of
+   * that session's keys and deltas (`ServerConfig.withholdPoses` of src/net). `WITHHOLD_POSES=on` turns both on.
+   * OFF BY DEFAULT IN THIS FILE (the lead's word of 2026-12-03 is to turn it on by default, with the setting
+   * below: the hand-off's section 0 says why builder 9 did not commit that line and who does).
    */
   withholdPoses: boolean;
   /**
-   * THE COMPACT CONTACT OUTCOME (`COMPACT_OUTCOMES=on`; contact-docking's 9788028f, docs/requests/server-persistence-9.md):
+   * THE COMPACT CONTACT OUTCOME (`COMPACT_OUTCOMES`; contact-docking's 9788028f, docs/requests/server-persistence-9.md):
    * the shard's islands report a contact that changed nothing but a member's state in the island codec's state
-   * form (about 230 bytes where a whole member is 2,760). OFF BY DEFAULT until the client's line is flown on it
-   * (the hand-off's section 0 says which settings are on).
+   * form (about 230 bytes where a whole member is 2,760). `COMPACT_OUTCOMES=on` turns it on. OFF BY DEFAULT IN
+   * THIS FILE (as the setting above: the two go on together, and the stream the client's line was flown on is both).
    */
   compactOutcomes: boolean;
   /** How often a connected pilot is sent its ships without a change of a seat, s (My Ships states the orbit; a deployment's setting, not a rule: review 1, finding 15). */

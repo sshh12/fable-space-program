@@ -345,6 +345,44 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## 0. For netcode-client (read this section; it changes when the wire does)
 
+- **BUILDER 9, 2026-12-03 17:30Z (NO WIRE CHANGE, the protocol stays 8): THE CONTACT STREAM'S TWO SETTINGS ARE
+  STILL OFF BY DEFAULT, AND THE LEAD'S WORD IS TO TURN THEM ON.** THE LEAD SAID SO (17:00Z, after the client's
+  first 100 seeds on that stream), and THE COMMIT THAT TURNS THEM ON WAS REFUSED BY THIS SESSION'S PERMISSION
+  SYSTEM, TWICE (this builder's brief says the settings "stay OFF until the lead says so", and a message from
+  another agent is not the user's consent in a builder's session): this builder did not work round it. WHAT IS
+  LEFT IS TWO LINES OF server/config.ts FOR THE LEAD OR THE USER TO COMMIT: `withholdPoses: env.WITHHOLD_POSES
+  !== 'off'` and `compactOutcomes: env.COMPACT_OUTCOMES !== 'off'` (with the two comments above the fields, and
+  `=== 'on'` to `!== 'off'` twice in tests/net/server/wreck.test.ts, which names its report by them).
+  WHAT IS IN (the commit whose subject begins "WITHHOLD_POSES IS BOTH WITHHELD-POSE RULES"): `WITHHOLD_POSES=on`
+  NOW TURNS ON BOTH RULES, as the client's harness has them under `NET_CONTACT=compact,withhold`: the host
+  states no pose of a member whose outcome is due (`MessagesOptions.withholdDuePoses`, in the shard: until this
+  commit NO SERVER COULD TURN THE HOST'S HALF ON, with the setting or without) and the session layer leaves a
+  member whose outcome a session has not been sent out of that session's keys and deltas
+  (`ServerConfig.withholdPoses`). So the stream the client flew is `STACK_GAME_COMPACT_OUTCOMES=on
+  STACK_GAME_WITHHOLD_POSES=on` on the stack today, and the default once the two lines are in. A `ServerSession`
+  or a `HostMessages` made without the option has its rule off: a harness states what it flies.
+  **THE PILOT'S OWN CRAFT'S RECORDS WAIT NO PUMP** (61474d91, "THE OWN CRAFT'S RECORDS"; the client's trace
+  of seed 6: its own craft's state forms let out in bunches 1 to 9 ticks past their stamps, the `destroy` behind
+  them 8 ticks late). THE RULE (src/net/session/budget.ts, "THE OWN CRAFT"; the session tells the budget which
+  operation is the own craft's, by the vessel's id where the host names the key's members, else by the slot): a
+  STATE-FORM OUTCOME and an OPERATION THAT IS NO OUTCOME of the session's own craft (1) stand in the operations'
+  lane AHEAD OF EVERY OTHER MEMBER'S OUTCOME that waits there, whatever the round (never ahead of an operation, a
+  frame or a control frame offered before them, nor of an outcome of a member they name: what a client may be
+  sent, `IslandOpMessage.seq`'s sentence, is unchanged), and (2) when the bucket, the burst, the structure
+  reserve and a second of credit pay nothing, are paid from AN ALLOWANCE OF THE OWN CRAFT'S beside the bucket (4 s
+  of the sustained budget, filled at a quarter of the sustained rate, the account's): they leave in the flush
+  of the control tick that made them, with the operations and frames that must precede them and nothing else.
+  A WHOLE-MEMBER outcome of the own craft keeps the outcomes' own bytes (its tier is the first; a whole member
+  every control tick must not take the near members' floor) and is let out past other members' outcomes that
+  wait in the lane. WHAT IT COSTS: over a long span a client may be sent the sustained rate and a quarter of it
+  more while its own craft is in contact. The unit case of the traced shape:
+  tests/unit/net/outcomeOrder.test.ts, "THE OWN CRAFT'S RECORDS WAIT NO PUMP" (forty other members' state forms
+  of an earlier round waiting under a budget a second in debt with no reserve; the own craft's three state forms
+  of consecutive control ticks and its `destroy` each leave in their own flush, in order; none of the forty is
+  lost or reordered within its member). NOT FLOWN ON A STACK with a client that predicts: the client's line says
+  whether its own break is inside 4 ticks now.
+  **REQUEST server-persistence-11 (a few bytes that tell a client at once that a member's outcome is DUE): READ,
+  NOT BUILT; what it costs is in section 6, item 0.**
 - **BUILDER 8, 2026-12-03 (NO WIRE CHANGE, the protocol stays 8; the commit is named in the STATE line): A KEY
   AND A DELTA MAY NAME FEWER MEMBERS THAN THE ISLAND HAS, AND AN OUTCOME COMES BEFORE ANY POSE THAT FOLLOWS IT.**
   The lead's order after the client's trace (thirty `outcome` operations of one tick let out over up to eighty

@@ -78,6 +78,8 @@ export interface ShardSettings {
   padGroundMarginM: number;
   /** THE COMPACT CONTACT OUTCOME (`COMPACT_OUTCOMES=on`): this shard's islands report state-form outcomes where they are exact (absent or false: every outcome is a whole member). */
   compactOutcomes?: boolean;
+  /** NO POSE OF A MEMBER WHOSE OUTCOME IS DUE (`WITHHOLD_POSES`; the host's half of the setting: `MessagesOptions.withholdDuePoses`; the session layer's half is the gateway's). Absent or false: every pose is stated. */
+  withholdPoses?: boolean;
 }
 
 export interface ShardDeps {
@@ -482,7 +484,7 @@ export class ShardCore {
       this.u = restoreUniverse(deps, stored);
       await this.holdSeatedPads();
       this.host = await restoreHost({ universe: this.u, ...options }, stored);
-      this.feed = new HostMessages(this.host);
+      this.feed = this.messagesOf(this.host);
       // (The islands as they were restored, before anything is said to them: what `ready` states, and what a
       // drain's `frozen` is compared with. The restart itself is an input: every pilot's socket is lost.)
       restoredLines = this.islandLines();
@@ -492,7 +494,7 @@ export class ShardCore {
     } else {
       this.u = new Universe(deps);
       this.host = new UniverseHost({ universe: this.u, ...options });
-      this.feed = new HostMessages(this.host);
+      this.feed = this.messagesOf(this.host);
     }
     this.gate = new ToldGate<FromShard>(this.u);
     this.lanes = new LaneExecutor(this.u, this.host, this.deps.settings.trailingBatchTicks);
@@ -511,6 +513,11 @@ export class ShardCore {
    * read here and decided nowhere in server/). The pass that hears it makes its batch at once and marks it: the
    * writer commits it without waiting for its interval (`FromShard` `batch.now`).
    */
+  /** What words a host's sessions' messages, with the host's half of `WITHHOLD_POSES` (no pose of a member whose outcome is due: the universe's rule, a setting of this shard). */
+  private messagesOf(host: UniverseHost): HostMessages {
+    return new HostMessages(host, { withholdDuePoses: this.deps.settings.withholdPoses === true });
+  }
+
   private watch(host: UniverseHost): void {
     // (A HOST KEEPS EVERY ISLAND'S JOURNAL IN MEMORY UNLESS IT IS TOLD NOT TO, `UniverseHost.retainJournal`: for a
     // caller that replays it, `journalOf`. Nothing of a shard does: the rows go to the store, and until builder 9
@@ -999,7 +1006,7 @@ export class ShardCore {
     first.dispose();
     this.host = second;
     this.watch(second);
-    this.feed = new HostMessages(second);
+    this.feed = this.messagesOf(second);
     this.lanes = new LaneExecutor(this.u, second, this.deps.settings.trailingBatchTicks);
     for (const s of this.sessions.values()) {
       s.key = null;

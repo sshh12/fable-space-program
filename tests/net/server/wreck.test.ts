@@ -52,7 +52,7 @@ const sum = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0);
 describe('a wreck on a pad through the gateway: combined shape, host stack, one isolate', () => {
   it(`a craft falls back on its pad after ${THRUST_S} s of thrust; for ${WATCH_S} s its pilot's link and a watcher's are read by class, and their commands are answered`, async () => {
     const report: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, ONE isolate, a loopback link; never a deployed number', commit: servedCommit(), thrustS: THRUST_S, watchS: WATCH_S };
-    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', `wreck${process.env.WRECK_THRUST_S ? `-${THRUST_S}` : ''}${process.env.STACK_GAME_COMPACT_OUTCOMES === 'on' ? '-compact' : ''}.json`);
+    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', `wreck${process.env.WRECK_THRUST_S ? `-${THRUST_S}` : ''}${process.env.STACK_GAME_COMPACT_OUTCOMES === 'on' ? '-compact' : ''}${process.env.STACK_GAME_WITHHOLD_POSES === 'on' ? '-withhold' : ''}.json`);
     const write = (): void => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${JSON.stringify(report, null, 1)}\n`);
@@ -172,7 +172,9 @@ describe('a wreck on a pad through the gateway: combined shape, host stack, one 
         const ticks = sent.map((m) => m.tick);
         // (The first part broke before the watch began: every outcome from the fall on is counted, and those of the minute apart.)
         report.outcomes = {
+          // (`STACK_GAME_WITHHOLD_POSES=on` is both withheld-pose rules since builder 9: the host's in the shard, the session layer's in the gateway.)
           compactOutcomes: process.env.STACK_GAME_COMPACT_OUTCOMES === 'on',
+          withholdPoses: process.env.STACK_GAME_WITHHOLD_POSES === 'on',
           fromTheFall: form(all),
           inTheMinute: form(sent),
           theLastArrivedAfterMs: arrival.lastMs === null ? null : Math.round(arrival.lastMs),

@@ -28,7 +28,7 @@
  *    into the members NEAR the pilot's own vessel and the FAR ones, which the budget sends at rates of their
  *    own (`setOwnSlot`; `limits.deltaNearDistance`, `deltaFarRateFloor`);
  *  - NO POSE AHEAD OF AN OUTCOME (the lead's decision of 2026-12-03; budget.ts, "OUTCOMES AT A BREAK-UP"; A SETTING,
- *    `ServerConfig.withholdPoses`, which a game server turns on by default; the order of the outcomes below is not): only
+ *    `ServerConfig.withholdPoses`, a game server's `WITHHOLD_POSES`; the order of the outcomes below is not): only
  *    this layer knows what a session has been SENT. While an `outcome` of a member waits in the session's budget,
  *    the member's slot is left out of every key and delta offered: such a frame was made after the contact, and
  *    a replica that has not been sent the outcome would find the pose out of its bounds and ask for the whole
@@ -112,12 +112,11 @@ export interface ServerConfig {
   standby?: boolean;
   /**
    * NO POSE AHEAD OF AN OUTCOME (the file's header): the rule is A SETTING, OFF UNLESS THIS IS TRUE. A game
-   * server turns it on by default since the lead's word of 2026-12-03 (`WITHHOLD_POSES`, with the compact contact
-   * outcome: a state form leaves within a few ticks, and the client's line was flown on that stream); a session
-   * made without it has it off (with a whole member an outcome, thirty of them take up to a second under the
-   * budget, and a piece that has neither pose nor outcome meanwhile is put back by 13 to 24 m when its outcome
-   * arrives). The outcomes' order by rank, their share of the structure reserve and the own craft's rule are not
-   * part of the setting: they hold either way.
+   * server turns it on with `WITHHOLD_POSES` (it belongs with the compact contact outcome: a state form leaves
+   * within a few ticks, and the client's line was flown on that stream; with a whole member an outcome, thirty
+   * of them take up to a second under the budget, and a piece that has neither pose nor outcome meanwhile is put
+   * back by 13 to 24 m when its outcome arrives). The outcomes' order by rank, their share of the structure
+   * reserve and the own craft's rule are not part of the setting: they hold either way.
    */
   withholdPoses?: boolean;
 }
