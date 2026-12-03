@@ -22,8 +22,8 @@ snapshot); a moon is an attractor child of the home body (`moonsOf`, `homeMoonId
   snapshotV2 among them (3138b5dd: NO RE-RECORD); the lead's decision 1 with its unit test (ad530882); item 5,
   THE GUARD (5bc0f1ac: tests/unit/fakes/homeByRole.test.ts).
 - NOT DONE: of item 4 the six browser specs; the lead's decisions 2 (the render core's frame bodies), 3 (the
-  map's orbit lines) and 5 (the sky probe's albedo maps); five tests red on the activated layout (section 5);
-  every line of THE PROOF.
+  map's orbit lines) and 5 (the sky probe's albedo maps); three tests red on the activated layout, all of
+  decision 2 (section 5); THE BROWSER PROOF, all of it, and the whole headless gate on the activated layout.
 - 2026-12-02 20:20 local: item 1 ESTABLISHED (section 1: THE SESSION'S SNAPSHOT MEETS THE CONTRACT on the
   Sun-rooted library; nothing to cure in src/session or src/sim/view). The helper `src/core/defs/home.ts` with
   its test (3 of 3) is committed.
@@ -176,7 +176,7 @@ Section 2 lists the lines. What a reader of another package needs:
 | Command | Live tree | Activated layout (`act2`) |
 |---|---|---|
 | `npx vitest run tests/unit/fakes src/core/fakes src/core/defs/home.test.ts` | 10 files, 142 of 142 | 142 of 142 |
-| `npx vitest run tests/unit/flight-ui tests/unit/map-view tests/unit/render-core tests/unit/sky tests/unit/atmosphere src/sim/orbit/conjunction src/map src/ui tests/unit/fakes` | 52 files, 676 of 676 | 671 of 676; 5 RED, NOT CURED: tests/unit/map-view/controller.test.ts 2 ("a click on another body sets it as target", "markers behind the planet are faded out": not read), tests/unit/render-core/frameMath.test.ts 1 ("hides a shining body behind the others": `angularRadius` of undefined), tests/unit/sky/probeScene.test.ts 2 (THE CORE'S PLANETSHINE LIST FOR THE EARTH IS `moon, venus` ON 32 BODIES: `planetshineAt` goes through every body of the snapshot - it belongs to decision 2: the shine's sources should be the frame's bodies) |
+| `npx vitest run tests/unit/flight-ui tests/unit/map-view tests/unit/render-core tests/unit/sky tests/unit/atmosphere src/sim/orbit/conjunction src/map src/ui tests/unit/fakes` (run at 2228e58d, before the guard, the anchors' test and the controller's cure: 676 tests then) | 52 files, 676 of 676 | 3 RED, NOT CURED, all the render core's planetshine over 32 bodies: tests/unit/render-core/frameMath.test.ts 1 ("hides a shining body behind the others": `angularRadius` of undefined), tests/unit/sky/probeScene.test.ts 2 (THE CORE'S PLANETSHINE LIST FOR THE EARTH IS `moon, venus` ON 32 BODIES: `planetshineAt` goes through every body of the snapshot - decision 2: the shine's sources should be the frame's bodies). The map controller's two were of this package's kind and are cured (fa78590f: 25 of 25 on both) |
 | `npx vitest run tests/unit/session/viewReference.test.ts tests/unit/session/snapshotV2.test.ts tools/dev/boundaries.test.ts tests/unit/fakes/deprecated.test.ts` | 4 files, 121 of 121 | 121 of 121 |
 | `npx vitest run tests/unit/map-view/encounterAnchors.test.ts` (decision 1) | 4 of 4 | 4 of 4 |
 | `npx vitest run tests/unit/fakes/homeByRole.test.ts` (THE GUARD, 5 tests) | 5 of 5 | 5 of 5 |
@@ -211,13 +211,13 @@ stop; read it with the one-liner of section 7.
    snapshots through the tree's root, and the two differ by 1.8e-7 m at 1 AU; the equality is stated with a
    bound, 0 where the home body is the root. Lines 113-114 hold as written on both: `renderRoot: 'rootBody'`
    of a SESSION is the tree's root, the Sun there; the test says so.)
-2. **Item 4, the browser specs** (none touched): tests/browser/integration/exposure.spec.ts:62;
-   tests/browser/render-core/exposure.spec.ts:65, 97; lighting.spec.ts:465, 490, 502; tests/browser/sky/
-   impostor.spec.ts:35, 125, 152, 257, 307; sky/integration.spec.ts:398, 402: each `defs.rootBodyId` is the
-   Earth; in a page there is no import of the helper, so take the body of the first site
-   (`Object.values(lab.defs.sites)[0].bodyId`) as the specs' own one-liner. impostor.spec.ts:307 takes "the
-   body that is neither the root nor the star" for the Moon: the home body's attractor child.
-3. **The 5 red of section 5** on the activated layout.
+2. **Item 4, the browser specs: EDITED AND TYPECHECKED (791c77b0), NOT ONE RUN IN A BROWSER.**
+   tests/browser/integration/exposure.spec.ts; render-core/exposure.spec.ts and lighting.spec.ts;
+   sky/impostor.spec.ts and sky/integration.spec.ts: the Earth is the body of the first launch site
+   (`Object.values(lab.defs.sites)[0]!.bodyId`: a page has no import of the helper), the Moon the attractor that
+   goes round it (impostor took "the body that is neither the root nor the star"). No `rootBodyId` is left
+   under tests/browser. OWED: each of the five run on the live tree (part of proof b).
+3. **The 3 red of section 5** on the activated layout (they go with decision 2, item 5 below).
 4. (DONE, ad530882: decision 1's unit test, tests/unit/map-view/encounterAnchors.test.ts.)
 5. **DECISION 2, THE RENDER CORE'S FRAME BODIES** (the lead's word to build it in src/render/core as a small
    PURE function with its unit test, called at renderer.ts:961 and 1102): the frame is given THE FOCUS SYSTEM
@@ -231,14 +231,27 @@ stop; read it with the one-liner of section 7.
    built from ALL snapshot bodies and features index it (`Math.min(MAX_BODIES, frame.bodies.length)` in
    uniforms.ts:191, labPlanet.ts:237, oceanFeature.ts:805; `frame.bodies.findIndex` in the labs), so the
    selection has to be where `frame.bodies` is made, not only at the two lines; `planetshineAt` takes its
-   sources from the whole snapshot (Venus lights the Earth on 32 bodies: section 5).
+   sources from the whole snapshot (Venus lights the Earth on 32 bodies: section 5). FOR THE UNIFORMS TO BE
+   TODAY'S TO THE BIT the frame must hold the selected bodies ONLY (origin at the Earth: `earth, moon, sun` in id
+   order, a body count of 3 as on three bodies; with all 32 in `frame.bodies` and the selected ones first, the
+   count is 4 and a fourth body sits in every loop), and the shine's sources must be taken from the same list;
+   what then draws a body that is not in the frame (the sky's impostors) was not read. The three tests still
+   red on the activated layout (frameMath "hides a shining body behind the others", probeScene 2) are this.
 6. **DECISION 3, THE MAP'S BODY-ORBIT LINES** (a pure function with its unit test in src/map, the lead's word;
    provisional until map-multiplayer): the orbit line of a body is drawn when its PARENT is the body of the
    view's frame (the focus's SOI body), OR, for a body B that is the frame's body or one of its ancestors, B's
    own orbit and its siblings' once the view's extent exceeds B's sphere of influence. Three bodies: today's
    picture exactly (the Moon's orbit). Where: src/map/scene.ts:684 (the loop that gathers `bodyOrbit` lines;
    measured 10 such lines for 1 in a home-system view on the overlay). If it is more than a filter there, tell
-   the lead its size first.
+   the lead its size first. **ONE THING FOR THE LEAD BEFORE IT IS BUILT (not yet said to the lead in a message
+   of its own; it is in this builder's final report):** the rule as worded is NOT today's picture on three
+   bodies in a view whose frame is the Moon and whose extent is inside the Moon's sphere: there the Moon's own
+   orbit line is drawn today (its parent is the Earth, an attractor with a parent is all the present line asks),
+   and the rule draws it only once the view exceeds the Moon's sphere. Either the rule keeps "the orbit of the
+   frame's body itself is always drawn" (then three bodies are today's picture in every view and, on 32, a
+   home-system view at the Earth would draw the Earth's heliocentric line: the very line the lead wants gone),
+   or lunar map views inside the Moon's sphere lose a line on the live tree (pixels move if a reference view
+   shows it). The lead's to choose; the map's reference views decide which is visible.
 7. **DECISION 5, THE SKY PROBE'S ALBEDO MAPS** (src/render/sky/probe.ts:197 `loadAlbedoMaps`: every body with
    terrain whose tile set the server lists; 27 for 2): measure on the activated layout what is fetched before
    the first frame (files, bytes); if the cure is a filter by the selection of decision 2 with the rest on
