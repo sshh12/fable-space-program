@@ -1943,6 +1943,21 @@ at=<sha>:exactSplash`, three minutes a commit): its answer is at the end of this
 `exact.spec.ts` is red on two of its four views and the first frame-exact capture of a page with the capsule at
 the water is not the second.
 
+**Batch 8's answer, and batch 7's gate** (2026-12-03 18:30Z to 19:00Z). (a) `splashdown` ALREADY FAILS ON 3ae41f96,
+ITEM 1'S COMMIT, before any grid: capture 1 against capture 2 over the whole frame on loads 1 and 2 (up to 61 and
+18 levels), 0 px on load 3; the same on d9cb98a9 (loads 1 and 2: up to 40 and 42; load 3: 0 px). So it is not the
+cloud grid's but comes with "nothing is created in a frame": the page no longer stands for seconds in its first
+frames (the lighting pipeline and the near field's four were compiled there), a first capture begins earlier in
+the page's life, and on some loads it is metered on a scene that a later capture no longer sees. WHAT STILL
+CHANGES THEN while every feature reports idle is not found: nothing of the ocean's was shown to (the forty loads
+of 18.3 hashed every input of the sea the same), and under an overcast the meter is free, which is where it
+shows. The next step is one run: the fingerprint (`OceanDebug.fingerprint`) after capture 1 and after capture 2
+of the `splashdown` page, to name the input that differs (the cloud maps, the probe, the meter's own start, or
+the sea's). (b) `splashdown-stepped` passes on both of those commits (0 px on every pair): its 115 pixels come
+with b8335ba4 or 04d4608a, or on some loads only. (c) The image gate on 04d4608a (the order fix): the same five
+lines to the pixel count as on 100072b7 (18.2), 28 references unchanged: the feature's place among the hooks
+moves no picture; `ahead.perf.spec.ts` on it: 16.7 and 16.9 ms, nothing created.
+
 **What is left**, in this order:
 1. The regression above.
 2. Requests open with the lead: `ocean-17` (his copy of the three ceilings; `tools/dev/budget-table.test.ts` is
