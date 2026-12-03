@@ -25,7 +25,8 @@ import {
   waterSkyUnderCloud,
 } from '@/render/ocean/brdfModel';
 import { coxMunkVariance, oceanTunables } from '@/render/ocean/params';
-import { buildWaterBrdfWgsl } from '@/render/ocean/shaders/waterBrdf';
+import { CLOUD_GRID_WGSL } from '@/render/ocean/shaders/cloudGridWgsl';
+import { buildWaterBrdfWgsl, WATER_CLOUD_LOOK_WGSL } from '@/render/ocean/shaders/waterBrdf';
 
 const defs = await loadDefs(fsDefSource());
 const earth = Object.values(defs.bodies).find((b) => b.ocean !== null)!;
@@ -244,23 +245,34 @@ describe('brdf_water, the sky it mirrors under cloud', () => {
     }
     expect(cloudBaseLight(sun, 0.5, 1, 1, sky)).toEqual([0, 0, 0]);
     expect(cloudBaseLight(sun, -0.1, 0, 0.3, sky)).toEqual([0, 0, 0]);
-    // Both variants of the chunk ask how closed the cover is over the region and, under a deck only, look the cloud
-    // up where the sea's mirrored ray meets the layer: one lookup each; the forward pass's takes the sun and the sky
-    // from the pass.
+    // The deferred variant of the chunk and the near field's cloud grid ask how closed the cover is over the region
+    // and, under a deck only, look the cloud up where the sea's mirrored ray meets the layer: one lookup each, with
+    // the same functions (WATER_CLOUD_LOOK_WGSL). The forward variant looks nothing up: it takes the grid's cell.
     const forward = buildWaterBrdfWgsl([], { fieldFromPass: true });
     const deferred = buildWaterBrdfWgsl([]);
-    for (const chunk of [forward, deferred]) {
-      expect(chunk.split('cloudLight(').length - 1).toBe(1);
-      expect(chunk).toContain('let cl = cloudLight(look.xyz, s.bodyIndex, s.up, length(look.xyz - b.center.xyz), sunDir);');
-      expect(chunk).toContain('let closed = waterCloudClosed(s);');
-      expect(chunk).toContain('if (closed <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }');
+    const grid = CLOUD_GRID_WGSL('');
+    expect(deferred.split('cloudLight(').length - 1).toBe(1);
+    expect(grid.split('cloudLight(').length - 1).toBe(1);
+    expect(forward.split('cloudLight(').length - 1).toBe(0);
+    expect(deferred).toContain('let cl = cloudLight(look.xyz, s.bodyIndex, s.up, length(look.xyz - b.center.xyz), sunDir);');
+    expect(grid).toContain('let cl = cloudLight(look.xyz, bi, s.up, length(look.xyz - b.center.xyz), sunDir);');
+    expect(deferred).toContain('if (closed <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }');
+    for (const chunk of [forward, deferred, grid]) {
+      expect(chunk).toContain(WATER_CLOUD_LOOK_WGSL);
       expect(chunk).toContain('return smoothstep(0.4, 0.7, textureSampleLevel(cloudCoverageMapTex, linearClamp, uv, level).r);');
     }
-    // (The forward variant works it out once per pixel, for the pass to hand to every waterSkyRadiance of the pixel:
-    // looked up inside, it was inlined at each of the pass's calls and cost the near pass a third of a millisecond.)
+    for (const chunk of [deferred, grid]) expect(chunk).toContain('let closed = waterCloudClosed(s);');
+    // A cell without a deck holds closed = 0, and the forward pass's mirror is then the published sky exactly.
+    expect(grid).toContain('var out = vec4f(0.0, 1.0, 1.0, 1.0);');
+    expect(grid).toContain('out = vec4f(closed, cl, look.w);');
+    // (The forward variant sets the two factors once per pixel, for the pass to hand to every waterSkyRadiance of
+    // the pixel: looked up inside, they were inlined at each of the pass's calls and cost the near pass a third of a
+    // millisecond; worked out per pixel at all, 0.08 ms under any sky.)
     expect(forward).toContain('fn waterCloudAlong(s: Surface) -> vec4f { return waterCloudIn; }');
-    expect(forward).toContain('fn waterCloudOf(s: Surface, sunE: vec3f, skyE: vec3f) -> vec4f {');
-    expect(forward).toContain('return waterCloudMirror(closed, cl, look.w, sunE, dot(s.up, sunDir), skyE);');
+    expect(forward).toContain('fn waterCloudFromGrid(g: vec4f, sunE: vec3f, muS: f32, skyE: vec3f) -> vec4f {');
+    expect(forward).toContain('if (g.x <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }');
+    expect(forward).toContain('return waterCloudMirror(g.x, g.yz, g.w, sunE, muS, skyE);');
+    expect(forward).not.toContain('let closed = waterCloudClosed(s);');
     expect(deferred).not.toContain('waterCloudIn');
     expect(forward).not.toContain('skyIrradianceUvFromRMuS(max(r, b.center.w), muS');
     expect(deferred).toContain('return waterCloudMirror(closed, cl, look.w, sunE, muS, skyE);');

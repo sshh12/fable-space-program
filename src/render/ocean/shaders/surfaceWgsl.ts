@@ -47,6 +47,7 @@ ${sceneBindings}
 @group(2) @binding(7) var oceanSampler: sampler;   // trilinear, repeat, 4x anisotropic
 @group(2) @binding(8) var oceanField: texture_2d<f32>; // roughness field of brdf_water, baked over the near field (fieldWgsl.ts)
 @group(2) @binding(9) var oceanLace: texture_2d<f32>;  // the foam lace (foamLace.ts): r = E[T], g = E[T^2], ba = gradient of T per tile
+@group(2) @binding(10) var oceanCloudGrid: texture_2d<f32>; // the mirror's cloud terms per screen cell (cloudGridWgsl.ts)
 #include "ocean_waves"
 #include "ocean_water_forward"
 
@@ -1028,10 +1029,11 @@ struct FsOut {
   }
   // Under cloud about a third of the blue sky is still seen, and the cloud base adds its white light.
   // The sky the water MIRRORS under cloud: its two factors, worked out once here with this pass's sun and sky
-  // (brdf_water's waterCloudOf: under a deck it looks the cloud up where the sea's mirrored ray meets the layer)
-  // and handed to every waterSkyRadiance of the pixel.
+  // from one tap of the cloud grid (cloudGridWgsl.ts: how closed the cover is, and under a deck the cloud where the
+  // flat sea's mirrored ray through the screen cell meets the layer) and handed to every waterSkyRadiance of the
+  // pixel.
   waterCloudIn = vec4f(0.0, 0.0, 0.0, 1.0);
-  if ((prof & 256u) == 0u) { waterCloudIn = waterCloudOf(s, sunAboveCloud, skyHorizontal); }
+  if ((prof & 256u) == 0u) { waterCloudIn = waterCloudFromGrid(textureSampleLevel(oceanCloudGrid, linearClamp, uv, 0.0), sunAboveCloud, muS, skyHorizontal); }
   amb.skyIrradiance = (skyHorizontal * mix(0.35, 1.0, cl.x) + cloudBase) * (0.5 + 0.5 * dot(s.n, s.up));
   if ((prof & 512u) == 0u) { lit += brdfWaterAmbient(s, amb); }
   if (seeBottom) { bottomFar += waterBodyAmbient(s, amb).bottom; }

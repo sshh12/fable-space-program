@@ -35,6 +35,7 @@ import { FFT_SIZE } from './spectrum';
 import { MAX_SWELL, prepareSwell, swellAmplitudeBound, swellSlopeVariance, type PreparedSwell } from './swell';
 import { OCEAN_UNIFORM_BYTES, OCEAN_UNIFORM_VEC4, OCEAN_WAVES_WGSL } from './shaders/waves';
 import { buildWaterBrdfWgsl, whitecapCoverage, type WaterBody } from './shaders/waterBrdf';
+import { CLOUD_GRID_H, CLOUD_GRID_W, CLOUD_GRID_WGSL } from './shaders/cloudGridWgsl';
 import { FIELD_BAKE_WGSL, FIELD_MIP_WGSL, FIELD_MIPS, FIELD_SIZE } from './shaders/fieldWgsl';
 import { REACTIVE_WGSL } from './shaders/reactiveWgsl';
 import { OCEAN_LOD_CUT, READBACK_WGSL, SURFACE_PIPELINE_WGSL } from './shaders/surfaceWgsl';
@@ -257,6 +258,18 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
   const fieldLevels: { view: GPUTextureView; src: GPUBindGroup | null }[] = [];
   const fieldBakeData = new Float32Array(12);
   const field = { chart: null as OceanChart | null, bodyId: '', cx: 0, cy: 0, extent: 0, bake: false };
+  // The mirror's cloud terms per screen cell (shaders/cloudGridWgsl.ts): written by a compute pass in every frame
+  // that draws the near sea, read by the forward pass with one bilinear tap.
+  let cloudGridTex: GPUTexture;
+  let cloudGridView: GPUTextureView;
+  let cloudGridBuffer: GPUBuffer;
+  const cloudGridData = new Float32Array(4);
+  let cloudGridScene: SceneBindings;
+  let cloudGridSceneLayout: GPUBindGroupLayout;
+  let cloudGridSceneGroup: GPUBindGroup | null = null;
+  let cloudGridSceneVersion = -1;
+  let cloudGridGroup: GPUBindGroup;
+  let cloudGridPipeline: Tracked<GPUComputePipeline>;
   let readbackLayout: GPUBindGroupLayout;
   let readbackPipeline: Tracked<GPUComputePipeline>;
   /**
@@ -330,6 +343,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
           { binding: 7, resource: oceanSampler },
           { binding: 8, resource: fieldView },
           { binding: 9, resource: laceView },
+          { binding: 10, resource: cloudGridView },
         ],
       });
       oceanGroups.set(key, g);
@@ -696,6 +710,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
           { binding: 7, visibility: F, sampler: { type: 'filtering' } },
           { binding: 8, visibility: F, texture: { sampleType: 'float' } },
           { binding: 9, visibility: F, texture: { sampleType: 'float' } },
+          { binding: 10, visibility: F, texture: { sampleType: 'float' } },
         ],
       });
       const lace = buildFoamLace(LACE_SEED);
@@ -777,6 +792,38 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       reactiveGroup = device.createBindGroup({ label: 'ocean.reactive', layout: reactiveLayout, entries: [{ binding: 0, resource: { buffer: uniformBuffer } }] });
       const maxBlend: GPUBlendComponent = { operation: 'max', srcFactor: 'one', dstFactor: 'one' };
       reactivePipeline = fullscreen('ocean.reactive', REACTIVE_WGSL(reactiveScene.wgsl), [{ format: 'r8unorm', blend: { color: maxBlend, alpha: maxBlend } }], [reactiveSceneLayout, reactiveLayout]);
+      cloudGridTex = core.createTextureChecked({
+        label: 'ocean.cloudGrid',
+        size: [CLOUD_GRID_W, CLOUD_GRID_H],
+        format: 'rgba16float',
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+      });
+      cloudGridView = cloudGridTex.createView();
+      cloudGridBuffer = device.createBuffer({ label: 'ocean.cloudGrid', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      cloudGridScene = core.createSceneBindings(1, 0, ['cloudShadow']);
+      cloudGridSceneLayout = device.createBindGroupLayout({ label: 'ocean.cloudGridScene', entries: cloudGridScene.layoutEntries });
+      const cloudGridLayout = device.createBindGroupLayout({
+        label: 'ocean.cloudGrid',
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+          { binding: 1, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba16float' } },
+        ],
+      });
+      cloudGridGroup = device.createBindGroup({
+        label: 'ocean.cloudGrid',
+        layout: cloudGridLayout,
+        entries: [
+          { binding: 0, resource: { buffer: cloudGridBuffer } },
+          { binding: 1, resource: cloudGridView },
+        ],
+      });
+      cloudGridPipeline = pipes.add((module) =>
+        device.createComputePipeline({
+          label: 'ocean.cloudGrid',
+          layout: device.createPipelineLayout({ label: 'ocean.cloudGrid', bindGroupLayouts: [c.frameBindGroupLayout, cloudGridSceneLayout, cloudGridLayout] }),
+          compute: { module: module('ocean.cloudGrid', CLOUD_GRID_WGSL(cloudGridScene.wgsl)), entryPoint: 'cloudGrid' },
+        }),
+      );
       readbackLayout = device.createBindGroupLayout({
         label: 'ocean.readback',
         entries: [
@@ -1049,7 +1096,11 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         patchData[i * 4 + 2] = p.cell;
         patchData[i * 4 + 3] = p.level;
       }
-      if (patchCount > 0) device.queue.writeBuffer(patchBuffer, 0, patchData, 0, patchCount * 4);
+      if (patchCount > 0) {
+        device.queue.writeBuffer(patchBuffer, 0, patchData, 0, patchCount * 4);
+        cloudGridData.set([bi, t.seaRadius, camAboveSea, 0]);
+        device.queue.writeBuffer(cloudGridBuffer, 0, cloudGridData);
+      }
       ctx.perf.counter('ocean.patches', patchCount);
       active = { body, chart, ref, vf, tau, dt, cameraHeight: camAboveSea, near, waves, layerMask, foamLevels };
       const fft = ensureFft(body);
@@ -1062,6 +1113,21 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       if (!a) return;
       // The splash wake accumulates whenever a vessel is at the water; the waves only when they are drawn.
       vessels.updateWake(encoder, a.vf, a.dt, ctx.perf.gpuPass('ocean.wake') as GPUComputePassTimestampWrites | undefined);
+      if (patchCount > 0) {
+        // The mirror's cloud terms for this frame's view, per screen cell (the forward pass draws after this).
+        const v = cloudGridScene.version();
+        if (!cloudGridSceneGroup || v !== cloudGridSceneVersion) {
+          cloudGridSceneVersion = v;
+          cloudGridSceneGroup = device.createBindGroup({ label: 'ocean.cloudGridScene', layout: cloudGridSceneLayout, entries: cloudGridScene.entries() });
+        }
+        const pass = encoder.beginComputePass({ label: 'ocean.cloudGrid', timestampWrites: ctx.perf.gpuPass('ocean.cloudGrid') as GPUComputePassTimestampWrites | undefined });
+        pass.setPipeline(cloudGridPipeline.get());
+        pass.setBindGroup(0, _frame.frameBindGroup);
+        pass.setBindGroup(1, cloudGridSceneGroup);
+        pass.setBindGroup(2, cloudGridGroup);
+        pass.dispatchWorkgroups(Math.ceil(CLOUD_GRID_W / 8), Math.ceil(CLOUD_GRID_H / 8));
+        pass.end();
+      }
       if (!a.waves) return;
       const fft = ensureFft(a.body);
       fft.update(encoder, a.tau, a.layerMask, ctx.perf.gpuPass('ocean.fft') as GPUComputePassTimestampWrites | undefined);
@@ -1160,9 +1226,10 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       }
       vessels.dispose();
       fingerprinter?.dispose();
-      for (const b of [nearFieldBuffer, uniformBuffer, patchBuffer, gridBuffer, indexBuffer, fieldBakeBuffer]) b.destroy();
+      for (const b of [nearFieldBuffer, uniformBuffer, patchBuffer, gridBuffer, indexBuffer, fieldBakeBuffer, cloudGridBuffer]) b.destroy();
       fieldTex.destroy();
       laceTex.destroy();
+      cloudGridTex.destroy();
     },
   };
   return feature;
