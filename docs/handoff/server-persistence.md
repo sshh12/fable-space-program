@@ -131,6 +131,13 @@ when the universe's request -25 item 1 is in; 4 review 1's rest.**
    2063fa90 and not 5e590f25; no line of that file asserts a wall-clock time). `HostMessages` as two objects
    (request -25, item 2 as the lead words it): the lead has named no commit; nothing was prepared.
 4. **REVIEW 1's REST: NOT BEGUN** (8's cases B to F, 14, 15, 16: section 6, builder 8's item 3 stands).
+5. **REQUEST server-persistence-13 ARRIVED AND IS NOT BEGUN** (contact-docking's builders 4 and 5, by the lead's
+   request lead-16: eighteen fields of `UniverseRules.contact` with their defaults, the exact lines in the file;
+   not blocking: the simulation reads them through the rules already, with the values beside the reader). Only
+   its head was read. IT MEETS THE SAME QUESTION AS THE LOAN'S FIELD: a field of the rules document is in the
+   `rules` message's layout (a protocol step, with the codec, the fuzz and the nine transcripts) unless it is
+   stated in the rules and not carried, as `downstreamStructureBorrow` is; and it moves the definitions' hash.
+   Requests server-persistence-6 and -10 are open as they were; -11 stays a later step by the lead's word.
 
 NOT RUN BY BUILDER 10: `idle`, `pgrestart`, `stall`, `pub`, `switch`, `tail`, the kill ranges, the mixes; the
 wreck at 2.5 s of thrust; anything with a predicting client but the server's scratch tool on the client's
