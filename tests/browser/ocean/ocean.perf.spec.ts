@@ -41,6 +41,17 @@ interface Row {
  * itself, which its median meets: what stands above it there is the p99's stalls), so that a regression still
  * fails. The waivers end with the pipeline for the near patches and the quality scaling of the near pass; the
  * refracted bed and the shadow on the shelf are not to be dropped to meet the line (the same decision).
+ *
+ * ON TOP OF THAT, UNTIL THE OCEAN'S NEXT ROUND (lead decision of 2026-12-02; hand-off section 17.10, item 1): three
+ * of the four ceilings stand 0.03 to 0.08 ms higher than "round 3 plus 5 %". The cause: the cloud terms of the
+ * sky's mirror (visual round of 2026-12-02: the sea under a deck mirrors the deck) cost the near pass 0.083 ms at
+ * the splashdown and 0.079 ms above the coast, UNDER A CLEAR SKY TOO - their arithmetic runs whether a deck is
+ * there or not, only the lookups are skipped (the profile below on 49b7a5b9: 0.759 / 0.982 ms as shipped, 0.676 /
+ * 0.903 without the terms; 0.688 / 0.888 on 2026-11-12). The cure is that round's first item: the mirror's two
+ * cloud lookups on a coarse grid in a small compute pass of the ocean's own (the flat sea's mirrored ray per
+ * cell), read by the near pass with one bilinear tap. THE WAIVER EXPIRES WITH THAT ROUND: the ceilings go back to
+ * 0.73 (splashdown, near pass), 0.94 (coast, near pass) and 1.03 (coast, the whole ocean: the same pass's 0.08 ms
+ * in the sum). Now: 0.76, 0.99 and 1.11.
  */
 interface BudgetLine {
   what: string;
@@ -267,12 +278,13 @@ test('ocean GPU budget at 1440p: splashdown, pad-like coast, ascent at 10 km, LE
     expect(splash.fftP99).toBeLessThan(0.3);
     expect(coast.fftP99).toBeLessThan(0.3);
     // The lines (unchanged): splashdown 0.9 and the pad 0.8 for the whole ocean, 0.6 for the near pass; the ascent at
-    // 10-40 km 0.3; LEO 0.1 (near field inactive: no compute, no draw). Four of them carry a lead waiver.
+    // 10-40 km 0.3; LEO 0.1 (near field inactive: no compute, no draw). Four of them carry a lead waiver; the
+    // ceilings 0.76, 0.99 and 1.11 are 0.73, 0.94 and 1.03 again with the ocean's next round (see BudgetLine).
     const lines: BudgetLine[] = [
-      { what: 'splashdown, near pass', p99: splash.waterP99, p50: splash.waterP50, line: 0.6, strict: true, leadWaiver: { until: WAIVER_UNTIL, ceiling: 0.73 } },
+      { what: 'splashdown, near pass', p99: splash.waterP99, p50: splash.waterP50, line: 0.6, strict: true, leadWaiver: { until: WAIVER_UNTIL, ceiling: 0.76 } },
       { what: 'splashdown, ocean', p99: splash.oceanP99, p50: splash.oceanP50, line: 0.9, leadWaiver: { until: WAIVER_UNTIL, ceiling: 0.9 } },
-      { what: 'coast 60 m, near pass', p99: coast.waterP99, p50: coast.waterP50, line: 0.6, strict: true, leadWaiver: { until: WAIVER_UNTIL, ceiling: 0.94 } },
-      { what: 'coast 60 m, ocean', p99: coast.oceanP99, p50: coast.oceanP50, line: 0.8, leadWaiver: { until: WAIVER_UNTIL, ceiling: 1.03 } },
+      { what: 'coast 60 m, near pass', p99: coast.waterP99, p50: coast.waterP50, line: 0.6, strict: true, leadWaiver: { until: WAIVER_UNTIL, ceiling: 0.99 } },
+      { what: 'coast 60 m, ocean', p99: coast.oceanP99, p50: coast.oceanP50, line: 0.8, leadWaiver: { until: WAIVER_UNTIL, ceiling: 1.11 } },
       { what: '10 km, ocean', p99: high.oceanP99, p50: high.oceanP50, line: 0.3 },
       { what: 'LEO, ocean', p99: leo.oceanP99, p50: leo.oceanP50, line: 0.1 },
     ];

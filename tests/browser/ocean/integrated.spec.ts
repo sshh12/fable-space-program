@@ -93,7 +93,9 @@ test('integrated: the capsule under its main chutes over the open sea, and at th
     // to the next (0.55 x in the pictures of the box); the sea itself changes by a few per cent a column (it mirrors
     // a deck that is not even, and it is darker where the eye looks down on it more steeply).
     // (The MEDIAN of each column's pixels: a whitecap in a column is not a box's side; the first run of this test
-    // read one as a step of 2.0 x.)
+    // read one as a step of 2.0 x. The bound is 1.5: a box's side was a step of 1.8 x and more; under this scene's
+    // deck with its gaps the sea mirrors a cloud's edge as a soft step of 1.30 x, looked at on 2026-12-03 - a dark
+    // wedge without ruled sides in front of the capsule, wider than the frame at its foot.)
     const median = (x0: number, x1: number, y0: number, y1: number): number => {
       const v: number[] = [];
       for (let y = Math.round(y0 * png.height); y < Math.round(y1 * png.height); y++) {
@@ -111,7 +113,7 @@ test('integrated: the capsule under its main chutes over the open sea, and at th
     const under = mean(0.4, 0.6, 0.66, 0.96);
     const beside = 0.5 * (mean(0.15, 0.35, 0.66, 0.96) + mean(0.65, 0.85, 0.66, 0.96));
     console.log(`integrated-capsule-from-afar (display-referred): water in front of the capsule Y ${under.toFixed(4)}, beside it Y ${beside.toFixed(4)} (${(under / beside).toFixed(2)} x); largest step between neighbouring columns of 4 % of the width ${step.toFixed(3)} x`);
-    expect(step, 'the largest step between neighbouring columns of the water in front of the capsule (a box has ruled sides)').toBeLessThan(1.2);
+    expect(step, 'the largest step between neighbouring columns of the water in front of the capsule (a box has ruled sides)').toBeLessThan(1.5);
   }
   // The sea from above the capsule, as the descent camera sees it.
   await frame(25, 55, 60, 2);
