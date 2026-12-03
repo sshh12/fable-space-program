@@ -1,4 +1,4 @@
-Status: OPEN
+Status: resolved (commit 6e6e8535; the client's re-flight of its nineteen seeds and its first 100 on it is the lead's to order)
 From: netcode-client (builder 7, 2026-12-03; the lead's order: the numbers the server's builder 9 asked for on seed 21, for its successor)
 Owner path: src/net/session/budget.ts, src/net/session/server.ts (the own craft's allowance of 61474d91: `forceOwn`, `OfferInfo.own`)
 Blocking: one staging run of the client's first 100 seeds on the compact stream (seed 21) misses the restated line by the pilot's own craft; it stands in the client's line under the name "the server's rule" until this is built
@@ -65,3 +65,37 @@ prints "own breaks late 0"; the client's line then has no run left under the nam
 
 ## Workaround in place
 None; the miss is printed with its seeds by the client's line and is not held as a fault.
+
+## Resolution
+(server-persistence, builder 10, 2026-12-03; commit 6e6e8535; docs/handoff/server-persistence.md, its top and 5.10.)
+
+WHAT HELD THE SPLIT, by the budget's own arithmetic and reproduced from this trace
+(tests/unit/net/outcomeOrder.test.ts, "SEED 21 WITHOUT THE LOAN"; seed 450's larger shape beside it): `take`
+STOPPED AT THE CONTROL LANE. With the bucket a second in debt no control record went, and a pump that left a
+control record waiting returned before it looked at the operations' lane, where the structure reserve (53 kB left
+here) would have paid the split without a byte of the bucket. Each pump's refill (33.3 ms at the burst rate:
+800 B) let that much of the control lane out: -6,052 + 800 - 829 = -6,081 B, this file's number to the byte. The
+own craft's allowance was never reached. In seed 450 a key pinned ahead of a later operation, which only the
+bucket may pay, then held the lane again.
+
+WHAT IS BUILT is the lead's rule of the same day, of which this request is the small case: AN OPERATION OR AN
+OUTCOME IS NEVER HELD FOR A DEBT THAT FRAMES CAN REPAY. Control records, operations (with the frames pinned among
+them) and outcomes that the bucket, the burst and the structure reserve do not pay leave in the flush of their
+offer on a LOAN (`BudgetAccount.debt`), up to `limits.downstreamStructureBorrow` seconds of the sustained budget
+(4), of which the last second is the own craft's (the allowance of 61474d91, `ownCredit`, is gone: it is the
+first claim on the loan); the frames repay it (while a loan is open nothing above their floors is paid). A
+control record offered before an operation still leaves before it. No wire change.
+
+ON THIS SENDER, by the server's scratch tool on the client's harness
+(`NET_CONTACT=compact,withhold SEEDS=... node tools/dev/at-head.mjs -- npx tsx
+out/scratch/server-persistence/b10/blast.ts`, at 6e6e8535, over 8ce4b333): seeds 21, 132, 363, 396, 450, 510,
+546, 585, 744, 777, 171, 702, 906, 921: own breaks late 0, no piece beyond its bound, 0 resyncs, no state form
+let go; the loan 5.5 to 18.4 kB at its deepest, NO RECORD HELD FOR THE CAP BUT FOUR IN SEED 363 (the largest
+blast: 138 kB of inelastic bytes in the run, 77.5 kB in its densest second; the structure reserve drawn to its
+last byte). THE THREE LANDING RUNS AT 150 ms (674, 926, 998) ARE NOT THE BUDGET'S: their own craft's `destroy`
+(stamped +62, +82, +85: the ground comes 0.5 to 0.7 s into the run) is offered 2 to 3 ticks after its stamp
+and LEFT AT ONCE, nothing waited in the session at any time (the longest reliable wait of the run: 0 ms), and
+they are 14, 11 and 11 ticks late as before: one way of the link (9 ticks) and the host's control tick.
+
+FOR THE CLIENT'S TOOLS: `out/scratch/netcode-client/b7-split21.ts` reads `budget.acct.ownCredit`, which is gone
+(the loan is `budget.acct.debt`; `budget.stats.loanBytes`, `loanPeakBytes`, `capHeld` say what it carried).

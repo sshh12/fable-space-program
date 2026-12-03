@@ -6,7 +6,8 @@ OPERATION OR AN OUTCOME IS NEVER HELD FOR A DEBT THAT FRAMES CAN REPAY"; 2 the p
 src/sim/nav, the wall-clock line of tests/unit/client/planning.test.ts, `POST /api/plan`; 3 the real worker's rows
 when the universe's request -25 item 1 is in; 4 review 1's rest.**
 
-0. **THE SLICE: FOUR FLIGHTS OF THE NEW PLAYER, TWO WHOLE, ONE GREEN, ONE BROKEN AND NOT EXPLAINED.** Every run
+0. **THE SLICE: THE LEVER THAT MOVED IS FOUND, IN THE TEST'S OWN PLAYER (SLICE_ROW_STATE below says whether it is
+   green since).** Every run
    `STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh --rules=default -- npx vitest run
    tests/net/server/store.test.ts tests/net/server/slice.test.ts`, the store suite 15 of 15 beside each; logs
    `out/scratch/server-persistence/b10/run-slice-<n>.log`, records `b10/slice-record-*.json`.
@@ -18,7 +19,30 @@ when the universe's request -25 item 1 is in; 4 review 1's rest.**
    | 3, 17:33Z | af581031 | **BROKE APART: three joints in one tick at T+57.233 s, the fairing destroyed by collision at T+57.717 s**; no sample late, ten acknowledged by the resume alone, one on its way, ONE TOLD DROPPED (which one: that record did not say); the restored island the drained one (4966f18b7fd65d4d at T+45.233 s); the client resumed 3.75 s after its network was back | RED |
    | 4, 17:39Z | 7af5a174 | WHOLE to T+75 s; the restored island the drained one (8cd55da280ade3fe at T+45.142 s; restore 848 ms, stop to active 1.46 s, resume 0.52 s); the one sample told dropped is the one on its way (number 622, `future`: the session layer sent it again by itself while the island stood; its entry went again as 623, 9 ticks ahead of the client's clock); ONE SAMPLE LATE, AND THAT ONE THIS BUILDER'S DOING: the lift-off's first, 36 ticks, by a bound on the player's clock that was in force before the resume too (taken back to after a resume only; NOT FLOWN SINCE) | **GREEN: 16 of 16** |
 
-   WHAT IS FOUND. (a) THE COUNT OF ACKNOWLEDGEMENTS WAS THE TEST'S: an `inputAck` is the server's word that the
+   | 5, 18:14Z | f118c36e | **BROKE APART: three joints at T+57.192 s**, a fourth at T+57.517 s, a part destroyed at T+57.675 s; frozen at T+45.2 s (3d056fef568539b7); no sample told late; the one dropped is the one on its way (624) | RED |
+   | 6, 18:20Z | a5d53f2e | **BROKE APART EXACTLY AS RUN 5** (frozen at T+45.2 s, the same three joints at T+57.192 s): the flight after the restore is one flight, not chance; the durable journal read while the process was down holds no lever row after the drain's checkpoint (the checkpoint carries the queue) | RED |
+   | 7, 18:26Z | a8aaf385 | not flown past the resume | RED by the line of that commit, WHICH NAMES THE LEVER: "sample 615, acknowledged by the resume alone, was sent -2 ticks ahead of its stamp" |
+
+   **THE LEVER THAT MOVED (runs 5 to 7; the cause of every broken flight of this slice since contact is real, by
+   the player's own send log): THE PLAYER DID NOT KEEP ITS LEAD INTO THE STOP.** `flyTo(45 s)` played the entries
+   stamped up to T+45.000 s and nothing beyond: for the last 18 ticks before T+45 s nothing was sent ahead, so
+   when the pilot's clock reached T+45 s the island's lever queue was empty; then the slice asked `/ops.json` and
+   waited for the acknowledgements of what it had sent (a batch interval) before it played again. SAMPLE 615
+   (stamped T+45.033 s) WAS SENT TWO TICKS AFTER ITS STAMP; the next ones 2 to 3 ticks ahead of theirs (617 in
+   the whole run 4: +3; 619 in the broken runs 5 and 6: +2), where the lead is 18: each reached the island at or
+   after its stamp and was applied late, by how many ticks nobody says, because its `inputAck` (which carries
+   `late`) was in the batch the drain cut off: they are the samples the resume acknowledges alone. So "no
+   sample late" in the records of runs 1 to 6 was true of the acknowledgements that arrived and said nothing of
+   numbers 615 to 623. Runs 1 and 4 flew whole with the same displaced levers (the script's pitch lever at those
+   stamps is -5 to 0 of 127: which flights survive it is the open-loop script's own business); the restore is
+   not in it (the restored island was the drained one in every run, and runs 5 and 6 broke at the same tick).
+   WHAT IS CHANGED IN THE TEST'S PLAYER (a8aaf385, 3d88bdc7): it is ONE PUMP that plays whatever is due within
+   the lead, every 4 ms, from the first entry to the end, and stands only from the stop of the process until
+   the restored island steps; the wait for acknowledgements asks about the samples sent when it began, by
+   number; and every sample that only the resume acknowledges is held to have been SENT at least half its lead
+   ahead of its stamp (so none can be late unseen: that line is what named sample 615).
+
+   WHAT WAS FOUND BEFORE IT. (a) THE COUNT OF ACKNOWLEDGEMENTS WAS THE TEST'S: an `inputAck` is the server's word that the
    sample is DURABLE (the shard holds it until the batch with the sample's journal row is written), so it trails
    the sample by up to the writer's interval; when the drain freezes the island, the samples of its last batch
    interval and those queued for stamps ahead (seven to ten: numbers 615 to 621 or 624) are durable by the
@@ -27,42 +51,78 @@ when the universe's request -25 item 1 is in; 4 review 1's rest.**
    names them in its record (`queuedAtFreeze`). (ed0606cd's commit message says "queued ahead" only: wrong in
    that point, corrected in af581031.) (b) THE SAMPLE TOLD DROPPED in a whole flight is the one that was on its
    way: no entry of the script is lost; the slice now asserts that nothing else is told dropped.
-   **WHAT IS NOT FOUND: WHY RUN 3 BROKE.** Its record has no sample late and does not name the dropped one; what
-   differs from the whole flights is a resume of 3.75 s (the others 0.19 and 0.52 s). The record now holds every
-   dropped sample with the server's reason and every send around the resume with the client's clock and the
-   newest frame (`dropped`, `sendsAroundTheResume`), and the player takes the pilot's clock to be at most two
-   control ticks past the newest frame from a resume until the two agree (a guess at run 3's cause, UNPROVEN).
-   THE ROLLOUT ROW HAS ONE GREEN HOST RUN AND ONE UNEXPLAINED BREAK IN FOUR: not evidence yet. NEXT: fly it
-   again until a break is caught with the full record, or five whole flights in a row.
-1. **THE CLIENT'S SEED 21: CAUSE FOUND AND REPRODUCED (0ab05b85); THE CURE IS THE LEAD'S NEW RULE, NOT BUILT YET.**
-   Builder 9's reading (a key before the split) is refuted by the client's trace (request server-persistence-12)
-   and by the unit case. THE CAUSE: `DownstreamBudget.take` STOPS AT THE CONTROL LANE - with the account a second
-   in debt no control record goes, and a pump that leaves a control record waiting returns before it looks at
-   the operations' lane, where the structure reserve (53 kB left in the trace) and the own craft's allowance
-   would both have paid the split without a byte of the bucket. `tests/unit/net/outcomeOrder.test.ts`, "THE FAULT
-   OF THE CLIENT'S SEED 21, REPRODUCED FROM ITS TRACE" (green on the present sender: it states the fault): 13
-   control records of 1,042 B waiting, the own craft's split with 27 state forms behind it; the pump of the
-   offer lets nothing out, the next ten control records of 829 B and the bucket at -6,081 B (the trace's number
-   to the byte), the third the rest and all 28 together from the structure reserve; `ownForced` 0, `ownCredit`
-   null. A CONTROL RECORD OFFERED BEFORE AN OPERATION MUST LEAVE BEFORE IT (the `handles` message that names a
-   split's new vessels is one): a cure pays the control lane ahead of the operation, never the operation past it.
-   THE LEAD'S RULE (its message of 17:35Z, to be built after seed 450's shape is reproduced too): operations and
-   outcomes leave in the flush of their offer whatever the bucket's balance, borrowing up to a cap in seconds of
-   the sustained budget (a rule field; begin at 4 s; sized from the largest blast of the client's seeds); the
-   debt is repaid by the island's frames; beyond the cap the present order, counted; the own craft's allowance
-   becomes the first claim on that borrowing. NOT BUILT. THE TOOL FOR THE CAP'S SIZE (scratch, not tracked):
-   `out/scratch/server-persistence/b10/blast.ts` (every record offered to a session's budget by kind, the
-   inelastic bytes in the densest 100 ms / 1 s / 4 s, the deepest debt of the inelastic bytes alone), NOT RUN.
-   ONE THING THE LEAD MUST KNOW BEFORE THE RULE FIELD: a field of `UniverseRules.limits` is in the `rules`
-   message's layout (protocol 8 was exactly such a step) and in the definitions' hash; "a rule field" and "no
-   wire change" hold together only if the field is stated in the rules and NOT carried by the `rules` message
-   until the next protocol step (a receiver would read the default document's number; no receiver uses it).
-2. **THE PLANNING MOVE, THE PERF LINE, THE ENDPOINT: NOT BEGUN.**
-3. **THE REAL WORKER'S ROWS: NOT BEGUN** (waiting for the universe's commit, which the lead names).
-4. **REVIEW 1's REST: NOT BEGUN.**
+   (c) RUN 3's RECORD had no send log; it broke as runs 5 and 6 did (three joints in one tick twelve seconds
+   after the restart) and is taken to be the same lever, not shown. (d) STILL IN THE PLAYER AND UNPROVEN AS
+   NEEDED: after a resume it takes the pilot's clock to be at most two control ticks past the newest frame
+   until the two agree (in every record the client's clock was 3 ticks or less ahead of the newest frame at the
+   first send after a resume: the bound never bound).
+1. **THE CLIENT'S SEEDS (21, 450 AND THE LEAD'S NINETEEN): THE CAUSE FOUND, THE LEAD'S RULE BUILT (6e6e8535), WITH
+   ONE LINE OF THE RULE NOT MET: SEED 363 HAS FOUR RECORDS HELD FOR THE CAP.** 5.10 has the numbers; section 0 has
+   it for the client; request server-persistence-12 is resolved with it.
+   THE CAUSE (builder 9's reading, a key before the split, is refuted by the client's traces and by the unit
+   cases): `DownstreamBudget.take` STOPPED AT THE CONTROL LANE. With the bucket a second in debt no control record
+   went, and a pump that left a control record waiting looked no further, though the structure reserve (53 kB
+   left in both traces) would have paid the own craft's split without a byte of the bucket; then a key pinned
+   ahead of an operation, which only the bucket may pay, held the lane again (seed 450). REPRODUCED from the
+   traces' numbers before the sender was changed for seed 21 (0ab05b85: the bucket at -6,081 B to the byte); for
+   seed 450 the shape was written AFTER the change had begun and flown on the old sender by a scratch script
+   (`out/scratch/server-persistence/b10/old450.ts` with the budget of 0ab05b85: the split in pump 7, 233 ms,
+   the trace's number).
+   THE RULE AS BUILT (src/net/session/budget.ts, "THE STRUCTURAL LOAN"; NO WIRE CHANGE): control records,
+   operations with the frames pinned among them, and outcomes are the INELASTIC part; one that the bucket, the
+   burst and the structure reserve do not pay leaves in the flush of its offer on a LOAN (`BudgetAccount.debt`),
+   in the lanes' order, up to `limits.downstreamStructureBorrow` = 4 s of the sustained budget, drawn before
+   the bucket's second of credit (which stays the frames' floors'); the last second of the cap is the own
+   craft's (`forceOwn` pays the own craft's record with what must precede it, THE CONTROL RECORDS OFFERED BEFORE
+   IT INCLUDED, a `handles` message being one; the allowance `ownCredit` of 61474d91 is gone); THE FRAMES REPAY
+   (while a loan is open the bucket keeps nothing above zero: nothing above the floors is paid); beyond the cap
+   the levels' order and waiting as they were, counted by `stats.capHeld`.
+   WHERE THE BUILD DEPARTS FROM THE LEAD'S WORDS, EACH TO BE DECIDED BY THE LEAD: (i) "a rule field" and "no wire
+   change" hold together only because THE FIELD IS STATED IN `UniverseRules.limits` AND NOT CARRIED BY THE `rules`
+   MESSAGE (a receiver reads the default document's 4; the definitions' hash moved with the default document);
+   (ii) "slow messages wait; a key that a withheld-pose cut needs still goes": NOT BUILT AS SUCH - the island's
+   own records (keys, input acknowledgements, `durable`, slow messages) keep the bucket's second of credit as
+   before, and what thins is everything above the floors (near above 10 Hz, far above 2 Hz, class 3 above its
+   share); (iii) a control record is inelastic too (it must precede the operations offered after it), so the
+   blast's EVENTS borrow as its operations do; (iv) the cases that state the order when the budget binds run
+   with no loan (`NO_LOAN`: that order is what holds beyond the cap), and the two sustained lines of the
+   bandwidth suite's break-up cases now hold the loan once (the worst ten seconds are the sustained rate, the
+   reserve drawn and the loan's peak; the loan is closed at the run's end).
+   **THE CAP'S SIZE, MEASURED (the lead: "tell me the numbers before you build past it"; nothing is built past
+   4 s).** The largest blast of the nineteen seeds at 6e6e8535 (over 8ce4b333) is SEED 363: in 23.6 s the session
+   is offered 17.8 kB of control records, 2.5 kB of operations, 111.3 kB of state forms and 6.6 kB of whole
+   outcomes (137.8 kB inelastic beside 118 kB of frames); 20.0 kB in its densest 100 ms, 77.5 kB in its densest
+   second, 101.5 kB in four seconds; alone they would put an account 101 kB (16.9 s of the sustained budget) in
+   debt at the sustained refill and 52 kB (8.7 s) at the burst rate. As flown: the structure reserve drawn to
+   53,995 of its 54,000 B, the loan at 18,351 B (the 18 kB any record but the own craft's may draw), FOUR RECORDS
+   HELD FOR THE CAP, own breaks late 0. So 4 s holds a blast of that size only with a whole structure reserve
+   and the burst before it, and then not quite; a second such blast inside the reserve's ten-minute window has
+   the loan alone. 5.10 has seed 363 at other caps if it was flown (CAP_S of the scratch tool).
+   THE THREE LANDING RUNS AT 150 ms (674, 926, 998) DO NOT FIT THE READING AND ARE NOT THE BUDGET'S: 5.10.
+   NOT DONE: the client's own re-flight of the nineteen and of its first 100 (the lead orders it); the first 100
+   were NOT flown by the server's tool either.
+2. **THE PLANNING FUNCTIONS' MOVE (f118c36e), THE PLANNING TEST'S PERF LINE (10779ddb), `POST /api/plan` (3d88bdc7):
+   BUILT; THE ENDPOINT'S STACK SUITE: PLAN_ROW_STATE below.** The two files are src/sim/nav/planRequest.ts and
+   planCompute.ts (renames; `stillAnswers` with them; no re-export left: section 0); proof of the move's commit
+   through at-head (boundaries, tests/unit/client, net, server): 59 files, 506 passed, 1 expected fail, 2
+   skipped, 2 red that are the export's own. The endpoint: `server/api/plan.ts` (`PLAN_FUNCTIONS`,
+   `createPlanCache`), `server/api/planThread.ts` (a worker thread started by the first request; 503 for what
+   waits when it ends; 64 may wait), the game role's `/ops.json` `planning`. MEASURED
+   (tests/unit/server/plan.test.ts): the heaviest request the check admits is a proximity plot of 4,096 samples,
+   10.5 ms (16.2 ms on the thread with its 348 kB of answer), which is why it is not on the main thread; the
+   main thread's time a request with the thread 0.07 ms on average, 1.1 ms the longest.
+3. **THE REAL WORKER'S ROWS: NOT BEGUN, BUT ONE.** The universe's 2063fa90 (request -25, item 1) is in and A
+   MIGRATION IS THE FLIGHT THAT NEVER MOVED, hash for hash, between two hosts of one isolate and between two
+   worker isolates (5e590f25: the seam's case asserts it; it had stated the fault and was red from 2063fa90 until
+   then, WHICH IS WHY `npm run gate:all` SAW tests/unit/server/seam.test.ts RED ON fa2c003e: that commit has
+   2063fa90 and not 5e590f25; no line of that file asserts a wall-clock time). `HostMessages` as two objects
+   (request -25, item 2 as the lead words it): the lead has named no commit; nothing was prepared.
+4. **REVIEW 1's REST: NOT BEGUN** (8's cases B to F, 14, 15, 16: section 6, builder 8's item 3 stands).
 
-NOT RUN BY BUILDER 10 SO FAR: the unit command at HEAD through at-head; any stack suite but the store suite and
-the slice; anything with both contact settings on. NOTHING IS LEFT RUNNING between this builder's commands.
+NOT RUN BY BUILDER 10: `idle`, `pgrestart`, `stall`, `pub`, `switch`, `tail`, the kill ranges, the mixes; the
+wreck at 2.5 s of thrust; anything with a predicting client but the server's scratch tool on the client's
+harness; the client's first 100 seeds; `PLANNING_PERF=1`; the planning thread in the pinned image (none runs).
+NOTHING IS LEFT RUNNING between this builder's commands; the two contact settings are OFF BY DEFAULT as before.
 
 **FOR THE SUCCESSOR, IN THIS ORDER (builder 9 at its stop, 2026-12-03 17:25Z; the lead's order; SUPERSEDED BY THE
 LIST ABOVE WHERE THAT ONE SPEAKS):**
@@ -492,6 +552,36 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## 0. For netcode-client (read this section; it changes when the wire does)
 
+- **BUILDER 10, 2026-12-03 18:10Z (NO WIRE CHANGE, the protocol stays 8; commit 6e6e8535): THE STRUCTURAL LOAN.
+  AN OPERATION OR AN OUTCOME IS NEVER HELD FOR A DEBT THAT FRAMES CAN REPAY** (the lead's rule; request
+  server-persistence-12 resolved by it; src/net/session/budget.ts has it in its header). WHAT A CLIENT IS SENT
+  DIFFERENTLY: a control record, an island operation, a frame pinned ahead of one, a state-form outcome or a
+  whole outcome that the session's bucket, burst and structure reserve do not pay now leaves IN THE FLUSH OF ITS
+  OFFER, on a loan of at most `limits.downstreamStructureBorrow` (4) seconds of the sustained budget, in the
+  order it had (control, the operations' lane, the outcomes by rank: own craft, members by distance, debris;
+  the last second of the loan is the own craft's alone); and WHILE A LOAN IS OPEN THE ISLAND'S FRAMES RUN AT
+  THEIR FLOORS (near 10 Hz, far 2 Hz, class 3 its share, input acknowledgements with them) until the frames have
+  repaid it: a blast of 18 kB beside ten vessels is 11 to 29 seconds at the floor rates on a spent burst, and
+  the minute from the blast carries what the same minute without it carries (+0 and +5 B: bandwidth.test.ts).
+  Beyond the cap a record waits as it did. WHAT A CLIENT CAN READ OF IT: nothing on the wire; a harness that
+  holds the session reads `budget.stats.loanBytes`, `loanPeakBytes`, `capHeld` (records that waited for the cap)
+  and `budget.loan`, `budget.balance`. GONE: `BudgetAccount.ownCredit` (the own craft's separate allowance of
+  61474d91; `out/scratch/netcode-client/b7-split21.ts` reads it and throws). THE RULE FIELD IS NOT ON THE WIRE:
+  `UniverseRules.limits.downstreamStructureBorrow` is stated in the rules and the `rules` message does not carry
+  it (protocol 8's layout is as it was; a client's `rules.limits` holds the default document's value, 4, whatever
+  the server's document says; it is the sender's number). THE DEFINITIONS' HASH MOVED with the default document:
+  a client and a server must be of commits on the same side of 6e6e8535, as of any change of a definition.
+  ON THE CLIENT'S HARNESS at 6e6e8535 (the server's scratch tool, `NET_CONTACT=compact,withhold`): the fourteen
+  staging seeds of the lead's list have own breaks late 0, no piece beyond its bound and no resync; seed 363
+  alone has records held for the cap (4); the three landing runs at 150 ms are unchanged and not the budget's
+  (their `destroy` leaves the session in the flush of its offer, 2 to 3 ticks after its stamp).
+- **BUILDER 10: `POST <api>/api/plan` ANSWERS** (3d88bdc7): from `computePlan` and its five companions, which live
+  in src/sim/nav/planRequest.ts and planCompute.ts since f118c36e (import them from there; src/client/planning's
+  index no longer names them), behind the cache per account, vessel revision, target revision and arguments, on
+  a thread of the game process. A live session's token as a bearer; 401 without, 400 with the sentence for what
+  is no request, 503 `PlanningUnavailable` when the thread ended under the request or 64 already wait (plan
+  locally, as for a link that is down). The heaviest request the check admits (4,096 proximity samples) is
+  10 to 16 ms of that thread and 348 kB of answer.
 - **BUILDER 9, 2026-12-03 17:05Z (NO WIRE CHANGE, the protocol stays 8): THE CONTACT STREAM'S TWO SETTINGS
   (`COMPACT_OUTCOMES`, `WITHHOLD_POSES`) ARE OFF BY DEFAULT, AWAITING THE USER; ON BY SETTING.** The lead's word of
   that afternoon was to turn them on by default (after the client's first 100 seeds on that stream); the commit

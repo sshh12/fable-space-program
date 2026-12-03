@@ -5,10 +5,13 @@
  * launch windows, and a computation of tens of milliseconds on the process's main thread is a gateway that pumps
  * no frame and a writer that starts no batch for that long (tests/unit/server/plan.test.ts measures the kinds).
  *
- * THE PROGRAM IS ONE BUNDLE, so the thread runs the same file as the process (as a shard's isolate does:
- * `../shard/entry.ts`): this module is loaded in every thread and does something only in one that was started
- * as the planning thread (`workerData.kind`). It loads the definition library itself, like an isolate, and
- * keeps the body system and the cache for as long as it lives.
+ * THE PROGRAM IS ONE BUNDLE, so the thread runs the same file as the process (as a shard's isolate does):
+ * `../shard/entry.ts`, which the role manifest loads in every thread, loads this module in a thread that was
+ * started as the planning thread (`workerData.kind`), and the last line of this file runs it there. (The first
+ * stack run of the endpoint, 2026-12-03 18:33Z, answered 503: this module stood behind the game role's lazy
+ * import, which a worker thread never makes, and the thread ended with nothing to do.) Under the sources a
+ * worker runs this file itself. It loads the definition library, like an isolate, and keeps the body system
+ * and the cache for as long as it lives.
  *
  * THE MAIN THREAD'S SIDE (`PlanThread`): started with the first request; requests are answered in the order
  * asked; a thread that ends (an error, the heap limit) answers what waits with 503 and the next request starts
@@ -20,9 +23,9 @@ import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
+import { PLAN_THREAD_KIND } from '../shard/entry';
 import { createPlanCache, type PlanCacheStats } from './plan';
 
-export const PLAN_THREAD_KIND = 'fsp-plan-thread';
 /** Requests that may wait for the thread at once (each at most 64 kB of text: the route's bound). */
 const MAX_WAITING = 64;
 
