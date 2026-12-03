@@ -6,7 +6,11 @@
  * (`HostOptions.materialise`, as a shard does) and flies it.
  *
  *   THE PAD IS CLEARED BY THE RULE'S CONDITION: above `pads.clearAltitude` over the pad AND more than
- *     `pads.clearDistance` from it, or destroyed. Until then the vehicle is on its pad's record;
+ *     `pads.clearDistance` from it AND NO LONGER A THREAT TO IT (above `pads.rangeSafetyAltitude`, or its
+ *     instantaneous impact point outside the pad's keep-out: the lead's rule of 2026-12-03, `pads.threatensPad`),
+ *     or destroyed. Until then the vehicle is on its pad's record. So the fleet's slowest launcher, flown straight
+ *     up with the next pilot waiting, is not destroyed by that pilot's seat; and a launcher that fails after its
+ *     pad was cleared and falls back on it is destroyed by the range, in the air;
  *   THE LAUNCH PAD IS NOT "ANOTHER PAD" for range safety until another vehicle's interval has begun on it: a
  *     launcher that falls back onto its own empty pad is not destroyed by the range; once somebody else is
  *     seated there it is;
@@ -62,7 +66,7 @@ interface Launch {
 }
 
 /** A pilot seated in a real vehicle on the pad, under the pad duties, the ground under the pad held. */
-async function launch(): Promise<Launch> {
+async function launch(VEHICLE = 'meridian-lunar'): Promise<Launch> {
   let rg!: HostRig;
   rg = await hostRig(undefined, { padDuties: true, materialise: (rec) => materialise(rg, rec) });
   const site = rg.defs.sites[SITE]!;
@@ -214,7 +218,9 @@ describe('a real vehicle launched from its pad under the pad duties (request uni
       const look = (): void => {
         const now = l.where();
         if (!now) return;
-        const clear = (w: { height: number; distance: number }): boolean => w.height > p.clearAltitude && w.distance > p.clearDistance;
+        // (Straight up its impact point is on the pad it left for as long as it is below the range's altitude: the
+        // third part of the condition, `pads.threatensPad`, is the altitude here.)
+        const clear = (w: { height: number; distance: number; altitude: number }): boolean => w.height > p.clearAltitude && w.distance > p.clearDistance && w.altitude >= p.rangeSafetyAltitude;
         const row = rg.u.vessel(vesselId)!;
         // (The host looks at control ticks: a slice of a tenth of a second ends within one of the look that says it.)
         if (!clear(now)) expect(row.pad, `at ${now.height.toFixed(0)} m over the pad, ${now.distance.toFixed(0)} m from it`).toBe(`${SITE}/${PAD}`);
@@ -284,6 +290,8 @@ describe('a real vehicle launched from its pad under the pad duties (request uni
       rg.host.input('ann', { kind: 'controls', vesselId, controls: controls({ throttle: 0 }), sasHold: null });
       await rg.fly(p.safingTime + 0.5);
       expect(rg.u.padStates(SITE).find((s) => s.padId === PAD)!.state).toBe('free');
+      // (It left its pad's record above the range's altitude, `pads.threatensPad`: it coasts on up and falls back into the range's reach.)
+      for (let s = 0; s < 300 && (l.where()?.altitude ?? 0) >= p.rangeSafetyAltitude - 300; s++) await rg.fly(1);
       // BELOW THE RANGE'S ALTITUDE, ITS IMPACT POINT ON THE PAD IT LEFT, NOBODY THERE: the range does nothing.
       expect(l.rangeNotices()).toEqual([]);
       expect(l.where()).not.toBeNull();
@@ -307,6 +315,154 @@ describe('a real vehicle launched from its pad under the pad duties (request uni
       expect(new Set(destroyed).size).toBe(destroyed.length);
       expect(destroyed.slice(1).every((id) => id.startsWith(`${vesselId}~`))).toBe(true);
       expect(pick(rg.seen, 'notice').filter((n) => n.notice === 'range' && n.accountIds.includes('ann') && n.text.startsWith('RANGE SAFETY')).map((n) => n.text)).toEqual([`RANGE SAFETY: destroyed, its impact point entered the keep-out of ${PAD}`]);
+    },
+    240_000,
+  );
+
+  /** The launcher of the fleet with the least thrust for its weight at liftoff (`analyzeVehicle`: the first stage that burns, at sea level). */
+  const slowestLauncher = (rg: Pick<HostRig, 'defs' | 'u'>): { vehicleId: string; twr: number } => {
+    let slowest: { vehicleId: string; twr: number } | null = null;
+    for (const vehicle of Object.values(rg.defs.vehicles)) {
+      const caps = analyzeVehicle(rg.defs, vehicle, { rules: rg.u.rules, launchBodyId: rg.defs.sites[SITE]!.bodyId });
+      const first = caps.stages.find((s) => s.twrVac > 0);
+      if (first && caps.padClass === 'heavy' && (slowest === null || first.twrSeaLevel < slowest.twr)) slowest = { vehicleId: vehicle.id, twr: first.twrSeaLevel };
+    }
+    return slowest!;
+  };
+
+  /** bob asks for the pad ann stands on (the other pad of the class withdrawn): queued behind her. Returns every quote he is told, with the tick it promises. */
+  const queuedBehind = (l: Launch, vehicleId: string) => {
+    const { rg } = l;
+    for (const other of padsOf(rg.u).values()) if (other.siteId === SITE && other.class === 'heavy' && other.padId !== PAD) rg.u.withdrawPad(SITE, other.padId);
+    rg.u.connect('bob', 'BOB');
+    expect(rg.u.spawn('bob', 2, { vehicleId, site: SITE, pad: PAD, slot: { kind: 'live' }, name: 'B' }, l.facts)).toMatchObject({ state: 'queued', position: 1 });
+    rg.host.settle();
+    const told: { atTick: number; readyTick: number; reason: string | null }[] = [];
+    let seen = 0;
+    const look = (): void => {
+      const all = pick(rg.seen, 'spawnQueued').filter((e) => e.accountId === 'bob');
+      for (const e of all.slice(seen)) told.push({ atTick: rg.u.liveTick(), readyTick: rg.u.liveTick() + e.etaSeconds * TPS, reason: e.reason?.kind ?? null });
+      seen = all.length;
+    };
+    look();
+    const seat = () => pick(rg.seen, 'seatResult').find((e) => e.accountId === 'bob') ?? null;
+    return { told, look, seat };
+  };
+
+  rule(
+    'pad.threat',
+    'A PAD IS NOT CLEARED WHILE ITS LAUNCHER STILL THREATENS IT: the fleet\'s slowest launcher flown straight up with the next pilot waiting is on its pad\'s record until it is above the range\'s altitude; the next pilot is seated a safing after that, at the tick he was last told, and the range does nothing to the launcher',
+    async () => {
+      const probe = await rig();
+      const { vehicleId, twr } = slowestLauncher(probe);
+      expect(twr).toBeLessThan(1.35);
+      const l = await launch(vehicleId);
+      const { rg, vesselId } = l;
+      const p = rg.u.rules.pads;
+      const pad = padsOf(rg.u).get(`${SITE}/${PAD}`)!;
+      const queue = queuedBehind(l, vehicleId);
+      const slice = 0.1 * TPS + 1;
+      rg.host.input('ann', { kind: 'controls', vesselId, controls: controls({ throttle: 1 }), sasHold: null });
+      rg.host.input('ann', { kind: 'command', vesselId, command: { kind: 'stage' } });
+      const ignition = rg.u.liveTick();
+      // BY HEIGHT AND DISTANCE ALONE it has left its pad at `clearAltitude`; it is on the pad's record all the same.
+      let leftAt: number | null = null;
+      let clearedAt: { tick: number; altitude: number } | null = null;
+      const look = (): void => {
+        queue.look();
+        const now = l.where();
+        if (!now) return;
+        if (leftAt === null && now.height > p.clearAltitude && now.distance > p.clearDistance) leftAt = rg.u.liveTick();
+        const row = rg.u.vessel(vesselId)!;
+        if (row.pad !== null) expect(now.altitude, 'on its pad\'s record').toBeLessThan(p.rangeSafetyAltitude + 60);
+        if (row.pad === null && clearedAt === null) clearedAt = { tick: row.clearedTick!, altitude: now.altitude };
+      };
+      for (let s = 0; s < 1200 && clearedAt === null; s++) await rg.fly(0.1, look);
+      expect(leftAt).not.toBeNull();
+      expect(clearedAt).not.toBeNull();
+      // CLEARED ABOVE THE RANGE'S ALTITUDE (straight up its impact point never leaves the keep-out), seconds after it had the height and the distance.
+      expect(clearedAt!.altitude).toBeGreaterThanOrEqual(p.rangeSafetyAltitude);
+      expect((clearedAt!.tick - leftAt!) / TPS).toBeGreaterThan(5);
+      const freeTick = clearedAt!.tick + p.safingTime * TPS;
+      expect(interval(l)).toMatchObject({ phase: 'safing', toTick: freeTick });
+      // THE QUEUE IS TOLD THE SAFING'S END AT THE CLEARANCE, to the tick.
+      const last = queue.told[queue.told.length - 1]!;
+      expect(last.atTick).toBeGreaterThanOrEqual(clearedAt!.tick);
+      expect(Math.abs(last.readyTick - freeTick)).toBeLessThanOrEqual(slice);
+      // THE NEXT PILOT IS SEATED THEN; the launcher is out of the range's reach, and nothing destroys it.
+      for (let s = 0; s < 600 && queue.seat() === null; s++) await rg.fly(0.1, look);
+      const seat = queue.seat()!;
+      expect(seat).toMatchObject({ ok: true });
+      const mine = pad.timetable.intervals.find((i) => i.vesselId === seat.vesselId)!;
+      expect(mine.fromTick).toBeGreaterThanOrEqual(freeTick);
+      expect(mine.fromTick - freeTick).toBeLessThanOrEqual(slice);
+      const atSeat = l.where()!;
+      expect(atSeat.altitude).toBeGreaterThan(p.rangeSafetyAltitude);
+      await rg.fly(10, look);
+      expect(l.rangeNotices()).toEqual([]);
+      expect(rg.fates.map((f) => [f.name, f.reason])).toEqual([['Launch clamps', 'recovered']]);
+      expect(rg.island(vesselId)?.stateOf(vesselId)).not.toBeNull();
+      // NO QUOTE PROMISED THE PAD SOONER THAN IT CAME (inside the planning cycle the plan is the cycle's end; at the clearance the safing's end).
+      for (const t of queue.told) expect(t.readyTick, `told at ${t.atTick}`).toBeGreaterThanOrEqual(mine.fromTick - slice);
+      if (process.env.PAD_LAUNCH_REPORT) {
+        const s = (tick: number): string => ((tick - ignition) / TPS).toFixed(1);
+        process.stderr.write(`pad threat: ${vehicleId} (thrust-to-weight ${twr.toFixed(3)} at liftoff) straight up at full throttle: ${p.clearAltitude} m over the pad and ${p.clearDistance} m from it ${s(leftAt!)} s after ignition; CLEARED ${s(clearedAt!.tick)} s after ignition at ${clearedAt!.altitude.toFixed(0)} m; the next pilot seated ${s(mine.fromTick)} s after ignition with the launcher at ${atSeat.altitude.toFixed(0)} m; quotes told: ${queue.told.map((t) => `${s(t.atTick)}->${s(t.readyTick)}${t.reason ? ` (${t.reason})` : ''}`).join(', ')}\n`);
+      }
+    },
+    240_000,
+  );
+
+  it(
+    'a launcher that fails after its pad was given away and falls back on it IS destroyed by the range, in the air above the keep-out; the vehicle that stands there is not touched',
+    async () => {
+      const l = await launch();
+      const { rg, vesselId } = l;
+      const p = rg.u.rules.pads;
+      const pad = padsOf(rg.u).get(`${SITE}/${PAD}`)!;
+      const queue = queuedBehind(l, VEHICLE);
+      rg.host.input('ann', { kind: 'controls', vesselId, controls: controls({ throttle: 1 }), sasHold: null });
+      rg.host.input('ann', { kind: 'command', vesselId, command: { kind: 'stage' } });
+      for (let s = 0; s < 1200 && rg.u.vessel(vesselId)?.pad !== null; s++) await rg.fly(0.1, queue.look);
+      expect(rg.u.vessel(vesselId)?.pad).toBeNull();
+      // THE PAD IS CLEARED AND PROMISED TO THE NEXT PILOT, and the launcher's engines fail: it coasts on up.
+      rg.host.input('ann', { kind: 'controls', vesselId, controls: controls({ throttle: 0 }), sasHold: null });
+      for (let s = 0; s < 600 && queue.seat() === null; s++) await rg.fly(0.1, queue.look);
+      const seat = queue.seat()!;
+      expect(seat).toMatchObject({ ok: true });
+      // THE PAD IS ANOTHER'S NOW. The launcher is above the range's altitude still; nothing was done to it.
+      expect(l.where()!.altitude).toBeGreaterThan(p.rangeSafetyAltitude);
+      expect(l.rangeNotices()).toEqual([]);
+      // (bob flies to his craft: it stands on the pad for its stay, its pilot aboard.)
+      rg.host.input('bob', { kind: 'controls', vesselId: seat.vesselId!, controls: controls({ throttle: 0 }), sasHold: null });
+      // IT TURNS AND COMES DOWN WHERE IT WENT UP.
+      let lowest = Infinity;
+      let apex = 0;
+      for (let s = 0; s < 4000 && l.rangeNotices().length === 0; s++) {
+        await rg.fly(0.1);
+        const now = l.where();
+        if (now) {
+          apex = Math.max(apex, now.altitude);
+          lowest = now.altitude;
+        }
+      }
+      if (process.env.PAD_LAUNCH_REPORT) process.stderr.write(`pad fall-back: apex ${apex.toFixed(0)} m, last seen at ${lowest.toFixed(0)} m; notices ${JSON.stringify(pick(rg.seen, 'notice').filter((n) => n.notice === 'range'))}; fates ${JSON.stringify(rg.fates.map((f) => [f.vesselId, f.name, f.reason, Math.round(f.ut)]))}\n`);
+      // DESTROYED WHEN IT CAME BACK INTO THE RANGE'S REACH WITH ITS IMPACT POINT ON THE PAD, kilometres above it: the
+      // launcher and every piece of it (the stack parts as it tumbles), each once, at the range's altitude.
+      expect(apex).toBeGreaterThan(p.rangeSafetyAltitude + 1000);
+      expect(lowest).toBeLessThan(p.rangeSafetyAltitude + 100);
+      expect(lowest).toBeGreaterThan(p.rangeSafetyAltitude - 300);
+      await rg.fly(3);
+      expect(new Set(l.rangeNotices().filter((text) => text.startsWith('RANGE SAFETY')))).toEqual(new Set([`RANGE SAFETY: destroyed, its impact point entered the keep-out of ${PAD}`]));
+      const destroyed = pick(rg.seen, 'log').filter((e) => e.what === 'rangeSafety').map((e) => e.detail.split(' over ')[0]!);
+      expect(destroyed).toContain(vesselId);
+      expect(new Set(destroyed).size).toBe(destroyed.length);
+      expect(destroyed.every((id) => id === vesselId || id.startsWith(`${vesselId}~`))).toBe(true);
+      expect(pick(rg.seen, 'notice').filter((n) => n.notice === 'range' && n.accountIds.includes('ann') && n.text.startsWith('RANGE SAFETY')).length).toBe(1);
+      // The vehicle on the pad stands there, on its pad's record, its pilot aboard.
+      await rg.fly(2);
+      expect(rg.u.vessel(seat.vesselId!)).toMatchObject({ pad: pad.key, landed: true });
+      expect(rg.u.pilot('bob')?.vesselId).toBe(seat.vesselId);
+      expect(rg.fates.some((f) => f.vesselId === seat.vesselId)).toBe(false);
     },
     240_000,
   );

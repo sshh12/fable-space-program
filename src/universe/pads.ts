@@ -826,6 +826,33 @@ export function clearOfPad(u: Pick<UniverseCore, 'rules'>, height: number, dista
   return ruleOff('pad.cleared') || (height > u.rules.pads.clearAltitude && distance > u.rules.pads.clearDistance);
 }
 
+/** A point on the ground is inside a pad's keep-out radius (the great-circle distance on the body's reference sphere: the one measure range safety and the clearance of a pad share). */
+function inKeepOut(u: Pick<UniverseCore, 'system'>, pad: Pick<PadRec, 'bodyId' | 'latitude' | 'longitude' | 'keepOutRadius'>, point: { latitude: number; longitude: number }): boolean {
+  const c = Math.sin(point.latitude) * Math.sin(pad.latitude) + Math.cos(point.latitude) * Math.cos(pad.latitude) * Math.cos(point.longitude - pad.longitude);
+  return !(Math.acos(Math.max(-1, Math.min(1, c))) * u.system.body(pad.bodyId).radius > pad.keepOutRadius);
+}
+
+/**
+ * A PAD IS NOT CLEARED WHILE ITS LAUNCHER STILL THREATENS IT (9.4; the lead's rule of 2026-12-03, amending item 1
+ * of request universe-directory-12). `padCleared` is said only when the vehicle is above `clearAltitude` over the
+ * pad AND beyond `clearDistance` (`clearOfPad`) AND (above `rangeSafetyAltitude` OR its instantaneous impact point
+ * is outside that pad's keep-out). No new number: the three exist. The safing runs from there.
+ *
+ * WHY. The next in the queue is seated at the safing's end, and from that tick the pad is another's for range
+ * safety (`launchedFrom`). A slow, heavy, honest ascent (thrust-to-weight 1.3, a late pitch-over) is still below
+ * `rangeSafetyAltitude` with its impact point on the pad it left a safing after it passed `clearAltitude`: the
+ * seat of the pilot behind it destroyed a nominal launch. With this condition the pad is given away only when the
+ * launcher is out of the range's reach or no longer aimed at the pad, so a launcher can meet "another vehicle on
+ * its pad" only by COMING BACK towards it after it was clear, which is what range safety is for.
+ *
+ * `altitude` and `impact` are what `rangeSafety` is handed (the height over the reference sphere; the point the
+ * host computed, null when its conic meets no ground): the two rules judge by the same measure.
+ */
+export function threatensPad(u: Pick<UniverseCore, 'rules' | 'system'>, pad: Pick<PadRec, 'bodyId' | 'latitude' | 'longitude' | 'keepOutRadius'>, altitude: number, impact: { latitude: number; longitude: number } | null): boolean {
+  if (ruleOff('pad.threat')) return false;
+  return altitude < u.rules.pads.rangeSafetyAltitude && impact !== null && inKeepOut(u, pad, impact);
+}
+
 /**
  * The vehicle has cleared its pad (above `clearAltitude` and more than `clearDistance` away: `clearOfPad`) or
  * was destroyed (`padVehicleGone`), at `tick` of the pad's clock: safing runs for `safingTime`, then wreckage
@@ -999,12 +1026,10 @@ export function rangeSafety(u: UniverseCore, vesselId: string, altitude: number,
   const rec = u.vessels.get(vesselId);
   const island = rec?.islandId ? u.islandRec(rec.islandId) : null;
   if (!rec || !island || altitude >= u.rules.pads.rangeSafetyAltitude || ruleOff('pad.rangeSafety')) return false;
-  const body = u.system.body(rec.bodyId);
   for (const pad of padsOf(u).values()) {
     if (pad.bodyId !== rec.bodyId || pad.key === rec.pad) continue;
     if (launchedFrom(u, pad, rec, island.tick)) continue;
-    const c = Math.sin(impact.latitude) * Math.sin(pad.latitude) + Math.cos(impact.latitude) * Math.cos(pad.latitude) * Math.cos(impact.longitude - pad.longitude);
-    if (Math.acos(Math.max(-1, Math.min(1, c))) * body.radius > pad.keepOutRadius) continue;
+    if (!inKeepOut(u, pad, impact)) continue;
     islandInput(u, island, { ...stamp(island), kind: 'destruct', vesselId });
     const pilots = u.pilotsAboard(vesselId).map((p) => p.accountId);
     u.effect({ kind: 'notice', accountIds: pilots, notice: 'range', text: `RANGE SAFETY: destroyed, its impact point entered the keep-out of ${pad.padId}`, vesselIds: [vesselId], untilUpMs: null });

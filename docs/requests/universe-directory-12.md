@@ -87,3 +87,35 @@ closed by `latchEnd` 10 s (solo) after the restart, at the tick it is held at; a
 rollout finds the engines off, where the acceptance row says "its throttle is where the client left it". In the
 slice the client resumes inside the latch and states its levers again. Which of the two sentences holds is not
 server-persistence's to choose.
+
+## Item 1, amended by the lead (2026-12-03; built by universe-directory F9 in the commit "universe-directory: (F9) rider (d)")
+
+THE RULE NOW: A PAD IS NOT CLEARED WHILE ITS LAUNCHER STILL THREATENS IT. `padCleared` is said (`UniverseHost.range`)
+only when the vehicle is above `pads.clearAltitude` over the pad AND beyond `pads.clearDistance` (`pads.clearOfPad`,
+ce8fdc17) AND (above `pads.rangeSafetyAltitude` OR its instantaneous impact point is outside that pad's keep-out:
+`pads.threatensPad`). No new number. The safing runs from there, and the next in the queue is seated at its end.
+
+WHY (F8's consequence 1, the hole in the rule of ce8fdc17): with the launch pad counting for range safety once
+another vehicle's interval has begun on it, a vertical launcher still below 5 km with its impact point on the pad
+was destroyed by the seat of the pilot behind it. A launcher can now meet "another vehicle on its pad" only by
+coming back towards it after it was clear.
+
+FOR SERVER-PERSISTENCE: nothing to change on your side (the host says `padCleared`; no member, no message). What
+you will see: a vertical launch is on its pad's record some 21 s longer than under ce8fdc17. MEASURED
+(`PAD_LAUNCH_REPORT=1 npx vitest run tests/universe/pad-launch.test.ts --disable-console-intercept`, `ka-lae/lc-1`,
+full throttle, straight up): `meridian-albatross`, the fleet's slowest launcher (thrust-to-weight 1.289 at
+liftoff), has the height and the distance 31.1 s after ignition and IS CLEARED 52.7 s after ignition at 5,011 m;
+the next pilot is seated 72.7 s after ignition with the launcher at 10,894 m, untouched. `meridian-lunar`: cleared
+52.4 s after its seat, the pad free 73.5 s after the seat with the launcher at 11,405 m (ce8fdc17: 31.1 s and
+52.5 s, the launcher at 5,035 m: 35 m above the range's reach). A launcher whose engines fail at its clearance
+(apex 7,780 m) falls back with its impact point on the pad, which is another's by then, and is destroyed by the
+range at its first look below 5,000 m, each piece once; the vehicle on the pad is not touched.
+
+THE QUEUE'S QUOTE is computed as before (`pads.padPlan`): while the vehicle on the pad is inside its planning
+cycle, the end of that cycle (`pads.meanCycle` from its seat) and no sooner than a safing from now; past it, the
+end of its booked stay, as `padOccupied` seconds over the plain plan (`stayExtended` once extended); from the
+clearance on, the safing's end to the tick, told at once. What the rule changes is WHEN the clearance comes, never
+past the booked stay (a vehicle that has not cleared by its stay's end is rolled back, as before). In the flight
+above the waiting pilot was told 150 s at the seat and 72.7 s at the clearance, and was seated at 72.7 s. The one
+optimistic case is the old one, longer by the same 21 s: a launcher that ignites in the last seconds of its
+planning cycle is quoted "a safing from now" while it still has its climb to the range's altitude before it.

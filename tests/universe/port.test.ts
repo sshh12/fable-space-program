@@ -39,6 +39,7 @@ const HANDED_TO: Record<string, readonly string[]> = {
   bandOf: ['system'],
   padsOf: ['pads', 'defs', 'rules', 'touch'],
   clearOfPad: ['rules'],
+  threatensPad: ['rules', 'system'],
 };
 
 describe('the directory port: what a host reaches of its directory (the seam, stage 1)', () => {

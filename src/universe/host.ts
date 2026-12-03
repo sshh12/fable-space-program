@@ -86,7 +86,7 @@ import { localState } from './clockPlan';
 import type { NewVessel } from './core';
 import type { VesselReport } from './islands';
 import type { BornVessel } from './lineage';
-import { clearOfPad, padsOf } from './pads';
+import { clearOfPad, padsOf, threatensPad } from './pads';
 import { bandOf } from './screening';
 import { TPS, type Craft, type Effect, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
@@ -3017,16 +3017,19 @@ export class UniverseHost {
       const s = island.stateOf(id);
       if (!s) continue;
       const altitude = v3.len(s.r) - body.radius;
+      // (Its instantaneous impact point: searched only below the range's altitude, once for the two rules that judge by it.)
+      const judged = !row.landed && altitude < u.rules.pads.rangeSafetyAltitude;
+      const impact = judged ? this.impactPoint(island.bodyId, s.r, s.v, island.ut) : null;
       // ON ITS PAD'S RECORD UNTIL THE RULE'S CONDITION (9.4; request universe-directory-12): its height over the
-      // pad's point and its distance from it, the point turned to this instant with its body. (About another body
-      // than its pad's it has left the pad by any measure.)
+      // pad's point and its distance from it, the point turned to this instant with its body, AND NO LONGER A THREAT
+      // TO THE PAD (`threatensPad`: above the range's altitude, or its impact point outside the pad's keep-out).
+      // (About another body than its pad's it has left the pad by any measure.)
       if (row.pad !== null) {
         const pad = padsOf(u).get(row.pad);
         const at = pad && pad.bodyId === island.bodyId ? v3.scale(quat.rotate(this.frames.orientAt(island.bodyId, island.ut), dirFromLatLon(pad.latitude, pad.longitude)), body.radius + pad.altitude) : null;
-        if (!at || clearOfPad(u, v3.len(s.r) - v3.len(at), v3.dist(s.r, at))) u.padCleared(id, island.tick);
+        if (!pad || !at || (clearOfPad(u, v3.len(s.r) - v3.len(at), v3.dist(s.r, at)) && !threatensPad(u, pad, altitude, impact))) u.padCleared(id, island.tick);
       }
-      if (row.landed || altitude >= u.rules.pads.rangeSafetyAltitude) continue;
-      const impact = this.impactPoint(island.bodyId, s.r, s.v, island.ut);
+      if (!judged) continue;
       if (impact) u.rangeSafety(id, altitude, impact);
     }
     // (Once a second of the island: at the first look of each whole second, which for an island that is stepped is
