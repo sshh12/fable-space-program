@@ -8,15 +8,16 @@
  *  - Pins: permanent tiles (the resident pyramid levels) and per-slot pins (`ensure(..., slot)`); a new
  *    request for a slot replaces that slot's previous pin set.
  *  - Lookups are synchronous; loading is asynchronous through a TileSource.
- *  - What the source (or the shared store) answers is taken up in the intake's slices (intake.ts): an answer is
- *    never decoded or placed in the task it arrived in, and between two turns of the event loop lies the work of
- *    one slice at most. Every ask of a request is still made inside the call.
+ *  - A store that was given an intake (intake.ts: a host that draws frames hands its turn in) takes up what the
+ *    source or the shared store answers in the intake's slices: an answer is never decoded or placed in the task
+ *    it arrived in, and between two of the host's turns lies the work of one slice at most. Every ask of a
+ *    request is still made inside the call. WITHOUT an intake an answer is taken up where it arrives, as ever.
  */
 import type { FaceId } from '../core/geo/cubeSphere';
 import type { TileSource } from '../core/contracts/terrain';
 import { decodeTileFile, HEIGHT_TILE_BORDER, HEIGHT_TILE_STORED, IMAGE_TILE_SIZE } from '../core/geo/tileCodec';
 import type { LayerCoverage } from './coverage';
-import { TileIntake, type IntakeStats } from './intake';
+import type { IntakeStats, TileIntake } from './intake';
 import type { SharedTileStore } from './sharedStore';
 import { tileNumber } from './util';
 
@@ -137,13 +138,13 @@ export class TileStore {
     readonly budgetBytes: number,
     /** The shard-wide decoded-tile store the tiles are read from instead of the source (ARCHITECTURE 10.5), if any. */
     private readonly shared: SharedTileStore | null = null,
-    /** Where the answers wait and are taken up in slices (intake.ts). */
-    private readonly intake: TileIntake = new TileIntake(),
+    /** Where the answers wait and are taken up in slices (intake.ts); null: each is taken up where it arrives. */
+    private readonly intake: TileIntake | null = null,
   ) {}
 
-  /** What the intake has taken up so far, and what waits. */
-  intakeStats(): IntakeStats {
-    return this.intake.stats();
+  /** What the intake has taken up so far, and what waits; null without an intake. */
+  intakeStats(): IntakeStats | null {
+    return this.intake ? this.intake.stats() : null;
   }
 
   /** Bytes an entry costs this cache: the decoded tile, or only the bookkeeping when the tile lives in a shared store. */
@@ -352,11 +353,12 @@ export class TileStore {
     try {
       const bytes = await this.source.tile(e.ref.tileset, e.ref.layer, key);
       if (bytes === null) throw new Error(`tile ${e.ref.tileset}/${e.ref.layer}/${e.face}/${e.level}/${e.x}/${e.y}: the tile source returned no data for a tile the manifest promises`);
-      // The answer waits for its slice: nothing of it is decoded in the task it arrived in.
-      await this.intake.enter(e.ref.sampleBytes);
+      // With an intake the answer waits for its slice: nothing of it is decoded in the task it arrived in.
+      const intake = this.intake;
+      if (intake) await intake.enter(e.ref.sampleBytes);
       try {
         // (dropped while it waited: a released body, an eviction)
-        if (e.removed) return;
+        if (intake && e.removed) return;
         const raster = await decodeTileFile(bytes);
         if (e.removed) return;
         if (e.ref.kind === 'height') {
@@ -380,7 +382,7 @@ export class TileStore {
         if (e.ref.onResident) e.ref.onResident(e);
         e.ref.generation++;
       } finally {
-        this.intake.leave();
+        intake?.leave();
       }
     } catch (err) {
       this.remove(e);
@@ -399,11 +401,12 @@ export class TileStore {
       }
       if (t !== null) e.sharedHeld = true;
       if (t === null) throw new Error(`tile ${e.ref.tileset}/${e.ref.layer}/${e.face}/${e.level}/${e.x}/${e.y}: the shared tile store has no data for a tile the manifest promises`);
-      // Placed in the intake's slices as a decoded file is (its seams are this thread's work all the same).
-      await this.intake.enter(e.ref.sampleBytes);
+      // With an intake: placed in its slices as a decoded file is (its seams are this thread's work all the same).
+      const intake = this.intake;
+      if (intake) await intake.enter(e.ref.sampleBytes);
       try {
         // (dropped while it waited: `remove` gave the shared tile back)
-        if (e.removed) return;
+        if (intake && e.removed) return;
         if (e.ref.kind === 'height') {
           if (t.kind !== 'height' || t.q.length !== HEIGHT_TILE_STORED * HEIGHT_TILE_STORED) throw new Error(`tile ${id.tileset}/${id.layer}: the shared store holds no ${HEIGHT_TILE_STORED}x${HEIGHT_TILE_STORED} height tile there`);
           e.q = t.q;
@@ -420,7 +423,7 @@ export class TileStore {
         if (e.ref.onResident) e.ref.onResident(e);
         e.ref.generation++;
       } finally {
-        this.intake.leave();
+        intake?.leave();
       }
     } catch (err) {
       this.remove(e);

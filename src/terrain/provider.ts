@@ -50,12 +50,14 @@
  * `loadBody` and `loadDisc` resolve to the contract's over-budget result, the v1 forms (`ensureLoaded`,
  * `prepareTile`) reject with the store's `TileBudgetError`.
  *
- * A LOAD NEVER HOLDS THE THREAD (request app-integration-33; intake.ts). Every ask of a request is made in the
- * call; what the source answers is taken up in slices of a stated size (`intakeSliceBytes`: on a page two height
- * tiles of decoded samples, `INTAKE_SLICE_BYTES`), each in a task of its own with a turn of the event loop given
- * back before the next (`yieldTurn`), so a page draws its frames while a body's pyramid of a thousand tiles
- * arrives at once. The request's promise resolves when every tile of it is resident, as before;
- * `diagnostics().intake` counts the slices and the most one of them took up.
+ * A LOAD THAT DOES NOT HOLD THE HOST'S THREAD (request app-integration-33; intake.ts). The authority owns no
+ * clock and no timer: a host that draws frames GIVES it a turn of its event loop (`yieldTurn`), and then what
+ * the source answers is taken up in slices of a stated size (`intakeSliceBytes`, default `INTAKE_SLICE_BYTES`:
+ * two height tiles of decoded samples) with the host's turn awaited between two, so a page draws its frames
+ * while a body's pyramid of a thousand tiles arrives at once. Every ask of a request is still made in the call,
+ * and the request's promise resolves when every tile of it is resident; `diagnostics().intake` counts the
+ * slices and the most one of them took up. WITHOUT `yieldTurn` there is no intake: an answer is taken up where
+ * it arrives, as it always was (the server, the tools, the headless flights).
  */
 import type { DefLibrary } from '../core/contracts/defs';
 import { TerrainNotLoadedError } from '../core/contracts/terrain';
@@ -106,16 +108,16 @@ export interface TerrainProviderOptions {
    */
   sharedStore?: SharedTileStore;
   /**
-   * How a turn of the event loop is given back between two slices of the intake (the module comment: A LOAD
-   * NEVER HOLDS THE THREAD). Default: the context's own (`defaultYieldTurn`, intake.ts: a message posted to a
-   * channel, on a page, in a worker and in Node). It must resolve in a later task, never in the same run of
-   * promise jobs.
+   * THE HOST'S TURN (the module comment: A LOAD THAT DOES NOT HOLD THE HOST'S THREAD): a function that resolves
+   * in a LATER TASK of the host's event loop, never in the same run of promise jobs (on a page: a message posted
+   * to a channel of its own, or a scheduler's turn - made where the clocks live, never in this package). With it
+   * the answers of the tile source are taken up in slices with the turn awaited between two. Absent (the
+   * default): no intake, no yield - an answer is taken up where it arrives.
    */
   yieldTurn?: YieldTurn;
   /**
-   * The bound of a slice of the intake, bytes of decoded samples. Default: the context's (`defaultSliceBytes`,
-   * intake.ts): `INTAKE_SLICE_BYTES` (two height tiles) on a page and in its workers, `INTAKE_SLICE_BYTES_NODE`
-   * (sixteen) in Node. The answers are the same at every size.
+   * The bound of a slice of the intake, bytes of decoded samples (default `INTAKE_SLICE_BYTES`: two height
+   * tiles). Only with `yieldTurn` (stating it alone is an error); the answers are the same at every size.
    */
   intakeSliceBytes?: number;
 }
@@ -152,8 +154,8 @@ export interface TerrainDiagnostics {
   seamWrites: Record<string, number>;
   /** `bytes`: decoded tiles, resident and in flight; `charged`: the collision memos of lazy bodies; the two together stay within `budget`. */
   cache: { tiles: number; resident: number; pending: number; bytes: number; budget: number; charged: number };
-  /** The intake's slices so far (intake.ts): how many, what they took up, the most one took, and what waits now. */
-  intake: IntakeStats;
+  /** The intake's slices so far (intake.ts): how many, what they took up, the most one took, and what waits now; null for a provider that was given no `yieldTurn`. */
+  intake: IntakeStats | null;
   /**
    * Per served body: 'preloaded', 'loaded' (lazy, held), 'loading' or 'unloaded', the slots holding a lazy one and
    * the bytes of the budget it takes (its tiles and, for a lazy body, its charged collision memo).
@@ -284,7 +286,9 @@ const NOTHING_RESIDENT: TerrainResidency = { residentLevel: -1, availableLevel: 
 const memoOwner = (bodyId: string): string => `memo:${bodyId}`;
 
 export async function createTerrainProvider(defs: DefLibrary, tileSource: TileSource, opts: TerrainProviderOptions = {}): Promise<TerrainAuthority> {
-  const store = new TileStore(tileSource, opts.cacheBytes ?? DEFAULT_CACHE_BYTES, opts.sharedStore ?? null, new TileIntake(opts.yieldTurn, opts.intakeSliceBytes));
+  if (opts.intakeSliceBytes !== undefined && !opts.yieldTurn) throw new Error('createTerrainProvider: intakeSliceBytes is the size of the slices between two turns of the host; it needs yieldTurn');
+  // The intake exists only for a host that gave its turn; without one the store takes every answer up where it arrives.
+  const store = new TileStore(tileSource, opts.cacheBytes ?? DEFAULT_CACHE_BYTES, opts.sharedStore ?? null, opts.yieldTurn ? new TileIntake(opts.yieldTurn, opts.intakeSliceBytes) : null);
   const sites = Object.values(defs.sites);
   const ids = (opts.bodies ?? Object.keys(defs.bodies).filter((id) => defs.bodies[id]!.terrain !== null)).slice().sort();
   for (const id of ids) {

@@ -1,19 +1,22 @@
 /**
- * THE INTAKE OF TILES (src/terrain/intake.ts; request app-integration-33), IN COUNTS - no line here is a time:
+ * THE INTAKE OF TILES (src/terrain/intake.ts; request app-integration-33), IN COUNTS - no line here is a time.
+ * THE TURN IS GIVEN: the height authority owns no clock; every turn in this file is the test's (an immediate, or
+ * one the test holds back), handed in as `yieldTurn`.
  *
+ *  - WITHOUT A TURN THERE IS NO INTAKE: a provider that was given none has `diagnostics().intake === null`, a
+ *    slice size alone is refused, and what such a provider answers is the reference of every line below;
  *  - the intake by itself: an arrival is never taken up in the turn it came in; a slice takes the arrivals in
  *    their order up to its bound (one at least); the next slice waits for the last `leave` AND for a turn;
- *  - the context's turn is a later task (never a promise job): one message a turn on the context's one channel,
- *    in the order asked; Node's port is held only while a turn is due; the context's slice is two height tiles
- *    on a page and in a worker, sixteen in Node;
- *  - a body's load over a source that answers EVERY ASK AT ONCE, with the page's slice: every ask leaves before
- *    the first turn; nothing is resident before it; between two turns at most `INTAKE_SLICE_BYTES` of decoded
- *    samples (two height tiles, four of land cover) become resident, seen from the turns themselves AND from a
- *    chain of immediates beside the load; with no turn given, nothing is taken up at all;
- *  - THE SAME BITS: every sample of every resident tile, its scale, offset, range and seam state, are the same
- *    whatever the slice (a tile a turn, the page's, Node's, everything that waits) and whatever the order the
- *    answers arrive in - on the fixture (mixed scales: the seams write) and on the baked Earth and Moon; and a
- *    provider's heights at every band are the same at the page's slice as with everything taken up at once;
+ *  - a body's load over a source that answers EVERY ASK AT ONCE, with a recording turn: every ask leaves before
+ *    the first turn; nothing is resident before it; between two turns at most `INTAKE_SLICE_BYTES` = 268,324 B
+ *    of decoded samples (two height tiles, four of land cover) become resident, seen at the turns themselves AND
+ *    from a chain of immediates beside the load; THE NUMBER OF TURNS IS WHAT THE LOAD'S SIZE SAYS (126 height
+ *    tiles: 63; 126 of land cover: 32); with no turn given back, nothing is taken up at all;
+ *  - THE SAME BITS AS WITHOUT AN INTAKE: every sample of every resident tile, its scale, offset, range and seam
+ *    state are the same with no intake and with one at any slice (a tile a turn, the stated size, sixteen tiles,
+ *    everything that waits), whatever the order the answers arrive in - on the fixture (mixed scales: the seams
+ *    write) and on the baked Earth and Moon; a provider's heights at every band, its collision surface and its
+ *    bounds are the same with the turn as without;
  *  - a body released while its answers wait leaves nothing and loads again; a tile that fails to decode fails
  *    its request and leaves the intake open for the next.
  */
@@ -28,7 +31,7 @@ import { loadDefs } from '../../../src/core/defs/loader';
 import { HEIGHT_TILE_STORED, IMAGE_TILE_SIZE } from '../../../src/core/geo/tileCodec';
 import { BodyTerrain } from '../../../src/terrain/body';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
-import { defaultSliceBytes, defaultYieldTurn, INTAKE_SLICE_BYTES, INTAKE_SLICE_BYTES_NODE, TileIntake, type YieldTurn } from '../../../src/terrain/intake';
+import { INTAKE_SLICE_BYTES, TileIntake, type YieldTurn } from '../../../src/terrain/intake';
 import { createTerrainProvider, type TerrainAuthority } from '../../../src/terrain/provider';
 import { TileStore, type TileRequest } from '../../../src/terrain/tileStore';
 import { FIXTURE_POINTS, fixtureDefs, syntheticTileRoot } from '../../../tools/terrain-core/fixtures';
@@ -39,8 +42,8 @@ const U8_BYTES = IMAGE_TILE_SIZE * IMAGE_TILE_SIZE;
 const TILES = path.join(REPO_ROOT, 'data', 'tiles');
 const HAS_HOME = ['earth', 'moon'].every((id) => existsSync(path.join(TILES, id, 'manifest.json')));
 
-/** A real turn of the event loop (the test's own, not the intake's). */
-const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+/** A real turn of the event loop: a later task (the test's own; what a host hands in). */
+const turn: YieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 const turns = async (n: number): Promise<void> => {
   for (let i = 0; i < n; i++) await turn();
 };
@@ -98,6 +101,31 @@ function residentOf(tp: TerrainAuthority): { tiles: number; bytes: number } {
   return { tiles, bytes };
 }
 
+describe('the turn is given, never taken', () => {
+  it('a provider that was given no turn has no intake (an answer is taken up where it arrives, as ever); a slice size without a turn is refused; the stated size is two height tiles', async () => {
+    const root = await syntheticTileRoot();
+    const defs = await fixtureDefs(REPO_ROOT);
+    const plain = await createTerrainProvider(defs, createFsTileSource(root), { preload: 'all' });
+    expect(plain.diagnostics().intake).toBe(null);
+    expect(plain.loadedBodies()).toEqual(['earth', 'moon']);
+    await expect(createTerrainProvider(defs, createFsTileSource(root), { intakeSliceBytes: INTAKE_SLICE_BYTES })).rejects.toThrow(/yieldTurn/);
+    // a turn handed in: an intake of the stated size, used by the creation's own loads
+    let asked = 0;
+    const given = await createTerrainProvider(defs, createFsTileSource(root), { preload: 'all', yieldTurn: () => (asked++, turn()) });
+    expect(given.cachedTiles()).toEqual(plain.cachedTiles());
+    const intake = given.diagnostics().intake!;
+    expect(intake.sliceBytes).toBe(INTAKE_SLICE_BYTES);
+    expect(intake.slices).toBe(asked);
+    expect(intake.slices).toBeGreaterThan(0);
+    expect(intake.tiles).toBe(given.diagnostics().cache.tiles);
+    expect(INTAKE_SLICE_BYTES).toBe(2 * 259 * 259 * 2);
+    expect(INTAKE_SLICE_BYTES).toBe(268324);
+    // four tiles of land cover fit a slice, a fifth does not
+    expect(4 * U8_BYTES).toBeLessThanOrEqual(INTAKE_SLICE_BYTES);
+    expect(5 * U8_BYTES).toBeGreaterThan(INTAKE_SLICE_BYTES);
+  });
+});
+
 describe('the intake by itself', () => {
   it('takes nothing up in the turn an arrival came in; a slice takes the arrivals in order up to its bound, one at least; the next waits for the last leave and for a turn', async () => {
     const t = heldTurns();
@@ -105,7 +133,7 @@ describe('the intake by itself', () => {
     const sizes = [100, 100, 100, 250, 50, 50, 50, 50, 50];
     const admitted: number[] = [];
     for (let i = 0; i < sizes.length; i++) void intake.enter(sizes[i]!).then(() => admitted.push(i));
-    // however many turns of the loop pass: nothing is admitted before the intake's own turn came
+    // however many turns of the loop pass: nothing is admitted before the turn the intake asked for was given
     await turns(5);
     expect(admitted).toEqual([]);
     expect(t.asked()).toBe(1);
@@ -158,89 +186,10 @@ describe('the intake by itself', () => {
     expect(t.asked()).toBe(5);
     expect(intake.stats()).toEqual({ sliceBytes: 200, slices: 5, tiles: 10, bytes: 810, longestSliceTiles: 4, longestSliceBytes: 250, waiting: 0, open: 0 });
   });
-
-  it("the context's turn is a later task, never a promise job; a page's channel gives one message a turn, in the order asked; the slice of a context without immediates is two height tiles", async () => {
-    // Node (this context): not after any number of promise jobs, after one turn of the loop
-    let came = false;
-    void defaultYieldTurn()().then(() => (came = true));
-    for (let i = 0; i < 1000; i++) await Promise.resolve();
-    expect(came).toBe(false);
-    await turn();
-    await Promise.resolve();
-    expect(came).toBe(true);
-
-    // every intake of a context shares its one channel
-    expect(defaultYieldTurn()).toBe(defaultYieldTurn());
-
-    // a page or a worker: a channel whose ports cannot be let go of (here one whose messages are tasks of this loop)
-    let posted = 0;
-    let delivered = 0;
-    let made = 0;
-    class Channel {
-      port1: { onmessage: ((ev: unknown) => void) | null } = { onmessage: null };
-      port2 = {
-        postMessage: (m: unknown): void => {
-          posted++;
-          setImmediate(() => {
-            delivered++;
-            this.port1.onmessage?.({ data: m });
-          });
-        },
-      };
-      constructor() {
-        made++;
-      }
-    }
-    const page = { MessageChannel: Channel };
-    const channelTurn = defaultYieldTurn(page);
-    const order: number[] = [];
-    void channelTurn().then(() => order.push(1));
-    void channelTurn().then(() => order.push(2));
-    void channelTurn().then(() => order.push(3));
-    expect(posted).toBe(3);
-    for (let i = 0; i < 1000; i++) await Promise.resolve();
-    expect(order).toEqual([]);
-    await turns(2);
-    expect(order).toEqual([1, 2, 3]);
-    expect(delivered).toBe(3);
-    expect(defaultYieldTurn(page)).toBe(channelTurn);
-    expect(made).toBe(1);
-
-    // Node's port keeps the process alive only while a turn is due
-    const held: string[] = [];
-    class NodeChannel extends Channel {
-      constructor() {
-        super();
-        Object.assign(this.port1, { ref: () => held.push('ref'), unref: () => held.push('unref') });
-      }
-    }
-    const node = { MessageChannel: NodeChannel };
-    const nodeTurn = defaultYieldTurn(node);
-    expect(held).toEqual(['unref']);
-    const a = nodeTurn();
-    const b = nodeTurn();
-    expect(held).toEqual(['unref', 'ref']);
-    await a;
-    expect(held).toEqual(['unref', 'ref']);
-    await b;
-    expect(held).toEqual(['unref', 'ref', 'unref']);
-
-    // a context without a channel says so (a host hands a turn in then)
-    expect(() => defaultYieldTurn({})).toThrow(/MessageChannel/);
-
-    // the stated sizes
-    expect(INTAKE_SLICE_BYTES).toBe(2 * 259 * 259 * 2);
-    expect(INTAKE_SLICE_BYTES).toBe(4 * 65536 + 6180);
-    expect(INTAKE_SLICE_BYTES_NODE).toBe(16 * 259 * 259 * 2);
-    expect(defaultSliceBytes(page)).toBe(INTAKE_SLICE_BYTES);
-    expect(defaultSliceBytes(node)).toBe(INTAKE_SLICE_BYTES_NODE);
-    expect(defaultSliceBytes()).toBe(INTAKE_SLICE_BYTES_NODE);
-    expect(new TileIntake().stats().sliceBytes).toBe(INTAKE_SLICE_BYTES_NODE);
-  });
 });
 
-describe("a body's load over a source that answers every ask at once", () => {
-  /** The fixture's files held in memory: a first provider reads them all through the holding source. */
+describe("a body's load over a source that answers every ask at once, with a turn given", () => {
+  /** The fixture's files held in memory: a first provider (no turn) reads them all through the holding source. */
   async function fixture(): Promise<{ defs: DefLibrary; source: ReturnType<typeof holding> }> {
     const root = await syntheticTileRoot();
     const defs = await fixtureDefs(REPO_ROOT);
@@ -251,26 +200,25 @@ describe("a body's load over a source that answers every ask at once", () => {
     return { defs, source };
   }
 
-  it("with the page's slice: every ask leaves before the first turn, nothing is resident before it, and between two turns at most two height tiles (four of land cover) become resident", async () => {
+  it('a recording turn: every ask leaves before the first turn, nothing is resident before it, between two turns at most 268,324 B (two height tiles, four of land cover) become resident, and the turns are as many as the size of the load says', async () => {
     const { defs, source } = await fixture();
-    const base = defaultYieldTurn();
     let tp: TerrainAuthority | null = null;
     /** What was resident and asked each time the intake asked for a turn. */
     const seen: { tiles: number; bytes: number; asks: number }[] = [];
     const yieldTurn: YieldTurn = () => {
       seen.push({ ...residentOf(tp!), asks: source.asks });
-      return base();
+      return turn();
     };
-    tp = await createTerrainProvider(defs, source, { preload: [], residentLevel: 2, intakeSliceBytes: INTAKE_SLICE_BYTES, yieldTurn });
-    expect(tp.diagnostics().intake.sliceBytes).toBe(INTAKE_SLICE_BYTES);
+    tp = await createTerrainProvider(defs, source, { preload: [], residentLevel: 2, yieldTurn });
+    expect(tp.diagnostics().intake!.sliceBytes).toBe(INTAKE_SLICE_BYTES);
     let total = 0;
     for (const id of ['earth', 'moon']) {
       seen.length = 0;
       source.asks = 0;
-      const slicesBefore = tp.diagnostics().intake.slices;
-      const tilesBefore = tp.diagnostics().intake.tiles;
+      const slicesBefore = tp.diagnostics().intake!.slices;
+      const tilesBefore = tp.diagnostics().intake!.tiles;
       const residentBefore = residentOf(tp);
-      // beside the load: a chain of immediates (what a frame, a timer or another task would get)
+      // beside the load: a chain of immediates (what a frame, an input event or another task would get)
       const beside: number[] = [];
       let watching = true;
       const watch = (): void => {
@@ -281,14 +229,15 @@ describe("a body's load over a source that answers every ask at once", () => {
       expect(await tp.loadBody(id, `body:${id}`)).toEqual({ ok: true });
       watching = false;
       const after = residentOf(tp);
+      // levels 0..2 of the heights (126 tiles) and, on the Earth, of the land cover (126 more)
       const pyramid = (id === 'earth' ? 2 : 1) * 6 * (1 + 4 + 16);
+      // the turns the pyramid needs: two height tiles a slice, four of land cover a slice
+      const pyramidTurns = 63 + (id === 'earth' ? 32 : 0);
       const loaded = after.tiles - residentBefore.tiles;
       total += loaded;
-      // the resident pyramid (levels 0..2 of every layer) and the pad's sampled disc on the Earth
-      expect(loaded).toBeGreaterThanOrEqual(pyramid);
       expect(source.asks).toBe(loaded);
       // EVERY ASK OF THE PYRAMID LEFT BEFORE THE FIRST TURN, and nothing of it was resident then
-      expect(seen[0]!.asks).toBeGreaterThanOrEqual(pyramid);
+      expect(seen[0]!.asks).toBe(pyramid);
       expect(seen[0]!.tiles).toBe(residentBefore.tiles);
       // BETWEEN TWO TURNS: at most the slice, in decoded bytes and in tiles
       let most = 0;
@@ -297,17 +246,26 @@ describe("a body's load over a source that answers every ask at once", () => {
         most = Math.max(most, seen[i]!.bytes - seen[i - 1]!.bytes);
         mostTiles = Math.max(mostTiles, seen[i]!.tiles - seen[i - 1]!.tiles);
       }
-      expect(most).toBeLessThanOrEqual(INTAKE_SLICE_BYTES);
-      expect(most).toBeGreaterThan(0);
-      expect(mostTiles).toBeLessThanOrEqual(4);
-      // a turn a slice: the intake asked for as many turns as it made slices, and counted the same run itself
-      const intake = tp.diagnostics().intake;
+      expect(most).toBe(INTAKE_SLICE_BYTES);
+      expect(mostTiles).toBe(id === 'earth' ? 4 : 2);
+      // THE NUMBER OF TURNS IS WHAT THE LOAD'S SIZE SAYS
+      const intake = tp.diagnostics().intake!;
       expect(seen.length).toBe(intake.slices - slicesBefore);
       expect(intake.tiles - tilesBefore).toBe(loaded);
-      // (the pyramid alone needs this many slices at two height tiles or four of land cover a slice)
-      expect(seen.length).toBeGreaterThanOrEqual(63 + (id === 'earth' ? 32 : 0));
-      expect(intake.longestSliceBytes).toBeLessThanOrEqual(INTAKE_SLICE_BYTES);
-      expect(intake.longestSliceTiles).toBeLessThanOrEqual(4);
+      if (id === 'moon') {
+        // (the fixture's site is on its Earth: the Moon's load is its pyramid alone)
+        expect(loaded).toBe(pyramid);
+        expect(seen.length).toBe(pyramidTurns);
+      } else {
+        // the pyramid in its turns exactly; then the pad's sampled disc (the sparse levels around it) in its own
+        expect(loaded).toBeGreaterThan(pyramid);
+        expect(seen[pyramidTurns]!.tiles - residentBefore.tiles).toBe(pyramid);
+        expect(seen[pyramidTurns - 1]!.tiles - residentBefore.tiles).toBeLessThan(pyramid);
+        expect(seen.length).toBeGreaterThan(pyramidTurns);
+        expect(seen.length).toBeLessThanOrEqual(pyramidTurns + (loaded - pyramid));
+      }
+      expect(intake.longestSliceBytes).toBe(INTAKE_SLICE_BYTES);
+      expect(intake.longestSliceTiles).toBe(4);
       expect(intake.waiting).toBe(0);
       expect(intake.open).toBe(0);
       // SEEN FROM BESIDE: the chain got a turn a slice at least, and never saw more than a slice arrive
@@ -316,13 +274,13 @@ describe("a body's load over a source that answers every ask at once", () => {
       expect(beside.length).toBeGreaterThanOrEqual(seen.length);
       expect(mostBeside).toBeLessThanOrEqual(4);
     }
-    expect(tp.diagnostics().intake.tiles).toBe(total);
+    expect(tp.diagnostics().intake!.tiles).toBe(total);
   }, 120_000);
 
-  it('with no turn given nothing is taken up: the answers wait, the body is loading, and the load ends when the turns come', async () => {
+  it('with no turn given back nothing is taken up: the answers wait, the body is loading, and the load ends when the turns come', async () => {
     const { defs, source } = await fixture();
     const t = heldTurns();
-    const tp = await createTerrainProvider(defs, source, { preload: [], residentLevel: 2, intakeSliceBytes: INTAKE_SLICE_BYTES, yieldTurn: t.yieldTurn });
+    const tp = await createTerrainProvider(defs, source, { preload: [], residentLevel: 2, yieldTurn: t.yieldTurn });
     let answered: unknown = null;
     void tp.loadBody('moon', 'body:moon').then((r) => (answered = r));
     await turns(20);
@@ -338,7 +296,7 @@ describe("a body's load over a source that answers every ask at once", () => {
     t.give();
     await turns(2);
     expect(tp.diagnostics().intake).toMatchObject({ slices: 1, tiles: 2, bytes: INTAKE_SLICE_BYTES, waiting: 124 });
-    while (tp.diagnostics().intake.open > 0) await turn();
+    while (tp.diagnostics().intake!.open > 0) await turn();
     await turns(20);
     expect(tp.diagnostics().intake).toMatchObject({ slices: 1, tiles: 2, bytes: INTAKE_SLICE_BYTES, waiting: 124, open: 0 });
     expect(tp.diagnostics().cache).toMatchObject({ resident: 2, pending: 124 });
@@ -349,21 +307,22 @@ describe("a body's load over a source that answers every ask at once", () => {
     expect(answered).toEqual({ ok: true });
     expect(tp.bodyLoaded('moon')).toBe(true);
     expect(tp.diagnostics().intake).toMatchObject({ slices: 63, tiles: 126, longestSliceTiles: 2, longestSliceBytes: INTAKE_SLICE_BYTES, waiting: 0, open: 0 });
+    expect(t.asked()).toBe(63);
   }, 120_000);
 
   it('a body released while its answers wait leaves nothing and loads again; a tile that does not decode fails its request and the intake stays open', async () => {
     const { defs, source } = await fixture();
     const t = heldTurns();
-    const tp = await createTerrainProvider(defs, source, { preload: [], residentLevel: 2, intakeSliceBytes: INTAKE_SLICE_BYTES, yieldTurn: t.yieldTurn });
+    const tp = await createTerrainProvider(defs, source, { preload: [], residentLevel: 2, yieldTurn: t.yieldTurn });
     const overtaken = tp.loadBody('moon', 'body:moon');
     await turns(10);
-    expect(tp.diagnostics().intake.waiting).toBe(126);
+    expect(tp.diagnostics().intake!.waiting).toBe(126);
     tp.release('body:moon');
     expect(tp.cachedTiles().some((k) => k.startsWith('fixture-moon/'))).toBe(false);
     t.free();
     expect(await overtaken).toEqual({ ok: false, reason: 'released', bodyId: 'moon', slot: 'body:moon' });
     // what waited went through the intake without being decoded, and nothing of the body stays
-    while (tp.diagnostics().intake.waiting > 0 || tp.diagnostics().intake.open > 0) await turn();
+    while (tp.diagnostics().intake!.waiting > 0 || tp.diagnostics().intake!.open > 0) await turn();
     expect(tp.diagnostics().cache).toMatchObject({ tiles: 0, resident: 0, pending: 0, bytes: 0 });
     expect(tp.bodyLoaded('moon')).toBe(false);
     expect(await tp.loadBody('moon', 'body:again')).toEqual({ ok: true });
@@ -375,14 +334,14 @@ describe("a body's load over a source that answers every ask at once", () => {
       tile: (set, layer, key) => (set === 'fixture-moon' && key.level === 2 && key.face === 3 && key.x === 1 && key.y === 2 ? Promise.resolve(new Uint8Array([1, 2, 3, 4])) : source.tile(set, layer, key)),
       file: (set, rel) => source.file(set, rel),
     };
-    const other = await createTerrainProvider(defs, broken, { preload: [], residentLevel: 2, intakeSliceBytes: INTAKE_SLICE_BYTES });
+    const other = await createTerrainProvider(defs, broken, { preload: [], residentLevel: 2, yieldTurn: turn });
     await expect(other.loadBody('moon', 'body:moon')).rejects.toThrow();
-    while (other.diagnostics().intake.waiting > 0 || other.diagnostics().intake.open > 0) await turn();
+    while (other.diagnostics().intake!.waiting > 0 || other.diagnostics().intake!.open > 0) await turn();
     expect(other.bodyLoaded('moon')).toBe(false);
     expect(other.diagnostics().cache).toMatchObject({ tiles: 0, bytes: 0 });
     // the intake is open: the Earth loads through it, and the Moon of the whole source answers what the first provider's does
     expect(await other.loadBody('earth', 'body:earth')).toEqual({ ok: true });
-    const whole = await createTerrainProvider(defs, source, { preload: [], residentLevel: 2, intakeSliceBytes: INTAKE_SLICE_BYTES });
+    const whole = await createTerrainProvider(defs, source, { preload: [], residentLevel: 2, yieldTurn: turn });
     expect(await whole.loadBody('moon', 'body:moon')).toEqual({ ok: true });
     expect(whole.stableHeightAt('moon', FIXTURE_POINTS.moonGlobal, 0)).toBe(h);
   }, 120_000);
@@ -402,15 +361,17 @@ function lattice(n: number): { x: number; y: number; z: number }[] {
 type Arrival = 'as asked' | 'reversed' | 'at once';
 
 /**
- * Every tile of `requests(terrain)` made resident in a store of its own with the given slice, the answers
- * arriving in the given order; returns the digest of everything resident (each tile's place, samples, scale,
- * offset, range and seam state, in a canonical order), the count, and the seams' writes.
+ * Every tile of `requests(terrain)` made resident in a store of its own - WITHOUT an intake (`sliceBytes` null:
+ * every answer taken up where it arrives, the store as it always was) or with one of the given slice and the
+ * test's turn - the answers arriving in the given order; returns the digest of everything resident (each tile's
+ * place, samples, scale, offset, range and seam state, in a canonical order), the count, the seams' writes and
+ * the intake's counts.
  */
 async function digestOf(
   defs: DefLibrary,
   bodyId: string,
   source: TileSource,
-  sliceBytes: number,
+  sliceBytes: number | null,
   arrival: Arrival,
   requests: (t: BodyTerrain) => TileRequest[],
 ): Promise<{ digest: string; tiles: number; seamWrites: number; slices: number; longestSliceBytes: number }> {
@@ -427,7 +388,7 @@ async function digestOf(
     },
     file: (set, rel) => source.file(set, rel),
   };
-  const intake = new TileIntake(defaultYieldTurn(), sliceBytes);
+  const intake = sliceBytes === null ? null : new TileIntake(turn, sliceBytes);
   const store = new TileStore(gated, 4 * 1024 ** 3, null, intake);
   const terrain = new BodyTerrain(def, manifest, store, Object.values(defs.sites), undefined);
   const wanted = requests(terrain);
@@ -452,58 +413,60 @@ async function digestOf(
       }
     }
   }
-  const s = intake.stats();
-  return { digest: hash.digest('hex'), tiles, seamWrites: terrain.seams.writes, slices: s.slices, longestSliceBytes: s.longestSliceBytes };
+  const s = store.intakeStats();
+  expect(s === null).toBe(sliceBytes === null);
+  return { digest: hash.digest('hex'), tiles, seamWrites: terrain.seams.writes, slices: s?.slices ?? 0, longestSliceBytes: s?.longestSliceBytes ?? 0 };
 }
 
-describe('the same bits at every slice and in every order of arrival', () => {
-  it('the fixture (tiles of mixed scales: the seams write): the resident pyramid and the discs of the pad and of the deep region, a tile a turn, the page slice, the Node slice and everything at once, as asked and reversed', async () => {
+describe('the same bits as without an intake, at every slice and in every order of arrival', () => {
+  it('the fixture (tiles of mixed scales: the seams write): the resident pyramid and the discs of the pad and of the deep regions, without an intake and at a tile a turn, the stated slice, sixteen tiles and everything at once, as asked and reversed', async () => {
     const root = await syntheticTileRoot();
     const defs = await fixtureDefs(REPO_ROOT);
     const source = holding(createFsTileSource(root));
-    const pad = Object.values(defs.sites)[0]!;
     for (const [bodyId, centre] of [
       ['earth', FIXTURE_POINTS.padDir],
       ['moon', FIXTURE_POINTS.moonDeep],
       ['moon', FIXTURE_POINTS.moonCubeEdge],
     ] as const) {
-      expect(pad.bodyId).toBe('earth');
       const requests = (t: BodyTerrain): TileRequest[] => [...t.pyramidRequests(2), ...t.discRequests(centre, 20000)];
-      const reference = await digestOf(defs, bodyId, source, Infinity, 'at once', requests);
+      // THE REFERENCE: no intake, every answer taken up where it arrives
+      const reference = await digestOf(defs, bodyId, source, null, 'at once', requests);
       expect(reference.tiles).toBeGreaterThan(126);
       // the seams did write: the order in which neighbours arrive is not idle here
       expect(reference.seamWrites).toBeGreaterThan(0);
-      const runs: [number, Arrival][] = [
+      const runs: [number | null, Arrival][] = [
+        [null, 'reversed'],
         [1, 'as asked'],
         [1, 'reversed'],
         [INTAKE_SLICE_BYTES, 'as asked'],
         [INTAKE_SLICE_BYTES, 'reversed'],
         [INTAKE_SLICE_BYTES, 'at once'],
-        [INTAKE_SLICE_BYTES_NODE, 'reversed'],
+        [16 * HEIGHT_BYTES, 'reversed'],
         [Infinity, 'reversed'],
       ];
       for (const [slice, arrival] of runs) {
         const r = await digestOf(defs, bodyId, source, slice, arrival, requests);
         expect(r.tiles, `${bodyId} ${slice} ${arrival}`).toBe(reference.tiles);
         expect(r.digest, `${bodyId} ${slice} ${arrival}`).toBe(reference.digest);
-        expect(r.longestSliceBytes, `${bodyId} ${slice} ${arrival}`).toBeLessThanOrEqual(Math.max(slice, HEIGHT_BYTES));
+        if (slice !== null) expect(r.longestSliceBytes, `${bodyId} ${slice} ${arrival}`).toBeLessThanOrEqual(Math.max(slice, HEIGHT_BYTES));
         // a tile a turn: as many slices as tiles
         if (slice === 1) expect(r.slices).toBe(r.tiles);
       }
     }
   }, 240_000);
 
-  it("a provider's heights at every band, its bounds and its collision surface are the same at the page's slice as with everything taken up at once", async () => {
+  it("a provider's heights at every band, its bounds and its collision surface are the same with a turn given (the stated slice) as without one", async () => {
     const root = await syntheticTileRoot();
     const defs = await fixtureDefs(REPO_ROOT);
     const source = createFsTileSource(root);
-    const sliced = await createTerrainProvider(defs, source, { preload: [], intakeSliceBytes: INTAKE_SLICE_BYTES });
-    const whole = await createTerrainProvider(defs, source, { preload: 'all', intakeSliceBytes: Infinity });
+    const sliced = await createTerrainProvider(defs, source, { preload: [], yieldTurn: turn });
+    const plain = await createTerrainProvider(defs, source, { preload: 'all' });
+    expect(plain.diagnostics().intake).toBe(null);
     const dirs = lattice(300);
     const centres = { earth: FIXTURE_POINTS.padDir, moon: FIXTURE_POINTS.moonDeep };
     for (const id of ['earth', 'moon'] as const) {
       expect(await sliced.loadBody(id, `body:${id}`)).toEqual({ ok: true });
-      for (const tp of [sliced, whole]) expect(await tp.loadDisc(id, centres[id], 3000, `disc:${id}`)).toEqual({ ok: true });
+      for (const tp of [sliced, plain]) expect(await tp.loadDisc(id, centres[id], 3000, `disc:${id}`)).toEqual({ ok: true });
       const answers = (tp: TerrainAuthority): number[] => {
         const out: number[] = [];
         for (const d of dirs) for (const band of [0, 30, 1000, 50000]) out.push(tp.stableHeightAt(id, d, band), tp.heightAt(id, d, band));
@@ -526,15 +489,15 @@ describe('the same bits at every slice and in every order of arrival', () => {
         out.push(tp.pinnedBand(id), tp.stableSurfaceBound(id, 0) ?? -1, tp.elevationRange(id).min, tp.elevationRange(id).max);
         return out;
       };
-      expect(answers(sliced)).toEqual(answers(whole));
-      expect(sliced.diagnostics().seamWrites[id]).toBe(whole.diagnostics().seamWrites[id]);
+      expect(answers(sliced)).toEqual(answers(plain));
+      expect(sliced.diagnostics().seamWrites[id]).toBe(plain.diagnostics().seamWrites[id]);
     }
-    expect(sliced.cachedTiles()).toEqual(whole.cachedTiles());
-    expect(sliced.diagnostics().intake.longestSliceBytes).toBeLessThanOrEqual(INTAKE_SLICE_BYTES);
-    expect(whole.diagnostics().intake.longestSliceBytes).toBeGreaterThan(INTAKE_SLICE_BYTES);
+    expect(sliced.cachedTiles()).toEqual(plain.cachedTiles());
+    expect(sliced.diagnostics().intake!.longestSliceBytes).toBe(INTAKE_SLICE_BYTES);
+    expect(sliced.diagnostics().intake!.tiles).toBe(sliced.diagnostics().cache.tiles);
   }, 240_000);
 
-  it.skipIf(!HAS_HOME)("the baked Earth and Moon: every sample of the resident pyramid (1,020 and 510 tiles) is the same at the page's slice with the answers reversed as with everything taken up as it was asked", async () => {
+  it.skipIf(!HAS_HOME)('the baked Earth and Moon: every sample of the resident pyramid (1,020 and 510 tiles) is the same with a turn given, the stated slice and the answers reversed, as without an intake', async () => {
     const defs = await loadDefs(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')));
     for (const [id, count] of [
       ['earth', 1020],
@@ -542,16 +505,15 @@ describe('the same bits at every slice and in every order of arrival', () => {
     ] as const) {
       const source = holding(createFsTileSource(TILES));
       const requests = (t: BodyTerrain): TileRequest[] => t.pyramidRequests(t.residentLevel);
-      const reference = await digestOf(defs, id, source, Infinity, 'as asked', requests);
+      const reference = await digestOf(defs, id, source, null, 'as asked', requests);
       const sliced = await digestOf(defs, id, source, INTAKE_SLICE_BYTES, 'reversed', requests);
       expect(reference.tiles).toBe(count);
       expect(sliced.tiles).toBe(count);
       expect(sliced.digest, id).toBe(reference.digest);
       expect(sliced.seamWrites, id).toBe(reference.seamWrites);
-      // two height tiles or four of land cover a slice
+      // THE TURNS ARE WHAT THE SIZE SAYS: two height tiles a slice (510: 255), four of land cover (510: 128)
       expect(sliced.slices, id).toBe(255 + (id === 'earth' ? 128 : 0));
       expect(sliced.longestSliceBytes).toBe(INTAKE_SLICE_BYTES);
-      expect(reference.longestSliceBytes).toBeGreaterThan(INTAKE_SLICE_BYTES);
     }
   }, 240_000);
 });

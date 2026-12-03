@@ -1,13 +1,16 @@
 /**
  * WHAT A BODY'S LOAD ASKS OF THE EVENT LOOP (request app-integration-33), headless:
  *
- *   npx tsx tools/terrain-core/intake-probe.ts [--bodies=earth,moon] [--arrival=once|task] [--slice=page|node|<bytes>] [--hooks=off]
- *   npx tsx tools/terrain-core/intake-probe.ts --creation        (what the slices cost the creation of a provider in Node)
+ *   npx tsx tools/terrain-core/intake-probe.ts [--bodies=earth,moon] [--arrival=once|task] [--slice=none|page|<bytes>] [--hooks=off]
+ *   npx tsx tools/terrain-core/intake-probe.ts --creation        (what slices would cost the creation of a provider in Node)
  *
  * A provider over the real tiles (data/tiles) made with `preload: []`, then `loadBody` per body, one after the
  * other (as src/app/homeHeights.ts asks), over a tile source that holds every tile file in memory and ANSWERS AT
  * ONCE (`--arrival=once`: every ask is answered in the turn it was made in, the worst burst) or one answer per
- * task (`--arrival=task`: as a reader's messages arrive on a page). Reported per body:
+ * task (`--arrival=task`: as a reader's messages arrive on a page). `--slice=none` (the default) is a provider
+ * that was given NO TURN: every answer taken up where it arrives, as the server and the headless flights have
+ * it. `--slice=page` gives it a turn (this tool's own: an immediate) and the page's slice, `INTAKE_SLICE_BYTES`;
+ * a number is a slice of that many bytes. Reported per body:
  *
  *   - the TURNS of the event loop the load took (a macrotask and the promise jobs and ticks that ran before the
  *     next one: the stretch in which nothing else, a frame least of all, gets the thread), their kinds, their
@@ -32,8 +35,8 @@ import { fsDefSource } from '../../src/core/defs/fsSource';
 import { loadDefs } from '../../src/core/defs/loader';
 import { decodeFrt1 } from '../../src/core/geo/tileCodec';
 import { createFsTileSource } from '../../src/terrain/fsTileSource';
-import { INTAKE_SLICE_BYTES, INTAKE_SLICE_BYTES_NODE } from '../../src/terrain/intake';
-import { createTerrainProvider } from '../../src/terrain/provider';
+import { INTAKE_SLICE_BYTES, type YieldTurn } from '../../src/terrain/intake';
+import { createTerrainProvider, type TerrainProviderOptions } from '../../src/terrain/provider';
 import { SeamReconciler } from '../../src/terrain/seams';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -42,9 +45,13 @@ const bodyIds = arg('bodies', 'earth,moon').split(',');
 const arrival = arg('arrival', 'once') as 'once' | 'task';
 /** `--hooks=off`: no async hook (no count of turns and jobs): the frame's view and the times without the hook's own cost. */
 const hooked = arg('hooks', 'on') !== 'off';
-/** `--slice=page` (the default: what a page takes up in a turn), `node` (this context's own) or a number of bytes. */
-const slice = arg('slice', 'page');
-const sliceBytes = slice === 'page' ? INTAKE_SLICE_BYTES : slice === 'node' ? INTAKE_SLICE_BYTES_NODE : Number(slice);
+/** `--slice=none` (the default: no turn given, no intake), `page` (a turn and the page's slice) or a number of bytes. */
+const slice = arg('slice', 'none');
+/** The turn this tool gives a provider: an immediate (a later task of Node's loop). The authority has none of its own. */
+const toolTurn: YieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+/** The options of the intake for a slice of `bytes`; none without a slice. */
+const intakeOf = (bytes: number | null): TerrainProviderOptions => (bytes === null ? {} : { yieldTurn: toolTurn, intakeSliceBytes: bytes });
+const sliceBytes = slice === 'none' ? null : slice === 'page' ? INTAKE_SLICE_BYTES : Number(slice);
 
 const fmt = (ms: number): string => (ms >= 10 ? ms.toFixed(1) : ms.toFixed(3));
 function spread(xs: number[]): string {
@@ -121,32 +128,34 @@ const hook = createHook({
 });
 
 async function main(): Promise<void> {
-  // (enabled before anything is made: the kind of every resource is seen, the intake's own channel among them)
+  // (enabled before anything is made: the kind of every resource is seen)
   if (hooked && !process.argv.includes('--creation')) hook.enable();
   const defs = await loadDefs(fsDefSource(path.join(repo, 'data', 'defs')));
   const fsSource = createFsTileSource(path.join(repo, 'data', 'tiles'));
 
-  // `--creation`: what the slices cost a host that draws no frames - the creation of the default provider (the
-  // launch systems preloaded) over the files, by the slice's bound, the arms in turn (a time: this machine's).
+  // `--creation`: what slices would cost a host in Node, where the inflate runs on the thread pool and a slice's
+  // width is also how many tiles inflate at once - the creation of the default provider (the launch systems
+  // preloaded) over the files, with no turn given and with this tool's turn at several slices, the arms in turn
+  // (a time: this machine's). Why a host that draws no frames gives no turn.
   if (process.argv.includes('--creation')) {
     const height = INTAKE_SLICE_BYTES / 2;
-    const arms: [string, number][] = [
-      ['two height tiles (the default)', INTAKE_SLICE_BYTES],
-      ['four height tiles', 4 * height],
-      ['sixteen height tiles', 16 * height],
-      ['sixty-four height tiles', 64 * height],
-      ['everything that waits (as before the intake, one turn later)', Infinity],
+    const arms: [string, number | null][] = [
+      ['no turn given (no intake: every answer where it arrives)', null],
+      ['two height tiles a turn (the page)', INTAKE_SLICE_BYTES],
+      ['four height tiles a turn', 4 * height],
+      ['sixteen height tiles a turn', 16 * height],
+      ['sixty-four height tiles a turn', 64 * height],
     ];
     const ms = arms.map((): number[] => []);
     for (let run = 0; run < 5; run++) {
       for (let a = 0; a < arms.length; a++) {
         const t0 = performance.now();
-        const tp = await createTerrainProvider(defs, createFsTileSource(path.join(repo, 'data', 'tiles')), { intakeSliceBytes: arms[a]![1] });
+        const tp = await createTerrainProvider(defs, createFsTileSource(path.join(repo, 'data', 'tiles')), intakeOf(arms[a]![1]));
         ms[a]!.push(performance.now() - t0);
         if (run === 0) console.log(`  ${arms[a]![0]}: ${JSON.stringify(tp.diagnostics().intake)}`);
       }
     }
-    for (let a = 0; a < arms.length; a++) console.log(`creation, a slice of ${arms[a]![0]}: median ${fmt([...ms[a]!].sort((x, y) => x - y)[2]!)} ms (${ms[a]!.map(fmt).join(', ')})`);
+    for (let a = 0; a < arms.length; a++) console.log(`creation, ${arms[a]![0]}: median ${fmt([...ms[a]!].sort((x, y) => x - y)[2]!)} ms (${ms[a]!.map(fmt).join(', ')})`);
     return;
   }
 
@@ -213,7 +222,7 @@ async function main(): Promise<void> {
     },
     file: (set, rel) => fsSource.file(set, rel),
   };
-  const tp = await createTerrainProvider(defs, memory, { preload: [], intakeSliceBytes: sliceBytes });
+  const tp = await createTerrainProvider(defs, memory, { preload: [], ...intakeOf(sliceBytes) });
   for (const id of bodyIds) await fsSource.manifest(defs.bodies[id]!.terrain!.tileset);
   for (const id of bodyIds) {
     // a turn of rest, so that the load starts in a task of its own
@@ -272,8 +281,8 @@ async function main(): Promise<void> {
     }
     console.log(`  what a frame sees (a chain of immediates beside the load): ${frames} turns, at most ${mostTiles} tiles made resident between two, the longest wait ${fmt(longestWait)} ms`);
     console.log(`  the seams: ${fmt(seamMs)} ms for ${placed} height tiles (${fmt(seamMs / Math.max(1, placed))} a tile)`);
-    const intake = (tp.diagnostics() as unknown as { intake?: unknown }).intake;
-    if (intake !== undefined) console.log(`  the store's intake: ${JSON.stringify(intake)}`);
+    const intake = tp.diagnostics().intake;
+    console.log(intake === null ? '  no turn was given: no intake, every answer taken up where it arrived' : `  the store's intake (a turn of this tool's, a slice of ${intake.sliceBytes} B): ${JSON.stringify(intake)}`);
     // What a loaded body does at its FIRST USE, outside the load (one synchronous call each, timed whole): the
     // field by place decoded at the first bound by place, the collision memo allocated by the first disc.
     const dir = { x: 0.48, y: -0.6, z: Math.sqrt(1 - 0.48 * 0.48 - 0.36) };
