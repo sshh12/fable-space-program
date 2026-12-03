@@ -110,13 +110,13 @@ headless gate is flown again after it.
 
 | Gate line | Command | (a) LocalSession behind the switch, World present | (b) after the flip | (c) World deleted |
 |---|---|---|---|---|
-| The mission: the trajectory guard, the gates of ARCHITECTURE 31.1, the three perturbed starts, the golden | `MISSION=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run --config tests/unit/session/onLocalSession.config.ts` (after the flip: `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`) | 38 of 39; STATE HASH `d534fd6218d2189d`, 596,915 steps (out/mission/nominal.json), 225.9 s. The one red is the two tile-identity lines of tests/mission/golden.json (the tiles were re-baked; re-recording them is the user's to allow: not run, not edited) | 38 of 39, the same one red; STATE HASH `d534fd6218d2189d`, 596,915 steps, TWICE (on 992b1e69+flip and on c6b2fc25: the hash reproduces); nominal flight 72.4 s of wall (World-era: about 75 s) | not begun |
-| solar-system-sim's transfer flights (Mercury x2, Dione x2, Mars x4, Venus x2, Callisto x3, Phobos x2) | `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run [--config ...onLocalSession.config.ts] tests/unit/solar-system/transferFlight.test.ts` | 15 of 15 (964 s of wall beside another builder's fuzzer) | 15 of 15 (in the run of the next three lines) | not begun |
-| fleet-data's flights (the seven ascents, the Kestrel entry and splashdown, the Egret landing and return, the Albatross departure at 4x) | `... npx vitest run [--config ...] tests/unit/fleet`; World against LocalSession flight by flight: `tests/unit/session/gate.test.ts` | green on LocalSession (tests/unit/fleet whole); `gate.test.ts` at its last run (992b1e69): 10 of 10 fly equal on both hosts | green (tests/unit/fleet whole) | not begun |
-| The fake session's conformance against the real session | `... npx vitest run [--config ...] tests/unit/fakes/fakeSession.test.ts` | 72 of 72 | 72 of 72 | not begun |
-| tests/unit/sim-world (27 files), tests/unit/flight-ui | `... npx vitest run [--config ...] tests/unit/sim-world tests/unit/flight-ui` | 5 red, the five the reviewer counted: `debris.test.ts` "keeps at most 24 uncontrollable vessels" (26: World's own `MAX_DEBRIS`), `heldShip.test.ts` 2 (World's held ship), `lazySlots.test.ts` 2 (they name World's slot `body:local`; LocalSession's is `body:<island id>`, here `body:i2`). The run in one command with the three lines above: 46 files, 405 tests, 400 passed | ALL GREEN after 74525ac1 (section 4.1 says what was retired and what was re-pointed). One command on c6b2fc25: `SOLAR_SYSTEM_FLIGHTS=1 ... npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-world tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts`: 82 files, 750 tests, 750 passed, 854 s | not begun |
-| The reference images that run on the session: `sweep-hud-leo`, `sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-separation-debris`, `sweep-rails-warp` (exact), `sweep-lunar-orbit` (tolerance), and the app's `sweep-app-pad`, `sweep-app-cockpit` (exact) | `BASELINE_ONLY=<the eight> node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench/ultra-gate.spec.ts tests/browser/integration/chase-framing.spec.ts --project=functional` | a page has no test switch | FLOWN (section 2b): 5 of 8 at 0 pixels (`sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-rails-warp`, `sweep-app-cockpit`, `sweep-lunar-orbit`); `sweep-hud-leo`, `sweep-separation-debris`, `sweep-app-pad` differ in the daylit sea (the ocean's round: not the switch); chase framing 5 of 5 | not begun |
-| labs/integration and tests/browser/integration (functional), the integrated budget within 3 % on the frame's median, capability-settings' four bench shots through the scripted pilot | `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test "integration.[a-z-]+\.spec\.ts" "integration.budget\.perf\.spec\.ts" "bench.calibration\.perf\.spec\.ts" --project=functional --project=perf` (132 tests with the line above) | a page has no test switch | FLOWN (section 2b; pages of commit 151dbfbb, 131 tests, 1.4 h): 67 passed, 5 failed, 59 skipped. Bench spec 4 of 4; budget (`BUDGET_COMPARE=1`) 10 of 10; integration functional 53 passed, 5 FAILED on pages that make no session, 59 skipped (`curve-ab` without its switch) | not begun |
+| The mission: the trajectory guard, the gates of ARCHITECTURE 31.1, the three perturbed starts, the golden | `MISSION=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run --config tests/unit/session/onLocalSession.config.ts` (after the flip: `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`) | 38 of 39; STATE HASH `d534fd6218d2189d`, 596,915 steps (out/mission/nominal.json), 225.9 s. The one red is the two tile-identity lines of tests/mission/golden.json (the tiles were re-baked; re-recording them is the user's to allow: not run, not edited) | 38 of 39, the same one red; STATE HASH `d534fd6218d2189d`, 596,915 steps, TWICE (on 992b1e69+flip and on c6b2fc25: the hash reproduces); nominal flight 72.4 s of wall (World-era: about 75 s) | section 2c |
+| solar-system-sim's transfer flights (Mercury x2, Dione x2, Mars x4, Venus x2, Callisto x3, Phobos x2) | `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run [--config ...onLocalSession.config.ts] tests/unit/solar-system/transferFlight.test.ts` | 15 of 15 (964 s of wall beside another builder's fuzzer) | 15 of 15 (in the run of the next three lines) | section 2c |
+| fleet-data's flights (the seven ascents, the Kestrel entry and splashdown, the Egret landing and return, the Albatross departure at 4x) | `... npx vitest run [--config ...] tests/unit/fleet`; World against LocalSession flight by flight: `tests/unit/session/gate.test.ts` | green on LocalSession (tests/unit/fleet whole); `gate.test.ts` at its last run (992b1e69): 10 of 10 fly equal on both hosts | green (tests/unit/fleet whole) | section 2c |
+| The fake session's conformance against the real session | `... npx vitest run [--config ...] tests/unit/fakes/fakeSession.test.ts` | 72 of 72 | 72 of 72 | section 2c |
+| tests/unit/sim-world (27 files), tests/unit/flight-ui | `... npx vitest run [--config ...] tests/unit/sim-world tests/unit/flight-ui` | 5 red, the five the reviewer counted: `debris.test.ts` "keeps at most 24 uncontrollable vessels" (26: World's own `MAX_DEBRIS`), `heldShip.test.ts` 2 (World's held ship), `lazySlots.test.ts` 2 (they name World's slot `body:local`; LocalSession's is `body:<island id>`, here `body:i2`). The run in one command with the three lines above: 46 files, 405 tests, 400 passed | ALL GREEN after 74525ac1 (section 4.1 says what was retired and what was re-pointed). One command on c6b2fc25: `SOLAR_SYSTEM_FLIGHTS=1 ... npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-world tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts`: 82 files, 750 tests, 750 passed, 854 s | section 2c |
+| The reference images that run on the session: `sweep-hud-leo`, `sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-separation-debris`, `sweep-rails-warp` (exact), `sweep-lunar-orbit` (tolerance), and the app's `sweep-app-pad`, `sweep-app-cockpit` (exact) | `BASELINE_ONLY=<the eight> node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench/ultra-gate.spec.ts tests/browser/integration/chase-framing.spec.ts --project=functional` | a page has no test switch | FLOWN (section 2b): 5 of 8 at 0 pixels (`sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-rails-warp`, `sweep-app-cockpit`, `sweep-lunar-orbit`); `sweep-hud-leo`, `sweep-separation-debris`, `sweep-app-pad` differ in the daylit sea (the ocean's round: not the switch); chase framing 5 of 5 | section 2c |
+| labs/integration and tests/browser/integration (functional), the integrated budget within 3 % on the frame's median, capability-settings' four bench shots through the scripted pilot | `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test "integration.[a-z-]+\.spec\.ts" "integration.budget\.perf\.spec\.ts" "bench.calibration\.perf\.spec\.ts" --project=functional --project=perf` (132 tests with the line above) | a page has no test switch | FLOWN (section 2b; pages of commit 151dbfbb, 131 tests, 1.4 h): 67 passed, 5 failed, 59 skipped. Bench spec 4 of 4; budget (`BUDGET_COMPARE=1`) 10 of 10; integration functional 53 passed, 5 FAILED on pages that make no session, 59 skipped (`curve-ab` without its switch) | section 2c |
 | Step cost per regime within 10 % of World (acceptance, not a gate line) | section 3 | NOT MET in three regimes of six after universe-directory's deab8ef6 (quiet machine): 1.05 to 1.09, 1.125, 1.15, 1.07 to 1.10, 1.01 to 1.04, 1.13 (section 3.4). ACCEPTED AS A STATED DEVIATION, THE LEAD'S DECISION OF 2026-12-02: the three misses are at most five points, under one microsecond a step each (`UniverseHost.after` 0.4 to 0.6, the observer up to 0.27, the session's `held` about 0.1), and the app's frame moved +0.4 %, +2.4 %, +1.8 % at the median; "a host that can run many islands and clocks costs that; it does not go back to the universe's builders" | the same session | - |
 
 ### 2b. The browser lines as flown (builder 2, 2026-12-02 22:49 to 2026-12-03 00:45 UTC)
@@ -179,6 +179,17 @@ as it stands and are NOT MENDED HERE (each is another package's picture or data)
 | `origin.spec.ts:145` lunar-surface-cockpit, the same picture from two origins | 99.9th percentile 2 levels, allowed 1 |
 | `terrain.spec.ts:126` (d) no line along the regional coverage boundary | 30 views with a line |
 | `terrain.spec.ts:185` (e) image decode of a coastal albedo tile | correlation 0.653, wanted above 0.7 |
+
+### 2c. THE GATE AFTER THE DELETION (builder 2, 2026-12-03; commits ee8aca7c and ac176b06)
+
+| Line | Command | Result |
+|---|---|---|
+| The mission, twice | `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission` | 38 of 39 both times (the one red: the golden's two tile-identity lines; not re-recorded), STATE HASH `d534fd6218d2189d`, 596,915 steps, TWICE (127.3 s, 127.0 s): the hash reproduces after the deletion |
+| The transfer flights, the fleet's flights, the fake session's conformance, the session's and the island's suites, the pilot, the boundaries | `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts` | 82 files, 750 tests, 750 passed, 471.7 s (the same count as before the deletion and before the moves) |
+| The boundary test | in the command above | 93 of 93 |
+| Typecheck | `npm run typecheck:paths -- src/sim src/session src/universe tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/net/fixtures tests/mission tests/universe tools/sim deploy/bench tools/audio` | green |
+| `git grep -n "sim/world\|createWorld\|createSim\|SimWorld\|CreateSimOptions"` over `*.ts`, `*.mjs` | | NO IMPORT. What it finds: comments of other owners (src/core/contracts/session.ts and simInternal.ts, src/render/ocean/vessels.ts, src/sim/vessel/index.ts), this package's own sentences that say where a module stood, tools/dev/boundaries.test.ts's made-up paths, tests/unit/fakes/deprecated.test.ts and tools/sim/referenceFlight.ts (history), and the two assertions of snapshotV2.test.ts that the sim package has neither maker. The `Sim` alias was gone before this package |
+| The browser lines after the deletion | section 0's newest line says what was flown | |
 
 ## 7. WHAT WAS LEFT AT BUILDER 1'S STOP (kept as written; item 1 is done: section 2b; what is left NOW is section 8)
 
@@ -392,11 +403,15 @@ stays is their result, and `tools/sim` can time the session alone if a later pac
 
 ### 4.2 THE DELETION (step (c)): the plan, file by file
 
-THE DELETION WAITS FOR THE LEAD'S WORD (section 0). A move changes no statement. DONE AHEAD OF IT (builder 2,
-76912191): `start.ts` and `scenarioStart.ts` are in src/sim/island (the old host imports them from there). THE
-OTHER EIGHT MODULES CANNOT MOVE WHILE THE OLD HOST STANDS: src/sim/world/sim.ts imports every one of them, and
-src/sim may not import src/session or src/universe (tools/dev/boundaries.test.ts): they move in the commit that
-deletes it.
+DONE (builder 2, on the lead's word of 2026-12-03): 76912191 (`start.ts`, `scenarioStart.ts` to src/sim/island,
+ahead of the deletion) and ee8aca7c (THE DELETION: the old host removed, the other eight modules moved, in one
+commit: src/sim may not import src/session or src/universe, so they could not move while `sim.ts` imported
+them). A move changes no statement: every module went by `git mv`, its `'../x'` imports became `'@/sim/x'`.
+AS BUILT, where it differs from the table below: `WorldStats` is `SessionStats` (src/session/api.ts); the
+record of fates is the class `DebrisLog` with `DebrisLogHost` (src/session/debrisLog.ts); `record.ts` is
+src/universe/flightRecord.ts. The dead paths went with `sim.ts`, `mission.ts` and the cut halves of
+`commands.ts` and `debris.ts`: the single active vessel, the controls latch, `warpIndex` as the host's own
+field, the bubble, `MAX_DEBRIS`, `failMission`, the entry loop, the proximity rule, `makeDebug` of the old host.
 
 | From src/sim/world | To | Notes |
 |---|---|---|
@@ -433,9 +448,9 @@ AS THE CODE MOVED, every file by `git mv`, the one changed line of each being it
   `viewReference.json` and `viewReference.starts/`.
 - TO tests/unit/sim-island (2 files that build an island and the view and no session): `snapshotCost`,
   `eventBodies`.
-- NOT MOVED: `tests/unit/sim-world/helpers.ts`, the one file left there. Five files of four other packages
-  import it (tests/unit/fakes/fakeSession.test.ts, fleet/flights.ts, flight-ui/bindings.test.ts and
-  resources.test.ts, net/fixtures/record.ts): request session-switch-3.
+- THE SHARED FIXTURES, `tests/unit/sim-world/helpers.ts`, are `tests/unit/session/fixtures.ts` since ac176b06
+  (request session-switch-3, granted: the five import lines of four other packages changed with it, and 39
+  of this package's own). tests/unit/sim-world IS GONE.
 - NO TEST WAS RETIRED BY THE MOVE. What was retired with the old host is the table of 4.1 (at the flip). When
   the old host is deleted, nothing further is retired: every moved file runs on the session over the universe
   (`tests/unit/session/viewReference.*` still pins the view to the wave-3 World's 200 recorded states;
@@ -452,8 +467,8 @@ AS THE CODE MOVED, every file by `git mv`, the one changed line of each being it
   session. ANSWERED IN PART by universe-directory's deab8ef6: 1.38 to 1.55 became 1.05 to 1.16 (section 3.4);
   three regimes of six are still over 10 %.
 
-- `docs/requests/session-switch-3.md` (to the lead, OPEN): five import lines of four other packages stand
-  between `tests/unit/sim-world/helpers.ts` and its move to tests/unit/session.
+- `docs/requests/session-switch-3.md` (to the lead): GRANTED AND CARRIED OUT (ac176b06): the shared fixtures
+  are `tests/unit/session/fixtures.ts`; five import lines of four other packages changed with the move.
 
 ### 5a. The three files of request session-switch-1 (builder 2)
 
@@ -467,12 +482,16 @@ AS THE CODE MOVED, every file by `git mv`, the one changed line of each being it
 
 ADDED BY BUILDER 2 (the lines under these stand):
 
-- THE OLD HOST IS STILL IN THE TREE (src/sim/world, `createWorld` of src/sim) AND NOTHING USES IT: no session,
-  no tool, no page. Do not build on it. It goes on the lead's word (section 8).
+- THE OLD HOST IS GONE (ee8aca7c): there is no src/sim/world, no `createWorld`, and src/sim exports
+  `seededCraftIds` and `CraftIdSource` only. `SessionDiagnostics.stats()` returns `SessionStats` (it was
+  `WorldStats`; the fields are the same).
 - WHERE THINGS ARE NOW: `placeStart`, `settleLanded`, `scenarioOf`, `awaitStartTerrain`, `settleRequests`,
-  `warmStartSurface` in `@/sim/island/start` (they were `@/sim/world/start`); the tests that were
-  tests/unit/sim-world are tests/unit/session (26) and tests/unit/sim-island (2); the shared fixtures are still
-  `tests/unit/sim-world/helpers.ts` (request session-switch-3). The gate's one unit command is now
+  `warmStartSurface` in `@/sim/island/start`; the pacer, the warp ladder, the commands, the state hash
+  (`StateHasher`, `sessionStateHash`), the record of fates and `PILOT_ACCOUNT` in src/session (pacing.ts,
+  warpLadder.ts, commands.ts, stateHash.ts, debrisLog.ts, api.ts); `MilestoneEvaluator` and `FlightRecord` in
+  src/universe (milestones.ts, flightRecord.ts); the tests that were tests/unit/sim-world are
+  tests/unit/session (26) and tests/unit/sim-island (2); the shared fixtures are
+  `tests/unit/session/fixtures.ts`. The gate's one unit command is now
   `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run
   tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island
   tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts` (82

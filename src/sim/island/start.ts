@@ -130,7 +130,7 @@ export function settleLanded(frames: BodyFrames, sc: ScenarioDef, placed: { vess
 /** The scenario of a session and the pad it stands on (absent = the site's first pad); an unknown vehicle, site or pad is refused here by name. */
 export function scenarioOf(defs: DefLibrary, scenarioId: string): { scenario: ScenarioDef; startPad: string } {
   const scenario = defs.scenarios[scenarioId];
-  if (!scenario) throw new Error(`createSim: unknown scenario "${scenarioId}"`);
+  if (!scenario) throw new Error(`createSession: unknown scenario "${scenarioId}"`);
   if (!defs.vehicles[scenario.vehicle]) throw new Error(`scenarios/${scenarioId}.json: unknown vehicle "${scenario.vehicle}"`);
   const startSite = defs.sites[scenario.site];
   if (!startSite) throw new Error(`scenarios/${scenarioId}.json: unknown site "${scenario.site}"`);
