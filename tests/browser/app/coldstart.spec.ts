@@ -194,11 +194,14 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     const all = readerAt(t).bytes;
     return {
       ...Object.fromEntries(Object.entries(byKind(t)).map(([k, v]) => [k, Number(mb(v))])),
-      'reader: the heights': Number(mb(a.heights)),
       'reader: the sky': Number(mb(a.sky)),
       'reader: the cloud map and the global maps': Number(mb(a.globals)),
-      'reader: tiles (the rest)': Number(mb(Math.max(0, all - a.heights - a.sky - a.globals))),
+      // (The terrain feature's tiles and the height authority's are the same height tiles where both want them:
+      // the reader fetches each once and answers the second asker from its memory. Run c9: 62 MB were answered
+      // to the authority in the half second after the key was offered, with no byte on the wire.)
+      'reader: tiles (the terrain feature and the height authority)': Number(mb(Math.max(0, all - a.sky - a.globals))),
       'reader: all (on the wire)': Number(mb(all)),
+      'answered to the height authority so far (the reader\'s memory and the boot pack included)': Number(mb(a.heights)),
     };
   };
   const report = {

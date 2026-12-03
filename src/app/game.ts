@@ -518,22 +518,23 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     return { detail: 'sound assets decoded', done: p.assetsLoaded, total: p.assetsTotal };
   });
   // The direct path asks for the sound at once and waits for it before its first frame (the reveal is the start
-  // of a flight). On the menu path the title's picture needs none of it: it is asked for WHEN THE FEATURES HAVE
-  // STARTED (its 11 MB do not cross the link beside what the first frame waits for), the first frames are drawn
-  // while it decodes, and Play opens when it is in (`viewPending` names it until then).
+  // of a flight). On the menu path the title's picture needs none of it: it is asked for WHEN THE SCENE IS DRAWN
+  // (below, where the shell leaves its boot state: its 11 MB do not cross the link beside what the first frame
+  // waits for - run c9 had them there, asked for when the features had started), the first frames are drawn
+  // while it arrives and decodes, and Play opens when it is in (`viewPending` names it until then).
   const startAudio = (): Promise<void> => {
     loading.begin('audio');
     return audio.init(defs, '/assets/audio').then(() => loading.finish('audio'));
   };
-  const audioInit = deps.menu ? featureInit.then(startAudio) : startAudio();
-  if (deps.menu) {
-    audioInit.catch((e: unknown) => {
+  const audioInit = deps.menu ? null : startAudio();
+  const startMenuAudio = (): void => {
+    startAudio().catch((e: unknown) => {
       // The game is silent then, and says so in the errors; the title does not wait for a sound that will not come.
       reportError(`audio: ${e instanceof Error ? e.message : String(e)}`);
       loading.finish('audio', { detail: 'no sound' });
     });
-  }
-  await Promise.all(deps.menu ? [featureInit, simReady] : [featureInit, audioInit, simReady]);
+  };
+  await Promise.all(audioInit ? [featureInit, audioInit, simReady] : [featureInit, simReady]);
   // Everything the core and the features started ahead (`shaders.warm`: created on the browser's worker threads,
   // several at a time) exists before the first frame, which then compiles none of it: the wait for the
   // pipelines is here, counted on the loading screen's row, not in frames that stand still (NOTICE-core-5,
@@ -609,6 +610,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     shellTicking = false;
     menu.shell.booted();
     menu.shell.gatePassed();
+    startMenuAudio();
   }
 
   // The status line shows PAUSED for as long as it lasts (a toast would fade while the game stays paused).
