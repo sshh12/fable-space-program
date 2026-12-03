@@ -2232,6 +2232,11 @@ recorded group is in the manifest's commit named on the next line):**
   EXACT on three loads, each the gate's capture and c7d90fa4's kept picture to the bit. GROUP 3 IS STARTING:
   `ascent-10km`, `ascent-40km`, `leo-day`, `leo-terminator`, `leo-nadir-day`, `reentry-peak-heating`,
   `translunar-earth`, `lunar-terminator-5000km`, three loads each (about 11 minutes).
+- 18:13: GROUP 3 IS RECORDED AND COMMITTED WITH THIS LINE (pages of e9445157; 8.4 minutes): the eight, each
+  EXACT on three loads, each the gate's capture and c7d90fa4's kept picture to the bit. THE 17 SEA VIEWS
+  WITHOUT A HUD ARE DONE. GROUP 4 IS STARTING, the three sea views with the HUD (the sea's and Chrome 158's
+  note): `sweep-app-pad` with five loads, then `sweep-hud-leo` and `sweep-separation-debris` with three
+  (about 7 minutes).
 
 - The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
   five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands

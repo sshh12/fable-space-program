@@ -296,7 +296,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-10km.png",
-   "sha256": "945088e49c2ece49237132dc0ee1c2b1eb93cc36fa836210b6fc299694464498",
+   "sha256": "c0f530aa007fcb4b4727b98bc329b68278c9848f21053d60420c69134dc78b52",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -309,9 +309,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:20:52.345Z",
-    "commit": "5e025c29",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:05:42.704Z",
+    "commit": "e9445157",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -342,11 +342,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
-     114,
-     156,
-     129
+     95,
+     164,
+     95
     ]
    },
    "exact": true
@@ -396,7 +396,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-40km.png",
-   "sha256": "f9be7358aa29673ae9b8c3f3efa8cbd279565dc2e219ba5876b11497ca4029dc",
+   "sha256": "f3a99a3002543734f0fce56241ffc2c1466b8e90c1fb6b2645d6ae9f21cf8632",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -409,9 +409,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:22:26.013Z",
-    "commit": "dc89393a",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:06:44.861Z",
+    "commit": "e9445157",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -442,11 +442,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
-     57,
-     64,
-     73
+     71,
+     73,
+     61
     ]
    },
    "exact": true
@@ -460,7 +460,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-day.png",
-   "sha256": "8de531138b3a372e445b1aff828fd7622e4f94a81419632f8554b4457700ca8b",
+   "sha256": "e3a467d41b6709c8570b446c95455de9432ec087d29e080801fc736aa35c6e9b",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -473,9 +473,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:23:44.093Z",
-    "commit": "3db69072",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:07:44.508Z",
+    "commit": "e9445157",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -506,7 +506,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -539,7 +539,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-terminator.png",
-   "sha256": "df23c457db320a13d55d60fc6802cbe73eea462fc9687929bfbdd50b44208599",
+   "sha256": "772a2b39d63b4ece5a57e5e670077016c85824b0c33f2b98ff83b3639f7c6044",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -552,9 +552,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:24:54.517Z",
-    "commit": "3db69072",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:08:44.003Z",
+    "commit": "e9445157",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -585,7 +585,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -682,7 +682,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-nadir-day.png",
-   "sha256": "089d9b32ca3668474d3648a68dd7c3c15d2035a12d46b4589e9547bcaee9ad6d",
+   "sha256": "9a5bedbf32935b13c4d85f22b6e9fa170acb0992f5690a8f74f50d6eaa7c197f",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -695,9 +695,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T13:56:42.549Z",
-    "commit": "3fb79dd1",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:09:45.303Z",
+    "commit": "e9445157",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -728,7 +728,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -823,7 +823,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "translunar-earth.png",
-   "sha256": "d71d977318bc9504f4c16cb50137c054138ae5bd13c78936f9a0491a3354e744",
+   "sha256": "63492f5990d69589e88e35e692b8599e124cedf0a01e4efcd06acde1a74a5eae",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -836,9 +836,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T13:57:45.903Z",
-    "commit": "02cfb013",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:10:41.920Z",
+    "commit": "e9445157",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -869,7 +869,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1054,7 +1054,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-terminator-5000km.png",
-   "sha256": "13fd6121b0176fd39390d7e4cc8c836b6547ae8f55c6bd2b89f01af03121bfbe",
+   "sha256": "5c8f89848fc389cc6599cd364887a72ffe50ecd12445b692c104f05c7b87f89f",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1067,9 +1067,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T13:59:59.741Z",
-    "commit": "af85251f",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:11:39.810Z",
+    "commit": "e9445157",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -1100,7 +1100,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1396,7 +1396,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "reentry-peak-heating.png",
-   "sha256": "e115f4aef962c2deb664a21bf642ca6d0fe60ade749e571171fb2a06d932ca35",
+   "sha256": "a930c3809c1284ecb4e45610b5c8ba3efc032bb52486a8178ec21f5e6ded5c09",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1409,9 +1409,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:37:15.666Z",
-    "commit": "b46a4f19",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:12:39.749Z",
+    "commit": "e9445157",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -1442,7 +1442,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
