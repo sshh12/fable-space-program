@@ -53,6 +53,7 @@ import { createHud, createMfdPainter, createNavballRenderer, HUD_OBSTACLE_SELECT
 import { runToRest } from './cameraRest';
 import { timedFeature } from './featureTiming';
 import { createGameFeatures, type GameFeatures } from './features';
+import { startAppGraphics, type AppGraphics } from './graphics';
 import type { LoadingReport, LoadingScreen, StepProgress } from './loading';
 import { createMenuHost, type MenuHost } from './menu';
 import { mixAbout } from './poseMath';
@@ -154,6 +155,8 @@ export interface Game {
   readonly timings: FrameTimings;
   /** The menu's host on the menu path (the shell, its camera, the transit); null on the direct path. */
   readonly menu: MenuHost | null;
+  /** The graphics profile of this adapter and the Settings screen's model (menu path, graphics.ts); null on the direct path and on a page that pins the renderer. */
+  readonly graphics: AppGraphics | null;
   /** Latest presented snapshot and camera. */
   snapshot(): SimSnapshot;
   camera(): CameraState;
@@ -232,6 +235,8 @@ export async function createGame(deps: GameDeps): Promise<Game> {
   let menu = null as MenuHost | null;
   let shellTicking = false;
   makeMenu();
+  /** The graphics profile and the Settings screen's model (menu path; graphics.ts). */
+  let graphics: AppGraphics | null = null;
 
   // --------------------------------------------------------------------------------------------- renderer
   loading.begin('pipelines', { detail: 'render core' });
@@ -401,6 +406,17 @@ export async function createGame(deps: GameDeps): Promise<Game> {
   // several at a time) exists before the first frame, which then compiles none of it: the wait for the
   // pipelines is here, counted on the loading screen's row, not in frames that stand still (NOTICE-core-5,
   // request app-integration-11 part 1). A pipeline that fails to build rejects here and the boot fails with it.
+  // The graphics profile of this adapter (graphics.ts; menu path only): applied before the pipelines are warmed
+  // and before the title, with every feature's settings declared. A page that pins the renderer for a
+  // measurement (`&governor=off`, `&scale=`) takes none.
+  if (deps.menu && !settings.governorOff && settings.renderScale === null) {
+    try {
+      graphics = await startAppGraphics({ gpu, canvas, renderer, reportError });
+      deps.menu.settings.graphics = graphics.host;
+    } catch (e) {
+      reportError(`graphics: the profile could not be started: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   pipelinesPhase = 'pipelines created ahead of the first frame · shader modules compiled';
   loading.refresh();
   const warmStart = performance.now();
@@ -700,6 +716,7 @@ export async function createGame(deps: GameDeps): Promise<Game> {
     timings.mark('render');
     // The shell's own frame (its screens read the stores; ARCHITECTURE 17.2), inside the CPU line.
     if (menu) menu.update(realDt, flightMenuPressed && !held);
+    graphics?.frame(realDt);
     timings.mark('shell');
     timings.end(frames, frameNote);
     ctx.perf.cpuEnd('frame');
@@ -779,6 +796,9 @@ export async function createGame(deps: GameDeps): Promise<Game> {
     get menu() {
       return menu;
     },
+    get graphics() {
+      return graphics;
+    },
     snapshot: () => snapshot,
     camera: () => view.camera,
     get paused() {
@@ -832,6 +852,7 @@ export async function createGame(deps: GameDeps): Promise<Game> {
       window.removeEventListener('keydown', resumeAudio, true);
       window.removeEventListener('pointerdown', resumeAudio, true);
       menu?.dispose();
+      graphics?.dispose();
       input.dispose();
       hud.dispose();
       audio.dispose();

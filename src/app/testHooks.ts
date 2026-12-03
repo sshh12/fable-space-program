@@ -7,7 +7,9 @@ import type { TestApi } from '@/core/contracts/testApi';
 import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import type { TestApiController } from '@/core/testing/testApi';
-import { coreOf, type ExposureInfo } from '@/render/core';
+import { coreOf, type ExposureInfo, type GovernorReport } from '@/render/core';
+import type { ResolutionProfile } from '@/render/core/quality';
+import type { AppGraphics } from './graphics';
 import { diagnosticsOf } from '@/session';
 import type { FlightEnd } from '@/shell';
 import { bodyAngularRadius, discInFrame, projectToFrame } from './framing';
@@ -161,6 +163,8 @@ declare global {
     __app?: AppDebug;
     /** The menu path's handle: the shell's state with the host's (menu.ts `hooks`), a menu or transit action run as its key would, the host ending the flight. */
     __menu?: { hooks(): Record<string, unknown>; action(action: string): boolean; endFlight(end: FlightEnd): void };
+    /** The graphics profile: whether the page started one (menu path), what the start found, the profile and the governor state the renderer has in force. */
+    __graphics?: () => { started: boolean; state: ReturnType<AppGraphics['state']> | null; applied: ResolutionProfile | null; governor: GovernorReport };
   }
 }
 
@@ -394,6 +398,12 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
         cpu: { ...t.cpu, selectMs: t.selectMs, prefetchMs: t.prefetchMs },
       };
     },
+  };
+  // The graphics profile (menu path): what the start found, and THE PROFILE THE RENDERER HAS IN FORCE, read back from the render core.
+  window.__graphics = () => {
+    const g = game.graphics;
+    const core = coreOf(game.renderer.context);
+    return { started: g !== null, state: g ? g.state() : null, applied: structuredClone(core.quality.profile()), governor: { ...game.renderer.governorState() } };
   };
   // The menu path: the shell's state, what the menu's camera frames, the transit (tests/browser/app/menu.spec.ts).
   const menu = game.menu;

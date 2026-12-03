@@ -61,10 +61,10 @@ async function menuQuery(request: APIRequestContext): Promise<{ query: string; e
   const ids = index.files.filter((f) => f.startsWith('scenarios/')).map((f) => f.replace(/^scenarios\//, '').replace(/\.json$/, ''));
   for (const id of ids.sort()) {
     const s = (await (await request.get(appUrl(`/defs/scenarios/${id}.json`))).json()) as { start: { kind: string } };
-    if (s.start.kind === 'none') return { query: 'governor=off&mute=1', empty: true };
+    if (s.start.kind === 'none') return { query: 'mute=1', empty: true };
   }
   console.log('the definitions have no scenario whose start enters no craft: the menu is opened on lunar-direct (its craft stands on the home pad)');
-  return { query: 'governor=off&mute=1&menuscenario=lunar-direct', empty: false };
+  return { query: 'mute=1&menuscenario=lunar-direct', empty: false };
 }
 
 test('the menu path: the boot reports its steps, the title stands over the live planet, a key opens the hub, every tab has its screen', async ({ page, pageLog, request }) => {
@@ -89,6 +89,15 @@ test('the menu path: the boot reports its steps, the title stands over the live 
   await expect(page.locator('[data-testid="begin"]')).toBeVisible();
   expect(await page.evaluate(() => window.__test!.sessionKind)).toBe('local');
   expect((await page.evaluate(() => window.__test!.stores!()))?.link.state).toBe('local');
+  // The graphics profile of this adapter was started before the title and is the one the renderer has in force
+  // (a clean profile: nothing stored, so the starting preset of the adapter's class, and a calibration is due).
+  const g = await page.evaluate(() => window.__graphics!());
+  console.log(`graphics at the title: ${JSON.stringify({ state: g.state, pixelCap: g.applied?.pixelCap, governor: g.governor })}`);
+  expect(g.started, 'the page started a graphics profile').toBe(true);
+  expect(g.applied, 'a profile is in force in the renderer').not.toBeNull();
+  expect(g.state!.origin).toBe('seed');
+  expect(g.state!.calibrationDue).toBe('firstRun');
+  expect(g.state!.stale).toContain('notCalibrated');
   await heroSettled(page);
   await shoot(page, 'menu-title');
 
