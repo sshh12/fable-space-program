@@ -54,6 +54,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { judgeIntervals, type IntervalVerdict } from '../../../src/app/frameIntervals';
+import { heroSettled, hooks, key, mainThreadSince, slowFrameLine, waitMain, watchMainThread } from '../app/menuDriver';
 import type { PictureStop, PictureStopHit } from '../../../src/app/pictureStops';
 import type { AppBrief } from '../../../src/app/testHooks';
 import type { FrameBreakdown } from '../../../src/app/timing';
@@ -62,10 +63,25 @@ import { assertDiscreteGpu, assertRealImage, expect, expectNoErrors, expectNomin
 
 const repoRoot = process.cwd();
 const SCENARIO = 'lunar-direct';
-const SHOTS = 'mission';
+/**
+ * HOW THE FLIGHT IS STARTED. `url` (the default): the direct path, `/?scenario=lunar-direct&pilot=1`. `menu`
+ * (MISSION_VIA=menu): THROUGH THE MENU BY KEYBOARD on the page's local universe - the title, the hub, "Choose a
+ * craft", "Choose a pad", the briefing, the launch key, the transit, the hand-over on the home pad - where the
+ * scripted pilot takes the craft the launch seated and flies the mission the launch carried (`/?menu=1&pilot=1`;
+ * src/app/menu.ts `missionOf`). The universe's scenario is then the one that enters no craft, and the flight is
+ * judged by its milestones and its rules, not by the scenario's instant (the craft lifts off at the pilot's
+ * launch time, which is the same plane crossing while the launch is less than ten minutes late).
+ * The pictures and the record of the menu's flight are kept apart from the URL's (out/screens/mission-menu,
+ * out/mission/browser-mission-menu.json).
+ */
+const VIA: 'url' | 'menu' = process.env.MISSION_VIA === 'menu' ? 'menu' : 'url';
+const UNIVERSE = 'local-universe';
+const SHOTS = VIA === 'menu' ? 'mission-menu' : 'mission';
 /** The milestone a part of the flight ends at (see the header), or null for the whole flight. */
 const UNTIL = process.env.MISSION_UNTIL || null;
 const PART = UNTIL ? `until-${UNTIL.toLowerCase().replace(/_/g, '-')}` : null;
+/** The views a milestone's pictures are taken in (the chase view first: the flight is watched in it; the cockpit last: its frame-time window follows it). */
+const MILESTONE_VIEWS: ('chase' | 'cockpit' | 'map')[] = ['chase', 'map', 'cockpit'];
 const WINDOW_FRAMES = 240;
 const MIN_WINDOW_FRAMES = 60;
 const FLIGHT_LIMIT_MS = 120 * 60_000;
@@ -83,7 +99,7 @@ interface StopSpec {
   milestone: string;
   /** What follows the milestone in the file name ('' = the milestone's own picture). */
   suffix: string;
-  views: ('chase' | 'cockpit')[];
+  views: ('chase' | 'cockpit' | 'map')[];
 }
 
 /**
@@ -279,7 +295,10 @@ async function setViewAndWait(page: Page, mode: string): Promise<void> {
   await page.evaluate((m) => window.__test!.setView(m), mode);
   // The view mode, not the camera kind: the cockpit rig's camera is of kind 'interior'.
   await page.waitForFunction((k) => !window.__app!.viewBlending() && window.__app!.viewMode() === k, mode, { polling: 100, timeout: 15_000 });
-  await exposureSettled(page, `the switch to the ${mode} view`);
+  // The map is its own scene of orbits and marks (its picture is judged as drawn, not by the scene's meter): it
+  // is given the frames its labels and its trajectory need; the other views wait for the exposure.
+  if (mode === 'map') await page.evaluate(() => window.__test!.waitFrames(45));
+  else await exposureSettled(page, `the switch to the ${mode} view`);
 }
 
 /**
@@ -364,14 +383,18 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
   const errorsSeen = new Set<string>();
   let flightEndMs = 0;
   let t0 = 0;
+  /** What the snapshot says of the session's scenario: the mission's own on the direct path; through the menu, the universe's, which enters no craft. */
+  const startScenario = VIA === 'menu' ? { id: UNIVERSE, startKind: 'none', stagesAlreadyFired: 0 } : { id: SCENARIO, startKind: 'pad', stagesAlreadyFired: 0 };
+  /** Through the menu: the main thread from the title's key to control on the pad, leg by leg (each ends before its picture). */
+  let menuLegs: { leg: string; frames: number; median: number; dropped: number; longFrames: number; max: number; long: { i: number; ms: number }[]; tasks: { at: number; ms: number }[]; slowest: unknown[] }[] = [];
   /** The harness clock before and after the flight (the page's own frame clock without the game's load). */
   const clock: { start: FrameClockStats | null; end: FrameClockStats | null } = { start: null, end: null };
   const dump = (record: Record<string, unknown>): string => {
     const dir = path.join(repoRoot, 'out', 'mission');
     fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, PART ? `browser-mission-${PART}.json` : 'browser-mission.json');
+    const file = path.join(dir, `browser-mission${VIA === 'menu' ? '-menu' : ''}${PART ? `-${PART}` : ''}.json`);
     const rows = windows.length > 0 ? aggregate(windows, phaseLog, flightEndMs || Date.now(), period()) : [];
-    fs.writeFileSync(file, JSON.stringify({ when: new Date().toISOString(), realMinutes: ((flightEndMs || Date.now()) - t0) / 60_000, heldAtPictureStopsMinutes: heldMs / 60_000, clock, ...record, phases: rows, atMilestone, shots, errors: [...errorsSeen], console: pageLog.messages.slice(0, 50), phaseLog, windows }, null, 2));
+    fs.writeFileSync(file, JSON.stringify({ when: new Date().toISOString(), via: VIA, menuLegs, realMinutes: ((flightEndMs || Date.now()) - t0) / 60_000, heldAtPictureStopsMinutes: heldMs / 60_000, clock, ...record, phases: rows, atMilestone, shots, errors: [...errorsSeen], console: pageLog.messages.slice(0, 50), phaseLog, windows }, null, 2));
     return file;
   };
 
@@ -380,7 +403,8 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
 
   /** Every stop of the flight by its id: one per milestone, and the extra ones. */
   const stops = new Map<string, StopSpec>();
-  for (const id of scenarioMilestones) stops.set(id, { milestone: id, suffix: '', views: COCKPIT_AT.has(id) ? ['chase', 'cockpit'] : ['chase'], stop: { id, trigger: { milestone: id } } });
+  // Every milestone in all three views (the acceptance of app-integration-1): chase, map, cockpit.
+  for (const id of scenarioMilestones) stops.set(id, { milestone: id, suffix: '', views: MILESTONE_VIEWS, stop: { id, trigger: { milestone: id } } });
   for (const st of EXTRA_STOPS) {
     expect(allMilestones, `stop ${st.stop.id} belongs to a milestone of the scenario`).toContain(st.milestone);
     // A part of the flight has the stops of the milestones it flies to.
@@ -413,7 +437,8 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
         expect.soft(info.framing.auto && Math.abs(info.framing.pitch) < 1e-9 && Math.abs(info.framing.zoom - 1) < 1e-9, `${name}: the chase rig's default framing (${JSON.stringify(info.framing)})`).toBe(true);
         expect.soft(info.bodies.filter((x) => !x.star).map((x) => x.id), `${name}: the Earth or the Moon in the frame`).not.toEqual([]);
       }
-      const space = view === 'chase' && SPACE.has(milestone);
+      // (The map is lines and marks on black wherever the flight is: the statistics of a picture of space.)
+      const space = view === 'map' || (view === 'chase' && SPACE.has(milestone));
       try {
         assertRealImage(shot.stats, name, space ? { minNonBlack: 0.02, minStd: 4, minBuckets: 20 } : { minNonBlack: 0.3, minStd: 8, minBuckets: 40 });
       } catch (e) {
@@ -446,8 +471,9 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
           await page.evaluate((n) => window.__test!.waitFrames(n), WINDOW_FRAMES);
           windows.push(await closeWindow(page, `${phase ?? '?'} (cockpit)`));
         }
-        await setViewAndWait(page, 'chase');
       }
+      // Back to the view the flight is watched in.
+      if (view !== 'chase') await setViewAndWait(page, 'chase');
     }
     await resume();
   };
@@ -471,15 +497,72 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
   };
 
   await withGpuLock(async () => {
-    // `ready` resolves when the loading screen has gone (the view at the pad final); the pilot starts with it.
-    await openPage(page, `/?scenario=${SCENARIO}&pilot=1&view=chase&scale=1&governor=off`, { timeoutMs: 240_000 });
-    await assertDiscreteGpu(page);
+    if (VIA === 'menu') {
+      // `ready` resolves when the title offers its key (the view from the menu orbit final). The renderer is
+      // pinned as on the URL's page (scale 1, the governor off), so that the per-phase lines are of the same picture.
+      await openPage(page, '/?menu=1&pilot=1&scale=1&governor=off', { timeoutMs: 300_000 });
+      await assertDiscreteGpu(page);
+      expect((await stateFacts(page)).vessels, 'the universe of the menu is empty: no craft before the launch').toEqual([]);
+      await saveScreenshot(page, SHOTS, 'menu-0-title');
+      // From the title's key to control on the pad: the display's frame intervals and every long task are kept
+      // ("the page never stalls": no frame of 33 ms or more from the title to control enabled on the pad).
+      await watchMainThread(page);
+      await key(page, 'Enter', 'hub/play');
+      await key(page, 'Enter', 'deploy/vehicle');
+      await heroSettled(page);
+      const toHangar = await mainThreadSince(page);
+      await saveScreenshot(page, SHOTS, 'menu-1-craft');
+      await watchMainThread(page);
+      await key(page, 'Enter', 'deploy/pad');
+      await heroSettled(page);
+      const toPad = await mainThreadSince(page);
+      await saveScreenshot(page, SHOTS, 'menu-2-pad');
+      await watchMainThread(page);
+      await key(page, 'Enter', 'deploy/briefing');
+      await heroSettled(page);
+      const toBriefing = await mainThreadSince(page);
+      await saveScreenshot(page, SHOTS, 'menu-3-briefing');
+      await watchMainThread(page);
+      await page.keyboard.press('Enter');
+      await waitMain(page, 'transit', 30_000);
+      await waitMain(page, 'flight', 180_000);
+      await page.waitForFunction(() => !window.__app!.viewBlending(), undefined, { timeout: 20_000 });
+      const toFlight = await mainThreadSince(page);
+      const h = await hooks(page);
+      expect(h.flown, 'the shell named the craft that is flown').not.toBeNull();
+      expect(h.lastTransit?.site, 'the launch went to the home site').toBe(h.homeSite);
+      expect(h.lastTransit?.pad, 'the launch went to the home pad').toBe(h.homePad);
+      // (A screenshot stops the page's frames for its own time: each segment above ends before its picture.)
+      menuLegs = [
+        { leg: 'title to "Choose a craft" (the turntable)', ...toHangar },
+        { leg: '"Choose a craft" to "Choose a pad"', ...toPad },
+        { leg: '"Choose a pad" to the briefing', ...toBriefing },
+        { leg: 'the launch key, the transit, the hand-over (control on the pad)', ...toFlight },
+      ].map((l) => {
+        const v = judgeIntervals(l.intervals, 1000 / 60);
+        const long = l.intervals.map((ms, i) => ({ i, ms })).filter((f) => f.ms >= 33);
+        const line = `${l.leg}: ${v.frames} frames, median ${v.median.toFixed(2)} ms, ${v.dropped} dropped (${(v.droppedShare * 100).toFixed(2)} %), ${v.longFrames} of 33 ms or more (the longest ${v.max.toFixed(1)} ms${long.length > 0 ? `: ${long.map((f) => `frame ${f.i} ${f.ms.toFixed(1)} ms`).join(', ')}` : ''}); tasks of 50 ms or more: ${l.tasks.map((x) => `${x.ms.toFixed(0)} ms at ${(x.at / 1000).toFixed(2)} s`).join(', ') || 'none'}`;
+        console.log(`menu: ${line}`);
+        for (const f of l.slowest.slice(0, 2)) console.log(`menu:   ${slowFrameLine(f)}`);
+        return { leg: l.leg, frames: v.frames, median: v.median, dropped: v.dropped, longFrames: v.longFrames, max: v.max, long, tasks: l.tasks, slowest: l.slowest.slice(0, 3) };
+      });
+      for (const l of menuLegs) expect.soft(l.longFrames, `no frame of 33 ms or more: ${l.leg} (the longest ${l.max.toFixed(1)} ms)`).toBe(0);
+    } else {
+      // `ready` resolves when the loading screen has gone (the view at the pad final); the pilot starts with it.
+      await openPage(page, `/?scenario=${SCENARIO}&pilot=1&view=chase&scale=1&governor=off`, { timeoutMs: 240_000 });
+      await assertDiscreteGpu(page);
+    }
     t0 = Date.now();
     const pageInfo = await page.evaluate(() => window.__test!.page);
-    expect(pageInfo).toEqual({ kind: 'app', name: 'main', scenarioId: SCENARIO });
+    expect(pageInfo).toEqual({ kind: 'app', name: 'main', scenarioId: VIA === 'menu' ? UNIVERSE : SCENARIO });
     const start = await stateFacts(page);
-    expect(start.scenario).toEqual({ id: SCENARIO, startKind: 'pad', stagesAlreadyFired: 0 });
+    expect(start.scenario).toEqual(startScenario);
     expect(start.cheatCounter).toBe(0);
+    if (VIA === 'menu') {
+      // The mission rides on the launch: the craft that was seated has the scenario's target and no milestone yet.
+      expect(await page.evaluate(() => window.__test!.milestones().length), 'no milestone before the lift-off').toBe(0);
+      expect(await page.evaluate(() => window.__test!.pilot?.phase() ?? null), 'the scripted pilot has the craft from the hand-over').not.toBeNull();
+    }
     // The page's frame clock before the flight's first window (the game's loop stands still while the probe page
     // is in front: the pilot is waiting on the pad).
     clock.start = await measureHarnessClock(page);
@@ -591,13 +674,40 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
 
   // ------------------------------------------------------------------------------------- the gates
   // Run to the end under the rules.
-  expect.soft(last.scenario).toEqual({ id: SCENARIO, startKind: 'pad', stagesAlreadyFired: 0 });
+  expect.soft(last.scenario).toEqual(startScenario);
   expect.soft(last.cheatCounter, 'cheatCounter').toBe(0);
   for (const [id, a] of Object.entries(atMilestone)) expect.soft(a.cheatCounter, `cheatCounter at ${id}`).toBe(0);
   expect.soft(last.mission.failed, `mission failed: ${last.mission.failureReason}`).toBe(false);
   expect.soft(last.mission.crewAlive).toBe(true);
   expect.soft(last.terrain.incompleteQueries, 'terrain.incompleteQueries').toBe(0);
   expect.soft([...errorsSeen], 'window.__test.errors during the flight').toEqual([]);
+
+  // ------------------------------------------------------------------------- the audio buses react
+  // The level of each bus at the pictures (the engine's probe, RMS; the context runs since the spec's first key):
+  // the engines are heard at the lift-off and not on the pad, the air at max Q, the plasma at the entry's peak
+  // heating, the cabin only from inside, an event at the splash, and nothing in a coast in vacuum. The floors are
+  // a fifth of what the URL flight of 2026-12-03 recorded (0.0487, 0.0169, 0.0107, 0.0031, 0.0348).
+  const bus = (milestone: string, suffix: string, view: string, name: string): number | null => {
+    const s = shots.find((x) => x.milestone === milestone && x.view === view && x.file.endsWith(`${milestone.toLowerCase().replace(/_/g, '-')}${suffix ? `-${suffix}` : ''}-${view}.png`));
+    return s?.audio ? (s.audio[name] ?? null) : null;
+  };
+  const heard: [string, number | null, 'above' | 'below', number][] = [
+    ['engines on the pad before ignition', bus('PAD', '', 'chase', 'engines'), 'below', 1e-4],
+    ['engines at the lift-off', bus('LIFTOFF', '', 'chase', 'engines'), 'above', 0.01],
+    ['aero at max Q', bus('MAX_Q', '', 'chase', 'aero'), 'above', 0.003],
+    ['cabin from outside at the lift-off', bus('LIFTOFF', '', 'chase', 'cabin'), 'below', 1e-4],
+    ['cabin from inside in Earth orbit', bus('EARTH_ORBIT', '', 'cockpit', 'cabin'), 'above', 0.0006],
+    ["master in the coast at the Moon's sphere of influence", bus('MOON_SOI_ENTER', '', 'chase', 'master'), 'below', 1e-3],
+    ["reentry at the entry's peak heating", bus('ENTRY_INTERFACE', 'peak-heating', 'chase', 'reentry'), 'above', 0.002],
+    ['events at the splash', bus('SPLASHDOWN', 'splash-plus-0.2s', 'chase', 'events'), 'above', 0.007],
+  ];
+  for (const [what, level, side, limit] of heard) {
+    // (A part of the flight has the pictures of the milestones it flies to: a bus whose moment was not flown is not judged.)
+    if (level === null) continue;
+    console.log(`audio: ${what}: RMS ${level.toFixed(4)} (${side} ${limit})`);
+    if (side === 'above') expect.soft(level, `audio bus: ${what}`).toBeGreaterThan(limit);
+    else expect.soft(level, `audio bus: ${what}`).toBeLessThan(limit);
+  }
   expect.soft(milestones.map((x) => x.id).slice(0, scenarioMilestones.length), `the ${scenarioMilestones.length} milestones in order`).toEqual(scenarioMilestones);
   for (let i = 1; i < milestones.length; i++) expect.soft(milestones[i]!.ut).toBeGreaterThanOrEqual(milestones[i - 1]!.ut);
   for (const r of milestones) for (const [k, v] of Object.entries(r.data)) expect.soft(Number.isFinite(v), `${r.id}.${k} finite`).toBe(true);

@@ -1,0 +1,93 @@
+/**
+ * Driving the menu path by keyboard (src/app/menu.ts over src/shell), shared by the specs that go through the
+ * menu: tests/browser/app/menu.spec.ts and the browser mission started from the title (tests/browser/mission).
+ * Every wait is on the menu's own state (`window.__menu.hooks()`), never on a time.
+ */
+import type { Page } from '@playwright/test';
+
+export interface MenuHooks {
+  state: string;
+  main: string;
+  focus: string | null;
+  practice: boolean;
+  spawn: string;
+  modal: string | null;
+  owns: boolean;
+  opening: string;
+  flown: string | null;
+  context: string;
+  homeSite: string;
+  homePad: string;
+  hero: { subject: string; gliding: boolean; arriving: boolean };
+  transit: { u: number; holding: boolean; acknowledged: boolean; site: string; pad: string } | null;
+  lastTransit: { steps: number[]; bounds: number[]; frameMs: number[]; handOverEv: number; handOverTarget: number; site: string; pad: string } | null;
+}
+
+export const hooks = (page: Page): Promise<MenuHooks> => page.evaluate(() => window.__menu!.hooks() as unknown as MenuHooks);
+export const waitMain = (page: Page, main: string, timeout = 60_000): Promise<unknown> => page.waitForFunction((m) => (window.__menu?.hooks() as { main?: string } | undefined)?.main === m, main, { polling: 100, timeout });
+export const waitState = (page: Page, state: string, timeout = 60_000): Promise<unknown> => page.waitForFunction((s) => (window.__menu?.hooks() as { state?: string } | undefined)?.state === s, state, { polling: 100, timeout });
+export const settle = (page: Page, frames = 40): Promise<void> => page.evaluate((n) => window.__test!.waitFrames(n), frames);
+
+/**
+ * The camera has arrived at the screen's hero: no glide, and the exposure where the screen wants it. (Not "the
+ * renderer is idle": a turntable that turns streams ground for as long as it turns.) A camera that does not
+ * arrive fails with what the host says of it.
+ */
+export async function heroSettled(page: Page): Promise<void> {
+  try {
+    await page.waitForFunction(() => {
+      const h = (window.__menu!.hooks() as { hero: { gliding: boolean; arriving: boolean } }).hero;
+      return !h.gliding && !h.arriving;
+    }, undefined, { polling: 200, timeout: 60_000 });
+  } catch {
+    const h = await hooks(page);
+    const exposure = await page.evaluate(() => window.__app!.exposure());
+    throw new Error(`the menu's camera did not arrive at ${h.state}: hero ${JSON.stringify(h.hero)}, exposure EV ${exposure.ev100.toFixed(2)} for a target of ${exposure.targetEv100.toFixed(2)}`);
+  }
+  await settle(page, 30);
+}
+
+/** Press a key and say where the menu stands afterwards (a flow is read from the log when it goes another way). */
+export async function key(page: Page, code: string, expectState?: string): Promise<MenuHooks> {
+  await page.keyboard.press(code);
+  if (expectState) await waitState(page, expectState, 30_000).catch(async () => Promise.reject(new Error(`after ${code} the menu is at ${JSON.stringify((await hooks(page)).state)} (focus ${(await hooks(page)).focus}, card ${(await hooks(page)).modal}), not at ${expectState}`)));
+  await settle(page, 6);
+  const h = await hooks(page);
+  console.log(`  ${code} -> ${h.state}, focus ${h.focus}${h.modal ? `, card ${h.modal}` : ''}, spawn ${h.spawn}`);
+  return h;
+}
+
+/**
+ * From here on, every task of 50 ms or more on the page's main thread is kept, whoever runs it (a frame of the
+ * loop is one kind; a promise's continuation outside a frame, a worker's message, a timer are others the frame's
+ * own timing cannot see), and the frame function's own breakdown starts again (`window.__app.cpuSlowest()`,
+ * `rafIntervals()`).
+ */
+export async function watchMainThread(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.__app!.resetCpu();
+    const w = window as unknown as { __longTasks: { at: number; ms: number }[]; __watchAt: number; __longTaskObserver?: PerformanceObserver };
+    w.__longTasks = [];
+    w.__watchAt = performance.now();
+    w.__longTaskObserver?.disconnect();
+    w.__longTaskObserver = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) w.__longTasks.push({ at: e.startTime - w.__watchAt, ms: e.duration });
+    });
+    w.__longTaskObserver.observe({ entryTypes: ['longtask'] });
+  });
+}
+
+/** What `watchMainThread` has kept: the long tasks (ms since the watch began), the display's frame intervals, and the frame function's slowest frames. */
+export async function mainThreadSince(page: Page): Promise<{ tasks: { at: number; ms: number }[]; intervals: number[]; slowest: { frame: number; total: number; stages: Record<string, number>; hooks: Record<string, number>; note: string }[] }> {
+  return page.evaluate(() => ({
+    tasks: (window as unknown as { __longTasks: { at: number; ms: number }[] }).__longTasks.slice(),
+    intervals: window.__app!.rafIntervals(),
+    slowest: window.__app!.cpuSlowest().slice(0, 5),
+  }));
+}
+
+/** A slow frame of the frame function in one line: its stages and hooks of half a millisecond or more. */
+export function slowFrameLine(f: { frame: number; total: number; stages: Record<string, number>; hooks: Record<string, number>; note: string }): string {
+  const parts = (o: Record<string, number>, min: number): string => Object.entries(o).filter(([, v]) => v >= min).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ');
+  return `slow frame ${f.frame}: ${f.total.toFixed(1)} ms on the main thread; stages ${parts(f.stages, 0.5)}; hooks ${parts(f.hooks, 0.5)}; ${f.note}`;
+}

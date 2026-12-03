@@ -30,6 +30,8 @@
  *   &hud=0                start with the HUD hidden (F2 shows it)
  *   &mute=1               master volume 0
  *   &deterministic=1      fixed 1/60 s frame steps and the renderer's deterministic mode from the first frame
+ *   &endpoints=1|0        ask (or do not ask) for the endpoint document (delivery.ts; default: a built page asks,
+ *                         the dev server's page does not and reads its plain tile files)
  *   &bootpack=0           a page that reads packs (delivery.ts) takes no boot pack (a measurement of what it saves)
  *   &packcache=0          a page that reads packs keeps none of their bytes in the origin-private file system
  *   &paused=1             the simulation paused from the first frame, as the pause key does: it stays at the
@@ -69,6 +71,8 @@ export interface AppSettings {
   deterministic: boolean;
   /** The simulation paused from the first frame (default false). */
   paused: boolean;
+  /** Ask for the endpoint document, when the page states it (`&endpoints=1|0`; null: a built page asks, the dev server's does not). */
+  endpoints: boolean | null;
   /** Take the boot pack of the endpoint document (default true; `&bootpack=0`: a measurement without it). */
   bootPack: boolean;
   /** Keep pack bytes in the origin-private file system (default true; `&packcache=0`). */
@@ -96,6 +100,7 @@ export function readSettings(query: URLSearchParams): AppSettings {
     mute: query.get('mute') === '1',
     deterministic: query.get('deterministic') === '1',
     paused: query.get('paused') === '1',
+    endpoints: query.has('endpoints') ? query.get('endpoints') === '1' : null,
     bootPack: query.get('bootpack') !== '0',
     packCache: query.get('packcache') !== '0',
   };

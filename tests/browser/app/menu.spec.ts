@@ -10,52 +10,12 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import type { LoadingReport } from '../../../src/app/loading';
 import { appUrl, assertDiscreteGpu, assertRealImage, expect, expectNoErrors, openPage, saveScreenshot, test } from '../harness';
+import { heroSettled, hooks, key, settle, waitMain, waitState } from './menuDriver';
 
 test.setTimeout(12 * 60_000);
 
 const BOOT_MS = 300_000;
 const SHOTS = 'app-integration-1';
-
-interface MenuHooks {
-  state: string;
-  main: string;
-  focus: string | null;
-  practice: boolean;
-  spawn: string;
-  modal: string | null;
-  owns: boolean;
-  opening: string;
-  flown: string | null;
-  context: string;
-  homeSite: string;
-  homePad: string;
-  hero: { subject: string; gliding: boolean; arriving: boolean };
-  transit: { u: number; holding: boolean; acknowledged: boolean; site: string; pad: string } | null;
-  lastTransit: { steps: number[]; bounds: number[]; frameMs: number[]; handOverEv: number; handOverTarget: number; site: string; pad: string } | null;
-}
-
-const hooks = (page: Page): Promise<MenuHooks> => page.evaluate(() => window.__menu!.hooks() as unknown as MenuHooks);
-const waitMain = (page: Page, main: string, timeout = 60_000): Promise<unknown> => page.waitForFunction((m) => (window.__menu?.hooks() as { main?: string } | undefined)?.main === m, main, { polling: 100, timeout });
-const waitState = (page: Page, state: string, timeout = 60_000): Promise<unknown> => page.waitForFunction((s) => (window.__menu?.hooks() as { state?: string } | undefined)?.state === s, state, { polling: 100, timeout });
-const settle = (page: Page, frames = 40): Promise<void> => page.evaluate((n) => window.__test!.waitFrames(n), frames);
-/**
- * The camera has arrived at the screen's hero: no glide, and the exposure where the screen wants it. (Not "the
- * renderer is idle": a turntable that turns streams ground for as long as it turns.) A camera that does not
- * arrive fails with what the host says of it.
- */
-async function heroSettled(page: Page): Promise<void> {
-  try {
-    await page.waitForFunction(() => {
-      const h = (window.__menu!.hooks() as { hero: { gliding: boolean; arriving: boolean } }).hero;
-      return !h.gliding && !h.arriving;
-    }, undefined, { polling: 200, timeout: 60_000 });
-  } catch {
-    const h = await hooks(page);
-    const exposure = await page.evaluate(() => window.__app!.exposure());
-    throw new Error(`the menu's camera did not arrive at ${h.state}: hero ${JSON.stringify(h.hero)}, exposure EV ${exposure.ev100.toFixed(2)} for a target of ${exposure.targetEv100.toFixed(2)}`);
-  }
-  await settle(page, 30);
-}
 
 async function shoot(page: Page, name: string): Promise<void> {
   const shot = await saveScreenshot(page, SHOTS, name);
@@ -82,16 +42,6 @@ const state = async (page: Page): Promise<{ activeVesselId: string | null; vesse
     const s = window.__test!.state()!;
     return { activeVesselId: s.activeVesselId, vessels: s.vessels.map((v) => ({ id: v.id, name: v.name })) };
   });
-
-/** Press a key and say where the menu stands afterwards (the flow below is read from the log when it goes another way). */
-async function key(page: Page, code: string, expectState?: string): Promise<MenuHooks> {
-  await page.keyboard.press(code);
-  if (expectState) await waitState(page, expectState, 30_000).catch(async () => Promise.reject(new Error(`after ${code} the menu is at ${JSON.stringify((await hooks(page)).state)} (focus ${(await hooks(page)).focus}, card ${(await hooks(page)).modal}), not at ${expectState}`)));
-  await settle(page, 6);
-  const h = await hooks(page);
-  console.log(`  ${code} -> ${h.state}, focus ${h.focus}${h.modal ? `, card ${h.modal}` : ''}, spawn ${h.spawn}`);
-  return h;
-}
 
 test('by keyboard from the title to the pad: craft, pad, briefing, the transit, the hand-over; the flight menu; leaving; the ship is in My Ships and is resumed', async ({ page, pageLog, request }) => {
   const { query, empty } = await menuQuery(request);

@@ -11,7 +11,10 @@
  *     so that what is drawn and what is collided with are the same bytes.
  *   - THE BOOT PACK (`bootPack: { url, hash, bytes }`): fetched once, checked against its length and its
  *     SHA-256, and handed to the pack source, which answers what it holds from memory.
- *   - NO ENDPOINT DOCUMENT (the dev server without a stack answers 404), or a document none of whose API
+ *   - THE DEV SERVER'S PAGE does not ask (boot.ts: `import.meta.env.DEV`; `&endpoints=1` asks, for a stack that
+ *     serves its page with `--page=dev`): it has the plain tile tree, and without a stack its `/endpoints.json` is a
+ *     404 that every console would show. A built page always asks: a deployment's shell role serves the document.
+ *   - NO ENDPOINT DOCUMENT (a built page on a server that has none answers 404), or a document none of whose API
  *     candidates serves a pack list (the combined shape of the local stack today: the game role has no
  *     `/packs.json` yet): the plain files under `/tiles`, as the dev server serves them. `reason` says which,
  *     the console says it once, and a page that has neither says both in its fatal word.
@@ -92,6 +95,11 @@ export interface DeliveryOptions {
   fetch: FetchFn;
   /** The page's address: relative addresses of the document resolve against it. */
   pageUrl: string;
+  /**
+   * False: the endpoint document is not asked for, and the page reads plain tile files. The dev server's page
+   * says this (boot.ts): without a stack it has no document, and asking would be a 404 in every console.
+   */
+  askEndpoints?: boolean;
   /** False: no boot pack is fetched (`&bootpack=0`: what the pack costs and saves is measured with and without). */
   bootPack?: boolean;
   /** False: no origin-private cache (`&packcache=0`). */
@@ -279,6 +287,7 @@ export async function resolveDelivery(o: DeliveryOptions): Promise<Delivery> {
     };
   };
 
+  if (o.askEndpoints === false) return plain(null, 'the dev server serves plain tile files, and its endpoint document was not asked for (&endpoints=1 asks)');
   const endpoints = await readEndpointDocument(o.fetch, new URL(ENDPOINTS_URL, o.pageUrl).href);
   if (!endpoints) return plain(null, 'this page serves no endpoint document');
   const list = await findPackList(o.fetch, endpoints, o.pageUrl);

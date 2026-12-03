@@ -52,6 +52,11 @@ export interface BootDeps {
   onFatal(message: string): void;
 }
 
+/** True on the dev server's unbundled page (Vite states it at build time: a production build has `DEV` false). */
+function servedByDevServer(): boolean {
+  return (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV === true;
+}
+
 /** The definitions' source with a count of the files read against the files listed (the boot's numbers). */
 function countedDefSource(source: DefSource, onProgress: (read: number, listed: number) => void): DefSource {
   const seen = new Set<string>();
@@ -131,6 +136,8 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
     // (The platform's own `fetch`, bound before the file-set bridge takes the page's.)
     fetch: window.fetch.bind(window),
     pageUrl: location.href,
+    // A built page is served by a deployment's shell role, which has the document; the dev server's has it only inside a stack.
+    askEndpoints: settings.endpoints ?? !servedByDevServer(),
     bootPack: settings.bootPack,
     cache: settings.packCache,
     onBootPack: (received, total, done) => (done ? firstData?.done() : firstData?.progress(received, total)),

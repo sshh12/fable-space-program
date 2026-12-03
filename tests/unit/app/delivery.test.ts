@@ -51,6 +51,13 @@ describe('where a page reads from', () => {
     expect(lines.join(' ')).toContain('plain tile files');
   });
 
+  it('plain tile files without a request when the page says not to ask (the dev server\'s page)', async () => {
+    const s = server({ 'http://page.test/endpoints.json': () => json(DOC) });
+    const d = await resolveDelivery({ fetch: s.fetch, pageUrl: PAGE, askEndpoints: false, log: () => undefined, scope: { fetch: s.fetch } });
+    expect([d.kind, s.asked]).toEqual(['fetch', []]);
+    expect(d.reason).toContain('&endpoints=1');
+  });
+
   it('plain tile files when no API candidate serves a pack list, naming the addresses asked', async () => {
     const d = await resolveDelivery({ fetch: server({ 'http://page.test/endpoints.json': () => json(DOC) }).fetch, pageUrl: PAGE, log: () => undefined, scope: { fetch: server({}).fetch } });
     expect(d.kind).toBe('fetch');
