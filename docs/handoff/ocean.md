@@ -1591,10 +1591,29 @@ as in the lead's rows without the sea; not the shader (the machine's or Chrome 1
 (2026-12-02): a waiver now and the cure in the next round (17.10 item 1; request `ocean-16` for the lead's copy
 of the ceilings); NO SHADER COMMIT was made after 49b7a5b9.
 
-**RUNNING STATE (2026-12-03 03:40Z, before batch B):** nothing of the ocean's is uncommitted. Batch B =
-`node tools/dev/heavy.mjs --class=gpu --label=ocean-batch6 -- node out/scratch/ocean/batch2.mjs owed recheck ceilings`, log
-`out/scratch/ocean/batch6.log`: `sweep-app-pad`'s twenty loads, then `integrated.spec.ts` with its new bound and
-the ocean's budget test against the waiver's ceilings (about 25 minutes). Then the final report.
+**BATCH B (2026-12-03 03:36Z, 14 minutes; `batch2.mjs owed recheck ceilings`, log `out/scratch/ocean/batch6.log`)
+RAN ON A TREE THAT HAD CHANGED UNDER IT:** bodies-activation made the Sun-rooted set of 32 bodies the live library
+at d56ca40f while the batch waited; its three steps served 76bd2236 and 40dba272. No ocean file changed between
+batch A and batch B except the two tests' bounds.
+- `sweep-app-pad`, twenty loads (pages of 76bd2236, Chrome 158): THE SEA IS THE SAME IN ALL TWENTY; ten loads are
+  the first load's picture to the bit, nine differ from it in the same 12 pixels (up to 18 levels; box x 99-185,
+  y 89-105: the HUD's "TARGET Moon" pill in the launch panel, looked at) and one in 1 pixel (811, 691: the HUD's
+  bottom panel). The spec fails on them as it must; they are the HUD's (the lead found the HUD's panels moved
+  under Chrome 158), not the sea's. With the ten loads of c7d90fa4 before the restart (ten of ten to the bit) the
+  checkpoint has had thirty loads without a differing sea pixel.
+- `integrated.spec.ts` (pages of 40dba272): NOT A PICTURE OF THE SEA ANY MORE - a black sky, the canopies and the
+  whole sea blown white (`integrated-chutes`, `integrated-capsule-at-the-water` looked at; sky Y 0.978, sea
+  0.999); the test fails on its first assertion and never reaches the far view's box test, whose new bound is
+  therefore NOT RUN. Batch A drew this scene rightly 50 minutes earlier on af99d367.
+- `ocean.perf.spec.ts`, the budget test against the waiver's ceilings (pages of 40dba272): THE OCEAN LAB DOES NOT
+  START - "frame: Cannot read properties of null (reading 'seaLevel')", then no frame within 30 s. The only
+  unguarded read of a nullable ocean's `seaLevel` on the lab's frame path is `labs/ocean/labSim.ts` `waterHeight`
+  (`defs.bodies[bodyId].ocean`), so the lab's library gives its 'earth' no ocean now; not followed further. The
+  ceilings 0.76 / 0.99 / 1.11 are therefore NOT RUN either. EVERY spec of the ocean lab is down with this.
+- The ocean's unit tests on the tree after the activation: 77 of 77 (the six files of `tests/unit/ocean`; what the
+  "170 of 170" of this round's earlier commit messages counted beyond them I could not reconstruct).
+
+**FINAL STATE OF THE ROUND (2026-12-03 04:00Z):** nothing of the ocean's is uncommitted; no batch is queued.
 
 ### 17.9 Item 5: the gallery under look 3, the level tests restated, the scores
 
@@ -1641,6 +1660,12 @@ what a critic will see first in every near-surface frame, and they were not this
 
 ### 17.10 What is left, exactly
 
+0. BEFORE ANYTHING ELSE, AFTER THE ACTIVATION OF THE 32 BODIES (d56ca40f; 17.8, batch B): the ocean lab does not
+   start (`seaLevel` of a missing ocean; begin at `labs/ocean/labSim.ts` `waterHeight` and at how the lab's
+   library is built now), and the integration lab's splashdown is a white sea under a black sky. Until both draw
+   again nothing of the ocean's browser suite can be run: first `screens.spec.ts` with `OCEAN_PRESETS=midday,alt30k`
+   (a minute), then `integrated.spec.ts` (the box test's bound of 1.5 is unrun), then `ocean.perf.spec.ts` (the
+   waiver's ceilings are unrun), then the image gate on the sea views (they were recorded before the activation).
 1. THE NEXT ROUND'S FIRST ITEM (the lead's decision of 2026-12-02): THE MIRROR'S TWO CLOUD LOOKUPS ON A COARSE
    GRID. Now `waterCloudOf` (the forward chunk of `waterBrdf.ts`, called once per pixel from `surfaceWgsl.ts`)
    reads the regional cover (`waterCloudClosed`) and the cloud where the sea's mirrored ray meets the layer
