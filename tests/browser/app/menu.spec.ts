@@ -10,7 +10,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import type { LoadingReport } from '../../../src/app/loading';
 import { appUrl, assertDiscreteGpu, assertRealImage, expect, expectNoErrors, openPage, saveScreenshot, test } from '../harness';
-import { heroSettled, hooks, key, settle, waitMain, waitState } from './menuDriver';
+import { heroSettled, hooks, key, longFrameLine, mainThreadSince, settle, waitMain, waitState, watchMainThread } from './menuDriver';
 
 test.setTimeout(12 * 60_000);
 
@@ -73,17 +73,8 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   expect(atPad.context).toBe('menu');
   // From here every frame's main-thread breakdown is kept: the transit may not stall (ARCHITECTURE 23), and a
   // frame that does is named below by what it was made of.
-  await page.evaluate(() => {
-    window.__app!.resetCpu();
-    // Tasks of 50 ms or more on the main thread from here on, whoever runs them (a frame of the loop is one kind;
-    // a promise's continuation outside a frame, a worker's message, a timer are others the frame's own timing cannot see).
-    const w = window as unknown as { __longTasks: { at: number; ms: number }[]; __launchAt: number };
-    w.__longTasks = [];
-    w.__launchAt = performance.now();
-    new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) w.__longTasks.push({ at: e.startTime - w.__launchAt, ms: e.duration });
-    }).observe({ entryTypes: ['longtask'] });
-  });
+  // (Tasks of 50 ms or more whoever runs them, and the long frames with the scripts that ran in them: menuDriver.ts.)
+  await watchMainThread(page);
   await page.keyboard.press('Enter');
   await waitMain(page, 'transit', 30_000);
   expect((await hooks(page)).context, 'the transit has its own key table').toBe('transit');
@@ -102,7 +93,10 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   let at = 0;
   const longAt = long.map((f) => `frame ${f.i} of ${t.frameMs.length} (${(t.frameMs.slice(0, f.i).reduce((a, b) => a + b, 0) / 1000).toFixed(2)} s into the transit): ${f.ms.toFixed(1)} ms`);
   for (const ms of t.frameMs) at += ms;
-  const tasks = await page.evaluate(() => (window as unknown as { __longTasks: { at: number; ms: number }[] }).__longTasks);
+  const since = await mainThreadSince(page);
+  const tasks = since.tasks;
+  // WHICH TASK, WHOSE: the frames of 50 ms or more since the launch key, each with what ran in it.
+  for (const f of since.longFrames) console.log(`  long frame of ${longFrameLine(f)}`);
   console.log(`  the transit took ${(at / 1000).toFixed(2)} s; display intervals of 33 ms or more: ${longAt.join('; ') || 'none'}`);
   console.log(`  main-thread tasks of 50 ms or more since the launch key: ${tasks.map((x) => `${x.ms.toFixed(0)} ms at ${(x.at / 1000).toFixed(2)} s`).join('; ') || 'none'}`);
   const over = t.steps.filter((s, i) => s > t.bounds[i]! * 1.05 + 0.5).length;

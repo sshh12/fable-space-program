@@ -68,21 +68,56 @@ export async function key(page: Page, code: string, expectState?: string): Promi
 export async function watchMainThread(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.__app!.resetCpu();
-    const w = window as unknown as { __longTasks: { at: number; ms: number }[]; __watchAt: number; __longTaskObserver?: PerformanceObserver };
+    const w = window as unknown as { __longTasks: { at: number; ms: number }[]; __longFrames: unknown[]; __watchAt: number; __longTaskObserver?: PerformanceObserver; __longFrameObserver?: PerformanceObserver };
     w.__longTasks = [];
+    w.__longFrames = [];
     w.__watchAt = performance.now();
     w.__longTaskObserver?.disconnect();
     w.__longTaskObserver = new PerformanceObserver((list) => {
       for (const e of list.getEntries()) w.__longTasks.push({ at: e.startTime - w.__watchAt, ms: e.duration });
     });
     w.__longTaskObserver.observe({ entryTypes: ['longtask'] });
+    // Chrome's long animation frames (a frame of 50 ms or more) name WHAT ran in them: each script of 5 ms or
+    // more with its invoker (the frame callback, a worker's message, a promise's continuation, a timer) and its
+    // source. A frame no script accounts for is the browser's own work (a collection, a compile, a paint).
+    w.__longFrameObserver?.disconnect();
+    if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) {
+      interface Script { invoker: string; invokerType: string; sourceURL: string; sourceFunctionName: string; duration: number; forcedStyleAndLayoutDuration: number }
+      w.__longFrameObserver = new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as unknown as { startTime: number; duration: number; blockingDuration: number; scripts: Script[] }[]) {
+          w.__longFrames.push({
+            at: e.startTime - w.__watchAt,
+            ms: e.duration,
+            blocking: e.blockingDuration,
+            scripts: e.scripts.map((s) => ({ invoker: s.invoker, type: s.invokerType, source: `${s.sourceURL.split('?')[0]!.split('/').slice(-3).join('/')}${s.sourceFunctionName ? ` ${s.sourceFunctionName}` : ''}`, ms: s.duration, layout: s.forcedStyleAndLayoutDuration })),
+          });
+        }
+      });
+      w.__longFrameObserver.observe({ type: 'long-animation-frame' });
+    }
   });
 }
 
-/** What `watchMainThread` has kept: the long tasks (ms since the watch began), the display's frame intervals, and the frame function's slowest frames. */
-export async function mainThreadSince(page: Page): Promise<{ tasks: { at: number; ms: number }[]; intervals: number[]; slowest: { frame: number; total: number; stages: Record<string, number>; hooks: Record<string, number>; note: string }[] }> {
+/** A frame of 50 ms or more as Chrome's long-animation-frame entry states it: when (ms since the watch began), how long, and the scripts that ran in it. */
+export interface LongFrame {
+  at: number;
+  ms: number;
+  blocking: number;
+  scripts: { invoker: string; type: string; source: string; ms: number; layout: number }[];
+}
+
+/** A long frame in one line: its length and what ran in it, the longest script first. */
+export function longFrameLine(f: LongFrame): string {
+  const scripts = [...f.scripts].sort((a, b) => b.ms - a.ms).slice(0, 4).map((s) => `${s.ms.toFixed(0)} ms ${s.type} ${s.invoker} (${s.source})${s.layout >= 1 ? `, of which ${s.layout.toFixed(0)} ms forced layout` : ''}`);
+  const named = f.scripts.reduce((a, s) => a + s.ms, 0);
+  return `${f.ms.toFixed(0)} ms at ${(f.at / 1000).toFixed(2)} s: ${scripts.join('; ') || 'no script of 5 ms or more'}${f.ms - named >= 10 ? `; ${(f.ms - named).toFixed(0)} ms in no script (the browser's own work: a collection, a compile, a paint)` : ''}`;
+}
+
+/** What `watchMainThread` has kept: the long tasks (ms since the watch began), the long frames with what ran in them, the display's frame intervals, and the frame function's slowest frames. */
+export async function mainThreadSince(page: Page): Promise<{ tasks: { at: number; ms: number }[]; longFrames: LongFrame[]; intervals: number[]; slowest: { frame: number; total: number; stages: Record<string, number>; hooks: Record<string, number>; note: string }[] }> {
   return page.evaluate(() => ({
     tasks: (window as unknown as { __longTasks: { at: number; ms: number }[] }).__longTasks.slice(),
+    longFrames: (window as unknown as { __longFrames: { at: number; ms: number; blocking: number; scripts: { invoker: string; type: string; source: string; ms: number; layout: number }[] }[] }).__longFrames.slice(),
     intervals: window.__app!.rafIntervals(),
     slowest: window.__app!.cpuSlowest().slice(0, 5),
   }));

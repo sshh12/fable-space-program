@@ -54,7 +54,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { judgeIntervals, type IntervalVerdict } from '../../../src/app/frameIntervals';
-import { heroSettled, hooks, key, mainThreadSince, slowFrameLine, waitMain, watchMainThread } from '../app/menuDriver';
+import { heroSettled, hooks, key, longFrameLine, mainThreadSince, slowFrameLine, waitMain, watchMainThread, type LongFrame } from '../app/menuDriver';
 import type { PictureStop, PictureStopHit } from '../../../src/app/pictureStops';
 import type { AppBrief } from '../../../src/app/testHooks';
 import type { FrameBreakdown } from '../../../src/app/timing';
@@ -386,7 +386,24 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
   /** What the snapshot says of the session's scenario: the mission's own on the direct path; through the menu, the universe's, which enters no craft. */
   const startScenario = VIA === 'menu' ? { id: UNIVERSE, startKind: 'none', stagesAlreadyFired: 0 } : { id: SCENARIO, startKind: 'pad', stagesAlreadyFired: 0 };
   /** Through the menu: the main thread from the title's key to control on the pad, leg by leg (each ends before its picture). */
-  let menuLegs: { leg: string; frames: number; median: number; dropped: number; longFrames: number; max: number; long: { i: number; ms: number }[]; tasks: { at: number; ms: number }[]; slowest: unknown[] }[] = [];
+  let menuLegs: { leg: string; frames: number; median: number; dropped: number; longFrames: number; max: number; long: { i: number; ms: number }[]; tasks: { at: number; ms: number }[]; named: LongFrame[]; slowest: unknown[] }[] = [];
+  /**
+   * THE FLIGHT'S LONG FRAMES, NAMED (menuDriver.ts `watchMainThread`): every frame of 50 ms or more from the pad
+   * to the end with the scripts that ran in it, the wall time the watch began, and the spans of wall time the
+   * spec itself held the page (a picture stop's screenshots stall the page's frames: those are the harness's).
+   */
+  let flightLongFrames: LongFrame[] = [];
+  let flightWatchWall = 0;
+  const heldSpans: { from: number; to: number }[] = [];
+  const readLongFrames = async (): Promise<void> => {
+    if (flightWatchWall > 0) flightLongFrames = (await mainThreadSince(page)).longFrames;
+  };
+  /** The long frames outside the spec's own holds, each with the phase it fell in. */
+  const namedLongFrames = (): { phase: string; wallMs: number; frame: LongFrame }[] =>
+    flightLongFrames
+      .map((frame) => ({ frame, wallMs: flightWatchWall + frame.at }))
+      .filter((f) => !heldSpans.some((s) => f.wallMs + f.frame.ms >= s.from - 250 && f.wallMs <= s.to + 1500))
+      .map((f) => ({ phase: [...phaseLog].reverse().find((p) => p.wallMs <= f.wallMs)?.phase ?? '?', ...f }));
   /** The harness clock before and after the flight (the page's own frame clock without the game's load). */
   const clock: { start: FrameClockStats | null; end: FrameClockStats | null } = { start: null, end: null };
   const dump = (record: Record<string, unknown>): string => {
@@ -394,7 +411,7 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `browser-mission${VIA === 'menu' ? '-menu' : ''}${PART ? `-${PART}` : ''}.json`);
     const rows = windows.length > 0 ? aggregate(windows, phaseLog, flightEndMs || Date.now(), period()) : [];
-    fs.writeFileSync(file, JSON.stringify({ when: new Date().toISOString(), via: VIA, menuLegs, realMinutes: ((flightEndMs || Date.now()) - t0) / 60_000, heldAtPictureStopsMinutes: heldMs / 60_000, clock, ...record, phases: rows, atMilestone, shots, errors: [...errorsSeen], console: pageLog.messages.slice(0, 50), phaseLog, windows }, null, 2));
+    fs.writeFileSync(file, JSON.stringify({ when: new Date().toISOString(), via: VIA, menuLegs, longFrames: namedLongFrames(), realMinutes: ((flightEndMs || Date.now()) - t0) / 60_000, heldAtPictureStopsMinutes: heldMs / 60_000, clock, ...record, phases: rows, atMilestone, shots, errors: [...errorsSeen], console: pageLog.messages.slice(0, 50), phaseLog, windows }, null, 2));
     return file;
   };
 
@@ -494,6 +511,8 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
     };
     console.log(`[${((Date.now() - t0) / 60_000).toFixed(1)} min] stop ${hit.id} at UT ${hit.ut.toFixed(2)} (${(hit.ut - hit.triggerUt).toFixed(2)} s after its trigger)`);
     await shoot(spec.milestone, spec.suffix, spec.views, phase, hit, resume);
+    heldSpans.push({ from: t, to: Date.now() });
+    await readLongFrames();
   };
 
   await withGpuLock(async () => {
@@ -543,8 +562,9 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
         const long = l.intervals.map((ms, i) => ({ i, ms })).filter((f) => f.ms >= 33);
         const line = `${l.leg}: ${v.frames} frames, median ${v.median.toFixed(2)} ms, ${v.dropped} dropped (${(v.droppedShare * 100).toFixed(2)} %), ${v.longFrames} of 33 ms or more (the longest ${v.max.toFixed(1)} ms${long.length > 0 ? `: ${long.map((f) => `frame ${f.i} ${f.ms.toFixed(1)} ms`).join(', ')}` : ''}); tasks of 50 ms or more: ${l.tasks.map((x) => `${x.ms.toFixed(0)} ms at ${(x.at / 1000).toFixed(2)} s`).join(', ') || 'none'}`;
         console.log(`menu: ${line}`);
+        for (const f of l.longFrames) console.log(`menu:   long frame of ${longFrameLine(f)}`);
         for (const f of l.slowest.slice(0, 2)) console.log(`menu:   ${slowFrameLine(f)}`);
-        return { leg: l.leg, frames: v.frames, median: v.median, dropped: v.dropped, longFrames: v.longFrames, max: v.max, long, tasks: l.tasks, slowest: l.slowest.slice(0, 3) };
+        return { leg: l.leg, frames: v.frames, median: v.median, dropped: v.dropped, longFrames: v.longFrames, max: v.max, long, tasks: l.tasks, named: l.longFrames, slowest: l.slowest.slice(0, 3) };
       });
       for (const l of menuLegs) expect.soft(l.longFrames, `no frame of 33 ms or more: ${l.leg} (the longest ${l.max.toFixed(1)} ms)`).toBe(0);
     } else {
@@ -572,7 +592,12 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
 
     await page.evaluate((list) => window.__app!.setPictureStops(list), [...stops.values()].map((s) => s.stop));
     let p = await poll(page);
-    await shoot('PAD', '', ['chase'], p.phase, null, async () => undefined);
+    const padFrom = Date.now();
+    await shoot('PAD', '', MILESTONE_VIEWS, p.phase, null, async () => undefined);
+    // From here every frame of 50 ms or more is kept with what ran in it (the pad's own pictures are behind).
+    await watchMainThread(page);
+    flightWatchWall = Date.now();
+    heldSpans.push({ from: padFrom, to: flightWatchWall });
     let phase = p.phase ?? 'prelaunch';
     phaseLog.push({ phase, wallMs: Date.now(), met: p.b.met, ut: p.b.ut, warp: p.b.warpFactor, altitudeAsl: p.b.altitudeAsl });
     const handled = new Set<string>();
@@ -639,8 +664,13 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
       await page.evaluate(() => window.__test!.waitFrames(4));
     }
     flightEndMs = Date.now();
+    await readLongFrames();
     clock.end = await measureHarnessClock(page);
     console.log(`harness clock after the flight: p50 ${clock.end.p50.toFixed(2)} ms, ${clock.end.hz.toFixed(2)} Hz`);
+    // WHICH TASK, WHOSE: every frame of 50 ms or more of the flight outside the spec's own holds, with what ran in it.
+    const named = namedLongFrames();
+    console.log(`frames of 50 ms or more in the flight, outside the picture stops: ${named.length}`);
+    for (const f of named) console.log(`  [${((f.wallMs - t0) / 60_000).toFixed(1)} min] ${f.phase}: ${longFrameLine(f.frame)}`);
   }, 60 * 60_000).catch(async (e: unknown) => {
     // Keep what was measured and seen for the diagnosis, then fail.
     flightEndMs = Date.now();
