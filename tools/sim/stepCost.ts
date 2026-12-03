@@ -47,6 +47,7 @@ import type { SimEvent, SimSnapshot } from '@/core/contracts/sim';
 import { terrainRefusalText } from '@/core/contracts/terrain';
 import { awaitSessionTerrain, createMissionPilot } from '@/pilot';
 import { rehearse } from '@/session';
+import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { createRealTerrain, loadLibrary, openSession, repoRoot } from './realWorld';
 
 const FRAME_SECONDS = 1 / 60;
@@ -377,18 +378,46 @@ const terrain = await createRealTerrain(defs);
 if (flag('rehearse')) {
   // THE SESSION'S OWN REHEARSAL, slice by slice (`rehearse` of src/session: what the app calls). `--presses n`: how
   // many stage presses it rehearses (1: the ignition and the clamps' release).
-  const rehearsal = rehearse(defs, scenario, { terrain, presses: Number(arg('presses') ?? 1) });
-  const sliceMs: number[] = [];
+  // `--sliced [vertices]`: AS A PAGE REHEARSES - the scratch craft launched by the session's own sliced launch (a
+  // universe without a craft, `launchSliceVertices`, the scenario's own vehicle on its own pad): no slice of the
+  // rehearsal is larger than a slice of a launch. Without it the scenario's craft is launched in one slice.
+  const sliced = flag('sliced') || arg('sliced') !== undefined;
+  const vertices = Number(arg('sliced') ?? 1024) || 1024;
+  const sc = defs.scenarios[scenario]!;
+  const universeId = arg('universe') ?? 'local-universe';
+  // (As a page stands when it rehearses: its own session, a universe without a craft, is made and ready already -
+  // the scratch session is not the first session of the process - and the vehicle's analysis is the caller's to hand over.)
+  const page = sliced ? openSession(defs, universeId, { terrain, launchSliceVertices: vertices }) : null;
+  if (page !== null) await page.ready;
+  const facts = sliced ? analyzeVehicle(defs, defs.vehicles[sc.vehicle]!, { rules: defs.rules!['local']!, launchBodyId: defs.sites[sc.site]!.bodyId }) : null;
+  const rehearsal = sliced
+    ? rehearse(defs, universeId, { terrain, launchSliceVertices: vertices, vehicleFacts: () => facts, launch: { vehicleId: sc.vehicle, site: sc.site, pad: sc.pad!, slot: { kind: 'live' }, name: 'The rehearsal', mission: scenario }, presses: Number(arg('presses') ?? 1) })
+    : rehearse(defs, scenario, { terrain, presses: Number(arg('presses') ?? 1) });
+  /** Every slice's wall time by the phase it was asked in (a launch's slice runs when the turn ends: the turn is ended here, inside the slice's time). */
+  const byPhase = new Map<string, number[]>();
   const t0 = performance.now();
   for (let over = false; !over; ) {
+    const phase = rehearsal.phase;
     const s0 = performance.now();
     over = await rehearsal.slice();
-    sliceMs.push(performance.now() - s0);
+    await new Promise<void>((turn) => setImmediate(turn));
+    const list = byPhase.get(phase) ?? [];
+    list.push(performance.now() - s0);
+    byPhase.set(phase, list);
   }
-  const sorted = sliceMs.slice(1).sort((a, b) => a - b);
   const total = performance.now() - t0;
+  page?.dispose();
+  const line = (phase: string): string => {
+    const all = byPhase.get(phase) ?? [];
+    const xs = all.slice().sort((a, b) => a - b);
+    if (xs.length === 0) return `${phase}: none`;
+    const sum = xs.reduce((a, b) => a + b, 0);
+    // (The three largest with their place in the phase: its first slice is 1.)
+    const largest = all.map((ms, i) => ({ ms, i })).sort((a, b) => b.ms - a.ms).slice(0, 3);
+    return `${phase}: ${xs.length} slice(s), ${sum.toFixed(1)} ms in all, median ${xs[Math.floor(xs.length / 2)]!.toFixed(2)} ms, p99 ${xs[Math.floor(xs.length * 0.99)]!.toFixed(2)}, the three largest ${largest.map((x) => `${x.ms.toFixed(1)} ms (slice ${x.i + 1})`).join(', ')}`;
+  };
   console.log(
-    `THE REHEARSAL (the session's, in slices): ${rehearsal.slices} slices in ${total.toFixed(1)} ms - the first, which makes the scratch session, ${sliceMs[0]!.toFixed(1)} ms; the other ${sorted.length}, a frame each, ${(total - sliceMs[0]!).toFixed(1)} ms (median ${sorted[Math.floor(sorted.length / 2)]!.toFixed(2)} ms, p99 ${sorted[Math.floor(sorted.length * 0.99)]!.toFixed(2)}, the three largest ${sorted.slice(-3).reverse().map((x) => x.toFixed(1)).join(', ')} ms); ${rehearsal.frames} frames, ${rehearsal.presses.length} press(es) (${rehearsal.presses.map((p) => (p.ok ? `ok at frame ${p.frame}` : `refused: ${p.reason ?? ''}`)).join('; ')}); it has seen: ${rehearsal.warmed.join(', ')}; thrown away`,
+    `THE REHEARSAL (the session's, in slices${sliced ? `; its craft launched in slices of ${vertices} vertices` : '; its craft launched in one slice'}): ${rehearsal.slices} slices in ${total.toFixed(1)} ms; ${rehearsal.launchSlices} of them let a slice of the launch go on; ${rehearsal.frames} frames, ${rehearsal.presses.length} press(es) (${rehearsal.presses.map((p) => (p.ok ? `ok at frame ${p.frame}` : `refused: ${p.reason ?? ''}`)).join('; ')}); it has seen: ${rehearsal.warmed.join(', ')}; thrown away\n  ${['making', 'opening', 'launching', 'flying'].map(line).join('\n  ')}`,
   );
 }
 

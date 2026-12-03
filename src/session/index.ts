@@ -77,16 +77,21 @@ export function createLocalSession(defs: DefLibrary, scenarioId: string, options
 export { type Rehearsal, type RehearsalOptions } from './rehearsal';
 
 /**
- * A REHEARSAL OF A SCENARIO'S LAUNCH, OFFERED IN SLICES (./rehearsal.ts has the whole of it): a second session of
- * the scenario on the same terrain authority, whose stages are pressed with the levers open, flown in frames and
+ * A REHEARSAL OF A LAUNCH, OFFERED IN SLICES (./rehearsal.ts has the whole of it): a second session of scenario
+ * `scenarioId` on the same terrain authority, whose stages are pressed with the levers open, flown in frames and
  * thrown away, so that the flight's ignition, its clamps' release and its stagings are not the first run of
  * their code. The caller takes `slice()` when it has room for one, until it answers true; nothing of the flight
  * is touched (the flight after it is the same to the hash). `options` are the session's own (the terrain
- * authority the flight will use) and the rehearsal's.
+ * authority the flight will use, `launchSliceVertices`, `vehicleFacts`) and the rehearsal's.
+ * FOR A PAGE (no slice larger than a slice of a launch): `scenarioId` is the universe without a craft that the
+ * flight's own session is made of, `launchSliceVertices` is given, and `launch` is the flight's own request -
+ * the scratch craft is then launched by the session's sliced launch, one of its slices per `slice()`. Without
+ * `launch` the scenario's own craft is launched in ONE slice (a third of a second on real ground).
  */
 export function rehearse(defs: DefLibrary, scenarioId: string, options: SessionOptions & RehearsalOptions): Rehearsal {
-  const { presses, settleFrames, frameSeconds, maxFrames, ...session } = options;
+  const { launch, presses, settleFrames, frameSeconds, maxFrames, ...session } = options;
   const own: RehearsalOptions = {};
+  if (launch !== undefined) own.launch = launch;
   if (presses !== undefined) own.presses = presses;
   if (settleFrames !== undefined) own.settleFrames = settleFrames;
   if (frameSeconds !== undefined) own.frameSeconds = frameSeconds;

@@ -476,6 +476,18 @@ export interface IslandCounters {
   /** Evaluations of the armed-margin condition on a pair with an Armed member, and sweeps of the Armed tier's schedule. */
   armedTests: number;
   armedSweeps: number;
+  /**
+   * WHY A PIECE OF DEBRIS IN A CONTACT WAS DUE AN OUTCOME (`Island.contactTolerance` has the rule; an authoritative
+   * island that records its operations): it had left the debris tolerance of POSITION (its origin, or its rim
+   * by its attitude); of VELOCITY (its own, or its rim's by its body rate); what stood between it and the
+   * replica's prediction had STOPPED CHANGING (it is put right once, at rest); or it had stayed APART from the
+   * contact it left for the rules' `outcomeFollowTime` and was not the prediction to the bit (put right once).
+   * For whoever owns the stream: which tolerance its outcomes of debris are made of.
+   */
+  debrisDuePosition: number;
+  debrisDueVelocity: number;
+  debrisDueStill: number;
+  debrisDueApart: number;
 }
 
 /** Distance and time of reach between the island and a point outside it (ARCHITECTURE 6.2 `tau`, 7.3). */
@@ -692,6 +704,9 @@ export interface Island {
    * the lighter into the heavier, until the step's pairs are no more than the budget or nothing that touches may
    * be welded; the limits of mass and distance above do not apply to pieces that touch. It runs before the
    * vessel budget's rule and keeps nothing between control ticks. `protect` exempts a member from both.
+   * THE SETTING IS BY VESSEL ID AND IS KEPT WHETHER OR NOT A MEMBER BEARS THE ID NOW: it holds for a vessel that
+   * comes (back) under it (a craft that undocks under its own id again), and it says nothing of an id nobody
+   * will bear again (a piece a weld ended: `retiredIds`; a protected piece is never the one a weld ends).
    */
   protect(vesselId: string, on: boolean): void;
   /**
@@ -815,6 +830,9 @@ export interface Island {
    * ground the member has (`hasGround`; a home body): the slot of a hint holds its body like any other
    * request, so a point on a body the island does not hold would load that whole body, and one that is never
    * taken back keeps it (review 2 of solar-system-sim, N2; `PilotSeat.hintImpact` of src/sim/view is that host).
+   * A POINT FOR A VESSEL THAT IS NO MEMBER IS NOT KEPT (nothing would give its disc back: a member's hint goes
+   * with the member when it leaves); and a member whose id changes (a dock, an undock) leaves its hint with the
+   * old id: the host hints again under the new one.
    */
   hintImpact(vesselId: string, point: { bodyId: string; latitude: number; longitude: number } | null): void;
 
@@ -855,7 +873,7 @@ export interface Island {
    * WHAT A REPLICA'S COPY OF A MEMBER IN CONTACT IS HELD TO (`inContact`; null for a member that is not): the
    * rules' reconciliation tolerances (m, m/s, rad) - and for A PIECE OF DEBRIS (a piece nobody flies, sits in,
    * attends, reserves or protects: what may be welded, `protect`) THE DEBRIS TOLERANCES, the rules'
-   * `contact.debrisOutcomePositionTolerance` and `...VelocityTolerance` (0.25 m and 0.25 m/s; the angle is the
+   * `contact.debrisOutcomePositionTolerance` and `...VelocityTolerance` (0.25 m and 1 m/s; the angle is the
    * position's over the piece's bounding radius): a debris member that grinds in a lasting contact is told when
    * it has left THOSE against what a replica predicts of it from its last outcome, not at every control tick,
    * and once more when it moves as predicted again (the hand-off of contact-docking, 14.2). A piloted or
@@ -885,6 +903,10 @@ export interface Island {
    * is): the island no longer knows what a replica holds of it, NOR OF ANY MEMBER WHOSE TWIN WAS CUT FROM ITS
    * TWIN while both are followed (a piece of a break after the undelivered outcome), and the next outcome of
    * each is whole. (A piece that is no longer followed is not reached: tell the island of it by its own id.)
+   * A MEMBER THE ISLAND NO LONGER FOLLOWS (its last outcome put it right and its twin was let go: a piece that
+   * left its contact a second ago) IS DUE A WHOLE OUTCOME AT ONCE (`outcomePending` is true until the next
+   * control tick writes it): the island would else take it, at its next touch, for a member a replica holds to
+   * the bit and tell it in a state form against a state the replica never had.
    */
   replicaLost(vesselId: string): void;
   setPairHook(hook: PairHook): void;

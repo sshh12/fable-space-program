@@ -10,7 +10,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Prng } from '@/core/math/hash';
 import { v3 } from '@/core/math/vec3';
-import { decodeIsland, IslandOpError, POSE_CORRECTION_MAX_DISTANCE, type AppliedOp, type Island } from '@/sim/island';
+import { decodeIsland, IslandOpError, isStateOutcome, POSE_CORRECTION_MAX_DISTANCE, type AppliedOp, type Island } from '@/sim/island';
 import { controls, input, islandAt, loadLibrary, orbiter, PILOT, replicaAgrees, setup, stepBoth, type Setup } from './helpers';
 
 const EARTH_MU = 3.986004418e14;
@@ -27,6 +27,9 @@ describe('threshold outcomes and pose corrections as operations', () => {
     /** Control ticks at which the replica had the server's hash, and at which it was the server by the outcome law alone. */
     let same = 0;
     let within = 0;
+    /** Runs that ended with a member said lost and told whole: one held on the body, one in free flight. */
+    let heldLost = 0;
+    let freeLost = 0;
     const kinds = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
       // The capsule thrown at the atmosphere too steep and too fast, its chutes commanded out at seeded ticks (the
@@ -78,6 +81,23 @@ describe('threshold outcomes and pose corrections as operations', () => {
       }
       // (And at one hash again when the run ends: nothing touches then.)
       if (server.members.length > 0) expect(replica.hash(), `seed ${seed}, at the end`).toBe(server.hash());
+      // A MEMBER THAT A SENDER SAYS LOST WHEN NOTHING IS DUE OF IT (`Island.replicaLost`: its last word did not arrive;
+      // the island follows no member here): it is due a whole outcome at once, and has it by the next control tick -
+      // a member held on the body too, where the run ends with one (held members are told nothing for a contact).
+      if (server.members.length > 0) {
+        const m = server.members.find((x) => x.vessel.hold !== null) ?? server.members[0]!;
+        const id = m.vessel.id;
+        const hold = m.vessel.hold;
+        server.replicaLost(id);
+        expect(server.outcomePending(id), `seed ${seed}`).toBe(true);
+        const written: AppliedOp[] = [];
+        do for (const op of stepBoth(server, replica, pending).server.ops) written.push(op);
+        while (server.tick % 4 !== 0);
+        expect(written.some((o) => o.vesselId === id && o.body.op === 'outcome' && !isStateOutcome(o.body.member)), `seed ${seed}: "${id}" (${hold ?? 'free'}) told whole`).toBe(true);
+        expect(replica.hash(), `seed ${seed}, after the lost word`).toBe(server.hash());
+        if (hold !== null) heldLost++;
+        else freeLost++;
+      }
       expect(replica.members.length, `seed ${seed}`).toBe(server.members.length);
       if (outcomes > 0) withOutcome++;
     }
@@ -88,6 +108,8 @@ describe('threshold outcomes and pose corrections as operations', () => {
     // One hash at all but a handful of control ticks (a shed piece that scrapes the capsule on its way off).
     console.log(`threshold outcomes, 40 seeds: the replica at the server's hash at ${same} control ticks, the server by the law of a contact's outcomes at ${within} more`);
     expect(within).toBeLessThan(same / 50);
+    console.log(`threshold outcomes, 40 seeds: a member said lost at the end of a run and told whole by the next control tick: ${freeLost} in free flight, ${heldLost} held on the body`);
+    expect(freeLost + heldLost).toBeGreaterThan(30);
   }, 300_000);
 
   it('a pose-only correction sets one member\'s position, velocity, attitude and rates; beyond its bounds it is refused', () => {

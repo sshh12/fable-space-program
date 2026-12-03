@@ -77,7 +77,14 @@ export function contactTuning(rules: UniverseRules): Readonly<ContactTuning> {
  * states them, today already. With the contract's commit the two names join `CONTACT_TUNING_FIELDS`, this
  * function reads `contactTuning(rules)` and the default is taken out.
  */
-export const DEBRIS_OUTCOME_TOLERANCE_DEFAULT = { position: 0.25, velocity: 0.25 } as const;
+/**
+ * 0.25 m AND 1 m/s (the lead's decision of 2026-12-03, after the server's seed 1116 was flown on 0.25 m/s). THE
+ * POSITION TOLERANCE BOUNDS WHAT A PILOT CAN SEE: a piece's origin and its rim are never further from the truth
+ * than it, plus what the ticks to the next control tick add. THE VELOCITY TOLERANCE ONLY DECIDES HOW EARLY a
+ * correction is sent: at 0.25 m/s a staging wreck that is struck several times a second sent 92 of 196 debris
+ * outcomes for a velocity and not one for a position.
+ */
+export const DEBRIS_OUTCOME_TOLERANCE_DEFAULT = { position: 0.25, velocity: 1 } as const;
 
 export interface DebrisOutcomeTolerance {
   /** How far a debris member in a lasting contact may stand from what a replica predicts of it, m (its origin, and its rim by its attitude). */

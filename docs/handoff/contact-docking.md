@@ -2145,6 +2145,61 @@ said when they are not). The server's "a version-1 checkpoint restored through a
   `tests/unit/sim-island/outcomes.test.ts` (40 seeded entries: the server's hash at 8,989 control ticks, the
   server by the outcome law at 11 more - a shed piece that scrapes the capsule on its way off - and one hash
   at the end of every run).
+- **THE LEAD'S DECISION (2026-12-03): 0.25 m AND 1 m/s** - the position tolerance bounds what a pilot can see; the
+  velocity tolerance only decides how early a correction is sent. `DEBRIS_OUTCOME_TOLERANCE_DEFAULT` is
+  `{ position: 0.25, velocity: 1 }` (the commit after 8a506c09; request server-persistence-15 states the two
+  values). WHICH TOLERANCE AN OUTCOME OF DEBRIS WAS DUE BY IS COUNTED on the island, for the stream's owners
+  (`Island.counters`, not state, four additions in the step's own branches): `debrisDuePosition`,
+  `debrisDueVelocity`, `debrisDueStill` (rule 2), `debrisDueApart` (the exact word a second after a parting).
+  THE BOX OF TWELVE PIECES ON THAT DEFAULT: debris outcomes a second 24 (6.5 kB), 24 (6.3), 17 (4.4), 11 (2.9),
+  11 (2.8), 8 (2.0), 4 (1.1), 5 (1.3) where the law as it was has 351 (84.4 kB) to 128 (28.5); due by position
+  93, by velocity 5, at rest 6; one hash at every one of the 960 ticks with the rule and without. THE LARGEST
+  DISTANCE A REPLICA'S PIECE STOOD FROM THE SERVER'S, LOOKED AT AT EVERY TICK: 272.5 mm by its origin, 260.6 mm
+  by its rim (the position tolerance 250 mm, and 33 mm that the four ticks to a control tick add at 1 m/s:
+  the test holds both to 283.3 mm). Seed 1116 on the committed default: the paragraph after the next.
+- **A MEMBER SAID LOST WITHOUT A TWIN IS TOLD WHOLE (a fault a test of the server found; the same commit as the
+  default).** `Island.replicaLost(vesselId)` voided the member's twin so that its next outcome is whole - and DID
+  NOTHING for a member that has none. With the rule above a piece that left its contact is put right once and
+  its twin is let go; when a sender then drops that last word and says so, the island took the piece, at its
+  next touch, for a member a replica holds to the bit (a twin from its own state) and told STATE FORMS against a
+  state the replica never had (`tests/unit/net/wreckStream.test.ts:514`, red from 4565507d: five such forms of
+  `~fairing` and `~interstage-2`). The hole is older than the tolerance (a member that left a contact was always
+  put right and let go) and the tolerance made it common. THE CURE: a member said lost that has no twin, or
+  that is held on the body (held members are told nothing for a contact, with a twin or without), is DUE A
+  WHOLE OUTCOME AT ONCE: `outcomePending` is true until the next control tick writes it, and every place that
+  makes a twin from a member's own state already looks for a due outcome. PROOFS: the piece that parted
+  (`grindingPair.test.ts`: said lost, ONE outcome at the next control tick, whole, the replica at the server's
+  hash); `tests/unit/sim-island/outcomes.test.ts` (the last member of each of 40 seeded entries said lost when
+  nothing is due of it: told whole, one hash; NONE OF THEM IS HELD ON THE BODY at that point: the held case is
+  cured by reading and flown by no case); THE SEEDED WRECKS' FUZZ (`pile.test.ts`, 24 wrecks of 64 ticks: a
+  sender that says a random member lost at 35 % of the ticks - 344 calls on a member followed through a
+  contact, 207 on one the island does not follow - every one told whole by the next control tick, 465 whole
+  outcomes, never a state form; the same call on the replica, a predicting island, does nothing). NOT IN
+  `decoded.test.ts`: an outcome that is due and not yet written is not state (11.1), so an island decoded
+  between the call and the control tick does not write it, and that fuzz holds reports to each other.
+- **WHAT ELSE A SENDER OR A HOST MAY CALL ABOUT A MEMBER THE ISLAND HAS LET GO** (the lead's question after that
+  fault: is there a second call that silently does nothing; read in `island.ts`, `ops.ts`, `api.ts`):
+  `replicaLost` on an id that is no member (welded, removed, destroyed since): nothing, rightly - the operation
+  that took it away is what a replica is told. `hintImpact` for an id that is no member KEPT THE HINT AND ITS
+  DISC AT THE TERRAIN AUTHORITY with nothing to give them back (a member's hint goes when the member leaves):
+  CURED, such a hint is not kept; and a member whose id changes left its hint in the island's list under the
+  old id (its disc was given back already): cleared. `protect` is a setting by vessel id, kept whether or not
+  a member bears the id (stated in the contract now): it holds for a craft that undocks under its own id
+  again; an assembly is never welded, so a protected craft that docks loses nothing; a protected piece is never
+  the one a weld ends, and the piece that stays keeps its id. `settle` on an id that is no member: nothing to
+  settle. `remove`: answers null. EVERY INPUT (`controls`, `reference`, `command`, `seat`, `helm`, `remove`,
+  `reservation`, `destruct`, `timer`) about an id that is no member - a retired one among them - is REFUSED
+  with a reason ('No vessel', 'Not at the helm'), never dropped. `applyOp` / `applyReported` throw
+  `IslandOpError` 'slot'. `retire` of an id retired already changes nothing, as stated. The reads
+  (`outcomePending`, `inContact`, `contactTolerance`, `tierOf`, `stateOf`, `environmentOf`, `checksumOf`,
+  `integrationCause`, `linkedTo`, `seatOf`) answer false, null or nothing.
+- **THE TWO REDS OF tests/unit/net ON 4565507d** (found by the universe's F14, both the server's files): (1)
+  `replica.test.ts`, "the server's hash at every control tick of a break-up", the 42-part stack, seed 3, +403:
+  THE TEST'S TO RESTATE - flown at the island's level (`out/scratch/contact-docking/b7-net-replica.ts`, through
+  at-head) the members that differ are two pieces of debris in contact with each other inside
+  `Island.contactTolerance`, `~ascent-stage` 14.9 mm and `~m3` 2.5 mm from the server's; the law holds at every
+  control tick; not one hash from +403 to +535, one hash from +539 to the end (206 of 240 control ticks). (2)
+  `wreckStream.test.ts:514`: the fault above.
 - **A PROBE, NOT A COMMIT: the velocity tolerance at 1 m/s** (the default changed in the process of the same
   scratch run on the working tree, `out/scratch/contact-docking/b7-seed1116-vel1.log`): the state forms of the
   wreck's six seconds are 15.5 / 16.1 / 8.1 / 3.4 / 12.2 / 1.9 kB (57 kB where 0.25 m/s has 76 and the law as
@@ -2166,17 +2221,53 @@ said when they are not). The server's "a version-1 checkpoint restored through a
 | `tools/sim/stepCost.ts` | `--rehearse [--presses n]` runs THE SESSION'S rehearsal slice by slice before the measured flight |
 | `tests/unit/session/rehearsal.test.ts` | 4 tests |
 
-- **THE API.** `const r = rehearse(defs, scenarioId, { terrain, presses? = 1, settleFrames? = 120, frameSeconds? =
-  1/60, maxFrames? = 3600 })`; `await r.slice(frames = 1)` answers TRUE WHEN THE REHEARSAL IS OVER; `r.done`,
-  `r.slices`, `r.frames`, `r.presses` (each press with the frame it was made in and the session's answer),
-  `r.warmed` (the kinds of event the scratch flight has had: what has run once), `r.dispose()`.
-- **THE SLICES ARE COUNTS OF WORK** (no clock and no timer in src/session: the boundary test). The first slice
-  MAKES the scratch session (not divided: what a session costs to open); every later one flies `frames`
-  frames of it (`advance(frameSeconds)` and a `snapshot()`, as a frame loop does), waiting first for the terrain
-  the scratch session asks for, pressing the next stage where the script says; the slice that ends the script
-  disposes of the scratch session. THE SCRIPT: the levers open and the first stage pressed in the first frame;
-  when the clamps have let go, `settleFrames` frames more; then the next press, to `presses` presses, each with
-  `settleFrames` frames after it. The same calls give the same slices, frames and events on every run.
+- **THE API.** `const r = rehearse(defs, scenarioId, { terrain, launch?, presses? = 1, settleFrames? = 120,
+  frameSeconds? = 1/60, maxFrames? = 3600, ...the session's own options })`; `await r.slice(frames = 1)` answers
+  TRUE WHEN THE REHEARSAL IS OVER; `r.phase` ('making', 'opening', 'launching', 'flying', 'done'), `r.done`,
+  `r.slices`, `r.launchSlices`, `r.frames`, `r.presses` (each press with the frame it was made in and the
+  session's answer), `r.warmed` (the kinds of event the scratch flight has had), `r.dispose()`.
+- **THE SLICES ARE COUNTS OF WORK** (no clock and no timer in src/session: the boundary test), in order: ONE that
+  makes the scratch session ('making'); ONE that has it ready ('opening'); with `launch`, THE LAUNCH'S OWN SLICES
+  ('launching': each `slice()` is one `advance` of the scratch session, which lets one slice of its sliced
+  launch go on - the analysis, the bound by place, the list of tiles, the pad's surface `launchSliceVertices`
+  vertices at a time, the seat); then A FRAME A SLICE ('flying': `advance(frameSeconds)` and a `snapshot()`, the
+  terrain it asks for awaited first, the next stage pressed where the script says); the slice that ends the
+  script disposes of the scratch session. THE SCRIPT: the levers open and the first stage pressed in the first
+  frame; when the clamps have let go, `settleFrames` frames more; then the next press, to `presses` presses.
+  The same calls give the same slices, frames and events on every run.
+- **FOR A PAGE (the lead's condition: no slice of a third of a second)**: `rehearse(defs, <the universe without a
+  craft>, { terrain, launchSliceVertices, vehicleFacts, launch: <the flight's own spawn request> })`. The first
+  form (8a506c09: the scenario's own craft, launched in one slice) had ONE SLICE OF 334 ms; with `launch` the
+  scratch craft goes through the session's sliced launch and NO SLICE OF THE REHEARSAL IS LARGER THAN A SLICE OF
+  A LAUNCH. MEASURED (`node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/stepCost.ts --rehearse --sliced`:
+  the real tiles, `lunar-direct`, slices of 1,024 vertices, the page's own session made first and the vehicle's
+  analysis handed over, as a page stands; TWO OTHER CPU SLOTS BUSY: provisional by PACKAGE_RULES 16; each
+  slice's wall time with the turn ended inside it): 417 slices, 604 ms in all.
+
+  | Phase | slices | in all | median | p99 | the largest |
+  |---|---|---|---|---|---|
+  | making | 1 | 12.0 ms | | | 12.0 ms |
+  | opening | 1 | 5.1 ms | | | 5.1 ms |
+  | launching | 116 (115 of the launch) | 422.5 ms | 3.03 ms | 14.1 ms | 41.1 ms (its first), 14.1 (its fourth), 13.7 (its last) |
+  | flying | 299 | 163.9 ms | 0.40 ms | 6.43 ms | 11.7 ms (the scratch ignition's own cold frame), 8.1, 6.4 |
+
+  WHAT THE LARGEST ARE, by their place in the launch's own order (`LocalSessionOptions.launchSliceVertices` names
+  it): THE FIRST SLICE OF THE LAUNCH, 41.1 ms, is the slice in which the ground under the pad is asked for and
+  awaited (the terrain authority's own reads: the rehearsal waits for `terrainPending` inside the slice, and the
+  time is the wall's - NOT TAKEN APART into the wait and the work; the session's round measured 29 ms for the
+  ground's request cold); THE FOURTH, 14.1 ms, is the terrain authority's bound by place under the pad (one
+  slice by the session's order; 13 ms in the session's own round 4); THE LAST, 13.7 ms, is THE SEAT (the craft
+  placed, entered, seated and settled: first run of its code). IN WORK: the largest slice of the surface is
+  1,024 vertices (3 ms at the median); the seat, the bound by place and the ground's request are one slice each
+  and are the session's launch as it stands, not the rehearsal's. NOT OF THE LAUNCH: making the scratch session
+  (12.0 ms when it is not the first session of the process; 37.9 ms when it is) and having it ready (5.1 ms,
+  a universe without a craft). WHAT THE FLIGHT THEN SHARES: the pad's collision surface is the terrain
+  authority's memo - the flight's own launch from that pad takes 29 slices where it takes 116 without a
+  rehearsal (`rehearsal.test.ts`, the real tiles), and its craft is the same to the hash.
+- **THE WHOLE MISSION AFTER A REHEARSAL** (`tools/sim/stepCost.ts --rehearse`, the frame loop's flight on the real
+  tiles): the same flight in both forms - state hash `823534330f4082c9`, 164,566 frames, 604,579 steps (builder
+  6's numbers); THE IGNITION'S FRAME 2.21 ms after the first form and 1.96 ms after the sliced one (10.9 to 12.0
+  without a rehearsal); the vertical climb's p99 1.30 and 2.06 ms (the second beside two busy slots).
 - **WHAT IT WARMS** (what it has seen happen, `lunar-direct` on a flat terrain): ONE PRESS, 301 slices, 300
   frames: `stageFired`, `engineIgnition`, `clampsReleased` (the split of the clamps' vessel, its structure and
   colliders, the clearance of the two, the host's row, the plan's first prediction off the pad, a snapshot
@@ -2196,10 +2287,9 @@ said when they are not). The server's "a version-1 checkpoint restored through a
 
 ### 14.4 NOT DONE by builder 7, in the lead's order
 
-1. **THE GRINDING PAIR'S TARGET IN A STAGING WRECK** (14.2): under 2 kB a second a pair is met at the island's
-   level and NOT in the server's seed 1116 at 0.25 m/s (1.5 to 1.9 kB a second for its hardest piece); the
-   probe at 1 m/s meets it. The lead's decision between the two values; then request server-persistence-15's
-   default. The two rule fields are not in the contract (that request).
+1. **THE TWO RULE FIELDS OF THE DEBRIS TOLERANCE ARE NOT IN THE CONTRACT** (request server-persistence-15: 0.25 m,
+   1 m/s by the lead's decision; until its commit the default stands in `src/sim/contact/tuning.ts`). A MEMBER
+   HELD ON THE BODY SAID LOST is cured by reading and flown by no case (14.2).
 2. **THE FIRST CONTROL TICK OF A PILE** (the lead's item 4: 111 to 141 ms for 137 welds, the steps before it 46 to
    76 ms): NOT STARTED, nothing of it was looked at. What 13.9 and 12.1 say stands: a weld is executed as two
    operations with the welded vessel encoded and decoded (`weld`: `cloneVessel` twice, `weldDebris`,
@@ -2233,6 +2323,12 @@ said when they are not). The server's "a version-1 checkpoint restored through a
   test's counts before any commit (14.2, "tried and dropped").
 - TWO TESTS WERE RESTATED for the debris tolerance (pile.test.ts, sim-island/outcomes.test.ts): each said "one
   hash" at a tick where a piece of debris still touches.
+- 4565507d BROKE TWO TESTS OF THE SERVER (tests/unit/net) THAT THIS PACKAGE'S GATE DID NOT RUN before its commit
+  (the at-head gate over the other packages was run on 3a66d9f1 only): one is the test's to restate, the
+  other was A FAULT OF THE ISLAND that the tolerance made common (`replicaLost` on a member without a twin
+  did nothing: 14.2). Found by the universe's F14, a commit later.
+- THE REHEARSAL'S FIRST FORM (8a506c09) HAD A SLICE OF A THIRD OF A SECOND (the scratch craft launched in one
+  slice): the lead refused it; the sliced launch is the form for a page (14.3).
 - Counters were put into `island.ts` three times to see why a member was due, run on the working tree and taken
   out again before each commit; a scratch run changed `DEBRIS_OUTCOME_TOLERANCE_DEFAULT` in its own process (the
   probe at 1 m/s): nothing of either is committed.

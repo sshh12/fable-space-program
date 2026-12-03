@@ -13,8 +13,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { LocalSession } from '@/core/contracts/session';
 import { awaitSessionTerrain } from '@/pilot';
-import { createSession, rehearse, type Rehearsal } from '@/session';
-import { controls, flatTerrain, loadLibrary } from './fixtures';
+import { createLocalSession, createSession, rehearse, type Rehearsal } from '@/session';
+import { controls, createRealTerrain, flatTerrain, loadLibrary } from './fixtures';
 
 const SCENARIO = 'lunar-direct';
 let defs: DefLibrary;
@@ -45,19 +45,22 @@ async function flight(sim: LocalSession, seconds: number, between?: () => Promis
 describe('the rehearsal of a launch, in slices counted in work', () => {
   it('one press: the first slice makes the scratch session, the rest fly it a frame each to the clamps\' release and two seconds more; the same slices, frames and events on every run', async () => {
     const first = rehearse(defs, SCENARIO, { terrain: flatTerrain(defs) });
-    expect(first.done).toBe(false);
-    // The first slice makes the session and flies nothing.
+    expect([first.done, first.phase]).toEqual([false, 'making']);
+    // The first slice makes the session, the second has it ready (the scenario's own craft on its pad): neither flies a frame.
     expect(await first.slice()).toBe(false);
-    expect([first.slices, first.frames]).toEqual([1, 0]);
+    expect([first.slices, first.frames, first.phase]).toEqual([1, 0, 'opening']);
+    expect(await first.slice()).toBe(false);
+    expect([first.slices, first.frames, first.phase]).toEqual([2, 0, 'flying']);
     await run(first);
-    expect(first.done).toBe(true);
+    expect([first.done, first.phase]).toEqual([true, 'done']);
     expect(first.presses).toEqual([{ frame: 0, ok: true, reason: null }]);
     expect(first.warmed).toContain('clampsReleased');
-    // A frame a slice from the second on; the script ends two seconds of frames after the clamps let go.
-    expect(first.slices).toBe(first.frames + 1);
+    // A frame a slice from the third on; the script ends two seconds of frames after the clamps let go.
+    expect(first.slices).toBe(first.frames + 2);
+    expect(first.launchSlices).toBe(0);
     expect(first.frames).toBeGreaterThan(120);
     expect(await first.slice()).toBe(true);
-    expect(first.slices).toBe(first.frames + 1);
+    expect(first.slices).toBe(first.frames + 2);
     const again = rehearse(defs, SCENARIO, { terrain: flatTerrain(defs) });
     await run(again);
     expect([again.slices, again.frames, again.warmed]).toEqual([first.slices, first.frames, first.warmed]);
@@ -70,7 +73,7 @@ describe('the rehearsal of a launch, in slices counted in work', () => {
     const eight = rehearse(defs, SCENARIO, { terrain: flatTerrain(defs) });
     await run(eight, 8);
     expect([eight.frames, eight.warmed]).toEqual([one.frames, one.warmed]);
-    expect(eight.slices).toBe(1 + Math.ceil(one.frames / 8));
+    expect(eight.slices).toBe(2 + Math.ceil(one.frames / 8));
     const three = rehearse(defs, SCENARIO, { terrain: flatTerrain(defs), presses: 3 });
     await run(three, 8);
     expect(three.presses).toHaveLength(3);
@@ -88,7 +91,7 @@ describe('the rehearsal of a launch, in slices counted in work', () => {
     r.dispose();
     expect(r.done).toBe(true);
     expect(await r.slice()).toBe(true);
-    expect(r.frames).toBe(19);
+    expect(r.frames).toBe(18);
   });
 
   it('IT NEVER TOUCHES THE FLIGHT: the flight after a rehearsal on the same terrain authority, and the flight whose frames alternate with a rehearsal\'s slices, are the flight without one to the hash', async () => {
@@ -105,4 +108,72 @@ describe('the rehearsal of a launch, in slices counted in work', () => {
     expect(await flight(createSession(defs, SCENARIO, { terrain: both }), SECONDS, () => beside.slice())).toBe(plain);
     expect(beside.done).toBe(true);
   });
+});
+
+describe('FOR A PAGE: the scratch craft launched by the session\'s own sliced launch, on real ground (no slice of a rehearsal larger than a slice of a launch)', () => {
+  const UNIVERSE = 'local-universe';
+  const SLICE = 1024;
+  const request = (name: string) => {
+    const sc = defs.scenarios[SCENARIO]!;
+    return { vehicleId: sc.vehicle, site: sc.site, pad: sc.pad!, slot: { kind: 'live' as const }, name, mission: SCENARIO };
+  };
+  /** The flight as a page makes it: a universe without a craft, the craft launched in slices by frames that pass no time (so that it is seated at one tick whatever the slices), then `seconds` of frames. Returns the state hash and how many slices its launch took. */
+  async function pageFlight(terrain: Awaited<ReturnType<typeof createRealTerrain>>, seconds: number): Promise<{ hash: string; launchSlices: number }> {
+    const sim = createLocalSession(defs, UNIVERSE, { terrain, launchSliceVertices: SLICE });
+    await sim.ready;
+    let seat: { ok: boolean } | null = null;
+    void sim.universe.spawn(request('The flight')).then((a) => (seat = a));
+    for (let k = 0; seat === null && k < 100_000; k++) {
+      expect(await awaitSessionTerrain(sim)).toBeNull();
+      sim.advance(0);
+      sim.snapshot();
+      await new Promise<void>((turn) => setImmediate(turn));
+    }
+    expect(seat).toMatchObject({ ok: true });
+    const launchSlices = sim.launchSlices;
+    sim.setControls(controls({ throttle: 1 }));
+    expect(sim.commands.stage().ok).toBe(true);
+    for (let f = 0; f < seconds * 60; f++) {
+      expect(await awaitSessionTerrain(sim)).toBeNull();
+      sim.advance(1 / 60);
+      sim.snapshot();
+    }
+    const hash = sim.stateHash();
+    sim.dispose();
+    return { hash, launchSlices };
+  }
+
+  it('the launch is made in the session\'s slices, one a slice of the rehearsal; the same slices on every run; and the flight launched after it from the same pad is the flight without one to the hash, with its pad\'s surface already made', async () => {
+    const plain = await pageFlight(await createRealTerrain(defs), 10);
+    expect(plain.launchSlices).toBeGreaterThan(100);
+    const counts: string[] = [];
+    let after: { hash: string; launchSlices: number } | null = null;
+    for (let pass = 0; pass < 2; pass++) {
+      const terrain = await createRealTerrain(defs);
+      const r = rehearse(defs, UNIVERSE, { terrain, launchSliceVertices: SLICE, launch: request('The rehearsal') });
+      const phases: Record<string, number> = {};
+      for (let k = 0; k < 100_000; k++) {
+        const phase = r.phase;
+        if (await r.slice()) break;
+        phases[phase] = (phases[phase] ?? 0) + 1;
+        // (A launch's slice runs when its caller's turn ends: here, before the next slice is asked for.)
+        await new Promise<void>((turn) => setImmediate(turn));
+      }
+      expect(r.done).toBe(true);
+      expect(r.presses).toEqual([{ frame: 0, ok: true, reason: null }]);
+      expect(r.warmed).toContain('clampsReleased');
+      // ONE SLICE TO MAKE THE SESSION, ONE TO HAVE IT READY, THE LAUNCH'S OWN SLICES, THEN A FRAME A SLICE.
+      expect([phases['making'], phases['opening']]).toEqual([1, 1]);
+      expect(r.launchSlices).toBeGreaterThan(100);
+      expect(r.launchSlices).toBe(phases['launching']! - 1);
+      counts.push(`${r.slices}/${r.launchSlices}/${r.frames}/${r.warmed.join()}`);
+      if (pass === 0) after = await pageFlight(terrain, 10);
+    }
+    // The slices are counts of work: the same on every run.
+    expect(counts[1]).toBe(counts[0]);
+    // THE FLIGHT AFTER THE REHEARSAL, FROM THE SAME PAD OF THE SAME AUTHORITY: the same craft to the hash, and its launch has less to make.
+    expect(after!.hash).toBe(plain.hash);
+    expect(after!.launchSlices).toBeLessThan(plain.launchSlices / 2);
+    console.log(`a rehearsal with its craft launched in slices of ${SLICE} vertices: slices/launch slices/frames/seen ${counts[0]}; the flight's own launch ${plain.launchSlices} slices without a rehearsal, ${after!.launchSlices} after one`);
+  }, 300_000);
 });

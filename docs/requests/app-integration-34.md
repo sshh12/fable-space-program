@@ -19,21 +19,31 @@ to the pad; behind the title's key), it rehearses that scenario's launch on THE 
 USE:
 
     import { rehearse, type Rehearsal } from '@/session';
-    const rehearsal: Rehearsal = rehearse(defs, scenarioId, { terrain, presses: 1 });
+    // THE SCRATCH CRAFT IS LAUNCHED AS THE FLIGHT'S WILL BE: the universe without a craft the flight's session is
+    // made of, the same `launchSliceVertices` and `vehicleFacts`, the flight's own spawn request.
+    const rehearsal: Rehearsal = rehearse(defs, universeScenarioId, { terrain, launchSliceVertices, vehicleFacts, launch: request, presses: 1 });
     // one slice in a turn that has room for one, until it answers true:
-    if (!rehearsal.done) void rehearsal.slice();          // a frame of the scratch session (0.6 ms at the mean)
+    if (!rehearsal.done) void rehearsal.slice();
     // when the flight begins before it is over, or the menu is left:
     rehearsal.dispose();
 
-- THE FIRST `slice()` MAKES THE SCRATCH SESSION: the one piece that is not divided (what a session costs to open:
-  330 ms headless on the real tiles for `lunar-direct` on its pad). It belongs where a stall is not seen (behind
-  the title, before a transit's first frame), not in a frame of a camera flight. A scratch session opened with
-  `launchSliceVertices` would spread its pad's collision surface like the flight's own launch does: say so if
-  the app wants the option passed through (`rehearse` takes the session's options).
-- EVERY LATER `slice(frames = 1)` flies that many frames of the scratch session (`advance(1/60)` and a
-  `snapshot()`) and waits first for whatever terrain the scratch session asks for. Its own largest frames are the
-  very frames it is there to take from the flight: the scratch ignition (about 12 to 20 ms, once), so a slice
-  can be that long once or twice in a rehearsal; the rest are a fraction of a millisecond.
+- NO SLICE OF IT IS LARGER THAN A SLICE OF A LAUNCH (the lead's condition: a slice of a third of a second is a
+  stalled page wherever it runs). The slices, in order (`rehearsal.phase`): ONE that makes the scratch session;
+  ONE that has it ready (a universe without a craft); THE LAUNCH'S OWN SLICES, one per `slice()` (each is one
+  `advance` of the scratch session: the vehicle's analysis unless `vehicleFacts` hands it over, the bound by
+  place, the list of tiles, the pad's collision surface `launchSliceVertices` vertices at a time, the seat); then
+  A FRAME A SLICE. A launch's slice runs when its caller's turn ends: in the same task as the `slice()` that
+  let it go on. The hand-off of contact-docking, 14.3, has the largest slice of each phase in milliseconds.
+- THE SCRATCH CRAFT STANDS ON THE FLIGHT'S PAD: what its launch makes of the pad's collision surface (a memo of the
+  terrain authority) the flight's own launch finds made - the flight's launch has a fraction of its slices left
+  (the same craft to the hash; with a clock that runs through a sliced launch it is seated that many frames
+  earlier, as after any earlier launch from that pad).
+- EVERY SLICE OF THE PHASE 'flying' (`slice(frames = 1)`) flies that many frames of the scratch session
+  (`advance(1/60)` and a `snapshot()`) and waits first for whatever terrain the scratch session asks for. Its
+  own largest frame is the very frame it is there to take from the flight: the scratch ignition (about 12 ms,
+  once); the rest are a fraction of a millisecond.
+- Without `launch` (`rehearse(defs, scenarioId, { terrain })`, the scenario with its own craft) the craft is
+  launched in ONE slice of a third of a second: for a tool and a test, not for a page.
 - `presses`: 1 rehearses the ignition and the clamps' release (299 frames in all for `lunar-direct`: the clamps
   let go after about three seconds, and two seconds more); more presses rehearse the later stagings one after
   another on the pad (a separation, the fairing's jettison: two seconds of frames each).

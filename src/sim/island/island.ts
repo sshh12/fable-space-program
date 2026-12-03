@@ -326,7 +326,7 @@ export class IslandImpl implements Island {
   mode: StepMode;
   rate: number;
   mergeTick: number | null = null;
-  readonly counters: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, contactPairs: 0, armedTests: 0, armedSweeps: 0 };
+  readonly counters: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, contactPairs: 0, armedTests: 0, armedSweeps: 0, debrisDuePosition: 0, debrisDueVelocity: 0, debrisDueStill: 0, debrisDueApart: 0 };
 
   readonly frames: BodyFrames;
   readonly policy: TerrainPolicy;
@@ -1709,7 +1709,10 @@ export class IslandImpl implements Island {
         }
       }
       // It left the sub-stepped path (or the island): what the replica holds of it is put right once, and let go.
-      if (!r.removed && r.vessel.hold === null && !this.outcomes.has(r) && (!s.ok || !this.shadowExact(r, s))) this.outcomes.set(r, []);
+      if (!r.removed && r.vessel.hold === null && !this.outcomes.has(r) && (!s.ok || !this.shadowExact(r, s))) {
+        this.outcomes.set(r, []);
+        if (s.apart !== undefined) this.counters.debrisDueApart++;
+      }
       // (Kept under the threshold watch where the island follows the break-ups: the twin of a member that may break next.)
       if (!this.outcomes.has(r) && !(follow && !r.removed && r.vessel.hold === null && ((r.thresholdWatch && r.mode === 'integrated') || s.until > this.tick))) this.shadows.delete(r);
       else s.touch = false;
@@ -1764,12 +1767,22 @@ export class IslandImpl implements Island {
     const reach = structureOf(a).boundingRadius;
     const rim = v3.dist(a.w, b.w) * reach;
     const off = Math.max(dr, turned * reach);
-    if (off > d.position || dv > d.velocity || rim > d.velocity) return true;
+    // (Which tolerance it left is counted, `IslandCounters`: what the stream's outcomes of debris are made of.)
+    if (off > d.position) {
+      this.counters.debrisDuePosition++;
+      return true;
+    }
+    if (dv > d.velocity || rim > d.velocity) {
+      this.counters.debrisDueVelocity++;
+      return true;
+    }
     // Within the debris tolerances: not due while what stands between the two still changes. Looked at once a control tick.
     if (!controlTick) return false;
     if (s.off === undefined || Math.abs(off - s.off) > t.outcomePositionTolerance) s.still = this.tick;
     s.off = off;
-    return this.tick - (s.still ?? this.tick) >= this.followTicks;
+    if (this.tick - (s.still ?? this.tick) < this.followTicks) return false;
+    this.counters.debrisDueStill++;
+    return true;
   }
 
   /** Begin (again) to follow what a replica holds of a member: the member an outcome's blob states. */
@@ -2064,6 +2077,8 @@ export class IslandImpl implements Island {
     dockingRenamed(this, oldId, id);
     this.policy.drop(`vessel:${oldId}`);
     this.policy.drop(`impact:${oldId}`);
+    // (The hint was about the vessel under its old id, and its disc is given back: the host hints again under the new one.)
+    this.impactHints.delete(oldId);
   }
 
   private stepOptions(extra?: Partial<StepOptions>): StepOptions | undefined {
@@ -2285,8 +2300,17 @@ export class IslandImpl implements Island {
 
   replicaLost(vesselId: string): void {
     const rec = this.byVesselId.get(vesselId);
+    if (!rec) return;
     // (And of every member whose twin was cut from this one's while both are followed: `voidShadow`.)
-    if (rec) this.voidShadow(rec);
+    this.voidShadow(rec);
+    // A MEMBER THE ISLAND NO LONGER FOLLOWS (its last outcome put it right and its twin was let go: a piece that left
+    // its contact) HAS NO TWIN TO VOID - and the island would take it, at its next touch, for a member a replica
+    // holds to the bit, and tell it in a state form against a state the replica never had. And A MEMBER HELD ON THE
+    // BODY (asleep, on its clamps) is told nothing for a contact, with a twin or without: a replica that lost the
+    // word that put it to sleep would keep stepping it. Either is DUE A WHOLE OUTCOME AT ONCE (written at the next
+    // control tick; until then no twin is made of it: every place that makes one from a member's own state looks
+    // for an outcome that is due).
+    if ((!this.shadows.has(rec) || rec.vessel.hold !== null) && !this.outcomes.has(rec) && !rec.removed && this.recordOps && this.mode === 'authoritative') this.outcomes.set(rec, []);
   }
 
   inContact(vesselId: string): boolean {
@@ -2986,6 +3010,8 @@ export class IslandImpl implements Island {
       this.impactHints.delete(vesselId);
       return;
     }
+    // (A hint about a vessel that is no member is not kept: nothing would ever give its disc back.)
+    if (!this.byVesselId.has(vesselId)) return;
     this.impactHints.set(vesselId, point);
     // (A hint: the simulation does not wait for it when the authority refuses it.)
     this.policy.track(`impact:${vesselId}`, point.bodyId, this.frames.info(point.bodyId).radius, dirFromLatLon(point.latitude, point.longitude), IMPACT_DISC_RADIUS, IMPACT_REFRESH_DISTANCE, false);

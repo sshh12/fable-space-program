@@ -12,9 +12,15 @@ at every control tick. The two numbers are rule fields of `rules.contact`; the c
 ## Evidence
 `src/sim/contact/tuning.ts`, `debrisOutcomeTolerance(rules)`: reads `rules.contact.debrisOutcomePositionTolerance`
 and `rules.contact.debrisOutcomeVelocityTolerance` where a document states them, and
-`DEBRIS_OUTCOME_TOLERANCE_DEFAULT` (`{ position: 0.25, velocity: 0.25 }`) where it does not - THE ONE PLACE in
+`DEBRIS_OUTCOME_TOLERANCE_DEFAULT` (`{ position: 0.25, velocity: 1 }`) where it does not - THE ONE PLACE in
 src/sim where a number of contact is stated beside the rules, by the lead's word, until this request is answered.
 `npx vitest run tests/unit/docking/grindingPair.test.ts --reporter=verbose` flies the rule.
+
+THE VALUES ARE THE LEAD'S DECISION OF 2026-12-03, after the server's seed 1116 was flown on 0.25 m and 0.25 m/s:
+0.25 m AND 1 m/s. The position tolerance bounds what a pilot can see (a piece's origin and its rim are never
+further from the truth than it, plus what the ticks to the next control tick add: 3 cm at 1 m/s); the velocity
+tolerance only decides how early a correction is sent, and at 0.25 m/s a staging wreck that is struck several
+times a second sent 92 of 196 debris outcomes for a velocity and not one for a position.
 
 ## Requested change
 Two fields of `UniverseRules.contact`, in the default document with the values flown:
@@ -24,7 +30,7 @@ Two fields of `UniverseRules.contact`, in the default document with the values f
      *  attitudes times its bounding radius). */
     debrisOutcomePositionTolerance: number;   // 0.25
     /** ... and by how much its velocity may differ, m/s (its origin's; and its rim's, by the two body rates). */
-    debrisOutcomeVelocityTolerance: number;   // 0.25
+    debrisOutcomeVelocityTolerance: number;   // 1
 
 With the fields in the contract, contact-docking adds the two names to `CONTACT_TUNING_FIELDS` (a document that
 does not state one as a finite number is then refused by the field's name, like the other eighteen), reads them
@@ -40,4 +46,7 @@ FOR THE SENDER (not a change asked for; what the stream is from that commit on):
 contact is no longer due at every control tick - `Island.outcomePending` is false for it while it is within the
 debris tolerances, so a sender that sends poses of members that are not pending may send its pose (a replica
 takes a pose of it as a correction; the state form states the pose always). `Island.contactTolerance(vesselId)`
-says what a replica's copy of a member in contact is held to.
+says what a replica's copy of a member in contact is held to. WHICH TOLERANCE AN OUTCOME OF DEBRIS WAS DUE BY is
+counted on the island, for whoever owns the stream (`Island.counters`, not state): `debrisDuePosition`,
+`debrisDueVelocity`, `debrisDueStill` (what stood between the piece and the prediction had stopped changing: put
+right once, at rest), `debrisDueApart` (a second after it left its contact: put right once).
