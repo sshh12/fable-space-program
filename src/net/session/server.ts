@@ -28,7 +28,7 @@
  *    into the members NEAR the pilot's own vessel and the FAR ones, which the budget sends at rates of their
  *    own (`setOwnSlot`; `limits.deltaNearDistance`, `deltaFarRateFloor`);
  *  - NO POSE AHEAD OF AN OUTCOME (the lead's decision of 2026-12-03; budget.ts, "OUTCOMES AT A BREAK-UP"; A SETTING,
- *    `ServerConfig.withholdPoses`, OFF BY DEFAULT UNTIL PROTOCOL 9; the order of the outcomes below is not): only
+ *    `ServerConfig.withholdPoses`, which a game server turns on by default; the order of the outcomes below is not): only
  *    this layer knows what a session has been SENT. While an `outcome` of a member waits in the session's budget,
  *    the member's slot is left out of every key and delta offered: such a frame was made after the contact, and
  *    a replica that has not been sent the outcome would find the pose out of its bounds and ask for the whole
@@ -36,7 +36,10 @@
  *    it) and is back with the next key, a second later at most; the outcome is the member's whole state, and the
  *    replica steps it from there meanwhile. The outcomes leave in the order of their RANK: the pilot's own craft
  *    first, then the members by their distance from it between the positions of the last key (one the key does
- *    not hold after those), debris last (`setDebris`: the host says which vessels are);
+ *    not hold after those), debris last (`setDebris`: the host says which vessels are). AN OPERATION OR AN
+ *    OUTCOME OF THE PILOT'S OWN CRAFT is told to the budget as such (`OfferInfo.own`): it leaves in the flush
+ *    that follows its offer, ahead of other members' outcomes and whatever the bucket holds (budget.ts, "THE OWN
+ *    CRAFT");
  *  - declared loss: a ping every `disconnect.pingInterval` when idle, the socket lost after
  *    `disconnect.lossTimeout` without a frame.
  */
@@ -108,12 +111,13 @@ export interface ServerConfig {
   /** True while the role is in standby (a stage move): every Hello is refused with 'standby'. */
   standby?: boolean;
   /**
-   * NO POSE AHEAD OF AN OUTCOME (the file's header): the rule is A SETTING, OFF UNLESS THIS IS TRUE (the lead's
-   * decision of 2026-12-03, until protocol 9's compact contact outcome: with a whole member an outcome, thirty of
-   * them take up to a second under the budget, and a piece that has neither pose nor outcome meanwhile is put
-   * back by 13 to 24 m when its outcome arrives; without the rule the client asks for its island a few times in
-   * a break-up and its picture is right). The outcomes' order by rank and their share of the structure reserve
-   * are not part of the setting: they hold either way.
+   * NO POSE AHEAD OF AN OUTCOME (the file's header): the rule is A SETTING, OFF UNLESS THIS IS TRUE. A game
+   * server turns it on by default since the lead's word of 2026-12-03 (`WITHHOLD_POSES`, with the compact contact
+   * outcome: a state form leaves within a few ticks, and the client's line was flown on that stream); a session
+   * made without it has it off (with a whole member an outcome, thirty of them take up to a second under the
+   * budget, and a piece that has neither pose nor outcome meanwhile is put back by 13 to 24 m when its outcome
+   * arrives). The outcomes' order by rank, their share of the structure reserve and the own craft's rule are not
+   * part of the setting: they hold either way.
    */
   withholdPoses?: boolean;
 }
@@ -703,7 +707,7 @@ export class ServerSession {
     if (m.type === 'ships' && m.removed !== undefined) m = { ...m, removed: this.boundRemoved(m.removed) };
     if (m.type === 'islandOp') {
       const noted = this.noteOperation(m);
-      this.offer(m, supersedeKey(m), noted.rank, noted.alsoNames);
+      this.offer(m, supersedeKey(m), noted.rank, noted.alsoNames, noted.own);
       // A member whose state-form outcomes the budget let go (too many waited): the host tells the island, whose
       // next outcome of the member is whole (request server-persistence-9: "deliver each, or call `replicaLost`").
       for (const member of this.budget.takeLost()) {
@@ -764,7 +768,7 @@ export class ServerSession {
    * returned in `alsoNames`, so that the budget pins that outcome before the operation as it pins the first's
    * (an operation applies to the state the waiting outcome of EVERY member it names establishes).
    */
-  private noteOperation(m: Extract<ServerMessage, { type: 'islandOp' }>): { rank?: number; alsoNames?: string[] } {
+  private noteOperation(m: Extract<ServerMessage, { type: 'islandOp' }>): { rank?: number; alsoNames?: string[]; own?: boolean } {
     const body = m.body;
     const view = this.keyView !== null && this.keyView.island === m.island ? this.keyView : null;
     if (body.op === 'outcome') {
@@ -774,13 +778,20 @@ export class ServerSession {
       // (BY THE VESSEL'S ID where the host named the last key's members: a slot is the member order's at the
       // operation's tick, and the order changes with every member that leaves.)
       if (view !== null && view.ids !== null) {
-        if (m.vesselId === view.ownId) return { rank: 0 };
+        if (m.vesselId === view.ownId) return { rank: 0, own: true };
         return { rank: (this.debris.has(m.vesselId) ? 2 : 1) * RANK_TIER + (view.distById.get(m.vesselId) ?? RANK_UNKNOWN_DISTANCE) };
       }
-      if (this.ownSlot !== null && body.slot === this.ownSlot) return { rank: 0 };
+      if (this.ownSlot !== null && body.slot === this.ownSlot) return { rank: 0, own: true };
       const distance = view !== null ? view.dist.get(body.slot) : undefined;
       return { rank: (this.debris.has(m.vesselId) ? 2 : 1) * RANK_TIER + (distance ?? RANK_UNKNOWN_DISTANCE) };
     }
+    // AN OPERATION OF THE PILOT'S OWN CRAFT (a part of it destroyed, it split, it was captured): by the vessel's id
+    // where the host named the last key's members, else by the slot the body names. The budget never holds it
+    // behind another member's outcome nor for the bucket (budget.ts, "THE OWN CRAFT").
+    const own =
+      view !== null && view.ids !== null && view.ownId !== null
+        ? m.vesselId === view.ownId
+        : this.ownSlot !== null && ((body.op === 'split' || body.op === 'destroy' || body.op === 'replace' || body.op === 'pose' || body.op === 'remove') ? body.slot === this.ownSlot : body.op === 'merge' ? body.base === this.ownSlot || body.other === this.ownSlot : body.op === 'capture' || body.op === 'release' ? body.a === this.ownSlot || body.b === this.ownSlot : false);
     const seconds = body.op === 'merge' ? [body.base, body.other] : body.op === 'capture' || body.op === 'release' ? [body.a, body.b] : [];
     let alsoNames: string[] | undefined;
     if (view !== null && view.ids !== null) {
@@ -797,7 +808,7 @@ export class ServerSession {
         else if (at.slot > gone) at.slot--;
       }
     }
-    return alsoNames ? { alsoNames } : {};
+    return { ...(alsoNames ? { alsoNames } : {}), ...(own ? { own: true } : {}) };
   }
 
   /**
@@ -876,7 +887,7 @@ export class ServerSession {
   }
 
   /** Encode a message (against the session's handles) and offer it to the budget under `key`; `rank`: the turn of an outcome among the waiting ones; `alsoNames`: members an operation names beyond those its message states (`noteOperation`). */
-  private offer(m: ServerMessage, key: string | null, rank?: number, alsoNames?: string[]): void {
+  private offer(m: ServerMessage, key: string | null, rank?: number, alsoNames?: string[], own?: boolean): void {
     const record = encodeMessage(m, this.handles);
     const handles = this.handles.takePending();
     if (handles) this.budget.offer(encodeMessage(handles), 0, null, this.now);
@@ -887,7 +898,7 @@ export class ServerSession {
     let op = operationRole(m);
     if (op !== null && alsoNames !== undefined) op = { outcomeOf: op.outcomeOf, names: [...op.names, ...alsoNames.filter((n) => !op!.names.includes(n))] };
     const stateOutcome = m.type === 'islandOp' && m.body.op === 'outcome' && isStateOutcome(m.body.member);
-    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op, island, frame, controlFrame, nearOrigin: m.type === 'nearOrigin', rank, stateOutcome, ...(m.type === 'islandOp' || m.type === 'islandEnter' ? { tick: m.tick } : {}) });
+    this.budget.offer(record, budgetClassOf(m), key, this.now, { obsoletes: obsoletedKeys(m), islandEnter: m.type === 'islandEnter', contact: m.type === 'islandDelta' && m.vessels.some((v) => v.contact !== null), op, island, frame, controlFrame, nearOrigin: m.type === 'nearOrigin', rank, stateOutcome, ...(own ? { own: true } : {}), ...(m.type === 'islandOp' || m.type === 'islandEnter' ? { tick: m.tick } : {}) });
   }
 
   /** Release what the budget allows now (`closing`: everything, the socket is about to close). */

@@ -577,7 +577,10 @@ describe('the budget against real frames, per scenario', () => {
       // The stack while it is whole journals no outcome in these flights; its member is 7,656 B in the island's own
       // measurement (490 kB for 64 of them, docs/handoff/island-core.md), carried here as that many opaque bytes.
       const big = largestOf(stack);
-      const whole: IslandOpMessage = { ...big, body: { op: 'outcome', slot: 0, outcomes: ['touchdown'], member: new Uint8Array(7656).map((_, i) => (i * 31) & 0xff) } };
+      // (A WHOLE member: its first byte is never 0, which is the state form's mark, `isStateOutcome`. Until builder 9
+      // this blob began with 0 and was carried as a state form since the sender's rule for that form: never replaced,
+      // let go by the backlog rule, its "final outcome" delivered by the luck of the timing.)
+      const whole: IslandOpMessage = { ...big, body: { op: 'outcome', slot: 0, outcomes: ['touchdown'], member: new Uint8Array(7656).map((_, i) => (1 + i * 31) & 0xff) } };
       const lines: string[] = [];
       const SECONDS = 60;
       const outcomeRate = limits.outcomeFloorShare * RATE;
@@ -613,7 +616,7 @@ describe('the budget against real frames, per scenario', () => {
           const finals = Array.from({ length: members }, (_, m) => (SECONDS * 60 - 2) * members + m + 1);
           const finalDelay = finals.map((seq) => {
             const sent = t.ops.find((o) => o.op.seq === seq);
-            expect(sent, `the final outcome #${seq}`).toBeDefined();
+            expect(sent, `the final outcome #${seq} (${name}, ${when}: ${t.ops.length} outcomes delivered, the socket ${t.closed === null ? 'open' : `closed: ${JSON.stringify(t.closed)}`})`).toBeDefined();
             return sent!.atS - offered.get(seq)!;
           });
           const counts = [...turns.values()];

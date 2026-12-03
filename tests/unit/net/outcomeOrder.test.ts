@@ -356,6 +356,77 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
       expect(slotsOf(names(sent).find((n) => n.startsWith('key@500'))!)).toEqual([0, 1, 2]);
     });
 
+    it('THE OWN CRAFT\'S RECORDS WAIT NO PUMP (the traced shape of the client\'s seed 6): its three state forms of consecutive control ticks and its `destroy`, queued behind forty other members\' records under a starved budget, each leave in the flush of their own control tick, in order', () => {
+      const sent: Sent[] = [];
+      // STARVED: no burst, no structure reserve, 3 kB a second, and the key of forty-one members has just left: what
+      // the bucket and its second of credit still hold is less than forty state forms of a hundred bytes.
+      const gw = withholding({ bytesPerSecond: 3000, burstSeconds: 0 }, (s) => sent.push(s));
+      const OTHERS = 40;
+      gw.session.setOwnSlot(0);
+      gw.session.setKeyMembers(Array.from({ length: OTHERS + 1 }, (_, k) => idOf(k)));
+      gw.at(1000);
+      gw.push(key(120, OTHERS + 1));
+      expect(sent.map((s) => s.type)).toContain('islandKey');
+      sent.length = 0;
+      // THE BREAK-UP AROUND THE PILOT: forty other members' state forms of one tick, then the frame of that tick.
+      for (let k = OTHERS; k >= 1; k--) gw.push(stateOutcome(k, 124, 100));
+      gw.push(delta(124, 120, OTHERS + 1));
+      const first = sent.filter((s) => s.type === 'islandOp').length;
+      // (The bucket and its second of credit carried some of them; the rest wait, and the budget is in debt.)
+      expect(first).toBeGreaterThan(0);
+      expect(first).toBeLessThan(OTHERS);
+      // THE NEXT THREE CONTROL TICKS: a state form of the OWN craft at each, then a part of it destroyed.
+      const left: { pump: number; what: string; tick: number }[] = [];
+      const pump = (n: number, atMs: number, record: Op): void => {
+        const from = sent.length;
+        gw.at(atMs);
+        gw.push(record);
+        // (The frame of the control tick follows its operations: the flush of what follows an outcome.)
+        gw.push(delta(124 + 4 * n, 120, OTHERS + 1));
+        for (const s of sent.slice(from)) {
+          if (s.type !== 'islandOp') continue;
+          const o = decodeOne(s.record) as Op;
+          if (o.vesselId === idOf(0)) left.push({ pump: n, what: o.body.op, tick: o.tick });
+        }
+      };
+      // (Four control ticks later: the forty are an EARLIER ROUND of outcomes, and most of them still wait.)
+      for (const t of [1033, 1066, 1100]) gw.at(t);
+      pump(1, 1133, stateOutcome(0, 140));
+      pump(2, 1166, stateOutcome(0, 144));
+      pump(3, 1200, stateOutcome(0, 148));
+      pump(4, 1233, op(idOf(0), 152, { op: 'destroy', slot: 0, parts: [1], cause: 'collision' }));
+      // EACH IN ITS OWN PUMP, IN ORDER: none waited for the forty.
+      expect(left).toEqual([
+        { pump: 1, what: 'outcome', tick: 140 },
+        { pump: 2, what: 'outcome', tick: 144 },
+        { pump: 3, what: 'outcome', tick: 148 },
+        { pump: 4, what: 'destroy', tick: 152 },
+      ]);
+      const stats = gw.session.budget.stats;
+      // Each of the four went ahead of other members' outcomes that had been offered before it, and those the
+      // ordinary rules could not pay (the bucket a second in debt, no reserve) were paid by the own craft's allowance.
+      expect(stats.ownAhead).toBe(4);
+      expect(stats.ownForced).toBeGreaterThanOrEqual(1);
+      expect(stats.ownForcedBytes).toBeLessThan(4 * 400);
+      // The other members' records still waited when the `destroy` left (the budget was starved), and none is lost:
+      // every one arrives, each member's own in its order, and nothing was told to the island.
+      const before = sent.filter((s) => s.type === 'islandOp' && (decodeOne(s.record) as Op).vesselId !== idOf(0)).length;
+      expect(before).toBeLessThan(OTHERS);
+      for (let t = 1200; t <= 30_000; t += 33) gw.at(t);
+      const others = sent.filter((s) => s.type === 'islandOp').map((s) => decodeOne(s.record) as Op).filter((o) => o.vesselId !== idOf(0));
+      expect(others).toHaveLength(OTHERS);
+      expect(new Set(others.map((o) => o.vesselId)).size).toBe(OTHERS);
+      expect(stats.stateOutcomesLost).toBe(0);
+      expect(gw.replicasLost).toEqual([]);
+      // THE STREAM'S ORDER HOLDS: operations that are no outcome in increasing `seq` (there is one), and no pose of
+      // the own craft's tick left before the own craft's record of that tick.
+      const order = sent.map((s) => decodeOne(s.record));
+      const destroyAt = order.findIndex((m) => m.type === 'islandOp' && m.body.op === 'destroy');
+      const frameAfter = order.findIndex((m) => m.type === 'islandDelta' && m.tick === 124 + 4 * 4);
+      expect(destroyAt).toBeGreaterThan(-1);
+      expect(frameAfter).toBeGreaterThan(destroyAt);
+    });
+
     it('MEASURED: A THIRTY-PIECE BREAK-UP IN THE STATE FORM IS GONE IN THE FLUSH THAT FOLLOWS IT, with the structure reserve there and with its upper half and the burst spent; the own craft first, debris last', () => {
       const lines: string[] = [];
       for (const state of ['the structure reserve there', 'the reserve\'s upper half and the ordinary burst spent a minute before'] as const) {

@@ -78,6 +78,21 @@
  *     An outcome that an operation pinned needs no such care: it is in the operations' lane, and nothing offered
  *     after it is released before it.
  *
+ * THE OWN CRAFT (`OfferInfo.own`; the lead's rule of 2026-12-03 after the client's trace of its own craft's break
+ * shown 5 to 9 ticks late: the own craft's state forms of the second before it had been let out in bunches behind
+ * forty other members' records, and the `destroy` behind them). AN OPERATION OR AN OUTCOME OF THE SESSION'S OWN
+ * CRAFT LEAVES IN THE FLUSH THAT FOLLOWS ITS OFFER: it is the smallest and the most important part of a break-up's
+ * bytes. Two things make it so. ITS PLACE: in the operations' lane it stands ahead of every other member's outcome
+ * that waits there, whatever the round (`aheadOfOthers`: never ahead of an operation, a frame or a control frame
+ * that was offered before it, nor of an outcome of a member it names: the order of the stream is untouched; a
+ * WHOLE outcome of the own craft stays a latest-wins record whose tier is the first, paid by the outcomes' own
+ * bytes, and is let out past other members' outcomes that wait in the lane: `payOwnWhole`). ITS BYTES, for a
+ * state form and for an operation that is no outcome: when the ordinary rules of level 1 cannot pay the head of the lane, the own
+ * craft's record is released with what must precede it and nothing else (`forceOwn`), from the structure reserve
+ * while it holds the bytes, else from an allowance of its own beside the bucket (`OWN_CREDIT_S` seconds of the
+ * sustained budget, filled at `OWN_CREDIT_SHARE` of the sustained rate; the account's, like the bucket): no
+ * other lane loses a byte to it, and a craft that grinds on past it is back on the ordinary rules.
+ *
  * CONTROL FRAMES AND THE ORDER OF THE STREAM (protocol 7). A control frame (`OfferInfo.controlFrame`: a delta
  * that carries one member's control state alone, perhaps for a tick ahead of the island) is a reliable record
  * of level 1: it keeps its place among the operations, is never replaced and never shed, and is paid like an
@@ -159,6 +174,10 @@ interface Waiting {
   /** An operation's island and stamp (null for every other record). */
   opIsland: number | null;
   opTick: number | null;
+  /** A record OF THE SESSION'S OWN CRAFT (`OfferInfo.own`): it leaves in the flush that follows its offer ("THE OWN CRAFT" in the module comment). */
+  own: boolean;
+  /** The members an operation that is no outcome names (`OperationRole.names`); null for every other record. */
+  names: readonly string[] | null;
 }
 
 export interface BudgetStats {
@@ -196,6 +215,10 @@ export interface BudgetStats {
   stateOutcomesLost: number;
   /** Outcomes dropped because their island was sent whole at a later tick than their stamp. */
   outcomesDeadAtEnter: number;
+  /** Records of the session's own craft that left ahead of other members' outcomes that had been offered before them, and the records the ordinary rules would have held that left for one (the own craft's and what had to precede it), with their bytes. */
+  ownAhead: number;
+  ownForced: number;
+  ownForcedBytes: number;
 }
 
 export interface BudgetOptions {
@@ -237,6 +260,8 @@ export interface OfferInfo {
   rank?: number;
   /** The `outcome` is in the STATE FORM (its member blob begins with a zero byte: `isStateOutcome`): never replaced, never dropped, in the operations' lane. */
   stateOutcome?: boolean;
+  /** An operation or an outcome OF THE SESSION'S OWN CRAFT: it is never held behind another member's outcome nor for the bucket ("THE OWN CRAFT" in the module comment). */
+  own?: boolean;
 }
 
 /** Records released, in the order to send them, each with the key a sender queue may still supersede it under. */
@@ -258,6 +283,16 @@ const OUTCOME_ROUND_MS = 100;
 export const OUTCOME_TIER = 1e15;
 /** How much of state-form outcomes may wait, in seconds of the sustained budget, before a member's are let go and the island is told (`offerStateOutcome`). */
 const STATE_BACKLOG_S = 2;
+/**
+ * THE OWN CRAFT'S ALLOWANCE (`forceOwn`): bytes BESIDE the bucket that pay a record of the session's own craft (and
+ * what must precede it) when the ordinary rules pay nothing. It holds `OWN_CREDIT_S` seconds of the sustained
+ * budget and fills at `OWN_CREDIT_SHARE` of the sustained rate: a break-up's own records (a state form is a few
+ * hundred bytes) leave at their ticks for seconds on a spent burst, a craft that grinds on is back on the
+ * ordinary rules, and no other lane loses a byte to it. What a client may be sent over any long span is the
+ * sustained rate and this share of it.
+ */
+const OWN_CREDIT_S = 4;
+const OWN_CREDIT_SHARE = 0.25;
 const NEAR_DELTA = 'islandDelta:';
 const FAR_DELTA = 'islandDeltaFar:';
 
@@ -280,6 +315,8 @@ export class BudgetAccount {
   bursting = false;
   /** What was drawn of the structure reserve: [time, bytes]. */
   structureDraws: [number, number][] = [];
+  /** The own craft's allowance, bytes (`DownstreamBudget.forceOwn`); null until a budget first uses the account. */
+  ownCredit: number | null = null;
 }
 
 export class DownstreamBudget {
@@ -347,7 +384,7 @@ export class DownstreamBudget {
     this.acct.tokens = this.bucket;
     this.censusCredit = this.bucket * this.floorShare;
     this.outcomeCredit = this.bucket * this.outcomeShare;
-    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0, stateOutcomes: 0, stateOutcomesLost: 0, outcomesDeadAtEnter: 0 };
+    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0, stateOutcomes: 0, stateOutcomesLost: 0, outcomesDeadAtEnter: 0, ownAhead: 0, ownForced: 0, ownForcedBytes: 0};
   }
 
   // The account's part, read and written where it stands (this budget's own account until `adopt`).
@@ -397,6 +434,7 @@ export class DownstreamBudget {
       account.bursts = own.bursts;
       account.bursting = own.bursting;
       account.structureDraws = own.structureDraws;
+      account.ownCredit = own.ownCredit;
     } else {
       if (account.last !== null && nowMs > account.last) account.tokens = Math.min(this.bucket, account.tokens + ((nowMs - account.last) / 1000) * this.bytesPerSecond);
       account.last = account.last === null ? own.last : Math.max(account.last, nowMs);
@@ -432,7 +470,7 @@ export class DownstreamBudget {
         }
       }
     }
-    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null, opIsland: info.op ? info.island ?? null : null, opTick: info.op ? info.tick ?? null : null };
+    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null, opIsland: info.op ? info.island ?? null : null, opTick: info.op ? info.tick ?? null : null, own: cls === 1 && info.op !== null && info.op !== undefined && info.own === true, names: null };
     // AN ISLAND SENT WHOLE AT A TICK MAKES ITS OLDER OUTCOMES DEAD WEIGHT (the lead's word of 2026-12-03, from the
     // client's line: nine islands were sent again in a run, and each whole member that still waited from before
     // was paid for nothing and arrived after the island it no longer belonged to): the outcomes of that island
@@ -559,7 +597,7 @@ export class DownstreamBudget {
     if (whole >= 0) {
       const o = this.outcomes.splice(whole, 1)[0]!;
       o.key = null;
-      this.ops.push(o);
+      this.ops.splice(o.own ? this.aheadOfOthers(this.ops.length, null) : this.ops.length, 0, o);
       this.stats.pinned++;
     }
     if (nowMs - this.roundAt > OUTCOME_ROUND_MS) {
@@ -574,7 +612,106 @@ export class DownstreamBudget {
       if (!o.state || o.round !== w.round || o.member === member || o.rank <= w.rank) break;
       at--;
     }
+    // THE OWN CRAFT's goes ahead of every other member's outcome that waits in the lane, whatever its round.
+    if (w.own) at = this.aheadOfOthers(at, null);
     this.ops.splice(at, 0, w);
+  }
+
+  /**
+   * THE PLACE OF A RECORD OF THE SESSION'S OWN CRAFT IN THE OPERATIONS' LANE, at or before `at`: ahead of the
+   * outcomes of other members that wait there, and behind the last record that is no outcome (an operation, a
+   * frame, a control frame: the order of the stream is theirs), that is the own craft's, or that is an outcome of
+   * a member the record names (`names`: an operation applies to the state those outcomes establish). An outcome
+   * may arrive after an operation of a higher `seq` that names other vessels (the wire contract, `IslandOpMessage.
+   * seq`), so nothing here changes what a receiver may be sent.
+   */
+  private aheadOfOthers(at: number, names: readonly string[] | null): number {
+    const from = at;
+    while (at > 0) {
+      const o = this.ops[at - 1]!;
+      if (!o.outcome || o.own || (o.member !== null && names !== null && names.includes(o.member))) break;
+      at--;
+    }
+    if (at < from) this.stats.ownAhead++;
+    return at;
+  }
+
+  /**
+   * THE OWN CRAFT'S WHOLE OUTCOME WHILE THE OPERATIONS' LANE WAITS FOR ITS BYTES. A whole member is latest-wins and
+   * large (a stack of 42 parts is more than a second of budget): it keeps the outcomes' own bytes and no others
+   * (their half of the structure reserve, then their floor credit: a whole member every control tick must not
+   * take the near members' floor, lead decision 1 (b) of 2026-12-01), but it is NOT HELD BEHIND OTHER MEMBERS'
+   * OUTCOMES that wait in the lane: when the lane holds nothing but those, it is paid here, where the levels below
+   * the lane are not reached. It does not pass an operation, a frame or a record of the own craft in the lane.
+   */
+  private payOwnWhole(nowMs: number, out: Released[]): void {
+    const o = this.outcomes[0];
+    if (!o || !o.own || this.ops.some((x) => !x.outcome || x.own)) return;
+    if (o.cost <= this.structureLeft(nowMs) - this.structureReserve / 2) {
+      this.stats.outcomesFromReserve++;
+      this.stats.outcomeReserveBytes += o.cost;
+      this.release(o, nowMs, out, true);
+    } else if (this.outcomeCredit >= o.cost && this.floorPays(o)) {
+      this.outcomeCredit -= o.cost;
+      this.release(o, nowMs, out);
+    } else return;
+    this.outcomes.shift();
+    this.stats.ownAhead++;
+  }
+
+  /**
+   * THE OWN CRAFT IS NOT HELD FOR THE BUCKET. The head of the operations' lane cannot be paid by the ordinary rules
+   * and a record of the session's own craft waits in the lane: that record leaves now, with what must precede it
+   * and nothing else: every record before it that is no outcome (operations in their order; before a frame or a
+   * control frame everything, because it is read in the member list those records leave), and the outcomes of the
+   * members those name. The other members' outcomes stay where they are. Paid from the structure reserve while it
+   * holds the bytes, else from THE OWN CRAFT'S ALLOWANCE (`OWN_CREDIT_S`, `OWN_CREDIT_SHARE`: bytes beside the
+   * bucket, so no other lane is starved by it). When the allowance is spent the own craft waits like everybody (a
+   * wreck that grinds for seconds on a spent burst), and its state forms meet the backlog rule
+   * (`offerStateOutcome`). False: nothing left.
+   */
+  private forceOwn(nowMs: number, out: Released[]): boolean {
+    const k = this.ops.findIndex((o) => o.own);
+    if (k < 0) return false;
+    const needed: number[] = [k];
+    const named = new Set<string>();
+    const note = (o: Waiting): void => {
+      if (o.member !== null) named.add(o.member);
+      for (const n of o.names ?? []) named.add(n);
+    };
+    note(this.ops[k]!);
+    let all = false;
+    for (let i = k - 1; i >= 0; i--) {
+      const o = this.ops[i]!;
+      if (!all && o.outcome && !(o.member !== null && named.has(o.member))) continue;
+      needed.push(i);
+      if (!o.outcome && !o.reserve) all = true;
+      note(o);
+    }
+    needed.reverse();
+    let reserve = this.structureLeft(nowMs);
+    let credit = 0;
+    const fromReserve: boolean[] = [];
+    for (const i of needed) {
+      const o = this.ops[i]!;
+      const pays = o.reserve && o.cost <= reserve;
+      if (pays) reserve -= o.cost;
+      else credit += o.cost;
+      fromReserve.push(pays);
+    }
+    const allowance = this.acct.ownCredit ?? OWN_CREDIT_S * this.bytesPerSecond;
+    if (credit > allowance) return false;
+    this.acct.ownCredit = allowance - credit;
+    needed.forEach((i, n) => {
+      const o = this.ops[i]!;
+      this.release(o, nowMs, out, fromReserve[n]);
+      // (From the own craft's allowance, not from the bucket: `release` took it from the bucket.)
+      if (!fromReserve[n]) this.tokens += o.cost;
+      this.stats.ownForced++;
+      this.stats.ownForcedBytes += o.cost;
+    });
+    for (let n = needed.length - 1; n >= 0; n--) this.ops.splice(needed[n]!, 1);
+    return true;
   }
 
   /** The members whose state-form outcomes were let go since the last call (`offerStateOutcome`): the host tells the island that it no longer knows what a replica holds of each. */
@@ -587,6 +724,7 @@ export class DownstreamBudget {
     if (role.outcomeOf !== null) {
       w.key = role.outcomeOf;
       w.outcome = true;
+      w.member = role.outcomeOf;
       const i = this.outcomes.findIndex((x) => x.key === role.outcomeOf);
       if (i >= 0) {
         // The newest blob in the waiting one's place: its age stays (a member that keeps breaking is not sent
@@ -639,7 +777,9 @@ export class DownstreamBudget {
       } else i++;
     }
     w.key = null;
-    this.ops.push(w);
+    w.names = role.names;
+    // (THE OWN CRAFT's operation: ahead of the other members' outcomes that wait in the lane and that it does not name.)
+    this.ops.splice(w.own ? this.aheadOfOthers(this.ops.length, role.names) : this.ops.length, 0, w);
   }
 
   /**
@@ -802,6 +942,7 @@ export class DownstreamBudget {
       }
       this.bursting = burst;
       this.tokens = Math.min(this.bucket, this.tokens + dt * (burst ? this.burstBytesPerSecond : this.bytesPerSecond));
+      if (this.acct.ownCredit !== null) this.acct.ownCredit = Math.min(OWN_CREDIT_S * this.bytesPerSecond, this.acct.ownCredit + dt * this.bytesPerSecond * OWN_CREDIT_SHARE);
       // The floors are shares of the SUSTAINED rate, taken from the same bucket, never extra bytes. An outcome
       // larger than the bucket gathers its own size.
       this.censusCredit = Math.min(this.bucket, this.censusCredit + dt * this.bytesPerSecond * this.floorShare);
@@ -816,16 +957,21 @@ export class DownstreamBudget {
     if (this.control.length > 0) return out;
     // 1: operations in order, each pinned outcome before the operation that names its member: from the bucket
     // while it holds the bytes (or the ordinary burst is there to repay a debt), else from the structure reserve,
-    // else on credit.
+    // else on credit; and when none of that pays the head, the own craft's record that waits in the lane (`forceOwn`).
     while (this.ops.length > 0) {
       const w = this.ops[0]!;
       if (w.cost <= this.tokens || (this.burstLeft(nowMs) > 0 && this.mayBorrow(w))) this.release(w, nowMs, out);
       else if (w.reserve && w.cost <= this.structureLeft(nowMs)) this.release(w, nowMs, out, true);
       else if (this.mayBorrow(w)) this.release(w, nowMs, out);
+      else if (this.forceOwn(nowMs, out)) continue;
       else break;
       this.ops.shift();
     }
-    if (this.ops.length > 0) return out;
+    if (this.ops.length > 0) {
+      // (The lane waits for its bytes; the own craft's WHOLE outcome does not wait behind other members' outcomes.)
+      this.payOwnWhole(nowMs, out);
+      return out;
+    }
     // 1b: THE OUTCOMES THAT WAIT, BY RANK, FROM THE STRUCTURE RESERVE while it holds the bytes of the one whose turn
     // it is (a break-up's first second: the reserve covers contact outcomes as it covers structural operations).
     // Not a byte of the bucket: the levels below have what they had.
