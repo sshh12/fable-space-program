@@ -12,7 +12,7 @@
  *
  * THE RULE SET IS NOT THE DEFAULT ONE: tests/net/server/fixtures/rules-slice.json switches range safety off,
  * because under the default rules every launch is destroyed 20 s after its first input (request
- * universe-directory-10). The run is started with STACK_RULES_FILE set to that file and `--fresh`:
+ * universe-directory-12). The run is started with STACK_RULES_FILE set to that file and `--fresh`:
  *
  *   STACK_RULES_FILE=tests/net/server/fixtures/rules-slice.json STACK_NAME=fsp-server-persistence NET=1 \
  *     npm run stack -- --fresh -- npx vitest run tests/net/server/slice.test.ts
@@ -129,7 +129,7 @@ describe('the vertical slice: combined shape, host stack', () => {
     const first = await ops();
     report.rules = first.rules;
     report.build = first.build;
-    expect(first.rules?.id, 'this line is flown on the slice rule set (request universe-directory-10): start the stack with STACK_RULES_FILE').toBe('slice-no-range-safety');
+    expect(first.rules?.id, 'this line is flown on the slice rule set (request universe-directory-12): start the stack with STACK_RULES_FILE').toBe('slice-no-range-safety');
     expect(first.defsHash).toBe(hashLibrary(defs));
     expect(first.islands).toEqual([]);
 

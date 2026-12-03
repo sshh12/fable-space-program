@@ -198,14 +198,14 @@ describe('the shard core', () => {
   }, 120_000);
 
   /**
-   * REQUEST universe-directory-10 (docs/requests/universe-directory-10.md), the case: `UniverseHost.range` says
+   * REQUEST universe-directory-12 (docs/requests/universe-directory-12.md), the case: `UniverseHost.range` says
    * `padCleared` for every member that has a pad at its first control tick, whatever its altitude and distance
    * (9.4: above `clearAltitude` AND more than `clearDistance` away); the pad is then free `safingTime` (20 s)
    * later, and from there the vehicle's OWN pad counts for range safety: below `rangeSafetyAltitude` its impact
    * point is inside that keep-out, and the range destroys it. No vehicle launched through `Universe.spawn` under
    * the pad duties lives longer than 20 s after its first input. `it.fails`: red the day it is mended.
    */
-  it.fails('REQUEST universe-directory-10: a vehicle that lifts off from its pad under the pad duties is still there 30 s after its first input', async () => {
+  it.fails('REQUEST universe-directory-12: a vehicle that lifts off from its pad under the pad duties is still there 30 s after its first input', async () => {
     const a = await rig(null);
     a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
     a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });

@@ -151,6 +151,8 @@ interface Session {
   fullRelevant: boolean;
   shipsDue: boolean;
   shipsAt: number;
+  /** The clocks the session was last sent, as text (own and live). */
+  clocksSent: { own: string; live: string };
 }
 
 const CONTROL_MS = (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
@@ -338,7 +340,7 @@ export class ShardCore {
     // (A second session of the account takes the first over; a resume is the same session's socket back.)
     const pilot = u.connect(m.accountId, m.callsign, m.token);
     this.host.settle();
-    const s: Session = { n: m.session, accountId: m.accountId, token: m.token, key: null, frameTick: -1, ownSlot: undefined, clock: '', secondAt: -Infinity, halfAt: -Infinity, sites: [], relevantDistance: DEFAULT_RELEVANT_DISTANCE, out: [], fullRelevant: true, shipsDue: true, shipsAt: 0 };
+    const s: Session = { n: m.session, accountId: m.accountId, token: m.token, key: null, frameTick: -1, ownSlot: undefined, clock: '', secondAt: -Infinity, halfAt: -Infinity, sites: [], relevantDistance: DEFAULT_RELEVANT_DISTANCE, out: [], fullRelevant: true, shipsDue: true, shipsAt: 0, clocksSent: { own: '', live: '' } };
     this.sessions.set(s.n, s);
     this.byAccount.set(s.accountId, s);
     // Whatever replica the client holds is not the server's island any more: its next messages hold the island.
@@ -562,11 +564,21 @@ export class ShardCore {
     for (const m of this.feed.take(s.accountId, s.key ? { key: s.key, quantise: quantizePose } : null)) {
       // (The acknowledgements of the pilot's inputs are this core's own, in the client's numbers: `client`.)
       if (m.type === 'inputAck') continue;
-      if (m.type === 'clock' && m.role === 'own') this.setClock(s, m.clock);
+      if (m.type === 'clock') s.clocksSent[m.role] = JSON.stringify(m.clock);
       if (m.type === 'seatResult') s.shipsDue = true;
       out.push(m);
     }
-    // The pilot's clock, when it is another than the one the session holds (a seat taken or left).
+    // The clocks as they stand, when the session was last sent another (the end of the resume window moves the
+    // live clock's schedule without an effect of its own): a client stamps by them, so it is told at once.
+    for (const role of ['own', 'live'] as const) {
+      const now = clockMessageOf(u, s.accountId, role);
+      if (!now) continue;
+      const text = JSON.stringify(now.clock);
+      if (text === s.clocksSent[role]) continue;
+      s.clocksSent[role] = text;
+      out.push(now);
+    }
+    // The pilot's clock as the gateway's session measures stamps on it.
     this.setClock(s, this.clockOf(s.accountId));
     const pilot = u.pilots.get(s.accountId);
     const islandId = pilot?.vesselId ? u.vessels.get(pilot.vesselId)?.islandId ?? null : null;

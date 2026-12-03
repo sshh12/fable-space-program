@@ -282,7 +282,7 @@ const gameRole = {
     const facts = await db.use('lease', (c) => startCheck(c));
     log.info('db-checked', { ...facts });
 
-    // The gateway's port. (The program entry's router has no hook for an upgrade request: request platform-delivery-8.)
+    // The gateway's port. (The program entry's router has no hook for an upgrade request: request platform-delivery-2.)
     const wsServer = http.createServer((_req, res) => {
       res.writeHead(426, { 'Content-Length': '0', Connection: 'close' }).end();
     });

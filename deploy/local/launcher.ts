@@ -62,7 +62,7 @@ export const PORTS = {
   pub: 47208,
   packs: 47209,
   'gate-2': 47210,
-  /** The gateway's socket port of the combined shape (the program entry's router has no upgrade hook yet: request platform-delivery-8). */
+  /** The gateway's socket port of the combined shape (the program entry's router has no upgrade hook yet: request platform-delivery-2). */
   gate: 47211,
   /** The launcher's control port (stop, kill, start a process of the shape). */
   ctl: 47212,
