@@ -1715,32 +1715,19 @@ of the way down; (5) request `terrain-render-9`, read only. The first lines of t
 
 ### 16.0 State (read first)
 
-- FLOWN SO FAR (22:26Z; 16.1): `smoke` and `integrity` GREEN (10 of 10) and the `ocean-15` acceptance (one
-  picture on 20 of 20 loads of `shoreline` and of `pad-noon`: the request is RESOLVED). Job 2 of the list
-  below stands in the GPU line (queued 22:15Z behind four others).
-- !! UNCOMMITTED IN THE WORKING TREE, ON PURPOSE, UNTIL JOB 2 HAS ITS SLOT (it is the BEFORE of the start and
-  the flight spec on the observer rule alone, and the harness serves HEAD) AND UNTIL THE COLD-START BUILDER'S
-  `PipelineSet` IS COMMITTED (src/render/core/shaders/pipelineSet.ts and `MipGenerator.prepare` in
-  src/render/core/util/gpu.ts: in the working tree, not yet in a commit, at 22:40Z; the lead's word: the
-  terrain uses the core's set, not one of its own): the cures of the start, of item 3 and of item 4 -
-  `src/render/terrain/rest.ts` NEW, `gpuPools.ts`, `streamer.ts`, `feature.ts`, `rocks.ts`, `cover.ts`,
-  `materials.ts`, `lowResAlbedo.ts`, `index.ts`, `tests/unit/terrain-render/mipgen.test.ts` NEW,
-  `rest.test.ts` NEW, `materials.test.ts`, `recordingGpu.ts`. Proved headless on the working tree (with the
-  core's uncommitted set in it): typecheck:paths OK; the unit set is run again before the commit.
-  WHAT THEY ARE: (a) the mip generator has ONE pipeline per texture format, made
-  ahead with the asynchronous call, a pass always with eight attachments (the places a batch does not fill are
-  scratch layers), and nothing is uploaded before they exist; (b) the eight shader pipelines are in a
-  `PipelineSet` of the core's: created ahead, never built by a frame (a frame takes them when the set is
-  ready and draws with the ones it took: nothing before the first, the look of a moment ago while a replaced
-  chunk's are created again), the feature busy until the set has settled; the start no longer waits for it;
-  the core's mip pipelines of the material arrays' formats are asked for ahead (`mips.prepare`);
-  (c) the start gives the thread away every 8 ms between its own computations
-  (noise volume in slabs, rock and cover meshes one by one, the colour map by rows); (d) the kept selection
-  compares the observers' bias and the frustum planes with a tolerance (they were compared exactly and to
-  1e-9: never equal in a flight); (e) a request-only pass that asked for nothing rests while nothing it
-  depends on changed; (f) a frame that uploaded tiles copies no material layer. IF THIS BUILDER STOPPED BEFORE
-  COMMITTING THEM: they are whole and green as they stand; commit them once job 2 has flown.
-- COMMITTED, read-outs and specs only, NOTHING DRAWN OR SELECTED OTHERWISE:
+- EVERYTHING BUILT IS COMMITTED (23:40Z). THE CURES OF THIS ROUND - 08a26929 (the start, the kept
+  selection, the request-only pass that rests, one kind of upload a frame: 16.2a, 16.3, 16.4) and 2379fdfd
+  (what a view needs comes first in a full pool: 16.4b) - ARE PROVED HEADLESS (210 of 210 in 17 files on an
+  export of the first; 210 of 210 on the working tree with the second) AND HAVE NOT YET FLOWN IN A BROWSER:
+  job 3 of the list below stands in the GPU line with them (queued 23:27Z).
+- FLOWN (16.1, 16.2): `smoke` and `integrity` GREEN (10 of 10) on the first round's code with the observer
+  rule; the `ocean-15` acceptance (RESOLVED); the flight spec ON THE OBSERVER RULE ALONE (run b: four of the
+  five groups met, the low lunar coast at 50x not; four frames over 6 ms on the way down in that run; the
+  kept selection taken in no frame; tiles wanted in every frame of the last phases of the descent); the
+  start's BEFORE in the lab.
+- THE PADS' WIRES (the lead's question): 16.6 has the paragraph - the new selection is right, what differs
+  is the opaque buffer under the ocean's near field, beyond the horizon; shown headless.
+- COMMITTED EARLIER, read-outs and specs only, NOTHING DRAWN OR SELECTED OTHERWISE:
   - d1003606: `stats().cpu.walked` / `.walkWhy` (`WALK_WHY`, feature.ts: why the camera selection of the
     body nearest to the camera was walked in a frame, 0 = it stood) and the flight spec's line per group
     ("selection kept in N of M frames (walked because: ...)"); `stats().rocks.unbuilt`,
@@ -1750,21 +1737,21 @@ of the way down; (5) request `terrain-render-9`, read only. The first lines of t
     observer rule in the app's lunar lift-off by distance; the cut to ground nobody holds, frame by frame).
   - 23964248: the start's steps as user-timing measures (`terrain.init.<step>`) and
     `tests/browser/terrain/start.perf.spec.ts` (the ocean's ahead-proof for the terrain, with long tasks).
-- QUEUED / TO FLY, in this order (one job a builder; `gpu` = alone, `gpu-shared` = no time asserted):
-  1. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/smoke.spec.ts tests/browser/terrain/integrity.spec.ts --project=functional` (QUEUED 21:35Z; log r2-01-smoke-integrity.log)
-  2. `TERRAIN_START_REPORT=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/terrain/flight.perf.spec.ts tests/browser/terrain/start.perf.spec.ts --project=perf` (item 2a of the lead's list and the start's BEFORE: to fly BEFORE any commit that changes behaviour)
-  3. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/pops.spec.ts --project=functional`
-  4. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/views.spec.ts tests/browser/terrain/arrival.spec.ts tests/browser/terrain/left-behind.spec.ts --project=functional`
-  5. `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/pad-pools.spec.ts --project=functional`, then `... tests/browser/terrain/terrain.perf.spec.ts --project=perf`
-  6. `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/budget.perf.spec.ts --project=perf`
-  7. the image gate, compare only: `BASELINE_ACTUAL_DIR=out/screens/terrain-render/baselines node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts --project=functional`
-- FOUND HEADLESS SO FAR (16.2a): the start's own computations are 112 to 134 ms in all (noise volume 30 to
-  39 ms, rock meshes 10 to 22, cover meshes 60 to 80: `npx tsx tools/terrain/start-cost.ts`): NOT the task of
-  1,136 ms. The eight pipelines the app's record counts as synchronous beside the eight warmed ones are the
-  MIP GENERATOR's (`gpuPools.ts` `BatchMipGenerator.pipeline(format, count)`: one module and one pipeline per
-  texture format AND per number of layers in a batch, made at the first upload that has that number - in the
-  start's root-tile loop, and later INSIDE A FRAME whenever a batch of a new size first occurs).
-- NOT BEGUN: items 3, 4, 5; the cure of the start.
+- THE GPU JOBS, in this order (one job a builder; `gpu` = alone, `gpu-shared` = no time asserted; a job
+  waits 20 to 50 minutes in the line):
+  1. DONE (22:11Z): smoke, integrity (log r2-01-smoke-integrity.log).
+  2. DONE (23:06Z): the flight spec and the start's BEFORE on the observer rule alone (r2-02-flight-start-before.log).
+  3. QUEUED 23:27Z, ON THE CURES: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/terrain/flight.perf.spec.ts tests/browser/terrain/start.perf.spec.ts tests/browser/integration/pad-pools.spec.ts --project=perf --project=functional` (log r2-03-flight-start-padpools-after.log): the rest line and the way down's line AFTER, "selection kept in N of M frames", the given-up tiles and the level under the landed craft, the start's steps, tasks and creations AFTER (the spec ASSERTS them now), pad-pools.
+  4. THE IMAGE GATE, compare only, NEVER record: `BASELINE_ACTUAL_DIR=out/screens/terrain-render/baselines node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts --project=functional`
+  5. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/pops.spec.ts tests/browser/terrain/integrity.spec.ts tests/browser/terrain/smoke.spec.ts --project=functional` (on the cures)
+  6. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/views.spec.ts tests/browser/terrain/arrival.spec.ts tests/browser/terrain/left-behind.spec.ts --project=functional` (the motion specs of this round and item 2d; LOOK AT THE PICTURES: out/screens/terrain/arrival-*.png, left-behind-*.png)
+  7. `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/terrain/terrain.perf.spec.ts --project=perf`
+  8. `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/budget.perf.spec.ts --project=perf`
+- NOT BUILT, said plainly: a bound in work on a request-only pass that DOES have something to ask for (it
+  walks a whole view, 2 to 3 ms in braking near 2 km; it now rests when it has nothing to ask and does not
+  run in full pools); a bound on the selection's own single slow frames; the material arrays' mips for the
+  arriving scale alone (the core's generator makes the whole arrays': a millisecond or two in the frame a
+  scale comes in, kept out of frames that upload tiles).
 
 ### 16.1 Item 1: what was not run on the first round's code
 
