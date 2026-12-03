@@ -13,7 +13,7 @@ import { decodeIsland } from '@/sim/island';
 import { makeOrbit, propagate } from '@/sim/orbit';
 import { assemblyOf, assemblyViewOf, commandResultOf, farSetNumber, islandNumber, slowValuesOf, timeResultOf, worldlineOf, type NearOptions } from '@/universe/messages';
 import { controls } from '../unit/sim-island/helpers';
-import { TPS } from './fixtures';
+import { TPS, rulesWith } from './fixtures';
 import { FERRY } from './hostRig';
 import { rule } from './mutation';
 import { overTheWire, rigWithMessages } from './replica';
@@ -150,6 +150,29 @@ describe('the messages that complete the set, each through the wire\'s codec', (
     expect(nearSeen).toBe(80);
     expect(farSeen).toBe(40);
   }, 300_000);
+
+  it('the near tier\'s numbers are the rules\' (request universe-directory-21): asked with the attitude grid alone, a ship inside `limits.nearBand` is in the near band, one inside `limits.nearReach` in the far band, one beyond it in neither; a number stated for a session is that session\'s', async () => {
+    const { rg, feed } = await rigWithMessages(rulesWith({ limits: { nearReach: 30_000, nearBand: 3000, relevantDistance: 12_000 } }));
+    rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+    rg.ship('beta', 'bob', { x: 0, y: 2000, z: 0 }, v3.zero(), FERRY);
+    rg.ship('gamma', 'cat', { x: 0, y: 10_000, z: 0 }, v3.zero(), FERRY);
+    rg.ship('delta', 'dan', { x: 0, y: 50_000, z: 0 }, v3.zero(), FERRY);
+    for (const [account, vessel] of [['ann', 'alpha'], ['bob', 'beta'], ['cat', 'gamma'], ['dan', 'delta']] as const) rg.seat(account, vessel);
+    await rg.fly(1);
+    const ids = (m: { vessels: { vesselId: string }[] } | null): string[] => (m ? m.vessels.map((v) => v.vesselId).sort() : []);
+    const byRules = feed.near('ann', { attitude: nearAttitude });
+    expect(ids(byRules.near)).toEqual(['beta']);
+    expect(ids(byRules.far)).toEqual(['gamma']);
+    // A session's own numbers: a reach of 100 km takes the fourth ship in, a near band of 20 km the third.
+    const stated = feed.near('ann', { reach: 100_000, nearBand: 20_000, attitude: nearAttitude });
+    expect(ids(stated.near)).toEqual(['beta', 'gamma']);
+    expect(ids(stated.far)).toEqual(['delta']);
+    // The relevant set with no distance stated is within `limits.relevantDistance`: the first three ships.
+    const relevant = feed.relevant('ann')!;
+    expect(relevant.type).toBe('relevantFull');
+    expect((relevant as { entries: { vesselId: string }[] }).entries.map((e) => e.vesselId).sort()).toEqual(['alpha', 'beta', 'gamma']);
+    rg.host.dispose();
+  }, 120_000);
 
   // REQUEST universe-directory-19 (netcode-client: a burn watched from 5 km). Once another pilot's engine is off
   // her island is quiescent and RESTS: it is not stepped, its tick stands, and its member is still integrated,

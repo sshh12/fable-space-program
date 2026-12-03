@@ -960,14 +960,19 @@ export function islandSlowOf(islandId: string, tick: number, values: readonly Sl
 /** The wire's near-tier attitude (`nearAttitude` of src/net: the index of the largest component and the three others on its grid). */
 export type NearAttitude = (q: Quat) => [0 | 1 | 2 | 3, number, number, number];
 
-/** What a gateway asks the near tier with: how far it reaches, where its near band ends, below which reach time an island's controls are sent, and the wire's attitude grid. */
+/**
+ * What a gateway asks the near tier with: the wire's attitude grid. THE TIER'S NUMBERS ARE THE RULES' (request
+ * universe-directory-21; `UniverseRules.limits` since protocol 8): `near` reads `nearReach`, `nearBand` and
+ * `nearWarmTau` of the rules in force. A caller that states one here asks for THAT session's tier with another
+ * number (a subscription that reaches further or less far); one that states none gets the rules'.
+ */
 export interface NearOptions {
-  /** Vessels within this distance of the pilot's vessel are in the tier, m (the session's subscription). */
-  reach: number;
-  /** Within this distance a vessel is in the `near` band (fine grid); beyond it in the `far` band (coarse grid), m. */
-  nearBand: number;
-  /** An island whose reach time to another owner's vessel is at most this is warm: its pilots' controls are sent, s (7.3). */
-  warmTau: number;
+  /** Vessels within this distance of the pilot's vessel are in the tier, m (the session's subscription). Absent: `limits.nearReach`. */
+  reach?: number;
+  /** Within this distance a vessel is in the `near` band (fine grid); beyond it in the `far` band (coarse grid), m. Absent: `limits.nearBand`. */
+  nearBand?: number;
+  /** An island whose reach time to another owner's vessel is at most this is warm: its pilots' controls are sent, s (7.3). Absent: `limits.nearWarmTau`. */
+  warmTau?: number;
   attitude: NearAttitude;
 }
 
@@ -1854,12 +1859,17 @@ export class HostMessages implements HostListener {
     const near: NearVessel[] = [];
     const far: NearVessel[] = [];
     const used = new Set<number>();
+    // (The tier's numbers are the rules' unless the caller states one for this session: `NearOptions`.)
+    const limits = u.rules.limits;
+    const reach = o.reach ?? limits.nearReach;
+    const nearBand = o.nearBand ?? limits.nearBand;
+    const warmTau = o.warmTau ?? limits.nearWarmTau;
     const place = (island: number, own: NearOrigin | null, vessel: Vessel, s: { r: Vec3; v: Vec3; q?: Quat }, controls: WireControlState | null): void => {
       const distance = v3.dist(s.r, me.r);
-      if (distance > o.reach) return;
+      if (distance > reach) return;
       let origin = own ?? f.nearOrigins.get(island) ?? null;
       let at = origin && origin.bodyId === bodyId ? (origin.tick === tick ? { r: origin.r, v: origin.v } : propagate(makeOrbit(bodyId, mu, origin.r, origin.v, origin.tick / TPS), tick / TPS)) : null;
-      if (!origin || !at || (own === null && v3.dist(s.r, at.r) > o.reach)) {
+      if (!origin || !at || (own === null && v3.dist(s.r, at.r) > reach)) {
         origin = { bodyId, tick, r: { ...s.r }, v: { ...s.v } };
         at = { r: origin.r, v: origin.v };
       }
@@ -1869,13 +1879,13 @@ export class HostMessages implements HostListener {
         out.origins.push({ type: 'nearOrigin', island, bodyId, tick: origin.tick, r: { ...origin.r }, v: { ...origin.v } });
       }
       used.add(island);
-      const coarse = distance > o.nearBand;
+      const coarse = distance > nearBand;
       (coarse ? far : near).push(nearVesselOf(vessel, island, s, at, coarse, controls, o.attitude));
     };
     for (const other of this.host.islands.values()) {
       if (other.id === h.id || other.clockId !== h.clockId || other.island.bodyId !== bodyId) continue;
       const tau = this.host.factsOf(other.id)?.tau ?? null;
-      const warm = tau !== null && tau <= o.warmTau;
+      const warm = tau !== null && tau <= warmTau;
       const ref = other.island.reference;
       const own: NearOrigin | null = ref ? { bodyId, tick: ref.tick, r: ref.r0, v: ref.v0 } : null;
       // (Each member where it IS at this session's tick: an island that rests stands at the tick of its last landing.)
@@ -1975,14 +1985,15 @@ export class HostMessages implements HostListener {
   }
 
   /**
-   * The session's relevant set within `distance` of its vessel: in full the first time and whenever `full` is
-   * asked (a resume without the client's sequence number), else the changes against what it was last sent.
-   * Null when nothing changed.
+   * The session's relevant set within `distance` of its vessel (null: the rules' `limits.relevantDistance`, the
+   * distance of a session that has subscribed to no other; request universe-directory-21): in full the first
+   * time and whenever `full` is asked (a resume without the client's sequence number), else the changes against
+   * what it was last sent. Null when nothing changed.
    */
-  relevant(accountId: string, distance: number, full = false): RelevantFullMessage | RelevantDeltaMessage | null {
+  relevant(accountId: string, distance: number | null = null, full = false): RelevantFullMessage | RelevantDeltaMessage | null {
     const u = this.directory;
     const f = this.feed(accountId);
-    const ids = relevantIdsOf(u, accountId, distance);
+    const ids = relevantIdsOf(u, accountId, distance ?? u.rules.limits.relevantDistance);
     const tick = u.liveTick();
     const revisions = new Map<string, number>();
     for (const id of ids) revisions.set(id, u.vessels.get(id)!.revision);
