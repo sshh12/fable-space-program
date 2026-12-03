@@ -254,7 +254,8 @@ export async function flyCut(f: Flight, script: Script, to: number, cuts: readon
       // begins anew there, from an assembler that has sent nothing. In the one that never stops it begins anew too:
       // what an assembler asks of the directory for a session it has sent nothing is asked in both.)
       const taps = f.rg.host.taps;
-      taps.splice(taps.indexOf(f.feed), 1);
+      // (The host's listener is the island's stream of the assembler: `HostMessages.stream`.)
+      taps.splice(taps.indexOf(f.feed.stream), 1);
       f.feed = new HostMessages(f.rg.host);
       return;
     }

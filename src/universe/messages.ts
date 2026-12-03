@@ -103,6 +103,7 @@ import { vesselReadouts } from '@/sim/vessel/facade';
 import { rejoinOffer } from './behind';
 import { clockState, upMsAtTick } from './clock';
 import { localState, maxRateOf, screenWindowTicks } from './clockPlan';
+import { vesselOfRows } from './core';
 import { anchorCraft, expiryOf, sweep, sweepDue } from './expiry';
 import { ruleOff } from './ruleSwitch';
 import type { HostFate, HostListener, InputFate, UniverseHost } from './host';
@@ -1121,7 +1122,7 @@ export function feedEventOf(n: number, wallMs: number, tick: number | null, kind
 }
 
 /** The feed line of a simulation event (a launch, a docking, an undocking, a collision, a landing, a splashdown, a removal); null for an event the feed does not tell. */
-export function feedLineOf(u: Universe, e: SimEvent): { kind: FeedEvent['kind']; text: string; vesselIds: string[] } | null {
+export function feedLineOf(u: { readonly vessels: ReadonlyMap<string, { readonly crafts: readonly { readonly name: string }[] }> }, e: SimEvent): { kind: FeedEvent['kind']; text: string; vesselIds: string[] } | null {
   const name = (id: string): string => u.vessels.get(id)?.crafts[0]?.name ?? id;
   const one = (kind: FeedEvent['kind'], text: string, other?: string): { kind: FeedEvent['kind']; text: string; vesselIds: string[] } => ({ kind, text, vesselIds: other === undefined ? [e.vesselId] : [e.vesselId, other] });
   switch (e.type) {
@@ -1163,6 +1164,118 @@ export function timeResultOf(u: Universe, accountId: string, reqId: number, answ
 }
 
 // ------------------------------------------------------------------------------------------ the assembler
+
+/**
+ * THE PLACE OF AN ENTRY IN A SESSION'S STREAM (request universe-directory-25, item 1; the lead's answer of
+ * 2026-12-03: TODAY'S ORDER IS KEPT, TO THE BYTE). What a session is sent is made by TWO objects, each where its
+ * records stand: `IslandStream` where the host stands and `DirectoryDocuments` where the directory stands.
+ * Neither restates the order of a pass: every entry either hands out carries its place, and whoever holds both
+ * (`HostMessages` in one isolate; a gateway fed from two threads) puts them in order by it (`TakeJoin`).
+ *
+ *   `pass`   the take the entry leaves in: the stream counts a session's takes and the documents' take of the
+ *            same pass is told the number (`DirectoryDocuments.take(accountId, of)`).
+ *   `part`   0 the acknowledgement of the pilot's inputs; 1 WHAT WAS SAID (the island's events, a fate, the
+ *            range's clearing, and what the directory decided for the session: a notice, an offer, a pad
+ *            released, the launch queue, a seat result); 2 the island (`islandEnter`, or its operations and the
+ *            control frames of the other pilots' inputs); 3 the clocks that changed and the prompts.
+ *   `at`     its place within the part. In part 1 it is THE HOST'S SEQUENCE: the stream numbers what its host
+ *            says as it says it, and what the directory decided is told at a synchronous point of that
+ *            sequence (the host carries out an effect and says so, `StreamOptions.told`: in a worker that is an
+ *            exchange, which the host waits for), with the number it has there. In the other parts it is the
+ *            entry's index.
+ *
+ * Entries of one object are handed out in order; two entries of the two objects never have the same place.
+ */
+export interface StreamPlace {
+  pass: number;
+  part: 0 | 1 | 2 | 3;
+  at: number;
+}
+
+/** A message of a session's stream with its place. */
+export interface Placed {
+  place: StreamPlace;
+  message: ServerMessage;
+}
+
+/** What `IslandStream.take` hands a session in one pass: the entries of parts 0, 1 and 2, in order. */
+export interface StreamTake {
+  pass: number;
+  /** The host's sequence when it was taken: what the directory's side was told up to here is of this pass (`DirectoryDocuments.take`). */
+  at: number;
+  entries: Placed[];
+}
+
+/** What `DirectoryDocuments.take` hands a session in one pass: the entries of parts 1 and 3, in order. */
+export interface DocumentsTake {
+  pass: number;
+  /**
+   * WRITE, THEN TELL, ACROSS THE TWO: the place (part 1) of the first decision that still waits for its batch to
+   * be durable; null when none waits. What the island said AFTER that place waits with it, as it did in the one
+   * queue (`TakeJoin` keeps it): a session is never told what followed a decision before the decision.
+   */
+  heldFrom: number | null;
+  entries: Placed[];
+}
+
+/**
+ * WHOEVER HOLDS BOTH PUTS THEM IN ORDER (`StreamPlace`): the acknowledgement; what was said, the two objects'
+ * entries by their place in the host's sequence, up to the first decision that waits for its batch; the island;
+ * the clocks and the prompts. It keeps, per session, what the island said after a decision that waits
+ * (`DocumentsTake.heldFrom`), and hands it out in the pass in which the decision leaves, in its place.
+ */
+export class TakeJoin {
+  private readonly waiting = new Map<string, Placed[]>();
+
+  join(accountId: string, stream: StreamTake, documents: DocumentsTake): ServerMessage[] {
+    const out: ServerMessage[] = [];
+    const said = this.waiting.get(accountId) ?? [];
+    const island: Placed[] = [];
+    for (const e of stream.entries) {
+      if (e.place.part === 0) out.push(e.message);
+      else if (e.place.part === 1) said.push(e);
+      else island.push(e);
+    }
+    const decided = documents.entries;
+    const held: Placed[] = [];
+    let d = 0;
+    for (const e of said) {
+      if (documents.heldFrom !== null && e.place.at > documents.heldFrom) {
+        held.push(e);
+        continue;
+      }
+      while (d < decided.length && decided[d]!.place.part === 1 && decided[d]!.place.at < e.place.at) out.push(decided[d++]!.message);
+      out.push(e.message);
+    }
+    while (d < decided.length && decided[d]!.place.part === 1) out.push(decided[d++]!.message);
+    for (const e of island) out.push(e.message);
+    while (d < decided.length) out.push(decided[d++]!.message);
+    if (held.length > 0) this.waiting.set(accountId, held);
+    else this.waiting.delete(accountId);
+    return out;
+  }
+
+  /** The session is gone. */
+  drop(accountId: string): void {
+    this.waiting.delete(accountId);
+  }
+}
+
+/**
+ * A line of the feed as the island's stream makes it where the host stands: numbered, dated and worded there
+ * (the names of its vessels are their rows'), with THE OWNERS of those vessels' craft where the feed states
+ * callsigns. Accounts are the directory's: `DirectoryDocuments.feed` names them.
+ */
+export interface FeedLine extends Omit<FeedEvent, 'callsigns'> {
+  ownerIds: string[];
+}
+
+/** A message with its place in the host's sequence; `batch`: the batch whose durability it waits for (0: none). */
+interface Said {
+  at: number;
+  batch: number;
+  message: ServerMessage;
+}
 
 /** What was said of an island, in order, read by each session from where it stands (`from`) and cut where every session has read (`trim`). */
 class Trail<T> {
@@ -1240,7 +1353,8 @@ interface IslandLog {
   whole: { tick: number; ids: string[] };
 }
 
-interface Feed {
+/** What the island's stream keeps for a session (`IslandStream`). */
+interface StreamFeed {
   islandId: string | null;
   epoch: number;
   /** How far this session has read the island's operations, control changes and uncarried calls. */
@@ -1257,19 +1371,30 @@ interface Feed {
   /** The reference orbits the session holds for the islands of its near tier, by island number. */
   nearOrigins: Map<number, NearOrigin>;
   /** Feed lines not yet taken. */
-  lines: FeedEvent[];
+  lines: FeedLine[];
   /** The acknowledgements not yet told, in the order the inputs came, EACH WITH THE NUMBER OF THE BATCH THAT HOLDS ITS JOURNAL ROW (`take`). */
   acks: (AppliedInput & { batch: number })[];
   /** The inputs that were told queued and are never applied, not yet handed out (`dropped`). */
   dropped: DroppedInput[];
   marginMs: number | null;
-  queue: ServerMessage[];
+  /** What the island said to the session and it has not taken (its events, a fate, the range's clearing), each with its place in the host's sequence. */
+  said: Said[];
+  durableTick: number;
+  /** The count of the session's takes (`StreamPlace.pass`). */
+  pass: number;
+}
+
+/** What is kept for a session of what the DIRECTORY decided and of its documents. */
+interface DecidedFeed {
+  /** What the directory decided for the session and it has not been told, each with its place in the host's sequence and the batch that holds the decision. */
+  queue: Said[];
   ownClock: boolean;
   liveClock: boolean;
   prompts: boolean;
   relevantSeq: number;
   relevantSent: Map<string, number> | null;
-  durableTick: number;
+  /** The count of the takes that were told no pass (`StreamPlace.pass`: a session nobody takes an island's stream for). */
+  pass: number;
 }
 
 /** How a `HostMessages` assembles its stream, where a gateway decides it. */
@@ -1288,43 +1413,66 @@ export interface MessagesOptions {
 }
 
 /**
- * Listens to a host (`host.taps`) and assembles, per session, the messages it must be sent since the last
- * `take`, in order. The policy of WHEN to send keys, deltas, the relevant set and the view models (their
- * rates and the downstream budget) is the gateway's: it asks `key`, `delta`, `relevant`, and the one-shot
- * functions above when it wants them.
+ * How an `IslandStream` is made where the host stands: how it assembles its stream, and WHERE THE DIRECTORY'S SIDE
+ * HEARS WHAT THE HOST TOLD THAT IS THE DIRECTORY'S TO WORD.
  */
-export class HostMessages implements HostListener {
+export interface StreamOptions extends MessagesOptions {
+  /**
+   * The host has carried out an effect the directory decided FOR A SESSION (its clock, a seat, a prompt, a
+   * notice, an offer, a pad released, the launch queue, a seat result) and says so: the stream hands it on, AT
+   * THE MOMENT IT IS TOLD AND WITH ITS PLACE IN THE HOST'S SEQUENCE (`StreamPlace.at`), to whatever stands
+   * beside the directory (`DirectoryDocuments.effect`). In one isolate that is a call; where the host stands in
+   * a worker it is an exchange the host waits for (a synchronous point of its sequence: the directory's records
+   * are then what they were when the effect was told).
+   */
+  told: (effect: Effect, at: number) => void;
+}
+
+/**
+ * THE ISLAND'S STREAM, WHERE THE HOST STANDS (request universe-directory-25, item 1): listens to a host
+ * (`host.taps`) and assembles, per session, what it must be sent OF ITS ISLAND since the last `take`, in order:
+ * the acknowledgements of its inputs, the island's events, `islandEnter` or the operations and the control
+ * frames; and, when the gateway asks, the key, a delta, the slow part state, the near tier, the durable tick,
+ * the feed's lines without their callsigns. IT REACHES THE HOST AND ITS PORT AND NOTHING OF THE DIRECTORY
+ * (`this.port` is `host.u`: the records as a host reads them, a mirror's own in a worker; the batch number, the
+ * durable number and the two times of `DIRECTORY_PORT_STREAM`), so it is made where the host is made. What the
+ * directory decided for a session is not its to word: it says where it was told (`StreamOptions.told`).
+ *
+ * The policy of WHEN to send keys, deltas and the view models (their rates and the downstream budget) is the
+ * gateway's: it asks `key`, `delta`, `slow`, `near` when it wants them.
+ */
+export class IslandStream implements HostListener {
   private readonly logs = new Map<string, IslandLog>();
-  private readonly feeds = new Map<string, Feed>();
+  private readonly feeds = new Map<string, StreamFeed>();
 
   /** `MessagesOptions.withholdDuePoses`. */
   private readonly withholdDuePoses: boolean;
+  /** `StreamOptions.told`. */
+  private readonly told: (effect: Effect, at: number) => void;
+  /**
+   * THE HOST'S SEQUENCE (`StreamPlace.at`): a number for everything the host said that a session is told in the
+   * order it was said, taken as it is said: an event of an island for a pilot aboard, a fate for an owner, the
+   * range's clearing, and every effect that is handed to the directory's side (`told`).
+   */
+  private sequence = 0;
 
   constructor(
     readonly host: UniverseHost,
-    options: MessagesOptions = {},
+    options: StreamOptions,
   ) {
     this.withholdDuePoses = options.withholdDuePoses ?? true;
+    this.told = options.told;
     host.taps.push(this);
   }
 
-  /**
-   * THE TWO HANDLES (the directory seam, stage 2; ./port.ts). `port` is the host's own port: what THE ISLAND'S
-   * STREAM is made of (who is aboard an island, its epoch, a pilot's vessel and clock, the clock's tick: the
-   * records as a host reads them, a mirror's own where the host stands in a worker). `directory` is the
-   * directory itself, where it stands in this isolate: what THE DIRECTORY'S DOCUMENTS are made of (the clocks
-   * and prompts of a session, the relevant set, the feed's names, a lineage) AND WHAT THE STREAM STILL ASKS OF
-   * THE ONE WRITER: the number of the batch that holds, or will hold, a journal row (`writeSeq`: `decided`,
-   * `journal`, `inputApplied`, `advanced`), what the store has made durable (`storage.durableSeq`: `take`,
-   * `durableTickOf`), whether a moment is provisional (`provisionalNow`), up-time and wall time (`inputApplied`'s
-   * margin, a feed line). A stream half that stands in a worker is given those five by its exchange.
-   */
+  /** The host's own port (./port.ts): the stream's one handle on the directory. */
   private get port(): DirectoryPort {
     return this.host.u;
   }
 
-  private get directory(): HeldUniverse {
-    return localDirectory(this.host);
+  /** True while what was decided so far is not durable: the batch that holds it (the next one, when writes are pending) is beyond the store's durable number (`provisionalNow`, where the host stands). */
+  private get provisional(): boolean {
+    return this.port.durableSeq < this.port.writeSeq;
   }
 
   private log(islandId: string): IslandLog {
@@ -1333,32 +1481,20 @@ export class HostMessages implements HostListener {
     return l;
   }
 
-  private feed(accountId: string): Feed {
+  private feed(accountId: string): StreamFeed {
     let f = this.feeds.get(accountId);
-    if (!f) this.feeds.set(accountId, (f = { islandId: null, epoch: 0, opCursor: 0, controlCursor: 0, uncarriedCursor: 0, resync: false, enters: new Map(), slowSent: new Map(), slowCursor: 0, nearOrigins: new Map(), lines: [], acks: [], dropped: [], marginMs: null, queue: [], ownClock: true, liveClock: true, prompts: false, relevantSeq: 0, relevantSent: null, durableTick: -1 }));
+    if (!f) this.feeds.set(accountId, (f = { islandId: null, epoch: 0, opCursor: 0, controlCursor: 0, uncarriedCursor: 0, resync: false, enters: new Map(), slowSent: new Map(), slowCursor: 0, nearOrigins: new Map(), lines: [], acks: [], dropped: [], marginMs: null, said: [], durableTick: -1, pass: 0 }));
     return f;
   }
 
   private feedSeq = 0;
 
-  /**
-   * WRITE, THEN TELL (15.1; review 1, finding 3). What the DIRECTORY decided for a session (a seat result, a
-   * place in the launch queue, a notice, a pad released, an offer, its clock, a prompt) is not handed out by
-   * `take` before the batch that holds the decision is durable: a crash after a player was told would
-   * otherwise restore a universe in which it never happened. Each such message is kept with the number of
-   * that batch (`Universe.writeSeq` when it was made); `take` hands the batch to the store first and stops at
-   * the first message whose batch the store has not made durable. With a store that is durable when it takes
-   * a batch nothing ever waits. (The island's own stream, its operations, control frames, input
-   * acknowledgements and events, is NOT held: 15.1 lets at most one batch of flight be flown again after a
-   * crash, and an event says `provisional` while that can still happen.)
-   */
-  private readonly writtenAt = new WeakMap<ServerMessage, number>();
   /** The last input row the host journaled, with the number of the batch that holds it (`journal`, `inputApplied`). */
   private journaled: { accountId: string; seq: number; batch: number } | null = null;
 
-  private decided(accountId: string, message: ServerMessage): void {
-    this.writtenAt.set(message, this.directory.writeSeq);
-    this.feed(accountId).queue.push(message);
+  /** Something the host said that a session is told in the order it was said (`sequence`). NOT HELD for a batch: 15.1 lets at most one batch of flight be flown again after a crash, and an event says `provisional` while that can still happen. */
+  private say(accountId: string, message: ServerMessage): void {
+    this.feed(accountId).said.push({ at: ++this.sequence, batch: 0, message });
   }
 
   /**
@@ -1418,7 +1554,7 @@ export class HostMessages implements HostListener {
     // read when the input is acknowledged, a few lines later in the host: applying it may have made that batch.)
     if (row.kind === 'input') {
       const input = row.input as IslandInput;
-      this.journaled = { accountId: input.accountId, seq: input.seq, batch: this.directory.writeSeq };
+      this.journaled = { accountId: input.accountId, seq: input.seq, batch: this.port.writeSeq };
     }
     // (A pose correction is the island's own `pose` operation: it comes with the operations of its next report.)
     if (row.kind === 'step' || row.kind === 'advance' || row.kind === 'margins' || row.kind === 'pose' || row.kind === 'refused') return;
@@ -1554,25 +1690,25 @@ export class HostMessages implements HostListener {
     }
     // (The batch of its journal row, as `journal` saw the host write it; a host that told of no row: the next batch.)
     const row = this.journaled;
-    f.acks.push({ seq, stampTick, appliedTick, ...(fate === 'atOnce' ? { atOnce: true } : {}), batch: row && row.accountId === accountId && row.seq === seq ? row.batch : this.directory.writeSeq });
+    f.acks.push({ seq, stampTick, appliedTick, ...(fate === 'atOnce' ? { atOnce: true } : {}), batch: row && row.accountId === accountId && row.seq === seq ? row.batch : this.port.writeSeq });
     const applied = this.host.islands.get(islandId);
     if (applied) this.seen(this.log(islandId), applied.island);
     const h = this.host.islands.get(islandId);
     const clock = h ? this.port.clocks.get(h.clockId) : null;
     const at = clock ? upMsAtTick(clock, stampTick) : null;
-    f.marginMs = at === null ? f.marginMs : at - this.directory.up;
+    f.marginMs = at === null ? f.marginMs : at - this.port.up;
   }
 
   events(source: { islandId: string | null; clockId: string; bodyId: string; tick: number }, events: readonly SimEvent[]): void {
     // An island's event is provisional until the island is durable up to its tick (the batch of that control tick
     // is written after the step that made the event); an event of the directory's own, while writes are pending.
-    const provisional = source.islandId !== null ? source.tick > this.durableTickOf(this.log(source.islandId)) : provisionalNow(this.directory);
+    const provisional = source.islandId !== null ? source.tick > this.durableTickOf(this.log(source.islandId)) : this.provisional;
     const to = source.islandId !== null ? this.aboard(source.islandId) : [...(this.port.clocks.get(source.clockId)?.members.keys() ?? [])].sort();
     const epoch = source.islandId !== null ? this.port.islands.get(source.islandId)?.epoch ?? 0 : 0;
     // (A stage and the legs are a helm's commands: their event says the tick the command was applied at, which a
     // replica of another session applies it at. Every other event has the tick its advance ended at.)
     const tickOf = (e: SimEvent): number => (source.islandId !== null && (e.type === 'stageFired' || e.type === 'legsToggled') ? Math.round(e.ut * TPS) : source.tick);
-    for (const accountId of to) for (const e of events) this.feed(accountId).queue.push(eventMessageOf(e, tickOf(e), epoch, provisional));
+    for (const accountId of to) for (const e of events) this.say(accountId, eventMessageOf(e, tickOf(e), epoch, provisional));
     // (Who the island's own event told of a removal: the fate of that vessel, which follows, does not tell them again.)
     if (source.islandId !== null && to.length > 0) {
       for (const e of events) {
@@ -1583,12 +1719,14 @@ export class HostMessages implements HostListener {
       }
     }
     // The feed ticker and the ops log: a line for what the feed tells of, to the same pilots, with the same flag.
+    // (Worded, numbered and dated here; the callsigns of the owners are the directory's to state: `FeedLine`.)
     for (const e of events) {
-      const line = feedLineOf(this.directory, e);
+      const line = feedLineOf(this.port, e);
       if (!line) continue;
-      const callsigns = new Set<string>();
-      for (const id of line.vesselIds) for (const c of this.port.vessels.get(id)?.crafts ?? []) if (c.ownerId !== null) callsigns.add(this.directory.callsignOf(c.ownerId));
-      const event = feedEventOf(++this.feedSeq, this.directory.wall, source.tick, line.kind, line.text, line.vesselIds, [...callsigns].sort(), provisional);
+      const ownerIds = new Set<string>();
+      for (const id of line.vesselIds) for (const c of this.port.vessels.get(id)?.crafts ?? []) if (c.ownerId !== null) ownerIds.add(c.ownerId);
+      const { callsigns: _none, ...worded } = feedEventOf(++this.feedSeq, this.port.wall, source.tick, line.kind, line.text, line.vesselIds, [], provisional);
+      const event: FeedLine = { ...worded, ownerIds: [...ownerIds] };
       for (const accountId of to) this.feed(accountId).lines.push(event);
     }
   }
@@ -1599,7 +1737,7 @@ export class HostMessages implements HostListener {
     if (!h) return;
     const l = this.log(islandId);
     this.seen(l, h.island);
-    const seq = this.directory.writeSeq;
+    const seq = this.port.writeSeq;
     const last = l.written[l.written.length - 1];
     if (last && last.seq === seq) last.tick = h.island.tick;
     else l.written.push({ seq, tick: h.island.tick });
@@ -1626,7 +1764,7 @@ export class HostMessages implements HostListener {
     const event: SimEvent = { type: 'vesselRemoved', ut: fate.ut, vesselId: fate.vesselId, reason };
     for (const accountId of owners) {
       if (!this.port.pilots.has(accountId) || (told?.has(accountId) && !ruleOff('removed.once'))) continue;
-      this.feed(accountId).queue.push(eventMessageOf(event, Math.round(fate.ut * TPS), 0, provisionalNow(this.directory)));
+      this.say(accountId, eventMessageOf(event, Math.round(fate.ut * TPS), 0, this.provisional));
     }
   }
 
@@ -1634,52 +1772,31 @@ export class HostMessages implements HostListener {
     this.logs.delete(islandId);
   }
 
+  /**
+   * AN EFFECT THE HOST HAS CARRIED OUT. The range's clearing is the island's own (the host tells it of an island
+   * it holds with both vessels in it): an event in the stream, at the island's epoch. What the directory decided
+   * FOR A SESSION is the directory's to word and to hold for its batch: it is handed on where the directory
+   * stands, with its place in the host's sequence (`StreamOptions.told`).
+   */
   effect(e: Effect): void {
     const u = this.port;
     switch (e.kind) {
-      case 'clock': {
-        const clock = u.clocks.get(e.clockId);
-        if (e.clockId === u.live.id) for (const f of this.feeds.values()) f.liveClock = true;
-        if (clock) for (const accountId of clock.members.keys()) this.feed(accountId).ownClock = true;
-        return;
-      }
-      case 'seat':
-        if (u.pilots.has(e.accountId)) this.feed(e.accountId).ownClock = true;
-        return;
-      case 'prompt':
-        this.feed(e.accountId).prompts = true;
-        return;
-      case 'notice':
-        if (e.notice === 'inconsistency') return;
-        for (const accountId of e.accountIds) this.decided(accountId, noticeOf(e));
-        return;
-      case 'offer': {
-        // The loser's offer by relation (U4): the event `claimLost` with the action open to this pilot.
-        const pilot = u.pilots.get(e.accountId);
-        if (!pilot || pilot.vesselId === null || e.vesselId === null) return;
-        const clock = pilot.clockId ? u.clocks.get(pilot.clockId) : null;
-        const tick = clock ? u.tickOf(clock) : u.liveTick();
-        this.decided(e.accountId, eventMessageOf({ type: 'claimLost', ut: tick / TPS, vesselId: pilot.vesselId, otherVesselId: e.vesselId, offer: e.offers[0] ?? null }, tick, 0, false));
-        return;
-      }
       case 'clearing': {
         // U5, "RANGE: CLEARING": told to the pilots of both vessels, each about the other.
         for (const [mine, other] of [[e.a, e.b], [e.b, e.a]] as const) {
-          for (const p of u.pilotsAboard(mine)) this.feed(p.accountId).queue.push(eventMessageOf({ type: 'rangeClearing', ut: e.tick / TPS, vesselId: mine, otherVesselId: other, active: e.on }, e.tick, u.islands.get(e.islandId)?.epoch ?? 0, provisionalNow(this.directory)));
+          for (const p of u.pilotsAboard(mine)) this.say(p.accountId, eventMessageOf({ type: 'rangeClearing', ut: e.tick / TPS, vesselId: mine, otherVesselId: other, active: e.on }, e.tick, u.islands.get(e.islandId)?.epoch ?? 0, this.provisional));
         }
         return;
       }
-      case 'padReleased': {
-        if (e.accountId === null || !u.pilots.has(e.accountId)) return;
-        const tick = u.liveTick();
-        this.decided(e.accountId, eventMessageOf({ type: 'padReleased', ut: tick / TPS, vesselId: '', siteId: e.siteId, padId: e.padId, reason: e.reason }, tick, 0, false));
-        return;
-      }
+      case 'clock':
+      case 'seat':
+      case 'prompt':
+      case 'notice':
+      case 'offer':
+      case 'padReleased':
       case 'spawnQueued':
-        this.decided(e.accountId, spawnQueuedOf(this.directory, e));
-        return;
       case 'seatResult':
-        this.decided(e.accountId, seatResultOf(e));
+        this.told(e, ++this.sequence);
         return;
       default:
         return;
@@ -1691,24 +1808,26 @@ export class HostMessages implements HostListener {
   /** The island a session's pilot is in, as the host holds it. */
   private islandOf(accountId: string): string | null {
     const pilot = this.port.pilots.get(accountId);
-    const rec = pilot?.vesselId ? this.directory.vessel(pilot.vesselId) : null;
+    const rec = pilot?.vesselId ? vesselOfRows(this.port.vessels, pilot.vesselId) : null;
     return rec && rec.islandId !== null && this.host.islands.has(rec.islandId) ? rec.islandId : null;
   }
 
   /**
-   * Everything for one session since the last call, IN THE ORDER IT IS TRUE IN: `inputAck`, what the directory
-   * and the island said (events, notices, the launch queue, seat results), then the island: `islandEnter` when
-   * the session entered one, is in another, asked, or a call was made that the wire cannot carry (the island
-   * of an `islandEnter` holds everything before it in the stream); else its operations and the control frames
-   * of the other pilots' inputs, against the key the gateway last pushed (`frames`; a gateway takes BEFORE it
-   * makes its next key). Then the clocks that changed and the prompts.
+   * What one session is handed OF ITS ISLAND since the last call, each entry with its place (`StreamPlace`), in
+   * order: `inputAck` (part 0); what the island said, its events (part 1, in the host's sequence); then the
+   * island (part 2): `islandEnter` when the session entered one, is in another, asked, or a call was made that
+   * the wire cannot carry (the island of an `islandEnter` holds everything before it in the stream); else its
+   * operations and the control frames of the other pilots' inputs, against the key the gateway last pushed
+   * (`frames`; a gateway takes BEFORE it makes its next key). What the directory decided for the session, its
+   * clocks and its prompts are the other object's (`DirectoryDocuments.take`, told this take's `pass` and `at`).
    */
-  take(accountId: string, frames: SessionFrames | null = null): ServerMessage[] {
+  take(accountId: string, frames: SessionFrames | null = null): StreamTake {
     const f = this.feed(accountId);
-    const out: ServerMessage[] = [];
+    const pass = ++f.pass;
+    const entries: Placed[] = [];
     // Write, then tell: the batch of what was decided so far goes to the store before anything of it goes out.
-    const flushed = this.directory.flush();
-    const durable = this.directory.storage.durableSeq;
+    const flushed = this.port.flush();
+    const durable = this.port.durableSeq;
     // AN ACKNOWLEDGEMENT IS WRITTEN FIRST TOO (the lead's decision on review 1, finding 3). An `inputAck` promises
     // an applied tick: after a crash that input IS applied at that tick (the restored island replays its journal
     // row), or the acknowledgement was never sent. EACH IS KEPT WITH THE NUMBER OF THE BATCH THAT HOLDS ITS OWN
@@ -1723,10 +1842,11 @@ export class HostMessages implements HostListener {
     let acked = 0;
     if (ruleOff('ack.ownBatch')) acked = durable >= flushed ? f.acks.length : 0;
     else while (acked < f.acks.length && f.acks[acked]!.batch <= durable) acked++;
-    if (acked > 0) out.push(inputAckOf(f.acks.splice(0, acked), f.marginMs));
-    let told = 0;
-    while (told < f.queue.length && (this.writtenAt.get(f.queue[told]!) ?? 0) <= durable) told++;
-    out.push(...f.queue.splice(0, told));
+    if (acked > 0) entries.push({ place: { pass, part: 0, at: 0 }, message: inputAckOf(f.acks.splice(0, acked), f.marginMs) });
+    // (What the island said is not held here. What of it follows a decision that waits for its batch waits with it where the two are joined: `DocumentsTake.heldFrom`.)
+    for (const s of f.said.splice(0)) entries.push({ place: { pass, part: 1, at: s.at }, message: s.message });
+    let n = 0;
+    const island = (message: ServerMessage): void => void entries.push({ place: { pass, part: 2, at: n++ }, message });
     const islandId = this.islandOf(accountId);
     const h = islandId !== null ? this.host.islands.get(islandId) : null;
     if (islandId !== null && h) {
@@ -1737,7 +1857,7 @@ export class HostMessages implements HostListener {
       const why: EnterReason | null = f.islandId === null ? 'entered' : f.islandId !== islandId ? 'moved' : f.epoch !== epoch ? 'epoch' : f.resync ? 'asked' : uncarried ? uncarried.what : null;
       if (why !== null) {
         const enter = islandEnterOf(this.host, islandId);
-        if (enter) out.push(enter);
+        if (enter) island(enter);
         f.enters.set(why, (f.enters.get(why) ?? 0) + 1);
         f.islandId = islandId;
         f.epoch = epoch;
@@ -1745,11 +1865,11 @@ export class HostMessages implements HostListener {
         // (The slow part state of the island it was sent is what the session holds.)
         f.slowSent = new Map(slowValuesOf(h.island).map((s) => [slowKey(s), s.q]));
       } else {
-        for (const op of l.ops.from(f.opCursor)) out.push(op);
+        for (const op of l.ops.from(f.opCursor)) island(op);
         const number = islandNumber(islandId);
         for (const c of l.controls.from(f.controlCursor)) {
           const frame = c.author === accountId ? null : controlFrameOf(number, c, frames);
-          if (frame) out.push(frame);
+          if (frame) island(frame);
         }
       }
       f.opCursor = l.ops.end;
@@ -1757,23 +1877,7 @@ export class HostMessages implements HostListener {
       f.uncarriedCursor = l.uncarried.end;
       this.trim(islandId, l);
     } else f.islandId = null;
-    // (The clocks and the prompts are told as they stand: not while what they stand at is not durable.)
-    if (provisionalNow(this.directory)) return out;
-    if (f.ownClock) {
-      const m = clockMessageOf(this.directory, accountId, 'own');
-      if (m) out.push(m);
-      f.ownClock = false;
-    }
-    if (f.liveClock) {
-      const m = clockMessageOf(this.directory, accountId, 'live');
-      if (m) out.push(m);
-      f.liveClock = false;
-    }
-    if (f.prompts) {
-      out.push(promptsOf(this.directory, accountId));
-      f.prompts = false;
-    }
-    return out;
+    return { pass, at: this.sequence, entries };
   }
 
   /** What every session that follows the island has read is dropped. */
@@ -1919,19 +2023,20 @@ export class HostMessages implements HostListener {
     return out;
   }
 
-  /** `feed`: the lines of the feed ticker and the ops log since the last call, oldest first; null when there is none. */
-  feedOf(accountId: string): FeedMessage | null {
+  /** The lines of the feed ticker and the ops log since the last call, oldest first, as the stream makes them (`FeedLine`: `DirectoryDocuments.feed` states the callsigns and makes the `feed` message). */
+  feedOf(accountId: string): FeedLine[] {
     const f = this.feed(accountId);
-    if (f.lines.length === 0) return null;
-    const events = f.lines;
+    if (f.lines.length === 0) return [];
+    const lines = f.lines;
     f.lines = [];
-    return { type: 'feed', events };
+    return lines;
   }
 
   /** What is durable of an island: the last tick whose batch the store has made durable. */
   private durableTickOf(l: IslandLog): number {
-    for (const w of l.written) if (w.seq <= this.directory.storage.durableSeq && w.tick > l.durableTick) l.durableTick = w.tick;
-    l.written = l.written.filter((w) => w.seq > this.directory.storage.durableSeq);
+    const durable = this.port.durableSeq;
+    for (const w of l.written) if (w.seq <= durable && w.tick > l.durableTick) l.durableTick = w.tick;
+    l.written = l.written.filter((w) => w.seq > durable);
     return l.durableTick;
   }
 
@@ -1986,6 +2091,200 @@ export class HostMessages implements HostListener {
     return (m) => this.controlsAt(l, h.island, m);
   }
 
+  /** The session is gone: what was kept for it is dropped. */
+  drop(accountId: string): void {
+    this.feeds.delete(accountId);
+  }
+}
+
+/**
+ * WHAT A ONE-ISOLATE CALLER CONSTRUCTS (`LocalSession`, the suites, a server of one isolate): the island's stream
+ * beside its host and what the directory decided and documents beside the directory, both in this isolate, and
+ * per session the two in ONE ORDERED LIST (`take`: `TakeJoin`), which is the order it always had. Everything a
+ * gateway asks of a session's stream it asks here, as before the stream was two objects (request
+ * universe-directory-25, item 1).
+ */
+export class HostMessages {
+  /** The island's stream, where the host stands: it listens to the host (`host.taps`). */
+  readonly stream: IslandStream;
+  private readonly joined = new TakeJoin();
+  private readonly feeds = new Map<string, DecidedFeed>();
+
+  constructor(
+    readonly host: UniverseHost,
+    options: MessagesOptions = {},
+  ) {
+    this.stream = new IslandStream(host, { ...options, told: (e, at) => this.effect(e, at) });
+  }
+
+  /** The directory itself, where it stands in this isolate (./port.ts): what its documents are made of. */
+  private get directory(): HeldUniverse {
+    return localDirectory(this.host);
+  }
+
+  private feed(accountId: string): DecidedFeed {
+    let f = this.feeds.get(accountId);
+    if (!f) this.feeds.set(accountId, (f = { queue: [], ownClock: true, liveClock: true, prompts: false, relevantSeq: 0, relevantSent: null, pass: 0 }));
+    return f;
+  }
+
+  /**
+   * WRITE, THEN TELL (15.1; review 1, finding 3). What the DIRECTORY decided for a session (a seat result, a
+   * place in the launch queue, a notice, a pad released, an offer, its clock, a prompt) is not handed out by
+   * `take` before the batch that holds the decision is durable: a crash after a player was told would
+   * otherwise restore a universe in which it never happened. Each such message is kept with the number of
+   * that batch (`Universe.writeSeq` when it was made); `take` stops at the first message whose batch the store
+   * has not made durable. With a store that is durable when it takes a batch nothing ever waits. (The island's
+   * own stream, its operations, control frames, input acknowledgements and events, is NOT held: 15.1 lets at
+   * most one batch of flight be flown again after a crash, and an event says `provisional` while that can
+   * still happen.)
+   */
+  private decided(accountId: string, at: number, message: ServerMessage): void {
+    this.feed(accountId).queue.push({ at, batch: this.directory.writeSeq, message });
+  }
+
+  /** An effect the host has carried out that the directory decided for a session, at its place in the host's sequence (`StreamOptions.told`). */
+  private effect(e: Effect, at: number): void {
+    const u = this.directory;
+    switch (e.kind) {
+      case 'clock': {
+        const clock = u.clocks.get(e.clockId);
+        if (e.clockId === u.live.id) for (const f of this.feeds.values()) f.liveClock = true;
+        if (clock) for (const accountId of clock.members.keys()) this.feed(accountId).ownClock = true;
+        return;
+      }
+      case 'seat':
+        if (u.pilots.has(e.accountId)) this.feed(e.accountId).ownClock = true;
+        return;
+      case 'prompt':
+        this.feed(e.accountId).prompts = true;
+        return;
+      case 'notice':
+        if (e.notice === 'inconsistency') return;
+        for (const accountId of e.accountIds) this.decided(accountId, at, noticeOf(e));
+        return;
+      case 'offer': {
+        // The loser's offer by relation (U4): the event `claimLost` with the action open to this pilot.
+        const pilot = u.pilots.get(e.accountId);
+        if (!pilot || pilot.vesselId === null || e.vesselId === null) return;
+        const clock = pilot.clockId ? u.clocks.get(pilot.clockId) : null;
+        const tick = clock ? u.tickOf(clock) : u.liveTick();
+        this.decided(e.accountId, at, eventMessageOf({ type: 'claimLost', ut: tick / TPS, vesselId: pilot.vesselId, otherVesselId: e.vesselId, offer: e.offers[0] ?? null }, tick, 0, false));
+        return;
+      }
+      case 'padReleased': {
+        if (e.accountId === null || !u.pilots.has(e.accountId)) return;
+        const tick = u.liveTick();
+        this.decided(e.accountId, at, eventMessageOf({ type: 'padReleased', ut: tick / TPS, vesselId: '', siteId: e.siteId, padId: e.padId, reason: e.reason }, tick, 0, false));
+        return;
+      }
+      case 'spawnQueued':
+        this.decided(e.accountId, at, spawnQueuedOf(u, e));
+        return;
+      case 'seatResult':
+        this.decided(e.accountId, at, seatResultOf(e));
+        return;
+      default:
+        return;
+    }
+  }
+
+  /**
+   * The session's replica is not the server's island any more (the client found a pose out of tolerance, or
+   * resumed): its next `take` holds the island.
+   */
+  resync(accountId: string): void {
+    this.stream.resync(accountId);
+  }
+
+  /** How often a session was sent an island, by reason (a gateway's count; the test of the rule of a replica). */
+  entersOf(accountId: string): ReadonlyMap<EnterReason, number> {
+    return this.stream.entersOf(accountId);
+  }
+
+  /**
+   * Everything for one session since the last call, IN THE ORDER IT IS TRUE IN: `inputAck`, what the directory
+   * and the island said (events, notices, the launch queue, seat results), then the island: `islandEnter` when
+   * the session entered one, is in another, asked, or a call was made that the wire cannot carry (the island
+   * of an `islandEnter` holds everything before it in the stream); else its operations and the control frames
+   * of the other pilots' inputs, against the key the gateway last pushed (`frames`; a gateway takes BEFORE it
+   * makes its next key). Then the clocks that changed and the prompts.
+   */
+  take(accountId: string, frames: SessionFrames | null = null): ServerMessage[] {
+    const stream = this.stream.take(accountId, frames);
+    return this.joined.join(accountId, stream, this.decidedFor(accountId, stream));
+  }
+
+  /** What the directory decided for a session and may be told now, and its clocks and prompts (parts 1 and 3 of the pass the stream took: `StreamPlace`). */
+  private decidedFor(accountId: string, of: { pass: number; at: number }): DocumentsTake {
+    const u = this.directory;
+    const f = this.feed(accountId);
+    const entries: Placed[] = [];
+    const durable = u.durableSeq;
+    let told = 0;
+    while (told < f.queue.length && f.queue[told]!.batch <= durable && f.queue[told]!.at <= of.at) told++;
+    for (const s of f.queue.splice(0, told)) entries.push({ place: { pass: of.pass, part: 1, at: s.at }, message: s.message });
+    const heldFrom = f.queue.length > 0 ? f.queue[0]!.at : null;
+    // (The clocks and the prompts are told as they stand: not while what they stand at is not durable.)
+    if (provisionalNow(u)) return { pass: of.pass, heldFrom, entries };
+    let n = 0;
+    const last = (message: ServerMessage): void => void entries.push({ place: { pass: of.pass, part: 3, at: n++ }, message });
+    if (f.ownClock) {
+      const m = clockMessageOf(u, accountId, 'own');
+      if (m) last(m);
+      f.ownClock = false;
+    }
+    if (f.liveClock) {
+      const m = clockMessageOf(u, accountId, 'live');
+      if (m) last(m);
+      f.liveClock = false;
+    }
+    if (f.prompts) {
+      last(promptsOf(u, accountId));
+      f.prompts = false;
+    }
+    return { pass: of.pass, heldFrom, entries };
+  }
+
+  /** `durable` (the gateway sends it at 1 Hz): `IslandStream.durable`. */
+  durable(accountId: string): DurableMessage | null {
+    return this.stream.durable(accountId);
+  }
+
+  /** `islandSlow` (the gateway sends it at 2 Hz): `IslandStream.slow`. */
+  slow(accountId: string, limit: number): IslandSlowMessage | null {
+    return this.stream.slow(accountId, limit);
+  }
+
+  /** The near tier of the session (14, tier B): `IslandStream.near`. */
+  near(accountId: string, o: NearOptions): NearTier {
+    return this.stream.near(accountId, o);
+  }
+
+  /** The pilot's inputs that were answered "queued" and are never applied, since the last call: `IslandStream.dropped`. */
+  dropped(accountId: string): DroppedInput[] {
+    return this.stream.dropped(accountId);
+  }
+
+  /** `feed`: the lines of the feed ticker and the ops log since the last call, oldest first; null when there is none. */
+  feedOf(accountId: string): FeedMessage | null {
+    const u = this.directory;
+    const lines = this.stream.feedOf(accountId);
+    if (lines.length === 0) return null;
+    // (The callsigns of the owners of a line's vessels, as the directory has them.)
+    return { type: 'feed', events: lines.map((l) => ({ id: l.id, wallMs: l.wallMs, tick: l.tick, kind: l.kind, text: l.text, vesselIds: l.vesselIds, callsigns: [...new Set(l.ownerIds.map((id) => u.callsignOf(id)))].sort(), provisional: l.provisional })) };
+  }
+
+  /** The key of the session's island now, with the session's own vessel by id and its slot in this key: `IslandStream.key`. */
+  key(accountId: string): SessionKey | null {
+    return this.stream.key(accountId);
+  }
+
+  /** A delta of the session's island against `key`: `IslandStream.delta`. */
+  delta(accountId: string, key: KeyFrame, quantise: PoseQuantiser): IslandDeltaMessage | null {
+    return this.stream.delta(accountId, key, quantise);
+  }
+
   /**
    * The session's relevant set within `distance` of its vessel (null: the rules' `limits.relevantDistance`, the
    * distance of a session that has subscribed to no other; request universe-directory-21): in full the first
@@ -2022,6 +2321,8 @@ export class HostMessages implements HostListener {
 
   /** The session is gone: what was kept for it is dropped. */
   drop(accountId: string): void {
+    this.stream.drop(accountId);
     this.feeds.delete(accountId);
+    this.joined.drop(accountId);
   }
 }

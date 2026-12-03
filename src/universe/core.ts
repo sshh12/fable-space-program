@@ -196,6 +196,17 @@ export function stateOffChain(system: BodySystem, rec: Pick<VesselRec, 'status' 
   return undefined;
 }
 
+/**
+ * The row `id` of a table of rows, or the row that now holds what `id` named (lineage: `mergedInto`), or null
+ * (`UniverseCore.vessel`): a function of the rows alone, so that the island's stream walks the same lineage over
+ * the rows of its port where the host stands (./messages.ts, `IslandStream`).
+ */
+export function vesselOfRows<R extends { readonly status: VesselRec['status']; readonly mergedInto: string | null }>(rows: ReadonlyMap<string, R>, id: string): R | null {
+  let rec = rows.get(id) ?? null;
+  for (let hops = 0; rec && rec.status === 'tombstone' && rec.mergedInto !== null && hops < 64; hops++) rec = rows.get(rec.mergedInto) ?? null;
+  return rec;
+}
+
 /** Owners of the owned craft of a row (`UniverseCore.ownersOf`). */
 export function ownersOfRow(rec: { readonly crafts: readonly { readonly ownerId: string | null }[] }): string[] {
   const out: string[] = [];
@@ -791,9 +802,7 @@ export class UniverseCore {
 
   /** The row `id`, or the row that now holds what `id` named (lineage: `mergedInto`), or null. */
   vessel(id: string): VesselRec | null {
-    let rec = this.vessels.get(id) ?? null;
-    for (let hops = 0; rec && rec.status === 'tombstone' && rec.mergedInto !== null && hops < 64; hops++) rec = this.vessels.get(rec.mergedInto) ?? null;
-    return rec;
+    return vesselOfRows(this.vessels, id);
   }
 
   /** The row exactly `id` (a tombstone included). */
