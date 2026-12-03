@@ -583,6 +583,10 @@ export class UniverseHost {
     // The host's part of every batch is handed over at the head of the directory's `flush` (`UniverseCore.hostWrites`).
     // (`stateless`: a host that writes nothing ahead is never restored, so its directory collects and encodes no state for its batches: request session-switch-2.)
     this.u.hostWrites = { write: () => this.writeAhead(), unwritten: () => this.unwrittenIslands.size > 0 || this.unwrittenFars.size > 0 || (this.cadence !== null && this.seqUnwritten.size > 0), stateless: this.cadence === null };
+    // THE VESSEL CODEC IS MADE HERE, WHERE NO FRAME WAITS FOR IT (request session-switch-10): it holds the hash of the
+    // whole definition library (13 to 15 ms), which the first vessel a host put into an island paid inside the turn
+    // that seated a pilot. A function of the definitions alone: nothing is written or decided by making it.
+    void this.codec;
   }
 
   /** Tell the listener and every tap. */
