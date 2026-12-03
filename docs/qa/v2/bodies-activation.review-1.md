@@ -1,0 +1,518 @@
+# bodies-activation and home-by-role (wave 4.4): review 1, of the third risky switch and of the sweep that made it possible
+
+**MAY WAVE 5 BUILD ON THE LIVE 32: YES, WITH CONDITIONS.** The switch itself is sound. The original mission is
+the golden flight on the 32 bodies (this review's own run: 38 of 39, `d534fd6218d2189d`, 596,915 steps), the
+whole headless gate is green on HEAD with tests/universe in it and an empty list, and in the home system the
+frame holds the same three bodies in the same order as on three bodies, so the eclipses and the planetshine
+are the three-body numbers to 3e-13. No blocker was found. What was found lies where the builders did not
+look: one regression of the mission's own map (finding 1), two places where a fixed number of slots is filled
+in the snapshot's order and the wrong bodies fall out (findings 1 and 3), the first step out of the home
+sphere (finding 2), and three things of the tooling and the tree that the NEXT builder walks into (findings 4
+to 6). STATE OF THIS FILE: FIRST VERSION (items 1 and 2 stand; the sections marked PENDING are filled as their
+runs end).
+
+THE CONDITIONS, each a finding below:
+
+- **map-view / map-multiplayer, before the map is touched again (finding 1, MAJOR):** the map's line shader
+  takes the first 16 occluders of the scene, the scene lists the snapshot's 32 bodies first and the ghosts
+  after them, so NO GHOST HIDES A LINE any more: the lunar pass drawn about the Moon's place at the intercept
+  runs across the ghost where three bodies hid it (225 of 401 points of the pass, seen from the far side).
+  This is the map of the original mission between TLI and LOI. Charon, Saturn and Uranus with their moons and
+  Venus hide no line either.
+- **planet-render, its first item, and before any scenario that leaves the home sphere is offered (finding 2,
+  MAJOR):** with the origin at the star the Moon is no frame body and its far image fades out: at 1080p the
+  full Moon seen from beside the Earth's sphere is drawn by NOTHING out to 515,000 km and dimmed out to
+  901,000 km (1440p: 687,000 and 1,202,000 km). The flight is at the star 924,776 km from the Earth, where on
+  three bodies it stayed about the Earth for ever; three scenarios of data/defs exist to go there.
+- **sky-lighting (finding 3, MAJOR):** VENUS is the body the sky leaves out. Looking straight at it from the
+  pad it is not drawn in 32 % of the dark-sky samples and 49 % of the twilight samples of the first year (61 %
+  of the dark samples over two years), at up to magnitude -4.7. Mercury, Mars, Jupiter and Saturn are never
+  left out in that span; on the first three nights everything is drawn.
+- **whoever edits a body file next, planet-render first (finding 4, MAJOR):** data/staged is read OVER the
+  live files by the session's, the island's, the universe's, the fleet's and the terrain's away-body suites
+  (32 test files name the overlay loaders): an edit of `data/defs/bodies/<id>.json` that is
+  not repeated in data/staged is invisible to them (shown: Mars 0.99 live, 0.15 through the overlay), and one
+  test alone says so. The lead's word on request bodies-activation-1 item 4 is owed before wave 5 edits a body.
+- **whoever makes the next data step (findings 5 and 6, MAJOR and MINOR):** the window between the gate and the
+  activation rests on a sentence that is false (31 files of the allowed trees are imported by suites of the
+  gate; a commit to one of them was ACCEPTED in a scratch repository), and the activation copies the WORKING
+  TREE's data/staged, uncommitted edits included, where the gate tested the commit's.
+- **the lead (finding 7, MAJOR):** the gate of a data step runs 229 of 563 test files. Of the 164 headless
+  files outside it (83 load the library), ONE HAS BEEN RED ON THE LIBRARY SINCE a08688f8
+  (`src/core/defs/loader.test.ts:54`: `expected 'sun' to be 'earth'`); the labs' 128 browser specs have not
+  been flown on the live 32 by anyone, and nine lines of them still take "the first body with an orbit" for
+  the Moon (Ceres, on 32 bodies).
+
+Independent review, 2026-12-03, from 10:37 UTC. Reviewed: `a08688f8` (the activation), home-by-role's
+`0ea4e4e2`, `05af17c0`, `16eaf735` and its sweep, on the tree at `1d223ead` and after. HEAD MOVED UNDER THE
+REVIEW (to `3d15c221` at the gate, `5eeaaa89` at the image gate, `580d7564` at the suites of no gate); each
+run below names its commit, and `git log --oneline a08688f8..HEAD -- data/defs data/staged` is empty: the
+library did not move. Nothing in the repository was changed but this file. Scratch (the probes named below,
+their logs, two exports of HEAD, a scratch repository of 318e3b4e) is under `out/scratch/review-activation/`
+(git-ignored): `scripts/*.ts` are run as `npx tsx ../scripts/<name>.ts` with an export of HEAD as the working
+directory (`git archive <commit> | tar -x`, with node_modules, data/tiles and data/sky linked in and unlinked
+before removal); every heavy command went through `tools/dev/heavy.mjs`, one at a time. Timings are
+provisional: two to four jobs of other builders ran beside every run.
+
+## 1. This review's own runs (item 2)
+
+| Run | On | Result |
+|---|---|---|
+| `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission`, in an export of HEAD (the working tree held another builder's uncommitted `src/session/local.ts`, which the mission loads) | `1d223ead` | **38 of 39** (210 s). `out/mission/nominal.json`: hash `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 214,903 ticks, 17 milestones. THE ONE RED is `determinism: ... and that state is the golden one` at `full-mission.test.ts:526`, the two tile-identity lines (earth `f5e6ef420bda7cea` recorded, `2344143b520fd3c4` flown; moon `597c5d666b132450`, `76a83c421fcae8c9`), AFTER lines 524 and 525 (the step count and the hash) held. Nothing recorded, nothing of tests/mission edited |
+| `node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs` (no guard step) | a copy of `3d15c221` | **GREEN, exit 0** (869 s). The copy's activation: `files: 68 (68 same)`, root sun, 32 bodies, THE GOLDEN FLIGHT (`d534fd6218d2189d`, 596,915 steps, 17 milestones). The suites: **229 files, 2,407 passed, 0 failed, 2 skipped** (811 s). tests/universe in it: 52 files, 716 passed, 0 failed, 2 skipped (`expiry.test.ts` 1, `seam-measure.test.ts` 1, by the files themselves). `tools/bodies/gate-expected.json`: `groups: []` |
+| THE IMAGE GATE, compare only: `BASELINE_EXPECT_LOOK=3 BASELINE_EXPECT_INCIDENT=on node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/shell/baseline-look.spec.ts tests/browser/shell/baselines.record.spec.ts --project=functional` | pages of `5eeaaa89` (a snapshot of HEAD; 34 uncommitted files of other builders NOT SERVED) | **33 OF 33; 2 passed (22.1 min)**: the 29 exact checkpoints at 0 pixels, the four others inside their tolerances (section 1.1) |
+
+### 1.1 The image gate
+
+- **THE 29 EXACT CHECKPOINTS AT 0 PIXELS, each** (28 on the first load, `pad-sunset` on its second).
+- The four with a tolerance, inside it: `lunar-touchdown` mean 0.0008 (0.02), 99.9th percentile 1 (3), max 5,
+  0.160 % of pixels; `sweep-map-translunar` max 1, 0.000 %; `sweep-lunar-orbit` max 0; `sweep-app-pad` max 0
+  (the builders' runs of the morning had max 18 in 0.001 % there).
+- `ENVIRONMENT CHANGED since the recording: chrome 157.0.8103.78 -> 158.0.8127.107` on SEVEN lines:
+  `ascent-cloud-deck`, `leo-night`, `leo-nadir-night`, `translunar-moon`, `lunar-terminator-20000km`,
+  `lunar-orbit-low-sun`, `lunar-touchdown`: the seven the manifest still records under Chrome 157, and NO OTHER.
+- **FOR THE LEAD, the gate's own line**: `OTHER STATE, to be reported to the lead (a picture with more than one
+  state on this tree): pad-sunset: the reference on load 2; before it load 1: 11 pixels by up to 2 level(s)`.
+  The eleven pixels (read from `out/screens/baselines/pad-sunset.actual.png` against the reference, and LOOKED
+  AT: the pad at sunset, the stack between its lightning masts, the sea beyond; the picture is right): x 481
+  to 502, y 214 to 220 of 1280 by 720, where the left catenary wire crosses the far sea under the horizon, nine
+  of them by one level and two by two. Of the kind of request lead-9 (a thin thing over the far sea), on a checkpoint
+  the builders' two runs of the morning had at 0 pixels on the first load.
+- The custody check (`baseline-look.spec.ts`): every page of the manifest runs look 3 with the meter's
+  incident-light bound on. While the gate ran HEAD went from 5eeaaa89 to c043c9f1 (7 commits, 40 files
+  saved); the pages were the snapshot of 5eeaaa89 throughout.
+
+## 2. Findings
+
+Ranked. BLOCKER: wave 5 may not build. MAJOR: a player can see it, or the next package is misled by it; it
+has an owner and a small cure. MINOR: a smell, a wrong sentence, a thing right by luck.
+
+### 1. MAJOR. On 32 bodies no ghost hides a line of the map, and sixteen bodies never do (map-view)
+
+- WHAT. `src/map/gpu/shaders.ts:20` `MAX_OCCLUDERS = 16`; `src/map/gpu/overlayRenderer.ts:181` hands the line
+  shader `Math.min(MAX_OCCLUDERS, scene.occluders.length)` occluders, the FIRST ones; `src/map/scene.ts:669-679`
+  fills `scene.occluders` with every body of the snapshot in the snapshot's order and THEN the ghosts. On three
+  bodies that is `earth moon sun` and the ghosts at 3 and 4: everything is an occluder. On 32 bodies the first
+  16 are `sun ceres earth moon jupiter callisto europa ganymede io mars deimos phobos mercury neptune triton
+  pluto`; NOT among them: `charon`, `saturn` and its seven moons, `uranus` and its five, `venus`, AND EVERY
+  GHOST (indices 32 and up). The CPU twin (`occlusionWeight`, src/map/occlusion.ts: markers, labels, picking
+  at controller.ts:805) walks all of them, so the two no longer agree.
+- THE EVIDENCE (`scripts/occluders.ts`, a real session at `qa-translunar` on both libraries, the camera
+  20,000 km from the Moon's ghost at the intercept on the side away from the periapsis of the pass, which is
+  115 km above the Moon): of 401 points of the lunar pass drawn about the ghost, 225 are behind the ghost.
+  `three bodies: scene.occluders 5 ... hidden by EVERY occluder 225; hidden by the FIRST 16 225`.
+  `32 bodies (live): scene.occluders 34 (32 bodies, then 2 ghosts at indices 32, 33) ... hidden by EVERY
+  occluder 225; hidden by the FIRST 16 0`. THE PICTURE: PENDING (section 5.3).
+- WHY IT MATTERS. It is the map of the original mission from TLI to LOI: the pass and the capture orbit are
+  drawn about the Moon's ghost, and their far half now runs across the ghost's outline where it was hidden;
+  the periapsis marker behind the ghost is hidden (the CPU twin) while its line is drawn, and a click on that
+  line finds nothing. No gate saw it: the headless suites have no ghost behind which a line of a 32-body
+  scene passes, and `sweep-map-translunar` is the overview, where the ghost is a few pixels.
+- THE SMALLEST CURE. In `scene.ts`, the ghosts first, then the bodies by apparent radius on screen (or the
+  bodies of the view's system first), so that the sixteen the shader gets are the sixteen that can hide
+  something; and one headless test that holds the GPU's list against the CPU's on a 32-body scene with a ghost.
+
+### 2. MAJOR. One step outside the home sphere the Moon is drawn by nothing (planet-render)
+
+- WHAT. `focusSystem` (src/render/core/frame/bodies.ts:35-47) takes the origin body's attractor CHILDREN. With
+  the origin at the star the frame is the star and three of the ten bodies round it; the Moon is a far image
+  only, and a far image's weight goes to 0 at a lit width of 7 display pixels or a diameter of 32
+  (src/render/sky/photometry.ts:37-40, 136-138). Request home-by-role-2 item 2 says this and says "not measured
+  in a picture".
+- MEASURED (`scripts/frames.ts soi`, the pure functions on the live library; fov 55 deg, the chase rig's):
+  the frame at 1.001 sphere radii is `[earth jupiter saturn sun]`. On the Moon's side the Moon is 520,199 km
+  away, 0.383 deg: 4.6 px at 720p (weight 0.89 at full phase), **6.9 px at 1080p (weight 0.00)**, 9.2 px at
+  1440p (0.00; 0.89 at half phase), 13.9 px at 2160p (0.00 at both). A full Moon outside the frame is drawn by
+  NOTHING nearer than 514,931 km at 1080p, 686,574 km at 1440p, 1,029,862 km at 2160p, and dimmed nearer than
+  901,129 / 1,201,505 / 1,802,258 km. `scripts/helioProbe.ts` (a real session flown across the sphere): at the
+  step of the crossing the frame's bodies change `[earth moon sun] -> [earth jupiter saturn sun]`, the origin
+  `orbit/sun`, the rebase stated. THE PICTURE: PENDING (section 4.2).
+- WHY IT MATTERS. On three bodies a craft that escaped stayed about the Earth (lost at 100 AU) and the Moon
+  stayed a frame body; on 32 it is at the star 924,776 km out, 2.4 lunar distances. Any craft with 3.2 km/s
+  in low orbit gets there, and `fleet-albatross-departure`, `transfer-leo-200` and
+  `transfer-albatross-leo-200` are scenarios of data/defs made to (the app takes `?scenario=`): home-by-role's
+  "no scene of today goes there" is not so. The Moon goes out at the crossing and comes back at the return.
+- THE SMALLEST CURE (planet-render owns the design): where the origin is the star, the frame also takes the
+  attractor children of the star's child whose sphere the camera is nearest to, measured in sphere radii.
+  Until it is built: no scenario outside the home sphere in the menu.
+
+### 3. MAJOR. Venus is the body the sky leaves out (sky-lighting)
+
+- WHAT. `src/render/sky/feature.ts:129` `MAX_IMPOSTORS = 16`, filled at 378-392 in the snapshot's order (the
+  tree from the Sun, children in id order: `ceres earth moon jupiter+4 mars+2 mercury neptune+1 pluto+1
+  saturn+7 uranus+5 venus`) from every body in front of the camera's plane (`cosOff >= 0.05`: a hemisphere,
+  not the picture), below the horizon or not, however faint. Venus is the last of 31.
+- MEASURED (`scripts/sky2.ts`: the loop's own conditions, the camera at the Ka Lae pad looking straight at
+  the planet, every 10 minutes for a year from the start of `lunar-direct`, the planet above 5 deg):
+
+  | Planet | Dark sky (sun under -12 deg): samples, NOT DRAWN | Twilight (-4 to -12 deg): samples, NOT DRAWN | Brightest when missing |
+  |---|---|---|---|
+  | Mercury | 106, 0 | 676, 0 | |
+  | **Venus** | 1,966, **621 (32 %)** | 1,144, **565 (49 %)** | magnitude -4.7 |
+  | Mars | 1,553, 0 | 902, 0 | |
+  | Jupiter | 9,318, 0 | 1,181, 0 | |
+  | Saturn | 10,503, 0 | 1,177, 0 | |
+
+  Over two years (`scripts/frames.ts sky`, every 20 minutes, dark sky): Venus not drawn in 1,112 of 1,815
+  samples (61 %), brightest then magnitude -4.8; Uranus (5.5) in 289 of 11,061; the five others never. ON THE
+  FIRST THREE NIGHTS AFTER THE START every planet that is up is drawn (Venus at -4.6, 14 deg up at +11 h,
+  among them). The sixteen of a missing sample: `ceres moon mars deimos phobos mercury neptune triton saturn
+  dione enceladus iapetus mimas rhea tethys titan`: the slots go to moons of magnitude 10 to 14.
+- WHY IT MATTERS. The brightest thing in the night sky after the Moon is absent on a third to a half of the
+  evenings it is up, and present on the others: a player who warps a few months sees it come and go.
+- THE SMALLEST CURE. The loop already computes each candidate's illuminance (`e`): take the sixteen largest,
+  or leave out what is under a floor (a moon of another planet never needs a slot from here). Ten lines.
+
+### 4. MAJOR. data/staged is a second library that 32 test files read over the live one (the lead; planet-render)
+
+- WHAT. `loadLibraryOver()` (tools/sim/realWorld.ts:50), `stagedLibrary()` (tests/unit/fleet/reachTable.ts:58)
+  and the overlay sources of four terrain-core suites lay data/staged OVER data/defs. `git grep -l
+  "loadLibraryOver\|stagedLibrary()\|overlayDefSource" -- "tests/**/*.test.ts" "src/**/*.test.ts"`: 32 files
+  (tests/unit/session 8, sim-island 7, terrain-core 4, tests/universe 2, map-view 2, one each of client,
+  fakes, fleet, reachability, render-core, sky, solar-system; a few of them take the overlay only beside a
+  three-body live library), and `tools/bodies/terrain-bounds.ts`, `stable-surface.ts` among the tools.
+- THE EVIDENCE (`scripts/stale.ts`, in a scratch export): `data/defs/bodies/mars.json` edited
+  (geometricAlbedo 0.99, radius 3389501), data/staged untouched: `loadLibrary()` says 0.99 and 3389501,
+  `loadLibraryOver()` says 0.15 and 3389500. Today the two trees are equal (`diff -rq data/staged/bodies
+  data/defs/bodies`: nothing; the same for terrain and render), and `libraryState.test.ts` (in the gate) is
+  red when they are not. Nothing that ships reads data/staged (no hit in src, server, deploy, the build).
+- WHY IT MATTERS. planet-render gives 29 bodies a render section. Each such edit must be made twice, or the
+  session's, the island's, the universe's and the fleet's suites go on testing the bodies of before it while
+  the page shows the new ones, and the one red test is in a directory that builder does not run.
+- THE SMALLEST CURE. The lead's word on request bodies-activation-1 item 4, now: `loadLibraryOver()` and
+  `stagedLibrary()` return the live library and `data/staged/{bodies,terrain,render,credits.json}` go (the
+  generator writes to a scratch place and a data step lays it in); or, for one line, the overlay loaders
+  throw when a staged file differs from its live twin.
+
+### 5. MAJOR. The window between the gate and the activation rests on a sentence that is false (bodies-activation's tools; the next data step)
+
+- WHAT. `tools/bodies/lib/gateWindow.mjs:6-9, 23`: a commit since the green gate may touch `docs/ server/
+  src/net/ src/client/ deploy/ labs/net/ tests/net/ tests/unit/server/ tests/unit/client/ tests/unit/net/`,
+  "which no suite of the gate imports"; `activate.mjs` prints that sentence when it stands on an ancestor's run.
+- THE EVIDENCE (`scripts/closure.mjs`: the static import closure of the gate's 229 test files, 636 files):
+  **31 of them lie in the allowed trees**: 28 of `src/net/` (the codec, `session/server.ts`, `session/limits.ts`:
+  tests/universe/replica.ts:22-24, messages.test.ts:19-26), 1 of `tests/unit/net/` (helpers/gateway.ts, from
+  tests/universe/messages.test.ts:26), 2 of `deploy/` (`src/terrain/tileSource.test.ts:14` ->
+  `tools/pack/localPacks.ts:13` -> `deploy/local/bucketStandIn.ts` -> `deploy/packs/sigv4.ts`). The two of
+  deploy/ were in the closure on the activation's own gate commit 318e3b4e; the 29 came with tests/universe.
+  IN A SCRATCH REPOSITORY of 318e3b4e with its kept green run (`scripts/refusals.mjs`, case B): HEAD a made-up
+  commit that changes `deploy/local/bucketStandIn.ts`; `activate.mjs --check-gate`: exit 0, `THE ACTIVATION
+  STANDS ON THE GREEN GATE OF AN ANCESTOR OF HEAD ... which no suite of the gate imports`.
+- IT DID NOT HARM a08688f8: the two commits between 318e3b4e and it touch `docs/handoff/server-persistence.md`
+  and `docs/requests/universe-directory-17.md` and nothing else (read from git).
+- THE SMALLEST CURE. `src/net/`, `tests/unit/net/` and `deploy/` leave `ALLOWED_SINCE_GATE`; or
+  `gateWindow.test.ts` computes this closure (the probe is 60 lines) and fails when an allowed tree is in it.
+
+### 6. MINOR. The activation copies the working tree's data/staged; the gate tested the commit's (bodies-activation's tools)
+
+`scripts/refusals.mjs`, case A: `data/staged/bodies/ceres.json` edited and not committed (`git status`: ` M
+data/staged/bodies/ceres.json`); `--check-gate`: accepted, no word of it. `plan()` of activate.mjs reads
+`data/staged` from disk, the builder then commits `data/defs/bodies` by path: a library the gate never ran.
+Case E, an uncommitted change in `src/sim`: accepted too (the commit is by explicit paths, so that one does
+not travel). NOT what happened at a08688f8: `git rev-parse 318e3b4e:data/staged/bodies` and
+`a08688f8:data/defs/bodies` are one tree (`3c9f5924`), and every staged terrain and render blob is in
+data/defs. THE CURE: the activation refuses when `git status --porcelain -- data/staged data/defs` is not
+empty. The other cases of this review: (C) HEAD the PARENT of the kept run's commit: REFUSED, as it must;
+(D) a kept stamp that says `green: true` beside `failed: 3, activation: false`: accepted (the flag alone is
+read; the stamp lies in an ignored directory every builder can write: said, not a defect of weight).
+
+### 7. MAJOR. A data step is held by 229 of 563 test files; one of the others has been red on the library since a08688f8 (the lead)
+
+- WHAT. The gate of tools/bodies/gate.mjs runs 229 test files. 164 headless files are in no gate, 83 of them
+  load the definition library (all 19 of tests/unit/sim-vessel, 15 of 20 of tests/unit/client, camera 4,
+  audio 4, ocean 5, vehicle 6, src/core 5); and 128 browser specs of 17 directories are in none and were not
+  flown on the live 32 by anyone (section 3.3).
+- THE EVIDENCE. This review's run of the 164 on HEAD: 2,024 passed, 6 failed. ONE IS THE LIBRARY'S AND HAS BEEN
+  RED SINCE THE ACTIVATION: `src/core/defs/loader.test.ts:54`, `expected 'sun' to be 'earth'`: the loader's own
+  test of the repository's definitions expects the root `earth` and three bodies. Two more are red on HEAD for
+  other reasons and equally unseen (the rules documents' count, the pads' recorded tile set); section 3.3.
+  The browser: PENDING (section 5.4).
+- WHY IT MATTERS. The first attempt failed on suites nobody ran; the second missed tests/universe; this is
+  the third list. The next data step (a render section in 29 body files) meets the same 83 files unheld.
+- THE SMALLEST CURE. The gate's list is "every headless test file" minus a stated list of what is too slow
+  or needs a stack (the whole of it is 66 s more beside other jobs); `loader.test.ts:54-72` by role.
+
+NINE LINES OF BROWSER SPECS THAT STILL FIND THE MOON BY ITS PLACE (of the kind home-by-role swept; MINOR as
+code; what they do on the live pages: section 5.4):
+
+- `tests/browser/map-view/map-view.spec.ts:260`, `real-planet.spec.ts:215, 304, 355`, `screens.spec.ts:168,
+  219, 252`, `synthetic.spec.ts:52`: `s.bodies.find((b) => b.orbit !== null)` for the Moon. On 32 bodies the
+  first body with an orbit is `ceres` (the snapshot's order: `sun ceres earth moon ...`); the synthetic
+  fixture lists three bodies and still finds the Moon.
+- `tests/browser/sky/sky.perf.spec.ts:118`: "the first body that is neither the vessel's nor the star": Ceres.
+  A perf spec that passes while it looks at another body.
+- home-by-role's builder cured five browser specs by role and the unit tests of tests/unit/map-view
+  ("the first body that has an orbit is the home body's moon"); these nine lines are of the same kind and
+  were not in its list.
+
+### 8. MINOR findings
+
+- **8a. `renderRoot: 'rootBody'` means two things.** In the fake it is the home body (home-by-role, section
+  2); in a session it is the tree's root, the star (src/sim/view/frame.ts:52). The hand-off says "Nothing
+  that ships asks for it; one test does": `deploy/bench/derating.ts:68` (the cloud derating benchmark, in the
+  server's image) and `tools/audio/entryProfile.ts:56` do. Neither reads a ROOT position (the benchmark only
+  steps), so both are right by luck; a page that asked a session for it would get a frame about the star,
+  with no Moon in it at the pad.
+- **8b. Names in engine code (rule 3).** `src/net/codec/census.ts:400, 411, 413, 486, 554`: the random-entry
+  generators of the codec's own file pick `'earth'`, `'moon'`, `'sun'`, `'mars'`. `src/shell/*.ts`,
+  `src/camera/menuRigs.ts:277, 286`, `src/app/menu.ts`: the hero subject is called `'earth'` (19 lines; its
+  body is found by role, menu.ts:183). `src/core/fakes/menuStores.ts:498`: `bodies.includes('earth') ?
+  'earth' : bodies[0]`. In the labs: `labs/flight-ui/main.ts:335` (`'moon'`), `labs/platform/main.ts:156`
+  (`'moon'`), `labs/vfx/labSim.ts:389` (a day is 86,400 s on the home body and 29.6 days anywhere else).
+- **8c. Four defaults of the universe name the root.** `src/universe/host.ts:639, 1547, 1777`,
+  `islands.ts:104`: an event of a far object the host no longer holds, an island opened with no first vessel
+  and a fate "from outside" are stated about `u.system.rootId`: the Earth on three bodies, the Sun now.
+  Nothing routes by it (messages.ts:1470 reads the clock and the island); right by luck.
+- **8d. "Body 0" is the home body by the alphabet.** `chunksLighting.ts:223, 244, 250`,
+  `terrain/shaders/lighting.ts:137`, `ocean/shaders/waterBrdf.ts:583, 584, 830`: a surface of no body takes
+  frame body 0's Hapke row, wind and water. In a home-system frame that is `earth` because `earth < moon <
+  sun`; at Mars it is `deimos`. For planet-render's design.
+- **8e. The client's "deep space" is another place.** `tests/unit/client/warp.test.ts:34`,
+  `reconnect.test.ts:228`: "a coasting craft about the root body ... well outside everything that goes round
+  the root body in the three-body library": the root is the Sun, the craft is on a circle of 0.93 AU and the
+  island runs on a reference orbit. The suites pass (the client's builder runs them); they no longer test
+  the regime their comment names.
+- **8f. The deterministic lines of lazyResidency hold the reads, not the cost** (section 6.4): a creation that
+  takes twice as long and keeps 108 MiB more without reading a byte more passes the gate's mode.
+- **8g. `--tiles-additions` on the activated tree.** PENDING (section 6.3).
+- **8i. The mission's map names the planets and costs more.** In 51 of 120 directions a home-system view
+  draws a planet's name where three bodies drew none, and the map's frame is about 1.8 times on the CPU
+  (section 5). The first may be wanted; it was not decided, and no reference view holds it. For the lead and
+  map-multiplayer.
+- **8h. Sentences of the hand-offs that are not so.** "no scene of today goes there" (home-by-role-2: three
+  scenarios do); "Nothing that ships asks for it" (8a); the window's "which no suite of the gate imports"
+  (finding 5). The gate's last line on an activated tree reads "The stamp is written: the activation may be
+  made on this commit".
+
+## 3. The sweep (item 1)
+
+`git grep -n "rootBodyId\|rootId\|bodies\[0\]\|childIds\[0\]\|parent === null\|parentId == null\|'earth'\|\"earth\"\|'moon'\|\"moon\"\|'sun'\|\"sun\"" -- src labs tests tools server deploy bots`: 2,889 lines; 1,408 of them in code
+(the rest are the mission's and the tools' JSON). No hit in server, bots or deploy outside three JSON files.
+Also read: every `starId` of the presentation, `renderRoot`, `lostDistance`, `soiRadius === null`,
+`orbit === null`, every numeric index into `frame.bodies` and `snapshot.bodies`, every fixed cap of a body
+list (`MAX_*` of src/render, src/map, src/ui).
+
+### 3.1 Engine code (src, without tests, testing and fakes): every hit, judged
+
+| Where | What the root, the first body or the name stands for | Verdict |
+|---|---|---|
+| src/sim/bodies/bodySystem.ts:187-208, 315, 354, 394, 417, 432, 448, 458 | the tree's root; both layouts are stated branches (`rootId !== starId`) | right as written |
+| src/sim/view/frame.ts:42, 52, 116, 159 | the root as "nothing to subtract"; `rootBody` mode | right as written (8a for the mode's name) |
+| src/sim/island/island.ts:484 | a reference orbit where the root is the star | right as written |
+| src/sim/orbit/conjunction/chain.ts:255, 262 | vessels of different spheres compared about the root | right; 3e-5 m of a position at 1 AU (the lead's decision on rows that share a body) |
+| src/sim/nav/launchWindow.ts:227, src/pilot/generic/transfer.ts:442-445 | a parentless body has no window; a moon's planet | right as written |
+| src/pilot/missionPilot.ts:106, 144 | `rootId = site.bodyId` | right (by role); the name is the old one |
+| src/universe/host.ts:639, 1547, 1777; islands.ts:104 | the default body | right by luck (8c) |
+| src/map/scene.ts:891, bodyOrbits.ts:29 | the root is never anchored; a system's head | right as written |
+| src/ui/hud/hud.ts:601 | a parentless body has no orbit to time a launch for | right as written |
+| src/core/defs/home.ts:25, loader.ts:370, 534, hash.ts:48 | the definition of the root | right as written |
+| src/client/planning/providers.ts:44-51, src/render/terrain/streamer.ts:226 | the id copied on | right as written |
+| src/render/atmosphere/feature.ts:372 | the feature's own selection | right as written |
+| src/net/codec/census.ts:400-554 | body names in generators | against rule 3 (8b) |
+| src/shell/*.ts, src/camera/menuRigs.ts:277, 286 | `'earth'` as a subject's name | a name, not an id (8b) |
+| src/map/gpu/overlayRenderer.ts:181 with scene.ts:669-679 | the first sixteen of the snapshot's order | **WRONG on 32 (finding 1)** |
+| src/render/sky/feature.ts:378-392 | the first sixteen in front of the camera | **WRONG on 32 (finding 3)** |
+| src/render/core/frame/bodies.ts:45 | the origin body's children | wrong at the star (finding 2); right in every sphere of a planet or moon |
+
+### 3.2 Tests, labs and tools
+
+Names: 1,408 lines of code name `earth`, `moon` or `sun`; the largest are tests/unit/terrain-core 289,
+session 228, solar-system 177, sim-island 166, tests/browser/terrain 87, tools/bodies 73. They run on the
+live library and name its bodies; none was found that takes a name for a role it no longer has. They will
+all need a hand on a library whose home body has another name: a smell, not a fault.
+
+By place (the kind that fails silently): the nine lines of finding 7; `tests/unit/client` (8e);
+`src/core/defs/loader.test.ts:54-55` (section 3.3); `tests/unit/fleet/guardAudit.ts:20` and
+`src/core/fakes/menuStores.ts:498` (a name with "the first body" as its fallback). Right by role and read:
+tests/universe/fixtures.ts:111-120 (`homeBodyId`, `homeMoonId`; the root only for a made-up library),
+tests/universe/expiry.test.ts:195-208 (the lost rule IS about the root), tests/unit/solar-system/
+chainApproach.test.ts:23 and chainPairs.ts:51 (on `loadShipped()`, the three bodies, by design),
+tests/browser/atmosphere/eclipse.spec.ts:16 (the first child of the site's body).
+
+### 3.3 The suites no gate holds
+
+`git ls-files "*.test.ts" "*.spec.ts"`: 563 files. In `SUITES` of tools/bodies/gate.mjs: 229. NOT in it: 334.
+
+| Not in the gate | Files | Flown on the live 32 by anyone |
+|---|---|---|
+| Headless: src/app 8, src/core 8, src/input 2; tests/unit/audio 5, bench 9, bodies 4, camera 4, client 20, cockpit 8, net 16, ocean 6, planet-bake 4, platform 5, server 4 (6 at 580d7564), shell 8, sim-vessel 19, site-bake 2, terrain-render 9, vehicle 7, vfx 4; tools/bodies 1, tools/dev 6 (without the boundaries), tools/server 1 | 160 (164 at 580d7564, with the boundaries); 83 of them load the definition library | this review, below |
+| tests/mission 5, tests/net 12 | 17 | the mission: every gate run; tests/net: the client's and the server's own runs |
+| Browser: tests/browser/integration 19, shell 8 | 27 | yes (bodies-activation: the functional suite, the image gate, the budget) |
+| Browser: app 2, atmosphere 15, audio 3, bench 10, cockpit 8, flight-ui 3, gate 3, map-view 5, menu 14, net 1, ocean 15, platform 4, render-core 14, sky 9, terrain 7, vehicle 5, vfx 10 | 128 | NO, but the ocean's two specs on the activated layout (home-by-role flew its labs' list on the three-body tree of the evening before) |
+
+**THE HEADLESS SUITES OF NO GATE, ON HEAD** (`node tools/dev/heavy.mjs --class=cpu -- node scripts/cpu1.mjs`: one vitest run of those
+directories in an export of `580d7564` with node_modules and the data linked; 66 s beside three other jobs):
+**164 files, 2,024 passed, 6 FAILED, 17 skipped** (13 of the skipped are the stack tests of tests/unit/platform).
+
+| Red | What it says | Whose |
+|---|---|---|
+| `src/core/defs/loader.test.ts:54` "loads the repository definitions and resolves every $ref" | `expected 'sun' to be 'earth'`: it expects the root `earth` and the bodies `earth, moon, sun` (lines 54 to 72) | **THE LIBRARY'S: red since a08688f8**, of the root-for-home kind, in a file no gate and no sweep held. server-persistence's commit c6299412 names it in passing; nobody owns it |
+| `src/core/defs/loader.test.ts:309` "the three files of the repository" | `expected 12 to be 11` (the wall timers of the rules documents) | not the library's (a rule field was added and the count not) |
+| `tests/unit/site-bake/pads.test.ts:340`, ka-lae and madrakah | `the pads record the tile set they were resolved on: the live one: expected 'f5e6ef420bda7cea' to be '2344143b520fd3c4'` | not the library's: the pads were resolved on the Earth tiles of before the re-bake, as the golden's tile-identity lines; red on HEAD all the same, and in no gate |
+| `tests/unit/terrain-render/selection.test.ts:29` "covers the sphere without cracks: narrow field of view" | `Test timed out in 30000ms` | the load (section 3.4) |
+| `tests/unit/server/headSnapshot.test.ts:26` | `stack: commit c043c9f1 holds none of deploy, server, src ...` | this review's copy (an export inside the repository's tree has no `.git` of its own; section 3.4) |
+
+### 3.4 The two reds that are not the tree's
+
+PENDING (each file again, by itself).
+
+## 4. The frame's bodies, attacked (item 3)
+
+PENDING (the pictures). What stands headless:
+
+- **The Moon's sphere to the Earth's** (`scripts/moonExit.ts`: a real session at `qa-lunar-orbit`, the craft
+  put 500 m inside the Moon's sphere leaving at 900 m/s and flown across): before, `body/moon`, epoch 0,
+  frame `[earth moon sun]`; at step 67 the origin is `body/earth`, epoch 1, the rebase stated (405,501 km),
+  frame `[earth moon sun]`: THE SAME LIST IN THE SAME ORDER. No body enters or leaves, no index moves; what
+  changes is the origin, as on three bodies (the origin suite of tests/browser/integration holds the picture
+  across it: 9 of 10 and the canopy case's one-load state, bodies-activation's run).
+- **The Earth's sphere to the star: finding 2.**
+- **A giant** (`scripts/frames.ts giant`: a camera on circular orbits between the moons, 20 to 1,500 days,
+  7,200 to 12,000 samples each, the far image's weight at 1080p): the frame's set changes 1.3 to 22 times a
+  camera orbit (Jupiter 13 to 224 changes, Saturn 35 to 165, Uranus 22 to 181), never back and forth between
+  two frames: the shortest gap between two changes is 144 s of simulated time (Saturn, inside Mimas). At 1x
+  nothing flickers; from about 10,000x the set can change every few frames, and the Hapke rows are rewritten
+  each time. A MOON OUTSIDE THE FRAME DRAWN BY NOTHING: 81 of 7,200 samples at Jupiter between Io and Europa
+  (Ganymede, 9.1 px across), dimmed in 634 more; at Saturn and Uranus none at 1080p, dimmed in up to 4 %.
+  THE PROBE'S FOUR ALBEDO SLOTS there (`scripts/albedoThrash.ts`, `albedoMapsWanted` and `albedoSlotFor` over
+  the same frames): Jupiter, four moons with terrain: 3 or 4 fetches in all, none twice. Saturn, seven: up to
+  101 fetches in 20 days, 95 of them of a map fetched before and given away (4.8 a day of simulated time
+  inside Mimas, 0.3 to 1.1 between the other moons); Uranus, five: up to 18. At 1x that is nothing; at
+  100,000x it is five maps a second, each a manifest, an image, a texture and a read-back. For planet-render.
+- **Eclipses and planetshine** (`scripts/eclipse.ts`: `sunVisibilityAt`, `planetshineAt`,
+  `shineVisibleFraction` on the three bodies of tools/bodies/reference/v1 and on the live 32, at the closest
+  alignments of three years of the ephemeris): at the solar eclipse of +852.65 d (the Moon 0.004 deg from the
+  star's direction), 400 km above the Earth under the Moon: the star's visible fraction 0.123763140089 on
+  both, 0.237117753869 at 500 km off the line, 0.694353378336 at 2,000 km, 1 at 4,000 km: the largest
+  difference 3.2e-13. In the Earth's shadow at the Moon (+307.02 d): 0 on both, earthshine 7.750444e-9 on
+  both. The night side of a low orbit: 0, moonshine 3.146729e-2 on both. The frame is `[earth moon sun]` of a
+  focus system of 3 on both libraries in every case. THE IMAGE GATE HOLDS NO ECLIPSE BY THE MOON: its views of
+  this kind are `leo-night` and `leo-nadir-night` (the craft in the Earth's shadow, lit by the Moon) and the
+  lunar views; the browser's eclipse is tests/browser/atmosphere/eclipse.spec.ts (section 5).
+- **What still indexes `frame.bodies` by a number**: the loops to `Math.min(MAX_BODIES, frame.bodies.length)`
+  (uniforms.ts:191, labPlanet.ts:239, oceanFeature.ts:289 and 805, sky/feature.ts:548, sky/probeScene.ts:100,
+  `probe.ts:382` `slice(0, 4)`), which are right for a list that is already the frame's; `labs/sky/main.ts:544`
+  (`if (bodyIndex >= 4)`, a literal for MAX_BODIES) and `labs/terrain/labKit.ts:145` (`slice(0, 4)`); and
+  "body 0" (8d). No feature keeps an index across frames: terrain, cover, rocks, cockpit, the site and the
+  clouds find theirs by id every frame.
+
+## 5. The map and the sky (item 4)
+
+- **The orbit lines' rule** (`scripts/mapProbe.ts`, `bodyOrbitLineDrawn` on the live library, the extent
+  either side of the head's sphere): frame `earth` or `moon`: `[moon]` at 0.5 and 0.999 of the Earth's sphere,
+  11 lines at 1.001 and 5 (the ten bodies round the star and the Moon); frame `sun`: the ten, no moon; frame
+  `jupiter` or `europa`: the four moons inside, 14 lines beyond; `mars` or `phobos`: 2 and 12; `pluto` or
+  `charon`: 1 and 11. In the SCENE of a real session at `qa-translunar`: `orbit:moon` alone at 0.2 and 0.999,
+  nine lines at 1.001 (Venus and Mercury are culled until farther out). THE APPEARANCE IS A STEP: all at
+  once, at one camera distance (1.983e9 m at the map's 50 deg). The picture: PENDING.
+- **The encounter anchors on a flight that meets a sibling** (the same probe: a session started on a
+  heliocentric state built to pass 4,000 km over Mars 120 days on, as tests/unit/solar-system/
+  prediction.test.ts builds it): patches `sun (soiEnter, 117.84 d) > mars (soiExit, 4.32 d) > sun`; ONE ghost,
+  `mars@intercept`, 1.3848 AU from the star and **0.0 km from Mars's own place at the start of its patch**
+  (251.63 Gm from Mars now). The encounter is anchored, and rightly. With the frame at the star the scene
+  holds the ten planets' lines and no moon's.
+- **What a home-system map shows besides the lines** (`scripts/mapBodies.ts`, `scripts/mapLabels.ts`: the scene
+  and the draw list of a real session at `qa-translunar`, 120 camera directions about the Earth, on both
+  libraries). Three bodies: the names drawn are EARTH, MOON and, in 5 directions, SUN. 32 bodies: A PLANET'S
+  NAME IS DRAWN IN 51 OF 120 DIRECTIONS (SATURN 12, MARS 11, MERCURY 11, URANUS 11, JUPITER 10, VENUS 10,
+  PLUTO 10, CERES 8, NEPTUNE 6; up to four in one view: `SUN, JUPITER, MERCURY, VENUS`), each a dot with its
+  name where the planet stands behind the home system; their moons are in the scene too (Saturn's system: 8
+  body items and 8 sphere lines in 12 views) and lose their names to the planet's. And from 1.6e9 m out the
+  Earth's own sphere of influence is drawn (`soi:earth`), a line three bodies did not have. Neither was
+  decided by anyone; the image gate's map view looks where no planet is (finding 8i).
+- **The map's frame on the CPU** (`scripts/mapCost.ts`: `MapController.frame` on the same snapshots and
+  camera, 300 frames, three rounds, in Node beside other jobs: provisional). Three bodies, 9 lines and 5 body
+  items: median 0.155, 0.080, 0.073 ms, p99 0.51, 0.18, 0.22. 32 bodies, 19 lines and 34 body items: median
+  0.163, 0.145, 0.137 ms, p99 0.59, 0.56, 0.53: 1.8 to 1.9 times in the two rounds that were not the first.
+  The map's own line is CPU p99 under 0.5 ms (tests/browser/map-view/map-view.perf.spec.ts), which nobody has
+  flown on the live 32: PENDING (section 5.4).
+- **The sky's far images: finding 3.**
+- **The albedo maps at a home start**: PENDING (a page's fetches, counted).
+
+## 6. The activation's tooling (item 5)
+
+### 6.1 The window, the kept run, the refusals
+
+- The allow-list: finding 5. The decision function and its nine tests are as the hand-off says.
+- THE KEPT GREEN RUN the activation stood on: `out/scratch/bodies-activation/gate/green/318e3b4e.../`:
+  `stamp.json` green, guard recorded, 175 files, 1,666 passed, 0 failed, 0 skipped; `gate.json`: the copy's
+  activation `files: 68 (65 add, 2 replace, 1 same)`, the golden flight. THE RECORDINGS: SHA-256
+  `6dbc6b1d3823aa081f6c328b9b874aa5131dab900a5c9cf8b48d195816605c89` (heights) and
+  `b241c3e2a45b3e01a9ba5465b8befbc6e048b70a22b4a6b34fd396601c8ff79f` (tiles): the kept files, the stamp,
+  `git show a08688f8:...` and the working tree's files are the same bytes (`sha256sum`, six lines).
+- a08688f8 itself: 72 paths, 65 `A` and 7 `M` (earth.json, sun.json, credits.json, the guard's two, the two
+  test files), `git diff-tree --name-status`.
+- On HEAD `node tools/bodies/activate.mjs --check-gate` REFUSES (the commits since 318e3b4e outside the
+  window, each named): as it must.
+- This review's own cases in a scratch repository (`scripts/refusals.mjs`; the copy `git archive 318e3b4e`,
+  its own `.git` with the real object store as an alternate, the kept run laid under the copy): the control
+  accepted; A and E accepted (finding 6); B accepted (finding 5); C refused; D accepted (finding 6).
+
+### 6.2 The terrain guard's two files
+
+Against `git show a08688f8^:tests/unit/terrain-core/terrain-guard.{heights,tiles}.json`:
+
+- heights: 250 lines and 600,084 B before, 650 lines and 3,486,288 B at a08688f8 and on HEAD (the same
+  SHA-256). The first 247 lines are equal; line 248 was `  }` and is `  },`. The Earth's recorded text
+  (407,623 B) and the Moon's (192,369 B) are in the live file TO THE BYTE; both entries equal as JSON, first
+  and second. 25 bodies added (ariel to venus), each `[{"key":"uniform","count":1200}]`.
+- tiles: 1,170,039 B before, 2,060,162 B now; the recording without its two closing braces and its newline is
+  a PREFIX of the live file, which goes on `,"ariel":{`. 27 tile sets, the 27 terrain bodies of data/defs,
+  none more.
+- The audit of the recorded directories on the live tiles: PENDING (section 6.3).
+
+### 6.3 `--tiles-additions` on the live tree
+
+PENDING.
+
+### 6.4 lazyResidency's deterministic lines
+
+What the time line stood for is the brief's "creation ... within 10 % of the two-body figures". What is
+asserted always now: the reads of six creations are equal (2 manifests, 1,530 tiles, 0 files, 99,664,245 B, of
+`earth` and `moon`), `loadedBodies()` is `earth, moon`, and the decoded cache within 10 %. THE HEAP IS MEASURED
+AND PRINTED, NOT ASSERTED, and work that reads nothing is not seen. A MUTATION, in a scratch export
+(`scripts/cpu1.mjs lazy`: in `createTerrainProvider`, 30 ms of work and 4 MiB kept for every served body, no
+read; the file restored and compared with `git show` afterwards):
+
+| | Two-body creation | 27-body creation | Reads | Default mode (the gate's) | `TERRAIN_PERF=1` |
+|---|---|---|---|---|---|
+| HEAD | 819 ms | 921 ms | equal | passes | passes (821, 885 ms) |
+| mutated | 934 ms | **1,798 ms** | equal | **PASSES** | fails (`expected 1682 to be less than or equal to 1011`) |
+
+(The printed heap of the mutated run: 224.7 MiB for two bodies, 179.6 MiB for 27: the figure is the
+collector's, it cannot be asserted as it is taken.) So the gate holds the cause that was found (pyramids
+read eagerly) and not the acceptance line; the line itself is held only by a perf run nobody is asked to
+make. THE CURE: assert what is countable beside the reads: `diagnostics().cache.charged === 0`, every body
+outside the launch systems `unloaded` with 0 bytes, and the provider's own allocation per served body if it
+states one; and name the perf run in the gate's hand-off as a line of a data step.
+
+### 6.5 data/staged beside the live files
+
+Finding 4. What CAN read a stale staged file: every test through the overlay loaders, and
+`tools/bodies/activate.mjs` itself at the next data step (it copies staged over live: `replace` for a live
+file that differs; the gate's `libraryState.test.ts` stops a green gate while they differ, and a second
+activation on the activation's own commit is refused for want of a gate). What cannot: the client build
+(tools/dev/build-client.mjs walks data/defs), the page server (`/defs`), the server, the pack tool.
+
+## 7. What the brief's acceptance says and was not met (item 6)
+
+PENDING (the reach table on the live library; the page's fetches; the provider in a browser).
+
+## 8. Checked and found sound
+
+- The flight, the gate (section 1). The activation's data: `data/defs/bodies` at a08688f8 is the tree of
+  `data/staged/bodies` at the gate's commit; 25 of 25 staged terrain sections and every staged render blob are
+  in data/defs; nothing of data/defs or data/staged changed since.
+- The session's frame on 32 bodies is the focus's sphere (`scripts/helioProbe.ts`: `body/earth` at
+  qa-translunar and at 0.999 sphere radii; `body/sun` at once and `orbit/sun` after one step at 1.001; the
+  craft 4.9 m from the origin there).
+- In the home system the frame, the shine and the eclipses are the three-body ones (section 4).
+- The map's rule and its anchors, on a flight to a sibling too (section 5).
+- The kept green run, its SHA-256, the commit's shape, the guard's recorded text (section 6).
+- The sim's own handling of the two layouts (bodySystem, the view's frame, the island's reference orbit):
+  every branch on `rootId` read (section 3.1); the golden flight and the fifteen transfer flights of the gate
+  run through them.
+
+## 9. Not checked
+
+PENDING.
