@@ -44,7 +44,12 @@ So F13's stream as two objects, its port (67 members), the host's reading of `do
    assembly is a tombstone that leads to the assembly: the craft is the id that was asked for). Not built.
 3. **REQUEST universe-directory-31, ITEM 1** ((a) a `flush` with nothing on either side answered by the mirror
    without an exchange; (b) the three calls of one input as one exchange; (c) the mirror's scope): not begun.
-4. **ITEM (1)'s COMMIT 5 WITH TWO WORKERS**: designed, its question asked (0.00000000000000000.T); D2 to D4 not built.
+4. **TWO WORKERS, WHAT IS LEFT** (0.00000000000000000.T; D1, D2 and D5 are built: d72e1a3c): D3 (the outside per clock
+   about a body; a vessel that changes hosts through the store: until it is built a vessel that leaves its
+   island on a second host stays in that host's far set), D4's check (`decideMerge` between two holders
+   refused), the island gate's sequences over two hosts (the lane's driver, `sequence` of `fuzz-islands.test.ts`,
+   holds one host: it needs a host that dispatches to two), and THE CO-LOCATION BY PROXIMITY THROUGH MIGRATION
+   (designed in .T, built when the load test shows the Earth's live clock needs a second worker).
 5. **REQUEST -26's `Island.protect`** (granted; F13's shape stands), **GROUP B** (the first-touch commit, two rows of one
    body measured about that body, a fate's sampled worldline), **REQUESTS -20 AND -24**, F12's unflown lanes
    (`LocalSession`'s step-cost A/B; the lane on 02238db1), `assemblyOf(host)` where a host stands alone: none begun.
@@ -141,6 +146,17 @@ So F13's stream as two objects, its port (67 members), the host's reading of `do
   with its two files, `c3-*.log`): the unit command 112 files, 1,169 passed, 0 red; over `mirror` 827 passed;
   client, server and net 475 passed and 3 red (`headSnapshot` and the two below that are not F14's).
 
+- **d72e1a3c: REQUEST -25 ITEM (1), COMMIT 5: TWO HOSTS ON ONE DIRECTORY, AN EFFECT IS TAKEN BY ITS ADDRESSEE**
+  (`DirectoryEndpoint.routed`, `EndpointOptions.outside`; switch `effects.routed`; the design is 0.00000000000000000.T,
+  whose D2 is this). With ONE endpoint the queue it drains is the directory's, to the byte. THE LINE:
+  `two-hosts.test.ts`: one script in one isolate and on two hosts each over a mirror of its own, the island of
+  the second clock on the second host: 437 entries (every take and every key of 200 control ticks), 0 differ.
+  FOR THE SERVER: per session, the stream of the host that holds its island; at a migration `documents.
+  restarted()` and `join.restarted(Number.MAX_SAFE_INTEGER)`. Gate (a snapshot of c3c2e5a8 with its four files,
+  `c4-*.log`): the unit command 113 files, 1,171 passed, 0 red; over `mirror` 829 passed; over `mirror-split` 822
+  passed and the seven; the table to the byte three ways; client, server and net 478 passed and 3 red
+  (`headSnapshot` and the two that are not F14's).
+
 **THE RULE, SENTENCE BY SENTENCE, WITH ITS CASE (`host-gone.test.ts`) AND ITS SWITCH (each twin red):**
 | The lead's sentence | What is built | Case | Switch |
 |---|---|---|---|
@@ -208,18 +224,24 @@ change (`athead-8a506c09.log`), and green in F14's gates on 2e6132b8 and ebb7478
 they came with a commit between ebb74780 and 8a506c09 (contact-docking's 4565507d is in that range). Told to the
 lead with their first failing lines.
 
-**THE LONG LANES ON 8f5849aa (every code commit of this round), started when it was committed, one at a time:**
-`out/scratch/universe-f14/f14-*` (in process: `fuzzIslands`, then `restoreIslands`) and `f14m-*` (over the
-mirror). THEIR ENDS ARE IN "NOT RUN / THE LANES ON THIS ROUND'S COMMITS" BELOW WHEN THEY WERE READ; a lane whose
-end is not stated there was still flying at the stop: its `-summary.log` and `.report` say how it ended, and the
-counts to hold it to are the table's at the top of this section.
+**THE LONG LANES ON 8f5849aa (every code commit of this round but the routing of two hosts; with contact-docking's
+3a66d9f1, 34b19d7b and 4565507d under them), one at a time; logs `out/scratch/universe-f14/f14-*` (in process)
+and `f14m-*` (over the mirror):**
+| Lane on 8f5849aa | Result |
+|---|---|
+| THE ISLAND GATE IN PROCESS | 3,000 sequences, 0 failed; ITS LINE OF COUNTS IS THE LINE ON 99d9f00d TO THE CHARACTER (1,100 s): the rule for a host that is gone, the births under a tombstone that the host now passes on, the island's bytes of version 2 and its generation ids moved no count |
+| THE RESTORE LANE IN PROCESS | LANES-RESTORE-PROCESS |
+| THE ISLAND GATE OVER THE MIRROR | LANES-GATE-MIRROR |
+| THE RESTORE LANE OVER THE MIRROR | LANES-RESTORE-MIRROR |
+(A row that still reads LANES-... was flying when this text was committed: its `-summary.log` and `.report` say how
+it ended; the counts to hold it to are the table's at the top of this section.)
+
+**THE MISSION AND THE SESSION'S GATE ON A SNAPSHOT OF 8f5849aa** (`out/scratch/universe-f14/m1-*.log`): THE MISSION 38 of
+39 at `d534fd6218d2189d` with 596,915 steps (the one red the two tile-identity lines); the session's gate 100
+files, 848 passed, 0 red.
 
 **NOT RUN BY F14 / THE LANES ON THIS ROUND'S COMMITS:**
-- THE MISSION (`npm run test:mission`) and THE SESSION'S GATE on any commit of this round (F14 changed nothing under
-  src/session or src/sim; `LocalSession` makes its host with `checkpoints: null` and never restores one; the
-  flag's change is in `IslandStream.events`, which `LocalSession` uses: its events carry no `provisional` either
-  way only if nothing waits for a batch there: NOT LOOKED AT, and the mission's hash is the check).
-- at-head on 8f5849aa (the retired ids): its gate was a snapshot with its two files.
+- at-head on 8f5849aa (the retired ids) and on the routing's commit: their gates were snapshots with their files.
 - The cases of `host-gone.test.ts` are five scenes; NOT AMONG THEM: a split or a merge in the lost fraction (the
   rule takes a vessel back from another island of the same dead host: no case), a host restored beside another
   that lives (`outside: false`: no case), an island whose replay waits for the ground of a body when it is
@@ -252,10 +274,9 @@ is told by the stream of the host that drained it, in that host's sequence (`Str
   | `handover` | the holder of the island it names (`from` or `to`); both when both are islands, which D4 makes one host |
   | `islandOpen` reason `split` | the holder of the island its vessels are in |
   | `islandOpen` (seat, materialise, run, fate), `reduced`, `paced`, `removed` of a vessel outside the islands | THE HOST THAT HOLDS THE OUTSIDE of that vessel (D3) |
-  | `seat`, `prompt`, `offer`, `padReleased`, `spawnQueued`, `seatResult` (one account) | the holder of the island of that account's pilot; an account whose pilot is in no island: the directory's side itself (`DirectoryDocuments.effect(e, 0)`: it has no island events to be placed among) |
-  | `notice` (several accounts) | split by the holder of each account's island: each host is told the notice with its own accounts; the rest the directory's side |
-  | `clock` | the directory's side sets the flags of every member itself (no place is needed: part 3); every host hears it too (a host acts on none, its listeners may) |
-  | `census`, `log` | every host's listeners that ask; no host acts on them |
+  | `seat`, `prompt`, `offer`, `padReleased`, `spawnQueued`, `seatResult` (one account) | the holder of the island of that account's pilot; an account whose pilot is in no island: the host of the outside (it has no island events to be placed among, and a seat in a vessel outside the islands is that host's to keep) |
+  | `notice` (several accounts) | split by the holder of each account's island: each host is handed the notice with its own accounts |
+  | `clock`, `census`, `log` | WHOEVER DRAINS, once: no host acts on them (a host reads the clocks off its port), and the stream that is handed a `clock` sets the directory's flags, which are per session and have no place in a sequence. (As first built they went to every host, waited in the queue for the slowest, and while anything waits to be handed out the directory is "not durable": no clock was told. Found by the line at its entry 93.) |
   The status of a reply states the effects that wait FOR THAT ENDPOINT. With one endpoint everything is its own:
   the queue it drains is today's, to the byte.
 - **D3. WHAT IS OUTSIDE THE ISLANDS HAS ONE HOLDER PER (CLOCK, BODY)**, as an island has: the far set of a clock about
@@ -264,11 +285,14 @@ is told by the stream of the host that drained it, in that host's sequence (`Str
   forgets it; the holder of the pair takes it from the store when it first needs it (`materialise`), at the
   row's state. The numbers a host issues from (`host|ids`, `order/<vessel>`) become the directory's (a call of
   the port) or are prefixed by host.
-- **D4. WHAT CAN MEET IS ON ONE HOST.** Formation stays the host's, so the server places islands by (clock, body):
-  every island of a clock about a body, and that pair's outside, are one host's; the unit a server moves between
-  workers is the pair (all its islands by `emigrate` / `immigrate`, its outside by D3). The directory refuses
-  nothing for it and checks it where it is cheap: `holder.decideMerge` and `completeMerge` are refused, and
-  logged, when the two islands have two holders.
+- **D4. THE INVARIANT: TWO ISLANDS THAT CAN MEET ARE ON ONE HOST, and the outside of a clock about a body has one
+  holder.** Formation stays the host's. THE PLACEMENT (clock, body) IS THE SERVER'S POLICY OF TODAY, NOT THE
+  UNIVERSE'S INVARIANT (the lead's answer of 2026-12-03): every island of a clock about a body on one host is the
+  simplest way to keep the invariant, and what the server places by until a load says otherwise. NOTHING IN
+  src/universe ASSUMES THE POLICY: the addressee of an effect is read off the holders, island by island
+  (`DirectoryEndpoint.routed`), a migration moves one island, and an island formed out of the outside may be
+  migrated at once. The directory checks the invariant where it is cheap (not built): `holder.decideMerge` and
+  `completeMerge` refused, and logged, when the two islands have two holders.
 - **D5. THE PLACE OF A DECISION FOR A SESSION WHOSE ISLAND ANOTHER HOST HOLDS**: by D2 it is told by the stream of the
   host that holds the session's island, so its place is in the sequence that island's events are numbered in:
   the fault F13 found cannot be said any more. When her island changes hosts (a migration), what the documents
@@ -278,15 +302,58 @@ is told by the stream of the host that drained it, in that host's sequence (`Str
   gate's sequences flown with every island of the pairs of a second clock on the second host, a gateway's pass
   after every operation, entry for entry against one isolate.
 
-**THE ONE QUESTION (D4): IS THE UNIT OF PLACEMENT THE CLOCK ABOUT A BODY?** It is what the host as it is can carry:
-two islands that may merge, a far set and the islands it feeds are one host's. Its price is stated: THE LIVE
-CLOCK ABOUT ONE BODY IS ONE WORKER, however many pilots fly at 1x there; the workers spread the private, shared
-and cohort clocks and the other bodies. The other answer (islands of one clock about one body on several
-workers) moves formation to the directory's side (it would read every island's members at every control tick)
-and is a redesign of `form` and `mergePass` over the port, not a routing rule.
+**THE ONE QUESTION (D4), "IS THE UNIT OF PLACEMENT THE CLOCK ABOUT A BODY?", AND THE LEAD'S ANSWER:** yes as the
+server's placement of today, built now; no as an invariant. Its price is why: THE LIVE CLOCK ABOUT ONE BODY
+WOULD BE ONE WORKER, however many pilots fly at 1x there, and the live clock about the Earth is where everybody
+is at a front-page hour (about a hundred craft under thrust near the Earth at once: one worker's whole budget).
+One worker is not to be the ceiling of the lobby by construction.
 
-**WHAT IS BUILT OF IT: D1, and D5's two calls. NOT BUILT: D2 (the routing itself), D3, D4's check, the rig and its
-line.**
+**THE NEXT STEP, DESIGNED IN THIS PARAGRAPH AND NOT BUILT (it is built when the load test shows the Earth's live
+clock needs a second worker): CO-LOCATION BY PROXIMITY THROUGH MIGRATION.** Formation stays the host's (no redesign
+of `form` and `mergePass` over the port). THE DIRECTORY, which hears every island's report at its control tick,
+keeps A BROAD PHASE OVER THE ISLANDS OF ONE CLOCK ABOUT ONE BODY THAT ARE HELD BY DIFFERENT HOSTS: per island a
+sphere about its members at the report's tick with the velocity of its anchor, in a uniform grid whose cell is
+the reach of the look-ahead. When two islands of two hosts could come within formation's reach (the join
+distance at their closing speed, `claim.joinDistanceBase + claim.joinClosingTime x closing`) inside a stated
+look-ahead (a rule: long enough for one migration, which is a tick boundary, the island's bytes and one
+exchange each way; seconds), the directory says so (an effect for the server, "bring island X to the host of
+Y"), and the server brings them onto one host by the migration that exists ("the flight that never moved")
+BEFORE they can meet; from there the one host's own formation merges them as today. A MEETING THAT OUTRUNS THE
+LOOK-AHEAD (two craft closing at kilometres a second that were never near) IS HELD OFF AS THE RULES ALREADY HOLD A
+COPY THAT IS NOT ADMITTED: the later arrival's island is held (`heldFor`, U18: it is behind, its pilot told) for
+the tick or two the migration takes, never stepped into the other unseen. WHAT D1 TO D3 MUST NOT DO SO THAT THIS
+STAYS POSSIBLE: nothing may assume that all islands of a (clock, body) share a host except the server's
+placement call (D2 reads the holder island by island: it does not); the outside's holder is per (clock, body),
+and an island formed out of it may be migrated at once (an `islandOpen` goes to the outside's host, and the
+island is that host's only until it is moved); a host must never refuse or drop what names an island it does
+not hold on the ground that "its clock is mine". WHAT THE DIRECTORY NEEDS THAT IT DOES NOT HAVE: where an island
+IS. The `look` rows hold its ticks and up-times only (`[tick, lastReportTick, lastReportUpMs, prevReportTick,
+prevReportUpMs]`), no position. The report itself carries every stepped member's state at its tick
+(`VesselReport.r`, `.v`, the radius), and a member that is not reported (Armed, or still and alone) is on the
+conic its row holds (`stateAt`): so `reportIsland` can keep, per island, a centre, a radius and a velocity at
+the report's tick (three vectors and two numbers on `IslandRec`, derived, not stored), and the grid beside them;
+plus the holder of each island where the directory stands (D1 has it at the endpoints) and one rule for the
+look-ahead. WHAT IT WOULD COST A CONTROL TICK FOR A THOUSAND ISLANDS (an estimate, not measured): the sphere is
+made in the loop over the reports that `reportIsland` already walks; the grid is one hash update per island
+that changed cell and 27 cell look-ups per report; in low orbit a thousand islands fall into some 10^5 cells
+of 50 km, so a look-up finds nobody: about half a microsecond a report, HALF A MILLISECOND A CONTROL TICK for a
+thousand stepped islands (1.5 % of a core at 30 Hz), and nothing for an island that rests (it makes no report);
+the pair test proper runs only for the few islands that share a neighbourhood with an island of another host.
+
+**WHERE D2 LEAVES A VESSEL THAT LEAVES ITS ISLAND ON THE SECOND HOST (D3 is not built): IN THE SECOND HOST'S OWN FAR
+SET.** `UniverseHost.moveOut` puts it there (`far(clock).receive`), that host writes it with its next batch
+(`far/<vessel>`, `dyn`, and since 8f5849aa `host|retired/<vessel>`), and steps it there if it is in the Reduced
+tier or has a rails event. The directory's row says it is outside every island. WHAT THEN NAMES IT (an island
+opened for a seat in it, `paced`, `removed`, a fate's `reduced`) IS ADDRESSED TO THE HOST OF THE OUTSIDE, which
+holds nothing of it: an island opened there asks `HostOptions.materialise` and takes the vessel as the store
+holds it, at the row's state, and from then on two hosts hold it by value, the second's copy stale. So UNTIL D3
+a server keeps on a second host only islands whose vessels stay in them, or brings the island back to the
+host of the outside before a pilot leaves it: not checked by anything.
+
+**WHAT IS BUILT OF IT: D1, D2 (the routing at the endpoint, the status per endpoint) with the rig of two hosts and
+its entry-for-entry line (`tests/universe/two-hosts.test.ts`), and D5's two calls. NOT BUILT: D3 (the outside
+per clock about a body, a vessel that changes hosts through the store), D4's check, the co-location by
+proximity, the island gate's sequences over two hosts (the lane's driver holds one host).**
 
 ## 0.0000000000000000 BUILDER F13 (REQUEST -25 ITEM (1): `HostMessages` AS TWO OBJECTS; 2026-12-03): READ THIS FIRST. A RUNNING STATE: it overrides everything below where they differ
 
