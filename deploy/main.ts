@@ -28,7 +28,7 @@ import { EgressMeter, shellBudgetsFromEnv } from './roles/egress';
 import { admitPublic, json } from './roles/http';
 import { createLogger } from './roles/log';
 import { parseRoles, ROLE_MANIFEST } from './roles/manifest';
-import type { RoleContext, RoleHandle, RouteHandler } from './roles/types';
+import { UpgradeTable, type RoleContext, type RoleHandle, type RouteHandler } from './roles/types';
 
 const env = process.env;
 const self = fileURLToPath(import.meta.url);
@@ -53,6 +53,7 @@ async function main(): Promise<void> {
   log.info('start', { node: process.version, pid: process.pid, buildId: build.buildId, commit: build.commit, roles: roles.map((r) => r.name) });
   const egress = new EgressMeter(shellBudgetsFromEnv(env));
   const handlers: RouteHandler[] = [];
+  const upgrades = new UpgradeTable();
   const meteredBy: ((path: string) => boolean)[] = [];
   const modules = await Promise.all(roles.map(async (r) => ({ ...r, mod: (await ROLE_MANIFEST[r.role]!.load()).default })));
   const services = modules.some((m) => m.mod.kind === 'service');
@@ -71,6 +72,7 @@ async function main(): Promise<void> {
           handlers.push(h);
           if (opts?.metered) meteredBy.push(opts.metered);
         },
+        upgrade: (p, h) => upgrades.add(p, h),
         port,
       },
       services: { packList },
@@ -114,6 +116,8 @@ async function main(): Promise<void> {
         else res.destroy();
       }
     });
+    // A WebSocket arrives as an upgrade request: the role that registered its path owns the socket (a gateway).
+    server.on('upgrade', (req, socket, head) => void upgrades.dispatch(req, socket, head));
     server.keepAliveTimeout = 65_000;
     await new Promise<void>((resolve) => server.listen(port, env.HOST ?? '0.0.0.0', resolve));
     log.info('listening', { port });

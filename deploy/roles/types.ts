@@ -6,6 +6,7 @@
  * these services through this interface, which the entry fills.
  */
 import type http from 'node:http';
+import type { Duplex } from 'node:stream';
 import type { EgressMeter } from './egress';
 import type { Logger } from './log';
 import type { PackListService } from '../packs/packList';
@@ -22,11 +23,43 @@ export interface RouteOptions {
   metered?: (path: string) => boolean;
 }
 
+/** The handler of an `upgrade` request (a WebSocket) of the process's one HTTP server: the socket is its own from the call on. */
+export type UpgradeHandler = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => void;
+
 export interface HttpRouter {
   /** Handlers run in the order roles add them; the first that answers wins. */
   add(handler: RouteHandler, options?: RouteOptions): void;
+  /**
+   * ONE handler for `upgrade` requests on `path` (the path alone, exactly; a query is not part of it): how a
+   * role accepts WebSockets on the process's one port (16.1: the gateway of `game` on its main thread). A second
+   * handler for a path is an error of the wiring and throws; an upgrade request on a path nobody registered is
+   * answered 404 and its socket closed. The program entry always provides it; it is optional in the type only
+   * so that a router made by hand for a role that takes no sockets (a test's) need not carry it.
+   */
+  upgrade?(path: string, handler: UpgradeHandler): void;
   /** The port the process listens on (null for a job that serves nothing). */
   port: number | null;
+}
+
+/** The upgrade handlers of one HTTP server, by path: what `HttpRouter.upgrade` fills and the server's `upgrade` event asks. */
+export class UpgradeTable {
+  private readonly byPath = new Map<string, UpgradeHandler>();
+
+  add(path: string, handler: UpgradeHandler): void {
+    if (this.byPath.has(path)) throw new Error(`upgrade: the path "${path}" already has a handler (one per path)`);
+    this.byPath.set(path, handler);
+  }
+
+  /** Hand the request to the handler of its path; without one, answer 404, close the socket and return false. */
+  dispatch(req: http.IncomingMessage, socket: Duplex, head: Buffer): boolean {
+    const handler = this.byPath.get((req.url ?? '/').split('?')[0]!);
+    if (!handler) {
+      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      return false;
+    }
+    handler(req, socket, head);
+    return true;
+  }
 }
 
 export interface BuildIdentity {
