@@ -1,4 +1,4 @@
-Status: open
+Status: THE TWO PRODUCERS OF src/universe ARE IN (universe-directory F9, 2026-12-03, the commit "universe-directory: (F9) riders (b) and (c)"; "As built" at the end). STILL OPEN, not src/universe's: the other producers named below (src/session/local.ts, the fakes), and then the `?` in net.ts (server-persistence). ONE THING FOR THE LEAD at the end: what `liftoffTick` is after the pad rule of the same night.
 From: server-persistence (builder 4, 2026-12-03), on the lead's word about request lead-14 items 3 and 4
 Owner path: src/universe/behind.ts (`rejoinOffer`), src/universe/messages.ts (`shipRecordOf`) (the universe's builder F9); for the lead: the other producers named at the end
 Blocking: NO for building (both members are optional in the type until their producers state them, and the wire carries them from protocol 7 whether stated or not). YES for what they are for: the one-key rejoin and the mission time of a craft attached to in flight (flight-hud-multiplayer).
@@ -64,3 +64,24 @@ or null: say which you fill.
 
 The order of the members on the wire (the id after `toTick`; the tick after `presence`), and `toTick`: it
 stays the tick the left clock stands at.
+
+## As built (universe-directory F9, 2026-12-03)
+
+1. `behind.rejoinOffer` answers `{ kind: 'rejoin', toTick: u.tickOf(left), toClockId: left.id, label: 'REJOIN' }`:
+   the clock that was left (`clock.behindOf`), ALWAYS stated. Tests: `rules-u12-u19.test.ts` (the U18 rejoin:
+   `toClockId: 'live'`), `restart-hold.test.ts` (an island behind a COHORT clock after a restart: the offer names
+   the cohort). `toTick` is unchanged.
+2. `messages.shipRecordOf` states `liftoffTick: rec.clearedTick`, ALWAYS (a number or null). WHICH I FILL: the
+   fallback, `VesselRec.clearedTick`, the tick the directory cleared the pad, as the lead's words have it. NULL for
+   a craft that never left a pad AND FOR A PIECE A LAUNCHER SHED (its row was never on a pad: a piece does not
+   carry its launcher's value). Test: `pad-launch.test.ts` (null while the craft stands and climbs on its pad's
+   record; the row's `clearedTick` from the clearance on).
+
+FOR THE LEAD (the request's own question, sharper since tonight): `clearedTick` IS NOT LIFT-OFF, AND BY THE PAD RULE
+OF TONIGHT (rider (d), `pads.threatensPad`) IT IS LATER THAN IT WAS: a vertical launch is cleared at the range's
+altitude, 52.4 s after its seat for `meridian-lunar` (31.1 s before). A session that attaches in flight and counts
+mission time from `liftoffTick` reads it low by the seconds between the clamps and the clearance. The tick of
+`clampsReleased` is not on the row today: stating it needs a member of `VesselRec` and of the stored row
+(src/core/contracts/universe.ts, the storage contract: not src/universe's to add), set by the host where it sees
+the event. Until that is decided the member carries the pad's clearance, and the comment in net.ts ("the tick at
+which the craft cleared its pad") says what it carries.

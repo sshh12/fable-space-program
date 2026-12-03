@@ -260,7 +260,7 @@ describe('after a restart a flight in progress is held for its pilot (15.4; requ
     // The engine shut and the craft coasting: the one key is offered, and it goes back to the cohort.
     rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: wireExact({ throttle: 0 }), sasHold: null });
     await rg.fly(3);
-    expect(rg.u.rejoinOffer('ann')).toMatchObject({ kind: 'rejoin', toTick: rg.u.tickOf(rg.u.clocks.get(cohort.id)!) });
+    expect(rg.u.rejoinOffer('ann')).toEqual({ kind: 'rejoin', toTick: rg.u.tickOf(rg.u.clocks.get(cohort.id)!), toClockId: cohort.id, label: 'REJOIN' });
     rg.host.dispose();
   }, 300_000);
 

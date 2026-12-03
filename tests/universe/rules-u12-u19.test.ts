@@ -459,7 +459,8 @@ describe('U18: overload and holds', () => {
     expect(rg.u.rejoinOffer('ann')).toBeNull();
     expect(selfReport(rg, 'a', { replan: true })).toBe(true);
     const offer = rg.u.rejoinOffer('ann')!;
-    expect(offer).toMatchObject({ kind: 'rejoin', toTick: rg.u.liveTick() });
+    // (It names the clock it rejoins, request universe-directory-16: the client's request is a jump onto that clock.)
+    expect(offer).toEqual({ kind: 'rejoin', toTick: rg.u.liveTick(), toClockId: 'live', label: 'REJOIN' });
     rg.u.report(island.id, island.epoch, rg.u.tickOf(own), []);
     expect(rg.u.rejoin('ann').ok).toBe(true);
     expect(rg.u.pilots.get('ann')!.clockId).toBe('live');

@@ -95,7 +95,8 @@ export function rejoinOffer(u: UniverseCore, accountId: string): TimeOffer | nul
   if (!clock || !left || !rec || !clock.behind || ruleOff('U18.rejoin')) return null;
   if ((rec.integrated || rec.inContact || rec.softCapture) && !ruleOff('U18.quiescent')) return null;
   if (!mayLeave(u, rec, u.tickOf(clock)).ok) return null;
-  return { kind: 'rejoin', toTick: u.tickOf(left), label: 'REJOIN' };
+  // (`toClockId`, protocol 7, request universe-directory-16: the offer names the clock it rejoins, as a `jump` offer names its clock; the request it stands for is `jumpToClock { clockId: toClockId }`.)
+  return { kind: 'rejoin', toTick: u.tickOf(left), toClockId: left.id, label: 'REJOIN' };
 }
 
 /** Rejoin the clock that was left: a jump onto it (U8) that the join cooldown does not delay (it is a return). */
