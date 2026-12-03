@@ -65,6 +65,7 @@ import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { DIAMETER_TOLERANCE, LIMIT_TOLERANCE } from '@/sim/vessel/validate';
 import { formatApsis, formatDeltaV, formatDuration, formatMass, formatNumber } from '@/ui/format';
 import { mixAbout, smoother } from './poseMath';
+import { isMissionScenario } from './settings';
 
 const DEG = Math.PI / 180;
 /** The vertical field of view of the menu's camera: the chase rig's, so the hand-over has no zoom. */
@@ -153,8 +154,12 @@ export interface MenuDeps {
   gates(): { ground: boolean; models: boolean };
   /** The camera the flight's rigs presented last (a leave rises from it); null before the first flight. */
   flightCamera(): CameraState | null;
-  /** The flight's rigs take the view from `from` over `seconds`; `arrived` when they have it whole. */
-  handOver(from: CameraState, seconds: number, arrived: () => void): void;
+  /**
+   * The flight's rigs take the view from `from` over `seconds`; `arrived` when they have it whole. `missionId`:
+   * the scenario whose objectives the launch carried (`SpawnRequest.mission`), null for a craft without one and
+   * for a resume.
+   */
+  handOver(from: CameraState, seconds: number, arrived: () => void, missionId: string | null): void;
   /** The flight is left: the menu has the view again. */
   leaveFlight(): void;
   /** What the page states wins over what the menu has stored (`&reduced=1`, `&uiscale=`). */
@@ -286,6 +291,18 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     return caps;
   };
   const presentable = new Set(presentableVehicles(defs).map((v) => v.id));
+  /**
+   * The mission a launch carries: the first mission scenario of the definitions in id order (a pad start with
+   * milestone rules: settings.ts `isMissionScenario`) that flies the request's vehicle from the request's site;
+   * null when the definitions have none for it (the craft then flies without objectives).
+   */
+  const missionOf = (request: Pick<SpawnRequest, 'vehicleId' | 'site'>): string | null =>
+    Object.keys(defs.scenarios)
+      .sort()
+      .find((id) => {
+        const s = defs.scenarios[id]!;
+        return isMissionScenario(s) && s.vehicle === request.vehicleId && s.site === request.site;
+      }) ?? null;
 
   /** The plan of the flight to a pad from `startFixed`: the hold a few kilometres out, the end at the chase pose of a stack of this height. */
   const planTo = (s: LaunchSiteDef, padId: string, stackHeight: number, startFixed: Vec3, startEv: number, padEv: number): TransitPlan => {
@@ -513,7 +530,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
         acknowledged.push(vesselId);
         flown = vesselId;
         owns = false;
-        deps.handOver(cameraState(), reduced ? 0 : RESUME_BLEND_S, () => shell.handOver());
+        deps.handOver(cameraState(), reduced ? 0 : RESUME_BLEND_S, () => shell.handOver(), null);
       },
       (e: unknown) => refused(e instanceof Error ? e.message : String(e)),
     );
@@ -539,7 +556,20 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     renderer.resources.publish('ui.scrimRects', scrimBuffer);
   };
 
-  const local: ShellSession = { stores, universe };
+  // THE MISSION RIDES ON THE SPAWN (`SpawnRequest.mission`, the session's round 3): a launch through the menu
+  // carries the objectives of the definitions' mission for that vehicle from that site, when there is one, so
+  // that every launch of it is a mission with its milestones. The shell builds the request; the mission is
+  // added where the request leaves for the universe.
+  const local: ShellSession = {
+    stores,
+    universe: {
+      ...universe,
+      spawn: (request) => {
+        const mission = missionOf(request);
+        return universe.spawn(mission !== null ? { ...request, mission } : request);
+      },
+    },
+  };
   const shell = createShell({
     root: deps.uiRoot,
     canvas,
@@ -684,7 +714,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       flown = tr.vesselId;
       owns = false;
       // The flight's rigs take the view from the transit's last pose; the meter has the exposure from here.
-      deps.handOver({ ...cameraState(), exposureHint: null }, reduced ? 0 : HAND_OVER_BLEND_S, () => undefined);
+      deps.handOver({ ...cameraState(), exposureHint: null }, reduced ? 0 : HAND_OVER_BLEND_S, () => undefined, missionOf(tr.request));
       shell.handOver();
     }
   };

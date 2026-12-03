@@ -109,7 +109,7 @@ export function menuScenario(defs: DefLibrary, requested: string | null): string
   if (requested !== null) return resolveScenario(defs, requested);
   const pick = Object.keys(defs.scenarios)
     .sort()
-    .find((id) => (defs.scenarios[id]!.start.kind as string) === 'none');
+    .find((id) => defs.scenarios[id]!.start.kind === 'none');
   if (pick === undefined) throw new Error("The menu needs a scenario whose start enters no craft (start.kind 'none') under data/defs/scenarios: none is defined. Name one with &menuscenario=<id>, or fly one with ?scenario=<id>.");
   return pick;
 }

@@ -66,6 +66,8 @@ import { createFrameTimings, type FrameTimings } from './timing';
 
 /** Longest frame step handed to the simulation and the presentation, s (ARCHITECTURE 5). */
 export const MAX_FRAME_SECONDS = 0.1;
+/** Vertices of the collision surface under a pad that one frame prepares for a launch (the session's own figure: about 3 ms of a desktop core). */
+const LAUNCH_SLICE_VERTICES = 1024;
 /** Frames between two hand-overs of the HUD's panel boxes to the map view (its labels keep clear of them). */
 const OBSTACLE_INTERVAL = 10;
 
@@ -224,7 +226,10 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   // ------------------------------------------------------------------------- simulation and height authority
   loading.begin('sim', { detail: 'height authority, vehicle, scenario' });
   const terrain = await createTerrainProvider(defs, createFetchTileSource('/tiles'));
-  const sim = createSession(defs, scenarioId, { terrain });
+  // On the menu path a launch is answered IN SLICES, one per `advance` (docs/handoff/session-switch.md, round 3;
+  // request app-integration-17): in one piece it held the launch key's task for 527 ms. The frame loop advances
+  // the session in every frame from the title on, so a pending launch is always carried forward.
+  const sim = createSession(defs, scenarioId, { terrain, ...(deps.menu ? { launchSliceVertices: LAUNCH_SLICE_VERTICES } : {}) });
   onSession(sim);
   loading.update('sim', { detail: 'ground under the vehicle for the physics' });
   const simReady = sim.ready.then(() => {
@@ -307,7 +312,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       ...(deps.menu.uiScale !== undefined ? { uiScale: deps.menu.uiScale } : {}),
       gates: () => ({ ground: sim.terrainPending() === null && !sim.held, models: core.meshes.isIdle() && (features.vessels.isIdle === undefined || features.vessels.isIdle()) }),
       flightCamera: () => views.camera,
-      handOver(from, seconds, arrived) {
+      handOver(from, seconds, arrived, missionId) {
         // (Where the view goes is the vessel it follows: the seat's craft from the frame the seat is taken.)
         const v = followedVesselOf(snapshot);
         // The flight begins in the chase view from outside (the transit ends on its pose); the lever is closed.
@@ -318,8 +323,9 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         hud.setVisible(settings.hud);
         hand = v && seconds > 0 ? { offset: v3.sub(from.positionRoot, vesselComRoot(v)), q: from.qViewToRoot, t: 0, seconds, arrived } : null;
         if (!hand) arrived();
-        // `&pilot=1` on the menu path: the scripted pilot flies the mission the craft carries from here.
-        const mission = snapshot.scenario ? defs.scenarios[snapshot.scenario.id] : undefined;
+        // `&pilot=1` on the menu path: the scripted pilot flies the mission the launch carried from here (the
+        // session's scenario is the universe's, which enters no craft and has no pilot's plan).
+        const mission = missionId !== null ? defs.scenarios[missionId] : undefined;
         if (settings.pilot && mission) pilot.start(mission);
       },
       leaveFlight() {

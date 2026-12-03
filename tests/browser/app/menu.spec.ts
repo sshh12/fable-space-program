@@ -182,10 +182,11 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   expect(await page.evaluate(() => window.__app!.hudVisible())).toBe(false);
   await shoot(page, 'after-leave-hub');
 
-  // The ship that was left is one of the account's ships.
+  // The craft was never flown (no control was touched): it is not one of the account's ships, as the flight
+  // menu said ("it waits on its pad until you launch again ... it is not kept in My Ships").
   const ships = (await page.evaluate(() => window.__test!.stores!()))!.ships;
-  console.log(`My Ships: ${ships.map((s) => `${s.name} (${s.vesselId}, ${s.situation}, ${s.sessionState})`).join('; ')}`);
-  expect(ships.map((s) => s.vesselId)).toContain(flight.flown);
+  console.log(`My Ships: ${ships.map((s) => `${s.name} (${s.vesselId}, ${s.situation}, ${s.sessionState})`).join('; ') || 'none'}`);
+  expect(ships.map((s) => s.vesselId)).not.toContain(flight.flown);
   await expectNoErrors(page, pageLog);
 });
 
@@ -218,6 +219,15 @@ test('leave and resume a parked ship: My Ships lists the ship that was left on i
   await openPage(page, `/?${query}`, { timeoutMs: BOOT_MS });
   await assertDiscreteGpu(page);
   const flown = await toThePad(page);
+  // The craft is FLOWN: the throttle lever is moved and closed again (a live input; nothing ignites before the
+  // first stage). A craft that was never flown is not kept (the test above); this one is, on its pad.
+  await page.keyboard.down('ShiftLeft');
+  await page.waitForFunction(() => window.__app!.lever() > 0.05, undefined, { polling: 50, timeout: 10_000 });
+  await page.keyboard.up('ShiftLeft');
+  await page.keyboard.press('KeyX');
+  await page.waitForFunction((id) => window.__test!.stores!()!.ships.some((s) => s.vesselId === id), flown, { polling: 100, timeout: 10_000 }).catch(async () => Promise.reject(new Error(`the craft that was flown is not among the ships: ${JSON.stringify((await page.evaluate(() => window.__test!.stores!()))!.ships.map((s) => s.vesselId))}; lever ${await page.evaluate(() => window.__app!.lever())}`)));
+  const mission = await page.evaluate(() => ({ milestones: window.__test!.milestones().length, cheat: window.__test!.state()!.cheatCounter, target: window.__test!.state()!.readouts.target }));
+  console.log(`the launched craft: ${JSON.stringify(mission)}`);
   await leaveTheFlight(page);
   let h = await key(page, 'KeyE');
   h = await key(page, 'KeyE', 'hub/ships');
