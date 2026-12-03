@@ -34,12 +34,26 @@ MISSES FIRST (builder 13, running; 23:25Z):
   read the same: `Island.replicaLost` did nothing for a member the island no longer follows; cured in that
   package's next commit, which the lead names). THE CASE IS KEPT AS IT IS; whether it is green on that commit
   is NOT CHECKED YET. The other red, `replica.test.ts`, is restated and green (0d3585be: item 7).
-- **THE UNIT COMMAND ON THE LAST COMMIT IS QUEUED BEHIND THE GATE AND NOT READ** (`b13/final-unit.log`,
-  `final-unit-split.log`, the flight log both ways `record-final*.json`, the counts `counts-final.json`: a
-  successor reads them; the gate's three cpu slots were held by other builders from 22:25Z on). What is flown
-  of the last server commits: `tests/unit/server/split.test.ts` on an export of e7328e88's files (6 cases, 5
-  green and the sixth restated since; 9 of 10 with `replica.test.ts` on 0d3585be's files, the one red an
-  assertion of mine that was wrong and is out), and the stack's worker suite.
+- **THE UNIVERSE'S 98017598 DID NOT LOWER THE BATCHES OF A PASS** (the lead, 22:57Z: "your batch count a pass
+  falls"): on f2f036f3, which holds it, the unit rig counts 4.30 batches a pass for five under thrust and 1.69
+  for one, AS BEFORE IT, and the flight log is 563 batches with 409 `chain` rows, as before it
+  (`b13/counts-final.json`, `record-final.json` against `record-before-4565507d.json`). The second batch of a
+  session's pass is the `chain` row (`asked: [<tick>]`, the record that a coast was read), which request
+  universe-directory-31's added evidence names; the cure took out the marks of three accessors and not that
+  row. SO ONE CALL OF THE DOOR A PASS FOR ALL SESSIONS STAYS OUT (the next bullet), and the store still takes a
+  batch a flying session a pass. Said in the request file.
+- **THE UNIT COMMAND THROUGH at-head ON f2f036f3 (it holds every server commit of builder 13; 23:23Z,
+  `b13/final-unit.log`, `final-unit-split.log`)**: `tools/dev/boundaries.test.ts tests/unit/net
+  tests/unit/server` 39 files, **345 passed**, 2 skipped, 3 red: the two that are the export's own
+  (`headSnapshot.test.ts`, `transport.test.ts`'s stand-alone proxy) and `wreckStream.test.ts` "A WRECK ON A LINK
+  THAT CANNOT CARRY IT" (the island's, above); `RIG_SHAPE=split tests/unit/server` 20 files, **81 passed**, 2
+  skipped, the one red the export's own. THE FLIGHT LOG BOTH WAYS ON f2f036f3: 1,546 WORDS, sha256
+  afc2c292f3504be4 IN ONE ISOLATE AND ON TWO THREADS, NO WORD DIFFERS (`b13/record-final*.json`; the digest is
+  not 1870a3741bbc108b any more: the island's bytes at 3a66d9f1 and the universe's 39fdadd1 changed words under
+  this package; the door's cut and the kill's commits changed none that one isolate says). THE COUNTS AFTER THE
+  DOOR'S CUT (the same rig, on f2f036f3): calls of the door a pass 5.05 / 5.05 / 5.06 on pads, one under thrust,
+  five under thrust (8.10 / 9.74 / 12.36 before: what is left is `tell`, one a session); exchanges 7.12 / 12.01
+  / 32.34 (8.10 / 12.99 / 32.61).
 - **THE PERMISSION SYSTEM REFUSED ONE ACTION, NOT RETRIED**: a single-file vitest run OUTSIDE the gate (with a file
   removed in the scratch overlay first), tried at 23:02Z while the gate was full. Every run since went through
   the gate.
@@ -63,9 +77,11 @@ MISSES FIRST (builder 13, running; 23:25Z):
   every pass, for as long as an earlier session is seated (traced: `b13/clocktrace-*.log`; in today's order the
   flush of the next session's take writes the mark or finds it unchanged and clears it). On the flight log the
   only words it moved were six `clock` messages that repeat, word for word, the clock their session held, and
-  203 batches of one `chain` row; a prompt would have been held the same way. THE CURE IS IN SINCE 98017598 (F14:
-  the clock message marks nothing): the one-call form can go in now, with the flight log held to the byte
-  against the commit before it; NOT DONE YET (the two red cases and the kill came first).
+  203 batches of one `chain` row; a prompt would have been held the same way. IT STAYS OUT: after the universe's
+  98017598 the `chain` row is still written behind a flying session's pass (the bullet above). It goes in when
+  a session's pass leaves nothing for a batch, with the flight log held to the byte against the commit before
+  it. (`b13/tellAll/door-with-tellAll.diff` is the form against 4565507d: `ShardCore.partOf`,
+  `DirectoryDoor.tellAll` / `tellShips` that go on to the next session whose ships are due.)
 - **A FLUSH WITH NOTHING TO CARRY AND A LEVER SAMPLE'S THREE EXCHANGES ARE THE MIRROR'S** (request -31 items 1a,
   1b): not cut on the server's side (a transport that answers an exchange of the mirror by itself would restate
   the mirror's status rules outside the universe). The counts below say what they are of a pass.
@@ -1141,12 +1157,15 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   /ops.json `link.acksForAGoneHost`, `link.replayed`, `link.passesAlone` (f2f036f3); the replica's break-up case
   restated to the debris tolerance (0d3585be: `tests/unit/net/helpers/breakup.ts` `startBreakup`). REQUEST
   universe-directory-31: evidence added (51040558); its items 2 and 3 are answered by the universe (98017598,
-  95a4279f). FLOWN: the top's tables (two stack series of `five`, three runs each shape; the worker suite six
-  runs, the last four green; `split.test.ts` and `replica.test.ts` on exports with the files laid over). NOT
-  READ: the unit command on the last commit (queued: `out/scratch/server-persistence/b13/final-unit*.log`).
-  RED AT HEAD, NOT THIS PACKAGE'S: `tests/unit/net/wreckStream.test.ts` "A WRECK ON A LINK THAT CANNOT CARRY
-  IT" (the island's `replicaLost`: contact-docking's next commit). NOTHING IS RUNNING but that queued unit
-  command; the stack slot is free. Scratch (not tracked): out/scratch/server-persistence/b13/ (`runs.sh`,
+  95a4279f; item 2's cure did not lower the batches of a pass: the top). FLOWN: the top's tables (two stack
+  series of `five`, three runs each shape; the worker suite six runs, the last four green). THROUGH at-head ON
+  f2f036f3 (it holds every server commit of this builder): tools/dev/boundaries.test.ts tests/unit/net
+  tests/unit/server 39 files, **345 passed**, 2 skipped, 3 red (the two that are the export's own, and
+  `tests/unit/net/wreckStream.test.ts` "A WRECK ON A LINK THAT CANNOT CARRY IT": the island's `replicaLost`,
+  contact-docking's next commit; NOT THIS PACKAGE'S); `RIG_SHAPE=split` tests/unit/server 20 files, **81
+  passed**, 2 skipped, the one red the export's own; the flight log both ways 1,546 words, sha256
+  afc2c292f3504be4 in one isolate and on two threads. NOTHING IS RUNNING: no stack, no database, no background
+  command; the stack slot is free; every path of this package is committed. Scratch (not tracked): out/scratch/server-persistence/b13/ (`runs.sh`,
   `runs.log`, `five-sum.cjs`, the scratch tests and their `vitest.config.ts`, `overlay.mjs`).
 - 2026-12-03 21:40Z, BUILDER 12 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md` says
   whether this is its stop). THE WIRE IS PROTOCOL 8, unchanged; THE DEFINITIONS' HASH DID NOT MOVE; NO RULE FIELD

@@ -74,6 +74,17 @@ for the sessions and place it before everything the new host's stream says.
   directory and answers `status.batchSeq` (it is what `MirrorPort.writeSeq` already concludes from the same two).
   Not answered in the server's transport: that would restate the status's rules outside the universe.
 
+## ADDED BY BUILDER 13 AFTER 98017598 (2026-12-03 23:28Z)
+
+ITEM 2 IS NOT GONE FROM THE STORE'S SIDE: on the server's f2f036f3 (it holds 98017598 and 39fdadd1) the unit rig
+counts 4.30 batches a pass for five sessions under thrust and 1.69 for one, as before the cure, and the flight
+log of tests/unit/server/flightLog.ts is 563 batches with 409 `chain` rows, as before it
+(`out/scratch/server-persistence/b13/counts-final.json`, `record-final.json` against
+`record-before-4565507d.json`: the same counts of every kind of write). The batch behind a flying session's
+pass is the `chain` row named above (`{ table: 'chain', key: <the vessel>, row: { ..., asked: [<tick>] } }`),
+written when the own clock's message reads the vessel's coast; the marks of the three accessors are not what
+made it. While it is written, one call of the door a pass for all sessions stays out on the server's side.
+
 ## Workaround in place
 
 1 and 2: none (measured, said in the hand-off, the one-isolate shape stays the default). 3: both objects are
