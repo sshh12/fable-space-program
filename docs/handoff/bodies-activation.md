@@ -6,6 +6,24 @@ then `git log --oneline -- <owned paths>`.
 
 ## 00. BUILDER 2's RUNNING STATE (the newest line is the truth; times UTC, 2026-12-03)
 
+- **10:15: tests/browser/integration FUNCTIONAL, HALF A, ON THE LIVE 32: 24 tests, 19 passed, 5 FAILED: the
+  four known ones and ONE THAT IS NOT ON THE LIST** (`out/scratch/bodies-activation/browser/func-A.log`; `node
+  tools/dev/heavy.mjs --class=gpu -- npx playwright test` of chase-framing, clouds, multi-pad, origin,
+  pad-pools, terrain `--project=functional`; pages of 575bfb7f, 31.8 min; NOT SERVED (uncommitted): four files
+  of src/client/net, src/core/contracts/net.ts, src/net/codec, another builder's).
+  KNOWN, with the numbers of the session switch's runs to the digit: `clouds.spec.ts:154` (b) 0.854 against
+  the air's 0.726 (0.128, allowed 0.06); `multi-pad.spec.ts:45` 9 pad ids where 1 is expected (line 88);
+  `terrain.spec.ts:126` (d) for the Earth, views with a line along the coverage boundary; `terrain.spec.ts:185`
+  (e) correlation 0.653 (wanted above 0.7). NOT ON THE LIST: `origin.spec.ts:492` "canopy: a replacement of
+  the origin between two frames ...": `rebase canopy: no two of three runs WITHOUT a replacement are one
+  picture (8 pixels differ, by up to 1 level(s) ...): no comparison with them means anything`: THE TEST'S OWN
+  CONTROL (three runs with no replacement of the origin) was not one picture, so it judged nothing; the nine
+  other origin cases passed (`lunar-surface-cockpit` among them). On three bodies the reviewer's half A had
+  origin 10 of 10 (pages of e20c32f2). WHETHER IT IS THE LIBRARY'S IS NOT ESTABLISHED: the case is being
+  flown again by itself. GREEN: chase-framing 5 of 5 and pad-pools 2 of 2 (the app's page on the real
+  session), origin 9 of 10, clouds 2 of 3, terrain 1 of 3. NEXT: that one case again, then half B, then the
+  budget.
+
 - **10:00: THE GATE WITH tests/universe ON A COPY OF THE LIVE HEAD, AND THE ONE WALL-CLOCK LINE TAKEN OUT OF
   IT.** Run 9 (`gate-run-9-live.log`; `node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/gate.mjs`,
   no guard step, a copy of 575bfb7f with universe-directory's cure f808928a in it; 808 s, beside the
