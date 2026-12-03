@@ -114,11 +114,17 @@ export async function watchMainThread(page: Page): Promise<void> {
     if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) {
       interface Script { invoker: string; invokerType: string; sourceURL: string; sourceFunctionName: string; duration: number; forcedStyleAndLayoutDuration: number }
       w.__longFrameObserver = new PerformanceObserver((list) => {
-        for (const e of list.getEntries() as unknown as { startTime: number; duration: number; blockingDuration: number; scripts: Script[] }[]) {
+        for (const e of list.getEntries() as unknown as { startTime: number; duration: number; blockingDuration: number; renderStart: number; styleAndLayoutStart: number; scripts: Script[] }[]) {
+          const end = e.startTime + e.duration;
           w.__longFrames.push({
             at: e.startTime - w.__watchAt,
             ms: e.duration,
             blocking: e.blockingDuration,
+            // The frame's three parts as Chrome states them: the tasks before the rendering began, the rendering's
+            // own callbacks (the frame callbacks, the observers), and the style and layout that ended it.
+            before: e.renderStart > 0 ? e.renderStart - e.startTime : e.duration,
+            callbacks: e.renderStart > 0 && e.styleAndLayoutStart > 0 ? e.styleAndLayoutStart - e.renderStart : 0,
+            styleAndLayout: e.styleAndLayoutStart > 0 ? end - e.styleAndLayoutStart : 0,
             scripts: e.scripts.map((s) => ({ invoker: s.invoker, type: s.invokerType, source: `${s.sourceURL.split('?')[0]!.split('/').slice(-3).join('/')}${s.sourceFunctionName ? ` ${s.sourceFunctionName}` : ''}`, ms: s.duration, layout: s.forcedStyleAndLayoutDuration })),
           });
         }
@@ -133,6 +139,10 @@ export interface LongFrame {
   at: number;
   ms: number;
   blocking: number;
+  /** Its parts, ms: the tasks before the rendering began; the rendering's callbacks; the style and layout at its end (absent in a record made before these were kept). */
+  before?: number;
+  callbacks?: number;
+  styleAndLayout?: number;
   scripts: { invoker: string; type: string; source: string; ms: number; layout: number }[];
 }
 
@@ -140,7 +150,8 @@ export interface LongFrame {
 export function longFrameLine(f: LongFrame): string {
   const scripts = [...f.scripts].sort((a, b) => b.ms - a.ms).slice(0, 4).map((s) => `${s.ms.toFixed(0)} ms ${s.type} ${s.invoker} (${s.source})${s.layout >= 1 ? `, of which ${s.layout.toFixed(0)} ms forced layout` : ''}`);
   const named = f.scripts.reduce((a, s) => a + s.ms, 0);
-  return `${f.ms.toFixed(0)} ms at ${(f.at / 1000).toFixed(2)} s: ${scripts.join('; ') || 'no script of 5 ms or more'}${f.ms - named >= 10 ? `; ${(f.ms - named).toFixed(0)} ms in no script (the browser's own work: a collection, a compile, a paint)` : ''}`;
+  const parts = f.before !== undefined ? ` [before the rendering ${f.before.toFixed(0)} ms, its callbacks ${(f.callbacks ?? 0).toFixed(0)} ms, style and layout ${(f.styleAndLayout ?? 0).toFixed(0)} ms]` : '';
+  return `${f.ms.toFixed(0)} ms at ${(f.at / 1000).toFixed(2)} s${parts}: ${scripts.join('; ') || 'no script of 5 ms or more'}${f.ms - named >= 10 ? `; ${(f.ms - named).toFixed(0)} ms in no script (the browser's own work: a collection, a compile, a paint)` : ''}`;
 }
 
 /** What `watchMainThread` has kept: the long tasks (ms since the watch began), the long frames with what ran in them, the display's frame intervals, and the frame function's slowest frames. */
