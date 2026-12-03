@@ -39,3 +39,24 @@ island); or (b) `memberStateAt` does it for every caller (the merge rule and the
 against the same stale state). The same holds for the pieces of such an island.
 
 The day it is built the `it.fails` of the client's test turns red and its marker goes.
+
+## As built (universe-directory F10, 2026-12-03, a815a515): BUILT, form (a)
+
+`UniverseHost.memberShownAt(h, m, tick)`, read by `HostMessages.near` for the session's own craft and for every
+member of another island (switch `near.coast`; `tests/universe/messages-rest.test.ts`, "the near tier of a craft
+whose engine has stopped"). A free member of an island that does not stand at the sample's tick is stated
+- WHERE ITS CENTRE OF MASS IS on its conic at that tick: its own conic, or, while the island still holds it as
+  integrated, the conic through its state at the island's tick (the one `Island.advanceTo` gives it);
+- HOW IT IS TURNED: carried on at its body rate where the island's own advance carries it (a member on its conic
+  that the island left turning; before that, a rate at or over the island's `ROTATION_WARP_LIMIT` with no SAS
+  direction held), the vessel's origin round the centre of mass with it. THIS WAS THE SECOND HALF OF THE CLIENT'S
+  CASE: with the conic alone its lander, turning at 5.6 deg/s with its origin 4.7 m from its centre of mass, was
+  drawn 2.3 m from where its island landed after 5.4 s of rest (bound 1 m).
+`memberStateAt` (form (b)) IS NOT CHANGED: the merge rule and the approach horizon allow for a state that is
+not exact themselves, and their numbers decide fuzz seeds. Measured: every sample within 0.64 mm and 0.002 deg
+of a copy of the island brought to the sample's tick, through the burn, the engine's run-down, 4 s of rest and
+on its conic after. ONE LIMIT: a pilot's SAS in a mode that holds a direction is taken to hold it (the island
+asks how far off that direction the craft points, which only the island can); a craft that turns at more than
+0.5 deg/s with such a mode on and is more than the island's `SAS_TRACK_ERROR` off its direction is shown
+frozen until its island next lands. A scratch copy of `tests/unit/client/observed.test.ts` without the marker
+passes 3 of 3 of the 5 km burn: THE MARKER FAILS TO FAIL AND IS THE CLIENT'S TO REMOVE.

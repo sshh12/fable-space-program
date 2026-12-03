@@ -105,7 +105,7 @@ import { clockState, upMsAtTick } from './clock';
 import { localState, maxRateOf, screenWindowTicks } from './clockPlan';
 import { anchorCraft, expiryOf, sweep, sweepDue } from './expiry';
 import { ruleOff } from './ruleSwitch';
-import type { HostFate, HostListener, UniverseHost } from './host';
+import type { HostFate, HostListener, InputFate, UniverseHost } from './host';
 import { TPS, type ClockRec, type Effect, type TimeAnswer, type VesselRec } from './records';
 import { screenVessel } from './screening';
 import { limitTickFor, partyOf, viewOf } from './solid';
@@ -268,14 +268,32 @@ export interface AppliedInput {
   seq: number;
   stampTick: number;
   appliedTick: number;
+  /** The island stood at the stamp or past it when the input came: it was applied within the call, not queued for its stamp (`InputFate` 'atOnce'). */
+  atOnce?: boolean;
 }
 
-/** `inputAck`: the pilot's inputs as applied: inclusive ranges of those applied at their stamp, one entry for each applied later. */
+/** An input that was answered "queued for its stamp" and is never applied: its vessel left the island at `tick`, before the island applied it (`UniverseHost.dropQueued`). */
+export interface DroppedInput {
+  /** The host's number of the input (`UniverseHost.input`'s `seq`). */
+  seq: number;
+  stampTick: number;
+  /** The tick its vessel left the island at. */
+  tick: number;
+}
+
+/**
+ * `inputAck`: the pilot's inputs as applied: inclusive ranges of those that WAITED FOR THEIR STAMP and were
+ * applied there, one entry for each that was applied at once when it came, with the tick it was applied at. THAT
+ * TICK MAY BE ITS STAMP (request universe-directory-17, item 2): an input that finds its island at its stamp is
+ * not queued, the island makes no step for it, and a replica that queued it does not hold the server's island
+ * until it is told. No member of the wire: `late` says "applied at once at this tick", which is what a client
+ * does with a late input.
+ */
 export function inputAckOf(inputs: readonly AppliedInput[], marginMs: number | null): InputAckMessage {
   const stamped: { from: number; to: number }[] = [];
   const late: { seq: number; appliedTick: number }[] = [];
   for (const a of [...inputs].sort((x, y) => x.seq - y.seq)) {
-    if (a.appliedTick !== a.stampTick) late.push({ seq: a.seq, appliedTick: a.appliedTick });
+    if (a.appliedTick !== a.stampTick || (a.atOnce === true && !ruleOff('ack.route'))) late.push({ seq: a.seq, appliedTick: a.appliedTick });
     else if (stamped.length > 0 && stamped[stamped.length - 1]!.to === a.seq - 1) stamped[stamped.length - 1]!.to = a.seq;
     else stamped.push({ from: a.seq, to: a.seq });
   }
@@ -1198,6 +1216,8 @@ interface Feed {
   lines: FeedEvent[];
   /** The acknowledgements not yet told, in the order the inputs came, EACH WITH THE NUMBER OF THE BATCH THAT HOLDS ITS JOURNAL ROW (`take`). */
   acks: (AppliedInput & { batch: number })[];
+  /** The inputs that were told queued and are never applied, not yet handed out (`dropped`). */
+  dropped: DroppedInput[];
   marginMs: number | null;
   queue: ServerMessage[];
   ownClock: boolean;
@@ -1234,7 +1254,7 @@ export class HostMessages implements HostListener {
 
   private feed(accountId: string): Feed {
     let f = this.feeds.get(accountId);
-    if (!f) this.feeds.set(accountId, (f = { islandId: null, epoch: 0, opCursor: 0, controlCursor: 0, uncarriedCursor: 0, resync: false, enters: new Map(), slowSent: new Map(), slowCursor: 0, nearOrigins: new Map(), lines: [], acks: [], marginMs: null, queue: [], ownClock: true, liveClock: true, prompts: false, relevantSeq: 0, relevantSent: null, durableTick: -1 }));
+    if (!f) this.feeds.set(accountId, (f = { islandId: null, epoch: 0, opCursor: 0, controlCursor: 0, uncarriedCursor: 0, resync: false, enters: new Map(), slowSent: new Map(), slowCursor: 0, nearOrigins: new Map(), lines: [], acks: [], dropped: [], marginMs: null, queue: [], ownClock: true, liveClock: true, prompts: false, relevantSeq: 0, relevantSent: null, durableTick: -1 }));
     return f;
   }
 
@@ -1423,11 +1443,22 @@ export class HostMessages implements HostListener {
     return out ?? wireControlsOf(island, m);
   }
 
-  inputApplied(accountId: string, islandId: string, seq: number, stampTick: number, appliedTick: number): void {
+  inputApplied(accountId: string, islandId: string, seq: number, stampTick: number, appliedTick: number, fate: InputFate): void {
     const f = this.feed(accountId);
+    // WHAT WAS NEVER APPLIED IS NOT ACKNOWLEDGED (request universe-directory-17, item 1). An input the island
+    // refused is not told "applied"; one that was queued and whose vessel left before its tick has its waiting
+    // acknowledgement withdrawn and is handed to the session layer (`dropped`), which tells the client in the
+    // client's own numbers: `inputDropped { reason: 'refused' }` for a lever sample, a `commandResult` that is
+    // not ok for a command.
+    if (fate === 'refused') return;
+    if (fate === 'dropped') {
+      f.acks = f.acks.filter((a) => a.seq !== seq);
+      f.dropped.push({ seq, stampTick, tick: appliedTick });
+      return;
+    }
     // (The batch of its journal row, as `journal` saw the host write it; a host that told of no row: the next batch.)
     const row = this.journaled;
-    f.acks.push({ seq, stampTick, appliedTick, batch: row && row.accountId === accountId && row.seq === seq ? row.batch : this.u.writeSeq });
+    f.acks.push({ seq, stampTick, appliedTick, ...(fate === 'atOnce' ? { atOnce: true } : {}), batch: row && row.accountId === accountId && row.seq === seq ? row.batch : this.u.writeSeq });
     const applied = this.host.islands.get(islandId);
     if (applied) this.seen(this.log(islandId), applied.island);
     const h = this.host.islands.get(islandId);
@@ -1770,6 +1801,20 @@ export class HostMessages implements HostListener {
     for (const island of [...f.nearOrigins.keys()]) if (!used.has(island)) f.nearOrigins.delete(island);
     if (near.length > 0) out.near = { type: 'near', band: 'near', tick, vessels: near };
     if (far.length > 0) out.far = { type: 'near', band: 'far', tick, vessels: far };
+    return out;
+  }
+
+  /**
+   * The pilot's inputs that were answered "queued" and are never applied, since the last call (request
+   * universe-directory-17, item 1), in the HOST's numbers (`UniverseHost.input`'s `seq`, as `inputAck` out of
+   * `take`): whoever holds the wire session tells its client in the client's numbers. Not a message of `take`:
+   * the wire's `inputDropped` names the client's sample numbers, which the universe does not know.
+   */
+  dropped(accountId: string): DroppedInput[] {
+    const f = this.feeds.get(accountId);
+    if (!f || f.dropped.length === 0) return [];
+    const out = f.dropped;
+    f.dropped = [];
     return out;
   }
 

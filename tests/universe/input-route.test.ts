@@ -1,0 +1,186 @@
+/**
+ * AN ACKNOWLEDGEMENT SAYS WHAT HAPPENED AND AT WHICH TICK (request universe-directory-17, netcode-client;
+ * builder F10). `UniverseHost.input` answered every accepted input "applied at tick T" and no more:
+ *
+ *   ITEM 2, THE ROUTE. An input that finds its island BEFORE its stamp is queued, and a quiescent island makes
+ *   one step for it at the stamp; one that finds the island AT its stamp is applied at once and no step is made.
+ *   The two do not leave the same island (island-core's invariant 9: the step count, and whatever that one step
+ *   does), and both were acknowledged "applied at its stamp": a predicting replica, which queued, could not know.
+ *
+ *   ITEM 1, THE INPUT THAT IS NEVER APPLIED. An input queued for a later tick goes with the island's queue when
+ *   its vessel leaves the island before that tick (a rate above the physics warp hands the vessel to the
+ *   directory at the island's tick). It had been answered "applied", and nothing answered again.
+ *
+ * NOW the host's `inputApplied` tell says the fate of the input (`InputFate`): 'queued', 'atOnce', 'refused',
+ * and later 'dropped' with the tick the vessel left at. No member of the wire: `inputAck.late` carries an input
+ * applied at once with its applied tick, also when that is its stamp, and a dropped input is the wire's
+ * `inputDropped { reason: 'refused' }` (a lever sample) or a `commandResult` that is not ok (a command), which
+ * the session layer makes from `HostMessages.dropped`.
+ */
+import { describe, expect, it } from 'vitest';
+import { WARP_LEVELS } from '@/core/contracts/defs';
+import type { InputAckMessage } from '@/core/contracts/net';
+import { v3 } from '@/core/math/vec3';
+import { decodeIsland } from '@/sim/island';
+import type { InputFate } from '@/universe/host';
+import { controls } from '../unit/sim-island/helpers';
+import { FERRY } from './hostRig';
+import { rule } from './mutation';
+import { rigWithMessages } from './replica';
+
+interface Told {
+  seq: number;
+  stampTick: number;
+  appliedTick: number;
+  fate: InputFate;
+}
+
+async function scene() {
+  const { rg, feed } = await rigWithMessages();
+  rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+  rg.seat('ann', 'alpha');
+  await rg.fly(1);
+  const told: Told[] = [];
+  rg.host.taps.push({ inputApplied: (_account, _island, seq, stampTick, appliedTick, fate) => void told.push({ seq, stampTick, appliedTick, fate }) });
+  const acks = (): InputAckMessage[] => feed.take('ann').filter((m): m is InputAckMessage => m.type === 'inputAck');
+  /** Every acknowledgement is written before it is told: the batch of its row is made durable here. */
+  const written = (): void => {
+    rg.u.flush(true);
+  };
+  return { rg, feed, told, acks, written };
+}
+
+describe('an acknowledgement says what happened and at which tick (request universe-directory-17)', () => {
+  rule('ack.route', 'the route: an input that finds its island before its stamp is told queued and is acknowledged as stamped; one that finds the island AT its stamp is told applied at once and is acknowledged under `late` with its stamp as the applied tick; one that arrives after its stamp is late as before. The two routes do not leave the same island, which is why a replica must know', async () => {
+    const { rg, told, acks, written } = await scene();
+    const h = rg.host.islandOfMember('alpha')!;
+    const lever = (pitch: number) => ({ kind: 'controls' as const, vesselId: 'alpha', controls: controls({ pitch }), sasHold: null });
+    // AT ITS STAMP: the island is roused to its clock's tick, and the input is stamped with that tick.
+    const now = rg.u.liveTick();
+    const at = rg.host.input('ann', lever(0.25), now);
+    expect(h.island.tick).toBe(now);
+    expect(at.fate).toBe('atOnce');
+    expect(at.receipt?.appliedTick).toBe(now);
+    // BEFORE ITS STAMP: queued for three ticks on.
+    const ahead = rg.host.input('ann', lever(0.5), now + 3);
+    expect(ahead.fate).toBe('queued');
+    expect(ahead.receipt?.appliedTick).toBe(now + 3);
+    // AFTER ITS STAMP: applied at the island's tick, as before.
+    const late = rg.host.input('ann', lever(0.75), now - 5);
+    expect(late.fate).toBe('atOnce');
+    expect(late.receipt?.appliedTick).toBe(now);
+    expect(told).toEqual([
+      { seq: at.seq, stampTick: now, appliedTick: now, fate: 'atOnce' },
+      { seq: ahead.seq, stampTick: now + 3, appliedTick: now + 3, fate: 'queued' },
+      { seq: late.seq, stampTick: now - 5, appliedTick: now, fate: 'atOnce' },
+    ]);
+    // THE WIRE'S `inputAck` (no member of it changed): what was applied at once is under `late` with the tick it
+    // was applied at, ALSO WHEN THAT TICK IS ITS STAMP; only an input that waited for its stamp is `stamped`.
+    written();
+    const ack = acks();
+    expect(ack.flatMap((m) => m.late)).toEqual([
+      { seq: at.seq, appliedTick: now },
+      { seq: late.seq, appliedTick: now },
+    ]);
+    expect(ack.flatMap((m) => m.stamped)).toEqual([{ from: ahead.seq, to: ahead.seq }]);
+  }, 120_000);
+
+  it('why the route must be told: of two copies of one coasting island, the one that holds an input in its queue makes a step at the stamp, the one that is given it at the stamp makes none, and they are not the same island after', async () => {
+    const { rg } = await scene();
+    const bytes = rg.host.islandOfMember('alpha')!.island.encode();
+    const queued = decodeIsland(rg.host.islandDeps, bytes);
+    const atOnce = decodeIsland(rg.host.islandDeps, bytes);
+    expect(queued.mustIntegrate()).toBe(false);
+    const stamp = queued.tick + 4;
+    const sample = { kind: 'controls' as const, vesselId: 'alpha', controls: controls({ roll: 0.5 }), sasHold: null, tick: stamp, accountId: 'ann', seq: 99 };
+    const bring = (island: typeof queued, tick: number): number => {
+      let steps = 0;
+      for (let k = 0; k < 64 && island.tick < tick; k++) {
+        if (island.mustIntegrate()) {
+          island.step();
+          steps++;
+        } else island.advanceTo(tick);
+      }
+      expect(island.tick).toBe(tick);
+      return steps;
+    };
+    // QUEUED: it lands on rails at the stamp, where the input is due, and steps from there.
+    expect(queued.applyInput(sample)).toMatchObject({ accepted: true, appliedTick: stamp });
+    const stepsQueued = bring(queued, stamp + 1);
+    // AT ONCE: it stands at the stamp when the input comes.
+    bring(atOnce, stamp);
+    expect(atOnce.applyInput(sample)).toMatchObject({ accepted: true, appliedTick: stamp });
+    const stepsAtOnce = bring(atOnce, stamp + 1);
+    expect(stepsQueued).toBe(stepsAtOnce + 1);
+    expect(queued.hash()).not.toBe(atOnce.hash());
+  }, 120_000);
+
+  rule('ack.dropped', 'an input queued for a tick after its vessel leaves the island is told DROPPED at the tick the vessel left: a command stamped ahead, then a rate above the physics warp that hands the craft to the directory before the stamp. The craft that cruises does not have the command, the acknowledgement that was waiting is withdrawn, and the session layer is handed the drop', async () => {
+    const { rg, feed, told, acks, written } = await scene();
+    const h = rg.host.islandOfMember('alpha')!;
+    const now = rg.u.liveTick();
+    // (An input that is applied before the craft leaves is not spoken of again.)
+    const first = rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ pitch: 0.1 }), sasHold: null }, now);
+    expect(first.fate).toBe('atOnce');
+    // The pilot's SAS command, stamped eight ticks ahead (her lead), and her levers a tick before it.
+    const lever =rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ pitch: 0.5 }), sasHold: null }, now + 7);
+    const sas = rg.host.input('ann', { kind: 'command', vesselId: 'alpha', command: { kind: 'sas', on: true } }, now + 8);
+    expect([lever.fate, sas.fate]).toEqual(['queued', 'queued']);
+    expect(rg.island('alpha')!.member('alpha')!.vessel.sas.enabled).toBe(false);
+    // In the same instant she asks for 100x: the craft is handed to the directory at the island's tick, before both stamps.
+    expect(rg.u.timeRequest('ann', now, { kind: 'setRate', warpIndex: WARP_LEVELS.indexOf(100) }).ok).toBe(true);
+    rg.host.settle();
+    expect(rg.host.islandOfMember('alpha')).toBeNull();
+    expect(rg.u.vessel('alpha')!.status).toBe('cruising');
+    // NEVER APPLIED, AND SAID SO: each with the tick the craft left its island at.
+    const left = h.island.tick;
+    expect(left).toBeLessThan(now + 7);
+    expect(told.slice(3)).toEqual([
+      { seq: lever.seq, stampTick: now + 7, appliedTick: left, fate: 'dropped' },
+      { seq: sas.seq, stampTick: now + 8, appliedTick: left, fate: 'dropped' },
+    ]);
+    // The acknowledgements that waited for their batch are withdrawn (nothing says "applied"), and the drops are handed to the session layer once.
+    written();
+    const ack = acks();
+    expect(ack.flatMap((m) => [...m.late.map((l) => l.seq), ...m.stamped.flatMap((s) => [s.from, s.to])])).toEqual([first.seq]);
+    expect(feed.dropped('ann')).toEqual([
+      { seq: lever.seq, stampTick: now + 7, tick: left },
+      { seq: sas.seq, stampTick: now + 8, tick: left },
+    ]);
+    expect(feed.dropped('ann')).toEqual([]);
+    // The craft the cruise ends with does not have the command.
+    rg.run(1);
+    expect(rg.u.timeRequest('ann', rg.u.tickOf(rg.u.clocks.get(rg.u.pilots.get('ann')!.clockId!)!), { kind: 'setRate', warpIndex: 0 }).ok).toBe(true);
+    rg.host.settle();
+    await rg.fly(1);
+    expect(rg.island('alpha')?.member('alpha')?.vessel.sas.enabled).toBe(false);
+  }, 120_000);
+
+  it('an input the island does not take is told refused and is not acknowledged as applied', async () => {
+    // Bob flies his own ship 150 m away: one island, and Ann is not at the helm of his ship.
+    const { rg, feed } = await rigWithMessages();
+    rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+    rg.ship('beta', 'bob', { x: 0, y: 150, z: 0 }, v3.zero(), FERRY);
+    rg.seat('ann', 'alpha');
+    rg.seat('bob', 'beta');
+    await rg.fly(3);
+    expect(rg.host.islandOfMember('beta')!.id).toBe(rg.host.islandOfMember('alpha')!.id);
+    const told: Told[] = [];
+    rg.host.taps.push({ inputApplied: (_account, _island, seq, stampTick, appliedTick, fate) => void told.push({ seq, stampTick, appliedTick, fate }) });
+    const acks = (): InputAckMessage[] => feed.take('ann').filter((m): m is InputAckMessage => m.type === 'inputAck');
+    const written = (): void => {
+      rg.u.flush(true);
+    };
+    const refused = rg.host.input('ann', { kind: 'controls', vesselId: 'beta', controls: controls({ pitch: 1 }), sasHold: null });
+    expect(refused.acceptance.accepted).toBe(true);
+    expect(refused.receipt?.accepted).toBe(false);
+    expect(refused.fate).toBe('refused');
+    expect(told[told.length - 1]).toMatchObject({ seq: refused.seq, fate: 'refused' });
+    const applied = rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ pitch: 0.5 }), sasHold: null });
+    expect(applied.fate).toBe('atOnce');
+    written();
+    const ack = acks();
+    expect(ack.flatMap((m) => [...m.late.map((l) => l.seq), ...m.stamped.flatMap((s) => [s.from, s.to])])).toEqual([applied.seq]);
+    expect(feed.dropped('ann')).toEqual([]);
+  }, 120_000);
+});

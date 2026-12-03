@@ -87,3 +87,20 @@ the harness (the island's tick before the call against the stamp).
   acknowledgement (`PredictingReplica.arrivedAtStamp`). The one above came alone after a stall.
 - The cure asked for above (the at-once route is named `late` with `appliedTick` equal to the stamp) needs
   no change in the client: `PredictingReplica.confirm` applies a late entry at once at its tick already.
+
+## As built (universe-directory F10, 2026-12-03): THE UNIVERSE'S HALF IS BUILT; the session layer's lines are docs/requests/server-persistence-5.md
+
+`tests/universe/input-route.test.ts` (switches `ack.route`, `ack.dropped`, their twins red).
+- ITEM 2: `UniverseHost.input` answers `fate` ('queued' | 'atOnce' | 'refused'), by the island's own rule
+  (`Island.applyInput`: stamped for a later tick than the island stands at it is queued), and tells it as the
+  sixth argument of `HostListener.inputApplied`. `HostMessages`' `inputAck` puts an at-once input under `late`
+  with its applied tick, also when that is its stamp. The test shows the reason on two copies of one coasting
+  island: one step more, another hash.
+- ITEM 1, form (b): the host remembers what it answered 'queued' until the island applies it; when the vessel
+  leaves its island first (the hand-over of a rate above the physics warp, a merge, a removal) or the island is
+  closed, `inputApplied` is told ONCE MORE with `fate` 'dropped' and the tick the vessel left at.
+  `HostMessages` withdraws the acknowledgement that still waited for its batch and hands the drop out
+  (`HostMessages.dropped(accountId)`, the host's numbers). NOT COVERED (stated in the code): a pilot who leaves
+  the helm before the stamp; a restored host's knowledge of what its islands' queues were answered.
+- THE CLIENT'S TWO CASES TURN WHEN THE SESSION LAYER PASSES IT ON (`ServerSession.inputApplied(seq, tick,
+  atOnce)`, the shard's and the harness's tap for 'dropped'): exact lines in server-persistence-5.

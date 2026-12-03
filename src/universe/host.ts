@@ -97,6 +97,32 @@ import type { DirectoryPort } from './port';
 /** An input of a pilot's seat without its stamp (the host stamps it): controls, the velocity reference, a command. */
 export type SeatInput = { [K in 'controls' | 'reference' | 'command']: Omit<Extract<IslandInput, { kind: K }>, 'tick' | 'accountId' | 'seq'> }['controls' | 'reference' | 'command'];
 
+/**
+ * WHAT BECAME OF AN INPUT THE DIRECTORY ACCEPTED (`UniverseHost.input`, `HostListener.inputApplied`; request
+ * universe-directory-17). The applied tick alone does not say it: an input that finds its island BEFORE its
+ * stamp and one that finds it AT its stamp are both "applied at the stamp", and by island-core's invariant 9
+ * they do not leave the same island (a coasting island makes one step for the first and none for the second).
+ */
+export type InputFate =
+  /** The island stood before the stamp: the input waits in the island's queue and is applied AT its stamp, by a step the island makes there. */
+  | 'queued'
+  /** The island stood at the stamp or past it: applied within the call, at the island's tick, and no step is made for it. */
+  | 'atOnce'
+  /** The island did not take it (a vessel it does not hold, a pilot who is not at its helm): it is never applied. */
+  | 'refused'
+  /** It was 'queued', and its vessel left the island, or the island was closed, before the island applied it: it is never applied. The tick told with it is the tick the vessel left at. */
+  | 'dropped';
+
+/** An input the host told 'queued' and the island has not applied yet (`UniverseHost.queuedInputs`). */
+interface QueuedInput {
+  accountId: string;
+  seq: number;
+  vesselId: string;
+  stampTick: number;
+  /** The tick the island applies it at (its stamp). */
+  tick: number;
+}
+
 /** What became of a vessel that is gone for good. */
 export interface HostFate {
   vesselId: string;
@@ -128,8 +154,13 @@ export interface HostListener {
   /** An island was made, or dropped. */
   islandOpened?(islandId: string, clockId: string, reason: string): void;
   islandClosed?(islandId: string): void;
-  /** A pilot's input was applied (the acknowledgement of 6.2: every input with its applied tick). */
-  inputApplied?(accountId: string, islandId: string, seq: number, stampTick: number, appliedTick: number): void;
+  /**
+   * WHAT BECAME OF A PILOT'S INPUT, AND AT WHICH TICK (the acknowledgement of 6.2; request universe-directory-17):
+   * told once when the input is given (`fate` 'queued', 'atOnce' or 'refused', `appliedTick` the tick it is or
+   * will be applied at), and ONCE MORE, with `fate` 'dropped' and the tick its vessel left the island at, for an
+   * input that was told 'queued' and is never applied.
+   */
+  inputApplied?(accountId: string, islandId: string, seq: number, stampTick: number, appliedTick: number, fate: InputFate): void;
   /** Everything else the directory decided (seats, clocks, notices, offers, the queue), in order. */
   effect?(effect: Effect): void;
   /** The operations of an island's report (a step, a rails advance, an input applied at once), in the island's order, each with its stamp and its vessel id: one `islandOp` each (`HostOptions.recordOps`). */
@@ -192,6 +223,8 @@ export interface MigratingIsland {
   orders: [vesselId: string, order: number][];
   /** The `seq` of the island's next journal row (`(islandId, seq)` names a row once, whichever host writes it). */
   seq: number;
+  /** The pilots' inputs the sending host told 'queued' that the island still holds in its queue (`UniverseHost.dropQueued`); absent when there are none. */
+  queued?: { accountId: string; seq: number; vesselId: string; stampTick: number; tick: number }[];
 }
 
 /** The seats of a vessel the directory holds with its pilots aboard (`UniverseHost.carried`). */
@@ -487,6 +520,8 @@ export class UniverseHost {
    * meanwhile. Written with the batch in which it changed (`host/movein/<vessel>`), restored with the host.
    */
   private readonly movingIn = new Map<string, { islandId: string; inputs: IslandInput[] }>();
+  /** Per island: the pilots' inputs the host told 'queued' that the island has not applied yet (`input`, `appliedQueued`, `dropQueued`). Transient: a restored host does not know them. */
+  private readonly queuedInputs = new Map<string, QueuedInput[]>();
   /** The away bodies the host holds for the length of a hand-over between an island and a far set (`handingOver`), with the depth of the hand-overs in progress. */
   private readonly handOvers = new Map<string, number>();
   /** The bodies that have a pad (the shared range of 9.4 is about them alone). */
@@ -1552,6 +1587,8 @@ export class UniverseHost {
         if (!h) return;
         // What is still in it are copies whose release the dissolved island was not told of: they go back as they came.
         for (const m of h.island.members.slice()) this.giveBack(h, m.vessel.id);
+        // (The island's queue goes with the island: what it still holds of its pilots' inputs is never applied.)
+        if (this.queuedInputs.size > 0) this.dropQueued(h, null);
         this.flushRun(h);
         // Let go: the island gives back the body and the discs it held (island-core 5.6, rule 5).
         h.island.dispose();
@@ -1723,6 +1760,7 @@ export class UniverseHost {
           const s = h.island.stateOf(e.vesselId)!;
           fate ??= this.fateOf(m.vessel, h.island.bodyId, s.r, e.reason, h.island.ut);
           this.row(h, 'remove', h.island.tick, { vesselId: e.vesselId, reason: 'removed' });
+          if (this.queuedInputs.size > 0) this.dropQueued(h, e.vesselId);
           h.island.remove(e.vesselId, 'removed');
         }
         const left = this.departed.get(e.vesselId);
@@ -1833,6 +1871,8 @@ export class UniverseHost {
       const options: AddOptions = { bornTick: m.bornTick, revision: m.revision, conic: m.orbit ? { orbit: m.orbit, event: m.railsEvent } : undefined, ...(m.pilot !== null ? { pilot: m.pilot } : {}), ...(m.attended ? { attended: true } : {}) };
       const seats = this.seatsOf(from.island, vesselId);
       this.row(from, 'remove', from.island.tick, { vesselId, reason: 'left' });
+      // (What the island it leaves still holds of its pilot's inputs stays in that island's queue: never applied.)
+      if (this.queuedInputs.size > 0) this.dropQueued(from, vesselId);
       const vessel = from.island.remove(vesselId, 'left')!;
       this.add(h, vessel, options);
       this.reseat(h, vesselId, seats);
@@ -2029,6 +2069,8 @@ export class UniverseHost {
     const rec = this.u.vessels.get(vesselId);
     const clockId = rec?.clockId ?? h.clockId;
     this.row(h, 'remove', h.island.tick, { vesselId, reason: 'left' });
+    // (An input of its seat that the island holds for a later tick is never applied: its pilot is told, `dropQueued`.)
+    if (this.queuedInputs.size > 0) this.dropQueued(h, vesselId);
     // (`unhosted`: the directory has decided; a ship that is in the air then waits there for the run it is given.)
     const o = this.far(clockId).receive(h.island, vesselId, this.orderOf(vesselId), true);
     if (o) this.home.set(vesselId, clockId);
@@ -2297,6 +2339,8 @@ export class UniverseHost {
     if (far.terrainHeld()) return heldReport();
     // Nor does an island a vessel of its own has not moved into yet (`moveIn`: it waits for its body in a far set).
     if (this.movingIn.size > 0 && this.awaitsMoveIn(h)) return heldReport();
+    // (The step applies the inputs queued for this tick first.)
+    if (this.queuedInputs.size > 0) this.appliedQueued(h);
     const report = h.island.step();
     if (report.held) {
       // THE ADVANCE WAS NOT MADE (the island waits for the ground of its body): no step is counted or journaled;
@@ -2418,6 +2462,8 @@ export class UniverseHost {
     const from = h.island.tick;
     // (The steps before this advance are written first: the journal is the order of the calls.)
     this.flushRun(h);
+    // (The advance applies the inputs queued for this tick first, whether or not it moves.)
+    if (this.queuedInputs.size > 0) this.appliedQueued(h);
     const report = h.island.advanceTo(landing);
     if (report.held) {
       // Not made (the ground of the island's body is not in): nothing is journaled as an advance.
@@ -3277,27 +3323,74 @@ export class UniverseHost {
    * Applied at the stamp when the island has not stepped it yet, else at the island's tick; every accepted
    * input is acknowledged with its applied tick (`HostListener.inputApplied`, the wire's `inputAck`).
    */
-  input(accountId: string, input: SeatInput, stampTick?: number): { acceptance: InputAcceptance; receipt: InputReceipt | null; seq: number } {
+  input(accountId: string, input: SeatInput, stampTick?: number): { acceptance: InputAcceptance; receipt: InputReceipt | null; seq: number; fate: InputFate | null } {
     const h = this.islandOfMember(input.vesselId);
     const rec = h ? this.u.islands.get(h.id) : null;
     const seq = (this.inputSeq.get(accountId) ?? 0) + 1;
-    if (!h || !rec) return { acceptance: { accepted: false, reason: 'unknownIsland' }, receipt: null, seq };
+    if (!h || !rec) return { acceptance: { accepted: false, reason: 'unknownIsland' }, receipt: null, seq, fate: null };
     // (An island that rests stands where its last landing left it: it comes to its clock's tick first.)
     this.rouse(h);
     const stamp = stampTick ?? h.island.tick;
     const acceptance = this.u.holder.acceptInput(h.id, rec.epoch, stamp, h.island.tick);
-    if (!acceptance.accepted) return { acceptance, receipt: null, seq };
+    if (!acceptance.accepted) return { acceptance, receipt: null, seq, fate: null };
     this.inputSeq.set(accountId, seq);
     // (The number is written with the batch of the input it names, ONCE PER BATCH with the newest: `writeAhead`. A restart does not issue it again.)
     this.seqUnwritten.add(accountId);
     const full = { ...input, tick: acceptance.appliedTick, accountId, seq } as IslandInput;
     this.row(h, 'input', h.island.tick, full);
+    // THE ROUTE (request universe-directory-17, item 2; the island's own rule, `Island.applyInput`): stamped for a
+    // later tick than the island stands at it is QUEUED and applied at its stamp by a step made there; otherwise
+    // it is applied AT ONCE, with whatever is still queued for this tick, and no step is made for it.
+    const queued = full.tick > h.island.tick;
     const receipt = h.island.applyInput(full);
+    const fate: InputFate = !receipt.accepted ? 'refused' : queued ? 'queued' : 'atOnce';
+    if (fate === 'queued') {
+      const list = this.queuedInputs.get(h.id);
+      const entry: QueuedInput = { accountId, seq, vesselId: input.vesselId, stampTick: stamp, tick: full.tick };
+      if (list) list.push(entry);
+      else this.queuedInputs.set(h.id, [entry]);
+    } else if (this.queuedInputs.size > 0) this.appliedQueued(h);
     this.u.noteInput(accountId, stamp);
     if (receipt.report) this.absorb(h, receipt.report);
-    this.tell('inputApplied', accountId, h.id, seq, stamp, receipt.appliedTick);
+    this.tell('inputApplied', accountId, h.id, seq, stamp, receipt.appliedTick, fate);
     this.settle();
-    return { acceptance, receipt, seq };
+    return { acceptance, receipt, seq, fate };
+  }
+
+  /**
+   * The island applies the inputs queued for the tick it stands at when its next advance begins, and when an
+   * input arrives that is applied at once (`Island.applyInput`): called before the one and after the other, this
+   * forgets them. What stays in `queuedInputs` is what the island still holds in its queue.
+   */
+  private appliedQueued(h: HostedIsland): void {
+    const list = this.queuedInputs.get(h.id);
+    if (!list) return;
+    const tick = h.island.tick;
+    let kept = 0;
+    for (const q of list) if (q.tick > tick) list[kept++] = q;
+    if (kept === 0) this.queuedInputs.delete(h.id);
+    else list.length = kept;
+  }
+
+  /**
+   * AN INPUT THAT WAS ANSWERED "QUEUED" AND IS NEVER APPLIED IS SAID SO (request universe-directory-17, item 1). The
+   * island's queue is the island's: when a vessel leaves its island before the tick an input of its seat was
+   * queued for (a rate above the physics warp hands it to the directory at the island's tick; a merge moves it to
+   * another island; it is removed), and when the island is closed (`vesselId` null), nothing applies that input
+   * any more. Each is told once more, 'dropped', with the tick the vessel left at.
+   * NOT COVERED: a pilot who leaves the helm before the stamp (the island refuses the input at its tick, and
+   * says so nowhere); and a host that was restored does not know what its islands' queues were answered.
+   */
+  private dropQueued(h: HostedIsland, vesselId: string | null): void {
+    const list = this.queuedInputs.get(h.id);
+    if (!list) return;
+    const kept: QueuedInput[] = [];
+    for (const q of list) {
+      if (vesselId !== null && q.vesselId !== vesselId) kept.push(q);
+      else if (!ruleOff('ack.dropped')) this.tell('inputApplied', q.accountId, h.id, q.seq, q.stampTick, h.island.tick, 'dropped');
+    }
+    if (kept.length === 0) this.queuedInputs.delete(h.id);
+    else this.queuedInputs.set(h.id, kept);
   }
 
   // ------------------------------------------------------------------------------------ the executor
@@ -3544,6 +3637,12 @@ export class UniverseHost {
     // Which members are copies made for this island of a vessel that another clock paces (the vessel itself is elsewhere).
     const clones = h.island.members.filter((m) => this.clones.has(m.vessel)).map((m) => m.vessel.id);
     const out: MigratingIsland = { islandId, clockId: h.clockId, tick: h.island.tick, bytes: h.island.encode(), opSeq: h.opSeq, upkeepTick: h.upkeepTick, replan: [...h.replan].sort(), clones, orders: h.island.members.map((m) => [m.vessel.id, this.orderOf(m.vessel.id)]), seq: h.seq };
+    // (The island's queue is in its bytes; what the host answered of it goes with the island.)
+    const queued = this.queuedInputs.get(islandId);
+    if (queued) {
+      out.queued = queued.map((q) => ({ ...q }));
+      this.queuedInputs.delete(islandId);
+    }
     h.island.dispose();
     this.islands.delete(islandId);
     this.islandsVersion++;
@@ -3572,6 +3671,7 @@ export class UniverseHost {
     const h: HostedIsland = { id: m.islandId, island, clockId: m.clockId, journal: [], replan: new Set(m.replan), stepRun: 0, opSeq: m.opSeq, behind: false, upkeepTick: m.upkeepTick, terrainWait: false, terrainHold: false, terrainText: null, seq: m.seq, order: this.opened++, checkpointTick: m.tick, journalBytes: 0, stepped: 0, tail: null };
     this.islands.set(h.id, h);
     this.islandsVersion++;
+    if (m.queued && m.queued.length > 0) this.queuedInputs.set(h.id, m.queued.map((q) => ({ ...q })));
     for (const [id, order] of m.orders) {
       if (this.orders.has(id)) continue;
       this.orders.set(id, order);
