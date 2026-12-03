@@ -17,6 +17,7 @@ import { conicFromState, conicMaxTrueAnomaly, conicPosition, conicRadiusCrossing
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { isFullRevolution } from './anomalyTime';
+import { bodyOrbitLineDrawn, orbitLineView } from './bodyOrbits';
 import { ViewConic } from './conicCurve';
 import {
   AFTER_NODE_DIM,
@@ -680,8 +681,12 @@ export class SceneBuilder {
     const patchOrigin = (p: Patch): Vec3 => anchors?.get(p) ?? bodies.get(p.bodyId)?.pos ?? ORIGIN;
 
     // ------------------------------------------------------------------------- reference geometry
+    // The orbit of an attractor about its parent, where the view shows that system (bodyOrbits.ts: a moon's
+    // inside its planet's system, a planet's from outside a planet's sphere of influence or about the star).
+    const orbitView = orbitLineView(snapshot, this.defs, camera);
     for (const b of bodies.values()) {
       if (!b.orbit || !b.parent || !b.attractor) continue;
+      if (!bodyOrbitLineDrawn(this.defs, b.id, orbitView)) continue;
       const parent = bodies.get(b.parent);
       if (!parent) continue;
       this.addConicLine(scene, `orbit:${b.id}`, 'bodyOrbit', b.orbit, parent.pos, 0, TWO_PI, COLORS.bodyOrbit, FAINT_LINE_WIDTH_PX, false);
