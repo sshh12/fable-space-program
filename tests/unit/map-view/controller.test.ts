@@ -10,6 +10,7 @@ import type { CameraState } from '@/core/contracts/render';
 import type { LocalSession } from '@/core/contracts/session';
 import type { Patch, SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId, homeMoonId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { bodyTarget, targetBodyOf } from '@/core/access/snapshotAccess';
@@ -344,7 +345,8 @@ describe('focus requests', () => {
       return lookAtCamera(v3.add(earth.rRoot, { x: 0, y: 0, z: 1.6e9 }), earth.rRoot);
     });
     const earthId = r.snap.vessels[0]!.bodyId;
-    const moonId = r.snap.bodies.find((b) => b.id !== earthId && b.soiRadius !== null)!.id;
+    // (The Moon BY ROLE: the home body's moon; not "the first other body that has a sphere of influence".)
+    const moonId = homeMoonId(defs)!;
     return { r, earthId, moonId };
   };
   /** Frames with nothing happening, `ms` milliseconds apart. */
@@ -673,7 +675,9 @@ describe('surface targets and occlusion', () => {
     expect(el(r.map, 'marker', pe.id).visible).toBe(true);
     // the soft ramp: points just inside the limb are partially hidden (the solid sphere alone: the visible
     // limb of the atmosphere is checked in visualQa.test.ts)
-    const occ = { ...scene.occluders[0]!, vis: scene.occluders[0]!.radius };
+    // (The home body's occluder BY ROLE, by its radius; not "the first of the list", which follows the order of the bodies.)
+    const homeOccluder = scene.occluders.find((o) => o.radius === defs.bodies[homeBodyId(defs)]!.radius)!;
+    const occ = { ...homeOccluder, vis: homeOccluder.radius };
     const L = Math.hypot(occ.x, occ.y, occ.z);
     const alpha = Math.asin(occ.radius / L);
     const centreDir = v3.normalize(occ);
