@@ -179,8 +179,11 @@ archive`, the live library and tiles; `out/scratch/universe-f9/gate.mjs final --
   EVERY COUNT IS THE THREE-BODY LIBRARY'S TO THE LAST DIGIT** (120,000 operations, 565,061 s of simulation,
   28,931 vessels, 391 U5 pairs, 10,146,636 admissions asked, 17,930 reservations granted, 5,303 denied, 10,106
   released, 4,073 committed): the riders moved none of it, and the root frame's arithmetic crossed no threshold
-  in it. (33 minutes where the three bodies took 17, on a loaded machine.) The restore lane on real islands was
-  running behind it.
+  in it. (33 minutes where the three bodies took 17, on a loaded machine.)
+- ADDED AT 10:16Z: **THE RESTORE LANE ON REAL ISLANDS ON THE LIVE 32 BODIES AT 2f541462: 1,000 sequences, 6,002
+  kills and restores, 39,994 operations compared, 0 sequences differ** (the three-body library's counts; 31
+  minutes). THE GATE AT 2f541462 IS COMPLETE: everything of this package green on the live library; the two
+  reds are the session package's test 1 of seatAwaited (its builder's edit) and the snapshot's own artifact.
 
 ### 0.000000000000.C2 THE ACTIVATION OF THE 32 BODIES AND THIS DIRECTORY'S SUITES (f808928a)
 
