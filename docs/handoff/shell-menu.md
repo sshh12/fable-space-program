@@ -34,6 +34,7 @@ menuFraming(free, viewport: { width, height }, fovY, quiet, x = MENU_ORBIT): { l
 menuEye(body, radius, { altitude, dayDeg, alongDeg, rateDegPerS, limbRise, dawnRight, t, drift }): EyePose   // sunBehindLimbDeg is GONE
 MENU_EXPOSURE.earthEv = 14
 turntableDrifts(night, reducedMotion): boolean        // by night the turntable stands unless the player turns it (shell-menu-9)
+TRANSIT_TURN_IN_S = 1.6;  transitTurnIn(seconds): number   // the dive TURNS onto the path's direction, it does not cut
 // src/shell
 ShellIntent 'frame' += quiet: boolean                 // a reading panel stands over the free area
 ShellDeps += spectate?: { ship?: boolean }            // 'trackShip' is answered: My Ships offers "Show on the map" (absent: it does not)
@@ -56,7 +57,14 @@ FOR app-integration-1: (a) the hub's camera is `menuEye(earth, radius, { ...MENU
 and a glide whenever the `frame` intent's `quiet` or free area changes; (b) `turntableDrifts` decides the
 turntable's own turning; (c) a roll-back the directory reports ends the flight ONLY when it is the flown
 vessel's (the lab's `flown`): a seat nobody flew to is the shell's own count (`padReady`); (d) a host with a
-spectate view states `spectate.ship`.
+spectate view states `spectate.ship`; (e) THE DIVE FROM THE MENU ORBIT: its view turns from where the menu
+looked onto the path over `TRANSIT_TURN_IN_S` (orientation `slerp(start, path, transitTurnIn(t))`, position the
+path's), AND THE HOST LOOKS ALONG THE HOME PAD'S BEARING ONCE BEFORE THE TITLE OFFERS A KEY (the lab's opening
+move in the boot's last step, labs/shell/main.ts `opening`): the menu eye looks along the dawn line, a quarter
+of the globe from where a dive looks first, and the first time that part of the globe came into view cost one
+frame of 460 to 625 ms inside the dive (measured four times: frame 0 with a cut, frame 59 with the turn);
+with the opening move the dive's worst frame is 25.5 ms. A dive to a pad of ANOTHER site is not warmed by it:
+measure it when a second site has a model.
 
 FOR THE PACKAGE THAT IMPLEMENTS THE IDENTITY SERVICE (netcode-client / universe-directory): `recover` must
 answer with the account's NEW recovery code (the typed one is dead from that answer on), and
@@ -313,7 +321,16 @@ directory when the session has flown to its craft (the fixture's `arrived()`).
 
 | 21 | 0ac968fa (the pages: the snapshots of b3054092, 17a616c8 and, for the gate, 74dd85f3), after the machine's restart, in the lead's GPU order (the records agent, the ocean, the session switch, then this), 21 min | The probe, the perf project, the dive as shipped, the gallery at 1920x1080, THE REFERENCE-IMAGE GATE | THE GATE IS GREEN WHOLE: 33 of 33 checkpoints the same in 13.9 min on 74dd85f3, after the lead's re-record of the sea views (26 of 33, STATUS): 29 exact at 0 pixels, `lunar-touchdown`, `sweep-map-translunar`, `sweep-lunar-orbit` and `sweep-app-pad` within their tolerances. The gallery 2 of 2 on the ocean's new sea, the plate 9.9 to 10.7, the hub's Earth LOOKED AT again on it (title by day and by night, Play, the transit: the planet holds, a deeper sea with its glint; the concentric lines of the sea from 20 km are gone). The dive as shipped green and looked at WITH THE TURN-IN (the view banks round onto the path; no cut). PERF STILL RED, and it says what the frame is: with the turn-in the one long frame MOVED from frame 0 to frame 59 (462 ms; 591 frames, p50 16.66, p99 19.2), a second into the dive, where the turning view first reaches the part of the globe toward the pad: a first-time load of the SCENE, not a cost of the menu (menu DOM 0.102 / 0.167 ms a frame). Next: the lab's opening move (74dd85f3: the boot's last step looks along the home pad's bearing first, so that load is taken before the title offers a key): run 22 |
 
-THE REFERENCE-IMAGE GATE OF ROUND 6 (run 18, on commit 7e848011, 46 min): EVERY VIEW WITHOUT DAYLIT SEA IS
+| 22 | 196e9738 (the pages: the snapshot of the latest commit at each step), 12 min | The probe, the perf project TWICE, a smoke of the flow (cold start, menu 4, mouse, practice 2) on the lab's opening move | ALL GREEN. PERF GREEN TWICE: THE DIVE 597 frames, p50 16.66, p99 19.99, WORST 25.5 ms, and 599 frames, p99 18.64, WORST 25.7 ms: NO FRAME AT OR ABOVE 33 (the first-time load is taken in the boot's last step). Menu DOM a frame, visible minus hidden, under the CPU load of other agents' runs: Play 0.230 and 0.066 ms, the pad screen -0.044 and 0.427 ms (line 0.5; runs 18 to 21: 0.097 to 0.112 and 0.125 to 0.167); text 9.2 to 9.7 Hz. The smoke 8 of 8 |
+
+WHAT RAN ON WHAT, at the round's end: the WHOLE functional pass ran once in round 6, run 18 on b0717aa5 (53 of
+56); its three reds were mended and are green in run 19. After run 18 the code changed in: the bottom bar's and
+the banner's isolation and My Ships' Resume line (run 19: hostile green), the dive's turn-in and the lab's
+opening move (runs 21 and 22: the dive as shipped, the gallery at 1920x1080, perf twice, the smoke, the gate).
+NOT RE-RUN on the last commit: the other four sizes of the gallery, displays, settings, and whatever of flows
+and legibility the last row of this table does not name.
+
+THE REFERENCE-IMAGE GATE, FIRST RUN (run 18, on commit 7e848011, 46 min; SUPERSEDED by run 21's green whole gate): EVERY VIEW WITHOUT DAYLIT SEA IS
 CLEAN, 13 checkpoints: at 0 pixels `ascent-cloud-deck`, `leo-night`, `leo-nadir-night`, `translunar-moon`,
 `lunar-terminator-20000km`, `lunar-orbit-low-sun`, `lunar-surface-cockpit`, `sweep-map-translunar`,
 `sweep-cockpit-leo`, `sweep-rails-warp` and `sweep-app-cockpit` (the app in flight with no menu open), and
@@ -433,7 +450,15 @@ says what the code now does and has not been seen doing. "At the bar" is judged 
 
 ## 7. Left, in order (after round 6)
 
-1. THE RUNS: section 5, the last rows, say what is green on the round's last commit and what was not run.
+1. THE RUNS: section 5, the last rows, say what is green on the round's last commit and what was not run
+   (the paragraph "WHAT RAN ON WHAT"). Every acceptance line that was green after round 5 is green: the image
+   gate 33 of 33 (run 21), perf (run 22), the functional specs (run 18 whole, then the changed ones).
+   THE BUILDER'S OWN SCORES after looking (review 2 gave the front end 6.5: 7 by day along the launch path, 6 by
+   night and on the hub): THE HUB 8 (a lit planet at the dawn line at every size and hour; no stars, no night
+   lights, craft ticks not built, the Settings list still sparse); THE LAUNCH PATH BY DAY 8 (the pad screen
+   reads as a place now, the dive has no dark frame and banks in; the stage strip wraps at 1280x720); BY NIGHT
+   7.5 (the turntable without discs, the wall map a coast from close, the terminator on the way down; one dark
+   frame of ten in the dive, the lamps' discs in its last frame, the stages apart as before).
 2. Of review 2's per-screen table, NOT TAKEN (each small, none a finding with a number): the Settings list is
    still four rows (Display's rows are not folded into it); My Ships' free area shows the planet, not the
    selected ship's place (it needs the spectate view, item 3); the removed craft's explanation still stands
