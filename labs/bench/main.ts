@@ -150,6 +150,11 @@ async function main(): Promise<void> {
   const app = await createLabApp({ canvas, name: 'bench', defs, sim: session, features: [], autoReady: false, camera: { type: 'orbit', target: { vesselId: 'active' }, yaw: 0, pitch: 0.15, distance: 300 } });
   failed = () => app.testApi.markReady(false);
   const ctx = app.renderer.context;
+  // The calibration's needs list brings every full map of the craft and the launch complex before a shot is
+  // drawn: this page asks its mesh store for the full maps ALONE. Shown from their reduced copies first, as a
+  // game page shows them, the shots draw 8 MB of copies more than the list holds - 156.1 MB where the line for
+  // what a player downloads before the pre-flight check is 150 (request capability-settings-10).
+  app.renderer.core.meshes.setCoarseFirst(false);
   const navball = createNavballRenderer(app.gpu);
   ctx.resources.publish('ui.navball', navball.view);
   const imported = await importPackages(FEATURE_PACKAGES);
