@@ -2223,6 +2223,11 @@ recorded group is in the manifest's commit named on the next line):**
   round trip at protocol 6: 33 cases, 0 failed (HeadlessChrome 158). THE RECORDING BATCH HAS THE SLOT
   (`batch2.mjs`, since 17:48:15) AND ITS FIRST GROUP IS STARTING: `pad-noon`, `ocean-climb-2m`, `shoreline`,
   five loads each (about 8 minutes). NOTHING IS RECORDED BEFORE THIS LINE.
+- 17:57: GROUP 1 IS RECORDED AND COMMITTED WITH THIS LINE (pages of 2ec87ddc; 7.6 minutes): `pad-noon`,
+  `ocean-climb-2m`, `shoreline`, each EXACT on five loads that were one picture, each the gate's capture and
+  c7d90fa4's kept picture to the bit. GROUP 2 IS STARTING: `ocean-climb-200m`, `splashdown`,
+  `parachute-descent`, `pad-sunset`, `ocean-climb-400km`, `ocean-climb-20km`, three loads each (about 9
+  minutes).
 
 - The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
   five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands
