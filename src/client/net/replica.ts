@@ -81,6 +81,8 @@ export interface ReplicaStats {
   opsDeferred: number;
   /** Operations of the server that the replica had made itself (no restore was needed). */
   ownOpsConfirmed: number;
+  /** Operations stamped before the tick of the island that was sent, arriving after it: they are in that island and are left out (`op`). */
+  opsBeforeEnter: number;
   /** Operations after which the replica's vessel was not the one the server's checksum states (each asks for the island). */
   checksumMismatches: number;
   /** `islandSlow` messages compared with the replica's state at their tick, values that differed beyond the wire's grid, and the times that asked for the island. */
@@ -253,7 +255,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0 };
 
   /** The ring: the copy of the island at each tick it holds (`IslandCopier`). */
   private readonly ring = new Map<number, unknown>();
@@ -300,6 +302,8 @@ export class PredictingReplica {
   /** The highest tick the replica ever stood at: steps beyond it are live. */
   private frontier = -Infinity;
   private lastKey: IslandKeyMessage | null = null;
+  /** The tick of the island as it was last sent (`enter`): an operation of an earlier stamp is in that island (`op`). */
+  private enteredTick = -Infinity;
 
   private readonly stride: number;
   /** The residue of the ticks the ring holds a state of while the island is integrated (`onGrid`). */
@@ -336,6 +340,7 @@ export class PredictingReplica {
     this.islandNumber = message.island;
     this.islandId = message.islandId;
     this.epoch = message.epoch;
+    this.enteredTick = message.tick;
     this.needsResync = null;
     this.stats.enters++;
     this.ring.clear();
@@ -385,6 +390,17 @@ export class PredictingReplica {
   op(m: IslandOpMessage): void {
     const island = this.island;
     if (!island || m.island !== this.islandNumber) return;
+    // AN OPERATION STAMPED BEFORE THE ISLAND THAT WAS SENT IS IN THAT ISLAND: the server's island at the tick of
+    // an `islandEnter` has executed every operation of an earlier stamp. One that arrives after the island all
+    // the same (an `outcome` that waited its turn under the downstream budget while the island was sent again:
+    // seed 0 of the zero-reversal line, an outcome stamped 21 ticks before the island's tick that arrived 100
+    // ticks after it) names a tick the ring neither reaches nor needs to: it is left out. Before, it was "older
+    // than the replica's ring" and the island was asked for once more: the second and the third resync of a
+    // staging break-up. (An operation stamped AT the island's tick is applied there as ever: the ring holds it.)
+    if (m.tick < this.enteredTick) {
+      this.stats.opsBeforeEnter++;
+      return;
+    }
     // Its own copy (a separation its own step made on a timer, a rebase by the same rule): nothing to do.
     const body = this.bodyOf(m);
     if (body === null) {

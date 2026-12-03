@@ -308,6 +308,23 @@ describe.each([[1], [RING_STRIDE]])('PredictingReplica alone: ahead of a twin is
     expect(entered!.size).toBeLessThan(0.76);
     expect(t.replica.stats.enters).toBe(2);
     t.expectTheServersIsland();
+
+    // AN OPERATION STAMPED BEFORE THE ISLAND THAT WAS SENT, ARRIVING AFTER IT, IS IN THAT ISLAND (builder 7): it is
+    // left out, and the island is not asked for a second time (an outcome that waited under the downstream
+    // budget while the island was sent again: two of the three resyncs of a staging break-up were these).
+    const stale = t.nudge('alpha', 0.3);
+    t.run(8);
+    t.enter();
+    t.expectTheServersIsland();
+    const resyncs = t.replica.stats.resyncs;
+    rollbacks = t.replica.stats.rollbacks;
+    t.replica.op({ type: 'islandOp', island: 1, epoch: 1, tick: stale.tick, seq: 5000, vesselId: stale.vesselId, body: stale.body as IslandOpBody, checksum: stale.checksum });
+    t.run(8);
+    expect(t.replica.needsResync).toBeNull();
+    expect(t.replica.stats.resyncs).toBe(resyncs);
+    expect(t.replica.stats.rollbacks).toBe(rollbacks);
+    expect(t.replica.stats.opsBeforeEnter).toBe(1);
+    t.expectTheServersIsland();
   }, 60_000);
 
   it("ANOTHER HELM: its levers come as a control state of a tick the replica has left, its stage command as the island's event; the timed separation is the replica's own and the server's copy of it needs no restore", () => {
