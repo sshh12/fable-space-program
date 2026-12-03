@@ -126,16 +126,130 @@ part 1 of both by `at`; the island; the clocks. WRITE, THEN TELL ACROSS THE TWO:
 until its batch is durable and say from which place they hold (`DocumentsTake.heldFrom`); what the island said
 AFTER that place waits with it, in the join (it did in the one queue). Nothing else is state of the join.
 
-**NOT DONE, IN THE LEAD'S ORDER (as of this commit):** commit 5 of item (1) (above); REQUEST -29 (a session
-whose pilot's vessel is gone is handed the rest of its island's log: BUILT AS AN OPTION OF THE ASSEMBLER, in its
-gate: the next commit says); REQUEST -30 (`shipFiguresOf` beside `shipsOf(u, accountId, figures)`); REQUEST -28
-(the host follows `docked` and `undocked`); -25 item (3) (a host that is gone while its directory lives: the
-rule is stated here before it is built); -27 (`stream-order.test.ts`: restated, in the same gate as -29); -26
-(fragment merging: `MergedFragment.rule` says which rule welded; the rules carry the eighteen fields of contact
-since 47ba10d8); group B; -20, -24; the lanes F12 did not fly.
-**NOT RUN BY F13 SO FAR:** the mission, the session's gate (`LocalSession` constructs `HostMessages` nowhere: the
-unit command holds tests/unit/session at every commit), the suites through at-head on the commits themselves
-(every gate was a snapshot of HEAD with the commit's files), the island gate's 3,000 and the restore lanes.
+**AFTER ITEM (1), IN THE ORDER THE LEAD GAVE DURING THE ROUND (-29, -30, -28, then -25 item (3), -27, -26, group B):**
+- **REQUEST -29, c9848dc8: A SESSION FOLLOWS ITS ISLAND OUT WHEN THE ISLAND HAS ENDED ITS PILOT'S VESSEL. BUILT AS
+  AN OPTION OF THE ASSEMBLER, OFF BY DEFAULT (`MessagesOptions.followOut`), BECAUSE THE PREDICTING CLIENT THROWS
+  ON WHAT IT HANDS; the lead agreed (2026-12-03).** The rule (`IslandStream.followOut`, switch
+  `stream.followOut`): a session whose pilot has no vessel and whose vessel of the last take is GONE (no row, or
+  a tombstone that names no other) is handed the rest of the log of the island it followed, every operation
+  and control frame once and in the island's order, up to the island's control tick that follows (the first at
+  or after the tick the island stands at when the vessel is found gone) or to the island's end when it closes
+  first (the log of a closed island is kept while a session still follows it out); then the feed lets go; no
+  `islandEnter`, no frame. A pilot who has a vessel is handed what she was handed before. Cases:
+  `tests/universe/follow-out.test.ts` (7 with the twins). WITH THE RULE ON BY DEFAULT (an export of ad965cd8),
+  `tests/unit/net/wreckStream.test.ts` goes from 4 passed + 1 expected fail to 3 failed: `TypeError ... (reading
+  'bodyId')` at `PilotSeat.afterAdvance` seat.ts:173 (guarded since contact-docking's 1e4541f6) and `(reading
+  'mode')` at `NetSession.afterAdvance` netSession.ts:1067 (request `docs/requests/netcode-client-5.md`, the
+  client's builder 8). **WHEN THE CLIENT NAMES ITS COMMIT: turn the default (`options.followOut ?? true` in
+  `IslandStream`'s constructor), fly `wreckStream.test.ts` and the two-pilot table, and tell the server (its
+  `it.fails` turns).**
+- **REQUEST -27, 6ce5f3e9: `stream-order.test.ts` IS GREEN AND TESTS WHAT IT MEANT.** The scene meets at 15 m/s and
+  asserts that this is above the crash tolerance of every part of both craft; a `split` AND a `destroy`; the
+  twin `stream.opsFirst` red. The unit command has NO RED since this commit (1,097 passed).
+- **REQUEST -30, a0dede30: MY SHIPS ACROSS THE SEAM.** `shipFiguresOf(host, vesselIds): ShipFigures[]` where the
+  host stands (crew and delta-v of each vessel the host holds; of the host and its port alone), `shipIdsOf(u,
+  accountId)`, `shipsOf(u, accountId, figures)` where the directory stands; `shipsOf(host, accountId)` stays for
+  a host with its directory in its isolate, the message the same to the byte (`ship-figures.test.ts`, also over
+  `mirror-split`). `assemblyOf` and the session support are not split (not asked).
+- **REQUEST -28, THE HOST'S HALF, ffdab8e6 (the lead: "your half is exactly the host; do not edit src/session").**
+  GATE: the unit command 1,104 passed, 0 red; tests/unit/docking 107 passed; tests/universe over the mirror 768
+  passed; the session's gate 97 files, 839 passed; THE MISSION 38 of 39 at `d534fd6218d2189d` with 596,915
+  steps; client, server and net 439 passed with `headSnapshot` red in a snapshot. THE HOST FOLLOWS `docked` AND `undocked` BEFORE ANYBODY IS
+  TOLD OF THEM (`UniverseHost.absorb` -> `docked`, `undocked`; switch `host.docks`). A hard dock: the two rows
+  the vessels had are handed to the directory WITH THE TICK OF THE DOCK (`holder.docked(islandId, baseId,
+  otherId, tick, epoch)`: the directory's own rule of ids, `lineage.dock`, makes the id the island made, entombs
+  the row that is no vessel with the assembly's name on it and seats the pilots of both on the assembly); the
+  ids must agree (the host throws when they do not: one rule, two places). An undock: the piece that keeps the
+  vessel object and the new pieces are handed over (`holder.undocked(islandId, assemblyId, pieces, seats, tick,
+  epoch)`: `lineage.undock`: a craft that leaves alone REOPENS ITS OWN ROW; each pilot goes with the piece
+  `Island.seatOf` names). THE PORT HAS 66 MEMBERS (the two holder calls; `MirrorPort` and the endpoint carry
+  them). `lineage.dock` / `undock` and `Universe.dock` / `undock` take the tick as a last, optional argument
+  (the directory's own-side callers pass none: the island record's tick, as before). NOT FOLLOWED, AND SAID (a
+  `log` effect): a dock with a member the directory does not count among the island's vessels (an uncommitted
+  copy: the first-touch commit of group B is what makes it the island's). CASES: `docking-rows.test.ts` (the
+  docking pilot's flight in a `LocalSession`, the directory looked at after every step: the ferry as the base,
+  with its twin; the ferry absorbed by a station, up to the dock). **TWO THINGS FOUND, NEITHER THE HOST'S, IN
+  `docs/requests/contact-docking-2.md`:** (1) after a dock that absorbed the pilot's ferry and an undock, THE
+  ISLAND SEATS THE PILOT IN THE STATION'S PIECE (`hardDock` gives the base's helm to her, `undock` keeps the seat
+  on the helm's piece): the directory follows, and a player flies the station while her ferry leaves
+  unattended; (2) THE SESSION'S HALF (the roster drops the emptied object of the absorbed vessel; the active
+  vessel is the merged one when the pilot's own was absorbed, told as `activeVesselChanged` after the `docked`)
+  WAS WRITTEN AND FLOWN BY F13 BEFORE THE LEAD GAVE IT TO contact-docking's builder 6, AND TAKEN OUT AGAIN
+  UNCOMMITTED: `out/scratch/universe-f13/local-docked.diff` (33 lines of src/session/local.ts) and the request
+  have it. With both halves the station flight ran to its end (`undocked, dockCapture, dockCapture, docked,
+  activeVesselChanged, undocked`); with the host's half alone the session throws after the dock in the station
+  case (local.ts:1029, `this.view.focus().mode`) and keeps a stale roster entry in the other, as before.
+
+**REQUEST -25 ITEM (3), A HOST THAT IS GONE WHILE ITS DIRECTORY LIVES: THE RULE, ACCEPTED BY THE LEAD (2026-12-03)
+WITH ITS OPEN POINT DECIDED AND THREE SENTENCES ADDED. NOT BUILT: THE NEXT ITEM TO BUILD (the successor's
+first; the server's row "a worker killed under the gateway" stands on it; the lead has passed the rule to the
+server's builder 12).**
+1. ONE CALL OF THE DIRECTORY, `hostGone(islandIds)`: the server names the islands the dead isolate held (the
+   directory keeps no record of which host holds which island; an endpoint can count the islands whose reports
+   came through it).
+2. FENCED: every island named gets a new epoch (`fenceIsland`: its uncommitted copies are released, its
+   reservations carry the new epoch). Whatever the dead host said that is still under way, and whatever a
+   second copy of it says later, is refused and journaled (`refused`).
+3. HELD, NOT ENDED: the island is held for its holder (a hold of its own beside `pilots` and `terrain`): no
+   plan steps it, no timer ends it, the seats stand (no socket was lost: no grace runs), an unattended run
+   waits. Nothing is told the pilots but the clock's held text.
+4. RESTORED FROM THE STORE, AND THE DIRECTORY FOLLOWS THE ISLAND BACK: `restoreHost(options, stored, { islands
+   })` restores ONLY the islands it is told (today it takes the whole store: with a second host alive it would
+   restore that host's islands and far sets too). The island stands at the tick of its last durable batch;
+   what the dead host reported after that batch is in the directory's records and in no journal. THE FIRST
+   REPORT OF THE NEW HOLDER (the new epoch) IS TAKEN AS THE ISLAND'S STATE even though its tick is earlier than
+   the record's (once, by that call alone); a member of the island that has no row (the dead host reported it
+   gone after the batch) is entered again under its id; a row of the island that is no member (born after the
+   batch) is removed as `rolledBack`. 6.1's "facts are idempotent" holds for what the restored island says
+   again in the same words (a birth of an id that stands, a removal of a row that is gone: taken, not refused).
+5. THEN BEHIND, AS 15.4 SAYS: the island is released from the hold and is behind its clock by the length of
+   the outage: U18's fall-behind with a cause of its own ('host'): the pilots aboard are on a clock of their
+   own behind the one they were on, with the rejoin offer. Nobody else's clock is touched.
+WHAT A PILOT NOTICES: her island stands still for the outage (the seam's case: 31 ms of replay for 10.5 s of
+journal, plus the start of an isolate); AT MOST ONE BATCH OF FLIGHT IS FLOWN AGAIN (the cadence's second: an
+input that was not acknowledged is lost, as after a restart; an event she was told `provisional` in that
+second may not happen again, or may: a vessel reported destroyed in it can be back); she is behind the clock
+she was on and is offered the rejoin.
+**THE LEAD'S DECISION ON THE OPEN POINT: STEP 5 STANDS. The island's pilots are behind and are offered the
+rejoin; NOBODY ELSE'S CLOCK MOVES (a failure of one isolate has the reach of that isolate: holding the live
+clock would make every pilot of the universe wait for one worker's death).** AND THREE SENTENCES OF THE RULE:
+- (a) THE REJOIN IS THE PILOT'S CHOICE, NEVER FORCED (a flight run fast through a burn or a landing is worse
+  than a prompt), AND THE PROMPT SAYS IN WORDS WHAT HAPPENED: the flight was restored, and by how much she is
+  behind. (Today's notice of `fallBehind` says "Behind: held for ...": the cause 'host' needs its own text with
+  the length of the outage; `BehindCause` and the notice's words are src/universe's, `NoticeKind` the
+  contract's.)
+- (b) AN ISLAND WITH NO PILOT ABOARD CATCHES UP BY ITSELF WHEN IT IS RELEASED. **IT DOES NOT TODAY, AND THIS IS
+  TO BE BUILT WITH THE RULE:** `fallBehind` (src/universe/behind.ts) moves ANY island that is short of its clock
+  onto a private clock of its own behind the one it was on, and the only way back is the rejoin, which is
+  offered to a pilot (U18): with nobody aboard nobody is asked, and the island stays behind for good (that
+  holds today for an unattended island that falls behind by overload too; no suite states it). What the rule
+  needs: an island with no pilot aboard that is released from the host's hold is NOT moved onto a clock of its
+  own; the executor brings it to its clock's tick outside the fall-behind measure (a catch-up budget of its
+  own, so that it does not starve the islands that fly), or the directory rejoins it by the rule's own jump
+  when it is quiescent.
+- (c) WHAT WAS TOLD `provisional` IN THE LOST BATCH AND DOES NOT RECUR IS TOLD AS ROLLED BACK, ONCE, TO EVERY
+  SESSION THAT WAS TOLD IT: a craft that was shown destroyed and is back must never be a silent reversal. (The
+  stream's side of it: every session of a restored island is sent the island anew, `islandEnter`, which the
+  client turns into its `resynced` event with the cause 'island'; `IslandStream` keeps, per island, the events
+  it told `provisional` beyond the durable tick (`IslandLog.written`, `durableTickOf` have the ticks) and can
+  name, at the restore, those whose tick the restored island stands before: a `rolledBack` event per session
+  that was told. Not designed further.)
+
+**NOT DONE, IN THE LEAD'S ORDER:** commit 5 of item (1) (above); the DEFAULT of `followOut` (it waits for the
+client); the session's half of -28 (contact-docking's builder 6) and the island's seat after an undock
+(contact-docking-2); -25 item (3) (the rule above: nothing built); -26 (fragment merging: nothing built;
+`MergedFragment.rule` says which rule welded, and the pile's welds happen for more than `contactPairBudget`
+pairs in contact whatever the island's count; the rules carry the eighteen fields of contact since 47ba10d8);
+group B (the first-touch commit and `flushNow`, which -28's unfollowed dock with a copy waits for; two rows of
+one body measured about that body; a fate's sampled worldline); -20, -24; the lanes F12 did not fly (the
+restore lane in process with the cadence on; the first lane; the lane on 02238db1; `LocalSession`'s step-cost
+A/B).
+**NOT RUN BY F13:** the suites through at-head on the commits themselves (every gate was a snapshot of HEAD with
+exactly the commit's files laid over it, F12's way); the island gate's 3,000 sequences and the restore lanes on
+any of these commits (the new line's 1,000 sequences fly the island gate's generator twice each, in process
+and over a mirror, with the lane's invariants after every operation; a sequence that fails one must fail both
+flights alike, and THE LINE DOES NOT COUNT SUCH SEQUENCES: it is no substitute for the gate's count);
+seam-measure's three scenes with the stream's `told` exchanges counted.
 
 ## 0.000000000000000 BUILDER F12 (GROUP C: THE DIRECTORY SEAM, STAGES 2 TO 4; REQUEST -23; 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
 
