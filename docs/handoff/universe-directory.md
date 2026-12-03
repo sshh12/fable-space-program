@@ -16,6 +16,11 @@ after F8's section is the answer to the lead's question, with "AS BUILT" per sta
 
 ## 0.000000000000000 BUILDER F12 (GROUP C: THE DIRECTORY SEAM, STAGES 2 TO 4; REQUEST -23; 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
 
+**THE COMMIT THAT HOLDS EACH STAGE'S CODE: stage 2 cbf81eba; stage 3 8361a541; stage 4 de402401; request -23
+0a3bc5f7.** (The first 177 lines of this section's text were first committed in 2782f69b BY ACCIDENT,
+BEFORE THEIR CODE: F11's last hand-off commit took this file by path while F12's text was in it. At 2782f69b
+`src/universe/mirror.ts` was not tracked and stages 3 and 4 were in their gate.)
+
 **THE SEAM'S STAGES 2, 3 AND 4 ARE BUILT.** A `UniverseHost` writes into no record it read (stage 2); it flies
 over a `MirrorPort` that reaches the one `Universe` through messages alone, with the results of the host in
 process (stage 3: `src/universe/mirror.ts`); the polls of a settle are gone and a stepped island makes ONE
@@ -96,9 +101,9 @@ In one isolate: `directoryBeside(port, universe)` (port.ts) names the directory 
 | Item | Commit | Files (src/universe) | Test (tests/universe) | Switch (twin red) |
 |---|---|---|---|---|
 | STAGE 2: the host writes into no record it read; six calls; `HostMessages`' two handles | cbf81eba | `port.ts`, `host.ts`, `universe.ts`, `messages.ts`, `records.ts` (`PadPoint`), `clock.ts` (`ClockSchedule`), `screening.ts` | `port.test.ts` (7) | (the compiler) |
-| STAGE 3: the mirror in the same isolate | (see the gate) | `mirror.ts`, `core.ts` (`stateOffChain`, `ownersOfRow`, `pilotsAboardOf`, `timerHeadUpMs`), `port.ts` (`directoryBeside`) | `mirror.test.ts` (6), `portRig.ts` (`mirrorPort`), `seam-measure.test.ts`, `migration.test.ts` (the second host through `portOver`) | |
-| STAGE 4: the polls answered from the status; a flush carries the host's rows; ONE REPORT PER CONTROL TICK | (see the gate) | `mirror.ts` (`polls`), `host.ts` (`lookDue`) | `look-cadence.test.ts` (2), `mirror.test.ts` ("what a status says crosses no more") | `host.lookCadence` |
-| REQUEST -23 (the lead: "(a)"): the withheld-pose rule is an option of `HostMessages`, OFF BY DEFAULT | (see the gate) | `messages.ts` (`MessagesOptions.withholdDuePoses`) | `contact-stream.test.ts` (turns it on) | `key.outcomePending` |
+| STAGE 3: the mirror in the same isolate | 8361a541 | `mirror.ts`, `core.ts` (`stateOffChain`, `ownersOfRow`, `pilotsAboardOf`, `timerHeadUpMs`), `port.ts` (`directoryBeside`) | `mirror.test.ts` (6), `portRig.ts` (`mirrorPort`), `seam-measure.test.ts`, `migration.test.ts` (the second host through `portOver`) | |
+| STAGE 4: the polls answered from the status; a flush carries the host's rows; ONE REPORT PER CONTROL TICK | de402401 (the mirror's status form is in 8361a541) | `mirror.ts` (`polls`), `host.ts` (`lookDue`) | `look-cadence.test.ts` (3), `mirror.test.ts` ("what a status says crosses no more") | `host.lookCadence` |
+| REQUEST -23 (the lead: "(a)"): the withheld-pose rule is an option of `HostMessages`, OFF BY DEFAULT | 0a3bc5f7 | `messages.ts` (`MessagesOptions.withholdDuePoses`) | `contact-stream.test.ts` (turns it on) | `key.outcomePending` |
 
 **THE WITHHELD-POSE RULE (F11's 0bc1b4dd) IS OFF BY DEFAULT AND IS TURNED ON TOGETHER WITH PROTOCOL 9** (the
 lead's decision on request universe-directory-23: a compact, state-only contact outcome that leaves within a
@@ -106,6 +111,155 @@ few ticks of the touch; a pose withheld that long is right, one withheld for the
 session layer's budget today puts a wreck's piece back by 13 to 24 m). `new HostMessages(host, {
 withholdDuePoses: true })` turns it on; only `contact-stream.test.ts` does. `tests/unit/client/crash.test.ts`
 seed 6 is green again on the working tree of the commit.
+
+### 0.000000000000000.C THE MEASUREMENTS (against F8's and F9's figures; `SEAM_REPORT=1 npx vitest run tests/universe/seam-measure.test.ts --disable-console-intercept`)
+
+The three scenes of F8's inventory (two pilots coasting in one island; the same under thrust; one pilot under
+thrust beside eight parked ships), ten seconds each in 33 ms slices of the executor, this machine under other
+builders' load (the counts are exact, the times are of a loaded machine: read them against each other).
+
+| Per control tick | F8 / F9 | After stage 2 (the look after every step) | After stage 4 (the look at the control tick) |
+|---|---|---|---|
+| IN PROCESS: calls of the port; table reads (two pilots) | 26.1; 55 | 26.1; 55.0 | **11.1; 22.0** |
+| the same beside eight parked ships | 26.1; 83.1 | 26.1; 83.1 | **11.1; 29.1** |
+| the calls, by name | `timersDue` 9, `drainEffects` 8, `holder.report` 4, `sweepIfDue` 4, `plan` 1 | the same | `timersDue` 6, `drainEffects` 2, `holder.report` 1, `sweepIfDue` 1, `plan` 1 |
+| THE DIRECTORY'S SHARE of a control tick's work (coasting; thrust; eight parked) | F9: 11 % of 0.11 ms; 10 % of 0.11; 72 % of 0.35 | 10 % of 0.08 ms; 9 % of 0.08; 87 % of 0.69 | 9 % of 0.06 ms; 7 % of 0.05; **77 % of 0.20** |
+| OVER THE MIRROR, EVERY POLL A MESSAGE (stage 3): exchanges | (F8's estimate: 26 calls, 0.7 to 1.3 ms across a worker) | 26.83 (the 26.1 calls, `decided` 0.71) | 11.83 |
+| OVER THE MIRROR, THE POLLS FROM THE STATUS (stage 4): exchanges | | 5.05 (`holder.report` 4, `plan` 1, `flush` 0.04) | **2.05 (`holder.report` 1, `plan` 1, `flush` 0.04)**; the mirror answers `timersDue` 6, `drainEffects` 2, `sweepIfDue` 1 itself |
+| A CONTROL TICK, ms: in process / mirror with every poll asked / mirror with the status (two pilots under thrust) | | 0.101 / 0.357 / 0.205 | 0.136 / 0.235 / **0.144** |
+| the same beside eight parked ships | | 0.669 / 0.974 / 0.855 | 0.240 / 0.364 / **0.239** |
+| THE EXCHANGE'S COST WITH THE IN-ISOLATE MIRROR (the status form; two pilots under thrust): the directory's side (`handle`: the calls, the copies of what changed) / the transport's two `structuredClone` | | 0.042 ms / 0.072 ms a control tick for 5.08 exchanges | **0.021 ms / 0.033 ms a control tick for 2.09 exchanges** (some 10 us and 16 us an exchange) |
+
+`LocalSession`'S STEP COST PER REGIME, before stage 2 against after stage 4: NOT MEASURED WHEN THIS LINE WAS
+COMMITTED (the A/B in alternation of two snapshots, cbf81eba^ and 0a3bc5f7, with `out/scratch/universe-f12/
+ab.mjs` and `stepCost.ts`, F9's harness: it is the run after the lanes; a line below this one states it when it
+has ended). What stage 2 to 4 put on a step of `LocalSession`: nothing but that `stateAt`, `ownersOf` and
+`pilotsAboard` of the directory call a function of the module (`stateOffChain`, `ownersOfRow`,
+`pilotsAboardOf`) where their bodies stood; `LocalSession` does not use the executor (`lookDue`) nor a mirror.
+
+READ: the status takes five of every six polls off the wire, and the look's cadence takes three of every four
+reports: together 26.8 exchanges a control tick become 2.05, and what the in-isolate mirror adds to a control
+tick is of the order of the directory's own work (0.05 ms). Beside parked ships the report itself is the cost
+(the directory's side: 0.165 ms of 0.239), whichever side of a seam it runs on: one report where there were four.
+
+### 0.000000000000000.D WHAT THE SUITES AND THE LANES OVER THE MIRROR SHOWED (every difference from the run in process)
+
+**THE WHOLE OF tests/universe OVER THE MIRROR (`HOST_RIG_PORT=mirror npx vitest run tests/universe`, the working
+tree of stage 4 with request -23): 56 files passed, 1 skipped; 750 tests passed, 3 skipped: THE RESULT IN
+PROCESS, TEST FOR TEST** (the two-pilot replica suite and its table, `contact-stream`, `stream-order`, the pad
+and expiry suites that go through a host, `host-restore` with a kill at every batch, `restart-hold`,
+`migration` between two mirrors on one directory, the fuzzers at their default sizes, every mutation twin).
+**THE SAME OVER THE VERIFYING MIRROR (`HOST_RIG_PORT=mirror-verify`): 56 files passed, 1 skipped; 750 passed, 3
+skipped**: after every exchange of every suite every record of the directory was what the endpoint had last
+sent: no change of a record a host reads is left without a mark (but the one of item 1, which is tapped).
+WHAT WAS FOUND ON THE WAY, each mended where it lies:
+1. **ONE CHANGE OF A RECORD THAT NO MARK COVERS, IN src/universe**: `sessions.releasePilotHold` (called by
+   `Universe.plan`) lets go of an island's hold for its pilots with no `touch`. The endpoint taps `plan` and
+   takes every island that is held for its pilots for a candidate. IN PROCESS IT MEANS: the island's document is
+   not looked at by the batch of that plan; it is written when something else marks the island, and a universe
+   restored in between lets go of the hold again at its first plan (the same decision from the same records).
+   Not changed: a mark there moves when a batch is made.
+2. **THE HOST'S ANSWER IS ITS PORT'S COPY**: `UniverseHost.enter` returns the row `addPassive` answered, which over
+   a mirror is the mirror's; `hostRig.ship` / `parked` handed it to the suites as "the row". They hand out the
+   directory's own now (`u.row(id)`). FOR THE SERVER: whatever takes a record from a host over a mirror holds a
+   copy that is brought up to date at exchanges, not the directory's record.
+3. **A `materialise` HOOK THAT WRITES THE ROW IT IS HANDED** (`pad-launch.test.ts`, as server/shard/core.ts does):
+   0.000000000000000.A, (b).
+4. **THREE PLACES WHERE A SUITE WROTE A DIRECTORY'S RECORD BY HAND WITH NO MARK** (in process the host shares the
+   record and sees it; nothing but a rule changes a record in a real universe, and a rule marks): `host.test.ts`
+   (`heldFor.add('pilots')` on `islands.get`: now `islandRec`), `messages.test.ts` (a craft's `station` flag:
+   now with `touchRow`), and `review1-fence.test.ts`, which asserted that the port IS the directory (now only
+   where the rig's kind says so).
+5. **THE VERIFYING MIRROR AND THE SUITES THAT MEASURE AT SCALE**: `measure.test.ts` and `host-measure.test.ts`
+   (10,000 passive rows, 1,000 islands) take the plain mirror where the rig asks for the verifying one
+   (`portRig.measuringPortKind`): a walk of every record after every exchange is hours there.
+**THE LANES OVER THE MIRROR AND WITH THE CADENCE'S SWITCH OFF AND ON: NOT FLOWN WHEN THIS LINE WAS COMMITTED**
+(0.000000000000000.G says which run proves what; a line there states each lane when it has ended).
+
+### 0.000000000000000.E FOR CONTACT-DOCKING (0.00000000000000.D stands as F11 wrote it; what this round changes of it)
+
+- THE FIRST-TOUCH COMMIT AND `flushNow` ARE STILL NOT WIRED (group B (i) of F12's brief: not reached). The wiring
+  as it would be made, with what this round learned: in `UniverseHost.absorb`, for a member that is a copy of
+  the island's record (`rec.copies.has(id)`, `admittedFromHead !== null`) and that (1) a `collision` event of the
+  report names (`vesselId` or `otherVesselId`), or (2) an operation of the report names whose kind is one a
+  touch makes (`split`, `destroy`, `merge`, `capture`, `release`, `outcome`; NOT `add`, `remove`, `pose`,
+  `rebase`: those are formation's and the range's own), or (3) is free and in contact (`vessel.hold === null &&
+  vessel.contact.anyContact`: a touch that broke nothing makes no event): `u.holder.commit(h.id, epoch, id)` and
+  `drain()` (the directory's `handover` effect makes the host's member the vessel itself, `committed`). `commit`
+  joins `DIRECTORY_PORT_HOLDER_CALLS` (61 members) and the endpoint's calls (`'holder.commit'`, one line in
+  mirror.ts). `AdvanceReport.flushNow`: in `UniverseHost.after`, `this.u.flush()` when the report has it, whatever
+  the cadence. A switch of its own (`U4.firstTouch`), and the island lane flown with it off and on (the count
+  "reservation committed" moves).
+- THE LOOK IS AT THE CONTROL TICK UNDER THE EXECUTOR TOO (it always was under `LocalSession`): a copy is admitted,
+  a member parts, a reservation is asked at control ticks, rails landings and merge ticks. A docking that needs
+  formation to have looked BETWEEN two control ticks would be the first thing that does.
+- THE HOST SAYS WHAT IT CHANGES OF A ROW THROUGH ITS PORT (`rowSettled`, `islandBody`, ...): a successor that makes
+  the host write a record (the row of a merged vessel, a docked assembly's crafts) adds a call to the port, a
+  line to `DirectoryEndpoint`'s calls and one to `MirrorPort`; `port.test.ts` and the compiler refuse anything
+  else, and `HOST_RIG_PORT=mirror-verify` over the suite says whether the directory's own rule marks the record.
+
+### 0.000000000000000.F NOT DONE BY F12, in the order a successor takes it
+
+1. **GROUP B (i): THE FIRST-TOUCH COMMIT AND `flushNow`** (0.000000000000000.E has the wiring). Nothing built.
+2. **GROUP B (ii): TWO ROWS THAT SHARE A BODY ARE MEASURED ABOUT THAT BODY.** Nothing built. The sites, read:
+   `UniverseCore.separation` (its ten callers in claims.ts, clockPlan.ts, timeRules.ts), the three subtractions
+   of `stateAt` in claims.ts (`clearPlace`: `sl`, `se`, the others) and the one in screening.ts
+   (`screenAgainstClock`), and the host's three (`load`, `admitCopy`, `passiveStateAt`: each subtracts the
+   body's root state again). `stateOffChain` (core.ts, this round) is where a row's state about its own body
+   can be had without the root. The two tolerances of `rules-u1-u5.test.ts` go back to 0.5 um and 1 um with it.
+3. **GROUP B (iii): REQUESTS -21 AND -20.** Not built. -21 can be made without breaking server/: `NearOptions`'
+   `reach`, `nearBand`, `warmTau` optional, read from `rules.limits` when absent; then the two request files.
+4. **GROUP B (iv): A FATE'S SAMPLED WORLDLINE.** Not designed.
+5. **REQUEST universe-directory-24** (server-persistence, open, newer than F12's brief): a store restored from a
+   dump holds rows whose island has no checkpoint; what `restoreUniverse` makes of them is to be stated.
+6. **THE ATTRIBUTION F11 LEFT** (0.00000000000000.G: the five counts of the island gate that moved between F10's
+   run and F11's): the lane at de949355, c6404a10^ and c6404a10. Not flown by F12.
+7. F11's items 4 and 5 (a seat on a waiting pacing clock; a passive row whose head is ahead of a resting
+   island's tick): unchanged.
+8. **THE MIRROR'S FIRST OPTIMISATION**: its scope (0.000000000000000.A, 2). At 10,000 passive rows every change
+   of a shell sends that shell whole; `measure.test.ts` over the plain mirror is green and slow.
+
+### 0.000000000000000.G THE GATE
+
+HOW F12 RAN IT: each step through `tools/dev/heavy.mjs`, on a SNAPSHOT of HEAD with exactly the files of the
+commit about to be made laid over it (`out/scratch/universe-f12/gate.mjs <label> --overlay a,b,c --tree HEAD
+<steps>`, F9's script; logs `out/scratch/universe-f12/<label>-*.log`), the client's, server's and net's unit
+suites through at-head after a commit.
+- **STAGE 2 (cbf81eba)**, a snapshot of f0c164a6 with its files: the unit command 1,069 passed, 2 skipped, 3 red
+  (`viewReference`, the session's, red at that HEAD); client, server and net 339 passed, 2 red (`headSnapshot` in
+  a snapshot; `crash.test.ts` seed 6); THE MISSION 38 of 39 at `d534fd6218d2189d` with 596,915 steps; the
+  session's gate 822 passed, the same 3 red. Through at-head on 22bac43a (which holds cbf81eba): client, server
+  and net 362 passed, 4 red, none this package's (crash seed 6; `outcomeOrder`'s docking case of 505f6c08; the
+  export's `headSnapshot` and stand-alone proxy).
+- **STAGE 3 (8361a541)**, a snapshot of e3c1b908 with its files: the unit command 1,076 passed, 3 skipped, 3 red
+  (`viewReference`); client, server and net 364 passed, 2 red (crash seed 6, `headSnapshot`). Its mission and
+  session runs are stage 4's (the next line: a snapshot that holds stage 3's files and stage 4's).
+- **STAGE 4 (de402401)**, a snapshot of d1a08ba1 with stage 3's files and THE FIRST FORM of the cadence: the unit
+  command 1,083 passed, 3 skipped, 0 red; THE MISSION 38 of 39 at `d534fd6218d2189d` with 596,915 steps; the
+  session's gate 825 passed, 0 red; client, server and net 368 passed and 3 red: crash seed 6, `headSnapshot`,
+  AND `shardCore.test.ts` "NO SAMPLE IS SILENT", WHICH WAS THE FIRST FORM'S (green on d1a08ba1 without these
+  files, through at-head: 10 of 10). MENDED BEFORE THE COMMIT (`lookDue` as it is committed) and flown again in
+  the next line. (The mission and the session's gate were not flown again on the mended form: `LocalSession`
+  steps its island itself and never reaches `lookDue`.)
+- **STAGE 4 AS COMMITTED AND REQUEST -23 (0a3bc5f7)**, a snapshot of 96994895 with the files of 8361a541,
+  de402401 and 0a3bc5f7: the unit command 100 files, 1,084 passed, 3 skipped, 0 RED (everything of
+  tests/universe, the mutation runner with it: every twin red); client, server and net 370 passed, 1 expected
+  fail, 2 skipped, 1 red: `headSnapshot` in a snapshot. `crash.test.ts` seed 6 IS GREEN.
+- **THE WHOLE OF tests/universe OVER THE MIRROR AND OVER THE VERIFYING MIRROR**: 0.000000000000000.D (flown on
+  the working tree with the first form of the cadence and request -23; flown again on 0a3bc5f7 with the lanes).
+- **THE LANES, AND WHAT EACH PROVES** (each on a snapshot of 0a3bc5f7; "the old counts" are F11's last gate on
+  3a948d02, 0.00000000000000.G: 120,000 operations, 565,061 s, vessels 28,937, U5 pairs 390, admissions asked
+  10,143,357, reservations granted 17,930, denied 5,271, released 10,107, committed 4,073; the restore lane on
+  real islands 1,000 sequences, 5,996 kills and restores, 39,975 operations compared, 0 differ):
+  (1) THE ISLAND GATE OVER THE MIRROR WITH `host.lookCadence` OFF (`HOST_RIG_PORT=mirror
+  FUZZ_RULE_OFF=host.lookCadence`): must give the old counts to the digit. It proves at once that the mirror
+  carries everything (3,000 sequences through messages alone) and that stages 2 to 4 moved nothing but the
+  cadence. (2) THE ISLAND GATE IN PROCESS WITH THE CADENCE ON: the new counts, each named with what moved.
+  (3) THE RESTORE LANE ON REAL ISLANDS over the mirror with the switch off (the old counts), and in process
+  with it on. (4) THE FIRST LANE (records alone) and its restore lanes. THEIR ENDS ARE STATED BELOW THIS LINE;
+  IF NONE IS, THEY HAD NOT ENDED WHEN F12 STOPPED: `out/scratch/universe-f12/<label>-summary.log` and
+  `<label>-fuzzIslands.report`, `<label>-restoreIslands.report` (labels `dprime`: the mirror with the switch
+  off; `lanes`: in process).
 
 
 
@@ -1170,9 +1324,14 @@ STAGE 4, AS BUILT.
   an island (`upkeep`: the report, the reservations, formation, the range) whenever formation had "not looked
   at this tick", which a stepped island answers no after every step that does not land on a control tick. A
   session that steps its island itself (`LocalSession`) never did. NOW `UniverseHost.lookDue`: the executor
-  looks where formation has not looked since the last control tick the island stood at or passed (a new
-  island, one that arrived, one that was held). Switch `host.lookCadence`, `tests/universe/look-cadence.test.ts`
-  (2, twins red). IT CHANGES WHEN A HOST UNDER THE EXECUTOR ADMITS, PARTS AND REPORTS (to the control tick): the
+  looks at AN ISLAND THAT IS BEING INTEGRATED where formation has not looked since the last control tick the
+  island stood at or passed (a new island, one that arrived, one that was held); AN ISLAND THAT IS NOT BEING
+  INTEGRATED IS LOOKED AT WHERE IT STANDS, AS EVER, before it rests or goes on rails. (The first form had the
+  cadence for both, and the server's suite found what that does: `tests/unit/server/shardCore.test.ts`, "NO
+  SAMPLE IS SILENT": a craft rolled back on its pad left its launch clamp alone in an island that then RESTED,
+  never looked at, until an input queued for the pilot fell due thirty ticks later; the island was closed there
+  and the input told dropped after it had been acknowledged.) Switch `host.lookCadence`,
+  `tests/universe/look-cadence.test.ts` (3; the two of the cadence with twins red). IT CHANGES WHEN A HOST UNDER THE EXECUTOR ADMITS, PARTS AND REPORTS (to the control tick): the
   lanes' counts that move with it are named in section 0.000000000000000.
 
 **F9's DESIGN OF STAGES 2 TO 4, AS IT WAS WRITTEN BEFORE THEY WERE BUILT** (kept for its reasons; nothing below is
