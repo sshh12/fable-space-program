@@ -6,8 +6,9 @@
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/ocean/states.spec.ts --project=functional
  *   OCEAN_STATES_LOADS=20                               fresh loads per checkpoint (default 20)
  *   OCEAN_STATES_CHECKPOINTS=pad-noon,shoreline         the checkpoints (default: the four of the request); also
- *                                                       `near-sea-stepped`, the stepped view of exact.spec.ts (no
- *                                                       checkpoint of the manifest: OWN_VIEWS below)
+ *                                                       `near-sea-stepped` and `splashdown-stepped`, the stepped
+ *                                                       views of exact.spec.ts (no checkpoints of the manifest:
+ *                                                       OWN_VIEWS below)
  *   OCEAN_STATES_QUERY="&without=atmosphere"            appended to every page (whose state is it?)
  *   OCEAN_STATES_DIAG=1                                 on the first load of every distinct picture: the same view
  *                                                       with one term of the near pass off at a time, and the rows of
@@ -47,6 +48,19 @@ const OWN_VIEWS: Record<string, { page: string; setup: Parameters<typeof runBase
       { call: '__lab.setLoop', args: [false] },
       { call: '__lab.setPaused', args: [false] },
       { call: '__lab.renderFrame', args: [1 / 60], repeat: 180 },
+      { call: '__lab.setPaused', args: [true] },
+      { call: '__lab.setLoop', args: [true] },
+      { waitIdle: true },
+    ],
+    frames: 64,
+  },
+  // exact.spec's other stepped view: the capsule under its chutes from 20 m, 240 steps to the water, frozen.
+  'splashdown-stepped': {
+    page: '/labs/integration/?scene=chutes&start=20&hud=0&governor=off&deterministic=1&paused=1&without=atmosphere',
+    setup: [
+      { call: '__lab.setLoop', args: [false] },
+      { call: '__lab.setPaused', args: [false] },
+      { call: '__lab.renderFrame', args: [1 / 60], repeat: 240 },
       { call: '__lab.setPaused', args: [true] },
       { call: '__lab.setLoop', args: [true] },
       { waitIdle: true },

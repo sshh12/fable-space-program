@@ -1989,10 +1989,11 @@ sheen; still a flat under-side (`ocean-14`) and no whitecap detail. Dawn 6.5 / 7
 **State (these lines are kept true at every commit of this section).** THE CAUSE IS SHOWN AND IS NOT THE OCEAN'S;
 NOTHING IS CURED IN THE PAGE. Nothing of `src/render/ocean` has been changed by this section. What moves the first
 capture is the sky's environment probe (19.1); the request for its owner is being written with the contrast run
-of 19.2 (queued: the same trace on pages of 7cc83ccc and of 3ae41f96). `exact.spec.ts` is still RED on HEAD as
-committed; a change of the spec that waits for the probe before a first capture is in the working tree, not yet
-flown, not committed. NOT RUN YET BY THIS SECTION: exact.spec three times, `splashdown-stepped` on twenty loads,
-`ahead.perf.spec.ts`, the perf ceilings, the image gate.
+of 19.2 (queued: the same trace on pages of 7cc83ccc and of 3ae41f96). `exact.spec.ts` NOW WAITS FOR THE PROBE
+before the first capture of a load (19.3: a change of the spec's precondition, not of the page; committed, NOT YET
+FLOWN - its first run is the last step of batch 2). NOT RUN YET BY THIS SECTION: exact.spec three times,
+`splashdown-stepped` on twenty loads, `ahead.perf.spec.ts`, the perf ceilings, the image gate (batches 3 and 4,
+queued behind batch 2).
 
 ### 19.1 The cause, measured (2026-12-03 19:08Z, pages of 092726bd: the ocean as at 946bd6c7)
 
@@ -2082,3 +2083,21 @@ adds the packages one after the other while its loop runs (`addFeature`, then fr
 for seconds (the synchronous pipelines); from 3ae41f96 on the page renders on while they are created (19.1, load
 1: frames 41 to 213 in the far form). No chunk the ocean's pipelines include is registered by a later package, so
 the form changes once, some 60 frames and more before the page is ready.
+
+### 19.3 What exact.spec.ts does about it (a change of the spec, stated as such)
+
+The cause is the sky's (`src/render/sky`, which this section does not edit: its `feature.ts` holds a change that
+waits for the user). The ocean's spec compared a page's FIRST capture with its second, which holds only while the
+first capture happens to begin after the probe's ramp. It now makes that a stated precondition instead of an
+accident: `probeAtRest` (exact.spec.ts) stops the page's loop and renders the page's own frames up to each
+completion of a probe cycle (`probe()` and `readProbeSh()` of the sky's handle; right after a completion the
+published irradiance is the probe completed one cycle earlier, with no ramp in it), until three consecutive
+completed probes are the same to the bit; then the three captures are taken and compared as before. It runs
+before the first capture of every load and before the capture after the other history. A page without the sky,
+or whose probe is held (the camera more than 50 km from the vessel), is taken as it is; a probe
+that does not come to rest in 40 cycles fails the test. `OCEAN_EXACT_NO_PROBE_WAIT=1` is the spec as it was.
+WHAT THIS KEEPS: every history of the sea's own (foam, the FFT's previous frame, impacts, wet lines, wake, chart,
+baked field, the form) is whatever the page made of it when the first capture begins, so a history the ocean's
+`resetTemporal` did not drop still fails capture 1 against capture 2. WHAT IT GIVES UP: the spec no longer shows
+the page's first capture as the harness would take it; the image gate's discarded lead-in shows that
+(`the discarded lead-in capture differed in N pixels`).
