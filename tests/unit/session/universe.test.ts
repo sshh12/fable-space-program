@@ -160,50 +160,102 @@ describe('universe.spawn in Practice', () => {
     ok(await sim.universe.spawn(request(heavy.id, 'ka-lae', offered.id)));
   });
 
-  it("a pad one of the session's craft stands on is not given twice: the next pad of the site that takes the vehicle; with every such pad taken, a refusal that names the other site", async () => {
+  it("A SPAWN IS SEATED ON THE PAD THAT WAS ASKED, NEVER ON ANOTHER: while a craft the pilot has flown stands on it the request waits in the visible queue with its reason and honest seconds; withdrawn, nothing changed; it is seated there when the craft has lifted off, and when its stay has ended (it is rolled back)", async () => {
     const sim = await session('lunar-direct');
     // The scenario's craft stands on its pad of Ka Lae, flown from the start.
     const own = sim.active!.id;
     sim.universe.subscribe({ padSites: ['ka-lae'] });
     const start = sim.stores.pads.get().find((p) => p.vesselId === own)!;
     expect(start).toMatchObject({ class: 'heavy', state: 'occupied', accountId: PILOT });
-    // A light vehicle, asked for on the same light pad twice: the second stands on the next light pad.
+    const maxStay = defs.rules!['local']!.pads.maxStay;
+    type Answer = Awaited<ReturnType<typeof sim.universe.spawn>>;
+    const padOf = (vesselId: string): string | undefined => sim.stores.pads.get().find((p) => p.vesselId === vesselId)?.padId;
     const lightest = Object.keys(defs.vehicles)
       .map((id) => ({ id, mass: analyzeVehicle(defs, defs.vehicles[id]!, { rules: defs.rules!['local']! }).massWet }))
       .sort((x, y) => x.mass - y.mass)[0]!.id;
     const lightPads = padsFor('ka-lae', lightest).filter((id) => defs.sites['ka-lae']!.pads.find((p) => p.id === id)!.class === 'light');
     expect(lightPads.length).toBeGreaterThan(2);
     const one = ok(await sim.universe.spawn(request(lightest, 'ka-lae', lightPads[0]!, 'One')));
-    expect(sim.stores.pads.get().find((p) => p.vesselId === one.vesselId)!.padId).toBe(lightPads[0]);
+    expect(padOf(one.vesselId)).toBe(lightPads[0]);
     // The scenario's craft is the account's still, where it stood, no longer attended.
     expect(sim.directory.vessels.get(own)).toMatchObject({ status: 'passive', landed: true });
-    expect(byId(sim.peek(), own)).toBeDefined();
-    // It is flown to (a live input), so it stays on its pad when the next is launched.
-    const fly = (): void => {
-      sim.setControls(controls({ throttle: 0.001 }));
-      sim.setControls(controls());
-    };
-    fly();
-    const two = ok(await sim.universe.spawn(request(lightest, 'ka-lae', lightPads[0]!, 'Two')));
-    expect(sim.stores.pads.get().find((p) => p.vesselId === two.vesselId)!.padId).toBe(lightPads[1]);
+    // One is flown to (a live input): it keeps its pad.
+    sim.setControls(controls({ throttle: 0.001 }));
+    sim.setControls(controls());
+    // THE SAME PAD IS ASKED AGAIN: the request waits, first in its queue, for as long as One's stay has left.
+    let answer: Answer | null = null;
+    const waiting = sim.universe.spawn(request(lightest, 'ka-lae', lightPads[0]!, 'Two')).then((r) => (answer = r));
+    const entry = sim.stores.launchQueue.get()!;
+    expect(entry).toMatchObject({ request: { vehicleId: lightest, site: 'ka-lae', pad: lightPads[0], name: 'Two' }, padClass: 'light', position: 1, etaSeconds: maxStay, reason: { kind: 'padOccupied', seconds: maxStay } });
+    // The clock runs, and the seconds are honest: ten seconds later ten fewer are left. Nothing was moved to another pad.
+    // (The estimate is stated again at the control ticks: up to three ticks old, in whole seconds rounded up.)
+    for (let k = 0; k < 10 * TPS; k++) sim.step();
+    const later = sim.stores.launchQueue.get()!;
+    expect(maxStay - later.etaSeconds).toBeGreaterThanOrEqual(9);
+    expect(maxStay - later.etaSeconds).toBeLessThanOrEqual(10);
+    expect(later.reason).toEqual({ kind: 'padOccupied', seconds: later.etaSeconds });
+    expect(answer).toBeNull();
+    expect(sim.peek().activeVesselId).toBe(one.vesselId);
+    expect(sim.stores.pads.get().filter((p) => p.class === 'light' && p.state !== 'free').map((p) => p.padId)).toEqual([lightPads[0]]);
+    expect(no(await sim.universe.spawn(request(lightest, 'ka-lae', lightPads[1]!, 'Too soon'))).reason).toBe('A launch request of this session is being answered');
+    // Withdrawn: the request ends as withdrawn, the store is null, nothing changed.
+    expect(await sim.universe.cancelSpawn()).toEqual({ ok: true });
+    await waiting;
+    expect(answer).toEqual({ ok: false, reason: 'The launch request was withdrawn by the player', alternative: null });
+    expect(sim.stores.launchQueue.get()).toBeNull();
+    expect(sim.peek().activeVesselId).toBe(one.vesselId);
+    expect(padOf(one.vesselId)).toBe(lightPads[0]);
+    // ASKED AGAIN, AND THE CRAFT ON THE PAD LIFTS OFF: the pad is free, and the new craft stands on the pad that was asked.
+    answer = null;
+    const second = sim.universe.spawn(request(lightest, 'ka-lae', lightPads[0]!, 'Two')).then((r) => (answer = r));
+    expect(sim.stores.launchQueue.get()).not.toBeNull();
+    sim.setControls(controls({ throttle: 1 }));
+    expect(sim.commands.stage().ok).toBe(true);
+    for (let k = 0; k < 60 * TPS && sim.stores.launchQueue.get() !== null; k++) sim.step();
+    expect(sim.stores.launchQueue.get()).toBeNull();
+    await second;
+    const two = ok(answer!);
+    expect(padOf(two.vesselId)).toBe(lightPads[0]);
+    expect(sim.peek().activeVesselId).toBe(two.vesselId);
+    expect(active(sim.peek()).situation).toBe('prelaunch');
     expect(byId(sim.peek(), one.vesselId)).toBeDefined();
-    expect(v3.dist(byId(sim.peek(), one.vesselId)!.r, active(sim.peek()).r)).toBeGreaterThan(100);
-    // The heaviest vehicle: once every pad of the site that takes it holds a flown craft, the refusal names the other site.
+    // THE STAY ENDS: the scenario's craft has stood flown on its heavy pad since the start. A launch asked for that
+    // pad waits out what is left of its stay; then that craft is rolled back and the new one stands where it stood.
+    answer = null;
+    const third = sim.universe.spawn(request(sim.scenario.vehicle, 'ka-lae', start.padId, 'Three')).then((r) => (answer = r));
+    const left = sim.stores.launchQueue.get()!.etaSeconds;
+    expect(left).toBeGreaterThan(maxStay - 90);
+    expect(left).toBeLessThan(maxStay);
+    sim.snapshot();
+    for (let k = 0; k < (left + 2) * TPS && sim.stores.launchQueue.get() !== null; k++) sim.step();
+    expect(sim.stores.launchQueue.get()).toBeNull();
+    await third;
+    const three = ok(answer!);
+    expect(padOf(three.vesselId)).toBe(start.padId);
+    expect(sim.directory.vessels.has(own)).toBe(false);
+    const told = sim.snapshot().events;
+    // (Two craft went back to the hangar when it was seated: the one whose stay had ended, and Two, which was never flown.)
+    expect(told.flatMap((e) => (e.type === 'padReleased' ? [[e.vesselId, e.padId, e.reason]] : []))).toEqual([
+      [own, start.padId, 'rolledBack'],
+      [two.vesselId, lightPads[0], 'rolledBack'],
+    ]);
+    expect(told.some((e) => e.type === 'vesselRemoved' && e.vesselId === own)).toBe(true);
+    expect(inconsistencies(sim)).toEqual([]);
+  });
+
+  it('a craft that was never flown holds no pad against a launch: asked for the pad it stands on, the new craft stands there at once and the old one went back to the hangar; with two flown craft on two pads a third pad is still free to ask', async () => {
+    const sim = await session('lunar-direct');
+    sim.universe.subscribe({ padSites: ['ka-lae'] });
     const heaviest = sim.scenario.vehicle;
-    const heavyPads = padsFor('ka-lae', heaviest).filter((id) => id !== start.padId);
+    const heavyPads = padsFor('ka-lae', heaviest).filter((id) => id !== sim.stores.pads.get().find((p) => p.vesselId === sim.active!.id)!.padId);
     expect(heavyPads.length).toBeGreaterThan(0);
-    for (const pad of heavyPads) {
-      fly();
-      ok(await sim.universe.spawn(request(heaviest, 'ka-lae', pad, `Heavy on ${pad}`)));
-    }
-    fly();
-    const before = sim.peek().activeVesselId;
-    const full = no(await sim.universe.spawn(request(heaviest, 'ka-lae', heavyPads[0]!, 'One too many')));
-    expect(full.reason).toMatch(/^Every pad of .* that takes .* has one of your craft standing on it$/);
-    expect(full.alternative).toMatchObject({ site: 'madrakah', slot: { kind: 'live' } });
-    expect(sim.peek().activeVesselId).toBe(before);
-    ok(await sim.universe.spawn(request(heaviest, 'madrakah', (full.alternative as { pad: string }).pad, 'At the other site')));
-    expect(sim.peek().vessels).toHaveLength(4 + heavyPads.length);
+    const padOf = (vesselId: string): string | undefined => sim.stores.pads.get().find((p) => p.vesselId === vesselId)?.padId;
+    const first = ok(await sim.universe.spawn(request(heaviest, 'ka-lae', heavyPads[0]!, 'Never flown')));
+    const again = ok(await sim.universe.spawn(request(heaviest, 'ka-lae', heavyPads[0]!, 'In its place')));
+    expect(sim.stores.launchQueue.get()).toBeNull();
+    expect(padOf(again.vesselId)).toBe(heavyPads[0]);
+    expect(sim.directory.vessels.has(first.vesselId)).toBe(false);
+    expect(v3.dist(byId(sim.peek(), again.vesselId)!.r, active(sim.peek()).r)).toBe(0);
     expect(inconsistencies(sim)).toEqual([]);
   });
 });
@@ -439,7 +491,12 @@ describe('the stores of a LocalSession', () => {
     expect(st.census.get().size).toBe(0);
     sim.universe.subscribe({ censusBodies: ['earth', 'moon'] });
     expect(st.census.get().size).toBe(3);
-    // My Ships: the three craft of the account, the one flown here said so, an orbit for the two that circle.
+    // My Ships: the craft on its pad was NEVER FLOWN and is no ship yet (`ShipRecord`: a seat on a pad, which the pads
+    // store states as 'reserved'); the two that circle are, each with its orbit.
+    expect(st.ships.get().map((x) => x.vesselId).sort()).toEqual([own, 'second'].sort());
+    // The first live input is the session's flying to it: it is a ship from then on, flown here.
+    sim.setControls(controls({ throttle: 0.001 }));
+    sim.setControls(controls());
     const ships = st.ships.get();
     expect(nonFinite(ships)).toEqual([]);
     expect(ships.map((x) => x.vesselId).sort()).toEqual([own, pad.vesselId, 'second'].sort());

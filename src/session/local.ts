@@ -133,7 +133,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   /** The named surface places of the session's own scenario: what a snapshot states while the active craft has no objectives. */
   private readonly siteTargets: SurfaceTarget[];
   readonly debris: DebrisLog;
-  /** Spawn, attach, detach, subscriptions, rename, abandon (`UniverseCommands`): Practice has its own pads and never queues. */
+  /** Spawn, attach, detach, subscriptions, rename, abandon (`UniverseCommands`): Practice has its own pads; a launch waits only for a pad one of its own flown craft stands on. */
   readonly universe: UniverseCommands;
   /** Census, pads, ships, rules, link and the rest of `ClientStores`, from the in-process directory. */
   readonly stores: ClientStores;
@@ -143,8 +143,21 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private subscriptions: Subscriptions = {};
   private readonly feedLines: FeedEvent[] = [];
   private feedCount = 0;
-  /** The pad each craft of the session was put on (the scenario's, and every spawned one), and whether the session has flown to it. */
-  private readonly onPad = new Map<string, { site: string; pad: string; flown: boolean }>();
+  /**
+   * The pad each craft of the session was put on (the scenario's, and every spawned one), whether the session has
+   * flown to it, and the tick it first did (`flownTick`: where its stay on the pad counts from, `pads.maxStay`).
+   */
+  private readonly onPad = new Map<string, { site: string; pad: string; flown: boolean; flownTick: number | null }>();
+  /**
+   * THE LAUNCH REQUEST THAT WAITS FOR ITS PAD (`ClientStores.launchQueue`; lead decision of 2026-12-03: a spawn is
+   * seated on the pad that was asked, and a taken pad is answered honestly, never by a move to another pad). A
+   * craft the pilot has flown stands on the pad: the request waits, first and alone in its queue, with the
+   * seconds until that craft's stay ends (`UniverseRules.pads.maxStay`, counted from the session's first flight
+   * to it) as its estimate and as the reason's seconds ('padOccupied'). It goes on when the pad is free: the craft
+   * lifted off, was lost or abandoned, or its stay ended, and then it is rolled back when the launch is seated.
+   * `go` lets the request look again; `withdraw` ends it.
+   */
+  private queue: { siteId: string; padId: string; entry: LaunchQueueEntry; go: () => void } | null = null;
   /** Wall time the pilot last took the seat of a vessel, by vessel id. */
   private readonly lastFlown = new Map<string, number>();
   /**
@@ -599,7 +612,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.active = vessel;
     // (The scenario's craft is flown from the start: on a pad start it stands on the scenario's pad.)
     if (kind === 'pad') {
-      this.onPad.set(vessel.id, { site: sc.site, pad: this.startPad, flown: true });
+      this.onPad.set(vessel.id, { site: sc.site, pad: this.startPad, flown: true, flownTick: tick });
       this.padded++;
     }
     this.lastFlown.set(vessel.id, this.time.wallMs());
@@ -1120,6 +1133,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.follow();
     if (this.padded > 0) this.noteLiftoffs();
     if (this.mission !== null && !this.mission.failed && !this.roster.some((v) => this.controllable(v))) this.mission.fail('Every command part was lost');
+    // A launch that waits for its pad looks again: the pad may be free, and its estimate is of now.
+    if (this.queue !== null) this.lookAtQueue();
     // The stores: what flies has moved (stated again once a second of the clock and after a rails advance), and whoever listens is told.
     if (this.lastAdvanceOnRails || this.tick % TICKS_PER_SECOND === 0) this.storesChanged();
     this.flushStores();
@@ -1418,6 +1433,69 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     s.presence.flush();
     s.assembly.flush();
     s.feed.flush();
+    s.launchQueue.flush();
+  }
+
+  // ------------------------------------------------------------------------- the launch that waits for its pad
+
+  /** The craft the pilot has FLOWN that stands on the pad now; null when the pad is free, or holds only a craft that was never flown (which goes back to the hangar when the next launch is seated). */
+  private keptOn(siteId: string, padId: string): Vessel | null {
+    const on = this.standing().get(`${siteId}/${padId}`);
+    return on && on.flown ? on.vessel : null;
+  }
+
+  /** Seconds of the clock until the stay of a flown craft on its pad ends (`pads.maxStay` from the session's first flight to it); 0 once it has. */
+  private stayLeft(v: Vessel): number {
+    const from = this.onPad.get(v.id)?.flownTick ?? this.tick;
+    return Math.max(0, Math.ceil((from + Math.round(this.rules.pads.maxStay * TICKS_PER_SECOND) - this.tick) / TICKS_PER_SECOND));
+  }
+
+  /** What the queue's store states of a request that waits for `siteId/padId`, on which `on` stands. */
+  private queueEntry(request: SpawnRequest, padClass: LaunchQueueEntry['padClass'], on: Vessel): LaunchQueueEntry {
+    const seconds = this.stayLeft(on);
+    return { request: { ...request, slot: { ...request.slot } }, padClass, position: 1, etaSeconds: seconds, reason: { kind: 'padOccupied', seconds } };
+  }
+
+  /**
+   * The launch request waits for its pad: resolves when the pad is free (no flown craft stands on it, or the one
+   * that does has ended its stay) or when the request was withdrawn (the caller looks at its number). The clock
+   * runs meanwhile; the session looks at every control tick (`lookAtQueue`).
+   */
+  private async awaitPad(request: SpawnRequest, siteId: string, padId: string, padClass: LaunchQueueEntry['padClass'], mine: number): Promise<void> {
+    for (;;) {
+      const on = this.keptOn(siteId, padId);
+      if (mine !== this.spawnSeq || this.disposed || on === null || this.stayLeft(on) === 0) return;
+      await new Promise<void>((go) => {
+        this.queue = { siteId, padId, entry: this.queueEntry(request, padClass, on), go };
+        this.held_.launchQueue.invalidate();
+        this.flushStores();
+      });
+    }
+  }
+
+  /** Control-tick cadence while a launch waits for its pad: it goes on when the pad is free, and its estimate is stated again when it changed. */
+  private lookAtQueue(): void {
+    const q = this.queue;
+    if (q === null) return;
+    const on = this.keptOn(q.siteId, q.padId);
+    if (on === null || this.stayLeft(on) === 0) {
+      this.endQueue();
+      return;
+    }
+    const seconds = this.stayLeft(on);
+    if (seconds !== q.entry.etaSeconds) {
+      q.entry = { ...q.entry, etaSeconds: seconds, reason: { kind: 'padOccupied', seconds } };
+      this.held_.launchQueue.invalidate();
+    }
+  }
+
+  /** The request that waited for its pad waits no more (the pad is free, or the request was withdrawn): the store is null and the request looks again. */
+  private endQueue(): void {
+    const q = this.queue;
+    if (q === null) return;
+    this.queue = null;
+    this.held_.launchQueue.invalidate();
+    q.go();
   }
 
   private say(kind: FeedEvent['kind'], text: string, vesselIds: string[]): void {
@@ -1468,6 +1546,9 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         const seatedIn = u.pilots.get(PILOT_ACCOUNT)?.vesselId ?? null;
         for (const rec of u.vessels.values()) {
           if (rec.status === 'tombstone' || (rec.kind !== 'ship' && rec.kind !== 'assembly')) continue;
+          // A CRAFT THAT WAS NEVER FLOWN IS NOT A SHIP (`ShipRecord`): it is a seat on a pad, which the pads store
+          // states ('reserved'), and it is rolled back when the next launch is seated.
+          if (this.onPad.get(rec.id)?.flown === false) continue;
           const v = this.roster.find((x) => x.id === rec.id);
           const e = v ? this.view.entry(v) : null;
           if (!v || !e) continue;
@@ -1514,8 +1595,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       feed: new SessionStore<readonly FeedEvent[]>(() => this.feedLines.slice()),
       prompts: fixed<readonly Prompt[]>([]),
       link: fixed(LOCAL_LINK),
-      // Practice never queues: no launch request of this session ever waits.
-      launchQueue: fixed<LaunchQueueEntry | null>(null),
+      // The session's launch request that waits for its pad (a craft the pilot has flown stands on it), or null.
+      launchQueue: new SessionStore<LaunchQueueEntry | null>(() => this.queue?.entry ?? null),
     };
   }
 
@@ -1537,7 +1618,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     const at = this.active !== null ? this.onPad.get(this.active.id) : undefined;
     if (!at || at.flown) return;
     at.flown = true;
+    at.flownTick = this.tick;
     this.held_.pads.invalidate();
+    // (It is a ship of the player's from now on: `ShipRecord`.)
+    this.held_.ships.invalidate();
   }
 
   /**
@@ -1579,10 +1663,11 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
           };
           this.spawn(request, answer).then(answer, (e: unknown) => answer(no(e instanceof Error ? e.message : String(e))));
         }),
-      // Practice never queues, so a launch is pending only while the ground under its pad is on its way from the
-      // tiles (a fetch, in a browser): withdrawn then, it resolves as withdrawn and nothing of it is placed (session.ts, `cancelSpawn`).
+      // A launch is pending while it waits for its pad (a flown craft of the session stands on it: the visible queue)
+      // and while the ground under the pad is on its way from the tiles (a fetch, in a browser): withdrawn then, it
+      // resolves as withdrawn and nothing of it is placed (session.ts, `cancelSpawn`).
       cancelSpawn: () => {
-        if (this.launching === null) return Promise.resolve(refused('No launch request is waiting: Practice has its own pads and never queues'));
+        if (this.launching === null) return Promise.resolve(refused('No launch request is waiting: none was asked, or it was answered'));
         this.withdraw(WITHDRAWN);
         this.flushStores();
         return Promise.resolve(OK);
@@ -1653,12 +1738,17 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   /**
    * `UniverseCommands.spawn` in Practice: the vehicle is assembled on a pad of the site and the pilot is seated
    * in it, as soon as the ground under the pad is in memory (at once when it is; a fetch of tiles in a browser:
-   * the request is PENDING meanwhile and `cancelSpawn` withdraws it, `withdraw`). PRACTICE HAS ITS OWN PADS: no timetable, no slot, no hold and no queue; a pad is taken only
-   * while one of the session's own craft stands on it. Refused, with the reason: an unknown site, pad or
-   * vehicle; a slot that is not "now" (Practice has no cohort and no other clock); a vehicle too large for
-   * the pad's class (9.3: the class limits of the rules; the alternative names a pad that takes it); every pad
-   * that takes the vehicle occupied. The requested pad first; when a craft the pilot has flown stands on it, the
-   * next free pad of the site that takes the vehicle.
+   * the request is PENDING meanwhile and `cancelSpawn` withdraws it, `withdraw`). PRACTICE HAS ITS OWN PADS: no timetable, no slot and no hold; a pad is taken only
+   * while one of the session's own FLOWN craft stands on it. Refused, with the reason: an unknown site, pad,
+   * vehicle or mission; a slot that is not "now" (Practice has no cohort and no other clock); a vehicle too
+   * large for the pad's class (9.3: the class limits of the rules; the alternative names a pad that takes it).
+   *
+   * THE PAD THAT WAS ASKED, AND NO OTHER (lead decision of 2026-12-03). Free: the craft stands there. Taken by a
+   * craft the pilot has flown: the request WAITS IN THE VISIBLE LAUNCH QUEUE (`stores.launchQueue`: place 1, the
+   * reason 'padOccupied', the seconds until that craft's stay ends, `pads.maxStay` from the session's first
+   * flight to it), and is seated there when the pad is free: the craft lifted off, was lost or abandoned, or
+   * its stay ended, in which case it is rolled back as the range's rule has it. Until this round the session
+   * put the new craft on the next free pad of the site and said nothing, and refused only with every pad taken.
    *
    * THE COMMIT POINT is where the ground is in and the craft is put down: from there the launch is answered in
    * one piece. Until then the request changes NOTHING of the session (lead decision after review 2, finding 3):
@@ -1706,12 +1796,13 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     try {
       // A pad is taken by a craft the pilot has flown that stands on it. One the session spawned and never flew to
       // does not keep its pad: it goes back to the hangar when this launch is seated (the commit point below).
-      const kept = (padId: string): Vessel | null => {
-        const on = this.standing().get(`${site.id}/${padId}`);
-        return on && on.flown ? on.vessel : null;
-      };
-      const chosen = kept(pad.id) !== null ? fitting.find((p) => kept(p.padId) === null) : fitting.find((p) => p.padId === pad.id);
-      if (!chosen) return no(`Every pad of ${site.name} that takes ${vehicle.name} has one of your craft standing on it`, elsewhere());
+      const kept = (padId: string): Vessel | null => this.keptOn(site.id, padId);
+      // THE CRAFT IS SEATED ON THE PAD THAT WAS ASKED, NEVER ON ANOTHER. While a flown craft stands on it the request
+      // WAITS IN THE VISIBLE QUEUE (`stores.launchQueue`: its reason 'padOccupied' and the seconds until that craft's
+      // stay ends); `cancelSpawn` withdraws it, and the menu offers the other pads beside it.
+      const chosen = fitting.find((p) => p.padId === pad.id)!;
+      await this.awaitPad(request, site.id, pad.id, pad.class, mine);
+      if (mine !== this.spawnSeq || this.disposed) return no(WITHDRAWN);
       const craftId = this.ids.next(vehicle.id);
       const scenario = (startUt: number): ScenarioDef => ({ ...this.scenario, id: `spawn:${craftId}`, name: request.name, vehicle: vehicle.id, site: site.id, start: { kind: 'pad' }, startUt, stagesAlreadyFired: 0, resources: undefined, milestones: [] });
       // The craft on the surface the terrain authority has now: what the terrain under the pad is asked for; then on the final surface.
@@ -1743,10 +1834,12 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       this.launching = null;
       // (The clock ran while the ground came in: a craft that stood unflown on the chosen pad may have been flown since, and then keeps its pad.)
       const flownSince = kept(chosen.padId);
-      if (flownSince !== null) {
+      if (flownSince !== null && this.stayLeft(flownSince) > 0) {
         const free = fitting.find((p) => kept(p.padId) === null);
         return no(`${flownSince.name} was flown while the launch waited for its ground, and stands on ${padTitle(site, chosen.padId)}`, free ? { site: site.id, pad: free.padId, slot: { kind: 'live' } } : elsewhere());
       }
+      // The craft whose stay on the asked pad has ended (the launch waited for it in the queue) goes back to the hangar, as the range's rule has it (9.4).
+      if (flownSince !== null) this.rollBack(flownSince, site.id, chosen.padId);
       // A craft the session spawned and never flew to goes back to the hangar now that another takes the pilot: its pad is free again.
       this.rollBackUnflown();
       // (The clock may have moved while the terrain came in: the craft is put on the pad at the tick the launch is answered at.)
@@ -1779,7 +1872,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       this.left = false;
       this.seatWaits = false;
       this.carried = null;
-      this.onPad.set(vessel.id, { site: site.id, pad: chosen.padId, flown: false });
+      this.onPad.set(vessel.id, { site: site.id, pad: chosen.padId, flown: false, flownTick: null });
       this.padded++;
       this.lastFlown.set(vessel.id, this.time.wallMs());
       this.active = vessel;
@@ -1836,6 +1929,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.spawnSeq++;
     this.spawning = false;
     this.launching = null;
+    // (A request that waited for its pad waits no more: its store is null, and it finds its number gone.)
+    this.endQueue();
     if (this.spawningId !== null) this.policy.drop(`vessel:${this.spawningId}`);
     this.spawningId = null;
     this.policy.drop('pad');
@@ -1847,11 +1942,16 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     for (const [key, on] of this.standing()) {
       if (on.flown) continue;
       const [siteId, padId] = key.split('/') as [string, string];
-      this.directory.remove(on.vessel.id, 'rolledBack', true);
-      this.universeHost.settle();
-      this.onPad.delete(on.vessel.id);
-      this.view.push({ type: 'padReleased', ut: this.ut, vesselId: on.vessel.id, siteId, padId, reason: 'rolledBack' });
+      this.rollBack(on.vessel, siteId, padId);
     }
+  }
+
+  /** A craft that stands on its pad goes back to the hangar (9.4: removed without debris, the pad free, said by `padReleased` 'rolledBack'). */
+  private rollBack(vessel: Vessel, siteId: string, padId: string): void {
+    this.directory.remove(vessel.id, 'rolledBack', true);
+    this.universeHost.settle();
+    this.onPad.delete(vessel.id);
+    this.view.push({ type: 'padReleased', ut: this.ut, vesselId: vessel.id, siteId, padId, reason: 'rolledBack' });
   }
 
   // --------------------------------------------------------------------------------------------- time

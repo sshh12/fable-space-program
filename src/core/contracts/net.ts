@@ -1083,7 +1083,15 @@ export interface ExpiryView {
   protectedBy: string | null;
 }
 
-/** One of the player's ships in My Ships (ARCHITECTURE 23). */
+/**
+ * One of the player's ships in My Ships (ARCHITECTURE 23).
+ *
+ * A CRAFT THAT WAS NEVER FLOWN IS NOT A SHIP (lead decision of 2026-12-03): a craft that was seated on a pad
+ * and that its session has not flown to is a seat on a pad, held for `UniverseRules.pads.reservationHold` and
+ * rolled back when the hold ends or the next launch is seated. It is in no `ships` list; the pad's state says
+ * that it stands there (`PadState.state` 'reserved', with its `vesselId`). It becomes a ship with the
+ * session's first flight to it (the pad is then 'occupied').
+ */
 export interface ShipRecord {
   /** The player's craft and the vessel that holds it now (an assembly id when docked). */
   craftId: string;

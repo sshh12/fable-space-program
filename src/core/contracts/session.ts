@@ -93,8 +93,9 @@ export interface ClientStores {
   link: Store<LinkState>;
   /**
    * The session's launch request that is waiting for a pad, or null (`LaunchQueueEntry`). A new value
-   * whenever the place or the estimate changes; null again when the request has ended. Always null in a
-   * `LocalSession`: Practice never queues.
+   * whenever the place or the estimate changes; null again when the request has ended. In a `LocalSession` it
+   * holds an entry only while a launch waits for a pad one of the session's own flown craft stands on (see
+   * `LaunchQueueEntry`, the last paragraph).
    */
   launchQueue: Store<LaunchQueueEntry | null>;
 }
@@ -160,10 +161,16 @@ export type SeatResult =
  * first): it is a new session and does not inherit the waiting request; the first tab's promise resolves
  * refused, and the new tab's `launchQueue` is null until it asks for a launch itself.
  *
- * A `LocalSession` (Practice, the labs, the headless mission) has its own pads and never queues: its store is
- * always null. It answers a spawn as soon as the ground under the pad is in memory: at once where it is, after
- * a fetch of tiles in a browser. The spawn is pending meanwhile and `cancelSpawn` withdraws it; with no spawn
- * pending `cancelSpawn` reports that nothing waits.
+ * A `LocalSession` (Practice, the labs, the headless mission, the menu's local universe) has its own pads, and
+ * A SPAWN IS SEATED ON THE PAD THAT WAS ASKED, NEVER ON ANOTHER (lead decision of 2026-12-03). A free pad: the
+ * spawn is answered as soon as the ground under it is in memory (at once where it is, after a fetch of tiles
+ * in a browser). A pad one of the session's own FLOWN craft stands on: the request waits here, place 1, with
+ * `reason` 'padOccupied' and, as `etaSeconds` and as the reason's seconds, the time until that craft's stay
+ * ends (`UniverseRules.pads.maxStay`, counted from the session's first flight to it); it is seated when the
+ * pad is free (the craft lifted off, was lost or abandoned, or its stay ended and it was rolled back, said by
+ * `padReleased` 'rolledBack'). A craft that was never flown holds no pad against a launch: it is rolled back
+ * when that launch is seated. The spawn is pending through both waits and `cancelSpawn` withdraws it; with no
+ * spawn pending `cancelSpawn` reports that nothing waits.
  */
 export interface LaunchQueueEntry {
   /** The request that waits, as `spawn` was given it. */
@@ -226,7 +233,7 @@ export interface UniverseCommands {
    * alternative: null }` with a reason that says the player withdrew it, and `ClientStores.launchQueue` is
    * null afterwards. `{ ok: false, reason }` ONLY when the session has no pending spawn: nothing was asked,
    * or the request was seated or refused before the cancel arrived (a seat that won the race stands; the
-   * pad is given up with `detach()`). A `LocalSession` never queues, and its spawn is pending only while the
+   * pad is given up with `detach()`). A `LocalSession`'s spawn is pending while it waits for its pad and while the
    * ground under the pad is on its way from the tiles (a fetch, in a browser): withdrawn then, nothing was
    * placed, no pad is held and the pilot keeps the seat it had. A WITHDRAWN SPAWN CHANGES NOTHING: a craft the
    * session had spawned before and never flew to still stands on its pad, with the pilot in it if she sat
