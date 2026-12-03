@@ -68,13 +68,14 @@ describe('protocol 7', () => {
   /**
    * THE RULE FIELDS THAT ARE STATED AND NOT CARRIED (the lead's decisions of 2026-12-03: no protocol 9 for them).
    * `limits.downstreamStructureBorrow` (the structural loan's cap) and `limits.downstreamOutcomeWait` (the backlog
-   * rule's time) are the SENDER'S; the eighteen numbers of contact of request server-persistence-13 are the
+   * rule's time) are the SENDER'S; the eighteen numbers of contact of request server-persistence-13 and the two of
+   * request server-persistence-15 (the tolerance of a piece of debris in a lasting contact) are the
    * AUTHORITATIVE ISLAND'S (a replica solves no contact). The `rules` message has the layout it had: a document
    * that states other values for them is the same bytes on the wire, and a receiver's document holds the DEFAULT's
    * values of them. They join the wire at the next protocol step.
    */
-  it('THE RULE FIELDS THAT ARE STATED AND NOT CARRIED: the sender\'s two limits and the island\'s eighteen numbers of contact are not in the `rules` message (1,470 bytes for the default document, as before them); a server\'s document that states others arrives with the default\'s values of them and its own of every carried field', () => {
-    const NOT_CARRIED = ['speculativeMargin', 'sweepSlack', 'contactReach', 'impactTolerance', 'penetrationSlop', 'correctionFraction', 'correctionMaxSpeed', 'impactTime', 'hypervelocityReferenceSpeed', 'explosionReachMinDeltaV', 'restRollingTime', 'outcomePositionTolerance', 'outcomeVelocityTolerance', 'outcomeAngleTolerance', 'outcomeFollowTime', 'fragmentMergeMass', 'fragmentMergeDistance', 'contactPairBudget'] as const;
+  it('THE RULE FIELDS THAT ARE STATED AND NOT CARRIED: the sender\'s two limits and the island\'s twenty numbers of contact are not in the `rules` message (1,470 bytes for the default document, as before them); a server\'s document that states others arrives with the default\'s values of them and its own of every carried field', () => {
+    const NOT_CARRIED = ['speculativeMargin', 'sweepSlack', 'contactReach', 'impactTolerance', 'penetrationSlop', 'correctionFraction', 'correctionMaxSpeed', 'impactTime', 'hypervelocityReferenceSpeed', 'explosionReachMinDeltaV', 'restRollingTime', 'outcomePositionTolerance', 'outcomeVelocityTolerance', 'outcomeAngleTolerance', 'outcomeFollowTime', 'fragmentMergeMass', 'fragmentMergeDistance', 'contactPairBudget', 'debrisOutcomePositionTolerance', 'debrisOutcomeVelocityTolerance'] as const;
     const d = DEFAULT_UNIVERSE_RULES;
     const plain = encodeMessage({ type: 'rules', rules: d });
     expect(plain.length).toBe(1470);
@@ -90,7 +91,7 @@ describe('protocol 7', () => {
     expect([got.contact.friction, got.limits.downstreamBytesPerSecond]).toEqual([0.75, 9000]);
     expect([got.limits.downstreamStructureBorrow, got.limits.downstreamOutcomeWait]).toEqual([d.limits.downstreamStructureBorrow, d.limits.downstreamOutcomeWait]);
     for (const k of NOT_CARRIED) expect(got.contact[k], k).toBe(d.contact[k]);
-    // What is not carried is every field of the block that the wire's layout does not name: 14 are carried, 18 are not.
+    // What is not carried is every field of the block that the wire's layout does not name: 14 are carried, 20 are not.
     expect(Object.keys(d.contact)).toHaveLength(14 + NOT_CARRIED.length);
     // AND THE SENDER READS ITS OWN: a session made with the rehearsal's document has its budget's cap and time from it.
     expect(budgetOptionsOf(stated.limits)).toMatchObject({ structureBorrowSeconds: 12, outcomeWaitSeconds: 2 });

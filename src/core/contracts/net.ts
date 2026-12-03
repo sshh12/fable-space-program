@@ -286,7 +286,8 @@ export interface UniverseRules {
     defaultCrashTolerance: number;
     /**
      * THE EIGHTEEN NUMBERS BELOW (request server-persistence-13, by request lead-16: the pair pass, the damage
-     * regimes, the law of a contact's outcomes, fragment merging and the cost backstop) ARE THE AUTHORITATIVE
+     * regimes, the law of a contact's outcomes, fragment merging and the cost backstop) AND THE TWO AFTER THEM
+     * (request server-persistence-15: the tolerance of debris in a lasting contact) ARE THE AUTHORITATIVE
      * ISLAND'S: a replica solves no contact. THEY ARE STATED HERE AND NOT CARRIED BY THE `rules` MESSAGE, AND NO
      * CLIENT READS THEM (protocol 8's layout is unchanged: src/net/codec/common.ts `statedContact`; a receiver's
      * `rules.contact` holds the default document's values, whatever the server's document says). They join the
@@ -327,6 +328,17 @@ export interface UniverseRules {
     fragmentMergeDistance: number;
     /** THE COST BACKSTOP OF CONTACT: the pairs of members the pair pass may solve in one step. When the step that ends at a control tick solved more, pieces of debris that touch are welded, the pair that is slowest at its contact first, until the step's pairs are no more than this (`Island.protect` has the rule). A budget of the step's cost: nothing is refused for it. Default 8. */
     contactPairBudget: number;
+    /**
+     * A PIECE OF DEBRIS in a contact that lasts (`Island.contactTolerance`; request server-persistence-15, the
+     * lead's decision of 2026-12-03): how far it may stand from what a replica predicts of it from its last
+     * outcome before it is told, m (its origin; and its rim, by the two attitudes times its bounding radius).
+     * Default 0.25 m. THE AUTHORITATIVE ISLAND'S, STATED HERE AND NOT CARRIED BY THE `rules` MESSAGE, like the
+     * eighteen of request server-persistence-13 above. A piloted or targeted craft, and every member that is no
+     * debris, is held to the three reconciliation tolerances as before.
+     */
+    debrisOutcomePositionTolerance: number;
+    /** ... and by how much its velocity may differ, m/s (its origin's; and its rim's, by the two body rates). Default 1 m/s. */
+    debrisOutcomeVelocityTolerance: number;
   };
 
   /** Docking, assemblies and the helm (ARCHITECTURE 7.2, 7.5). Port geometry and envelopes are part data. */
@@ -728,6 +740,9 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     fragmentMergeMass: 5000,
     fragmentMergeDistance: 5,
     contactPairBudget: 8,
+    // (Request server-persistence-15: the tolerance of a piece of debris in a lasting contact, stated and not carried.)
+    debrisOutcomePositionTolerance: 0.25,
+    debrisOutcomeVelocityTolerance: 1,
   },
   docking: {
     hardDockOffset: 0.003,
