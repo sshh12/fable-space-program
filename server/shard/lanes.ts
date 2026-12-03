@@ -28,7 +28,7 @@
  */
 import { TICKS_PER_SECOND } from '@/core/contracts/net';
 import type { UniverseHost } from '@/universe/host';
-import type { Universe } from '@/universe/universe';
+import type { DirectoryPort } from '@/universe/port';
 
 export interface LaneCounts {
   /** Passes whose islands were brought to their clock (the real-time lane; a flush; a host of mixed lanes). */
@@ -43,7 +43,8 @@ export class LaneExecutor {
   readonly counts: LaneCounts = { realTime: 0, batches: 0, skipped: 0, batchTicks: 0 };
 
   constructor(
-    private readonly u: Universe,
+    /** The host's port: the `Universe` in one isolate, a mirror of it in a worker (the plan, the rules and the clocks are on it). */
+    private readonly u: DirectoryPort,
     private readonly host: UniverseHost,
     /** The trailing lane's batch, ticks (a setting: `TRAILING_BATCH_TICKS`). */
     private readonly batch: number,

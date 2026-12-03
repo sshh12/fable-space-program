@@ -23,15 +23,17 @@ import type { Vessel } from '@/sim/vessel';
 import { dockFace, dockMerge, snapPose } from '@/sim/vessel/dock';
 import { assemblyId } from '@/sim/vessel/ids';
 import type { UniverseHost } from '@/universe/host';
+import type { DirectoryPort } from '@/universe/port';
 import type { Craft } from '@/universe/records';
-import type { Universe } from '@/universe/universe';
 import type { Seed, SeedAnswer, SeedOrbit } from '../link/messages';
 
 export const SEEDED_MARK = ' (seeded)';
 
 export interface SeedDeps {
   defs: DefLibrary;
-  u: Universe;
+  /** The host's port (the `Universe` in one isolate, a mirror of it in a worker), and the directory's sequence of craft ids. */
+  u: DirectoryPort;
+  ids: { next(vehicleId: string): string };
   host: UniverseHost;
   log: (event: string, fields?: Record<string, unknown>) => void;
 }
@@ -61,7 +63,7 @@ function freePorts(v: Vessel): { index: number; type: string }[] {
 }
 
 function vehicles(deps: SeedDeps, seed: Extract<Seed, { form: 'vehicles' }>, tick: number): SeedAnswer['made'][number] {
-  const { defs, u, host } = deps;
+  const { defs, ids, host } = deps;
   if (!Array.isArray(seed.crafts) || seed.crafts.length === 0) throw new Error('crafts: at least one is needed');
   const start = orbitStart(defs, seed.orbit);
   let base: Vessel | null = null;
@@ -71,10 +73,10 @@ function vehicles(deps: SeedDeps, seed: Extract<Seed, { form: 'vehicles' }>, tic
     if (!vehicle) throw new Error(`no such vehicle: ${String(c.vehicleId)}`);
     if (!Number.isInteger(c.stagesAlreadyFired) || c.stagesAlreadyFired < 0) throw new Error('stagesAlreadyFired: a whole number is needed');
     if (c.ownerId !== null && typeof c.ownerId !== 'string') throw new Error('ownerId: an account id or null');
-    const craftId = u.craftIds.next(vehicle.id);
+    const craftId = ids.next(vehicle.id);
     const name = marked((c.name ?? vehicle.name).trim());
     const sc: ScenarioDef = { id: `seed:${craftId}`, name, vehicle: vehicle.id, site: '', startUt: utOfTick(tick), start, stagesAlreadyFired: c.stagesAlreadyFired, target: null, suggestedLanding: null, milestones: [] };
-    const placed = placeStart(defs, host.frames, sc, '', { craftId, ids: u.craftIds }, tick, true);
+    const placed = placeStart(defs, host.frames, sc, '', { craftId, ids }, tick, true);
     const vessel = placed.vessel;
     bodyId = placed.bodyId;
     vessel.name = name;
@@ -98,14 +100,14 @@ function vehicles(deps: SeedDeps, seed: Extract<Seed, { form: 'vehicles' }>, tic
 }
 
 function row(deps: SeedDeps, seed: Extract<Seed, { form: 'row' }>, tick: number): SeedAnswer['made'][number] {
-  const { defs, u } = deps;
+  const { defs, u, ids } = deps;
   if (!['ship', 'assembly', 'debris', 'wreck'].includes(seed.kind)) throw new Error(`kind: ship, assembly, debris or wreck (not ${String(seed.kind)})`);
   if (!Array.isArray(seed.crafts) || seed.crafts.length === 0) throw new Error('crafts: at least one is needed');
   if (!(seed.massKg > 0) || !(seed.radius > 0)) throw new Error('massKg and radius: positive numbers are needed');
   const crafts: Craft[] = seed.crafts.map((c, i) => {
     if (defs.vehicles[c.vehicleId] === undefined) throw new Error(`no such vehicle: ${String(c.vehicleId)}`);
     if (c.ownerId !== null && typeof c.ownerId !== 'string') throw new Error('ownerId: an account id or null');
-    const craftId = u.craftIds.next(c.vehicleId);
+    const craftId = ids.next(c.vehicleId);
     return { craftId, parent: null, ownerId: c.ownerId, vehicleId: c.vehicleId, name: marked((c.name ?? `${seed.kind} ${i + 1}`).trim()), command: c.command === true, station: false, advanceLimit: null, abandonedBy: null, joinedTick: tick };
   });
   let at: { bodyId: string; landed: boolean; r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number } };
