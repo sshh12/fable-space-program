@@ -22,7 +22,7 @@ import { cohortClock, localState, planClock, settleCarry, touchClock } from './c
 import { UniverseCore, type NewVessel, type UniverseDeps } from './core';
 import { abandon, noteOutage, removeVessel, sweep, sweepDue, type SweepReport } from './expiry';
 import { absorb, appeared, completeMerge, decideMerge, fenceIsland, refusedCall, reportIsland, reportReduced, splitIsland, toPassive, toReduced, type VesselReport } from './islands';
-import { bornInIsland, dock, undock, type BornVessel, type Piece } from './lineage';
+import { bornInIsland, dock, undock, weld, type BornVessel, type Piece } from './lineage';
 import { VesselRec, type ClockRec, type IslandRec, type MovedShip, type PadPoint, type PilotRec, type TimeAnswer, type VehicleFacts } from './records';
 import { connect, endSeat, holdForPilots, pilotHoldsBehind, releasePilotHold, seatPilot, socketBack, socketLost, type SeatAnswer } from './sessions';
 import { ruleOff } from './ruleSwitch';
@@ -91,6 +91,12 @@ export interface HolderCalls {
    * the island.
    */
   undocked(islandId: string, assemblyVesselId: string, pieces: readonly Piece[], seats: readonly (readonly [string, string])[], tick: number, epoch: number): VesselRec[];
+  /**
+   * THE ISLAND WELDED THE PIECE OF DEBRIS `vesselId` INTO ITS VESSEL `intoVesselId` AT `tick` (`AdvanceReport.merged`;
+   * ./lineage.ts, `weld`; request universe-directory-26): the piece's row is a tombstone that names the vessel
+   * that holds its parts. The staying row, or null when the two are not both vessels of the island.
+   */
+  welded(islandId: string, vesselId: string, intoVesselId: string, tick: number, epoch: number): VesselRec | null;
   fallBehind(islandId: string, rate: number, why: BehindCause, epoch: number): ClockRec | null;
   holdsAgain(islandId: string, epoch: number): void;
 }
@@ -342,6 +348,7 @@ export class Universe extends UniverseCore {
       const craftOf = new Map(seats);
       return this.undock(assemblyVesselId, pieces, (accountId) => craftOf.get(accountId) ?? null, tick);
     },
+    welded: (islandId, vesselId, intoVesselId, tick, epoch) => (this.holds(islandId, epoch, 'welded') && this.vessels.get(vesselId)?.islandId === islandId ? this.weld(vesselId, intoVesselId, tick) : null),
     fallBehind: (islandId, rate, why, epoch) => (this.holds(islandId, epoch, 'fallBehind') ? this.fallBehind(islandId, rate, why) : null),
     holdsAgain: (islandId, epoch) => void (this.holds(islandId, epoch, 'holdsAgain') && this.holdsAgain(islandId)),
   };
@@ -457,6 +464,10 @@ export class Universe extends UniverseCore {
 
   undock(assemblyVesselId: string, pieces: readonly Piece[], seatCraft?: (accountId: string) => string | null, tick: number | null = null): VesselRec[] {
     return this.done(undock(this, assemblyVesselId, pieces, seatCraft, tick));
+  }
+
+  weld(vesselId: string, intoVesselId: string, tick: number | null = null): VesselRec | null {
+    return this.done(weld(this, vesselId, intoVesselId, tick));
   }
 
   /** U18: the executor of an island says what it achieves (`rate` of real time, 0 = held). */

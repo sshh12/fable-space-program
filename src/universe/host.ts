@@ -2648,6 +2648,10 @@ export class UniverseHost {
       if (this.u.islands.has(h.id)) this.u.holder.born(h.id, born, this.epochOf(h.id));
       this.tell('born', h.id, a.vesselId, a.fromVesselId);
     }
+    // THE ROWS FOLLOW A WELD (`AdvanceReport.merged`; request universe-directory-26): after the vessels born in this
+    // advance have their rows (a piece may be welded into one of them), in the island's order (a piece welded into
+    // a piece that is welded on is a chain of the lineage).
+    if (report.merged && report.merged.length > 0 && !ruleOff('host.welds')) for (const w of report.merged) this.welded(h, w.vesselId, w.intoVesselId);
     for (const d of report.departures) {
       if (d.reason !== 'burnedUp' && d.reason !== 'impact' && d.reason !== 'destroyed') continue;
       const fate: HostFate = { vesselId: d.vesselId, name: d.name, vessel: d.vessel, bodyId: d.bodyId, ut: d.ut, reason: d.reason, latitude: d.latitude, longitude: d.longitude, from: 'island' };
@@ -2753,6 +2757,29 @@ export class UniverseHost {
       this.orderOf(m.vessel.id);
       h.replan.add(m.vessel.id);
     }
+  }
+
+  /**
+   * THE HOST FOLLOWS A WELD OF DEBRIS (request universe-directory-26). The island welds a piece of debris into
+   * another of its vessels when a step has more pairs in contact than the rules allow or the island holds more
+   * vessels than its budget (src/sim/island: `AdvanceReport.merged`, with a departure of the piece whose reason,
+   * 'removed', is no fate, and a `vesselRemoved { reason: 'limit' }` event for its pilots). Nothing told the
+   * directory: the row of a welded piece stood among the island's vessels for good, reported by nobody (a row
+   * that is no member), and went back to the directory as a vessel where it last was when the island closed.
+   * NOW its row is a tombstone that names the vessel that holds its parts (`holder.welded`, ./lineage.ts
+   * `weld`), at the island's tick, and what the host kept by its id goes with it. A piece that was born and
+   * welded within one advance never had a row: there is nothing to follow.
+   */
+  private welded(h: HostedIsland, vesselId: string, intoVesselId: string): void {
+    const u = this.u;
+    const row = u.vessels.get(vesselId);
+    if (!row || row.status === 'tombstone') return;
+    if (!u.holder.welded(h.id, vesselId, intoVesselId, h.island.tick, this.epochOf(h.id))) {
+      this.tell('effect', { kind: 'log', what: 'weld', detail: `the weld of "${vesselId}" into "${intoVesselId}" at tick ${h.island.tick} is not followed by the directory: the two are not both vessels of island ${h.id}` });
+      return;
+    }
+    this.renamed(h, vesselId);
+    h.replan.add(intoVesselId);
   }
 
   /** A row that a dock or an undock made a tombstone while its vessel lives on under another id: what the host kept by the id goes with it. Nothing is gone: no fate is told. */

@@ -411,6 +411,7 @@ export class DirectoryEndpoint {
       'holder.born': (islandId: string, v: BornVessel, epoch: number) => holder.born(islandId, v, epoch)?.id ?? null,
       'holder.docked': (islandId: string, baseId: string, otherId: string, tick: number, epoch: number) => holder.docked(islandId, baseId, otherId, tick, epoch)?.id ?? null,
       'holder.undocked': (islandId: string, assemblyVesselId: string, pieces: Piece[], seats: [string, string][], tick: number, epoch: number) => holder.undocked(islandId, assemblyVesselId, pieces, seats, tick, epoch).map((rec) => rec.id),
+      'holder.welded': (islandId: string, vesselId: string, intoVesselId: string, tick: number, epoch: number) => holder.welded(islandId, vesselId, intoVesselId, tick, epoch)?.id ?? null,
       'holder.fallBehind': (islandId: string, rate: number, why: BehindCause, epoch: number) => holder.fallBehind(islandId, rate, why, epoch)?.id ?? null,
       'holder.holdsAgain': (islandId: string, epoch: number) => holder.holdsAgain(islandId, epoch),
     };
@@ -1049,6 +1050,7 @@ export class MirrorPort implements DirectoryPort {
     born: (islandId, v, epoch) => this.recordOf(this.tables.vessels, this.ask('holder.born', [islandId, v, epoch]) as string | null),
     docked: (islandId, baseId, otherId, tick, epoch) => this.recordOf(this.tables.vessels, this.ask('holder.docked', [islandId, baseId, otherId, tick, epoch]) as string | null),
     undocked: (islandId, assemblyVesselId, pieces, seats, tick, epoch) => (this.ask('holder.undocked', [islandId, assemblyVesselId, pieces, seats, tick, epoch]) as string[]).map((id) => this.tables.vessels.get(id)!),
+    welded: (islandId, vesselId, intoVesselId, tick, epoch) => this.recordOf(this.tables.vessels, this.ask('holder.welded', [islandId, vesselId, intoVesselId, tick, epoch]) as string | null),
     fallBehind: (islandId, rate, why, epoch) => this.recordOf(this.tables.clocks, this.ask('holder.fallBehind', [islandId, rate, why, epoch]) as string | null),
     holdsAgain: (islandId, epoch) => void this.ask('holder.holdsAgain', [islandId, epoch]),
   };

@@ -11,8 +11,8 @@
  *   as it runs      a host over a proxy that throws at any other member (`strictPort`) flies two pilots under
  *                   thrust beside parked ships with the range's duties on, is killed and restored, and ends in
  *                   the state of the host that was handed the `Universe` itself;
- *   by its size     66 members: the 62 a host reaches (two of them a holder's `docked` and `undocked`, request
- *                   universe-directory-28), and the four the island's stream asks of the one writer and
+ *   by its size     67 members: the 63 a host reaches (three of them a holder's `docked`, `undocked` and `welded`,
+ *                   requests universe-directory-28 and -26), and the four the island's stream asks of the one writer and
  *                   of its time where the host stands (`DIRECTORY_PORT_STREAM`: request universe-directory-25).
  *                   A member more or less changes the number in this file.
  *
@@ -47,12 +47,12 @@ const HANDED_TO: Record<string, readonly string[]> = {
 };
 
 describe('the directory port: what a host reaches of its directory (the seam, stages 1 and 2)', () => {
-  it('has 66 members: 30 calls, 20 tables and fields (four of them the stream\'s), 16 calls of a holder', () => {
+  it('has 67 members: 30 calls, 20 tables and fields (four of them the stream\'s), 17 calls of a holder', () => {
     expect(DIRECTORY_PORT_CALLS.length).toBe(30);
     expect(DIRECTORY_PORT_FIELDS.length).toBe(20);
-    expect(DIRECTORY_PORT_HOLDER_CALLS.length).toBe(16);
-    expect(DIRECTORY_PORT_MEMBERS.length).toBe(66);
-    expect(new Set(DIRECTORY_PORT_MEMBERS).size).toBe(66);
+    expect(DIRECTORY_PORT_HOLDER_CALLS.length).toBe(17);
+    expect(DIRECTORY_PORT_MEMBERS.length).toBe(67);
+    expect(new Set(DIRECTORY_PORT_MEMBERS).size).toBe(67);
     expect([...DIRECTORY_PORT_STREAM]).toEqual(['durableSeq', 'up', 'wall', 'writeSeq']);
     for (const member of DIRECTORY_PORT_STREAM) expect(DIRECTORY_PORT_FIELDS).toContain(member);
   });

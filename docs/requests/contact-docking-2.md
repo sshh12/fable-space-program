@@ -40,6 +40,26 @@ What it did not do: say `activeVesselChanged` when the pilot's vessel is the BAS
 assembly's (the default flight has no such event today), and re-key anything the session holds by vessel id
 (`onPad`, `lastFlown`).
 
+## 3. A PIECE THAT BREAKS OFF A WELDED VESSEL IS GIVEN THE VESSEL ID OF A PIECE THAT WAS WELDED BEFORE
+Found by the rows of fragment merging (request universe-directory-26, universe-directory's commit;
+tests/universe/weld-rows.test.ts: two ferries meet at 150 m/s with `docking.islandVesselBudget` stated at 6). The
+island's `AdvanceReport.merged` of that flight, in order (`vesselId -> intoVesselId (craftId < parent)`):
+
+    alpha~vela-2v     -> alpha~m3            (alpha.vela-2v < alpha)
+    alpha~vela-2v     -> beta~ascent-stage   (alpha.m3.vela-2v < alpha.m3)
+    beta~landing-legs -> beta~descent-stage  (beta.landing-legs < beta)
+    beta~landing-legs -> beta~descent-stage  (beta.descent-stage.landing-legs < beta.descent-stage)
+
+The CRAFT ids differ (`alpha.vela-2v`, then `alpha.m3.vela-2v`), the VESSEL id is the same twice: a vessel id
+that ended (its row is a tombstone that names the vessel its parts went into) is issued again for another
+vessel. ARCHITECTURE 3 has ids never used twice; request -26 item 2 says "the craft ends and its id is not issued
+again". The directory does not fall over (a piece born under the id of a tombstone reopens that row, as an
+undocked craft does), but the lineage of the first vessel is then gone: whatever followed `alpha~vela-2v` to
+`alpha~m3` finds the second piece instead.
+
+Requested: the vessel id of a piece that separates from a vessel holding welded parts is a function of its own
+craft id (`alpha.m3.vela-2v`), or of whatever else makes it one that was never issued.
+
 ## Workaround in place
 None. The directory's rows are right in both flights; what a player sees after the second undock in the station
-case is the island's seat.
+case is the island's seat. For 3: the directory reopens the row.

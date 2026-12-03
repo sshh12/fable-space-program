@@ -124,6 +124,29 @@ export function dock(u: UniverseCore, baseId: string, otherId: string, at: numbe
   return keep;
 }
 
+/**
+ * A PIECE OF DEBRIS WAS WELDED INTO ANOTHER VESSEL OF ITS ISLAND (fragment merging: the island welds debris when
+ * a step has more pairs in contact than the rules allow, or when it holds more vessels than its budget; request
+ * universe-directory-26). The row of the piece is a tombstone that names the vessel that holds its parts now:
+ * its worldline ends at the tick of the weld, and whatever pointed at its id (a target, a plan, a census handle)
+ * follows the lineage (`UniverseCore.vessel`). Its craft ended with it (the parts are parts of the staying
+ * vessel's craft: no craft joins that row), and the ids are never issued again. The staying row keeps its id;
+ * its mass, its radius and its state come with the island's next report. Returns the staying row, or null when
+ * the two are not both vessels of one island.
+ */
+export function weld(u: UniverseCore, vesselId: string, intoVesselId: string, at: number | null = null): VesselRec | null {
+  const rec = u.vessels.get(vesselId);
+  const into = u.vessels.get(intoVesselId);
+  if (!rec || !into || rec === into || rec.status === 'tombstone' || into.status === 'tombstone' || rec.islandId === null || rec.islandId !== into.islandId) return null;
+  const island = u.islandRec(rec.islandId);
+  if (!island) return null;
+  island.vessels.delete(rec.id);
+  u.entomb(rec, at ?? island.tick, into.id, null);
+  u.chains.delete(into.id);
+  u.writeRow(into);
+  return into;
+}
+
 /** One piece of an assembly after an undock or a break: the craft ids aboard it and its state. */
 export interface Piece {
   craftIds: string[];
