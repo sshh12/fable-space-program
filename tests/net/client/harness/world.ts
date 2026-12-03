@@ -127,12 +127,21 @@ export class Bot {
    *                  tick while the server's island held as few within the second before: parts the server's
    *                  island GAINED (a fairing jettisoned into its panels) by something that had not reached
    *                  the picture when it drew the tick (`PARTS_LATE_TICKS`). Nothing that was drawn is gone.
+   *   `partsDoubled` frames that drew MORE PARTS IN ALL than the server's island held at that tick and at every
+   *                  tick of the second before it: parts drawn twice (a weld's `replace` shown with the welded
+   *                  piece still there). A part the server destroyed within that second and the picture has
+   *                  not heard of is the link's lateness, not this.
+   * A WELD IS ONE EVENT IN THE PICTURE (its two operations, the welded piece's `remove` and the other's `replace`,
+   * at one tick): no frame between the two, which would be one of `partsMissing` or one of `partsDoubled`.
    * Judged in `compare`, when the server has stood at the frame's tick; a tick the server never stood at is not.
    */
   reappeared = 0;
   rejoined = 0;
   partsMissing = 0;
   partsLate = 0;
+  partsDoubled = 0;
+  /** Every vessel id the frames drew, with the tick of the first and of the last frame that drew it (a retired id is never drawn again: tests/unit/client/pile.test.ts). */
+  readonly drawnIds = new Map<string, { first: number; last: number }>();
   /** The first few faults of the pieces, in words. */
   readonly pieceFaults: string[] = [];
   /** True: the tab is hidden, no frame is made (`World.run`). */
@@ -192,6 +201,11 @@ export class Bot {
     return this.session.netStats();
   }
 
+  /** The newest tick of the pilot's island on the server while she had a vessel in it: as far as the server handed this session that island (what the island does after it is not told). */
+  get handed(): number {
+    return this.handedThrough;
+  }
+
   /** One frame of the app's loop: `advance`, then `snapshot`. */
   async frame(): Promise<void> {
     const s = this.session;
@@ -223,6 +237,9 @@ export class Bot {
     for (const v of snap.vessels) {
       parts.set(v.id, v.parts.length);
       total += v.parts.length;
+      const span = this.drawnIds.get(v.id);
+      if (span) span.last = tick;
+      else this.drawnIds.set(v.id, { first: tick, last: tick });
       const missed = this.missing.get(v.id);
       if (missed) {
         this.pendingPieces.push({ kind: 'back', tick, id: v.id, missed });
@@ -309,6 +326,18 @@ export class Bot {
             this.partsMissing++;
             note(`the frame of tick ${p.tick} drew ${p.parts} parts in all, the server's island holds ${theirs} there and held no fewer than ${least} in the second before`);
           } else this.partsLate++;
+        } else if (theirs !== undefined && p.parts > theirs) {
+          // More than the server holds at this tick. What its island LOST within the second before (a part destroyed,
+          // a piece that left) may not have reached the picture when it drew the tick: the most it held in that second counts.
+          let most = theirs;
+          for (let t = p.tick - 1; t >= p.tick - PARTS_LATE_TICKS && most < p.parts; t--) {
+            const n = server.islandParts.get(`${p.islandId}@${t}`);
+            if (n !== undefined && n > most) most = n;
+          }
+          if (p.parts > most) {
+            this.partsDoubled++;
+            note(`the frame of tick ${p.tick} drew ${p.parts} parts in all, the server's island holds ${theirs} there and held no more than ${most} in the second before`);
+          }
         }
       }
     }

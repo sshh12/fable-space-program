@@ -162,8 +162,17 @@ export class InProcessServer implements ServerHost {
    */
   readonly welded: { vesselId: string; tick: number; parts: number }[] = [];
   readonly ended: { vesselId: string; tick: number }[] = [];
-  /** Vessels that had ceased to be members and became members again under their id (a weld the island split again), with the tick. */
-  readonly returned: { vesselId: string; tick: number }[] = [];
+  /**
+   * A WELD THE ISLAND BROKE AGAIN: a member that came into being at a tick at which a body a weld had made lost
+   * parts (the body, the new piece, the tick, and how many ticks after that body's last weld). Since
+   * contact-docking's 3a66d9f1 a weld RETIRES the welded piece's id and the piece that breaks off bears an id of
+   * its own (`alpha~vela-2v~2`); before it the piece came back under the id it had. Counted by what the island's
+   * members do, not by what an id reads: nothing here takes an id apart.
+   */
+  readonly brokeOff: { fromId: string; vesselId: string; tick: number; afterWeldTicks: number }[] = [];
+  /** The ids an island retired (`Island.retiredIds`: a weld's welded piece), by `<islandId>|<vesselId>`, with the tick it was first seen retired at; and how often a member of that island bore such an id afterwards (never: a retired id does not return). */
+  readonly retired = new Map<string, number>();
+  retiredBorneAgain = 0;
   private readonly membersOf = new Map<string, Map<string, number>>();
   /** Time requests that reached the universe (every one counts against the account's rate limit). */
   timeRequests = 0;
@@ -257,16 +266,30 @@ export class InProcessServer implements ServerHost {
     const now = new Map<string, number>();
     for (const m of island.members) now.set(m.vessel.id, m.vessel.parts.length);
     if (before) {
+      // (The bodies a weld made that lost parts in this step, each with the tick of its last weld: the newest first.)
+      const broken: { id: string; weldTick: number }[] = [];
+      for (const [id, n] of now) {
+        const had = before.get(id);
+        if (had === undefined || n >= had) continue;
+        const weld = this.welded.reduce<number | null>((a, w) => (w.vesselId === id && (a === null || w.tick > a) ? w.tick : a), null);
+        if (weld !== null) broken.push({ id, weldTick: weld });
+      }
+      broken.sort((a, b) => b.weldTick - a.weldTick);
       for (const [id, n] of now) {
         if ((before.get(id) ?? n) < n) this.welded.push({ vesselId: id, tick: island.tick, parts: n });
-        // (A vessel that had ceased to be a member and is one again under its id: a weld that was split.)
-        if (!before.has(id) && this.ended.some((e) => e.vesselId === id)) this.returned.push({ vesselId: id, tick: island.tick });
+        // (A member that was none before, at a tick at which a welded body lost parts: a weld that was broken again.)
+        if (!before.has(id) && broken.length > 0) this.brokeOff.push({ fromId: broken[0]!.id, vesselId: id, tick: island.tick, afterWeldTicks: island.tick - broken[0]!.weldTick });
       }
       for (const id of before.keys()) if (!now.has(id)) this.ended.push({ vesselId: id, tick: island.tick });
       if (this.welded.length > 4096) this.welded.splice(0, 2048);
       if (this.ended.length > 4096) this.ended.splice(0, 2048);
     }
     this.membersOf.set(island.id, now);
+    for (const id of island.retiredIds()) {
+      const key = `${island.id}|${id}`;
+      if (!this.retired.has(key)) this.retired.set(key, island.tick);
+      if (now.has(id)) this.retiredBorneAgain++;
+    }
     for (const m of island.members) {
       const s = island.stateOf(m.vessel.id);
       if (!s) continue;
