@@ -1,4 +1,4 @@
-Status: open
+Status: DONE by the lead (2026-12-03): both specs load the direct path (`scenario=lunar-direct`); shell.spec.ts no longer names three bodies - it holds every body the page states against the definitions' index; typechecked, not flown: fly them in your next batch
 From: app-integration-1
 Owner path: tests/browser/integration/pad-pools.spec.ts (line 74), tests/browser/shell/shell.spec.ts (line 8) (the lead's, or the specs' owners)
 Blocking: no for app-integration-1; YES for the two specs: both are red from the commit that makes the menu the page's default

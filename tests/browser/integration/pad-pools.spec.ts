@@ -71,7 +71,8 @@ function diff(a: Buffer, b: Buffer): { mean: number; changed: number } {
 }
 
 test('the pad at 1440p fits the tile pools, comes to rest, and a map round trip shows the ground as it was left', async ({ page, pageLog }) => {
-  await openPage(page, '/?capture=0&scale=1&governor=off&mute=1', { timeoutMs: 240_000 });
+  // (`scenario=`: since app-integration-1's ce631735 the page without a scenario is the menu; the pad is the direct path. Request app-integration-15.)
+  await openPage(page, '/?scenario=lunar-direct&capture=0&scale=1&governor=off&mute=1', { timeoutMs: 240_000 });
   await assertDiscreteGpu(page);
   // It comes to rest at all: with the vessel observer's bounding sphere the view asked for 1,660 of 1,280 tile
   // layers, 380 tiles waited for a layer for ever and this wait never returned.

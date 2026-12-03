@@ -5,15 +5,23 @@ test.describe('app shell', () => {
     // Since app integration v1 the page at / is the game (request app-integration-2): it waits for the pad
     // terrain, every feature's start-up and the sound assets. No fullscreen capture on a key press.
     test.setTimeout(6 * 60_000);
-    await openPage(page, '/?capture=0', { timeoutMs: 240_000 });
+    // (`scenario=`: since app-integration-1's ce631735 the page without a scenario is the menu; this spec is
+    // the direct path's. Request app-integration-15.)
+    await openPage(page, '/?scenario=lunar-direct&capture=0', { timeoutMs: 240_000 });
     const adapter = await assertDiscreteGpu(page);
     expect(adapter.features).toContain('float32-filterable');
     expect(adapter.features).toContain('timestamp-query');
     expect(adapter.limits['maxTextureArrayLayers']).toBeGreaterThanOrEqual(2048);
 
     expect(await page.evaluate(() => window.crossOriginIsolated)).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.dataset['bodies'])).toBe('earth,moon,sun');
-    const scenarios = ((await (await request.get(appUrl('/defs/index.json'))).json()) as { files: string[] }).files.filter((f) => f.startsWith('scenarios/')).map((f) => f.replace(/^scenarios\/|\.json$/g, ''));
+    // The page states the bodies of the library it loaded: every body the definitions hold, whatever library
+    // is live (it was the literal `earth,moon,sun` until the Sun-rooted 32 went live).
+    const defFiles = ((await (await request.get(appUrl('/defs/index.json'))).json()) as { files: string[] }).files;
+    const shown = ((await page.evaluate(() => document.documentElement.dataset['bodies'])) ?? '').split(',').filter((s) => s.length > 0);
+    expect(shown.length).toBeGreaterThanOrEqual(3);
+    for (const id of shown) expect(defFiles, `the page names the body ${id}`).toContain(`bodies/${id}.json`);
+    expect(new Set(shown).size).toBe(shown.length);
+    const scenarios = defFiles.filter((f) => f.startsWith('scenarios/')).map((f) => f.replace(/^scenarios\/|\.json$/g, ''));
     const info = (await page.evaluate(() => window.__test!.page)) as { kind: string; name: string; scenarioId: string | null };
     expect({ kind: info.kind, name: info.name }).toEqual({ kind: 'app', name: 'main' });
     expect(scenarios).toContain(info.scenarioId);
