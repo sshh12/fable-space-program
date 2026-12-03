@@ -395,12 +395,11 @@ suites through at-head after a commit.
   | operations; simulated seconds; vessels; U5 pairs; reservations committed; attaches asked; commits asked; overlaps ended; every jump, rate, link, hold and reply asked | 120,000; 565,061; 28,937; 390; 4,073; 14,184; 6,141; 202 | THE SAME | 0 |
   WHAT MOVED IS WHEN A HOST UNDER `run` ASKS: a stepped island asks its admissions and its reservations once a
   control tick, not after every step (the admissions of an island on rails or at rest are asked as before:
-  hence a fifth fewer, not three quarters). An island of another clock that asked again for a reservation it
-  had been denied between two control ticks asks, and is denied and offered, once where it was up to four
-  times (-91); six grants and three releases fewer are copies that came inside an armed margin and left it
-  again within one control tick (asked, granted and released between two looks before; not seen now: a copy
-  is Armed, on its conic, and nothing touches it there). NO VESSEL, NO U5 PAIR, NO COMMIT AND NO OPERATION
-  MOVED, and no sequence failed an invariant.
+  hence a fifth fewer, not three quarters). F12's READING OF THE SMALL ONES, NOT TRACED SEED BY SEED: an island
+  that asks again for a reservation it was denied asks, and is denied and offered, once a control tick where
+  it asked after every step (-91); the six grants and three releases fewer are reservations that were asked
+  and given back between two control ticks. NO VESSEL, NO U5 PAIR, NO COMMIT AND NO OPERATION MOVED, and no
+  sequence failed an invariant.
 
 
 
