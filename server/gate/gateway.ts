@@ -280,14 +280,19 @@ export class Gateway implements ServerHost {
   /**
    * EACH OPEN SESSION'S DOWNSTREAM BUDGET AS IT STANDS (the operator's reading and a suite's: what one pilot's link
    * was sent by class, what the budget shed of it, the rate of its island's deltas and the longest a record that
-   * nothing replaces has waited): the budget's own account, read where it stands.
+   * nothing replaces has waited): the budget's own account, read where it stands. WITH THE STRUCTURAL LOAN
+   * (src/net/session/budget.ts): the bytes that left on it, the deepest it stood, what is open now, the records
+   * that waited for its cap, what the structure reserve paid; and the state-form outcomes taken and let go.
+   * (`superseded[1]` counts EVERY record of the island's class that a newer one replaced, deltas and keys with
+   * the outcomes: it is no count of outcomes.)
    */
-  sessionLines(): { accountId: string; callsign: string; sentBytes: [number, number, number, number]; superseded: [number, number, number, number]; outcomes: number; outcomesWaiting: number; outcomesFromReserve: number; outcomeReserveBytes: number; posesWithheld: number; pinned: number; deltas: number; deltaRateHz: number; farDeltas: number; framesDropped: number; nearDropped: number; maxReliableWaitMs: number; burstSeconds: number }[] {
+  sessionLines(): { accountId: string; callsign: string; sentBytes: [number, number, number, number]; superseded: [number, number, number, number]; outcomes: number; outcomesWaiting: number; outcomesFromReserve: number; outcomeReserveBytes: number; posesWithheld: number; pinned: number; deltas: number; deltaRateHz: number; farDeltas: number; framesDropped: number; nearDropped: number; maxReliableWaitMs: number; burstSeconds: number; stateOutcomes: number; stateOutcomesLost: number; structureReserveBytes: number; loanBytes: number; loanPeakBytes: number; loanOpen: number; capHeld: number }[] {
     const out: ReturnType<Gateway['sessionLines']> = [];
     for (const conn of this.byAccount.values()) {
       if (!conn.open || conn.accountId === null) continue;
-      const b = conn.driver.session.budget.stats;
-      out.push({ accountId: conn.accountId, callsign: conn.callsign, sentBytes: [...b.sentBytes], superseded: [...b.superseded], outcomes: b.outcomes, outcomesWaiting: conn.driver.session.budget.outcomesWaiting, outcomesFromReserve: b.outcomesFromReserve, outcomeReserveBytes: b.outcomeReserveBytes, posesWithheld: b.posesWithheld, pinned: b.pinned, deltas: b.deltas, deltaRateHz: b.deltaRateHz, farDeltas: b.farDeltas, framesDropped: b.framesDropped, nearDropped: b.nearDropped, maxReliableWaitMs: b.maxReliableWaitMs, burstSeconds: b.burstSeconds });
+      const budget = conn.driver.session.budget;
+      const b = budget.stats;
+      out.push({ accountId: conn.accountId, callsign: conn.callsign, sentBytes: [...b.sentBytes], superseded: [...b.superseded], outcomes: b.outcomes, outcomesWaiting: budget.outcomesWaiting, outcomesFromReserve: b.outcomesFromReserve, outcomeReserveBytes: b.outcomeReserveBytes, posesWithheld: b.posesWithheld, pinned: b.pinned, deltas: b.deltas, deltaRateHz: b.deltaRateHz, farDeltas: b.farDeltas, framesDropped: b.framesDropped, nearDropped: b.nearDropped, maxReliableWaitMs: b.maxReliableWaitMs, burstSeconds: b.burstSeconds, stateOutcomes: b.stateOutcomes, stateOutcomesLost: b.stateOutcomesLost, structureReserveBytes: b.structureReserveBytes, loanBytes: b.loanBytes, loanPeakBytes: b.loanPeakBytes, loanOpen: budget.loan, capHeld: b.capHeld });
     }
     return out;
   }

@@ -51,6 +51,13 @@ interface SessionLine {
   framesDropped: number;
   nearDropped: number;
   maxReliableWaitMs: number;
+  stateOutcomes: number;
+  stateOutcomesLost: number;
+  structureReserveBytes: number;
+  loanBytes: number;
+  loanPeakBytes: number;
+  loanOpen: number;
+  capHeld: number;
 }
 
 const lineOf = (o: Ops, accountId: string): SessionLine | null => ((o.gateway as unknown as { sessions?: SessionLine[] } | null)?.sessions ?? []).find((s) => s.accountId === accountId) ?? null;
@@ -102,7 +109,9 @@ describe('a wreck on a pad through the gateway: combined shape, host stack, one 
       pilot.input(levers(255), t0, null);
       pilot.command(t0, { kind: 'stage' });
       await sleep(THRUST_S * 1000);
-      pilot.input(levers(0), pilot.tickNow()! + LEAD_TICKS, null);
+      // (THE BURN IS CUT BY WALL TIME: its length in ticks is this run's own, and with it the wreck. Two runs are two wrecks.)
+      const tCut = pilot.tickNow()! + LEAD_TICKS;
+      pilot.input(levers(0), tCut, null);
       const tClosed = performance.now();
       // (`WRECK_MUST_BREAK=0`: a fall that breaks nothing is measured all the same, from twelve seconds after the
       // throttle closed: a hard landing whose contacts are told without a part lost.)
@@ -111,7 +120,7 @@ describe('a wreck on a pad through the gateway: combined shape, host stack, one 
         () => performance.now(),
         () => null,
       );
-      report.fall = { brokeAfterTheThrottleClosedMs: destroyedAt === null ? null : Math.round(destroyedAt - tClosed), contactOutcomesBeforeTheWatch: pilot.of('islandOp').filter((m) => m.body.op === 'outcome').length };
+      report.fall = { burnTicks: tCut - t0, brokeAfterTheThrottleClosedMs: destroyedAt === null ? null : Math.round(destroyedAt - tClosed), contactOutcomesBeforeTheWatch: pilot.of('islandOp').filter((m) => m.body.op === 'outcome').length };
       if (mustBreak) expect(destroyedAt, 'the craft came down and a part broke (a wreck): lengthen WRECK_THRUST_S if it settled whole, or WRECK_MUST_BREAK=0').not.toBeNull();
 
       // ---- THE MINUTE: each link by the gateway's account of its budget, once a second; a command of each every five.
@@ -201,9 +210,13 @@ describe('a wreck on a pad through the gateway: combined shape, host stack, one 
         const bytes = y.sentBytes.map((v, i) => v - x.sentBytes[i]!);
         const firstFive = seconds.slice(0, 5).map((r) => sum(((r[c === pilot ? 'pilot' : 'watcher'] as { bytesByClass: number[] } | null)?.bytesByClass ?? [])));
         const rest = seconds.slice(5).map((r) => sum(((r[c === pilot ? 'pilot' : 'watcher'] as { bytesByClass: number[] } | null)?.bytesByClass ?? [])));
-        return { bytesByClass: { control: bytes[0], island: bytes[1], near: bytes[2], relevantAndViews: bytes[3] }, bytesPerS: Math.round(sum(bytes) / WATCH_S), bytesPerSFirstFive: Math.round(sum(firstFive) / Math.max(1, firstFive.length)), bytesPerSAfterFive: Math.round(sum(rest) / Math.max(1, rest.length)), peakBytesInASecond: Math.max(...firstFive, ...rest), outcomesReleased: y.outcomes - x.outcomes, outcomesReplacedBeforeTheyLeft: y.superseded[1]! - x.superseded[1]!, pinned: y.pinned - x.pinned, deltas: y.deltas - x.deltas, framesDropped: y.framesDropped - x.framesDropped, maxReliableWaitMsEver: Math.round(y.maxReliableWaitMs) };
+        // (`islandRecordsReplaced` is the budget's `superseded[1]`: EVERY record of the island's class that a newer
+        // one replaced while it waited, deltas and keys with the outcomes. Until builder 11 this report named it
+        // "outcomes replaced before they left", which it never was. The loan's numbers are of the session's life.)
+        return { bytesByClass: { control: bytes[0], island: bytes[1], near: bytes[2], relevantAndViews: bytes[3] }, bytesPerS: Math.round(sum(bytes) / WATCH_S), bytesPerSFirstFive: Math.round(sum(firstFive) / Math.max(1, firstFive.length)), bytesPerSAfterFive: Math.round(sum(rest) / Math.max(1, rest.length)), peakBytesInASecond: Math.max(...firstFive, ...rest), outcomesReleased: y.outcomes - x.outcomes, islandRecordsReplaced: y.superseded[1]! - x.superseded[1]!, pinned: y.pinned - x.pinned, deltas: y.deltas - x.deltas, framesDropped: y.framesDropped - x.framesDropped, maxReliableWaitMsEver: Math.round(y.maxReliableWaitMs), stateOutcomes: y.stateOutcomes, stateOutcomesLetGo: y.stateOutcomesLost, structureReserveBytes: y.structureReserveBytes, loanBytes: Math.round(y.loanBytes), loanPeakBytes: Math.round(y.loanPeakBytes), loanOpenAtTheEnd: Math.round(y.loanOpen), heldForTheCap: y.capHeld };
       };
-      report.minute = { pilot: whole(pilot), watcher: whole(watcher), partsDestroyed: pilot.of('event').filter((m) => m.event.type === 'partDestroyed').length, islandAtStart: islandOf(start) ? islandOf(start)!.members.length : null, islandAtEnd: islandOf(end) ? islandOf(end)!.members.length : null, sustainedBudgetBytesPerS: 6000 };
+      const lost = (o: Ops): number => (o.gateway as unknown as { replicasLost?: number } | null)?.replicasLost ?? 0;
+      report.minute = { pilot: whole(pilot), watcher: whole(watcher), partsDestroyed: pilot.of('event').filter((m) => m.event.type === 'partDestroyed').length, islandAtStart: islandOf(start) ? islandOf(start)!.members.length : null, islandAtEnd: islandOf(end) ? islandOf(end)!.members.length : null, replicasToldLost: lost(end) - lost(start), sustainedBudgetBytesPerS: 6000 };
       report.commands = commands;
       report.seconds = seconds;
       write();
