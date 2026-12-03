@@ -12,9 +12,19 @@ snapshot); a moon is an attractor child of the home body (`moonsOf`, `homeMoonId
 
 ## 0. STATE (the newest line is the truth)
 
+- **2026-12-02 20:45 local, THE BUILDER'S CONTEXT IS PAST THE HALF (by its own estimate near two thirds): a
+  successor is wanted for the lead's five decisions and for the whole browser proof.** Everything below is
+  committed (3fed059c, 304ad885, 1fac24b7, 66a31a0d, 2228e58d and the commit of this file); the live tree is
+  green on every suite this package touched (section 5). NOT ONE BROWSER RUN WAS MADE: no page of any lab was
+  opened, on either library. Section 6 is what is left, in order.
+- DONE: item 1 (section 1: the contract holds); the helper (section 2); item 2, the fake session (section 3);
+  item 3, the labs and the presentation's own lines (section 4); of item 4 the unit tests but two (section 5).
+- NOT DONE: of item 4 `viewReference.test.ts`, `snapshotV2.test.ts` and the six browser specs; item 5 (the
+  guard); the lead's decisions 1 (its unit test), 2 (the render core's frame bodies), 3 (the map's orbit lines)
+  and 5 (the sky probe's albedo maps); every line of THE PROOF.
 - 2026-12-02 20:20 local: item 1 ESTABLISHED (section 1: THE SESSION'S SNAPSHOT MEETS THE CONTRACT on the
   Sun-rooted library; nothing to cure in src/session or src/sim/view). The helper `src/core/defs/home.ts` with
-  its test (3 of 3) is committed. Next: the fake session (item 2).
+  its test (3 of 3) is committed.
 
 ## 1. ITEM 1, ESTABLISHED BEFORE ANY EDIT: what `LocalSession` puts into a snapshot on the Sun-rooted library
 
@@ -64,12 +74,43 @@ difference of heliocentric positions (1.5e-5 m, 3.7e-14 rad); the star's directi
 the brief did not expect and is by the data: the Earth's entry states an orbit and a sphere of influence, and the
 Sun's entry rotates.
 
-## 2. What changed, by file (lines before and after)
+## 2. What changed, by file (lines before and after, against 16303ec3)
 
 | File | Before | After | What |
 |---|---|---|---|
-| src/core/defs/home.ts | - | 50 | NEW: `homeBodyId`, `moonsOf`, `homeMoonId`, `starBodyId` |
-| src/core/defs/home.test.ts | - | 66 | NEW: its unit test (3), on the live library and on the overlay |
+| src/core/defs/home.ts | - | 49 | NEW: `homeBodyId`, `moonsOf`, `homeMoonId`, `starBodyId` |
+| src/core/defs/home.test.ts | - | 64 | NEW: its unit test (3), on the live library and on the overlay |
+| src/core/fakes/fakeSession.ts | 2141 | 2247 | the fake stands on its home body (section 3) |
+| src/core/fakes/fakeSim.ts, fakeSim.test.ts | 36, 305 | 37, 307 | the header's words; the test expects every body of the library, not three names |
+| src/map/scene.ts | 2139 | 2161 | `encounterAnchors`: an exit upward is no encounter (`isAbove`); request home-by-role-1 item 1, KEPT by the lead |
+| src/map/testing/syntheticSnapshots.ts | 781 | 787 | the fixture stands on the home body, lists the three bodies it has an ephemeris for, states its frame about the home body |
+| src/ui/hud/hud.ts | 1460 | 1462 | line 1140: a launch target goes round the body the vessel stands on (ACCEPTED by the lead) |
+| labs/ocean/main.ts, labSim.ts | 295, 157 | 297, 157 | the site's body is the home body; the star and the Moon are moved about the site's body |
+| labs/render-core/world.ts, labs/atmosphere/world.ts, labs/sky/world.ts | 178, 117, 82 | 182, 121, 86 | `withSunOverride` / `withOverrides`: the star is moved about the HOME body at its distance from it |
+| labs/render-core/main.ts, probes.ts | 259, 1269 | 261, 1271 | `pickSite` by the home body and its moon; the ridge's default body is the home body's moon |
+| labs/atmosphere/main.ts | 328 | 330 | the site, the render section read and the coverage map's key are the home body's |
+| labs/cockpit/main.ts | 525 | 528 | the pinned star keeps its distance from the home body |
+| labs/flight-ui/main.ts, backdrop.ts | 893, 268 | 895, 272 | the scene's body and the entry's body; the backdrop draws the home system, not "the first three bodies" |
+| labs/map-view/main.ts | 346 | 352 | opens on the home body, leans toward its moon's plane (was "the first body that has an orbit") |
+| labs/vehicle/main.ts | 265 | 267 | the ground's body is the site's (its moon for the lunar ground); the ground map's key |
+| labs/vfx/labSim.ts, scenes.ts | 399, 662 | 401, 664 | the day's length by the home body; the moon by `homeMoonId` |
+| labs/terrain/main.ts | 403 | 405 | the fallback where no vessel is active |
+| labs/integration/main.ts | 1098 | 1100 | the fallback body of its places, probes and the map camera (lines 267, 437, 457, 572, 1058); the comment of `&origin=root` |
+| src/sim/orbit/conjunction/conjunction.test.ts | 409 | 411 | the test only: the Earth is the body of the launch sites |
+| tests/unit/fakes/fakeSession.test.ts, frameAccess.test.ts | 1778, 117 | 1821, 119 | section 3 |
+| tests/unit/flight-ui/camera.test.ts, shownAltitudes.test.ts, resources.test.ts | 769, 227, 163 | 770, 228, 164 | by role |
+| tests/unit/map-view/breakpointReuse, visualQa, visualQa2, visualQa5, shownAltitudes (.test.ts) | 266, 489, 367, 351, 164 | 267, 490, 368, 352, 165 | by role; "the first body that has an orbit" is the home body's moon |
+| tests/unit/render-core/frameMath.test.ts, tests/unit/sky/probeScene.test.ts, tests/unit/atmosphere/model.test.ts | 459, 127, 434 | 460, 128, 435 | by role |
+| docs/requests/home-by-role-1.md, docs/handoff/home-by-role.md | - | new | |
+
+LEFT AS THEY ARE, and why: `src/map/scene.ts:884` (`root`: right as the root of the tree, nothing is above it to
+meet it from; what it stood for besides is the new rule beside it); `src/render/atmosphere/feature.ts:372` (the
+feature's own selection of bodies with air); `src/render/terrain/streamer.ts:226` (copies the id into the
+worker's library); `src/core/fakes/menuStores.ts:498` (names `'earth'` with the first body as fallback: a name,
+not the root; not this package's kind); `src/ui/hud/hud.ts:601` (skips the parentless body in building the
+buttons: right, it has no orbit; what is OFFERED is line 1140); `src/core/access/snapshotAccess.ts:185` (a
+craft's lineage, not a body); `labs/ocean/main.ts:122` (a placeholder replaced at boot);
+`labs/terrain/labKit.ts:145` (`frame.bodies.slice(0, 4)` mirrors the core's MAX_BODIES: decision 2).
 
 ### Public API added
 
@@ -78,7 +119,143 @@ Sun's entry rotates.
   (attractor children in id order), `homeMoonId(defs: DefLibrary): string | null`,
   `starBodyId(defs: DefLibrary): string | null` (the body with `emission`).
 
-## 3. How to run a suite on the activated layout (until bodies-activation's whole-gate dry run exists)
+- `FakeSessionOptions.renderRoot: 'rootBody'` (and `createFakeSim`'s default) is THE FAKE'S HOME BODY. The
+  name and the type are unchanged; on a library rooted at the home body it is what it was.
+- `SyntheticFixture.rootId` (src/map/testing) is the home body.
+
+## 3. ITEM 2: the fake session (src/core/fakes/fakeSession.ts)
+
+- Its universe stands on `homeId`: the body of its site (`siteId`, else the library's first site), else
+  `homeBodyId(defs)`. The scenes at home, the launch window, the `prelaunch` situation and `renderRoot:
+  'rootBody'` are by it; the moon's scenes are on its first attractor child.
+- `bodyState(id, ut)` is about the home body: the home body at zero; a body under it in the tree as ever (the
+  sum of the orbits down from it; the v1 star on the Almanac formula is the formula); every other body is its
+  place in the tree less the home body's (`stateInTree`). The planet that carries the Almanac formula
+  `inverted` is minus the vector and states a conic. The operations on the home body, its moon and the star are
+  the same on both libraries.
+- As a session has them, from the library: bodies in the tree's order from its root (`treeOrder`); a stated
+  pole for a `fixedRate` body whose pole is not ROOT +Z (`poleQuat`; the home body's numbers are as ever); the
+  plane of a moon's orbit by `parentEquator` or by its pole; the `'auto'` sphere of influence (`soiOf`, the body
+  system's own arithmetic).
+- PROVEN (`out/scratch/home-by-role/fakeBits.ts`: the fake of 16303ec3 beside the fake now; 16 scenes, both
+  render roots, bare and with parts, 48 cases of 5 snapshots with controls, a target, steps and two
+  replacements of the render root): ON THE THREE-BODY LIBRARY EVERY SNAPSHOT IS THE ONE OF BEFORE TO THE BIT (the
+  sign of a zero included in the body list); ON THE OVERLAY nothing outside the body list differs from the
+  three-body library, and the home body's, the Moon's and the star's entries are equal to the bit (position,
+  velocity, `sunDir`, `sunDistance`; orientation and spin of the two; orbit and SOI of the Moon and the star).
+- THE CONFORMANCE (tests/unit/fakes/fakeSession.test.ts against `createSession`): the body list is held BODY BY
+  BODY (the same ids in the same order). A body of the home system (the home body, its moons, the star) is held
+  by the rows that were there. A body that is not (29 on the overlay, none on three bodies) is held by rows of
+  its own, `bodies(away)[]`: about its parent its distance to the eccentricity of its orbit and its plane to
+  1 degree (measured: 0.22), the shape of its orbit, `sunDir` to 30 degrees and `sunDistance` to a factor 1.35
+  (the fake puts it on the circle of its orbit: no equation of the centre, no secular rates; Pluto is the
+  worst); its sphere of influence, pole, turn and spin have no row (the session's to the bit). The test of "no
+  tolerance that nothing needs" exempts those rows on a library without such a body.
+- tests/unit/fakes and src/core/fakes: 142 of 142 on the live tree AND on the activated layout.
+
+## 4. ITEM 3: the labs and the presentation's own lines; what the lead decided (2026-12-02 20:40)
+
+Section 2 lists the lines. What a reader of another package needs:
+
+- **map-view, map-multiplayer: AN EXIT UPWARD IS NO ENCOUNTER** (`SceneBuilder.encounterAnchors`,
+  src/map/scene.ts; decision 1: KEPT). The first patch of a run about a body that is above the previous patch's
+  body in the body tree continues that body's earlier run in the same list (its anchor, else the body where it
+  is now): no ghost, no anchor of its own. An entry into a child's or a sibling's sphere is anchored as before.
+  In a tree of two levels this is the old "not the root". Measured with a real session on the overlay
+  (`out/scratch/home-by-role/mapGhosts.ts`): before it, qa-translunar drew `earth@intercept`, `#2`, `#3` at
+  1.08e8 to 1.65e8 m from the Earth; after it the ghosts are the three-body library's (three Moon ghosts at
+  1.872e8, 7.002e7, 1.863e8 m). OWED (decision 1): a unit test on both libraries.
+- **flight-hud-multiplayer: A LAUNCH TARGET GOES ROUND THE BODY THE VESSEL STANDS ON** (hud.ts:1140; decision
+  4: ACCEPTED). Targets beyond the home system belong to the transfer planner, not to the launch panel.
+- **THE LEAD'S DECISIONS 2, 3 AND 5 ARE NOT BUILT** (section 6 has each in the lead's words, shortened).
+
+## 5. Headless, as it stands
+
+| Command | Live tree | Activated layout (`act2`) |
+|---|---|---|
+| `npx vitest run tests/unit/fakes src/core/fakes src/core/defs/home.test.ts` | 10 files, 142 of 142 | 142 of 142 |
+| `npx vitest run tests/unit/flight-ui tests/unit/map-view tests/unit/render-core tests/unit/sky tests/unit/atmosphere src/sim/orbit/conjunction src/map src/ui tests/unit/fakes` | 52 files, 676 of 676 | 671 of 676; 5 RED, NOT CURED: tests/unit/map-view/controller.test.ts 2 ("a click on another body sets it as target", "markers behind the planet are faded out": not read), tests/unit/render-core/frameMath.test.ts 1 ("hides a shining body behind the others": `angularRadius` of undefined), tests/unit/sky/probeScene.test.ts 2 (THE CORE'S PLANETSHINE LIST FOR THE EARTH IS `moon, venus` ON 32 BODIES: `planetshineAt` goes through every body of the snapshot - it belongs to decision 2: the shine's sources should be the frame's bodies) |
+| `npx vitest run tools/dev/boundaries.test.ts`; `npx tsc --noEmit -p tsconfig.json` and `-p tsconfig.node.json` | 93 of 93; clean | - |
+
+NOT RUN: the session's gate command (750 of 750 before this package) on either library after the changes; `npm
+run test:mission` (no file of src/sim, src/session or src/sim/view was changed except one test); the whole
+unit suite. A run of the WHOLE unit suite on the activated layout as it was BEFORE any cure was started at
+20:12 for the list of red files (`out/scratch/home-by-role/base-activated.json`, `.log`): not finished at this
+stop; read it with the one-liner of section 7.
+
+## 6. LEFT, EXACTLY, in order
+
+1. **Item 4, the two session tests.** `tests/unit/session/viewReference.ts`, line 114: the drive's target is
+   "the first body that is neither the vessel's nor the star" - by role it is the home body's moon for a vessel
+   at the home body and the home body for a vessel at its moon (`otherBodyByRole` in `establish.ts`); with that
+   every block but `bodies` and `navball` equals the recording to the bit on BOTH libraries (section 1; on three
+   bodies the choice is the same body, so the recording stands). `viewReference.test.ts` on a Sun-rooted
+   library: compare `bodies` and `navball` BY VALUE against a drive of the three-body library in the same test
+   (three bodies live: the other library is `loadLibraryOver()`; 32 live: `v1LibrarySource()` of
+   tools/bodies/lib/v1Library.ts), by id, with the bounds of section 1 (the Moon's and the Earth's `rRoot`
+   1e-4 m, `vRoot` 1e-11 m/s, the star's to the bit, navball markers 1e-12; `orbit`, `soiRadius` of the home
+   body and the star's own orientation, spin and `sunDir` stated as designed). NO RE-RECORD IS NEEDED.
+   `tests/unit/session/snapshotV2.test.ts`: what is red on the activated layout is line 76 (and 77, 78, 96,
+   100), not 113: `frame.rebase` and `frame.previous` are computed between the two bodies, the body snapshots
+   through the tree's root, and the two differ by 1.8e-7 m at 1 AU: state the equality with a bound (0 where
+   the home body is the root, 1e-4 m and 1e-9 m/s else). Lines 113-114 hold as written on both (`renderRoot:
+   'rootBody'` of a session IS the tree's root: the Sun there; say so in the test's words).
+2. **Item 4, the browser specs** (none touched): tests/browser/integration/exposure.spec.ts:62;
+   tests/browser/render-core/exposure.spec.ts:65, 97; lighting.spec.ts:465, 490, 502; tests/browser/sky/
+   impostor.spec.ts:35, 125, 152, 257, 307; sky/integration.spec.ts:398, 402: each `defs.rootBodyId` is the
+   Earth; in a page there is no import of the helper, so take the body of the first site
+   (`Object.values(lab.defs.sites)[0].bodyId`) as the specs' own one-liner. impostor.spec.ts:307 takes "the
+   body that is neither the root nor the star" for the Moon: the home body's attractor child.
+3. **The 5 red of section 5** on the activated layout.
+4. **Decision 1's unit test** (both libraries; qa-translunar: no anchor for the home body after the Moon's
+   pass; an entry into a child's sphere and into a sibling's still anchored). `mapGhosts.ts` is the start.
+5. **DECISION 2, THE RENDER CORE'S FRAME BODIES** (the lead's word to build it in src/render/core as a small
+   PURE function with its unit test, called at renderer.ts:961 and 1102): the frame is given THE FOCUS SYSTEM
+   BY ROLE - the body of `snapshot.frame.origin`, its ancestors up to the root (the star among them), and the
+   origin body's attractor children; if more than MAX_BODIES qualify, the origin's body and the star are kept
+   and the rest taken by apparent angular radius at the camera, largest first (provisional: planet-render owns
+   the general design in wave 5). THE ORDER must be library-independent AND today's order on three bodies in
+   every scene (origin at the Earth and at the Moon: `earth, moon, sun`, which is tree order from the root and
+   id order alike there; ID ORDER is the one that is the same on both libraries, tree order from the Sun is
+   not). List every shader or pass that reads "body 0" as special. NOT STARTED. Read first: `frame.bodies` is
+   built from ALL snapshot bodies and features index it (`Math.min(MAX_BODIES, frame.bodies.length)` in
+   uniforms.ts:191, labPlanet.ts:237, oceanFeature.ts:805; `frame.bodies.findIndex` in the labs), so the
+   selection has to be where `frame.bodies` is made, not only at the two lines; `planetshineAt` takes its
+   sources from the whole snapshot (Venus lights the Earth on 32 bodies: section 5).
+6. **DECISION 3, THE MAP'S BODY-ORBIT LINES** (a pure function with its unit test in src/map, the lead's word;
+   provisional until map-multiplayer): the orbit line of a body is drawn when its PARENT is the body of the
+   view's frame (the focus's SOI body), OR, for a body B that is the frame's body or one of its ancestors, B's
+   own orbit and its siblings' once the view's extent exceeds B's sphere of influence. Three bodies: today's
+   picture exactly (the Moon's orbit). Where: src/map/scene.ts:684 (the loop that gathers `bodyOrbit` lines;
+   measured 10 such lines for 1 in a home-system view on the overlay). If it is more than a filter there, tell
+   the lead its size first.
+7. **DECISION 5, THE SKY PROBE'S ALBEDO MAPS** (src/render/sky/probe.ts:197 `loadAlbedoMaps`: every body with
+   terrain whose tile set the server lists; 27 for 2): measure on the activated layout what is fetched before
+   the first frame (files, bytes); if the cure is a filter by the selection of decision 2 with the rest on
+   first need, make it (src/render/sky, one place, unit-tested); else a request to planet-render with the
+   numbers and the bytes to the lead.
+8. **Item 5, the guard** (`tests/unit/fakes/homeByRole.test.ts`, not written): on the overlay library, for the
+   fake session and each lab world module that loads headless, the scene's home body has the sites, the ocean,
+   the air and the render sections; no vessel is further from the body of `frame.origin` than that body's
+   sphere of influence and that body's own `rRoot` is exactly zero (write it with differences: the sweep's rule
+   `origin` in tests/unit/fakes/deprecated.test.ts refuses `len()` of a ROOT position); the home body and its
+   moon are among the frame's bodies of decision 2.
+9. **THE PROOF, all of it.** (a) headless on both libraries: the session's gate (session-switch 2c) on the
+   live tree and bodies-activation's whole-gate dry run. (b) the browser on the live tree: the image gate 33 of
+   33 (compare only) and the cheapest spec of each lab touched (ocean, integration, render-core, atmosphere,
+   sky, cockpit, flight-ui, map-view, vehicle, vfx, terrain). (c) the browser on the activated layout: the
+   ocean's two specs (the ceilings 0.76 / 0.99 / 1.11, the box test at 1.5), then the image gate. EXPECT ON THE
+   ACTIVATED LAYOUT until decisions 2 and 3 are built: the frame's body indices shifted (the Earth 2, the Moon
+   3), Venus in the Earth's planetshine, the Earth's heliocentric orbit line through every home-system map view.
+
+## 7. How to run a suite on the activated layout (until bodies-activation's whole-gate dry run exists)
+
+Scratch (git-ignored, `out/scratch/home-by-role/`): `establish.ts` (section 1), `fakeBits.ts` and `old/` (section
+3), `awayBodies.ts` (the fake's away bodies against the session's), `mapGhosts.ts` (section 4), `layout.mjs`.
+A run's failures in two lines: `npx vitest run <paths> --reporter=json --outputFile=../x.json`, then
+`node -e "const r=require('../x.json');for(const f of r.testResults){const b=f.assertionResults.filter(a=>a.status==='failed');if(b.length)console.log(f.name,b.length)}"`.
+TWO LAYOUTS EXIST AND HOLD LINKS: `activated` (the baseline's) and `act2` (`--name=act2`); remove each with
+`node out/scratch/home-by-role/layout.mjs [--name=act2] --remove`, never with a recursive delete.
 
 `node out/scratch/home-by-role/layout.mjs` builds or refreshes `out/scratch/home-by-role/activated`: copies of
 the WORKING TREE's src, tests, tools, labs, server, deploy and configuration, data/defs with data/staged laid
@@ -86,7 +263,3 @@ into it as `tools/bodies/activate.mjs` plans it (68 files, the credits merged), 
 and data/sky. Then `cd out/scratch/home-by-role/activated && node ../../../../tools/dev/heavy.mjs --class=cpu --
 npx vitest run <paths>`. `--remove` unlinks the links first and then deletes the tree (the rule of
 tools/bodies/lib/layout.mjs). Refresh it after every edit: it is a copy.
-
-## 4. Left, exactly
-
-Everything of items 2 to 5 and the proof (this section is rewritten at every commit).
