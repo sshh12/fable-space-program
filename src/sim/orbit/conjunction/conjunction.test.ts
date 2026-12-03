@@ -38,7 +38,9 @@ let moon: string;
 beforeAll(async () => {
   defs = await loadLibrary();
   system = createBodySystem(defs);
-  earth = system.rootId;
+  // BY ROLE (as `mainIds` of tests/unit/sim-orbits/fixtures.ts): the Earth is the body of the library's launch
+  // sites and the Moon its first child. Not the root of the body tree: that is the Sun in the library of 32 bodies.
+  earth = Object.values(defs.sites)[0]!.bodyId;
   moon = system.body(earth).childIds[0]!;
   mu = system.body(earth).mu;
 });

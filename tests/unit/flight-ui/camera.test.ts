@@ -4,6 +4,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSession, FAKE_VESSEL_ID } from '@/core/fakes/fakeSession';
 import { createFakeSim, type FakeScene } from '@/core/fakes/fakeSim';
@@ -724,7 +725,7 @@ describe('the view manager across a replacement of the render root (presentation
     expect(views.mode).toBe('chase');
     const relBefore = v3.sub(views.camera!.positionRoot, vesselComRoot(s.vessels[0]!));
     const bodyId = s.vessels[0]!.bodyId;
-    expect(s.frame!.origin).toEqual({ kind: 'body', bodyId: defs.rootBodyId });
+    expect(s.frame!.origin).toEqual({ kind: 'body', bodyId: homeBodyId(defs) });
 
     // The origin goes from the root body to the Moon (384,000 km) between two frames.
     fake.setRenderRoot(bodyId);
@@ -736,7 +737,7 @@ describe('the view manager across a replacement of the render root (presentation
 
     // Back again, and the map is opened in the very frame that carries the new origin: the map rig starts on the
     // ray through the previous eye. Read in the old frame that eye would be 384,000 km from the vessel.
-    fake.setRenderRoot(defs.rootBodyId);
+    fake.setRenderRoot(homeBodyId(defs));
     fake.advance(DT);
     s = tagLabVehicle(fake.snapshot());
     expect(s.frame!.epoch).toBe(2);

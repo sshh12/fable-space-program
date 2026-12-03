@@ -10,6 +10,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { CameraState } from '@/core/contracts/render';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { conicFromState, conicPosition, conicTrueAnomaly, conicVelocity, type ConicElements } from '@/core/math/conic';
 import { quat } from '@/core/math/quat';
@@ -135,7 +136,7 @@ describe('breakpoint re-use in the scene builder', () => {
     defs = await loadDefs(fsDefSource());
     snapshot = createSyntheticFixture(defs, { correctionNodes: 3 }).snapshot;
   });
-  const earthOf = (s: SimSnapshot): Vec3 => s.bodies.find((b) => b.id === defs.rootBodyId)!.rRoot;
+  const earthOf = (s: SimSnapshot): Vec3 => s.bodies.find((b) => b.id === homeBodyId(defs))!.rRoot;
 
   it('a turning view is drawn from kept breakpoints and stays within tolerance on every frame', () => {
     const map = new MapController(defs);

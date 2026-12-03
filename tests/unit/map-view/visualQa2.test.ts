@@ -12,6 +12,7 @@ import type { PointerState } from '@/core/contracts/controls';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { v3 } from '@/core/math/vec3';
@@ -67,7 +68,7 @@ function segRect(ax: number, ay: number, bx: number, by: number, x0: number, y0:
 describe('labels are drawn fully or not at all (photo 2 / artifact 4)', () => {
   it('no icon, plate or text of a static frame has a partial alpha, whatever the camera (pad near the limb included)', () => {
     const s = createFakeSim(defs, { scene: 'lowOrbit' }).snapshot();
-    const body = s.bodies.find((b) => b.id === defs.rootBodyId)!;
+    const body = s.bodies.find((b) => b.id === homeBodyId(defs))!;
     const map = controller();
     let texts = 0;
     for (let i = 0; i < 96; i++) {
@@ -111,7 +112,7 @@ describe('labels are drawn fully or not at all (photo 2 / artifact 4)', () => {
 describe('the body silhouette and the visible limb (photo 1 / artifact 3, artifact 11)', () => {
   it('a body whose disc is drawn gets a silhouette ring: strong on the night side, faint on the day side', () => {
     const s = createFakeSim(defs, { scene: 'lowOrbit' }).snapshot();
-    const body = s.bodies.find((b) => b.id === defs.rootBodyId)!;
+    const body = s.bodies.find((b) => b.id === homeBodyId(defs))!;
     const map = controller();
     // looking at the terminator from the side: half the limb is lit, half dark
     const side = v3.normalize(v3.cross(body.sunDir, { x: 0, y: 0, z: 1 }));
@@ -141,8 +142,8 @@ describe('the body silhouette and the visible limb (photo 1 / artifact 3, artifa
   });
 
   it('lines behind the Earth end at the top of its limb glow; inside the shell only the solid sphere hides them', () => {
-    const atm = defs.bodies[defs.rootBodyId]!.render.atmosphere!;
-    const R = defs.bodies[defs.rootBodyId]!.radius;
+    const atm = defs.bodies[homeBodyId(defs)]!.render.atmosphere!;
+    const R = defs.bodies[homeBodyId(defs)]!.radius;
     const h = visibleAtmosphereHeight(R, atm, 0.03);
     expect(h).toBeGreaterThan(35e3);
     expect(h).toBeLessThan(70e3);

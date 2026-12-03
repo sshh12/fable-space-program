@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { BodyPose } from '@/core/contracts/render';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { quat } from '@/core/math';
 import { airglowTop } from '@/render/atmosphere/airglow';
@@ -156,7 +157,7 @@ describe('atmosphere and cloud definitions of the shipped bodies', () => {
         ozone[c]! += (w * 1.881e-6 * o3(l)) / o3(550);
       }
     }
-    const a = defs.bodies[defs.rootBodyId]!.render.atmosphere!;
+    const a = defs.bodies[homeBodyId(defs)]!.render.atmosphere!;
     for (let c = 0; c < 3; c++) {
       const r = rayleigh[c]! / weight[c]!;
       expect(a.rayleighScattering[c]! / r, `Rayleigh channel ${c}: band value ${r.toExponential(3)}`).toBeGreaterThan(0.95);

@@ -11,6 +11,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { CameraState } from '@/core/contracts/render';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId, homeMoonId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { latLonToDir } from '@/core/geo/cubeSphere';
@@ -80,7 +81,7 @@ describe('lines passing behind the eye (item 1)', () => {
   for (const scene of ['lowOrbit', 'translunar'] as const) {
     it(`${scene}: 720 camera orientations at 24,000 km, no drawn segment reaches behind the eye`, () => {
       const s = createFakeSim(defs, { scene }).snapshot();
-      const earth = s.bodies.find((b) => b.id === defs.rootBodyId)!.rRoot;
+      const earth = s.bodies.find((b) => b.id === homeBodyId(defs))!.rRoot;
       const map = controller();
       let cuts = 0;
       for (let i = 0; i < 72; i++) {
@@ -98,12 +99,12 @@ describe('lines passing behind the eye (item 1)', () => {
 
   it('the Moon orbit never crosses the Earth disc where it lies behind the Earth', () => {
     const s = createFakeSim(defs, { scene: 'lowOrbit' }).snapshot();
-    const earth = s.bodies.find((b) => b.id === defs.rootBodyId)!.rRoot;
+    const earth = s.bodies.find((b) => b.id === homeBodyId(defs))!.rRoot;
     const map = controller();
     for (let i = 0; i < 72; i++) {
       map.frame(s, orbitCamera(earth, (i / 72) * 2 * Math.PI, 0.35, 2.4e7), CSS);
       const scene = map.currentScene!;
-      const e = scene.bodies.find((b) => b.bodyId === defs.rootBodyId)!;
+      const e = scene.bodies.find((b) => b.bodyId === homeBodyId(defs))!;
       const line = scene.lines.find((l) => l.kind === 'bodyOrbit')!;
       const v = scene.verts;
       for (let k = line.start; k < line.start + line.count - 1; k++) {
@@ -438,7 +439,7 @@ describe('labels, clusters, SOI (items 6, 7, 10, 18)', () => {
 
   it('no SOI line is drawn from inside the sphere', () => {
     const s = createFakeSim(defs, { scene: 'lunarOrbit' }).snapshot();
-    const moon = s.bodies.find((b) => b.soiRadius !== null && b.orbit !== null)!;
+    const moon = s.bodies.find((b) => b.id === homeMoonId(defs))!;
     const map = controller();
     map.frame(s, orbitCamera(moon.rRoot, 0.3, 0.4, 7e6), CSS);
     expect(map.currentScene!.lines.some((l) => l.id === `soi:${moon.id}`)).toBe(false);
@@ -448,7 +449,7 @@ describe('labels, clusters, SOI (items 6, 7, 10, 18)', () => {
 
   it('surface targets on the visible hemisphere are drawn at full strength', () => {
     const s = createFakeSim(defs, { scene: 'lowOrbit' }).snapshot();
-    const body = s.bodies.find((b) => b.id === defs.rootBodyId)!;
+    const body = s.bodies.find((b) => b.id === homeBodyId(defs))!;
     const map = controller();
     let checked = 0;
     for (let i = 0; i < 48; i++) {

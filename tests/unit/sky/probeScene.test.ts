@@ -3,6 +3,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { FrameContext } from '@/core/contracts/render';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { v3, type Vec3 } from '@/core/math';
@@ -22,11 +23,11 @@ describe('probe weights against the render core planetshine (no light counted tw
     const s = snap('lowOrbit');
     const v = s.vessels[0]!.rRoot;
     const w = planetshineWeights(v, v, s, defs);
-    expect(w.has(defs.rootBodyId)).toBe(false);
+    expect(w.has(homeBodyId(defs))).toBe(false);
     const moon = [...w.keys()][0]!;
     expect(w.get(moon)).toBe(1);
     // The core's list for the Earth receiver is exactly that body.
-    expect(planetshineAt(s.bodies.find((b) => b.id === defs.rootBodyId)!.rRoot, defs.rootBodyId, s, defs).map((x) => x.bodyId)).toEqual([moon]);
+    expect(planetshineAt(s.bodies.find((b) => b.id === homeBodyId(defs))!.rRoot, homeBodyId(defs), s, defs).map((x) => x.bodyId)).toEqual([moon]);
   });
 
   it('on the lunar surface the Earth is planetshine and the Moon\'s ground is in the probe', () => {
@@ -34,7 +35,7 @@ describe('probe weights against the render core planetshine (no light counted tw
     const v = s.vessels[0]!;
     const w = planetshineWeights(v.rRoot, v.rRoot, s, defs);
     expect(w.has(v.bodyId)).toBe(false);
-    expect(w.get(defs.rootBodyId)).toBe(1);
+    expect(w.get(homeBodyId(defs))).toBe(1);
   });
 
   it('far out (translunar) every body is planetshine and the probe holds the sky only', () => {

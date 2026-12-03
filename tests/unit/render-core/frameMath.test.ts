@@ -4,6 +4,7 @@ import type { CameraState } from '@/core/contracts/render';
 import { NEAR_PLANE } from '@/core/contracts/render';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { mat4, quat, v3, type Vec3 } from '@/core/math';
@@ -203,8 +204,8 @@ describe('camera-relative poses (float64)', () => {
     const s0 = sim.snapshot();
     sim.advance(1 / 60);
     const s1 = sim.snapshot();
-    const earth1 = s1.bodies.find((b) => b.id === defs.rootBodyId)!;
-    const moon1 = s1.bodies.find((b) => defs.bodies[b.id]?.parent === defs.rootBodyId && defs.bodies[b.id]?.gravityRole === 'attractor')!;
+    const earth1 = s1.bodies.find((b) => b.id === homeBodyId(defs))!;
+    const moon1 = s1.bodies.find((b) => defs.bodies[b.id]?.parent === homeBodyId(defs) && defs.bodies[b.id]?.gravityRole === 'attractor')!;
     const v1 = s1.vessels[0]!;
     // Camera 12.3456789 m from the vessel, itself about 6,371 km from the origin.
     const offset = { x: 7.1234567, y: -9.7654321, z: 2.3456789 };
@@ -270,7 +271,7 @@ describe('sun, eclipses and planetshine', () => {
     expect(Math.abs(a - b)).toBeLessThan(0.004);
   });
   it('puts a point behind the Earth in shadow and a point in front in full light', () => {
-    const earth = snap.bodies.find((b) => b.id === defs.rootBodyId)!;
+    const earth = snap.bodies.find((b) => b.id === homeBodyId(defs))!;
     const behind = v3.addScaled(earth.rRoot, earth.sunDir, -2e7);
     const front = v3.addScaled(earth.rRoot, earth.sunDir, 2e7);
     expect(sunVisibilityAt(behind, snap, defs)).toBe(0);
@@ -285,7 +286,7 @@ describe('sun, eclipses and planetshine', () => {
     expect(lambertSpherePhase(0)).toBeCloseTo(1, 12);
     expect(lambertSpherePhase(Math.PI / 2)).toBeCloseTo(1 / Math.PI, 12);
     expect(lambertSpherePhase(Math.PI)).toBeCloseTo(0, 12);
-    const earth = snap.bodies.find((b) => b.id === defs.rootBodyId)!;
+    const earth = snap.bodies.find((b) => b.id === homeBodyId(defs))!;
     const receiver = v3.addScaled(earth.rRoot, earth.sunDir, 384.4e6); // sees a full Earth
     const shine = planetshineAt(receiver, null, snap, defs).find((s) => s.bodyId === earth.id)!;
     const lux = 0.2126 * shine.illuminance[0] + 0.7152 * shine.illuminance[1] + 0.0722 * shine.illuminance[2];
@@ -300,7 +301,7 @@ describe('sun, eclipses and planetshine', () => {
     expect(planetshineAt(v3.addScaled(earth.rRoot, earth.sunDir, 1.5 * 6371e3), null, snap, defs).some((s) => s.bodyId === earth.id)).toBe(false);
   });
   it('integrates the transmittance of the air along a ray: the zenith from space, a grazing ray through the limb, the ground in the way (request sky-lighting-10)', () => {
-    const earth = snap.bodies.find((b) => b.id === defs.rootBodyId)!;
+    const earth = snap.bodies.find((b) => b.id === homeBodyId(defs))!;
     const R = defs.bodies[earth.id]!.radius;
     const atm = defs.bodies[earth.id]!.render.atmosphere!;
     const up = v3.normalize(v3.cross(earth.sunDir, { x: 0.3, y: 0.5, z: 0.8 }));
@@ -329,7 +330,7 @@ describe('sun, eclipses and planetshine', () => {
     expect(atmosphereTransmittanceAlong(cam, v3.neg(up), snap, defs)).toEqual([0, 0, 0]);
   });
   it('hides a shining body behind the others: the Moon under a 200 km orbit\'s horizon lights nothing (request sky-lighting-8)', () => {
-    const earth = snap.bodies.find((b) => b.id === defs.rootBodyId)!;
+    const earth = snap.bodies.find((b) => b.id === homeBodyId(defs))!;
     const moon = snap.bodies.find((b) => b.id !== earth.id && b.id !== snap.starId)!;
     const R = defs.bodies[earth.id]!.radius;
     const u = v3.normalize(v3.sub(moon.rRoot, earth.rRoot));

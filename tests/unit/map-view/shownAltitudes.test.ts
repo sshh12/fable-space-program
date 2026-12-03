@@ -16,6 +16,7 @@ import type { PointerState } from '@/core/contracts/controls';
 import type { BodyDef, DefLibrary } from '@/core/contracts/defs';
 import type { Marker, SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim, type FakeScene } from '@/core/fakes/fakeSim';
 import { v3 } from '@/core/math/vec3';
@@ -37,7 +38,7 @@ let snapshot: SimSnapshot;
 
 beforeAll(async () => {
   shipped = await loadDefs(fsDefSource());
-  const home = shipped.bodies[shipped.rootBodyId]!;
+  const home = shipped.bodies[homeBodyId(shipped)]!;
   const jupiter: BodyDef = { ...home, id: 'jupiter', name: 'Jupiter', radius: JUPITER.radius, shape: { equatorialRadius: JUPITER.equatorial, polarRadius: JUPITER.polar }, ocean: null };
   defs = { ...shipped, bodies: { ...shipped.bodies, jupiter } };
   snapshot = createFakeSim(shipped, { scene: 'lowOrbit' }).snapshot();

@@ -17,6 +17,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { BodyDef, DefLibrary } from '@/core/contracts/defs';
 import type { Readouts, SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { UI_COLORS } from '@/core/ui/theme';
@@ -32,8 +33,8 @@ let base: SimSnapshot;
 
 beforeAll(async () => {
   const shipped = await loadDefs(fsDefSource());
-  const home = shipped.bodies[shipped.rootBodyId]!;
-  if (!home.atmosphere) throw new Error('the root body of the shipped library has no atmosphere to take the shape of the definition from');
+  const home = shipped.bodies[homeBodyId(shipped)]!;
+  if (!home.atmosphere) throw new Error('the home body of the shipped library has no atmosphere to take the shape of the definition from');
   const jupiter: BodyDef = {
     ...home,
     id: 'jupiter',

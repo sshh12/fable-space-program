@@ -14,6 +14,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, VehicleDef } from '@/core/contracts/defs';
+import { homeBodyId } from '@/core/defs/home';
 import type { VesselSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { formatPercent } from '@/ui/format';
@@ -103,7 +104,7 @@ describe('resource groups of a single-craft vessel: the computation of before th
       const base = Object.values(defs.scenarios).find((x) => x.vehicle === vehicle.id);
       expect(base, `a scenario that flies ${vehicle.id}`).toBeDefined();
       for (let fired = 0; fired <= vehicle.stages.length; fired++) {
-        const session = await makeSim(defs, orbitScenario(base!, `resources-${vehicle.id}-${fired}`, defs.rootBodyId, 300_000, 300_000, fired), terrain);
+        const session = await makeSim(defs, orbitScenario(base!, `resources-${vehicle.id}-${fired}`, homeBodyId(defs), 300_000, 300_000, fired), terrain);
         const s = session.snapshot();
         const v = active(s);
         expect(v.crafts.length, `${vehicle.id} after ${fired} stages`).toBe(1);
@@ -127,7 +128,7 @@ describe('resource groups of a single-craft vessel: the computation of before th
   it('the order is the vehicle file\'s and not the part list\'s: with two fuelled groups listed the other way round in the file, the groups of today follow the file, as the computation of before does', async () => {
     const vehicle = libraryVehicles()[0]!;
     const base = Object.values(defs.scenarios).find((x) => x.vehicle === vehicle.id)!;
-    const whole = (await makeSim(defs, orbitScenario(base, 'resources-whole', defs.rootBodyId, 300_000, 300_000, 0), terrain)).snapshot();
+    const whole = (await makeSim(defs, orbitScenario(base, 'resources-whole', homeBodyId(defs), 300_000, 300_000, 0), terrain)).snapshot();
     const listed = describeResources(whole, defs).map((g) => g.id);
     expect(listed.length).toBeGreaterThan(2);
     // The file with its last two groups that hold a resource in each other's place, flown by a session of its
@@ -135,7 +136,7 @@ describe('resource groups of a single-craft vessel: the computation of before th
     const [a, b] = listed.slice(-2) as [string, string];
     const swapped: VehicleDef = { ...vehicle, stageGroups: vehicle.stageGroups.map((g) => (g.id === a ? vehicle.stageGroups.find((x) => x.id === b)! : g.id === b ? vehicle.stageGroups.find((x) => x.id === a)! : g)) };
     const library: DefLibrary = { ...defs, vehicles: { ...defs.vehicles, [vehicle.id]: swapped } };
-    const s = (await makeSim(library, orbitScenario(base, 'resources-swapped', defs.rootBodyId, 300_000, 300_000, 0), terrain)).snapshot();
+    const s = (await makeSim(library, orbitScenario(base, 'resources-swapped', homeBodyId(defs), 300_000, 300_000, 0), terrain)).snapshot();
     expect(active(s).parts.map((p) => [p.instanceId, p.stageGroup])).toEqual(active(whole).parts.map((p) => [p.instanceId, p.stageGroup]));
     const now = describeResources(s, library);
     const before = resourcesBefore(active(s), swapped);

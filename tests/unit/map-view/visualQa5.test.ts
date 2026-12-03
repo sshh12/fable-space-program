@@ -11,6 +11,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { CameraState } from '@/core/contracts/render';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
+import { homeBodyId, homeMoonId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { v3 } from '@/core/math/vec3';
@@ -35,7 +36,7 @@ const pointer = (p: Partial<PointerState> = {}): PointerState => ({ x: -100, y: 
 /** The lab's default view of the synthetic scene (labs/map-view/main.ts) at a distance from a body. */
 function labCamera(s: SimSnapshot, bodyId: string, dist: number): CameraState {
   const body = s.bodies.find((b) => b.id === bodyId)!;
-  const moon = s.bodies.find((b) => b.orbit !== null)!;
+  const moon = s.bodies.find((b) => b.id === homeMoonId(defs))!;
   const active = s.vessels.find((v) => v.id === s.activeVesselId)!;
   const d = v3.normalize(v3.add(moon.orbit!.W, v3.scale(v3.normalize(active.rRoot), -0.35)));
   return orbitCamera(body.rRoot, Math.atan2(d.y, d.x), Math.asin(d.z), dist);
@@ -47,7 +48,7 @@ function synthetic(dist: number, focus: 'earth' | 'moon', selected: string | nul
   map.setActive(true);
   map.setDrawAtIntercept(atIntercept);
   if (selected) map.selectNode(selected);
-  const moonId = s.bodies.find((b) => b.orbit !== null)!.id;
+  const moonId = s.bodies.find((b) => b.id === homeMoonId(defs))!.id;
   const list = map.frame(s, labCamera(s, focus === 'earth' ? fx.rootId : moonId, dist), CSS)!;
   return { map, list, scene: map.currentScene! };
 }
@@ -324,8 +325,8 @@ describe('clusters, badges, the selection and the HUD (photo 4, 6, 7, 8, 12 / ar
   it('an off-screen body whose sphere of influence is drawn gets an edge chevron with its name', () => {
     const sim = createFakeSim(defs, { scene: 'translunar' });
     const s = sim.snapshot();
-    const earth = s.bodies.find((b) => b.orbit === null && b.id === defs.rootBodyId)!;
-    const moon = s.bodies.find((b) => b.orbit !== null)!;
+    const earth = s.bodies.find((b) => b.id === homeBodyId(defs))!;
+    const moon = s.bodies.find((b) => b.id === homeMoonId(defs))!;
     // looking at the Earth from the side away from the Moon, the Moon's SOI enters the frame at an edge
     const away = v3.normalize(v3.sub(earth.rRoot, moon.rRoot));
     const cam = lookAtCamera(v3.add(earth.rRoot, v3.scale(away, 1.6e8)), earth.rRoot, (50 * Math.PI) / 180, moon.orbit!.W);
