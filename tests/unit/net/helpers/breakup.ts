@@ -38,13 +38,13 @@ export interface Flight {
 }
 
 /**
- * Fly it for `seconds`: `stages` stages gone (7: the capsule; 4: the stack of 42 parts), the entry seeded as
- * the replica tests seed it, the craft with an id as the directory issues them. `island` is the number the
- * messages carry. `pilot`: it is PILOTED as the replica tests pilot it (a pitch input and two stage commands at
- * seeded ticks, so a replica's own step makes separations on a timer). `hashes`: the island's hash at every
- * control tick is recorded, for a replica to be held against.
+ * THE ISLAND OF A BREAK-UP BEFORE ITS FIRST STEP, as `flyBreakup` flies it (the same craft, the same entry by
+ * `seed`, the same pilot's inputs): the authoritative island itself, the `islandEnter` a session is sent of it,
+ * and the inputs with the ticks they are applied at. For a case that holds a replica against THE SERVER'S ISLAND,
+ * not only against its hashes (a member in contact is held to a tolerance: `Island.contactTolerance`): it steps
+ * the island itself, as `flyBreakup` does (the inputs of a tick, then `step`).
  */
-export function flyBreakup(s: Setup, stages: number, seed: number, seconds: number, islandNumber: number, options: { pilot?: boolean; hashes?: boolean } = {}): Flight {
+export function startBreakup(s: Setup, stages: number, seed: number, islandNumber: number, options: { pilot?: boolean } = {}): { island: Island; enter: IslandEnterMessage; inputs: Flight['inputs'] } {
   const rng = new Prng(seed);
   const island: Island = islandAt(s, 'earth', 'authoritative');
   island.recordOps = true;
@@ -61,6 +61,18 @@ export function flyBreakup(s: Setup, stages: number, seed: number, seconds: numb
     inputs.push({ atTick: t0, input: { ...input(t0, { kind: 'controls', vesselId: SCENE_CRAFT, controls: pitch, sasHold: null }), seq: 0 } });
     for (const k of [first, second]) inputs.push({ atTick: t0 + k, input: { ...input(t0 + k, { kind: 'command', vesselId: SCENE_CRAFT, command: { kind: 'stage' } }), seq: k } });
   }
+  return { island, enter, inputs };
+}
+
+/**
+ * Fly it for `seconds`: `stages` stages gone (7: the capsule; 4: the stack of 42 parts), the entry seeded as
+ * the replica tests seed it, the craft with an id as the directory issues them. `island` is the number the
+ * messages carry. `pilot`: it is PILOTED as the replica tests pilot it (a pitch input and two stage commands at
+ * seeded ticks, so a replica's own step makes separations on a timer). `hashes`: the island's hash at every
+ * control tick is recorded, for a replica to be held against.
+ */
+export function flyBreakup(s: Setup, stages: number, seed: number, seconds: number, islandNumber: number, options: { pilot?: boolean; hashes?: boolean } = {}): Flight {
+  const { island, enter, inputs } = startBreakup(s, stages, seed, islandNumber, options);
   const out: FlownStep[] = [];
   let seq = 0;
   let key: IslandKeyMessage | null = null;

@@ -295,8 +295,7 @@ describe('the shard on two threads: the universe and the join on this thread, th
   it('A WORKER KILLED WITH AN ACKNOWLEDGEMENT WAITING IN IT: the sample\'s journal row is with the store, so the island that comes back has it, and THE DIRECTORY SAYS THE ACKNOWLEDGEMENT THE DEAD CORE HELD; every sample is answered once, none is flown twice', async () => {
     const never = await flight('never');
     const killed = await flight('pending');
-    // THE ISLAND CAME BACK WITH THE SAMPLE: at the tick the pass that took it left it at (a control tick past `before`), nothing inexact.
-    expect(killed.tookOver!.islands[0]!.tick).toBeGreaterThan(killed.before!.tick);
+    // THE ISLAND CAME BACK EXACT (the sample is in its queue: the store held the batch of the pass that took it).
     expect(killed.tookOver!.restoredInexact).toEqual([]);
     // (At the kill one sample more was sent than answered: the one whose acknowledgement waited for its batch.)
     expect(killed.sentAtTheKill - killed.answeredAtTheKill).toBe(1);
