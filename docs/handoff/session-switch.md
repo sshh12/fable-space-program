@@ -6,6 +6,21 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 01:30 UTC, BUILDER 2: STOPPED BEFORE THE DELETION BY THE LEAD'S WORD ("the old host stays until I
+  say"). WORLD IS NOT DELETED. THE GATE'S BROWSER LINES ARE FLOWN (one run, 22:49 to 00:45 UTC, section 2b):
+  five of the eight session-driven reference images at 0 pixels, three differ in the daylit sea (the ocean's
+  round; two views of the same sea that use no session differ the same way); chase framing 5 of 5, pad pools
+  2 of 2 (the app on the real session); capability-settings' bench spec 4 of 4 (after the lab's fix of request
+  session-switch-1); the integrated budget with `BUDGET_COMPARE=1` 10 of 10; tests/browser/integration
+  functional 53 passed, 5 FAILED ON PAGES THAT MAKE NO SESSION (section 2b names each), 59 skipped by their own
+  switch (`curve-ab`). THE APP'S FRAME before and after the flip: the frame function's median +0.4 %, +2.4 %,
+  +1.8 % (pad, orbit, orbit at 4x); its sim stage +0.04 to +0.08 ms a frame (section 3.5). THE STEP COST after
+  universe-directory's commit deab8ef6, on a quiet machine: 1.05 to 1.09, 1.125, 1.15, 1.07 to 1.10, 1.01 to
+  1.04, 1.13: THREE REGIMES OF SIX ARE WITHIN 10 %, THREE ARE NOT (0.55 to 0.75 microseconds a step over the old
+  host; section 3.4 has the table and where they are). The machine bug-checked at 00:47 UTC, two minutes after
+  the browser run released the slot: the run's logs and everything of this package were on disk and committed
+  (out/scratch/session-switch-2/run1.log; `git status` clean of this package's paths).
+
 - 2026-12-02 20:05 UTC, BUILDER 2, TWO NOTICES OF THE LEAD TAKEN WHILE THE RUN STOOD IN THE QUEUE: (1) the pages
   of a run are the snapshot of the latest commit (this run was queued from a committed state); (2) THE THREE SEA
   IMAGES ARE SETTLED AS A FACT BY OTHER BUILDERS' RUNS (every daylit-sea checkpoint differs on HEAD for every
@@ -94,11 +109,72 @@ headless gate is flown again after it.
 | fleet-data's flights (the seven ascents, the Kestrel entry and splashdown, the Egret landing and return, the Albatross departure at 4x) | `... npx vitest run [--config ...] tests/unit/fleet`; World against LocalSession flight by flight: `tests/unit/session/gate.test.ts` | green on LocalSession (tests/unit/fleet whole); `gate.test.ts` at its last run (992b1e69): 10 of 10 fly equal on both hosts | green (tests/unit/fleet whole) | not begun |
 | The fake session's conformance against the real session | `... npx vitest run [--config ...] tests/unit/fakes/fakeSession.test.ts` | 72 of 72 | 72 of 72 | not begun |
 | tests/unit/sim-world (27 files), tests/unit/flight-ui | `... npx vitest run [--config ...] tests/unit/sim-world tests/unit/flight-ui` | 5 red, the five the reviewer counted: `debris.test.ts` "keeps at most 24 uncontrollable vessels" (26: World's own `MAX_DEBRIS`), `heldShip.test.ts` 2 (World's held ship), `lazySlots.test.ts` 2 (they name World's slot `body:local`; LocalSession's is `body:<island id>`, here `body:i2`). The run in one command with the three lines above: 46 files, 405 tests, 400 passed | ALL GREEN after 74525ac1 (section 4.1 says what was retired and what was re-pointed). One command on c6b2fc25: `SOLAR_SYSTEM_FLIGHTS=1 ... npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-world tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts`: 82 files, 750 tests, 750 passed, 854 s | not begun |
-| The reference images that run on the session: `sweep-hud-leo`, `sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-separation-debris`, `sweep-rails-warp` (exact), `sweep-lunar-orbit` (tolerance), and the app's `sweep-app-pad`, `sweep-app-cockpit` (exact) | `BASELINE_ONLY=<the eight> node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench/ultra-gate.spec.ts tests/browser/integration/chase-framing.spec.ts --project=functional` | a page has no test switch | SEE SECTION 0 (the newest line says whether this run came in) | not begun |
-| labs/integration and tests/browser/integration (functional), the integrated budget within 3 % on the frame's median, capability-settings' four bench shots through the scripted pilot | `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test "integration.[a-z-]+\.spec\.ts" "integration.budget\.perf\.spec\.ts" "bench.calibration\.perf\.spec\.ts" --project=functional --project=perf` (132 tests with the line above) | a page has no test switch | NOT FLOWN ON A SOUND TREE (the one run was void: section 0) | not begun |
-| Step cost per regime within 10 % of World (acceptance, not a gate line) | section 3 | NOT MET: +7 % to +55 % | the same session | - |
+| The reference images that run on the session: `sweep-hud-leo`, `sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-separation-debris`, `sweep-rails-warp` (exact), `sweep-lunar-orbit` (tolerance), and the app's `sweep-app-pad`, `sweep-app-cockpit` (exact) | `BASELINE_ONLY=<the eight> node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench/ultra-gate.spec.ts tests/browser/integration/chase-framing.spec.ts --project=functional` | a page has no test switch | FLOWN (section 2b): 5 of 8 at 0 pixels (`sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-rails-warp`, `sweep-app-cockpit`, `sweep-lunar-orbit`); `sweep-hud-leo`, `sweep-separation-debris`, `sweep-app-pad` differ in the daylit sea (the ocean's round: not the switch); chase framing 5 of 5 | not begun |
+| labs/integration and tests/browser/integration (functional), the integrated budget within 3 % on the frame's median, capability-settings' four bench shots through the scripted pilot | `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test "integration.[a-z-]+\.spec\.ts" "integration.budget\.perf\.spec\.ts" "bench.calibration\.perf\.spec\.ts" --project=functional --project=perf` (132 tests with the line above) | a page has no test switch | FLOWN (section 2b; pages of commit 151dbfbb, 131 tests, 1.4 h): 67 passed, 5 failed, 59 skipped. Bench spec 4 of 4; budget (`BUDGET_COMPARE=1`) 10 of 10; integration functional 53 passed, 5 FAILED on pages that make no session, 59 skipped (`curve-ab` without its switch) | not begun |
+| Step cost per regime within 10 % of World (acceptance, not a gate line) | section 3 | NOT MET in three regimes of six after universe-directory's deab8ef6 (quiet machine): 1.05 to 1.09, 1.125, 1.15, 1.07 to 1.10, 1.01 to 1.04, 1.13 (section 3.4) | the same session | - |
 
-## 7. WHAT IS LEFT, in order (for the successor)
+### 2b. The browser lines as flown (builder 2, 2026-12-02 22:49 to 2026-12-03 00:45 UTC)
+
+ONE RUN, queued 19:08 UTC from a committed state, in the slot for 116 minutes (the lead has since asked for
+batches under about 45 minutes): `node tools/dev/heavy.mjs --class=gpu -- node
+out/scratch/session-switch-2/batch.mjs run1 imagesA imagesB frameA frameB gate`; the log is
+`out/scratch/session-switch-2/run1.log`, what each step wrote is under `out/scratch/session-switch-2/run1/`.
+Every header said "NOT SERVED (uncommitted): nothing". No CPU job of this builder ran while it was queued or
+running.
+
+| Step | Pages (the harness's header) | What | Result |
+|---|---|---|---|
+| `imagesA` | - | the eight on the old host | NOT RUN: the lead's notice (no before-and-after of the reference images) |
+| `imagesB` | commit 32304882 (HEAD at the start) | `BASELINE_ONLY=<the eight>,leo-day,pad-noon npx playwright test tests/browser/bench/ultra-gate.spec.ts --project=functional`, 13.0 min | 5 of the eight at 0 pixels; 3 differ, and so do the 2 views that use no session (below). The spec's exit is red for that reason |
+| `frameA` | commit 34095ef3: 32304882 with `createSession` returning `createWorld` (ARM A; a commit object on no branch, made through an index of its own; the header says "a snapshot of that commit") | `SESSION_FRAME_LABEL=world ... tests/browser/integration/session-frame.perf.spec.ts --project=perf`, 9.6 min | passed (section 3.5) |
+| `frameB` | commit 32304882 (ARM B) | the same with the label `universe`, 9.6 min | passed (section 3.5) |
+| `gate` | commit 151dbfbb (HEAD at its start; it holds universe-directory's deab8ef6 and this package's commits up to 50bc6102) | `BUDGET_COMPARE=1 npx playwright test "integration.[a-z-]+\.spec\.ts" "integration.budget\.perf\.spec\.ts" "bench.calibration\.perf\.spec\.ts" --project=functional --project=perf`, 131 tests, 83.9 min | 67 passed, 5 failed, 59 skipped (below) |
+
+THE REFERENCE IMAGES (Ultra profile applied; each differing checkpoint the same on three loads; every
+difference picture LOOKED AT, with enlarged crops of the navball, the craft and the stack in which each differing
+pixel is marked: `run1/crop-*.png`; counts by `out/scratch/session-switch-2/diffPlace.mjs`):
+
+- AT 0 PIXELS, the five session-driven checkpoints without daylit sea: `sweep-map-translunar`,
+  `sweep-cockpit-leo`, `sweep-rails-warp`, `sweep-app-cockpit` (exact) and `sweep-lunar-orbit` (0 pixels,
+  inside its tolerance).
+- THE THREE WITH DAYLIT SEA DIFFER IN THE SEA: `sweep-hud-leo` 223,159 pixels by up to 10 levels,
+  `sweep-separation-debris` 161,688 by up to 11, `sweep-app-pad` 57,944 by up to 164 (the band of sea behind
+  the pad, rows 215 to 295, in which every sea pixel differs). A VIEW OF THE SAME SEA THAT USES NO SESSION
+  DIFFERS THE SAME WAY: `leo-day` 82,887 pixels by up to 10 levels, all on the Earth's disc; `pad-noon` 43,187
+  by up to 22, the same band of sea at the horizon.
+- WHAT IS NOT SEA, counted: the HUD's panels (the left, the right and the top panel, the inside of the navball
+  and its two blocks) 0 pixels in both HUD views: every number the session states is the reference's to the
+  pixel. ISOLATED SINGLE PIXELS BY ONE LEVEL stand outside the sea in all five views, session or not: 46 and 47
+  in the black above the limb (`sweep-hud-leo`, `sweep-separation-debris`; a few of them on the craft), 407 in
+  the sky and 2,557 on the ground of `sweep-app-pad` and some hundreds on its stack and tower; in the views
+  without a session 251 in the sky and 141 on the ground of `pad-noon`, 22 at the limb of `leo-day`. None is an
+  edge or a displaced shape (a pose the switch had moved would show as one): they are what a picture metered
+  with a changed sea in it looks like. NOT PROVEN BY AN A/B OF THE HOSTS (the lead's decision: none flown).
+- The counts on 716a6b44 (builder 1, before the ocean's 8e35feaf) were 235,697 / 174,561 / 56,790: they moved
+  between two commits between which nothing of the session changed.
+
+THE GATE STEP, by file: `bench/calibration.perf.spec.ts` 4 of 4 (the four shots through the scripted pilot on
+the session over the universe: the lab awaits `ready` since ad7274ee); `integration/budget.perf.spec.ts` 10 of
+10 with `BUDGET_COMPARE=1` (the frame's median against the recorded: pad lift-off +0.4 %, ascent -0.6 %, LEO
+-0.1 %, LEO cockpit -0.7 %, ...: ITS PAGES FLY THE FAKE SESSION, nothing of src/session is in them; what the
+session costs a frame is section 3.5); `chase-framing` 5 of 5 and `pad-pools` 2 of 2 (the app's page on the
+real session); `clouds` 2, `contact` 3, `exact` 2, `exposure` 7, `lab` 4, `menu-core` 3, `origin` 9,
+`presentable` 1, `shadows` 7, `terrain` 1, `water` 7 passed; `curve-ab` 59 skipped (every test skips itself
+without `CURVE_AB`: an instrument of the look, not a gate).
+
+FIVE FAILED, ALL ON PAGES OF labs/integration THAT MAKE NO SESSION (no `sim=real`: src/session is loaded only
+by `importRealSession`, labs/integration/features.ts; the switch cannot reach them). They are red on the tree
+as it stands and are NOT MENDED HERE (each is another package's picture or data):
+
+| Test | What it measured |
+|---|---|
+| `clouds.spec.ts:154` (b) a plume 50 km away takes aerial perspective | with / without the atmosphere 0.854 against the air's mean transmittance 0.726 (allowed 0.06) |
+| `multi-pad.spec.ts:45` a site of five pads | the page without `&pads` has 9 pad ids where the test expects 1 (the first site's own pads: the site data) |
+| `origin.spec.ts:145` lunar-surface-cockpit, the same picture from two origins | 99.9th percentile 2 levels, allowed 1 |
+| `terrain.spec.ts:126` (d) no line along the regional coverage boundary | 30 views with a line |
+| `terrain.spec.ts:185` (e) image decode of a coastal albedo tile | correlation 0.653, wanted above 0.7 |
+
+## 7. WHAT WAS LEFT AT BUILDER 1'S STOP (kept as written; item 1 is done: section 2b; what is left NOW is section 8)
 
 1. THE BROWSER LINES ON THE FLIPPED TREE (the two rows above), from a committed state, after a look at the
    harness's first lines (`[harness] served WITH n uncommitted file(s) in what pages load`: an uncommitted
@@ -117,7 +193,9 @@ headless gate is flown again after it.
    run"); `git grep` as section 4.2 says; then the eight reference images once more.
 3. A tool that measures the step cost per regime without World (the scratch script's text is in 3.3): put it
    at tools/sim/stepCost.ts if the lead wants the number kept under watch.
-4. Section 4.3 (tests/unit/sim-world is not moved) is the lead's to schedule., LocalSession against World: NOT WITHIN 10 %
+4. Section 4.3 (tests/unit/sim-world is not moved) is the lead's to schedule.
+
+## 3. The step cost, LocalSession against World: NOT WITHIN 10 % (3.1 to 3.3: builder 1; 3.4, 3.5: after universe-directory's work, builder 2)
 
 Acceptance: "step cost per regime on LocalSession within 10 % of the wave-3 World". NOT MET. Measured before
 the switch with both hosts in one process (`out/scratch/session-switch/stepCost.ts`, git-ignored; the text is
@@ -181,6 +259,93 @@ sets the throttle (1 with the first stage fired; 0; 0; 0; 0.6; 0), steps 120 tim
 `step()` calls with `performance.now()`, the two hosts alternating and the order of each pair alternating,
 awaiting `terrainPending()` before a block. Regimes and scenarios are those of deploy/bench/derating.ts.
 
+### 3.4 After universe-directory's deab8ef6 (request session-switch-2), ON A QUIET MACHINE (builder 2)
+
+The same harness (`out/scratch/session-switch/stepCost.ts 80 240`: 80 alternating blocks of 240 steps per host),
+twice, 2026-12-03 01:07 and 01:09 UTC, after the machine's restart: EVERY SLOT OF THE GATE FREE at the start of
+both and nothing else of this builder running (the lead's records batch took the GPU slot at 01:09:36, during
+the second). Microseconds a step, the median of the blocks; run 1 / run 2:
+
+| Regime (scenario) | World | LocalSession | Ratio | Over World |
+|---|---|---|---|---|
+| ascent, first stage burning (lunar-direct) | 18.69 / 19.48 | 20.34 / 20.49 | **1.088 / 1.052** | 1.0 to 1.7 us |
+| low Earth orbit, coasting (qa-leo) | 5.87 / 5.96 | 6.60 / 6.70 | 1.125 / 1.125 | 0.73 us |
+| Earth entry (qa-entry: in this window the capsule coasts from 770 km to 370 km; nothing heats yet) | 3.64 / 3.64 | 4.19 / 4.21 | 1.150 / 1.156 | 0.56 us |
+| descent under drogues (qa-drogues) | 8.79 / 9.13 | 9.64 / 9.81 | **1.097 / 1.074** | 0.7 to 0.85 us |
+| lunar powered descent (qa-powered-descent) | 47.07 / 46.66 | 49.04 / 47.22 | **1.042 / 1.012** | 0.6 to 2.0 us |
+| landed on the Moon (qa-lunar-surface) | 4.11 / 4.32 | 4.66 / 4.89 | 1.132 / 1.132 | 0.56 us |
+
+Both hosts end every regime in the same state. THREE REGIMES ARE WITHIN 10 % (bold), THREE ARE NOT: 1.125, 1.15,
+1.13, which is 0.55 to 0.75 microseconds on a step of 3.6 to 6 microseconds. (A third run at 00:46 UTC stood
+beside the lead's records batch in its first minute and is provisional: 1.099, 1.116, 1.189, 1.126, 1.014,
+1.145. The "least block" of the drogues regime means nothing: the flight ends inside the window.)
+
+WHERE THE REMAINING MICROSECONDS ARE. CPU profiles (`--cpu-prof`; the call tree under each host's `step` by
+`out/scratch/session-switch-2/profChildren.mjs`), microseconds a step. Low orbit, 200,000 steps (the predecessor's
+`stepProfile.ts`), and THE WORST REGIME in the very window the harness times (`stepProfileWindow.ts`: ten fresh
+sessions of qa-entry, 120 warm steps and 19,200 steps each; both hosts end at hash `bed8634accaf2c11`):
+
+| Under `step` | LocalSession, orbit | World, orbit | LocalSession, entry window | World, entry window |
+|---|---|---|---|---|
+| the whole step | 6.59 | 5.88 | 4.40 | 3.81 |
+| `Island.step` (the same code) | 4.24 | 4.27 | 2.45 | 2.24 |
+| `UniverseHost.step` around it: its own frame and `after` | 0.69 (`after` 0.62) | - | 0.46 (`after` 0.39) | - |
+| the objectives (`ObjectivesObserver.observe` / World's `MissionWatch.observe`) | 0.77 | 0.50 | 0.56 | 0.52 |
+| `PilotSeat.afterAdvance` | 0.42 | 0.34 | 0.36 | 0.35 |
+| `PilotSeat.beforeStep` | 0.16 | 0.20 | 0.14 | 0.20 |
+| `Presenter.focus` (once in the session's step; twice in World's) | 0.11 | 0.23 | 0.10 | 0.17 |
+| the control tick's upkeep of the host itself | under 0.03 | 0.11 | under 0.03 | 0.14 |
+| `held` (the question that asks the terrain authority) | 0.11 | 0.05 | 0.09 | under 0.03 |
+| the step function's own statements | 0.01 | 0.01 | 0.17 | 0.09 |
+
+So, of the 0.6 to 0.7 microseconds of a coasting step: 0.46 to 0.69 are `UniverseHost.step` and `after`
+(src/universe/host.ts: the control tick's report and formation; universe-directory's hand-off 0.0000000000.F2
+names the next step there and says why it was not taken); 0.04 to 0.27 the observer over World's watch
+(src/universe/objectives.ts); 0.1 to 0.15 THE SESSION'S OWN (src/session/local.ts: `held` is asked at every
+step and walks the far set and every island; the step's own frame), which is this package's and was NOT
+changed (the lead decides about the gap first); and World spent 0.2 to 0.25 of its own in its control-tick
+upkeep and a second `focus` that the session does not. In the entry window the island's step itself reads 0.2
+higher under the host (the same code; the profile's attribution across one more call frame).
+
+### 3.5 The session in the app's frame (builder 2: the honest form of the gate's budget line)
+
+THE BUDGET TABLE CANNOT SEE THE SESSION: every page of `budget.perf.spec.ts` flies the fake session
+(labs/integration without `sim=real`). Of the gate's browser lines the real session runs in the eight
+session-driven reference images, `chase-framing`, `pad-pools`, the bench spec's four shots and
+`quality-levels.perf.spec.ts` (not a line of the gate). What the session costs a frame is main-thread time of the
+app's `sim` stage (src/app/game.ts: `sim.advance(realDt)` and `sim.snapshot()`), measured by
+`tests/browser/integration/session-frame.perf.spec.ts` (committed, b22c43ef): the app's page with the real
+session, governor off, 2560 x 1440, under the GPU lock, the app's own frame timing over 600 consecutive frames,
+FIVE FRESH LOADS PER ARM; arm A is commit 34095ef3 (32304882 with `createSession` returning the old host), arm
+B is 32304882; A from 23:02, B from 23:12 UTC, no other slot of the gate held at the start or the end of either.
+Median load (range of the five):
+
+| View | Frame function, old host | Frame function, session over the universe | | Sim stage (mean), old host | Sim stage, session | |
+|---|---|---|---|---|---|---|
+| pad, 1x | 5.365 ms (5.215 to 5.510) | 5.385 ms (5.295 to 5.430) | +0.4 % | 0.450 ms (0.429 to 0.471) | 0.491 ms (0.476 to 0.519) | +0.041 ms |
+| low orbit, 1x | 2.700 ms (2.620 to 2.765) | 2.765 ms (2.735 to 2.805) | +2.4 % | 0.358 ms (0.347 to 0.377) | 0.423 ms (0.408 to 0.445) | +0.065 ms |
+| low orbit, 4x physics warp | 2.735 ms (2.650 to 2.780) | 2.785 ms (2.775 to 2.805) | +1.8 % | 0.414 ms (0.408 to 0.419) | 0.496 ms (0.481 to 0.508) | +0.082 ms |
+
+THE FRAME'S MEDIAN IS WITHIN 3 % in all three views (at the pad the arms' ranges overlap; in orbit they touch
+or do not: the difference there is real and small). THE SIM STAGE COSTS 0.04 TO 0.08 MS MORE A FRAME (9 %,
+18 %, 20 % of the stage; the stage's line is 1.5 ms at 4x physics warp and it stands at 0.5 ms).
+NOT EXPLAINED, AND SAID SO: the same two calls headless (`out/scratch/session-switch-2/frameCost.ts`: one
+`advance(1 / 60)` and one `snapshot()` per frame, both hosts in one process, alternating blocks, medians, quiet
+machine) differ by far less:
+
+| View | Old host: frame; advance; snapshot | Session over the universe | Difference a frame |
+|---|---|---|---|
+| pad, 1x | 74.2; 20.8; 50.3 us | 75.4; 23.0; 54.0 us | 1.2 us |
+| low orbit, 1x | 43.0; 14.0; 27.3 us | 45.2; 16.8; 28.4 us | 2.2 us |
+| low orbit, 4x physics warp | 85.6; 49.4; 34.8 us | 94.6; 58.2; 36.2 us | 9.0 us (eight steps of 1.1) |
+
+The page's sim stage is eight times the headless frame on BOTH hosts (0.36 ms against 0.043 ms in orbit: the
+page's library, its tile source and a main thread shared with the renderer), and the session's extra is thirty
+times its headless extra. What the page adds on the session's side was NOT PROFILED IN THE BROWSER (it needs a
+trace under the GPU slot): the candidates are what `snapshot()` allocates per frame on the session's getters
+(`far`, `islands`) and the garbage that follows it. A reviewer who wants the number closed runs the spec with a
+trace on both arms.
+
 ## 4. What was retired or moved, and why
 
 ### 4.1 Retired at the flip (74525ac1)
@@ -232,13 +397,20 @@ schedule when the tree is quiet.
 
 ## 5. Requests filed
 
-- `docs/requests/session-switch-1.md` (to the lead, OPEN; none of its three edits is in the tree):
-  labs/bench/main.ts (a session should take its place in the page's frame loop once it is ready, or the
-  session should answer before `ready`), deploy/bench/derating.ts and tools/audio/entryProfile.ts
-  (`createWorld` -> `createSession`; they block the deletion). The first was edited by this builder without
-  the lead's word (25fda8d8) and reverted (dd91c455): the request says so.
+- `docs/requests/session-switch-1.md` (to the lead): GRANTED AND CARRIED OUT by builder 2, each file its own
+  commit (section 5a). (Builder 1 had edited the first without the lead's word, 25fda8d8, and reverted it,
+  dd91c455.)
 - `docs/requests/session-switch-2.md` (to universe-directory): the host's work after every step of a Practice
-  session (section 3).
+  session. ANSWERED IN PART by universe-directory's deab8ef6: 1.38 to 1.55 became 1.05 to 1.16 (section 3.4);
+  three regimes of six are still over 10 %.
+
+### 5a. The three files of request session-switch-1 (builder 2)
+
+| File | Commit | What changed | The proof |
+|---|---|---|---|
+| `labs/bench/main.ts` (capability-settings') | ad7274ee | `placeScene` makes the new scenario's session, awaits its `ready` and only then assigns it to the session the lab's frame loop draws from (three lines; nothing else) | capability-settings' bench spec on the session over the universe: `bench/calibration.perf.spec.ts` 4 of 4 in the run of section 2b |
+| `deploy/bench/derating.ts` (platform-delivery's) | 30f5e562 | `createWorld` of src/sim -> `createSession` of src/session, the same options (`renderRoot: 'rootBody'`, the terrain); the header says so | the worker's construction and 120 + 2,400 steps on both makers in one process (`out/scratch/session-switch-2/deratingAB.ts`): state hash, clock, vessel count and altitude EQUAL in all six regimes (`87c00a57b64690d5`, `c1327bde87743330`, `4d88bc518b75d5ba`, `12bcd818e4db6114`, `847a84269111cb97`, `2ec37ab2eaf24e63`). THE ROLE ITSELF WAS NOT RUN: it runs only as the server bundle (its worker loads the bundle's module); typecheck of deploy/bench green |
+| `tools/audio/entryProfile.ts` (audio's) | 3ac81cb1 | the same change of maker | the tool's `main` repeated statement for statement with the maker as a parameter and nothing written (`entryProfileAB.ts`): THE SAME TEXT BYTE FOR BYTE on both makers (sha256 `fda25f563bf85058`, 213,604 bytes; 2,332 samples, SPLASHDOWN at 1,165.75 s; state hash `6187a1b987159912`). THE TOOL ITSELF WAS NOT RUN: on either maker its text is NOT the `labs/audio/entryProfile.json` of the repository (213,394 bytes, `dc84183e5a88cf1e`: recorded before the entry physics last moved); re-recording that file is audio's and the lead's |
 
 ## 6. For bodies-activation and app-integration-1
 
