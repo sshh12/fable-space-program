@@ -24,7 +24,7 @@ import { carryLimit, mayInteract, solidWindow } from '@/universe/solid';
 import { encodeDoc } from '@/universe/stored';
 import type { Universe } from '@/universe/universe';
 import { restoredFrom } from './restore-audit';
-import { TPS, at, beside, circular, coast, craft, rig, rulesWith, type Rig } from './fixtures';
+import { TPS, aboutBody, at, beside, circular, coast, craft, rig, rulesWith, type Rig } from './fixtures';
 import { rule } from './mutation';
 import { lookAtPads, padFaults, padWatch, padWatchReset, type PadWatch } from './padView';
 
@@ -91,7 +91,7 @@ function hub(rg: Rig, tick: number): { r: Vec3; v: Vec3 } {
 function stateOf(rg: Rig, id: string, tick: number): { r: Vec3; v: Vec3 } | null {
   const rec = rg.u.vessels.get(id);
   if (!rec || rec.landed) return null;
-  const s = rg.u.stateAt(rec, Math.max(tick, rec.headTick));
+  const s = aboutBody(rg, rec, Math.max(tick, rec.headTick));
   return s ? { r: s.r, v: s.v } : null;
 }
 

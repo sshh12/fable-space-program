@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { WARP_LEVELS } from '@/core/contracts/defs';
 import { v3 } from '@/core/math/vec3';
 import { mayLeave } from '@/universe/clockPlan';
-import { DAY, TPS, circular, craft, crossing, fly, rig, rulesWith, ship, type Rig } from './fixtures';
+import { DAY, TPS, aboutBody, circular, craft, crossing, fly, rig, rulesWith, ship, type Rig } from './fixtures';
 import { rule } from './mutation';
 
 function rng(seed: number): () => number {
@@ -153,7 +153,7 @@ describe('review 1, finding 11: a rate request, a fork and a jump cost the direc
     rg.u.timeRequest('ann', rg.u.tickOf(own), { kind: 'setRate', warpIndex: 0 });
     const at = rg.u.tickOf(own);
     const mover = rg.u.vessel('mover')!;
-    const now = rg.u.stateAt(mover, at) ?? rg.u.stateAt(mover, mover.headTick)!;
+    const now = aboutBody(rg, mover, at) ?? aboutBody(rg, mover, mover.headTick)!;
     const sooner = crossAt - 3600 * TPS;
     rg.u.addPassive({ id: 'sooner', kind: 'debris', crafts: [craft('sooner', null, { command: false })], tick: at, bodyId: rg.earth, landed: false, ...crossing(rg, { r: now.r, v: now.v }, Math.max(at, mover.headTick), sooner, 4), radius: 2, massKg: 400 }, null);
     const before = rg.u.screenWork.rowsAsked;

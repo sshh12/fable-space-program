@@ -190,16 +190,22 @@ describe('the expiry table', () => {
     expect(rg.u.toPassive('a~stage')).toBe(true);
     expect(rg.u.vessel('a~stage')!.status).toBe('passive');
     // Beyond the lost distance (50,000 km here) and not bound to the root: a passive vessel at the sweep, a flown one at its report.
+    // (THE EDGE OF THE SYSTEM IS ABOUT THE ROOT BODY, BY ROLE: the Earth on a library rooted there, the Sun on the
+    // Sun-rooted one. The two pieces are entered about the root, outside it and beyond the lost distance.)
+    const root = rg.system.body(rg.system.rootId);
+    const out = Math.max(60_000_000, 3 * root.radius);
+    const aboutRoot = (id: string, s: { r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number } }): void =>
+      void rg.u.addPassive({ id, kind: 'debris', crafts: [craft(id, null, { command: false })], tick: rg.u.liveTick(), bodyId: rg.system.rootId, landed: false, r: s.r, v: s.v, radius: 2, massKg: 500 }, 'live');
     const escaping = (radius: number): { r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number } } => {
-      const c = circular(rg.mu, radius);
+      const c = circular(root.mu, radius);
       return { r: c.r, v: { x: c.v.x * 1.6, y: c.v.y * 1.6, z: c.v.z * 1.6 } };
     };
-    debris(rg, 'bound', circular(rg.mu, 60_000_000));
-    debris(rg, 'far', escaping(60_000_000));
+    aboutRoot('bound', circular(root.mu, out));
+    aboutRoot('far', escaping(out));
     expect(rg.u.sweep().removed).toEqual([{ vesselId: 'far', reason: 'lost' }]);
     expect(rg.u.vessels.has('bound')).toBe(true);
     rg.effects();
-    rg.u.report(island.id, island.epoch, island.tick, [at('a', rg.earth, escaping(70_000_000))]);
+    rg.u.report(island.id, island.epoch, island.tick, [at('a', rg.system.rootId, escaping(out + 10_000_000))]);
     expect(rg.u.vessels.has('a')).toBe(false);
     expect(pick(rg.effects(), 'removed')).toContainEqual(expect.objectContaining({ vesselId: 'a', reason: 'lost' }));
     expect(rg.u.pilots.get('ann')!.vesselId).toBeNull();

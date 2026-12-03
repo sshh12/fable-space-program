@@ -8,12 +8,12 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 import { TICK_FOR_EVER } from '@/sim/orbit/conjunction';
 import { relocationDirections } from '@/universe/claims';
 import { isSolidFor, mayInteract, solidWindow, viewOf } from '@/universe/solid';
-import { DAY, EPOCH, TPS, YEAR, at, beside, circular, coast, craft, debris, fly, pick, rig, rulesWith, ship, towardMoon, type Rig } from './fixtures';
+import { DAY, EPOCH, TPS, YEAR, aboutBody, at, beside, circular, coast, craft, debris, fly, pick, rig, rulesWith, ship, towardMoon, type Rig } from './fixtures';
 import { rule } from './mutation';
 
 /** The state of a passive vessel at a tick (Earth frame), shifted by an offset and a velocity difference. */
 function near(rg: Rig, vesselId: string, tick: number, offset: Vec3, dv: Vec3 = v3.zero()): { r: Vec3; v: Vec3 } {
-  const s = rg.u.stateAt(rg.u.vessel(vesselId)!, tick)!;
+  const s = aboutBody(rg, rg.u.vessel(vesselId)!, tick)!;
   return beside({ r: s.r, v: s.v }, offset, dv);
 }
 
@@ -245,7 +245,7 @@ describe('U4: the claim in three steps', () => {
     rg.wait(1);
     expect(reportAt(rg, 'ferry', (t) => near(rg, 'station', t, { x: 150 + 15, y: 0, z: 0 })).ok).toBe(true);
     expect(island.heldFor.has('reservation')).toBe(true);
-    const where = rg.u.stateAt(rg.u.vessel('ferry')!, island.tick)!;
+    const where = aboutBody(rg, rg.u.vessel('ferry')!, island.tick)!;
     // THE EVENT: the station is destroyed (a removal that does not wait).
     rg.effects();
     expect(rg.u.remove('station', 'destroyed', true)).toBe('removed');
@@ -327,7 +327,7 @@ describe('U4: the claim in three steps', () => {
     expect(island.vessels.has('station')).toBe(true);
     expect(island.copies.has('station')).toBe(false);
     // The committed state is where its coast put it at the island's tick.
-    const now = rg.u.stateAt(station, station.headTick)!;
+    const now = aboutBody(rg, station, station.headTick)!;
     expect(v3.len(now.r)).toBeCloseTo(7_000_000, -1);
   });
 
@@ -569,11 +569,11 @@ describe('U5: materialise', () => {
     fly(rg, 'vic', 'victim');
     const island = rg.u.islandOf('victim')!;
     rg.wait(1);
-    reportAt(rg, 'victim', (t) => ({ r: rg.u.stateAt(rg.u.vessel('victim')!, t)!.r, v: rg.u.stateAt(rg.u.vessel('victim')!, t)!.v }));
+    reportAt(rg, 'victim', (t) => ({ r: aboutBody(rg, rg.u.vessel('victim')!, t)!.r, v: aboutBody(rg, rg.u.vessel('victim')!, t)!.v }));
     // The intruder goes passive 3 m from the victim's centre (a hold, a logout): it has just appeared.
     rg.wait(1);
     const tick = rg.u.liveTick();
-    const vicNow = rg.u.stateAt(rg.u.vessel('victim')!, tick)!;
+    const vicNow = aboutBody(rg, rg.u.vessel('victim')!, tick)!;
     reportAt(rg, 'victim', () => ({ r: vicNow.r, v: vicNow.v }));
     ship(rg, 'intruder', 'ivy', beside({ r: vicNow.r, v: vicNow.v }, { x: 3, y: 0, z: 0 }), tick, {}, 4);
     expect(rg.u.vessel('intruder')!.committedUpMs).toBeGreaterThan(rg.u.vessel('victim')!.committedUpMs);
@@ -594,16 +594,16 @@ describe('U5: materialise', () => {
     expect(island.heldFor.has('reservation')).toBe(true);
     expect(rg.u.reserve(island.id, island.epoch, 'intruder').ok).toBe(true);
     // It does not clear (nothing in this model moves either): after 30 s the later vessel is MOVED, not removed.
-    const victimAt = (): { r: Vec3; v: Vec3 } => rg.u.stateAt(rg.u.vessel('victim')!, rg.u.liveTick())!;
+    const victimAt = (): { r: Vec3; v: Vec3 } => aboutBody(rg, rg.u.vessel('victim')!, rg.u.liveTick())!;
     for (let i = 0; i < 29; i++) {
       rg.wait(1);
-      expect(reportAt(rg, 'victim', (t) => ({ r: rg.u.stateAt(rg.u.vessel('victim')!, t)!.r, v: rg.u.stateAt(rg.u.vessel('victim')!, t)!.v })).ok).toBe(true);
+      expect(reportAt(rg, 'victim', (t) => ({ r: aboutBody(rg, rg.u.vessel('victim')!, t)!.r, v: aboutBody(rg, rg.u.vessel('victim')!, t)!.v })).ok).toBe(true);
     }
     expect(pick(rg.effects(), 'relocate')).toEqual([]);
     expect(rg.u.movedWhileAway('ivy')).toEqual([]);
     rg.wait(1);
     const before = victimAt();
-    const intruderBefore = rg.u.stateAt(rg.u.vessel('intruder')!, rg.u.liveTick())!;
+    const intruderBefore = aboutBody(rg, rg.u.vessel('intruder')!, rg.u.liveTick())!;
     reportAt(rg, 'victim', () => ({ r: before.r, v: before.v }));
     const done = rg.effects();
     expect(pick(done, 'removed')).toEqual([]);
@@ -724,7 +724,8 @@ describe('U5: materialise', () => {
     expect(home).toMatchObject({ status: 'attended', islandId: island.id, x: hers.r.x, y: hers.r.y, z: hers.r.z });
     expect(rg.u.pilots.get('olga')).toMatchObject({ vesselId: 'home' });
     expect(pick(done, 'notice').filter((n) => n.notice === 'range')).toEqual([]);
-    expect(rg.u.separation(home, squat, island.tick)!.distance).toBeCloseTo(6 + 4 + rg.u.rules.time.jumpArrivalClearance, 6);
+    // (To 0.05 mm: the directory measures two rows in the ROOT frame, an astronomical unit from the origin on the Sun-rooted library, where a metre is known to some 0.03 mm. It was 0.5 um while the root was the Earth.)
+    expect(rg.u.separation(home, squat, island.tick)!.distance).toBeCloseTo(6 + 4 + rg.u.rules.time.jumpArrivalClearance, 4);
     // THE STRANGER KEEPS HIS SHIP, 57 m from where he parked it, and is told when he is back (no session of his is open).
     expect(squat.crafts[0]!.ownerId).toBe('stan');
     expect(rg.u.movedWhileAway('stan')).toEqual([expect.objectContaining({ vesselId: 'squat', awayFromVesselId: 'home', name: squat.crafts[0]!.name })]);
@@ -739,18 +740,18 @@ describe('U5: materialise', () => {
     fly(rg, 'vic', 'victim');
     const island = rg.u.islandOf('victim')!;
     rg.wait(1);
-    reportAt(rg, 'victim', (t) => ({ r: rg.u.stateAt(rg.u.vessel('victim')!, t)!.r, v: rg.u.stateAt(rg.u.vessel('victim')!, t)!.v }));
+    reportAt(rg, 'victim', (t) => ({ r: aboutBody(rg, rg.u.vessel('victim')!, t)!.r, v: aboutBody(rg, rg.u.vessel('victim')!, t)!.v }));
     // The intruder goes passive 3 m from the victim's centre (a hold, a logout): it has just appeared.
     rg.wait(1);
     const tick = rg.u.liveTick();
-    const vicNow = rg.u.stateAt(rg.u.vessel('victim')!, tick)!;
+    const vicNow = aboutBody(rg, rg.u.vessel('victim')!, tick)!;
     reportAt(rg, 'victim', () => ({ r: vicNow.r, v: vicNow.v }));
     ship(rg, 'intruder', 'ivy', beside({ r: vicNow.r, v: vicNow.v }, { x: 3, y: 0, z: 0 }), tick, {}, 4);
     // THE PILOT MANOEUVRES AFTER IT APPEARED (his island reports a trajectory that changed, at the place he stands
     // at): his presence there is committed now, later than the parked ship's.
     rg.wait(1);
     const burnt = rg.u.liveTick();
-    const vicThen = rg.u.stateAt(rg.u.vessel('victim')!, burnt)!;
+    const vicThen = aboutBody(rg, rg.u.vessel('victim')!, burnt)!;
     expect(rg.u.report(island.id, island.epoch, burnt, [at('victim', rg.earth, { r: vicThen.r, v: vicThen.v }, { replan: true })])).toBe(true);
     expect(rg.u.vessel('victim')!.committedUpMs).toBeGreaterThan(rg.u.vessel('intruder')!.committedUpMs);
     rg.effects();
@@ -773,11 +774,11 @@ describe('U5: materialise', () => {
     const parkedAt = { x: rg.u.vessel('intruder')!.x, y: rg.u.vessel('intruder')!.y, z: rg.u.vessel('intruder')!.z };
     for (let i = 0; i < 29; i++) {
       rg.wait(1);
-      expect(reportAt(rg, 'victim', (t) => ({ r: rg.u.stateAt(rg.u.vessel('victim')!, t)!.r, v: rg.u.stateAt(rg.u.vessel('victim')!, t)!.v })).ok).toBe(true);
+      expect(reportAt(rg, 'victim', (t) => ({ r: aboutBody(rg, rg.u.vessel('victim')!, t)!.r, v: aboutBody(rg, rg.u.vessel('victim')!, t)!.v })).ok).toBe(true);
     }
     expect(pick(rg.effects(), 'relocate')).toEqual([]);
     rg.wait(1);
-    const before = rg.u.stateAt(rg.u.vessel('victim')!, rg.u.liveTick())!;
+    const before = aboutBody(rg, rg.u.vessel('victim')!, rg.u.liveTick())!;
     reportAt(rg, 'victim', () => ({ r: before.r, v: before.v }));
     const done = rg.effects();
     expect(pick(done, 'removed')).toEqual([]);
@@ -787,7 +788,7 @@ describe('U5: materialise', () => {
     // Along the line of centres, away from the parked ship: from 3 m to 60 m between the centres.
     expect(moved[0]!.distance).toBeCloseTo(57, 1);
     expect(rg.u.separation(rg.u.vessel('victim')!, rg.u.vessel('intruder')!, island.tick)!.distance).toBeCloseTo(6 + 4 + rg.u.rules.time.jumpArrivalClearance, 6);
-    const line = v3.normalize(v3.sub(before.r, rg.u.stateAt(rg.u.vessel('intruder')!, island.tick)!.r));
+    const line = v3.normalize(v3.sub(before.r, aboutBody(rg, rg.u.vessel('intruder')!, island.tick)!.r));
     expect(v3.len(v3.sub(v3.normalize(moved[0]!.dr), line))).toBeLessThan(1e-6);
     // The pair ended; the pilot, who gave no input in all that time, is still aboard and is told how far.
     expect(pick(done, 'clearing').at(-1)).toMatchObject({ a: 'intruder', b: 'victim', on: false });
@@ -958,7 +959,7 @@ describe('U5: materialise', () => {
       const flown = rg.u.vessel('flown')!;
       const gaps = ['inside', 'blocker'].map((id) => rg.u.separation(flown, rg.u.vessel(id)!, island.tick)!.distance);
       // The line of centres the search stood on: from `inside` to where the flown ship was at that tick.
-      const between = v3.sub(where(island.tick).r, rg.u.stateAt(rg.u.vessel('inside')!, island.tick)!.r);
+      const between = v3.sub(where(island.tick).r, aboutBody(rg, rg.u.vessel('inside')!, island.tick)!.r);
       return { dr: moved[0]!.dr, distance: moved[0]!.distance, gaps, line: v3.normalize(between), between };
     };
     const first = await run(['flown', 'inside', 'blocker']);
@@ -974,7 +975,8 @@ describe('U5: materialise', () => {
     const expected = directions[5]!;
     expect(Math.abs(v3.dot(expected, first.line))).toBeLessThan(1e-9);
     expect(v3.len(first.between)).toBeCloseTo(3, 1);
-    expect(v3.len(v3.sub(first.dr, v3.sub(v3.scale(expected, 60), first.between)))).toBeLessThan(1e-6);
+    // (To 0.1 mm: root-frame positions an astronomical unit from the origin; it was a micrometre while the root was the Earth.)
+    expect(v3.len(v3.sub(first.dr, v3.sub(v3.scale(expected, 60), first.between)))).toBeLessThan(1e-4);
     const second = await run(['blocker', 'inside', 'flown']);
     expect(second.dr).toEqual(first.dr);
     expect(second.distance).toBe(first.distance);
@@ -1200,7 +1202,7 @@ describe('U5: materialise', () => {
     ship(rg, 'victim', 'vic', s, rg.u.liveTick(), {}, 6);
     fly(rg, 'vic', 'victim');
     const island = rg.u.islandOf('victim')!;
-    const self = (t: number): { r: Vec3; v: Vec3 } => ({ r: rg.u.stateAt(rg.u.vessel('victim')!, t)!.r, v: rg.u.stateAt(rg.u.vessel('victim')!, t)!.v });
+    const self = (t: number): { r: Vec3; v: Vec3 } => ({ r: aboutBody(rg, rg.u.vessel('victim')!, t)!.r, v: aboutBody(rg, rg.u.vessel('victim')!, t)!.v });
     rg.wait(1);
     reportAt(rg, 'victim', self);
     rg.wait(1);
@@ -1227,7 +1229,7 @@ describe('U5: materialise', () => {
     const parked = ship(rg, 'parked', 'pat', beside(self(rg.u.liveTick()), { x: 2500, y: 0, z: 0 }), rg.u.liveTick() - 5000, {}, 4);
     rg.wait(1);
     // (It is on a collision course: 1.5 km off, closing at 300 m/s. `replan`: the island's vessel was flown there.)
-    reportAt(rg, 'victim', (t) => beside({ r: rg.u.stateAt(parked, t)!.r, v: rg.u.stateAt(parked, t)!.v }, { x: -1500, y: 0, z: 0 }, { x: 300, y: 0, z: 0 }), { replan: true });
+    reportAt(rg, 'victim', (t) => beside({ r: aboutBody(rg, parked, t)!.r, v: aboutBody(rg, parked, t)!.v }, { x: -1500, y: 0, z: 0 }, { x: 300, y: 0, z: 0 }), { replan: true });
     expect(rg.u.separation(rg.u.vessel('victim')!, parked, island.tick + 5 * TPS)!.distance).toBeLessThan(10);
     expect(rg.u.admit(island.id, 'parked').ok).toBe(true);
     expect(island.clearing.size).toBe(0);

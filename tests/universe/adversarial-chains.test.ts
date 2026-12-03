@@ -14,7 +14,7 @@ import { describe, expect } from 'vitest';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { chainHorizon, chainPatchAt, chainStateAt } from '@/sim/orbit/conjunction';
 import { solidWindow, viewOf } from '@/universe/solid';
-import { DAY, TPS, YEAR, beside, debris, fly, rig, rulesWith, ship, type Rig } from './fixtures';
+import { DAY, TPS, YEAR, aboutBody, beside, debris, fly, rig, rulesWith, ship, type Rig } from './fixtures';
 import { rule } from './mutation';
 
 /**
@@ -87,12 +87,17 @@ describe('a debris piece on a free-return orbit, viewed and claimed ten days ahe
       // is extended as far as it is computed, never past the cap of 16 patches, and past its end the piece is "not
       // computed this far ahead". (This return meets the moon a few times and then goes round for longer than a chain
       // searches, 2,048 revolutions: its chain is cut there, before the sixteenth patch.)
-      const far = solidWindow(rg.u, piece, 'own', now + 100 * YEAR);
+      // (FIVE THOUSAND YEARS, since the activation of the 32 bodies: about a root that is the home body the return
+      // goes round the home body for good and its chain is cut inside a century; on the Sun-rooted library it
+      // leaves the home body's sphere after its third pass of the moon, 201 days out, and goes round the Sun, where
+      // 2,048 revolutions are some 2,075 years. Whichever it is, the viewer looks past the end of what is computed.)
+      const beyond = now + 5000 * YEAR;
+      const far = solidWindow(rg.u, piece, 'own', beyond);
       const capped = rg.u.chains.get('piece')!;
       expect(capped.patches.length).toBeLessThanOrEqual(t.forecastMaxPatches);
       expect(capped.patches.length).toBeGreaterThan(4);
       expect(capped.capped).toBe(true);
-      expect(capped.endTick).toBeLessThan(now + 100 * YEAR);
+      expect(capped.endTick).toBeLessThan(beyond);
       expect(far).toMatchObject({ endsBy: 'chainEnd', toTick: capped.endTick });
       expect(viewOf(rg.u, piece, rg.u.live, 'own', capped.endTick).presence).toBe('solid');
       expect(viewOf(rg.u, piece, rg.u.live, 'own', capped.endTick + 1)).toMatchObject({ presence: 'projectedEcho', label: 'notComputed' });
@@ -123,7 +128,7 @@ describe('a debris piece on a free-return orbit, viewed and claimed ten days ahe
       expect(viewOf(rg.u, lost, rg.u.live, 'vic', t10)).toMatchObject({ presence: 'projectedEcho', label: 'fatePending' });
 
       // ---- CLAIMED AT +10 DAYS. A pilot ten days ahead on a clock of her own, 150 m from where the piece is then.
-      const at10 = rg.u.stateAt(piece, t10)!;
+      const at10 = aboutBody(rg, piece, t10)!;
       expect(at10.bodyId).toBe(rg.earth);
       ship(rg, 'tug', 'vic', beside({ r: at10.r, v: at10.v }, { x: 150, y: 0, z: 0 }), t10);
       const vic = fly(rg, 'vic', 'tug');
@@ -131,7 +136,7 @@ describe('a debris piece on a free-return orbit, viewed and claimed ten days ahe
       const island = rg.u.islands.get(vic.islandId!)!;
       expect(island.tick).toBe(t10);
       // One 31 days ahead, at the same place relative to it: past its owner's limit, there is nothing to admit, nor the piece that ran into the moon.
-      const at31 = rg.u.stateAt(piece, now + 31 * DAY)!;
+      const at31 = aboutBody(rg, piece, now + 31 * DAY)!;
       ship(rg, 'late', 'wes', beside({ r: at31.r, v: at31.v }, { x: 150, y: 0, z: 0 }), now + 31 * DAY);
       const wes = fly(rg, 'wes', 'late');
       expect(rg.u.admit(wes.islandId!, 'piece')).toMatchObject({ ok: false, reason: 'Not available this far ahead' });

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { v3 } from '@/core/math/vec3';
 import { replayJournal } from '@/universe/host';
 import { controls } from '../unit/sim-island/helpers';
-import { EPOCH, pick, rulesWith, TPS } from './fixtures';
+import { aboutBody, EPOCH, pick, rulesWith, TPS } from './fixtures';
 import { FERRY, hostRig } from './hostRig';
 
 describe('UniverseHost: the island lifecycle behind the effects (6.1)', () => {
@@ -45,10 +45,9 @@ describe('UniverseHost: the island lifecycle behind the effects (6.1)', () => {
     const row = rg.u.vessel('alpha')!;
     expect(row.headTick).toBeLessThanOrEqual(island.tick);
     const s = island.stateOf('alpha')!;
-    const on = rg.u.stateAt(row, island.tick)!;
-    const about = rg.system.stateRoot(rg.earth, island.tick / TPS);
+    const on = aboutBody(rg, row, island.tick)!;
     // (The row holds the centre of mass; the origin is within the vessel of it.)
-    expect(v3.dist(v3.sub(on.r, about.r), s.r)).toBeLessThan(20);
+    expect(v3.dist(on.r, s.r)).toBeLessThan(20);
     // Every rails advance is in the journal with the tick it landed on.
     const advances = rg.journal(islandId).filter((r) => r.kind === 'advance');
     expect(advances.length).toBe(island.counters.railsAdvances);

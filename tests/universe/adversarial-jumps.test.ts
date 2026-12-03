@@ -20,7 +20,7 @@ import { inPhaseTick } from '@/sim/orbit/conjunction';
 import { scheduleTick } from '@/universe/clock';
 import { isSolidFor } from '@/universe/solid';
 import { planChainedJump } from '@/universe/timeRules';
-import { DAY, TPS, circular, coast, coastIsland, crossing, debris, fly, pick, rig, ship, type Rig } from './fixtures';
+import { DAY, TPS, aboutBody, circular, coast, coastIsland, crossing, debris, fly, pick, rig, ship, type Rig } from './fixtures';
 import { rule } from './mutation';
 
 const level = (factor: number): number => WARP_LEVELS.indexOf(factor as (typeof WARP_LEVELS)[number]);
@@ -28,8 +28,8 @@ const clockOf = (rg: Rig, accountId: string) => rg.u.clocks.get(rg.u.pilots.get(
 
 /** The angle by which the target is ahead of the chaser at `tick`, in the chaser's plane and direction of motion. */
 function phaseAt(rg: Rig, chaserId: string, targetId: string, tick: number): number {
-  const c = rg.u.stateAt(rg.u.vessel(chaserId)!, tick)!;
-  const t = rg.u.stateAt(rg.u.vessel(targetId)!, tick)!;
+  const c = aboutBody(rg, rg.u.vessel(chaserId)!, tick)!;
+  const t = aboutBody(rg, rg.u.vessel(targetId)!, tick)!;
   const w = v3.normalize(v3.cross(c.r, c.v));
   const along = v3.normalize(c.r);
   return Math.atan2(v3.dot(t.r, v3.cross(w, along)), v3.dot(t.r, along));
@@ -40,10 +40,10 @@ function clearArrival(rg: Rig, vesselId: string, tick: number): void {
   const t = rg.u.rules.time;
   const rec = rg.u.vessel(vesselId)!;
   const clock = rg.u.clocks.get(rec.clockId!)!;
-  const here = rg.u.stateAt(rec, tick)!;
+  const here = aboutBody(rg, rec, tick)!;
   for (const other of rg.u.vessels.values()) {
     if (other === rec || other.status !== 'passive' || !isSolidFor(rg.u, other, clock, 'ann', tick)) continue;
-    const there = rg.u.stateAt(other, tick);
+    const there = aboutBody(rg, other, tick);
     // (Nothing in orbit about this body closes faster than 16 km/s: what is further than that for the look-ahead cannot come near.)
     if (!there || v3.dist(here.r, there.r) > 16_000 * t.jumpArrivalLookahead + 1000) continue;
     for (let k = 0; k <= t.jumpArrivalLookahead * TPS; k++) {

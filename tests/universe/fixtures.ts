@@ -4,6 +4,7 @@
  * internals beyond its public state; the tests drive `Universe` as a host does.
  */
 import type { DefLibrary } from '@/core/contracts/defs';
+import { homeBodyId, homeMoonId } from '@/core/defs/home';
 import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
@@ -73,6 +74,19 @@ export interface Rig {
   effects(): Effect[];
 }
 
+/**
+ * THE STATE OF A ROW AT `tick` ABOUT THE BODY IT IS ABOUT: what a report, a row and an island's own `stateOf`
+ * state. `Universe.stateAt` answers in the ROOT frame; the two were one while the suites' library was rooted at
+ * its home body, and are not on the Sun-rooted one (builder F9, at the activation of the 32 bodies: a test that
+ * took `stateAt` for a state about the Earth reported its ship an astronomical unit away). Null where `stateAt` is.
+ */
+export function aboutBody(rg: { u: Universe; system: BodySystem }, rec: VesselRec, tick: number): { r: Vec3; v: Vec3; bodyId: string } | null {
+  const s = rg.u.stateAt(rec, tick);
+  if (!s) return null;
+  const about = rg.system.stateRoot(s.bodyId, tick / TPS);
+  return { r: v3.sub(s.r, about.r), v: v3.sub(s.v, about.v), bodyId: s.bodyId };
+}
+
 /** Rules with some fields replaced, group by group. */
 export function rulesWith(over: { [K in keyof UniverseRules]?: Partial<UniverseRules[K]> }): UniverseRules {
   const base = structuredClone(DEFAULT_UNIVERSE_RULES) as unknown as Record<string, unknown>;
@@ -89,7 +103,12 @@ export async function rig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, wallMs 
   const { defs, system } = given ?? (await world());
   const time = new ManualTime(1_000_000, wallMs);
   const u = new Universe({ defs, system, rules, time, storage, epochTick: given ? given.epochTick : EPOCH });
-  const earth = system.rootId;
+  // THE BODY THE SUITES FLY ABOUT IS THE LIBRARY'S HOME BODY, BY ROLE (`homeBodyId`: the body of the launch
+  // sites; `homeMoonId`: its first moon), WHEREVER IT STANDS IN THE TREE (builder F9, at the activation of the 32
+  // bodies; the lead's word: by role, not by name). It was "the root body", which the three-body library made
+  // the Earth and the Sun-rooted one makes the Sun: a low orbit of the fixtures lay inside the Sun, and 161
+  // tests of this directory were red on the live library. A `given` world names its own root, as before.
+  const earth = given ? system.rootId : homeBodyId(defs);
   // (Under RESTORE_AUDIT=1 every rig compares its directory with the one restored from its store, after every batch, run and drain: ./restore-audit.ts.)
   return auditing({
     u,
@@ -98,7 +117,7 @@ export async function rig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, wallMs 
     defs,
     system,
     earth,
-    moon: system.body(earth).childIds[0]!,
+    moon: (given ? null : homeMoonId(defs)) ?? system.body(earth).childIds[0]!,
     mu: system.body(earth).mu,
     // (Through the rig as it is when they are called: a suite that restores the directory puts the restored one, its clocks and its store in the rig.)
     wait(this: Rig, seconds: number): void {

@@ -18,7 +18,7 @@ import { replayJournal, rowRadius } from '@/universe/host';
 import { HostMessages, shipsOf } from '@/universe/messages';
 import type { Effect } from '@/universe/records';
 import { orbiter } from '../unit/sim-island/helpers';
-import { TPS } from './fixtures';
+import { aboutBody, TPS } from './fixtures';
 import { structureOf } from '@/sim/vessel';
 import { CAPSULE, FERRY, hostRig, type HostRig } from './hostRig';
 import { rule } from './mutation';
@@ -36,9 +36,7 @@ type Clearing = Extract<Effect, { kind: 'clearing' }>;
  */
 function enterIntruder(rg: HostRig, head: number, gap: number, dv: Vec3): void {
   const row = rg.u.vessel('victim')!;
-  const on = rg.u.stateAt(row, head)!;
-  const about = rg.system.stateRoot(rg.earth, head / TPS);
-  const at = { r: v3.sub(on.r, about.r), v: v3.sub(on.v, about.v) };
+  const at = aboutBody(rg, row, head)!;
   const vessel = orbiter(rg.defs, 'intruder', CAPSULE, rg.mu, rg.leo);
   vessel.r = { x: at.r.x + gap * row.radius, y: at.r.y, z: at.r.z };
   vessel.v = v3.add(at.v, dv);
@@ -138,7 +136,7 @@ describe('U5 on real islands: the clearing effect and what the host hands the is
     // it; the ship whose owner is away is exactly as it was.
     feed.take('vic');
     const gapBefore = gapNow();
-    const parkedOffset = (): Vec3 => v3.sub(island.stateOf('intruder')!.r, rg.u.stateAt(rg.u.vessel('intruder')!, island.tick)!.r);
+    const parkedOffset = (): Vec3 => v3.sub(island.stateOf('intruder')!.r, aboutBody(rg, rg.u.vessel('intruder')!, island.tick)!.r);
     const offsetBefore = parkedOffset();
     rg.run(3);
     const all = clearings(rg);
@@ -342,7 +340,7 @@ describe('review 1, finding 4 on real islands: who is the later arrival', () => 
     const c = rg.u.rules.claim;
     const island = rg.host.islands.get(islandId)!.island;
     // (The row is the centre of mass on its parked coast; the member's origin stands off it by the same vector before and after.)
-    const parkedOffset = (): Vec3 => v3.sub(island.stateOf('parked')!.r, rg.u.stateAt(rg.u.vessel('parked')!, island.tick)!.r);
+    const parkedOffset = (): Vec3 => v3.sub(island.stateOf('parked')!.r, aboutBody(rg, rg.u.vessel('parked')!, island.tick)!.r);
     const offsetBefore = parkedOffset();
     for (let k = 0; k < 400 && relocations(rg).length === 0 && rg.u.vessels.has('flown'); k++) rg.run(0.1);
     const off = clearings(rg).find((e) => !e.on)!;
