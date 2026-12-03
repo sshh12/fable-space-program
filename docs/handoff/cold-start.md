@@ -41,8 +41,14 @@ for another's data without need.
     before it wrote them (job C, 23:32Z, b3-c1-needs.log): with the reduced copies beside the full maps the
     shots need 156.1 MB, over the spec's own line of 150 MB; src/bench/needs.json is unchanged. OFFERED, built
     (851017d0): `MeshSystem.setCoarseFirst(false)` - a host with every full map on hand asks for the full maps
-    alone; one call by the calibration's page (the owner's line) keeps the list as recorded. In the request,
-    open for its owner; unflown with the call.
+    alone. THE ONE CALL IS MADE (4db8fcf1, labs/bench/main.ts, by the lead's word: the package has no
+    builder) AND UNFLOWN: `tests/browser/bench/calibration.perf.spec.ts --project=perf` is job E's first step
+    (log b3-c2-calibration.log) - read from it `[bench] needs: ... the calibration needs <MB> resident`
+    against 150 and the coverage line; green, the request is closed with that commit and its numbers; the
+    APP's own calibration (src/app, builder 4) should make the same call around its shots (false before the
+    first, true after the last: its prefetch has the full maps by then, and the copies would be 8 MB and
+    1.3 s of the link in front of pictures it already holds) - said to the lead, to be written into the
+    request's answer with the result.
   - JOB D (out/scratch/cold-start/jobD.sh, class gpu-shared, logs b3-g1-image-gate.log and b3-f6-cloudCover.log)
     IS THE IMAGE GATE NAMED ABOVE: in the line, not read.
   - THE PRODUCTION BUILD HAS NOT BEEN BUILT WITH THE THREE NEW WORKERS (src/render/cockpit/cabinWorker.ts,
