@@ -39,9 +39,9 @@ export async function runIsolate(): Promise<void> {
   const link = portLink<ToShard, FromShard>(port);
   const log = (event: string, fields?: Record<string, unknown>): void => void process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), level: 'info', event, role: init.name, thread: 'isolate', ...fields })}\n`);
   try {
-    const loaded = await loadDefs(fsDefSource(path.resolve(init.defsDir)));
+    const defs = await loadDefs(fsDefSource(path.resolve(init.defsDir)));
     let rulesName = init.rules;
-    let defs = loaded;
+    let rulesDoc: UniverseRules | null = null;
     if (init.rulesFile) {
       // A rehearsal's rule set: a document outside the library, completed against the defaults like the library's own.
       const file = path.resolve(init.rulesFile);
@@ -49,15 +49,16 @@ export async function runIsolate(): Promise<void> {
       delete stated.$comment;
       const doc: UniverseRules = completeRules(stated, file);
       validateRules(doc, file);
+      // (The library stays as it is: its hash is what a client's is compared with. The rules reach a client in the `rules` message.)
       rulesName = doc.id;
-      defs = { ...loaded, rules: { ...loaded.rules, [doc.id]: doc } };
+      rulesDoc = doc;
       log('rules-file', { file: init.rulesFile, id: doc.id });
     }
     const terrain = await createTerrainProvider(defs, createFsTileSource(path.resolve(init.tilesDir)), { preload: 'launchSystems', cacheBytes: init.tileStoreBytes });
     const core = new ShardCore({
       defs,
       terrain,
-      settings: { rulesName, epochTick: init.epochTick, cadence: init.cadence, idleHeartbeatS: init.idleHeartbeatS },
+      settings: { rulesName, rulesDoc, epochTick: init.epochTick, cadence: init.cadence, idleHeartbeatS: init.idleHeartbeatS },
       now: () => performance.now(),
       wall: () => Date.now(),
       send: (messages) => link.send(messages),

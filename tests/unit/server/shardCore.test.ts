@@ -48,7 +48,7 @@ async function rig(stored: StoredUniverse | null, startAtMs = 0): Promise<Rig> {
   const core = new ShardCore({
     defs,
     terrain: flatTerrain(defs),
-    settings: { rulesName: 'local', epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5 },
+    settings: { rulesName: 'local', rulesDoc: null, epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5 },
     now: () => now,
     wall: () => 1_900_000_000_000 + now,
     log: (event, fields) => void logged.push({ event, ...fields }),

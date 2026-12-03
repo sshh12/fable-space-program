@@ -49,6 +49,8 @@ import type { FromShard, IslandLine, ShardMetrics, ToShard } from '../link/messa
 export interface ShardSettings {
   /** The rule set of the lobby, by its id in the library (`RULES`); `default` without a file is the contract's defaults. */
   rulesName: string;
+  /** The rules document of a rehearsal, when the lobby's rules are not one of the library's sets (null: `rulesName` names a set of the library). */
+  rulesDoc: UniverseRules | null;
   /** The lobby's epoch: the live tick at first start (a deployment setting on the tick grid; ARCHITECTURE 5.2). */
   epochTick: number;
   cadence: CheckpointCadence;
@@ -213,6 +215,7 @@ export class ShardCore {
   // ------------------------------------------------------------------------------------------ start
 
   private rulesOfLibrary(): UniverseRules {
+    if (this.deps.settings.rulesDoc) return this.deps.settings.rulesDoc;
     const name = this.deps.settings.rulesName;
     const stated = this.deps.defs.rules?.[name];
     if (stated) return stated;
