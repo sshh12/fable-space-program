@@ -120,7 +120,13 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     const readers = await page.evaluate(() => (window as unknown as { __packReaders?: () => Promise<{ stats: { requests: Record<string, number>; bytesReceived: Record<string, number> } }[]> }).__packReaders?.() ?? []).catch(() => []);
     const sum = (rec: Record<string, number>): number => Object.values(rec).reduce((a, n) => a + n, 0);
     reader.push({ t: seconds(), requests: readers.reduce((a, r) => a + sum(r.stats.requests), 0), bytes: readers.reduce((a, r) => a + sum(r.stats.bytesReceived), 0) });
+    // Who asked the reader for what (the page's own counters, delivery.ts): the height authority, and the two
+    // bridged prefixes (the sky's files; the cloud map and the other global maps). What is left of the reader's
+    // bytes is the terrain feature's tiles (and, after the key, the calibration's).
+    const d = await page.evaluate(() => window.__delivery?.() ?? null).catch(() => null);
+    if (d) askers.push({ t: seconds(), heights: d.heights.bytes, sky: d.bridge.find((b) => b.prefix === '/sky/')?.bytes ?? 0, globals: d.bridge.find((b) => b.prefix === '/tiles/')?.bytes ?? 0 });
   };
+  const askers: { t: number; heights: number; sky: number; globals: number }[] = [];
   const until = async (what: () => boolean, label: string): Promise<void> => {
     const deadline = Date.now() + 600_000;
     for (;;) {
@@ -182,6 +188,18 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     return Object.fromEntries(Object.entries(out).sort((a, b) => b[1] - a[1]));
   };
   const mb = (n: number): string => (n / 1e6).toFixed(2);
+  const bySet = (t: number): Record<string, number> => {
+    const a = [...askers].reverse().find((x) => x.t <= t + 0.5) ?? { heights: 0, sky: 0, globals: 0 };
+    const all = readerAt(t).bytes;
+    return {
+      ...Object.fromEntries(Object.entries(byKind(t)).map(([k, v]) => [k, Number(mb(v))])),
+      'reader: the heights': Number(mb(a.heights)),
+      'reader: the sky': Number(mb(a.sky)),
+      'reader: the cloud map and the global maps': Number(mb(a.globals)),
+      'reader: tiles (the rest)': Number(mb(Math.max(0, all - a.heights - a.sky - a.globals))),
+      'reader: all (on the wire)': Number(mb(all)),
+    };
+  };
   const report = {
     page: process.env.STACK_URL ? 'the local stack (production build)' : 'the harness page (NOT the production build)',
     link: '50 Mbit/s, 20 ms',
@@ -189,6 +207,11 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     // (megabytes = the page's own requests + the reader's; `readerMegabytes` is the reader's share.)
     marks: Object.fromEntries(Object.entries(marks).map(([k, t]) => [k, { seconds: Number(t.toFixed(2)), megabytes: Number(mb(bytesAt(t))), readerMegabytes: Number(mb(readerAt(t).bytes)), requests: done.filter((d) => d.t <= t).length + readerAt(t).requests }])),
     calibration,
+    // By file set at the two marks the targets are stated for: the page's own files by kind, and the reader's
+    // megabytes by who asked (the heights and the bridged files as the page counted their bytes: a read the boot
+    // pack answered is in them and not in the reader's network bytes, so "tiles" is a floor).
+    bySetAtFirstFrame: bySet(marks['first frame of the scene']!),
+    bySetAtPlay: bySet(marks['PLAY (the view is final)']!),
     arrivingAtFirstFrame,
     arrivingAtPlay: await page.evaluate(() => window.__boot!().reveal?.busy ?? []),
     byKindAtTitle: Object.fromEntries(Object.entries(byKind(marks['THE TITLE (wordmark and status line)']!)).map(([k, v]) => [k, Number(mb(v))])),
@@ -214,6 +237,8 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   }
   for (const [k, m] of Object.entries(report.marks)) console.log(`cold start: ${k}: ${m.seconds} s, ${m.megabytes} MB (the reader's ${m.readerMegabytes}) in ${m.requests} requests`);
   console.log(`cold start, still arriving when Play was offered: ${report.arrivingAtPlay.join(', ') || 'nothing'}`);
+  console.log(`cold start, BY FILE SET BEFORE THE FIRST FRAME (MB): ${JSON.stringify(report.bySetAtFirstFrame)}`);
+  console.log(`cold start, BY FILE SET BEFORE THE KEY (MB): ${JSON.stringify(report.bySetAtPlay)}`);
   console.log(`cold start, by kind at the title (MB): ${JSON.stringify(report.byKindAtTitle)}`);
   console.log(`cold start, by kind at Play (MB): ${JSON.stringify(report.byKindAtPlay)}`);
   const out = path.resolve('out', 'app-integration-1');
