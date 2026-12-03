@@ -106,6 +106,8 @@ interface NetLab {
   mode: string;
   ready: boolean;
   phase: string;
+  /** The steps of the boot as each was reached, with the ms since the page's time origin (`step`): a load that does not come up says where it stands. */
+  boot: string[];
   vesselId: string | null;
   flightSeconds: number;
   net(): (NetStats & { planning: PlanningStats; bytesIn: number; bytesOut: number; frames: number; frameMs: { p50: number; p99: number; max: number } }) | null;
@@ -156,6 +158,7 @@ async function boot(): Promise<void> {
     mode,
     ready: false,
     phase: 'boot',
+    boot: [],
     vesselId: null,
     flightSeconds: 0,
     net: () => null,
@@ -169,6 +172,26 @@ async function boot(): Promise<void> {
     plan: () => Promise.reject(new Error('no session')),
   };
   window.__netLab = lab;
+  /**
+   * A STEP OF THE BOOT WITH A DEADLINE. Three loads of ten behind latency never came up and said nothing for
+   * four minutes (`window.__test.ready` did not settle: the session waited for a seat that was in its island's
+   * queue, `NetSession.towardsSeat`). A step that does not end in `BOOT_STEP_MS` now fails the boot with its
+   * name, the steps before it and what `state` says of the session, so the page reports instead of hanging.
+   */
+  const BOOT_STEP_MS = 30_000;
+  const step = async <T>(name: string, work: Promise<T>, state: () => string = () => ''): Promise<T> => {
+    let timer = 0;
+    const late = new Promise<never>((_, reject) => {
+      timer = window.setTimeout(() => reject(new Error(`the boot stands at "${name}" after ${BOOT_STEP_MS / 1000} s (reached: ${lab.boot.join(', ') || 'nothing'})${state() ? `; ${state()}` : ''}`)), BOOT_STEP_MS);
+    });
+    try {
+      const out = await Promise.race([work, late]);
+      lab.boot.push(`${name} ${performance.now().toFixed(0)}`);
+      return out;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
 
   if (mode === 'identity') {
     lab.identity = await runIdentity((text) => (info.textContent = text));
@@ -178,7 +201,7 @@ async function boot(): Promise<void> {
     return;
   }
 
-  const base = await loadDefs(fetchDefSource());
+  const base = await step('the library', loadDefs(fetchDefSource()));
   const scenario = scenarioOf(base);
   const defs: DefLibrary = { ...base, scenarios: { ...base.scenarios, [scenario.id]: scenario } };
 
@@ -203,10 +226,13 @@ async function boot(): Promise<void> {
       waits.set(id, (m) => resolve(m as T));
       say(make(id));
     });
-  const ready = await new Promise<Extract<FromServer, { type: 'ready' }>>((resolve) => {
-    onReady = resolve;
-    say({ type: 'boot', scenarios: [scenario], epoch: scenario.id });
-  });
+  const ready = await step(
+    'the server worker',
+    new Promise<Extract<FromServer, { type: 'ready' }>>((resolve) => {
+      onReady = resolve;
+      say({ type: 'boot', scenarios: [scenario], epoch: scenario.id });
+    }),
+  );
 
   // ---- the session: its timers in the keep-alive worker, its planning in the planning worker, its link a port
   const hidden: HiddenReport = { visibility: [{ wallMs: wall(), state: document.visibilityState }], framesWhileHidden: 0, timersWhileHidden: 0, longestTimerGapMs: 0, link: [], sockets: 0, enters: 0, resyncs: 0 };
@@ -253,23 +279,33 @@ async function boot(): Promise<void> {
   // THE CRAFT IS ENTERED WHEN THE SESSION IS ONLINE (the handshake and the first time sync done), and the seat asked
   // for at once: a craft that is entered falling comes to the ground whoever sits in it, and a handshake behind
   // 300 ms would otherwise take a part of the fall this page exists to show.
-  await new Promise<void>((resolve) => {
-    const online = (): boolean => session.stores.link.get().state === 'online';
-    if (online()) resolve();
-    else {
-      const off = session.stores.link.subscribe(() => {
-        if (!online()) return;
-        off();
-        resolve();
-      });
-    }
-  });
-  const craft = await ask<Extract<FromServer, { type: 'craft' }>>((id) => ({ type: 'craft', id, scenarioId: scenario.id, owner: 'ann', name: 'Alpha', seated: scenario.start.kind === 'pad' }));
+  /** What the session holds, for a step that does not end. */
+  const held = (): string => {
+    const s = session.netStats();
+    const island = session.replica.island;
+    return `link ${JSON.stringify(session.stores.link.get().state)}, sockets ${sockets.length}, messages ${JSON.stringify(s.messages)}, islands entered ${s.enters}, ${island ? `the replica's island at tick ${island.tick} with ${island.members.length} member(s), the pilot's seat ${island.seatOf('ann') ? 'in it' : 'not in it'}` : 'no island'}`;
+  };
+  await step(
+    'online',
+    new Promise<void>((resolve) => {
+      const online = (): boolean => session.stores.link.get().state === 'online';
+      if (online()) resolve();
+      else {
+        const off = session.stores.link.subscribe(() => {
+          if (!online()) return;
+          off();
+          resolve();
+        });
+      }
+    }),
+    held,
+  );
+  const craft = await step('the craft', ask<Extract<FromServer, { type: 'craft' }>>((id) => ({ type: 'craft', id, scenarioId: scenario.id, owner: 'ann', name: 'Alpha', seated: scenario.start.kind === 'pad' })), held);
   lab.vesselId = craft.vesselId;
   lab.server = () => ask<Extract<FromServer, { type: 'truth' }>>((id) => ({ type: 'truth', id, vesselId: craft.vesselId }));
-  const seat = await session.universe.attach(craft.vesselId);
+  const seat = await step('the seat', session.universe.attach(craft.vesselId), held);
   if (!seat.ok) throw new Error(`the seat was refused: ${seat.reason}`);
-  await session.ready;
+  await step('ready', session.ready, held);
   session.setFlight({ surfaceTargets: buildSurfaceTargets(defs, scenario), liftoffUt: scenario.start.kind === 'pad' ? null : scenario.startUt });
 
   // ---- the pilot
@@ -462,6 +498,7 @@ async function boot(): Promise<void> {
 
   let last = performance.now();
   let flightFrom: number | null = null;
+  let loop: (now: number) => void = () => undefined;
   const frame = (now: number): void => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -533,7 +570,7 @@ async function boot(): Promise<void> {
       }
     }
     testApi.frameDone();
-    requestAnimationFrame(frame);
+    requestAnimationFrame(loop);
   };
 
   const probe = (): NetProbe => {
@@ -566,8 +603,18 @@ async function boot(): Promise<void> {
   };
   lab.phase = 'flying';
   lab.ready = true;
-  requestAnimationFrame(frame);
-  await testApi.api.waitFrames(2);
+  // (A frame that throws ends the loop: the page says so instead of standing still.)
+  const guarded = (now: number): void => {
+    try {
+      frame(now);
+    } catch (e) {
+      testApi.reportError(`a frame threw: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+      throw e;
+    }
+  };
+  loop = guarded;
+  requestAnimationFrame(guarded);
+  await step('the first frames', testApi.api.waitFrames(2), held);
 }
 
 boot().then(

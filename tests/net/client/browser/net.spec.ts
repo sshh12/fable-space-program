@@ -100,6 +100,19 @@ for (const [rtt, drain] of [
       `corrections ${stats.corrections.count} (largest ${(stats.corrections.maxSize * 1000).toFixed(1)} mm), reversals ${stats.reversals}, RESYNCED ${stats.corrections.resynced}; film ${film}, strobe ${strobe}`;
     console.log(line);
     fs.writeFileSync(path.join(SCREENS, `${name}.json`), JSON.stringify(r));
+    // A HARD LANDING DOES NOT SPEED UP BEFORE IT HITS (builder 6: the drain is spread over the time to the ground). The
+    // picture's rate in the last half second before the break against its rate in the second before that: no higher
+    // (it was 0.8 and then 1.0), and the picture ran slower than real time to the end.
+    if (drain) {
+      const windows = r.rates as { fromMs: number; rate: number }[];
+      const mean = (xs: { rate: number }[]): number => xs.reduce((a, x) => a + x.rate, 0) / Math.max(1, xs.length);
+      const early = windows.filter((x) => x.fromMs >= -1700 && x.fromMs <= -700);
+      const last = windows.filter((x) => x.fromMs >= -550 && x.fromMs <= -250);
+      expect(early.length, line).toBeGreaterThanOrEqual(4);
+      expect(last.length, line).toBeGreaterThanOrEqual(1);
+      expect(mean(last) - mean(early), line).toBeLessThan(0.05);
+      expect(mean(last), line).toBeLessThan(0.99);
+    }
     expect(r.shownAtMs, line).not.toBeNull();
     expect(r.serverBrokeAtMs, line).not.toBeNull();
     expect(frames.length, line).toBeGreaterThan(120);
@@ -152,11 +165,32 @@ test('A REALLY HIDDEN TAB FOR 60 s KEEPS THE BURN: no animation frame comes, the
   await openPage(page, '/labs/net/?mode=burn&rtt=150', { timeoutMs: 120_000 });
   await page.waitForFunction(() => (window as any).__netLab.ready && (window as any).__netLab.flightSeconds >= 4, undefined, { timeout: 60_000 });
   const before = await lab<Record<string, any>>(page, '(l) => l.server()');
-  // Another tab comes to the front: this one is hidden, as a tab a player left.
+  // HOW A TAB IS REALLY HIDDEN UNDER THE HARNESS (builder 6). Two batches of builder 5 waited 15 s behind another
+  // tab, headless and in a window, and the page stayed 'visible': Playwright switches FOCUS EMULATION on for
+  // every page it drives (`Emulation.setFocusEmulationEnabled`: "simulate a focused and active page"), and an
+  // emulated-active page is never hidden, whatever is in front of it. So: (1) the emulation is switched off for
+  // this page over the DevTools protocol and another tab is brought to the front, as a player leaves a tab;
+  // (2) if the page still reads 'visible', its window is minimised (`Browser.setWindowBounds`). The line says
+  // which of the two hid it; if neither does, the test fails here and says so.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
   const other = await context.newPage();
   await other.goto('about:blank');
   await other.bringToFront();
-  await page.waitForFunction(() => document.visibilityState === 'hidden', undefined, { timeout: 15_000, polling: 250 });
+  const isHidden = (ms: number): Promise<boolean> =>
+    page.waitForFunction(() => document.visibilityState === 'hidden', undefined, { timeout: ms, polling: 250 }).then(
+      () => true,
+      () => false,
+    );
+  let hiddenBy = 'another tab in front, focus emulation off';
+  let minimised: number | null = null;
+  if (!(await isHidden(8_000))) {
+    const { windowId } = (await cdp.send('Browser.getWindowForTarget')) as { windowId: number };
+    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } });
+    minimised = windowId;
+    hiddenBy = 'its window minimised (another tab in front with focus emulation off did not hide it)';
+    expect(await isHidden(8_000), 'the page reads visible behind another tab with focus emulation off AND in a minimised window: a tab cannot be hidden under this harness').toBe(true);
+  }
   const hiddenAt = Date.now();
   // (Sixty seconds of the wall clock, read on the page's own record of its visibility; a timer of a hidden page fires once a second.)
   await page.waitForFunction(() => {
@@ -166,6 +200,7 @@ test('A REALLY HIDDEN TAB FOR 60 s KEEPS THE BURN: no animation frame comes, the
   }, undefined, { timeout: 120_000, polling: 1000 });
   const during = await lab<Record<string, any>>(page, '(l) => l.server()');
   const whileHidden = await lab<Record<string, any>>(page, '(l) => l.hidden()');
+  if (minimised !== null) await cdp.send('Browser.setWindowBounds', { windowId: minimised, bounds: { windowState: 'normal' } });
   await page.bringToFront();
   await page.waitForFunction(() => document.visibilityState === 'visible', undefined, { timeout: 15_000, polling: 250 });
   const frames0 = await lab<number>(page, '(l) => l.net().frames');
@@ -175,7 +210,7 @@ test('A REALLY HIDDEN TAB FOR 60 s KEEPS THE BURN: no animation frame comes, the
   const stats = await lab<Record<string, any>>(page, '(l) => l.net()');
   const linkWhileHidden = (report.link as { wallMs: number; state: string }[]).filter((x) => x.wallMs >= report.visibility[1].wallMs && x.wallMs <= during.wallMs).map((x) => x.state);
   const line =
-    `hidden for ${((Date.now() - hiddenAt) / 1000).toFixed(0)} s (the page's own record: ${report.visibility.map((v: { state: string }) => v.state).join(' > ')}); animation frames while hidden ${whileHidden.framesWhileHidden}; session timers that ran while hidden ${whileHidden.timersWhileHidden}, the longest gap between two ${whileHidden.longestTimerGapMs.toFixed(0)} ms; ` +
+    `HIDDEN BY ${hiddenBy}; hidden for ${((Date.now() - hiddenAt) / 1000).toFixed(0)} s (the page's own record:${report.visibility.map((v: { state: string }) => v.state).join(' > ')}); animation frames while hidden ${whileHidden.framesWhileHidden}; session timers that ran while hidden ${whileHidden.timersWhileHidden}, the longest gap between two ${whileHidden.longestTimerGapMs.toFixed(0)} ms; ` +
     `link states while hidden [${linkWhileHidden.join(', ')}], sockets opened in all ${report.sockets}; THE SERVER'S CRAFT: throttle ${before.vessel.throttle} before, ${during.vessel.throttle} after 60 s hidden, ${after.vessel.throttle} after the return; speed ${before.vessel.speed.toFixed(1)} > ${during.vessel.speed.toFixed(1)} > ${after.vessel.speed.toFixed(1)} m/s; ` +
     `after the return: islands entered ${report.enters}, resyncs asked ${report.resyncs}, corrections ${stats.corrections.count}, RESYNCED ${stats.corrections.resynced}, reversals ${stats.reversals}, link ${stats.messages ? 'up' : ''}`;
   console.log(line);
