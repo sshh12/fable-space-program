@@ -21,7 +21,7 @@ import type { TileLayerManifest, TileSourceSpec } from '@/core/contracts/terrain
 import { coreOf } from '@/render/core';
 import { BatchMipGenerator, LayerPool } from './gpuPools';
 import { GRID_VERTS } from './lod';
-import { BodyQuadtree, NIGHT_DARK, TILE_EMPTY, TILE_LOADING, TILE_QUEUED, TILE_READY, TILE_UPLOADING, type TileNode } from './quadtree';
+import { BodyQuadtree, NIGHT_DARK, quadrantRanges, TILE_EMPTY, TILE_LOADING, TILE_QUEUED, TILE_READY, TILE_UPLOADING, type TileNode } from './quadtree';
 import { NIGHT_SIZE } from './nightImage';
 import { ownsData } from './records';
 import { sharedPackReader } from './sharedReader';
@@ -503,7 +503,7 @@ export class TileStreamer {
         n.nightLayer = NIGHT_DARK;
       }
       n.slopeScale = r.slopeScale;
-      a.body.tree.applyBake(n, r.hMin, r.hMax);
+      a.body.tree.applyBake(n, r.hMin, r.hMax, quadrantRanges(r.heights, GRID_VERTS));
       n.h0 = 0.5 * (r.hMin + r.hMax);
       const rr = a.body.tree.radius + n.h0;
       n.origin = { x: n.frame.cHat.x * rr, y: n.frame.cHat.y * rr, z: n.frame.cHat.z * rr };
@@ -651,6 +651,8 @@ export class TileStreamer {
     n.nightOwner = null;
     n.state = TILE_EMPTY;
     n.lastCovered = -2;
+    // Its bounds are again what its parent's range allows it (quadtree.ts: bounds follow the bakes that are held).
+    body.tree.release(n);
     if (n.parent) n.parent.readyChildren--;
     this.readyCount--;
     this.s.evictedTotal++;

@@ -51,6 +51,34 @@ export class TileNode {
   /** Exact vertex height range of the bake. */
   bakeMin = 0;
   bakeMax = 0;
+  /** The tile's bake is known (BodyQuadtree.applyBake; forgotten by release): its bounds are its own, not inherited. */
+  baked = false;
+  /** The bake's vertex range per quadrant (min, max of quadrants 0..3 = x + 2 y), or null (not baked, or baked without them). */
+  bakeQuads: Float32Array | null = null;
+  /**
+   * THE RANGE THE SELECTION DECIDES BY (the distance to the tile): the tile's own range, held inside what its
+   * parent's range allows it (`hMin`, `hMax` of a tile that is not baked). The two are the same wherever a
+   * tile stays within its parent's range and the slack of its level; where its bake leaves that, the decision
+   * keeps to the allowed range, so that a tile is never nearer by its own bounds than by the bounds it was
+   * asked for with (request ocean-15: the settled selection must not depend on what happens to be resident).
+   */
+  dMin: number;
+  dMax: number;
+  /**
+   * Bound for the visibility tests and its top as the tile's parent allows them: what the tile is asked for
+   * with while it is not resident, kept when it is (`cull`, `cullTop` are then its own). A resident tile is
+   * taken as out of view when either says so.
+   */
+  ask: BoundSphere;
+  askTop: number;
+  /**
+   * Bound (and its top) of what the PARENT draws in this tile's place: the parent's own geometry over this
+   * quadrant, from the parent's bake alone. The visibility of a quadrant a tile draws itself is decided by
+   * it: never by the bounds of the child that is not drawn, which bound another surface and differ with the
+   * child's residency.
+   */
+  standIn: BoundSphere;
+  standInTop: number;
   /** Height of the tile origin above the reference radius and the origin in the body-fixed frame. */
   h0 = 0;
   origin: Vec3 = { x: 0, y: 0, z: 0 };
@@ -108,6 +136,12 @@ export class TileNode {
     this.sphere = shellBoundSphere(this.frame, radius + hMin, radius + hMax);
     this.cullTop = sheet !== null && hMax < sheet ? sheet : hMax;
     this.cull = this.cullTop === hMax ? this.sphere : shellBoundSphere(this.frame, radius + hMin, radius + this.cullTop);
+    this.dMin = hMin;
+    this.dMax = hMax;
+    this.ask = this.cull;
+    this.askTop = this.cullTop;
+    this.standIn = this.cull;
+    this.standInTop = this.cullTop;
     let cosMin = 1;
     for (const c of this.frame.corners) cosMin = Math.min(cosMin, c.x * this.frame.cHat.x + c.y * this.frame.cHat.y + c.z * this.frame.cHat.z);
     this.angularRadius = Math.acos(Math.min(1, cosMin));
@@ -263,6 +297,7 @@ export class BodyQuadtree {
       return c;
     };
     n.children = [mk(0), mk(1), mk(2), mk(3)];
+    for (const c of n.children) this.derive(c);
     return n.children;
   }
 
@@ -271,15 +306,84 @@ export class BodyQuadtree {
     return 0.015 * (this.faceSize / 2 ** level) + 0.25;
   }
 
-  /** Bounds of a baked tile: its own vertices plus the morph towards the parent's surface. */
-  applyBake(n: TileNode, hMin: number, hMax: number): void {
+  /**
+   * The bake of a tile is known: its own vertex range and, where the caller has the heights, the range of
+   * each quadrant (`quadrantRanges`). Its bounds become its own (its vertices plus the morph towards the
+   * parent's surface), and every bound below it that follows from them is derived again.
+   */
+  applyBake(n: TileNode, hMin: number, hMax: number, quads: Float32Array | null = null): void {
     n.bakeMin = hMin;
     n.bakeMax = hMax;
-    const d = this.heightSlack(n.level);
+    n.bakeQuads = quads;
+    n.baked = true;
+    this.derive(n);
+  }
+
+  /** The tile's bake is no longer held (the streamer evicted it): its bounds are again what its parent allows. */
+  release(n: TileNode): void {
+    n.baked = false;
+    n.bakeQuads = null;
+    this.derive(n);
+  }
+
+  /**
+   * THE BOUNDS OF A TILE AND OF EVERYTHING BELOW IT, as a function of the bakes that are known and of nothing
+   * else (request ocean-15): not of the order in which tiles arrived, and not of when a node was made.
+   *  - not baked: what its parent's range allows it (the parent's range widened by the slack of its level);
+   *  - baked: its own vertex range, extended towards the parent's surface by at most that slack (the morph);
+   *    `dMin` / `dMax`, `ask`, `askTop` and `standIn` as TileNode says.
+   * Called when a node is made, when its bake arrives or goes, and through that for its descendants (a
+   * child baked before its parent took the parent's inherited range for the morph; it takes the true one now).
+   */
+  private derive(n: TileNode): void {
+    const R = this.radius;
+    const sea = this.seaLevel;
     const p = n.parent;
-    const lo = p ? Math.min(hMin, Math.max(p.hMin, hMin - d)) : hMin;
-    const hi = p ? Math.max(hMax, Math.min(p.hMax, hMax + d)) : hMax;
-    n.setBounds(this.radius, lo, hi, this.seaLevel);
+    if (!p) {
+      if (n.baked) n.setBounds(R, n.bakeMin, n.bakeMax, sea);
+      else n.setBounds(R, this.elevMin, this.elevMax, sea);
+      n.dMin = n.hMin;
+      n.dMax = n.hMax;
+      n.ask = n.cull;
+      n.askTop = n.cullTop;
+      n.standIn = n.cull;
+      n.standInTop = n.cullTop;
+    } else {
+      const d = this.heightSlack(n.level);
+      const lo = p.hMin - d;
+      const hi = p.hMax + d;
+      if (n.baked) {
+        const ownLo = Math.min(n.bakeMin, Math.max(p.hMin, n.bakeMin - d));
+        const ownHi = Math.max(n.bakeMax, Math.min(p.hMax, n.bakeMax + d));
+        n.setBounds(R, ownLo, ownHi, sea);
+        n.dMin = Math.min(Math.max(ownLo, lo), hi);
+        n.dMax = Math.max(Math.min(ownHi, hi), lo);
+        n.askTop = sea !== null && hi < sea ? sea : hi;
+        n.ask = shellBoundSphere(n.frame, R + lo, R + n.askTop);
+      } else {
+        n.setBounds(R, lo, hi, sea);
+        n.dMin = lo;
+        n.dMax = hi;
+        n.ask = n.cull;
+        n.askTop = n.cullTop;
+      }
+      // What the parent draws over this quadrant: its own vertices there, and their morph towards its parent.
+      let sLo = p.hMin;
+      let sHi = p.hMax;
+      const quads = p.baked ? p.bakeQuads : null;
+      if (quads) {
+        const q = (n.key.x & 1) + 2 * (n.key.y & 1);
+        const g = p.parent;
+        const dp = this.heightSlack(p.level);
+        const qLo = quads[2 * q]!;
+        const qHi = quads[2 * q + 1]!;
+        sLo = g ? Math.min(qLo, Math.max(g.hMin, qLo - dp)) : qLo;
+        sHi = g ? Math.max(qHi, Math.min(g.hMax, qHi + dp)) : qHi;
+      }
+      n.standInTop = sea !== null && sHi < sea ? sea : sHi;
+      n.standIn = shellBoundSphere(n.frame, R + sLo, R + n.standInTop);
+    }
+    if (n.children) for (const c of n.children) this.derive(c);
   }
 
   /** Drop the subtree below `n` from the node table (the caller has released their GPU layers). */
@@ -302,8 +406,9 @@ export class BodyQuadtree {
     let best = Infinity;
     const s = n.sphere;
     const fr = n.frame;
-    const r1 = this.radius + n.hMin;
-    const r2 = this.radius + n.hMax;
+    // (The range the selection decides by: TileNode.dMin. The sphere bounds the tile's own range, which holds it.)
+    const r1 = this.radius + n.dMin;
+    const r2 = this.radius + n.dMax;
     const p = this.p;
     const observers = p.observers;
     if (!this.mixedCaps) {
@@ -371,15 +476,14 @@ export class BodyQuadtree {
     return false;
   }
 
-  /** 0 = inside the frustum, 1 = inside the guard band only, 2 = outside. */
-  private frustumClass(n: TileNode, d: number): 0 | 1 | 2 {
+  /** A bound against the frustum: 0 = inside, 1 = inside the guard band only (or kept near an observer at distance `d`), 2 = outside. */
+  private sphereClass(s: BoundSphere, level: number, d: number): 0 | 1 | 2 {
     const f = this.p.frustum;
     if (!f) return 0;
-    const s = n.cull;
     const x = s.cx - f.eye.x;
     const y = s.cy - f.eye.y;
     const z = s.cz - f.eye.z;
-    const size = this.faceSize / 2 ** n.level;
+    const size = this.faceSize / 2 ** level;
     const guard = GUARD_TILES * size;
     let cls: 0 | 1 | 2 = 0;
     for (let i = 0; i < 4; i++) {
@@ -394,20 +498,51 @@ export class BodyQuadtree {
   }
 
   /**
-   * Is the whole tile hidden behind the occluder sphere? A point at radius r and angle a from the eye's
-   * direction is visible iff a <= acos(Ro / rEye) + acos(Ro / r); every point of the tile is at least
-   * (angle to the tile centre - angular radius) away and at most at radius R + cullTop (the terrain, or the
-   * sea surface over it). Conservative and a handful of operations per tile.
+   * A tile against the frustum, by its own bound: 0 = inside, 1 = inside the guard band only, 2 = outside. A
+   * resident tile is outside as well when the bound it was asked for with is (TileNode.ask): the bounding
+   * spheres of two nested ranges are not nested, and a tile that is in view by its own sphere and out of view
+   * by the other would be drawn only where it happened to be resident.
    */
-  private belowHorizon(n: TileNode, _d: number): boolean {
+  private frustumClass(n: TileNode, d: number): 0 | 1 | 2 {
+    const cls = this.sphereClass(n.cull, n.level, d);
+    if (cls !== 2 && n.ask !== n.cull && this.sphereClass(n.ask, n.level, d) === 2) return 2;
+    return cls;
+  }
+
+  /**
+   * Is everything of a tile up to the height `top` hidden behind the occluder sphere? A point at radius r and
+   * angle a from the eye's direction is visible iff a <= acos(Ro / rEye) + acos(Ro / r); every point of the
+   * tile is at least (angle to the tile centre - angular radius) away and at most at radius R + top (the
+   * terrain, or the sea surface over it). Conservative and a handful of operations per tile.
+   */
+  private belowHorizon(n: TileNode, top: number): boolean {
     if (this.horizonEye <= 0 || n.level < 2) return false;
     const c = n.frame.cHat;
     const e = this.eyeDir;
     const cos = c.x * e.x + c.y * e.y + c.z * e.z;
     const angle = Math.acos(cos > 1 ? 1 : cos < -1 ? -1 : cos) - n.angularRadius;
     if (angle <= this.horizonEye) return false;
-    const ratio = this.p.occluderRadius / (this.radius + n.cullTop);
+    const ratio = this.p.occluderRadius / (this.radius + top);
     return angle > this.horizonEye + (ratio >= 1 ? 0 : Math.acos(ratio));
+  }
+
+  /**
+   * Is what a tile's parent draws in its place (the parent's own geometry over this quadrant) in view? By the
+   * bound of that geometry (TileNode.standIn): a function of the parent's bake and the camera alone.
+   */
+  private standInSeen(c: TileNode): boolean {
+    const f = this.p.frustum;
+    if (f) {
+      const s = c.standIn;
+      const x = s.cx - f.eye.x;
+      const y = s.cy - f.eye.y;
+      const z = s.cz - f.eye.z;
+      for (let i = 0; i < 4; i++) {
+        const pl = f.planes[i]!;
+        if (pl.x * x + pl.y * y + pl.z * z < -s.r) return false;
+      }
+    }
+    return !this.belowHorizon(c, c.standInTop);
   }
 
   /** Angle from the eye's direction to its horizon on the occluder sphere (0 = no horizon culling) and that direction. */
@@ -497,17 +632,18 @@ export class BodyQuadtree {
     }
     const children = this.childrenOf(n);
     // Quadrants the node draws itself (child beyond its range, not ready, or culled), and which of those
-    // can be seen (a quadrant whose child is outside the frustum or below the horizon cannot).
+    // can be seen: by the bound of what the node draws there (its own geometry over the quadrant), never by
+    // the bounds of the child, which are another surface's and are the child's own only where the child
+    // happens to be resident (request ocean-15: one view, loaded thirteen times, had nine sets of them).
     let mask = 0;
     let seen = 0;
     for (let q = 0; q < 4; q++) {
       const c = children[q]!;
       const dc = this.distance(c, childRange);
-      let visible = cls === 0;
       if (dc < childRange) {
         const ccls = this.frustumClass(c, dc);
-        const hidden = this.belowHorizon(c, dc);
-        if (ccls !== 2 && !hidden) {
+        // (Hidden by the lower of its own top and the top it was asked for with: TileNode.ask.)
+        if (ccls !== 2 && !this.belowHorizon(c, c.cullTop < c.askTop ? c.cullTop : c.askTop)) {
           if (c.state === TILE_READY) {
             if (settled) {
               this.visit(c, dc, ccls, this.capDraw, this.capSplit);
@@ -521,13 +657,9 @@ export class BodyQuadtree {
             if (p.eager && c.deferUntil <= p.frameIndex) this.descend(c, dc, this.capSplit, 1);
           }
         }
-        if (ccls !== 0 || hidden) visible = false;
-      } else if (visible && emitting && p.frustum) {
-        // Beyond the children's range: the quadrant is drawn at this level; cull it by its own bounds.
-        visible = this.frustumClass(c, 0) === 0 && !this.belowHorizon(c, dc);
       }
       mask |= 1 << q;
-      if (visible) seen |= 1 << q;
+      if (emitting && cls === 0 && this.standInSeen(c)) seen |= 1 << q;
     }
     if (!emitting || mask === 0) return;
     if (mask === 15 && (seen === 15 || seen === 0)) this.emit(n, -1, seen === 15);
@@ -554,7 +686,7 @@ export class BodyQuadtree {
       if (dc >= childRange) continue;
       const cap = this.capSplit;
       const ccls = this.frustumClass(c, dc);
-      if (ccls === 2 || this.belowHorizon(c, dc)) continue;
+      if (ccls === 2 || this.belowHorizon(c, c.cullTop < c.askTop ? c.cullTop : c.askTop)) continue;
       if (c.state !== TILE_READY) {
         const size = this.faceSize / 2 ** c.level;
         this.want(c, 0.5 * (childRange / Math.max(dc, 0.05 * size)) * (this.nearVessel(c) ? 4 : 1), ccls, false);
@@ -646,6 +778,36 @@ function shellDistanceRaw(fr: TileFrame, p: Vec3, rEye: number, r1: number, r2: 
   const sh = Math.sin(best / 2);
   const dr = rEye - rs;
   return Math.sqrt(dr * dr + 4 * rEye * rs * sh * sh);
+}
+
+/**
+ * The height range of each quadrant of a baked tile: min and max over the vertices of quadrants 0..3
+ * (x + 2 y; a quadrant holds the middle row and column it shares with its neighbours), from the tile's
+ * `verts` x `verts` heights, row-major, row = v. What BodyQuadtree.applyBake takes as `quads`.
+ */
+export function quadrantRanges(heights: ArrayLike<number>, verts: number): Float32Array {
+  const half = (verts - 1) >> 1;
+  const out = new Float32Array(8);
+  for (let q = 0; q < 4; q++) {
+    const i0 = (q & 1) * half;
+    const j0 = (q >> 1) * half;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let j = j0; j <= j0 + half; j++) {
+      const row = j * verts;
+      for (let i = i0; i <= i0 + half; i++) {
+        const h = heights[row + i]!;
+        if (h < lo) lo = h;
+        if (h > hi) hi = h;
+      }
+    }
+    // (Rounded outwards: the range is kept in single precision.)
+    out[2 * q] = lo;
+    out[2 * q + 1] = hi;
+    if (out[2 * q]! > lo) out[2 * q] = lo - Math.abs(lo) * 1e-6 - 1e-3;
+    if (out[2 * q + 1]! < hi) out[2 * q + 1] = hi + Math.abs(hi) * 1e-6 + 1e-3;
+  }
+  return out;
 }
 
 /** Direction (body-fixed) of a tile-local point, for callers that only hold a node. */
