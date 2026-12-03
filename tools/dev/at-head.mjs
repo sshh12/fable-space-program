@@ -69,7 +69,8 @@ if (!fs.existsSync(path.join(tree, 'package.json'))) {
     console.error(`at-head: git archive failed: ${archive.stderr}`);
     process.exit(2);
   }
-  const untar = spawnSync('tar', ['-xf', tarFile, '-C', tree], { encoding: 'utf8' });
+  // Relative names from `base`: a GNU tar reads "C:\..." as a remote host.
+  const untar = spawnSync('tar', ['-xf', path.basename(tarFile), '-C', `${sha.slice(0, 12)}/tree`], { cwd: base, encoding: 'utf8' });
   fs.rmSync(tarFile, { force: true });
   if (untar.status !== 0) {
     console.error(`at-head: tar failed: ${untar.stderr}`);
