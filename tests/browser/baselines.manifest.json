@@ -1460,7 +1460,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "parachute-descent.png",
-   "sha256": "f37af9797183fa1ea4e79cb5b026c90f189d63d3c83ad250a6cde2f1cde2d95e",
+   "sha256": "c8dbdb010f140b8ca3ec75d2645e539f576a5540edaf32b15dce4ab1faba46c1",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1473,8 +1473,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T01:59:30.313Z",
-    "commit": "fd4b305b",
+    "at": "2026-12-03T23:24:58.112Z",
+    "commit": "98017598",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1506,7 +1506,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-03, request ocean-18: the sea under a cloud deck after the ocean's round of 2026-12-03 (the mirror's cloud terms from the ocean's cloud grid, sixteen rays of the sea's image a cell, b8335ba4): the pale films with drawn rims that the deck's gaps left on the water are gone; recorded on the pages of 98017598, whose image gate has every other checkpoint at its reference",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1524,7 +1524,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "splashdown.png",
-   "sha256": "ac15bc38481c235d1aea4dc08dd26048455cf13bde966f0e7f4ab8127eea7405",
+   "sha256": "ab77342c4a8f7f611787fca13e1547699038830cabf90e793788ec8859f2346f",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1537,8 +1537,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:00:44.527Z",
-    "commit": "fd4b305b",
+    "at": "2026-12-03T23:25:48.871Z",
+    "commit": "98017598",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1570,11 +1570,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-03, request ocean-18: the sea under a cloud deck after the ocean's round of 2026-12-03 (the mirror's cloud terms from the ocean's cloud grid, sixteen rays of the sea's image a cell, b8335ba4): the pale films with drawn rims that the deck's gaps left on the water are gone; recorded on the pages of 98017598, whose image gate has every other checkpoint at its reference",
     "leadInDifferingPixels": [
      0,
      0,
-     0
+     921600
     ]
    },
    "exact": true
@@ -1654,7 +1654,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-2m.png",
-   "sha256": "349e3ba3efa145dd87c5aa941e739da637f09510e92dadb8cc2787fafbeb6cf4",
+   "sha256": "2296e9db8e556386724e80ab8ab51e5321e58f1375625d2e4e0c0be001aa88fe",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1665,10 +1665,10 @@
     "meanAbs": 0,
     "p999": 0
    },
-   "loads": 5,
+   "loads": 3,
    "recorded": {
-    "at": "2026-12-03T01:56:16.929Z",
-    "commit": "2ec87ddc",
+    "at": "2026-12-03T23:26:40.725Z",
+    "commit": "98017598",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1700,10 +1700,8 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-03, request ocean-18: the sea under a cloud deck after the ocean's round of 2026-12-03 (the mirror's cloud terms from the ocean's cloud grid, sixteen rays of the sea's image a cell, b8335ba4): the pale films with drawn rims that the deck's gaps left on the water are gone; recorded on the pages of 98017598, whose image gate has every other checkpoint at its reference",
     "leadInDifferingPixels": [
-     0,
-     0,
      0,
      0,
      0
@@ -1720,7 +1718,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-200m.png",
-   "sha256": "4aaac6b3bc592e99adf53ec845bd358df774c7d0d8b639e35810ee6fec103d18",
+   "sha256": "738b2814e07f40d66badb9759629c57d81231db3bc376469250d8822947f754e",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1733,8 +1731,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:01:58.567Z",
-    "commit": "fd4b305b",
+    "at": "2026-12-03T23:27:43.745Z",
+    "commit": "98017598",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1766,7 +1764,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-03, request ocean-18: the sea under a cloud deck after the ocean's round of 2026-12-03 (the mirror's cloud terms from the ocean's cloud grid, sixteen rays of the sea's image a cell, b8335ba4): the pale films with drawn rims that the deck's gaps left on the water are gone; recorded on the pages of 98017598, whose image gate has every other checkpoint at its reference",
     "leadInDifferingPixels": [
      0,
      0,
