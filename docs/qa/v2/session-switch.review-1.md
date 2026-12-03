@@ -11,7 +11,10 @@ hides vessels from the player (finding 2), two are holes the menu's flow will st
 - `app-integration-1`: may build on the live library; its launch flow needs finding 4, its "another flight"
   flow finding 3; it flies the browser lines this review could not (section F).
 - `contact-docking`: yes; finding 2 is in its way (a second ship's pieces), finding 6 (the path counters).
-- `netcode-client`, `server-persistence`: yes; nothing found here touches the replica or the store.
+- `netcode-client`, `server-persistence`: yes; nothing found here touches the replica or the store. One
+  thing for server-persistence to look at: the cause of finding 1 is in `UniverseHost`, which a shard runs
+  too; whether a shard can meet it depends on whether a body's terrain is ever out of its memory when a seat
+  is taken (not examined here).
 
 Independent review, 2026-12-03 (UTC). Reviewed: the package's commits a1ec4490 to cd7b219e on the tree up to
 `ad530882` (between cd7b219e and that commit nothing under src/session, src/sim, src/universe or src/pilot
@@ -526,8 +529,32 @@ tests' pictures: the plume against the haze, the site from above, a coast at 50 
 metric's code was not read): the log's "worst line strength ... shading 256493292.1" is a boundary step
 over a median column step, and on a picture of nothing but sea that median is next to nothing.
 
-HALF B (`contact`, `exact`, `exposure`, `lab`, `menu-core`, `presentable`, `shadows`, `water`): queued; not
-flown in this state of the review.
+HALF B (`gpu-3-functional-B.log`; 06:23 to 06:49 UTC, 25.1 min; `PAGES SERVED: commit ff0e8247`, `NOT SERVED
+(uncommitted): nothing`): `contact` 3, `exact` 2, `exposure` 7, `lab` 4, `menu-core` 3, `presentable` 1,
+`water` 7, all green; `shadows` 6 of 7: **34 tests, 33 passed, 1 FAILED, AND THIS ONE IS NOT AMONG THE KNOWN
+FIVE:**
+
+`shadows.spec.ts:50` "(c) the lunar terminator from 20000 km shows crater shadows", line 124, "shadows only
+darken": **12,257 of 103,919 lit pixels (11.8 %) are BRIGHTER with the terrain's shadows than without them**
+(allowed 0.2 %). The same test in the builders' run 1 (pages of 151dbfbb, `run1.gate.log:278`): 405 of
+104,011 pixels shadowed, **0 brighter**. The 5,000 km twin is green here (0 brighter).
+- NOT THE SWITCH'S: the page is labs/integration with `features=terrain,sky&scene=lunarOrbit` and no
+  `sim=real`: the fake session; nothing of src/session is in it.
+- WHAT CHANGED IN WHAT THAT PAGE LOADS between the two commits (`git diff --stat 151dbfbb ff0e8247 -- src/render/core
+  src/render/sky labs/integration src/core/fakes`): home-by-role's commits of today: src/render/sky/probe.ts
+  (179 lines: the sky probe's albedo maps on first need, 16eaf735) and feature.ts, src/render/core/frame/
+  bodies.ts and math.ts, lighting/deferred.ts, renderer.ts, labs/integration/main.ts, and the fake session.
+  The test's own comment (lines 96 to 101) tells of the night side lit by the environment probe "by whether
+  the probe had finished its first cycle" on 2026-11-12: the same organ.
+- THE TWO PICTURES LOOKED AT (`shadows-terminator-20000km.png`, `...-no-terrain-shadows.png`): the half Moon
+  with its crater shadows along the terminator in both; to the eye they are one picture (the difference the
+  test measures is in the scene's luminance, not visible at this size).
+- Whether it is red on every load: see the re-run below. FOR THE LEAD: a red test on HEAD that this review
+  found and does not own; its owner by the diff is home-by-role (or sky-lighting).
+
+BOTH HALVES: 58 tests, 53 passed, 5 failed: the four known ones and this one. (The builders' run 1 before
+the deletion: 53 and 5, the fifth being `origin` lunar-surface-cockpit, which is green here.) Of the 102
+pictures half B wrote, 2 were looked at (the two above); the other 100 were not.
 
 **"Fails on the commit before the flip too", from the builders' logs** (read; the old commit was not
 re-flown):
