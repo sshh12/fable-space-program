@@ -46,6 +46,7 @@ import pg from 'pg';
 import { clusterFacts, productionLocale, type ClusterFacts } from '../roles/hello';
 import { MEASURED_SLICE_BYTES } from '../packs/packList';
 import { startBucketStandIn, type StandIn } from './bucketStandIn';
+import { removeExport, serve, serveHeader, serveMode, SERVE_SWITCH } from './headSnapshot';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const STACK_ROOT = path.join(REPO, 'data', 'stack');
@@ -112,6 +113,8 @@ export interface StackState {
   postgres: { dir: string; port: number; url: string; initMs: number | null; readyMs: number; facts: ClusterFacts | null; postmasterPid: number | null };
   bootPack: { hash: string; bytes: number; manifest: string } | null;
   serverBundle: string;
+  /** What the server processes run (`./headSnapshot.ts`): the latest commit's bundle and definitions, or the working tree with the escape. */
+  served?: { mode: 'head' | 'worktree'; commit: string; subject: string; notServed: string[] };
   timings: Record<string, number>;
   /** The launcher's control port and its token (a suite stops, kills and starts a process of the shape through it). */
   control?: { url: string; token: string };
@@ -435,9 +438,10 @@ function chooseBootManifest(): { hash: string; bytes: number; manifest: string }
   return { ...m, manifest: local };
 }
 
-function buildServerBundle(): string {
+/** The server bundle, built from `root`: the export of the latest commit, or the repository with the escape (`./headSnapshot.ts`). */
+function buildServerBundle(root: string): string {
   const out = path.join(STACK_ROOT, 'server');
-  const r = spawnSync(process.execPath, [path.join(REPO, 'deploy', 'build', 'build-server.mjs'), `--out=${path.relative(REPO, out)}`], { cwd: REPO, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [path.join(root, 'deploy', 'build', 'build-server.mjs'), `--out=${out}`], { cwd: root, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`server bundle: ${r.stderr}`);
   say(`server bundle ${r.stdout.trim()}`);
   return path.join(out, 'main.mjs');
@@ -481,6 +485,7 @@ async function run(opts: Options, command: string[]): Promise<number> {
   const pgDir = path.join(dataDir, 'pg');
   let pgStarted = false;
   let useFile: string | null = null;
+  let exported = false;
   let dockerDb: { stop: () => Promise<void> } | null = null;
   let controlServer: http.Server | null = null;
   const timings: Record<string, number> = {};
@@ -523,6 +528,14 @@ async function run(opts: Options, command: string[]): Promise<number> {
       if (pgStarted) await stopPostgres(pgDir);
       if (dockerDb) await dockerDb.stop();
       if (useFile) fs.rmSync(useFile, { force: true });
+      // (The export of the commit: plain files, no link; a launcher that died leaves it to the next start.)
+      if (exported) {
+        try {
+          removeExport(REPO, name);
+        } catch (e) {
+          say(`the export of the commit could not be removed (${(e as Error).message}); the next start removes it`);
+        }
+      }
       state.running = false;
       writeState(state);
       releaseLock();
@@ -566,8 +579,12 @@ async function run(opts: Options, command: string[]): Promise<number> {
     // 2. The bucket and mirror stand-in over data/packs
     standIn = await startBucketStandIn({ packsDir: path.join(REPO, 'data', 'packs'), ...STAND_IN, port: PORTS.bucket, log: (l) => fs.appendFileSync(path.join(logsDir, 'stand-in.log'), `${l}\n`) });
 
-    // 3. The server bundle and the roles of the shape
-    const bundle = buildServerBundle();
+    // 3. The server bundle and the roles of the shape: OF THE LATEST COMMIT, not of the working tree (`./headSnapshot.ts`)
+    const served = serve(REPO, name, serveMode(process.env[SERVE_SWITCH]));
+    exported = served.mode === 'head';
+    for (const line of serveHeader(served, REPO)) say(line);
+    state.served = { mode: served.mode, commit: served.commit, subject: served.subject, notServed: served.differences };
+    const bundle = buildServerBundle(served.root);
     state.serverBundle = bundle;
     const boot = chooseBootManifest();
     state.bootPack = boot;
@@ -612,6 +629,10 @@ async function run(opts: Options, command: string[]): Promise<number> {
       OPS_TOKEN: token,
       OPERATOR_SWITCH: 'on',
       ...(process.env.STACK_RULES_FILE ? { RULES_FILE: path.resolve(REPO, process.env.STACK_RULES_FILE) } : {}),
+      // (The definitions are the commit's too; with the escape the role reads the working tree's, its default.)
+      ...(served.mode === 'head' ? { DEFS_DIR: path.join(served.root, 'data', 'defs') } : {}),
+      // What a suite sets for the game role (`STACK_GAME_<NAME>=value` reaches it as `<NAME>`): the idle level, a shortened interval.
+      ...Object.fromEntries(Object.entries(process.env).flatMap(([k, v]) => (k.startsWith('STACK_GAME_') && v !== undefined ? [[k.slice('STACK_GAME_'.length), v]] : []))),
     };
     /** Start (or start again) a process of the shape: the same bundle, environment and log file. */
     const startProc = (spec: ProcSpec): ChildProcess => {
@@ -740,7 +761,7 @@ async function run(opts: Options, command: string[]): Promise<number> {
         stdio: 'inherit',
         shell: true,
         cwd: REPO,
-        env: { ...process.env, STACK_URL: urls.page, STACK_ENDPOINTS: endpointsFile, STACK_STATE: stateFile(name) },
+        env: { ...process.env, STACK_URL: urls.page, STACK_ENDPOINTS: endpointsFile, STACK_STATE: stateFile(name), STACK_SERVED: served.mode, STACK_COMMIT: served.commit },
       });
       c.on('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)));
       c.on('error', (e) => {

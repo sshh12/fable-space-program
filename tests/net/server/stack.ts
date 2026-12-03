@@ -37,6 +37,18 @@ export function stackState(): StackState {
   return JSON.parse(fs.readFileSync(file, 'utf8')) as StackState;
 }
 
+/**
+ * THE COMMIT THE STACK'S SERVER PROCESSES RUN (deploy/local/headSnapshot.ts). An acceptance suite calls this
+ * first and REFUSES a stack that runs the working tree (the escape `STACK_SERVE=worktree`): what it measured
+ * would be some builder's uncommitted minute, not a commit anybody can name.
+ */
+export function servedCommit(): string {
+  const served = process.env.STACK_SERVED;
+  const commit = process.env.STACK_COMMIT;
+  if (served !== 'head' || !commit) throw new Error(`this suite runs only against server processes built from a commit: the stack states STACK_SERVED=${served ?? '(unset)'}${served === 'worktree' ? ' (the escape STACK_SERVE=worktree: unset it)' : ''}; ${HOW}`);
+  return commit;
+}
+
 export function endpoints(): EndpointDocument {
   const file = process.env.STACK_ENDPOINTS;
   if (!file) throw new Error(`STACK_ENDPOINTS is not set: ${HOW}`);

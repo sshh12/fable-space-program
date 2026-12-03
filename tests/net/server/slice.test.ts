@@ -43,7 +43,7 @@ import { controlsOfWire } from '@/universe/messages';
 import { createRealTerrain, loadLibrary, openSession, repoRoot } from '../../../tools/sim/realWorld';
 import { withScenario } from '../../unit/session/fixtures';
 import { WireClient } from './client';
-import { control, endpoints, sleep, stackState, until } from './stack';
+import { control, endpoints, servedCommit, sleep, stackState, until } from './stack';
 
 const SCENARIO = 'fleet-azimuth-pathfinder';
 const ORBIT = process.env.SLICE_ORBIT === '1';
@@ -125,7 +125,8 @@ async function recordScript(startTick: number): Promise<{ script: ScriptEntry[];
 
 describe('the vertical slice: combined shape, host stack', () => {
   it('spawn, a scripted ascent, a drain and a restart during the ascent (and in orbit with SLICE_ORBIT=1): every island back at its durable tick with the same hash, held for its client', async () => {
-    const report: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape', orbit: ORBIT };
+    // (Refused on a stack whose server processes run the working tree: deploy/local/headSnapshot.ts.)
+    const report: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape', commit: servedCommit(), orbit: ORBIT };
     const defs = await loadLibrary();
     const scenario = defs.scenarios[SCENARIO]!;
     expect(scenario.start.kind).toBe('pad');
