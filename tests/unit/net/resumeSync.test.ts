@@ -104,6 +104,57 @@ describe('the client\'s time sync across a resume', () => {
     expect(l.c.clock!.samples).toBe(answered);
   });
 
+  it('THE CATCH-UP OF A RESUME NEVER PUTS MORE INPUT SAMPLES IN ONE FRAME THAN THE GATEWAY TAKES (limits.inputSamplesPerFrame, 128): 300 samples of a five-second outage go a message a flush, each sample once (in one frame the gateway closed the socket as malformed, at every resume again: the server\'s kill point 17)', () => {
+    const l = new Link();
+    l.at(0);
+    l.c.connect();
+    l.at(0);
+    l.welcome(false);
+    for (let t = 0; t <= 1000; t += 50) {
+      l.at(Math.max(l.now, t));
+      l.answerProbes(2);
+    }
+    // The socket is lost; the pilot's levers go on at 60 Hz for five seconds (two ticks a sample).
+    l.at(1100);
+    l.c.transportClosed({ code: CLOSE.lost, reason: 'lost', clean: false });
+    l.sent = [];
+    for (let i = 0; i < 300; i++) l.c.input({ throttle: i % 256, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 }, 2000 + 2 * i, null);
+    let opened = false;
+    for (let t = 1100; t <= 20_000 && !opened; t += 100) {
+      l.now = t;
+      l.c.tick(t);
+      for (const a of l.c.drain()) if (a.kind === 'open') opened = true;
+    }
+    expect(opened).toBe(true);
+    l.sent = [];
+    l.welcome(true);
+    // Every flush is a frame: what the welcome sent, then what each later entry sends.
+    const seen = new Set<number>();
+    let frames = 0;
+    let largest = 0;
+    const count = (): void => {
+      const samples = l.sent.filter((m): m is Extract<ClientMessage, { type: 'input' }> => m.type === 'input').flatMap((m) => m.samples);
+      l.sent = [];
+      if (samples.length === 0) return;
+      frames++;
+      largest = Math.max(largest, samples.length);
+      for (const s of samples) {
+        expect(seen.has(s.seq)).toBe(false);
+        seen.add(s.seq);
+      }
+    };
+    count();
+    for (let i = 0; i < 20; i++) {
+      // (The session asks to be entered again at once while the catch-up lasts.)
+      expect(seen.size === 300 || l.c.nextDeadline() === l.now).toBe(true);
+      l.at(l.now);
+      count();
+    }
+    expect(seen.size).toBe(300);
+    expect(largest).toBeLessThanOrEqual(64);
+    expect(frames).toBe(5);
+  });
+
   it('A FREEZE THE SOCKET LIVES THROUGH (Postgres restarted under a live directory, 15.4): up-time stands for six seconds and runs on; the estimate is the new mapping within two probes of the thaw, and the probes go at the burst\'s rate from the notice on', () => {
     const l = new Link();
     l.at(0);

@@ -23,6 +23,7 @@
 import type {
   ClientMessage,
   InputAckMessage,
+  InputMessage,
   LinkState,
   ServerMessage,
   SessionRefusal,
@@ -124,6 +125,8 @@ export class ClientSession {
   inputMarginMs: number | null = null;
 
   readonly inputs = new InputWindow();
+  /** What a resume sends again and has not sent yet (`sendResend`). */
+  private resend: InputMessage[] = [];
   private subscriptions: Subscriptions = {};
   private subscriptionsDirty = false;
   private subscriptionRate: RateWindow;
@@ -173,6 +176,8 @@ export class ClientSession {
     }
     if (this.phase === 'online' && this.subscriptionsDirty) d.push(this.subscriptionRate.nextFreeAt(this.now));
     if (this.phase === 'online') d.push(this.nextSyncAt);
+    // (What a resume still has to send again goes a message a flush: the next one at once.)
+    if (this.phase === 'online' && this.resend.length > 0) d.push(this.now);
     return d.length ? Math.min(...d) : null;
   }
 
@@ -199,6 +204,8 @@ export class ClientSession {
     }
     if (nowMs >= this.lastSentAt + this.pingMs()) this.send({ type: 'ping', seq: ++this.pingSeq });
     if (this.phase === 'online') this.flushSubscriptions();
+    if (this.phase === 'online') this.sendResend();
+    else this.resend = [];
   }
 
   // ------------------------------------------------------------------------------------- app entry points
@@ -479,8 +486,15 @@ export class ClientSession {
       p.sent = true;
       this.send(p.message);
     }
-    if (resumed) for (const im of this.inputs.resendMessages()) this.send(im);
-    else {
+    if (resumed) {
+      // ONE MESSAGE OF THE CATCH-UP A FLUSH (`sendResend`): the gateway reads a frame with more input samples than
+      // `limits.inputSamplesPerFrame` (128) as malformed and closes the socket. Sent in one frame, the samples of
+      // an outage of five seconds at 30 Hz were over it, the resume that followed sent them again, and the
+      // session never came back (the server's kill point 17, 2026-12-03: 25 sockets, each closed 4000).
+      this.resend = this.inputs.resendMessages();
+      this.sendResend();
+    } else {
+      this.resend = [];
       const im = this.inputs.message();
       if (im) this.send(im);
     }
@@ -598,6 +612,19 @@ export class ClientSession {
   private dropTransport(code: number, reason: string): void {
     this.out({ kind: 'close', code, reason });
     this.afterLoss(reason);
+  }
+
+  /**
+   * The next message of a resume's catch-up (at most 64 samples: with a fresh message of the app in the same
+   * frame it stays inside the per-frame limit). The rest follows a flush at a time (`nextDeadline` asks for the
+   * next at once); a sample acknowledged or told dropped meanwhile is not sent again.
+   */
+  private sendResend(): void {
+    const im = this.resend.shift();
+    if (!im) return;
+    const still = new Set(this.inputs.pending.map((s) => s.seq));
+    const samples = im.samples.filter((s) => still.has(s.seq));
+    if (samples.length > 0) this.send({ type: 'input', samples });
   }
 
   private afterLoss(reason: string): void {
