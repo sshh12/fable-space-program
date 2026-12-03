@@ -1783,6 +1783,53 @@ Pictures looked at: `out/screens/terrain/cracks-earth-30.png` (apron, gravel mar
 whole, no hole, cover standing), `cracks-moon-8.png` (regolith, craters, rocks with their shadows to the
 horizon: whole).
 
+### 16.2 Item 2: the lead's observer rule (18926bbe), flown
+
+**(a) The flight spec ON THE OBSERVER RULE ALONE** (run b, 23:06Z, pages of b698bbaa: the first round's
+code, the rule, this round's read-outs and none of its cures; out/scratch/terrain-render/logs/
+r2-02-flight-start-before.log, out/terrain/flight-perf-b698bbaa.json; three CPU slots busy with other
+builders' suites: provisional by rule 16). `terrain.prepare` p99, ms, against the first round's run a:
+
+| The five groups that missed the rest line (2 ms) | run a | run b | |
+|---|---|---|---|
+| parked under the pilot, 50x | 2.24 | 1.61 | met (the rule does not touch it: the view's own craft) |
+| parked under the pilot, 10x | 2.05 | 1.33 | met (as above) |
+| lunarCircularise:coast, 50x | 2.83 | **2.12** | NOT MET, by 0.12 ms: 152 tiles uploaded in 87 of 826 frames, upload p99 1.30 |
+| lunarCircularise:coast, 10x | 2.23 | 1.97 | met, by 0.03 ms |
+| tei:coast, 1000x | 2.58 | 1.75 | met: 122 tiles uploaded in 51 frames where 400 in 203 were |
+
+WHAT THE RULE DID, in the terrain's own counts: at the end of the flight (the camera in a 100 km lunar
+orbit, the descent stage on the ground) the live demand on the tile pool is 252 of 1,280 layers - the
+always-resident levels alone - and the Moon is drawn to level 0 at 1000x, where 1,280 of 1,280 were held at
+level 18.
+GROUPS THAT WERE MET IN RUN a AND ARE WORSE IN RUN b (none of them touched by the rule: one vessel, the
+view's own):
+- parked on the Moon without the pilot, 100x: p99 **2.50** (1.31), 59 of 900 frames over 2 ms; 1x 1.48
+  (1.27). The selection is walked in every frame of both (16.3) and its p99 is 1.98 in this run.
+- THE WAY DOWN'S LINE (no frame over 6 ms) IS NOT MET IN RUN b: **4 frames over 6 ms** in 16,956 - pdiCoast
+  50x 6.23 (one frame: at 27,113 m radar, the same frame that was 5.74 in run a; select 3.12, the stream
+  beyond its upload 1.46, the records 0.37: every part two to three times its usual), braking 1x 6.91 and
+  two more (select 2.02 + a request-only pass of 2.61 + an upload of 1.44 for 3 tiles, at 1,990 m). The
+  whole of braking 1x is slower in this run: p50 1.79 (0.92), p99 4.70 (2.33), the selection's p50 1.12
+  (0.69), the records' 0.10 (0.06) - the same code as in run a for those parts; not attributed (the
+  machine's three CPU slots were held by test suites during it). And one frame of 7.08 ms in
+  lunarCircularise:coast 50x: an upload of 6.03 ms for 2 tiles (16.4: the mip generator's pipelines made
+  in the frame).
+- the far coasts and the orbits are where they were (0.13 to 0.93).
+
+**(b) to (d)**: see 16.0 (pad-pools, the image gate and `left-behind.spec.ts` fly on this round's code).
+
+**What the read-out found beside the rule** (run b, the last line of each group; 16.3 and 16.4 have the cures):
+- THE KEPT SELECTION IS NEVER TAKEN IN ANY PHASE OF THE FLIGHT: 0 of every group's frames. Parked on the
+  Moon: `observerKind` in 900 of 900 frames (the craft's bias: 16.3). The coasts: the camera moves, or the
+  cap changes, or tiles fade in.
+- ON THE WAY DOWN THE CAMERA SELECTION WANTS A TILE IN EVERY FRAME OF THE LAST PHASES: approach 1,343 of
+  1,386, terminal 2,048 of 2,048, touchdown 179 of 179 - with 5 tiles uploaded in the 2,048 frames of the
+  terminal descent. At the end of the descent the pools are full (1,280 ready, 0 free) with a live demand of
+  788, 168 TILES HAVE BEEN GIVEN UP for want of a layer, and the Moon is drawn to LEVEL 17 UNDER THE LANDED
+  CRAFT where a fresh page of the same place has level 18 (the mesh of the deepest level is the collision
+  surface: the craft's feet stand on level 18). 16.4b has the cause and the cure.
+
 ### 16.2a The start: no synchronous pipeline, no long task (the lead's item of the round; WHAT IS BUILT)
 
 **What the start creates.** The app's record (run c10) counted 16 shader modules, 16 pipelines with the
@@ -1793,6 +1840,22 @@ synchronous call that the device answers from its cache (8 + 8); and EIGHT MORE,
 tile pools' mip generator: `gpuPools.ts` made a module and a pipeline per texture format AND per number of
 layers in a batch (`terrain.mipgen.<format>:<count>`), at the first upload that had that number - in the
 start's root-tile loop, and later inside whatever frame first uploaded two, three, ... tiles at once.
+
+**BEFORE, in a browser** (the terrain lab: the terrain alone, so no other feature's start is in its tasks;
+`start.perf.spec.ts` with `TERRAIN_START_REPORT=1`, pages of b698bbaa, run b; out/terrain/start-f2f036f3.json
+- the file is named after HEAD at the test's moment, the pages are b698bbaa's):
+- THE START took 1,989 ms from `init` to its end; 1,397 ms of it is the step `provider` - the lab's own
+  factory making a height authority (in the app the simulation's authority is handed in) - and 592 ms the
+  feature's own: the Earth's body 293, the Moon's 63, the root tiles 115, the cover 66, the noise 25, the
+  rocks 23.
+- TWO LONG TASKS inside it: 251 ms (249 of it in the Earth's step) and 115 ms (the Moon's tail 26, the rock
+  meshes 23, the cover's meshes 66: one run of the thread). The lead's upper bound for the terrain's share of
+  the app's 1,136 ms task was about 0.55 s; the lab says 0.37 s in two tasks.
+- CREATED inside the start: 12 shader modules, 12 pipelines with the synchronous call (8 the device answers
+  from its cache after their asynchronous creation; 4 the mip generator's, for batches of one layer), 8 with
+  the asynchronous one. Before the page first settled: 78 modules and pipelines of the terrain's, 46 OF THEM
+  INSIDE A FRAME (the mip generator's, for batches of two to eight layers in four formats); 2 more after the
+  page had settled, on the cuts to the ground.
 
 **What the start computes** (headless, `npx tsx tools/terrain/start-cost.ts`): the noise volume 30 to 39 ms,
 the rock meshes 10 to 22 ms, the ground cover's meshes 60 to 80 ms (a tree is 5 ms), the two grid meshes
@@ -1880,6 +1943,36 @@ The three frames within 0.6 ms of the line in the first round's flight (5.91, 5.
 NOT built: a bound on the selection's own spikes (1.8 to 2.8 ms in single frames where its p99 is 0.9 to
 1.2: the collector or the scheduler by the first round's reading; with the kept selection a view at rest no
 longer walks, a view in motion does).
+
+### 16.4b Found by the read-out: what a view needs now did not come first in a full pool (2379fdfd)
+
+**What run b shows** (16.2): on the way down the camera selection wanted a tile in every frame of approach,
+terminal and touchdown, 168 tiles were given up for want of a layer with a live demand of 788 of 1,280, and
+the landed craft stood on level 17 of 18.
+**Why, by the code** (`streamer.ts` before this round): a READY tile could give up its layers only when
+NOTHING had touched it for 90 frames (`KEEP_FRAMES`). The request-only passes (the view two seconds ahead;
+the view from 3 km over the impact point, 90 degrees wide) and the caster walks of the shadow cascades touch
+hundreds of tiles every few frames that no view draws; after a minute of flight every layer holds a tile, and
+then nothing may go. An arrival without a layer waited 240 frames and was given up for 900; and while as many
+arrivals waited as there are workers, `dispatch` handed the workers nothing but always-resident tiles.
+**The rule now** (`poolPolicy.ts` NEW, pure; `streamer.ts` `upload`, `reserve`, `evictOne`, `demand`):
+- an arrival is NEEDED when a counted pass (a camera selection, the parked view under the map) used it
+  within the 12 frames a request lives for, or it is always resident;
+- needed arrivals are uploaded first, and may take the layer of ANY tile that no counted pass has used for
+  90 frames, whoever touched it since - the least recently touched first (a tile held ahead, touched every
+  eighth frame, before one a cascade casts from, touched in every frame);
+- an arrival that is only held ahead may take what it could take before; it waits as before but is not
+  counted among the waiters that hold the workers back, and when it is let go it is not deferred (the
+  camera may be the next to ask); `stats().stream.aheadDroppedTotal` counts those;
+- `PoolDemand.room` (`stats().demand.room`): free layers plus those of tiles nothing has touched for 90
+  frames, in the tighter of the tile and the image pool; a request-only pass does not run with fewer than
+  32 (`AHEAD_ROOM`, feature.ts), so in full pools it neither asks for what would be let go nor holds tiles
+  against a view's need.
+WHAT IT GIVES UP: a tile that only a shadow cascade casts from can now go for a tile the camera needs; the
+cascade then casts from its parent (a coarser caster where the pools are full). Not looked at in a picture.
+`tests/unit/terrain-render/poolPolicy.test.ts` (6): who is needed; who may go for a needed arrival and for
+one held ahead; the order; image and night layers. NOT PROVED HEADLESS: the streamer's loop itself (it needs
+workers and a device); the flight spec's last lines are its proof (16.0).
 
 ### 16.6 The pads' wires (`pad-noon` 200 px, `pad-sunset` 127 px from 1d1906cc on): shown headless (the lead's question of 23:10Z)
 
