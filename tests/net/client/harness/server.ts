@@ -43,8 +43,8 @@ export interface ServerOptions {
   /**
    * The stream's rule of request universe-directory-29 (`MessagesOptions.followOut`, the universe's c9848dc8): a
    * session whose pilot's vessel the island has ended is still handed the operation that ended it and what the
-   * island reports up to the control tick that follows. Absent: `followOutSetting()` (off, as every server has
-   * it until the universe turns its default; `NET_FOLLOW_OUT=1` flies a run with it).
+   * island reports up to the control tick that follows. Absent: `followOutSetting()` (`NET_FOLLOW_OUT=1` or `=0`
+   * for a whole run; else the universe's own default, as the servers fly).
    */
   followOut?: boolean;
 }
@@ -92,6 +92,8 @@ export interface ServerPose {
   v: { x: number; y: number; z: number };
   bodyId: string;
   thrusting: boolean;
+  /** How many parts the vessel had there (the bots hold the pieces they draw against it: a weld of the server is no rejoining). */
+  parts: number;
 }
 
 /**
@@ -113,9 +115,14 @@ export function contactSettings(): { compact: boolean; withhold: boolean } {
   return { compact: list.includes('compact'), withhold: list.includes('withhold') };
 }
 
-/** `NET_FOLLOW_OUT=1` in the environment of a run: the stream follows a session out of the island that ended its pilot's vessel (`ServerOptions.followOut`). Off in a page and by default. */
-export function followOutSetting(): boolean {
-  return typeof process !== 'undefined' && !!process.env && process.env['NET_FOLLOW_OUT'] === '1';
+/**
+ * `NET_FOLLOW_OUT=1` / `NET_FOLLOW_OUT=0` in the environment of a run: the stream follows a session out of the
+ * island that ended its pilot's vessel, or does not (`ServerOptions.followOut`). Unset, and in a page: undefined,
+ * THE UNIVERSE'S OWN DEFAULT (`MessagesOptions.followOut`), which is what the servers fly.
+ */
+export function followOutSetting(): boolean | undefined {
+  const stated = typeof process !== 'undefined' && process.env ? process.env['NET_FOLLOW_OUT'] : undefined;
+  return stated === '1' ? true : stated === '0' ? false : undefined;
 }
 
 export class InProcessServer implements ServerHost {
@@ -138,6 +145,20 @@ export class InProcessServer implements ServerHost {
   /** The centre-of-mass state about its body of every member at every tick an island stood at, by `<vesselId>@<tick>`; kept for `poseSeconds`. */
   readonly poses = new Map<string, ServerPose>();
   poseSeconds = 30;
+  /** How many parts every island held in all at every tick it stood at, by `<islandId>@<tick>` (a bot's picture holds no fewer: no part the server has may be missing from it). */
+  readonly islandParts = new Map<string, number>();
+  /**
+   * WHAT THE ISLANDS DID TO THEIR PIECES (the pile, contact-docking's 57c41887: an island welds a piece of debris
+   * into the piece it touches, and may split the two again): every time a member GAINED parts (`welded`: the
+   * vessel that took another, the tick, its parts after), and every time a vessel ceased to be a member
+   * (`ended`: welded into another, destroyed, departed). A bot's picture is held against these: a join and an
+   * absence that the server made, shown at that tick or later, are the server's.
+   */
+  readonly welded: { vesselId: string; tick: number; parts: number }[] = [];
+  readonly ended: { vesselId: string; tick: number }[] = [];
+  /** Vessels that had ceased to be members and became members again under their id (a weld the island split again), with the tick. */
+  readonly returned: { vesselId: string; tick: number }[] = [];
+  private readonly membersOf = new Map<string, Map<string, number>>();
   /** Time requests that reached the universe (every one counts against the account's rate limit). */
   timeRequests = 0;
   /** Lever samples the gateway session let through and the host accepted. */
@@ -172,8 +193,8 @@ export class InProcessServer implements ServerHost {
    * (`ServerConfig.withholdPoses`, with the key's members named by id, `setKeyMembers`: the server's 53c733bb).
    */
   readonly contact: { compact: boolean; withhold: boolean };
-  /** The stream follows a session out of the island that ended its pilot's vessel (`ServerOptions.followOut`). */
-  readonly followOut: boolean;
+  /** The stream follows a session out of the island that ended its pilot's vessel (`ServerOptions.followOut`); undefined: the universe's own default. */
+  readonly followOut: boolean | undefined;
   /** Members the island was told it no longer knows a replica's state of (`Island.replicaLost`), counted. */
   replicasLost = 0;
   /** Keys handed to a session's server half, with the vessel ids each stated and the slot of each (as the host made the key: the session layer may leave members out of what it sends). */
@@ -207,7 +228,7 @@ export class InProcessServer implements ServerHost {
     this.host = new UniverseHost({ universe: this.u, terrain: opts.terrain, recordOps: true, padDuties: false });
     // (The host's own withheld-pose rule is its option since the universe's 0a3bc5f7: on with the session layer's.)
     this.followOut = opts.followOut ?? followOutSetting();
-    this.feed = new HostMessages(this.host, { withholdDuePoses: this.contact.withhold, followOut: this.followOut });
+    this.feed = new HostMessages(this.host, { withholdDuePoses: this.contact.withhold, ...(this.followOut !== undefined ? { followOut: this.followOut } : {}) });
     this.host.taps.push({
       advanced: (islandId) => {
         const h = this.host.islands.get(islandId);
@@ -224,12 +245,37 @@ export class InProcessServer implements ServerHost {
   }
 
   private notePoses(island: Island): void {
+    let parts = 0;
+    // (What the island did to its pieces since it last stood: a member with more parts was welded into, one that is no member any more was ended.)
+    const before = this.membersOf.get(island.id);
+    const now = new Map<string, number>();
+    for (const m of island.members) now.set(m.vessel.id, m.vessel.parts.length);
+    if (before) {
+      for (const [id, n] of now) {
+        if ((before.get(id) ?? n) < n) this.welded.push({ vesselId: id, tick: island.tick, parts: n });
+        // (A vessel that had ceased to be a member and is one again under its id: a weld that was split.)
+        if (!before.has(id) && this.ended.some((e) => e.vesselId === id)) this.returned.push({ vesselId: id, tick: island.tick });
+      }
+      for (const id of before.keys()) if (!now.has(id)) this.ended.push({ vesselId: id, tick: island.tick });
+      if (this.welded.length > 4096) this.welded.splice(0, 2048);
+      if (this.ended.length > 4096) this.ended.splice(0, 2048);
+    }
+    this.membersOf.set(island.id, now);
     for (const m of island.members) {
       const s = island.stateOf(m.vessel.id);
       if (!s) continue;
       const v = m.vessel;
+      parts += v.parts.length;
       // (The vessel's origin about the island's body: `Island.stateOf`, which is what a client's replica answers too.)
-      this.poses.set(`${v.id}@${island.tick}`, { r: { ...s.r }, v: { ...s.v }, bodyId: island.bodyId, thrusting: v.thrust > 0 });
+      this.poses.set(`${v.id}@${island.tick}`, { r: { ...s.r }, v: { ...s.v }, bodyId: island.bodyId, thrusting: v.thrust > 0, parts: v.parts.length });
+    }
+    this.islandParts.set(`${island.id}@${island.tick}`, parts);
+    if (this.islandParts.size > this.poseSeconds * TICKS_PER_SECOND * 2) {
+      let n = this.islandParts.size - this.poseSeconds * TICKS_PER_SECOND;
+      for (const k of this.islandParts.keys()) {
+        if (n-- <= 0) break;
+        this.islandParts.delete(k);
+      }
     }
     if (this.poses.size > this.poseSeconds * TICKS_PER_SECOND * 8) {
       const drop = this.poses.size - this.poseSeconds * TICKS_PER_SECOND * 4;
@@ -667,7 +713,7 @@ export class InProcessServer implements ServerHost {
           const key = `${m.vessel.id}@${t}`;
           if (this.poses.has(key)) continue;
           const s = this.host.memberStateAt(h, m, t);
-          if (s.exact) this.poses.set(key, { r: { ...s.r }, v: { ...s.v }, bodyId: h.island.bodyId, thrusting: false });
+          if (s.exact) this.poses.set(key, { r: { ...s.r }, v: { ...s.v }, bodyId: h.island.bodyId, thrusting: false, parts: m.vessel.parts.length });
         }
       }
     }
@@ -677,7 +723,7 @@ export class InProcessServer implements ServerHost {
       if (o.removed) continue;
       for (let t = from; t <= tick; t++) {
         const s = this.host.farStateAt(far, o, t);
-        this.poses.set(`${o.vessel.id}@${t}`, { r: { ...s.r }, v: { ...s.v }, bodyId: o.bodyId, thrusting: false });
+        this.poses.set(`${o.vessel.id}@${t}`, { r: { ...s.r }, v: { ...s.v }, bodyId: o.bodyId, thrusting: false, parts: o.vessel.parts.length });
       }
     }
     this.farNotedTick = tick;

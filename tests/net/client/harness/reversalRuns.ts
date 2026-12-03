@@ -44,9 +44,19 @@ export interface RunResult {
   /** The session's count: predicted events and structural commands the server never confirmed. */
   reversals: number;
   reversalKeys: readonly string[];
-  /** A vessel that was drawn, vanished and was drawn again; a vessel that had more parts than a frame before. */
+  /**
+   * THE PIECES ON SCREEN AGAINST THE SERVER'S ISLAND AT THE SAME TICK (`Bot.rejoined`, `reappeared`, `partsMissing` of
+   * ./world.ts; restated by builder 8: a weld of the server is no rejoining). A vessel drawn with more parts than
+   * a frame before and than the server's has there; a vessel left out of the picture at a tick the server held
+   * it at, and drawn again; frames that drew fewer parts in all than the server's island holds (absent in
+   * reports of before builder 8, where the first two were counted whatever the server had done).
+   */
   reappeared: number;
   rejoined: number;
+  partsMissing?: number;
+  pieceFaults?: readonly string[];
+  /** What the server's islands did to their pieces in the run (`InProcessServer.welded`, `returned`): members that gained parts by a weld, and vessels that were welded away and split off again under their id, each with the fewest ticks between a vessel's end and its return. */
+  pile?: { welded: number; returned: number; soonestReturnTicks: number | null };
   /** Staging events in the view's stream and in the server's; a (vessel, stage) shown more than once. */
   stageEventsShown: number;
   stageEventsServer: number;
@@ -570,6 +580,9 @@ export async function reversalRun(defs: DefLibrary, seed: number, options: RunOp
     reversalKeys: stats.reversalKeys,
     reappeared: bot.reappeared,
     rejoined: bot.rejoined,
+    partsMissing: bot.partsMissing,
+    pieceFaults: bot.pieceFaults,
+    pile: pileOf(world),
     stageEventsShown,
     stageEventsServer: serverEvents.filter((s) => s.type === 'stageFired').length,
     stageEventsTwice,
@@ -594,6 +607,16 @@ export async function reversalRun(defs: DefLibrary, seed: number, options: RunOp
   };
   bot.session.stop();
   return result;
+}
+
+/** The welds of a run on the server's side, and how soon one was split again. */
+function pileOf(world: World): NonNullable<RunResult['pile']> {
+  let soonest: number | null = null;
+  for (const back of world.server.returned) {
+    const ended = world.server.ended.filter((e) => e.vesselId === back.vesselId && e.tick < back.tick).pop();
+    if (ended && (soonest === null || back.tick - ended.tick < soonest)) soonest = back.tick - ended.tick;
+  }
+  return { welded: world.server.welded.length, returned: world.server.returned.length, soonestReturnTicks: soonest };
 }
 
 function crashOf(
@@ -649,8 +672,10 @@ export function faultsOf(r: RunResult): string[] {
   const out: string[] = [];
   if (r.reversals > 0) out.push(`${r.reversals} reversal(s): ${r.reversalKeys.join('; ')}`);
   if (r.predictedOpen > 0) out.push(`${r.predictedOpen} predicted event(s) still open at the end`);
-  if (r.rejoined > 0) out.push(`a vessel gained parts in ${r.rejoined} frame(s): pieces rejoined`);
-  if (r.reappeared > 0) out.push(`${r.reappeared} vessel(s) vanished and were drawn again`);
+  const first = r.pieceFaults && r.pieceFaults.length > 0 ? ` (${r.pieceFaults[0]})` : '';
+  if (r.rejoined > 0) out.push(`a vessel gained parts the server's had not in ${r.rejoined} frame(s): pieces rejoined${first}`);
+  if (r.reappeared > 0) out.push(`${r.reappeared} vessel(s) the server held vanished and were drawn again${first}`);
+  if ((r.partsMissing ?? 0) > 0) out.push(`${r.partsMissing} frame(s) drew fewer parts than the server's island held at their tick${first}`);
   if (r.stageEventsTwice > 0) out.push(`${r.stageEventsTwice} staging event(s) shown twice`);
   if (r.stageEventsShown !== r.stageEventsServer) out.push(`${r.stageEventsShown} staging events shown, the server told of ${r.stageEventsServer}`);
   if (r.thresholdBeforeServer > 0) out.push(`${r.thresholdBeforeServer} threshold outcome(s) shown that the server had not made`);

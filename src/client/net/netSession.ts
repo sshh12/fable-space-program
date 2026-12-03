@@ -153,6 +153,8 @@ export interface NetStats {
   foreseen: { stands: number; stoodMs: number; longestMs: number; looks: number; heard: number; letGo: number; replayed: number; standing: boolean };
   /** The session has ended and says so (`NetSession.endedWith`): taken over, or an island of the server it cannot read; null while it flies. */
   ended: { state: 'takenOver' | 'incompatible'; reason: string } | null;
+  /** Times the replica could not be reconciled from what arrived after the pilot's own craft was gone (no island is asked for there: she is in none). */
+  unfitAfterGone: number;
 }
 
 /** Events a predicting replica may show before the server's (none is a threshold outcome). */
@@ -182,8 +184,14 @@ const DRAIN_END_RATE = 0.02;
  * lost, and the picture runs on as it did before the rule (inside a stall's second no line is held).
  */
 const STAND_SLACK_MS = (2 * CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
-/** The longest an event of the server waits for the picture to reach its tick (`NetSession.showDue`), ms: two control ticks, the most a picture that keeps its time stands behind the frame that brought it. */
-const EVENT_WAIT_MS = (2 * CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
+/**
+ * The longest an event of the server waits for the picture to reach its tick (`NetSession.showDue`), ms. A picture
+ * that keeps its time comes to the tick within a control tick or two of the frame that brought the event, and
+ * one that STANDS before a foreseen outcome within its stand (`NetSession.stand`: at most the whole drain and
+ * its slack, under half a second at 300 ms). The bound is for a picture that does not come to the tick at all
+ * (it waits for ground, or for an island it asked for): the event is then shown all the same.
+ */
+const EVENT_WAIT_MS = 1000;
 /** A lever sample not acknowledged this long (beside the round trip) with the link up is taken for lost, ms. */
 const INPUT_LOST_MS = 2000;
 /** How many answered commands of the seat are kept for a second answer (`NetSession.commandAnswered`). */
@@ -321,6 +329,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private activeId: string | null = null;
   /** The revision of the pilot's vessel as the island last stated it (`syncRoster`: what is kept in view of a craft that is gone carries it). */
   private activeRevision = 0;
+  /** The pilot's own craft is gone from her island (`syncRoster`): the view lost it, and the island's stream has ended or ends within a control tick. False again when she sits in a vessel. */
+  private ownGone = false;
+  /** Times the replica could not be reconciled from what arrived AFTER the pilot's craft was gone (nothing is asked there: `askResync`). */
+  private unfitAfterGone = 0;
   private resolveReady!: () => void;
   private isReady = false;
   private latched: ControlInputs = { ...NEUTRAL_CONTROLS, translate: { ...NEUTRAL_CONTROLS.translate } };
@@ -380,8 +392,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private groundAhead: number | null = null;
   private clearances = new Map<string, number>();
   private clearancesBefore = new Map<string, number>();
-  /** Vessels the server told were removed (the server's stream tells an owner aboard the island twice). */
-  private readonly removed = new Set<string>();
+  /** Vessels the server told were removed, each with the tick it said so at (the server's stream tells an owner aboard the island twice; a vessel born after that tick under the same id is another: `wasRemoved`). */
+  private readonly removed = new Map<string, number>();
   private resyncsAsked = 0;
   /** The server was asked for its island and has not sent it yet. */
   private resyncWaiting = false;
@@ -1189,22 +1201,6 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // where it left until a sample of the tier names it. (A replay makes the departure again: the same id.)
     const departures = this.replica.takeDepartures();
     for (const d of departures) if (d.reason === 'left' && d.vesselId !== this.activeId) this.near.know(d.vessel, d.bodyId, Math.round(d.ut * TICKS_PER_SECOND), this.scheduler.now());
-    // The roster: the island's members, then the near tier's vessels that are no member. A MEMBER THE SERVER SAID IS
-    // REMOVED IS NOT IN IT, whatever the replica's island still holds (review 1, finding 6: the stream handed the
-    // session every operation of its craft's destruction but the last, the replica kept a one-part wreck that
-    // was not there, and the picture drew it). The server's `vesselRemoved` is on the reliable stream and is
-    // shown when the picture has come to its tick; from there the vessel is not drawn.
-    const drawn = this.removed.size === 0 ? members : members.filter((m) => !this.removed.has(m.vessel.id));
-    const near = this.near.drawn((id) => island.member(id) !== null);
-    let same = drawn.length + near.length === this.roster.length && drawn.length === this.rosterMembers;
-    if (same) for (let i = 0; i < drawn.length; i++) if (drawn[i]!.vessel !== this.roster[i]) same = false;
-    if (same) for (let i = 0; i < near.length; i++) if (near[i] !== this.roster[drawn.length + i]) same = false;
-    if (!same) {
-      if (drawn.length !== this.rosterMembers) this.plan.stageInfoDirty = true;
-      this.roster = [...drawn.map((m) => m.vessel), ...near];
-      this.rosterMembers = drawn.length;
-      this.touch();
-    }
     // (Between ships the view stays with the craft that was left: a seat the held island still states is not taken.)
     const seat = this.detached ? null : island.seatOf(this.accountId);
     const id = seat ? seat.vesselId : this.activeId;
@@ -1224,20 +1220,52 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // nobody), what stays in view is where the craft was (the wreck's place, no parts), and the pilot can take
     // another seat: a spawn or an attach that is answered with one is aboard again.
     const held = this.activeId !== null ? island.member(this.activeId) : null;
-    const m = held !== null && this.removed.has(held.vessel.id) ? null : held;
+    const m = held !== null && this.wasRemoved(held) ? null : held;
     if (m) {
       if (this.active !== m.vessel) {
         this.active = m.vessel;
         this.touch();
       }
       this.activeRevision = m.revision;
+      this.ownGone = false;
       if (!this.view.present) this.view.regain();
     } else if (this.view.present && this.activeId !== null) {
       this.view.lose(departures.find((x) => x.vesselId === this.activeId) ?? this.departureOfOwn(island, held !== null ? held.vessel : this.active));
       this.view.keepWreck();
+      this.ownGone = true;
       this.plan.stageInfoDirty = true;
       this.touch();
     }
+    // THE ROSTER: the island's members, then the near tier's vessels that are no member. WHILE THE PILOT SITS IN THE
+    // ISLAND the server's operations say what is in it, and the roster is the replica's members as they are (a
+    // weld is the welded piece's `remove` AND the other's `replace`: both or neither, never the event alone).
+    // ONCE HER CRAFT IS GONE the stream of that island ends (with the operation that ended it, or a control tick
+    // after: request universe-directory-29), and what the replica still holds of the wreck is told no further
+    // operation: there a member the server said is removed (`vesselRemoved`: the owner is told the fate of her
+    // pieces on the reliable stream) is not drawn, whatever the replica holds: not the one-part wreck of the
+    // craft itself (review 1, finding 6), nor a piece of it that the server has ended since.
+    const drawn = !this.ownGone || this.removed.size === 0 ? members : members.filter((x) => !this.wasRemoved(x));
+    const near = this.near.drawn((id) => island.member(id) !== null);
+    let same = drawn.length + near.length === this.roster.length && drawn.length === this.rosterMembers;
+    if (same) for (let i = 0; i < drawn.length; i++) if (drawn[i]!.vessel !== this.roster[i]) same = false;
+    if (same) for (let i = 0; i < near.length; i++) if (near[i] !== this.roster[drawn.length + i]) same = false;
+    if (!same) {
+      if (drawn.length !== this.rosterMembers) this.plan.stageInfoDirty = true;
+      this.roster = [...drawn.map((x) => x.vessel), ...near];
+      this.rosterMembers = drawn.length;
+      this.touch();
+    }
+  }
+
+  /**
+   * The server said `vesselRemoved` of this member and the member is the vessel it meant: one that was there
+   * when it was said. A vessel that CAME INTO BEING AFTER the removal under the same id is another and is drawn
+   * (THE PILE, contact-docking's 57c41887: an island welds a piece of debris into the piece it touches, which
+   * is a removal of the piece, and may split the weld again a tick later: the piece is back under its id).
+   */
+  private wasRemoved(m: { vessel: Vessel; bornTick: number }): boolean {
+    const at = this.removed.get(m.vessel.id);
+    return at !== undefined && m.bornTick <= at;
   }
 
   /** The departure of the pilot's own craft when the island named none (`syncRoster`): the vessel as the session last held it, where it was. */
@@ -1329,6 +1357,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
 
   /** The replica cannot be reconciled from what it holds: the server is asked for its island (`resync`, protocol 7). */
   private askResync(): void {
+    // A PILOT WHOSE CRAFT IS GONE IS IN NO ISLAND: there is none to ask for (the server drops a `resync` of a session
+    // that is no longer in the island it names), and what the replica still holds of the wreck is the session's own
+    // prediction. What did not fit it is counted (`NetStats.unfitAfterGone`: the tail the stream hands after the
+    // craft's end is the stream's to keep whole).
+    if (this.ownGone) {
+      this.replica.needsResync = null;
+      this.unfitAfterGone++;
+      return;
+    }
     // Asked once: until the island has arrived nothing more can be mended, and nothing is asked again.
     if (this.resyncWaiting || this.client.phase !== 'online') {
       this.replica.needsResync = null;
@@ -1395,12 +1432,17 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   }
 
   /** An event of the server: shown now, unless this client showed it when it predicted it. */
-  private serverEvent(event: SimEvent): void {
+  private serverEvent(event: SimEvent, tick: number): void {
     if (event.type === 'vesselRemoved') {
-      // (Told once: the island's own event and the fate's notice to the craft's owner are the same removal.)
-      if (this.removed.has(event.vesselId)) return;
-      this.removed.add(event.vesselId);
-      if (this.removed.size > 4096) this.removed.delete(this.removed.values().next().value as string);
+      // (Told once: the island's own event and the fate's notice to the craft's owner are the same removal. A vessel
+      // of that id that came into being AFTER it is another: the server welds a piece of debris into its neighbour
+      // and may split the two again a tick later, under the id the piece had.)
+      const had = this.removed.get(event.vesselId);
+      const again = this.replica.island?.member(event.vesselId) ?? null;
+      if (had !== undefined && !(again !== null && again.bornTick > had)) return;
+      this.removed.delete(event.vesselId);
+      this.removed.set(event.vesselId, tick);
+      if (this.removed.size > 4096) this.removed.delete(this.removed.keys().next().value as string);
     }
     const key = eventKey(event);
     const shown = this.predicted.get(key);
@@ -1430,7 +1472,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       const head = this.eventsWaiting[0]!;
       if (!all && head.tick > tick && now - head.atMs < EVENT_WAIT_MS) return;
       this.eventsWaiting.shift();
-      this.serverEvent(head.event);
+      this.serverEvent(head.event, head.tick);
     }
   }
 
@@ -1785,7 +1827,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         // or is drained behind the server's frames, hears of a break a frame or two before it draws the tick): the
         // effect of a break and the broken craft are then in ONE frame. Never longer than `EVENT_WAIT_MS`.
         if (this.eventsWaiting.length > 0 || (this.replica.island !== null && m.tick > this.replica.tick)) this.eventsWaiting.push({ tick: m.tick, atMs: this.scheduler.now(), event: m.event });
-        else this.serverEvent(m.event);
+        else this.serverEvent(m.event, m.tick);
         return;
       case 'commandResult':
         this.commandResult(m.cmdId, m.ok, m.appliedTick, m.reason);
@@ -2147,6 +2189,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       cruise: { stoodBack: this.cruiseStoodBack, leftAheadTicks: this.cruiseLeftAhead },
       foreseen: { stands: this.stands.count, stoodMs: this.stands.totalMs + (this.standTick !== null ? this.scheduler.now() - this.standSinceMs : 0), longestMs: Math.max(this.stands.longestMs, this.standTick !== null ? this.scheduler.now() - this.standSinceMs : 0), looks: r.foresight.looks, heard: r.foresight.heard, letGo: r.foresight.letGo, replayed: r.foresight.replayed, standing: this.standTick !== null },
       ended: this.ended,
+      unfitAfterGone: this.unfitAfterGone,
     };
   }
 

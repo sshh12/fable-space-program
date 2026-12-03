@@ -50,6 +50,9 @@ const optionsOfRun = (): Partial<Pick<NetSessionOptions, 'ringStride' | 'copier'
   ...(CODEC_COPIER_OF_RUN ? { copier: codecCopier } : {}),
 });
 
+/** How long before the picture leaves a vessel out the server may have ended it for the absence to be the server's (`Bot.reappeared`): the reach of a session's ring (its tail, 6 s), ticks. */
+const PIECE_LATE_TICKS = 6 * TICKS_PER_SECOND;
+
 /** The latency profiles of the acceptance: round trips of 0, 50, 150 and 300 ms, and the same with 5 % of the sends stalling for 200 ms. */
 export const PROFILE_NAMES = ['rtt0', 'rtt50', 'rtt150', 'rtt300', 'rtt150-stalls', 'rtt300-stalls'] as const;
 export type ProfileName = (typeof PROFILE_NAMES)[number];
@@ -85,9 +88,32 @@ export class Bot {
   readonly drawn: DrawnBounds = { ownCoasting: 0, ownThrusting: 0, otherCoasting: 0, otherThrusting: 0, compared: 0, uncompared: 0 };
   /** Control ticks whose hash was compared with the server's, and those that differed (with the first few). */
   readonly hashes = { compared: 0, different: 0, queued: 0, first: [] as string[] };
-  /** A vessel that was drawn, vanished and was drawn again; and frames in which the pilot's vessel had MORE parts than the frame before (pieces that rejoined). */
+  /**
+   * THE PIECES ON SCREEN, HELD AGAINST THE SERVER'S ISLAND AT THE SAME TICK (review 1, finding 5: on the simulation
+   * with the pile, contact-docking's 57c41887, a server WELD was counted as "pieces rejoined" and a weld the
+   * server split again a tick later as "a vessel drawn again"). WHAT A WELD IS IN THE PICTURE: two pieces of
+   * wreckage become one body, by the server's own operations (the welded piece's `remove`, the other's
+   * `replace` with its parts): the vessel that takes it gains its parts, the vessel that was welded is gone, and
+   * should the server split them again the piece is back under its id. None of that is a reversal: it is what
+   * the server's island does, shown at its tick. What IS a fault is the picture doing it WITHOUT the server:
+   *   `rejoined`     a vessel drawn with more parts than a frame before where the server's island had NOT welded
+   *                  that vessel to as many parts by that tick (`InProcessServer.welded`: pieces that rejoined
+   *                  on screen and not on the server; a weld shown late, when its operations arrive, is the
+   *                  server's);
+   *   `reappeared`   a vessel that was drawn, was not drawn for some frames and is drawn again, while the
+   *                  server's island HELD it at a tick the picture left it out at and had not ended it within
+   *                  the reach of the ring before (`InProcessServer.ended`: it vanished on screen and not on
+   *                  the server; a piece the server welded away and split off again is the server's);
+   *   `partsMissing` frames that drew FEWER PARTS IN ALL than the server's island held at that tick: a part of
+   *                  the server's that is nowhere on screen (a weld's `remove` shown without its `replace`, a
+   *                  piece that is back and not drawn). Parts are counted, not named: a weld renames them.
+   * Judged in `compare`, when the server has stood at the frame's tick; a tick the server never stood at is not.
+   */
   reappeared = 0;
   rejoined = 0;
+  partsMissing = 0;
+  /** The first few faults of the pieces, in words. */
+  readonly pieceFaults: string[] = [];
   /** True: the tab is hidden, no frame is made (`World.run`). */
   hidden = false;
   /** When set: the real time of every frame's `advance` (the pilot's turn included) and `snapshot`, ms (the session's cost on the app's thread). */
@@ -99,8 +125,13 @@ export class Bot {
   /** The fastest rate the session's clock ran at within the last second of real time, and when it was last seen at it. */
   private fast = { rate: 1, atMs: -Infinity };
   private readonly seen = new Set<string>();
-  private readonly vanished = new Set<string>();
+  /** Vessels that were drawn and are not: the ticks of the frames that left each out (the first of them: enough to say whether the server held it meanwhile). */
+  private readonly missing = new Map<string, number[]>();
   private lastParts = new Map<string, number>();
+  /** The newest tick of the pilot's island on the server while the pilot had a vessel in it: what the server handed the session reaches that far. */
+  private handedThrough = -Infinity;
+  /** What the frames drew of the pieces, to be held against the server when it has stood at their tick (`compare`). */
+  private pendingPieces: ({ kind: 'gained'; tick: number; id: string; parts: number } | { kind: 'back'; tick: number; id: string; missed: number[] } | { kind: 'total'; tick: number; islandId: string; parts: number })[] = [];
   nextFrameAt: number;
 
   constructor(
@@ -164,22 +195,30 @@ export class Bot {
     const now = this.world.scheduler.now();
     for (const event of snap.events) this.events.push({ atMs: now, event });
     this.onFrame?.(snap, s);
-    // The pieces on screen.
-    const ids = new Set<string>();
+    // The pieces on screen (judged against the server's island at this tick in `compare`).
+    const tick = snap.time.myTick;
     const parts = new Map<string, number>();
+    let total = 0;
     for (const v of snap.vessels) {
-      ids.add(v.id);
       parts.set(v.id, v.parts.length);
-      if (this.vanished.has(v.id)) {
-        this.reappeared++;
-        this.vanished.delete(v.id);
+      total += v.parts.length;
+      const missed = this.missing.get(v.id);
+      if (missed) {
+        this.pendingPieces.push({ kind: 'back', tick, id: v.id, missed });
+        this.missing.delete(v.id);
       }
       const before = this.lastParts.get(v.id);
-      if (before !== undefined && v.parts.length > before) this.rejoined++;
+      if (before !== undefined && v.parts.length > before) this.pendingPieces.push({ kind: 'gained', tick, id: v.id, parts: v.parts.length });
       this.seen.add(v.id);
     }
-    for (const id of this.seen) if (!ids.has(id)) this.vanished.add(id);
+    for (const id of this.seen) {
+      if (parts.has(id)) continue;
+      const missed = this.missing.get(id);
+      if (!missed) this.missing.set(id, [tick]);
+      else if (missed.length < 64 && missed[missed.length - 1] !== tick) missed.push(tick);
+    }
     this.lastParts = parts;
+    if (s.replica.islandId !== null) this.pendingPieces.push({ kind: 'total', tick, islandId: s.replica.islandId, parts: total });
     // What was drawn, to be compared when the server has stood at that tick.
     const m = s.memberStates();
     if (m) for (const [id, st] of m.states) this.pendingDrawn.push({ tick: m.tick, id, r: st.r, own: st.own, thrusting: st.thrusting });
@@ -207,6 +246,43 @@ export class Bot {
       this.drawn.compared++;
     }
     this.pendingDrawn.length = kept;
+    // The pieces that were drawn, against the server's island at the same tick: WHILE THE SERVER HANDS THE SESSION THAT
+    // ISLAND. From the tick at which the pilot has no vessel in it any more (her craft is gone) the stream says
+    // nothing of what the island goes on doing to the wreck, and what the picture then holds of it is its own
+    // prediction: not held against the server.
+    if (Number.isFinite(serverTick)) this.handedThrough = Math.max(this.handedThrough, serverTick);
+    const waiting: typeof this.pendingPieces = [];
+    const note = (text: string): void => void (this.pieceFaults.length < 8 && this.pieceFaults.push(text));
+    for (const p of this.pendingPieces) {
+      if (p.tick > this.handedThrough) {
+        if (!final) waiting.push(p);
+        continue;
+      }
+      if (p.kind === 'gained') {
+        // A JOIN THE SERVER MADE, at this tick or before it (a weld is shown when its operations arrive): the server's.
+        if (!server.welded.some((w) => w.vesselId === p.id && w.tick <= p.tick && w.parts >= p.parts)) {
+          this.rejoined++;
+          note(`"${p.id}" was drawn with ${p.parts} parts at tick ${p.tick}, more than a frame before: the server's island never welded it to that many by then`);
+        }
+      } else if (p.kind === 'back') {
+        // AN ABSENCE THE SERVER MADE (the vessel ceased to be a member, welded into another, within the tail's reach
+        // before the picture left it out; it is back because the server split them again): the server's, shown when
+        // its operations arrive. A vessel the server's island held ALL ALONG and the picture dropped is the fault.
+        const first = p.missed[0]!;
+        const held = p.missed.find((t) => server.poses.has(`${p.id}@${t}`));
+        if (held !== undefined && !server.ended.some((e) => e.vesselId === p.id && e.tick <= first && e.tick > first - PIECE_LATE_TICKS)) {
+          this.reappeared++;
+          note(`"${p.id}" was not drawn at tick ${held}, where the server's island held it and had not ended it in the ${PIECE_LATE_TICKS / TICKS_PER_SECOND} s before, and is drawn again at tick ${p.tick}`);
+        }
+      } else {
+        const theirs = server.islandParts.get(`${p.islandId}@${p.tick}`);
+        if (theirs !== undefined && p.parts < theirs) {
+          this.partsMissing++;
+          note(`the frame of tick ${p.tick} drew ${p.parts} parts in all, the server's island holds ${theirs} there`);
+        }
+      }
+    }
+    this.pendingPieces = waiting;
     // The replica against the server, bit for bit, at the control ticks no correction can reach any more.
     const replica = this.session.replica;
     if (!replica.island || replica.islandId === null) return;
