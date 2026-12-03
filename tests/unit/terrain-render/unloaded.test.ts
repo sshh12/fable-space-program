@@ -186,7 +186,7 @@ describe('the rock field of a body the authority does not hold', () => {
     for (let i = 0; i < 5; i++) await frame(groundAt(PLACE) + 1.7);
     expect(a.calls.bodyLoaded).toBeGreaterThan(0);
     expect({ ...a.calls, bodyLoaded: 0 }).toEqual({ bodyLoaded: 0, heightAt: 0, rocksNear: 0, discs: 0, refused: 0 });
-    expect(rocks.stats()).toEqual({ instances: 0, chunks: 0, triangles: 0 });
+    expect(rocks.stats()).toEqual({ instances: 0, chunks: 0, triangles: 0, unbuilt: 0 });
     expect(rocks.isIdle()).toBe(true);
     // The body is in: the disc under the observer is asked for, the chunks are built, the rocks are listed.
     a.hold(true);
@@ -253,7 +253,7 @@ describe('the ground cover of a body the authority does not hold', () => {
     expect(a.calls).toEqual({ bodyLoaded: 0, heightAt: 0, rocksNear: 0, discs: 0, refused: 0 });
     for (let i = 0; i < 5; i++) await frame(groundAt(PLACE) + 1.7);
     expect({ ...a.calls, bodyLoaded: 0 }).toEqual({ bodyLoaded: 0, heightAt: 0, rocksNear: 0, discs: 0, refused: 0 });
-    expect(renderer.stats()).toEqual({ instances: 0, chunks: 0, triangles: 0 });
+    expect(renderer.stats()).toEqual({ instances: 0, chunks: 0, triangles: 0, unbuilt: 0, fading: 0 });
     expect(renderer.isIdle()).toBe(true);
     expect(tilesRead).toBe(0);
 

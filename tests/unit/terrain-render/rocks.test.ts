@@ -201,7 +201,7 @@ describe('a craft the camera is far from', () => {
     const orbit = s.observer(observerAt(RADIUS, at(4000, 0), 100_000));
     // From orbit, the craft on the ground: nothing is looked for around it, no disc is asked for.
     for (let i = 0; i < 20; i++) await s.frame({ a: [orbit, craft] });
-    expect(s.rocks.stats()).toEqual({ instances: 0, chunks: 0, triangles: 0 });
+    expect(s.rocks.stats()).toEqual({ instances: 0, chunks: 0, triangles: 0, unbuilt: 0 });
     expect(s.a.asked).toEqual({ queries: 0, largestDisc: 0, discs: 0, heights: 0 });
     expect(s.rocks.isIdle()).toBe(true);
 
