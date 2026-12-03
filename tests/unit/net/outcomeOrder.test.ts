@@ -21,7 +21,7 @@ import { describe, expect, it } from 'vitest';
 import type { IslandOpBody, ServerMessage } from '@/core/contracts/net';
 import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
 import type { BudgetOptions } from '@/net/session/budget';
-import { assembleFrame, decodeFrame } from '@/net/codec/framing';
+import { assembleFrame, decodeFrame, encodeMessage } from '@/net/codec/framing';
 import { randomMessage } from '@/net/codec/messages';
 import { Gen } from '@/net/codec/schema';
 import { TestGateway, type Sent } from './helpers/gateway';
@@ -480,6 +480,108 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
       const keyBytes = flush.find((s) => s.type === 'islandKey')!.record.length;
       expect(stats.ownForcedBytes).toBeGreaterThan(keyBytes);
       expect(stats.ownForced).toBeGreaterThan(3);
+    });
+
+    /**
+     * THE CLIENT'S SEED 21 AS ITS TRACE HAS IT (docs/requests/server-persistence-12.md, the numbers of the offer of
+     * the split stamped +777; they REFUTE the reading of the case above: no key stood before the split). The
+     * account is a second of the sustained budget in debt (-6,052 B) and bursting, the blast's EVENTS still wait
+     * in the control lane (13 records, 1,042 B), the operations', the island's and the outcomes' lanes are empty,
+     * the own craft's `destroy` has left; then the own craft's `split` with 27 state forms of the other members
+     * behind it and the key of the next tick.
+     *
+     * WHAT HELD IT, by the budget's own arithmetic: `take` STOPS AT THE CONTROL LANE. A control record goes while
+     * the bucket is less than a second in debt; at -6,052 B none goes, and a pump that leaves a control record
+     * waiting returns before it looks at the operations' lane, where the structure reserve (53 kB left in the
+     * trace) and the own craft's allowance would both have paid the split without a byte of the bucket. The next
+     * pump's refill (33.3 ms at the burst rate: 800 B) lets ten control records out (829 B: -6,052 + 800 - 829 =
+     * -6,081 B, the trace's number to the byte) and stops again; the third empties the control lane and the 28
+     * records leave together from the structure reserve. `forceOwn` is never reached: `ownCredit` stays null.
+     * AND A CONTROL RECORD OFFERED BEFORE AN OPERATION MUST LEAVE BEFORE IT (the `handles` message that names a
+     * split's new vessels is one), so the cure pays the control lane ahead of the operation, not the operation
+     * past it.
+     */
+    const seed21 = (sent: Sent[]): { gw: TestGateway; tokens: () => number; ownCredit: () => number | null; pumps: { atMs: number; control: number; controlBytes: number; ops: number; split: boolean }[]; pump: (atMs: number) => void; splitBytes: number; behindBytes: number } => {
+      const gw = withholding({}, (s) => sent.push(s));
+      const PIECES = 9;
+      const ids = Array.from({ length: PIECES + 1 }, (_, k) => idOf(k));
+      const account = (): { tokens: number | null; ownCredit: number | null } => (gw.session.budget as unknown as { acct: { tokens: number | null; ownCredit: number | null } }).acct;
+      /** A control record of exactly `bytes` (a command's answer with a sentence of the length that makes it so). */
+      const control = (bytes: number): ServerMessage => {
+        for (let n = Math.max(0, bytes - 12); n <= bytes; n++) {
+          const m: ServerMessage = { type: 'commandResult', cmdId: 1, ok: false, appliedTick: null, reason: 'x'.repeat(n), alternative: null };
+          if (encodeMessage(m).length === bytes) return m;
+        }
+        throw new Error(`no command answer of ${bytes} bytes`);
+      };
+      gw.session.setOwnSlot(0);
+      gw.session.setKeyMembers(ids);
+      gw.at(1000);
+      gw.push(key(120, PIECES + 1));
+      // A second in debt: the blast's events (control records) draw the bucket down, to the trace's -6,052 B exactly.
+      for (let t = 2000; t <= 10_000; t += 1000) gw.at(t);
+      while (account().tokens! > -5900) gw.push(control(100));
+      gw.push(control(account().tokens! + 6052));
+      expect(account().tokens).toBe(-6052);
+      // The 13 control records that wait (1,042 B: ten of 829 B, then three of 213 B).
+      for (let i = 0; i < 9; i++) gw.push(control(83));
+      gw.push(control(82));
+      for (let i = 0; i < 3; i++) gw.push(control(71));
+      expect(gw.session.budget.waitingCount).toBe(13);
+      expect(gw.session.budget.waitingBytes(0)).toBe(1042);
+      sent.length = 0;
+      const pumps: { atMs: number; control: number; controlBytes: number; ops: number; split: boolean }[] = [];
+      let from = 0;
+      const note = (): void => {
+        const left = sent.slice(from);
+        from = sent.length;
+        const control0 = left.filter((s) => s.type === 'commandResult');
+        const ops = left.filter((s) => s.type === 'islandOp').map((s) => decodeOne(s.record) as Op);
+        pumps.push({ atMs: gw.now, control: control0.length, controlBytes: control0.reduce((n, s) => n + s.record.length, 0), ops: ops.length, split: ops.some((o) => o.body.op === 'split') });
+      };
+      // THE OFFER: the own craft's split, 27 state forms of the nine pieces at three ticks behind it, the key of the tick.
+      const split = op(idOf(0), 777, { op: 'split', slot: 0, cutJoints: [3], newVesselIds: [] });
+      gw.push(split);
+      let behindBytes = 0;
+      for (const tick of [772, 776, 780]) for (let k = PIECES; k >= 1; k--) gw.push(stateOutcome(k, tick, 215));
+      gw.session.setKeyMembers(ids);
+      gw.push(key(780, PIECES + 1));
+      behindBytes = gw.session.budget.waitingBytes(1);
+      note();
+      return {
+        gw,
+        tokens: () => account().tokens!,
+        ownCredit: () => account().ownCredit,
+        pumps,
+        pump: (atMs) => {
+          gw.at(atMs);
+          note();
+        },
+        splitBytes: encodeMessage(split).length,
+        behindBytes,
+      };
+    };
+
+    it('THE FAULT OF THE CLIENT\'S SEED 21, REPRODUCED FROM ITS TRACE: the own craft\'s split offered with the account a second in debt and thirteen control records waiting leaves TWO PUMPS LATER, and the own craft\'s allowance never runs', () => {
+      const sent: Sent[] = [];
+      const s = seed21(sent);
+      const stats = s.gw.session.budget.stats;
+      // THE PUMP OF THE OFFER: nothing leaves (the trace: `sentBytes` unmoved, tokens -6,052 B).
+      expect(s.pumps[0]).toMatchObject({ control: 0, ops: 0, split: false });
+      expect(s.tokens()).toBe(-6052);
+      // THE NEXT (33.3 ms, 800 B at the burst rate): ten control records, 829 B, and the bucket at -6,081 B; nothing of the operations' lane.
+      s.pump(10_000 + 100 / 3);
+      expect(s.pumps[1]).toMatchObject({ control: 10, controlBytes: 829, ops: 0, split: false });
+      expect(s.tokens()).toBeCloseTo(-6081, 6);
+      expect([stats.framesPinned, stats.ownForced, stats.ownForcedBytes, stats.ownAhead]).toEqual([0, 0, 0, 0]);
+      expect(s.ownCredit()).toBeNull();
+      // THE THIRD: the control lane empties and all 28 records of the operations' lane leave together, the split first.
+      s.pump(10_000 + 200 / 3);
+      expect(s.pumps[2]).toMatchObject({ control: 3, controlBytes: 213, ops: 28, split: true });
+      expect(stats.ownForced).toBe(0);
+      expect(s.ownCredit()).toBeNull();
+      // (They were paid by the structure reserve, which held their bytes all along.)
+      expect(stats.structureReserveBytes).toBeGreaterThanOrEqual(s.splitBytes);
     });
 
     it('MEASURED: A THIRTY-PIECE BREAK-UP IN THE STATE FORM IS GONE IN THE FLUSH THAT FOLLOWS IT, with the structure reserve there and with its upper half and the burst spent; the own craft first, debris last', () => {
