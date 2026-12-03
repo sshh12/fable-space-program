@@ -104,7 +104,9 @@ function twoOnOrbit(defs: DefLibrary): DefLibrary {
   const r = body.radius + 400_000;
   const speed = Math.sqrt(body.mu / r);
   const at = (id: string, along: number): ScenarioDef => ({ ...base, id, milestones: [], start: { kind: 'state', bodyId, r: [r * Math.cos(along / r), r * Math.sin(along / r), 0], v: [-speed * Math.sin(along / r), speed * Math.cos(along / r), 0], attitude: 'prograde' } });
-  return { ...defs, scenarios: { ...defs.scenarios, 'cost-a': at('cost-a', 0), 'cost-b': at('cost-b', 80) } };
+  // (Bob 80 m BEHIND Ann on the orbit: her engine takes her away from him. Ahead of her, as this scene had him
+  // until vessel contact was real, she flies into him inside the 40 s and the island holds 14 pieces.)
+  return { ...defs, scenarios: { ...defs.scenarios, 'cost-a': at('cost-a', 0), 'cost-b': at('cost-b', -80) } };
 }
 
 describe("the session's cost on the app's thread", () => {
