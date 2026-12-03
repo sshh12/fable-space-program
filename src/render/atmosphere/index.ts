@@ -5,6 +5,7 @@
  */
 export { createAtmosphereFeature, type AtmosphereDebug, type AtmosphereFeature, type AtmosphereFeatureOptions, type AtmosphereStatus, type AtmosphereTableName } from './feature';
 export { CloudSystem, cloudShadowAxes, type CloudShadowPlacement, type CoverageImage } from './clouds';
+export { COARSE_GLOBAL_SUFFIX, packCoverageFiles, resolveCoverageMap, urlCoverageFiles, type CoverageFiles, type CoverageMapAddress } from './coverageSource';
 export { CLOUD_PARAM_KEYS, resolveCloudParams, type CloudParams } from './params';
 export {
   AERIAL_SIZE,

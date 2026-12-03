@@ -22,6 +22,7 @@ import type { FaceId, TileKey } from '../../src/core/geo/cubeSphere';
 import { createFsTileSource } from '../../src/terrain/fsTileSource';
 import { decodeIndexHeader, indexHeaderLength } from '../../src/terrain/packIndex';
 import { createPackTileSource } from '../../src/terrain/packSource';
+import { derivedProblems, listOverlay } from './derived';
 import { createLocalPackFetch, LOCAL_PACK_LIST_URL } from './localPacks';
 import { listFiles, readCurrent, type CurrentPointer } from './packer';
 
@@ -77,7 +78,12 @@ export function sourceContentHash(sourceDir: string): string | null {
   return (JSON.parse(fs.readFileSync(f, 'utf8')) as { contentHash?: string }).contentHash ?? null;
 }
 
-export async function verifySetBytes(o: { packsDir: string; sourceDir: string; set: string; batch?: number; log?: (line: string) => void }): Promise<Verification> {
+/**
+ * `overlay`: the set's directory of derived files (tools/pack/derived.ts), or absent. A plain file of the
+ * overlay is what the pack must hold in the place of (or beside) the source's, and the overlay itself is held
+ * to a fresh derivation from the source as it is now.
+ */
+export async function verifySetBytes(o: { packsDir: string; sourceDir: string; overlay?: string | null; set: string; batch?: number; log?: (line: string) => void }): Promise<Verification> {
   const t0 = performance.now();
   const log = o.log ?? (() => undefined);
   const cur = readCurrent(o.packsDir, o.set);
@@ -93,14 +99,21 @@ export async function verifySetBytes(o: { packsDir: string; sourceDir: string; s
   let tiles = 0;
   let bytes = 0;
 
+  const overlay = o.overlay && fs.existsSync(o.overlay) ? o.overlay : null;
+  const overlaid = new Set(overlay ? listOverlay(overlay) : []);
+  const plainPath = (rel: string): string => path.join(overlaid.has(rel) ? overlay! : o.sourceDir, rel);
   let layers = new Set<string>();
   if (cur.type === 'tiles') {
     const fsSrc = createFsTileSource(path.dirname(o.sourceDir));
     const name = path.basename(o.sourceDir);
     const m = await fsSrc.manifest(name);
     layers = new Set(Object.keys(m.layers));
-    if (JSON.stringify(await src.manifest(o.set)) !== JSON.stringify(m)) miss('manifest differs');
+    // The packed manifest is the overlay's when the set has derived globals, else the source's.
+    const wantManifest: unknown = overlaid.has('manifest.json') ? JSON.parse(fs.readFileSync(plainPath('manifest.json'), 'utf8')) : m;
+    if (JSON.stringify(await src.manifest(o.set)) !== JSON.stringify(wantManifest)) miss('manifest differs');
     if (cur.contentHash !== m.contentHash) miss(`contentHash: packed ${cur.contentHash}, source ${m.contentHash}`);
+    // The overlay is what a fresh derivation from the source gives (an overlay of another bake is refused).
+    for (const p of derivedProblems({ sourceDir: o.sourceDir, derivedDir: o.overlay ?? null })) miss(p);
     const batchSize = o.batch ?? 512;
     let batch: { layer: string; key: TileKey }[] = [];
     let lastLog = performance.now();
@@ -129,15 +142,15 @@ export async function verifySetBytes(o: { packsDir: string; sourceDir: string; s
     await flush();
   }
 
-  // Plain files: the index lists exactly the source's, and each one reads back byte-identical.
-  const files = plainFiles(o.sourceDir, layers);
+  // Plain files: the index lists exactly the source's and the overlay's, and each one reads back byte-identical.
+  const files = [...new Set([...plainFiles(o.sourceDir, layers), ...overlaid])].sort();
   const indexed = new Set(Object.keys(header.files));
   for (const f of files) {
     if (!indexed.has(f)) {
       miss(`file ${f}: in the source, not in the index`);
       continue;
     }
-    const want = fs.readFileSync(path.join(o.sourceDir, f));
+    const want = fs.readFileSync(plainPath(f));
     bytes += want.length;
     if (!Buffer.from(await src.file(o.set, f)).equals(want)) miss(`file ${f} differs`);
   }

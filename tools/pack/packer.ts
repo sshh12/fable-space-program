@@ -49,6 +49,7 @@ import {
   type TilePackIndex,
 } from '../../src/terrain/packIndex';
 import { validateTileManifest } from '../../src/terrain/tileSource';
+import { listOverlay } from './derived';
 
 /** A tile set is small (one kind per layer, ARCHITECTURE 10.4) when all its tiles fit one pack. */
 export const SMALL_SET_BYTES = PACK_MAX_BYTES;
@@ -58,6 +59,12 @@ export const DEFAULT_CUT_MODULUS = 2048;
 export interface PackOptions {
   /** Directory of the set (data/tiles/<set>, data/sky, public/assets). */
   dir: string;
+  /**
+   * The set's overlay of derived files (tools/pack/derived.ts), or absent: a plain file of the overlay is
+   * packed in the place of the source's file of that path (the manifest that names the derived globals) or
+   * beside the source's files (the derived files themselves). Tiles are never overlaid.
+   */
+  overlay?: string | null;
   set: string;
   /** `tiles`: the directory holds a TileManifest and its layers; `files`: every file is a plain file. */
   type: 'tiles' | 'files';
@@ -189,16 +196,19 @@ export async function packSet(o: PackOptions): Promise<PackResult> {
   const chunkCache: Record<string, string> = readJson(chunksFile, {});
   let filesRead = 0;
 
-  const manifestPath = path.join(o.dir, 'manifest.json');
+  // The overlay's plain files stand in the place of the source's of the same path, and beside the others.
+  const overlaid = new Set(o.overlay ? listOverlay(o.overlay) : []);
+  const plainPath = (rel: string): string => path.join(overlaid.has(rel) ? o.overlay! : o.dir, rel);
+  const manifestPath = plainPath('manifest.json');
   let manifest: TileManifest | null = null;
   if (o.type === 'tiles') manifest = validateTileManifest(JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as unknown, o.set);
 
   // ---- plain files: everything outside the layer directories (manifest, globals, other files). Read and
   // hashed in the scan (they are few), so the index can carry each file's own hash.
   const layerDirs = new Set(manifest ? Object.keys(manifest.layers) : []);
-  const plainRel = listFiles(o.dir, layerDirs).filter((r) => !r.split('/').some((p) => p.startsWith('.')));
+  const plainRel = [...new Set([...listFiles(o.dir, layerDirs).filter((r) => !r.split('/').some((p) => p.startsWith('.'))), ...overlaid])].sort();
   const plainItems = await mapOrdered(plainRel, concurrency, async (rel): Promise<Item> => {
-    const abs = path.join(o.dir, rel);
+    const abs = plainPath(rel);
     const st = await fsp.stat(abs);
     const buf = await fsp.readFile(abs);
     filesRead++;

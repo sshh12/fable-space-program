@@ -2,7 +2,11 @@
  * tools/pack: build and upload tile packs (ARCHITECTURE 10.4). Run through the heavy gate:
  *
  *   node tools/dev/heavy.mjs --class=bake -- npx tsx tools/pack/cli.ts tiles [--sets=earth,moon]
- *       every baked tile set under data/tiles (or the named ones) into data/packs/<set>/ (incremental)
+ *       every baked tile set under data/tiles (or the named ones) into data/packs/<set>/ (incremental), each
+ *       with what is derived from it (tools/pack/derived.ts: the reduced cloud cover and the manifest that
+ *       names it, made into data/cache/pack-derived/<set>/; the baked set itself is never written)
+ *   node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/pack/cli.ts derive [--sets=earth]
+ *       only the derived files, no packing: prints them with their sizes and what a fresh check finds
  *   node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/pack/cli.ts files [--sets=sky,assets]
  *       the plain file sets: sky data (data/sky) and public/assets
  *   node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/pack/cli.ts boot --build=<client build dir>
@@ -30,6 +34,7 @@ import { bucketFromEnv, s3For } from '../../deploy/packs/bucket';
 import { PACK_SETS_FILE, readPackSetsFile } from '../../deploy/packs/packList';
 import { setPacksCors, uploadObject, uploadSets, verifySets } from '../../deploy/packs/upload';
 import { buildBootPack, type BootConfig, type BootManifest } from './boot';
+import { DERIVED_ROOT, derivedProblems, deriveTileSet } from './derived';
 import { packedSets, packSet, pruneSet } from './packer';
 import { assertReleasable, sourceContentHash, verifySetBytes } from './verify';
 
@@ -93,6 +98,8 @@ const tileSets = (): string[] =>
 const FILE_SETS: Record<string, string> = { sky: 'data/sky', assets: 'public/assets' };
 /** The source directory a packed set was made from. */
 const sourceDirOf = (set: string): string => path.join(repoRoot, FILE_SETS[set] ?? path.join('data', 'tiles', set));
+/** The overlay of what is derived from a tile set when it is packed (./derived.ts). */
+const derivedDirOf = (set: string): string => path.join(repoRoot, DERIVED_ROOT, set);
 
 async function main(): Promise<void> {
   switch (cmd) {
@@ -104,8 +111,21 @@ async function main(): Promise<void> {
         if (used > PACKS_CAP) throw new Error(`data/packs holds ${(used / 1e9).toFixed(1)} GB, over the 20 GB cap: stopped before ${set}`);
         log(`packing ${set}; free ${(freeBytes(OUT) / 1e9).toFixed(1)} GB, data/packs ${(used / 1e9).toFixed(2)} GB`);
         const dir = cmd === 'tiles' ? path.join(repoRoot, 'data', 'tiles', set) : path.join(repoRoot, FILE_SETS[set] ?? set);
-        const r = await packSet({ dir, set, type: cmd === 'tiles' ? 'tiles' : 'files', out: OUT, minFreeBytes: MIN_FREE, log });
+        // A tile set is packed with what is derived from it (the reduced cloud cover: ./derived.ts).
+        const overlay = cmd === 'tiles' ? deriveTileSet({ sourceDir: dir, derivedDir: derivedDirOf(set), log }).dir : null;
+        const r = await packSet({ dir, overlay, set, type: cmd === 'tiles' ? 'tiles' : 'files', out: OUT, minFreeBytes: MIN_FREE, log });
         console.log(JSON.stringify({ set: r.set, index: r.index, indexBytes: r.indexBytes, packs: r.packs.length, written: r.written.length, groups: r.groups, tiles: r.tiles, files: r.files, bytes: r.bytes, filesRead: r.filesRead, seconds: r.seconds }));
+      }
+      return;
+    }
+    case 'derive': {
+      // Only what is derived from the tile sets (the reduced cloud cover), into data/cache/pack-derived:
+      // nothing is packed and no pointer moves.
+      for (const set of opts.sets ? opts.sets.split(',') : tileSets()) {
+        const d = deriveTileSet({ sourceDir: sourceDirOf(set), derivedDir: derivedDirOf(set), log });
+        const problems = derivedProblems({ sourceDir: sourceDirOf(set), derivedDir: d.dir });
+        console.log(JSON.stringify({ set, overlay: d.dir ? path.relative(repoRoot, d.dir) : null, files: d.files.map((f) => ({ name: f.name, path: f.path, width: f.global.width, height: f.global.height, bytes: f.bytes })), problems }));
+        if (problems.length > 0) process.exitCode = 1;
       }
       return;
     }
@@ -113,7 +133,10 @@ async function main(): Promise<void> {
       if (!opts.build) throw new Error('boot: --build=<client build dir> is required (npm run stack:client writes data/stack/client/<hash>/)');
       const config = JSON.parse(fs.readFileSync(path.join(repoRoot, 'deploy', 'boot-pack.json'), 'utf8')) as BootConfig;
       const buildDir = path.resolve(repoRoot, opts.build);
-      const m = buildBootPack({ repoRoot, config, buildDir, buildHash: path.basename(buildDir), out: OUT });
+      // What is derived from the tile sets the list names is made first (the reduced cloud cover): the pack
+      // holds the same derived manifest and files as the sets' packs.
+      for (const [set, root] of Object.entries(config.roots)) if (fs.existsSync(path.join(repoRoot, root, 'manifest.json')) && FILE_SETS[set] === undefined) deriveTileSet({ sourceDir: path.join(repoRoot, root), derivedDir: derivedDirOf(set), log });
+      const m = buildBootPack({ repoRoot, config, buildDir, buildHash: path.basename(buildDir), out: OUT, derivedRoot: path.join(repoRoot, DERIVED_ROOT) });
       fs.writeFileSync(path.join(OUT, 'boot', `${m.hash}.manifest.json`), `${JSON.stringify(m, null, 1)}\n`);
       console.log(JSON.stringify(m, null, 1));
       return;
@@ -123,7 +146,7 @@ async function main(): Promise<void> {
       let bad = 0;
       for (const set of names) {
         log(`checking ${set} in whole-pack mode against ${path.relative(repoRoot, sourceDirOf(set))}`);
-        const v = await verifySetBytes({ packsDir: OUT, sourceDir: sourceDirOf(set), set, log });
+        const v = await verifySetBytes({ packsDir: OUT, sourceDir: sourceDirOf(set), overlay: FILE_SETS[set] === undefined ? derivedDirOf(set) : null, set, log });
         console.log(JSON.stringify(v));
         if (v.mismatches.length > 0) bad++;
       }
@@ -179,7 +202,7 @@ async function main(): Promise<void> {
       return;
     }
     default:
-      console.error('usage: tools/pack/cli.ts tiles|files|check|boot|status|prune|upload|verify|cors [options]  (see the header of this file)');
+      console.error('usage: tools/pack/cli.ts tiles|files|derive|check|boot|status|prune|upload|verify|cors [options]  (see the header of this file)');
       process.exitCode = 2;
   }
 }

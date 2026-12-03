@@ -8,7 +8,7 @@ import type { BodyDef } from '@/core/contracts/defs';
 import type { BodyPose, FrameContext, RenderContext } from '@/core/contracts/render';
 import { DEG, mat3, quat, v3, type Vec3 } from '@/core/math';
 import { cameraBasis, coreOf, f16ToF32, readTexturePixels, taaJitter, type CoreApi, type ManagedTarget, type Tracked } from '@/render/core';
-import { listBakedTileSets, resolveCoverageMap } from './coverageSource';
+import { resolveCoverageMap, urlCoverageFiles, type CoverageFiles } from './coverageSource';
 import { ATMOSPHERE_QUALITY } from './quality';
 import { resolveCloudParams, type CloudParams } from './params';
 import type { MarchBody } from './select';
@@ -26,10 +26,19 @@ export interface CoverageImage {
 export interface CloudSystemOptions {
   id: string;
   coverageMaps?: Record<string, CoverageImage>;
+  /** Where the tile sets' manifests and global maps are read (default: the plain files under `RenderContext.tilesUrl`). */
+  files?: CoverageFiles;
 }
 
 interface CoverageEntry {
   state: 'loading' | 'ready' | 'absent';
+  /**
+   * The layer draws from the map's REDUCED COVER and the full map is still on its way (coverageSource.ts):
+   * the entry is `ready`, and the system is not idle until the full map has taken its place.
+   */
+  refining: boolean;
+  /** Counts the textures the entry has held: a view made from an earlier one is stale. */
+  generation: number;
   view: GPUTextureView | null;
   texture: GPUTexture | null;
   /** The map for pixels larger than its texels: blocks of COVERAGE_WIDE_BLOCK texels (see buildCoverageWide). */
@@ -182,7 +191,9 @@ export class CloudSystem {
   private coverageWideNow: GPUTextureView;
   private coverageCore: GPUTextureView;
   private coverageCoreKey = '';
-  private tilesets: Promise<string[] | null> | null = null;
+  private files: CoverageFiles | null = null;
+  /** Coverage textures that another has replaced (a reduced cover, its wide map): destroyed with the system. */
+  private readonly retired: GPUTexture[] = [];
 
   // --- targets
   private readonly quarterColor: ManagedTarget;
@@ -542,24 +553,38 @@ export class CloudSystem {
   private coverageFor(def: BodyDef, params: CloudParams): CoverageEntry {
     let e = this.coverage.get(def.id);
     if (e) return e;
-    e = { state: 'loading', view: null, texture: null, wide: null, wideView: null, width: 1 };
+    e = { state: 'loading', refining: false, generation: 0, view: null, texture: null, wide: null, wideView: null, width: 1 };
     this.coverage.set(def.id, e);
     const entry = e;
     const supplied = this.options.coverageMaps?.[def.id];
-    const done = (texture: GPUTexture | null): void => {
+    /**
+     * The entry's map from now on (null: the body has none). A map that replaces another (the full map after
+     * its reduced cover) takes its place in the same entry: texture, wide map and width; the next frame that
+     * draws the body's clouds sees the new view and rebinds (`prepare`). The textures it replaced are kept
+     * until `dispose` (6 MB of a reduced cover): a group that was bound before may be drawn once more.
+     */
+    const show = (texture: GPUTexture | null): void => {
+      if (entry.texture) this.retired.push(entry.texture);
+      if (entry.wide) this.retired.push(entry.wide);
       entry.texture = texture;
       entry.view = texture ? texture.createView() : null;
       entry.wide = texture ? this.buildCoverageWide(def.id, texture, params.farShadowOpticalDepth) : null;
       entry.wideView = entry.wide ? entry.wide.createView() : null;
       entry.width = texture ? texture.width : 1;
       entry.state = texture ? 'ready' : 'absent';
+      entry.generation++;
     };
     if (supplied) {
-      done(this.coverageFromBytes(def.id, supplied));
+      show(this.coverageFromBytes(def.id, supplied));
     } else {
-      this.loadCoverage(def, params).then(done, (err: unknown) => {
-        this.core.reportError(`${this.id}: cloud coverage map of ${def.id}: ${err instanceof Error ? err.message : String(err)}`);
-        done(null);
+      this.loadCoverage(def, params, (texture, refining) => {
+        entry.refining = refining;
+        show(texture);
+      }).catch((err: unknown) => {
+        this.reportCoverageError(def.id, err);
+        // What is on screen stays (a reduced cover whose full map failed keeps drawing); nothing is on its way.
+        entry.refining = false;
+        if (entry.state === 'loading') show(null);
       });
     }
     return entry;
@@ -668,24 +693,42 @@ export class CloudSystem {
     return tex;
   }
 
+  private reportCoverageError(bodyId: string, err: unknown): void {
+    this.core.reportError(`${this.id}: cloud coverage map of ${bodyId}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
   /**
    * The coverage map named by the body's CloudRenderDef, from the globals of its tile set. A tile set that
-   * is not baked, or one without that map, means no clouds for the body (null); a manifest that does not
-   * answer (a 404 included) and a map the manifest promises but that cannot be loaded are errors
+   * is not baked, or one without that map, means no clouds for the body (`show(null)`); a manifest that does
+   * not answer (a 404 included) and a map the manifest promises but that cannot be loaded are errors
    * (coverageSource.ts: the one place that tells the two apart).
+   *
+   * COARSE FIRST: `show(texture, refining)` is called once for a set without a reduced cover, and twice for a
+   * set whose manifest names one: with the reduced cover and `refining` true (the layer draws, the system is
+   * not idle), then with the full map, which takes its place. A reduced cover that cannot be read is reported
+   * and the full map still comes.
    */
-  private async loadCoverage(def: BodyDef, params: CloudParams): Promise<GPUTexture | null> {
+  private async loadCoverage(def: BodyDef, params: CloudParams, show: (texture: GPUTexture | null, refining: boolean) => void): Promise<void> {
     const tileset = def.terrain?.tileset;
-    if (!tileset) return null;
-    const read = (input: string, init?: RequestInit): Promise<Response> => fetch(input, init);
-    this.tilesets ??= listBakedTileSets(read, this.ctx.tilesUrl);
-    const at = await resolveCoverageMap(read, this.ctx.tilesUrl, tileset, params.coverageMap, await this.tilesets);
-    if (!at) return null;
-    const g = at.global;
-    const img = await fetch(at.url);
-    if (!img.ok) throw new Error(`${g.path}: HTTP ${img.status}`);
+    if (!tileset) return show(null, false);
+    this.files ??= this.options.files ?? urlCoverageFiles(this.ctx.tilesUrl);
+    const at = await resolveCoverageMap(this.files, tileset, params.coverageMap);
+    if (!at) return show(null, false);
+    if (at.coarse) {
+      try {
+        show(await this.coverageFromFile(def.id, tileset, at.coarse.path, at.coarse.global.channels.length), true);
+      } catch (err) {
+        this.reportCoverageError(def.id, err);
+      }
+    }
+    show(await this.coverageFromFile(def.id, tileset, at.path, at.global.channels.length), false);
+  }
+
+  /** A coverage texture (with mips) from an image file of a tile set: `channels` 2 = grey + alpha, else colour. */
+  private async coverageFromFile(bodyId: string, tileset: string, path: string, channels: number): Promise<GPUTexture> {
+    const bytes = await this.files!.file(tileset, path);
     // Two channels arrive as grey + alpha: never let the decoder premultiply (ARCHITECTURE section 1, row 5).
-    const bitmap = await createImageBitmap(await img.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const bitmap = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     const device = this.device;
     const staging = this.core.createTextureChecked({
       label: `${this.id}.coverage.staging`,
@@ -694,10 +737,10 @@ export class CloudSystem {
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
     });
     device.queue.copyExternalImageToTexture({ source: bitmap }, { texture: staging, premultipliedAlpha: false }, [bitmap.width, bitmap.height]);
-    const tex = this.createCoverageTexture(def.id, bitmap.width, bitmap.height);
+    const tex = this.createCoverageTexture(bodyId, bitmap.width, bitmap.height);
     bitmap.close();
     // rg = (coverage, cloud top): grey + alpha sources carry them in r and a, colour sources in r and g.
-    const greyAlpha = g.channels.length === 2;
+    const greyAlpha = channels === 2;
     const module = device.createShaderModule({
       label: `${this.id}.coverage.pack`,
       code: /* wgsl */ `
@@ -728,21 +771,28 @@ export class CloudSystem {
     return this.coverage.get(bodyId)?.texture ?? null;
   }
 
+  /** Nothing is being built or is on its way: a layer that draws from a reduced cover is NOT idle (its full map is coming). */
   isIdle(): boolean {
     if (!this.noiseReady) return false;
-    for (const e of this.coverage.values()) if (e.state === 'loading') return false;
+    for (const e of this.coverage.values()) if (e.state === 'loading' || e.refining) return false;
     return true;
   }
 
   /**
    * What the clouds build or load once, for a loading screen: the noise volumes, and the coverage maps of
-   * the bodies whose clouds a frame has asked for so far (`loaded` counts those that are in or have turned
-   * out not to exist; a map is first asked for in the first frame that has its body in range).
+   * the bodies whose clouds a frame has asked for so far (`loaded` counts those the layer draws from, their
+   * reduced cover included, and those that have turned out not to exist; `refining` those of them that are
+   * drawn from the reduced cover while the full map is on its way; a map is first asked for in the first frame
+   * that has its body in range).
    */
-  status(): { noiseReady: boolean; coverage: { loaded: number; total: number } } {
+  status(): { noiseReady: boolean; coverage: { loaded: number; total: number; refining: number } } {
     let loaded = 0;
-    for (const e of this.coverage.values()) if (e.state !== 'loading') loaded++;
-    return { noiseReady: this.noiseReady, coverage: { loaded, total: this.coverage.size } };
+    let refining = 0;
+    for (const e of this.coverage.values()) {
+      if (e.state !== 'loading') loaded++;
+      if (e.refining) refining++;
+    }
+    return { noiseReady: this.noiseReady, coverage: { loaded, total: this.coverage.size, refining } };
   }
 
   // ------------------------------------------------------------------------------------------- per frame
@@ -807,9 +857,12 @@ export class CloudSystem {
     }
     this.current = params;
     if (this.coverageNow !== entry.view) {
+      // Another map from this frame on (the first, or the full map in the place of its reduced cover): every
+      // group that binds it is rebuilt, and the shadow map, which was marched through the old one, is marched whole.
       this.coverageNow = entry.view!;
       this.coverageWideNow = entry.wideView ?? this.neutralCoverageWide;
       this.resourceVersion++;
+      this.shadowValid = false;
     }
     this.allocateShadow(params.shadowMapSize);
 
@@ -886,7 +939,7 @@ export class CloudSystem {
     // The coverage map as the render core's far shadow term reads it (level 0 of the view it is given).
     const pixelOnBody = (Math.max(pose.cameraAltitude, 0) * 2 * Math.tan(frame.camera.fovY / 2)) / Math.max(frame.renderSize[1], 1);
     const coreLevel = entry.texture ? Math.min(Math.max(Math.floor(Math.log2(Math.max(pixelOnBody / ((2 * Math.PI * R) / entry.width), 1))), 0), entry.texture.mipLevelCount - 1) : 0;
-    const coreKey = `${def.id}:${coreLevel}`;
+    const coreKey = `${def.id}:${entry.generation}:${coreLevel}`;
     if (coreKey !== this.coverageCoreKey) {
       this.coverageCoreKey = coreKey;
       // (From the level whose texels are as large as a block of the 'wide' texture on: the cover that casts
@@ -1341,5 +1394,6 @@ export class CloudSystem {
       e.texture?.destroy();
       e.wide?.destroy();
     }
+    for (const t of this.retired) t.destroy();
   }
 }

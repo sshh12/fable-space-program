@@ -17,6 +17,7 @@ import { cameraBasis, coreOf, f16ToF32, lensShiftOf, MAX_BODIES, readTexturePixe
 import { ATMOSPHERE_QUALITY } from './quality';
 import { airglowShows, resolveAirglow, type AirglowLayer } from './airglow';
 import { CloudSystem, type CoverageImage } from './clouds';
+import type { CoverageFiles } from './coverageSource';
 import { AERIAL_SIZE, MULTISCATTER_LUT_SIZE, SKY_IRRADIANCE_LUT_SIZE, SKY_VIEW_LUT_SIZE, TRANSMITTANCE_LUT_SIZE } from './math';
 import { atmosphereLayers, FINE_TILE_SIZE, fitsFineTile, scissorOf, selectMarchBodies, type AtmosphereLayer, type MarchSelection } from './select';
 import { CLOUD_SHADOW_WGSL, COMPOSITE_BLEND, compositeFineFsWgsl, compositeFsWgsl, marchFsWgsl } from './shaders/march';
@@ -42,6 +43,13 @@ export interface AtmosphereFeatureOptions {
    * (coverage 0..255, cloud top in units of 50 m).
    */
   coverageMaps?: Record<string, CoverageImage>;
+  /**
+   * Where the cloud layer reads the tile sets' manifests and coverage maps (coverageSource.ts). Default: the
+   * plain files under `RenderContext.tilesUrl` (the dev server). A page that reads packs passes
+   * `packCoverageFiles(<its pack reader>)`: the manifest and the reduced cover are then the boot pack's, and
+   * the layer draws on the reduced cover before the full map has crossed the link.
+   */
+  files?: CoverageFiles;
 }
 
 export type AtmosphereTableName = 'transmittance' | 'multiScatter' | 'irradiance' | 'skyView' | 'aerial';
@@ -66,7 +74,12 @@ export interface AtmosphereDebug {
 export interface AtmosphereStatus {
   tablesReady: boolean;
   noiseReady: boolean;
-  coverage: { loaded: number; total: number };
+  /**
+   * The cloud coverage maps asked for so far: `loaded` = those the layer draws from (or that turned out not to
+   * exist), `refining` = those of them drawn from their REDUCED COVER while the full map is on its way (the
+   * layer is on screen and `isIdle()` is false until the full map has replaced it).
+   */
+  coverage: { loaded: number; total: number; refining: number };
 }
 
 export interface AtmosphereFeature extends RenderFeature, TemporalFeature {
@@ -348,7 +361,7 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
 
       if (opts.clouds !== false) {
         const hasClouds = Object.values(c.defs.bodies).some((b) => b.render.clouds && b.render.atmosphere);
-        if (hasClouds) clouds = new CloudSystem(c, uniformBuffer, { id, coverageMaps: opts.coverageMaps });
+        if (hasClouds) clouds = new CloudSystem(c, uniformBuffer, { id, coverageMaps: opts.coverageMaps, ...(opts.files ? { files: opts.files } : {}) });
       }
       // Every pipeline of the package is created ahead, off the GPU process's main thread (RENDER_API 17.8):
       // a `get()` where a pass is drawn then costs nothing.
@@ -527,7 +540,7 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
     },
 
     status() {
-      const c = clouds ? clouds.status() : { noiseReady: true, coverage: { loaded: 0, total: 0 } };
+      const c = clouds ? clouds.status() : { noiseReady: true, coverage: { loaded: 0, total: 0, refining: 0 } };
       return { tablesReady: tables.ready, noiseReady: c.noiseReady, coverage: c.coverage };
     },
 

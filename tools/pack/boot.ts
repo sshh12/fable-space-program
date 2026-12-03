@@ -90,10 +90,16 @@ interface Collected {
   bytes: number;
 }
 
-function collect(repoRoot: string, cfg: BootConfig, it: BootItem): Collected {
+function collect(repoRoot: string, cfg: BootConfig, it: BootItem, derivedRoot: string | null): Collected {
   const root = cfg.roots[it.set];
   if (!root) throw new Error(`boot pack: no root for set ${it.set}`);
   const dir = path.join(repoRoot, root);
+  // A plain file that the set's overlay of derived files holds (./derived.ts: the manifest that names the
+  // reduced cloud cover, the cover itself) is taken from there, as the set's own pack takes it.
+  const plain = (rel: string): string => {
+    const over = derivedRoot ? path.join(derivedRoot, it.set, rel) : null;
+    return over && fs.existsSync(over) ? over : path.join(dir, rel);
+  };
   const out: Collected = { entries: [], bytes: 0 };
   if ('layer' in it) {
     const m: TileManifest = validateTileManifest(JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as unknown, it.set);
@@ -114,7 +120,7 @@ function collect(repoRoot: string, cfg: BootConfig, it: BootItem): Collected {
       }
     }
   } else {
-    const whole = fs.readFileSync(path.join(dir, it.path));
+    const whole = fs.readFileSync(plain(it.path));
     const b = it.from === undefined ? whole : whole.subarray(it.from);
     out.entries.push({ entry: it.from === undefined ? { set: it.set, path: it.path, o: 0, n: 0 } : { set: it.set, path: it.path, from: it.from, o: 0, n: 0 }, bytes: b });
     out.bytes += b.length;
@@ -126,7 +132,7 @@ function collect(repoRoot: string, cfg: BootConfig, it: BootItem): Collected {
  * Build the boot pack into <out>/boot/<hash>.pack and return its manifest (the caller writes it to
  * deploy/boot-manifest.json after the upload). `buildDir` is the client build the budget is measured on.
  */
-export function buildBootPack(o: { repoRoot: string; config: BootConfig; buildDir: string; buildHash: string | null; out: string }): BootManifest {
+export function buildBootPack(o: { repoRoot: string; config: BootConfig; buildDir: string; buildHash: string | null; out: string; derivedRoot?: string | null }): BootManifest {
   const fp = firstPaintBytes(o.buildDir);
   const defs = defsBytes(o.buildDir);
   // The pack's own header (one JSON line per entry) is counted against the budget too: reserve it as we go.
@@ -135,7 +141,7 @@ export function buildBootPack(o: { repoRoot: string; config: BootConfig; buildDi
   const included: BootManifest['included'] = [];
   const deferred: BootManifest['deferred'] = [];
   for (const it of o.config.items) {
-    const c = collect(o.repoRoot, o.config, it);
+    const c = collect(o.repoRoot, o.config, it, o.derivedRoot ?? null);
     const headerCost = c.entries.length * 96;
     if (c.bytes + headerCost <= left) {
       chosen.push(...c.entries);
