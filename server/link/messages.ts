@@ -11,12 +11,13 @@
 import type { ClockState, ResumedSeat, TimeOffer, UniverseRules } from '@/core/contracts/net';
 import type { SeatResult } from '@/core/contracts/session';
 import type { StoredUniverse } from '@/core/contracts/universe';
-import type { StoreBatch } from '../db/store';
+import type { SessionInput, StoreBatch } from '../db/store';
 
 /** What a shard is told. `session` is the gateway's number of a socket's session: unique for the life of the gateway process. */
 export type ToShard =
   /** The directory holds the lease and has read the store: the shard makes its universe from it (null: a new one). */
-  | { t: 'start'; stored: StoredUniverse | null; buildChanged: boolean }
+  /** `inputs`: the pilots' last durable input numbers the store held (`SessionInput`; absent: none). */
+  | { t: 'start'; stored: StoredUniverse | null; buildChanged: boolean; inputs?: SessionInput[] }
   /** A socket passed the identity check (a new session, or a resume with `token`, which is the session's id in the universe). */
   | { t: 'open'; session: number; accountId: string; callsign: string; token: string; resume: boolean }
   /** Client messages of a session the gateway's session layer accepted, as one frame of the wire codec. */
@@ -86,8 +87,8 @@ export type FromShard =
   /** The answer to a spawn or an attach, and to a command, a time request or a detach (the session answers a repeated request from it). */
   | { t: 'seat'; session: number; reqId: number; result: SeatResult }
   | { t: 'cmd'; session: number; cmdId: number; ok: boolean; appliedTick: number | null; reason: string | null; alternative: TimeOffer | null }
-  /** A batch of the directory's writes for the store. */
-  | { t: 'batch'; batch: StoreBatch }
+  /** A batch of the directory's writes for the store; `inputs`: the pilots' last input numbers (the client's own) whose journal rows it holds, written in its transaction. */
+  | { t: 'batch'; batch: StoreBatch; inputs?: SessionInput[] }
   /** The answer to `freeze`: every island stands at a tick boundary and is checkpointed; `seq` is the last batch (durable when the store says so). */
   | { t: 'frozen'; seq: number; freezeMs: number; liveTick: number; islands: IslandLine[] }
   | { t: 'metrics'; metrics: ShardMetrics }

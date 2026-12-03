@@ -70,6 +70,18 @@ export interface StoreOptions {
   timed?: (ms: number) => void;
 }
 
+/**
+ * The client's own number of an account's last input whose journal row a batch holds, and the session (its
+ * token) the numbering is of: what `ResumedSeat.lastInputSeq` is after a restart of the process. It travels
+ * BESIDE a batch (the storage contract knows the universe's numbers, the wire the client's) and is written in
+ * the batch's transaction.
+ */
+export interface SessionInput {
+  accountId: string;
+  session: string;
+  seq: number;
+}
+
 /** What the writer asks of a connection. */
 interface Sql {
   query<R extends pg.QueryResultRow = pg.QueryResultRow>(text: string, values?: unknown[]): Promise<pg.QueryResult<R>>;
@@ -142,16 +154,19 @@ class Pending {
   readonly clocks = new Map<string, Extract<DirectoryWrite, { kind: 'clock' }>['clock']>();
   readonly pads = new Map<string, Extract<DirectoryWrite, { kind: 'padInterval' }>>();
   readonly accounts = new Map<string, { lastSessionWallMs: number; sessions: number }>();
+  /** The newest input number per account of the batches' own (`SessionInput`), with its session. */
+  readonly inputs = new Map<string, SessionInput>();
 
   private doc(tbl: string, key: string, body: string | null): void {
     this.docs.set(`${tbl}\u0000${key}`, { tbl, key, body });
   }
 
-  add(b: StoreBatch): void {
+  add(b: StoreBatch, inputs: readonly SessionInput[] = []): void {
     if (this.fromSeq === 0) this.fromSeq = b.seq;
     this.toSeq = b.seq;
     this.upMs = b.upMs;
     this.wallMs = b.wallMs;
+    for (const i of inputs) this.inputs.set(i.accountId, i);
     for (const w of b.writes) {
       switch (w.kind) {
         case 'row':
@@ -238,6 +253,8 @@ const PARTITIONED: Record<string, number> = { island_jrnl: 60, island_ckpt: 5, e
 export class PgStore implements UniverseStorage {
   durableSeq = 0;
   private queue: StoreBatch[] = [];
+  /** What travels beside a waiting batch, by the batch's number (kept with it until its transaction commits). */
+  private readonly beside = new Map<number, readonly SessionInput[]>();
   private takenSeq = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
@@ -256,13 +273,15 @@ export class PgStore implements UniverseStorage {
     return this.durableSeq;
   }
 
-  write(batch: StoreBatch): void {
+  /** `inputs`: the pilots' last input numbers whose journal rows this batch holds (`SessionInput`), written with it. */
+  write(batch: StoreBatch, inputs: readonly SessionInput[] = []): void {
     if (this.stopped) throw new Error('store: stopped');
     // A batch that was seen is passed over (the contract; a shard that re-registers sends again).
     if (batch.seq <= this.takenSeq) return;
     if (batch.seq !== this.takenSeq + 1) throw new Error(`store: batch ${batch.seq} follows batch ${this.takenSeq}: batches are numbered without gaps`);
     this.takenSeq = batch.seq;
     this.queue.push(batch);
+    if (inputs.length > 0) this.beside.set(batch.seq, inputs);
     this.stats.waiting = this.queue.length;
     this.arm();
   }
@@ -310,6 +329,7 @@ export class PgStore implements UniverseStorage {
       const t0 = performance.now();
       try {
         await this.transact(batches);
+        for (const b of batches) this.beside.delete(b.seq);
         this.durableSeq = batches[batches.length - 1]!.seq;
         this.stats.transactions++;
         this.stats.batches += batches.length;
@@ -351,7 +371,7 @@ export class PgStore implements UniverseStorage {
     if (token === null) throw new LeaseLost('none', null);
     const tMerge = performance.now();
     const p = new Pending();
-    for (const b of batches) p.add(b);
+    for (const b of batches) p.add(b, this.beside.get(b.seq));
     this.opts.timed?.(performance.now() - tMerge);
     const codec = this.opts.codec();
     const atMs = this.opts.wallMs();
@@ -624,6 +644,15 @@ export class PgStore implements UniverseStorage {
       );
       this.count(accounts.length, accounts.length * 16);
     }
+    if (p.inputs.size > 0) {
+      const inputs = [...p.inputs.values()];
+      await c.query(
+        `insert into session_input (account_id, session, seq) select * from unnest($1::text[], $2::text[], $3::bigint[])
+           on conflict (account_id) do update set session = excluded.session, seq = excluded.seq`,
+        [inputs.map((i) => i.accountId), inputs.map((i) => i.session), inputs.map((i) => i.seq)],
+      );
+      this.count(inputs.length, inputs.length * 24);
+    }
     if (p.events.length > 0) {
       await this.ensurePartition(c, 'event_log', atMs);
       await c.query(
@@ -690,6 +719,14 @@ export class PgStore implements UniverseStorage {
         dropped.push(child);
       }
       return dropped;
+    });
+  }
+
+  /** The pilots' last durable input numbers (`SessionInput`), as a restart hands them to its shard. */
+  async readSessionInputs(): Promise<SessionInput[]> {
+    return this.opts.db.use('reader', async (c) => {
+      const rows = (await c.query<{ account_id: string; session: string; seq: string }>('select account_id, session, seq from session_input order by account_id')).rows;
+      return rows.map((r) => ({ accountId: r.account_id, session: r.session, seq: Number(r.seq) }));
     });
   }
 

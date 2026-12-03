@@ -13,6 +13,7 @@ import type { ClientMessage, ServerMessage } from '@/core/contracts/net';
 import { DEFAULT_CHECKPOINT_CADENCE, type StoredUniverse } from '@/core/contracts/universe';
 import { decodeFrame, encodeFrame, HandleTableIn } from '@/net';
 import { applyBatch, emptyStored } from '@/universe/stored';
+import type { SessionInput } from '../../../server/db/store';
 import type { FromShard, IslandLine, ToShard } from '../../../server/link/messages';
 import { pack, unpack } from '../../../server/pack';
 import { ShardCore } from '../../../server/shard/core';
@@ -26,6 +27,8 @@ interface Rig {
   said: FromShard[];
   messages: Map<number, ServerMessage[]>;
   stored: StoredUniverse;
+  /** What left beside the batches, as the store keeps it: per account the newest input number and its session. */
+  inputs: Map<string, SessionInput>;
   /** Run passes for `seconds` of the test's clock, a control tick at a time; every batch is durable at once. */
   run(seconds: number): Promise<void>;
   tell(...m: ToShard[]): void;
@@ -36,8 +39,9 @@ interface Rig {
   last<T extends FromShard['t']>(t: T): Extract<FromShard, { t: T }> | undefined;
 }
 
-async function rig(stored: StoredUniverse | null, startAtMs = 0): Promise<Rig> {
+async function rig(stored: StoredUniverse | null, startAtMs = 0, storedInputs: Map<string, SessionInput> = new Map()): Promise<Rig> {
   const defs = await loadLibrary();
+  const inputs = new Map(storedInputs);
   let now = startAtMs;
   const said: FromShard[] = [];
   const messages = new Map<number, ServerMessage[]>();
@@ -58,6 +62,7 @@ async function rig(stored: StoredUniverse | null, startAtMs = 0): Promise<Rig> {
         said.push(m);
         if (m.t === 'batch') {
           applyBatch(store, m.batch);
+          for (const i of m.inputs ?? []) inputs.set(i.accountId, i);
           core.receive([{ t: 'durable', seq: m.batch.seq }]);
         } else if (m.t === 'server') {
           const decoded = decodeFrame(m.frame, { source: 'server', handles });
@@ -75,6 +80,7 @@ async function rig(stored: StoredUniverse | null, startAtMs = 0): Promise<Rig> {
     said,
     messages,
     stored: store,
+    inputs,
     async run(seconds) {
       const until = now + seconds * 1000;
       while (now < until) {
@@ -107,7 +113,7 @@ async function rig(stored: StoredUniverse | null, startAtMs = 0): Promise<Rig> {
       return undefined;
     },
   };
-  out.tell({ t: 'start', stored, buildChanged: false });
+  out.tell({ t: 'start', stored, buildChanged: false, inputs: [...storedInputs.values()] });
   await core.pass();
   return out;
 }
@@ -151,6 +157,15 @@ describe('the shard core', () => {
     lines = await a.islands();
     expect(lines[0]!.tick).toBeGreaterThan(t0 + 5 * 120);
 
+    // Three more samples under way; the last of them is what the store holds as the pilot's last durable input.
+    const t1 = await a.liveTick();
+    a.client(1, { type: 'input', samples: [2, 3, 4].map((seq) => ({ seq, applyTick: t1 + 12 + 4 * seq, sasHold: null, throttle: 255, pitch: seq, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 })) });
+    await a.run(0.5);
+    expect(a.said.filter((m) => m.t === 'ack').map((m) => (m.t === 'ack' ? m.seq : 0))).toEqual([1, 2, 3, 4]);
+    expect(a.inputs.get('acc-1')).toEqual({ accountId: 'acc-1', session: 'tok-1', seq: 4 });
+    // (One batch carried them: the newest number of the account among the inputs whose journal rows it holds.)
+    expect(a.said.filter((m) => m.t === 'batch' && m.inputs !== undefined).length).toBe(2);
+
     // The drain: the clocks freeze at this tick boundary, every island is checkpointed, a last batch holds this up-time.
     a.tell({ t: 'freeze', reason: 'drain' });
     await a.run(0.1);
@@ -162,7 +177,7 @@ describe('the shard core', () => {
     expect((await a.islands())[0]!.tick).toBe(before.tick);
 
     // The process is gone; twenty seconds later another one reads the store.
-    const b = await rig(a.stored, 20_000);
+    const b = await rig(a.stored, 20_000, a.inputs);
     const ready = b.last('ready')!;
     expect(ready.restored).toBe(true);
     expect(ready.restoredInexact).toEqual([]);
@@ -187,7 +202,8 @@ describe('the shard core', () => {
     expect(b.last('opened')).toMatchObject({ ok: false });
     b.tell({ t: 'open', session: 2, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: true });
     await b.run(0.1);
-    expect(b.last('opened')).toMatchObject({ ok: true, seat: { vesselId } });
+    // THE PILOT'S LAST DURABLE INPUT, IN THE CLIENT'S OWN NUMBER, ACROSS THE RESTART: the resumed client retires up to it and sends the rest again.
+    expect(b.last('opened')).toMatchObject({ ok: true, seat: { vesselId, lastInputSeq: 4 } });
     lines = await b.islands();
     expect(lines[0]!.pilots).toEqual([{ accountId: 'acc-1', connected: true }]);
     // The live clock is held for the resume window: the island stands, and the session holds it again (it is sent whole).
@@ -198,14 +214,42 @@ describe('the shard core', () => {
   }, 120_000);
 
   /**
-   * REQUEST universe-directory-12 (docs/requests/universe-directory-12.md), the case: `UniverseHost.range` says
-   * `padCleared` for every member that has a pad at its first control tick, whatever its altitude and distance
-   * (9.4: above `clearAltitude` AND more than `clearDistance` away); the pad is then free `safingTime` (20 s)
-   * later, and from there the vehicle's OWN pad counts for range safety: below `rangeSafetyAltitude` its impact
-   * point is inside that keep-out, and the range destroys it. No vehicle launched through `Universe.spawn` under
-   * the pad duties lives longer than 20 s after its first input. `it.fails`: red the day it is mended.
+   * REQUEST universe-directory-14 (docs/requests/universe-directory-14.md), the case. ARCHITECTURE 15.4, "Flights
+   * in progress": after a restart "a non-quiescent island starts held on its own clock until every pilot attached
+   * before the outage has resumed or the reconnect grace has ended"; "no burn flown without its pilot". What the
+   * universe does: nothing holds the island for its pilots (`IslandRec.heldFor` has the member 'pilots' and
+   * nothing adds it); while the live clock is held for the resume window (30 s) the island stands with it, and
+   * when the window ends the island steps at 1x with its pilot's socket still gone, 90 s inside the reconnect
+   * grace (120 s). The solo latch then closes the throttle and the vehicle falls: destroyed about 40 s after the
+   * restart in this case. `it.fails`: red the day it is mended, and the marker goes.
    */
-  it.fails('REQUEST universe-directory-12: a vehicle that lifts off from its pad under the pad duties is still there 30 s after its first input', async () => {
+  it.fails('REQUEST universe-directory-14: after a restart a flight in progress is held for its pilot past the resume window, inside the reconnect grace', async () => {
+    const a = await rig(null);
+    a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
+    a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
+    await a.run(0.5);
+    const t0 = await a.liveTick();
+    a.client(1, { type: 'input', samples: [{ seq: 1, applyTick: t0 + 12, sasHold: null, throttle: 255, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 }] }, { type: 'command', cmdId: 7, tick: t0 + 12, command: { kind: 'stage' } });
+    await a.run(6);
+    a.tell({ t: 'freeze', reason: 'drain' });
+    await a.run(0.1);
+    const before = a.last('frozen')!.islands[0]!;
+    const b = await rig(a.stored, 20_000, a.inputs);
+    expect(b.last('ready')!.islands[0]).toMatchObject({ tick: before.tick, hash: before.hash });
+    // Forty-five seconds without its pilot: past the resume window of the rules (30 s), far inside the reconnect grace (120 s).
+    await b.run(45);
+    const lines = await b.islands();
+    expect(lines.map((l) => ({ tick: l.tick, pilots: l.pilots })), 'the island stands at its recovered tick, held for its pilot').toEqual([{ tick: before.tick, pilots: [{ accountId: 'acc-1', connected: false }] }]);
+    expect([...b.stored.removed.keys()], 'nothing was destroyed while the pilot was away').toEqual([]);
+  }, 120_000);
+
+  /**
+   * REQUEST universe-directory-12, item 1 (mended by ce8fdc17): a pad is cleared by the rule's condition (9.4:
+   * above `clearAltitude` AND more than `clearDistance` away), so the vehicle's own pad never counts for range
+   * safety while it is the launcher's. Before the mend no vehicle launched through `Universe.spawn` under the pad
+   * duties lived longer than 20 s after its first input.
+   */
+  it('a vehicle that lifts off from its pad under the pad duties is still there 30 s after its first input', async () => {
     const a = await rig(null);
     a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
     a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });

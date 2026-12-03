@@ -1,8 +1,0 @@
-{
-  "$comment": "THE SLICE'S RULE SET, NOT THE DEFAULT RULES. The defaults with range safety switched off (rangeSafetyAltitude far below any ground: nothing is ever below it). Why it exists: request universe-directory-12. UniverseHost says padCleared at a launched vehicle's first control tick, the pad is free 20 s later, and from there the vehicle's own pad counts for range safety: under the default rules every launch through Universe.spawn is destroyed 20 s after its first input. A flight on this rule set is reported as such and is not a flight on the default rules.",
-  "id": "slice-no-range-safety",
-  "version": 1,
-  "pads": {
-    "rangeSafetyAltitude": -100000
-  }
-}

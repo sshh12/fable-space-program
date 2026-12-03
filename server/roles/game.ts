@@ -192,7 +192,7 @@ const gameRole = {
             droppedAfterFreeze++;
             return;
           }
-          store.write(m.batch);
+          store.write(m.batch, m.inputs);
           return;
         case 'metrics':
           metrics = m.metrics;
@@ -277,10 +277,11 @@ const gameRole = {
         if (!got.held) throw new Error(`the lease's token could not be taken (${got.reason})`);
         await store.open();
         const stored = await store.read();
+        const inputs = stored ? await store.readSessionInputs() : [];
         const buildChanged = before !== null && before.split('/')[0] !== ctx.build.buildId;
         log.info('lease-held', { token: got.token.toString(), previous: got.previous?.toString() ?? null, schemaVersion: schema.version, migrated: schema.applied, storeSeq: stored?.seq ?? 0, vessels: stored?.vessels.size ?? 0, islands: stored?.islands.size ?? 0, buildChanged, readMs: Math.round(performance.now() - t0) });
         shard.start();
-        shard.send({ t: 'start', stored, buildChanged }, true);
+        shard.send({ t: 'start', stored, buildChanged, inputs }, true);
         renewTimer = setInterval(() => {
           lease.renew().catch((e: unknown) => log.warn('lease-renew-failed', { error: (e as Error).message }));
         }, settings.leaseRenewMs);

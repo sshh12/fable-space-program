@@ -52,6 +52,36 @@ describe('the store over Postgres: what the contract does not ask', () => {
     expect(read.wallMs).toBe(1e12 + 0.5);
   });
 
+  it('the pilots\' last input numbers travel beside their batch and are written in its transaction: the newest of an account stands, with its session; a failed transaction keeps them with its batches', async () => {
+    const { lobby, store, faults } = await makeStore('inputs', 60_000);
+    expect(await store.readSessionInputs()).toEqual([]);
+    store.write({ seq: 1, upMs: 1, wallMs: 1001, writes: [doc(1)] }, [{ accountId: 'acc-b', session: 's-b', seq: 7 }]);
+    store.write({ seq: 2, upMs: 2, wallMs: 1002, writes: [doc(2)] }, [{ accountId: 'acc-a', session: 's-a1', seq: 40 }, { accountId: 'acc-b', session: 's-b', seq: 9 }]);
+    store.write({ seq: 3, upMs: 3, wallMs: 1003, writes: [] });
+    await store.flushNow();
+    expect(store.stats.transactions).toBe(1);
+    expect(await store.readSessionInputs()).toEqual([{ accountId: 'acc-a', session: 's-a1', seq: 40 }, { accountId: 'acc-b', session: 's-b', seq: 9 }]);
+    // Another session of an account numbers from its own start: the row is the newer session's.
+    store.write({ seq: 4, upMs: 4, wallMs: 1004, writes: [doc(4)] }, [{ accountId: 'acc-a', session: 's-a2', seq: 3 }]);
+    await store.flushNow();
+    expect((await store.readSessionInputs())[0]).toEqual({ accountId: 'acc-a', session: 's-a2', seq: 3 });
+    // A transaction that fails writes neither the batch nor its numbers; resumed, both are written once.
+    await lobby.db.use('spare', async (c) => {
+      await c.query('alter table session_input rename to session_input_away');
+    });
+    store.write({ seq: 5, upMs: 5, wallMs: 1005, writes: [doc(5)] }, [{ accountId: 'acc-b', session: 's-b', seq: 12 }]);
+    await store.flushNow();
+    expect(faults.length).toBe(1);
+    expect(store.durableSeq).toBe(4);
+    await lobby.db.use('spare', async (c) => {
+      await c.query('alter table session_input_away rename to session_input');
+    });
+    store.resume();
+    await store.flushNow();
+    expect(store.durableSeq).toBe(5);
+    expect(await store.readSessionInputs()).toEqual([{ accountId: 'acc-a', session: 's-a2', seq: 3 }, { accountId: 'acc-b', session: 's-b', seq: 12 }]);
+  });
+
   it('several batches inside one interval are one transaction; a heartbeat does not move the dump marker, a document does', async () => {
     const { lobby, store } = await makeStore('merge', 60_000);
     const changeSeq = async (): Promise<number> => lobby.db.use('reader', async (c) => Number((await c.query<{ value: string }>(`select value from meta where key = 'change_seq'`)).rows[0]!.value));

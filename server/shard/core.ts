@@ -43,7 +43,7 @@ import { padsOf } from '@/universe/pads';
 import type { VehicleFacts, VesselRec } from '@/universe/records';
 import { ToldGate } from '@/universe/told';
 import { restoreUniverse, Universe } from '@/universe/universe';
-import type { StoreBatch } from '../db/store';
+import type { SessionInput, StoreBatch } from '../db/store';
 import type { FromShard, IslandLine, ShardMetrics, ToShard } from '../link/messages';
 
 export interface ShardSettings {
@@ -95,9 +95,8 @@ class PassTime implements UniverseTimeSource {
     this.wallNow = Math.floor(this.wallClock());
   }
 
-  /** Up-time stands (a freeze): `go` lets it run again from where it stood. */
+  /** Up-time stands (a freeze) at what the pass read: the up-time the islands were just brought to. `go` lets it run again from there. */
   stop(): void {
-    this.sync();
     this.stopped = this.up;
   }
 
@@ -174,11 +173,21 @@ export class ShardCore {
   private outbox: FromShard[] = [];
   private readonly sessions = new Map<number, Session>();
   private readonly byAccount = new Map<string, Session>();
-  /** The client's number of the last input of an account that was acknowledged (what a resume retires). */
-  private readonly lastInput = new Map<string, number>();
+  /**
+   * The client's own number of the last input of an account whose journal row is durable, with the session
+   * (its token) the numbering is of: what a resume retires (`ResumedSeat.lastInputSeq`). It is the store's across
+   * a restart: every batch leaves with the numbers of the inputs it holds (`FromShard.batch.inputs`), the
+   * directory role writes them in the batch's transaction and hands them back at `start`.
+   */
+  private readonly lastInput = new Map<string, { session: string; seq: number }>();
+  /** Inputs taken by an island and not yet handed to the store: the batch each one's journal row is in (`at`), in order. */
+  private inputRows: { at: number; accountId: string; session: string; seq: number }[] = [];
+  /** The numbers that left beside a batch and are not durable yet. */
+  private inputsSent: { at: number; input: SessionInput }[] = [];
   private readonly table = new HandleTableOut();
   private started = false;
   private frozen: 'drain' | 'recovering' | null = null;
+  private freezeAsked: 'drain' | 'recovering' | null = null;
   private lastHeartbeatUp = 0;
   private lastMetricsAt = 0;
   private passMs: number[] = [];
@@ -207,8 +216,25 @@ export class ShardCore {
     this.outbox.push(m);
   }
 
+  /** The pilots' newest input numbers among the inputs whose journal rows are in the batches up to `seq` (and have not left yet). */
+  private inputsUpTo(seq: number): SessionInput[] {
+    let n = 0;
+    const newest = new Map<string, SessionInput>();
+    while (n < this.inputRows.length && this.inputRows[n]!.at <= seq) {
+      const r = this.inputRows[n++]!;
+      const have = newest.get(r.accountId);
+      if (!have || have.session !== r.session || r.seq > have.seq) newest.set(r.accountId, { accountId: r.accountId, session: r.session, seq: r.seq });
+    }
+    if (n > 0) this.inputRows.splice(0, n);
+    return [...newest.values()];
+  }
+
   private flushOut(): void {
-    for (const batch of this.storage.out.splice(0)) this.outbox.push({ t: 'batch', batch });
+    for (const batch of this.storage.out.splice(0)) {
+      const inputs = this.inputsUpTo(batch.seq);
+      for (const input of inputs) this.inputsSent.push({ at: batch.seq, input });
+      this.outbox.push(inputs.length > 0 ? { t: 'batch', batch, inputs } : { t: 'batch', batch });
+    }
     if (this.outbox.length === 0) return;
     const out = this.outbox;
     this.outbox = [];
@@ -275,8 +301,9 @@ export class ShardCore {
     return vessel;
   }
 
-  private async start(stored: StoredUniverse | null, buildChanged: boolean): Promise<void> {
+  private async start(stored: StoredUniverse | null, buildChanged: boolean, inputs: readonly SessionInput[]): Promise<void> {
     const t0 = this.deps.now();
+    for (const i of inputs) this.lastInput.set(i.accountId, { session: i.session, seq: i.seq });
     const defs = this.deps.defs;
     this.system = createBodySystem(defs);
     this.rules = this.rulesOfLibrary();
@@ -351,7 +378,9 @@ export class ShardCore {
     const queued = q ? { reqId: q.reqId, position: q.toldPosition, etaSeconds: Math.max(0, Math.round((q.toldReadyUpMs - this.time.upMs()) / 1000)), serverMs: this.time.wallMs(), padClass: q.padClass, reason: null } : null;
     const clock = this.clockOf(m.accountId);
     s.clock = JSON.stringify(clock);
-    this.say({ t: 'opened', session: m.session, ok: true, liveClock: clockMessageOf(u, m.accountId, 'live')!.clock, upMs: this.time.upMs(), seat: { vesselId: pilot.vesselId, queued, clockId: pilot.clockId, relevantSeq: null, lastInputSeq: m.resume ? this.lastInput.get(m.accountId) ?? 0 : 0 } });
+    // (The numbering is the session's: a number of another session of the account retires nothing.)
+    const last = this.lastInput.get(m.accountId);
+    this.say({ t: 'opened', session: m.session, ok: true, liveClock: clockMessageOf(u, m.accountId, 'live')!.clock, upMs: this.time.upMs(), seat: { vesselId: pilot.vesselId, queued, clockId: pilot.clockId, relevantSeq: null, lastInputSeq: m.resume && last && last.session === m.token ? last.seq : 0 } });
     this.say({ t: 'clock', session: s.n, clock });
     if (!m.resume) this.lastInput.delete(m.accountId);
     s.out.push(rulesOf(u));
@@ -445,6 +474,7 @@ export class ShardCore {
           // number of the input: the host numbers an account's inputs itself, commands included.
           if (r.acceptance.accepted && r.receipt?.accepted) {
             this.inputCounts.applied++;
+            this.inputRows.push({ at: this.u.writeSeq, accountId: s.accountId, session: s.token, seq: sample.seq });
             this.gate.hold({ t: 'ack', session: s.n, seq: sample.seq, tick: r.receipt.appliedTick });
           } else this.refusedInput(s, r.acceptance.accepted ? r.receipt?.reason ?? 'not applied' : r.acceptance.reason);
         }
@@ -520,7 +550,8 @@ export class ShardCore {
         if (m.seq > this.storage.durableSeq) this.storage.durableSeq = m.seq;
         return;
       case 'freeze':
-        this.freeze(m.reason);
+        // (Carried out when the islands of this pass stand at its up-time: `pass`.)
+        if (!this.frozen) this.freezeAsked = m.reason;
         return;
       case 'thaw':
         if (this.frozen === 'recovering') {
@@ -552,7 +583,12 @@ export class ShardCore {
     };
   }
 
-  /** The freeze of a drain or of a lost database (15.4): the islands stand at this tick boundary, each is checkpointed, and a last batch holds this up-time. */
+  /**
+   * The freeze of a drain or of a lost database (15.4): the islands stand at this tick boundary, each is
+   * checkpointed, and a last batch holds this up-time. It is called when the pass has brought every island to its
+   * up-time, and up-time stands THERE: a restored island is then where its clock is, and takes no step before
+   * its clock runs again (an island frozen a pass behind its clock made that step at the restore, without its pilot).
+   */
   private freeze(reason: 'drain' | 'recovering'): void {
     if (this.frozen) return;
     const t0 = this.deps.now();
@@ -659,7 +695,7 @@ export class ShardCore {
       const first = this.inbox.findIndex((m) => m.t === 'start');
       if (first < 0) return Infinity;
       const [m] = this.inbox.splice(first, 1) as [Extract<ToShard, { t: 'start' }>];
-      await this.start(m.stored, m.buildChanged);
+      await this.start(m.stored, m.buildChanged, m.inputs ?? []);
       this.flushOut();
       return 0;
     }
@@ -669,12 +705,22 @@ export class ShardCore {
     if (!this.frozen) await this.host.runAwaited({ upMs: up });
     // Written, then told: the answers of the calls that are durable now.
     for (const told of this.gate.release()) {
-      if (told.t === 'ack') {
-        this.inputCounts.acksTold++;
-        const account = this.sessions.get(told.session)?.accountId;
-        if (account !== undefined) this.lastInput.set(account, Math.max(this.lastInput.get(account) ?? 0, told.seq));
-      }
+      if (told.t === 'ack') this.inputCounts.acksTold++;
       this.say(told);
+    }
+    // The input numbers whose batch is durable are what a resume retires from here (whether or not the session still stands).
+    {
+      const durable = this.storage.durableSeq;
+      let n = 0;
+      while (n < this.inputsSent.length && this.inputsSent[n]!.at <= durable) {
+        const i = this.inputsSent[n++]!.input;
+        const have = this.lastInput.get(i.accountId);
+        // (A new session of the account since: its numbering is another, and what it retires is its own.)
+        const open = this.byAccount.get(i.accountId);
+        if (open && open.token !== i.session) continue;
+        if (!have || have.session !== i.session || i.seq > have.seq) this.lastInput.set(i.accountId, { session: i.session, seq: i.seq });
+      }
+      if (n > 0) this.inputsSent.splice(0, n);
     }
     const second = (s: Session): boolean => (up - s.secondAt >= 1000 ? ((s.secondAt = up), true) : false);
     const half = (s: Session): boolean => (up - s.halfAt >= 500 ? ((s.halfAt = up), true) : false);
@@ -684,6 +730,12 @@ export class ShardCore {
     if (!this.frozen && up - this.lastHeartbeatUp >= beat) {
       this.u.flush(true);
       this.lastHeartbeatUp = up;
+    }
+    // A freeze that was asked: the islands stand at this pass's up-time and its sessions were told of it; the
+    // freeze's batch is the last of the pass.
+    if (this.freezeAsked !== null) {
+      this.freeze(this.freezeAsked);
+      this.freezeAsked = null;
     }
     this.metrics(t0);
     this.flushOut();

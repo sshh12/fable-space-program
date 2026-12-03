@@ -17,6 +17,9 @@
  *   outage          the outages a restart noted (U19)
  *   store_head      the last durable batch of the storage contract: its number and the up-time and wall time
  *                   it was handed over at (a restored directory goes on from them)
+ *   session_input   per account, the client's own number of its last input whose journal row is durable, and
+ *                   the session it is of (what a resume after a restart retires; beside the storage contract:
+ *                   the universe numbers an account's inputs itself, the wire speaks the client's numbers)
  *
  * `island_jrnl` holds CHUNKS: the journal rows of one island in one transaction, packed and deflated (15.3: "a
  * journal chunk"), `seq` the first row's number and `seq_to` the last's. `island_ckpt.state` null closes the
@@ -26,7 +29,7 @@
  */
 import type pg from 'pg';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** `vessel.state` (15.2: passive | reserved | cruising | island | tombstone), from the row's status. */
 export const VESSEL_STATE: Record<string, number> = { passive: 0, attended: 1, cruising: 2, unattended: 3, reduced: 4, tombstone: 5 };
@@ -84,6 +87,13 @@ const MIGRATIONS: { version: number; statements: string[] }[] = [
       `create table outage (ord bigserial primary key, from_wall_ms float8 not null, to_wall_ms float8 not null)`,
       `create table store_head (id int primary key check (id = 1), seq bigint not null, up_ms float8 not null, wall_ms float8 not null)`,
     ],
+  },
+  {
+    // THE NUMBER OF A PILOT'S LAST DURABLE INPUT, in the client's own numbering, with the session it is of
+    // (`ResumedSeat.lastInputSeq` across a restart of the process): written in the transaction of the batch that
+    // holds the input's journal row, one row per account.
+    version: 2,
+    statements: [`create table session_input (account_id text primary key, session text not null, seq bigint not null)`],
   },
 ];
 

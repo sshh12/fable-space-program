@@ -10,18 +10,18 @@
  * commands, each with its tick) with the levers on the wire's grid, and played back over the socket at those
  * ticks. The client has no replica: it cannot steer, it replays.
  *
- * THE RULE SET IS NOT THE DEFAULT ONE: tests/net/server/fixtures/rules-slice.json switches range safety off,
- * because under the default rules every launch is destroyed 20 s after its first input (request
- * universe-directory-12). The run is started with STACK_RULES_FILE set to that file and `--fresh`:
+ * THE RULES ARE THE DEFAULT ONES (the pad duties of 9.4 with range safety: universe-directory-12 item 1 is mended
+ * by ce8fdc17), on a new database:
  *
- *   STACK_RULES_FILE=tests/net/server/fixtures/rules-slice.json STACK_NAME=fsp-server-persistence NET=1 \
- *     npm run stack -- --fresh -- npx vitest run tests/net/server/slice.test.ts
+ *   STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh -- npx vitest run tests/net/server/slice.test.ts
  *
- * THE LINE AS IT STANDS: the ascent to T+45 s, the drain and the restart, the resume, and thirty more seconds of
- * flight (about six minutes of wall time). `SLICE_ORBIT=1` plays the script to its end and restarts once more in
- * orbit: THAT PART IS RED TODAY (run of 2026-12-03 04:12Z: the craft was destroyed before the script's orbit
- * tick; a replay without a replica cannot correct, and the server's flight is not the reference's to the bit).
- * The numbers of a run are written to out/scratch/server-persistence/slice.json.
+ * THE LINE AS IT STANDS: the ascent to T+45 s, every input acknowledged, the drain and the restart, the resume
+ * with the pilot's last durable input number, thirty more seconds of flight, every input acknowledged (about
+ * four minutes of wall time). `SLICE_ORBIT=1` plays the script to its end and restarts once more in orbit: THAT
+ * PART IS RED (run of 2026-12-03 04:12Z: the craft was destroyed before the script's orbit tick; a replay without
+ * a replica cannot correct). THE FLIGHT TO ORBIT OVER THE WIRE IS THE JOINT GATE'S: it needs a client that steers
+ * on the server's state, and netcode-client's `NetSession` flies the first half minute of an ascent today, not a
+ * whole flight (its hand-off). The numbers of a run are written to out/scratch/server-persistence/slice.json.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -133,7 +133,7 @@ describe('the vertical slice: combined shape, host stack', () => {
     const first = await ops();
     report.rules = first.rules;
     report.build = first.build;
-    expect(first.rules?.id, 'this line is flown on the slice rule set (request universe-directory-12): start the stack with STACK_RULES_FILE').toBe('slice-no-range-safety');
+    expect(first.rules?.id, 'this line is flown on the default rules: start the stack without STACK_RULES_FILE').toBe('default');
     expect(first.defsHash).toBe(hashLibrary(defs));
     expect(first.islands).toEqual([]);
 
@@ -190,6 +190,8 @@ describe('the vertical slice: combined shape, host stack', () => {
 
     /** The game process is stopped by the drain and started again; what must hold of it holds. */
     const restart = async (label: string): Promise<Record<string, unknown>> => {
+      await allAcknowledged(`before the restart ${label}`);
+      const inputsBefore = sentInputs;
       const before = await ops();
       const tStop = performance.now();
       // The client's network is down from here: it cannot resume before it is let.
@@ -221,7 +223,9 @@ describe('the vertical slice: combined shape, host stack', () => {
       await client.untilOnline(30_000);
       const resumeMs = performance.now() - tBack;
       const resumed = client.of('welcome').at(-1)!;
-      expect(resumed.resumed).toMatchObject({ vesselId });
+      // THE PILOT'S LAST DURABLE INPUT ACROSS THE RESTART, in the client's own number: every sample sent before the
+      // drain was acknowledged, so it is the last one's (the samples are numbered from 1).
+      expect(resumed.resumed).toMatchObject({ vesselId, lastInputSeq: inputsBefore });
       await until('the pilot connected again in the universe', async () => mine(await ops()).pilots[0]!.connected, 5_000, 100);
       // The levers are where the client left them: it states them again, as a seat does when its link is back.
       if (lastControls) send(lastControls, client.tickNow()!);
@@ -233,7 +237,6 @@ describe('the vertical slice: combined shape, host stack', () => {
     await flyTo(45 * TICKS_PER_SECOND, 180);
     const midFlight = await ops();
     expect(mine(midFlight).tick).toBeGreaterThan(startTick + 40 * TICKS_PER_SECOND);
-    await allAcknowledged('before the restart');
     report.restartInAscent = await restart('during the ascent');
     // The resume window holds the live clock; then the island steps from the recovered tick.
     await until('the island stepping again', async () => mine(await ops()).tick > (report.restartInAscent as { islandTick: number }).islandTick, 120_000, 250);
