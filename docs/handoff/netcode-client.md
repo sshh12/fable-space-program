@@ -3,50 +3,75 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-## BUILDER 7, RUNNING STATE (2026-12-03; rewritten at its stop): read this first, it overrides builder 6's section below where they differ
+## AT BUILDER 7's STOP (2026-12-03): read this first, it overrides builder 6's section below where they differ
 
 EVERY COUNT THROUGH `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=<sha> -- <command>`
 (an export of the commit named, never the working tree). Reports and logs: `out/scratch/netcode-client/b7-*`.
+THE PACKAGE'S PROOF COMMIT IS fdde4338: the final src/client (the outcome wait out, 94200e6c; an operation
+stamped before the island that was sent left out, 9ceab9bd), on the stream the lead made the standing one
+until the compact contact outcome carries a break-up: EVERY POSE STATED (both withheld-pose rules are options
+and off: the universe's 0a3bc5f7, the server's 53c733bb), every outcome a whole member.
 
-WHAT IS NOT DONE OR WENT WRONG, FIRST (kept current):
+WHAT IS NOT DONE OR WENT WRONG, FIRST:
 
-1. **WITH VESSEL CONTACT A STAGING BREAK-UP IS NOT RIGHT ON ANY STREAM THERE IS, AND THE CLIENT IS NOT ADAPTED TO
-   ANY OF THEM (the lead's order).** Three streams were flown with the same client (the table under this
-   list): poses stated (94200e6c) = the picture is right and the island is asked for about three times a
-   break-up; poses withheld by the host (0bc1b4dd) = as many resyncs AND pieces put back by 15 m; poses
-   withheld by the session layer too (c7f2f789) = the three seeds flown ask for no island, pieces are put back
-   by 13 to 24 m, and the layer's slots go stale (request server-persistence-8). THE LEAD'S DECISIONS OF THE
-   DAY: the line "no piece moves by more than 5 m" stays; both withheld-pose rules become options that are OFF
-   until PROTOCOL 9 (a compact, state-only contact outcome: contact-docking's shape, the server's wire); the
-   package's standing proof is stated on the stream with both off; THE MEASURE WITH PROTOCOL 9 IN is the
-   first 100 seeds at 0 reversals, 0 resyncs in the staging runs and no piece put back by more than 5 m, then
-   the 1,000.
-2. **OWED BY THE CLIENT AND NOT BUILT (the lead's word, "when both commits are named, not before"): THE REPLICA
-   APPLIES THE COMPACT CONTACT OUTCOME** as it applies an outcome, with its unit case (a frame after a contact;
-   the state-only outcome arrives; the member is the server's to the bit). Neither commit is named at this
-   writing (the top of docs/handoff/contact-docking.md; section 0 of docs/handoff/server-persistence.md).
-3. **THE CLIENT'S UNIT SUITE IS RED AT HEAD IN ONE TEST WHILE A WITHHELD-POSE RULE IS ON: `crash.test.ts` seed 6**
-   (2 corrections above 5 m). Green on 94200e6c. Known to the lead; not a fault of the client's (requests
-   universe-directory-23 and server-persistence-8 have the tables).
-4. **THE ZERO-REVERSAL LINE HAS ONE FAULT IN 1,000 ON 0a056f8a (the host's rule on, the session layer's not yet
-   in): SEED 324, A PIECE OF DEBRIS MISSING FROM ONE FRAME AND DRAWN AGAIN.** 0 reversals in the 1,000. Traced
-   (`b7-reappear.ts`): four outcomes stamped 188 ticks back arrive in one frame, the replica restores its tail
-   and replays 190 ticks with a log that no longer fits (it asks for its island), and the frame it draws
-   meanwhile holds ONE member where it held six; the next frame an outcome stamped 216 ticks back arrives and
-   the replay from there holds eight. WHAT IT SHOWS OF THE CLIENT: between "the island is asked for again" and
-   its arrival the session draws whatever the failed replay left. On 02238db1 the same seed has no fault.
-5. **BOTH COST ROWS ARE MISSED AND NOTHING WAS CUT** (the split by self time is below: the client's own code is
-   a seventh of either row without the copy). `Island.saveState` is not started (contact-docking's hand-off:
-   "NOT STARTED"), so the copier is the codec's still.
-6. **NOT BUILT: the resume window and the server-restart line** (the acceptance row of the shard recovery is NOT
+1. **WITH VESSEL CONTACT A STAGING BREAK-UP STILL ASKS FOR ITS ISLAND ON THE STANDING STREAM: 45 RESYNCS IN 32 OF
+   THE 34 STAGING RUNS OF THE FIRST 100 SEEDS (fdde4338), each "a pose out of the correction bounds"** (a frame
+   states a member after a contact whose whole-member outcome the downstream budget still holds: 1,017 of
+   those runs' 1,936 outcomes arrive after a frame of their own tick or a later one had stated their member).
+   0 reversals. It was 123 in 33 runs before 9ceab9bd took the client's own share out. NOT THE CLIENT'S TO CURE
+   AND NOT ADAPTED TO (the lead's order; the outcome wait that tried is reverted). THE LEAD'S DECISIONS OF THE
+   DAY: the line "no piece moves by more than 5 m" stays; the cure is the compact contact outcome with both
+   withheld-pose rules on; THE MEASURE is the first 100 seeds at 0 reversals, 0 resyncs in the staging runs
+   and no piece put back by more than 5 m, then the 1,000. WHERE THAT MEASURE STANDS (fdde4338,
+   `NET_CONTACT=compact,withhold`): 0 reversals, 0 resyncs, AND A PIECE PUT BACK BY MORE THAN 5 m IN 22 OF 34
+   STAGING RUNS (the largest 93.5 m, the pilot's own craft 12.8 m), because the pieces born of a break are
+   still whole members (the first second of a break-up: 40 of them, 45.3 kB). To be flown again when
+   contact-docking's builder 3 names its commit for the born pieces: NOT DONE, the commit is not named.
+2. **THE UNIT CASE "A STATE-FORM OUTCOME ARRIVES AND THE MEMBER IS THE SERVER'S TO THE BIT" IS NOT WRITTEN.** The
+   state form needs no code of the client (an ordinary `outcome` through `applyReported`), and what stands for
+   it is the line: 3,240 state forms applied in the 34 staging runs of the compact measure with no operation
+   refused and no island asked for. A scene for the case was tried and is not one (`b7-touch.ts`: two piloted
+   craft entered 14 m apart in one island and closing at 0.6 m/s PASS THROUGH EACH OTHER in the client's
+   harness, centres 0.37 m apart, no contact and no outcome, and are then 67 m apart after an island sent
+   again and a correction of 62.7 m: NOT TRACED, and worth the look of whoever owns the pair pass and the
+   universe's formation). A replica-level case on the island's own pair (tests/unit/sim-island's helpers) is
+   the way.
+3. **THE 1,000 SEEDS ON THE CLIENT BEFORE 9ceab9bd HAD FAULTS OF THE LINE, INSIDE ITS OWN REPEATED ASKING**: two on
+   94200e6c (seed 270 pieces rejoined in one frame, seed 324 a vessel drawn again), one on 0a056f8a (seed 324).
+   0 reversals in both thousands. Traced (`b7-reappear.ts`, `b7-ring.ts`): between the second and the third
+   island of one break-up, outcomes stamped 190 ticks back arrive, the replica replays from its tail with a
+   log that no longer fits, and ONE frame is drawn with one member where there were six. WHAT STAYS TRUE OF THE
+   CLIENT AFTER THE CURE: between "the island is asked for" and its arrival the session draws whatever the
+   last replay left (a reviewer's item).
+4. **BOTH COST ROWS ARE MISSED AND NOTHING OF THE CLIENT'S WAS CUT** (fdde4338, the codec's copier, cheaper since
+   contact-docking's 8d0e4b04): the frame with two craft p99 4.93 ms against 1.5 (the island's copy 3.88, the
+   rest 1.12); a restore and replay of ten 15.0 ms against 2 (copy 12.6, the rest 2.27). The split by self
+   time is below: the client's own code is a seventh of the rest. `Island.saveState` is NOT STARTED
+   (contact-docking's hand-off), so the copier was not moved.
+5. **NOT BUILT: the resume window and the server-restart line** (the acceptance row of the shard recovery is NOT
    REACHED by any builder). **NOT SHOWN: a really hidden tab.** **NO BROWSER BATCH WAS RUN BY BUILDER 7**: the
-   pages last flown and looked at are builder 6's of 3efbd328 (with the outcome wait in; 6 of 7), and the
-   revert since is 32 lines of the replica that a contact-free page does not reach.
-7. WHERE BUILDER 7 DEPARTED FROM THE ORDER: the 1,000 seeds were flown first on 0a056f8a (the newest stream when
-   they started: the host's rule was in) and then on 94200e6c when the lead made "both off" the standing
-   stream; traces under a minute each (`b7-trace*.ts`, `b7-seed.ts`, `b7-own*.ts`, `b7-softlanding.ts`,
-   `b6-landing.ts`) and four single-file unit runs on the working tree while a test was written ran outside
-   the CPU gate, beside the one gated job; the cost rows were profiled and not cut; no browser batch.
+   pages last flown and looked at are builder 6's of 3efbd328 (the outcome wait in; 6 of 7); src/client has
+   changed since by the revert and by 9ceab9bd, both in the replica's handling of a break-up with contact,
+   which no page of the lab reaches.
+6. WHERE BUILDER 7 DEPARTED FROM THE ORDER: (a) ONE CHANGE OF src/client BEYOND THE REVERT (9ceab9bd), found by
+   tracing the resyncs that remained; it is no adaptation to a stream (nothing is drawn differently: an
+   operation the island already holds is not applied twice) and the lines were flown again on it; (b) the
+   1,000 seeds were flown three times as the stream moved under the order (0a056f8a with the host's rule in,
+   94200e6c with poses stated, fdde4338 the final client); (c) traces of under a minute each (`b7-*.ts`,
+   `b6-landing.ts`) and single-file unit runs on the working tree while a test was written ran outside the
+   CPU gate, beside the one gated job; (d) the cost rows were profiled and not cut; (e) no browser batch.
+
+THE STANDING PROOF, ALL ON fdde4338 (poses stated; reports `b7-*-fdde4338.*`):
+
+| Line | Result |
+|---|---|
+| The unit suite, `npx vitest run src/client tests/unit/client tools/dev/boundaries.test.ts` | 23 files, 245 passed, 1 expected fail (the stream's order on seed 6: the marker goes when the withheld-pose rules are on by default), 0 failed. The two-pilot line, the crash picture (seed 6: green), conformance, warp with the clock state HELD, cruise, reconnect, endpoints, identity, planning, stores, the replica on both strides are in it |
+| THE ZERO-REVERSAL LINE, the first 100 seeds | 0 reversals, 0 pieces rejoined, 0 vessels drawn again, 0 staging events twice (174 of 174), 5,561 threshold outcomes and none before the server, 0 predictions open. RESYNCS PER KIND OF RUN: staging 45 in 32 of 34 runs (87 islands entered, 17 RESYNCED), overheat 0 in 33, landing 0 in 33 |
+| THE ZERO-REVERSAL LINE, 1,000 seeds from seed 0 | the line under this table |
+| THE 18 SOLO FLIGHTS | 18 OF 18 COMPLETED, the flight test green: no resync asked, no reversal, nothing above 5 m, no correction beyond tolerance without stalls (the largest of any 0.10 mm) and none outside a stall's second with them; corrections, re-timings and the own craft's bounds are builder 6's table of eead1e69 to the unit but one (the stalled descent at 300 ms: 339 corrections for 340); six flights have ONE settled state more that differs from the server's than there (the ascent at 300 ms 6,435 of 6,436; with stalls 7,607 of 7,608; the entry at 50 ms, at 150 ms and with stalls) |
+| The observed flight, the whole ascent at 150 ms, reach 300 km and 5,000 km | 2 of 2; the tier numbers are builder 4's: under thrust 2.57 m within 20 km (5 m) and 14.33 m beyond (50 m), coasting beyond 20 km 1.18 m (2 m), at rest 0.001 m; with the reach raised 1.21 m and 14.78 m |
+| The two-pilot line | in the unit suite, green |
+| The session's cost (codec copier), median / p99 ms: the whole / the island's copy / the rest | THE FRAME, two craft: 0.52 / 4.93; 0.26 / 3.88; 0.26 / 1.12 (bound p99 1.5: MISSED). A RESTORE AND REPLAY OF 18 TICKS, ten craft: 15.01 / 26.17; 12.62 / 22.01; 2.27 / 5.20 (bound 2: MISSED). On one state in four ticks (the option): the frame 0.36 / 1.93, the replay 5.53 / 10.22 |
 
 THE THREE STREAMS, THE SAME CLIENT (through at-head on the commit named; seed 6 is `crash.test.ts`'s, the stack
 falling back on its pad at 150 ms; `b7-seed.ts`, `b7-trace.ts`, `b7-trace2.ts`):
