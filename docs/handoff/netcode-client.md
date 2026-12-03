@@ -46,11 +46,13 @@ WHAT IS NOT DONE OR WENT WRONG, FIRST:
    log that no longer fits, and ONE frame is drawn with one member where there were six. WHAT STAYS TRUE OF THE
    CLIENT AFTER THE CURE: between "the island is asked for" and its arrival the session draws whatever the
    last replay left (a reviewer's item).
-4. **BOTH COST ROWS ARE MISSED AND NOTHING OF THE CLIENT'S WAS CUT** (fdde4338, the codec's copier, cheaper since
-   contact-docking's 8d0e4b04): the frame with two craft p99 4.93 ms against 1.5 (the island's copy 3.88, the
-   rest 1.12); a restore and replay of ten 15.0 ms against 2 (copy 12.6, the rest 2.27). The split by self
-   time is below: the client's own code is a seventh of the rest. `Island.saveState` is NOT STARTED
-   (contact-docking's hand-off), so the copier was not moved.
+4. **THE TWO COST ROWS ARE MET ON THE ISLAND'S STATE COPY, WITH ONE NUMBER OVER ITS BOUND** (911b6221; the ring
+   moved onto `Island.saveState` / `restoreState`, contact-docking's 241731b6; "THE RING ON THE ISLAND'S STATE
+   COPY" below): the frame with two craft p99 0.69 ms against 1.5 (it was 4.93 on the codec's copier); a
+   restore and replay of 18 ticks of ten craft 1.25 ms at the median against 2 (it was 15.0), AND 2.76 ms AT
+   ITS p99, where the time is the re-simulation: nineteen steps of ten craft in predict mode (the rest of
+   the replay 0.91 / 2.11 ms, the copier 0.34 / 0.70). Measured through the CPU gate beside other builders'
+   jobs (provisional by PACKAGE_RULES 16); not measured on a quiet machine.
 5. **NOT BUILT: the resume window and the server-restart line** (the acceptance row of the shard recovery is NOT
    REACHED by any builder). **NOT SHOWN: a really hidden tab.** **NO BROWSER BATCH WAS RUN BY BUILDER 7**: the
    pages last flown and looked at are builder 6's of 3efbd328 (the outcome wait in; 6 of 7); src/client has
@@ -74,7 +76,49 @@ THE STANDING PROOF, ALL ON fdde4338 (poses stated; reports `b7-*-fdde4338.*`):
 | THE 18 SOLO FLIGHTS | 18 OF 18 COMPLETED, the flight test green: no resync asked, no reversal, nothing above 5 m, no correction beyond tolerance without stalls (the largest of any 0.10 mm) and none outside a stall's second with them; corrections, re-timings and the own craft's bounds are builder 6's table of eead1e69 to the unit but one (the stalled descent at 300 ms: 339 corrections for 340); six flights have ONE settled state more that differs from the server's than there (the ascent at 300 ms 6,435 of 6,436; with stalls 7,607 of 7,608; the entry at 50 ms, at 150 ms and with stalls) |
 | The observed flight, the whole ascent at 150 ms, reach 300 km and 5,000 km | 2 of 2; the tier numbers are builder 4's: under thrust 2.57 m within 20 km (5 m) and 14.33 m beyond (50 m), coasting beyond 20 km 1.18 m (2 m), at rest 0.001 m; with the reach raised 1.21 m and 14.78 m |
 | The two-pilot line | in the unit suite, green |
-| The session's cost (codec copier), median / p99 ms: the whole / the island's copy / the rest | THE FRAME, two craft: 0.52 / 4.93; 0.26 / 3.88; 0.26 / 1.12 (bound p99 1.5: MISSED). A RESTORE AND REPLAY OF 18 TICKS, ten craft: 15.01 / 26.17; 12.62 / 22.01; 2.27 / 5.20 (bound 2: MISSED). On one state in four ticks (the option): the frame 0.36 / 1.93, the replay 5.53 / 10.22 |
+| The session's cost ON THE CODEC'S COPIER (the client of fdde4338), median / p99 ms: the whole / the island's copy / the rest | THE FRAME, two craft: 0.52 / 4.93; 0.26 / 3.88; 0.26 / 1.12 (bound p99 1.5: missed). A RESTORE AND REPLAY OF 18 TICKS, ten craft: 15.01 / 26.17; 12.62 / 22.01; 2.27 / 5.20 (bound 2: missed). ON THE STATE COPY (911b6221, the table under "THE RING ON THE ISLAND'S STATE COPY"): the frame 0.23 / 0.69, the replay 1.25 / 2.76 |
+
+THE RING ON THE ISLAND'S STATE COPY (911b6221; the lead's order when contact-docking's 241731b6 landed). WHAT WAS
+BUILT: `stateCopier(deps)` in src/client/net/replica.ts, the default copier of `PredictingReplica` (and so of
+a session): a copy is `Island.saveState` into typed arrays that a dropped copy hands back
+(`IslandCopier.release`: the ring tells the copier when it lets a state go, so a ring in its steady state
+allocates nothing); a restore is `Island.restoreState` INTO THE ISLAND THAT IS HELD when it has the state's
+shape (nothing decoded, nothing disposed: the island's terrain slots stay, and the view's models of its
+vessels stand), and across a structural operation a decode of the island's bytes of that shape (ONE `encode`
+A SHAPE, kept while a state names it) with the state put onto it: the rule of
+tests/unit/sim-island/stateRing.ts. `IslandCopier.bytes(copy)` is an encode made when asked (the suites'
+hash of a tick; no session asks), `IslandCopier.island(copy)` is what `checkSlow` reads twice a second.
+`codecCopier` STAYS AS THE PROOF. `NetSessionOptions.copier` is `(deps) => IslandCopier`; `NET_COPIER=codec`
+flies a run's bots on the codec's copier.
+THE TWO COST ROWS (`NET=1 npx vitest run tests/net/client/cost.test.ts` through at-head on 911b6221 and the CPU
+gate; median / p99, ms; "the copier" is every copy, restore and read of the ring, "the rest" the island's
+steps in predict mode, the replica's log and pose tables and the session's view):
+
+| | bound | the whole | the copier | the rest |
+|---|---|---|---|---|
+| THE FRAME, two integrated craft, corrected twice a second; THE STATE COPY, a state every tick (what a session runs on) | p99 1.5 | **0.23 / 0.69: MET** | 0.01 / 0.14 (6,795 copies, 80 restores in 2,401 frames) | 0.22 / 0.55 |
+| ... the state copy, one state in four ticks (the option) | | 0.22 / 0.51 | 0.01 / 0.09 | 0.21 / 0.47 |
+| ... the codec's copier, a state every tick (the same commit) | | 0.44 / 4.05 | 0.22 / 3.21 | 0.21 / 0.84 |
+| A RESTORE AND A REPLAY OF 18 TICKS, ten craft; THE STATE COPY, a state every tick | 2 | **1.25 / 2.76: MET AT THE MEDIAN, 0.76 ms OVER AT THE p99** | 0.34 / 0.70 | 0.91 / 2.11 |
+| ... the state copy, one state in four ticks | | 0.92 / 2.38 | 0.09 / 0.30 | 0.82 / 2.12 |
+| ... the codec's copier | | 14.23 / 30.96 | 12.19 / 26.10 | 1.98 / 4.87 |
+| an `advance` of one tick, ten craft, no restore: the state copy / the codec's | | 0.06 / 0.16; 0.57 / 2.61 | 0.02 / 0.04; 0.51 / 2.26 | 0.05 / 0.12; 0.05 / 0.21 |
+
+WHERE THE TIME OF THE REPLAY'S p99 IS: THE RE-SIMULATION. A replay of ten is nineteen steps of the island in
+predict mode (0.048 ms a step at the median now that the island restored in place is warm: it was 0.14 ms a
+step after a decode), and the replica's own code beside them (0.29 ms a replay by the profile below). The
+copier is a quarter of the median and of the p99; no pair pass runs in a predicting island. What would cut
+it is the island's (a step of ten craft with thrusters, or a replay of the members that changed only: the
+note at the end of the profile).
+THE PROOF THAT NOTHING MOVED, on 911b6221 through at-head: (1) `replica.test.ts` runs every case on both copiers
+and both strides: 52 cases, the replica the server's island to the bit in each; (2) the unit suite: 23 files,
+272 passed and the stated stream's one expected fail; on the compact stream 273 passed; (3) THE FIRST 100
+SEEDS, ON EACH STREAM, WITH EACH COPIER: the whole result record of every one of the 100 runs (every count,
+every correction's size, the crash picture, the order of the stream, the restated line; all but the wall
+time) IS THE SAME ON THE STATE COPY AND ON THE CODEC'S, 0 runs of 100 differ on either stream
+(`b7-rev-{stated,compactwithhold}-{state,codec}-911b6221.jsonl`). The counts: stated 0 reversals, 44 resyncs
+in 32 of 34 staging runs; compact 0 reversals, 1 resync, 4 runs that miss the restated line (seed 21 under
+"the server's rule", three at 300 ms), as on a3b7d995.
 
 THE SAME LINES ON THE COMPACT STREAM (`NET_CONTACT=compact,withhold` stated: the island's state form with both
 withheld-pose rules; the servers' settings for it are off until the user's word, so the harness's default is
