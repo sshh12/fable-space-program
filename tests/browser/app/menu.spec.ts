@@ -114,7 +114,17 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
   expect(atPad.context).toBe('menu');
   // From here every frame's main-thread breakdown is kept: the transit may not stall (ARCHITECTURE 23), and a
   // frame that does is named below by what it was made of.
-  await page.evaluate(() => window.__app!.resetCpu());
+  await page.evaluate(() => {
+    window.__app!.resetCpu();
+    // Tasks of 50 ms or more on the main thread from here on, whoever runs them (a frame of the loop is one kind;
+    // a promise's continuation outside a frame, a worker's message, a timer are others the frame's own timing cannot see).
+    const w = window as unknown as { __longTasks: { at: number; ms: number }[]; __launchAt: number };
+    w.__longTasks = [];
+    w.__launchAt = performance.now();
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) w.__longTasks.push({ at: e.startTime - w.__launchAt, ms: e.duration });
+    }).observe({ entryTypes: ['longtask'] });
+  });
   await page.keyboard.press('Enter');
   await waitMain(page, 'transit', 30_000);
   expect((await hooks(page)).context, 'the transit has its own key table').toBe('transit');
@@ -129,6 +139,13 @@ test('by keyboard from the title to the pad: craft, pad, briefing, the transit, 
     console.log(`  slow frame ${f.frame}: ${f.total.toFixed(1)} ms on the main thread; stages ${parts(f.stages, 0.5)}; hooks ${parts(f.hooks, 0.5)}; ${f.note}`);
   }
   const worst = Math.max(...t.frameMs);
+  const long = t.frameMs.map((ms, i) => ({ i, ms })).filter((f) => f.ms >= 33);
+  let at = 0;
+  const longAt = long.map((f) => `frame ${f.i} of ${t.frameMs.length} (${(t.frameMs.slice(0, f.i).reduce((a, b) => a + b, 0) / 1000).toFixed(2)} s into the transit): ${f.ms.toFixed(1)} ms`);
+  for (const ms of t.frameMs) at += ms;
+  const tasks = await page.evaluate(() => (window as unknown as { __longTasks: { at: number; ms: number }[] }).__longTasks);
+  console.log(`  the transit took ${(at / 1000).toFixed(2)} s; display intervals of 33 ms or more: ${longAt.join('; ') || 'none'}`);
+  console.log(`  main-thread tasks of 50 ms or more since the launch key: ${tasks.map((x) => `${x.ms.toFixed(0)} ms at ${(x.at / 1000).toFixed(2)} s`).join('; ') || 'none'}`);
   const over = t.steps.filter((s, i) => s > t.bounds[i]! * 1.05 + 0.5).length;
   console.log(`transit to ${t.site}/${t.pad}: ${t.steps.length} frames, the worst ${worst.toFixed(1)} ms, ${t.frameMs.filter((x) => x >= 33).length} of 33 ms or more; ${over} steps over the path's bound; exposure at the hand-over EV ${t.handOverEv.toFixed(2)} for a meter of ${t.handOverTarget.toFixed(2)}`);
   expect(over, "the camera's steps stay on the path").toBe(0);
