@@ -40,7 +40,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { linkDir, linksUnder, removeLayout } from './lib/layout.mjs';
+import { exportCommit, linksUnder, removeLayout } from './lib/layout.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GATE_DIR = path.join(repo, 'out', 'scratch', 'bodies-activation', 'gate');
@@ -128,16 +128,7 @@ fs.mkdirSync(runDir, { recursive: true });
 let code = 1;
 try {
   // 1. the export, through an index of this run's own
-  const index = path.join(runDir, 'index');
-  git(['read-tree', sha], { GIT_INDEX_FILE: index });
-  git(['checkout-index', '--all', '--force', `--prefix=${slashes(tree)}/`], { GIT_INDEX_FILE: index });
-  fs.rmSync(index, { force: true });
-  const links = [];
-  for (const rel of LINKED) {
-    const target = path.join(repo, rel);
-    if (!fs.statSync(target, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${rel} is not in the working tree: the gate needs it`);
-    linkDir(target, path.join(tree, rel), links);
-  }
+  exportCommit(repo, sha, runDir, LINKED);
   const run = (label, argv, env = {}) => {
     const t0 = Date.now();
     const r = spawnSync(process.execPath, argv, { cwd: tree, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, env: { ...process.env, ...env } });

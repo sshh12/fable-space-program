@@ -7,6 +7,7 @@
  * on Windows, a symbolic link elsewhere; never what it points to), the tree is then searched for any link
  * that is left, and only a tree without one is deleted. The safety is this code's, not the runtime's.
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -39,6 +40,33 @@ export function linksUnder(dir) {
   };
   if (fs.existsSync(dir)) visit(dir);
   return out.sort();
+}
+
+/**
+ * Export the files of a commit to `<runDir>/tree` and link `linked` (paths relative to the repository: what the
+ * copy needs and git does not track) into it. The export goes through an index file of its own under `runDir`
+ * (`git read-tree`, `git checkout-index --prefix`): the repository's index, its refs and its working tree are
+ * not touched. Returns the tree and its links; remove it with `removeLayout(runDir, linksUnder(runDir))`.
+ */
+export function exportCommit(repo, sha, runDir, linked) {
+  const tree = path.join(runDir, 'tree');
+  const slashes = (p) => p.split(path.sep).join('/');
+  const git = (argv, env) => {
+    const r = spawnSync('git', argv, { cwd: repo, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env } });
+    if (r.status !== 0) throw new Error(`git ${argv.join(' ')}: ${(r.stderr || r.stdout || '').trim()}`);
+  };
+  fs.mkdirSync(runDir, { recursive: true });
+  const index = path.join(runDir, 'index');
+  git(['read-tree', sha], { GIT_INDEX_FILE: index });
+  git(['checkout-index', '--all', '--force', `--prefix=${slashes(tree)}/`], { GIT_INDEX_FILE: index });
+  fs.rmSync(index, { force: true });
+  const links = [];
+  for (const rel of linked) {
+    const target = path.join(repo, rel);
+    if (!fs.statSync(target, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${rel} is not in the working tree: the copy needs it`);
+    linkDir(target, path.join(tree, rel), links);
+  }
+  return { tree, links };
 }
 
 /**

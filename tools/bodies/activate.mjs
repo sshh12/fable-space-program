@@ -53,7 +53,11 @@ if (argv.has('--gate')) {
   const r = spawnSync(process.execPath, [path.join(repo, 'tools', 'bodies', 'gate.mjs'), ...process.argv.slice(2).filter((a) => a !== '--gate')], { cwd: repo, stdio: 'inherit' });
   process.exit(r.status ?? 1);
 }
-for (const a of argv) if (!['--dry-run', '--keep', '--skip-start-time', '--reference-only'].includes(a)) throw new Error(`unknown option ${a}`);
+for (const a of argv) if (!['--dry-run', '--keep', '--skip-start-time', '--reference-only', '--apply-only'].includes(a)) throw new Error(`unknown option ${a}`);
+// --apply-only: the files and the checks of the library, no start time and no flight. Only in a copy without
+// `.git` (tools/bodies/activated-commit.mjs makes the pages of the activated layout from one): the activation
+// of the repository always proves itself by the flight.
+if (argv.has('--apply-only') && (argv.has('--dry-run') || fs.existsSync(path.join(repo, '.git')))) throw new Error('--apply-only is for a scratch copy of the repository (no .git), never for the repository itself or a dry run');
 const dryRun = argv.has('--dry-run');
 const staged = path.join(repo, 'data', 'staged');
 const defs = path.join(repo, 'data', 'defs');
@@ -218,6 +222,10 @@ console.log(check.out.trim());
 if (check.code !== 0) failures.push('activate-check failed');
 
 // 2. findStartTime reproduces start-time.json
+if (argv.has('--apply-only')) {
+  console.log(failures.length ? `\nFAILED: ${failures.join('; ')}` : '\napplied to this copy: the files and the checks of the library; no start time, no flight (--apply-only)');
+  process.exit(failures.length ? 1 : 0);
+}
 if (!argv.has('--skip-start-time')) {
   const recorded = JSON.parse(fs.readFileSync(path.join(repo, 'tools', 'sim', 'start-time.json'), 'utf8'));
   // findStartTime reads the defs beside itself: in a dry run its copy in the layout, beside the activated defs
