@@ -512,6 +512,10 @@ export class ShardCore {
    * writer commits it without waiting for its interval (`FromShard` `batch.now`).
    */
   private watch(host: UniverseHost): void {
+    // (A HOST KEEPS EVERY ISLAND'S JOURNAL IN MEMORY UNLESS IT IS TOLD NOT TO, `UniverseHost.retainJournal`: for a
+    // caller that replays it, `journalOf`. Nothing of a shard does: the rows go to the store, and until builder 9
+    // every row of every island stayed in the isolate for the island's life as well.)
+    host.retainJournal = false;
     host.taps.push({
       advanced: (_islandId, report) => {
         if (report.flushNow) this.flushNowAsked = true;

@@ -253,16 +253,19 @@ describe('the vertical slice: combined shape, host stack', () => {
     const midFlight = await ops();
     expect(mine(midFlight).tick).toBeGreaterThan(startTick + 40 * TICKS_PER_SECOND);
     report.restartInAscent = await restart('during the ascent');
-    // The resume window holds the live clock; then the island steps from the recovered tick. THE PLAYER PLAYS ON
-    // WHILE IT WAITS: until builder 9 this wait looked at /ops.json four times a second and sent nothing, so the
-    // levers stood still for the first half second of the restored flight (0.458 s in the run of 2026-12-03
+    // The resume window holds the live clock; then the island steps from the recovered tick. THE PLAYER IS BACK AT
+    // ITS LEVERS THE MOMENT THE ISLAND MOVES: until builder 9 this wait looked at /ops.json four times a second, so
+    // the levers stood still for the first half second of the restored flight (0.458 s in the run of 2026-12-03
     // 16:23Z) and the entries of that while arrived late, at once. THAT, AND NOT THE RESTORE, BROKE THE STACK TEN
     // SECONDS LATER (three joints at T+54.4 s near the largest dynamic pressure, then the pieces met:
     // tests/unit/server/restartFlight.test.ts flies the same gap WITHOUT a restart and breaks the same way, and a
-    // restart without the gap flies whole). The island's stepping is read from the frames the client is sent.
+    // restart without the gap flies whole). The island's stepping is read from the frames the client is sent, and
+    // NOTHING IS PLAYED WHILE THE ISLAND STANDS (the run of 16:36Z played on through the hold: the client's own
+    // estimate of a clock that stands runs ahead of it, and the gateway dropped four samples as `future`).
     {
       const restoredTick = (report.restartInAscent as { islandTick: number }).islandTick;
-      await until('the island stepping again', () => (play(75 * TICKS_PER_SECOND), client.frameTick > restoredTick), 120_000, 5);
+      await until('the island stepping again', () => client.frameTick > restoredTick, 120_000, 2);
+      play(75 * TICKS_PER_SECOND);
     }
     const stepping = await ops();
     await flyTo(75 * TICKS_PER_SECOND, 180);
