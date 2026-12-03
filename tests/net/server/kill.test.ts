@@ -58,7 +58,9 @@ const FROM = Number(process.env.KILL_FROM ?? 0);
 const TO = Number(process.env.KILL_TO ?? FROM + 3);
 /** `KILL_SEEDS=0,17`: these seeds instead of a range (a point flown again; the summary is kill-seeds-<list>.json). */
 const SEEDS = process.env.KILL_SEEDS ? process.env.KILL_SEEDS.split(',').map(Number) : Array.from({ length: TO - FROM }, (_, i) => FROM + i);
-const LABEL = process.env.KILL_SEEDS ? `seeds-${SEEDS.join('-')}` : `${FROM}-${TO}`;
+/** The game role's batch interval when the run states one (`STACK_GAME_BATCH_MS`): it is in the summary and in its file's name. */
+const BATCH_MS = process.env.STACK_GAME_BATCH_MS ?? null;
+const LABEL = `${process.env.KILL_SEEDS ? `seeds-${SEEDS.join('-')}` : `${FROM}-${TO}`}${BATCH_MS ? `-b${BATCH_MS}` : ''}`;
 const AWAY_S = Number(process.env.KILL_AWAY_S ?? 45);
 /** The script is recorded for this long; a flight hosts kill points until `LIMIT_S`. */
 const SCRIPT_S = 70;
@@ -129,7 +131,7 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
     const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', `kill-${LABEL}.json`);
     const points: Record<string, unknown>[] = [];
     const failures: string[] = [];
-    const summary: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, ONE isolate; never a pinned-image number', commit, from: FROM, to: TO, awayS: AWAY_S, points, failures };
+    const summary: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, ONE isolate; never a pinned-image number', commit, batchMs: BATCH_MS ?? '250 (the role\'s default)', from: FROM, to: TO, awayS: AWAY_S, points, failures };
     const write = (): void => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${JSON.stringify(summary, null, 1)}\n`);
@@ -238,6 +240,11 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           point.delayMs = delayMs;
           const seatedAtKill = kind !== 'claim';
 
+          // What the writer did since this process started (the cost of a batch interval: `STACK_GAME_BATCH_MS`).
+          {
+            const o = (await ops()) as Ops & { uptimeS?: number };
+            point.writer = { uptimeS: o.uptimeS, transactions: o.store.transactions, batches: o.store.batches, rows: o.store.rows, commitP50: o.store.commitP50, commitP99: o.store.commitP99 };
+          }
           // ---- THE KILL. Every client's network is down from here: none resumes before it is let.
           const clients = [f.client, ...(actor && actor !== f.client ? [actor] : [])];
           for (const c of clients) c.blocked = true;
@@ -419,6 +426,13 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
     summary.flown = points.length;
     summary.failed = new Set(failures.map((x) => x.slice(0, x.indexOf(' (')))).size;
     summary.lostMs = lost.length ? { min: lost[0], median: lost[Math.floor(lost.length / 2)], max: lost[lost.length - 1] } : null;
+    // The whole distribution, and the writer's cost at this batch interval (transactions a second of process life, the commit's median and 99th percentile over the points).
+    summary.lostMsAll = lost.map((x) => Math.round(x));
+    {
+      const w = points.map((p) => p.writer as { uptimeS?: number; transactions: number; commitP50: number | null; commitP99: number | null } | undefined).filter((x): x is NonNullable<typeof x> => x !== undefined && (x.uptimeS ?? 0) > 5);
+      const med = (v: number[]): number | null => (v.length ? [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)]! : null);
+      summary.writer = { transactionsPerS: med(w.map((x) => x.transactions / x.uptimeS!)), commitP50Ms: med(w.map((x) => x.commitP50 ?? 0)), commitP99Ms: med(w.map((x) => x.commitP99 ?? 0)), points: w.length };
+    }
     summary.outcomes = points.reduce<Record<string, number>>((acc, p) => {
       const k = `${String(p.kind)}:${String(p.outcome ?? '-')}`;
       acc[k] = (acc[k] ?? 0) + 1;
