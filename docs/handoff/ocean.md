@@ -1986,14 +1986,45 @@ sheen; still a flat under-side (`ocean-14`) and no whitecap detail. Dawn 6.5 / 7
 
 ## 19. The open regression of section 18.5 (a builder with that one task, 2026-12-03 evening)
 
-**State (these lines are kept true at every commit of this section).** THE CAUSE IS SHOWN AND IS NOT THE OCEAN'S;
-NOTHING IS CURED IN THE PAGE. Nothing of `src/render/ocean` has been changed by this section. What moves the first
-capture is the sky's environment probe (19.1); why it shows since item 1 is 19.2 (the terrain no longer keeps the
-page busy past the atmosphere's arrival); the request for the sky's owner is `docs/requests/ocean-19.md`.
-`exact.spec.ts` NOW WAITS FOR THE PROBE before the first capture of a load (19.3: a change of the spec's
-precondition, not of the page; commit 8412955f). RUN ON IT (19.4): exact.spec whole three times in a row, 12 of 12
-green, every asserted pair 0 px; `ahead.perf.spec.ts` 2 of 2; the perf ceilings held. NOT RUN YET BY THIS SECTION:
-`splashdown-stepped` on twenty loads, the image gate, the control without the sky (batch 4, under way).
+**State (these lines are kept true at every commit of this section; the last of them: THE TASK IS CLOSED, by the
+lead's word of 2026-12-03 about 20:53Z).**
+
+1. THE CAUSE IS SHOWN, IS NOT THE SEA'S, AND IS ACCEPTED BY THE LEAD. The first frame-exact capture of the
+   integration lab's page is metered while THE SKY'S ENVIRONMENT PROBE still ramps from the probe it built before
+   the atmosphere existed to the first built with it; the sky reports idle meanwhile and a capture does not
+   restart the probe (19.1; request `core-7`'s carrier). It shows since 3ae41f96 because the terrain no longer
+   keeps the page busy past the atmosphere's arrival (19.2): item 1 took the two long frames out of the page's
+   start, in which nothing rendered, and with them a wait nobody had asked for.
+2. NOTHING IS CURED IN THE PAGE, AND NO FILE OF `src/render/ocean` IS CHANGED. The cure is the sky's: request
+   `docs/requests/ocean-19.md` (its `isIdle`, or a `resetTemporal` of its own). The lead has it on his list IN SO
+   MANY WORDS: it is taken up when the user has answered about the change that waits in `src/render/sky/feature.ts`.
+3. `exact.spec.ts` WAITS FOR THE PROBE before the first capture of a load (19.3; commit 8412955f): A STOPGAP,
+   ACCEPTED BY THE LEAD AS ONE. It goes when the sky reports busy while its probe ramps; the comment at the wait
+   says so and names the request. `OCEAN_EXACT_NO_PROBE_WAIT=1` is the spec as it was and is request `ocean-19`'s
+   acceptance (green without the wait).
+4. THE RECORD (19.4; accepted as such): exact.spec whole three times in a row 12 of 12, every asserted pair 0 px
+   (pages of 6c5c1554); `splashdown-stepped` one picture on twenty loads, its 103 px of a first capture (the "115"
+   of 18.5) attributed to the same probe; `ahead.perf.spec.ts` 2 of 2 (nothing created in a frame, 16.9 / 16.7
+   ms); the ceilings held (0.705 / 0.905 / 0.998 ms); the image gate on 5cd01d33: the four sea checkpoints at
+   their counts to the pixel, `ascent-cloud-deck` 909, 26 the same.
+5. THE FOUR SEA REFERENCES (request `ocean-18`) ARE NOT RE-RECORDED YET, AND NOT BY THE OCEAN: the lead records
+   them himself once the site textures' cure has shown `pad-noon` (200 px today) and `pad-sunset` (127 px) at 0
+   pixels on HEAD - two of the four hold a vehicle, and nothing is recorded on an unproven texture path. Those two
+   pads are not the ocean's (19.4).
+6. NOT RUN: the control without the sky package (19.4 says what it would add; it was queued and taken out of the
+   queue when the lead closed the task); the unit suites (no source changed); the comments added to exact.spec.ts
+   after its runs (item 3's wording) were not re-flown (`typecheck:paths tests/browser/ocean` OK).
+7. THE GPU SLOT'S RULES SINCE 20:47Z (the lead): one queued job a builder at a time, queued only when the last has
+   ended and been read; a batch under 20 minutes while others wait; `--class=gpu-shared` for runs that assert no
+   time and write into a directory of their own (the exact spec, the twenty loads, the image gate with
+   `BASELINE_ACTUAL_DIR=out/screens/ocean/baselines`), `--class=gpu` for anything that measures a time or a cost
+   (`ahead.perf`, the ceilings). A view that differs in a shared run and cannot be explained is re-flown in `gpu`
+   before it is believed. (This section's batches 3 and 4 ran back to back, 49 minutes of the slot: do not repeat.)
+8. WHAT IS LEFT FOR THE OCEAN, in order: when `ocean-19` is done, take `probeAtRest` out of exact.spec.ts (run it
+   with `OCEAN_EXACT_NO_PROBE_WAIT=1` first: green three times) and delete `firstcapture.diag.spec.ts`, which is a
+   diagnosis (it runs only with `OCEAN_FIRST_DIAG=1`); then 18.5's list from its item 2 on. Seen on the way and not
+   followed: the display still stands once for 3 to 5 s at the page's start while the pipelines are created
+   ahead (19.2, last paragraph).
 
 ### 19.1 The cause, measured (2026-12-03 19:08Z, pages of 092726bd: the ocean as at 946bd6c7)
 
@@ -2152,3 +2183,22 @@ from 946bd6c7):
 | `exact.spec.ts` whole, `--repeat-each=3` | 6c5c1554 (this section's own commit: HEAD at the batch's start) | 12 of 12 green in 19.9 min; in each of the three runs every asserted pair of every view 0 px (three captures on each of three loads, load against load, after the other history). The wait before a first capture: `splashdown` 5 cycles (52 to 59 frames) on eight loads and 6 (62) on one; `splashdown-stepped` 3 to 5 (26 to 52); `near-sea-stepped` 3 (25 to 36); `shoreline` held; after the other history 3 (27, 28) |
 | `ahead.perf.spec.ts` (the proof of 3ae41f96) | 0304d578 | 2 of 2: nothing created after the page settled; the longest display interval from the cut on 16.9 ms in the ocean lab (180 intervals, median 16.67) and 16.7 ms in the integration lab (181); the near field active afterwards (549 and 542 patches) |
 | `ocean.perf.spec.ts` "ocean GPU budget" (the ceilings 0.73 / 0.94 / 1.03) | c5f8c298 | green: near pass p50 0.705 ms at the splashdown and 0.905 ms above the coast, the coast's whole ocean 0.998 ms (the splashdown's 0.798 against 0.9); the cloud grid 0.002 / 0.003 ms. The final form of 18.2 had 0.711 / 0.895 / 0.988 / 0.804 |
+
+Batch 4 (20:24Z to 20:49Z, `out/scratch/ocean/r6/batch4.log`; stopped by hand when its gate step ended, on the
+lead's word about the slot: its last step, the control below, was not flown):
+
+| Run | Pages of | Result |
+|---|---|---|
+| `states.spec.ts`, `splashdown-stepped`, twenty loads (each captured as the gate captures: a lead-in thrown away, two captures that must be identical) | 1e4541f6 | ONE PICTURE ON TWENTY LOADS (7.1 min). Of the sea's inputs only `frame.time` differs from load 1, on nine loads (3, 4, 7, 8, 12, 15, 18, 19, 20), without a pixel (18.3 had the same on four of forty) |
+| The image gate, compare only (the lead's command, three loads for an exact checkpoint that differs) | 5cd01d33 | 26 of 33 are their references. THE FOUR SEA CHECKPOINTS AT THE COUNTS OF 18.2 TO THE PIXEL, on each of three loads: `ocean-climb-2m` 872,361 (up to 36, mean 2.3011), `ocean-climb-200m` 824,535 (58, 2.2202), `splashdown` 510,995 (12, 1.0161), `parachute-descent` 459,323 (7, 0.4982): nothing of this section moved them (it changed no file a page loads). `ascent-cloud-deck` 909 px by one level on each of three loads. TWO THAT DIFFERED IN NO GATE OF THE ROUND AND ARE NOT THE OCEAN'S: `pad-noon` 200 px by up to 32 and `pad-sunset` 127 px by up to 30, on each of three loads - the terrain builder's gate on 4b830da3 has the same two counts and puts every pixel on the pad's catenary wires (his hand-off 15.0: the site structures' textures, 79ac4d7f, the cold-start builder's); `out/scratch/ocean/r6/pad-noon-marks.png` (looked at) shows them along the wire between the left mast and the tower, none on the sea |
+
+The gate's own lead-in on that run, which is 19.1's effect where no spec waits: `the discarded lead-in capture
+differed in` 921,600 pixels on `splashdown` and on `parachute-descent`, 921,368 on `leo-night`, 554,726 on
+`leo-terminator`, 2,285 on `ascent-10km`, 1,135 on `sweep-hud-leo`, 729 on `leo-day`, and 47 to 379 on five more.
+
+NOT FLOWN, AND WHAT IT WOULD ADD: the splashdown page WITHOUT THE SKY PACKAGE (no probe), traced, six loads
+(`OCEAN_FIRST_QUERY="&without=sky"`): if the probe is the carrier, capture 1 is capture 2 there also on the loads
+that begin 9 frames after the atmosphere. It is the attribution by removal; the attribution by what differs is
+19.1's (the probe's cube and SH the only hashed inputs that differ at a lead-in's end). (The page without the
+OCEAN is no control: without the frames of the pipelines' creation its first capture waits for the terrain as on
+7cc83ccc.)

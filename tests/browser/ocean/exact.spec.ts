@@ -16,21 +16,26 @@
  * the atmosphere's own state differs from load to load (request ocean-12). On the last load every view is captured
  * once more after another history (frames with the camera 60 km away, then back).
  *
- * THE SKY'S PROBE AT REST FIRST (`probeAtRest`; requests core-7 and ocean-19). The sky's environment probe lights
- * the whole scene, is built in cycles of twelve frames, is published as a ramp between its two latest completed
- * probes, is not restarted by a capture, and the sky reports idle from its first completed cycle - also while the
- * probe on show was built before the atmosphere's tables and clouds existed. A capture that begins inside that ramp
- * is metered on another light than its frames end in (under a deck the whole frame, by the exposure: `splashdown`,
- * measured in hand-off ocean 19), and the page's first capture begins there whenever nothing else keeps the page
- * busy for the three dozen frames after the atmosphere's arrival. That is not the sea's, and the reference images'
- * rule answers it by throwing a lead-in capture away; this spec keeps its first capture and instead lets the page
- * render, before the first capture of a load and after the other history, until three consecutive completed probes
- * are the same to the bit. Every history of the sea's own is as it was when the first capture begins.
+ * THE SKY'S PROBE AT REST FIRST (`probeAtRest`; requests core-7 and ocean-19): A STOPGAP, accepted as one by the
+ * lead on 2026-12-03, THAT GOES WHEN THE SKY REPORTS BUSY WHILE ITS PROBE RAMPS (request `ocean-19`, the sky's; its
+ * acceptance is this spec green with `OCEAN_EXACT_NO_PROBE_WAIT=1`, which is the spec as it was). The sky's
+ * environment probe lights the whole scene, is built in cycles of twelve frames, is published as a ramp between its
+ * two latest completed probes, is not restarted by a capture, and the sky reports idle from its first completed
+ * cycle - also while the probe on show was built before the atmosphere's tables and clouds existed. A capture that
+ * begins inside that ramp is metered on another light than its frames end in (under a deck the whole frame, by the
+ * exposure: `splashdown`, measured in hand-off ocean 19), and the page's first capture begins there whenever nothing
+ * else keeps the page busy for the three dozen frames after the atmosphere's arrival. That is not the sea's, and the
+ * reference images' rule answers it by throwing a lead-in capture away; this spec keeps its first capture and
+ * instead lets the page render, before the first capture of a load and after the other history, until three
+ * consecutive completed probes are the same to the bit. Every history of the sea's own is as it was when the first
+ * capture begins.
  *
- *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/ocean/exact.spec.ts --project=functional
+ *   node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/ocean/exact.spec.ts --project=functional
+ *   (the shared class: the spec asserts no time and writes only out/screens/ocean/exact-*)
  *   OCEAN_EXACT_QUERY="&without=ocean"   appended to every page (whose pixels are they, when some differ?)
  *   OCEAN_EXACT_NO_RESET=1               the ocean keeps its histories through the captures (what the reset is for)
- *   OCEAN_EXACT_NO_PROBE_WAIT=1          the first capture begins as soon as the page is idle (what the wait is for)
+ *   OCEAN_EXACT_NO_PROBE_WAIT=1          the first capture begins as soon as the page is idle: the spec as it was,
+ *                                        and the acceptance of request ocean-19 (green without the wait)
  *
  * A pair that differs is written to out/screens/ocean/exact-<view>-<pair>.marks.png (the differing pixels marked).
  */
@@ -54,6 +59,9 @@ const PROBE_SAME = 3;
 const PROBE_CYCLES = 40;
 
 /**
+ * A STOPGAP: THIS WAIT GOES WHEN THE SKY REPORTS BUSY WHILE ITS PROBE RAMPS (request `ocean-19`, docs/requests; the
+ * cure is the sky's `isIdle` or a `resetTemporal` of its own). Until then:
+ *
  * Let the page render until the sky's environment probe is at rest (the header; requests core-7, ocean-19): frames
  * of the page's own, with its loop stopped, up to each completion of a probe cycle; right after a completion the
  * published irradiance is the probe completed a cycle earlier, with no ramp in it, so consecutive readings compare

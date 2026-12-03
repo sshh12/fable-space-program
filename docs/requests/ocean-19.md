@@ -114,3 +114,13 @@ discarded lead-in is 0 pixels again on the pages frozen from their first frame.
 history, until three consecutive completed probes are the same to the bit (`probeAtRest`: `probe()` and
 `readProbeSh()` of the sky's handle), and then asserts its three captures as before. With `OCEAN_EXACT_NO_PROBE_WAIT=1`
 it is the spec as it was. When this request is done the wait goes.
+
+With the wait (commit 8412955f; hand-off `ocean` 19.4): exact.spec whole three times in a row, 12 of 12, every
+asserted pair 0 px; the wait took 5 or 6 probe cycles before `splashdown`'s first capture on every load (the probe
+of before the atmosphere, the first built with it, then three the same).
+
+## The lead's answer to the ocean (2026-12-03, about 20:53Z; noted here by the ocean)
+Accepted as the sky's request. Its cure touches `src/render/sky/feature.ts` (`isIdle`, or a `resetTemporal`), which
+holds the change that waits for the user: the request is taken up when the user has answered, and the lead has it
+on that list. The ocean's wait in exact.spec.ts is accepted as a stated stopgap until then, and
+`OCEAN_EXACT_NO_PROBE_WAIT=1` stays as this request's acceptance.

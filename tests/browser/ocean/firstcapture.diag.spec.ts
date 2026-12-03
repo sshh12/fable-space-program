@@ -5,8 +5,10 @@
  * index, the exposure and what the meter read, the near field, whether the renderer is idle. Around the captures:
  * the picture, the sea's inputs as hashes (OceanDebug.fingerprint) and the scene's absolute luminance.
  *
- *   OCEAN_FIRST_DIAG=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/ocean/firstcapture.diag.spec.ts --project=functional
- *   (without OCEAN_FIRST_DIAG=1 its tests are skipped: a run of the whole functional project does not pay for it)
+ *   OCEAN_FIRST_DIAG=1 node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/ocean/firstcapture.diag.spec.ts --project=functional
+ *   (without OCEAN_FIRST_DIAG=1 its tests are skipped: a run of the whole functional project does not pay for it;
+ *   the shared class: it asserts nothing and what it finds is counted in frames, not in time. It is a diagnosis:
+ *   it goes with exact.spec's wait when request ocean-19 is done)
  *   OCEAN_FIRST_VIEWS=splashdown,splashdown-stepped   the views (default both)
  *   OCEAN_FIRST_PLAN=A,A,A,B,B,C,D,E                  one load per letter:
  *        A  three captures as exact.spec takes them, the fingerprint after each
