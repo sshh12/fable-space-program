@@ -38,6 +38,7 @@ import { placeStart, warmStartSurface } from '@/sim/island/start';
 import { cloneVessel, type Vessel } from '@/sim/vessel';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { CODEC_VERSION } from '@/sim/vessel/codec';
+import type { MigrationRegistry } from '@/sim/vessel/migrations';
 import { restoreHost, UniverseHost, type SeatInput } from '@/universe/host';
 import { anchorCraft, expiryOf, sweep, sweepDue } from '@/universe/expiry';
 import { CensusBook, clockMessageOf, commandResultOf, controlsOfWire, HostMessages, islandNumber, nameInfoOf, padsMessageOf, presenceOf, rulesOf, shipsOf, timeResultOf, type SessionKey } from '@/universe/messages';
@@ -47,6 +48,7 @@ import { ToldGate } from '@/universe/told';
 import { restoreUniverse, Universe } from '@/universe/universe';
 import type { SessionInput, StoreBatch } from '../db/store';
 import type { CensusAnswer, FromShard, IslandLine, LiveAnswer, LobbyFacts, ShardMetrics, StatusAnswer, ToShard } from '../link/messages';
+import { decodeSweep, type DecodeSweepReport } from './decodeSweep';
 import { homeGround, ShardGround, type PadGround } from './ground';
 import { LaneExecutor } from './lanes';
 import { seedVessels } from './seed';
@@ -79,6 +81,8 @@ export interface ShardDeps {
   /** A monotonic clock, ms, and the wall clock, ms since the Unix epoch. */
   now: () => number;
   wall: () => number;
+  /** The migration registry the decode sweep reads stored vessels through (absent: the released one, as every decode of the build). */
+  migrations?: MigrationRegistry;
   /** One batch of what the shard says (called at most once per pass, and once per answer outside a pass). */
   send: (messages: FromShard[]) => void;
   log: (event: string, fields?: Record<string, unknown>) => void;
@@ -222,6 +226,8 @@ export class ShardCore {
   private inputsSent: { at: number; input: SessionInput }[] = [];
   private readonly table = new HandleTableOut();
   private started = false;
+  /** The decode sweep that keeps the lobby closed (null: it is open, or not started). */
+  private closed: (DecodeSweepReport & { refusedCount: number }) | null = null;
   private frozen: 'drain' | 'recovering' | null = null;
   private freezeAsked: 'drain' | 'recovering' | null = null;
   private lastHeartbeatUp = 0;
@@ -416,6 +422,18 @@ export class ShardCore {
     await this.ground.wake();
     let outageMs = 0;
     let restoredLines: IslandLine[] = [];
+    // THE DECODE SWEEP (7.2, 15.4; `./decodeSweep.ts`): every stored vessel and island checkpoint decodes under this
+    // build's library, or no universe is made of the store and the lobby stays closed with the rows named.
+    let sweep: (DecodeSweepReport & { refusedCount: number }) | null = null;
+    if (stored) {
+      sweep = decodeSweep(defs, hashLibrary(defs), stored, { defs, system: this.system, terrain: this.deps.terrain, rules: this.rules }, this.deps.now, this.deps.migrations);
+      if (!sweep.ok) {
+        this.closed = sweep;
+        this.deps.log('decode-sweep-refused', { refused: sweep.refusedCount, rows: sweep.refused.slice(0, 20), vessels: sweep.vessels, checkpoints: sweep.checkpoints });
+        this.say({ t: 'closed', sweep, rules: this.rules, defsHash: hashLibrary(defs), codec: { vessel: CODEC_VERSION, island: ISLAND_CODEC_VERSION } });
+        return;
+      }
+    }
     if (stored) {
       this.u = restoreUniverse(deps, stored);
       await this.holdSeatedPads();
@@ -439,7 +457,7 @@ export class ShardCore {
     this.lastHeartbeatUp = this.time.upMs();
     this.started = true;
     const live = clockMessageOf(this.u, '', 'live')!.clock;
-    this.say({ t: 'ready', restored: stored !== null, restoreMs: this.deps.now() - t0, outageMs, rules: this.rules, defsHash: hashLibrary(defs), codec: { vessel: CODEC_VERSION, island: ISLAND_CODEC_VERSION }, liveClock: live, upMs: this.time.upMs(), islands: restoredLines, restoredInexact: [...this.host.restoredInexact] });
+    this.say({ t: 'ready', restored: stored !== null, restoreMs: this.deps.now() - t0, outageMs, rules: this.rules, defsHash: hashLibrary(defs), codec: { vessel: CODEC_VERSION, island: ISLAND_CODEC_VERSION }, liveClock: live, upMs: this.time.upMs(), islands: restoredLines, restoredInexact: [...this.host.restoredInexact], sweep });
   }
 
   private islandLines(): IslandLine[] {
@@ -1009,6 +1027,12 @@ export class ShardCore {
    */
   async pass(): Promise<number> {
     const t0 = this.deps.now();
+    if (this.closed) {
+      // THE LOBBY IS CLOSED (the decode sweep): there is no universe to ask; a question is answered with the sweep.
+      for (const m of this.inbox.splice(0)) if (m.t === 'ask' || m.t === 'seed' || m.t === 'migrate') this.say({ t: 'answer', id: m.id, data: { closed: true, sweep: this.closed } });
+      this.flushOut();
+      return Infinity;
+    }
     if (!this.started) {
       const first = this.inbox.findIndex((m) => m.t === 'start');
       if (first < 0) return Infinity;

@@ -170,7 +170,8 @@ describe('the idle state at the warm level: combined shape, host stack', () => {
       // Each with its reason, said by the shard and written: the batch left with the answer (the store's sequence moved).
       const said = lastLogged('sweep-before-document') as { removed: { vesselId: string; reason: string }[] };
       expect(said.removed.map((r) => `${r.vesselId}:${r.reason}`).sort()).toEqual(ids.map((id) => `${id}:expired`).sort());
-      expect(swept.store.durableSeq).toBeGreaterThan(end.store.durableSeq);
+      // (The batch left with the answer; the writer makes it durable within its interval.)
+      await until('the batch that holds the removals durable', async () => (await ops()).store.durableSeq > end.store.durableSeq, 5_000, 100);
       // The document did not wake the ground.
       expect(swept.universe!.resting).toBe(true);
       report.expiry = { rules: first.rules, removed: said.removed, firstDocumentMs: Math.round(docMs), rowsBeforeTheDocument: rowsBefore.map((r) => ({ id: r.id, kind: r.kind, rule: r.expiry.rule, pastItsDateByS: Math.round((Date.now() - r.expiry.atWallMs!) / 1000) })), stillResting: swept.universe!.resting };

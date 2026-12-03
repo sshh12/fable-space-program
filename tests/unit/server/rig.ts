@@ -4,7 +4,9 @@
  * goes through the link's container as between roles, and the store is the reference rules of the storage
  * contract (`applyBatch`). The ground is the flat stand-in unless a provider is given.
  */
+import type { DefLibrary } from '@/core/contracts/defs';
 import type { ClientMessage, ServerMessage, UniverseRules } from '@/core/contracts/net';
+import type { MigrationRegistry } from '@/sim/vessel/migrations';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { DEFAULT_CHECKPOINT_CADENCE, type CheckpointCadence, type StoredUniverse } from '@/core/contracts/universe';
 import { decodeFrame, encodeFrame, HandleTableIn } from '@/net';
@@ -28,6 +30,9 @@ export interface RigOptions {
   /** The monotonic clock at the start, ms, and how far the wall clock is ahead of `RIG_WALL0 + now`, ms. */
   startAtMs?: number;
   wallSkewMs?: number;
+  /** Another library than the shipped one (a deploy that changed a definition), and the migration registry the decode sweep reads through. */
+  defs?: DefLibrary;
+  migrations?: MigrationRegistry;
   /** The trailing lane's batch, ticks (`ShardSettings.trailingBatchTicks`; 30 unless given). */
   trailingBatchTicks?: number;
   storedInputs?: Map<string, SessionInput>;
@@ -79,7 +84,7 @@ export interface Rig {
 }
 
 export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {}): Promise<Rig> {
-  const defs = await loadLibrary();
+  const defs = o.defs ?? (await loadLibrary());
   const inputs = new Map(o.storedInputs ?? []);
   let now = o.startAtMs ?? 0;
   let skew = o.wallSkewMs ?? 0;
@@ -95,6 +100,7 @@ export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {})
     settings: { rulesName: o.rules ?? 'local', rulesDoc: o.rulesDoc ?? null, epochTick: RIG_EPOCH, cadence: o.cadence ?? DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, trailingBatchTicks: o.trailingBatchTicks ?? 30 },
     now: () => now,
     wall: () => RIG_WALL0 + now + skew,
+    ...(o.migrations ? { migrations: o.migrations } : {}),
     log: (event, fields) => void logged.push({ event, ...fields }),
     send: (batch) => {
       for (const m of unpack(pack(batch)) as FromShard[]) {

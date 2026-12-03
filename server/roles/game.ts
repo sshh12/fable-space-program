@@ -70,7 +70,7 @@ export interface RoleHandleLike {
   drain(reason: string, deadlineMs: number): Promise<void>;
 }
 
-type State = 'standby' | 'starting' | 'active' | 'recovering' | 'draining' | 'stopped';
+type State = 'standby' | 'starting' | 'active' | 'recovering' | 'draining' | 'stopped' | 'closed';
 
 function send(res: http.ServerResponse, status: number, body: unknown): true {
   const b = Buffer.from(JSON.stringify(body));
@@ -105,6 +105,8 @@ const gameRole = {
     let gateway: Gateway | null = null;
     let metrics: ShardMetrics | null = null;
     let ready: Extract<FromShard, { t: 'ready' }> | null = null;
+    /** The decode sweep that keeps the lobby closed (state `closed`), with the rows it names. */
+    let closedBy: Extract<FromShard, { t: 'closed' }>['sweep'] | null = null;
     let frozen: Extract<FromShard, { t: 'frozen' }> | null = null;
     let lastDrain: Record<string, unknown> | null = null;
     let droppedAfterFreeze = 0;
@@ -330,6 +332,16 @@ const gameRole = {
           });
           state = 'active';
           log.info('active', { restored: m.restored, restoreMs: Math.round(m.restoreMs), outageMs: m.outageMs, islands: m.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })), restoredInexact: m.restoredInexact, sinceStartMs: Date.now() - startedAt, token: lease.stats.token });
+          return;
+        case 'closed':
+          // THE DECODE SWEEP REFUSED STORED ROWS (7.2, 15.4): THE LOBBY STAYS CLOSED. The process keeps the lease (no
+          // other instance of this build would decode them either), opens no socket, answers `status.json` with
+          // maintenance, and names the rows here and on /ops. It does not exit: a restart would find the same rows.
+          rules = m.rules;
+          codec = { ...m.codec, defsHash: m.defsHash };
+          closedBy = m.sweep;
+          state = 'closed';
+          log.error('lobby-closed', { why: 'the decode sweep', refused: m.sweep.refusedCount, rows: m.sweep.refused.slice(0, 50), vessels: m.sweep.vessels, checkpoints: m.sweep.checkpoints });
           return;
         case 'frozen':
           frozen = m;
@@ -704,6 +716,8 @@ const gameRole = {
             lease: lease.stats,
             connections: db.open,
             ready: ready ? { restored: ready.restored, restoreMs: ready.restoreMs, outageMs: ready.outageMs, islands: ready.islands, restoredInexact: ready.restoredInexact } : null,
+            // THE DECODE SWEEP of this start (7.2): what was decoded, what the registry brought forward, and the rows that keep the lobby closed.
+            decodeSweep: closedBy ?? ready?.sweep ?? null,
             lastDrain,
             recovery: { count: recoveries, last: lastRecovery, now: recovery ? { why: recovery.why, attempts: recovery.attempts, forMs: performance.now() - recovery.t0 } : null },
             store: { ...store.stats, commitMs: undefined, durableSeq: store.durableSeq, commitP50: commit[Math.floor(commit.length / 2)] ?? null, commitP99: commit[Math.min(commit.length - 1, Math.floor(commit.length * 0.99))] ?? null },

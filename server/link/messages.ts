@@ -12,6 +12,7 @@ import type { CensusDocument, ClockState, FeedEvent, PadState, PresenceSummary, 
 import type { SeatResult } from '@/core/contracts/session';
 import type { StoredUniverse } from '@/core/contracts/universe';
 import type { SessionInput, StoreBatch } from '../db/store';
+import type { DecodeSweepReport } from '../shard/decodeSweep';
 
 /** What a shard is told. `session` is the gateway's number of a socket's session: unique for the life of the gateway process. */
 export type ToShard =
@@ -175,7 +176,13 @@ export interface ShardMetrics {
 /** What a shard says. */
 export type FromShard =
   /** The universe stands (made new, or restored): what it runs on and how long the restore took. */
-  | { t: 'ready'; restored: boolean; restoreMs: number; outageMs: number; rules: UniverseRules; defsHash: string; codec: { vessel: number; island: number }; liveClock: ClockState; upMs: number; islands: IslandLine[]; restoredInexact: string[] }
+  /** `sweep`: the decode sweep that ran before a stored universe was restored (null: a new universe, nothing was stored). */
+  | { t: 'ready'; restored: boolean; restoreMs: number; outageMs: number; rules: UniverseRules; defsHash: string; codec: { vessel: number; island: number }; liveClock: ClockState; upMs: number; islands: IslandLine[]; restoredInexact: string[]; sweep: DecodeSweepReport | null }
+  /**
+   * THE LOBBY STAYS CLOSED (7.2, 15.4): the decode sweep found stored rows this build cannot decode (`sweep.refused`
+   * names them). The shard has made no universe and makes none; the process opens no socket and answers no document.
+   */
+  | { t: 'closed'; sweep: DecodeSweepReport & { refusedCount: number }; rules: UniverseRules; defsHash: string; codec: { vessel: number; island: number } }
   /** The answer to `open`. */
   | { t: 'opened'; session: number; ok: true; liveClock: ClockState; upMs: number; seat: ResumedSeat }
   | { t: 'opened'; session: number; ok: false; text: string }
