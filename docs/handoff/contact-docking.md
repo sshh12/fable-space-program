@@ -22,10 +22,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   WITHOUT A REPORT LOSES IT AS ANY OTHER (13.5). THE MISSION on the tree with all of it: 38 of 39 at
   `d534fd6218d2189d`, 596,915 steps; docking, sim-island, sim-vessel, src/sim, src/pilot, session, universe and the
   boundaries 170 files, 1,597 passed. **NOT MET / NOT BUILT, in the lead's order (13.6):** THE ISLAND ISSUES A
-  WELDED PIECE'S VESSEL ID AGAIN (request contact-docking-2 section 3: read, NOT STARTED; it is island state);
-  the stream cost of a debris pair that grinds (NOT STARTED); the rehearsal as slices of the session (measured by
-  the tool, NOT BUILT in src/session); the pile's first control tick (NOT LOOKED AT); a passenger's seat through
-  an undock; the lead's item 4.
+  WELDED PIECE'S VESSEL ID AGAIN and A PASSENGER'S SEAT STAYS WITH THE VESSEL OBJECT AT AN UNDOCK (request
+  contact-docking-2: ONE change of the island's bytes, DESIGNED in 13.6 item 1, NOT STARTED: the successor's
+  first item); the stream cost of a debris pair that grinds ((a) MEASURED on the dense cloud: half a metre in
+  a second at the very most, small against the client's bound, so the tolerance for debris is the answer; (b)
+  NOT BUILT); the rehearsal as slices of the session (measured by the tool, NOT BUILT in src/session); the
+  pile's first control tick (NOT LOOKED AT); the lead's item 4 (NOT STARTED).
 - 2026-12-03, builder 5, AT THE STOP (section 12 is builder 5's; where it differs from 1 to 11, 12 is right).
   THREE COMMITS: **57c41887** the pile's cost backstop (it changes what a wreck with more than 8 pairs in contact
   does), **bdf8786d** THE STATE FORM IS FORM 2 (its bytes changed: the surface state, one byte; the server's and
@@ -1702,7 +1704,36 @@ around every step). NOT THE SEAT'S, STILL THROWING after such a step: `this.view
      a dock and an undock of two piloted vessels and across a weld-then-break (`stateRing.ts`, `pile.test.ts`);
      a version-1 blob read; tests/universe/docking-rows, weld-rows and the session's suite through at-head; the
      mission's hash. THE COMMIT'S FIRST LINE: THE ISLAND'S BYTES AND THE STREAM CHANGE; one line to the lead.
-2. **THE STREAM COST OF A DEBRIS PAIR THAT GRINDS** (the lead's item, in its words): the server's seed 1116 (a
+2. **THE STREAM COST OF A DEBRIS PAIR THAT GRINDS: (a) IS MEASURED ON ONE SCENE, (b) IS NOT BUILT.** THE MEASUREMENT
+   (`node tools/dev/heavy.mjs --class=cpu -- npx tsx out/scratch/contact-docking/b6-grind.ts`; NOT the server's
+   seed 1116 but the dense cloud of tests/unit/docking/wreckScenes.ts once the backstop has welded it to its
+   budget: 64 members, 6.6 debris members in contact at a control tick, no weld in the measured seconds). Ten
+   starts of one second: at each a replica is decoded from the server's bytes (it is told everything) and
+   steps every member alone (it solves no contact), with no outcome applied; a debris member that STAYS in
+   contact differs from the replica's copy by:
+
+   | since it was told | position, m: median / p90 / largest | velocity, m/s: median / p90 / largest |
+   |---|---|---|
+   | one control tick (0.03 s) | 7.8e-8 / 3.8e-3 / 1.3e-2 | 6.4e-9 / 8.3e-6 / 6.5e-2 |
+   | 0.13 s | 3.1e-7 / 1.5e-2 / 5.2e-2 | 5.8e-8 / 1.4e-4 / 5.8e-2 |
+   | 0.5 s | 1.7e-6 / 5.3e-2 / 0.195 | 1.9e-7 / 2.2e-2 / 5.8e-2 |
+   | 1.0 s | 3.1e-5 / 0.118 / 0.381 | 9.1e-7 / 4.3e-2 / 0.39 |
+
+   WHAT IT SAYS: half of the members in such a contact do not move a micrometre from the prediction in a second
+   (the law's 0.2 mm never tells them); the tenth that grinds hardest leaves the 0.2 mm inside ONE control tick
+   (3.8 mm at the p90, 13 mm the largest) and is therefore told at every control tick today - and after a
+   WHOLE SECOND without a word it is 12 cm off at the p90 and 38 cm at the most, against the client's bound for
+   a piece of max(5 m, speed x 0.3 s). THE DEVIATION IS SMALL: the lead's (b) applies, not (c). With 0.25 m and
+   0.25 m/s the hardest-grinding member of this scene would be told about once in 0.6 s and the p90 member once
+   in two seconds, where both are told thirty times a second: a pair at 380 B a member comes to about 1 kB a
+   second (an estimate from the table, NOT a flown stream; the target is under 2 kB). NOT BUILT: the tolerance
+   in `IslandImpl.contactOutcomes` / `shadowHolds` for a debris member (`mergeable`'s kind: not piloted,
+   attended, seated, reserved, launched as a craft or protected) whose contact persists, the two rule fields
+   (`contact.debrisOutcomePositionTolerance`, `...VelocityTolerance`: into the contract by a request to the
+   server's builder, read through `contactTuning`), the replica beside the server never further than the
+   tolerance while it grinds and at one hash at rest (`replicaAgrees` of tests/unit/sim-island/helpers.ts
+   holds a followed member to twice the reconciliation tolerances: it must know the debris tolerance), the
+   island's fuzz, the mission's hash; the server's seed 1116 on it. THE ORDER, in the lead's words: the server's seed 1116 (a
    staging wreck on the compact stream with the pile): after the first second the wreck grinds UNDER the pair
    budget (3.6 pairs a step, then 3.0) and every member in such a pair is told at EVERY control tick: 23.0 /
    57.6 / 41.0 / 14.8 / 13.7 / 1.9 kB a second; one grinding pair costs about 23 kB a second (two members at 380
