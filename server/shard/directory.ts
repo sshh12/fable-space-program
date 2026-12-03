@@ -550,21 +550,28 @@ export class DirectoryCore implements DirectoryDoor {
     if (part.debris !== null) this.say({ t: 'debris', session, ids: part.debris });
     // The clocks as they stand, when the session was last sent another (the end of the resume window moves the
     // live clock's schedule without an effect of its own): a client stamps by them, so it is told at once.
-    for (const role of ['own', 'live'] as const) {
-      const now = clockMessageOf(u, s.accountId, role);
-      if (!now) continue;
-      const text = JSON.stringify(now.clock);
-      if (text === s.clocksSent[role]) continue;
-      s.clocksSent[role] = text;
-      out.push(now);
+    // (EVERY SESSION, EVERY PASS: each of the two messages is made once here and its clock put into text once, for
+    // the session's two clocks and for the gateway's below. THE OWN CLOCK'S MESSAGE IS MADE EVERY PASS WHETHER OR
+    // NOT IT IS SENT, and that is not free to change: making it marks the directory, see the hand-off, so a
+    // session's pass makes a batch with it.)
+    const own = clockMessageOf(u, s.accountId, 'own');
+    const live = clockMessageOf(u, s.accountId, 'live')!;
+    const ownText = own ? JSON.stringify(own.clock) : null;
+    const liveText = JSON.stringify(live.clock);
+    if (own && ownText !== s.clocksSent.own) {
+      s.clocksSent.own = ownText!;
+      out.push(own);
     }
-    // The pilot's clock as the gateway's session measures stamps on it.
+    if (liveText !== s.clocksSent.live) {
+      s.clocksSent.live = liveText;
+      out.push(live);
+    }
+    // The pilot's clock as the gateway's session measures stamps on it: its own, else the live one.
     {
-      const clock = this.clockOf(s.accountId);
-      const text = JSON.stringify(clock);
+      const text = ownText ?? liveText;
       if (text !== s.clock) {
         s.clock = text;
-        this.say({ t: 'clock', session, clock });
+        this.say({ t: 'clock', session, clock: (own ?? live).clock });
       }
     }
     if (part.key) {

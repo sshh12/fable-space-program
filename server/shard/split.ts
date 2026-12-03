@@ -117,8 +117,11 @@ export class DirectoryThread {
   private readyReject!: (e: Error) => void;
   /** Settles when the worker has its core. */
   readonly ready: Promise<void>;
-  /** What this thread answered: exchanges of the mirror, calls of the door, and the passes it drove. */
-  readonly count = { exchanges: 0, doorCalls: 0, passes: 0 };
+  /**
+   * What this thread answered: exchanges of the mirror (`told`: those by which the worker's stream handed on an
+   * effect the directory decided for a session, one each: `MirrorPort.told`), calls of the door, and the passes it drove.
+   */
+  readonly count = { exchanges: 0, told: 0, doorCalls: 0, passes: 0 };
 
   constructor(private readonly o: DirectoryThreadOptions) {
     const time = new SharedTime(o.memory.time);
@@ -165,6 +168,7 @@ export class DirectoryThread {
   private answer(c: UpCall): unknown {
     if (c.t === 'x') {
       this.count.exchanges++;
+      for (const call of c.exchange.calls) if (call.call === 'told') this.count.told++;
       if (!this.endpoint) throw new Error('split: a host\'s mirror spoke before the universe was made');
       return this.endpoint.handle(c.exchange);
     }

@@ -62,7 +62,8 @@ describe('the shard on two threads: the universe and the join on this thread, th
       firstWordThatDiffers: differs,
       sessions: Object.fromEntries(Object.entries(a.sessions).map(([k, v]) => [k, v.length])),
       drained: one.frozen.islands.map((i) => [i.islandId, i.tick, i.hash]),
-      seam: { passes, exchanges: seam.reduce((n, s) => n + s.exchanges, 0), doorCalls: seam.reduce((n, s) => n + s.doorCalls, 0), exchangesPerPass: seam.reduce((n, s) => n + s.exchanges, 0) / passes, doorCallsPerPass: seam.reduce((n, s) => n + s.doorCalls, 0) / passes },
+      // (`told`: the exchanges by which the worker's stream handed on an effect the directory decided for a session: one an effect, not one a tick.)
+      seam: { passes, exchanges: seam.reduce((n, s) => n + s.exchanges, 0), told: seam.reduce((n, s) => n + s.told, 0), doorCalls: seam.reduce((n, s) => n + s.doorCalls, 0), exchangesPerPass: seam.reduce((n, s) => n + s.exchanges, 0) / passes, doorCallsPerPass: seam.reduce((n, s) => n + s.doorCalls, 0) / passes },
       wallMs: { oneIsolate: oneMs, twoThreads: splitMs, note: 'the whole flight with its rigs\' starts (two worker threads under tsx in the second)' },
     };
     keep();
