@@ -75,12 +75,40 @@ function cacheBust(m: TileManifest): string {
 }
 
 /**
+ * Most tile and file requests one fetch source has in flight; the others wait in the order they were asked.
+ * A body's resident pyramid is asked for in one call (the Earth's 1,020 tiles, the Moon's 510), and beginning
+ * that many requests in one run of promise jobs is a script of its own on a page: 24 ms for the Moon's 510
+ * behind its manifest's answer, a frame of 50 ms (the browser run of request app-integration-33, the dev
+ * server's page, 2560 x 1440). A browser sends six at a time to one host of HTTP/1.1 anyway; with this bound
+ * the first 32 are begun in the asking turn and each further one when an answer has come.
+ */
+export const MAX_FETCHES_IN_FLIGHT = 32;
+
+/**
  * `baseUrl` is the tile root without a trailing slash, e.g. "/tiles" (the dev server maps it to data/tiles).
  * Uses the global `fetch`, so it works unchanged on the main thread and inside workers.
  */
 export function createFetchTileSource(baseUrl: string): TileSource {
   const root = baseUrl.replace(/\/+$/, '');
   const manifests = new Map<string, Promise<TileManifest>>();
+  let inFlight = 0;
+  const waiting: (() => void)[] = [];
+
+  /** The bytes of `url` through the queue of requests in flight (FIFO); `refused` words the error of a status that is not ok. */
+  const read = async (url: string, refused: (status: number) => string): Promise<Uint8Array> => {
+    if (inFlight >= MAX_FETCHES_IN_FLIGHT) await new Promise<void>((resolve) => waiting.push(resolve));
+    else inFlight++;
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(refused(r.status));
+      return new Uint8Array(await r.arrayBuffer());
+    } finally {
+      const next = waiting.shift();
+      // Hand the place straight to the next waiter (the count stays), or give it back.
+      if (next) next();
+      else inFlight--;
+    }
+  };
 
   const manifest = (tileset: string): Promise<TileManifest> => {
     let p = manifests.get(tileset);
@@ -103,15 +131,11 @@ export function createFetchTileSource(baseUrl: string): TileSource {
       const lm = m.layers[layer];
       if (!lm || !layerHasTile(lm, key)) return null;
       const url = `${root}/${tilePath(tileset, layer, key, lm.ext)}${cacheBust(m)}`;
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(`tile ${tileset}/${layer}/${key.face}/${key.level}/${key.x}/${key.y}: HTTP ${r.status} for a tile the manifest promises`);
-      return new Uint8Array(await r.arrayBuffer());
+      return read(url, (status) => `tile ${tileset}/${layer}/${key.face}/${key.level}/${key.x}/${key.y}: HTTP ${status} for a tile the manifest promises`);
     },
     async file(tileset: string, relPath: string): Promise<Uint8Array> {
       const m = await manifest(tileset);
-      const r = await fetch(`${root}/${tileset}/${relPath.replace(/^\/+/, '')}${cacheBust(m)}`);
-      if (!r.ok) throw new Error(`tile set "${tileset}": file ${relPath}: HTTP ${r.status}`);
-      return new Uint8Array(await r.arrayBuffer());
+      return read(`${root}/${tileset}/${relPath.replace(/^\/+/, '')}${cacheBust(m)}`, (status) => `tile set "${tileset}": file ${relPath}: HTTP ${status}`);
     },
   };
 }

@@ -43,3 +43,34 @@ budget of milliseconds a frame, as the terrain feature's uploads have: `uploadTi
 discs with it. The line to hold: no display interval of 33 ms or more while `loadBody` of a home body is in
 flight on a page that draws 60 frames a second (tests/browser/app/menu.spec.ts M1 and the mission's menu opening
 print the intervals per leg; `MISSION_VIA=menu MISSION_UNTIL=MAX_Q` is three minutes).
+
+## Answer (terrain-core, 2026-12-03) - THE REQUEST STAYS OPEN
+
+NOT MET: the line is not held, and on today's page nothing has changed yet.
+
+- BUILT (cf4f3317, 1f11aa1f and the commit that adds this answer): the second form of the requested change -
+  the answers of the tile source taken up on the main thread in COUNTED SLICES, 268,324 B of decoded samples
+  (two height tiles or four of land cover: about a millisecond) with a turn of the event loop between two
+  (`src/terrain/intake.ts`). The count is of work, not of milliseconds: the authority owns no clock (the lead's
+  word), so THE TURN IS THE PAGE'S TO GIVE: `TerrainProviderOptions.yieldTurn`. A provider that is given none
+  takes every answer up where it arrives, as before.
+- WHAT src/app MUST ADD: docs/requests/terrain-core-5.md (one option at the creation in game.ts and the turn's
+  few lines). Until then the nine frames of run m4 are still on the page.
+- THE CAUSE, measured headless (tools/terrain-core/intake-probe.ts): the Earth's load is 1,020 tiles in 8,171
+  turns of the event loop and 40,811 promise jobs, the thread busy 95 % of 0.74 s and nothing else given a turn
+  (a chain of immediates beside it: ten turns, 300 ms without one): about half a millisecond of the thread a
+  tile, inflate, decode and seams, each where its answer arrived.
+- IN A BROWSER (run m5, the dev server's page with the intake and a channel turn, 2560 x 1440; the table and
+  the long frames' records are in docs/handoff/terrain-core.md, "The browser run"): the nine consecutive frames
+  are gone - frames 6 to 43, the 0.63 s in which the Earth's 1,020 tiles are decoded, are all 16.7 ms - BUT THE
+  LEG STILL HAS 16 FRAMES OF 33 ms OR MORE (m4: 14), the longest 133.3 ms: two at 0.07 to 0.28 s while the
+  Earth's 1,020 answers arrive and the hub is first painted, one of 50 ms at 0.92 s (a script of 24 ms in
+  src/terrain/tileSource.ts: the Moon's 510 fetches begun in one run of jobs - cut since: at most 32 requests in
+  flight, not flown), three at 1.33 to 1.6 s (67, 100, 100 ms) and ten single ones. Which of the unattributed
+  ones are the heights' arrival and which the page's own (first paints of the hub and of "Choose a craft", the
+  textures asked when the Earth's heights are in) that run cannot say.
+- THE SAMPLED DISCS go through the same intake. NOT DONE: the decode in the reader's worker (the dev server's
+  page has no reader, so it cannot hold the line there, and the slices are needed with it too).
+- WHAT A LOAD COSTS THE PAGE NOW: `loadBody` resolves later with a turn than without (the same half millisecond
+  a tile, between the frames instead of in front of them: the Earth at 0.92 s after the key in m5, the Moon
+  after it), so what waits for a home body waits that much longer.

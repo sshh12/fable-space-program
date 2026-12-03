@@ -452,11 +452,19 @@ Full list: `docs/handoff/lead-baseline.md`.
 
 THE STATE (these lines are true at every commit of this section; the newest commit is the truth):
 
-- NOT MET, FIRST: THE PAGE STILL STALLS. The cure is in the authority, but THE TURN IS GIVEN, NEVER TAKEN (the
-  lead's word of 2026-12-03: the authority owns no clock), and src/app does not give one yet: request
+- NOT MET, FIRST (1): THE PAGE STILL STALLS. The cure is in the authority, but THE TURN IS GIVEN, NEVER TAKEN
+  (the lead's word of 2026-12-03: the authority owns no clock), and src/app does not give one yet: request
   docs/requests/terrain-core-5.md (one option at the one creation in src/app/game.ts, with the turn's few
   lines). Until that line is in, a provider on the page has no intake and takes every answer up where it
   arrives, as before; request app-integration-33 stays `open`.
+- NOT MET (2): WITH A TURN THE LINE IS STILL NOT HELD. The one browser run (m5, below: the page with the intake
+  and a channel turn) has NO frame of 33 ms in the 0.63 s in which the Earth's 1,020 tiles are decoded (frames 6
+  to 43: the nine consecutive frames of run m4 are gone), but the leg "title to Choose a craft" has 16 frames of
+  33 ms or more (m4: 14), the longest 133.3 ms (m4: 116.7): two at 0.07 to 0.28 s (83 and 133 ms), one of 50 ms
+  at 0.92 s, three at 1.33 to 1.6 s (67, 100, 100 ms) and ten single ones. ONE OF THEM IS SHOWN TO BE THIS
+  PACKAGE'S (0.92 s: a script of 24 ms in src/terrain/tileSource.ts, the Moon's 510 fetches begun in one run of
+  jobs) and is cut in the fetch source (`MAX_FETCHES_IN_FLIGHT` = 32; unit-proven, NOT FLOWN in a browser). THE
+  OTHERS ARE NOT ATTRIBUTED by that run: see "The browser run".
 - BUILT: the intake (`src/terrain/intake.ts`, used by `src/terrain/tileStore.ts` ONLY WHEN A TURN WAS GIVEN:
   `TerrainProviderOptions.yieldTurn`, with `intakeSliceBytes` and `diagnostics().intake`), its unit proof in
   counts (`tests/unit/terrain-core/intake.test.ts`, 8 tests) and the measuring tool
@@ -481,14 +489,25 @@ THE STATE (these lines are true at every commit of this section; the newest comm
   own lines, "every terrain query on final data" and the replay on late tile I/O green; the one red is the two
   tile-identity lines that wait for the user. Never run with MISSION_UPDATE_GOLDEN; tests/mission/golden.json
   untouched (log mission-worktree-2.log).
-- THE ONE BROWSER RUN FLIES THE FIRST SHAPE, on the lead's word: queued at 21:31Z, it took its snapshot at
+- THE ONE BROWSER RUN FLEW THE FIRST SHAPE, on the lead's word: queued at 21:31Z, it took its snapshot at
   22:05:55Z of commit aca0f892, which holds cf4f3317 - the page there has the intake with the authority's own
   channel turn, the code path a page has once src/app passes a channel turn (request terrain-core-5). The
-  injection was committed right after that snapshot. `MISSION_VIA=menu MISSION_UNTIL=MAX_Q node
+  injection (1f11aa1f) was committed 44 s after that snapshot. `MISSION_VIA=menu MISSION_UNTIL=MAX_Q node
   tools/dev/heavy.mjs --class=gpu -- npx playwright test --project=mission` (the app's run m4 again; log
-  out/scratch/terrain-core/browser-m5-legs.log). ITS RESULT IS NOT IN THIS COMMIT.
-- NOT RUN YET AT THIS COMMIT: the suites through at-head on the injection (tests/unit/terrain-core,
-  tests/unit/session, tests/universe).
+  out/scratch/terrain-core/browser-m5-legs.log). No second run was queued (a page has no turn until src/app
+  gives one).
+- THROUGH AT-HEAD ON THE INJECTION (1f11aa1f): tests/unit/terrain-core, tests/unit/session, tests/universe 124
+  files passed, 1 skipped, ONE RED - tests/universe/weld-rows.test.ts "a wreck above the island's vessel
+  budget", first failing line `AssertionError: alpha~vela-2v~2 leads to undefined: expected false to be true`
+  (weld-rows.test.ts:67) - 1,208 tests passed, 3 skipped (log at-head-1f11aa1f.log). NOT THIS PACKAGE'S: the
+  same file alone through at-head is GREEN ON d8b9b23d AND RED ON ITS CHILD 3a66d9f1, contact-docking's commit
+  of 21:39:00Z (the island's bytes and stream, src/sim/island), and red on every commit after it (fedf0aa1,
+  1f11aa1f); it was green in the at-head run of cf4f3317 at 21:31Z, before that commit; log
+  weld-rows-attribution.log has the five runs.
+- AFTER THE FETCH SOURCE'S BOUND (the commit that adds this line): `npx vitest run src/terrain
+  tests/unit/terrain-core/intake.test.ts tools/dev/boundaries.test.ts` 4 files, 111 tests; typecheck:paths OK.
+  NOT RUN AFTER IT: the whole of tests/unit/terrain-core, the at-head suites, the mission (a headless flight
+  reads files, not a fetch source: the bound is not in its path).
 
 ### The measurement (headless, Node 24, this machine beside other builders' runs; `npx tsx tools/terrain-core/intake-probe.ts`)
 
@@ -576,3 +595,52 @@ Every turn in the suite is the test's own (an immediate, or one the test holds b
   normals, bounds and cached tiles are the same with a turn as without;
 - a body released while 126 answers wait leaves nothing and loads again; a file that is no tile fails its
   request and the intake stays open.
+
+### The browser run (m5: 2026-12-03 22:06Z, the dev server's page of commit aca0f892, real Chrome, 2560 x 1440, alone on the GPU)
+
+The page of that commit has the intake with a channel turn of the authority's own and slices of two height
+tiles (the first shape; a page of today has it only when src/app gives the turn). The same spec and command as
+the app's run m4 (`/?menu=1&pilot=1&scale=1&governor=off`, the key pressed as soon as it is offered). The app
+changed between the two runs (in m4 69 model textures were loading at the title; in m5 none: they are asked when
+the Earth's heights are in), so the two legs are not the same page but for the heights.
+
+| Leg | m4 (before: every answer where it arrives) | m5 (the intake, a channel turn) |
+|---|---|---|
+| title to "Choose a craft" | 113 frames, 14 of 33 ms or more, the longest 116.7 | 131 frames, 16 of 33 ms or more, the longest 133.3 |
+| its frames of 33 ms or more | 3: 50.0; 11 to 19: 33.4, 83.3, 116.7, 100.0, 116.7, 116.6, 100.0, 116.6, 33.4; 78, 79, 83, 85: 33.3 | 3: 83.3; 5: 133.3; 44: 50.0; 46, 48, 50: 33.3; 64 to 66: 66.7, 100.0, 100.0; 69, 72, 83, 91: 33.3; 95 to 97: 50.1, 33.3, 33.4 |
+| "Choose a craft" to "Choose a pad" | 138 frames, 1 (frame 3: 50.0) | 138 frames, 2 (frame 1: 33.3; frame 3: 66.7) |
+| "Choose a pad" to the briefing | 158 frames, none | 145 frames, none |
+| the launch key, the transit, the hand-over | 381 frames, none (the longest 16.8) | 382 frames, 1 (frame 381: 33.3) |
+
+Chrome's long-animation-frame records of m5's first leg: 66 ms at 0.07 s (61 ms before the rendering, no
+script of 5 ms); 148 ms at 0.15 s (142 ms before the rendering, no script); 50 ms at 0.92 s (43 ms before the
+rendering, of which 24 ms `resolve-promise Response.json.then (src/terrain/tileSource.ts)`); 65 ms at 1.33 s
+(54 ms before the rendering, no script); 106 ms at 1.40 s (99 ms, no script); 92 ms at 1.50 s (80 ms, no
+script). No task of 50 ms in any leg.
+
+WHAT THE RUN SHOWS:
+
+- THE DECODE NO LONGER HOLDS A FRAME: from 0.28 s to 0.92 s (frames 6 to 43, 38 frames) every interval is
+  16.7 ms. That is where the Earth's 1,020 tiles are taken up (its load ends at 0.92 s: the Moon's manifest is
+  answered then). In m4 the nine frames of 33 to 117 ms stood there.
+- THE 50 ms FRAME AT 0.92 s IS THIS PACKAGE'S, and is cut: the Moon's manifest is answered and the 510 tiles of
+  its pyramid are asked of the fetch source in the same run of promise jobs - 510 calls of `fetch`, 24 ms of
+  script. `createFetchTileSource` now begins at most `MAX_FETCHES_IN_FLIGHT` = 32 requests and each further one
+  when an answer has come (src/terrain/tileSource.test.ts: 32 begun in the asking turn of 126, never more than
+  32 in flight, the order asked, the same bytes). NOT FLOWN in a browser. (The Earth's 1,020 were asked before
+  the key in this run: their asking is not in the leg.)
+- NOT ATTRIBUTED: the two frames at 0.07 to 0.28 s (83 and 133 ms) and the three at 1.33 to 1.6 s (67, 100,
+  100 ms). Both groups have the mark of m4's nine (about 100 ms before each rendering, nothing attributed, no
+  task of 50 ms: many short tasks ahead of the frame). What stands at those times: at 0.07 to 0.28 s THE EARTH'S
+  1,020 ANSWERS ARRIVE from the dev server (each answer of a fetch is several tasks of the browser and the read
+  of its body, before the intake sees it) and the hub is first painted (m4's frame 3 of 50 ms, the shell's);
+  at 1.33 to 1.6 s the Moon's last tiles are taken up, the textures asked when the Earth's heights were in
+  arrive (69, of which 37 still loading when the camera had arrived) and "Choose a craft" is first painted (96
+  ms in the app's run a2). THIS RUN CANNOT SAY which. It does say that the intake's own slices are not it by
+  themselves: 0.63 s of them ran with every frame drawn.
+- WHAT WOULD SAY IT: the same run with `terrain.diagnostics().intake` (waiting, slices) and the delivery's
+  `heights` (asked, answered) read at every frame of 33 ms or more. If the answers' arrival is the cause, THE
+  NEXT CUT IS HERE AND IS NOT BUILT: the store asks its source for no more than a stated number of tiles beyond
+  what the intake has taken up (the asks paced by the slices, in batches, so that a reader of packs still
+  merges the ranges of a batch) - it changes how many asks reach the reader in one turn, which is cold-start's
+  to weigh, so it waits for the lead's word.

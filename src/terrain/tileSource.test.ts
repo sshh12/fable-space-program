@@ -13,7 +13,7 @@ import { syntheticTileRoot } from '../../tools/terrain-core/fixtures';
 import { packSet } from '../../tools/pack/packer';
 import { localPackList } from '../../tools/pack/localPacks';
 import { createFsTileSource } from './fsTileSource';
-import { createTileSource } from './tileSource';
+import { createTileSource, MAX_FETCHES_IN_FLIGHT } from './tileSource';
 import { createTileSource as createNodeTileSource } from './tileSource.node';
 
 let root: string;
@@ -75,6 +75,53 @@ describe('createTileSource', () => {
       const got = await s.tile('fixture-moon', 'height', KEY);
       expect(Buffer.from(got!).equals(Buffer.from(want!))).toBe(true);
       expect((await s.manifest('fixture-moon')).contentHash).toBe((await createFsTileSource(root).manifest('fixture-moon')).contentHash);
+    }
+  });
+
+  it('the fetch kind begins at most MAX_FETCHES_IN_FLIGHT requests in the asking turn and holds at most that many in flight; every tile is answered, in the bytes of the files', async () => {
+    const fsSource = createFsTileSource(root);
+    const s = createTileSource({ kind: 'fetch', baseUrl: `${base}/tiles` });
+    await s.manifest('fixture-moon');
+    // the resident pyramid of the fixture's Moon as a provider asks for it: levels 0..2 of every face, in one turn
+    const keys: { face: 0 | 1 | 2 | 3 | 4 | 5; level: number; x: number; y: number }[] = [];
+    for (let level = 0; level <= 2; level++) for (let face = 0; face < 6; face++) for (let x = 0; x < 2 ** level; x++) for (let y = 0; y < 2 ** level; y++) keys.push({ face: face as 0, level, x, y });
+    expect(keys.length).toBe(126);
+    const real = globalThis.fetch;
+    let begun = 0;
+    let inFlight = 0;
+    let most = 0;
+    const order: string[] = [];
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+      begun++;
+      most = Math.max(most, ++inFlight);
+      order.push(String(args[0]));
+      const r = await real(...args);
+      // a request is in flight until its body was read (a refused one until its status is known)
+      if (!r.ok) inFlight--;
+      else {
+        const body = r.arrayBuffer.bind(r);
+        Object.defineProperty(r, 'arrayBuffer', { value: () => body().finally(() => inFlight--) });
+      }
+      return r;
+    }) as typeof fetch;
+    try {
+      const all = Promise.all(keys.map((k) => s.tile('fixture-moon', 'height', k)));
+      // the asking turn: however many promise jobs run, no more than the bound was begun
+      for (let i = 0; i < 2000; i++) await Promise.resolve();
+      expect(begun).toBe(MAX_FETCHES_IN_FLIGHT);
+      const got = await all;
+      expect(begun).toBe(126);
+      expect(most).toBe(MAX_FETCHES_IN_FLIGHT);
+      expect(inFlight).toBe(0);
+      // in the order they were asked for
+      expect(order.map((u) => u.replace(/\?.*$/, ''))).toEqual(keys.map((k) => `${base}/tiles/fixture-moon/height/${k.face}/${k.level}/${k.x}/${k.y}.hgt`));
+      for (let i = 0; i < keys.length; i += 17) expect(Buffer.from(got[i]!).equals(Buffer.from((await fsSource.tile('fixture-moon', 'height', keys[i]!))!))).toBe(true);
+      // a refusal still names the tile and the promise it breaks (the place of a failed request is given back)
+      await expect(s.file('fixture-moon', 'no-such-file.bin')).rejects.toThrow(/file no-such-file\.bin: HTTP 404/);
+      expect(inFlight).toBe(0);
+      expect((await s.tile('fixture-moon', 'height', KEY))!.length).toBeGreaterThan(0);
+    } finally {
+      globalThis.fetch = real;
     }
   });
 
