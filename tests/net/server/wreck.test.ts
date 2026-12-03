@@ -52,7 +52,7 @@ const sum = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0);
 describe('a wreck on a pad through the gateway: combined shape, host stack, one isolate', () => {
   it(`a craft falls back on its pad after ${THRUST_S} s of thrust; for ${WATCH_S} s its pilot's link and a watcher's are read by class, and their commands are answered`, async () => {
     const report: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape, ONE isolate, a loopback link; never a deployed number', commit: servedCommit(), thrustS: THRUST_S, watchS: WATCH_S };
-    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', `wreck${process.env.WRECK_THRUST_S ? `-${THRUST_S}` : ''}.json`);
+    const file = path.join(repoRoot, 'out', 'scratch', 'server-persistence', `wreck${process.env.WRECK_THRUST_S ? `-${THRUST_S}` : ''}${process.env.STACK_GAME_COMPACT_OUTCOMES === 'on' ? '-compact' : ''}.json`);
     const write = (): void => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${JSON.stringify(report, null, 1)}\n`);
@@ -119,6 +119,18 @@ describe('a wreck on a pad through the gateway: combined shape, host stack, one 
           () => undefined,
         );
       };
+      // THE OUTCOMES AS THE PILOT'S CLIENT IS SENT THEM, BY FORM (a whole member, or the island codec's state form:
+      // its first byte is 0; docs/requests/server-persistence-9.md), and when the last one arrived.
+      const outcomesOf = (c: WireClient) => c.of('islandOp').filter((m) => m.body.op === 'outcome');
+      const arrival = { count: outcomesOf(pilot).length, firstMs: null as number | null, lastMs: null as number | null, t0: performance.now() };
+      const watch = setInterval(() => {
+        const n = outcomesOf(pilot).length;
+        if (n === arrival.count) return;
+        arrival.count = n;
+        arrival.lastMs = performance.now() - arrival.t0;
+        arrival.firstMs ??= arrival.lastMs;
+      }, 5);
+      const outcomesBefore = outcomesOf(pilot).length;
       const seconds: Record<string, unknown>[] = [];
       let before = await ops();
       const start = before;
@@ -145,6 +157,26 @@ describe('a wreck on a pad through the gateway: combined shape, host stack, one 
         countsBefore = countsNow;
       }
       await sleep(ANSWER_MS);
+      clearInterval(watch);
+      {
+        const all = outcomesOf(pilot);
+        const sent = all.slice(outcomesBefore);
+        const form = (list: typeof all) => {
+          const state = list.filter((m) => m.body.op === 'outcome' && m.body.member[0] === 0);
+          const bytes = (l: typeof all): number => l.reduce((n, m) => n + (m.body.op === 'outcome' ? m.body.member.length : 0), 0);
+          return { whole: list.length - state.length, wholeMemberBytes: bytes(list) - bytes(state), state: state.length, stateMemberBytes: bytes(state) };
+        };
+        const ticks = sent.map((m) => m.tick);
+        // (The first part broke before the watch began: every outcome from the fall on is counted, and those of the minute apart.)
+        report.outcomes = {
+          compactOutcomes: process.env.STACK_GAME_COMPACT_OUTCOMES === 'on',
+          fromTheFall: form(all),
+          inTheMinute: form(sent),
+          theLastArrivedAfterMs: arrival.lastMs === null ? null : Math.round(arrival.lastMs),
+          theLastArrivedAfterControlTicks: arrival.lastMs === null ? null : Math.round(arrival.lastMs / (1000 / 30)),
+          stampedOverTicks: ticks.length > 0 ? Math.max(...ticks) - Math.min(...ticks) : 0,
+        };
+      }
       const end = await ops();
       const whole = (c: WireClient): Record<string, unknown> | null => {
         const x = lineOf(start, c.accountId);

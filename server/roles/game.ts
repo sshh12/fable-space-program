@@ -381,7 +381,7 @@ const gameRole = {
     const accounts = new Accounts(db, write, { createPerAddressHour: settings.accountsPerAddressHour, recoverPerAddressHour: settings.recoverPerAddressHour, renameDays: settings.renameDays, slowHashesAtOnce: settings.slowHashesAtOnce, slowHashesWaiting: settings.slowHashesWaiting });
 
     const shard = new ShardHost({
-      init: { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS, trailingBatchTicks: settings.trailingBatchTicks, shipsEveryS: settings.shipsEveryS, padGroundMarginM: settings.padGroundMarginM },
+      init: { name: ctx.name, defsDir: settings.defsDir, tilesDir: settings.tilesDir, tileStoreBytes: settings.tileStoreBytes, rules: settings.rules, rulesFile: settings.rulesFile, epochTick: settings.epochTick, cadence: settings.cadence, idleHeartbeatS: settings.idleHeartbeatS, idleReleaseS: settings.idleReleaseS, readyAheadS: settings.readyAheadS, trailingBatchTicks: settings.trailingBatchTicks, shipsEveryS: settings.shipsEveryS, padGroundMarginM: settings.padGroundMarginM, compactOutcomes: settings.compactOutcomes },
       flushMs: settings.linkFlushMs,
       heapLimitMb: Number(ctx.env.ISOLATE_HEAP_MB ?? 1024),
       onMessage: (m) => fromShard(m),

@@ -113,6 +113,13 @@ export interface ServerSettings {
    * with poses withheld a wreck's piece is put back by 13 to 24 m when its outcome is let out).
    */
   withholdPoses: boolean;
+  /**
+   * THE COMPACT CONTACT OUTCOME (`COMPACT_OUTCOMES=on`; contact-docking's 9788028f, docs/requests/server-persistence-9.md):
+   * the shard's islands report a contact that changed nothing but a member's state in the island codec's state
+   * form (about 230 bytes where a whole member is 2,760). OFF BY DEFAULT until the client's line is flown on it
+   * (the hand-off's section 0 says which settings are on).
+   */
+  compactOutcomes: boolean;
   /** How often a connected pilot is sent its ships without a change of a seat, s (My Ships states the orbit; a deployment's setting, not a rule: review 1, finding 15). */
   shipsEveryS: number;
   /** How far beyond a pad's blend radius the ground is held final under a site's pads, m (the same finding: a number of the terrain's residency, stated by the deployment). */
@@ -227,6 +234,7 @@ export function settingsFromEnv(env: Env): ServerSettings {
     drainMaxS: numberOf(env, 'DRAIN_MAX_S', 40),
     refusalLogS: numberOf(env, 'REFUSAL_LOG_S', 60),
     withholdPoses: env.WITHHOLD_POSES === 'on',
+    compactOutcomes: env.COMPACT_OUTCOMES === 'on',
     shipsEveryS: numberOf(env, 'SHIPS_EVERY_S', 10),
     padGroundMarginM: numberOf(env, 'PAD_GROUND_MARGIN_M', 600),
     lobbyName: env.LOBBY_NAME ?? 'Public',

@@ -76,6 +76,8 @@ export interface ShardSettings {
   shipsEveryS: number;
   /** How far beyond a pad's blend radius the ground must be final before a craft is put on the pad, m: a deployment's setting of the terrain's residency (`PAD_GROUND_MARGIN_M`). */
   padGroundMarginM: number;
+  /** THE COMPACT CONTACT OUTCOME (`COMPACT_OUTCOMES=on`): this shard's islands report state-form outcomes where they are exact (absent or false: every outcome is a whole member). */
+  compactOutcomes?: boolean;
 }
 
 export interface ShardDeps {
@@ -784,10 +786,10 @@ export class ShardCore {
         // A session was not sent a state-form outcome of this member (its budget let it go): the island is told
         // that it no longer knows what a replica holds of it, and reports the member whole next
         // (docs/requests/server-persistence-9.md). An island of a build without the compact outcome has no such
-        // call and reports every outcome whole already.
+        // call and reports every outcome whole already. (Since contact-docking's 9788028f the island has the call.)
         for (const h of this.host.islands.values()) {
           if (islandNumber(h.id) !== m.island) continue;
-          (h.island as unknown as { replicaLost?: (vesselId: string) => void }).replicaLost?.(m.vesselId);
+          h.island.replicaLost(m.vesselId);
           this.replicasLost++;
         }
         return;
@@ -1037,7 +1039,17 @@ export class ShardCore {
       if (m.type === 'seatResult') s.shipsDue = true;
       // The island sent whole (entered, moved, a new epoch, asked for again by `resync`): the replica made from
       // it holds no key, so the frame of this pass is a KEY, never a delta against the key of the replica it replaces.
-      if (m.type === 'islandEnter') s.key = null;
+      if (m.type === 'islandEnter') {
+        s.key = null;
+        // THE STATE FORM IS A DIFFERENCE AGAINST WHAT A REPLICA HOLDS (docs/requests/server-persistence-9.md): a
+        // session that is sent the island whole (it joined, it asked again, the island moved) holds another
+        // replica than the one the island's differences are against, so the island is told that it no longer
+        // knows what a replica holds of these members: each one's next outcome is whole.
+        if (this.deps.settings.compactOutcomes) {
+          const h = this.host.islands.get(m.islandId);
+          if (h) for (const id of m.members) h.island.replicaLost(id);
+        }
+      }
       // An outcome of a vessel that is debris or a wreck by the directory's row: the session is told so before the
       // frame (its budget gives such an outcome its turn after every other member's; `ServerSession.setDebris`).
       if (m.type === 'islandOp' && m.body.op === 'outcome' && !s.debrisTold.has(m.vesselId)) {
@@ -1242,6 +1254,11 @@ export class ShardCore {
     // (A resting shard steps nothing: no island, no session, no vessel on a clock and no timer within the lead.)
     if (!this.frozen && this.ground.awake) {
       const tStep = this.deps.now();
+      // THE COMPACT CONTACT OUTCOME (`COMPACT_OUTCOMES`; contact-docking's 9788028f): the islands of this shard
+      // report a contact that changed nothing but the member's state in the codec's state form. The island's
+      // switch, set here on every island the host holds (a host's setting like `recordOps`; the universe's
+      // `HostOptions` has no word for it yet).
+      if (this.deps.settings.compactOutcomes) for (const h of this.host.islands.values()) if (!h.island.compactOutcomes) h.island.compactOutcomes = true;
       // (The lanes' executor: every island to its clock while `lagCap` is 0; a freeze that was asked brings them there in any lane.)
       await this.lanes.pass(up, this.freezeAsked !== null);
       // THE EXPIRY SWEEP WHILE A SESSION IS OPEN (6.2: it "is skipped while no session is open and no public document
