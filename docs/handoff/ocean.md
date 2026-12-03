@@ -1991,10 +1991,9 @@ NOTHING IS CURED IN THE PAGE. Nothing of `src/render/ocean` has been changed by 
 capture is the sky's environment probe (19.1); why it shows since item 1 is 19.2 (the terrain no longer keeps the
 page busy past the atmosphere's arrival); the request for the sky's owner is `docs/requests/ocean-19.md`.
 `exact.spec.ts` NOW WAITS FOR THE PROBE before the first capture of a load (19.3: a change of the spec's
-precondition, not of the page; commit 8412955f; its first run, batch 2 on pages of a928d1eb: 4 of 4 green, 0 px in
-every asserted pair). NOT RUN YET BY THIS SECTION: exact.spec three times in a row, `splashdown-stepped` on twenty
-loads, `ahead.perf.spec.ts`, the perf ceilings, the image gate (batches 3 and 4, queued behind three other
-builders' gate runs).
+precondition, not of the page; commit 8412955f). RUN ON IT (19.4): exact.spec whole three times in a row, 12 of 12
+green, every asserted pair 0 px; `ahead.perf.spec.ts` 2 of 2; the perf ceilings held. NOT RUN YET BY THIS SECTION:
+`splashdown-stepped` on twenty loads, the image gate, the control without the sky (batch 4, under way).
 
 ### 19.1 The cause, measured (2026-12-03 19:08Z, pages of 092726bd: the ocean as at 946bd6c7)
 
@@ -2136,8 +2135,20 @@ history). What the wait took before a first capture: `splashdown` 5 cycles on ea
 probe of before the atmosphere, the first built with it, then three the same), `splashdown-stepped` 4 or 5 (43,
 52, 52), `near-sea-stepped` 3 (25 to 36: at rest as it was), `shoreline` none (the probe is held there: the
 camera is far from the vessel); after the other history 3 (27, 28). THE PAGES WITH EVERY PACKAGE, which the two
-stepped views report and do not assert (request `ocean-12`), are now the same on every load, which they were not:
-`near-sea-stepped` capture 1 against 2 13,922 px by up to 8 on each of the three loads (12,860 to 15,947, each
-load its own, in 18.3), `splashdown-stepped` 2 px by one level, the same two on each load ((743,155) and
-(743,156); 13 to 294 px in batches 5, 7 and 8). So the part of those differences that changed from load to load
-was the probe's too; what is left is the atmosphere's after a stepped simulation, as `ocean-12` says.
+stepped views report and do not assert (request `ocean-12`), are all but the same on every load now, which they
+were not: `near-sea-stepped` capture 1 against 2 13,922 px by up to 8 on each of the three loads (in the three
+runs of 19.4: 13,922 on six loads and 13,102 by up to 9 on three; 12,860 to 15,947, each load its own, in 18.3),
+`splashdown-stepped` 2 px by one level, the same two on each of twelve loads ((743,155) and (743,156); 13 to 294
+px in batches 5, 7 and 8). So most of what changed from load to load in those differences was the probe's too;
+what is left is the atmosphere's after a stepped simulation, as `ocean-12` says.
+
+### 19.4 What was run on the spec's commit, and what it showed
+
+Batch 3 (2026-12-03 20:00Z to 20:24Z, `out/scratch/ocean/r6/batch3.log`; no file of `src/render/ocean` differs
+from 946bd6c7):
+
+| Run | Pages of | Result |
+|---|---|---|
+| `exact.spec.ts` whole, `--repeat-each=3` | 6c5c1554 (this section's own commit: HEAD at the batch's start) | 12 of 12 green in 19.9 min; in each of the three runs every asserted pair of every view 0 px (three captures on each of three loads, load against load, after the other history). The wait before a first capture: `splashdown` 5 cycles (52 to 59 frames) on eight loads and 6 (62) on one; `splashdown-stepped` 3 to 5 (26 to 52); `near-sea-stepped` 3 (25 to 36); `shoreline` held; after the other history 3 (27, 28) |
+| `ahead.perf.spec.ts` (the proof of 3ae41f96) | 0304d578 | 2 of 2: nothing created after the page settled; the longest display interval from the cut on 16.9 ms in the ocean lab (180 intervals, median 16.67) and 16.7 ms in the integration lab (181); the near field active afterwards (549 and 542 patches) |
+| `ocean.perf.spec.ts` "ocean GPU budget" (the ceilings 0.73 / 0.94 / 1.03) | c5f8c298 | green: near pass p50 0.705 ms at the splashdown and 0.905 ms above the coast, the coast's whole ocean 0.998 ms (the splashdown's 0.798 against 0.9); the cloud grid 0.002 / 0.003 ms. The final form of 18.2 had 0.711 / 0.895 / 0.988 / 0.804 |
