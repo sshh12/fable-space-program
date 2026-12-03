@@ -197,8 +197,12 @@ export type IslandInput =
    */
   | (InputBase & { kind: 'reference'; vesselId: string; reference: 'surface' | 'orbit' })
   | (InputBase & { kind: 'command'; vesselId: string; command: IslandCommand })
-  /** A pilot takes or leaves a vessel: the island latches that account's controls for it. `accountId` of the base is the pilot; `aboard` false = left. */
-  | (InputBase & { kind: 'seat'; vesselId: string; aboard: boolean })
+  /**
+   * A pilot takes or leaves a vessel: the island latches that account's controls for it. `accountId` of the base is the pilot; `aboard` false = left.
+   * `craftId` (optional): THE CRAFT OF THE VESSEL SHE SITS IN (`Island.seatOf(..).craftId`: the craft she leaves an
+   * undock with); absent or null = the craft the vessel's helm is of. A craft the vessel has not is refused.
+   */
+  | (InputBase & { kind: 'seat'; vesselId: string; aboard: boolean; craftId?: string | null })
   /** Helm grant: the account that flies the vessel from now on (null = vacant), its craft and control part by key. */
   | (InputBase & { kind: 'helm'; vesselId: string; pilot: string | null; craftId: string | null; controlPartKey: string | null })
   /** A vessel enters the island in the vessel codec (the host's add; also the admission of a passive copy, with its old head). */
@@ -540,10 +544,15 @@ export interface PairHook {
 
 // ---------------------------------------------------------------------------------------- state copy
 
-/** What a state copy is valid for: the frame body, and the ids and part set of every member in slot order (compare with `sameIslandShape`). */
+/**
+ * What a state copy is valid for: the frame body, the ids and part set of every member in slot order, and THE
+ * VESSEL IDS THE ISLAND HAS RETIRED (`Island.retiredIds`: they change with a weld alone, which is a structural
+ * operation; a state says nothing of them). Compare with `sameIslandShape`.
+ */
 export interface IslandShape {
   readonly bodyId: string;
   readonly vessels: readonly VesselShape[];
+  readonly retired: readonly string[];
 }
 
 /** A copy of an island's dynamic state (`Island.saveState`). Opaque but for what it is of. */
@@ -710,8 +719,29 @@ export interface Island {
   tierOf(vesselId: string): MemberTier | null;
   /** Position and velocity of a member's VES origin in BCI of the island's body (the vessel's own `r`, `v` while there is no reference orbit). */
   stateOf(vesselId: string): { r: Vec3; v: Vec3 } | null;
-  /** The pilot's seat as the island holds it: the latched controls, the hold direction and the velocity reference; null = no such pilot. */
-  seatOf(accountId: string): { vesselId: string; controls: ControlInputs; sasHold: Vec3 | null; reference: 'surface' | 'orbit'; latchOpenTick: number | null } | null;
+  /**
+   * The pilot's seat as the island holds it: the latched controls, the hold direction and the velocity reference; null = no such pilot.
+   * `craftId` is THE CRAFT SHE SITS IN (island codec version 2): the craft of the vessel's helm when she was
+   * seated (or the craft her `seat` input named), kept through a dock (a craft keeps its id in an assembly) and
+   * through a staging (the craft stays with the piece that holds its root part). AT AN UNDOCK EVERY SEAT GOES
+   * WITH THE PIECE THAT HOLDS ITS CRAFT, and a pilot whose craft's piece has a vacant helm takes it. Null: a
+   * seat that states no craft (the craft ended); it stays with the vessel object.
+   */
+  seatOf(accountId: string): { vesselId: string; craftId: string | null; controls: ControlInputs; sasHold: Vec3 | null; reference: 'surface' | 'orbit'; latchOpenTick: number | null } | null;
+  /**
+   * THE VESSEL IDS THE ISLAND HAS RETIRED, sorted (island codec version 2; request contact-docking-2, section 3):
+   * the ids of members WHOSE CRAFT ENDED WHILE ITS PARTS LIVE ON, which is a weld of debris and nothing else (the
+   * absorbed piece of `AdvanceReport.merged`; on a replica the member a `remove` with the reason 'removed' took
+   * away directly before a `replace` of the same tick: the two operations of a weld). NOT a vessel that was
+   * destroyed, that left, or that a dock absorbed (its craft lives and bears its id again when it undocks alone).
+   * AN ISSUED VESSEL ID IS NEVER ISSUED AGAIN FOR ANOTHER CRAFT: every vessel a division brings into being (a
+   * staging, a break, a destroyed part, an undock) is issued its id by the island - the id the vessel package
+   * derives (`singleCraftVesselId`: a pure function of the craft), unless that id is retired or is another
+   * member's; then `<that id>~<n>`, n the smallest from 2 that is neither. Every holder of the island issues
+   * the same ids from the same members and the same retired ids, before its ids are held against an
+   * operation's. The set is part of the island's bytes and of its shape (`IslandShape.retired`).
+   */
+  retiredIds(): readonly string[];
   /**
    * The environment of a member's READ-OUTS at the island's tick: the step's values (start-of-step values for the
    * next step), in an object of its own, with the altitude read-outs' surface a function of the member's state

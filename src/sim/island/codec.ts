@@ -7,8 +7,9 @@
  * tick of birth, the threshold-watch and terrain-regime flags, the coast timer; the anchor; nascent pairs;
  * U5 pairs with their clearing timers; capture constraints with their timers; admitted copies with their
  * old heads and reservation state; the pending merge tick; per pilot the latched controls, the hold
- * direction, the velocity reference and the tick the latch and dead-man timers opened; and the inputs
- * queued for ticks the island has not reached. It carries NO clock base and no phase of the control tick
+ * direction, the velocity reference, the tick the latch and dead-man timers opened and the craft she sits in;
+ * the vessel ids the island has retired (version 2: `ISLAND_CODEC_VERSION`); and the inputs queued for ticks
+ * the island has not reached. It carries NO clock base and no phase of the control tick
  * or of the sun sample: those are fixed functions of the tick (src/sim/clock.ts).
  *
  * Layout: `FSPI`, u16 version, the defsHash it was written under, the island's id, the BODY as one length-prefixed block,
@@ -29,12 +30,22 @@ import { Reader, Writer } from '../vessel/codec';
 import { poseLeaves, sameLeaf, setVesselLeaves, vesselLeaves } from '../vessel/leaves';
 import type { IslandCommand, IslandDeps, IslandInit, IslandInput, IslandTimer, MemberMode, ReservationState, StepMode } from './api';
 import { isStateOutcome } from './api';
-import { inputOrder, type IslandImpl, type Rec } from './island';
+import { inputOrder, type IslandImpl, type Rec, type Seat } from './island';
 import { IslandOpError } from './ops';
 import type { RailsEvent, RailsEventKind } from './rails';
 import { orbitOf } from './rails';
 
-export const ISLAND_CODEC_VERSION = 1;
+/**
+ * VERSION 2 (contact-docking, 2026-12-03; request contact-docking-2): every seat states THE CRAFT SHE SITS IN
+ * (`craftId`, after `latchOpenTick`), a queued `seat` input the craft it names, and after the seats come THE
+ * RETIRED VESSEL IDS (a count and the ids, sorted: `Island.retiredIds`). A reader of this build takes versions 1
+ * and 2: a version-1 body is an island that has retired nothing and whose seats are each in the craft of the helm
+ * of the vessel they are in (what a seat made at that moment states). An island is WRITTEN in version 2 only: one
+ * that was read from a version-1 blob has, from then on, the hash of its version-2 body, not that blob's.
+ */
+export const ISLAND_CODEC_VERSION = 2;
+/** The first version this build reads. */
+export const ISLAND_CODEC_FIRST_VERSION = 1;
 const MAGIC = [0x46, 0x53, 0x50, 0x49]; // "FSPI"
 
 const utf8 = new TextEncoder();
@@ -98,7 +109,7 @@ function wBytes(w: Writer, b: Uint8Array): void {
 }
 const rBytes = (r: Reader): Uint8Array => r.bytes(r.uint()).slice();
 
-function wInput(w: Writer, i: IslandInput): void {
+function wInput(w: Writer, i: IslandInput, version: number): void {
   w.u8(indexIn(INPUT_KINDS, i.kind, 'input kind'));
   w.f64(i.tick);
   wStr(w, i.accountId);
@@ -126,6 +137,7 @@ function wInput(w: Writer, i: IslandInput): void {
     case 'seat':
       wStr(w, i.vesselId);
       w.bool(i.aboard);
+      if (version >= 2) wOptStr(w, i.craftId ?? null);
       break;
     case 'helm':
       wStr(w, i.vesselId);
@@ -162,7 +174,7 @@ function wInput(w: Writer, i: IslandInput): void {
   }
 }
 
-function rInput(r: Reader): IslandInput {
+function rInput(r: Reader, version: number): IslandInput {
   const kind = fromIndex(INPUT_KINDS, r.u8(), 'input kind');
   const base = { tick: r.f64(), accountId: rStr(r), seq: r.f64() };
   switch (kind) {
@@ -182,8 +194,13 @@ function rInput(r: Reader): IslandInput {
       else command = { kind: c };
       return { ...base, kind, vesselId, command };
     }
-    case 'seat':
-      return { ...base, kind, vesselId: rStr(r), aboard: r.bool() };
+    case 'seat': {
+      const seat: Extract<IslandInput, { kind: 'seat' }> = { ...base, kind, vesselId: rStr(r), aboard: r.bool() };
+      // (Version 2: the craft the input names; an input that names none has no such field, as it was given.)
+      const craftId = version >= 2 ? rOptStr(r) : null;
+      if (craftId !== null) seat.craftId = craftId;
+      return seat;
+    }
     case 'helm':
       return { ...base, kind, vesselId: rStr(r), pilot: rOptStr(r), craftId: rOptStr(r), controlPartKey: rOptStr(r) };
     case 'add':
@@ -213,8 +230,12 @@ function defsHashOf(deps: IslandDeps): string {
   return h;
 }
 
-/** The whole island as bytes. `names` false leaves the NAMES block out (the body, and so the hash, is the same). */
-export function encodeIsland(island: IslandImpl, names: boolean): Uint8Array {
+/**
+ * The whole island as bytes. `names` false leaves the NAMES block out (the body, and so the hash, is the same).
+ * (`version` 1: the body as it was written before the seats stated a craft and the island retired ids; kept for
+ * what was recorded in it and for the proof that this build reads it. It says nothing of either.)
+ */
+export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 = ISLAND_CODEC_VERSION): Uint8Array {
   const defsHash = defsHashOf(island.deps);
   const b = new Writer();
   b.f64(island.tick);
@@ -265,15 +286,22 @@ export function encodeIsland(island: IslandImpl, names: boolean): Uint8Array {
     if (s.sasHold !== null) wVec(b, s.sasHold);
     b.bool(s.reference === 'orbit');
     wOptTick(b, s.latchOpenTick);
+    if (version >= 2) wOptStr(b, s.craftId);
+  }
+  // The retired vessel ids, sorted (version 2).
+  if (version >= 2) {
+    const retired = island.retiredIds();
+    b.uint(retired.length);
+    for (const id of retired) wStr(b, id);
   }
   // The queue in the canonical order of inputs: the order they arrived in is no state.
   const queue = island.queue.slice().sort(inputOrder);
   b.uint(queue.length);
-  for (const i of queue) wInput(b, i);
+  for (const i of queue) wInput(b, i, version);
 
   const out = new Writer();
   for (const m of MAGIC) out.u8(m);
-  out.u16(ISLAND_CODEC_VERSION);
+  out.u16(version);
   wStr(out, defsHash);
   wStr(out, island.id);
   out.block(b);
@@ -295,7 +323,7 @@ function openIsland(bytes: Uint8Array): { version: number; defsHash: string; id:
     const r = new Reader(bytes);
     for (const m of MAGIC) if (r.left < 1 || r.u8() !== m) throw new IslandOpError('format', 'not an island blob (the magic bytes are missing)');
     const version = r.u16();
-    if (version !== ISLAND_CODEC_VERSION) throw new IslandOpError('version', `island codec version ${version} is not one this build reads (${ISLAND_CODEC_VERSION})`);
+    if (version < ISLAND_CODEC_FIRST_VERSION || version > ISLAND_CODEC_VERSION) throw new IslandOpError('version', `island codec version ${version} is not one this build reads (${ISLAND_CODEC_FIRST_VERSION} to ${ISLAND_CODEC_VERSION})`);
     const defsHash = rStr(r);
     const id = rStr(r);
     const body = r.block();
@@ -637,9 +665,17 @@ export function decodeIslandInto(make: (init: IslandInit) => IslandImpl, deps: I
     for (let n = r.uint(); n > 0; n--) island.captures.push({ a: rStr(r), b: rStr(r), aPort: r.uint(), bPort: r.uint(), state: rBytes(r), clampTicks: r.f64(), ageTicks: r.f64(), dwellTicks: r.f64() });
     for (let n = r.uint(); n > 0; n--) {
       const accountId = rStr(r);
-      island.seats.set(accountId, { accountId, vesselId: rStr(r), controls: rControls(r), sasHold: r.bool() ? rVec(r) : null, reference: r.bool() ? 'orbit' : 'surface', latchOpenTick: rOptTick(r) });
+      const seat: Seat = { accountId, vesselId: rStr(r), craftId: null, controls: rControls(r), sasHold: r.bool() ? rVec(r) : null, reference: r.bool() ? 'orbit' : 'surface', latchOpenTick: rOptTick(r) };
+      if (o.version >= 2) seat.craftId = rOptStr(r);
+      else {
+        // (Version 1 states no craft: the craft of the helm of the vessel she is in, as a seat made now would state it.)
+        const rec = island.rec(seat.vesselId);
+        seat.craftId = rec ? island.helmCraftId(rec) : null;
+      }
+      island.seats.set(accountId, seat);
     }
-    for (let n = r.uint(); n > 0; n--) island.queue.push(rInput(r));
+    if (o.version >= 2) for (let n = r.uint(); n > 0; n--) island.retire(rStr(r));
+    for (let n = r.uint(); n > 0; n--) island.queue.push(rInput(r, o.version));
     if (r.left !== 0) throw new IslandOpError('format', `the body has ${r.left} bytes this version does not read`);
     if (o.names) {
       const nr = o.names;

@@ -588,7 +588,7 @@ export function undockPort(island: IslandImpl, rec: Rec, part: number, impulse =
   const controlKey = v.helm.controlPart >= 0 && v.helm.controlPart < v.parts.length ? partKeyOf(v, v.helm.controlPart) : null;
   // The spring of the port that was commanded (the two of a pair have one value).
   undock(v, k, impulse ? undockImpulseOf(v, part) : 0, ctx);
-  island.dockAccess.divided(rec, idBefore, ctx.spawned, controlKey);
+  island.dockAccess.divided(rec, idBefore, ctx.spawned, ctx.events, controlKey);
   island.dockAccess.pushEvents(ctx.events);
   if (ctx.spawned.length > 0) afterUndocked(island, keyA, keyB);
   return null;

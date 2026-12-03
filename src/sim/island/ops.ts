@@ -138,6 +138,8 @@ export function applyIslandOp(island: IslandImpl, op: IslandOp, vesselId?: strin
 export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: string | undefined): IslandOpChecksum | null {
   const access = island.opAccess;
   const tick = island.tick;
+  // (A weld is a `remove` and the `replace` that follows it at once: every other operation forgets what a `remove` named.)
+  if (op.op !== 'replace') access.forget();
   switch (op.op) {
     case 'split': {
       const rec = memberAt(island, op.slot, vesselId);
@@ -150,6 +152,8 @@ export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: stri
       }
       const ctx: StepContext = { ut: island.ut, env: access.envOf(rec), instant: false, events: [], spawned: [] };
       const created = separateVessel(v, op.cutJoints, [], ctx);
+      // The island issues the ids of the pieces (and the member's own, when it is one craft now) BEFORE they are held against the operation's.
+      access.issue(rec, id, created, ctx.events);
       if (!sameIds(created, op.newVesselIds)) throw new IslandOpError('ids', `the split of "${id}" made [${created.map((x) => x.id).join(', ')}], the operation states [${op.newVesselIds.join(', ')}]`);
       access.pushEvents(ctx.events);
       for (const s of created) access.adopt(s, rec);
@@ -166,6 +170,7 @@ export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: stri
       for (const i of op.parts) if (!Number.isInteger(i) || i < 0 || i >= v.parts.length) throw new IslandOpError('joint', `vessel "${v.id}" has no part ${i}`);
       const ctx: StepContext = { ut: island.ut, env: access.envOf(rec), instant: false, events: [], spawned: [] };
       destroyParts(v, op.parts, op.cause, ctx);
+      access.issue(rec, id, ctx.spawned, ctx.events);
       access.pushEvents(ctx.events);
       for (const s of ctx.spawned) access.adopt(s, rec);
       const gone = v.destroyed || v.parts.length === 0;
@@ -215,6 +220,8 @@ export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: stri
     case 'remove': {
       const rec = memberAt(island, op.slot, vesselId);
       access.pushOp({ tick, vesselId: rec.vessel.id, body: op, checksum: null });
+      // (The object was not lost: when a `replace` follows at once, this is the piece a weld ended, and its id is retired there.)
+      if (op.reason === 'removed') access.ended(rec.vessel.id);
       access.depart(rec, op.reason === 'destroyed' ? 'destroyed' : op.reason === 'removed' ? 'removed' : 'left');
       return null;
     }
@@ -265,6 +272,8 @@ export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: stri
       const rec = memberAt(island, op.slot, vesselId);
       const vessel = decodeBlob(island, op.vessel.bytes, op.vessel.encoding);
       if (vessel.id !== rec.vessel.id) throw new IslandOpError('ids', `the blob holds vessel "${vessel.id}", ${vesselId === undefined ? `slot ${op.slot} holds` : 'the operation names'} "${rec.vessel.id}"`);
+      // A WELD: the member a `remove` took away directly before this, at this tick, ended in this vessel, and its id is never issued again.
+      access.welded();
       // The record stays (its seat, its tick of birth, its place in every pair list): the vessel's whole state is the blob's.
       access.wake(rec);
       access.dropOutcome(rec);

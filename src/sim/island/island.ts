@@ -123,6 +123,8 @@ export const LINK_REACH_SPREAD = 8;
 export interface Seat {
   accountId: string;
   vesselId: string;
+  /** The craft of that vessel she sits in (`Island.seatOf`); null = none stated. */
+  craftId: string | null;
   controls: ControlInputs;
   sasHold: Vec3 | null;
   reference: 'surface' | 'orbit';
@@ -213,6 +215,21 @@ const sameStrings = (a: readonly string[], b: readonly string[]): boolean => a.l
 /** The canonical order of inputs (ARCHITECTURE 6.1): tick, account id, sequence. */
 export const inputOrder = (a: IslandInput, b: IslandInput): number => a.tick - b.tick || byId(a.accountId, b.accountId) || a.seq - b.seq;
 const pairKey = (a: string, b: string): string => (a < b ? `${a}\n${b}` : `${b}\n${a}`);
+
+/**
+ * The vessels a division made take the ids an island issued to them (`Island.retiredIds`): each stated id is the
+ * vessel's derived id or `<derived id>~<n>`. False, nothing changed, when the two lists are not of one division.
+ */
+function takeIssuedIds(created: readonly Vessel[], stated: readonly string[]): boolean {
+  if (created.length !== stated.length) return false;
+  for (let i = 0; i < created.length; i++) {
+    const derived = created[i]!.id;
+    const id = stated[i]!;
+    if (id !== derived && !(id.startsWith(`${derived}~`) && /^[1-9][0-9]*$/.test(id.slice(derived.length + 1)))) return false;
+  }
+  for (let i = 0; i < created.length; i++) created[i]!.id = stated[i]!;
+  return true;
+}
 export const orderedPair = (a: string, b: string): PairRef => (a < b ? { a, b } : { a: b, b: a });
 
 /** Why a seat's controls and commands are refused on a vessel nobody aboard can command. */
@@ -315,6 +332,12 @@ export class IslandImpl implements Island {
   /** Ticks between two tests of the armed margin (`claim.armedTestInterval`). */
   readonly armedTestTicks: number;
   readonly seats = new Map<string, Seat>();
+  /** The vessel ids the island has retired (`Island.retiredIds` has the rule). State: in the bytes, sorted; of the shape. */
+  readonly retired = new Set<string>();
+  /** The member the last executed operation took away with the reason 'removed' (`opAccess.ended`); null = that was not the last operation. Not state: a weld's two operations are executed back to back. */
+  private endedByOp: { tick: number; vesselId: string } | null = null;
+  /** `retired`, sorted, as the shape and the codec name it; null = to be made again. Not state. */
+  private retiredSorted: readonly string[] | null = [];
   /** Inputs stamped for ticks the island has not reached, in arrival order. */
   queue: IslandInput[] = [];
   nascentPairs: PairRef[] = [];
@@ -564,6 +587,63 @@ export class IslandImpl implements Island {
 
   seatOf(accountId: string): Seat | null {
     return this.seats.get(accountId) ?? null;
+  }
+
+  retiredIds(): readonly string[] {
+    return (this.retiredSorted ??= [...this.retired].sort(byId));
+  }
+
+  /** A vessel id is retired (a weld ended its craft; the decoder). */
+  retire(vesselId: string): void {
+    if (this.retired.has(vesselId)) return;
+    this.retired.add(vesselId);
+    this.retiredSorted = null;
+  }
+
+  /**
+   * THE ID THE ISLAND ISSUES for a vessel a division brought into being under the derived id `id`
+   * (`Island.retiredIds` has the rule): `id` itself unless it is retired or another member's; then `<id>~<n>`, n
+   * the smallest from 2 that is neither. `self` is the member that bears the id it is asked about (a divided
+   * member whose own id was derived anew: it is no other member).
+   */
+  private issuedId(id: string, self: Rec | null): string {
+    const free = (x: string): boolean => {
+      if (this.retired.has(x)) return false;
+      const m = this.byVesselId.get(x);
+      return m === undefined || m === self;
+    };
+    if (free(id)) return id;
+    for (let n = 2; ; n++) if (free(`${id}~${n}`)) return `${id}~${n}`;
+  }
+
+  /**
+   * A DIVISION OF A MEMBER HAS BEEN MADE by the vessel package (a staging or a break in its step, a destroyed
+   * part, a cut, an undock): THE ISLAND ISSUES THE IDS before anything of it is reported or held against an
+   * operation. The member's own id, when the division derived it anew (a piece of an assembly that is one craft
+   * now), and the id of every vessel it brought into being: each is the derived id or, where that is retired or
+   * another member's, the next free `<id>~<n>`. What the division wrote of the new vessels under their derived
+   * ids is put right (the events that name them, the structural records an operation is made of), and a member
+   * whose id changed is filed under the new one (`renamed`).
+   */
+  private issue(rec: Rec, idBefore: string, created: readonly Vessel[], events: readonly SimEvent[], records: readonly StructuralRecord[] | undefined): void {
+    const v = rec.vessel;
+    if (v.id !== idBefore) {
+      v.id = this.issuedId(v.id, rec);
+      if (v.id !== idBefore) this.renamed(rec, idBefore);
+    }
+    let changed: Map<string, string> | null = null;
+    for (const piece of created) {
+      const id = this.issuedId(piece.id, null);
+      if (id === piece.id) continue;
+      (changed ??= new Map()).set(piece.id, id);
+      piece.id = id;
+    }
+    if (changed === null) return;
+    const put = (ids: string[]): void => {
+      for (let k = 0; k < ids.length; k++) ids[k] = changed!.get(ids[k]!) ?? ids[k]!;
+    };
+    for (const e of events) if (e.type === 'decoupled' || e.type === 'fairingJettisoned' || e.type === 'undocked') put(e.newVesselIds);
+    if (records) for (const r of records) put(r.newVesselIds);
   }
 
   /** The anchor: the lowest vessel id among the attended members, else the lowest id (ARCHITECTURE 5.1). */
@@ -1075,8 +1155,14 @@ export class IslandImpl implements Island {
     return rec;
   }
 
-  private newSeat(accountId: string, rec: Rec): Seat {
-    return { accountId, vesselId: rec.vessel.id, controls: cloneControls(NEUTRAL_CONTROLS), sasHold: null, reference: 'surface', latchOpenTick: null };
+  /** A new seat in a member's vessel: in the craft named, else in the craft the vessel's helm is of. */
+  private newSeat(accountId: string, rec: Rec, craftId: string | null = null): Seat {
+    return { accountId, vesselId: rec.vessel.id, craftId: craftId ?? this.helmCraftId(rec), controls: cloneControls(NEUTRAL_CONTROLS), sasHold: null, reference: 'surface', latchOpenTick: null };
+  }
+
+  /** The id of the craft a member's helm is of; null for a vessel without one. */
+  helmCraftId(rec: Rec): string | null {
+    return rec.vessel.crafts[rec.vessel.helm.craft]?.craftId ?? null;
   }
 
   remove(vesselId: string, _reason: 'left' | 'removed' = 'left'): Vessel | null {
@@ -1762,13 +1848,17 @@ export class IslandImpl implements Island {
           for (const i of b.cutJoints) if (!(i >= 0 && i < twin.parts.length) || twin.parts[i]!.parent < 0) throw new Error('joint');
           const ctx: StepContext = { ut: this.ut, env: this.envAt(s.rec, this.ut), instant: false, events: [], spawned: [] };
           const created = separateVessel(twin, b.cutJoints, [], ctx);
-          if (!sameStrings(created.map((x) => x.id), b.newVesselIds)) throw new Error('ids');
+          // (A replica issues the ids of its pieces as the server issued them, from the same members and the same retired ids.)
+          if (!takeIssuedIds(created, b.newVesselIds)) throw new Error('ids');
           for (const piece of created) cut(piece, s, source);
           structureOf(twin);
         } else {
           for (const i of b.parts) if (!(i >= 0 && i < twin.parts.length)) throw new Error('part');
           const ctx: StepContext = { ut: this.ut, env: this.envAt(s.rec, this.ut), instant: false, events: [], spawned: [] };
           destroyParts(twin, b.parts, b.cause, ctx);
+          // (The ids of the pieces as the server issued them, where the step's record of the operation states them.)
+          const stated = this.opBorn.get(op);
+          if (stated !== undefined && !takeIssuedIds(ctx.spawned, stated)) throw new Error('ids');
           for (const piece of ctx.spawned) cut(piece, s, source);
           // The replica's blast, from the state its copy was destroyed in: on every other vessel it holds.
           for (const ev of ctx.events) {
@@ -1823,11 +1913,14 @@ export class IslandImpl implements Island {
       else if (s.ok && (s.rec.vessel.parts.length !== rec.vessel.parts.length || s.rec.vessel.id !== rec.vessel.id)) s.ok = false;
     }
     this.opSource.clear();
+    this.opBorn.clear();
     this.pushedBy.clear();
   }
   /** The member each `destroy` of the step under way was made on, and the members each member's explosions pushed (`following`; empty between steps). */
   private readonly opSource = new Map<AppliedOp, Rec>();
   private readonly pushedBy = new Map<Rec, Rec[]>();
+  /** The ids the island issued to the pieces of each `destroy` of the step under way (its body does not state them; `following`; empty between steps). */
+  private readonly opBorn = new Map<AppliedOp, readonly string[]>();
 
   /** What a replica holds of a member is no longer known, nor of any member whose twin was cut from its twin: each is told whole next. */
   private voidShadow(rec: Rec): void {
@@ -1945,7 +2038,8 @@ export class IslandImpl implements Island {
   /** What follows a member's step: events, new vessels, a destroyed vessel, the state machine, the terrain accounting. */
   private postStep(rec: Rec, pre: PreStep, res: StepResult, ut0: number, utNew: number, dt: number, born: Rec[]): boolean {
     const v = rec.vessel;
-    if (v.id !== pre.id) this.renamed(rec, pre.id);
+    // The ids of what the step brought into being (and the member's own, when a separation of an assembly derived it anew) are the island's to issue.
+    if (v.id !== pre.id || res.spawned.length > 0) this.issue(rec, pre.id, res.spawned, res.events, res.records);
     const env = pre.env;
     const must = pre.must;
     if (res.path === 'free') this.counters.freeSteps++;
@@ -2066,7 +2160,10 @@ export class IslandImpl implements Island {
     for (const r of records) {
       const applied: AppliedOp = { tick: this.tick + 1, vesselId: r.vesselId, body: opFromRecord(r, rec.slot), checksum: rec.vessel.destroyed || rec.vessel.parts.length === 0 ? null : checksumOfVessel(rec.vessel) };
       this.pushOp(applied);
-      if (follow) this.opSource.set(applied, rec);
+      if (follow) {
+        this.opSource.set(applied, rec);
+        if (r.op === 'destroy') this.opBorn.set(applied, r.newVesselIds);
+      }
     }
   }
 
@@ -2348,7 +2445,9 @@ export class IslandImpl implements Island {
     const v = rec.vessel;
     const ctx: StepContext = { ut: utOfTick(this.tick + 1), env: this.envAt(rec, this.ut), instant: false, events: [], spawned: [] };
     if (this.recordOps) ctx.records = [];
+    const idBefore = v.id;
     destroyParts(v, parts, 'collision', ctx);
+    this.issue(rec, idBefore, ctx.spawned, ctx.events, ctx.records);
     for (const e of ctx.events) this.report.events.push(e);
     if (ctx.records) this.reportRecords(rec, ctx.records);
     for (const s of ctx.spawned) {
@@ -2376,7 +2475,9 @@ export class IslandImpl implements Island {
     if (this.recordOps) ctx.records = [];
     const held = v.hold;
     for (const i of cut) ctx.events.push({ type: 'jointBroken', ut: ctx.ut, vesselId: v.id, partId: eventPartId(v, v.parts[i]!) });
+    const idBefore = v.id;
     const pieces = separateVessel(v, cut, [], ctx);
+    this.issue(rec, idBefore, pieces, ctx.events, ctx.records);
     for (const x of [v, ...pieces]) releaseHold(x, held);
     for (const e of ctx.events) this.report.events.push(e);
     if (ctx.records) {
@@ -3163,15 +3264,19 @@ export class IslandImpl implements Island {
         const rec = this.rec(input.vesselId);
         if (!rec) return refuse('No vessel');
         if (input.aboard) {
+          // The craft she sits in: the one the input names (a craft of this vessel), else the craft of the vessel's helm.
+          const craftId = input.craftId ?? null;
+          if (craftId !== null && !rec.vessel.crafts.some((c) => c.craftId === craftId)) return refuse('No such craft');
           const old = this.seats.get(input.accountId);
           if (old) {
             const prev = this.rec(old.vesselId);
             if (prev && prev !== rec) {
               if (prev.pilot === input.accountId) prev.pilot = null;
               old.vesselId = rec.vessel.id;
+              old.craftId = craftId ?? this.helmCraftId(rec);
               prev.attended = this.seated(prev);
-            }
-          } else this.seats.set(input.accountId, this.newSeat(input.accountId, rec));
+            } else if (craftId !== null) old.craftId = craftId;
+          } else this.seats.set(input.accountId, this.newSeat(input.accountId, rec, craftId));
           // A vacant helm is taken at once; an occupied one stays with its pilot until a `helm` input grants it.
           if (rec.pilot === null) rec.pilot = input.accountId;
           rec.attended = true;
@@ -3204,7 +3309,11 @@ export class IslandImpl implements Island {
         if (input.pilot !== null) {
           const seat = this.seats.get(input.pilot);
           if (!seat) this.seats.set(input.pilot, this.newSeat(input.pilot, rec));
-          else seat.vesselId = v.id;
+          else if (seat.vesselId !== v.id) {
+            // (A seat that comes from another vessel is a seat in the craft of the helm she is given; one in this vessel keeps the craft she sits in.)
+            seat.vesselId = v.id;
+            seat.craftId = this.helmCraftId(rec);
+          }
         }
         this.report.events.push({ type: 'helmChanged', ut: this.ut, vesselId: v.id, accountId: input.pilot, callsign: null, craftId: v.crafts[v.helm.craft]!.craftId });
         return ok;
@@ -3512,32 +3621,95 @@ export class IslandImpl implements Island {
      * An undock divided a member: the pieces are members born at this tick and nascent pairs of it and of each other.
      * A PILOT STAYS WITH HER CRAFT (the lead's rule of 2026-12-03; request contact-docking-2): the member's vessel
      * object goes with the piece that holds the assembly's first part, the HELM with the piece that holds the part
-     * it is flown from (`controlKey`: the control part before the division; `separateVessel`). When that piece is
-     * another vessel now, the pilot at the helm and her seat go with it: she flies on in the craft she sat in,
-     * and the piece she left (a station her ferry was docked to) is attended only by whoever else is seated in it.
+     * it is flown from (`controlKey`: the control part before the division; `separateVessel`), and EVERY SEAT with
+     * the piece that holds the craft she sits in (`reseat`): the pilot at the helm flies on in the craft she sat
+     * in, a pilot who was aboard another's vessel leaves at the helm of her own craft, and the piece they left (a
+     * station a ferry was docked to) is attended only by whoever else is seated in it.
      */
-    divided: (rec: Rec, idBefore: string, spawned: readonly Vessel[], controlKey: string | null): void => {
-      if (rec.vessel.id !== idBefore) this.renamed(rec, idBefore);
+    divided: (rec: Rec, idBefore: string, spawned: readonly Vessel[], events: readonly SimEvent[], controlKey: string | null): void => {
+      // (The ids first: the member's own, when it is one craft now, and the pieces'; `issue`.)
+      this.issue(rec, idBefore, spawned, events, undefined);
       const pieces = spawned.map((s) => this.adopt(s, rec));
-      if (rec.pilot !== null && controlKey !== null && findPartByKey(rec.vessel, controlKey) < 0) {
-        const hers = pieces.find((p) => findPartByKey(p.vessel, controlKey) >= 0);
-        if (hers) {
-          const seat = this.seats.get(rec.pilot);
-          if (seat && seat.vesselId === rec.vessel.id) seat.vesselId = hers.vessel.id;
-          hers.pilot = rec.pilot;
-          rec.pilot = null;
-          hers.attended = this.seated(hers);
-          rec.attended = this.seated(rec);
-        }
-      }
+      if (pieces.length > 0 && this.seats.size > 0) this.reseat(rec, pieces, controlKey);
       this.afterStructureChange(rec);
       this.report.replan.push(rec.vessel.id);
     },
   };
 
+  /**
+   * EVERY PILOT LEAVES AN UNDOCK IN HER OWN CRAFT (the lead's order of 2026-12-03; request contact-docking-2). The
+   * member `rec` was divided into itself and `pieces`. Every seat that was in it goes with THE PIECE THAT HOLDS
+   * THE CRAFT SHE SITS IN (`Seat.craftId`: an undock cuts no craft), seats in the order of their accounts. A seat
+   * that states no craft, or a craft no piece has: the pilot at the helm goes with the piece that holds the part
+   * the helm is flown from (`controlKey`, taken before the division), anyone else stays with the vessel object.
+   * THE HELMS: the pilot who was at the helm is at the helm of the piece she is in now (the helm itself went
+   * with its control part: `separateVessel`); a piece whose helm the division left vacant - a new piece, or the
+   * one the helm's pilot left - is taken by the first pilot seated in it whose craft it holds, at that craft's
+   * helm and its default control part. Attendance follows the seats.
+   */
+  private reseat(rec: Rec, pieces: readonly Rec[], controlKey: string | null): void {
+    const id = rec.vessel.id;
+    const all = [rec, ...pieces];
+    const helmPilot = rec.pilot;
+    const aboard: Seat[] = [];
+    for (const seat of this.seats.values()) if (seat.vesselId === id) aboard.push(seat);
+    if (aboard.length === 0) return;
+    aboard.sort((a, b) => byId(a.accountId, b.accountId));
+    const holds = (p: Rec, craftId: string): boolean => p.vessel.crafts.some((c) => c.craftId === craftId);
+    for (const seat of aboard) {
+      const craftId = seat.craftId;
+      let to = craftId === null ? undefined : all.find((p) => holds(p, craftId));
+      if (to === undefined) to = seat.accountId === helmPilot && controlKey !== null ? (all.find((p) => findPartByKey(p.vessel, controlKey) >= 0) ?? rec) : rec;
+      seat.vesselId = to.vessel.id;
+    }
+    /** The pilot of a seat takes the helm of the piece she is in: at the craft she sits in, where the piece's helm is not of it. */
+    const takes = (p: Rec, seat: Seat): void => {
+      p.pilot = seat.accountId;
+      const craft = seat.craftId === null ? -1 : p.vessel.crafts.findIndex((c) => c.craftId === seat.craftId);
+      if (craft >= 0 && p.vessel.helm.craft !== craft) p.vessel.helm = { accountId: p.vessel.helm.accountId, craft, controlPart: defaultControlPart(p.vessel, craft) };
+    };
+    const helmSeat = helmPilot !== null ? this.seats.get(helmPilot) : undefined;
+    let left = false;
+    if (helmPilot !== null && helmSeat !== undefined && aboard.includes(helmSeat)) {
+      const hers = all.find((p) => p.vessel.id === helmSeat.vesselId) ?? rec;
+      left = hers !== rec;
+      if (left) rec.pilot = null;
+      // The helm she flew went with its control part: where that is the piece she is in, it is hers as it was.
+      if (controlKey !== null && findPartByKey(hers.vessel, controlKey) >= 0) hers.pilot = helmPilot;
+      else takes(hers, helmSeat);
+    }
+    const moved = aboard.some((s) => s.vesselId !== id);
+    for (const p of all) {
+      if (p.pilot === null && (p !== rec || left)) {
+        const seat = aboard.find((s) => s.vesselId === p.vessel.id && s.craftId !== null && holds(p, s.craftId));
+        if (seat) takes(p, seat);
+      }
+      if (p !== rec || moved) p.attended = this.seated(p);
+    }
+  }
+
   /** The operations module's way in: the pieces of `applyOp` that touch the island's own lists. */
   readonly opAccess = {
     adopt: (vessel: Vessel, parent: Rec): Rec => this.adopt(vessel, parent),
+    /** The ids of what an operation's division brought into being are the island's to issue, before they are held against the operation's (`issue`). */
+    issue: (rec: Rec, idBefore: string, created: readonly Vessel[], events: readonly SimEvent[]): void => this.issue(rec, idBefore, created, events, undefined),
+    /**
+     * THE TWO OPERATIONS OF A WELD, on every holder alike (`Island.retiredIds`): a `remove` with the reason 'removed'
+     * names the member it took away (`ended`); a `replace` that is the very next operation executed, at the same
+     * tick, is the weld that member ended in, and its vessel id is retired (`welded`). Any other operation between
+     * the two forgets the name (`executeIslandOp` asks `welded` or `forget` for each).
+     */
+    ended: (vesselId: string): void => {
+      this.endedByOp = { tick: this.tick, vesselId };
+    },
+    welded: (): void => {
+      const e = this.endedByOp;
+      this.endedByOp = null;
+      if (e !== null && e.tick === this.tick) this.retire(e.vesselId);
+    },
+    forget: (): void => {
+      this.endedByOp = null;
+    },
     depart: (rec: Rec, reason: Departure['reason']): void => this.depart(rec, reason, this.ut),
     afterStructureChange: (rec: Rec): void => this.afterStructureChange(rec),
     pushEvents: (events: readonly SimEvent[]): void => {
@@ -3773,7 +3945,9 @@ export class IslandImpl implements Island {
     this.bornSince.length = 0;
     this.blasts.length = 0;
     this.opSource.clear();
+    this.opBorn.clear();
     this.pushedBy.clear();
+    this.endedByOp = null;
     this.own.length = 0;
     this.anchorLeft = false;
     this.pendingHandOver = null;

@@ -1,0 +1,514 @@
+/**
+ * THE ISLAND'S BYTES, VERSION 2 (the lead's order of 2026-12-03; request contact-docking-2, sections 1 and 3):
+ *
+ *  (a) EVERY PILOT LEAVES AN UNDOCK IN HER OWN CRAFT. A seat states the craft she sits in (`Island.seatOf(..).craftId`).
+ *      Two piloted ferries dock: the base's pilot keeps the helm, the other is aboard. At the undock each leaves
+ *      in her own craft, at its helm. (Until this version the one aboard stayed with the vessel object.)
+ *  (b) AN ISSUED VESSEL ID IS NEVER ISSUED AGAIN FOR ANOTHER CRAFT. The id of a piece is a pure function of its
+ *      craft (`<launched craft>~<root part>`); a part that roots a piece, is WELDED into another piece and breaks
+ *      off again roots a new craft under the old vessel id. The island retires the id of a piece a weld ended
+ *      (`Island.retiredIds`) and issues `<id>~<n>` where the derived id is retired.
+ *
+ * Each on the server and on a replica by hash, across the state copy's ring in both modes, and from a version-1
+ * blob. A craft that a dock absorbed and that undocks alone bears its own id again (nothing is retired by a dock).
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { UniverseRules } from '@/core/contracts/net';
+import type { SimEvent } from '@/core/contracts/sim';
+import { v3 } from '@/core/math/vec3';
+import { createIsland, decodeIsland, IslandOpError, type AdvanceReport, type AppliedOp, type Island, type IslandDeps, type IslandInput, type IslandOp, type MergedFragment } from '@/sim/island';
+import { encodeIsland, ISLAND_CODEC_VERSION } from '@/sim/island/codec';
+import type { IslandImpl } from '@/sim/island/island';
+import { defaultControlPart, vesselClearance, type Vessel } from '@/sim/vessel';
+import { partKeyOf } from '@/sim/vessel/ids';
+import { controls, input, islandAt, loadLibrary, orbiter, PILOT, replicaAgrees, setup, stepBoth, TICK0, type Setup } from '../sim-island/helpers';
+import { ringProof } from '../sim-island/stateRing';
+import { arm, meet, middle } from './dockScenes';
+import { craft, FERRY, lowOrbit } from './scenes';
+import { debrisOf, EARTH_MU, LEO, shedPieces, wreckRules } from './wreckScenes';
+
+const OTHER = 'pilot-b';
+
+let s: Setup;
+let pieces: Vessel[];
+beforeAll(async () => {
+  s = setup(await loadLibrary());
+  pieces = shedPieces(s);
+});
+
+/** Who sits where, as text: account, vessel, craft; then each member with its pilot and its helm's craft. */
+const seatsOf = (island: Island): string =>
+  `${[PILOT, OTHER].map((a) => `${a}@${island.seatOf(a)?.vesselId ?? '-'}/${island.seatOf(a)?.craftId ?? '-'}`).join(' ')} | ${island.members.map((m) => `${m.vessel.id}:${m.pilot ?? '-'}:${m.attended ? 'attended' : 'alone'}:${m.vessel.crafts[m.vessel.helm.craft]?.craftId ?? '-'}`).join(' ')}`;
+
+/** What a tick reported and left, as text. */
+const told = (island: Island, r: AdvanceReport): string =>
+  `${r.events.map((e) => e.type).join()} / ${r.ops.map((o) => `${o.body.op}:${o.vesselId}${o.body.op === 'outcome' ? `:${o.body.member.length}` : ''}`).join()} / ${(r.merged ?? []).map((m) => `${m.vesselId}>${m.intoVesselId}`).join()} / ${seatsOf(island)} / ${island.retiredIds().join()} / ${island.hash()}`;
+
+const serving = (island: Island): Island => {
+  island.recordOps = true;
+  island.compactOutcomes = true;
+  return island;
+};
+
+/**
+ * Two ferries of one mass at each other's ports, in the middle of the capture envelope: `a-ferry` is the dock's
+ * base (the lower id), `b-ferry` is absorbed. `b-ferry` is flown by OTHER; `a-ferry` by PILOT, or by nobody.
+ */
+function ferries(basePiloted: boolean): Island {
+  const orbit = lowOrbit(s.defs, 'earth', 400e3);
+  const island = islandAt(s, 'earth');
+  const a = craft(s.defs, FERRY, 'a-ferry', orbit, v3.zero());
+  const b = craft(s.defs, FERRY, 'b-ferry', orbit, { x: 0, y: 0, z: 40 });
+  const pa = arm(a, 'sc-port');
+  const pb = arm(b, 'sc-port');
+  meet(a, pa, b, pb, middle(pa, pb));
+  island.add(a, basePiloted ? { pilot: PILOT, attended: true } : {});
+  island.add(b, { pilot: OTHER, attended: true });
+  island.recordOps = true;
+  return island;
+}
+
+const docks = (r: AdvanceReport): Extract<SimEvent, { type: 'docked' }> | undefined => r.events.find((e): e is Extract<SimEvent, { type: 'docked' }> => e.type === 'docked');
+
+/** Fly a server and its replica to the hard dock; the replica is the server by the law of a contact's outcomes at every control tick. */
+function toDock(server: Island, replica: Island, pending: AppliedOp[]): Extract<SimEvent, { type: 'docked' }> {
+  for (let i = 0; i < 40 * 120; i++) {
+    const both = stepBoth(server, replica, pending);
+    const docked = docks(both.server);
+    if (server.tick % 4 === 0) expect(replicaAgrees(server, replica), `control tick +${i}`).toBeNull();
+    if (docked) return docked;
+  }
+  throw new Error('the two ports do not reach the hard dock');
+}
+
+const levers = (vesselId: string): Parameters<typeof input>[1] => ({ kind: 'controls', vesselId, controls: controls({ pitch: 0.25 }), sasHold: null });
+
+describe('every pilot leaves an undock in her own craft', () => {
+  it('two piloted ferries dock: one is at the helm, the other aboard; at the undock each leaves in her own craft, at its helm; a replica follows to the hash', () => {
+    const server = ferries(true);
+    const replica = decodeIsland(s.deps, server.encode(), { mode: 'predict' });
+    const pending: AppliedOp[] = [];
+    // Before the dock: each seat is in the craft she flies.
+    expect(server.seatOf(PILOT)).toMatchObject({ vesselId: 'a-ferry', craftId: 'a-ferry' });
+    expect(server.seatOf(OTHER)).toMatchObject({ vesselId: 'b-ferry', craftId: 'b-ferry' });
+    const herPart = partKeyOf(server.member('b-ferry')!.vessel, server.member('b-ferry')!.vessel.helm.controlPart);
+    const docked = toDock(server, replica, pending);
+    expect(docked.absorbedVesselId).toBe('b-ferry');
+    const assemblyId = docked.vesselId;
+    for (const island of [server, replica]) {
+      // ONE AT THE HELM, THE OTHER ABOARD: the base keeps its helm; the absorbed craft's pilot sits in the assembly, in her craft.
+      expect(island.member(assemblyId)!.pilot).toBe(PILOT);
+      expect(island.seatOf(PILOT)).toMatchObject({ vesselId: assemblyId, craftId: 'a-ferry' });
+      expect(island.seatOf(OTHER)).toMatchObject({ vesselId: assemblyId, craftId: 'b-ferry' });
+      expect(island.applyInput(input(island.tick, levers(assemblyId), OTHER)).accepted).toBe(false);
+    }
+    for (let i = 0; i < 16; i++) stepBoth(server, replica, pending);
+    expect(replica.hash()).toBe(server.hash());
+    // (The island decoded from its bytes holds the seats' craft: one hash.)
+    const again = decodeIsland(s.deps, server.encode());
+    expect(again.hash()).toBe(server.hash());
+    expect(again.seatOf(OTHER)?.craftId).toBe('b-ferry');
+    // THE UNDOCK, by the command of the pilot at the helm, on both (a command is applied by every holder of the island).
+    for (const island of [server, replica]) {
+      expect(island.applyInput(input(island.tick, { kind: 'command', vesselId: assemblyId, command: { kind: 'undock', portId: 'a-ferry/sc-port' } })).outcome).toMatchObject({ ok: true });
+    }
+    for (const island of [server, replica]) {
+      expect(island.member(assemblyId)).toBeNull();
+      // THE BASE'S PILOT in her ferry, as before.
+      expect(island.seatOf(PILOT)).toMatchObject({ vesselId: 'a-ferry', craftId: 'a-ferry' });
+      expect(island.member('a-ferry')).toMatchObject({ pilot: PILOT, attended: true });
+      // THE ONE WHO WAS ABOARD LEAVES IN HER OWN CRAFT, AT ITS HELM: a vessel of her ferry's own id again, hers to fly.
+      expect(island.seatOf(OTHER)).toMatchObject({ vesselId: 'b-ferry', craftId: 'b-ferry' });
+      const hers = island.member('b-ferry')!;
+      expect(hers).toMatchObject({ pilot: OTHER, attended: true });
+      expect(hers.vessel.crafts[hers.vessel.helm.craft]!.craftId).toBe('b-ferry');
+      expect(hers.vessel.helm.controlPart).toBe(defaultControlPart(hers.vessel, hers.vessel.helm.craft));
+      expect(partKeyOf(hers.vessel, hers.vessel.helm.controlPart)).toBe(herPart);
+      // (A dock retires nothing: each craft bears its own id again.)
+      expect(island.retiredIds()).toEqual([]);
+      // Each one's levers reach her own ferry and no other.
+      expect(island.applyInput(input(island.tick, levers('b-ferry'), OTHER)).accepted).toBe(true);
+      expect(island.applyInput(input(island.tick, levers('a-ferry'), OTHER)).accepted).toBe(false);
+      expect(island.applyInput(input(island.tick, levers('a-ferry'))).accepted).toBe(true);
+      expect(island.applyInput(input(island.tick, levers('b-ferry'))).accepted).toBe(false);
+    }
+    for (let i = 0; i < 240; i++) {
+      stepBoth(server, replica, pending);
+      if (server.tick % 4 === 0) expect(replicaAgrees(server, replica), `after the undock, control tick +${i}`).toBeNull();
+    }
+    expect(seatsOf(replica)).toBe(seatsOf(server));
+    console.log(`two piloted ferries, after the undock: ${seatsOf(server)}`);
+  });
+
+  it('a pilot who boards the base\'s craft by a seat input that names it: at the undock the helm\'s pilot leaves in her ferry, and the one aboard takes the helm of the craft she sits in', () => {
+    const server = ferries(false);
+    const replica = decodeIsland(s.deps, server.encode(), { mode: 'predict' });
+    const pending: AppliedOp[] = [];
+    const docked = toDock(server, replica, pending);
+    const assemblyId = docked.vesselId;
+    for (const island of [server, replica]) {
+      // The base's helm was vacant: the absorbed craft's pilot flies the assembly, by the helm she had (e6726150).
+      expect(island.member(assemblyId)!.pilot).toBe(OTHER);
+      // A seat in a craft the vessel has not is refused; PILOT comes aboard in the base's craft.
+      expect(island.applyInput(input(island.tick, { kind: 'seat', vesselId: assemblyId, aboard: true, craftId: 'c-ferry' })).accepted).toBe(false);
+      expect(island.applyInput(input(island.tick, { kind: 'seat', vesselId: assemblyId, aboard: true, craftId: 'a-ferry' })).accepted).toBe(true);
+      expect(island.seatOf(PILOT)).toMatchObject({ vesselId: assemblyId, craftId: 'a-ferry' });
+      expect(island.member(assemblyId)!.pilot).toBe(OTHER);
+    }
+    for (let i = 0; i < 8; i++) stepBoth(server, replica, pending);
+    expect(replica.hash()).toBe(server.hash());
+    for (const island of [server, replica]) {
+      expect(island.applyInput(input(island.tick, { kind: 'command', vesselId: assemblyId, command: { kind: 'undock', portId: 'b-ferry/sc-port' } }, OTHER)).outcome).toMatchObject({ ok: true });
+    }
+    for (const island of [server, replica]) {
+      // The helm's pilot leaves in her ferry; the piece she left has a vacant helm, and the pilot seated in its craft takes it.
+      expect(island.seatOf(OTHER)).toMatchObject({ vesselId: 'b-ferry', craftId: 'b-ferry' });
+      expect(island.member('b-ferry')).toMatchObject({ pilot: OTHER, attended: true });
+      expect(island.seatOf(PILOT)).toMatchObject({ vesselId: 'a-ferry', craftId: 'a-ferry' });
+      const mine = island.member('a-ferry')!;
+      expect(mine).toMatchObject({ pilot: PILOT, attended: true });
+      expect(mine.vessel.crafts[mine.vessel.helm.craft]!.craftId).toBe('a-ferry');
+      expect(mine.vessel.helm.controlPart).toBe(defaultControlPart(mine.vessel, mine.vessel.helm.craft));
+      expect(island.applyInput(input(island.tick, levers('a-ferry'))).accepted).toBe(true);
+    }
+    for (let i = 0; i < 120; i++) {
+      stepBoth(server, replica, pending);
+      if (server.tick % 4 === 0) expect(replicaAgrees(server, replica), `after the undock, control tick +${i}`).toBeNull();
+    }
+    expect(seatsOf(replica)).toBe(seatsOf(server));
+  });
+
+  describe('the state copy\'s ring across the dock and the undock of two piloted ferries', () => {
+    function plan(): { dockedAt: number; merged: string } {
+      const island = ferries(true);
+      for (let k = 0; k < 40 * 120; k++) {
+        const docked = docks(island.step());
+        if (docked) return { dockedAt: k, merged: docked.vesselId };
+      }
+      throw new Error('the scene does not dock');
+    }
+    /** The inputs of the flight, the same objects for every island that is given them: the levers of both, and the undock a second after the dock. */
+    function script(p: { dockedAt: number; merged: string }): { undockAt: number; at: Map<number, IslandInput[]> } {
+      const undockAt = p.dockedAt + 120;
+      const at = new Map<number, IslandInput[]>();
+      at.set(undockAt, [input(TICK0 + undockAt, { kind: 'command', vesselId: p.merged, command: { kind: 'undock', portId: 'a-ferry/sc-port' } })]);
+      at.set(undockAt + 30, [input(TICK0 + undockAt + 30, levers('b-ferry'), OTHER), input(TICK0 + undockAt + 30, levers('a-ferry'))]);
+      return { undockAt, at };
+    }
+    const across = (dockedAt: number, undockAt: number): Map<number, number> =>
+      new Map([
+        [dockedAt, 1],
+        [dockedAt + 1, 4],
+        [dockedAt + 3, 9],
+        [undockAt, 1],
+        [undockAt + 2, 5],
+        [undockAt + 6, 12],
+        [undockAt + 31, 3],
+      ]);
+
+    it('authoritative: rolled back across the dock and the undock from both sides and at seeded ticks, the island is the island decoded from its bytes of that tick (the seats and their craft among them)', () => {
+      const p = plan();
+      const sc = script(p);
+      const proof = ringProof({
+        deps: s.deps,
+        mode: 'authoritative',
+        island: serving(ferries(true)),
+        dress: serving,
+        ticks: sc.undockAt + 240,
+        seed: 41,
+        chance: 0.2,
+        force: across(p.dockedAt, sc.undockAt),
+        tick: (i, k) => {
+          for (const x of sc.at.get(k) ?? []) i.applyInput(x);
+          return told(i, i.step());
+        },
+      });
+      expect(proof.failures).toEqual([]);
+      expect(seatsOf(proof.island)).toBe(`${PILOT}@a-ferry/a-ferry ${OTHER}@b-ferry/b-ferry | a-ferry:${PILOT}:attended:a-ferry b-ferry:${OTHER}:attended:b-ferry`);
+      expect(proof.decoded).toBeGreaterThanOrEqual(4);
+      expect(proof.inPlace).toBeGreaterThan(proof.decoded);
+      console.log(`the state copy, two piloted ferries through the dock and the undock (authoritative): hard dock at +${p.dockedAt}, ${proof.rollbacks} rollbacks (${proof.inPlace} in place, ${proof.decoded} through the bytes of the state's shape), ${proof.ticks} ticks flown again beside the decoded island`);
+    });
+
+    it('the same as a replica follows it, the predict mode: the server\'s operations and both pilots\' inputs taken again at their ticks', () => {
+      const p = plan();
+      const sc = script(p);
+      const server = serving(ferries(true));
+      const replica = decodeIsland(s.deps, server.encode(), { mode: 'predict' });
+      const before: AppliedOp[][] = [];
+      const after: AppliedOp[][] = [];
+      const proof = ringProof({
+        deps: s.deps,
+        mode: 'predict',
+        island: replica,
+        ticks: 4 * Math.ceil((sc.undockAt + 240) / 4),
+        seed: 42,
+        chance: 0.2,
+        force: across(p.dockedAt, sc.undockAt),
+        before: (k) => {
+          for (const x of sc.at.get(k) ?? []) server.applyInput(x);
+          const t0 = server.tick;
+          const r = server.step();
+          before[k] = r.ops.filter((o) => o.tick <= t0);
+          after[k] = r.ops.filter((o) => o.tick > t0);
+        },
+        tick: (i, k) => {
+          for (const x of sc.at.get(k) ?? []) i.applyInput(x);
+          for (const op of before[k]!) i.applyReported(op);
+          const r = i.step();
+          for (const op of after[k]!) i.applyReported(op);
+          return told(i, r);
+        },
+      });
+      expect(proof.failures).toEqual([]);
+      expect(seatsOf(proof.island)).toBe(seatsOf(server));
+      expect(replicaAgrees(server, proof.island)).toBeNull();
+      expect(proof.decoded).toBeGreaterThanOrEqual(4);
+      console.log(`the state copy, two piloted ferries on a replica: ${proof.rollbacks} rollbacks (${proof.inPlace} in place, ${proof.decoded} through the bytes of the state's shape), ${proof.ticks} ticks flown again`);
+    });
+  });
+});
+
+// ------------------------------------------------------------------------------ the retired vessel ids
+
+describe('an issued vessel id is never issued again for another craft', () => {
+  /** An escape tower of 3.8 t and an apex cover of 60 kg OF ONE WRECK, a metre apart and at rest to each other, under a vessel budget of ONE: the cover is welded into the tower at the first control tick. */
+  const rules = (): UniverseRules => wreckRules({}, { islandVesselBudget: 1 });
+  const deps = (): IslandDeps => ({ ...s.deps, rules: rules() });
+  function wreck(): { island: Island; towerId: string; coverId: string; coverRoot: string } {
+    const island = createIsland(deps(), { id: 'i-1', tick: TICK0 - 5, bodyId: 'earth' });
+    const tower = debrisOf(pieces.find((p) => p.mp.mass > 3000 && p.mp.mass <= 5000)!, 'alpha', v3.zero());
+    const cover = debrisOf(pieces[0]!, 'alpha', { x: 30, y: 0, z: 0 });
+    cover.r.x -= vesselClearance(tower, cover) - 1;
+    island.add(tower);
+    island.add(cover);
+    island.recordOps = true;
+    return { island, towerId: tower.id, coverId: cover.id, coverRoot: cover.crafts[0]!.root };
+  }
+  /** The operation that breaks the welded cover off the tower again, stating the piece under `id`. */
+  const breakOff = (island: Island, towerId: string, coverRoot: string, id: string): IslandOp => {
+    const welded = island.member(towerId)!;
+    return { op: 'split', slot: welded.slot, cutJoints: [welded.vessel.parts.findIndex((p) => p.instanceId === coverRoot)], newVesselIds: [id] };
+  };
+  const weldsOf = (reports: readonly AdvanceReport[]): MergedFragment[] => reports.flatMap((r) => r.merged ?? []);
+
+  it('a piece is welded away and its root part breaks off again: the new craft is issued `<id>~2`, never the id that ended; welded and broken off once more, `~3`; a replica issues the same from the same operations, to the hash', () => {
+    const { island: server, towerId, coverId, coverRoot } = wreck();
+    expect(coverId).toBe(`alpha~${coverRoot}`);
+    const replica = decodeIsland(deps(), server.encode(), { mode: 'predict' });
+    const pending: AppliedOp[] = [];
+    const toWeld = (): MergedFragment[] => {
+      const reports: AdvanceReport[] = [];
+      do reports.push(stepBoth(server, replica, pending).server);
+      while (server.tick % 4 !== 0);
+      return weldsOf(reports);
+    };
+    // THE WELD: the cover's craft ends, its parts are the tower's, and its vessel id is retired on both.
+    expect(toWeld()).toMatchObject([{ vesselId: coverId, intoVesselId: towerId, craftId: `alpha.${coverRoot}`, rule: 'budget' }]);
+    for (const island of [server, replica]) {
+      expect(island.member(coverId)).toBeNull();
+      expect(island.retiredIds()).toEqual([coverId]);
+    }
+    expect(replica.hash()).toBe(server.hash());
+    // THE BREAK: the part that rooted the cover's piece leaves the tower as a NEW craft. The vessel package derives the old vessel id for it ...
+    const stale = decodeIsland(deps(), server.encode());
+    let refused: unknown = null;
+    try {
+      stale.applyOp(breakOff(stale, towerId, coverRoot, coverId));
+    } catch (e) {
+      refused = e;
+    }
+    expect(refused).toBeInstanceOf(IslandOpError);
+    expect((refused as IslandOpError).info.problem).toBe('ids');
+    // ... and the island issues the next one that was never issued.
+    const second = `${coverId}~2`;
+    const op = breakOff(server, towerId, coverRoot, second);
+    const checksum = server.applyOp(op);
+    replica.applyReported({ tick: server.tick, vesselId: towerId, body: op, checksum });
+    for (const island of [server, replica]) {
+      const piece = island.member(second)!;
+      expect(piece.vessel.crafts.map((c) => c.craftId)).toEqual([`alpha.${server.member(towerId)!.vessel.crafts[0]!.root}.${coverRoot}`]);
+      expect(island.member(coverId)).toBeNull();
+      expect(island.retiredIds()).toEqual([coverId]);
+    }
+    expect(replica.hash()).toBe(server.hash());
+    // (The island decoded from its bytes has retired the same.)
+    const again = decodeIsland(deps(), server.encode());
+    expect(again.retiredIds()).toEqual([coverId]);
+    expect(again.hash()).toBe(server.hash());
+    // WELDED AGAIN at the next control tick (two members over a budget of one), and broken off again: the third id.
+    expect(toWeld()).toMatchObject([{ vesselId: second, intoVesselId: towerId }]);
+    expect(server.retiredIds()).toEqual([coverId, second]);
+    expect(replica.retiredIds()).toEqual([coverId, second]);
+    expect(replica.hash()).toBe(server.hash());
+    const third = `${coverId}~3`;
+    const op3 = breakOff(server, towerId, coverRoot, third);
+    replica.applyReported({ tick: server.tick, vesselId: towerId, body: op3, checksum: server.applyOp(op3) });
+    expect(server.member(third)).not.toBeNull();
+    expect(replica.hash()).toBe(server.hash());
+    for (let i = 0; i < 3; i++) stepBoth(server, replica, pending);
+    expect(replica.members.map((m) => m.vessel.id)).toEqual(server.members.map((m) => m.vessel.id));
+  });
+
+  describe('the state copy\'s ring across a weld and the break that follows it', () => {
+    /** The flight: the weld at the first control tick (the step of index 3), the break two ticks later, the second weld at the next control tick. */
+    const BREAK_AT = 5;
+    const force = new Map([
+      [3, 1],
+      [4, 3],
+      [BREAK_AT, 1],
+      [BREAK_AT + 1, 4],
+      [BREAK_AT + 3, 8],
+      [12, 11],
+    ]);
+    function op(): { towerId: string; body: IslandOp } {
+      const w = wreck();
+      for (let k = 0; k < BREAK_AT; k++) w.island.step();
+      return { towerId: w.towerId, body: breakOff(w.island, w.towerId, w.coverRoot, `${w.coverId}~2`) };
+    }
+    const dressed = (island: Island): Island => serving(island);
+
+    it('authoritative: rolled back across the weld, the break and the second weld, the island is the island decoded from its bytes of that tick (a state of an island that has retired other ids is refused)', () => {
+      const o = op();
+      const proof = ringProof({
+        deps: deps(),
+        mode: 'authoritative',
+        island: dressed(wreck().island),
+        dress: dressed,
+        ticks: 40,
+        seed: 51,
+        chance: 0.4,
+        force,
+        tick: (i, k) => {
+          if (k === BREAK_AT) i.applyOp(o.body);
+          return told(i, i.step());
+        },
+      });
+      expect(proof.failures).toEqual([]);
+      expect(proof.island.retiredIds()).toHaveLength(2);
+      expect(proof.decoded).toBeGreaterThanOrEqual(5);
+      console.log(`the state copy across a weld, a break and a weld (authoritative): ${proof.rollbacks} rollbacks (${proof.inPlace} in place, ${proof.decoded} through the bytes of the state's shape), ${proof.ticks} ticks flown again beside the decoded island; retired: ${proof.island.retiredIds().join(', ')}`);
+    });
+
+    it('the same as a replica follows it, the predict mode: every `remove`, `replace` and `split` taken again at its stamp', () => {
+      const o = op();
+      const server = dressed(wreck().island);
+      const replica = decodeIsland(deps(), server.encode(), { mode: 'predict' });
+      const before: AppliedOp[][] = [];
+      const after: AppliedOp[][] = [];
+      const proof = ringProof({
+        deps: deps(),
+        mode: 'predict',
+        island: replica,
+        ticks: 40,
+        seed: 52,
+        chance: 0.4,
+        force,
+        before: (k) => {
+          if (k === BREAK_AT) server.applyOp(o.body);
+          const t0 = server.tick;
+          const r = server.step();
+          before[k] = r.ops.filter((x) => x.tick <= t0);
+          after[k] = r.ops.filter((x) => x.tick > t0);
+        },
+        tick: (i, k) => {
+          if (k === BREAK_AT) i.applyOp(o.body);
+          for (const x of before[k]!) i.applyReported(x);
+          const r = i.step();
+          for (const x of after[k]!) i.applyReported(x);
+          return told(i, r);
+        },
+      });
+      expect(proof.failures).toEqual([]);
+      expect(proof.island.retiredIds()).toEqual(server.retiredIds());
+      expect(proof.island.hash()).toBe(server.hash());
+      expect(proof.decoded).toBeGreaterThanOrEqual(5);
+    });
+  });
+
+  it('the universe\'s flight of request contact-docking-2, section 3, at the island\'s level (two spacecraft meet at 150 m/s under a vessel budget of six): no vessel id a weld ended is borne by a vessel again, and a replica bears the server\'s ids', () => {
+    const d: IslandDeps = { ...s.deps, rules: wreckRules({}, { islandVesselBudget: 6 }) };
+    const server = createIsland(d, { id: 'i-1', tick: TICK0 - 5, bodyId: 'earth' });
+    server.add(orbiter(s.defs, 'alpha', 4, EARTH_MU, LEO), { pilot: PILOT, attended: true });
+    server.add(orbiter(s.defs, 'beta', 4, EARTH_MU, LEO, { x: 0, y: 60, z: 0 }, { x: 0, y: -150, z: 0 }));
+    server.recordOps = true;
+    const replica = decodeIsland(d, server.encode(), { mode: 'predict' });
+    const pending: AppliedOp[] = [];
+    const welds: MergedFragment[] = [];
+    /** Every vessel id a weld ended, and every id a vessel was a member under after that. */
+    const ended = new Set<string>();
+    const again: string[] = [];
+    const issued = new Set<string>();
+    for (let k = 0; k < 8 * 120; k++) {
+      const both = stepBoth(server, replica, pending);
+      for (const m of both.server.merged ?? []) {
+        welds.push(m);
+        ended.add(m.vesselId);
+      }
+      for (const m of server.members) {
+        if (ended.has(m.vessel.id)) again.push(`${m.vessel.id} at +${k}`);
+        if (/~[1-9][0-9]*$/.test(m.vessel.id) && m.vessel.id.split('~').length === 3) issued.add(m.vessel.id);
+      }
+      // (At the ticks of the welds the replica is the server to the hash: the retired ids are of the island's bytes.)
+      if (both.server.merged) expect(replica.retiredIds(), `the welds at +${k}`).toEqual(server.retiredIds());
+      if (server.tick % 4 === 0) {
+        expect(replica.members.map((m) => m.vessel.id), `control tick +${k}`).toEqual(server.members.map((m) => m.vessel.id));
+        // (And it is the server by the law of a contact's outcomes: one hash, or the members in contact within the tolerances.)
+        expect(replicaAgrees(server, replica), `control tick +${k}`).toBeNull();
+      }
+    }
+    // (Not one hash at the end: pieces of the wreck still lie against each other, each within the tolerances.)
+    const line = welds.map((w) => `${w.vesselId} -> ${w.intoVesselId} (${w.craftId} < ${w.parent})`);
+    console.log(`the island's welds of the flight, in order:\n  ${line.join('\n  ')}\n  retired: ${server.retiredIds().join(', ')}\n  issued anew: ${[...issued].join(', ') || 'none'}`);
+    expect(welds.length).toBeGreaterThan(3);
+    // NO ID A WELD ENDED IS A VESSEL'S AGAIN, and no id is welded away twice.
+    expect(again).toEqual([]);
+    expect(new Set(welds.map((w) => w.vesselId)).size).toBe(welds.length);
+    expect(server.retiredIds()).toEqual([...ended].sort());
+    // The flight is the one of the request: a part that rooted a welded piece broke off again, and bears another id.
+    expect(issued.size).toBeGreaterThan(0);
+    for (const id of issued) expect(ended.has(id.slice(0, id.lastIndexOf('~'))), id).toBe(true);
+    expect(replica.retiredIds()).toEqual(server.retiredIds());
+  }, 120_000);
+});
+
+// ------------------------------------------------------------------------------------- version 1
+
+describe('a version-1 island blob', () => {
+  it('is read by this build: nothing is retired, every seat is in the craft of the helm of the vessel she is in, and the pilot at the helm still leaves an undock in her ferry; written again it is version 2', () => {
+    expect(ISLAND_CODEC_VERSION).toBe(2);
+    // A ferry's pilot at the helm of the assembly her ferry was absorbed into (the base nobody's), as a version-1 island held her.
+    const server = ferries(false);
+    let assemblyId: string | null = null;
+    for (let i = 0; i < 40 * 120 && assemblyId === null; i++) assemblyId = docks(server.step())?.vesselId ?? null;
+    expect(assemblyId).not.toBeNull();
+    const one = encodeIsland(server as IslandImpl, true, 1);
+    const two = server.encode();
+    expect([one[4], one[5]]).toEqual([1, 0]);
+    expect([two[4], two[5]]).toEqual([2, 0]);
+    expect(two.length).toBeGreaterThan(one.length);
+    const island = decodeIsland(s.deps, one);
+    expect(island.retiredIds()).toEqual([]);
+    expect(island.seatOf(OTHER)).toMatchObject({ vesselId: assemblyId, craftId: 'b-ferry' });
+    // (What it says of everything else is what the version-2 bytes say: written again, it is the island.)
+    expect(island.hash()).toBe(server.hash());
+    expect(island.applyInput(input(island.tick, { kind: 'command', vesselId: assemblyId!, command: { kind: 'undock', portId: 'b-ferry/sc-port' } }, OTHER)).outcome).toMatchObject({ ok: true });
+    expect(island.seatOf(OTHER)).toMatchObject({ vesselId: 'b-ferry', craftId: 'b-ferry' });
+    expect(island.member('b-ferry')).toMatchObject({ pilot: OTHER, attended: true });
+    expect(island.member('a-ferry')).toMatchObject({ pilot: null, attended: false });
+    for (let i = 0; i < 8; i++) island.step();
+  });
+
+  it('a version this build does not know is refused by its number', () => {
+    const bytes = ferries(true).encode();
+    bytes[4] = 3;
+    let refused: unknown = null;
+    try {
+      decodeIsland(s.deps, bytes);
+    } catch (e) {
+      refused = e;
+    }
+    expect(refused).toBeInstanceOf(IslandOpError);
+    expect((refused as IslandOpError).info.problem).toBe('version');
+  });
+});

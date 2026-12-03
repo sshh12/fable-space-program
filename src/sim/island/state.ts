@@ -11,10 +11,13 @@
  * its vessel's state (src/sim/vessel/state.ts: every number, switch and enumeration a step, a command or an
  * input changes); the nascent pairs, the clearing pairs with their ticks, the capture items with their state
  * bytes and their three timers (the soft capture's, the cooldown's, the strain's); the seats with their latched
- * controls, hold direction, velocity reference and open latch; the queued inputs.
+ * controls, hold direction, velocity reference and open latch, the vessel each is in and THE CRAFT SHE SITS IN (a
+ * `seat` input changes it, which is no structural operation); the queued inputs.
  *
  * WHAT IT IS VALID FOR, AND THE RULE FOR A STRUCTURAL OPERATION: a state is of ONE SHAPE of the island
- * (`IslandShape`): the frame body, the member ids in slot order and each member's part set, craft and links.
+ * (`IslandShape`): the frame body, the member ids in slot order and each member's part set, craft and links, AND
+ * THE VESSEL IDS THE ISLAND HAS RETIRED (`Island.retiredIds`: a weld alone retires one, and a weld is two
+ * structural operations; a state does not hold them, a state of an island that has retired others is refused).
  * A stage, a break, a destroyed part, a dock, an undock, a member that comes or goes, a whole member taken with
  * other parts, a hand-over to another body: each makes another shape, and A STATE OF ANOTHER SHAPE IS REFUSED
  * (`IslandStateError`, the island unchanged): `restoreState` holds the shape against the island, by content,
@@ -64,15 +67,17 @@ export class IslandStateError extends Error {
 /** Two shapes are one (by content: a shape of an island and of the island decoded from its bytes are). */
 export function sameIslandShape(a: IslandShape, b: IslandShape): boolean {
   if (a === b) return true;
-  if (a.bodyId !== b.bodyId || a.vessels.length !== b.vessels.length) return false;
+  if (a.bodyId !== b.bodyId || a.vessels.length !== b.vessels.length || a.retired.length !== b.retired.length) return false;
   for (let i = 0; i < a.vessels.length; i++) if (!sameVesselShape(a.vessels[i]!, b.vessels[i]!)) return false;
+  // (The retired ids: one sorted list each; on one island the same object for as long as nothing was retired.)
+  if (a.retired !== b.retired) for (let i = 0; i < a.retired.length; i++) if (a.retired[i] !== b.retired[i]) return false;
   return true;
 }
 
 /** The state as the island keeps it: the public face is `IslandState`. */
 export class SavedState implements IslandState {
   tick = 0;
-  shape: IslandShape = { bodyId: '', vessels: [] };
+  shape: IslandShape = { bodyId: '', vessels: [], retired: [] };
   readonly buffer: StateBuffer;
   queue: IslandInput[] = [];
   get numbers(): number {
@@ -95,7 +100,10 @@ function shapeOf(island: IslandImpl): IslandShape {
   const cached = island.stateShape;
   const seen = island.stateSeen;
   let vessels: VesselShape[] | null = null;
-  if (cached === null || cached.bodyId !== island.bodyId || cached.vessels.length !== recs.length) vessels = [];
+  // (An id is retired by a weld, which takes a member away: the count of members moved with it. The list is held
+  // against the island's all the same: it is the same object for as long as nothing was retired.)
+  const retired = island.retiredIds();
+  if (cached === null || cached.bodyId !== island.bodyId || cached.vessels.length !== recs.length || (cached.retired !== retired && !sameIds(cached.retired, retired))) vessels = [];
   for (let i = 0; i < recs.length; i++) {
     const v = recs[i]!.vessel;
     if (vessels === null && seen[2 * i] === v && seen[2 * i + 1] === v.struct && v.struct !== null) continue;
@@ -114,9 +122,15 @@ function shapeOf(island: IslandImpl): IslandShape {
   }
   seen.length = 2 * recs.length;
   if (vessels === null) return cached!;
-  const shape: IslandShape = { bodyId: island.bodyId, vessels };
+  const shape: IslandShape = { bodyId: island.bodyId, vessels, retired };
   island.stateShape = shape;
   return shape;
+}
+
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 function writeControls(a: Float64Array, n: number, c: ControlInputs): number {
@@ -201,10 +215,14 @@ function writeIslandItems(island: IslandImpl, b: StateBuffer): void {
     a[n++] = s.latchOpenTick === null ? 0 : 1;
     a[n++] = s.latchOpenTick === null ? 0 : s.latchOpenTick;
   }
-  // (The vessel each seat is in, after the accounts.)
+  // (The vessel each seat is in, after the accounts; then the craft of it she sits in.)
   const seats = b.r - r0;
-  for (let k = 0; k < seats; k++) refs[b.r + k] = island.seats.get(refs[r0 + k] as string)!.vesselId;
-  b.r += seats;
+  for (let k = 0; k < seats; k++) {
+    const s = island.seats.get(refs[r0 + k] as string)!;
+    refs[b.r + k] = s.vesselId;
+    refs[b.r + seats + k] = s.craftId;
+  }
+  b.r += 2 * seats;
   b.n = n;
 }
 
@@ -355,8 +373,9 @@ export function restoreIslandState(island: IslandImpl, s: SavedState, kept: bool
     for (let k = 0; k < seats; k++) {
       const accountId = refs[r + k] as string;
       let seat = had.get(accountId);
-      if (seat === undefined) seat = { accountId, vesselId: '', controls: { pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 0 }, sasHold: null, reference: 'surface', latchOpenTick: null };
+      if (seat === undefined) seat = { accountId, vesselId: '', craftId: null, controls: { pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 0 }, sasHold: null, reference: 'surface', latchOpenTick: null };
       seat.vesselId = refs[r + seats + k] as string;
+      seat.craftId = refs[r + 2 * seats + k] as string | null;
       const c = seat.controls;
       c.pitch = a[n++]!;
       c.yaw = a[n++]!;
@@ -373,7 +392,7 @@ export function restoreIslandState(island: IslandImpl, s: SavedState, kept: bool
       n += 2;
       if (!inOrder) island.seats.set(accountId, seat);
     }
-    r += 2 * seats;
+    r += 3 * seats;
     b.n = n;
     b.r = r;
     const recs = island.recs;
