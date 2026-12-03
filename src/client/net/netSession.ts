@@ -1303,10 +1303,38 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.plan.patchesDirty = true;
     this.plan.stageInfoDirty = true;
     this.touch();
-    if (!this.isReady && this.replica.island!.seatOf(this.accountId)) {
-      this.isReady = true;
-      this.resolveReady();
+    this.seatedYet();
+  }
+
+  /** `ready`: the replica's island holds the pilot's seat. */
+  private seatedYet(): void {
+    if (this.isReady || !this.replica.island || !this.replica.island.seatOf(this.accountId)) return;
+    this.isReady = true;
+    this.resolveReady();
+  }
+
+  /**
+   * THE SEAT THAT IS STILL IN THE ISLAND'S QUEUE. A seat taken in a craft that is already some island's (an
+   * attach to a craft in flight) is an INPUT of that island, stamped where the universe gave it; an island that
+   * is sent before it has come to that stamp holds the pilot's seat in its input queue and not yet among its
+   * seats. Nothing follows on the wire that says "seated": the island makes the seat itself when it comes to
+   * the stamp. An app awaits `ready` before its first frame, so nobody steps the replica there, and a session
+   * that looked for its seat only in the island AS IT ARRIVED waited for ever (labs/net: 3 of 10 loads behind
+   * latency never came up; on real timers the shard's slice now and then ends before the stamp of a seat that
+   * arrived just before it, and the island of that slice is the one sent). So until the session is ready, every
+   * frame of the server (a key, a delta: a tick the server's island has stood at, nothing predicted) brings the
+   * replica to its tick, where the island has taken what its queue held. Nothing was drawn yet: what such a
+   * step moves is no correction of a picture.
+   */
+  private towardsSeat(tick: number): void {
+    if (this.isReady || !this.replica.island) return;
+    if (tick > this.replica.tick) {
+      this.replica.advance(tick, this.scheduler.now());
+      if (this.replica.needsResync) this.askResync();
+      if (!this.replica.island) return;
+      this.afterAdvance();
     }
+    this.seatedYet();
   }
 
   private handle(m: ServerMessage): void {
@@ -1382,6 +1410,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         return;
       case 'islandKey':
         this.replica.key(m);
+        this.towardsSeat(m.tick);
         return;
       case 'islandDelta': {
         const key = this.replica.heldKey;
@@ -1395,6 +1424,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
             if (kv && dequantizePose(kv, m.tick - key.tick, v.pose, pose)) this.replica.pose(m.tick, v.slot, pose.pos, pose.vel, pose.att, pose.rate);
           }
         }
+        this.towardsSeat(m.tick);
         return;
       }
       case 'islandSlow':
