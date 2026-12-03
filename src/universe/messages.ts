@@ -218,10 +218,10 @@ function statedInKey(m: IslandMember): boolean {
  * operation is the statement, and a frame does not wait where a whole member may (the session layer's budget).
  * NOT of a member that rests: one held on its body, asleep, or lying against another within the tolerances is
  * not due (the island's read is false for it), no operation states it, and its pose is the only thing that does.
- * AN OPTION OF THE ASSEMBLER, OFF BY DEFAULT (`MessagesOptions.withholdDuePoses`, which says why and until when).
+ * AN OPTION OF THE ASSEMBLER, ON BY DEFAULT (`MessagesOptions.withholdDuePoses`, which says with what it belongs).
  */
 function statesPose(island: Island, m: IslandMember, sentWhole: ((vesselId: string) => boolean) | null, withhold: boolean): boolean {
-  // (`withhold`: `MessagesOptions.withholdDuePoses`. OFF BY DEFAULT: the rule is turned on together with protocol 9.)
+  // (`withhold`: `MessagesOptions.withholdDuePoses`, on by default; the exported functions state every pose unless asked.)
   if (!withhold || ruleOff('key.outcomePending')) return true;
   if (sentWhole !== null && sentWhole(m.vessel.id)) return false;
   return !island.outcomePending(m.vessel.id);
@@ -1275,12 +1275,14 @@ interface Feed {
 /** How a `HostMessages` assembles its stream, where a gateway decides it. */
 export interface MessagesOptions {
   /**
-   * NO POSE OF A MEMBER WHOSE OUTCOME IS DUE (`statesPose`, builder F11's 0bc1b4dd). OFF BY DEFAULT (the lead's
-   * decision on request universe-directory-23, 2026-12-03): IT IS TURNED ON TOGETHER WITH PROTOCOL 9, the
-   * compact, state-only contact outcome that leaves within a few ticks of the touch. Until then an outcome can
-   * wait a second in the session layer's downstream budget, and a pose withheld for that long is a piece of a
-   * wreck put back by 13 to 24 m when its outcome arrives (netcode-client's `crash.test.ts`, seed 6); with every
-   * pose stated the picture is right and a client asks for its island a few times in a break-up, the lesser fault.
+   * NO POSE OF A MEMBER WHOSE OUTCOME IS DUE (`statesPose`, builder F11's 0bc1b4dd). ON BY DEFAULT (the lead's
+   * word of 2026-12-03 on the contact stream; it was an option that was off, request universe-directory-23,
+   * while an outcome was a whole member that could wait a second in the session layer's downstream budget: a
+   * pose withheld that long put a wreck's piece back by 13 to 24 m when its outcome arrived). THE RULE BELONGS
+   * WITH THE ISLAND'S COMPACT OUTCOMES (contact-docking's 319117c1, 3f1934ea: a break-up's first second is state
+   * forms, not whole members, and they leave within a few ticks of the touch): a pose withheld for those ticks
+   * is right, and one stated in them is what a predicting client refuses and asks its island again for. A
+   * gateway that still sends whole members under a budget states `false`.
    */
   withholdDuePoses?: boolean;
 }
@@ -1302,7 +1304,7 @@ export class HostMessages implements HostListener {
     readonly host: UniverseHost,
     options: MessagesOptions = {},
   ) {
-    this.withholdDuePoses = options.withholdDuePoses ?? false;
+    this.withholdDuePoses = options.withholdDuePoses ?? true;
     host.taps.push(this);
   }
 
