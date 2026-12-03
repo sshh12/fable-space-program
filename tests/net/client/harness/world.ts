@@ -72,6 +72,8 @@ export class Bot {
   last: SimSnapshot | null = null;
   private readonly pendingDrawn: { tick: number; id: string; r: { x: number; y: number; z: number }; own: boolean; thrusting: boolean }[] = [];
   private hashedThrough = -Infinity;
+  /** The fastest rate the session's clock ran at within the last second of real time, and when it was last seen at it. */
+  private fast = { rate: 1, atMs: -Infinity };
   private readonly seen = new Set<string>();
   private readonly vanished = new Set<string>();
   private lastParts = new Map<string, number>();
@@ -174,7 +176,11 @@ export class Bot {
     const replica = this.session.replica;
     if (!replica.island || replica.islandId === null) return;
     const ticks = replica.ringTicks();
-    const settled = Math.min(serverTick, replica.tick) - (final ? 0 : TICKS_PER_SECOND / 2);
+    // (Half a second of REAL time behind: what a correction can still reach. On a clock that runs faster that is more ticks.)
+    const now = this.world.scheduler.now();
+    const rate = this.last ? this.last.time.rate : 1;
+    if (rate >= this.fast.rate || now - this.fast.atMs > 1000) this.fast = { rate: Math.max(1, rate), atMs: now };
+    const settled = Math.min(serverTick, replica.tick) - (final ? 0 : (TICKS_PER_SECOND / 2) * this.fast.rate);
     for (const t of ticks) {
       if (t % 4 !== 0 || t <= this.hashedThrough || t > settled) continue;
       const theirs = server.hashes.get(`${replica.islandId}@${t}`);

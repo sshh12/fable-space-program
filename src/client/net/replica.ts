@@ -551,6 +551,24 @@ export class PredictingReplica {
     return e.ok === true;
   }
 
+  /**
+   * THE VESSEL LEFT ITS ISLAND FOR THE DIRECTORY'S RAILS AT `tick` (the pilot's clock runs above the physics
+   * warp from there: ARCHITECTURE 6.1). What the server's island did not come to before it was taken is not in
+   * the vessel the directory holds: an input of the pilot stamped after `tick` was never applied (the server
+   * answered it "applied at its stamp" when it queued it, and the queue went with the island: request
+   * universe-directory-17). The replica is the island as it stood at `tick` without those inputs, on rails from
+   * there. (Found by the entry over the wire: SAS switched on in the control tick the warp was asked in was
+   * shown through the whole cruise, the craft the cruise ended with had it off and stood 110 mm from where the
+   * replica's one step under that SAS had put it.)
+   */
+  leftAt(tick: number): void {
+    if (!this.island) return;
+    const kept = this.own.filter((e) => (e.late ?? e.stamp) <= tick);
+    if (kept.length === this.own.length) return;
+    this.own = kept;
+    this.mark(tick, 'left');
+  }
+
   /** The island's own answer to the command `id` when it executed it here: true, false, or null while it has not. */
   outcomeOf(id: string): boolean | null {
     return this.own.find((x) => x.id === id)?.ok ?? null;

@@ -119,6 +119,17 @@ const PHYSICS_WARP_RATE = WARP_LEVELS[MAX_PHYSICS_WARP_INDEX]!;
 /** Most ticks one `advance` steps (a frame that came very late catches up over several). */
 const MAX_TICKS_PER_ADVANCE = 2 * TICKS_PER_SECOND;
 
+/** A time request on its way: its command id; the tick the server applied it at, when its answer came and how many clock messages of the pilot's own clock had arrived by then (null, null, Infinity: not answered). */
+interface Asked {
+  cmdId: number;
+  appliedTick: number | null;
+  answeredAtMs: number | null;
+  clocksThen: number;
+}
+
+/** What a command of the seat is answered with while the vessel is on the directory's rails (`NetSession.cruising`). */
+const CRUISING = `Not above ${PHYSICS_WARP_RATE}x warp: the vessel is on rails`;
+
 const refused = (reason: string): CommandResult => ({ ok: false, reason });
 
 /** The key of an event without its instant: a predicted event and the server's copy of it share it. */
@@ -217,9 +228,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
    */
   readonly correctionLog: { atMs: number; tick: number; size: number; own: number; causes: readonly string[] }[] = [];
   /** A request for a lower rate whose clock has not come: the display holds at the tick it was stamped with (U7). */
-  private stopAt: { tick: number; cmdId: number; appliedTick: number | null; answeredAtMs: number | null } | null = null;
+  private stopAt: (Asked & { tick: number }) | null = null;
   /** A rate request on its way (the same one is not sent again). */
-  private rateAsked: { warpIndex: number; cmdId: number; appliedTick: number | null; answeredAtMs: number | null } | null = null;
+  private rateAsked: (Asked & { warpIndex: number }) | null = null;
+  /** A request that takes the pilot's vessel out of its island onto the directory's rails (a rate above the physics warp, a warp to a tick, a jump), until its clock has come or it was refused. */
+  private railsAsked: Asked | null = null;
+  /** How many `clock` messages of the pilot's own clock have arrived. */
+  private ownClocks = 0;
   /** The flight's named places and the instant its mission time counts from (`setFlight`). */
   private surfaceTargets: SurfaceTarget[] = [];
   private liftoffUt: number | null = null;
@@ -289,8 +304,33 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.touch();
   }
 
+  /**
+   * A live lever above the physics warp ends the warp, as a `LocalSession`'s does: the session asks for 1x
+   * stamped with the displayed tick (U7), once until that is answered. The lever itself goes out when the
+   * vessel is in an island again (`cruising`).
+   */
   liveInput(): void {
-    // (A lever on rails warp: the server ends the warp when the input arrives; nothing to do here.)
+    if (!this.cruising() || this.rateAsked?.warpIndex === 0) return;
+    this.timeRequest({ kind: 'setRate', warpIndex: 0 });
+  }
+
+  /**
+   * ABOVE THE PHYSICS WARP THE PILOT'S VESSEL IS NO ISLAND'S (ARCHITECTURE 6.1: "only an attended vessel above
+   * 4x is held by the directory; its island is materialised when the rate request drops to 4x or below, before
+   * any control input is accepted"; U7). The server takes no lever and no command of the seat there: a command
+   * is answered "Not aboard a vessel in flight", a lever sample is dropped. So the session gives none: no
+   * lever is sampled, sent or applied to the island it still holds, and a seat command is refused here with
+   * the reason. True from the moment a request that leads there is sent (its answer is a round trip away, and
+   * the server stops taking inputs when it applies it) until a clock at or below the physics warp has come.
+   * (Found by the entry over the wire: a roll lever given at 10x was applied to the replica and by no server,
+   * the craft was drawn 8 mm off in the first frames of its island and for two seconds after, and every
+   * refused navball reference was a restore of a rails state at 100x.)
+   */
+  private cruising(): boolean {
+    if (this.railsAsked) this.settleRate();
+    if (this.railsAsked) return true;
+    const c = this.clockNow();
+    return c !== null && c.rate > PHYSICS_WARP_RATE;
   }
 
   refresh(): void {
@@ -407,7 +447,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (c.rate > PHYSICS_WARP_RATE) lead = 0;
     let t = c.tick0 + (c.rate * TICKS_PER_SECOND * (this.upNow() + lead - c.anchorUpMs)) / 1000;
     if (c.untilTick !== null) t = Math.min(c.untilTick, t);
-    if (this.stopAt || this.rateAsked) this.settleRate();
+    if (this.stopAt || this.rateAsked || this.railsAsked) this.settleRate();
     if (this.stopAt) t = Math.min(t, this.stopAt.tick);
     return t;
   }
@@ -421,8 +461,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.forgetLostInputs();
     this.took(this.replica.advance(this.replica.tick, this.scheduler.now()));
     if (this.replica.needsResync) this.askResync();
-    const goalF = this.goalTick();
-    const goal = Math.ceil(goalF - 1e-9);
+    let goalF = this.goalTick();
+    let goal = Math.ceil(goalF - 1e-9);
     let budget = MAX_TICKS_PER_ADVANCE;
     this.heldFlag = false;
     while (this.replica.tick < Math.max(goal, this.replica.floorTick) && budget > 0) {
@@ -434,11 +474,21 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       const integrating = island.mustIntegrate();
       const before = island.tick;
       const control = before % CONTROL_TICK_STEPS === 0;
-      if (control || !integrating) this.controlTick(onControlTick);
+      const onTime = this.onTime(before, goalF);
+      if ((control || !integrating) && onTime) {
+        this.controlTick(onControlTick);
+        // (A request for a lower rate made in this turn holds the display where it was stamped, U7: this frame goes no further.)
+        if (this.stopAt && this.stopAt.tick < goalF) {
+          goalF = Math.max(before, this.stopAt.tick);
+          goal = Math.ceil(goalF - 1e-9);
+        }
+      }
       // (The control tick may have changed what must be integrated: the throttle was opened.)
       // (An input queued in this control tick is executed by the island at the next tick: the pilot's next turn comes after it.)
+      // (On rails and too far behind the aim for a turn: to the tick before the aim first; the turn there is stamped with the aim.)
       const now = this.replica.island;
-      const next = now.mustIntegrate() || this.queuedAt === before ? before + 1 : Math.max(goal, this.replica.floorTick);
+      const end = Math.max(goal, this.replica.floorTick);
+      const next = now.mustIntegrate() || this.queuedAt === before ? before + 1 : onTime ? end : Math.max(before + 1, end - 1);
       const qStart = this.view.present ? this.seat.beforeStep(control) : null;
       this.took(this.replica.advance(next, this.scheduler.now()));
       const stepped = this.replica.tick - before;
@@ -475,6 +525,26 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     }
   }
 
+  /**
+   * THE PILOT'S TURN IS TAKEN WHERE ITS STAMP CAN STILL BE ON TIME. The replica stands at the tick the session
+   * aims at (the server's clock plus the lead) in every frame but one that catches up: the first frame with an
+   * island the server made a way of the wire ago, a frame that came late. The control ticks such a frame steps
+   * through lie in the server's past by the time anything stamped with them arrives; a lever sampled there is
+   * applied late by the server, the replica has flown on it meanwhile, and every pose that arrives until the
+   * answer is a correction (the entry over the wire: a command stamped 75 ticks behind in the first frame of an
+   * island at 4x; a lever stamped ten ticks behind on a coasting craft reached the server as its island stood
+   * AT the stamp, was applied there at once where the replica had queued it and made a step for it, and the
+   * two were different islands from then on). So the turn is given only at a tick no more than the margin the
+   * lead aims for (one control tick of up-time) and a tick behind the aim: an island that is integrated steps
+   * on to the next control tick that is, one that coasts is first brought to the tick before the aim. What the
+   * earlier control ticks of such a frame would have sampled is the same latched lever.
+   */
+  private onTime(tick: number, goalF: number): boolean {
+    const c = this.clockNow();
+    if (!c || c.rate <= 0) return true;
+    return ((goalF - tick) * 1000) / (c.rate * TICKS_PER_SECOND) <= this.lead.targetMarginMs + 1000 / TICKS_PER_SECOND;
+  }
+
   /** The control tick the replica stands at: the pilot's turn, then the levers go out stamped with this tick. */
   private controlTick(onControlTick?: () => void): void {
     const tick = this.replica.tick;
@@ -483,6 +553,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.syncRoster();
     onControlTick?.();
     if (!this.view.present || this.activeId === null) return;
+    // (No lever above the physics warp: a live one asks for 1x, and goes out with the first turn in the island.)
+    if (this.cruising()) {
+      const l = this.latched;
+      if (l.throttle > 0 || l.pitch !== 0 || l.yaw !== 0 || l.roll !== 0 || l.translate.x !== 0 || l.translate.y !== 0 || l.translate.z !== 0) this.liveInput();
+      return;
+    }
     const island = this.replica.island!;
     const seat = island.seatOf(this.accountId);
     if (!seat || seat.vesselId !== this.activeId) return;
@@ -519,6 +595,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.holdWanted = input.sasHold ? { ...input.sasHold } : null;
       return { appliedTick: tick + 1, accepted: true };
     }
+    // (Above the physics warp the seat's own duties wait as the pilot's commands do: the navball's reference is given again when the vessel is in an island.)
+    if (this.cruising()) return { appliedTick: tick, accepted: false, reason: CRUISING };
     if (input.kind === 'reference') {
       this.sendCommand({ kind: 'velocityReference', reference: input.reference }, { kind: 'reference', vesselId: input.vesselId, reference: input.reference }, false);
       return { appliedTick: tick, accepted: true };
@@ -846,13 +924,17 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
           this.ownClock = null;
           this.stopAt = null;
           this.rateAsked = null;
+          this.railsAsked = null;
           this.net.removedShips.set([]);
           this.net.movedShips.set([]);
         }
         return;
       case 'clock':
         if (m.role === 'own') {
+          // (The vessel left its island for the directory's rails at this clock's first tick: `PredictingReplica.leftAt`.)
+          if (m.clock.rate > PHYSICS_WARP_RATE && !(this.ownClock && this.ownClock.clock.rate > PHYSICS_WARP_RATE)) this.replica.leftAt(m.clock.tick0);
           this.ownClock = m;
+          this.ownClocks++;
           this.settleRate();
         } else this.liveClock = m.clock;
         this.touch();
@@ -969,14 +1051,16 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private commandResult(cmdId: number, ok: boolean, appliedTick: number | null, reason: string | null): void {
     const c = this.commandOwn.get(cmdId);
     this.commandOwn.delete(cmdId);
-    for (const asked of [this.rateAsked, this.stopAt]) {
+    for (const asked of [this.rateAsked, this.stopAt, this.railsAsked]) {
       if (!asked || asked.cmdId !== cmdId) continue;
       asked.appliedTick = appliedTick ?? this.replica.tick;
       asked.answeredAtMs = this.scheduler.now();
+      asked.clocksThen = this.ownClocks;
     }
     // Refused: the clock runs as it ran, and the display goes back onto its schedule.
     if (!ok && this.rateAsked && this.rateAsked.cmdId === cmdId) this.rateAsked = null;
     if (!ok && this.stopAt && this.stopAt.cmdId === cmdId) this.stopAt = null;
+    if (!ok && this.railsAsked && this.railsAsked.cmdId === cmdId) this.railsAsked = null;
     this.settleRate();
     if (c && c.own !== null) {
       if (ok) this.replica.confirm(c.own, appliedTick);
@@ -1007,26 +1091,33 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.driver.enter((s) => (cmdId = s.time(tick, request)));
     this.commandOwn.set(cmdId, { own: null, shown: false, structural: false, kind: `time ${request.kind}` });
     const c = this.clockNow();
-    if (request.kind === 'setRate') this.rateAsked = { warpIndex: request.warpIndex, cmdId, appliedTick: null, answeredAtMs: null };
+    const asked: Asked = { cmdId, appliedTick: null, answeredAtMs: null, clocksThen: Infinity };
+    if (request.kind === 'setRate') this.rateAsked = { ...asked, warpIndex: request.warpIndex };
+    // (From here on the server may hold the vessel on its rails, where it takes no input of the seat: `cruising`.)
+    if ((request.kind === 'setRate' && WARP_LEVELS[request.warpIndex]! > PHYSICS_WARP_RATE) || request.kind === 'warpTo' || request.kind === 'jumpToTick' || request.kind === 'jumpToClock') this.railsAsked = { ...asked };
     // THE STOP WINDOW (U7): a lower rate takes effect at the stamped tick, which is the tick on screen now. The
     // display HOLDS there until the server's clock says how it runs on: the old schedule would carry it a round
     // trip further (at 10,000,000x: seventeen days), past the tick the warp stops at.
-    if (c && ((request.kind === 'setRate' && WARP_LEVELS[request.warpIndex]! < c.rate) || (request.kind === 'hold' && request.on && c.rate > 0))) this.stopAt = { tick, cmdId, appliedTick: null, answeredAtMs: null };
+    if (c && ((request.kind === 'setRate' && WARP_LEVELS[request.warpIndex]! < c.rate) || (request.kind === 'hold' && request.on && c.rate > 0))) this.stopAt = { ...asked, tick };
     return { ok: true, pending: true, cmdId };
   }
 
   /**
    * A rate request is over, and the hold of the stop window ends, when the server has answered AND its clock
    * stands planned from the tick the request took effect at (the answer travels ahead of the clock: between the
-   * two the snapshot still states the old rate). An answer whose clock never comes is over after the time a
-   * lost input is given.
+   * two the snapshot still states the old rate). THAT CLOCK IS ONE THAT ARRIVED AFTER THE ANSWER: a segment of
+   * the old schedule that was on its way when the request was made can begin at the very tick the request took
+   * effect at (the entry over the wire: a stop asked 2 ticks before the schedule stepped from 1000x to 100x;
+   * the display was let go onto the 100x segment and ran 2,587 ticks past the stop). An answer whose clock
+   * never comes is over after the time a lost input is given.
    */
   private settleRate(): void {
     const now = this.scheduler.now();
-    const over = (x: { appliedTick: number | null; answeredAtMs: number | null }): boolean =>
-      x.appliedTick !== null && ((this.ownClock !== null && this.ownClock.clock.tick0 >= x.appliedTick) || (x.answeredAtMs !== null && now - x.answeredAtMs > INPUT_LOST_MS + (this.client.clock ? this.client.clock.rttMs : 0)));
+    const over = (x: Asked): boolean =>
+      x.appliedTick !== null && ((this.ownClock !== null && this.ownClocks > x.clocksThen && this.ownClock.clock.tick0 >= x.appliedTick) || (x.answeredAtMs !== null && now - x.answeredAtMs > INPUT_LOST_MS + (this.client.clock ? this.client.clock.rttMs : 0)));
     if (this.stopAt && over(this.stopAt)) this.stopAt = null;
     if (this.rateAsked && over(this.rateAsked)) this.rateAsked = null;
+    if (this.railsAsked && over(this.railsAsked)) this.railsAsked = null;
   }
 
   private makeCommands(): PlayerCommands {
@@ -1034,6 +1125,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const seatCommand = (wire: WireCommand, structural = false): CommandResult => {
       const id = vessel();
       if (id === null || !this.replica.island) return refused('No vessel');
+      if (this.cruising()) return refused(CRUISING);
       return this.sendCommand(wire, { kind: 'command', vesselId: id, command: wire as Extract<OwnInput, { kind: 'command' }>['command'] }, structural);
     };
     return {
