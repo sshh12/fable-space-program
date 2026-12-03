@@ -719,6 +719,17 @@ before (not looked into: a canopy's failure changes the shape; the capsule's oth
    cut, 9.1; the energy rule against the docking envelope: 9.5 states both numbers and that they do not
    contradict): nothing added.
 4. The "rests on its support" tell of 10.3; the overheat runs' whole members (10.2).
+5. KNOWN LIMITS OF THE FOLLOWING (10.1), none seen in a run: (a) A RAILS ADVANCE TAKES NO TWIN ALONG: a twin
+   that is kept across one is stale and never stepped again, and while it is kept (at most the second of
+   `OUTCOME_FOLLOW_TIME`: an island cannot coast while a member is watched or in contact) its member is told
+   by a form at every control tick. The cure is one line, `if (this.shadows.size > 0) this.voidShadows()` at
+   the end of `advanceTo`; written and taken back, because the suites could not be flown on it before the
+   stop. (b) `replicaLost` does not reach a piece that is no longer followed. (c) A pose stated between two
+   outcomes (10.4). (d) THE TWIN STEPS UNDER THE SERVER'S LEVERS: a watcher whose copy of ANOTHER pilot's craft
+   was stepped under late control states holds other tanks than the twin, and a state form does not state a
+   leaf that is the same on the server and the twin. The client's own craft is stepped under its own inputs
+   at the server's ticks; for a watched craft under thrust in a contact the stream's checksum (the mass) is
+   the judge, and `replicaLost` the cure. Not flown: the 100 seeds have one pilot.
 
 ### 10.6 Where builder 3 departed from the order, and what went wrong
 
