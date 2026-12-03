@@ -431,7 +431,18 @@ ten about 0.62 ms where it was 0.93, by the copier's time over its copies in a f
 BUILDER 7's ADDITIONS (the API, the harness, how to run, the requests):
 - `src/client/net/replica.ts`: `ReplicaStats.opsBeforeEnter`; `PredictingReplica.op` leaves out an operation
   stamped before the tick of the island that was last sent. `PredictingReplica.awaited` and the outcome wait
-  are GONE (the revert). Nothing else of src/client or labs/net changed.
+  are GONE (the revert). `stateCopier(deps): IslandCopier<StateCopy>`, THE DEFAULT COPIER (the island's state
+  copy); `IslandCopier` gained `island(copy): Island` (another island as the copy has it, read and disposed
+  by the caller) and `release?(copy)` (the ring dropped the copy); `bytes(copy)` may be made when asked;
+  `codecCopier` stays. `src/client/net/netSession.ts`: `NetSessionOptions.copier?: (deps: IslandDeps) =>
+  IslandCopier` (it was given the codec's copier). Nothing else of src/client or labs/net changed.
+- The harness, the contact stream's line: `CONTACT_DEFAULT` and `contactSettings()` (server.ts: the stream a
+  run flies when `NET_CONTACT` is unset: today every pose stated; `NET_CONTACT=stated` says so); `NET_COPIER=codec`
+  (world.ts: a run's bots on the codec's copier); `ContactBound`, `MemberMove`, `watchCorrections`,
+  `contactBoundOf`, `contactMissesOf`, `knownMissOf`, `contactFaultsOf` and `RunResult.contact`
+  (reversalRuns.ts: the restated line, read at the replica's door; a run's link keeps its units for the
+  stalls' seconds); the line (`reversals.test.ts`) holds `contactFaultsOf` as faults when the stream is the
+  compact one and prints the named misses with their seeds (`knownOf`).
 - The harness: `NET_CONTACT=compact,withhold` (tests/net/client/harness/server.ts, `InProcessServer.contact`,
   `.replicasLost`): `compact` = `Island.compactOutcomes` on every island of the in-process host, with
   `Island.replicaLost` for the members of an island a session is sent whole and for a state form the
@@ -441,10 +452,14 @@ BUILDER 7's ADDITIONS (the API, the harness, how to run, the requests):
   those overtaken by a frame, the outcomes by form and bytes, those of a break-up's first second);
   `InProcessServer.keysSent[].slots`; the line prints `orderOf` (resyncs, the stream's order, the forms and the
   largest piece put back per kind of run).
-- Tests added: `crash.test.ts` "seed 6: no frame states a member of which an outcome ... has not been sent"
-  (EXPECTED FAIL while the withheld-pose rules are off by default: the marker goes when they are on);
-  `warp.test.ts` "HELD: the universe holds the island for five seconds"; `replica.test.ts`, the stale
-  operation at the end of "THE RING'S EDGES" (both strides).
+- Tests added or restated: `crash.test.ts` seed 6 follows the stream it flies on (`contactSettings`): the
+  restated line of a contact's corrections (was: no correction above 5 m); "no frame states a member of
+  which an outcome ... has not been sent" (holds on the compact stream; THE EXPECTED FAIL OF THE STATED-POSE
+  STREAM, the one marker of the suite); "THE SERVER'S RULE" (the own craft's own break within two frames:
+  plain on both streams since the server's 61474d91). `warp.test.ts` "HELD: the universe holds the island for
+  five seconds". `replica.test.ts`: every case on both copiers and both strides (52), with the stale
+  operation at the end of "THE RING'S EDGES". `cost.test.ts`: the state copy at both strides and the codec's
+  copier beside them.
 - HOW TO RUN (every proof through at-head, an ABSOLUTE report path):
   ```
   node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=<sha> -- npx vitest run src/client tests/unit/client tools/dev/boundaries.test.ts
@@ -459,16 +474,40 @@ BUILDER 7's ADDITIONS (the API, the harness, how to run, the requests):
   in the session layer; the layer's remembered slots), `b7-ring.ts` (a restore the ring cannot reach: what
   arrived), `b7-reappear.ts` (a vessel drawn again: the frames around it), `b7-softlanding.ts` (the drain in
   a soft landing), `b7-own.ts` and `b7-own-frame.ts` (the self time of a replay and of a frame),
-  `b7-touch.ts` (the two craft that pass through each other).
+  `b7-touch.ts` (the two craft that pass through each other), `b7-own6.ts` (the pilot's own craft in a
+  break-up: the watch, the drain, how late each of its records came, which one moved it; `SEED=`, `AROUND=`),
+  `b7-split21.ts` (the session's budget at every offer of an operation of the own craft and at every pump
+  until it has left: the lanes, the account, the stats), `b7-miss.mjs <report>` (the runs of a report that
+  miss the restated line, by what).
 - REQUESTS FILED BY BUILDER 7: `universe-directory-23` (the host's withheld-pose rule turns crash seed 6 red:
-  BUILT as an option that is off, 0a3bc5f7), `server-persistence-8` (the session layer's remembered slots go
-  stale: BUILT, by id, 53c733bb). SAID TO THE LEAD AND NOT FILED: the session layer could drop the outcomes
-  stamped before an island it sends whole (each is a whole member the budget pays for nothing; the client
-  leaves them out since 9ceab9bd).
-- FOR net-joint-gate AND flight-hud-multiplayer: on the standing stream a staging break-up with contact asks
-  for its island about 1.3 times (count `resyncsAsked`; `resynced` reads on screen 17 times in 34 such runs);
-  near the ground the picture is slowed and every lever acts the drained time later, from 2 s before a
-  touchdown until the craft sleeps (the table of the soft landing above).
+  BUILT as an option, 0a3bc5f7; on by default since aa8b99c6, which the harness states for itself),
+  `server-persistence-8` (the session layer's remembered slots go stale: BUILT, by id, 53c733bb),
+  `server-persistence-11` (OPEN, a later step: the client told at once that a member's outcome is due),
+  `server-persistence-12` (OPEN, with the server's builder 10: the own craft's split waits two pumps behind a
+  bucket in debt and its allowance never runs; seed 21's numbers). TAKEN: `netcode-client-3` (the harness's
+  near tier states the reach alone). COMING, NOT THIS BUILDER'S: `netcode-client-4` (the server's builder 10
+  moves src/client/planning/request.ts and compute.ts to src/sim/nav and takes
+  tests/unit/client/planning.test.ts with them; its wall-clock line at :497 leaves the correctness gate: a
+  red there under load is that line, not the ring).
+- FOR net-joint-gate AND flight-hud-multiplayer: on the stated-pose stream a staging break-up with contact
+  asks for its island about 1.5 times (count `resyncsAsked`; `resynced` reads on screen 167 times in 334 such
+  runs); on the compact stream it does not, and a piece is put back by what its speed and the link explain
+  (up to 8.7 m without a stall, 21 m inside a stall's second); near the ground the picture is slowed and
+  every lever acts the drained time later, from 2 s before a touchdown until the craft sleeps (the table of
+  the soft landing above).
+- WHAT IS OWED, IN ORDER, FOR WHOEVER COMES NEXT: (1) THE CHROME BATCH ON THE FINAL CLIENT (the reviewer's: the
+  block under the acceptance table). (2) WHEN THE SERVER NAMES ITS COMMIT FOR THE BUDGET (request
+  server-persistence-12; the lead's rule: structural records leave in the flush of their offer, the island's
+  frames thin until the debt is repaid): seeds 21, 132, 396, 450, 363, 171 and the first 100 on the compact
+  stream again (`b7-seed.ts`, `b7-miss.mjs`), LOOKING AT THE COASTING MEMBERS' FRAMES THAT MAY ARRIVE THINNER
+  AFTER A BLAST (the near tier's bounds of 1 m and 2 m must hold on prediction alone: `observed.test.ts`);
+  when no staging run misses by the own craft's break any more, the name "the server's rule" leaves
+  `knownMissOf` and such a miss is a fault. (3) WHEN THE SERVERS' DEFAULT IS THE COMPACT STREAM (the user's
+  word): `CONTACT_DEFAULT = 'compact,withhold'`, one word; the unit suite then has no expected fail (273
+  passed today with the setting stated); fly it and the first 100 by default. (4) The resume window and the
+  server-restart line (the harness must restore its universe). (5) The unit case of a state-form outcome at
+  the replica's level (item 2 of the list at the top). (6) The cost rows on a quiet machine; the replay's
+  p99 with the app's frame lines (the lead's word: judged again there).
 
 WHAT A REVIEWER SHOULD ATTACK FIRST (builder 7's; builder 6's list below stands with it):
 (a) `PredictingReplica.op` and `enteredTick`: is every operation of an earlier stamp really in the island an
@@ -482,6 +521,17 @@ CONTACT STREAM against what server/shard and the gateway do (`NET_CONTACT`: `rep
 sent whole, `setKeyMembers`, the island's switch), and `watchOutcomeOrder`'s reading of a slot. (e) THE TWO
 CRAFT THAT PASS THROUGH EACH OTHER in the harness (`b7-touch.ts`): the harness's entry of a second craft, or
 the universe's. (f) The expected fail of `crash.test.ts`: it asserts the stream of a setting that is off.
+(g) THE STATE COPIER (`stateCopier`): a state handed back by `release` while something still reads the copy
+(the copy is emptied and a read of it throws: is every drop of the ring a release and no release a drop too
+early: `drop`, `dropAll`, `restore`, `trim`, `enter`?); the bytes kept per SHAPE in a WeakMap and the `last`
+shape (an island decoded for a restore shows another shape object: `sameIslandShape`); A RESTORE IN PLACE and
+whatever of the session or the view held an object of the island across it and assumed a new one (`took`
+calls `syncRoster` as before; the view's models stand); `checkSlow`'s island (`IslandCopier.island`: a
+decode, twice a second, disposed: builder 3's terrain-slot miss stands for it). (h) THE RESTATED LINE'S
+READING (`ContactBound`): the speed a correction changed a member by is read one or two ticks after the tick
+compared; "broke" is a part count that differs; a stall's second is a second from a stalled unit's arrival,
+which at 5 % of the sends is most of a stall profile; `knownMissOf` names by the kind of run and the
+profile, not by a trace.
 
 ## AT BUILDER 6's STOP (2026-12-03): the proof on committed code, the misses, what a reviewer attacks first
 
