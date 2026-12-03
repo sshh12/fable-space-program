@@ -27,7 +27,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ControlInputs } from '@/core/contracts/controls';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
-import { PredictingReplica, RING_STRIDE } from '@/client/net/replica';
+import { codecCopier, PredictingReplica, RING_STRIDE, type IslandCopier } from '@/client/net/replica';
 import type { IslandInput } from '@/sim/island';
 import { wireControlsOf } from '@/universe/messages';
 import { controls, islandAt, orbiter, PILOT, setup } from '../../unit/sim-island/helpers';
@@ -57,6 +57,40 @@ function lineOf(values: readonly number[]): Line {
 
 const text = (l: Line): string => `median ${l.p50.toFixed(3)} ms, p99 ${l.p99.toFixed(3)} ms, the largest ${l.max.toFixed(3)} ms (${l.n} of them)`;
 
+/**
+ * THE SPLIT (builder 6; the lead's order: "state both rows again with the split the client's / the island's
+ * copy"). The ring's copier, timed: every copy and every restore of the island (`IslandCopier`: today the
+ * codec's, the island's own state copy when src/sim offers it) is THE ISLAND'S COPY; what is left of a frame
+ * or of a replay is THE CLIENT'S OWN (the steps of the island in predict mode, the log, the pose tables, the
+ * session's view). How many copies a frame makes is the client's choice (the ring's stride), what one costs is
+ * the island's.
+ */
+function timedCopier(inner: IslandCopier): IslandCopier & { ms: number; copies: number; restores: number } {
+  const t = {
+    kind: inner.kind,
+    ms: 0,
+    copies: 0,
+    restores: 0,
+    copy: (island: Parameters<IslandCopier['copy']>[0]) => {
+      const t0 = performance.now();
+      const c = inner.copy(island);
+      t.ms += performance.now() - t0;
+      t.copies++;
+      return c;
+    },
+    ofBytes: (bytes: Uint8Array) => inner.ofBytes(bytes),
+    restore: (copy: unknown, held: Parameters<IslandCopier['restore']>[1]) => {
+      const t0 = performance.now();
+      const island = inner.restore(copy, held);
+      t.ms += performance.now() - t0;
+      t.restores++;
+      return island;
+    },
+    bytes: (copy: unknown) => inner.bytes(copy),
+  };
+  return t;
+}
+
 function report(row: Record<string, unknown>): void {
   if (!REPORT) return;
   fs.mkdirSync(path.dirname(REPORT), { recursive: true });
@@ -76,7 +110,8 @@ function twoOnOrbit(defs: DefLibrary): DefLibrary {
 describe("the session's cost on the app's thread", () => {
   it.each(RINGS)('THE FRAME WITH TWO VESSELS, %s: `advance` and `snapshot` of a session that predicts two integrated craft behind 150 ms and is corrected several times a second', async (ring, stride) => {
     const world = await World.create({ scenario: 'cost-a', defs: twoOnOrbit(await library()) });
-    world.botOptions = () => ({ ringStride: stride });
+    let annCopier: ReturnType<typeof timedCopier> | null = null;
+    world.botOptions = (accountId) => ({ ringStride: stride, ...(accountId === 'ann' ? { copier: (codec: IslandCopier) => (annCopier = timedCopier(codec)) } : {}) });
     const a = await world.server.addScenarioCraft('cost-a', 'ann', { name: 'Alpha', seated: false });
     const b = await world.server.addScenarioCraft('cost-b', 'bob', { name: 'Beta', seated: false });
     const ann = world.addBot('ann', profileOf('rtt150', 3));
@@ -96,19 +131,33 @@ describe("the session's cost on the app's thread", () => {
     const before = ann.stats;
     const rollbacks0 = before.rollbacks;
     const replay0 = before.replayTicks;
+    // (The ring's share of every frame: the copier's time between two frames.)
+    const timed = annCopier as ReturnType<typeof timedCopier> | null;
+    expect(timed).not.toBeNull();
+    const ringOf: number[] = [];
+    let ringAt = timed!.ms;
+    const copies0 = timed!.copies;
+    const restores0 = timed!.restores;
+    ann.onFrame = () => {
+      ringOf.push(timed!.ms - ringAt);
+      ringAt = timed!.ms;
+    };
     await world.run(40);
     const cost = ann.cost;
     ann.cost = null;
+    ann.onFrame = null;
     world.finish();
     const island = ann.session.replica.island!;
     const stats = ann.stats;
     const whole = cost.advance.map((x, i) => x + cost.snapshot[i]!);
-    const l = { frame: lineOf(whole), advance: lineOf(cost.advance), snapshot: lineOf(cost.snapshot) };
+    const own = whole.map((x, i) => Math.max(0, x - (ringOf[i] ?? 0)));
+    const l = { frame: lineOf(whole), advance: lineOf(cost.advance), snapshot: lineOf(cost.snapshot), ring: lineOf(ringOf), own: lineOf(own) };
     const line =
       `${ring}: two vessels in one island (${island.members.length} members, ${island.members.filter((m) => m.mode === 'integrated').length} integrated), 150 ms, 40 s: THE FRAME ${text(l.frame)}; of it \`advance\` ${text(l.advance)}, \`snapshot\` ${text(l.snapshot)}; ` +
+      `THE SPLIT: the island's copy (${timed!.copies - copies0} copies and ${timed!.restores - restores0} restores of the ring, the ${timed!.kind} copier) ${text(l.ring)}; the client's own (the frame without them) ${text(l.own)}; ` +
       `${stats.rollbacks - rollbacks0} restores replayed ${stats.replayTicks - replay0} ticks (${((stats.rollbacks - rollbacks0) / 40).toFixed(1)} a second, the deepest ${stats.deepestRollback} ticks); ${stats.corrections.count} corrections, the largest ${(stats.corrections.maxSize * 1000).toFixed(2)} mm`;
     console.log(line);
-    report({ what: 'frame-two-vessels', stride, ...l, rollbacks: stats.rollbacks - rollbacks0, replayTicks: stats.replayTicks - replay0 });
+    report({ what: 'frame-two-vessels', stride, ...l, copies: timed!.copies - copies0, restores: timed!.restores - restores0, rollbacks: stats.rollbacks - rollbacks0, replayTicks: stats.replayTicks - replay0 });
     expect(island.members.length, line).toBe(2);
     expect(island.members.every((m) => m.mode === 'integrated'), line).toBe(true);
     expect(stats.rollbacks - rollbacks0, line).toBeGreaterThan(40);
@@ -137,15 +186,21 @@ describe("the session's cost on the app's thread", () => {
       server.applyInput({ kind: 'command', vesselId: `craft-${i}`, command: { kind: 'rcs', on: true }, tick: server.tick, accountId: pilotOf(i), seq: ++seq } as IslandInput);
       give(i, 0.3);
     }
-    const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: stride });
+    const timed = timedCopier(codecCopier(s.deps));
+    const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720, ringStride: stride, copier: timed });
     replica.enter({ island: 1, islandId: 'i-1', epoch: 1, tick: server.tick }, server.encode());
     let ms = 0;
+    /** The ring's share of the last frame (its copies and restores), ms. */
+    let ringOfLast = 0;
     const frame = (): number => {
       server.step();
       ms += 1000 / 120;
+      const r0 = timed.ms;
       const t0 = performance.now();
       replica.advance(server.tick + LEAD, ms);
-      return performance.now() - t0;
+      const took = performance.now() - t0;
+      ringOfLast = timed.ms - r0;
+      return took;
     };
     // The warm-up: two seconds, with ten replays that are not timed.
     const sign = new Array<number>(10).fill(1);
@@ -165,6 +220,11 @@ describe("the session's cost on the app's thread", () => {
     const replays: number[] = [];
     const plain: number[] = [];
     const depths: number[] = [];
+    const replayRing: number[] = [];
+    const replayOwn: number[] = [];
+    const plainRing: number[] = [];
+    const plainOwn: number[] = [];
+    const copies0 = timed.copies;
     for (let k = 0; k < 300 * 24; k++) {
       const due = k % 24 === 12;
       const rollbacks = replica.stats.rollbacks;
@@ -173,16 +233,23 @@ describe("the session's cost on the app's thread", () => {
       const took = frame();
       if (replica.stats.rollbacks > rollbacks) {
         replays.push(took);
+        replayRing.push(ringOfLast);
+        replayOwn.push(Math.max(0, took - ringOfLast));
         depths.push(replica.stats.replayTicks - ticks);
-      } else plain.push(took);
+      } else {
+        plain.push(took);
+        plainRing.push(ringOfLast);
+        plainOwn.push(Math.max(0, took - ringOfLast));
+      }
     }
     const members = replica.island!.members;
-    const l = { replay: lineOf(replays), plain: lineOf(plain) };
+    const l = { replay: lineOf(replays), plain: lineOf(plain), replayRing: lineOf(replayRing), replayOwn: lineOf(replayOwn), plainRing: lineOf(plainRing), plainOwn: lineOf(plainOwn) };
     const line =
       `${ring}: ten vessels in one island (${members.filter((m) => m.mode === 'integrated').length} integrated; ${members.reduce((n, m) => n + m.vessel.parts.length, 0)} parts in all), the replica ${LEAD} ticks ahead: A RESTORE AND A REPLAY OF ${Math.min(...depths)} TO ${Math.max(...depths)} TICKS, with the step to the next tick: ${text(l.replay)}; ` +
-      `an \`advance\` of one tick without a restore: ${text(l.plain)}; ${replica.stats.resyncs} resyncs asked`;
+      `THE SPLIT of a replay: the island's copy (the ring's copies and its one restore, the ${timed.kind} copier) ${text(l.replayRing)}; the client's own (the replay without them) ${text(l.replayOwn)}; ` +
+      `an \`advance\` of one tick without a restore: ${text(l.plain)}, of it the island's copy ${text(l.plainRing)} and the client's own ${text(l.plainOwn)}; ${((timed.copies - copies0) / (300 * 24)).toFixed(2)} copies a tick; ${replica.stats.resyncs} resyncs asked`;
     console.log(line);
-    report({ what: 'replay-ten-vessels', stride, ...l, depthMin: Math.min(...depths), depthMax: Math.max(...depths) });
+    report({ what: 'replay-ten-vessels', stride, ...l, copies: timed.copies - copies0, depthMin: Math.min(...depths), depthMax: Math.max(...depths) });
     expect(members.length, line).toBe(10);
     expect(members.every((m) => m.mode === 'integrated'), line).toBe(true);
     expect(replays.length, line).toBe(300);
