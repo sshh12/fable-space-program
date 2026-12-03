@@ -218,6 +218,9 @@ interface Asked {
 /** What every call of a session that was disposed throws. */
 const DISPOSED = 'the session was disposed';
 
+/** What the link store says of the picture while the link is being made again (`NetSession.linkChanged`; the cause follows in brackets). */
+const LEVERS_WAIT = 'The craft flies on the levers the server last had; yours act when the link is back';
+
 /**
  * The session's terrain policy: it knows the slots it holds, so that a session that ends lets go of every one
  * of them (`NetSession.dispose`: the island's, the far set's, the seat's impact hint), and the authority's
@@ -1104,6 +1107,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       if (l.throttle > 0 || l.pitch !== 0 || l.yaw !== 0 || l.roll !== 0 || l.translate.x !== 0 || l.translate.y !== 0 || l.translate.z !== 0) this.liveInput();
       return;
     }
+    // WHILE THE LINK IS DOWN THE PICTURE OBEYS NO LEVER THAT NO SERVER HAS (review 1, finding 9; ARCHITECTURE 13.5: "the
+    // player sees their own inputs lag, never a false world"). The server flies the craft on the levers it last
+    // had (its latch) and the picture does the same: a lever moved during an outage is kept (`latched`) and
+    // stated at the first turn after the link is back, where the server and the picture take it together.
+    // Obeyed at once it made a world with her inputs and without the server's: the engine off on screen, on at
+    // the server, and at the resume the craft put back by what that changed (138.6 m after five seconds).
+    if (this.client.phase !== 'online') return;
     const island = this.replica.island!;
     const seat = island.seatOf(this.accountId);
     if (!seat || seat.vesselId !== this.activeId) return;
@@ -1508,6 +1518,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (link.state === 'takenOver') this.end('takenOver', link.reason ?? 'The flight was taken over by another session');
     // (A session that ended keeps the word it ended with: the link that was let go after it says nothing newer.)
     if (this.ended !== null) link = { ...link, state: this.ended.state, reason: this.ended.reason };
+    // WHAT THE PICTURE IS WORTH WHILE IT READS 'reconnecting' (review 1, finding 9): the shell's word for the player.
+    else if (link.state === 'reconnecting') link = { ...link, reason: `${LEVERS_WAIT}${link.reason ? ` (${link.reason})` : ''}` };
     // (The up-time the link was lost at: where a cruise's display holds, `goalTick`.)
     if (link.state === 'online') {
       if (this.lostAtUpMs !== null && this.backAtMs === null) this.backAtMs = this.scheduler.now();
@@ -1879,7 +1891,9 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (this.ended !== null) return refused(this.ended.reason);
     const island = this.replica.island;
     if (!island) return refused('No vessel');
-    const show = own !== null && (!structural || this.mayPredict());
+    // (While the link is down nothing of the pilot's is shown before the server: a switch given in an outage waits for
+    // the answer that comes when the link is back, like a structural command outside the presentation rule.)
+    const show = own !== null && this.client.phase === 'online' && (!structural || this.mayPredict());
     const ownId = own !== null ? `c${++this.ownSeq}` : null;
     // Stamped for the tick after the one the replica stands at: where its own island executes it when it is shown.
     // A SETTING THAT IS ON ITS WAY IS NOT GIVEN AGAIN. The seat states the navball's reference, and a pilot its
