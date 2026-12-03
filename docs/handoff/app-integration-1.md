@@ -170,6 +170,42 @@ game.ts. (3) `window.__test.sessionKind` is the literal 'local' in testHooks.ts.
 - the cold start: `npm run stack:client`, then `STACK_NAME=fsp-app-integration-1 npm run stack -- --page=build -- node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app/coldstart.spec.ts --project=functional` (writes out/app-integration-1/coldstart.json)
 - the mission: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test --project=mission` (alone in the GPU slot, about 45 minutes; `MISSION_UNTIL=MAX_Q` for three minutes of it)
 
+## 5a. THE COLD START AS IT STANDS (for the builder of the features' loading; the lead's decision on request app-integration-19)
+
+THE ACCEPTANCE LINE WAITS FOR THE REAL PATH (the lead, 2026-12-03): no cold-start number is taken from a page
+that serves plain tile trees. On the production build the game does not reach its title: the page the stack
+serves with `--page=build` has no tile files and no `/sky`, and the client reads plain files (first stop: the
+height authority, `tile set "earth": manifest HTTP 404`). What the production page reaches before that word
+is in the table of section 0 when the spec has been flown again (out/app-integration-1/coldstart-stopped.json).
+
+WHAT THE PAGE ASKS FOR TODAY, per asker (megabytes: request capability-settings-6, measured on the page that
+renders the calibration's shots, and docs/STATUS.md's 321.6 MB; the program's own from the build of 580d7564;
+"not measured" = not by this builder). "Blocks" is as the app is built today:
+
+| What | URL asked today | MB | Who asks, where | Blocks THE TITLE (the shell on the page), PLAY (the title's key), or only the FLIGHT | What the title's picture needs of it |
+|---|---|---|---|---|---|
+| The entry | `/assets/main-*.js` (the gate's `fsp-main`) | 0.014 | the gate, after its checks | the boot screen's first status line | all |
+| The program | `/assets/boot-*.js`; `/assets/tileWorker-*.js` | 3.76; 0.61 | src/app/main.ts `import('./boot')`; the terrain feature | THE TITLE | all (one chunk: the shell cannot be split from the scene while it is made with the session, below) |
+| The definitions | `/defs/index.json` and 234 files | 0.77 | boot.ts `loadDefs` | THE TITLE | all |
+| The menu's type; the cards' pictures | `/assets/ui/fonts/*` (7 files); `/assets/ui/cards/*` | 0.155; not measured | boot.ts | THE TITLE (the type); the cards block nothing | the type |
+| The height pyramid, levels 0 to 3, Earth and Moon | `/tiles/<set>/manifest.json`, `/tiles/<set>/height/<face>/<level>/<x>/<y>` | 47.9 + 50.4 (level 3 alone 35.5 + 37.2) | src/terrain `createTerrainProvider` (game.ts: awaited BEFORE the session, and the shell is made with the session's stores) | THE TITLE | the Earth's coarse levels for the planet's limb; nothing of the Moon |
+| Albedo, night, land cover, water mask, levels 0 to 3 | `/tiles/<set>/<layer>/...` | about 19 | the terrain render feature | PLAY (the view is final when the feature is idle) | the Earth's albedo and water mask at the levels a view from 800 km draws |
+| The cloud coverage map | `/tiles/earth/globals/cloudCoverage.png` | 38.4 | the atmosphere feature's start | PLAY | yes, at a low mip (the lit cloud deck IS the title's picture) |
+| The Milky Way; the star catalogue | `/sky/milkyway-*.rgb9e5` (6 files); `/sky/...` | 134.2; not measured | the sky feature's start | PLAY | nothing (the title is exposed for the sunlit planet, EV 14: no star shows); the flight needs it |
+| Terrain materials of both bodies | `/assets/terrain/*` | 29.2 | the terrain feature's start | PLAY | nothing from 800 km; the Hangar's pad and the flight need the Earth's |
+| Vehicle textures | `/assets/vehicle/*` (69 PNG) | 95.1 | the vehicle feature's start | PLAY | nothing; the Hangar's turntable and the flight |
+| Cockpit assets; the site's models | `/assets/cockpit/*`, `/assets/render/*` | not measured | their features' starts | PLAY | nothing; the flight |
+| The sound | `/assets/audio/*` (38 files) | not measured | src/audio `init` | PLAY (the first frames no longer wait for it; the key does) | nothing; the flight |
+| The ground under a pad | deep tiles of the pad's disc | small | the session's spawn, the terrain feature at the hold | the FLIGHT (the transit's gate) | nothing |
+
+WHAT src/app CAN CHANGE BY ITSELF, in order: (1) the tile source from the endpoint document (the pack list)
+for the height authority and the terrain feature (the successor's first item); (2) the shell BEFORE the height
+authority: the title stands then on the program, the definitions and the type alone (about 4.7 MB), which
+needs stores that exist before the session (a `ShellSession` whose stores hold the rules document and empty
+lists until the session is made, then follow it); (3) Play offered when the HANGAR's data is in, not when every
+feature is idle (today "the view is final" waits for all of them). What it cannot: which mips and levels each
+feature fetches first, and reading the sky, the cloud map and the materials as file sets of the packs.
+
 ## 6. WHAT IS LEFT, IN ORDER
 
 1. The queued run of M1 (the transit's long frame named) and M2 (the resume on the mended shell); look at
