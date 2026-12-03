@@ -27,10 +27,49 @@ THE PROOF (section "Builder 6" has the faults; the acceptance table below is res
 | The session's cost with THE SPLIT | 1b83facf | BOTH ROWS MISSED, and why: the table below |
 | The browser batch | the line under this table | |
 
-THE LINE ON eead1e69 AND THE BROWSER BATCH WERE QUEUED AS THIS WAS WRITTEN (reports
-`out/scratch/netcode-client/b6-rev-eead1e69.jsonl`, `b6-browser-1.log`): UNTIL THIS PARAGRAPH IS REPLACED BY
-THEIR RESULTS NEITHER IS PROVEN, the hidden tab's new way (focus emulation switched off over the DevTools
-protocol, then a minimised window) has not run, and the drain's new shape was seen headless only.
+THE TWO ROWS ABOVE THAT POINT HERE, AND WHAT BUILDER 6 LEFT UNPROVEN AT ITS STOP (it ran out of context; it
+stopped its own two running jobs so that nothing runs, and says here what each had done):
+
+- **THE ZERO-REVERSAL LINE FROM SEED 0 ON THE FINAL BEHAVIOUR (eead1e69) WAS NOT FLOWN. NOT ONE SEED.** It was
+  queued behind the browser batch and stopped by builder 6 before its first run (no report file exists). What
+  stands for that row: the 1,000 seeds on bcd2ed4b (builder 5's client, before the drain's new shape, `ready`
+  and the route), the slice of 18 in the unit suite, and the seeds at HEAD below. FLY IT FIRST.
+- **THE BROWSER BATCH** (pages of 3efbd328, Chrome 158, `out/scratch/netcode-client/b6-browser-1.log`): 6 OF
+  7. All five loads of the lab behind latency CAME UP (three of ten hung before the boot race was cured). The
+  bundle: 1,802 frames in 30 s, round trip 153.5 ms, margin 25 ms, 0 corrections. THE HARD LANDING, the
+  picture's rate over each 200 ms from 2.5 s before the break, as the page measured it: 0 ms 1.00 1.01 1.00
+  0.95 0.95 0.95 0.91 0.95 0.95 0.91 0.97 0.91 then 1.00; 150 ms 1.00 1.00 0.95 0.86 0.86 0.87 0.86 0.86 0.86
+  0.87 0.91 0.91 then 1.00; 300 ms 1.00 1.00 0.95 0.86 0.86 0.86 0.86 0.86 0.82 0.86 0.87 0.86 0.91 then 1.00
+  (one rate to the break; the spec's line "no speed-up before it hits" holds at all three; the break shown 9,
+  99 and 153 ms after the server made it). **THE FRAMES WERE NOT LOOKED AT**: the four strobes and films are
+  saved in out/screens/netcode-client/ and builder 6 read none of them; the lead's "LOOK at the frames again
+  at 0, 150 and 300 ms" is NOT DONE, and the shape is known from the measured rates only.
+- **A REALLY HIDDEN TAB WAS NOT SHOWN, BY EITHER NEW WAY** (the one red test): with Playwright's focus
+  emulation switched off over the DevTools protocol and another tab in front the page read 'visible' for 8 s,
+  and in a window minimised by `Browser.setWindowBounds` it read 'visible' for 8 s more. The keep-alive's
+  minute stands proven on the virtual clock only (`reconnect.test.ts`). Not tried: an occluding second OS
+  window with Chrome's occlusion check left on, the old headless mode.
+- **THE OUTCOME WAIT (3efbd328) IS COMMITTED AND IS NOT A CURE: IT TRADES RESYNCS FOR A WRONG PICTURE, AND THE
+  LEAD HAS NOT SEEN THESE NUMBERS.** The rule: while a threshold operation was stamped within the ring's tail,
+  a pose beyond the correction bounds waits for its member's `outcome` (`PredictingReplica.awaited`) and the
+  island is asked for only if none comes within the tail (the trace that led to it: the first 100 seeds' row
+  above and `out/scratch/netcode-client/b6-seed0-order.ts`: not a slot mix-up; a frame states a member after
+  a contact whose outcome the downstream budget still holds). FLOWN ON 3efbd328: 36 SEEDS OF 100, THEN STOPPED
+  BY BUILDER 6 (`b6-rev-head100b.jsonl`, resumable); read at 30 seeds: 0 reversals, 0 pieces rejoined, 0
+  staging events twice, 0 outcomes before the server; IN THE 10 STAGING RUNS 4 RESYNCS IN 4 RUNS (it was 121
+  in 33 of 34 runs over 100 seeds: about a ninth as many, NOT ZERO; three are a pose out of bounds still, one
+  an operation older than the ring), 2 `resynced`; AND IN EVERY ONE OF THE 10 A PIECE IS PUT BACK BY MORE THAN
+  5 m WHEN ITS OUTCOME ARRIVES: the worst 191 m, the median run 144 m, over up to 5.2 s; AND THE PILOT'S OWN
+  CRAFT MOVED 40 m IN ONE RUN. The lead asked for a check that the pilot's own craft never waits for its
+  outcome: IT DOES. The overheat and landing runs are untouched (0 resyncs, the own craft within 0.9 m).
+  **THE UNIT SUITE WAS NOT RUN AFTER THIS COMMIT**: `crash.test.ts` seed 6 holds the pilot's own craft below
+  half a metre and every piece below 5 m and is probably RED on it; the 244 passed are of 7609c4e7. Whether a
+  resync (the island sent again, RESYNCED on screen) or a piece drawn 190 m off for five seconds is the better
+  picture is the lead's to decide; reverting 3efbd328 gives the first back. Owed and NOT written: the unit case
+  of this shape, the crash picture's table with it, and the line for the server's builder (at a break-up the
+  outcome of the pilot's own craft and of what is nearest goes first, debris last: the 40 m is its evidence).
+
+NOT READY FOR REVIEW, for those four.
 
 THE TWO COST ROWS, WITH THE SPLIT "the client's own / the island's copy" (`NET=1 npx vitest run
 tests/net/client/cost.test.ts` on 1b83facf, through the CPU gate with other builders' jobs on every slot:
@@ -61,7 +100,10 @@ MEASURED MISSES AND WHAT IS NOT PROVEN, FIRST (builder 6):
 1. **BOTH COST ROWS** (the table above): the frame p99 9.1 ms against 1.5, the replay of ten 21 ms against 2.
    Waits for the island's state copy; the sparse ring would bring 2.95 and 5.6 ms and is not adopted.
 2. **WITH VESSEL CONTACT AT HEAD A STAGING BREAK-UP ASKS FOR ITS ISLAND** (121 resyncs in the first 100 seeds,
-   33 of 34 staging runs; 0 reversals): the universe's cure, not built at this stop. A member the server holds
+   33 of 34 staging runs; 0 reversals). THE CAUSE IS NOT THE ONE FIRST NAMED (a host pose correction, the
+   universe's to cure): a frame states a member after a contact whose `outcome` still waits in the session's
+   downstream budget; the client's answer, the outcome wait, is committed and UNPROVEN (the list above: fewer
+   resyncs, pieces and once the pilot's own craft drawn far off). A member the server holds
    at rest in contact is not yet drawn from its last outcome ("at rest": asked of the island's builder by the
    lead; the crash suite's seed 6 has two corrections of 2.3 m of a piece of the wreck).
 3. **A COMMAND'S ROUTE IS NOT TOLD** (`commandResult` has no `atOnce`): a command that reaches the island
