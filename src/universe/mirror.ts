@@ -99,6 +99,15 @@ export interface DirectoryStatus {
   shellSeq: number;
   /** `UniverseCore.decided`, when the exchange asked for it; null otherwise. */
   decided: boolean | null;
+  /**
+   * THE BATCH, AS THE ISLAND'S STREAM COUNTS IT WHERE THE HOST STANDS (request universe-directory-25, item 1): the
+   * number of the last batch the directory handed to its store, whether anything of the directory's OWN waits for
+   * the next one (`UniverseCore.batchState`: the host of this mirror adds what it has not handed over itself,
+   * `MirrorPort.writeSeq`), and the last batch the store had made durable when the reply was made.
+   */
+  batchSeq: number;
+  unwritten: boolean;
+  durableSeq: number;
 }
 
 /** ONE WAY DOWN. */
@@ -460,6 +469,18 @@ export class DirectoryEndpoint {
     tap(u, 'drainEffects', moved);
     tap(u, 'write', moved);
     tap(u, 'flush', moved);
+    // (The batch's number and whether anything waits for the next are of the status since request universe-directory-25:
+    // a table marked whole, the launch queue, waits for a batch with no `touch`; and a batch is counted when its
+    // flush has ENDED, where every tap above speaks before its call.)
+    tap(u.changed.tables, 'add', moved);
+    const flush = u.flush;
+    u.flush = function (this: unknown, heartbeat?: boolean): number {
+      try {
+        return flush.call(u, heartbeat);
+      } finally {
+        moved();
+      }
+    };
   }
 
   /** The calls of one exchange, in order, and the reply: the answers, the records that changed, the status. */
@@ -476,7 +497,8 @@ export class DirectoryEndpoint {
     const decided = exchange.decided ? u.decided : null;
     const changed = this.collect();
     if (this.verify) this.verifyAll();
-    return { seq: exchange.seq, answers, changed, status: { news: this.news[0]!, effects: u.effects.length, timerUpMs: u.timerHeadUpMs(), lastSweepWallMs: u.lastSweepWallMs, shellSeq: u.shellSeq, decided } };
+    const batch = u.batchState;
+    return { seq: exchange.seq, answers, changed, status: { news: this.news[0]!, effects: u.effects.length, timerUpMs: u.timerHeadUpMs(), lastSweepWallMs: u.lastSweepWallMs, shellSeq: u.shellSeq, decided, batchSeq: batch.batchSeq, unwritten: batch.unwritten, durableSeq: u.durableSeq } };
   }
 
   private collect(): Changed {
@@ -585,6 +607,13 @@ export interface MirrorOptions {
   news?: () => number;
   /** `known` (default): what a status says is answered from it (stage 4). `asked`: every poll is a message (stage 3). */
   polls?: 'known' | 'asked';
+  /**
+   * The last batch the store has made durable, read without a message (a store makes a batch durable at a moment
+   * of its own, which marks nothing in the directory: the writer's thread sets a cell of shared memory, this reads
+   * it). Absent: `durableSeq` is the number of the mirror's last reply, which is behind by what the store made
+   * durable since.
+   */
+  durable?: () => number;
 }
 
 /** THE HOST'S SIDE OF THE SEAM: a `DirectoryPort` kept by the directory's replies. */
@@ -594,13 +623,14 @@ export class MirrorPort implements DirectoryPort {
   private readonly time: UniverseTimeSource;
   private readonly send: (exchange: Exchange) => Reply;
   private readonly newsNow: (() => number) | null;
+  private readonly durableNow: (() => number) | null;
   private readonly known: boolean;
   private readonly tables = { islands: new Map<string, IslandRec>(), vessels: new Map<string, VesselRec>(), clocks: new Map<string, ClockRec>(), pilots: new Map<string, PilotRec>() };
   private readonly shellSets = new Map<string, Set<string>>();
   private readonly wandering = new Set<string>();
   private rulesNow!: UniverseRules;
   private readonly liveId: string;
-  private status: DirectoryStatus = { news: 0, effects: 0, timerUpMs: null, lastSweepWallMs: null, shellSeq: 0, decided: null };
+  private status: DirectoryStatus = { news: 0, effects: 0, timerUpMs: null, lastSweepWallMs: null, shellSeq: 0, decided: null, batchSeq: 0, unwritten: false, durableSeq: 0 };
   private readonly waiting = { length: 0 };
   private pads: Map<string, PadPoint> | null = null;
   private seq = 0;
@@ -617,6 +647,7 @@ export class MirrorPort implements DirectoryPort {
     this.time = options.time;
     this.send = options.send;
     this.newsNow = options.news ?? null;
+    this.durableNow = options.durable ?? null;
     this.known = (options.polls ?? 'known') === 'known';
     this.liveId = this.ask('hello', []) as string;
   }
@@ -674,12 +705,32 @@ export class MirrorPort implements DirectoryPort {
     this.count.local.set(name, (this.count.local.get(name) ?? 0) + 1);
   }
 
-  private get up(): number {
+  /** The directory's up-time and wall time, read off the time source this isolate was given (`MirrorOptions.time`: the same base as the directory's). */
+  get up(): number {
     return ruleOff('U19.upTime') ? this.time.wallMs() : this.time.upMs();
   }
 
-  private get wall(): number {
+  get wall(): number {
     return ruleOff('U19.wall') ? this.time.upMs() : this.time.wallMs();
+  }
+
+  /**
+   * THE NUMBER OF THE BATCH THAT HOLDS, OR WILL HOLD, EVERYTHING THIS HOST AND THE DIRECTORY HAVE DECIDED SO FAR
+   * (`UniverseCore.writeSeq`, counted where the host stands): the last batch of the status, and one more while the
+   * directory has something of its own that waits or this host has something it has not handed over. With ONE
+   * host on a directory it is the directory's number at every exchange. With several it does not count what
+   * ANOTHER host has not handed over: nothing of this host is in that batch.
+   */
+  get writeSeq(): number {
+    this.fresh();
+    return this.status.batchSeq + (this.status.unwritten || (this.writes?.unwritten() ?? false) ? 1 : 0);
+  }
+
+  /** The last batch the store has made durable: read off the cell this isolate was given (`MirrorOptions.durable`), else as the last reply stated it. */
+  get durableSeq(): number {
+    if (this.durableNow !== null) return this.durableNow();
+    this.fresh();
+    return this.status.durableSeq;
   }
 
   /** What the directory asks of the host over this mirror (`DirectoryEndpoint.attach`). */

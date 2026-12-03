@@ -194,6 +194,48 @@ describe('the mirror of the directory: a host that reaches the Universe through 
     k.rg.host.dispose();
   }, 120_000);
 
+  it('what the island\'s stream asks of its port is the directory\'s where the host stands: the batch that will hold what was decided, the durable batch, the two times', async () => {
+    // (Over the verifying mirror the rig compares the four with the `Universe`'s before EVERY exchange of the flight
+    // and throws at a difference: ./portRig.ts, `streamReads`. A store that makes a batch durable later than it takes it.)
+    const rg = await hostRig(undefined, { port: 'mirror-verify' });
+    rg.storage.lag();
+    rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+    rg.ship('beta', 'bob', { x: 0, y: 150, z: 0 }, v3.zero(), FERRY);
+    rg.seat('ann', 'alpha');
+    rg.seat('bob', 'beta');
+    await rg.fly(1);
+    const port = rg.host.u;
+    const u = rg.u;
+    expect(port === u).toBe(false);
+    const same = (where: string): void => {
+      expect(port.writeSeq, where).toBe(u.writeSeq);
+      expect(port.durableSeq, where).toBe(u.durableSeq);
+      expect(port.up, where).toBe(u.up);
+      expect(port.wall, where).toBe(u.wall);
+    };
+    same('after a second of flight');
+    // Nothing is durable while the store lags: everything decided is provisional, on both sides.
+    expect(u.durableSeq).toBeLessThan(u.writeSeq);
+    // The host has something the directory has not: the journal row of an input (the batch that will hold it is the next one).
+    u.flush();
+    const flushed = u.batchState.batchSeq;
+    same('after a flush');
+    expect(port.writeSeq).toBe(flushed);
+    rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0.05 }), sasHold: null });
+    same('after an input');
+    expect(port.writeSeq).toBe(flushed + 1);
+    // The store settles: no record changed and nothing marked it, and the number is the store's all the same.
+    rg.storage.settle();
+    expect(u.durableSeq).toBe(flushed);
+    same('after the store settled');
+    // Another caller decides something on the directory between two calls of the host.
+    u.connect('cat', 'CAT');
+    same('after a session connected');
+    await rg.fly(1);
+    same('after another second');
+    rg.host.dispose();
+  }, 120_000);
+
   it('the transport of the suites carries values alone: a function does not cross', () => {
     expect(() => structuredClone({ seq: 1, calls: [{ call: 'effect', args: [() => 1] }] })).toThrow();
   });

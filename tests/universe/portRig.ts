@@ -44,12 +44,30 @@ export function mirrorEnds(port: DirectoryPort): { endpoint: DirectoryEndpoint; 
 export function mirrorPort(u: Universe, options: { polls?: 'known' | 'asked'; verify?: boolean; /** A measurement: the time inside the directory's side of the exchanges (`handleMs`) and in the transport's two copies of each (`cloneMs`). */ meter?: { handleMs: number; cloneMs: number } } = {}): MirrorPort {
   const endpoint = new DirectoryEndpoint(u, { verify: options.verify ?? false });
   const meter = options.meter;
+  // WHAT THE ISLAND'S STREAM ASKS OF ITS PORT IS THE DIRECTORY'S AT EVERY EXCHANGE (the verifying mirror; request
+  // universe-directory-25, item 1): the number of the batch that will hold what was decided so far, the durable
+  // number and the two times, as the mirror states them when its host is about to speak, against the `Universe`'s.
+  let made: MirrorPort | null = null;
+  let checking = false;
+  const streamReads = (): void => {
+    if (!options.verify || checking || made === null) return;
+    checking = true;
+    try {
+      const mine = { writeSeq: made.writeSeq, durableSeq: made.durableSeq, up: made.up, wall: made.wall };
+      const theirs = { writeSeq: u.writeSeq, durableSeq: u.durableSeq, up: u.up, wall: u.wall };
+      for (const key of ['writeSeq', 'durableSeq', 'up', 'wall'] as const) if (mine[key] !== theirs[key]) throw new Error(`host rig: the mirror states ${key} ${mine[key]} where the directory has ${theirs[key]}`);
+    } finally {
+      checking = false;
+    }
+  };
   const port: MirrorPort = new MirrorPort({
     defs: u.defs,
     system: u.system,
     time: u.time,
     polls: options.polls ?? 'known',
     news: () => endpoint.news[0]!,
+    // (The store's durable number as a worker reads it off shared memory: one number, no record.)
+    durable: () => u.storage.durableSeq,
     send: meter
       ? (exchange) => {
           const t0 = performance.now();
@@ -62,8 +80,12 @@ export function mirrorPort(u: Universe, options: { polls?: 'known' | 'asked'; ve
           meter.handleMs += t2 - t1;
           return down;
         }
-      : (exchange) => structuredClone(endpoint.handle(structuredClone(exchange))),
+      : (exchange) => {
+          streamReads();
+          return structuredClone(endpoint.handle(structuredClone(exchange)));
+        },
   });
+  made = port;
   endpoint.attach((q) => structuredClone(port.asked(structuredClone(q))));
   directoryBeside(port, u);
   ENDS.set(port, { endpoint, port });

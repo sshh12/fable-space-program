@@ -12,7 +12,8 @@
  * THE SURFACE IS CLOSED: `DIRECTORY_PORT_MEMBERS` names every member, the interface is made of exactly those
  * (the two lists below and the assertion under them), `UniverseHost.u` is typed against it, and
  * tests/universe/port.test.ts fails when ./host.ts reaches a member of `Universe` that is not here, or when a
- * member here is reached by nothing. A member is added by adding it here, and then the mirror has to carry it.
+ * member here is reached by nothing (by the host; the four of `DIRECTORY_PORT_STREAM` by the island's stream).
+ * A member is added by adding it here, and then the mirror has to carry it.
  *
  * What is NOT on the port, by decision: the directory's own-side forms of a holder's calls (`admit`, `release`,
  * `toPassive`, ...: a holder says them through `holder`, with its epoch); everything a session says (`connect`,
@@ -103,8 +104,21 @@ type RecordCall = 'islandRec' | 'localState' | 'ownersOf' | 'stateAt' | 'tickOf'
 /** THE CALLS OF A HOLDER (14 of the 15 of `HolderCalls`; a host never says `commit`: the directory commits a reservation itself): each with the epoch at which the host holds the island. */
 export const DIRECTORY_PORT_HOLDER_CALLS = ['absorb', 'acceptInput', 'admit', 'born', 'completeMerge', 'decideMerge', 'fallBehind', 'holdsAgain', 'release', 'report', 'reserve', 'split', 'toPassive', 'toReduced'] as const;
 
-/** THE TABLES AND FIELDS (16): what a host reads of the directory's records, and the two it sets (`hostJournals`, `hostWrites`). */
-export const DIRECTORY_PORT_FIELDS = ['clocks', 'decided', 'defs', 'effects', 'holder', 'hostJournals', 'hostWrites', 'islands', 'live', 'pilots', 'rules', 'shellSeq', 'shells', 'system', 'vessels', 'wanderers'] as const;
+/**
+ * THE TABLES AND FIELDS (20): what a host reads of the directory's records, the two it sets (`hostJournals`,
+ * `hostWrites`), and THE FOUR THE ISLAND'S STREAM ASKS OF THE ONE WRITER AND OF ITS TIME (`DIRECTORY_PORT_STREAM`).
+ */
+export const DIRECTORY_PORT_FIELDS = ['clocks', 'decided', 'defs', 'durableSeq', 'effects', 'holder', 'hostJournals', 'hostWrites', 'islands', 'live', 'pilots', 'rules', 'shellSeq', 'shells', 'system', 'up', 'vessels', 'wall', 'wanderers', 'writeSeq'] as const;
+
+/**
+ * WHAT THE ISLAND'S STREAM READS WHERE THE HOST STANDS, AND THE HOST ITSELF DOES NOT (request
+ * universe-directory-25, item 1; ./messages.ts): the number of the batch that holds, or will hold, what was
+ * decided so far (an acknowledgement and a control tick's writes are kept with it), the last batch the store has
+ * made durable (what is beyond it is provisional), and the directory's up-time and wall time (the margin of an
+ * input; the date of a feed line). In process they are the `Universe`'s own; a mirror counts the batch from the
+ * status of its replies and its own host, and reads the time off the source it was given.
+ */
+export const DIRECTORY_PORT_STREAM = ['durableSeq', 'up', 'wall', 'writeSeq'] as const;
 
 /** Every member of the port, by name (the calls of a holder as `holder.<call>`). */
 export const DIRECTORY_PORT_MEMBERS: readonly string[] = [...DIRECTORY_PORT_CALLS, ...DIRECTORY_PORT_FIELDS, ...DIRECTORY_PORT_HOLDER_CALLS.map((call) => `holder.${call}`)];
@@ -131,6 +145,12 @@ interface DirectoryPortFields {
   readonly effects: { readonly length: number };
   /** Something waits for the next batch that is not what a stepped island's report moves (`UniverseCore.decided`). */
   readonly decided: boolean;
+  /** The number of the batch that holds, or will hold, everything decided so far (`UniverseCore.writeSeq`), and the last batch the store has made durable. */
+  readonly writeSeq: number;
+  readonly durableSeq: number;
+  /** The directory's up-time and wall time, ms (U19). */
+  readonly up: number;
+  readonly wall: number;
   /** Set by a host: it writes the islands' journals; and what it hands over at the head of every `flush`. */
   hostJournals: boolean;
   hostWrites: { write(): void; unwritten(): boolean; stateless?: boolean } | null;

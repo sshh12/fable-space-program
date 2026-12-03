@@ -739,10 +739,30 @@ export class UniverseCore {
     return this.batchSeq;
   }
 
-  /** Anything is waiting for the next batch: an event, or a record that was touched (it may turn out unchanged). */
-  private get unwritten(): boolean {
+  /** Anything of the directory's OWN is waiting for the next batch: an event, or a record that was touched (it may turn out unchanged). */
+  private get ownUnwritten(): boolean {
     const c = this.changed;
-    return this.pending.length > 0 || c.keys.size > 0 || c.tables.size > 0 || c.rows.size > 0 || c.mirrors.size > 0 || this.effects.length > 0 || (this.hostWrites?.unwritten() ?? false);
+    return this.pending.length > 0 || c.keys.size > 0 || c.tables.size > 0 || c.rows.size > 0 || c.mirrors.size > 0 || this.effects.length > 0;
+  }
+
+  /** Anything is waiting for the next batch: the directory's own, or what the host of its islands has not handed over. */
+  private get unwritten(): boolean {
+    return this.ownUnwritten || (this.hostWrites?.unwritten() ?? false);
+  }
+
+  /**
+   * WHAT A HOST THAT STANDS ELSEWHERE COUNTS `writeSeq` FROM (./mirror.ts, `DirectoryStatus`; request
+   * universe-directory-25): the number of the last batch handed to the store, and whether anything of the
+   * directory's OWN waits for the next one. The host adds what it has not handed over itself: asking it here
+   * would be a question across the seam with every reply.
+   */
+  get batchState(): { batchSeq: number; unwritten: boolean } {
+    return { batchSeq: this.batchSeq, unwritten: this.ownUnwritten };
+  }
+
+  /** The number of the last batch the store has made durable (`UniverseStorage.durableSeq`): what is beyond it is provisional (15.1). */
+  get durableSeq(): number {
+    return this.storage.durableSeq;
   }
 
   /**
