@@ -62,6 +62,32 @@ export interface StoreOptions {
   onFault?: (error: Error) => void;
   /** Hours, minutes and days the partitions of the journal, the checkpoints and the event log are kept at least. */
   retention?: { journalHours: number; checkpointMinutes: number; eventDays: number };
+  /**
+   * The writer's own time on its thread, ms: every synchronous stretch of a transaction between two answers of
+   * the database (merging the batches, building the statements and their values, deflating the journal, handing
+   * a statement to the driver). It is what decides whether the writer needs a thread of its own (15.3).
+   */
+  timed?: (ms: number) => void;
+}
+
+/** What the writer asks of a connection. */
+interface Sql {
+  query<R extends pg.QueryResultRow = pg.QueryResultRow>(text: string, values?: unknown[]): Promise<pg.QueryResult<R>>;
+}
+
+/** A connection whose statements tell `timed` the stretch of the caller's thread that led up to each. */
+function timedSql(c: pg.Client, timed: (ms: number) => void): Sql {
+  let last = performance.now();
+  return {
+    query: <R extends pg.QueryResultRow>(text: string, values?: unknown[]) => {
+      const answer = c.query<R>(text, values);
+      timed(performance.now() - last);
+      return answer.then((r) => {
+        last = performance.now();
+        return r;
+      });
+    },
+  };
 }
 
 export interface StoreStats {
@@ -312,7 +338,7 @@ export class PgStore implements UniverseStorage {
     this.stats.bytes += bytes;
   }
 
-  private async ensurePartition(c: pg.Client, table: string, ms: number): Promise<void> {
+  private async ensurePartition(c: Sql, table: string, ms: number): Promise<void> {
     const p = periodOf(ms, PARTITIONED[table]!);
     const name = `${table}_${p.suffix}`;
     if (this.partitions.has(name)) return;
@@ -323,12 +349,15 @@ export class PgStore implements UniverseStorage {
   private async transact(batches: StoreBatch[]): Promise<void> {
     const token = this.opts.token();
     if (token === null) throw new LeaseLost('none', null);
+    const tMerge = performance.now();
     const p = new Pending();
     for (const b of batches) p.add(b);
+    this.opts.timed?.(performance.now() - tMerge);
     const codec = this.opts.codec();
     const atMs = this.opts.wallMs();
     const at = new Date(atMs).toISOString();
-    await this.opts.db.use('writer', async (c) => {
+    await this.opts.db.use('writer', async (client) => {
+      const c: Sql = this.opts.timed ? timedSql(client, this.opts.timed) : client;
       await c.query('begin');
       try {
         const lease = await c.query<{ token: string }>('select token from lease where name = $1 for share', [this.opts.leaseName]);
@@ -356,7 +385,7 @@ export class PgStore implements UniverseStorage {
     });
   }
 
-  private async writeAll(c: pg.Client, p: Pending, codec: { vessel: number; island: number; defsHash: string }, at: string, atMs: number): Promise<void> {
+  private async writeAll(c: Sql, p: Pending, codec: { vessel: number; island: number; defsHash: string }, at: string, atMs: number): Promise<void> {
     // Documents: the newest of a key, or its deletion.
     const up = [...p.docs.values()].filter((d) => d.body !== null);
     const del = [...p.docs.values()].filter((d) => d.body === null);

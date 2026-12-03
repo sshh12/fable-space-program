@@ -31,6 +31,7 @@ import { Db } from '../db/pool';
 import { migrate, startCheck } from '../db/schema';
 import { LeaseLost, PgStore } from '../db/store';
 import { Gateway } from '../gate/gateway';
+import { Meter } from '../meter';
 import { Accounts } from '../gate/identity';
 import type { FromShard, IslandLine, ShardMetrics } from '../link/messages';
 import { ShardHost } from '../shard/host';
@@ -95,6 +96,11 @@ const gameRole = {
     let lastDrain: Record<string, unknown> | null = null;
     let droppedAfterFreeze = 0;
     const up = { ms: 0, at: performance.now(), runs: false };
+    // THE MAIN THREAD'S TIME (16.1: its utilisation is the trigger for stage 2), and what of it the writer, the
+    // gateway and the link's containers take: sampled every five seconds, the last minute stated on /ops.json.
+    const meter = new Meter();
+    const meterTimer = setInterval(() => meter.sample(), 5000);
+    meterTimer.unref();
     const asks = new Map<number, (data: unknown) => void>();
     let nextAsk = 1;
     let onFrozen: (() => void) | null = null;
@@ -129,6 +135,7 @@ const gameRole = {
       codec: () => codec,
       wallMs: () => Date.now(),
       onDurable: (seq) => shard.send({ t: 'durable', seq }, true),
+      timed: (ms) => meter.add('writer', ms),
       onFault: (e) => die(e instanceof LeaseLost ? 'the lease moved under the writer' : 'the batch writer failed', { error: e.message }),
     });
     /** A write of the directory outside the universe's batches (an account): fenced like a batch, and it moves the dump's marker. */
@@ -159,6 +166,7 @@ const gameRole = {
       onExit: (code) => {
         if (state === 'active' || state === 'starting') die('the shard isolate ended', { code });
       },
+      timed: (section, ms) => meter.add(section, ms),
     });
 
     const upNow = (): number => (up.runs ? up.ms + (performance.now() - up.at) : up.ms);
@@ -201,6 +209,7 @@ const gameRole = {
             upMs: upNow,
             sent: (bytes, address) => ctx.egress.record('sockets', bytes, address),
             log: (event, fields) => log.info(event, fields),
+            timed: (section, ms) => meter.add(section, ms),
           });
           state = 'active';
           log.info('active', { restored: m.restored, restoreMs: Math.round(m.restoreMs), outageMs: m.outageMs, islands: m.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })), restoredInexact: m.restoredInexact, sinceStartMs: Date.now() - startedAt, token: lease.stats.token });
@@ -349,7 +358,8 @@ const gameRole = {
             ready: ready ? { restored: ready.restored, restoreMs: ready.restoreMs, outageMs: ready.outageMs, islands: ready.islands, restoredInexact: ready.restoredInexact } : null,
             lastDrain,
             store: { ...store.stats, commitMs: undefined, durableSeq: store.durableSeq, commitP50: commit[Math.floor(commit.length / 2)] ?? null, commitP99: commit[Math.min(commit.length - 1, Math.floor(commit.length * 0.99))] ?? null },
-            gateway: gateway?.stats ?? null,
+            gateway: gateway ? { ...gateway.stats, inputs: gateway.inputs } : null,
+            mainThread: { totals: meter.totals(), lastMinute: meter.rate() },
             link: shard.stats,
             shard: metrics,
             memory: { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed, externalBytes: mem.external, arrayBuffersBytes: mem.arrayBuffers },
@@ -383,6 +393,7 @@ const gameRole = {
         const t0 = performance.now();
         state = 'draining';
         if (pollTimer !== null) clearTimeout(pollTimer);
+        clearInterval(meterTimer);
         if (renewTimer !== null) clearInterval(renewTimer);
         if (sweepTimer !== null) clearInterval(sweepTimer);
         log.info('drain-start', { reason, was, deadlineInS: (deadlineMs - Date.now()) / 1000 });

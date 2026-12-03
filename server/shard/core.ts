@@ -187,6 +187,7 @@ export class ShardCore {
   private wake: (() => void) | null = null;
   private inputsRefused = 0;
   private refusalLoggedUp = -Infinity;
+  private readonly inputCounts = { applied: 0, noSession: 0, noSeat: 0, acksTold: 0 };
 
   constructor(private readonly deps: ShardDeps) {
     this.time = new PassTime(deps.now, deps.wall);
@@ -432,15 +433,20 @@ export class ShardCore {
     switch (m.type) {
       case 'input': {
         const pilot = u.pilots.get(s.accountId);
-        if (!pilot || pilot.vesselId === null) return;
+        if (!pilot || pilot.vesselId === null) {
+          this.inputCounts.noSeat += m.samples.length;
+          return;
+        }
         this.flown(s.accountId);
         for (const sample of m.samples) {
           const r = this.host.input(s.accountId, { kind: 'controls', vesselId: pilot.vesselId, controls: controlsOfWire(sample), sasHold: sample.sasHold }, sample.applyTick);
           // WRITTEN, THEN TOLD: the acknowledgement promises an applied tick, so it waits for the batch that holds
           // the input's journal row (`ToldGate`: the batch still to be made counts). It is told in the CLIENT's
           // number of the input: the host numbers an account's inputs itself, commands included.
-          if (r.acceptance.accepted && r.receipt?.accepted) this.gate.hold({ t: 'ack', session: s.n, seq: sample.seq, tick: r.receipt.appliedTick });
-          else this.refusedInput(s, r.acceptance.accepted ? r.receipt?.reason ?? 'not applied' : r.acceptance.reason);
+          if (r.acceptance.accepted && r.receipt?.accepted) {
+            this.inputCounts.applied++;
+            this.gate.hold({ t: 'ack', session: s.n, seq: sample.seq, tick: r.receipt.appliedTick });
+          } else this.refusedInput(s, r.acceptance.accepted ? r.receipt?.reason ?? 'not applied' : r.acceptance.reason);
         }
         return;
       }
@@ -498,8 +504,11 @@ export class ShardCore {
         return;
       case 'client': {
         const s = this.sessions.get(m.session);
-        if (!s) return;
         const decoded = decodeFrame(m.frame, { source: 'client' });
+        if (!s) {
+          for (const c of decoded.messages as ClientMessage[]) if (c.type === 'input') this.inputCounts.noSession += c.samples.length;
+          return;
+        }
         for (const c of decoded.messages as ClientMessage[]) this.client(s, c);
         if (!decoded.ok) this.deps.log('link-frame-bad', { session: m.session, error: decoded.error.code });
         return;
@@ -661,6 +670,7 @@ export class ShardCore {
     // Written, then told: the answers of the calls that are durable now.
     for (const told of this.gate.release()) {
       if (told.t === 'ack') {
+        this.inputCounts.acksTold++;
         const account = this.sessions.get(told.session)?.accountId;
         if (account !== undefined) this.lastInput.set(account, Math.max(this.lastInput.get(account) ?? 0, told.seq));
       }
@@ -712,6 +722,7 @@ export class ShardCore {
       heapTotalBytes: heap.heapTotal,
       batches: this.storage.batches,
       restoredInexact: this.host.restoredInexact.length,
+      inputs: { applied: this.inputCounts.applied, refused: this.inputsRefused, noSession: this.inputCounts.noSession, noSeat: this.inputCounts.noSeat, acksTold: this.inputCounts.acksTold, acksWaiting: this.gate.waiting },
     };
     this.say({ t: 'metrics', metrics });
     this.passMs = [];

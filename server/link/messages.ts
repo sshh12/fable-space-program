@@ -61,6 +61,12 @@ export interface ShardMetrics {
   heapTotalBytes: number;
   batches: number;
   restoredInexact: number;
+  /**
+   * The pilots' input samples the shard was handed, since it started: taken by an island (`applied`), refused by
+   * the directory or the island (`refused`), of a session the shard no longer knows (`noSession`) or of a pilot
+   * with no vessel (`noSeat`); and their acknowledgements: told, and waiting for their batch to be durable.
+   */
+  inputs: { applied: number; refused: number; noSession: number; noSeat: number; acksTold: number; acksWaiting: number };
 }
 
 /** What a shard says. */

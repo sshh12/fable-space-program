@@ -191,10 +191,11 @@ export class InputBuffer {
     return out;
   }
 
-  /** The shard applied input `seq` at `tick`. */
-  applied(seq: number, tick: number): void {
+  /** The shard applied input `seq` at `tick`. False when the buffer does not hold that input (older than its span, or never accepted here). */
+  applied(seq: number, tick: number): boolean {
     const b = this.buffer.find((x) => x.sample.seq === seq);
     if (b && b.appliedTick === null) b.appliedTick = tick;
+    return b !== undefined;
   }
 
   /** The smallest margin of the last second, ms (null without inputs in it). */

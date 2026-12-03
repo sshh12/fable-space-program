@@ -62,8 +62,9 @@ interface Ops {
   connections: number;
   ready: { restored: boolean; restoreMs: number; outageMs: number; islands: { islandId: string; tick: number; hash: string }[]; restoredInexact: string[] } | null;
   store: { transactions: number; batches: number; rows: number; bytes: number; journalRows: number; journalBytesRaw: number; journalBytesStored: number; checkpoints: number; checkpointBytesStored: number; durableSeq: number; commitP50: number | null; commitP99: number | null };
-  gateway: { bytesOut: number; framesToShard: number } | null;
-  shard: { passP50: number; passP99: number; busy: number; heapUsedBytes: number; liveTick: number; islands: number } | null;
+  gateway: { bytesOut: number; framesToShard: number; inputs: Record<string, number> } | null;
+  mainThread: { totals: { wallMs: number; activeMs: number; idleMs: number; sections: Record<string, { ms: number; n: number }> } };
+  shard: { passP50: number; passP99: number; busy: number; heapUsedBytes: number; liveTick: number; islands: number; inputs: Record<string, number> } | null;
   memory: { rssBytes: number; heapUsedBytes: number };
   cpu: { user: number; system: number };
   islands: { islandId: string; tick: number; hash: string; held: boolean; behind: boolean; members: string[]; pilots: { accountId: string; connected: boolean }[] }[] | null;
@@ -154,13 +155,23 @@ describe('the vertical slice: combined shape, host stack', () => {
     // The player: every entry of the script is sent LEAD_TICKS ahead of the pilot's clock.
     let next = 0;
     let sent = 0;
+    /** The input samples among what was sent (the rest are commands: answered, not acknowledged). */
+    let sentInputs = 0;
     let lastControls: ScriptEntry | null = null;
     const send = (e: ScriptEntry, tick: number): void => {
       const i = e.input;
-      if (i.kind === 'controls') client.input(wireOf(i.controls), tick, i.sasHold);
-      else if (i.kind === 'reference') client.command(tick, { kind: 'velocityReference', reference: i.reference });
+      if (i.kind === 'controls') {
+        client.input(wireOf(i.controls), tick, i.sasHold);
+        sentInputs++;
+      } else if (i.kind === 'reference') client.command(tick, { kind: 'velocityReference', reference: i.reference });
       else client.command(tick, i.command);
       sent++;
+    };
+    /** EVERY INPUT SAMPLE THE CLIENT SENT IS ACKNOWLEDGED (applied as stamped, or late with its tick), within the batch interval and a little. */
+    const allAcknowledged = async (when: string): Promise<void> => {
+      await until(`every input acknowledged ${when} (${client.ackedInputs} of ${sentInputs})`, () => client.ackedInputs >= sentInputs, 3_000, 20).catch(() => undefined);
+      const o = await ops();
+      expect({ acked: client.ackedInputs, gateway: o.gateway?.inputs, shard: o.shard?.inputs }, `the acknowledgements ${when}`).toMatchObject({ acked: sentInputs });
     };
     const play = (untilOffset: number): boolean => {
       const now = client.online ? client.tickNow() : null;
@@ -222,14 +233,28 @@ describe('the vertical slice: combined shape, host stack', () => {
     await flyTo(45 * TICKS_PER_SECOND, 180);
     const midFlight = await ops();
     expect(mine(midFlight).tick).toBeGreaterThan(startTick + 40 * TICKS_PER_SECOND);
+    await allAcknowledged('before the restart');
     report.restartInAscent = await restart('during the ascent');
     // The resume window holds the live clock; then the island steps from the recovered tick.
     await until('the island stepping again', async () => mine(await ops()).tick > (report.restartInAscent as { islandTick: number }).islandTick, 120_000, 250);
+    const stepping = await ops();
     await flyTo(75 * TICKS_PER_SECOND, 180);
     const flown = await ops();
+    {
+      // THE MAIN THREAD over the powered flight after the restart, one pilot: its utilisation and what of it the writer, the gateway and the link took.
+      const a = stepping.mainThread.totals;
+      const b = flown.mainThread.totals;
+      const seconds = (b.wallMs - a.wallMs) / 1000;
+      const msPerS: Record<string, number> = {};
+      for (const [name, s] of Object.entries(b.sections)) msPerS[name] = Math.round(((s.ms - (a.sections[name]?.ms ?? 0)) / seconds) * 1000) / 1000;
+      report.mainThread = { seconds, utilisation: (b.activeMs - a.activeMs) / (b.activeMs - a.activeMs + b.idleMs - a.idleMs), msPerS, note: 'one pilot under thrust; the /ops.json polls of this suite are in the utilisation and in no section' };
+    }
     expect(mine(flown).members).toContain(vesselId);
     expect(client.of('event').filter((m) => m.event.type === 'partDestroyed')).toEqual([]);
-    report.afterRestart = { lateInputs: client.lateInputs, ackedInputs: client.ackedInputs, sent, flownToS: 75 };
+    report.afterRestart = { lateInputs: client.lateInputs, ackedInputs: client.ackedInputs, sent, sentInputs, flownToS: 75, gatewayInputs: flown.gateway?.inputs, shardInputs: flown.shard?.inputs, clientOwnClock: client.ownClock, clientLiveClock: client.liveClock, clientTick: client.tickNow(), islandTick: mine(flown).tick };
+    fs.mkdirSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence'), { recursive: true });
+    fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice.json'), `${JSON.stringify(report, null, 1)}\n`);
+    await allAcknowledged('after the restart');
     {
       // What the process wrote and held since the restart (its counters start with it): thirty seconds of powered flight and the resume window before them.
       const o = flown;

@@ -20,6 +20,8 @@ export interface ShardHostOptions {
   onMessage: (message: FromShard) => void;
   /** The isolate ended (its exit code; an operator's fault command, an error). */
   onExit: (code: number) => void;
+  /** The process's side of the link is timed (the main thread's time in the link's containers: `../meter.ts`). */
+  timed?: (section: 'link.pack' | 'link.unpack', ms: number) => void;
 }
 
 export class ShardHost {
@@ -50,7 +52,7 @@ export class ShardHost {
       resourceLimits: { maxOldGenerationSizeMb: this.opts.heapLimitMb },
     });
     this.worker = worker;
-    const link = portLink<FromShard, ToShard>(worker);
+    const link = portLink<FromShard, ToShard>(worker, this.opts.timed);
     this.link = link;
     link.onBatch((messages) => {
       for (const m of messages) this.opts.onMessage(m);

@@ -32,6 +32,24 @@ export interface GatewayOptions {
   /** Bytes sent to a socket (the egress meter's `sockets` route and the cost numbers). */
   sent: (bytes: number, address: string) => void;
   log: (event: string, fields?: Record<string, unknown>) => void;
+  /** The thread's time in the gateway, by direction (`../meter.ts`): `gate.up` a client's frame through its session, `gate.forward` the frames for the shard, `gate.down.decode` and `gate.down.push` a shard's frame read and pushed through a session's budget to its socket. */
+  timed?: (section: 'gate.up' | 'gate.forward' | 'gate.down.decode' | 'gate.down.push', ms: number) => void;
+}
+
+/** What the sessions did with their pilots' input samples: accepted for the shard, or dropped and why. */
+export interface GatewayInputs {
+  accepted: number;
+  /** Dropped by the input buffer: a number seen before, the rate, a stamp beyond the allowance, a stamp before the buffer's span, no pilot clock. */
+  repeat: number;
+  rate: number;
+  future: number;
+  past: number;
+  noClock: number;
+  /** Samples numbered at or below what the resumed session had applied (and requests repeated by their id: the session counts both as one). */
+  resumed: number;
+  /** Acknowledgements of the shard that found no buffered input (the session was gone, or the input older than the buffer's span). */
+  acksUnmatched: number;
+  acks: number;
 }
 
 interface Conn {
@@ -71,8 +89,29 @@ export class Gateway implements ServerHost {
   private nextSession = 1;
   private dirty = new Set<Conn>();
   readonly stats: GatewayStats = { sockets: 0, online: 0, accepted: 0, refusedStandby: 0, authFailed: 0, takenOver: 0, framesToShard: 0, bytesOut: 0 };
+  /** The input counts of the sessions that are closed (the open ones are read where they stand: `inputs`). */
+  private readonly closedInputs: GatewayInputs = { accepted: 0, repeat: 0, rate: 0, future: 0, past: 0, noClock: 0, resumed: 0, acksUnmatched: 0, acks: 0 };
 
   constructor(private readonly opts: GatewayOptions) {}
+
+  private addInputs(into: GatewayInputs, driver: ServerDriver): void {
+    const s = driver.session;
+    const st = s.inputs.stats;
+    into.accepted += st.accepted;
+    into.repeat += st.dropped.repeat;
+    into.rate += st.dropped.rate;
+    into.future += st.dropped.future;
+    into.past += st.dropped.past;
+    into.noClock += st.dropped.noClock;
+    into.resumed += s.dropped.repeats;
+  }
+
+  /** The pilots' input samples over every session this gateway has had: accepted, dropped by reason, acknowledged. */
+  get inputs(): GatewayInputs {
+    const out = { ...this.closedInputs };
+    for (const conn of this.conns.values()) this.addInputs(out, conn.driver);
+    return out;
+  }
 
   /** A new shard link (the isolate was started again): its frames are against a new handle table. */
   linkRenewed(): void {
@@ -92,7 +131,26 @@ export class Gateway implements ServerHost {
       get bufferedAmount() {
         return inner.bufferedAmount;
       },
-      setHandler: (h) => inner.setHandler(h),
+      setHandler: (h) => {
+        const timed = opts.timed;
+        // (A client's frame through its session: decoded, limited, stamped, forwarded.)
+        inner.setHandler(
+          timed && h
+            ? {
+                open: () => h.open?.(),
+                close: (info) => h.close(info),
+                frame: (bytes) => {
+                  const t = performance.now();
+                  try {
+                    h.frame(bytes);
+                  } finally {
+                    timed('gate.up', performance.now() - t);
+                  }
+                },
+              }
+            : h,
+        );
+      },
       send: (frame) => {
         stats.bytesOut += frame.length;
         opts.sent(frame.length, address);
@@ -204,6 +262,7 @@ export class Gateway implements ServerHost {
     if (!conn) return;
     if (conn.open && conn.n !== null) this.opts.toShard({ t: 'lost', session: conn.n, over: conn.over });
     conn.open = false;
+    this.addInputs(this.closedInputs, driver);
     this.conns.delete(driver);
     if (conn.n !== null) this.bySession.delete(conn.n);
     if (conn.accountId !== null && this.byAccount.get(conn.accountId) === conn) this.byAccount.delete(conn.accountId);
@@ -220,6 +279,13 @@ export class Gateway implements ServerHost {
 
   /** What the sessions accepted since the last flush, one frame per session (the caller sends the batch). */
   flushForwarded(): void {
+    if (this.dirty.size === 0) return;
+    const t = performance.now();
+    this.forwardAll();
+    this.opts.timed?.('gate.forward', performance.now() - t);
+  }
+
+  private forwardAll(): void {
     for (const conn of this.dirty) {
       if (conn.n === null || !conn.open) continue;
       const list = conn.forward;
@@ -240,7 +306,10 @@ export class Gateway implements ServerHost {
   fromShard(m: FromShard): void {
     if (m.t === 'server') {
       // Decoded in the order sent, whether or not the session is still there: the frames share the link's handle table.
+      const t0 = performance.now();
       const decoded = decodeFrame(m.frame, { source: 'server', handles: this.handles });
+      const t1 = performance.now();
+      this.opts.timed?.('gate.down.decode', t1 - t0);
       if (!decoded.ok) {
         this.opts.log('link-frame-bad', { session: m.session, error: decoded.error.code });
         return;
@@ -251,10 +320,15 @@ export class Gateway implements ServerHost {
       conn.driver.enter((s) => {
         for (const x of list) s.push(x);
       });
+      this.opts.timed?.('gate.down.push', performance.now() - t1);
       return;
     }
     if (m.t !== 'opened' && m.t !== 'clock' && m.t !== 'ownSlot' && m.t !== 'ack' && m.t !== 'seat' && m.t !== 'cmd') return;
     const conn = this.bySession.get(m.session);
+    if (m.t === 'ack') {
+      this.closedInputs.acks++;
+      if (!conn) this.closedInputs.acksUnmatched++;
+    }
     if (!conn) return;
     const d = conn.driver;
     switch (m.t) {
@@ -280,7 +354,9 @@ export class Gateway implements ServerHost {
         d.enter((s) => s.setOwnSlot(m.slot));
         return;
       case 'ack':
-        d.enter((s) => s.inputApplied(m.seq, m.tick));
+        d.enter((s) => {
+          if (!s.inputApplied(m.seq, m.tick)) this.closedInputs.acksUnmatched++;
+        });
         return;
       case 'seat':
         d.enter((s) => s.seatResult(m.reqId, m.result));

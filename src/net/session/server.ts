@@ -307,7 +307,6 @@ export class ServerSession {
     this.clock = clock;
   }
 
-  /** The shard applied input `seq` at `tick`. */
   /**
    * The slot of the pilot's OWN vessel in the keys and deltas of its island (the vessel's index in the island's
    * member order), or null when the pilot has none. With it the session sends the members farther than
@@ -320,8 +319,9 @@ export class ServerSession {
     this.ownSlot = slot;
   }
 
-  inputApplied(seq: number, tick: number): void {
-    this.inputs.applied(seq, tick);
+  /** The shard applied input `seq` at `tick`: acknowledged with the next key or delta. False when this session does not hold that input. */
+  inputApplied(seq: number, tick: number): boolean {
+    return this.inputs.applied(seq, tick);
   }
 
   /** Send a message downstream (through the budget; keys and deltas take the input acknowledgement first). */

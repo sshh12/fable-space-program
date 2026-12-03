@@ -14,7 +14,8 @@ export interface LinkEnd<In, Out> {
   readonly stats: { sent: number; sentBytes: number; received: number; receivedBytes: number };
 }
 
-export function portLink<In, Out>(port: MessagePort | Worker): LinkEnd<In, Out> {
+/** `timed`: told the milliseconds this end spent making (`link.pack`) and reading (`link.unpack`) containers (`../meter.ts`). */
+export function portLink<In, Out>(port: MessagePort | Worker, timed?: (section: 'link.pack' | 'link.unpack', ms: number) => void): LinkEnd<In, Out> {
   const stats = { sent: 0, sentBytes: 0, received: 0, receivedBytes: 0 };
   let handler: ((messages: In[]) => void) | null = null;
   /** What arrived before anybody listened (an isolate loads its library before it takes its first batch): kept, in order. */
@@ -22,7 +23,9 @@ export function portLink<In, Out>(port: MessagePort | Worker): LinkEnd<In, Out> 
   port.on('message', (bytes: Uint8Array) => {
     stats.received++;
     stats.receivedBytes += bytes.byteLength;
+    const t = timed ? performance.now() : 0;
     const batch = unpack(bytes) as In[];
+    timed?.('link.unpack', performance.now() - t);
     if (handler) handler(batch);
     else early.push(batch);
   });
@@ -30,7 +33,9 @@ export function portLink<In, Out>(port: MessagePort | Worker): LinkEnd<In, Out> 
     stats,
     send(messages) {
       if (messages.length === 0) return;
+      const t = timed ? performance.now() : 0;
       const bytes = pack(messages, 'a link batch');
+      timed?.('link.pack', performance.now() - t);
       stats.sent++;
       stats.sentBytes += bytes.byteLength;
       port.postMessage(bytes, [bytes.buffer as ArrayBuffer]);
