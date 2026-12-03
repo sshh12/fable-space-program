@@ -36,7 +36,9 @@ describe('CDLOD selection', () => {
       expect(r.vertices).toBeGreaterThan(1000);
       expect(deepest).toBeGreaterThanOrEqual(4);
       expect({ cracks: r.cracks, worst: r.worst }).toEqual({ cracks: 0, worst: 0 });
-    });
+      // Its own limit: the narrow field of view is 28.7 s of one core beside three other jobs (review 1 of
+      // bodies-activation, section 3.4), 1.3 s under the suite's 30 s, and was red whenever the machine was busy.
+    }, 180_000);
   }
 
   it('a step in the frame index is not a cut when the selection is told the frame before it (resetTemporal)', () => {

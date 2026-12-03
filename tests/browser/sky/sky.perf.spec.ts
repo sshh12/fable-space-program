@@ -115,7 +115,13 @@ test('sky background, probe and flare within their GPU budget at 1440p', async (
       window.__lab!.renderer.setExposureOverride(14);
       window.__lab!.onFrame((snap) => {
         const v = snap.vessels[0]!;
-        const moon = snap.bodies.find((b) => b.id !== v.bodyId && b.id !== snap.starId)!;
+        // The moon of the vessel's body BY ROLE (its first attractor child): "the first body that is neither
+        // the vessel's nor the star" is the first body round the star in the snapshot of the 32.
+        const moonId = Object.values(window.__lab!.defs.bodies)
+          .filter((b) => b.parent === v.bodyId && b.gravityRole === 'attractor')
+          .map((b) => b.id)
+          .sort()[0];
+        const moon = snap.bodies.find((b) => b.id === moonId)!;
         window.__sky!.lookFrom(v.rRoot, { x: moon.rRoot.x - v.rRoot.x, y: moon.rRoot.y - v.rRoot.y, z: moon.rRoot.z - v.rRoot.z }, { x: 0, y: 0, z: 1 }, 60);
       });
     });

@@ -8,7 +8,7 @@ import { describeMap, frames, openLab, state } from './helpers';
 
 const KINDS = ['apoapsis', 'periapsis', 'ascendingNode', 'descendingNode', 'soiEnter', 'soiExit', 'impact', 'atmosphereEntry', 'closestApproach'];
 
-type Lab = { stats(): { lines: { id: string; visibleVertices: number }[] }; setIntercept(on: boolean): void };
+type Lab = { home: { bodyId: string; moonId: string | null }; stats(): { lines: { id: string; visibleVertices: number }[] }; setIntercept(on: boolean): void };
 const lab = <T>(page: Page, fn: (l: Lab) => T): Promise<T> => page.evaluate(`(${fn.toString()})(window.__mapLab)`) as Promise<T>;
 
 const markerKind = (id: string): string => id.split('/')[2]!.replace(/#\d+$/, '');
@@ -49,7 +49,8 @@ test('synthetic chain: every marker kind, both nodes, current-position and at-in
   await lab(page, (l) => l.setIntercept(true));
   await frames(page, 3);
   const d2 = await describeMap(page);
-  const moonId = s.bodies.find((b) => b.orbit !== null)!.id;
+  // The home body's moon BY ROLE (the lab states it), not the first body of the snapshot that has an orbit.
+  const moonId = (await lab(page, (l) => l.home.moonId))!;
   const ghost = d2.find((e) => e.kind === 'body' && e.id === `${moonId}@intercept`);
   expect(ghost?.visible).toBe(true);
   expect(d2.filter((e) => e.kind === 'body' && e.id.includes('@intercept')).map((e) => e.id)).toEqual([`${moonId}@intercept`]);

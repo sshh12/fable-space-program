@@ -212,7 +212,14 @@ async function orbitView(page: Page, focusBodyId: string | null, dir: 'default' 
       }
       let c = cam.orbitCamera(body.rRoot, yaw, pitch, distance);
       const moonAt = typeof d === 'object' ? d.moonAt : undefined;
-      const moon = s.bodies.find((b) => b.id !== body.id && b.orbit !== null);
+      // The home body's moon BY ROLE (the body of the launch sites, its first attractor child), where it is
+      // not the view's own body: never "the first body that has an orbit".
+      const homeId = Object.values(app.defs.sites).sort((a, b) => (a.id < b.id ? -1 : 1))[0]!.bodyId;
+      const moonId = Object.values(app.defs.bodies)
+        .filter((b) => b.parent === homeId && b.gravityRole === 'attractor')
+        .map((b) => b.id)
+        .sort()[0];
+      const moon = s.bodies.find((b) => b.id === moonId && b.id !== body.id && b.orbit !== null);
       if (moonAt !== undefined && moon) {
         const o = { x: Math.cos(pitch) * Math.cos(yaw), y: Math.cos(pitch) * Math.sin(yaw), z: Math.sin(pitch) };
         const eye = { x: body.rRoot.x + o.x * distance, y: body.rRoot.y + o.y * distance, z: body.rRoot.z + o.z * distance };
@@ -300,8 +307,16 @@ test('real renderer, low Earth orbit: day side, limb, terminator, night side, zo
 test('real renderer, translunar overview and the Moon close up', async ({ page, pageLog }) => {
   const info = await openWithMap(page, 'translunar');
   const moonOrbitView = await page.evaluate(() => {
-    const s = window.__integration!.app.snapshot();
-    const moon = s.bodies.find((b) => b.orbit !== null)!;
+    const app = window.__integration!.app;
+    const s = app.snapshot();
+    // The home body's moon BY ROLE (the body of the launch sites, its first attractor child): "the first body
+    // that has an orbit" is the first body round the star in the snapshot of the 32.
+    const homeId = Object.values(app.defs.sites).sort((a, b) => (a.id < b.id ? -1 : 1))[0]!.bodyId;
+    const moonId = Object.values(app.defs.bodies)
+      .filter((b) => b.parent === homeId && b.gravityRole === 'attractor')
+      .map((b) => b.id)
+      .sort()[0];
+    const moon = s.bodies.find((b) => b.id === moonId)!;
     const W = moon.orbit!.W;
     return { yaw: Math.atan2(W.y, W.x), pitch: Math.asin(W.z) - 0.35, moon: moon.id };
   });
@@ -351,8 +366,15 @@ for (const [tag, viewport, dpr] of [
       const tl = await openWithMap(page, 'translunar');
       await mountHud(page);
       const moonOrbitView = await page.evaluate(() => {
-        const s = window.__integration!.app.snapshot();
-        const moon = s.bodies.find((b) => b.orbit !== null)!;
+        const app = window.__integration!.app;
+        const s = app.snapshot();
+        // the home body's moon by role, as above
+        const homeId = Object.values(app.defs.sites).sort((a, b) => (a.id < b.id ? -1 : 1))[0]!.bodyId;
+        const moonId = Object.values(app.defs.bodies)
+          .filter((b) => b.parent === homeId && b.gravityRole === 'attractor')
+          .map((b) => b.id)
+          .sort()[0];
+        const moon = s.bodies.find((b) => b.id === moonId)!;
         const W = moon.orbit!.W;
         // the Moon in the upper right, clear of the navball and the HUD's bottom cluster
         return { yaw: Math.atan2(W.y, W.x), pitch: Math.asin(W.z) - 0.35, moonAt: 45 };

@@ -164,8 +164,9 @@ test('screenshot: a recovery zone near the limb (continuous ring, cut at the lim
 test('screenshot: hover details on a marker and the add-maneuver preview on the orbit', async ({ page, pageLog }) => {
   await openLab(page, 'scene=synthetic&dist=1.4e8');
   await page.evaluate(() => {
-    const s = window.__test!.state()!;
-    (window as unknown as { __mapLab: { setFocus(f: { bodyId?: string }): void } }).__mapLab.setFocus({ bodyId: s.bodies.find((b) => b.orbit !== null)!.id });
+    // The home body's moon BY ROLE (the lab states it), not the first body of the snapshot that has an orbit.
+    const lab = (window as unknown as { __mapLab: { home: { moonId: string | null }; setFocus(f: { bodyId?: string }): void } }).__mapLab;
+    lab.setFocus({ bodyId: lab.home.moonId! });
   });
   await frames(page, 4);
   const impact = (await page.evaluate(() => window.__test!.map())).find((e) => e.kind === 'marker' && e.id === 'current/1/impact')!;
@@ -213,10 +214,11 @@ test.describe('device pixel ratio 2 (4K)', () => {
       await openLab(page, query);
       await page.evaluate(
         ([n]) => {
-          const lab = (window as unknown as { __mapLab: { view: { selectNode(id: string | null): void }; setFocus(f: { bodyId?: string }): void } }).__mapLab;
+          const lab = (window as unknown as { __mapLab: { home: { moonId: string | null }; view: { selectNode(id: string | null): void }; setFocus(f: { bodyId?: string }): void } }).__mapLab;
           const s = window.__test!.state()!;
           if (n) {
-            lab.setFocus({ bodyId: s.bodies.find((b) => b.orbit !== null)!.id });
+            // the home body's moon by role (the lab states it)
+            lab.setFocus({ bodyId: lab.home.moonId! });
             lab.view.selectNode(n);
           } else {
             const id = window.__test!.commands!.addNode(s.ut + 1500);
@@ -247,9 +249,9 @@ for (const [name, query, node] of CLOSEUPS) {
     await openLab(page, query);
     await page.evaluate(
       ([n, moon, ghost]) => {
-        const lab = (window as unknown as { __mapLab: { view: { selectNode(id: string | null): void }; setFocus(f: { bodyId?: string }): void } }).__mapLab;
-        const s = window.__test!.state()!;
-        const moonId = s.bodies.find((b) => b.orbit !== null)!.id;
+        const lab = (window as unknown as { __mapLab: { home: { moonId: string | null }; view: { selectNode(id: string | null): void }; setFocus(f: { bodyId?: string }): void } }).__mapLab;
+        // the home body's moon by role (the lab states it)
+        const moonId = lab.home.moonId!;
         if (moon) lab.setFocus({ bodyId: ghost ? `${moonId}@intercept` : moonId });
         lab.view.selectNode(n);
       },

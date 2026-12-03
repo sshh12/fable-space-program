@@ -237,6 +237,8 @@ async function boot(): Promise<void> {
   });
   const lab = {
     view,
+    /** The home body and its moon BY ROLE (src/core/defs/home.ts), for the specs: never "the first body that has an orbit". */
+    home: { bodyId: homeId, moonId },
     stats: () => view.stats(),
     perf: () => ({
       cpu: percentiles(cpu),

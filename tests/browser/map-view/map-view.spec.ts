@@ -13,6 +13,7 @@ import { expect, expectNoErrors, pngDiff, saveScreenshot, test } from '../harnes
 import { describeMap, element, frames, lookAlong, moveInSteps, openLab, state } from './helpers';
 
 type Lab = {
+  home: { bodyId: string; moonId: string | null };
   view: { selectedNodeId: string | null; setActive(a: boolean): void };
   stats(): { lines: { id: string; kind: string; visibleVertices: number }[] };
   setFocus(f: { bodyId?: string; vesselId?: string }): void;
@@ -257,7 +258,11 @@ test.describe('map view on the FakeSim', () => {
   test("the Moon's orbit and SOI are drawn in the translunar scene", async ({ page, pageLog }) => {
     await openLab(page, 'scene=translunar&paused=1');
     const s = await state(page);
-    const moon = s.bodies.find((b) => b.orbit !== null)!;
+    // The home body's moon BY ROLE (the lab states it). "The first body that has an orbit" was the Moon on
+    // three bodies; in the snapshot of the 32 it is the first body round the star, which has no line here.
+    const moonId = await lab(page, (l) => l.home.moonId);
+    const moon = s.bodies.find((b) => b.id === moonId)!;
+    expect(moon.orbit).not.toBeNull();
     const stats = await lab(page, (l) => l.stats());
     expect(stats.lines.find((l) => l.id === `orbit:${moon.id}`)!.visibleVertices).toBeGreaterThan(20);
     expect(stats.lines.find((l) => l.id === `soi:${moon.id}`)!.visibleVertices).toBeGreaterThan(20);
