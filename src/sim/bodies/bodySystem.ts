@@ -128,9 +128,19 @@ export interface BodySystem {
    * 'photosphere' when it is inside the star's photosphere; else null.
    */
   boundaryOf(bodyId: string, r: Vec3, v: Vec3, lostDistance: number): SystemBoundary;
-  /** One BodySnapshot per body in `ids` order. */
-  buildBodySnapshots(ut: number): BodySnapshot[];
+  /**
+   * One BodySnapshot per body in `ids` order. `orient`, when given, states each body's `qFixedToRoot` in place of
+   * `orientation(id, ut)` (a view that presents the bodies on its own clock: the rotation is then made once).
+   */
+  buildBodySnapshots(ut: number, orient?: (id: string) => Quat): BodySnapshot[];
 }
+
+/**
+ * How many instants the bodies' states about their parents are kept for (`BodySystemImpl.slotFor`): a step asks
+ * at its two ticks, a snapshot at the presentation time, each for the same bodies several times over (a moon's
+ * planet once per moon, a body's own state again for its conic).
+ */
+const STATE_SLOTS = 4;
 
 function sortIds(bodies: Record<string, BodyDef>, rootId: string): string[] {
   const out: string[] = [];
@@ -179,6 +189,25 @@ class BodySystemImpl implements BodySystem {
   /** Planets: the systems the star's own sphere holds (in a library rooted at the star). */
   private readonly planetIds: string[];
   private readonly occulters: string[];
+  /** A body's place in `ids`, its parent's (-1: none) and its ephemeris there (null: the root). */
+  private readonly indexOf = new Map<string, number>();
+  private readonly parentAt: Int32Array;
+  private readonly ephAt: (OrbitEphemeris | null)[] = [];
+  private readonly rootAt: number;
+  /**
+   * THE STATES ABOUT THE PARENT, KEPT PER INSTANT. An ephemeris is a pure function of `ut` (./ephemeris.ts), so
+   * the state of a body about its parent at an instant that was asked before is the six numbers it gave then, to
+   * the bit: `STATE_SLOTS` instants are kept (the oldest goes), each with the bodies asked at it. Nothing of it
+   * is state of the system: a system that never kept one answers the same.
+   */
+  private readonly slotUt = new Float64Array(STATE_SLOTS).fill(NaN);
+  private readonly slotState: Float64Array[] = [];
+  private readonly slotHas: Uint8Array[] = [];
+  private nextSlot = 0;
+  /** Scratch of `buildBodySnapshots` and `makeConic` (never handed out). */
+  private readonly rootScratch = new Float64Array(6);
+  private readonly conicR: Vec3 = { x: 0, y: 0, z: 0 };
+  private readonly conicV: Vec3 = { x: 0, y: 0, z: 0 };
 
   constructor(defs: DefLibrary) {
     this.defs = defs;
@@ -186,6 +215,17 @@ class BodySystemImpl implements BodySystem {
     if (roots.length !== 1) throw new DefError('bodies', `expected exactly one root body, found ${roots.length}`);
     this.rootId = defs.rootBodyId || roots[0]!.id;
     this.ids = sortIds(defs.bodies, this.rootId);
+    this.ids.forEach((id, i) => this.indexOf.set(id, i));
+    this.parentAt = new Int32Array(this.ids.length);
+    this.ids.forEach((id, i) => {
+      const p = defs.bodies[id]!.parent;
+      this.parentAt[i] = p === null ? -1 : this.indexOf.get(p)!;
+    });
+    this.rootAt = this.indexOf.get(this.rootId) ?? -1;
+    for (let k = 0; k < STATE_SLOTS; k++) {
+      this.slotState.push(new Float64Array(6 * this.ids.length));
+      this.slotHas.push(new Uint8Array(this.ids.length));
+    }
     const stars = this.ids.filter((id) => defs.bodies[id]!.emission !== null);
     if (stars.length !== 1) throw new DefError('bodies', `expected exactly one body with "emission" (the star), found ${stars.length}`);
     this.starId = stars[0]!;
@@ -213,6 +253,7 @@ class BodySystemImpl implements BodySystem {
         throw new DefError(file, `unknown orbit kind ${JSON.stringify((o as { kind: unknown }).kind)}`);
       }
     }
+    for (const id of this.ids) this.ephAt.push(this.eph.get(id) ?? null);
     for (const id of this.ids) {
       const b = defs.bodies[id]!;
       const file = `bodies/${id}.json`;
@@ -290,11 +331,85 @@ class BodySystemImpl implements BodySystem {
     }
   }
 
+  /** The slot of the instant `ut`: the one that holds it, else the oldest, emptied (a NaN instant is held by none). */
+  private slotFor(ut: number): number {
+    const uts = this.slotUt;
+    for (let k = 0; k < STATE_SLOTS; k++) if (uts[k] === ut) return k;
+    const k = this.nextSlot;
+    this.nextSlot = (k + 1) % STATE_SLOTS;
+    uts[k] = ut;
+    this.slotHas[k]!.fill(0);
+    return k;
+  }
+
+  /** Where slot `k` holds the state of body `i` (which has an ephemeris) about its parent at the slot's instant `ut`: asked of the ephemeris once. */
+  private relAt(k: number, i: number, ut: number): number {
+    const o = 6 * i;
+    const has = this.slotHas[k]!;
+    if (has[i] === 0) {
+      const s = this.ephAt[i]!.stateAt(ut);
+      const into = this.slotState[k]!;
+      into[o] = s.r.x;
+      into[o + 1] = s.r.y;
+      into[o + 2] = s.r.z;
+      into[o + 3] = s.v.x;
+      into[o + 4] = s.v.y;
+      into[o + 5] = s.v.z;
+      has[i] = 1;
+    }
+    return o;
+  }
+
+  /**
+   * The ROOT state of body `i` at the instant of slot `k` into `out`: its state about its parent and then each
+   * ancestor's below the root, added in that order (`stateRoot`'s own sums, component by component).
+   */
+  private rootInto(k: number, i: number, ut: number, out: Float64Array): void {
+    if (this.ephAt[i] === null) {
+      out.fill(0);
+      return;
+    }
+    const s = this.slotState[k]!;
+    const o = this.relAt(k, i, ut);
+    let rx = s[o]!;
+    let ry = s[o + 1]!;
+    let rz = s[o + 2]!;
+    let vx = s[o + 3]!;
+    let vy = s[o + 4]!;
+    let vz = s[o + 5]!;
+    for (let p = this.parentAt[i]!; p >= 0 && p !== this.rootAt; p = this.parentAt[p]!) {
+      const q = this.relAt(k, p, ut);
+      rx = rx + s[q]!;
+      ry = ry + s[q + 1]!;
+      rz = rz + s[q + 2]!;
+      vx = vx + s[q + 3]!;
+      vy = vy + s[q + 4]!;
+      vz = vz + s[q + 5]!;
+    }
+    out[0] = rx;
+    out[1] = ry;
+    out[2] = rz;
+    out[3] = vx;
+    out[4] = vy;
+    out[5] = vz;
+  }
+
   private makeConic(id: string, ut: number): ConicElements {
     const b = this.defs.bodies[id]!;
     const parent = this.defs.bodies[b.parent!]!;
-    const s = this.eph.get(id)!.stateAt(ut);
-    return conicFromState(parent.mu + b.mu, s.r, s.v, ut);
+    const k = this.slotFor(ut);
+    const o = this.relAt(k, this.indexOf.get(id)!, ut);
+    const s = this.slotState[k]!;
+    // (`conicFromState` keeps neither vector.)
+    const r = this.conicR;
+    const v = this.conicV;
+    r.x = s[o]!;
+    r.y = s[o + 1]!;
+    r.z = s[o + 2]!;
+    v.x = s[o + 3]!;
+    v.y = s[o + 4]!;
+    v.z = s[o + 5]!;
+    return conicFromState(parent.mu + b.mu, r, v, ut);
   }
 
   body(id: string): BodyInfo {
@@ -304,20 +419,21 @@ class BodySystemImpl implements BodySystem {
   }
 
   stateRelParent(id: string, ut: number): StateVector {
-    const e = this.eph.get(id);
-    if (e === undefined) throw new Error(`BodySystem: unknown body "${id}"`);
-    return e === null ? { r: v3.zero(), v: v3.zero() } : e.stateAt(ut);
+    const i = this.indexOf.get(id);
+    if (i === undefined) throw new Error(`BodySystem: unknown body "${id}"`);
+    if (this.ephAt[i] === null) return { r: v3.zero(), v: v3.zero() };
+    const k = this.slotFor(ut);
+    const o = this.relAt(k, i, ut);
+    const s = this.slotState[k]!;
+    return { r: { x: s[o]!, y: s[o + 1]!, z: s[o + 2]! }, v: { x: s[o + 3]!, y: s[o + 4]!, z: s[o + 5]! } };
   }
 
   stateRoot(id: string, ut: number): StateVector {
-    let s = this.stateRelParent(id, ut);
-    let p = this.defs.bodies[id]!.parent;
-    while (p !== null && p !== this.rootId) {
-      const ps = this.stateRelParent(p, ut);
-      s = { r: v3.add(s.r, ps.r), v: v3.add(s.v, ps.v) };
-      p = this.defs.bodies[p]!.parent;
-    }
-    return s;
+    const i = this.indexOf.get(id);
+    if (i === undefined) throw new Error(`BodySystem: unknown body "${id}"`);
+    const out = this.rootScratch;
+    this.rootInto(this.slotFor(ut), i, ut, out);
+    return { r: { x: out[0]!, y: out[1]!, z: out[2]! }, v: { x: out[3]!, y: out[4]!, z: out[5]! } };
   }
 
   /**
@@ -452,30 +568,41 @@ class BodySystemImpl implements BodySystem {
     return null;
   }
 
-  buildBodySnapshots(ut: number): BodySnapshot[] {
+  buildBodySnapshots(ut: number, orient?: (id: string) => Quat): BodySnapshot[] {
     const starPos = this.stateRoot(this.starId, ut).r;
     const rootToStar = v3.normalize(starPos);
     const rootIsStar = this.rootId === this.starId;
-    return this.ids.map((id) => {
+    const root = this.rootScratch;
+    const out: BodySnapshot[] = [];
+    for (let i = 0; i < this.ids.length; i++) {
+      const id = this.ids[i]!;
       const info = this.info.get(id)!;
-      const s = this.stateRoot(id, ut);
+      // (The slot is asked for per body: what states the orientation may ask the system at other instants.)
+      this.rootInto(this.slotFor(ut), i, ut, root);
+      const rRoot: Vec3 = { x: root[0]!, y: root[1]!, z: root[2]! };
+      const vRoot: Vec3 = { x: root[3]!, y: root[4]!, z: root[5]! };
       const isStar = id === this.starId;
-      const toSun = v3.sub(starPos, s.r);
-      const dist = v3.len(toSun);
-      return {
+      // (v3.sub, v3.len and v3.scale of the direction to the star, component by component.)
+      const tx = starPos.x - rRoot.x;
+      const ty = starPos.y - rRoot.y;
+      const tz = starPos.z - rRoot.z;
+      const dist = Math.hypot(tx, ty, tz);
+      const inv = 1 / dist;
+      out.push({
         id,
-        rRoot: s.r,
-        vRoot: s.v,
-        qFixedToRoot: this.orientation(id, ut),
+        rRoot,
+        vRoot,
+        qFixedToRoot: orient ? orient(id) : this.orientation(id, ut),
         spinRoot: v3.clone(info.spin),
         // The star's own snapshot: v1 states the direction from the root to the star (the root is not the star);
         // a star at the root has no direction to itself, and states +Z with distance 0.
-        sunDir: isStar ? (rootIsStar ? { x: 0, y: 0, z: 1 } : rootToStar) : v3.scale(toSun, 1 / dist),
+        sunDir: isStar ? (rootIsStar ? { x: 0, y: 0, z: 1 } : rootToStar) : { x: tx * inv, y: ty * inv, z: tz * inv },
         sunDistance: isStar ? 0 : dist,
         orbit: this.orbitConic(id, ut),
         soiRadius: info.soiRadius,
-      };
-    });
+      });
+    }
+    return out;
   }
 }
 

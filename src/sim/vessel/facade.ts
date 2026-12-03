@@ -755,9 +755,18 @@ function probeClearance(vessel: Vessel, env: VesselEnvironment): number {
   if (surface === -Infinity) surface = 0;
   if (env.ocean !== null && env.surfaceKind(dir) === 'water') surface = Math.max(surface, env.ocean.waterHeight(dir));
   let lowest = rl;
+  const { x: qx, y: qy, z: qz, w: qw } = vessel.q;
+  const { x: rx, y: ry, z: rz } = vessel.r;
+  // |r + rotate(q, (x, y, z))| - radius: `quat.rotate`, `v3.add` and `v3.len` written out, term for term (a
+  // read-out makes it for every probe of the vessel, a snapshot and a look at the warp limits each: no vector is made).
   const consider = (x: number, y: number, z: number, radius: number): void => {
-    const p = v3.add(vessel.r, quat.rotate(vessel.q, { x, y, z }));
-    lowest = Math.min(lowest, v3.len(p) - radius);
+    const tx = 2 * (qy * z - qz * y);
+    const ty = 2 * (qz * x - qx * z);
+    const tz = 2 * (qx * y - qy * x);
+    const px = rx + (x + qw * tx + (qy * tz - qz * ty));
+    const py = ry + (y + qw * ty + (qz * tx - qx * tz));
+    const pz = rz + (z + qw * tz + (qx * ty - qy * tx));
+    lowest = Math.min(lowest, Math.hypot(px, py, pz) - radius);
   };
   for (const pr of st.probes) {
     if (clamped && isGroundFixed(vessel.parts[pr.part]!)) continue;

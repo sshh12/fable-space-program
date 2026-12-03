@@ -112,6 +112,8 @@ export const SOI_RECHECK_TIME = 600;
 export const PREWARM_BUDGET = 48;
 /** Radar altitude below which the touchdown area is warmed, m. */
 export const PREWARM_RADAR_ALTITUDE = 1500;
+/** Vertical speed over the ground above which a member is climbing and no touchdown area is warmed for it, m/s. */
+export const PREWARM_CLIMB_SPEED = 0.5;
 /** `linkedTo`: above this many members the pairs are found in a grid (below it every pair is tried: cheaper than the grid). */
 export const LINK_GRID_FROM = 48;
 /** `linkedTo`: members whose reach is within this factor of the smallest are in the grid; one beyond it is tried against every member. */
@@ -2864,6 +2866,7 @@ export class IslandImpl implements Island {
     const alt = rl - base.info.radius;
     let regime = false;
     let radar = Infinity;
+    let climbing = false;
     let dirFixed: Vec3 | null = null;
     // On an away body only a member that has its ground is ever in the regime: one that is not within reach of the
     // ground meets none (it is answered from the top of the range), and asks no surface.
@@ -2886,6 +2889,7 @@ export class IslandImpl implements Island {
         const gy = vel.y - (sp.z * r.x - sp.x * r.z);
         const gz = vel.z - (sp.x * r.y - sp.y * r.x);
         const ground = Math.hypot(gx, gy, gz);
+        climbing = (gx * r.x + gy * r.y + gz * r.z) / rl > PREWARM_CLIMB_SPEED;
         // The regime is a function of the member's state: the altitude is taken above the stable surface (it does not
         // depend on the terrain cache), and it is the altitude at which the read-outs go over to the step's surface.
         let surface = stableHeight(this.deps.terrain, this.bodyId, dirFixed, band);
@@ -2904,7 +2908,9 @@ export class IslandImpl implements Island {
       // Out of the regime on an away body: the disc is given back (it holds the body; a home body's stays until the vessel is gone, as it did).
       this.policy.drop(`vessel:${v.id}`);
     }
-    if (this.seatFor(rec) && regime && dirFixed && v.hold === null && radar < PREWARM_RADAR_ALTITUDE) {
+    // (A member that climbs is not coming down: nothing is warmed under a launch. The warming is a cache of heights
+    // the step makes itself where it meets the ground cold: what a contact answers does not depend on it.)
+    if (this.seatFor(rec) && regime && dirFixed && v.hold === null && !climbing && radar < PREWARM_RADAR_ALTITUDE) {
       this.deps.terrain.prewarmCollision(this.bodyId, this.touchdownPoint(rec, dirFixed, radar), Math.min(40, 12 + 0.02 * radar), PREWARM_BUDGET);
     }
   }

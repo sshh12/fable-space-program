@@ -411,7 +411,8 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
   const simUt = utOfTick(s.tick);
   const utP = simUt - lag;
   const alpha = 1 - lag / PHYSICS_DT;
-  const bodies = system.buildBodySnapshots(utP);
+  // Orientation on the clock (base + offset): the same rotation the physics and landed vessels use.
+  const bodies = system.buildBodySnapshots(utP, (id) => frames.orientPresented(id, s.tick, lag));
   const bodyIndex = new Map<string, number>();
   // The render root: every ROOT position and velocity below is relative to the centre of the root's body.
   const origin = root.originIn(bodies, utP);
@@ -419,8 +420,6 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
   const originV = origin ? origin.v : null;
   bodies.forEach((b, i) => {
     bodyIndex.set(b.id, i);
-    // Orientation on the clock (base + offset): the same rotation the physics and landed vessels use.
-    b.qFixedToRoot = frames.orientPresented(b.id, s.tick, lag);
     if (originR && originV) {
       b.rRoot = v3.sub(b.rRoot, originR);
       b.vRoot = v3.sub(b.vRoot, originV);
