@@ -17,7 +17,7 @@ import { applyBatch, emptyStored } from '@/universe/stored';
 import type { SessionInput } from '../../../server/db/store';
 import type { FromShard, IslandLine, ToShard } from '../../../server/link/messages';
 import { pack, unpack } from '../../../server/pack';
-import { NEAR_DEFAULTS, ShardCore } from '../../../server/shard/core';
+import { ShardCore } from '../../../server/shard/core';
 import { flatTerrain, loadLibrary } from '../session/fixtures';
 
 const EPOCH = 112_588_900_000;
@@ -81,7 +81,7 @@ async function rig(stored: StoredUniverse | null, startAtMs = 0, storedInputs: M
   const core = new ShardCore({
     defs,
     terrain: o.terrain ?? flatTerrain(defs),
-    settings: { rulesName: o.rules ?? 'local', rulesDoc: null, epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60, near: NEAR_DEFAULTS },
+    settings: { rulesName: o.rules ?? 'local', rulesDoc: null, epochTick: EPOCH, cadence: DEFAULT_CHECKPOINT_CADENCE, idleHeartbeatS: 5, idleReleaseS: o.idleReleaseS ?? 600, readyAheadS: 60 },
     now: () => now,
     wall: () => 1_900_000_000_000 + now,
     log: (event, fields) => void logged.push({ event, ...fields }),

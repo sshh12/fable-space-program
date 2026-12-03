@@ -834,6 +834,13 @@ export const universeRules: Codec<UniverseRules> = struct<R>({
     deltaFarRateFloor: opt(f64),
     outcomeFloorShare: opt(f64),
     downstreamBurstStructureShare: opt(f64),
+    // Protocol 8: the near tier's and the relevant set's numbers (ARCHITECTURE 14), always stated (no presence bit: the block has 28 of a struct's 30).
+    nearReach: f64,
+    nearBand: f64,
+    nearRate: f64,
+    nearFarRate: f64,
+    nearWarmTau: f64,
+    relevantDistance: f64,
     }),
   ),
   planning: struct<R['planning']>({ workerMaxEstimateMs: f64, weakClientCpuScore: nullable(f64) }),

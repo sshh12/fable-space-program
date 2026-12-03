@@ -489,6 +489,22 @@ export interface UniverseRules {
      * `downstreamBurstWindow`.
      */
     downstreamBurstStructureShare: number;
+    /**
+     * INTEREST MANAGEMENT (ARCHITECTURE 14, tiers B and C1; protocol 8, the lead's decision on request lead-15,
+     * item 3: the tier's numbers were arguments of whoever called `HostMessages.near`). What a session is sent
+     * of the vessels outside its island: those within `nearReach` of the pilot's vessel are in the near tier
+     * (default 300 km); within `nearBand` in its `near` band, on the fine grid, `nearRate` samples a second
+     * (20 km, 10), beyond it in the `far` band, on the coarse grid, `nearFarRate` samples a second (2); an
+     * island whose reach time to another owner's vessel is at most `nearWarmTau` is warm and its pilots'
+     * controls travel with its samples (60 s; 7.3); `relevantDistance` is the distance of the relevant set
+     * until a session subscribes to another (`Subscriptions.relevantDistance`; 2,000 km).
+     */
+    nearReach: number;
+    nearBand: number;
+    nearRate: number;
+    nearFarRate: number;
+    nearWarmTau: number;
+    relevantDistance: number;
   };
 
   /** Where planning work runs (ARCHITECTURE 6.3). */
@@ -720,6 +736,12 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     relevantFloorShare: 0.1,
     outcomeFloorShare: 0.25,
     downstreamBurstStructureShare: 0.05,
+    nearReach: 300_000,
+    nearBand: 20_000,
+    nearRate: 10,
+    nearFarRate: 2,
+    nearWarmTau: 60,
+    relevantDistance: 2_000_000,
   },
   planning: {
     workerMaxEstimateMs: 50,
@@ -1249,8 +1271,11 @@ export interface CapabilityReport {
  * 7 (2026-12-03, server-persistence; requests server-persistence-1, -2, -3 and lead-14 items 3 and 4):
  * `resync` (client), `inputDropped` (server), the control frame's meaning and delivery, `TimeOffer` 'rejoin'
  * `toClockId`, `ShipRecord.liftoffTick`.
+ * 8 (2026-12-03, server-persistence; the lead's decision on request lead-15, item 3): the `limits` of the
+ * rules document, and so of the `rules` message, end with six numbers of interest management (the near
+ * tier's reach, band, two rates and warm reach time, and the relevant set's default distance). Nothing else moved.
  */
-export const WIRE_PROTOCOL_VERSION = 7;
+export const WIRE_PROTOCOL_VERSION = 8;
 
 /**
  * The wire layer's limits as the DEFAULT rules document states them (`DEFAULT_UNIVERSE_RULES.limits`: one

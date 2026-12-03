@@ -65,26 +65,7 @@ export interface ShardSettings {
   idleReleaseS: number;
   /** How long before the directory's earliest timer a resting shard has its ground back, s (6.2: "ready 60 s before it"). */
   readyAheadS: number;
-  /**
-   * THE NEAR TIER AND THE RELEVANT SET AS A SESSION IS SENT THEM (14, tiers B and C1; request server-persistence-4):
-   * the tier's reach about the pilot's vessel, where its 10 Hz band ends, the reach time from which an island is
-   * warm, the two bands' periods, and the distance of the relevant set until a session subscribes to another.
-   * Deployment settings until the rules hold them (request lead-15, item 3).
-   */
-  near: NearSettings;
 }
-
-export interface NearSettings {
-  reachM: number;
-  bandM: number;
-  warmTauS: number;
-  nearPeriodMs: number;
-  farPeriodMs: number;
-  relevantDistanceM: number;
-}
-
-/** ARCHITECTURE 14: within 300 km, 10 Hz within 20 km and 2 Hz beyond, warm from 60 s; the relevant set within 2,000 km. */
-export const NEAR_DEFAULTS: NearSettings = { reachM: 300_000, bandM: 20_000, warmTauS: 60, nearPeriodMs: 100, farPeriodMs: 500, relevantDistanceM: 2_000_000 };
 
 export interface ShardDeps {
   defs: DefLibrary;
@@ -455,7 +436,7 @@ export class ShardCore {
     // (A second session of the account takes the first over; a resume is the same session's socket back.)
     const pilot = u.connect(m.accountId, m.callsign, m.token);
     this.host.settle();
-    const s: Session = { n: m.session, accountId: m.accountId, token: m.token, key: null, frameTick: -1, ownSlot: undefined, clock: '', secondAt: -Infinity, halfAt: -Infinity, nearAt: -Infinity, farAt: -Infinity, sites: [], relevantDistance: this.deps.settings.near.relevantDistanceM, out: [], fullRelevant: true, shipsDue: true, shipsAt: 0, clocksSent: { own: '', live: '' } };
+    const s: Session = { n: m.session, accountId: m.accountId, token: m.token, key: null, frameTick: -1, ownSlot: undefined, clock: '', secondAt: -Infinity, halfAt: -Infinity, nearAt: -Infinity, farAt: -Infinity, sites: [], relevantDistance: this.rules.limits.relevantDistance, out: [], fullRelevant: true, shipsDue: true, shipsAt: 0, clocksSent: { own: '', live: '' } };
     this.sessions.set(s.n, s);
     this.byAccount.set(s.accountId, s);
     // Whatever replica the client holds is not the server's island any more: its next messages hold the island.
@@ -768,14 +749,15 @@ export class ShardCore {
     // THE NEAR TIER (14, tier B; request server-persistence-4): the vessels of the other islands of the pilot's
     // clock and the objects outside every island within the tier's reach of its vessel, the near band at 10 Hz
     // and the far band at 2 Hz, each its own message; EVERY NEW REFERENCE ORBIT FIRST (a sample is an offset from
-    // its island's orbit: the gateway's queues keep that order to the socket, src/net/session/budget.ts).
+    // its island's orbit: the gateway's queues keep that order to the socket, src/net/session/budget.ts). Every
+    // number of it is the rules' (`UniverseRules.limits`, protocol 8).
     {
-      const tier = this.deps.settings.near;
+      const tier = this.rules.limits;
       const up = this.time.upMs();
-      const nearDue = up - s.nearAt >= tier.nearPeriodMs;
-      const farDue = up - s.farAt >= tier.farPeriodMs;
+      const nearDue = up - s.nearAt >= 1000 / tier.nearRate;
+      const farDue = up - s.farAt >= 1000 / tier.nearFarRate;
       if ((nearDue || farDue) && pilot?.vesselId) {
-        const n = this.feed.near(s.accountId, { reach: tier.reachM, nearBand: tier.bandM, warmTau: tier.warmTauS, attitude: nearAttitude });
+        const n = this.feed.near(s.accountId, { reach: tier.nearReach, nearBand: tier.nearBand, warmTau: tier.nearWarmTau, attitude: nearAttitude });
         for (const o of n.origins) out.push(o);
         if (nearDue) {
           s.nearAt = up;

@@ -53,12 +53,6 @@ export interface ServerSettings {
   operatorSwitch: boolean;
   /** Accounts one address may create in an hour (26). */
   accountsPerAddressHour: number;
-  /**
-   * The near tier and the relevant set as a session is sent them (14; `NEAR_REACH_M` 300 km, `NEAR_BAND_M` 20 km,
-   * `NEAR_WARM_TAU_S` 60 s, `NEAR_PERIOD_MS` 100, `NEAR_FAR_PERIOD_MS` 500, `RELEVANT_DISTANCE_M` 2,000 km).
-   * Settings until the rules hold the tier's numbers (request lead-15, item 3).
-   */
-  near: { reachM: number; bandM: number; warmTauS: number; nearPeriodMs: number; farPeriodMs: number; relevantDistanceM: number };
 }
 
 function need(env: Env, key: string): string {
@@ -107,13 +101,5 @@ export function settingsFromEnv(env: Env): ServerSettings {
     opsToken: env.OPS_TOKEN ?? null,
     operatorSwitch: env.OPERATOR_SWITCH === 'on',
     accountsPerAddressHour: numberOf(env, 'ACCOUNTS_PER_ADDRESS_HOUR', 5),
-    near: {
-      reachM: numberOf(env, 'NEAR_REACH_M', 300_000),
-      bandM: numberOf(env, 'NEAR_BAND_M', 20_000),
-      warmTauS: numberOf(env, 'NEAR_WARM_TAU_S', 60),
-      nearPeriodMs: numberOf(env, 'NEAR_PERIOD_MS', 100),
-      farPeriodMs: numberOf(env, 'NEAR_FAR_PERIOD_MS', 500),
-      relevantDistanceM: numberOf(env, 'RELEVANT_DISTANCE_M', 2_000_000),
-    },
   };
 }

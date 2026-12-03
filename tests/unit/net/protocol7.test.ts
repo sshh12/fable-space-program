@@ -55,7 +55,11 @@ const sample = (seq: number, applyTick: number) => ({ seq, applyTick, ...LEVERS,
 
 describe('protocol 7', () => {
   it('the version is 7, and the two new messages have their codes', () => {
-    expect(WIRE_PROTOCOL_VERSION).toBe(7);
+    // (8 since the rules' limits end with the six numbers of interest management, builder 5; everything of protocol 7 stands.)
+    expect(WIRE_PROTOCOL_VERSION).toBe(8);
+    const rules = decodeOne(encodeMessage({ type: 'rules', rules: DEFAULT_UNIVERSE_RULES })) as Extract<ServerMessage, { type: 'rules' }>;
+    expect(rules.rules.limits).toMatchObject({ nearReach: 300_000, nearBand: 20_000, nearRate: 10, nearFarRate: 2, nearWarmTau: 60, relevantDistance: 2_000_000 });
+    expect(rules.rules).toEqual(DEFAULT_UNIVERSE_RULES);
     expect(specOf('resync')).toMatchObject({ code: 19, sender: 'client', delivery: 'reliable' });
     expect(specOf('inputDropped')).toMatchObject({ code: 66, sender: 'server', delivery: 'reliable' });
     expect(budgetClassOf({ type: 'inputDropped', clockTick: 0, ranges: [] })).toBe(1);
