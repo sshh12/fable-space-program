@@ -401,7 +401,17 @@ export async function createGame(deps: GameDeps): Promise<Game> {
     return { detail: 'sound assets decoded', done: p.assetsLoaded, total: p.assetsTotal };
   });
   const audioInit = audio.init(defs, '/assets/audio').then(() => loading.finish('audio'));
-  await Promise.all([featureInit, audioInit, simReady]);
+  // The direct path waits for the sound before its first frame (the reveal is the start of a flight). On the menu
+  // path the title's picture needs none of it: the first frames are drawn while the sound still decodes, and
+  // Play opens when it is in (`viewPending` names it until then).
+  if (deps.menu) {
+    audioInit.catch((e: unknown) => {
+      // The game is silent then, and says so in the errors; the title does not wait for a sound that will not come.
+      reportError(`audio: ${e instanceof Error ? e.message : String(e)}`);
+      loading.finish('audio', { detail: 'no sound' });
+    });
+  }
+  await Promise.all(deps.menu ? [featureInit, simReady] : [featureInit, audioInit, simReady]);
   // Everything the core and the features started ahead (`shaders.warm`: created on the browser's worker threads,
   // several at a time) exists before the first frame, which then compiles none of it: the wait for the
   // pipelines is here, counted on the loading screen's row, not in frames that stand still (NOTICE-core-5,
@@ -565,6 +575,7 @@ export async function createGame(deps: GameDeps): Promise<Game> {
     else out.push('terrain');
     if (sim.terrainPending() !== null) out.push('simulation terrain');
     if (!cameraAtRest) out.push('camera');
+    if (loading.state('audio') !== 'done') out.push('sound');
 
     // Anything a step above does not name (effects, map) and anything that became busy again after its step.
     for (const f of features.list) {
