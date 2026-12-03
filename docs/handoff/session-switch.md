@@ -6,6 +6,20 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 04:20 UTC, THE PACKAGE'S FINAL STATE (builder 2). THE SWITCH IS MADE AND THE OLD HOST IS DELETED:
+  `createSession` is the session over the universe (74525ac1), src/sim/world and tests/unit/sim-world are gone
+  (ee8aca7c, ac176b06), the flight's state hash is `d534fd6218d2189d` with 596,915 steps on two runs after the
+  deletion, the unit command is 82 files and 750 of 750, `git grep` finds no import of the old host (section
+  2c). IN THE BROWSER AFTER THE DELETION: the bench spec, the chase framing and the pad pools are green (run 2,
+  pages of af99d367); the reference images are proven by two runs of others (a02713ce, 74dd85f3: 33 of 33);
+  the budget, `session-frame.perf.spec.ts` and the integration functional specs are NOT FLOWN AFTER THE
+  DELETION (the tree moved under the queue: section 2c; run 3 is the activation's, section 2d):
+  app-integration-1 flies the whole browser gate. THE STEP COST misses the 10 % line in three regimes of six by
+  under one microsecond a step: ACCEPTED AS A STATED DEVIATION by the lead (section 3.4). Requests
+  session-switch-4 to -7 (OPEN) hand five red integration tests on pages without a session to their owners.
+  SECTION 8 says what is left and what a reviewer should hold this package to. Nothing of this builder is
+  running or queued; nothing of its paths is uncommitted.
+
 - 2026-12-03 03:20 UTC, BUILDER 2, AFTER THE DELETION (the lead's word: the step cost accepted as a stated
   deviation, request session-switch-3 granted, then delete). THE OLD HOST IS DELETED (ee8aca7c; the fixtures
   moved, ac176b06; tests/unit/sim-world and src/sim/world are gone). The headless gate after it: section 2c
@@ -204,6 +218,23 @@ as it stands and are NOT MENDED HERE (each is another package's picture or data)
 | The bench spec, the chase framing, the pad pools (the app and the bench lab on the real session) | RUN 2, 2026-12-03 03:02 to 03:10 UTC, pages of af99d367 (after the deletion): `batch.mjs run2 lines` = `npx playwright test tests/browser/bench/calibration.perf.spec.ts tests/browser/integration/chase-framing.spec.ts tests/browser/integration/pad-pools.spec.ts --project=functional --project=perf` | 11 of 11 in 7.9 min: bench 4 of 4, chase framing 5 of 5, pad pools 2 of 2 |
 | The reference images after the deletion | NOT FLOWN BY THIS PACKAGE, by the lead's word: PROVEN TWICE BY OTHERS on pages after ee8aca7c and before the activation of the 32 bodies (d56ca40f) | the lead's records agent's self-check on a02713ce: 33 of 33, the 29 exact ones at 0 pixels, every one on its first load, the eight session-driven views among them; the menu's run 21 on 74dd85f3: the image gate 33 of 33 |
 | The budget with `BUDGET_COMPARE=1`, `session-frame.perf.spec.ts`, tests/browser/integration functional | NOT FLOWN AFTER THE DELETION on pages before the activation | THE TREE MOVED UNDER THE QUEUE: bodies-activation's d56ca40f (03:34 UTC) landed while run 3 waited for the slot, and it broke the labs' pages (section 2d). The nearest evidence: run 1 before the deletion (section 2b) on the same session code (the deletion moved modules by `git mv` and changed no statement of what a page runs); the lead's budget table of 2ec87ddc, recorded after the deletion. app-integration-1 flies the whole browser gate on the cured tree |
+
+### 2d. RUN 3 IS NOT A RESULT OF THE SWITCH: its pages were served during the activation of the 32 bodies
+
+`out/scratch/session-switch-2/run3.log` (`batch.mjs run3 images frame origin`, 2026-12-03 03:50 to 04:11 UTC,
+20.7 min in the slot). bodies-activation's d56ca40f (03:34 UTC) landed while the run waited in the queue and
+broke the labs' pages; the lead took it back (8cf3a12e) while the run was under way. By the lead's word nothing
+of it is written into the gate; for bodies-activation, what it showed:
+
+- `images`, pages of 40dba272 (after the activation): 1 of 10 checkpoints the same (`sweep-rails-warp`); the
+  sea views that use no session differ in the whole picture (`pad-noon` 921,600 pixels, `leo-day` 921,533), the
+  cabin views in most of it (`sweep-cockpit-leo` 918,343, `sweep-app-cockpit` 779,017), `sweep-hud-leo` 8,862
+  and `sweep-separation-debris` 4,870 pixels by up to 58 and 64 levels; the chase framing 5 of 5.
+- `frame`, pages of 133f278d (the activation still in; a mission run, a net suite and a stack ran beside it):
+  the frame function's median 4.66 / 3.03 / 3.03 ms with ranges of 3.9 to 6.0, 2.9 to 3.9, 2.4 to 3.6; the sim
+  stage's mean 0.44 / 0.39 / 0.43 ms. Not comparable with section 3.5.
+- `origin`, pages of 31fc8974 (the header: the commit AFTER the activation was taken back): `origin.spec.ts`
+  lunar-surface-cockpit PASSED (1.6 min, Chrome 158).
 
 ## 7. WHAT WAS LEFT AT BUILDER 1'S STOP (kept as written; item 1 is done: section 2b; what is left NOW is section 8)
 

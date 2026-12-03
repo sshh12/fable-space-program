@@ -17,9 +17,10 @@ WHERE IT FAILED AND WHERE IT DID NOT:
 - 2026-12-02 23:21 UTC, pages of commit 151dbfbb, CHROME 157, in session-switch's gate run: RED (1.7 min).
 - 2026-12-03 03:10 UTC, pages of commit 992b1e69, THE COMMIT BEFORE THE SESSION FLIP, CHROME 158 (the browser
   updated itself with the machine's restart): GREEN.
-- On HEAD under Chrome 158 there is NO RESULT THAT COUNTS: the one run (session-switch's run 3, 2026-12-03
-  03:50 UTC) served pages after the activation of the 32 bodies (d56ca40f), which broke the labs' pages; what
-  it showed is the activation's (out/scratch/session-switch-2/run3.log).
+- 2026-12-03 04:09 UTC, pages of commit 31fc8974 (session-switch's run 3; by the harness's header this step's
+  pages were the commit AFTER the activation of the 32 bodies was taken back, 8cf3a12e), CHROME 158: GREEN
+  (1.6 min). The lead has ruled run 3 the activation's as a whole (its other steps served the broken pages):
+  take this line as a hint, not as a gate result (out/scratch/session-switch-2/run3.log).
 
 SO: one red on one commit under the older browser, one green on an older commit under the newer browser. It is
 not known whether the view is on the edge of its tolerance (the percentile is 2 against 1: the cabin's displays
