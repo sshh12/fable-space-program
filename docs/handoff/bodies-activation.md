@@ -1,9 +1,106 @@
 # bodies-activation (wave 4.4): hand-off, kept as a running state
 
-The third risky switch: the Sun-rooted set of 32 bodies is the live library of `data/defs`. One builder,
-2026-12-02 (evening) to its stop. A successor reads section 0 first, then `git log --oneline -- <owned paths>`.
+The third risky switch: the Sun-rooted set of 32 bodies as the live library of `data/defs`. One builder,
+2026-12-02 (evening). A successor reads sections 0 and 0a first, then `git log --oneline -- <owned paths>`.
 
-## 0. STATE AT THE BUILDER'S STOP (the newest line is the truth)
+## 0. STATE NOW: THE ACTIVATION WAS MADE (d56ca40f) AND TAKEN BACK (8cf3a12e)
+
+- **TAKEN BACK by the lead at `8cf3a12e`** (2026-12-02, 20:03 local; `git revert d56ca40f`, nothing else). WHY:
+  the activation left a red tree under two other builders and a review (36 unit tests, every browser page: the
+  presentation takes the root of the body tree for the home body, section 7), against a cure of 27 files that
+  reaches the frame. The order is now: the presentation is made ready on BOTH libraries first (a second
+  builder, "home-by-role": section 7 is its map), the activation second, ON THE LEAD'S WORD ONLY, when the
+  whole headless gate is green on the activated layout and the image gate is flown on the activated pages.
+- **`data/defs` is the three-body library again** (the Earth at the root). `data/staged` holds the 32 bodies.
+  THERE IS NO RED TEST OF THIS PACKAGE ON THE TREE (section 0a's table).
+- **WHAT STAYS VALID OF THIS PACKAGE'S WORK** (all of it in the tree, green):
+  - the provider's default (`createTerrainProvider` of the whole library preloads its launch systems; section
+    1, "What changed in code"): on the three-body library the same set as before;
+  - the sim-orbits suites find the Earth BY ROLE (89 of 89 on both libraries);
+  - the 1e-9 table (section 3: zero in every cell; flown on d56ca40f) and the mission's hash before and after;
+  - the Jovian pass (section 4) and the provider's cost (Node): they run on the Sun-rooted library through the
+    overlay (`loadStaged()` of tests/unit/solar-system/fixtures.ts), which is the activated library file for file;
+  - the reach table (section 5): tests/unit/reachability gates THE LIBRARY THE STEP WOULD MAKE LIVE (data/staged
+    over data/defs) until the activation returns; its header says so, and the ONE LINE that goes back to
+    `loadLibrary()` in the activation's commit is marked in it;
+  - tests/unit/solar-system/libraryState.test.ts (new, in place of the live-library test the revert removed):
+    reads which state `data/defs` is in by role and holds it WHOLE in either; it needs no edit at the activation.
+- **THE ACTIVATION IS NOW REFUSED WITHOUT A GREEN GATE** (section 0b) and its pages can be flown before its
+  commit (section 0c).
+- Sections 1 to 6 below describe the activation AS IT WAS MADE at d56ca40f and what was measured on it; they are
+  what the activation's commit will be again. Section 7 is the open fault, section 9 what is left.
+
+## 0a. The gate on the reverted tree (HEAD 0d001441 and after; three bodies live)
+
+| Line | Command | Result |
+|---|---|---|
+| This package's suites, with the boundaries | `node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/sim/bodies src/sim/orbit src/sim/nav src/terrain tests/unit/solar-system tests/unit/sim-orbits tests/unit/terrain-core tests/unit/reachability tools/dev/boundaries.test.ts` | 51 files passed and 1 skipped, 582 tests passed, 15 skipped, 0 FAILED (the terrain guard 2 of 2 and conjunction.test.ts green again; reachability 5 of 5 on the overlay); libraryState.test.ts 6 of 6 (run by itself after it was written) |
+| The mission | `node tools/dev/heavy.mjs --class=cpu -- npm run test:mission` | 38 of 39, `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 17 milestones; the one red: the golden's tile-identity lines |
+| The session's gate (session-switch 2c) | `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts` | SEE THE LAST LINE OF SECTION 9 (queued behind two other builders' jobs when this was written; the lead's own run of the seven files that were red: green) |
+
+## 0b. THE GATE OF THE STEP: `node tools/bodies/activate.mjs --gate` (tools/bodies/gate.mjs)
+
+What was missing on 2026-12-02: the dry run flies the mission and nothing else. The gate applies the activation to
+A SCRATCH COPY OF HEAD and runs the whole headless gate there.
+
+```
+node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/activate.mjs --gate        (about fifteen minutes)
+node tools/bodies/gate.mjs --report                                                 (the last run against the list, no test run)
+node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/gate.mjs --no-activation   (the same suites on the library HEAD has)
+```
+
+- THE COPY: the commit HEAD names, exported to `out/scratch/bodies-activation/gate/<sha>-<pid>/tree` through an
+  index file of the run's own (`git read-tree`, `git checkout-index --prefix`: no ref, no shared index, no file of
+  the working tree is touched), `node_modules` and `data/tiles` linked in. It is removed at the end, links first
+  (`--keep` keeps it; `--remove <dir>` removes a kept one: never delete one by hand, it holds links). UNCOMMITTED
+  WORK IS NOT IN THE GATE: the header lists the tracked files that differ.
+- IN THE COPY: the copy's own `activate.mjs` (the files, the library's checks, findStartTime, the mission's
+  flight against the golden), then ONE vitest run of: the session's gate command (the transfer flights,
+  src/session, src/sim, tests/unit/session, sim-island, fakes, fleet, flight-ui, pilot, the boundary test),
+  tests/unit/sim-orbits, tests/unit/terrain-core, src/terrain, tests/unit/solar-system, tests/unit/reachability.
+- WHAT IT PRINTS: a table per file; the failures against `tools/bodies/gate-expected.json` (the known failures,
+  each with its owner and reason: THE SECOND BUILDER'S TARGET LIST); the terrain guard's lines apart. EXIT 0 only
+  when the activation in the copy passed and every failure is on the list. GREEN is stricter: no failure at all.
+- THE STAMP: `out/scratch/bodies-activation/gate/stamp.json` (the commit, green or not). **`activate.mjs` on the
+  repository REFUSES to run unless the stamp is of the commit HEAD names and green.** The logs of the last run
+  are in `out/scratch/bodies-activation/gate/last/` (gate.json, vitest.log, activation.log).
+
+## 0c. The activated layout before its commit (FOR THE SECOND BUILDER'S BROWSER PROOF)
+
+One command makes the pages of HEAD + the activation without touching the working tree, the shared index or any
+ref; a second runs any browser spec on them.
+
+```
+node tools/bodies/activated-commit.mjs
+    -> ACTIVATED-COMMIT <object> = <HEAD> + activation
+BA_SERVE_COMMIT=<object> node tools/dev/heavy.mjs --class=gpu -- npx playwright test -c tools/bodies/browser/pw.activated.config.ts <specs> --project=functional
+```
+
+- THE OBJECT is a commit on no branch (no ref names it; `git gc` takes it in time; it is never pushed): HEAD
+  exported to a scratch copy, the activation applied there (`activate.mjs --apply-only`: the files and the
+  library's checks), the copy's `data/defs` written as blobs and laid over HEAD's tree in an index file of its
+  own, `git write-tree`, `git commit-tree -p HEAD`. Held to its word: its parent is HEAD, it differs from HEAD
+  under `data/defs` only. Made on 2fe6a7f2: 68 paths (65 added, 3 changed), its `data/defs` EQUAL to d56ca40f's
+  (`git diff d56ca40f <object> -- data/defs` is empty). About ten seconds.
+- THE RUN: `tools/bodies/browser/pw.activated.config.ts` is the repository's `playwright.config.ts`, taken from
+  it, with the harness's own control-run setup (`serveRun({ serve: 'head', commit })`). NO HARNESS FILE IS
+  EDITED. The header begins `[harness] PAGES SERVED: commit <object> = <HEAD> + activation ...`, then the
+  harness's own lines (which say that the commit is not HEAD). The specs, their helpers and the reference images
+  are the working tree's, as in every run.
+- **THE OBJECT IS OF ONE HEAD.** `activatedSetup.ts` REFUSES an object whose parent is not the HEAD of the
+  moment (somebody committed since): make the object INSIDE the batch, in the slot, as
+  `out/scratch/bodies-activation/batch.mjs` does (`node tools/dev/heavy.mjs --class=gpu -- node
+  out/scratch/bodies-activation/batch.mjs <name> <specs> [--head-too] [--project=perf] [--grep=<text>]`: step 0
+  makes the object, then the specs on its pages; `--head-too` flies the same specs on HEAD's pages first).
+- YOUR OWN UNCOMMITTED WORK IS NOT IN THE OBJECT (it is made from HEAD): commit, then make it.
+- QUEUEING, as learnt on 2026-12-02: one GPU slot for four agents and three CPU slots for three: a job waits
+  ten to forty minutes for its slot before it starts, so a batch's forty-five minutes are counted from its
+  start, not from the command; commit the hand-off's running state before queueing; queue ONE batch and do
+  headless work meanwhile; the CPU gate (fifteen minutes) and a GPU batch may overlap, two CPU jobs of one
+  builder may not.
+- PROVEN, or not: the last line of section 9 says what the first run on an object showed.
+
+## 0d. STATE AT THE FIRST STOP, BEFORE THE REVERT (kept as written; superseded by section 0)
 
 - **THE 32 BODIES ARE LIVE: commit `d56ca40f`** (one commit: 65 files added, `earth.json`, `sun.json` and
   `visuals/credits.json` changed). Prepared by `142a689c`, which was green on the three-body library.
