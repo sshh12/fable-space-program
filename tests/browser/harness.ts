@@ -708,7 +708,11 @@ export async function compareToBaseline(page: Page, name: string, opts: Baseline
   let actualFile: string | null = null;
   let diffFile: string | null = null;
   if (!pass) {
-    const dir = path.join(repoRoot, 'out', 'screens', 'baselines');
+    // (BASELINE_ACTUAL_DIR, relative to the repository: a directory of the run's own for the pictures that
+    // differ. Two image gates that run side by side - the gate's class gpu-shared - must not write each other's
+    // `<name>.actual.png`; without it the directory is the one every earlier run wrote.)
+    const own = process.env['BASELINE_ACTUAL_DIR'];
+    const dir = own ? path.resolve(repoRoot, own) : path.join(repoRoot, 'out', 'screens', 'baselines');
     fs.mkdirSync(dir, { recursive: true });
     actualFile = path.join(dir, `${name}.actual.png`);
     diffFile = path.join(dir, `${name}.diff.png`);

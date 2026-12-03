@@ -12,7 +12,14 @@
  *
  * Classes and concurrent slots (override with HEAVY_CAP_CPU / HEAVY_CAP_GPU / HEAVY_CAP_BAKE):
  *   cpu    3  vitest, tsc over many paths, node benchmarks, headless mission runs
- *   gpu    1  Playwright / Chrome with WebGPU (functional); perf specs still take withGpuLock inside
+ *   gpu    1  Playwright / Chrome with WebGPU, ALONE on the GPU: anything that measures or asserts a time, a
+ *             frame interval or a GPU cost (perf specs still take withGpuLock inside), a cold start, a
+ *             calibration, and anything that writes files other runs write too (the image gate's
+ *             out/screens/baselines unless BASELINE_ACTUAL_DIR names a directory of the run's own)
+ *   gpu-shared 2  Chrome with WebGPU for runs that assert NO time and write only into their own directory
+ *             (byte proofs, frame-exact comparisons, functional specs): two of them may run side by side,
+ *             never beside a `gpu` job. The two GPU classes wait in ONE line (first come, first served), so
+ *             a `gpu` job that waits is not overtaken by shared jobs that came after it.
  *   bake   1  Python or Node data bakes with worker pools (keep each pool at 6 workers or fewer)
  *   stack  1  the local stack (ARCHITECTURE 16.4): host processes with an embedded Postgres, or the docker
  *             compose form. ALWAYS ONE, with no override: the two forms never run together and never twice.
@@ -50,20 +57,26 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const lockDir = path.join(repoRoot, 'out', 'locks');
+// (HEAVY_LOCK_DIR: for trying the gate itself in a directory of its own; every real job uses out/locks.)
+const lockDir = process.env.HEAVY_LOCK_DIR ? path.resolve(process.env.HEAVY_LOCK_DIR) : path.join(repoRoot, 'out', 'locks');
 const CAPS = {
   cpu: Number(process.env.HEAVY_CAP_CPU ?? 3),
   gpu: Number(process.env.HEAVY_CAP_GPU ?? 1),
+  'gpu-shared': Number(process.env.HEAVY_CAP_GPU_SHARED ?? 2),
   bake: Number(process.env.HEAVY_CAP_BAKE ?? 1),
   stack: 1,
 };
+/** Classes that never hold a slot at the same time as the class named (both ways). */
+const EXCLUDES = { gpu: ['gpu-shared'], 'gpu-shared': ['gpu'] };
+/** The waiting line a class stands in: classes that exclude each other share one, so neither overtakes the other. */
+const QUEUE_OF = { 'gpu-shared': 'gpu' };
 const MIN_FREE_GB = Number(process.env.HEAVY_MIN_FREE_GB ?? 12);
 const MAX_WAIT_MIN = Number(process.env.HEAVY_MAX_WAIT_MIN ?? 45);
 const GB = 1024 ** 3;
 
 function usage(msg) {
   if (msg) console.error(`heavy: ${msg}`);
-  console.error('usage: node tools/dev/heavy.mjs --class=cpu|gpu|bake|stack [--label=text] -- <command> [args...]');
+  console.error('usage: node tools/dev/heavy.mjs --class=cpu|gpu|gpu-shared|bake|stack [--label=text] -- <command> [args...]');
   console.error('       node tools/dev/heavy.mjs --status');
   process.exit(2);
 }
@@ -178,6 +191,39 @@ function tryAcquire(cls, label) {
   return null;
 }
 
+/**
+ * The slot of an excluding class that is held now (`gpu[0]`), or null. A slot whose holder is dead is not held
+ * and is removed here as a waiter of its own class would remove it (a stale file would otherwise be looked at
+ * on every poll).
+ */
+function excludedBy(cls) {
+  for (const other of EXCLUDES[cls] ?? []) {
+    for (let i = 0; i < CAPS[other]; i++) {
+      const file = slotFile(other, i);
+      if (!fs.existsSync(file)) continue;
+      const h = readHolder(file);
+      if (!h || typeof h.pid !== 'number') {
+        // Being written, or unreadable: held unless it has stood so for ten seconds.
+        try {
+          if (Date.now() - fs.statSync(file).mtimeMs <= 10_000) return `${other}[${i}]`;
+          fs.unlinkSync(file);
+        } catch {
+          /* gone meanwhile */
+        }
+        continue;
+      }
+      if (holderState(file, h) !== 'dead') return `${other}[${i}]`;
+      try {
+        const now = readHolder(file);
+        if (now && now.pid === h.pid && now.since === h.since) fs.unlinkSync(file);
+      } catch {
+        /* another waiter removed it */
+      }
+    }
+  }
+  return null;
+}
+
 function status() {
   const lines = [`free ${(os.freemem() / GB).toFixed(1)} GB of ${(os.totalmem() / GB).toFixed(1)} GB; floor ${MIN_FREE_GB} GB`];
   for (const cls of Object.keys(CAPS)) {
@@ -218,7 +264,7 @@ const opts = Object.fromEntries(
   }),
 );
 const cls = opts.class;
-if (!cls || !(cls in CAPS)) usage('--class must be cpu, gpu, bake or stack');
+if (!cls || !(cls in CAPS)) usage('--class must be cpu, gpu, gpu-shared, bake or stack');
 const cmd = argv.slice(sep + 1);
 const label = opts.label ?? cmd.join(' ').slice(0, 120);
 
@@ -231,7 +277,9 @@ const t0 = Date.now();
 // reused pid), is removed by whoever sees it. Taking a slot is still decided by the exclusive creation of the
 // slot file alone (tryAcquire), so the order can delay a waiter but can never admit two.
 const TICKET_STALE_MS = 30_000;
-const ticketName = `queue-${cls}-${String(t0).padStart(15, '0')}-${process.pid}.ticket`;
+// (The line's name, not the class's: `gpu` and `gpu-shared` stand in the line `gpu`.)
+const queueKey = QUEUE_OF[cls] ?? cls;
+const ticketName = `queue-${queueKey}-${String(t0).padStart(15, '0')}-${process.pid}.ticket`;
 const ticketFile = path.join(lockDir, ticketName);
 function touchTicket() {
   try {
@@ -255,7 +303,7 @@ function olderWaiter() {
   } catch {
     return null;
   }
-  const prefix = `queue-${cls}-`;
+  const prefix = `queue-${queueKey}-`;
   for (const name of names.filter((n) => n.startsWith(prefix) && n.endsWith('.ticket')).sort()) {
     if (name >= ticketName) break;
     const file = path.join(lockDir, name);
@@ -284,12 +332,24 @@ for (;;) {
   const waitedMin = (Date.now() - t0) / 60_000;
   const memoryOk = freeGb >= MIN_FREE_GB || waitedMin >= MAX_WAIT_MIN;
   touchTicket();
-  if (memoryOk && olderWaiter() === null) {
+  if (memoryOk && olderWaiter() === null && excludedBy(cls) === null) {
     lock = tryAcquire(cls, label);
     if (lock) {
-      dropTicket();
-      if (freeGb < MIN_FREE_GB) console.error(`heavy: starting below the memory floor after ${waitedMin.toFixed(0)} min (free ${freeGb.toFixed(1)} GB)`);
-      break;
+      // The excluding class is looked at AGAIN with the slot in hand: a job of it may have taken its slot in
+      // the same instant (the line admits one waiter at a time, so this is the rare case of a waiter without
+      // a ticket). Whoever sees both gives its slot back and waits on, ticket kept.
+      if (excludedBy(cls) === null) {
+        dropTicket();
+        if (freeGb < MIN_FREE_GB) console.error(`heavy: starting below the memory floor after ${waitedMin.toFixed(0)} min (free ${freeGb.toFixed(1)} GB)`);
+        break;
+      }
+      try {
+        const h = readHolder(lock);
+        if (h && h.pid === process.pid) fs.unlinkSync(lock);
+      } catch {
+        /* already gone */
+      }
+      lock = null;
     }
   }
   if (Date.now() - lastNote > 60_000) {
