@@ -138,7 +138,11 @@ for (const [rtt, drain] of [
       expect(shownPast, line).toBeGreaterThanOrEqual(0);
       expect(shownPast, line).toBeLessThanOrEqual(4);
       expect(offServer.length, line).toBeGreaterThanOrEqual(3);
-      expect(Math.max(...offServer), line).toBeLessThan(0.05);
+      // (TO ONE TICK OF THE FALL: a frame is drawn up to a tick behind the tick it names, the session's presentation lag,
+      // and the craft comes down at 12.7 m/s: 0.11 m a tick. The first batch flown on this line read 0.087 to 0.091 m
+      // against a bound of 0.05 m that forgot the lag. A craft flown through its break is metres off: 0.6 m and more
+      // on the comparison page.)
+      expect(Math.max(...offServer), line).toBeLessThan(0.15);
       expect(probe!.maxCorrection, line).toBeLessThan(0.5);
       expect(stats.resyncsAsked, line).toBe(0);
       expect(stats.corrections.resynced, line).toBe(0);
