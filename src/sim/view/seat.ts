@@ -58,6 +58,62 @@ export class PilotSeat {
     return a;
   }
 
+  /**
+   * THE SEAT'S VESSEL IS GONE (the lead's rule of 2026-12-03; requests universe-directory-28 and netcode-client-5):
+   * the host still names a vessel as the pilot's, the view has not been told that it is lost, and nothing holds
+   * it any more: an operation of the island destroyed it, or a hard dock merged it into another vessel. From the
+   * step in which that happens until the host has said what the pilot has now (the wreck in view, a survivor,
+   * the assembly that absorbed the craft) THE SEAT READS NOTHING OF THE VESSEL AND THROWS NOTHING: every call of
+   * a host around its steps (`beforeStep`, `afterStep`, `afterAdvance`, `hintImpact`, `frameChanged`, `setTarget`)
+   * finds the seat vacant and does nothing, and what the seat held for the vessel is let go once (`release`).
+   * A host reads `vacant` to say that nobody sits in a vessel (`SimSnapshot.activeVesselId` null: the contract's
+   * word after a seat is left); the seat seats nobody anywhere by itself.
+   */
+  get vacant(): boolean {
+    const h = this.h;
+    const a = h.active;
+    if (a === null || !h.view.present) return false;
+    // (The pilot's island first: its member is this very vessel in every step of a flight.)
+    const m = h.island.member(a.id);
+    if (m && m.vessel === a) return false;
+    return h.view.entry(a) === null;
+  }
+
+  /** `vacant`, as the seat's own calls ask it: what was held for the vessel is let go at the first of them. */
+  private gone(): boolean {
+    if (!this.vacant) return false;
+    this.release(this.craft);
+    return true;
+  }
+
+  /** The vessel whose things were let go (once for a vessel that is gone). */
+  private released: Vessel | null = null;
+
+  /**
+   * What the seat held for a vessel that is gone is let go: the impact hint (the disc it kept for the vessel is
+   * given back), the hold direction the island latched with the pilot's levers and the 'maneuver' mode that has
+   * nothing left to hold (where the island moved the pilot's seat to the vessel that absorbed this one, and the
+   * pilot is at its helm: a seat the island no longer has holds nothing), the nodes and the burn of the plan.
+   */
+  private release(a: Vessel): void {
+    if (this.released === a) return;
+    this.released = a;
+    const h = this.h;
+    if (this.hinted !== null) h.island.hintImpact(this.hinted, null);
+    this.hinted = null;
+    this.seen = null;
+    const seat = h.island.seatOf(this.accountId);
+    if (seat) {
+      const stamp = { tick: h.island.tick, accountId: this.accountId, seq: 0 };
+      const to = h.inputs ?? h.island;
+      if (seat.sasHold !== null) to.applyInput({ ...stamp, kind: 'controls', vesselId: seat.vesselId, controls: seat.controls, sasHold: null });
+      if (h.island.member(seat.vesselId)?.vessel.sas.mode === 'maneuver') to.applyInput({ ...stamp, kind: 'command', vesselId: seat.vesselId, command: { kind: 'sasMode', mode: 'stability' } });
+    }
+    h.plan.clear();
+    h.relimit();
+    h.touch();
+  }
+
   /** Give the seat an input stamped for the island's tick (applied at once). */
   input(i: PilotInput): InputReceipt {
     return (this.h.inputs ?? this.h.island).applyInput({ ...i, tick: this.h.island.tick, accountId: this.accountId, seq: 0 });
@@ -103,6 +159,8 @@ export class PilotSeat {
    */
   setTarget(ref: TargetRef | null): void {
     const h = this.h;
+    // (A seat whose vessel is gone selects nothing: a target is chosen from a vessel.)
+    if (this.gone()) return;
     const a = h.view.focus();
     h.plan.setTarget(ref, h.frames.altitudeAt(a.bodyId, comOf(a).r, h.island.ut), h.frames.base(a.bodyId).def.navballSwitchAltitude);
     const mode = this.craft.sas.mode;
@@ -132,6 +190,8 @@ export class PilotSeat {
    */
   hintImpact(): void {
     const h = this.h;
+    // (A vessel that is gone has no marker: its hint was taken back when the seat found it gone.)
+    if (this.gone()) return;
     const id = this.craft.id;
     if (this.hinted !== null && this.hinted !== id) h.island.hintImpact(this.hinted, null);
     const marker = h.view.present && this.craft.hold === null ? h.plan.impactMarker() : null;
@@ -182,6 +242,7 @@ export class PilotSeat {
    */
   beforeStep(controlTick: boolean): Quat | null {
     const h = this.h;
+    if (this.gone()) return null;
     h.plan.ensurePatches(h.view.subject());
     if (controlTick) this.hintImpact();
     this.sendHold();
@@ -190,13 +251,20 @@ export class PilotSeat {
 
   /** After that step: the burn's remaining delta-v falls by the thrust acceleration of the step. */
   afterStep(qStart: Quat | null): void {
+    // (The step may have been the vessel's last: nothing of it is read, and no burn is counted on.)
+    if (this.gone()) return;
     const a = this.craft;
     if (qStart && this.h.view.present && a.thrust > 0) this.h.plan.burnStep(quat.rotate(qStart, a.properAccel), PHYSICS_DT);
   }
 
-  /** After any advance, with the pilot's vessel present: the navball's automatic mode, the reference, the node in hand. */
-  afterAdvance(): void {
+  /**
+   * After any advance, with the pilot's vessel present: the navball's automatic mode, the reference, the node in
+   * hand. False when the seat is `vacant` (the advance ended the pilot's vessel, or merged it into another):
+   * nothing was read, and what the seat held for the vessel is let go.
+   */
+  afterAdvance(): boolean {
     const h = this.h;
+    if (this.gone()) return false;
     const a = h.view.focus();
     const alt = h.frames.altitudeAt(a.bodyId, comOf(a).r, h.island.ut);
     h.plan.followAltitude(alt, h.frames.base(a.bodyId).def.navballSwitchAltitude);
@@ -205,11 +273,13 @@ export class PilotSeat {
     if (h.plan.targetCraft && h.view.target() === null) this.setTarget(null);
     const dropped = h.plan.updateBurn(h.view.subject());
     if (dropped) this.dropNode(dropped.id, dropped.completed);
+    return true;
   }
 
   /** The pilot's vessel changed frame: the plan starts over about the new body. Returns the instant the plan had predicted for the change, when it had. */
   frameChanged(fromBodyId: string, toBodyId: string): number | null {
     const h = this.h;
+    if (this.gone()) return null;
     const to = h.frames.info(toBodyId);
     const predicted = h.plan.frameChanged(fromBodyId, toBodyId, v3.len(h.view.focus().r) - to.radius, to.def.navballSwitchAltitude);
     this.sendReference();
