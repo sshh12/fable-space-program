@@ -10,10 +10,257 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F10, FOLLOW NEWEST FIRST: SECTION 0.0000000000000 (F10) IS THE
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F11, FOLLOW NEWEST FIRST: SECTION 0.00000000000000 (F11) IS THE
 STATE NOW; THE DIRECTORY SEAM after F8's section is the answer to the lead's question, with "AS BUILT" per stage.
 
-## 0.0000000000000 BUILDER F10 (FOUR FAULTS AND RULES OF A LIST OF NINE, 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
+## 0.00000000000000 BUILDER F11 (GROUP A, AND THREE ITEMS THE LEAD PUT AHEAD OF IT, 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
+
+**F11 STOPPED AFTER GROUP A (items 1 to 3), THE CURE OF ITS OWN REGRESSION AND REQUEST -22. THE LEAD'S ITEM "NO
+POSE OF A MEMBER WHOSE OUTCOME IS PENDING" WAS BUILT, MEASURED AND NOT COMMITTED: it does not cure what it was
+ordered for and it turns a green test of the client red (0.00000000000000.E says what was found instead). GROUP
+B (the body frame of two rows, the near tier's numbers from the rules, a fate's sampled worldline) AND GROUP C
+(THE SEAM, STAGES 2 TO 4) ARE NOT BUILT: nothing of them is begun, and 0.00000000000000.F says what is left, in
+the lead's order (A done; then C; then B).**
+
+**THE REGRESSION OF F11's FIRST COMMIT (1aaffaec) IS CURED BY 7020a526** (0.00000000000000.B). Requests -5 (the
+server's half of -17) and -19 stand as F10 left them; **NO REQUEST FILE FOR server/ OR tests/net/client WAS WRITTEN
+BY F11**: request -21 (the near tier's numbers) is not built, so nothing of theirs changes for it.
+
+Every change to a tracked file with Write and Edit.
+
+| Item | Commit | Files (src/universe) | Test (tests/universe) | Switch (twin red) |
+|---|---|---|---|---|
+| A1. THE TWO SHIPS 60 m APART: the rig, and one fault of the merge rule behind it | 1aaffaec, 5cb6eb4e (its cost), **7020a526 (its regression cured)** | `host.ts` (`memberStateAt`, `carriedTo`, `memberShownAt`) | `near-one-island.test.ts` (10) | `merge.restingState` |
+| (tests only) the passes of two craft have a miss; the 65-vessel case has a limit of its own | de949355, 5cb6eb4e | | `merge-approach.test.ts`, `adversarial-islands.test.ts` | |
+| A2. THE CLOCK A SEAT ON A FATE'S CRAFT IS GIVEN: live, or her own, behind with the rejoin offer | 40aa276c | `sessions.ts` (`seatPilot` (i), `takeSeat`) | `rules-u12-u19.test.ts` (the three cases) | `U13.seatClock` |
+| A3a. THE RECORD OF AN UN-PACED RUN FOLLOWS ITS ISLAND; the seat is made of records alone | 40aa276c | `islands.ts` (`reportIsland`); `core.ts`, `universe.ts`, `host.ts` (F10's `runEnded` and the host's report at the seat are gone) | `fate-run.test.ts` (the seat across `restoreHost`, two kill points) | `U13.runRecord` |
+| A3b. A PILOT WHO LEAVES THE HELM BEFORE THE STAMP: her queued inputs are told dropped | 40aa276c | `host.ts` (`dropUnhelmed`) | `input-route.test.ts` | `ack.helmLeft` |
+| A3c. A RESTORED HOST KNOWS WHAT ITS ISLANDS' QUEUES WERE ANSWERED | 40aa276c | `host.ts` (`hostedDoc`, `restoreFrom`) | `input-route.test.ts` | `ack.restoredQueue` |
+| P1 (the lead, after the pair pass c6404a10). NO POSE IS SENT OF A MEMBER WHOSE OUTCOME IS PENDING | **NOT COMMITTED** (0.00000000000000.E; kept as `out/scratch/universe-f11/p1-pose-withheld.patch`) | `messages.ts` | `contact-stream.test.ts.kept` (scratch) | |
+| P2. REQUEST universe-directory-22 (two scenes in which vessels now meet); the island gate's limit | 3a948d02 | | `restart-hold.test.ts`, `pad-launch.test.ts`, `fuzz-islands.test.ts` | |
+
+### 0.00000000000000.A Item 1: what the two ships 60 m apart were, and what was mended
+
+- **THEY WERE THE RIG, NOT THE DIRECTORY.** `hostRig.ship` puts a craft at ONE POINT of the low orbit whatever the
+  tick. F10's scene entered `alpha`, flew it for a second and then entered `beta` "60 m from it": beta stood where
+  alpha had been a second before, **7,612.6 m behind it** (one second at 7,672.6 m/s less the 60 m), at rest to
+  it, outside the join distance (1,000 m + 2 s x closing speed). Both were on the live clock (no private clock,
+  no clock apart): TWO ISLANDS IS WHAT 6.1 SAYS OF THAT PAIR. Stated as the first test of
+  `near-one-island.test.ts`. A suite that wants two craft near each other at different entry ticks uses
+  `hostRig.parked` (a place ON the orbit as a function of the tick).
+- **CRAFT THAT ARE 60 m APART ON ONE CLOCK ARE ONE ISLAND**: AT ONCE when the second pilot takes the seat of a craft
+  the first pilot's island holds a copy of (U8b (i): seated in that island); WITHIN ONE CONTROL TICK when the
+  second craft has an island of its own (the merge by predicted approach), also when the first pilot rests after
+  a burn. Three tests.
+- **ONE FAULT FOUND ON THE WAY, MENDED (`merge.restingState`).** An island whose engine has stopped RESTS with its
+  member still in the integrated mode, no conic. `memberStateAt` answered such a member "not exact", where it
+  stood at its island's tick: seconds of ORBITAL motion from where it is, where its callers (the approach
+  horizon, the merge rule, the grid) allow for the RELATIVE motion of the tick difference. Two craft that had
+  each burned and stopped rested at two ticks and came inside the join distance unseen until one next looked
+  (within `neighbourRefresh`, 10 s): MEASURED at 300 m/s of closing, two islands at a gap of 569.7 m where the
+  join distance is 1,600 m and the armed margin 800 m. NOW a free member that nothing acts on
+  (`Island.integrationCause` null) is carried to the tick asked for as the island's own rails advance would land
+  it (`carriedTo`: the centre of mass on the conic through its state, the attitude turned, the origin round the
+  centre of mass), `exact`. The same pair is one island at 1,599 m.
+- **CLOCKS APART** (two tests): 300 m or 60 m apart at every tick and thirty seconds apart in time, the two are NOT
+  one island (U3), and time alone does not make them one. THE PILOT BEHIND IS TOLD `recordedEcho`, label `ahead`,
+  `timeOffset` +3,600 ticks, and offered `{ kind: 'jump', toClockId: <the other's clock>, label: 'JUMP +0 min 30 s' }`;
+  THE PILOT AHEAD IS TOLD `projectedEcho`, label `behind`, and offered `askAdvance` ("ASK TO JOIN") and `hold`
+  (`solid.viewOf`, 5.4). THEY COME TOGETHER BY: (a) the JUMP of the pilot behind, which a stranger is refused
+  inside the join distance of an attended craft ("... whose pilot is not linked with you", U8) and a LINKED pilot
+  is granted when the arrival is not inside Ra + Rb + 50 m of the other craft (at 300 m: granted, one island
+  within a control tick); (b) at 60 m NO JUMP ARRIVES ("The arrival would pass beta too closely", linked or not):
+  the pilot ahead takes the HOLD he is offered, his craft is passive at his tick, her clock reaches it at 1x and
+  it is solid to her, and when he leaves the hold he is seated on her clock (U8b): one island within a control
+  tick. FOR THE LEAD: the JUMP offer is made by relation alone; at 60 m it is an offer that is refused.
+
+### 0.00000000000000.B THE REGRESSION OF 1aaffaec, AND ITS CURE (7020a526)
+
+Found by netcode-client's observed flight (`tests/unit/client/observed.test.ts`, "after the engine is off the
+craft coasts on ...": 2.476 m against 1 m), bisected by its builder. NOT THE NEAR TIER: `memberShownAt` (what
+`HostMessages.near` sends) was unchanged and right. The first form of the rule above gave the resting member
+the conic of its CENTRE OF MASS, left its ORIGIN un-turned, and called the state `exact`;
+`tests/net/client/harness/server.ts:596` takes what `memberStateAt` calls exact for the server's truth, and
+read the watcher's (correct) picture against an origin that had not turned about the centre of mass. CURED:
+one computation (`carriedTo`) for `memberShownAt` and `memberStateAt`. THE TEST OF ITS OWN: "a craft that TURNS
+while its island rests after its burn, watched from 5 km" (what `memberStateAt` calls exact is within a
+millimetre of a copy of the island brought to the tick, the un-turned origin more than half a metre away, and
+is `memberShownAt` to the bit): RED on 5cb6eb4e, green on 7020a526. Why F10's `messages-rest.test.ts` did not
+see it: it holds the near SAMPLE to that truth, and the sample never changed.
+
+### 0.00000000000000.C Items 2 and 3
+
+- **A3a, THE RECORD.** `islands.reportIsland` refused a report that ran ahead of its clock, whatever the clock. An
+  un-paced clock has no schedule to be ahead of (5.1): the report of its island is taken, and the island's
+  record (its tick, its rows' states and heads) is the island's to within a control tick while the deferred
+  lane flies it minutes ahead of the clock's 1x schedule. NOT CHANGED: the un-paced clock's own schedule
+  (`tickOf` of it) still reads 1x from its horizon and says nothing of the run; whoever needs the run's tick
+  reads the island's record (`seatPilot` does). `solid.viewOf` still reads `tickOf` for the offset it shows of
+  an unattended run on an un-paced clock (presentation; not mended).
+- **THE SEAT IS MADE OF RECORDS ALONE.** F10's `UniverseCore.runEnded` and the host's report at the seat are gone:
+  `takeSeat` anchors her clock at the island's record. `fate-run.test.ts`: killed after the seat was carried
+  out, and killed BETWEEN the seat and its carrying out, the restored universe (`restoreHost`) has her on her
+  own clock within a control tick of the island's tick, at her helm, and a second of up-time is 112 to 120
+  ticks of her island. (With the record not following, the twin: her island stands.)
+- **A2, THE CLOCK THE SEAT RULES GIVE HER** (the lead's sentence, made so; F10 gave the fate's clock in every case).
+  The fate's un-paced clock is nobody's, so U8b goes on to (iii) and (iv) with the run's tick for the head:
+  (iii) THE LIVE CLOCK when the run stands AT the live clock's tick (the interval is empty: no jump is made;
+  the island and its vessels go onto the live clock, the fate's clock ends when it paces nothing else);
+  (iv) HER PRIVATE CLOCK at the run's tick otherwise, which is the fate's clock made hers: `behind: true,
+  behindOf: 'live'` where the run stood BEHIND the live clock, so that `rejoinOffer` offers the one key when
+  her craft is next quiescent (the jump itself is judged by U8 as ever); no offer where it stood ahead (U1).
+  WHY NOT LIVE WHEN BEHIND: a craft in its fate's run is not quiescent, and only a quiescent vessel is carried
+  to a later tick (U8). NOT EXAMINED: the two other forms of a pacing clock nobody is on (`fates.repaceFrom`: a
+  private clock at 1x marked `behind` with no `behindOf`; a clock at rate 0 that waits for the live clock,
+  whose `repace:<vessel>` timer later moves the ISLAND to the live clock and would leave a pilot seated on the
+  waiting clock behind): a seat on either goes through case (i) unchanged. The second looks like a fault.
+- **A3b.** `dropUnhelmed`: when a `seat` input that ends a pilot's seat, or a `helm` input that names another pilot
+  or nobody, goes into the island, every input of hers for that vessel that the island would apply AFTER it (the
+  island's own order: tick, account, sequence) is told `'dropped'` with the tick the helm changed at. The craft
+  stays in its island (it burns on unattended): nothing of F10's `dropQueued` saw it.
+- **A3c.** What the host answered `'queued'` and the island still holds is the eleventh element of
+  `hosted/<island>` (`[accountId, seq, vesselId, stampTick, tick][]`), PRESENT ONLY WHILE SOMETHING IS QUEUED:
+  an island with nothing queued writes the document it always wrote. It is in the batch of the input's own
+  journal row, and an acknowledgement is sent only for an input that is durable: a restored host knows of every
+  queued input a client was told of. FOR server-persistence: one optional element more in a document it stores
+  as it is; no schema.
+
+### 0.00000000000000.D FOR CONTACT-DOCKING: what formation, the first-touch commit and the island operations offer today
+
+- **FORMATION (who is in one island).** Two islands of ONE clock about one body are merged BEFORE either is inside
+  the other's armed margin, at any closing speed, stepped or resting (`mergePass`, `approachTick`; the merge is
+  decided for a control tick at which the pair is still outside the join distance, both islands stop there, the
+  island of the union's anchor takes the other's vessels by value with their seats). A PASSIVE vessel inside
+  the join distance of a member is ADMITTED as a copy in the Armed tier (`form` for the objects of the island's
+  own clock, every control tick; `strangers` for rows of other clocks, from a neighbour list made every 10 s);
+  before a member is inside the armed margin of a copy the island asks for the RESERVATION and is held at that
+  tick until it is granted (`reserve`, U4). Islands of DIFFERENT clocks never merge (U3): 0.00000000000000.A.
+  ONE GAP FOUND, NOT MENDED (0.00000000000000.F, item 5): a passive row whose HEAD IS AHEAD of a resting island's
+  tick is measured at its head against the island at its tick.
+- **THE FIRST-TOUCH COMMIT IS NOT WIRED.** `HolderCalls.commit(islandId, epoch, vesselId)` exists on the directory
+  (U4: the head goes to the island's tick, the copy is the vessel from there; the directory's `committed` effect
+  makes the host's member the vessel itself: `UniverseHost.committed`), and its one caller is the seat rule (an
+  owner who attaches to a reserved vessel). It is NOT a member of the host's port, and NOTHING calls it for a
+  force, a contact, a capture or a command that acts on a reserved copy: a copy the pair pass pushes is pushed
+  in the island, its row is not moved, and a release gives the vessel back "exactly as it was". The wiring is:
+  in `UniverseHost.absorb` (what an advance said), for every `collision` event (and every operation) that names
+  a member with `admittedFromHead !== null`, `u.holder.commit(...)` and `drain()`; `commit` joins
+  `DIRECTORY_PORT_HOLDER_CALLS`; `AdvanceReport.flushNow` makes the batch at once (`this.u.flush()` after the
+  island's journal rows of the advance). THE LEAD HAS SAID THESE WAIT FOR ITS WORD.
+- **THE ISLAND OPERATIONS THE HOST MAKES TODAY**: `add` / `remove` (formation, hand-overs, by value), `mergeAt`,
+  `reservation` states, `seat` / `helm` / `timer` inputs of the directory, `setClearing` (U5's pair, from the
+  directory's `clearing` effect: the pass skips a clearing pair as it skips a nascent one), `pose` (U5 at its
+  timeout: the later arrival moved to clearance in steps, journaled as `pose` rows), `refreshMargins` after every
+  change of members. `merge` / `release` (dock, undock) are not made by anything.
+- **THE STREAM OF A CONTACT** (0.00000000000000.E): keys and deltas state every stepped member's pose as before
+  the pass; the outcome operations travel as `islandOp` like every operation (`recordOps` on). TWO THINGS OF
+  THE ISLAND'S FOR ITS BUILDER: `Island.outcomePending` is true for a member that rests on another vessel and is
+  sent no outcome; and the pass stamps `split` and `destroy` at any tick, where a client met operations at
+  control ticks only.
+
+### 0.00000000000000.E P1 and P2: the pose corrections after the pair pass, and request -22
+
+**P1, THE LEAD'S ORDER** (after contact-docking's pair pass, c6404a10: the client's reversal line went from 0
+resyncs to 121 asked in 33 of 34 staging runs of its first 100 seeds, each beginning "a pose out of the
+correction bounds"): "the host sends no pose correction for a member while its outcome is pending
+(`Island.outcomePending`); done when that line reads 0 again". **BUILT IN TWO FORMS, MEASURED, NOT COMMITTED.**
+- WHAT WAS BUILT (`messages.ts`: `statesPose`, a key leaves the member out with `KeyFrame.omitted`, a delta
+  carries no pose of it): form 1 withholds while `outcomePending`; form 2 withholds between two control ticks
+  while pending, and at a control tick only when an `outcome` or `replace` of that tick sent the member whole.
+  A test of its own (two piloted craft of one island meet at 1 m/s, a frame at every tick, every stated pose
+  against a replica fed the stream; the replica at the host's hash at every control tick): red without, green
+  with. THE TWO-PILOT TABLE (`replica-rule.test.ts`) IDENTICAL BEFORE AND AFTER, and identical to F10's last
+  commit: 1,800 of 1,800 control ticks, 2,991 B/s to the watcher (islandKey 217, islandDelta 2,556, event 55,
+  controlFrame 80, inputAck 82, islandOp 1), 1,287 B/s at the floor. (F10's table said 2,956 and inputAck 47: it
+  was taken before its own item 3 put the at-once inputs under `late`.)
+- THE MEASURE, on HEAD 0e3b1245 with the change (`NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=...`): form 1, seeds 0 to
+  65: 22 of 22 staging runs resync, 86 asked, 0 reversals; form 2, seeds 0 to 11: 4 of 4 staging runs.
+  SEED 0'S FIRST REASON IS THE SAME TO THE DIGIT WITH AND WITHOUT: tick 112588899464, "the pose of
+  meridian-lunar~vela-2-2 is 0.9 m, 45.68 m/s, 0.127 rad from the member's".
+- WHAT SEED 0 SHOWS (traced on the server's host, `out/scratch/universe-f11/cases/staging.test.ts`):
+  `meridian-lunar~vela-2-2` is born at tick ...450 (a joint broken by a collision), sent whole by an `outcome`
+  at ...452 and destroyed at ...453 (a collision with `~vela-2-3` at 46.33 m/s). The keys sent in 440..470 are
+  of ticks ...453 and ...461 and name it in neither. NO FRAME STATES A POSE OF IT, and the client refuses "a
+  pose of it" that differs by the relative speed of it and its neighbour. F11's READING, not traced into
+  src/client: the key of tick ...453 names members by slot in the list AFTER the `destroy` stamped ...453, and
+  the replica applies that slot's pose to its list BEFORE the operation. Since the pass, `split` and `destroy`
+  are stamped at any tick; before it, operations a client met came at control ticks. It is the order within a
+  tick between a tick's operations and that tick's frames (the client's replica, or the session layer's
+  delivery): not a pose of a pending member.
+- WHY IT IS NOT COMMITTED: with either form `tests/unit/client/crash.test.ts`, seed 6 (the stack falling back on
+  its pad), goes from green to 2 corrections above 5 m, largest 16.878 m. `Island.outcomePending` is true for a
+  member that RESTS on another vessel (it is in a contact group) and no outcome is sent of it while nothing
+  moves it; a replica has no support for it and lets it sink, and the poses were what held it. The island's
+  read says more than "an outcome will be sent": contact-docking's.
+
+**P2, REQUEST universe-directory-22** (contact-docking's builder 2; its file has the status): `restart-hold.test.ts`
+stands beta beside alpha; `pad-launch.test.ts` bounds the altitude of the vessel the first range notice names.
+With `merge-approach.test.ts` (de949355) these are the three scenes of tests/universe in which two vessels
+really met after the pass. `fuzz-islands.test.ts`: the gate lane's vitest case has two hours.
+
+### 0.00000000000000.F NOT DONE BY F11, in the order a successor takes it
+
+1. **GROUP C, THE SEAM, STAGES 2 TO 4**: nothing built. "THE DIRECTORY SEAM, AS BUILT" below is the design and
+   the transport contract, unchanged. TWO THINGS F11 ADDED THAT A MIRROR MUST CARRY: `islands.reportIsland` now
+   takes a report ahead of an UN-PACED clock (the mirror's `report` answer for such an island is true where it
+   was false); the host's `hosted/<island>` document may hold an eleventh element (host state, written by the
+   host: nothing for the port). F10's note about `UniverseCore.runEnded` is void: it is gone.
+2. **GROUP B**, in the lead's order: (4) two rows that share a body are measured about that body (`separation`,
+   the users of `stateAt` in core.ts; the two tolerances of `rules-u1-u5.test.ts` back to 0.5 and 1 um; every
+   seed and count that moves named); (5) request -21 with the two request files for server/ and tests/net/client,
+   and request -20; (6) a fate's sampled worldline, designed first.
+3. **THE FIRST-TOUCH COMMIT, `flushNow`, U5's clearing input, fragment merging** (0.00000000000000.D): at the
+   lead's word.
+4. **A SEAT ON A WAITING PACING CLOCK** (0.00000000000000.C, A2, "not examined").
+5. **A PASSIVE ROW WHOSE HEAD IS AHEAD OF A RESTING ISLAND'S TICK** (found while writing the clocks-apart test, not
+   mended): `scanNeighbours` and `formationHorizon` take such a row's state at `Math.max(tick, rec.headTick)`,
+   its HEAD, and measure it against the island's members at the island's TICK: the two differ by the orbital
+   motion of the difference, the row looks kilometres away, is not listed and bounds no horizon, and is admitted
+   at the island's first look AFTER its head: up to `neighbourRefresh` (10 s) late. Seen: a craft at hold 60 m
+   from a resting pilot was not in her island a second after her clock had reached its head. A coasting pair
+   that closes fast could pass the armed margin in that window. The cure is the one of item 1 for rows: measure
+   both at one tick (the row's coast evaluated at the island's tick, or the members carried to the head), and
+   land the island at a listed row's head.
+6. **THE at-head TOOL UNDER LONG RUNS** (for the lead): `tools/dev/at-head.mjs` keeps the two newest exports and
+   removes the data junctions of older ones while a run on them may be under way. F11's session step at
+   de949355 lost `data/tiles` mid-run (9 ENOENT in `transferFlight.test.ts`); `npm run test:mission` cannot run
+   in an export at all (its script names `node_modules/vitest/vitest.mjs` by a relative path). F11 took its
+   long steps in snapshots of its own (`out/scratch/universe-f11/gate.mjs --tree <commit>`, `snap.mjs`), the
+   short ones through at-head.
+
+### 0.00000000000000.G THE GATE
+
+HOW F11 RAN IT. Short steps through `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs -- <command>`
+(the lead's tool); before a commit, the same commands on a snapshot of HEAD with exactly the files of the commit
+laid over it (`out/scratch/universe-f11/snap.mjs <label> --overlay a,b,c -- <command>`: at-head runs a commit,
+not what is about to become one); the long steps and the mission in snapshots of F11's own
+(`out/scratch/universe-f11/gate.mjs <label> --tree <commit> <steps>`, F10's script; 0.00000000000000.F item 6
+says why). Logs: `out/scratch/universe-f11/<label>-*.log`, `<label>.log`.
+- **A1 (de949355: 1aaffaec, 5cb6eb4e, 7020a526 and the passes with a miss)**: the unit command through at-head 92
+  files, 1,035 passed, 2 skipped; the mission 38 of 39 at `d534fd6218d2189d` with 596,915 steps;
+  `tests/unit/client tests/unit/server tests/unit/net` through at-head on 7020a526: 317 passed and 5 red, none
+  this package's (the export's two: `headSnapshot`, the stand-alone proxy; the server's `shardCore` idle-fate
+  case, red with F10's host.ts too; the client's own `replica.test.ts` twice). The session's step through
+  at-head lost its export's data mid-run (9 ENOENT; see item 6): it is in the final gate below.
+- **A2 and A3 (40aa276c)**, on HEAD 4b0d9177 with the commit's files: client, server and net 331 passed, the one
+  red `headSnapshot`; the unit command 1,038 passed and 5 red that were red on HEAD without the files (the two
+  scenes of request -22, mended in 3a948d02; `tests/unit/session/viewReference.test.ts` three times: the
+  session's and the view's, red at HEAD since their own commits).
+- **P2 (3a948d02)**, on HEAD 8095fd36 with the commit's files: the unit command 93 files passed, 1,049 passed, 2
+  skipped, 3 red (`viewReference`); EVERYTHING OF tests/universe GREEN.
+- **THE WHOLE GATE WITH THE LANES ON A SNAPSHOT OF 3a948d02** (`final-summary.log`): STARTED 13:20Z, RUNNING WHEN THIS LINE WAS WRITTEN (the unit command, the mission, the
+  session's gate, client/server/net, then the first lane with its restore lanes, the island gate's 3,000
+  sequences, the restore lane on real islands). A line under this one states each step when it has ended; a
+  step with no line here ended after F11 did, and its numbers are in that log and in `final-fuzz*.report`.
+  WHAT F11 EXPECTS OF THE LANES, SAID BEFORE THEY END: the island gate's counts MAY MOVE against F10's
+  (120,000 operations, 565,061 s, 28,931 vessels, 391 U5 pairs, 10,146,636 admissions asked, 17,930
+  reservations granted, 5,303 denied) for THREE causes that are not told apart by one run: the pair pass
+  (c6404a10: vessels of one island now collide, and a sequence in which two meet ends otherwise), A1's
+  `merge.restingState` (two resting islands are merged where they were not seen) and A3a's `U13.runRecord` (the
+  rows of an un-paced run follow their island: heads move). A FAILED SEQUENCE is a finding with its seed. To
+  tell the causes apart the lane is flown at de949355 (A1 alone, before the pass) and at c6404a10^ and c6404a10.
+
+## 0.0000000000000 BUILDER F10 (FOUR FAULTS AND RULES OF A LIST OF NINE, 2026-12-03). 0.00000000000000 overrides it where they differ
 
 **F10 STOPPED AT TWO THIRDS OF ITS CONTEXT WITH ITEMS 1 TO 4 BUILT AND COMMITTED. ITEMS 5 AND 6 AND THE SEAM'S
 STAGES 2 TO 4 ARE NOT BUILT: 0.0000000000000.D says what is left, in the lead's order. Nothing of F9's section
