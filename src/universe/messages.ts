@@ -218,9 +218,11 @@ function statedInKey(m: IslandMember): boolean {
  * operation is the statement, and a frame does not wait where a whole member may (the session layer's budget).
  * NOT of a member that rests: one held on its body, asleep, or lying against another within the tolerances is
  * not due (the island's read is false for it), no operation states it, and its pose is the only thing that does.
+ * AN OPTION OF THE ASSEMBLER, OFF BY DEFAULT (`MessagesOptions.withholdDuePoses`, which says why and until when).
  */
-function statesPose(island: Island, m: IslandMember, sentWhole: ((vesselId: string) => boolean) | null): boolean {
-  if (ruleOff('key.outcomePending')) return true;
+function statesPose(island: Island, m: IslandMember, sentWhole: ((vesselId: string) => boolean) | null, withhold: boolean): boolean {
+  // (`withhold`: `MessagesOptions.withholdDuePoses`. OFF BY DEFAULT: the rule is turned on together with protocol 9.)
+  if (!withhold || ruleOff('key.outcomePending')) return true;
   if (sentWhole !== null && sentWhole(m.vessel.id)) return false;
   return !island.outcomePending(m.vessel.id);
 }
@@ -232,7 +234,7 @@ function statesPose(island: Island, m: IslandMember, sentWhole: ((vesselId: stri
  * orbit where the island has one), float64; attitude and rates as float32 values; `acc` the proper acceleration
  * of a thrusting member in island axes.
  */
-export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((m: IslandMember) => WireControlState) | null = null, sentWhole: ((vesselId: string) => boolean) | null = null): KeyFrame | null {
+export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((m: IslandMember) => WireControlState) | null = null, sentWhole: ((vesselId: string) => boolean) | null = null, withhold = false): KeyFrame | null {
   const h = host.islands.get(islandId);
   if (!h) return null;
   const vessels: KeyVessel[] = [];
@@ -242,7 +244,7 @@ export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((
     if (!statedInKey(m)) continue;
     const v = m.vessel;
     // (Its outcome is due: the operation states it whole, `statesPose`.)
-    if (!statesPose(h.island, m, sentWhole)) {
+    if (!statesPose(h.island, m, sentWhole, withhold)) {
       omitted.push(v.id);
       continue;
     }
@@ -269,7 +271,7 @@ export function islandKeyOf(host: UniverseHost, islandId: string, controlsOf: ((
  * stepped (the helm's craft on rails or at rest: `statedInKey`) is in no delta: between two keys it is the
  * function of the tick it always was, and the next key states it again.
  */
-export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFrame, quantise: PoseQuantiser, controlsOf: ((m: IslandMember) => WireControlState) | null = null, sentWhole: ((vesselId: string) => boolean) | null = null): IslandDeltaMessage | null {
+export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFrame, quantise: PoseQuantiser, controlsOf: ((m: IslandMember) => WireControlState) | null = null, sentWhole: ((vesselId: string) => boolean) | null = null, withhold = false): IslandDeltaMessage | null {
   const h = host.islands.get(islandId);
   if (!h || h.island.tick < key.message.tick) return null;
   // (A member the key left out for its due outcome is in no delta against it, due still or not: `KeyFrame.omitted`.)
@@ -290,7 +292,7 @@ export function islandDeltaOf(host: UniverseHost, islandId: string, key: KeyFram
       const was = key.message.vessels[i]!.controls;
       const same = (Object.keys(now) as (keyof WireControlState)[]).every((k) => (k === 'sasHold' ? JSON.stringify(now.sasHold) === JSON.stringify(was.sasHold) : now[k] === was[k]));
       // (Its outcome is due: no pose, `statesPose`; its control state when it changed, as a control frame carries it.)
-      if (!statesPose(h.island, m, sentWhole)) return same ? [] : [{ slot, pose: null, controls: now, partFast: null, contact: null }];
+      if (!statesPose(h.island, m, sentWhole, withhold)) return same ? [] : [{ slot, pose: null, controls: now, partFast: null, contact: null }];
       const pose = {} as DeltaPose;
       quantise(key.message.vessels[i]!, dt, poseOf(m), pose);
       return [{ slot, pose, controls: same ? null : now, partFast: null, contact: null }];
@@ -1265,6 +1267,19 @@ interface Feed {
   durableTick: number;
 }
 
+/** How a `HostMessages` assembles its stream, where a gateway decides it. */
+export interface MessagesOptions {
+  /**
+   * NO POSE OF A MEMBER WHOSE OUTCOME IS DUE (`statesPose`, builder F11's 0bc1b4dd). OFF BY DEFAULT (the lead's
+   * decision on request universe-directory-23, 2026-12-03): IT IS TURNED ON TOGETHER WITH PROTOCOL 9, the
+   * compact, state-only contact outcome that leaves within a few ticks of the touch. Until then an outcome can
+   * wait a second in the session layer's downstream budget, and a pose withheld for that long is a piece of a
+   * wreck put back by 13 to 24 m when its outcome arrives (netcode-client's `crash.test.ts`, seed 6); with every
+   * pose stated the picture is right and a client asks for its island a few times in a break-up, the lesser fault.
+   */
+  withholdDuePoses?: boolean;
+}
+
 /**
  * Listens to a host (`host.taps`) and assembles, per session, the messages it must be sent since the last
  * `take`, in order. The policy of WHEN to send keys, deltas, the relevant set and the view models (their
@@ -1275,7 +1290,14 @@ export class HostMessages implements HostListener {
   private readonly logs = new Map<string, IslandLog>();
   private readonly feeds = new Map<string, Feed>();
 
-  constructor(readonly host: UniverseHost) {
+  /** `MessagesOptions.withholdDuePoses`. */
+  private readonly withholdDuePoses: boolean;
+
+  constructor(
+    readonly host: UniverseHost,
+    options: MessagesOptions = {},
+  ) {
+    this.withholdDuePoses = options.withholdDuePoses ?? false;
     host.taps.push(this);
   }
 
@@ -1909,7 +1931,7 @@ export class HostMessages implements HostListener {
   key(accountId: string): SessionKey | null {
     const islandId = this.islandOf(accountId);
     if (islandId !== null && !this.operationsTaken(accountId, islandId)) return null;
-    const frame = islandId !== null ? islandKeyOf(this.host, islandId, this.controlsNow(islandId), this.sentWhole(islandId)) : null;
+    const frame = islandId !== null ? islandKeyOf(this.host, islandId, this.controlsNow(islandId), this.sentWhole(islandId), this.withholdDuePoses) : null;
     if (!frame) return null;
     const ownVesselId = this.port.pilots.get(accountId)?.vesselId ?? null;
     const at = ownVesselId !== null ? frame.vesselIds.indexOf(ownVesselId) : -1;
@@ -1920,7 +1942,7 @@ export class HostMessages implements HostListener {
   delta(accountId: string, key: KeyFrame, quantise: PoseQuantiser): IslandDeltaMessage | null {
     const islandId = this.islandOf(accountId);
     if (islandId !== null && !this.operationsTaken(accountId, islandId)) return null;
-    return islandId !== null && islandNumber(islandId) === key.message.island ? islandDeltaOf(this.host, islandId, key, quantise, this.controlsNow(islandId), this.sentWhole(islandId)) : null;
+    return islandId !== null && islandNumber(islandId) === key.message.island ? islandDeltaOf(this.host, islandId, key, quantise, this.controlsNow(islandId), this.sentWhole(islandId), this.withholdDuePoses) : null;
   }
 
   /**

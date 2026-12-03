@@ -24,7 +24,7 @@ import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
 import { quantizePose } from '@/net/codec/quant';
 import { decodeIsland, opOfWire, type Island, type IslandInput } from '@/sim/island';
 import type { SeatInput } from '@/universe/host';
-import { HostMessages, controlsOfWire, inputOfCommandEvent, inputsOfControlState, type EnterReason, type SessionKey } from '@/universe/messages';
+import { HostMessages, controlsOfWire, inputOfCommandEvent, inputsOfControlState, type EnterReason, type MessagesOptions, type SessionKey } from '@/universe/messages';
 import { TPS } from './fixtures';
 import { hostRig, type HostRig } from './hostRig';
 
@@ -303,8 +303,8 @@ export async function flyControlTicks(rg: HostRig, seconds: number, each: (slice
   }
 }
 
-export async function rigWithMessages(rules: UniverseRules = DEFAULT_UNIVERSE_RULES): Promise<{ rg: HostRig; feed: HostMessages }> {
+export async function rigWithMessages(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, messages: MessagesOptions = {}): Promise<{ rg: HostRig; feed: HostMessages }> {
   // (No shared range: the craft of these flights are entered by value, not launched through a pad of the directory.)
   const rg = await hostRig(rules, { recordOps: true, padDuties: false });
-  return { rg, feed: new HostMessages(rg.host) };
+  return { rg, feed: new HostMessages(rg.host, messages) };
 }

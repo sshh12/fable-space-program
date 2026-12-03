@@ -15,6 +15,9 @@
  * reports the operation), nor of a member an operation of the frame's own tick sent whole. A key leaves it out,
  * a delta carries no pose of it; the operation states it. A member that rests (held, asleep, lying against
  * another within the tolerances) is not due and IS stated: nothing else says where it is.
+ *
+ * AN OPTION OF `HostMessages`, OFF BY DEFAULT (`MessagesOptions.withholdDuePoses`; the lead's decision on request
+ * universe-directory-23): it is turned on together with protocol 9. This suite turns it on.
  */
 import { describe, expect } from 'vitest';
 import type { IslandOpMessage, KeyVessel } from '@/core/contracts/net';
@@ -29,7 +32,7 @@ import { Replica, rigWithMessages, sameIsland } from './replica';
 
 describe('the stream of an island in which vessels touch', () => {
   rule('key.outcomePending', 'two piloted craft of one island meet at 1 m/s and touch (a bounce, nothing broken; the touch falls between two control ticks): no key and no delta of the stream states a pose of a member whose outcome is pending; every pose the stream does state is the replica\'s own at that tick (nothing to correct, nothing the island must refuse), and a replica fed that stream holds the host\'s hash at every control tick through the touch and after', async () => {
-    const { rg, feed } = await rigWithMessages();
+    const { rg, feed } = await rigWithMessages(undefined, { withholdDuePoses: true });
     // Beta 80 m ahead on alpha's orbit, 1 m/s slower: alpha runs into it some 56 s on. (At 5 m/s the two break up,
     // and the step of the touch ends on a control tick: the outcomes are out with it and nothing is pending at a frame.)
     rg.parked('alpha', 'ann', 0, undefined, FERRY);
