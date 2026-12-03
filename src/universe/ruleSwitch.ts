@@ -200,6 +200,7 @@ export const RULE_SWITCHES = {
   'hostGone.entered': ['15.4', 'a member of a restored island that has no row (its dead host reported it gone after the last batch) is not entered again: the island holds a vessel the directory does not know (hostGone.restoredIslands)'],
   'hostGone.rolledBack': ['15.4', 'a row of a restored island that is no member (born after the last batch) stands: the directory counts a vessel no island holds (hostGone.restoredIslands)'],
   'hostGone.behind': ['15.4', 'a restored island is released without its pilots\' clock: it stays held, or they stay on the clock they were on, and nobody is told what happened (hostGone.release)'],
+  'hostGone.lostTimers': ['15.4', 'a pilot whose socket was lost while her island was held for a host that is gone has no latch and no dead-man timer when the island flies again: her last levers fly it until her grace ends (hostGone.release, sessions.armLostTimers)'],
   'hostGone.told': ['15.4', 'what a session was told `provisional` of the flight that was lost and does not happen again is never taken back: a craft shown destroyed that is back is a silent reversal (messages.TakeJoin)'],
   'U18.catchUp': ['U18', 'an island with no pilot aboard that is short of its clock is put onto a clock of its own like one with a pilot, where nothing brings it back (UniverseHost.run)'],
   'limits.replanCpu': ['26', 'a request that would plan is answered although the account has spent its CPU budget of the window (timeRules.timeRequest)'],

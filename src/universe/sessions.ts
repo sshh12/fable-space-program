@@ -229,6 +229,28 @@ export function socketLost(u: UniverseCore, accountId: string, restart = false):
 }
 
 /**
+ * THE TIMERS OF U16 OF A PILOT WHOSE SOCKET IS LOST, FROM NOW: the latch of a solo flight, the dead-man timers of a
+ * shared one. `socketLost` arms them when the socket is lost, and not for an island that is held for a host that
+ * is gone (15.4): for that island they begin HERE, where it is released (`hostGone.release`). A flight that stood
+ * has run no second of the latch's time; one that flies again with its pilot still away flies on her last levers
+ * for the latch's time and no longer.
+ */
+export function armLostTimers(u: UniverseCore, accountId: string): void {
+  const pilot = u.pilots.get(accountId);
+  if (!pilot || pilot.connected || pilot.holding) return;
+  const rec = pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null;
+  if (!rec) return;
+  const d = u.rules.disconnect;
+  if (isSolo(u, pilot, rec, islandOf(u, rec))) {
+    if (!ruleOff('U16.latch')) u.arm(`latch:${accountId}`, u.up + d.soloLatchTime * 1000, LOST_TIMER, accountId, 'latchEnd');
+    return;
+  }
+  if (ruleOff('U16.deadMan')) return;
+  u.arm(`deadRot:${accountId}`, u.up + d.sharedRotationLatch * 1000, LOST_TIMER, accountId, 'deadManRotation');
+  u.arm(`deadThr:${accountId}`, u.up + d.sharedThrottleLatch * 1000, LOST_TIMER, accountId, 'deadManThrottle');
+}
+
+/**
  * U16: a disconnected member whose vessel carries nobody else does not hold a clock that runs above 1x:
  * it is forked onto a private clock at 1x, unless U11 forbids the departure.
  */

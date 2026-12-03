@@ -99,6 +99,53 @@ const distance = (a: { x: number; y: number; z: number }, b: { x: number; y: num
 for (const kind of KINDS) {
   describe(`a host that is gone while its directory lives (15.4; the host ${kind === 'direct' ? 'in the directory\'s isolate' : kind === 'mirror' ? 'over a mirror' : 'over a mirror, the stream as two objects'})`, () => {
     rule(
+      'hostGone.lostTimers',
+      'THE PILOT\'S SOCKET IS LOST WHILE THE ISLAND IS HELD: her grace runs and no latch is armed while the flight stands, however long; where the island is released the latch\'s time begins: the flight flies on her last lever for those ten seconds and is latched then; her seat stands, and back inside her grace she has it',
+      async () => {
+        const f = await flight(kind);
+        const { rg } = f;
+        expect(press(f, 1).acceptance.accepted).toBe(true);
+        await ticks(f, 30);
+        rg.u.flush();
+        const latchTime = rg.u.rules.disconnect.soloLatchTime;
+        const { held } = rg.hostDies();
+        f.feed.hostGone(rg.hostGone());
+        // HER SOCKET IS LOST WHILE NO HOST FLIES HER ISLAND, and the outage is longer than the latch's time.
+        rg.u.socketLost('ann');
+        expect(rg.u.isArmed('grace:ann'), 'her grace runs').toBe(true);
+        expect(rg.u.isArmed('latch:ann'), 'no latch of a flight that stands').toBe(false);
+        rg.time.advance((latchTime + 5) * 1000);
+        rg.u.run();
+        rg.u.flush(true);
+        expect(rg.u.isArmed('latch:ann')).toBe(false);
+        expect(rg.u.pilots.get('ann')!.vesselId, 'her seat stands').toBe('alpha');
+        // ANOTHER ISOLATE TAKES THE ISLAND. RELEASED: THE LATCH'S TIME BEGINS.
+        await rg.restoreIslands(held);
+        rehostOver(f.feed, rg.host);
+        rg.host.settle();
+        expect([...rg.u.islands.get(f.islandId)!.heldFor]).toEqual([]);
+        expect(rg.u.isArmed('latch:ann'), 'the latch is armed where the island is released').toBe(true);
+        const restored = stands(f).tick;
+        // IT FLIES ON HER LAST LEVER for the latch's time less a second...
+        await ticks(f, (latchTime - 1) * 30, true);
+        expect(stands(f).throttle).toBe(1);
+        expect(stands(f).tick - restored).toBeGreaterThan((latchTime - 2) * TPS);
+        // ...AND IS LATCHED THEN.
+        await ticks(f, 60, true);
+        expect(stands(f).throttle).toBe(0);
+        const timers = rg.host.journalOf(f.islandId).filter((r) => r.kind === 'input' && (r.input as { kind: string }).kind === 'timer').map((r) => [(r.input as { timer: string }).timer, r.tick > restored]);
+        expect(timers.filter(([timer]) => timer === 'latchEnd'), 'one latch, at a tick the restored island flew').toEqual([['latchEnd', true]]);
+        // BACK INSIDE HER GRACE: her seat, her craft.
+        rg.u.socketBack('ann');
+        rg.host.settle();
+        await ticks(f, 3);
+        expect(rg.u.pilots.get('ann')).toMatchObject({ vesselId: 'alpha', connected: true });
+        expect(rg.u.isArmed('grace:ann')).toBe(false);
+        rg.host.dispose();
+      },
+      300_000,
+    );
+    rule(
       ['hostGone.hold', 'hostGone.unbatched', 'hostGone.followBack', 'hostGone.behind', 'U18.rejoin'],
       'KILLED INSIDE A BATCH, A PILOT ABOARD: fenced and held, her clock stands with the held text and nobody else\'s moves; what the dead host wrote after its last batch is in none; the island comes back as that batch left it, the directory follows it back though its tick is earlier, and she is behind by the outage with the rejoin offered, told in words, never forced',
       async () => {

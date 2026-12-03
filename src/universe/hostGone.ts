@@ -62,6 +62,7 @@ import { dissolveIsland, fenceIsland, handOver, islandInput, islandPilots, refus
 import { enterIsland, type BornVessel } from './lineage';
 import { TPS, type ClockRec, type Effect, type IslandRec, type PilotRec } from './records';
 import { ruleOff } from './ruleSwitch';
+import { armLostTimers } from './sessions';
 
 /** An island that is held for the host that will restore it. */
 export interface GoneIsland {
@@ -427,4 +428,6 @@ function release(u: UniverseCore, island: IslandRec, answer: IslandRestored): vo
     left ? `You are ${secondsText(answer.behindSeconds)} behind the clock you were on: REJOIN is offered when the flight is next at rest or coasting, and is yours to take or leave` : 'Your clock went on from where the flight was saved'
   }.`;
   u.effect({ kind: 'notice', accountIds: pilots, notice: 'behind', text, vesselIds: [...island.vessels].sort(), untilUpMs: null });
+  // (A pilot whose socket was lost while the flight stood: the latch's time, and the dead-man's, begins where the flight flies again.)
+  if (!ruleOff('hostGone.lostTimers')) for (const accountId of pilots) armLostTimers(u, accountId);
 }
