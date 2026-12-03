@@ -363,7 +363,18 @@ suites through at-head after a commit.
   with it on. (4) THE FIRST LANE (records alone) and its restore lanes. THEIR ENDS ARE STATED BELOW THIS LINE;
   IF NONE IS, THEY HAD NOT ENDED WHEN F12 STOPPED: `out/scratch/universe-f12/<label>-summary.log` and
   `<label>-fuzzIslands.report`, `<label>-restoreIslands.report` (labels `dprime`: the mirror with the switch
-  off; `lanes`: in process).
+  off; `aprime`: in process with the switch off; `lanes`: in process).
+- **ENDED, LANE (1): THE ISLAND GATE OVER THE MIRROR WITH `host.lookCadence` OFF, on ee535ed1: 3,000 SEQUENCES, 0
+  FAILED**, every operation of every sequence through messages alone (every exchange through
+  `structuredClone`), every invariant held after every operation. **EVERY COUNT IS F11's OF 3a948d02 TO THE
+  DIGIT BUT ONE**: operations 120,000; simulated seconds 565,061; vessels 28,937; U5 pairs 390; reservations
+  granted 17,930, denied 5,271, released 10,107, committed 4,073; reserve asked 23,201; attach asked 14,184;
+  commit asked 6,141; offers by relation 5,271; overlaps ended 202; jumps, rates, links, holds and replies asked
+  the same. **THE ONE: ADMISSIONS ASKED 10,143,390 WHERE F11's RUN HAS 10,143,357 (33 more, three in a
+  million; no admission more was GRANTED and no vessel, pair or reservation differs).** Which of the two it is,
+  the mirror or a commit to src/sim between 3a948d02 and ee535ed1 (contact-docking's compact outcomes and
+  docking operations lie between), this run alone does not say: THE SAME LANE IN PROCESS WITH THE SWITCH OFF
+  (label `aprime`) DOES; its end is stated below when it has ended.
 
 
 
