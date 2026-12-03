@@ -190,6 +190,12 @@ export interface MenuHost {
    * shows one (a presentation vessel: the universe does not hold it). Called before `frame`, which is given the result.
    */
   present(snapshot: SimSnapshot, realDt: number): SimSnapshot;
+  /**
+   * What the menu's own analysis says of a vehicle under the rules in force (the cards made it: fleet-data's
+   * `analyzeVehicle`), for the session's launch (`SessionOptions.vehicleFacts`: a launch then makes no analysis
+   * of its own, 20 to 30 ms of one task); null when the menu has not analysed that vehicle.
+   */
+  vehicleFacts(vehicle: VehicleDef): { massWet: number; diameter: number; height: number } | null;
   /** One frame while the menu or the transit has the view: the camera to render with; null in flight. */
   frame(snapshot: SimSnapshot, realDt: number, frameMs: number): CameraState | null;
   /** After the frame: the shell's own update, and the flight menu's key. */
@@ -815,6 +821,10 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     },
     viewSettled() {
       if (opening.phase === 'warm') opening.phase = 'settle';
+    },
+    vehicleFacts(vehicle) {
+      const caps = analyses.get(stores.rules.get())?.get(vehicle.id);
+      return caps ? { massWet: caps.massWet, diameter: caps.diameter, height: caps.height } : null;
     },
     present(snapshot, realDt) {
       if (!display) return snapshot;

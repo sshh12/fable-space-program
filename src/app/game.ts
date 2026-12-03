@@ -314,7 +314,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   // On the menu path a launch is answered IN SLICES, one per `advance` (docs/handoff/session-switch.md, round 3;
   // request app-integration-17): in one piece it held the launch key's task for 527 ms. The frame loop advances
   // the session in every frame from the title on, so a pending launch is always carried forward.
-  const sim = createSession(defs, scenarioId, { terrain, ...(deps.menu ? { launchSliceVertices: LAUNCH_SLICE_VERTICES } : {}) });
+  // The vehicle's analysis is the menu's own where its cards have made it (the session then makes none at the launch).
+  const sim = createSession(defs, scenarioId, { terrain, ...(deps.menu ? { launchSliceVertices: LAUNCH_SLICE_VERTICES, vehicleFacts: (vehicle) => menu?.vehicleFacts(vehicle) ?? null } : {}) });
   onSession(sim);
   if (pendingSession) {
     // The shell's stores and commands are the session's from here.
