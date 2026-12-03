@@ -349,11 +349,17 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   (`ServerAction` `replicaLost`, `ServerHost.replicaLost(island, vesselId)`): it calls
   `Island.replicaLost(vesselId)`, and the member's next outcome is whole. A HARNESS SERVER THAT SWITCHES
   `compactOutcomes` ON MUST HEAR THAT CALL. Measured in the unit rig (5.8 (3)): thirty state-form outcomes of
-  a break-up are gone in the flush that follows them, reserve or none. NOT SWITCHED ON IN THE SHARD: the
-  island's `compactOutcomes` and `replicaLost` were not at HEAD when this was written (the gateway's
-  `replicaLost` reaches the island through an optional call, so it works the day they are); the host's
-  option "beside `recordOps`" is the universe's line or one line of server/shard/core.ts (section 6, item 0).
-  THE SETTING `WITHHOLD_POSES` THEN MATTERS ONLY FOR WHOLE-MEMBER OUTCOMES, and stays off.
+  a break-up are gone in the flush that follows them, reserve or none.
+  **WHICH SETTINGS ARE ON (the game role, 33a7cda1): NEITHER. `COMPACT_OUTCOMES` IS OFF AND `WITHHOLD_POSES` IS
+  OFF BY DEFAULT**; the stack turns either on for a run with `STACK_GAME_COMPACT_OUTCOMES=on` /
+  `STACK_GAME_WITHHOLD_POSES=on`. With `COMPACT_OUTCOMES=on` the shard sets `Island.compactOutcomes` on every
+  island its host holds (contact-docking's 9788028f), and a session that is sent an island whole (it joined,
+  it asked again, the island moved) makes the island forget what a replica holds of its members
+  (`Island.replicaLost`: their next outcomes are whole). BOTH GO ON TOGETHER, by the lead's word, once the
+  client's builder has flown its 100 seeds on that combination (0 reversals, 0 resyncs in the staging runs,
+  no piece put back by more than 5 m). `WITHHOLD_POSES` then matters for the outcomes that are still whole
+  (the pieces born of a break are whole once, until contact-docking's builder 3 makes the island's shadow
+  follow a split). What the state form does to a wreck on a pad through the gateway is 5.8 (2).
   **THE STALE SLOT IS CURED** (request server-persistence-8; the commit after c7f2f789): a waiting member is
   known BY ITS ID. The host says the vessel id of each entry of a key before it pushes the key,
   **`ServerSession.setKeyMembers(key.vesselIds)`** (the universe's `KeyFrame.vesselIds`; the gateway is told
@@ -1959,6 +1965,10 @@ delta at every control tick of 31 members):
 | bytes in each of the first ten seconds | 47,228, 21,798, 8,584, 27,609, 23,528 ... (22.5 kB/s: the burst) | 10,569, 5,988, 5,402, 5,855 ... (6.4 kB/s: the sustained rate) |
 | the watcher's near deltas a second | 26 to 31 | 10 (the floor) in every second |
 | poses withheld (a member left out of a key or a delta for an unsent outcome) | 0 | 3,711 |
+| **THE SAME BREAK-UP IN THE STATE FORM** (docs/requests/server-persistence-9.md: thirty outcomes of 230 bytes of member, 265 B a record, **7,962 B in all** where the whole members are 23 kB; the rule "no pose ahead of an outcome" OFF, nothing withheld) | **THE LAST AFTER 0.00 s, 0 control ticks**: all thirty in the flush that follows them, the own craft first, debris last | **THE LAST AFTER 0.00 s, 0 control ticks** (they are the operations' lane's: the whole reserve and credit pay them; 330 control ticks for the whole members above) |
+
+(The state form on a stack, through the gateway and a real island, is NOT measured: the island's
+`compactOutcomes` was not at HEAD at this builder's stop: 6, item 0.)
 
 **(4) THE RESERVATION TAIL OF THE KILL ROW: WHAT IT WAS** (`tail.test.ts`, 14:28Z, c7f2f789; a pilot under
 thrust, no kill; `store.lag`: hand-over to durable of each transaction's oldest batch):
@@ -2027,17 +2037,19 @@ a thousand-seed line), every unit run of this package waited ten to twenty minut
 
 0. **THE COMPACT CONTACT OUTCOME, SWITCHED ON AND FLOWN** (the lead's order: ahead of everything below;
    docs/requests/server-persistence-9.md; section 0). The sender's half is built and held in the unit rig
-   (`tests/unit/net/outcomeOrder.test.ts`, the state-form cases). LEFT: (a) once the island's commit is at HEAD
-   (`Island.compactOutcomes`, `replicaLost`, `isStateOutcome`): the shard's hosts make their islands with the
-   form on (the universe's `HostOptions`, or one line where `ShardCore` makes `hostOptions`), behind a setting
-   of the game role that is off until (c) is green; (b) `ShardCore`'s `replicaLost` calls the island through an
-   optional call today: make it a plain call; a session that JOINS LATE or is RESYNCED must make the island
-   forget what a replica holds too (the request's last sentence: the universe's `resync` path or this
-   core's); (c) THE MEASURE THE LEAD ASKED FOR, ON THE STACK: `wreck.test.ts` with the form on (bytes and
-   control ticks until the last outcome has gone, before and after: before is 5.8 (2) and (3)) and the
-   client's first 100 seeds (0 reversals, 0 resyncs in the staging runs, no piece put back by more than 5 m);
-   (d) then `WITHHOLD_POSES` for what is still whole (pieces born of a break-up are whole once): decide with
-   the lead whether it goes on.
+   (`tests/unit/net/outcomeOrder.test.ts`, the state-form cases); the shard has the setting (`COMPACT_OUTCOMES`,
+   off; 33a7cda1) and tells the island when a session is sent an island whole; a wreck on a pad and a drop of
+   about ten metres a second are measured through the gateway with and without the form where 5.8 (2) says
+   so. LEFT: (a) THE CLIENT'S FIRST 100 SEEDS ON `COMPACT_OUTCOMES` WITH `WITHHOLD_POSES` (0 reversals, 0 resyncs
+   in the staging runs, no piece put back by more than 5 m): the client's builder flies them; then BOTH
+   SETTINGS GO ON BY DEFAULT (two lines of server/config.ts, and section 0 says so); (b) when
+   contact-docking's builder 3 names its commit at the top of docs/handoff/contact-docking.md (the island's
+   shadow follows a split: the pieces born of a break go as state forms too), MEASURE THE FIRST SECOND OF A
+   BREAK-UP AGAIN (`WRECK_THRUST_S=4 STACK_GAME_COMPACT_OUTCOMES=on ... wreck.test.ts`: `outcomes.fromTheFall`
+   by form); (c) the universe's `HostOptions` has no word for the form: the shard sets the island's switch on
+   the islands its host holds at every pass; an island made and touched within one pass reports whole once;
+   (d) NOT MEASURED: `replicaLost` on a stack (a session's budget letting a state form go under a grinding
+   wreck: the unit case holds the sender's half).
 1. **THE SLICE IS RED AT HEAD (5.8), THE ROLLOUT ROW'S ONLY STACK EVIDENCE.** A drain at T+45 s of the scripted
    ascent, a restart, the resume, and twelve seconds later the fairing, the bus and the second stage's engine
    are destroyed by COLLISION (three events; run of 13:28Z on fb779e4b). Five pilots flying the same script
