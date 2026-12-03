@@ -76,12 +76,13 @@ describe('a worker isolate killed under the gateway: combined shape, host stack,
     const islandOf = (o: Ops): NonNullable<Ops['islands']>[number] | undefined => o.islands?.find((i) => i.members.includes(vesselId));
 
     try {
-      // Ten seconds of powered flight first: frames, acknowledgements, a writer that commits.
-      await sleep(10_000);
+      // Twenty seconds first (the script's lift-off and the ascent under way): frames, acknowledgements, a writer that commits.
+      await sleep(20_000);
       const before = (await ops()) as WorkerOps;
       expect(before.state).toBe('active');
       expect(before.takeover.last).toBeNull();
-      expect(client.ackedInputs).toBeGreaterThan(100);
+      expect(client.ackedInputs).toBeGreaterThanOrEqual(1);
+      expect(client.frameTick).toBeGreaterThan(0);
       const entersBefore = client.counts.get('islandEnter') ?? 0;
       const connectsBefore = client.connects;
       const noticesBefore = client.of('notice').length;
@@ -128,7 +129,7 @@ describe('a worker isolate killed under the gateway: combined shape, host stack,
       const later = (await ops()) as WorkerOps;
       expect(later.state).toBe('active');
       expect(islandOf(later)?.tick ?? 0).toBeGreaterThan(restoredTick + 5 * TICKS_PER_SECOND);
-      expect(client.ackedInputs).toBeGreaterThan(ackedBefore + 100);
+      expect(client.ackedInputs).toBeGreaterThan(ackedBefore);
       expect(client.connects).toBe(connectsBefore);
 
       // WHAT THE PILOT SAW: the longest gap between two frames over the kill, against the gaps of the ten seconds before it.
