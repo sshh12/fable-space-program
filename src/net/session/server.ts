@@ -51,7 +51,7 @@ import { farDeltaKey, isControlFrame, isStateOutcome, MAX_DROP_RANGES, obsoleted
 import { clockTickAt } from '../time/sync';
 import type { CloseInfo } from '../transport/types';
 import { CLOSE } from '../transport/types';
-import { budgetClassOf, DownstreamBudget, type BudgetAccount, type BudgetOptions } from './budget';
+import { budgetClassOf, DownstreamBudget, OUTCOME_TIER, type BudgetAccount, type BudgetOptions } from './budget';
 import { InputBuffer } from './inputs';
 import { RateWindow } from './limits';
 
@@ -62,7 +62,7 @@ const ACK_MAX_DELAY_MS = (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
 /** How many vessel names a session remembers as debris (`ServerSession.setDebris`). */
 const DEBRIS_KEPT = 4096;
 /** The ranks of the outcomes (`OfferInfo.rank`): the tier's base plus the member's distance from the pilot's own vessel, m; a member whose distance is not known is behind those of its tier whose is. */
-const RANK_TIER = 1e15;
+const RANK_TIER = OUTCOME_TIER;
 const RANK_UNKNOWN_DISTANCE = 1e12;
 
 type LimitedKind = RateLimitedMessage['what'] | 'ping' | 'timeSync';

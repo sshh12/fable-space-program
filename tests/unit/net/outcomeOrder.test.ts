@@ -429,6 +429,54 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     });
   });
 
+  it('THE ORDER LIVES IN THE SESSION LAYER (the lead\'s case of 2026-12-03): thirty whole-member outcomes queued by arrival with the own craft\'s LAST, a budget that passes a few a second: the own craft\'s is the first out, then the others by distance; with the rule off and the key\'s members named', () => {
+    const sent: Sent[] = [];
+    // 3 kB/s and no burst: a whole member of 1,000 bytes a few times a second (the outcomes' floor share and what is left).
+    const gw = withholding({ bytesPerSecond: 3000, burstSeconds: 0 }, (s) => sent.push(s), false);
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.session.setKeyMembers(Array.from({ length: MEMBERS }, (_, k) => idOf(k)));
+    gw.push(key(120));
+    for (let k = MEMBERS - 1; k >= 1; k--) gw.push(outcome(k, 128));
+    gw.push(outcome(0, 128));
+    sent.length = 0;
+    for (let t = 1033; t <= 60_000; t += 33) gw.at(t);
+    const order = names(sent).filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8)));
+    expect(order).toHaveLength(MEMBERS);
+    expect(order[0]).toBe(0);
+    expect(order.slice(1)).toEqual(Array.from({ length: MEMBERS - 1 }, (_, i) => MEMBERS - 1 - i));
+  });
+
+  it('THE OWN CRAFT IS FIRST WHENEVER IT COMES (the client\'s measure: its own craft\'s outcome 85 ticks behind a backlog): twenty-nine pieces\' outcomes of EARLIER rounds wait under a budget that binds; the own craft\'s outcome, offered a second later, is the next one out, ahead of all of them; and a craft\'s goes before any debris\' of an earlier round', () => {
+    const sent: Sent[] = [];
+    const gw = withholding({ bytesPerSecond: 2000, burstSeconds: 0 }, (s) => sent.push(s), false);
+    gw.session.setOwnSlot(0);
+    gw.at(1000);
+    gw.session.setKeyMembers(Array.from({ length: MEMBERS }, (_, k) => idOf(k)));
+    gw.push(key(120));
+    // Slots 2 to 29 are debris; slot 1 is another craft.
+    gw.session.setDebris(Array.from({ length: MEMBERS - 2 }, (_, i) => idOf(i + 2)));
+    // The debris journals over a second, a piece a control tick (twenty-eight rounds apart from one another's
+    // first): 28 kB against 2 kB a second.
+    for (let k = 2; k < MEMBERS; k++) {
+      gw.push(outcome(k, 128 + 4 * k));
+      gw.at(1000 + 33 * (k - 1));
+    }
+    const before = names(sent).filter((n) => n.startsWith('outcome:')).length;
+    expect(gw.session.budget.outcomesWaiting).toBeGreaterThan(20);
+    // THE OWN CRAFT'S, and the other craft's, a second after the first debris.
+    sent.length = 0;
+    gw.push(outcome(1, 260));
+    gw.push(outcome(0, 260));
+    for (let t = 2000; t <= 60_000; t += 33) gw.at(t);
+    const order = names(sent).filter((n) => n.startsWith('outcome:')).map((n) => Number(n.slice(8)));
+    expect(order.slice(0, 2)).toEqual([0, 1]);
+    expect(order).toHaveLength(MEMBERS - before);
+    // (Among the debris an earlier round goes first: the piece that has waited longest is among the next three out.)
+    const debris = order.slice(2);
+    expect(debris.slice(0, 3)).toContain(Math.min(...debris));
+  });
+
   it('THE RULE IS A SETTING, OFF BY DEFAULT UNTIL PROTOCOL 9: with it off a key and its deltas name every member while outcomes wait, and the outcomes still leave by rank, the own craft first', () => {
     const sent: Sent[] = [];
     const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s), false);

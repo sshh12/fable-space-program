@@ -62,10 +62,12 @@
  * reports some thirty outcomes at one or two ticks, and while they left one by one the frames did not wait, so a
  * key stated a member's pose AFTER a contact whose outcome its session had not been sent). Three rules:
  *   - THE ORDER OF THE OUTCOMES IS THEIR RANK, never their arrival (`OfferInfo.rank`, lower first; the session
- *     gives its pilot's own craft the first turn, then the members by their distance from it, debris last),
- *     WITHIN A ROUND (the outcomes first offered within `OUTCOME_ROUND_MS` of one another): an earlier round goes
- *     before a later one, so every member still has its turn; an outcome that takes a waiting one's place keeps
- *     its age and its round and takes the new rank;
+ *     gives its pilot's own craft the first turn, then the members by their distance from it, debris last).
+ *     THE THREE ARE TIERS (`OUTCOME_TIER`): the own craft's outcome goes before every other one whenever it is
+ *     offered, a member's before any debris'. WITHIN A TIER an earlier ROUND (the outcomes first offered within
+ *     `OUTCOME_ROUND_MS` of one another) goes before a later one, so every member of a tier still has its
+ *     turn, and within a round the nearer member first; an outcome that takes a waiting one's place keeps its
+ *     age and its round and takes the new rank;
  *   - THE STRUCTURE RESERVE PAYS A WAITING OUTCOME AS IT PAYS AN OPERATION (level 1b: after the operations, before
  *     the island's own records, without a byte of the bucket), so the first second of a break-up is not starved:
  *     DOWN TO HALF OF THE RESERVE of the window (27 kB of the default 54), the other half staying the operations'
@@ -239,6 +241,14 @@ export interface Released {
 const CONTACT_RATE_HZ = 60;
 /** How long a round of outcomes is open from its first, ms: three control ticks (the outcomes of one break-up are stamped at one or two). */
 const OUTCOME_ROUND_MS = 100;
+/**
+ * THE TIERS OF A RANK (`OfferInfo.rank`): a rank's tier is `floor(rank / OUTCOME_TIER)`, and A LOWER TIER GOES
+ * BEFORE A HIGHER ONE WHATEVER THE ROUNDS. The session's tiers: 0 the pilot's own craft, 1 the other members, 2
+ * debris; within a tier the rest of the rank is the member's distance from the own craft, m. (The lead's word of
+ * 2026-12-03, after the client measured its own craft's outcome 85 ticks behind a backlog of earlier rounds:
+ * the own craft is first whenever it comes, debris last whenever it came.)
+ */
+export const OUTCOME_TIER = 1e15;
 /** How much of state-form outcomes may wait, in seconds of the sustained budget, before a member's are let go and the island is told (`offerStateOutcome`). */
 const STATE_BACKLOG_S = 2;
 const NEAR_DELTA = 'islandDelta:';
@@ -578,12 +588,15 @@ export class DownstreamBudget {
         }
         w.round = this.round;
       }
-      // BY ROUND, THEN BY RANK, never by arrival: before the first that waits in a later round, or in the same
-      // round with a higher rank, or with the same rank and a later age.
+      // BY TIER, THEN BY ROUND, THEN BY RANK, never by arrival: before the first that waits in a higher tier, or
+      // in the same tier and a later round, or in the same round with a higher rank, or with the same rank and a
+      // later age. (The pilot's own craft is a tier of its own: first whenever it is offered.)
       let at = this.outcomes.length;
       for (let k = 0; k < this.outcomes.length; k++) {
         const o = this.outcomes[k]!;
-        if (o.round > w.round || (o.round === w.round && (o.rank > w.rank || (o.rank === w.rank && o.since > w.since)))) {
+        const to = Math.floor(o.rank / OUTCOME_TIER);
+        const tw = Math.floor(w.rank / OUTCOME_TIER);
+        if (to > tw || (to === tw && (o.round > w.round || (o.round === w.round && (o.rank > w.rank || (o.rank === w.rank && o.since > w.since)))))) {
           at = k;
           break;
         }

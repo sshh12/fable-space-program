@@ -375,6 +375,15 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
      NO VESSEL (the stream keeps its rate and its ticks); a key may name any subset, by slot, as always.
      (`replace` and every other operation that is no outcome needed nothing: no frame crosses them since
      protocol 7; an outcome that an operation pins leaves in the operations' lane ahead of what follows.)
+  **WHERE THE ORDER LIVES: IN THE SESSION LAYER ITSELF** (src/net/session: `ServerSession.noteOperation` gives an
+  outcome its rank, `DownstreamBudget.offerOperation` keeps the lane in that order): the code the client's
+  harness and the gateway share. The gateway adds two things the layer is TOLD and a harness can tell it too:
+  the key's members by id (`setKeyMembers`, with which the own craft is known by its id) and which vessels are
+  debris (`setDebris`). SINCE THE COMMIT THAT NAMES THE TIERS (after 33a7cda1; the client's measure at 0be3d094:
+  its own craft's outcome 85 ticks behind a backlog) THE THREE ARE TIERS: the own craft's outcome goes before
+  every waiting outcome WHENEVER IT IS OFFERED, a member's before any debris'; the rounds of rule 2 order a
+  tier within itself. Until that commit an earlier ROUND went before a later one whatever the rank, so an own
+  craft that touched a second into a break-up queued behind every piece of the first second.
   2. **THE OUTCOMES LEAVE BY RANK, NEVER BY ARRIVAL**: the pilot's own craft first, then the members by their
      distance from it (between the positions of the last key; a member the key does not hold after those),
      debris and wrecks last (the gateway is told which vessels are by the directory's rows; a harness server may
