@@ -10,9 +10,59 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F12, FOLLOW NEWEST FIRST: SECTION 0.000000000000000 (F12) IS THE
-STATE NOW (it holds THE TRANSPORT CONTRACT of the directory seam for the server's builder); THE DIRECTORY SEAM
-after F8's section is the answer to the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F13, FOLLOW NEWEST FIRST: SECTION 0.0000000000000000 (F13) IS
+THE STATE NOW; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
+builder (F13's section says what it adds to it); THE DIRECTORY SEAM after F8's section is the answer to the
+lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## 0.0000000000000000 BUILDER F13 (REQUEST -25 ITEM (1): `HostMessages` AS TWO OBJECTS; 2026-12-03): READ THIS FIRST. A RUNNING STATE: it overrides everything below where they differ
+
+**BUILT, BY COMMIT (item (1) is F12's five commits, in its order):**
+- **COMMIT 1, 9df47750: WHAT THE ISLAND'S STREAM ASKS OF THE ONE WRITER IS ON THE PORT.** The status of every reply
+  carries `batchSeq`, `durableSeq` and `unwritten` (the directory's OWN: `UniverseCore.batchState`). `DirectoryPort`
+  gains FOUR fields, `writeSeq`, `durableSeq`, `up`, `wall` (`DIRECTORY_PORT_STREAM`; 64 members: H said 62, the
+  margin of an input needs `up` and a feed line's date `wall`). In process they are the `Universe`'s own. A
+  `MirrorPort` counts `writeSeq` as `status.batchSeq + 1` while the directory has something of its own unwritten
+  OR ITS OWN HOST HAS (it asks its host, no message); it reads `up` and `wall` off its time source; and
+  `durableSeq` off a cell where it is given one (`MirrorOptions.durable?: () => number`: A STORE MAKES A BATCH
+  DURABLE WITH NO MARK OF THE DIRECTORY, so the status alone is behind by what the store settled since the last
+  reply: the server puts the store's durable number on shared memory beside the up-time, or accepts the lag).
+  The endpoint also marks a table that is marked whole (the launch queue) and the END of a flush. WITH SEVERAL
+  HOSTS ON ONE DIRECTORY a mirror's `writeSeq` does not count what ANOTHER host has not handed over (nothing of
+  this host is in that batch); with one host it is the directory's number at every exchange. PROOF:
+  `mirror.test.ts` (the four against the `Universe`'s with a lagging store, after a flush, an input, a settle, a
+  session's call), and over the verifying mirror the rig compares the four before EVERY exchange of every suite
+  (`portRig.ts`, `streamReads`). Gate (a snapshot of HEAD with the six files): the unit command 1,088 passed, 3
+  skipped, 1 red (`stream-order.test.ts`, request -27's, red on HEAD); tests/universe over `mirror-verify` and
+  over `mirror` 754 passed, 3 skipped, the same red; client, server and net 418 passed, 1 expected fail, 2
+  skipped, 1 red (`headSnapshot` in a snapshot).
+- COMMITS 2 TO 4 (`IslandStream` cut out; `DirectoryDocuments` cut out; the rig kind without the directory beside
+  the stream and the new line over the island gate's sequences): IN WORK, this section says when each is in.
+
+**THE PLACE OF AN ENTRY (the lead's answer to H's one question, as it is built; `messages.ts`, `StreamPlace`).**
+Every entry either object hands out is `{ place: { pass, part, at }, message }`. `pass`: the session's take (the
+stream counts them; the documents' take of the same pass is told the number). `part`: 0 the acknowledgement, 1
+WHAT WAS SAID (the island's events, a fate, the range's clearing; a notice, an offer, a pad released, the launch
+queue, a seat result), 2 the island (`islandEnter`, or operations and control frames), 3 the clocks and the
+prompts. `at`: in part 1 THE HOST'S SEQUENCE, a number the stream takes for everything its host says as it says
+it. WHAT THE DIRECTORY DECIDED FOR A SESSION GETS ITS NUMBER AT A SYNCHRONOUS POINT OF THAT SEQUENCE: the host
+carries out an effect and tells its listeners; the stream hands the effects that are the directory's to word
+(`clock`, `seat`, `prompt`, `notice`, `offer`, `padReleased`, `spawnQueued`, `seatResult`) on to the directory's
+side AT THAT MOMENT, with the number (`StreamOptions.told(effect, at)`: in one isolate a call; over a mirror ONE
+EXCHANGE the host waits for, `MirrorPort.told` -> the call `told` -> `DirectoryEndpoint.listen`), so that the
+documents word it of the directory's records as they stand when the host told it, exactly as one isolate does.
+`TakeJoin.join(accountId, streamTake, documentsTake)` is the merge whoever holds both makes: the acknowledgement;
+part 1 of both by `at`; the island; the clocks. WRITE, THEN TELL ACROSS THE TWO: the documents hold a decision
+until its batch is durable and say from which place they hold (`DocumentsTake.heldFrom`); what the island said
+AFTER that place waits with it, in the join (it did in the one queue). Nothing else is state of the join.
+
+**NOT DONE, IN THE LEAD'S ORDER (as of this commit):** commits 2 to 5 of item (1); then REQUEST -29 (a session
+whose pilot's vessel is gone is handed the rest of its island's log: a change of behaviour, in a commit of its
+own AFTER commit 4, in `IslandStream`: F13 had begun the cut when the request came); REQUEST -28 (the host
+follows `docked` and `undocked`); -25 item (3) (a host that is gone while its directory lives: the rule is
+stated here before it is built); -27 (`stream-order.test.ts`, red on HEAD); -26 (fragment merging:
+`MergedFragment.rule` says which rule welded); group B; -20, -24; the lanes F12 did not fly.
+**NOT RUN BY F13 SO FAR:** the mission, the session's gate, any long lane.
 
 ## 0.000000000000000 BUILDER F12 (GROUP C: THE DIRECTORY SEAM, STAGES 2 TO 4; REQUEST -23; 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
 
