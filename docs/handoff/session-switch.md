@@ -1196,6 +1196,10 @@ pilot on a spawned craft to all 17 milestones, on time and 300 s late; two missi
 golden flight untouched. THIS BUILDER STOPPED BEFORE IT, as the lead allowed: nothing of it is begun, no file
 of it is touched. What this builder knows of the ground, for whoever builds it:
 
+- AN OPEN REQUEST AGAINST THIS PACKAGE'S PATHS GOES WITH IT AND IS NOT RESOLVED: docs/requests/app-integration-16.md
+  (filed 2026-12-03 by app-integration-1 while this round's last gate ran: a producer of a presentation-only
+  vessel, `VesselSnapshot.presentation`, in src/sim/view or as a call of the `LocalSession`, for the menu's
+  turntable on the empty universe; and the consumers skipping such a vessel). Its status line is untouched.
 - THE SESSION ASSUMES A CRAFT FROM ITS CONSTRUCTOR ON. src/session/local.ts: the constructor places the
   scenario's craft (`placeStart`, `this.placed`, `this.active = placed.vessel`), `initialise()` enters it into
   the directory, seats the pilot, calls `flownTo` and marks it `onPad` with `flown: true` (the lines the app's
