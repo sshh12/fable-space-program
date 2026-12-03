@@ -643,6 +643,13 @@ tests/net/client/reversals.test.ts through `heavy.mjs` and `at-head --commit`; r
 The landing runs: 63 state forms and 7 whole members where there were 63 whole; the overheat runs: 75 whole as
 before (not looked into: a canopy's failure changes the shape; the capsule's other outcomes should be forms).
 
+**THE WHOLE-REPOSITORY GATE** (`npm run gate:all`, an export of 1d5e3ce1, which holds 319117c1 and 3f1934ea):
+435 files run, 4,557 passed, 2 red, both `tests/unit/site-bake/pads.test.ts` (the pads on the live tile set:
+site-bake's and the lead's, open before this round); the mission's line 38 of 39 with the flight at
+`d534fd6218d2189d`, 596,915 steps (the one red is the tile-identity line that waits for the user). The fleet's
+ten hashes and the view reference (tests/unit/session), tests/unit/server, net and client, and tests/universe
+are in it and green. Nothing red is this package's.
+
 ### 10.3 NOT MET: "0 resyncs in the staging runs, no piece put back by more than 5 m", and what it is now
 
 - **The burst no longer chokes the wire.** Seed 6 (`b7-trace.ts` on 319117c1): 319 outcomes heard, each arrived
