@@ -3,7 +3,35 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-MEASURED MISSES, FIRST (builder 4, 2026-12-03, at its stop; builder 3's follow and stand where these do not say otherwise):
+MEASURED MISSES, FIRST (builder 5, 2026-12-03, at its stop; section "Builder 5" has each in full):
+
+1. **THE SESSION'S COST ON THE APP'S THREAD MISSES BOTH BOUNDS**: the frame with two integrated craft p99 8.0
+   to 8.3 ms (median 0.7 ms) where the bound is 1.5 ms; a 150 ms replay of ten craft 25.3 ms where it is
+   2 ms (Node, through the CPU gate, under load). In Chrome the frame of the launch stack ALONE has a median
+   of 1.8 ms and a p99 of 3.8 ms. A codec copy of an island costs ten times what ARCHITECTURE 13.5 assumes
+   (request island-core-12, OPEN): not reachable from the client's side.
+2. **THE SPARSE RING THAT WOULD CUT THAT COST IS NOT ADOPTED**: on one state in four ticks the frame's p99 is
+   2.2 ms and the replay of ten 7.1 ms (still missed), and ONE FLIGHT OF 18 DOES NOT HOLD: the powered descent
+   at 150 ms with stalls differed from the server at 4,061 of 4,088 compared states after its resync. Not
+   traced. `ringStride` is an option; a session runs on the dense ring.
+3. **IN CHROME THE PAGE DID NOT COME UP IN 3 OF 10 LOADS BEHIND 150 OR 300 ms** (it never failed at 0 ms). Not
+   traced: whether it is labs/net's boot or the session's is not known.
+4. **A REALLY HIDDEN TAB WAS NOT SHOWN**: Chrome kept the tab 'visible' behind another, headless and in a
+   window; the keep-alive's minute is proven on the virtual clock only.
+5. **THE DRAIN'S SHAPE**: the break is shown in the frame the picture meets its tick at 0, 150 and 300 ms (no
+   frame of a whole craft past it), but the fall is not "a fifth slower for two seconds": 0.5 to 1.5 s at 0.8,
+   then full rate, a visible catch-up of speed just before the ground. Not tuned.
+6. **NOT REACHED**: (vii) but for three pieces (the four stores tested, the rejoin by its offer's `toClockId`,
+   nothing of the resume window or the server restart); a route for the planning endpoint on any server; the
+   weak client's halved rates; the game's renderer on a `NetSession`; the "only debris in view" state of the
+   seat in any test; the 18 solo flights on the FINAL tree (flown on 79d21950 before any change and on
+   9291ccd7 with the sparse ring; the zero-reversal line on the final tree: STATE says how far it came).
+
+BUILDER 4's MEASURED MISSES (2026-12-03), as it wrote them. WHAT BECAME OF THEM: 1 is inside the lead's bound
+of 2 m (lead-15); 2 is cured (the cruise's way back); 3 is cured by the universe (a815a515); 4 stands, and
+the client now reads and draws a worldline; 5 stands for the routes and the census (the near tier and the
+relevant set are sent since cf7f02e0; `indexedDbStorage` is proven in Chrome); 6: (vi) is built and measured,
+the rest stands; 7: flown; 8 stands.
 
 1. **THE OBSERVED FLIGHT, COASTING BEYOND 20 km: 1.18 m WHERE ARCHITECTURE 13.5 SAYS 1 m** (median 0.49 m, 99th
    percentile 0.97 m, of 4,393 frames of pieces coasting 100 km up, watched from the next pad at 150 ms). The
@@ -82,6 +110,28 @@ above lists; (vi) is not.
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03, BUILDER 5, AT ITS STOP (the commit of this hand-off; src/client as of 1f7ee76b, labs/net and the
+  browser spec as of the commits after it). The suite: `npx vitest run src/client tests/unit/client
+  tools/dev/boundaries.test.ts` 21 files, 232 passed and 1 EXPECTED FAIL (request universe-directory-17 item 1:
+  cruise.test.ts; the markers of universe-directory-19 and of this package's own cruise miss are gone).
+  Typecheck of src/client, tests/net/client, tests/unit/client, labs/net OK; check-stubs OK. The wire is
+  protocol 8. BUILT, by the lead's order: (0) the 18 flights on HEAD and the cruise's way back; (vi-a)
+  planning: three providers, the chooser, the service as `NetSession.planning`; (vi-b) the cost measured (BOTH
+  ROWS MISSED) and a sparse ring that is an option only; (vi-c) labs/net and the browser spec, two batches in
+  Chrome, the pictures looked at; and outside the order: the worldline's reader and drawing, the near tier's
+  numbers from the rules, `seated` / `followedVesselId` (the lead's word of the night), the end of request
+  universe-directory-19, and of (vii) the four stores' test and the rejoin by `toClockId`.
+  `NET=1 npx vitest run tests/net/client/observed.test.ts` on the tree with a815a515 (the lead's ask): 2 of 2;
+  EVERY TIER NUMBER OF THE WHOLE ASCENT IS BUILDER 4's TO THE DIGIT (under thrust 2.57 m within 20 km and 14.3
+  m beyond, coasting beyond 20 km 1.18 m which is inside the 2 m bound, at rest 0.8 mm; with the reach raised
+  1.21 m coasting and 14.8 m under thrust): the craft of an ascent is under thrust or in view of its own
+  island throughout, and what a815a515 cures is seen in the 5 km burn (the unit test: 0.213 m after the
+  engine's end, 0.33 m under thrust where it was 2.57 m at that range).
+  THE ZERO-REVERSAL LINE ON THE FINAL TREE (the replica's file changed: `standAt`, `holdRing`, the stride
+  option at 1, `onGrid`, `slowUnheld`; the session's: the way back in a cruise, the seat, planning, the
+  worldline) WAS STARTED FROM SEED 0 AT 11:10Z (report `out/scratch/netcode-client/b5-rev-final.jsonl`, log
+  beside it; resumable by seed) AND HAD NOT ENDED WHEN THIS LINE WAS WRITTEN: 75 seeds in its first four
+  minutes. If no line below this one says how it ended, look at the report and fly the rest.
 - 2026-12-03, BUILDER 4, AT ITS STOP (commit de83ec81 and this hand-off). The suite: `npx vitest run src/client
   tests/unit/client tools/dev/boundaries.test.ts` 18 files, 207 passed and 3 EXPECTED FAILS (request
   universe-directory-17 item 1, as before; request universe-directory-19: the near tier after an engine's
@@ -142,17 +192,33 @@ with 5 % of the sends starting a stall of 200 ms; `roundTripProfile` of src/net)
 | Two NetSessions in one island: both draw both vessels at the same predicted tick; a 0.04 m/s^2 RCS input by one mispredicted by the other by less than 1 mm at 150 ms | `npx vitest run tests/unit/client/twoPilots.test.ts` | MET since a765a60b: 0.659 mm (0.462 mm measured at the 0.028 m/s^2 the thrusters gave). Both replicas the server's island at 277 of 277 settled control ticks, each pilot draws its own craft exactly. |
 | Warp at 10,000,000x: a stop lands within one presentation frame of the tick displayed when the key was pressed | `npx vitest run tests/unit/client/warp.test.ts` | MET: the server's clock runs at 1x from ONE TICK before the tick displayed at the press (a presentation frame at that rate is 20,000,000 ticks); nothing is drawn past it (365 ticks in the three seconds after: 1x and the lead). At 10,000,000x the craft is drawn within 0.025 mm of the directory's own conic at the same tick; at 50x in a low orbit within 0.43 mm, never past `untilTick`, at most one tick ahead of the schedule; one key press is one time request. |
 | Observed flight: B watches A's ascent from a neighbouring pad, the bounds of 13.5 per tier | `NET=1 npx vitest run tests/net/client/observed.test.ts` (the whole ascent, twice: reach 300 km and 5,000 km; `OBSERVED_PROFILES=`, `OBSERVED_REPORT=`); `npx vitest run tests/unit/client/observed.test.ts` (the burns at 500 m and 5 km, the first 45 s of the ascent) | MET BUT FOR ONE BOUND AND ONE CONDITION (builder 4; section "The observed flight"; rtt150 only, the other profiles not flown): under thrust 2.57 m within 20 km (5 m) and 14.3 m beyond (50 m); at rest 1 mm; in one island 0.017 m under main-engine thrust (0.5 m) and 0 coasting (0.05 m); ignition and throttle 91 ms within 20 km (300 ms); each staging event once; every vessel in every frame. MISSED: coasting beyond 20 km 1.18 m against 1 m (miss 1). CONDITION: "to impact" only with the harness's reach at 5,000 km (miss 4). AND after an engine's end the picture is wrong until request universe-directory-19 is built (miss 3). The near tier comes from the harness's glue: no server sends it. |
-| Planning (weak client, endpoint p95, cache hit rate, no main-thread task above 1 ms) | | not reached (`isWeakClient` of src/client/poll is the threshold alone) |
+| Planning (weak client, endpoint p95, cache hit rate, no main-thread task above 1 ms) | `npx vitest run tests/unit/client/planning.test.ts` (5 tests) | MET (builder 5; section "Planning"): a weak client's closest approaches are the local computation's TO THE BIT, and within 4.8e-5 m and 6.5e-5 s of a computation from the server's own vessels; the endpoint (the in-process handler) p95 0.37 ms a request, hit rate 20.2 % of 104 requests; the longest piece of planning on the session's thread 0.25 ms in Node, and in Chrome with the planning worker what the browser section states. No server has the route. |
 | Recovery code and identity | `npx vitest run tests/unit/client/identity.test.ts` | MET against an account service in process (7 tests): a new device key bound by the code signs for the same account, the old code is refused, the new one works once; the private key cannot be exported; the ephemeral-profile warning is due before the first ship in a browser that refuses persistence and in one without storage, and not in one that keeps it; two tabs find each other. NOT TESTED: `indexedDbStorage` (no IndexedDB in Node). NOT BUILT: the API's routes (request server-persistence-4 item 4) and the `IdentityApi` over them. |
 | Disconnect 5 s / 150 s, socket lost in warp, 200 ms stall, hidden tab, shard recovery | `npx vitest run tests/unit/client/reconnect.test.ts` (9 tests, one of them the expected fail of miss 2) | 5 s MID-BURN: MET (online 3.98 s after the outage ended, one `islandEnter`, 0 corrections, no RESYNCED, the server's throttle 1 throughout). 150 s: MET (30 s in, the server had burnt 8.8 s more by the speed gained, throttle 0; the seat given up after the grace; online 28.1 s after the outage; attached again, RESYNCED once, then drawn within 3.25 m of the server's record at the same tick: the test says what the 3.25 m are held to be). 200 ms STALL: MET (five stalls: no new socket, no island, 0 corrections, 0 of 310 hashes differ). HIDDEN TAB 60 s: MET (never offline, no new socket, throttle 1, one `resync` and one island at the first frame back, 0 ticks replayed). SOCKET LOST AT 10,000,000x: THE DISPLAY HOLDS (0 ticks in 6 s) AND STANDS 6.0e8 TICKS AHEAD OF THE SERVER'S HOLD: MISSED (miss 2). SHARD RECOVERY: not reached. Also: taken over (the first session told, no reconnect in 20 s); a version mismatch (one socket, 'incompatible', "A new version is ready."); the keep-alive scheduler (`workerScheduler`: with a worker in process; in a browser it is not run). |
-| Session cost on the main thread | | not measured |
+| Session cost on the main thread | `NET=1 npx vitest run tests/net/client/cost.test.ts` (through the CPU gate; the method is in the file's header) | MEASURED AND MISSED, BOTH (builder 5; section "The session's cost"): the frame with two vessels p99 8.0 to 8.3 ms (median 0.7 ms) against 1.5 ms; a 150 ms replay of ten vessels 25.3 ms against 2 ms. The codec copy of an island is the cost (request island-core-12). |
 | Endpoint document | `npx vitest run tests/unit/client/endpoints.test.ts` (8 tests) | MET in process (two gateways, the real server half each, in front of one universe; 50 ms): the list goes from [A] to [B, A], the socket is cut: the document is read again (twice: once per attempt), B answers standby, the session is back on A 0.63 s after the cut; B accepts and A stops: on B 0.71 s later (30 s allowed); two `islandEnter`, the burn at throttle 1 throughout, nothing resynced. A 429 from the first pub candidate: the request goes to the second with the document read in between, and the second is asked first from then on (also 5xx and a network failure; a publisher that is new in the document is found). THE INSTANT FALL-BACK NEEDED A CURE OUTSIDE THE READER'S JOB: request server-persistence-4 item 6 (the session layer's driver takes the close after a standby refusal for the loss of the next socket: 4.33 s and two refusals before `DeferredTransport` told the close a task later). |
-| The same client bundle runs in Node and in Chrome | | Node only. No browser run was made; labs/net does not exist |
+| The same client bundle runs in Node and in Chrome | `node tools/dev/heavy.mjs --class=gpu -- npx playwright test -c tests/net/client/browser/playwright.config.ts` (7 tests; commit first) | MET FOR THE BUNDLE, WITH TWO MISSES BESIDE IT (builder 5; section "The browser, at last"): a `NetSession` in Chrome 158 flew 30 s of the ascent against the worker-hosted server half (round trip 150.8 ms, input margin 25 ms, 0 corrections, 38.6 kB of island frames, durable tick stated: `window.__test.net()` and `window.__netLab.net()`); the identity in real IndexedDB; a hard landing seen at 0, 150 and 300 ms. MISSED: the page did not come up in 3 of 10 loads behind latency (not traced); a really hidden tab was not shown. The batch's last run: 5 of 7 passed. |
 | (the lead's note) nothing depends on which definition library is live | `npx vitest run tests/unit/client/stagedLibrary.test.ts` | green on HEAD: one flight on data/staged over the live library (32 bodies). src/client names no body; the new tests take their bodies from the scenarios (the warp test: the root of the body tree, whichever it is) |
 | (the lead's word, 2026-12-03) a session can be ended: `dispose()` | `npx vitest run tests/unit/client/dispose.test.ts` | green: two sessions in sequence over one provider with a budget of one body; every slot released, the second ready and not held; replaced and not disposed, the second is refused its ground; the sentence; the waiting seat answered |
 | (the lead's word) no input above the physics warp; the cruise's end is where the craft was drawn | `npx vitest run tests/unit/client/cruise.test.ts` | green (2 tests) and 1 expected fail (request universe-directory-17, item 1) |
 | (the lead's decision) the crash picture at 150 ms | `npx vitest run tests/unit/client/crash.test.ts` | green: the stack on its pad and the hard landing break within two frames of the tick they broke at, nothing moves by half a metre, nothing reads RESYNCED; the canopy is the stated fallback. The whole table: section "The picture of a crash" |
 | Conformance of the fake session's line on `NetSession` | `npx vitest run tests/unit/client/conformance.test.ts` | section "Conformance" below: seven situations equal to the bit but for 13 stated rows; the ascent by shape |
+
+ROWS RESTATED BY BUILDER 5 (2026-12-03; where a line above says otherwise, this is the truth):
+- OBSERVED FLIGHT, coasting beyond 20 km: the bound is 2 m since the lead's decision on lead-15 (ARCHITECTURE
+  13.5 amended); builder 4's 1.18 m (p99 0.97 m) is INSIDE it and the row's assertion holds the bound itself
+  now. After an engine's end the picture is right since a815a515 (request universe-directory-19 built: the
+  5 km burn coasts on within 0.213 m, under thrust 0.33 m). The whole ascent on that tree: the line under
+  this list. "To impact" stays conditional on the harness's raised reach; the client now READS AND DRAWS a
+  worldline (section "A vessel carried by its worldline"), and no server sends one.
+- A SOCKET LOST AT 10,000,000x: MET (was builder 4's miss 2): after the resume the display stands 17 ticks
+  from the tick the server holds its clock at, having gone back once; the expected fail is a plain test.
+- THE 18 SOLO FLIGHTS ON HEAD: flown on 79d21950 (the 32 bodies; before any change of builder 5): EVERY
+  NUMBER OF BUILDER 3's TABLE BELOW, TO THE UNIT (report `out/scratch/netcode-client/b5-flights.jsonl`, 869 s
+  of one core), the one red row included (the stalled descent's resync, request universe-directory-17 item
+  2). Flown again on the tree with the sparse ring (9291ccd7, `b5-flights2.jsonl`): 17 flights the same
+  corrections and re-timings, the stalled descent not (the cost section); the ring is dense again since
+  cae03158.
 
 THE SOLO FLIGHTS ON THE DRAINED TREE (builder 3; all 18 on 76149bbb, report
 `out/scratch/netcode-client/b3-flights2.jsonl`; c3eecd81 adds `dispose` and changes no flight; the scripted
@@ -243,6 +309,210 @@ shown, the server told of 1,764), 25,739 threshold outcomes shown and none befor
 predictions left open, 0 resyncs asked (so no checksum and no `islandSlow` check fired falsely in a thousand
 break-ups), one `islandEnter` a run; 2,097 structural commands, 2,281 inputs re-timed, 5,355 corrections of
 which 1,291 above 5 m (builder 1: 5,394 and 1,290).
+
+## Builder 5 (2026-12-03): planning, the cost on the app's thread, the cruise's way back, worldlines, the seat
+
+### Planning (src/client/planning; `tests/unit/client/planning.test.ts`, 5 tests)
+
+ONE CALL OF `PlanningService` IS ONE `PlanRequest` (request.ts): everything the computation reads (the vessel's
+centre-of-mass state at the session's time, its nodes, the target, `lostDistance`), so the same request is
+computed in process, posted to a worker (structured clone) or sent to the API (`encodePlan`: JSON that keeps
+Infinity, NaN and -0) and gives the same answer. `computePlan(system, request)` (compute.ts) is the pure
+functions of src/sim/orbit and src/sim/nav with the options `createPlanningService` of src/session uses; the
+test holds the two services equal, call by call, to the bit (five calls, two superseded keys).
+- THE THREE PROVIDERS (providers.ts): `inProcessProvider(system, now)` (Node, bots: the session's default);
+  `workerProvider(worker, planBodiesOf(defs))` with `servePlanning(scope, now)` as the worker's side (entry
+  `src/client/planning/worker.ts`; the worker builds its body system from the bodies alone); and
+  `endpointProvider(endpoint)` over `PlanningEndpoint` (a JSON text in, a status and parsed JSON out), whose
+  two implementations are `httpPlanningEndpoint(endpoints, '/api/plan')` (the endpoint document's `api` list)
+  and `inProcessEndpoint(handler)` in front of `PlanningHandler` (the brief's in-process API handler:
+  `handle(body, scope?) -> { status, body }`, a cache of 4,096 answers by key, `stats()`).
+- THE CHOOSER (chooser.ts, `choosePlanning`), first row that matches: the key is in the cache -> the cache; no
+  endpoint or the link down -> local; `cpuScore` below `planning.weakClientCpuScore` -> the endpoint; the
+  estimate above `planning.workerMaxEstimateMs` -> the endpoint; otherwise local. "Local" is whichever the
+  session was given (the worker in a browser, in process in Node). THE ESTIMATE (`PlanEstimator`) is the
+  slowest of the last eight local computations of the call's kind (0 before the first), forgotten after 64
+  answers of the endpoint. An endpoint that does not answer (no candidate, 429, 5xx) is the link down for that
+  request: computed locally and counted (`stats.endpointFailures`).
+- THE SERVICE (service.ts, `createClientPlanning`; `NetSession.planning`): keyed by `planKey` (the call, the
+  vessel and its revision, the target and its revision, the call's arguments); a key of another revision
+  rejects 'PlanningSuperseded' before anything runs; two calls of one key share one computation; 256 results
+  kept; a cached answer about "the next approaches" is not handed out once its first one has passed.
+- WHAT THE SESSION STATES (`NetSession.planningSource`): a vessel in view (island member or near tier) by its
+  centre of mass at the session's tick, the pilot's nodes; a target in view the same way (the planner
+  forecasts it); a target known from the census alone BY THE SERVER'S CHAIN of its entry (never chained on
+  the client); the target's revision is its census entry's, the view's own where no entry names it.
+
+ACCEPTANCE, MEASURED (one run, 150 ms, the in-process handler behind the endpoint's interface):
+- "a client under the weak-client threshold shows the same closest approaches as local computation (1 m,
+  0.1 s)": MET. A session with `cpuScore` 0.2 under a threshold of 0.5, its target 400 km ahead in another
+  plane and known by its census chain alone: 2 approaches (the first 259.6 km at +2,754 s); every answer of
+  the endpoint is TO THE BIT what `computePlan` makes of the same request; against a computation from the
+  SERVER'S OWN vessels a minute later the separation differs by 4.8e-5 m and the time by 6.5e-5 s (each
+  craft's place at that instant by 0.50 m, which is that time times its speed).
+- "the endpoint's p95 latency and cache hit rate": 104 requests (60 s coasting asked once a second, 20 asks
+  of keys it holds, 20 s under thrust asked four times a second): 21 from its cache (20.2 %); its own time a
+  request p50 0.29 ms, p95 0.37 ms, the longest 0.96 ms (computed p95 0.38 ms, from the cache p95 0.08 ms).
+  The session answered 336 of its 440 calls from its own cache: under thrust the view states a new revision
+  of the craft about 1.3 times a second, so a key lives that long.
+- "no main-thread task above 1 ms from planning": 580 pieces of planning on the session's thread (the stating
+  of a request, its text, the taking of an answer), the longest 0.25 ms, 0.015 ms on average (Node). In
+  Chrome with the planning worker: the browser section below.
+- NOT DONE: the weak client still computes ITS OWN CRAFT's patches for the snapshot (`Planning` of
+  src/sim/view, 27 to 140 us a prediction: not the service's); "census and near-tier rates are halved" for a
+  weak client (6.3) is not built; no server has the route `POST /api/plan` (`PlanningHandler` is in
+  src/client and server/ may not import it: the move of request.ts and compute.ts to a place both may import
+  is the lead's to order); a `plan` saved to the server as an opaque blob is not carried by any server.
+
+### The session's cost on the app's thread: MEASURED AND MISSED (`tests/net/client/cost.test.ts`)
+
+`NET=1 COST_REPORT=... node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/net/client/cost.test.ts`.
+THE METHOD: `performance.now()` around the calls an app makes, in Node, one process, through the CPU gate with
+two other builders' jobs beside it (provisional by PACKAGE_RULES 16); the first seconds warm the code and are
+left out; the bounds are asserted only under `COST_ASSERT=1`, the structure always.
+
+| | bound | a state of the ring every tick (what a session runs on) | one state in four ticks (`ringStride: 4`, NOT adopted) |
+|---|---|---|---|
+| the frame (`advance` and `snapshot`) of a session with two integrated craft behind 150 ms, corrected twice a second: median / p99 / longest, 2,401 frames | p99 1.5 ms | 0.67 to 0.71 / 8.0 to 8.3 / 9.1 to 14.8 ms: MISSED | 0.36 / 2.2 / 3.4 ms: missed |
+| a restore and a replay of 18 ticks (150 ms), ten integrated craft (90 parts): median / p99 | 2 ms | 25.3 / 30.2 ms: MISSED | 7.1 / 10.4 ms: missed |
+| an `advance` of one tick, ten craft, no restore: median | | 1.21 ms | 0.074 ms |
+
+WHY: the island's own step is what ARCHITECTURE 13.5 expects (0.005 ms a vessel in predict mode), a CODEC
+COPY of the island is not: 0.080 ms for one craft of nine parts, 0.73 ms for ten, where 13.5 says "8-9 us per
+38-part vessel"; a profile of the replays has 70 % of the time in the vessel codec's writer, a quarter of it
+the UTF-8 of strings. Request island-core-12 (OPEN, with the table and the profile): the bounds are not
+reachable from the client's side. THE SPARSE RING (`ReplicaOptions.ringStride`, `NetSessionOptions.ringStride`,
+`RING_STRIDE` = 4: one state in a control tick's steps on the grid of the server's frames, `onGrid`) IS BUILT,
+RUNS THE WHOLE REPLICA-ALONE SUITE AT BOTH STRIDES, AND IS NOT THE DEFAULT: flown on it (9291ccd7), 17 of the
+18 solo flights were builder 3's table to the unit and the powered descent at 150 ms with stalls was not:
+after the resync it asks for it differed from the server at 4,061 of 4,088 compared states, with six
+corrections beyond tolerance outside a stall's second (0.24 mm) and its resync 3,700 ticks later than on the
+dense ring. NOT TRACED (the first states that differ are the two of request universe-directory-17 item 2,
+then every state from 2,250 ticks after the island was sent again).
+
+### The cruise's display after a lost socket (was builder 4's miss 2): CURED
+
+`NetSession.standBack`, `PredictingReplica.standAt` / `holdRing`. While the link is lost in a cruise the
+replica keeps its ring whatever its age; when the pilot's clock is stated again the next frame restores the
+state of the ring at or before the tick that clock stands at and stands there on its rails: no correction of
+it, no RESYNCED, `netStats().cruise { stoodBack, leftAheadTicks }`. MEASURED (reconnect.test.ts, 10,000,000x,
+6 s without a link): the display held (0 ticks), the server held its clock 599,999,631 ticks before it, and
+after the resume the display reads 17 ticks from the server's clock (its lead), having gone back ONCE; one
+correction of 1.27 mm is counted (the island of the resume brought to the held tick before the clock came,
+3.5e11 m from the root body: float noise). When the ring does not reach (no frame in the second before the
+loss) the display stays ahead as before and `leftAheadTicks` says by how much: not met by any test.
+
+### A vessel carried by its worldline (the lead's decision on lead-15, item 5)
+
+`NearSet.worldline(m: WorldlineMessage)`, `onWorldline(id)`; `NetSession` reads `worldline`. A vessel the
+picture holds that no sample has named for its band's time, and whose worldline states its place at the
+viewer's tick, is drawn on the worldline (over within the blend's 150 ms) to the worldline's end, then gone as
+any vessel no sample names; a sample that names it again takes it back. Conic segments are evaluated exactly,
+an arc of 1 Hz samples by the cubic through the two samples about the tick, a rest as a place on the turning
+body. `tests/unit/client/worldline.test.ts` with a CRAFTED message through the real server half: without one
+the craft is gone 0.5 s after the tier stops naming it; with one it is in every frame for the 35 s to the
+worldline's end, on it 0.57 s after the last sample, within 0.012 mm of it on the conic and 0.49 mm on the arc,
+no step above 0.8 mm, gone 0.03 s after its end. NO SERVER SENDS A FATE'S WORLDLINE: the acceptance's "to
+impact" stays as builder 4 flew it, with the harness's reach raised (`world.server.nearTier = { reach }`).
+NOT BUILT: a worldline of a vessel the picture never held (no structure to draw: `NearStats.unknown`'s case).
+
+### The seat and the vessel the view follows (the lead's word of tonight, ahead of the contract)
+
+`NetSession.seated` is false after a detach the server answered (the pilot stays between ships until a spawn
+or an attach is answered with a seat; a seat the held island still states is not taken) and while the view
+only follows what is left of a craft that is gone from the island; the snapshot then has `activeVesselId`
+null and the neutral singleton blocks. Every snapshot states `followedVesselId` (the craft she sits in, else
+the craft she left or lost, null before the first seat) as an extra member until the contract has it.
+`tests/unit/client/seat.test.ts` (2): seated, detached (10 s between ships), seated again; a craft that breaks
+at 250 m/s leaves one part and the server keeps the pilot in it, so THE STATE "ONLY DEBRIS IN VIEW" IS NOT
+REACHED BY ANY TEST. The conformance holds `followedVesselId` equal to `activeVesselId` while a `LocalSession`
+does not state it and walks it like every field from the commit that makes it state it (`sameContract`).
+
+### The near tier's numbers are the rules' (protocol 8, c6299412)
+
+`NearSet` drops a vessel after five periods of `limits.nearRate` and three of `limits.nearFarRate`
+(`nearLostMs`, read again at every `rules` message); the harness's glue sends the tier by `nearReach`,
+`nearBand`, `nearRate`, `nearFarRate`, `nearWarmTau`, `relevantDistance` (`world.server.nearTier = {}`;
+`NEAR_TIER_DEFAULTS` and `NEAR_LOST_MS` are gone). The expected fail of request universe-directory-19 is a
+plain test since a815a515: after the engine's end the craft coasts on within 0.213 m (bound 1 m).
+
+### The browser, at last: what Chrome showed (labs/net; `tests/net/client/browser`)
+
+THE PAGE. labs/net boots a `NetSession` against THE SERVER HALF IN A WORKER OF THE PAGE (server.worker.ts: the
+`InProcessServer` of the client's Node suites, the in-process universe behind the real server half of the
+session layer, on the worker's real clock, pumped 30 times a second), over a message port with the injector's
+latency on the page's end; the session's timers wait in the keep-alive worker, its planning runs in the
+planning worker. `?mode=landing|ascent|burn|identity`, `&rtt=`, `&stalls=1`, `&drain=0`, `&height=`, `&sink=`.
+THE PICTURE IS A SIDE VIEW OF PART BOUNDS, NOT THE GAME'S RENDERER (every part a bar of its envelope in the
+vertical plane through the craft, the ground a line): it shows where and when the session draws what; models,
+plumes and dust are not judged. `window.__test.net()` is the contract's `NetProbe`; `window.__netLab` has the
+session's whole `netStats()`, the frames, the landing's record, a FILM (every second frame of the last two
+seconds as it was on the canvas) and a STROBE (the craft once in 200 ms along time, the drawn origin a blue
+mark a frame, the server's own origin red). THE SPEC runs with a Playwright configuration of its own over the
+lead's harness (the package owns no directory under tests/browser); pages are a snapshot of HEAD.
+Two batches were run (pages of e83424d1, then of 330e5456, Chrome 158); the pictures are in
+out/screens/netcode-client/ and WERE LOOKED AT (the strobe and the film at 0 and 150 ms, the strobe at 300 ms).
+
+1. **THE SAME BUNDLE RUNS IN CHROME: MET.** 30 s of the ascent under the scripted mission pilot at 150 ms:
+   1,722 frames, the stack 734 m up climbing at 70.7 m/s under 35.3 MN; link online; round trip 150.8 ms, input
+   margin 25.0 ms, lead 113 ms; 0 corrections, 0 re-timed, 0 reversals, no resync, one island; bytes by tier:
+   island 38,643, near 0, relevant 0, other 1,193 (the socket: 41,162 in, 996 out); durable tick stated;
+   planning in its worker: the longest piece on the page's thread 0.41 ms (0.47 in the first batch). THE
+   SESSION'S FRAME IN CHROME (`advance` and `snapshot`, the launch stack alone): median 1.8 ms, p99 3.8 ms, the
+   longest 15 ms: above the 1.5 ms bound at its MEDIAN (the cost section; this stack has more parts than the
+   two landers of the Node measurement).
+2. **THE DEVICE IDENTITY IN REAL IndexedDB: MET.** First load: an account created, the stored private key a
+   `CryptoKey` of type private, `extractable` false, `exportKey` refused ("InvalidAccessError: key is not
+   extractable"), a challenge signed and verified by the page's account service. After a reload: found (not
+   created), the same account, a signature verified again. THE PERSISTENCE REQUEST WAS REFUSED by this Chrome
+   (`navigator.storage.persisted()` false): the identity reads 'notPersistent' and the warning before the first
+   ship is due, as built. TWO TABS: each knows of the other (one event), the second holds the same account.
+   The account service is the page's own (identity.ts); the API's routes do not exist.
+3. **A HARD LANDING, SEEN** (a lander entered 50 m up at rest when the session is online, the seat asked for
+   at once; the ground after 7.9 s at 12.7 m/s; nine parts before, six after):
+
+   | round trip | the picture's rate over each 200 ms, from 2.5 s before the break is shown | the drain reached | the break is shown after the server made it | frames that drew the craft whole at or past the tick it broke at | the drawn craft above the server's at the same instant, last second |
+   |---|---|---|---|---|---|
+   | 0 ms | 1.01 1.00 1.00 0.87 0.81 0.78 0.95 0.96 0.97 1.01 1.01 1.00 1.01 | 115 ms | 15 ms | 0 | -0.22 to 0.57 m |
+   | 150 ms | 0.99 1.00 0.92 0.81 0.83 0.82 0.78 0.77 0.83 1.00 1.00 1.00 1.00 | 252 ms | 98 ms | 0 | -0.37 to 1.36 m |
+   | 300 ms | 1.00 1.00 0.91 0.82 0.78 0.76 0.83 0.81 0.79 0.91 1.00 0.97 1.00 | 275 ms | 186 ms | 0 | -1.72 to 2.20 m |
+
+   WHAT IT LOOKS LIKE. The lander comes down; about two seconds above the ground its fall flattens (the blue
+   marks, which ran a lead below the server's red ones, cross them and end a way of the wire above); it
+   reaches the ground and BREAKS IN THE FRAME ITS PICTURE MEETS THE TICK IT BROKE AT, at all three latencies:
+   the base stays on the ground as debris, what is left (six parts) goes straight back UP at 12 to 17 m/s. It
+   never stands whole on the ground, nothing moves sideways, nothing reads RESYNCED, no correction is counted.
+   At 150 and 300 ms the server's craft has broken and is already on its way up for 98 and 186 ms while the
+   pilot still sees hers whole and coming down, 1.4 and 2.2 m higher: that is the way of the wire, and the
+   picture is consistent in itself.
+   IS THE RATE OF A FIFTH RIGHT? THE AMOUNT IS, THE SHAPE IS NOT. It is not "a fifth slower for two seconds":
+   the picture runs at 0.8 for half a second (0 ms), 1.2 s (150 ms) or 1.5 s (300 ms) from the moment the
+   watch arms, and then at full rate again for what is left. The drawn fall speed at 150 ms, per 200 ms: 8.4,
+   8.7, then 7.4, 7.4, 7.6, 7.8, 8.0, 8.2, then 9.6, 10.9, 11.2, 11.5 m/s, where the server's craft gains 0.3
+   m/s per step throughout: the fall loses a seventh of its speed in one step and, a second later, gains a
+   third within 0.4 s just before the ground. In the side view the slow part is hard to see; the catch-up
+   before the impact is the part an eye would find. THE TUNING TO TRY (not built: it is the presentation rule
+   and wants the zero-reversal line): spread the drain over the watch, a rate of the target over the time to
+   the ground capped at a fifth (0.94 at 0 ms, 0.87 at 150 ms, 0.80 at 300 ms for the whole two seconds).
+   TWO THINGS THE PICTURE SHOWS THAT ARE NOT THE CLIENT'S: the remains REBOUND at about the speed of the
+   impact (the server's own record does the same: for whoever owns contact); and the bars sink up to a metre
+   into the ground line in the last 90 ms before the break at every latency (the envelope of a part's
+   `bounds` is larger than what collides: the side view's inaccuracy).
+4. **MEASURED MISS: THE PAGE DID NOT COME UP IN 3 OF 10 LOADS BEHIND 150 OR 300 ms** (the landing at 150 and
+   300 ms in the first batch, at 150 ms without the drain in the second: `window.__test.ready` never settled
+   in four minutes; the same pages came up in the other batch, and every load at 0 ms did). NOT TRACED. The
+   first batch entered the craft before the session was online (the second does not: it is not that alone).
+   Whether it is the page's boot or the session's (its handshake on real timers, the island's blob inflated
+   in a browser) is not known: `window.__netLab.phase` says 'boot' throughout; marks of the boot's steps and a
+   spec that reads them on a timeout are the next step. THE LANDING WITHOUT THE DRAIN at 150 ms has therefore
+   only its first-batch line, taken with the pilot seated late: the break shown 109 ms after the server made
+   it, a step of 10.9 m, one correction of 5.8 m.
+5. **NOT SHOWN: A REALLY HIDDEN TAB.** `document.visibilityState` stayed 'visible' for 15 s after another tab
+   was brought to the front, in headless Chrome and in a window (both batches; the batch leaves Chrome's
+   background throttling on: its configuration says how). The keep-alive worker's scheduler RUNS the session
+   in Chrome (every test above is on it); that it keeps a burn through a minute of a hidden tab is proven on
+   the virtual clock only (reconnect.test.ts). To try: minimise the window over the DevTools protocol
+   (`Browser.setWindowBounds { windowState: 'minimized' }`) in the `chrome-window` project.
 
 ## The observed flight (builder 4): what B drew of A against the server at the same tick
 
@@ -786,9 +1056,44 @@ ADDED BY BUILDER 4 (2026-12-03):
   gateways in front of one universe), `onSpawn` / `spawns` / `spawnCancels` (the launch queue, scripted);
   `Bot.hidden`, `World.addBot(..., connectVia)`; `observed.ts` (`Watch`, `tierLines`, `OBSERVED_BOUNDS`).
 
+ADDED BY BUILDER 5 (2026-12-03):
+
+- `src/client/planning` (index.ts exports all of it): `PlanRequest`, `PlanResult`, `PlanTarget`, `PlanVessel`,
+  `planKey(q): string`, `encodePlan(v): string`, `decodePlan<T>(text): T`, `revivePlan<T>(parsed): T`,
+  `superseded(what): Error`; `computePlan(system: BodySystem, q: PlanRequest): PlanResult`,
+  `requestProblem(system, q: unknown): string | null`; `PlanningProvider { name: 'inProcess' | 'worker' |
+  'endpoint'; run(request): Promise<PlanAnswer>; dispose() }`, `inProcessProvider(system, now)`,
+  `workerProvider(worker: WorkerLike, bodies: PlanBodies)`, `servePlanning(scope: PlanWorkerScope, now)`,
+  `planBodiesOf(defs)`, `systemOfBodies(b)`, `endpointProvider(endpoint: PlanningEndpoint)`,
+  `httpPlanningEndpoint(endpoints: Endpoints, path = PLANNING_PATH)`, `inProcessEndpoint(handler, { scope?,
+  later?, down? })`, `class PlanningHandler(system, now, capacity = 4096)`: `handle(body: string, scope = ''):
+  { status, body }`, `stats(): PlanningHandlerStats`; `PlanningUnavailable`, `stillAnswers(result, request)`;
+  `choosePlanning(table: UniverseRules['planning'], x: ChooserInput): { choice: 'cache' | 'local' |
+  'endpoint'; row }`, `isWeak(cpuScore, weakClientCpuScore)`, `class PlanEstimator`;
+  `createClientPlanning({ source: PlanningSource, local, endpoint, cpuScore, now, cacheEntries? }):
+  ClientPlanning` (`PlanningService` with `stats: PlanningStats`, `clear()`, `dispose()`).
+- `NetSession`: `planning: ClientPlanning`; `NetSessionOptions.planning?: { local?: PlanningProvider;
+  endpoint?: PlanningProvider | null; now?: () => number }`, `ringStride?: number`; `seated: boolean`;
+  `SimSnapshot.followedVesselId` on every snapshot (an extra member until the contract has it);
+  `NetStats.cruise: { stoodBack, leftAheadTicks }`; reads `worldline`.
+- `PredictingReplica`: `holdRing: boolean`, `standAt(tick): boolean`, `ReplicaOptions.ringStride?`,
+  `RING_STRIDE`, `ReplicaStats.slowUnheld`.
+- `NearSet`: `worldline(m: WorldlineMessage)`, `onWorldline(vesselId)`, `rates(limits)`, `prune(nowMs,
+  viewerTick?)`; the constructor takes the rules' `limits`; `nearLostMs(limits)` replaces `NEAR_LOST_MS`.
+- `WorkerLike` (keepAlive.ts) takes a real `Worker` (it did not typecheck against one).
+- The harness: `World.botOptions(accountId)` (cpuScore, planning, drainUnderWatch, renderRoot, ringStride of a
+  bot's session), `Bot.cost` (the real time of every frame's `advance` and `snapshot`), `InProcessServer` over
+  any `Scheduler` (a page hosts it on the real clock), its hashes on the grid of its frames as well as on its
+  control ticks, `nearTier: { reach? } | null`.
+- `labs/net` (main.ts, server.worker.ts, link.ts `PortTransport`, ground.ts `smoothGround`, identity.ts) and
+  `tests/net/client/browser` (playwright.config.ts, net.spec.ts): the browser section above.
+
 ## How to run and verify
 
 ```
+node tools/dev/heavy.mjs --class=gpu -- npx playwright test -c tests/net/client/browser/playwright.config.ts   # COMMIT FIRST: the pages are a snapshot of HEAD
+NET=1 COST_REPORT=out/scratch/netcode-client/cost.jsonl node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/net/client/cost.test.ts
+npm run typecheck:paths -- src/client tests/net/client tests/unit/client labs/net
 npm run typecheck:paths -- src/client tests/net/client tests/unit/client
 NET=1 OBSERVED_REPORT=out/scratch/netcode-client/observed.jsonl node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/net/client/observed.test.ts
 node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/client tests/unit/client tools/dev/boundaries.test.ts
@@ -805,7 +1110,21 @@ seed of the zero-reversal line with its commands and predictions), `b3-crashtabl
 
 ## Requests filed
 
-BUILDER 4's (2026-12-03), all OPEN:
+BUILDER 5's (2026-12-03):
+- **`island-core-12`, OPEN, to the owner of src/sim/vessel/codec.ts and of the island's `encode`**: a codec copy
+  of an island costs ten times what ARCHITECTURE 13.5 derives the replica's cost from; both rows of "session
+  cost on the main thread" are missed for it (the table and the profile are in the file).
+- NOT FILED AS FILES, FOR THE LEAD (each is stated where it belongs above): a directory under tests/browser for
+  this package (its browser spec runs with a configuration of its own, tests/net/client/browser, over the
+  lead's `globalSetup`); a home that server/ may import for `PlanRequest` and `computePlan` (a route
+  `POST /api/plan` cannot call `PlanningHandler` where it is); the contract's `NetProbe` has no round trip,
+  input margin, bytes per tier or durable tick (the brief's `window.__test.net()`): labs/net answers the
+  contract's probe there and the whole `netStats()` as `window.__netLab.net()`.
+- `universe-directory-19`: BUILT (a815a515); its expected fail is a plain test. `lead-15`: decided; items 2, 3,
+  4, 5 are done on the client's side (the browser's IndexedDB line, the rules' six numbers, the 2 m bound, the
+  worldline's reader and drawing).
+
+BUILDER 4's (2026-12-03), as it filed them:
 - **`universe-directory-19`, to the universe's builder F9, BLOCKING the near tier after an engine's end**: `near`
   states a quiescent island's integrated member where it was, under ticks that go on (`memberStateAt` is not
   exact there and `near` does not allow for it); the trace and the failing case are in the file.
@@ -844,7 +1163,35 @@ BUILDER 4's (2026-12-03), all OPEN:
 
 ## For the next packages
 
-NEW FROM BUILDER 4 (2026-12-03; read first):
+NEW FROM BUILDER 5 (2026-12-03; read first):
+
+- **net-joint-gate**: (1) THE SESSION'S FRAME COSTS 8 ms ABOUT TWICE A SECOND WHEN ANOTHER PILOT FLIES IN ITS
+  ISLAND (a restore and a replay of some 25 ticks of two craft: the frame's p99; 25 ms with ten craft), where
+  the bound is 1.5 ms: request island-core-12. Measure the frame time of a bot beside another pilot before you
+  judge a frame-time line. (2) A socket lost in a cruise: the display now goes back to the server's held tick
+  at the first frame after the pilot's clock is stated again; `netStats().cruise.stoodBack` counts it, and
+  `leftAheadTicks` is not 0 when it could not. (3) The wire is protocol 8 and the client reads the near tier's
+  rates from the rules it is sent. (4) `resync` from a returning hidden tab: one `islandEnter`, as before.
+- **map-multiplayer**: `session.planning` IS THERE. Key every call with `snapshot.vessels[i].revision` and, for
+  a vessel target, `stores.census.get().get(id).revision` (0 for a body); 'PlanningSuperseded' means ask again
+  with the new revisions. Patches and markers come in the session's render root, a closest approach's two
+  places about their bodies. A target outside the pilot's view is planned on the SERVER'S chain of its census
+  entry; an entry without patches (landed) is "not in view" for the service. Give the session its providers:
+  `planning: { local: workerProvider(new Worker(new URL('@/client/planning/worker.ts', import.meta.url), {
+  type: 'module' }), planBodiesOf(defs)), endpoint: endpointProvider(httpPlanningEndpoint(endpoints)), now:
+  () => performance.now() }` (the endpoint only once a server has the route). `planning.stats` says where each
+  call ran. A vessel on its worldline is in `snapshot.vessels` like any near-tier vessel.
+- **flight-hud-multiplayer**: `snapshot.activeVesselId` is null between ships (after a detach) and while only
+  what is left of the craft is in view; `snapshot.followedVesselId` names what the camera follows then. Above
+  the physics warp after a lost link the time strip may step BACK once at the resume (to the tick the server
+  holds): it is the server's clock, not a glitch.
+- **app-integration-2**: labs/net/main.ts is the pattern of a boot in a page: the keep-alive worker's
+  scheduler, the planning worker, `countBytes`, the probe (`window.__test.net`). `indexedDbStorage(indexedDB,
+  navigator.storage)` and `new BroadcastChannel(...)` as `TabChannel` are proven in Chrome (the browser
+  section). `WorkerLike` takes a real `Worker` now. Call `session.planning` only through the interface;
+  `dispose()` ends its providers (the workers are terminated).
+
+NEW FROM BUILDER 4 (2026-12-03):
 
 - **net-joint-gate**: (1) NO SERVER SENDS THE NEAR TIER OR THE RELEVANT SET (request server-persistence-4, item
   1, with the glue the client was proven against): until one does, a watcher sees nothing outside its own
@@ -948,7 +1295,34 @@ NEW FROM BUILDER 3 (read before the older lines, which stand where these do not 
   scenario: a narrower argument is a request to its owner). A scripted pilot over the wire is made for a
   scenario WITHOUT milestones (tests/net/client/harness/flights.ts is the pattern).
 
-## What is left, in the lead's order (builder 4's list; the older lists below stand for what it does not name)
+## What is left, in the lead's order to builder 5 (the older lists below stand for what this does not name)
+
+WHERE BUILDER 5 DEPARTED FROM THE ORDER: (vi-b) was measured and then cost a working block that the order did
+not name (the sparse ring: built, measured, flown, and taken back as the default when one flight of 18 did
+not hold on it); the lead's two messages of the night (`followedVesselId` and the seat; the end of request
+universe-directory-19) and the worldline's reader came before (vii); (vii) was not reached.
+
+(0) DONE: the 18 flights on HEAD (79d21950: builder 3's table to the unit) and the cruise's display. LEFT: THE
+SPARSE RING'S ONE FLIGHT (the powered descent at 150 ms with stalls on `ringStride: 4`: `PROFILE=rtt150-stalls
+FL=touchdown npx tsx out/scratch/netcode-client/b3-entry.ts` after setting the stride in
+tests/net/client/harness/world.ts's `botOptions`, and `b5-slow.ts` beside it, print the first states that
+differ; the dense ring is what a session runs on until it is found); the drain's tuning (the browser section
+says what the fall looks like); `checkSlow` drops the live island's terrain slots (builder 3's miss 5).
+(vi-a) LEFT: the route on a server and the home for the shared code (the planning section's NOT DONE); the
+weak client's halved census and near-tier rates; the worker and the endpoint chosen by a calibration score
+that the app passes (`cpuScore` of capability-settings: the session takes it, nothing in src/client reads the
+calibration itself).
+(vi-b) LEFT: both rows are missed and wait for request island-core-12; the numbers on a quiet machine.
+(vi-c) LEFT: what the browser section says was not shown; the game's renderer on a `NetSession` (labs/net draws
+a side view of part bounds).
+(vii) NOT REACHED, WHOLE: the clock states made by the universe (held, behind and the rejoin by its offer's
+`toClockId`, the resume window) over the in-process host instead of crafted `clock` messages; tests of the
+roster, assembly and prompts stores; the server-restart line of (v) (the harness needs `restoreUniverse` /
+`restoreHost` over its `MemoryStorage`; the universe holds a flight for its pilot since dc591b42);
+`IdentityApi` over HTTP when the routes exist. Of (iii): the other latency profiles of the observed flight, a
+staging watched inside one island, crash debris and damage on a craft of the near tier.
+
+## What was left as builder 4 wrote it (kept for the record)
 
 (0) DONE: the stalled descent's resync is request universe-directory-17 item 2 (section 2a). LEFT of builder
 3's (0): the tuning of the drain and a look at it on a screen; `checkSlow` drops the live island's terrain
@@ -1015,7 +1389,16 @@ module (delete the client's copy and `wire.test.ts`'s equality), universe-direct
 `toClockId` and `liftoffTick`: the client reads both already), universe-directory-17. (Protocol 7 and
 universe-directory-15 have landed and are taken: point 27.)
 
-## The first three things a successor does (builder 4's; builder 3's follow)
+## The first three things a successor does (builder 5's)
+
+1. Run the suite and the browser batch (the commands of "How to run"; the batch needs a commit and the GPU
+   slot), read the browser section, and LOOK at out/screens/netcode-client/ before changing the drain.
+2. When request island-core-12 is answered, run tests/net/client/cost.test.ts again (both rows, both strides)
+   and put the numbers where the table of the cost section has them; the sparse ring is worth its flight's
+   trace only if the codec stays as it is.
+3. Then (vii), in the lead's order: the clock states made by the universe, the three stores, the restart.
+
+## The first three things a successor does, as builder 4 wrote them (kept for the record; builder 3's follow)
 
 1. Run the suite (18 files, 207 passed, 3 expected fails), then fly the 18 solo flights once on this tree
    (`NET=1 FLIGHT_REPORT=... npx vitest run tests/net/client/flights.test.ts`, 450 s of one core: expect
