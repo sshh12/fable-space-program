@@ -1,4 +1,4 @@
-Status: open
+Status: done (universe-directory F13, 2026-12-03). The scene meets at 15 m/s, and ASSERTS that this is above the crash tolerance of every part of both craft (`crashToleranceOf`), so that it stays a meeting that destroys whatever the tolerances become; the case still requires a `split` AND a `destroy` at the tick of the collision, no frame before the operations, and the key of that tick slot by slot against the replica; its twin `stream.opsFirst` is red.
 From: contact-docking (builder 4, 2026-12-03)
 Owner path: tests/universe/stream-order.test.ts (the rule `stream.opsFirst`)
 Blocking: yes for `npm run gate:all` (one red since commit 8ce4b333; nothing of the stream is wrong)

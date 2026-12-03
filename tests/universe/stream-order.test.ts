@@ -19,17 +19,27 @@
 import { describe, expect } from 'vitest';
 import type { IslandOpMessage } from '@/core/contracts/net';
 import { quantizePose } from '@/net/codec/quant';
+import { crashToleranceOf } from '@/sim/contact/damage';
 import type { SessionKey } from '@/universe/messages';
 import { TPS } from './fixtures';
 import { FERRY } from './hostRig';
 import { rule } from './mutation';
 import { Replica, rigWithMessages } from './replica';
 
+/** The speed the two craft meet at, m/s: above the crash tolerance of every part of both (asserted in the scene). */
+const CLOSING = 15;
+
 describe('the order of the stream: a frame of tick T is made after, and handed after, every operation stamped T or earlier', () => {
-  rule('stream.opsFirst', 'two piloted craft of one island meet at 5 m/s and break up (a `split` and a `destroy` at the tick of the collision), a frame asked at every tick: a session that has operations still to take is given NO key and no delta; once it has taken them, the key of that same tick names, slot by slot, the members its replica holds after those operations', async () => {
+  rule('stream.opsFirst', `two piloted craft of one island meet at ${CLOSING} m/s, ABOVE THE CRASH TOLERANCE OF EVERY PART OF BOTH, and break up (a \`split\` and a \`destroy\` at the tick of the collision), a frame asked at every tick: a session that has operations still to take is given NO key and no delta; once it has taken them, the key of that same tick names, slot by slot, the members its replica holds after those operations`, async () => {
     const { rg, feed } = await rigWithMessages();
-    rg.parked('alpha', 'ann', 0, undefined, FERRY);
-    rg.parked('beta', 'bob', 80, undefined, FERRY, -5);
+    const alpha = rg.parked('alpha', 'ann', 0, undefined, FERRY);
+    const beta = rg.parked('beta', 'bob', 80, undefined, FERRY, -CLOSING);
+    // THE SCENE IS A MEETING THAT DESTROYS (request universe-directory-27). A part's crash tolerance is a floor since
+    // the simulation's 8ce4b333: no contact destroys a part while the normal closing speed at it is at or under its
+    // own tolerance. At 5 m/s, which this scene had, joints still broke (a `split`) and no part was destroyed; the
+    // operation a key must never run ahead of is the one that takes parts, and members with them, out of the list.
+    const tolerances = [...alpha.vessel.parts, ...beta.vessel.parts].map((p) => crashToleranceOf(p, rg.u.rules));
+    expect(Math.max(...tolerances)).toBeLessThan(CLOSING);
     rg.seat('ann', 'alpha');
     rg.seat('bob', 'beta');
     await rg.fly(0.5);
