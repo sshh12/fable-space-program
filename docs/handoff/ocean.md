@@ -1817,6 +1817,23 @@ largest recorded load):
 | `splashdown` (overcast) | 4.37 ms | 4.54 (+3.8 %, WAIVED) | 4.36 (-0.3 %) | 4.41 (+1.0 %): HOLDS WITHOUT THE WAIVER |
 | `pad lift-off` (clear) | 5.09 ms | 5.23 (+2.6 %) | 5.14 (+0.9 %) | 5.16 (+1.3 %) |
 
+**The checkpoints the round moves** (the image gate on the final form, batch 4: pages of 100072b7, one load each,
+Chrome 158; 28 of 33 are their references, the exact ones at 0 pixels: every clear-sky sea view among them, so
+items 1 and 2 moved nothing where no deck is). Each looked at (18.4); request `ocean-18` asks the lead to re-record
+them once:
+
+| Checkpoint | px that differ | by up to | mean | What is different |
+|---|---|---|---|---|
+| `ocean-climb-2m` | 872,361 | 36 levels | 2.30 | the films' glare on the left half of the sea is a soft pale band on the wave faces; the meter 12.12 -> 12.17 EV moves the whole frame by a level or two |
+| `ocean-climb-200m` | 824,535 | 58 levels | 2.22 | the pale blue films with drawn rims under the horizon are gone; the meter 12.18 -> 12.16 EV |
+| `splashdown` | 510,995 | 12 levels | 1.02 | a softer sheen under the deck; nothing the eye finds without the other picture beside it |
+| `parachute-descent` | 459,323 | 7 levels | 0.50 | nothing the eye finds |
+
+(More than the "about a level" that 17.10 foresaw for the grid alone: that held for the first form's cells away
+from the gaps; the smeared image and the meter's answer to it are the rest.) `ENVIRONMENT CHANGED` was printed for
+the seven checkpoints the manifest records under Chrome 157 and for no other. The fifth that differed,
+`ascent-cloud-deck`, is not the sea's (18.3).
+
 The sixteen rays a cell (18.4) cost the overcast row 0.05 ms of the frame's median against the one ray. The p99s
 of every package stand over the recorded ones as since the restart (the sum +27 % and +17 %: STATUS, "THE BUDGET
 TABLE AFTER THE OCEAN'S ROUND AND THE RESTART"); the terrain's waived p99 held (2.391 and 2.438 against 2.47).
@@ -1851,7 +1868,16 @@ the low sea and `brdf_water` was replaced in the first frame, so the first frame
 the frames of a later load; a frame-exact capture should not have cared (it restarts every history), and no test
 of the sea showed that it did. `frame.time` differs on four of the forty loads without a pixel moving: the page's
 clock, not hashed into any picture of these views (not followed further; it is the core's uniform).
-`exact.spec.ts` `near-sea-stepped` itself on this HEAD: batch 4 (below).
+`exact.spec.ts` `near-sea-stepped` itself on this HEAD (batch 4, pages of 844e0056): EVERY PAIR 0 px - three
+captures on each of three loads, load 1 against loads 2 and 3, and after another history; with every package
+(reported, request `ocean-12`) the loads agree as well (0 px) and only each load's first capture differs from its
+second (12,860 to 15,947 px, the lead-in behaviour with the atmosphere on: `core-7`).
+
+**One more sighting of the plume's cluster, in a view without sea** (the image gate of batch 4, one load per
+checkpoint): `ascent-cloud-deck` - a stepped view that holds neither the horizon nor the sea - differed from its
+reference in 909 pixels by 1 level, all under the vehicle in the plume's trail (`ascent-cloud-deck.diff.png`,
+looked at: x 610-680, y 620-670). That is the place of the first of the two clusters of 2026-12-02; it is not
+the ocean's, and the lead has it in request `ocean-18`.
 
 ### 18.4 Item 4: "the slicks at 200 m" are the mirror's image of the deck's gaps - cured in the grid (b8335ba4)
 
