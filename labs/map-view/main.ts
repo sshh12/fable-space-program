@@ -19,6 +19,7 @@ import type { LocalSession } from '@/core/contracts/session';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import type { MapUpdateResult } from '@/core/contracts/ui';
 import { fetchDefSource } from '@/core/defs/fetchSource';
+import { homeBodyId, homeMoonId } from '@/core/defs/home';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim, type FakeScene } from '@/core/fakes/fakeSim';
 import { acquireGpu } from '@/core/gpu/device';
@@ -160,9 +161,14 @@ async function boot(): Promise<void> {
   // ---- orbit camera
   let snapshot = sim.snapshot();
   const active0 = snapshot.vessels.find((v) => v.id === snapshot.activeVesselId)!;
-  const focusBody0 = sceneName === 'lunarOrbit' || sceneName === 'lunarSurface' ? active0.bodyId : defs.rootBodyId;
+  // BY ROLE: the map opens on the home body (the body of the launch sites) and leans toward the plane of its moon;
+  // not on the root of the body tree and not on "the first body that has an orbit" (the two were the Earth and the
+  // Moon only while the library had three bodies).
+  const homeId = homeBodyId(defs);
+  const moonId = homeMoonId(defs);
+  const focusBody0 = sceneName === 'lunarOrbit' || sceneName === 'lunarSurface' ? active0.bodyId : homeId;
   // Default view: above the orbit plane, leaning toward the vessel (or toward the Moon's orbit plane).
-  const moon = snapshot.bodies.find((b) => b.orbit !== null);
+  const moon = snapshot.bodies.find((b) => b.id === moonId && b.orbit !== null);
   const orbitW = snapshot.patches.current[0]?.conic.W;
   const viewDir: Vec3 =
     (sceneName === 'lowOrbit' || sceneName === 'lunarOrbit') && orbitW
@@ -184,7 +190,7 @@ async function boot(): Promise<void> {
     // "<body>@intercept" (or "<body>@intercept#2", ...): a ghost of an encounter body drawn at its intercept.
     const ghost = cam.focus.bodyId?.includes('@intercept') ? view.controller.currentScene?.ghostAnchors.get(cam.focus.bodyId) : undefined;
     if (ghost) return { pos: ghost, minDist: 1e5 };
-    const b = s.bodies.find((x) => x.id === cam.focus.bodyId) ?? s.bodies.find((x) => x.id === defs.rootBodyId)!;
+    const b = s.bodies.find((x) => x.id === cam.focus.bodyId) ?? s.bodies.find((x) => x.id === homeId)!;
     return { pos: b.rRoot, minDist: Math.max(1e5, (defs.bodies[b.id]?.radius ?? 0) * 1.02 + 1e5) };
   };
   const cameraFor = (s: SimSnapshot) => {

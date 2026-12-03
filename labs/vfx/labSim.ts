@@ -12,6 +12,7 @@ import type { DefLibrary, ModuleDef, ScenarioDef } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
 import type { LocalSession, SessionDebug } from '@/core/contracts/session';
 import type { CraftSnapshot, ModuleState, PartSnapshot, SimEvent, SimSnapshot, VesselAeroState, VesselSituation, VesselSnapshot } from '@/core/contracts/sim';
+import { homeBodyId } from '@/core/defs/home';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { latLonToDir } from '@/core/geo/cubeSphere';
 import { DEG, G0, quat, v3, type Quat, type Vec3 } from '@/core/math';
@@ -381,7 +382,8 @@ export function utForSunElevation(defs: DefLibrary, site: LabSite, elevationDeg:
   let best = from;
   let bestErr = Infinity;
   const dir = latLonToDir(site.latDeg * DEG, site.lonDeg * DEG);
-  const day = site.bodyId === defs.rootBodyId ? 86400 : 86400 * 29.6;
+  // (BY ROLE: the home body's day, else its moon's; the home body is the body of the launch sites, not the root of the body tree.)
+  const day = site.bodyId === homeBodyId(defs) ? 86400 : 86400 * 29.6;
   for (let i = 0; i < 720; i++) {
     const ut = from + (i / 720) * day;
     const snap = createFakeSim(defs, { scene: 'lowOrbit', ut }).peek();

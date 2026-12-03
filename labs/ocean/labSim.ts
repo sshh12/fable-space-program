@@ -98,18 +98,18 @@ export class OceanLabWorld {
   }
 
   private apply(s: SimSnapshot, drain: boolean): SimSnapshot {
-    const root = this.defs.rootBodyId;
-    const rootBody = s.bodies.find((b) => b.id === root)!;
+    // BY ROLE: the star and the moon are moved about the body of the lab's site (the home body: the sea is its
+    // own), never about the root of the body tree, which is the star itself in the library of the whole system.
     const siteBody = s.bodies.find((b) => b.id === this.site.bodyId)!;
     let bodies = s.bodies;
     const star = s.bodies.find((b) => b.id === s.starId)!;
     let starPos = star.rRoot;
-    if (this.sun) starPos = v3.addScaled(rootBody.rRoot, dirAtSite(siteBody, this.site, this.sun[0], this.sun[1]), v3.dist(star.rRoot, rootBody.rRoot));
-    const moonId = Object.values(this.defs.bodies).find((b) => b.parent === root && b.gravityRole === 'attractor')?.id;
+    if (this.sun) starPos = v3.addScaled(siteBody.rRoot, dirAtSite(siteBody, this.site, this.sun[0], this.sun[1]), v3.dist(star.rRoot, siteBody.rRoot));
+    const moonId = Object.values(this.defs.bodies).find((b) => b.parent === this.site.bodyId && b.gravityRole === 'attractor')?.id;
     bodies = bodies.map((b) => {
       let rRoot = b.rRoot;
       if (b.id === s.starId) rRoot = starPos;
-      if (this.moon && b.id === moonId) rRoot = v3.addScaled(rootBody.rRoot, dirAtSite(siteBody, this.site, this.moon[0], this.moon[1]), v3.dist(b.rRoot, rootBody.rRoot));
+      if (this.moon && b.id === moonId) rRoot = v3.addScaled(siteBody.rRoot, dirAtSite(siteBody, this.site, this.moon[0], this.moon[1]), v3.dist(b.rRoot, siteBody.rRoot));
       const to = v3.sub(starPos, rRoot);
       return b.id === s.starId ? { ...b, rRoot } : { ...b, rRoot, sunDir: v3.normalize(to), sunDistance: v3.len(to) };
     });

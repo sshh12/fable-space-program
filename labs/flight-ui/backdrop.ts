@@ -9,6 +9,7 @@
 import type { CameraState } from '@/core/contracts/render';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { SimSnapshot } from '@/core/contracts/sim';
+import { homeBodyId, moonsOf } from '@/core/defs/home';
 import type { GpuHandle } from '@/core/gpu/device';
 import { mat3 } from '@/core/math/mat';
 import { quat } from '@/core/math/quat';
@@ -211,12 +212,15 @@ export function createLabBackdrop(gpu: GpuHandle, defs: DefLibrary, vesselCylind
   const buf = device.createBuffer({ label: 'lab.backdrop', size: BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: buf } }] });
   const data = new Float32Array(BYTES / 4);
+  const homeSystem = new Set([homeBodyId(defs), ...moonsOf(defs, homeBodyId(defs))]);
 
   return {
     render(encoder, target, s, cam, size) {
       const m = mat3.fromQuat(cam.qViewToRoot);
       const t = Math.tan(cam.fovY / 2);
-      const bodies = s.bodies.filter((b) => defs.bodies[b.id]?.emission === null).slice(0, 3);
+      // BY ROLE: the backdrop draws the home system (the home body and its moons, in the snapshot's order), not "the
+      // first three bodies of the list": those were the Earth and the Moon only while the library had three bodies.
+      const bodies = s.bodies.filter((b) => homeSystem.has(b.id) && defs.bodies[b.id]?.emission === null).slice(0, 3);
       const v = s.vessels.find((x) => x.id === s.activeVesselId)!;
       const star = s.bodies.find((b) => b.id === s.starId);
       const sunDir = star ? v3.normalize(v3.sub(star.rRoot, cam.positionRoot)) : v3.unitX();

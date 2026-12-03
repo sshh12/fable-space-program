@@ -4,7 +4,7 @@
  *   ?lab=stand        (default) the test stand on a LabPlanet: material sweep, shadows, emissive objects
  *   &scene=<FakeScene>          pad (default), lunarOrbit, translunar, ...
  *   &site=lat,lon[,alt]         where the stand sits (default: the scenario's launch site; `site=moonview`
- *                               picks a spot on the root body from which the moon stands 35 deg high)
+ *                               picks a spot on the home body from which the moon stands 35 deg high)
  *   &sun=az,el                  pin the sun at this azimuth / elevation (deg) at the site
  *   &planet=0                   no LabPlanet;  &stand=0  no stand;  &stand=dense  slab + dense LOD spheres only
  *   &soft=<m>                   shadow softness of the slab (PbrMaterialDef.shadowSoftness, request terrain-render-4)
@@ -18,6 +18,7 @@
  * window.__rc (this page's own handle).
  */
 import type { DefLibrary } from '@/core/contracts/defs';
+import { homeBodyId } from '@/core/defs/home';
 import type { RenderFeature } from '@/core/contracts/render';
 import type { LocalSession } from '@/core/contracts/session';
 import type { SimSnapshot } from '@/core/contracts/sim';
@@ -77,26 +78,27 @@ let probes!: Probes;
 let defaultTerrain: string | null = null;
 
 function pickSite(defs: DefLibrary, sim: LocalSession): Site {
-  const root = defs.rootBodyId;
+  // BY ROLE: the home body is the body of the launch sites (not the root of the body tree).
+  const home = homeBodyId(defs);
   const arg = query.get('site');
-  const vesselBody = sim.peek().vessels[0]?.bodyId ?? root;
+  const vesselBody = sim.peek().vessels[0]?.bodyId ?? home;
   if (arg === 'moonview') {
-    // A point on the root body from which its moon is about 35 deg above the horizon.
+    // A point on the home body from which its moon is about 35 deg above the horizon.
     const s = sim.peek();
-    const earth = s.bodies.find((b) => b.id === root)!;
-    const moon = s.bodies.find((b) => defs.bodies[b.id]?.parent === root && defs.bodies[b.id]?.gravityRole === 'attractor')!;
+    const earth = s.bodies.find((b) => b.id === home)!;
+    const moon = s.bodies.find((b) => defs.bodies[b.id]?.parent === home && defs.bodies[b.id]?.gravityRole === 'attractor')!;
     const toMoon = v3.normalize(quat.rotateInv(earth.qFixedToRoot, v3.sub(moon.rRoot, earth.rRoot)));
     const axis = v3.anyOrthogonal(toMoon);
     const dir = quat.rotate(quat.fromAxisAngle(axis, (55 * Math.PI) / 180), toMoon);
     const ll = dirToLatLon(dir);
-    return { bodyId: root, latDeg: ll.lat * RAD, lonDeg: ll.lon * RAD, alt: 1 };
+    return { bodyId: home, latDeg: ll.lat * RAD, lonDeg: ll.lon * RAD, alt: 1 };
   }
   if (arg) {
     const [lat, lon, alt] = arg.split(',').map(Number);
     return { bodyId: query.get('siteBody') ?? vesselBody, latDeg: lat ?? 0, lonDeg: lon ?? 0, alt: alt ?? 1 };
   }
   const first = Object.values(defs.sites)[0];
-  if (vesselBody === root && first) return { bodyId: root, latDeg: first.location.latDeg, lonDeg: first.location.lonDeg, alt: 1 };
+  if (vesselBody === home && first) return { bodyId: home, latDeg: first.location.latDeg, lonDeg: first.location.lonDeg, alt: 1 };
   return { bodyId: vesselBody, latDeg: 0.674, lonDeg: 23.473, alt: 1 };
 }
 

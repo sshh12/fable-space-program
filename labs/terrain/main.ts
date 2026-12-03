@@ -25,6 +25,7 @@
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { LocalSession } from '@/core/contracts/session';
 import { layerHasTile, TILE_LAYER, type TileSourceSpec } from '@/core/contracts/terrain';
+import { homeBodyId } from '@/core/defs/home';
 import { dirToLatLon, latLonToDir, tileUvToDir, type TileKey } from '@/core/geo/cubeSphere';
 import { decodeTileFile } from '@/core/geo/tileCodec';
 import { createFakeSim, type FakeScene } from '@/core/fakes/fakeSim';
@@ -189,7 +190,8 @@ async function boot(): Promise<void> {
     if (s.type === 'surface') return s.bodyId;
     if (s.type === 'orbit' && 'bodyId' in s.target) return s.target.bodyId;
     const snap = app.snapshot();
-    return snap.vessels.find((v) => v.id === snap.activeVesselId)?.bodyId ?? app.defs.rootBodyId;
+    // (Where no vessel is active: the home body, the body of the launch sites; not the root of the body tree.)
+    return snap.vessels.find((v) => v.id === snap.activeVesselId)?.bodyId ?? homeBodyId(app.defs);
   };
 
   const lab: TerrainLab = {

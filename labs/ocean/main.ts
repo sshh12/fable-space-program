@@ -11,6 +11,7 @@
  * plus every camera / renderer parameter of createLabApp. Specs drive the rest through window.__ocean.
  */
 import type { RenderFeature } from '@/core/contracts/render';
+import { homeBodyId } from '@/core/defs/home';
 import { createFakeSim } from '@/core/fakes/fakeSim';
 import { DEG, quat, v3, type Vec3 } from '@/core/math';
 import { createLabApp, createLabPlanetFeature, type LabApp, type LabCameraSpec } from '@/render/core/lab';
@@ -131,7 +132,8 @@ async function boot(): Promise<void> {
     name: 'ocean',
     autoReady: false,
     sim: (defs) => {
-      site.bodyId = defs.rootBodyId;
+      // The sea is the home body's (the body of the launch sites), whatever the root of the body tree is.
+      site.bodyId = homeBodyId(defs);
       world = new OceanLabWorld(createFakeSim(defs, { scene: 'chutes' }), defs, site);
       return world.sim;
     },

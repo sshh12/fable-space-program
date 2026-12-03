@@ -21,6 +21,7 @@
  * Specs drive the rest through window.__lab and window.__atmo.
  */
 import type { DefLibrary } from '@/core/contracts/defs';
+import { homeBodyId } from '@/core/defs/home';
 import type { RenderFeature } from '@/core/contracts/render';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { createFakeSim } from '@/core/fakes/fakeSim';
@@ -148,7 +149,8 @@ async function boot(): Promise<void> {
       const inner = createFakeSim(defs, { scene: 'pad' });
       const first = Object.values(defs.sites)[0];
       const s = numbers('site');
-      site = { bodyId: defs.rootBodyId, latDeg: s?.[0] ?? first?.location.latDeg ?? 19, lonDeg: s?.[1] ?? first?.location.lonDeg ?? -155.6, alt: s?.[2] ?? 0 };
+      // (BY ROLE: the air is the home body's, the body of the launch sites; not the root of the body tree.)
+      site = { bodyId: homeBodyId(defs), latDeg: s?.[0] ?? first?.location.latDeg ?? 19, lonDeg: s?.[1] ?? first?.location.lonDeg ?? -155.6, alt: s?.[2] ?? 0 };
       const sun = numbers('sun') ?? [135, 55];
       sunOverride = sunAtSite(site, sun[0]!, sun[1]!);
       return withSunOverride(inner, () => sunOverride);
@@ -156,7 +158,7 @@ async function boot(): Promise<void> {
     features: (defs) => {
       const list: RenderFeature[] = [];
       // Tunable overrides for this page only (the lab owns its copy of the definitions).
-      const render = defs.bodies[defs.rootBodyId]!.render;
+      const render = defs.bodies[homeBodyId(defs)]!.render;
       for (const pair of (query.get('cp') ?? '').split(';').filter(Boolean)) {
         const [k, v] = pair.split(':');
         if (render.clouds && k) render.clouds.params[k] = Number(v);
@@ -181,7 +183,7 @@ async function boot(): Promise<void> {
       feature = createAtmosphereFeature({
         clouds: query.get('clouds') !== '0',
         fineTile: query.get('fine') !== '0',
-        coverageMaps: cover ? { [defs.rootBodyId]: uniformCoverage(cover[0]!, cover[1] ?? 3) } : undefined,
+        coverageMaps: cover ? { [homeBodyId(defs)]: uniformCoverage(cover[0]!, cover[1] ?? 3) } : undefined,
       });
       if (query.get('atmosphere') !== '0') list.push(feature);
       quads = createLabQuads(site, defs);

@@ -6,10 +6,11 @@
  */
 import type { LocalSession } from '@/core/contracts/session';
 import type { BodySnapshot, SimSnapshot } from '@/core/contracts/sim';
+import { homeBodyId } from '@/core/defs/home';
 import { v3, type Vec3 } from '@/core/math';
 
 export interface WorldOverrides {
-  /** Unit direction (ROOT) from the root body to the star for a snapshot, or null to keep the sim's. */
+  /** Unit direction (ROOT) from the home body to the star for a snapshot, or null to keep the sim's. */
   sunDir: ((s: SimSnapshot) => Vec3 | null) | null;
   /** Altitude (m) of the active vessel above its body's reference radius, or null to keep the sim's. */
   vesselAltitude: number | null;
@@ -27,6 +28,9 @@ export interface WorldOverrides {
 }
 
 export function withOverrides(inner: LocalSession, o: WorldOverrides): LocalSession {
+  // BY ROLE: the star is moved about the HOME body (the body of the launch sites), at its distance from it. Not
+  // about the root of the body tree: in the library of the whole solar system that is the star itself.
+  const homeId = homeBodyId(inner.defs);
   const fix = (s: SimSnapshot): SimSnapshot => {
     let out = s;
     if (o.vesselAltitude !== null) {
@@ -44,9 +48,9 @@ export function withOverrides(inner: LocalSession, o: WorldOverrides): LocalSess
     const dir = o.sunDir?.(out);
     if (dir) {
       const star = out.bodies.find((b) => b.id === out.starId);
-      const root = out.bodies.find((b) => b.id === inner.defs.rootBodyId);
-      if (star && root) {
-        const starPos = v3.addScaled(root.rRoot, dir, v3.dist(star.rRoot, root.rRoot));
+      const home = out.bodies.find((b) => b.id === homeId);
+      if (star && home) {
+        const starPos = v3.addScaled(home.rRoot, dir, v3.dist(star.rRoot, home.rRoot));
         const bodies: BodySnapshot[] = out.bodies.map((b) => {
           if (b.id === out.starId) return { ...b, rRoot: starPos };
           const to = v3.sub(starPos, b.rRoot);

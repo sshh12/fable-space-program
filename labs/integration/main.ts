@@ -36,6 +36,7 @@
  * Specs drive the page through window.__lab (the LabApp) and window.__integration (this file's handle).
  */
 import type { DefLibrary } from '@/core/contracts/defs';
+import { homeBodyId } from '@/core/defs/home';
 import { padOf } from '@/core/defs/sites';
 import { RENDER_FORMATS, type RenderContext, type RenderFeature } from '@/core/contracts/render';
 import type { LocalSession } from '@/core/contracts/session';
@@ -264,12 +265,13 @@ async function surfacePlace(
   const site = Object.values(defs.sites)[0];
   const landing = Object.values(defs.scenarios).find((s) => s.suggestedLanding)?.suggestedLanding;
   const zone = site?.recoveryZones[0];
-  const root = defs.rootBodyId;
+  // (BY ROLE: a place without a site of its own is on the home body, the body of the launch sites; not the root of the body tree.)
+  const home = homeBodyId(defs);
   const places: Partial<Record<FakeScene, { bodyId: string; latDeg: number; lonDeg: number; clearance: number } | undefined>> = {
     pad: site && { bodyId: site.bodyId, latDeg: site.location.latDeg, lonDeg: site.location.lonDeg, clearance: padOf(site).mountHeight },
     ascent: site && { bodyId: site.bodyId, latDeg: site.location.latDeg, lonDeg: site.location.lonDeg, clearance: 0 },
     lunarSurface: landing ? { bodyId: landing.bodyId, latDeg: landing.latDeg, lonDeg: landing.lonDeg, clearance: Math.max(0, Number(query.get('hover') ?? 0)) } : undefined,
-    chutes: zone && { bodyId: site?.bodyId ?? root, latDeg: zone.latDeg, lonDeg: zone.lonDeg, clearance: 0 },
+    chutes: zone && { bodyId: site?.bodyId ?? home, latDeg: zone.latDeg, lonDeg: zone.lonDeg, clearance: 0 },
   };
   const place = places[scene];
   if (!place) return null;
@@ -434,7 +436,7 @@ async function boot(): Promise<void> {
   if (query.has('pads')) {
     // The natural ground under the new pads, from a height authority of the library as it is.
     const natural = await createTerrainProvider(library, createFetchTileSource('/tiles'));
-    const bodyId = Object.values(library.sites)[0]?.bodyId ?? library.rootBodyId;
+    const bodyId = Object.values(library.sites)[0]?.bodyId ?? homeBodyId(library);
     syntheticPads = await withSyntheticPads(library, Number(query.get('pads')), async (latDeg, lonDeg) => {
       const dir = latLonToDir(latDeg * DEG, lonDeg * DEG);
       await natural.ensureLoaded(bodyId, dir, 400, 'lab:pads');
@@ -454,7 +456,7 @@ async function boot(): Promise<void> {
     const [az, el] = sunArg.split(',').map(Number);
     const [body, lat, lon] = (query.get('sunsite') ?? '').split(',');
     const first = Object.values(defs.sites)[0];
-    const site: Site = body ? { bodyId: body, latDeg: Number(lat), lonDeg: Number(lon), alt: 0 } : { bodyId: first?.bodyId ?? defs.rootBodyId, latDeg: first?.location.latDeg ?? 0, lonDeg: first?.location.lonDeg ?? 0, alt: 0 };
+    const site: Site = body ? { bodyId: body, latDeg: Number(lat), lonDeg: Number(lon), alt: 0 } : { bodyId: first?.bodyId ?? homeBodyId(defs), latDeg: first?.location.latDeg ?? 0, lonDeg: first?.location.lonDeg ?? 0, alt: 0 };
     sunOverride = sunAtSite(site, az ?? 120, el ?? 40);
   } else if (query.get('sim') !== 'real' && query.get('scene') === 'lunarSurface') {
     // The landing site lies in the dark at the FakeSim's epoch: the scene was a night picture at a night
@@ -491,7 +493,7 @@ async function boot(): Promise<void> {
       ...(place ?? {}),
       ...(query.has('start') && Number.isFinite(Number(query.get('start'))) ? { altitude: Number(query.get('start')) } : {}),
       // &origin=focus: ROOT positions about the centre of the vessel's SOI body, as a session states them;
-      // &origin=root: about the library's root body. The picture is the same (tests/browser/integration/origin.spec.ts).
+      // &origin=root: about the fake's home body (v1's origin). The picture is the same (tests/browser/integration/origin.spec.ts).
       ...(query.get('origin') === 'focus' ? { renderRoot: 'focusBody' as const } : query.get('origin') === 'root' ? { renderRoot: 'rootBody' as const } : {}),
     });
     fakeSession = inner instanceof FakeSession ? inner : null;
@@ -569,7 +571,7 @@ async function boot(): Promise<void> {
   if (endBallast) await app.renderer.addFeature(endBallast.feature);
   // The render-core lab's probe that logs the cascades handed to drawShadow.
   const probes = (query.get('probe') ?? '').split(',').includes('casters')
-    ? createProbes(new URLSearchParams('probe=casters'), { bodyId: firstSite?.bodyId ?? defs.rootBodyId, latDeg: firstSite?.location.latDeg ?? 0, lonDeg: firstSite?.location.lonDeg ?? 0, alt: 0 }, defs, app.snapshot())
+    ? createProbes(new URLSearchParams('probe=casters'), { bodyId: firstSite?.bodyId ?? homeBodyId(defs), latDeg: firstSite?.location.latDeg ?? 0, lonDeg: firstSite?.location.lonDeg ?? 0, alt: 0 }, defs, app.snapshot())
     : null;
   if (probes) {
     probes.attach(app);
@@ -1055,7 +1057,7 @@ async function boot(): Promise<void> {
       follow = null;
       const s = app.snapshot();
       const active = s.vessels.find((v) => v.id === s.activeVesselId);
-      const body = s.bodies.find((b) => b.id === (bodyId ?? active?.bodyId ?? defs.rootBodyId));
+      const body = s.bodies.find((b) => b.id === (bodyId ?? active?.bodyId ?? homeBodyId(defs)));
       if (!body) return;
       const yaw = yawDeg * DEG;
       const pitch = pitchDeg * DEG;

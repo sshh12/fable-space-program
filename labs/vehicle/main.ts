@@ -31,6 +31,7 @@
  */
 import { firstPresentableVehicleId } from '@/core/access/presentable';
 import type { RenderFeature } from '@/core/contracts/render';
+import { homeBodyId } from '@/core/defs/home';
 import { boxMesh, type MeshBatch, type ModelHandle, coreOf } from '@/render/core';
 import { createLabApp, createLabPlanetFeature, type LabApp } from '@/render/core/lab';
 import { createSiteFeature, createVesselVisualFeature, materialDef, type SiteFeature, type VesselVisualFeature } from '@/render/vehicle';
@@ -176,8 +177,9 @@ async function boot(): Promise<void> {
       let place: LabPlace;
       if (placeKind === 'pad') place = { kind: 'pad', siteId, padElevation: 0 };
       else if (placeKind === 'ground') {
-        const bodyId = scene === 'lunarSurface' ? Object.values(defs.bodies).find((b) => b.parent === defs.rootBodyId && b.gravityRole === 'attractor')!.id : defs.rootBodyId;
+        // (BY ROLE: the ground at home is the site's body, the lunar ground its moon; not the root of the body tree and its child.)
         const site = defs.sites[siteId]!;
+        const bodyId = scene === 'lunarSurface' ? Object.values(defs.bodies).find((b) => b.parent === site.bodyId && b.gravityRole === 'attractor')!.id : site.bodyId;
         const at = scene === 'lunarSurface' ? GROUND.moon : { latDeg: site.location.latDeg, lonDeg: site.location.lonDeg };
         place = { kind: 'ground', bodyId, latDeg: at.latDeg, lonDeg: at.lonDeg, height: num('height', 0.5), headingDeg: num('heading', 90) };
       } else place = { kind: 'space' };
@@ -204,7 +206,7 @@ async function boot(): Promise<void> {
         list.push(
           createLabPlanetFeature({
             ...(underfoot ? { bodies: [underfoot] } : {}),
-            ...(placeKind === 'pad' || (placeKind === 'ground' && scene !== 'lunarSurface') ? { maps: { [defs.rootBodyId]: ground } } : {}),
+            ...(placeKind === 'pad' || (placeKind === 'ground' && scene !== 'lunarSurface') ? { maps: { [homeBodyId(defs)]: ground } } : {}),
           }),
         );
       }

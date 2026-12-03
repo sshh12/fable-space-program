@@ -32,6 +32,7 @@ import type { CapsuleMouldLineDef, DefLibrary } from '@/core/contracts/defs';
 import type { LocalSession } from '@/core/contracts/session';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import type { MfdPage, MfdPainter } from '@/core/contracts/ui';
+import { homeBodyId } from '@/core/defs/home';
 import { getSection } from '@/core/defs/loader';
 import { activeVesselOf, cabinOf, type CabinRef } from '@/core/access/snapshotAccess';
 import { createFakeSim, type FakeScene } from '@/core/fakes/fakeSim';
@@ -122,6 +123,7 @@ declare global {
 
 /** Wraps the FakeSim: tags the vessel with the real vehicle (its id and its name), pins the sun, applies lab decorations. */
 function labSim(inner: LocalSession, defs: DefLibrary, vehicle: { id: string; name: string }, sun: () => SunSpec, deco: { g: number | null }, partSun: (s: SimSnapshot, spec: { window: string; target: string }) => Vec3 | null, attitude: (s: SimSnapshot) => Quat | null): LocalSession {
+  const homeId = homeBodyId(defs);
   const fix = (raw: SimSnapshot): SimSnapshot => {
     let s: SimSnapshot = { ...raw, vessels: raw.vessels.map((v) => (v.id === raw.activeVesselId ? { ...v, vehicleId: vehicle.id, name: vehicle.name } : v)) };
     if (deco.g !== null) s = { ...s, readouts: { ...s.readouts, gLoad: deco.g }, vessels: s.vessels.map((v) => (v.id === s.activeVesselId ? { ...v, gLoad: deco.g! } : v)) };
@@ -143,8 +145,9 @@ function labSim(inner: LocalSession, defs: DefLibrary, vehicle: { id: string; na
     } else dir = partSun(s, spec);
     if (!dir) return s;
     const star = s.bodies.find((b) => b.id === s.starId)!;
-    const root = s.bodies.find((b) => b.id === defs.rootBodyId)!;
-    const dist = v3.dist(star.rRoot, root.rRoot);
+    // (BY ROLE: the star keeps its distance from the HOME body; the root of the body tree may be the star itself.)
+    const home = s.bodies.find((b) => b.id === homeId)!;
+    const dist = v3.dist(star.rRoot, home.rRoot);
     // The star is placed so that it is seen along `dir` from the vessel.
     const starPos = v3.addScaled(vessel.rRoot, dir, dist);
     return { ...s, bodies: s.bodies.map((b) => (b.id === s.starId ? { ...b, rRoot: starPos } : { ...b, sunDir: v3.normalize(v3.sub(starPos, b.rRoot)), sunDistance: v3.dist(starPos, b.rRoot) })) };

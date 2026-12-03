@@ -5,6 +5,7 @@
 import { firstPresentableVehicleId } from '@/core/access/presentable';
 import { partKey } from '@/core/access/snapshotAccess';
 import type { DefLibrary, ModuleDef } from '@/core/contracts/defs';
+import { homeBodyId, homeMoonId } from '@/core/defs/home';
 import { padOf } from '@/core/defs/sites';
 import type { PartSnapshot } from '@/core/contracts/sim';
 import { DEG, quat, v3, type Vec3 } from '@/core/math';
@@ -57,7 +58,8 @@ function earthSite(defs: DefLibrary): { bodyId: string; latDeg: number; lonDeg: 
   return { bodyId: site.bodyId, latDeg: site.location.latDeg, lonDeg: site.location.lonDeg, padElevation: typeof pe === 'number' ? pe : 20, clampHeight: pad.mountHeight, padRadius: pad.flatRadius, trenchHeadingDeg: trench?.headingDeg ?? 90 };
 }
 
-const moonId = (defs: DefLibrary): string => Object.values(defs.bodies).find((b) => b.parent === defs.rootBodyId && b.gravityRole === 'attractor')?.id ?? defs.rootBodyId;
+/** BY ROLE: the home body's moon (the home body where it has none); not a child of the root of the body tree. */
+const moonId = (defs: DefLibrary): string => homeMoonId(defs) ?? homeBodyId(defs);
 
 function stack(defs: DefLibrary, stagesAlreadyFired: number): { vessel: Vessel; parts: PartSnapshot[] } {
   const vehicleId = firstPresentableVehicleId(defs)!;

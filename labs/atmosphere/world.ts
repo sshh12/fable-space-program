@@ -6,6 +6,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { BodyPose } from '@/core/contracts/render';
 import type { LocalSession } from '@/core/contracts/session';
 import type { BodySnapshot, SimSnapshot } from '@/core/contracts/sim';
+import { homeBodyId } from '@/core/defs/home';
 import { dirToLatLon, latLonToDir } from '@/core/geo/cubeSphere';
 import { DEG, quat, RAD, v3, type Quat, type Vec3 } from '@/core/math';
 import type { ParentPose } from '@/render/core';
@@ -52,7 +53,7 @@ export function siteAlong(site: Site, headingDeg: number, distance: number, defs
 }
 
 export interface SunOverride {
-  /** Unit direction from the root body to the star in ROOT axes for this snapshot, or null to keep the sim's. */
+  /** Unit direction from the home body to the star in ROOT axes for this snapshot, or null to keep the sim's. */
   dirRoot(snapshot: SimSnapshot): Vec3 | null;
 }
 
@@ -72,13 +73,16 @@ export function sunAtSite(site: Site, azDeg: number, elDeg: number): SunOverride
 
 /** Wrap a Sim so that every snapshot has the star placed along the overridden direction (the bodies' sunDir follow). */
 export function withSunOverride(inner: LocalSession, getOverride: () => SunOverride | null): LocalSession {
+  // BY ROLE: the star is moved about the HOME body (the body of the launch sites), at its distance from it. Not
+  // about the root of the body tree: in the library of the whole solar system that is the star itself.
+  const homeId = homeBodyId(inner.defs);
   const fix = (s: SimSnapshot): SimSnapshot => {
     const dir = getOverride()?.dirRoot(s);
     if (!dir) return s;
     const star = s.bodies.find((b) => b.id === s.starId);
-    const root = s.bodies.find((b) => b.id === inner.defs.rootBodyId);
-    if (!star || !root) return s;
-    const starPos = v3.addScaled(root.rRoot, dir, v3.dist(star.rRoot, root.rRoot));
+    const home = s.bodies.find((b) => b.id === homeId);
+    if (!star || !home) return s;
+    const starPos = v3.addScaled(home.rRoot, dir, v3.dist(star.rRoot, home.rRoot));
     const bodies: BodySnapshot[] = s.bodies.map((b) => {
       if (b.id === s.starId) return { ...b, rRoot: starPos };
       const to = v3.sub(starPos, b.rRoot);

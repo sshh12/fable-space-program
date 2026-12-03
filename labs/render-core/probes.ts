@@ -21,6 +21,7 @@
  * x = 8 + 24 k .. 24 + 24 k, y = 8 .. 24.
  */
 import type { DefLibrary } from '@/core/contracts/defs';
+import { homeBodyId, homeMoonId } from '@/core/defs/home';
 import { OCEAN_WETNESS_BYTES, RENDER_FORMATS, type FrameContext, type RenderContext, type RenderFeature, type ShadowCascadeView } from '@/core/contracts/render';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { activeVesselOf } from '@/core/access/snapshotAccess';
@@ -1189,7 +1190,8 @@ export function createProbes(query: URLSearchParams, site: Site, defs: DefLibrar
   if (names.has('copies')) features.push({ id: 'lab-copies', requires: ['scene.colorCopy', 'scene.colorCopyTransparent'], init() {} });
 
   // ------------------------------------------------------------------------------------------- ridge
-  const moonId = Object.values(defs.bodies).find((b) => b.parent === defs.rootBodyId && b.gravityRole === 'attractor')?.id ?? defs.rootBodyId;
+  // (BY ROLE: the home body's moon, the home body where it has none; not a child of the body tree's root.)
+  const moonId = homeMoonId(defs) ?? homeBodyId(defs);
   const ridgeSite: Site = { bodyId: query.get('ridgeBody') ?? moonId, latDeg: 10, lonDeg: 20, alt: 0 };
   if (query.get('ridge') === 'track') {
     // Under the active vessel's ground track, about 60 s of flight ahead of its starting point.

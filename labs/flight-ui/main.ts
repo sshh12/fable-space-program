@@ -55,6 +55,7 @@ import { MAX_PHYSICS_WARP_INDEX, WARP_LEVELS, type DefLibrary, type ParachuteEnv
 import type { TerrainProvider, TileManifest } from '@/core/contracts/terrain';
 import type { MfdPage } from '@/core/contracts/ui';
 import { fetchDefSource } from '@/core/defs/fetchSource';
+import { homeBodyId } from '@/core/defs/home';
 import { padOf } from '@/core/defs/sites';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim, type FakeScene } from '@/core/fakes/fakeSim';
@@ -330,7 +331,8 @@ async function boot(): Promise<void> {
   const parts = labVehicleParts(defs, setup.fill, setup.groups);
   const vehicle = defs.vehicles[LAB_VEHICLE_ID]!;
   // The scene's body and the ground under the vessel: the lab ground (what the backdrop draws), or ground=.
-  const sceneBody = scene === 'lunarOrbit' || scene === 'lunarSurface' ? 'moon' : defs.rootBodyId;
+  // (BY ROLE: the scenes at home stand on the home body, the body of the launch sites; not the root of the body tree.)
+  const sceneBody = scene === 'lunarOrbit' || scene === 'lunarSurface' ? 'moon' : homeBodyId(defs);
   const groundHeight = numParam('ground') ?? LAB_GROUND[sceneBody] ?? 0;
   const groundOverride = numParam('ground') !== null ? { [sceneBody]: groundHeight } : undefined;
   const hover = Math.max(0, numParam('hover') ?? 0);
@@ -367,7 +369,7 @@ async function boot(): Promise<void> {
 
   // The entry: one ballistic trajectory from the entry interface; each entry view is the moment of it at which the
   // deceleration reaches its g (flight=<thr>,<g> picks another), and it flies on along it with the FakeSim's clock.
-  const earth = defs.bodies[defs.rootBodyId]!;
+  const earth = defs.bodies[homeBodyId(defs)]!;
   const entryPath: EntrySample[] = setup.entryG !== undefined ? integrateEntry(earth.mu, earth.radius, BALLISTIC, (setup.entry ?? ENTRY_INTERFACE).h, (setup.entry ?? ENTRY_INTERFACE).v, (setup.entry ?? ENTRY_INTERFACE).gammaDeg * DEG) : [];
   const entryBase = setup.entryG !== undefined ? entryAtG(entryPath, setup.entryG) : null;
   const entryView = setup.entryG !== undefined ? entryAtG(entryPath, flightParam?.[1] ?? setup.entryG) : null;
