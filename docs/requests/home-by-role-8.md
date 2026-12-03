@@ -15,7 +15,14 @@ Blocking: no for this round; item 1 is a red suite of the session's own gate on 
    builders (and one builder bisecting) a run of more than a few minutes loses its tree: the first run of the
    whole gate on 8b9843f1 lost it after 12 minutes, at the third other export, and every later directory
    reported 0 files (the gate said so: `162 test file(s) neither run nor excluded`). Any long at-head run of
-   any builder is exposed the same way and may read a half-removed tree as test failures.
+   any builder is exposed the same way and may read a half-removed tree as test failures. (The second run,
+   on 5a73c91f, lost its export twice more to other builders' runs, at tests/unit/sim-island and at
+   tests/universe, made it again each time and ended whole.)
+3. **`tools/dev/boundaries.test.ts` IS RED ON HEAD SINCE 69138983** (session-switch, round 3, rider A, "A LAUNCH
+   IS ANSWERED IN SLICES"): `headless packages are deterministic and free of DOM, WebGPU, sockets and storage`
+   finds six lines of `src/session/local.ts`: 91 and 100 `uses timer`, 1830, 1833, 1835 and 1996 `uses
+   performance.*` (PACKAGE_RULES 6: the test passes before every commit). The boundary test is a suite of a
+   data step's gate too.
 
 ## Evidence
 
