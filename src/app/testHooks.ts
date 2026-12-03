@@ -10,6 +10,7 @@ import type { TestApiController } from '@/core/testing/testApi';
 import { coreOf, type ExposureInfo, type GovernorReport } from '@/render/core';
 import type { ResolutionProfile } from '@/render/core/quality';
 import type { AppGraphics } from './graphics';
+import { followedVesselOf } from '@/core/access/snapshotAccess';
 import { diagnosticsOf } from '@/session';
 import type { FlightEnd } from '@/shell';
 import { bodyAngularRadius, discInFrame, projectToFrame } from './framing';
@@ -242,7 +243,8 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
     groundSamples: async (distances, bearings) => {
       const s = game.snapshot();
       const cam = game.camera();
-      const vessel = s.vessels.find((x) => x.id === s.activeVesselId);
+      // (The ground about the vessel IN VIEW: the seat's craft, else what the session keeps in view.)
+      const vessel = followedVesselOf(s);
       const body = vessel ? s.bodies.find((b) => b.id === vessel.bodyId) : undefined;
       const def = vessel ? game.defs.bodies[vessel.bodyId] : undefined;
       if (!vessel || !body || !def) return [];
@@ -308,7 +310,7 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
     },
     terrainResidency: () => {
       const s = game.snapshot();
-      const v = s.vessels.find((x) => x.id === s.activeVesselId);
+      const v = followedVesselOf(s);
       const r = v ? game.features.terrain.debug.residency(v.bodyId) : null;
       if (!r) return null;
       return { wanted: r.wanted.reduce((a, n) => a + n, 0), resident: r.resident.reduce((a, n) => a + n, 0), wantedLevel: r.wantedLevel, residentLevel: r.residentLevel };

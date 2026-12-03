@@ -20,7 +20,7 @@
  * the first dive showed an unloaded quarter of the globe in one frame of 460 to 625 ms (shell-menu, 0c (e)).
  */
 import { presentableVehicles } from '@/core/access/presentable';
-import type { DefLibrary, LaunchSiteDef } from '@/core/contracts/defs';
+import type { DefLibrary, LaunchSiteDef, VehicleDef } from '@/core/contracts/defs';
 import type { UniverseRules } from '@/core/contracts/net';
 import type { CameraState } from '@/core/contracts/render';
 import type { LocalSession, SpawnRequest } from '@/core/contracts/session';
@@ -85,6 +85,8 @@ const OPENING_S = 1.6;
 const ARRIVED_EV = 0.15;
 /** A site from above: its pads span this share of the free area's smaller side. */
 const SITE_SPAN = 0.2;
+/** The stack height the briefing's view of a pad and the opening move are planned for, m (no craft is chosen yet there). */
+const BRIEFING_STACK_HEIGHT = 40;
 /** Seconds the view takes from the menu to a ship that is resumed (a log-distance arc to wherever it is). */
 export const RESUME_BLEND_S = 3;
 /** Seconds the view takes from the transit's last pose into the chase rig's. */
@@ -273,13 +275,14 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     }
     return reachCosts.get(bodyId)!;
   };
-  const capabilities = (vehicleId: string, rules: UniverseRules): VehicleCapabilities | null => {
-    const vehicle = defs.vehicles[vehicleId];
-    if (!vehicle) return null;
+  /** The height of every vehicle the menu has analysed, by id (the transit ends at the chase pose of a stack of this height). */
+  const stackHeights = new Map<string, number>();
+  const capabilities = (vehicle: VehicleDef, rules: UniverseRules): VehicleCapabilities => {
     let byVehicle = analyses.get(rules);
     if (!byVehicle) analyses.set(rules, (byVehicle = new Map()));
-    let caps = byVehicle.get(vehicleId);
-    if (!caps) byVehicle.set(vehicleId, (caps = analyzeVehicle(defs, vehicle, { rules, reachCost })));
+    let caps = byVehicle.get(vehicle.id);
+    if (!caps) byVehicle.set(vehicle.id, (caps = analyzeVehicle(defs, vehicle, { rules, reachCost })));
+    stackHeights.set(vehicle.id, caps.height);
     return caps;
   };
   const presentable = new Set(presentableVehicles(defs).map((v) => v.id));
@@ -309,8 +312,12 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       duration: Math.min(10, Math.max(4.5, 1.2 + 0.93 * Math.log(h0 / endZ))),
     };
   };
-  /** The height of the stack a request launches, m (the transit ends at the chase pose of a stack of this height). */
-  const stackHeightOf = (vehicleId: string): number => Math.max(1, capabilities(vehicleId, stores.rules.get())?.height ?? 40);
+  /**
+   * The height of the stack a request launches, m: the menu analysed the vehicle when it listed it (the Hangar,
+   * "Choose a craft"), so the height is known by then; a request for a vehicle the menu never showed takes the
+   * briefing's own stand-in (the blend into the chase rig covers the difference).
+   */
+  const stackHeightOf = (vehicleId: string): number => Math.max(1, stackHeights.get(vehicleId) ?? BRIEFING_STACK_HEIGHT);
 
   const freeShare = (f: Hero['free']): { cx: number; cy: number; w: number; h: number } => ({ cx: (f.x0 + f.x1) / 2 / window.innerWidth, cy: (f.y0 + f.y1) / 2 / window.innerHeight, w: (f.x1 - f.x0) / window.innerWidth, h: (f.y1 - f.y0) / window.innerHeight });
   /** The lens shift that puts the view axis at the centre of the free area (x right, y up, fractions of the half viewport). */
@@ -323,7 +330,9 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   /** The craft the turntable can show: a vessel of the wanted vehicle that stands in the snapshot (the craft on its pad). */
   const turntableVessel = (vehicleId: string | null): VesselSnapshot | null => {
     const s = snap;
-    return vehicleId === null || !s ? null : (s.vessels.find((v) => v.vehicleId === vehicleId && v.id === s.activeVesselId) ?? null);
+    // A presentation vessel of the vehicle (request app-integration-16: `presentationVessel` of src/sim/view, added
+    // to the snapshot the menu is drawn from), else the craft the view follows when it is of that vehicle.
+    return vehicleId === null || !s ? null : (s.vessels.find((v) => v.vehicleId === vehicleId && (v.presentation === true || v.id === s.followedVesselId)) ?? null);
   };
   /** The turntable: the craft seen from a slow orbit about it, at the distance from which the whole stack fills most of the free area's height. */
   const turntablePose = (h: Hero): EyePose | null => {
@@ -368,7 +377,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   /** One pad from the transit's own hold: the briefing's view, and where the flight down begins. */
   const padPose = (s: LaunchSiteDef, padId: string): EyePose => {
     const body = bodyOf(s);
-    const plan = planTo(s, padId, 40, v3.zero(), 0, 0);
+    const plan = planTo(s, padId, BRIEFING_STACK_HEIGHT, v3.zero(), 0, 0);
     const f = padFrame(s, padId);
     const eye = fixedToRoot(body, holdPointFixed(plan));
     return { positionRoot: eye, qViewToRoot: lookAt(eye, fixedToRoot(body, v3.add(f.position, v3.scale(f.u, plan.holdAltitude * 0.15))), quat.rotate(body.qFixedToRoot, f.u)) };
@@ -550,7 +559,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     snapshot: () => snap,
     // (No identity service on this page: the local universe's one pilot plays under its own callsign.)
     padLimitTolerance: { massShare: LIMIT_TOLERANCE, diameter: DIAMETER_TOLERANCE },
-    capabilities: (vehicle, rules) => capabilities(vehicle.id, rules)!,
+    capabilities,
     settings: deps.settings,
     identity: null,
     capacityReport: () => null,
@@ -686,7 +695,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     const shift = lensFor(hero);
     if (opening.phase !== 'done' && hero.subject === 'earth') {
       // The opening move: from the bearing of a dive to the home pad round to the menu's own framing.
-      const first = transitPose(earth, transitSample(planTo(site, homePad.id, 40, rootToFixed(earth, target.positionRoot), 0, 0), 0));
+      const first = transitPose(earth, transitSample(planTo(site, homePad.id, BRIEFING_STACK_HEIGHT, rootToFixed(earth, target.positionRoot), 0, 0), 0));
       target = { positionRoot: target.positionRoot, qViewToRoot: quat.normalize(quat.slerp(target.qViewToRoot, first.qViewToRoot, smoother(opening.k))) };
     }
     if (glide) {

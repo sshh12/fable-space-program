@@ -98,7 +98,9 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
   document.documentElement.dataset['scenario'] = scenarioId;
   const scenario = defs.scenarios[scenarioId]!;
   loading.finish('defs', { detail: `${Object.keys(defs.bodies).length} bodies, ${Object.keys(defs.parts).length} parts, ${Object.keys(defs.vehicles).length} vehicles, ${Object.keys(defs.scenarios).length} scenarios` });
-  loading.setHeading(scenario.name, scenario.start.kind === 'pad' ? (defs.sites[scenario.site]?.name ?? '') : (defs.vehicles[scenario.vehicle]?.name ?? ''));
+  // The loading screen's heading: the scenario, and where it starts (a pad start: its site; any other: the craft's
+  // own name, which the game states from the session's snapshot when the craft is in: game.ts).
+  loading.setHeading(scenario.name, scenario.start.kind === 'pad' ? (defs.sites[scenario.site]?.name ?? '') : '');
   await fonts;
 
   // Settings > Graphics: the model is put in place when the features have declared their settings (game.ts).

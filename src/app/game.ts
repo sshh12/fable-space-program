@@ -38,7 +38,7 @@ import type { SimSnapshot } from '@/core/contracts/sim';
 import type { MapUpdateResult } from '@/core/contracts/ui';
 import type { GpuHandle } from '@/core/gpu/device';
 import { createAudioEngine, type FableAudioEngine } from '@/audio';
-import { activeVesselOf } from '@/core/access/snapshotAccess';
+import { followedVesselOf } from '@/core/access/snapshotAccess';
 import { buildAudioListener, buildLodObservers, createCameraInputMapper, createChaseRig, createCockpitRig, createMapRig, createViewManager, smoothBlend, vesselComRoot, type ChaseRig, type CockpitRig, type ViewFrame, type ViewManager } from '@/camera';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import type { Quat } from '@/core/math/quat';
@@ -203,15 +203,36 @@ export interface Game {
   stop(): void;
 }
 
+/**
+ * Make the game. WHERE A SESSION IS LET GO, IT IS DISPOSED (`FlightSession.dispose`; docs/handoff/session-switch.md
+ * 11.4): here when the game cannot be made after its session exists (the renderer's creation fails, the start's
+ * ground is refused); in the frame loop when a frame throws; in `Game.stop()`, which the page calls when it goes.
+ */
 export async function createGame(deps: GameDeps): Promise<Game> {
+  let session: LocalSession | null = null;
+  try {
+    return await buildGame(deps, (made) => (session = made));
+  } catch (e) {
+    (session as LocalSession | null)?.dispose();
+    throw e;
+  }
+}
+
+async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => void): Promise<Game> {
   const { canvas, uiRoot, gpu, defs, scenarioId, settings, reportError, loading } = deps;
 
   // ------------------------------------------------------------------------- simulation and height authority
   loading.begin('sim', { detail: 'height authority, vehicle, scenario' });
   const terrain = await createTerrainProvider(defs, createFetchTileSource('/tiles'));
   const sim = createSession(defs, scenarioId, { terrain });
+  onSession(sim);
   loading.update('sim', { detail: 'ground under the vehicle for the physics' });
-  const simReady = sim.ready.then(() => loading.finish('sim', { detail: 'ready' }));
+  const simReady = sim.ready.then(() => {
+    loading.finish('sim', { detail: 'ready' });
+    // A start that is not on a pad is headed by its craft, as the snapshot names it (`peek` drains no event).
+    const craft = sim.scenario.start.kind === 'pad' ? null : followedVesselOf(sim.peek());
+    if (craft) loading.setHeading(sim.scenario.name, craft.name);
+  });
 
   // ---------------------------------------------------------------------------------------------- input
   // Windowed and uncaptured unless asked for (`?capture=1`): every binding works without the keyboard lock (they
@@ -287,7 +308,8 @@ export async function createGame(deps: GameDeps): Promise<Game> {
       gates: () => ({ ground: sim.terrainPending() === null && !sim.held, models: core.meshes.isIdle() && (features.vessels.isIdle === undefined || features.vessels.isIdle()) }),
       flightCamera: () => views.camera,
       handOver(from, seconds, arrived) {
-        const v = activeVesselOf(snapshot);
+        // (Where the view goes is the vessel it follows: the seat's craft from the frame the seat is taken.)
+        const v = followedVesselOf(snapshot);
         // The flight begins in the chase view from outside (the transit ends on its pose); the lever is closed.
         views.setMode('chase', snapshot);
         chase.resetView();
@@ -503,7 +525,8 @@ export async function createGame(deps: GameDeps): Promise<Game> {
     const debug = features.terrain.debug;
     const t = debug.stats();
     const st = t.stream;
-    const active = snapshot.vessels.find((v) => v.id === snapshot.activeVesselId);
+    // (The body IN VIEW: that of the vessel the view follows, the seat's craft or what the session keeps in view.)
+    const active = followedVesselOf(snapshot);
     const res = active ? debug.residency(active.bodyId) : null;
     ground.wanted = res ? res.wanted.reduce((a, n) => a + n, 0) : 0;
     ground.resident = res ? res.resident.reduce((a, n) => a + n, 0) : 0;
@@ -759,7 +782,7 @@ export async function createGame(deps: GameDeps): Promise<Game> {
   /** One frame of the hand-over: the menu's last pose, held about the craft, blended into the flight rigs' camera. */
   const handedOver = (v: ViewFrame, realDt: number): ViewFrame => {
     const h = hand!;
-    const vessel = activeVesselOf(snapshot);
+    const vessel = followedVesselOf(snapshot);
     h.t = Math.min(1, h.t + Math.max(0, realDt) / h.seconds);
     if (!vessel || h.t >= 1) {
       hand = null;
@@ -795,6 +818,8 @@ export async function createGame(deps: GameDeps): Promise<Game> {
       const message = `frame: ${e instanceof Error ? e.message : String(e)}`;
       reportError(message);
       deps.onFatal(message);
+      // The game draws no more: its session is let go here (its terrain holds are given back).
+      sim.dispose();
       return;
     }
     requestAnimationFrame(loop);
