@@ -5,6 +5,25 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 
 MEASURED MISSES, FIRST (builder 5, 2026-12-03, at its stop; section "Builder 5" has each in full):
 
+0. **ON HEAD (11:32Z) A STAGING BREAK-UP RESYNCS, AND THE UNIT SUITE IS RED FOR IT: IT WAS GREEN ON THE SAME
+   src/client 70 MINUTES BEFORE.** `npx vitest run tests/unit/client/crash.test.ts`: seed 6 (the stack breaking
+   on its pad at 150 ms) holds the whole craft 200 ms, has 79 corrections, the largest 49.8 m, 4 RESYNCED
+   (it passed in the suite run of 10:21:47Z: 232 passed; src/client has not changed since, commit 1f7ee76b).
+   THE ZERO-REVERSAL LINE FLOWN FROM SEED 0 FROM 11:10Z: in its first 363 seeds 116 of the 121 STAGING runs
+   ask for their island (450 resyncs, 739 islands entered where it was one a run, 221 RESYNCED; the first
+   reason is always "a pose out of the correction bounds" of a piece of the first staging, then "older than
+   the replica's ring" after the island was sent again); the overheat and the landing runs are clean; AND
+   STILL 0 REVERSALS, 0 pieces rejoined, 0 staging events shown twice, 0 outcomes before the server.
+   WHAT CHANGED BETWEEN: the universe's 00a2e559 (10:27Z, "a seat ends a fate's unattended run"), the session
+   switch's 2ff29f38 and 330e5456, server-persistence's fb05cd83 and 1fe2aa5a (the session layer's client and
+   server halves, request server-persistence-5). NOT TRACED, AND NOT SHOWN TO BE THE CLIENT'S OR ANOTHER'S:
+   seed 0 is the same with the universe's switches `ack.route`, `ack.dropped`, `ack.ownBatch` and
+   `U13.seatEnds` off (`npx tsx out/scratch/netcode-client/b5-seed0.ts`); the server half's change keeps the
+   old acknowledgement when `inputApplied` is given no `atOnce`, which is how the harness's glue calls it.
+   THE HARNESS'S GLUE HAS NOT TAKEN THE LINES OF docs/requests/server-persistence-5.md (the fate of an input as
+   `HostListener.inputApplied`'s sixth argument, `dropped(accountId)`, a second `commandResult`): start there,
+   then at 00a2e559 with a staging seed (`SEED=0 npx tsx out/scratch/netcode-client/b5-seed0.ts`, 10 s).
+
 1. **THE SESSION'S COST ON THE APP'S THREAD MISSES BOTH BOUNDS**: the frame with two integrated craft p99 8.0
    to 8.3 ms (median 0.7 ms) where the bound is 1.5 ms; a 150 ms replay of ten craft 25.3 ms where it is
    2 ms (Node, through the CPU gate, under load). In Chrome the frame of the launch stack ALONE has a median
@@ -111,7 +130,9 @@ above lists; (vi) is not.
 ## STATE: the newest line is the truth
 
 - 2026-12-03, BUILDER 5, AT ITS STOP (the commit of this hand-off; src/client as of 1f7ee76b, labs/net and the
-  browser spec as of the commits after it). The suite: `npx vitest run src/client tests/unit/client
+  browser spec as of the commits after it). THE SUITE IS RED ON HEAD SINCE SOMETHING THAT LANDED BETWEEN 10:22Z
+  AND 11:10Z OUTSIDE src/client (miss 0 at the top: crash.test.ts seed 6, a staging break-up that resyncs).
+  AS LAST RUN WHOLE (10:21:47Z, the same src/client): `npx vitest run src/client tests/unit/client
   tools/dev/boundaries.test.ts` 21 files, 232 passed and 1 EXPECTED FAIL (request universe-directory-17 item 1:
   cruise.test.ts; the markers of universe-directory-19 and of this package's own cruise miss are gone).
   Typecheck of src/client, tests/net/client, tests/unit/client, labs/net OK; check-stubs OK. The wire is
