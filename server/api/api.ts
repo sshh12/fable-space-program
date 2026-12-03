@@ -47,7 +47,7 @@ export interface ApiResponse {
   body: Uint8Array;
 }
 
-const ROUTES: Record<string, 'GET' | 'POST'> = { '/api/account': 'POST', '/api/recover': 'POST', '/api/recovery/renew': 'POST', '/api/account/rename': 'POST', '/api/account/delete': 'POST', '/api/lobbies': 'GET' };
+const ROUTES: Record<string, 'GET' | 'POST'> = { '/api/account': 'POST', '/api/recover': 'POST', '/api/recovery/renew': 'POST', '/api/account/rename': 'POST', '/api/account/delete': 'POST', '/api/lobbies': 'GET', '/api/challenge': 'GET' };
 const bytesOf = (base64: unknown): Uint8Array | null => (typeof base64 === 'string' && /^[A-Za-z0-9+/_-]+=*$/.test(base64) ? new Uint8Array(Buffer.from(base64, 'base64')) : null);
 
 export class Api {
@@ -108,6 +108,8 @@ export class Api {
       return lobbies ? served(200, { lobbies }) : refuse({ status: 503, reason: 'standby' });
     }
     if (!d.open()) return refuse({ status: 503, reason: 'standby' });
+    // A nonce for one proof (renew, rename, delete): this server's, spent when it is presented, good for two minutes.
+    if (req.path === '/api/challenge') return served(200, d.accounts.challenges.issue(d.now()));
     const body = (typeof req.body === 'object' && req.body !== null ? req.body : null) as Record<string, unknown> | null;
     if (body === null) return refuse({ status: 400, reason: 'The request is not JSON' });
     const now = d.now();
@@ -124,22 +126,23 @@ export class Api {
         const r = await d.accounts.recover(body.code, key, req.address, now);
         return r.ok ? served(200, { accountId: r.accountId, callsign: r.callsign, recoveryCode: r.recoveryCode }) : refuse(r);
       }
+      // (THE THREE PROOFS: each over a sentence that ends with a nonce of `GET /api/challenge`, spent when presented; review 1, finding 3.)
       case '/api/recovery/renew': {
         const proof = bytesOf(body.proof);
-        if (typeof body.accountId !== 'string' || proof === null) return refuse({ status: 400, reason: 'accountId and proof (base64) are needed' });
-        const r = await d.accounts.renew(body.accountId, proof);
+        if (typeof body.accountId !== 'string' || typeof body.nonce !== 'string' || proof === null) return refuse({ status: 400, reason: 'accountId, nonce (of /api/challenge) and proof (base64) are needed' });
+        const r = await d.accounts.renew(body.accountId, body.nonce, proof, now);
         return r.ok ? served(200, { recoveryCode: r.recoveryCode }) : refuse(r);
       }
       case '/api/account/rename': {
         const proof = bytesOf(body.proof);
-        if (typeof body.accountId !== 'string' || typeof body.callsign !== 'string' || proof === null) return refuse({ status: 400, reason: 'accountId, callsign and proof (base64) are needed' });
-        const r = await d.accounts.rename(body.accountId, body.callsign, proof, now);
+        if (typeof body.accountId !== 'string' || typeof body.callsign !== 'string' || typeof body.nonce !== 'string' || proof === null) return refuse({ status: 400, reason: 'accountId, callsign, nonce (of /api/challenge) and proof (base64) are needed' });
+        const r = await d.accounts.rename(body.accountId, body.callsign, body.nonce, proof, now);
         return r.ok ? served(200, { callsign: r.callsign }) : refuse(r);
       }
       default: {
         const proof = bytesOf(body.proof);
-        if (typeof body.accountId !== 'string' || proof === null) return refuse({ status: 400, reason: 'accountId and proof (base64) are needed' });
-        const r = await d.accounts.delete(body.accountId, proof);
+        if (typeof body.accountId !== 'string' || typeof body.nonce !== 'string' || proof === null) return refuse({ status: 400, reason: 'accountId, nonce (of /api/challenge) and proof (base64) are needed' });
+        const r = await d.accounts.delete(body.accountId, body.nonce, proof, now);
         return r.ok ? served(200, { deleted: true }) : refuse(r);
       }
     }

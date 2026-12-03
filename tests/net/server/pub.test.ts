@@ -117,12 +117,33 @@ describe('the API and the publisher: combined shape, host stack, one isolate', (
     // Callsigns are unique without regard to case; a reserved word is nobody's.
     expect((await post(`${api()}/api/account`, { callsign: `Ann${tag}`, publicKey: (await newKey()).publicKey })).status).toBe(409);
     expect((await post(`${api()}/api/account`, { callsign: 'operator', publicKey: (await newKey()).publicKey })).status).toBe(400);
+    // A PROOF IS OVER A SENTENCE THAT ENDS WITH A NONCE OF THE SERVER'S, SPENT WHEN IT IS PRESENTED (review 1, finding 3).
+    const challenge = async (): Promise<string> => {
+      const res = await fetch(`${api()}/api/challenge`);
+      expect(res.status).toBe(200);
+      const c = (await res.json()) as { nonce: string; expiresInS: number };
+      expect(c.expiresInS).toBe(120);
+      return c.nonce;
+    };
     // Renew: the device key signs the sentence; the code that was shown first is dead.
-    const renewed = await post(`${api()}/api/recovery/renew`, { accountId: ann.accountId, proof: await ann.sign(`renew:${ann.accountId}`) });
+    const nonce1 = await challenge();
+    const renewal = { accountId: ann.accountId, nonce: nonce1, proof: await ann.sign(`renew:${ann.accountId}:${nonce1}`) };
+    const renewed = await post(`${api()}/api/recovery/renew`, renewal);
     expect(renewed.status).toBe(200);
     const code2 = renewed.json.recoveryCode as string;
     expect(code2).not.toBe(ann.recoveryCode);
-    expect((await post(`${api()}/api/recovery/renew`, { accountId: ann.accountId, proof: await ann.sign(`renew:someone-else`) })).status).toBe(401);
+    // THE REVIEWER'S REPLAY: the same request again, a second and a half later, from another address: REFUSED (it
+    // was answered 200 with a second code, and that code bound a stranger's key to the account).
+    await sleep(1500);
+    const replay = await post(`${api()}/api/recovery/renew`, renewal, { 'x-real-ip': '10.9.8.7' });
+    expect(replay).toMatchObject({ status: 401, json: { error: expect.stringMatching(/used already or has lapsed/) } });
+    // The sentence of before (no nonce), a nonce the server never handed out, and another account's sentence: refused.
+    expect((await post(`${api()}/api/recovery/renew`, { accountId: ann.accountId, proof: await ann.sign(`renew:${ann.accountId}`) })).status).toBe(400);
+    expect((await post(`${api()}/api/recovery/renew`, { accountId: ann.accountId, nonce: 'bm90LW9mLXRoaXMtc2VydmVy', proof: await ann.sign(`renew:${ann.accountId}:bm90LW9mLXRoaXMtc2VydmVy`) })).status).toBe(401);
+    const nonce2 = await challenge();
+    expect((await post(`${api()}/api/recovery/renew`, { accountId: ann.accountId, nonce: nonce2, proof: await ann.sign(`renew:someone-else:${nonce2}`) })).status).toBe(401);
+    // (A nonce is spent by a proof that did not verify too.)
+    expect((await post(`${api()}/api/recovery/renew`, { accountId: ann.accountId, nonce: nonce2, proof: await ann.sign(`renew:${ann.accountId}:${nonce2}`) })).status).toBe(401);
     const device2 = await newKey();
     expect((await post(`${api()}/api/recover`, { code: ann.recoveryCode, publicKey: device2.publicKey })).status).toBe(401);
     // Recover on a new device, typed as people type: the account, a third code, and the second is dead.
@@ -138,18 +159,26 @@ describe('the API and the publisher: combined shape, host stack, one isolate', (
     expect(ann2.token).not.toBeNull();
     // Rename: once; the second inside thirty days is refused with its wait; a taken callsign is refused.
     const bob = await WireClient.create(`bob${tag}`, health.buildId, defsHash);
-    const taken = await post(`${api()}/api/account/rename`, { accountId: ann.accountId, callsign: bob.callsign, proof: await ann.sign(`rename:${ann.accountId}:${bob.callsign}`) });
+    const rename = async (callsign: string, signedCallsign: string): Promise<Awaited<ReturnType<typeof post>>> => {
+      const nonce = await challenge();
+      return post(`${api()}/api/account/rename`, { accountId: ann.accountId, callsign, nonce, proof: await ann.sign(`rename:${ann.accountId}:${signedCallsign}:${nonce}`) });
+    };
+    const taken = await rename(bob.callsign, bob.callsign);
     expect(taken.status).toBe(409);
-    const renamed = await post(`${api()}/api/account/rename`, { accountId: ann.accountId, callsign: `anna${tag}`, proof: await ann.sign(`rename:${ann.accountId}:ANNA${tag}`) });
+    const renamed = await rename(`anna${tag}`, `ANNA${tag}`);
     expect(renamed).toMatchObject({ status: 200, json: { callsign: `ANNA${tag}` } });
-    const again = await post(`${api()}/api/account/rename`, { accountId: ann.accountId, callsign: `annb${tag}`, proof: await ann.sign(`rename:${ann.accountId}:ANNB${tag}`) });
+    const again = await rename(`annb${tag}`, `ANNB${tag}`);
     expect(again.status).toBe(429);
     expect(again.retryAfterS).toBeGreaterThan(29 * 86_400);
     expect(again.json.retryAfterS).toBe(again.retryAfterS);
     // Delete: the account is gone, its callsign is free, and no key of it opens a session.
     ann2.stop();
-    expect((await post(`${api()}/api/account/delete`, { accountId: bob.accountId, proof: await ann.sign(`delete:${bob.accountId}`) })).status).toBe(401);
-    expect(await post(`${api()}/api/account/delete`, { accountId: ann.accountId, proof: await ann.sign(`delete:${ann.accountId}`) })).toMatchObject({ status: 200, json: { deleted: true } });
+    const nonce3 = await challenge();
+    expect((await post(`${api()}/api/account/delete`, { accountId: bob.accountId, nonce: nonce3, proof: await ann.sign(`delete:${bob.accountId}:${nonce3}`) })).status).toBe(401);
+    const nonce4 = await challenge();
+    const deletion = { accountId: ann.accountId, nonce: nonce4, proof: await ann.sign(`delete:${ann.accountId}:${nonce4}`) };
+    expect(await post(`${api()}/api/account/delete`, deletion)).toMatchObject({ status: 200, json: { deleted: true } });
+    expect((await post(`${api()}/api/account/delete`, deletion)).status).toBe(401);
     const gone = WireClient.of(ann.accountId, ann.callsign, device2.pair.privateKey, health.buildId, defsHash);
     gone.connect();
     await until('the deleted account refused', () => gone.refusal !== null, 15_000, 50);

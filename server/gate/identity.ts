@@ -105,10 +105,57 @@ export interface AccountLimitsOptions {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 
+/**
+ * THE SERVER'S NONCES FOR THE PROOFS OF THE API (review 1, finding 3). Outside a session an account is proved
+ * by its device key's signature over a sentence; a sentence that is constant (`renew:<accountId>`) is a key
+ * that works for ever once it was seen: replayed, it handed out a fresh recovery code, and with the code a
+ * stranger's device was bound to the account. So every such sentence ends with a nonce THE SERVER HANDED OUT
+ * (`GET /api/challenge`), which is SPENT WHEN IT IS PRESENTED, whatever the outcome, and lapses by itself: a
+ * proof is good once, for two minutes. Kept in memory (a restart forgets them: a client asks again), bounded.
+ */
+export class Challenges {
+  private readonly open = new Map<string, number>();
+  readonly counts = { issued: 0, spent: 0, refused: 0 };
+
+  constructor(
+    private readonly lifeS = 120,
+    private readonly max = 20_000,
+  ) {}
+
+  issue(now: number): { nonce: string; expiresInS: number } {
+    // (Bounded: what has lapsed goes first, then the oldest.)
+    if (this.open.size >= this.max) for (const [k, until] of this.open) if (until <= now || this.open.size >= this.max) this.open.delete(k);
+    const nonce = Buffer.from(webcrypto.getRandomValues(new Uint8Array(18))).toString('base64url');
+    this.open.set(nonce, now + this.lifeS * 1000);
+    this.counts.issued++;
+    return { nonce, expiresInS: this.lifeS };
+  }
+
+  /** True once for a nonce this server handed out and that has not lapsed; the nonce is gone either way. */
+  spend(nonce: unknown, now: number): boolean {
+    const until = typeof nonce === 'string' ? this.open.get(nonce) : undefined;
+    if (typeof nonce === 'string') this.open.delete(nonce);
+    if (until === undefined || until <= now) {
+      this.counts.refused++;
+      return false;
+    }
+    this.counts.spent++;
+    return true;
+  }
+
+  get outstanding(): number {
+    return this.open.size;
+  }
+}
+
+const SPENT: Refused = { ok: false, status: 401, reason: 'This proof was used already or has lapsed: ask for a new challenge' };
+
 export class Accounts {
   private readonly created: AddressCount;
   private readonly recoveries: AddressCount;
   readonly counts = { created: 0, recovered: 0, recoverFailed: 0, renewed: 0, renamed: 0, deleted: 0, limited: 0 };
+  /** The nonces the proofs of renew, rename and delete are signed over (`GET /api/challenge`). */
+  readonly challenges = new Challenges();
 
   constructor(
     private readonly db: Db,
@@ -221,9 +268,14 @@ export class Accounts {
     return { ok: true, accountId: got.id, callsign: got.callsign, recoveryCode };
   }
 
-  /** A new recovery code for the account whose device key signed utf8('renew:' + accountId); the old one stops working. */
-  async renew(accountId: string, signature: Uint8Array): Promise<RenewResult> {
-    if (!(await this.signedBy(accountId, signature, `renew:${accountId}`))) return { ok: false, status: 401, reason: 'This device key is not known' };
+  /**
+   * A new recovery code for the account whose device key signed utf8('renew:' + accountId + ':' + nonce), `nonce`
+   * one of this server's challenges, spent here; the old code stops working. (The sentence names no key: a
+   * renewal binds none. What binds a device is the code itself at `recover`, which is single-use too.)
+   */
+  async renew(accountId: string, nonce: unknown, signature: Uint8Array, now: number): Promise<RenewResult> {
+    if (!this.challenges.spend(nonce, now)) return SPENT;
+    if (!(await this.signedBy(accountId, signature, `renew:${accountId}:${String(nonce)}`))) return { ok: false, status: 401, reason: 'This device key is not known' };
     const recoveryCode = newRecoveryCode();
     const hash = await hashRecoveryCode(recoveryCode);
     await this.write(async (c) => {
@@ -237,11 +289,12 @@ export class Accounts {
     return { ok: true, recoveryCode };
   }
 
-  /** Another callsign for the account whose device key signed utf8('rename:' + accountId + ':' + the new callsign in upper case). */
-  async rename(accountId: string, callsignGiven: string, signature: Uint8Array, now: number): Promise<RenameResult> {
+  /** Another callsign for the account whose device key signed utf8('rename:' + accountId + ':' + the new callsign in upper case + ':' + nonce); the nonce is spent here. */
+  async rename(accountId: string, callsignGiven: string, nonce: unknown, signature: Uint8Array, now: number): Promise<RenameResult> {
     const sign = this.checkCallsign(callsignGiven);
     if (!sign.ok) return sign;
-    if (!(await this.signedBy(accountId, signature, `rename:${accountId}:${sign.callsign}`))) return { ok: false, status: 401, reason: 'This device key is not known' };
+    if (!this.challenges.spend(nonce, now)) return SPENT;
+    if (!(await this.signedBy(accountId, signature, `rename:${accountId}:${sign.callsign}:${String(nonce)}`))) return { ok: false, status: 401, reason: 'This device key is not known' };
     let waitS: number | null = null;
     try {
       await this.write(async (c) => {
@@ -263,11 +316,13 @@ export class Accounts {
   }
 
   /**
-   * The account whose device key signed utf8('delete:' + accountId) is gone: its record, its device keys and its
-   * recovery code; the callsign is free. Its ships are the universe's and lapse by the expiry rules (15.5).
+   * The account whose device key signed utf8('delete:' + accountId + ':' + nonce) is gone (the nonce is spent
+   * here): its record, its device keys and its recovery code; the callsign is free. Its ships are the universe's
+   * and lapse by the expiry rules (15.5).
    */
-  async delete(accountId: string, signature: Uint8Array): Promise<DeleteResult> {
-    if (!(await this.signedBy(accountId, signature, `delete:${accountId}`))) return { ok: false, status: 401, reason: 'This device key is not known' };
+  async delete(accountId: string, nonce: unknown, signature: Uint8Array, now: number): Promise<DeleteResult> {
+    if (!this.challenges.spend(nonce, now)) return SPENT;
+    if (!(await this.signedBy(accountId, signature, `delete:${accountId}:${String(nonce)}`))) return { ok: false, status: 401, reason: 'This device key is not known' };
     await this.write(async (c) => {
       await c.query('delete from account where id = $1::uuid', [accountId]);
     });
