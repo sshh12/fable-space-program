@@ -82,6 +82,20 @@ export async function recordGpuMade(page: Page, opts: { textures?: boolean } = {
         return create.call(this, d);
       };
     }
+    if (!textures) return;
+    // What is WRITTEN to textures, call by call (the terrain's tiles, the models' maps in bands, the cabin's
+    // displays): the megapixels a frame hands the GPU process are its work too.
+    const queue = (globalThis as unknown as { GPUQueue?: { prototype: Record<string, (this: unknown, ...args: unknown[]) => unknown> } }).GPUQueue?.prototype;
+    if (!queue) return;
+    for (const kind of ['writeTexture', 'copyExternalImageToTexture']) {
+      const write = queue[kind]!;
+      queue[kind] = function (...args: unknown[]) {
+        const size = args[args.length - 1] as number[] | { width: number; height?: number; depthOrArrayLayers?: number } | undefined;
+        const [w, h, n] = Array.isArray(size) ? [size[0] ?? 1, size[1] ?? 1, size[2] ?? 1] : [size?.width ?? 1, size?.height ?? 1, size?.depthOrArrayLayers ?? 1];
+        made.push({ kind, label: `${w}x${h}x${n}`, at: performance.now() });
+        return write.apply(this, args);
+      };
+    }
   }, opts.textures === true);
 }
 

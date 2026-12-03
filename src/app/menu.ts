@@ -160,6 +160,11 @@ export interface MenuDeps {
   reportError(message: string): void;
   /** The gates of the transit that are the scene's: the simulation has the ground under the craft, the craft's models are in. */
   gates(): { ground: boolean; models: boolean };
+  /**
+   * A transit's camera flight begins, to a pad of a site on `bodyId`: what its arrival will show is asked for now,
+   * ahead of the camera (the destination's material set, the pad's structures and maps, the craft's).
+   */
+  transitBegins?(request: SpawnRequest, bodyId: string): void;
   /** The camera the flight's rigs presented last (a leave rises from it); null before the first flight. */
   flightCamera(): CameraState | null;
   /**
@@ -196,6 +201,16 @@ export interface MenuHost {
    * of its own, 20 to 30 ms of one task); null when the menu has not analysed that vehicle.
    */
   vehicleFacts(vehicle: VehicleDef): { massWet: number; diameter: number; height: number } | null;
+  /** True while a transit's camera flight is on (the launch key to the hand-over). */
+  readonly inTransit: boolean;
+  /**
+   * THE LAUNCH A REHEARSAL FLIES before the page's first flight (launchRehearsal.ts; request app-integration-34):
+   * the first mission of the definitions in id order that a presentable craft flies from the home site, as the
+   * menu would launch it - that craft from the mission's own pad, the mission riding on the spawn. It is the
+   * launch the hub's first choices lead to; a player who chooses another craft or pad still finds the launch's
+   * and the ignition's code run once. Null when the definitions have no such mission.
+   */
+  rehearsalLaunch(): SpawnRequest | null;
   /** One frame while the menu or the transit has the view: the camera to render with; null in flight. */
   frame(snapshot: SimSnapshot, realDt: number, frameMs: number): CameraState | null;
   /** After the frame: the shell's own update, and the flight menu's key. */
@@ -580,6 +595,7 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     };
     lastTransit = null;
     glide = null;
+    deps.transitBegins?.(request, s.bodyId);
   };
   /** Back at the menu: the reverse of the way in, then the shell is told. */
   const riseToMenu = (): void => {
@@ -858,6 +874,21 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     vehicleFacts(vehicle) {
       const caps = analyses.get(stores.rules.get())?.get(vehicle.id);
       return caps ? { massWet: caps.massWet, diameter: caps.diameter, height: caps.height } : null;
+    },
+    get inTransit() {
+      return transit !== null;
+    },
+    rehearsalLaunch() {
+      const id = Object.keys(defs.scenarios)
+        .sort()
+        .find((x) => {
+          const s = defs.scenarios[x]!;
+          return isMissionScenario(s) && s.site === site.id && presentable.has(s.vehicle);
+        });
+      const mission = id !== undefined ? defs.scenarios[id]! : null;
+      const vehicle = mission ? defs.vehicles[mission.vehicle] : undefined;
+      if (!mission || !vehicle) return null;
+      return { vehicleId: vehicle.id, site: site.id, pad: mission.pad ?? homePad.id, slot: { kind: 'live' }, name: vehicle.name, mission: mission.id };
     },
     present(snapshot, realDt) {
       // (No display craft in the boot's frames: run a3 named what is made at the first turntable, and it is not

@@ -54,7 +54,7 @@ import type { ExactFrame } from '@/core/contracts/testApi';
 import { createFlightController, createInputSystem, DEFAULT_BINDINGS, installUnloadGuard, keyHelpEntries, keyLabel, type FlightController, type InputSystem } from '@/input';
 import { cockpitLayouts } from '@/render/cockpit';
 import { coreOf, createRenderer, type CoreRenderer } from '@/render/core';
-import { createSession } from '@/session';
+import { createSession, rehearse } from '@/session';
 import { DEFAULT_STREAMER_OPTIONS } from '@/render/terrain';
 import { createTerrainProvider, type TerrainAuthority } from '@/terrain';
 import type { IntakeStats } from '@/terrain/intake';
@@ -66,6 +66,7 @@ import { createGameFeatures, type GameFeatures } from './features';
 import { createGpuBallast, type GpuBallast } from './ballast';
 import { prepareAppGraphics, startAppGraphics, type AppGraphics } from './graphics';
 import { holdHomeHeights, homeTerrainBodies, type HomeHeights } from './homeHeights';
+import { createLaunchRehearsal, type LaunchRehearsalReport } from './launchRehearsal';
 import type { LoadingReport, LoadingScreen, StepProgress } from './loading';
 import { createMenuHost, type MenuHost } from './menu';
 import { createPendingSession } from './pendingSession';
@@ -253,6 +254,8 @@ export interface Game {
   starting(): string[];
   /** Ids of the started render features that report work in progress (`isIdle()` false). */
   busyFeatures(): string[];
+  /** The launch's rehearsal (menu path; launchRehearsal.ts): its state, its slices by phase and their time; null on the direct path. */
+  rehearsal(): LaunchRehearsalReport | null;
   /** The frames that came late, the latest 512 (`LongInterval`). */
   longIntervals(): LongInterval[];
   /** Latest presented snapshot and camera. */
@@ -517,7 +520,23 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       reportError,
       ...(deps.menu.reducedMotion !== undefined ? { reducedMotion: deps.menu.reducedMotion } : {}),
       ...(deps.menu.uiScale !== undefined ? { uiScale: deps.menu.uiScale } : {}),
-      gates: () => ({ ground: sim.terrainPending() === null && !sim.held, models: core.meshes.isIdle() && (features.vessels.isIdle === undefined || features.vessels.isIdle()) }),
+      // THE TRANSIT NEVER WAITS FOR THE NETWORK'S FULL MAPS, AND NEVER SHOWS LESS THAN WHAT IS THERE (the lead's
+      // decision on request app-integration-32, item 4). Its hold is for what would be MISSING at its arrival:
+      // the craft and its pad stand whole (every part's and every structure's geometry in: never half a craft)
+      // and of every map of theirs at least the reduced copy is on screen (`unseen` 0). The full maps have the
+      // camera's own flight to arrive in; where they are not in when it arrives, the flight begins on the reduced
+      // copies and they refine in place. (A frame-exact capture still waits for them: the features' `isIdle()`.)
+      gates: () => ({
+        ground: sim.terrainPending() === null && !sim.held,
+        models: core.meshes.loads().unseen === 0 && features.vessels.stats.waiting === 0 && features.vessels.stats.building === 0 && features.site.stats.building === 0,
+      }),
+      // What the arrival will show is asked for when the camera sets off (it is in already on the home site, asked
+      // behind the title's key; a launch to another site or of another craft finds it on its way).
+      transitBegins(request, bodyId) {
+        features.terrain.requestMaterials(bodyId).catch((e: unknown) => reportError(`terrain: the material set of ${bodyId}: ${e instanceof Error ? e.message : String(e)}`));
+        features.site.askTextures(request.site, request.pad);
+        features.vessels.askTextures(request.vehicleId);
+      },
       flightCamera: () => views.camera,
       handOver(from, seconds, arrived, missionId) {
         // (Where the view goes is the vessel it follows: the seat's craft from the frame the seat is taken.)
@@ -529,6 +548,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         hudUnderMenu = null;
         hud.setVisible(settings.hud);
         core.meshes.setTextureUploadBudget(FLIGHT_TEXTURE_UPLOAD_MS);
+        // The flight begins: a rehearsal that is not over is given up (this flight runs its code itself).
+        rehearsal?.end();
         hand = v && seconds > 0 ? { offset: v3.sub(from.positionRoot, vesselComRoot(v)), q: from.qViewToRoot, t: 0, seconds, arrived } : null;
         if (!hand) arrived();
         // `&pilot=1` on the menu path: the scripted pilot flies the mission the launch carried from here (the
@@ -1157,7 +1178,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       // THE FIRST FRAME IS DRAWN: the features that are not in its picture start now, behind it (menu path).
       startBehindFirstFrame();
     }
-    noteFrameEnd(performance.now() - functionFrom);
+    const functionMs = performance.now() - functionFrom;
+    noteFrameEnd(functionMs);
+    // The launch's rehearsal takes a slice in a frame that has the room for one (launchRehearsal.ts): behind the
+    // title's key, with the menu's view at rest or - its light phase - in a transit; never in a flight.
+    rehearsal?.frame(!menu || held || !menu.owns ? 'elsewhere' : menu.inTransit ? 'transit' : 'menu', functionMs);
     frames++;
     // (A start behind the first frame waits for a frame between itself and the one before it.)
     if (frameWaiters.length > 0) for (const drawn of frameWaiters.splice(0)) drawn();
@@ -1262,6 +1287,43 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
    * then waits for the next time the hub is in view. One attempt a page: an interrupted run stays due and is
    * offered by Settings, never begun again unasked. `&calibrate=0`: none is begun.
    */
+  // ------------------------------------------------------------------------------- the launch's rehearsal
+  /**
+   * THE LAUNCH'S REHEARSAL (menu path; launchRehearsal.ts; request app-integration-34): a scratch session launches
+   * the craft of the definitions' first mission from its pad on the page's own height authority, fires its first
+   * stage and flies it past the clamps' release, a slice a frame in frames that have the room - so that the
+   * player's own launch and ignition are not the first run of their code. It begins behind the title's key when
+   * the sites' body's heights are in (the scratch launch reads the pad's ground from the page's authority, as
+   * the flight's will), is given the same slices and the same analysis of the craft as the flight's launch, and
+   * is given up when a flight begins first.
+   */
+  let nothingToRehearse = false;
+  const rehearsal = deps.menu
+    ? createLaunchRehearsal({
+        begin() {
+          const heights = homeHeights as HomeHeights | null;
+          if (nothingToRehearse || !menu || loading.active || !heights || !heights.ready()) return null;
+          const launch = menu.rehearsalLaunch();
+          if (!launch) {
+            nothingToRehearse = true;
+            return null;
+          }
+          return rehearse(defs, scenarioId, { terrain, launchSliceVertices: LAUNCH_SLICE_VERTICES, vehicleFacts: (vehicle) => menu?.vehicleFacts(vehicle) ?? null, launch, presses: 1 });
+        },
+        now: () => performance.now(),
+        // (Where a slice's work has ended: a launch's slice runs when its caller's turn ends, in promise jobs - the chain the loop measures a frame's own with.)
+        afterJobs(then) {
+          let hops = AFTER_FRAME_HOPS;
+          const hop = (): void => {
+            if (--hops > 0) queueMicrotask(hop);
+            else then();
+          };
+          queueMicrotask(hop);
+        },
+        onError: reportError,
+      })
+    : null;
+
   let calibrationWarmed = false;
   const firstCalibration = (g: AppGraphics, m: MenuHost): void => {
     const c = g.calibration;
@@ -1357,6 +1419,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       return [...starts.starting().map((id) => `starting ${id}`), ...busyFeatures(), ...(core.meshes.isIdle() ? [] : ['models']), ...(h && h.done < h.total ? [`ground heights ${h.done} of ${h.total}`] : [])];
     },
     starting: () => starts.starting(),
+    rehearsal: () => rehearsal?.report() ?? null,
     busyFeatures,
     longIntervals: () => lateFrames.map((l) => structuredClone(l)),
     snapshot: () => snapshot,
@@ -1413,6 +1476,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       window.removeEventListener('keydown', resumeAudio, true);
       window.removeEventListener('pointerdown', resumeAudio, true);
       menu?.dispose();
+      rehearsal?.end();
       // (A shot that was in flight when the page went: its session is let go with the rest.)
       graphics?.calibration.runner.end();
       graphics?.dispose();

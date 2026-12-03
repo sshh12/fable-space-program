@@ -72,7 +72,13 @@ function causesOf(l: LongInterval, made: readonly string[], browser: LongFrame |
   const textures = l.textures.pendingBefore - l.textures.pending;
   if (textures > 0 || l.textures.total > l.textures.totalBefore) out.push(`model textures: ${Math.max(0, textures)} loads ended, ${l.textures.total - l.textures.totalBefore} asked for (${l.textures.pending} outstanding)`);
   if (l.shaders.pendingBefore !== l.shaders.pending || l.shaders.total > l.shaders.totalBefore) out.push(`shader work: ${l.shaders.total - l.shaders.totalBefore} begun, ${l.shaders.pendingBefore} outstanding before and ${l.shaders.pending} after`);
-  if (made.length > 0) out.push(`the device was asked for ${made.length} thing(s): ${made.slice(0, 6).join('; ')}${made.length > 6 ? `; and ${made.length - 6} more` : ''}`);
+  // What the device was asked to make, and what was written to its textures (megapixels: the GPU process's share of an upload).
+  const written = made.filter((m) => m.startsWith('writeTexture ') || m.startsWith('copyExternalImageToTexture '));
+  const created = made.filter((m) => !written.includes(m));
+  if (created.length > 0) out.push(`the device was asked for ${created.length} thing(s): ${created.slice(0, 6).join('; ')}${created.length > 6 ? `; and ${created.length - 6} more` : ''}`);
+  const megapixels = written.reduce((a, m) => a + (m.split(' ')[1] ?? '').split('x').reduce((p, n) => p * Number(n), 1), 0) / 1e6;
+  // (A frame of the menu writes under a megapixel: tiles a few at a time, a model's map in bands. Four or more in one interval is an upload worth naming.)
+  if (megapixels >= 4) out.push(`${written.length} texture writes, ${megapixels.toFixed(1)} megapixels`);
   if (l.previousFrameMs >= 8) out.push(`the frame function before it took ${l.previousFrameMs.toFixed(1)} ms`);
   const scripts = browser?.scripts.filter((s) => s.ms >= 5) ?? [];
   if (scripts.length > 0) out.push(`scripts: ${scripts.map((s) => `${s.ms.toFixed(0)} ms ${s.source}`).join('; ')}`);

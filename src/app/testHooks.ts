@@ -18,6 +18,7 @@ import { bodyAngularRadius, discInFrame, projectToFrame } from './framing';
 import type { PictureStop, PictureStopHit } from './pictureStops';
 import type { IntakeStats } from '@/terrain/intake';
 import type { BootTimeline, Game, LongInterval } from './game';
+import type { LaunchRehearsalReport } from './launchRehearsal';
 import type { LoadingReport } from './loading';
 import type { FrameBreakdown, FrameStage, FrameTrace, WindowStats } from './timing';
 
@@ -137,6 +138,8 @@ export interface AppDebug {
   longIntervals(): LongInterval[];
   /** The height authority's intake (`terrain.diagnostics().intake`): its slices, what they took up, the most one took; null when the authority was given no turn. */
   terrainIntake(): IntakeStats | null;
+  /** The launch's rehearsal (launchRehearsal.ts): its state, the slices it took by phase and their time, the frames that had no room; null on the direct path. */
+  rehearsal(): LaunchRehearsalReport | null;
   /** The terrain feature's streaming counters and per-body selection (fading tiles, deepest level, nodes). */
   terrainStats(): {
     stream: Record<string, number>;
@@ -422,6 +425,7 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
     starting: () => game.starting(),
     longIntervals: () => game.longIntervals(),
     terrainIntake: () => game.terrain.diagnostics().intake,
+    rehearsal: () => game.rehearsal(),
     terrainStats: () => {
       const t = game.features.terrain.debug.stats();
       return {
