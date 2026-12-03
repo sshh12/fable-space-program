@@ -364,6 +364,39 @@ extra(label): { progress(done, total), done() }
 window.__delivery(): DeliveryReport                          window.__app.cpuAfterFrame()
 ```
 
+```ts
+// ---- builder 3 ----
+// src/shell (on the lead's word; one commit of its own, 65bb70e4)
+Shell.calibrate(): boolean                                   // the host's entry to the calibration: Settings' own runCalibration; false = refused, nothing done
+canCalibrateNow(state: ShellState, at: { running: boolean; runnable: boolean; card: boolean }): boolean      // machine.ts
+// calibration.ts - the CalibrationHost over the game
+createCalibrationRunner(deps: CalibrationRunnerDeps): CalibrationRunner
+  // deps: { defs, table, canvas, gpu, renderer, terrain, makeSession(scenarioId): LocalSession, tiles: TileSource, packs: boolean, fetch }
+  // runner: { host: CalibrationHost; scene(): ShotScene | null; warm(): Promise<void>; resident(): boolean;
+  //           needs(): { total, have, absent: string[], failed: string[], warming }; end(); idleLog }
+ShotScene: { shotId: string; session: LocalSession; view(snapshot, realDt): ViewFrame }       // what game.ts draws while a shot is flown
+tileOfPath(path): { tileset, layer, key: TileKey } | null      SHOT_CHASE = { azimuth: 250 deg, elevation: 8 deg }
+// graphics.ts
+AppGraphicsDeps += shots: { defs, terrain, makeSession, tiles, packs, fetch }, cannotCalibrate(): string | null
+AppGraphics.calibration: { runner; firstRunDue(): boolean; firstRunTried(); running(): boolean; last(): CalibrationSummary | null; progress(): string[] }
+GraphicsHost.calibration.run                                 // the real run (was null): runCalibration, storeCalibration, setQuality(record.profile)
+// homeHeights.ts
+homeTerrainBodies(defs): string[]                            // the launch systems' terrain bodies, the sites' own first
+holdHomeHeights(terrain, bodies): HomeHeights                // { first, all, ready(), progress(), failed(), release() }; slot `app.home:<body>`
+// ballast.ts
+createGpuBallast(iterations): { feature: RenderFeature; setIterations(n); iterations() }      BALLAST_PASS = 'bench-slow-gpu.march'
+// delivery.ts
+Delivery += files: TileSource (uncounted), begin(): Promise<void> (the boot pack, once), readStats(): Promise<PackSourceStats | null>
+DeliveryOptions += reader?: (spec: PackSpec) => (PackTileSource & { readStats?() }) | null     DeliveryReport += reader: 'reader' | 'own' | null
+// game.ts
+Game += ballast: GpuBallast | null, arriving(): string[]
+// settings.ts
+AppSettings += firstCalibration (`&calibrate=0`), ballast (`&ballast=<iterations>`)
+// window
+window.__calibration(): { due, running, shot, resident, needs, last, progress, idleLog } | null
+window.__ballast: { iterations(), set(n), ms() }             window.__menu.calibrate()        window.__app.arriving(), resetPerf()
+```
+
 URL: `/` the game; `/?scenario=<id>[&pilot=1]` the direct path; `/?pilot=1` the direct path on the definitions'
 mission; `/?menu=1&pilot=1` the menu path with the scripted pilot taking the craft at the hand-over (it flies
 `snapshot.scenario`'s mission: with the session's change, the mission the spawn carries).
@@ -386,6 +419,11 @@ game.ts. (3) `window.__test.sessionKind` is the literal 'local' in testHooks.ts.
 - (builder 2) THE MISSION THROUGH THE MENU: the same command with `MISSION_VIA=menu` (pictures under out/screens/mission-menu, the record out/mission/browser-mission-menu.json; `MISSION_VIA=menu MISSION_UNTIL=MAX_Q` proves the opening in three minutes). Every milestone is now taken in the chase, map and cockpit views on either path.
 - (builder 2) THE COLD START, WITH THE GPU SLOT TAKEN BEFORE THE STACK'S (the lead's word of 2026-12-03: a stack is not held while its suite waits for the GPU): `npm run stack:client` first (the launcher builds it otherwise, inside both slots, behind the CPU queue), then, when `node tools/dev/heavy.mjs --status` shows the stack free, `STACK_NAME=fsp-app-integration-1 node tools/dev/heavy.mjs --class=gpu -- npm run stack -- --page=build --shape=split -- npx playwright test tests/browser/app/coldstart.spec.ts --project=functional`. `--shape=split`: the page reads packs only where an API candidate serves `/packs.json`, and the combined shape's game role does not yet.
 - (builder 2) by mouse through Practice: `-g "by mouse through Practice"` of menu.spec.ts (M4).
+- (builder 3) THE CALIBRATION: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app/calibration.perf.spec.ts --project=perf` (2560 x 1440; `-g "from a clean profile"` about 8 min, `-g "ballast"` about 5; the record out/app-integration-1/calibration.json, pictures calibration-*.png).
+- (builder 3) THE v2 BUDGET COLUMNS of the menu path: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app/menuBudget.perf.spec.ts --project=perf` (out/app-integration-1/menu-budget.json).
+- (builder 3) THE GATE'S BLOCK PAGES: `... npx playwright test tests/browser/app/gateBlock.spec.ts --project=functional` on the dev server, and with the cold start's stack command on the production build.
+- (builder 3) THE MENU'S FLOWS take `&calibrate=0` (menu.spec.ts `menuQuery`): from a clean profile a page without it begins the calibration when the hub is in view.
+- (builder 3) the mission's milliseconds per phase by owner: `node out/scratch/app-integration-1/phases.mjs out/mission/browser-mission-menu.json [all]` (scratch).
 - contact sheets of a run's pictures (nine to a sheet, a third of their size): `node out/scratch/app-integration-1/sheet.mjs <out prefix> 3 3 3 <png...>` (scratch, pngjs).
 
 ## 5a. THE COLD START AS IT STANDS (for the builder of the features' loading; the lead's decision on request app-integration-19)
