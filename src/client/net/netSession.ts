@@ -419,7 +419,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (!this.replica.island) return;
     this.expirePredictions();
     this.forgetLostInputs();
-    this.took(this.replica.advance(this.replica.tick));
+    this.took(this.replica.advance(this.replica.tick, this.scheduler.now()));
     if (this.replica.needsResync) this.askResync();
     const goalF = this.goalTick();
     const goal = Math.ceil(goalF - 1e-9);
@@ -440,7 +440,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       const now = this.replica.island;
       const next = now.mustIntegrate() || this.queuedAt === before ? before + 1 : Math.max(goal, this.replica.floorTick);
       const qStart = this.view.present ? this.seat.beforeStep(control) : null;
-      this.took(this.replica.advance(next));
+      this.took(this.replica.advance(next, this.scheduler.now()));
       const stepped = this.replica.tick - before;
       if (stepped === 0) {
         this.heldFlag = this.replica.island.terrainHeld();

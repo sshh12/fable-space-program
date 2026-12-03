@@ -30,7 +30,8 @@ export type FlightKind = (typeof FLIGHTS)[number];
 const PLAN: Record<FlightKind, { scenario: string; seconds: number; arrived: (phase: string, events: ReadonlySet<SimEvent['type']>) => boolean }> = {
   // (The pad's range holds the clock at 1x: the pilot waits for its plane crossing, ten minutes, before it ignites.)
   ascent: { scenario: 'lunar-direct', seconds: 1500, arrived: (phase) => phase === 'parkingCoast' },
-  entry: { scenario: 'qa-entry', seconds: 1500, arrived: (phase, events) => phase === 'splashdown' && events.has('splash') },
+  // (On the suites' flat ground the sea is ground: the capsule's arrival is the server's `touchdown`, or `splash` on real terrain.)
+  entry: { scenario: 'qa-entry', seconds: 1500, arrived: (phase, events) => (phase === 'splashdown' || phase === 'done') && (events.has('splash') || events.has('touchdown')) },
   touchdown: { scenario: 'qa-powered-descent', seconds: 1200, arrived: (phase, events) => phase === 'surface' && events.has('touchdown') },
 };
 
@@ -101,7 +102,8 @@ export async function fly(defs: DefLibrary, flight: FlightKind, profile: Profile
     if (!arrived && plan.arrived(pilot.phase, shown)) arrived = true;
   };
   const t0 = bot.session.peek().simUt;
-  await world.run(plan.seconds, () => arrived || pilot.done || pilot.failure !== null || bot.session.stores.link.get().state !== 'online');
+  // (A link that reconnects is no end of a flight: the pilot flies on when the session is back.)
+  await world.run(plan.seconds, () => arrived || pilot.failure !== null);
   // The link drains: what was predicted last is confirmed, or it is a reversal.
   bot.pilot = () => null;
   await world.run(5);

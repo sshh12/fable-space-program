@@ -175,6 +175,9 @@ export class PredictingReplica {
   readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, enters: 0, resyncs: 0, steps: 0 };
 
   private readonly ring = new Map<number, Uint8Array>();
+  /** When each state of the ring was made, on the session's clock, ms (NaN when the caller states no time: the ring is then a span of ticks alone). */
+  private readonly ringAt = new Map<number, number>();
+  private nowMs = NaN;
   private readonly poses = new Map<number, PoseTable>();
   private ops: IslandOpMessage[] = [];
   private own: OwnEntry[] = [];
@@ -268,6 +271,8 @@ export class PredictingReplica {
     this.dirty = Infinity;
     this.causes.clear();
     this.ring.set(island.tick, bytes);
+    this.ringAt.clear();
+    this.ringAt.set(island.tick, this.nowMs);
     this.applyAt(island.tick);
     if (before === null) {
       this.frontier = island.tick;
@@ -637,9 +642,10 @@ export class PredictingReplica {
    * backwards: a target at or before the present tick only reconciles). Returns the correction of what was
    * drawn, or null when nothing moved beyond tolerance.
    */
-  advance(target: number): Correction | null {
+  advance(target: number, nowMs = NaN): Correction | null {
     const island = this.island;
     if (!island) return null;
+    this.nowMs = nowMs;
     let correction: Correction | null = null;
     if (this.dirty !== Infinity) {
       const causes = [...this.causes];
@@ -678,7 +684,11 @@ export class PredictingReplica {
     this.island!.dispose();
     this.island = island;
     // What was made and held from there on is made again.
-    for (const t of [...this.ring.keys()]) if (t > at) this.ring.delete(t);
+    for (const t of [...this.ring.keys()]) {
+      if (t <= at) continue;
+      this.ring.delete(t);
+      this.ringAt.delete(t);
+    }
     for (const t of [...this.poses.keys()]) if (t >= at) this.poses.delete(t);
     // (What an advance from `at` or later made is made again by the replay; what the advance that ended at `at` made stays.)
     for (const [t, list] of [...this.made]) {
@@ -825,6 +835,7 @@ export class PredictingReplica {
       this.absorb(report, fresh, island.tick);
       for (const op of report.ops) this.noteMade(now, op);
       this.ring.set(island.tick, island.encode());
+      this.ringAt.set(island.tick, this.nowMs);
       this.applyAt(island.tick);
     }
   }
@@ -845,23 +856,34 @@ export class PredictingReplica {
   private trim(): void {
     const island = this.island!;
     const dense = island.tick - this.options.ringTicks;
-    const oldest = island.tick - Math.max(this.options.ringTicks, this.options.tailTicks);
+    const span = Math.max(this.options.ringTicks, this.options.tailTicks);
+    const oldest = island.tick - span;
+    // THE RING'S SPAN IS A SPAN OF TIME. At 1x it is the same thing in ticks; on a clock that runs fast the ticks
+    // of the last seconds are far apart, and what arrives a round trip late (the answer to the lever that was
+    // given before the warp began) is stamped thousands of ticks back: a state made within the span of real time
+    // stays whatever its tick. (Found by the powered descent over the wire: an answer 899 ticks old, one way of
+    // the wire at the rate of its coast, was "older than the ring" and the island was asked for again.)
+    const spanMs = (span * 1000) / TICKS_PER_SECOND;
+    const young = (t: number): boolean => this.nowMs - (this.ringAt.get(t) ?? -Infinity) <= spanMs;
     // (The newest entry at or before the horizon stays: a rails advance leaves the ring sparse, and that entry is the way back to every tick after it.)
     let keep = -Infinity;
     for (const t of this.ring.keys()) if (t <= oldest && t > keep) keep = t;
     // THE TAIL: behind the dense second one state in `TAIL_STRIDE` ticks is kept (the ring is in tick order: a
     // restore deletes everything after the tick it restores, and a replay sets it again in order).
     let last = -Infinity;
+    let first = Infinity;
     for (const t of this.ring.keys()) {
-      if (t < keep) this.ring.delete(t);
-      else if (t < dense) {
-        if (t - last >= TAIL_STRIDE || t === keep) last = t;
-        else this.ring.delete(t);
+      if (t < keep ? !young(t) : t < dense && t - last < TAIL_STRIDE && t !== keep) {
+        this.ring.delete(t);
+        this.ringAt.delete(t);
+        continue;
       }
+      if (t < dense) last = t;
+      if (t < first) first = t;
     }
     for (const t of this.poses.keys()) if (t < dense) this.poses.delete(t);
-    for (const t of this.made.keys()) if (t < oldest) this.made.delete(t);
-    const horizon = keep === -Infinity ? oldest : keep;
+    const horizon = Math.min(keep === -Infinity ? oldest : keep, first);
+    for (const t of this.made.keys()) if (t < Math.min(oldest, horizon)) this.made.delete(t);
     if (this.ops.length > 0 && this.ops[0]!.tick < horizon) this.ops = this.ops.filter((m) => m.tick >= horizon);
     if (this.states.length > 0 && this.states[0]!.tick < horizon) this.states = this.states.filter((s) => s.tick >= horizon);
     if (this.told.length > 0 && this.told[0]!.tick < horizon) this.told = this.told.filter((t) => t.tick >= horizon);
