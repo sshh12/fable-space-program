@@ -21,6 +21,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
+import type { Duplex } from 'node:stream';
 import type pg from 'pg';
 import { WebSocketServer } from 'ws';
 import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
@@ -49,7 +50,12 @@ export interface RoleContextLike {
   log: LoggerLike;
   egress: { record(route: string, bytes: number, address?: string): void };
   build: { buildId: string; commit: string | null };
-  http: { add(handler: (req: http.IncomingMessage, res: http.ServerResponse) => boolean | Promise<boolean>, options?: { metered?: (path: string) => boolean }): void; port: number | null };
+  http: {
+    add(handler: (req: http.IncomingMessage, res: http.ServerResponse) => boolean | Promise<boolean>, options?: { metered?: (path: string) => boolean }): void;
+    /** One handler for upgrade requests (a WebSocket) on a path of the process's one port. */
+    upgrade?(path: string, handler: (req: http.IncomingMessage, socket: Duplex, head: Buffer) => void): void;
+    port: number | null;
+  };
 }
 
 export interface RoleHandleLike {
@@ -299,19 +305,27 @@ const gameRole = {
     const facts = await db.use('lease', (c) => startCheck(c));
     log.info('db-checked', { ...facts });
 
-    // The gateway's port. (The program entry's router has no hook for an upgrade request: request platform-delivery-2.)
-    const wsServer = http.createServer((_req, res) => {
-      res.writeHead(426, { 'Content-Length': '0', Connection: 'close' }).end();
-    });
-    const wss = new WebSocketServer({ server: wsServer, ...WS_SERVER_OPTIONS });
+    // THE GATEWAY ACCEPTS SOCKETS ON THE PROCESS'S ONE PORT (16.1), at its root path, through the entry's upgrade
+    // hook; and on a port of its own as well where `GATE_PORT` states one.
+    const wss = new WebSocketServer({ noServer: true, ...WS_SERVER_OPTIONS });
     const standbyGate = new Gateway({ rules: DEFAULT_UNIVERSE_RULES, build: ctx.build.buildId, defsHash: '', serverId: settings.schema, accounts, toShard: () => undefined, kick: () => undefined, standby: () => true, upMs: () => 0, sent: (bytes, address) => ctx.egress.record('sockets', bytes, address), log: (event, fields) => log.info(event, fields) });
-    wss.on('connection', (ws, req) => {
-      (state === 'active' && gateway ? gateway : standbyGate).accept(ws, addressOf(req));
-    });
-    await new Promise<void>((resolve, reject) => {
-      wsServer.once('error', reject);
-      wsServer.listen(settings.gatePort, settings.host, resolve);
-    });
+    const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer): void => {
+      wss.handleUpgrade(req, socket, head, (ws) => (state === 'active' && gateway ? gateway : standbyGate).accept(ws, addressOf(req)));
+    };
+    if (ctx.http.upgrade) ctx.http.upgrade('/', upgrade);
+    else if (settings.gatePort === null) throw new Error('the gateway has nowhere to accept sockets: the entry\'s router has no upgrade hook and GATE_PORT is not set');
+    let wsServer: http.Server | null = null;
+    if (settings.gatePort !== null) {
+      const own = http.createServer((_req, res) => {
+        res.writeHead(426, { 'Content-Length': '0', Connection: 'close' }).end();
+      });
+      own.on('upgrade', upgrade);
+      await new Promise<void>((resolve, reject) => {
+        own.once('error', reject);
+        own.listen(settings.gatePort!, settings.host, resolve);
+      });
+      wsServer = own;
+    }
 
     ctx.http.add(async (req, res) => {
       const p = (req.url ?? '/').split('?')[0]!;
@@ -422,7 +436,7 @@ const gameRole = {
         await shard.terminate();
         await new Promise<void>((resolve) => {
           for (const c of wss.clients) c.terminate();
-          wss.close(() => wsServer.close(() => resolve()));
+          wss.close(() => (wsServer ? wsServer.close(() => resolve()) : resolve()));
         });
         await db.close();
         state = 'stopped';

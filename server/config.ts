@@ -20,8 +20,11 @@ export interface ServerSettings {
   tilesDir: string;
   /** The decoded-tile store's cap, bytes (10.5: 256 MB at stage 0). */
   tileStoreBytes: number;
-  /** The port the gateway accepts sockets on. */
-  gatePort: number;
+  /**
+   * A port of its own for the gateway, only where it is stated (`GATE_PORT`): the gateway accepts sockets on the
+   * process's one port through the entry's upgrade hook (16.1), and on this one as well when it is set.
+   */
+  gatePort: number | null;
   host: string;
   /** The writer's transaction interval, ms (15.3). */
   batchMs: number;
@@ -67,7 +70,7 @@ export function settingsFromEnv(env: Env): ServerSettings {
     defsDir: env.DEFS_DIR ?? 'data/defs',
     tilesDir: env.TILES_DIR ?? 'data/tiles',
     tileStoreBytes: numberOf(env, 'TILE_STORE_MB', 256) * 1024 * 1024,
-    gatePort: Number(need(env, 'GATE_PORT')),
+    gatePort: env.GATE_PORT === undefined || env.GATE_PORT === '' ? null : numberOf(env, 'GATE_PORT', 0),
     host: env.HOST ?? '0.0.0.0',
     batchMs: numberOf(env, 'BATCH_MS', 250),
     leaseRenewMs: numberOf(env, 'LEASE_RENEW_MS', 5000),

@@ -62,8 +62,6 @@ export const PORTS = {
   pub: 47208,
   packs: 47209,
   'gate-2': 47210,
-  /** The gateway's socket port of the combined shape (the program entry's router has no upgrade hook yet: request platform-delivery-2). */
-  gate: 47211,
   /** The launcher's control port (stop, kill, start a process of the shape). */
   ctl: 47212,
   pg: 47220,
@@ -148,7 +146,8 @@ export function shapeProcesses(shape: Shape): ProcSpec[] {
 /** gate / api / pub candidates of a shape, in order (the endpoint document). */
 export function shapeEndpoints(shape: Shape): { gate: string[]; api: string[]; pub: string[]; mirrorPort: number } {
   const u = (p: number): string => `http://127.0.0.1:${p}`;
-  if (shape === 'combined') return { gate: [`ws://127.0.0.1:${PORTS.gate}`], api: [u(PORTS.game)], pub: [u(PORTS.game)], mirrorPort: PORTS.shell };
+  // (The gateway of `game` accepts sockets on the process's one port: the entry's upgrade hook, 16.1.)
+  if (shape === 'combined') return { gate: [`ws://127.0.0.1:${PORTS.game}`], api: [u(PORTS.game)], pub: [u(PORTS.game)], mirrorPort: PORTS.shell };
   if (shape === 'split') return { gate: [u(PORTS.game)], api: [u(PORTS.dir)], pub: [u(PORTS.dir)], mirrorPort: PORTS.shell };
   return { gate: [u(PORTS.game), u(PORTS['gate-2'])], api: [u(PORTS.api)], pub: [u(PORTS.pub)], mirrorPort: PORTS.packs };
 }
@@ -609,7 +608,6 @@ async function run(opts: Options, command: string[]): Promise<number> {
     // What the game role needs beside the database (server/config.ts). The operator switch is ON here and on
     // rehearsal environments only (16.2): the stack's token is the operator's token.
     const gameEnv: Record<string, string> = {
-      GATE_PORT: String(PORTS.gate),
       LOBBY_EPOCH_TICK: process.env.STACK_EPOCH_TICK ?? LOCAL_EPOCH_TICK,
       OPS_TOKEN: token,
       OPERATOR_SWITCH: 'on',
