@@ -1393,12 +1393,27 @@ first lines of this section are always true; they are rewritten with every step.
   (d1369e2c), the cures (06b7bd9d) and the selection kept at rest (4b830da3) - 15.2 has the BEFORE figures,
   what the cost is made of and what was built for each; item 3, request `ocean-15` (1d1906cc; 15.3); the
   lead's item of the cold start: the material sets are not read before a view needs them (f73cf5c3; 15.4).
-- LEFT, IN ORDER: the GPU batch on 4b830da3 or later - the image gate (33 checkpoints, compare only), the
-  flight spec AFTER (item 2's two lines are not shown met until it has run), the ocean's states spec (the
-  acceptance of `ocean-15`), the budget table; then the resolutions of requests `app-integration-27` and
-  `ocean-15` with what those runs say. Item 4 (`terrain-render-9`) is read and NOT done: 15.5.
-- NOT RUN: every one of those browser runs (the GPU slot is shared by four builders and was held by others
-  from the first commit of this list on). Nothing of items 2, 3 and 15.4 has been in a browser.
+- THE IMAGE GATE on pages of 4b830da3 (compare only; out/scratch/terrain-render/logs/g1-image-gate.log):
+  26 OF 33 THE SAME, among them every exact terrain view at 0 pixels - the two ascents, the five LEO views,
+  the translunar pair, the lunar terminators, orbit and cockpit, the reentry, the SHORELINE (the view of
+  `ocean-15`: the one picture it settles on is the recorded one), the two high ocean climbs, the sweeps;
+  `lunar-touchdown` and the three tolerance sweeps with the numbers they had before the round. SEVEN DIFFER:
+  the known five with their counts to the pixel (`ascent-cloud-deck` 909, `parachute-descent` 459,323,
+  `splashdown` 510,995, `ocean-climb-2m` 872,361, `ocean-climb-200m` 824,535), and TWO NEW ONES,
+  `pad-noon` (200 pixels) and `pad-sunset` (127), in which EVERY differing pixel lies on the pad's
+  lightning masts' catenary wires and their attachment points and not one on the ground, the coast, the
+  sea or the sky (crops: out/scratch/terrain-render/pad-noon.*.crop.png). NOT ATTRIBUTED BY A RUN: the
+  terrain draws no wire; between the last gate with the pads the same (43f52f91) and this one the site
+  structures' textures changed (79ac4d7f, cold-start builder 2, not gated by its own account).
+  What the gate shows of 15.4: `leo-day` and every other orbital view are drawn with NO layer of a material
+  set read, the ascents at 10 and 40 km with the coarse scales only, the ground views with all: 0 pixels.
+- LEFT, IN ORDER: GPU batch A (queued at the time of writing: the flight spec AFTER, without which item 2's
+  two lines are not shown met, and the ocean's states spec, the acceptance of `ocean-15`, with 12 loads a
+  checkpoint); batch B (the terrain's own smoke, integrity and pops specs; the budget table); then the
+  resolutions of requests `app-integration-27` and `ocean-15` with what those runs say. Item 4
+  (`terrain-render-9`) is read and NOT done: 15.5.
+- NOT RUN: the flight spec on the cures (nothing of item 2's cures and of the selection kept at rest has
+  been MEASURED), the ocean's states spec, the terrain's own browser specs, the budget table.
 
 ### 15.1 Item 1: a body the authority does not hold (request app-integration-30; 62082888)
 
