@@ -176,7 +176,7 @@ try {
   // that run is no gate of the activation and must not take the green one away
   layGate({ last: { ...red, guardRecorded: false, guardFiles: null, failed: 2, unexpected: 2, at: later }, kept: { stamp } });
   const a = activate('activation');
-  const lineOf = (re) => a.out.split('\n').find((l) => re.test(l))?.trim() ?? null;
+  const lineOf = (re) => a.out.split('\n').map((l) => l.trim()).find((l) => re.test(l)) ?? null;
   const seen = {
     accepted: lineOf(/^the gate on [0-9a-f]{8} was green/),
     carried: lineOf(/^the terrain guard's recordings of the gate's copy are carried/),
