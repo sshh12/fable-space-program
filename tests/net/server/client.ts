@@ -40,6 +40,8 @@ export class WireClient {
   blocked = false;
   connects = 0;
   refusals: string[] = [];
+  /** How every socket of this client ended: the close code and reason. */
+  readonly closes: string[] = [];
   private candidate = 0;
 
   private constructor(
@@ -87,7 +89,31 @@ export class WireClient {
     if (this.blocked) return connectWebSocket('ws://127.0.0.1:9');
     const gates = endpoints().gate;
     if (next) this.candidate++;
-    return connectWebSocket(gates[this.candidate % gates.length]!);
+    const t = connectWebSocket(gates[this.candidate % gates.length]!);
+    // How each socket ended, as the transport says it (the code and the server's reason): a suite's diagnosis.
+    const closes = this.closes;
+    return {
+      kind: t.kind,
+      get state() {
+        return t.state;
+      },
+      get bufferedAmount() {
+        return t.bufferedAmount;
+      },
+      setHandler: (h) =>
+        t.setHandler(
+          h && {
+            open: () => h.open?.(),
+            frame: (bytes) => h.frame(bytes),
+            close: (info) => {
+              closes.push(`${info.code} ${info.reason}`);
+              h.close(info);
+            },
+          },
+        ),
+      send: (frame) => t.send(frame),
+      close: (code, reason) => t.close(code, reason),
+    };
   }
 
   private heard(m: ServerMessage): void {

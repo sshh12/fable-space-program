@@ -113,6 +113,14 @@ interface Flight {
   pad: string;
   /** How far into the script the last kill point was, ticks. */
   at: number;
+  /**
+   * The script is being played (false from the moment the pilot leaves its seat: a pilot without a seat reads the
+   * LIVE clock, and where its island had fallen behind it, held past a resume window by the point before, the
+   * whole rest of the script was due at once: some three hundred frames in one turn, which the gateway's upstream
+   * bucket answers by closing the socket, again at every resume while the storm lasts. That, and not a request
+   * the server lost, was "the claim that was never answered" of seed 17 after seed 0).
+   */
+  playing: boolean;
 }
 
 describe('the kill points: combined shape, host stack, one isolate', () => {
@@ -173,13 +181,13 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
 
     let flight: Flight | null = null;
     const pump = setInterval(() => {
-      if (flight) flight.player.play(SCRIPT_S * TICKS_PER_SECOND);
+      if (flight?.playing) flight.player.play(SCRIPT_S * TICKS_PER_SECOND);
     }, 5);
     const launch = async (seed: number): Promise<Flight> => {
       const client = await account(`A${seed}`);
       const s = await seat(client, `Kill ${seed}`);
       const player = new ScriptPlayer(client, reference.script, Math.ceil((client.tickNow()! + 2 * TICKS_PER_SECOND) / 4) * 4);
-      return { client, player, vesselId: s.vesselId, pad: s.pad, at: 0 };
+      return { client, player, vesselId: s.vesselId, pad: s.pad, at: 0, playing: true };
     };
     const islandOf = (o: Ops, vesselId: string): NonNullable<Ops['islands']>[number] | undefined => o.islands?.find((i) => i.members.includes(vesselId));
     const token = stackState().control!.token;
@@ -220,6 +228,8 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           } else if (kind === 'claim') {
             // The pilot leaves its seat in flight (the craft flies on, unattended) and claims it again.
             await until(`seed ${seed}: the craft off its pad's record`, async () => (await storeView()).vessels.find((v) => v.id === f.vesselId)?.pad === null, 40_000, 500);
+            // (`KILL_PLAY_ON=1` keeps the script playing, as the harness did until builder 5: the reproduction of the storm.)
+            f.playing = process.env.KILL_PLAY_ON === '1';
             const left = await f.client.detach();
             if (!left.ok) fail(`the pilot could not leave its seat: ${left.reason}`);
             await sleep(300);
@@ -366,7 +376,7 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
             if (!answered) {
               fail('the claim was never answered: not before the kill and not when the session sent it again');
               const o = await ops();
-              point.diagnosis = { reqId, pending: f.client.session.pendingRequests, heard: f.client.kept.slice(-14).map((m) => `${m.type}${'reqId' in m ? `#${m.reqId}` : 'cmdId' in m ? `#${m.cmdId}` : m.type === 'rateLimited' ? `:${m.what}` : m.type === 'welcome' ? `:${m.resumed ? 'resumed' : 'new'}` : ''}`), refusals: f.client.refusals, phase: f.client.session.phase, gateway: o.gateway, shardInputs: o.shard?.inputs, pilots: o.islands?.map((i) => i.pilots), universe: o.universe, store: o.store };
+              point.diagnosis = { reqId, pending: f.client.session.pendingRequests, heard: f.client.kept.slice(-14).map((m) => `${m.type}${'reqId' in m ? `#${m.reqId}` : 'cmdId' in m ? `#${m.cmdId}` : m.type === 'rateLimited' ? `:${m.what}` : m.type === 'welcome' ? `:${m.resumed ? 'resumed' : 'new'}` : ''}`), refusals: f.client.refusals, closes: f.client.closes.slice(-8), connects: f.client.connects, sentInputs: f.player.sentInputs, scriptNext: f.player.next, scriptLength: f.player.script.length, phase: f.client.session.phase, gateway: o.gateway, shardInputs: o.shard?.inputs, pilots: o.islands?.map((i) => i.pilots), universe: o.universe, store: o.store };
             }
             const answer = f.client.answerTo(reqId);
             point.answer = answer ? (answer.ok ? 'ok' : answer.reason) : null;
