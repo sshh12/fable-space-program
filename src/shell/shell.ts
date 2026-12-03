@@ -41,7 +41,7 @@ import { coastFor, mapPath, scaleBar, siteMapOf } from './siteMap';
 import { activate, byFocusId, clipText, el, focusable, installShellStyles, keyCap, MIN_WINDOW, nextInDirection, playerText, refreshScrollCues, revealInScroll, scrimRectsOf, setText, type Direction, type ScrimRect } from './dom/kit';
 import { identityLocked, identityScreen, needsIdentity, newIdentityFlow, replacedCodeFlow, type IdentityFlow } from './identity';
 import { LINK_DOT_CLASS, linkReachable, linkTone, linkWords } from './link';
-import { createShellMachine, DEPLOY_STEPS, HUB_TABS, stateName, type DeployStep, type ShellEvent, type ShellMachine, type ShellState } from './machine';
+import { canCalibrateNow, createShellMachine, DEPLOY_STEPS, HUB_TABS, stateName, type DeployStep, type ShellEvent, type ShellMachine, type ShellState } from './machine';
 import { delayWords } from './notices';
 import { formatSpan, isNever } from './rulesView';
 import * as S from './screens';
@@ -100,6 +100,15 @@ export interface Shell {
   /** The reverse transit is back at the menu. */
   left(): void;
   openFlightMenu(): void;
+  /**
+   * The HOST begins the calibration (the first Play's: ARCHITECTURE 23, "`calibrate` is entered at the first Play,
+   * or from Settings"): exactly what Settings' "Run it" does - `SettingsHost.graphics.calibration.run` is flown
+   * under the side state `calibrate`, one plate says which flight is on, no key reaches the menu, and the result
+   * comes back as the same card. FALSE, and nothing happens, when a run is already in flight, when the page has no
+   * run (`calibration.run` is null), or when the shell is in a state that cannot show the plate: anything but the
+   * hub with no overlay and no card open, a locked menu, a blocked universe (machine.ts `canCalibrateNow`).
+   */
+  calibrate(): boolean;
   /**
    * The HOST ended the flight (the player did not leave it): a pad roll-back after the longest stay, a takeover
    * by another tab, a destroyed vessel, a session lost in flight, a refused resume. The camera rises back (the
@@ -1879,6 +1888,11 @@ export function createShell(deps: ShellDeps): Shell {
       overlayPanel = null;
       send({ type: 'openFlightMenu' });
       render();
+    },
+    calibrate() {
+      if (!canCalibrateNow(machine.state(), { running: calibrating !== null, runnable: Boolean(deps.settings?.graphics?.calibration.run), card: modal !== null })) return false;
+      runCalibration();
+      return calibrating !== null;
     },
     flightEnded(end) {
       const st = machine.state();

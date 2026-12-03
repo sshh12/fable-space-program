@@ -269,6 +269,8 @@ GraphicsChange = { preset } | { settingId, level } | { pixelCap };  GraphicsView
 IdentityHost += recover?(code): Promise<{ ok: true; callsign } | { ok: false; reason }>
 ShellIntent += { kind: 'motion'; reduced: boolean }                       // at the start and at every change: stop the camera's drift
 Shell.hooks() += settings: 'list' | 'graphics' | 'display' | 'callsign' | null
+Shell.calibrate(): boolean          // (app-integration-1, builder 3, on the lead's word of 2026-12-03) THE HOST'S ENTRY TO THE CALIBRATION: the same `runCalibration` as Settings' "Run it" (one plate, one result card); false and nothing done when a run is in flight, the page has no run, or the shell is anywhere but the hub with no overlay, card or lock (machine.ts `canCalibrateNow(state, { running, runnable, card })`; tests/unit/shell/calibrateEntry.test.ts)
+                                    // CALLED BY src/app/game.ts at the first Play (the title's key has opened the hub, the record says the first run is due, the shots' data is resident); what the plate shows and the machine's states are unchanged
 readPrefs / writePrefs / MENU_PREFS_KEY ('fsp.menu.v1'), siteMapOf / mapPath / mapWeight / miniMap / SITE_MAPS_SECTION, SETTINGS_SECTIONS
 // src/core/fakes
 createIdentityFixture: += accounts, recover(code), checks, failNextCheck(message);  recordedCalibration.ts: RECORDED_CALIBRATION, RECORDED_CALIBRATION_WALL_MS
