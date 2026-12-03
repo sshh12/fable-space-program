@@ -15,13 +15,21 @@
  * images' and the budget's, which are stated without a profile. A page that pins the renderer for a measurement
  * (`&governor=off`, `&scale=`) takes no profile either.
  *
- * NOT BUILT HERE (docs/handoff/app-integration-1.md says so): the calibration's host over the app's session and
- * cameras (the four shots, the first Play's probe and the probe check). The Settings screen states that the
- * check cannot be run on this page, in the player's words; nothing is measured, so a fresh profile is the
- * starting preset of the adapter's class.
+ * THE CALIBRATION (calibration.ts is its host over the game): `GraphicsHost.calibration.run` flies it - the
+ * probe, the four shots, the solver's confirmation, the processor's score - stores the result under the adapter's
+ * key (`storeCalibration`) and applies THE RECORD's profile; the shell shows its plate meanwhile and the result's
+ * card after (Settings' "Run it", and `Shell.calibrate()` at the first Play: game.ts). A run that measured nothing
+ * it could stand on (a hidden tab, a resized canvas, another tab drawing) stores nothing and puts the profile
+ * that was in force back. While a run is in flight nothing else sets a profile (`apply` and `reset` refuse).
+ * NOT BUILT (docs/handoff/app-integration-1.md says so): the probe alone with the offer to skip the rest, and the
+ * probe check of a record made in another session (both need a plate of their own, which the shell does not have).
  */
 import {
   announceDrawing,
+  busyLine,
+  CalibrationAborted,
+  CalibrationBusy,
+  CalibrationNotReady,
   fitToCanvas,
   FloorMeter,
   GraphicsSettings,
@@ -29,15 +37,19 @@ import {
   presetOf,
   PRESET_NAMES,
   presetProfile,
+  progressLine,
   readGraphics,
+  runCalibration,
   sameProfile,
   seedPreset,
   staleNow,
   startGraphics,
+  storeCalibration,
   storeManual,
   whenCanvasSettled,
   withFloorShare,
   writeGraphics,
+  type CalibrationResult,
   type GraphicsBoot,
   type GraphicsBootInput,
   type GraphicsChange as ModelChange,
@@ -51,12 +63,48 @@ import { adapterKeyOf, contextOf } from '@/gate/report';
 import { coreOf, type CoreRenderer } from '@/render/core';
 import type { ResolutionProfile } from '@/render/core/quality';
 import type { GraphicsChange, GraphicsHost, GraphicsView } from '@/shell';
+import { createCalibrationRunner, type CalibrationRunner, type CalibrationRunnerDeps } from './calibration';
 
 export interface AppGraphicsDeps {
   gpu: GpuHandle;
   canvas: HTMLCanvasElement;
   renderer: CoreRenderer;
   reportError(message: string): void;
+  /** What the calibration's host needs of the game (calibration.ts): the definitions, the height authority, a session per shot, the page's tiles. */
+  shots: Pick<CalibrationRunnerDeps, 'defs' | 'terrain' | 'makeSession' | 'tiles' | 'packs' | 'fetch'>;
+  /** Why a calibration cannot be flown now, in the player's words (a flight is on); null when it can. */
+  cannotCalibrate(): string | null;
+}
+
+/** What the last calibration of this page found (the test hook and the hand-off's numbers). */
+export interface CalibrationSummary {
+  outcome: CalibrationResult['outcome'] | 'interrupted';
+  preset: string;
+  notes: string[];
+  wallMs: number | null;
+  displayPx: [number, number] | null;
+  probe: { seed: string; preset: string; start: string; gpuP95: number } | null;
+  confirm: CalibrationResult['confirm'] | null;
+  predictedWorstMs: number | null;
+  limitMs: number | null;
+  cpuScore: number | null;
+  shots: { id: string; gpuP95: number; frames: number }[];
+  /** The record as stored: where it came from, its preset, its pixel cap. */
+  stored: { origin: string; preset: string; pixelCap: number } | null;
+}
+
+/** The calibration as the game and the specs see it. */
+export interface AppCalibration {
+  /** The host's shots (game.ts draws `runner.scene()` while one is flown). */
+  readonly runner: CalibrationRunner;
+  /** A first run is due (a clean profile; not `?safe=1`) and none was flown or tried on this page. */
+  firstRunDue(): boolean;
+  /** The page has tried its first run (whatever came of it): it is not begun again unasked. */
+  firstRunTried(): void;
+  running(): boolean;
+  last(): CalibrationSummary | null;
+  /** The last run's progress, in the plate's words. */
+  progress(): string[];
 }
 
 export interface AppGraphics {
@@ -64,6 +112,7 @@ export interface AppGraphics {
   readonly host: GraphicsHost;
   /** What the start found: the profile, its preset, the stored record, whether a calibration is due or stale. */
   readonly boot: GraphicsBoot;
+  readonly calibration: AppCalibration;
   /** The profile the renderer has in force (read back from the render core; null before the first `setQuality`). */
   applied(): ResolutionProfile | null;
   /** The preset in force ('custom' after a change by hand) and where the record came from. */
@@ -146,8 +195,82 @@ export async function startAppGraphics(deps: AppGraphicsDeps): Promise<AppGraphi
   };
   /** Store the model's profile as the player's own choice on the record that is in the storage NOW, and apply the record's profile. */
   const storeAndApply = async (): Promise<void> => {
+    if (running) throw new Error('graphics: a calibration is in flight; nothing else sets a profile until it is over');
     record = storeManual(input(), record, gs.profile(), gs.model().estimate.gpuMs);
     await setQuality(record.profile);
+  };
+
+  // ------------------------------------------------------------------------------------- the calibration
+  const runner = createCalibrationRunner({ ...deps.shots, table, canvas, gpu: deps.gpu, renderer });
+  let running = false;
+  let firstRun = boot.calibrationDue === 'firstRun';
+  let last: CalibrationSummary | null = null;
+  let progress: string[] = [];
+  const presetNow = (): string => gs.model().preset;
+  const interrupted = (notes: string[]): { outcome: 'interrupted'; preset: string; notes: string[] } => {
+    last = { outcome: 'interrupted', preset: presetNow(), notes, wallMs: null, displayPx: null, probe: null, confirm: null, predictedWorstMs: null, limitMs: null, cpuScore: null, shots: [], stored: null };
+    return { outcome: 'interrupted', preset: presetNow(), notes };
+  };
+  const runCalibrationHere: NonNullable<GraphicsHost['calibration']['run']> = async (onProgress) => {
+    if (running) return interrupted(['A calibration is already in flight.']);
+    const refused = deps.cannotCalibrate();
+    if (refused !== null) return interrupted([refused]);
+    running = true;
+    progress = [];
+    const before = quality.profile();
+    try {
+      // The shots' data first (ARCHITECTURE 23: only when it is resident): whatever is still missing is streamed
+      // now, under the plate's first line.
+      if (!runner.resident()) {
+        onProgress({ phase: 'waiting', index: 0, of: 0, label: 'the data of the short flights is arriving', elapsedS: 0 });
+        await runner.warm();
+        if (!runner.resident()) throw new CalibrationNotReady();
+      }
+      const result = await runCalibration(runner.host, table, {
+        now: () => performance.now(),
+        cpuReference: table.cpuReference,
+        seed,
+        // One calibration at a time among the pages of the origin (the Web Locks API; a lease in the storage without it).
+        exclusive: { locks: navigator.locks ?? null, storage: window.localStorage },
+        onProgress: (p) => {
+          progress.push(progressLine(p));
+          onProgress(p);
+        },
+      });
+      runner.end();
+      record = storeCalibration(input(), result, Date.now());
+      gs = make(record.profile);
+      await setQuality(record.profile);
+      firstRun = false;
+      last = {
+        outcome: result.outcome,
+        preset: record.preset,
+        notes: [...result.notes],
+        wallMs: result.wallMs,
+        displayPx: result.displayPx,
+        probe: result.probe ? { seed: result.probe.seed, preset: result.probe.preset, start: result.probe.start, gpuP95: result.probe.gpuP95 } : null,
+        confirm: { ...result.confirm },
+        predictedWorstMs: result.predictedWorstMs,
+        limitMs: result.limitMs,
+        cpuScore: result.cpuScore,
+        shots: result.shots.map((s) => ({ id: s.shotId, gpuP95: s.gpuP95, frames: s.frames })),
+        stored: { origin: record.origin, preset: record.preset, pixelCap: record.profile.pixelCap },
+      };
+      return { outcome: result.outcome, preset: record.preset, notes: result.notes };
+    } catch (e) {
+      runner.end();
+      // Nothing was measured that could be stood on: nothing is stored, and the profile that was in force is back.
+      if (before && !sameProfile(before, quality.profile())) await setQuality(before);
+      if (e instanceof CalibrationAborted) return interrupted([e.message]);
+      if (e instanceof CalibrationBusy) return interrupted([busyLine(e)]);
+      if (e instanceof CalibrationNotReady) {
+        const n = runner.needs();
+        return interrupted([`The data of the short flights is not all here yet (${n.have} of ${n.total} files${n.failed.length > 0 ? `; ${n.failed.length} could not be read` : ''}). Run it again in a moment.`]);
+      }
+      throw e;
+    } finally {
+      running = false;
+    }
   };
 
   // A canvas that has grown (the window maximised, full screen, another monitor): once it has settled, the record
@@ -209,19 +332,30 @@ export async function startAppGraphics(deps: AppGraphicsDeps): Promise<AppGraphi
     overrides: () => (record ? [...Object.keys(record.overrides.levels), ...(record.overrides.pixelCap !== undefined ? ['pixelCap'] : [])] : []),
     calibration: {
       shots: table.shots.map((s) => s.label),
-      seconds: record?.runMs != null ? record.runMs / 1000 : table.calibration.nominalSeconds,
-      run: null,
-      unavailable: 'The pre-flight check cannot be run from this page yet. The graphics start from the preset for this graphics card, and every setting here can be changed by hand.',
+      get seconds() {
+        return record?.runMs != null ? record.runMs / 1000 : table.calibration.nominalSeconds;
+      },
+      run: runCalibrationHere,
+      unavailable: null,
     },
   };
 
   return {
     host,
     boot,
+    calibration: {
+      runner,
+      firstRunDue: () => firstRun && !running,
+      firstRunTried: () => void (firstRun = false),
+      running: () => running,
+      last: () => (last ? structuredClone(last) : null),
+      progress: () => [...progress],
+    },
     applied: () => quality.profile(),
     state: () => ({ preset: gs.model().preset, origin: host.origin(), stale: host.stale(), overrides: host.overrides(), calibrationDue: boot.calibrationDue, adapterKey }),
     frame(realDt) {
-      meter.sample(realDt, renderer.governorState().atFloor);
+      // (A calibration's frames are not the session's: its shots pin the governor.)
+      if (!running) meter.sample(realDt, renderer.governorState().atFloor);
     },
     dispose() {
       resizeObserver.disconnect();

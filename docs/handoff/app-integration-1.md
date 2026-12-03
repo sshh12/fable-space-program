@@ -6,6 +6,33 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 17:35 UTC, BUILDER 3, RUNNING STATE BEFORE ITS FIRST BROWSER BATCH (written before the batch; the
+  builder's last line supersedes it). BUILT AND COMMITTED, GREEN IN NODE (159 unit tests of src/app and
+  tests/unit/app, the boundary test, the typecheck of src/app, the specs and src/shell), NOT YET FLOWN IN A BROWSER:
+  - REQUEST app-integration-26 (the builder "cold-start"), taken ahead of calibration as the lead's order says:
+    item 1 ONE READER (delivery.ts reads through `sharedPackReader` of the description the terrain feature gets;
+    the boot pack is begun by `Delivery.begin()` when the title is on the page and is with the reader before the
+    terrain feature starts its workers; a page that cannot start the reader reads on its own thread and says so);
+    item 2 LAZY HEIGHTS (the menu path makes the height authority with `preload: []`; homeHeights.ts holds the
+    sites' body and then the other launch-system bodies behind the first frame, a slot each; the title's key
+    waits for the sites' body: 'ground heights'; tests/unit/app/lazyHeights.test.ts: the empty universe made and
+    run without a height, a launch then flies, no query refused); item 4 PLAY ON THE MENU'S DATA (`viewPending`
+    on the menu path: shaders, the star catalogue and the probe, the air, the clouds and the sea, the tiles the
+    menu's view wants, the sound, the home body's heights; NOT the Milky Way's faces, the craft's, the pads' and
+    the cockpit's textures, the level loaded ahead; `window.__app.arriving()` says what still loads); item 5
+    (coldstart.spec.ts adds the reader's own counters to every mark and times "to the end of calibration").
+    ITEM 3 IS NOT THE APP'S TO DO ALONE: `Renderer.addFeature` numbers a feature when its start is over, so
+    starts in parallel register in the order they finish; the data a start awaits is its loader's (vehicle-pad-14).
+  - THE CALIBRATION'S HOST (calibration.ts; graphics.ts `calibration.run`; game.ts draws the shot's session and
+    camera while one is flown and begins the first Play's run through the new `Shell.calibrate()`, 65bb70e4, on
+    the lead's word): the shots' data streamed from the moment Play is offered, the run begun when the hub is in
+    view, the data resident and the scene idle; the result stored under the adapter's key and its profile
+    applied; `&calibrate=0` (the flows' specs), `&ballast=<iterations>` (the GPU ballast flag, ballast.ts);
+    tests/browser/app/calibration.perf.spec.ts (the clean profile to Ultra and the read-back in flight, the
+    second load, Settings' change and re-run; the ballast run with 60 frames a second on the pad).
+  DEPARTURE: one `sed -i` on two tracked files of src/shell (an import line each) against the rule; checked by
+  the diff, every other edit is the Edit or Write tool's.
+
 - 2026-12-03 17:10 UTC, BUILDER 2, THE LAST LINE (it adds to the 16:45 line below; NOTHING OF THIS BUILDER RUNS OR
   IS QUEUED; every path is committed). THE COLD START WITHOUT THE ORIGIN-PRIVATE CACHE IS FLOWN (run c7,
   `COLDSTART_QUERY=packcache=0`, the same stack, page and link as c6; GREEN, no error;

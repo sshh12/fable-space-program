@@ -109,9 +109,17 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   // The status line while the scene's data loads behind the title: its words every two seconds (real progress,
   // not a spinner: the line must name more than one step and its count must move).
   const statusLine: { t: number; words: string }[] = [];
+  // THE READER'S BYTES (request app-integration-26, item 5): the page's one reader of packs is a worker; the
+  // page's emulated link throttles its requests (tests/browser/cold-start/ranges.spec.ts measured it) but the
+  // page's network events do not have them. Its own counters are sampled with the status line and added to the
+  // megabytes of every mark.
+  const reader: { t: number; requests: number; bytes: number }[] = [];
   const sample = async (): Promise<void> => {
     const words = ((await page.locator('[data-shell] [data-testid="boot-progress"]').first().textContent({ timeout: 2000 }).catch(() => null)) ?? '').replace(/\s+/g, ' ').trim();
     if (words !== '' && statusLine[statusLine.length - 1]?.words !== words) statusLine.push({ t: Number(seconds().toFixed(1)), words });
+    const readers = await page.evaluate(() => (window as unknown as { __packReaders?: () => Promise<{ stats: { requests: Record<string, number>; bytesReceived: Record<string, number> } }[]> }).__packReaders?.() ?? []).catch(() => []);
+    const sum = (rec: Record<string, number>): number => Object.values(rec).reduce((a, n) => a + n, 0);
+    reader.push({ t: seconds(), requests: readers.reduce((a, r) => a + sum(r.stats.requests), 0), bytes: readers.reduce((a, r) => a + sum(r.stats.bytesReceived), 0) });
   };
   const until = async (what: () => boolean, label: string): Promise<void> => {
     const deadline = Date.now() + 600_000;
@@ -132,8 +140,38 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   expect(await page.evaluate(() => window.__test!.ready), 'the page is ready with no error').toBe(true);
   await assertDiscreteGpu(page);
   await saveScreenshot(page, 'app-integration-1', 'coldstart-play');
+  await sample();
 
-  const bytesAt = (t: number): number => done.filter((d) => d.t <= t).reduce((a, d) => a + d.bytes, 0);
+  // TO THE END OF CALIBRATION (the brief's line): the title's key, then the page's own first calibration, begun
+  // when the shots' data is resident and the scene has nothing left to load. A page that begins none in ten
+  // minutes says what it waited for; the marks before it stand.
+  type Cal = { due: boolean; running: boolean; resident: boolean; needs: { have: number; total: number; failed: string[]; absent: string[] }; last: { outcome: string; preset: string; wallMs: number | null; notes: string[] } | null };
+  const cal = (): Promise<Cal | null> => page.evaluate(() => (window.__calibration?.() ?? null) as unknown as Cal | null);
+  let calibration: { began: number | null; ended: number | null; waitedFor: string; last: Cal['last'] } = { began: null, ended: null, waitedFor: '', last: null };
+  if ((await cal())?.due) {
+    await page.keyboard.press('Enter');
+    marks["the title's key (the hub)"] = seconds();
+    const deadline = Date.now() + 600_000;
+    for (;;) {
+      await sample();
+      const c = (await cal())!;
+      if (c.running && calibration.began === null) calibration.began = seconds();
+      if (!c.running && calibration.began !== null) {
+        calibration = { ...calibration, ended: seconds(), last: c.last };
+        break;
+      }
+      calibration.waitedFor = `data ${c.needs.have} of ${c.needs.total}, ${c.needs.failed.length} failed, ${c.needs.absent.length} not on this page; still arriving: ${(await page.evaluate(() => window.__app!.arriving())).join(', ') || 'nothing'}`;
+      if (Date.now() > deadline) break;
+      await page.waitForTimeout(250);
+    }
+    if (calibration.began !== null) marks['the calibration begins (its data is resident)'] = calibration.began;
+    if (calibration.ended !== null) marks['THE END OF CALIBRATION'] = calibration.ended;
+    await sample();
+    console.log(`cold start, calibration: ${calibration.ended !== null ? `${calibration.last?.outcome} ${calibration.last?.preset} in ${((calibration.last?.wallMs ?? 0) / 1000).toFixed(1)} s, begun at ${calibration.began?.toFixed(1)} s, over at ${calibration.ended.toFixed(1)} s` : `NOT ${calibration.began === null ? 'BEGUN' : 'ENDED'} within ten minutes of the key (${calibration.waitedFor})`}`);
+  }
+
+  const readerAt = (t: number): { requests: number; bytes: number } => [...reader].reverse().find((r) => r.t <= t + 0.5) ?? { requests: 0, bytes: 0 };
+  const bytesAt = (t: number): number => done.filter((d) => d.t <= t).reduce((a, d) => a + d.bytes, 0) + readerAt(t).bytes;
   const byKind = (t: number): Record<string, number> => {
     const out: Record<string, number> = {};
     for (const d of done) if (d.t <= t) out[kindOf(d.path)] = (out[kindOf(d.path)] ?? 0) + d.bytes;
@@ -144,7 +182,10 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     page: process.env.STACK_URL ? 'the local stack (production build)' : 'the harness page (NOT the production build)',
     link: '50 Mbit/s, 20 ms',
     universe,
-    marks: Object.fromEntries(Object.entries(marks).map(([k, t]) => [k, { seconds: Number(t.toFixed(2)), megabytes: Number(mb(bytesAt(t))), requests: done.filter((d) => d.t <= t).length }])),
+    // (megabytes = the page's own requests + the reader's; `readerMegabytes` is the reader's share.)
+    marks: Object.fromEntries(Object.entries(marks).map(([k, t]) => [k, { seconds: Number(t.toFixed(2)), megabytes: Number(mb(bytesAt(t))), readerMegabytes: Number(mb(readerAt(t).bytes)), requests: done.filter((d) => d.t <= t).length + readerAt(t).requests }])),
+    calibration,
+    arrivingAtPlay: await page.evaluate(() => window.__boot!().reveal?.busy ?? []),
     byKindAtTitle: Object.fromEntries(Object.entries(byKind(marks['THE TITLE (wordmark and status line)']!)).map(([k, v]) => [k, Number(mb(v))])),
     byKindAtPlay: Object.fromEntries(Object.entries(byKind(marks['PLAY (the view is final)']!)).map(([k, v]) => [k, Number(mb(v))])),
     boot: await page.evaluate(() => window.__boot!().steps.map((s) => ({ id: s.id, from: s.startMs === null ? null : Math.round(s.startMs) / 1000, to: s.endMs === null ? null : Math.round(s.endMs) / 1000, done: s.done, total: s.total }))),
@@ -166,7 +207,8 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     for (const b of d.bridge) console.log(`cold start, bridged ${b.prefix}: ${b.requests} requests, ${mb(b.bytes)} MB, ${b.notFound} not in the packs`);
     for (const f of d.bridgedFiles) console.log(`cold start, bridged file ${f.url}: ${mb(f.bytes)} MB in ${(f.ms / 1000).toFixed(2)} s`);
   }
-  for (const [k, m] of Object.entries(report.marks)) console.log(`cold start: ${k}: ${m.seconds} s, ${m.megabytes} MB in ${m.requests} requests`);
+  for (const [k, m] of Object.entries(report.marks)) console.log(`cold start: ${k}: ${m.seconds} s, ${m.megabytes} MB (the reader's ${m.readerMegabytes}) in ${m.requests} requests`);
+  console.log(`cold start, still arriving when Play was offered: ${report.arrivingAtPlay.join(', ') || 'nothing'}`);
   console.log(`cold start, by kind at the title (MB): ${JSON.stringify(report.byKindAtTitle)}`);
   console.log(`cold start, by kind at Play (MB): ${JSON.stringify(report.byKindAtPlay)}`);
   const out = path.resolve('out', 'app-integration-1');

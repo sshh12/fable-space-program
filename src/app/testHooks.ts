@@ -9,6 +9,7 @@ import { v3 } from '@/core/math/vec3';
 import type { TestApiController } from '@/core/testing/testApi';
 import { coreOf, type ExposureInfo, type GovernorReport } from '@/render/core';
 import type { ResolutionProfile } from '@/render/core/quality';
+import { BALLAST_PASS } from './ballast';
 import type { AppGraphics } from './graphics';
 import { followedVesselOf } from '@/core/access/snapshotAccess';
 import { diagnosticsOf } from '@/session';
@@ -31,10 +32,14 @@ export interface AppDebug {
    */
   cpu(): { frame: WindowStats; stages: Record<FrameStage, WindowStats>; features: Record<string, WindowStats> };
   resetCpu(): void;
+  /** Start the renderer's measurement window anew (`window.__perf`: the frame intervals, the main thread, the GPU). */
+  resetPerf(): void;
   /** The slowest frames since the last reset with their breakdown (stages, features, hooks), slowest first. */
   cpuSlowest(): FrameBreakdown[];
   /** What ran after a frame function in its own task (promise continuations), the longest since the last reset: frame number and ms (timing.ts `after`). */
   cpuAfterFrame(): { frame: number; ms: number }[];
+  /** What still loads behind the picture now (Game.arriving): the features that are not idle, the model textures, the home bodies' heights. */
+  arriving(): string[];
   /** Record every frame's main-thread breakdown from now on (at most `frames`); `takeCpuTrace` returns and ends it. */
   startCpuTrace(frames: number): void;
   takeCpuTrace(): FrameTrace | null;
@@ -165,9 +170,17 @@ declare global {
   interface Window {
     __app?: AppDebug;
     /** The menu path's handle: the shell's state with the host's (menu.ts `hooks`), a menu or transit action run as its key would, the host ending the flight. */
-    __menu?: { hooks(): Record<string, unknown>; action(action: string): boolean; endFlight(end: FlightEnd): void };
+    __menu?: { hooks(): Record<string, unknown>; action(action: string): boolean; endFlight(end: FlightEnd): void; /** `Shell.calibrate()`: the host's entry to the calibration (false: refused, nothing done). */ calibrate(): boolean };
     /** The graphics profile: whether the page started one (menu path), what the start found, the profile and the governor state the renderer has in force. */
     __graphics?: () => { started: boolean; state: ReturnType<AppGraphics['state']> | null; applied: ResolutionProfile | null; governor: GovernorReport };
+    /**
+     * The calibration (menu path, graphics.ts): whether a first run is due, whether one is in flight, the shot the
+     * game draws now, the shots' data (files in of those needed, those the page does not have, those that failed),
+     * the last run's result with what was stored, its progress lines and what each shot's scene waited for.
+     */
+    __calibration?: () => { due: boolean; running: boolean; shot: string | null; resident: boolean; needs: ReturnType<AppGraphics['calibration']['runner']['needs']>; last: ReturnType<AppGraphics['calibration']['last']>; progress: string[]; idleLog: { shot: string; s: number; busy: string[] }[] } | null;
+    /** The GPU ballast of a page that asked for one (`&ballast=`): its iterations, read and set. */
+    __ballast?: { iterations(): number; set(iterations: number): void; /** The ballast pass's GPU time, ms (median of the renderer's window); null before it was drawn. */ ms(): number | null };
   }
 }
 
@@ -223,8 +236,10 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
     featureOrder: () => game.renderer.featureOrder(),
     cpu: () => game.timings.stats(),
     resetCpu: () => game.timings.reset(),
+    resetPerf: () => game.renderer.resetPerf(),
     cpuSlowest: () => game.timings.slowest(),
     cpuAfterFrame: () => game.timings.afterSlowest(),
+    arriving: () => game.arriving(),
     startCpuTrace: (frames) => game.timings.startTrace(frames),
     takeCpuTrace: () => game.timings.takeTrace(),
     chaseFraming: () => {
@@ -410,7 +425,14 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
     const core = coreOf(game.renderer.context);
     return { started: g !== null, state: g ? g.state() : null, applied: structuredClone(core.quality.profile()), governor: { ...game.renderer.governorState() } };
   };
+  window.__calibration = () => {
+    const c = game.graphics?.calibration;
+    if (!c) return null;
+    return { due: c.firstRunDue(), running: c.running(), shot: c.runner.scene()?.shotId ?? null, resident: c.runner.resident(), needs: c.runner.needs(), last: c.last(), progress: c.progress(), idleLog: c.runner.idleLog.map((x) => ({ ...x })) };
+  };
+  const ballast = game.ballast;
+  if (ballast) window.__ballast = { iterations: () => ballast.iterations(), set: (n) => ballast.setIterations(n), ms: () => game.renderer.passStats()[BALLAST_PASS]?.p50 ?? null };
   // The menu path: the shell's state, what the menu's camera frames, the transit (tests/browser/app/menu.spec.ts).
   const menu = game.menu;
-  if (menu) window.__menu = { hooks: () => menu.hooks(), action: (action) => menu.shell.action(action), endFlight: (end) => menu.endFlight(end) };
+  if (menu) window.__menu = { hooks: () => menu.hooks(), action: (action) => menu.shell.action(action), endFlight: (end) => menu.endFlight(end), calibrate: () => menu.shell.calibrate() };
 }

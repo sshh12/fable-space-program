@@ -87,6 +87,59 @@ describe('where a page reads from', () => {
   });
 });
 
+describe('the page\'s one reader (request app-integration-26, item 1)', () => {
+  it('reads through the reader of the description the terrain feature gets, hands it the boot pack when the boot begins it, and reads nothing before', async () => {
+    const pack = new Uint8Array([9, 8, 7, 6, 5]);
+    const hash = (await sha256(pack)).slice(0, 32);
+    const doc = { ...DOC, bootPack: { url: '/boot/y.pack', hash, bytes: 5 } };
+    const s = server({ 'http://page.test/endpoints.json': () => json(doc), 'http://api-a.test/packs.json': () => json({ v: 1 }), 'http://page.test/boot/y.pack': () => new Response(pack) });
+    const asked: string[] = [];
+    const handed: Uint8Array[] = [];
+    const specs: unknown[] = [];
+    const reader = {
+      manifest: (set: string) => (asked.push(`manifest ${set}`), Promise.resolve({ set } as never)),
+      tile: () => Promise.resolve(null),
+      file: (set: string, rel: string) => (asked.push(`file ${set}/${rel}`), Promise.resolve(new Uint8Array(3))),
+      fileRange: () => Promise.resolve(new Uint8Array(0)),
+      sets: () => Promise.resolve(['earth']),
+      addBootPack: (bytes: Uint8Array) => void handed.push(bytes),
+      stats: () => ({ fromBoot: 1 }) as never,
+      readStats: () => Promise.resolve({ fromBoot: 2 } as never),
+    };
+    const d = await resolveDelivery({ fetch: s.fetch, pageUrl: PAGE, sha256, log: () => undefined, scope: { fetch: s.fetch }, cache: false, reader: (spec) => (specs.push(spec), reader as never) });
+    // The reader is asked for with the very description the feature and its workers get.
+    expect(specs).toEqual([{ packListUrl: 'http://api-a.test/packs.json', cache: null }]);
+    expect(d.spec).toEqual({ kind: 'pack', ...(specs[0] as object) });
+    expect(d.report().reader).toBe('reader');
+    expect(s.asked).not.toContain('http://page.test/boot/y.pack');
+    // The boot begins the pack (the title is on the page): the reader has its bytes before anything is read.
+    await d.begin();
+    expect(handed.map((b) => [...b])).toEqual([[9, 8, 7, 6, 5]]);
+    expect(d.boot).toEqual({ received: 5, total: 5, done: true });
+    expect(asked).toEqual([]);
+    await d.begin();
+    expect(s.asked.filter((u) => u.endsWith('/boot/y.pack')).length).toBe(1);
+    // The height authority's source and the uncounted one are the reader's; only the first is counted.
+    await d.source.file('earth', 'a');
+    await d.files.file('earth', 'b');
+    expect(asked).toEqual(['file earth/a', 'file earth/b']);
+    expect(d.heights).toMatchObject({ asked: 1, answered: 1, bytes: 3 });
+    // The counters as last heard, and asked for now.
+    expect(d.report().packs).toEqual({ fromBoot: 1 });
+    expect(await d.readStats()).toEqual({ fromBoot: 2 });
+    d.dispose();
+  });
+
+  it('a page that cannot start the reader reads the packs on its own thread, and says so', async () => {
+    const s = server({ 'http://page.test/endpoints.json': () => json(DOC), 'http://api-a.test/packs.json': () => json({ v: 1 }) });
+    const lines: string[] = [];
+    const d = await resolveDelivery({ fetch: s.fetch, pageUrl: PAGE, sha256, log: (l) => lines.push(l), scope: { fetch: s.fetch }, reader: () => null });
+    expect([d.kind, d.report().reader]).toEqual(['pack', 'own']);
+    expect(lines.join(' ')).toContain('no reader worker on this page');
+    d.dispose();
+  });
+});
+
 describe('the boot pack', () => {
   it('is its bytes when the length and the hash are the stated ones, and an error that says which is not', async () => {
     const bytes = new Uint8Array(1000).map((_, i) => i % 251);

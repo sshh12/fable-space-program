@@ -7,9 +7,10 @@
  *   - THE PACK LIST: `<api candidate>/packs.json`, the first candidate of the document that answers it. The page
  *     then reads every tile and every file of a set from content-addressed packs (`createPackTileSource`,
  *     src/terrain/packSource.ts; the origin-private cache in front only when the page asks for it, `&packcache=1`:
- *     as it stands it costs a first visit more than the download, settings.ts `packCache`): ONE source on the main thread for the
- *     height authority, and the same description (`TileSourceSpec`) for the terrain feature and its workers,
- *     so that what is drawn and what is collided with are the same bytes.
+ *     as it stands it costs a first visit more than the download, settings.ts `packCache`): THE PAGE'S ONE READER
+ *     (src/render/terrain/sharedReader.ts: a worker) for the height authority and the bridge, and the same
+ *     description (`TileSourceSpec`) for the terrain feature and its workers, which names the same reader, so
+ *     that what is drawn and what is collided with are the same bytes, read once.
  *   - THE BOOT PACK (`bootPack: { url, hash, bytes }`): fetched once, checked against its length and its
  *     SHA-256, and handed to the pack source, which answers what it holds from memory.
  *   - THE DEV SERVER'S PAGE does not ask (boot.ts: `import.meta.env.DEV`; `&endpoints=1` asks, for a stack that
@@ -32,8 +33,10 @@
 import { parseEndpointDocument, type EndpointDocument } from '@/client/endpoints';
 import type { TileManifest, TileSource, TileSourceSpec } from '@/core/contracts/terrain';
 import type { TileKey } from '@/core/geo/cubeSphere';
+import { sharedPackReader } from '@/render/terrain/sharedReader';
 import { createFetchTileSource } from '@/terrain';
-import { openOpfsCache, opfsAvailable } from '@/terrain/opfsCache';
+import { opfsAvailable } from '@/terrain/opfsCache';
+import type { PackSpec } from '@/terrain/packReader';
 import { createPackTileSource, type PackSourceStats, type PackTileSource } from '@/terrain/packSource';
 
 /** Where the page asks for the endpoint document (the shell role and the stack's dev server serve it there). */
@@ -65,8 +68,14 @@ export interface DeliveryReport {
   cache: boolean;
   /** The boot pack as fetched and checked: its bytes and the time from the request to the check's end, ms (`packs.fromBoot` counts the reads it answered). */
   bootPack: { bytes: number; ms: number } | null;
-  /** The main thread's pack source (the height authority, the bridge); null on plain files. The terrain feature's workers hold their own. */
+  /**
+   * The page's ONE reader of packs (the height authority, the bridge, the terrain feature and its workers: request
+   * app-integration-26, item 1), its counters as this page last heard them (`Delivery.readStats()` asks for them
+   * now); null on plain files.
+   */
   packs: PackSourceStats | null;
+  /** 'reader': the page's shared reader worker; 'own': a source of this thread's (a page whose workers cannot be started); null on plain files. */
+  reader: 'reader' | 'own' | null;
   /** What the bridge answered, per prefix: requests, bytes, and the largest files by address. */
   bridge: { prefix: string; requests: number; bytes: number; notFound: number }[];
   bridgedFiles: { url: string; bytes: number; ms: number }[];
@@ -80,12 +89,22 @@ export interface Delivery {
   readonly spec: TileSourceSpec;
   /** The height authority's source: the same description, made here, counted (`heights`). */
   readonly source: TileSource;
+  /** The same source uncounted, for whoever reads tiles that are not the height authority's (the calibration's data, calibration.ts). */
+  readonly files: TileSource;
   readonly endpoints: EndpointDocument | null;
   readonly reason: string | null;
   /** What was asked of `source` and what it has answered, live (tiles and files; the bytes answered). */
   readonly heights: Readonly<DeliveryReport['heights']>;
   /** The boot pack as it arrives, live: bytes received of its total; `done` at once on a page that takes none. */
   readonly boot: Readonly<{ received: number; total: number; done: boolean }>;
+  /**
+   * Ask for the boot pack now (once; every read of `source` and of the bridge asks too and waits for it). The boot
+   * calls it when the title is on the page: the pack is with the reader BEFORE the terrain feature starts its
+   * workers, which then read from it what it holds. Rejects with the pack's word when it is not the stated one.
+   */
+  begin(): Promise<void>;
+  /** The reader's counters asked for now (a worker's requests: no network panel of the page shows them); null on plain files. */
+  readStats(): Promise<PackSourceStats | null>;
   report(): DeliveryReport;
   /** Take the bridge away (the page's `fetch` is the platform's again). */
   dispose(): void;
@@ -105,6 +124,11 @@ export interface DeliveryOptions {
   bootPack?: boolean;
   /** False: no origin-private cache. The page's own default is false, by measurement (settings.ts `packCache`; `&packcache=1` turns it on). */
   cache?: boolean;
+  /**
+   * The page's reader of a pack description (default: `sharedPackReader` of src/render/terrain, the reader worker
+   * the terrain feature and its tile workers read through); null where a page's workers cannot be started.
+   */
+  reader?: (spec: PackSpec) => (PackTileSource & { readStats?(): Promise<PackSourceStats> }) | null;
   /** The boot pack as it arrives (bytes received of its total; `done` when it is checked and in memory): the status line's step. */
   onBootPack?: (received: number, total: number, done: boolean) => void;
   /** SHA-256 of bytes as lower-case hex (default: the platform's `crypto.subtle`). */
@@ -275,15 +299,19 @@ export async function resolveDelivery(o: DeliveryOptions): Promise<Delivery> {
   const plain = (endpoints: EndpointDocument | null, reason: string): Delivery => {
     log(`[app] delivery: plain tile files under ${PLAIN_TILES_URL} (${reason})`);
     const spec: TileSourceSpec = { kind: 'fetch', baseUrl: PLAIN_TILES_URL };
+    const files = createFetchTileSource(PLAIN_TILES_URL);
     return {
       kind: 'fetch',
       spec,
-      source: counted(createFetchTileSource(PLAIN_TILES_URL), heights),
+      source: counted(files, heights),
+      files,
       endpoints,
       reason,
       heights,
       boot: { received: 0, total: 0, done: true },
-      report: () => ({ kind: 'fetch', reason, build: endpoints?.build ?? null, packListUrl: null, cache: false, bootPack: null, packs: null, bridge: [], bridgedFiles: [], heights: { ...heights } }),
+      begin: () => Promise.resolve(),
+      readStats: () => Promise.resolve(null),
+      report: () => ({ kind: 'fetch', reason, build: endpoints?.build ?? null, packListUrl: null, cache: false, bootPack: null, packs: null, reader: null, bridge: [], bridgedFiles: [], heights: { ...heights } }),
       dispose: () => undefined,
     };
   };
@@ -296,13 +324,21 @@ export async function resolveDelivery(o: DeliveryOptions): Promise<Delivery> {
 
   const cache = (o.cache ?? true) && opfsAvailable();
   const spec: TileSourceSpec = { kind: 'pack', packListUrl: list.url, cache: cache ? { kind: 'opfs', maxBytes: PACK_CACHE_BYTES } : null };
-  const packs = createPackTileSource({ packListUrl: list.url, cache: cache ? openOpfsCache({ maxBytes: PACK_CACHE_BYTES }) : null });
+  // ONE READER FOR THE PAGE (request app-integration-26, item 1): the same description the terrain feature gets
+  // names the same reader worker, so the height authority, the bridge, the feature and its tile workers read
+  // every byte range once, the boot pack handed over here answers all of them, and the reader is the
+  // origin-private cache's one writer (what the terrain reads is kept for the next visit). A page whose workers
+  // cannot be started reads through a source of this thread's, without the cache, and says so.
+  const shared = (o.reader ?? sharedPackReader)({ packListUrl: list.url, cache: spec.cache ?? null });
+  const packs: PackTileSource & { readStats?(): Promise<PackSourceStats> } = shared ?? createPackTileSource({ packListUrl: list.url, cache: null });
+  if (!shared) log('[app] delivery: no reader worker on this page; the packs are read on the main thread, without the origin-private cache');
   const wantBoot = o.bootPack ?? true;
   const boot = { received: 0, total: wantBoot ? endpoints.bootPack.bytes : 0, done: !wantBoot };
   let bootPack: DeliveryReport['bootPack'] = null;
-  // THE BOOT PACK IS ASKED FOR WITH THE FIRST READ, not here: this function is awaited before the title (it is two
-  // small requests), and the pack's megabytes must not share the link with the program's last files and the
-  // definitions. Every read of the source and of the bridge waits for it, so nothing the pack holds is read twice.
+  // THE BOOT PACK IS ASKED FOR BY `begin()`, not here: this function is awaited before the title (it is two small
+  // requests), and the pack's megabytes must not share the link with the program's last files and the
+  // definitions. The boot calls `begin()` when the title is on the page; every read of the source and of the
+  // bridge calls it too and waits for it, so nothing the pack holds is read twice.
   let begun: Promise<void> | null = null;
   const begin = (): Promise<void> =>
     (begun ??= wantBoot
@@ -332,10 +368,13 @@ export async function resolveDelivery(o: DeliveryOptions): Promise<Delivery> {
     kind: 'pack',
     spec,
     source: counted(gated, heights),
+    files: gated,
     endpoints,
     reason: null,
     heights,
     boot,
+    begin,
+    readStats: () => (packs.readStats ? packs.readStats() : Promise.resolve(packs.stats())),
     report: () => ({
       kind: 'pack',
       reason: null,
@@ -344,6 +383,7 @@ export async function resolveDelivery(o: DeliveryOptions): Promise<Delivery> {
       cache,
       bootPack,
       packs: packs.stats(),
+      reader: shared ? 'reader' : 'own',
       bridge: bridge.counts.map((c) => ({ ...c })),
       bridgedFiles: bridge.files.map((f) => ({ ...f })),
       heights: { ...heights },

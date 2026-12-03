@@ -35,6 +35,8 @@
  *   &bootpack=0           a page that reads packs (delivery.ts) takes no boot pack (a measurement of what it saves)
  *   &packcache=1          a page that reads packs keeps their bytes in the origin-private file system (default: it
  *                         does not; see `packCache` below for the measurement)
+ *   &calibrate=0          the menu path begins no calibration by itself at the first Play (Settings still runs it)
+ *   &ballast=<iterations> the GPU ballast flag: a slower graphics card, simulated (ballast.ts)
  *   &paused=1             the simulation paused from the first frame, as the pause key does: it stays at the
  *                         scenario's first instant
  *                         Both together are the FROZEN START for reference captures, as the lab pages have it
@@ -84,12 +86,27 @@ export interface AppSettings {
    * builder of the loaders; docs/handoff/app-integration-1.md section 5a.1).
    */
   packCache: boolean;
+  /**
+   * The first Play's calibration is flown when it is due (default true). `&calibrate=0`: this page begins none
+   * by itself (the specs of the menu's flows and the mission: their keys must reach the menu, and their frame
+   * lines are not the shots'); Settings > Graphics still runs it when asked.
+   */
+  firstCalibration: boolean;
+  /**
+   * THE GPU BALLAST FLAG (`&ballast=<iterations>`): a slower graphics card, simulated - a march of that many
+   * steps over every internal pixel in a pass of its own (ballast.ts). With it the calibration must choose a
+   * lower profile that still holds the frame rate (the brief's acceptance). 0: none, and the pass is not made.
+   */
+  ballast: number;
 }
 
 export function readSettings(query: URLSearchParams): AppSettings {
   const scale = Number(query.get('scale') ?? '');
   const uiScale = Number(query.get('uiscale') ?? '');
+  const ballast = Number(query.get('ballast') ?? '');
   return {
+    firstCalibration: query.get('calibrate') !== '0',
+    ballast: Number.isFinite(ballast) && ballast > 0 ? Math.round(ballast) : 0,
     scenarioId: query.get('scenario'),
     menu: query.get('menu') === '1',
     menuScenarioId: query.get('menuscenario'),

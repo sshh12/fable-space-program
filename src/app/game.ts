@@ -54,7 +54,9 @@ import { runToRest } from './cameraRest';
 import type { Delivery } from './delivery';
 import { timedFeature } from './featureTiming';
 import { createGameFeatures, type GameFeatures } from './features';
+import { createGpuBallast, type GpuBallast } from './ballast';
 import { startAppGraphics, type AppGraphics } from './graphics';
+import { holdHomeHeights, homeTerrainBodies, type HomeHeights } from './homeHeights';
 import type { LoadingReport, LoadingScreen, StepProgress } from './loading';
 import { createMenuHost, type MenuHost } from './menu';
 import { createPendingSession } from './pendingSession';
@@ -169,6 +171,10 @@ export interface Game {
   readonly menu: MenuHost | null;
   /** The graphics profile of this adapter and the Settings screen's model (menu path, graphics.ts); null on the direct path and on a page that pins the renderer. */
   readonly graphics: AppGraphics | null;
+  /** The GPU ballast of a page that asked for one (`&ballast=`); null otherwise. */
+  readonly ballast: GpuBallast | null;
+  /** What still loads behind the picture now: the render features that are not idle, by id, and the home bodies' heights still asked for. */
+  arriving(): string[];
   /** Latest presented snapshot and camera. */
   snapshot(): SimSnapshot;
   camera(): CameraState;
@@ -267,17 +273,29 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   makeMenu();
   /** The graphics profile and the Settings screen's model (menu path; graphics.ts). */
   let graphics: AppGraphics | null = null;
+  // THE BOOT PACK, NOW (request app-integration-26, item 1): the title is on the page (or this is the direct
+  // path), so its megabytes share the link with nothing the title waits for, and the page's one reader has it
+  // BEFORE the terrain feature starts its workers (`featureInit` waits for it), which then read from it what it
+  // holds. A pack that is not the stated one fails the boot there, with its word.
+  const bootPackIn = deps.delivery.begin();
+  bootPackIn.catch(() => undefined);
 
   // --------------------------------------------------------------------------------------- height authority
-  // Started here and awaited below the renderer: its pinned pyramids (levels 0 to the resident level of the
-  // launch system's bodies: the largest read of the boot) cross the network while the render core is made. The
-  // step counts the tiles and files the authority has asked of its source against those it has been answered.
+  // THE DIRECT PATH: started here and awaited below the renderer; its pinned pyramids (levels 0 to the resident
+  // level of the launch system's bodies: the largest read of the boot) cross the network while the render core
+  // is made. THE MENU PATH READS NOTHING HERE (request app-integration-26, item 2: `preload: []`; those pyramids
+  // were 99.66 MB before the first frame): the menu's universe is empty and its camera collides with nothing;
+  // the home bodies are asked for behind the first frame and held for the page's life (homeHeights.ts), the
+  // sites' own body first, which the title's key waits for. The step counts the tiles and files the authority
+  // has asked of its source against those it has been answered.
+  const homeBodies = deps.menu ? homeTerrainBodies(defs) : [];
+  let homeHeights: HomeHeights | null = null;
   loading.begin('sim', { detail: 'height authority, vehicle, scenario' });
   loading.watch('sim', () => {
     const h = deps.delivery.heights;
     return { detail: `ground heights read (${(h.bytes / 1e6).toFixed(1)} MB)`, done: h.answered, total: h.asked };
   });
-  const terrainMade = createTerrainProvider(defs, deps.delivery.source).catch((e: unknown) => {
+  const terrainMade = createTerrainProvider(defs, deps.delivery.source, deps.menu ? { preload: [] } : {}).catch((e: unknown) => {
     // A page that reads plain files because its endpoint document names no pack list says so in the same word.
     const why = deps.delivery.kind === 'fetch' && deps.delivery.endpoints ? ` (this page reads plain tile files: ${deps.delivery.reason})` : '';
     throw new Error(`${e instanceof Error ? e.message : String(e)}${why}`);
@@ -456,7 +474,14 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   });
   /** How long each feature's start-up took, ms (the loading timeline of the hand-off). */
   const featureInitMs: Record<string, number> = {};
+  // (THE ORDER STAYS: `Renderer.addFeature` awaits a feature's start and numbers it when the start is over, so
+  // starts in parallel would be registered in the order they finish. What a start waits for that is DATA - the
+  // terrain's material sets, the vehicle's textures - is its loader's to take out: requests vehicle-pad-14 and
+  // app-integration-26, item 3.)
+  const ballast = settings.ballast > 0 ? createGpuBallast(settings.ballast) : null;
   const featureInit = (async () => {
+    // The reader has the boot pack before the terrain feature's workers ask for their first tile.
+    await bootPackIn;
     let done = 1;
     for (const f of features.list) {
       pipelinesPhase = `starting ${PACKAGE_LABEL[features.packageOf[f.id] ?? ''] ?? f.id} (${done} of ${steps - 1}) · shader modules compiled`;
@@ -466,6 +491,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       featureInitMs[f.id] = performance.now() - t0;
       done++;
     }
+    // The GPU ballast flag (`&ballast=`, ballast.ts): a pass of its own behind every feature of the game.
+    if (ballast) await renderer.addFeature(ballast.feature);
     pipelinesPhase = 'shader modules compiled';
   })();
   loading.begin('audio');
@@ -494,7 +521,17 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   // measurement (`&governor=off`, `&scale=`) takes none.
   if (deps.menu && !settings.governorOff && settings.renderScale === null) {
     try {
-      graphics = await startAppGraphics({ gpu, canvas, renderer, reportError });
+      graphics = await startAppGraphics({
+        gpu,
+        canvas,
+        renderer,
+        reportError,
+        // The calibration's shots: a session of each shot's scenario on the page's own height authority, the
+        // page's own tiles for its data.
+        shots: { defs, terrain, makeSession: (id) => createSession(defs, id, { terrain }), tiles: deps.delivery.files, packs: deps.delivery.kind === 'pack', fetch: window.fetch.bind(window) },
+        // A calibration flies its own short flights in place of the scene: not over a flight that is on.
+        cannotCalibrate: () => (snapshot.activeVesselId !== null || menu?.owns === false ? 'A flight is on: leave it first, then run the calibration from the menu.' : null),
+      });
       deps.menu.settings.graphics = graphics.host;
     } catch (e) {
       reportError(`graphics: the profile could not be started: ${e instanceof Error ? e.message : String(e)}`);
@@ -550,6 +587,13 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     shellTicking = false;
     menu.shell.booted();
     menu.shell.gatePassed();
+    // The scene is drawn from here on: the home bodies' heights are asked for now, behind its frames.
+    const held = holdHomeHeights(terrain, homeBodies);
+    homeHeights = held;
+    void held.all.then(() => {
+      const why = held.failed();
+      if (why !== null) reportError(`terrain: ${why}`);
+    });
   }
 
   // The status line shows PAUSED for as long as it lasts (a toast would fade while the game stays paused).
@@ -574,7 +618,9 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     const st = t.stream;
     // (The body IN VIEW: that of the vessel the view follows, the seat's craft or what the session keeps in view.)
     const active = followedVesselOf(snapshot);
-    const res = active ? debug.residency(active.bodyId) : null;
+    // (The menu's universe has no craft before a launch: its view is of the sites' own body, from the menu's orbit.)
+    const viewBody = active?.bodyId ?? (menu ? homeBodies[0] : undefined);
+    const res = viewBody !== undefined ? debug.residency(viewBody) : null;
     ground.wanted = res ? res.wanted.reduce((a, n) => a + n, 0) : 0;
     ground.resident = res ? res.resident.reduce((a, n) => a + n, 0) : 0;
     ground.wantedLevel = res?.wantedLevel ?? 0;
@@ -582,7 +628,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     ground.queued = st.queued;
     ground.baking = st.loading;
     ground.uploading = st.uploading;
-    ground.deepestLevel = (active ? t.bodies[active.bodyId]?.deepestLevel : undefined) ?? 0;
+    ground.deepestLevel = (viewBody !== undefined ? t.bodies[viewBody]?.deepestLevel : undefined) ?? 0;
     const r = snapshot.readouts;
     ground.levelUnderVehicle = active ? (debug.readyTileAt(active.bodyId, (r.latitude * 180) / Math.PI, (r.longitude * 180) / Math.PI)?.level ?? null) : null;
   };
@@ -628,13 +674,26 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     const compiling = core.shaders.pendingCompilations();
     const idle = (f: { isIdle?(): boolean }): boolean => f.isIdle === undefined || f.isIdle();
     const out: string[] = [];
+    // THE MENU PATH OFFERS ITS KEY WHEN THE MENU'S DATA IS IN (request app-integration-26, item 4), not when every
+    // feature is idle: the title's picture and the hub need the shaders, the star catalogue and the light probe,
+    // the air, the clouds and the sea, the tiles the view from the menu's orbit wants, the sound and the home
+    // body's heights. NOT the Milky Way's faces (134.5 MB; nothing of them shows on the sunlit planet), not the
+    // craft's, the pads' and the cockpit's textures (the turntable and the transit have their own gates), not the
+    // level the terrain loads ahead of the view, not the other home bodies. What is still arriving then is in
+    // the reveal's record (`busy`) and in `window.__app.arriving()`.
+    const menuPath = menu !== null;
 
     if (compiling === 0) loading.finish('pipelines', { detail: `render core and ${steps - 1} features · shader modules compiled` });
     else out.push('shaders');
 
     loading.begin('sky');
     if (idle(features.sky)) loading.finish('sky');
-    else out.push('sky');
+    else if (!menuPath) out.push('sky');
+    else {
+      const st = features.sky.status();
+      if (st.starsLoaded && features.sky.probe().completed >= 1) loading.finish('sky', { detail: 'star catalogue, light probe; the Milky Way is still arriving' });
+      else out.push('sky');
+    }
 
     loading.begin('atmosphere');
     if (idle(features.atmosphere) && idle(features.ocean)) loading.finish('atmosphere');
@@ -642,18 +701,22 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
 
     loading.begin('models');
     if (core.meshes.isIdle() && idle(features.vessels) && idle(features.site) && idle(features.cockpit)) loading.finish('models');
-    else out.push('models');
+    else if (!menuPath) out.push('models');
 
     loading.begin('terrain');
-    if (idle(features.terrain)) loading.finish('terrain');
+    // (The menu's view: every tile it wants is resident; `isIdle` also waits for the level loaded ahead.)
+    if (idle(features.terrain) || (menuPath && ground.wanted > 0 && ground.residentLevel >= ground.wantedLevel && ground.resident >= ground.wanted)) loading.finish('terrain');
     else out.push('terrain');
     if (sim.terrainPending() !== null) out.push('simulation terrain');
+    if (homeHeights && !homeHeights.ready() && homeHeights.failed() === null) out.push('ground heights');
     if (!cameraAtRest) out.push('camera');
     if (loading.state('audio') !== 'done') out.push('sound');
 
     // Anything a step above does not name (effects, map) and anything that became busy again after its step.
     for (const f of features.list) {
       if (idle(f)) continue;
+      // (Menu path: the three named above are judged there by what the menu needs of them.)
+      if (menuPath && (f === features.sky || f === features.terrain || f === features.vessels || f === features.site || f === features.cockpit)) continue;
       const name = PACKAGE_LABEL[features.packageOf[f.id] ?? ''] ?? f.id;
       if (!out.some((x) => name.startsWith(x) || (x === 'models' && (name === 'vehicle and site' || name === 'cockpit')))) out.push(name);
     }
@@ -682,6 +745,9 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     }
     const e = renderer.exposureInfo();
     features.terrain.debug.setUploadBudget(DEFAULT_STREAMER_OPTIONS.uploadTiles, DEFAULT_STREAMER_OPTIONS.uploadMs);
+    // (Menu path: the key is offered on the menu's data. A step whose rest arrives behind it is over as a step of
+    // the boot; what it still loads is `arriving()`.)
+    if (menu) loading.finish('models', { detail: core.meshes.isIdle() ? 'textures loaded' : 'the craft and the pads are still arriving' });
     loading.finish('view', { detail: 'the view is final' });
     loading.reveal({
       frame: frames,
@@ -735,6 +801,30 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     const flightMenuPressed = f.pressed.has('flightMenu');
     if (flightMenuPressed && !menu) setPaused(!paused);
     timings.mark('input');
+    // A CALIBRATION'S SHOT (calibration.ts): the frame is drawn from the shot's own session and camera. The
+    // universe's session is not advanced meanwhile (nobody is seated: a page in flight refuses the run), the
+    // menu's camera rests, the sound is held; the shell's plate is ticked as in every frame.
+    const shot = graphics?.calibration.runner.scene() ?? null;
+    if (shot) {
+      for (const stage of ['map', 'controls'] as const) timings.mark(stage);
+      shot.session.advance(realDt);
+      const flown = shot.session.snapshot();
+      timings.mark('sim');
+      view = shot.view(flown, realDt);
+      timings.mark('views');
+      timings.mark('hud');
+      audio.update({ snapshot: flown, listener: view.listener, realDt, warpFactor: flown.warp.factor, paused: true });
+      timings.mark('audio');
+      renderer.render(flown, view.camera, view.observers, realDt);
+      timings.mark('render');
+      if (menu) menu.update(realDt, false);
+      timings.mark('shell');
+      timings.end(frames, frameNote);
+      ctx.perf.cpuEnd('frame');
+      frames++;
+      deps.onFrameDone();
+      return;
+    }
     // The menu or the transit has the view: no flight control reaches the session, and the flight's rigs rest.
     const inMenu = menu !== null && menu.owns;
     const mapActive = !inMenu && view.camera.kind === 'map';
@@ -815,6 +905,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     // The shell's own frame (its screens read the stores; ARCHITECTURE 17.2), inside the CPU line.
     if (menu) menu.update(realDt, flightMenuPressed && !held);
     graphics?.frame(realDt);
+    if (graphics && menu && !held) firstCalibration(graphics, menu);
     timings.mark('shell');
     timings.end(frames, frameNote);
     ctx.perf.cpuEnd('frame');
@@ -827,6 +918,28 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     }
     frames++;
     deps.onFrameDone();
+  };
+
+  /**
+   * THE FIRST PLAY'S CALIBRATION (ARCHITECTURE 23, 24: "entered at the first Play ... and only when its data is
+   * resident"). When the record of this adapter says a first run is due: the shots' data is streamed from the
+   * moment Play is offered (never before the title: it must not share the link with what the title waits for),
+   * and once the title's key has opened the hub, the data is resident and the scene has nothing left to load,
+   * the shell is asked to begin (`Shell.calibrate()`: its plate, its result card; the run is graphics.ts's).
+   * The hub is the player's meanwhile: a launch begun before the data is in is not interrupted, and the check
+   * then waits for the next time the hub is in view. One attempt a page: an interrupted run stays due and is
+   * offered by Settings, never begun again unasked. `&calibrate=0`: none is begun.
+   */
+  let calibrationWarmed = false;
+  const firstCalibration = (g: AppGraphics, m: MenuHost): void => {
+    const c = g.calibration;
+    if (!settings.firstCalibration || !c.firstRunDue()) return;
+    if (!calibrationWarmed) {
+      calibrationWarmed = true;
+      c.runner.warm().catch((e: unknown) => reportError(`calibration: its data could not be read: ${e instanceof Error ? e.message : String(e)}`));
+    }
+    if (m.shell.machine.state().main !== 'hub' || !c.runner.resident() || !renderer.isIdle()) return;
+    if (m.shell.calibrate()) c.firstRunTried();
   };
 
   /** One frame of the hand-over: the menu's last pose, held about the craft, blended into the flight rigs' camera. */
@@ -910,6 +1023,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     get graphics() {
       return graphics;
     },
+    ballast,
+    arriving() {
+      const h = homeHeights?.progress();
+      return [...features.list.filter((f) => f.isIdle !== undefined && !f.isIdle()).map((f) => f.id), ...(core.meshes.isIdle() ? [] : ['models']), ...(h && h.done < h.total ? [`ground heights ${h.done} of ${h.total}`] : [])];
+    },
     snapshot: () => snapshot,
     camera: () => view.camera,
     get paused() {
@@ -963,7 +1081,10 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       window.removeEventListener('keydown', resumeAudio, true);
       window.removeEventListener('pointerdown', resumeAudio, true);
       menu?.dispose();
+      // (A shot that was in flight when the page went: its session is let go with the rest.)
+      graphics?.calibration.runner.end();
       graphics?.dispose();
+      homeHeights?.release();
       input.dispose();
       hud.dispose();
       audio.dispose();
