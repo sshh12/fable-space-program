@@ -13,7 +13,7 @@ import type { ControlInputs } from '@/core/contracts/controls';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { StateHasher } from '@/sim/world/stateHash';
-import { flatTerrain, makeSim } from './helpers';
+import { flatTerrain, makeSim } from '../sim-world/helpers';
 
 export const VIEW_SCENARIOS = ['lunar-direct', 'qa-leo', 'qa-translunar', 'qa-lunar-orbit', 'qa-powered-descent', 'qa-lunar-surface', 'qa-trans-earth', 'qa-entry', 'qa-drogues'] as const;
 

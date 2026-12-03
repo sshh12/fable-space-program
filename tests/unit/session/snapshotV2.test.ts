@@ -15,7 +15,7 @@ import { v3 } from '@/core/math/vec3';
 import { createSession, diagnosticsOf } from '@/session';
 import * as simPackage from '@/sim';
 import { nearestTick } from '@/sim/clock';
-import { active, controls, flatTerrain, loadLibrary, makeSim, orbitScenario, stepUntil } from './helpers';
+import { active, controls, flatTerrain, loadLibrary, makeSim, orbitScenario, stepUntil } from '../sim-world/helpers';
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;

@@ -10,7 +10,7 @@ import type { SimSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { DEG, G0 } from '@/core/math/scalar';
 import { v3 } from '@/core/math/vec3';
-import { active, controls, flatTerrain, loadLibrary, makeSim, orbitScenario, stepUntil } from './helpers';
+import { active, controls, flatTerrain, loadLibrary, makeSim, orbitScenario, stepUntil } from '../sim-world/helpers';
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;

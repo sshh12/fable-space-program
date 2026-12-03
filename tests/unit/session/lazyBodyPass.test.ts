@@ -17,7 +17,7 @@ import type { TerrainAuthority } from '@/terrain';
 import { createRealTerrain, loadLibraryOver } from '../../../tools/sim/realWorld';
 import { TICK0 } from '../sim-island/helpers';
 import { hasTiles, passOver, summitOf, terrainOf } from '../sim-island/lazyGround';
-import { makeSim, settleTerrain } from './helpers';
+import { makeSim, settleTerrain } from '../sim-world/helpers';
 
 const CONTACT: readonly SimEvent['type'][] = ['touchdown', 'partDestroyed', 'explosion', 'crewLost', 'vesselRemoved'];
 

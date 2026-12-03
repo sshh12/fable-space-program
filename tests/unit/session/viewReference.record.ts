@@ -3,12 +3,12 @@
  * `post-tighten-2026-11-24`, and REFUSES to overwrite the recording: the reference is what the view
  * builders of island-core are compared against.
  *
- *   npx tsx tests/unit/sim-world/viewReference.record.ts
+ *   npx tsx tests/unit/session/viewReference.record.ts
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadLibrary } from './helpers';
+import { loadLibrary } from '../sim-world/helpers';
 import { driveAll, type ViewReference } from './viewReference';
 
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), 'viewReference.json');

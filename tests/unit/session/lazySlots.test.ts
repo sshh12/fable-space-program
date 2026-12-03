@@ -25,7 +25,7 @@ import type { TerrainAuthority } from '@/terrain';
 import { createRealTerrain, loadLibraryOver, type DiagnosedSession } from '../../../tools/sim/realWorld';
 import { TICK0 } from '../sim-island/helpers';
 import { hasTiles, passOver } from '../sim-island/lazyGround';
-import { controls, makeSim } from './helpers';
+import { controls, makeSim } from '../sim-world/helpers';
 
 /** The ascent stage and the capsule of the mission vehicle, the ascent engine lit. */
 const CAPSULE = 7;

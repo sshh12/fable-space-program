@@ -13,7 +13,7 @@ import type { SimSnapshot } from '@/core/contracts/sim';
 import { createMissionPilot, replayHeadless, runHeadless, type RunResult } from '@/pilot';
 import { openSession, type DiagnosedSession } from '../../../tools/sim/realWorld';
 import { createRealTerrain, delayedSource } from '../../../tools/sim/realWorld';
-import { active, controls, loadLibrary, stepUntil } from './helpers';
+import { active, controls, loadLibrary, stepUntil } from '../sim-world/helpers';
 
 let defs: DefLibrary;
 beforeAll(async () => {

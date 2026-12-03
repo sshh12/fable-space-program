@@ -17,7 +17,7 @@ import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import type { DiagnosedSession } from '../../../tools/sim/realWorld';
 import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
-import { active, controls, flatTerrain, loadLibrary, makeSim, orbitScenario } from './helpers';
+import { active, controls, flatTerrain, loadLibrary, makeSim, orbitScenario } from '../sim-world/helpers';
 
 /** Uncontrollable fragments lighter than this (kg) expire after this many seconds: the rules' `contact.fragmentMassLimit` and `fragmentLifetime` (the local rules keep the defaults). */
 const FRAGMENT_MASS = DEFAULT_UNIVERSE_RULES.contact.fragmentMassLimit;

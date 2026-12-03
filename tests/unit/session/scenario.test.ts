@@ -14,7 +14,7 @@ import { v3 } from '@/core/math/vec3';
 import { createBodySystem } from '@/sim/bodies';
 import { checkStartConstraints, type StartConstraintOptions, type StartLaunchKind } from '@/sim/nav';
 import { repoRoot } from '../../../tools/sim/realWorld';
-import { active, createRealTerrain, loadLibrary, makeSim, orbitScenario, settleTerrain } from './helpers';
+import { active, createRealTerrain, loadLibrary, makeSim, orbitScenario, settleTerrain } from '../sim-world/helpers';
 
 interface StartTimeFile {
   startUt: number;

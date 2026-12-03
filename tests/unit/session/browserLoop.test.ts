@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { createMissionPilot, runHeadless } from '@/pilot';
 import { openSession, type DiagnosedSession } from '../../../tools/sim/realWorld';
-import { active, createRealTerrain, loadLibrary, settleTerrain } from './helpers';
+import { active, createRealTerrain, loadLibrary, settleTerrain } from '../sim-world/helpers';
 
 let defs: DefLibrary;
 beforeAll(async () => {

@@ -10,7 +10,7 @@ import { padLocationOf, padOf, padsOf, padTitle } from '@/core/defs/sites';
 import { quat } from '@/core/math/quat';
 import { DEG, RAD } from '@/core/math/scalar';
 import { v3 } from '@/core/math/vec3';
-import { active, flatTerrain, loadLibrary, makeSim } from './helpers';
+import { active, flatTerrain, loadLibrary, makeSim } from '../sim-world/helpers';
 
 let defs: DefLibrary;
 beforeAll(async () => {

@@ -23,7 +23,7 @@ import type { TerrainProvider } from '@/core/contracts/terrain';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import type { DiagnosedSession } from '../../../tools/sim/realWorld';
-import { active, controls, flatTerrain, loadLibrary, makeSim } from './helpers';
+import { active, controls, flatTerrain, loadLibrary, makeSim } from '../sim-world/helpers';
 
 let defs: DefLibrary;
 let terrain: TerrainProvider;

@@ -14,7 +14,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { SimEvent, SimSnapshot } from '@/core/contracts/sim';
-import { active, controls, flatTerrain, loadLibrary, makeSim } from './helpers';
+import { active, controls, flatTerrain, loadLibrary, makeSim } from '../sim-world/helpers';
 
 const BURN = 35 * 60;
 

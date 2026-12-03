@@ -14,7 +14,7 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 import { makeOrbit, propagate } from '@/sim/orbit/kepler';
 import { dockFace, type Vessel } from '@/sim/vessel';
 import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
-import { active, comState, controls, flatTerrain, loadLibrary, makeSim, orbitScenario } from './helpers';
+import { active, comState, controls, flatTerrain, loadLibrary, makeSim, orbitScenario } from '../sim-world/helpers';
 
 const CAPSULE = 'kestrel-capsule';
 const others = (s: SimSnapshot): VesselSnapshot[] => s.vessels.filter((v) => v.id !== s.activeVesselId);

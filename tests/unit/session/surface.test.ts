@@ -12,7 +12,7 @@ import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { createMissionPilot, runHeadless } from '@/pilot';
 import { openSession, type DiagnosedSession } from '../../../tools/sim/realWorld';
-import { active, controls, createRealTerrain, loadLibrary, makeSim, settleTerrain, stepUntil } from './helpers';
+import { active, controls, createRealTerrain, loadLibrary, makeSim, settleTerrain, stepUntil } from '../sim-world/helpers';
 
 let defs: DefLibrary;
 beforeAll(async () => {
