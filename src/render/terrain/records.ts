@@ -66,6 +66,20 @@ export function coverageWeight(layer: TileLayerManifest, face: FaceId, level: nu
   return smootherstep(Math.min(1, d / COVERAGE_BLEND_TILES));
 }
 
+/** The sparse levels of a layer that hold tiles, ascending: found once per layer (four corners of every tile ask). */
+const sparseLevels = new WeakMap<TileLayerManifest, number[]>();
+function sparseLevelsOf(layer: TileLayerManifest): number[] {
+  let levels = sparseLevels.get(layer);
+  if (!levels) {
+    levels = Object.keys(layer.coverage)
+      .map(Number)
+      .filter((l) => l > layer.globalMaxLevel && (layer.coverage[String(l)]?.length ?? 0) > 0)
+      .sort((a, b) => a - b);
+    sparseLevels.set(layer, levels);
+  }
+  return levels;
+}
+
 /**
  * Fractional level whose detail the imagery really carries at a direction: bakes feather each sparse
  * imagery level into its parent over the outer quarter tile of its coverage (ARCHITECTURE 7.1), which is the
@@ -73,10 +87,7 @@ export function coverageWeight(layer: TileLayerManifest, face: FaceId, level: nu
  */
 export function imageryLevelAt(layer: TileLayerManifest, dir: Vec3): number {
   let e = layer.globalMaxLevel;
-  const levels = Object.keys(layer.coverage)
-    .map(Number)
-    .filter((l) => l > layer.globalMaxLevel && (layer.coverage[String(l)]?.length ?? 0) > 0)
-    .sort((a, b) => a - b);
+  const levels = sparseLevelsOf(layer);
   if (levels.length === 0) return e;
   const { face, s, t } = dirToFaceSt(dir);
   for (const level of levels) {

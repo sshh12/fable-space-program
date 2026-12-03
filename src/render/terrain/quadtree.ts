@@ -640,7 +640,13 @@ export class BodyQuadtree {
     for (let q = 0; q < 4; q++) {
       const c = children[q]!;
       const dc = this.distance(c, childRange);
-      if (dc < childRange) {
+      // With observers of different caps, a child is refined into only where an observer WITHIN ITS OWN
+      // RANGE has a cap for its level. The tile's cap is that of the observers within the children's range of
+      // the TILE: a craft parked on the ground gave it to a tile the size of a county, and the children of
+      // that tile under a camera sweeping past at a high clock rate were then wanted, streamed and drawn fully
+      // morphed, although the camera's cap is far below their level and the craft is nowhere near them (a
+      // 100 km lunar orbit at 1000x over a descent stage: 518 tiles uploaded in 217 frames).
+      if (dc < childRange && (!this.mixedCaps || c.level <= capMaxLevel(this.capDraw, p.maxLevel))) {
         const ccls = this.frustumClass(c, dc);
         // (Hidden by the lower of its own top and the top it was asked for with: TileNode.ask.)
         if (ccls !== 2 && !this.belowHorizon(c, c.cullTop < c.askTop ? c.cullTop : c.askTop)) {
@@ -683,7 +689,7 @@ export class BodyQuadtree {
     for (let q = 0; q < 4; q++) {
       const c = children[q]!;
       const dc = this.distance(c, childRange);
-      if (dc >= childRange) continue;
+      if (dc >= childRange || (this.mixedCaps && c.level > capMaxLevel(this.capDraw, p.maxLevel))) continue;
       const cap = this.capSplit;
       const ccls = this.frustumClass(c, dc);
       if (ccls === 2 || this.belowHorizon(c, c.cullTop < c.askTop ? c.cullTop : c.askTop)) continue;

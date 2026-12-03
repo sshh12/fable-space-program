@@ -157,6 +157,8 @@ export class TileStreamer {
   private readonly arrived: Arrived[] = [];
   private readonly jobs = new Map<number, WorkerSlot>();
   private nextJob = 1;
+  /** Called for every tile that has just become READY, inside the frame's upload time (the feature builds its record). */
+  onReady: ((body: StreamBody, node: TileNode) => void) | null = null;
   private frame = 0;
   private delayMs = 0;
   private readyCount = 0;
@@ -520,6 +522,11 @@ export class TileStreamer {
       this.readyCount++;
       this.s.uploadedTotal++;
       count++;
+      // What else a tile needs before it can be drawn is made here, inside the upload's time (the loop's
+      // clock and the running cost of a tile hold it): the feature's record of the tile (request
+      // app-integration-27: built in the frame that first drew a tile, the records of a batch of arrivals
+      // were 1.8 to 2.8 ms of one frame).
+      this.onReady?.(a.body, n);
     }
     this.stalledNow = stalled;
     // With uploads stalled for good, what is still queued behind them is given up with them.
@@ -668,6 +675,11 @@ export class TileStreamer {
   /** Nothing queued, baking or waiting for upload (also after a reported worker failure, so callers do not wait forever). */
   isIdle(): boolean {
     return this.failed || (this.queue.size === 0 && this.jobs.size === 0 && this.arrived.length === 0 && this.workers.every((w) => w.ready));
+  }
+
+  /** Tiles that have arrived and wait for the frame's upload. */
+  get waiting(): number {
+    return this.arrived.length;
   }
 
   get workersReady(): boolean {

@@ -43,6 +43,25 @@ const BUILD_BUDGET_MS = 0.6;
 const LIST_TOLERANCE_M = 0.02;
 /** Shadow cascades with texels larger than this hold no rocks. */
 const SHADOW_MAX_TEXEL = 0.6;
+/** Most rocks a chunk holds (the place of a record is carried in 16 bits of its sort key). */
+const MAX_CHUNK_ROCKS = 65536;
+/** The bits of a single-precision radius (positive radii order as their bits do). */
+const RADIUS_BITS_F = new Float32Array(1);
+const RADIUS_BITS_U = new Uint32Array(RADIUS_BITS_F.buffer);
+
+/** A chunk being gathered over frames (RockRenderer.stepBuild). */
+interface BuildJob {
+  /** The smallest rock gathered, m. */
+  minRadius: number;
+  /** Sub-cells per side of the chunk, and the next one to ask the authority for (side x side = all asked). */
+  side: number;
+  next: number;
+  /** Rocks gathered so far: their records (ROCK_FLOATS each), their sort keys, the largest radius. */
+  count: number;
+  data: Float32Array;
+  keys: Float64Array;
+  maxRadius: number;
+}
 
 const ROCK_WGSL = /* wgsl */ `
 struct RockBody {
@@ -235,6 +254,10 @@ interface Chunk {
   listMin: number;
   listEnd: Int32Array;
   built: boolean;
+  /** A build (or a build to a smaller size) under way; the chunk draws what it holds until it is done. */
+  job: BuildJob | null;
+  /** Scratch of the scans: the serial of the last pass that listed the chunk. */
+  mark: number;
   lastUsed: number;
   /** Offset of the chunk's rocks in the GPU rock buffer and its slot in the per-frame chunk buffer. */
   base: number;
@@ -269,11 +292,15 @@ interface RockBody {
   prevRot: Mat3;
   prevCentre: Vec3;
   rangePerRadius: number;
-  /** Chunks in range of the observers (rebuilt when an observer has moved a quarter of a chunk). */
+  /** Chunks in range of the observers: the union of the observers' scans. */
   wanted: Chunk[];
-  scanned: Vec3[];
-  /** Where the observers were, and the range per metre of radius, when the G-buffer lists were last built. */
-  listEyes: Vec3[];
+  /**
+   * Per observer (the camera first): where it was when the chunks around it were last looked for, and those
+   * chunks; null = to be looked for. `skipped`: nothing was looked for, the camera being far from it.
+   */
+  scans: ({ pos: Vec3; chunks: Chunk[]; skipped: boolean } | null)[];
+  /** Where the camera was, and the range per metre of radius, when the G-buffer lists were last built. */
+  listEye: Vec3 | null;
   listRangePerRadius: number;
   /** No chunk in range holds a rock (as of the last build of the lists): nothing to write or draw. */
   empty: boolean;
@@ -311,7 +338,10 @@ export class RockRenderer {
   private gbufferTriangles = 0;
   private readonly uniformData = new Float32Array(32);
   private instanceCount = 0;
-  private dirty = false;
+  /** Rocks in use at the front of the GPU rock buffer (chunks are appended; holes are closed by compact()). */
+  private used = 0;
+  private scanSerial = 0;
+  private buildBudgetMs = BUILD_BUDGET_MS;
   private pending = 0;
   private frameIndex = 0;
   private triangles = 0;
@@ -440,8 +470,8 @@ export class RockRenderer {
         prevCentre: v3.zero(),
         rangePerRadius: 0,
         wanted: [],
-        scanned: [],
-        listEyes: [],
+        scans: [],
+        listEye: null,
         listRangePerRadius: 0,
         empty: true,
       });
@@ -450,18 +480,77 @@ export class RockRenderer {
 
   private readonly emptyGroup: GPUBindGroup;
 
-  private buildChunk(b: RockBody, c: Chunk, minRadius: number): void {
+  /**
+   * ONE STEP OF A CHUNK'S BUILD, and whether the chunk is built with it. A chunk is gathered OVER FRAMES
+   * (request app-integration-27): asking the authority for every rock of a 40 m chunk down to the size the
+   * camera can resolve is 1.4 ms where it holds six rocks and 8 to 10 ms where it holds two thousand (measured
+   * on the lunar site), and that was one frame: 8 to 12.6 ms of this renderer in single frames below 250 m of
+   * the way down, with a budget that was only tested between chunks. So the chunk is asked for sub-cell by
+   * sub-cell (4 x 4, 8 x 8 or 16 x 16 by the size of the smallest rock: a cell is a query of a sixteenth to a
+   * 256th of the area), one cell a step, each rock's record computed with its cell; the last step puts the
+   * records in order. Until then the chunk draws what it held before.
+   */
+  private stepBuild(b: RockBody, c: Chunk, minRadius: number): boolean {
+    let job = c.job;
+    if (!job) {
+      const side = minRadius >= 0.2 ? 4 : minRadius >= 0.05 ? 8 : 16;
+      job = c.job = { minRadius, side, next: 0, count: 0, data: new Float32Array(64 * ROCK_FLOATS), keys: new Float64Array(64), maxRadius: 0 };
+    }
+    if (job.next < job.side * job.side) {
+      this.gatherCell(b, c, job);
+      job.next++;
+      return false;
+    }
+    // By shape, largest first (a size threshold then selects a prefix of each shape): one numeric sort of
+    // keys that carry the shape, the radius' own bits (descending) and the place of the record.
+    const n = Math.min(job.count, MAX_CHUNK_ROCKS);
+    const order = job.keys.subarray(0, n).sort();
+    const out = new Float32Array(n * ROCK_FLOATS);
+    const radii = new Float32Array(n);
+    c.variantStart.fill(n);
+    for (let i = 0; i < n; i++) {
+      const from = (order[i]! % 65536) * ROCK_FLOATS;
+      const o = i * ROCK_FLOATS;
+      for (let k = 0; k < ROCK_FLOATS; k++) out[o + k] = job.data[from + k]!;
+      radii[i] = out[o + 3]!;
+      const variant = out[o + 15]!;
+      for (let v = variant; v >= 0 && c.variantStart[v]! > i; v--) c.variantStart[v] = i;
+    }
+    c.data = out;
+    c.count = n;
+    c.minRadius = job.minRadius;
+    c.maxRadius = job.maxRadius;
+    c.radii = radii;
+    c.listed = false;
+    c.built = true;
+    c.job = null;
+    this.place(c);
+    this.listsStale = true;
+    return true;
+  }
+
+  /** The rocks of one sub-cell of a chunk under construction: asked of the authority, their records computed. */
+  private gatherCell(b: RockBody, c: Chunk, job: BuildJob): void {
     const id = b.info.id;
     const R = b.info.def.radius;
-    const found = this.provider.rocksNear(id, c.centre, c.reach * 1.05, minRadius).filter((rock) => {
-      const tile = dirToTile(rock.dir, b.chunkLevel).key;
-      return tile.face === c.key.face && tile.x === c.key.x && tile.y === c.key.y;
+    const side = job.side;
+    const level = b.chunkLevel + Math.log2(side);
+    const sub: TileKey = { face: c.key.face, level, x: c.key.x * side + (job.next % side), y: c.key.y * side + Math.floor(job.next / side) };
+    const found = this.provider.rocksNear(id, tileUvToDir(sub, 0.5, 0.5), (c.reach / side) * 1.05, job.minRadius).filter((rock) => {
+      const tile = dirToTile(rock.dir, level).key;
+      return tile.face === sub.face && tile.x === sub.x && tile.y === sub.y;
     });
-    // The height authority names six variants; the seed doubles them, so that neighbours of one variant differ.
-    const shape = (rock: (typeof found)[number]): number => ((rock.variant % 6) + 6 * (hash4(rock.seed, 9, 0, 0) & 1)) % ROCK_VARIANTS;
-    // By shape, largest first: a size threshold then selects a prefix of each shape.
-    found.sort((p, q) => shape(p) - shape(q) || q.radius - p.radius);
-    const out = new Float32Array(found.length * ROCK_FLOATS);
+    if (found.length === 0) return;
+    if (job.count + found.length > job.keys.length) {
+      const size = Math.max(2 * job.keys.length, job.count + found.length);
+      const data = new Float32Array(size * ROCK_FLOATS);
+      data.set(job.data.subarray(0, job.count * ROCK_FLOATS));
+      const keys = new Float64Array(size);
+      keys.set(job.keys.subarray(0, job.count));
+      job.data = data;
+      job.keys = keys;
+    }
+    const out = job.data;
     const collideRadius = 0.25;
     const band = b.chunkSize / 2 ** (b.info.def.terrain!.maxRenderLevel - b.chunkLevel) / 32;
     // Colour: the ground's own (the body's low-resolution albedo map) times the rock scale; where the ground
@@ -474,10 +563,13 @@ export class RockRenderer {
     // (No lift over the material's albedo: a block of clinker is as dark as the flow it broke from. With one
     // and a half times the mean of the photographs the blocks were pale boxes on dark ground.)
     const scale = b.info.params.rockAlbedoScale;
-    c.variantStart.fill(found.length);
-    found.forEach((rock, n) => {
-      const variant = shape(rock);
-      for (let v = variant; v >= 0 && c.variantStart[v]! > n; v--) c.variantStart[v] = n;
+    for (const rock of found) {
+      const n = job.count++;
+      // The height authority names six variants; the seed doubles them, so that neighbours of one variant differ.
+      const variant = ((rock.variant % 6) + 6 * (hash4(rock.seed, 9, 0, 0) & 1)) % ROCK_VARIANTS;
+      RADIUS_BITS_F[0] = rock.radius;
+      job.keys[n] = (variant * 4294967296 + (4294967295 - RADIUS_BITS_U[0]!)) * 65536 + (n % 65536);
+      if (rock.radius > job.maxRadius) job.maxRadius = rock.radius;
       const u1 = hashToUnit(hash4(rock.seed, 1, 0, 0));
       const u2 = hashToUnit(hash4(rock.seed, 2, 0, 0));
       const u3 = hashToUnit(hash4(rock.seed, 3, 0, 0));
@@ -513,16 +605,52 @@ export class RockRenderer {
       out[o + 13] = Math.min(1, tint[1] * shade);
       out[o + 14] = Math.min(1, tint[2] * shade);
       out[o + 15] = variant;
-    });
-    c.data = out;
-    c.count = found.length;
-    c.minRadius = minRadius;
-    c.maxRadius = found.reduce((m, rock) => Math.max(m, rock.radius), 0);
-    c.radii = Float32Array.from(found, (rock) => rock.radius);
-    c.listed = false;
-    c.built = true;
-    this.dirty = true;
+    }
+  }
+
+  /**
+   * Give a built chunk its place in the GPU rock buffer: appended, and only its own records are sent (every
+   * build used to pack and send the rocks of every chunk again). A chunk that is built again leaves a hole;
+   * the holes are closed when the end of the buffer is reached.
+   */
+  private place(c: Chunk): void {
+    if (c.count === 0) {
+      c.base = 0;
+      return;
+    }
+    if (this.used + c.count > MAX_ROCKS) this.compact();
+    if (this.used + c.count > MAX_ROCKS) {
+      if (!this.overflow) {
+        this.overflow = true;
+        coreOf(this.ctx).reportError('terrain rocks: rock buffer is full; distant rocks are missing');
+      }
+      c.base = -1;
+      return;
+    }
+    c.base = this.used;
+    this.rockData.set(c.data.subarray(0, c.count * ROCK_FLOATS), this.used * ROCK_FLOATS);
+    this.device.queue.writeBuffer(this.rockBuffer, this.used * ROCK_FLOATS * 4, this.rockData, this.used * ROCK_FLOATS, c.count * ROCK_FLOATS);
+    this.used += c.count;
+  }
+
+  /** Lay every built chunk's rocks out again from the front of the GPU rock buffer. */
+  private compact(): void {
     this.listsStale = true;
+    let n = 0;
+    for (const b of this.bodies) {
+      for (const c of b.chunks.values()) {
+        if (!c.built || c.count === 0) continue;
+        if (n + c.count > MAX_ROCKS) {
+          c.base = -1;
+          continue;
+        }
+        c.base = n;
+        this.rockData.set(c.data.subarray(0, c.count * ROCK_FLOATS), n * ROCK_FLOATS);
+        n += c.count;
+      }
+    }
+    this.used = n;
+    if (n > 0) this.device.queue.writeBuffer(this.rockBuffer, 0, this.rockData, 0, n * ROCK_FLOATS);
   }
 
   /** Ground height above the reference radius under a direction, m (coarse: for range decisions only). On a loaded body only. */
@@ -537,98 +665,154 @@ export class RockRenderer {
    */
   private forgetHeights(b: RockBody): void {
     b.loaded.fill(null);
-    b.scanned = [];
+    b.scans.fill(null);
   }
 
-  /** The chunks within range of the observers that are near the ground (and the data loads they need). */
-  private scanChunks(b: RockBody, observers: readonly LodObserverFixed[]): void {
+  /**
+   * The chunks within range of ONE observer (and the height disc the rock queries around it need): none where
+   * no ground is within range; null where the authority does not hold the body.
+   */
+  private scanObserver(b: RockBody, o: LodObserverFixed, oi: number): Chunk[] | null {
     const range = b.info.params.rockRangeM;
     const R = b.info.def.radius;
-    const top = b.info.def.terrain!.maxElevation;
-    b.wanted.length = 0;
-    this.listsStale = true;
-    b.scanned = observers.map((o) => o.pos);
-    const seen = new Set<number>();
-    let unloaded = false;
-    observers.forEach((o, oi) => {
-      if (oi >= 4) return;
-      // Before any height is asked for: is ground within range at all, and does the authority hold the body?
-      const under = groundUnder(this.provider, b.info.id, top, o.r - R, o.dir, range);
-      if (under.state === 'unloaded') unloaded = true;
-      if (under.state !== 'near') return;
-      const ground = under.height;
-      // Height data for the rock queries around this observer (pinned under its own slot).
-      const loaded = b.loaded[oi];
-      const groundPos = v3.scale(o.dir, R + ground);
-      if (!b.loading[oi] && (!loaded || v3.dist(loaded.centre, groundPos) > 0.5 * range)) {
-        b.loading[oi] = true;
-        this.pending++;
-        const radius = 2 * range;
-        this.provider.ensureLoaded(b.info.id, o.dir, radius, `terrain-render:rocks:${oi}`).then(
-          () => {
-            b.loaded[oi] = { centre: groundPos, radius };
-            b.loading[oi] = false;
-            b.scanned = [];
-            this.pending--;
-          },
-          (e: unknown) => {
-            b.loading[oi] = false;
-            this.pending--;
-            coreOf(this.ctx).reportError(`terrain rocks: ${e instanceof Error ? e.message : String(e)}`);
-          },
-        );
-      }
-      if (!loaded) return;
-      // Sample the tangent plane on a grid finer than the chunks; the tile under each sample is a chunk.
-      const east = v3.normalize(v3.cross(Math.abs(o.dir.z) < 0.99 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }, o.dir));
-      const north = v3.cross(o.dir, east);
-      const step = 0.5 * b.chunkSize;
-      const steps = Math.ceil((range + b.chunkSize) / step);
-      for (let j = -steps; j <= steps; j++) {
-        for (let i = -steps; i <= steps; i++) {
-          if (Math.hypot(i, j) * step > range + 2 * b.chunkSize) continue;
-          const dir = v3.normalize(v3.add(v3.scale(o.dir, R), v3.add(v3.scale(east, i * step), v3.scale(north, j * step))));
-          const key = dirToTile(dir, b.chunkLevel).key;
-          const id = tileId(key.face, key.level, key.x, key.y);
-          if (seen.has(id)) continue;
-          seen.add(id);
-          let c = b.chunks.get(id);
-          if (!c) {
-            const slot = this.freeSlots.pop();
-            if (slot === undefined) continue;
-            const centre = tileUvToDir(key, 0.5, 0.5);
-            c = {
-              key,
-              id,
-              centre,
-              origin: v3.scale(centre, R + this.groundHeight(b, centre)),
-              reach: 0.75 * b.chunkSize * 1.3,
-              data: new Float32Array(0),
-              count: 0,
-              minRadius: Infinity,
-              maxRadius: 0,
-              radii: new Float32Array(0),
-              listed: false,
-              listMin: 0,
-              listEnd: new Int32Array(ROCK_VARIANTS),
-              built: false,
-              lastUsed: -1,
-              base: 0,
-              slot,
-              variantStart: new Int32Array(ROCK_VARIANTS + 1),
-              near: 0,
-              far: 0,
-            };
-            b.chunks.set(id, c);
-          }
-          // Only inside the disc whose height data is resident.
-          if (v3.dist(c.origin, loaded.centre) + c.reach > loaded.radius) continue;
-          b.wanted.push(c);
+    // Before any height is asked for: is ground within range at all, and does the authority hold the body?
+    const under = groundUnder(this.provider, b.info.id, b.info.def.terrain!.maxElevation, o.r - R, o.dir, range);
+    if (under.state === 'unloaded') return null;
+    if (under.state !== 'near') return [];
+    const ground = under.height;
+    // Height data for the rock queries around this observer (pinned under its own slot).
+    const loaded = b.loaded[oi];
+    const groundPos = v3.scale(o.dir, R + ground);
+    if (!b.loading[oi] && (!loaded || v3.dist(loaded.centre, groundPos) > 0.5 * range)) {
+      b.loading[oi] = true;
+      this.pending++;
+      const radius = 2 * range;
+      this.provider.ensureLoaded(b.info.id, o.dir, radius, `terrain-render:rocks:${oi}`).then(
+        () => {
+          b.loaded[oi] = { centre: groundPos, radius };
+          b.loading[oi] = false;
+          if (oi < b.scans.length) b.scans[oi] = null;
+          this.pending--;
+        },
+        (e: unknown) => {
+          b.loading[oi] = false;
+          this.pending--;
+          coreOf(this.ctx).reportError(`terrain rocks: ${e instanceof Error ? e.message : String(e)}`);
+        },
+      );
+    }
+    const out: Chunk[] = [];
+    if (!loaded) return out;
+    // Sample the tangent plane on a grid finer than the chunks; the tile under each sample is a chunk.
+    const east = v3.normalize(v3.cross(Math.abs(o.dir.z) < 0.99 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }, o.dir));
+    const north = v3.cross(o.dir, east);
+    const step = 0.5 * b.chunkSize;
+    const steps = Math.ceil((range + b.chunkSize) / step);
+    const mark = ++this.scanSerial;
+    for (let j = -steps; j <= steps; j++) {
+      for (let i = -steps; i <= steps; i++) {
+        if (Math.hypot(i, j) * step > range + 2 * b.chunkSize) continue;
+        const dir = v3.normalize(v3.add(v3.scale(o.dir, R), v3.add(v3.scale(east, i * step), v3.scale(north, j * step))));
+        const key = dirToTile(dir, b.chunkLevel).key;
+        const id = tileId(key.face, key.level, key.x, key.y);
+        let c = b.chunks.get(id);
+        if (!c) {
+          const slot = this.freeSlots.pop();
+          if (slot === undefined) continue;
+          const centre = tileUvToDir(key, 0.5, 0.5);
+          c = {
+            key,
+            id,
+            centre,
+            origin: v3.scale(centre, R + this.groundHeight(b, centre)),
+            reach: 0.75 * b.chunkSize * 1.3,
+            data: new Float32Array(0),
+            count: 0,
+            minRadius: Infinity,
+            maxRadius: 0,
+            radii: new Float32Array(0),
+            listed: false,
+            listMin: 0,
+            listEnd: new Int32Array(ROCK_VARIANTS),
+            built: false,
+            job: null,
+            mark: 0,
+            lastUsed: -1,
+            base: 0,
+            slot,
+            variantStart: new Int32Array(ROCK_VARIANTS + 1),
+            near: 0,
+            far: 0,
+          };
+          b.chunks.set(id, c);
         }
+        if (c.mark === mark) continue;
+        c.mark = mark;
+        // Only inside the disc whose height data is resident.
+        if (v3.dist(c.origin, loaded.centre) + c.reach > loaded.radius) continue;
+        out.push(c);
       }
-    });
-    // A body is loaded or not for every observer alike: with it out, no observer above has placed anything.
-    if (unloaded) this.forgetHeights(b);
+    }
+    return out;
+  }
+
+  /**
+   * Which chunks are wanted: those around every observer near the ground, scanned again for an observer when
+   * THAT observer has moved a quarter of a chunk (the camera in orbit moves every frame; a craft that stands
+   * on the ground does not). The G-buffer lists are stale only when the set of wanted chunks has changed: a
+   * scan that finds what the last one found leaves them (with two bodies in the frame the far body's scan ran
+   * in every frame, its fixed frame turning under the camera, and the near body's lists were made again every
+   * frame: the rock field's 0.3 to 0.5 ms of a frame at rest on the Moon).
+   *
+   * An observer that the camera is far from has no rock on screen (the shader draws a rock within its range
+   * of the CAMERA): what was scanned around it while it stood still is kept (the camera may come back: the
+   * map view), and once it moves nothing is scanned for it until the camera is near again.
+   */
+  private scanChunks(b: RockBody, observers: readonly LodObserverFixed[]): void {
+    const count = Math.min(observers.length, 4);
+    let changed = false;
+    if (b.scans.length !== count) {
+      while (b.scans.length < count) b.scans.push(null);
+      b.scans.length = count;
+      changed = true;
+    }
+    const camera = observers[0]!.pos;
+    const reach = 2.5 * b.info.params.rockRangeM + 2 * b.chunkSize;
+    for (let oi = 0; oi < count; oi++) {
+      const o = observers[oi]!;
+      const s = b.scans[oi] ?? null;
+      const far = oi > 0 && v3.dist(o.pos, camera) > reach;
+      const still = s !== null && v3.dist(o.pos, s.pos) <= 0.25 * b.chunkSize;
+      if (still && (!s.skipped || far)) continue;
+      if (far) {
+        if (s !== null && s.chunks.length > 0) changed = true;
+        b.scans[oi] = { pos: v3.clone(o.pos), chunks: [], skipped: true };
+        continue;
+      }
+      const chunks = this.scanObserver(b, o, oi);
+      if (chunks === null) {
+        // A body is loaded or not for every observer alike: with it out, nothing is placed for any of them.
+        if (b.wanted.length > 0) this.listsStale = true;
+        b.wanted.length = 0;
+        this.forgetHeights(b);
+        return;
+      }
+      if (chunks.length > 0 || s === null || s.chunks.length > 0) changed = true;
+      b.scans[oi] = { pos: v3.clone(o.pos), chunks, skipped: false };
+    }
+    if (!changed) return;
+    const mark = ++this.scanSerial;
+    const next: Chunk[] = [];
+    for (const s of b.scans) {
+      if (!s) continue;
+      for (const c of s.chunks) {
+        if (c.mark === mark) continue;
+        c.mark = mark;
+        next.push(c);
+      }
+    }
+    if (next.length !== b.wanted.length || next.some((c, i) => c !== b.wanted[i])) this.listsStale = true;
+    b.wanted = next;
   }
 
   prepare(frame: FrameContext, active: { id: string; bodyIndex: number; observers: readonly LodObserverFixed[] }[]): void {
@@ -637,6 +821,7 @@ export class RockRenderer {
     this.triangles = 0;
     this.unbuilt = 0;
     const t0 = performance.now();
+    let stepped = false;
     const pixelAngle = (2 * Math.tan(frame.camera.fovY / 2)) / frame.renderSize[1];
     for (const b of this.bodies) {
       const a = active.find((x) => x.id === b.info.id);
@@ -656,9 +841,8 @@ export class RockRenderer {
       b.rangePerRadius = 2 / (Math.max(p.rockMinPixels, 0.5) * pixelAngle);
       const range = p.rockRangeM;
 
-      // Which chunks are in range changes slowly: scan again when an observer has moved a quarter chunk.
-      const moved = b.scanned.length !== a.observers.length || a.observers.some((o, i) => v3.dist(o.pos, b.scanned[i]!) > 0.25 * b.chunkSize);
-      if (moved) this.scanChunks(b, a.observers);
+      // Which chunks are in range changes slowly: an observer's are looked for again when it has moved a quarter chunk.
+      this.scanChunks(b, a.observers);
       // The authority let go of the body since the scan (the observers stood still): as in the scan, a body
       // that is not loaded has no rocks.
       if (b.wanted.length > 0 && !this.provider.bodyLoaded(b.info.id)) {
@@ -671,49 +855,58 @@ export class RockRenderer {
       }
 
       // Distances of this frame, and the chunks to build or refine (nearest first, within the time budget).
-      let refine: Chunk[] | null = null;
+      // A chunk is kept while ANY observer is within range of it; what it must hold, and whether it is listed,
+      // is decided by the CAMERA's distance alone (the first observer): the shader draws a rock within its
+      // range of the camera, so a chunk around a craft the camera is far from draws nothing.
+      const camera = a.observers[0]!.pos;
+      let work: Chunk[] | null = null;
       for (const c of b.wanted) {
-        let near = Infinity;
+        let nearest = Infinity;
         for (const o of a.observers) {
-          const d = Math.max(0, v3.dist(c.origin, o.pos) - c.reach);
-          if (d < near) near = d;
+          const d = v3.dist(c.origin, o.pos) - c.reach;
+          if (d < nearest) nearest = d;
         }
+        if (nearest <= range) c.lastUsed = this.frameIndex;
+        const near = Math.max(0, v3.dist(c.origin, camera) - c.reach);
         c.near = near;
-        c.lastUsed = near <= range ? this.frameIndex : c.lastUsed;
         if (near > range) continue;
         const need = Math.max(p.rockMinRadiusM, near / b.rangePerRadius);
-        if (!c.built || c.minRadius > need * 1.05 + 1e-6) (refine ??= []).push(c);
+        if (!c.built || c.minRadius > need * 1.05 + 1e-6) (work ??= []).push(c);
       }
-      if (refine) {
-        refine.sort((x, y) => x.near - y.near);
-        for (const c of refine) {
-          if (performance.now() - t0 > BUILD_BUDGET_MS) {
-            this.unbuilt++;
-            continue;
-          }
+      if (work) {
+        work.sort((x, y) => x.near - y.near);
+        for (const c of work) {
           // Well below what is needed now, so that the chunk is not rebuilt for every metre of approach;
           // never below the smallest rock the body draws as a mesh (smaller stones are in the detail layers).
-          this.buildChunk(b, c, Math.max(p.rockMinRadiusM, (c.near / b.rangePerRadius) * 0.75));
+          // (A build under way keeps the size it was begun with.)
+          const target = c.job ? c.job.minRadius : Math.max(p.rockMinRadiusM, (c.near / b.rangePerRadius) * 0.75);
+          // (One step a frame whatever the clock says, as the tile uploads have their one tile: a slow frame
+          // must not stop the field from being gathered.)
+          let built = false;
+          while (!built && (!stepped || performance.now() - t0 < this.buildBudgetMs)) {
+            built = this.stepBuild(b, c, target);
+            stepped = true;
+          }
+          if (!built) this.unbuilt++;
         }
       }
-      // Forget chunks that have not been in range for a while.
+      // Forget chunks that have not been in range for a while (their rocks become a hole in the GPU buffer).
       if (this.frameIndex % 120 === 0) {
         for (const [id, c] of b.chunks) {
           if (c.lastUsed < this.frameIndex - 600 && !b.wanted.includes(c)) {
             b.chunks.delete(id);
             this.freeSlots.push(c.slot);
-            if (c.built) this.dirty = true;
           }
         }
       }
       if (!wasActive) this.listsStale = true;
       b.active = true;
-      const eyes = b.listEyes;
-      if (eyes.length !== a.observers.length || b.listRangePerRadius !== b.rangePerRadius || a.observers.some((o, i) => v3.dist(o.pos, eyes[i]!) > LIST_TOLERANCE_M)) this.listsStale = true;
+      const eye = b.listEye;
+      if (eye === null || b.listRangePerRadius !== b.rangePerRadius || v3.dist(camera, eye) > LIST_TOLERANCE_M) this.listsStale = true;
 
-      // Chunk origins of this frame, relative to the camera (of the chunks that hold rocks).
+      // Chunk origins of this frame, relative to the camera (of the chunks within its range that hold rocks).
       for (const c of b.wanted) {
-        if (c.lastUsed !== this.frameIndex || c.count === 0) continue;
+        if (c.near > range || c.count === 0) continue;
         const g = c.origin;
         const m = b.rot;
         const q = b.prevRot;
@@ -728,7 +921,6 @@ export class RockRenderer {
         c.far = Math.sqrt(d[o]! * d[o]! + d[o + 1]! * d[o + 1]! + d[o + 2]! * d[o + 2]!);
       }
     }
-    if (this.dirty) this.packRocks();
     const rebuild = this.listsStale;
     if (!rebuild) {
       this.instanceCount = this.gbufferCount;
@@ -738,7 +930,7 @@ export class RockRenderer {
       if (!b.active) continue;
       if (rebuild) {
         this.buildDraws(b, pixelAngle);
-        b.listEyes = active.find((x) => x.id === b.info.id)!.observers.map((o) => v3.clone(o.pos));
+        b.listEye = v3.clone(active.find((x) => x.id === b.info.id)!.observers[0]!.pos);
         b.listRangePerRadius = b.rangePerRadius;
         b.empty = !b.wanted.some((c) => c.listed);
       }
@@ -765,28 +957,13 @@ export class RockRenderer {
     }
   }
 
-  /** Lay every built chunk's rocks out in the GPU rock buffer. */
-  private packRocks(): void {
-    this.dirty = false;
-    this.listsStale = true;
-    let n = 0;
-    for (const b of this.bodies) {
-      for (const c of b.chunks.values()) {
-        if (!c.built) continue;
-        if (n + c.count > MAX_ROCKS) {
-          if (!this.overflow) {
-            this.overflow = true;
-            coreOf(this.ctx).reportError('terrain rocks: rock buffer is full; distant rocks are missing');
-          }
-          c.base = -1;
-          continue;
-        }
-        c.base = n;
-        this.rockData.set(c.data.subarray(0, c.count * ROCK_FLOATS), n * ROCK_FLOATS);
-        n += c.count;
-      }
-    }
-    if (n > 0) this.device.queue.writeBuffer(this.rockBuffer, 0, this.rockData, 0, n * ROCK_FLOATS);
+  /**
+   * Main-thread time a frame may spend gathering chunks, ms (default BUILD_BUDGET_MS; a loading screen that
+   * nobody watches the frames of raises it with the upload budget). A step that begins inside it is finished,
+   * and a frame takes one step whatever the budget (0: exactly one).
+   */
+  setBuildBudget(ms: number): void {
+    this.buildBudgetMs = Math.max(0, ms);
   }
 
   /** Append the rock indices from .. to - 1 to a list. */

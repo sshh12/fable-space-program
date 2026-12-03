@@ -271,6 +271,9 @@ interface BodyState {
   pinNear: boolean | null;
   /** After a cut (and at the start): ask for the whole chain of tiles under the view until one selection wants nothing. */
   eager: boolean;
+  /** Prefetch passes that are due (bit 1: two seconds ahead, bit 2: the impact point), and for how many frames the next one has been moved. */
+  prefetchDue: number;
+  prefetchLate: number;
   parked: ParkedView | null;
   observers: LodObserverFixed[];
   lists: { full: [number, number]; quad: [number, number]; waterFull: [number, number]; waterQuad: [number, number] };
@@ -280,6 +283,8 @@ interface BodyState {
 const MAX_INSTANCES = 1 << 16;
 /** The second selection pass (prefetch) runs every this many frames. */
 const PREFETCH_EVERY = 8;
+/** A prefetch pass that falls on a frame with tiles to upload is moved by at most this many frames. */
+const PREFETCH_LATE_FRAMES = 3;
 /** A camera that moved less than this share of its distance to the vessel in a frame is a settled view (worth parking). */
 const PARK_STEP = 0.02;
 /** The parked view is dropped when its vessel has moved this far, m. */
@@ -537,6 +542,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       targetK: 0,
       pinNear: null,
       eager: true,
+      prefetchDue: 0,
+      prefetchLate: 0,
       parked: null,
       observers: [],
       lists: { full: zero, quad: zero, waterFull: zero, waterQuad: zero },
@@ -794,22 +801,38 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     // Predictive prefetch (request only): where the camera will be in two seconds, and the predicted
     // impact point of the active vessel on this body. Only with room to spare in the pools: what it asks for
     // is not needed yet.
-    if (frameIndex % PREFETCH_EVERY !== 0 && frameIndex % PREFETCH_EVERY !== 4) return;
-    if (lodScale < 1 || demand.ratio >= POOL_LOW) return;
+    if (frameIndex % PREFETCH_EVERY === 0) b.prefetchDue |= 1;
+    else if (frameIndex % PREFETCH_EVERY === 4) b.prefetchDue |= 2;
+    if (b.prefetchDue === 0) return;
+    if (lodScale < 1 || demand.ratio >= POOL_LOW) {
+      b.prefetchDue = 0;
+      return;
+    }
+    // A frame that has tiles to upload is full already (request app-integration-27: nothing of the hook that
+    // can wait runs beside the uploads): the pass moves to the next frame, PREFETCH_LATE_FRAMES at most (what
+    // it asked for last time is kept for twelve frames).
+    if (streamer.waiting > 0 && b.prefetchLate < PREFETCH_LATE_FRAMES) {
+      b.prefetchLate++;
+      return;
+    }
+    b.prefetchLate = 0;
+    const kind = (b.prefetchDue & 1) !== 0 ? 1 : 2;
+    b.prefetchDue &= ~kind;
     const tPrefetch = performance.now();
-    prefetchBody(b, frame, base, frustum, cut);
+    prefetchBody(b, frame, base, frustum, cut, kind);
     prefetchMs += performance.now() - tPrefetch;
   };
 
-  const prefetchBody = (b: BodyState, frame: FrameContext, base: SelectParams, frustum: ViewFrustum, cut: boolean): void => {
+  /** `kind` 1: where the camera will be in two seconds; 2: over the predicted impact point. */
+  const prefetchBody = (b: BodyState, frame: FrameContext, base: SelectParams, frustum: ViewFrustum, cut: boolean, kind: 1 | 2): void => {
     const cam = base.observers[0]!.pos;
-    if (frameIndex % PREFETCH_EVERY === 0 && !cut) {
+    if (kind === 1 && !cut) {
       const ahead = v3.addScaled(cam, b.velFixed, 2);
       if (v3.dist(ahead, cam) > 1) {
         const r = v3.len(ahead);
         b.tree.select({ ...base, observers: [{ pos: ahead, r, dir: v3.scale(ahead, 1 / r), bias: 0, vessel: false, cap: base.cap }], frustum: { eye: ahead, planes: frustum.planes }, prefetch: 0.3 });
       }
-    } else if (frameIndex % PREFETCH_EVERY === 4) {
+    } else if (kind === 2) {
       const impact = frame.snapshot.patches.current.flatMap((p) => p.markers).find((m) => m.kind === 'impact' && m.bodyId === b.id && m.latitude !== undefined && m.longitude !== undefined);
       if (impact) {
         const dir = latLonToDir(impact.latitude!, impact.longitude!);
@@ -1030,6 +1053,20 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         options.streamer,
         sourceSpec,
       );
+      // A tile's record is built with its upload (inside the upload's time), not in the frame that first draws
+      // it. It names layers of the tile's ancestors (its parent's, its image owners'): a tile that arrived
+      // before one of them keeps to the old way, and recordOf builds its record when it is first drawn (a tile
+      // is drawn only under resident ancestors).
+      streamer.onReady = (body, n) => {
+        const b = bodies.find((x) => x.stream === body);
+        if (!b) return;
+        for (let p = n.parent; p; p = p.parent) if (p.state !== TILE_READY) return;
+        n.constants = buildRecordConstants(n, b.recordCtx);
+        const slot = n.heightLayer;
+        records.set(n.constants, slot * RECORD_FLOATS);
+        if (slot < recordDirty[0]) recordDirty[0] = slot;
+        if (slot > recordDirty[1]) recordDirty[1] = slot;
+      };
       slots = streamer.options.tileLayers;
       records = new Float32Array(slots * RECORD_FLOATS);
       tileFrames = new Float32Array(slots * TILE_FRAME_FLOATS);
@@ -1412,6 +1449,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       },
       setUploadBudget(tiles: number, ms: number) {
         streamer.setUploadBudget(tiles, ms);
+        // The rock field gathers its chunks inside a share of the same time (0.6 ms of the default 2).
+        rocks?.setBuildBudget(0.3 * streamer.options.uploadMs);
       },
       setMorphEnabled(on: boolean) {
         morphEnabled = on;

@@ -138,6 +138,53 @@ describe('one warp cap per observer', () => {
     expect({ cracks: r.cracks, worst: r.worst }).toEqual({ cracks: 0, worst: 0 });
   });
 
+  it('a camera sweeping past a parked vessel asks for nothing the vessel does not need: no tile beyond the camera\'s cap outside the vessel\'s own ranges', () => {
+    // The camera 100 km up, 150 km from the vessel, at a high clock rate (cap 0.5): inside the vessel's
+    // ranges of levels 3 to 6. A tile within the vessel's range took the vessel's cap, and its children under
+    // the CAMERA were then wanted and drawn (fully morphed) though the vessel is nowhere near them: in a
+    // lunar orbit at 1000x that was 518 tiles uploaded in 217 frames (request app-integration-27).
+    const SWEEP_CAP = 0.5;
+    const ves = vessel();
+    const face = (Math.PI * R) / 2;
+    for (const offsetDeg of [5, 3, 1.5]) {
+      const cam: LodObserverFixed = { ...observer(5.3, 10.4 + offsetDeg, 100e3), cap: SWEEP_CAP };
+      const tree = new BodyQuadtree(R, -9130, 10790);
+      const p = params([cam, ves], K, MAX, SWEEP_CAP);
+      // Converge by hand, keeping every tile that was ever wanted.
+      const wanted = new Set<number>();
+      for (const root of tree.roots) makeReady(tree, root);
+      let frame = 0;
+      for (let pass = 0; pass < 200; pass++) {
+        tree.select({ ...p, frameIndex: ++frame, time: frame * 10 });
+        if (tree.wanted.length === 0) break;
+        for (const n of tree.wanted) {
+          wanted.add(n.id);
+          expect(n.level <= capMaxLevel(SWEEP_CAP, MAX) || lower(ves, n.sphere) < levelRange(n.level, K, face), `wanted: level ${n.level}, ${(lower(ves, n.sphere) / 1000).toFixed(0)} km from the vessel`).toBe(true);
+          makeReady(tree, n);
+        }
+        tree.wanted.length = 0;
+      }
+      const items = tree.items;
+      expect(Math.max(...items.map((it) => it.node.level))).toBe(MAX);
+      for (const it of items) {
+        const n = it.node;
+        if (n.level > capMaxLevel(SWEEP_CAP, MAX)) expect(lower(ves, n.sphere), `drawn: level ${n.level}`).toBeLessThan(levelRange(n.level, K, face));
+      }
+      // What the vessel has deep is what it would have alone, and the camera added no tile to what was asked for.
+      const alone = new BodyQuadtree(R, -9130, 10790);
+      const own = converge(alone, params([ves], K, MAX));
+      const deep = (list: readonly (typeof items)[number][]): string[] =>
+        list
+          .filter((it) => it.node.level > 1)
+          .map((it) => `${it.node.id}:${it.quadrant}`)
+          .sort();
+      expect(deep(items)).toEqual(deep(own));
+      let ownNodes = 0;
+      for (const n of alone.allNodes()) if (n.level > 0 && n.state !== TILE_EMPTY) ownNodes++;
+      expect(wanted.size).toBeLessThanOrEqual(ownNodes);
+    }
+  });
+
   it('each drawn tile carries the cap of the observers it is drawn for (its morph floor)', () => {
     const tree = new BodyQuadtree(R, -9130, 10790);
     const cam = camera();
