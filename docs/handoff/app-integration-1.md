@@ -6,6 +6,141 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 21:45 UTC, BUILDER 3 AT ITS STOP (it supersedes this builder's two lines below). Every path of the
+  package is committed. ONE RUN WAS QUEUED AT THIS WRITING: the menu's flows, the block pages and the calibration
+  once more on the final state (logs out/scratch/app-integration-1/logs/b3-a3-menu.log, b3-k3-calibration.log);
+  the line "RUN a3 / k3" at the end of this entry has its result when the builder saw it, else read the logs.
+
+  NOT MET, FIRST:
+  1. T1, THE PLANET BEHIND THE TITLE WITHIN 8 s AND 25 MB. Never one number without its heading:
+
+     | Run, tree | Heading | Title (the shell, on black) | THE PLANET BEHIND IT (T1) | PLAY (T2: 30 s, 150 MB) | To the end of calibration |
+     |---|---|---|---|---|---|
+     | c7, builder 2 | the deploy manifest's boot pack, no cache | 3.6 s, 5.0 MB | 58.7 s, 283 MB | 95.1 s, 433 MB (571 with the workers' bytes estimated) | none |
+     | c8, 2cbdf319 + terrain's 62082888 | THE DEPLOY MANIFEST'S BOOT PACK | 3.5 s, 5.1 MB | 32.6 s, 165.5 MB | 50.2 s, 263.1 MB | 184.3 s, 619.6 MB |
+     | c9, 092726bd + e69fca38 + terrain's f73cf5c3 | THE DEPLOY MANIFEST'S BOOT PACK | 3.5 s, 5.1 MB | 15.5 s, 55.2 MB | 34.0 s, 143.8 MB | 182.0 s, 602.7 MB |
+     | c10, the tree 7d263d45 with 27 files of others modified beyond it | WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED (d5568d26a82417ffeb20846be8e907ec) | 3.6 s, 5.1 MB | 13.6 s, 31.0 MB | 24.4 s, 70.0 MB: T2 MET | 185.6 s, 611.2 MB |
+
+     All on the stack's production build, packs, 50 Mbit/s and 20 ms, a clean profile, `packcache=1` from c8 on,
+     the reader's bytes counted (records out/app-integration-1/coldstart-packcache-1*.json, out/cold-start/). The
+     megabytes before the first frame of c10: boot pack 8.17, program 4.04, definitions 0.87, type 0.16, the
+     reader's tiles 13.62, the reduced cloud cover and global maps 3.72, the sky's catalogue 0.29; no sound, no
+     material set, no texture, no height. WHAT IS LEFT OF T1 IS THE PAGE'S OWN WORK, 13.5 s OF IT (item A of the
+     successor's list below has the timeline). The calibration on that page starts 122 s after the key: the sky's
+     134.5 MB, the craft's textures and the calibration's 147 MB cross the link first.
+  2. "THE PAGE NEVER STALLS" (run m4: the menu's legs at 2560 x 1440, the dev server). The launch key, the transit
+     and the hand-over: NO interval of 33 ms (381 frames, the longest 16.8). Choose a pad to the briefing: none.
+     STILL THERE: (a) NINE CONSECUTIVE FRAMES of 33 to 117 ms, 0.25 to 0.9 s after the title's key is offered: the
+     home bodies' heights arriving on the main thread (request -33; the lead's decision: they stay behind the
+     key; terrain-core has a builder on it). (b) THE HUB'S FIRST FRAME (50.0 ms) and CHOOSE A CRAFT TO CHOOSE A PAD
+     (50.0 ms): Chrome's long-animation-frame records say about 50 ms BEFORE THE RENDERING BEGAN, in NO SCRIPT of
+     5 ms or more, 0 ms of style and layout (menuDriver.ts keeps the three parts now). RULED OUT: layout, a
+     script, the app's key handler (builder 2's cure holds: no task of 50 ms). NOT REACHED: what the browser does
+     there - the lead's next suspect is GPU-process work (a pipeline or a texture made at that frame; the ocean's
+     builder saw the display stand 3.0 to 5.2 s three frames after the ocean's `init` with its pipelines made
+     ahead). The lead's word for "build a screen before the key" in src/shell was not used: it would not cure a
+     frame that has no layout in it. (c) four intervals of 33.3 ms where the turntable comes into view.
+  3. THE CALIBRATION: 34.7 to 35.0 s on the dev server, 38.9 to 45.3 s on the production page, against "under
+     30 s" (ARCHITECTURE 29.2): the first look's scene needs 8.5 s to be idle. NOT SKIPPABLE and NO PROBE CHECK
+     (request -29; the lead gave the shell's side to this package: NOT REACHED). THE LIFT-OFF'S EXHAUST CLOUD
+     STANDS ON THE HOME PAD IN THE NEXT SCENE (request -31, the effects': the turntable and the first flight
+     straight after a calibration; four pictures).
+  4. THE MISSION'S LINES: the frame-interval line in 4 phases of 78 and the main thread's 6 ms in 76 of 78, as
+     builder 2 flew them. THE WHOLE MISSION WAS NOT RE-FLOWN BY THIS BUILDER: on the height authority that holds
+     no body at its creation and on the new order only its opening to MAX_Q is flown (run m4: LIFTOFF and MAX_Q in
+     their gates, cheatCounter 0). The Moon's heights are held by the app from the key on (slot `app.home:moon`),
+     as the preloaded authority held them; a lunar leg on it is unflown.
+  5. THE v2 BUDGET COLUMNS (run k2): the GPU frame's p99 is inside 11.0 ms in all four scenes (title 2.67,
+     turntable 5.81, transit 6.19, map 3.25 ms); OVER THEIR OWN COLUMNS: the terrain (turntable 3.00 of 1.90,
+     transit 3.25 of 2.15), the ocean (0.55 of 0.10; 1.01 of 0.60), the pad's structures on the turntable (0.17
+     of 0), the cabin from outside (0.06 to 0.08 of 0), the atmosphere on the map (2.25 of 2.20). No request is
+     filed for them (said to the lead); "low Mars orbit" is the direct path's; the map is of one craft.
+
+  WHAT IS (flown, green), each with the tree it was flown on:
+  - THE CALIBRATION'S HOST (runs k1 on 7f512f98 and k2 on 092726bd; the dev server, 2560 x 1440, the GPU lock):
+    FROM A CLEAN PROFILE THE FIRST PLAY CHOOSES ULTRA AT NATIVE AND THE PROFILE IN FORCE IN FLIGHT IS THE STORED
+    ONE (probe 5.39 ms at High, shots at Ultra 6.71 / 7.26 / 2.12 / 1.72 ms p95, confirmation 7.26 of 11 ms, CPU
+    score 95.2; in flight: native pixels, quality scale 1); the page begins it by itself 1.5 to 3.3 s after the
+    title's key once the 2,200 files of the shots' data are in; the shell's plate, four keys under it reaching
+    nothing, a second `Shell.calibrate()` false; stored under the gate's fingerprint; a second load starts on it
+    and begins nothing; Settings > Graphics shows it, changes it (the player's own, applied and stored), resets
+    it and flies it again. WITH THE GPU BALLAST FLAG (`&ballast=3000`, 6.76 ms at the title on High): 1.2 MP with
+    every level at Ultra, confirmation 8.05 of 11 ms, and IN FLIGHT ON THE PAD 60 FRAMES A SECOND (interval
+    median 16.66 ms, p99 17.56, none of 33 ms in 300; GPU p95 7.42 ms; quality scale 1 at its cap). On the
+    production page: Ultra (c8, c9, c10).
+  - REQUEST app-integration-26 (cold-start): 1 one reader, 2 no height before the first frame, 4 the key on the
+    menu's data, 5 the reader's bytes in every mark: FLOWN (c8 to c10). 3 is the loaders' (done since by
+    terrain-render and cold-start builder 2). REQUEST app-integration-32 (cold-start builder 2): 1, 3, 5 done;
+    2 and 4 open (below).
+  - M1 TO M4 AND THE GATE'S BLOCK PAGES: 6 of 6 on 2cbdf319 (run a2, the dev server); the block pages on the
+    production build (c8: the page and /status.json alone). The menu boots to the key in 11.7 to 14.6 s on the
+    dev server (29.5 s before).
+  - THE ORDER BEHIND THE KEY (game.ts `whileLoading`, after the reveal): the home bodies' heights; when the
+    sites' body is in: the turntable's textures (`site.askTextures`, `vessels.askTextures`), the sites' body's
+    material set (`terrain.requestMaterials`), the Milky Way's faces (delivery.ts `release()`); then the
+    calibration's data. The sound is asked for when the scene is drawn.
+
+  FOR THE SUCCESSOR, IN ORDER:
+  A. THE STAGED START (the lead's intended cut; MEASURED, NOT BEGUN). Run c10's record `bootTimeline` (the
+     page's clock, s): 0 to 3.15 the program, the GPU, the definitions, the type, the shell; 3.15 to 3.17 the
+     render core; 3.17 to 4.55 the features' starts WAIT FOR THE BOOT PACK (game.ts `await bootPackIn`: so that
+     the reader has it before the terrain's workers ask); 4.55 to 9.61 the nine starts, one after the other:
+
+     | Start | s | Shader modules | Pipelines sync / async | Long tasks | In the title's picture |
+     |---|---|---|---|---|---|
+     | terrain | 1.54 | 16 | 16 / 8 | one of 1,136 ms | YES (GPU at the title 0.44 ms) |
+     | vehicle | 0.33 | 1 | 0 / 1 | none | no |
+     | site | 0.26 | 0 | 0 / 0 | none | no |
+     | ocean | 0.54 | 13 | 0 / 13 | none | no (0.00 ms from the menu's orbit) |
+     | sky | 0.00 | 19 | 20 / 0 | none | YES (0.05 ms) |
+     | atmosphere | 1.61 | 19 | 18 / 18 | 91 and 87 ms | YES (1.52 ms: the air and the clouds) |
+     | effects | 0.02 | 23 | 26 / 0 | none | no |
+     | cockpit | 0.77 | 20 | 22 / 0 | one of 742 ms | no |
+     | map | 0.00 | 3 | 4 / 0 | none | no |
+
+     then 9.61 to 10.18 the graphics profile (0.5 s of it the table's canvas settle time), 10.18 to 13.41 THE
+     WAIT FOR THE PIPELINES MADE AHEAD (`renderer.warm()`, 3.24 s; up to 47 modules compiling at once), 13.51 the
+     first frame. THE CUT: only the title's picture's features (terrain, sky, atmosphere, with the core) start
+     before the first frame, their pipelines made asynchronously side by side; the other six (1.91 s of starts,
+     60 of the 114 modules, their share of the 3.24 s) start behind the first frame without holding one
+     (request app-integration-11 part 1: the packages' creation sites). What needs deciding with the render
+     core's owner: `Renderer.addFeature` awaits a start and numbers the feature when it is over, so a feature
+     added behind the first frame takes its place in the hooks' order then. What a start does inside its window
+     (tables computed, textures decoded) is not separated by the record: its long tasks are.
+  B. THE TRANSIT'S GATE, DECIDED BY THE LEAD (cold-start's -32, item 4): the transit never waits for the network
+     and never shows less than what is there - it waits for the FULL maps for as long as its own camera flight
+     lasts; if they are not in when the camera arrives it ends on the reduced copies and they refine in place
+     (`gates().models`: "reduced or better" at the transit's natural end - `core.meshes.loads().unseen === 0` -
+     "full" before it); a frame-exact capture still waits for the full maps.
+  C. MEASURE FIRST, when their commits are named: the phases of request -28 again (the session's builder is
+     cutting the snapshot: `Presenter.build` is half of the `sim` stage, three builds a frame at warp 4, and the
+     8 to 22 ms single frames are garbage collections, 0.74 MB allocated a frame; findings 53120397); request
+     -33's frames behind the key (M1 and the mission's menu opening print them); contact-docking's eb9170f1
+     (the impact hint's terrain prefetch: UNFLOWN IN A BROWSER - "Terrain COARSE" in the cabin where it showed
+     FINAL, or ground arriving late under a craft on its way down, is that commit: name it to the lead with the
+     phase); THE WHOLE MISSION THROUGH THE MENU on the lazy authority (item 4 above).
+  D. THE SHELL'S SIDE OF -29 (the plate's skip; the probe check's short plate), by the lead's word under the
+     conditions of `Shell.calibrate()` (src/shell and tests/unit/shell only, its own commits first, three lines
+     in docs/handoff/shell-menu.md, the shell's suite and the boundary test through at-head).
+  E. -32 item 2 (the cloud layer through the page's reader: `createAtmosphereFeature({ files:
+     packCoverageFiles(reader) })` in features.ts): open; the bridge's `/tiles` cannot go while the light probe
+     reads its albedo maps there. The bridge and `HELD_BACK` go when the sky reads its stages (sky-lighting-12;
+     src/render/sky/feature.ts waits for the user).
+  F. The two 50 ms first frames (item 2b); the budget columns' overs to their owners or the columns restated.
+
+  REQUESTS OF THIS BUILDER: -27 (the terrain's hooks per phase: with terrain-render's builder), -28 (by owner:
+  the vehicle's with cold-start builder 2, the session's with contact-docking's builder 5, the core's with a
+  builder to come, the sky's behind the flare change, the effects' with the vfx round), -29 (the shell's plate:
+  this package's, D above), -30 (BUILT: terrain-render 62082888), -31 (the effects: the exhaust cloud; open),
+  -33 (terrain-core: the heights on the main thread; a builder is on it). Answered here: -26, -32.
+  DEPARTURES FROM THE LEAD'S ORDER AND THE RULES: (1) request -26 went ahead of calibration (the lead's own rule,
+  confirmed). (2) Item (3)'s cure in src/shell and item (5)'s "Hangar, Universe and after-leave screens" beyond
+  a look at their pictures, and M2 beyond its re-flight in run a2, were not reached. (3) TWO MISTAKES AGAINST THE
+  RULES, both put right and said at once: one `sed -i` on two tracked files of src/shell (an import line each;
+  checked by the diff), and request -32 of cold-start overwritten for four minutes by a request of this
+  builder's written under the same number without listing the directory (put back to the byte in 8974d81f; the
+  other is -33).
+
 - 2026-12-03 19:15 UTC, BUILDER 3, RUNNING STATE (it supersedes the 17:35 line below; the builder's last line
   supersedes it). QUEUED AT THIS WRITING: the ballast run and the budget columns (log b3-k2-perf.log), the cold
   start on the new order (b3-c9-coldstart.log), the menu's legs at 2560 x 1440 (b3-m4-legs.log), all under
