@@ -1,0 +1,539 @@
+/**
+ * `PredictingReplica` ALONE (brief `netcode-client`, the lead's order (i)): no session, no socket, no clock.
+ * A TWIN is the server: a real authoritative island of src/sim/island that steps tick by tick, reports its
+ * operations, answers the pilot's inputs at the tick it applied them and states its keys. The replica stands
+ * `LEAD` ticks ahead of it and is given what a wire would carry, each thing as many server ticks late as the
+ * test says (`Twin.later`), or all at once after a stall.
+ *
+ * What is held: ahead of the server and fed on time the replica is the server's island to the bit and never
+ * restores; a late input is re-timed by one restore and replay; the ring's edges (the oldest dense tick, the
+ * sparse tail, older than the tail); an operation stamped before the ring's oldest state; another helm's
+ * levers and stage command; a checksum that does not agree; a pose nothing explains, inside and beyond the
+ * island's bounds; a stall; the island sent again while an own input is unanswered; a command that waits for
+ * the server's answer, and one that is refused after it was shown; `islandSlow` as a check.
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { IslandKeyMessage, IslandOpBody, IslandOpMessage, IslandSlowMessage } from '@/core/contracts/net';
+import type { SimEvent } from '@/core/contracts/sim';
+import { PredictingReplica, type Correction, type OwnInput } from '@/client/net/replica';
+import { canonicalPoseOp } from '@/net';
+import type { AdvanceReport, AppliedOp, InputReceipt, Island, IslandInput } from '@/sim/island';
+import { islandSlowOf, slowValuesOf, wireControlsOf } from '@/universe/messages';
+import { stateBodyOf } from '../../net/client/harness/reversalRuns';
+import { controls, islandAt, loadLibrary, orbiter, PILOT, setup, type Setup } from '../sim-island/helpers';
+
+/** The replica stands this many ticks ahead of the server (150 ms). */
+const LEAD = 18;
+/** One way of the wire, ticks. */
+const WAY = 6;
+const OTHER = 'pilot-b';
+const f32 = Math.fround;
+
+let s: Setup;
+let bodyId = '';
+
+beforeAll(async () => {
+  s = setup(await loadLibrary());
+  bodyId = stateBodyOf(s.defs.scenarios['qa-entry']!);
+});
+
+class Twin {
+  readonly server: Island;
+  readonly replica: PredictingReplica;
+  readonly corrections: Correction[] = [];
+  /** Every operation the server reported, as the message a session is sent. */
+  readonly sent: IslandOpMessage[] = [];
+  /** Changes an operation's message on its way, or drops it (null). */
+  tamper: ((m: IslandOpMessage) => IslandOpMessage | null) | null = null;
+  /** While the server stands before this tick nothing is delivered in either direction (a stall). */
+  stalledUntil = -Infinity;
+  /** A key at every second of the server's ticks (a test that counts restores switches them off). */
+  autoKeys = true;
+  private readonly queue: { at: number; fn: () => void }[] = [];
+  private opSeq = 0;
+  private inputSeq = 0;
+
+  constructor(two: boolean, alphaStages = 6) {
+    const body = s.system.body(bodyId);
+    const radius = body.radius + 400_000;
+    this.server = islandAt(s, bodyId);
+    this.server.add(orbiter(s.defs, 'alpha', alphaStages, body.mu, radius), { pilot: PILOT, attended: true });
+    if (two) this.server.add(orbiter(s.defs, 'bravo', 6, body.mu, radius, { x: 0, y: 60, z: 0 }), { pilot: OTHER, attended: true });
+    this.server.refreshMargins();
+    this.server.recordOps = true;
+    // The pilot's thrusters push from the start: the island is integrated, so the ring holds every tick.
+    this.serverInput({ kind: 'command', vesselId: 'alpha', command: { kind: 'rcs', on: true } }, this.server.tick);
+    this.serverInput({ kind: 'controls', vesselId: 'alpha', controls: controls({ translate: { x: 0.3, y: 0, z: 0 } }), sasHold: null }, this.server.tick);
+    this.replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 120, tailTicks: 720 });
+    this.enter();
+    this.advance();
+  }
+
+  /** The island as the server has it now (`islandEnter`). */
+  enter(): Correction | null {
+    return this.replica.enter({ island: 1, islandId: 'i-1', epoch: 1, tick: this.server.tick }, this.server.encode());
+  }
+
+  /** `fn` runs when the server has made `ticks` more steps (and no stall holds it back). */
+  later(ticks: number, fn: () => void): void {
+    this.queue.push({ at: this.server.tick + ticks, fn });
+  }
+
+  private deliver(): void {
+    if (this.server.tick < this.stalledUntil) return;
+    for (;;) {
+      const i = this.queue.findIndex((x) => x.at <= this.server.tick);
+      if (i < 0) return;
+      this.queue.splice(i, 1)[0]!.fn();
+    }
+  }
+
+  private report(r: AdvanceReport): void {
+    for (const op of r.ops) this.sendOp(op);
+    for (const event of r.events) {
+      if (event.type !== 'stageFired' && event.type !== 'legsToggled') continue;
+      const tick = this.server.tick;
+      this.later(WAY, () => this.replica.commandEvent(tick, event));
+    }
+  }
+
+  sendOp(op: AppliedOp): void {
+    let m: IslandOpMessage | null = { type: 'islandOp', island: 1, epoch: 1, tick: op.tick, seq: ++this.opSeq, vesselId: op.vesselId, body: op.body as IslandOpBody, checksum: op.checksum };
+    if (this.tamper) m = this.tamper(m);
+    if (!m) return;
+    const message = m;
+    this.sent.push(message);
+    this.later(WAY, () => this.replica.op(message));
+  }
+
+  /** An input reaches the server: applied at its stamp when the server has not passed it, else at once. */
+  serverInput(input: OwnInput, stamp: number, accountId = PILOT): InputReceipt {
+    const receipt = this.server.applyInput({ ...input, tick: stamp, accountId, seq: ++this.inputSeq } as IslandInput);
+    if (receipt.report) this.report(receipt.report);
+    return receipt;
+  }
+
+  /** The server steps `n` ticks; after each, whatever is due is delivered and the replica is brought `LEAD` ahead. */
+  run(n: number): void {
+    for (let i = 0; i < n; i++) {
+      this.report(this.server.step());
+      if (this.autoKeys && this.server.tick % 120 === 0) this.sendKey();
+      this.deliver();
+      this.advance();
+    }
+  }
+
+  advance(): Correction | null {
+    const c = this.replica.advance(this.server.tick + LEAD);
+    if (c) this.corrections.push(c);
+    return c;
+  }
+
+  key(): IslandKeyMessage {
+    const vessels = this.server.members
+      .filter((m) => m.mode === 'integrated')
+      .map((m) => {
+        const v = m.vessel;
+        return { slot: m.slot, pos: { ...v.r }, vel: { ...v.v }, att: { x: f32(v.q.x), y: f32(v.q.y), z: f32(v.q.z), w: f32(v.q.w) }, rate: { x: f32(v.w.x), y: f32(v.w.y), z: f32(v.w.z) }, acc: null, controls: wireControlsOf(this.server, m) };
+      });
+    return { type: 'islandKey', island: 1, tick: this.server.tick, vessels };
+  }
+
+  sendKey(): void {
+    const key = this.key();
+    this.later(WAY, () => this.replica.key(key));
+  }
+
+  /** The pilot gives an input NOW: into the replica, `up` ticks to the server, the answer `WAY` ticks back. */
+  give(id: string, input: OwnInput, up = WAY): number {
+    const stamp = this.replica.ownInput(id, input)!;
+    this.later(up, () => {
+      const applied = this.serverInput(input, stamp).appliedTick;
+      this.later(WAY, () => this.replica.confirm(id, applied === stamp ? null : applied));
+    });
+    return stamp;
+  }
+
+  lever(id: string, x: number, up = WAY): number {
+    return this.give(id, { kind: 'controls', vesselId: 'alpha', controls: controls({ translate: { x, y: 0, z: 0 } }), sasHold: null }, up);
+  }
+
+  /** The server moves the member `id` by `dx` metres with a pose operation of its own; returns the operation as it reported it. */
+  nudge(id: string, dx: number): AppliedOp {
+    const m = this.server.member(id)!;
+    const v = m.vessel;
+    const body = canonicalPoseOp({ op: 'pose', slot: m.slot, r: { x: v.r.x + dx, y: v.r.y, z: v.r.z }, v: { ...v.v }, q: { ...v.q }, w: { ...v.w } });
+    return { tick: this.server.tick, vesselId: id, body, checksum: this.server.applyOp(body) };
+  }
+
+  /** Both stand at one control tick with nothing on the wire: the server is brought to the replica's tick and the replica is the server's island to the bit. */
+  expectTheServersIsland(): void {
+    this.run(2 * WAY);
+    for (let i = 0; i < 400 && (this.queue.length > 0 || (this.server.tick + LEAD) % 4 !== 0); i++) this.run(1);
+    expect(this.queue.length, 'everything was delivered').toBe(0);
+    const at = this.replica.tick;
+    while (this.server.tick < at) this.server.step();
+    expect(this.replica.needsResync).toBeNull();
+    expect(this.replica.island!.members.map((m) => m.vessel.id)).toEqual(this.server.members.map((m) => m.vessel.id));
+    expect(this.replica.island!.hash()).toBe(this.server.hash());
+  }
+}
+
+describe('PredictingReplica alone: ahead of a twin island that is the server', () => {
+  it('fed on time it never restores: its own levers at their stamps, keys within tolerance, and the island is the server to the bit', () => {
+    const t = new Twin(false);
+    for (let k = 0; k < 12; k++) {
+      t.lever(`i${k}`, k % 2 ? 0.6 : -0.4);
+      t.run(20);
+    }
+    expect(t.replica.tick).toBe(t.server.tick + LEAD);
+    expect(t.replica.stats.rollbacks).toBe(0);
+    expect(t.replica.stats.retimed).toBe(0);
+    expect(t.replica.stats.poseCorrections).toBe(0);
+    expect(t.corrections).toEqual([]);
+    expect(t.replica.unconfirmed).toBe(0);
+    expect(t.replica.heldKey).not.toBeNull();
+    t.expectTheServersIsland();
+  });
+
+  it('RESTORE AND REPLAY: a lever that reached the server late is moved to the tick the server applied it at, by one restore, and what was drawn is handed out as a correction', () => {
+    const t = new Twin(false);
+    t.run(40);
+    const stoodAt = t.replica.tick;
+    const stamp = t.lever('late', 1, LEAD + 9);
+    expect(stamp).toBe(stoodAt + 1);
+    t.run(LEAD + 9 + WAY - 1);
+    expect(t.corrections).toEqual([]);
+    t.run(1);
+    expect(t.corrections.length).toBe(1);
+    const c = t.corrections[0]!;
+    expect(c.causes).toEqual(['retime']);
+    expect(c.fromTick).toBe(stoodAt);
+    expect(c.vesselId).toBe('alpha');
+    // Eight ticks of a push more were drawn than happened: the craft was drawn ahead of where it is.
+    expect(c.size).toBeGreaterThan(1e-5);
+    expect(c.size).toBeLessThan(0.01);
+    expect(c.offsets.get('alpha')).toBeDefined();
+    expect(t.replica.stats.retimed).toBe(1);
+    expect(t.replica.stats.rollbacks).toBe(1);
+    expect(t.replica.stats.deepest).toBe(t.replica.tick - 1 - stoodAt);
+    t.expectTheServersIsland();
+  });
+
+  it("THE RING'S EDGES: every tick for a second, one in eight behind it, nothing older; an operation is reached at the oldest dense tick, in the tail, and not before the ring", () => {
+    const t = new Twin(false);
+    t.run(1000);
+    const ticks = t.replica.ringTicks();
+    const now = t.replica.tick;
+    expect(ticks[ticks.length - 1]).toBe(now);
+    expect(ticks.filter((x) => x >= now - 120).length).toBe(121);
+    const tail = ticks.filter((x) => x < now - 120);
+    expect(tail[0]!).toBeGreaterThanOrEqual(now - 720 - 8);
+    expect(tail[0]!).toBeLessThanOrEqual(now - 720);
+    for (let i = 1; i < tail.length; i++) expect(tail[i]! - tail[i - 1]!).toBeLessThanOrEqual(8);
+    expect(tail.length).toBeLessThanOrEqual(600 / 8 + 2);
+
+    // An operation of the server stamped K, heard of when the replica stands at K + `behind`. (No key meanwhile:
+    // a key that came before the operation would take the pose first, by a restore of its own.)
+    t.autoKeys = false;
+    const heardLate = (behind: number, dx: number): Correction | null => {
+      const op = t.nudge('alpha', dx);
+      const before = t.corrections.length;
+      const m: IslandOpMessage = { type: 'islandOp', island: 1, epoch: 1, tick: op.tick, seq: 1000 + behind, vesselId: op.vesselId, body: op.body as IslandOpBody, checksum: op.checksum };
+      t.later(behind - LEAD + 1, () => t.replica.op(m));
+      t.run(behind - LEAD + 1);
+      return t.corrections[before] ?? null;
+    };
+
+    // The oldest tick the ring holds densely: restored exactly there.
+    let rollbacks = t.replica.stats.rollbacks;
+    const dense = heardLate(120, 0.5);
+    expect(t.replica.stats.rollbacks).toBe(rollbacks + 1);
+    expect(t.replica.stats.deepest).toBe(120);
+    expect(dense!.causes).toEqual(['op']);
+    expect(dense!.size).toBeGreaterThan(0.49);
+    expect(dense!.size).toBeLessThan(0.51);
+    t.expectTheServersIsland();
+
+    // In the tail: restored at the newest state at or before it (at most a stride older) and replayed through it.
+    rollbacks = t.replica.stats.rollbacks;
+    const sparse = heardLate(400, -0.25);
+    expect(t.replica.stats.rollbacks).toBe(rollbacks + 1);
+    expect(t.replica.stats.deepest).toBeGreaterThanOrEqual(400);
+    expect(t.replica.stats.deepest).toBeLessThan(408);
+    expect(sparse!.size).toBeGreaterThan(0.24);
+    expect(sparse!.size).toBeLessThan(0.26);
+    t.expectTheServersIsland();
+
+    // AN OPERATION BEFORE THE RING'S OLDEST STATE: nothing is restored, the island is asked for, and the island sent again mends it.
+    rollbacks = t.replica.stats.rollbacks;
+    expect(heardLate(760, 0.75)).toBeNull();
+    expect(t.replica.stats.rollbacks).toBe(rollbacks);
+    expect(t.replica.stats.resyncs).toBe(1);
+    expect(t.replica.needsResync).toMatch(/older than the replica's ring/);
+    const stood = t.replica.tick;
+    const entered = t.enter();
+    expect(t.replica.needsResync).toBeNull();
+    expect(t.replica.tick).toBe(stood);
+    expect(entered!.causes).toEqual(['enter']);
+    expect(entered!.size).toBeGreaterThan(0.74);
+    expect(entered!.size).toBeLessThan(0.76);
+    expect(t.replica.stats.enters).toBe(2);
+    t.expectTheServersIsland();
+  }, 60_000);
+
+  it("ANOTHER HELM: its levers come as a control state of a tick the replica has left, its stage command as the island's event; the timed separation is the replica's own and the server's copy of it needs no restore", () => {
+    const t = new Twin(true);
+    t.run(30);
+    // Bravo's pilot switches the thrusters on and pushes: the watcher hears of it a wire later.
+    const push = (x: number): void => {
+      const at = t.server.tick;
+      t.serverInput({ kind: 'command', vesselId: 'bravo', command: { kind: 'rcs', on: true } }, at, OTHER);
+      t.serverInput({ kind: 'controls', vesselId: 'bravo', controls: controls({ translate: { x, y: 0, z: 0 } }), sasHold: null }, at, OTHER);
+      const m = t.server.member('bravo')!;
+      const state = wireControlsOf(t.server, m);
+      const slot = m.slot;
+      t.later(WAY, () => t.replica.controlState(at, slot, state));
+    };
+    push(1);
+    t.run(WAY + 1);
+    expect(t.corrections.length).toBe(1);
+    expect(t.corrections[0]!.causes).toEqual(['controls']);
+    expect(t.corrections[0]!.vesselId).toBe('bravo');
+    expect(t.replica.stats.deepest).toBe(LEAD + WAY - 1);
+    // The same state reported again (every delta carries it) is no news.
+    const rollbacks = t.replica.stats.rollbacks;
+    const m = t.server.member('bravo')!;
+    t.replica.controlState(t.server.tick, m.slot, wireControlsOf(t.server, m));
+    t.run(1);
+    expect(t.replica.stats.rollbacks).toBe(rollbacks);
+    t.run(60);
+    push(0);
+    t.run(40);
+    t.expectTheServersIsland();
+
+    // The stage command: the event tells of it, the replica gives the helm the command at that tick, and its own island makes the separation when the timer runs out.
+    const staged = t.serverInput({ kind: 'command', vesselId: 'bravo', command: { kind: 'stage' } }, t.server.tick, OTHER);
+    expect(staged.report!.events.map((e: SimEvent) => e.type)).toContain('stageFired');
+    t.run(200);
+    expect(t.sent.filter((x) => x.body.op === 'split').length).toBe(1);
+    expect(t.replica.stats.ownOpsConfirmed).toBe(1);
+    // One restore for the event, none for the split. (The next key reports the helm's state as the stage left it:
+    // another state than the last reported, though the replica holds it already, and one restore that moves nothing.)
+    expect(t.replica.stats.rollbackCauses).toEqual({ controls: 3, event: 1 });
+    expect(t.corrections.length).toBe(2);
+    expect(t.replica.island!.members.length).toBe(3);
+    t.expectTheServersIsland();
+  });
+
+  it('A CHECKSUM THAT DOES NOT AGREE asks for the island: the parts and the craft at every stamp; the mass at a control tick on a vessel no other pilot steers', () => {
+    // The server destroys one part of a member; `change` is what the wire does to the checksum.
+    const destroyed = (two: boolean, vesselId: string, control: boolean, change: (c: NonNullable<IslandOpMessage['checksum']>) => NonNullable<IslandOpMessage['checksum']>): Twin => {
+      const t = new Twin(two);
+      t.run(30);
+      while ((t.server.tick % 4 === 0) !== control) t.run(1);
+      const m = t.server.member(vesselId)!;
+      const body: IslandOpBody = { op: 'destroy', slot: m.slot, parts: [m.vessel.parts.length - 1], cause: 'overstress' };
+      const checksum = t.server.applyOp(body)!;
+      t.tamper = (x) => ({ ...x, checksum: change(x.checksum!) });
+      t.sendOp({ tick: t.server.tick, vesselId, body, checksum });
+      t.tamper = null;
+      t.run(WAY + 2);
+      return t;
+    };
+    // As the server stated it: applied by a restore, and the replica is the server.
+    const good = destroyed(false, 'alpha', true, (c) => c);
+    expect(good.replica.stats.checksumMismatches).toBe(0);
+    expect(good.replica.stats.rollbacks).toBe(1);
+    good.expectTheServersIsland();
+    // Another count of parts, at any tick.
+    for (const control of [true, false]) {
+      const parts = destroyed(false, 'alpha', control, (c) => ({ ...c, partCount: c.partCount + 1 }));
+      expect(parts.replica.stats.checksumMismatches).toBe(1);
+      expect(parts.replica.needsResync).toMatch(/^checksum: after "destroy" on "alpha"/);
+    }
+    const crafts = destroyed(false, 'alpha', false, (c) => ({ ...c, craftHash: c.craftHash ^ 1 }));
+    expect(crafts.replica.needsResync).toMatch(/^checksum/);
+    // Another mass: at a control tick on the pilot's own vessel it is a mismatch; between two control ticks, and on a vessel another pilot steers, it is not compared.
+    const heavier = (c: NonNullable<IslandOpMessage['checksum']>): NonNullable<IslandOpMessage['checksum']> => ({ ...c, massKg: c.massKg * (1 + 1e-6) });
+    expect(destroyed(false, 'alpha', true, heavier).replica.needsResync).toMatch(/^checksum/);
+    expect(destroyed(false, 'alpha', false, heavier).replica.needsResync).toBeNull();
+    expect(destroyed(true, 'bravo', true, heavier).replica.needsResync).toBeNull();
+    // The island sent again is the answer.
+    const t = destroyed(false, 'alpha', true, heavier);
+    t.enter();
+    t.expectTheServersIsland();
+  });
+
+  it('A POSE NOTHING ELSE EXPLAINS is taken from the key: within the bounds by a pose correction at its tick, beyond them by asking for the island, and not while an own input is unanswered', () => {
+    const t = new Twin(false);
+    t.run(30);
+    // The server's craft is 3 mm from where the replica holds it and nothing was said (a fault of either side).
+    t.nudge('alpha', 0.003);
+    t.sendKey();
+    t.run(WAY + 1);
+    expect(t.replica.stats.poseCorrections).toBe(1);
+    expect(t.corrections.length).toBe(1);
+    expect(t.corrections[0]!.causes).toEqual(['pose']);
+    expect(t.corrections[0]!.size).toBeGreaterThan(0.0029);
+    expect(t.corrections[0]!.size).toBeLessThan(0.0031);
+    // (The attitude of a pose is the key's float32: the island is the server's within what that moves, no longer to the bit.)
+    t.run(100);
+    const at = t.replica.tick;
+    const mine = { ...t.replica.island!.stateOf('alpha')!.r };
+    while (t.server.tick < at) t.server.step();
+    const theirs = t.server.stateOf('alpha')!.r;
+    expect(Math.hypot(mine.x - theirs.x, mine.y - theirs.y, mine.z - theirs.z)).toBeLessThan(1e-6);
+
+    // Beyond the island's bounds (100 m) a pose cannot be applied: the island is asked for.
+    // (The server's own island has the same bound: it is moved in two steps.)
+    const far = new Twin(false);
+    far.run(30);
+    far.nudge('alpha', 80);
+    far.nudge('alpha', 80);
+    far.sendKey();
+    far.run(WAY + 1);
+    expect(far.replica.stats.poseCorrections).toBe(0);
+    expect(far.replica.needsResync).toMatch(/correction bounds/);
+
+    // While the server has not answered an input of the pilot's, that input explains it: the answer's replay will mend it.
+    const waiting = new Twin(false);
+    waiting.run(30);
+    waiting.replica.ownInput('unanswered', { kind: 'controls', vesselId: 'alpha', controls: controls({ translate: { x: 1, y: 0, z: 0 } }), sasHold: null });
+    // (The key must be of a tick at or after the one the input was given at: the replica stands LEAD ahead of the server.)
+    waiting.run(LEAD + 4);
+    waiting.nudge('alpha', 80);
+    waiting.nudge('alpha', 80);
+    waiting.sendKey();
+    waiting.run(WAY + 1);
+    expect(waiting.replica.stats.posesBeyondBounds).toBe(1);
+    expect(waiting.replica.needsResync).toBeNull();
+  });
+
+  it('A STALL: five lever changes given while nothing passes arrive at once; three were late, one met its stamp, one was early; the replica takes the route the server took for each and is the server again', () => {
+    const t = new Twin(false);
+    t.run(40);
+    const stall = 48;
+    const until = t.server.tick + stall;
+    t.stalledUntil = until;
+    const given: number[] = [];
+    for (let k = 0; k < stall; k++) {
+      if ([0, 8, 16, 29, 40].includes(k)) given.push(t.lever(`s${k}`, k % 16 === 0 ? 0.9 : -0.7, 0));
+      t.run(1);
+    }
+    // (Given at the server's ticks S the stamps are S + LEAD + 1: the first three are older than the tick the stall ended at, the fourth is that tick, the fifth is after it.)
+    expect(given.map((x) => Math.sign(x - until))).toEqual([-1, -1, -1, 0, 1]);
+    expect(t.replica.unconfirmed).toBe(5);
+    // A key of a tick inside the stall came through with the burst, BEFORE the answers: the server's craft had
+    // none of the levers there, and the replica takes its pose (a correction that the answers then explain).
+    expect(t.corrections.map((c) => c.causes)).toEqual([['pose']]);
+    expect(t.replica.stats.poseCorrections).toBe(1);
+    t.run(WAY + 1);
+    expect(t.replica.unconfirmed).toBe(0);
+    expect(t.replica.stats.retimed).toBe(3);
+    expect(t.corrections.map((c) => c.causes)).toEqual([['pose'], ['retime']]);
+    // The whole stall and the way back are replayed: inside the dense second.
+    expect(t.replica.stats.deepest).toBe(stall + WAY - 1);
+    // With every lever where the server applied it the key's pose is the replica's own again: no float32 attitude
+    // is left behind, and the island is the server's to the bit.
+    t.expectTheServersIsland();
+  });
+
+  it('THE ISLAND SENT AGAIN while an own input is unanswered: the input is applied on top of it (queued for its stamp, or at once where the island has passed it) and the replica stands where it stood', () => {
+    for (const lostFor of [10, 40]) {
+      const t = new Twin(false);
+      t.run(30);
+      // The lever never reached the server (its socket was lost); the session layer sends it again after the resume.
+      const input: OwnInput = { kind: 'controls', vesselId: 'alpha', controls: controls({ translate: { x: -1, y: 0, z: 0 } }), sasHold: null };
+      const stamp = t.replica.ownInput('lost', input)!;
+      t.run(lostFor);
+      const stood = t.replica.tick;
+      const c = t.enter();
+      expect(t.replica.tick).toBe(stood);
+      expect(t.replica.unconfirmed).toBe(1);
+      // (Nothing was drawn wrong yet: the replica had the input in both islands at the same tick, or a few ticks apart.)
+      if (stamp > t.server.tick) expect(c).toBeNull();
+      t.later(WAY, () => {
+        const applied = t.serverInput(input, stamp).appliedTick;
+        t.later(WAY, () => t.replica.confirm('lost', applied === stamp ? null : applied));
+      });
+      t.run(2 * WAY + 2);
+      expect(t.replica.unconfirmed).toBe(0);
+      expect(t.replica.stats.retimed).toBe(lostFor === 10 ? 0 : 1);
+      t.expectTheServersIsland();
+    }
+  });
+
+  it("A COMMAND THAT WAITS for the server's answer is applied where the answer says; one that was shown and is refused is taken back", () => {
+    const t = new Twin(false);
+    t.run(30);
+    const stage: OwnInput = { kind: 'command', vesselId: 'alpha', command: { kind: 'stage' } };
+    const nextStage = (): number => {
+      const v = t.replica.island!.member('alpha')!.vessel;
+      return v.crafts[v.helm.craft]!.nextStage;
+    };
+    const first = nextStage();
+    const stamp = t.replica.ownPending('stage', stage)!;
+    t.later(LEAD + 4, () => {
+      const applied = t.serverInput(stage, stamp).appliedTick;
+      t.later(WAY, () => t.replica.confirm('stage', applied === stamp ? null : applied));
+    });
+    t.run(LEAD + 4 + WAY - 1);
+    // Not shown before the answer.
+    expect(nextStage()).toBe(first);
+    expect(t.replica.outcomeOf('stage')).toBeNull();
+    t.run(2);
+    expect(nextStage()).toBe(first + 1);
+    expect(t.replica.outcomeOf('stage')).toBe(true);
+    // (A pending command is no re-time: it was never shown at another tick.)
+    expect(t.replica.stats.retimed).toBe(0);
+    t.run(200);
+    expect(t.replica.island!.members.length).toBe(2);
+    expect(t.replica.stats.ownOpsConfirmed).toBe(1);
+    t.expectTheServersIsland();
+
+    // The lights, shown at once; the server refuses the command.
+    const lights = (): boolean => t.replica.island!.member('alpha')!.vessel.lightsOn;
+    expect(lights()).toBe(false);
+    t.replica.ownInput('lights', { kind: 'command', vesselId: 'alpha', command: { kind: 'lights' } });
+    t.run(4);
+    expect(lights()).toBe(true);
+    expect(t.replica.outcomeOf('lights')).toBe(true);
+    expect(t.replica.refuse('lights')).toBe(true);
+    t.run(1);
+    expect(lights()).toBe(false);
+    expect(t.replica.unconfirmed).toBe(0);
+    t.expectTheServersIsland();
+  });
+
+  it('`islandSlow` IS A CHECK, NEVER A WRITE: the levels of the server at a tick agree with the replica at that tick; levels that differ in two messages in a row ask for the island', () => {
+    const t = new Twin(false);
+    t.run(60);
+    const slow = (change: (m: IslandSlowMessage) => IslandSlowMessage = (m) => m): void => {
+      const m = change(islandSlowOf('i-1', t.server.tick, slowValuesOf(t.server)));
+      t.later(WAY, () => t.replica.slow({ ...m, island: 1 }));
+      t.run(WAY + 1);
+    };
+    slow();
+    expect(t.replica.stats.slowChecked).toBe(1);
+    expect(t.replica.stats.slowDiffered).toBe(0);
+    expect(t.replica.stats.rollbacks).toBe(0);
+    // A tank the server holds a thousandth emptier than the replica does.
+    const emptier = (m: IslandSlowMessage): IslandSlowMessage => ({ ...m, vessels: m.vessels.map((v) => ({ ...v, resources: v.resources.map((r, i) => (i === 0 ? { ...r, fraction: Math.max(0, r.fraction - 0.001) } : r)) })) });
+    slow(emptier);
+    expect(t.replica.stats.slowChecked).toBe(2);
+    expect(t.replica.stats.slowDiffered).toBe(1);
+    expect(t.replica.needsResync).toBeNull();
+    // (Nothing was written into the replica.)
+    expect(t.replica.stats.rollbacks).toBe(0);
+    // Agreement again clears the suspicion; twice in a row is a replica that is not the server.
+    slow();
+    slow(emptier);
+    expect(t.replica.needsResync).toBeNull();
+    slow(emptier);
+    expect(t.replica.needsResync).toMatch(/^slow:/);
+    expect(t.replica.stats.slowResyncs).toBe(1);
+    t.enter();
+    t.expectTheServersIsland();
+  });
+});

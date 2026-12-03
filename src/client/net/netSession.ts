@@ -88,6 +88,10 @@ export interface NetStats {
   replayTicks: number;
   deepestRollback: number;
   poseCorrections: number;
+  /** Operations after which the replica's vessel was not the one the server's checksum states; `islandSlow` messages compared with the replica at their tick, and the values that differed beyond the grid. */
+  checksumMismatches: number;
+  slowChecked: number;
+  slowDiffered: number;
   enters: number;
   /** Times the server was asked for its island again (the replica could not be reconciled from what it held), with the first reasons. */
   resyncsAsked: number;
@@ -824,6 +828,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         }
         return;
       }
+      case 'islandSlow':
+        // (A check of the replica, never a write into it: `PredictingReplica.slow`.)
+        this.replica.slow(m);
+        return;
       case 'inputAck': {
         if (m.marginMs !== null) {
           // The server has measured where this client's stamps land: the clock estimate is confirmed by it.
@@ -1070,6 +1078,9 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       replayTicks: r.replayTicks,
       deepestRollback: r.deepest,
       poseCorrections: r.poseCorrections,
+      checksumMismatches: r.checksumMismatches,
+      slowChecked: r.slowChecked,
+      slowDiffered: r.slowDiffered,
       enters: r.enters,
       resyncsAsked: this.resyncsAsked,
       resyncReasons: this.resyncReasons,

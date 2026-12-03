@@ -50,7 +50,7 @@ describe('a NetSession bot flies the first half minute of an ascent against the 
       const { world, bot } = await fly(profile, 30);
       const stats = bot.stats;
       const stalls = profile.endsWith('-stalls');
-      const summary = `${profile}: rtt ${stats.rttMs?.toFixed(0)} ms, lead ${stats.leadMs.toFixed(0)} ms, margin ${stats.inputMarginMs?.toFixed(1)} ms; ${stats.corrections.count} corrections (max ${(stats.corrections.maxSize * 1000).toFixed(3)} mm), ${stats.retimed} re-timed inputs, ${stats.rollbacks} rollbacks (deepest ${stats.deepestRollback} ticks, ${stats.replayTicks} ticks replayed), ${stats.poseCorrections} pose corrections, ${stats.enters} islandEnter, ${stats.resyncsAsked} resyncs ${JSON.stringify(stats.resyncReasons)}; hashes ${bot.hashes.compared - bot.hashes.different}/${bot.hashes.compared} (${bot.hashes.queued} with an input queued; first different ${bot.hashes.first.join(' ')}); drawn own coasting ${bot.drawn.ownCoasting.toExponential(2)} m, thrusting ${bot.drawn.ownThrusting.toExponential(2)} m over ${bot.drawn.compared} member-frames (${bot.drawn.uncompared} not compared); reversals ${stats.reversals} ${JSON.stringify(stats.reversalKeys)}`;
+      const summary = `${profile}: rtt ${stats.rttMs?.toFixed(0)} ms, lead ${stats.leadMs.toFixed(0)} ms, margin ${stats.inputMarginMs?.toFixed(1)} ms; ${stats.corrections.count} corrections (max ${(stats.corrections.maxSize * 1000).toFixed(3)} mm), ${stats.retimed} re-timed inputs, ${stats.rollbacks} rollbacks (deepest ${stats.deepestRollback} ticks, ${stats.replayTicks} ticks replayed), ${stats.poseCorrections} pose corrections, ${stats.slowChecked} islandSlow compared (${stats.slowDiffered} values differed), ${stats.checksumMismatches} checksums differed, ${stats.enters} islandEnter, ${stats.resyncsAsked} resyncs ${JSON.stringify(stats.resyncReasons)}; hashes ${bot.hashes.compared - bot.hashes.different}/${bot.hashes.compared} (${bot.hashes.queued} with an input queued; first different ${bot.hashes.first.join(' ')}); drawn own coasting ${bot.drawn.ownCoasting.toExponential(2)} m, thrusting ${bot.drawn.ownThrusting.toExponential(2)} m over ${bot.drawn.compared} member-frames (${bot.drawn.uncompared} not compared); reversals ${stats.reversals} ${JSON.stringify(stats.reversalKeys)}`;
       console.log(summary);
       // It flew: the craft left the pad, and the server's island is where the replica is.
       const lifted = world.server.events.some((e) => e.event.type === 'stageFired');
@@ -58,6 +58,10 @@ describe('a NetSession bot flies the first half minute of an ascent against the 
       expect(bot.events.filter((e) => e.event.type === 'stageFired').length, summary).toBe(world.server.events.filter((e) => e.event.type === 'stageFired').length);
       expect(stats.enters, summary).toBe(1);
       expect(stats.resyncsAsked, summary).toBe(0);
+      // The server's resource levels and temperatures (`islandSlow`, 2 Hz) are the replica's at their tick.
+      expect(stats.slowChecked, summary).toBeGreaterThan(10);
+      expect(stats.slowDiffered, summary).toBe(0);
+      expect(stats.checksumMismatches, summary).toBe(0);
       expect(bot.hashes.compared, summary).toBeGreaterThan(30 * 15);
       expect(bot.hashes.different, `${summary}; first ${bot.hashes.first.join(', ')}`).toBe(0);
       expect(stats.reversals, summary).toBe(0);

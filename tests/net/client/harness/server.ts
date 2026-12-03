@@ -50,6 +50,7 @@ interface Gate {
   applied: Map<number, { wireSeq: number | null; tick: number }>;
   lastWireSeq: number;
   lastDurableAt: number;
+  lastSlowAt: number;
   closed: boolean;
 }
 
@@ -167,7 +168,7 @@ export class InProcessServer implements ServerHost {
 
   /** A client's socket arrives (the server end of a transport). */
   accept(transport: Transport): void {
-    const gate: Gate = { driver: null as unknown as ServerDriver, accountId: null, token: null, key: null, applied: new Map(), lastWireSeq: 0, lastDurableAt: -Infinity, closed: false };
+    const gate: Gate = { driver: null as unknown as ServerDriver, accountId: null, token: null, key: null, applied: new Map(), lastWireSeq: 0, lastDurableAt: -Infinity, lastSlowAt: -Infinity, closed: false };
     gate.driver = new ServerDriver({
       transport,
       scheduler: this.scheduler,
@@ -375,6 +376,12 @@ export class InProcessServer implements ServerHost {
           }
         }
       } else gate.key = null;
+      // (2 Hz, at most the shard's count of values a message: server/shard/core.ts.)
+      if (now - gate.lastSlowAt >= 500) {
+        gate.lastSlowAt = now;
+        const slow = this.feed.slow(accountId, 24);
+        if (slow) gate.driver.push(slow);
+      }
       if (now - gate.lastDurableAt >= 1000) {
         gate.lastDurableAt = now;
         const d = this.feed.durable(accountId);

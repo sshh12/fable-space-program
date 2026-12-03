@@ -24,12 +24,12 @@
  *
  * Nothing here touches time, a socket or the DOM: the session says which tick to stand at.
  */
-import { TICKS_PER_SECOND, WIRE_CONSTANTS, type IslandKeyMessage, type IslandOpMessage, type WireControlState } from '@/core/contracts/net';
+import { TICKS_PER_SECOND, WIRE_CONSTANTS, type IslandKeyMessage, type IslandOpChecksum, type IslandOpMessage, type IslandSlowMessage, type WireControlState } from '@/core/contracts/net';
 import { CONTROL_TICK_STEPS, type SimEvent } from '@/core/contracts/sim';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { quatAngle } from '@/net';
-import { decodeIsland, IslandOpError, opOfWire, sameOperation, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp } from '@/sim/island';
+import { checksumsAgree, decodeIsland, IslandOpError, opOfWire, sameOperation, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp } from '@/sim/island';
 import { legsDeployed } from '@/sim/vessel';
 import { inputOfCommandEvent, inputsOfControlState } from './wire';
 
@@ -55,8 +55,9 @@ export interface Correction {
 }
 
 export interface ReplicaStats {
-  /** Restores from the ring, ticks replayed, and the deepest restore, ticks. */
+  /** Restores from the ring (and how many each kind of arrival caused), ticks replayed, and the deepest restore, ticks. */
   rollbacks: number;
+  rollbackCauses: Record<string, number>;
   replayTicks: number;
   deepest: number;
   /** Replays that moved a member beyond tolerance, with their sizes, m. */
@@ -71,6 +72,12 @@ export interface ReplicaStats {
   opsDeferred: number;
   /** Operations of the server that the replica had made itself (no restore was needed). */
   ownOpsConfirmed: number;
+  /** Operations after which the replica's vessel was not the one the server's checksum states (each asks for the island). */
+  checksumMismatches: number;
+  /** `islandSlow` messages compared with the replica's state at their tick, values that differed beyond the wire's grid, and the times that asked for the island. */
+  slowChecked: number;
+  slowDiffered: number;
+  slowResyncs: number;
   enters: number;
   resyncs: number;
   steps: number;
@@ -140,6 +147,10 @@ export interface ReplicaOptions {
 /** One state in this many ticks is kept in the ring's tail. */
 export const TAIL_STRIDE = 8;
 
+/** The grids of `islandSlow` (the wire's: a resource as a fraction of its capacity in a u16, a temperature in 0.1 K). */
+const SLOW_FRACTION_GRID = 65535;
+const SLOW_KELVIN_GRID = 10;
+
 const byTickSeq = (a: IslandOpMessage, b: IslandOpMessage): number => a.tick - b.tick || a.seq - b.seq;
 
 export class PredictingReplica {
@@ -159,7 +170,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, enters: 0, resyncs: 0, steps: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, enters: 0, resyncs: 0, steps: 0 };
 
   private readonly ring = new Map<number, Uint8Array>();
   private readonly poses = new Map<number, PoseTable>();
@@ -169,8 +180,15 @@ export class PredictingReplica {
   private told: { tick: number; order: number; event: SimEvent }[] = [];
   /** The poses the server stated, by tick (keys and deltas of the ring's span). */
   private readonly samples = new Map<number, PoseSample[]>();
-  /** The operations the replica made itself, by stamp (a server's copy of one needs no restore). */
-  private readonly made = new Map<number, AppliedOp[]>();
+  /**
+   * The operations the replica made itself, by THEIR stamp (a server's copy of one needs no restore), each
+   * with the tick the island stood at when the advance that made it began: a step from T stamps the
+   * operations of the inputs at its head T and those of the step itself T + 1.
+   */
+  private readonly made = new Map<number, { from: number; op: AppliedOp }[]>();
+  /** The newest `islandSlow` not yet compared, and the tick of one that differed (the second in a row asks for the island). */
+  private slowWaiting: IslandSlowMessage | null = null;
+  private slowSuspectTick: number | null = null;
   /** The last control state reported per vessel id. */
   private readonly reported = new Map<string, { tick: number; controls: WireControlState }>();
   private order = 0;
@@ -220,6 +238,8 @@ export class PredictingReplica {
     this.told = [];
     this.samples.clear();
     this.lastKey = null;
+    this.slowWaiting = null;
+    this.slowSuspectTick = null;
     // Own inputs: what the server answered before this island was sent is in it (applied, or in its queue). The
     // rest it had not seen: an input stamped after the island's tick is queued again from here, an older one will
     // be applied late (here, until the server says where).
@@ -258,7 +278,7 @@ export class PredictingReplica {
     }
     const mine = this.made.get(m.tick);
     const applied: AppliedOp = { tick: m.tick, vesselId: m.vesselId, body, checksum: m.checksum };
-    if (mine && mine.some((x) => sameOperation(x, applied))) {
+    if (mine && mine.some((x) => sameOperation(x.op, applied))) {
       this.stats.ownOpsConfirmed++;
       this.insertOp(m);
       return;
@@ -375,6 +395,73 @@ export class PredictingReplica {
         else this.needsResync = `a pose out of the correction bounds: ${e instanceof Error ? e.message : String(e)}`;
       }
     }
+  }
+
+  /**
+   * `islandSlow` (2 Hz): resource levels and part temperatures of the server's island at a tick, on the wire's
+   * grids. A replica that predicts holds these by construction (the same code ran the same inputs), so the
+   * message is a CHECK and never a write: quantised values of an older tick written into a replica that is the
+   * server's to the bit would end that. It is compared, after the next reconcile, with the replica's own state
+   * at the message's tick (`checkSlow`); a difference beyond the grid in two messages in a row is a replica
+   * that is not the server's island and that no pose will mend: the island is asked for again.
+   */
+  slow(m: IslandSlowMessage): void {
+    if (!this.island || m.island !== this.islandNumber) return;
+    this.slowWaiting = m;
+  }
+
+  private checkSlow(): void {
+    const m = this.slowWaiting;
+    if (!m) return;
+    this.slowWaiting = null;
+    // A tick the ring does not hold every state of (a rails advance passed it, or it is older than the dense second): not compared.
+    const bytes = this.ring.get(m.tick);
+    if (!bytes || !this.poses.has(m.tick)) return;
+    // What can explain a difference without the replica being wrong: an own input the server has not answered,
+    // and an operation stamped with that tick (the bytes are of before it, and the slots are the server's after it).
+    if (this.own.some((x) => !x.confirmed && x.queuedAt <= m.tick)) return;
+    if (this.ops.some((x) => x.tick === m.tick)) return;
+    const then = decodeIsland(this.deps, bytes, { mode: 'predict' });
+    let differed = 0;
+    try {
+      for (const v of m.vessels) {
+        const member = then.members[v.slot];
+        if (!member) {
+          differed++;
+          continue;
+        }
+        // (A member under a threshold watch is held at its limits here while the server decides: not comparable.)
+        if (member.thresholdWatch) continue;
+        const parts = member.vessel.parts;
+        for (const r of v.resources) {
+          const p = parts[r.part];
+          const capacity = p?.def.resources?.[r.index]?.capacity ?? 0;
+          if (!p || capacity <= 0) differed++;
+          else if (Math.abs(Math.round(Math.max(0, Math.min(1, (p.resources[r.index] ?? 0) / capacity)) * SLOW_FRACTION_GRID) - Math.round(r.fraction * SLOW_FRACTION_GRID)) > 1) differed++;
+        }
+        for (const t of v.temps) {
+          const p = parts[t.part];
+          if (!p || p.temps.length === 0) differed++;
+          else if (Math.abs(Math.round(Math.max(...p.temps) * SLOW_KELVIN_GRID) - Math.round(t.kelvin * SLOW_KELVIN_GRID)) > 1) differed++;
+        }
+      }
+    } finally {
+      then.dispose();
+    }
+    this.stats.slowChecked++;
+    if (differed === 0) {
+      this.slowSuspectTick = null;
+      return;
+    }
+    this.stats.slowDiffered += differed;
+    if (this.slowSuspectTick === null) {
+      // Once is not enough: a control frame of another helm that is still on its way explains one message.
+      this.slowSuspectTick = m.tick;
+      return;
+    }
+    this.slowSuspectTick = null;
+    this.stats.slowResyncs++;
+    this.needsResync = `slow: ${differed} resource levels or temperatures of tick ${m.tick} are not the server's (the second message in a row)`;
   }
 
   // --------------------------------------------------------------------------------- the pilot's own
@@ -496,7 +583,16 @@ export class PredictingReplica {
     }
     const receipt: InputReceipt = island.applyInput({ ...e.input, tick: island.tick, accountId: this.accountId, seq: e.order } as IslandInput);
     if (receipt.outcome) e.ok = receipt.outcome.ok;
-    if (receipt.report) this.absorb(receipt.report, false, island.tick);
+    if (receipt.report) {
+      this.absorb(receipt.report, false, island.tick);
+      for (const op of receipt.report.ops) this.noteMade(island.tick, op);
+    }
+  }
+
+  private noteMade(from: number, op: AppliedOp): void {
+    const list = this.made.get(op.tick);
+    if (list) list.push({ from, op });
+    else this.made.set(op.tick, [{ from, op }]);
   }
 
   // ------------------------------------------------------------------------------------- advancing
@@ -531,12 +627,14 @@ export class PredictingReplica {
       const before = this.posesNow();
       if (this.restore(from)) {
         this.stats.rollbacks++;
+        for (const cause of causes) this.stats.rollbackCauses[cause] = (this.stats.rollbackCauses[cause] ?? 0) + 1;
         this.stats.deepest = Math.max(this.stats.deepest, stoodAt - this.island!.tick);
         this.stats.replayTicks += stoodAt - this.island!.tick;
         this.run(stoodAt, false);
         correction = this.correctionAgainst(before, from, causes);
       }
     }
+    this.checkSlow();
     const goal = Math.max(target, this.floorTick);
     if (this.island!.tick < goal) this.run(goal, true);
     this.frontier = Math.max(this.frontier, this.island!.tick);
@@ -559,7 +657,12 @@ export class PredictingReplica {
     // What was made and held from there on is made again.
     for (const t of [...this.ring.keys()]) if (t > at) this.ring.delete(t);
     for (const t of [...this.poses.keys()]) if (t >= at) this.poses.delete(t);
-    for (const t of [...this.made.keys()]) if (t > at) this.made.delete(t);
+    // (What an advance from `at` or later made is made again by the replay; what the advance that ended at `at` made stays.)
+    for (const [t, list] of [...this.made]) {
+      const kept = list.filter((x) => x.from < at);
+      if (kept.length === 0) this.made.delete(t);
+      else if (kept.length !== list.length) this.made.set(t, kept);
+    }
     this.applyAt(at);
     return true;
   }
@@ -571,12 +674,16 @@ export class PredictingReplica {
    */
   private applyAt(tick: number): void {
     const island = this.island!;
+    /** The server's checksum of the LAST operation of this stamp on each vessel (island-core 1.4: compared after the last one). */
+    let last: Map<string, { op: string; checksum: IslandOpChecksum }> | null = null;
     for (const m of this.ops) {
       if (m.tick !== tick) continue;
       const body = this.bodyOf(m);
       if (body === null) continue;
       try {
         island.applyReported({ tick: m.tick, vesselId: m.vesselId, body, checksum: m.checksum });
+        if (m.checksum !== null) (last ??= new Map()).set(m.vesselId, { op: body.op, checksum: m.checksum });
+        else last?.delete(m.vesselId);
       } catch (e) {
         // An operation that does not fit the replica's state. While the server has not answered an input of the
         // pilot's given by then, that input explains it (the replica has staged, the server's craft is still
@@ -586,6 +693,7 @@ export class PredictingReplica {
         else this.needsResync = e instanceof IslandOpError ? `${e.message}` : `an operation failed: ${String(e)}`;
       }
     }
+    if (last) this.compareChecksums(tick, last);
     this.fixPoses(tick);
     // The pilot's own, by the route the server took and in the order it took them (the order they were given in):
     // applied at once where it was late, queued for its stamp otherwise.
@@ -613,6 +721,35 @@ export class PredictingReplica {
       }
     }
     this.poses.set(tick, this.posesNow());
+  }
+
+  /**
+   * ARCHITECTURE 13.4: "asks for `replace` if the checksum differs". After the operations of a stamp the
+   * vessel each named last must be the one the server's checksum states: the same parts and the same craft, at
+   * every stamp; the same mass (1e-9 relative, the contract's tolerance) where the replica is the server's to
+   * the bit by rule, which is at a control tick (between two of them a piece of a break-up is a step younger
+   * than the server's until its `outcome`: island-core 1.4) and on a vessel no other pilot steers (a lever of
+   * another helm that this replica has not heard of yet burns propellant here that it does not burn there).
+   * While an input of the pilot's own is unanswered, that input explains a difference: the replay its answer
+   * brings compares again.
+   */
+  private compareChecksums(tick: number, last: Map<string, { op: string; checksum: IslandOpChecksum }>): void {
+    const island = this.island!;
+    const waiting = this.own.some((x) => !x.confirmed && x.queuedAt <= tick);
+    for (const [vesselId, theirs] of last) {
+      const member = island.member(vesselId);
+      const mine = island.checksumOf(vesselId);
+      const mass = tick % CONTROL_TICK_STEPS === 0 && member !== null && (member.pilot === null || member.pilot === this.accountId);
+      const agree = mine !== null && (mass ? checksumsAgree(mine, theirs.checksum) : mine.partCount === theirs.checksum.partCount && mine.craftHash === theirs.checksum.craftHash);
+      if (agree) continue;
+      if (waiting) {
+        this.stats.opsDeferred++;
+        continue;
+      }
+      this.stats.checksumMismatches++;
+      const text = (c: IslandOpChecksum | null): string => (c ? `${c.partCount} parts, crafts ${c.craftHash.toString(16)}, ${c.massKg} kg` : 'no such vessel');
+      this.needsResync = `checksum: after "${theirs.op}" on "${vesselId}" at tick ${tick} the replica holds ${text(mine)}, the server ${text(theirs.checksum)}`;
+    }
   }
 
   /** The next tick after `now` at which the log holds something (a rails advance must land there). */
@@ -646,7 +783,7 @@ export class PredictingReplica {
       this.stats.steps++;
       const fresh = live && island.tick > this.frontier;
       this.absorb(report, fresh, island.tick);
-      if (report.ops.length > 0) this.made.set(island.tick, report.ops);
+      for (const op of report.ops) this.noteMade(now, op);
       this.ring.set(island.tick, island.encode());
       this.applyAt(island.tick);
     }
