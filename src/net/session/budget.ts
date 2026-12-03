@@ -87,11 +87,30 @@
  * that was offered before it, nor of an outcome of a member it names: the order of the stream is untouched; a
  * WHOLE outcome of the own craft stays a latest-wins record whose tier is the first, paid by the outcomes' own
  * bytes, and is let out past other members' outcomes that wait in the lane: `payOwnWhole`). ITS BYTES, for a
- * state form and for an operation that is no outcome: when the ordinary rules of level 1 cannot pay the head of the lane, the own
- * craft's record is released with what must precede it and nothing else (`forceOwn`), from the structure reserve
- * while it holds the bytes, else from an allowance of its own beside the bucket (`OWN_CREDIT_S` seconds of the
- * sustained budget, filled at `OWN_CREDIT_SHARE` of the sustained rate; the account's, like the bucket): no
- * other lane loses a byte to it, and a craft that grinds on past it is back on the ordinary rules.
+ * state form and for an operation that is no outcome: when neither the ordinary rules of level 1 nor the loan below
+ * can pay the head of the lane, the own craft's record is released with what must precede it and nothing else
+ * (`forceOwn`), from the structure reserve while it holds the bytes, else ON THE LAST SECOND OF THE STRUCTURAL
+ * LOAN, which is the own craft's alone: the first claim on that borrowing, not an allowance beside it.
+ *
+ * THE STRUCTURAL LOAN (the lead's rule of 2026-12-03: AN OPERATION OR AN OUTCOME IS NEVER HELD FOR A DEBT THAT
+ * FRAMES CAN REPAY). The control records, the operations and the outcomes are the stream's INELASTIC part: each
+ * must arrive, in its order, and a blast offers tens of kilobytes of them within a few control ticks. The frames
+ * (keys, deltas, slow messages, the near tier, class 3) are its ELASTIC part: the next one replaces the last.
+ * WHAT THE CLIENT'S TRACES SHOWED (requests server-persistence-12; seeds 21 and 450 of its line): with the bucket
+ * a second in debt the blast's events waited in the control lane, a pump that leaves a control record waiting
+ * looked no further, and the own craft's split behind it left 2 to 7 pumps late though the structure reserve
+ * held its bytes; then a key pinned ahead of an operation, which only the bucket may pay, held the lane again.
+ * THE RULE: an inelastic record that the bucket, the burst and the structure reserve do not pay LEAVES IN THE
+ * FLUSH OF ITS OFFER ON A LOAN (`BudgetAccount.debt`), in the lanes' order (control, then the operations' lane
+ * with the frames pinned in it, then the outcomes by rank: the own craft, the members by distance, debris), up
+ * to `structureBorrowSeconds` of the sustained budget (`limits.downstreamStructureBorrow`), of which the last
+ * second is the own craft's. The loan is drawn BEFORE the bucket's second of credit, which so stays with the
+ * frames' floors (a blast does not take the near members under their floor in its own second); beyond the cap
+ * an inelastic record borrows from the bucket as it did. THE FRAMES REPAY IT: while a loan is open the bucket keeps nothing above zero (what
+ * the refill leaves after the frames' floors goes to the loan), so the levels above the floors (7) get nothing
+ * and the island's frames run at their floor rates until the balance is back. Over any long span a session is
+ * sent what it was sent before: the loan is bounded and repaid from the same refill. BEYOND THE CAP the order and the waiting of the levels apply as
+ * they did, and `stats.capHeld` counts every inelastic record that waited for it.
  *
  * CONTROL FRAMES AND THE ORDER OF THE STREAM (protocol 7). A control frame (`OfferInfo.controlFrame`: a delta
  * that carries one member's control state alone, perhaps for a tick ahead of the island) is a reliable record
@@ -178,6 +197,10 @@ interface Waiting {
   own: boolean;
   /** The members an operation that is no outcome names (`OperationRole.names`); null for every other record. */
   names: readonly string[] | null;
+  /** The order of the offers across the lanes (a record that takes a waiting one's place keeps that one's number): a control record offered before an operation leaves before it. */
+  seq: number;
+  /** Counted in `stats.capHeld` already. */
+  capHeld: boolean;
 }
 
 export interface BudgetStats {
@@ -219,6 +242,10 @@ export interface BudgetStats {
   ownAhead: number;
   ownForced: number;
   ownForcedBytes: number;
+  /** THE STRUCTURAL LOAN: bytes of inelastic records that left on it (all time), the deepest it stood, and the inelastic records that waited because it was at its cap (each counted once). */
+  loanBytes: number;
+  loanPeakBytes: number;
+  capHeld: number;
 }
 
 export interface BudgetOptions {
@@ -235,6 +262,8 @@ export interface BudgetOptions {
   outcomeFloorShare?: number;
   /** Share of the burst allowance that only operations and pinned outcomes may draw, 0..1 (`limits.downstreamBurstStructureShare`). */
   burstStructureShare?: number;
+  /** The structural loan's cap, seconds of the sustained rate (`limits.downstreamStructureBorrow`); 0: no loan, the levels' own order and waiting. */
+  structureBorrowSeconds?: number;
 }
 
 /** What a record is, for the budget's rules. */
@@ -283,16 +312,6 @@ const OUTCOME_ROUND_MS = 100;
 export const OUTCOME_TIER = 1e15;
 /** How much of state-form outcomes may wait, in seconds of the sustained budget, before a member's are let go and the island is told (`offerStateOutcome`). */
 const STATE_BACKLOG_S = 2;
-/**
- * THE OWN CRAFT'S ALLOWANCE (`forceOwn`): bytes BESIDE the bucket that pay a record of the session's own craft (and
- * what must precede it) when the ordinary rules pay nothing. It holds `OWN_CREDIT_S` seconds of the sustained
- * budget and fills at `OWN_CREDIT_SHARE` of the sustained rate: a break-up's own records (a state form is a few
- * hundred bytes) leave at their ticks for seconds on a spent burst, a craft that grinds on is back on the
- * ordinary rules, and no other lane loses a byte to it. What a client may be sent over any long span is the
- * sustained rate and this share of it.
- */
-const OWN_CREDIT_S = 4;
-const OWN_CREDIT_SHARE = 0.25;
 const NEAR_DELTA = 'islandDelta:';
 const FAR_DELTA = 'islandDeltaFar:';
 
@@ -315,8 +334,8 @@ export class BudgetAccount {
   bursting = false;
   /** What was drawn of the structure reserve: [time, bytes]. */
   structureDraws: [number, number][] = [];
-  /** The own craft's allowance, bytes (`DownstreamBudget.forceOwn`); null until a budget first uses the account. */
-  ownCredit: number | null = null;
+  /** THE STRUCTURAL LOAN outstanding, bytes: what inelastic records left on beyond the bucket, the burst and the structure reserve, and the frames have not yet repaid. */
+  debt = 0;
 }
 
 export class DownstreamBudget {
@@ -337,6 +356,11 @@ export class DownstreamBudget {
   private readonly farFloor: number;
   /** One second of the sustained rate: the bucket's size, and the debt limit of the levels that may borrow. */
   private readonly bucket: number;
+  /** THE STRUCTURAL LOAN: its cap, bytes, and what of it only a record of the own craft (with what must precede it) may draw: its last second. */
+  private readonly loanCap: number;
+  private readonly loanOwn: number;
+  /** The number of the next offer (`Waiting.seq`). */
+  private offers = 0;
   /** Floor credit of class 3 and of the outcomes, bytes. */
   private censusCredit: number;
   private outcomeCredit: number;
@@ -381,10 +405,34 @@ export class DownstreamBudget {
     this.rateFloor = opts.deltaRateFloor ?? d.deltaRateFloor;
     this.farFloor = opts.deltaFarRateFloor ?? d.deltaFarRateFloor;
     this.bucket = this.bytesPerSecond;
+    this.loanCap = Math.max(0, opts.structureBorrowSeconds ?? d.downstreamStructureBorrow) * this.bytesPerSecond;
+    this.loanOwn = Math.min(this.loanCap, this.bucket);
     this.acct.tokens = this.bucket;
     this.censusCredit = this.bucket * this.floorShare;
     this.outcomeCredit = this.bucket * this.outcomeShare;
-    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0, stateOutcomes: 0, stateOutcomesLost: 0, outcomesDeadAtEnter: 0, ownAhead: 0, ownForced: 0, ownForcedBytes: 0};
+    this.stats = { sentBytes: [0, 0, 0, 0], superseded: [0, 0, 0, 0], maxReliableWaitMs: 0, deltas: 0, deltaRateHz: 0, farDeltas: 0, outcomes: 0, pinned: 0, pinnedBytes: 0, structureReserveBytes: 0, burstSeconds: 0, framesDropped: 0, framesPinned: 0, nearDropped: 0, outcomesFromReserve: 0, outcomeReserveBytes: 0, posesWithheld: 0, stateOutcomes: 0, stateOutcomesLost: 0, outcomesDeadAtEnter: 0, ownAhead: 0, ownForced: 0, ownForcedBytes: 0, loanBytes: 0, loanPeakBytes: 0, capHeld: 0 };
+  }
+
+  /** The account's balance, bytes: what the bucket holds (negative: in debt) less the structural loan outstanding. */
+  get balance(): number {
+    return this.tokens - this.acct.debt;
+  }
+
+  /** The structural loan outstanding, bytes. */
+  get loan(): number {
+    return this.acct.debt;
+  }
+
+  /** Whether the loan holds `cost` more bytes: for a record of the own craft (and what must precede it) up to the cap, for any other up to the cap less the own craft's second. */
+  private lends(cost: number, own: boolean): boolean {
+    return this.acct.debt + cost <= this.loanCap - (own ? 0 : this.loanOwn);
+  }
+
+  /** An inelastic record waits because the loan is at its cap: counted once. */
+  private held(w: Waiting): void {
+    if (w.capHeld) return;
+    w.capHeld = true;
+    this.stats.capHeld++;
   }
 
   // The account's part, read and written where it stands (this budget's own account until `adopt`).
@@ -434,9 +482,18 @@ export class DownstreamBudget {
       account.bursts = own.bursts;
       account.bursting = own.bursting;
       account.structureDraws = own.structureDraws;
-      account.ownCredit = own.ownCredit;
+      account.debt = own.debt;
     } else {
-      if (account.last !== null && nowMs > account.last) account.tokens = Math.min(this.bucket, account.tokens + ((nowMs - account.last) / 1000) * this.bytesPerSecond);
+      if (account.last !== null && nowMs > account.last) {
+        // (The time nobody was connected refills at the sustained rate; what it leaves above zero repays the loan first, as in `take`.)
+        let tokens = account.tokens + ((nowMs - account.last) / 1000) * this.bytesPerSecond;
+        if (account.debt > 0 && tokens > 0) {
+          const pay = Math.min(account.debt, tokens);
+          tokens -= pay;
+          account.debt -= pay;
+        }
+        account.tokens = Math.min(this.bucket, tokens);
+      }
       account.last = account.last === null ? own.last : Math.max(account.last, nowMs);
       account.bursting = false;
       account.tokens -= this.bucket - (own.tokens ?? this.bucket);
@@ -470,7 +527,7 @@ export class DownstreamBudget {
         }
       }
     }
-    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null, opIsland: info.op ? info.island ?? null : null, opTick: info.op ? info.tick ?? null : null, own: cls === 1 && info.op !== null && info.op !== undefined && info.own === true, names: null };
+    const w: Waiting = { record, key, cls, since: nowMs, cost: info.islandEnter ? Math.max(0, record.length - this.enterFree) : record.length, contact: info.contact ?? false, outcome: false, frameOf: info.frame && info.island !== undefined ? info.island : null, reserve: false, rank: info.rank ?? 0, round: 0, state: false, member: null, opIsland: info.op ? info.island ?? null : null, opTick: info.op ? info.tick ?? null : null, own: cls === 1 && info.op !== null && info.op !== undefined && info.own === true, names: null, seq: ++this.offers, capHeld: false };
     // AN ISLAND SENT WHOLE AT A TICK MAKES ITS OLDER OUTCOMES DEAD WEIGHT (the lead's word of 2026-12-03, from the
     // client's line: nine islands were sent again in a run, and each whole member that still waited from before
     // was paid for nothing and arrived after the island it no longer belonged to): the outcomes of that island
@@ -518,6 +575,7 @@ export class DownstreamBudget {
       if (i >= 0) {
         // In place: a newer key or sample takes the older one's turn (never moves behind what followed it).
         w.since = q[i]!.since;
+        w.seq = q[i]!.seq;
         q[i] = w;
         this.stats.superseded[cls]++;
         return;
@@ -650,7 +708,10 @@ export class DownstreamBudget {
     if (o.cost <= this.structureLeft(nowMs) - this.structureReserve / 2) {
       this.stats.outcomesFromReserve++;
       this.stats.outcomeReserveBytes += o.cost;
-      this.release(o, nowMs, out, true);
+      this.release(o, nowMs, out, 'reserve');
+    } else if (this.lends(o.cost, true)) {
+      // (The own craft's claim on the loan: its last second is nobody else's.)
+      this.release(o, nowMs, out, 'loan');
     } else if (this.outcomeCredit >= o.cost && this.floorPays(o)) {
       this.outcomeCredit -= o.cost;
       this.release(o, nowMs, out);
@@ -660,19 +721,22 @@ export class DownstreamBudget {
   }
 
   /**
-   * THE OWN CRAFT IS NOT HELD FOR THE BUCKET. The head of the operations' lane cannot be paid by the ordinary rules
-   * and a record of the session's own craft waits in the lane: that record leaves now, with what must precede it
-   * and nothing else: every record before it that is no outcome (operations in their order; before a frame or a
-   * control frame everything, because it is read in the member list those records leave), and the outcomes of the
-   * members those name. The other members' outcomes stay where they are. Paid from the structure reserve while it
-   * holds the bytes, else from THE OWN CRAFT'S ALLOWANCE (`OWN_CREDIT_S`, `OWN_CREDIT_SHARE`: bytes beside the
-   * bucket, so no other lane is starved by it). When the allowance is spent the own craft waits like everybody (a
-   * wreck that grinds for seconds on a spent burst), and its state forms meet the backlog rule
-   * (`offerStateOutcome`). False: nothing left.
+   * THE OWN CRAFT'S CLAIM ON THE LOAN. The head of the control lane or of the operations' lane cannot be paid by
+   * the ordinary rules nor on the loan as far as any record may draw it, and a record of the session's own craft
+   * waits in the operations' lane: that record leaves now, with what must precede it and nothing else: every
+   * control record offered before it (the `handles` message that names its vessels is one; the control lane is in
+   * the order offered), every record before it in the lane that is no outcome (operations in their order; before a
+   * frame or a control frame everything, because it is read in the member list those records leave), and the
+   * outcomes of the members those name. The other members' outcomes stay where they are. Paid from the structure
+   * reserve while it holds the bytes, else on the loan UP TO ITS CAP (the last second of it is the own craft's
+   * alone). When the loan is at its cap the own craft waits like everybody (a wreck that grinds for seconds on a
+   * spent burst), and its state forms meet the backlog rule (`offerStateOutcome`). False: nothing left.
    */
   private forceOwn(nowMs: number, out: Released[]): boolean {
     const k = this.ops.findIndex((o) => o.own);
     if (k < 0) return false;
+    let ahead = 0;
+    while (ahead < this.control.length && this.control[ahead]!.seq < this.ops[k]!.seq) ahead++;
     const needed: number[] = [k];
     const named = new Set<string>();
     const note = (o: Waiting): void => {
@@ -691,6 +755,7 @@ export class DownstreamBudget {
     needed.reverse();
     let reserve = this.structureLeft(nowMs);
     let credit = 0;
+    for (let i = 0; i < ahead; i++) credit += this.control[i]!.cost;
     const fromReserve: boolean[] = [];
     for (const i of needed) {
       const o = this.ops[i]!;
@@ -699,17 +764,14 @@ export class DownstreamBudget {
       else credit += o.cost;
       fromReserve.push(pays);
     }
-    const allowance = this.acct.ownCredit ?? OWN_CREDIT_S * this.bytesPerSecond;
-    if (credit > allowance) return false;
-    this.acct.ownCredit = allowance - credit;
-    needed.forEach((i, n) => {
-      const o = this.ops[i]!;
-      this.release(o, nowMs, out, fromReserve[n]);
-      // (From the own craft's allowance, not from the bucket: `release` took it from the bucket.)
-      if (!fromReserve[n]) this.tokens += o.cost;
+    if (!this.lends(credit, true)) return false;
+    const forced = (o: Waiting, from: 'reserve' | 'loan'): void => {
+      this.release(o, nowMs, out, from);
       this.stats.ownForced++;
       this.stats.ownForcedBytes += o.cost;
-    });
+    };
+    for (const c of this.control.splice(0, ahead)) forced(c, 'loan');
+    needed.forEach((i, n) => forced(this.ops[i]!, fromReserve[n] ? 'reserve' : 'loan'));
     for (let n = needed.length - 1; n >= 0; n--) this.ops.splice(needed[n]!, 1);
     return true;
   }
@@ -941,8 +1003,16 @@ export class DownstreamBudget {
         this.stats.burstSeconds += dt;
       }
       this.bursting = burst;
-      this.tokens = Math.min(this.bucket, this.tokens + dt * (burst ? this.burstBytesPerSecond : this.bytesPerSecond));
-      if (this.acct.ownCredit !== null) this.acct.ownCredit = Math.min(OWN_CREDIT_S * this.bytesPerSecond, this.acct.ownCredit + dt * this.bytesPerSecond * OWN_CREDIT_SHARE);
+      let tokens = this.tokens + dt * (burst ? this.burstBytesPerSecond : this.bytesPerSecond);
+      // THE FRAMES REPAY THE LOAN: while one is open the bucket keeps nothing above zero. What the refill leaves
+      // after the floors drew on the bucket goes to the loan, so nothing above the floors (level 7) is paid
+      // until the balance is back.
+      if (this.acct.debt > 0 && tokens > 0) {
+        const pay = Math.min(this.acct.debt, tokens);
+        tokens -= pay;
+        this.acct.debt -= pay;
+      }
+      this.tokens = Math.min(this.bucket, tokens);
       // The floors are shares of the SUSTAINED rate, taken from the same bucket, never extra bytes. An outcome
       // larger than the bucket gathers its own size.
       this.censusCredit = Math.min(this.bucket, this.censusCredit + dt * this.bytesPerSecond * this.floorShare);
@@ -952,19 +1022,40 @@ export class DownstreamBudget {
     this.last = nowMs;
     const out: Released[] = [];
 
-    // 0: control, into a debt of at most one second of budget.
-    while (this.control.length > 0 && this.tokens > -this.bucket) this.release(this.control.shift()!, nowMs, out);
-    if (this.control.length > 0) return out;
+    // 0: control: from the bucket while it holds the bytes, else ON THE LOAN (a control record is inelastic, and one
+    // that waits holds every operation offered after it: the client's seeds 21 and 450), else into a debt of at
+    // most one second of budget; and when none of that pays it, the own craft's record with the control records
+    // offered before it, on its claim (`forceOwn`).
+    // THE BUCKET'S SECOND OF CREDIT IS LEFT TO THE FRAMES' FLOORS WHILE THE LOAN CAN PAY: a control record that the
+    // bucket does not hold goes on the loan first and into the bucket's debt only beyond the loan's cap (so a
+    // blast does not take the near members under their floor in its own second).
+    while (this.control.length > 0) {
+      const c = this.control[0]!;
+      if (c.cost <= this.tokens) this.release(c, nowMs, out);
+      else if (this.lends(c.cost, false)) this.release(c, nowMs, out, 'loan');
+      else if (this.tokens > -this.bucket) this.release(c, nowMs, out);
+      else if (this.forceOwn(nowMs, out)) continue;
+      else {
+        this.held(c);
+        return out;
+      }
+      this.control.shift();
+    }
     // 1: operations in order, each pinned outcome before the operation that names its member: from the bucket
     // while it holds the bytes (or the ordinary burst is there to repay a debt), else from the structure reserve,
-    // else on credit; and when none of that pays the head, the own craft's record that waits in the lane (`forceOwn`).
+    // else ON THE LOAN, else on the bucket's credit; and when none of that pays the head, the own craft's record
+    // that waits in the lane, on its claim (`forceOwn`).
     while (this.ops.length > 0) {
       const w = this.ops[0]!;
       if (w.cost <= this.tokens || (this.burstLeft(nowMs) > 0 && this.mayBorrow(w))) this.release(w, nowMs, out);
-      else if (w.reserve && w.cost <= this.structureLeft(nowMs)) this.release(w, nowMs, out, true);
+      else if (w.reserve && w.cost <= this.structureLeft(nowMs)) this.release(w, nowMs, out, 'reserve');
+      else if (this.lends(w.cost, w.own)) this.release(w, nowMs, out, 'loan');
       else if (this.mayBorrow(w)) this.release(w, nowMs, out);
       else if (this.forceOwn(nowMs, out)) continue;
-      else break;
+      else {
+        this.held(w);
+        break;
+      }
       this.ops.shift();
     }
     if (this.ops.length > 0) {
@@ -977,11 +1068,20 @@ export class DownstreamBudget {
     // Not a byte of the bucket: the levels below have what they had.
     // DOWN TO HALF OF THE RESERVE and no further: the other half stays the operations' and the pinned outcomes'
     // (a wreck that keeps journalling cannot use up what the next split or dock needs).
-    while (this.outcomes.length > 0 && this.outcomes[0]!.cost <= this.structureLeft(nowMs) - this.structureReserve / 2) {
-      const w = this.outcomes.shift()!;
-      this.stats.outcomesFromReserve++;
-      this.stats.outcomeReserveBytes += w.cost;
-      this.release(w, nowMs, out, true);
+    // THEN ON THE LOAN, in the same order (the own craft's outcome up to the cap, the others up to the cap less the
+    // own craft's second); beyond it an outcome waits for its floor share and for what is left (levels 6 and 7).
+    while (this.outcomes.length > 0) {
+      const w = this.outcomes[0]!;
+      if (w.cost <= this.structureLeft(nowMs) - this.structureReserve / 2) {
+        this.stats.outcomesFromReserve++;
+        this.stats.outcomeReserveBytes += w.cost;
+        this.release(w, nowMs, out, 'reserve');
+      } else if (this.lends(w.cost, w.own)) this.release(w, nowMs, out, 'loan');
+      else {
+        this.held(w);
+        break;
+      }
+      this.outcomes.shift();
     }
     // 2: the island's own records, in order.
     while (this.island.length > 0 && this.mayBorrow(this.island[0]!)) this.release(this.island.shift()!, nowMs, out);
@@ -1060,10 +1160,14 @@ export class DownstreamBudget {
     return true;
   }
 
-  private release(w: Waiting, nowMs: number, out: Released[], fromReserve = false): void {
-    if (fromReserve) {
+  private release(w: Waiting, nowMs: number, out: Released[], from: 'bucket' | 'reserve' | 'loan' = 'bucket'): void {
+    if (from === 'reserve') {
       this.structureDraws.push([nowMs, w.cost]);
       this.stats.structureReserveBytes += w.cost;
+    } else if (from === 'loan') {
+      this.acct.debt += w.cost;
+      this.stats.loanBytes += w.cost;
+      this.stats.loanPeakBytes = Math.max(this.stats.loanPeakBytes, this.acct.debt);
     } else this.tokens -= w.cost;
     this.stats.sentBytes[w.cls] += w.record.length;
     if (w.key === null) this.stats.maxReliableWaitMs = Math.max(this.stats.maxReliableWaitMs, nowMs - w.since);

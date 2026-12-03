@@ -9,6 +9,7 @@ import { DEFAULT_UNIVERSE_RULES, WIRE_CONSTANTS, WIRE_PROTOCOL_VERSION } from '@
 import { WireEncodeError } from '@/net/codec/bytes';
 import { decodeFrame, encodeMessage } from '@/net/codec/framing';
 import { DownstreamBudget } from '@/net/session/budget';
+import { NO_LOAN } from './helpers/gateway';
 import { ClientSession } from '@/net/session/client';
 import { InputBuffer, InputWindow } from '@/net/session/inputs';
 import { backoffMs } from '@/net/session/limits';
@@ -288,7 +289,7 @@ describe('the downstream budget', () => {
   });
 
   it('what is shed in which order: outcomes to their share, far deltas and the near-tier message to the far floor, class 3 to its share, the near deltas last', () => {
-    const b = new DownstreamBudget({ burstSeconds: 0 });
+    const b = new DownstreamBudget({ burstSeconds: 0, ...NO_LOAN });
     const got = { near: 0, far: 0, tier: 0, census: 0, outcomes: 0 };
     let member = 0;
     const FROM = 20_000;
@@ -473,7 +474,7 @@ describe('the downstream budget', () => {
   });
 
   it('control records go first but into a bounded debt', () => {
-    const b = new DownstreamBudget({ burstSeconds: 0 });
+    const b = new DownstreamBudget({ burstSeconds: 0, ...NO_LOAN });
     for (let i = 0; i < 1000; i++) b.offer(rec(100), 0, null, 0);
     // One bucket plus one second of debt: 120 records of 100 B, then they wait.
     expect(b.take(0).length).toBe(120);

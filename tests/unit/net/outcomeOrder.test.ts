@@ -24,7 +24,7 @@ import type { BudgetOptions } from '@/net/session/budget';
 import { assembleFrame, decodeFrame, encodeMessage } from '@/net/codec/framing';
 import { randomMessage } from '@/net/codec/messages';
 import { Gen } from '@/net/codec/schema';
-import { TestGateway, type Sent } from './helpers/gateway';
+import { NO_LOAN, TestGateway, type Sent } from './helpers/gateway';
 
 type Key = Extract<ServerMessage, { type: 'islandKey' }>;
 type Delta = Extract<ServerMessage, { type: 'islandDelta' }>;
@@ -80,7 +80,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
   it('THE TRACED SHAPE: thirty outcomes of one tick, a key of the next, a budget that passes three: the key names no member whose outcome is unsent; the own craft\'s outcome is the first out, then the nearest', () => {
     const sent: Sent[] = [];
     // No burst and no structure reserve: the outcomes have their floor share of the sustained rate and nothing else.
-    const gw = withholding({ bytesPerSecond: 6000, burstSeconds: 0 }, (s) => sent.push(s));
+    const gw = withholding({ bytesPerSecond: 6000, burstSeconds: 0, ...NO_LOAN }, (s) => sent.push(s));
     gw.session.setOwnSlot(0);
     gw.at(1000);
     gw.push(key(120));
@@ -147,7 +147,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     // A quarter of the default budget and no burst, three members whose deltas take what the bucket has: the
     // outcome of slot 2 finds it empty and waits for bytes.
     const N = 3;
-    const gw = withholding({ bytesPerSecond: 1500, burstSeconds: 0 }, (s) => sent.push(s));
+    const gw = withholding({ bytesPerSecond: 1500, burstSeconds: 0, ...NO_LOAN }, (s) => sent.push(s));
     gw.session.setOwnSlot(0);
     gw.at(1000);
     gw.push(key(120, N));
@@ -359,8 +359,10 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     it('THE OWN CRAFT\'S RECORDS WAIT NO PUMP (the traced shape of the client\'s seed 6): its three state forms of consecutive control ticks and its `destroy`, queued behind forty other members\' records under a starved budget, each leave in the flush of their own control tick, in order', () => {
       const sent: Sent[] = [];
       // STARVED: no burst, no structure reserve, 3 kB a second, and the key of forty-one members has just left: what
-      // the bucket and its second of credit still hold is less than forty state forms of a hundred bytes.
-      const gw = withholding({ bytesPerSecond: 3000, burstSeconds: 0 }, (s) => sent.push(s));
+      // the bucket and its second of credit still hold is less than forty state forms of a hundred bytes. AND THE
+      // STRUCTURAL LOAN IS ONE SECOND, which is the own craft's alone (budget.ts): the other members' records are
+      // beyond the cap from the start and wait as the levels have them, the own craft's leave on its claim.
+      const gw = withholding({ bytesPerSecond: 3000, burstSeconds: 0, structureBorrowSeconds: 1 }, (s) => sent.push(s));
       const OTHERS = 40;
       gw.session.setOwnSlot(0);
       gw.session.setKeyMembers(Array.from({ length: OTHERS + 1 }, (_, k) => idOf(k)));
@@ -404,10 +406,13 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
       ]);
       const stats = gw.session.budget.stats;
       // Each of the four went ahead of other members' outcomes that had been offered before it, and those the
-      // ordinary rules could not pay (the bucket a second in debt, no reserve) were paid by the own craft's allowance.
+      // ordinary rules could not pay (the bucket a second in debt, no reserve) left on the own craft's claim on the
+      // loan; the others' records that waited for the cap are counted.
       expect(stats.ownAhead).toBe(4);
-      expect(stats.ownForced).toBeGreaterThanOrEqual(1);
-      expect(stats.ownForcedBytes).toBeLessThan(4 * 400);
+      expect(stats.loanBytes).toBeGreaterThan(0);
+      expect(stats.loanBytes).toBeLessThan(4 * 400);
+      expect(stats.loanPeakBytes).toBeLessThanOrEqual(3000);
+      expect(stats.capHeld).toBeGreaterThanOrEqual(1);
       // The other members' records still waited when the `destroy` left (the budget was starved), and none is lost:
       // every one arrives, each member's own in its order, and nothing was told to the island.
       const before = sent.filter((s) => s.type === 'islandOp' && (decodeOne(s.record) as Op).vesselId !== idOf(0)).length;
@@ -428,22 +433,16 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
     });
 
     /**
-     * THE CLIENT'S SEED 21 (the lead, 2026-12-03: the own craft's `split` of a blast and the state form after it
-     * reached the picture 7 and 5 ticks past their stamps, two pumps later than its `destroy` had). WHY, found by
-     * reading and held here: A FRAME OF THE ISLAND THAT WAITS when the own craft's structural operation is offered
-     * (a key that the levels kept waiting behind the other members' state forms) is put into the operations' lane
-     * AHEAD OF THE OPERATION (`framesBefore`: a frame made before an operation must not arrive after it), and a
-     * key must not pass the other members' state forms (no pose ahead of an outcome). So the own craft's
-     * operation stands behind the key, the key behind the others, and `forceOwn` pays ALL OF THEM or nothing.
-     * `OfferInfo.own` is true for the split, and its names (the new members) are not in the way. THIS CASE IS THE
-     * SHAPE WHERE THE ALLOWANCE COVERS IT: the split and the state form leave in their own flush, and the key and
-     * the waiting state forms of the other members with them (the bytes are counted). WHERE IT DOES NOT (a blast
-     * whose waiting records and key are more than the own craft's allowance has left: 24 kB at the default
-     * rate, less what its earlier records drew) NOTHING IS FORCED and the operation waits for the ordinary
-     * bytes: that is the two pumps of seed 21 by this reading, NOT REPRODUCED HERE (the hand-off's section 6,
-     * item 0 (d), has the cure as it would be made).
+     * A KEY THAT WAITS FOR THE BUCKET WHEN THE OWN CRAFT'S STRUCTURAL OPERATION IS OFFERED is put into the
+     * operations' lane AHEAD OF THE OPERATION (`framesBefore`: a frame made before an operation must not arrive
+     * after it) and is nobody's to replace any more; only the bucket may pay a frame, never the structure reserve.
+     * (Builder 9 read the client's seed 21 as this shape; the trace says otherwise, the cases below. It is the
+     * second thing that held the lane in seed 450: `framesPinned` 3 while the bucket stood a second in debt.)
+     * UNDER THE RULE the pinned key is part of the stream's structure and LEAVES ON THE LOAN with the operation
+     * behind it: the split and the own craft's state form in the flush of their own control tick, the key before
+     * the split, nothing counted as held.
      */
-    it('THE OWN CRAFT\'S SPLIT BEHIND A KEY THAT WAITS (the shape of the client\'s seed 21): it leaves in the flush of its own control tick with the state form after it, WHEN THE ALLOWANCE COVERS THE KEY AND WHAT WAITS BEFORE IT', () => {
+    it('THE OWN CRAFT\'S SPLIT BEHIND A KEY THAT WAITS FOR THE BUCKET: the key is pinned ahead of it and both leave in the flush of the split\'s control tick, the key ON THE LOAN, with the own craft\'s state form after them', () => {
       const sent: Sent[] = [];
       const gw = withholding({ bytesPerSecond: 3000, burstSeconds: 0 }, (s) => sent.push(s));
       const OTHERS = 40;
@@ -454,12 +453,14 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
       gw.push(key(120, OTHERS + 1));
       for (let k = OTHERS; k >= 1; k--) gw.push(stateOutcome(k, 124, 100));
       gw.push(delta(124, 120, OTHERS + 1));
+      // (The forty state forms left in the flush of their offer: what the bucket's second of credit did not carry, on the loan.)
+      expect(sent.filter((s) => s.type === 'islandOp')).toHaveLength(OTHERS);
       for (const t of [1033, 1066, 1100]) gw.at(t);
-      // THE NEXT KEY is offered while most of the forty still wait: the levels keep it behind them.
+      // THE NEXT KEY is offered with the bucket a second in debt: a frame, it waits for the bucket.
       gw.at(1133);
       gw.session.setKeyMembers(ids);
       gw.push(key(140, OTHERS + 1));
-      expect(sent.some((s) => s.type === 'islandKey' && (decodeOne(s.record) as Key).tick === 140), 'the key waits behind the other members\' state forms').toBe(false);
+      expect(sent.some((s) => s.type === 'islandKey' && (decodeOne(s.record) as Key).tick === 140), 'the key waits for the bucket').toBe(false);
       // THE BLAST: the own craft splits, and its state form of the next tick follows.
       const from = sent.length;
       gw.at(1166);
@@ -476,112 +477,218 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
       const order = flush.map((s) => decodeOne(s.record));
       expect(order.findIndex((m) => m.type === 'islandKey' && m.tick === 140)).toBeGreaterThan(-1);
       expect(order.findIndex((m) => m.type === 'islandKey' && m.tick === 140)).toBeLessThan(order.findIndex((m) => m.type === 'islandOp' && m.body.op === 'split'));
-      // WHAT IT COST THE OWN CRAFT'S ALLOWANCE: the key and every other member's state form that waited before it.
+      // WHAT THE LOAN CARRIED: the forty's rest, the key, the split and the state form; nothing waited for its cap.
       const keyBytes = flush.find((s) => s.type === 'islandKey')!.record.length;
-      expect(stats.ownForcedBytes).toBeGreaterThan(keyBytes);
-      expect(stats.ownForced).toBeGreaterThan(3);
+      expect(stats.loanBytes).toBeGreaterThan(keyBytes);
+      expect(stats.loanPeakBytes).toBeLessThanOrEqual(4 * 3000);
+      expect(stats.capHeld).toBe(0);
     });
 
     /**
-     * THE CLIENT'S SEED 21 AS ITS TRACE HAS IT (docs/requests/server-persistence-12.md, the numbers of the offer of
-     * the split stamped +777; they REFUTE the reading of the case above: no key stood before the split). The
-     * account is a second of the sustained budget in debt (-6,052 B) and bursting, the blast's EVENTS still wait
-     * in the control lane (13 records, 1,042 B), the operations', the island's and the outcomes' lanes are empty,
-     * the own craft's `destroy` has left; then the own craft's `split` with 27 state forms of the other members
-     * behind it and the key of the next tick.
-     *
-     * WHAT HELD IT, by the budget's own arithmetic: `take` STOPS AT THE CONTROL LANE. A control record goes while
-     * the bucket is less than a second in debt; at -6,052 B none goes, and a pump that leaves a control record
-     * waiting returns before it looks at the operations' lane, where the structure reserve (53 kB left in the
-     * trace) and the own craft's allowance would both have paid the split without a byte of the bucket. The next
-     * pump's refill (33.3 ms at the burst rate: 800 B) lets ten control records out (829 B: -6,052 + 800 - 829 =
-     * -6,081 B, the trace's number to the byte) and stops again; the third empties the control lane and the 28
-     * records leave together from the structure reserve. `forceOwn` is never reached: `ownCredit` stays null.
+     * THE CLIENT'S SEEDS 21 AND 450 AS THEIR TRACES HAVE THEM (docs/requests/server-persistence-12.md and the same
+     * tool with SEED=450: out/scratch/server-persistence/b10/split450.log). They REFUTE builder 9's reading: no
+     * key stood before the own craft's split.
+     *   SEED 21 (staging at 50 ms): at the offer of the split stamped +777 the account is a second of the sustained
+     *   budget in debt (-6,052 B), the blast's EVENTS still wait in the control lane (13 records, 1,042 B), the
+     *   operations', the island's and the outcomes' lanes are empty; then the split, 27 state forms of the other
+     *   members behind it and the key of the tick. The split left two pumps, 67 ms and 8 ticks, later.
+     *   SEED 450 (staging at 0 ms): the same at -6,016 B with 43 control records (3,413 B) waiting and more
+     *   arriving (1,270 B in the next pump, 786 B in the one after); the split stamped +1216 left SEVEN pumps,
+     *   233 ms and 28 ticks, later, with 63 records and 20 kB behind it; and three keys pinned ahead of later
+     *   operations (`framesPinned`), which only the bucket may pay, held the lane again after that.
+     * WHAT HELD THEM, by the budget's own arithmetic: `take` STOPPED AT THE CONTROL LANE. A control record goes
+     * while the bucket is less than a second in debt; beyond it none goes, and a pump that left a control record
+     * waiting returned before it looked at the operations' lane, where the structure reserve (53 kB left in both
+     * traces) would have paid the split without a byte of the bucket. Each pump's refill (33.3 ms at the burst
+     * rate: 800 B) let that much of the control lane out (seed 21: ten records of 829 B and the bucket at
+     * -6,081 B, the trace's number to the byte). The own craft's allowance was never reached.
      * AND A CONTROL RECORD OFFERED BEFORE AN OPERATION MUST LEAVE BEFORE IT (the `handles` message that names a
-     * split's new vessels is one), so the cure pays the control lane ahead of the operation, not the operation
-     * past it.
+     * split's new vessels is one): the rule pays the control lane ahead of the operation, never the operation
+     * past it. Each shape is flown WITHOUT THE LOAN (the fault, as traced) and with the rules' loan (the rule).
      */
-    const seed21 = (sent: Sent[]): { gw: TestGateway; tokens: () => number; ownCredit: () => number | null; pumps: { atMs: number; control: number; controlBytes: number; ops: number; split: boolean }[]; pump: (atMs: number) => void; splitBytes: number; behindBytes: number } => {
-      const gw = withholding({}, (s) => sent.push(s));
-      const PIECES = 9;
-      const ids = Array.from({ length: PIECES + 1 }, (_, k) => idOf(k));
-      const account = (): { tokens: number | null; ownCredit: number | null } => (gw.session.budget as unknown as { acct: { tokens: number | null; ownCredit: number | null } }).acct;
-      /** A control record of exactly `bytes` (a command's answer with a sentence of the length that makes it so). */
-      const control = (bytes: number): ServerMessage => {
-        for (let n = Math.max(0, bytes - 12); n <= bytes; n++) {
-          const m: ServerMessage = { type: 'commandResult', cmdId: 1, ok: false, appliedTick: null, reason: 'x'.repeat(n), alternative: null };
-          if (encodeMessage(m).length === bytes) return m;
-        }
-        throw new Error(`no command answer of ${bytes} bytes`);
-      };
+    /** A control record of exactly `bytes` (a command's answer with a sentence of the length that makes it so). */
+    const controlOf = (bytes: number): ServerMessage => {
+      for (let n = Math.max(0, bytes - 12); n <= bytes; n++) {
+        const m: ServerMessage = { type: 'commandResult', cmdId: 1, ok: false, appliedTick: null, reason: 'x'.repeat(n), alternative: null };
+        if (encodeMessage(m).length === bytes) return m;
+      }
+      throw new Error(`no command answer of ${bytes} bytes`);
+    };
+    interface Pump {
+      control: number;
+      controlBytes: number;
+      /** Operations and outcomes that left, and which splits among them (by the vessel that split). */
+      ops: number;
+      splits: string[];
+      keys: number;
+    }
+    /**
+     * A session ten seconds into a flight with `pieces` members beside the own craft, ITS BUCKET A SECOND IN DEBT:
+     * drawn down by the island's keys as far as a frame may borrow, and then, WITHOUT THE LOAN, by control records
+     * to `bucketAt` bytes exactly (the trace's number: a control record on credit may pass the second by its own
+     * size). With the loan a control record that the bucket does not hold leaves on the loan, so the bucket stands
+     * where the frames left it.
+     */
+    const blasted = (budget: BudgetOptions, pieces: number, bucketAt: number): { gw: TestGateway; ids: string[]; bucket: () => number; pumps: Pump[]; note: () => void } => {
+      const sent: Sent[] = [];
+      const gw = withholding(budget, (s) => sent.push(s));
+      const ids = Array.from({ length: pieces + 1 }, (_, k) => idOf(k));
+      /** What the bucket holds, bytes: the account's balance with the loan left out. */
+      const bucket = (): number => gw.session.budget.balance + gw.session.budget.loan;
       gw.session.setOwnSlot(0);
       gw.session.setKeyMembers(ids);
       gw.at(1000);
-      gw.push(key(120, PIECES + 1));
-      // A second in debt: the blast's events (control records) draw the bucket down, to the trace's -6,052 B exactly.
+      gw.push(key(120, pieces + 1));
       for (let t = 2000; t <= 10_000; t += 1000) gw.at(t);
-      while (account().tokens! > -5900) gw.push(control(100));
-      gw.push(control(account().tokens! + 6052));
-      expect(account().tokens).toBe(-6052);
-      // The 13 control records that wait (1,042 B: ten of 829 B, then three of 213 B).
-      for (let i = 0; i < 9; i++) gw.push(control(83));
-      gw.push(control(82));
-      for (let i = 0; i < 3; i++) gw.push(control(71));
-      expect(gw.session.budget.waitingCount).toBe(13);
-      expect(gw.session.budget.waitingBytes(0)).toBe(1042);
-      sent.length = 0;
-      const pumps: { atMs: number; control: number; controlBytes: number; ops: number; split: boolean }[] = [];
-      let from = 0;
+      // (Keys while one more still fits in the bucket's second of credit: none is left waiting, as in the traces.)
+      const keyBytes = sent.find((s) => s.type === 'islandKey')!.record.length;
+      for (let n = 1; bucket() - keyBytes >= -6000; n++) {
+        gw.session.setKeyMembers(ids);
+        gw.push(key(100 + (n % 20), pieces + 1));
+      }
+      expect(gw.session.budget.waitingCount).toBe(0);
+      expect(bucket()).toBeLessThan(-4000);
+      if (budget.structureBorrowSeconds === 0) {
+        while (bucket() > bucketAt) gw.push(controlOf(bucket() - bucketAt > 110 ? 55 : bucket() - bucketAt));
+        expect(bucket()).toBe(bucketAt);
+      }
+      const pumps: Pump[] = [];
+      let from = sent.length;
       const note = (): void => {
         const left = sent.slice(from);
         from = sent.length;
-        const control0 = left.filter((s) => s.type === 'commandResult');
+        const control = left.filter((s) => s.type === 'commandResult');
         const ops = left.filter((s) => s.type === 'islandOp').map((s) => decodeOne(s.record) as Op);
-        pumps.push({ atMs: gw.now, control: control0.length, controlBytes: control0.reduce((n, s) => n + s.record.length, 0), ops: ops.length, split: ops.some((o) => o.body.op === 'split') });
+        pumps.push({ control: control.length, controlBytes: control.reduce((n, s) => n + s.record.length, 0), ops: ops.length, splits: ops.filter((o) => o.body.op === 'split').map((o) => o.vesselId), keys: left.filter((s) => s.type === 'islandKey').length });
       };
-      // THE OFFER: the own craft's split, 27 state forms of the nine pieces at three ticks behind it, the key of the tick.
-      const split = op(idOf(0), 777, { op: 'split', slot: 0, cutJoints: [3], newVesselIds: [] });
-      gw.push(split);
-      let behindBytes = 0;
-      for (const tick of [772, 776, 780]) for (let k = PIECES; k >= 1; k--) gw.push(stateOutcome(k, tick, 215));
-      gw.session.setKeyMembers(ids);
-      gw.push(key(780, PIECES + 1));
-      behindBytes = gw.session.budget.waitingBytes(1);
-      note();
-      return {
-        gw,
-        tokens: () => account().tokens!,
-        ownCredit: () => account().ownCredit,
-        pumps,
-        pump: (atMs) => {
-          gw.at(atMs);
-          note();
-        },
-        splitBytes: encodeMessage(split).length,
-        behindBytes,
-      };
+      return { gw, ids, bucket, pumps, note };
+    };
+    const PUMP_MS = 100 / 3;
+    /** SEED 21's OFFERS: thirteen control records of 1,042 B (ten of 829 B, three of 213 B), the own craft's split, 27 state forms of nine pieces at three ticks, the key of the tick; then two pumps. */
+    const seed21 = (budget: BudgetOptions): ReturnType<typeof blasted> => {
+      const s = blasted(budget, 9, -6052);
+      for (let i = 0; i < 9; i++) s.gw.push(controlOf(83));
+      s.gw.push(controlOf(82));
+      for (let i = 0; i < 3; i++) s.gw.push(controlOf(71));
+      s.note();
+      s.gw.push(op(idOf(0), 777, { op: 'split', slot: 0, cutJoints: [3], newVesselIds: [] }));
+      for (const tick of [772, 776, 780]) for (let k = 9; k >= 1; k--) s.gw.push(stateOutcome(k, tick, 215));
+      s.gw.session.setKeyMembers(s.ids);
+      s.gw.push(key(780, 10));
+      s.note();
+      for (const n of [1, 2]) {
+        s.gw.at(10_000 + n * PUMP_MS);
+        s.note();
+      }
+      return s;
+    };
+    /**
+     * SEED 450's OFFERS: 43 control records of 3,413 B, the own craft's split, 43 state forms and the key of the
+     * tick; in the next pump 1,270 B of control records, twelve state forms, A PIECE'S SPLIT (the key that waits is
+     * pinned ahead of it) and the next key; in the one after 786 B of control records; then seven pumps more.
+     */
+    const seed450 = (budget: BudgetOptions): ReturnType<typeof blasted> => {
+      const PIECES = 14;
+      const s = blasted(budget, PIECES, -6016);
+      for (let i = 0; i < 42; i++) s.gw.push(controlOf(79));
+      s.gw.push(controlOf(95));
+      s.note();
+      s.gw.push(op(idOf(0), 1216, { op: 'split', slot: 0, cutJoints: [3], newVesselIds: [] }));
+      for (let i = 0; i < 43; i++) s.gw.push(stateOutcome(1 + (i % PIECES), 1212 + 4 * Math.floor(i / PIECES), 170));
+      s.gw.session.setKeyMembers(s.ids);
+      s.gw.push(key(1216, PIECES + 1));
+      s.note();
+      s.gw.at(10_000 + PUMP_MS);
+      for (let i = 0; i < 15; i++) s.gw.push(controlOf(79));
+      s.gw.push(controlOf(85));
+      for (let i = 0; i < 12; i++) s.gw.push(stateOutcome(1 + i, 1224, 170));
+      s.gw.push(op(idOf(3), 1224, { op: 'split', slot: 3, cutJoints: [1], newVesselIds: [] }));
+      s.gw.session.setKeyMembers(s.ids);
+      s.gw.push(key(1220, PIECES + 1));
+      s.note();
+      s.gw.at(10_000 + 2 * PUMP_MS);
+      for (let i = 0; i < 9; i++) s.gw.push(controlOf(79));
+      s.gw.push(controlOf(75));
+      s.note();
+      for (let n = 3; n <= 9; n++) {
+        s.gw.at(10_000 + n * PUMP_MS);
+        s.note();
+      }
+      return s;
     };
 
-    it('THE FAULT OF THE CLIENT\'S SEED 21, REPRODUCED FROM ITS TRACE: the own craft\'s split offered with the account a second in debt and thirteen control records waiting leaves TWO PUMPS LATER, and the own craft\'s allowance never runs', () => {
-      const sent: Sent[] = [];
-      const s = seed21(sent);
+    it('SEED 21 WITHOUT THE LOAN, THE FAULT AS ITS TRACE HAS IT: the own craft\'s split offered with the account a second in debt and thirteen control records waiting leaves TWO PUMPS LATER, to the trace\'s byte', () => {
+      const s = seed21(NO_LOAN);
       const stats = s.gw.session.budget.stats;
-      // THE PUMP OF THE OFFER: nothing leaves (the trace: `sentBytes` unmoved, tokens -6,052 B).
-      expect(s.pumps[0]).toMatchObject({ control: 0, ops: 0, split: false });
-      expect(s.tokens()).toBe(-6052);
-      // THE NEXT (33.3 ms, 800 B at the burst rate): ten control records, 829 B, and the bucket at -6,081 B; nothing of the operations' lane.
-      s.pump(10_000 + 100 / 3);
-      expect(s.pumps[1]).toMatchObject({ control: 10, controlBytes: 829, ops: 0, split: false });
-      expect(s.tokens()).toBeCloseTo(-6081, 6);
-      expect([stats.framesPinned, stats.ownForced, stats.ownForcedBytes, stats.ownAhead]).toEqual([0, 0, 0, 0]);
-      expect(s.ownCredit()).toBeNull();
-      // THE THIRD: the control lane empties and all 28 records of the operations' lane leave together, the split first.
-      s.pump(10_000 + 200 / 3);
-      expect(s.pumps[2]).toMatchObject({ control: 3, controlBytes: 213, ops: 28, split: true });
-      expect(stats.ownForced).toBe(0);
-      expect(s.ownCredit()).toBeNull();
-      // (They were paid by the structure reserve, which held their bytes all along.)
-      expect(stats.structureReserveBytes).toBeGreaterThanOrEqual(s.splitBytes);
+      // The thirteen control records wait, and THE PUMP OF THE OFFER lets nothing out (the trace: `sentBytes` unmoved).
+      expect(s.pumps[0]).toMatchObject({ control: 0, ops: 0 });
+      expect(s.pumps[1]).toMatchObject({ control: 0, ops: 0, splits: [] });
+      // THE NEXT (33.3 ms, 800 B at the burst rate): ten control records, 829 B; nothing of the operations' lane.
+      expect(s.pumps[2]).toMatchObject({ control: 10, controlBytes: 829, ops: 0, splits: [] });
+      // THE THIRD: the control lane empties and all 28 records of the operations' lane leave together, the split among them.
+      expect(s.pumps[3]).toMatchObject({ control: 3, controlBytes: 213, ops: 28, splits: [idOf(0)] });
+      // (They were paid by the structure reserve, which held their bytes all along; the own craft's claim never ran.)
+      expect(stats.structureReserveBytes).toBeGreaterThan(27 * 215);
+      expect([stats.framesPinned, stats.ownForced, stats.ownForcedBytes, stats.ownAhead, stats.loanBytes]).toEqual([0, 0, 0, 0, 0]);
+      expect(stats.capHeld).toBeGreaterThanOrEqual(1);
+    });
+
+    it('SEED 21 UNDER THE RULE: the thirteen control records leave at their offers ON THE LOAN, the own craft\'s split in the flush of its offer, the 27 state forms in the flush that follows them; not a byte of the bucket, nothing held for the cap; the key, a frame, waits for the bucket', () => {
+      const s = seed21({});
+      const stats = s.gw.session.budget.stats;
+      expect(s.pumps[0]).toMatchObject({ control: 13, controlBytes: 1042 });
+      expect(s.gw.session.budget.loan).toBe(1042);
+      expect(s.pumps[1]).toMatchObject({ control: 0, ops: 28, splits: [idOf(0)], keys: 0 });
+      // (The split and the state forms from the structure reserve, which holds their bytes: the loan carried the control records alone.)
+      expect(stats.loanBytes).toBe(1042);
+      expect(stats.capHeld).toBe(0);
+      // The bucket was not touched by any of it: the frames repay, and the key leaves when the bucket has its bytes.
+      expect(s.pumps[1]!.keys + s.pumps[2]!.keys + s.pumps[3]!.keys).toBe(1);
+      expect(s.gw.session.budget.waitingCount).toBe(0);
+    });
+
+    /**
+     * (ON THE SENDER AS IT WAS, these offers by their sizes: the own craft's split in pump 7, 233 ms after its
+     * offer, which is the trace's number; the last control record in pump 7; the piece's split in pump 9. Flown
+     * with the budget of commit 0ab05b85 by a scratch script, out/scratch/server-persistence/b10/old450.ts. This
+     * case runs the present sender with no loan, where ONE THING OF THE RULE IS IN FORCE WHATEVER THE CAP: the own
+     * craft's operation waits for the control records offered BEFORE it, not for the lane to be empty.)
+     */
+    it('SEED 450 WITHOUT THE LOAN: 43 control records wait and more arrive, the lane drains at the refill\'s 800 B a pump and is empty in pump 7; the own craft\'s split leaves in pump 5, when the control records offered before it are gone (the sender as it was: pump 7); the records behind it with the lane\'s last; a piece\'s split behind a pinned key in pump 9', () => {
+      const s = seed450(NO_LOAN);
+      const stats = s.gw.session.budget.stats;
+      // (Pump 0 is the offer's: `pumps[1]`.)
+      const pumpOf = (id: string): number => s.pumps.findIndex((p) => p.splits.includes(id)) - 1;
+      expect(pumpOf(idOf(0))).toBe(5);
+      expect(s.pumps[6]).toMatchObject({ ops: 1 });
+      // The control lane is empty in pump 7 (the trace's 233 ms), and the 55 state forms leave then, from the structure reserve.
+      expect(s.pumps[8]!.control).toBeGreaterThan(0);
+      expect(s.pumps[8]).toMatchObject({ ops: 55 });
+      expect(s.pumps.slice(9).every((p) => p.control === 0)).toBe(true);
+      // The key pinned ahead of the piece's split is the bucket's alone to pay: two pumps more.
+      expect(stats.framesPinned).toBe(1);
+      expect(pumpOf(idOf(3))).toBe(9);
+      expect(stats.loanBytes).toBe(0);
+      expect(stats.capHeld).toBeGreaterThanOrEqual(1);
+    });
+
+    it('SEED 450 UNDER THE RULE: every control record, the own craft\'s split, the state forms, the key pinned ahead of a piece\'s split and that split leave in the flush of their offer; the loan stands at what the control records and the pinned key cost, under its cap', () => {
+      const s = seed450({});
+      const stats = s.gw.session.budget.stats;
+      expect(s.pumps[0]).toMatchObject({ control: 43, controlBytes: 3413 });
+      expect(s.pumps[1]).toMatchObject({ ops: 44, splits: [idOf(0)] });
+      // The next pump's own offers in its own flushes: sixteen control records, twelve state forms, the pinned key and the piece's split.
+      expect(s.pumps[2]).toMatchObject({ control: 16, controlBytes: 1270, ops: 13, splits: [idOf(3)] });
+      expect(s.pumps[2]!.keys).toBeGreaterThanOrEqual(1);
+      expect(s.pumps[3]).toMatchObject({ control: 10, controlBytes: 786 });
+      expect(stats.framesPinned).toBe(1);
+      expect(stats.capHeld).toBe(0);
+      // (All the control records and the pinned keys: under the 18 kB any record may draw.)
+      expect(stats.loanPeakBytes).toBeGreaterThanOrEqual(3413 + 1270 + 786);
+      expect(stats.loanPeakBytes).toBeLessThan(18_000);
+      // Nothing of the inelastic part waits when the pumps are over.
+      expect(s.gw.session.budget.waitingBytes(0)).toBe(0);
+      expect(s.gw.session.budget.outcomesWaiting).toBe(0);
     });
 
     it('MEASURED: A THIRTY-PIECE BREAK-UP IN THE STATE FORM IS GONE IN THE FLUSH THAT FOLLOWS IT, with the structure reserve there and with its upper half and the burst spent; the own craft first, debris last', () => {
@@ -759,7 +866,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
 
   it('BY THE MEMBER\'S ID, NOT BY A SLOT THAT WENT STALE (request server-persistence-8): a member leaves the island by a `destroy` that leaves nothing of it, and the next key, whose members the host names, leaves out exactly the members whose outcomes are unsent, at the slots they have NOW; its deltas likewise; the own craft\'s outcome is first by its id', () => {
     const sent: Sent[] = [];
-    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
+    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0, ...NO_LOAN }, (s) => sent.push(s));
     const ids = (slots: number[]): string[] => slots.map(idOf);
     gw.session.setOwnSlot(0);
     gw.at(1000);
@@ -807,7 +914,7 @@ describe('no pose ahead of an outcome; the order of the outcomes under the budge
 
   it('A CAPTURE, A RELEASE AND A MERGE ARE STRUCTURAL OPERATIONS (docking inside one island, contact-docking 505f6c08): never dropped, in the order offered, ahead of every frame offered after them; and the waiting outcome of BOTH members one names leaves before it, the second\'s too, which the message names by its slot alone', () => {
     const sent: Sent[] = [];
-    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0 }, (s) => sent.push(s));
+    const gw = withholding({ bytesPerSecond: 600, burstSeconds: 0, ...NO_LOAN }, (s) => sent.push(s));
     gw.session.setOwnSlot(0);
     gw.at(1000);
     gw.push(key(120, 4));

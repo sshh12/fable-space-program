@@ -10,7 +10,15 @@ import { specByCode } from '@/net/codec/messages';
 import type { BudgetOptions } from '@/net/session/budget';
 import { ServerSession } from '@/net/session/server';
 
-const LIVE: ClockState = { id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [] };
+/**
+ * NO STRUCTURAL LOAN (src/net/session/budget.ts, "THE STRUCTURAL LOAN"): a case that states THE ORDER AND THE
+ * WAITING OF THE LEVELS WHEN THE BUDGET BINDS runs with this, because that order is what holds beyond the loan's
+ * cap; with the rules' loan the inelastic records of such a case would leave in the flush of their offer and
+ * nothing would wait to be ordered. The loan's own cases run with the rules' value or name another.
+ */
+export const NO_LOAN: BudgetOptions = { structureBorrowSeconds: 0 };
+
+const LIVE: ClockState ={ id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [] };
 
 /** One record as it left the budget. */
 export interface Sent {

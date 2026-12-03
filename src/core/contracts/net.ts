@@ -490,6 +490,19 @@ export interface UniverseRules {
      */
     downstreamBurstStructureShare: number;
     /**
+     * THE STRUCTURAL LOAN (the lead's rule of 2026-12-03, "an operation or an outcome is never held for a debt
+     * that frames can repay"; src/net/session/budget.ts): how far the INELASTIC records of a session's stream
+     * (control records, island operations, outcomes) may take the client's account into debt beyond what the
+     * bucket, the burst and the structure reserve pay, in SECONDS OF `downstreamBytesPerSecond`. Such a record
+     * leaves in the flush of its offer while the loan holds its bytes; the loan is repaid by the island's frames
+     * (they run at their floors while one is open), so the bytes of a session over a long span do not rise. The
+     * last second of it is the pilot's own craft's alone. Beyond it the budget's order and waiting apply.
+     * A SENDER'S NUMBER, STATED HERE AND NOT CARRIED BY THE `rules` MESSAGE (protocol 8's layout is unchanged:
+     * src/net/codec/common.ts `statedLimits`): a receiver reads the default document's value and uses it for
+     * nothing; it joins the layout at the next protocol step.
+     */
+    downstreamStructureBorrow: number;
+    /**
      * INTEREST MANAGEMENT (ARCHITECTURE 14, tiers B and C1; protocol 8, the lead's decision on request lead-15,
      * item 3: the tier's numbers were arguments of whoever called `HostMessages.near`). What a session is sent
      * of the vessels outside its island: those within `nearReach` of the pilot's vessel are in the near tier
@@ -736,6 +749,8 @@ export const DEFAULT_UNIVERSE_RULES: UniverseRules = {
     relevantFloorShare: 0.1,
     outcomeFloorShare: 0.25,
     downstreamBurstStructureShare: 0.05,
+    // (The structural loan, seconds of the sustained budget: the lead's starting value of 2026-12-03.)
+    downstreamStructureBorrow: 4,
     nearReach: 300_000,
     nearBand: 20_000,
     nearRate: 10,
@@ -1320,6 +1335,7 @@ export const WIRE_LIMIT_DEFAULTS = {
   relevantFloorShare: DEFAULT_UNIVERSE_RULES.limits.relevantFloorShare,
   outcomeFloorShare: DEFAULT_UNIVERSE_RULES.limits.outcomeFloorShare,
   downstreamBurstStructureShare: DEFAULT_UNIVERSE_RULES.limits.downstreamBurstStructureShare,
+  downstreamStructureBorrow: DEFAULT_UNIVERSE_RULES.limits.downstreamStructureBorrow,
 };
 
 export type WireLimits = UniverseRules['limits'];

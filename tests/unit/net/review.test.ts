@@ -12,6 +12,7 @@ import { ByteReader, ByteWriter } from '@/net/codec/bytes';
 import { assembleFrame, decodeFrame, encodeFrame, encodeMessage } from '@/net/codec/framing';
 import { canonicalPoseOp, deltaMatchesKey, farDeltaKey, isCanonicalPoseOp, obsoletedKeys, operationRole, supersedeKey } from '@/net/codec/messages';
 import { budgetClassOf, DownstreamBudget } from '@/net/session/budget';
+import { NO_LOAN } from './helpers/gateway';
 import { ClientSession } from '@/net/session/client';
 import { InputWindow } from '@/net/session/inputs';
 import { SCENE_CRAFT } from '@/net/testing/scenes';
@@ -319,7 +320,7 @@ describe('island-core operations on the wire (outcome, pose) and the velocity re
     // No operation has a supersede key: a queue that does not know the operations around an outcome never drops one.
     expect(supersedeKey(outcome('alpha', 4, 1))).toBeNull();
 
-    const b = new DownstreamBudget({ burstSeconds: 0 });
+    const b = new DownstreamBudget({ burstSeconds: 0, ...NO_LOAN });
     const offer = (m: ServerMessage, at: number) => b.offer(encodeMessage(m), budgetClassOf(m), supersedeKey(m), at, { op: operationRole(m) });
     const taken = (at: number) => b.take(at).map((x) => {
       const m = decodeFrame(assembleFrame([x.record]), { source: 'server' }).messages[0] as Extract<ServerMessage, { type: 'islandOp' }>;

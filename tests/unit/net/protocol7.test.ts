@@ -15,7 +15,7 @@ import { InputWindow } from '@/net/session/inputs';
 import { ServerSession } from '@/net/session/server';
 import { Sender } from '@/net/transport/sender';
 import type { Transport } from '@/net/transport/types';
-import { TestGateway, type Sent } from './helpers/gateway';
+import { NO_LOAN, TestGateway, type Sent } from './helpers/gateway';
 
 const LIVE: ClockState = { id: 'live', kind: 'live', tick0: 0, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [] };
 const LEVERS: WireControls = { throttle: 255, pitch: 0, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 };
@@ -189,7 +189,7 @@ describe('protocol 7', () => {
   });
 
   it('a control frame that waits is not replaced by the island\'s next delta, not made useless by a key, keeps its order among the operations, and takes nothing of the structure reserve', () => {
-    const b = new DownstreamBudget({ burstSeconds: 60, burstStructureShare: 0.5 });
+    const b = new DownstreamBudget({ burstSeconds: 60, burstStructureShare: 0.5, ...NO_LOAN });
     const offer = (m: ServerMessage, at: number): void => {
       const control = m.type === 'islandDelta' && isControlFrame(m);
       const isFrame = (m.type === 'islandKey' || m.type === 'islandDelta') && !control;

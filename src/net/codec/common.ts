@@ -36,7 +36,7 @@ import type {
   WireControlState,
 } from '@/core/contracts/net';
 import type { Presence } from '@/core/contracts/net';
-import { WIRE_RANGES } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES, WIRE_RANGES } from '@/core/contracts/net';
 import type { SeatResult, SpawnRequest, SpawnSlot, Subscriptions } from '@/core/contracts/session';
 import type { Quat } from '@/core/math/quat';
 import type { Vec3 } from '@/core/math/vec3';
@@ -625,7 +625,15 @@ const perClassLimits: Codec<Record<PadClass, PadLimits>> = struct<Record<PadClas
  * of the burst): 28 presence bits, in declaration order (a struct holds at most 30).
  */
 type WireLimitKey = 'upstreamBytesPerSecond' | 'upstreamBurstBytes' | 'upstreamFramesPerSecond' | 'upstreamBurstFrames' | 'pingsPerSecond' | 'timeSyncsPerSecond' | 'handshakeMessages' | 'plansPerSecond' | 'quicksPerSecond' | 'targetsPerSecond' | 'seatRequestsPerSecond' | 'nameRequestsPerSecond' | 'namesPerRequest' | 'inputSamplesPerFrame' | 'sendQueueBytes' | 'sendQueueAge' | 'downstreamBytesPerSecond' | 'downstreamBurstBytesPerSecond' | 'downstreamBurstSeconds' | 'downstreamBurstWindow' | 'deltaRateTarget' | 'deltaRateFloor' | 'islandEnterFreeBytes' | 'relevantFloorShare' | 'deltaNearDistance' | 'deltaFarRateFloor' | 'outcomeFloorShare' | 'downstreamBurstStructureShare';
-type LimitsOnTheWire = Omit<R['limits'], WireLimitKey> & Partial<Pick<R['limits'], WireLimitKey>>;
+/**
+ * A SENDER'S LIMIT THAT THE `rules` MESSAGE DOES NOT CARRY (protocol 8's layout is not touched for it): the
+ * structural loan of a session's downstream budget (`UniverseRules.limits.downstreamStructureBorrow`, the lead's
+ * rule of 2026-12-03). Nothing is written for it; a receiver reads the default document's value, which no
+ * receiver uses. It joins the layout at the next protocol step.
+ */
+type UnsentLimitKey = 'downstreamStructureBorrow';
+const UNSENT_LIMITS: Pick<R['limits'], UnsentLimitKey> = { downstreamStructureBorrow: DEFAULT_UNIVERSE_RULES.limits.downstreamStructureBorrow };
+type LimitsOnTheWire = Omit<R['limits'], WireLimitKey | UnsentLimitKey> & Partial<Pick<R['limits'], WireLimitKey>>;
 const WIRE_LIMIT_KEYS: readonly WireLimitKey[] = ['upstreamBytesPerSecond', 'upstreamBurstBytes', 'upstreamFramesPerSecond', 'upstreamBurstFrames', 'pingsPerSecond', 'timeSyncsPerSecond', 'handshakeMessages', 'plansPerSecond', 'quicksPerSecond', 'targetsPerSecond', 'seatRequestsPerSecond', 'nameRequestsPerSecond', 'namesPerRequest', 'inputSamplesPerFrame', 'sendQueueBytes', 'sendQueueAge', 'downstreamBytesPerSecond', 'downstreamBurstBytesPerSecond', 'downstreamBurstSeconds', 'downstreamBurstWindow', 'deltaRateTarget', 'deltaRateFloor', 'islandEnterFreeBytes', 'relevantFloorShare', 'deltaNearDistance', 'deltaFarRateFloor', 'outcomeFloorShare', 'downstreamBurstStructureShare'];
 
 function statedLimits(layout: Codec<LimitsOnTheWire>): Codec<R['limits']> {
@@ -640,12 +648,12 @@ function statedLimits(layout: Codec<LimitsOnTheWire>): Codec<R['limits']> {
           out[k] = 0;
         }
       }
-      return out as R['limits'];
+      return { ...out, ...UNSENT_LIMITS } as R['limits'];
     },
     random(g) {
       const out = layout.random(g);
       for (const k of WIRE_LIMIT_KEYS) if (out[k] === undefined) out[k] = f64.random(g);
-      return out as R['limits'];
+      return { ...out, ...UNSENT_LIMITS } as R['limits'];
     },
   };
 }

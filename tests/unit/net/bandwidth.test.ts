@@ -565,8 +565,14 @@ describe('the budget against real frames, per scenario', () => {
           // 2026-12-03: the reserve covers contact outcomes; src/net/session/budget.ts, level 1b).
           expect(t.budget.stats.outcomeReserveBytes).toBeLessThanOrEqual(reserve / 2);
           expect(drawn - t.budget.stats.outcomeReserveBytes).toBeLessThanOrEqual(reserve / 2);
-          // Past the burst the budget holds: the sustained rate and what was drawn of the reserve, no more.
-          if (warm > 0) expect(worstWindow(t.bytes, 10, warm) * 10).toBeLessThanOrEqual(RATE * 10 * 1.1 + drawn);
+          // Past the burst the budget holds: the sustained rate, what was drawn of the reserve AND WHAT THE STRUCTURAL
+          // LOAN LENT (budget.ts: the inelastic records of a break-up that neither the bucket nor the reserve pays
+          // leave at their offer; the loan is bounded by the rules' cap), no more; and the loan is repaid when the
+          // run ends, a minute after the break-up.
+          lines.push(`    the structural loan: ${kB(t.budget.stats.loanBytes, 1)} kB lent in all, ${kB(t.budget.stats.loanPeakBytes, 1)} kB at its deepest (the cap ${kB(limits.downstreamStructureBorrow * RATE, 1)} kB), ${t.budget.stats.capHeld} records held for the cap; ${kB(t.budget.loan, 1)} kB open at the end`);
+          expect(t.budget.stats.loanPeakBytes).toBeLessThanOrEqual(limits.downstreamStructureBorrow * RATE);
+          expect(t.budget.loan).toBe(0);
+          if (warm > 0) expect(worstWindow(t.bytes, 10, warm) * 10).toBeLessThanOrEqual(RATE * 10 * 1.1 + drawn + t.budget.stats.loanPeakBytes);
         }
       }
       console.log(lines.join('\n'));
@@ -637,11 +643,69 @@ describe('the budget against real frames, per scenario', () => {
           expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
           // (c) The final outcome of every member within the stated time, where the island leaves the outcomes their share.
           if (island === 0) expect(Math.max(...finalDelay)).toBeLessThanOrEqual(stated);
-          if (opts === SPENT) expect(worstWindow(t.bytes, 10)).toBeLessThanOrEqual(RATE * 1.2);
+          // THE SUSTAINED LINE, with the structural loan in it ONCE: the worst ten seconds are the sustained rate and
+          // what the loan lent (the grind's first outcomes leave at their offer, up to the cap less the own craft's
+          // second, and the outcomes take every byte the frames repay for as long as the grind lasts); the whole
+          // minute is the sustained rate and that same loan, once; and the loan is repaid a minute after the grind.
+          lines.push(`    the structural loan: ${kB(t.budget.stats.loanPeakBytes, 1)} kB at its deepest, ${t.budget.stats.capHeld} outcomes held for the cap, ${kB(t.budget.loan, 1)} kB open a minute after the grind; the worst ten seconds ${kB(worstWindow(t.bytes, 10), 2)} kB/s, the minute ${kB(mean(t.bytes, 0, SECONDS), 2)} kB/s`);
+          expect(t.budget.stats.loanPeakBytes).toBeLessThanOrEqual(limits.downstreamStructureBorrow * RATE);
+          expect(t.budget.loan).toBe(0);
+          if (opts === SPENT) {
+            expect(worstWindow(t.bytes, 10)).toBeLessThanOrEqual(RATE * 1.2 + t.budget.stats.loanPeakBytes / 10);
+            expect(mean(t.bytes, 0, SECONDS)).toBeLessThanOrEqual(RATE * 1.05 + t.budget.stats.loanPeakBytes / SECONDS);
+          }
         }
       }
       console.log(lines.join('\n'));
     });
+  });
+
+  it('THE STRUCTURAL LOAN IS REPAID BY THE FRAMES (the lead\'s rule of 2026-12-03): a blast of 15 kB of state forms and events beside ten vessels, the burst and the reserve spent: every record of it leaves in the control tick of its offer, the near members keep their floor in every second, and a minute of that flight is sent what the same minute without the blast is sent', () => {
+    const SECONDS = 100;
+    const AT = 30;
+    const lines: string[] = [];
+    const stateForm = (k: number): IslandOpMessage => ({ type: 'islandOp', island: 1, epoch: 0, tick: 100_000 + 4 * Math.floor(k / 10), seq: k + 1, vesselId: `wreck~piece-${k % 10}`, body: { op: 'outcome', slot: 1 + (k % 9), outcomes: [], member: new Uint8Array(230).map((_, i) => (i === 0 ? 0 : i === 1 ? 1 : (k + i) & 0xff)) }, checksum: null });
+    const event = (k: number): ServerMessage => ({ type: 'commandResult', cmdId: 1000 + k, ok: false, appliedTick: null, reason: 'a part of the wreck was destroyed by collision: an event of the blast, as long as one is', alternative: null });
+    for (const scenario of [0, 1]) {
+      const fly = (blast: boolean): Tally => {
+        const around = SCENARIOS[scenario]!();
+        return run(SECONDS, SPENT, (k, gw) => {
+          pushIsland(gw, around.island(k));
+          if (!blast || k < AT * 60 || k >= AT * 60 + 12 || k % 2 !== 0) return;
+          // Six control ticks of the blast: ten events and nine state forms at each.
+          const tick = (k - AT * 60) / 2;
+          for (let i = 0; i < 10; i++) gw.push(event(tick * 10 + i));
+          for (let i = 0; i < 9; i++) gw.push(stateForm(tick * 10 + i));
+        });
+      };
+      const quiet = fly(false);
+      const t = fly(true);
+      const s = t.budget.stats;
+      const blastBytes = t.bytes.slice(AT, AT + 60).reduce((n, x) => n + x, 0) - quiet.bytes.slice(AT, AT + 60).reduce((n, x) => n + x, 0);
+      // How long the loan stood open: the seconds from the blast in which the near members ran under the quiet flight's rate.
+      const thin = t.near.slice(AT, AT + 60).filter((n, i) => n < quiet.near[AT + i]!).length;
+      const lastOp = Math.max(...t.ops.map((o) => o.atS));
+      lines.push(
+        `${scenario === 0 ? 'ten docking vessels' : 'ten vessels at 3 g'}, the burst spent, no reserve: the blast ${t.ops.length} state forms and 60 events in six control ticks; the last of them left ${(lastOp - AT).toFixed(3)} s after the blast began; THE LOAN ${kB(s.loanPeakBytes, 1)} kB at its deepest of ${kB(limits.downstreamStructureBorrow * RATE, 1)} kB, ${s.capHeld} records held for the cap, ${kB(t.budget.loan, 1)} kB open at the end; ` +
+          `NEAR deltas before the blast ${mean(t.near, AT - 10, AT).toFixed(1)} Hz, in its second ${t.near[AT]}, the fewest in any second after it ${least(t.near, AT, AT + 60)} (the quiet flight ${least(quiet.near, AT, AT + 60)}), ${thin} seconds under the quiet flight's rate; ` +
+          `THE MINUTE FROM THE BLAST: ${kB(mean(t.bytes, AT, AT + 60), 2)} kB/s with it, ${kB(mean(quiet.bytes, AT, AT + 60), 2)} kB/s without (${blastBytes >= 0 ? '+' : ''}${blastBytes} B in the minute); the worst second ${kB(Math.max(...t.bytes.slice(AT, AT + 60)), 1)} kB, the worst ten seconds ${kB(worstWindow(t.bytes, 10, AT), 2)} kB/s`,
+      );
+      // EVERY RECORD OF THE BLAST IN THE CONTROL TICK OF ITS OFFER (the state forms wait for the flush of what follows them: a step of the island).
+      expect(t.ops).toHaveLength(54);
+      expect(lastOp - AT).toBeLessThanOrEqual(0.2 + 2 / 60);
+      expect(s.capHeld).toBe(0);
+      expect(s.loanPeakBytes).toBeGreaterThan(0);
+      expect(s.loanPeakBytes).toBeLessThanOrEqual(limits.downstreamStructureBorrow * RATE);
+      // THE FRAMES REPAID IT: the loan is closed, the near members never fell under their floor, and they are back at the quiet flight's rate.
+      expect(t.budget.loan).toBe(0);
+      expect(least(t.near, AT, AT + 60)).toBeGreaterThanOrEqual(Math.min(FLOOR, least(quiet.near, AT, AT + 60)));
+      expect(mean(t.near, AT + 50, AT + 60)).toBeGreaterThanOrEqual(mean(quiet.near, AT + 50, AT + 60) - 0.5);
+      // THE BYTES OF A SESSION OVER A LONG SPAN DO NOT RISE: the minute with the blast is sent no more than the
+      // minute without it and one second of the budget (where the bucket stood); the worst ten seconds hold the loan once.
+      expect(blastBytes).toBeLessThanOrEqual(RATE);
+      expect(worstWindow(t.bytes, 10, AT) * 10).toBeLessThanOrEqual(RATE * 10 * 1.1 + s.loanPeakBytes);
+    }
+    console.log(lines.join('\n'));
   });
 
   it('finding 13: the ten-vessel delta with all ten steering, and a census entry on first sight', () => {
