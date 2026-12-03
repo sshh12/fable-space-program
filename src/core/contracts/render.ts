@@ -629,8 +629,15 @@ export interface FrameContext {
   /** Camera translation since the previous frame in ROOT axes, float64 (prevEye - eye). */
   prevEyeOffset: Vec3;
   jitterPx: [number, number];
+  /**
+   * THE FRAME'S BODIES, not every body of the snapshot: the focus system chosen by role (the body of
+   * `snapshot.frame.origin`, its ancestors up to the root with the star among them, and the origin body's
+   * attractor children), at most MAX_BODIES, in the order of their ids. `frame.bodies[i]` of the shaders is
+   * this list. An index into it is found by id every frame and may be absent.
+   */
   bodies: BodyPose[];
   vessels: VesselPose[];
+  /** The pose of ANY body of the snapshot, in the frame or not (the sky's far images walk `snapshot.bodies`). */
   bodyPose(id: string): BodyPose;
   vesselPose(id: string): VesselPose | undefined;
   /** The star as seen from the camera: unit direction (ROOT axes), illuminance (lux), colour, angular radius. */

@@ -123,7 +123,7 @@ The core mesh system uses: G-buffer 0 frame / 1 instances / 2 material; shadow 0
 `#include "frame"` declares everything below. Layout (every member is a `vec4` or `mat4x4`, 2768 bytes).
 
 ```wgsl
-struct BodyUniform {      // 256 bytes; frame.bodies[i] <-> FrameContext.bodies[i] (first 4 bodies of the snapshot)
+struct BodyUniform {      // 256 bytes; frame.bodies[i] <-> FrameContext.bodies[i] (the frame's bodies: the focus system by role, see below)
   center: vec4f,          // xyz = body centre relative to the camera (ROOT axes, m), w = reference radius (m)
   prevCenter: vec4f,      // xyz = centre relative to the PREVIOUS camera, w = atmosphere top radius (0 = none)
   cameraUp: vec4f,        // xyz = unit vector centre -> camera, w = camera distance from the centre (m)
@@ -180,7 +180,15 @@ struct FrameUniforms {
 
 TypeScript mirror: `FRAME_UNIFORM_OFFSET` / `FRAME_UNIFORM_FLOATS` (`frame/uniforms.ts`). `BODY_FLAG` =
 `{ star: 1, atmosphere: 2, ocean: 4, hapke: 8, terrain: 16 }`. At most 4 bodies and 16 lights reach the
-shaders (`MAX_BODIES`, `MAX_LIGHTS`); `FrameContext.bodies` lists every snapshot body.
+shaders (`MAX_BODIES`, `MAX_LIGHTS`). `FrameContext.bodies` is THE FRAME'S BODIES, not every snapshot body
+(since 0ea4e4e2): the focus system chosen by role - the body of `snapshot.frame.origin`, its ancestors up to
+the root (the star among them) and the origin body's attractor children - at most `MAX_BODIES`, in the order
+of their ids, so that the list is the same on any body library (on the three-body library: `earth, moon,
+sun` with the origin at the Earth and at the Moon). When more qualify, the origin's body and the star are
+kept and the rest are taken by apparent angular radius at the camera (provisional: planet-render owns the
+general design). The shine's sources and the occluders of the sun's visibility are the same focus system.
+A feature that wants every body of the snapshot (the sky's far images do) walks `frame.snapshot.bodies` and
+asks `frame.bodyPose(id)`; an index into `frame.bodies` is found by id every frame and may be absent.
 
 Functions of the `frame` chunk:
 
