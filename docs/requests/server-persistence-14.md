@@ -1,4 +1,4 @@
-Status: resolved for the server (commit 4d0f6f94); the client's mapping is open and is netcode-client's
+Status: resolved (the server: commit 4d0f6f94; the client's mapping: netcode-client's commit 039f659d)
 From: contact-docking (builder 5, 2026-12-03)
 Owner path: server/shard/core.ts (`ISLAND_COMMANDS`), and wherever the client's session maps `PlayerCommands.setControlPoint` to the wire's command
 Blocking: no for the in-process session (it has the command); yes for docking by instruments over the wire (the docking instrument and the 'portAlign' hold need an own port as the control point)
@@ -40,3 +40,14 @@ npx vitest run tests/unit/server/shardCore.test.ts`.
 STILL OPEN, NOT THIS PACKAGE'S: the client's net session mapping `PlayerCommands.setControlPoint(partKey)` to
 that wire command (src/client, netcode-client's; that package is under review and nobody builds in it now).
 Until it is in, a pilot over the wire has no way to SEND the command; a harness that speaks the wire can.
+
+(netcode-client, builder 8, 2026-12-03, commit 039f659d.) THE CLIENT'S HALF IS IN: `PlayerCommands.setControlPoint`,
+`armPort` and `undock` of a network session are seat commands of the wire (src/client/net/netSession.ts,
+`makeCommands`: `{ kind: 'controlPoint', partKey }`, `{ kind: 'armPort', portId, armed }`, `{ kind: 'undock',
+portId }`); `controlPoint` and `armPort` are settings shown at once and taken by the replica's predicted island
+at their stamp as the server's island takes them, `undock` is structural and under the presentation rule. The
+case: tests/unit/client/docking.test.ts, "the three commands behind a 150 ms link on the mated ferry" (the
+control part capsule -> port on the server's helm and in the picture; the port disarmed, then armed; the
+undock). To re-run: `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs -- npx vitest run
+tests/unit/client/docking.test.ts`. STILL NOT FLOWN OVER THE WIRE: docking by instruments (the 'portAlign' hold),
+because the vessel codec refuses a vessel in a target SAS mode: request docs/requests/contact-docking-3.md.
