@@ -117,7 +117,7 @@ headless gate is flown again after it.
 | tests/unit/sim-world (27 files), tests/unit/flight-ui | `... npx vitest run [--config ...] tests/unit/sim-world tests/unit/flight-ui` | 5 red, the five the reviewer counted: `debris.test.ts` "keeps at most 24 uncontrollable vessels" (26: World's own `MAX_DEBRIS`), `heldShip.test.ts` 2 (World's held ship), `lazySlots.test.ts` 2 (they name World's slot `body:local`; LocalSession's is `body:<island id>`, here `body:i2`). The run in one command with the three lines above: 46 files, 405 tests, 400 passed | ALL GREEN after 74525ac1 (section 4.1 says what was retired and what was re-pointed). One command on c6b2fc25: `SOLAR_SYSTEM_FLIGHTS=1 ... npx vitest run tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-world tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts`: 82 files, 750 tests, 750 passed, 854 s | not begun |
 | The reference images that run on the session: `sweep-hud-leo`, `sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-separation-debris`, `sweep-rails-warp` (exact), `sweep-lunar-orbit` (tolerance), and the app's `sweep-app-pad`, `sweep-app-cockpit` (exact) | `BASELINE_ONLY=<the eight> node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/bench/ultra-gate.spec.ts tests/browser/integration/chase-framing.spec.ts --project=functional` | a page has no test switch | FLOWN (section 2b): 5 of 8 at 0 pixels (`sweep-map-translunar`, `sweep-cockpit-leo`, `sweep-rails-warp`, `sweep-app-cockpit`, `sweep-lunar-orbit`); `sweep-hud-leo`, `sweep-separation-debris`, `sweep-app-pad` differ in the daylit sea (the ocean's round: not the switch); chase framing 5 of 5 | not begun |
 | labs/integration and tests/browser/integration (functional), the integrated budget within 3 % on the frame's median, capability-settings' four bench shots through the scripted pilot | `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test "integration.[a-z-]+\.spec\.ts" "integration.budget\.perf\.spec\.ts" "bench.calibration\.perf\.spec\.ts" --project=functional --project=perf` (132 tests with the line above) | a page has no test switch | FLOWN (section 2b; pages of commit 151dbfbb, 131 tests, 1.4 h): 67 passed, 5 failed, 59 skipped. Bench spec 4 of 4; budget (`BUDGET_COMPARE=1`) 10 of 10; integration functional 53 passed, 5 FAILED on pages that make no session, 59 skipped (`curve-ab` without its switch) | not begun |
-| Step cost per regime within 10 % of World (acceptance, not a gate line) | section 3 | NOT MET in three regimes of six after universe-directory's deab8ef6 (quiet machine): 1.05 to 1.09, 1.125, 1.15, 1.07 to 1.10, 1.01 to 1.04, 1.13 (section 3.4) | the same session | - |
+| Step cost per regime within 10 % of World (acceptance, not a gate line) | section 3 | NOT MET in three regimes of six after universe-directory's deab8ef6 (quiet machine): 1.05 to 1.09, 1.125, 1.15, 1.07 to 1.10, 1.01 to 1.04, 1.13 (section 3.4). ACCEPTED AS A STATED DEVIATION, THE LEAD'S DECISION OF 2026-12-02: the three misses are at most five points, under one microsecond a step each (`UniverseHost.after` 0.4 to 0.6, the observer up to 0.27, the session's `held` about 0.1), and the app's frame moved +0.4 %, +2.4 %, +1.8 % at the median; "a host that can run many islands and clocks costs that; it does not go back to the universe's builders" | the same session | - |
 
 ### 2b. The browser lines as flown (builder 2, 2026-12-02 22:49 to 2026-12-03 00:45 UTC)
 
@@ -335,7 +335,7 @@ Median load (range of the five):
 THE FRAME'S MEDIAN IS WITHIN 3 % in all three views (at the pad the arms' ranges overlap; in orbit they touch
 or do not: the difference there is real and small). THE SIM STAGE COSTS 0.04 TO 0.08 MS MORE A FRAME (9 %,
 18 %, 20 % of the stage; the stage's line is 1.5 ms at 4x physics warp and it stands at 0.5 ms).
-NOT EXPLAINED, AND SAID SO: the same two calls headless (`out/scratch/session-switch-2/frameCost.ts`: one
+NOT EXPLAINED BY A HOT HEADLESS LOOP (the explanation follows the table): the same two calls headless (`out/scratch/session-switch-2/frameCost.ts`: one
 `advance(1 / 60)` and one `snapshot()` per frame, both hosts in one process, alternating blocks, medians, quiet
 machine) differ by far less:
 
@@ -345,12 +345,36 @@ machine) differ by far less:
 | low orbit, 1x | 43.0; 14.0; 27.3 us | 45.2; 16.8; 28.4 us | 2.2 us |
 | low orbit, 4x physics warp | 85.6; 49.4; 34.8 us | 94.6; 58.2; 36.2 us | 9.0 us (eight steps of 1.1) |
 
-The page's sim stage is eight times the headless frame on BOTH hosts (0.36 ms against 0.043 ms in orbit: the
-page's library, its tile source and a main thread shared with the renderer), and the session's extra is thirty
-times its headless extra. What the page adds on the session's side was NOT PROFILED IN THE BROWSER (it needs a
-trace under the GPU slot): the candidates are what `snapshot()` allocates per frame on the session's getters
-(`far`, `islands`) and the garbage that follows it. A reviewer who wants the number closed runs the spec with a
-trace on both arms.
+The page's sim stage is eight times the headless frame on BOTH hosts (0.36 ms against 0.043 ms in orbit), and
+the session's extra is thirty times its headless extra.
+
+EXPLAINED (the lead's hour, 2026-12-03, while the old host still stood): THE PAGE RUNS THE SESSION WITH COLD
+CACHES. In the page the session's code runs for a fraction of a millisecond after five milliseconds of
+rendering; in a headless loop it runs hot. `out/scratch/session-switch-2/frameCold.ts` times the same frame
+(the controls stated, `advance(1 / 60)`, `snapshot()`) on both hosts in one process, alternating frame by
+frame, after a walk over 256 MB before every frame (it pushes the session's code and data out of the
+processor's caches); 600 frames a host, microseconds a frame, median (mean):
+
+| View | Old host, hot | Session, hot | Old host, COLD | Session, COLD | Difference, cold | The page's difference |
+|---|---|---|---|---|---|---|
+| pad, 1x | 74 (95) | 86 (109) | 397 (411) | 424 (440) | +26 (+29) | +41 |
+| low orbit, 1x | 47 (53) | 54 (61) | 317 (330) | 358 (374) | +42 (+44) | +65 |
+| low orbit, 4x physics warp | 90 (90) | 99 (102) | 353 (365) | 405 (422) | +52 (+57) | +82 |
+
+Cold, the old host's frame costs what the page's sim stage costs (0.32 to 0.40 ms against the page's 0.36 to
+0.45), and the session's extra is of the page's size (26 to 52 microseconds against 41 to 82). A cold frame
+pays for every DISTINCT line of code and data it touches, not for the instructions it runs: the session over the
+universe touches about a tenth more (the host's `after`, the directory's records, the observer, the stores)
+and pays about a tenth more. IT IS THE STEP COST'S EXTRA WORK SEEN COLD, not a second defect. RULED OUT on the
+way: the controls stated at every frame (`setControls` each frame adds 1.8 microseconds on the session in a
+hot loop: `frameCost.ts ... controls`); listeners of the session's stores (the app subscribes to none; the old
+host had no stores); more steps a frame (both hosts take the same). NOT DONE: a trace of the page itself.
+
+THE BASELINE FOR THE NEXT PACKAGES is the session's column of the first table of this section
+(`session-frame.perf.spec.ts`, label `universe`, commit 32304882: frame 5.385 / 2.765 / 2.785 ms, sim stage
+0.491 / 0.423 / 0.496 ms) and the session's column of section 3.4. The step-cost harness, `frameCost.ts` and
+`frameCold.ts` compare two hosts in one process and DIE WITH THE OLD HOST (they are git-ignored scratch); what
+stays is their result, and `tools/sim` can time the session alone if a later package wants a figure under watch.
 
 ## 4. What was retired or moved, and why
 
