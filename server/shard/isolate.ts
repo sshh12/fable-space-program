@@ -45,7 +45,9 @@ export async function runIsolate(): Promise<void> {
     if (init.rulesFile) {
       // A rehearsal's rule set: a document outside the library, completed against the defaults like the library's own.
       const file = path.resolve(init.rulesFile);
-      const doc: UniverseRules = completeRules(JSON.parse(fs.readFileSync(file, 'utf8')), file);
+      const stated = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+      delete stated.$comment;
+      const doc: UniverseRules = completeRules(stated, file);
       validateRules(doc, file);
       rulesName = doc.id;
       defs = { ...loaded, rules: { ...loaded.rules, [doc.id]: doc } };
