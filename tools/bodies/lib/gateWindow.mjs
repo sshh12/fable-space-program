@@ -3,24 +3,128 @@
  *
  * The gate of the activation (tools/bodies/gate.mjs --record-guard) takes about twelve minutes and five builders
  * commit in one tree: HEAD moved on during both green runs of 2026-12-03. The activation therefore accepts the
- * KEPT GREEN RUN OF AN ANCESTOR of HEAD when EVERY commit since that ancestor touches ONLY paths of the server's
- * and the client's own trees and of docs/ (`ALLOWED_SINCE_GATE`), which no suite of the gate imports (src/session,
- * src/universe, src/sim and the presentation do not import src/net or src/client: the boundary test holds
- * that). ONE commit since that touches anything else, or a merge, and the activation refuses as before: the
- * gate is then run again on HEAD.
+ * KEPT GREEN RUN OF AN ANCESTOR of HEAD when EVERY commit since that ancestor touches ONLY paths that NO SUITE OF
+ * THE GATE IMPORTS OR READS. ONE commit since that touches anything else, or a merge, and the activation
+ * refuses as before: the gate is then run again on HEAD.
+ *
+ * WHAT THAT IS, AND HOW IT IS HELD (corrected on 2026-12-03 after review 1 of bodies-activation, finding 5: the
+ * first list also named server/, src/net/, src/client/, deploy/ and tests/unit/net/ and said that no suite of
+ * the gate imports them; 31 files of src/net, deploy and tests/unit/net are in the static import closure of
+ * the gate's test files, and the boundary test, a suite of the gate, reads every file of src/ and server/):
+ *   - `ALLOWED_SINCE_GATE`, the trees stated by hand: docs/ and the four trees of the net lab and of the
+ *     server's and the client's own tests, which no test file of the gate imports, names or walks;
+ *   - `gateImportClosure(repo)`, the static import closure of the gate's test files (`GATE_SUITES`), derived from
+ *     the files: a path in it is refused whatever tree it lies in (`decideOnCommitsSince(commits, closure)`,
+ *     which the activation calls with it), and the unit test fails when a file of an allowed tree is in it or
+ *     when an allowed tree lies under one the boundary test walks (`GATE_WALKS`).
  *
  * The decision is pure (`decideOnCommitsSince`, `laterRedRun`: tools/bodies/lib/gateWindow.test.ts holds it on
  * made-up commit lists); `commitsSince` reads the commits from git, a rename as its two paths.
  */
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+/**
+ * THE SUITES OF THE GATE (tools/bodies/gate.mjs runs them in one vitest run on its copy of the commit), as vitest
+ * takes them: a directory, or one test file.
+ */
+export const GATE_SUITES = Object.freeze([
+  'tests/unit/solar-system',
+  'src/session',
+  'src/sim',
+  'src/terrain',
+  'tests/unit/session',
+  'tests/unit/sim-island',
+  'tests/unit/fakes',
+  'tests/unit/fleet',
+  'tests/unit/flight-ui',
+  // the presentation's headless suites (docs/handoff/home-by-role.md: where the frame's bodies, the map's lines
+  // and the sky's maps are held on both libraries)
+  'tests/unit/map-view',
+  'tests/unit/render-core',
+  'tests/unit/sky',
+  'tests/unit/atmosphere',
+  'src/map',
+  'src/ui',
+  'tests/unit/pilot',
+  // the universe's rule, fuzz and adversarial suites (the lead's word of 2026-12-03, after the activation of
+  // a08688f8: the directory was in neither this list nor the presentation's sweep, its rig took the root of
+  // the body tree for the home body, and on the live 32 bodies 161 of its tests flew about the Sun and the
+  // island fuzzer never ended: a data step is held to this directory from now on)
+  'tests/universe',
+  'tests/unit/sim-orbits',
+  'tests/unit/terrain-core',
+  'tests/unit/reachability',
+  'tools/dev/boundaries.test.ts',
+]);
 
 /**
  * The trees a commit between the green gate's commit and HEAD may touch (each a directory prefix, compared to
- * the letter). THE LEAD'S LIST; it is not widened here: labs/ other than labs/net, src/sim, src/universe,
- * src/session, src/core, src/terrain, src/render, src/map, src/ui, src/app, tests/unit other than the three
- * named, tests/mission, tools/, data/ and the root configuration are inputs of the gate's suites.
+ * the letter): what is CERTAIN to be no input of a suite of the gate. Not among them, each for its reason:
+ * server/, src/net/ and src/client/ (the boundary test walks src/ and server/ file by file; src/net is imported
+ * by tests/universe), deploy/ (src/terrain/tileSource.test.ts reaches deploy/packs through tools/pack),
+ * tests/unit/net/ (tests/universe/messages.test.ts imports its gateway helper); and, as ever, labs/ other than
+ * labs/net, the rest of src/ and of tests/unit, tests/mission, tools/, data/ and the root configuration.
  */
-export const ALLOWED_SINCE_GATE = Object.freeze(['docs/', 'server/', 'src/net/', 'src/client/', 'deploy/', 'labs/net/', 'tests/net/', 'tests/unit/server/', 'tests/unit/client/', 'tests/unit/net/']);
+export const ALLOWED_SINCE_GATE = Object.freeze(['docs/', 'labs/net/', 'tests/net/', 'tests/unit/server/', 'tests/unit/client/']);
+
+/**
+ * The trees a suite of the gate WALKS, reading every source file (tools/dev/boundaries.test.ts `SCAN_ROOTS`; the
+ * unit test holds this list to that line): no allowed tree may lie in one.
+ */
+export const GATE_WALKS = Object.freeze(['src/', 'server/', 'bots/']);
+
+/** Every `*.test.ts` of the gate's suites in a tree (`root`: a repository or an export of a commit), repository-relative, sorted. */
+export function gateTestFiles(root, suites = GATE_SUITES) {
+  const out = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.isSymbolicLink()) continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.test.ts')) out.push(path.relative(root, p).split(path.sep).join('/'));
+    }
+  };
+  for (const s of suites) {
+    const p = path.join(root, s);
+    if (!fs.existsSync(p)) continue;
+    if (fs.statSync(p).isDirectory()) walk(p);
+    else out.push(s);
+  }
+  return out.sort();
+}
+
+/**
+ * THE STATIC IMPORT CLOSURE of test files: every file of the tree that one of them reaches through `import ...
+ * from`, `export ... from`, a side-effect import or an `import()` of a literal, by a relative path or the `@/`
+ * alias of src/ (a package of node_modules is no file of the tree). Repository-relative paths, the test files
+ * among them. It does not see a file a test reads by a computed path: the trees a suite walks are `GATE_WALKS`.
+ */
+export function gateImportClosure(root, testFiles = gateTestFiles(root)) {
+  const resolve = (from, spec) => {
+    let base;
+    if (spec.startsWith('@/')) base = path.join(root, 'src', spec.slice(2));
+    else if (spec.startsWith('.')) base = path.resolve(path.dirname(from), spec);
+    else return null;
+    for (const c of [base, `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}.js`, path.join(base, 'index.ts'), base.replace(/\.js$/, '.ts')]) if (fs.existsSync(c) && fs.statSync(c).isFile()) return c;
+    return null;
+  };
+  const seen = new Set();
+  const queue = testFiles.map((t) => path.join(root, t));
+  const re = /(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)|import\s*['"]([^'"]+)['"]/g;
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    if (!/\.(ts|tsx|mjs|js)$/.test(file)) continue;
+    for (const m of fs.readFileSync(file, 'utf8').matchAll(re)) {
+      const to = resolve(file, m[1] ?? m[2] ?? m[3]);
+      if (to !== null && !seen.has(to)) queue.push(to);
+    }
+  }
+  return new Set([...seen].map((f) => path.relative(root, f).split(path.sep).join('/')));
+}
 
 /** Whether a repository path (as git names it: relative, forward slashes) lies in one of the allowed trees. */
 export function pathAllowedSinceGate(p) {
@@ -52,17 +156,18 @@ export function parseNameStatusZ(text) {
  * THE DECISION. `commits`: every commit after the gate's commit up to HEAD, each `{ sha, subject, parents,
  * changes }` with `changes` the entries of `parseNameStatusZ` (a rename counts with BOTH its paths, whichever
  * way it is told). Allowed: every commit has exactly one parent and touches only allowed paths. A merge (or a
- * commit without a parent) is refused outright, whatever it touches. Returns the verdict, one line a commit
- * for the print, and what is refused with its reason.
+ * commit without a parent) is refused outright, whatever it touches. `gateReads` (the activation passes
+ * `gateImportClosure` of the repository): paths a suite of the gate imports; one of them is refused whatever
+ * tree it lies in. Returns the verdict, one line a commit for the print, and what is refused with its reason.
  */
-export function decideOnCommitsSince(commits) {
+export function decideOnCommitsSince(commits, gateReads = new Set()) {
   const rows = commits.map((c) => {
     const paths = [...new Set(c.changes.flatMap((ch) => (ch.from !== undefined ? [ch.from, ch.path] : [ch.path])))];
     const merge = c.parents.length !== 1;
-    const forbidden = paths.filter((p) => !pathAllowedSinceGate(p));
+    const forbidden = paths.filter((p) => !pathAllowedSinceGate(p) || gateReads.has(p));
     return { sha: c.sha, subject: c.subject, paths, merge, forbidden, ok: !merge && forbidden.length === 0 };
   });
-  const refused = rows.filter((r) => !r.ok).map((r) => ({ sha: r.sha, why: r.merge ? 'a merge (or a commit without a single parent): refused outright' : `touches ${r.forbidden.length} path(s) outside the allowed trees: ${r.forbidden.slice(0, 6).join(', ')}${r.forbidden.length > 6 ? ', ...' : ''}` }));
+  const refused = rows.filter((r) => !r.ok).map((r) => ({ sha: r.sha, why: r.merge ? 'a merge (or a commit without a single parent): refused outright' : `touches ${r.forbidden.length} path(s) outside the allowed trees or imported by a suite of the gate: ${r.forbidden.slice(0, 6).join(', ')}${r.forbidden.length > 6 ? ', ...' : ''}` }));
   return { ok: refused.length === 0, commits: rows, refused };
 }
 

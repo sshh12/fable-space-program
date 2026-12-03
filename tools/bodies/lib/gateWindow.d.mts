@@ -30,10 +30,14 @@ export interface GateStamp {
   green?: boolean;
   guardRecorded?: boolean;
 }
+export const GATE_SUITES: readonly string[];
 export const ALLOWED_SINCE_GATE: readonly string[];
+export const GATE_WALKS: readonly string[];
+export function gateTestFiles(root: string, suites?: readonly string[]): string[];
+export function gateImportClosure(root: string, testFiles?: readonly string[]): Set<string>;
 export function pathAllowedSinceGate(p: string): boolean;
 export function parseNameStatusZ(text: string): NameStatusEntry[];
-export function decideOnCommitsSince(commits: CommitSince[]): WindowDecision;
+export function decideOnCommitsSince(commits: CommitSince[], gateReads?: ReadonlySet<string>): WindowDecision;
 export function laterRedRun(kept: GateStamp, reds: (GateStamp | null)[], shasSince: string[]): GateStamp | null;
 export function isAncestor(repo: string, a: string, b: string): boolean;
 export function commitsSince(repo: string, ancestor: string, head?: string): CommitSince[];

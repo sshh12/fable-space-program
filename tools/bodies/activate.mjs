@@ -69,7 +69,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALLOWED_SINCE_GATE, commitsSince, decideOnCommitsSince, isAncestor, laterRedRun } from './lib/gateWindow.mjs';
+import { ALLOWED_SINCE_GATE, commitsSince, decideOnCommitsSince, gateImportClosure, isAncestor, laterRedRun } from './lib/gateWindow.mjs';
 import { linkDir, removeLayout } from './lib/layout.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -192,8 +192,8 @@ const GUARD_RECORDINGS = ['terrain-guard.heights.json', 'terrain-guard.tiles.jso
  * THE STAMP IT STANDS ON is the one gate.mjs keeps by its commit (gate/green/<sha>/stamp.json, beside the
  * guard's two recordings), because gate/stamp.json is only the LAST run's and several builders run the gate in
  * one tree. It is the kept run of HEAD'S OWN COMMIT, or, where there is none, of THE NEAREST ANCESTOR that has
- * one, PROVIDED every commit since that ancestor touches nothing but the server's and the client's own trees
- * and docs/ (tools/bodies/lib/gateWindow.mjs, the lead's list: no suite of the gate imports them): the
+ * one, PROVIDED every commit since that ancestor touches nothing but the trees no suite of the gate imports or
+ * walks (tools/bodies/lib/gateWindow.mjs: its list, and the import closure of the gate's test files): the
  * ancestor, every commit since with its paths, and the sentence that it stands on an ancestor's run are
  * printed. Refused: nothing kept for HEAD or an ancestor; one commit since that touches anything else, or a
  * merge; a kept stamp that does not say green with the guard recorded; a LATER run with the guard recorded, of
@@ -233,7 +233,7 @@ function requireGreenGate() {
   } else {
     // THE GATE OF AN ANCESTOR (tools/bodies/lib/gateWindow.mjs; the lead's word of 2026-12-03): the nearest kept
     // green run whose commit is an ancestor of HEAD, accepted only when every commit since touches nothing but
-    // the server's and the client's own trees and docs/.
+    // the allowed trees and nothing a suite of the gate imports.
     const ancestors = (fs.existsSync(greenDir) ? fs.readdirSync(greenDir) : [])
       .map((d) => ({ d, s: read(path.join(greenDir, d, 'stamp.json')) }))
       .filter(({ d, s }) => s !== null && s.sha === d && s.green === true && s.guardRecorded === true && s.guardFiles && isAncestor(repo, s.sha, head))
@@ -246,7 +246,10 @@ function requireGreenGate() {
       throw new Error(noGuard);
     }
     const nearest = ancestors[0];
-    const decision = decideOnCommitsSince(nearest.since);
+    // What a suite of the gate imports, derived from the files as they stand: a commit since that touches one
+    // of them is refused whatever tree it lies in (the allowed trees are held clear of it by the unit test).
+    const gateReads = gateImportClosure(repo);
+    const decision = decideOnCommitsSince(nearest.since, gateReads);
     const row = (c) => `  ${c.sha.slice(0, 8)} "${c.subject.slice(0, 90)}": ${c.merge ? 'A MERGE' : c.paths.join(', ') || '(no path)'}${c.ok ? '' : `   <- NOT ALLOWED${c.forbidden.length ? `: ${c.forbidden.join(', ')}` : ''}`}`;
     if (!decision.ok)
       throw new Error(
@@ -257,7 +260,7 @@ function requireGreenGate() {
     since = nearest.since;
     lines.push(
       `THE ACTIVATION STANDS ON THE GREEN GATE OF AN ANCESTOR OF HEAD, NOT OF HEAD'S OWN COMMIT: the gate on ${stamp.sha.slice(0, 8)} was green (${stamp.files} files, run ${stamp.at}; kept under ${rel(dir)}).`,
-      `HEAD ${head.slice(0, 8)} is ${since.length} commit(s) after ${stamp.sha.slice(0, 8)}, and every one of them touches only the server's and the client's own trees and docs/ (${ALLOWED_SINCE_GATE.join(', ')}), which no suite of the gate imports:`,
+      `HEAD ${head.slice(0, 8)} is ${since.length} commit(s) after ${stamp.sha.slice(0, 8)}, and every one of them touches only ${ALLOWED_SINCE_GATE.join(', ')}, and no file among the ${gateReads.size} that the gate's test files import (the static closure, derived now); no suite of the gate walks those trees:`,
       ...decision.commits.map(row),
     );
   }

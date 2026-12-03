@@ -47,6 +47,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GATE_SUITES } from './lib/gateWindow.mjs';
 import { exportCommit, linksUnder, removeLayout } from './lib/layout.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -66,36 +67,12 @@ const EXPECTED_FILE = path.join(repo, 'tools', 'bodies', 'gate-expected.json');
  * which the third run of 2026-12-03 showed as a failure that was the copy's, not the library's).
  */
 const LINKED = ['node_modules', 'data/tiles', 'data/sky'];
-/** The suites of the gate (the module comment), as vitest takes them. */
-const SUITES = [
-  'tests/unit/solar-system',
-  'src/session',
-  'src/sim',
-  'src/terrain',
-  'tests/unit/session',
-  'tests/unit/sim-island',
-  'tests/unit/fakes',
-  'tests/unit/fleet',
-  'tests/unit/flight-ui',
-  // the presentation's headless suites (docs/handoff/home-by-role.md: where the frame's bodies, the map's lines
-  // and the sky's maps are held on both libraries)
-  'tests/unit/map-view',
-  'tests/unit/render-core',
-  'tests/unit/sky',
-  'tests/unit/atmosphere',
-  'src/map',
-  'src/ui',
-  'tests/unit/pilot',
-  // the universe's rule, fuzz and adversarial suites (the lead's word of 2026-12-03, after the activation of
-  // a08688f8: the directory was in neither this list nor the presentation's sweep, its rig took the root of
-  // the body tree for the home body, and on the live 32 bodies 161 of its tests flew about the Sun and the
-  // island fuzzer never ended: a data step is held to this directory from now on)
-  'tests/universe',
-  'tests/unit/sim-orbits',
-  'tests/unit/terrain-core',
-  'tests/unit/reachability',
-  'tools/dev/boundaries.test.ts',
-];
+/**
+ * The suites of the gate (the module comment), as vitest takes them: the list is `GATE_SUITES` of
+ * lib/gateWindow.mjs, where the window between a green gate and the step derives from it what a commit since
+ * may touch.
+ */
+const SUITES = [...GATE_SUITES];
 /** The lead's guard of the baked tiles: its lines are reported apart (new tile sets are recorded by the lead's recorder). */
 const TERRAIN_GUARD = 'tests/unit/terrain-core/terrain-guard.test.ts';
 const GUARD_RECORDER = 'tests/unit/terrain-core/terrain-guard.record.ts';
