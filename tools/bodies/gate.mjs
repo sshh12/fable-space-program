@@ -27,8 +27,9 @@
  * stricter: no failure at all. The run writes out/scratch/bodies-activation/gate/stamp.json with the commit and
  * whether it was green (the LAST run's, whoever made it), and a green run that recorded the guard is kept by
  * its commit under gate/green/<sha>/. THE ACTIVATION ITSELF (tools/bodies/activate.mjs on the repository)
- * REFUSES TO RUN unless such a kept run exists for the commit HEAD names, and no later run of that commit
- * with the guard recorded was red.
+ * REFUSES TO RUN unless such a kept run exists for the commit HEAD names, or for an ancestor from which every
+ * commit since touches only the server's and the client's own trees and docs/ (tools/bodies/lib/gateWindow.mjs),
+ * and no later run with the guard recorded, of that commit or of one since, was red (kept under gate/red/).
  *
  *   node tools/dev/heavy.mjs --class=cpu -- node tools/bodies/gate.mjs [--keep] [--record-guard] [--no-activation]
  *
@@ -53,6 +54,8 @@ const GATE_DIR = path.join(repo, 'out', 'scratch', 'bodies-activation', 'gate');
 const STAMP_FILE = path.join(GATE_DIR, 'stamp.json');
 /** The green runs that recorded the guard, kept by their commit (<sha>/stamp.json and the two recordings): what the activation takes. */
 const GREEN_DIR = path.join(GATE_DIR, 'green');
+/** The red runs of the activation's gate (the guard recorded), by their commit (<sha>.json: the stamp). */
+const RED_DIR = path.join(GATE_DIR, 'red');
 /** The terrain guard's two recordings as the recorder wrote them in the copy (the activation's commit carries them). */
 const GUARD_RECORDINGS = ['terrain-guard.heights.json', 'terrain-guard.tiles.json'];
 const EXPECTED_FILE = path.join(repo, 'tools', 'bodies', 'gate-expected.json');
@@ -325,6 +328,15 @@ try {
     const older = fs.readdirSync(GREEN_DIR).filter((d) => d !== sha && fs.existsSync(path.join(GREEN_DIR, d, 'stamp.json'))).map((d) => ({ d, at: JSON.parse(fs.readFileSync(path.join(GREEN_DIR, d, 'stamp.json'), 'utf8')).at })).sort((a, b) => (a.at < b.at ? 1 : -1));
     for (const o of older.slice(2)) fs.rmSync(path.join(GREEN_DIR, o.d), { recursive: true, force: true });
     console.log(`\n[gate] kept by its commit: ${slashes(path.relative(repo, kept))}/ (the stamp, the guard's two recordings with their SHA-256 in the stamp, the reports)`);
+  }
+  // A RED run of the activation's gate (the guard recorded) is kept by its commit too (gate/red/<sha>.json: its
+  // stamp): the activation may stand on an ancestor's green run across a few commits, and a later red gate on
+  // one of them must take that run away even after another run has written the last stamp. The twenty newest stay.
+  if (applyActivation && guardRecorded && !green) {
+    fs.mkdirSync(RED_DIR, { recursive: true });
+    fs.writeFileSync(path.join(RED_DIR, `${sha}.json`), `${JSON.stringify(stamp, null, 1)}\n`);
+    const reds = fs.readdirSync(RED_DIR).filter((f) => f.endsWith('.json')).map((f) => ({ f, at: JSON.parse(fs.readFileSync(path.join(RED_DIR, f), 'utf8')).at })).sort((a, b) => (a.at < b.at ? 1 : -1));
+    for (const o of reds.slice(20)) fs.rmSync(path.join(RED_DIR, o.f), { force: true });
   }
   fs.mkdirSync(path.join(GATE_DIR, 'last'), { recursive: true });
   // what this run made, and nothing an earlier run left (a recording of another commit must not lie there)

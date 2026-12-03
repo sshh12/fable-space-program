@@ -20,10 +20,18 @@
  *      commit and the last gate another commit's, or red, or without the guard; a kept stamp of another commit,
  *      not green, or without the guard; a green run kept and a LATER recorded run of the commit red; a
  *      recording missing; a recording whose bytes are not the ones the stamp names.
+ *   2b. THE WINDOW between the gate and the activation (tools/bodies/lib/gateWindow.mjs; the lead's allow-list):
+ *      HEAD of the copy is moved onto MADE-UP commits after the gate's commit (plumbing in an index of their
+ *      own: no file of the copy changes) and `activate.mjs --check-gate` is held to its verdict: the gate's
+ *      own commit; one docs/ commit since; two commits in every allowed tree; one file of src/sim among
+ *      allowed ones (refused); a server file moved into src/sim (refused); a merge that touches docs/ only
+ *      (refused); allowed commits and a later RED recorded gate on one of them (refused).
  *   3. THE ACTIVATION ITSELF, the copy's own `tools/bodies/activate.mjs` with no option, as it will be run on
- *      the repository: the stamp accepted (with another builder's later run WITHOUT the guard as the last
- *      stamp: no gate of the activation, it takes nothing away), the guard's two files carried, the library
- *      copied, the credits merged, the checks, findStartTime, the mission's flight against the golden.
+ *      the repository, STANDING ON AN ANCESTOR'S RUN (HEAD of the copy: the made-up docs/ commit; the kept
+ *      green run: the gate's commit's; the last stamp: another builder's later run WITHOUT the guard, which is
+ *      no gate of the activation and takes nothing away): the ancestor, the commit since and its path printed,
+ *      the guard's two files carried, the library copied, the credits merged, the checks, findStartTime, the
+ *      mission's flight against the golden.
  *   4. WHAT CHANGED, by `git status` of the copy against the list of the activation's commit (hand-off section
  *      9): files added under data/defs/bodies, terrain and render; earth.json, sun.json, visuals/credits.json
  *      and the guard's two files modified; NOTHING ELSE. The carried files are the gate's to the byte.
@@ -119,9 +127,9 @@ try {
   const head = git(['rev-parse', 'HEAD']).trim();
   hold(head === sha && status().length === 0, `the copy is a repository whose HEAD names the gate's commit ${sha.slice(0, 8)} and whose status is clean (${relRepo(tree)})`);
 
-  const activate = (label) => {
+  const activate = (label, options = []) => {
     const t0 = Date.now();
-    const r = spawnSync(process.execPath, [path.join(tree, 'tools', 'bodies', 'activate.mjs')], { cwd: tree, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    const r = spawnSync(process.execPath, [path.join(tree, 'tools', 'bodies', 'activate.mjs'), ...options], { cwd: tree, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
     fs.writeFileSync(path.join(logs, `${label}.log`), out);
     return { code: r.status ?? 1, out, seconds: (Date.now() - t0) / 1000 };
@@ -129,13 +137,18 @@ try {
   const copyGate = path.join(tree, 'out', 'scratch', 'bodies-activation', 'gate');
   /**
    * The gate's directory of the copy: `last` is gate/stamp.json (the last run's, whoever made it; null: none),
-   * `kept` the run kept for the copy's HEAD (gate/green/<sha>/: its stamp and which recordings lie beside it,
-   * `spoil` naming one whose bytes are not the gate's; null: none kept).
+   * `kept` the run kept for the gate's commit (gate/green/<sha>/: its stamp and which recordings lie beside it,
+   * `spoil` naming one whose bytes are not the gate's; null: none kept), `reds` the red runs kept by their
+   * commit (gate/red/<sha>.json).
    */
-  const layGate = ({ last = null, kept = null }) => {
+  const layGate = ({ last = null, kept = null, reds = [] }) => {
     fs.rmSync(copyGate, { recursive: true, force: true });
     fs.mkdirSync(copyGate, { recursive: true });
     if (last !== null) fs.writeFileSync(path.join(copyGate, 'stamp.json'), `${JSON.stringify(last, null, 1)}\n`);
+    for (const r of reds) {
+      fs.mkdirSync(path.join(copyGate, 'red'), { recursive: true });
+      fs.writeFileSync(path.join(copyGate, 'red', `${r.sha}.json`), `${JSON.stringify(r, null, 1)}\n`);
+    }
     if (kept === null) return;
     const dir = path.join(copyGate, 'green', sha);
     fs.mkdirSync(dir, { recursive: true });
@@ -152,7 +165,7 @@ try {
   // 2. the refusals
   const refusals = [
     ['no gate was ever run', {}, /REFUSED: no gate was run/],
-    ['nothing kept, and the last gate was of another commit', { last: { ...stamp, sha: '0'.repeat(40) } }, /REFUSED: no green gate of HEAD's commit [0-9a-f]{8} is kept \(the last gate was of commit 00000000\)/],
+    ['nothing kept, and the last gate was of another commit', { last: { ...stamp, sha: '0'.repeat(40) } }, /REFUSED: no green gate of HEAD's commit [0-9a-f]{8} or of an ancestor of it is kept \(the last gate was of commit 00000000\)/],
     ['nothing kept, and the last gate of this commit was not green', { last: red }, /REFUSED: the gate on [0-9a-f]{8} was not green/],
     ['nothing kept, and the last gate of this commit was green without the guard recorded', { last: unrecorded }, /REFUSED: the green gate did not record the terrain guard/],
     ['a kept stamp of another commit under this commit\'s name', { kept: { stamp: { ...stamp, sha: '0'.repeat(40) } } }, /REFUSED: the gate kept under .* is of commit 00000000, not of HEAD/],
@@ -171,14 +184,72 @@ try {
     hold(r.code !== 0 && message.test(line) && left.length === 0, `refused, ${name}: exit ${r.code}, "${line.trim().slice(0, 170)}"${left.length ? `; ${left.length} FILE(S) CHANGED BY A REFUSED RUN: ${left.map((s) => s.file).join(', ')}` : '; nothing changed'}`);
   }
 
-  // 3. the activation itself: on the kept green run, while gate/stamp.json is ANOTHER builder's later run of
-  // the same commit without the guard recorded (red on the guard's "never recorded" lines, as such a run is):
-  // that run is no gate of the activation and must not take the green one away
+  // 2b. THE WINDOW (tools/bodies/lib/gateWindow.mjs): HEAD of the copy is moved onto made-up commits after the
+  // gate's commit and `activate.mjs --check-gate` says what the activation would say (it changes nothing). The
+  // commits are made with plumbing in an index of their own: the copy's files and its index are not touched,
+  // and nothing is written to the real repository (new objects go to the copy's own store).
+  const ident = { GIT_AUTHOR_NAME: 'dry-activation', GIT_AUTHOR_EMAIL: 'dry-activation@invalid', GIT_COMMITTER_NAME: 'dry-activation', GIT_COMMITTER_EMAIL: 'dry-activation@invalid' };
+  const madeUpIndex = path.join(runDir, 'made-up.index');
+  const plumb = (argv, input) => {
+    const r = spawnSync('git', argv, { cwd: tree, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true, input, env: { ...process.env, ...ident, GIT_OPTIONAL_LOCKS: '0', GIT_INDEX_FILE: madeUpIndex } });
+    if (r.status !== 0) throw new Error(`git ${argv.join(' ')} (a made-up commit in the copy): ${(r.stderr || r.stdout || '').trim()}`);
+    return r.stdout.trim();
+  };
+  /** A commit on `parent` whose tree is the parent's with `edits` applied: `{ path, content }`, `{ path, blobOf }` (the blob of another path), `{ remove }`. */
+  const madeUp = (parent, subject, edits, otherParents = []) => {
+    fs.rmSync(madeUpIndex, { force: true });
+    plumb(['read-tree', parent]);
+    for (const e of edits) {
+      if (e.remove !== undefined) plumb(['update-index', '--force-remove', e.remove]);
+      else plumb(['update-index', '--add', '--cacheinfo', `100644,${e.blobOf !== undefined ? plumb(['rev-parse', `${parent}:${e.blobOf}`]) : plumb(['hash-object', '-w', '--stdin'], e.content)},${e.path}`]);
+    }
+    return plumb(['commit-tree', plumb(['write-tree']), '-p', parent, ...otherParents.flatMap((p) => ['-p', p]), '-m', subject]);
+  };
+  const setHead = (commit) => git(['update-ref', '--no-deref', 'HEAD', commit]);
+  const probe = 'docs/dry-activation-probe.md';
+  const probeText = 'A file of the dry activation (tools/bodies/dry-activation.mjs): a made-up commit after the gate\'s commit.\n';
+  const serverFile = git(['ls-tree', '-r', '--name-only', sha, '--', 'server']).split('\n').filter((l) => l.trim() !== '')[0];
+  if (!serverFile) throw new Error('the gate\'s commit tracks no file under server/: the rename case cannot be made');
+  const c1 = madeUp(sha, 'made-up: a hand-off (docs/ only)', [{ path: probe, content: probeText }]);
+  const c2 = madeUp(c1, 'made-up: the server and the client in their own trees', ['server/', 'src/net/', 'src/client/', 'deploy/', 'labs/net/', 'tests/net/', 'tests/unit/server/', 'tests/unit/client/', 'tests/unit/net/'].map((d) => ({ path: `${d}dry-activation-probe.txt`, content: `${d}\n` })));
+  const cForbidden = madeUp(c2, 'made-up: one file of the simulation among allowed ones', [{ path: 'docs/dry-activation-probe-2.md', content: 'x\n' }, { path: 'src/sim/dry-activation-probe.ts', content: 'export {};\n' }]);
+  const cRename = madeUp(c1, 'made-up: a file of the server moved into the simulation', [{ remove: serverFile }, { path: `src/sim/${path.posix.basename(serverFile)}`, blobOf: serverFile }]);
+  const cMerge = madeUp(c1, 'made-up: a merge that touches docs/ only', [{ path: 'docs/dry-activation-probe-3.md', content: 'x\n' }], [git(['rev-parse', `${sha}~1`]).trim()]);
+  const ancestorLine = /^THE ACTIVATION STANDS ON THE GREEN GATE OF AN ANCESTOR OF HEAD, NOT OF HEAD'S OWN COMMIT: the gate on [0-9a-f]{8} was green/;
+  const windowCases = [
+    ['HEAD is the gate\'s own commit', sha, { kept: { stamp } }, true, (out) => /^the gate on [0-9a-f]{8} was green/m.test(out) && !/ANCESTOR/.test(out)],
+    ['one commit since, docs/ only', c1, { kept: { stamp } }, true, (out) => out.split('\n').some((l) => ancestorLine.test(l)) && out.includes(`${c1.slice(0, 8)} "made-up: a hand-off (docs/ only)": ${probe}`) && /is 1 commit\(s\) after/.test(out)],
+    ['two commits since, in every allowed tree', c2, { kept: { stamp } }, true, (out) => out.split('\n').some((l) => ancestorLine.test(l)) && /is 2 commit\(s\) after/.test(out) && out.includes('tests/unit/net/dry-activation-probe.txt') && out.includes('src/client/dry-activation-probe.txt')],
+    ['three commits since, ONE of them touching src/sim', cForbidden, { kept: { stamp } }, false, (out) => /^Error: REFUSED: no green gate of HEAD's commit [0-9a-f]{8} is kept, and the nearest kept green gate, of [0-9a-f]{8}, is 3 commit\(s\) before HEAD of which 1 may not lie between a gate and the activation/m.test(out) && out.includes('<- NOT ALLOWED: src/sim/dry-activation-probe.ts')],
+    ['a rename across the line (a server file moved into src/sim)', cRename, { kept: { stamp } }, false, (out) => /of which 1 may not lie between a gate and the activation/.test(out) && out.includes(`<- NOT ALLOWED: src/sim/${path.posix.basename(serverFile)}`)],
+    ['a merge since, touching docs/ only', cMerge, { kept: { stamp } }, false, (out) => /of which 1 may not lie between a gate and the activation/.test(out) && out.includes('A MERGE   <- NOT ALLOWED')],
+    ['allowed commits since, and a LATER red gate with the guard recorded on one of them (kept under gate/red/)', c2, { kept: { stamp }, reds: [{ ...red, sha: c1, at: later }], last: { ...stamp, sha: '0'.repeat(40), at: later } }, false, (out) => new RegExp(`^Error: REFUSED: a later gate on ${c1.slice(0, 8)} .* was not green`, 'm').test(out)],
+  ];
+  for (const [i, [name, commit, gateOf, accepted, says]] of windowCases.entries()) {
+    setHead(commit);
+    layGate(gateOf);
+    const r = activate(`window-${i + 1}`, ['--check-gate']);
+    const verdict = r.out.split('\n').find((l) => l.startsWith('Error: REFUSED') || l.startsWith('--check-gate:') ) ?? '(no verdict line)';
+    hold((r.code === 0) === accepted && says(r.out), `the window, ${name}: ${accepted ? 'ACCEPTED' : 'REFUSED'} as it must be (exit ${r.code}); "${verdict.trim().slice(0, 200)}"`);
+  }
+  setHead(sha);
+  hold(status().length === 0, 'after the window\'s cases the copy is at the gate\'s commit again and clean (--check-gate and the made-up commits changed no file)');
+
+  // 3. the activation itself, STANDING ON AN ANCESTOR'S RUN: HEAD of the copy is the made-up docs/ commit (its
+  // one file written into the copy, the index read from it), the kept green run is the gate's commit's, and
+  // gate/stamp.json is ANOTHER builder's later run of the gate's commit without the guard recorded (red on the
+  // guard's "never recorded" lines, as such a run is): no gate of the activation, it takes nothing away
+  fs.writeFileSync(path.join(tree, probe), probeText);
+  setHead(c1);
+  git(['read-tree', c1]);
+  spawnSync('git', ['update-index', '-q', '--refresh'], { cwd: tree, windowsHide: true });
+  hold(git(['rev-parse', 'HEAD']).trim() === c1 && status().length === 0, `HEAD of the copy is ${c1.slice(0, 8)}, one docs/ commit after the gate's ${sha.slice(0, 8)}, and its status is clean`);
   layGate({ last: { ...red, guardRecorded: false, guardFiles: null, failed: 2, unexpected: 2, at: later }, kept: { stamp } });
   const a = activate('activation');
   const lineOf = (re) => a.out.split('\n').map((l) => l.trim()).find((l) => re.test(l)) ?? null;
   const seen = {
-    accepted: lineOf(/^the gate on [0-9a-f]{8} was green/),
+    accepted: lineOf(ancestorLine),
+    since: lineOf(new RegExp(`^${c1.slice(0, 8)} "made-up: a hand-off \\(docs/ only\\)": ${probe.replace(/[.]/g, '\\.')}$`)),
     carried: lineOf(/^the terrain guard's recordings of the gate's copy are carried/),
     files: lineOf(/^files: /),
     credits: lineOf(/^credits: /),
@@ -189,7 +260,7 @@ try {
   };
   result.activation = { code: a.code, seconds: Math.round(a.seconds), ...seen };
   for (const [k, v] of Object.entries(seen)) say(`     ${k}: ${v === null ? 'NOT PRINTED' : v.slice(0, 260)}`);
-  hold(a.code === 0 && Object.values(seen).every((v) => v !== null) && /REPRODUCED/.test(seen.startTime ?? ''), `the activation in the copy: exit ${a.code} in ${a.seconds.toFixed(0)} s; the stamp accepted, the guard's files carried, the library copied, the credits merged, the start time reproduced, the golden flight`);
+  hold(a.code === 0 && Object.values(seen).every((v) => v !== null) && /REPRODUCED/.test(seen.startTime ?? ''), `the activation in the copy: exit ${a.code} in ${a.seconds.toFixed(0)} s; the ancestor's green stamp accepted and said so with the commit since and its path, the guard's files carried, the library copied, the credits merged, the start time reproduced, the golden flight`);
 
   // 4. what changed, against the list of the activation's commit
   const changed = status();
@@ -245,6 +316,6 @@ try {
   if (args.includes('--keep')) say(`the copy is kept: ${relRepo(runDir)} (it holds links: remove it with node tools/bodies/dry-activation.mjs --remove ${relRepo(runDir)})`);
   else removeLayout(runDir, linksUnder(runDir));
 }
-say(failures.length ? `FAILED: ${failures.length} step(s) did not hold` : `THE ACTIVATION IS PROVEN END TO END ON A SCRATCH REPOSITORY OF ${sha.slice(0, 8)} (${result.seconds} s): the green stamp accepted, the ten refusals, the guard's files carried, the commit's file list, the guard green, the golden flight`);
+say(failures.length ? `FAILED: ${failures.length} step(s) did not hold` : `THE ACTIVATION IS PROVEN END TO END ON A SCRATCH REPOSITORY OF ${sha.slice(0, 8)} (${result.seconds} s): the ten refusals, the window's seven cases, the green stamp of an ancestor accepted, the guard's files carried, the commit's file list, the guard green, the golden flight`);
 say(`the result: ${relRepo(path.join(DRY_DIR, 'last.json'))}; the logs: ${relRepo(logs)}/`);
 process.exit(failures.length ? 1 : 0);

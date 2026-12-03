@@ -98,6 +98,10 @@ try {
       defsBytes: manifest.defsBytes,
       defsFiles: defs.filter((f) => f.file.endsWith('.json')).length,
       defsNotJson: defs.filter((f) => !f.file.endsWith('.json')).map((f) => f.file),
+      // what the tool's first paint does NOT count when index.html names no script (the capability gate is
+      // compiled into the page and imports the program's entry chunk itself): stated, not judged here
+      entryChunks: files.filter((f) => /^assets\/main-[^/]*\.js$/.test(f.file)),
+      scriptBytes: files.filter((f) => f.file.endsWith('.js')).reduce((n, f) => n + f.bytes, 0),
       pack: { hash: manifest.hash, bytes: manifest.bytes, budgetBytes: manifest.budgetBytes },
       bootSetBytes: manifest.clientBuild.firstPaintBytes + manifest.defsBytes + manifest.bytes,
       included: manifest.included,
@@ -105,6 +109,7 @@ try {
       builtFrom: manifest.builtFrom,
       files: files.map((f) => f.file),
     };
+    say(`arm ${name}: NOT IN THE TOOL'S FIRST PAINT unless index.html names it: the program's entry chunk ${a.entryChunks.map((f) => `${f.file} ${mb(f.bytes)}`).join(', ') || '(none found)'}; every .js of the build ${mb(a.scriptBytes)}`);
     say(`arm ${name} (${a.bodies} bodies): the build ${a.build.hash}, ${a.build.files} files, ${mb(a.build.bytes)} (${b.seconds.toFixed(0)} s); THE BOOT SET ${mb(a.bootSetBytes)} of the ${mb(a.pack.budgetBytes)} budget = first paint ${mb(a.firstPaintBytes)} (${a.firstPaintFiles.join(', ')}) + definitions ${mb(a.defsBytes)} in ${a.defsFiles} files + the pack ${mb(a.pack.bytes)} (${a.pack.hash}); ${a.included.length} items included, ${a.deferred.length} deferred`);
     return a;
   };

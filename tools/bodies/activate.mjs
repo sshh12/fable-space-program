@@ -48,6 +48,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ALLOWED_SINCE_GATE, commitsSince, decideOnCommitsSince, isAncestor, laterRedRun } from './lib/gateWindow.mjs';
 import { linkDir, removeLayout } from './lib/layout.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -57,7 +58,7 @@ if (argv.has('--gate')) {
   const r = spawnSync(process.execPath, [path.join(repo, 'tools', 'bodies', 'gate.mjs'), ...process.argv.slice(2).filter((a) => a !== '--gate')], { cwd: repo, stdio: 'inherit' });
   process.exit(r.status ?? 1);
 }
-for (const a of argv) if (!['--dry-run', '--keep', '--skip-start-time', '--reference-only', '--apply-only'].includes(a)) throw new Error(`unknown option ${a}`);
+for (const a of argv) if (!['--dry-run', '--keep', '--skip-start-time', '--reference-only', '--apply-only', '--check-gate'].includes(a)) throw new Error(`unknown option ${a}`);
 // --apply-only: the files and the checks of the library, no start time and no flight. Only in a copy without
 // `.git` (tools/bodies/activated-commit.mjs makes the pages of the activated layout from one): the activation
 // of the repository always proves itself by the flight.
@@ -165,31 +166,74 @@ const GUARD_RECORDINGS = ['terrain-guard.heights.json', 'terrain-guard.tiles.jso
  * activation applied, and no test failed. In such a copy (an export: no `.git`) the activation is what the gate
  * applies, and is not refused.
  *
- * THE STAMP IT STANDS ON is the one gate.mjs keeps by its commit (gate/green/<HEAD's sha>/stamp.json, beside
- * the guard's two recordings), because gate/stamp.json is only the LAST run's and several builders run the gate
- * in one tree. Refused when there is none for HEAD's commit, when it does not say green with the guard
- * recorded, and when a LATER run of the same commit with the guard recorded was red (the last stamp).
+ * THE STAMP IT STANDS ON is the one gate.mjs keeps by its commit (gate/green/<sha>/stamp.json, beside the
+ * guard's two recordings), because gate/stamp.json is only the LAST run's and several builders run the gate in
+ * one tree. It is the kept run of HEAD'S OWN COMMIT, or, where there is none, of THE NEAREST ANCESTOR that has
+ * one, PROVIDED every commit since that ancestor touches nothing but the server's and the client's own trees
+ * and docs/ (tools/bodies/lib/gateWindow.mjs, the lead's list: no suite of the gate imports them): the
+ * ancestor, every commit since with its paths, and the sentence that it stands on an ancestor's run are
+ * printed. Refused: nothing kept for HEAD or an ancestor; one commit since that touches anything else, or a
+ * merge; a kept stamp that does not say green with the guard recorded; a LATER run with the guard recorded, of
+ * the kept commit or of a commit since, that was red (the last stamp and gate/red/).
+ *
+ *   node tools/bodies/activate.mjs --check-gate     says what the activation would say of its gate, changes nothing
  */
 function requireGreenGate() {
-  if (!fs.existsSync(path.join(repo, '.git'))) return { line: 'a copy without .git (the gate\'s own): the activation is applied', stamp: null, dir: null };
+  if (!fs.existsSync(path.join(repo, '.git'))) return { lines: ['a copy without .git (the gate\'s own): the activation is applied'], stamp: null, dir: null };
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).stdout.trim();
   const how = 'run node tools/dev/heavy.mjs --class=bake -- node tools/bodies/gate.mjs --record-guard on this commit first';
   const read = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
   const last = read(path.join(GATE_DIR, 'stamp.json'));
-  const dir = path.join(GATE_DIR, 'green', head);
-  const stamp = read(path.join(dir, 'stamp.json'));
-  if (stamp === null) {
-    if (last === null) throw new Error(`REFUSED: no gate was run (${rel(path.join(GATE_DIR, 'stamp.json'))} does not exist): ${how}`);
-    if (last.sha !== head) throw new Error(`REFUSED: no green gate of HEAD's commit ${head.slice(0, 8)} is kept (the last gate was of commit ${String(last.sha).slice(0, 8)}): ${how}`);
-    if (last.green !== true) throw new Error(`REFUSED: the gate on ${head.slice(0, 8)} was not green (${last.failed} test(s) failed, ${last.unexpected} of them not on the list of known failures): the activation waits until no test fails on the activated copy`);
-    throw new Error(`REFUSED: the green gate did not record the terrain guard for the new tile sets (run it with --record-guard, under --class=bake): the guard would be red on the activated library`);
+  const greenDir = path.join(GATE_DIR, 'green');
+  const redDir = path.join(GATE_DIR, 'red');
+  // the red runs with the guard recorded that the gate keeps by their commit, and the last stamp
+  const reds = [last, ...(fs.existsSync(redDir) ? fs.readdirSync(redDir).filter((f) => f.endsWith('.json')).map((f) => read(path.join(redDir, f))) : [])];
+  const notGreen = (s) => `REFUSED: the gate on ${String(s.sha).slice(0, 8)} was not green (${s.failed} test(s) failed, ${s.unexpected} of them not on the list of known failures): the activation waits until no test fails on the activated copy`;
+  const noGuard = 'REFUSED: the green gate did not record the terrain guard for the new tile sets (run it with --record-guard, under --class=bake): the guard would be red on the activated library';
+  let dir = path.join(greenDir, head);
+  let stamp = read(path.join(dir, 'stamp.json'));
+  let since = [];
+  const lines = [];
+  if (stamp !== null) {
+    // THE GATE OF HEAD'S OWN COMMIT
+    if (stamp.sha !== head) throw new Error(`REFUSED: the gate kept under ${rel(dir)} is of commit ${String(stamp.sha).slice(0, 8)}, not of HEAD ${head.slice(0, 8)}: ${how}`);
+    if (stamp.green !== true) throw new Error(notGreen(stamp));
+    if (stamp.guardRecorded !== true || !stamp.guardFiles) throw new Error(noGuard);
+    lines.push(`the gate on ${head.slice(0, 8)} was green (${stamp.files} files, run ${stamp.at}; kept under ${rel(dir)})`);
+  } else {
+    // THE GATE OF AN ANCESTOR (tools/bodies/lib/gateWindow.mjs; the lead's word of 2026-12-03): the nearest kept
+    // green run whose commit is an ancestor of HEAD, accepted only when every commit since touches nothing but
+    // the server's and the client's own trees and docs/.
+    const ancestors = (fs.existsSync(greenDir) ? fs.readdirSync(greenDir) : [])
+      .map((d) => ({ d, s: read(path.join(greenDir, d, 'stamp.json')) }))
+      .filter(({ d, s }) => s !== null && s.sha === d && s.green === true && s.guardRecorded === true && s.guardFiles && isAncestor(repo, s.sha, head))
+      .map(({ s }) => ({ stamp: s, since: commitsSince(repo, s.sha, head) }))
+      .sort((a, b) => a.since.length - b.since.length);
+    if (ancestors.length === 0) {
+      if (last === null) throw new Error(`REFUSED: no gate was run (${rel(path.join(GATE_DIR, 'stamp.json'))} does not exist): ${how}`);
+      if (last.sha !== head) throw new Error(`REFUSED: no green gate of HEAD's commit ${head.slice(0, 8)} or of an ancestor of it is kept (the last gate was of commit ${String(last.sha).slice(0, 8)}): ${how}`);
+      if (last.green !== true) throw new Error(notGreen(last));
+      throw new Error(noGuard);
+    }
+    const nearest = ancestors[0];
+    const decision = decideOnCommitsSince(nearest.since);
+    const row = (c) => `  ${c.sha.slice(0, 8)} "${c.subject.slice(0, 90)}": ${c.merge ? 'A MERGE' : c.paths.join(', ') || '(no path)'}${c.ok ? '' : `   <- NOT ALLOWED${c.forbidden.length ? `: ${c.forbidden.join(', ')}` : ''}`}`;
+    if (!decision.ok)
+      throw new Error(
+        `REFUSED: no green gate of HEAD's commit ${head.slice(0, 8)} is kept, and the nearest kept green gate, of ${nearest.stamp.sha.slice(0, 8)}, is ${nearest.since.length} commit(s) before HEAD of which ${decision.refused.length} may not lie between a gate and the activation (allowed: ${ALLOWED_SINCE_GATE.join(', ')}): ${how}\n${decision.commits.map(row).join('\n')}`,
+      );
+    stamp = nearest.stamp;
+    dir = path.join(greenDir, stamp.sha);
+    since = nearest.since;
+    lines.push(
+      `THE ACTIVATION STANDS ON THE GREEN GATE OF AN ANCESTOR OF HEAD, NOT OF HEAD'S OWN COMMIT: the gate on ${stamp.sha.slice(0, 8)} was green (${stamp.files} files, run ${stamp.at}; kept under ${rel(dir)}).`,
+      `HEAD ${head.slice(0, 8)} is ${since.length} commit(s) after ${stamp.sha.slice(0, 8)}, and every one of them touches only the server's and the client's own trees and docs/ (${ALLOWED_SINCE_GATE.join(', ')}), which no suite of the gate imports:`,
+      ...decision.commits.map(row),
+    );
   }
-  if (stamp.sha !== head) throw new Error(`REFUSED: the gate kept under ${rel(dir)} is of commit ${String(stamp.sha).slice(0, 8)}, not of HEAD ${head.slice(0, 8)}: ${how}`);
-  if (stamp.green !== true) throw new Error(`REFUSED: the gate on ${head.slice(0, 8)} was not green (${stamp.failed} test(s) failed, ${stamp.unexpected} of them not on the list of known failures): the activation waits until no test fails on the activated copy`);
-  if (stamp.guardRecorded !== true || !stamp.guardFiles) throw new Error('REFUSED: the green gate did not record the terrain guard for the new tile sets (run it with --record-guard, under --class=bake): the guard would be red on the activated library');
-  if (last !== null && last.sha === head && last.guardRecorded === true && last.green !== true && String(last.at) > String(stamp.at))
-    throw new Error(`REFUSED: a later gate on ${head.slice(0, 8)} (${last.at}) was not green (${last.failed} test(s) failed): the green run of ${stamp.at} does not stand alone`);
-  return { line: `the gate on ${head.slice(0, 8)} was green (${stamp.files} files, run ${stamp.at}; kept under ${rel(dir)})`, stamp, dir };
+  const red = laterRedRun(stamp, reds, since.map((c) => c.sha));
+  if (red) throw new Error(`REFUSED: a later gate on ${String(red.sha).slice(0, 8)} (${red.at}) was not green (${red.failed} test(s) failed): the green run of ${stamp.at} on ${stamp.sha.slice(0, 8)} does not stand alone`);
+  return { lines, stamp, dir };
 }
 
 /**
@@ -201,7 +245,7 @@ function requireGreenGate() {
  * In the repository only, and only from a green gate of the same commit that recorded them: without them the
  * guard is red on the activated library, so a green gate has them.
  */
-function carryTerrainGuard(gate) {
+function carryTerrainGuard(gate, write) {
   if (gate.stamp === null) return null;
   // Both recordings must be there, and be the bytes the stamp names (their SHA-256), before either is carried:
   // a refusal leaves the working tree as it was.
@@ -213,16 +257,28 @@ function carryTerrainGuard(gate) {
     const sum = createHash('sha256').update(bytes[f]).digest('hex');
     if (sum !== gate.stamp.guardFiles[f]) throw new Error(`REFUSED: ${rel(from)} is not the recording of the green gate (SHA-256 ${sum.slice(0, 16)}, the stamp says ${String(gate.stamp.guardFiles[f]).slice(0, 16)}): run the gate with --record-guard again`);
   }
+  const named = GUARD_RECORDINGS.map((f) => `tests/unit/terrain-core/${f} (${bytes[f].length} B, SHA-256 ${String(gate.stamp.guardFiles[f]).slice(0, 16)})`).join(', ');
+  if (!write) return `the terrain guard's recordings of the gate's copy are the ones the stamp names and WOULD BE carried: ${named}`;
   for (const f of GUARD_RECORDINGS) fs.writeFileSync(path.join(repo, 'tests', 'unit', 'terrain-core', f), bytes[f]);
-  return `the terrain guard's recordings of the gate's copy are carried into the working tree: ${GUARD_RECORDINGS.map((f) => `tests/unit/terrain-core/${f} (${bytes[f].length} B, SHA-256 ${String(gate.stamp.guardFiles[f]).slice(0, 16)})`).join(', ')} (they belong in the activation's commit)`;
+  return `the terrain guard's recordings of the gate's copy are carried into the working tree: ${named} (they belong in the activation's commit)`;
 }
 
+if (argv.has('--check-gate')) {
+  // What the activation would say of its gate, and nothing else: no file is written.
+  const gate = requireGreenGate();
+  for (const l of gate.lines) console.log(l);
+  const carried = carryTerrainGuard(gate, false);
+  if (carried) console.log(carried);
+  console.log('--check-gate: the activation would be accepted on this commit; nothing was changed');
+  process.exit(0);
+}
 if (!dryRun) {
   const gate = requireGreenGate();
-  console.log(gate.line);
+  for (const l of gate.lines) console.log(l);
   // the recordings are held to the stamp BEFORE anything is written (the reference included)
-  const carried = carryTerrainGuard(gate);
+  carryTerrainGuard(gate, false);
   console.log(saveReference());
+  const carried = carryTerrainGuard(gate, true);
   if (carried) console.log(carried);
 }
 const work = dryRun ? fs.mkdtempSync(path.join(os.tmpdir(), 'fsp-activate-')) : null;
