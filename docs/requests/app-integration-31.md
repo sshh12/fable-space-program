@@ -29,6 +29,11 @@ Run k1 of app-integration-1 (2026-12-03, pages of 7f512f98, 2560 x 1440; picture
   The menu's universe had no craft in between (no focus vessel: nothing aged), so the cloud waited for the first
   craft to stand there.
 
+- `calibration-after-turntable.png` and `calibration-ballast-turntable.png` (run k2, pages of 092726bd: "Choose a
+  craft", the first screen with a craft a new player sees, seconds after the result's card): the display craft
+  on its pad with the lift-off's cloud billowing at its base and drifting off to the right; and
+  `calibration-ballast-flight.png`, the same on the pad in flight.
+
 The bench lab's calibration (labs/bench) has the same order of scenes and the same carry-over between its shots;
 what is new in the game is the scene AFTER the run.
 
