@@ -287,9 +287,16 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
             if (!whole && !absent) fail(`the reservation is neither whole nor absent: ${crafts.length} craft, ${intervals.length} pad interval(s), on ${onPad}`);
             if (seen.answered?.ok && !whole) fail('the reservation was answered before the kill and is not there after it');
           }
+          /** The claim as the restored universe holds it, before any client is back: the pilot is aboard the island, or is not. */
+          let claimed = false;
           if (kind === 'claim') {
             const crafts = store.crafts.filter((c) => c.vessel_id === f.vesselId);
             if (crafts.length !== 1 || crafts[0]!.owner_account !== f.client.accountId) fail(`the claimed craft is there ${crafts.length} times after the kill (owner ${crafts[0]?.owner_account ?? 'none'})`);
+            const aboard = islandOf(after, f.vesselId)?.pilots ?? [];
+            claimed = aboard.some((p) => p.accountId === f.client.accountId);
+            if (aboard.some((p) => p.connected)) fail(`a pilot is connected after the restart while every client is away: ${JSON.stringify(aboard)}`);
+            point.outcome = claimed ? 'seated' : 'not seated';
+            if (seen.answered?.ok && !claimed) fail('the claim was answered before the kill and the seat is not the pilot\'s after it');
           }
 
           // 5. Held for its client: the island stands at its restored tick, its pilot away (the restart tells the
@@ -298,20 +305,23 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           if (seatedAtKill && mine) {
             await sleep(1200);
             const held = islandOf(await ops(), f.vesselId);
-            const stands = async (when: string): Promise<void> => {
+            // (`sameHash`: inside the resume window nothing is done to the island. At the window's end the universe puts
+            // an island that is still held on a private clock of its own, which the island is told: its hash is
+            // another from there, its tick the same. Seed 0 of the first range showed it.)
+            const stands = async (when: string, sameHash: boolean): Promise<void> => {
               const i = islandOf(await ops(), f.vesselId);
               if (!i || !held) return fail(`${when}: the island is not there`);
-              if (i.tick !== mine.tick || i.hash !== held.hash) fail(`${when}: the island moved while its pilot was away (tick ${i.tick} hash ${i.hash}; restored at ${mine.tick}, standing with ${held.hash})`);
+              if (i.tick !== mine.tick || (sameHash && i.hash !== held.hash)) fail(`${when}: the island moved while its pilot was away (tick ${i.tick} hash ${i.hash}; restored at ${mine.tick}, standing with ${held.hash})`);
               if (i.pilots.length !== 1 || i.pilots[0]!.connected) fail(`${when}: the island's pilots are ${JSON.stringify(i.pilots)} while every client is away`);
             };
             await sleep(1000);
-            await stands('2.2 s after the restart');
+            await stands('2.2 s after the restart', true);
             if (awayS > 0) {
               await sleep(awayS * 1000 - 2200);
-              await stands(`${awayS} s after the restart, past the resume window`);
+              await stands(`${awayS} s after the restart, past the resume window`, false);
               const o = await ops();
               const i = islandOf(o, f.vesselId);
-              point.heldPastWindow = { awayS, held: i?.held, behind: i?.behind, liveTick: Math.floor(o.universe?.liveTick ?? 0) };
+              point.heldPastWindow = { awayS, held: i?.held, behind: i?.behind, sameHashAsInTheWindow: i?.hash === held?.hash, liveTick: Math.floor(o.universe?.liveTick ?? 0) };
             }
           }
 
@@ -330,17 +340,34 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
             const w = actor!.of('welcome').at(-1)!;
             const seatedNow = w.resumed?.vesselId ?? null;
             if ((point.outcome === 'whole') !== (seatedNow !== null)) fail(`the reservation is ${String(point.outcome)} in the store and the resumed session's seat is ${seatedNow ?? 'none'}`);
+            // (A spawn that was not answered is sent again by the session layer after the resume: answered once, then.)
+            const answered = await until('the answer to the reservation', () => actor!.answerTo(reqId) !== null, 12_000, 50).then(() => true, () => false);
+            if (!answered) fail('the reservation was never answered: not before the kill and not when the session sent it again');
+            const answer = actor!.answerTo(reqId);
+            point.answer = answer ? (answer.ok ? 'ok' : answer.reason) : null;
+            if (answer?.ok) {
+              const crafts = (await storeView()).crafts.filter((c) => c.owner_account === actor!.accountId);
+              if (crafts.length !== 1) fail(`the reservation is answered and the account has ${crafts.length} craft (one request, sent twice across the kill)`);
+            }
             actor!.stop();
           }
           let seated = seatedAtKill;
           if (kind === 'claim') {
+            // The resumed session is told the seat the restored universe holds. (A claim that was not answered is SENT
+            // AGAIN by the session layer after the resume, as every request without an answer is: the pilot may be
+            // seated a moment later by that, which is the request carried out once, not a half. Seed 17 of the first
+            // range showed it.)
             const seatedNow = welcome.resumed?.vesselId ?? null;
-            if (seatedNow !== null && seatedNow !== f.vesselId) fail(`the pilot resumed in ${seatedNow}`);
-            seated = seatedNow === f.vesselId;
-            point.outcome = seated ? 'seated' : 'not seated';
-            if (seen.answered?.ok && !seated) fail('the claim was answered before the kill and the seat is not the pilot\'s after it');
+            if (seatedNow !== (claimed ? f.vesselId : null)) fail(`the restored universe holds the claim as ${claimed ? 'made' : 'not made'} and the resumed session's seat is ${seatedNow ?? 'none'}`);
+            const answered = await until('the answer to the claim', () => f.client.answerTo(reqId) !== null, 8_000, 50).then(() => true, () => false);
+            if (!answered) fail('the claim was never answered: not before the kill and not when the session sent it again');
+            const answer = f.client.answerTo(reqId);
+            point.answer = answer ? (answer.ok ? 'ok' : answer.reason) : null;
+            await sleep(300);
             const pilots = islandOf(await ops(), f.vesselId)?.pilots ?? [];
-            if (pilots.some((p) => p.accountId === f.client.accountId) !== seated) fail(`the resumed session's seat (${seatedNow ?? 'none'}) and the island's pilots (${JSON.stringify(pilots)}) disagree`);
+            seated = pilots.some((p) => p.accountId === f.client.accountId);
+            point.seatedAfterResume = seated;
+            if (answer?.ok && !seated) fail('the claim is answered and the pilot is not aboard');
             // (A flight whose pilot left its seat is no flight of the script any more: the next point launches.)
             f.at = Infinity;
           }
