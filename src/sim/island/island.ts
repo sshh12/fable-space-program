@@ -3508,10 +3508,28 @@ export class IslandImpl implements Island {
       if (wasAnchor && this.reference !== null && this.recs.length > 0) this.rebase(this.ut, 'anchor');
       if (this.recordOps && this.mode === 'authoritative' && !this.outcomes.has(base)) this.outcomes.set(base, []);
     },
-    /** An undock divided a member: the pieces are members born at this tick and nascent pairs of it and of each other. */
-    divided: (rec: Rec, idBefore: string, spawned: readonly Vessel[]): void => {
+    /**
+     * An undock divided a member: the pieces are members born at this tick and nascent pairs of it and of each other.
+     * A PILOT STAYS WITH HER CRAFT (the lead's rule of 2026-12-03; request contact-docking-2): the member's vessel
+     * object goes with the piece that holds the assembly's first part, the HELM with the piece that holds the part
+     * it is flown from (`controlKey`: the control part before the division; `separateVessel`). When that piece is
+     * another vessel now, the pilot at the helm and her seat go with it: she flies on in the craft she sat in,
+     * and the piece she left (a station her ferry was docked to) is attended only by whoever else is seated in it.
+     */
+    divided: (rec: Rec, idBefore: string, spawned: readonly Vessel[], controlKey: string | null): void => {
       if (rec.vessel.id !== idBefore) this.renamed(rec, idBefore);
-      for (const s of spawned) this.adopt(s, rec);
+      const pieces = spawned.map((s) => this.adopt(s, rec));
+      if (rec.pilot !== null && controlKey !== null && findPartByKey(rec.vessel, controlKey) < 0) {
+        const hers = pieces.find((p) => findPartByKey(p.vessel, controlKey) >= 0);
+        if (hers) {
+          const seat = this.seats.get(rec.pilot);
+          if (seat && seat.vesselId === rec.vessel.id) seat.vesselId = hers.vessel.id;
+          hers.pilot = rec.pilot;
+          rec.pilot = null;
+          hers.attended = this.seated(hers);
+          rec.attended = this.seated(rec);
+        }
+      }
       this.afterStructureChange(rec);
       this.report.replan.push(rec.vessel.id);
     },

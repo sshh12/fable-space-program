@@ -524,8 +524,15 @@ function hardDock(island: IslandImpl, c: CaptureConstraint, e: Ends, tell: boole
     p.state.peer = null;
     p.state.progress = 0;
   }
+  // A PILOT STAYS WITH HER CRAFT (the lead's rule of 2026-12-03; request contact-docking-2). A base whose helm is
+  // vacant is flown, from the dock on, by the absorbed vessel's pilot (`absorbed`): THE HELM SHE HAD COMES WITH HER
+  // - her craft's stage stack and the part she flies from, where the merged vessel has them - and not the base's
+  // (a station's own control part and stage stack, which nobody was flying). An undock then finds the helm in the
+  // piece that holds her part, and she leaves in it (`divided`). A base with a pilot of its own keeps its helm.
+  const hers = base.pilot === null && other.pilot !== null ? { accountId: other.vessel.helm.accountId, craft: base.vessel.crafts.length + other.vessel.helm.craft, controlPart: base.vessel.parts.length + other.vessel.helm.controlPart } : null;
   // (The roll is measured from port A to port B about A's axis, and is the same seen from B: `measurePorts`.)
   dockMerge(base.vessel, other.vessel, pBase.part, pOther.part, island.tick, matedPose(base.vessel, fBase, other.vessel, fOther, step > 0 ? e.state.rollStep * step : null));
+  if (hers !== null) base.vessel.helm = hers;
   island.dockAccess.absorbed(base, other, idBefore, absorbed);
   island.dockAccess.pushEvents([{ type: 'docked', ut: island.ut, vesselId: base.vessel.id, partId: keyBase, otherPartId: keyOther, absorbedVesselId: absorbed }]);
   if (tell && island.recordOps) {
@@ -577,9 +584,11 @@ export function undockPort(island: IslandImpl, rec: Rec, part: number, impulse =
   // (The strain counts of the vessel's links are of the part list as it was: they begin again on the pieces.)
   for (const c of island.captures.slice()) if (c.a === idBefore && c.b === idBefore) dropSlot(island, c);
   const ctx: StepContext = { ut: island.ut, env: island.dockAccess.envOf(rec), instant: false, events: [], spawned: [] };
+  // (The part the helm is flown from, by its key: the helm's pilot goes with the piece that holds it, `divided`.)
+  const controlKey = v.helm.controlPart >= 0 && v.helm.controlPart < v.parts.length ? partKeyOf(v, v.helm.controlPart) : null;
   // The spring of the port that was commanded (the two of a pair have one value).
   undock(v, k, impulse ? undockImpulseOf(v, part) : 0, ctx);
-  island.dockAccess.divided(rec, idBefore, ctx.spawned);
+  island.dockAccess.divided(rec, idBefore, ctx.spawned, controlKey);
   island.dockAccess.pushEvents(ctx.events);
   if (ctx.spawned.length > 0) afterUndocked(island, keyA, keyB);
   return null;
