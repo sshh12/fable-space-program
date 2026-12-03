@@ -239,7 +239,9 @@ const gameRole = {
       wallMs: () => Date.now(),
       onDurable: (seq) => shard.send({ t: 'durable', seq }, true),
       timed: (ms) => meter.add('writer', ms),
-      usage,
+      // (The hour's totals at most every thirty seconds, and WITH THE DRAIN'S LAST BATCH whatever the time: a
+      // rollout hands the month over to the second; a crash forgives at most the last thirty.)
+      usage: { due: () => usage.due(state === 'draining' ? 0 : 30_000), written: (rows) => usage.written(rows) },
       onFault: (e) => {
         // The token moved: another directory is the writer, and this process ends. Anything else is the database
         // gone or a transaction it could not carry out: the batches are kept and the recovery writes them once.
