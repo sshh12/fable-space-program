@@ -71,6 +71,8 @@ const APPROACH = { e: -0.36, n: -0.93 };
 /** The briefing's and the hold's distance and height by night, m: closer, so the floodlit apron and stack fill the free area as the pad's ground does by day (chosen by looking: explore.spec.ts). */
 const NIGHT_HOLD_ALTITUDE = 135;
 const NIGHT_HOLD_RADIUS = 340;
+/** Seconds the opening move takes to come round from the home pad's bearing to the menu's framing. */
+const OPENING_S = 1.6;
 /** The exposure counts as arrived at what a screen wants within this much, EV. */
 const ARRIVED_EV = 0.15;
 /** A site from above: its pads span this share of the free area's smaller side (the island or the coast the site stands on is in view). */
@@ -724,6 +726,8 @@ async function boot(): Promise<void> {
   shell.booted();
   shell.gatePassed();
   let idleFrames = 0;
+  /** The opening move of the boot's last step: `k` = 1 on the home pad's bearing, 0 on the menu's framing. */
+  const opening: { phase: 'warm' | 'settle' | 'done'; k: number } = { phase: 'warm', k: 1 };
   let lastFrameAt: number | null = null;
   let frameMs = 0;
   /** True while a test measures the page without the menu: the shell is not updated and its root is hidden. */
@@ -733,8 +737,19 @@ async function boot(): Promise<void> {
     frameMs = lastFrameAt === null ? 0 : now - lastFrameAt;
     lastFrameAt = now;
     if (!bootSteps[3]!.finished) {
+      // THE OPENING MOVE (the boot's last step, "Opening the view from orbit"): the view first stands on the
+      // bearing a dive to the home pad begins with, until the scene there is resident; then it comes round to the
+      // dawn line. What the dive shows first is then loaded BEFORE the title offers a key: measured without it,
+      // the first time the view reached that part of the globe cost one frame of 460 to 625 ms inside the dive.
       idleFrames = app.testApi.api.isIdle() ? idleFrames + 1 : 0;
-      if (idleFrames > 6) {
+      if (opening.phase === 'warm' && idleFrames > 6) {
+        opening.phase = 'settle';
+        idleFrames = 0;
+      } else if (opening.phase === 'settle') {
+        // Less motion: the view is on the menu's framing at once (the warm look has done its work).
+        opening.k = reduced ? 0 : Math.max(0, opening.k - dt / OPENING_S);
+        if (opening.k === 0) opening.phase = 'done';
+      } else if (opening.phase === 'done' && idleFrames > 6) {
         bootSteps[3]!.done = 1;
         bootSteps[3]!.finished = true;
       }
@@ -812,8 +827,14 @@ async function boot(): Promise<void> {
       if (flightView) place(transitPose(bodyOf(flightView.site), flightView.sample), [0, 0], null);
     } else {
       const earth = earthOf();
-      const target = eyeFor(hero);
+      let target = eyeFor(hero);
       const shift = lensFor(hero);
+      if (opening.phase !== 'done' && hero.subject === 'earth') {
+        // The opening move: from the bearing of a dive to the home pad round to the menu's own framing.
+        const body = bodyOf(site);
+        const first = transitPose(body, transitSample(planTo(site, homePad.id, rootToFixed(body, target.positionRoot), 0, 0), 0));
+        target = { positionRoot: target.positionRoot, qViewToRoot: quat.normalize(slerp(target.qViewToRoot, first.qViewToRoot, smooth(opening.k))) };
+      }
       if (glide) {
         glide.t += dt / GLIDE_S;
         const k = smooth(Math.min(1, glide.t));
