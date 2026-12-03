@@ -113,6 +113,25 @@ test('ranged requests of eight workers into the same pack objects: through the H
     results.push(await run('past the HTTP cache (cache: no-store), first', true, 11));
     results.push(await run('THROUGH THE HTTP CACHE (a plain ranged fetch)', false, 23));
     results.push(await run('past the HTTP cache (cache: no-store), again', true, 37));
+    // DOES THE PAGE'S EMULATED LINK REACH ITS WORKERS? The cold-start spec throttles the PAGE's session (50 Mbit/s,
+    // 20 ms) and switches the page's cache off; the same two commands here, then the same reads once more. At
+    // 50 Mbit/s the 126 MB take 20 s if a worker's requests are inside the emulated link, half a second if not.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, downloadThroughput: (50e6 / 8) | 0, uploadThroughput: (50e6 / 8) | 0, latency: 20 });
+    results.push(await run("UNDER THE PAGE'S EMULATED LINK of 50 Mbit/s and 20 ms (a plain ranged fetch)", false, 53));
+    const viaPage = await page.evaluate(
+      async ({ base, o }) => {
+        const t = performance.now();
+        const r = await fetch(base + o.hash, { headers: { Range: 'bytes=0-12499999' }, cache: 'no-store' });
+        const n = (await r.arrayBuffer()).byteLength;
+        return { bytes: n, seconds: (performance.now() - t) / 1000 };
+      },
+      { base: `${standIn.url}/m/p/`, o: objects[0]! },
+    );
+    console.log(`ranges, the page's own fetch of ${(viaPage.bytes / 1e6).toFixed(1)} MB under the emulated link: ${viaPage.seconds.toFixed(2)} s (2 s at 50 Mbit/s)`);
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, downloadThroughput: -1, uploadThroughput: -1, latency: 0 });
 
     // The origin-private file system in a worker: a miss (the file is not there) and a put (create, write, close).
     const opfs = await page.evaluate(async () => {
