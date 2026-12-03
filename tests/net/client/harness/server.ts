@@ -135,9 +135,10 @@ export class InProcessServer implements ServerHost {
    * member's state in the codec's STATE FORM (`Island.compactOutcomes`, contact-docking's 9788028f), with the
    * shard's glue (server/shard/core.ts, 33a7cda1): the switch on every island the host holds, and the island is
    * told that it no longer knows what a replica holds (`Island.replicaLost`) of every member of an island that
-   * a session is sent whole and of a member whose state form the session's budget let go. `withhold`: no pose
-   * of a member leaves while an outcome of it is unsent to the session (`ServerConfig.withholdPoses`, with the
-   * key's members named by id, `setKeyMembers`: the server's 53c733bb).
+   * a session is sent whole and of a member whose state form the session's budget let go. `withhold`: BOTH
+   * withheld-pose rules: the host states no pose of a member whose outcome is due (`MessagesOptions.withholdDuePoses`,
+   * the universe's 0a3bc5f7) and no pose of a member leaves while an outcome of it is unsent to the session
+   * (`ServerConfig.withholdPoses`, with the key's members named by id, `setKeyMembers`: the server's 53c733bb).
    */
   readonly contact: { compact: boolean; withhold: boolean };
   /** Members the island was told it no longer knows a replica's state of (`Island.replicaLost`), counted. */
@@ -172,7 +173,8 @@ export class InProcessServer implements ServerHost {
     const time = { upMs: () => this.scheduler.now(), wallMs: () => WALL0 + this.scheduler.now() };
     this.u = new Universe({ defs: opts.defs, system: this.system, rules: this.rules, time, storage: this.storage, epochTick: opts.epochTick, craftIds: this.ids });
     this.host = new UniverseHost({ universe: this.u, terrain: opts.terrain, recordOps: true, padDuties: false });
-    this.feed = new HostMessages(this.host);
+    // (The host's own withheld-pose rule is its option since the universe's 0a3bc5f7: on with the session layer's.)
+    this.feed = new HostMessages(this.host, { withholdDuePoses: this.contact.withhold });
     this.host.taps.push({
       advanced: (islandId) => {
         const h = this.host.islands.get(islandId);
