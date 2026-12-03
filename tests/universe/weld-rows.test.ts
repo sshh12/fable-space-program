@@ -16,7 +16,7 @@
  *                              lineage (a piece welded into a piece that was welded on) ends at a vessel of the
  *                              island, the one the island's last weld of that chain names.
  */
-import { describe, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { AdvanceReport, MergedFragment } from '@/sim/island';
 import { isRetired } from '@/universe/lineage';
 import { rulesWith } from './fixtures';
@@ -133,4 +133,38 @@ describe('the directory\'s rows follow a weld of debris (request universe-direct
     expect(record.vessels.has(first)).toBe(false);
     rg.host.dispose();
   }, 120_000);
+
+  // REQUEST universe-directory-32, SECTION 3: THE RETIRED IDS TRAVEL WITH A VESSEL THAT CHANGES ISLANDS (the island's
+  // half is `Island.retire`, contact-docking's 34b19d7b). The pieces of the wreck part: each leaves the island of
+  // the meeting for an island of its own, or for a stay outside every island. What the island of the meeting had
+  // retired goes with each: an island that takes one in retires those ids too (the `add` row holds them, so a
+  // restored host repeats it), and one that waits outside has them written beside it.
+  it('the pieces of the wreck part: every island that takes one in has retired what the island of the meeting had, a piece outside the islands has those ids written beside it, and a host restored from the store holds the same', async () => {
+    const rg = await hostRig(rulesWith({ docking: { islandVesselBudget: 6 } }), { recordOps: true, padDuties: false });
+    rg.parked('alpha', 'ann', 0, undefined, FERRY);
+    rg.parked('beta', null, 60, undefined, FERRY, -150);
+    const { islandId } = rg.seat('ann', 'alpha');
+    await rg.fly(8);
+    const retired = [...rg.host.islands.get(islandId)!.island.retiredIds()];
+    expect(retired.length).toBeGreaterThan(3);
+    const wreck = (id: string): boolean => id.startsWith('alpha~') || id.startsWith('beta~');
+    /** The islands other than the meeting's that hold a piece of the wreck, and the pieces the directory holds outside every island. */
+    const elsewhere = (): { islands: string[]; outside: string[] } => {
+      const islands = [...rg.host.islands.values()].filter((h) => h.id !== islandId && h.island.members.some((m) => wreck(m.vessel.id))).map((h) => h.id);
+      const outside = [...rg.u.vessels.values()].filter((r) => wreck(r.id) && r.status !== 'tombstone' && r.islandId === null).map((r) => r.id);
+      return { islands, outside };
+    };
+    for (let k = 0; k < 240 && elsewhere().islands.length + elsewhere().outside.length === 0; k++) await rg.fly(1);
+    const moved = elsewhere();
+    expect(moved.islands.length + moved.outside.length, 'a piece of the wreck left the island of the meeting').toBeGreaterThan(0);
+    for (const id of moved.islands) expect(rg.host.islands.get(id)!.island.retiredIds(), `island ${id} took a piece in`).toEqual(expect.arrayContaining(retired));
+    rg.u.flush();
+    const beside = rg.storage.read()!.rows.get('host')!;
+    for (const id of moved.outside) expect(beside.get(`retired/${id}`), `${id} waits outside the islands`).toEqual(expect.arrayContaining(retired));
+    // A RESTORED HOST HOLDS THE SAME: every island's retired ids and hash.
+    const before = [...rg.host.islands.values()].map((h) => `${h.id}@${h.island.tick}=${h.island.hash()}:${h.island.retiredIds().join(',')}`).sort();
+    await rg.restore();
+    expect([...rg.host.islands.values()].map((h) => `${h.id}@${h.island.tick}=${h.island.hash()}:${h.island.retiredIds().join(',')}`).sort()).toEqual(before);
+    rg.host.dispose();
+  }, 300_000);
 });
