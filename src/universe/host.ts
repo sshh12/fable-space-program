@@ -91,7 +91,7 @@ import { bandOf } from './screening';
 import { TPS, type Craft, type Effect, type VesselRec } from './records';
 import { ruleOff } from './ruleSwitch';
 import { dilationOf } from './scheduler';
-import type { HeldUniverse, Universe } from './universe';
+import type { DirectoryPort } from './port';
 
 /** An input of a pilot's seat without its stamp (the host stamps it): controls, the velocity reference, a command. */
 export type SeatInput = { [K in 'controls' | 'reference' | 'command']: Omit<Extract<IslandInput, { kind: K }>, 'tick' | 'accountId' | 'seq'> }['controls' | 'reference' | 'command'];
@@ -138,7 +138,8 @@ export interface HostListener {
 }
 
 export interface HostOptions {
-  universe: Universe;
+  /** The directory, through its port (./port.ts): in process the `Universe` itself, in a worker a mirror of it. */
+  universe: DirectoryPort;
   terrain: TerrainProvider;
   /** The terrain request policy every island of the host pins its discs with. Default: one of its own. */
   policy?: TerrainPolicy;
@@ -423,8 +424,13 @@ export interface HostedIsland {
 }
 
 export class UniverseHost {
-  /** The directory, AS A HOLDER HAS IT: what the host says of an island it holds goes through `u.holder`, with the island's epoch (`HeldUniverse`: the directory's own-side forms of those calls cannot be made on it). */
-  readonly u: HeldUniverse;
+  /**
+   * The directory, THROUGH ITS PORT (./port.ts: the seam between the islands and the one directory) AND AS A
+   * HOLDER HAS IT: what the host says of an island it holds goes through `u.holder`, with the island's epoch (the
+   * directory's own-side forms of those calls are not on the port). In process this IS the `Universe`; nothing in
+   * this file reaches a member of it that the port does not name (tests/universe/port.test.ts).
+   */
+  readonly u: DirectoryPort;
   readonly frames: BodyFrames;
   readonly policy: TerrainPolicy;
   readonly terrain: TerrainProvider;
@@ -515,7 +521,7 @@ export class UniverseHost {
   private codecDefs: { hash: string; resolver: DefResolver & { refOf: ReturnType<typeof libraryResolver>['refOf'] } } | null = null;
 
   constructor(options: HostOptions) {
-    this.u = options.universe as HeldUniverse;
+    this.u = options.universe;
     this.terrain = options.terrain;
     // (The rules' lost distance: an open patch about the root is predicted that far, as the islands predict it.)
     this.frames = new BodyFrames(this.u.system, options.terrain, {}, this.u.rules.expiry.lostDistance);

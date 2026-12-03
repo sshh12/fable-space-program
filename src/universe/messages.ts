@@ -109,6 +109,7 @@ import type { HostFate, HostListener, UniverseHost } from './host';
 import { TPS, type ClockRec, type Effect, type TimeAnswer, type VesselRec } from './records';
 import { screenVessel } from './screening';
 import { limitTickFor, partyOf, viewOf } from './solid';
+import { localDirectory } from './port';
 import type { Universe } from './universe';
 
 /** The pose of a member as a delta is quantised from it (the wire's `IslandPose`). */
@@ -772,7 +773,7 @@ export function shipRecordOf(u: Universe, rec: VesselRec, craftId: string, accou
 
 /** `ships`: the account's ships (My Ships), each with the row's facts and the vessel's own figures where the host holds the vessel. */
 export function shipsOf(host: UniverseHost, accountId: string): ShipsMessage {
-  const u = host.u;
+  const u = localDirectory(host);
   const ships: ShipRecord[] = [];
   const pilot = u.pilots.get(accountId);
   const live = u.liveTick();
@@ -989,7 +990,7 @@ const partKeyOf = (vessel: Vessel, part: number): string => `${vessel.crafts[ves
  * request are contact-docking's commands; the directory holds neither yet).
  */
 export function assemblyViewOf(host: UniverseHost, vesselId: string): AssemblyView | null {
-  const u = host.u;
+  const u = localDirectory(host);
   const rec = u.vessels.get(vesselId);
   if (!rec || rec.crafts.length < 2) return null;
   const vessel = host.vesselOf(vesselId)?.vessel ?? null;
@@ -1198,7 +1199,7 @@ export class HostMessages implements HostListener {
   }
 
   private get u(): Universe {
-    return this.host.u;
+    return localDirectory(this.host);
   }
 
   private log(islandId: string): IslandLog {

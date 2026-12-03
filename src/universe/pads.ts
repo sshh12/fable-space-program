@@ -56,7 +56,7 @@ export type SpawnAnswer =
   | { state: 'refused'; reason: string; alternative: { site: string; pad: string; slot: SpawnSlot } | null };
 
 /** The pads of every site of the library, from the site files (made once; `withdrawn` and the timetables are the state). */
-export function padsOf(u: UniverseCore): Map<string, PadRec> {
+export function padsOf(u: Pick<UniverseCore, 'pads' | 'defs' | 'rules' | 'touch'>): Map<string, PadRec> {
   if (u.pads.size > 0) return u.pads;
   for (const site of Object.values(u.defs.sites).sort((a, b) => (a.id < b.id ? -1 : 1))) {
     for (const pad of site.pads) {
@@ -822,7 +822,7 @@ function stayDue(u: UniverseCore, pad: PadRec, interval: PadInterval): void {
  * and says `padCleared` when this is true, and not before: until then the vehicle is on its pad's record, its
  * interval occupied, its stay running.
  */
-export function clearOfPad(u: UniverseCore, height: number, distance: number): boolean {
+export function clearOfPad(u: Pick<UniverseCore, 'rules'>, height: number, distance: number): boolean {
   return ruleOff('pad.cleared') || (height > u.rules.pads.clearAltitude && distance > u.rules.pads.clearDistance);
 }
 

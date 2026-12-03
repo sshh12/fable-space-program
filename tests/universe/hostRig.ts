@@ -25,6 +25,7 @@ import { restoreUniverse } from '@/universe/universe';
 import { orbiter } from '../unit/sim-island/helpers';
 import { flatTerrain } from '../unit/session/fixtures';
 import { EPOCH, rig, TPS, type Rig } from './fixtures';
+import { portKind, portOver, type PortKind } from './portRig';
 
 /** Stages of the test vehicle that are gone: a capsule alone, and a ferry with an engine and propellant. */
 export const CAPSULE = 7;
@@ -65,7 +66,9 @@ export interface HostRig extends Rig {
   restore(stored?: StoredUniverse, terrain?: TerrainProvider): Promise<void>;
 }
 
-export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, options: Partial<Omit<HostOptions, 'universe'>> = {}, given: { defs: DefLibrary; system: BodySystem; epochTick: number } | null = null): Promise<HostRig> {
+export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, asked: Partial<Omit<HostOptions, 'universe'>> & { port?: PortKind } = {}, given: { defs: DefLibrary; system: BodySystem; epochTick: number } | null = null): Promise<HostRig> {
+  // (How the host reaches its directory, ./portRig.ts: the `Universe` itself unless the option or `HOST_RIG_PORT` says otherwise.)
+  const { port = portKind(), ...options } = asked;
   const base = await rig(rules, undefined, new MemoryStorage(Infinity, null, true), given);
   const epochTick = given ? given.epochTick : EPOCH;
   const terrainOf = (): TerrainProvider => options.terrain ?? flatTerrain(base.defs);
@@ -95,7 +98,7 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
   };
   const out: HostRig = {
     ...base,
-    host: new UniverseHost({ universe: base.u, ...options, terrain: terrainOf() }),
+    host: new UniverseHost({ universe: portOver(base.u, port), ...options, terrain: terrainOf() }),
     leo,
     events: [],
     fates: [],
@@ -176,7 +179,7 @@ export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, opt
       out.time = new ManualTime(stored.upMs, stored.wallMs);
       out.storage = new MemoryStorage(Infinity, stored, true);
       out.u = restoreUniverse({ defs: base.defs, system: base.system, rules: rulesNow, time: out.time, storage: out.storage, epochTick }, stored);
-      out.host = await restoreHost({ universe: out.u, ...options, terrain: terrain ?? terrainOf() }, stored);
+      out.host = await restoreHost({ universe: portOver(out.u, port), ...options, terrain: terrain ?? terrainOf() }, stored);
       // EVERY RESTORE OF EVERY SUITE IS EXACT: the fallback that brings an island to its journal's ticks when its
       // replay lands an advance elsewhere (`UniverseHost.restoredInexact`) is an emergency path of a deploy, and
       // must be taken by nothing here.

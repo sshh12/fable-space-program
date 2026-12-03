@@ -39,6 +39,7 @@ import { cloneVessel, isControllable, rideBody, type Vessel } from '@/sim/vessel
 import type { HostedIsland, UniverseHost } from './host';
 import { appeared, dissolveIsland, handOver, stamp } from './islands';
 import { ManualTime } from './memory';
+import { localDirectory } from './port';
 import { TPS, type IslandRec, type VesselRec } from './records';
 import type { Universe } from './universe';
 
@@ -51,7 +52,7 @@ export function islandsOfClock(host: UniverseHost, clockId: string): HostedIslan
 
 /** Why the debug mutators are not available on this universe; null when they are (the module comment, 2 and 3). */
 export function debugRefusal(host: UniverseHost, time: unknown): string | null {
-  const u = host.u;
+  const u = localDirectory(host);
   if (!(time instanceof ManualTime) || u.time !== time) return 'the caller does not own the time the universe runs on';
   if (u.accounts.size > 1) return `the universe has ${u.accounts.size} accounts`;
   for (const clock of u.clocks.values()) {
@@ -146,7 +147,7 @@ function takeAll(host: UniverseHost, h: HostedIsland): Left[] {
  * holds it from here.
  */
 function remake(host: UniverseHost, h: HostedIsland, tick: number, bodyId: string, members: readonly { vessel: Vessel; options: AddOptions }[], seats: readonly SeatKept[]): HostedIsland {
-  const u = host.u;
+  const u = localDirectory(host);
   const rec = u.islandRec(h.id);
   if (!rec) throw new Error(`universe: the island ${h.id} is not the directory's`);
   // (The steps made since the last row are written before the island they were made on is given up.)
@@ -209,7 +210,7 @@ function releaseToDirectory(u: Universe, rec: VesselRec, island: IslandRec, tick
 
 /** A row the directory holds is stated at `tick` as the vessel now is (given in BCI of `bodyId`), passive, and the rules look at it as at a vessel that has just appeared. */
 function restate(host: UniverseHost, rec: VesselRec, vessel: Vessel, bodyId: string, tick: number): void {
-  const u = host.u;
+  const u = localDirectory(host);
   const s = rowStateOf(host, vessel, bodyId, vessel.r, vessel.v, tick);
   if (rec.status === 'reduced') {
     // A Reduced piece: its report with `coasting` makes it passive at the tick, with the clock that paced it watching its next fate.
@@ -232,7 +233,7 @@ function restate(host: UniverseHost, rec: VesselRec, vessel: Vessel, bodyId: str
  * there (U8b (iii)). False when the host holds no such vessel outside an island, or it is not passive.
  */
 export function settleOutside(host: UniverseHost, vesselId: string, tick: number): boolean {
-  const u = host.u;
+  const u = localDirectory(host);
   const rec = u.vessels.get(vesselId);
   const at = host.farObject(vesselId);
   if (!rec || !at || rec.status !== 'passive' || rec.headTick >= tick) return false;
@@ -266,7 +267,7 @@ function place(vessel: Vessel, r: Vec3, v: Vec3): void {
  */
 export function debugSetVesselState(host: UniverseHost, time: unknown, tick: number, vesselId: string, bodyId: string, r: Vec3, v: Vec3): void {
   requireLocal(host, time, 'setVesselState');
-  const u = host.u;
+  const u = localDirectory(host);
   const rec = u.vessels.get(vesselId);
   const h = host.islandOfMember(vesselId);
   const at = h ? null : host.farObject(vesselId);
@@ -345,7 +346,7 @@ export function debugSetVesselState(host: UniverseHost, time: unknown, tick: num
  */
 export function debugSetTick(host: UniverseHost, time: unknown, fromTick: number, toTick: number): void {
   const clock = requireLocal(host, time, 'setUt');
-  const u = host.u;
+  const u = localDirectory(host);
   if (!Number.isSafeInteger(toTick)) throw new Error('debug.setUt: invalid time');
   const shift = toTick - fromTick;
   if (shift < 0) throw new Error(`debug.setUt: the clock of a universe does not go back (from tick ${fromTick} to ${toTick}): a head never decreases (U1)`);

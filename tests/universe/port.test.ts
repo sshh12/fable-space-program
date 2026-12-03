@@ -1,0 +1,129 @@
+/**
+ * THE DIRECTORY SEAM, STAGE 1 (src/universe/port.ts): `UniverseHost` reaches its directory through
+ * `DirectoryPort` and through nothing else. THE SURFACE CANNOT GROW UNSEEN:
+ *
+ *   by its source   src/universe/host.ts names no `Universe`, `HeldUniverse` or `UniverseCore`; every member it
+ *                   reaches on `u` is a member of the port, every member of the port is reached by it, and the
+ *                   port is handed to no function but the four that take a stated part of it;
+ *   as it runs      a host over a proxy that throws at any other member (`strictPort`) flies two pilots under
+ *                   thrust beside parked ships with the range's duties on, is killed and restored, and ends in
+ *                   the state of the host that was handed the `Universe` itself;
+ *   by its size     59 members. A member more or less changes the number in this file.
+ *
+ * (The compiler says the same of the types: `UniverseHost.u` is a `DirectoryPort`. This says it of a cast, of a
+ * helper that is handed the port, and of what runs. A whole suite or a fuzz lane runs behind the proxy with
+ * `HOST_RIG_PORT=strict`: ./portRig.ts.)
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { v3 } from '@/core/math/vec3';
+import { DIRECTORY_PORT_CALLS, DIRECTORY_PORT_FIELDS, DIRECTORY_PORT_HOLDER_CALLS, DIRECTORY_PORT_MEMBERS, directoryOf } from '@/universe/port';
+import { controls } from '../unit/sim-island/helpers';
+import { FERRY, hostRig, type HostRig } from './hostRig';
+import type { PortKind } from './portRig';
+
+const HOST_SOURCE = path.resolve(__dirname, '../../src/universe/host.ts');
+
+/** The source without its comments (a comment may name what the code may not). */
+function code(file: string): string {
+  return fs
+    .readFileSync(file, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+}
+
+/** The functions the host hands its port to, each with the members of the port it reaches (its parameter's type says so: `Pick<UniverseCore, ...>`). */
+const HANDED_TO: Record<string, readonly string[]> = {
+  localState: ['chainOf'],
+  bandOf: ['system'],
+  padsOf: ['pads', 'defs', 'rules', 'touch'],
+  clearOfPad: ['rules'],
+};
+
+describe('the directory port: what a host reaches of its directory (the seam, stage 1)', () => {
+  it('has 59 members: 27 calls, 18 tables and fields, 14 calls of a holder', () => {
+    expect(DIRECTORY_PORT_CALLS.length).toBe(27);
+    expect(DIRECTORY_PORT_FIELDS.length).toBe(18);
+    expect(DIRECTORY_PORT_HOLDER_CALLS.length).toBe(14);
+    expect(DIRECTORY_PORT_MEMBERS.length).toBe(59);
+    expect(new Set(DIRECTORY_PORT_MEMBERS).size).toBe(59);
+  });
+
+  it('host.ts names no Universe: its one handle on the directory is the port', () => {
+    const source = code(HOST_SOURCE);
+    expect(source.match(/\b(Universe|HeldUniverse|UniverseCore)\b/g) ?? []).toEqual([]);
+    // (What it imports of the directory's modules by name: the port's type, and types of what a call takes.)
+    expect(source).toMatch(/import type \{ DirectoryPort \} from '\.\/port';/);
+    expect(source.match(/from '\.\/(universe|core)'/g) ?? []).toEqual(["from './core'"]);
+    expect(source).toMatch(/import type \{ NewVessel \} from '\.\/core';/);
+    // (No way round the type.)
+    expect(source.match(/\bu as\b|\buniverse as\b|as any\b/g) ?? []).toEqual([]);
+  });
+
+  it('every member host.ts reaches is on the port, and every member of the port is reached by host.ts', () => {
+    const source = code(HOST_SOURCE);
+    const reached = new Set<string>();
+    for (const m of source.matchAll(/(?<![\w.$])(?:this\.)?u\.holder\.(\w+)/g)) reached.add(`holder.${m[1]}`);
+    for (const m of source.matchAll(/(?<![\w.$])(?:this\.)?u\.(\w+)/g)) reached.add(m[1]!);
+    // The port is handed on to these functions only, and each reaches the stated part of it.
+    const handed = new Set<string>();
+    for (const m of source.matchAll(/\b(\w+)\((?:this\.)?u\s*[,)]/g)) handed.add(m[1]!);
+    expect([...handed].sort()).toEqual(Object.keys(HANDED_TO).sort());
+    for (const name of handed) for (const member of HANDED_TO[name]!) reached.add(member);
+    // (Nothing else holds the port: it is assigned once, aliased only as `const u = this.u`, and handed to those four.)
+    const bare = (source.match(/\bthis\.u\b(?![.\w])/g) ?? []).length;
+    const known = [/const u = this\.u;/g, /this\.u = options\.universe;/g, /\b(?:localState|bandOf|padsOf|clearOfPad)\(this\.u[,)]/g].reduce((n, re) => n + (source.match(re) ?? []).length, 0);
+    expect(bare).toBe(known);
+    expect((source.match(/this\.u = options\.universe;/g) ?? []).length).toBe(1);
+    const port = new Set(DIRECTORY_PORT_MEMBERS);
+    expect([...reached].filter((m) => !port.has(m)).sort()).toEqual([]);
+    expect([...port].filter((m) => !reached.has(m)).sort()).toEqual([]);
+  });
+
+  /** Two pilots under thrust in one island, four parked ships beside them, the range's duties on; killed and restored half way. */
+  async function flight(port: PortKind): Promise<{ rg: HostRig; state: string }> {
+    const rg = await hostRig(undefined, { port });
+    rg.ship('alpha', 'ann', v3.zero(), v3.zero(), FERRY);
+    rg.ship('beta', 'bob', { x: 0, y: 150, z: 0 }, v3.zero(), FERRY);
+    for (let i = 0; i < 4; i++) rg.ship(`parked-${i}`, null, { x: 400 + 300 * i, y: 200 * (i % 3), z: 0 }, v3.zero(), FERRY);
+    rg.seat('ann', 'alpha');
+    rg.seat('bob', 'beta');
+    await rg.fly(2);
+    rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 0.05 }), sasHold: null });
+    rg.host.input('bob', { kind: 'controls', vesselId: 'beta', controls: controls({ throttle: 0.05 }), sasHold: null });
+    await rg.fly(4);
+    await rg.restore();
+    rg.u.restarted(false);
+    rg.u.socketBack('ann');
+    rg.u.socketBack('bob');
+    rg.host.settle();
+    await rg.fly(4);
+    rg.u.flush();
+    const islands = [...rg.host.islands.values()].map((h) => `${h.id}@${h.island.tick}:${h.island.hash()}`).sort();
+    const rows = [...rg.u.vessels.values()].map((r) => `${r.id}:${r.status}:${r.islandId}:${r.headTick}:${r.x}:${r.y}:${r.z}`).sort();
+    return { rg, state: [...islands, ...rows, `batch ${rg.u.writeSeq}`].join('\n') };
+  }
+
+  it('a host behind a proxy that throws at any other member flies, is restored and ends as the host that holds the Universe itself', async () => {
+    const direct = await flight('direct');
+    const strict = await flight('strict');
+    expect(strict.state).toBe(direct.state);
+    expect(strict.state).toMatch(/@\d+:/);
+    // In process the port IS the directory; behind the proxy it is the proxy of the same one.
+    expect(direct.rg.host.u === direct.rg.u).toBe(true);
+    expect(directoryOf(direct.rg.host) === direct.rg.u).toBe(true);
+    expect(strict.rg.host.u === strict.rg.u).toBe(false);
+    direct.rg.host.dispose();
+    strict.rg.host.dispose();
+  }, 120_000);
+
+  it('the proxy throws where a host would reach beyond the port', async () => {
+    const rg = await hostRig(undefined, { port: 'strict' });
+    const beyond = rg.host.u as unknown as { connect(accountId: string): unknown; holder: { commit(...args: unknown[]): unknown }; rules: unknown };
+    expect(() => beyond.connect('ann')).toThrow(/reached "connect", which is not a member of DirectoryPort/);
+    expect(() => beyond.holder.commit('i', 0, 'v')).toThrow(/reached "holder\.commit"/);
+    expect(() => void (beyond.rules = {})).toThrow(/set "rules"/);
+    rg.host.dispose();
+  });
+});

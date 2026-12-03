@@ -37,7 +37,7 @@ const CLOCK_STOP = timerKind('clockStop', (u, clockId: string) => onClockStop(u,
 const DEG = Math.PI / 180;
 
 /** State of a coasting row at `tick` in BCI of its body; null when it is not computed there. */
-export function localState(u: UniverseCore, rec: VesselRec, tick: number): { bodyId: string; r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number } } | null {
+export function localState(u: Pick<UniverseCore, 'chainOf'>, rec: VesselRec, tick: number): { bodyId: string; r: { x: number; y: number; z: number }; v: { x: number; y: number; z: number } } | null {
   if (rec.landed) return null;
   if (tick === rec.headTick) return { bodyId: rec.bodyId, r: { x: rec.x, y: rec.y, z: rec.z }, v: { x: rec.vx, y: rec.vy, z: rec.vz } };
   const chain = u.chainOf(rec, tick);

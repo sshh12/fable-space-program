@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { JournalRow } from '@/core/contracts/universe';
 import type { BornVessel } from '@/universe/lineage';
 import type { IslandRec } from '@/universe/records';
+import type { DirectoryPort } from '@/universe/port';
 import type { HeldUniverse } from '@/universe/universe';
 import { at, beside, circular, coast, debris, fly, pick, rig, ship, type Rig } from './fixtures';
 import { hostRig } from './hostRig';
@@ -236,10 +237,13 @@ describe('review 1, finding 13: a fenced holder\'s call is refused, whatever the
       held.holder.holdsAgain(island.id);
     };
     expect(refusedByTheCompiler).toBeTypeOf('function');
-    // The host holds the directory as a holder does (`UniverseHost.u: HeldUniverse`): the same object, and what it
-    // says of its islands goes through `holder` with the island's epoch (`host.epochOf`).
+    // The host holds the directory as a holder does (`UniverseHost.u: DirectoryPort`, src/universe/port.ts, on which
+    // the own-side forms of a holder's calls are not): in process the same object, and what it says of its islands
+    // goes through `holder` with the island's epoch (`host.epochOf`).
     const rg = await hostRig(undefined, { padDuties: false });
-    const held: HeldUniverse = rg.host.u;
+    const held: DirectoryPort = rg.host.u;
+    // @ts-expect-error the port has no own-side `admit`: a holder's call carries its epoch
+    expect(held.admit).toBeTypeOf('function');
     expect(held).toBe(rg.u);
     rg.parked('alpha', 'ann', 0);
     rg.parked('parked', 'pat', 400);
