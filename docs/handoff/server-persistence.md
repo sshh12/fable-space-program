@@ -17,9 +17,10 @@ MEASURED MISSES, FIRST (each is said again where it belongs):
    surface without holding it (3.12), so the smallest resident set of a busy shard is both home pyramids
    (162.8 MiB of the 256). What went: the pads' ground until a site is asked for, half of the collision memo,
    and everything but the launch body's pyramid at rest.
-6. **THE WORKING SET DOES NOT FOLLOW THE STORE DOWN ON WINDOWS**: at rest the store holds 97.4 MiB (196.3 busy)
-   and the process stands at 425 MB (461 busy). Whether a Linux container gives the pages back is the pinned
-   image's to say.
+6. **THE WORKING SET DOES NOT FOLLOW THE STORE DOWN AT ONCE**: at rest the store holds 97.4 MiB (196.3 busy)
+   and the process stands at 425 to 442 MB (413 to 461 busy); ten minutes into the rest it stood at 230 MB, which
+   is Windows trimming an idle process. Whether a Linux container gives the pages back is the pinned image's
+   to say.
 7. **NOT REACHED BY BUILDER 3** (the context went to (i) to (iv)): the kill-point harness (0 of 200 points),
    protocol 7 (three requests wait on it now: server-persistence-1, -2, -3), the account's downstream bucket,
    the trailing-lane executor, the decode sweep, the dump, the coast and the assembly fixtures, the Postgres
@@ -422,10 +423,10 @@ about 0.07 is in neither account (the collector's and the pool's threads, the is
 | At rest, from the metrics | no island, no session, `ground.awake` false, no site; the terrain store 97.4 MiB (the launch body's pyramid alone; 196.3 busy), nothing charged; no timer of the directory armed |
 | The isolate's passes / transactions over a 60 s spell | 8 (two heartbeats, the suite's readings) / 2 |
 | CPU over a 60 s spell | no tick of the process's CPU account (its resolution here is 15.6 ms: under 0.0003 vCPU); the main thread 0.02 % |
-| CPU over the ten-minute spell | see the STATE line of the run |
-| Working set (Windows) busy / at rest | 461 / 425 MB (first run), 413 / 442 MB (second): IT DOES NOT FOLLOW THE STORE DOWN. The isolate's heap stands at 70 to 77 MB after the reload (27 to 32 when new) |
+| **THE TEN-MINUTE SPELL** (600.0 s, one reading before and one after) | **0.00026 vCPU** (0.157 s of CPU; the row: 0.02); the main thread 0.014 %; 44 passes of the isolate (a control tick is 33 ms: a ticking loop makes 18,000); 20 transactions (the heartbeat's, one in 30 s) beside the lease's UPDATE every 5 s; still at rest at its end |
+| Working set (Windows) busy / at rest / at the end of the spell | 461 / 425 MB (first run), 413 / 442 MB (second): IT DOES NOT FOLLOW THE STORE DOWN AT ONCE; **230 MB at the end of the ten minutes** (Windows trims an idle process's working set: NOT a statement about a Linux container). The isolate's heap stands at 70 to 77 MB after the reload (27 to 32 when new) |
 | A busy server's Deploy (request to the island in the client's hands): the first on a site / on a held site | 561, 592 ms / 240, 310 ms |
-| The first Deploy after the spell | see the STATE line of the run |
+| **THE FIRST DEPLOY AFTER THE TEN-MINUTE SPELL** | 320 ms: 9 ms later than the busy server's on a held site (310) and 272 ms earlier than a busy server's first on a site, with the site's pads loaded again in it (103 ms). The SOCKET before it was online in 322 ms against 85: the wake (the Moon's pyramid, 298 ms) is paid at the welcome, not at the Deploy |
 
 **WHAT THESE SAY ABOUT THE TWO FLOORS** (list prices of ARCHITECTURE 30: $20 a vCPU-month, $10 a GB-month,
 $0.05 a GB of egress; HOST NUMBERS PUT INTO THE FORMULA, not the projection of the row, which is the pinned
@@ -433,8 +434,8 @@ image's):
 
 | Line | Idle (ceiling U + $5 <= $30) | Five players (ceiling U + $5 <= $50) |
 |---|---|---|
-| `game` memory | 0.43 to 0.44 GB: $4.4 | 0.54 GB with five under thrust: $5.4 |
-| `game` CPU | under 0.0003 vCPU: $0.01 | 0.21 vCPU if five thrust around the clock: $4.2 (one thrusting, four on pads: $1.5; the row's 0.15: $3.0) |
+| `game` memory | 0.44 GB at the start of a rest (0.23 GB ten minutes into it, a Windows trim): $4.4 (the row's 0.7 GB: $7.0) | 0.54 GB with five under thrust: $5.4 (the row's 0.75 GB: $7.5) |
+| `game` CPU | 0.00026 vCPU: $0.01 (the row's 0.02: $0.4) | 0.21 vCPU if five thrust around the clock: $4.2 (one thrusting, four on pads: $1.5; the row's 0.15: $3.0) |
 | Socket egress | none | 9.8 kB/s around the clock is 25.6 GB: $1.3 |
 | Postgres (limit 0.5 GB), shell (limit 0.25 GB), the 5 GB volume | UNMEASURED BY THIS PACKAGE: at their limits $5.0 + $2.5 + $0.75 | the same, and Postgres's CPU under a dozen rewrites a second per burning island UNMEASURED |
 | U, with the unmeasured lines at their limits | about $12.7 | about $19.2 |
@@ -472,7 +473,7 @@ expiry inside the spell, and the isolate's half of it was built together with (i
    from `store.read()` for the first socket or the timer, keeps the gateway and its sockets across it, AND a
    way to restore a universe that was never down without `Universe.restarted`'s resume window: a question for
    F8 before any code); a fate inside the spell flown on time (the wake the lead before the directory's
-   earliest timer is built and has only its unit case); the one real ten-minute number is in 5.3; a collection
+   earliest timer is built and HAS NO CASE OF ITS OWN YET: the unit case wakes for a socket); the one real ten-minute number is in 5.3; a collection
    of the isolate's heap at rest (70 MB stand after the reload where 30 are used).
 4. (vii) The trailing-lane executor with lane equivalence, the decode sweep at start, the dump's content and
    its restore.
