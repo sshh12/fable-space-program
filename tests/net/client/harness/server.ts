@@ -87,6 +87,20 @@ export interface ServerPose {
   thrusting: boolean;
 }
 
+/**
+ * THE CONTACT STREAM THE HARNESS FLIES WHEN NOTHING IS SAID (`NET_CONTACT` unset), as a list of the settings that
+ * are on: THE SERVERS' DEFAULT. Stated by `NET_CONTACT=compact,withhold` (the compact contact outcome with both
+ * withheld-pose rules) or `NET_CONTACT=stated` (every outcome a whole member, every pose stated: the stream
+ * before the lead's word of 2026-12-03).
+ */
+export const CONTACT_DEFAULT = '';
+
+/** The contact stream's settings of this process (`InProcessServer.contact`). */
+export function contactSettings(): { compact: boolean; withhold: boolean } {
+  const list = (process.env['NET_CONTACT'] ?? CONTACT_DEFAULT).split(',');
+  return { compact: list.includes('compact'), withhold: list.includes('withhold') };
+}
+
 export class InProcessServer implements ServerHost {
   readonly defs: DefLibrary;
   readonly rules: UniverseRules;
@@ -165,8 +179,7 @@ export class InProcessServer implements ServerHost {
     this.defsHash = opts.defsHash ?? 'defs-test';
     this.serverId = opts.serverId ?? 'gate-a';
     this.standby = opts.standby ?? false;
-    const contact = (process.env['NET_CONTACT'] ?? '').split(',');
-    this.contact = { compact: contact.includes('compact'), withhold: contact.includes('withhold') };
+    this.contact = contactSettings();
     this.system = createBodySystem(opts.defs);
     this.ids = seededCraftIds();
     this.storage = new MemoryStorage(Infinity, null, true);

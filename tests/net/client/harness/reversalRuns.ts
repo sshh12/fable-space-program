@@ -250,18 +250,50 @@ export function contactBoundOf(moves: readonly MemberMove[], bot: Bot): ContactB
   return out;
 }
 
+/** One way a run misses the restated line: the own craft put back whole, its own break shown late, a piece beyond its bound. */
+export interface ContactMiss {
+  what: 'own' | 'ownBreak' | 'piece';
+  text: string;
+}
+
 /** What the restated line asks of a run; empty = it holds. */
-export function contactFaultsOf(r: RunResult): string[] {
+export function contactMissesOf(r: RunResult): ContactMiss[] {
   const c = r.contact;
   if (!c) return [];
-  const out: string[] = [];
-  if (c.ownBeyond > 0) out.push(`the pilot's own craft was put back by more than half a metre ${c.ownBeyond} time(s) outside a stall's second, the largest ${c.ownLargest.toFixed(2)} m`);
-  if (c.ownBreaksLate > 0) out.push(`the pilot's own craft broke ${c.ownBreakLateTicks} ticks after the picture had reached the tick it broke at (${c.ownBreaksLate} time(s) more than two frames late outside a stall's second; what was left of it ${c.ownBreakLargest.toFixed(2)} m from where the craft was drawn)`);
+  const out: ContactMiss[] = [];
+  if (c.ownBeyond > 0) out.push({ what: 'own', text: `the pilot's own craft was put back by more than half a metre ${c.ownBeyond} time(s) outside a stall's second, the largest ${c.ownLargest.toFixed(2)} m` });
+  if (c.ownBreaksLate > 0) out.push({ what: 'ownBreak', text: `the pilot's own craft broke ${c.ownBreakLateTicks} ticks after the picture had reached the tick it broke at (${c.ownBreaksLate} time(s) more than two frames late outside a stall's second; what was left of it ${c.ownBreakLargest.toFixed(2)} m from where the craft was drawn)` });
   if (c.pieceBeyond > 0 && c.worstBeyond) {
     const w = c.worstBeyond;
-    out.push(`${c.pieceBeyond} piece move(s) beyond what the piece's speed and the link explain, outside a stall's second: ${w.size.toFixed(2)} m of ${w.vesselId} where the bound is ${w.bound.toFixed(2)} m (its speed changed by ${w.speed.toFixed(1)} m/s; the picture ${w.lateTicks} ticks past the stamp; ${w.causes.join(',')})`);
+    out.push({ what: 'piece', text: `${c.pieceBeyond} piece move(s) beyond what the piece's speed and the link explain, outside a stall's second: ${w.size.toFixed(2)} m of ${w.vesselId} where the bound is ${w.bound.toFixed(2)} m (its speed changed by ${w.speed.toFixed(1)} m/s; the picture ${w.lateTicks} ticks past the stamp; ${w.causes.join(',')})` });
   }
   return out;
+}
+
+/**
+ * THE MISSES OF THE RESTATED LINE THAT ARE KNOWN AND NAMED (the lead's word of 2026-12-03 on the first 100 seeds
+ * of the compact stream), each by whose it is; null: a fault.
+ *   'the server's rule'   a staging run in which the pilot's own craft's OWN BREAK is shown more than two frames
+ *                         late: the session layer's budget lets the own craft's state forms out in bunches and
+ *                         its `destroy` behind them (seed 6: traced). EXPECTED UNTIL THE SERVER'S RULE IS IN (the
+ *                         own craft's records leave in the pump of the control tick that made them, ahead of
+ *                         everything): then this name goes and the miss is a fault.
+ *   'the picture at 300 ms'  a landing or an overheat run at a round trip of 300 ms whose own craft's outcome
+ *                         meets a picture that is not wholly drained (a hard landing: the watch arms two seconds
+ *                         before the ground and the drain is a fifth; a canopy staged into the flow: no watch
+ *                         can arm). There before vessel contact and stated since builder 3.
+ */
+export function knownMissOf(r: RunResult, miss: ContactMiss): string | null {
+  if (r.kind === 'staging' && miss.what === 'ownBreak') return "the server's rule";
+  if (r.kind !== 'staging' && r.profile.startsWith('rtt300') && miss.what !== 'piece') return 'the picture at 300 ms';
+  return null;
+}
+
+/** The misses of the restated line that no name covers: faults of a run on the compact stream. */
+export function contactFaultsOf(r: RunResult): string[] {
+  return contactMissesOf(r)
+    .filter((m) => knownMissOf(r, m) === null)
+    .map((m) => m.text);
 }
 
 export function watchOutcomeOrder(world: World, bot: Bot): OutcomeOrder {

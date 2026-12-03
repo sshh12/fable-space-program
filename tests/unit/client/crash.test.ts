@@ -13,7 +13,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { contactFaultsOf, faultsOf, reversalRun, runOf, type RunResult } from '../../net/client/harness/reversalRuns';
+import { contactSettings } from '../../net/client/harness/server';
 import { library } from '../../net/client/harness/world';
+
+/** The stream these runs fly on: the compact contact outcome with both withheld-pose rules (the harness's default once the servers have it), or every pose stated. */
+const COMPACT = contactSettings().compact && contactSettings().withhold;
 
 let defs: DefLibrary;
 const runs = new Map<number, RunResult>();
@@ -57,25 +61,40 @@ describe('the picture of a crash at 150 ms', () => {
    * of the size that reads RESYNCED, a reversal. How a piece that the server holds at rest in contact is drawn
    * is the "at rest" tell the lead asked the island's builder for (not built: the hand-off, "what is left").
    */
-  it('seed 6, the stack falling back on its pad: it breaks as the picture comes to the tick it broke at, the pilot\'s own craft never moves by half a metre, no piece moves by the size that reads RESYNCED', () => {
+  it('seed 6, the stack falling back on its pad: it breaks as the picture comes to the tick it broke at, the pilot\'s own craft is never put back whole by half a metre, no piece is put back by more than its speed and the link explain', () => {
     const r = runs.get(6)!;
     console.log(text(r));
     expect(r.crash, text(r)).not.toBeNull();
     expect(Math.abs(r.crash!.heldMs), text(r)).toBeLessThanOrEqual(34);
-    // In the frame of the first outcome nothing on screen moves by half a metre; in the break-up after it the pilot's own craft does not.
+    // In the frame of the first outcome nothing on screen moves by half a metre.
     expect(r.crash!.jump, text(r)).toBeLessThan(0.5);
     expect(r.crash!.ownJump, text(r)).toBeLessThan(0.5);
-    expect(r.crash!.ownLargest, text(r)).toBeLessThan(0.5);
     // A PIECE OF THE WRECK MAY BE PUT BACK WHERE THE SERVER HAS IT (contact is the server's), BY WHAT ITS SPEED AND
     // THE LINK EXPLAIN AND NO MORE (the line as the lead restated it on 2026-12-03, `ContactBound`): outside a
     // stall's second never by more than the larger of 5 m and (the speed the correction changed it by) x 0.3 s;
-    // the pilot's own craft never by more than half a metre. Nothing reads RESYNCED.
+    // the pilot's own craft, whole, never by more than half a metre. Nothing reads RESYNCED.
     console.log(`seed 6, the restated line: ${JSON.stringify(r.contact)}`);
     expect(contactFaultsOf(r), text(r)).toEqual([]);
     expect(r.contact!.ownBeyond, text(r)).toBe(0);
-    expect(r.contact!.ownBreaksLate, text(r)).toBe(0);
     expect(r.contact!.pieceBeyond, text(r)).toBe(0);
     expect(r.resynced, text(r)).toBe(0);
+  });
+
+  /**
+   * THE SERVER'S RULE FOR THE OWN CRAFT'S RECORDS (the lead's word of 2026-12-03; with the server's builder): the
+   * pilot's own craft's outcomes and operations leave in the pump of the control tick that made them, ahead of
+   * everything. ON THE COMPACT STREAM IT IS NOT IN YET, AND THIS CASE IS EXPECTED TO FAIL THERE UNTIL ITS COMMIT
+   * LANDS (then the marker goes): the stack's second strike, 4.6 s after the first, breaks the pilot's own
+   * craft; its state forms of the second before were let out in bunches, 1 to 9 ticks past their stamps, and
+   * its `destroy` behind them reaches the picture 8 ticks past its stamp, so the craft stands whole for four
+   * frames after it broke and what is left of it is 3.3 m from where the whole craft was drawn (traced:
+   * `out/scratch/netcode-client/b7-own6.ts`; the watch was armed and the lead drained). On the stream with
+   * every pose stated the same `destroy` arrives 4 ticks early and the case holds.
+   */
+  (COMPACT ? it.fails : it)("seed 6, THE SERVER'S RULE: the pilot's own craft's own break is shown within two frames of the picture reaching the tick it broke at, and what is left of it is where the craft was drawn", () => {
+    const r = runs.get(6)!;
+    expect(r.contact!.ownBreaksLate, text(r)).toBe(0);
+    expect(r.crash!.ownLargest, text(r)).toBeLessThan(0.5);
   });
 
   /**
@@ -84,14 +103,14 @@ describe('the picture of a crash at 150 ms', () => {
    * another is told whole by its `outcome`. The session's downstream budget lets the thirty-odd outcomes of
    * this break-up out over tens of ticks while the frames go on, so a frame states a member where the contact
    * left it BEFORE the session has been sent the outcome that says so: taken as a pose correction it is
-   * beyond the island's bounds, and the island is asked for again (three times in this run). THE LINE IS THE
-   * SERVER'S CURE (the session layer offers no pose of a member to a session while an outcome of that member
-   * is queued and unsent for it; server-persistence, builder 8): no frame names such a member, and the run
-   * asks for no island. EXPECTED TO FAIL UNTIL THAT COMMIT IS IN (counted at the replica's door,
-   * `watchOutcomeOrder`): the marker goes with it. The client is not adapted to the stream as it is: the
-   * outcome wait that tried (3efbd328) is taken out (94200e6c).
+   * beyond the island's bounds, and the island is asked for again. THE LINE IS THE STREAM OF THE COMPACT CONTACT
+   * OUTCOME WITH THE WITHHELD POSES (the session layer offers no pose of a member to a session while an outcome
+   * of that member is queued and unsent for it, and the host none of a member whose outcome is due): no frame
+   * names such a member, and the run asks for no island. IT HOLDS ON THAT STREAM AND IS EXPECTED TO FAIL ON THE
+   * STREAM WITH EVERY POSE STATED (`NET_CONTACT=stated`; counted at the replica's door, `watchOutcomeOrder`).
+   * The client is not adapted to either: the outcome wait that tried (3efbd328) is taken out (94200e6c).
    */
-  it.fails('seed 6: no frame states a member of which an outcome stamped at or before the frame has not been sent, and the island is never asked for again', () => {
+  (COMPACT ? it : it.fails)('seed 6: no frame states a member of which an outcome stamped at or before the frame has not been sent, and the island is never asked for again', () => {
     const r = runs.get(6)!;
     const order = r.outcomeOrder!;
     console.log(`seed 6: ${order.outcomes} outcomes heard, ${order.overtaken} of a member that a frame of the outcome's tick or a later one had stated first (by up to ${order.overtakenByTicks} ticks); ${r.resyncsAsked} resyncs asked: ${r.resyncReasons.join('; ').slice(0, 300)}`);
