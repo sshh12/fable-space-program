@@ -421,6 +421,8 @@ export class PredictingReplica {
   standing: { tick: number; event: SimEvent['type'] } | null = null;
   private passed = -Infinity;
   private heard = -Infinity;
+  /** The newest tick the stream of the server's operations and frames has come to (`streamed`): what an answered input waits for. */
+  private streamTo = -Infinity;
   /** The newest frame heard when the caller last gave a stand up (`letGo`): until a newer one comes no stand is made. NaN: none was given up. */
   private heardAtLetGo = NaN;
   private twin: Island | null = null;
@@ -623,8 +625,22 @@ export class PredictingReplica {
   /** A frame of the server of `tick` has arrived (a key, a delta): every operation of the ticks up to it stood before it in the stream. */
   frame(tick: number): void {
     if (tick > this.heard) this.heard = tick;
-    // (An input the server answered, whose tick the server's frames have now reached: `confirm`.)
-    for (const e of this.own) if (e.pending && e.answered !== null && e.answered.at <= this.heard) this.show(e, e.answered.at, e.answered.late);
+    this.streamed(tick);
+  }
+
+  /**
+   * THE STREAM OF THE SERVER'S OPERATIONS AND FRAMES HAS COME TO `tick` (a frame of that tick, or an operation
+   * stamped with it): every operation of an earlier tick that is no outcome stood before it in the stream (they
+   * arrive in the island's order), and the pilot's own craft's outcomes with them (they wait no pump). An input
+   * the server answered for that tick or an earlier one is executed now (`confirm`). AN OPERATION COUNTS, NOT ONLY
+   * A FRAME: a pump says a tick's operations BEFORE its frame, and an operation of the tick after a staging names
+   * the piece that staging made (the thousand seeds on 7551e949: an `outcome` of the escape tower one tick after
+   * the stage that shed it found no such member while the stage waited for the frame, and the island was asked
+   * for: seeds 0, 270, 549).
+   */
+  private streamed(tick: number): void {
+    if (tick > this.streamTo) this.streamTo = tick;
+    for (const e of this.own) if (e.pending && e.answered !== null && e.answered.at <= this.streamTo) this.show(e, e.answered.at, e.answered.late);
   }
 
   /**
@@ -727,6 +743,7 @@ export class PredictingReplica {
     }
     this.passed = -Infinity;
     this.heard = Math.max(this.heard, message.tick);
+    this.streamTo = Math.max(this.streamTo, message.tick);
     // Own inputs: what the server answered before this island was sent is in it (applied, or in its queue). The
     // rest it had not seen: an input stamped after the island's tick is queued again from here, an older one will
     // be applied late (here, until the server says where).
@@ -775,6 +792,8 @@ export class PredictingReplica {
       this.stats.opsBeforeEnter++;
       return;
     }
+    // (The stream has come to this tick: an input the server answered for it or an earlier one is executed, `confirm`.)
+    this.streamed(m.tick);
     // Its own copy (a separation its own step made on a timer, a rebase by the same rule): nothing to do.
     const body = this.bodyOf(m);
     if (body === null) {
@@ -1057,8 +1076,9 @@ export class PredictingReplica {
       // changed meanwhile (the thousand seeds on 039f659d, seed 807: a stage answered for tick ..957 reached the
       // replica 67 ms before the `destroy` of tick ..952 that a collision had made of the capsule; the stage parted a
       // craft of four parts that had three on the server, and four frames drew pieces that then rejoined). It waits
-      // for the frame (`frame`), or for the caller to give the wait up (`showAnswered`).
-      if (at > this.heard) {
+      // until the stream has come to that tick (`streamed`: a frame of it, or an operation stamped with it or a
+      // later one), or for the caller to give the wait up (`showAnswered`).
+      if (at > this.streamTo) {
         e.answered = { at, late, sinceMs: this.nowMs };
         this.stats.answersHeld++;
         return;
@@ -1106,7 +1126,7 @@ export class PredictingReplica {
     this.mark(late === null ? e.queuedAt : at, 'late');
   }
 
-  /** True: an input the server answered waits for the server's frame of its tick (`confirm`). */
+  /** True: an input the server answered waits for the server's stream to come to its tick (`confirm`, `streamed`). */
   get answeredWaiting(): boolean {
     for (const e of this.own) if (e.pending && e.answered !== null) return true;
     return false;
