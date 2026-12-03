@@ -252,6 +252,8 @@ export interface WorldOptions {
   scenario: string;
   rules?: UniverseRules;
   defs?: DefLibrary;
+  /** The server's stream follows a session out of the island that ended its pilot's vessel (`ServerOptions.followOut`; absent: the run's setting, off by default). */
+  followOut?: boolean;
 }
 
 export class World {
@@ -267,14 +269,15 @@ export class World {
     readonly defs: DefLibrary,
     readonly rules: UniverseRules,
     scenarioId: string,
+    followOut: boolean | undefined,
   ) {
     const { scenario } = scenarioOf(defs, scenarioId);
-    this.server = new InProcessServer({ defs, terrain: flatTerrain(defs), scheduler: this.scheduler, epochTick: tickOfInstant(scenario.startUt, `scenarios/${scenarioId}.json: startUt`), rules });
+    this.server = new InProcessServer({ defs, terrain: flatTerrain(defs), scheduler: this.scheduler, epochTick: tickOfInstant(scenario.startUt, `scenarios/${scenarioId}.json: startUt`), rules, ...(followOut !== undefined ? { followOut } : {}) });
   }
 
   static async create(opts: WorldOptions): Promise<World> {
     const defs = opts.defs ?? (await library());
-    return new World(defs, opts.rules ?? DEFAULT_UNIVERSE_RULES, opts.scenario);
+    return new World(defs, opts.rules ?? DEFAULT_UNIVERSE_RULES, opts.scenario, opts.followOut);
   }
 
   /** A terrain authority of a client's own (the same flat ground the server stands on). */

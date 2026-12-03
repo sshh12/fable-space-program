@@ -40,6 +40,13 @@ export interface ServerOptions {
   serverId?: string;
   /** True while this gateway refuses every Hello with 'standby' (a stage move). */
   standby?: boolean;
+  /**
+   * The stream's rule of request universe-directory-29 (`MessagesOptions.followOut`, the universe's c9848dc8): a
+   * session whose pilot's vessel the island has ended is still handed the operation that ended it and what the
+   * island reports up to the control tick that follows. Absent: `followOutSetting()` (off, as every server has
+   * it until the universe turns its default; `NET_FOLLOW_OUT=1` flies a run with it).
+   */
+  followOut?: boolean;
 }
 
 interface Gate {
@@ -106,6 +113,11 @@ export function contactSettings(): { compact: boolean; withhold: boolean } {
   return { compact: list.includes('compact'), withhold: list.includes('withhold') };
 }
 
+/** `NET_FOLLOW_OUT=1` in the environment of a run: the stream follows a session out of the island that ended its pilot's vessel (`ServerOptions.followOut`). Off in a page and by default. */
+export function followOutSetting(): boolean {
+  return typeof process !== 'undefined' && !!process.env && process.env['NET_FOLLOW_OUT'] === '1';
+}
+
 export class InProcessServer implements ServerHost {
   readonly defs: DefLibrary;
   readonly rules: UniverseRules;
@@ -160,6 +172,8 @@ export class InProcessServer implements ServerHost {
    * (`ServerConfig.withholdPoses`, with the key's members named by id, `setKeyMembers`: the server's 53c733bb).
    */
   readonly contact: { compact: boolean; withhold: boolean };
+  /** The stream follows a session out of the island that ended its pilot's vessel (`ServerOptions.followOut`). */
+  readonly followOut: boolean;
   /** Members the island was told it no longer knows a replica's state of (`Island.replicaLost`), counted. */
   replicasLost = 0;
   /** Keys handed to a session's server half, with the vessel ids each stated and the slot of each (as the host made the key: the session layer may leave members out of what it sends). */
@@ -192,7 +206,8 @@ export class InProcessServer implements ServerHost {
     this.u = new Universe({ defs: opts.defs, system: this.system, rules: this.rules, time, storage: this.storage, epochTick: opts.epochTick, craftIds: this.ids });
     this.host = new UniverseHost({ universe: this.u, terrain: opts.terrain, recordOps: true, padDuties: false });
     // (The host's own withheld-pose rule is its option since the universe's 0a3bc5f7: on with the session layer's.)
-    this.feed = new HostMessages(this.host, { withholdDuePoses: this.contact.withhold });
+    this.followOut = opts.followOut ?? followOutSetting();
+    this.feed = new HostMessages(this.host, { withholdDuePoses: this.contact.withhold, followOut: this.followOut });
     this.host.taps.push({
       advanced: (islandId) => {
         const h = this.host.islands.get(islandId);

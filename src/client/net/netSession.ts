@@ -27,11 +27,12 @@ import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, WIRE_CONSTANTS, type ClockMes
 import type { ClientStores, FlightSession, LaunchQueueEntry, SeatResult, SpawnRequest, Subscriptions, UniverseCommands } from '@/core/contracts/session';
 import { CONTROL_TICK_STEPS, type SimEvent, type SimSnapshot, type SurfaceTarget } from '@/core/contracts/sim';
 import { terrainRefusalText, type TerrainLoadResult, type TerrainProvider, type TerrainRefusal } from '@/core/contracts/terrain';
+import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { ClientDriver, ClientSession, deltaMatchesKey, dequantizePose, encodeMessage, initialLead, leadParams, makePose, nextLead, type LeadParams, type Scheduler, type Transport } from '@/net';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
-import { BodyFrames, FarSet, TerrainPolicy, type InputReceipt, type Island, type IslandDeps, type IslandInput } from '@/sim/island';
+import { BodyFrames, FarSet, TerrainPolicy, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput } from '@/sim/island';
 import type { Vessel } from '@/sim/vessel';
 import { PATCH_REFRESH_STEPS, Planning } from '@/sim/view/planning';
 import { Presenter, type HostBlocks, type PresentedHost } from '@/sim/view/presenter';
@@ -316,6 +317,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private upOffsetFallback = 0;
   private lag = 0;
   private activeId: string | null = null;
+  /** The revision of the pilot's vessel as the island last stated it (`syncRoster`: what is kept in view of a craft that is gone carries it). */
+  private activeRevision = 0;
   private resolveReady!: () => void;
   private isReady = false;
   private latched: ControlInputs = { ...NEUTRAL_CONTROLS, translate: { ...NEUTRAL_CONTROLS.translate } };
@@ -1178,15 +1181,20 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // where it left until a sample of the tier names it. (A replay makes the departure again: the same id.)
     const departures = this.replica.takeDepartures();
     for (const d of departures) if (d.reason === 'left' && d.vesselId !== this.activeId) this.near.know(d.vessel, d.bodyId, Math.round(d.ut * TICKS_PER_SECOND), this.scheduler.now());
-    // The roster: the island's members, then the near tier's vessels that are no member.
+    // The roster: the island's members, then the near tier's vessels that are no member. A MEMBER THE SERVER SAID IS
+    // REMOVED IS NOT IN IT, whatever the replica's island still holds (review 1, finding 6: the stream handed the
+    // session every operation of its craft's destruction but the last, the replica kept a one-part wreck that
+    // was not there, and the picture drew it). The server's `vesselRemoved` is on the reliable stream and is
+    // shown when the picture has come to its tick; from there the vessel is not drawn.
+    const drawn = this.removed.size === 0 ? members : members.filter((m) => !this.removed.has(m.vessel.id));
     const near = this.near.drawn((id) => island.member(id) !== null);
-    let same = members.length + near.length === this.roster.length && members.length === this.rosterMembers;
-    if (same) for (let i = 0; i < members.length; i++) if (members[i]!.vessel !== this.roster[i]) same = false;
-    if (same) for (let i = 0; i < near.length; i++) if (near[i] !== this.roster[members.length + i]) same = false;
+    let same = drawn.length + near.length === this.roster.length && drawn.length === this.rosterMembers;
+    if (same) for (let i = 0; i < drawn.length; i++) if (drawn[i]!.vessel !== this.roster[i]) same = false;
+    if (same) for (let i = 0; i < near.length; i++) if (near[i] !== this.roster[drawn.length + i]) same = false;
     if (!same) {
-      if (members.length !== this.rosterMembers) this.plan.stageInfoDirty = true;
-      this.roster = [...members.map((m) => m.vessel), ...near];
-      this.rosterMembers = members.length;
+      if (drawn.length !== this.rosterMembers) this.plan.stageInfoDirty = true;
+      this.roster = [...drawn.map((m) => m.vessel), ...near];
+      this.rosterMembers = drawn.length;
       this.touch();
     }
     // (Between ships the view stays with the craft that was left: a seat the held island still states is not taken.)
@@ -1200,20 +1208,39 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       this.plan.patchesDirty = true;
       this.plan.stageInfoDirty = true;
     }
-    const m = this.activeId !== null ? island.member(this.activeId) : null;
+    // THE PILOT'S OWN CRAFT IS GONE (review 1, finding 6; request netcode-client-5): the replica's island no longer
+    // holds it (an operation of the server ended it: the island names the departure with its NEXT advance, not
+    // with the one that applied the operation), or the server said `vesselRemoved` of it (whatever the replica
+    // still holds: the session does not depend on the stream's last operation). THE SEAT FOLLOWS: the view has
+    // lost its vessel (`seated` false: the snapshot names no active vessel, levers and seat commands are given to
+    // nobody), what stays in view is where the craft was (the wreck's place, no parts), and the pilot can take
+    // another seat: a spawn or an attach that is answered with one is aboard again.
+    const held = this.activeId !== null ? island.member(this.activeId) : null;
+    const m = held !== null && this.removed.has(held.vessel.id) ? null : held;
     if (m) {
       if (this.active !== m.vessel) {
         this.active = m.vessel;
         this.touch();
       }
+      this.activeRevision = m.revision;
       if (!this.view.present) this.view.regain();
     } else if (this.view.present && this.activeId !== null) {
-      const d = departures.find((x) => x.vesselId === this.activeId);
-      if (d) {
-        this.view.lose(d);
-        this.view.keepWreck();
-      }
+      this.view.lose(departures.find((x) => x.vesselId === this.activeId) ?? this.departureOfOwn(island, held !== null ? held.vessel : this.active));
+      this.view.keepWreck();
+      this.plan.stageInfoDirty = true;
+      this.touch();
     }
+  }
+
+  /** The departure of the pilot's own craft when the island named none (`syncRoster`): the vessel as the session last held it, where it was. */
+  private departureOfOwn(island: Island, vessel: Vessel): Departure {
+    const ut = utOfTick(island.tick);
+    // (A member the replica still holds is asked where it stands about the body, and what stays in view is a copy of it
+    // there: the island goes on stepping its own. One that is gone was put into the body's frame by the island as it left.)
+    const state = island.stateOf(vessel.id);
+    const last: Vessel = state ? Object.assign(Object.create(Object.getPrototypeOf(vessel) as object) as Vessel, vessel, { r: v3.clone(state.r), v: v3.clone(state.v) }) : vessel;
+    const fixed = quat.rotateInv(this.frames.orientAt(island.bodyId, ut), v3.normalize(last.r));
+    return { vesselId: last.id, name: last.name, ut, reason: 'destroyed', bodyId: island.bodyId, latitude: Math.atan2(fixed.z, Math.hypot(fixed.x, fixed.y)), longitude: Math.atan2(fixed.y, fixed.x), vessel: last, revision: this.activeRevision };
   }
 
   snapshot(): SimSnapshot {
