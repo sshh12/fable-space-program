@@ -50,7 +50,7 @@ export interface Correction {
   vesselId: string | null;
   /** Per member: drawn position minus true position, island frame, m (the session's visual offset). */
   offsets: Map<string, Vec3>;
-  /** Why: the kinds of what arrived ('op', 'outcome', 'retime', 'controls', 'event', 'pose', 'enter', 'refused', 'late', 'left'). */
+  /** Why: the kinds of what arrived ('op', 'outcome', 'retime', 'controls', 'event', 'pose', 'enter', 'refused', 'late', 'route'). */
   causes: string[];
   /**
    * THE WRECK ARRIVING: the vessels the server's threshold operations that brought this replay about are of (an
@@ -72,6 +72,8 @@ export interface ReplicaStats {
   correctionSizes: number[];
   /** Own inputs the server applied at another tick than they were stamped for. */
   retimed: number;
+  /** Own inputs the server applied AT ONCE at their stamp tick where the replica had queued them (the same tick by the other route: `confirm`). */
+  rerouted: number;
   /** Pose corrections made for a key or a delta out of tolerance, and those left out because the pose was beyond the island's bounds while an own input was unanswered. */
   poseCorrections: number;
   posesBeyondBounds: number;
@@ -203,7 +205,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0 };
 
   private readonly ring = new Map<number, Uint8Array>();
   /** When each state of the ring was made, on the session's clock, ms (NaN when the caller states no time: the ring is then a span of ticks alone). */
@@ -580,26 +582,51 @@ export class PredictingReplica {
   /**
    * The server applied the input `id` at `appliedTick` (null: at its stamp). An input the server applied at
    * another tick than its stamp is moved there (a re-time: a correction, never a reversal).
+   *
+   * `atOnce`: THE ROUTE, AS THE SERVER NAMES IT (request universe-directory-17 item 2, built in 2e3cded7 and
+   * carried by the session layer since request server-persistence-5: an `inputAck` names an input under `late`
+   * when the island stood AT its stamp or past it and applied it within the call, WITHOUT a step made for it,
+   * also when that tick is the stamp; under `stamped` when the island held it in its queue and stepped to the
+   * stamp for it). The replica queued it; an at-once input is applied at once at that tick instead, which at the
+   * stamp itself moves no tick and changes the island all the same (`ReplicaStats.rerouted`: a coasting island
+   * that steps for a queued input is another island than one that did not: the stalled descent's resync).
    */
-  confirm(id: string, appliedTick: number | null): void {
+  confirm(id: string, appliedTick: number | null, atOnce = false): void {
     const e = this.own.find((x) => x.id === id);
     if (!e || !this.island) return;
+    // (What the replica took for its route while the answer was on its way: `arrivedAtStamp`.)
+    const guessed = !e.pending && e.late === null && this.arrivedAtStamp(e);
     e.confirmed = true;
     const at = appliedTick ?? e.stamp;
+    // (Where it is applied at once; null: by the island's queue at its stamp.)
+    const late = atOnce || at !== e.stamp ? at : null;
     if (e.pending) {
       // Shown from the server's answer on: by its queue at the stamp, or at once where the server applied it late.
       // (Nothing of it was shown: a tick the replica has not reached is reached in its own time.)
       e.pending = false;
-      if (at !== e.stamp) e.late = at;
-      this.mark(at === e.stamp ? e.queuedAt : at, 'late');
+      e.late = late;
+      this.mark(late === null ? e.queuedAt : at, 'late');
       return;
     }
-    if (at === (e.late ?? e.stamp)) return;
+    if (guessed) {
+      // The guess was "at once at its stamp": right when the server says so, and otherwise the island's queue after all.
+      if (late === e.stamp) {
+        e.late = late;
+        return;
+      }
+      if (late === null) {
+        this.stats.rerouted++;
+        this.mark(e.queuedAt, 'route');
+        return;
+      }
+    } else if (late === e.late) return;
     // (An input whose stamp the replica has not come to was not executed here yet: nothing of it was shown.)
     const shown = (e.late ?? e.stamp) <= this.island.tick;
-    e.late = at === e.stamp ? null : at;
-    this.stats.retimed++;
-    this.mark(e.queuedAt, 'retime');
+    const moved = at !== (e.late ?? e.stamp);
+    e.late = late;
+    if (moved) this.stats.retimed++;
+    else this.stats.rerouted++;
+    this.mark(e.queuedAt, moved ? 'retime' : 'route');
     // Shown, and applied by the server at a tick this replica has not reached: it stands there from now on (the
     // server's clock has passed that tick, so this is no prediction, and what was shown stays shown).
     if (shown && at > this.island.tick) this.floorTick = Math.max(this.floorTick, at);
@@ -613,24 +640,6 @@ export class PredictingReplica {
     if (e.pending) return false;
     this.mark(e.queuedAt, 'refused');
     return e.ok === true;
-  }
-
-  /**
-   * THE VESSEL LEFT ITS ISLAND FOR THE DIRECTORY'S RAILS AT `tick` (the pilot's clock runs above the physics
-   * warp from there: ARCHITECTURE 6.1). What the server's island did not come to before it was taken is not in
-   * the vessel the directory holds: an input of the pilot stamped after `tick` was never applied (the server
-   * answered it "applied at its stamp" when it queued it, and the queue went with the island: request
-   * universe-directory-17). The replica is the island as it stood at `tick` without those inputs, on rails from
-   * there. (Found by the entry over the wire: SAS switched on in the control tick the warp was asked in was
-   * shown through the whole cruise, the craft the cruise ended with had it off and stood 110 mm from where the
-   * replica's one step under that SAS had put it.)
-   */
-  leftAt(tick: number): void {
-    if (!this.island) return;
-    const kept = this.own.filter((e) => (e.late ?? e.stamp) <= tick);
-    if (kept.length === this.own.length) return;
-    this.own = kept;
-    this.mark(tick, 'left');
   }
 
   /**
@@ -694,12 +703,14 @@ export class PredictingReplica {
   }
 
   /**
-   * An input the server applied at its stamp, but AFTER an earlier input of the pilot that was late and applied
-   * at that same tick: it reached the server while its island stood at the stamp, so it was applied there at
-   * once, after the late ones (inputs arrive in the order they were given). The replica does the same; queued
-   * ahead, the island's canonical order would put it before a late input given earlier.
+   * An input THE SERVER HAS NOT ANSWERED YET that follows an earlier input of the pilot which was applied at
+   * once at this input's stamp tick: it reached the server while its island stood at the stamp (inputs arrive
+   * in the order they were given), so it is applied there at once too, after the earlier one; queued ahead, the
+   * island's canonical order would put it before. A GUESS UNTIL THE ANSWER: the acknowledgement names the route
+   * (`confirm`), and an answered input takes the route it was told.
    */
   private arrivedAtStamp(e: OwnEntry): boolean {
+    if (e.confirmed) return false;
     for (const x of this.own) if (!x.pending && x.late === e.stamp && x.order < e.order) return true;
     return false;
   }

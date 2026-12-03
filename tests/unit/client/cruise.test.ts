@@ -102,21 +102,51 @@ describe('a cruise above the physics warp at 150 ms', () => {
     s.stop();
   }, 120_000);
 
-  it.fails('REQUEST universe-directory-17, item 1 (red today): a command the server answered "applied" is in the craft the cruise ends with', async () => {
+  /**
+   * REQUEST universe-directory-17, item 1, AS THE UNIVERSE BUILT IT (2e3cded7; the session layer's lines: request
+   * server-persistence-5; the harness's glue takes them since builder 6). The command is answered "ok, applied
+   * at its stamp" while it waits in the island's queue; the rate request that arrived with it takes the vessel
+   * out of its island BEFORE that stamp, and the command is never applied. THE SERVER NOW SAYS SO: the same id
+   * is answered once more, not ok, with the sentence. The session takes the command out of its replica on that
+   * word (its own rule for the case, `PredictingReplica.leftAt`, is gone) and a setting may be given again.
+   * (Until 2e3cded7 this was an expected fail that asked for the command to BE in the craft; the universe
+   * chose to tell instead.)
+   */
+  it('a command the server answered "applied" and never applied (the craft left its island for the cruise before the stamp) is answered ONCE MORE, not ok, and is in neither craft', async () => {
     const { world, bot, vesselId } = await inOrbit();
     const s = bot.session;
-    const results: { ok: boolean; appliedTick: number | null }[] = [];
+    const results: { cmdId: number; ok: boolean; reason: string | null }[] = [];
     bot.onFrame = (snapshot) => {
-      for (const e of snapshot.events) if (e.type === 'commandResult') results.push({ ok: e.ok, appliedTick: e.appliedTick });
+      for (const e of snapshot.events) if (e.type === 'commandResult') results.push({ cmdId: e.cmdId, ok: e.ok, reason: e.reason ?? null });
     };
-    s.commands.setSasEnabled(true);
+    const given = s.commands.setSasEnabled(true);
+    expect(given).toMatchObject({ ok: true, pending: true });
+    const cmdId = (given as { cmdId: number }).cmdId;
     s.commands.setWarpLevel(MAX_PHYSICS_WARP_INDEX + 2);
     await world.run(1.5);
-    // (Both were answered: the command "ok, applied at its stamp", then the rate.)
-    expect(results.filter((r) => r.ok).length).toBeGreaterThanOrEqual(2);
+    expect(s.peek().time!.rate).toBeGreaterThan(PHYSICS);
+    const answers = results.filter((r) => r.cmdId === cmdId);
+    const text = `the answers to the command: ${JSON.stringify(answers)}; all: ${JSON.stringify(results)}; dropped ${s.netStats().commandsDropped}; the harness told ${world.server.commandsDroppedQueued} command(s) dropped`;
+    console.log(text);
+    // Answered twice: applied (it was in the island's queue), then not (the island never came to its stamp).
+    expect(answers.map((r) => r.ok), text).toEqual([true, false]);
+    expect(answers[1]!.reason, text).toMatch(/left its island/);
+    expect(s.netStats().commandsDropped, text).toBe(1);
+    expect(world.server.commandsDroppedQueued, text).toBe(1);
+    // Neither craft has it: the one the session shows through the cruise, the one the cruise ends with.
+    expect(s.peek().readouts.sasEnabled, text).toBe(false);
     s.commands.setWarpLevel(0);
     await world.run(1.5);
-    expect(serverVessel(world, vesselId)!.sas.enabled).toBe(true);
+    expect(s.peek().time!.rate).toBe(1);
+    expect(serverVessel(world, vesselId)!.sas.enabled, text).toBe(false);
+    expect(s.peek().readouts.sasEnabled, text).toBe(false);
+    expect(s.netStats().reversals, text).toBe(0);
+    expect(s.correctionLog.filter((c) => c.size > TOLERANCE.position), text).toEqual([]);
+    // The setting can be given again, and is taken this time.
+    expect(s.commands.setSasEnabled(true).ok).toBe(true);
+    await world.run(1);
+    expect(serverVessel(world, vesselId)!.sas.enabled, text).toBe(true);
+    expect(s.peek().readouts.sasEnabled, text).toBe(true);
     s.stop();
   }, 120_000);
 });

@@ -50,8 +50,15 @@ interface Gate {
   accountId: string | null;
   token: string | null;
   key: SessionKey | null;
-  /** Host input number -> the wire sample it was (null: a command) and the tick it was applied at. */
-  applied: Map<number, { wireSeq: number | null; tick: number }>;
+  /** Host input number -> the wire sample it was (null: a command), the tick it was applied at, and its route (`InputFate` 'atOnce': applied in the call, no step made for it). */
+  applied: Map<number, { wireSeq: number | null; tick: number; atOnce: boolean }>;
+  /**
+   * Host input number -> the client's number of every input the universe told QUEUED (a lever sample's wire
+   * number, a command's id), kept until its stamp has passed: an input that waits in an island's queue when its
+   * vessel leaves the island is never applied, and the universe says so once more (`HostMessages.dropped`,
+   * request universe-directory-17 item 1; the session layer's lines: request server-persistence-5, B).
+   */
+  queuedOf: Map<number, { wireSeq: number | null; cmdId: number | null; stampTick: number }>;
   lastWireSeq: number;
   lastDurableAt: number;
   lastSlowAt: number;
@@ -237,7 +244,7 @@ export class InProcessServer implements ServerHost {
       transport.close(1006, 'unreachable');
       return;
     }
-    const gate: Gate = { gateway, transport, driver: null as unknown as ServerDriver, accountId: null, token: null, key: null, applied: new Map(), lastWireSeq: 0, lastDurableAt: -Infinity, lastSlowAt: -Infinity, lastNearAt: -Infinity, lastFarAt: -Infinity, lastRelevantAt: -Infinity, closed: false };
+    const gate: Gate = { gateway, transport, driver: null as unknown as ServerDriver, accountId: null, token: null, key: null, applied: new Map(), queuedOf: new Map(), lastWireSeq: 0, lastDurableAt: -Infinity, lastSlowAt: -Infinity, lastNearAt: -Infinity, lastFarAt: -Infinity, lastRelevantAt: -Infinity, closed: false };
     gate.driver = new ServerDriver({
       transport,
       scheduler: this.scheduler,
@@ -296,6 +303,7 @@ export class InProcessServer implements ServerHost {
     if (old && old !== gate) {
       old.closed = true;
       gate.applied = old.applied;
+      gate.queuedOf = old.queuedOf;
       gate.lastWireSeq = old.lastWireSeq;
     }
     const token = `tok-${accountId}-${++this.tokens}`;
@@ -357,8 +365,10 @@ export class InProcessServer implements ServerHost {
           }
           if (this.leversDropped.includes(sample.seq)) continue;
           const a = this.host.input(accountId, { kind: 'controls', vesselId, controls: controlsOfWire(sample), sasHold: sample.sasHold }, sample.applyTick);
-          if (a.acceptance.accepted && a.receipt) {
-            gate.applied.set(a.seq, { wireSeq: sample.seq, tick: a.receipt.appliedTick });
+          if (a.acceptance.accepted && a.receipt && a.fate !== 'refused') {
+            // THE ROUTE IS TOLD (request server-persistence-5, A): queued for its stamp, or applied at once in the call.
+            gate.applied.set(a.seq, { wireSeq: sample.seq, tick: a.receipt.appliedTick, atOnce: a.fate === 'atOnce' });
+            if (a.fate === 'queued') gate.queuedOf.set(a.seq, { wireSeq: sample.seq, cmdId: null, stampTick: a.receipt.appliedTick });
             this.inputsApplied++;
           } else if (!this.dropSilently) {
             // The universe did not take it (the vessel is no island's, the holder refused): the gateway says so (server/gate/gateway.ts).
@@ -385,7 +395,8 @@ export class InProcessServer implements ServerHost {
           return;
         }
         const a = this.host.input(accountId, input, message.tick);
-        if (a.acceptance.accepted && a.receipt) gate.applied.set(a.seq, { wireSeq: null, tick: a.receipt.appliedTick });
+        if (a.acceptance.accepted && a.receipt) gate.applied.set(a.seq, { wireSeq: null, tick: a.receipt.appliedTick, atOnce: a.fate === 'atOnce' });
+        if (a.fate === 'queued' && a.receipt) gate.queuedOf.set(a.seq, { wireSeq: null, cmdId: message.cmdId, stampTick: a.receipt.appliedTick });
         if (a.receipt) this.noteQueued(vesselId!, a.receipt.appliedTick);
         const r = commandResultOf(message.cmdId, a);
         this.answered.set(`${accountId}/${message.cmdId}`, r);
@@ -474,6 +485,7 @@ export class InProcessServer implements ServerHost {
     for (const gate of this.gates) {
       const accountId = gate.accountId;
       if (gate.closed || accountId === null || gate.driver.session.phase !== 'online') continue;
+      this.tellDropped(gate, accountId);
       const batch = this.feed.take(accountId, gate.key ? { key: gate.key, quantise: quantizePose } : null);
       for (const m of batch) this.pass(gate, m);
       const pilot = this.u.pilots.get(accountId);
@@ -536,6 +548,40 @@ export class InProcessServer implements ServerHost {
     }
   }
 
+  /** Inputs the universe told queued and then dropped, told to their clients (lever samples; commands). */
+  inputsDroppedQueued = 0;
+  commandsDroppedQueued = 0;
+
+  /**
+   * THE INPUT THAT IS NEVER APPLIED (request universe-directory-17 item 1, built by the universe in 2e3cded7;
+   * the session layer's lines: request server-persistence-5, B, by polling as the shard does). An input the
+   * universe told QUEUED whose vessel left its island before the island came to the stamp (a rate above the
+   * physics warp hands the craft to the directory) is handed out once by `HostMessages.dropped`: a lever
+   * sample is told dropped in the client's number (`inputDropped`, reason 'refused': the session layer takes a
+   * sample it holds as applied), a command's `commandResult` is said again, not ok, with the sentence.
+   */
+  private tellDropped(gate: Gate, accountId: string): void {
+    for (const d of this.feed.dropped(accountId)) {
+      const q = gate.queuedOf.get(d.seq);
+      gate.queuedOf.delete(d.seq);
+      // (Its acknowledgement, where it still waits for its durable batch, is not said: only the drop is.)
+      gate.applied.delete(d.seq);
+      if (!q || this.dropSilently) continue;
+      if (q.wireSeq !== null) {
+        const seq = q.wireSeq;
+        gate.driver.enter((s) => void s.inputRefused(seq));
+        this.inputsDroppedQueued++;
+      } else if (q.cmdId !== null) {
+        const r = { type: 'commandResult' as const, cmdId: q.cmdId, ok: false, appliedTick: null, reason: 'The craft left its island before the command was applied', alternative: null };
+        this.answered.set(`${accountId}/${q.cmdId}`, r);
+        gate.driver.enter((s) => s.commandResult(r.cmdId, r.ok, r.appliedTick, r.reason, r.alternative));
+        this.commandsDroppedQueued++;
+      }
+    }
+    // (An input whose stamp has long passed is not dropped any more: the newest few hundred are kept.)
+    while (gate.queuedOf.size > 512) gate.queuedOf.delete(gate.queuedOf.keys().next().value as number);
+  }
+
   /** The state of every object outside the islands at the ticks since the last slice, as the directory has it (`UniverseHost.farStateAt`): the truth a client's near tier is compared with. */
   private noteFar(): void {
     const tick = Math.floor(this.u.liveTick());
@@ -570,7 +616,7 @@ export class InProcessServer implements ServerHost {
       const told = (seq: number): void => {
         const a = gate.applied.get(seq);
         gate.applied.delete(seq);
-        if (a && a.wireSeq !== null) gate.driver.enter((s) => s.inputApplied(a.wireSeq!, a.tick));
+        if (a && a.wireSeq !== null) gate.driver.enter((s) => s.inputApplied(a.wireSeq!, a.tick, a.atOnce));
       };
       for (const r of m.stamped) for (let seq = r.from; seq <= r.to; seq++) told(seq);
       for (const l of m.late) told(l.seq);

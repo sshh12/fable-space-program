@@ -101,6 +101,8 @@ export interface NetStats {
   inputsLost: number;
   /** Lever samples the server said it dropped (`inputDropped`, protocol 7: taken out of the replica at once and stated again). */
   inputsDropped: number;
+  /** Commands of the seat the server answered "applied" and then answered once more, not ok (never applied: the craft left its island before the stamp); taken out of the replica. */
+  commandsDropped: number;
   /** Predicted events and commands that the server never confirmed: must be 0. */
   reversals: number;
   reversalKeys: readonly string[];
@@ -153,6 +155,8 @@ const DRAIN_SPREAD_SECONDS = 2;
 const DRAIN_END_RATE = 0.02;
 /** A lever sample not acknowledged this long (beside the round trip) with the link up is taken for lost, ms. */
 const INPUT_LOST_MS = 2000;
+/** How many answered commands of the seat are kept for a second answer (`NetSession.commandAnswered`). */
+const ANSWERED_KEPT = 64;
 /** How long after the session is back a cruise's display still holds where the link was lost, waiting for the pilot's clock to be stated again, ms. */
 const LOST_HOLD_AFTER_MS = 1000;
 /** No frame for this long is a tab that was hidden: the island is asked for instead of replaying the gap, ms (twice the frames one `advance` may step). */
@@ -294,12 +298,28 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /** The tick at which the pilot's last input was queued in the replica (the island executes it at the next). */
   private queuedAt = -1;
   private ownSeq = 0;
-  private readonly inputOwn = new Map<number, { own: string; atMs: number }>();
+  /**
+   * The lever samples on their way, by the wire's number: the replica's own id of each and when it was sent.
+   * `ackedAtMs`: the server has acknowledged it (non-null) and it is kept a while longer, because AN
+   * ACKNOWLEDGED SAMPLE CAN STILL BE DROPPED: one the island held in its queue for a stamp ahead when its vessel
+   * left the island (a rate above the physics warp hands the craft to the directory) is never applied, and the
+   * server says so once more (`inputDropped` after `inputAck`: the later one is the truth; request
+   * universe-directory-17 item 1 as built, request server-persistence-5 B).
+   */
+  private readonly inputOwn = new Map<number, { own: string; atMs: number; ackedAtMs: number | null }>();
   /** The server has reported an input margin on this socket: the clock estimate the stamps are made with is confirmed. */
   private marginSeen = false;
   private inputsLost = 0;
   private inputsDropped = 0;
+  private commandsDropped = 0;
   private readonly commandOwn = new Map<number, SentCommand>();
+  /**
+   * The seat's commands the server answered "applied", by id, the newest `ANSWERED_KEPT`: A COMMAND THAT WAS
+   * ANSWERED CAN STILL BE DROPPED (it waited in the island's queue for its stamp when the vessel left the
+   * island), and the server then answers the same id ONCE MORE, not ok (request universe-directory-17 item 1
+   * as built; request server-persistence-5 B). The later answer is the truth.
+   */
+  private readonly commandAnswered = new Map<number, SentCommand>();
   /** The command whose send is in progress (an answer inside the send is its own). */
   private sending: SentCommand | null = null;
   /** The settings on their way, by their wire form: the command, its stamp, and whether the server has answered it. */
@@ -495,6 +515,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.ownPolicy.dropAll();
     this.inputOwn.clear();
     this.commandOwn.clear();
+    this.commandAnswered.clear();
     this.settings.clear();
     this.predicted.clear();
     this.told.clear();
@@ -911,6 +932,11 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const now = this.scheduler.now();
     const limit = INPUT_LOST_MS + (this.client.clock ? this.client.clock.rttMs : 0);
     for (const [seq, sent] of this.inputOwn) {
+      if (sent.ackedAtMs !== null) {
+        // (Acknowledged: kept for a drop that can still come, which is before its stamp has passed on the server.)
+        if (now - sent.ackedAtMs > limit) this.inputOwn.delete(seq);
+        continue;
+      }
       if (now - sent.atMs <= limit) continue;
       this.inputOwn.delete(seq);
       this.replica.refuse(sent.own);
@@ -972,7 +998,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const stamp = this.replica.ownInput(own, { kind: 'controls', vesselId: this.activeId, controls: controlsOfWire(wire), sasHold: hold }, this.stampAhead());
     if (stamp === null) return;
     this.queuedAt = tick;
-    this.inputOwn.set(seq, { own, atMs: this.scheduler.now() });
+    this.inputOwn.set(seq, { own, atMs: this.scheduler.now(), ackedAtMs: null });
     this.driver.enter((s) => s.input(wire, stamp, hold));
     this.touch();
   }
@@ -1440,8 +1466,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
         return;
       case 'clock':
         if (m.role === 'own') {
-          // (The vessel left its island for the directory's rails at this clock's first tick: `PredictingReplica.leftAt`.)
-          if (m.clock.rate > PHYSICS_WARP_RATE && !(this.ownClock && this.ownClock.clock.rate > PHYSICS_WARP_RATE)) this.replica.leftAt(m.clock.tick0);
+          // (A clock above the physics warp: the vessel left its island for the directory's rails at its first tick.
+          // What the island still held in its queue for a later stamp is never applied, AND THE SERVER SAYS SO for
+          // each: `inputDropped` for a lever sample, a second `commandResult` for a command. The replica's own
+          // rule for it, `leftAt`, is gone with request universe-directory-17 item 1.)
           this.ownClock = m;
           this.ownClocks++;
           // (The pilot's clock as the server has it after a lost socket: the hold of the display ends with it.)
@@ -1494,22 +1522,28 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
           this.marginSeen = true;
           if (this.leadSet) this.leadMs = nextLead(this.leadMs, m.marginMs, this.lead);
         }
+        // THE ROUTE IS THE SERVER'S WORD: under `late` the island applied the sample AT ONCE at that tick (which may
+        // be its stamp) and made no step for it; under `stamped` it held it in its queue and came to the stamp.
+        const now = this.scheduler.now();
         for (const [seq, sent] of this.inputOwn) {
+          if (sent.ackedAtMs !== null) continue;
           const late = m.late.find((l) => l.seq === seq);
           if (late) {
-            this.replica.confirm(sent.own, late.appliedTick);
+            this.replica.confirm(sent.own, late.appliedTick, true);
+            // (Applied: nothing can drop it any more.)
             this.inputOwn.delete(seq);
           } else if (m.stamped.some((r) => seq >= r.from && seq <= r.to)) {
             this.replica.confirm(sent.own, null);
-            this.inputOwn.delete(seq);
+            sent.ackedAtMs = now;
           }
         }
         return;
       }
       case 'inputDropped': {
         // PROTOCOL 7: these samples steer nothing and never will (stamped beyond the gateway's window, over its
-        // rate, or not taken by the universe). They are taken out of the replica at once (a replay without
-        // them) and the levers are stated again under new numbers at the next turn.
+        // rate, or not taken by the universe; or acknowledged for a stamp ahead and never applied, because the
+        // vessel left its island first). They are taken out of the replica at once (a replay without them) and
+        // the levers are stated again under new numbers at the next turn.
         for (const [seq, sent] of this.inputOwn) {
           if (!m.ranges.some((r) => seq >= r.from && seq <= r.to)) continue;
           this.inputOwn.delete(seq);
@@ -1601,10 +1635,34 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   }
 
   private commandResult(cmdId: number, ok: boolean, appliedTick: number | null, reason: string | null): void {
+    // A SECOND ANSWER TO ONE ID, NOT OK: the command was answered "applied" while it waited in the island's queue
+    // and was never applied (its craft left the island before the stamp). It is taken out of the replica (a
+    // replay without it); a setting may be given again; a structural command that was shown is a reversal, and
+    // is counted as one.
+    const again = this.commandOwn.has(cmdId) ? undefined : this.commandAnswered.get(cmdId);
+    if (again) {
+      this.commandAnswered.delete(cmdId);
+      if (ok) return;
+      this.commandsDropped++;
+      if (again.setting !== null && this.settings.get(again.setting)?.cmdId === cmdId) this.settings.delete(again.setting);
+      if (again.own !== null && this.replica.refuse(again.own) && again.structural && again.shown) {
+        this.reversals++;
+        if (this.reversalKeys.length < 64) this.reversalKeys.push(`command ${again.kind}: ${reason ?? 'dropped'}`);
+      }
+      if (this.replica.island) {
+        this.view.push({ type: 'commandResult', ut: utOfTick(this.replica.tick), vesselId: this.activeId ?? '', cmdId, ok: false, appliedTick: this.replica.tick, ...(reason !== null ? { reason } : {}) });
+        this.touch();
+      }
+      return;
+    }
     // (An answer that comes inside the send is of the command being sent: the session layer's own refusal.)
     const c = this.commandOwn.get(cmdId) ?? this.sending ?? undefined;
     this.sending = null;
     this.commandOwn.delete(cmdId);
+    if (c && ok && c.own !== null) {
+      this.commandAnswered.set(cmdId, c);
+      if (this.commandAnswered.size > ANSWERED_KEPT) this.commandAnswered.delete(this.commandAnswered.keys().next().value as number);
+    }
     if (c && c.setting !== null) {
       const s = this.settings.get(c.setting);
       // (Refused: it may be given again at once. Taken: again once the island has come to its stamp.)
@@ -1832,6 +1890,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       retimed: r.retimed,
       inputsLost: this.inputsLost,
       inputsDropped: this.inputsDropped,
+      commandsDropped: this.commandsDropped,
       reversals: this.reversals,
       reversalKeys: this.reversalKeys,
       rollbacks: r.rollbacks,
