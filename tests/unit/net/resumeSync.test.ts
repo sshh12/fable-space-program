@@ -1,0 +1,106 @@
+/**
+ * THE TIME SYNC IS THE CONNECTION'S (src/net/session/client.ts, `onWelcome`). The directory's up-time does not
+ * run while the directory is down (ARCHITECTURE 15.4: "up-time timers do not run across an outage"), so the
+ * mapping from a client's clock to up-time moves by the length of every outage. The minimum-round-trip filter
+ * kept the samples of the connection before, and whenever one of them had the smallest round trip the resumed
+ * pilot stamped its inputs ahead by the outage: the gateway dropped every one as beyond the allowance (the
+ * server's slice, 2026-12-03: 855 of 872 inputs after a restart of 1.5 s).
+ */
+import { describe, expect, it } from 'vitest';
+import type { ClientMessage, ClockState, ServerMessage } from '@/core/contracts/net';
+import { ClientSession, CLOSE } from '@/net';
+
+const live: ClockState = { id: 'live', kind: 'live', tick0: 1000, anchorUpMs: 0, rate: 1, untilTick: null, limitedBy: null, members: [], proposals: [] };
+
+class Link {
+  readonly c = new ClientSession({ build: 'b', defsHash: 'd', cpuScore: null, accountId: 'a', random: () => 0.5 });
+  now = 0;
+  /** Up-time minus the client's clock, and the server's wall clock minus it, ms. */
+  upOffset = -500;
+  wallOffset = 1000;
+  sent: ClientMessage[] = [];
+
+  private pump(): void {
+    for (const a of this.c.drain()) if (a.kind === 'send') this.sent.push(a.message);
+  }
+
+  at(ms: number): void {
+    this.now = ms;
+    this.c.tick(ms);
+    this.pump();
+  }
+
+  hear(m: ServerMessage): void {
+    this.c.messages([m]);
+    this.pump();
+  }
+
+  /** The handshake to the welcome; `resumed`: the welcome of a resume. */
+  welcome(resumed: boolean): void {
+    this.c.transportOpen();
+    this.hear({ type: 'challenge', nonce: new Uint8Array(16), serverId: 'gw' });
+    this.c.signed(new Uint8Array(64));
+    this.pump();
+    this.hear({ type: 'welcome', session: 's1', accountId: 'a', callsign: 'ANN', rulesId: 'default', rulesVersion: 1, liveClock: live, serverMs: this.now + this.wallOffset, upMs: this.now + this.upOffset, resumed: resumed ? { vesselId: null, queued: null, clockId: null, relevantSeq: null, lastInputSeq: 0 } : null });
+  }
+
+  /** Answer every probe that waits, each after a round trip of `rttMs` (symmetric). */
+  answerProbes(rttMs: number): number {
+    const probes = this.sent.filter((m): m is Extract<ClientMessage, { type: 'timeSync' }> => m.type === 'timeSync');
+    this.sent = this.sent.filter((m) => m.type !== 'timeSync');
+    for (const p of probes) {
+      const serverAt = p.clientMs + rttMs / 2;
+      this.at(p.clientMs + rttMs);
+      this.hear({ type: 'timeSyncReply', seq: p.seq, clientMs: p.clientMs, serverRecvMs: serverAt + this.wallOffset, serverSendMs: serverAt + this.wallOffset, upMs: serverAt + this.upOffset });
+    }
+    return probes.length;
+  }
+}
+
+describe('the client\'s time sync across a resume', () => {
+  it('after an outage in which up-time stood the estimate is the new connection\'s, whatever round trips the old samples had; it is null from the welcome to the first answer', () => {
+    const l = new Link();
+    l.at(0);
+    l.c.connect();
+    l.at(0);
+    l.welcome(false);
+    expect(l.c.phase).toBe('online');
+    // The first connection: a quiet link, round trips of 2 ms.
+    let answered = 0;
+    for (let t = 0; t <= 3000; t += 50) {
+      l.at(Math.max(l.now, t));
+      answered += l.answerProbes(2);
+    }
+    expect(answered).toBeGreaterThanOrEqual(4);
+    expect(l.c.clock!.upOffsetMs).toBeCloseTo(-500, 6);
+    expect(l.c.clock!.rttMs).toBeCloseTo(2, 6);
+
+    // The socket is lost; the directory is down for ten seconds, in which its up-time stands.
+    l.at(4000);
+    l.c.transportClosed({ code: CLOSE.lost, reason: 'lost', clean: false });
+    l.upOffset -= 10_000;
+    let opened = false;
+    for (let t = 4000; t <= 20_000 && !opened; t += 100) {
+      l.now = t;
+      l.c.tick(t);
+      for (const a of l.c.drain()) if (a.kind === 'open') opened = true;
+    }
+    expect(opened).toBe(true);
+    l.welcome(true);
+    expect(l.c.phase).toBe('online');
+    // FROM THE WELCOME TO THE FIRST ANSWER THERE IS NO ESTIMATE (the one of before is known to be of another mapping).
+    expect(l.c.clock).toBeNull();
+
+    // The new connection is the worse link: round trips of 40 ms, every one longer than any sample of before.
+    const t0 = l.now;
+    answered = 0;
+    for (let t = t0; t <= t0 + 3000; t += 50) {
+      l.at(Math.max(l.now, t));
+      answered += l.answerProbes(40);
+    }
+    expect(answered).toBeGreaterThanOrEqual(4);
+    expect(l.c.clock!.upOffsetMs).toBeCloseTo(-10_500, 6);
+    expect(l.c.clock!.rttMs).toBeCloseTo(40, 6);
+    expect(l.c.clock!.samples).toBe(answered);
+  });
+});

@@ -436,7 +436,16 @@ export class ClientSession {
       // Inputs of an ended session steer nothing in the new one.
       if (hadSession) this.inputs.retireThrough(this.inputs.next - 1);
     }
-    // The welcome is not a time-sync sample (its send and receive times are not the client's): probes follow.
+    // THE TIME SYNC IS THE CONNECTION'S: the directory's up-time does not run while it is down (15.4) and another
+    // gateway has another wall clock, so a sample of before this welcome states a mapping that may no longer
+    // hold, and the minimum-round-trip filter would keep it for as long as its round trip is the smallest (a
+    // resumed pilot then stamps ahead by the length of the outage and every input is dropped as beyond the
+    // allowance: found by the server's slice, 2026-12-03). The estimate is null until the first probe of this
+    // connection is answered. The welcome is not a sample (its send and receive times are not the client's):
+    // probes follow at once.
+    this.samples = [];
+    this.syncSent.clear();
+    this.clock = null;
     this.syncCount = 0;
     this.nextSyncAt = this.now;
     this.out({ kind: 'deliver', message: m });
