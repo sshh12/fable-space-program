@@ -19,27 +19,31 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 
 **STATE: see "BUILT, BY COMMIT" (what has a commit is built and gated as stated; everything else is in "NOT DONE").**
 
+**THE REGRESSION PROOF OF F13's COMMITS (the lead's item 0), FLOWN ON A SNAPSHOT OF 99d9f00d** (the commit that was
+HEAD when F14 began: every commit of F13, and contact-docking's e6726150 and 2206abb1; before 3a66d9f1; logs
+`out/scratch/universe-f14/lanes-*`, `lanesm-*`):
+| Lane | Result | Against |
+|---|---|---|
+| THE ISLAND GATE IN PROCESS, the cadence on | 3,000 sequences, 0 failed; admissions asked 7,916,972; reservations asked 23,104, denied 5,180, granted 17,924, released 10,104, committed 4,073; operations 120,000; simulated seconds 565,061; vessels 28,937; U5 pairs 390; attach asked 14,184; commit asked 6,141; overlaps ended 202; every jump, rate, link, hold and reply asked (993 s) | F12's lane (2) on ee535ed1: EVERY COUNT TO THE DIGIT |
+| THE ISLAND GATE OVER THE MIRROR, the cadence on (first flight of it: F12 flew the mirror with the switch off) | 3,000 sequences, 0 failed (2,114 s) | the lane in process: EVERY COUNT TO THE DIGIT |
+| THE RESTORE LANE ON REAL ISLANDS IN PROCESS, the cadence on (first flight of it) | 1,000 sequences, 5,996 kills and restores, 39,975 operations compared, 0 SEQUENCES DIFFER (1,336 s) | F11's and F12's counts TO THE DIGIT |
+| THE RESTORE LANE OVER THE MIRROR, the cadence on (first flight of it) | 1,000 sequences, 5,996 kills and restores, 39,975 operations compared, 0 SEQUENCES DIFFER (1,994 s) | the same, TO THE DIGIT |
+So F13's stream as two objects, its port (67 members), the host's reading of `docked` / `undocked` / `merged` and
+`followOut` on by default moved no count, in process and through messages, and no kill of 5,996 differs.
+
 **NOT DONE, IN THE LEAD'S ORDER (a successor continues here):**
-1. **THE REST OF THE IDS (request universe-directory-32):** section 3, THE RETIRED IDS TRAVEL WITH A VESSEL THAT
-   CHANGES ISLANDS (the island's half is `Island.retire(ids)`, contact-docking's 34b19d7b; the host's half as F14
-   would build it: `UniverseHost.add` takes a list of ids to retire, written in the `add` row's input so a replay
-   and a restored host repeat it; a member that moves island to island brings the source island's
-   `retiredIds()`; one that leaves for a far set keeps them beside it, a host document `host|retired/<vessel>`,
-   until it enters an island again; replicas need nothing new, an `add` costs every session aboard the island
-   anew, whose bytes hold them); section 1, a `seat` input that states `craftId` for a session attached to a
-   craft of an assembly that is not the helm's (`sessions.takeSeat` issues the input; the row's craft the session
-   attached to is not kept in `PilotRec` today). Until section 3 is built the directory's own line holds
-   (`lineage.bornInIsland` refuses and logs).
-2. **REQUEST universe-directory-31** (server-persistence): item 3 IS BUILT (95a4279f: `restarted`); item 2 (THE CLOCK
-   MESSAGE MARKS THE DIRECTORY) is the universe's and its cause is read (FOUND, below): `rejoinOffer`, `maxRateOf`
-   and `mayLeave` are to read the tables without the accessors that mark; item 1 ((a) a `flush` with nothing on
-   either side answered by the mirror without an exchange; (b) the three calls of one input as one exchange;
-   (c) the mirror's scope): not begun.
-3. **THE LONG LANES ON 95a4279f OR LATER** (the island gate's 3,000 in process and over the mirror, the restore lane
-   both ways: item 0's lanes below are on 99d9f00d, BEFORE contact-docking's 3a66d9f1 and before this commit; the
-   commands are in 0.000000000000000.G with `out/scratch/universe-f14/gate.mjs`). The counts to hold them to are
-   item 0's. `UniverseHost.absorb` now passes a birth under a tombstone on to the directory: if a count moves,
-   look there first.
+1. **THE LONG LANES ON THE COMMITS OF THIS ROUND** (the island gate's 3,000 in process and over the mirror, the restore
+   lane both ways: the lanes above are on 99d9f00d, BEFORE contact-docking's 3a66d9f1 and before F14's commits;
+   the commands are in 0.000000000000000.G with `out/scratch/universe-f14/gate.mjs lanes --tree <commit>
+   fuzzIslands restoreIslands`, `--env HOST_RIG_PORT=mirror` before `--tree` for the mirror). The counts to hold
+   them to are the table's. `UniverseHost.absorb` now passes a birth under a tombstone on to the directory: if a
+   count moves, look there first.
+2. **REQUEST universe-directory-32, SECTION 1**: a `seat` input that states `craftId` for a session attached to a craft
+   of an assembly that is not the helm's (`sessions.takeSeat` issues the input; the craft a session attached to
+   is not kept in `PilotRec` today: `attach(accountId, vesselId)` names a row, and the row of a craft inside an
+   assembly is a tombstone that leads to the assembly: the craft is the id that was asked for). Not built.
+3. **REQUEST universe-directory-31, ITEM 1** ((a) a `flush` with nothing on either side answered by the mirror
+   without an exchange; (b) the three calls of one input as one exchange; (c) the mirror's scope): not begun.
 4. **ITEM (1)'s COMMIT 5 WITH TWO WORKERS**: designed, its question asked (0.00000000000000000.T); D2 to D4 not built.
 5. **REQUEST -26's `Island.protect`** (granted; F13's shape stands), **GROUP B** (the first-touch commit, two rows of one
    body measured about that body, a fate's sampled worldline), **REQUESTS -20 AND -24**, F12's unflown lanes
@@ -67,8 +71,8 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
     a welded piece says so in the members a store already keeps (a tombstone that names the vessel its parts went
     into and AN EMPTY LIST of what it became: `splitInto: []`; no column is added to any store); (ii)
     `lineage.bornInIsland` REFUSES a birth under a retired id (null, and a `log` effect `born`; switch
-    `lineage.retired`): the directory holds that line on its own records, whoever says the id (an island that took
-    a vessel in from another does not know what was retired there until -32 section 3 is built); (iii) `Piece.
+    `lineage.retired`): the directory holds that line on its own records, whoever says the id (the ids travel
+    with a vessel that changes islands since 8f5849aa, below; the line is what holds if they ever do not); (iii) `Piece.
     vesselId`: the host states the island's id for EVERY piece of an undock and `lineage.undock` takes it
     (derived only on the directory's own side); (iv) `UniverseHost.absorb` passes a birth under a TOMBSTONE on to
     the directory (it passed over a birth under any row: a craft that came out of an assembly by a break, and a
@@ -104,6 +108,38 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
        3; `durableSeq`: the `seq` of the store state the islands were restored from); in one isolate
        `HostMessages.hostGone(gone)` and `HostMessages.rehost(host | stream, durableSeq?)`. `StreamTake` carries
        `island { islandId, tick }`, `batch`, `durable` (numbers; still structured-clone-safe).
+
+- **39fdadd1: THE STREAM CHANGES: AN EVENT SAYS `provisional` UNTIL THE CALL THAT MADE IT IS DURABLE (the lead's word on
+  what F14 found).** The flag read the event's TICK alone; an event of a call made where the island stands (a
+  stage or an abort applied at once, a directory input) is at a tick the store may hold while the call's own row
+  is not durable, and said nothing. Those events, and only those, say it now (`IslandLog.rowBatch`; switch
+  `event.rowDurable`). ONE BYTE AN EVENT (a `stageFired`: 45 bytes with it, 44 without; measured through the
+  wire's encoder). THE TWO-PILOT TABLE DOES NOT MOVE (2,991 B/s; 1,287 at the floor: every event of a pilot under
+  thrust is an advance's and said it already). WHAT CLEARS THE FLAG: the `durable` message the wire has, by
+  ARRIVAL ORDER (an event is durable once a `durable` that arrives after it names its tick or a later one); the
+  event is not told again and no batch number is on the wire. `IslandStream.durable` does not say a tick at or
+  past such a call while its row waits, and says the tick AGAIN, the same one if the island has not moved, when
+  the row is durable. Request `docs/requests/netcode-client-6.md` says the rule a receiver clears by. Case:
+  `provisional-row.test.ts`. Gate (a snapshot of ebb74780 with this commit's and the next one's files,
+  `out/scratch/universe-f14/c2-*.log`): the unit command 111 files, 1,164 passed, 0 red; client, server and net
+  477 passed and `headSnapshot`; over `mirror` 826 passed; over `mirror-split` 819 passed and the seven; the table
+  to the byte three ways.
+- **98017598: REQUEST -31 ITEM 2: MAKING THE OWN CLOCK'S MESSAGE MARKS NOTHING.** `behind.rejoinOffer`, `clockPlan.
+  maxRateOf` and `clockPlan.mayLeave` took the pilot, the clock and the island through the accessors that mark a
+  record for the next batch (`mayLeave`: `islandRec`, whose `look/<island>` is written at every touch); they read
+  the tables themselves now. `clock-message-read.test.ts` (three scenes: a hundred messages leave nothing
+  waiting and a flush writes no batch). NOT MEASURED: the server's batch count on its flight log.
+
+- **8f5849aa: REQUEST -32 SECTION 3, THE HOST'S HALF: THE RETIRED IDS TRAVEL WITH A VESSEL THAT CHANGES ISLANDS.**
+  `UniverseHost.add` takes the ids that were retired where the vessel comes from: island to island the source
+  island's `retiredIds()` (`moveIn`); across a stay outside every island they are kept beside the vessel
+  (`retiredWith`, the host's document `host|retired/<vessel>`); those the island has not retired yet are written
+  in the `add` row's input (`retired`) and retired after the call (`Island.retire`), so a replay, a restored
+  host and a migrated island repeat it. No journal row kind is added; a replica needs nothing new (an `add`
+  costs every session aboard the island anew). `weld-rows.test.ts`, third case (the pieces of the wreck part;
+  a restored host holds every island at the same hash with the same retired ids). Gate (a snapshot of 587aa4e3
+  with its two files, `c3-*.log`): the unit command 112 files, 1,169 passed, 0 red; over `mirror` 827 passed;
+  client, server and net 475 passed and 3 red (`headSnapshot` and the two below that are not F14's).
 
 **THE RULE, SENTENCE BY SENTENCE, WITH ITS CASE (`host-gone.test.ts`) AND ITS SWITCH (each twin red):**
 | The lead's sentence | What is built | Case | Switch |
@@ -143,11 +179,10 @@ state, a new worker with a NEW endpoint and mirror, `restoreHost({ universe: mir
    that is never.
 
 **FOUND, AND WHERE EACH STANDS:**
-- **AN EVENT OF AN INPUT APPLIED WHERE THE ISLAND STANDS DOES NOT SAY `provisional`** (`IslandStream.events`: the
-  flag is "the event's TICK is past the durable tick", and a command applied at once is at a tick the store
-  holds, while the command's own journal row is in a batch that is not durable). Not changed (it would add a
-  byte to events of every flight: THE STREAM WOULD CHANGE; the lead's to say). The roll-back does not stand on
-  the flag: it keeps every event whose batch is not durable.
+- **AN EVENT OF AN INPUT APPLIED WHERE THE ISLAND STANDS DID NOT SAY `provisional`** (`IslandStream.events`: the
+  flag was "the event's TICK is past the durable tick", and a command applied at once is at a tick the store
+  holds, while the command's own journal row is in a batch that is not durable). CURED BY 39fdadd1 on the lead's
+  word. The roll-back does not stand on the flag: it keeps every event whose batch is not durable.
 - **AN ISLAND THE DIRECTORY CLOSED AFTER ITS LAST BATCH IS NOT MADE AGAIN** (its last vessel was removed or went
   passive in the lost fraction, so no record is left to hold): `hostGone` answers it under `closed`, the new host
   restores it from the store and lets it go as the directory decided (`UniverseHost.letGo`: each vessel to where
@@ -160,23 +195,37 @@ state, a new worker with a NEW endpoint and mirror, `restoreHost({ universe: mir
   islands, as of the last batch; a Reduced piece the dead host stepped after it is stepped again from there (its
   reports are refused until it has passed the row's head), and a piece that went passive in the lost fraction is
   a far object the directory no longer counts as Reduced. Not reconciled (no case).
-- **MAKING THE OWN CLOCK'S MESSAGE MARKS THE DIRECTORY (request -31 item 2): IT IS THE UNIVERSE'S TO CURE, and the
-  cause is read**: `behind.rejoinOffer` and `clockPlan.maxRateOf` take the pilot and the clock through the
-  accessors that mark a record for the next batch, and `clockPlan.mayLeave` takes the island through `islandRec`,
-  which marks `look/<island>`, A TABLE THAT IS WRITTEN AT EVERY TOUCH WITHOUT A COMPARISON: a batch a pass. See
-  NOT DONE.
+- **MAKING THE OWN CLOCK'S MESSAGE MARKED THE DIRECTORY (request -31 item 2)**: cured by 98017598 (above).
 
-**ITEM 0, THE LONG LANES ON A SNAPSHOT OF 99d9f00d (the commit that was HEAD when F14 began: F13's commits and
-contact-docking's e6726150 and 2206abb1; BEFORE 3a66d9f1), logs `out/scratch/universe-f14/lanes*-*`:**
-- THE ISLAND GATE IN PROCESS, the cadence on: 3,000 SEQUENCES, 0 FAILED, EVERY COUNT IS F12's LANE (2) ON ee535ed1
-  TO THE DIGIT (admissions asked 7,916,972; reservations asked 23,104, denied 5,180, granted 17,924, released
-  10,104, committed 4,073; operations 120,000; simulated seconds 565,061; vessels 28,937; U5 pairs 390; attach
-  asked 14,184; commit asked 6,141; overlaps ended 202; every jump, rate, link, hold and reply asked the same).
-  993 s.
-- THE ISLAND GATE OVER THE MIRROR, the cadence on (not flown before: F12 flew the mirror with the switch off):
-  3,000 SEQUENCES, 0 FAILED, EVERY COUNT THE ONE IN PROCESS TO THE DIGIT. 2,114 s. So F13's stream, port (67
-  members), `docked` / `undocked` / `merged` and `followOut` moved no count, in process and through messages.
-- THE RESTORE LANE (in process with the cadence on, then over the mirror): see NOT RUN / the report of F14.
+**THROUGH at-head ON 98017598** (the commit that holds the stream change and -31 item 2; `tests/unit/session
+tests/unit/server tests/unit/net tests/unit/client tests/unit/docking`; `out/scratch/universe-f14/
+athead-98017598.log`): 134 files, 838 passed, 4 red: the export's two (`headSnapshot`, the stand-alone proxy) AND
+TWO THAT ARE NOT F14's: `tests/unit/net/replica.test.ts` "holds the server's hash at every control tick of a
+break-up" (`the 42-part stack, seed 3, tick +403: the replica is not the server`) and `tests/unit/net/
+wreckStream.test.ts` "A WRECK ON A LINK THAT CANNOT CARRY IT" (`the state form of tick ... was given after an
+outcome of the member that was not`). BOTH ARE RED THROUGH at-head ON 8a506c09, the commit before F14's stream
+change (`athead-8a506c09.log`), and green in F14's gates on 2e6132b8 and ebb74780 with F14's files laid over:
+they came with a commit between ebb74780 and 8a506c09 (contact-docking's 4565507d is in that range). Told to the
+lead with their first failing lines.
+
+**THE LONG LANES ON 8f5849aa (every code commit of this round), started when it was committed, one at a time:**
+`out/scratch/universe-f14/f14-*` (in process: `fuzzIslands`, then `restoreIslands`) and `f14m-*` (over the
+mirror). THEIR ENDS ARE IN "NOT RUN / THE LANES ON THIS ROUND'S COMMITS" BELOW WHEN THEY WERE READ; a lane whose
+end is not stated there was still flying at the stop: its `-summary.log` and `.report` say how it ended, and the
+counts to hold it to are the table's at the top of this section.
+
+**NOT RUN BY F14 / THE LANES ON THIS ROUND'S COMMITS:**
+- THE MISSION (`npm run test:mission`) and THE SESSION'S GATE on any commit of this round (F14 changed nothing under
+  src/session or src/sim; `LocalSession` makes its host with `checkpoints: null` and never restores one; the
+  flag's change is in `IslandStream.events`, which `LocalSession` uses: its events carry no `provisional` either
+  way only if nothing waits for a batch there: NOT LOOKED AT, and the mission's hash is the check).
+- at-head on 8f5849aa (the retired ids): its gate was a snapshot with its two files.
+- The cases of `host-gone.test.ts` are five scenes; NOT AMONG THEM: a split or a merge in the lost fraction (the
+  rule takes a vessel back from another island of the same dead host: no case), a host restored beside another
+  that lives (`outside: false`: no case), an island whose replay waits for the ground of a body when it is
+  followed back (`HostedIsland.tail`: told at a later look: no case), a pilot whose socket is lost while her
+  island is held.
+- THE LANES ON 8f5849aa: see their logs (above); read at the stop: stated in F14's report to the lead.
 
 ### 0.00000000000000000.T ITEM (1)'s COMMIT 5 WITH TWO WORKERS: THE DESIGN, ITS ONE QUESTION. NOT BUILT
 
