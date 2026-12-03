@@ -26,9 +26,15 @@ for another's data without need.
     whole; what is still busy is printed) and is flown short before it is relied on.
     ITS IMAGE GATE took pages of 36afa2a2 at 22:26Z (builder 2's 6c411db7 and d8b9b23d, builder 3's measuring
     commit, other packages' commits; NOT the cockpit's start): RUNNING, not read (b2-g4-image-gate.log).
-  - Items 2 (the vehicle's single frames; its and the site's starts - headless numbers below), 3 (the bands:
-    written in the working tree, NOT COMMITTED, NOT FLOWN), 4 (the atmosphere's start: read, nothing changed),
-    5: open.
+  - ITEM 3, THE BANDS: COMMITTED AND NOT FLOWN - the mesh store writes a decoded image in bands of rows again
+    (src/render/core/mesh/textures.ts: `copyExternalImageToTexture` with an origin in the source and in the
+    texture, the default piece of 64 rows of a 2048-wide map inside the 2 ms budget; the path the proof's first
+    test showed exact), and its two mip pipelines are prepared ahead (`MipGenerator.prepare`: the first
+    image's last band creates none in its frame; `uploadFrame` waits for them). THE PROOF MUST BE GREEN ON THIS
+    COMMIT AND IS NOT RUN YET: `tests/browser/cold-start/textureProof.spec.ts` (all 70 textures at rest against
+    the old way), then `vehicleTextures.spec.ts` in class gpu for the longest frame's upload.
+  - Items 2 (the vehicle's single frames; its and the site's starts - headless numbers below), 4 (the
+    atmosphere's start: read, nothing changed), 5: open.
   THE VEHICLE'S AND THE SITE'S STARTS, HEADLESS (out/scratch/cold-start/vehicleBuild.ts; logs/
   b3-h2-vehicleBuild.log): the vehicle generates 25 parts in 487 ms on cold code / 432 warm (959,234 triangles,
   54.9 MB of arrays; of 50 ms or more: meridian-m1 77, kestrel-capsule 75, meridian-m2 55, heron-descent-stage

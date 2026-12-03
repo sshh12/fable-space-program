@@ -12,10 +12,11 @@
  *  - AN UPLOAD IS SPREAD: `upload()` is called once per frame and writes PIECES (whole rows, at most
  *    `pieceTexels` texels): always one, and more only while the frame's upload time, judged by the running cost
  *    of a texel and of an image's mip chain, stays inside the budget. Reduced maps go before full ones.
- *    THE MESH STORE'S PIECE IS THE WHOLE IMAGE (textures.ts passes `pieceTexels: Infinity`): one image a frame.
- *    Bands of rows were tried (57479f32) and the settled picture of the pads' wires moved against its
- *    reference; a texture at rest must be, to the byte of every mip level, what one copy of the whole image
- *    gives, and only that call gives it by construction (labs/vehicle/textureProof.ts).
+ *    THE MESH STORE WRITES BANDS (textures.ts: the default piece, 64 rows of a 2048-wide map). They were taken
+ *    out once (84f984da: the settled picture of the pads' wires had moved and the bands were the suspect) and
+ *    are back since the proof cleared them: a band written with an origin is, to the byte, the whole copy's
+ *    rows, and every library texture at rest is the old way's at every mip level
+ *    (labs/vehicle/textureProof.ts; tests/browser/cold-start/textureProof.spec.ts holds it in the suite).
  *  - A map counts as pending until its full map is shown (or has failed, which is reported): a reduced map on
  *    screen is a stage, not the end.
  */

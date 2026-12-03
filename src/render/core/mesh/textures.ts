@@ -34,6 +34,8 @@ export class TextureManager {
   private readonly coarse = new Map<string, string>();
   private readonly defaults: Record<TextureRole, GPUTextureView>;
   private readonly mips: MipGenerator;
+  /** The mip pipelines of the textures' two formats exist (they are created ahead: `uploadFrame` waits for them). */
+  private mipsIn = false;
   private readonly loads: TextureLoads<Blob, ImageBitmap, GPUTexture>;
 
   constructor(
@@ -62,12 +64,13 @@ export class TextureManager {
           return { image, width: image.width, height: image.height };
         },
         create: (url, width, height, srgb) => this.create(url, width, height, srgb),
-        // THE WHOLE IMAGE IN ONE COPY, the call the store has always made: what a texture holds at rest must
-        // be what it always held, to the byte of every mip level (labs/vehicle/textureProof.ts is the proof).
-        // The loads hand over whole images (`pieceTexels` below): a band of rows is never written here.
+        // A BAND OF ROWS: the same call the store has always made for the whole image, with an origin in the
+        // source and in the texture. What a texture holds at rest must be what it always held, to the byte of
+        // every mip level, and it is: a band, written so, is the whole copy's bytes (the proof's first test, on
+        // files of every kind), and all seventy library textures at rest are the old way's at every level
+        // (its second; labs/vehicle/textureProof.ts, tests/browser/cold-start/textureProof.spec.ts).
         write: (texture, image, width, row, rows) => {
-          if (row !== 0 || rows !== image.height) throw new Error(`mesh textures: a band of rows (${row}, ${rows} of ${image.height}) was handed to the whole-image copy`);
-          device.queue.copyExternalImageToTexture({ source: image }, { texture, premultipliedAlpha: false }, [width, rows]);
+          device.queue.copyExternalImageToTexture({ source: image, origin: [0, row] }, { texture, origin: [0, row], premultipliedAlpha: false }, [width, rows]);
         },
         complete: (texture, image) => {
           image.close();
@@ -77,9 +80,10 @@ export class TextureManager {
         now: () => performance.now(),
       },
       reportError,
-      // A piece is a whole image: one image a frame, and more only inside the frame's upload budget.
-      { pieceTexels: Number.POSITIVE_INFINITY },
     );
+    // The mip pipelines of the two formats are created ahead, off the main thread: the first image's last
+    // band then creates none in its frame (`uploadFrame` waits for them).
+    void Promise.all([this.mips.prepare('rgba8unorm'), this.mips.prepare('rgba8unorm-srgb')]).then(() => (this.mipsIn = true));
   }
 
   /** Register (or replace) a procedural texture; materials refer to it by `id` in PbrMaterialDef.textures. */
@@ -118,7 +122,7 @@ export class TextureManager {
 
   /** Once per frame (the renderer): write decoded images into their textures, in pieces, within the budget. */
   uploadFrame(): void {
-    this.loads.upload();
+    if (this.mipsIn) this.loads.upload();
   }
 
   /** Upload time per frame, ms: pieces after the frame's first are written only inside it. */
