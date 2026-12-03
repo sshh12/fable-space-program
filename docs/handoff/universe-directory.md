@@ -10,10 +10,234 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F13, FOLLOW NEWEST FIRST: SECTION 0.0000000000000000 (F13) IS
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F14, FOLLOW NEWEST FIRST: SECTION 0.00000000000000000 (F14) IS
 THE STATE NOW; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
-builder (F13's section says what it adds to it); THE DIRECTORY SEAM after F8's section is the answer to the
-lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+builder (F13's and F14's sections say what they add to it); THE DIRECTORY SEAM after F8's section is the answer to
+the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## 0.00000000000000000 BUILDER F14 (A HOST THAT IS GONE WHILE ITS DIRECTORY LIVES; THE ISLAND'S IDS; 2026-12-03): READ THIS FIRST. A RUNNING STATE: it overrides everything below where they differ
+
+**STATE: see "BUILT, BY COMMIT" (what has a commit is built and gated as stated; everything else is in "NOT DONE").**
+
+**NOT DONE, IN THE LEAD'S ORDER (a successor continues here):**
+1. **THE REST OF THE IDS (request universe-directory-32):** section 3, THE RETIRED IDS TRAVEL WITH A VESSEL THAT
+   CHANGES ISLANDS (the island's half is `Island.retire(ids)`, contact-docking's 34b19d7b; the host's half as F14
+   would build it: `UniverseHost.add` takes a list of ids to retire, written in the `add` row's input so a replay
+   and a restored host repeat it; a member that moves island to island brings the source island's
+   `retiredIds()`; one that leaves for a far set keeps them beside it, a host document `host|retired/<vessel>`,
+   until it enters an island again; replicas need nothing new, an `add` costs every session aboard the island
+   anew, whose bytes hold them); section 1, a `seat` input that states `craftId` for a session attached to a
+   craft of an assembly that is not the helm's (`sessions.takeSeat` issues the input; the row's craft the session
+   attached to is not kept in `PilotRec` today). Until section 3 is built the directory's own line holds
+   (`lineage.bornInIsland` refuses and logs).
+2. **REQUEST universe-directory-31** (server-persistence): item 3 IS BUILT (95a4279f: `restarted`); item 2 (THE CLOCK
+   MESSAGE MARKS THE DIRECTORY) is the universe's and its cause is read (FOUND, below): `rejoinOffer`, `maxRateOf`
+   and `mayLeave` are to read the tables without the accessors that mark; item 1 ((a) a `flush` with nothing on
+   either side answered by the mirror without an exchange; (b) the three calls of one input as one exchange;
+   (c) the mirror's scope): not begun.
+3. **THE LONG LANES ON 95a4279f OR LATER** (the island gate's 3,000 in process and over the mirror, the restore lane
+   both ways: item 0's lanes below are on 99d9f00d, BEFORE contact-docking's 3a66d9f1 and before this commit; the
+   commands are in 0.000000000000000.G with `out/scratch/universe-f14/gate.mjs`). The counts to hold them to are
+   item 0's. `UniverseHost.absorb` now passes a birth under a tombstone on to the directory: if a count moves,
+   look there first.
+4. **ITEM (1)'s COMMIT 5 WITH TWO WORKERS**: designed, its question asked (0.00000000000000000.T); D2 to D4 not built.
+5. **REQUEST -26's `Island.protect`** (granted; F13's shape stands), **GROUP B** (the first-touch commit, two rows of one
+   body measured about that body, a fate's sampled worldline), **REQUESTS -20 AND -24**, F12's unflown lanes
+   (`LocalSession`'s step-cost A/B; the lane on 02238db1), `assemblyOf(host)` where a host stands alone: none begun.
+
+**BUILT, BY COMMIT:**
+- **95a4279f: THE ISLAND'S IDS, AND THE RULE FOR A HOST THAT IS GONE. Two things in one commit because they share
+  `host.ts` and `lineage.ts` and a working tree cannot be committed by hunks. GATE (a snapshot of 2e6132b8 with
+  exactly its 19 files, `out/scratch/universe-f14/c1-*.log`, `c1t-*.log`): the unit command 109 files, 1,158
+  passed, 3 skipped, 0 red; client, server and net 472 passed, 1 red (`headSnapshot`, in a snapshot), THE SERVER'S
+  SEAM KILL CASE GREEN; `tests/unit/docking` 124 passed; `tests/universe` over `mirror` 820 passed; over
+  `mirror-split` 813 passed and F13's seven that take the directory by the host; THE TWO-PILOT TABLE TO THE BYTE in
+  process, over `mirror` and over `mirror-split` (2,991 B/s: islandKey 217, islandDelta 2,556, event 55,
+  controlFrame 80, inputAck 82, islandOp 1; 1,287 at the floor). NOT RUN ON IT: the mission, the session's gate,
+  at-head.**
+  - **(A) THE DIRECTORY TAKES THE ISLAND'S IDS, AND A ROW A WELD ENDED IS NEVER BORNE AGAIN (the lead's word after
+    contact-docking's 3a66d9f1; request universe-directory-32, section 2).** WHAT WAS RED ON HEAD
+    (`weld-rows.test.ts:67`, "alpha~vela-2v~2 leads to undefined") WAS THE TEST'S OWN SENTENCE, NOT THE ROWS: traced,
+    the directory had two rows, `alpha~vela-2v` (tombstone, `mergedInto alpha~m3`) and `alpha~vela-2v~2`
+    (tombstone, `mergedInto beta~ascent-stage`), and `beta~ascent-stage` was DESTROYED a second later (fate
+    `impact`, its row removed): the lineage of the second piece ends at a vessel that is gone, which is true. The
+    case now says so (a lineage ends at a vessel of the island OR at one the island reported destroyed), and A
+    SECOND CASE IS THE FLIGHT OF contact-docking-2 SECTION 3 (a weld, then a break under the same root: two rows,
+    two lineages, neither in the other's place). WHAT WAS BUILT WITH IT: (i) `lineage.isRetired(row)`: the row of
+    a welded piece says so in the members a store already keeps (a tombstone that names the vessel its parts went
+    into and AN EMPTY LIST of what it became: `splitInto: []`; no column is added to any store); (ii)
+    `lineage.bornInIsland` REFUSES a birth under a retired id (null, and a `log` effect `born`; switch
+    `lineage.retired`): the directory holds that line on its own records, whoever says the id (an island that took
+    a vessel in from another does not know what was retired there until -32 section 3 is built); (iii) `Piece.
+    vesselId`: the host states the island's id for EVERY piece of an undock and `lineage.undock` takes it
+    (derived only on the directory's own side); (iv) `UniverseHost.absorb` passes a birth under a TOMBSTONE on to
+    the directory (it passed over a birth under any row: a craft that came out of an assembly by a break, and a
+    piece borne again after a roll-back, had no row).
+  - **(B) REQUEST -25 ITEM (3), THE RULE AS THE LEAD DECIDED IT** (`src/universe/hostGone.ts` has it whole in its
+    module comment; `tests/universe/host-gone.test.ts`: five cases, each flown with the host in the directory's
+    isolate, over a mirror and over a mirror with no directory beside the host, 15 cases and 33 twins). THE
+    CALLS, AS THE SERVER MAKES THEM:
+    1. `Universe.hostGone(islandIds: readonly string[], unbatched?: ReadonlySet<DirectoryWrite> | null): HostGone`
+       where the host stood in the directory's isolate; **over a mirror `DirectoryEndpoint.hostGone(islandIds?:
+       readonly string[]): HostGone`** (the endpoint of the dead isolate: it names what its host held,
+       `endpoint.held: string[]`, unless the server knows better; it passes what that host had not batched; nothing
+       asks that host again, and of what it still says only what carries an epoch is heard, and refused).
+       `HostGone { held: { islandId, epoch, tick, clockId, pilots }[]; closed: string[]; withdrawn: number }`.
+       Each island: FENCED (`epoch + 1`), HELD (`heldFor: 'host'`, `IslandPlan.heldFor` has the member; `IslandRec.
+       gone` says since when), a pilot aboard on a clock of her own that STANDS (`fallBehind(.., 0, 'host')`: rate
+       0, `limitedBy.kind 'held'`, text "Held: the server that flies this flight failed, and the flight is being
+       restored from its last save"); nobody else's clock is touched; no notice. What the dead host wrote since the
+       last batch is taken out of the pending one (`UniverseCore.withdraw`), and what the directory had decided
+       for those islands and the dead host never carried out (stamped inputs, admissions, hand-overs) is dropped:
+       the follow-back makes the records and the island one again.
+    2. `restoreHost(options, stored, selection: HostSelection | null)`, `HostSelection { islands: readonly
+       string[]; outside?: boolean }`: the islands it is told and no other island of the store; `outside` (default
+       true) also what the store holds outside every island (the far sets, the seats and move-ins that wait): the
+       host that died held them. Nothing is said by the restore.
+    3. THE NEW HOST'S FIRST LOOK (`settle`, `run`) makes ONE CALL, `holder.restored(islands: RestoredIsland[]):
+       IslandRestored[]` (the port has 68 members; `MirrorPort` and the endpoint carry it): THE DIRECTORY FOLLOWS
+       EVERY ISLAND BACK (`hostGone.restoredIslands`) and RELEASES it. `IslandRestored { islandId, ok, backTicks,
+       entered, rolledBack, elsewhere, closed, pilots, behindSeconds }`.
+    4. THE SESSIONS' STREAM (`messages.ts`): `DirectoryDocuments.hostGone(gone)` (the pilots of the held islands
+       are told their clock, which stands), `DirectoryDocuments.restarted()` and `TakeJoin.restarted(durableSeq)`
+       (what both hold for the sessions is placed before everything the new host's stream says: REQUEST -31 ITEM
+       3; `durableSeq`: the `seq` of the store state the islands were restored from); in one isolate
+       `HostMessages.hostGone(gone)` and `HostMessages.rehost(host | stream, durableSeq?)`. `StreamTake` carries
+       `island { islandId, tick }`, `batch`, `durable` (numbers; still structured-clone-safe).
+
+**THE RULE, SENTENCE BY SENTENCE, WITH ITS CASE (`host-gone.test.ts`) AND ITS SWITCH (each twin red):**
+| The lead's sentence | What is built | Case | Switch |
+|---|---|---|---|
+| fenced: what the dead host still says is refused and journaled | `fenceIsland` at `hostGone`; a holder's call with the old epoch (`Universe.holds`), AND A JOURNAL ROW OR A CHECKPOINT WITH IT (`Universe.write`: new) are refused, a `refused` row once per call and epoch | "KILLED BETWEEN TWO BATCHES, AND THE DEAD HOST SPEAKS AFTER THE FENCE" | `hostGone.fence`, `fence.writes` |
+| held, not ended; seats stand; no grace; an unattended run waits | `heldFor: 'host'`; the plan's `limitTick` is the island's tick; the latch and dead-man timers of a pilot whose socket is lost meanwhile do not start (`sessions.socketLost`); her clock stands | "KILLED INSIDE A BATCH, A PILOT ABOARD"; the catch-up case (the run waits) | `hostGone.hold` |
+| restored at the last durable batch | what the dead host wrote after its last batch is in none: the lever of the lost fraction is not in the store, the island comes back with the tick, the hash and the lever of that batch | the same | `hostGone.unbatched` |
+| the first report of the new epoch is taken though its tick is earlier | `restoredIslands`: the record's tick and every member's row at the island's tick (`UniverseCore.setBack`, the one place a head decreases) | the same (the row is where the island holds the craft, to 60 m, 770 m back) | `hostGone.followBack` |
+| a member with no row is entered again under its id | the removal is taken back (`goneIds`, the pending `removed` write and effect); a tombstone is reopened; HER PILOT IS SEATED AGAIN when the directory seats her nowhere else | "A CRAFT THE DEAD HOST REPORTED GONE ... IS BACK, AND SO IS ITS PILOT" | `hostGone.entered` |
+| a row that is no member (born after the batch) is removed as `rolledBack` | THE ROW IS A TOMBSTONE THAT NAMES NO OTHER, told as `removed` with the reason `rolledBack` (not deleted: the island that flies the lost second again issues the same id again, and a deleted id is never issued again, `addVessel` throws) | "A ROW BORN AFTER THE BATCH, AND WHAT SHE WAS TOLD OF IT" | `hostGone.rolledBack` |
+| what the island says again in the same words is taken | a birth under a row that stands is passed over by the host; under a rolled-back row the row is reopened; a removal of a row that is gone removes nothing | the same (she fires the stages again: the same ids are borne again) | (the case) |
+| released, behind by the outage; her clock; the rejoin her choice, in words | `release`: her clock runs at 1x from the island's tick, `behindOf` the clock she was on; `notice` "Flight restored: the server that flew it failed. It stood for 5.0 s, and its last 0.1 s are flown again. You are 5.1 s behind the clock you were on: REJOIN is offered when the flight is next at rest or coasting, and is yours to take or leave."; the offer's key reads `REJOIN (flight restored: 5.1 s behind)` (`ClockRec.behindWhy`); two seconds on she is where she was; `rejoin` takes her back | "KILLED INSIDE A BATCH" | `hostGone.behind`, `U18.rejoin` |
+| nobody else's clock moves | the live clock's anchor and rate are the same before and after `hostGone`; it ran 600 ticks in the 5 s outage | the same | (the case) |
+| an island with no pilot aboard catches up by itself | `HostedIsland.catchUp`: on no clock of its own; `UniverseHost.run` brings it on AFTER every island that flies, by the deferred lane's slice a pass (`options.deferredTicks`, the rules' `time.deferredSlice`), outside the fall-behind measure, until it stands at its due tick | "AN ISLAND WITH NO PILOT ABOARD CATCHES UP BY ITSELF" (a ship nobody attends, flown through the air on the live clock: ten seconds short, 240 ticks a pass, at its clock in 6 passes, then 120 ticks a second) | `U18.catchUp` |
+| what was told provisional in the lost batch and does not recur is told as rolled back, once | `TakeJoin.rolledBack`: kept where the two halves of a session's stream are joined (the island's stream dies with its isolate). An event is kept while ITS BATCH is not durable (`StreamTake.batch`, `.durable`); at `restarted(durableSeq)` what lies in a later batch is of the flight flown again; said again at the same tick in the same words it happened; past its tick and not said again: ONE `notice` of kind `resync` that names it | "A ROW BORN AFTER THE BATCH, AND WHAT SHE WAS TOLD OF IT" (three stages fired in batches the store lost: every event she was told is named once or was said again) | `hostGone.told` |
+
+**FOR THE SERVER'S BUILDER (it adds to 0.000000000000000.A): THE ORDER, AND FOUR THINGS THAT ARE THE SERVER'S.**
+`worker.on('exit')` (or the ask's deadline): `const gone = seat.endpoint.hostGone()`; `documents.hostGone(gone)`;
+sessions of `gone.held[i].pilots` are served by `documents.take(accountId)` alone meanwhile. THEN the store's
+state, a new worker with a NEW endpoint and mirror, `restoreHost({ universe: mirror, ... }, stored, { islands: [
+...gone.held.map((g) => g.islandId), ...gone.closed] })`, a new `IslandStream` in it, `documents.restarted()`,
+`join.restarted(stored.seq)`, and the worker's first `settle()`.
+1. **READ THE STORE WHEN IT HOLDS EVERY BATCH THE DIRECTORY HANDED IT** (`durableSeq === u.batchState.batchSeq`): a
+   batch that was handed over and is not durable yet holds rows of the dead host's journals, and the new host
+   numbers its rows after the ones it was restored from: restored from an older state it would write rows whose
+   `seq` the store then holds twice. Waited for, NOTHING A SESSION WAS TOLD IS LOST (a take hands its batch to
+   the store before it hands anything out) and no roll-back is ever told; (c) is the net under a store that
+   lost its tail.
+2. `MirrorPort.asked({ ask: 'write' })` answers `true` (it answered null). An endpoint whose `attach`ed ask
+   answers anything else takes its host for gone at that flush: what the host wrote since the last batch is
+   taken out of the batch being made (the batch was made with them, and the store held a journal past the
+   last batch its host completed). `HostSeat`'s `nothing` (null) is exactly that answer: nothing to change.
+3. `hostGone` BEFORE the islands are restored, and once: a second call for an island that is held is answered
+   as it stands.
+4. THE CLOCK MESSAGE OF A HELD PILOT is a decision of the directory (it leaves when its batch is durable): the
+   clocks are otherwise told "as they stand, not while anything waits to be handed to a host", and with no host
+   that is never.
+
+**FOUND, AND WHERE EACH STANDS:**
+- **AN EVENT OF AN INPUT APPLIED WHERE THE ISLAND STANDS DOES NOT SAY `provisional`** (`IslandStream.events`: the
+  flag is "the event's TICK is past the durable tick", and a command applied at once is at a tick the store
+  holds, while the command's own journal row is in a batch that is not durable). Not changed (it would add a
+  byte to events of every flight: THE STREAM WOULD CHANGE; the lead's to say). The roll-back does not stand on
+  the flag: it keeps every event whose batch is not durable.
+- **AN ISLAND THE DIRECTORY CLOSED AFTER ITS LAST BATCH IS NOT MADE AGAIN** (its last vessel was removed or went
+  passive in the lost fraction, so no record is left to hold): `hostGone` answers it under `closed`, the new host
+  restores it from the store and lets it go as the directory decided (`UniverseHost.letGo`: each vessel to where
+  its row is, by value at the row's state; a vessel whose row is gone is dropped). So a pilot whose craft was
+  destroyed ALONE in its island in the lost fraction stays without it (what she was told stands); with another
+  vessel in the island the craft is back, and she in it (the case).
+- **THE PAIRS OF THE RANGE (U5) of a restored island are not made one**: `IslandRec.clearing` is the directory's of
+  after the batch, the island's own pairs are of the batch; the next report opens what overlaps. Not built.
+- **THE FAR SETS UNDER A SELECTION**: with `outside` the new host takes every vessel the store holds outside the
+  islands, as of the last batch; a Reduced piece the dead host stepped after it is stepped again from there (its
+  reports are refused until it has passed the row's head), and a piece that went passive in the lost fraction is
+  a far object the directory no longer counts as Reduced. Not reconciled (no case).
+- **MAKING THE OWN CLOCK'S MESSAGE MARKS THE DIRECTORY (request -31 item 2): IT IS THE UNIVERSE'S TO CURE, and the
+  cause is read**: `behind.rejoinOffer` and `clockPlan.maxRateOf` take the pilot and the clock through the
+  accessors that mark a record for the next batch, and `clockPlan.mayLeave` takes the island through `islandRec`,
+  which marks `look/<island>`, A TABLE THAT IS WRITTEN AT EVERY TOUCH WITHOUT A COMPARISON: a batch a pass. See
+  NOT DONE.
+
+**ITEM 0, THE LONG LANES ON A SNAPSHOT OF 99d9f00d (the commit that was HEAD when F14 began: F13's commits and
+contact-docking's e6726150 and 2206abb1; BEFORE 3a66d9f1), logs `out/scratch/universe-f14/lanes*-*`:**
+- THE ISLAND GATE IN PROCESS, the cadence on: 3,000 SEQUENCES, 0 FAILED, EVERY COUNT IS F12's LANE (2) ON ee535ed1
+  TO THE DIGIT (admissions asked 7,916,972; reservations asked 23,104, denied 5,180, granted 17,924, released
+  10,104, committed 4,073; operations 120,000; simulated seconds 565,061; vessels 28,937; U5 pairs 390; attach
+  asked 14,184; commit asked 6,141; overlaps ended 202; every jump, rate, link, hold and reply asked the same).
+  993 s.
+- THE ISLAND GATE OVER THE MIRROR, the cadence on (not flown before: F12 flew the mirror with the switch off):
+  3,000 SEQUENCES, 0 FAILED, EVERY COUNT THE ONE IN PROCESS TO THE DIGIT. 2,114 s. So F13's stream, port (67
+  members), `docked` / `undocked` / `merged` and `followOut` moved no count, in process and through messages.
+- THE RESTORE LANE (in process with the cadence on, then over the mirror): see NOT RUN / the report of F14.
+
+### 0.00000000000000000.T ITEM (1)'s COMMIT 5 WITH TWO WORKERS: THE DESIGN, ITS ONE QUESTION. NOT BUILT
+
+**WHAT TWO HOSTS ON ONE DIRECTORY ARE TODAY (read, not changed).** (1) EFFECTS: one queue, `Universe.effects`; whoever
+drains takes all of it. (2) FORMATION IS A HOST'S: `UniverseHost.mergePass`, `form`, `islandsNear`, the neighbour
+scan and `admitCopy` look at the islands and the far sets THAT HOST holds. Two islands of one clock on two hosts
+never merge; they pass through each other. (3) WHAT IS OUTSIDE THE ISLANDS IS A HOST'S, BY VALUE: a member that
+leaves its island goes into that host's own far set (`moveOut`, `far(clockId).receive`), a vessel a host has
+nothing of is asked of `HostOptions.materialise` (the store's `dyn`), and both hosts write the same keys of the
+host's tables (`host|ids`, `far/<vessel>`). (4) THE PLACE OF A DECISION: an effect that is the directory's to word
+is told by the stream of the host that drained it, in that host's sequence (`StreamPlace.at`).
+
+**THE DESIGN.**
+- **D1. EVERY ISLAND HAS ONE HOLDER, AND THE DIRECTORY'S SIDE KNOWS IT**: `DirectoryEndpoint.held` (built with 95a4279f:
+  the islands whose report was taken through an endpoint, or of which its host wrote a row or a checkpoint; a
+  migration moves the claim with the receiver's checkpoint).
+- **D2. AN EFFECT IS TAKEN BY ITS ADDRESSEE AND BY NOBODY ELSE.** `Universe.effects` stays ONE ordered queue, written
+  with every batch as it is (`meta/effects`: nothing that waits is lost by a restart). An endpoint's `drainEffects`
+  takes out of it, in order, only what is addressed to its host, at the moment it drains (the holder as it is
+  THEN: an island that migrated between the decision and the drain is its receiver's):
+  | Effect | Addressee |
+  |---|---|
+  | `islandInput`, `admit`, `absorbed`, `clearing`, `relocate`, `islandClosed` | the holder of `islandId` |
+  | `handover` | the holder of the island it names (`from` or `to`); both when both are islands, which D4 makes one host |
+  | `islandOpen` reason `split` | the holder of the island its vessels are in |
+  | `islandOpen` (seat, materialise, run, fate), `reduced`, `paced`, `removed` of a vessel outside the islands | THE HOST THAT HOLDS THE OUTSIDE of that vessel (D3) |
+  | `seat`, `prompt`, `offer`, `padReleased`, `spawnQueued`, `seatResult` (one account) | the holder of the island of that account's pilot; an account whose pilot is in no island: the directory's side itself (`DirectoryDocuments.effect(e, 0)`: it has no island events to be placed among) |
+  | `notice` (several accounts) | split by the holder of each account's island: each host is told the notice with its own accounts; the rest the directory's side |
+  | `clock` | the directory's side sets the flags of every member itself (no place is needed: part 3); every host hears it too (a host acts on none, its listeners may) |
+  | `census`, `log` | every host's listeners that ask; no host acts on them |
+  The status of a reply states the effects that wait FOR THAT ENDPOINT. With one endpoint everything is its own:
+  the queue it drains is today's, to the byte.
+- **D3. WHAT IS OUTSIDE THE ISLANDS HAS ONE HOLDER PER (CLOCK, BODY)**, as an island has: the far set of a clock about
+  a body is one host's (`HostSelection.outside` becomes the list of those pairs). A host that lets a vessel go
+  onto a pair it does not hold writes it by value in the batch of the hand-over (`dyn`, `far/<vessel>`) and
+  forgets it; the holder of the pair takes it from the store when it first needs it (`materialise`), at the
+  row's state. The numbers a host issues from (`host|ids`, `order/<vessel>`) become the directory's (a call of
+  the port) or are prefixed by host.
+- **D4. WHAT CAN MEET IS ON ONE HOST.** Formation stays the host's, so the server places islands by (clock, body):
+  every island of a clock about a body, and that pair's outside, are one host's; the unit a server moves between
+  workers is the pair (all its islands by `emigrate` / `immigrate`, its outside by D3). The directory refuses
+  nothing for it and checks it where it is cheap: `holder.decideMerge` and `completeMerge` are refused, and
+  logged, when the two islands have two holders.
+- **D5. THE PLACE OF A DECISION FOR A SESSION WHOSE ISLAND ANOTHER HOST HOLDS**: by D2 it is told by the stream of the
+  host that holds the session's island, so its place is in the sequence that island's events are numbered in:
+  the fault F13 found cannot be said any more. When her island changes hosts (a migration), what the documents
+  and the join hold for her is placed before everything the new holder's stream says (`DirectoryDocuments.
+  restarted`, `TakeJoin.restarted`, for those accounts): built with 95a4279f for all accounts at once.
+- **THE PROOF, as the lead asked it**: a rig of two mirrors on one directory (`migration.test.ts` has one), the island
+  gate's sequences flown with every island of the pairs of a second clock on the second host, a gateway's pass
+  after every operation, entry for entry against one isolate.
+
+**THE ONE QUESTION (D4): IS THE UNIT OF PLACEMENT THE CLOCK ABOUT A BODY?** It is what the host as it is can carry:
+two islands that may merge, a far set and the islands it feeds are one host's. Its price is stated: THE LIVE
+CLOCK ABOUT ONE BODY IS ONE WORKER, however many pilots fly at 1x there; the workers spread the private, shared
+and cohort clocks and the other bodies. The other answer (islands of one clock about one body on several
+workers) moves formation to the directory's side (it would read every island's members at every control tick)
+and is a redesign of `form` and `mergePass` over the port, not a routing rule.
+
+**WHAT IS BUILT OF IT: D1, and D5's two calls. NOT BUILT: D2 (the routing itself), D3, D4's check, the rig and its
+line.**
 
 ## 0.0000000000000000 BUILDER F13 (REQUEST -25 ITEM (1): `HostMessages` AS TWO OBJECTS; 2026-12-03): READ THIS FIRST. A RUNNING STATE: it overrides everything below where they differ
 
