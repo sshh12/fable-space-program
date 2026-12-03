@@ -170,8 +170,24 @@ src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session tests/
 7a09d21d): 83 files, 951 tests: 949 passed, 1 skipped (the release-scale run), 1 failed: the scheduler's test of
 a held island, which put `heldFor: 'pilots'` on an island whose pilot was connected (the hold now goes where the
 plan is made); mended in 8097b252 (its file 12 of 12). 228 switches (215 before: 13 of F8), every twin red on an
-assertion; the mission on LocalSession in it, the golden `d534fd6218d2189d`. THE FUZZERS' LANES: the lines below
-are filled in as each ended.
+assertion; the mission on LocalSession in it, the golden `d534fd6218d2189d`. **THE SAME COMMAND AGAIN ON THE FINAL
+TREE (e20c32f2, every F8 commit in): 83 files passed and 1 skipped (the seam's measurement), 952 tests: 950 passed,
+2 skipped, 0 failed.** `npm run test:mission` on the same tree: **38 of 39**; the one red is the tile-identity
+line of the determinism test ("the tile sets were re-baked since the golden hash was recorded"), which waits for
+the user and was red before; MISSION_UPDATE_GOLDEN was not run and nothing under tests/mission was touched.
+
+| THE FUZZERS' LANES, each to its end, on e20c32f2 (the commands of 0.0000000000.K) | Result |
+|---|---|
+| the plain island gate, `FUZZ_ISLAND_FROM=1 FUZZ_ISLAND_SEQUENCES=3000` | **3,000 sequences, 0 failed**; 120,000 operations, 565,061 s of simulation, 28,931 vessels, 391 U5 pairs, 17,930 reservations granted, 5,303 denied: F7's counts to the last digit |
+| the restore lane on real islands, `FUZZ_ISLAND_RESTORE_SEQUENCES=1000` | **1,000 sequences, 6,002 kills and restores, 39,994 operations compared, 0 sequences differ**: F7's counts |
+| the first lane on records with its two restore lanes, `FUZZ_RESTORE_SEQUENCES=1000` | **10,000 sequences, 599,688 operations, green**; the first lane's and the pad crowd's restore lanes **1,000 sequences each, 11,835 kills and restores, 239,000 lines each, all equal**. (599,660 operations before F8: 28 more. NOT TRACED: item 1 changed what a removal of a vehicle on its pad and the end of an interval leave behind, which is the likely cause.) |
+
+**NOT RUN, NOT TESTED, OPEN** (it adds to 0.00000000000.G): the hold of 15.4 for an island on a PRIVATE OR SHARED
+clock at the restart (`pilotHoldsBehind(u, false)`) is built and has no test (the three pilots of
+`restart-hold.test.ts` are on the live clock). Request `docs/requests/universe-directory-15.md` (netcode-client,
+2026-12-03: a key states every member that has a pilot at its helm, stepped or not) came during the round, is
+the lead's to decide and is NOT BUILT. `src/universe/port.ts` appeared untracked at 22:23, after the lead's
+decision on the seam: it is another builder's and F8 neither wrote nor touched it.
 
 ## THE DIRECTORY SEAM (the lead's question of 2026-12-03, answered in writing; NO CODE; the lead decides)
 
