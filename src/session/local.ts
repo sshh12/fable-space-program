@@ -35,7 +35,7 @@ import { clockUpMsAt } from '@/core/contracts/universe';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { ceilTick, nearestTick, tickOfInstant, utOfTick } from '@/sim/clock';
-import type { AdvanceReport, BodyFrames, FarSet, IntegrationCause, Island, IslandCounters, TerrainPolicy, TerrainRefusal } from '@/sim/island';
+import { refusalText, type AdvanceReport, type BodyFrames, type FarSet, type Island, type IslandCounters, type TerrainPolicy, type TerrainRefusal } from '@/sim/island';
 import { makeOrbit } from '@/sim/orbit';
 import { warpFactor } from '@/sim/orbit/warp';
 import { seededCraftIds, stagingInfo, structureOf, type CraftIdSource, type Vessel } from '@/sim/vessel';
@@ -58,7 +58,7 @@ import { DebrisLog, type DebrisFate } from './debrisLog';
 import { FramePacer, type PacedClock } from './pacing';
 import { createPlanningService } from './planning';
 import { sessionStateHash } from './stateHash';
-import { WarpLadder } from './warpLadder';
+import { HOLDS_THE_CLOCK, TERRAIN_LOADING, WarpLadder } from './warpLadder';
 import { assemblyOf, censusEntryOf, feedEventOf, practicePad, SessionStore, shipRecordOf } from './stores';
 
 export interface LocalSessionOptions {
@@ -70,20 +70,13 @@ export interface LocalSessionOptions {
   renderRoot?: 'soiBody' | 'rootBody';
 }
 
-/** What another vessel is doing that holds the pilot's clock, in the words of the refusal that names it. */
-const HOLDS_THE_CLOCK: Record<IntegrationCause, string> = {
-  staging: 'is in a stage sequence',
-  engine: 'has an engine burning',
-  thrusters: 'is firing its thrusters',
-  contact: 'is on the ground or in the water',
-  chute: 'is under a parachute',
-  atmosphere: 'is in an atmosphere',
-  terrain: 'is close to the ground',
-  margin: 'is close to another vessel',
-  entry: 'is about to enter an atmosphere or to meet the ground',
-};
-
 const NO_ISLANDS: readonly Island[] = [];
+/** What every call of a session that was disposed throws (`FlightSession.dispose`). */
+const DISPOSED = 'the session was disposed';
+/** What a call that needs the start state throws before `ready` (`LocalSession.ready`). */
+const NOT_READY = 'LocalSession: await session.ready before the first step, advance or snapshot';
+/** What a launch request that the player withdrew, or that its session did not outlive, is answered with. */
+const WITHDRAWN = 'The launch request was withdrawn by the player';
 const OK: CommandResult = { ok: true };
 const refused = (reason: string): CommandResult => ({ ok: false, reason });
 const NOBODY_ELSE = 'Nobody else is in this universe: Practice has one pilot';
@@ -140,7 +133,18 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private readonly onPad = new Map<string, { site: string; pad: string; flown: boolean }>();
   /** Wall time the pilot last took the seat of a vessel, by vessel id. */
   private readonly lastFlown = new Map<string, number>();
+  /**
+   * A launch request is being answered (`spawn`: a session has at most one in flight). It is PENDING while the
+   * ground under its pad is on its way from the tiles: `launching` is what `cancelSpawn` resolves it with
+   * meanwhile; `spawnSeq` numbers the requests, and one that finds another number after its wait was
+   * withdrawn (by the player, or by the session's end) and places nothing; `spawningId` is the craft whose
+   * disc it asked for.
+   */
   private spawning = false;
+  private spawnSeq = 0;
+  private spawningId: string | null = null;
+  private launching: ((result: SeatResult) => void) | null = null;
+  private disposed = false;
   /** A rate-0 hold of the pilot's clock (`PlayerCommands.hold`), the tick a `warpTo` stops at, and the offer a refused jump left. */
   private holding = false;
   private warpStop: number | null = null;
@@ -171,6 +175,20 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private craftVessel: string | null = null;
   /** The session has no seat: the pilot left its craft (`detach`), or follows a piece nobody can be seated in. */
   private noSeat = false;
+  /**
+   * THE SEAT WAITS FOR ITS CRAFT (review 1 of session-switch, finding 1): the directory has seated the pilot,
+   * and the craft is not in the island that was opened for the seat. It is still an object outside the
+   * islands, because the far set gives a vessel up only once the ground of its body is in memory (an away
+   * body that is on its way from the tiles, or that the terrain authority refused). While that lasts the
+   * clock is HELD and says why (`heldFor`), the pilot's levers are dropped (there is no seat in an island to
+   * latch them) and the commands of the seat are refused by the island; when the craft is in its island, the
+   * pilot has it (`craftAwaited`). `carried`: the levers of the seat the pilot came from, given to the craft
+   * when it arrives, as `takeVessel` gives them at once to a craft that is there.
+   */
+  private seatWaits = false;
+  private carried: ControlInputs | null = null;
+  /** Why the directory refused the last seat the session asked for (`takeVessel`); null when it gave it. */
+  private seatRefusal: string | null = null;
 
   /** Every vessel of the session in the order it came into being (the order of the snapshot and of the state hash). */
   roster: Vessel[] = [];
@@ -244,7 +262,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     };
     this.held_ = this.makeStores();
     this.stores = this.held_;
-    this.universe = this.makeUniverse();
+    this.universe = this.guarded(this.makeUniverse());
     this.planning = createPlanningService({
       defs,
       system: this.system,
@@ -261,7 +279,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       inFrame: (patches) => this.view.root.patchesInFrame(patches),
     });
     const seatCommands = makeCommands(this);
-    this.commands = {
+    this.commands = this.guarded({
       ...seatCommands,
       // (Firing a stage is flying the craft: a spawned craft is no longer an unflown seat on its pad.)
       stage: () => {
@@ -270,8 +288,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       },
       cycleActiveVessel: (direction) => this.cycle(direction),
       ...this.timeCommands(),
-    };
-    this.debug = this.makeDebug();
+    }, 'ready');
+    this.debug = this.guarded(this.makeDebug(), 'moving');
     // The scenario vessel on the surface the terrain authority has before its tiles are in: what the start's
     // terrain is asked for. A pad or landed start is placed again on the final surface (`initialise`).
     const placed = placeStart(this.defs, this.frames, scenario, startPad, { craftId: this.startCraftId, ids: this.ids }, this.startTick, false);
@@ -280,6 +298,75 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.ready = this.initialise();
     // A caller that never awaits `ready` still gets its errors through the next step.
     this.ready.catch(() => undefined);
+  }
+
+  // -------------------------------------------------------------------------------- the session's end
+
+  /**
+   * END THE SESSION FOR GOOD (`FlightSession.dispose`). Everything the session holds of the terrain authority
+   * is given back: the ground under its start and under a launch that was being answered, the discs under its
+   * vessels and at their predicted impact points, and, through the host (`UniverseHost.dispose`), the body and
+   * the discs of every island and of the objects outside them. A launch request in flight resolves as
+   * withdrawn; a `ready` that has not resolved rejects with the sentence below. A `LocalSession` has no timer,
+   * no worker and no storage handle (its store is memory). Idempotent. After it `snapshot`, `peek`, `step`,
+   * `advance`, `advanceRails`, `setControls`, `stateHash`, `nextEventUt` and every command (`commands`,
+   * `universe`, `debug`) throw "the session was disposed"; `held` is false, nothing is pending or refused; the
+   * stores and the diagnostics (`stats`, `debrisLog`) can still be read. Whoever replaces a session calls it
+   * first: a session that was not disposed keeps its terrain, and the next one's `ready` may be refused for it.
+   */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.withdraw('The session ended before the launch was answered');
+    this.releaseTerrain();
+    this.universeHost.listener = {};
+    this.universeHost.dispose();
+  }
+
+  /** The session's own slots at the terrain authority are let go (what its islands and its far set hold is the host's to give back). */
+  private releaseTerrain(): void {
+    const ids = new Set<string>([this.placed.vessel.id, ...this.roster.map((v) => v.id)]);
+    if (this.spawningId !== null) ids.add(this.spawningId);
+    for (const id of ids) {
+      this.policy.drop(`vessel:${id}`);
+      this.policy.drop(`impact:${id}`);
+    }
+    this.policy.drop('pad');
+  }
+
+  /** True once `dispose` was called. */
+  get isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  private live(): void {
+    if (this.disposed) throw new Error(DISPOSED);
+  }
+
+  /**
+   * The members of a command object as the session hands them out. `needs` 'live': each throws the contract's
+   * sentence once the session was disposed; 'ready': and, before `ready`, the sentence of a session that is
+   * not started (`commands`: a node added before the start would be a node of a craft that is not there);
+   * 'moving': and is refused while the clock is held (`debug`: a mutator that moved a held clock would move it
+   * past ground that is not in memory).
+   */
+  private guarded<T extends object>(commands: T, needs: 'live' | 'ready' | 'moving' = 'live'): T {
+    const out: Record<string, unknown> = {};
+    for (const [name, f] of Object.entries(commands)) {
+      out[name] =
+        typeof f !== 'function'
+          ? f
+          : (...args: unknown[]): unknown => {
+              this.live();
+              if (needs !== 'live' && !this.started) throw new Error(NOT_READY);
+              if (needs === 'moving') {
+                const heldFor = this.heldFor();
+                if (heldFor !== null) throw new Error(`debug.${name}: the clock is held (${heldFor})`);
+              }
+              return (f as (...a: unknown[]) => unknown)(...args);
+            };
+    }
+    return out as T;
   }
 
   // ---------------------------------------------------------------------------------------- the clock
@@ -298,13 +385,13 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * proxy: a read through it costs ten times a read of the island, and the view reads it at every step).
    */
   get island(): Island {
-    if (!this.hosted) throw new Error('LocalSession: await session.ready before the first step, advance or snapshot');
+    if (!this.hosted) throw new Error(NOT_READY);
     return this.hosted.island;
   }
 
   /** The pilot's island as the host journals it (`UniverseHost.journaled`): the seat's inputs and `settle` are journal rows. */
   get inputs(): Island {
-    if (!this.pilotIsland) throw new Error('LocalSession: await session.ready before the first step, advance or snapshot');
+    if (!this.pilotIsland) throw new Error(NOT_READY);
     return this.pilotIsland;
   }
 
@@ -370,11 +457,19 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   // ------------------------------------------------------------------------------------- start state
 
+  /** A session that was disposed while its start was loading never starts: what the start asked of the terrain since is let go, and `ready` rejects. */
+  private endedWhileStarting(): void {
+    if (!this.disposed) return;
+    this.releaseTerrain();
+    throw new Error(DISPOSED);
+  }
+
   private async initialise(): Promise<void> {
     const sc = this.scenario;
     const kind = sc.start.kind;
     const tick = this.startTick;
     await awaitStartTerrain(this.defs, this.frames, this.policy, this.rules, sc, this.startPad, this.placed.bodyId, this.placed.vessel, utOfTick(tick));
+    this.endedWhileStarting();
     if (kind === 'pad' || kind === 'landed') {
       // Placed on the final surface (pad elevation 'terrain' resolved; the landed vessel set down).
       const placed = placeStart(this.defs, this.frames, sc, this.startPad, { craftId: this.startCraftId, ids: this.ids }, tick, true);
@@ -405,6 +500,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     // The island has the ground of its body before it is read: the body of an away world the craft starts within reach of is asked for and awaited.
     if (this.held) {
       await settleRequests(this.policy, `scenarios/${this.scenario.id}.json`);
+      this.endedWhileStarting();
       void this.held;
     }
     for (const v of this.roster) this.inputs.settle(v.id);
@@ -421,8 +517,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   // -------------------------------------------------------------------------------------- the pilot
 
   setControls(inputs: ControlInputs): void {
-    // (A session without a seat has nothing to steer: it left its craft, or follows a piece nobody can be seated in.)
-    if (this.noSeat) return;
+    if (this.disposed) throw new Error(DISPOSED);
+    // (A session without a seat has nothing to steer: it left its craft, or follows a piece nobody can be seated in.
+    // Nor has one whose craft has not entered its island yet: the levers given meanwhile are dropped, `seatWaits`.)
+    if (this.noSeat || this.seatWaits) return;
     this.seat.setControls(inputs);
   }
 
@@ -447,7 +545,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   takeVessel(next: Vessel): void {
     const prev = this.active;
     const u = this.directory;
-    const held = this.hostedIsland() ? this.island.seatOf(PILOT_ACCOUNT)?.controls : undefined;
+    // (The levers of the seat the pilot leaves; of the seat it was still waiting in, those it came there with.)
+    const held = this.seatWaits ? (this.carried ?? undefined) : this.hostedIsland() ? this.island.seatOf(PILOT_ACCOUNT)?.controls : undefined;
+    this.seatWaits = false;
+    this.carried = null;
     if (u.pilots.get(PILOT_ACCOUNT)?.vesselId) u.leave(PILOT_ACCOUNT);
     this.universeHost.settle();
     this.active = next;
@@ -457,13 +558,20 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     const seat = u.attach(PILOT_ACCOUNT, next.id);
     this.universeHost.settle();
     this.noSeat = !seat.ok;
+    this.seatRefusal = seat.ok ? null : seat.reason;
     if (seat.ok) this.lastFlown.set(next.id, this.time.wallMs());
     // The objectives are those of the craft the pilot flies.
     this.mission.attach(next.crafts[next.helm.craft]?.craftId ?? next.id);
     this.follow();
-    if (seat.ok && this.hostedIsland()) {
-      if (held) this.seat.input({ kind: 'controls', vesselId: next.id, controls: held, sasHold: null });
-      this.seat.sendReference();
+    if (seat.ok) {
+      if (this.craftOutside(this.hostedIsland())) {
+        // The directory's seat is no seat in an island yet: the craft waits outside for its ground, and the session for the craft.
+        this.seatWaits = true;
+        this.carried = held ? { ...held, translate: { ...held.translate } } : null;
+      } else if (this.hostedIsland()) {
+        if (held) this.seat.input({ kind: 'controls', vesselId: next.id, controls: held, sasHold: null });
+        this.seat.sendReference();
+      }
     }
     if (this.view.follow()) this.touch();
     this.plan.clear();
@@ -529,6 +637,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * before each never meets it. (The question itself asks the terrain authority for what is needed.)
    */
   get held(): boolean {
+    // (A session that was disposed holds nothing and waits for nothing.)
+    if (this.disposed) return false;
     let held = this.far.terrainHeld();
     if (held) {
       // (What is gone holds nothing: the far set lets go of a removed object's body when it is compacted, which the
@@ -537,8 +647,13 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       held = this.far.terrainHeld();
     }
     for (const h of this.universeHost.islands.values()) if (h.island.terrainHeld()) held = true;
+    // The pilot's seat waits for its craft (whichever road led there): the clock stands until the craft is in its island.
+    let mine = this.hostedIsland();
+    if (this.seatWaits || this.craftOutside(mine)) {
+      if (this.awaitCraft()) held = true;
+      mine = this.hostedIsland();
+    }
     // The pilot's craft has the ground of its body, or has it no more: the plan is made again on the surface it now has.
-    const mine = this.hostedIsland();
     const grounded = mine !== null && this.view.present && this.frames.awayGround(mine.island.bodyId) && mine.island.hasGround(this.active.id);
     if (grounded !== this.wasGrounded) this.plan.patchesDirty = true;
     if (held !== this.wasHeld || grounded !== this.wasGrounded) this.touch();
@@ -546,8 +661,71 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     return (this.wasHeld = held);
   }
 
+  /**
+   * The pilot is seated by the directory and its craft is not a member of the pilot's island `mine` (or the
+   * seat has no island at all): the craft is still outside. Never so in a flight that changes no seat near an
+   * away body: a craft that enters the universe seated, and one whose ground is in memory, is in its island
+   * when the seat is answered.
+   */
+  private craftOutside(mine: HostedIsland | null): boolean {
+    if (this.noSeat || !this.started || !this.view.present) return false;
+    return mine !== null ? !mine.island.member(this.active.id) : this.seatedIn() === this.active.id;
+  }
+
+  /**
+   * The seat waits for its craft (`seatWaits`): the host is given its turn (what the directory decided is
+   * carried out: a craft that can enter its island now does), and the session looks again. True while the
+   * craft is still outside. When it is in, the pilot has it: the levers the pilot came with and the navball's
+   * reference reach the island, the view and the plan start over on the craft as a member.
+   */
+  private awaitCraft(): boolean {
+    if (!this.noSeat && this.view.present) {
+      this.universeHost.settle();
+      this.follow();
+      if (this.craftOutside(this.hostedIsland())) {
+        if (!this.seatWaits) {
+          this.seatWaits = true;
+          this.touch();
+        }
+        return true;
+      }
+    }
+    const arrived = this.seatWaits && !this.noSeat && this.view.present;
+    const carried = this.carried;
+    this.seatWaits = false;
+    this.carried = null;
+    if (arrived && this.hostedIsland()) {
+      if (carried) this.seat.input({ kind: 'controls', vesselId: this.active.id, controls: carried, sasHold: null });
+      this.seat.sendReference();
+      if (this.view.follow()) this.touch();
+      this.plan.patchesDirty = true;
+      this.plan.stageInfoDirty = true;
+      this.warpStamp = -1;
+      this.mustStamp = -1;
+      this.storesChanged();
+      this.touch();
+    }
+    return false;
+  }
+
+  /**
+   * What the clock is held for, as a sentence (`time.limitedBy` of kind 'held'; the answer to a jump asked
+   * meanwhile): the terrain authority's refusal when it has refused ground the clock needs, the craft whose
+   * seat waits for it, else that terrain data is loading. Null = the clock is not held.
+   */
+  heldFor(): string | null {
+    if (!this.held) return null;
+    const refused = this.terrainRefusal();
+    if (refused !== null) return refusalText(refused);
+    if (!this.seatWaits) return TERRAIN_LOADING;
+    const bodyId = this.directory.vessels.get(this.active.id)?.bodyId;
+    const body = bodyId !== undefined ? this.defs.bodies[bodyId] : undefined;
+    return `${this.active.name} is waiting for the ground of ${body ? body.name : 'its body'}: its seat is taken, and it can be flown when the ground is in`;
+  }
+
   /** The terrain authority's refusal that holds the clock (over its byte budget), null = none. */
   terrainRefusal(): TerrainRefusal | null {
+    if (this.disposed) return null;
     for (const h of this.universeHost.islands.values()) {
       const refused = h.island.terrainRefusal();
       if (refused !== null) return refused;
@@ -556,6 +734,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   }
 
   step(): void {
+    if (this.disposed) throw new Error(DISPOSED);
     this.policy.throwIfBroken();
     // (Before `ready` there is no start state to move: the craft enters the universe when its ground is in. A frame
     // loop that never awaits passes its frames and the clock stands, as it does while the session is held.)
@@ -725,6 +904,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   // ------------------------------------------------------------------------------- the clock's advance
 
   advanceRails(targetUt: number): number {
+    this.live();
     this.policy.throwIfBroken();
     if (this.started && targetUt > this.ut) this.advanceRailsToTick(ceilTick(targetUt));
     return this.ut;
@@ -776,6 +956,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   }
 
   advance(realDt: number, onControlTick?: () => void): void {
+    this.live();
     this.policy.throwIfBroken();
     // A hold is rate 0 (`PlayerCommands.hold`): the frames go by and the clock stands. So it does before `ready`.
     if (this.holding || !this.started) return;
@@ -838,6 +1019,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   }
 
   get nextEventUt(): number {
+    this.live();
     this.refresh();
     let ut = this.ladder.event ? this.ladder.event.ut : Infinity;
     const h = this.hostedIsland();
@@ -847,6 +1029,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   }
 
   terrainPending(): Promise<void> | null {
+    if (this.disposed) return null;
     // What the islands and the objects outside them need now is asked for by the question itself (`held`).
     void this.held;
     return this.policy.pending();
@@ -872,14 +1055,17 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   }
 
   snapshot(): SimSnapshot {
+    this.live();
     return this.view.snapshot(this.pacer.lag);
   }
 
   peek(): SimSnapshot {
+    this.live();
     return this.view.peek();
   }
 
   stateHash(): string {
+    this.live();
     return sessionStateHash(this);
   }
 
@@ -1077,9 +1263,25 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     const no = (reason: string, alternative: Extract<SeatResult, { ok: false }>['alternative'] = null): SeatResult => ({ ok: false, reason, alternative });
     const live = this.directory.live.id;
     return {
-      spawn: (request) => this.spawn(request).catch((e: unknown) => no(e instanceof Error ? e.message : String(e))),
-      // A LocalSession answers a spawn at once: nothing of it ever waits (session.ts, `cancelSpawn`).
-      cancelSpawn: () => Promise.resolve(refused('No launch request is waiting: Practice has its own pads and answers a launch at once')),
+      spawn: (request) =>
+        new Promise<SeatResult>((resolve) => {
+          // (One answer: the launch's own, or the withdrawal's when that came first; what the launch says after it reaches nobody.)
+          let answered = false;
+          const answer = (result: SeatResult): void => {
+            if (answered) return;
+            answered = true;
+            resolve(result);
+          };
+          this.spawn(request, answer).then(answer, (e: unknown) => answer(no(e instanceof Error ? e.message : String(e))));
+        }),
+      // Practice never queues, so a launch is pending only while the ground under its pad is on its way from the
+      // tiles (a fetch, in a browser): withdrawn then, it resolves as withdrawn and nothing of it is placed (session.ts, `cancelSpawn`).
+      cancelSpawn: () => {
+        if (this.launching === null) return Promise.resolve(refused('No launch request is waiting: Practice has its own pads and never queues'));
+        this.withdraw(WITHDRAWN);
+        this.flushStores();
+        return Promise.resolve(OK);
+      },
       attach: (vesselId, clockId) => {
         const v = this.roster.find((x) => x.id === vesselId && this.view.entry(x) !== null);
         if (!v) return Promise.resolve(no('No such vessel of this account'));
@@ -1088,7 +1290,9 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         if (!this.seatable(vesselId)) return Promise.resolve(no('Not a craft of this account with a command part'));
         if (this.seatedIn() !== vesselId) this.takeVessel(v);
         this.flushStores();
-        return Promise.resolve(this.seatedIn() === vesselId ? { ok: true, vesselId, clockId: this.directory.pilots.get(PILOT_ACCOUNT)?.clockId ?? live } : no('The seat could not be taken'));
+        // What is true: the seat is the pilot's when the directory gave it (a craft that waits outside its island for its
+        // ground is the pilot's, and the clock says that it waits: `heldFor`); a refusal is the directory's, in its words.
+        return Promise.resolve(this.seatedIn() === vesselId ? { ok: true, vesselId, clockId: this.directory.pilots.get(PILOT_ACCOUNT)?.clockId ?? live } : no(this.seatRefusal ?? 'The seat could not be taken'));
       },
       detach: () => {
         if (this.seatedIn() === null) return Promise.resolve(refused('The session has no seat'));
@@ -1096,6 +1300,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         this.directory.leave(PILOT_ACCOUNT);
         this.universeHost.settle();
         this.noSeat = true;
+        this.seatWaits = false;
+        this.carried = null;
         this.follow();
         this.warpStamp = -1;
         this.mustStamp = -1;
@@ -1137,7 +1343,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   /**
    * `UniverseCommands.spawn` in Practice: the vehicle is assembled on a pad of the site and the pilot is seated
-   * in it, at once. PRACTICE HAS ITS OWN PADS: no timetable, no slot, no hold and no queue; a pad is taken only
+   * in it, as soon as the ground under the pad is in memory (at once when it is; a fetch of tiles in a browser:
+   * the request is PENDING meanwhile and `cancelSpawn` withdraws it, `withdraw`). PRACTICE HAS ITS OWN PADS: no timetable, no slot, no hold and no queue; a pad is taken only
    * while one of the session's own craft stands on it. Refused, with the reason: an unknown site, pad or
    * vehicle; a slot that is not "now" (Practice has no cohort and no other clock); a vehicle too large for
    * the pad's class (9.3: the class limits of the rules; the alternative names a pad that takes it); every pad
@@ -1145,7 +1352,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * the site that takes the vehicle. A craft the session spawned and never flew to is rolled back to the hangar
    * first (its pad is free again); the seat the pilot has is left (U16) and its craft stays the account's.
    */
-  private async spawn(request: SpawnRequest): Promise<SeatResult> {
+  private async spawn(request: SpawnRequest, answer: (result: SeatResult) => void): Promise<SeatResult> {
     const no = (reason: string, alternative: Extract<SeatResult, { ok: false }>['alternative'] = null): SeatResult => ({ ok: false, reason, alternative });
     const u = this.directory;
     const defs = this.defs;
@@ -1175,7 +1382,9 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         better ? { site: site.id, pad: better.padId, slot: { kind: 'live' } } : elsewhere(),
       );
     }
+    const mine = ++this.spawnSeq;
     this.spawning = true;
+    this.launching = answer;
     try {
       // A craft the session spawned and never flew to goes back to the hangar: its pad is free again.
       this.rollBackUnflown();
@@ -1186,15 +1395,31 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       const scenario = (startUt: number): ScenarioDef => ({ ...this.scenario, id: `spawn:${craftId}`, name: request.name, vehicle: vehicle.id, site: site.id, start: { kind: 'pad' }, startUt, stagesAlreadyFired: 0, resources: undefined, milestones: [] });
       // The craft on the surface the terrain authority has now: what the terrain under the pad is asked for; then on the final surface.
       const first = placeStart(defs, this.frames, scenario(this.ut), chosen.padId, { craftId, ids: this.ids }, this.tick, false);
+      this.spawningId = first.vessel.id;
+      let failed: unknown = null;
       try {
         await awaitStartTerrain(defs, this.frames, this.policy, this.rules, scenario(this.ut), chosen.padId, first.bodyId, first.vessel, this.ut);
       } catch (e) {
+        failed = e ?? new Error('the terrain under the pad could not be loaded');
+      }
+      if (mine !== this.spawnSeq || this.disposed) {
+        // WITHDRAWN WHILE IT WAITED (`cancelSpawn`, or the session's end): nothing is placed, nobody is seated, the
+        // pilot keeps the seat it has. What this request asked of the terrain since the withdrawal is let go; the
+        // pad's ground only when no later request has asked for its own.
+        this.policy.drop(`vessel:${first.vessel.id}`);
+        if (!this.spawning) this.policy.drop('pad');
+        return no(WITHDRAWN);
+      }
+      if (failed !== null) {
         // The terrain authority refused the ground under the pad for its byte budget (`settleRequests` asks before it waits): the launch is refused with its sentence.
-        const said = e instanceof Error ? e.message : String(e);
+        const said = failed instanceof Error ? failed.message : String(failed);
         const prefix = `scenarios/spawn:${craftId}.json: `;
         this.policy.drop('pad');
+        this.policy.drop(`vessel:${first.vessel.id}`);
         return no(`The ground under ${padTitle(site, chosen.padId)} could not be loaded: ${said.startsWith(prefix) ? said.slice(prefix.length) : said}`);
       }
+      // (From here the launch is answered in one piece: nothing waits, and a cancel that comes later finds no pending request.)
+      this.launching = null;
       // (The clock may have moved while the terrain came in: the craft is put on the pad at the tick the launch is answered at.)
       const tick = this.tick;
       const sc = scenario(utOfTick(tick));
@@ -1222,6 +1447,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       }
       this.roster.push(vessel);
       this.noSeat = false;
+      this.seatWaits = false;
+      this.carried = null;
       this.onPad.set(vessel.id, { site: site.id, pad: chosen.padId, flown: false });
       this.lastFlown.set(vessel.id, this.time.wallMs());
       this.active = vessel;
@@ -1249,8 +1476,31 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       this.flushStores();
       return { ok: true, vesselId: vessel.id, clockId: live };
     } finally {
-      this.spawning = false;
+      // (A request that was withdrawn has given its place up already: a later one may be in flight.)
+      if (mine === this.spawnSeq) {
+        this.spawning = false;
+        this.launching = null;
+        this.spawningId = null;
+      }
     }
+  }
+
+  /**
+   * The launch request in flight is withdrawn: its promise resolves now, refused with `reason`; what it asked
+   * of the terrain authority is let go; the session may be asked for another launch at once. Nothing of it was
+   * placed (a request is pending only while it waits for the ground under its pad), so no pad is held and the
+   * pilot sits where it sat.
+   */
+  private withdraw(reason: string): void {
+    const answer = this.launching;
+    if (answer === null) return;
+    this.spawnSeq++;
+    this.spawning = false;
+    this.launching = null;
+    if (this.spawningId !== null) this.policy.drop(`vessel:${this.spawningId}`);
+    this.spawningId = null;
+    this.policy.drop('pad');
+    answer({ ok: false, reason, alternative: null });
   }
 
   /** Every craft the session spawned and has not flown to, still standing on its pad, is rolled back to the hangar (9.4: removed without debris, the pad free). */
@@ -1293,7 +1543,9 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
         if ('clockId' in to) return to.clockId === this.directory.live.id ? OK : refused('Practice has one clock, the live clock');
         const target = Math.ceil(to.tick);
         if (!Number.isFinite(target) || !(target > this.tick)) return refused('The tick is not ahead of the clock');
-        if (this.held) return refused('Terrain data loading');
+        // (A held clock answers with the sentence the time strip shows: the refusal of the terrain authority when there is one.)
+        const heldFor = this.heldFor();
+        if (heldFor !== null) return refused(heldFor);
         this.refresh();
         if (this.mustIntegrate()) return refused(`Cannot jump: the craft is not quiescent (${whyNot()})`);
         // U8: no event of the craft or of anything the clock paces may lie before the arrival; the alternative is the latest clean tick.

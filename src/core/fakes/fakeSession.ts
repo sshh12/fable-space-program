@@ -400,6 +400,7 @@ export class FakeSession implements LocalSession {
   /** The scene this session was made for. */
   readonly scene: FakeSessionScene;
   cheatCounter = 0;
+  private disposed = false;
 
   private ut: number;
   private readonly ut0: number;
@@ -541,7 +542,7 @@ export class FakeSession implements LocalSession {
     } else if (opts.scene === 'echoes') this.target = { kind: 'vessel', id: FAKE_ECHO_RECORDED_ID };
     const ok = (): CommandResult => ({ ok: true });
     const needsTarget = { ok: false, reason: 'No vessel or port target' } as const;
-    this.commands = {
+    this.commands = this.guarded<PlayerCommands>({
       stage: () => {
         if (this.nextStage >= this.stageLabels.length) return { ok: false, reason: 'No stages left' };
         const stageIndex = this.nextStage++;
@@ -609,7 +610,7 @@ export class FakeSession implements LocalSession {
         return ok();
       },
       cycleActiveVessel: () => ({ ok: false, reason: 'No other controllable vessel' }),
-    };
+    });
     // A target given for the start is selected as the command would select it.
     if (opts.target !== undefined) {
       const selected = this.commands.setTarget(opts.target);
@@ -618,13 +619,13 @@ export class FakeSession implements LocalSession {
     const cheat = (): void => {
       this.cheatCounter++;
     };
-    this.debug = { setVesselState: cheat, setResource: cheat, setUt: cheat };
+    this.debug = this.guarded<SessionDebug>({ setVesselState: cheat, setResource: cheat, setUt: cheat });
     this.fakeStores = this.buildStores(opts.scene, site?.id ?? '');
     this.stores = this.fakeStores;
     const refused = (what: string): CommandResult => ({ ok: false, reason: `The fake session cannot ${what}` });
     // The queue scene starts with its launch request in flight: the entry in the store and the promise that waits.
     if (this.fakeStores.launchQueue.get() !== null) void this.waitInQueue();
-    this.universe = {
+    this.universe = this.guarded<UniverseCommands>({
       // Every pad of the queue scene is taken, so a launch asked for there waits (one at a time: a session has at
       // most one spawn in flight); in every other scene the fake launches nothing and says so at once.
       spawn: (request) => {
@@ -653,7 +654,45 @@ export class FakeSession implements LocalSession {
       subscribe: () => undefined,
       rename: () => Promise.resolve(refused('rename a craft')),
       abandon: () => Promise.resolve(refused('abandon a craft')),
-    };
+    });
+  }
+
+  /**
+   * END THE SESSION FOR GOOD (`FlightSession.dispose`). A fake holds no terrain, no timer, no worker and no
+   * storage handle; what it has that waits is the launch request of the queue scene, which is answered that
+   * the session ended. Idempotent. After it `snapshot`, `peek`, `step`, `advance`, `advanceRails`,
+   * `setControls` and every command (`commands`, `universe`, `debug`) throw "the session was disposed", as a
+   * real session's do.
+   */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    const waiting = this.spawnInFlight;
+    this.spawnInFlight = null;
+    if (waiting !== null) {
+      this.fakeStores.launchQueue.set(null);
+      this.setQueuedCount(0);
+      waiting.resolve({ ok: false, reason: 'The session ended before the launch was answered', alternative: null });
+    }
+  }
+
+  private live(): void {
+    if (this.disposed) throw new Error('the session was disposed');
+  }
+
+  /** The members of a command object, each throwing the contract's sentence once the session was disposed. */
+  private guarded<T extends object>(commands: T): T {
+    const out: Record<string, unknown> = {};
+    for (const [name, f] of Object.entries(commands)) {
+      out[name] =
+        typeof f !== 'function'
+          ? f
+          : (...args: unknown[]): unknown => {
+              this.live();
+              return (f as (...a: unknown[]) => unknown)(...args);
+            };
+    }
+    return out as T;
   }
 
   get needsIntegration(): boolean {
@@ -676,20 +715,24 @@ export class FakeSession implements LocalSession {
   }
 
   setControls(inputs: ControlInputs): void {
+    this.live();
     this.controls = { ...inputs, translate: v3.clone(inputs.translate), throttle: clamp(inputs.throttle, 0, 1) };
   }
 
   advance(realDt: number, onControlTick?: () => void): void {
+    this.live();
     onControlTick?.();
     const dt = clamp(realDt, 0, 0.1) * WARP_LEVELS[this.warpIndex]!;
     this.integrate(dt, clamp(realDt, 0, 0.1));
   }
 
   step(): void {
+    this.live();
     this.integrate(PHYSICS_DT, PHYSICS_DT);
   }
 
   advanceRails(targetUt: number): number {
+    this.live();
     const t = Math.min(targetUt, this.nextEventUt);
     if (t > this.ut) this.integrate(t - this.ut, 0);
     return this.ut;
@@ -1651,12 +1694,14 @@ export class FakeSession implements LocalSession {
   }
 
   snapshot(): SimSnapshot {
+    this.live();
     const snap = this.build(true);
     this.events = [];
     return snap;
   }
 
   peek(): SimSnapshot {
+    this.live();
     return this.build(false);
   }
 

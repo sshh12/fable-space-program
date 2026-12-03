@@ -12,8 +12,8 @@ import type { BodyDef } from '@/core/contracts/defs';
 import type { BodySystem } from '@/sim/bodies/bodySystem';
 import { lookAheadWarpIndex, maxWarpIndexForAltitude, nextWarpEvent, warpFactor, type WarpEvent } from '@/sim/orbit/warp';
 import type { ManeuverNode } from '@/core/contracts/sim';
-import type { BodyFrames, FarSet, IntegrationCause, Island, TerrainRefusal } from '@/sim/island';
-import { refusalText, WARP_CLAMP_RADAR_ALTITUDE } from '@/sim/island/terrainPolicy';
+import type { BodyFrames, FarSet, IntegrationCause, Island } from '@/sim/island';
+import { WARP_CLAMP_RADAR_ALTITUDE } from '@/sim/island/terrainPolicy';
 import { radarAltitude, structureOf } from '@/sim/vessel';
 import type { Planning, PlanSubject } from '@/sim/view/planning';
 import type { Presenter } from '@/sim/view/presenter';
@@ -30,10 +30,13 @@ export interface LadderHost {
   readonly mission: { altitudeAlarms(a: ViewVessel, com: PlanSubject['com']): number[] };
   readonly ut: number;
   readonly railsWarpActive: boolean;
-  /** The clock is held for ground that is not in memory, and the terrain authority's refusal behind it. */
-  readonly held: boolean;
+  /**
+   * What the clock is held for, as a sentence: the terrain authority's refusal when it has refused ground the
+   * clock needs, the craft whose seat was taken before it could enter its island, else `TERRAIN_LOADING`.
+   * Null = the clock is not held. (The question itself asks the terrain authority for what is needed.)
+   */
+  heldFor(): string | null;
   mustIntegrate(): boolean;
-  terrainRefusal(): TerrainRefusal | null;
 }
 
 /** What the ladder reads of its host when an event is due at the very tick of a rails advance (`dueReason`). */
@@ -47,9 +50,10 @@ export const ROTATION_WARP_LIMIT = 0.5 * DEG;
 
 const RAILS_REFUSED = 'Cannot warp on rails while under acceleration, in an atmosphere or near terrain';
 const ROTATING_REFUSED = 'Cannot warp while rotating';
-const TERRAIN_LOADING = 'Terrain data loading';
-/** What another vessel of the island is doing that holds the pilot's clock, in the words of the refusal that names it. */
-const HOLDS_THE_CLOCK: Record<IntegrationCause, string> = {
+/** What a clock says that waits for ground on its way from the tiles (the terrain rule below 300 m; a held clock without a refusal). */
+export const TERRAIN_LOADING = 'Terrain data loading';
+/** What a vessel is doing that holds the pilot's clock, in the words of the refusal that names it. */
+export const HOLDS_THE_CLOCK: Record<IntegrationCause, string> = {
   staging: 'is in a stage sequence',
   engine: 'has an engine burning',
   thrusters: 'is firing its thrusters',
@@ -90,9 +94,10 @@ export interface LadderSubject {
   /** Below the terrain rule's radar altitude with terrain data that is not final yet. */
   terrainLoading: boolean;
   /**
-   * The clock is HELD for ground that is not in memory (`World.held`: the body of an away world a vessel is
-   * within reach of, the disc under one): the sentence that says so, the terrain authority's refusal when it
-   * has refused the load for its budget. Null = it is not held.
+   * The clock is HELD for ground that is not in memory (`LadderHost.heldFor`: the body of an away world a
+   * vessel is within reach of, the disc under one, a craft that waits for its ground outside the island its
+   * seat was taken in): the sentence that says so, the terrain authority's refusal when it has refused the
+   * load for its budget. Null = it is not held.
    */
   terrainHold: string | null;
 }
@@ -168,7 +173,7 @@ export class WarpLadder {
       alarms: () => w.mission.altitudeAlarms(a, com),
       nodeEvent: () => w.plan.nodeEvent(subject),
       terrainLoading,
-      terrainHold: w.held ? ((refused) => (refused !== null ? refusalText(refused) : TERRAIN_LOADING))(w.terrainRefusal()) : null,
+      terrainHold: w.heldFor(),
     });
   }
 

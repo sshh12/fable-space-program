@@ -680,6 +680,9 @@ export async function createGame(deps: GameDeps): Promise<Game> {
       hud.dispose();
       audio.dispose();
       renderer.dispose();
+      // The flight is let go (`FlightSession.dispose`): its terrain holds are given back, so that the next flight of
+      // this page's terrain authority is refused nothing for them. Last: nothing above reads the session any more.
+      sim.dispose();
     },
   };
 }

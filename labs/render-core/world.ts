@@ -115,6 +115,7 @@ export function withSnapshotMap(inner: LocalSession, fix: (s: SimSnapshot) => Si
       return inner.cheatCounter;
     },
     stateHash: () => inner.stateHash(),
+    dispose: () => inner.dispose(),
     debug: inner.debug,
   };
 }

@@ -184,6 +184,9 @@ export class LabSim implements LocalSession {
   stateHash(): string {
     return `${this.time.toFixed(6)}`;
   }
+  dispose(): void {
+    this.fake.dispose();
+  }
 
   advance(realDt: number): void {
     const dt = Math.min(0.1, Math.max(0, realDt));

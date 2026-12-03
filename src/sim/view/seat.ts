@@ -64,7 +64,9 @@ export class PilotSeat {
     if ((Number.isFinite(c.throttle) && c.throttle > 0) || live(c.pitch) || live(c.yaw) || live(c.roll) || live(c.translate.x) || live(c.translate.y) || live(c.translate.z)) h.liveInput();
     if (!h.view.present) return;
     this.input({ kind: 'controls', vesselId: h.active.id, controls: inputs, sasHold: h.island.seatOf(this.accountId)?.sasHold ?? null });
-    const n = h.island.seatOf(this.accountId)!.controls;
+    // (An island that has no seat for the pilot latched nothing: the levers were refused there, and nothing a snapshot shows changed.)
+    const n = h.island.seatOf(this.accountId)?.controls;
+    if (!n) return;
     if (p.throttle !== n.throttle || p.pitch !== n.pitch || p.yaw !== n.yaw || p.roll !== n.roll || p.translate.x !== n.translate.x || p.translate.y !== n.translate.y || p.translate.z !== n.translate.z) h.touch();
   }
 

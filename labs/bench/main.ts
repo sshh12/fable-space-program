@@ -194,7 +194,11 @@ async function main(): Promise<void> {
     // `current` at every frame and never awaits, and a session answers no snapshot before its `ready`.
     const next = createSession(defs, shot.scenario, { terrain });
     await next.ready;
+    // (The session that is replaced is ended, `FlightSession.dispose`, once the loop draws from the next one: a
+    // disposed session answers no snapshot. The shots are about the home bodies: the two never compete for terrain.)
+    const replaced = current;
     current = next;
+    replaced.dispose();
     follow = null;
     if (shot.camera === 'cockpit') {
       app.camera.settings.kind = 'interior';
@@ -395,7 +399,9 @@ async function main(): Promise<void> {
       s.commands.stage();
       const t0 = performance.now();
       for (let i = 0; i < table.cpuReference.simSteps; i++) s.step();
-      return performance.now() - t0;
+      const elapsed = performance.now() - t0;
+      s.dispose();
+      return elapsed;
     },
   };
 

@@ -116,6 +116,7 @@ export function withSunOverride(inner: LocalSession, getOverride: () => SunOverr
       return inner.cheatCounter;
     },
     stateHash: () => inner.stateHash(),
+    dispose: () => inner.dispose(),
     debug: inner.debug,
   };
 }

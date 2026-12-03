@@ -1819,3 +1819,48 @@ describe('the fake session: the docking approach, step by step', () => {
     expectNamedParts(flown, session.portStates(), 'flown docked');
   });
 });
+
+describe('the fake session: dispose (FlightSession.dispose), as the real session ends', () => {
+  const DISPOSED = 'the session was disposed';
+  const calls = (s: ReturnType<typeof createFakeSession> | Awaited<ReturnType<typeof makeSim>>): (() => unknown)[] => [
+    () => s.snapshot(),
+    () => s.peek(),
+    () => s.step(),
+    () => s.advance(1 / 60),
+    () => s.advanceRails(1e9),
+    () => s.setControls({ ...NEUTRAL_CONTROLS, translate: v3.zero() }),
+    () => s.commands.stage(),
+    () => s.commands.setWarpLevel(1),
+    () => s.commands.addNode(1e9),
+    () => s.debug.setUt(1e9),
+    () => s.universe!.detach(),
+    () => s.universe!.cancelSpawn(),
+  ];
+
+  it('after dispose every call throws the one sentence, in the fake and in the real session alike; idempotent', async () => {
+    const fake = createFakeSession(defs, { scene: 'lowOrbit' });
+    const real = await makeSim(defs, 'lunar-direct', flatTerrain(defs, { earth: 21.62, moon: -1900 }));
+    for (const session of [fake, real]) {
+      for (const call of calls(session)) expect(call).not.toThrow(DISPOSED);
+    }
+    for (const session of [fake, real]) {
+      session.dispose();
+      session.dispose();
+      for (const call of calls(session)) expect(call).toThrow(DISPOSED);
+      expect(session.held).toBe(false);
+      expect(session.terrainPending()).toBeNull();
+      expect(session.terrainRefusal()).toBeNull();
+    }
+  });
+
+  it('the launch request that waits in the queue scene is answered when the session ends', async () => {
+    const session = createFakeSession(defs, { scene: 'launchQueue', vehicleId: VEHICLE, parts: vesselPartSnapshots(assembleVessel(defs, VEHICLE, { stagesAlreadyFired: 6 })) });
+    const entry = session.stores.launchQueue.get()!;
+    expect(await session.universe.cancelSpawn()).toEqual({ ok: true });
+    const waiting = session.universe.spawn(entry.request);
+    expect(session.stores.launchQueue.get()).not.toBeNull();
+    session.dispose();
+    expect(await waiting).toEqual({ ok: false, reason: 'The session ended before the launch was answered', alternative: null });
+    expect(session.stores.launchQueue.get()).toBeNull();
+  });
+});

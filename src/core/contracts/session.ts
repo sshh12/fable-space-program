@@ -217,7 +217,9 @@ export interface UniverseCommands {
    * alternative: null }` with a reason that says the player withdrew it, and `ClientStores.launchQueue` is
    * null afterwards. `{ ok: false, reason }` ONLY when the session has no pending spawn: nothing was asked,
    * or the request was seated or refused before the cancel arrived (a seat that won the race stands; the
-   * pad is given up with `detach()`), and always in a `LocalSession`, which answers a spawn at once.
+   * pad is given up with `detach()`). A `LocalSession` never queues, and its spawn is pending only while the
+   * ground under the pad is on its way from the tiles (a fetch, in a browser): withdrawn then, nothing was
+   * placed, no pad is held and the pilot keeps the seat it had.
    */
   cancelSpawn(): Promise<CommandResult>;
   /** Take the seat of one of the account's craft. `clockId` is honoured only as rule U8b allows. */
@@ -339,6 +341,13 @@ export interface FlightSession {
   readonly stores?: ClientStores;
   /** Patch prediction, closest approaches, proximity plot, launch windows. Optional until step 4.3. */
   readonly planning?: PlanningService;
+  /**
+   * Ends the session for good: every terrain hold, timer, worker and storage handle of the session is
+   * released; idempotent. After it `snapshot`, `peek`, `step`, `advance`, `setControls` and every command
+   * throw 'the session was disposed'. Whoever replaces a session calls it first: a session that was not
+   * disposed keeps its terrain, and the next session's `ready` may be refused for it.
+   */
+  dispose(): void;
 }
 
 /** Debug-only mutators. Every call increments cheatCounter. Never used by mission tests or pilots; they exist only in a LocalSession. */

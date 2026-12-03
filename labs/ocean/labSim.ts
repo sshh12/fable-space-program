@@ -88,6 +88,7 @@ export class OceanLabWorld {
         return inner.cheatCounter;
       },
       stateHash: () => inner.stateHash(),
+      dispose: () => inner.dispose(),
       debug: inner.debug,
     };
   }

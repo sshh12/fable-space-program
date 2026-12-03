@@ -1,0 +1,318 @@
+/**
+ * THE ENDS OF A SESSION AND OF A LAUNCH REQUEST, AND WHAT A SESSION REFUSES BEFORE ITS START AND WHILE ITS
+ * CLOCK IS HELD (review 1 of session-switch, findings 3, 4 and 8; the reviewer's cases 2b, 2d, 3 and 6 of
+ * `out/scratch/review-session-switch/cases`).
+ *
+ *   `dispose()` (the contract's `FlightSession.dispose`): everything the session holds of the terrain
+ *     authority is given back, so that the next session of the same authority is refused nothing for it;
+ *     idempotent; every call that needs the session throws "the session was disposed" afterwards.
+ *   `cancelSpawn()`: a launch that waits for the ground under its pad is withdrawn: its promise resolves
+ *     refused, nothing is placed, the pilot keeps the seat it had.
+ *   Before `ready`: `commands.addNode` and the debug mutators throw the contract's sentence, as every other
+ *     command does; nothing of them stays.
+ *   While the clock is held: the debug mutators are refused (they moved a held clock), and a jump is refused
+ *     with the sentence the time strip shows (the terrain authority's refusal when there is one).
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
+import type { TerrainProvider } from '@/core/contracts/terrain';
+import { utOfTick } from '@/sim/clock';
+import { refusalText } from '@/sim/island';
+import { createLocalSession, createSession, type LocalUniverseSession } from '@/session';
+import { createFsTileSource } from '@/terrain/fsTileSource';
+import { createTerrainProvider, type TerrainAuthority } from '@/terrain/provider';
+import { loadLibraryOver, tilesRoot } from '../../../tools/sim/realWorld';
+import { orbiter, TICK0 } from '../sim-island/helpers';
+import { hasTiles } from '../sim-island/lazyGround';
+import { controls, flatTerrain, loadLibrary } from './fixtures';
+
+const CAPSULE = 7;
+const FIRST = 'mercury';
+const SECOND = 'callisto';
+const DISPOSED = 'the session was disposed';
+const NOT_READY = /await session\.ready before the first step, advance or snapshot/;
+
+let live: DefLibrary;
+beforeAll(async () => {
+  live = await loadLibrary();
+});
+
+/** A flat terrain whose disc loads wait for `open()` from the moment `close()` was called. */
+function gatedFlat(defs: DefLibrary): { terrain: TerrainProvider; close(): void; open(): void } {
+  const base = flatTerrain(defs, { earth: 21.62, moon: -1900 });
+  let gate: Promise<void> = Promise.resolve();
+  let release: () => void = () => undefined;
+  return {
+    terrain: { ...base, loadDisc: (...a: Parameters<TerrainProvider['loadDisc']>) => gate.then(() => base.loadDisc(...a)) },
+    close: () => {
+      gate = new Promise<void>((r) => (release = r));
+    },
+    open: () => release(),
+  };
+}
+
+const heavyPads = (defs: DefLibrary, site: string): string[] => defs.sites[site]!.pads.filter((p) => p.class === 'heavy').map((p) => p.id);
+
+describe('dispose(): a session is ended for good', () => {
+  it('every call that needs the session throws the one sentence afterwards; idempotent; the diagnostics and the stores still answer', async () => {
+    const sim = createLocalSession(live, 'lunar-direct', { terrain: flatTerrain(live, { earth: 21.62, moon: -1900 }) });
+    await sim.ready;
+    sim.setControls(controls({ throttle: 1 }));
+    sim.commands.stage();
+    for (let k = 0; k < 240; k++) sim.step();
+    const steps = sim.stats().steps;
+    sim.dispose();
+    sim.dispose();
+    expect(sim.isDisposed).toBe(true);
+    for (const call of [
+      () => sim.snapshot(),
+      () => sim.peek(),
+      () => sim.step(),
+      () => sim.advance(1 / 60),
+      () => sim.advanceRails(sim.ut + 60),
+      () => sim.setControls(controls()),
+      () => sim.stateHash(),
+      () => sim.nextEventUt,
+      () => sim.commands.stage(),
+      () => sim.commands.setWarpLevel(1),
+      () => sim.commands.addNode(sim.ut + 600),
+      () => sim.commands.hold!(true),
+      () => sim.debug.setUt(sim.ut + 10),
+      () => sim.universe.detach(),
+      () => sim.universe.cancelSpawn(),
+    ]) {
+      expect(call).toThrow(DISPOSED);
+    }
+    // A session that was disposed holds nothing and waits for nothing; what it measured can still be read.
+    expect(sim.held).toBe(false);
+    expect(sim.terrainPending()).toBeNull();
+    expect(sim.terrainRefusal()).toBeNull();
+    expect(sim.stats().steps).toBe(steps);
+    expect(Array.isArray(sim.debrisLog())).toBe(true);
+    expect(sim.stores.launchQueue.get()).toBeNull();
+    expect(sim.universeHost.islands.size).toBe(0);
+  });
+
+  it('disposed while its start is loading: ready rejects with the sentence and the session never starts', async () => {
+    const g = gatedFlat(live);
+    g.close();
+    const sim = createLocalSession(live, 'lunar-direct', { terrain: g.terrain });
+    let said: string | null = null;
+    const ready = sim.ready.catch((e: Error) => (said = e.message));
+    sim.dispose();
+    g.open();
+    await ready;
+    expect(said).toBe(DISPOSED);
+    expect(sim.isStarted).toBe(false);
+    expect(sim.universeHost.islands.size).toBe(0);
+    expect(sim.directory.vessels.size).toBe(0);
+  });
+
+  it('a launch request that waits when the session ends is answered, refused, and places nothing', async () => {
+    const g = gatedFlat(live);
+    const sim = createLocalSession(live, 'lunar-direct', { terrain: g.terrain });
+    await sim.ready;
+    const site = sim.scenario.site;
+    const pads = heavyPads(live, site);
+    g.close();
+    const spawned = sim.universe.spawn({ vehicleId: sim.scenario.vehicle, site, pad: pads[pads.length - 1]!, slot: { kind: 'live' }, name: 'Left behind' });
+    await Promise.resolve();
+    sim.dispose();
+    expect(await spawned).toEqual({ ok: false, reason: 'The session ended before the launch was answered', alternative: null });
+    g.open();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sim.directory.vessels.size).toBe(1);
+  });
+});
+
+describe('cancelSpawn(): a launch that waits for the ground under its pad is withdrawn', () => {
+  it('the pending spawn resolves refused as withdrawn, nothing is placed, the pilot keeps its seat; the next launch is answered', async () => {
+    const g = gatedFlat(live);
+    const sim = createLocalSession(live, 'lunar-direct', { terrain: g.terrain });
+    await sim.ready;
+    const first = sim.peek().activeVesselId;
+    const site = sim.scenario.site;
+    const pads = heavyPads(live, site);
+    const pad = pads[pads.length - 1]!;
+    // Nothing waits: the cancel says so.
+    expect(await sim.universe.cancelSpawn()).toMatchObject({ ok: false, reason: expect.stringMatching(/No launch request is waiting/) as unknown });
+    // From here the tiles are slow (a browser's fetch): the pad's disc of the next launch is on its way.
+    g.close();
+    let answer: unknown = 'pending';
+    const spawned = sim.universe.spawn({ vehicleId: sim.scenario.vehicle, site, pad, slot: { kind: 'live' }, name: 'Second thoughts' }).then((r) => (answer = r));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(answer).toBe('pending');
+    expect(sim.stores.launchQueue.get()).toBeNull();
+    // A second request while one is in flight is refused; the first stays pending.
+    expect(await sim.universe.spawn({ vehicleId: sim.scenario.vehicle, site, pad, slot: { kind: 'live' }, name: 'Too soon' })).toMatchObject({ ok: false, reason: 'A launch request of this session is being answered' });
+    expect(await sim.universe.cancelSpawn()).toEqual({ ok: true });
+    await spawned;
+    expect(answer).toEqual({ ok: false, reason: 'The launch request was withdrawn by the player', alternative: null });
+    // The cancel has been carried out: a second one finds nothing.
+    expect((await sim.universe.cancelSpawn()).ok).toBe(false);
+    // The player has backed out; frames go by; then the tiles arrive. Nobody is seated on the pad, nothing left its seat.
+    const rows = sim.directory.vessels.size;
+    for (let k = 0; k < 120; k++) sim.advance(1 / 60);
+    g.open();
+    await new Promise((r) => setTimeout(r, 20));
+    for (let k = 0; k < 120; k++) sim.advance(1 / 60);
+    const s = sim.snapshot();
+    expect(s.activeVesselId).toBe(first);
+    expect(sim.directory.pilots.get('local')?.vesselId).toBe(first);
+    expect(sim.directory.vessels.size).toBe(rows);
+    expect(s.vessels).toHaveLength(1);
+    expect(s.events.filter((e) => e.type === 'activeVesselChanged' || e.type === 'padReleased')).toEqual([]);
+    expect(sim.stores.launchQueue.get()).toBeNull();
+    expect(sim.stores.pads.get().filter((p) => p.padId === pad && p.state !== 'free')).toEqual([]);
+    // The session takes the next request: seated on that very pad.
+    const again = await sim.universe.spawn({ vehicleId: sim.scenario.vehicle, site, pad, slot: { kind: 'live' }, name: 'After all' });
+    expect(again.ok).toBe(true);
+    expect(sim.peek().activeVesselId).toBe(again.ok ? again.vesselId : null);
+    sim.dispose();
+  });
+
+  it('a request withdrawn and asked again at once: the withdrawn one answers nobody, the later one is seated when the ground is in', async () => {
+    const g = gatedFlat(live);
+    const sim = createLocalSession(live, 'lunar-direct', { terrain: g.terrain });
+    await sim.ready;
+    const site = sim.scenario.site;
+    const pads = heavyPads(live, site);
+    g.close();
+    const withdrawn = sim.universe.spawn({ vehicleId: sim.scenario.vehicle, site, pad: pads[pads.length - 1]!, slot: { kind: 'live' }, name: 'First' });
+    await Promise.resolve();
+    expect(await sim.universe.cancelSpawn()).toEqual({ ok: true });
+    const kept = sim.universe.spawn({ vehicleId: sim.scenario.vehicle, site, pad: pads[pads.length - 1]!, slot: { kind: 'live' }, name: 'Second' });
+    g.open();
+    expect((await withdrawn).ok).toBe(false);
+    const seated = await kept;
+    expect(seated.ok).toBe(true);
+    const s = sim.peek();
+    expect(s.vessels).toHaveLength(2);
+    expect(s.vessels.find((v) => v.id === s.activeVesselId)?.name).toBe('Second');
+    sim.dispose();
+  });
+});
+
+describe('before ready: the calls that acted', () => {
+  it('commands.addNode and the debug mutators throw the sentence of a session that is not started; the session then starts as the one nobody touched', async () => {
+    const g = gatedFlat(live);
+    g.close();
+    const sim = createLocalSession(live, 'lunar-direct', { terrain: g.terrain });
+    const tick0 = sim.tick;
+    expect(() => sim.commands.addNode(sim.ut + 600)).toThrow(NOT_READY);
+    expect(() => sim.debug.setUt(sim.ut + 10)).toThrow(NOT_READY);
+    expect(() => sim.debug.setResource('nobody', 'x', 'LOX', 1)).toThrow(NOT_READY);
+    expect(() => sim.debug.setVesselState('nobody', 'moon', { x: 2e6, y: 0, z: 0 }, { x: 0, y: 0, z: 0 })).toThrow(NOT_READY);
+    expect(() => sim.commands.stage()).toThrow(NOT_READY);
+    expect(sim.tick).toBe(tick0);
+    expect(sim.cheatCounter).toBe(0);
+    g.open();
+    await sim.ready;
+    const clean = createLocalSession(live, 'lunar-direct', { terrain: flatTerrain(live, { earth: 21.62, moon: -1900 }) });
+    await clean.ready;
+    expect(sim.tick).toBe(clean.tick);
+    expect(sim.peek().nodes).toEqual([]);
+    expect(sim.stateHash()).toBe(clean.stateHash());
+    sim.dispose();
+    clean.dispose();
+  });
+});
+
+describe.skipIf(!hasTiles(FIRST, SECOND))('on a terrain budget of 1.9 away bodies', () => {
+  let defs: DefLibrary;
+  let pyramid: number;
+  beforeAll(async () => {
+    defs = await loadLibraryOver();
+    const scout = await createTerrainProvider(defs, createFsTileSource(tilesRoot), { bodies: [FIRST], preload: [] });
+    expect(await scout.loadBody(FIRST, 'body:scout')).toEqual({ ok: true });
+    pyramid = scout.diagnostics().residency[FIRST]!.bytes;
+  });
+
+  function low(bodyId: string): { r: [number, number, number]; v: [number, number, number] } {
+    const body = defs.bodies[bodyId]!;
+    const radius = body.radius + 30_000;
+    return { r: [radius, 0, 0], v: [0, 0.6 * Math.sqrt(body.mu / radius), 0] };
+  }
+
+  const scenarioAt = (id: string, bodyId: string): ScenarioDef => ({ ...defs.scenarios['lunar-direct']!, id, name: id, startUt: utOfTick(TICK0), start: { kind: 'state', bodyId, ...low(bodyId) }, stagesAlreadyFired: CAPSULE, target: null, milestones: [] });
+
+  const provider = (): Promise<TerrainAuthority> => createTerrainProvider(defs, createFsTileSource(tilesRoot), { bodies: [FIRST, SECOND], preload: [], cacheBytes: Math.round(1.9 * pyramid) });
+
+  async function settle(sim: LocalUniverseSession): Promise<void> {
+    for (let p = sim.terrainPending(), n = 0; p !== null && sim.terrainRefusal() === null && n < 64; p = sim.terrainPending(), n++) await p;
+  }
+
+  it('CASE 6: two sessions in sequence at two away bodies: a session that was disposed keeps nothing, and the next one is ready; one that was not keeps its body, and the next is refused for it', async () => {
+    const a = scenarioAt('t-first', FIRST);
+    const b = scenarioAt('t-second', SECOND);
+    const lib = { ...defs, scenarios: { ...defs.scenarios, [a.id]: a, [b.id]: b } };
+    // The page's first flight, at the first away body: ready, flown a little, then replaced as the contract says.
+    const terrain = await provider();
+    const first = createSession(lib, a.id, { terrain });
+    await first.ready;
+    for (let k = 0; k < 8; k++) {
+      await settle(first as LocalUniverseSession);
+      first.step();
+    }
+    expect(terrain.loadedBodies()).toEqual([FIRST]);
+    expect(terrain.holdings().length).toBeGreaterThan(0);
+    first.dispose();
+    expect(terrain.holdings()).toEqual([]);
+    expect(terrain.loadedBodies()).toEqual([]);
+    const next = createSession(lib, b.id, { terrain });
+    let said: string | null = null;
+    await next.ready.catch((e: Error) => (said = e.message));
+    expect(said, 'a session that was disposed does not keep the next one from starting').toBeNull();
+    expect(terrain.loadedBodies()).toEqual([SECOND]);
+    for (let k = 0; k < 8; k++) {
+      await settle(next as LocalUniverseSession);
+      next.step();
+    }
+    next.dispose();
+    expect(terrain.holdings()).toEqual([]);
+    // THE CONTROL: without the dispose the first session keeps its body and the next one's ready is refused (the review's evidence).
+    const other = await provider();
+    const kept = createSession(lib, a.id, { terrain: other });
+    await kept.ready;
+    const refused = createSession(lib, b.id, { terrain: other });
+    let why: string | null = null;
+    await refused.ready.catch((e: Error) => (why = e.message));
+    expect(why).toMatch(/Terrain memory is full/);
+    refused.dispose();
+    kept.dispose();
+    expect(other.holdings()).toEqual([]);
+  }, 300_000);
+
+  it('while the clock is held for a refused body: the debug mutators are refused and move nothing; a jump answers with the refusal', async () => {
+    const terrain = await provider();
+    const sc = scenarioAt('t-held', FIRST);
+    const sim = createLocalSession({ ...defs, scenarios: { ...defs.scenarios, [sc.id]: sc } }, sc.id, { terrain });
+    await sim.ready;
+    const body = defs.bodies[SECOND]!;
+    const at = low(SECOND);
+    const second = orbiter(defs, 'second', CAPSULE, body.mu, body.radius + 30_000);
+    second.r = { x: at.r[0], y: at.r[1], z: at.r[2] };
+    second.v = { x: at.v[0], y: at.v[1], z: at.v[2] };
+    sim.addVessel(second, SECOND);
+    await settle(sim);
+    expect(sim.held).toBe(true);
+    const refusal = sim.terrainRefusal();
+    expect(refusal).not.toBeNull();
+    const sentence = refusalText(refusal!);
+    const tick = sim.tick;
+    const hash = sim.stateHash();
+    const id = sim.active.id;
+    expect(() => sim.debug.setUt(sim.ut + 100)).toThrow(`debug.setUt: the clock is held (${sentence})`);
+    expect(() => sim.debug.setVesselState(id, FIRST, { x: 4e6, y: 0, z: 0 }, { x: 0, y: 2000, z: 0 })).toThrow(/^debug\.setVesselState: the clock is held/);
+    expect(() => sim.debug.setResource(id, 'x', 'LOX', 1)).toThrow(/^debug\.setResource: the clock is held/);
+    expect(sim.tick).toBe(tick);
+    expect(sim.cheatCounter).toBe(0);
+    expect(sim.stateHash()).toBe(hash);
+    // The jump's refusal is the sentence of the time strip on the same snapshot.
+    expect(sim.commands.jump!({ tick: sim.tick + 1200 })).toEqual({ ok: false, reason: sentence });
+    expect(sim.peek().time.limitedBy).toMatchObject({ kind: 'held', text: sentence });
+    expect(sim.peek().warp.limitedBy).toBe(sentence);
+    sim.dispose();
+    expect(terrain.holdings()).toEqual([]);
+  }, 300_000);
+});

@@ -461,6 +461,9 @@ export class VehicleLabSim implements LocalSession {
   stateHash(): string {
     return `${this.fake.stateHash()}|${this.stage}|${this.list.length}`;
   }
+  dispose(): void {
+    this.fake.dispose();
+  }
   get debug(): SessionDebug {
     return this.fake.debug;
   }

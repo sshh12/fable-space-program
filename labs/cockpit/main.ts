@@ -178,6 +178,7 @@ function labSim(inner: LocalSession, defs: DefLibrary, vehicle: { id: string; na
       return inner.cheatCounter;
     },
     stateHash: () => inner.stateHash(),
+    dispose: () => inner.dispose(),
     debug: inner.debug,
   };
 }
