@@ -1,4 +1,16 @@
-Status: open
+Status: decided by the lead (2026-12-03); items 4 and 5 done, item 3 waits for the user, items 1 and 2 as written here.
+  (1) THE THREE FILES STAY WHERE THEY ARE. data/staged is from now the bakes' TRACKED OUTPUTS THAT RECORDS READ (the
+  planet bake's own credits list; site-bake's resolved pads), not a second definition library: nothing of it is
+  laid over data/defs, no loader reads it. A move would edit five bake tools nobody runs (the user's word: no new
+  real datasets; nothing is baked) for a name. (2) The bakes' Python tools that still name data/staged for
+  DEFINITION files (config.py's radii check, the giants' maps): changed by whoever next runs a planet bake, before
+  the run; carried in planet-render's brief; until then the tools are not run. (3) THE PADS' STAMP: the test now
+  judges the ground first (844e0056): on the live tile set 2344143b520fd3c4 all 25 pads stand (height within
+  0.00 m, steepest disc 3.84 and 0.28 deg, no sea inside the shore distance); the two reds are the recorded tile
+  set f5e6ef420bda7cea alone - the same identity record as the golden's two tile lines, re-stamped with them when
+  the user consents (STATUS, "waiting for the user"). (4) DONE: --tiles-additions / --tiles-replaced write the
+  sets in the RECORDED order. (5) DONE: lazyResidency.test.ts asserts, beside the reads, that no creation charges
+  a lazy body's memo and that every body outside the launch systems is unloaded, unheld, 0 bytes.
 From: home-by-role (the fix round after review 1 of bodies-activation, 2026-12-03)
 Owner path: data/staged/credits.json, data/staged/sites (the lead; planet-bake, site-bake); tools/bake/planet/*.py, tools/bake/earth/*.py; tests/unit/site-bake/pads.test.ts; tests/unit/terrain-core/terrain-guard.record.ts and lazyResidency.test.ts (the lead)
 Blocking: no

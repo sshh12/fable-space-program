@@ -275,10 +275,14 @@ if (argv.includes('--new-heights')) {
     }
     return new Map([...byParent.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
   };
-  for (const tileset of baked) {
+  // In the RECORDED order (a set with no recording, a violation below, last): the file written is the recorded
+  // text with its summaries renewed, never the same JSON in the library's order (request home-by-role-5, item 4:
+  // a clean run rewrote the file with `ariel` first - equal as JSON, another file to the pins).
+  const inRecordedOrder = [...Object.keys(recorded.tilesets).filter((t) => baked.includes(t)), ...baked.filter((t) => !recorded.tilesets[t])];
+  for (const tileset of inRecordedOrder) {
     const rec = recorded.tilesets[tileset];
     if (!rec) {
-      violations.push(`${tileset}: never recorded: a first recording is --tiles`);
+      violations.push(`${tileset}: never recorded: a first recording is --new-tilesets`);
       continue;
     }
     const t0 = Date.now();

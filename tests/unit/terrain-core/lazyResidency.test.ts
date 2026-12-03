@@ -70,6 +70,10 @@ describe.skipIf(!HAS_ALL)('lazy per-body residency on the baked tile sets', () =
       heap: number;
       loaded: string[];
       reads: Reads;
+      /** Bytes of lazy bodies' collision memos charged against the budget by the creation (none: no lazy body was asked for). */
+      charged: number;
+      /** Bodies the creation did not load whose residency is anything but unloaded, unheld and 0 bytes. */
+      notEmpty: string[];
     }
     const measure = async (defs: DefLibrary, opts: Parameters<typeof createTerrainProvider>[2]): Promise<{ median: Run; runs: Run[] }> => {
       const runs: Run[] = [];
@@ -100,7 +104,10 @@ describe.skipIf(!HAS_ALL)('lazy per-body residency on the baked tile sets', () =
         const ms = performance.now() - t0;
         const h1 = process.memoryUsage();
         reads.tilesets.sort();
-        runs.push({ ms, bytes: tp.diagnostics().cache.bytes, heap: h1.heapUsed + h1.arrayBuffers - (h0.heapUsed + h0.arrayBuffers), loaded: tp.loadedBodies(), reads });
+        const d = tp.diagnostics();
+        const loaded = tp.loadedBodies();
+        const notEmpty = Object.keys(d.residency).filter((id) => !loaded.includes(id) && !(d.residency[id]!.state === 'unloaded' && d.residency[id]!.holders.length === 0 && d.residency[id]!.bytes === 0));
+        runs.push({ ms, bytes: d.cache.bytes, heap: h1.heapUsed + h1.arrayBuffers - (h0.heapUsed + h0.arrayBuffers), loaded, reads, charged: d.cache.charged, notEmpty });
       }
       return { median: [...runs].sort((a, b) => a.ms - b.ms)[1]!, runs };
     };
@@ -122,6 +129,13 @@ describe.skipIf(!HAS_ALL)('lazy per-body residency on the baked tile sets', () =
     expect(today.reads.tilesets).toEqual(['earth', 'moon']);
     expect(today.reads.tiles + today.reads.files).toBeGreaterThan(0);
     expect(all27.bytes).toBeLessThanOrEqual(today.bytes * 1.1);
+    // WHAT IS COUNTABLE BESIDE THE READS (request home-by-role-5, item 5; review 1 of bodies-activation, 9f: the
+    // reads alone let a creation pass that kept memory for bodies nobody asked for): no creation charges a lazy
+    // body's memo, and every body outside the launch systems is unloaded, held by nobody, with 0 bytes.
+    for (const r of [...todayRuns, ...all27Runs]) {
+      expect(r.charged).toBe(0);
+      expect(r.notEmpty).toEqual([]);
+    }
     // THE TIME (the median of three creations each): a wall-clock assertion is no line of a correctness gate
     // (PACKAGE_RULES 16): asserted only in a perf run of this file by itself,
     //   TERRAIN_PERF=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/terrain-core/lazyResidency.test.ts
