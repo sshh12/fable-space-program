@@ -21,7 +21,7 @@ import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type UniverseRules } from '@/
 import type { SimEvent, SimSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { NetSession, type NetStats } from '@/client/net';
-import { createLoopbackPair, injectTransport, ManualScheduler, roundTripProfile, type InjectedTransport, type InjectorProfile } from '@/net';
+import { createLoopbackPair, injectTransport, ManualScheduler, roundTripProfile, type InjectedTransport, type InjectorProfile, type Transport } from '@/net';
 import { tickOfInstant } from '@/sim/clock';
 import { islandHash } from '@/sim/island';
 import { scenarioOf } from '@/sim/island/start';
@@ -68,6 +68,8 @@ export class Bot {
   /** A vessel that was drawn, vanished and was drawn again; and frames in which the pilot's vessel had MORE parts than the frame before (pieces that rejoined). */
   reappeared = 0;
   rejoined = 0;
+  /** True: the tab is hidden, no frame is made (`World.run`). */
+  hidden = false;
   frames = 0;
   last: SimSnapshot | null = null;
   private readonly pendingDrawn: { tick: number; id: string; r: { x: number; y: number; z: number }; own: boolean; thrusting: boolean }[] = [];
@@ -86,19 +88,22 @@ export class Bot {
     phaseMs: number,
     /** Keep every unit of the link with its scripted arrival (`InjectedTransport.log`: which were stalled, and until when). */
     logUnits = false,
+    /** How the session finds its gateway: given the opener of a socket to a named gateway, the session's `connect` (the endpoint reader's `connector`). Default: straight to gateway 'a'. */
+    connectVia: ((open: (gateway: string) => Transport) => (attempt: number, nextCandidate: boolean) => Transport) | null = null,
   ) {
     this.nextFrameAt = world.scheduler.now() + phaseMs;
+    const open = (gateway: string): Transport => {
+      const [a, b] = createLoopbackPair(world.scheduler);
+      const injected = injectTransport(a, this.profile, world.scheduler, [], { logUnits });
+      this.link.push(injected);
+      world.server.accept(b, gateway);
+      return injected;
+    };
     this.session = new NetSession({
       defs: world.defs,
       terrain: world.clientTerrain(),
       scheduler: world.scheduler,
-      connect: () => {
-        const [a, b] = createLoopbackPair(world.scheduler);
-        const injected = injectTransport(a, this.profile, world.scheduler, [], { logUnits });
-        this.link.push(injected);
-        world.server.accept(b);
-        return injected;
-      },
+      connect: connectVia ? connectVia(open) : () => open('a'),
       identity: { accountId, sign: () => new Uint8Array([1, 2, 3, 4]) },
       build: world.server.build,
       defsHash: world.server.defsHash,
@@ -245,8 +250,8 @@ export class World {
   }
 
   /** A bot behind the injector's profile; its frames are `phaseMs` off the server's control ticks. */
-  addBot(accountId: string, profile: InjectorProfile, phaseMs = 5, logUnits = false): Bot {
-    const bot = new Bot(this, accountId, profile, phaseMs + this.bots.length * 3, logUnits);
+  addBot(accountId: string, profile: InjectorProfile, phaseMs = 5, logUnits = false, connectVia: ConstructorParameters<typeof Bot>[5] = null): Bot {
+    const bot = new Bot(this, accountId, profile, phaseMs + this.bots.length * 3, logUnits, connectVia);
     this.bots.push(bot);
     bot.session.start();
     return bot;
@@ -269,7 +274,8 @@ export class World {
       }
       for (const b of this.bots) {
         if (next < b.nextFrameAt) continue;
-        await b.frame();
+        // (A hidden tab gets no animation frame; the timers of its session go on.)
+        if (!b.hidden) await b.frame();
         b.nextFrameAt += 1000 / 60;
       }
       if (until?.()) return;

@@ -6,4 +6,7 @@
 export { NetSession, eventKey, type NetSessionOptions, type NetStats, type SessionIdentity } from './netSession';
 export { PredictingReplica, TOLERANCE, type Correction, type OwnInput, type ReplicaOptions, type ReplicaStats } from './replica';
 export { applyStoreMessage, createNetStores, MutableStore, FEED_LINES, OFFLINE_LINK, type NetStores } from './stores';
+export { ClientCensus, classify, patchAt, type CensusViewer, type Classified, type DocumentOutcome, type EchoReason } from './census';
+export { KEEP_ALIVE_WORKER_SOURCE, workerScheduler, type WorkerLike } from './keepAlive';
+export { NearSet, NEAR_BLEND_MS, NEAR_LOST_MS, type NearStats } from './near';
 export { controlsOfWire, inputOfCommandEvent, inputsOfControlState, sameHold, sameWireControls, wireHold, wireOfControls } from './wire';

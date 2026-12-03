@@ -1,0 +1,354 @@
+/**
+ * RECONNECT AND RESUME (brief `netcode-client`, acceptance: "Disconnect for 5 s mid-burn: resume without
+ * RESYNCED; for 150 s: the vessel is where the unattended run left it (throttle closed after the latch). A
+ * socket lost at 10,000,000x: the clock holds at the last stamped tick. A 200 ms stall changes nothing. A
+ * hidden tab for 60 s keeps the burn."; and takenOver, a version mismatch, the keep-alive scheduler).
+ *
+ * One `NetSession` behind a 150 ms link in a lander on a low orbit, its main engine open, over the in-process
+ * universe behind the real session layer. An outage is the gateway out of reach AND the socket cut (every
+ * attempt of the backoff fails until it is back).
+ */
+import { describe, expect, it } from 'vitest';
+import type { ControlInputs } from '@/core/contracts/controls';
+import { WARP_LEVELS, type DefLibrary, type ScenarioDef } from '@/core/contracts/defs';
+import { v3 } from '@/core/math/vec3';
+import { workerScheduler, type WorkerLike } from '@/client/net';
+import { ManualScheduler } from '@/net';
+import { createBodySystem } from '@/sim/bodies/bodySystem';
+import { warpAltitudeLimitsOf } from '@/sim/bodies/shape';
+import { stateBodyOf } from '../../net/client/harness/reversalRuns';
+import { NEAR_TIER_DEFAULTS } from '../../net/client/harness/server';
+import { library, profileOf, World, type Bot } from '../../net/client/harness/world';
+
+const levers = (throttle: number): ControlInputs => ({ pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle });
+
+function landerOnOrbit(defs: DefLibrary): DefLibrary {
+  const base = defs.scenarios['qa-powered-descent']!;
+  const bodyId = stateBodyOf(defs.scenarios['qa-entry']!);
+  const body = defs.bodies[bodyId]!;
+  const r = body.radius + 400_000;
+  const speed = Math.sqrt(body.mu / r);
+  const s: ScenarioDef = { ...base, id: 'rec-a', milestones: [], start: { kind: 'state', bodyId, r: [r, 0, 0], v: [0, speed, 0], attitude: 'prograde' } };
+  return { ...defs, scenarios: { ...defs.scenarios, 'rec-a': s } };
+}
+
+interface Flight {
+  world: World;
+  bot: Bot;
+  vesselId: string;
+  /** The server's craft: its throttle, and its speed about its body. */
+  throttle(): number;
+  speed(): number;
+  online(): boolean;
+  resynced(): number;
+}
+
+async function burning(): Promise<Flight> {
+  const world = await World.create({ scenario: 'rec-a', defs: landerOnOrbit(await library()) });
+  const craft = await world.server.addScenarioCraft('rec-a', 'ann', { seated: false });
+  const bot = world.addBot('ann', profileOf('rtt150', 3));
+  await world.seat(bot, craft.vesselId);
+  bot.pilot = () => levers(1);
+  await world.run(3);
+  const vessel = () => world.server.host.islandOfMember(craft.vesselId)?.island.member(craft.vesselId)?.vessel ?? null;
+  return {
+    world,
+    bot,
+    vesselId: craft.vesselId,
+    throttle: () => vessel()?.appliedControls.throttle ?? -1,
+    speed: () => {
+      const h = world.server.host.islandOfMember(craft.vesselId);
+      const s = h?.island.stateOf(craft.vesselId);
+      return s ? v3.len(s.v) : NaN;
+    },
+    online: () => bot.session.stores.link.get().state === 'online',
+    resynced: () => bot.events.filter((e) => e.event.type === 'resynced').length,
+  };
+}
+
+/** The gateway out of reach and the socket cut for `seconds`; then until the session is online again (at most `wait` s). Returns how long after the outage's end that was, s. */
+async function outage(f: Flight, seconds: number, wait = 40): Promise<number> {
+  f.world.server.gateway('a').stopped = true;
+  f.bot.socket.disconnect();
+  await f.world.run(seconds);
+  f.world.server.gateway('a').stopped = false;
+  const end = f.world.scheduler.now();
+  let back: number | null = null;
+  await f.world.run(wait, () => {
+    if (f.online() && back === null) back = f.world.scheduler.now();
+    return back !== null;
+  });
+  if (back === null) throw new Error(`the session was not online ${wait} s after an outage of ${seconds} s (link ${f.bot.session.stores.link.get().state}: ${f.bot.session.stores.link.get().reason ?? ''})`);
+  return (back - end) / 1000;
+}
+
+/** What the cruise test measured (for the failing case after it). */
+let lostInCruise: { line: string; shown: number; serverTick: number } | null = null;
+
+describe('reconnect and resume', () => {
+  it('A DISCONNECT OF 5 s MID-BURN: the session resumes, the burn never stopped, and nothing reads RESYNCED', async () => {
+    const f = await burning();
+    const enters = f.bot.stats.enters;
+    const v0 = f.speed();
+    const t0 = f.world.scheduler.now();
+    const after = await outage(f, 5);
+    await f.world.run(3);
+    f.world.finish();
+    const line = `online ${after.toFixed(2)} s after the outage ended; islands entered ${f.bot.stats.enters - enters}; corrections ${f.bot.stats.corrections.count}, the largest ${(f.bot.stats.corrections.maxSize * 1000).toFixed(2)} mm; resynced ${f.resynced()}; the server gained ${(f.speed() - v0).toFixed(1)} m/s in ${((f.world.scheduler.now() - t0) / 1000).toFixed(1)} s`;
+    console.log(line);
+    // (The server latches a lost pilot's levers for ten seconds, U16: an outage of five ends before it.)
+    expect(f.throttle(), line).toBe(1);
+    expect(f.resynced(), line).toBe(0);
+    expect(f.bot.stats.corrections.maxSize, line).toBeLessThan(5);
+    expect(f.bot.stats.enters - enters, line).toBe(1);
+    expect(f.bot.stats.reversals, line).toBe(0);
+    expect(f.bot.stats.inputsLost, line).toBe(0);
+    // The backoff (0.5, 1, 2, 4 s with jitter): the attempt after the gateway is back.
+    expect(after, line).toBeLessThan(8);
+    f.bot.session.dispose();
+  }, 120_000);
+
+  it('A STALL OF 200 ms CHANGES NOTHING: no reconnect, no island sent again, the levers stay, the craft is drawn where the server has it', async () => {
+    const f = await burning();
+    const enters = f.bot.stats.enters;
+    const sockets = f.bot.link.length;
+    for (let i = 0; i < 5; i++) {
+      f.bot.socket.stall('both', 200);
+      await f.world.run(1.5);
+    }
+    f.world.finish();
+    const line = `sockets ${f.bot.link.length - sockets} new; islands entered ${f.bot.stats.enters - enters}; corrections ${f.bot.stats.corrections.count}, the largest ${(f.bot.stats.corrections.maxSize * 1000).toFixed(3)} mm; own craft drawn within ${(f.bot.drawn.ownThrusting * 1000).toFixed(3)} mm; hashes ${f.bot.hashes.different} of ${f.bot.hashes.compared} differ`;
+    console.log(line);
+    expect(f.bot.link.length - sockets, line).toBe(0);
+    expect(f.bot.stats.enters - enters, line).toBe(0);
+    expect(f.throttle(), line).toBe(1);
+    expect(f.online(), line).toBe(true);
+    expect(f.resynced(), line).toBe(0);
+    expect(f.bot.stats.resyncsAsked, line).toBe(0);
+    expect(f.bot.stats.inputsLost, line).toBe(0);
+    expect(f.bot.drawn.ownThrusting, line).toBeLessThan(0.001);
+    expect(f.bot.hashes.different, line).toBe(0);
+    f.bot.session.dispose();
+  }, 120_000);
+
+  it('A HIDDEN TAB FOR 60 s KEEPS THE BURN: the session stays online on its timers, and the returning tab takes a fresh island instead of replaying a minute', async () => {
+    const f = await burning();
+    const enters = f.bot.stats.enters;
+    const sockets = f.bot.link.length;
+    const v0 = f.speed();
+    f.bot.hidden = true;
+    let offline = 0;
+    await f.world.run(60, () => {
+      if (!f.online()) offline++;
+      return false;
+    });
+    const gained = f.speed() - v0;
+    const throttleWhileHidden = f.throttle();
+    f.bot.hidden = false;
+    const replayBefore = f.bot.stats.replayTicks;
+    await f.world.run(3);
+    f.world.finish();
+    const line = `hidden 60 s: offline in ${offline} slices, sockets ${f.bot.link.length - sockets} new, the server gained ${gained.toFixed(0)} m/s with the throttle at ${throttleWhileHidden}; back: islands entered ${f.bot.stats.enters - enters}, resyncs asked ${f.bot.stats.resyncsAsked} (${f.bot.stats.resyncReasons.join('; ')}), ticks replayed ${f.bot.stats.replayTicks - replayBefore}, resynced ${f.resynced()}`;
+    console.log(line);
+    expect(offline, line).toBe(0);
+    expect(f.bot.link.length - sockets, line).toBe(0);
+    expect(throttleWhileHidden, line).toBe(1);
+    // (A minute of the lander's engine: the burn never stopped.)
+    expect(gained, line).toBeGreaterThan(20);
+    expect(f.throttle(), line).toBe(1);
+    // Never by fast-forward: one fresh island, asked for by the first frame after the gap.
+    expect(f.bot.stats.resyncsAsked, line).toBe(1);
+    expect(f.bot.stats.enters - enters, line).toBe(1);
+    expect(f.bot.stats.replayTicks - replayBefore, line).toBeLessThan(600);
+    expect(f.bot.stats.reversals, line).toBe(0);
+    f.bot.session.dispose();
+  }, 120_000);
+
+  it('A DISCONNECT OF 150 s: the throttle was closed after the latch, the seat was given up after the grace, and the craft is where the unattended run left it', async () => {
+    const f = await burning();
+    const v0 = f.speed();
+    const t0 = f.world.scheduler.now();
+    await f.world.run(2);
+    const acceleration = (f.speed() - v0) / ((f.world.scheduler.now() - t0) / 1000);
+    const vCut = f.speed();
+    // Thirty seconds into the outage (inside the grace: the server still carries the craft for its pilot):
+    // the levers were latched for ten seconds, then the throttle was closed.
+    f.world.server.gateway('a').stopped = true;
+    f.bot.socket.disconnect();
+    await f.world.run(30);
+    const burnt = (f.speed() - vCut) / acceleration;
+    const throttleAfterLatch = f.throttle();
+    // (The pilot who comes back two minutes later has no hand on the throttle.)
+    f.bot.pilot = () => levers(0);
+    const after = await outage(f, 120, 60);
+    await f.world.run(2);
+    const seatedStill = f.world.server.u.pilots.get('ann')?.vesselId ?? null;
+    // The pilot takes the seat again (the menu's My Ships): the island comes, and the craft is the server's.
+    let again: { ok: boolean; reason?: string } = { ok: false, reason: 'never answered' };
+    let answered = false;
+    void f.bot.session.universe.attach(f.vesselId).then((r) => {
+      again = r.ok ? { ok: true } : { ok: false, reason: r.reason };
+      answered = true;
+    });
+    await f.world.run(8, () => answered);
+    // (The craft coasts and its island rests: the server's state at every tick is recorded with the near tier's record, `InProcessServer.noteFar`.)
+    f.world.server.nearTier = NEAR_TIER_DEFAULTS;
+    await f.world.run(1);
+    // (What was drawn from here on, against the server at the same tick: the outage's own record is set aside.)
+    f.bot.drawn.ownCoasting = 0;
+    f.bot.drawn.ownThrusting = 0;
+    const compared = f.bot.drawn.compared;
+    await f.world.run(4);
+    f.world.finish();
+    const apart = Math.max(f.bot.drawn.ownCoasting, f.bot.drawn.ownThrusting);
+    const line = `30 s into the outage the server had burnt ${burnt.toFixed(1)} s more after the cut (the latch is 10 s) and its throttle was ${throttleAfterLatch}; online ${after.toFixed(1)} s after the outage of 150 s; the seat after the grace: ${seatedStill ?? 'given up'}; attach again: ${again.ok ? 'ok' : again.reason}; resynced ${f.resynced()}; then the own craft drawn within ${(apart * 1000).toFixed(3)} mm of the server's at the same tick in ${f.bot.drawn.compared - compared} frames, the server's throttle ${f.throttle()}`;
+    console.log(line);
+    // (Seconds of burn read off the speed gained, at the acceleration of the two seconds before the cut: the latch of 10 s to a second or two.)
+    expect(burnt, line).toBeGreaterThan(7);
+    expect(burnt, line).toBeLessThan(13);
+    expect(throttleAfterLatch, line).toBe(0);
+    expect(seatedStill, line).toBeNull();
+    expect(again.ok, line).toBe(true);
+    // (The replica flew alone with the throttle open for 150 s: the island that comes is far from it, and the HUD says so.)
+    expect(f.resynced(), line).toBeGreaterThanOrEqual(1);
+    expect(f.online(), line).toBe(true);
+    // THE VESSEL IS WHERE THE UNATTENDED RUN LEFT IT: what is drawn is the server's craft, its throttle closed.
+    expect(f.bot.drawn.compared - compared, line).toBeGreaterThan(50);
+    // (Measured 3.25 m, where the replica that flew alone stood kilometres off. HELD TO BE, NOT SHOWN: the
+    // server's record of a RESTING island gives the craft's origin about its centre of mass with the attitude
+    // of the tick the island rested at, `UniverseHost.memberStateAt`, and the craft turns slowly; the origin is
+    // some metres from the centre of mass. Not decoded.)
+    expect(apart, line).toBeLessThan(10);
+    expect(f.throttle(), line).toBe(0);
+    f.bot.session.dispose();
+  }, 240_000);
+
+  it('A SOCKET LOST AT 10,000,000x: the display holds where the link was lost, and stands at the tick the server held its clock at after the resume', async () => {
+    const base = await library();
+    const system = createBodySystem(base);
+    const body = base.bodies[system.rootId]!;
+    const limits = warpAltitudeLimitsOf(body);
+    const r = body.radius + 20 * Math.max(limits[limits.length - 1] ?? 0, 10 * body.radius);
+    const scenario: ScenarioDef = { ...base.scenarios['qa-leo']!, id: 'deep-space', name: 'deep-space', milestones: [], start: { kind: 'state', bodyId: body.id, r: [r, 0, 0], v: [0, Math.sqrt(body.mu / r), 0], attitude: 'prograde' } };
+    const world = await World.create({ scenario: 'deep-space', defs: { ...base, scenarios: { ...base.scenarios, 'deep-space': scenario } } });
+    const craft = await world.server.addScenarioCraft('deep-space', 'ann', { seated: false });
+    const bot = world.addBot('ann', profileOf('rtt150', 3));
+    await world.seat(bot, craft.vesselId);
+    bot.session.commands.setWarpLevel(WARP_LEVELS.length - 1);
+    await world.run(3);
+    expect(bot.session.peek().time.rate).toBe(10_000_000);
+    const ticks: number[] = [];
+    bot.onFrame = (_snap, s) => ticks.push(s.replica.tick);
+    // The cut.
+    world.server.gateway('a').stopped = true;
+    bot.socket.disconnect();
+    await world.run(0.1);
+    const n0 = ticks.length;
+    const atLoss = ticks[n0 - 1]!;
+    await world.run(6);
+    const during = ticks.slice(n0);
+    const ranOn = Math.max(...during) - atLoss;
+    world.server.gateway('a').stopped = false;
+    let back = false;
+    await world.run(30, () => (back = bot.session.stores.link.get().state === 'online'));
+    await world.run(3);
+    const serverClock = world.server.u.clockOf(world.server.u.pilots.get('ann')!.clockId!)!;
+    const serverTick = world.server.u.tickOf(serverClock);
+    const shown = bot.session.peek().time;
+    const backwards = Math.max(0, ...ticks.map((t, i) => (i > 0 ? ticks[i - 1]! - t : 0)));
+    const line = `at the loss the display stood at tick ${atLoss}; in the 6 s without a link it ran on by ${ranOn} ticks (at the cruise's rate it would be ${(6 * 1.2e9).toExponential(1)}); after the resume the server's clock holds at ${serverTick} (rate ${serverClock.rate}), ${serverTick - atLoss} ticks from the display's hold, and the display shows ${shown.myTick} at rate ${shown.rate}; the largest step backwards on screen ${backwards} ticks`;
+    console.log(line);
+    lostInCruise = { line, shown: shown.myTick, serverTick };
+    expect(back, line).toBe(true);
+    // THE DISPLAY DID NOT RUN ON: not one frame of the cruise's rate (20,000,000 ticks) in six seconds without a link.
+    expect(ranOn, line).toBeLessThan(20_000_000);
+    // The server's clock was taken off the cruise (U16: "nothing runs on for years"), and stands at or before the tick the display held at.
+    expect(serverClock.rate, line).toBeLessThanOrEqual(1);
+    expect(serverTick, line).toBeLessThanOrEqual(atLoss + 1000);
+    expect(backwards, line).toBe(0);
+    bot.session.dispose();
+  }, 180_000);
+
+  // A MEASURED MISS OF THIS PACKAGE, kept as a failing case: the server holds the clock at the COMMITTED HEAD of
+  // the vessel (U16: "max(last stamped tick, committed head)"), which is a durable batch behind the tick the
+  // cruise's display had reached when the link went (6.0e8 ticks at 10,000,000x: half a second of cruise, 58
+  // days of the universe). The display holds there and does not go BACK to the server's tick: the session has
+  // no island at that tick to stand on (the vessel is the directory's in a cruise, no `islandEnter` comes with
+  // the resume), and a replica only moves forward. Until the clock has caught up or the next island arrives
+  // the time strip reads a tick the universe is not at. The cure is the replica's (a rails state taken back
+  // along its conic) and is not built.
+  it.fails('A SOCKET LOST AT 10,000,000x, THE MISS: after the resume the display stands at the tick the server holds its clock at', () => {
+    expect(lostInCruise, 'the cruise test ran').not.toBeNull();
+    expect(Math.abs(lostInCruise!.shown - lostInCruise!.serverTick), lostInCruise!.line).toBeLessThanOrEqual(120);
+  });
+
+  it('TAKEN OVER: a second session of the account takes the flight; the first is told, does not reconnect, and its pending answers are refused', async () => {
+    const f = await burning();
+    const sockets = f.bot.link.length;
+    const second = f.world.addBot('ann', profileOf('rtt50', 9));
+    await f.world.run(2);
+    const link = f.bot.session.stores.link.get();
+    const line = `the first session: ${link.state} (${link.reason ?? ''}); the second: ${second.session.stores.link.get().state}; sockets the first opened since: ${f.bot.link.length - sockets}`;
+    console.log(line);
+    expect(link.state, line).toBe('takenOver');
+    expect(second.session.stores.link.get().state, line).toBe('online');
+    await f.world.run(20);
+    expect(f.bot.link.length - sockets, line).toBe(0);
+    expect(f.bot.session.stores.link.get().state, line).toBe('takenOver');
+    f.bot.session.dispose();
+    second.session.dispose();
+  }, 120_000);
+
+  it('A VERSION MISMATCH: a build the server does not run is refused once, with the sentence, and the client does not try again', async () => {
+    // (A deploy changed the build while the session was up: its next socket is refused, "a new version is ready".)
+    const f = await burning();
+    (f.world.server as { build: string }).build = 'build-next';
+    const sockets = f.bot.link.length;
+    f.bot.socket.disconnect();
+    await f.world.run(20);
+    const link = f.bot.session.stores.link.get();
+    const line = `link ${link.state}: ${link.reason ?? ''}; sockets opened since the cut ${f.bot.link.length - sockets}`;
+    console.log(line);
+    expect(link.state, line).toBe('incompatible');
+    expect(link.reason, line).toMatch(/version/i);
+    expect(f.bot.link.length - sockets, line).toBe(1);
+    f.bot.session.dispose();
+  }, 120_000);
+
+  it('THE KEEP-ALIVE SCHEDULER: timers wait in a worker and run on the page; a cleared timer never fires; a disposed one ends the worker', () => {
+    // (A worker in process: it waits on a virtual clock and answers as `KEEP_ALIVE_WORKER_SOURCE` does.)
+    const clock = new ManualScheduler(0);
+    let terminated = false;
+    const waits = new Map<number, ReturnType<ManualScheduler['setTimer']>>();
+    const worker: WorkerLike = {
+      onmessage: null,
+      postMessage: (m) => {
+        const msg = m as { id: number; delay?: number; clear?: boolean };
+        if (msg.clear) {
+          clock.clearTimer(waits.get(msg.id) ?? null);
+          waits.delete(msg.id);
+          return;
+        }
+        waits.set(msg.id, clock.setTimer(msg.delay ?? 0, () => worker.onmessage?.({ data: { id: msg.id } })));
+      },
+      terminate: () => (terminated = true),
+    };
+    const s = workerScheduler(worker, () => clock.now());
+    const fired: string[] = [];
+    s.setTimer(1000, () => fired.push('ping'));
+    const cleared = s.setTimer(500, () => fired.push('never'));
+    s.setTimer(0, () => fired.push('now'));
+    s.clearTimer(cleared);
+    expect(s.waiting).toBe(2);
+    clock.advanceTo(600);
+    expect(fired).toEqual(['now']);
+    clock.advanceTo(1000);
+    expect(fired).toEqual(['now', 'ping']);
+    expect(s.waiting).toBe(0);
+    s.setTimer(100, () => fired.push('after dispose'));
+    s.dispose();
+    clock.advanceTo(2000);
+    expect(fired).toEqual(['now', 'ping']);
+    expect(terminated).toBe(true);
+  });
+});

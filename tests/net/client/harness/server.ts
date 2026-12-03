@@ -16,7 +16,7 @@
 import type { DefLibrary } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type ClientMessage, type ClockState, type ServerMessage, type UniverseRules, type WireCommand } from '@/core/contracts/net';
 import type { TerrainProvider } from '@/core/contracts/terrain';
-import { quantizePose, ServerDriver, type IdentityProof, type ManualScheduler, type ServerHost, type Transport } from '@/net';
+import { nearAttitude, quantizePose, ServerDriver, type IdentityProof, type ManualScheduler, type ServerHost, type Transport } from '@/net';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { tickOfInstant, utOfTick } from '@/sim/clock';
 import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, warmStartSurface } from '@/sim/island/start';
@@ -42,6 +42,9 @@ export interface ServerOptions {
 }
 
 interface Gate {
+  /** The gateway the socket arrived at, and the server's end of it. */
+  gateway: string;
+  transport: Transport;
   driver: ServerDriver;
   accountId: string | null;
   token: string | null;
@@ -51,8 +54,23 @@ interface Gate {
   lastWireSeq: number;
   lastDurableAt: number;
   lastSlowAt: number;
+  lastNearAt: number;
+  lastFarAt: number;
+  lastRelevantAt: number;
   closed: boolean;
 }
+
+/** The near tier as a gateway would ask the universe for it (ARCHITECTURE 14, tier B): reach, the end of the 10 Hz band, the warm reach time. */
+export interface NearTierOptions {
+  reach: number;
+  nearBand: number;
+  warmTau: number;
+  /** The distance tier of the relevant set, m (sent at 1 Hz with the tier). */
+  relevantDistance: number;
+}
+
+/** The numbers of ARCHITECTURE 14: within 300 km, 10 Hz within 20 km and 2 Hz beyond, warm from 60 s; the relevant set within 2,000 km. */
+export const NEAR_TIER_DEFAULTS: NearTierOptions = { reach: 300_000, nearBand: 20_000, warmTau: 60, relevantDistance: 2_000_000 };
 
 /** A pose of every member of an island at a tick, as the server held it (the bots compare what they drew with it). */
 export interface ServerPose {
@@ -93,6 +111,15 @@ export class InProcessServer implements ServerHost {
   inputsRefused = 0;
   /** `resync` messages answered with the island (protocol 7). */
   resyncs = 0;
+  /** THE LAUNCH QUEUE, SCRIPTED: the spawn requests that arrived, the withdrawals, and the test's hand on the directory's side (`queued`: a place stated; `answer`: seated or refused). */
+  readonly spawns: { accountId: string; reqId: number; request: import('@/core/contracts/session').SpawnRequest }[] = [];
+  readonly spawnCancels: { accountId: string; reqId: number }[] = [];
+  onSpawn: ((accountId: string, reqId: number, directory: { queued(q: { position: number; etaSeconds: number; padClass: import('@/core/contracts/net').PadClass; reason?: import('@/core/contracts/net').LaunchDelay | null }): void; answer(result: import('@/core/contracts/session').SeatResult): void }) => void) | null = null;
+  /** The place each account's waiting request holds (stated again in the welcome of a resume). */
+  private readonly queued = new Map<string, Omit<import('@/core/contracts/net').SpawnQueuedMessage, 'type'>>();
+  /** Non-null: every session is sent the near tier and the relevant set (`NearTierOptions`); null, the default: neither, as the suites before the observed flight were flown. */
+  nearTier: NearTierOptions | null = null;
+  private farNotedTick = -Infinity;
   /** Keys sent, with the vessel ids each stated. */
   readonly keysSent: { tick: number; vesselIds: readonly string[] }[] = [];
   /** Events the host told of, in order. */
@@ -181,13 +208,37 @@ export class InProcessServer implements ServerHost {
     return { vesselId: vessel.id, bodyId, vessel };
   }
 
-  /** A client's socket arrives (the server end of a transport). */
-  accept(transport: Transport): void {
-    const gate: Gate = { driver: null as unknown as ServerDriver, accountId: null, token: null, key: null, applied: new Map(), lastWireSeq: 0, lastDurableAt: -Infinity, lastSlowAt: -Infinity, closed: false };
+  /** The gateways in front of the one universe, by name: in standby (every Hello refused 'standby': a stage move), or stopped (no socket is taken). */
+  readonly gateways = new Map<string, { standby: boolean; stopped: boolean }>();
+
+  gateway(name: string): { standby: boolean; stopped: boolean } {
+    let g = this.gateways.get(name);
+    if (!g) this.gateways.set(name, (g = { standby: this.standby, stopped: false }));
+    return g;
+  }
+
+  /** A gateway stops (the old service of a stage move): its sockets end as a process's do, and it takes no new one. */
+  stopGateway(name: string): void {
+    this.gateway(name).stopped = true;
+    for (const gate of this.gates) {
+      if (gate.gateway !== name || gate.closed) continue;
+      this.lost(null, gate.driver);
+      gate.transport.close(1001, 'the gateway stopped');
+    }
+  }
+
+  /** A client's socket arrives (the server end of a transport) at the gateway `gateway`. */
+  accept(transport: Transport, gateway = 'a'): void {
+    const at = this.gateway(gateway);
+    if (at.stopped) {
+      transport.close(1006, 'unreachable');
+      return;
+    }
+    const gate: Gate = { gateway, transport, driver: null as unknown as ServerDriver, accountId: null, token: null, key: null, applied: new Map(), lastWireSeq: 0, lastDurableAt: -Infinity, lastSlowAt: -Infinity, lastNearAt: -Infinity, lastFarAt: -Infinity, lastRelevantAt: -Infinity, closed: false };
     gate.driver = new ServerDriver({
       transport,
       scheduler: this.scheduler,
-      config: { build: this.build, defsHash: this.defsHash, serverId: this.serverId, rules: this.rules, nonce: () => nonceOf(++this.tokens), standby: this.standby },
+      config: { build: this.build, defsHash: this.defsHash, serverId: this.serverId, rules: this.rules, nonce: () => nonceOf(++this.tokens), standby: at.standby },
       upMs: () => this.scheduler.now(),
       wallMs: () => WALL0 + this.scheduler.now(),
       host: this,
@@ -254,7 +305,7 @@ export class InProcessServer implements ServerHost {
     // A resumed session is sent its island again (docs/handoff/universe-directory.md 0.A).
     this.feed.resync(accountId);
     const liveClock = this.liveClock(accountId);
-    driver.resumeResult({ ok: true, accountId, callsign: accountId.toUpperCase(), session: token, liveClock, serverMs: WALL0 + this.scheduler.now(), upMs: this.scheduler.now(), seat: { vesselId: pilot.vesselId, queued: null, clockId: pilot.clockId, relevantSeq: null, lastInputSeq: gate.lastWireSeq } });
+    driver.resumeResult({ ok: true, accountId, callsign: accountId.toUpperCase(), session: token, liveClock, serverMs: WALL0 + this.scheduler.now(), upMs: this.scheduler.now(), seat: { vesselId: pilot.vesselId, queued: this.queued.get(accountId) ?? null, clockId: pilot.clockId, relevantSeq: null, lastInputSeq: gate.lastWireSeq } });
     driver.enter((s) => s.setClock(this.ownClock(accountId) ?? liveClock));
   }
 
@@ -354,6 +405,26 @@ export class InProcessServer implements ServerHost {
         this.resyncs++;
         return;
       }
+      case 'spawn': {
+        // (This harness places no craft for a spawn: a test scripts the directory's side of the launch queue.)
+        this.spawns.push({ accountId, reqId: message.reqId, request: message.request });
+        this.onSpawn?.(accountId, message.reqId, {
+          queued: (q) => {
+            const m = { reqId: message.reqId, serverMs: WALL0 + this.scheduler.now(), reason: null, ...q };
+            this.queued.set(accountId, m);
+            this.byAccount.get(accountId)?.driver.enter((s) => s.spawnQueued(m));
+          },
+          answer: (result) => {
+            this.queued.delete(accountId);
+            this.byAccount.get(accountId)?.driver.enter((s) => s.seatResult(message.reqId, result));
+          },
+        });
+        return;
+      }
+      case 'spawnCancel':
+        this.spawnCancels.push({ accountId, reqId: message.reqId });
+        this.queued.delete(accountId);
+        return;
       case 'target':
         this.u.setTarget(accountId, message.ref && message.ref.kind !== 'body' ? (message.ref.kind === 'vessel' ? message.ref.id : message.ref.vesselId) : null);
         return;
@@ -390,6 +461,7 @@ export class InProcessServer implements ServerHost {
   /** One slice of the shard's work at the scheduler's time: every island to its plan, then every session its messages. */
   async pump(): Promise<void> {
     await this.host.runAwaited({ upMs: this.scheduler.now() });
+    if (this.nearTier) this.noteFar();
     this.send();
   }
 
@@ -428,7 +500,62 @@ export class InProcessServer implements ServerHost {
         const d = this.feed.durable(accountId);
         if (d) gate.driver.push(d);
       }
+      // THE NEAR TIER AND THE RELEVANT SET (no gateway sends them yet: server-persistence's hand-off, section 0;
+      // this is the glue the client was proven against). The near band at 10 Hz, the far band at 2 Hz, each
+      // its own message; the reference orbits that are new to the session before the samples that use them;
+      // the relevant set at 1 Hz, in full the first time and after a resume.
+      const tier = this.nearTier;
+      if (tier) {
+        const near = now - gate.lastNearAt >= 100 - 1e-6;
+        const far = now - gate.lastFarAt >= 500 - 1e-6;
+        if (near || far) {
+          const n = this.feed.near(accountId, { reach: tier.reach, nearBand: tier.nearBand, warmTau: tier.warmTau, attitude: nearAttitude });
+          for (const o of n.origins) gate.driver.push(o);
+          if (near) {
+            gate.lastNearAt = now;
+            if (n.near) gate.driver.push(n.near);
+          }
+          if (far) {
+            gate.lastFarAt = now;
+            if (n.far) gate.driver.push(n.far);
+          }
+        }
+        if (now - gate.lastRelevantAt >= 1000 - 1e-6) {
+          const first = gate.lastRelevantAt === -Infinity;
+          gate.lastRelevantAt = now;
+          const r = this.feed.relevant(accountId, tier.relevantDistance, first);
+          if (r) gate.driver.push(r);
+        }
+      }
     }
+  }
+
+  /** The state of every object outside the islands at the ticks since the last slice, as the directory has it (`UniverseHost.farStateAt`): the truth a client's near tier is compared with. */
+  private noteFar(): void {
+    const tick = Math.floor(this.u.liveTick());
+    const from = Math.max(this.farNotedTick + 1, tick - 8);
+    // An island that did not stand at these ticks (it rests: its craft coast, or stand on their body) has its
+    // members where their conics or their body have them (`UniverseHost.memberStateAt`, exact for those).
+    for (const h of this.host.islands.values()) {
+      for (const m of h.island.members) {
+        for (let t = from; t <= tick; t++) {
+          const key = `${m.vessel.id}@${t}`;
+          if (this.poses.has(key)) continue;
+          const s = this.host.memberStateAt(h, m, t);
+          if (s.exact) this.poses.set(key, { r: { ...s.r }, v: { ...s.v }, bodyId: h.island.bodyId, thrusting: false });
+        }
+      }
+    }
+    // (The live clock's set: the suites fly on the live clock.)
+    const far = this.host.far(this.u.live.id);
+    for (const o of far.objects) {
+      if (o.removed) continue;
+      for (let t = from; t <= tick; t++) {
+        const s = this.host.farStateAt(far, o, t);
+        this.poses.set(`${o.vessel.id}@${t}`, { r: { ...s.r }, v: { ...s.v }, bodyId: o.bodyId, thrusting: false });
+      }
+    }
+    this.farNotedTick = tick;
   }
 
   private pass(gate: Gate, m: ServerMessage): void {

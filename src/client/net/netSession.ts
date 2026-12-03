@@ -36,6 +36,8 @@ import type { Vessel } from '@/sim/vessel';
 import { PATCH_REFRESH_STEPS, Planning } from '@/sim/view/planning';
 import { Presenter, type HostBlocks, type PresentedHost } from '@/sim/view/presenter';
 import { PilotSeat, type SeatHost } from '@/sim/view/seat';
+import { ClientCensus } from './census';
+import { NearSet, type NearStats } from './near';
 import { PredictingReplica, type Correction, type OwnInput } from './replica';
 import { applyStoreMessage, createNetStores, type NetStores } from './stores';
 import { controlsOfWire, sameHold, sameWireControls, wireHold, wireOfControls } from './wire';
@@ -107,6 +109,10 @@ export interface NetStats {
   messages: Readonly<Record<string, number>>;
   predictedTick: number;
   serverTick: number;
+  /** The near tier (`NearSet.stats`): vessels tracked and drawn, samples taken, staging events shown, vessels no sample names any more. */
+  near: NearStats;
+  /** Relevant-set deltas whose base the session did not hold (not applied; a full set follows a resume). */
+  relevantGaps: number;
 }
 
 /** Events a predicting replica may show before the server's (none is a threshold outcome). */
@@ -121,6 +127,10 @@ const DRAIN_RATE = 0.2;
 const DRAIN_HOLD_SECONDS = 1;
 /** A lever sample not acknowledged this long (beside the round trip) with the link up is taken for lost, ms. */
 const INPUT_LOST_MS = 2000;
+/** How long after the session is back a cruise's display still holds where the link was lost, waiting for the pilot's clock to be stated again, ms. */
+const LOST_HOLD_AFTER_MS = 1000;
+/** No frame for this long is a tab that was hidden: the island is asked for instead of replaying the gap, ms (twice the frames one `advance` may step). */
+const HIDDEN_MS = 4000;
 /** How many corrections `NetSession.correctionLog` keeps. */
 const CORRECTION_LOG = 512;
 /** The highest rate at which a vessel is still integrated in an island (above it: rails, held by the directory). */
@@ -209,7 +219,11 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   readonly plan: Planning;
   readonly view: Presenter;
   readonly seat: PilotSeat;
+  /** The vessels outside the pilot's island as the view reads them: the near tier (`NearSet`). */
   readonly far: FarSet;
+  readonly near: NearSet;
+  /** The relevant set and the public census, merged (`stores.census`), and the solid/echo rule (`classify` of ./census). */
+  readonly census = new ClientCensus();
   readonly replica: PredictingReplica;
   readonly client: ClientSession;
   readonly driver: ClientDriver;
@@ -217,6 +231,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   readonly inputs: Pick<Island, 'applyInput'>;
 
   roster: Vessel[] = [];
+  /** How many of the roster's first entries are members of the pilot's island (the rest are the near tier's). */
+  private rosterMembers = 0;
   readonly gone = new Set<Vessel>();
   active!: Vessel;
   revision = 0;
@@ -283,6 +299,14 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private readonly bytes: NetStats['bytes'] = { island: 0, near: 0, relevant: 0, other: 0 };
   private readonly messageCounts: Record<string, number> = {};
   private readonly countBytes: boolean;
+  private readonly countHandles = {
+    ids: new Map<string, number>(),
+    handleOf(s: string): number {
+      let h = this.ids.get(s);
+      if (h === undefined) this.ids.set(s, (h = this.ids.size + 1));
+      return h;
+    },
+  };
   /** Messages that wait for an `islandEnter` whose blob is being inflated (the stream's order is the rule). */
   private gate: ServerMessage[] | null = null;
   private heldFlag = false;
@@ -303,6 +327,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private drainMs = 0;
   private drainAtMs: number | null = null;
   private readonly drainUnderWatch: boolean;
+  /** The scheduler's time of the last `advance` (null: none yet), and whether the frames wait for the island a returning hidden tab asked for. */
+  private lastAdvanceMs: number | null = null;
+  private awaitingIsland = false;
+  /** The directory up-time at which the link was last lost (null: it is up and the pilot's clock was stated since), and the scheduler's time at which the session was online again. */
+  private lostAtUpMs: number | null = null;
+  private backAtMs: number | null = null;
   /** The flight's named places and the instant its mission time counts from (`setFlight`). */
   private surfaceTargets: SurfaceTarget[] = [];
   private liftoffUt: number | null = null;
@@ -321,7 +351,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.deps = { defs: opts.defs, system: this.system, terrain: opts.terrain, rules: this.rules, policy: this.policy };
     this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND) });
     this.plan = new Planning(this.frames);
-    this.far = new FarSet(this.frames, { event: () => undefined, removed: () => undefined }, { policy: this.policy });
+    this.near = new NearSet(this.frames, this.policy, opts.defs, this.census, () => this.scheduler.now());
+    this.far = this.near;
     this.view = new Presenter(this, opts.renderRoot ?? 'soiBody');
     this.seat = new PilotSeat(this, this.accountId);
     this.inputs = { applyInput: (input) => this.seatInput(input) };
@@ -359,6 +390,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.failWaits('The session was disposed');
     this.gate = null;
     this.replica.dispose();
+    this.near.clear();
     this.ownPolicy.dropAll();
     this.inputOwn.clear();
     this.commandOwn.clear();
@@ -398,6 +430,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.driver.enter((s) => s.leave());
     this.driver.stop();
     this.replica.dispose();
+    this.near.clear();
   }
 
   // ------------------------------------------------------------------------------- host of the view
@@ -569,7 +602,18 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // to a tick not yet displayed) is about the schedule at the up-time, not about a client that draws ahead of it.
     if (c.rate > PHYSICS_WARP_RATE) lead = 0;
     else lead -= this.drain(lead);
-    let t = c.tick0 + (c.rate * TICKS_PER_SECOND * (this.upNow() + lead - c.anchorUpMs)) / 1000;
+    // A SOCKET LOST IN A CRUISE: THE DISPLAY HOLDS (U16: the server's clock goes to hold where it stood when it
+    // found the socket gone; "nothing runs on for years"). The schedule the session holds would carry the
+    // picture on at the cruise's rate for as long as the link is down (11 days a second at 10,000,000x), and the
+    // clock that comes with the resume stands far behind it. So above the physics warp the schedule is read at
+    // the up-time the link was lost at, until the pilot's clock is stated again (or, when the server never
+    // noticed the gap, until a second after the session is back).
+    let up = this.upNow();
+    if (this.lostAtUpMs !== null) {
+      if (this.backAtMs !== null && this.scheduler.now() - this.backAtMs > LOST_HOLD_AFTER_MS) this.lostAtUpMs = null;
+      else if (c.rate > PHYSICS_WARP_RATE) up = Math.min(up, this.lostAtUpMs);
+    }
+    let t = c.tick0 + (c.rate * TICKS_PER_SECOND * (up + lead - c.anchorUpMs)) / 1000;
     if (c.untilTick !== null) t = Math.min(c.untilTick, t);
     if (this.stopAt || this.rateAsked || this.railsAsked) this.settleRate();
     if (this.stopAt) t = Math.min(t, this.stopAt.tick);
@@ -628,8 +672,25 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (!this.replica.island) return;
     this.expirePredictions();
     this.forgetLostInputs();
+    // A RETURNING HIDDEN TAB (ARCHITECTURE 13.6): "rebuilds its replica from a fresh IslandEnter, never by
+    // fast-forward". No frame was asked for longer than the replica's ring holds (the tab was hidden: no
+    // animation frame comes, while the session layer's timers keep the socket, the pings and the latched
+    // levers alive): the island is asked for, and nothing is stepped until it has come.
+    const nowMs = this.scheduler.now();
+    const away = this.lastAdvanceMs !== null ? nowMs - this.lastAdvanceMs : 0;
+    this.lastAdvanceMs = nowMs;
+    if (away > HIDDEN_MS && !this.cruising() && this.client.phase === 'online' && !this.resyncWaiting) {
+      this.replica.needsResync = `no frame for ${(away / 1000).toFixed(1)} s (the tab was hidden): older than the replica's ring`;
+      this.askResync();
+      this.awaitingIsland = this.resyncWaiting;
+    }
+    if (this.awaitingIsland) {
+      if (this.resyncWaiting && this.client.phase === 'online') return;
+      this.awaitingIsland = false;
+    }
     this.took(this.replica.advance(this.replica.tick, this.scheduler.now()));
     if (this.replica.needsResync) this.askResync();
+    if (this.near.prune(this.scheduler.now())) this.touch();
     let goalF = this.goalTick();
     let goal = Math.ceil(goalF - 1e-9);
     let budget = MAX_TICKS_PER_ADVANCE;
@@ -807,11 +868,20 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const island = this.replica.island;
     if (!island) return;
     const members = island.members;
-    let same = members.length === this.roster.length;
+    // A member that LEFT the island (a spent stage that fell behind, a craft that flew out of reach) is in view
+    // from here on as a vessel of the near tier: the object the replica held is its structure, and it stands
+    // where it left until a sample of the tier names it. (A replay makes the departure again: the same id.)
+    const departures = this.replica.takeDepartures();
+    for (const d of departures) if (d.reason === 'left' && d.vesselId !== this.activeId) this.near.know(d.vessel, d.bodyId, Math.round(d.ut * TICKS_PER_SECOND), this.scheduler.now());
+    // The roster: the island's members, then the near tier's vessels that are no member.
+    const near = this.near.drawn((id) => island.member(id) !== null);
+    let same = members.length + near.length === this.roster.length && members.length === this.rosterMembers;
     if (same) for (let i = 0; i < members.length; i++) if (members[i]!.vessel !== this.roster[i]) same = false;
+    if (same) for (let i = 0; i < near.length; i++) if (near[i] !== this.roster[members.length + i]) same = false;
     if (!same) {
-      if (members.length !== this.roster.length) this.plan.stageInfoDirty = true;
-      this.roster = members.map((m) => m.vessel);
+      if (members.length !== this.rosterMembers) this.plan.stageInfoDirty = true;
+      this.roster = [...members.map((m) => m.vessel), ...near];
+      this.rosterMembers = members.length;
       this.touch();
     }
     const seat = island.seatOf(this.accountId);
@@ -832,13 +902,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       }
       if (!this.view.present) this.view.regain();
     } else if (this.view.present && this.activeId !== null) {
-      const d = this.replica.takeDepartures().find((x) => x.vesselId === this.activeId);
+      const d = departures.find((x) => x.vesselId === this.activeId);
       if (d) {
         this.view.lose(d);
         this.view.keepWreck();
       }
     }
-    if (m) this.replica.takeDepartures();
   }
 
   snapshot(): SimSnapshot {
@@ -1039,6 +1108,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   // ------------------------------------------------------------------------------------ messages
 
   private linkChanged(link: LinkState): void {
+    // (The up-time the link was lost at: where a cruise's display holds, `goalTick`.)
+    if (link.state === 'online') {
+      if (this.lostAtUpMs !== null && this.backAtMs === null) this.backAtMs = this.scheduler.now();
+    } else if (this.net.link.get().state === 'online') {
+      this.lostAtUpMs = this.upNow();
+      this.backAtMs = null;
+    }
     this.net.link.set(link);
     this.net.launchQueue.set(this.client.launchQueue ? this.queueEntry() : null);
   }
@@ -1056,7 +1132,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (!this.countBytes) return;
     let n = 0;
     try {
-      n = encodeMessage(m).length;
+      // (The near tier and the relevant set name their vessels by session handles: counted against a table of the count's own, the `handles` messages themselves under 'other'.)
+      n = encodeMessage(m, this.countHandles).length;
     } catch {
       n = 0;
     }
@@ -1123,7 +1200,29 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
           this.railsAsked = null;
           this.net.removedShips.set([]);
           this.net.movedShips.set([]);
+          // (A new session: the relevant set and the near tier of the last one are told again from nothing.)
+          this.census.forgetRelevant();
+          this.net.census.set(this.census.get());
+          this.near.clear();
         }
+        return;
+      case 'nearOrigin':
+        this.near.origin(m);
+        return;
+      case 'near': {
+        const island = this.replica.island;
+        const events = this.near.band(m,this.scheduler.now(), this.replica.tick, (id) => island !== null && island.member(id) !== null);
+        for (const e of events) this.view.push(e);
+        this.touch();
+        return;
+      }
+      case 'relevantFull':
+        this.census.full(m);
+        this.net.census.set(this.census.get());
+        return;
+      case 'relevantDelta':
+        this.census.delta(m);
+        this.net.census.set(this.census.get());
         return;
       case 'clock':
         if (m.role === 'own') {
@@ -1131,6 +1230,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
           if (m.clock.rate > PHYSICS_WARP_RATE && !(this.ownClock && this.ownClock.clock.rate > PHYSICS_WARP_RATE)) this.replica.leftAt(m.clock.tick0);
           this.ownClock = m;
           this.ownClocks++;
+          // (The pilot's clock as the server has it after a lost socket: the hold of the display ends with it.)
+          if (this.net.link.get().state === 'online') this.lostAtUpMs = null;
           this.settleRate();
         } else this.liveClock = m.clock;
         this.touch();
@@ -1514,7 +1615,18 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       messages: this.messageCounts,
       predictedTick: this.replica.tick,
       serverTick: this.serverTick(),
+      near: this.near.stats,
+      relevantGaps: this.census.gaps,
     };
+  }
+
+  /** The state every vessel of the near tier is drawn with at the replica's tick (`NearSet.statesAt`): what the bots compare with the server's state at the same tick. */
+  nearStates(): { tick: number; states: ReturnType<NearSet['statesAt']> } | null {
+    const island = this.replica.island;
+    if (!island) return null;
+    const states = this.near.statesAt(island.tick);
+    for (const id of [...states.keys()]) if (island.member(id) !== null) states.delete(id);
+    return { tick: island.tick, states };
   }
 
   /** Predicted events the server has not confirmed yet (a test that ends a flight waits for none to be open). */
