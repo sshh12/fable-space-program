@@ -42,6 +42,8 @@ import type { UniverseHost } from '@/universe/host';
 import { controlsOfWire } from '@/universe/messages';
 import { createRealTerrain, loadLibrary, openSession, repoRoot } from '../../../tools/sim/realWorld';
 import { withScenario } from '../../unit/session/fixtures';
+import { Db } from '../../../server/db/pool';
+import { PgStore } from '../../../server/db/store';
 import { WireClient } from './client';
 import { recordScript as keptScript } from './script';
 import { control, endpoints, servedCommit, sleep, stackState, until } from './stack';
@@ -241,6 +243,30 @@ describe('the vertical slice: combined shape, host stack', () => {
       await until(`the script played to T+${(offset / TICKS_PER_SECOND).toFixed(0)} s (at entry ${next} of ${reference.script.length})`, () => play(offset) && client.tickNow()! >= startTick + offset, timeoutS * 1000, 5);
     };
     const mine = (o: Ops): NonNullable<Ops['islands']>[number] => o.islands!.find((i) => i.members.includes(vesselId))!;
+    /** The lever rows of the pilot's island in the store, from two seconds before `frozenTick` on: the journal row's own tick, the sample's stamp, and whether its levers are the script's entry of that stamp. */
+    const journalAtRest: { rowAtS: number; stampAtS: number; aheadOfTheFreeze: number; asTheScript: boolean | null }[] = [];
+    const leverRowsAtRest = async (frozenTick: number): Promise<typeof journalAtRest> => {
+      const db = new Db({ url: stackState().postgres.url, schema: 'lobby', appName: 'suite-slice-journal' });
+      try {
+        const store = new PgStore({ db, leaseName: 'directory', token: () => null, intervalMs: 250, codec: () => ({ vessel: 0, island: 0, defsHash: '' }), wallMs: () => Date.now() });
+        const stored = await store.read();
+        const out: typeof journalAtRest = [];
+        const byStamp = new Map(reference.script.filter((e) => e.input.kind === 'controls').map((e) => [startTick + e.offset, e]));
+        for (const [, island] of stored?.islands ?? []) {
+          for (const row of island.journal) {
+            if (row.kind !== 'input') continue;
+            const input = row.input as IslandInput;
+            if (input.kind !== 'controls' || input.accountId !== client.accountId || input.tick < frozenTick - 2 * TICKS_PER_SECOND) continue;
+            const entry = byStamp.get(input.tick);
+            const same = entry && entry.input.kind === 'controls' ? JSON.stringify(wireOf(entry.input.controls)) === JSON.stringify(wireOf(input.controls)) : null;
+            out.push({ rowAtS: Math.round(((row.tick - startTick) / TICKS_PER_SECOND) * 1000) / 1000, stampAtS: Math.round(((input.tick - startTick) / TICKS_PER_SECOND) * 1000) / 1000, aheadOfTheFreeze: input.tick - frozenTick, asTheScript: same });
+          }
+        }
+        return out;
+      } finally {
+        await db.close();
+      }
+    };
 
     /** The game process is stopped by the drain and started again; what must hold of it holds. */
     const restart = async (label: string): Promise<Record<string, unknown>> => {
@@ -258,6 +284,11 @@ describe('the vertical slice: combined shape, host stack', () => {
       const stopped = await control('stop', 'game').finally(() => clearInterval(keep));
       const inputsBefore = sentInputs;
       const drain = lastLogged('drain-frozen') as { freezeMs: number; flushMs: number; liveTick: number; islands: { id: string; tick: number; hash: string }[] };
+      // THE DURABLE JOURNAL, READ WHILE THE PROCESS IS DOWN (builder 10, after the flight of 2026-12-03 18:14Z on
+      // f118c36e broke apart with no sample late and none lost by the server's own account): the lever samples the
+      // store holds for the island around the tick it froze at, each held against the script's entry of its stamp.
+      // What the restored island will apply is this and what the player sends after the resume.
+      journalAtRest.push(...(await leverRowsAtRest(drain.islands[0]!.tick)));
       const started = await control('start', 'game');
       await until('the new game process active', async () => (await ops()).state === 'active', 60_000, 100);
       const downMs = performance.now() - tStop;
@@ -371,7 +402,7 @@ describe('the vertical slice: combined shape, host stack', () => {
       });
       const membersOf = (o: Ops): unknown => o.islands?.map((i) => ({ islandId: i.islandId, atS: offsetS(i.tick), members: i.members, held: i.held, behind: i.behind }));
       fs.mkdirSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence'), { recursive: true });
-      fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice-record.json'), `${JSON.stringify({ commit: servedCommit(), startTick, restart: report.restartInAscent, lateInputs: client.lateInputs, late: client.lateSamples.map((l) => ({ seq: l.seq, stampAtS: stamps.has(l.seq) ? offsetS(stamps.get(l.seq)!) : null, appliedAtS: offsetS(l.appliedTick), lateTicks: stamps.has(l.seq) ? l.appliedTick - stamps.get(l.seq)! : null })), droppedInputs: client.droppedInputs, dropped: client.droppedSamples.map((d) => ({ seq: d.seq, reason: d.reason, stampAtS: stamps.has(d.seq) ? offsetS(stamps.get(d.seq)!) : null, onItsWay: onTheirWay.has(d.seq) })), lostInFlight, queuedAtFreeze: queuedAtFreeze.map((q) => ({ seq: q.seq, stampAtS: offsetS(q.stamp) })), sendsAroundTheResume: sendLog.filter((s) => resumedAt.some((at) => s.seq > at - 6 && s.seq <= at + 24)).map((s) => ({ seq: s.seq, stampAtS: offsetS(s.stamp), clockAtS: offsetS(s.clock), frameAtS: offsetS(s.frame), leadTicks: s.stamp - s.clock, aheadOfFrameTicks: s.stamp - s.frame })), islands: { beforeTheDrain: membersOf(midFlight), steppingAgain: membersOf(stepping), now: membersOf(flown) }, record }, null, 1)}\n`);
+      fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice-record.json'), `${JSON.stringify({ commit: servedCommit(), startTick, restart: report.restartInAscent, lateInputs: client.lateInputs, late: client.lateSamples.map((l) => ({ seq: l.seq, stampAtS: stamps.has(l.seq) ? offsetS(stamps.get(l.seq)!) : null, appliedAtS: offsetS(l.appliedTick), lateTicks: stamps.has(l.seq) ? l.appliedTick - stamps.get(l.seq)! : null })), droppedInputs: client.droppedInputs, dropped: client.droppedSamples.map((d) => ({ seq: d.seq, reason: d.reason, stampAtS: stamps.has(d.seq) ? offsetS(stamps.get(d.seq)!) : null, onItsWay: onTheirWay.has(d.seq) })), lostInFlight, queuedAtFreeze: queuedAtFreeze.map((q) => ({ seq: q.seq, stampAtS: offsetS(q.stamp) })), journalAtRest: { leverRows: journalAtRest.length, aheadOfTheFreeze: journalAtRest.filter((r) => r.aheadOfTheFreeze > 0).length, notTheScript: journalAtRest.filter((r) => r.asTheScript !== true), newest: journalAtRest.slice(-12) }, sendsAroundTheResume: sendLog.filter((s) => resumedAt.some((at) => s.seq > at - 6 && s.seq <= at + 24)).map((s) => ({ seq: s.seq, stampAtS: offsetS(s.stamp), clockAtS: offsetS(s.clock), frameAtS: offsetS(s.frame), leadTicks: s.stamp - s.clock, aheadOfFrameTicks: s.stamp - s.frame })), islands: { beforeTheDrain: membersOf(midFlight), steppingAgain: membersOf(stepping), now: membersOf(flown) }, record }, null, 1)}\n`);
     }
     expect(mine(flown).members).toContain(vesselId);
     // NO ENTRY OF THE SCRIPT WAS LOST: the only samples the server told dropped are those that were on their way at
