@@ -23,6 +23,7 @@
  */
 import type { IslandTimer } from '@/sim/island';
 import { chainHorizon } from '@/sim/orbit/conjunction';
+import { fallBehind, holdsAgain } from './behind';
 import { commit, dropCopies, islandParty } from './claims';
 import { scheduleTick } from './clock';
 import { dropClockIfEmpty, forkVessel, mayLeave, newPrivateClock, planClock, rebind, settle, touchClock } from './clockPlan';
@@ -30,7 +31,7 @@ import type { UniverseCore } from './core';
 import { renew, sweep, sweepDue } from './expiry';
 import { padGivenUp, padSocketBack, padSocketLost, sessionGone } from './pads';
 import { repaceFrom } from './fates';
-import { appeared, islandInput, openIsland, stamp, toPassive } from './islands';
+import { appeared, islandInput, islandPilots, openIsland, stamp, toPassive } from './islands';
 import { type ClockRec, type IslandRec, type MemberRec, type PilotRec, type VesselRec } from './records';
 import { screenVessel } from './screening';
 import { ruleOff } from './ruleSwitch';
@@ -118,8 +119,67 @@ export function strikeAcceptance(u: UniverseCore, clock: ClockRec, accountId: st
   return true;
 }
 
-/** U16: the socket of a pilot is declared lost (it closed, or no frame came for `lossTimeout`). */
-export function socketLost(u: UniverseCore, accountId: string): void {
+/**
+ * FLIGHTS IN PROGRESS AFTER A RESTART ARE HELD FOR THEIR PILOTS (ARCHITECTURE 15.4; requests universe-directory-14
+ * and -12 item 3, the lead's decision of 2026-12-02: "no burn flown without its pilot"). An island that is not
+ * quiescent (thrust, air or contact acts on a member) and has a pilot aboard STARTS HELD (`heldFor: 'pilots'`)
+ * until every pilot attached before the outage has resumed (`socketBack`) or its reconnect grace has ended
+ * (`endSeat`), whichever comes first: `releasePilotHold`. It then steps at 1x from the recovered tick. While its
+ * clock stands (the resume window holds the live clock and the cohorts) it stands with it; where its clock runs
+ * (a private or shared clock at once, the live clock from the window's end: `pilotHoldsBehind`) it leaves onto
+ * its own clock, held, and is BEHIND (U18), and its pilots rejoin by the one key when it is quiescent.
+ * A quiescent island is not held: it is a function of the tick. Called by `Universe.restarted` before the
+ * sockets are declared lost.
+ */
+export function holdForPilots(u: UniverseCore): void {
+  if (ruleOff('restart.pilotHold')) return;
+  for (const island of [...u.islands.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    if (island.dissolved || islandPilots(u, island).length === 0) continue;
+    let quiescent = true;
+    for (const id of island.vessels) {
+      const rec = u.vessels.get(id);
+      if (rec && (rec.integrated || rec.inContact || rec.softCapture)) quiescent = false;
+    }
+    if (!quiescent) island.heldFor.add('pilots');
+  }
+  pilotHoldsBehind(u, false);
+}
+
+/**
+ * An island held for its pilots whose clock RUNS is behind it, held (U18: rate 0), on a clock of its own. `all`:
+ * the resume window has ended and the live clock and the cohorts run too (`Universe.resumed`).
+ */
+export function pilotHoldsBehind(u: UniverseCore, all: boolean): void {
+  for (const island of [...u.islands.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    if (island.dissolved || !island.heldFor.has('pilots')) continue;
+    const clock = u.clockOf(island.clockId);
+    if (!clock || (clock.behind && clock.behindRate === 0)) continue;
+    if (all || (clock.kind !== 'live' && clock.kind !== 'cohort')) fallBehind(u, island.id, 0, 'pilots');
+  }
+}
+
+/**
+ * The hold of an island for its pilots ends when nobody aboard is still awaited (every pilot of before the outage
+ * is back, or its seat ended with its grace, or it is aboard no longer): the island steps at 1x from the tick it
+ * was recovered at, on the clock it is on (its own, behind, when its clock ran on meanwhile).
+ */
+export function releasePilotHold(u: UniverseCore, island: IslandRec | null): void {
+  if (!island || !island.heldFor.has('pilots')) return;
+  for (const p of u.pilots.values()) if (!p.connected && p.vesselId !== null && island.vessels.has(p.vesselId)) return;
+  island.heldFor.delete('pilots');
+  const clock = u.clockOf(island.clockId);
+  if (clock && clock.behind && clock.behindRate === 0 && island.heldFor.size === 0) holdsAgain(u, island.id);
+}
+
+/**
+ * U16: the socket of a pilot is declared lost (it closed, or no frame came for `lossTimeout`). `restart`: by a
+ * restart of the universe (`Universe.restarted`): THE LATCH AND THE DEAD-MAN TIMERS OF A PILOT WHOSE ISLAND IS
+ * HELD FOR IT ARE NOT STARTED AT THE RESTART'S UP-TIME (15.4: "U16's timers start at the pilot's resume or at the
+ * end of the grace"): at its resume the socket is back and there is nothing to latch; at the grace's end the seat
+ * ends and the throttle is closed there (`endSeat`). A pilot who resumes inside the grace finds its levers where
+ * it left them, and the island has not moved.
+ */
+export function socketLost(u: UniverseCore, accountId: string, restart = false): void {
   const pilot = u.pilot(accountId);
   if (!pilot || !pilot.connected) return;
   const d = u.rules.disconnect;
@@ -138,9 +198,11 @@ export function socketLost(u: UniverseCore, accountId: string): void {
   padSocketLost(u, accountId);
   if (!rec || !clock || pilot.holding) return;
   const island = islandOf(u, rec);
+  // (An island held for its pilots after a restart: its timers of U16 do not start here.)
+  const held = restart && island !== null && island.heldFor.has('pilots') && !ruleOff('restart.latch');
   timerInput(u, pilot, 'socketLost');
   if (isSolo(u, pilot, rec, island)) {
-    if (!ruleOff('U16.latch')) u.arm(`latch:${accountId}`, u.up + d.soloLatchTime * 1000, LOST_TIMER, accountId, 'latchEnd');
+    if (!ruleOff('U16.latch') && !held) u.arm(`latch:${accountId}`, u.up + d.soloLatchTime * 1000, LOST_TIMER, accountId, 'latchEnd');
     if (clock.kind === 'private' && clock.rate > 1 && !ruleOff('U16.hold')) {
       // Hold at max(last stamped tick, committed head): nothing runs on for years.
       const at = Math.min(scheduleTick(clock, u.up), Math.max(pilot.lastStampedTick, u.tickOf(clock)));
@@ -152,7 +214,7 @@ export function socketLost(u: UniverseCore, accountId: string): void {
     }
     return;
   }
-  if (!ruleOff('U16.deadMan')) {
+  if (!ruleOff('U16.deadMan') && !held) {
     u.arm(`deadRot:${accountId}`, u.up + d.sharedRotationLatch * 1000, LOST_TIMER, accountId, 'deadManRotation');
     u.arm(`deadThr:${accountId}`, u.up + d.sharedThrottleLatch * 1000, LOST_TIMER, accountId, 'deadManThrottle');
   }
@@ -199,6 +261,8 @@ export function socketBack(u: UniverseCore, accountId: string): void {
   for (const key of ['grace', 'latch', 'deadRot', 'deadThr']) u.disarm(`${key}:${accountId}`);
   padSocketBack(u, accountId);
   timerInput(u, pilot, 'socketBack');
+  // (15.4: the island that was held for this pilot after a restart steps again when nobody else is awaited.)
+  releasePilotHold(u, islandOf(u, pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null));
   const clock = pilot.clockId !== null ? u.clockOf(pilot.clockId) : null;
   // The acceptance that the loss struck stands again: the owner is seated and connected on the same clock.
   const member = clock ? clock.members.get(accountId) : undefined;
@@ -223,7 +287,11 @@ export function socketBack(u: UniverseCore, accountId: string): void {
  * its head, any other is flown to rest by an unattended run paced by its pacing clock.
  */
 export function endSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok: boolean; reason?: string } {
+  const seated = u.pilot(accountId);
+  const island = islandOf(u, seated && seated.vesselId !== null ? u.vessel(seated.vesselId) : null);
   const answer = leaveSeat(u, accountId, explicit);
+  // (15.4: an island that was held for this pilot after a restart is held for it no longer.)
+  if (answer.ok) releasePilotHold(u, island);
   // The SESSION ended with it (lost past its grace): the account's last session is this instant, and the
   // retention of every craft it owns counts from here (15.5; review 1, finding 2), the one it flew included.
   if (answer.ok && !u.pilots.has(accountId) && !ruleOff('expiry.inSession')) renew(u, accountId);
