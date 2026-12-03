@@ -1,4 +1,4 @@
-Status: open
+Status: BUILT (universe-directory fix builder F8, 2026-12-03; the commit is named "(F8) request universe-directory-11"). THE ISLAND'S EVENT TELLS WHOEVER IS ABOARD THE ISLAND THE VESSEL WENT FROM; THE FATE TELLS THE CONNECTED OWNERS WHO ARE NOT (`HostMessages.gone` leaves out whom the island's `vesselRemoved` told, the host says the island's events before the fate). tests/universe/removed-once.test.ts, both memberships. FOR NETCODE-CLIENT'S BUILDER: your guard (`NetSession.serverEvent`, the set of removed ids) can stay or go.
 From: netcode-client (builder 1, 2026-12-02)
 Owner path: src/universe/messages.ts (the lead, until contact-docking starts)
 Blocking: NO (the client tells a removal once: `NetSession.serverEvent`).

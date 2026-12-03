@@ -1493,6 +1493,15 @@ export class HostMessages implements HostListener {
     // replica of another session applies it at. Every other event has the tick its advance ended at.)
     const tickOf = (e: SimEvent): number => (source.islandId !== null && (e.type === 'stageFired' || e.type === 'legsToggled') ? Math.round(e.ut * TPS) : source.tick);
     for (const accountId of to) for (const e of events) this.feed(accountId).queue.push(eventMessageOf(e, tickOf(e), epoch, provisional));
+    // (Who the island's own event told of a removal: the fate of that vessel, which follows, does not tell them again.)
+    if (source.islandId !== null && to.length > 0) {
+      for (const e of events) {
+        if (e.type !== 'vesselRemoved') continue;
+        this.removalTold.set(e.vesselId, new Set(to));
+        // (A removal whose fate never comes is forgotten with the oldest: an id is never used again.)
+        if (this.removalTold.size > 256) this.removalTold.delete(this.removalTold.keys().next().value!);
+      }
+    }
     // The feed ticker and the ops log: a line for what the feed tells of, to the same pilots, with the same flag.
     for (const e of events) {
       const line = feedLineOf(this.u, e);
@@ -1516,14 +1525,29 @@ export class HostMessages implements HostListener {
     else l.written.push({ seq, tick: h.island.tick });
   }
 
+  /**
+   * A REMOVAL IS TOLD TO A SESSION ONCE (13.5: "each ... event is shown once"; 17.2: an event is an edge; request
+   * universe-directory-11). Two paths tell of a vessel that went from an island: the island's own event, to every
+   * pilot aboard the island (`events`: in the island's stream, at its epoch, in order with the operations a
+   * replica applies), and the fate, to every connected owner of a craft of the vessel. A session that is both was
+   * told twice. THE ISLAND'S EVENT TELLS WHOEVER IS ABOARD; THE FATE TELLS THE OWNERS WHO ARE NOT: the host says
+   * the island's events before the fate, and the fate leaves out whom those told.
+   */
+  private readonly removalTold = new Map<string, Set<string>>();
+
   gone(fate: HostFate): void {
+    const told = this.removalTold.get(fate.vesselId);
+    this.removalTold.delete(fate.vesselId);
     const reason = fate.reason === 'destroyed' ? null : fate.reason;
     if (reason === null) return;
     const rec = fate.vessel;
     const owners = new Set<string>();
     if (rec) for (const c of rec.crafts) if (c.ownerId !== null) owners.add(c.ownerId);
     const event: SimEvent = { type: 'vesselRemoved', ut: fate.ut, vesselId: fate.vesselId, reason };
-    for (const accountId of owners) if (this.u.pilots.has(accountId)) this.feed(accountId).queue.push(eventMessageOf(event, Math.round(fate.ut * TPS), 0, provisionalNow(this.u)));
+    for (const accountId of owners) {
+      if (!this.u.pilots.has(accountId) || (told?.has(accountId) && !ruleOff('removed.once'))) continue;
+      this.feed(accountId).queue.push(eventMessageOf(event, Math.round(fate.ut * TPS), 0, provisionalNow(this.u)));
+    }
   }
 
   islandClosed(islandId: string): void {
