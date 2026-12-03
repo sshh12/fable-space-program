@@ -659,13 +659,28 @@ export interface Island {
 
   /** Replace the pair hook (contact-docking; tests force the pair regime with it). */
   /**
-   * The member will be sent whole at the next control tick (authoritative, `recordOps`): it had a threshold
-   * outcome, a blast moved it, or it took the sub-stepped path with another member since the last control tick
-   * (contact is the server's alone: a replica has stepped it as if nothing touched it). A host that corrects
-   * poses leaves such a member alone until its `outcome` is out: a `pose` for it meets a replica that is
-   * metres per second from the server's state and is refused there ('bound'). A read; not state.
+   * AN `outcome` OPERATION OF THE MEMBER IS DUE AND NOT YET REPORTED (authoritative, `recordOps`; false on every
+   * other island). True from the step in which the island found that a replica must be sent the member whole:
+   * it had a threshold outcome, a blast moved it, or A CONTACT CHANGED ITS STATE (it took the sub-stepped path
+   * with another member and has no state a replica could have stepped from, or it has left the reconciliation
+   * tolerances of what a replica that steps it alone since its last outcome holds: `contactOutcomes` of
+   * island.ts). True UNTIL THE STEP THAT ENDS ON THE NEXT CONTROL TICK HAS PUT THAT OPERATION INTO ITS REPORT:
+   * the island's own record of what it reported, no call of the sender's (a sender that then drops the
+   * operation knows that itself). So it is FALSE for a member held on the body (the pass does not move it, none
+   * is ever written for contact), for one that sleeps and has been told so (`asleep`), and for two craft that
+   * lie against each other within the tolerances: of those a key or a delta may state the pose like any other
+   * member's. A host that states poses leaves a member out WHILE THIS IS TRUE: the pose would meet a replica
+   * that is up to metres per second from the server's state and be refused there ('bound'). A read; not state.
    */
   outcomePending(vesselId: string): boolean;
+  /**
+   * The member is FOLLOWED THROUGH A CONTACT (authoritative, `recordOps`): it took the sub-stepped path with
+   * another member since the last control tick, or has since its last outcome and has not been told its state
+   * exactly since it left. Of such a member a replica holds what it stepped alone, which is the server's state
+   * within the reconciliation tolerances and not to the bit (whoever compares two islands compares such a
+   * member by them). A read; not state: an island restored from its bytes follows nobody until the next touch.
+   */
+  inContact(vesselId: string): boolean;
   setPairHook(hook: PairHook): void;
   /** Pairs born overlapping, U5 pairs and capture constraints, as the codec carries them. */
   readonly nascentPairs: readonly PairRef[];

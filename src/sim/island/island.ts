@@ -1429,11 +1429,12 @@ export class IslandImpl implements Island {
     this.anchorLeft = false;
     if (this.tick % CONTROL_TICKS === 0) this.upkeep();
     let touched: Set<Rec> | null = null;
-    if (this.tick % CONTROL_TICKS === 0 && (this.contactGroups.length > 0 || this.shadows.size > 0)) {
+    if (this.contactGroups.length > 0 || this.shadows.size > 0) {
       // CONTACT IS THE AUTHORITATIVE ISLAND'S ALONE (`pairGroups`): a replica steps every member as if no other were
       // there. THE LAW OF WHAT IT IS TOLD (`contactOutcomes`): a member that took the sub-stepped path with another
       // is sent whole when its state differs, beyond the reconciliation tolerances, from what a replica that has
-      // stepped it alone since its last outcome holds.
+      // stepped it alone since its last outcome holds. Judged at EVERY tick (an outcome is due from the tick the
+      // contact changed the member's state: `outcomePending`), written at the control tick.
       touched = new Set<Rec>();
       for (const g of this.contactGroups) for (const r of g) touched.add(r);
       // And every vessel that left one of them since (a stage it shed, a piece that broke off): the replica made it,
@@ -1446,8 +1447,8 @@ export class IslandImpl implements Island {
           grew = true;
         }
       }
-      this.contactOutcomes(touched);
-      this.contactGroups.length = 0;
+      this.contactOutcomes(touched, this.tick % CONTROL_TICKS === 0);
+      if (this.tick % CONTROL_TICKS === 0) this.contactGroups.length = 0;
     }
     if (this.tick % CONTROL_TICKS === 0) this.bornSince.length = 0;
     if (this.outcomes.size > 0 && this.tick % CONTROL_TICKS === 0) {
@@ -1472,7 +1473,8 @@ export class IslandImpl implements Island {
    * A replica solves no contact: between two outcomes it steps a member in contact alone, from the state the last
    * outcome gave it, under the controls the member has. The island keeps that very state for every such member
    * (a SHADOW: the vessel decoded from the outcome's blob, stepped alone in the predict mode at every tick), and
-   * at a control tick a member that took the sub-stepped path with another since the last one is due an outcome
+   * a member that took the sub-stepped path with another since the last control tick is due an outcome (from the
+   * tick this is found, `outcomePending`; the operation is written at the control tick)
    *  - when it has no shadow (its first tick in contact; its structure, its frame or its control state changed;
    *    an operation was applied to it; the island was restored: shadows are not state), or
    *  - when its position, velocity or attitude differs from the shadow's by more than the reconciliation
@@ -1483,13 +1485,14 @@ export class IslandImpl implements Island {
    * once more, exactly, and is followed no longer. (A member held on the body is never told for contact: the pass
    * does not move it.)
    */
-  private contactOutcomes(touched: Set<Rec>): void {
+  private contactOutcomes(touched: Set<Rec>, controlTick: boolean): void {
     for (const r of touched) {
       if (r.removed || r.vessel.hold !== null) this.shadows.delete(r);
       if (r.removed || r.vessel.hold !== null || this.outcomes.has(r)) continue;
       const s = this.shadows.get(r);
       if (!s || !s.ok || !this.shadowHolds(r, s, false)) this.outcomes.set(r, []);
     }
+    if (!controlTick) return;
     for (const [r, s] of this.shadows) {
       if (touched.has(r)) continue;
       // It left the sub-stepped path (or the island): what the replica holds of it is put right once, and let go.
@@ -1778,8 +1781,15 @@ export class IslandImpl implements Island {
   outcomePending(vesselId: string): boolean {
     const rec = this.byVesselId.get(vesselId);
     if (!rec) return false;
-    if (this.outcomes.has(rec)) return true;
-    // (A member in contact is followed from its last outcome for as long as the contact lasts: `contactOutcomes`.)
+    // The island's own record: due since the step that found it, until the control tick's step has reported the
+    // operation (`contactOutcomes` judges the members in contact at every tick). Not "in contact": a member held on
+    // the body, one asleep and told so, and two craft at rest against each other within the tolerances are not due.
+    return this.outcomes.has(rec);
+  }
+
+  inContact(vesselId: string): boolean {
+    const rec = this.byVesselId.get(vesselId);
+    if (!rec) return false;
     if (this.shadows.has(rec)) return true;
     for (const g of this.contactGroups) if (g.includes(rec)) return true;
     return false;

@@ -103,7 +103,7 @@ export const TOLERANCE = { position: 2e-4, velocity: 2e-4, angle: 2e-5 } as cons
 /**
  * A REPLICA AGAINST ITS SERVER AT A CONTROL TICK, by the law of a contact's outcomes (contact-docking, builder 2;
  * `IslandImpl.contactOutcomes`): the two islands have ONE hash, or the only members that differ are members
- * the server is FOLLOWING through a contact (`Island.outcomePending`: a replica solves no contact, and is told
+ * the server is FOLLOWING through a contact (`Island.inContact`: a replica solves no contact, and is told
  * such a member whole when it has left the reconciliation tolerances), each within twice those tolerances (the
  * tolerance, and what the ticks since the last look add), with the same parts. Every other member is the
  * server's to the bit (position, velocity, attitude, rates, the operation checksum). Returns what is wrong, or
@@ -124,7 +124,7 @@ export function replicaAgrees(server: Island, replica: Island): string | null {
     // (The vector part of the relative rotation: an arc cosine near 1 has a floor of 1e-7 rad.)
     const rel = quat.mul(quat.conj(a.q), b.q);
     const turned = 2 * Math.asin(Math.min(1, Math.hypot(rel.x, rel.y, rel.z)));
-    if (server.outcomePending(a.id)) {
+    if (server.inContact(a.id)) {
       followed++;
       if (a.parts.length !== b.parts.length) return `"${a.id}" is in contact and has ${a.parts.length} parts on the server, ${b.parts.length} on the replica`;
       if (dr > 2 * TOLERANCE.position || dv > 2 * TOLERANCE.velocity || turned > 2 * TOLERANCE.angle) return `"${a.id}" is in contact and ${dr.toExponential(2)} m, ${dv.toExponential(2)} m/s, ${turned.toExponential(2)} rad from the server's: beyond the tolerances`;
