@@ -10,6 +10,20 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 18:50 UTC, BUILDER 2, RUNNING. BUILT AND COMMITTED: the vehicle's textures (79ac4d7f, 57479f32;
+  section 9): asked for when a craft or a pad is in the scene, reduced copies first, written to the GPU in
+  pieces inside a frame budget. Headless: 95.22 MB at the features' start BEFORE; AFTER nothing from the menu's
+  orbit, 5.21 MB then 62.72 MB for the lunar stack, 3.31 MB then 35.43 MB for the launch complex. In the browser
+  (the vehicle lab's pad scene at 50 Mbit/s): every map on screen from its reduced copy 1.5 s after the first
+  request, idle on the full maps after 17 s; the longest frame's upload was 3.37 ms with the first piece size,
+  the piece is now a quarter of it and the budget the terrain's 2 ms - NOT YET FLOWN with it.
+  LEFT, IN ORDER: (2) the cloud map coarse first (clouds.ts, coverageSource.ts; the reduced cover is made by the
+  pack tool as a DERIVED file of the pack, because the tile set's own manifest cannot name it: its contentHash
+  covers `globals` and is the identity the proven bounds, the pads' record and pack-sets.json hold); (3) the
+  boot pack's list and the `assets` set per build, locally; (4) the sky's thirty lines stay written out
+  (request sky-lighting-12); (B, the lead's addition) `vehicle.prepare` in the frames after the lift-off
+  (request app-integration-28). NOT RUN: the image gate on any of this.
+
 - 2026-12-03 18:20 UTC, THE LAST LINE OF BUILDER 1. Every path of the package is committed; nothing of it runs.
   MET: item 1 (the terrain's 278 s: the cause found and cured, section 1a and 2; 278 s -> 22.1 s in the browser,
   5,834 requests and 630.6 MB -> 2,204 and 132.9 MB headless); the cloud loader's error word with its test; the
