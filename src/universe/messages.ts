@@ -1465,12 +1465,15 @@ export interface MessagesOptions {
   /**
    * A SESSION FOLLOWS ITS ISLAND OUT WHEN THE ISLAND HAS ENDED ITS PILOT'S VESSEL (`IslandStream.followOut`;
    * request universe-directory-29): it is handed the operation that ended her craft and what the island reports
-   * up to the control tick that follows. OFF BY DEFAULT, AND THE REASON IS THE RECEIVER'S: the predicting client
-   * (src/client/net/netSession.ts) reads its own member after every advance and THROWS when the replica has
-   * applied the `destroy` of the pilot's own craft (`Cannot read properties of null (reading 'bodyId')` and
-   * `(reading 'mode')` in `NetSession.afterAdvance`, found by tests/unit/net/wreckStream.test.ts with this rule
-   * on: until now the stream never handed that operation). A gateway states `true` when its client holds a
-   * replica whose own craft is gone.
+   * up to the control tick that follows. ON BY DEFAULT (the lead's word of 2026-12-03). It was an option that
+   * was off for the receiver's sake: the predicting client read its own member after every advance and THREW
+   * when its replica had applied the `destroy` of the pilot's own craft, which no stream had ever handed it
+   * (tests/unit/net/wreckStream.test.ts with the rule on: `Cannot read properties of null` in `PilotSeat.
+   * afterAdvance` and `NetSession.afterAdvance`). A seat whose vessel is gone reads nothing of it since
+   * contact-docking's 1e4541f6, and the network session tells its view it has lost the vessel since the
+   * client's 5cd01d33 (request netcode-client-5). A gateway whose receiver cannot hold a replica without its
+   * own craft states `false`: the session is then handed nothing of its island from the pass in which the
+   * craft is gone, as before.
    */
   followOut?: boolean;
 }
@@ -1526,7 +1529,7 @@ export class IslandStream implements HostListener {
     options: StreamOptions,
   ) {
     this.withholdDuePoses = options.withholdDuePoses ?? true;
-    this.followsOut = options.followOut ?? false;
+    this.followsOut = options.followOut ?? true;
     this.told = options.told;
     host.taps.push(this);
   }
@@ -1875,7 +1878,7 @@ export class IslandStream implements HostListener {
    * True when the session was handed its island's log by this rule.
    */
   private followOut(accountId: string, f: StreamFeed, frames: SessionFrames | null, hand: (message: ServerMessage) => void): boolean {
-    // (An option of the assembler, off by default: `MessagesOptions.followOut` says for whose sake.)
+    // (An option of the assembler, on by default: `MessagesOptions.followOut` says for whose sake a gateway states `false`.)
     if (!this.followsOut || ruleOff('stream.followOut') || f.islandId === null || f.vesselId === null) return false;
     const l = this.logs.get(f.islandId);
     const pilot = this.port.pilots.get(accountId);

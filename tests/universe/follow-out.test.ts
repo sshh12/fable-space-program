@@ -54,8 +54,8 @@ const words = (tick: number, kind: string, vesselId: string): string => `${tick}
  * Every pass: the executor, then `take` for each session. `leaves`: ann leaves her craft before that pass.
  */
 async function meet(closing: number, watcher: boolean, passes: number, leaves: number | null = null, asBefore = false): Promise<Flown> {
-  // (The rule is an option of the assembler, off by default until the predicting client holds a replica whose own craft is gone: `MessagesOptions.followOut`.)
-  const { rg, feed } = await rigWithMessages(undefined, { followOut: !asBefore });
+  // (The rule is an option of the assembler, on by default: `MessagesOptions.followOut`. `asBefore`: a gateway that states `false`.)
+  const { rg, feed } = await rigWithMessages(undefined, asBefore ? { followOut: false } : {});
   rg.parked('alpha', 'ann', 0, undefined, CAPSULE);
   rg.parked('beta', watcher ? 'bob' : null, 60, undefined, FERRY, -closing);
   const { islandId } = rg.seat('ann', 'alpha');
@@ -155,7 +155,7 @@ describe('a session follows its island out when the island has ended its pilot\'
     f.rg.host.dispose();
   }, 120_000);
 
-  it('the rule is an option of the assembler, off unless it is asked for: without it the session of a pilot whose craft is destroyed is handed what it was handed before, nothing from the pass in which the craft is gone', async () => {
+  it('the rule is an option of the assembler, on unless a gateway states `followOut: false`: with it off the session of a pilot whose craft is destroyed is handed what it was handed before, nothing from the pass in which the craft is gone', async () => {
     const f = await meet(300, true, 60, null, true);
     expect(f.gone).not.toBeNull();
     expect(f.said.some((s) => / destroy alpha$/.test(s))).toBe(true);
