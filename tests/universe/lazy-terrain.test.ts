@@ -17,6 +17,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
+import type { TileSource } from '@/core/contracts/terrain';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
@@ -513,6 +514,89 @@ describe.skipIf(!hasTiles('iapetus', 'mimas'))('the ground of an away body under
     expect(hosted.island.tick).toBeGreaterThan(openedAt);
     host2.dispose();
   }, 120_000);
+
+  // A MOVE-IN THAT WAITED IS MADE UNDER THE HAND-OVER HOLD (the session switch's review 2, finding 1; builder F10).
+  // `moveInWaiting` made the move-in outside `handingOver`: `FarSet.take` let go of the far set's slot, the body's
+  // last holder, the authority gave the body back, and the island read it again at its next look. THE TILES READ
+  // ARE THE TEST (the review's counts on Callisto and Mercury: 253 against 126, 129 against 0).
+
+  /** A lazy provider of Iapetus alone that counts the tiles it reads from disk. */
+  async function counted(): Promise<{ terrain: TerrainAuthority; reads: () => number }> {
+    let n = 0;
+    const terrain = await createRealTerrain(defs, {
+      bodies: ['iapetus'],
+      preload: 'launchSystems',
+      wrapSource: (s: TileSource): TileSource => ({
+        manifest: (tileset) => s.manifest(tileset),
+        tile: (tileset, layer, key) => {
+          n++;
+          return s.tile(tileset, layer, key);
+        },
+        file: (tileset, rel) => s.file(tileset, rel),
+      }),
+    });
+    return { terrain, reads: () => n };
+  }
+
+  rule('host.handOverHold', 'a move-in that waited for its body is made under the hand-over hold: the body of a craft whose seat was taken while it loaded is read once (the tiles of a craft nobody sat in, and the disc under it), and a seat left and taken again in one turn reads nothing', async () => {
+    const info = system.body('iapetus');
+    const radius = info.radius + 30_000;
+    const r: Vec3 = { x: radius, y: 0, z: 0 };
+    const v: Vec3 = { x: 0, y: 0.6 * Math.sqrt(info.mu / radius), z: 0 };
+    // R1c, THE CONTROL: the craft is entered and nobody takes its seat; its far set asks for the body and it is read.
+    const control = await counted();
+    const lc = lab(defs, system, control.terrain);
+    lc.u.account('ann');
+    lc.host.enter(capsule(defs, 'alpha', 'ann', r, v), 'iapetus', lc.u.liveTick());
+    lc.host.settle();
+    await lc.run(10, 0.5);
+    expect(control.terrain.bodyLoaded('iapetus')).toBe(true);
+    const once = control.reads();
+    expect(once).toBeGreaterThan(50);
+    lc.host.dispose();
+    // R1, THE SEAT TAKEN WHILE THE BODY LOADS (`fly`: entered, and seated in the next call): the move-in waits for
+    // the far set's request and is made when it is answered. THE BODY NEVER LEAVES MEMORY ONCE IT IS IN.
+    const taken = await counted();
+    const lb = lab(defs, system, taken.terrain);
+    const first = lb.fly('alpha', 'ann', 'iapetus', r, v);
+    let wasIn = false;
+    let lost = 0;
+    await lb.run(10, 0.5, () => {
+      const now = taken.terrain.bodyLoaded('iapetus');
+      if (wasIn && !now) lost++;
+      wasIn = wasIn || now;
+    });
+    expect(lb.host.islands.get(first)?.island.member('alpha')?.pilot ?? null).toBe('ann');
+    expect(lost, 'the body is not given back between the far set and the island of the seat').toBe(0);
+    // (What the island of the seat reads beyond the far set's load is the ground under its craft, a tile or two.)
+    expect(taken.reads() - once, `the body of the awaited craft is read once: ${taken.reads()} tiles against the control's ${once}`).toBeLessThanOrEqual(4);
+    // R2, THE SEAT LEFT AND TAKEN AGAIN IN ONE TURN (no await between: the move-in waits for the far set's request).
+    await lb.run(20, 0.5);
+    const before = taken.reads();
+    expect(lb.u.leave('ann').ok).toBe(true);
+    lb.host.settle();
+    expect(lb.u.attach('ann', 'alpha')).toMatchObject({ ok: true });
+    lb.host.settle();
+    const islandId = lb.u.vessel('alpha')!.islandId!;
+    expect(lb.host.islands.get(islandId)!.island.member('alpha')).toBeNull();
+    let out = 0;
+    for (let k = 0; k < 16; k++) {
+      const pending = lb.host.terrainPending();
+      if (pending) await pending;
+      lb.host.settle();
+      if (!taken.terrain.bodyLoaded('iapetus')) out++;
+      const stepped = lb.host.step(islandId);
+      if (!taken.terrain.bodyLoaded('iapetus')) out++;
+      if (stepped && !stepped.held) break;
+    }
+    expect(lb.host.islands.get(islandId)!.island.member('alpha')?.pilot ?? null).toBe('ann');
+    expect(out, 'the body stays in memory across the move-in that waited').toBe(0);
+    // (Measured: one tile, the finer ground under the craft where it is 20 s later; the body's own load is the control's 126, and was 129 here before the cure.)
+    expect(taken.reads() - before, `a seat left and taken again in one turn does not read the body again (the control's load is ${once} tiles)`).toBeLessThanOrEqual(2);
+    if (process.env.MOVE_IN_REPORT) process.stderr.write(`MOVE-IN: the control read ${once} tiles; the seat taken while the body loads ${before} in all; the seat left and taken again in one turn ${taken.reads() - before} more\n`);
+    lb.host.dispose();
+    expect(taken.terrain.loadedBodies().filter((id) => id === 'iapetus')).toEqual([]);
+  }, 300_000);
 
   // its pilot in the provider's words; the first runs on. With room it replays its tail and goes on.
   it('a terrain refusal during a restore:with the memory one body short the island whose body fits is restored exactly and runs on, the other stands with the rest of its journal, is held and its pilot is told; when room is made it replays its tail and goes on', async () => {

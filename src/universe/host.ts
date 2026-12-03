@@ -1932,7 +1932,10 @@ export class UniverseHost {
       }
       if (at.far.lagging(at.object)) continue;
       this.movingIn.delete(vesselId);
-      this.moveIn(h, vesselId, h.island.tick);
+      // UNDER THE HOST'S HAND-OVER HOLD (the session switch's review 2, finding 1): the far set's slot was the
+      // body's last holder, and `take` lets go of it before the island has asked. Outside the hold the authority
+      // gave the body back and the island read it again (253 tiles against 126; 129 against 0).
+      this.handingOver(at.object.bodyId, () => this.moveIn(h, vesselId, h.island.tick));
       if (!h.island.member(vesselId)) {
         // (Not given up after all: it waits again with what was kept for it, or it is gone and nothing waits.)
         const again = this.movingIn.get(vesselId);
