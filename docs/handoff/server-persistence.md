@@ -1,4 +1,48 @@
-# server-persistence: hand-off (RUNNING STATE; builder 10 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 11 of several; a successor continues from the list below, then section 6)
+
+**BUILDER 11's RUNNING STATE (2026-12-03 from 18:45Z, kept true at every commit; builder 10's list below it stands
+where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 11: 0 the cap is 6 s; 1 why the wreck is sent
+less with the loan, and the proof that nothing is lost; 2 a series of the slice and the list that was not run; 3
+request server-persistence-13 (not before contact-docking's builder 5 has committed, and the lead is told first);
+4 the real worker's rows when the lead names the universe's commit; 5 review 1's rest.**
+
+0. **THE CAP IS 6 s: DONE AT 8541177e** (`downstreamStructureBorrow` 4 -> 6; THE DEFINITIONS' HASH MOVED WITH THE
+   DEFAULT DOCUMENT: a client and a server are of commits on the same side of 8541177e; no wire change, protocol
+   8; the field stood uncommitted from 18:49:30Z to 18:54:19Z). At 6 kB/s any record may draw 30 kB of loan, the
+   own craft's 36 kB. THE SENTENCE IS IN THE CONTRACT (src/core/contracts/net.ts, the field's comment): THE FIELD IS
+   THE SENDER'S, it is not carried by the `rules` message and no client reads it; it joins the wire at the next
+   protocol step with the other rule fields that are stated and not carried. ALSO THE LEAD'S: the island's own
+   records (keys, input acknowledgements, `durable`, slow messages) keeping the bucket's second of credit is
+   ACCEPTED AS BUILT.
+   PROOF ON THE COMMIT (through at-head, `--commit=8541177e`; logs `out/scratch/server-persistence/b11/`):
+   - SEED 363 (`NET_CONTACT=compact,withhold SEEDS=363,21,450`, builder 10's `b10/blast.ts`): THE LOAN 23,452 B AT
+     ITS DEEPEST, 31,366 B lent, **0 RECORDS HELD FOR THE CAP**, the reserve drawn to 53,995 B, own breaks late 0,
+     no resync, the longest wait of a record that nothing replaces 233 ms (an input acknowledgement). Seed 21:
+     6,258 B, 0 held; seed 450: 9,639 B, 0 held (its offers are not builder 10's table's any more: 13.4 / 5.0 /
+     31.8 / 2.4 kB of control / operations / state forms / whole, the simulation has moved under it).
+   - THE UNIT COMMAND (`tools/dev/boundaries.test.ts tests/unit/net tests/unit/server tests/unit/client`): 59
+     files, **510 passed**, 1 expected fail, 2 skipped, 2 red that are the export's own.
+   - THE CASES THAT STATE THE NUMBER (tests/unit/net/outcomeOrder.test.ts): "THE CAP IS SIX SECONDS" (the default
+     document says 6; seed 363's loan as a shape, 23.7 kB of other members' state forms in four control ticks on
+     a bucket a second in debt with no burst and no reserve: all in the flush of their offer, nothing held; the
+     own craft's form leaves at its offer when the others' 30 kB are drawn) and "THE SAME BLAST AT FOUR SECONDS"
+     (held for the cap at 18 kB, none lost, each member's in order). THREE CASES WERE RESTATED because the larger
+     loan carries what used to wait: a SECOND break-up of whole members in the reserve's window (24.6 kB) now
+     leaves in its flush on the loan, and a third is the one that waits by rank; the own craft first behind a
+     backlog of debris (the loan lent ten of 28: 18 wait, where the case said "more than 20"); the withheld-pose
+     setting's "off" case runs with `NO_LOAN`.
+   - THE BANDWIDTH SUITE (file unchanged, 9 of 9): the blast of 54 state forms and 60 events beside ten vessels
+     on a spent burst: the last record 0.183 s after it began, THE LOAN 20.1 kB at its deepest of 36, nothing
+     held, the minute from the blast 6.00 kB/s with it and without; the 42-part stack's real break-up with the
+     ordinary burst spent: an outcome waited 0.00 s (0.95 s at 4 s), 0 held (6 at 4 s), the loan 22.5 kB; THE
+     MOST THE ISLAND MAY JOURNAL: the loan pinned at 36.0 kB, THE MINUTE 6.7 kB/s (6.5 at 4 s) AND THE WORST TEN
+     SECONDS 9.6 TO 10.2 kB/s (8.7 TO 9.0 at 4 s): the larger loan is in those two lines once, as the smaller was.
+1. **THE WRECK SENT LESS WITH THE LOAN: NOT YET BEGUN** (builder 10's numbers stand below, one run each).
+2. **THE SERIES AND THE LIST THAT WAS NOT RUN: NOT YET BEGUN.**
+3. **REQUEST server-persistence-13: NOT BEGUN, AND NOT TO BE BEGUN** until `git status --short
+   docs/requests/server-persistence-13.md src/sim/contact` is clean and the lead has been told.
+4. **THE REAL WORKER'S ROWS: WAIT FOR THE LEAD'S COMMIT** (the universe's request -25, `HostMessages` as two objects).
+5. **REVIEW 1's REST: NOT BEGUN.**
 
 **BUILDER 10's RUNNING STATE (2026-12-03, kept true at every commit; builder 9's list below it stands where this one
 does not say otherwise). THE LEAD'S ORDER TO BUILDER 10: 0 the slice; 1 the client's seed 21, then THE RULE "AN
@@ -617,6 +661,18 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## 0. For netcode-client (read this section; it changes when the wire does)
 
+- **BUILDER 11, 2026-12-03 18:54Z (NO WIRE CHANGE, the protocol stays 8; commit 8541177e): THE STRUCTURAL LOAN'S
+  CAP IS 6 s** (`limits.downstreamStructureBorrow`, 4 until then; the lead's decision): any record may leave on
+  up to 30 kB of loan at the default rate, the own craft's on up to 36 kB. **THE DEFINITIONS' HASH MOVED WITH THE
+  DEFAULT DOCUMENT: a client and a server must be of commits on the same side of 8541177e.** The field is the
+  SENDER'S: the `rules` message does not carry it and no client reads it (a client's `rules.limits` holds the
+  default document's 6 whatever the server's document says); it joins the wire at the next protocol step with
+  the other rule fields that are stated and not carried. ON THE CLIENT'S HARNESS at 8541177e (the server's
+  scratch tool, `NET_CONTACT=compact,withhold`): seed 363, the largest blast of the lead's nineteen, has NO
+  record held for the cap (the loan 23,452 B at its deepest, own breaks late 0, no resync); seeds 21 and 450 the
+  same (6,258 and 9,639 B). The other sixteen were not flown by the server at this commit: the client's own
+  flights are the evidence. Where the paragraph below says 4, read 6; what a loan costs a client is longer at
+  the floor rates after a larger blast, never more bytes over a long span.
 - **BUILDER 10, 2026-12-03 18:10Z (NO WIRE CHANGE, the protocol stays 8; commit 6e6e8535): THE STRUCTURAL LOAN.
   AN OPERATION OR AN OUTCOME IS NEVER HELD FOR A DEBT THAT FRAMES CAN REPAY** (the lead's rule; request
   server-persistence-12 resolved by it; src/net/session/budget.ts has it in its header). WHAT A CLIENT IS SENT
