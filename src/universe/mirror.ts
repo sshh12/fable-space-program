@@ -268,6 +268,16 @@ function tap<T extends object, K extends keyof T>(target: T, name: K, before: (.
 const ENDPOINTS = new WeakMap<Universe, DirectoryEndpoint[]>();
 
 export interface EndpointOptions {
+  /**
+   * THE HOST BEHIND THIS ENDPOINT HOLDS WHAT IS OUTSIDE THE ISLANDS (several hosts on one directory: `DirectoryEndpoint.
+   * routed`): the vessels a host keeps by value on rails, in the Reduced tier, waiting for a run or on their way
+   * into an island. An effect that names no island a host holds is that host's: an island opened for a vessel
+   * that is outside (a seat, a fate, a run), a piece that goes to the Reduced tier, a pacing clock that changed, a
+   * decision for a session whose pilot is in no island. One endpoint of a directory says so; when none does, the
+   * first that was made is it. (Today ONE host holds everything outside the islands. The design gives the
+   * outside one holder per clock about a body: docs/handoff/universe-directory.md, 0.00000000000000000.T, D3.)
+   */
+  outside?: boolean;
   /** The cell the endpoint counts the directory's marks in (default: a cell of its own). Over shared memory a worker reads it without a message: it holds one number. */
   news?: Int32Array;
   /** After every exchange, compare every record with what was last sent and throw at a difference (a change no mark covered). For the suites: it walks every record. */
@@ -298,6 +308,8 @@ export class DirectoryEndpoint {
   private readonly holds = new Set<string>();
   /** The host behind this endpoint is gone (`hostGone`, or it answered nothing when the directory asked for its part of a batch): nothing asks it, and of what it still says only what the fence can refuse is heard. */
   private gone = false;
+  /** `EndpointOptions.outside`. */
+  private readonly outside: boolean;
   /** The host's rows of the batch came with the `flush` being handled: it is not asked for them. */
   private carried = false;
   private readonly calls: Record<string, (...args: never[]) => unknown>;
@@ -310,6 +322,7 @@ export class DirectoryEndpoint {
   ) {
     this.news = options.news ?? new Int32Array(1);
     this.verify = options.verify ?? false;
+    this.outside = options.outside ?? false;
     const beside = ENDPOINTS.get(u);
     if (beside) beside.push(this);
     else ENDPOINTS.set(u, [this]);
@@ -336,7 +349,7 @@ export class DirectoryEndpoint {
       // ---- the polls of a settle
       timersDue: () => u.timersDue(),
       run: () => u.run(),
-      drainEffects: () => u.drainEffects(),
+      drainEffects: () => this.routed(true),
       sweepIfDue: () => u.sweepIfDue(),
       // ---- the batch
       write: (w: DirectoryWrite) => this.written(w),
@@ -457,6 +470,152 @@ export class DirectoryEndpoint {
             unwritten: () => writers.some((e) => !e.gone && e.askHost({ ask: 'unwritten' }) === true),
             stateless: writers.every((e) => e.host.stateless),
           };
+  }
+
+  /**
+   * SEVERAL HOSTS ON ONE DIRECTORY: AN EFFECT IS TAKEN BY ITS ADDRESSEE AND BY NOBODY ELSE (request
+   * universe-directory-25, item 1, commit 5; docs/handoff/universe-directory.md, 0.00000000000000000.T, D2). The
+   * directory's effects stay ONE ordered queue (it is written with every batch as it is: nothing that waits is
+   * lost by a restart). A host that drains takes out of it, in order, what is addressed to it, as the holders
+   * stand AT THE DRAIN (an island that migrated between the decision and the drain is its receiver's), and
+   * leaves the rest where it is:
+   *
+   *   names an island          `islandInput`, `admit`, `absorbed`, `clearing`, `relocate`, `islandClosed`: the
+   *                            holder of that island (`held`); `handover`: the holder of the island that
+   *                            receives the vessel, else of the island it leaves; `reduced`: of the island the
+   *                            piece left; `removed`: of the island its `remove` input, earlier in the queue, names
+   *   an island that is made   `islandOpen`: the holder of the island its vessels were handed over from (a split),
+   *                            else THE HOST OF THE OUTSIDE (`EndpointOptions.outside`: a seat, a fate, a run: the
+   *                            vessels are there); what names the new island after it in the queue goes with it
+   *   outside the islands      `reduced` of a fate, `paced`, `removed` of a vessel no island held: the host of the outside
+   *   A DECISION FOR A SESSION `seat`, `prompt`, `offer`, `padReleased`, `spawnQueued`, `seatResult`: THE HOLDER OF
+   *                            THE ISLAND THAT SESSION'S PILOT IS IN, so it is told by that host's stream and its
+   *                            place is in the sequence its island's events are numbered in (`StreamPlace.at`); a
+   *                            session whose pilot is in no island: the host of the outside, where it has no
+   *                            island events to be placed among. A `notice` is split: each host is handed it
+   *                            with its own accounts
+   *   nobody's in particular   `clock`, `census`, `log`: WHOEVER DRAINS, once. No host acts on them (a host reads
+   *                            the clocks off its port); the stream of the host that is handed a `clock` tells
+   *                            the directory's side, whose flags are per session and have no place in a sequence.
+   *                            (Handed to every host they waited in the queue for the slowest, and while anything
+   *                            waits to be handed out the directory is "not durable": no clock was told.)
+   *
+   * WITH ONE HOST EVERYTHING IS ITS OWN: the queue it drains is the directory's, to the byte. THE INVARIANT THIS
+   * STANDS ON IS THE CALLER'S: TWO ISLANDS THAT CAN MEET ARE ON ONE HOST (formation is a host's: `UniverseHost.
+   * mergePass`, `form` and `admitCopy` look at what that host holds), and the outside of a clock about a body has
+   * one holder. A server keeps it today by placing every island of a clock about a body on one host; nothing here
+   * assumes that policy: the addressee is read off the holders, island by island. `take` false: how many wait
+   * for this endpoint (the status of a reply), nothing taken.
+   */
+  private routed(take: true): Effect[];
+  private routed(take: false): number;
+  private routed(take: boolean): Effect[] | number {
+    const u = this.u;
+    const all = (ENDPOINTS.get(u) ?? []).filter((e) => !e.gone);
+    if (all.length <= 1 || ruleOff('effects.routed')) return take ? u.drainEffects() : u.effects.length;
+    if (u.effects.length === 0) return take ? [] : 0;
+    const outside = all.find((e) => e.outside) ?? all[0]!;
+    const holderOf = (islandId: string): DirectoryEndpoint | null => {
+      for (const e of all) if (e.holds.has(islandId)) return e;
+      return null;
+    };
+    /** Earlier in the queue: the island a vessel was handed over from, the island a member is to be taken out of, and who an island that is opened and not held yet is addressed to. */
+    const left = new Map<string, string>();
+    const removedFrom = new Map<string, string>();
+    const opened = new Map<string, DirectoryEndpoint>();
+    const ofIsland = (islandId: string): DirectoryEndpoint => opened.get(islandId) ?? holderOf(islandId) ?? outside;
+    const ofAccount = (accountId: string): DirectoryEndpoint => {
+      const pilot = u.pilots.get(accountId);
+      const rec = pilot && pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null;
+      return rec && rec.islandId !== null ? ofIsland(rec.islandId) : outside;
+    };
+    const mine: Effect[] = [];
+    const rest: Effect[] = [];
+    let count = 0;
+    for (const e of u.effects) {
+      /** The addressee. */
+      let to: DirectoryEndpoint;
+      switch (e.kind) {
+        case 'islandInput':
+          if (e.input.kind === 'remove') removedFrom.set(e.input.vesselId, e.islandId);
+          to = ofIsland(e.islandId);
+          break;
+        case 'admit':
+        case 'absorbed':
+        case 'clearing':
+        case 'relocate':
+        case 'islandClosed':
+          to = ofIsland(e.islandId);
+          break;
+        case 'handover': {
+          if (e.from.kind === 'island') left.set(e.vesselId, e.from.islandId);
+          const into = e.to.kind === 'island' ? opened.get(e.to.islandId) ?? holderOf(e.to.islandId) : null;
+          to = into ?? (e.from.kind === 'island' ? ofIsland(e.from.islandId) : outside);
+          break;
+        }
+        case 'islandOpen': {
+          let from: string | undefined;
+          for (const id of e.vesselIds) if ((from = left.get(id)) !== undefined) break;
+          to = from !== undefined ? ofIsland(from) : outside;
+          opened.set(e.islandId, to);
+          break;
+        }
+        case 'reduced':
+          to = e.from !== null ? ofIsland(e.from) : outside;
+          break;
+        case 'removed': {
+          const from = removedFrom.get(e.vesselId) ?? left.get(e.vesselId);
+          to = from !== undefined ? ofIsland(from) : outside;
+          break;
+        }
+        case 'paced':
+          to = outside;
+          break;
+        case 'seat':
+        case 'prompt':
+        case 'offer':
+        case 'spawnQueued':
+        case 'seatResult':
+          to = ofAccount(e.accountId);
+          break;
+        case 'padReleased':
+          to = e.accountId !== null ? ofAccount(e.accountId) : outside;
+          break;
+        case 'notice': {
+          if (e.accountIds.length === 0) {
+            to = outside;
+            break;
+          }
+          // Split by the holder of each account's island: this host is handed it with its own accounts.
+          const here = e.accountIds.filter((id) => ofAccount(id) === this);
+          if (here.length === 0 || !take) {
+            if (here.length > 0) count++;
+            rest.push(e);
+            continue;
+          }
+          count++;
+          mine.push(here.length === e.accountIds.length ? e : { ...e, accountIds: here });
+          if (here.length < e.accountIds.length) rest.push({ ...e, accountIds: e.accountIds.filter((id) => !here.includes(id)) });
+          continue;
+        }
+        default:
+          // (`clock`, `census`, `log`: whoever drains.)
+          to = this;
+      }
+      if (to !== this) rest.push(e);
+      else {
+        count++;
+        if (take) mine.push(e);
+        else rest.push(e);
+      }
+    }
+    if (!take) return count;
+    if (mine.length > 0) {
+      u.effects = rest;
+      // (The queue changed: what a status says of it did.)
+      this.news[0] = (this.news[0]! + 1) | 0;
+    }
+    return u.handedOut(mine);
   }
 
   /** A write of the host behind this endpoint: counted until the batch that holds it is made, and the islands it names are that host's (`held`). */
@@ -628,7 +787,8 @@ export class DirectoryEndpoint {
     const changed: Changed = this.gone ? { islands: [], vessels: [], clocks: [], pilots: [], shells: [], wanderers: null, rules: null } : this.collect();
     if (this.verify && !this.gone) this.verifyAll();
     const batch = u.batchState;
-    return { seq: exchange.seq, answers, changed, status: { news: this.news[0]!, effects: u.effects.length, timerUpMs: u.timerHeadUpMs(), lastSweepWallMs: u.lastSweepWallMs, shellSeq: u.shellSeq, decided, batchSeq: batch.batchSeq, unwritten: batch.unwritten, durableSeq: u.durableSeq } };
+    // (How many effects wait FOR THE HOST BEHIND THIS ENDPOINT: with several hosts, its own, `routed`.)
+    return { seq: exchange.seq, answers, changed, status: { news: this.news[0]!, effects: this.gone ? 0 : this.routed(false), timerUpMs: u.timerHeadUpMs(), lastSweepWallMs: u.lastSweepWallMs, shellSeq: u.shellSeq, decided, batchSeq: batch.batchSeq, unwritten: batch.unwritten, durableSeq: u.durableSeq } };
   }
 
   private collect(): Changed {

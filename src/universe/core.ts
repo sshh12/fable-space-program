@@ -703,6 +703,16 @@ export class UniverseCore {
     return out;
   }
 
+  /**
+   * A list of effects taken out of the queue by somebody who takes only its own (several hosts on one directory,
+   * ./mirror.ts: an effect is taken by its addressee), in the order `drainEffects` hands them out: a run of
+   * `census` effects by vessel id.
+   */
+  handedOut(taken: Effect[]): Effect[] {
+    this.inCensusOrder(taken);
+    return taken;
+  }
+
   private inCensusOrder(out: Effect[]): void {
     for (let i = 0; i < out.length; i++) {
       if (out[i]!.kind !== 'census') continue;
