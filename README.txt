@@ -1,0 +1,3 @@
+Reference images as of the recording after the ocean visual round (2026-12-02 evening local; look 3, corelook=3, the incident-light bound on; Chrome 158.0.8127.107): 33 checkpoints, 29 exact, 4 within a tolerance; 26 re-recorded (the sea views on the ocean round, nine as an environment re-record for Chrome 157 to 158), the other 7 are those of baselines/2026-12-02-look3. Terrain tiles Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9.
+Restore: copy every PNG of this branch into data/baselines of the working tree.
+The manifest and the budget baseline here are copies; the ones on main are authoritative.
