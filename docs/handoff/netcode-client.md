@@ -158,8 +158,11 @@ above lists; (vi) is not.
   option at 1, `onGrid`, `slowUnheld`; the session's: the way back in a cruise, the seat, planning, the
   worldline) WAS STARTED FROM SEED 0 AT 11:10Z (report `out/scratch/netcode-client/b5-rev-final.jsonl`, log
   beside it) AND IS NO PROOF OF THE COMMITTED TREE: it flew under the uncommitted island edits of miss 0 (its
-  staging runs resync; 0 reversals in what it flew). The line on this src/client is to be flown on a clean
-  tree. The 18 flights: on 79d21950 (before any change) and on 9291ccd7 (the sparse ring), not after.
+  staging runs resync; 0 reversals in what it flew). IT ENDED AT 11:58Z, 1,000 SEEDS, ITS OWN ASSERTION GREEN:
+  0 reversals, 0 pieces rejoined, 0 vessels drawn again, 0 staging events twice, 0 outcomes before the server,
+  0 predictions left open; AND 1,248 resyncs asked, 2,034 islands entered, 595 RESYNCED, 323 of its 334
+  staging runs with a resync (builder 4's line on de83ec81: 0, 1,000 and 3). The line on this src/client is
+  to be flown on a clean tree. The 18 flights: on 79d21950 (before any change) and on 9291ccd7 (the sparse ring), not after.
 - 2026-12-03, BUILDER 4, AT ITS STOP (commit de83ec81 and this hand-off). The suite: `npx vitest run src/client
   tests/unit/client tools/dev/boundaries.test.ts` 18 files, 207 passed and 3 EXPECTED FAILS (request
   universe-directory-17 item 1, as before; request universe-directory-19: the near tier after an engine's
