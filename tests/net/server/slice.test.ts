@@ -232,8 +232,18 @@ describe('the vertical slice: combined shape, host stack', () => {
       // drain was acknowledged, so it is the last one's (the samples are numbered from 1).
       expect(resumed.resumed).toMatchObject({ vesselId, lastInputSeq: inputsBefore });
       await until('the pilot connected again in the universe', async () => mine(await ops()).pilots[0]!.connected, 5_000, 100);
-      // The levers are where the client left them: it states them again, as a seat does when its link is back.
-      if (lastControls) send(lastControls, client.tickNow()!);
+      // The levers are where the client left them: it states them again, as a seat does when its link is back. THE
+      // SAMPLE THAT IS IN FORCE AT THE CLIENT'S TICK, not the last one sent (which was stamped up to LEAD_TICKS
+      // ahead): a replay cannot correct, so it must not move a lever off the script either.
+      {
+        const now = client.tickNow()!;
+        let inForce: ScriptEntry | null = null;
+        for (let k = 0; k < next; k++) {
+          const e = reference.script[k]!;
+          if (e.input.kind === 'controls' && startTick + e.offset <= now) inForce = e;
+        }
+        if (inForce ?? lastControls) send((inForce ?? lastControls)!, now);
+      }
       return { label, stopMs: stopped.ms, startMs: started.ms, downMs, freezeMs: drain.freezeMs, flushMs: drain.flushMs, restoreMs: after.ready!.restoreMs, outageMs: after.ready!.outageMs, resumeMs, islandTick: held.tick, islandHash: held.hash, connectionsAfter: after.connections };
     };
 
@@ -243,8 +253,17 @@ describe('the vertical slice: combined shape, host stack', () => {
     const midFlight = await ops();
     expect(mine(midFlight).tick).toBeGreaterThan(startTick + 40 * TICKS_PER_SECOND);
     report.restartInAscent = await restart('during the ascent');
-    // The resume window holds the live clock; then the island steps from the recovered tick.
-    await until('the island stepping again', async () => mine(await ops()).tick > (report.restartInAscent as { islandTick: number }).islandTick, 120_000, 250);
+    // The resume window holds the live clock; then the island steps from the recovered tick. THE PLAYER PLAYS ON
+    // WHILE IT WAITS: until builder 9 this wait looked at /ops.json four times a second and sent nothing, so the
+    // levers stood still for the first half second of the restored flight (0.458 s in the run of 2026-12-03
+    // 16:23Z) and the entries of that while arrived late, at once. THAT, AND NOT THE RESTORE, BROKE THE STACK TEN
+    // SECONDS LATER (three joints at T+54.4 s near the largest dynamic pressure, then the pieces met:
+    // tests/unit/server/restartFlight.test.ts flies the same gap WITHOUT a restart and breaks the same way, and a
+    // restart without the gap flies whole). The island's stepping is read from the frames the client is sent.
+    {
+      const restoredTick = (report.restartInAscent as { islandTick: number }).islandTick;
+      await until('the island stepping again', () => (play(75 * TICKS_PER_SECOND), client.frameTick > restoredTick), 120_000, 5);
+    }
     const stepping = await ops();
     await flyTo(75 * TICKS_PER_SECOND, 180);
     const flown = await ops();
@@ -280,7 +299,9 @@ describe('the vertical slice: combined shape, host stack', () => {
       fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice-record.json'), `${JSON.stringify({ commit: servedCommit(), startTick, restart: report.restartInAscent, lateInputs: client.lateInputs, droppedInputs: client.droppedInputs, islands: { beforeTheDrain: membersOf(midFlight), steppingAgain: membersOf(stepping), now: membersOf(flown) }, record }, null, 1)}\n`);
     }
     expect(mine(flown).members).toContain(vesselId);
-    expect(client.of('event').filter((m) => m.event.type === 'partDestroyed')).toEqual([]);
+    // (A joint that broke is a flight that came apart, whether or not its pieces met: until contact between
+    // vessels was real this line saw only a part destroyed, and pieces passed through one another.)
+    expect(client.of('event').filter((m) => m.event.type === 'partDestroyed' || m.event.type === 'jointBroken')).toEqual([]);
     report.afterRestart = { lateInputs: client.lateInputs, ackedInputs: client.ackedInputs, sent, sentInputs, flownToS: 75, gatewayInputs: flown.gateway?.inputs, shardInputs: flown.shard?.inputs, clientOwnClock: client.ownClock, clientLiveClock: client.liveClock, clientTick: client.tickNow(), islandTick: mine(flown).tick };
     fs.mkdirSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence'), { recursive: true });
     fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice.json'), `${JSON.stringify(report, null, 1)}\n`);
