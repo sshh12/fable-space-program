@@ -14,10 +14,11 @@ import type { PackSourceStats } from '@/terrain/packSource';
 import type { ReaderInit } from './packReaderWorker';
 
 /**
- * Bytes of recent reads the reader keeps in memory. The menu's view from orbit asks for about 130 MB of
- * different bytes over its first seconds, and the bakes of neighbouring tiles ask for each other's data within
- * a few jobs of each other: 96 MiB answers nine in ten of the repeats when the origin-private cache is not there
- * to answer them (docs/handoff/cold-start.md section 2 has the measurement).
+ * Bytes of recent reads the reader keeps in memory. The bakes of neighbouring tiles ask for each other's data
+ * within a few jobs of each other, and eight workers ask for the same coarse levels at their start. Measured
+ * headless on the menu's view from orbit (868 jobs, 121.6 MB of different bytes, 12,472 reads of which 8,020 are
+ * repeats; docs/handoff/cold-start.md section 2): with 96 MiB NO BYTE IS FETCHED TWICE (120.1 MB asked of the
+ * network, the same as with 512 MiB); with 32 MiB 12 % more (134.0 MB).
  */
 export const READER_MEMORY_BYTES = 96 * 1024 * 1024;
 
