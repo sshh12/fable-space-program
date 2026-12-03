@@ -85,9 +85,11 @@ const line = (c: Calibration): string => {
 };
 
 /** From the hub's Play tab to control on the pad, by keyboard (the keys of menu.spec.ts). */
-async function flyToThePad(page: Page): Promise<void> {
+async function flyToThePad(page: Page, turntablePicture: string): Promise<void> {
   await key(page, 'Enter', 'deploy/vehicle');
   await heroSettled(page);
+  // (The first craft the player sees after the calibration: the turntable, on the pad the shots flew from.)
+  await saveScreenshot(page, SHOTS, turntablePicture);
   await key(page, 'Enter', 'deploy/pad');
   await heroSettled(page);
   await key(page, 'Enter', 'deploy/briefing');
@@ -166,9 +168,9 @@ test('from a clean profile: the first Play flies the calibration when its data i
     await page.waitForFunction(() => (window.__menu!.hooks() as { modal: string | null }).modal === null, undefined, { timeout: 30_000 });
 
     // THE CHOSEN PROFILE IS THE ONE IN FORCE IN FLIGHT, read back from the render core on the pad.
-    await flyToThePad(page);
+    await flyToThePad(page, 'calibration-after-turntable');
     const inFlight = await graphics(page);
-    console.log(`in flight on the pad: ${JSON.stringify({ state: inFlight.state, pixelCap: inFlight.applied?.pixelCap, governor: inFlight.governor })}`);
+    console.log(`in flight on the pad:${JSON.stringify({ state: inFlight.state, pixelCap: inFlight.applied?.pixelCap, governor: inFlight.governor })}`);
     expect(inFlight.applied, 'the profile in force in flight is the one the calibration stored').toEqual(g.applied);
     expect(inFlight.state!.preset).toBe('ultra');
     expect(inFlight.governor.renderScaleMax, 'the cap is the display\'s own pixels').toBe(1);
@@ -205,7 +207,7 @@ test('from a clean profile: the first Play flies the calibration when its data i
     await saveScreenshot(page, SHOTS, 'calibration-settings-ultra');
     // A change by the screen's own controls: the preset's row, then its second level (Medium).
     await page.locator('[data-focus="set-preset"]').click();
-    await page.locator('[data-focus="level-1"]').click();
+    await page.locator('[data-focus^="level-"]', { hasText: /medium/i }).first().click();
     await page.waitForFunction(() => window.__graphics!().state!.preset !== 'ultra', undefined, { timeout: 30_000 }).catch(() => undefined);
     await settle(page, 90);
     const changed = await graphics(page);
@@ -227,7 +229,7 @@ test('from a clean profile: the first Play flies the calibration when its data i
     await page.waitForFunction(() => (window.__menu!.hooks() as { modalReady: boolean }).modalReady, undefined, { timeout: 30_000 });
     await page.keyboard.press('Enter');
     await waitRunning(page, 120_000);
-    await saveScreenshot(page, SHOTS, 'calibration-plate');
+    await expect(page.locator('[data-testid="calibrating"]')).toBeVisible();
     await waitDone(page, 240_000, 'calibration-shot');
     const rerun = await calibration(page);
     console.log(`THE RUN FROM SETTINGS (pictures taken during it): ${line(rerun)}`);
@@ -272,7 +274,7 @@ test('with the GPU ballast flag: a lower profile is chosen, its confirmation hol
     await page.waitForFunction(() => (window.__menu!.hooks() as { modal: string | null }).modal === null, undefined, { timeout: 30_000 });
 
     // IN FLIGHT, on the pad, the governor on: the chosen profile is in force and the frame holds.
-    await flyToThePad(page);
+    await flyToThePad(page, 'calibration-ballast-turntable');
     await settle(page, 240);
     await page.evaluate(() => window.__app!.resetPerf());
     await settle(page, 600);
