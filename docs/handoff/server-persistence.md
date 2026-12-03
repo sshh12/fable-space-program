@@ -119,8 +119,13 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   (fb05cd83, 1fe2aa5a, c043c9f1; section 0's first paragraph for the client, section 1 for the surface).
   `npm run typecheck:paths -- server deploy tests/net/server tests/unit/server src/net tests/unit/net
   src/core/contracts/net.ts` OK; `npx vitest run tools/dev/boundaries.test.ts tests/unit/net tests/unit/server`
-  23 files, 262 passed, 1 skipped, 2 RED IN `tests/unit/net/replica.test.ts` ON THE WORKING TREE (another
-  builder's uncommitted src/sim/island: 5.6); `check-stubs`, `check-secrets` OK. ON THE STACK, each in its own
+  23 files, 262 passed, 1 skipped, 2 RED ON THE WORKING TREE, BOTH THROUGH ANOTHER BUILDER'S UNCOMMITTED
+  src/sim (island/island.ts, ops.ts, api.ts, dynamics/failure.ts, a new src/sim/contact): at 11:30Z two
+  cases of `tests/unit/net/replica.test.ts`; at 11:57Z one of them and `tests/unit/server/shardCore.test.ts`'s
+  fate case (the crashed craft leaves nothing on the pad any more: its first assertion). All were green in
+  this package's run of 11:02Z on fb05cd83 (263 passed), and the fate case at 11:30Z, after this package's
+  last change of server/shard/core.ts (1fe2aa5a). RUN THE COMMAND AGAIN ONCE src/sim IS COMMITTED: a red that
+  stays is this package's to look at first. `check-stubs`, `check-secrets` OK. ON THE STACK, each in its own
   run on server processes built from the commit named, ALL ON PROTOCOL 8: the store suite and the slice 14 of
   14 (10:34Z, e83424d1), `five.test.ts` (10:38Z, 1d223ead: five under thrust 0.251 vCPU on a busy machine),
   `idle.test.ts` (10:40Z, 7d9c400c), `pgrestart.test.ts` GREEN (11:21Z, 1fe2aa5a), `switch.test.ts` green
@@ -1237,10 +1242,12 @@ batch now (c043c9f1). Flown again, green: the table below.
 | `switch.test.ts` (`OPERATOR_SWITCH=off`, `ADMISSION_CAP=2`) | 11:21Z, 1fe2aa5a | GREEN: with the operator's token given, `POST /ops/accounts`, `POST /ops/admission` (to lift the cap, and to raise it) and `POST /ops/fault/exit` are each 403 "the operator switch is off", and the process stands (the same instance, active, the cap 2); two sessions stand, **the third account is refused `full`** with `retryAfterMs` 15,000; `status.json` says `online` 2 of `softCap` 2, `live.json`'s lobby `queued`. `ADMISSION_CAP=off` with the switch off refuses to start (unit) |
 | `pgrestart.test.ts` | 11:21Z, 1fe2aa5a | **GREEN ON PROTOCOL 8**: four restarts under one process, freezes 379, 2,340, 393 and 1,299 ms for restarts of 277, 2,005, 281 and 900 ms (**102 to 399 ms beyond the restart**; the row: at most 2 s), tokens 1 to 5, the kept batches written once, both claims answered ok once; BY SAMPLE NUMBER no lever sample silent, and at the two claims 4 and 5 samples TOLD DROPPED (queued when the pilot left its seat: request server-persistence-5 at work on the stack) |
 
-THE UNIT COMMAND at builder 6's stop: 23 files, 262 passed, 1 skipped, and 2 RED in
-`tests/unit/net/replica.test.ts` ON THE WORKING TREE (a break-up through the island: src/sim/island/island.ts,
-ops.ts and api.ts carry another builder's uncommitted edits at that minute; both cases were green in this
-package's run on fb05cd83, 263 passed, and nothing of src/net they use changed since).
+THE UNIT COMMAND at builder 6's stop: 23 files, 262 passed, 1 skipped, and 2 RED ON THE WORKING TREE, which
+carries another builder's uncommitted src/sim (island/island.ts, ops.ts, api.ts, dynamics/failure.ts, a new
+src/sim/contact): two cases of `tests/unit/net/replica.test.ts` at 11:30Z (a break-up through the island);
+one of them and the fate case of `tests/unit/server/shardCore.test.ts` at 11:57Z (the crashed craft leaves
+nothing on the pad). All green on fb05cd83 (263 passed); nothing of src/net or server/shard they use changed
+between the green run and the red one. NOT PROVEN ON A CLEAN TREE: the STATE line says what to do.
 
 **WHAT THE READERS COST THE DAY'S BUDGET** (derived from the run's 629 B): a menu at 4 s is 21,600 polls and
 13.6 MB a day; five are 68 MB, a thirtieth of the 2 GB; the budget is spent by about 147 menus polling all
