@@ -8,13 +8,17 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
-- 2026-12-03, builder 2, IN PROGRESS (section 9 is builder 2's; where it differs from 1 to 8, 9 is right).
+- 2026-12-03, builder 2, AT THE STOP (section 9 is builder 2's; where it differs from 1 to 8, 9 is right).
   **`Island.outcomePending` means what it says since commit 40bc1d25** (the universe's F11 lands its host patch
   on it): an outcome is due and not yet reported; false for a member held on the body, asleep and told, or at
   rest against another within the tolerances. Committed before it: 2047563f (`clearance.ts` IS the collider
   library; the geometry lives in `src/sim/vessel/collide`), 67d751c7 (the law of a contact's outcomes: a pair
   at rest in free fall 165 kB/s -> 276 B/s; a pair's sub-step is second order; a pair in contact 174 -> 64 us
-  a step). Docking inside one island: being built (`src/sim/contact/capture.ts`, `src/sim/island/docking.ts`).
+  a step). **DOCKING INSIDE ONE ISLAND IS BUILT AND COMMITTED (505f6c08)**: capture envelope, soft capture, hard
+  dock, undock, link strength, as operations; every simulation line of the brief's docking acceptance is met
+  but `Readouts.docking` and the SAS modes (request session-switch-8), 9.4. NOT STARTED: `saveState` /
+  `restoreState`, fragment merging, the rule fields (9.7, in that order). Requests of builder 2:
+  universe-directory-22 (built), session-switch-8, server-persistence-7; lead-16 extended.
 - 2026-12-03, builder 1, AT THE STOP: (a) the collider library, (b) the pair pass and (c) the damage regimes
   are in every island and committed; (d) docking is not started. The golden flight did not move (section 2).
   Two of the lead's conditions of this morning are met for a wreck on the ground and NOT for a pair that rests
@@ -453,7 +457,12 @@ sections 1 to 8 differ, this one is right.
    the strain's ARE carried between steps), the queue, the seats. Not state: the shadows of 9.2 (a restore
    voids them: the members in contact are told whole at the next control tick), `contactGroups`, `bornSince`,
    `blasts`, `late`, `Rec.prevW`. A dock, an undock and a break are structural: older saves are void across
-   them. The vessel codec's "a string's UTF-8 once": not done either.
+   them. DONE of that request, its cheap half: THE VESSEL CODEC ENCODES A STRING'S UTF-8 ONCE (`utf8Of` of
+   `src/sim/vessel/codec.ts`: a memo of the short strings of a blob's tables; the bytes are the encoder's, the
+   codec's corpus and transcripts hold them: 29 of 29). `Island.encode()` of 1 / 2 / 10 nine-part vessels,
+   same machine and minute, without and with it: 0.089 / 0.166 / 0.927 ms -> **0.062 / 0.121 / 0.593 ms**
+   (2,906 / 5,750 / 28,495 B; `decodeIsland` 0.06 / 0.08 / 0.49 ms, unchanged). The writer's buffer is NOT
+   reused yet (seven writers per vessel, each allocated and copied out).
 2. **Fragment merging under the vessel budget** (the lead's note of 2026-12-01): not started.
 3. **The contact's numbers as rule fields** (request lead-16, with builder 2's three tolerances added): the
    constants are still `src/sim/contact/tuning.ts`; `UniverseRules.contact` has no such fields yet.

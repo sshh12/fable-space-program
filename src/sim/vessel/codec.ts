@@ -156,6 +156,24 @@ export function canonicalJson(x: unknown): string {
 const utf8 = new TextEncoder();
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
+/**
+ * The UTF-8 of a string of a blob's tables, encoded ONCE (request island-core-12: a quarter of the time of a
+ * copy of an island was `TextEncoder.encode` of the same ids, definition names and member keys at every copy).
+ * A memo of a pure function: the bytes are the encoder's. Short strings only; emptied when it reaches its bound.
+ */
+const utf8Memo = new Map<string, Uint8Array>();
+const UTF8_MEMO_MAX = 8192;
+function utf8Of(s: string): Uint8Array {
+  let b = utf8Memo.get(s);
+  if (b !== undefined) return b;
+  b = utf8.encode(s);
+  if (s.length <= 96) {
+    if (utf8Memo.size >= UTF8_MEMO_MAX) utf8Memo.clear();
+    utf8Memo.set(s, b);
+  }
+  return b;
+}
+
 /** Content hash of a definition (its canonical JSON). */
 export function contentHash(def: unknown): string {
   return hashBytes(utf8.encode(canonicalJson(def)));
@@ -856,7 +874,7 @@ function writeCarried(c: CarriedState | null, version: number): Writer {
 function writeLabels(vessel: Vessel): Writer {
   const w = new Writer();
   const text = (s: string): void => {
-    const b = utf8.encode(s);
+    const b = utf8Of(s);
     w.uint(b.length);
     w.bytes(b);
   };
@@ -894,7 +912,7 @@ function writeBody(vessel: Vessel, refs: VehicleRefSource, version: number, labe
   const strings = new Writer();
   strings.uint(st.list.length);
   for (const s of st.list) {
-    const b = utf8.encode(s);
+    const b = utf8Of(s);
     strings.uint(b.length);
     strings.bytes(b);
   }
@@ -940,7 +958,7 @@ export function encodeVessel(vessel: Vessel, options: EncodeOptions): Uint8Array
   const head = new Writer();
   for (const b of MAGIC) head.u8(b);
   head.u16(version);
-  const hash = utf8.encode(options.defsHash);
+  const hash = utf8Of(options.defsHash);
   head.uint(hash.length);
   head.bytes(hash);
   head.bytes(body);
