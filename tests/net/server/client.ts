@@ -32,6 +32,8 @@ export class WireClient {
   lastAckedSeq = 0;
   /** Samples the server said it did not apply (`inputDropped`, protocol 7). */
   droppedInputs = 0;
+  /** Each of them: the client's number of the sample and the server's reason. */
+  readonly droppedSamples: { seq: number; reason: string }[] = [];
   /** The client's own sample numbers that were acknowledged or told dropped (what `silentUpTo` looks in). */
   readonly answeredSeqs = new Set<number>();
   /** The tick of the newest frame of the pilot's island that arrived (an enter, a key, a delta that is no control frame), and of the newest `durable`; -1 before the first. */
@@ -170,7 +172,10 @@ export class WireClient {
     } else if (m.type === 'inputDropped') {
       for (const r of m.ranges) {
         this.droppedInputs += r.to - r.from + 1;
-        for (let seq = r.from; seq <= r.to; seq++) this.answeredSeqs.add(seq);
+        for (let seq = r.from; seq <= r.to; seq++) {
+          this.answeredSeqs.add(seq);
+          this.droppedSamples.push({ seq, reason: r.reason });
+        }
       }
     } else if (m.type === 'durable') this.durableTick = m.tick;
     else if (m.type === 'islandKey' || (m.type === 'islandDelta' && !isControlFrame(m))) this.frameTick = m.tick;

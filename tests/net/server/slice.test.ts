@@ -52,6 +52,8 @@ const ORBIT = process.env.SLICE_ORBIT === '1';
 const LEAD_TICKS = 18;
 /** The game role's batch interval in ticks (`STACK_GAME_BATCH_MS` when the run states one, else the role's 250 ms): an `inputAck` trails its sample by up to it. */
 const BATCH_TICKS = (Number(process.env.STACK_GAME_BATCH_MS ?? 250) / 1000) * TICKS_PER_SECOND;
+/** How far past the newest frame of its island the player takes the pilot's clock to be, at most, ticks (`play`). */
+const FRAME_SLACK_TICKS = 2 * CONTROL_TICK_STEPS;
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const wireOf = (c: ControlInputs): WireControls => ({ throttle: clamp(Math.round(c.throttle * 255), 0, 255), pitch: clamp(Math.round(c.pitch * 127), -127, 127), yaw: clamp(Math.round(c.yaw * 127), -127, 127), roll: clamp(Math.round(c.roll * 127), -127, 127), tx: clamp(Math.round(c.translate.x * 127), -127, 127), ty: clamp(Math.round(c.translate.y * 127), -127, 127), tz: clamp(Math.round(c.translate.z * 127), -127, 127) });
 
@@ -194,6 +196,10 @@ describe('the vertical slice: combined shape, host stack', () => {
      */
     /** Samples that were on their way when the process stopped (sent, never held by the server): sent again after the resume under new numbers. */
     let lostInFlight = 0;
+    /** Their numbers (the session layer may send one again by itself while the island stands: the gateway then tells it dropped, and its entry is the one the player goes back to). */
+    const onTheirWay = new Set<number>();
+    /** The number of the last sample sent before each resume (the record prints the sends around it). */
+    const resumedAt: number[] = [];
     /** Samples the resume acknowledged and no `inputAck` had: each with its stamp, for the record. */
     const queuedAtFreeze: { seq: number; stamp: number }[] = [];
     /** The script entry of each lever sample, by the client's number of it. */
@@ -203,14 +209,26 @@ describe('the vertical slice: combined shape, host stack', () => {
       const o = await ops();
       expect(client.ackedInputs + lostInFlight + queuedAtFreeze.length, `the acknowledgements ${when}: ${JSON.stringify({ acked: client.ackedInputs, lostInFlight, queuedAtFreeze: queuedAtFreeze.length, sentInputs, gateway: o.gateway?.inputs, shard: o.shard?.inputs })}`).toBeGreaterThanOrEqual(sentInputs);
     };
+    /** Every lever sample as it was sent: the client's number, its stamp, and where the client's clock and the newest frame of the island stood. */
+    const sendLog: { seq: number; stamp: number; clock: number; frame: number }[] = [];
     const play = (untilOffset: number): boolean => {
-      const now = client.online ? client.tickNow() : null;
-      if (now === null) return false;
+      const clock = client.online ? client.tickNow() : null;
+      if (clock === null) return false;
+      // THE PLAYER'S CLOCK IS NEVER FAR AHEAD OF THE ISLAND'S OWN FRAMES (builder 10, after the run of 2026-12-03
+      // 17:33Z on af581031 broke apart at T+57.2 s with no sample late and one told dropped): a sample stamped
+      // beyond what the gateway admits is DROPPED, and a replay that has moved on never sends its entry again, so
+      // the levers stand a control tick longer than the script says. The client's estimate of the pilot's clock
+      // can run ahead of the island (a clock that stood for a resume); the frames cannot. Two control ticks of
+      // slack: with the frames at their target rate the bound is the client's own clock, as before.
+      const now = Math.min(clock, client.frameTick + FRAME_SLACK_TICKS);
       while (next < reference.script.length && reference.script[next]!.offset <= untilOffset && startTick + reference.script[next]!.offset <= now + LEAD_TICKS) {
         const e = reference.script[next++]!;
         if (e.input.kind === 'controls') lastControls = e;
         send(e, startTick + e.offset);
-        if (e.input.kind === 'controls') entryOf.set(sentInputs, next - 1);
+        if (e.input.kind === 'controls') {
+          entryOf.set(sentInputs, next - 1);
+          sendLog.push({ seq: sentInputs, stamp: startTick + e.offset, clock, frame: client.frameTick });
+        }
       }
       return next >= reference.script.length || reference.script[next]!.offset > untilOffset;
     };
@@ -272,7 +290,9 @@ describe('the vertical slice: combined shape, host stack', () => {
       if (durable < inputsBefore) {
         lostInFlight += inputsBefore - durable;
         next = entryOf.get(durable + 1)!;
+        for (let seq = durable + 1; seq <= inputsBefore; seq++) onTheirWay.add(seq);
       }
+      resumedAt.push(sentInputs);
       // WHAT THE RESUME'S NUMBER ACKNOWLEDGES AND NO `inputAck` DID (the run of 2026-12-03 17:25Z on f1f30f12, the
       // first with the player that plays on until the process is gone: seven samples, numbers 615 to 621, and the
       // flight whole with no sample late). AN `inputAck` IS THE SERVER'S WORD THAT THE SAMPLE IS DURABLE: the shard
@@ -345,9 +365,12 @@ describe('the vertical slice: combined shape, host stack', () => {
       });
       const membersOf = (o: Ops): unknown => o.islands?.map((i) => ({ islandId: i.islandId, atS: offsetS(i.tick), members: i.members, held: i.held, behind: i.behind }));
       fs.mkdirSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence'), { recursive: true });
-      fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice-record.json'), `${JSON.stringify({ commit: servedCommit(), startTick, restart: report.restartInAscent, lateInputs: client.lateInputs, late: client.lateSamples.map((l) => ({ seq: l.seq, stampAtS: stamps.has(l.seq) ? offsetS(stamps.get(l.seq)!) : null, appliedAtS: offsetS(l.appliedTick), lateTicks: stamps.has(l.seq) ? l.appliedTick - stamps.get(l.seq)! : null })), droppedInputs: client.droppedInputs, lostInFlight, queuedAtFreeze: queuedAtFreeze.map((q) => ({ seq: q.seq, stampAtS: offsetS(q.stamp) })), islands: { beforeTheDrain: membersOf(midFlight), steppingAgain: membersOf(stepping), now: membersOf(flown) }, record }, null, 1)}\n`);
+      fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice-record.json'), `${JSON.stringify({ commit: servedCommit(), startTick, restart: report.restartInAscent, lateInputs: client.lateInputs, late: client.lateSamples.map((l) => ({ seq: l.seq, stampAtS: stamps.has(l.seq) ? offsetS(stamps.get(l.seq)!) : null, appliedAtS: offsetS(l.appliedTick), lateTicks: stamps.has(l.seq) ? l.appliedTick - stamps.get(l.seq)! : null })), droppedInputs: client.droppedInputs, dropped: client.droppedSamples.map((d) => ({ seq: d.seq, reason: d.reason, stampAtS: stamps.has(d.seq) ? offsetS(stamps.get(d.seq)!) : null, onItsWay: onTheirWay.has(d.seq) })), lostInFlight, queuedAtFreeze: queuedAtFreeze.map((q) => ({ seq: q.seq, stampAtS: offsetS(q.stamp) })), sendsAroundTheResume: sendLog.filter((s) => resumedAt.some((at) => s.seq > at - 6 && s.seq <= at + 24)).map((s) => ({ seq: s.seq, stampAtS: offsetS(s.stamp), clockAtS: offsetS(s.clock), frameAtS: offsetS(s.frame), leadTicks: s.stamp - s.clock, aheadOfFrameTicks: s.stamp - s.frame })), islands: { beforeTheDrain: membersOf(midFlight), steppingAgain: membersOf(stepping), now: membersOf(flown) }, record }, null, 1)}\n`);
     }
     expect(mine(flown).members).toContain(vesselId);
+    // NO ENTRY OF THE SCRIPT WAS LOST: the only samples the server told dropped are those that were on their way at
+    // the stop (the player has sent their entries again under new numbers).
+    expect(client.droppedSamples.filter((d) => !onTheirWay.has(d.seq)), 'samples told dropped whose entries the player never sent again').toEqual([]);
     // (A joint that broke is a flight that came apart, whether or not its pieces met: until contact between
     // vessels was real this line saw only a part destroyed, and pieces passed through one another.)
     expect(client.of('event').filter((m) => m.event.type === 'partDestroyed' || m.event.type === 'jointBroken')).toEqual([]);
