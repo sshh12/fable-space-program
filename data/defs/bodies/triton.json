@@ -1,0 +1,53 @@
+{
+  "id": "triton",
+  "name": "Triton",
+  "parent": "neptune",
+  "mu": 1428495460000,
+  "radius": 1352600,
+  "soiRadius": "auto",
+  "orbit": {
+    "kind": "kepler",
+    "frame": {
+      "pole": {
+        "raDeg": 299.522272273,
+        "decDeg": 42.9638927634
+      }
+    },
+    "a": 354759071.876887,
+    "e": 0.000126515913007342,
+    "iDeg": 157.327625552018,
+    "lanDeg": 193.331249976561,
+    "argPeDeg": 104.810423761651,
+    "meanAnomalyDeg": 258.463805516305,
+    "epochUt": 938240818,
+    "rates": {
+      "lanDeg": 53.4534689265436,
+      "argPeDeg": 94.3631829705588
+    },
+    "meanMotionDegPerDay": 61.2561426191666
+  },
+  "rotation": {
+    "mode": "fixedRate",
+    "poleRaDeg": 304.982788593,
+    "poleDecDeg": 20.7679458504,
+    "w0Deg": 4.35845154360868,
+    "rateDegPerDay": -61.2575903559722,
+    "epochUt": 938240818
+  },
+  "gravityRole": "attractor",
+  "emission": null,
+  "atmosphere": null,
+  "ocean": null,
+  "terrain": {
+    "$ref": "../terrain/triton.terrain.json"
+  },
+  "navballSwitchAltitude": 15570.4,
+  "render": {
+    "meanColor": [0.7507, 0.6928, 0.622],
+    "geometricAlbedo": 0.7,
+    "surface": null,
+    "atmosphere": null,
+    "clouds": null,
+    "ocean": null
+  }
+}

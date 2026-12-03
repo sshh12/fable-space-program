@@ -1,13 +1,13 @@
 /**
- * Shared fixtures of the solar-system suites: the shipped library (data/defs, three bodies) and the staged
- * Sun-rooted library (data/staged laid over data/defs by the loader's overlay source: 32 bodies), each with its
- * body system, built once per worker.
+ * Shared fixtures of the solar-system suites: the library of before the activation ("shipped": three bodies, the
+ * Earth at the root; kept under tools/bodies/reference/v1) and the Sun-rooted library of 32 bodies ("staged": the
+ * live library of data/defs since the activation), each with its body system, built once per worker.
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DefLibrary } from '../../../src/core/contracts/defs';
 import { fsDefSource } from '../../../src/core/defs/fsSource';
-import { loadDefs, overlayDefSource } from '../../../src/core/defs/loader';
+import { loadDefs } from '../../../src/core/defs/loader';
 import { createBodySystem, type BodySystem } from '../../../src/sim/bodies/bodySystem';
 import { v1LibrarySource } from '../../../tools/bodies/lib/v1Library';
 
@@ -67,12 +67,14 @@ export function loadShipped(): Promise<World> {
   return shipped;
 }
 
-/** The staged Sun-rooted library: data/staged/bodies laid over data/defs (loader overlay source). */
+/**
+ * The Sun-rooted library of 32 bodies. SINCE THE ACTIVATION (MIGRATION_V2 step 4.4) it is the LIVE library:
+ * data/defs by itself, as the game and the server load it. The suites still call it "staged", which it was until
+ * then (data/staged laid over data/defs by the loader's overlay source); libraryState.test.ts holds which state
+ * data/defs is in and every staged file to its live copy.
+ */
 export function loadStaged(): Promise<World> {
-  staged ??= loadDefs(overlayDefSource(fsDefSource(path.join(repoRoot, 'data', 'defs')), fsDefSource(path.join(repoRoot, 'data', 'staged')))).then((defs) => ({
-    defs,
-    system: createBodySystem(defs),
-  }));
+  staged ??= loadDefs(fsDefSource(path.join(repoRoot, 'data', 'defs'))).then((defs) => ({ defs, system: createBodySystem(defs) }));
   return staged;
 }
 

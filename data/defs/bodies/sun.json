@@ -1,13 +1,20 @@
 {
   "id": "sun",
   "name": "Sun",
-  "parent": "earth",
-  "mu": 1.32712440018e20,
+  "parent": null,
+  "mu": 132712440041279000000,
   "radius": 695700000,
   "soiRadius": null,
-  "orbit": { "kind": "sunLowPrecision" },
-  "rotation": { "mode": "none" },
-  "gravityRole": "lightOnly",
+  "orbit": null,
+  "rotation": {
+    "mode": "fixedRate",
+    "poleRaDeg": 286.13,
+    "poleDecDeg": 63.87,
+    "w0Deg": 36.398687185836,
+    "rateDegPerDay": 14.1844,
+    "epochUt": 938240818
+  },
+  "gravityRole": "attractor",
   "emission": {
     "radius": 695700000,
     "illuminance": 128000,
@@ -18,7 +25,6 @@
   "atmosphere": null,
   "ocean": null,
   "terrain": null,
-  "warpAltitudeLimits": [],
   "navballSwitchAltitude": 0,
   "render": {
     "meanColor": [1, 1, 1],

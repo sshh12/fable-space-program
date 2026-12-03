@@ -1,0 +1,48 @@
+{
+  "id": "pluto",
+  "name": "Pluto",
+  "parent": "sun",
+  "mu": 869396500000,
+  "radius": 1188300,
+  "soiRadius": "auto",
+  "orbit": {
+    "kind": "kepler",
+    "frame": "ecliptic",
+    "a": 5917333768244.33,
+    "e": 0.249065725723833,
+    "iDeg": 17.1396640086177,
+    "lanDeg": 110.299661560069,
+    "argPeDeg": 114.153462119066,
+    "meanAnomalyDeg": 57.6756104916807,
+    "epochUt": 938240818,
+    "rates": {
+      "lanDeg": 0,
+      "argPeDeg": 0
+    },
+    "meanMotionDegPerDay": 0.00396096083640264
+  },
+  "rotation": {
+    "mode": "fixedRate",
+    "poleRaDeg": 132.993,
+    "poleDecDeg": -6.163,
+    "w0Deg": 358.518082507653,
+    "rateDegPerDay": 56.3625225,
+    "epochUt": 938240818
+  },
+  "gravityRole": "attractor",
+  "emission": null,
+  "atmosphere": null,
+  "ocean": null,
+  "terrain": {
+    "$ref": "../terrain/pluto.terrain.json"
+  },
+  "navballSwitchAltitude": 13679.1,
+  "render": {
+    "meanColor": [0.5857, 0.5107, 0.4189],
+    "geometricAlbedo": 0.52,
+    "surface": null,
+    "atmosphere": null,
+    "clouds": null,
+    "ocean": null
+  }
+}

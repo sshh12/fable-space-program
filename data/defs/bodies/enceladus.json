@@ -1,0 +1,53 @@
+{
+  "id": "enceladus",
+  "name": "Enceladus",
+  "parent": "saturn",
+  "mu": 7210370000,
+  "radius": 252100,
+  "soiRadius": "auto",
+  "orbit": {
+    "kind": "kepler",
+    "frame": {
+      "pole": {
+        "raDeg": 40.6,
+        "decDeg": 83.5
+      }
+    },
+    "a": 238034130.613079,
+    "e": 0.00474528496519296,
+    "iDeg": 0.035988769281877,
+    "lanDeg": 184.016300808408,
+    "argPeDeg": 57.5160344679007,
+    "meanAnomalyDeg": 17.1692551652729,
+    "epochUt": 938240818,
+    "rates": {
+      "lanDeg": 15.2568713258714,
+      "argPeDeg": 12329.5591530788
+    },
+    "meanMotionDegPerDay": 262.393924058069
+  },
+  "rotation": {
+    "mode": "fixedRate",
+    "poleRaDeg": 40.6492968185,
+    "poleDecDeg": 83.5188107576,
+    "w0Deg": 82.8312527928501,
+    "rateDegPerDay": 262.7318996,
+    "epochUt": 938240818
+  },
+  "gravityRole": "attractor",
+  "emission": null,
+  "atmosphere": null,
+  "ocean": null,
+  "terrain": {
+    "$ref": "../terrain/enceladus.terrain.json"
+  },
+  "navballSwitchAltitude": 2902.04,
+  "render": {
+    "meanColor": [1.017, 1.043, 1.075],
+    "geometricAlbedo": 1.04,
+    "surface": null,
+    "atmosphere": null,
+    "clouds": null,
+    "ocean": null
+  }
+}

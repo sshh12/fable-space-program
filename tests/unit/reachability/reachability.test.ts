@@ -10,19 +10,18 @@
  * flights, and the bodies that are proven only by calculation to exactly the four that need a docked start,
  * marked as such.
  *
- * WHICH LIBRARY (2026-12-02, the lead's word): the activation of the 32 bodies was made at d56ca40f and TAKEN
- * BACK at 8cf3a12e until the presentation is ready for a Sun-rooted library. Until it returns this suite gates
- * THE LIBRARY THE STEP WOULD MAKE LIVE: data/defs with data/staged laid over it through the loader's overlay
- * source (`loadLibraryOver()`), which is the activated library file for file (the activation copies exactly
- * those files; tools/bodies/activate.mjs). IN THE ACTIVATION'S COMMIT it goes back to data/defs by itself
- * (`loadLibrary()`): the one line marked below.
+ * WHICH LIBRARY: THE LIVE ONE, data/defs by itself (`loadLibrary()`), since the activation of the 32 bodies
+ * (2026-12-03, on the lead's word, after the whole headless gate was green on the activated layout). Between
+ * the first activation (d56ca40f, taken back at 8cf3a12e) and this one the suite gated the library the step
+ * would make live, data/defs with data/staged laid over it (`loadLibraryOver()`): the same library file for
+ * file, which is why the table did not move.
  *
  * About two minutes of one core (the window searches): run under the gate,
  *   node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/unit/reachability
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
-import { loadLibraryOver } from '../../../tools/sim/realWorld';
+import { loadLibrary } from '../../../tools/sim/realWorld';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { fleetProfiles, MAX_DEPOT_FLIGHTS, REACH_VEHICLE, reachability, reachabilityMarkdown, TRANSFER_FLIGHTS, type Reachability, type ReachabilityRow } from '../../../tools/sim/reachability';
 
@@ -59,8 +58,7 @@ const row = (id: string): ReachabilityRow => {
 };
 
 beforeAll(async () => {
-  // THE ACTIVATION'S COMMIT: `loadLibrary()` (data/defs by itself) in place of the overlay.
-  defs = await loadLibraryOver();
+  defs = await loadLibrary();
   table = reachability(defs);
   if (process.env['SOLAR_SYSTEM_VERBOSE']) console.log(reachabilityMarkdown(table));
 }, 900_000);

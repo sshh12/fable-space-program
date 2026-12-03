@@ -1,0 +1,53 @@
+{
+  "id": "tethys",
+  "name": "Tethys",
+  "parent": "saturn",
+  "mu": 41213530000,
+  "radius": 531100,
+  "soiRadius": "auto",
+  "orbit": {
+    "kind": "kepler",
+    "frame": {
+      "pole": {
+        "raDeg": 40.6,
+        "decDeg": 83.5
+      }
+    },
+    "a": 294672338.874379,
+    "e": 0.00013548840792213,
+    "iDeg": 1.09207358547611,
+    "lanDeg": 270.904557206752,
+    "argPeDeg": 22.8066203065126,
+    "meanAnomalyDeg": 16.7309284059043,
+    "epochUt": 938240818,
+    "rates": {
+      "lanDeg": -7224.56147839585,
+      "argPeDeg": 14448.4366229373
+    },
+    "meanMotionDegPerDay": 190.49971709789
+  },
+  "rotation": {
+    "mode": "fixedRate",
+    "poleRaDeg": 33.432664315,
+    "poleDecDeg": 82.7942302203,
+    "w0Deg": 138.241701785475,
+    "rateDegPerDay": 190.697496020396,
+    "epochUt": 938240818
+  },
+  "gravityRole": "attractor",
+  "emission": null,
+  "atmosphere": null,
+  "ocean": null,
+  "terrain": {
+    "$ref": "../terrain/tethys.terrain.json"
+  },
+  "navballSwitchAltitude": 6113.73,
+  "render": {
+    "meanColor": [0.8438, 0.7938, 0.7327],
+    "geometricAlbedo": 0.8,
+    "surface": null,
+    "atmosphere": null,
+    "clouds": null,
+    "ocean": null
+  }
+}
