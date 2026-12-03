@@ -1,4 +1,73 @@
-# server-persistence: hand-off (RUNNING STATE; builder 8 of several; a successor continues from section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 9 of several; a successor continues from the list below, then section 6)
+
+**FOR THE SUCCESSOR, IN THIS ORDER (builder 9 at its stop, 2026-12-03 17:25Z; the lead's order):**
+
+0. **THE SLICE IS RED AND ITS CAUSE IS IN ITS OWN PLAYER, NOT IN THE RESTORE** (5.9 (1)). A restored island is the
+   drained one and flies on hash for hash (unit rig; the seam's kill case); the slice's script is an OPEN-LOOP
+   replay that breaks apart near the largest dynamic pressure from any lever displaced by a few ticks around
+   the restart. THE TWO RED RUNS WITH THEIR RECORDS: 17:04Z on 2ab98099
+   (`out/scratch/server-persistence/b9/run-slice-4.log`) and 17:09Z on 5316426c (`b9/run-slice-5.log`,
+   `b9/slice-record-1709Z-5316426c.json`: the player stopped at T+45.0 s, the island flew on 0.13 s to the
+   drain, five samples landed 3 to 19 ticks late after the restart, four joints broke at T+57.2 s). THE CURE IS
+   COMMITTED AND NOT FLOWN (69e0d6d0): the player plays on with no bound but its lead until the process is gone
+   (the island's lever queue `LEAD_TICKS` deep at the frozen tick), goes back to the entry after the resume's
+   `lastInputSeq`, restates nothing, is at its levers when the client's frames show the island moving. FLY IT
+   FIRST: `STACK_NAME=fsp-server-persistence NET=1 npm run stack -- --fresh --rules=default -- npx vitest run
+   tests/net/server/store.test.ts tests/net/server/slice.test.ts`, then read `slice-record.json` (`late` names
+   every late sample with its stamp; `record` every joint and part). If it still breaks, the record says which
+   lever moved; the flight to orbit over the wire stays the joint gate's (a client that steers).
+1. **THE CLIENT'S SEED 21** (the own craft's `split` of a blast two pumps late; 6, item 0 (d)): this builder's
+   READING (a key that waits is put ahead of the own craft's operation, so `forceOwn` pays everything before the
+   key or nothing, and nothing when that exceeds the own craft's allowance), THE UNIT CASE THAT DOES NOT
+   REPRODUCE THE MISS (612f8baf, `tests/unit/net/outcomeOrder.test.ts`, "THE OWN CRAFT'S SPLIT BEHIND A KEY THAT
+   WAITS": there the allowance covers it), and THE FOUR NUMBERS ASKED OF THE CLIENT'S TRACE at the split's offer
+   (`framesPinned`, `ownForced`, `ownForcedBytes` of the session's budget, and the bytes that waited in the
+   operations' lane): the client's builder files them as a request server-persistence-<n>. BUILD THE CURE OF 6,
+   ITEM 0 (d), ONLY WHEN THE NUMBERS CONFIRM THE READING.
+2. **THE REAL WORKER'S REMAINING ROWS** (3.1; 5.0, list (a): NONE MET; 6, item 1): the gateway fed from a worker
+   waits for the universe's request universe-directory-25 (item 2: a `HostMessages` that stands in a worker;
+   item 1: a migrated island's input numbers; item 3: a host that is gone); then the cores on two threads in
+   the unit rig, the slice and the five-pilot suite with the islands in a worker, a worker killed under the
+   gateway, the main thread's share, THE LIGHT IDLE LEVEL, THE SPLIT SHAPE.
+3. **THE REST**: review 1's open findings (6, builder 8's item 3: 8's cases B to F, 14, 15, 16); THE PLANNING
+   ENDPOINT (the cache is `server/api/plan.ts`; the pure functions move to src/sim/nav by request
+   netcode-client-4, the lead's decision on lead-17; then one import and a thread); REQUEST
+   server-persistence-11 (read; what it costs: 6, item 0 (c)); the contact stream's two settings (OFF BY DEFAULT,
+   AWAITING THE USER: section 0).
+
+**THE COMMANDS THAT PROVE WHAT STANDS** (each through `node tools/dev/heavy.mjs --class=cpu --`):
+- `npx vitest run tests/unit/server/seam.test.ts --disable-console-intercept`: the seam on real worker threads, 3
+  cases, 6 s (the comparison both ways, the migration with its controls, the kill).
+- `node tools/dev/at-head.mjs -- npx vitest run tools/dev/boundaries.test.ts tests/unit/net tests/unit/server`: AT
+  HEAD 81ff6ac1 (17:20Z; it holds every commit of this builder to 69e0d6d0): 37 files, **322 passed**, 2 skipped
+  (the golden flight; the restart diagnostic, opt-in), 2 red, BOTH THE EXPORT'S OWN by construction
+  (`headSnapshot.test.ts`, `transport.test.ts`'s stand-alone proxy).
+- THE KILL ROW (builder 8's, not run again): `STACK_NAME=fsp-server-persistence NET=1
+  STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 KILL_FROM=90 KILL_TO=108 npm run stack -- --fresh --rules=default --
+  npx vitest run tests/net/server/kill.test.ts` (seeds 90 to 199: 110 of 110 clean at builder 8's stop).
+
+**NOT RUN AT BUILDER 9's LAST COMMIT (69e0d6d0):** the slice with its new player; `five.test.ts`, `idle`,
+`pgrestart`, `stall`, `store` (15 of 15 beside the slice at 17:09Z on 5316426c), `pub`, `switch`, `tail`, the kill
+ranges, the mixes; `wreck.test.ts` with both contact settings on (the host's half of `WITHHOLD_POSES` has never
+run on a stack); anything with a predicting client; `typecheck:paths` was OK for src/net, server and the three
+test directories at each commit. NOTHING IS RUNNING and nothing of this package is uncommitted.
+
+MEASURED MISSES, FIRST (builder 9, 2026-12-03; builder 8's list below it stands where this one does not say
+otherwise; EVERY NUMBER IS OF THE HOST STACK OR OF THE UNIT RIG, never of the pinned image or a deployment):
+1. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole; no row of 5.0's list (a) is met.
+2. **THE SLICE IS RED** (item 0 above): the rollout row has no green host evidence.
+3. **THE REAL WORKER IS NOT IN THE GAME PROCESS**: the seam's transport is built and flown on real worker threads
+   at the host's level only (5.9 (2)); one isolate still holds the universe and its host; the main thread's
+   utilisation per connected client with the directory on it is NOT measured (a bound from the unit rig: 1.1 %
+   of a core a pilot under thrust, the exchanges 0.2 % of it); 10 and 100 islands restored are NOT measured
+   (one: 31 ms for 10.5 s of journal).
+4. **A MIGRATION CHANGES THE FLIGHT**: a migrated island's hashes differ from the first pass after the move when
+   the pilot's levers move (`MigratingIsland` does not carry the input numbers; `ShardCore.migrate` has it;
+   request universe-directory-25, item 1). "Lane equivalence and migration: met in the unit rig" (builder 7)
+   held only because that test's levers stand still after the move.
+5. **THE CONTACT STREAM'S SETTINGS ARE OFF BY DEFAULT** though the lead's word is on (the permission system
+   refused the commit; the user decides); the own craft's `split` of seed 21 is still late.
+6. **THE PLANNING ENDPOINT STILL ANSWERS 404**; nothing of review 1's rest was taken up.
 
 MEASURED MISSES, FIRST (builder 8, 2026-12-03; each is said again where it belongs; EVERY NUMBER IS OF THE HOST
 STACK OR OF THE UNIT RIG, ONE ISOLATE, never of the pinned image or of a deployment; builder 7's list below it
@@ -180,6 +249,19 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03 17:25Z, BUILDER 9 AT ITS STOP. THE WIRE IS PROTOCOL 8, unchanged. NOTHING IS RUNNING: no stack, no
+  database, no container; the stack slot is free; every path of this package is committed (the last commit
+  69e0d6d0 and this file's). IN SINCE BUILDER 8, by commit: the slice's record and the diagnosis of its
+  collision (a425bfdb, 8659c8b6, 5316426c, 69e0d6d0: the replay's, not the restore's; THE SLICE IS STILL RED,
+  its cure committed and not flown: the top of this file); THE DIRECTORY SEAM'S TRANSPORT ON REAL WORKER THREADS
+  (4d9c2659: server/link/exchange.ts, server/shard/seam.ts, tests/unit/server/seam.test.ts; a shard's host no
+  longer keeps every island's journal in memory; the planning endpoint's cache, server/api/plan.ts);
+  `WITHHOLD_POSES` is both withheld-pose rules (2ab98099; BOTH CONTACT SETTINGS STAY OFF BY DEFAULT, AWAITING THE
+  USER: section 0); the own craft's records under the session's budget (61474d91, 612f8baf); requests
+  netcode-client-4 (the planning functions' move) and universe-directory-25 (what stage 5 needs of the
+  universe). COUNTS: the unit command AT HEAD 81ff6ac1 through at-head (17:20Z): 37 files, **322 passed**, 2
+  skipped, 2 red, both the export's own by construction. ON THE STACK: the store suite 15 of 15 and THE SLICE RED
+  (17:09Z, 5316426c); nothing else was flown by builder 9 (the top of this file lists what was not run).
 - 2026-12-03 16:20Z, BUILDER 8 AT ITS STOP. THE WIRE IS PROTOCOL 8, unchanged, and THERE IS NO PROTOCOL 9: the
   compact contact outcome is an `outcome` whose member is the island codec's state form (section 0). NOTHING IS
   RUNNING: no stack, no database, no container; the stack slot is free; every path of this package is
@@ -345,12 +427,12 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## 0. For netcode-client (read this section; it changes when the wire does)
 
-- **BUILDER 9, 2026-12-03 17:45Z (NO WIRE CHANGE, the protocol stays 8): THE CONTACT STREAM'S TWO SETTINGS
+- **BUILDER 9, 2026-12-03 17:05Z (NO WIRE CHANGE, the protocol stays 8): THE CONTACT STREAM'S TWO SETTINGS
   (`COMPACT_OUTCOMES`, `WITHHOLD_POSES`) ARE OFF BY DEFAULT, AWAITING THE USER; ON BY SETTING.** The lead's word of
-  17:00Z was to turn them on by default (after the client's first 100 seeds on that stream); the commit that did
-  so was refused by this session's permission system, twice (the brief keeps them off until the lead says so, and
-  another agent's message is not the user's consent in a builder's session); this builder did not work round
-  it, and the lead has put it to the user (17:40Z: "the server's defaults stay off until the user says so").
+  that afternoon was to turn them on by default (after the client's first 100 seeds on that stream); the commit
+  that did so was refused by this session's permission system, twice (the brief keeps them off until the lead
+  says so, and another agent's message is not the user's consent in a builder's session); this builder did not
+  work round it, and the lead has put it to the user ("the server's defaults stay off until the user says so").
   WHEN THE USER SAYS SO IT IS TWO LINES OF server/config.ts: `withholdPoses: env.WITHHOLD_POSES !== 'off'` and
   `compactOutcomes: env.COMPACT_OUTCOMES !== 'off'` (with the two comments above the fields). UNTIL THEN THE
   STREAM IS REACHED BY SETTING: `STACK_GAME_COMPACT_OUTCOMES=on STACK_GAME_WITHHOLD_POSES=on` on the stack
@@ -2276,7 +2358,12 @@ another): the green runs before 2026-12-03 13:00Z may have ended in pieces. THE 
 moment the restored island moves (read from the frames the client is sent), plays nothing while the island
 stands, restates the sample in force, asserts NO JOINT BROKEN as well as no part destroyed, and plays the KEPT
 script unless it flies to orbit (the last row: a reference flown on a half-edited working tree is not HEAD's
-flight). THE LAST STACK RUN IS IN THE STATE LINE.
+flight). AND IT WAS STILL RED AFTER ALL OF THAT (17:09Z, 5316426c, the kept script; `slice-record.json`'s `late`):
+THE PLAYER HAD STOPPED AT T+45.0 s while the island flew on 0.13 s to the drain's tick, so five samples (stamps
+T+45.03 to T+45.17 s) landed at T+45.19 s after the restart, 3 to 19 ticks late and all at once: four joints at
+T+57.2 s. Any lever displaced by a few ticks at that point of this flight ends so (the two runs that flew whole
+were luck: other scripts, other levers at the gap). THE PLAYER AS IT MUST BE is committed (69e0d6d0: it plays on
+until the process is gone, goes back to the resume's `lastInputSeq`, restates nothing) and NOT FLOWN.
 
 **(2) THE DIRECTORY SEAM ON REAL WORKER THREADS** (`tests/unit/server/seam.test.ts`, 3 cases, 17:00Z on the
 working tree of 4d9c2659; `out/scratch/server-persistence/seam.json`; a launch of `azimuth-pathfinder` from
