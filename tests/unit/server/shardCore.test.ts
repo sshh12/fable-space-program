@@ -388,6 +388,40 @@ describe('the shard core', () => {
   }, 120_000);
 
   /**
+   * REQUEST server-persistence-14 (contact-docking's builder 5): "control from here". The island executes a seat's
+   * `controlPoint { partKey }` (the helm's control part becomes a command part or a docking port of the craft the
+   * helm is on; null: that craft's own command part); the wire has carried the command since sub-wave 3.2, and the
+   * shard refused it as a command without mechanics. It is the island's now: taken at its stamp where the island
+   * takes it, and refused with THE ISLAND'S sentence where the part is none of the craft's.
+   */
+  it('REQUEST server-persistence-14: `controlPoint` is a command of the island: null (the craft\'s own command part) is applied at its stamp, a part the craft does not have is refused in the island\'s words, never as "no mechanics on this server"; a command the island does not execute still is', async () => {
+    const a = await rig(null);
+    a.tell({ t: 'open', session: 1, accountId: 'acc-1', callsign: 'ANN', token: 'tok-1', resume: false });
+    a.client(1, { type: 'spawn', reqId: 1, request: { vehicleId: 'meridian-lunar', site: 'ka-lae', pad: 'lc-1', slot: { kind: 'live' }, name: 'A' } });
+    await a.run(0.5);
+    const answers = (): { cmdId: number; ok: boolean; appliedTick: number | null; reason: string | null }[] => a.said.flatMap((m) => (m.t === 'cmd' ? [{ cmdId: m.cmdId, ok: m.ok, appliedTick: m.appliedTick, reason: m.reason }] : []));
+    const t0 = await a.liveTick();
+    a.client(1, { type: 'command', cmdId: 11, tick: t0 + 12, command: { kind: 'controlPoint', partKey: null } });
+    await a.run(0.5);
+    expect(answers().find((c) => c.cmdId === 11)).toMatchObject({ ok: true, appliedTick: t0 + 12, reason: null });
+    // (Stamped at a tick the island has passed, the command is applied within the call and its answer is the island's own verdict;
+    // one stamped ahead is answered when it is queued, before the island has looked at the part.)
+    const t1 = await a.liveTick();
+    a.client(1, { type: 'command', cmdId: 12, tick: t1 - 4, command: { kind: 'controlPoint', partKey: 'no-such-craft.no-such-part' } });
+    await a.run(0.5);
+    const refused = answers().find((c) => c.cmdId === 12)!;
+    expect(refused.ok).toBe(false);
+    expect(refused.reason).not.toMatch(/no mechanics/);
+    expect(refused.reason).toMatch(/part/i);
+    // (What the island has no command for is still refused as such: the set is the island's commands and no wider.)
+    const t2 = await a.liveTick();
+    a.client(1, { type: 'command', cmdId: 13, tick: t2 + 12, command: { kind: 'crossfeed', portId: 'no-such-craft.no-such-port', on: true } });
+    await a.run(0.5);
+    expect(answers().find((c) => c.cmdId === 13)).toMatchObject({ ok: false, appliedTick: null, reason: 'The command "crossfeed" has no mechanics on this server yet' });
+    expect(a.logged).toEqual([]);
+  }, 120_000);
+
+  /**
    * THE REST OF THE IDLE ROW (6.2): "a fate whose horizon falls inside the idle spell is still flown on time".
    * A flight that ends on the ground leaves, after its pilot has gone, NO ISLAND AND NO SESSION, and what the
    * launcher left on its pad: pieces whose recovery the pad's safing sets for a later tick (a fate on the live

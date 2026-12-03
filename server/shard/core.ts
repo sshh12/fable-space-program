@@ -200,8 +200,10 @@ const DEBRIS_TOLD_KEPT = 4096;
 /** How many of an account's newest lever samples are remembered by the host's number (five seconds of sixty a second: the input buffer's span). */
 const HOST_SEQS_KEPT = 300;
 /** The commands of a seat the island executes (`IslandCommand`); the rest of `WireCommand` has no mechanics yet (contact-docking). */
-// (`armPort` and `undock` since contact-docking's 505f6c08: docking inside one island. What a port does with them is the island's.)
-const ISLAND_COMMANDS = new Set(['stage', 'abort', 'sas', 'sasMode', 'rcs', 'legs', 'lights', 'fineControl', 'armPort', 'undock']);
+// (`armPort` and `undock` since contact-docking's 505f6c08: docking inside one island. What a port does with them is the island's.
+// `controlPoint`, "control from here", since request server-persistence-14: the helm's control part becomes a command part or a
+// docking port of the craft the helm is on, null that craft's own command part; the island refuses a part that is neither.)
+const ISLAND_COMMANDS = new Set(['stage', 'abort', 'sas', 'sasMode', 'rcs', 'legs', 'lights', 'fineControl', 'armPort', 'undock', 'controlPoint']);
 
 export class ShardCore {
   readonly time: PassTime;
