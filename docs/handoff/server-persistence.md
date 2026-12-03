@@ -124,6 +124,70 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## 0. For netcode-client (read this section; it changes when the wire does)
 
+- **PROTOCOL 8 (builder 5, 2026-12-03; the lead's decision on request lead-15, item 3; ONE STEP, announced by
+  this line in the commit before it lands; its commit's subject begins "server-persistence: PROTOCOL 8").**
+  `WIRE_PROTOCOL_VERSION` is 8. THE ONLY CHANGE: `UniverseRules.limits` ENDS WITH SIX NUMBERS OF INTEREST
+  MANAGEMENT (ARCHITECTURE 14), so the `rules` message is 48 bytes longer: `nearReach` (300,000 m: vessels
+  within it of the pilot's vessel are in the near tier), `nearBand` (20,000 m: within it the `near` band),
+  `nearRate` (10 a second), `nearFarRate` (2 a second), `nearWarmTau` (60 s), `relevantDistance` (2,000,000 m:
+  the relevant set until a session subscribes to another). They are plain members of the type and of the
+  defaults; a rules file that does not state them is completed by the loader as for every field. The shard
+  reads them (the near tier it sends since cf7f02e0 took them from settings for an hour: those settings are
+  gone). The nine transcripts are recorded again (the Hello's version). WHAT THE CLIENT CHANGES: nothing to
+  decode; read the six from the `rules` message where its harness has `NEAR_TIER_DEFAULTS`. The universe's
+  `NearOptions` are still arguments of the caller (request universe-directory-21 asks it to read the rules).
+- **THE TWO `?` ARE GONE (f4843962; no byte changed):** `TimeOffer` 'rejoin' `toClockId: string` and
+  `ShipRecord.liftoffTick: number | null` are mandatory members; the two `awaited(...)` calls of the codec are
+  an `id` and a `nullable(tick)`. Every producer of the tree states them (typecheck of src, tests, server,
+  deploy, tools and labs OK on that commit).
+- **THE NEAR TIER AND THE RELEVANT SET ARE SENT (cf7f02e0; request server-persistence-4, items 1 and 2).** Every
+  session whose pilot has a vessel is sent `HostMessages.near(...)` as the client's harness does: every
+  `nearOrigin` of an answer first, the `near` band every 100 ms, the `far` band every 500 ms; the relevant set
+  once a second within `limits.relevantDistance` (it was 50 km), in full on a socket's first send. **A `near`
+  SAMPLE AND A `nearOrigin` NEVER CROSS ON THE WAY** (no wire change): a sample that waits in the downstream
+  budget when an origin is offered is dropped, what is offered after it queues behind it, and the socket's
+  send queue gives a newer sample no place before a reliable record queued after the older one
+  (`BudgetStats.nearDropped`; tests/unit/net/nearOrder.test.ts). NOT YET SEEN BY A CLIENT ON A STACK.
+- **CHANGED IN THE SESSION LAYER'S CLIENT HALF, TWICE (no wire change; both found by the server's suites):**
+  (a) e19c118a: THE CATCH-UP OF A RESUME GOES ONE MESSAGE A FLUSH (at most 64 samples a frame beside a fresh
+  message; `nextDeadline()` asks for the next entry at once while it lasts). In one frame, more than
+  `limits.inputSamplesPerFrame` (128) samples were read as malformed by the gateway, which closed the socket
+  (4000), and the next resume sent the same frame: a session that never came back (a pilot whose levers move
+  at 30 Hz through an outage of 4.3 s had that many). (b) cf7f02e0: `estimateClock` READS THE UP-TIME'S ANCHOR
+  OFF THE NEWEST SAMPLE (the server's wall clock still off the best one), and the probes go at the burst's
+  rate from a `notice { kind: 'recovering' }` and for as long as the anchor moves (`upAnchorMoved`,
+  `UP_ANCHOR_TOLERANCE_MS`, exported by src/net): see the next point.
+- **A FREEZE THE SOCKET LIVES THROUGH (cf7f02e0; ARCHITECTURE 15.4: Postgres restarted under the live
+  directory).** The client is sent `notice { kind: 'recovering' }`; every clock stands (frames stop, the
+  pilot's clock message does not change: up-time itself stands); nothing is rolled back and NO `islandEnter`
+  follows; `notice { kind: 'info' }` when the clocks run again. Inputs stamped inside the window while the
+  clocks stand are taken and acknowledged after the thaw; one stamped beyond it is told `inputDropped
+  { reason: 'future' }` as always. Measured on the host stack: 0.4 to 2.3 s without a frame (5.5).
+- **ANNOUNCED, NOT BUILT (the lead's order (vi); request server-persistence-4, items 4 and 5; request lead-15,
+  item 1): THE API AND THE PUBLISHER AS THEY WILL BE.** Nothing below exists but `POST /api/account` in its
+  present form (`{ accountId, callsign }`), `GET /healthz` and the operator's `GET /ops.json`.
+  THE API (`<api>` of the endpoint document; JSON; every answer `Cache-Control: no-store`):
+  `POST /api/account { callsign, publicKey }` -> 201 `{ accountId, callsign, recoveryCode }` (the code is shown
+  once; the store keeps its slow hash); `POST /api/recover { code, publicKey }` -> 200 `{ accountId, callsign,
+  recoveryCode }` (the key is added to the account's credentials, the code that was typed is dead, the new
+  one is in the answer), 401 `{ error }` for a code that is not known, 429 with `Retry-After` past the
+  address's limit; `POST /api/recovery/renew { accountId, proof }` -> 200 `{ recoveryCode }` (`proof`: base64
+  of the device key's ECDSA P-256 SHA-256 signature r || s over utf8('renew:' + accountId)); `GET
+  /api/lobbies` -> 200 `{ lobbies: LobbySummary[] }`; `GET /metrics` (header `x-ops-token`) -> Prometheus text.
+  THE PUBLISHER (`<pub>`; `Cache-Control: public, max-age=1, s-maxage=1`; `Access-Control-Allow-Origin: *`):
+  `GET /live.json` -> `LiveDocument` = `{ pollAfterS: number; summary: PresenceSummary; lobbies:
+  LobbySummary[]; feed: FeedEvent[]; pads: PadState[] }` (the members the client's poller reads today; the
+  markers of the menu region, up to 200, join as `markers: CensusEntry[]` when the directory can name a menu
+  region); `GET /status.json` -> `StatusDocument` = `{ pollAfterS: number; state: 'open' | 'maintenance' |
+  'recovering'; build: string; defsHash: string; rulesId: string; rulesVersion: number; liveTick: number;
+  online: number; softCap: number }`; `GET /census/<soi>` -> the bytes of `encodeDocument(CensusSnapshotDocument)`
+  (`application/octet-stream`), `GET /census/<soi>?since=<seq>` -> the bytes of the delta from that sequence
+  number, or of the snapshot when the base is no longer kept; a request with `authorization: Bearer <session
+  token>` of a live session is outside the anonymous budgets; 429 with `Retry-After` in seconds beyond four
+  times the request budget, once the day's byte budget is spent, and past the address's limit; `pollAfterS`
+  (4, up to 30) in every document, the census's inside its document. `LiveDocument` and `StatusDocument` GO
+  INTO src/core/contracts/net.ts WITH THE COMMIT THAT BUILDS THE PUBLISHER (the lead's word): until then the
+  client keeps its own `LiveDocument` (src/client/poll/index.ts).
 - **PROTOCOL 7 IS IN: COMMIT 5260fb6e (builder 4, 2026-12-03; announced here in ab83f8b4 before it landed;
   ONE STEP).** `WIRE_PROTOCOL_VERSION` is 7 for everybody who imports it: a client built before the commit is
   refused `protocol`. The nine transcripts are recorded again (every stated outcome reached; 20 lines differ:
