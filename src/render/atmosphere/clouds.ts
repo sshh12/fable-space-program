@@ -7,8 +7,9 @@
 import type { BodyDef } from '@/core/contracts/defs';
 import type { BodyPose, FrameContext, RenderContext } from '@/core/contracts/render';
 import { DEG, mat3, quat, v3, type Vec3 } from '@/core/math';
-import { cameraBasis, coreOf, f16ToF32, readTexturePixels, taaJitter, type CoreApi, type ManagedTarget, type Tracked } from '@/render/core';
+import { addFullscreenPipeline, cameraBasis, coreOf, f16ToF32, readTexturePixels, taaJitter, type CoreApi, type FullscreenPipelineDesc, type ManagedTarget, type PipelineSet, type Tracked } from '@/render/core';
 import { resolveCoverageMap, urlCoverageFiles, type CoverageFiles } from './coverageSource';
+import type { NoiseAnswer, NoiseVolume, NoiseVolumeRequest } from './noiseVolume';
 import { ATMOSPHERE_QUALITY } from './quality';
 import { resolveCloudParams, type CloudParams } from './params';
 import type { MarchBody } from './select';
@@ -23,8 +24,16 @@ export interface CoverageImage {
   data: Uint8Array<ArrayBuffer>;
 }
 
+export { channelStd, downsampleVolume, equalise } from './noiseVolume';
+
 export interface CloudSystemOptions {
   id: string;
+  /**
+   * The feature's pipeline set: every pipeline of the clouds is added to it and created ahead and
+   * asynchronously; the passes run in frames whose set is ready, and what is done once outside a frame (the
+   * noise volumes, a coverage map packed when its file arrives) waits for it.
+   */
+  pipes: PipelineSet;
   coverageMaps?: Record<string, CoverageImage>;
   /** Where the tile sets' manifests and global maps are read (default: the plain files under `RenderContext.tilesUrl`). */
   files?: CoverageFiles;
@@ -49,6 +58,63 @@ interface CoverageEntry {
 
 /** Texels of the coverage map along one side of a block of its 'wide' texture (a power of two; the shaders skip log2 of it levels). */
 const COVERAGE_WIDE_BLOCK = 8;
+/** A coverage map as the layer reads it: (cover, cloud top). */
+const COVERAGE_FORMAT: GPUTextureFormat = 'rg8unorm';
+
+const COVERAGE_VERTEX_WGSL = /* wgsl */ `
+        @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+          return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0);
+        }`;
+
+/** A map's file packed into rg = (coverage, cloud top): grey + alpha sources carry them in r and a, colour sources in r and g. */
+function coveragePackWgsl(greyAlpha: boolean): string {
+  return /* wgsl */ `
+        @group(0) @binding(0) var src: texture_2d<f32>;
+        ${COVERAGE_VERTEX_WGSL}
+        @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
+          let t = textureLoad(src, vec2i(p.xy), 0);
+          return vec4f(t.r, ${greyAlpha ? 't.a' : 't.g'}, 0.0, 1.0);
+        }`;
+}
+
+/**
+ * The two passes of a wide coverage map (CloudSystem.buildCoverageWide): level 0 from the map's blocks
+ * (`first`), each further level from the one before. `k` is the optical depth the ground sees under cover 1.
+ */
+function coverageWideWgsl(k: string, first: boolean): string {
+  const B = COVERAGE_WIDE_BLOCK;
+  return first
+    ? /* wgsl */ `
+        @group(0) @binding(0) var src: texture_2d<f32>;
+        ${COVERAGE_VERTEX_WGSL}
+        @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
+          let size = vec2i(textureDimensions(src));
+          let base = vec2i(p.xy) * ${B};
+          var sum = vec3f(0.0);
+          for (var y = 0; y < ${B}; y++) {
+            for (var x = 0; x < ${B}; x++) {
+              let t = textureLoad(src, min(base + vec2i(x, y), size - 1), 0);
+              sum += vec3f(exp(-${k} * t.r), t.r * t.r, t.r * t.g);
+            }
+          }
+          let mean = sum / ${B * B}.0;
+          return vec4f(saturate(-log(max(mean.x, 1e-6)) / ${k}), mean.y, mean.z, 1.0);
+        }`
+    : /* wgsl */ `
+        @group(0) @binding(0) var src: texture_2d<f32>;
+        ${COVERAGE_VERTEX_WGSL}
+        @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
+          let size = vec2i(textureDimensions(src));
+          let base = vec2i(p.xy) * 2;
+          var sum = vec3f(0.0);
+          for (var j = 0; j < 4; j++) {
+            let t = textureLoad(src, min(base + vec2i(j & 1, j >> 1), size - 1), 0);
+            sum += vec3f(exp(-${k} * t.r), t.g, t.b);
+          }
+          let mean = sum * 0.25;
+          return vec4f(saturate(-log(max(mean.x, 1e-6)) / ${k}), mean.y, mean.z, 1.0);
+        }`;
+}
 
 export interface CloudShadowPlacement {
   bodyIndex: number;
@@ -84,55 +150,6 @@ const HISTORY_MARCHES_STILL = 32;
 const LIGHT_CHANGE_FULL = 0.2 * DEG;
 
 const mod = (x: number, m: number): number => ((x % m) + m) % m;
-
-/**
- * Histogram-equalise `values` (in [0, 1]) in place, so that their distribution becomes uniform: a
- * threshold at 1 - c then selects exactly the fraction c of the volume.
- */
-export function equalise(values: Float32Array): void {
-  const bins = 4096;
-  const hist = new Float64Array(bins);
-  for (let i = 0; i < values.length; i++) hist[Math.min(bins - 1, Math.max(0, Math.floor(values[i]! * bins)))]! += 1;
-  const cdf = new Float64Array(bins + 1);
-  for (let b = 0; b < bins; b++) cdf[b + 1] = cdf[b]! + hist[b]! / values.length;
-  for (let i = 0; i < values.length; i++) {
-    const x = Math.min(Math.max(values[i]! * bins, 0), bins - 1e-6);
-    const b = Math.floor(x);
-    values[i] = cdf[b]! + (cdf[b + 1]! - cdf[b]!) * (x - b);
-  }
-}
-
-/** 2 x 2 x 2 box filter of an n^3 volume with `channels` interleaved float channels. */
-export function downsampleVolume(src: Float32Array, n: number, channels: number): Float32Array {
-  const m = n >> 1;
-  const out = new Float32Array(m * m * m * channels);
-  for (let z = 0; z < m; z++) {
-    for (let y = 0; y < m; y++) {
-      for (let x = 0; x < m; x++) {
-        for (let c = 0; c < channels; c++) {
-          let s = 0;
-          for (let k = 0; k < 8; k++) s += src[(((2 * z + (k >> 2)) * n + 2 * y + ((k >> 1) & 1)) * n + 2 * x + (k & 1)) * channels + c]!;
-          out[((z * m + y) * m + x) * channels + c] = s / 8;
-        }
-      }
-    }
-  }
-  return out;
-}
-
-/** Standard deviation of one channel of an interleaved volume. */
-export function channelStd(data: Float32Array, channels: number, channel: number): number {
-  let s = 0;
-  let s2 = 0;
-  const n = data.length / channels;
-  for (let i = 0; i < n; i++) {
-    const v = data[i * channels + channel]!;
-    s += v;
-    s2 += v * v;
-  }
-  const mean = s / n;
-  return Math.sqrt(Math.max(s2 / n - mean * mean, 0));
-}
 
 /**
  * The clock the clouds move by: simulation time, but never more than `maxRate` times faster than real time
@@ -176,14 +193,27 @@ export class CloudSystem {
   private readonly core: CoreApi;
   private readonly device: GPUDevice;
   private readonly id: string;
+  /** The feature's pipeline set (CloudSystemOptions.pipes). */
+  private readonly pipes: PipelineSet;
 
   // --- noise
   private baseNoise: GPUTextureView;
   private detailNoise: GPUTextureView;
   private noiseReady = false;
+  /** The noise volumes will never be there (their pass could not be built, or their generation failed: reported). No cloud is drawn, and nothing is on its way. */
+  private noiseFailed = false;
   private noiseFade: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
+  /** The pass that generates a noise volume (one of the set) and the layout of its group. */
+  private readonly noisePipeline: Tracked<GPUComputePipeline>;
+  private readonly noiseLayout: GPUBindGroupLayout;
 
   // --- coverage
+  /** Group of the passes that pack a coverage map and build its wide map: one texture read texel by texel. */
+  private readonly coverageLayout: GPUBindGroupLayout;
+  /** A map's file packed into (cover, cloud top): from grey + alpha, from colour. Created ahead (the set). */
+  private readonly packPipelines: { greyAlpha: Tracked<GPURenderPipeline>; colour: Tracked<GPURenderPipeline> };
+  /** The two passes of a wide map, by the far shadow's optical depth their source is written for (see `widePipelinesFor`). */
+  private readonly widePipelines = new Map<string, { first: Tracked<GPURenderPipeline>; next: Tracked<GPURenderPipeline> }>();
   private readonly coverage = new Map<string, CoverageEntry>();
   private readonly neutralCoverage: GPUTextureView;
   private coverageNow: GPUTextureView;
@@ -344,25 +374,82 @@ export class CloudSystem {
       label: `${id}.cloudShadow`,
       entries: [uniform, tex(1), tex(2, 'float', '3d'), tex(3, 'float', '3d'), tex(4, 'unfilterable-float'), tex(5, 'unfilterable-float'), tex(9)],
     });
-    this.marchPipeline = this.core.fullscreenPipeline({ label: `${id}.cloudMarch`, fragment: cloudMarchFsWgsl(false), layouts: [this.marchLayout], targets: [{ format: 'rgba16float' }, { format: 'rgba32float' }] });
-    this.marchFinePipeline = this.core.fullscreenPipeline({ label: `${id}.cloudMarchFine`, fragment: cloudMarchFsWgsl(true), layouts: [this.marchFineLayout], targets: [{ format: 'rgba16float' }, { format: 'rgba32float' }] });
+    // Every pipeline of the clouds is added to the feature's set (created ahead, asynchronously; none in a
+    // frame, none when a map arrives): the passes over a whole target as the core's fullscreenPipeline builds them.
+    const pipes = (this.pipes = options.pipes);
+    const fullscreenPipeline = (desc: FullscreenPipelineDesc): Tracked<GPURenderPipeline> => addFullscreenPipeline(pipes.add, ctx, desc);
+    this.marchPipeline = fullscreenPipeline({ label: `${id}.cloudMarch`, fragment: cloudMarchFsWgsl(false), layouts: [this.marchLayout], targets: [{ format: 'rgba16float' }, { format: 'rgba32float' }] });
+    this.marchFinePipeline = fullscreenPipeline({ label: `${id}.cloudMarchFine`, fragment: cloudMarchFsWgsl(true), layouts: [this.marchFineLayout], targets: [{ format: 'rgba16float' }, { format: 'rgba32float' }] });
     this.shadowInPlaceLayout = device.createBindGroupLayout({ label: `${id}.cloudShadowInPlace`, entries: [uniform, tex(1), tex(2, 'float', '3d'), tex(3, 'float', '3d'), tex(9)] });
     this.shadowBlitLayout = device.createBindGroupLayout({ label: `${id}.cloudShadowBlit`, entries: [tex(0, 'unfilterable-float'), tex(1, 'unfilterable-float')] });
-    this.resolvePipeline = this.core.fullscreenPipeline({
+    this.resolvePipeline = fullscreenPipeline({
       label: `${id}.cloudResolve`,
       fragment: CLOUD_RESOLVE_FS_WGSL,
       layouts: [this.resolveLayout],
       targets: [{ format: 'rgba16float' }, { format: 'rg32float' }, { format: 'rgba32float' }, { format: 'rgba16float' }],
     });
-    this.shadowPipeline = this.core.fullscreenPipeline({ label: `${id}.cloudShadow`, fragment: cloudShadowFsWgsl(false), layouts: [this.shadowLayout], targets: SHADOW_TARGETS });
-    this.shadowInPlacePipeline = this.core.fullscreenPipeline({ label: `${id}.cloudShadowInPlace`, fragment: cloudShadowFsWgsl(true), layouts: [this.shadowInPlaceLayout], targets: SHADOW_TARGETS });
-    this.shadowBlitPipeline = this.core.fullscreenPipeline({ label: `${id}.cloudShadowBlit`, fragment: CLOUD_SHADOW_BLIT_FS_WGSL, layouts: [this.shadowBlitLayout], targets: SHADOW_TARGETS });
+    this.shadowPipeline = fullscreenPipeline({ label: `${id}.cloudShadow`, fragment: cloudShadowFsWgsl(false), layouts: [this.shadowLayout], targets: SHADOW_TARGETS });
+    this.shadowInPlacePipeline = fullscreenPipeline({ label: `${id}.cloudShadowInPlace`, fragment: cloudShadowFsWgsl(true), layouts: [this.shadowInPlaceLayout], targets: SHADOW_TARGETS });
+    this.shadowBlitPipeline = fullscreenPipeline({ label: `${id}.cloudShadowBlit`, fragment: CLOUD_SHADOW_BLIT_FS_WGSL, layouts: [this.shadowBlitLayout], targets: SHADOW_TARGETS });
     this.shadowFilterLayout = device.createBindGroupLayout({ label: `${id}.cloudShadowFilter`, entries: [uniform, tex(1, 'unfilterable-float')] });
-    this.shadowFilterPipeline = this.core.fullscreenPipeline({ label: `${id}.cloudShadowFilter`, fragment: CLOUD_SHADOW_FILTER_FS_WGSL, layouts: [this.shadowFilterLayout], targets: [{ format: 'rgba32float' }] });
+    this.shadowFilterPipeline = fullscreenPipeline({ label: `${id}.cloudShadowFilter`, fragment: CLOUD_SHADOW_FILTER_FS_WGSL, layouts: [this.shadowFilterLayout], targets: [{ format: 'rgba32float' }] });
     this.momentMipLayout = device.createBindGroupLayout({ label: `${id}.cloudShadowMips`, entries: [tex(0)] });
-    this.momentMipPipeline = this.core.fullscreenPipeline({ label: `${id}.cloudShadowMips`, fragment: CLOUD_SHADOW_MIP_FS_WGSL, layouts: [this.momentMipLayout], targets: [{ format: 'rgba16float' }] });
+    this.momentMipPipeline = fullscreenPipeline({ label: `${id}.cloudShadowMips`, fragment: CLOUD_SHADOW_MIP_FS_WGSL, layouts: [this.momentMipLayout], targets: [{ format: 'rgba16float' }] });
 
-    this.generateNoise().catch((e: unknown) => this.core.reportError(`${id}: cloud noise generation failed: ${e instanceof Error ? e.message : String(e)}`));
+    // What is made once, outside a frame, has its pipelines in the set too (each was created synchronously where
+    // it was used: the noise pass in this constructor, the coverage passes whenever a map's file arrived).
+    this.noiseLayout = device.createBindGroupLayout({
+      label: `${id}.cloudNoise`,
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '3d' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+      ],
+    });
+    this.noisePipeline = pipes.add((module) =>
+      device.createComputePipeline({
+        label: `${id}.cloudNoise`,
+        layout: device.createPipelineLayout({ bindGroupLayouts: [this.noiseLayout] }),
+        compute: { module: module(`${id}.cloudNoise`, CLOUD_NOISE_COMPUTE_WGSL), entryPoint: 'main' },
+      }),
+    );
+    this.coverageLayout = device.createBindGroupLayout({ label: `${id}.coverage`, entries: [tex(0)] });
+    const pack = (greyAlpha: boolean): Tracked<GPURenderPipeline> => this.coveragePipeline(`${id}.coverage.pack`, coveragePackWgsl(greyAlpha), 'rg8unorm');
+    this.packPipelines = { greyAlpha: pack(true), colour: pack(false) };
+    // The wide map's passes carry a body's far shadow depth in their source: those of every body with clouds
+    // are created ahead (a depth that only turns up later is created then, asynchronously as well).
+    for (const def of Object.values(ctx.defs.bodies)) if (def.render.clouds && def.render.atmosphere) this.widePipelinesFor(resolveCloudParams(def.render.clouds).params.farShadowOpticalDepth);
+    // The mip chain of a coverage map is the core's: its pipeline for the maps' format, ahead as well.
+    void this.core.mips.prepare(COVERAGE_FORMAT);
+
+    this.generateNoise().catch((e: unknown) => {
+      this.noiseFailed = true;
+      this.core.reportError(`${id}: cloud noise generation failed: ${e instanceof Error ? e.message : String(e)}`);
+    });
+  }
+
+  /** A pass that reads one texture texel by texel into a target of `format` (a coverage map packed, a wide map's level), added to the set. */
+  private coveragePipeline(label: string, wgsl: string, format: GPUTextureFormat): Tracked<GPURenderPipeline> {
+    return this.pipes.add((module) => {
+      const m = module(label, wgsl);
+      return this.device.createRenderPipeline({
+        label,
+        layout: this.device.createPipelineLayout({ label, bindGroupLayouts: [this.coverageLayout] }),
+        vertex: { module: m, entryPoint: 'vs' },
+        fragment: { module: m, entryPoint: 'fs', targets: [{ format }] },
+      });
+    });
+  }
+
+  /** The two passes of the wide map for a far shadow optical depth (buildCoverageWide), added to the set at their first asking. */
+  private widePipelinesFor(farOpticalDepth: number): { first: Tracked<GPURenderPipeline>; next: Tracked<GPURenderPipeline> } {
+    // k: the optical depth the ground sees under cover 1, along a sun 37 deg from the zenith.
+    const k = (Math.max(farOpticalDepth, 1e-3) / 0.8).toFixed(6);
+    let p = this.widePipelines.get(k);
+    if (!p) {
+      p = { first: this.coveragePipeline(`${this.id}.coverage.wide`, coverageWideWgsl(k, true), 'rgba8unorm'), next: this.coveragePipeline(`${this.id}.coverage.wide.mip`, coverageWideWgsl(k, false), 'rgba8unorm') };
+      this.widePipelines.set(k, p);
+    }
+    return p;
   }
 
   // ------------------------------------------------------------------------------------------ resources
@@ -448,22 +535,26 @@ export class CloudSystem {
   /** Generate the two noise volumes on the GPU, equalise their histograms on the CPU and upload them with mips. */
   private async generateNoise(): Promise<void> {
     const device = this.device;
-    const layout = device.createBindGroupLayout({
-      label: `${this.id}.cloudNoise`,
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '3d' } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
-      ],
-    });
-    const pipeline = device.createComputePipeline({
-      label: `${this.id}.cloudNoise`,
-      layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
-      compute: { module: this.ctx.shaders.createModule(`${this.id}.cloudNoise`, CLOUD_NOISE_COMPUTE_WGSL), entryPoint: 'main' },
-    });
+    // The pass's pipeline is one of the set's, and it is asked for by itself here: the volumes are generated as
+    // soon as this one small pipeline exists, beside the compilation of the march's (they were generated at
+    // the start, on a pipeline created synchronously). A pass that cannot be built ends this in an error.
+    await this.core.shaders.warm([this.noisePipeline]);
+    const layout = this.noiseLayout;
+    const pipeline = this.noisePipeline.get();
     const f16 = new Float32Array(65536);
     for (let i = 0; i < 65536; i++) f16[i] = f16ToF32(i);
+    // What follows a volume's generation - the half floats decoded, the channels equalised, the mip levels,
+    // their bytes - is done off the page's main thread (noiseVolume.ts: two tasks of about 90 ms were here).
+    const worker = new Worker(new URL('./noiseWorker.ts', import.meta.url), { type: 'module', name: `${this.id}-cloud-noise` });
+    const finish = (raw: Uint16Array<ArrayBuffer>, size: number, equalised: number): Promise<NoiseVolume> =>
+      new Promise((resolve, reject) => {
+        worker.onmessage = (ev: MessageEvent<NoiseAnswer>): void => (ev.data.ok ? resolve(ev.data.volume) : reject(new Error(ev.data.error)));
+        worker.onerror = (ev): void => reject(new Error(`the noise worker failed${ev.message ? `: ${ev.message}` : ''}`));
+        const request: NoiseVolumeRequest = { raw, size, equalised, f16 };
+        worker.postMessage(request, [raw.buffer]);
+      });
 
-    const generate = async (size: number, kind: number): Promise<Float32Array> => {
+    const generate = async (size: number, kind: number): Promise<Uint16Array<ArrayBuffer>> => {
       const tex = this.core.createTextureChecked({ label: `${this.id}.cloudNoise.gen${kind}`, format: 'rgba16float', dimension: '3d', size: [size, size, size], usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
       const u = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(u, 0, new Uint32Array([size, kind, 0, 0]));
@@ -479,54 +570,37 @@ export class CloudSystem {
       encoder.copyTextureToBuffer({ texture: tex }, { buffer, bytesPerRow, rowsPerImage: size }, [size, size, size]);
       device.queue.submit([encoder.finish()]);
       await buffer.mapAsync(GPUMapMode.READ);
-      const raw = new Uint16Array(buffer.getMappedRange());
-      const out = new Float32Array(raw.length);
-      for (let i = 0; i < raw.length; i++) out[i] = f16[raw[i]!]!;
+      // (A copy out of the mapped range: it goes to the worker, the range goes back to the device.)
+      const raw = new Uint16Array(buffer.getMappedRange()).slice();
       buffer.unmap();
       buffer.destroy();
       tex.destroy();
       u.destroy();
-      return out;
+      return raw;
     };
 
-    const upload = (label: string, levels: Float32Array[], size: number): GPUTextureView => {
+    const upload = (label: string, levels: Uint8Array<ArrayBuffer>[], size: number): GPUTextureView => {
       const tex = this.core.createTextureChecked({ label, format: 'rgba8unorm', dimension: '3d', size: [size, size, size], mipLevelCount: levels.length, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
       let n = size;
-      levels.forEach((data, mipLevel) => {
-        const bytes = new Uint8Array(data.length);
-        for (let i = 0; i < data.length; i++) bytes[i] = Math.min(255, Math.max(0, Math.round(data[i]! * 255)));
+      levels.forEach((bytes, mipLevel) => {
         device.queue.writeTexture({ texture: tex, mipLevel }, bytes, { bytesPerRow: n * 4, rowsPerImage: n }, [n, n, n]);
         n >>= 1;
       });
       return tex.createView();
     };
 
-    const base = await generate(BASE_SIZE, 0);
-    // Equalise every channel (shape, cells, smooth, fine cells): a threshold then selects an exact volume fraction.
-    const voxels = BASE_SIZE ** 3;
-    const channel = new Float32Array(voxels);
-    for (let c = 0; c < 4; c++) {
-      for (let i = 0; i < voxels; i++) channel[i] = base[i * 4 + c]!;
-      equalise(channel);
-      for (let i = 0; i < voxels; i++) base[i * 4 + c] = channel[i]!;
+    try {
+      // The base volume: every channel equalised (shape, cells, smooth, fine cells); the detail volume: its two.
+      const base = await finish(await generate(BASE_SIZE, 0), BASE_SIZE, 4);
+      const detail = await finish(await generate(DETAIL_SIZE, 1), DETAIL_SIZE, 2);
+      this.noiseFade = base.fade;
+      this.baseNoise = upload(`${this.id}.cloudNoise.base`, base.levels, BASE_SIZE);
+      this.detailNoise = upload(`${this.id}.cloudNoise.detail`, detail.levels, DETAIL_SIZE);
+      this.noiseReady = true;
+      this.resourceVersion++;
+    } finally {
+      worker.terminate();
     }
-    const levels: Float32Array[] = [base];
-    for (let n = BASE_SIZE; n > 1; n >>= 1) levels.push(downsampleVolume(levels[levels.length - 1]!, n, 4));
-    const std0 = channelStd(base, 4, 0);
-    this.noiseFade = levels.map((l) => Math.min(1, Math.max(0, 1 - channelStd(l, 4, 0) / std0)));
-    const detail = await generate(DETAIL_SIZE, 1);
-    const detailChannel = new Float32Array(DETAIL_SIZE ** 3);
-    for (let c = 0; c < 2; c++) {
-      for (let i = 0; i < detailChannel.length; i++) detailChannel[i] = detail[i * 4 + c]!;
-      equalise(detailChannel);
-      for (let i = 0; i < detailChannel.length; i++) detail[i * 4 + c] = detailChannel[i]!;
-    }
-    const detailLevels: Float32Array[] = [detail];
-    for (let n = DETAIL_SIZE; n > 1; n >>= 1) detailLevels.push(downsampleVolume(detailLevels[detailLevels.length - 1]!, n, 4));
-    this.baseNoise = upload(`${this.id}.cloudNoise.base`, levels, BASE_SIZE);
-    this.detailNoise = upload(`${this.id}.cloudNoise.detail`, detailLevels, DETAIL_SIZE);
-    this.noiseReady = true;
-    this.resourceVersion++;
   }
 
   /** Share of the shape-noise amplitude lost at each mip level (for tests). */
@@ -563,29 +637,35 @@ export class CloudSystem {
      * draws the body's clouds sees the new view and rebinds (`prepare`). The textures it replaced are kept
      * until `dispose` (6 MB of a reduced cover): a group that was bound before may be drawn once more.
      */
-    const show = (texture: GPUTexture | null): void => {
+    const show = async (texture: GPUTexture | null): Promise<void> => {
+      // The wide map first (its passes are created ahead with the feature's other pipelines; a map that comes
+      // before them waits for them): the entry then changes all at once, in one turn.
+      const wide = texture ? await this.buildCoverageWide(def.id, texture, params.farShadowOpticalDepth) : null;
       if (entry.texture) this.retired.push(entry.texture);
       if (entry.wide) this.retired.push(entry.wide);
       entry.texture = texture;
       entry.view = texture ? texture.createView() : null;
-      entry.wide = texture ? this.buildCoverageWide(def.id, texture, params.farShadowOpticalDepth) : null;
-      entry.wideView = entry.wide ? entry.wide.createView() : null;
+      entry.wide = wide;
+      entry.wideView = wide ? wide.createView() : null;
       entry.width = texture ? texture.width : 1;
       entry.state = texture ? 'ready' : 'absent';
       entry.generation++;
     };
+    const failed = (err: unknown): void => {
+      this.reportCoverageError(def.id, err);
+      // What is on screen stays (a reduced cover whose full map failed keeps drawing); nothing is on its way.
+      entry.refining = false;
+      if (entry.state === 'loading') void show(null);
+    };
     if (supplied) {
-      show(this.coverageFromBytes(def.id, supplied));
+      this.coverageFromBytes(def.id, supplied).then(show).catch(failed);
     } else {
-      this.loadCoverage(def, params, (texture, refining) => {
+      this.loadCoverage(def, params, async (texture, refining) => {
+        // (Refining from the reduced cover on, until the full map has taken its place.)
+        if (refining) entry.refining = true;
+        await show(texture);
         entry.refining = refining;
-        show(texture);
-      }).catch((err: unknown) => {
-        this.reportCoverageError(def.id, err);
-        // What is on screen stays (a reduced cover whose full map failed keeps drawing); nothing is on its way.
-        entry.refining = false;
-        if (entry.state === 'loading') show(null);
-      });
+      }).catch(failed);
     }
     return entry;
   }
@@ -593,7 +673,7 @@ export class CloudSystem {
   private createCoverageTexture(bodyId: string, width: number, height: number): GPUTexture {
     return this.core.createTextureChecked({
       label: `${this.id}.coverage.${bodyId}`,
-      format: 'rg8unorm',
+      format: COVERAGE_FORMAT,
       size: [width, height],
       mipLevelCount: Math.floor(Math.log2(Math.max(width, height))) + 1,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
@@ -613,8 +693,12 @@ export class CloudSystem {
    * stand for are thick and white, and a shadow cast by that mean lies on all of the ground, where the real
    * one leaves the clear half in the sun. Both make a planet that dims by a third as it recedes.
    */
-  private buildCoverageWide(bodyId: string, map: GPUTexture, farOpticalDepth: number): GPUTexture {
+  private async buildCoverageWide(bodyId: string, map: GPUTexture, farOpticalDepth: number): Promise<GPUTexture> {
     const device = this.device;
+    // (The two passes: created ahead with the set's other pipelines, or now and asynchronously for a depth that
+    // was not known at the start.)
+    const passes = this.widePipelinesFor(farOpticalDepth);
+    await this.coveragePassesReady();
     const B = COVERAGE_WIDE_BLOCK;
     const width = Math.max(1, Math.ceil(map.width / B));
     const height = Math.max(1, Math.ceil(map.height / B));
@@ -626,59 +710,13 @@ export class CloudSystem {
       mipLevelCount: levels,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT,
     });
-    // k: the optical depth the ground sees under cover 1, along a sun 37 deg from the zenith.
-    const k = (Math.max(farOpticalDepth, 1e-3) / 0.8).toFixed(6);
-    const vertex = /* wgsl */ `
-        @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-          return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0);
-        }`;
-    const first = device.createShaderModule({
-      label: `${this.id}.coverage.wide`,
-      code: /* wgsl */ `
-        @group(0) @binding(0) var src: texture_2d<f32>;
-        ${vertex}
-        @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
-          let size = vec2i(textureDimensions(src));
-          let base = vec2i(p.xy) * ${B};
-          var sum = vec3f(0.0);
-          for (var y = 0; y < ${B}; y++) {
-            for (var x = 0; x < ${B}; x++) {
-              let t = textureLoad(src, min(base + vec2i(x, y), size - 1), 0);
-              sum += vec3f(exp(-${k} * t.r), t.r * t.r, t.r * t.g);
-            }
-          }
-          let mean = sum / ${B * B}.0;
-          return vec4f(saturate(-log(max(mean.x, 1e-6)) / ${k}), mean.y, mean.z, 1.0);
-        }`,
-    });
-    const next = device.createShaderModule({
-      label: `${this.id}.coverage.wide.mip`,
-      code: /* wgsl */ `
-        @group(0) @binding(0) var src: texture_2d<f32>;
-        ${vertex}
-        @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
-          let size = vec2i(textureDimensions(src));
-          let base = vec2i(p.xy) * 2;
-          var sum = vec3f(0.0);
-          for (var j = 0; j < 4; j++) {
-            let t = textureLoad(src, min(base + vec2i(j & 1, j >> 1), size - 1), 0);
-            sum += vec3f(exp(-${k} * t.r), t.g, t.b);
-          }
-          let mean = sum * 0.25;
-          return vec4f(saturate(-log(max(mean.x, 1e-6)) / ${k}), mean.y, mean.z, 1.0);
-        }`,
-    });
-    const pipeline = (module: GPUShaderModule, label: string): GPURenderPipeline =>
-      device.createRenderPipeline({ label, layout: 'auto', vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] } });
-    const firstPipeline = pipeline(first, `${this.id}.coverage.wide`);
-    const nextPipeline = pipeline(next, `${this.id}.coverage.wide.mip`);
     const encoder = device.createCommandEncoder({ label: `${this.id}.coverage.wide` });
     for (let level = 0; level < levels; level++) {
-      const p = level === 0 ? firstPipeline : nextPipeline;
+      const p = level === 0 ? passes.first.get() : passes.next.get();
       const source = level === 0 ? map.createView({ baseMipLevel: 0, mipLevelCount: 1 }) : wide.createView({ baseMipLevel: level - 1, mipLevelCount: 1 });
       const pass = encoder.beginRenderPass({ colorAttachments: [{ view: wide.createView({ baseMipLevel: level, mipLevelCount: 1 }), loadOp: 'clear', storeOp: 'store' }] });
       pass.setPipeline(p);
-      pass.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: source }] }));
+      pass.setBindGroup(0, device.createBindGroup({ layout: this.coverageLayout, entries: [{ binding: 0, resource: source }] }));
       pass.draw(3);
       pass.end();
     }
@@ -686,7 +724,17 @@ export class CloudSystem {
     return wide;
   }
 
-  private coverageFromBytes(bodyId: string, image: CoverageImage): GPUTexture {
+  /**
+   * The passes that make a coverage map are there: the set's pipelines and the core's mip pipeline of the maps'
+   * format (all created ahead; a map that arrives before them waits here, outside any frame).
+   */
+  private async coveragePassesReady(): Promise<void> {
+    if (!(await this.pipes.whenReady())) throw new Error('the pipelines that pack a coverage map could not be built');
+    await this.core.mips.prepare(COVERAGE_FORMAT);
+  }
+
+  private async coverageFromBytes(bodyId: string, image: CoverageImage): Promise<GPUTexture> {
+    await this.coveragePassesReady();
     const tex = this.createCoverageTexture(bodyId, image.width, image.height);
     this.device.queue.writeTexture({ texture: tex }, image.data, { bytesPerRow: image.width * 2 }, [image.width, image.height]);
     this.core.mips.generate(tex);
@@ -708,7 +756,7 @@ export class CloudSystem {
    * not idle), then with the full map, which takes its place. A reduced cover that cannot be read is reported
    * and the full map still comes.
    */
-  private async loadCoverage(def: BodyDef, params: CloudParams, show: (texture: GPUTexture | null, refining: boolean) => void): Promise<void> {
+  private async loadCoverage(def: BodyDef, params: CloudParams, show: (texture: GPUTexture | null, refining: boolean) => Promise<void>): Promise<void> {
     const tileset = def.terrain?.tileset;
     if (!tileset) return show(null, false);
     this.files ??= this.options.files ?? urlCoverageFiles(this.ctx.tilesUrl);
@@ -716,12 +764,12 @@ export class CloudSystem {
     if (!at) return show(null, false);
     if (at.coarse) {
       try {
-        show(await this.coverageFromFile(def.id, tileset, at.coarse.path, at.coarse.global.channels.length), true);
+        await show(await this.coverageFromFile(def.id, tileset, at.coarse.path, at.coarse.global.channels.length), true);
       } catch (err) {
         this.reportCoverageError(def.id, err);
       }
     }
-    show(await this.coverageFromFile(def.id, tileset, at.path, at.global.channels.length), false);
+    await show(await this.coverageFromFile(def.id, tileset, at.path, at.global.channels.length), false);
   }
 
   /** A coverage texture (with mips) from an image file of a tile set: `channels` 2 = grey + alpha, else colour. */
@@ -729,6 +777,7 @@ export class CloudSystem {
     const bytes = await this.files!.file(tileset, path);
     // Two channels arrive as grey + alpha: never let the decoder premultiply (ARCHITECTURE section 1, row 5).
     const bitmap = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    await this.coveragePassesReady();
     const device = this.device;
     const staging = this.core.createTextureChecked({
       label: `${this.id}.coverage.staging`,
@@ -740,24 +789,11 @@ export class CloudSystem {
     const tex = this.createCoverageTexture(bodyId, bitmap.width, bitmap.height);
     bitmap.close();
     // rg = (coverage, cloud top): grey + alpha sources carry them in r and a, colour sources in r and g.
-    const greyAlpha = channels === 2;
-    const module = device.createShaderModule({
-      label: `${this.id}.coverage.pack`,
-      code: /* wgsl */ `
-        @group(0) @binding(0) var src: texture_2d<f32>;
-        @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-          return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0);
-        }
-        @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
-          let t = textureLoad(src, vec2i(p.xy), 0);
-          return vec4f(t.r, ${greyAlpha ? 't.a' : 't.g'}, 0.0, 1.0);
-        }`,
-    });
-    const pipeline = device.createRenderPipeline({ label: `${this.id}.coverage.pack`, layout: 'auto', vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format: 'rg8unorm' }] } });
+    const pipeline = (channels === 2 ? this.packPipelines.greyAlpha : this.packPipelines.colour).get();
     const encoder = device.createCommandEncoder({ label: `${this.id}.coverage.pack` });
     const pass = encoder.beginRenderPass({ colorAttachments: [{ view: tex.createView({ baseMipLevel: 0, mipLevelCount: 1 }), loadOp: 'clear', storeOp: 'store' }] });
     pass.setPipeline(pipeline);
-    pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: staging.createView() }] }));
+    pass.setBindGroup(0, device.createBindGroup({ layout: this.coverageLayout, entries: [{ binding: 0, resource: staging.createView() }] }));
     pass.draw(3);
     pass.end();
     device.queue.submit([encoder.finish()]);
@@ -773,7 +809,7 @@ export class CloudSystem {
 
   /** Nothing is being built or is on its way: a layer that draws from a reduced cover is NOT idle (its full map is coming). */
   isIdle(): boolean {
-    if (!this.noiseReady) return false;
+    if (!this.noiseReady && !this.noiseFailed) return false;
     for (const e of this.coverage.values()) if (e.state === 'loading' || e.refining) return false;
     return true;
   }
@@ -1124,11 +1160,6 @@ export class CloudSystem {
     this.lightChange.fill(0);
     this.lastSunFixed = null;
     if (cloudTime !== undefined) this.cloudTime = cloudTime;
-  }
-
-  /** The pipelines of the cloud passes, for `shaders.warm` (created ahead, off the GPU process's main thread). */
-  pipelines(): Tracked<unknown>[] {
-    return [this.marchPipeline, this.marchFinePipeline, this.resolvePipeline, this.shadowPipeline, this.shadowInPlacePipeline, this.shadowBlitPipeline, this.shadowFilterPipeline, this.momentMipPipeline];
   }
 
   private ensureGroups(tables: { transmittance: GPUTextureView; irradiance: GPUTextureView }): void {

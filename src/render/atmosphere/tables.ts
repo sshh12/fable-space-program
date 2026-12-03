@@ -10,7 +10,7 @@
  * BodyUniform.fixedX.w).
  */
 import type { FrameContext, RenderContext } from '@/core/contracts/render';
-import { coreOf, type Tracked } from '@/render/core';
+import { coreOf, type AddPipeline, type Tracked } from '@/render/core';
 import { AERIAL_SIZE, MULTISCATTER_LUT_SIZE, SKY_IRRADIANCE_LUT_SIZE, SKY_VIEW_LUT_SIZE, TRANSMITTANCE_LUT_SIZE } from './math';
 import { AERIAL_COMPUTE_WGSL, MULTISCATTER_COMPUTE_WGSL, SKY_IRRADIANCE_COMPUTE_WGSL, SKY_VIEW_COMPUTE_WGSL, TRANSMITTANCE_COMPUTE_WGSL } from './shaders/luts';
 
@@ -65,7 +65,11 @@ export class AtmosphereTables {
   /** Bumped whenever the table textures were re-created (bind groups that reference them must be rebuilt). */
   version = 0;
 
-  constructor(private readonly ctx: RenderContext) {
+  /** `add`: the feature's pipeline set (the table passes are created ahead with its other pipelines; `encode` is for frames whose set is ready). */
+  constructor(
+    private readonly ctx: RenderContext,
+    add: AddPipeline,
+  ) {
     const device = (this.device = ctx.device);
     const core = coreOf(ctx);
     this.skyView = core.createTextureChecked({ label: 'atmosphere.skyView', format: FORMAT, size: [SKY_VIEW_LUT_SIZE[0], SKY_VIEW_LUT_SIZE[1]], usage: STORAGE });
@@ -90,11 +94,11 @@ export class AtmosphereTables {
     const storage = (binding: number, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry => ({ binding, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: FORMAT, viewDimension } });
     const stage = (label: string, wgsl: string, entries: GPUBindGroupLayoutEntry[]): ComputeStage => {
       const layout = device.createBindGroupLayout({ label, entries });
-      const pipeline = core.shaders.tracked(() =>
+      const pipeline = add((module) =>
         device.createComputePipeline({
           label,
           layout: device.createPipelineLayout({ label, bindGroupLayouts: [ctx.frameBindGroupLayout, layout] }),
-          compute: { module: ctx.shaders.createModule(label, wgsl), entryPoint: 'main' },
+          compute: { module: module(label, wgsl), entryPoint: 'main' },
         }),
       );
       return { layout, pipeline, group: null };
@@ -106,11 +110,6 @@ export class AtmosphereTables {
       skyView: stage('atmosphere.skyView', SKY_VIEW_COMPUTE_WGSL, [uniform, sampled(1, '2d-array'), sampled(2, '2d-array'), storage(3, '2d'), sampled(4, '2d'), sampled(5, '2d-array')]),
       aerial: stage('atmosphere.aerial', AERIAL_COMPUTE_WGSL, [uniform, sampled(1, '2d-array'), sampled(2, '2d-array'), sampled(3, '2d'), sampled(4, '2d'), storage(5, '3d'), storage(6, '3d')]),
     };
-  }
-
-  /** The pipelines of the table passes, for `shaders.warm` (created ahead, off the GPU process's main thread). */
-  pipelines(): Tracked<unknown>[] {
-    return Object.values(this.stages).map((s) => s.pipeline);
   }
 
   /** True once the static tables hold data for the current bodies. */

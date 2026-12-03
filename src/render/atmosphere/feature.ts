@@ -13,7 +13,7 @@
  */
 import type { BodyDef } from '@/core/contracts/defs';
 import { RENDER_FORMATS, type FrameContext, type RenderContext, type RenderFeature } from '@/core/contracts/render';
-import { cameraBasis, coreOf, f16ToF32, lensShiftOf, MAX_BODIES, readTexturePixels, type CoreApi, type ManagedTarget, type TemporalFeature, type Tracked } from '@/render/core';
+import { addFullscreenPipeline, cameraBasis, coreOf, f16ToF32, lensShiftOf, MAX_BODIES, PipelineSet, readTexturePixels, type CoreApi, type ManagedTarget, type TemporalFeature, type Tracked } from '@/render/core';
 import { ATMOSPHERE_QUALITY } from './quality';
 import { airglowShows, resolveAirglow, type AirglowLayer } from './airglow';
 import { CloudSystem, type CoverageImage } from './clouds';
@@ -116,6 +116,15 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
   let device: GPUDevice;
   let tables: AtmosphereTables;
   let clouds: CloudSystem | null = null;
+  /**
+   * Every pipeline of the package (the march, the composites, the tables' passes, the clouds' passes and what
+   * the clouds make once): created ahead and asynchronously from `init` on, which does not wait for them. A
+   * frame asks `pipes.ready()` first; one that comes before they exist draws no air and no cloud (the other
+   * features read the neutral tables, as when no atmosphere is in range) and the feature is busy.
+   */
+  let pipes: PipelineSet;
+  /** The pipelines existed when this frame was prepared. */
+  let drawable = false;
   const uniforms = new AtmoUniforms();
   let uniformBuffer: GPUBuffer;
 
@@ -272,7 +281,8 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
       c.shaders.register('atmosphere_cloud_shadow', CLOUD_SHADOW_WGSL);
 
       uniformBuffer = device.createBuffer({ label: `${id}.uniforms`, size: ATMO_UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      tables = new AtmosphereTables(c);
+      pipes = new PipelineSet(core.shaders, id, core.reportError);
+      tables = new AtmosphereTables(c, pipes.add);
 
       const solid = (label: string, format: GPUTextureFormat, texel: ArrayBufferView<ArrayBuffer>): GPUTextureView => {
         const t = device.createTexture({ label, format, size: [1, 1], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -310,7 +320,7 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
         label: `${id}.composite`,
         entries: [tex(0), tex(1), tex(2, 'unfilterable-float'), tex(3, 'unfilterable-float'), tex(4, 'unfilterable-float'), tex(5, 'depth')],
       });
-      marchPipeline = core.fullscreenPipeline({
+      marchPipeline = addFullscreenPipeline(pipes.add, c, {
         label: `${id}.march`,
         fragment: marchFsWgsl(false),
         layouts: [marchLayout],
@@ -324,7 +334,7 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
         label: `${id}.compositeFine`,
         entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }, tex(1, 'unfilterable-float'), tex(2, 'unfilterable-float')],
       });
-      marchFinePipeline = core.fullscreenPipeline({
+      marchFinePipeline = addFullscreenPipeline(pipes.add, c, {
         label: `${id}.marchFine`,
         fragment: marchFsWgsl(true),
         layouts: [marchLayout],
@@ -335,8 +345,8 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
       // without the feature the same result takes a multiply draw followed by an add draw in the same pass.
       const modes: ('dual' | 'mul' | 'add')[] = device.features.has('dual-source-blending') ? ['dual'] : ['mul', 'add'];
       compositePipelines = modes.map((mode) =>
-        core.shaders.tracked(() => {
-          const module = c.shaders.createModule(`${id}.composite.${mode}`, compositeFsWgsl(mode));
+        pipes.add((moduleOf) => {
+          const module = moduleOf(`${id}.composite.${mode}`, compositeFsWgsl(mode));
           return device.createRenderPipeline({
             label: `${id}.composite.${mode}`,
             layout: device.createPipelineLayout({ label: `${id}.composite`, bindGroupLayouts: [c.frameBindGroupLayout, compositeLayout] }),
@@ -347,8 +357,8 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
         }),
       );
       compositeFinePipelines = modes.map((mode) =>
-        core.shaders.tracked(() => {
-          const module = c.shaders.createModule(`${id}.compositeFine.${mode}`, compositeFineFsWgsl(mode));
+        pipes.add((moduleOf) => {
+          const module = moduleOf(`${id}.compositeFine.${mode}`, compositeFineFsWgsl(mode));
           return device.createRenderPipeline({
             label: `${id}.compositeFine.${mode}`,
             layout: device.createPipelineLayout({ label: `${id}.compositeFine`, bindGroupLayouts: [c.frameBindGroupLayout, compositeFineLayout] }),
@@ -361,11 +371,13 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
 
       if (opts.clouds !== false) {
         const hasClouds = Object.values(c.defs.bodies).some((b) => b.render.clouds && b.render.atmosphere);
-        if (hasClouds) clouds = new CloudSystem(c, uniformBuffer, { id, coverageMaps: opts.coverageMaps, ...(opts.files ? { files: opts.files } : {}) });
+        if (hasClouds) clouds = new CloudSystem(c, uniformBuffer, { id, pipes, coverageMaps: opts.coverageMaps, ...(opts.files ? { files: opts.files } : {}) });
       }
-      // Every pipeline of the package is created ahead, off the GPU process's main thread (RENDER_API 17.8):
-      // a `get()` where a pass is drawn then costs nothing.
-      await core.shaders.warm([marchPipeline, marchFinePipeline, ...compositePipelines, ...compositeFinePipelines, ...tables.pipelines(), ...(clouds ? clouds.pipelines() : [])]);
+      // Every pipeline of the package is being created from here on, off the main thread and off the GPU
+      // process's (RENDER_API 17.8). THE START DOES NOT WAIT FOR THEM (it did: 1.6 s of the app's run c10 in
+      // which no other feature could start): `renderer.warm()` waits for them before a first frame, and a
+      // frame that comes earlier draws no air (`prepare`).
+      pipes.ready();
     },
 
     prepare(frame) {
@@ -379,7 +391,10 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
         renderHeight: rh,
         fovY: frame.camera.fovY,
       });
-      active = selection.bodies.length > 0;
+      // (A frame before the pipelines exist, or after a chunk of one was replaced: nothing of the air is drawn
+      // or computed in it; the creation of what is missing is under way, asynchronously.)
+      drawable = pipes.ready();
+      active = drawable && selection.bodies.length > 0;
 
       const u = uniforms;
       const b0 = selection.bodies[0];
@@ -430,7 +445,7 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
     },
 
     compute(frame, encoder) {
-      if (layers.length === 0) return;
+      if (layers.length === 0 || !drawable) return;
       if (clouds) clouds.compute(frame, encoder, cloudBodyIndex >= 0);
       tables.encode(frame, encoder, active);
     },
@@ -519,8 +534,9 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
       if (cloudsOn) clouds!.endFrame(frame);
     },
 
+    // (Busy while the pipelines are being created: no picture is taken of a frame without its air.)
     isIdle() {
-      return (layers.length === 0 || tables.ready) && (clouds ? clouds.isIdle() : true);
+      return pipes.settled() && (layers.length === 0 || tables.ready) && (clouds ? clouds.isIdle() : true);
     },
 
     dispose() {

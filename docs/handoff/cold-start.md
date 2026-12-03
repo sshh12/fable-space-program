@@ -10,6 +10,44 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 22:50 UTC, BUILDER 3, RUNNING. This line supersedes builder 3's line of 22:32 below.
+  NOT MET / NOT FLOWN, said first:
+  - T1 IS NOT MEASURED AGAIN (the app's cold start is the app's run); what this builder cuts is the starts' own
+    work: the cockpit's (0.77 s in c10), the atmosphere's wait for its own compilation (1.61 s) and its two
+    tasks of about 90 ms; the vehicle's and the site's (0.33 + 0.26 s, both inside the task c10 booked to the
+    terrain) are NOT CUT YET.
+  - THE COCKPIT'S START (644eedca) AND THE BANDS (cfe5e30d) ARE IN THEIR FIRST BROWSER FLIGHT: builder 3's
+    image gate took pages of 98017598 at 22:42Z (out/scratch/cold-start/logs/b3-g0-image-gate.log). AT 10 OF
+    33: `pad-noon` 200, `pad-sunset` 127, `ascent-cloud-deck` 909 (the known three at their counts: THE BANDS
+    DO NOT MOVE THE PADS' WIRES EITHER WAY), the ascents and the LEO views with the capsule at 0. NOT READ TO
+    THE END. NOT RUN: cockpitStart.spec.ts, tests/browser/cockpit, textureProof.spec.ts (it must be green on
+    cfe5e30d), vehicleTextures.spec.ts (the longest frame's upload), featureStarts before and after.
+  - THE ATMOSPHERE'S START (item 4) IS COMMITTED WITH THIS LINE AND UNFLOWN (section 17): its pipelines
+    through a `PipelineSet` with NO WAIT in `init`, the noise volumes' CPU work in a worker, the clouds'
+    coverage passes created ahead. If a view of the air or of the clouds differs or errs, that commit is the
+    one to look at.
+  - ITEM 2a (request app-integration-28): no browser number yet, before or after (builder 2's two runs of the
+    spec both failed on its wait; the wait is rewritten in cfe5e30d and unflown; which feature keeps the app's
+    URL flight from idle at 2560 x 1440 is not known - `window.__app.busyFeatures()` is printed by the spec).
+  - ITEM 2b (the vehicle's and the site's starts): NOT BUILT. MEASURED HEADLESS: the vehicle 25 parts in
+    487 ms cold (four of 50 ms or more), the site 34 structures in 276 ms (the tower 101 ms). THE LEAD'S WORD:
+    nothing before a craft or a pad is in the scene or asked ahead; a worker; the same bytes. WHAT STANDS IN
+    THE WAY OF THE WORKER: a part's visual carries functions (`pose`, `lights`), which no message can hold.
+    IN THE WORKING TREE, UNCOMMITTED AND INERT (src/render/vehicle/geom/builder.ts, prims.ts): a generator
+    can be run for its functions alone (`withoutGeometry`: builders and primitives emit nothing) - headless
+    (out/scratch/cold-start/vehicleHollow.ts) 25 parts in 146 ms cold, the dearest heron-descent-stage 45,
+    kestrel-capsule 31, heron-ascent-stage 31; 34 structures in 82 ms, the groundworks 38. THE PLAN: the page
+    runs each generator hollow for its functions when its part is first needed, a worker runs it whole for the
+    arrays (the definitions cross a structured clone in 4.7 ms), a unit test holds the hollow run's `pose` and
+    `lights` to the whole run's for every part and the worker's arrays to the bytes built on the spot.
+  - ITEM 5 (capability-settings-10): not begun.
+  MET SO FAR:
+  - ITEM 0: BUILDER 2's GATE IS THE FIRST BROWSER PROOF OF 6c411db7 AND d8b9b23d - 26 of 33, the seven known
+    at their counts, every checkpoint with the cabin at 0 (the line of 22:20 below).
+  - THE CORE'S ADDITIONS (the lead's word given for each): 6892f431 `PipelineSet`, `MipGenerator.prepare`;
+    f12a689d `PipelineSet.whenReady()`, `addFullscreenPipeline` (tests/unit/render-core/pipelineSet.test.ts 8
+    of 8).
+
 - 2026-12-03 22:20 UTC, BUILDER 2, AFTER ITS LAST LINE: THE QUEUED JOB DID RUN, AND IS READ. This line
   supersedes the line below where it says "queued, not read".
   - THE IMAGE GATE ON THE COCKPIT'S MAPS AND THE GARBAGE CUTS (compare only; pages of 36afa2a2, which hold
@@ -785,3 +823,41 @@ WHAT IT IS NOW.
 - SPECS: tests/browser/cold-start/cockpitStart.spec.ts (functional: no synchronous pipeline in the start,
   every synchronous creation after the asynchronous one of the same pipeline, the worker, the frames' words,
   the bake against the CPU); featureStarts.perf.spec.ts (the tasks and what ran in them).
+
+## 17. THE ATMOSPHERE'S START (builder 3; the lead's item 4). State and numbers: section 0
+
+WHAT THE START WAS (the app's run c10: 1.61 s, two tasks of about 90 ms, 18 synchronous and 18 asynchronous
+pipelines), read from the code:
+- THE 1.6 s WERE A WAIT: `init` ended in `await core.shaders.warm([...])` - the pipelines were created
+  asynchronously already (the 18), and the 18 "synchronous" ones are the library's builds for keeps after them,
+  answered from the device's cache. Nothing held the main thread, but no other feature could start meanwhile.
+- THE TABLES ARE MADE ON THE GPU, IN FRAMES (tables.ts `encode`: the static ones once, the sky view and the
+  aerial volume every frame): they never held the start.
+- THE TWO TASKS OF ABOUT 90 ms WERE THE CLOUD NOISE: `CloudSystem.generateNoise` generates the two volumes on
+  the GPU, reads them back, and then decoded the half floats, equalised the channels, made the mip levels and
+  their bytes ON THE MAIN THREAD, once for the base volume (128^3 x 4) and once for the detail volume.
+- AND FOUND BESIDE THEM: the noise pass's pipeline was created synchronously in the constructor; every
+  coverage map that arrived (the reduced cover, then the full map) created three pipelines synchronously with
+  `layout: 'auto'` (the pack, the wide map's two passes) and the core's `mipgen.rg8unorm` at its first.
+
+WHAT IT IS NOW.
+- `init` DOES NOT WAIT. Every pipeline of the package is added to one `PipelineSet` (the march and the fine
+  march through `addFullscreenPipeline`, the composites, the tables' five passes, the clouds' eight passes,
+  the noise pass, the coverage pack's two and the wide map's two per far shadow depth of the library's cloud
+  bodies) and created from the end of `init` on. A frame asks `pipes.ready()` in `prepare`: one that comes
+  before they exist is not `active` (no air, no cloud, the neutral tables published - the state the feature
+  has for "no atmosphere in range") and computes nothing; `isIdle()` is false until the set is settled.
+  `renderer.warm()` waits for them as before, so a page that awaits it has its air in its first frame.
+- THE NOISE VOLUMES: generated as soon as the noise pass's own pipeline exists (`shaders.warm` of that one
+  item: not behind the march's compilation); what follows the read-back is `finishNoiseVolume`
+  (src/render/atmosphere/noiseVolume.ts, pure; `equalise`, `downsampleVolume`, `channelStd` moved there and
+  still exported by clouds.ts) IN A WORKER (noiseWorker.ts), the volume transferred in, the levels' bytes
+  transferred out. tests/unit/atmosphere/noiseVolume.test.ts: byte for byte and number for number the steps
+  as they stood. A noise that cannot be made is reported and is a stated state (`noiseFailed`: no cloud, not
+  busy for ever).
+- A COVERAGE MAP waits, outside any frame, for the set and for the core's mip pipeline of its format
+  (`coveragePassesReady`), builds its wide map first and then changes its entry in one turn (so no frame has
+  the new map with the old wide map); a supplied map (`coverageMaps`) goes the same way and is no longer in
+  from the first `prepare`. Its WGSL is the text that stood inline; the group's layout is explicit.
+- NOT FLOWN: any of it. The pictures are the image gate's (every view of the Earth's air and clouds);
+  tests/browser/cold-start/cloudCover.spec.ts and tests/browser/atmosphere are its functional specs.
