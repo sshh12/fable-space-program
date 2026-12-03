@@ -6,6 +6,18 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 03:20 UTC, BUILDER 2, AFTER THE DELETION (the lead's word: the step cost accepted as a stated
+  deviation, request session-switch-3 granted, then delete). THE OLD HOST IS DELETED (ee8aca7c; the fixtures
+  moved, ac176b06; tests/unit/sim-world and src/sim/world are gone). The headless gate after it: section 2c
+  (mission 38 of 39 twice at `d534fd6218d2189d`; 82 files, 750 of 750; `git grep` finds no import). THE BROWSER
+  LINES AFTER IT, in batches under 45 minutes: RUN 2 (03:02 to 03:15 UTC, 12.6 min, pages of af99d367 which
+  holds the deletion): the bench spec 4 of 4, chase framing 5 of 5, pad pools 2 of 2 (11 of 11); and THE TRIAGE
+  of the five integration tests that are red on pages without a session, on the commit before the flip
+  (992b1e69): clouds (b), multi-pad, terrain (d) for the Earth and terrain (e) FAIL THERE TOO; origin
+  lunar-surface-cockpit passed there. RUN 3 IS QUEUED behind another builder's batch (`batch.mjs run3 images
+  frame origin`: the eight session-driven reference images with the two sea controls and the chase framing,
+  after the lead's re-record of 2026-12-02 under the new Chrome; the app's frame; the origin test on HEAD).
+
 - 2026-12-03 01:40 UTC, BUILDER 2'S STOP (section 8 says what is left, in order). After the line below: the
   scenario's start modules moved to src/sim/island (76912191) and tests/unit/sim-world moved to
   tests/unit/session and tests/unit/sim-island but for its shared fixtures (52924fc5; request session-switch-3);
