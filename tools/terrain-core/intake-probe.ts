@@ -207,7 +207,8 @@ async function main(): Promise<void> {
     tile: (set, layer, key) => {
       asked++;
       const b = held.get(keyOf(set, layer, key));
-      if (b === undefined) throw new Error(`the probe holds no ${keyOf(set, layer, key)}`);
+      // (what the loads did not read - the disc of the first uses below - comes from the files)
+      if (b === undefined) return fsSource.tile(set, layer, key);
       return arrival === 'once' ? Promise.resolve(b) : new Promise((resolve) => setImmediate(() => resolve(b)));
     },
     file: (set, rel) => fsSource.file(set, rel),
@@ -273,6 +274,24 @@ async function main(): Promise<void> {
     console.log(`  the seams: ${fmt(seamMs)} ms for ${placed} height tiles (${fmt(seamMs / Math.max(1, placed))} a tile)`);
     const intake = (tp.diagnostics() as unknown as { intake?: unknown }).intake;
     if (intake !== undefined) console.log(`  the store's intake: ${JSON.stringify(intake)}`);
+    // What a loaded body does at its FIRST USE, outside the load (one synchronous call each, timed whole): the
+    // field by place decoded at the first bound by place, the collision memo allocated by the first disc.
+    const dir = { x: 0.48, y: -0.6, z: Math.sqrt(1 - 0.48 * 0.48 - 0.36) };
+    const timed = (f: () => unknown): number => {
+      const s = performance.now();
+      f();
+      return performance.now() - s;
+    };
+    const boundFirst = timed(() => tp.stableSurfaceBoundAt(id, dir, 0));
+    const boundAgain = timed(() => tp.stableSurfaceBoundAt(id, dir, 0));
+    const memoBefore = tp.diagnostics().collisionMemoBytes[id]!;
+    let disc: Promise<unknown> = Promise.resolve();
+    const discCall = timed(() => (disc = tp.loadDisc(id, dir, 100, `probe-disc:${id}`)));
+    console.log(
+      `  first uses, outside the load: stableSurfaceBoundAt ${fmt(boundFirst)} ms the first time (the field by place decoded), ${fmt(boundAgain)} ms the second; ` +
+        `the call of the first loadDisc ${fmt(discCall)} ms (the collision memo: ${memoBefore} B before, ${tp.diagnostics().collisionMemoBytes[id]} B after)`,
+    );
+    await disc;
   }
   if (hooked) hook.disable();
 }

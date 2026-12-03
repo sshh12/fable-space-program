@@ -464,11 +464,15 @@ THE STATE (these lines are true at every commit of this section; the newest comm
   green, "every terrain query on final data" and the replay on late tile I/O green; the one red is the two
   tile-identity lines that wait for the user. Never run with MISSION_UPDATE_GOLDEN; tests/mission/golden.json
   untouched (log out/scratch/terrain-core/mission-worktree-1.log).
-- NOT RUN YET AT THIS COMMIT: the suites through at-head (tests/unit/terrain-core, tests/unit/session,
-  tests/universe), and THE BROWSER RUN (the proof of the request's line: the pages of a browser run are a
-  snapshot of the latest commit, so it can only follow this commit). Until that run nothing here says the line
-  "no display interval of 33 ms or more" is held in a browser.
-- THE REQUEST FILE is not answered yet (docs/requests/app-integration-33.md stays `open` until the browser run).
+- THROUGH AT-HEAD ON cf4f3317 (the commit of the intake): `node tools/dev/heavy.mjs --class=cpu -- node
+  tools/dev/at-head.mjs -- npx vitest run tests/unit/terrain-core tests/unit/session tests/universe` 125 files
+  passed and 1 skipped, 1,209 tests passed and 3 skipped (log out/scratch/terrain-core/at-head-cf4f3317.log).
+- THE BROWSER RUN IS NOT FLOWN YET (queued on the GPU since 21:31 UTC behind other builders' runs:
+  `MISSION_VIA=menu MISSION_UNTIL=MAX_Q node tools/dev/heavy.mjs --class=gpu -- npx playwright test
+  --project=mission`, the app's run m4 again; its pages are the latest commit; log
+  out/scratch/terrain-core/browser-m5-legs.log). Until it has flown nothing here says the line "no display
+  interval of 33 ms or more" is held in a browser, and THE REQUEST FILE is not answered
+  (docs/requests/app-integration-33.md stays `open`).
 
 ### The measurement (headless, Node 24, this machine beside other builders' runs; `npx tsx tools/terrain-core/intake-probe.ts`)
 
@@ -490,8 +494,11 @@ and the promise jobs. BEFORE the intake (logs out/scratch/terrain-core/probe-bef
   0.09 ms, the quantisation back to counts 0.065 to 0.08 ms, the seams 0.12 to 0.17 ms of a height tile. About
   half a millisecond of the thread a tile: 0.75 s for the two bodies, which is the stall the browser showed (nine
   frames, 0.65 s).
-- NOT IN THE LOAD: the collision memo (`loadBody` allocates none; a disc's request does, in one allocation), the
-  field by place (decoded at the first `stableSurfaceBoundAt`, not measured here).
+- NOT IN THE LOAD, AND NOT CURED BY THE INTAKE (a loaded body's FIRST USES, each one synchronous call, timed
+  whole by the probe): the first `stableSurfaceBoundAt` on the Earth takes 10.2 to 11.3 ms (the field by place,
+  level 8, is decoded there; the Moon's 2.2 ms; 0.02 ms ever after), in whichever frame asks first; the call of
+  the first `loadDisc` 0.6 to 3.7 ms (the collision memo's 21,632,000 B are allocated in it; `loadBody`
+  allocates none). Nobody asked for these; the lead decides whether the field's decode moves into the load.
 
 So the cause is as the request says: not one long task but thousands of short ones, each answer decoded where it
 arrived, queued ahead of every frame.
