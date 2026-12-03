@@ -218,6 +218,23 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
   (4, up to 30) in every document, the census's inside its document. `LiveDocument` and `StatusDocument` GO
   INTO src/core/contracts/net.ts WITH THE COMMIT THAT BUILDS THE PUBLISHER (the lead's word): until then the
   client keeps its own `LiveDocument` (src/client/poll/index.ts).
+- **ANNOUNCED BY BUILDER 6 BEFORE IT LANDS (2026-12-03; what the paragraph above did not say; NO WIRE CHANGE,
+  the protocol stays 8).** (a) EVERY ROUTE OF THE API AND OF THE PUBLISHER ANSWERS A PREFLIGHT: `OPTIONS` ->
+  204 with `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET, POST, OPTIONS`,
+  `Access-Control-Allow-Headers: authorization, content-type`, `Access-Control-Max-Age: 600`; every answer
+  carries `Access-Control-Expose-Headers: Retry-After`. (b) EVERY 429 has `Retry-After` in whole seconds and
+  the JSON body `{ error: string, retryAfterS: number }`. (c) THE RECOVERY CODE is 20 characters of Crockford
+  base32 (100 bits) written in four groups, `XXXXX-XXXXX-XXXXX-XXXXX`; it is read without regard to case,
+  hyphens and spaces, with O as 0 and I or L as 1. (d) `POST /api/account/rename { accountId, callsign, proof }`
+  -> 200 `{ callsign }` (`proof`: base64 of the device key's signature over utf8('rename:' + accountId + ':' +
+  the new callsign in upper case)); 400 for a callsign that is not allowed, 401 for a proof that does not
+  verify, 409 when it is taken, 429 with `Retry-After` inside 30 days of the last rename. (e) `POST
+  /api/account/delete { accountId, proof }` -> 200 `{ deleted: true }` (`proof` over utf8('delete:' +
+  accountId)): the account, its device keys and its recovery code are gone and the callsign is free; its
+  ships are the universe's and lapse by the expiry rules. (f) A NEW SESSION BEYOND THE ADMISSION CAP is
+  refused `full` with `queue { position, etaSeconds }` and `retryAfterMs` (a resume is never refused by the
+  cap). (g) `LiveDocument.lobbies` holds this one lobby; `LiveDocument.feed` holds the newest 50 lines the
+  directory made for any connected pilot (the universe states no public ticker of its own).
 - **PROTOCOL 7 IS IN: COMMIT 5260fb6e (builder 4, 2026-12-03; announced here in ab83f8b4 before it landed;
   ONE STEP).** `WIRE_PROTOCOL_VERSION` is 7 for everybody who imports it: a client built before the commit is
   refused `protocol`. The nine transcripts are recorded again (every stated outcome reached; 20 lines differ:
