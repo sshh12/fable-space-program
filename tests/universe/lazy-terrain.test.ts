@@ -28,8 +28,9 @@ import { ManualTime, MemoryStorage } from '@/universe/memory';
 import type { Effect } from '@/universe/records';
 import { restoreUniverse, Universe } from '@/universe/universe';
 import { createRealTerrain, loadLibraryOver } from '../../tools/sim/realWorld';
-import { TICK0, VEHICLE } from '../unit/sim-island/helpers';
+import { controls, TICK0, VEHICLE } from '../unit/sim-island/helpers';
 import { hasTiles, passOver, terrainOf } from '../unit/sim-island/lazyGround';
+import { rule } from './mutation';
 
 const TPS = 120;
 const MIB = 1024 * 1024;
@@ -71,9 +72,9 @@ function fragment(defs: DefLibrary, id: string, r: Vec3, v: Vec3): Vessel {
   return piece;
 }
 
-function lab(defs: DefLibrary, system: BodySystem, terrain: TerrainAuthority, rules: UniverseRules = DEFAULT_UNIVERSE_RULES): Lab {
+function lab(defs: DefLibrary, system: BodySystem, terrain: TerrainAuthority, rules: UniverseRules = DEFAULT_UNIVERSE_RULES, storage: MemoryStorage | null = null): Lab {
   const time = new ManualTime(1_000_000, 1_900_000_000_000);
-  const u = new Universe({ defs, system, rules, time, storage: new MemoryStorage(), epochTick: TICK0 });
+  const u = new Universe({ defs, system, rules, time, storage: storage ?? new MemoryStorage(), epochTick: TICK0 });
   const host = new UniverseHost({ universe: u, terrain });
   const out: Lab = {
     u,
@@ -383,8 +384,138 @@ describe.skipIf(!hasTiles('iapetus', 'mimas'))('the ground of an away body under
   // islands fly low over two away bodies; the restarted process is given a terrain authority whose memory holds
   // ONE of the two. `restoreHost` must come back: the island whose body fits is replayed to its durable tick; the
   // other stands with the rest of its journal, nothing looks at it, the executor holds it for terrain and tells
+  // THE SEAT TAKEN AGAIN INSIDE A BODY'S LOAD (the session switch's review 1, finding 1; builder F9). A craft within
+  // reach of an away body's ground; its pilot leaves the seat: the island is dissolved and lets go of the body, the
+  // far set asks for it again. The pilot takes the seat again before that load is in: the far set does not give
+  // up an object that waits for its body, and `UniverseHost.moveIn` returned: the island the directory opened for
+  // the seat stayed empty for good, the row said attended, and the craft fell on rails, unflown.
+
+  /** ann in a capsule 30 km over Iapetus at 0.6 of the circular speed (its conic meets the ground), the body in; she leaves the seat and takes it again at once. */
+  async function seatTakenAgain(storage: MemoryStorage | null = null) {
+    const terrain = await terrainOf(defs, 'iapetus', true);
+    const lb = lab(defs, system, terrain, DEFAULT_UNIVERSE_RULES, storage);
+    const info = system.body('iapetus');
+    const radius = info.radius + 30_000;
+    const first = lb.fly('alpha', 'ann', 'iapetus', { x: radius, y: 0, z: 0 }, { x: 0, y: 0.6 * Math.sqrt(info.mu / radius), z: 0 });
+    // (THE FIRST SEAT IS THE SAME CASE: the craft was entered a call before, its far set's request for the body is
+    // in flight, and the island of the seat waits for the craft until the body is in.)
+    await lb.run(30, 0.5);
+    expect(terrain.bodyLoaded('iapetus')).toBe(true);
+    expect(lb.host.islands.get(first)?.island.member('alpha')?.pilot ?? null).toBe('ann');
+    // SHE LEAVES THE SEAT (U16, an explicit leave): her island is dissolved and lets go of the body, and the far set
+    // that holds the craft now waits for the body it needs.
+    expect(lb.u.leave('ann').ok).toBe(true);
+    lb.host.settle();
+    // (This near the ground the craft is flown on unattended, in an island of its own: the island of the seat is
+    // gone all the same, and no island holds the craft: it waits in the far set for the body.)
+    expect(['passive', 'unattended']).toContain(lb.u.vessel('alpha')!.status);
+    expect(lb.host.islands.has(first)).toBe(false);
+    expect(lb.host.islandOfMember('alpha')).toBeNull();
+    const far = lb.host.farObject('alpha')!;
+    expect(far.far.lagging(far.object)).toBe(true);
+    // THE HOLD WAS HANDED OVER (review 1, finding 11; `UniverseHost.handingOver`): the body was not given back when
+    // the island let go, and is not read again; the far set's own request is answered at the next await.
+    expect(terrain.bodyLoaded('iapetus')).toBe(true);
+    // SHE TAKES IT AGAIN, AT ONCE: the directory gives the seat and opens an island for it.
+    expect(lb.u.attach('ann', 'alpha')).toMatchObject({ ok: true });
+    lb.host.settle();
+    expect(terrain.bodyLoaded('iapetus')).toBe(true);
+    const row = lb.u.vessel('alpha')!;
+    expect(row.status).toBe('attended');
+    const islandId = row.islandId!;
+    const hosted = lb.host.islands.get(islandId)!;
+    const openedAt = hosted.island.tick;
+    // NOT IN YET, AND THE ISLAND DOES NOT MOVE (the far set's request is never answered within the call that made
+    // it, 5.6): a step is answered held, which means no step was made; the tick stands; a `settle()` changes nothing.
+    expect(hosted.island.member('alpha')).toBeNull();
+    expect(lb.host.farObject('alpha')).not.toBeNull();
+    expect(lb.host.step(islandId)?.held).toBe(true);
+    lb.host.settle();
+    expect(hosted.island.member('alpha')).toBeNull();
+    expect(hosted.island.tick).toBe(openedAt);
+    expect(lb.host.terrainPending()).not.toBeNull();
+    return { lb, terrain, islandId, openedAt };
+  }
+
+  rule(['host.moveInLater', 'host.rehomeHold', 'host.handOverHold'], 'the seat taken again while the craft waits in the far set for its body: the body is not given back in between; the island opened for the seat is held, not stepped, until the far set\'s request is answered; then the craft is in its island at the tick the hold ended, attended, its pilot at the helm and her levers taken', async () => {
+    const { lb, islandId, openedAt } = await seatTakenAgain();
+    const hosted = lb.host.islands.get(islandId)!;
+    // AS A SESSION DRIVES IT (request universe-directory-18): it holds its clock while its craft is outside its
+    // island, makes no step, and gives the host its turn with `settle()`. THE REQUEST IS ANSWERED (the body never
+    // left memory: the answer is the next await): that `settle()` moves the craft in, at the tick the island stood at.
+    expect(hosted.island.member('alpha')).toBeNull();
+    const pending = lb.host.terrainPending();
+    if (pending) await pending;
+    lb.host.settle();
+    expect(hosted.island.member('alpha')).not.toBeNull();
+    expect(hosted.island.tick).toBe(openedAt);
+    // (The island then asks for the body under its own hold, which is never in within the call that asks, 5.6:
+    // its first step follows that answer. A held report means no step was made.)
+    let stepped = lb.host.step(islandId);
+    for (let k = 0; k < 8 && stepped?.held; k++) {
+      const pending = lb.host.terrainPending();
+      if (pending) await pending;
+      stepped = lb.host.step(islandId);
+    }
+    expect(stepped?.held ?? true).toBe(false);
+    expect(hosted.island.tick).toBe(openedAt + 1);
+    const m = hosted.island.member('alpha');
+    expect(m).not.toBeNull();
+    expect(lb.host.farObject('alpha')).toBeNull();
+    expect(m!.pilot).toBe('ann');
+    expect(m!.attended).toBe(true);
+    expect(hosted.island.seatOf('ann')).not.toBeNull();
+    // AT THE TICK THE HOLD ENDED: the vessel entered at the tick the island was opened at (it never stepped empty), then the island went on.
+    const journal = lb.host.journalOf(islandId);
+    expect(journal.filter((r) => r.kind === 'add').map((r) => r.tick)).toEqual([openedAt]);
+    // (Its pilot's seat, which the directory had stamped while the craft waited, was given after the craft was in.)
+    const kinds = journal.map((r) => (r.kind === 'input' ? `input:${(r.input as { kind: string }).kind}` : r.kind));
+    expect(kinds.indexOf('input:seat')).toBeGreaterThan(kinds.indexOf('add'));
+    // UNDER THE PILOT'S LEVERS.
+    const answer = lb.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ pitch: 0.5 }), sasHold: null });
+    expect(answer.acceptance.accepted).toBe(true);
+    expect(answer.receipt?.accepted ?? true).toBe(true);
+    for (let k = 0; k < 8; k++) lb.host.step(islandId);
+    expect(hosted.island.seatOf('ann')!.controls.pitch).toBe(0.5);
+    // The directory and the host agree: the row is that island's, and the island holds the vessel.
+    expect(lb.u.vessel('alpha')).toMatchObject({ status: 'attended', islandId });
+    expect(lb.fates).toEqual([]);
+    lb.host.dispose();
+  }, 120_000);
+
+  rule('host.moveInLater', 'the process dies while the craft still waits to move in: the restored host holds the island for it and moves it in when the body is in, with the seat the directory had given', async () => {
+    const storage = new MemoryStorage(Infinity, null, true);
+    const { lb, islandId, openedAt } = await seatTakenAgain(storage);
+    expect(lb.host.islands.get(islandId)!.island.member('alpha')).toBeNull();
+    lb.u.flush(true);
+    const stored = storage.read()!;
+    lb.host.dispose();
+    const terrain2 = await terrainOf(defs, 'iapetus', true);
+    const time2 = new ManualTime(stored.upMs, stored.wallMs);
+    const u2 = restoreUniverse({ defs, system, rules: DEFAULT_UNIVERSE_RULES, time: time2, storage: new MemoryStorage(Infinity, stored, true), epochTick: TICK0 }, stored);
+    const host2 = await restoreHost({ universe: u2, terrain: terrain2 }, stored);
+    expect(host2.restoredInexact).toEqual([]);
+    const hosted = host2.islands.get(islandId)!;
+    expect(hosted.island.member('alpha')).toBeNull();
+    // The restored host holds the island for the craft, and makes the move-in when the body is in (the looks of a step).
+    let stepped = host2.step(islandId);
+    for (let k = 0; k < 16 && stepped?.held; k++) {
+      const pending = host2.terrainPending();
+      if (pending) await pending;
+      stepped = host2.step(islandId);
+    }
+    expect(stepped?.held ?? true).toBe(false);
+    const m = hosted.island.member('alpha');
+    expect(m).not.toBeNull();
+    expect(m!.pilot).toBe('ann');
+    expect(hosted.island.seatOf('ann')).not.toBeNull();
+    expect(host2.journalOf(islandId).filter((r) => r.kind === 'add').map((r) => r.tick)).toEqual([openedAt]);
+    expect(hosted.island.tick).toBeGreaterThan(openedAt);
+    host2.dispose();
+  }, 120_000);
+
   // its pilot in the provider's words; the first runs on. With room it replays its tail and goes on.
-  it('a terrain refusal during a restore: with the memory one body short the island whose body fits is restored exactly and runs on, the other stands with the rest of its journal, is held and its pilot is told; when room is made it replays its tail and goes on', async () => {
+  it('a terrain refusal during a restore:with the memory one body short the island whose body fits is restored exactly and runs on, the other stands with the rest of its journal, is held and its pilot is told; when room is made it replays its tail and goes on', async () => {
     const low = (bodyId: string, terrain: TerrainAuthority): { r: Vec3; v: Vec3 } => {
       const info = system.body(bodyId);
       const r0 = info.radius + terrain.elevationRange(bodyId).max + 500;

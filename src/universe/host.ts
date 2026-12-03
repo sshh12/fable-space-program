@@ -480,6 +480,14 @@ export class UniverseHost {
    * the helm, before a control input is accepted).
    */
   private readonly carried = new Map<string, Carried>();
+  /**
+   * Vessels the directory handed to an island that the far set could not give up yet, because they wait for the
+   * ground of their body (`moveIn`): the island each belongs in, and the inputs the directory stamped for it
+   * meanwhile. Written with the batch in which it changed (`host/movein/<vessel>`), restored with the host.
+   */
+  private readonly movingIn = new Map<string, { islandId: string; inputs: IslandInput[] }>();
+  /** The away bodies the host holds for the length of a hand-over between an island and a far set (`handingOver`), with the depth of the hand-overs in progress. */
+  private readonly handOvers = new Map<string, number>();
   /** The bodies that have a pad (the shared range of 9.4 is about them alone). */
   private padBodies: Set<string> | null = null;
   /** Keep every island's journal in memory (`journalOf`, `checkpoint`). A long flight that replays nothing turns it off; the rows are written to the store either way. */
@@ -860,6 +868,9 @@ export class UniverseHost {
         else if (kind === 'carried') {
           const c = doc as { pilot: string | null; attended: boolean; seats: StoredValue[] };
           this.carried.set(id, { pilot: c.pilot, attended: c.attended, seats: c.seats.map(seatOfDoc) });
+        } else if (kind === 'movein') {
+          const w = doc as { islandId: string; inputs: StoredValue[] };
+          this.movingIn.set(id, { islandId: w.islandId, inputs: w.inputs as unknown as IslandInput[] });
         } else if (kind === 'near') {
           const n = doc as { tick: number; bodyId: string; ids: string[] };
           // (Tick -1: formation has looked at the island and never made a list of it, `putNear`.)
@@ -1426,6 +1437,10 @@ export class UniverseHost {
 
   /** Tell the directory what the far sets and the islands said, run its timers, and carry out what it decided. */
   settle(): void {
+    // A VESSEL THAT WAITS TO MOVE INTO ITS ISLAND (`moveIn`) IS MOVED IN BY ANY LOOK OF THE HOST, THIS ONE INCLUDED
+    // (request universe-directory-18): whoever holds its clock while the craft is outside its island, and makes no
+    // step meanwhile, gives the host its turn here, and finds the craft in its island when the body is in.
+    if (this.movingIn.size > 0 && !this.restoring) this.moveInWaiting();
     // NOTHING PER STEP THAT IS NOT NEEDED PER STEP (request session-switch-2): this is called after every step of
     // every island. Nothing was said, no timer is due, the directory decided nothing: there is nothing to carry out
     // (the loop below would take an empty list, find no timer and drain nothing).
@@ -1458,7 +1473,35 @@ export class UniverseHost {
     return any;
   }
 
+  /** The body whose ground a hand-over of this effect passes between an island and a far set (`handingOver`); null when the effect hands nothing over. */
+  private handOverBody(e: Effect): string | null {
+    switch (e.kind) {
+      case 'islandInput':
+        return e.input.kind === 'remove' ? this.islands.get(e.islandId)?.island.bodyId ?? null : null;
+      case 'islandClosed':
+        return this.islands.get(e.islandId)?.island.bodyId ?? null;
+      case 'handover':
+        return (e.from.kind === 'island' ? this.islands.get(e.from.islandId)?.island.bodyId : undefined) ?? this.farObject(e.vesselId)?.object.bodyId ?? null;
+      case 'absorbed':
+        return this.farObject(e.vesselId)?.object.bodyId ?? null;
+      case 'islandOpen':
+        for (const id of e.vesselIds) {
+          const bodyId = this.farObject(id)?.object.bodyId ?? this.islandOfMember(id)?.island.bodyId;
+          if (bodyId !== undefined) return bodyId;
+        }
+        return null;
+      default:
+        return null;
+    }
+  }
+
   private exec(e: Effect): void {
+    const bodyId = this.handOverBody(e);
+    if (bodyId === null) this.carryOut(e);
+    else this.handingOver(bodyId, () => this.carryOut(e));
+  }
+
+  private carryOut(e: Effect): void {
     const u = this.u;
     switch (e.kind) {
       case 'islandOpen': {
@@ -1565,7 +1608,14 @@ export class UniverseHost {
         if (input.kind === 'remove') {
           // (Reading the member brings an Armed one to the tick: the vessel that leaves is the vessel of this tick.)
           const m = h.island.member(input.vesselId);
-          if (!m) return;
+          if (!m) {
+            // (It never came: a vessel that waited to move into this island, `moveIn`, waits for it no longer.)
+            if (this.movingIn.get(input.vesselId)?.islandId === h.id) {
+              this.movingIn.delete(input.vesselId);
+              this.putMovingIn(input.vesselId);
+            }
+            return;
+          }
           const left = { vessel: m.vessel, bornTick: m.bornTick, revision: m.revision, orbit: m.orbit, railsEvent: m.railsEvent, pilot: m.pilot, attended: m.attended, seats: this.seatsOf(h.island, input.vesselId) };
           this.row(h, 'input', h.island.tick, input);
           const receipt = h.island.applyInput(input);
@@ -1615,6 +1665,16 @@ export class UniverseHost {
           return;
         }
         if (input.kind === 'reservation' && !h.island.member(input.vesselId)) return;
+        // (An input for a vessel that is still on its way into this island, `moveIn`: given when the vessel is in.)
+        if (this.movingIn.size > 0) {
+          const named = (input as { vesselId?: string }).vesselId;
+          const waiting = named !== undefined ? this.movingIn.get(named) : undefined;
+          if (waiting && waiting.islandId === h.id && !h.island.member(named!)) {
+            waiting.inputs.push(input);
+            this.putMovingIn(named!);
+            return;
+          }
+        }
         this.row(h, 'input', h.island.tick, input);
         const receipt = h.island.applyInput(input);
         if (receipt.report) this.absorb(h, receipt.report);
@@ -1672,7 +1732,8 @@ export class UniverseHost {
         const at = this.farObject(e.vesselId);
         if (at) {
           fate ??= this.farFate(at, e.reason, e.tick);
-          at.object.removed = true;
+          // (Gone, and what the set held of an away body for it is let go now: a set whose clock stands is not compacted.)
+          at.far.discard(at.object);
         }
         this.forget(e.vesselId, fate ?? { vesselId: e.vesselId, name: e.vesselId, vessel: null, bodyId: u.system.rootId, ut: (e.tick ?? u.liveTick()) / TPS, reason: e.reason, latitude: 0, longitude: 0, from: 'outside' });
         this.tell('effect', e);
@@ -1736,8 +1797,20 @@ export class UniverseHost {
     const at = this.farObject(vesselId);
     if (!at || at.clockId === clockId) return;
     const o = at.object;
-    at.far.objects.splice(at.far.objects.indexOf(o), 1);
     const to = this.far(clockId);
+    if (o.ground && !o.removed && !ruleOff('host.rehomeHold')) {
+      // AN OBJECT WITHIN REACH OF THE GROUND OF AN AWAY BODY TAKES ITS HOLD WITH IT (5.6; found with the session
+      // switch's review 1, finding 1): the set it leaves held the body FOR IT, and the set it enters must hold it.
+      // Moved by hand it left its hold behind and had none where it went: it waited there for a body nobody had
+      // asked for, for good. The set it enters takes it by value and asks first; the set it leaves lets go after
+      // (two holders of one body: the body is not given back in between, nor read again).
+      to.adopt(o.vessel, o.bodyId, { tier: o.tier, waiting: o.waiting, orbit: o.orbit, railsEvent: o.railsEvent, reducedTick: o.reducedTick, bornTick: o.bornTick, revision: o.revision, order: o.order });
+      at.far.discard(o);
+      at.far.objects.splice(at.far.objects.indexOf(o), 1);
+      this.home.set(vesselId, clockId);
+      return;
+    }
+    at.far.objects.splice(at.far.objects.indexOf(o), 1);
     let i = to.objects.length;
     while (i > 0 && to.objects[i - 1]!.order > o.order) i--;
     to.objects.splice(i, 0, o);
@@ -1776,7 +1849,20 @@ export class UniverseHost {
     if (!at) return;
     const waited = at.object.waiting;
     const o = at.far.take(vesselId, tick);
-    if (!o) return;
+    if (!o) {
+      // A MOVE-IN THAT CANNOT HAPPEN NOW HAPPENS WHEN IT CAN (the session switch's review 1, finding 1). The far set
+      // does not give up an object that waits for the ground of its body (5.6: it is not at the tick), and the body
+      // of a craft whose island was just dissolved is on its way again. The island the directory opened for it, a
+      // seat among the reasons, is NOT LEFT WITHOUT ITS VESSEL: the move-in waits (`movingIn`), the island is held
+      // meanwhile (`awaitsMoveIn`: nothing steps over ground that is not loaded; whoever presents it sees a held
+      // clock, as for any wait for terrain), and it is made when the body is in, at the tick the island stands at,
+      // with every input the directory stamped for the vessel in between (its pilot's seat among them).
+      if (!at.object.removed && at.far.lagging(at.object) && !ruleOff('host.moveInLater')) {
+        this.movingIn.set(vesselId, { islandId: h.id, inputs: this.movingIn.get(vesselId)?.inputs ?? [] });
+        this.putMovingIn(vesselId);
+      }
+      return;
+    }
     // The pilots who stayed aboard while the directory held it (`carried`) are at their seats again, the helm with
     // what it had latched; one who has left since is not.
     const kept = this.carried.get(vesselId);
@@ -1793,6 +1879,92 @@ export class UniverseHost {
       ...(seats.length > 0 && kept?.attended ? { attended: true } : {}),
     });
     this.reseat(h, vesselId, helm !== null ? seats : seats.map((s) => ({ ...s, helm: false })));
+    // (The island asks for the ground its new member needs while the body the far set held for it is still in
+    // memory, `handingOver`: asking is the request, and the island makes it at its next look in any case.)
+    if (this.handOvers.size > 0) island.terrainPending();
+  }
+
+  /**
+   * THE HOLD OF AN AWAY BODY IS HANDED OVER, NOT DROPPED AND ASKED FOR AGAIN (the session switch's review 1,
+   * finding 11). An island and a far set hold a body's ground under two names; where a vessel passes from one to
+   * the other the first lets go before the second has asked, the authority gives the body back, and it is read
+   * again while every clock that needs it stands. For the length of `move` the host holds the body under a name
+   * of its own: the holder that takes the vessel asks while the body is still in memory, and nothing is read
+   * twice. (The new holder's request is still never in within the call that makes it, 5.6: it is answered at the
+   * next await, without a load.) Nothing for a home body, whose ground is always in.
+   */
+  private handingOver<T>(bodyId: string, move: () => T): T {
+    const base = this.frames.base(bodyId);
+    if (base.home || !base.hasTerrain || base.noSurface || ruleOff('host.handOverHold')) return move();
+    const slot = `handover:${bodyId}`;
+    const depth = this.handOvers.get(bodyId) ?? 0;
+    if (depth === 0) this.policy.hold(slot, bodyId);
+    this.handOvers.set(bodyId, depth + 1);
+    try {
+      return move();
+    } finally {
+      if (depth === 0) {
+        this.handOvers.delete(bodyId);
+        this.policy.drop(slot);
+      } else this.handOvers.set(bodyId, depth);
+    }
+  }
+
+  private putMovingIn(vesselId: string): void {
+    const w = this.movingIn.get(vesselId);
+    this.put('host', `movein/${vesselId}`, w ? { islandId: w.islandId, inputs: w.inputs as unknown as StoredValue[] } : null);
+  }
+
+  /**
+   * THE MOVE-INS THAT WAITED FOR A BODY (`moveIn`): each is made when its body is in, at the tick its island stands
+   * at (the island did not move: `awaitsMoveIn`), followed by the inputs the directory stamped for the vessel while
+   * it waited, in their order, and the margins as after every member that comes. One whose island is gone, whose
+   * row is no longer that island's, or whose vessel is gone, is dropped: nothing waits for it.
+   */
+  private moveInWaiting(): void {
+    for (const [vesselId, w] of [...this.movingIn].sort((a, b) => byId(a[0], b[0]))) {
+      const h = this.islands.get(w.islandId);
+      const at = this.farObject(vesselId);
+      if (!h || h.island.member(vesselId) || !at || at.object.removed || this.u.vessels.get(vesselId)?.islandId !== w.islandId) {
+        this.movingIn.delete(vesselId);
+        this.putMovingIn(vesselId);
+        continue;
+      }
+      if (at.far.lagging(at.object)) continue;
+      this.movingIn.delete(vesselId);
+      this.moveIn(h, vesselId, h.island.tick);
+      if (!h.island.member(vesselId)) {
+        // (Not given up after all: it waits again with what was kept for it, or it is gone and nothing waits.)
+        const again = this.movingIn.get(vesselId);
+        if (again) again.inputs = w.inputs;
+        this.putMovingIn(vesselId);
+        continue;
+      }
+      this.putMovingIn(vesselId);
+      for (const input of w.inputs) {
+        this.row(h, 'input', h.island.tick, input);
+        const receipt = h.island.applyInput(input);
+        if (receipt.report) this.absorb(h, receipt.report);
+      }
+      h.island.refreshMargins();
+      this.row(h, 'margins', h.island.tick, null);
+    }
+  }
+
+  /** True while a vessel the directory handed to this island still waits in a far set for its body (`moveIn`): the island does not move. Asking makes the move-ins that can be made now. */
+  private awaitsMoveIn(h: HostedIsland): boolean {
+    if (this.restoring) {
+      // (A host that is being restored decides and writes nothing: it waits for the body like every other holder,
+      // and the move-in is made by the first look after the restore.)
+      for (const [vesselId, w] of this.movingIn) {
+        const at = w.islandId === h.id ? this.farObject(vesselId) : null;
+        if (at && !at.object.removed && at.far.lagging(at.object)) return true;
+      }
+      return false;
+    }
+    this.moveInWaiting();
+    for (const w of this.movingIn.values()) if (w.islandId === h.id) return true;
+    return false;
   }
 
   /** A vessel leaves its island for the directory: when its pilots stay aboard (the row says so), their seats wait with it. */
@@ -2077,6 +2249,8 @@ export class UniverseHost {
     const far = this.far(h.clockId);
     // A clock does not advance while an object it paces outside its islands waits for its body (5.6, rule 6).
     if (far.terrainHeld()) return heldReport();
+    // Nor does an island a vessel of its own has not moved into yet (`moveIn`: it waits for its body in a far set).
+    if (this.movingIn.size > 0 && this.awaitsMoveIn(h)) return heldReport();
     const report = h.island.step();
     if (report.held) {
       // THE ADVANCE WAS NOT MADE (the island waits for the ground of its body): no step is counted or journaled;
@@ -2107,6 +2281,7 @@ export class UniverseHost {
     this.onClock(h);
     const far = this.far(h.clockId);
     if (far.terrainHeld()) return null;
+    if (this.movingIn.size > 0 && this.awaitsMoveIn(h)) return null;
     // (Never past the moment a member of another island of the clock could be inside the join distance: 6.1, 7.3.)
     return this.rails(h, far, Math.min(tick, far.nextRunTick(), h.island.tick + this.approachHorizon(h, tick - h.island.tick)));
   }
@@ -2127,6 +2302,7 @@ export class UniverseHost {
     this.onClock(h);
     const far = this.far(h.clockId);
     if (far.terrainHeld()) return false;
+    if (this.movingIn.size > 0 && this.awaitsMoveIn(h)) return false;
     return this.rails(h, far, rec.tick) !== null;
   }
 
@@ -3226,6 +3402,8 @@ export class UniverseHost {
     // (Asking is the request: what the members need at this tick is asked for here.)
     h.island.terrainPending();
     if (h.island.terrainHeld() || (this.fars.get(h.clockId)?.terrainHeld() ?? false)) return true;
+    // (A vessel of its own waits in a far set for its body, `moveIn`: the island waits for that ground too.)
+    if (this.movingIn.size > 0 && this.awaitsMoveIn(h)) return true;
     // A request of ITS OWN that is in flight (the disc under a member: a step's surface is final, 7.6). The
     // policy is the host's one policy: what another island waits for, or was refused, is not this island's wait.
     const policy = this.policy;
