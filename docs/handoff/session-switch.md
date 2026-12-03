@@ -201,7 +201,9 @@ as it stands and are NOT MENDED HERE (each is another package's picture or data)
 | The boundary test | in the command above | 93 of 93 |
 | Typecheck | `npm run typecheck:paths -- src/sim src/session src/universe tests/unit/session tests/unit/sim-island tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/net/fixtures tests/mission tests/universe tools/sim deploy/bench tools/audio` | green |
 | `git grep -n "sim/world\|createWorld\|createSim\|SimWorld\|CreateSimOptions"` over `*.ts`, `*.mjs` | | NO IMPORT. What it finds: comments of other owners (src/core/contracts/session.ts and simInternal.ts, src/render/ocean/vessels.ts, src/sim/vessel/index.ts), this package's own sentences that say where a module stood, tools/dev/boundaries.test.ts's made-up paths, tests/unit/fakes/deprecated.test.ts and tools/sim/referenceFlight.ts (history), and the two assertions of snapshotV2.test.ts that the sim package has neither maker. The `Sim` alias was gone before this package |
-| The browser lines after the deletion | section 0's newest line says what was flown | |
+| The bench spec, the chase framing, the pad pools (the app and the bench lab on the real session) | RUN 2, 2026-12-03 03:02 to 03:10 UTC, pages of af99d367 (after the deletion): `batch.mjs run2 lines` = `npx playwright test tests/browser/bench/calibration.perf.spec.ts tests/browser/integration/chase-framing.spec.ts tests/browser/integration/pad-pools.spec.ts --project=functional --project=perf` | 11 of 11 in 7.9 min: bench 4 of 4, chase framing 5 of 5, pad pools 2 of 2 |
+| The reference images after the deletion | NOT FLOWN BY THIS PACKAGE, by the lead's word: PROVEN TWICE BY OTHERS on pages after ee8aca7c and before the activation of the 32 bodies (d56ca40f) | the lead's records agent's self-check on a02713ce: 33 of 33, the 29 exact ones at 0 pixels, every one on its first load, the eight session-driven views among them; the menu's run 21 on 74dd85f3: the image gate 33 of 33 |
+| The budget with `BUDGET_COMPARE=1`, `session-frame.perf.spec.ts`, tests/browser/integration functional | NOT FLOWN AFTER THE DELETION on pages before the activation | THE TREE MOVED UNDER THE QUEUE: bodies-activation's d56ca40f (03:34 UTC) landed while run 3 waited for the slot, and it broke the labs' pages (section 2d). The nearest evidence: run 1 before the deletion (section 2b) on the same session code (the deletion moved modules by `git mv` and changed no statement of what a page runs); the lead's budget table of 2ec87ddc, recorded after the deletion. app-integration-1 flies the whole browser gate on the cured tree |
 
 ## 7. WHAT WAS LEFT AT BUILDER 1'S STOP (kept as written; item 1 is done: section 2b; what is left NOW is section 8)
 
@@ -482,6 +484,13 @@ AS THE CODE MOVED, every file by `git mv`, the one changed line of each being it
 - `docs/requests/session-switch-3.md` (to the lead): GRANTED AND CARRIED OUT (ac176b06): the shared fixtures
   are `tests/unit/session/fixtures.ts`; five import lines of four other packages changed with the move.
 
+- `docs/requests/session-switch-4.md` to `-7.md` (OPEN, one per owner): THE TRIAGE of the five integration tests
+  that are red on pages that make no session: -4 atmosphere-clouds (`clouds.spec.ts` b), -5 the pads' owner
+  (`multi-pad.spec.ts`), -6 terrain-render (`terrain.spec.ts` d for the Earth, e), -7 cockpit (`origin.spec.ts`
+  lunar-surface-cockpit). Four fail on the commit before the flip too (run 2); the fifth was red once under
+  Chrome 157 and green on the older commit under Chrome 158. The first failing commit was found for none.
+  Nothing was fixed.
+
 ### 5a. The three files of request session-switch-1 (builder 2)
 
 | File | Commit | What changed | The proof |
@@ -548,7 +557,55 @@ ADDED BY BUILDER 2 (the lines under these stand):
 - app-integration-1: the browser mission was NOT flown by this package (it is yours). `window.__test.simStats`
   reads `diagnosticsOf(game.sim).stats()`: the same fields.
 
-## 8. WHAT IS LEFT, in order (builder 2's stop, 2026-12-03 01:40 UTC)
+## 8. WHAT IS LEFT (the package's final state, 2026-12-03): for app-integration-1 and for the reviewer
+
+THE SWITCH IS MADE AND THE OLD HOST IS DELETED. Acceptance, line by line:
+
+| The brief's line | State |
+|---|---|
+| `createSession` returns `LocalSession` over src/universe with `rules/local.json`; tests/mission, tools/sim, labs/integration and tests/browser/integration run on it | MET (74525ac1) |
+| Every gate line green, with its command and result | MET HEADLESS after the deletion (section 2c). IN THE BROWSER: before the deletion every line was flown (section 2b: green but for the three daylit-sea images, the ocean's, and five tests on pages that make no session, requests session-switch-4 to -7); after the deletion the bench spec, the chase framing and the pad pools are green (run 2) and the reference images are proven by two runs of others; the budget, the frame instrument and the integration functional specs are NOT FLOWN AFTER THE DELETION (section 2c says why) |
+| `git grep` finds no import of src/sim/world, `createSim` or the `Sim` alias; the boundary test green; the golden hash reproduces on a second run | MET (section 2c: `d534fd6218d2189d` twice, 93 of 93) |
+| Step cost per regime within 10 % of the wave-3 World | NOT MET IN THREE REGIMES OF SIX, ACCEPTED AS A STATED DEVIATION by the lead's decision of 2026-12-02 (section 3.4; docs/MIGRATION_V2.md step 4.3) |
+| Move tests/unit/sim-world as the code moved; src/sim exports no session | MET (52924fc5, ac176b06, ee8aca7c): to tests/unit/session and tests/unit/sim-island; none to tests/universe (section 4.3 says why) |
+| Re-baseline the golden hash (re-baseline 3) | NOT NEEDED: the hash did not move. `npm run test:mission` is 38 of 39 for the golden's two tile-identity lines, which are the user's to re-record |
+
+FOR app-integration-1 (you fly the whole browser gate on the tree once the activation's cure is in):
+
+1. THE LINES THIS PACKAGE DID NOT FLY AFTER THE DELETION: `BUDGET_COMPARE=1 ... integration/budget.perf.spec.ts`,
+   `integration/session-frame.perf.spec.ts` (its baseline is section 3.5's session column: frame 5.385 / 2.765
+   / 2.785 ms, sim stage 0.491 / 0.423 / 0.496 ms on commit 32304882, Chrome 157), tests/browser/integration
+   functional (53 passed and 5 red before the deletion: requests session-switch-4 to -7 name the five).
+2. Section 6 is yours: where the modules are, `await ready` before a session is assigned, what the session
+   costs.
+3. `out/scratch/session-switch-2/batch.mjs` runs the lines in batches under 45 minutes (`lines`, `images`,
+   `frame`); its two-arm steps (`imagesA`, `frameA`, `triage`) need a commit that still has the old host.
+
+FOR THE REVIEWER, what to hold this package to and where it is weak:
+
+- THE FLIGHT IS THE SAME FLIGHT: state hash `d534fd6218d2189d`, 596,915 steps, at the flip (twice), after the
+  moves, and after the deletion (twice). The deletion's commit (ee8aca7c) moves eight modules by `git mv`; what
+  it CUTS is `makeDebug` of the old host from commands.ts, the sweep and the cap from the debris module, two
+  types from api.ts: `git show --stat -M ee8aca7c` shows the similarity of each.
+- NO HOST A/B OF THE REFERENCE IMAGES WAS FLOWN (the lead's decision). The claim "the switch moves no pixel"
+  rests on five session-driven checkpoints at 0 pixels before the deletion, on the HUD's panels at 0 pixels in
+  the three sea views, and on the 33 of 33 of two other runs after the deletion.
+- THE APP'S FRAME was measured on both hosts once, five loads an arm, before the deletion, under Chrome 157;
+  the explanation of the sim stage's extra (cold caches) is a headless experiment, not a trace of the page.
+- THE STEP COST's remaining microseconds are named by profile (section 3.4), not removed. About 0.1 of them are
+  this package's own (`LocalUniverseSession.held`, asked at every step).
+- THE DERATING ROLE AND THE AUDIO TOOL WERE NOT RUN after their change (section 5a says what was proved
+  instead and why).
+- OUTSIDE THE PACKAGE'S PATHS, each by the lead's word: labs/bench/main.ts, deploy/bench/derating.ts,
+  tools/audio/entryProfile.ts (request -1); five test files of four packages, one import line each (request
+  -3); docs/MIGRATION_V2.md step 4.3 (the decision recorded).
+- COMMENTS THAT STILL NAME src/sim/world are other owners' (src/core/contracts/session.ts and simInternal.ts,
+  src/render/ocean/vessels.ts, src/sim/vessel/index.ts) or the signed island's (src/sim/island/api.ts speaks of
+  "the thin `World` host"); the verify commands of five other hand-offs name tests/unit/sim-world.
+- `labs/audio/entryProfile.json` is not what its tool writes today (section 5a); the derating benchmark's
+  regime "Earth entry, heating" is a coast above the air (section 3.4): neither is this package's.
+
+## 9. HISTORY: what was left at builder 2's first stop (2026-12-03 01:40 UTC, before the lead's word; items 1, 3 and 5 are done since, item 2 is explained in section 3.5)
 
 THE HEADLESS GATE ON THE TREE AS IT STANDS (after the moves of 76912191 and 52924fc5): the one unit command of
 section 6, 82 files, 750 tests, 750 passed, 476 s; `npm run test:mission` 38 of 39 in 128.8 s, the one red the
