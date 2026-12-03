@@ -136,6 +136,18 @@ interface Asked {
   clocksThen: number;
 }
 
+/** A command of the seat that was sent: its input in the replica (null: none), whether it was shown before the answer, and its wire form when it is a setting. */
+interface SentCommand {
+  own: string | null;
+  shown: boolean;
+  structural: boolean;
+  kind: string;
+  setting: string | null;
+}
+
+/** The commands that SET a state (given twice they change nothing more): one that is on its way is not sent again. */
+const SETTINGS: ReadonlySet<string> = new Set(['velocityReference', 'sas', 'sasMode', 'rcs', 'fineControl']);
+
 /** What a command of the seat is answered with while the vessel is on the directory's rails (`NetSession.cruising`). */
 const CRUISING = `Not above ${PHYSICS_WARP_RATE}x warp: the vessel is on rails`;
 
@@ -205,7 +217,11 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private marginSeen = false;
   private inputsLost = 0;
   private inputsDropped = 0;
-  private readonly commandOwn = new Map<number, { own: string | null; shown: boolean; structural: boolean; kind: string }>();
+  private readonly commandOwn = new Map<number, SentCommand>();
+  /** The command whose send is in progress (an answer inside the send is its own). */
+  private sending: SentCommand | null = null;
+  /** The settings on their way, by their wire form: the command, its stamp, and whether the server has answered it. */
+  private readonly settings = new Map<string, { cmdId: number; stamp: number; answered: boolean }>();
   private readonly seatWaits = new Map<number, (r: SeatResult) => void>();
   private readonly resultWaits = new Map<number, (r: CommandResult) => void>();
   private spawnReq: { reqId: number; request: SpawnRequest; resolve: (r: SeatResult) => void } | null = null;
@@ -1140,19 +1156,46 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     const show = own !== null && (!structural || this.mayPredict());
     const ownId = own !== null ? `c${++this.ownSeq}` : null;
     // Stamped for the tick after the one the replica stands at: where its own island executes it when it is shown.
+    // A SETTING THAT IS ON ITS WAY IS NOT GIVEN AGAIN. The seat states the navball's reference, and a pilot its
+    // SAS, at every step until the island holds it; a command that waits in the island's queue for its stamp
+    // (longer than a tick while the picture is drained) or for the server's answer has not changed the island
+    // yet. (Found by seed 121 of the zero-reversal line: one reference a frame for a third of a second, the
+    // session's command window full, and the pilot's stage command refused by it.)
+    const setting = SETTINGS.has(wire.kind) ? JSON.stringify(wire) : null;
+    if (setting !== null) {
+      const same = this.settings.get(setting);
+      if (same && (!same.answered || same.stamp > island.tick)) return { ok: true, pending: true, cmdId: same.cmdId };
+    }
     const ahead = this.stampAhead();
     const stamp = (own && ownId ? (show ? this.replica.ownInput(ownId, own, ahead) : this.replica.ownPending(ownId, own, ahead)) : null) ?? island.tick + ahead;
     if (show) this.queuedAt = island.tick;
+    // (The session layer answers a command over its own rate window AT ONCE, inside the call: the entry stands before it.)
+    const entry = { own: ownId, shown: show, structural, kind: wire.kind, setting };
+    this.sending = entry;
     let cmdId = 0;
     this.driver.enter((s) => (cmdId = s.command(stamp, wire)));
-    this.commandOwn.set(cmdId, { own: ownId, shown: show, structural, kind: wire.kind });
+    if (this.sending === entry) {
+      this.sending = null;
+      this.commandOwn.set(cmdId, entry);
+      if (setting !== null) this.settings.set(setting, { cmdId, stamp, answered: false });
+    }
     this.touch();
     return { ok: true, pending: true, cmdId };
   }
 
   private commandResult(cmdId: number, ok: boolean, appliedTick: number | null, reason: string | null): void {
-    const c = this.commandOwn.get(cmdId);
+    // (An answer that comes inside the send is of the command being sent: the session layer's own refusal.)
+    const c = this.commandOwn.get(cmdId) ?? this.sending ?? undefined;
+    this.sending = null;
     this.commandOwn.delete(cmdId);
+    if (c && c.setting !== null) {
+      const s = this.settings.get(c.setting);
+      // (Refused: it may be given again at once. Taken: again once the island has come to its stamp.)
+      if (s && s.cmdId === cmdId) {
+        if (ok) s.answered = true;
+        else this.settings.delete(c.setting);
+      }
+    }
     for (const asked of [this.rateAsked, this.stopAt, this.railsAsked]) {
       if (!asked || asked.cmdId !== cmdId) continue;
       asked.appliedTick = appliedTick ?? this.replica.tick;
@@ -1190,8 +1233,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // (U7: stamped with the DISPLAYED tick.)
     const tick = Math.floor(this.replica.tick - this.lag * TICKS_PER_SECOND);
     let cmdId = 0;
+    const entry: SentCommand = { own: null, shown: false, structural: false, kind: `time ${request.kind}`, setting: null };
+    this.sending = entry;
     this.driver.enter((s) => (cmdId = s.time(tick, request)));
-    this.commandOwn.set(cmdId, { own: null, shown: false, structural: false, kind: `time ${request.kind}` });
+    // (Answered inside the send: the session layer's own rate window refused it. Nothing is on its way, and nothing is held for it.)
+    if (this.sending !== entry) return { ok: true, pending: true, cmdId };
+    this.sending = null;
+    this.commandOwn.set(cmdId, entry);
     const c = this.clockNow();
     const asked: Asked = { cmdId, appliedTick: null, answeredAtMs: null, clocksThen: Infinity };
     if (request.kind === 'setRate') this.rateAsked = { ...asked, warpIndex: request.warpIndex };
