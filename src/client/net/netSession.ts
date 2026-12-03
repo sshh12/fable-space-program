@@ -26,7 +26,7 @@ import { MAX_PHYSICS_WARP_INDEX, WARP_LEVELS, type DefLibrary } from '@/core/con
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, WIRE_CONSTANTS, type ClockMessage, type ClockState, type IslandEnterMessage, type LinkState, type ServerMessage, type TargetRef, type TimeRequest, type TimeView, type UniverseRules, type WireCommand, type WireControls } from '@/core/contracts/net';
 import type { ClientStores, FlightSession, LaunchQueueEntry, SeatResult, SpawnRequest, Subscriptions, UniverseCommands } from '@/core/contracts/session';
 import { CONTROL_TICK_STEPS, type SimEvent, type SimSnapshot, type SurfaceTarget } from '@/core/contracts/sim';
-import { terrainRefusalText, type TerrainProvider, type TerrainRefusal } from '@/core/contracts/terrain';
+import { terrainRefusalText, type TerrainLoadResult, type TerrainProvider, type TerrainRefusal } from '@/core/contracts/terrain';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { ClientDriver, ClientSession, deltaMatchesKey, dequantizePose, encodeMessage, initialLead, leadParams, makePose, nextLead, type LeadParams, type Scheduler, type Transport } from '@/net';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
@@ -136,6 +136,42 @@ interface Asked {
   clocksThen: number;
 }
 
+/** What every call of a session that was disposed throws. */
+const DISPOSED = 'the session was disposed';
+
+/**
+ * The session's terrain policy: it knows the slots it holds, so that a session that ends lets go of every one
+ * of them (`NetSession.dispose`: the island's, the far set's, the seat's impact hint), and the authority's
+ * budget is free for the next session over the same provider.
+ */
+class SessionPolicy extends TerrainPolicy {
+  private readonly held = new Set<string>();
+
+  override hold(slot: string, bodyId: string, blocking = true): void {
+    this.held.add(slot);
+    super.hold(slot, bodyId, blocking);
+  }
+
+  override request(slot: string, bodyId: string, bodyRadius: number, dir: Vec3, radius: number, blocking = true): Promise<TerrainLoadResult> {
+    this.held.add(slot);
+    return super.request(slot, bodyId, bodyRadius, dir, radius, blocking);
+  }
+
+  override track(slot: string, bodyId: string, bodyRadius: number, dir: Vec3, radius: number, refreshDistance: number, blocking = true): void {
+    this.held.add(slot);
+    super.track(slot, bodyId, bodyRadius, dir, radius, refreshDistance, blocking);
+  }
+
+  override drop(slot: string): void {
+    this.held.delete(slot);
+    super.drop(slot);
+  }
+
+  dropAll(): void {
+    for (const slot of [...this.held]) this.drop(slot);
+  }
+}
+
 /** A command of the seat that was sent: its input in the replica (null: none), whether it was shown before the answer, and its wire form when it is a setting. */
 interface SentCommand {
   own: string | null;
@@ -188,6 +224,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   stateSerial = 0;
 
   private readonly net: NetStores;
+  private readonly ownPolicy: SessionPolicy;
+  private disposed = false;
   private readonly scheduler: Scheduler;
   private readonly deps: IslandDeps;
   private readonly accountId: string;
@@ -278,7 +316,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     this.drainUnderWatch = opts.drainUnderWatch ?? true;
     this.system = createBodySystem(opts.defs);
     this.frames = new BodyFrames(this.system, opts.terrain, {}, this.rules.expiry.lostDistance);
-    this.policy = new TerrainPolicy(opts.terrain);
+    this.ownPolicy = new SessionPolicy(opts.terrain);
+    this.policy = this.ownPolicy;
     this.deps = { defs: opts.defs, system: this.system, terrain: opts.terrain, rules: this.rules, policy: this.policy };
     this.replica = new PredictingReplica(this.deps, this.accountId, { ringTicks: Math.round((opts.ringSeconds ?? 1) * TICKS_PER_SECOND), tailTicks: Math.round((opts.tailSeconds ?? 6) * TICKS_PER_SECOND) });
     this.plan = new Planning(this.frames);
@@ -299,8 +338,54 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       onMessage: (m) => this.receive(m),
       onLink: (link) => this.linkChanged(link),
     });
-    this.commands = this.makeCommands();
-    this.universe = this.makeUniverse();
+    this.commands = this.guarded(this.makeCommands());
+    this.universe = this.guarded(this.makeUniverse());
+  }
+
+  /**
+   * END THE SESSION FOR GOOD (the contract's `FlightSession.dispose`). It leaves on purpose (no reconnect, no
+   * reconnect grace), stops every timer of the session, drops the replica with its ring and its inputs, and
+   * LETS GO OF EVERY TERRAIN HOLD it has (`TerrainProvider.release` of every slot of its policy): the next
+   * session over the same provider is refused nothing for what this one held. Whoever waits for a seat or an
+   * answer is answered that the session ended. Idempotent. After it `snapshot`, `peek`, `advance`,
+   * `setControls` and every command throw "the session was disposed"; what was measured (`netStats`,
+   * `correctionLog`) can still be read.
+   */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.driver.enter((s) => s.leave());
+    this.driver.stop();
+    this.failWaits('The session was disposed');
+    this.gate = null;
+    this.replica.dispose();
+    this.ownPolicy.dropAll();
+    this.inputOwn.clear();
+    this.commandOwn.clear();
+    this.settings.clear();
+    this.predicted.clear();
+    this.told.clear();
+    this.offsets.clear();
+    this.roster = [];
+  }
+
+  private live(): void {
+    if (this.disposed) throw new Error(DISPOSED);
+  }
+
+  /** The commands of the session, each refusing with the one sentence once the session was disposed. */
+  private guarded<T extends object>(commands: T): T {
+    const out: Record<string, unknown> = {};
+    for (const [name, f] of Object.entries(commands)) {
+      out[name] =
+        typeof f === 'function'
+          ? (...args: unknown[]): unknown => {
+              this.live();
+              return (f as (...a: unknown[]) => unknown)(...args);
+            }
+          : f;
+    }
+    return out as T;
   }
 
   /** Open the session (the handshake, then whatever the app asks: spawn or attach). */
@@ -539,6 +624,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
 
   advance(realDt: number, onControlTick?: () => void): void {
     void realDt;
+    this.live();
     if (!this.replica.island) return;
     this.expirePredictions();
     this.forgetLostInputs();
@@ -756,6 +842,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   }
 
   snapshot(): SimSnapshot {
+    this.live();
     this.syncRoster();
     const s = this.view.snapshot(this.lag);
     this.applyOffsets(s);
@@ -763,11 +850,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   }
 
   peek(): SimSnapshot {
+    this.live();
     this.syncRoster();
     return this.view.peek();
   }
 
   setControls(inputs: ControlInputs): void {
+    this.live();
     this.latched = { pitch: inputs.pitch, yaw: inputs.yaw, roll: inputs.roll, throttle: inputs.throttle, translate: { ...inputs.translate } };
   }
 
@@ -976,6 +1065,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   }
 
   private receive(m: ServerMessage): void {
+    // (Nothing is taken in after the end: an island that arrived now would hold ground again.)
+    if (this.disposed) return;
     this.count(m);
     if (this.gate) {
       this.gate.push(m);
@@ -984,6 +1075,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     if (m.type === 'islandEnter' && m.state.encoding !== 'raw') {
       this.gate = [];
       void inflate(m.state.bytes).then((bytes) => {
+        if (this.disposed) return;
         const held = this.gate ?? [];
         this.gate = null;
         this.entered(m, bytes);
