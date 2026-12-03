@@ -3,7 +3,56 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-MEASURED MISSES, FIRST (builder 3, 2026-12-03; each is said again where it belongs):
+MEASURED MISSES, FIRST (builder 4, 2026-12-03, at its stop; builder 3's follow and stand where these do not say otherwise):
+
+1. **THE OBSERVED FLIGHT, COASTING BEYOND 20 km: 1.18 m WHERE ARCHITECTURE 13.5 SAYS 1 m** (median 0.49 m, 99th
+   percentile 0.97 m, of 4,393 frames of pieces coasting 100 km up, watched from the next pad at 150 ms). The
+   far band's grid is 1 m and 1 m/s: a sample alone is up to 0.87 m off. The wire's or the bound's to move
+   (requests server-persistence-4 item 3, lead-15 item 4). Every other bound of the row is met (the table).
+2. **A SOCKET LOST AT 10,000,000x: THE DISPLAY HOLDS, BUT 6.0e8 TICKS AHEAD OF WHERE THE SERVER HOLDS ITS CLOCK,
+   AND IT DOES NOT GO BACK** (`it.fails` in tests/unit/client/reconnect.test.ts). The display does not run on
+   (0 ticks in 6 s without a link, where the cruise's rate would make 7.2e9). The server holds at the
+   committed head of the vessel (U16), half a second of cruise before the tick the display had reached; the
+   session has no island at that tick (none comes with a resume in a cruise) and a replica only moves
+   forward, so the time strip reads a tick the universe is not at until the clock has caught up or the next
+   island arrives. Not cured: a rails state taken back along its conic is the replica's to learn.
+3. **AFTER ANOTHER PILOT'S ENGINE STOPS THE WATCHER SEES ITS CRAFT SLIDE BACK ALONG ITS ORBIT** (steps of 170 m a
+   frame at 5 km; 6 km off and a step of 666 m after SECO with the long reach). NOT THE CLIENT'S: the near
+   tier states a quiescent island's member where it WAS under ticks that go on (request universe-directory-19,
+   OPEN, with the trace; `it.fails` in tests/unit/client/observed.test.ts). The client sets ONE implausible
+   sample aside (`NearStats.rejected`), which covers an island that missed a pass and not this.
+4. **"EACH SPENT STAGE ... TO IMPACT OR EXPIRY" IS MET ONLY WITH THE HARNESS'S REACH RAISED TO 5,000 km**: the first
+   stage is in every frame for 403.5 s, from its separation to 1.05 s after the server removed it at its
+   impact, its place never stepping by more than 3.96 m. With the tier of ARCHITECTURE 14 (300 km) it is in
+   every frame for 108.5 s and then out of the watcher's tier: past it the stage is carried by "its fate's
+   sampled worldline", which no server sends and the client does not read (request lead-15 item 5).
+5. **NO SERVER SENDS THE NEAR TIER OR THE RELEVANT SET, SERVES live.json OR A CENSUS, OR HAS A RECOVERY ROUTE**: all
+   of step (iii) to (v) is proven against the in-process universe behind the real session layer with the
+   glue of tests/net/client/harness/server.ts, a publisher and an account service in process (request
+   server-persistence-4, items 1, 4, 5). `indexedDbStorage` has no test (no IndexedDB in Node: lead-15 item 2).
+6. **NOT REACHED** (the context went to (iii), (iv), (v) and to three faults found on the way: the standby
+   race of the session layer's driver, the near tier's stale state, an origin that a sample crossed): ALL OF
+   (vi): the planning providers and their chooser, the main-thread costs, the browser line, labs/net (no GPU
+   batch was run: NOTHING WAS LOOKED AT ON A SCREEN, the drain included). Of (v): the simulated server
+   restart (the harness cannot restore its universe; not tried), `IdentityApi` over HTTP. Of (iv): the
+   roster, the assembly and the prompts stores have no test of their own (`applyStoreMessage` fills them);
+   a neutral snapshot before the first island. Of (iii): main-engine thrust inside one island is flown (the
+   500 m burn), a STAGING watched inside one island is not; the worldline fetch for the relevant set.
+7. **THE ZERO-REVERSAL LINE AND THE 18 FLIGHTS WERE NOT FLOWN AGAIN ON THE FINAL TREE** (the three CPU slots were
+   held by other builders for most of the block; see STATE for whether the line was started). What changed
+   in `NetSession` since c3eecd81 is NOT the replica and NOT the presentation rule of 6.4: `syncRoster` (the
+   departures and the near tier's vessels in the roster), three new message cases, the hold of a cruise's
+   display on a lost link, the hidden-tab rule in `advance` (no frame for 4 s). The slice of 18 seeded runs,
+   the conformance, the two-pilot line, the crash picture and the warp tests are in the unit suite and green.
+8. **ONE SCRIPTED PATCH OF A FILE THAT IS NOW TRACKED** (against the lead's rule): five one-line replacements in
+   src/client/net/near.ts were made with a node one-liner before its first commit (one of them lost a word to
+   the shell and was mended with the Edit tool); the file was read afterwards and typechecks.
+
+BUILDER 3's MEASURED MISSES (2026-12-03), as it wrote them. Of miss 1: THE INPUT IS SINGLED OUT AND IT IS THE
+ROUTE OF REQUEST universe-directory-17 ITEM 2, shown and no longer held to be (the request's section 2a: the
+lever sample stamped 112624119125 reached the island as it stood at its stamp, coasting, and was applied
+without a step; the replica queued it and stepped). Of miss 4: (iii) to (v) are built but for what miss 6
+above lists; (vi) is not.
 
 1. **ONE FLIGHT OF 18 ASKS FOR ITS ISLAND AGAIN: THE POWERED DESCENT AT 150 ms WITH STALLS** (the flights' line
    is RED on that row; it holds "no resync asked", which is stricter than the brief's row, and the brief's
@@ -32,6 +81,19 @@ MEASURED MISSES, FIRST (builder 3, 2026-12-03; each is said again where it belon
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03, BUILDER 4, AT ITS STOP (commit de83ec81 and this hand-off). The suite: `npx vitest run src/client
+  tests/unit/client tools/dev/boundaries.test.ts` 18 files, 207 passed and 3 EXPECTED FAILS (request
+  universe-directory-17 item 1, as before; request universe-directory-19: the near tier after an engine's
+  end; and THIS PACKAGE'S OWN MISS 2, the cruise's display after a lost socket). `NET=1 npx vitest run
+  tests/net/client/observed.test.ts` 2 of 2 (170 s of one core). Typecheck of src/client, tests/net/client,
+  tests/unit/client OK; check-stubs OK. BUILT, by the lead's order: (0) the stalled descent's resync singled
+  out (it is request universe-directory-17 item 2: its section 2a); (iii) the observed flight and the near
+  tier; (iv) the stores, the census with solid/echo, the poller, the launch queue, the clock states; (v)
+  reconnect and resume but the server restart, the endpoint document, identity. NOT BUILT: (vi) whole (miss 6).
+  THE ZERO-REVERSAL LINE ON THIS TREE: started from seed 0 at the stop as a background run (report
+  `out/scratch/netcode-client/b4-rev-final.jsonl`, log `b4-rev-final.log`, which ends with DONE when it has
+  flown); ITS RESULT IS NOT IN THIS HAND-OFF unless the line under the acceptance table says so. The 18
+  flights were not flown again.
 - 2026-12-03, BUILDER 3, AT ITS STOP (commit c3eecd81 and this hand-off). The suite: `npx vitest run src/client
   tests/unit/client tools/dev/boundaries.test.ts` 13 files, 161 passed and 1 expected fail (the failing case
   of request universe-directory-17, item 1: it turns the suite red the day the universe applies what it
@@ -79,12 +141,12 @@ with 5 % of the sends starting a stall of 200 ms; `roundTripProfile` of src/net)
 | ZERO REVERSALS in 1,000 seeded runs of staging, overheating at the limit and a hard landing at crash tolerance, at every latency profile | `NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=1000 REVERSAL_REPORT=out/scratch/netcode-client/reversals.jsonl npx vitest run tests/net/client/reversals.test.ts` (resumable); the slice of 18 in `npx vitest run tests/unit/client/reversals.test.ts` | MET ON THE FINAL TREE: 1,000 OF 1,000 CLEAN, FLOWN FROM SEED 0 IN ONE PASS ON c3eecd81 (builder 3, after the drain, protocol 7 and `dispose`; report `out/scratch/netcode-client/b3-rev-final.jsonl`, 725 s of one core): the line under the table. ITS FIRST 180 SEEDS ON THE TREE BEFORE (27bdec5c) HAD ONE FAULT (seed 121: point 29). Before that: met by builder 1 on 86518a94 (its second pass; the reading: 1,000 runs IN ALL, 55 or 56 of each of the 18 combinations) and flown again by builder 2 across two trees. THE ONE WAY KNOWN TO MAKE A REVERSAL is outside these runs: a lever sample the gateway drops without a word (`tests/unit/client/lostLever.test.ts`: nine ignitions shown that the server never made; request server-persistence-3). |
 | Two NetSessions in one island: both draw both vessels at the same predicted tick; a 0.04 m/s^2 RCS input by one mispredicted by the other by less than 1 mm at 150 ms | `npx vitest run tests/unit/client/twoPilots.test.ts` | MET since a765a60b: 0.659 mm (0.462 mm measured at the 0.028 m/s^2 the thrusters gave). Both replicas the server's island at 277 of 277 settled control ticks, each pilot draws its own craft exactly. |
 | Warp at 10,000,000x: a stop lands within one presentation frame of the tick displayed when the key was pressed | `npx vitest run tests/unit/client/warp.test.ts` | MET: the server's clock runs at 1x from ONE TICK before the tick displayed at the press (a presentation frame at that rate is 20,000,000 ticks); nothing is drawn past it (365 ticks in the three seconds after: 1x and the lead). At 10,000,000x the craft is drawn within 0.025 mm of the directory's own conic at the same tick; at 50x in a low orbit within 0.43 mm, never past `untilTick`, at most one tick ahead of the schedule; one key press is one time request. |
-| Observed flight: B watches A's ascent from a neighbouring pad, the bounds of 13.5 per tier | | NOT REACHED: the near tier is not built (no `near` message is sent by any server yet either: server-persistence's hand-off, section 0). Inside one island the two-pilot line above is all that is measured; main-engine thrust and staging watched by a second session are not flown. |
-| Planning (weak client, endpoint p95, cache hit rate, no main-thread task above 1 ms) | | not reached |
-| Recovery code and identity | | not reached |
-| Disconnect 5 s / 150 s, socket lost in warp, 200 ms stall, hidden tab, shard recovery | | not reached as tests. What exists: the session layer reconnects and resumes; the replica takes the `islandEnter` of a resume, applies its unanswered inputs on top and stands where it stood (`tests/unit/client/replica.test.ts`, "THE ISLAND SENT AGAIN"); a 200 ms stall is replayed in one restore and leaves the server's island to the bit (the same file, "A STALL"). In the flights the time sync of a connection starts empty at its welcome (server-persistence's fab0927f): not flown through a reconnect by this package. |
+| Observed flight: B watches A's ascent from a neighbouring pad, the bounds of 13.5 per tier | `NET=1 npx vitest run tests/net/client/observed.test.ts` (the whole ascent, twice: reach 300 km and 5,000 km; `OBSERVED_PROFILES=`, `OBSERVED_REPORT=`); `npx vitest run tests/unit/client/observed.test.ts` (the burns at 500 m and 5 km, the first 45 s of the ascent) | MET BUT FOR ONE BOUND AND ONE CONDITION (builder 4; section "The observed flight"; rtt150 only, the other profiles not flown): under thrust 2.57 m within 20 km (5 m) and 14.3 m beyond (50 m); at rest 1 mm; in one island 0.017 m under main-engine thrust (0.5 m) and 0 coasting (0.05 m); ignition and throttle 91 ms within 20 km (300 ms); each staging event once; every vessel in every frame. MISSED: coasting beyond 20 km 1.18 m against 1 m (miss 1). CONDITION: "to impact" only with the harness's reach at 5,000 km (miss 4). AND after an engine's end the picture is wrong until request universe-directory-19 is built (miss 3). The near tier comes from the harness's glue: no server sends it. |
+| Planning (weak client, endpoint p95, cache hit rate, no main-thread task above 1 ms) | | not reached (`isWeakClient` of src/client/poll is the threshold alone) |
+| Recovery code and identity | `npx vitest run tests/unit/client/identity.test.ts` | MET against an account service in process (7 tests): a new device key bound by the code signs for the same account, the old code is refused, the new one works once; the private key cannot be exported; the ephemeral-profile warning is due before the first ship in a browser that refuses persistence and in one without storage, and not in one that keeps it; two tabs find each other. NOT TESTED: `indexedDbStorage` (no IndexedDB in Node). NOT BUILT: the API's routes (request server-persistence-4 item 4) and the `IdentityApi` over them. |
+| Disconnect 5 s / 150 s, socket lost in warp, 200 ms stall, hidden tab, shard recovery | `npx vitest run tests/unit/client/reconnect.test.ts` (9 tests, one of them the expected fail of miss 2) | 5 s MID-BURN: MET (online 3.98 s after the outage ended, one `islandEnter`, 0 corrections, no RESYNCED, the server's throttle 1 throughout). 150 s: MET (30 s in, the server had burnt 8.8 s more by the speed gained, throttle 0; the seat given up after the grace; online 28.1 s after the outage; attached again, RESYNCED once, then drawn within 3.25 m of the server's record at the same tick: the test says what the 3.25 m are held to be). 200 ms STALL: MET (five stalls: no new socket, no island, 0 corrections, 0 of 310 hashes differ). HIDDEN TAB 60 s: MET (never offline, no new socket, throttle 1, one `resync` and one island at the first frame back, 0 ticks replayed). SOCKET LOST AT 10,000,000x: THE DISPLAY HOLDS (0 ticks in 6 s) AND STANDS 6.0e8 TICKS AHEAD OF THE SERVER'S HOLD: MISSED (miss 2). SHARD RECOVERY: not reached. Also: taken over (the first session told, no reconnect in 20 s); a version mismatch (one socket, 'incompatible', "A new version is ready."); the keep-alive scheduler (`workerScheduler`: with a worker in process; in a browser it is not run). |
 | Session cost on the main thread | | not measured |
-| Endpoint document | | not reached |
+| Endpoint document | `npx vitest run tests/unit/client/endpoints.test.ts` (8 tests) | MET in process (two gateways, the real server half each, in front of one universe; 50 ms): the list goes from [A] to [B, A], the socket is cut: the document is read again (twice: once per attempt), B answers standby, the session is back on A 0.63 s after the cut; B accepts and A stops: on B 0.71 s later (30 s allowed); two `islandEnter`, the burn at throttle 1 throughout, nothing resynced. A 429 from the first pub candidate: the request goes to the second with the document read in between, and the second is asked first from then on (also 5xx and a network failure; a publisher that is new in the document is found). THE INSTANT FALL-BACK NEEDED A CURE OUTSIDE THE READER'S JOB: request server-persistence-4 item 6 (the session layer's driver takes the close after a standby refusal for the loss of the next socket: 4.33 s and two refusals before `DeferredTransport` told the close a task later). |
 | The same client bundle runs in Node and in Chrome | | Node only. No browser run was made; labs/net does not exist |
 | (the lead's note) nothing depends on which definition library is live | `npx vitest run tests/unit/client/stagedLibrary.test.ts` | green on HEAD: one flight on data/staged over the live library (32 bodies). src/client names no body; the new tests take their bodies from the scenarios (the warp test: the root of the body tree, whichever it is) |
 | (the lead's word, 2026-12-03) a session can be ended: `dispose()` | `npx vitest run tests/unit/client/dispose.test.ts` | green: two sessions in sequence over one provider with a budget of one body; every slot released, the second ready and not held; replaced and not disposed, the second is refused its ground; the sentence; the waiting seat answered |
@@ -173,6 +235,88 @@ shown, the server told of 1,764), 25,739 threshold outcomes shown and none befor
 predictions left open, 0 resyncs asked (so no checksum and no `islandSlow` check fired falsely in a thousand
 break-ups), one `islandEnter` a run; 2,097 structural commands, 2,281 inputs re-timed, 5,355 corrections of
 which 1,291 above 5 m (builder 1: 5,394 and 1,290).
+
+## The observed flight (builder 4): what B drew of A against the server at the same tick
+
+B sits on the next pad of A's class (4.1 km away: ANOTHER ISLAND FROM THE START, so A is a near-tier craft for
+B throughout and B never held A's structure); A flies the ascent to the parking orbit under the scripted
+mission pilot; both behind 150 ms. The server sends the near tier (10 Hz within 20 km, 2 Hz beyond, reach
+300 km) and the relevant set (1 Hz) through the harness's glue. 8,246 samples, 0.58 kB/s of near tier and
+0.32 kB/s of relevant set on B's socket. Report: `out/scratch/netcode-client/observed.jsonl`.
+
+| Tier (bound of 13.5) | Frames compared | Median | 99th percentile | Largest | |
+|---|---|---|---|---|---|
+| near tier, under thrust, within 20 km (5 m) | 2,602 | 1.13 m | 1.47 m | 2.57 m (the last 10 Hz sample before the craft passed 20 km, half a second old) | MET |
+| near tier, under thrust, beyond 20 km (50 m) | 4,923 | 1.98 m | 8.68 m | 14.3 m (the escape tower under its own motor) | MET |
+| near tier, coasting, beyond 20 km (1 m) | 4,393 | 0.49 m | 0.97 m | 1.18 m (a fairing panel 105 km up, a sample 0.7 s old) | MISSED: the 1 m grid of the far band |
+| near tier, coasting, within 20 km (1 m) | more than 30 (the 5 km burn, the three seconds before the engine) | 0.000 m | | under 0.01 m | MET before a burn; WRONG AFTER ONE (request universe-directory-19: 32 km off four seconds after the engine's end) |
+| at rest on its body | 17,434 | 0.000 m | 0.001 m | 0.001 m | (the clamps on the pad, the rocket before its ignition) |
+| objects outside every island (Reduced-tier debris, rails) | 9,763 | 1.64 m | 3.33 m | 6.2 m | against the directory's half-second model, a straight line between its steps: no bound of 13.5 names debris |
+| in my island, main-engine thrust (0.5 m) / coasting (0.05 m) | 314 / 209 (the 500 m burn) | 0.000 m | 0.004 m | 0.017 m / 0.000 m | MET |
+
+- THROTTLE AND IGNITION (150 ms and the round trip: 300 ms): the ignition 91 ms, a throttle step 91 ms (10 Hz
+  band); at 5 km 125 ms and the shutdown 158 ms; in one island 25 ms and 8 ms. Beyond 20 km a change waits for
+  the 2 Hz band: 158 ms, 8 ms and 358 ms were measured with the long reach: THE BOUND CANNOT HOLD BEYOND 20 km
+  ON A 2 Hz BAND, and is not claimed there.
+- EACH STAGING EVENT ONCE: the server fired stages 0, 1, 2 while B held A in its tier; B's view emitted
+  `stageFired` for each exactly once (and `engineIgnition` / `engineShutdown` per engine); stage 3 fell out of
+  the tier (with the long reach: four fired, four shown once). The clamps stay on the stack for the three
+  seconds between the ignition that fires their stage and their release, as on the server.
+- EVERY VESSEL IN EVERY FRAME from its first to its last (0 frames missing of 8 vessels, 9 with the long
+  reach), nothing reappeared, no structure unknown. The largest step of a drawn place between two frames
+  beyond what its drawn velocity makes: 1.33 m (A, at its first staging, 76 km up, 2 Hz), 1.99 m (the escape
+  tower), 0.2 to 0.3 m for the first stage and the panels. With the long reach the Reduced-tier pieces step
+  up to 4.6 m (the first stage 3.96 m) and the tower 14.3 m in its re-entry: the directory's half-second
+  model changes a piece's velocity by tens of m/s at a step, and a 150 ms blend shows it.
+- THE FIRST STAGE: with the tier's reach it is drawn 108.5 s (171.8 to 280.3 s) and then out of B's tier; with
+  the reach at 5,000 km 403.5 s, in every frame, until 1.05 s after the server removed it at 574.3 s.
+
+HOW THE NEAR TIER IS DRAWN, AND WHERE IT DEPARTS FROM 13.5 (src/client/net/near.ts, its header):
+1. A vessel is drawn AT THE VIEWER'S TICK on a blend of two motions: the one it was drawn on when the newest
+   sample arrived and the newest sample's osculating conic; the weight goes over in 150 ms of REAL time from
+   the ARRIVAL. 13.5 says "with a 150 ms delay": counted from the arrival the picture is continuous on every
+   link, whatever its latency (a delay against the sample's tick would jump whenever a sample came later
+   than the delay). A coasting craft is exact; a thrusting one lags by what its engines did since the sample.
+2. A vessel that stands on its body (no engine, slower than 0.05 m/s against the ground; 1 m/s on the coarse
+   grid) is a place on the turning body, not a conic (the conic through a resting craft is a free fall:
+   0.44 m in 0.3 s).
+3. THE STRUCTURE: a near sample carries none. It is the vessel as it LEFT the pilot's island (`Departure`,
+   reason 'left': `syncRoster` hands it over, and it stays in view where it was until a sample names it);
+   or a piece the client made when it showed a staging (`splitForStage`: ids are a function of ids); or the
+   vehicle of the relevant set's entry with the stages the sample says were fired (`assembleVessel`), or the
+   piece of that vehicle with the sampled id. NOT DRAWN (`NearStats.unknown`): a vessel with no entry yet,
+   a piece that no staging of its vehicle makes (crash debris). Damage, burnt propellant and whatever else
+   the server's vessel has and the vehicle's file does not are NOT shown on a craft the watcher never held.
+4. A STAGING is the stage index of a sample that advanced: the event at once, the structure when the server
+   names a piece of that stage (or after 8 s). A stage whose pieces separate at different times is shown at
+   the first.
+5. A sample older than the origin held for its island is dropped, and ONE sample that no engine could have
+   reached (200 m/s^2) is set aside (`NearStats.rejected`): both found by a picture that was wrong for a
+   frame (a clamp 166 km underground; a craft a pass of orbital speed off).
+6. A vessel no sample names for 0.5 s (10 Hz band) or 1.5 s (2 Hz band) is gone from the picture.
+7. Tier and presence in the snapshot: `tier: 'reduced'`, `presence: 'solid'` (the near tier is of the pilot's
+   own clock), no orbit patches.
+
+## The stores, the poller and the clock states (builder 4)
+
+`tests/unit/client/stores.test.ts` (16 tests). THE CENSUS: `classify` is the directory's `isSolidFor` read off
+an entry (the cases of 5.4, each with the reason for its label); the relevant set of the socket and the
+documents of the publisher are one map, the socket's entry winning (it has the name). THE POLLER against a
+publisher in process (the universe's `CensusBook`, the wire's document codec): live.json 8 to 14 times in 40 s
+at its 4 s, at most 3 times a minute once the document says 30 s, never while hidden and once at the return;
+a 429 from the first candidate moves to the second at once; both busy: the last picture stays, the state
+reads 'busy', nothing is asked for the publisher's 20 s; a census only while the map is open on its sphere, a
+snapshot then deltas from its sequence number, a craft that enters arrives with the next delta, the entries
+leave with the map. THE LAUNCH QUEUE as session.ts states it, through the real server half with the
+directory's side scripted: pending while it waits, the same entry while nothing changed and a new one when the
+place or the reason does, kept through a reconnect and stated again by the resume, null at the seat, withdrawn
+while waiting and before any answer, refused with the reason. SHIPS with `removed` and `moved` (a message
+without them keeps them). THE CLOCK STATES are the server's words: the six states (held, behind with a rejoin
+that names its clock, guest or bound, the offers after a lost claim, RANGE: CLEARING) are PUSHED through the
+real server half as crafted `clock` messages and read back from `snapshot.time`; the universe MAKING each of
+them in a flight is flown only for held, behind and rejoin (warp.test.ts) and for the resume window by nobody
+here. NOT FILLED BY ANY PRODUCER the client was run against: roster, assembly, prompts, feed (the harness
+sends none; `applyStoreMessage` takes them).
 
 ## What the client does that the documents did not say (each found by the harness)
 
@@ -595,10 +739,50 @@ mission time always 0 (`NetSession.setFlight`), and point 12's finding about `se
   `link`), `reversalRuns.ts` (`reversalRun`, `runOf`, `faultsOf`, `crashTableOf`, `CrashPicture`), `flights.ts`
   (`fly(defs, flight, profile, seed?, options?)`, `lineOf`, `FLIGHTS`).
 
+ADDED BY BUILDER 4 (2026-12-03):
+
+- `src/client/net/near.ts`: `class NearSet extends FarSet` (the session's `far` for the view; `session.near`):
+  `origin(m: NearOriginMessage)`, `band(m: NearMessage, nowMs, viewerTick, inIsland): SimEvent[]`,
+  `know(vessel, bodyId, tick, nowMs)`, `drawn(inIsland): Vessel[]`, `prune(nowMs): boolean`,
+  `statesAt(tick): Map<id, { bodyId, r, v, burning, band, drawn, rest, sampleTick }>`, `enginesOf(id)`,
+  `stats: NearStats { tracked, drawn, unknown, samples, stagesShown, lost, rejected }`, `clear()`.
+  `NEAR_BLEND_MS` (150), `NEAR_LOST_MS` ({ near: 500, far: 1500 }).
+- `src/client/net/census.ts`: `classify(entry: CensusEntry, viewer: { tick, clockId }): { presence, reason:
+  'ahead' | 'otherClock' | 'reserved' | 'fatePending' | 'limit' | 'notComputed' | null, timeOffset }`;
+  `patchAt(entry, tick, elements?): CensusPatch | null`; `class ClientCensus`: `get()`, `full(m)`, `delta(m):
+  boolean`, `document(d: CensusDocument): 'applied' | 'stale' | 'needSnapshot'`, `seqOf(soi)`,
+  `dropSphere(soi)`, `relevantEntry(id)`, `elementsOf(id)`, `forgetRelevant()`, `gaps`.
+- `src/client/net/keepAlive.ts`: `workerScheduler(worker: WorkerLike, now: () => number): Scheduler & {
+  dispose(); waiting }`, `KEEP_ALIVE_WORKER_SOURCE`.
+- `NetSession`: `near: NearSet`, `census: ClientCensus`, `nearStates(): { tick, states } | null`;
+  `NetStats.near: NearStats`, `NetStats.relevantGaps`; `stores.census` is filled (the relevant set of the
+  socket; the documents through the poller); `NetStats.bytes` now counts the near tier and the relevant set
+  (it read 0 for both: their strings travel as handles and the count had no table).
+- `src/client/endpoints`: `class Endpoints(url, fetch: HttpFetch)`: `read(): Promise<EndpointDocument>`,
+  `current`, `request(list: 'api' | 'pub', path, init?): Promise<HttpOutcome>`, `connector(open: (gateUrl) =>
+  Transport, scheduler): (attempt, nextCandidate) => Transport` (what `NetSessionOptions.connect` takes),
+  `gate`, `reads`, `failedReads`; `parseEndpointDocument(json)`, `retryAfterSeconds(res)`, `EndpointError`,
+  `DeferredTransport`.
+- `src/client/poll`: `class PublicPoller({ endpoints, scheduler, random, stores, census, decodeCensus,
+  sessionToken? })`: `start()`, `stop()`, `setHidden(hidden)`, `setMap(bodies)`, `liveState()`,
+  `censusState(soi)`, `counts`; `LiveDocument`; `isWeakClient(cpuScore, weakClientCpuScore): boolean`;
+  `DEFAULT_POLL_S` (4), `MAX_BACKOFF_S` (30).
+- `src/client/identity`: `DeviceIdentity.open({ storage, api, subtle, tabs?, tabId? })`: `accountId`,
+  `callsign()`, `create(callsign)`, `recover(code)`, `renewRecoveryCode()`, `forget()`, `sign(nonce, serverId,
+  build)`, `sessionIdentity()` (what `NetSessionOptions.identity` takes), `ephemeral: null | 'memory' |
+  'notPersistent'`, `mustWarnBeforeFirstShip()`, `acknowledgeEphemeral()`, `duplicateTab`, `onDuplicate(l)`,
+  `close()`; `IdentityStorage`, `memoryStorage()`, `indexedDbStorage(factory, storageManager, name?)`;
+  `IdentityApi`; `TabChannel`; `base64(bytes)`.
+- The harness: `InProcessServer.nearTier` (`NearTierOptions`, `NEAR_TIER_DEFAULTS`: non-null sends the near
+  tier and the relevant set), `gateway(name)` / `stopGateway(name)` / `accept(transport, gateway)` (several
+  gateways in front of one universe), `onSpawn` / `spawns` / `spawnCancels` (the launch queue, scripted);
+  `Bot.hidden`, `World.addBot(..., connectVia)`; `observed.ts` (`Watch`, `tierLines`, `OBSERVED_BOUNDS`).
+
 ## How to run and verify
 
 ```
 npm run typecheck:paths -- src/client tests/net/client tests/unit/client
+NET=1 OBSERVED_REPORT=out/scratch/netcode-client/observed.jsonl node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/net/client/observed.test.ts
 node tools/dev/heavy.mjs --class=cpu -- npx vitest run src/client tests/unit/client tools/dev/boundaries.test.ts
 NET=1 FLIGHT_REPORT=out/scratch/netcode-client/flights.jsonl node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/net/client/flights.test.ts
 NET=1 REVERSAL_FROM=0 REVERSAL_COUNT=1000 REVERSAL_REPORT=out/scratch/netcode-client/reversals.jsonl node tools/dev/heavy.mjs --class=cpu -- npx vitest run tests/net/client/reversals.test.ts
@@ -612,6 +796,23 @@ under out/scratch/netcode-client): `b3-entry.ts` (one flight with its log: `FL=`
 seed of the zero-reversal line with its commands and predictions), `b3-crashtable.mjs <report> [from to]`.
 
 ## Requests filed
+
+BUILDER 4's (2026-12-03), all OPEN:
+- **`universe-directory-19`, to the universe's builder F9, BLOCKING the near tier after an engine's end**: `near`
+  states a quiescent island's integrated member where it was, under ticks that go on (`memberStateAt` is not
+  exact there and `near` does not allow for it); the trace and the failing case are in the file.
+- **`server-persistence-4`, to server-persistence** (six items): (1) the near tier and the relevant set are not
+  sent: the glue the client was proven against; (2) a `near` sample does not say which origin it was made
+  against and can cross it in the budget (the client drops a sample older than its origin; the reverse needs
+  the gateway or the wire), and the far set's origin through a RESTING craft is a free fall (the universe's);
+  (3) the far band's 1 m grid against the 1 m bound; (4) the account API the identity expects (`recoveryCode`
+  on create, `recover`, `renew`); (5) the publisher's documents and paths as the poller asks for them; (6)
+  `ClientDriver.enter` lets time pass before a transport event: "standby means the next candidate, now" costs
+  a backoff and a second refusal without the client's cure.
+- **`lead-15`, to the lead** (five items): a type for `live.json` in net.ts; a fake IndexedDB (or the word that
+  the storage is proven in Chrome only); the three numbers of the near tier as rule fields; the coasting bound
+  of 13.5 beyond 20 km against the coarse grid; who carries a spent stage past the near tier's reach.
+- `universe-directory-17` gained section 2a (the smallest reproducing seed and tick of item 2).
 
 - **`universe-directory-17` (builder 3, OPEN, to the universe's builder F9; item 2 also to server-persistence
   for `ServerSession.inputApplied`)**: (1) an input stamped after the tick a warp takes the vessel out of its
@@ -634,6 +835,50 @@ seed of the zero-reversal line with its commands and predictions), `b3-crashtabl
   green. `universe-directory-12` in this package's numbering of 2026-12-02 was the same ask as -10.
 
 ## For the next packages
+
+NEW FROM BUILDER 4 (2026-12-03; read first):
+
+- **net-joint-gate**: (1) NO SERVER SENDS THE NEAR TIER OR THE RELEVANT SET (request server-persistence-4, item
+  1, with the glue the client was proven against): until one does, a watcher sees nothing outside its own
+  island. (2) After another pilot's engine stops, the near tier states its craft where it WAS (request
+  universe-directory-19): the watcher sees it slide back along its orbit; `netStats().near.rejected` counts
+  the samples the client set aside for it. (3) The first reconnect goes through the endpoint document:
+  `new Endpoints(url, fetch).connector((gateUrl) => connectWebSocket(gateUrl...), scheduler)` is the session's
+  `connect`; a session given a plain transport pays a backoff and a second refusal for every `standby`
+  (request server-persistence-4, item 6). (4) A bot that stops calling `advance` for more than 4 s (a hidden
+  tab) gets a `resync` and a fresh island at its next frame: count one `islandEnter`, no reconnect. (5) A
+  socket lost above 4x: the display holds at the tick it showed when the link went down (it does not run on:
+  0 ticks in 6 s). THE SERVER HOLDS ITS CLOCK EARLIER, at the committed head of the vessel (U16), which in
+  process was 6.0e8 ticks (half a second of a 10,000,000x cruise) before the display's tick, and THE DISPLAY
+  DOES NOT GO BACK to it (miss 2 at the top): expect the time strip of a resumed cruise to read ahead of the
+  server until the clock has caught up or the next island comes. (6) After the reconnect grace the client's resume is answered with a
+  seat it no longer has: the session still holds the island it flew alone; the app must attach again (the
+  reconnect test does), and the island that comes reads RESYNCED, rightly.
+- **map-multiplayer**: `stores.census` is filled: the relevant set from the socket (with names), and the public
+  census of the spheres given to `PublicPoller.setMap(bodies)` (no names: ask with `names`). Solid or echo:
+  `classify(entry, { tick: snapshot.time.myTick, clockId: snapshot.time.clockId })` of src/client/net, with
+  the reason for the label ('ahead': "JUMP +...", 'otherClock', 'reserved': "IN USE", 'fatePending', 'limit':
+  "not available this far ahead", 'notComputed'); `patchAt(entry, tick, census.elementsOf(id))` is the conic to
+  draw at a tick, and null where the server computed none (never chain on the client). The poller polls a
+  census ONLY for the bodies of `setMap`, and nothing while `setHidden(true)`; `censusState(soi)` 'busy' is
+  the publisher's 429 (keep the picture, say so). Vessels of the near tier are in `snapshot.vessels` as tier
+  'reduced', `presence: 'solid'`. `planning` is still absent (step (vi)).
+- **flight-hud-multiplayer**: the clock states are the server's words in `snapshot.time` (`limitedBy.kind` and
+  `.text`, `members[].bound`, `offers`); the one-key rejoin is `commands.jump({ clockId: offer.toClockId })`.
+  A link lost in a cruise shows `time.rate` as the clock's rate while the display stands (the session adds no
+  sentence of its own: show `stores.link` 'reconnecting' with `graceRemaining`). A staging of a craft of the
+  near tier is ONE `stageFired` event in `snapshot.events`, with `engineIgnition` / `engineShutdown` per engine;
+  its pieces appear when the server names them.
+- **app-integration-2**: boot is `const endpoints = new Endpoints(urlOfEndpointsJson, fetch); const identity =
+  await DeviceIdentity.open({ storage: indexedDbStorage(indexedDB, navigator.storage), api, subtle:
+  crypto.subtle, tabs })`; then `new NetSession({ ..., scheduler: workerScheduler(new Worker(blob of
+  KEEP_ALIVE_WORKER_SOURCE), () => performance.now()), connect: endpoints.connector(open, scheduler), identity:
+  identity.sessionIdentity(), build: endpoints.current.build })`. The `IdentityApi` over HTTP is NOT written
+  (the server has `POST /api/account` only: request server-persistence-4, item 4); `IdentityHost` of src/shell is
+  `{ callsign: () => identity.callsign(), create, recover, renewRecoveryCode }` of the identity plus the
+  service's `check` / `generate` / `rule`. Warn before the first ship while `identity.mustWarnBeforeFirstShip()`;
+  say "open in another tab" on `identity.onDuplicate`. The menu's poller: `new PublicPoller({...}).start()`, with
+  `setHidden(document.hidden)` on `visibilitychange`.
 
 NEW FROM BUILDER 3 (read before the older lines, which stand where these do not replace them):
 
@@ -695,7 +940,44 @@ NEW FROM BUILDER 3 (read before the older lines, which stand where these do not 
   scenario: a narrower argument is a request to its owner). A scripted pilot over the wire is made for a
   scenario WITHOUT milestones (tests/net/client/harness/flights.ts is the pattern).
 
-## What is left, in the lead's order
+## What is left, in the lead's order (builder 4's list; the older lists below stand for what it does not name)
+
+(0) DONE: the stalled descent's resync is request universe-directory-17 item 2 (section 2a). LEFT of builder
+3's (0): the tuning of the drain and a look at it on a screen; `checkSlow` drops the live island's terrain
+slots; a unit test of the turn rule; the flights with `physicsWarp` on; `leftAt` when -17 item 1 is built.
+ALSO: fly the zero-reversal line's result into this file if the background run of the stop has ended
+(STATE), and the 18 flights once on this tree.
+(iii) LEFT: the other latency profiles of the observed flight (`OBSERVED_PROFILES=rtt0,rtt50,rtt300,
+rtt150-stalls,rtt300-stalls`; only rtt150 was flown; the stall profiles add 200 ms to the engine delay the
+test allows); a STAGING watched inside one island (two bots 80 m apart on one orbit, one staging); the
+worldline fetch for the relevant set (`Subscriptions.worldlineOf` reaches the server through
+`universe.subscribe`; no `worldline` message is read: `applyStoreMessage` ignores it, and no server sends
+one); a spent stage past the near tier's reach (lead-15 item 5); crash debris and damaged craft of the near
+tier have no structure (point 3 of the section); the 1 Hz elements of a thrusting craft of the relevant set
+are kept (`ClientCensus.elementsOf`) and used by nothing but `patchAt`; `nearOrigin` crossing (server-
+persistence-4 item 2); when universe-directory-19 is built, the `it.fails` of observed.test.ts goes and the
+5 km burn's lines are of the whole run again; the U16 latch is not mirrored (a client that flies alone
+through an outage keeps its throttle open in its own picture after the server has closed it at 10 s).
+(iv) LEFT: tests of the roster, assembly and prompts stores; the markers of the menu region and the wait per
+pad class of `live.json` (no shape is stated: lead-15 item 1); `names` for census entries without a name
+(`ClientSession.lookupNames` exists; nothing asks); a neutral snapshot before the first island; weak-client
+mode is the predicate alone (`isWeakClient`): nothing takes a lighter path for it.
+(v) LEFT: MISS 2 (the cruise's display after a lost socket must go back to the server's held tick); the
+simulated server restart (the harness needs `restoreUniverse` / `restoreHost` over its `MemoryStorage`:
+tests/universe/hostRestore.ts is the pattern; the universe holds a flight for its pilot since dc591b42);
+after the reconnect grace the session keeps the island it flew alone and says nothing (a resume answered
+with `seat.vesselId: null` should end the seat in the view: today the app must attach again); `IdentityApi`
+over HTTP when the routes exist; `indexedDbStorage` in a browser or on a fake; the keep-alive worker in a
+real browser (hidden for 60 s there, not on a virtual clock).
+(vi) WHOLE, as the lead ordered it: the planning providers and their chooser (src/client/planning:
+in-process, a worker, the API's endpoint; the table of `UniverseRules.planning`; results keyed by vessel and
+target revision; the weak client's closest approaches against local computation to 1 m and 0.1 s), the
+main-thread costs (p99 at most 1.5 ms a frame with two vessels; a 150 ms replay of ten vessels at most 2 ms;
+`ReplicaStats.rollbacks` / `replayTicks` are there to time against), the browser line and labs/net (ONE short
+GPU batch from a committed state; LOOK at a hard landing at 150 ms: the drain was never seen), and
+`window.__test.net()` wired to `netStats()`.
+
+BUILDER 3's LIST, as it stood:
 
 BUILDER 3 REACHED items 2 and 3 of its order (the crash picture, the three rows) and nothing after them; the
 list below stands as builder 2 left it from (iii) on, with these in front:
@@ -725,7 +1007,23 @@ module (delete the client's copy and `wire.test.ts`'s equality), universe-direct
 `toClockId` and `liftoffTick`: the client reads both already), universe-directory-17. (Protocol 7 and
 universe-directory-15 have landed and are taken: point 27.)
 
-## The first three things a successor does
+## The first three things a successor does (builder 4's; builder 3's follow)
+
+1. Run the suite (18 files, 207 passed, 3 expected fails) and read `out/scratch/netcode-client/b4-rev-final.log`:
+   if it ends with DONE, put the zero-reversal line's result on this tree under the acceptance table (the
+   report is `b4-rev-final.jsonl`; `b3-crashtable.mjs <report> 415 999` prints the crash table); if it does
+   not, fly it (`REVERSAL_FROM=` resumes by seed) before touching src/client. A fault there is most likely in
+   `syncRoster` (the departures are now taken at every call) or in the hidden-tab rule of `advance`.
+2. MISS 2, the cruise's display after a lost socket: `tests/unit/client/reconnect.test.ts`, the `it.fails`. The
+   display must stand at the tick of the pilot's clock as the resume states it. The replica's ring holds the
+   cruise's last second (60 states, 2e7 ticks apart at 10,000,000x): restore the newest state at or before the
+   clock's tick and advance on rails to it (`PredictingReplica.leftAt` is the pattern: a restore to a tick
+   without a correction counted).
+3. Then (vi), planning first (the map and the HUD wait for `session.planning`): read docs/handoff/
+   solar-system-sim.md for the pure functions, `PlanningService` of session.ts for the five calls, and
+   `Planning` of src/sim/view for what the session already computes of the pilot's own craft.
+
+BUILDER 3's, as they stood:
 
 1. Run the suite, then read the line under the acceptance table: if the zero-reversal line on the final tree
    is not whole, fly the rest of it (it is resumable by seed; the report file is named there) BEFORE touching
