@@ -15,6 +15,7 @@ playwright-report/
 blob-report/
 out/
 coverage/
+.vitest/
 
 # baked / downloaded data (large; reproducible with tools/bake)
 data/tiles/
