@@ -69,6 +69,8 @@ export interface RunResult {
    */
   pile?: {
     welded: number;
+    /** The ticks at which a member gained parts by a weld. */
+    weldTicks?: readonly number[];
     brokeOff: number;
     soonestBreakTicks: number | null;
     /** The ids the server's islands retired (`Island.retiredIds`: a weld ends the welded piece's id for good), and how often a member bore one afterwards on the server (never). */
@@ -108,6 +110,8 @@ export interface RunResult {
   contact?: ContactBound;
   /** The stands of the picture before a foreseen outcome of the pilot's own craft (`NetStats.foreseen`; absent in reports of before builder 8). */
   foreseen?: NetStats['foreseen'];
+  /** Commands that are not shown before the server whose answer came before the server's frame of their tick and waited for it, those the wait was given up for, and the frames that made no new step for such a staging with a canopy at risk (`ReplicaStats.answersHeld`, `answersGivenUp`, `answerWaits`). */
+  answers?: { held: number; givenUp: number; waits: number; heldMs: number; longestMs: number };
 }
 
 /**
@@ -526,6 +530,8 @@ export function runOf(seed: number): { kind: RunKind; profile: ProfileName } {
 /** How a seed is flown when it is not flown as the session flies by default: `holdForeseen: false`, the picture as it was before it stood before a foreseen outcome (the comparison of tests/unit/client/foresee.test.ts). */
 export interface RunOptions {
   holdForeseen?: boolean;
+  /** A test's own eyes and hands in the run: called once the pilot is seated; what it returns is called after every frame (tests/unit/client/weldRing.test.ts feeds the replica a pose of an old tick to make it rewind). */
+  watch?: (world: World, bot: Bot) => ((tick: number) => void) | void;
 }
 
 export async function reversalRun(defs: DefLibrary, seed: number, options: RunOptions = {}): Promise<RunResult> {
@@ -558,7 +564,11 @@ export async function reversalRun(defs: DefLibrary, seed: number, options: RunOp
   const moves = watchCorrections(world, bot, craft.vesselId);
   /** Every frame: the scheduler's time and the tick it drew. */
   const frames: { atMs: number; tick: number }[] = [];
-  bot.onFrame = (snapshot) => void frames.push({ atMs: world.scheduler.now(), tick: snapshot.time!.myTick });
+  const watching = options.watch?.(world, bot) ?? null;
+  bot.onFrame = (snapshot) => {
+    frames.push({ atMs: world.scheduler.now(), tick: snapshot.time!.myTick });
+    watching?.(snapshot.time!.myTick);
+  };
   let commands = 0;
   bot.pilot = plan.pilot(rnd, () => void commands++);
   await world.run(plan.seconds);
@@ -628,6 +638,7 @@ export async function reversalRun(defs: DefLibrary, seed: number, options: RunOp
     outcomeOrder,
     contact: contactBoundOf(moves, bot),
     foreseen: stats.foreseen,
+    answers: { held: bot.session.replica.stats.answersHeld, givenUp: bot.session.replica.stats.answersGivenUp, waits: bot.session.replica.stats.answerWaits, heldMs: bot.session.replica.stats.answersHeldMs, longestMs: bot.session.replica.stats.answersHeldLongestMs },
   };
   bot.session.stop();
   return result;
@@ -645,6 +656,7 @@ function pileOf(world: World, bot: Bot): NonNullable<RunResult['pile']> {
   const pieces = server.brokeOff.map((b) => ({ id: b.vesselId, from: b.fromId, tick: b.tick, drawnFirst: bot.drawnIds.get(b.vesselId)?.first ?? null }));
   return {
     welded: server.welded.length,
+    weldTicks: server.welded.map((w) => w.tick),
     brokeOff: server.brokeOff.length,
     soonestBreakTicks: soonest,
     retired: retired.map((r) => r.id),

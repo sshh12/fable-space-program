@@ -109,7 +109,27 @@ export interface ReplicaStats {
    * (`replayed`: the stand is looked at again).
    */
   foresight: { looks: number; stands: number; heard: number; letGo: number; replayed: number };
+  /**
+   * Inputs that are not shown before the server (`ownPending`) whose answer came before the server's frame of the
+   * tick they are applied at: held until that frame (`confirm`), and those of them the caller gave the wait up for
+   * (`showAnswered`).
+   */
+  answersHeld: number;
+  answersGivenUp: number;
+  /** How long those waited between the answer and the frame, in all and at the longest, ms of the caller's time (to the `advance` before each). */
+  answersHeldMs: number;
+  answersHeldLongestMs: number;
+  /** Calls of `advance` that made no new step because a staging the server answered waited for its frame with a canopy at risk (`standsBefore`). */
+  answerWaits: number;
 }
+
+/**
+ * The longest the replica makes no new step for a staging the server answered that waits for its frame, ms of the
+ * caller's time (`PredictingReplica.standsBefore`): the frame of a command's tick follows its answer by the ticks
+ * the command was stamped ahead of the server's island and a control tick (the session's lead less one way: 90
+ * to 125 ms at a round trip of 300 ms, seed 1000); behind a stalled link the picture runs on.
+ */
+export const ANSWER_WAIT_MS = 150;
 
 /** Events of the pilot's own craft before which the picture stands until the server has spoken (`PredictingReplica.standsBefore`): the outcomes that change what the craft is or how it flies. */
 const FORESEEN: ReadonlySet<SimEvent['type']> = new Set<SimEvent['type']>(['partDestroyed', 'jointBroken', 'chuteFailed', 'explosion']);
@@ -140,6 +160,8 @@ interface OwnEntry {
   late: number | null;
   /** Not applied by this replica until the server has said where (a structural command outside the presentation rule). */
   pending: boolean;
+  /** A pending input the server ANSWERED while no frame of the server of the tick it is applied at was in (`confirm`): where it is applied once that frame is (`frame`) or the caller gives the wait up (`showAnswered`), and the caller's time of the answer. Null: none. */
+  answered: { at: number; late: number | null; sinceMs: number } | null;
   input: OwnInput;
   confirmed: boolean;
   /** The order among the pilot's inputs (the sequence number the island sorts a tick's queue by). */
@@ -384,7 +406,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 } };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
 
   /**
    * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
@@ -544,6 +566,18 @@ export class PredictingReplica {
     if (!member || member.mode !== 'integrated') return false;
     const v = member.vessel;
     const staging = this.own.some((e) => !e.pending && (e.late ?? e.stamp) === now && e.input.kind === 'command' && (e.input.command.kind === 'stage' || e.input.command.kind === 'abort'));
+    // A STAGING THE SERVER ANSWERED THAT WAITS FOR THE SERVER'S FRAME OF ITS TICK (`confirm`) is not in this replica, and
+    // neither is the canopy it may arm. With a canopy stowed where opening destroys it NO STEP IS MADE while the
+    // command waits (a frame or two: `ANSWER_WAIT_MS` at most; no stand is counted and nothing is drained for it):
+    // the command is executed where the picture stands when its frame is in, and the look ahead of the next step
+    // sees the staging it started. Without this the replay that executes the command a frame later runs through
+    // the canopy's opening (at 300 ms the picture is 46.8 ticks ahead of the server's frames, and a canopy opens
+    // 47 ticks after its stage: seed 1000).
+    const held = this.own.some((e) => e.pending && e.answered !== null && e.answered.at <= now + 1 && this.nowMs - e.answered.sinceMs <= ANSWER_WAIT_MS && e.input.kind === 'command' && (e.input.command.kind === 'stage' || e.input.command.kind === 'abort'));
+    if (held && canopyAtRisk(v, true)) {
+      this.stats.answerWaits++;
+      return true;
+    }
     if (!member.thresholdWatch && !underThresholdWatch(v) && !canopyAtRisk(v, staging)) return false;
     const event = this.lookAhead(v.id);
     if (event === null) {
@@ -589,6 +623,8 @@ export class PredictingReplica {
   /** A frame of the server of `tick` has arrived (a key, a delta): every operation of the ticks up to it stood before it in the stream. */
   frame(tick: number): void {
     if (tick > this.heard) this.heard = tick;
+    // (An input the server answered, whose tick the server's frames have now reached: `confirm`.)
+    for (const e of this.own) if (e.pending && e.answered !== null && e.answered.at <= this.heard) this.show(e, e.answered.at, e.answered.late);
   }
 
   /**
@@ -977,7 +1013,7 @@ export class PredictingReplica {
   ownInput(id: string, input: OwnInput, ahead = 1): number | null {
     const island = this.island;
     if (!island) return null;
-    const entry: OwnEntry = { id, stamp: island.tick + Math.max(1, ahead), queuedAt: island.tick, late: null, pending: false, input, confirmed: false, order: ++this.order, ok: null, guard: this.guardOf(input) };
+    const entry: OwnEntry = { id, stamp: island.tick + Math.max(1, ahead), queuedAt: island.tick, late: null, pending: false, answered: null, input, confirmed: false, order: ++this.order, ok: null, guard: this.guardOf(input) };
     this.own.push(entry);
     this.queueOwn(entry);
     return entry.stamp;
@@ -988,7 +1024,7 @@ export class PredictingReplica {
     const island = this.island;
     if (!island) return null;
     const stamp = island.tick + Math.max(1, ahead);
-    this.own.push({ id, stamp, queuedAt: island.tick, late: null, pending: true, input, confirmed: false, order: ++this.order, ok: null, guard: null });
+    this.own.push({ id, stamp, queuedAt: island.tick, late: null, pending: true, answered: null, input, confirmed: false, order: ++this.order, ok: null, guard: null });
     return stamp;
   }
 
@@ -1014,11 +1050,20 @@ export class PredictingReplica {
     // (Where it is applied at once; null: by the island's queue at its stamp.)
     const late = atOnce || at !== e.stamp ? at : null;
     if (e.pending) {
-      // Shown from the server's answer on: by its queue at the stamp, or at once where the server applied it late.
-      // (Nothing of it was shown: a tick the replica has not reached is reached in its own time.)
-      e.pending = false;
-      e.late = late;
-      this.mark(late === null ? e.queuedAt : at, 'late');
+      // NOT SHOWN BEFORE THE SERVER, AND AN ANSWER IS NOT YET THE SERVER'S ISLAND AT THAT TICK. The server answers a
+      // command stamped ahead of its island WHEN IT IS QUEUED, before the island has come to the tick; what the island
+      // had done to the craft by then is told by the operations of the ticks up to it, and those stand before the
+      // FRAME of that tick in the stream. Executed here on less, the command acts on a craft the server may have
+      // changed meanwhile (the thousand seeds on 039f659d, seed 807: a stage answered for tick ..957 reached the
+      // replica 67 ms before the `destroy` of tick ..952 that a collision had made of the capsule; the stage parted a
+      // craft of four parts that had three on the server, and four frames drew pieces that then rejoined). It waits
+      // for the frame (`frame`), or for the caller to give the wait up (`showAnswered`).
+      if (at > this.heard) {
+        e.answered = { at, late, sinceMs: this.nowMs };
+        this.stats.answersHeld++;
+        return;
+      }
+      this.show(e, at, late);
       return;
     }
     if (guessed) {
@@ -1043,6 +1088,40 @@ export class PredictingReplica {
     // Shown, and applied by the server at a tick this replica has not reached: it stands there from now on (the
     // server's clock has passed that tick, so this is no prediction, and what was shown stays shown).
     if (shown && at > this.island.tick) this.floorTick = Math.max(this.floorTick, at);
+  }
+
+  /**
+   * A pending input is shown from here on: by the island's queue at its stamp, or at once where the server applied
+   * it late. (Nothing of it was shown: a tick the replica has not reached is reached in its own time.)
+   */
+  private show(e: OwnEntry, at: number, late: number | null): void {
+    if (e.answered !== null && Number.isFinite(this.nowMs - e.answered.sinceMs)) {
+      const ms = this.nowMs - e.answered.sinceMs;
+      this.stats.answersHeldMs += ms;
+      if (ms > this.stats.answersHeldLongestMs) this.stats.answersHeldLongestMs = ms;
+    }
+    e.pending = false;
+    e.answered = null;
+    e.late = late;
+    this.mark(late === null ? e.queuedAt : at, 'late');
+  }
+
+  /** True: an input the server answered waits for the server's frame of its tick (`confirm`). */
+  get answeredWaiting(): boolean {
+    for (const e of this.own) if (e.pending && e.answered !== null) return true;
+    return false;
+  }
+
+  /**
+   * The caller gives the wait for the server's frame up (it is overdue: a link that went, an island whose stream
+   * to this session has ended): every answered input is shown where its answer said, as before the rule.
+   */
+  showAnswered(): void {
+    for (const e of this.own) {
+      if (!e.pending || e.answered === null) continue;
+      this.stats.answersGivenUp++;
+      this.show(e, e.answered.at, e.answered.late);
+    }
   }
 
   /** The server refused the input `id`: it never happened. True when this replica's island had executed it (what was shown is taken back). */

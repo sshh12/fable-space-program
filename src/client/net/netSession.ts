@@ -453,6 +453,8 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private readonly holdForeseen: boolean;
   private standTick: number | null = null;
   private standSinceMs = 0;
+  /** When a command the server answered was first seen waiting for the server's frame of its tick (`answeredOverdue`); null: none waits. */
+  private answeredSinceMs: number | null = null;
   private readonly stands = { count: 0, totalMs: 0, longestMs: 0 };
   /** The scheduler's time of the last `advance` (null: none yet), and whether the frames wait for the island a returning hidden tab asked for. */
   private lastAdvanceMs: number | null = null;
@@ -1054,9 +1056,29 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       }
     }
     this.showDue();
+    this.answeredOverdue();
     this.stand();
     // (A picture that stands before a foreseen outcome stands AT its tick: nothing is drawn back from it.)
     this.lag = this.standTick !== null ? 0 : Math.max(0, Math.min(1 / TICKS_PER_SECOND, (this.replica.tick - goalF) / TICKS_PER_SECOND));
+  }
+
+  /**
+   * A COMMAND THE SERVER ANSWERED THAT WAITS FOR THE SERVER'S FRAME OF ITS TICK (`PredictingReplica.confirm`: a
+   * command that is not shown before the server is shown when the server's island has made it, and the answer is
+   * given when the command is queued). The frame comes with the stream. When it is overdue (`EVENT_WAIT_MS` since
+   * a command was first seen waiting; a link that is not up; an island whose stream to this session has ended)
+   * the command is shown where its answer said, as before the rule.
+   */
+  private answeredOverdue(): void {
+    if (!this.replica.answeredWaiting) {
+      this.answeredSinceMs = null;
+      return;
+    }
+    const now = this.scheduler.now();
+    if (this.answeredSinceMs === null) this.answeredSinceMs = now;
+    if (now - this.answeredSinceMs < EVENT_WAIT_MS && this.client.phase === 'online') return;
+    this.replica.showAnswered();
+    this.answeredSinceMs = null;
   }
 
   /**

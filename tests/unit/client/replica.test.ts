@@ -50,6 +50,8 @@ class Twin {
   /** A key at every second of the server's ticks (a test that counts restores switches them off). */
   autoKeys = true;
   private readonly queue: { at: number; fn: () => void }[] = [];
+  /** The control ticks of the server whose frame is on its way to the replica (`PredictingReplica.frame`: what a session hears as a delta). */
+  private readonly frames: number[] = [];
   private opSeq = 0;
   private inputSeq = 0;
 
@@ -85,9 +87,11 @@ class Twin {
     if (this.server.tick < this.stalledUntil) return;
     for (;;) {
       const i = this.queue.findIndex((x) => x.at <= this.server.tick);
-      if (i < 0) return;
+      if (i < 0) break;
       this.queue.splice(i, 1)[0]!.fn();
     }
+    // (The frames of the control ticks that are one way old, behind everything that was due before them.)
+    while (this.frames.length > 0 && this.frames[0]! + WAY <= this.server.tick) this.replica.frame(this.frames.shift()!);
   }
 
   private report(r: AdvanceReport): void {
@@ -120,6 +124,8 @@ class Twin {
     for (let i = 0; i < n; i++) {
       this.report(this.server.step());
       if (this.autoKeys && this.server.tick % 120 === 0) this.sendKey();
+      // (A frame of the server at every control tick, as a session hears a delta: behind the operations of the ticks up to it.)
+      if (this.server.tick % 4 === 0) this.frames.push(this.server.tick);
       this.deliver();
       this.advance();
     }
@@ -591,7 +597,8 @@ describe.each([
     // Not shown before the answer.
     expect(nextStage()).toBe(first);
     expect(t.replica.outcomeOf('stage')).toBeNull();
-    t.run(2);
+    // (The answer, and the server's frame of the tick it names: a control tick's worth behind it at most.)
+    t.run(2 + 4);
     expect(nextStage()).toBe(first + 1);
     expect(t.replica.outcomeOf('stage')).toBe(true);
     // (A pending command is no re-time: it was never shown at another tick.)
@@ -612,6 +619,79 @@ describe.each([
     t.run(1);
     expect(lights()).toBe(false);
     expect(t.replica.unconfirmed).toBe(0);
+    t.expectTheServersIsland();
+  });
+
+  /**
+   * FOUND BY THE THOUSAND SEEDS ON 039f659d (seed 807, a staging run behind a stalled link): the server answers a
+   * command stamped ahead of its island WHEN IT IS QUEUED. The pilot's stage was answered for tick ..957; at
+   * ..952 a collision destroyed the capsule of her craft, and the `destroy` reached the client 67 ms after the
+   * answer. The replica executed the stage at ..957 on the craft as it knew it (four parts where the server had
+   * three), and four frames drew pieces parted that then rejoined. THE RULE: a command that is not shown before
+   * the server is shown when THE SERVER'S FRAME OF ITS TICK is in; the operations of the ticks up to it stand
+   * before that frame in the stream.
+   */
+  it("A COMMAND THE SERVER ANSWERED WAITS FOR THE SERVER'S FRAME OF ITS TICK: the answer is given when the command is queued; an operation of an earlier tick that is still on its way is in before the command is executed, and nothing of the command is shown on a craft the server had changed", () => {
+    const t = new Twin(false);
+    t.run(30);
+    const stage: OwnInput = { kind: 'command', vesselId: 'alpha', command: { kind: 'stage' } };
+    const craft = (island: Island): { nextStage: number; parts: number; members: number } => {
+      const v = island.member('alpha')!.vessel;
+      return { nextStage: v.crafts[v.helm.craft]!.nextStage, parts: v.parts.length, members: island.members.length };
+    };
+    const before = craft(t.replica.island!);
+    const stamp = t.replica.ownPending('stage', stage)!;
+    expect(stamp).toBe(t.server.tick + LEAD + 1);
+    // The command reaches the server while its island stands before the stamp: queued, and answered at once.
+    t.run(2);
+    expect(t.server.tick).toBeLessThan(stamp);
+    t.serverInput(stage, stamp);
+    t.run(WAY);
+    t.replica.confirm('stage', null);
+    expect(t.replica.answeredWaiting).toBe(true);
+    // FROM HERE THE LINK STALLS. Two ticks before the stamp the server's island destroys a part of the craft.
+    t.stalledUntil = stamp + 60;
+    t.run(stamp - 2 - t.server.tick);
+    const m = t.server.member('alpha')!;
+    const body: AppliedOp['body'] = { op: 'destroy', slot: m.slot, parts: [m.vessel.parts.length - 1], cause: 'collision' };
+    t.sendOp({ tick: t.server.tick, vesselId: 'alpha', body, checksum: t.server.applyOp(body) });
+    expect(craft(t.server).parts).toBe(before.parts - 1);
+    // The server's island comes to the stamp and stages what is left; the replica stands a lead past it.
+    t.run(2 + 24);
+    const served = craft(t.server);
+    expect(served.nextStage).toBe(before.nextStage + 1);
+    expect(t.replica.tick).toBeGreaterThan(stamp + 24);
+    // NOTHING OF THE COMMAND IS SHOWN: the craft is drawn as it was, whole and unstaged.
+    expect(craft(t.replica.island!)).toEqual(before);
+    expect(t.replica.outcomeOf('stage')).toBeNull();
+    expect(t.replica.answeredWaiting).toBe(true);
+    expect(t.replica.stats.answersHeld).toBe(1);
+    // THE STALL ENDS: the `destroy` of the earlier tick, then the server's frame of the stamp. The stage is made on the
+    // craft the server staged, and the replica is the server's island.
+    t.run(stamp + 60 - t.server.tick + 2 * WAY);
+    expect(t.replica.answeredWaiting).toBe(false);
+    expect(t.replica.outcomeOf('stage')).toBe(true);
+    expect(craft(t.replica.island!).nextStage).toBe(served.nextStage);
+    expect(t.replica.stats.answersGivenUp).toBe(0);
+    expect(t.replica.stats.checksumMismatches).toBe(0);
+    t.expectTheServersIsland();
+
+    // THE CALLER GIVES THE WAIT UP (a link that went: no frame comes): the command is shown where its answer said.
+    const lamp: OwnInput = { kind: 'command', vesselId: 'alpha', command: { kind: 'lights' } };
+    const lights = (): boolean => t.replica.island!.member('alpha')!.vessel.lightsOn;
+    const was = lights();
+    const at = t.replica.ownPending('lights', lamp)!;
+    t.run(2);
+    t.serverInput(lamp, at);
+    t.stalledUntil = at + 400;
+    t.replica.confirm('lights', null);
+    t.run(at + 30 - t.server.tick);
+    expect(lights()).toBe(was);
+    t.replica.showAnswered();
+    t.run(1);
+    expect(lights()).toBe(!was);
+    expect(t.replica.stats.answersGivenUp).toBe(1);
+    t.stalledUntil = -Infinity;
     t.expectTheServersIsland();
   });
 
