@@ -23,6 +23,7 @@ import type { InputAckMessage } from '@/core/contracts/net';
 import { v3 } from '@/core/math/vec3';
 import { decodeIsland } from '@/sim/island';
 import type { InputFate } from '@/universe/host';
+import { HostMessages } from '@/universe/messages';
 import { controls } from '../unit/sim-island/helpers';
 import { FERRY } from './hostRig';
 import { rule } from './mutation';
@@ -154,6 +155,89 @@ describe('an acknowledgement says what happened and at which tick (request unive
     rg.host.settle();
     await rg.fly(1);
     expect(rg.island('alpha')?.member('alpha')?.vessel.sas.enabled).toBe(false);
+  }, 120_000);
+
+  // WHAT F10 LEFT OPEN, BOTH COVERED BY F11. (1) THE CRAFT STAYS AND THE PILOT GOES: nothing left the island, so
+  // nothing of `dropQueued` saw it; the island refused the queued input at its stamp and said so nowhere.
+  rule('ack.helmLeft', 'a pilot who leaves the helm before the stamp of inputs she was told are queued, while her craft stays in its island (it burns on, unattended): each is told DROPPED at the tick she left the helm, the acknowledgements that waited are withdrawn, the session layer is handed the drops once, and the craft that flies on does not have the command', async () => {
+    const { rg, feed, told, acks, written } = await scene();
+    const h = rg.host.islandOfMember('alpha')!;
+    // She burns: her craft is integrated, and stays in its island when she leaves (U16: an unattended run).
+    expect(rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 1 }), sasHold: null }).fate).toBe('atOnce');
+    await rg.fly(0.5);
+    expect(h.island.mustIntegrate()).toBe(true);
+    const now = h.island.tick;
+    const lever = rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ throttle: 1, pitch: 0.5 }), sasHold: null }, now + 7);
+    const sas = rg.host.input('ann', { kind: 'command', vesselId: 'alpha', command: { kind: 'sas', on: true } }, now + 8);
+    expect([lever.fate, sas.fate]).toEqual(['queued', 'queued']);
+    // IN THE SAME INSTANT SHE LEAVES THE SEAT. The craft is not taken from its island: it is flown on, nobody aboard.
+    expect(rg.u.leave('ann').ok).toBe(true);
+    rg.host.settle();
+    expect(rg.host.islandOfMember('alpha')?.id).toBe(h.id);
+    expect(rg.u.vessel('alpha')!.status).toBe('unattended');
+    expect(h.island.member('alpha')!.pilot).toBeNull();
+    // NEVER APPLIED, AND SAID SO: each with the tick she left the helm at, before both stamps.
+    const dropped = told.filter((t) => t.fate === 'dropped');
+    expect(dropped.map((t) => t.seq)).toEqual([lever.seq, sas.seq]);
+    const left = dropped[0]!.appliedTick;
+    expect(left).toBeGreaterThanOrEqual(now);
+    expect(left).toBeLessThan(now + 7);
+    expect(dropped).toEqual([
+      { seq: lever.seq, stampTick: now + 7, appliedTick: left, fate: 'dropped' },
+      { seq: sas.seq, stampTick: now + 8, appliedTick: left, fate: 'dropped' },
+    ]);
+    // No acknowledgement says "applied" of either, and the drops are handed to the session layer once.
+    written();
+    const named = acks().flatMap((m) => [...m.late.map((l) => l.seq), ...m.stamped.flatMap((s) => [s.from, s.to])]);
+    expect(named).not.toContain(lever.seq);
+    expect(named).not.toContain(sas.seq);
+    expect(feed.dropped('ann')).toEqual([
+      { seq: lever.seq, stampTick: now + 7, tick: left },
+      { seq: sas.seq, stampTick: now + 8, tick: left },
+    ]);
+    expect(feed.dropped('ann')).toEqual([]);
+    // The craft that flies on past both stamps does not have the command.
+    await rg.fly(0.5);
+    const after = rg.host.vesselOf('alpha')!.vessel;
+    expect(rg.host.islandOfMember('alpha')?.island.tick ?? Infinity).toBeGreaterThan(now + 8);
+    expect(after.sas.enabled).toBe(false);
+  }, 120_000);
+
+  // (2) A RESTORED HOST: what it had answered 'queued' was in memory alone (the island's queue is in the island's
+  // bytes, what was said of it was nowhere), so an input a client had been told is queued, and that was dropped
+  // after a restart, was never spoken of again. It is in the island's document now, in the batch of the input.
+  rule('ack.restoredQueue', 'a host that was killed and restored knows what its islands\' queues were answered: two inputs told queued and acknowledged as stamped, the process dies and starts again, then a rate above the physics warp hands the craft to the directory before both stamps: each is told DROPPED by the restored host, and its session layer is handed the drops', async () => {
+    const { rg, feed, acks, written } = await scene();
+    const now = rg.u.liveTick();
+    expect(rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ pitch: 0.1 }), sasHold: null }, now).fate).toBe('atOnce');
+    const lever = rg.host.input('ann', { kind: 'controls', vesselId: 'alpha', controls: controls({ pitch: 0.5 }), sasHold: null }, now + 7);
+    const sas = rg.host.input('ann', { kind: 'command', vesselId: 'alpha', command: { kind: 'sas', on: true } }, now + 8);
+    expect([lever.fate, sas.fate]).toEqual(['queued', 'queued']);
+    // Durable, and acknowledged as stamped: the client holds both as inputs that will be applied at their stamps.
+    written();
+    expect(acks().flatMap((m) => m.stamped)).toEqual([{ from: lever.seq, to: sas.seq }]);
+    expect(feed.dropped('ann')).toEqual([]);
+    // THE PROCESS DIES AND STARTS AGAIN: a new host over the store, a new assembler of its messages.
+    await rg.restore();
+    const restored = new HostMessages(rg.host);
+    const told: Told[] = [];
+    rg.host.taps.push({ inputApplied: (_account, _island, seq, stampTick, appliedTick, fate) => void told.push({ seq, stampTick, appliedTick, fate }) });
+    const h = rg.host.islandOfMember('alpha')!;
+    expect(h.island.tick).toBeLessThan(now + 7);
+    // She asks for 100x: the craft is handed to the directory at the island's tick, before both stamps.
+    expect(rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'setRate', warpIndex: WARP_LEVELS.indexOf(100) }).ok).toBe(true);
+    rg.host.settle();
+    expect(rg.host.islandOfMember('alpha')).toBeNull();
+    const left = h.island.tick;
+    expect(left).toBeLessThan(now + 7);
+    expect(told).toEqual([
+      { seq: lever.seq, stampTick: now + 7, appliedTick: left, fate: 'dropped' },
+      { seq: sas.seq, stampTick: now + 8, appliedTick: left, fate: 'dropped' },
+    ]);
+    expect(restored.dropped('ann')).toEqual([
+      { seq: lever.seq, stampTick: now + 7, tick: left },
+      { seq: sas.seq, stampTick: now + 8, tick: left },
+    ]);
   }, 120_000);
 
   it('an input the island does not take is told refused and is not acknowledged as applied', async () => {

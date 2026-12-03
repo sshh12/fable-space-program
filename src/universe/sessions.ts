@@ -31,7 +31,7 @@ import type { UniverseCore } from './core';
 import { renew, sweep, sweepDue } from './expiry';
 import { padGivenUp, padSocketBack, padSocketLost, sessionGone } from './pads';
 import { repaceFrom } from './fates';
-import { appeared, islandInput, islandPilots, openIsland, stamp, toPassive } from './islands';
+import { appeared, islandInput, islandPilots, openIsland, reclockIsland, stamp, toPassive } from './islands';
 import { type ClockRec, type IslandRec, type MemberRec, type PilotRec, type VesselRec } from './records';
 import { screenVessel } from './screening';
 import { ruleOff } from './ruleSwitch';
@@ -404,15 +404,21 @@ export function takeSeat(u: UniverseCore, pilot: PilotRec, rec: VesselRec, clock
   // (the row is attended below, and watched for no fate); if she leaves, the ordinary rule begins it again
   // (`leave`: her clock ends, `repaceFrom`). Whatever way a pilot comes onto such a clock, it is here she does:
   // no pilot is ever a member of an un-paced clock, which the scheduler asserts (`scheduler.laneOf`).
+  // (`tick` is the directory's record of the island, and the record of an un-paced run follows its island:
+  // `islands.reportIsland`. Nothing about this seat is kept outside the records: a process killed after it
+  // restores the same clock at the same tick.)
   if (clock.unpaced && !ruleOff('U13.seatEnds')) {
     clock.unpaced = false;
     clock.requestedRate = 1;
     reanchor(clock, u.up, tick, 1, null, null);
+    // THE RUN STOOD BEHIND THE LIVE CLOCK: her clock is BEHIND it (U18's word and its one key: `behind.rejoinOffer`
+    // offers the jump back onto the live clock when her craft is next quiescent). A run that stood ahead of the
+    // live clock gives a clock that is ahead: nobody jumps back (U1), and no offer is made.
+    if (tick < u.liveTick() && !ruleOff('U13.seatClock')) {
+      clock.behind = true;
+      clock.behindOf = u.live.id;
+    }
     touchClock(u, clock);
-    // (`tick` is the directory's record of the island, which trails an island the deferred lane flew ahead of its
-    // clock: the island's host says where it stands when it carries the seat out, and the clock is anchored
-    // there: `Universe.report`, `UniverseCore.runEnded`.)
-    u.runEnded.add(clock.id);
   }
   if (rec.status === 'passive') {
     settle(u, rec, tick);
@@ -493,7 +499,30 @@ export function seatPilot(u: UniverseCore, pilot: PilotRec, rec: VesselRec, aske
         // (An un-paced clock's schedule says nothing of where its run stands: the deferred lane flies it as the
         // budget allows. The seat is taken at the island's tick as it stands: `takeSeat`, A SEAT ENDS A FATE'S RUN.)
         const island = clock.unpaced && !ruleOff('U13.seatEnds') ? islandOf(u, rec) : null;
-        takeSeat(u, pilot, rec, clock, island ? Math.max(rec.headTick, island.tick) : Math.max(rec.headTick, u.tickOf(clock)));
+        const tick = island ? Math.max(rec.headTick, island.tick) : Math.max(rec.headTick, u.tickOf(clock));
+        // THE CLOCK THE SEAT RULES GIVE HER (the lead's rule of 2026-12-03: "the island leaves the fate's pacing
+        // clock for the pilot's clock, the one the seat rules give her"). The fate's un-paced clock is nobody's:
+        // U8b goes on to (iii) and (iv) with the run's tick for the head. (iii) THE LIVE CLOCK when the run stands
+        // AT the live clock's tick (the interval is empty: nothing to screen, no jump made): the island and its
+        // vessels go onto the live clock, and the fate's clock ends when it paces nothing else. Behind the live
+        // clock (iii) does not apply (a craft in its fate's run is not quiescent, and only a quiescent vessel is
+        // carried to a later tick: U8), ahead of it nobody jumps back: (iv) A PRIVATE CLOCK AT THE RUN'S TICK,
+        // which is the fate's clock made hers (`takeSeat`), with the rejoin offer when it is behind.
+        if (island && clock.members.size === 0 && tick === u.liveTick() && !ruleOff('U13.seatClock')) {
+          for (const id of [...island.vessels].sort()) {
+            const other = u.vessels.get(id);
+            if (!other || other.clockId !== clock.id) continue;
+            clock.vessels.delete(id);
+            other.clockId = u.live.id;
+            u.live.vessels.add(id);
+            u.writeRow(other);
+          }
+          reclockIsland(u, island, u.live.id);
+          if (!dropClockIfEmpty(u, clock)) touchClock(u, clock);
+          takeSeat(u, pilot, rec, u.live, tick);
+          return { ok: true, vesselId: rec.id, clockId: u.live.id };
+        }
+        takeSeat(u, pilot, rec, clock, tick);
         return { ok: true, vesselId: rec.id, clockId: clock.id };
       }
     }

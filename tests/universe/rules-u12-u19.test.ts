@@ -122,6 +122,65 @@ describe('U13: fate', () => {
     expect(near.clockId).toBe('live');
     expect(rg.u.fateWatch.get('live')!.has('near')).toBe(true);
   });
+
+  // THE CLOCK A SEAT ON A FATE'S CRAFT IS GIVEN (the lead's rule of 2026-12-03; builder F11): "the island leaves the
+  // fate's pacing clock for the pilot's clock, the one the seat rules give her": the live clock when the craft's
+  // tick is the live clock's, a private clock otherwise, with the rejoin offer when it is behind. (Builder F10 made
+  // the fate's clock hers in every case.) Here nothing flies the run (no host): its island stands at its horizon,
+  // and up-time is moved until the live clock is short of it, level with it, or past it.
+  rule('U13.seatClock', 'a seat on a craft whose fate has begun on an un-paced clock is given the clock the seat rules give (U8b): THE LIVE CLOCK when the run stands at the live clock\'s tick (the island goes onto it, the fate\'s clock ends); HER OWN PRIVATE CLOCK at the run\'s tick otherwise, BEHIND with the rejoin offer (when her craft is quiescent) where the run stood behind the live clock, and with no offer where it stood ahead', async () => {
+    for (const where of ['ahead', 'level', 'behind'] as const) {
+      const rg = await rig();
+      const craft = ship(rg, 'falls', 'pat', falling(rg, 1), rg.u.liveTick(), {}, 5, null);
+      // Nothing paces it and nothing of another owner is near: its fate begins at once, un-paced, at its horizon.
+      expect(craft.status).toBe('unattended');
+      const run = rg.u.clocks.get(craft.clockId!)!;
+      expect(run).toMatchObject({ kind: 'private', unpaced: true });
+      const island = rg.u.islandOf('falls')!;
+      const horizon = island.tick;
+      expect(horizon).toBeGreaterThan(rg.u.liveTick() + 10 * TPS);
+      // (Up-time, a millisecond at a time near the end: a tick is 8.3 ms, none is skipped.)
+      const until = where === 'ahead' ? rg.u.liveTick() : where === 'level' ? horizon : horizon + 5 * TPS;
+      rg.time.advance(Math.max(0, Math.floor(((until - rg.u.liveTick()) * 1000) / TPS) - 20));
+      while (rg.u.liveTick() < until) rg.time.advance(1);
+      expect(rg.u.liveTick()).toBe(until);
+      expect(island.tick, 'nothing flew the run').toBe(horizon);
+      const seat = fly(rg, 'pat', 'falls');
+      const pilot = rg.u.pilots.get('pat')!;
+      expect(craft.status).toBe('attended');
+      if (where === 'level') {
+        // ON THE LIVE CLOCK, island and craft: no jump was made, the fate's clock paces nothing and is gone.
+        expect(seat.clockId).toBe('live');
+        expect(pilot.clockId).toBe('live');
+        expect(craft.clockId).toBe('live');
+        expect(island.clockId).toBe('live');
+        expect(rg.u.live.vessels.has('falls')).toBe(true);
+        expect(rg.u.live.members.has('pat')).toBe(true);
+        expect(rg.u.clocks.has(run.id)).toBe(false);
+        expect(island.tick).toBe(rg.u.liveTick());
+        expect(rg.u.rejoinOffer('pat')).toBeNull();
+        continue;
+      }
+      // HER OWN CLOCK: the fate's clock made hers, paced at 1x from the run's tick.
+      expect(seat.clockId).toBe(run.id);
+      expect(pilot.clockId).toBe(run.id);
+      expect(run).toMatchObject({ kind: 'private', unpaced: false, rate: 1, hostAccountId: 'pat' });
+      expect(rg.u.tickOf(run)).toBe(horizon);
+      expect(island.clockId).toBe(run.id);
+      // (Her craft is in its fate's run: not quiescent, and U18's key is offered "when it is next quiescent".)
+      expect(craft.integrated).toBe(true);
+      expect(rg.u.rejoinOffer('pat')).toBeNull();
+      expect(selfReport(rg, 'falls', { integrated: false })).toBe(true);
+      expect(craft.integrated).toBe(false);
+      if (where === 'behind') {
+        expect(run).toMatchObject({ behind: true, behindOf: 'live' });
+        expect(rg.u.rejoinOffer('pat')).toEqual({ kind: 'rejoin', toTick: rg.u.liveTick(), toClockId: 'live', label: 'REJOIN' });
+      } else {
+        expect(run).toMatchObject({ behind: false, behindOf: null });
+        expect(rg.u.rejoinOffer('pat')).toBeNull();
+      }
+    }
+  });
 });
 
 describe('U14: forecast chains', () => {

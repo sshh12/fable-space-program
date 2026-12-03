@@ -285,18 +285,6 @@ export class Universe extends UniverseCore {
   // ------------------------------------------------------------------------------------------- islands
 
   report(islandId: string, epoch: number, tick: number, reports: readonly VesselReport[], thresholdWatch = false): boolean {
-    // THE RUN STOPS AT THE ISLAND'S TICK AS IT STANDS (a seat ends a fate's unattended run: `sessions.takeSeat`).
-    // The first report of an island whose clock a seat has just taken from the deferred lane says where the
-    // island stands: the pilot's clock is anchored THERE, at this up-time, at 1x, and planned from there; the
-    // report is then of the clock's own tick and is taken like any other.
-    if (this.runEnded.size > 0) {
-      const island = this.islands.get(islandId);
-      const clock = island && island.epoch === epoch ? this.clocks.get(island.clockId) : undefined;
-      if (clock && this.runEnded.delete(clock.id) && tick > this.tickOf(clock)) {
-        reanchor(clock, this.up, tick, 1, null, null);
-        planClock(this, clock, tick);
-      }
-    }
     return this.done(reportIsland(this, islandId, epoch, tick, reports, thresholdWatch));
   }
 

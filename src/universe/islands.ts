@@ -141,7 +141,14 @@ export function reportIsland(u: UniverseCore, islandId: string, epoch: number, t
   if (tick < island.tick && !ruleOff('U1.report')) return false;
   if (island.mergeTick !== null && tick > island.mergeTick) return false;
   const clock = u.clocks.get(island.clockId);
-  if (clock && tick > u.tickOf(clock) + 1) return false;
+  // AN UN-PACED CLOCK HAS NO SCHEDULE TO BE AHEAD OF (5.1: its run is resolved "un-paced", by the deferred lane, as
+  // fast as a core is free): the report of its island is taken wherever the run stands, and THE DIRECTORY'S RECORD
+  // OF THE RUN FOLLOWS THE ISLAND (the island's tick, its rows' states and heads). Before, a report ahead of the
+  // clock's 1x schedule was refused like any other: the record of a fate flown ahead stood where that schedule
+  // stood (measured by builder F10: 21,587 ticks behind its island after three slices, the row's head with it),
+  // and a pilot who took the craft's seat was seated at the record's tick, three minutes before her craft.
+  const follows = clock !== undefined && clock.unpaced && !ruleOff('U13.runRecord');
+  if (clock && !follows && tick > u.tickOf(clock) + 1) return false;
   // U4: an island never steps a tick in which an unreserved copy would be inside the contact margin.
   if (tick > island.tick && island.heldFor.has('reservation')) return false;
   // (Where the island stands and what it reported are written ahead with the batch of this report: `look/<island>`, `mirror/<vessel>`.)

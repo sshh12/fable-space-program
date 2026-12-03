@@ -349,6 +349,59 @@ describe('U13 on real islands: a ship nobody attends that meets the air', () => 
     rg.host.dispose();
   }, 300_000);
 
+  // THE DIRECTORY'S RECORD OF AN UN-PACED RUN FOLLOWS ITS ISLAND (builder F11; what F10 found and worked round: a
+  // report ahead of a clock's schedule was refused, the deferred lane flies a run ahead of its un-paced clock's 1x
+  // schedule, so the record stood 21,587 ticks behind the island after three slices and the seat was anchored
+  // through a report of the host that a kill between the two lost). An un-paced clock has no schedule to be ahead
+  // of: the report is taken, the record is the island's, and the seat is made of records alone.
+  rule('U13.runRecord', 'the record of an un-paced run follows its island (the island\'s tick and the row\'s head, within a control tick, while the island flies minutes ahead of its clock\'s 1x schedule), and A SEAT TAKEN ON THE FATE\'S CRAFT IS THE SAME SEAT AFTER A RESTORE: killed after the seat was carried out, or between the seat and the host\'s carrying it out, the restored universe has her on her own clock at the island\'s tick, at her helm, and a second of up-time is 120 ticks of her island', async () => {
+    for (const carried of [true, false]) {
+      const rg = await hostRig(undefined, { padDuties: false });
+      sinking(rg, 's', 'ann');
+      rg.seat('ann', 's');
+      expect(rg.u.timeRequest('ann', rg.u.liveTick(), { kind: 'setRate', warpIndex: WARP_LEVELS.indexOf(2) })).toMatchObject({ ok: true, rate: 2 });
+      rg.host.settle();
+      await rg.fly(1);
+      expect(rg.u.leave('ann').ok).toBe(true);
+      rg.host.settle();
+      const islandId = rg.u.vessels.get('s')!.islandId!;
+      const fateClockId = rg.u.vessels.get('s')!.clockId!;
+      expect(rg.u.clocks.get(fateClockId)).toMatchObject({ kind: 'private', unpaced: true });
+      await rg.fly(0.3);
+      // FLOWN AHEAD OF ITS CLOCK'S SCHEDULE, AND THE RECORD WITH IT.
+      const stood = rg.host.islands.get(islandId)!.island.tick;
+      expect(stood - rg.u.tickOf(rg.u.clocks.get(fateClockId)!), 'the island against its un-paced clock\'s 1x schedule, ticks').toBeGreaterThan(10 * TPS);
+      expect(stood - rg.u.islands.get(islandId)!.tick, 'the island against the directory\'s record of it, ticks').toBeGreaterThanOrEqual(0);
+      expect(stood - rg.u.islands.get(islandId)!.tick).toBeLessThan(4);
+      expect(stood - rg.u.vessels.get('s')!.headTick, 'the island against its row\'s head, ticks').toBeLessThan(4);
+      // SHE TAKES THE SEAT, AND THE PROCESS DIES: after the host carried the seat out, or before it did.
+      expect(rg.u.attach('ann', 's')).toMatchObject({ ok: true, clockId: fateClockId });
+      if (carried) rg.host.settle();
+      const anchored = rg.u.tickOf(rg.u.clocks.get(fateClockId)!);
+      expect(stood - anchored, 'her clock against the island at the seat, ticks').toBeGreaterThanOrEqual(0);
+      expect(stood - anchored).toBeLessThan(4);
+      await rg.restore();
+      const label = carried ? 'killed after the seat was carried out' : 'killed between the seat and its carrying out';
+      const pilot = rg.u.pilots.get('ann')!;
+      expect(pilot, label).toMatchObject({ vesselId: 's', clockId: fateClockId });
+      const clock = rg.u.clocks.get(fateClockId)!;
+      expect(clock, label).toMatchObject({ kind: 'private', unpaced: false, rate: 1, hostAccountId: 'ann' });
+      expect(rg.u.vessels.get('s'), label).toMatchObject({ status: 'attended', islandId, clockId: fateClockId });
+      rg.host.settle();
+      const hosted = rg.host.islands.get(islandId)!;
+      expect(hosted.island.tick, `${label}: the restored island stands where it stood`).toBe(stood);
+      expect(stood - rg.u.tickOf(clock), `${label}: her clock against the island, ticks`).toBeGreaterThanOrEqual(0);
+      expect(stood - rg.u.tickOf(clock), label).toBeLessThan(4);
+      expect(rg.u.plan({ upMs: rg.time.upMs() }, (id) => rg.host.factsOf(id)).find((p) => p.islandId === islandId)?.lane, label).not.toBe('deferred');
+      await rg.fly(1);
+      expect(hosted.island.member('s')!.pilot, `${label}: she is at her helm`).toBe('ann');
+      expect(hosted.island.tick - stood, `${label}: a second of up-time, in ticks of her island`).toBeGreaterThanOrEqual(112);
+      expect(hosted.island.tick - stood, label).toBeLessThanOrEqual(120);
+      expect(rg.host.input('ann', { kind: 'controls', vesselId: 's', controls: controls({ pitch: 0.5 }), sasHold: null }).receipt?.accepted, label).toBe(true);
+      rg.host.dispose();
+    }
+  }, 300_000);
+
   it('the scheduler asserts it: a plan that would carry an island with a pilot aboard in the deferred lane throws, in the directory\'s plan and in the executor', async () => {
     const rg = await hostRig(undefined, { padDuties: false });
     sinking(rg, 's', 'ann');

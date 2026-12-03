@@ -353,7 +353,11 @@ function seatOfDoc(doc: StoredValue): CarriedSeat {
 }
 
 /** The document `hosted/<islandId>` (`UniverseHost.hostedDoc`). */
-type HostedDoc = [clockId: string, opSeq: number, lookLag: number, behind: boolean, terrainWait: boolean, terrainHold: boolean, terrainText: string | null, replan: string[], clones: string[], order: number];
+type HostedBase = [clockId: string, opSeq: number, lookLag: number, behind: boolean, terrainWait: boolean, terrainHold: boolean, terrainText: string | null, replan: string[], clones: string[], order: number];
+type HostedDoc = HostedBase | [...HostedBase, queued: QueuedDoc[]];
+
+/** An input the host answered 'queued' as `hosted/<islandId>` holds it (`QueuedInput`): present only while the island holds one. */
+type QueuedDoc = [accountId: string, seq: number, vesselId: string, stampTick: number, tick: number];
 
 /** The clear orbits about a body by cell at a tick (`UniverseHost.shellGrid`). */
 interface ShellGrid {
@@ -735,7 +739,14 @@ export class UniverseHost {
     // control tick, -1 for an island nothing has looked at: the document of an island that coasts or steps and
     // changes nothing else is the same document, and is not written again.)
     const lookLag = h.tail ? h.lookLag ?? -1 : h.upkeepTick < 0 ? -1 : h.island.tick - h.upkeepTick;
-    return [h.clockId, h.opSeq, lookLag, h.behind, h.terrainWait ?? false, h.terrainHold ?? false, h.terrainText ?? null, [...h.replan].sort(byId), [...(this.cloneIds.get(h.id) ?? [])].sort(byId), h.order];
+    const doc: HostedBase = [h.clockId, h.opSeq, lookLag, h.behind, h.terrainWait ?? false, h.terrainHold ?? false, h.terrainText ?? null, [...h.replan].sort(byId), [...(this.cloneIds.get(h.id) ?? [])].sort(byId), h.order];
+    // WHAT THE HOST ANSWERED 'QUEUED' AND THE ISLAND STILL HOLDS (`queuedInputs`), in the batch of the input's own
+    // journal row: an acknowledgement is sent only for an input that is durable, so a restored host knows of every
+    // queued input a client was told of, and can say so when it is never applied (`dropQueued`). An island with
+    // nothing queued writes the document it always wrote.
+    const queued = this.queuedInputs.get(h.id);
+    if (queued && queued.length > 0 && !ruleOff('ack.restoredQueue')) return [...doc, queued.map((q): QueuedDoc => [q.accountId, q.seq, q.vesselId, q.stampTick, q.tick])];
+    return doc;
   }
 
   /** A checkpoint of an island as it stands (its pending steps journaled first): the store drops its journal before it. */
@@ -934,6 +945,9 @@ export class UniverseHost {
         const h: HostedIsland = { id: f.id, island, clockId: d[0], journal: this.retainJournal ? [...f.rows] : [], replan: new Set(d[7]), stepRun: 0, opSeq: d[1], behind: d[3], upkeepTick: -1, lookLag: d[2], terrainWait: d[4], terrainHold: d[5], terrainText: d[6], seq: last && last.seq !== undefined ? last.seq + 1 : f.journalSeq, order: d[9], checkpointTick: f.tick, journalBytes: f.rows.reduce((n, r) => n + rowBytes(r), 0), stepped: 0, tail: f.rows.length > 0 ? [...f.rows] : null };
         this.islands.set(h.id, h);
         if (d[8].length > 0) this.cloneIds.set(h.id, new Set(d[8]));
+        // (What the host that wrote the batch had answered 'queued' of the island's queue: `hostedDoc`.)
+        const queued = d.length > 10 ? (d as [...HostedBase, QueuedDoc[]])[10] : [];
+        if (queued.length > 0) this.queuedInputs.set(h.id, queued.map((q) => ({ accountId: q[0], seq: q[1], vesselId: q[2], stampTick: q[3], tick: q[4] })));
         if (!h.tail) this.settled(h);
       }
       this.islandsVersion++;
@@ -1716,6 +1730,8 @@ export class UniverseHost {
         this.row(h, 'input', h.island.tick, input);
         const receipt = h.island.applyInput(input);
         if (receipt.report) this.absorb(h, receipt.report);
+        // (A helm that changes hands: what its pilot was told is queued for later is never applied, `dropUnhelmed`.)
+        if ((input.kind === 'seat' || input.kind === 'helm') && this.queuedInputs.size > 0) this.dropUnhelmed(h, input);
         return;
       }
       case 'clearing': {
@@ -1802,16 +1818,10 @@ export class UniverseHost {
             this.carried.set(e.vesselId, kept);
             this.putCarried(e.vesselId);
           }
-        } else {
-          // A SEAT TAKEN IN AN ISLAND THE DEFERRED LANE FLEW AHEAD OF ITS CLOCK (a seat ends a fate's unattended run):
-          // the directory's record of the island stands where its un-paced clock's schedule stood (a report ahead
-          // of a clock is refused), and the pilot's clock is anchored at the island's tick AS IT STANDS, which only
-          // its host knows: it reports the island here. (An island of any other lane is within a control tick of
-          // its record, and reports at its cadence.)
-          const h = this.islandOfMember(e.vesselId);
-          const rec = h ? this.u.islands.get(h.id) : undefined;
-          if (h && rec && h.island.tick - rec.tick > CONTROL_TICK_STEPS && !ruleOff('U13.seatEnds')) this.report(h);
         }
+        // (A seat taken in an island the deferred lane flew ahead of its clock, A SEAT ENDS A FATE'S UNATTENDED RUN,
+        // needs no word of the host: the directory's record of an un-paced run follows its island at every report,
+        // `islands.reportIsland`, and the pilot's clock is anchored at the record.)
         this.tell('effect', e);
         return;
       }
@@ -3415,6 +3425,8 @@ export class UniverseHost {
     const tick = h.island.tick;
     let kept = 0;
     for (const q of list) if (q.tick > tick) list[kept++] = q;
+    // (The list is in the island's document, `hostedDoc`: written again with the batch in which it changed.)
+    if (kept !== list.length) this.touched(h);
     if (kept === 0) this.queuedInputs.delete(h.id);
     else list.length = kept;
   }
@@ -3425,8 +3437,8 @@ export class UniverseHost {
    * queued for (a rate above the physics warp hands it to the directory at the island's tick; a merge moves it to
    * another island; it is removed), and when the island is closed (`vesselId` null), nothing applies that input
    * any more. Each is told once more, 'dropped', with the tick the vessel left at.
-   * NOT COVERED: a pilot who leaves the helm before the stamp (the island refuses the input at its tick, and
-   * says so nowhere); and a host that was restored does not know what its islands' queues were answered.
+   * A pilot who leaves the helm before the stamp is `dropUnhelmed`; a host that was restored knows what its
+   * islands' queues were answered from their documents (`hostedDoc`).
    */
   private dropQueued(h: HostedIsland, vesselId: string | null): void {
     const list = this.queuedInputs.get(h.id);
@@ -3436,6 +3448,32 @@ export class UniverseHost {
       if (vesselId !== null && q.vesselId !== vesselId) kept.push(q);
       else if (!ruleOff('ack.dropped')) this.tell('inputApplied', q.accountId, h.id, q.seq, q.stampTick, h.island.tick, 'dropped');
     }
+    if (kept.length !== list.length) this.touched(h);
+    if (kept.length === 0) this.queuedInputs.delete(h.id);
+    else this.queuedInputs.set(h.id, kept);
+  }
+
+  /**
+   * A PILOT WHO LEAVES THE HELM, OR LOSES IT, BEFORE THE STAMP OF AN INPUT SHE WAS TOLD IS QUEUED (builder F11; what
+   * request universe-directory-17 left open). Her craft stays in the island (it burns on unattended, another pilot
+   * is aboard, the helm was granted to someone else), so nothing of `dropQueued` sees it; at the stamp the island
+   * finds her not at the helm, refuses the input and says so nowhere. The host sees the helm change go into the
+   * island (a `seat` input that ends her seat, a `helm` input that names another pilot or nobody) and tells every
+   * input of hers for that vessel that the island would apply AFTER it, 'dropped', with the tick the helm changed
+   * at. "After" is the island's own canonical order of inputs (`inputOrder`: tick, account, sequence): what is due
+   * before the change is applied by her hand and is not spoken of.
+   */
+  private dropUnhelmed(h: HostedIsland, input: Extract<IslandInput, { kind: 'seat' | 'helm' }>): void {
+    const list = this.queuedInputs.get(h.id);
+    if (!list || ruleOff('ack.helmLeft')) return;
+    const kept: QueuedInput[] = [];
+    for (const q of list) {
+      const loses = q.vesselId === input.vesselId && (input.kind === 'seat' ? !input.aboard && q.accountId === input.accountId : q.accountId !== input.pilot);
+      const before = q.tick < input.tick || (q.tick === input.tick && (q.accountId < input.accountId || (q.accountId === input.accountId && q.seq < input.seq)));
+      if (!loses || before) kept.push(q);
+      else this.tell('inputApplied', q.accountId, h.id, q.seq, q.stampTick, Math.max(h.island.tick, input.tick), 'dropped');
+    }
+    if (kept.length !== list.length) this.touched(h);
     if (kept.length === 0) this.queuedInputs.delete(h.id);
     else this.queuedInputs.set(h.id, kept);
   }
