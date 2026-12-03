@@ -2,10 +2,15 @@
  * The checks of an activated body library (tools/bodies/activate.mjs runs this): the library under a defs
  * root loads and the body system accepts it, the lunar mission's start (tools/sim/start-time.json) still meets
  * its three constraints, the Sun's declination at the solstices and equinoxes is within 0.05 deg of the real
- * instants (the sim-orbits gate), and the Sun's direction at the Earth is the shipped library's within 0.0035
- * deg of declination over 2029-2031. Prints one JSON object; exit code 1 when a check fails.
+ * instants (the sim-orbits gate), and the Sun's direction at the Earth is the reference library's within 0.0035
+ * deg of declination over 2029-2031 and within 1e-9 rad as a direction, with the launch body's moons within 1e-9
+ * relative of their place and velocity there (the reference is the library of before the activation: a whole
+ * defs root, or the kept body files of tools/bodies/reference/v1 over this root's other files). With --tiles the
+ * radius of every body with terrain is its tile set manifest's (the bake's) and with bodies/radii.json present
+ * the table's; with --staged every entry of the staged credits is in visuals/credits.json and no id is there
+ * twice. Prints one JSON object; exit code 1 when a check fails.
  *
- *   npx tsx tools/bodies/activate-check.ts --defs <defs root> [--reference <defs root>]
+ *   npx tsx tools/bodies/activate-check.ts --defs <defs root> [--reference <defs root> | --v1 <reference root>] [--tiles <tiles root>] [--staged <staged root>]
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -15,6 +20,7 @@ import { loadDefs } from '../../src/core/defs/loader';
 import { DEG } from '../../src/core/math/scalar';
 import { createBodySystem } from '../../src/sim/bodies/bodySystem';
 import { checkStartConstraints, type StartLaunchKind } from '../../src/sim/nav/startWindow';
+import { v1LibrarySource } from './lib/v1Library';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const arg = (name: string): string | undefined => {
@@ -50,17 +56,82 @@ async function main(): Promise<void> {
   out['solsticeWorstDeg'] = worstSeason;
   if (!(worstSeason < 0.05)) failures.push(`Sun declination at the solstices and equinoxes off by ${worstSeason.toFixed(4)} deg (gate 0.05)`);
 
+  // The reference: a whole defs root (--reference), or the body files of before the activation over this
+  // root's other files (--v1; tools/bodies/lib/v1Library.ts).
+  const v1Root = arg('v1');
   const refRoot = arg('reference') ?? path.join(repoRoot, 'data', 'defs');
-  const ref = createBodySystem(await loadDefs(fsDefSource(refRoot)));
+  const ref = createBodySystem(await loadDefs(v1Root ? v1LibrarySource(defsRoot, v1Root) : fsDefSource(refRoot)));
+  out['reference'] = { root: ref.rootId, bodies: ref.ids.length, from: v1Root ?? refRoot };
   let worstDec = 0;
+  /** Largest angle between the two libraries' directions to the Sun at the Earth's centre, rad. */
+  let worstSunAngle = 0;
+  /** Largest difference of the Sun's distance, of the common bodies' places and velocities about the Earth, relative. */
+  let worstSunDistance = 0;
+  let worstPlace = 0;
+  let worstVelocity = 0;
+  const common = system.ids.filter((id) => id !== earth && ref.ids.includes(id) && system.body(id).parentId === earth);
   const t0 = utOf('2029-01-01T00:00Z');
   const t1 = utOf('2031-01-01T00:00Z');
   for (let k = 0; k <= 1000; k++) {
     const ut = t0 + ((t1 - t0) * k) / 1000;
     worstDec = Math.max(worstDec, Math.abs(sunDecAt(system, ut) - sunDecAt(ref, ut)));
+    const a = system.sunDirectionAt(earth, { x: 0, y: 0, z: 0 }, ut);
+    const b = ref.sunDirectionAt(earth, { x: 0, y: 0, z: 0 }, ut);
+    worstSunAngle = Math.max(worstSunAngle, Math.hypot(a.dir.x - b.dir.x, a.dir.y - b.dir.y, a.dir.z - b.dir.z));
+    worstSunDistance = Math.max(worstSunDistance, Math.abs(a.distance - b.distance) / b.distance);
+    for (const id of common) {
+      const p = system.stateRelative(id, earth, ut);
+      const q = ref.stateRelative(id, earth, ut);
+      worstPlace = Math.max(worstPlace, Math.hypot(p.r.x - q.r.x, p.r.y - q.r.y, p.r.z - q.r.z) / Math.hypot(q.r.x, q.r.y, q.r.z));
+      worstVelocity = Math.max(worstVelocity, Math.hypot(p.v.x - q.v.x, p.v.y - q.v.y, p.v.z - q.v.z) / Math.hypot(q.v.x, q.v.y, q.v.z));
+    }
   }
   out['sunDeclinationAgainstReferenceDeg'] = worstDec;
+  out['sunDirectionAgainstReferenceRad'] = worstSunAngle;
+  out['sunDistanceAgainstReferenceRelative'] = worstSunDistance;
+  out['moonsOfTheLaunchBodyAgainstReference'] = { bodies: common, placeRelative: worstPlace, velocityRelative: worstVelocity };
   if (!(worstDec < 0.0035)) failures.push(`Sun declination at the Earth differs from the reference library by ${worstDec} deg over 2029-2031 (gate 0.0035)`);
+  if (!(worstSunAngle <= 1e-9)) failures.push(`the Sun's direction at the Earth differs from the reference library by ${worstSunAngle} rad over 2029-2031 (gate 1e-9)`);
+  if (!(worstPlace <= 1e-9 && worstVelocity <= 1e-9)) failures.push(`a moon of the launch body stands ${worstPlace} (velocity ${worstVelocity}) relative from its place in the reference library (gate 1e-9)`);
+
+  // The radii: the body file, the table of radii beside it and the baked tile set's manifest state one datum sphere.
+  const tilesRoot = arg('tiles');
+  const radiiTable = (await fsDefSource(defsRoot).read('bodies/radii.json')) as { bodies: { id: string; meanRadius: number; equatorialRadius: number; polarRadius: number }[] } | undefined;
+  const radii = { table: 0, manifests: 0, differences: [] as string[] };
+  for (const def of Object.values(defs.bodies)) {
+    const row = radiiTable?.bodies.find((b) => b.id === def.id);
+    if (radiiTable) {
+      radii.table++;
+      if (!row) radii.differences.push(`${def.id}: not in bodies/radii.json`);
+      else if (row.meanRadius !== def.radius) radii.differences.push(`${def.id}: radius ${def.radius} m in its file, ${row.meanRadius} m in bodies/radii.json`);
+    }
+    if (tilesRoot && def.terrain) {
+      const file = path.join(tilesRoot, def.terrain.tileset, 'manifest.json');
+      const manifest = await fs.readFile(file, 'utf8').then((t) => JSON.parse(t) as { radius: number }, () => null);
+      if (manifest === null) radii.differences.push(`${def.id}: no baked tile set at ${file}`);
+      else {
+        radii.manifests++;
+        if (manifest.radius !== def.radius) radii.differences.push(`${def.id}: radius ${def.radius} m in its file, ${manifest.radius} m in the manifest of the tile set ${def.terrain.tileset}`);
+      }
+    }
+  }
+  out['radii'] = radii;
+  for (const d of radii.differences) failures.push(`radii: ${d}`);
+
+  // The credits: every entry of the staged credits is in the library's credits, field for field.
+  const stagedRoot = arg('staged');
+  if (stagedRoot) {
+    type Credits = { entries: { id: string }[] };
+    const stagedCredits = JSON.parse(await fs.readFile(path.join(stagedRoot, 'credits.json'), 'utf8')) as Credits;
+    const live = (await fsDefSource(defsRoot).read('visuals/credits.json')) as Credits | undefined;
+    const have = new Set((live?.entries ?? []).map((e) => JSON.stringify(e)));
+    const missing = stagedCredits.entries.filter((e) => !have.has(JSON.stringify(e))).map((e) => e.id);
+    const ids = (live?.entries ?? []).map((e) => e.id);
+    const twice = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+    out['credits'] = { staged: stagedCredits.entries.length, library: ids.length, missing, twice };
+    if (missing.length) failures.push(`credits: ${missing.length} staged entries are not in visuals/credits.json (${missing.join(', ')})`);
+    if (twice.length) failures.push(`credits: ids listed twice in visuals/credits.json (${twice.join(', ')})`);
+  }
 
   const st = JSON.parse(await fs.readFile(path.join(repoRoot, 'tools', 'sim', 'start-time.json'), 'utf8')) as {
     startUt: number;

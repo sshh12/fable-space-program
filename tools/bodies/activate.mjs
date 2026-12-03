@@ -40,10 +40,17 @@ import { linkDir, removeLayout } from './lib/layout.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const argv = new Set(process.argv.slice(2));
-for (const a of argv) if (!['--dry-run', '--keep', '--skip-start-time'].includes(a)) throw new Error(`unknown option ${a}`);
+for (const a of argv) if (!['--dry-run', '--keep', '--skip-start-time', '--reference-only'].includes(a)) throw new Error(`unknown option ${a}`);
 const dryRun = argv.has('--dry-run');
 const staged = path.join(repo, 'data', 'staged');
 const defs = path.join(repo, 'data', 'defs');
+/**
+ * The body files of the library as it shipped BEFORE the activation (Earth at the root, the Moon, the Sun as a
+ * light): kept so that the activated library can be compared with it for ever after (the Sun's direction at the
+ * Earth, the Moon's place, the mission's start: tools/bodies/activate-check.ts, tests/unit/solar-system). Written
+ * once, from the files the activation replaces, and never overwritten; tools/bodies/lib/v1Library.ts reads it.
+ */
+const reference = path.join(repo, 'tools', 'bodies', 'reference', 'v1');
 
 const rel = (p) => path.relative(repo, p).split(path.sep).join('/');
 const sameBytes = (a, b) => fs.existsSync(b) && Buffer.compare(fs.readFileSync(a), fs.readFileSync(b)) === 0;
@@ -99,7 +106,29 @@ function tsxGated(args, cwd) {
   return { code: r.status ?? 1, out: (r.stdout ?? '') + (r.stderr ?? '') };
 }
 
+/**
+ * The reference of the library before the activation: every body file of data/defs that the staged library
+ * replaces, copied as it stands. Only on a library that is not activated yet (its root is not the star of the
+ * staged one), and only when the reference does not exist: a second run changes nothing.
+ */
+function saveReference() {
+  const refBodies = path.join(reference, 'bodies');
+  if (fs.existsSync(refBodies)) return `the reference of the library before the activation exists (${rel(reference)}): kept as it is`;
+  const live = fs.readdirSync(path.join(defs, 'bodies')).filter((f) => f.endsWith('.json'));
+  const stagedBodies = fs.readdirSync(path.join(staged, 'bodies')).filter((f) => f.endsWith('.json') && f !== 'radii.json');
+  if (live.filter((f) => f !== 'radii.json').length >= stagedBodies.length)
+    throw new Error(`data/defs/bodies already holds ${live.length} files and ${rel(reference)} does not exist: the reference of the library before the activation cannot be made from an activated library`);
+  fs.mkdirSync(refBodies, { recursive: true });
+  for (const f of live) fs.copyFileSync(path.join(defs, 'bodies', f), path.join(refBodies, f));
+  return `the reference of the library before the activation: ${live.length} body files (${live.join(', ')}) copied to ${rel(refBodies)}`;
+}
+
 // ------------------------------------------------------------------------------------------------- main
+if (argv.has('--reference-only')) {
+  console.log(saveReference());
+  process.exit(0);
+}
+if (!dryRun) console.log(saveReference());
 const work = dryRun ? fs.mkdtempSync(path.join(os.tmpdir(), 'fsp-activate-')) : null;
 const layout = work ? path.join(work, 'repo') : repo;
 const targetDefs = path.join(layout, 'data', 'defs');
@@ -139,7 +168,10 @@ if (credits) {
 
 const failures = [];
 // 1. the library loads, the body system accepts it, start constraints, solstices, Sun direction against the shipped library
-const check = tsx([path.join(repo, 'tools', 'bodies', 'activate-check.ts'), '--defs', targetDefs, '--reference', defs], repo);
+// The reference: the body files of before the activation over the other files of the library where they are kept
+// (always after the activation itself); the untouched data/defs in a dry run of a library that has none yet.
+const referenceArgs = fs.existsSync(path.join(reference, 'bodies')) ? ['--v1', reference] : ['--reference', defs];
+const check = tsx([path.join(repo, 'tools', 'bodies', 'activate-check.ts'), '--defs', targetDefs, ...referenceArgs, '--tiles', path.join(repo, 'data', 'tiles'), '--staged', staged], repo);
 console.log('\nchecks of the activated library (tools/bodies/activate-check.ts):');
 console.log(check.out.trim());
 if (check.code !== 0) failures.push('activate-check failed');
@@ -182,14 +214,19 @@ if (flight === null || flight.error !== undefined) {
     const reason = flight.failureReason ?? flight.failure ?? `stopped: ${flight.stop}`;
     console.log(`  THE MISSION FAILS: ${reason} (after ${minutes} min of mission time, ${flight.milestones.length} milestones)`);
     failures.push(`the mission fails on the activated library: ${reason} at mission time ${flight.missionElapsed.toFixed(0)} s, after ${flight.milestones.length} milestones (last: ${flight.lastMilestone ?? 'none'})`);
+  } else if (flight.hash === golden.hash && flight.steps === golden.steps) {
+    // The state hash is the flight: equal hash and step count are the golden flight whatever the tile files are called.
+    console.log('  THE GOLDEN FLIGHT: the same state hash and step count. The activation moves no bit of the original mission.');
+    if (reBaked.length)
+      console.log(
+        `  NOTICE: the golden's tile-identity lines name other content hashes for ${reBaked.join(', ')} (${reBaked.map((s) => `${s} is ${flight.tiles[s]}, the golden says ${golden.tiles[s]}`).join('; ')}): those tiles were re-baked since the golden was recorded and the flight did not move. The lines are the one red assertion of npm run test:mission and are not this tool's to record.`,
+      );
   } else if (reBaked.length) {
-    console.log(`  the tile sets ${reBaked.join(', ')} were re-baked since the golden was recorded: the comparison says nothing`);
-    failures.push(`the golden belongs to other tiles (${reBaked.join(', ')}): record it on the shipped library first, then run this again`);
-  } else if (flight.hash !== golden.hash || flight.steps !== golden.steps) {
+    console.log(`  the flight differs from the golden (state hash ${flight.hash}, ${flight.steps} steps) AND the tile sets ${reBaked.join(', ')} were re-baked since the golden was recorded: the comparison cannot say which of the two moved it`);
+    failures.push(`the mission on the activated library is not the golden flight, and the golden belongs to other tiles (${reBaked.join(', ')}): fly the library before the activation first (npm run test:mission prints its state hash), then run this again`);
+  } else {
     console.log(`  THE MISSION COMPLETES AS ANOTHER FLIGHT: state hash ${flight.hash} and ${flight.steps} steps against the golden's ${golden.hash} and ${golden.steps}`);
     failures.push(`the mission on the activated library is not the golden flight (state hash ${flight.hash}, ${flight.steps} steps; golden ${golden.hash}, ${golden.steps})`);
-  } else {
-    console.log('  THE GOLDEN FLIGHT: the same state hash and step count. The activation moves no bit of the original mission.');
   }
 }
 

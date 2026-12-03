@@ -7,13 +7,16 @@
  *    window: a closed patch is searched for an encounter over its first revolution) and
  *    THREE_PERIOD_ENCOUNTER_SEARCH = 3 (ARCHITECTURE 8.4): an orbit about the Earth that meets the Moon on its
  *    second revolution is 'closed' under the first and ends in the Moon's sphere under the second;
- *  - `TerrainProviderOptions.preload` (src/terrain/provider.ts): 'all' (the default) and 'launchSystems' preload
- *    the same bodies on the shipped library and answer the same heights there; on the staged library 'all'
- *    preloads every terrain body and 'launchSystems' only the Earth and the Moon (the rest load lazily).
+ *  - `TerrainProviderOptions.preload` (src/terrain/provider.ts): 'all' and 'launchSystems' preload the same
+ *    bodies on the library of before the activation and answer the same heights there; on the Sun-rooted library
+ *    'all' preloads every terrain body and 'launchSystems' only the Earth and the Moon (the rest load lazily).
+ *    SINCE THE ACTIVATION (bodies-activation) the default is 'launchSystems' for a provider of the whole library
+ *    and 'all' for a provider of a stated list of bodies: the last test holds it, with the tile reads counted.
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { TileSource } from '../../../src/core/contracts/terrain';
 import { v3 } from '../../../src/core/math/vec3';
 import { DEFAULT_ENCOUNTER_REVOLUTIONS, predictPatches, THREE_PERIOD_ENCOUNTER_SEARCH } from '../../../src/sim/orbit/patches';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
@@ -83,5 +86,32 @@ describe.skipIf(!HAS_TILES)("the terrain preload: 'all' (default) and 'launchSys
     expect([...launch.preloadedIds].sort()).toEqual(['earth', 'moon']);
     expect([...launch.bodyIds].sort()).toEqual([...terrainBodies].sort());
     expect(launch.loadedBodies()).toEqual(['earth', 'moon']);
+  }, 120_000);
+
+  it('THE DEFAULT on the Sun-rooted library: a provider of the whole library preloads the launch systems only and reads no tile of another body; a provider of a stated list preloads the list', async () => {
+    const terrainBodies = Object.keys(staged.defs.bodies).filter((id) => staged.defs.bodies[id]!.terrain !== null);
+    expect(terrainBodies.length).toBe(27);
+    // every read of the tile source, by tile set
+    const fsSource = createFsTileSource(TILES);
+    const reads = new Map<string, number>();
+    const count = (tileset: string): void => void reads.set(tileset, (reads.get(tileset) ?? 0) + 1);
+    const counting: TileSource = {
+      manifest: (tileset) => (count(tileset), fsSource.manifest(tileset)),
+      tile: (tileset, layer, key) => (count(tileset), fsSource.tile(tileset, layer, key)),
+      file: (tileset, relPath) => (count(tileset), fsSource.file(tileset, relPath)),
+    };
+    const whole = await createTerrainProvider(staged.defs, counting);
+    expect([...whole.preloadedIds].sort()).toEqual(['earth', 'moon']);
+    expect([...whole.bodyIds].sort()).toEqual([...terrainBodies].sort());
+    expect(whole.loadedBodies()).toEqual(['earth', 'moon']);
+    expect([...reads.keys()].sort()).toEqual(['earth', 'moon']);
+    // the same bodies and the same heights as the explicit setting
+    const launch = await createTerrainProvider(staged.defs, createFsTileSource(TILES), { preload: 'launchSystems' });
+    const dir = { x: 0.6, y: -0.48, z: 0.64 };
+    for (const body of ['earth', 'moon'] as const) expect(whole.heightAt(body, dir)).toBe(launch.heightAt(body, dir));
+    // a stated list is preloaded, as before the default changed
+    const listed = await createTerrainProvider(staged.defs, createFsTileSource(TILES), { bodies: ['iapetus'] });
+    expect([...listed.preloadedIds]).toEqual(['iapetus']);
+    expect(Number.isFinite(listed.heightAt('iapetus', dir))).toBe(true);
   }, 120_000);
 });

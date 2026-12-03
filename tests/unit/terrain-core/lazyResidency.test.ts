@@ -22,6 +22,7 @@ import { fsDefSource } from '../../../src/core/defs/fsSource';
 import { loadDefs, overlayDefSource } from '../../../src/core/defs/loader';
 import { createFsTileSource } from '../../../src/terrain/fsTileSource';
 import { AWAY_RESIDENT_LEVEL, createTerrainProvider } from '../../../src/terrain/provider';
+import { v1LibrarySource } from '../../../tools/bodies/lib/v1Library';
 import { REPO_ROOT } from './helpers';
 
 const TILES = path.join(REPO_ROOT, 'data', 'tiles');
@@ -42,7 +43,8 @@ function lattice(n: number): { x: number; y: number; z: number }[] {
 
 describe.skipIf(!HAS_ALL)('lazy per-body residency on the baked tile sets', () => {
   beforeAll(async () => {
-    shipped = await loadDefs(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')));
+    // the library of before the activation (three bodies; tools/bodies/lib/v1Library.ts): the two-body provider
+    shipped = await loadDefs(v1LibrarySource(path.join(REPO_ROOT, 'data', 'defs')));
     staged = await loadDefs(overlayDefSource(fsDefSource(path.join(REPO_ROOT, 'data', 'defs')), fsDefSource(path.join(REPO_ROOT, 'data', 'staged'))));
   });
 

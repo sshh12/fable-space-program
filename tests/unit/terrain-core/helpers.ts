@@ -24,7 +24,9 @@ export async function fixtureProvider(
 ): Promise<{ tp: TerrainAuthority; defs: DefLibrary; root: string }> {
   const root = await fixtureRoot();
   const defs = await fixtureDefs(REPO_ROOT, o);
-  const tp = await createTerrainProvider(defs, o.source ?? createFsTileSource(root), o);
+  // The fixture library is two bodies with one site, and its Moon is no moon of its Earth: both are resident from
+  // the start unless a suite says otherwise (the provider's default for a whole library is its launch systems).
+  const tp = await createTerrainProvider(defs, o.source ?? createFsTileSource(root), { preload: 'all', ...o });
   return { tp, defs, root };
 }
 

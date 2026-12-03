@@ -18,9 +18,14 @@
  * `diagnostics().unloadedQueries` counts the refusals. `elevationRange` (the definition's) and `bodyLoaded` always
  * answer; `residency` reports nothing resident.
  *
- * Which bodies are preloaded is `TerrainProviderOptions.preload`: 'all' (the default, v1's behaviour for every
- * caller that exists), 'launchSystems' (the planet systems of the library's launch sites: Earth and the Moon in
- * the Sun-rooted library; every served body when the library has no site), or a list of body ids.
+ * Which bodies are preloaded is `TerrainProviderOptions.preload`: 'all', 'launchSystems' (the planet systems of
+ * the library's launch sites: Earth and the Moon in the Sun-rooted library; every served body when the library
+ * has no site), or a list of body ids. THE DEFAULT (since the activation of the Sun-rooted library, MIGRATION_V2
+ * step 4.4): a provider of the WHOLE library (no `bodies` option: the game, a session, a lab) preloads the
+ * launch systems and holds every other body lazily, so creating it costs what it cost with three bodies and
+ * reads no tile of a body nobody flies to; a provider of a STATED list of bodies (`bodies`: a tile worker, a
+ * bake test, a tool) preloads that list, as it always did. On a library whose terrain bodies are all in the
+ * launch systems the two are the same set.
  *
  * HOME AND AWAY, AND WHAT A BODY COSTS (finding 3). The HOME bodies are those of the launch sites' planet systems
  * (every body when the library has no site): a function of the library, not of `preload`. A home body keeps the
@@ -84,7 +89,7 @@ export interface TerrainProviderOptions {
   awayResidentLevel?: number;
   /**
    * Bodies loaded at creation and held for the provider's life; every other served body is lazy (the module
-   * comment). Default 'all'.
+   * comment). Default: 'launchSystems' for a provider of the whole library, 'all' where `bodies` is stated.
    */
   preload?: 'all' | 'launchSystems' | readonly string[];
   /**
@@ -264,7 +269,9 @@ export async function createTerrainProvider(defs: DefLibrary, tileSource: TileSo
     if (!def) throw new Error(`createTerrainProvider: unknown body "${id}"`);
     if (!def.terrain) throw new Error(`createTerrainProvider: body "${id}" has no terrain definition`);
   }
-  const pre = opts.preload ?? 'all';
+  // The default (the module comment): a provider of the whole library preloads the launch systems, a provider of
+  // a stated list of bodies preloads the list.
+  const pre = opts.preload ?? (opts.bodies === undefined ? 'launchSystems' : 'all');
   /** The home bodies (the module comment), null when every body is one. */
   const home = launchSystemBodies(defs);
   const launch = pre === 'launchSystems' ? home : null;

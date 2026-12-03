@@ -9,6 +9,7 @@ import type { DefLibrary } from '../../../src/core/contracts/defs';
 import { fsDefSource } from '../../../src/core/defs/fsSource';
 import { loadDefs, overlayDefSource } from '../../../src/core/defs/loader';
 import { createBodySystem, type BodySystem } from '../../../src/sim/bodies/bodySystem';
+import { v1LibrarySource } from '../../../tools/bodies/lib/v1Library';
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -56,9 +57,13 @@ export interface World {
 let shipped: Promise<World> | null = null;
 let staged: Promise<World> | null = null;
 
-/** The library of data/defs as it ships (Earth at the root, the Sun a light). */
+/**
+ * The library as it shipped BEFORE the activation of the Sun-rooted set (Earth at the root, the Moon, the Sun a
+ * light): its three body files are kept under tools/bodies/reference/v1 and every other file is data/defs's
+ * (tools/bodies/lib/v1Library.ts). The suites compare the Sun-rooted library with it.
+ */
 export function loadShipped(): Promise<World> {
-  shipped ??= loadDefs(fsDefSource(path.join(repoRoot, 'data', 'defs'))).then((defs) => ({ defs, system: createBodySystem(defs) }));
+  shipped ??= loadDefs(v1LibrarySource(path.join(repoRoot, 'data', 'defs'))).then((defs) => ({ defs, system: createBodySystem(defs) }));
   return shipped;
 }
 
