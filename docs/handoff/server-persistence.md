@@ -1,4 +1,63 @@
-# server-persistence: hand-off (RUNNING STATE; builder 11 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 12 of several; a successor continues from the list below, then section 6)
+
+**BUILDER 12's RUNNING STATE (2026-12-03 from 20:25Z, kept true at every commit; builder 11's list below it stands
+where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 12: THE REAL WORKER IN THE GAME PROCESS, in
+this order: (1) the cores on two threads in the unit rig, one input log both ways to the byte; (2) the stack: the
+restart slice and the five-pilot suite with the islands in a worker; (3) a worker killed under the gateway (to
+the universe's rule `hostGone`, decided and not built); (4) the main thread's share per client, 10 and 100
+islands; (5) the light idle level, the split shape. Then builder 11's stack list, review 1's rest, the two things
+not traced.**
+
+MISSES FIRST (builder 12, running): NO ROW OF 5.0's LIST (a) IS MET YET. The game process still starts ONE isolate
+with the universe in it (server/roles/game.ts is untouched): what is built is the cut and its proof in the unit
+rig. Items (2) to (5) are not begun unless a line below says so.
+
+1. **(1) THE CORES ON TWO THREADS IN THE UNIT RIG: DONE, TO THE BYTE** (1c07e2fa, 37f72bfb).
+   - **THE CUT (1c07e2fa; no behaviour moved)**: `server/shard/directory.ts`, `DirectoryCore`: what stands beside the
+     ONE `Universe` (up-time `PassTime`, the batches on their way to the store with the pilots' input numbers,
+     everything a session says to the directory, `DirectoryDocuments`, `TakeJoin`, the session's frame and its
+     encoding, the public documents, the census) behind `DirectoryDoor`, the closed list of synchronous calls of
+     plain data that the shard's core makes on it. `server/shard/core.ts`, `ShardCore`: the host, its islands,
+     `IslandStream`, the ground, the lanes, the island's half of a session (keys, deltas, the near tier, the
+     cadence); it reaches the universe by THE HOST'S PORT (`DirectoryPort`) and THE DOOR and nothing else.
+     `new ShardCore(deps)` without `deps.directory` makes the directory's half itself (one isolate: every caller
+     as before). F12's words taken with it: `materialise` writes into no row it is handed (`door.craftId`,
+     `door.setState`); request server-persistence-10 (the near tier's three arguments dropped); MY SHIPS over
+     the universe's a0dede30 (`shipIdsOf` / `shipsOf(u, accountId, figures)` on the directory's side,
+     `shipFiguresOf(host, ids)` on the host's).
+     PROOF THAT NOTHING MOVED: `tests/unit/server/flightLog.ts` (one input log with everything a session can say
+     to a shard, and its record: every word the shard says, in order, bytes in hex) flown on the core of
+     4e0b8204 (through at-head, the helper copied into the export: `out/scratch/server-persistence/b12/oldnew.sh`)
+     and on the cut: 1,514 words, sha256 aaf0ff5513184cc6 in both, no word differs.
+   - **TWO THREADS (37f72bfb)**: `server/shard/split.ts`: `DirectoryThread` (the main thread: `DirectoryCore`, a
+     `DirectoryEndpoint`, the answering end of `SyncDuplex`; driven as a core is: `receive`, `pass`, `idle`) and
+     `IslandThread` (the worker: `ShardCore` with a `MirrorPort` as its port and a door whose every call is a
+     call the worker waits for). Up as calls: the mirror's exchanges and the door's calls (what the core said
+     meanwhile rides at the head of the next call, so the words leave in one isolate's order). Down as a call:
+     `HostAsk`. As notes: the pass with what arrived, its end, the isolate's log lines. ON SHARED MEMORY
+     (`splitMemory()`): the exchange's two counts, the endpoint's news, up-time and the wall clock, THE STORE'S
+     DURABLE NUMBER (set where a pass carries the writer's `durable` out; `MirrorOptions.durable` reads it).
+     THE UNIVERSE'S FIFTH COMMIT (which effects the endpoint hands a worker): WITH ONE WORKER NOTHING IS ROUTED
+     (every effect passes through the one host); two workers are not built.
+   - **THE PROOF (`tests/unit/server/split.test.ts`; `npx vitest run tests/unit/server/split.test.ts
+     --disable-console-intercept`, report `out/scratch/server-persistence/split.json`)**: the flight log (two
+     pilots under thrust with moving levers, a time request, a seat left in the air, a socket lost and resumed,
+     a resync, live / status / census / the operator's state, seeds, a migration between two hosts, a freeze for
+     a lost database and its thaw, a drain, A SHARD MADE FROM THE STORE IN A SECOND WORKER, both sessions
+     resumed, the flight going on after the resume window) in one isolate and on two threads: **1,546 WORDS,
+     sha256 1870a3741bbc108b IN BOTH, NO WORD DIFFERS**: 563 batches, 495 frames to five sessions (366 / 174 /
+     45 / 97 / 12 messages), 311 acknowledgements, 61 drops, 43 answers (the islands' ticks and hashes three
+     times a second), the drained island and the restored one (tick 112588901271, hash edaca9de7e16d276), the
+     two stores, the two logs. 420 passes carried 3,835 exchanges of the mirror (9.1 a pass) and 2,675 calls of
+     the door (6.4 a pass). TWO DIFFERENCES FOUND ON THE WAY, NEITHER THE SEAM'S: when a request that waits for a
+     site's ground is carried out depends on the turns of its event loop a core gets between two passes (the
+     log gives every shape one); `migrate` counted an island's bytes after they were handed over (core.ts).
+   - **EVERY SUITE THAT MAKES ITS RIG THROUGH `makeRig`, THE OTHER WAY ROUND**: `RIG_SHAPE=split npx vitest run
+     tests/unit/server`: 20 files, 77 passed, 2 skipped (decodeSweep, dump, expiry, lanes, review1 with their
+     core in a worker). NOT IN A WORKER IN EITHER SHAPE: a rig handed a library, a ground or a migration registry
+     of its own (decodeSweep's restarts under another library), review 1's flush-now case (it says the island's
+     word through the core's host), and `shardCore.test.ts`, which makes its own rig. FLUSH-NOW ON TWO THREADS
+     IS THEREFORE NOT FLOWN.
 
 **BUILDER 11's RUNNING STATE (2026-12-03 from 18:45Z, kept true at every commit; builder 10's list below it stands
 where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 11: 0 the cap is 6 s; 1 why the wreck is sent
