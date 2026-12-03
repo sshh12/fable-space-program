@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createShaderLibrary } from '@/render/core/shaders/library';
-import { PipelineSet } from '@/render/core/shaders/pipelineSet';
+import { addFullscreenPipeline, PipelineSet } from '@/render/core/shaders/pipelineSet';
 
 interface Described {
   label: string;
@@ -122,6 +122,74 @@ describe('a feature\'s pipeline set', () => {
     expect(s.pipes.ready()).toBe(true);
     expect(s.log.filter((l) => l.startsWith('SYNC'))).toEqual([]);
     expect(s.log.filter((l) => l.startsWith('async'))).toEqual(['async cockpit.interior', 'async cockpit.ambient', 'async cockpit.interior', 'async cockpit.ambient']);
+  });
+
+  it('whenReady() is the word for work outside a frame: true when everything exists, also after a chunk was replaced meanwhile; false when a build failed', async () => {
+    const s = setup();
+    let word: boolean | null = null;
+    void s.pipes.whenReady().then((w) => (word = w));
+    // (Asking started the creation ahead: nothing on the spot.)
+    expect(s.log).toEqual(['async cockpit.interior', 'async cockpit.ambient']);
+    s.lib.register('cabin', 'const CABIN = 2;');
+    await s.settle();
+    expect(word).toBe(true);
+    expect(s.pipes.ready()).toBe(true);
+    expect(s.log.filter((l) => l.startsWith('SYNC'))).toEqual([]);
+    expect(await s.pipes.whenReady()).toBe(true);
+
+    const d = fakeDevice();
+    const lib = createShaderLibrary(d.device, () => {});
+    const broken = new PipelineSet(lib, 'cockpit', () => {});
+    broken.add(() => {
+      throw new Error('no such layout');
+    });
+    let failed: boolean | null = null;
+    void broken.whenReady().then((w) => (failed = w));
+    await d.settle();
+    expect(failed).toBe(false);
+  });
+
+  it('addFullscreenPipeline adds to a set the pipeline the core builds from the same description: the frame and the fullscreen chunk, the frame group first', async () => {
+    const d = fakeDevice();
+    const seen: { label: string; layout: unknown; vertex: { entryPoint: string; module: { code: string } }; fragment: { entryPoint: string; targets: unknown[] }; primitive: unknown; depthStencil: unknown }[] = [];
+    const device = d.device as unknown as { createRenderPipelineAsync(x: unknown): Promise<unknown>; createPipelineLayout(x: { label: string; bindGroupLayouts: unknown[] }): unknown };
+    const later = device.createRenderPipelineAsync;
+    device.createRenderPipelineAsync = (x: unknown) => {
+      seen.push(x as (typeof seen)[number]);
+      return later(x);
+    };
+    device.createPipelineLayout = (x) => ({ of: x.bindGroupLayouts });
+    const lib = createShaderLibrary(d.device, () => {});
+    lib.register('frame', 'const FRAME = 1;');
+    lib.register('fullscreen', 'fn fullscreenVs() {}');
+    const pipes = new PipelineSet(lib, 'atmosphere', () => {});
+    const frame = { is: 'the frame group' } as unknown as GPUBindGroupLayout;
+    const own = { is: 'the pass group' } as unknown as GPUBindGroupLayout;
+    const targets = [{ format: 'rgba16float' }] as GPUColorTargetState[];
+    const march = addFullscreenPipeline(pipes.add, { device: d.device, frameBindGroupLayout: frame }, { label: 'atmosphere.march', fragment: 'fn fs() {}', targets, layouts: [own] });
+    expect(pipes.ready()).toBe(false);
+    await d.settle();
+    expect(pipes.ready()).toBe(true);
+    expect(d.log).toEqual(['async atmosphere.march', 'cached atmosphere.march']);
+    expect(seen).toHaveLength(1);
+    const made = seen[0]!;
+    expect(made.label).toBe('atmosphere.march');
+    expect(made.layout).toEqual({ of: [frame, own] });
+    expect([made.vertex.entryPoint, made.fragment.entryPoint]).toEqual(['fullscreenVs', 'fs']);
+    expect(made.fragment.targets).toBe(targets);
+    expect(made.primitive).toEqual({ topology: 'triangle-list' });
+    expect(made.depthStencil).toBeUndefined();
+    // The two chunks before the pass's own source, each once.
+    expect(made.vertex.module.code.indexOf('const FRAME = 1;')).toBeGreaterThanOrEqual(0);
+    expect(made.vertex.module.code.indexOf('fn fullscreenVs() {}')).toBeGreaterThan(made.vertex.module.code.indexOf('const FRAME = 1;'));
+    expect(made.vertex.module.code.indexOf('fn fs() {}')).toBeGreaterThan(made.vertex.module.code.indexOf('fn fullscreenVs() {}'));
+    expect((march.get() as unknown as { label: string }).label).toBe('atmosphere.march');
+    // A chunk of the frame replaced: the pass is one of the set's and is created ahead again.
+    lib.register('frame', 'const FRAME = 2;');
+    expect(pipes.ready()).toBe(false);
+    await d.settle();
+    expect(pipes.ready()).toBe(true);
+    expect(d.log.filter((l) => l.startsWith('SYNC'))).toEqual([]);
   });
 
   it('a build that makes a group from the pipeline it has just created: the pipeline once asynchronously, never on the spot', async () => {

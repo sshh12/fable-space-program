@@ -9,7 +9,7 @@ export { atFloor, CORE_QUALITY, governorBudgetMs, NATIVE_PIXEL_CAP, paramsAt, QU
 export type { GpuFrameRecord } from './perf';
 export { createSceneBindings, type SceneBindings, type SceneBindingSet } from './sceneBindings';
 export type { CoreShaderLibrary, Tracked } from './shaders/library';
-export { PipelineSet, type AddPipeline, type ModuleOf } from './shaders/pipelineSet';
+export { addFullscreenPipeline, PipelineSet, type AddPipeline, type ModuleOf } from './shaders/pipelineSet';
 export type { CoreSharedResources } from './resources';
 export { SHADOW_UNIFORM_BYTES } from './resources';
 export { BLUE_NOISE_SIZE, BODY_FLAG, MAX_BODIES, MAX_LIGHTS, SHADOW_SOFTNESS_MAX_M, SHADOW_SOFTNESS_MIN_M, SHINE_PER_RECEIVER, SHINE_RECEIVERS, decodeShadowSoftness, encodeShadowSoftness } from './shaders/chunksFrame';

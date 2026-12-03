@@ -34,6 +34,7 @@
  * for keeps, the device answers its synchronous creation from its cache only for a descriptor equal to the one
  * created ahead, and a layout of 'auto' is a layout of that one pipeline's own, made anew by each creation.
  */
+import type { FullscreenPipelineDesc } from '../coreApi';
 import type { CoreShaderLibrary, Tracked } from './library';
 
 /** Creates a shader module through the library (`#include` expansion, error reports) and notes its chunks. */
@@ -41,6 +42,24 @@ export type ModuleOf = (label: string, wgsl: string) => GPUShaderModule;
 
 /** Adds a build to a set: what a helper class takes instead of the whole set. */
 export type AddPipeline = <T>(build: (module: ModuleOf) => T) => Tracked<T>;
+
+/**
+ * A pipeline that draws one fullscreen triangle (draw(3); group 0 = the frame), added to a set: the pipeline
+ * `CoreApi.fullscreenPipeline` builds from the same description, created ahead with the set's others.
+ */
+export function addFullscreenPipeline(add: AddPipeline, ctx: { device: GPUDevice; frameBindGroupLayout: GPUBindGroupLayout }, desc: FullscreenPipelineDesc): Tracked<GPURenderPipeline> {
+  return add((module) => {
+    const m = module(desc.label, `#include "frame"\n#include "fullscreen"\n${desc.fragment}`);
+    return ctx.device.createRenderPipeline({
+      label: desc.label,
+      layout: ctx.device.createPipelineLayout({ label: desc.label, bindGroupLayouts: [ctx.frameBindGroupLayout, ...(desc.layouts ?? [])] }),
+      vertex: { module: m, entryPoint: 'fullscreenVs' },
+      fragment: { module: m, entryPoint: 'fs', targets: desc.targets },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: desc.depthStencil,
+    });
+  });
+}
 
 interface Entry {
   item: Tracked<unknown>;
@@ -116,12 +135,28 @@ export class PipelineSet {
       this.running = false;
       this.adopt();
     };
-    this.lib.warm(this.entries.map((e) => e.item)).then(done, (e: unknown) => {
+    this.creation = this.lib.warm(this.entries.map((e) => e.item)).then(done, (e: unknown) => {
       done();
       this.failed = true;
       this.report(`${this.name}: a pipeline could not be built: ${e instanceof Error ? e.message : String(e)}`);
     });
     return false;
+  }
+
+  /** The creation ahead that is under way, or the last one: resolved when it has ended, whichever way. */
+  private creation: Promise<void> = Promise.resolve();
+
+  /**
+   * For work OUTSIDE a frame that needs a pipeline of the set (a table baked once, a map packed when its file
+   * arrives): resolves true when the set is ready - starting the creation ahead if it has to, and following a
+   * chunk replaced meanwhile - or false when a build has failed and it never will be (reported).
+   */
+  async whenReady(): Promise<boolean> {
+    for (;;) {
+      if (this.ready()) return true;
+      if (this.failed) return false;
+      await this.creation;
+    }
   }
 
   /** Nothing is being created and nothing will be: the pipelines are current, or a build failed. */
