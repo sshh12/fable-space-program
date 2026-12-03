@@ -16,9 +16,9 @@ deleted. Builder 1 of the package, 2026-12-02.
   ten flights are pinned to their recorded states (7); after `detach()` `activeVesselId` is null, the debug
   mutators and `addNode` obey `ready`, a held jump says why (8); the dead `cycleActiveVessel` is gone (9).
   THE GOLDEN FLIGHT DID NOT MOVE: `d534fd6218d2189d`, 596,915 steps, on the three-body library and on the live
-  32 (10.7). COMMITS: 318e3b4e and the round's second commit ("session-switch: (fix round 1) findings 2, 5, 6,
-  7, 9 ..."). **PROTOCOL 7'S TWO MEMBERS ARE FILLED BY THIS PACKAGE'S PRODUCERS IN THAT SECOND COMMIT** (the
-  lead's rider, 10.8): every `ShipRecord` of a `LocalSession` and of the fakes states `liftoffTick`, and the
+  32 (10.7). COMMITS: 318e3b4e, 69f2a7be, and the seat suite's own commit after universe-directory's rider
+  (f), 2f541462 ("session-switch: (fix round 1) the seat suite in three scenes ..."). **PROTOCOL 7'S TWO MEMBERS ARE FILLED BY THIS PACKAGE'S PRODUCERS SINCE 69f2a7be** (the lead's rider,
+  10.8): every `ShipRecord` of a `LocalSession` and of the fakes states `liftoffTick`, and the
   fake's rejoin offer states `toClockId`; a `LocalSession` makes no rejoin offer. The server's builder may
   remove the two `?` from `TimeOffer` 'rejoin' `toClockId` and `ShipRecord.liftoffTick` in
   src/core/contracts/net.ts on that commit. Requests of the round: universe-directory-18 (built by its
@@ -738,8 +738,10 @@ a tracked file was made with Write and Edit, every move with `git mv`.
 ## 10. FIX ROUND 1 AFTER REVIEW 1 (the fix builder, 2026-12-03; docs/qa/v2/session-switch.review-1.md: YES WITH CONDITIONS)
 
 The review's twelve findings, the lead's decisions on what it left open, what was built, and its test. Commits:
-318e3b4e (findings 1 the session's half, 3, 4, three items of 8) and the round's second commit (the rest; its
-subject begins "session-switch: (fix round 1) findings 2, 5, 6, 7, 9"). THE GOLDEN FLIGHT DID NOT MOVE (10.7).
+318e3b4e (findings 1 the session's half, 3, 4, three items of 8), 69f2a7be (the rest, and the lead's rider of
+10.8), and the seat suite in its final form (tests/unit/session/seatAwaited.test.ts) in a commit of its own
+after universe-directory's rider (f), 2f541462, which it needs (the host's move-in at `settle()`, the rule
+switch `host.handOverHold`). THE GOLDEN FLIGHT DID NOT MOVE (10.7).
 
 ### 10.1 What a holder of a session must know now (app-integration-1, contact-docking, the labs)
 
@@ -903,13 +905,15 @@ THE GATE'S HEADLESS COMMANDS ARE NOW THREE (the second was missing from section 
 | The round's second commit ON THE LIVE 32 BODIES (after a08688f8), before the rider of 10.8 | 38 of 39, the same one red at line 526 after line 525 passed; `d534fd6218d2189d`, 596,915 steps, 65,670 rails advances, 17 milestones | 88 files, 789 of 789, 748 s | see below |
 | **THE ROUND WHOLE ON THE LIVE 32** (the second commit with the rider of 10.8; universe-directory's rider (f) in the tree) | **38 of 39**, the one red at line 526 after line 525 passed; **`d534fd6218d2189d`, 596,915 steps**, 65,670 rails advances | **88 files, 792 of 792**, 667 s | see below |
 
-tests/universe ON THE LIVE 32: RED IN THE TREE FOR A REASON THAT IS NOT THE SESSION'S, at the time of this
-round (STATUS, 2026-12-03: "tests/universe was red on that commit", the activation's; one case reproduces
-alone in a second in the pure directory fuzzer, where nothing of src/session runs: `npx vitest run
-tests/universe/fuzz.test.ts -t "carry limit holds"`, "fuzz seed 89, operation 113 (wait): v6 is reduced and
-held by nobody"). This round's run of the command began before the activation landed under it and was
-stopped; it is no result. The line is the universe's builder's and the lead's to turn green; this package
-changes nothing under src/universe or tests/universe.
+tests/universe (command 3) ON THE LIVE 32, on the tree that holds universe-directory's cure of its rig and
+its rider (f) (uncommitted in the tree at the time of the run, with this round whole): **53 files: 51 passed,
+1 failed, 1 skipped; 712 tests passed, 1 failed, 2 skipped**, 128 s beside three jobs. THE ONE RED IS A
+TIMEOUT OF THE LOAD: tests/universe/adversarial-islands.test.ts "a 65th vessel that comes within the join
+distance of an island at its budget is still admitted" ran into its 30 s limit; flown alone a minute later
+it passes in 22.8 s. (On the activation's own commit the directory was red for a reason that is neither the
+session's nor this round's, STATUS 2026-12-03: its rig took the tree's root for the Earth; a run of this
+round that began before the activation landed under it was stopped and is no result.) This package changes
+nothing under src/universe or tests/universe.
 
 THE STEP COST OF THE ROUND, per regime of section 3.4. The two-host harness went with the old host; the arms
 here are two copies of src/session in one process, alternating blocks, 80 blocks of 240 steps
