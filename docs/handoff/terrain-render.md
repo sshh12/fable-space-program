@@ -1381,19 +1381,18 @@ first lines of this section are always true; they are rewritten with every step.
 
 ### 15.0 State (read first)
 
-- BUILT AND COMMITTED, proved headless (183 of 183 in 13 files with the boundaries test on f73cf5c3):
+- BUILT AND COMMITTED, proved headless (189 of 189 in 14 files with the boundaries test on 4b830da3):
   item 1, request `app-integration-30` (62082888; 15.1; FLOWN by the app's builder: the cold start's run c8);
-  item 2's BREAKDOWN and the spec that reads it in the app's flight (d1369e2c; 15.2: the BEFORE figures are
-  measured, the cures are NOT built yet); item 3, request `ocean-15` (1d1906cc; 15.3); the lead's item of
-  the cold start: the material sets are not read before a view needs them (f73cf5c3; 15.4).
-- LEFT, IN ORDER: item 2's cures (15.2 lists them with their evidence: the rock field's chunk builds, the
-  rock lists made again every frame while two bodies are in the frame, a child visited under a cap no
-  observer in its range has, the tiles' record constants built in the frame that first draws them); the GPU
-  batch (the image gate, the flight spec AFTER, the ocean's states spec, the budget table); item 4
-  (`terrain-render-9`: read, done only if still true).
-- NOT RUN: the image gate on items 3 and 15.4 (queued behind the GPU slot at the time of writing; it is what
-  says whether the ONE picture a view now settles on is the recorded one, and whether orbit is the same
-  pixels without the material sets); the ocean's acceptance spec of `ocean-15`; the budget table.
+  item 2, request `app-integration-27`: the breakdown and the spec that reads it in the app's flight
+  (d1369e2c), the cures (06b7bd9d) and the selection kept at rest (4b830da3) - 15.2 has the BEFORE figures,
+  what the cost is made of and what was built for each; item 3, request `ocean-15` (1d1906cc; 15.3); the
+  lead's item of the cold start: the material sets are not read before a view needs them (f73cf5c3; 15.4).
+- LEFT, IN ORDER: the GPU batch on 4b830da3 or later - the image gate (33 checkpoints, compare only), the
+  flight spec AFTER (item 2's two lines are not shown met until it has run), the ocean's states spec (the
+  acceptance of `ocean-15`), the budget table; then the resolutions of requests `app-integration-27` and
+  `ocean-15` with what those runs say. Item 4 (`terrain-render-9`) is read and NOT done: 15.5.
+- NOT RUN: every one of those browser runs (the GPU slot is shared by four builders and was held by others
+  from the first commit of this list on). Nothing of items 2, 3 and 15.4 has been in a browser.
 
 ### 15.1 Item 1: a body the authority does not hold (request app-integration-30; 62082888)
 
@@ -1486,7 +1485,31 @@ What the QA pages do NOT reproduce of the mission's table (run m2: 'surface' 7.2
 'terminal' 21.6, the far coasts 6 to 8): that run had three vessels and every CPU slot of the machine busy.
 The same phases are 2 to 5 times cheaper here; the STRUCTURE of the cost is what these runs establish.
 
-**What the cost is made of** (each with its evidence above; the cures are the next builder's work list):
+**BUILT for each of the five findings below** (06b7bd9d, 4b830da3; headless proofs named; NOT yet measured
+in a browser):
+1. `rocks.ts` `stepBuild`: a chunk is asked for sub-cell by sub-cell (4 x 4, 8 x 8 or 16 x 16 by the
+   smallest rock; measured on the lunar site: a whole chunk is 1.4 ms with six rocks and 8.6 to 10.3 ms
+   with 1,400 to 2,300, a cell 0.1 to 0.9), one cell a step, every rock's record computed with its cell, the
+   order made by one numeric sort at the end; a frame takes steps while its budget lasts and always one; the
+   chunk draws what it held until its build is done. A build sends its own records (appended; holes closed
+   at the buffer's end). The budget is 0.3 of the upload budget's milliseconds (`setUploadBudget`).
+   `rocks.test.ts`: exactly one query a frame at budget 0, the same field as a large budget.
+2. `scanChunks`: per observer, again only when THAT observer has moved; the lists are stale only when the
+   set of wanted chunks changed. `rocks.test.ts`: 60 frames at rest with a second body turning, 0 lists made.
+3. Rocks: what a chunk must hold and whether it is listed is the CAMERA's distance; an observer the camera
+   is far from is not scanned (what was built around a craft that stands is kept: the map and back,
+   `rocks.test.ts`). Selection: `BodyQuadtree.visit`, with observers of different caps a child is refined
+   into only where an observer within ITS range has a cap for its level (`pools.test.ts`; fails without).
+   NOT built: capping a far observer by what the camera resolves (the lead's decision, see 3 below).
+4. `TileStreamer.onReady`: the feature builds a tile's record with its upload, inside the upload's time,
+   when all its ancestors are resident (else as before, when first drawn). `imageryLevelAt` finds a layer's
+   sparse levels once. A prefetch pass that falls on a frame with tiles to upload moves, 3 frames at most.
+5. `selectBody` keeps the selection of a view at rest and `BodyQuadtree.restamp` stamps the tiles it went
+   through (`determinism.test.ts`): walked again when an observer has moved a tenth of a millimetre, the
+   frustum, K or a cap changed, a tile arrived or went, a deferred tile may be asked again, or the last walk
+   wanted or faded something. K is its target once within a millionth of it.
+
+**What the cost is made of** (each with its evidence above):
 1. THE ROCK FIELD'S CHUNK BUILDS ARE THE WAY DOWN'S SPIKES: 8 to 12.6 ms in single frames below 250 m.
    `rocks.ts` `buildChunk` asks the authority for every rock of a 40 m chunk down to the smallest radius the
    camera can now resolve and computes each rock's record; the 0.6 ms budget is tested BETWEEN chunks, so one
@@ -1598,3 +1621,13 @@ scales needed, asked for, in and shown, the atlas, and the files and bytes read.
 near that ground (it used to fail the start). The first frames after a scale arrives near the eye show it
 fading in; rocks appear when the near layers are in. The mips of the two wide arrays are made three times
 (once per scale that arrives), of the whole arrays.
+
+### 15.5 Item 4: request terrain-render-9 (lobes, cracks and pressure ridges on rock classes) - NOT done
+
+Read; still true as far as the code says: `src/terrain/amplification/earthLandcover.ts` is as the terrain
+core left it (a share of ridged noise on rock classes; no billowed lobes, no crack network, no tumuli), and
+no commit touched it since the request was filed. It was not looked at again in a browser in this round.
+NOT done, for three reasons that are each the lead's to lift: the change is in `src/terrain` (the height
+authority: not this package's path); it moves the collision surface on every rock class, and with it the
+terrain guard (`tests/unit/terrain-core`, not this round's to record again); and it moves every ground
+reference image near the pad, which this round was told to keep at 0 pixels. The request stays open.
