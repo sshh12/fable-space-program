@@ -1743,3 +1743,58 @@ of the way down; (5) request `terrain-render-9`, read only. The first lines of t
   texture format AND per number of layers in a batch, made at the first upload that has that number - in the
   start's root-tile loop, and later INSIDE A FRAME whenever a batch of a new size first occurs).
 - NOT BEGUN: items 3, 4, 5; the cure of the start.
+
+### 16.5 Item 5: request terrain-render-9, READ ONLY - what it would move, and who records what again
+
+The request (lobes, cracks and pressure ridges on the rock classes of the Earth's launch region) is still
+true by the code: `src/terrain/amplification/earthLandcover.ts` gives the classes `bareRock` and `sparseScrub`
+a share of ridged noise (`ridged.bareRock` 0.7, `ridged.sparseScrub` 0.35 of `data/defs/terrain/
+earth.amplification.json`; `slope1m` 0.3 and 0.15) in the same octave stack as every other class: no billowed
+lobes, no crack network, no tumuli. NOTHING WAS CHANGED. What the change would move, by owner:
+
+1. THE COLLISION SURFACE on every point of a rock class outside a site's flat core (the height authority is
+   one function for the simulation, the bakes and the renderer): terrain-core's. A craft that stands or lands
+   on lava stands elsewhere by decimetres to metres (tumuli of 1 to 3 m); the pads themselves do not move
+   (`pad.shape`: nothing inside the flat core or under structures).
+2. THE TERRAIN GUARD (`tests/unit/terrain-core/terrain-guard.heights.json` and `.tiles.json`; the lead's to
+   record): the Earth's groups `site:ka-lae-lc1`, `site:madrakah`, `pads:ka-lae`, `pads:madrakah` hold points
+   on rock classes around the pads (beyond the rims: "the blend ring and the ground beyond"), and `uniform`
+   holds whatever of its 4,200 Earth points fall on the two classes. Every one of them moves; the Moon's
+   groups do not. The guard's rule for a new pad ("only points inside a new disc may change") does not cover
+   this: it is a re-record of the Earth's groups with the reason stated.
+3. THE PROVEN BOUNDS OF THE GROUND (`src/terrain/provenFieldsHome.ts`, `tools/bodies/sources/
+   terrain-bounds-home.json`: the proven bound of ground minus stable surface on the home bodies, by place,
+   from a pass over every baked height tile with the model's amplitudes): tumuli and cracks widen the bound
+   on rock classes, so `tools/bodies/terrain-bounds-home.ts` is run again (a pass over the tiles that reads
+   and bakes nothing new - but it is a `bake`-class job and the lead's to order under the user's standing
+   word), and with it everything that is sized by the bound. The renderer's `heightSlack` (quadtree.ts)
+   holds as long as a tile of level L stays within 0.015 of its size + 0.25 m of its parent's range. On the
+   Earth a tumulus of 3 m at 20 to 60 m spacing enters where the vertex spacing resolves it, levels 13 to 15
+   (tiles of 1,220 to 305 m: slack 18.6 to 4.8 m) - inside the slack. Cracks of 0.4 m and lobes of half a
+   metre enter at levels 19 and 20 (tiles of 19 and 9.5 m: slack 0.54 and 0.39 m): AT THE MARGIN. The slack
+   is to be checked against the model's bound level by level, and raised or taken from the model where it
+   does not hold - else a tile is culled or split by bounds that do not contain it; the quadrant bounds of
+   15.3 rest on it. That check is this package's part of the change.
+4. THE REFERENCE IMAGES that show lava or scrub from close by (the lead's to record, after the change is
+   looked at): `pad-noon`, `pad-sunset`, `sweep-app-pad`, `shoreline` (the coast is `bareRock` in part), and
+   the low ascents if a rock class is within their view at a resolved size; the orbital and lunar views do
+   not move (the octaves below a tile's vertex spacing are band-limited out by the effective level).
+5. THE FLIGHT: the golden mission reads the ground through the radar altitude (`src/pilot/missionPilot.ts`
+   uses `altitudeRadar` in the descents; `src/sim/view/snapshot.ts` states it). The nominal flight lifts off
+   from a pad's flat core and comes down in the sea, so its hash should hold; `npm run test:mission` says,
+   and a moved hash is the lead's decision (PACKAGE_RULES 7a: a field the simulation reads).
+6. terrain-core's own tests of the model (`src/terrain/amplification/generic.test.ts`,
+   `tests/unit/terrain-core/amplification.test.ts`, `continuity.test.ts`, `surfaceBounds.test.ts`,
+   `provenBounds.test.ts`: the slope statistics per class, the bound on a band's amplitude, C1 continuity -
+   a thresholded ridged noise has a kink at the threshold and needs a smooth step) and the new parameters in
+   `data/defs/terrain/earth.amplification.json` (free of the vessel's hash; a server and a client must run
+   the same model: one release).
+7. THIS PACKAGE, after the change: `integrity.spec.ts` (the mesh at the deepest level IS the collision
+   surface: follows by construction, to be flown), `pops.spec.ts` (a rougher ground changes every block more
+   from frame to frame: the detector's control was recalibrated once for that, section 14), the ground views
+   of `terrain.perf.spec.ts` (the stony-ground G-buffer line is the tightest: more silhouette, more overdraw
+   in the relief march), the rock field and the ground cover (they stand on the new surface by construction;
+   `stonyField` cover and rocks in cracks to be looked at), `views.spec.ts` pictures.
+Order, if the lead lifts it: terrain-core builds the model with its tests and the bound; the lead runs the
+bounds tool and the mission, records the guard; this package raises the slack from the model's bound, flies
+its specs and the image gate, brings the lead the moved checkpoints; the lead records the references.
