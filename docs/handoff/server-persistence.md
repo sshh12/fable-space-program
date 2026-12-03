@@ -142,12 +142,16 @@ request server-persistence-13 (not before contact-docking's builder 5 has commit
      rank first and never the own craft: the same file's "SEED 1116's SHAPE" (only debris is let go; the own
      craft's 90 forms all arrive in order; the thrown craft's form within a quarter second) and "THE OWN
      CRAFT'S RECORDS WAIT NO PUMP" (the forty others' forms beyond the link are let go, never the own craft);
-     NOT A REVERSAL: NO TEST OF THIS PACKAGE HOLDS IT ON A REPLICA - `wreckStream.test.ts` flies no wreck that
-     lets a member go (its flights assert none is); the evidence is the client's own line on seed 1116 at
-     da2614a7 (`b11/grind-1116.log`: reversals 0, resyncs 0, own breaks late 0, no piece beyond its bound,
-     with 78 forms let go). A flight in `wreckStream.test.ts` on a link without burst that lets members go and
-     holds "every member let go is given a whole member, the replica is the server at rest, no reversal" IS
-     THE NEXT THING TO WRITE.
+     NOT A REVERSAL, ON A REPLICA: tests/unit/net/wreckStream.test.ts "A WRECK ON A LINK THAT CANNOT CARRY IT"
+     (96732c76: the falling stack with no burst and no reserve; 79 state forms let go and their members told
+     whole; no state form given after one of its member that was not, the last outcome of every member or the
+     operation that removed it, every other operation in order, THE SESSION'S REVERSALS 0, NO RESYNC), and the
+     client's own line on seed 1116 at da2614a7 (`b11/grind-1116.log`: reversals 0, resyncs 0, own breaks late
+     0, no piece beyond its bound, with 78 forms let go). ONE THING THAT FLIGHT SHOWED AND THE SENTENCE ABOVE
+     MUST CARRY: on a link of 6 kB/s with nothing else the OWN CRAFT's forms are let go too (3 of 5), when no
+     other member's wait to go first (a quarter second of that link is four forms): it is then told whole like
+     any member. And what that link costs is not held, only measured: an outcome up to 5.3 s late, the
+     client's largest correction 3.3 m.
    - **THE GRIND'S COST (`b11/grind.ts` on da2614a7, with the pile), second by second from the break:** 38 members
      and 12 pairs at the most in one control tick in the first second (the pile welds there: four welds), then
      3.6 pairs a step (7 at the most: under the budget of 8, no weld) with two members told at every control
@@ -162,10 +166,19 @@ request server-persistence-13 (not before contact-docking's builder 5 has commit
    `b11/runs.log`, `b11/run-slice-s<n>.log`, `b11/slice-record-s<n>.json`). Server processes of 8fe05138, 62a824dd,
    434bc97b, a928d1eb, 06b7bd9d, 4b830da3, 31cf495e, e4086318, da2614a7, da2614a7 (HEAD as it stood at each
    start: s3 to s8 on the universe's cut of `HostMessages` as it landed, s9 and s10 on the cured sender). NO RED.
-   **THE LIST THAT WAS NOT RUN IS STILL NOT RUN but for one wreck:** `wreck` once (above, GREEN: every command
-   answered inside 292 ms); `idle`, `pgrestart`, `stall`, `pub`, `switch`, `tail`, the kill ranges, the mixes,
-   the wreck at 2.5 s and `five.test.ts` were NOT flown by this builder (the run script has each: `runs.sh
-   <label> five wreck-2.5 stall switch tail pgrestart pub idle kill-90 mix-arch mix`).
+   **THE LIST, each ONCE, through at-head inside the stack (`b11/runs.log`; reports `b11/<suite>-l1.json`):**
+   | Suite (settings) | When, server processes | Count | What it read |
+   |---|---|---|---|
+   | `wreck`, 4 s (both contact settings ON by setting) | 19:28Z, 8412955f | GREEN 1 of 1 | item 1's line above; every command answered inside 292 ms |
+   | `five.test.ts` (the default: both OFF) | 20:01Z, 2a92642e (it holds the cure and the nineteen fields) | GREEN 1 of 1 | one pilot under thrust 6,627 B/s of the five sessions, 0.071 vCPU, main thread 2.2 %; FIVE UNDER THRUST 16,363 B/s (3,273 a session), **0.189 vCPU (the row's 0.15 is NOT met)**, main thread 3.8 %, commit p99 8.7 ms, the shard busy 7.3 % in the mean, 540 MB |
+   | `wreck` at 2.5 s (both ON) | 20:03Z, ac880bbf | GREEN 1 of 1 | burn 301 ticks; 165 state forms and 1 whole member, stamped over 364 ticks; the pilot 1,579 B/s over the minute, 18,655 B/s in its first five seconds, 26 B/s after; the loan 2,484 B lent, nothing held, no form let go, no replica told lost; the slowest answer 293 ms; A RECORD THAT NOTHING REPLACES WAITED 2,493 ms AT SOME TIME OF THE PILOT'S SESSION (`maxReliableWaitMsEver`; 239 ms in the 4 s run): NOT TRACED |
+   | `stall` (default) | 20:04Z, ac880bbf | GREEN 1 of 1 | the writer held 2,719 ms: noticed after 392 ms, no frame past the frozen tick, resumed 92 ms after the release; with the kill: restored at the durable tick the client was told, 600 ms lost |
+   | `switch` (operator switch off, cap 2) | 20:05Z, ac880bbf | **RED 0 of 1: THE SUITE's OWN STALE LINE** | it asserted `POST /api/plan` 404 "no planning endpoint", builder 8's line from before the endpoint; red since builder 10's 3d88bdc7, never flown since. Corrected at 6d5497cd (401 without a session); flown again: the row below |
+   | `tail` (default) | 20:05Z, ac880bbf | GREEN 1 of 1 | the writer's lag p50 202.6 ms, p99 215.8 ms (the line 216.7), the longest 218.7 ms; commit p99 10.4 ms |
+   | `pgrestart` (default) | 20:06Z, ac880bbf | GREEN 1 of 1 | four restarts under one live process; the first: recovery 1,154 ms frozen, the token 1 -> 2, no journal overlap, the sample acknowledged, no frame went back |
+   | `switch` again (operator switch off, cap 2) | 20:07Z, 42fd71f3 | GREEN 1 of 1 | with its line corrected (6d5497cd) |
+   NOT FLOWN BY THIS BUILDER: the kill ranges (`runs.sh <label> kill-90`, 14 minutes a range), the two mixes
+   (30 minutes each: `mix-arch`, `mix`), the wreck WITHOUT the loan on a stack (`wreck-noloan`).
 3. **REQUEST server-persistence-14 (contact-docking's): THE SERVER'S HALF DONE AT 4d0f6f94** - the shard's
    `ISLAND_COMMANDS` names `controlPoint`; the case is in tests/unit/server/shardCore.test.ts and is in the
    at-head runs of da2614a7 and after. The client's mapping of `setControlPoint` to the wire is
@@ -407,6 +420,39 @@ ranges, the mixes; `wreck.test.ts` with both contact settings on (the host's hal
 run on a stack); anything with a predicting client; `typecheck:paths` was OK for src/net, server and the three
 test directories at each commit. NOTHING IS RUNNING and nothing of this package is uncommitted.
 
+MEASURED MISSES, FIRST (builder 11, 2026-12-03 20:10Z; builder 10's list below it stands where this one does not
+say otherwise; EVERY NUMBER IS OF THE HOST STACK, THE UNIT RIG OR THE CLIENT'S HARNESS, never of the pinned image
+or a deployment):
+1. **THE ACCEPTANCE OF THE BRIEF IS NOT MET**: of its 15 rows none is met whole; no row of 5.0's list (a) is met.
+   THE REAL WORKER'S ROWS, open since 19:55Z on the universe's four commits, WERE NOT BEGUN (one request filed:
+   universe-directory-30). REVIEW 1's REST WAS NOT BEGUN.
+2. **SOMETHING IS LOST OF A WRECK, AND NOT BY THE BUDGET**: the operation that ends the pilot's own craft and what
+   the island reports after it never reach that pilot's session (`HostMessages.take`, now `IslandStream`: request
+   universe-directory-29; the case is `it.fails` in tests/unit/net/wreckStream.test.ts). The stack's wreck suite
+   is that shape.
+3. **A WRECK THAT GRINDS IS MORE THAN THE LINK CARRIES** (the client's seed 1116: 210 kB of inelastic records in
+   five seconds, 2.4 times the burst rate; one grinding pair is about 23 kB a second of state forms). The sender
+   no longer makes everything wait for it (the debris is let go to whole members, the own craft's break leaves
+   at once), but on a link with no burst the own craft's forms are let go too and an outcome is up to 5.3 s
+   late (measured, not held). The cost is cut where it is made: the lead's decision, contact-docking's builder 6.
+4. **FIVE PILOTS UNDER THRUST AT ONCE: 0.189 vCPU** (the row's 0.15), one run on a busy machine.
+5. **THE LIST: EACH SUITE ONCE, AND THREE NOT AT ALL**: the kill ranges, the two mixes and the wreck without the
+   loan on a stack were not flown; one run is not a series (the slice alone has ten). THE SWITCH SUITE HAD BEEN
+   RED SINCE BUILDER 10's ENDPOINT by a stale line of its own, and nobody had flown it (6d5497cd).
+6. **NOT RUN**: `npm run test:mission` on 47ba10d8 (the nineteen fields; the values are the ones flown); the
+   at-head unit command on 96732c76 and 6d5497cd (the working tree's wreckStream suite only: 5 and 1 expected
+   fail); `PLANNING_PERF=1`, `INJECTOR_PERF=1` in a gate.
+7. **OF THE WORKING RULES**: tests/unit/net/outcomeOrder.test.ts reached the working tree at da2614a7 as a FILE
+   COPY from a private export in which it had been edited with the Edit tool (the working file was the
+   export's base to the byte, the diff was read), not by Edit calls on the working file; the nineteen fields
+   stood uncommitted for two minutes (19:55:00Z to 19:56:57Z, while this builder's own run held the stack
+   slot); cpu-class runs of the lead's seed 1116 ran beside this builder's own stack series (rule 13b); one
+   line of contact-docking's suite was red from 47ba10d8 until its builder flipped it at ac880bbf.
+8. **NOT TRACED**: a record that nothing replaces waited 2,493 ms at some time of the pilot's session in the
+   wreck at 2.5 s (`maxReliableWaitMsEver`); the replica's island differs from the server's at most ticks WHILE
+   a wreck grinds (228 of 308), with the loan and without alike, which is the contact stream's and the
+   client's to say (it is the server's bit for bit before the break and at rest).
+
 MEASURED MISSES, FIRST (builder 10, 2026-12-03 18:45Z; builder 9's list below it stands where this one does not
 say otherwise; EVERY NUMBER IS OF THE HOST STACK, THE UNIT RIG OR THE CLIENT'S HARNESS, never of the pinned image
 or a deployment):
@@ -630,6 +676,25 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03 20:10Z, BUILDER 11 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md` says
+  whether this is its stop). THE WIRE IS PROTOCOL 8, unchanged. THE DEFINITIONS' HASH MOVED TWICE: at 8541177e (the
+  loan's cap 4 -> 6 s) and at 47ba10d8 (nineteen rule fields in one step: request -13's eighteen of contact, the
+  authoritative island's, and `limits.downstreamOutcomeWait`, the sender's; none carried by the `rules` message).
+  IN SINCE BUILDER 10, by commit: the cap (8541177e); the wreck's proof on the client's harness, `tests/unit/net/
+  wreckStream.test.ts` (ae14d786, 96732c76: one flight under two senders, a wreck at rest the server's island bit
+  for bit, the pile's welds, a link that cannot carry it; one case `it.fails` for request universe-directory-29);
+  /ops.json's session line with the loan and the wreck suite's report (b1898376); `controlPoint` a command of the
+  island on a server (4d0f6f94, request -14's server half); THE CLIENT'S SEED 1116 CURED (da2614a7: the backlog
+  rule in the link's time and by rank, the own craft's structural operation past the cap); the injector's 5 ms
+  line a perf line (ad965cd8); the nineteen fields (47ba10d8); the switch suite's stale line (6d5497cd).
+  REQUESTS FILED: universe-directory-29 (the operation that ends the pilot's own craft never reaches its
+  session), universe-directory-30 (`shipsOf`'s two figures a vessel from a worker). ANSWERED: server-persistence-13,
+  -14 (the server's half). FLOWN ON THE STACK: the slice 10 of 10 green in a row; wreck (4 s and 2.5 s), five,
+  stall, tail, pgrestart green once each; switch red by its own stale line, green after it. NOT BEGUN: THE REAL
+  WORKER'S ROWS (open since 19:55Z on the universe's 9df47750, 434bc97b, 420b90a0, e4086318), review 1's rest.
+  THE UNIT COMMAND through at-head on 47ba10d8 with the client's, docking's, the island's and src/sim's suites:
+  105 files, 814 passed, 2 expected fails, 2 skipped, 3 red (the export's own two and contact-docking's line
+  that asserted the contract had not the fields, since flipped by its builder 6 at ac880bbf).
 - 2026-12-03 18:45Z, BUILDER 10 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md` says
   whether this is its stop). THE WIRE IS PROTOCOL 8, unchanged; THE DEFINITIONS' HASH MOVED at 6e6e8535 (a field of
   the default rules document that the `rules` message does not carry). NOTHING IS RUNNING: no stack, no database,
