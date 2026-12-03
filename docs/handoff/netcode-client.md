@@ -10,14 +10,55 @@ EVERY COUNT THROUGH `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-h
 
 WHAT IS NOT DONE OR WENT WRONG, FIRST (kept current):
 
-1. **THE CLIENT'S UNIT SUITE IS RED AT HEAD SINCE THE UNIVERSE'S 0bc1b4dd (the withheld-pose rule), ONE TEST:
-   `crash.test.ts` seed 6** (2 corrections above 5 m, 15.0 and 16.7 m, of two pieces of the wreck whose outcomes
-   waited 40 to 60 ticks in the downstream budget while no frame stated them). On 94200e6c, the commit before
-   the rule, the same client is green. Request universe-directory-23 has the table; the decision is the
-   lead's (the rule off until the session layer's cure is in, or the test's line restated). NOT the client's
-   to adapt to.
-2. **THE STAGING RUNS STILL ASK FOR THEIR ISLAND** (the stream's fault, the server's cure not committed at this
-   writing): the table below.
+1. **WITH VESSEL CONTACT A STAGING BREAK-UP IS NOT RIGHT ON ANY STREAM THERE IS, AND THE CLIENT IS NOT ADAPTED TO
+   ANY OF THEM (the lead's order).** Three streams were flown with the same client (the table under this
+   list): poses stated (94200e6c) = the picture is right and the island is asked for about three times a
+   break-up; poses withheld by the host (0bc1b4dd) = as many resyncs AND pieces put back by 15 m; poses
+   withheld by the session layer too (c7f2f789) = the three seeds flown ask for no island, pieces are put back
+   by 13 to 24 m, and the layer's slots go stale (request server-persistence-8). THE LEAD'S DECISIONS OF THE
+   DAY: the line "no piece moves by more than 5 m" stays; both withheld-pose rules become options that are OFF
+   until PROTOCOL 9 (a compact, state-only contact outcome: contact-docking's shape, the server's wire); the
+   package's standing proof is stated on the stream with both off; THE MEASURE WITH PROTOCOL 9 IN is the
+   first 100 seeds at 0 reversals, 0 resyncs in the staging runs and no piece put back by more than 5 m, then
+   the 1,000.
+2. **OWED BY THE CLIENT AND NOT BUILT (the lead's word, "when both commits are named, not before"): THE REPLICA
+   APPLIES THE COMPACT CONTACT OUTCOME** as it applies an outcome, with its unit case (a frame after a contact;
+   the state-only outcome arrives; the member is the server's to the bit). Neither commit is named at this
+   writing (the top of docs/handoff/contact-docking.md; section 0 of docs/handoff/server-persistence.md).
+3. **THE CLIENT'S UNIT SUITE IS RED AT HEAD IN ONE TEST WHILE A WITHHELD-POSE RULE IS ON: `crash.test.ts` seed 6**
+   (2 corrections above 5 m). Green on 94200e6c. Known to the lead; not a fault of the client's (requests
+   universe-directory-23 and server-persistence-8 have the tables).
+4. **THE ZERO-REVERSAL LINE HAS ONE FAULT IN 1,000 ON 0a056f8a (the host's rule on, the session layer's not yet
+   in): SEED 324, A PIECE OF DEBRIS MISSING FROM ONE FRAME AND DRAWN AGAIN.** 0 reversals in the 1,000. Traced
+   (`b7-reappear.ts`): four outcomes stamped 188 ticks back arrive in one frame, the replica restores its tail
+   and replays 190 ticks with a log that no longer fits (it asks for its island), and the frame it draws
+   meanwhile holds ONE member where it held six; the next frame an outcome stamped 216 ticks back arrives and
+   the replay from there holds eight. WHAT IT SHOWS OF THE CLIENT: between "the island is asked for again" and
+   its arrival the session draws whatever the failed replay left. On 02238db1 the same seed has no fault.
+5. **BOTH COST ROWS ARE MISSED AND NOTHING WAS CUT** (the split by self time is below: the client's own code is
+   a seventh of either row without the copy). `Island.saveState` is not started (contact-docking's hand-off:
+   "NOT STARTED"), so the copier is the codec's still.
+6. **NOT BUILT: the resume window and the server-restart line** (the acceptance row of the shard recovery is NOT
+   REACHED by any builder). **NOT SHOWN: a really hidden tab.** **NO BROWSER BATCH WAS RUN BY BUILDER 7**: the
+   pages last flown and looked at are builder 6's of 3efbd328 (with the outcome wait in; 6 of 7), and the
+   revert since is 32 lines of the replica that a contact-free page does not reach.
+7. WHERE BUILDER 7 DEPARTED FROM THE ORDER: the 1,000 seeds were flown first on 0a056f8a (the newest stream when
+   they started: the host's rule was in) and then on 94200e6c when the lead made "both off" the standing
+   stream; traces under a minute each (`b7-trace*.ts`, `b7-seed.ts`, `b7-own*.ts`, `b7-softlanding.ts`,
+   `b6-landing.ts`) and four single-file unit runs on the working tree while a test was written ran outside
+   the CPU gate, beside the one gated job; the cost rows were profiled and not cut; no browser batch.
+
+THE THREE STREAMS, THE SAME CLIENT (through at-head on the commit named; seed 6 is `crash.test.ts`'s, the stack
+falling back on its pad at 150 ms; `b7-seed.ts`, `b7-trace.ts`, `b7-trace2.ts`):
+
+| | 94200e6c: poses stated (both rules absent) | 0a056f8a: the host withholds (0bc1b4dd) | 7d927906 / 02238db1: the session layer withholds too (c7f2f789) |
+|---|---|---|---|
+| the client's unit suite | 22 files green, 243 passed | 1 red: crash seed 6 | 1 red: crash seed 6 |
+| seed 6: resyncs asked | 3 | 3 | 0 |
+| seed 6: corrections above 5 m / the largest | 0 / 0.86 m | 2 / 16.7 m (`~atlas-3`, `~atlas-4`) | 2 / 23.8 m (`~vela-2-3`, `~vela-2-6`) |
+| seed 6: the pilot's own craft | 0 | 0 | 0 |
+| seed 6: outcomes that arrive after a frame had stated their member | 39 of 45, by up to 429 ticks | 21 of 44 | 11 of 73, by up to 245 ticks (stale slots) |
+| the first 100 seeds: reversals / resyncs in the staging runs | 0 / 123 in 33 of 34 | 0 / 136 in 34 of 35 (105 seeds) | seeds 0, 3, 6: none; seed 324: 3 |
 
 THE WRONG TURN IS TAKEN BACK (order (1)): 94200e6c is `git revert 3efbd328`, clean (one file,
 src/client/net/replica.ts, again what it was before the outcome wait). ON 94200e6c:
