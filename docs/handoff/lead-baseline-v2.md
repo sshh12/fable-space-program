@@ -2237,6 +2237,15 @@ recorded group is in the manifest's commit named on the next line):**
   WITHOUT A HUD ARE DONE. GROUP 4 IS STARTING, the three sea views with the HUD (the sea's and Chrome 158's
   note): `sweep-app-pad` with five loads, then `sweep-hud-leo` and `sweep-separation-debris` with three
   (about 7 minutes).
+- 18:20: GROUP 4 IS RECORDED AND COMMITTED WITH THIS LINE (pages of 2797d74e; 2.8 and 2.1 minutes):
+  `sweep-hud-leo` and `sweep-separation-debris` EXACT on three loads, each the gate's capture.
+  `sweep-app-pad` IS NOT EXACT: its five loads differ in 12 pixels by up to 18 levels, the rounded corners of
+  the HUD's "TARGET Moon" chip (three pixels a corner), which Chrome 158 rasterises in one of two ways from
+  load to load; the recorded first load is one state, the gate's capture was the other, and nothing else of
+  the frame differs between them: THE SEA WAS ONE PICTURE ON ALL FIVE LOADS. It is recorded with that
+  reason and the new request `lead-13` (flight-ui), on its tolerance. GROUP 5 IS STARTING, the environment
+  re-record under Chrome 158: `sweep-map-translunar`, `sweep-rails-warp`, `sweep-lunar-orbit`,
+  `lunar-surface-cockpit`, `sweep-cockpit-leo`, `sweep-app-cockpit`, three loads each (about 8 minutes).
 
 - The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
   five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands

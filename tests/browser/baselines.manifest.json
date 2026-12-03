@@ -1912,7 +1912,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-hud-leo.png",
-   "sha256": "c8960b58384a9948604bf83bc9f651a7629801912fd58ad6318bbca0d1a593bf",
+   "sha256": "114f6a1bf08d6788674ddd01223a8008740dd210f2c227710ec4269059945f76",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1925,9 +1925,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T14:04:30.514Z",
-    "commit": "af85251f",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:16:54.839Z",
+    "commit": "2797d74e",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -1958,7 +1958,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded for TWO causes, on the lead's word. (1) The ocean's visual round of 2026-12-02 (the sea declared stable at c7d90fa4; its cure 49b7a5b9 moved no pixel): outside the HUD's panels this picture was, in the gate before the recording, the picture of c7d90fa4 to the bit, which was looked at beside its reference beforehand; what differs from the old reference there is the sea, and single levels around it in the veil of the core's bloom. (2) ENVIRONMENT: Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 and rasterises the HUD's rounded panel borders, its icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows differently (up to 159 levels on an edge; no text glyph, no layout and no colour moved; looked at beside the Chrome 157 picture). WebGPU's pixels are unchanged by the update: the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2169,7 +2169,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-separation-debris.png",
-   "sha256": "39089abfcebf4279547a9a204a37774dbd1857df8d53c41d82d37d8075afe27f",
+   "sha256": "35b50422bad4c4286a9891bc55badff7cc16bd21874f638d88657f0d01d72ccf",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2182,9 +2182,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T14:05:47.398Z",
-    "commit": "af85251f",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:17:53.781Z",
+    "commit": "2797d74e",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -2215,10 +2215,10 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded for TWO causes, on the lead's word. (1) The ocean's visual round of 2026-12-02 (the sea declared stable at c7d90fa4; its cure 49b7a5b9 moved no pixel): outside the HUD's panels this picture was, in the gate before the recording, the picture of c7d90fa4 to the bit, which was looked at beside its reference beforehand; what differs from the old reference there is the sea, and single levels around it in the veil of the core's bloom. (2) ENVIRONMENT: Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 and rasterises the HUD's rounded panel borders, its icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows differently (up to 159 levels on an edge; no text glyph, no layout and no colour moved; looked at beside the Chrome 157 picture). WebGPU's pixels are unchanged by the update: the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
-     2,
-     3,
+     4,
+     4,
      4
     ]
    },
@@ -2424,7 +2424,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-app-pad.png",
-   "sha256": "4a19946e4fa2abaf5bab4d5f6ccbc8b9a463fe8a3e665d5fdff3ab5c3436e138",
+   "sha256": "019dfdb5546c37db7c7447a1a8d0f034e738c6442f9b4981e3e18cda82720542",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2432,14 +2432,14 @@
     "p999": 1
    },
    "selfDifference": {
-    "meanAbs": 0,
+    "meanAbs": 0.00014467592592592592,
     "p999": 0
    },
-   "loads": 3,
+   "loads": 5,
    "recorded": {
-    "at": "2026-12-02T14:18:30.866Z",
-    "commit": "f93131e2",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-03T02:15:46.166Z",
+    "commit": "2797d74e",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -2470,14 +2470,19 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded for TWO causes, on the lead's word. (1) The ocean's visual round of 2026-12-02 (the sea declared stable at c7d90fa4; its cure 49b7a5b9 moved no pixel): outside the HUD's panels this picture was, in the gate before the recording, the picture of c7d90fa4 to the bit, which was looked at beside its reference beforehand; what differs from the old reference there is the sea, and single levels around it in the veil of the core's bloom. (2) ENVIRONMENT: Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 and rasterises the HUD's rounded panel borders, its icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows differently (up to 159 levels on an edge; no text glyph, no layout and no colour moved; looked at beside the Chrome 157 picture). WebGPU's pixels are unchanged by the update: the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
     "leadInDifferingPixels": [
+     0,
+     0,
      0,
      0,
      0
     ]
    },
-   "exact": true
+   "notExact": {
+    "reason": "under Chrome 158 the rounded corners of the HUD's TARGET chip are rasterised in one of two ways from load to load: 12 pixels, three at each corner of its border, by 16 to 18 levels; the scene, the sea and the rest of the HUD are one picture on every load",
+    "request": "lead-13"
+   }
   },
   "sweep-app-cockpit": {
    "what": "SWEEP: the game itself on the pad, in the cockpit view: the app's cockpit rig and the displays as the app shell paints them",
