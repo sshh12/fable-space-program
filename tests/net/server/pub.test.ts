@@ -341,6 +341,28 @@ describe('the API and the publisher: combined shape, host stack, one isolate', (
       expect(refused[0]!.json).toMatchObject({ error: 'The lobby is busy', retryAfterS: refused[0]!.retryAfterS });
       expect(flying.status).toBe(200);
 
+      // ---------------------------------------------------------------- one live session's token past its own rate
+      // THE REVIEWER'S CASE (review 1, finding 9): the pilot's token on 400 requests a second for three seconds, a new
+      // address every request: it was 200 every time (2,425 of 2,425). Now the token's own rate holds: its burst and
+      // five a second are served, the rest are 429 with a second to wait, and a second later the pilot is served again.
+      await sleep(1100);
+      const withToken: number[] = [];
+      for (let s = 0; s < 3; s++) {
+        const t = performance.now();
+        const batch = await Promise.all(Array.from({ length: 400 }, (_, i) => get(`${pub()}/live.json`, { authorization: `Bearer ${pilot.token}`, 'x-real-ip': `10.65.${s}.${i & 255}` })));
+        for (const r of batch) withToken.push(r.status);
+        const last = batch.find((r) => r.status === 429);
+        if (last) expect(last).toMatchObject({ retryAfterS: 1, json: { error: 'Too many requests with this session' } });
+        await sleep(Math.max(0, 1000 - (performance.now() - t)));
+      }
+      const tokenServed = withToken.filter((s) => s === 200).length;
+      expect(withToken.filter((s) => s === 200).length + withToken.filter((s) => s === 429).length).toBe(1200);
+      expect(tokenServed, 'requests served to one token in three seconds').toBeLessThanOrEqual(20 + 5 * 4);
+      expect(tokenServed).toBeGreaterThanOrEqual(20);
+      await sleep(1500);
+      expect((await get(`${pub()}/live.json`, { authorization: `Bearer ${pilot.token}` })).status).toBe(200);
+      report.token = { asked: 1200, served: tokenServed, refused: 1200 - tokenServed, burst: 20, perS: 5 };
+
       // ---------------------------------------------------------------- one address past its window
       await sleep(1100);
       const plainly = { 'accept-encoding': 'identity' };

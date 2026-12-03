@@ -31,7 +31,7 @@
 import { gzipSync } from 'node:zlib';
 import type { CensusDocument, LiveDocument, LobbySummary, StatusDocument } from '@/core/contracts/net';
 import type { CensusAnswer, LiveAnswer, LobbyFacts, StatusAnswer } from '../link/messages';
-import { AddressWindow, DayBudget } from './budget';
+import { AddressWindow, DayBudget, TokenRate } from './budget';
 
 export interface PublisherSettings {
   /** `pollAfterS` while the requests fit the budget, and its maximum, s (13.1: 4 and 30). */
@@ -46,9 +46,12 @@ export interface PublisherSettings {
   bytesPerDay: number;
   perAddressBytes: number;
   perAddressWindowS: number;
+  /** Requests a second ONE live session's token is served after a burst of `tokenBurst` (5 and 20); beyond, 429. */
+  tokenRequestsPerS: number;
+  tokenBurst: number;
 }
 
-export const PUBLISHER_DEFAULTS: PublisherSettings = { pollS: 4, pollMaxS: 30, requestBudget: 50, refuseFactor: 4, cacheMs: 1000, bytesPerDay: 2e9, perAddressBytes: 20e6, perAddressWindowS: 600 };
+export const PUBLISHER_DEFAULTS: PublisherSettings = { pollS: 4, pollMaxS: 30, requestBudget: 50, refuseFactor: 4, cacheMs: 1000, bytesPerDay: 2e9, perAddressBytes: 20e6, perAddressWindowS: 600, tokenRequestsPerS: 5, tokenBurst: 20 };
 
 /** The directory, asked for a document (in `game`: the shard's isolate over the role link). */
 export interface DocumentSource {
@@ -110,6 +113,8 @@ export interface PublisherStats {
   refusedRate: number;
   refusedBytes: number;
   refusedAddress: number;
+  /** Refused because the request's session token was past its own rate. */
+  refusedToken: number;
   /** A document the directory could not be asked for (standby, starting, draining, or no answer in time). */
   unavailable: number;
   bytes: number;
@@ -161,7 +166,9 @@ export function lobbySummaryOf(id: LobbyIdentity, facts: LobbyFacts, state: Stat
 export class Publisher {
   readonly day: DayBudget;
   readonly addresses: AddressWindow;
-  readonly stats: PublisherStats = { requests: 0, served: 0, servedSession: 0, builds: 0, refusedRate: 0, refusedBytes: 0, refusedAddress: 0, unavailable: 0, bytes: 0, bytesAnonymous: 0 };
+  readonly stats: PublisherStats = { requests: 0, served: 0, servedSession: 0, builds: 0, refusedRate: 0, refusedBytes: 0, refusedAddress: 0, refusedToken: 0, unavailable: 0, bytes: 0, bytesAnonymous: 0 };
+  /** The rate of each live session's token. */
+  readonly tokens: TokenRate;
   private readonly cache = new Map<string, { at: number; built: Promise<Built | null> }>();
   /** Per second of the last `WINDOW_S`: requests, and the sum of the intervals their readers were told. */
   private readonly seconds = new Map<number, { requests: number; told: number }>();
@@ -174,6 +181,7 @@ export class Publisher {
   constructor(private readonly deps: PublisherDeps) {
     this.day = new DayBudget(deps.settings.bytesPerDay, deps.now);
     this.addresses = new AddressWindow(deps.settings.perAddressBytes, deps.settings.perAddressWindowS, deps.now);
+    this.tokens = new TokenRate(deps.settings.tokenRequestsPerS, deps.settings.tokenBurst, deps.now);
   }
 
   private second(now: number): { requests: number; told: number } {
@@ -305,6 +313,11 @@ export class Publisher {
     const token = req.authorization !== null && /^Bearer \S+$/.test(req.authorization) ? req.authorization.slice(7) : null;
     const session = token !== null && d.liveSession(token);
     const tell = this.pollAfterS(now);
+    // A LIVE SESSION'S TOKEN IS OUTSIDE THE ANONYMOUS BUDGETS, NOT OUTSIDE EVERY BUDGET (review 1, finding 9): its own rate.
+    if (session && !this.tokens.take(token!)) {
+      this.stats.refusedToken++;
+      return this.refuse(429, 'Too many requests with this session', 1, req.address);
+    }
     if (!session) {
       if (second.requests > st.refuseFactor * st.requestBudget) {
         this.stats.refusedRate++;

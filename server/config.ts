@@ -90,8 +90,8 @@ export interface ServerSettings {
    * documents and of the anonymous API routes (16.2: 2 GB and 1 GB at stage 0), and what one address may draw
    * of each in a window.
    */
-  pub: { pollS: number; pollMaxS: number; requestBudget: number; refuseFactor: number; cacheMs: number; bytesPerDay: number; perAddressBytes: number; perAddressWindowS: number };
-  api: { bytesPerDay: number; perAddressBytes: number; perAddressWindowS: number };
+  pub: { pollS: number; pollMaxS: number; requestBudget: number; refuseFactor: number; cacheMs: number; bytesPerDay: number; perAddressBytes: number; perAddressWindowS: number; tokenRequestsPerS: number; tokenBurst: number };
+  api: { bytesPerDay: number; perAddressBytes: number; perAddressWindowS: number; tokenRequestsPerS: number; tokenBurst: number };
   /** THE LIST PRICES of the cost lines (ARCHITECTURE 30): dollars per vCPU-month, per GB-month of memory and per GB of egress; the hours of a month (29.2: 730). */
   prices: { vcpuMonth: number; gbMonth: number; egressGb: number; monthHours: number };
   /** The name this process's usage is written under in `usage_hour` (one row per hour and service). */
@@ -176,11 +176,15 @@ export function settingsFromEnv(env: Env): ServerSettings {
       bytesPerDay: numberOf(env, 'PUB_BYTES_PER_DAY', 2e9),
       perAddressBytes: numberOf(env, 'PUB_PER_ADDRESS_BYTES', 20e6),
       perAddressWindowS: numberOf(env, 'PUB_PER_ADDRESS_WINDOW_S', 600),
+      tokenRequestsPerS: numberOf(env, 'PUB_TOKEN_REQUESTS_PER_S', 5),
+      tokenBurst: numberOf(env, 'PUB_TOKEN_BURST', 20),
     },
     api: {
       bytesPerDay: numberOf(env, 'API_BYTES_PER_DAY', 1e9),
       perAddressBytes: numberOf(env, 'API_PER_ADDRESS_BYTES', 2e6),
       perAddressWindowS: numberOf(env, 'API_PER_ADDRESS_WINDOW_S', 600),
+      tokenRequestsPerS: numberOf(env, 'API_TOKEN_REQUESTS_PER_S', 2),
+      tokenBurst: numberOf(env, 'API_TOKEN_BURST', 10),
     },
     prices: { vcpuMonth: numberOf(env, 'PRICE_VCPU_MONTH', 20), gbMonth: numberOf(env, 'PRICE_GB_MONTH', 10), egressGb: numberOf(env, 'PRICE_EGRESS_GB', 0.05), monthHours: numberOf(env, 'PRICE_MONTH_HOURS', 730) },
     service: env.USAGE_SERVICE ?? 'game',

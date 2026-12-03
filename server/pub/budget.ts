@@ -134,6 +134,45 @@ export class AddressWindow {
 }
 
 /** Events per client address in a sliding window (account creation, recovery attempts: 26). */
+/**
+ * THE BUDGET OF ONE LIVE SESSION'S TOKEN (review 1, finding 9). A request that carries the token of a session
+ * whose socket stands is outside the ANONYMOUS budgets (a player in flight keeps the census when the day's
+ * bytes are spent), and it was outside every budget: 2,425 of 2,425 served at 400 a second from one tab. It
+ * has a rate of its own: `perS` requests a second after a burst of `burst` (what a client that obeys
+ * `pollAfterS` needs, several times over); beyond it the request is refused 429.
+ */
+export class TokenRate {
+  private readonly buckets = new Map<string, { tokens: number; at: number }>();
+  refused = 0;
+
+  constructor(
+    readonly perS: number,
+    readonly burst: number,
+    private readonly now: () => number,
+    private readonly maxTokens = 10_000,
+  ) {}
+
+  /** True when the token's request may be served (and it is counted). */
+  take(token: string): boolean {
+    const now = this.now();
+    let b = this.buckets.get(token);
+    if (!b) {
+      // (Bounded: the tokens of sessions that went are let go, the fullest buckets first: they were idle longest.)
+      if (this.buckets.size >= this.maxTokens) for (const [k, v] of this.buckets) if (now - v.at > 60_000 || this.buckets.size >= this.maxTokens) this.buckets.delete(k);
+      b = { tokens: this.burst, at: now };
+      this.buckets.set(token, b);
+    }
+    b.tokens = Math.min(this.burst, b.tokens + ((now - b.at) / 1000) * this.perS);
+    b.at = now;
+    if (b.tokens < 1) {
+      this.refused++;
+      return false;
+    }
+    b.tokens -= 1;
+    return true;
+  }
+}
+
 export class AddressCount {
   private readonly byAddress = new Map<string, number[]>();
 

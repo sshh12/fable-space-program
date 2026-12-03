@@ -10,13 +10,16 @@
  */
 import type { LobbySummary } from '@/core/contracts/net';
 import type { Accounts } from '../gate/identity';
-import { AddressWindow, DayBudget } from '../pub/budget';
+import { AddressWindow, DayBudget, TokenRate } from '../pub/budget';
 import { PREFLIGHT } from '../pub/publisher';
 
 export interface ApiSettings {
   bytesPerDay: number;
   perAddressBytes: number;
   perAddressWindowS: number;
+  /** Requests a second ONE live session's token is served after a burst of `tokenBurst` (2 and 10); beyond, 429 (review 1, finding 9). */
+  tokenRequestsPerS: number;
+  tokenBurst: number;
 }
 
 export interface ApiDeps {
@@ -53,11 +56,13 @@ const bytesOf = (base64: unknown): Uint8Array | null => (typeof base64 === 'stri
 export class Api {
   readonly day: DayBudget;
   readonly addresses: AddressWindow;
-  readonly stats = { requests: 0, served: 0, servedSession: 0, refusedBytes: 0, refusedAddress: 0, bytes: 0 };
+  readonly stats = { requests: 0, served: 0, servedSession: 0, refusedBytes: 0, refusedAddress: 0, refusedToken: 0, bytes: 0 };
+  readonly tokens: TokenRate;
 
   constructor(private readonly deps: ApiDeps) {
     this.day = new DayBudget(deps.settings.bytesPerDay, deps.now);
     this.addresses = new AddressWindow(deps.settings.perAddressBytes, deps.settings.perAddressWindowS, deps.now);
+    this.tokens = new TokenRate(deps.settings.tokenRequestsPerS, deps.settings.tokenBurst, deps.now);
   }
 
   private answer(status: number, value: unknown, address: string, anonymous: boolean, retryAfterS?: number): ApiResponse {
@@ -86,6 +91,11 @@ export class Api {
     const refuse = (r: { status: number; reason: string; retryAfterS?: number }): ApiResponse =>
       r.status === 429 ? this.answer(429, { error: r.reason, retryAfterS: r.retryAfterS ?? 60 }, req.address, anonymous, r.retryAfterS ?? 60) : this.answer(r.status, { error: r.reason }, req.address, anonymous);
     if (req.method !== method) return refuse({ status: 405, reason: `${req.path} takes ${method}` });
+    // (A live session's token is outside the anonymous budgets, not outside every budget: its own rate.)
+    if (session && !this.tokens.take(token!)) {
+      this.stats.refusedToken++;
+      return refuse({ status: 429, reason: 'Too many requests with this session', retryAfterS: 1 });
+    }
     if (anonymous) {
       if (!this.day.open) {
         this.stats.refusedBytes++;
