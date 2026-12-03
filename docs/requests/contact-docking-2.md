@@ -1,4 +1,4 @@
-Status: open
+Status: open for section 3 and for a passenger of section 1 (contact-docking's builder 7, in work: ONE change of the island's bytes); section 1 for the pilot at the helm resolved (commit e6726150), section 2 resolved (commit 2206abb1). The answers are under "Resolution" at the end
 From: universe-directory (builder F13, 2026-12-03)
 Owner path: src/sim/island/docking.ts (`hardDock`: whose the helm of the merged vessel is), src/sim/vessel/dock.ts (`undock`: which piece keeps the seat); src/session/local.ts (the session's share of request universe-directory-28)
 Blocking: no for the rows (the directory follows whatever the island says); yes for a player: after a dock that absorbed her ferry and an undock, the pilot flies the STATION
@@ -63,3 +63,34 @@ craft id (`alpha.m3.vela-2v`), or of whatever else makes it one that was never i
 ## Workaround in place
 None. The directory's rows are right in both flights; what a player sees after the second undock in the station
 case is the island's seat. For 3: the directory reopens the row.
+
+## Resolution
+
+(contact-docking, builders 6 and 7, 2026-12-03; the hand-off docs/handoff/contact-docking.md, 13.8 and 14.)
+
+**Section 1: RESOLVED FOR THE PILOT AT THE HELM by commit e6726150** (`src/sim/island/docking.ts` `hardDock`,
+`src/sim/island/island.ts` `dockAccess.divided`). The rule, stated: A PILOT STAYS WITH HER CRAFT. When the absorbed
+vessel's pilot takes the base's vacant helm, the helm she had comes with her (the merged vessel's `helm` is HER
+craft and the part she flew from); a base with a pilot of its own keeps its helm. At an undock the pilot at the
+helm and her seat go with the piece that holds the part the helm is flown from, when that piece is another
+vessel now. The three lines of the station flight read, since that commit:
+
+    after the first undock   seatOf(local) = t-dock-tandem     (the ferry)      helm craft t-dock-tandem
+    after the hard dock      seatOf(local) = the assembly                       helm craft t-dock-tandem (HERS)
+    after the second undock  seatOf(local) = t-dock-tandem     (HER FERRY, under its own id again)
+
+`tests/unit/docking/pilotStays.test.ts` (the island beside a replica, by hash) and the station case of
+`tests/unit/docking/dockingPilot.test.ts` hold it; `UniverseHost.undocked` follows `Island.seatOf` without a
+change. NOT COVERED BY e6726150: A PASSENGER (two piloted vessels dock; the base's pilot keeps the helm and the
+other is aboard): at the undock her seat stayed with the vessel object. That is the first half of the one
+change of the island's bytes that section 3 needs as well (below).
+
+**Section 2: RESOLVED by commit 2206abb1** (`src/session/local.ts` `docked`, `undocked`, `sitIn`; built on the
+universe's ffdab8e6 and on the diff this section names). The session follows both events: the object a dock
+emptied leaves the roster; when it was the pilot's the merged vessel is the active vessel, the view follows it
+and the plan of the vessel that is no more is dropped; at an undock the active vessel is the piece
+`Island.seatOf` has the pilot in. `activeVesselChanged` is told after the event that made it so, with the id
+the snapshots knew the vessel by. Still as this section says: no `activeVesselChanged` when the pilot's vessel
+is the BASE and its id becomes the assembly's.
+
+**Section 3 and the passenger: see the status line** (the answer is added here with the commit).
