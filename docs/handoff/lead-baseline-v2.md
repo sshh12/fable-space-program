@@ -2173,27 +2173,30 @@ the maintainer names for the deck from 20 km (not built).
 
 ## 34. The sea views re-recorded after the ocean's visual round (2026-12-02; a successor records agent)
 
-**RUNNING STATE, 16:50 local (00:50 UTC): NOTHING IS RE-RECORDED YET; THE LEAD'S WORD IS GIVEN WITH A
-CONDITION** (its text: `out/scratch/lead-records-2/lead-word.txt`). The recording was held from 14:40 while
-the ocean's builder cured its splashdown budget row (49b7a5b9: the mirror's cloud terms worked out once per
-pixel; no change of the picture intended). The word of 16:45: record on HEAD, which holds 49b7a5b9, in one
-batch whose gate comes first, IF that gate's pictures are c7d90fa4's kept pictures to the bit or differ from
-them only by single levels in sea pixels; anything else (more than one level, or outside the sea) stops the
-recording, and the lead and the ocean's builder are told. `batch.mjs` applies it (`summary.json`:
-`gate.pictures[*].cure`, `gate.cureStop`; the boxes that hold no sea are its `NO_SEA`). The batch is queued
-behind the session switch's, which has held the slot since 14:49. This paragraph is replaced by the
-section's text when the recording is made; until then it is what a successor needs.
+**DONE (18:40 local on 2026-12-02; 02:40 UTC on 12-03). In short:**
+- 26 OF THE 33 REFERENCE IMAGES ARE RE-RECORDED, for two causes: the 20 views of the daylit sea after the
+  ocean's round (34.1, 34.2), and nine views with the HUD or a cabin display (three of them sea views)
+  because CHROME UPDATED ITSELF FROM 157 TO 158 with the machine's restart (34.3). The set has 29 EXACT and
+  4 on a tolerance; `shoreline` is exact; the far sea has no second state (34.5). The self-check: 33 of 33,
+  every one on its first load, the 29 exact ones at 0 pixels (34.6).
+- The order of events: the lead's order (the sea stable at c7d90fa4); the reading of step (a) on the ocean
+  builder's gate pictures of that commit (34.1, 34.2); the recording HELD from 14:40 while the ocean's
+  builder cured its splashdown budget row (49b7a5b9); the lead's word of 16:45 with a condition (record if
+  the gate's pictures of HEAD are c7d90fa4's to the bit or differ by single levels in sea pixels: its text
+  is `out/scratch/lead-records-2/lead-word.txt`); THE MACHINE BUGCHECKED AT 16:47 (0x4E), two minutes into
+  the batch, nothing recorded; the batch started again at 17:09, waiting for the agent before each long
+  step; its gate found the Chrome update, the recording STOPPED by the condition, the lead was told; the
+  lead's word of 17:30 for all three groups; the recording 17:48 to 18:25 in five groups, each committed.
+- The budget table: `splashdown` is over the 3 % line after the ocean's cure, NOT re-recorded (34.7). The
+  wire's Chrome round trip at protocol 6: 33 of 33 (34.8). `ClientStores.movedShips`: 109ee170 (34.8).
 
-**THE MACHINE BUGCHECKED AT 16:47 local (0x4E), two minutes into this batch** (it had the slot from
-16:45:39; its gate had compared `pad-noon` and `pad-sunset`, 43,187 and 54,510 pixels, the counts of
-c7d90fa4). Nothing was recorded; after the restart the 33 reference PNGs are the manifest's, the 20 kept
-pictures are the ocean builder's (sha256), the scratch is whole. The batch is started again on the lead's
-order, first in the queue, and now WAITS FOR THE AGENT BEFORE EACH LONG STEP (`markers/<step>.ready`, then
-`markers/<step>.go`): the agent writes the step's line below and commits it before the step starts, and
-commits the manifest after each recorded group (the five-load views; then the others six at a time).
+### 34.0 The step log of the evening (each line was written and committed BEFORE its step started; times to about two minutes, the commits carry the exact ones)
 
-**THE STEPS OF THE BATCH AFTER THE RESTART (each line written and committed before its step starts; a
-recorded group is in the manifest's commit named on the next line):**
+After the bugcheck the batch waits for the agent before each long step (`markers/<step>.ready`, then
+`markers/<step>.go`): the agent writes the step's line here and commits it, and commits the manifest after
+each recorded group. Before the restart nothing had been recorded: the 33 reference PNGs were the
+manifest's, the 20 kept pictures the ocean builder's (sha256), the scratch whole.
+
 - 17:10 local: the batch is queued; nothing has run yet.
 - 17:10: THE GATE IS STARTING (the batch has the slot since 17:09:36; pages a snapshot of HEAD c35c6340,
   which holds 49b7a5b9; one load a checkpoint, about 20 minutes; it records nothing).
@@ -2254,26 +2257,9 @@ recorded group is in the manifest's commit named on the next line):**
   (the other 7 are untouched): THE SET HAS 29 EXACT AND 4 ON A TOLERANCE (`lunar-touchdown` lead-8,
   `sweep-lunar-orbit` core-7, `sweep-app-pad` and `sweep-map-translunar` lead-13). THE SELF-CHECK IS
   STARTING (all 33, about 15 minutes).
-
-- The lead's order: re-record the checkpoints the ocean's round moved (the sea declared stable at c7d90fa4),
-  five loads for the far-sea views and for `shoreline` (exact if they agree: `"exact": true` already stands
-  in the working tree's manifest in place of its `notExact`, uncommitted, by the rule "the lead removes the
-  reason and records it"); the self-check; the budget comparison; the wire's Chrome round trip at protocol 6
-  (`tests/browser/net`); `ClientStores.movedShips` (DONE: 109ee170, request shell-menu-8's second pass).
-- ONE BATCH is queued for the one GPU slot behind the ocean's, the menu's and the session switch's:
-  `node tools/dev/heavy.mjs --class=gpu --label=lead-records-batch -- node out/scratch/lead-records-2/batch.mjs`
-  (steps gate, ev, record, selfcheck, budget, net; each writes `<step>.log`, the state is `summary.json`,
-  `markers/<step>.done` when a step has ended; all under `out/scratch/lead-records-2/`). Its record step
-  takes only checkpoints that differ in its own gate, are named in `explained.txt`, and came out of the gate
-  as the very picture that was looked at beforehand (`ocean-run-actuals/`: the 20 captures of the ocean
-  builder's gate on c7d90fa4, by hash). The recorder takes `BASELINE_LOADS=5` since 19f941b4.
-- Looked at and explained before any recording: 34.1 and 34.2 below (the reading of step a, on the builder's
-  gate pictures of c7d90fa4). ONE POINT IS OPEN: `ocean-climb-20km` (34.1, the last paragraph); the batch's
-  `ev` step proves or refutes it, and the checkpoint is recorded only if what holds no sea is then the same
-  picture.
-- After the record step: look at `summary.json` (`record.results`), run `tools/dev/baseline-logic.test.ts`,
-  commit the manifest with STATUS's first bullet and PACKAGE_RULES 15a, then this section; close request
-  lead-9 in its file if the five loads agree (the lead's word of 22:20 UTC, with the builder's twenty loads).
+- 18:40: THE SELF-CHECK ENDED (18:26:35 to 18:39:06; pages of a02713ce): 33 of 33, every one on its first
+  load. The batch has ended and the slot is free. STATUS's first bullets and PACKAGE_RULES 15a were
+  committed at 18:28 (ba41eee7), while it ran.
 
 ### 34.1 The reading of step (a): what differs on c7d90fa4, and why (before any recording)
 
@@ -2365,10 +2351,9 @@ holds no sea (0.01 to 0.035 % of the level in the sky and in both banks), which 
 thousandth of an EV darker would do; the two-way flips would then be the frame's temporal accumulation
 answering that hair (request lead-9's note of 2026-12-01 saw "a speckle of one level over the whole frame,
 the sky included" in `ocean-climb-2m` for the same reason). It is the one view of the twenty where the bound
-does not hold the exposure and the sky is not overcast. NOT PROVEN: the batch's `ev` step reads the
-exposure of this page on 76105494 and on HEAD and captures it with `&ev=15.1` pinned on both; if the banks
-and the sky are then one picture, it is the meter's answer to the sea and the checkpoint is recorded; if
-not, it is not recorded and the lead is told.
+does not hold the exposure and the sky is not overcast. That was a reading, not a proof; THE PROOF IS IN
+34.4 (the exposure read on both commits, and the picture with the exposure pinned on both: the banks and
+the sky are then one picture), and the checkpoint was recorded on it.
 
 ### 34.2 The reading of step (a): each picture beside its predecessor (the pictures of c7d90fa4)
 
@@ -2395,3 +2380,256 @@ builder's verdict is its table 17.8; mine is an independent look. Mean levels ar
 Where I disagree with the builder: `ocean-climb-200m`'s slicks under the horizon (pale films with edges,
 for the ocean's next look), `parachute-descent` (same, not better), `sweep-app-pad` (hardly better). No
 picture is worse.
+
+### 34.3 The gate on HEAD, and what it found: Chrome 158 (17:10 to 17:23)
+
+`batch.mjs`, step `gate`: `BASELINE_EXPECT_LOOK=3 BASELINE_EXPECT_INCIDENT=on BASELINE_EXACT_TRIES=1 npx
+playwright test tests/browser/shell/baseline-look.spec.ts tests/browser/shell/baselines.record.spec.ts
+--project=functional` inside the batch's hold of the slot (`gate.log`; pages a snapshot of 17943005, which
+holds 49b7a5b9; both pages: look 3, the bound on; 13.7 minutes; the 26 captures are kept in
+`gate-actuals/`). 7 THE SAME, 26 DIFFER:
+
+- **The 17 sea views without a HUD are the kept pictures of c7d90fa4 TO THE BIT** (sha256 against
+  `ocean-run-actuals/`, which are the ocean builder's `out/scratch/ocean/gate-c7d90fa4/` files to the bit):
+  the ocean's cure 49b7a5b9 moved no pixel, the five views under cloud among them, and 34.1 and 34.2 are a
+  reading of exactly the pictures that were recorded.
+- **Seven are their references**: `ascent-cloud-deck`, `leo-night`, `leo-nadir-night`, `translunar-moon`,
+  `lunar-terminator-20000km`, `lunar-orbit-low-sun` at 0 pixels, `lunar-touchdown` in 0.189 % (its
+  tolerance). None of them has a HUD or a cabin display.
+- **Nine differ for another cause, and every line of the gate names it: "ENVIRONMENT CHANGED since the
+  recording: chrome 157.0.8103.78 -> 158.0.8127.107".** The machine's Chrome updated itself with the restart
+  after the bugcheck. No commit did it: the six below that are not sea views were at 0 pixels on c7d90fa4
+  under Chrome 157 at 13:05 to 13:23 the same day, and WebGPU draws the same under 158 (the seven above;
+  the 17; and 34.4: the commit 76105494 draws six references to the bit under 158).
+
+| Checkpoint | Pixels that differ | By up to | Against | What moved (looked at: `chrome158/<name>.marks.png`, `d-*.png`) |
+|---|---|---|---|---|
+| `sweep-hud-leo` | 12,733 | 159 | c7d90fa4's kept picture | the HUD only: see below. The Earth, the sea, the vessel and all between the panels: to the bit |
+| `sweep-separation-debris` | 13,002 | 159 | the kept picture | the same |
+| `sweep-app-pad` | 13,364 | 105 | the kept picture | the same, in the app's HUD |
+| `sweep-map-translunar` | 7,730 | 159 | its reference | the HUD only; the map's lines, markers and labels are untouched |
+| `sweep-rails-warp` | 10,474 | 159 | its reference | the HUD only |
+| `sweep-lunar-orbit` | 12,721 (1.38 %) | 159 | its reference | the HUD only (outside its tolerance) |
+| `sweep-cockpit-leo` | 148,856 | 69 | its reference | the cabin: see below |
+| `sweep-app-cockpit` | 52,501 | 73 | its reference | the cabin, and the app's HUD as above |
+| `lunar-surface-cockpit` | 25,926 | 32 | its reference | the cabin (no display in the frame) |
+
+**The HUD views.** What Chrome 158 draws differently is the HUD's VECTOR WORK: the rounded corners of the
+panel borders, the stage and switch icons, the warp ladder's chevrons, the navball's ring, ticks and
+markers, the frames of the gauges, and a soft band of one level along some panel edges (their shadow, and
+the fade under the stage list). NO TEXT GLYPH IS TOUCHED in any of the six (so no font fell back and
+nothing shifted), no element is missing, no colour moved. Nothing that is not a border, an icon or line
+work.
+
+**The cabin views.** The display pages and the lamp legends are drawn with canvas 2D: their line work (the
+attitude ball's outline, the tapes, the orbit ring) and the glyph edges of their legends differ by up to
+69 and 73 levels on an edge. Around them the cabin shows a ZERO-MEAN SPECKLE OF SINGLE LEVELS, as many up
+as down: on the panel face under the displays of `sweep-cockpit-leo` 3.4 % of the pixels one level down
+and 2.9 % one level up, mean change 0.002 of a level. Nothing a viewer sees: the three displays' mean
+levels are 82.6, 149.6 and 144.9 before and 82.6, 149.7 and 144.9 after, the frame's mean 128.0 both; the
+same words, the same lamps lit. `lunar-surface-cockpit` shows no display; its interior has the same
+speckle (2 % of the pixels), and the glossy trim strip above the window, whose highlight mirrors the cabin,
+a speckle of up to 32 levels (1,256 pixels by more than one); the frame's mean is 58.3 both.
+`sweep-app-cockpit`: frame mean 60.6 both. No display's brightness or content changed.
+
+By the lead's condition the recording was STOPPED (the three sea views with the HUD differ from the kept
+pictures by more than single levels, outside the sea) and the lead was told; the lead's word of 17:30:
+record all three groups, the six others as an environment re-record with its own note.
+
+### 34.4 The exposure probes: `ocean-climb-20km` explained (17:25 to 17:32)
+
+A scratch spec with the harness's own page server on a named commit (`control/playwright.config.ts`,
+`controlSetup.ts`, `specs/ev-probe.spec.ts`; `ev-old.log` on 76105494, the commit of the last self-check of
+the old set, `ev-new.log` on HEAD bc3956ed; both under Chrome 158). Each checkpoint is opened and captured
+as the gate does it, the exposure read from `__lab.renderer.exposureInfo()`, and three of them captured
+again from a fresh load with `&ev=<value>` pinned. Controls: the old commit draws all six references to the
+bit, HEAD the gate's captures to the bit.
+
+| Checkpoint | EV100 on 76105494 | on HEAD | With the exposure pinned on both, what holds no sea |
+|---|---|---|---|
+| `ocean-climb-2m` | 10.8357 | 12.1215 (+1.286) | at 11: the sky differs in 943 of 154,880 pixels, by one level (the veil) |
+| `ocean-climb-200m` | 11.2259 | 12.1787 (+0.953) | at 11: the sky in 803 of 161,280, by one level |
+| `ocean-climb-20km` | 15.106004 | 15.106490 (+0.00049) | at 15.1: inside the right cloud bank 0 of 66,000 (metered: 32,875), inside the left 0 of 22,446 (8,773), the sky 1 of 167,680 (12,486) |
+| `ocean-climb-400km` | 15.17589 | 15.17589 | |
+| `splashdown` | 13.42049 | 13.42049 | |
+| `parachute-descent` | 13.42049 | 13.42049 | |
+
+So the reading of 34.1 holds, with numbers: the whole frame of the two overcast ocean stations is the
+meter's answer to the brighter sea (1.29 and 0.95 EV, not 0.8); `splashdown`, `parachute-descent` and the
+view from 400 km keep their exposure to the last digit; and `ocean-climb-20km`'s flips on its clouds and
+its sky are the meter moving by HALF A THOUSANDTH OF AN EV: with the exposure pinned they are gone to the
+pixel. (The batch's own verdict said "not explained": its box for the right bank reached into broken cloud
+over sea and its limit was two levels. Counted again with `count.cjs` in boxes that hold no sea: the
+numbers above.) FOR THE CORE'S MAINTAINER, not a fault of a picture: a move of 0.0005 EV flips single
+levels BOTH WAYS on half of a cloud bank's pixels, where a plain scaling would flip a few one way; the
+frame's accumulation over the capture's frames answers the exposure. The cabin's speckle of 34.3 has the
+same signature.
+
+### 34.5 The recording (17:48 to 18:25): 26 checkpoints in five groups, each committed
+
+`out/scratch/lead-records-2/batch2.mjs` in one hold of the slot; a group is `BASELINE_RECORD="<note>"
+BASELINE_ONLY=<names> [BASELINE_LOADS=5] BASELINE_EXPECT_LOOK=3 BASELINE_EXPECT_INCIDENT=on npx playwright
+test tests/browser/shell/baseline-look.spec.ts tests/browser/shell/baselines.record.spec.ts
+--project=functional` (`record-<n>.log`; the custody check passed in every group: look 3, the bound on, in
+both pages; Chrome 158.0.8127.107; tiles Earth `2344143b520fd3c4`, Moon `76a83c421fcae8c9` as before). The
+recorder takes `BASELINE_LOADS` since 19f941b4.
+
+| Group | Pages of | Checkpoints | Loads | Result | Manifest |
+|---|---|---|---|---|---|
+| 1 | 2ec87ddc | `pad-noon`, `ocean-climb-2m`, `shoreline` | 5 | EXACT, each | fd4b305b |
+| 2 | fd4b305b | `ocean-climb-200m`, `splashdown`, `parachute-descent`, `pad-sunset`, `ocean-climb-400km`, `ocean-climb-20km` | 3 | EXACT, each | e9445157 |
+| 3 | e9445157 | `ascent-10km`, `ascent-40km`, `leo-day`, `leo-terminator`, `leo-nadir-day`, `reentry-peak-heating`, `translunar-earth`, `lunar-terminator-5000km` | 3 | EXACT, each | 2797d74e |
+| 4 | 2797d74e | `sweep-app-pad` | 5 | NOT EXACT: 12 pixels (below) | e05a6efa |
+| 4 | 2797d74e | `sweep-hud-leo`, `sweep-separation-debris` | 3 | EXACT, each | e05a6efa |
+| 5 | e05a6efa | `sweep-rails-warp`, `lunar-surface-cockpit`, `sweep-cockpit-leo`, `sweep-app-cockpit` | 3 | EXACT, each | a02713ce |
+| 5 | e05a6efa | `sweep-lunar-orbit` | 3 | its loads agreed; on its tolerance as before (core-7) | a02713ce |
+| 5 | e05a6efa | `sweep-map-translunar` | 3 | NOT EXACT: one pixel (below) | a02713ce |
+
+- **Three notes.** The 17 sea views without a HUD carry the sea's note (the round, its commits and the
+  cure, the lead's approval, what differs and why, the exposures of 34.4; and that Chrome 158 does not
+  touch them). The three sea views with the HUD carry a note of two causes (the sea; Chrome 158's HUD).
+  The six others carry the ENVIRONMENT note (Chrome 157.0.8103.78 to 158.0.8127.107 with the restart; no
+  commit; what Chrome rasterises differently; looked at beside the predecessor). The full texts are in the
+  manifest and in `batch2.mjs`.
+- **Custody of the pictures.** 24 of the 26 recorded files are, to the bit, the capture the gate made of
+  them half an hour to an hour earlier, and the 17 are the kept pictures of c7d90fa4 (`summary2.json`). So the
+  commits that landed between the gate (17943005) and the recordings moved no pixel, the session switch's
+  deletion of the old host (ee8aca7c) among them. The two exceptions are the two pictures that are not
+  the same on every load:
+- **`sweep-app-pad`, five loads: 12 pixels by up to 18 levels**, three at each rounded corner of the HUD's
+  "TARGET Moon" chip (x 99-185, y 89-105), which Chrome 158 rasterises in one of two ways from load to
+  load. The recorded first load is one state, the gate's capture the other; nothing else differs between
+  them. Under Chrome 157 it was one picture (three loads, eight in a probe, ten in the ocean's proof).
+- **`sweep-map-translunar`, three loads: ONE pixel by one level of blue** (811, 691; the body of the lower
+  right gauge panel: 28/42/56 or 28/42/55). The other four views with the lab's HUD and the three cabin
+  views were one picture on three loads each and equal to the gate's capture.
+  Both are recorded as not exact with their reasons and the new request `docs/requests/lead-13.md` to
+  flight-ui (the two cases with their pixels, and the acceptance: sixteen loads of the probe identical).
+- **The far sea (request lead-9).** Five loads each of `pad-noon`, `ocean-climb-2m` and `shoreline` were one
+  picture; `sweep-app-pad`'s five loads differ only in the chip's 12 pixels, so its sea was one picture on
+  all five. With the ocean's twenty loads each this is the lead's condition: `shoreline` IS EXACT (its
+  `notExact` was taken out of the manifest before the recording, on the lead's word), the rule "compare a
+  far-sea view twice" is out of PACKAGE_RULES 15a, and request lead-9 is closed in its file with the note
+  that what can still differ from load to load is the terrain where it is seen (request ocean-15). The
+  gate keeps its three loads for an exact checkpoint.
+- **The set now: 29 exact, 4 on a tolerance** (`lunar-touchdown` lead-8, `sweep-lunar-orbit` core-7,
+  `sweep-app-pad` and `sweep-map-translunar` lead-13). Seven entries are untouched and still name Chrome
+  157 in `recorded.chrome`: `ascent-cloud-deck`, `leo-night`, `leo-nadir-night`, `translunar-moon`,
+  `lunar-terminator-20000km`, `lunar-orbit-low-sun`, `lunar-touchdown`. They are their references under
+  158, and the gate prints its ENVIRONMENT line for them until the lead has them recorded again (no pixel
+  would change; not done: no word for it).
+- The red window: from the first recorded checkpoint (17:51) to STATUS's line (18:28:34, ba41eee7).
+
+### 34.6 The self-check (18:26 to 18:39)
+
+`selfcheck.log`: the gate with its usual three loads for an exact checkpoint; pages a snapshot of a02713ce,
+no uncommitted file in what pages load; look 3, the bound on; 12.5 minutes. 33 OF 33, EVERY ONE ON ITS
+FIRST LOAD: the 29 exact ones at 0 pixels; `sweep-lunar-orbit` and `sweep-app-pad` at 0;
+`sweep-map-translunar` in its one pixel by one level; `lunar-touchdown` in 0.937 % of its pixels (mean
+0.0072 against 0.02, 99.9th percentile 2 against 3: within its tolerance, and more than the 0.19 % of the
+gate an hour before: its dust, request lead-8). No other state came up in any of the 33.
+
+### 34.7 The budget table against its baseline (17:33 to 17:47; Chrome 158; pages of 06adf04d)
+
+`BUDGET_COMPARE=1 npx playwright test tests/browser/integration/budget.perf.spec.ts --project=perf` in the
+first batch (`budget.log`; one load a row, five for a row over the line). THE BASELINE IS NOT RE-RECORDED.
+
+| Row | Frame median, ms | Recorded (largest load) | | Sum of the p99s against the recorded |
+|---|---|---|---|---|
+| pad lift-off | 5.165 | 5.095 (5.106) | +1.4 % | 6.48 against 5.53 (+17 %) |
+| ascent 10-40 km | 2.894 | 2.858 (2.863) | +1.3 % | +18 % |
+| LEO | 2.486 | 2.442 (2.449) | +1.8 % | +23 % |
+| LEO cockpit | 2.748 | 2.741 (2.743) | +0.3 % | +25 % |
+| lunar descent | 2.857 | 2.838 (2.844) | +0.7 % | +20 % |
+| reentry | 2.432 | 2.391 (2.394) | +1.7 % | +23 % |
+| **splashdown** | **4.542** (five loads 4.518 to 4.561) | 4.370 (4.373) | **+3.9 %: OVER THE LINE** | 5.82 against 4.52 (+29 %) |
+| stony ground | 5.367 | 5.249 (5.257) | +2.2 % | +16 % |
+| among kiawe | 4.696 | 4.588 (4.594) | +2.3 % | +15 % |
+| thickets from 120 m | 5.692 | 5.566 (5.582) | +2.3 % | +15 % |
+
+- **`splashdown`, the row over the line** (it was +10.3 % on c7d90fa4 in the ocean's own run; 49b7a5b9 is
+  its cure). The one pass whose median moved by more than 0.02 ms against the table of the compare run
+  before the round (`budget.before.json`, the run of 33.6): `ocean.water` 0.993 to 1.084 ms. The ocean's
+  p99 in the row: 1.105 recorded, 1.464 now (its line is 0.9 with its two waivers). Of the +0.172 ms on
+  the frame's median the near pass is +0.09; the rest is what every row carries tonight.
+- **The rows without the sea: Chrome 158 (or the restart) by itself.** Their frame medians stand +0.3 to
+  +1.8 % over the recorded rows (they were -0.8 to +0.6 % on 2026-12-02 morning), no pass median moved by
+  0.02 ms, and THE SUMS OF THE P99S ROSE 18 TO 25 % in every one of them (core 0.53 to 0.76 at the ascent,
+  terrain 1.89 to 2.27 at the lunar descent, the cockpit 0.42 to 0.67): the tail grew, the typical frame
+  did not. The three ground rows with a little sea are at +2.2 to +2.3 %, close to the line. Which of the
+  two it is (the browser, or the machine after a bugcheck) one more run on another day would tell; the
+  baseline is tied to the browser as the pictures are.
+
+### 34.8 Jobs 2 and 3
+
+- **The wire's Chrome round trip at protocol 6** (`net.log`, 17:47; `npx playwright test tests/browser/net
+  --project=functional` in the first batch; pages of 06adf04d): HeadlessChrome 158, 33 cases, 0 failed,
+  1,229 ms (1 Playwright test passed). It was 33 of 33 at protocol 5. Nothing in `src/net` was touched.
+- **`ClientStores.movedShips`** (109ee170): the twin of `removedShips` for the wire's `ships.moved`
+  (protocol 6), optional for the same reason, with its doc comment (who fills it, when it empties); the
+  fake session states it (always empty), the menu fixture states it (`stores.movedShips` is the settable
+  `MenuFixture.movedShips`; `MenuStoresOptions.moved`; `menuMovedFixture`); the shell's line is in request
+  shell-menu-8's second resolution (`newestFirst` of the shell is keyed on `removedWallMs`: the moved list
+  needs a twin or a key). Typecheck clean in both configurations; 26 files, 284 tests pass. No tracked
+  test was edited: `tests/unit/fakes` is not in this agent's paths.
+
+### 34.9 The page error, a pinned browser, the PNGs, what is open
+
+**"[test-api] terrain tile worker: Failed to fetch": NOT MET** in this agent's runs (no such line in any
+log of the two batches: about 200 page loads, 20 of them of the app's page). The one occurrence known is
+the ocean's: load 11 of `sweep-app-pad` in its `states.spec.ts`, 13:33:51 local, pages a snapshot of
+c7d90fa4, Chrome 157 (`out/scratch/ocean/batch3.log`). What this agent was running on the machine in that
+minute: an ungated `npx tsx out/scratch/lead-records-2/j3-check.ts` (it loads the definition library;
+about ten seconds) and at 13:34 a `git commit`; its vitest run through the cpu gate (26 files) had ended at
+13:32:35, its typecheck before that. Nothing else of this agent's was running, and no GPU job but the
+ocean's.
+
+**A pinned browser for the image gate (a proposal, not a change).**
+1. Today the harness launches the machine's own Chrome (`channel: 'chrome'`, playwright.config.ts), which
+   updates itself; tonight that moved nine reference images and probably the budget's p99s.
+2. Pin it: a Chrome for Testing build of one named version in a git-ignored directory (Google publishes
+   one per Chrome version; `npx @puppeteer/browsers install chrome@<version>` fetches it), launched through
+   `launchOptions.executablePath` with the same `chromeArgs()`; the harness reads `browser.version()` at
+   setup and the lead's gates refuse another version, as they refuse `HARNESS_SERVE=worktree`.
+3. To be proved before it counts: WebGPU on the discrete adapter in new headless with that binary
+   (`assertDiscreteGpu`, the timestamp queries of the perf specs); `docs/research/webgpu-harness.md` found
+   Playwright's bundled headless shell without an adapter, which is why `channel` was chosen.
+4. The pictures: one gate run with the pinned build tells. Pinned at 158.0.8127.x the 24 views that only
+   WebGPU draws should be at 0 (they survived 157 to 158 to the bit); the nine that Chrome itself
+   rasterises may differ, because Chrome for Testing is another build than branded Chrome (no field
+   trials), and would then be recorded once more as an environment re-record. After that an update of the
+   pin is a lead decision with its own re-record, not something a restart does.
+5. Cost: a download of about 170 MB that is not `npm install` (the user's consent; platform-delivery or
+   the lead's tooling agent), one constant, one rule in PACKAGE_RULES 14, and the budget baseline recorded
+   again under the pinned build.
+
+**The PNGs for the branch `baselines/2026-12-03-ocean`** (26 new files under `data/baselines`; the other
+seven are those of `baselines/2026-12-01-look3` and `baselines/2026-12-02-look3`): `pad-noon.png`,
+`pad-sunset.png`, `ascent-10km.png`, `ascent-40km.png`, `leo-day.png`, `leo-terminator.png`,
+`leo-nadir-day.png`, `translunar-earth.png`, `lunar-terminator-5000km.png`, `reentry-peak-heating.png`,
+`parachute-descent.png`, `splashdown.png`, `shoreline.png`, `ocean-climb-2m.png`, `ocean-climb-200m.png`,
+`ocean-climb-20km.png`, `ocean-climb-400km.png`, `sweep-hud-leo.png`, `sweep-separation-debris.png`,
+`sweep-app-pad.png` (the sea, 20); `sweep-map-translunar.png`, `sweep-rails-warp.png`,
+`sweep-lunar-orbit.png`, `lunar-surface-cockpit.png`, `sweep-cockpit-leo.png`, `sweep-app-cockpit.png`
+(Chrome 158, 6). The set as it was before the recording is kept at `out/scratch/lead-records-2/set-before/`
+with `manifest.before.json` until the branch is pushed.
+
+**Commits of this section**: 109ee170 (the contract member), 19f941b4 (the recorder's loads), fd4b305b,
+e9445157, 2797d74e, e05a6efa, a02713ce (the manifest, group by group; lead-13 with the fourth), ba41eee7
+(STATUS, rule 15a, lead-9 closed), the step log's commits between them, and the commit of this text.
+
+**Open, none of it mine to decide:**
+- Request lead-13 (flight-ui): two HUD views are not the same picture on every load under Chrome 158.
+- The seven entries that still name Chrome 157 (34.5); whether the browser is pinned (above).
+- The budget: `splashdown` at +3.9 % (the ocean's near pass); the p99 sums of every row under Chrome 158.
+- For the ocean's next look: the slicks of `ocean-climb-200m` under the horizon (34.2).
+- For the core's maintainer: the two-way flips at 0.0005 EV (34.4).
+- The golden's two tile-identity lines (the user's consent; not touched; `MISSION_UPDATE_GOLDEN` not run).
+
+**Scratch** (`out/scratch/lead-records-2/`): `batch.mjs` (gate, probes, budget, round trip) and `batch2.mjs`
+(the recording, the self-check) with their logs, `summary.json` and `summary2.json`; `lead-word.txt`;
+`ocean-run-actuals/` (the 20 kept pictures), `gate-actuals/` (the gate's 26), `set-before/`; `preview/`
+(sheets, marks and details of the sea views), `chrome158/` (the nine); `ev/` (the probes' pictures);
+`control/` (the scratch configuration that serves a named commit); the picture tools `explain.cjs`,
+`veil.cjs`, `count.cjs`, `chan.cjs`, `level.cjs`, `detail.cjs`; `budget-diff.cjs` with `budget.before.json`
+and `budget.after.json`.
