@@ -18,9 +18,18 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   **34b19d7b ONE RULE FOR EVERY UNDOCK** (a stage action that undocks, at the press and on its craft's timer,
   seats every pilot as the command does; the stage and abort commands issue their pieces' ids; no bytes change)
   and `Island.retire(ids)`, the island's half of the carrier for a welded piece that changes islands (14.1b).
-  The mission on that tree: 38 of 39 at the same hash and steps. **NOT STARTED, in the lead's order:** the
-  tolerance for a grinding debris pair and seed 1116 on it (14.2 has the design), the rehearsal as slices of
-  the session, the pile's first control tick, what is not built of docking.
+  The mission on that tree: 38 of 39 at the same hash and steps. **2aabb258 A VERSION-1 ISLAND BLOB AS A
+  FIXTURE**, written by the codec of before the step, with its case (14.1c: the server's restore stands on it).
+  **4565507d THE STREAM CHANGED AGAIN (when an outcome of debris is due): THE GRINDING PAIR** - a piece of
+  debris in a lasting contact is told by the debris tolerances (0.25 m, 0.25 m/s; a stated default in ONE
+  place until request server-persistence-15 is answered), a piloted or targeted craft as before; the flight
+  to the bit (14.2). At the island's level a wreck of twelve pieces went from 84 kB a second to 8 and then 1;
+  THE SERVER'S SEED 1116 AS A STREAM: the wreck's outcomes 215 kB > 82 kB, AND THE TARGET OF 2 kB A SECOND A
+  PAIR IS NOT MET THERE at 0.25 m/s (the hardest piece 1.5 to 1.9 kB a second; a probe at 1 m/s meets it: the
+  lead's decision). **THE REHEARSAL AS SLICES OF THE SESSION IS BUILT** (14.3: `rehearse` of src/session,
+  request app-integration-34 for the app's call). **NOT STARTED (14.4):** the pile's first control tick, what
+  is not built of docking, the fuzz's docking configuration; the at-head gate over the other packages on the
+  last commits.
 - 2026-12-03, builder 6, AT THE STOP (section 13 is builder 6's; where it differs from 1 to 12, 13 is right). NINE
   COMMITS. **e6726150 CHANGES WHAT A HARD DOCK AND AN UNDOCK DO TO THE HELM AND THE SEAT**: a pilot stays with her
   craft (13.8). **2206abb1 DOCKING IN A SESSION WHEN THE PILOT'S CRAFT IS THE ABSORBED ONE: the ferry at the 15 t
@@ -2021,3 +2030,212 @@ this one is right. Request contact-docking-2 is answered in its file.
   next second, with the same seats; the welded tower in another island, with and without `retire`. On the
   working tree: the same seven paths as 14.1, 109 files, 840 passed.
 - **NOT RUN ON 34b19d7b:** the at-head gate over universe, server, net and client (3a66d9f1's stands: 14.1).
+
+### 14.1c A version-1 island blob as a committed fixture (commit 2aabb258; the lead's order, for the server)
+
+`tests/unit/sim-island/fixtures/island-v1.bin` (6,099 bytes) was written BY THE CODEC OF BEFORE THE VERSION STEP: in
+an export of d8b9b23d, the parent of 3a66d9f1, by that commit's code (the writer is kept as
+`out/scratch/contact-docking/b7-write-v1-fixture.test.ts`; it runs only when it is put into such an export:
+`node tools/dev/at-head.mjs --commit=d8b9b23d -- npx vitest run tests/unit/sim-island/<it>` with `B7_FIXTURE_DIR`
+set). `island-v1.json` beside it says what is in it: tick 112588900018 about the Earth; an Atoll station
+`station` (nobody aboard) and a crew ferry `visitor` (flown by `pilot-a`, attended, her levers latched) twelve
+ticks into a SOFT CAPTURE (one capture item, both ports armed); two QUEUED inputs (her levers at +6 ticks, a
+`seat` of `pilot-b` in the station at +10); the names block; the hash of its version-1 body
+`9196d5a6e5f455f9`; the definitions hash it was written under; and how the WRITING commit's code flew the
+island on for 720 ticks (the hard dock at +670, the assembly's vessel by the hash of its bytes, the seats).
+`tests/unit/sim-island/fixtureV1.test.ts` (3): the blob is what its record says; this build decodes it to the
+island it was written from; it then hashes as its version-2 body; so restored it steps on, tick for tick, as
+the same island encoded anew and decoded does, AND ARRIVES WHERE THE OLD CODE TOOK IT (the same dock at the same
+tick, the assembly to the bit, the same seats: held while the definitions are the ones it was written under,
+said when they are not). The server's "a version-1 checkpoint restored through a shard" stands on this file.
+
+### 14.2 THE GRINDING PAIR: a tolerance for debris in a lasting contact (the lead's item 2; request server-persistence-15)
+
+| Path | What |
+|---|---|
+| `src/sim/island/island.ts` | `contactDue` (the law for a followed member in contact: a piece of debris by the debris tolerances), `contactOutcomes` (a piece of debris that left a contact is followed on for `outcomeFollowTime`), `contactTolerance`, `shadowExact` |
+| `src/sim/contact/tuning.ts` | `debrisOutcomeTolerance(rules)`, `DEBRIS_OUTCOME_TOLERANCE_DEFAULT` (0.25 m, 0.25 m/s: THE ONE PLACE a number of contact stands beside the rules, until request server-persistence-15 is answered) |
+| `src/sim/island/api.ts` | `Island.contactTolerance(vesselId)`: what a replica's copy of a member in contact is held to |
+| `tests/unit/sim-island/helpers.ts` | `replicaAgrees` holds a member in contact to `Island.contactTolerance` (a debris member to the debris tolerances, at 1x: it is judged at every tick; any other to twice the reconciliation tolerances, as before) |
+| `tests/unit/docking/grindingPair.test.ts` | 5 tests |
+
+- **THE RULE** (`IslandImpl.contactDue`). A member the island follows through a contact is due an outcome when it
+  has left the reconciliation tolerances against its twin (what a replica predicts of it from its last
+  outcome): UNCHANGED for every member that is not debris. A PIECE OF DEBRIS (`mergeable`: a piece nobody flies,
+  sits in, attends, reserves or protects - so a craft a session targets or has selected, which the host
+  protects, keeps the rule above) that has a twin is due
+  1. when it has left THE DEBRIS TOLERANCES: its origin further from the twin's than
+     `debrisOutcomePositionTolerance` (0.25 m), or its rim by the two attitudes (the angle between them times
+     the bounding radius); its velocity different by more than `debrisOutcomeVelocityTolerance` (0.25 m/s), or
+     its rim's by the two body rates; judged at every tick; or
+  2. when it has left the reconciliation tolerances and WHAT STANDS BETWEEN THE TWO HAS STOPPED CHANGING: from
+     one control tick to the next by no more than the reconciliation tolerance of position, for
+     `outcomeFollowTime` (1 s) on end - it grinds no longer, and is put right once (a wreck that has come to
+     rest is within the reconciliation tolerances again, as before).
+  AND A PIECE OF DEBRIS THAT LEAVES A CONTACT is followed on for `outcomeFollowTime` (judged by 1 and 2 as in the
+  contact) and is put right, exactly and once, when it has stayed apart that long: until this rule a member
+  was put right at the control tick it left, and pieces of a wreck that part and meet again within ticks were
+  told thirty times a second by that alone. A first touch is as it was (no twin: told; with the state form on,
+  a twin from the state before the touch).
+- **WHAT WAS TRIED AND DROPPED** (the first form of 2, "it moves as the replica predicts again": the velocity and
+  the rim's within the reconciliation tolerance): of 1,282 outcomes of the test's wreck in six seconds 1,220
+  were due by it. The pass corrects a penetration IN POSITION, at a speed, without a velocity: a piece that is
+  being pushed out of another has the predicted velocity and runs from the prediction by millimetres a tick.
+- **THE FLIGHT DOES NOT CHANGE BY ONE BIT** (an outcome changes no member of the authoritative island; the rule
+  says when one is due). Proof: the test's wreck under the rule and with every piece protected by its host
+  (the law as it was) has one hash at every one of 960 ticks; the mission's hash; the suites.
+- **MEASURED AT THE ISLAND'S LEVEL** (`npx vitest run tests/unit/docking/grindingPair.test.ts --reporter=verbose`;
+  twelve pieces a staging sheds, 60 kg to 3.8 t, thrown into a box of 7 m with up to 0.25 m/s and 0.1 rad/s
+  each, the piloted capsule lying on one; the state form on; outcomes of the DEBRIS and their bytes, a second
+  at a time, eight seconds):
+
+  | | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+  |---|---|---|---|---|---|---|---|---|
+  | the law as it was | 351 (84.4 kB) | 360 (82.8) | 360 (83.1) | 360 (81.8) | 263 (58.4) | 236 (52.3) | 177 (41.1) | 128 (28.5) |
+  | the debris tolerances | 31 (8.2 kB) | 27 (7.1) | 22 (5.7) | 13 (3.4) | 10 (2.5) | 9 (2.3) | 4 (1.0) | 4 (1.0) |
+
+  As it was every one of the twelve pieces was told at every control tick (360 a second, 7 kB a second a
+  piece: 14 kB a second a pair); with the tolerances the WHOLE WRECK is 8 kB in its first second and 1 kB in
+  its eighth: 0.7 to 0.1 kB a second a piece, under 1.4 kB a second a pair (the target: under 2). The
+  capsule's outcomes are the same in both (30, 30, 30, 30, 18, 13, 7, 1 a second: a piloted craft keeps its
+  rule). A REPLICA beside the server: its copy of a piece is at most 249.9 mm from the server's (the tolerance
+  250 mm), the law holds at every control tick (`replicaAgrees`: the capsule by the reconciliation tolerances).
+  TWO PIECES THAT GRIND AND PART (a cover that strikes a tower's side a glancing blow at 1 m/s): followed
+  through a contact for 160 ticks, 3 outcomes in all, THE REPLICA AT THE SERVER'S HASH from one tick after the
+  last tick it was followed to the end of the 20 s.
+- **THE SERVER'S SEED 1116 FLOWN AS A STREAM, BEFORE AND AFTER** (the client's harness through at-head,
+  `NET_CONTACT=compact,withhold SEEDS=1116 node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs
+  --commit=<sha> -- npx tsx C:/dev/fable-space-game/out/scratch/contact-docking/b7-seed1116.ts`: every record
+  offered to the session's downstream budget, a second at a time; before = ebb74780, the parent of the rule's
+  commit 4565507d; the wreck is the run's seconds 13 to 18; logs `out/scratch/contact-docking/b7-seed1116-*.log`):
+
+  | kB a second | 13 | 14 | 15 | 16 | 17 | 18 | the six |
+  |---|---|---|---|---|---|---|---|
+  | state forms, before (count) | 23.0 (72) | 57.7 (141) | 40.3 (101) | 13.9 (34) | 13.7 (51) | 1.9 (8) | 150.5 |
+  | state forms, after (count) | 16.3 (55) | 22.2 (51) | 19.8 (49) | 3.5 (8) | 12.2 (47) | 1.9 (8) | 75.9 |
+  | whole outcomes, before | 4.6 | 0 | 30.1 | 25.4 | 4.6 | 0 | 64.7 |
+  | whole outcomes, after | 4.6 | 0 | 0 | 0 | 1.2 | 0 | 5.8 |
+  | frames, before | 14.7 | 29.9 | 22.0 | 11.6 | 10.5 | 0.1 | 88.8 |
+  | frames, after | 14.7 | 29.9 | 25.5 | 18.6 | 14.1 | 0.1 | 102.9 |
+
+  THE OUTCOMES OF THE WRECK ARE 215 kB BEFORE AND 82 kB AFTER (state forms halved, the whole outcomes of its
+  third and fourth second gone); the frames grow by 14 kB (a piece that is no longer due is a member whose pose
+  a sender may send). THE TARGET IS NOT MET IN THIS SEED: the hardest-grinding pieces are told 4 to 5 times a
+  second where they were told 13 to 15 times (`landing-legs~3` 73 > 24 outcomes, 37.0 > 9.3 kB over the wreck's
+  life; `fairing#panel1~2` 75 > 20, 33.2 > 7.4; `descent-stage` 55 > 12, 31.0 > 4.8; `lyra-a` 43 > 12; the
+  pilot's craft `meridian-lunar` 25 = 25, 10.5 kB: its rule is unchanged), which is 1.5 to 1.9 kB a second a
+  PIECE, 3 to 4 kB a second a pair, where the target is 2 a pair. 0 reversals, the same welds and retired ids
+  in both.
+- **WHAT STILL TELLS THE DEBRIS OF SEED 1116** (a diagnosis on the working tree with counters that are not in the
+  code: of some 196 outcomes of debris members, 109 were written for a piece in contact and 78 for one that had
+  left it; 92 of them because the piece had left THE VELOCITY TOLERANCE - 38 by its own velocity, 54 by its
+  rim's (the body rates' difference times the bounding radius: a panel of 10 m leaves 0.25 m/s at 0.03 rad/s) -
+  and NOT ONE because it had left the position tolerance; the rest are the rule's two "put right once" (the
+  rest in contact, the end of the second apart) and seven threshold outcomes). A staging wreck is struck
+  several times a second: every blow changes a piece's velocity or spin by more than 0.25 m/s at its rim, and
+  the velocity tolerance tells each blow at once, where the position tolerance would tell the piece once it
+  had run 25 cm. WHAT THE SCENE SAYS OF THE TWO NUMBERS: 0.25 m is never reached; 0.25 m/s is the one that
+  speaks. A larger velocity tolerance is the lever (the two are rule fields: request server-persistence-15).
+- **WHAT IT CHANGES FOR A CLIENT.** A piece of debris in a lasting contact may stand up to 25 cm (and its rim up
+  to 25 cm by its attitude) from the server's while it grinds - also a piece that scrapes a PILOTED craft (the
+  craft itself is exact as before; the rule is the member's, whatever it touches). Two of this package's own
+  proofs said "one hash" where the law now says "within the tolerances" and were restated:
+  `tests/unit/docking/pile.test.ts` (at the tick of a weld the welded objects are the server's to the bit and
+  the retired ids the server's; one hash only where nothing else touches) and
+  `tests/unit/sim-island/outcomes.test.ts` (40 seeded entries: the server's hash at 8,989 control ticks, the
+  server by the outcome law at 11 more - a shed piece that scrapes the capsule on its way off - and one hash
+  at the end of every run).
+- **A PROBE, NOT A COMMIT: the velocity tolerance at 1 m/s** (the default changed in the process of the same
+  scratch run on the working tree, `out/scratch/contact-docking/b7-seed1116-vel1.log`): the state forms of the
+  wreck's six seconds are 15.5 / 16.1 / 8.1 / 3.4 / 12.2 / 1.9 kB (57 kB where 0.25 m/s has 76 and the law as
+  it was 150); no debris member has more than 13 outcomes in the wreck's life (4.6 kB in five seconds: under 1
+  kB a second a piece, UNDER 2 A PAIR); the pilot's craft is unchanged (25 outcomes, 10.4 kB: a piloted craft
+  in the wreck is now its largest single line). What is left then is mostly THE ONE EXACT WORD AFTER A PARTING
+  (81 of the 150 debris outcomes are written for a piece that has left its contact; the fifth second's 47 state
+  forms are the wreck dispersing, each piece put right once a second after it parted): the price of "at the
+  server's hash once the wreck rests". THE LEAD'S TO DECIDE: 0.25 m/s as ordered (1.5 to 1.9 kB a second for
+  the hardest piece of this seed) or a larger velocity tolerance (1 m/s: a piece's rim may be a metre a second
+  from the prediction for the second it takes to run 25 cm). Both are rule fields.
+
+### 14.3 THE REHEARSAL AS SLICES OF THE SESSION (the lead's item 3; request app-integration-34)
+
+| Path | What |
+|---|---|
+| `src/session/rehearsal.ts` | `rehearsalOf(open, options): Rehearsal` - the rule is in its head |
+| `src/session/index.ts` | `rehearse(defs, scenarioId, options: SessionOptions & RehearsalOptions): Rehearsal` |
+| `tools/sim/stepCost.ts` | `--rehearse [--presses n]` runs THE SESSION'S rehearsal slice by slice before the measured flight |
+| `tests/unit/session/rehearsal.test.ts` | 4 tests |
+
+- **THE API.** `const r = rehearse(defs, scenarioId, { terrain, presses? = 1, settleFrames? = 120, frameSeconds? =
+  1/60, maxFrames? = 3600 })`; `await r.slice(frames = 1)` answers TRUE WHEN THE REHEARSAL IS OVER; `r.done`,
+  `r.slices`, `r.frames`, `r.presses` (each press with the frame it was made in and the session's answer),
+  `r.warmed` (the kinds of event the scratch flight has had: what has run once), `r.dispose()`.
+- **THE SLICES ARE COUNTS OF WORK** (no clock and no timer in src/session: the boundary test). The first slice
+  MAKES the scratch session (not divided: what a session costs to open); every later one flies `frames`
+  frames of it (`advance(frameSeconds)` and a `snapshot()`, as a frame loop does), waiting first for the terrain
+  the scratch session asks for, pressing the next stage where the script says; the slice that ends the script
+  disposes of the scratch session. THE SCRIPT: the levers open and the first stage pressed in the first frame;
+  when the clamps have let go, `settleFrames` frames more; then the next press, to `presses` presses, each with
+  `settleFrames` frames after it. The same calls give the same slices, frames and events on every run.
+- **WHAT IT WARMS** (what it has seen happen, `lunar-direct` on a flat terrain): ONE PRESS, 301 slices, 300
+  frames: `stageFired`, `engineIgnition`, `clampsReleased` (the split of the clamps' vessel, its structure and
+  colliders, the clearance of the two, the host's row, the plan's first prediction off the pad, a snapshot
+  with a second vessel), `milestone`. THREE PRESSES, 540 frames: also `engineShutdown`, `decoupled` (a stage's
+  separation) and `fairingJettisoned` (four panels born). WHAT IT CANNOT: the collector's frames (they fall
+  where memory was allocated); code a later phase runs and the script does not reach (a hand-over between
+  spheres of influence, the entry, the canopies); whatever is first run outside the session (the renderers'
+  pipelines for a second vessel).
+- **IT NEVER TOUCHES THE FLIGHT**: another session (its own universe, ids and clock) on the terrain authority it
+  is given. `rehearsal.test.ts`: the flight of twenty seconds from the pad flown AFTER a rehearsal of three
+  presses on the same authority, and the flight whose every frame is followed by a slice of a rehearsal of
+  two, have the state hash of the flight without one.
+- **NOT THE SESSION'S: the app's call** (request app-integration-34 has the call, where the first slice belongs
+  and what a rehearsal cannot take away). NOT BUILT: a scratch session opened in slices (the first slice is the
+  whole opening; `rehearse` takes the session's options, `launchSliceVertices` among them, but nothing here
+  proves a rehearsal with it). NOT FLOWN IN A BROWSER.
+
+### 14.4 NOT DONE by builder 7, in the lead's order
+
+1. **THE GRINDING PAIR'S TARGET IN A STAGING WRECK** (14.2): under 2 kB a second a pair is met at the island's
+   level and NOT in the server's seed 1116 at 0.25 m/s (1.5 to 1.9 kB a second for its hardest piece); the
+   probe at 1 m/s meets it. The lead's decision between the two values; then request server-persistence-15's
+   default. The two rule fields are not in the contract (that request).
+2. **THE FIRST CONTROL TICK OF A PILE** (the lead's item 4: 111 to 141 ms for 137 welds, the steps before it 46 to
+   76 ms): NOT STARTED, nothing of it was looked at. What 13.9 and 12.1 say stands: a weld is executed as two
+   operations with the welded vessel encoded and decoded (`weld`: `cloneVessel` twice, `weldDebris`,
+   `encodeVesselBlob`, `decodeBlob`, `afterStructureChange`), and each weld's pair list is folded again; where
+   the 0.8 ms goes was not measured. One thing this round ADDS to a weld: `retireId` and, per weld, a sorted
+   list made again for the next `saveState` or `encode` (137 welds: 137 sorts of up to 137 strings, only when
+   something reads the list between two welds; the upkeep reads it not at all).
+3. **WHAT IS NOT BUILT OF DOCKING** (the lead's item 5): NOT STARTED. What is known without having looked: every
+   docking flown so far begins with both craft IN ONE ISLAND and within metres (the docking pilot undocks,
+   backs out to 7.8 m and comes back); a rendezvous from another orbit begins in two islands (or with the
+   target in the far set) and becomes this package's case at THE UNIVERSE'S FIRST TOUCH, when the directory
+   joins the two craft into one island (`claim.joinDistanceBase + joinClosingTime x closing speed`): what a
+   pilot has of the target BEFORE that (a target card for a vessel of another island, the plan's nodes against
+   it) is the session's and the universe's and was not read. A port that is not on the nose and a target that
+   manoeuvres are inside one island and were not flown; `stack~les` told whole once in two of eight seeded
+   stagings was not looked at.
+4. **THE ISLAND'S FUZZ WITH A CONFIGURATION THAT DOCKS** (14.1, "what it does not cover", item 1).
+5. **THE AT-HEAD GATE over universe, server, net and client ON THE LAST COMMITS** (34b19d7b, 4565507d and the
+   rehearsal's): not run; 3a66d9f1's stands (14.1). The client's and the server's suites compare replicas with
+   their servers: where one of them holds a debris member in contact to the reconciliation tolerances it will
+   say so on 4565507d (`Island.contactTolerance` is what to hold it to).
+
+### 14.5 Where builder 7 departed from the order, and what went wrong
+
+- THE DESIGN OF 13.6 NAMED FOUR PLACES WHERE THE ISLAND TAKES BORN VESSELS; THERE ARE SIX: the stage and abort
+  commands (`IslandImpl.command`) and the twin's own (`commandOnTwin`) were missed by 3a66d9f1 and issue their
+  ids since 34b19d7b (the twin's falls back to telling the member whole).
+- 3a66d9f1 LEFT THE STAGE ACTION'S UNDOCK WITH ITS OLD SEAT RULE, for fear of the golden flight; the lead ordered
+  one rule for every undock and the flight did not move (34b19d7b).
+- THE FIRST FORM OF THE DEBRIS RULE'S "PUT RIGHT ONCE" WAS WRONG (velocity agreement) and was found by its own
+  test's counts before any commit (14.2, "tried and dropped").
+- TWO TESTS WERE RESTATED for the debris tolerance (pile.test.ts, sim-island/outcomes.test.ts): each said "one
+  hash" at a tick where a piece of debris still touches.
+- Counters were put into `island.ts` three times to see why a member was due, run on the working tree and taken
+  out again before each commit; a scratch run changed `DEBRIS_OUTCOME_TOLERANCE_DEFAULT` in its own process (the
+  probe at 1 m/s): nothing of either is committed.
+- Scratch of this round: `out/scratch/contact-docking/b7-*` (the gate's log, the three mission logs, the suite's
+  log, the fixture's writer, the seed-1116 stream tool and its logs, the frame loop after the rehearsal). An
+  export of d8b9b23d was made through at-head for the fixture; the writer was put into it and taken out again.

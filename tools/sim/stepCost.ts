@@ -46,6 +46,7 @@ import path from 'node:path';
 import type { SimEvent, SimSnapshot } from '@/core/contracts/sim';
 import { terrainRefusalText } from '@/core/contracts/terrain';
 import { awaitSessionTerrain, createMissionPilot } from '@/pilot';
+import { rehearse } from '@/session';
 import { createRealTerrain, loadLibrary, openSession, repoRoot } from './realWorld';
 
 const FRAME_SECONDS = 1 / 60;
@@ -374,26 +375,21 @@ const terrain = await createRealTerrain(defs);
  * flight (its hash and frames say so), and its ignition is a warm one.
  */
 if (flag('rehearse')) {
+  // THE SESSION'S OWN REHEARSAL, slice by slice (`rehearse` of src/session: what the app calls). `--presses n`: how
+  // many stage presses it rehearses (1: the ignition and the clamps' release).
+  const rehearsal = rehearse(defs, scenario, { terrain, presses: Number(arg('presses') ?? 1) });
+  const sliceMs: number[] = [];
   const t0 = performance.now();
-  const scratch = openSession(defs, scenario, { terrain });
-  await scratch.ready;
-  const made = performance.now();
-  scratch.setControls({ pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 1 });
-  const fired = scratch.commands.stage();
-  let released = -1;
-  let frames = 0;
-  let largest = 0;
-  for (; frames < 3600 && (released < 0 || frames < released + 120); frames++) {
-    const refused = await awaitSessionTerrain(scratch);
-    if (refused !== null) throw new Error(`stepCost --rehearse: ${terrainRefusalText(refused)}`);
-    const f0 = performance.now();
-    scratch.advance(FRAME_SECONDS);
-    const shot = scratch.snapshot();
-    largest = Math.max(largest, performance.now() - f0);
-    if (released < 0 && shot.events.some((e) => e.type === 'clampsReleased')) released = frames;
+  for (let over = false; !over; ) {
+    const s0 = performance.now();
+    over = await rehearsal.slice();
+    sliceMs.push(performance.now() - s0);
   }
-  scratch.dispose();
-  console.log(`THE REHEARSAL: a second session opened in ${(made - t0).toFixed(1)} ms, its first stage fired (${fired.ok ? 'ok' : `refused: ${fired.reason ?? ''}`}), ${frames} frames flown in ${(performance.now() - made).toFixed(1)} ms (the largest ${largest.toFixed(2)} ms; the clamps let go in frame ${released}), thrown away`);
+  const sorted = sliceMs.slice(1).sort((a, b) => a - b);
+  const total = performance.now() - t0;
+  console.log(
+    `THE REHEARSAL (the session's, in slices): ${rehearsal.slices} slices in ${total.toFixed(1)} ms - the first, which makes the scratch session, ${sliceMs[0]!.toFixed(1)} ms; the other ${sorted.length}, a frame each, ${(total - sliceMs[0]!).toFixed(1)} ms (median ${sorted[Math.floor(sorted.length / 2)]!.toFixed(2)} ms, p99 ${sorted[Math.floor(sorted.length * 0.99)]!.toFixed(2)}, the three largest ${sorted.slice(-3).reverse().map((x) => x.toFixed(1)).join(', ')} ms); ${rehearsal.frames} frames, ${rehearsal.presses.length} press(es) (${rehearsal.presses.map((p) => (p.ok ? `ok at frame ${p.frame}` : `refused: ${p.reason ?? ''}`)).join('; ')}); it has seen: ${rehearsal.warmed.join(', ')}; thrown away`,
+  );
 }
 
 const sim = openSession(defs, scenario, { terrain });

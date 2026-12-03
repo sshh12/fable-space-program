@@ -13,6 +13,7 @@ import type { CraftIdSource } from '@/sim';
 import type { SessionStats } from './api';
 import type { DebrisFate } from './debrisLog';
 import { LocalUniverseSession, type LocalSessionOptions } from './local';
+import { rehearsalOf, type Rehearsal, type RehearsalOptions } from './rehearsal';
 
 export interface SessionOptions {
   /** The terrain authority the simulation collides with. */
@@ -71,6 +72,26 @@ export function createLocalSession(defs: DefLibrary, scenarioId: string, options
   const session = new LocalUniverseSession(defs, scenarioId, options);
   diagnostics.set(session, session);
   return session;
+}
+
+export { type Rehearsal, type RehearsalOptions } from './rehearsal';
+
+/**
+ * A REHEARSAL OF A SCENARIO'S LAUNCH, OFFERED IN SLICES (./rehearsal.ts has the whole of it): a second session of
+ * the scenario on the same terrain authority, whose stages are pressed with the levers open, flown in frames and
+ * thrown away, so that the flight's ignition, its clamps' release and its stagings are not the first run of
+ * their code. The caller takes `slice()` when it has room for one, until it answers true; nothing of the flight
+ * is touched (the flight after it is the same to the hash). `options` are the session's own (the terrain
+ * authority the flight will use) and the rehearsal's.
+ */
+export function rehearse(defs: DefLibrary, scenarioId: string, options: SessionOptions & RehearsalOptions): Rehearsal {
+  const { presses, settleFrames, frameSeconds, maxFrames, ...session } = options;
+  const own: RehearsalOptions = {};
+  if (presses !== undefined) own.presses = presses;
+  if (settleFrames !== undefined) own.settleFrames = settleFrames;
+  if (frameSeconds !== undefined) own.frameSeconds = frameSeconds;
+  if (maxFrames !== undefined) own.maxFrames = maxFrames;
+  return rehearsalOf(() => createSession(defs, scenarioId, session), own);
 }
 
 /** The diagnostics of a session made by `createSession` or by `createLocalSession`. */
