@@ -147,7 +147,14 @@ export type IslandCommand =
   /** Arm or disarm the docking ports of a part of the vessel (`portId`: the part key `craftId/instanceId`); it persists. */
   | { kind: 'armPort'; portId: string; armed: boolean }
   /** Release the docked joint of a port part of the vessel (`portId`: its part key): ARCHITECTURE 7.5, src/sim/island/docking.ts. */
-  | { kind: 'undock'; portId: string };
+  | { kind: 'undock'; portId: string }
+  /**
+   * "Control from here" (`WireCommand` of the same kind; `PlayerCommands.setControlPoint`): the helm's control
+   * part becomes the part `partKey` of the vessel, a command part or a docking port OF THE CRAFT THE HELM IS ON
+   * (the CTL frame, the docking instrument's own port and the 'portAlign' hold are that part's); null = that
+   * craft's own command part (`defaultControlPart`). Refused for any other part.
+   */
+  | { kind: 'controlPoint'; partKey: string | null };
 
 /** What the reservation of an admitted copy stands at (ARCHITECTURE U4). */
 export type ReservationState = 'none' | 'requested' | 'granted' | 'denied';

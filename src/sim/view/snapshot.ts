@@ -24,6 +24,7 @@ import { computeOrbitalReadouts } from '../nav/readouts';
 import { makeOrbit, propagate, type Orbit } from '../orbit/kepler';
 import { G_DOSE_LIMIT, helmCraft, nextLiveStage, shownRadarAltitude, stagingInfo, surfaceSituation, toVesselSnapshot, vesselReadouts, type Vessel } from '../vessel';
 import type { RenderRoot } from './frame';
+import { dockingReadout } from './docking';
 import { craftTargetReadout, craftTargetVectors } from './target';
 import { PATCH_REFRESH_STEPS, type Planning, type PlanSubject } from './planning';
 
@@ -507,6 +508,8 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
       readouts.target = craftTargetReadout(system, a, s.target, craft, planning.approaches.filter((c) => c.ut >= simUt), simUt);
       ({ targetDir, relativeVelocity } = craftTargetVectors(system, a, s.target, craft, simUt));
     }
+    // The docking instrument: the helm's control port against the targeted port, or against the port it is docked to.
+    readouts.docking = dockingReadout(a, craft ? (s.target ?? null) : null, craft);
     navball = computeNavball({ mode: planning.navballMode, q: v.q, r: a.r, v: a.v, qFixedToInertial: env.qFixedToInertial, spin: env.spin, maneuverDv: dv, targetDir, relativeVelocity, liftVectorVes: v.aero.liftDirVes });
     stages = planning.stageInfos(s.subject).map((x) => ({ ...x, actionKinds: x.actionKinds.slice() }));
     nextStage = nextLiveStage(v);

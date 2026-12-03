@@ -63,9 +63,10 @@ export interface PortMeasure {
 
 /**
  * The measure between port A of vessel `a` and port B of vessel `b` as the two vessels stand. `r`, `v` of the
- * two are states of ONE frame; `rollStepDeg` is the pair's roll step (0 = any roll).
+ * two are states of ONE frame; `rollStepDeg` is the pair's roll step (0 = any roll). (Of a vessel it reads the
+ * pose and the rates alone: the docking instrument of src/sim/view gives it the view's states about the body.)
  */
-export function measurePorts(a: Vessel, fa: PortFrame, b: Vessel, fb: PortFrame, rollStepDeg: number): PortMeasure {
+export function measurePorts(a: Pick<Vessel, 'q' | 'r' | 'v' | 'w'>, fa: PortFrame, b: Pick<Vessel, 'q' | 'r' | 'v' | 'w'>, fb: PortFrame, rollStepDeg: number): PortMeasure {
   const pa = quat.rotate(a.q, fa.pos);
   const pb = quat.rotate(b.q, fb.pos);
   const nA = quat.rotate(a.q, fa.n);

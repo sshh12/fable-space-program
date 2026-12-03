@@ -29,7 +29,8 @@ import { vesselLeaves } from '../vessel/leaves';
 import { computeMassProps } from '../vessel/massProps';
 import { armPort } from '../vessel/modules/dockingPortState';
 import { applyImpulse, separateVessel } from '../vessel/split';
-import { cloneVessel } from '../vessel/assemble';
+import { cloneVessel, defaultControlPart } from '../vessel/assemble';
+import { dockFace } from '../vessel/dock';
 import { weldDebris } from '../vessel/weld';
 import { dirFromLatLon, enuBasis } from '../frames/bodyFrames';
 import { flightDirections } from '../nav/navball';
@@ -3391,6 +3392,15 @@ export class IslandImpl implements Island {
         const i = findPartByKey(v, c.portId);
         if (i < 0) return 'No such docking port';
         return undockPort(this, rec, i);
+      }
+      case 'controlPoint': {
+        // "Control from here": a command part or a docking port of the craft the helm is on; null = that craft's own command part.
+        const i = c.partKey === null ? defaultControlPart(v, v.helm.craft) : findPartByKey(v, c.partKey);
+        const part = v.parts[i];
+        if (!part || part.craft !== v.helm.craft) return 'No such part on this craft';
+        if (part.command === null && dockFace(part) === null) return 'Not a part to control from';
+        v.helm.controlPart = i;
+        return null;
       }
       case 'sas':
         if (c.on && !structureOf(v).sasAvailable) return 'No SAS on this vessel';

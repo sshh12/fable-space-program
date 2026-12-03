@@ -83,6 +83,20 @@ export function makeCommands(w: CommandHost): Omit<PlayerCommands, 'cycleActiveV
     toggleLegs: (): CommandResult => seat({ kind: 'legs' }, 'No landing legs'),
     toggleLights: (): CommandResult => seat({ kind: 'lights' }, 'No lights'),
     setFineControl: (on: boolean): CommandResult => seat({ kind: 'fineControl', on }, 'No fine control'),
+    // Docking (ARCHITECTURE 7.5; request session-switch-8): the island executes the three for the pilot at the helm.
+    armPort: (portId: string, armed: boolean): CommandResult => seat({ kind: 'armPort', portId, armed }, 'No such docking port'),
+    undock: (portId: string): CommandResult => {
+      if (!w.view.present) return refuse('No vessel');
+      // (The vessel divides: an integrated step, as for a stage.)
+      if (w.ladder.index > MAX_PHYSICS_WARP_INDEX) w.setWarpIndex(0, 'Undocking');
+      const r = seat({ kind: 'undock', portId }, 'Undock refused');
+      if (!r.ok) return r;
+      w.plan.stageInfoDirty = true;
+      w.plan.patchesDirty = true;
+      w.warpStamp = -1;
+      return ok;
+    },
+    setControlPoint: (partKey: string | null): CommandResult => seat({ kind: 'controlPoint', partKey }, 'Not a part to control from'),
     setNavballMode: (mode: NavballMode): CommandResult => {
       // 'target' shows the velocity relative to the selected vessel or port.
       if (mode === 'target' && w.view.target() === null) return refuse('No vessel or port target');

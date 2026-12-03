@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (contact-docking builder 5, 2026-12-03, on the lead's word that src/session is free for it: `Readouts.docking` is src/sim/view/docking.ts, built into every snapshot; `PlayerCommands.armPort`, `undock` and `setControlPoint` are in src/session/commands.ts, the last through a new island command `controlPoint`; the three SAS modes were built by the session's own package before (src/sim/view/target.ts). Flown by a docking pilot through the controls only: tests/unit/docking/dockingPilot.test.ts; docs/handoff/contact-docking.md 12.3. What a session does NOT follow yet is the hard dock itself when the pilot's vessel is the absorbed one: request universe-directory-28)
 From: contact-docking (builder 2, 2026-12-03)
 Owner path: src/sim/view (`Readouts.docking`, the navball's target markers), src/session (the SAS modes `target`, `antiTarget`, `portAlign`; the commands `armPort`, `undock`)
 Blocking: the docking pilot and the docking instrument (the brief's "Navigation and readouts"); nothing of the simulation

@@ -1272,3 +1272,130 @@ step's cost per phase before and after (12.4). Where this section and 1 to 11 di
   only whole members left are the clamp and, in two seeds, the escape tower once (`stack~les`, 1.4 kB: not
   looked into). New test: a member 'landed' on the server and 'none' on a replica has no form 1, has a form 2,
   and is the server's leaf for leaf and by the hash after it; a form-1 blob is read; form 3 is refused.
+- **THE COMMIT IS bdf8786d.** The sim suites on the working tree before it: 62 files, 588 passed. THE AT-HEAD GATE ON
+  bdf8786d (`tests/unit/session tests/universe tests/unit/server tests/unit/net tests/unit/client`): 158 files,
+  153 passed, 2 skipped, the same 3 RED as on 57c41887 (the two of the export, `stream-order.test.ts` of request
+  universe-directory-27); 1,397 tests passed. NOT FLOWN on it alone: the mission (it writes no state form;
+  flown with 12.3's commit).
+
+### 12.3 The session's and the pilots' shares of docking (request session-switch-8: resolved)
+
+| Path | What |
+|---|---|
+| `src/sim/view/docking.ts` | `dockingReadout(a, t, craft): DockingReadout \| null`, built into every snapshot (`buildSnapshot` of snapshot.ts); `DOCKING_INSTRUMENT_RANGE` (200 m: 'far' beyond it) |
+| `src/sim/contact/capture.ts` | `measurePorts` takes what it reads of a vessel (`Pick<Vessel, 'q' \| 'r' \| 'v' \| 'w'>`): the view gives it its states about the body |
+| `src/sim/island/api.ts`, `island.ts`, `codec.ts` | THE ISLAND COMMAND `{ kind: 'controlPoint'; partKey: string \| null }` ("control from here"; an appended kind of the island codec's queued inputs) |
+| `src/session/commands.ts` | `PlayerCommands.armPort`, `undock`, `setControlPoint`: each an input of the pilot's seat, as `stage` is |
+| `src/pilot/dockingPilot.ts` | `createDockingPilot(defs, scenario, { ownPort, standoff?, stay?, attempts? }): DockingPilot` (`update(snapshot, commands, dt): ControlInputs`, `phase`, `done`, `failure`, `log`, `report`) |
+| `tests/unit/docking/dockingPilot.test.ts` (4), `dockSession.ts` | the instrument against the island's judge, the commands, the island command through the codec, THE FLIGHT |
+
+- **`Readouts.docking` IS THE ISLAND'S JUDGE.** There is a read-out when the helm's control part is a docking port
+  and a port of another vessel is targeted (or the own port is docked: its peer is then the port, the phase
+  'hard', nothing left to measure). The numbers are `measurePorts(target, own)` between the two port frames,
+  the very call `dockingHead` judges a capture by, taken from the target's port: `axial` (positive in front of
+  the face), `lateral` on the target port's roll reference and on the third axis of its triad, `angleDeg` the
+  misalignment as a rotation vector about the same two axes, `rollDeg` the error to the nearest allowed step,
+  `closing`, `lateralSpeed`, `rateDegPerS`; `within` is `withinEnvelope` against `pairEnvelope` of the two ports;
+  `compatible` is `portsCompatible`, `targetArmed` the target port's own flag; `phase` 'soft' while both ports
+  say so, else 'approach' within 200 m between the faces, else 'far'. Tested against the island's functions on
+  the session's own two vessels to 1e-9 m and 1e-7 deg.
+- **THE COMMANDS.** `armPort(portId, armed)` and `undock(portId)` are the island's commands of 505f6c08, mapped;
+  `undock` leaves rails warp first, as a stage does. `setControlPoint(partKey | null)` is NEW IN THE ISLAND:
+  the helm's control part becomes a COMMAND PART OR A DOCKING PORT OF THE CRAFT THE HELM IS ON (null: that
+  craft's own command part); refused with 'No such part on this craft' / 'Not a part to control from'. ONE LINE
+  FOR THE LEAD: **`IslandCommand` has a new member, `controlPoint`** (the `WireCommand` of that kind and shape
+  has been in the contract since sub-wave 3.2: no contract union changed; the shard's `ISLAND_COMMANDS` does
+  not name it yet: request server-persistence-14). The three SAS target modes were the session package's
+  already (`craftTargetHold` of src/sim/view/target.ts); nothing of them changed.
+- **THE DOCKING PILOT** reads the snapshot (the docking instrument; the target card's range and relative velocity
+  in the CTL frame; the navball's target marker, which is the direction from the own port to the target port in
+  the craft's axes; the port's own module state; the events) and acts through `setControlPoint`, `armPort`,
+  `setTarget`, `setSasMode('portAlign')`, `setSasEnabled`, `undock` and the levers (three translation axes,
+  roll). Phases: depart (undock, back to the stand-off, stop) > align ('portAlign' holds the axis, the roll
+  lever flies the roll to the nearest step, the thrusters hold the place) > approach (down the axis: the
+  lateral offset out first, the closing speed by the distance down to 0.10 m/s, inside 2.5 m only while the
+  instrument's flags are green) > capture (levers neutral, SAS off) > docked > leave (undock, back off by the
+  clock). A capture lost sends it back to the stand-off, up to three approaches. WHAT IT CAN FLY: a port on the
+  nose (within 20 deg of the craft's +Y), a target in the same island that does not manoeuvre; it fails by
+  name on anything else. It imports nothing of src/sim (the boundaries hold).
+- **THE FLIGHT** (`npx vitest run tests/unit/docking/dockingPilot.test.ts --reporter=verbose`; a `LocalSession`, the
+  loop of a client: a drained snapshot, `pilot.update`, `setControls`, four steps): the fleet's crew ferry as
+  it flies in orbit (assembly `kestrel-lf` less what the ascent sheds: 11.2 t, four thruster quads), mated in
+  the vehicle's file to a type C port on an avionics ring (750 kg), 400 km above the Earth. **Undocked at 0 s;
+  out to 7.8 m; the roll flown from 60 deg off a step to 0.2 (the type C port's steps are 120 deg apart, the
+  envelope allows 6); SOFT CAPTURE at 60.3 s with a gap of 0.099 m, lateral 0.018 m (limit 0.20), misalignment
+  0.06 deg (6), roll 0.16 deg (6), closing 0.104 m/s (0.03 to 0.30), lateral speed 0.002 m/s (0.08), rate
+  0.019 deg/s (0.6); HARD DOCK at 68.4 s (8.1 s after the capture); undocked again at 71.4 s; clear of the
+  port and done at 90.5 s.** Events, in order: `undocked`, `dockCapture` x 2, `docked`, `undocked`; no capture
+  lost, nothing destroyed or broken; 1.5 % of the thrusters' propellant. One approach.
+- **NOT MET, AND WHOSE IT IS: A HARD DOCK IN WHICH THE PILOT'S VESSEL IS THE ABSORBED ONE.** With the fleet's station
+  core as the target (15 t: the station is the dock's base) the same flight goes to the soft capture and the
+  step of the hard dock THROWS in the session (`TypeError ... reading 'bodyId'`, `PilotSeat.afterAdvance`): the
+  universe's host does not read the island's `docked` event, the absorbed vessel's row and the session's
+  roster stay as they were. `DOCK_TARGET=station npx vitest run tests/unit/docking/dockingPilot.test.ts -t "a
+  ferry that starts docked"` shows it; request universe-directory-28 has both faces of it (the second: after a
+  dock in which the OTHER vessel was absorbed and an undock, the reborn vessel cannot be held as a target,
+  which is why the pilot leaves the port by the clock and not by the target card). src/universe was not edited.
+- **NOT BUILT of the lead's item 3:** a RENDEZVOUS from another orbit (the pilot starts docked or with a port
+  targeted in its island: phasing and the transfer to the island are the generic transfer pilot's and the
+  universe's merge of islands; nothing of them is here); a port that is not on the nose; a target that
+  manoeuvres; the refuelled profile and the docked-start flight of the lead's note of 2026-11-30.
+
+### 12.4 NOT STARTED: THE STEP'S PROFILE (the lead's fourth item; request app-integration-28, "The session and the simulation")
+
+THE NEXT BUILDER'S FIRST ITEM, in the lead's words: measured in the browser mission through the menu (2560 x
+1440; `out/mission/browser-mission-menu.json`), the `sim` stage is 4.3 to 5.0 ms in EVERY frame of the vertical
+climb at warp 4 (four steps a frame: about 1.07 ms a step of the whole stack in the atmosphere), 11.9 ms in the
+frame of the ignition, 12.1 ms in one frame of a coast at warp 1000 (tei:coast), 9.3 ms in one of the lunar
+ascent, against a main thread's frame of 6 ms at p99 for everything. A predict step of ten craft is 0.048 ms
+and a state copy of the 38-part stack 3.9 us, so a millisecond a step is not the bodies' integration. TO DO:
+PROFILE the authoritative step of the Meridian stack headless at the pad, in the vertical climb, at the
+ignition and in a coast at warp 1000 (tools/sim has the cost tools: add one) and say where it goes (the
+aerodynamics per part, the thermal model, the joints, terrain queries, the impact prediction, the event log,
+the session's snapshot); then cut what can be cut WITHOUT changing one bit of the flight (the golden's hash
+`d534fd6218d2189d` at 596,915 steps is the proof, flown on the commit); state the step's cost per phase before
+and after, and what remains and why. No change of the step's results, no skipped physics, no lower rate: if
+the only way under the line changes the flight's bits, the numbers go to the lead and the work stops there.
+NOTHING OF IT WAS MEASURED OR CHANGED BY BUILDER 5. Where to begin: `tools/sim/flyMission.ts` and `flyFrames.ts`
+fly the golden mission headless (the phases are the pilot's: `--cpu-prof` on either gives the step's profile
+by phase); `tools/sim/stateCost.ts` has the predict step and the state copy the lead quotes; the session's own
+share of a frame (the plan's patches, the impact marker, the snapshot) is `LocalUniverseSession.step` /
+`afterAdvance` of src/session/local.ts and `Presenter.build`, beside `Island.step`.
+
+### 12.5 NOT DONE by builder 5, in the order to take them
+
+1. **THE STEP'S PROFILE** (12.4: the lead's fourth item, not started).
+2. **THE MID-PHASE OF THE PAIR PASS** (12.1, "where the rest goes"): `regime` costs 5.9 us for every pair whose
+   bounding spheres overlap, in contact or not: 2.7 ms of the 64-member pile's step, and the reason the pair
+   budget is 8 and not more. A separating-axis test before GJK in `walkPairs` (exact: it skips only pairs GJK
+   would report farther than the limit) is the cure to try; the mission's hash and the sweep's 5,120 flights
+   are its proof.
+3. **THE FIRST CONTROL TICK OF A PILE** (108 ms for 137 welds) and the bytes of a weld: one `replace` per staying
+   body instead of one per weld; no `outcome` beside a `replace` (12.1, "known costs").
+4. **THE CONTRACT'S LINES** of request server-persistence-13 (now eighteen fields); then `CONTACT_TUNING_DEFAULTS` goes.
+5. **"A PILE AT REST IS ONE BODY"**: not needed for the lead's line; if it is wanted for the wire (builder 3's
+   standing stream of pieces that lie awake on each other), its per-pair timer is state and the replica's
+   hash is the decision to bring to the lead first (11.5).
+6. Of docking: the universe's share of a hard dock (request universe-directory-28, blocking a ferry at a
+   station in a session); `controlPoint` on the shard and in the client's session (request
+   server-persistence-14); a rendezvous from another orbit, a side port, a manoeuvring target for the pilot.
+7. Builder 4's 11.5, items 4 to 6, and builder 3's 10.5, items 4 and 5, unchanged.
+
+### 12.6 Where builder 5 departed from the order, and what went wrong
+
+- The order held: (1) the pile, (2) the state form, (3) the session's and the pilots' shares; (4) was added
+  mid-round and is not started.
+- TWO READINGS OF THE LEAD'S RULE FOR THE BACKSTOP are mine and are said in 12.1: what "touch" means (a contact
+  was made, not "carried load": with the load reading the dense cloud stays above its budget), and that the
+  count is every pair the pass solved.
+- `MergedFragment.rule` and `IslandCounters.contactPairs` are additions nobody ordered (the proofs and the cost
+  tool read them); src/session/local.ts was touched for the second (its zero counters).
+- THE ONE LINE THE LEAD ASKED FOR BEFORE ANYTHING BUILDS ON THE STATE FORM could only be given in the final
+  report: a builder has no channel to the lead while it works. It is the first line of that report, the STATE
+  line above, and the first line of commit bdf8786d.
+- The mission was flown on the WORKING TREE (it does not start through `at-head`): once with the backstop
+  (57c41887's tree) and once with 12.3's tree (which holds bdf8786d); bdf8786d alone was not flown.
+- The docking pilot's test flies against a light target because of request universe-directory-28; the fleet's
+  station is one environment variable away and red.
+- Scratch of this round: `out/scratch/contact-docking/b5-*` (the cloud's counters with the pass's two calls
+  timed, the pieces' colliders, the session exploration and the pilot's log, the logs of every suite and gate).
