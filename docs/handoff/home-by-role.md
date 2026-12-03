@@ -10,14 +10,22 @@ site (`site.bodyId`), or, for code that has no site, `homeBodyId(defs)` of `src/
 the library's launch sites); the star is the snapshot's `starId` (`starBodyId(defs)` where there is no
 snapshot); a moon is an attractor child of the home body (`moonsOf`, `homeMoonId`).
 
+**TO bodies-activation's BUILDER: `tools/bodies/gate-expected.json` CAN LOSE THE THREE OF THIS PACKAGE FROM
+COMMIT 0ea4e4e2 ON** (tests/unit/render-core/frameMath.test.ts "hides a shining body behind the others ...";
+tests/unit/sky/probeScene.test.ts "low orbit: ..." and "far out (translunar) ...", THE SECOND RENAMED to "far
+out (translunar) every body of the focus system is planetshine and the probe holds the sky only"): all three
+are green on the activated layout (section 8). What stays on the list is the terrain guard's group, the lead's.
+
 ## 0. STATE (the newest line is the truth)
 
-- **2026-12-02 21:20 local, BUILDER 2: DECISION 2 (THE FRAME'S BODIES BY ROLE) IS BUILT AND COMMITTED
-  (0ea4e4e2); decisions 3 and 5 and the proof are not.** Headless: the three-body library packs every frame
-  uniform to the bit as before (114 frames, section 8); on the activated layout (`act2`, refreshed from the
-  working tree) the presentation suites are 715 of 715 with the three red tests green. QUEUED NOW, the first
-  browser batch of this package: the image gate on the live tree, on the pages of 0ea4e4e2 (decision 2 alone;
-  it is flown again after decisions 3 and 5). No other batch is queued.
+- **2026-12-02 21:30 local, BUILDER 2: THE THREE DECISIONS ARE BUILT AND COMMITTED, each with its unit test
+  on both libraries: decision 2, the frame's bodies (0ea4e4e2); decision 3, the map's body-orbit lines
+  (05af17c0); decision 5, the sky probe's albedo maps (16eaf735). Section 8 has each.** Headless on the
+  activated layout (`act2`, the working tree of 05af17c0): the presentation suites green, the three red tests
+  among them. THE PROOF (section 9) IS UNDER WAY: QUEUED, the image gate on the live tree (it waits for the one
+  GPU slot; it serves the HEAD of its start, 16eaf735 or later) and, on a CPU slot, the session's gate on the
+  live tree. No other batch is queued.
+- 2026-12-02 21:20 local, builder 2: decision 2 built and committed (0ea4e4e2); the first browser batch queued.
 
 - **2026-12-02 20:45 local, THE BUILDER'S CONTEXT IS PAST THE HALF (by its own estimate near two thirds): a
   successor is wanted for the lead's five decisions and for the whole browser proof.** Everything below is
@@ -218,6 +226,9 @@ wanted for the gate above); its layout is removed.
 
 ## 6. LEFT, EXACTLY, in order
 
+(BUILDER 2, 21:30: items 3, 5, 6 and 7 below are DONE - 0ea4e4e2, 05af17c0, 16eaf735, section 8; item 8's
+owed line is in; items 2 and 9 are the proof, section 9. The text below is builder 1's, kept as written.)
+
 1. (DONE, 3138b5dd: the two session tests. What was red in snapshotV2 on the activated layout was line 76 and
    its like, not 113: `frame.rebase` and `frame.previous` are computed between the two bodies, the body
    snapshots through the tree's root, and the two differ by 1.8e-7 m at 1 AU; the equality is stated with a
@@ -297,3 +308,146 @@ into it as `tools/bodies/activate.mjs` plans it (68 files, the credits merged), 
 and data/sky. Then `cd out/scratch/home-by-role/activated && node ../../../../tools/dev/heavy.mjs --class=cpu --
 npx vitest run <paths>`. `--remove` unlinks the links first and then deletes the tree (the rule of
 tools/bodies/lib/layout.mjs). Refresh it after every edit: it is a copy.
+
+## 8. BUILDER 2 (2026-12-02, from 21:00 local): the lead's decisions 2, 3 and 5 as built
+
+### 8.1 Decision 2, THE FRAME'S BODIES BY ROLE (0ea4e4e2; src/render/core/frame/bodies.ts)
+
+- **THE RULE.** `focusSystem(snapshot, defs)`: the body of `snapshot.frame.origin`, its ancestors up to the
+  root, the star (`snapshot.starId`: an ancestor where the tree hangs from it; stated by the snapshot where it
+  does not, as on three bodies), the origin body's attractor children. `frameBodyIds(snapshot, defs, cameraRoot,
+  max = MAX_BODIES)`: those bodies that the snapshot has, IN THE ORDER OF THEIR IDS. PROVISIONAL (the code's
+  header says so: planet-render owns the design in wave 5): where more than MAX_BODIES qualify the origin's
+  body and the star stay and the rest go by apparent angular radius at the camera, largest first.
+- **WHERE.** renderer.ts makes `frame.bodies` from it (the chosen bodies ONLY, a pose each), writes the Hapke
+  rows for it (`lighting.setBodies`: at the first frame as before, and again whenever the frame's bodies are
+  others), and takes the shine's receivers from it (`frameShine` of frame/math.ts, the renderer's old lines as
+  a pure function). `FrameContext.bodyPose(id)` SERVES EVERY BODY OF THE SNAPSHOT, as before.
+- **THE SHINE AND THE ECLIPSES.** `planetshineAt`, `shineVisibleFraction` and `sunVisibilityAt` (frame/math.ts)
+  take their sources and occluders from the focus system (the snapshot's order kept): the WGSL twins walk the
+  frame's bodies, and a planet of another system that crosses the star's direction is no eclipse and no light.
+  They take the WHOLE focus system, not the frame's four: where more than four qualify a source may have no
+  frame index (-1: lit without the occlusion test, as the uniform always allowed). The sky probe's weights
+  (`planetshineWeights`) call `planetshineAt` and so agree with the core on every library; nothing of
+  src/render/sky/probeScene.ts was changed. `nearestBody`, `atmosphereTransmittanceAlong` and the meter's
+  `aboveEveryAtmosphere` and `depthInAir` still walk every body of the snapshot: what is nearest and what air
+  a ray crosses are local questions with the same answer on both libraries.
+- **EVERY READER OF `frame.bodies`, READ** (none but the sky's far images needed a change):
+  - the core: frame/uniforms.ts 191-201 (the body block, the count, the star's index, the atmosphere layer =
+    place among the frame's bodies with air) and 228 (a shining body's frame index); renderer.ts
+    `litObjectInView` (the meter; a body outside the frame is under its 4 px line) and the shadow plan
+    (shadows/shadowSystem.ts:109: the casters); lab/labPlanet.ts 237 and 314; the WGSL of chunksFrame
+    (`bodyFlags`, `nearestBody`, `rootToFixed`), chunksLighting (`sunVisibility`, `shineVisibility`: loops to
+    `frame.counts.x`) and lighting/deferred.ts;
+  - features that find a body's frame index BY ID and already refuse one that is absent or >= MAX_BODIES:
+    terrain/feature.ts:1026 (and cover.ts, rocks.ts through the stored index), cockpit/feature.ts:640,
+    vehicle/siteFeature.ts:250; atmosphere/feature.ts 157, 359, 363 (`atmosphereLayers(frame.bodies, ...)`)
+    and clouds.ts:800; ocean/oceanFeature.ts:805 (the ocean body: the nearest non-star frame body);
+    sky/feature.ts 310 (scintillation) and 545 (the flare's air: the first frame body with an atmosphere),
+    sky/probeScene.ts:98 (the probe's bodies); vfx and ocean/vessels.ts through `bodyPose(id)`;
+  - labs and specs: labs/sky/main.ts (by `world.bodyId`), labs/terrain/labKit.ts:145 (`slice(0, 4)`),
+    labs/render-core/probes.ts:990, labs/ocean/labSky.ts:446 (the first frame body with air), labs/atmosphere,
+    labs/vfx, labs/cockpit/sky.ts; tests/browser integration/exposure.spec.ts:267, atmosphere/
+    smallshell.spec.ts:52, render-core/stability.spec.ts:58.
+- **"BODY 0" AS SPECIAL: ONE PLACE.** chunksLighting.ts 223, 244, 250 read `frame.bodies[max(s.bodyIndex, 0)]`
+  (the Hapke parameters, the sea's wind and absorption): a surface that belongs to no body (index -1) shaded
+  with the regolith or the water BRDF takes body 0's. In a home-system frame body 0 is the home body on both
+  libraries, by the order of the ids. Nothing else: `bodyIndex: 0` in terrain/feature.ts:475, cover.ts:890 and
+  rocks.ts:435 is a start value written over every frame; atmosphere/feature.ts:372 `selection.bodies[0]` is
+  the feature's own selection; the star's index is `counts.w`, never 0 by assumption.
+- **WHAT DRAWS A BODY THAT IS NOT IN THE FRAME: THE SKY'S FAR IMAGES, and nothing else.** sky/feature.ts
+  `prepareImpostors` walked `frame.bodies`; it walks `frame.snapshot.bodies` now and takes each pose from
+  `frame.bodyPose(id)` (two lines; on three bodies the same bodies in the same order). Terrain, air, sea,
+  clouds and the lab planet draw frame bodies only, as they did for a body beyond the first four.
+- **PROVEN.** (1) THREE BODIES, TO THE BIT: `out/scratch/home-by-role/frameBits.ts` recorded, on the tree of
+  c8296a4e with the renderer's old lines, the whole frame uniform block (760 floats), the frame's ids, the
+  Hapke ids and the shadow plan's bodies of 114 frames (the fake's 16 scenes under both render roots and with
+  parts, six session scenarios from the pad to entry, three cameras each: chase, 3.2 radii, 80 radii); after
+  the change the same frames through `frameBodyIds` and `frameShine`: 0 OF 114 DIFFER. (2)
+  tests/unit/render-core/frameBodies.test.ts, 7 tests on both libraries: the focus system at the home body, at
+  its moon, at the star and at a giant; a home-system frame is `earth, moon, sun` at 0, 1, 2 on both (it was
+  `sun, ceres, earth, moon` on 32); on three bodies the frame is every body in the snapshot's order; THE
+  UNIFORMS OF EVERY SCENE OF THE FAKE ARE THE SAME ON BOTH LIBRARIES (count 3, the star's index, the home
+  body's and the moon's blocks, the shine block and the sun's visibility to the bit; the star's place); the
+  rule beyond MAX_BODIES; a body outside the system lights and eclipses nothing, the moon still does. (3) THE
+  THREE RED TESTS ARE GREEN on the activated layout; two of them were of builder 1's kind and are by role now
+  (frameMath took "the first body that is neither the Earth nor the star" for the Moon: Ceres; probeScene
+  expected every snapshot body to be a light).
+- **WHAT THE FRAME HOLDS ON 32 BODIES** (`out/scratch/home-by-role/frameChoice.ts`): origin earth or moon:
+  `earth moon sun`; mars: `deimos mars phobos sun`; jupiter: 6 qualify, saturn 9, uranus 7, the sun 11 (the
+  star and ten bodies round it): four are taken by the provisional rule.
+- **KNOWN LIMITS, all of the provisional design** (request home-by-role-2): with the ORIGIN AT THE STAR (a
+  vessel in heliocentric space; `renderRoot: 'rootBody'` of a session on 32 bodies) no moon is a frame body,
+  whatever the camera is near; a body outside the frame that is larger on screen than the far image's
+  hand-over size is drawn by nothing; where more than four qualify the choice follows the camera without
+  hysteresis and the indices move when it changes; the sky takes at most 16 far images in the snapshot's
+  order (31 candidates on 32 bodies); docs/RENDER_API.md lines 126 and 183 still state "the first 4 bodies of
+  the snapshot" and "`FrameContext.bodies` lists every snapshot body" (the lead's document).
+
+### 8.2 Decision 3, THE MAP'S BODY-ORBIT LINES (05af17c0; src/map/bodyOrbits.ts)
+
+- THE RULE, as the lead re-worded it: S the star, F the body of the snapshot's frame; a body's SYSTEM HEAD is
+  the ancestor-or-self whose parent is S, the root of its tree where the star is not above it and for S
+  itself. (1) A body whose parent is not S: its line exactly when its head is F's head, at every zoom. (2) A
+  body whose parent is S: only when F is S or THE VIEW'S EXTENT exceeds the sphere of influence of F's head.
+  (3) No line for a non-attractor, a body without parent or orbit (the caller's test, as before).
+- THE VIEW'S EXTENT (`viewExtentAt`): half the height of the picture at the distance of F's head from the eye,
+  `|eye - head| * tan(fovY / 2)`: the planets' lines come in when the head's sphere no longer fills the
+  picture's height. A head without a sphere (the root of a tree) is never left.
+- IT IS A FILTER WHERE THE LINES ARE GATHERED (scene.ts: one view per build, one test per body; 5 lines).
+- PROVEN (tests/unit/map-view/bodyOrbits.test.ts, 5 on both libraries, sessions at the pad, translunar and in
+  lunar orbit): on three bodies the rule draws the Moon's line and nothing else in frames about the Earth and
+  about the Moon, cameras over either, extents 1e5 to 1e13 m, and the scene holds that line; on 32 bodies a
+  home-system scene holds the Moon's line ALONE (ten before), the planets' ten lines come in at 1.001 of the
+  Earth's sphere (9.25e8 m) and not at 0.999; a frame at the star draws the planets and no moon; a frame at
+  Saturn (or at one of its moons) draws its moons inside its sphere and the planets as well beyond it.
+- NOT LOOKED AT IN A PICTURE on 32 bodies: the lines come in at once, without a fade, as the player zooms.
+
+### 8.3 Decision 5, THE SKY PROBE'S ALBEDO MAPS (16eaf735; src/render/sky/probe.ts)
+
+- MEASURED (`out/scratch/home-by-role/albedoBytes.ts`: the files `loadAlbedoMaps` asks for, from the tile sets
+  on disk; file bytes, not transfer bytes): THE THREE-BODY LIBRARY 5 files, 782,566 B (tiles/index.json 251;
+  earth manifest 22,126 and albedoLowRes.png 374,477; moon 3,427 and 382,285). THE ACTIVATED LIBRARY 55 FILES,
+  15,052,486 B (14.36 MiB): 27 maps, 25 of them the new bodies' (50 files, 14,269,920 B more), each also a GPU
+  texture with its mips and a canvas read-back. AND A FAULT BESIDES THE BYTES: the probe has four slots and
+  gave them to the first four bodies of the library, `ariel, callisto, ceres, charon`: THE EARTH AND THE MOON
+  HAD NO MAP IN THE PROBE on 32 bodies.
+- THE CURE, one place: `loadAlbedoMaps(defs)` fetches the list of baked tile sets (as before, at the start) and
+  nothing else; `prepare(frame)` asks for the map of each FRAME BODY with terrain that was not asked for yet
+  (`albedoMapsWanted`), one fetch after the other. A new map takes a free slot, else the slot of the body
+  longest out of the frame, whose texture goes and is fetched again on its next need (`albedoSlotFor`); never
+  a frame body's slot.
+- ON THREE BODIES THE SAME FIVE FILES IN THE SAME ORDER (the Earth's two, then the Moon's two); they start at
+  the first frame, not at the feature's start (the probe is not idle before its first cycle either way). ON 32
+  BODIES A START IN THE HOME SYSTEM FETCHES THOSE FIVE FILES AND NOTHING OF THE 25 NEW TERRAIN BODIES.
+- A CONSEQUENCE, for sky-lighting: the far image of a body outside the frame has no albedo grid (its face's
+  mean albedo) until its system is the frame's: it is drawn with the body's mean colour (request home-by-role-2).
+- PROVEN headless (tests/unit/sky/probeAlbedo.test.ts, 4 on both libraries); in the browser by section 9.
+
+### 8.4 What changed, by file (lines before and after, against c8296a4e)
+
+| File | Before | After | What |
+|---|---|---|---|
+| src/render/core/frame/bodies.ts | - | 64 | NEW: `focusSystem`, `frameBodyIds` |
+| src/render/core/frame/math.ts | 352 | 388 | the three CPU twins by the focus system; `frameShine` |
+| src/render/core/renderer.ts | 1677 | 1675 | `frame.bodies` by role; the Hapke rows follow; the shine through `frameShine` |
+| src/render/core/index.ts | 54 | 56 | exports `focusSystem`, `frameBodyIds`, `frameShine` |
+| src/render/core/lighting/deferred.ts, shaders/chunksFrame.ts | 463, 382 | 463, 382 | comments only (the WGSL comment of BodyUniform among them) |
+| src/render/sky/feature.ts | 795 | 797 | the far images walk the snapshot |
+| src/render/sky/probe.ts | 415 | 510 | the albedo maps on first need |
+| src/map/bodyOrbits.ts | - | 69 | NEW: the rule |
+| src/map/scene.ts | 2161 | 2166 | the filter |
+| tests/unit/render-core/frameBodies.test.ts, tests/unit/map-view/bodyOrbits.test.ts, tests/unit/sky/probeAlbedo.test.ts | - | 285, 186, 118 | NEW |
+| tests/unit/render-core/frameMath.test.ts, tests/unit/sky/probeScene.test.ts, tests/unit/fakes/homeByRole.test.ts | 460, 128, 138 | 461, 132, 137 | by role; the guard's line |
+
+### Public API added by builder 2
+
+- `@/render/core`: `focusSystem(snapshot: SimSnapshot, defs: DefLibrary): ReadonlySet<string>`;
+  `frameBodyIds(snapshot: SimSnapshot, defs: DefLibrary, cameraRoot: Vec3, max?: number): string[]`;
+  `frameShine(frameIds: readonly string[], snapshot: SimSnapshot, defs: DefLibrary, cameraRoot: Vec3): ShineLight[][]`.
+  `FrameContext.bodies` IS THE FRAME'S BODIES (at most MAX_BODIES, by role, in id order), no longer every
+  body of the snapshot; a feature that wants every body walks `frame.snapshot.bodies` and asks `bodyPose(id)`.
+- `src/map/bodyOrbits.ts`: `systemHead(defs, bodyId, starId): string`; `viewExtentAt(camera, pointRoot): number`;
+  `orbitLineView(snapshot, defs, camera): OrbitLineView`; `bodyOrbitLineDrawn(defs, bodyId, view): boolean`.
+- `src/render/sky/probe.ts`: `PROBE_ALBEDO_SLOTS`; `albedoMapsWanted(frameIds, defs, asked): string[]`;
+  `albedoSlotFor(slots, frameIds, lastInFrame): number`.
