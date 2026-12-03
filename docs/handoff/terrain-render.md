@@ -1407,13 +1407,26 @@ first lines of this section are always true; they are rewritten with every step.
   structures' textures changed (79ac4d7f, cold-start builder 2, not gated by its own account).
   What the gate shows of 15.4: `leo-day` and every other orbital view are drawn with NO layer of a material
   set read, the ascents at 10 and 40 km with the coarse scales only, the ground views with all: 0 pixels.
-- LEFT, IN ORDER: GPU batch A (queued at the time of writing: the flight spec AFTER, without which item 2's
-  two lines are not shown met, and the ocean's states spec, the acceptance of `ocean-15`, with 12 loads a
-  checkpoint); batch B (the terrain's own smoke, integrity and pops specs; the budget table); then the
-  resolutions of requests `app-integration-27` and `ocean-15` with what those runs say. Item 4
-  (`terrain-render-9`) is read and NOT done: 15.5.
-- NOT RUN: the flight spec on the cures (nothing of item 2's cures and of the selection kept at rest has
-  been MEASURED), the ocean's states spec, the terrain's own browser specs, the budget table.
+- LEFT, IN ORDER, WITH THE EXACT COMMANDS (one queued GPU job a builder at a time; `gpu` = alone on the GPU,
+  for anything that measures a time; `gpu-shared` = runs that assert no time and write into a directory of
+  their own):
+  1. THE FLIGHT SPEC AFTER, without which item 2's two lines are NOT shown met (25 minutes of GPU):
+     `node tools/dev/heavy.mjs --class=gpu -- node out/scratch/terrain-render/batch.mjs flight a`
+     (= `npx playwright test tests/browser/terrain/flight.perf.spec.ts --project=perf`; the log goes to
+     out/scratch/terrain-render/logs/a-flight.log, the numbers to out/terrain/flight-perf-<commit>.json;
+     read its `[flight]` lines against the BEFORE table of 15.2). It was queued at 20:46Z of 2026-12-03 -
+     queued a second time: the first ticket, of 20:04Z, was given up by this builder's own cancel and
+     re-queue, against the lead's rule, which arrived a minute later; the place in the line was lost.
+  2. THE OCEAN'S STATES SPEC, the acceptance of `ocean-15` (pictures compared, no time):
+     `OCEAN_STATES_CHECKPOINTS=shoreline,pad-noon,sweep-app-pad OCEAN_STATES_LOADS=20 node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/ocean/states.spec.ts --project=functional`
+  3. THE TERRAIN'S OWN SPECS on this round's code (no holes on the descents, the pop detector's six paths):
+     `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/smoke.spec.ts tests/browser/terrain/integrity.spec.ts tests/browser/terrain/pops.spec.ts --project=functional`
+  4. THE BUDGET TABLE (within 3 % on the median):
+     `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/budget.perf.spec.ts --project=perf`
+  5. The resolutions of requests `app-integration-27` and `ocean-15` (both still `open`) with what 1 and 2
+     say. Item 4 (`terrain-render-9`) is read and NOT done: 15.5.
+- NOT RUN: 1 to 4 above. Nothing of item 2's cures and of the selection kept at rest has been MEASURED in
+  a browser; what is shown of them is headless (counts) and the image gate (the pictures did not move).
 
 ### 15.1 Item 1: a body the authority does not hold (request app-integration-30; 62082888)
 
