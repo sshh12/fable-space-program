@@ -328,20 +328,10 @@ describe('the directory seam across two isolates: the universe on this thread, i
     second.host.immigrate(inProcess!);
     first.host.dispose();
     await fly(c, second, 8);
-    // THE SAME CONTROL WITH THE PILOT'S INPUT NUMBER HANDED ON (a host numbers an account's inputs itself, and
-    // `MigratingIsland` does not carry the number: the test reaches into the two hosts for it).
-    const d = await bench();
-    const dFirst = localHost(d);
-    await seated(d, dFirst);
-    await fly(d, dFirst, 8);
-    const dSecond = localHost(d);
-    const dMoving = dFirst.host.emigrate([...dFirst.host.islands.keys()][0]!);
-    dSecond.host.immigrate(dMoving!);
-    const numbers = (h: UniverseHost): Map<string, number> => (h as unknown as { inputSeq: Map<string, number> }).inputSeq;
-    for (const [accountId, seq] of numbers(dFirst.host)) numbers(dSecond.host).set(accountId, seq);
-    dFirst.host.dispose();
-    await fly(d, dSecond, 8);
-    report.migrationInOneIsolate = { firstRecordThatDiffers: differsAt(c.record, a.record), withTheInputNumberHandedOn: differsAt(d.record, a.record), records: a.record.length, movedAtRecord: c.record.findIndex((l) => l.startsWith(`i1:${inProcess!.tick}:`)) };
+    // (THE PILOT'S INPUT NUMBER TRAVELS WITH THE ISLAND since the universe's 2063fa90, `MigratingIsland.inputSeqs`:
+    // request universe-directory-25, item 1. Until then the receiving host numbered the pilot's inputs from 1
+    // again, the first pass after the move differed, and this test handed the number on itself to show it.)
+    report.migrationInOneIsolate = { firstRecordThatDiffers: differsAt(c.record, a.record), records: a.record.length, movedAtRecord: c.record.findIndex((l) => l.startsWith(`i1:${inProcess!.tick}:`)) };
     keep();
 
     const b = await bench();
@@ -364,12 +354,10 @@ describe('the directory seam across two isolates: the universe on this thread, i
     console.log(`the seam, a migration: ${JSON.stringify({ inOneIsolate: report.migrationInOneIsolate, betweenIsolates: report.migration })}`);
     // THE TRANSPORT ADDS NOTHING: between two isolates the migration is the migration between two hosts of one.
     expect(differsAt(b.record, c.record), 'between two isolates as between two hosts of one').toBe(-1);
-    // WITH THE PILOT'S INPUT NUMBER HANDED ON it is the flight that never moved, hash for hash.
-    expect(differsAt(d.record, a.record), 'the flight that never moved, the input number handed on').toBe(-1);
-    // WITHOUT IT THE FIRST PASS AFTER THE MOVE DIFFERS, in one isolate as between two (request universe-directory-25,
-    // item 1: `MigratingIsland` does not carry what the host numbers an account's inputs with; `ShardCore.migrate`
-    // has the same fault). When this line goes red the universe carries the number: assert -1 here and drop `d`.
-    expect(differsAt(c.record, a.record), 'a migrated island numbers its pilot\'s inputs from 1 again').toBe((report.migrationInOneIsolate as { movedAtRecord: number }).movedAtRecord + 1);
+    // AND IT IS THE FLIGHT THAT NEVER MOVED, HASH FOR HASH, the pilot's levers moving after the move: between two
+    // hosts of one isolate and between two isolates.
+    expect(differsAt(c.record, a.record), 'a migration between two hosts of one isolate against the flight that never moved').toBe(-1);
+    expect(differsAt(b.record, a.record), 'a migration between two isolates against the flight that never moved').toBe(-1);
   }, 600_000);
 
   it('AN ISOLATE KILLED IN THE ASCENT: the directory and its store stand; another isolate takes the island from what was written, and the flight goes on', async () => {
