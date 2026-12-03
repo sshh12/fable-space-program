@@ -15,7 +15,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { IslandKeyMessage, IslandOpBody, IslandOpMessage, IslandSlowMessage } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
-import { codecCopier, PredictingReplica, RING_STRIDE, stateCopier, type Correction, type OwnInput } from '@/client/net/replica';
+import { codecCopier, CORRECTION_SIZES_KEPT, PredictingReplica, RING_STRIDE, stateCopier, type Correction, type OwnInput } from '@/client/net/replica';
 import { canonicalPoseOp } from '@/net';
 import type { AdvanceReport, AppliedOp, InputReceipt, Island, IslandInput } from '@/sim/island';
 import { islandSlowOf, slowValuesOf, wireControlsOf } from '@/universe/messages';
@@ -701,5 +701,44 @@ describe.each([
     expect(lost.replica.standAt(lost.t0 + 60 * STEP + 12_345)).toBe(false);
     expect(lost.replica.island!.tick).toBe(stood);
     expect(lost.replica.needsResync).toBeNull();
+  });
+
+  /**
+   * REVIEW 1, FINDING 12: `ReplicaStats.correctionSizes` took one number per correction for the life of the
+   * replica (a session with stalls makes hundreds a minute, and `NetSession.netStats()` walked the list at every
+   * call), and `reported` kept the last control state of every vessel id a frame ever named until the next
+   * island was sent.
+   */
+  it('NOTHING THE REPLICA KEEPS GROWS WITH THE LENGTH OF A FLIGHT: after more corrections than the list of their sizes holds, the list is the newest 512 and the largest of all is kept apart; the control state of a vessel that is gone is let go; everything else stands bounded', () => {
+    const t = new Twin(true, 6, true);
+    t.run(130);
+    const start = t.replica.held();
+    // (The other pilot's craft is stepped: the keys state its controls, and the replica keeps the last of them.)
+    expect(start.reported).toBe(1);
+    // The server takes every other vessel out of the island: the control state the replica kept goes with its vessel.
+    for (const id of ['bravo', 'aaa']) {
+      const body: IslandOpBody = { op: 'remove', slot: t.server.member(id)!.slot, reason: 'removed' };
+      t.sendOp({ tick: t.server.tick, vesselId: id, body, checksum: t.server.applyOp(body) } as AppliedOp);
+    }
+    // More corrections than the list holds: the server moves the pilot's craft, one of the moves much the largest.
+    for (let i = 0; i < CORRECTION_SIZES_KEPT + 30; i++) {
+      t.sendOp(t.nudge('alpha', i === 5 ? 3 : 0.01 + (i % 5) * 0.01));
+      t.run(WAY + 2);
+    }
+    const stats = t.replica.stats;
+    const held = t.replica.held();
+    const line = `corrections ${stats.corrections}, sizes kept ${stats.correctionSizes.length}, the largest of all ${stats.correctionMax.toFixed(2)} m, the largest kept ${Math.max(...stats.correctionSizes).toFixed(2)} m; held ${JSON.stringify(held)} (at the start ${JSON.stringify(start)})`;
+    expect(stats.corrections, line).toBeGreaterThan(CORRECTION_SIZES_KEPT);
+    expect(stats.correctionSizes.length, line).toBe(CORRECTION_SIZES_KEPT);
+    expect(stats.correctionMax, line).toBeGreaterThan(2.9);
+    expect(Math.max(...stats.correctionSizes), line).toBeLessThan(1);
+    expect(t.replica.island!.members.map((m) => m.vessel.id), line).toEqual(['alpha']);
+    expect(held.reported, line).toBe(0);
+    // (The ring is its dense second and its tail of one state in eight ticks over six seconds, the poses the dense second,
+    // the logs what the tail reaches: 90 operations at one every eight ticks. Nothing follows the 4,300 ticks flown.)
+    expect(held.ring, line).toBeLessThanOrEqual(120 + 720 / 8 + 8);
+    expect(held.poses, line).toBeLessThanOrEqual(start.poses + 8);
+    for (const what of ['ops', 'own', 'states', 'told', 'samples', 'made', 'replaced'] as const) expect(held[what], `${what}: ${line}`).toBeLessThan(128);
+    t.expectTheServersIsland();
   });
 });

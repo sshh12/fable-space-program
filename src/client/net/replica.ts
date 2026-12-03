@@ -68,8 +68,9 @@ export interface ReplicaStats {
   rollbackCauses: Record<string, number>;
   replayTicks: number;
   deepest: number;
-  /** Replays that moved a member beyond tolerance, with their sizes, m. */
+  /** Replays that moved a member beyond tolerance; the largest of them, m; and the sizes of the newest `CORRECTION_SIZES_KEPT`, oldest first (the list is bounded: a session with stalls makes hundreds a minute). */
   corrections: number;
+  correctionMax: number;
   correctionSizes: number[];
   /** Own inputs the server applied at another tick than they were stamped for. */
   retimed: number;
@@ -348,6 +349,9 @@ export function stateCopier(deps: IslandDeps): IslandCopier<StateCopy> {
 /** One state in this many ticks is kept in the ring's tail. */
 export const TAIL_STRIDE = 8;
 
+/** How many of the newest corrections' sizes `ReplicaStats.correctionSizes` keeps. */
+export const CORRECTION_SIZES_KEPT = 512;
+
 /** The stride of a ring that holds one state in a control tick's steps (`ReplicaOptions.ringStride`: an option, not the default). */
 export const RING_STRIDE = CONTROL_TICK_STEPS;
 
@@ -380,7 +384,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 } };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 } };
 
   /**
    * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
@@ -442,8 +446,9 @@ export class PredictingReplica {
   /** The newest `islandSlow` not yet compared, and the tick of one that differed (the second in a row asks for the island). */
   private slowWaiting: IslandSlowMessage | null = null;
   private slowSuspectTick: number | null = null;
-  /** The last control state reported per vessel id. */
+  /** The last control state reported per vessel id (of members: one that is gone is let go when the member count next changes, `trim`), and the member count it was last looked through at. */
   private readonly reported = new Map<string, { tick: number; controls: WireControlState }>();
+  private reportedFor = -1;
   private order = 0;
   /** The oldest tick something arrived for since the last advance (Infinity = nothing), and what. */
   private dirty = Infinity;
@@ -1453,6 +1458,13 @@ export class PredictingReplica {
     // (An input the server never answers, dropped by a rate limit or with a session that ended, steers nothing after the gateway's buffer span.)
     const forgotten = horizon - Math.ceil((WIRE_CONSTANTS.inputBufferMs * TICKS_PER_SECOND) / 1000);
     if (this.own.length > 0) this.own = this.own.filter((e) => (e.late ?? e.stamp) >= (e.confirmed ? horizon : forgotten));
+    // (The last control state of a vessel that is no member any more is let go: it was kept until the next island was
+    // sent, for every vessel id a frame ever named. A replay that brings the vessel back logs its state again, which
+    // changes nothing: a control state is a state, not an increment.)
+    if (this.reported.size > 0 && island.members.length !== this.reportedFor) {
+      this.reportedFor = island.members.length;
+      for (const id of [...this.reported.keys()]) if (island.member(id) === null) this.reported.delete(id);
+    }
   }
 
   // ---------------------------------------------------------------------------------------- reading
@@ -1507,7 +1519,9 @@ export class PredictingReplica {
     }
     if (!beyond) return null;
     this.stats.corrections++;
+    if (size > this.stats.correctionMax) this.stats.correctionMax = size;
     this.stats.correctionSizes.push(size);
+    if (this.stats.correctionSizes.length > CORRECTION_SIZES_KEPT) this.stats.correctionSizes.splice(0, this.stats.correctionSizes.length - CORRECTION_SIZES_KEPT);
     return { tick: island.tick, fromTick, size, vesselId: worst, offsets, causes, wreck };
   }
 
@@ -1531,6 +1545,11 @@ export class PredictingReplica {
   /** The ticks the ring holds, ascending. */
   ringTicks(): number[] {
     return [...this.ring.keys()].sort((a, b) => a - b);
+  }
+
+  /** HOW MUCH THE REPLICA KEEPS, by what (the proof that nothing of it grows with the length of a flight: every one is bounded by `trim`, by a count, or by the island's members). */
+  held(): Record<'ring' | 'poses' | 'ops' | 'own' | 'states' | 'told' | 'samples' | 'made' | 'reported' | 'correctionSizes' | 'replaced', number> {
+    return { ring: this.ring.size, poses: this.poses.size, ops: this.ops.length, own: this.own.length, states: this.states.length, told: this.told.length, samples: this.samples.size, made: this.made.size, reported: this.reported.size, correctionSizes: this.stats.correctionSizes.length, replaced: this.replaced.size };
   }
 
   takeDepartures(): Departure[] {

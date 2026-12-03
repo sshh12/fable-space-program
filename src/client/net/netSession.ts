@@ -108,7 +108,7 @@ export interface NetStats {
   /** How far the picture stands back from the lead under a threshold watch, ms (`NetSession.drain`): the picture is `leadMs - drainMs` ahead of the server's clock. */
   drainMs: number;
   durableTick: number | null;
-  /** Corrections of what was drawn: count, the largest and every size, m; those above 5 m ("RESYNCED") and the scheduler's time of the last, ms. */
+  /** Corrections of what was drawn: count, the largest of all and the sizes of the newest 512, m (`ReplicaStats.correctionSizes`: bounded); those above 5 m ("RESYNCED") and the scheduler's time of the last, ms. */
   corrections: { count: number; maxSize: number; sizes: readonly number[]; resynced: number; resyncedAtMs: number | null };
   /** Own inputs the server applied at another tick (each a correction, never a reversal). */
   retimed: number;
@@ -2155,8 +2155,7 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /** What `window.__test.net()` returns. */
   netStats(): NetStats {
     const r = this.replica.stats;
-    let maxSize = 0;
-    for (const s of r.correctionSizes) if (s > maxSize) maxSize = s;
+    const maxSize = r.correctionMax;
     return {
       rttMs: this.client.clock ? this.client.clock.rttMs : null,
       inputMarginMs: this.client.inputMarginMs,
