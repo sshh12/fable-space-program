@@ -219,6 +219,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    */
   private readonly liftoffs = new Map<string, number>();
   private padded = 0;
+  /** The vessels a hard dock merged into another, by id, until an undock makes a vessel of that id again (`noticeLoss`: such a vessel is not destroyed). */
+  private readonly absorbed = new Set<string>();
   /**
    * A launch request is being answered (`spawn`: a session has at most one in flight). It is PENDING while the
    * ground under its pad is on its way from the tiles: `launching` is what `cancelSpawn` resolves it with
@@ -997,6 +999,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     // (Before `ready` there is no start state to move: the craft enters the universe when its ground is in. A frame
     // loop that never awaits passes its frames and the clock stands, as it does while the session is held.)
     if (!this.started || this.held) return;
+    this.noticeLoss();
     const burnFrom = this.noSeat ? null : this.seat.beforeStep(this.tick % CONTROL_TICK_STEPS === 0);
     const ut0 = this.ut;
     const h = this.hostedIsland();
@@ -1019,6 +1022,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     }
     this.others();
     if (report) this.absorbView(report, ut0);
+    this.noticeLoss();
     if (!this.noSeat) this.seat.afterStep(burnFrom);
     if (report?.incompleteTerrain) this.incompleteQueries++;
     this.revision++;
@@ -1059,6 +1063,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private heard(islandId: string | null, bodyId: string, events: readonly SimEvent[]): void {
     // (A craft that stood on its pad has its clamps released: the tick it lifted off at, for its ship record.)
     if (this.padded > 0) for (const e of events) if (e.type === 'clampsReleased') this.liftedOff(e.vesselId, nearestTick(e.ut));
+    for (const e of events) {
+      if (e.type === 'docked') this.absorbed.add(e.absorbedVesselId);
+      else if (e.type === 'undocked') for (const id of e.newVesselIds) this.absorbed.delete(id);
+    }
     if (islandId === null) {
       for (const e of events) this.view.push(e);
       return;
@@ -1136,6 +1144,30 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.onPad.delete(v.id);
     // The pilot's own vessel, gone by the directory's rule (beyond the lost distance, rolled back): nothing is left to fly.
     if (v === this.active && this.view.present && this.view.entry(v) === null) this.view.lose({ vesselId: v.id, name: v.name, vessel: v, bodyId: fate.bodyId, ut: fate.ut, reason: 'destroyed', latitude: fate.latitude, longitude: fate.longitude, revision: 0 });
+  }
+
+  /**
+   * THE PILOT'S VESSEL WAS DESTROYED AND NO ADVANCE SAID SO (the lead's order of 2026-12-03, with the seat's rule:
+   * `PilotSeat.vacant`): an operation ended it in its island outside a step of the session (what a session over a
+   * replica is handed of its own craft; in a local session, anything that applies an operation to the island by
+   * itself), so no departure and no fate came with a report. The session looks before it steps, after it has
+   * stepped and before anything is presented: a vessel that is destroyed (no part left) and held by nothing is
+   * LOST as any other - its fate on record and said once (`vesselRemoved`), the view told (`Presenter.lose`: the
+   * snapshot names no active vessel from here, and follows what is left), out of the roster at the next control
+   * tick, where the session's rule of a loss applies as it always did (a survivor of hers, else the wreck).
+   * NOT a vessel that a hard dock merged into another: it is not destroyed, and the pilot is seated on the
+   * assembly by the host's following of the dock (request universe-directory-28).
+   */
+  private noticeLoss(): void {
+    const v = this.active;
+    if (v === null || this.noSeat || this.gone.has(v) || !(v.destroyed || v.parts.length === 0) || this.absorbed.has(v.id) || !this.seat.vacant) return;
+    const island = this.hostedIsland()?.island ?? null;
+    const bodyId = island !== null ? island.bodyId : this.frames.system.rootId;
+    const ut = this.ut;
+    // (A vessel that left its island has its state about the island's body, as every departure has.)
+    const dirFixed = quat.rotateInv(this.frames.orientAt(bodyId, ut), v3.normalize(v.r));
+    this.lost({ vesselId: v.id, name: v.name, vessel: v, bodyId, ut, reason: 'destroyed', latitude: Math.atan2(dirFixed.z, Math.hypot(dirFixed.x, dirFixed.y)), longitude: Math.atan2(dirFixed.y, dirFixed.x), from: 'outside' });
+    this.touch();
   }
 
   /**
@@ -1270,6 +1302,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     }
     this.others();
     if (report) this.absorbView(report, ut0);
+    this.noticeLoss();
     if (this.tick === from) return;
     this.railsWarpActive = true;
     this.revision++;
@@ -1350,6 +1383,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   /** The plan and the warp limits brought up to date. */
   refresh(): void {
+    this.noticeLoss();
     this.ensurePatches();
     this.refreshWarp();
   }

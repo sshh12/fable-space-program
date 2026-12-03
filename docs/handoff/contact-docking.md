@@ -8,6 +8,20 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-03, builder 6, RUNNING (section 13 is builder 6's; where it differs from 1 to 12, 13 is right). FOUR
+  COMMITS: **ac880bbf** `contactTuning(rules)` IS `rules.contact` (the contract has the eighteen fields since the
+  server's 47ba10d8; `CONTACT_TUNING_DEFAULTS` is gone); **53120397** THE STEP'S COST TOOL (`tools/sim/stepCost.ts`)
+  and three exact cuts (13.1, 13.2: the digest of every snapshot of the flight is the one before); **eb9170f1**
+  THE IMPACT HINT DOES NOT FOLLOW A MARKER THAT RUNS (it changes WHEN THE TERRAIN IS PREFETCHED: 197 requests
+  in the flight where 3,715 were; the snapshot's `terrain.complete` differs, nothing else: 13.2); **1e4541f6** A SEAT
+  WHOSE VESSEL IS GONE READS NOTHING OF IT AND NEVER THROWS (13.5; requests universe-directory-28's first face and
+  netcode-client-5: the hosts' own reads of `view.focus()` after such a step are NOT cured, they are the hosts').
+  THE MISSION on the tree with all of it and 47ba10d8: 38 of 39 at `d534fd6218d2189d`, 596,915 steps. ITEM 1
+  (request app-integration-28) IS MEASURED AND PARTLY CUT, NOT CLOSED: 13.1 has where the time goes (the step is
+  not a millisecond; half of the `sim` stage is the snapshot; the single frames are the garbage collector, the
+  clamps' split and the pairs after a staging), 13.3 what is not done of it. NOT STARTED: item 2 (the pile's
+  mid-phase and first control tick), the lead's added item (a grinding debris pair's stream cost: 13.6 has the
+  order), item 3 (waits for the universe's commit), item 4.
 - 2026-12-03, builder 5, AT THE STOP (section 12 is builder 5's; where it differs from 1 to 11, 12 is right).
   THREE COMMITS: **57c41887** the pile's cost backstop (it changes what a wreck with more than 8 pairs in contact
   does), **bdf8786d** THE STATE FORM IS FORM 2 (its bytes changed: the surface state, one byte; the server's and
@@ -1414,3 +1428,215 @@ share of a frame (the plan's patches, the impact marker, the snapshot) is `Local
   station is one environment variable away and red.
 - Scratch of this round: `out/scratch/contact-docking/b5-*` (the cloud's counters with the pass's two calls
   timed, the pieces' colliders, the session exploration and the pilot's log, the logs of every suite and gate).
+
+## 13. BUILDER 6 (2026-12-03): the step's cost in the app's frames, the seat without a vessel, and what is left
+
+The lead's items, in order: (1) THE STEP'S COST IN THE APP'S FRAMES (request app-integration-28: 13.1 to 13.3);
+(2) the pile's remaining cost (the mid-phase of the pair pass, the first control tick: NOT STARTED, 13.6);
+(2b, added mid-round) the stream cost of a debris pair that grinds (NOT STARTED, 13.6 has the order in full);
+(3) docking in a session when the pilot's craft is the absorbed one (waits for the universe's commit); (4) what
+12.5 lists as not built. Two small orders came in between and are done: the rules test (13.4), the seat (13.5).
+Where this section and 1 to 12 differ, this one is right.
+
+### 13.1 WHERE THE `sim` STAGE GOES (`tools/sim/stepCost.ts`; request app-integration-28)
+
+`node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/stepCost.ts [--until-phase name] [--profile | --alloc |
+--parts | --frames n,n | --digest | --digest-less-pending [--digest-keys]] [--tree depth --root fn@file --phases a,b]`
+flies the mission THE WAY THE APP'S FRAME DOES (src/app/game.ts, the stage `sim`: `advance(1/60, onControlTick)`
+with the scripted pilot in the control ticks, then `snapshot()`; the loop of tests/mission/browser-loop.test.ts)
+on the real tiles, and takes every frame apart. Headless Node 24 on this machine; THE BROWSER'S STAGE IS 1.2 TO
+1.7 TIMES THESE in the phases compared (vertical p99 3.4 ms here, 5.0 in the browser mission; pitch programme 2.0
+and 3.6; m2Ascent 1.3 and 2.2; braking 1.6 and 1.9), and its single frames are the same frames (the ignition 12.0
+ms here, 11.9 there).
+
+- **THE STEP IS NOT A MILLISECOND.** At warp 4 a 60 Hz frame makes EIGHT steps, not four (the lead's "1.07 ms a
+  step" was a p99 of 4.3 to 5.0 ms over four). A step (`LocalSession.step`: the island's step and what the session
+  does around it) at the median / p99, in microseconds, BEFORE any cut: prelaunch 17 / 78, vertical 57 / 304,
+  pitch programme 28 / 568, m2Ascent 15 / 103, braking 12 / 509, lunar ascent 14 / 773, entry 11 / 380, the
+  coasts 10 to 18 / 40 to 140. In the vertical climb (the 38-part stack, 116 us a step with the profiler on): the
+  vessel's step 58 (the ground probes near the pad 24, the mass properties 11, SAS and the actuators 7), the
+  island's control-tick work 8 (the terrain regime), the pair pass's look 5, the host's upkeep 9, the plan kept
+  current 10 (`ensurePatches`: a prediction every 12 steps, 50 us typically, up to 1 ms), the objectives 6.
+  Aerodynamics per part (0.8 us a step), the thermal model (0.8), the event log and the joints' loads (0.9) are
+  not where it goes.
+- **HALF OF THE STAGE IS THE SNAPSHOT.** `Presenter.build` is 38 to 82 % of the stage in every phase (--parts:
+  ignition 52 %, vertical 38, pitch programme 41, m2Ascent 56, parking coast 66, braking 42, lunar ascent 40,
+  tei:coast 82, entry 52): 146 us a build with the 38-part stack, 45 to 55 us with the spacecraft alone - of
+  which the 31 bodies (their states, their osculating conics) were 43 %, the vessel's parts 20 %, the read-outs
+  19 %. A PLAYER'S FRAME builds one (`snapshot()`); THE BROWSER MISSION'S FRAME BUILDS THREE at warp 4: the
+  scripted pilot `peek()`s at each of its two control ticks. The table's last columns are the frame without the
+  pilot's ticks ("player").
+- **THE STEP'S p99 IN POWERED FLIGHT WAS THE IMPACT HINT.** `PilotSeat.hintImpact` gave the island the plan's impact
+  marker at every control tick; the island asked the terrain authority for a 3 km disc whenever the marker had
+  moved 500 m; under thrust it runs at kilometres a second: 667 requests in the pitch programme, 1,342 in the
+  lunar ascent, 624 in the braking, 736 in the entry, each 0.43 to 0.53 ms of the authority's work
+  (`discRequests`, `tilesInDisc`) inside the step: 20 to 28 % of those phases' stage.
+- **THE SINGLE FRAMES.** (a) THE GARBAGE COLLECTOR: the flight allocates 122 GB (--alloc; 0.74 MB a frame at the
+  mean, 2.2 MB in the climb), 73 % of it in the snapshot builds; `npx tsx --trace-gc tools/sim/stepCost.ts` counts
+  1,825 scavenges (0.52 ms each at the mean, up to 3.1) and 38 collections of the old generation with pauses of
+  2 to 10.8 ms plus their marking steps: THOSE are the frames of 8 to 22 ms with no event in the coasts (tei:coast
+  at warp 1000: 21.3 ms here, 12.1 in the browser), the lunar ascent (9.7; 9.3), the entry, under the canopies.
+  They fall where the allocation counter says, not where work is: profiled one by one (--frames) the same frames
+  of the next run cost 0.6 to 1.8 ms, and frame 34602 (tli:tail) is 13.5 ms of collector in every run. (b) THE
+  IGNITION, 11 to 16 ms in one step (`clampsReleased`): the stage's split (the clamps' vessel is born:
+  `processPending`, structure, mass properties: 3.8 ms), the clearance of the two new vessels (`clearNascent`:
+  2 to 3 ms of GJK), the host's row and formation (1 to 2 ms), the plan's first prediction off the pad and the
+  LIFTOFF milestone's record (2.4 ms), the snapshot with a new vessel (2.1 ms). (c) A STAGE'S FIRING (the
+  fairing and the tower: frame 5481, 10 to 12 ms): the command's own split in the pilot's control tick (2.5 ms),
+  the new pieces' clearance (4 ms) and colliders (1 ms); and THE FRAMES AFTER IT (5482 to 5490, 5 to 10 ms each
+  at warp 4): `pairGroups` > `advance` > `walkPairs`, 0.8 ms a step of GJK between the panels and the stack while
+  their bounding spheres overlap - the same cost as the pile's mid-phase (12.1, "where the rest goes"; item 2).
+- **THE SESSION'S OWN SHARE** around the island's step (`LocalUniverseSession.step`, `afterAdvance`): 20 to 35 % of a
+  step; no single large item once the hint is cut (the plan's refresh, the host's report per control tick, the
+  objectives' look).
+
+BEFORE (commit 06b7bd9d's sources, one other CPU slot busy at times: an upper bound by PACKAGE_RULES 16; the
+whole table is `out/scratch/contact-docking/b6-before.log`; the frame's `sim` stage in ms, a step in us):
+
+| Phase | steps a frame | step p50 / p99 / largest | snapshot p50 | `sim` p50 / p99 / largest |
+|---|---|---|---|---|
+| prelaunch | 1.2 | 17 / 78 / 460 | 80 | 0.18 / 0.82 / 2.91 |
+| ignition | 2 | 23 / 585 / 10,967 | 91 | 0.22 / 4.55 / 12.04 |
+| vertical | 8 | 57 / 304 / 2,499 | 137 | 0.96 / 3.39 / 4.76 |
+| pitchProgramme | 8 | 28 / 568 / 1,523 | 118 | 0.79 / 2.04 / 3.66 |
+| m2Ascent | 8 | 15 / 103 / 3,730 | 83 | 0.41 / 1.29 / 9.99 |
+| parkingCoast | 2.3 | 18 / 94 / 910 | 66 | 0.15 / 0.93 / 4.05 |
+| braking | 5.2 | 12 / 509 / 2,327 | 62 | 0.29 / 1.58 / 3.77 |
+| lunarAscent | 8 | 14 / 773 / 8,393 | 90 | 0.52 / 2.19 / 9.71 |
+| tei:coast | 0.1 | 17 / 143 / 300 | 96 | 0.21 / 0.86 / 21.28 |
+| entry | 6.8 | 11 / 380 / 11,215 | 66 | 0.30 / 1.47 / 12.61 |
+| chutes | 8 | 18 / 96 / 978 | 78 | 0.41 / 1.31 / 22.17 |
+
+Frames above 6 ms in the whole flight of 164,566: about 20 (two at the start of the session, the ignition, five
+after the fairing's jettison, the rest collections).
+
+### 13.2 WHAT IS CUT, and the proof that nothing flown or shown moved
+
+| Commit | What | Exact? |
+|---|---|---|
+| 53120397 | `BodySystem` keeps the bodies' states about their parents per instant (`slotFor`, `relAt`: an ephemeris is a pure function of `ut`; a snapshot asked each of the 31 bodies about 85 times, a moon's planet once per moon and every body again for its conic: now once); `buildBodySnapshots` makes no vector it does not hand out and takes the view's orientation (`orient`: the system's own was computed and replaced) | the digest |
+| 53120397 | the radar altitude's probes without a vector each (`probeClearance`: 6.5 % of all bytes allocated) | the digest |
+| 53120397 | nothing is warmed under a member that climbs (`PREWARM_CLIMB_SPEED` 0.5 m/s: `prewarmCollision` ran under the launch and the lunar ascent, 133 to 240 us a call) | every block but `terrain` |
+| eb9170f1 | THE IMPACT HINT DOES NOT FOLLOW A MARKER THAT RUNS (`IMPACT_HINT_DWELL` 10 s: faster than 3 km in 10 s over the ground the marker is not given; the island keeps the hint it has): 197 terrain requests in the flight where 3,715 were | every block but `terrain` |
+
+- **THE PROOF IS A DIGEST** (`--digest`): one SHA-256 over every snapshot of the flight in order, each frame's and
+  each one the pilot is handed at a control tick (382,603), as JSON. On HEAD 06b7bd9d (an export under
+  `out/scratch/contact-docking/b6-head`, made by `b6-export.mjs`) and on the tree with the first two cuts: the same
+  digest `336d5a5c...dff6`, state hash `823534330f4082c9` (the frame loop's flight), 164,566 frames, 604,579 steps.
+  With the prewarm rule and the hint rule on top (`--digest-less-pending --digest-keys`): the same state hash,
+  frames and steps; 23 OF THE SNAPSHOT'S 24 BLOCKS IDENTICAL (bodies, vessels, readouts, navball, patches, staging,
+  milestones, events, warp ...); THE `terrain` BLOCK DIFFERS: `pending` (a request in flight: left out of that
+  digest by the switch) and `complete` ("the ground under the craft is final": said less often at altitude,
+  where a prefetched disc happened to lie under the craft; 19 changes in the flight where 437 were;
+  `incompleteQueries` 0 in both; true at the landing and at the splashdown in both). Its one reader is the cabin
+  display's line "Terrain FINAL / COARSE" (src/ui/mfd/mfdPainter.ts). The prewarm cannot reach that block (it
+  fills the collision cache); it was not digested without the hint rule.
+- **THE MISSION** on the working tree with every commit of this section and the server's 47ba10d8: 38 of 39 at
+  `d534fd6218d2189d`, 596,915 steps (the one red: the two tile-identity lines). The suites on the same tree:
+  `tests/unit/docking tests/unit/sim-island tests/unit/sim-vessel src/sim src/pilot tests/unit/session
+  tools/dev/boundaries.test.ts` 105 files, 819 passed (every test file of those paths: builder 5's "106 files,
+  830" is not what the commit's own files give).
+- **NOT FLOWN: the hint rule in a browser** (no wait for the terrain between frames). The disc under the craft is
+  the island's own blocking request as before; the hint returns when the marker slows (the end of a braking
+  burn, a descent under canopies). If a landing shows a held clock where it showed none, `IMPACT_HINT_DWELL` is
+  the number to lower.
+
+### 13.3 WHAT REMAINS OF ITEM 1, and why
+
+1. **THE SNAPSHOT'S COST IS ITS CONTRACT.** A snapshot is a deep, immutable copy of everything in view at an
+   instant of its own (the presentation time): 31 bodies with their osculating conics (`conicFromState` of
+   src/core/math, the lead's file: 30 a build), every part of every vessel with its modules, the read-outs. What
+   could still be cut without a contract change is spread thin (10 to 15 % of a build). The large levers are
+   decisions: (a) THE SCRIPTED PILOT'S `peek()` (two builds a frame at warp 4 in the browser mission; a player's
+   frame has none); (b) the bodies' conics at every frame (a map view's need; a flight view reads positions).
+2. **THE GARBAGE.** After the cuts the snapshot still allocates most of the frame's bytes; fewer bytes are fewer
+   scavenges and fewer collections of the old generation (the 8 to 22 ms frames). NOT MEASURED AGAIN after the
+   cuts (`--alloc` on the committed tree); the ephemeris' own vectors (`SecularKeplerEphemeris.stateAt`: ten
+   objects a call) and `toVesselSnapshot`'s copies are next.
+3. **THE IGNITION AND A STAGE'S FIRING** are one step's work today: the split, the clearance of the new pair, the
+   colliders, the host's row, the plan's first prediction, the milestone. NOT CUT, NOT SLICED: what of the 11 to
+   16 ms is the first run of the code and what is work is not measured yet (`out/scratch/contact-docking/
+   b6-coldwarm.ts` flies the ascent three times in one process for it: not run). The clearance and the pairs
+   after a staging are the pair pass's mid-phase (item 2's cut serves both).
+4. **THE AFTER TABLE** on a quiet slot is not taken yet (the step's p99 after the hint rule, from a digest run:
+   vertical 244 us where 304 were, pitch programme 147 / 568, braking 373 / 509, lunar ascent 184 / 773, entry
+   158 / 380).
+
+### 13.4 The numbers of contact are the contract's (commit ac880bbf)
+
+Since the server's 47ba10d8 `UniverseRules.contact` has the eighteen fields of request server-persistence-13 with
+the values flown. `contactTuning(rules)` reads each of `CONTACT_TUNING_FIELDS` from `rules.contact` (a document
+that does not state one as a finite number is refused by the field's name); `CONTACT_TUNING_DEFAULTS` is gone;
+`tests/unit/docking/rules.test.ts` states the eighteen values flown and holds the contract's default document
+to them. A NEW RULE FIELD of contact (the lead's tolerance for a debris pair that grinds) goes into the same
+contract object by a request to the server's builder, never by a stand-in.
+
+### 13.5 A seat whose vessel is gone (commit 1e4541f6; requests universe-directory-28, first face, and netcode-client-5)
+
+`PilotSeat.vacant`: the host still names a vessel as the pilot's, the view has not been told it is lost, and
+nothing holds it (no member of the pilot's island of that object, no entry of the view): an operation
+destroyed it, or a hard dock merged it into another. While vacant `beforeStep`, `afterStep`, `afterAdvance`,
+`hintImpact`, `frameChanged` and `setTarget` do nothing and read nothing; `afterAdvance()` answers false (true
+otherwise); what the seat held for the vessel is let go once (the impact hint, the hold the island latched with
+the levers, the 'maneuver' mode, the plan's nodes and burn; `relimit`, `touch`). No auto-seat: when the host
+names the assembly the seat is the pilot's in it. `tests/unit/session/seatVacant.test.ts` (2): DESTROYED and
+MERGED INTO ANOTHER (a piloted ferry flown through capture to the hard dock at a station, the seat called
+around every step). NOT THE SEAT'S, STILL THROWING after such a step: `this.view.focus().mode` in
+`LocalUniverseSession.step` (src/session/local.ts) and in `NetSession.afterAdvance`, and `Presenter.build`
+(`focus()` is null until the host calls `view.lose` or names another vessel): the hosts' share.
+
+### 13.6 NOT DONE by builder 6, in the order to take them
+
+1. **ITEM 1's REST** (13.3): the after table on a quiet slot; the allocation profile after the cuts and the next
+   cuts of it; the ignition cold and warm (`b6-coldwarm.ts`), then what of it can be made ahead or sliced.
+2. **THE PAIR PASS'S MID-PHASE** (the lead's item 2; 12.1, 12.5): an EXACT pre-test before GJK in `walkPairs`
+   (src/sim/vessel/collide/colliders.ts). WORKED OUT, NOT BUILT: GJK's first support pair along the line of
+   centres already bounds the distance from below (`coreDistance`: v0 = cA - cB, w = sA(-v0) - sB(v0), the cores
+   are no closer than v0.w / |v0|); a pair whose bound less the two margins exceeds the limit by a guard (1e-6
+   m: GJK's own distance is a point of the difference's hull, never below the true distance but for rounding) is
+   one GJK would report farther than the limit, so skipping it visits the same pairs. Two supports (about 50
+   ns) for a query of 5.9 us; then each piece's own three axes for what the line of centres does not part (thin
+   plates side by side). The counters (`queryCounters`) say how many of the cloud's 460 pairs a step it parts;
+   the proofs are 12.1's (the fuzz, the 24 seeded wrecks beside their decoded islands, the ring across welds: 0
+   differences) and the mission's hash; then the cloud's numbers before and after on a quiet slot, and the first
+   control tick (what a weld's 0.8 ms is; what bounds the steps before it).
+3. **THE STREAM COST OF A DEBRIS PAIR THAT GRINDS** (the lead's item, in its words): the server's seed 1116 (a
+   staging wreck on the compact stream with the pile): after the first second the wreck grinds UNDER the pair
+   budget (3.6 pairs a step, then 3.0) and every member in such a pair is told at EVERY control tick: 23.0 /
+   57.6 / 41.0 / 14.8 / 13.7 / 1.9 kB a second; one grinding pair costs about 23 kB a second (two members at 380
+   B, thirty times a second) against a pilot's link of 6 kB a second. (a) MEASURE at the island's level
+   (tests/unit/docking/wreckScenes.ts; the server's tool out/scratch/server-persistence/b10/blast.ts takes
+   SEED=1116) how far a grinding DEBRIS member's state runs from what a replica predicts from its last told
+   state, per control tick and over a second, position and velocity. (b) If small against the client's bound
+   for a piece (max(5 m, speed x 0.3 s)): THE LAW OF A CONTACT'S OUTCOMES GETS A TOLERANCE FOR DEBRIS - an
+   outcome of a debris member in a contact that persists is due when its state has left the replica's
+   prediction from the last told state by more than stated tolerances (rule fields through `contactTuning`,
+   added to the contract by a request to the server's builder; begin at 0.25 m and 0.25 m/s and say what the
+   scene does with them), not at every control tick; a piloted or targeted craft keeps today's rule. The flight
+   does not change by one bit (only WHEN an outcome is due): the mission's hash and the island's fuzz are the
+   proof, plus the replica beside the server at rest (hash) and never further from it than the tolerance while
+   it grinds. TARGET: a grinding debris pair under 2 kB a second. (c) Only if (a) shows the deviation is large
+   at every tick is "a pile at rest is one body" the answer: then the numbers and the per-pair timer's state
+   question go to the lead before anything is built. A commit that changes when outcomes are due CHANGES THE
+   STREAM: its first line says so, and one line to the lead at once.
+4. **DOCKING IN A SESSION WHEN THE PILOT'S CRAFT IS THE ABSORBED ONE** (the lead's item 3): when the universe's
+   commit of request -28 is in, the docking pilot's test flies the ferry at the 15 t station as its own case
+   (`DOCK_TARGET=station npx vitest run tests/unit/docking/dockingPilot.test.ts -t "a ferry that starts docked"`),
+   the reborn vessel is held as a target after the undock, the pilot leaves the port by the target card.
+5. **THE LEAD'S ITEM 4**, in 12.5's order: a port that is not on the nose; a target that manoeuvres; a rendezvous
+   from another orbit through the controls only (say first what is possible inside one island and what waits
+   for the universe's first touch); `stack~les` told whole once in two of eight seeded stagings.
+
+### 13.7 Where builder 6 departed from the order, and what went wrong
+
+- ITEM 1 IS NOT CLOSED: three small orders of the lead came in between (the rules test, the seat, the added
+  item) and the measuring took the round's first hours; the after table, the ignition's cold and warm and the
+  allocation's second look are open (13.3).
+- THE HINT RULE (eb9170f1) is a change of behaviour the order did not name: it moves no bit of the flight, and it
+  changes when the terrain is prefetched and with it one flag of the snapshot (`terrain.complete`). It is its
+  own commit, so that it can be taken out alone.
+- `tests/unit/session/seatVacant.test.ts` was corrected once by a script (five replacements) while it was new
+  and untracked: the order is the Edit tool only; nothing tracked was touched that way.
+- Scratch of this round: `out/scratch/contact-docking/b6-*` (the export tool and the export of 06b7bd9d with its
+  junction to data/tiles: remove it with `node out/scratch/contact-docking/b6-export.mjs --remove 06b7bd9dc356`,
+  never by a recursive delete; the cost tables, the profiles, the collector's trace, the digests, the gates).
