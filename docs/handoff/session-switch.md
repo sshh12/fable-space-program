@@ -6,6 +6,12 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-03 01:40 UTC, BUILDER 2'S STOP (section 8 says what is left, in order). After the line below: the
+  scenario's start modules moved to src/sim/island (76912191) and tests/unit/sim-world moved to
+  tests/unit/session and tests/unit/sim-island but for its shared fixtures (52924fc5; request session-switch-3);
+  on that tree the unit command is 82 files, 750 of 750, and the mission 38 of 39 at `d534fd6218d2189d` with
+  596,915 steps (the one red: the golden's two tile-identity lines). Nothing of this builder is running or
+  queued; nothing of its paths is uncommitted.
 - 2026-12-03 01:30 UTC, BUILDER 2: STOPPED BEFORE THE DELETION BY THE LEAD'S WORD ("the old host stays until I
   say"). WORLD IS NOT DELETED. THE GATE'S BROWSER LINES ARE FLOWN (one run, 22:49 to 00:45 UTC, section 2b):
   five of the eight session-driven reference images at 0 pixels, three differ in the daylit sea (the ocean's
@@ -362,7 +368,11 @@ trace on both arms.
 
 ### 4.2 THE DELETION (step (c)): the plan, file by file
 
-Not started until the browser lines are green (section 0 says where this stands). A move changes no statement.
+THE DELETION WAITS FOR THE LEAD'S WORD (section 0). A move changes no statement. DONE AHEAD OF IT (builder 2,
+76912191): `start.ts` and `scenarioStart.ts` are in src/sim/island (the old host imports them from there). THE
+OTHER EIGHT MODULES CANNOT MOVE WHILE THE OLD HOST STANDS: src/sim/world/sim.ts imports every one of them, and
+src/sim may not import src/session or src/universe (tools/dev/boundaries.test.ts): they move in the commit that
+deletes it.
 
 | From src/sim/world | To | Notes |
 |---|---|---|
@@ -372,7 +382,7 @@ Not started until the browser lines are green (section 0 says where this stands)
 | `stateHash.ts` (`StateHasher`, `sessionStateHash`, `HashedSession`) | `src/session/stateHash.ts` | users: local.ts, tests/unit/sim-world/viewReference.ts, tools/sim/hashParts.ts (which casts to `World`: `LocalUniverseSession` has the same public members) |
 | `debris.ts` | `src/session/debrisLog.ts` | only `DebrisFate` and the record (`Debris.fate`, `fates`); `sweep`, `expire`, `gone`, `MAX_DEBRIS`, `FRAGMENT_*` die |
 | `api.ts` | `src/session/api.ts` | `PILOT_ACCOUNT` and `WorldStats` (to be named `SessionStats`; tests/mission/harness.ts imports the type; the key `world` of out/mission/nominal.json stays); `CreateSimOptions`, `SimWorld` die |
-| `start.ts`, `scenarioStart.ts` | `src/sim/island/start.ts`, `scenarioStart.ts` | they read the island's environment and terrain policy; `tests/unit/sim-island/lazyBody.test.ts` lists `world/start.ts` among the modules that name `stableHeight(`: becomes `island/start.ts`; `tests/universe/messages.test.ts` imports `placeStart`, `settleLanded` (one line, marked) |
+| `start.ts`, `scenarioStart.ts` | `src/sim/island/start.ts`, `scenarioStart.ts` | DONE (76912191, by `git mv`). They read the island's environment and terrain policy; `tests/unit/sim-island/lazyBody.test.ts` lists `world/start.ts` among the modules that name `stableHeight(`: becomes `island/start.ts`; `tests/universe/messages.test.ts` imports `placeStart`, `settleLanded` (one line, marked) |
 | `milestones.ts`, `record.ts` | `src/universe/milestones.ts`, `src/universe/flightRecord.ts` (there is a `records.ts` already) | two import lines and a comment of `src/universe/objectives.ts` (marked commit in F7's directory: check `git status --short` first) |
 | `sim.ts` (`World`, `createWorld`), `mission.ts` (`MissionWatch`), `environment.ts`, `terrainPolicy.ts` | deleted | the single active vessel, the controls latch, `warpIndex`, the 25 km bubble, `failMission`, the O(n) entry loop and the O(n^2) proximity rule are all in these |
 
@@ -384,16 +394,30 @@ deleting World breaks both. Then `git grep -n "sim/world\|createWorld\|SimWorld\
 must find comments only (src/core/contracts/session.ts and simInternal.ts are the lead's; tools/dev/boundaries.test.ts
 uses `src/sim/world/a.ts` as a made-up path in its own fixtures).
 
-### 4.3 NOT MOVED: tests/unit/sim-world stays where it is
+### 4.3 tests/unit/sim-world: MOVED (builder 2, 52924fc5), but for its shared fixtures
 
-The brief says "move tests/unit/sim-world to tests/universe and tests/unit/sim-island as the code moved". NOT
-DONE, and not started: the directory's `helpers.ts` (`flatTerrain`, `makeSim`, `loadLibrary`, the scenarios) is
-imported by seven files of four other packages (tests/unit/fakes, fleet, flight-ui, net/fixtures,
-tests/universe/hostRig.ts, which was in motion under builder F7 on the day) and its path is in the verify
-commands of five hand-offs. Its 26 files test the session through `createSession` and now run on
-`LocalSession`; their natural home is tests/unit/session (`snapshotCost.test.ts`, which builds an island and no
-session: tests/unit/sim-island). The move is a rename with import edits in other packages' files: the lead's to
-schedule when the tree is quiet.
+The brief says "move tests/unit/sim-world to tests/universe and tests/unit/sim-island as the code moved". DONE
+AS THE CODE MOVED, every file by `git mv`, the one changed line of each being its import of the fixtures:
+
+- TO tests/unit/session (26 files: they fly the session through `createSession`, and the host they test is
+  src/session; NOT to tests/universe, which holds the directory's and the host's own suites and whose depth
+  would have changed every relative import): `browserLoop`, `commands`, `corrections`, `debris`,
+  `heliocentric`, `interpolation`, `lazyBody` (now `lazyBodyPass.test.ts`, beside the session's own
+  `lazyBody.test.ts`), `lazySlots`, `longBurn`, `milestones`, `pads`, `protocol`, `rails`, `railsEquivalence`,
+  `readouts`, `scenario`, `snapshotV2`, `starSession`, `surface`, `targetReadout`, `tickGrid`, `tickPure`,
+  `vesselTarget`, `warp`, and `viewReference.test.ts` with `viewReference.ts`, `viewReference.record.ts`,
+  `viewReference.json` and `viewReference.starts/`.
+- TO tests/unit/sim-island (2 files that build an island and the view and no session): `snapshotCost`,
+  `eventBodies`.
+- NOT MOVED: `tests/unit/sim-world/helpers.ts`, the one file left there. Five files of four other packages
+  import it (tests/unit/fakes/fakeSession.test.ts, fleet/flights.ts, flight-ui/bindings.test.ts and
+  resources.test.ts, net/fixtures/record.ts): request session-switch-3.
+- NO TEST WAS RETIRED BY THE MOVE. What was retired with the old host is the table of 4.1 (at the flip). When
+  the old host is deleted, nothing further is retired: every moved file runs on the session over the universe
+  (`tests/unit/session/viewReference.*` still pins the view to the wave-3 World's 200 recorded states;
+  `viewReference.record.ts` refuses to overwrite that recording and cannot make it again: the host it
+  recorded is the one that goes).
+- The verify commands of five other hand-offs still name tests/unit/sim-world (documents of other packages).
 
 ## 5. Requests filed
 
@@ -404,6 +428,9 @@ schedule when the tree is quiet.
   session. ANSWERED IN PART by universe-directory's deab8ef6: 1.38 to 1.55 became 1.05 to 1.16 (section 3.4);
   three regimes of six are still over 10 %.
 
+- `docs/requests/session-switch-3.md` (to the lead, OPEN): five import lines of four other packages stand
+  between `tests/unit/sim-world/helpers.ts` and its move to tests/unit/session.
+
 ### 5a. The three files of request session-switch-1 (builder 2)
 
 | File | Commit | What changed | The proof |
@@ -413,6 +440,30 @@ schedule when the tree is quiet.
 | `tools/audio/entryProfile.ts` (audio's) | 3ac81cb1 | the same change of maker | the tool's `main` repeated statement for statement with the maker as a parameter and nothing written (`entryProfileAB.ts`): THE SAME TEXT BYTE FOR BYTE on both makers (sha256 `fda25f563bf85058`, 213,604 bytes; 2,332 samples, SPLASHDOWN at 1,165.75 s; state hash `6187a1b987159912`). THE TOOL ITSELF WAS NOT RUN: on either maker its text is NOT the `labs/audio/entryProfile.json` of the repository (213,394 bytes, `dc84183e5a88cf1e`: recorded before the entry physics last moved); re-recording that file is audio's and the lead's |
 
 ## 6. For bodies-activation and app-integration-1
+
+ADDED BY BUILDER 2 (the lines under these stand):
+
+- THE OLD HOST IS STILL IN THE TREE (src/sim/world, `createWorld` of src/sim) AND NOTHING USES IT: no session,
+  no tool, no page. Do not build on it. It goes on the lead's word (section 8).
+- WHERE THINGS ARE NOW: `placeStart`, `settleLanded`, `scenarioOf`, `awaitStartTerrain`, `settleRequests`,
+  `warmStartSurface` in `@/sim/island/start` (they were `@/sim/world/start`); the tests that were
+  tests/unit/sim-world are tests/unit/session (26) and tests/unit/sim-island (2); the shared fixtures are still
+  `tests/unit/sim-world/helpers.ts` (request session-switch-3). The gate's one unit command is now
+  `SOLAR_SYSTEM_FLIGHTS=1 node tools/dev/heavy.mjs --class=cpu -- npx vitest run
+  tests/unit/solar-system/transferFlight.test.ts src/session src/sim tests/unit/session tests/unit/sim-island
+  tests/unit/fakes tests/unit/fleet tests/unit/flight-ui tests/unit/pilot tools/dev/boundaries.test.ts` (82
+  files, 750 tests).
+- A PAGE THAT REPLACES ITS SESSION assigns the new one after `await next.ready` (labs/bench/main.ts does since
+  ad7274ee; the bench spec is green on it). app-integration-1: the menu's flow from a card to a flight.
+- WHAT THE SESSION COSTS: a step 0.55 to 2 microseconds over the old host (three regimes of six over the 10 %
+  line, section 3.4: the lead decides); in the app's frame the sim stage +0.04 to +0.08 ms, the frame's median
+  within 3 % (section 3.5). app-integration-1: `tests/browser/integration/session-frame.perf.spec.ts` is the
+  instrument (`SESSION_FRAME_LABEL`, `SESSION_FRAME_LOADS`); the budget table cannot see the session.
+- bodies-activation: `tests/unit/session/lazySlots.test.ts`, `lazyBodyPass.test.ts` and `lazyBody.test.ts` are
+  the session's lazy-body suites now; the 15 transfer flights are green on the moved tree.
+- THE THREE DAYLIT-SEA REFERENCE IMAGES of the session (`sweep-hud-leo`, `sweep-separation-debris`,
+  `sweep-app-pad`) wait for the ocean's re-record with every other daylit-sea checkpoint; the five others are
+  at 0 pixels on the session over the universe.
 
 - `createSession(defs, scenarioId, { terrain, ids?, renderRoot? })` returns a `LocalUniverseSession`
   (src/session/local.ts): a directory, its host of real islands, `rules/local.json`, one pilot on the live clock.
@@ -441,3 +492,60 @@ schedule when the tree is quiet.
   universe (section 2); `tests/unit/sim-world/lazySlots.test.ts` and `lazyBody.test.ts` run on it.
 - app-integration-1: the browser mission was NOT flown by this package (it is yours). `window.__test.simStats`
   reads `diagnosticsOf(game.sim).stats()`: the same fields.
+
+## 8. WHAT IS LEFT, in order (builder 2's stop, 2026-12-03 01:40 UTC)
+
+THE HEADLESS GATE ON THE TREE AS IT STANDS (after the moves of 76912191 and 52924fc5): the one unit command of
+section 6, 82 files, 750 tests, 750 passed, 476 s; `npm run test:mission` 38 of 39 in 128.8 s, the one red the
+two tile-identity lines of tests/mission/golden.json (earth `2344143b520fd3c4`, moon `76a83c421fcae8c9` against
+the golden's older names: the user's consent; not run with `MISSION_UPDATE_GOLDEN`, golden.json not edited),
+STATE HASH `d534fd6218d2189d`, 596,915 steps; the boundary test 93 of 93. NOT FLOWN IN THE BROWSER after these
+two moves (they change two import lines of what pages load, src/session/local.ts and the island's start
+module): the next browser batch does it.
+
+1. THE LEAD'S DECISION ON THE STEP COST (section 3.4): three regimes of six stand at 1.125 to 1.15, which is
+   0.55 to 0.75 microseconds a step. Accepted as a stated deviation, or back to universe-directory
+   (`UniverseHost.after`: the control tick's report and formation, 0.4 to 0.6; `ObjectivesObserver.observe`
+   over the old watch, up to 0.27) and to this package for its own 0.1 to 0.15 (`LocalUniverseSession.held`,
+   asked at every step: it walks the far set and every island; a change there is judged by the golden hash).
+   THE OLD HOST MUST STAND WHILE ANYONE MEASURES AGAINST IT.
+2. THE APP'S SIM STAGE, +0.04 TO +0.08 MS A FRAME, IS NOT EXPLAINED by the headless frame (section 3.5). To
+   close it: `session-frame.perf.spec.ts` on both arms with a trace of the page's main thread. Arm A is the
+   commit object 34095ef3 (on no branch: `git gc` will take it in time; `out/scratch/session-switch-2/batch.mjs`
+   makes it again from `armA-index.ts` on any commit that still has the old host). It can only be made while
+   src/sim/world exists.
+3. THE DELETION, ON THE LEAD'S WORD ONLY, in ONE commit (a state between does not compile): `git rm`
+   src/sim/world/sim.ts, mission.ts, environment.ts, terrainPolicy.ts; `git mv` to src/session: pacing.ts,
+   warpLadder.ts, stateHash.ts, commands.ts (without `makeDebug`, `Left` and the imports only they use),
+   debris.ts as debrisLog.ts (`DebrisFate` and the record: `fate`, `fates`; `gone`, `sweep`, `expire`,
+   `MAX_DEBRIS`, `FRAGMENT_*` die), api.ts (`PILOT_ACCOUNT`, `WorldStats`; `CreateSimOptions`, `SimWorld` die);
+   `git mv` to src/universe: milestones.ts, record.ts as flightRecord.ts; in them `'../x'` becomes `'@/sim/x'`.
+   Importers: src/session/local.ts (six import lines and its header), src/session/index.ts (`CraftIdSource`
+   from `@/sim`, `DebrisFate` and `WorldStats` from its own modules), src/universe/objectives.ts (two import
+   lines, one comment), tests/unit/session/viewReference.ts and tools/sim/hashParts.ts (`StateHasher`; the
+   latter's cast to `World` becomes `LocalUniverseSession`), tests/mission/harness.ts (the type `WorldStats`),
+   src/sim/index.ts (exports `seededCraftIds` and `CraftIdSource` only), tests/unit/session/snapshotV2.test.ts
+   (`'createWorld' in simPackage` is false). The importers are those `git grep` lists today; none is edited.
+   Then: `npm run typecheck:paths -- src/sim src/session src/universe tests/unit tests/mission tests/universe
+   tools/sim deploy/bench tools/audio`; the unit command; `npm run test:mission` TWICE (the hash reproduces);
+   `git grep -n "sim/world\|createWorld\|SimWorld\|CreateSimOptions"` finds comments only (src/core/contracts
+   session.ts and simInternal.ts, src/sim/vessel/index.ts, src/render/ocean/vessels.ts: other owners' comments;
+   tools/dev/boundaries.test.ts uses the path in its own fixtures). The `Sim` alias and `createSim` are gone
+   already (a test title or two says "Sim.advance").
+4. THE GATE'S BROWSER LINES ONCE MORE AFTER THE DELETION, in batches under 45 minutes (the lead's rule since
+   the bug-check): (a) `batch.mjs <run> images` (the eight with the two sea controls and the chase framing,
+   about 15 min) and the bench spec (about 10 min); (b) tests/browser/integration functional, which took about
+   60 minutes in one piece: in two halves by file; (c) the budget with `BUDGET_COMPARE=1` (about 12 min) and
+   `session-frame.perf.spec.ts` (10 min). Commit the hand-off's running state before each batch.
+5. Request session-switch-3 (the last file of tests/unit/sim-world).
+6. NOT THIS PACKAGE'S, found on the way: the five integration tests that are red on pages without a session
+   (section 2b); `labs/audio/entryProfile.json` is not what `tools/audio/entryProfile.ts` writes today on
+   either host (section 5a); the derating benchmark's regime "Earth entry, heating" starts 160 s of coast above
+   the air before anything heats (qa-entry at 770 km): its figure is a coasting capsule's.
+
+WHAT BUILDER 2 DID THAT A REVIEWER MAY WANT TO CHECK: made a commit object on no branch for the control arm
+(34095ef3, through `git read-tree` / `commit-tree` with an index of its own: the shared index and the working
+tree were not touched, no ref was moved); ran one CPU job (the step-cost harness, about a minute) at 00:46 UTC,
+after its own browser run had released the slot and while the lead's records batch was in its first minute,
+shortly before the machine's bug-check at 00:47; held the GPU slot for 116 minutes in one batch. Every change to
+a tracked file was made with Write and Edit, every move with `git mv`.
