@@ -757,6 +757,26 @@ ROWS RESTATED BY BUILDER 6 (2026-12-03; where a line above says otherwise, this 
   netcode-client-2: the pilot's own craft, the size that reads RESYNCED, the stand); green on 7609c4e7.
 - CRUISE: 3 plain tests, no expected fail (the command that is never applied is answered once more, not ok).
 
+ROWS RESTATED BY BUILDER 7 (2026-12-03; where a line above says otherwise, this is the truth; the numbers are in
+the first section of this file, on fdde4338 unless a commit is named):
+- SOLO FLIGHTS: MET, 18 of 18, the test green; builder 6's table to the unit but one correction.
+- ZERO REVERSALS IN 1,000 SEEDED RUNS: MET ON THE FINAL CLIENT, 1,000 of 1,000 clean from seed 0 (every pose
+  stated). With vessel contact (outside this package's acceptance) a staging break-up asks for its island
+  there; on the compact stream it does not (the first section).
+- OBSERVED FLIGHT: MET as before (2 of 2; the same tier numbers), with builder 4's condition ("to impact" only
+  with the reach raised).
+- TWO NETSESSIONS IN ONE ISLAND, WARP, PLANNING, IDENTITY, ENDPOINT DOCUMENT, 5 s and 150 s DISCONNECTS, THE
+  SOCKET LOST IN WARP, THE STALL: MET, in the unit suite (23 files, 245 passed, 1 expected fail, 0 failed).
+- A HIDDEN TAB FOR 60 s: on the virtual clock only. THE SHARD RECOVERY: NOT REACHED (the clock state HELD that a
+  recovery makes is flown; the restart is not).
+- SESSION COST: MISSED, both rows (the frame p99 4.93 ms against 1.5; the replay of ten 15.0 ms against 2), on
+  the codec's copier; `Island.saveState` is contact-docking's next item.
+- THE SAME BUNDLE IN NODE AND CHROME: as builder 6 left it (6 of 7 on pages of 3efbd328); not flown again.
+- (the lead's decision) THE CRASH PICTURE: `crash.test.ts` seed 6 holds the line of a contact's corrections as
+  restated (a piece within the larger of 5 m and its speed x 0.3 s, the own craft within half a metre,
+  outside a stall's second), the stream's order on the compact stream, and "THE SERVER'S RULE" as the
+  expected fail there.
+
 THE SOLO FLIGHTS ON eead1e69 (builder 6; report `out/scratch/netcode-client/b6-flights.jsonl`; the columns of
 builder 3's table below; the settled states are compared on the grid of the server's frames as well as on the
 control ticks since builder 5, so their counts are about twice builder 3's; 0 levers lost, 0 reversals, 0
