@@ -1,8 +1,8 @@
 /**
  * LocalSession over the in-process universe (docs/ARCHITECTURE.md 17.1; MIGRATION_V2 step 4.2): a directory
  * (`Universe`), its host of real islands (`UniverseHost`), no sockets, no lag, authoritative state presented
- * directly. It stands BESIDE the single-clock host `World` of src/sim/world, which `createSession` still
- * returns until session-switch (step 4.3).
+ * directly. It is what `createSession` returns since session-switch (step 4.3); the single-clock host `World`
+ * that stood before it (src/sim/world) is gone.
  *
  * ONE PILOT ON THE LIVE CLOCK, AND THE SESSION OWNS UP-TIME. The universe is given a time source the session
  * moves (`ManualTime`): whenever the pilot's island has reached a tick, up-time is moved to where the live
@@ -17,10 +17,11 @@
  * it is about, stepped with the pilot's clock: the pilot's rails warp is bounded by it, and the refusal names
  * the craft and the reason. Another craft's loss does not fail the objectives of the pilot's craft.
  *
- * What is shared with `World`: the view (`Presenter`, `Planning`, `PilotSeat`) of src/sim/view, and of
- * src/sim/world the pacer, the warp ladder, the pilot's commands, the record of fates and the state hash,
- * each of which takes the narrow interface it reads (`PacedClock`, `LadderHost`, `CommandHost`, `DebrisHost`,
- * `HashedSession`): this session is one of each, with no cast. The objectives are the universe's observer
+ * What it took over from `World` unchanged: the view (`Presenter`, `Planning`, `PilotSeat`) of src/sim/view,
+ * and beside this file the pacer, the warp ladder, the pilot's commands, the record of fates and the state hash
+ * (pacing.ts, warpLadder.ts, commands.ts, debrisLog.ts, stateHash.ts), each of which takes the narrow interface
+ * it reads (`PacedClock`, `LadderHost`, `CommandHost`, `DebrisLogHost`, `HashedSession`): this session is one of
+ * each, with no cast. The objectives are the universe's observer
  * (`ObjectivesObserver` of src/universe/objectives.ts), attached to the craft the pilot flies.
  */
 import type { CommandResult, ControlInputs, PlayerCommands } from '@/core/contracts/controls';
@@ -43,13 +44,7 @@ import { PATCH_REFRESH_STEPS, Planning } from '@/sim/view/planning';
 import { Presenter, type HostBlocks, type PresentedHost } from '@/sim/view/presenter';
 import { PilotSeat, type SeatHost } from '@/sim/view/seat';
 import { comOf, situationOf } from '@/sim/view/snapshot';
-import { PILOT_ACCOUNT, type WorldStats } from '@/sim/world/api';
-import { makeCommands } from '@/sim/world/commands';
-import { Debris, type DebrisFate } from '@/sim/world/debris';
-import { FramePacer, type PacedClock } from '@/sim/world/pacing';
 import { awaitStartTerrain, placeStart, scenarioOf, settleLanded, settleRequests, warmStartSurface } from '@/sim/island/start';
-import { sessionStateHash } from '@/sim/world/stateHash';
-import { WarpLadder } from '@/sim/world/warpLadder';
 import { UniverseHost, type HostFate, type HostedIsland } from '@/universe/host';
 import { ObjectivesObserver, vesselOfCraft } from '@/universe/objectives';
 import { ManualTime, MemoryStorage } from '@/universe/memory';
@@ -57,7 +52,13 @@ import { padsOf as directoryPads, usablePads } from '@/universe/pads';
 import type { VehicleFacts } from '@/universe/records';
 import { debugSetTick, debugSetVesselState, islandsOfClock, settleOutside } from '@/universe/sessionSupport';
 import { Universe } from '@/universe/universe';
+import { PILOT_ACCOUNT, type SessionStats } from './api';
+import { makeCommands } from './commands';
+import { DebrisLog, type DebrisFate } from './debrisLog';
+import { FramePacer, type PacedClock } from './pacing';
 import { createPlanningService } from './planning';
+import { sessionStateHash } from './stateHash';
+import { WarpLadder } from './warpLadder';
 import { assemblyOf, censusEntryOf, feedEventOf, practicePad, SessionStore, shipRecordOf } from './stores';
 
 export interface LocalSessionOptions {
@@ -124,7 +125,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   readonly ladder: WarpLadder;
   /** The objectives of the craft the pilot flies (the scenario's craft; the craft of the vessel the pilot takes). */
   readonly mission: ObjectivesObserver;
-  readonly debris: Debris;
+  readonly debris: DebrisLog;
   /** Spawn, attach, detach, subscriptions, rename, abandon (`UniverseCommands`): Practice has its own pads and never queues. */
   readonly universe: UniverseCommands;
   /** Census, pads, ships, rules, link and the rest of `ClientStores`, from the in-process directory. */
@@ -225,7 +226,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       resting: (bodyId, exceptVesselId) => this.restingOn(bodyId, exceptVesselId),
       emit: (event) => this.view.push(event),
     });
-    this.debris = new Debris(this, startPad);
+    this.debris = new DebrisLog(this, startPad);
     this.plan = new Planning(this.frames);
     this.plan.targetBodyId = scenario.target && defs.bodies[scenario.target] ? scenario.target : null;
     this.plan.onPatches = () => this.relimit();
@@ -886,7 +887,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     return this.debris.fates;
   }
 
-  stats(): WorldStats {
+  stats(): SessionStats {
     const c = this.hosted ? this.hosted.island.counters : NO_COUNTERS;
     const r = this.retired;
     return { steps: this.stepCount, railsAdvances: this.railsAdvances, patchRefreshes: this.plan.patchRefreshes, terrainRequests: this.policy.requests, terrainWarpClamps: this.terrainWarpClamps, freeSteps: r.freeSteps + c.freeSteps, probeSubsteps: r.probeSubsteps + c.probeSubsteps, pairSubsteps: r.pairSubsteps + c.pairSubsteps };

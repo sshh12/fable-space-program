@@ -104,6 +104,7 @@ describe('the render root', () => {
   it('createSession with renderRoot rootBody keeps the v1 root: the library root body, one epoch, no rebase through the same change', async () => {
     // v1's createSim was this option under a name of its own; src/sim exports no session maker at all (session-switch: the single-clock host is gone).
     expect('createSim' in simPackage).toBe(false);
+    expect('createWorld' in simPackage).toBe(false);
     const sim = createSession(defs, 'qa-translunar', { renderRoot: 'rootBody', terrain });
     await sim.ready;
     coastInto(sim, 'moon');

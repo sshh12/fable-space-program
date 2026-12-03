@@ -1,7 +1,7 @@
 /**
  * Flights for the session suites: the scripted mission pilot on a session made by a given factory, on the
- * real tiles, with what the comparison between `createSession` (the single-clock host) and
- * `createLocalSession` (the in-process universe) needs of it.
+ * real tiles, with what the suites read of it (the comparison with the single-clock host, which is gone,
+ * was made with these flights: what both hosts had is pinned in local.test.ts and mission.test.ts).
  */
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { LocalSession } from '@/core/contracts/session';

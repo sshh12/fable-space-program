@@ -3,11 +3,11 @@
  * unit, booleans as 0/1, null/undefined as one marker, arrays in order, objects by sorted key.
  */
 import { hashU32 } from '@/core/math/hash';
-import { vesselStateHash, type Vessel } from '../vessel';
-import type { Planning } from '../view/planning';
-import type { Presenter } from '../view/presenter';
+import { vesselStateHash, type Vessel } from '@/sim/vessel';
+import type { Planning } from '@/sim/view/planning';
+import type { Presenter } from '@/sim/view/presenter';
 
-/** What the state hash of a session reads of it (the single-clock host is one). */
+/** What the state hash of a session reads of it. */
 export interface HashedSession {
   readonly ut: number;
   readonly revision: number;

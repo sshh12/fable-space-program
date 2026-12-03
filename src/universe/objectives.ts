@@ -13,8 +13,8 @@
  * those of its own craft's vessel; an event of any other vessel is not its business (lead decision of
  * 2026-11-30: a pilot's second ship that burns up does not fail the objectives of the craft the pilot flies).
  *
- * The rules and the flight record are the modules the single-clock host's `MissionWatch` uses
- * (src/sim/world/milestones.ts, record.ts: `MilestoneEvaluator`, `FlightRecord`), and what is read of the
+ * The rules and the flight record are the modules the single-clock host's `MissionWatch` used until
+ * session-switch (milestones.ts, flightRecord.ts: `MilestoneEvaluator`, `FlightRecord`), and what is read of the
  * vessel is read as the view reads a member (`viewOfMember`, `comOf`), so a flight observed here has the same
  * milestones with the same numbers, to the bit, as the flight observed there.
  */
@@ -30,8 +30,8 @@ import { helmCraft, radarAltitude, structureOf } from '@/sim/vessel';
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
 import type { Vessel } from '@/sim/vessel';
 import { comOf, type ViewVessel } from '@/sim/view/snapshot';
-import { MilestoneEvaluator, type MilestoneFrame, type MilestoneHost, type OrbitSummary } from '@/sim/world/milestones';
-import { FlightRecord } from '@/sim/world/record';
+import { FlightRecord } from './flightRecord';
+import { MilestoneEvaluator, type MilestoneFrame, type MilestoneHost, type OrbitSummary } from './milestones';
 
 /** Other vessels held on a surface count as "left on the surface" within this distance of the craft, m. */
 const LEFT_ON_SURFACE_RANGE = 5000;

@@ -1,8 +1,8 @@
 /**
- * What the milestone evaluator is told about the pilot's flight (src/sim/world/milestones.ts,
- * `MilestoneHost`): the standard numbers of a record, the touchdown numbers, the peaks and the separation
- * bookkeeping. Read-only over the vessel: nothing here moves anything. (The objective observer of
- * `src/universe` takes this over with the milestones; MIGRATION_V2 section 5.)
+ * What the milestone evaluator is told about a craft's flight (milestones.ts, `MilestoneHost`): the standard
+ * numbers of a record, the touchdown numbers, the peaks and the separation bookkeeping. Read-only over the
+ * vessel: nothing here moves anything. (With the milestones it is the objective observer's: objectives.ts;
+ * MIGRATION_V2 section 5. Both stood in src/sim/world until session-switch.)
  */
 import type { SurfaceTarget } from '@/core/contracts/sim';
 import type { VesselEnvironment } from '@/core/contracts/simInternal';
@@ -10,10 +10,10 @@ import type { TerrainProvider } from '@/core/contracts/terrain';
 import { quat } from '@/core/math/quat';
 import { RAD } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import type { BodyFrames } from '../island/frames';
-import { greatCircle, targetDirection } from '../nav/landingTarget';
-import { computeOrbitalReadouts } from '../nav/readouts';
-import { chuteEnvelope, helmCraft, radarAltitude, reportedMach, vesselReadouts, type Vessel } from '../vessel';
+import type { BodyFrames } from '@/sim/island/frames';
+import { greatCircle, targetDirection } from '@/sim/nav/landingTarget';
+import { computeOrbitalReadouts } from '@/sim/nav/readouts';
+import { chuteEnvelope, helmCraft, radarAltitude, reportedMach, vesselReadouts, type Vessel } from '@/sim/vessel';
 
 interface TouchState {
   verticalSpeed: number;

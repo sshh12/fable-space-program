@@ -3,12 +3,12 @@
  * At physics warp the frame's time is spent in whole steps, at most a fixed number per frame (the surplus is
  * dropped: slow motion, never a bigger step); at rails warp the state lands on the first whole tick at or
  * after the presentation time. The rest of a tick is the presentation LAG the view interpolates over. It is
- * a session's pacing, not a host's stepping: `LocalSession` takes it over (MIGRATION_V2 step 4.3).
+ * a session's pacing, not a host's stepping (it stood in src/sim/world until MIGRATION_V2 step 4.3).
  */
 import { MAX_PHYSICS_WARP_INDEX, PHYSICS_DT } from '@/core/contracts/defs';
 import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
-import { TICK_EPSILON, TICKS_PER_SECOND } from '../clock';
-import { warpFactor } from '../orbit/warp';
+import { TICK_EPSILON, TICKS_PER_SECOND } from '@/sim/clock';
+import { warpFactor } from '@/sim/orbit/warp';
 
 /** Physics steps per frame allowed at 1x (multiplied by the warp factor). */
 export const MAX_STEPS_PER_FRAME_1X = 16;

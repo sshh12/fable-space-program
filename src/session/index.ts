@@ -9,7 +9,9 @@
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { LocalSession } from '@/core/contracts/session';
 import type { TerrainProvider } from '@/core/contracts/terrain';
-import type { CraftIdSource, DebrisFate, WorldStats } from '@/sim';
+import type { CraftIdSource } from '@/sim';
+import type { SessionStats } from './api';
+import type { DebrisFate } from './debrisLog';
 import { LocalUniverseSession } from './local';
 
 export interface SessionOptions {
@@ -29,12 +31,12 @@ export interface SessionOptions {
 export interface SessionDiagnostics {
   /** What became of every vessel the session removed. */
   debrisLog(): readonly DebrisFate[];
-  stats(): WorldStats;
+  stats(): SessionStats;
   /** Clearance between the part envelopes of two vessels on the same body, m (null when unknown ids or different bodies). */
   clearance(vesselIdA: string, vesselIdB: string): number | null;
 }
 
-export type { DebrisFate, WorldStats };
+export type { DebrisFate, SessionStats };
 export { LocalUniverseSession, type LocalSessionOptions } from './local';
 
 const diagnostics = new WeakMap<LocalSession, SessionDiagnostics>();

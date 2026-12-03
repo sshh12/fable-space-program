@@ -23,7 +23,7 @@ import type { TerrainProvider, TileSource } from '@/core/contracts/terrain';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { createMissionPilot, replayHeadless, runHeadless, SLOPPY_PITCH_PROGRAMME, type InputLogEntry, type MissionPilotOptions, type PilotLogEntry, type RunContext, type RunResult } from '@/pilot';
-import type { DebrisFate, WorldStats } from '@/session';
+import type { DebrisFate, SessionStats } from '@/session';
 import { makeOrbit, propagate, type Orbit } from '@/sim/orbit';
 import { scaleEngineThrust } from '../../tools/sim/flyMission';
 import { createRealTerrain, delayedSource, loadLibrary, openSession, repoRoot, tilesRoot, type DiagnosedSession } from '../../tools/sim/realWorld';
@@ -426,7 +426,7 @@ export interface Flight {
   log: PilotLogEntry[];
   observations: Observations;
   debris: readonly DebrisFate[];
-  world: WorldStats;
+  world: SessionStats;
   hash: string;
   wallSeconds: number;
   /** Mean wall time of a simulation step, microseconds. */

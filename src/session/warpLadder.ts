@@ -1,5 +1,5 @@
 /**
- * The warp ladder of the single-clock host (ARCHITECTURE section 3, `WARP_LEVELS`; v1's warp rules): the
+ * The warp ladder of a session's clock (ARCHITECTURE section 3, `WARP_LEVELS`; v1's warp rules): the
  * highest level the pilot's situation admits, why, and the next event that bounds it. Levels 0-3 are
  * physics warp (more steps), the rest rails warp. The host asks before it advances; the rules are v1's.
  */
@@ -9,17 +9,17 @@ import type { Patch, SimSnapshot } from '@/core/contracts/sim';
 import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import type { BodyDef } from '@/core/contracts/defs';
-import type { BodySystem } from '../bodies/bodySystem';
-import { lookAheadWarpIndex, maxWarpIndexForAltitude, nextWarpEvent, warpFactor, type WarpEvent } from '../orbit/warp';
+import type { BodySystem } from '@/sim/bodies/bodySystem';
+import { lookAheadWarpIndex, maxWarpIndexForAltitude, nextWarpEvent, warpFactor, type WarpEvent } from '@/sim/orbit/warp';
 import type { ManeuverNode } from '@/core/contracts/sim';
-import type { BodyFrames, FarSet, IntegrationCause, Island, TerrainRefusal } from '../island';
-import { refusalText, WARP_CLAMP_RADAR_ALTITUDE } from '../island/terrainPolicy';
-import { radarAltitude, structureOf } from '../vessel';
-import type { Planning, PlanSubject } from '../view/planning';
-import type { Presenter } from '../view/presenter';
-import { privateClockView, type ViewVessel } from '../view/snapshot';
+import type { BodyFrames, FarSet, IntegrationCause, Island, TerrainRefusal } from '@/sim/island';
+import { refusalText, WARP_CLAMP_RADAR_ALTITUDE } from '@/sim/island/terrainPolicy';
+import { radarAltitude, structureOf } from '@/sim/vessel';
+import type { Planning, PlanSubject } from '@/sim/view/planning';
+import type { Presenter } from '@/sim/view/presenter';
+import { privateClockView, type ViewVessel } from '@/sim/view/snapshot';
 
-/** What the ladder reads of its host when it is asked about the pilot's vessel (`refreshFor`; the single-clock host is one). */
+/** What the ladder reads of its session when it is asked about the pilot's vessel (`refreshFor`). */
 export interface LadderHost {
   readonly frames: BodyFrames;
   readonly view: Pick<Presenter, 'focus' | 'subject' | 'present' | 'envOf'>;

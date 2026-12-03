@@ -465,7 +465,7 @@ describe('lunar-direct flown headless from the pad to splashdown', () => {
   });
 
   it('step paths: no vessel step of the flight took the sub-stepped path without its own ground or water probe within reach, where v1 would not have', () => {
-    // The islands' counters through the host (WorldStats; src/sim/island `IslandCounters`): a vessel step is on
+    // The islands' counters through the host (SessionStats; src/sim/island `IslandCounters`): a vessel step is on
     // the RK4 path, or sub-stepped with its own probe near (v1's rule), or sub-stepped without one (a pair in
     // the contact regime, which no hook produces in this flight). The replay takes the same paths.
     expect(a.world.pairSubsteps).toBe(0);

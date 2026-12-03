@@ -5,8 +5,8 @@
  *
  *   node tools/dev/heavy.mjs --class=cpu -- npx tsx tools/sim/hashParts.ts
  */
-import { StateHasher } from '../../src/sim/world/stateHash';
-import type { World } from '../../src/sim/world/sim';
+import type { LocalUniverseSession } from '../../src/session';
+import { StateHasher } from '../../src/session/stateHash';
 import { vesselStateHash, type Vessel } from '../../src/sim/vessel';
 import { fly } from '../../tests/mission/harness';
 
@@ -16,7 +16,7 @@ const of = (x: unknown): string => {
   return h.hex();
 };
 
-function vesselLine(w: World, v: Vessel): string {
+function vesselLine(w: LocalUniverseSession, v: Vessel): string {
   const e = w.view.entry(v);
   const temps: number[] = [];
   const amounts: number[] = [];
@@ -39,7 +39,7 @@ function vesselLine(w: World, v: Vessel): string {
 
 const flight = await fly({ scenario: 'lunar-direct' });
 if (flight.run.failure) throw new Error(`the flight failed: ${flight.run.failure}`);
-const w = flight.sim as unknown as World;
+const w = flight.sim as unknown as LocalUniverseSession;
 console.log(`golden ${w.stateHash()}`);
 console.log(`clock ${w.ut} revision ${w.revision} active ${w.active.id}`);
 console.log(`session ${of([w.ladder.index, w.plan.navballMode, w.plan.targetBodyId ?? '', w.cheatCounter, w.mission.failed, w.mission.crewAlive, w.incompleteQueries])}`);
