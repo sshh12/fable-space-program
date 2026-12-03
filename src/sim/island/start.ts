@@ -74,6 +74,9 @@ export function placeStart(defs: DefLibrary, frames: BodyFrames, sc: ScenarioDef
       applyPose(vessel, landedPose(system, bodyId, start.latDeg, start.lonDeg, vessel, ut, surface(bodyId, dir), 0));
       break;
     }
+    case 'none':
+      // (The contract's variant of 2026-12-03: such a scenario enters no craft, and a session never asks for one to be placed.)
+      throw new Error(`scenarios/${sc.id}.json: a start of kind 'none' enters no craft: there is nothing to place`);
   }
   if (!defs.bodies[bodyId]) throw new Error(`scenarios/${sc.id}.json: unknown body "${bodyId}"`);
   if (!(vessel.mp.mass > 0)) structureOf(vessel);

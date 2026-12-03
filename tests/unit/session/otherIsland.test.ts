@@ -28,7 +28,7 @@ describe('a second ship breaks up in an island of its own', () => {
   it('a stack with three stages fired, steep and fast into the air: every vessel the directory holds is in the snapshot at every look, and no end is told of a vessel that was never listed', async () => {
     const sim = createLocalSession(defs, 't-earth', { terrain });
     await sim.ready;
-    const own = sim.active.id;
+    const own = sim.active!.id;
     const earth = defs.bodies['earth']!;
     const second = orbiter(defs, 'second', 3, earth.mu, earth.radius + 115_000, { x: 0, y: 0, z: 300_000 }, { x: -2500, y: -600, z: 0 });
     second.name = 'Second';

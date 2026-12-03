@@ -22,12 +22,12 @@ import { privateClockView, type ViewVessel } from '@/sim/view/snapshot';
 /** What the ladder reads of its session when it is asked about the pilot's vessel (`refreshFor`). */
 export interface LadderHost {
   readonly frames: BodyFrames;
-  readonly view: Pick<Presenter, 'focus' | 'subject' | 'present' | 'envOf'>;
+  readonly view: Pick<Presenter, 'focus' | 'subject' | 'present' | 'empty' | 'envOf'>;
   /** The pilot's island. */
   readonly island: Pick<Island, 'terrainFinalUnder' | 'integrationCause' | 'members'>;
   readonly plan: Pick<Planning, 'patches' | 'nodes' | 'burnTimeFor' | 'nodeEvent'>;
-  /** The objectives' altitude alarms on the pilot's conic. */
-  readonly mission: { altitudeAlarms(a: ViewVessel, com: PlanSubject['com']): number[] };
+  /** The objectives' altitude alarms on the pilot's conic; null when the pilot's craft has no objectives. */
+  readonly mission: { altitudeAlarms(a: ViewVessel, com: PlanSubject['com']): number[] } | null;
   readonly ut: number;
   readonly railsWarpActive: boolean;
   /**
@@ -136,6 +136,18 @@ export class WarpLadder {
 
   /** `refresh` with what the host's state says of the pilot's vessel, its plan and its terrain. */
   refreshFor(w: LadderHost): void {
+    if (w.view.empty) {
+      // NOBODY IS IN THE UNIVERSE: there is no vessel whose situation could admit a level; the clock runs, at the
+      // physics levels, as it does for a pilot whose craft is gone ('No vessel'), and a hold for ground is still said.
+      const hold = w.heldFor();
+      this.terrainClampActive = false;
+      this.max = hold !== null ? 0 : MAX_PHYSICS_WARP_INDEX;
+      this.limitedBy = hold ?? 'No vessel';
+      this.limitKind = hold !== null ? 'held' : 'physics';
+      this.limitVessels = [];
+      this.event = null;
+      return;
+    }
     const a = w.view.focus();
     const v = a.vessel;
     const base = w.frames.base(a.bodyId);
@@ -170,7 +182,7 @@ export class WarpLadder {
       com,
       patches: w.plan.patches.current,
       nodes: () => w.plan.nodes.map((node) => ({ node, burnTime: w.plan.burnTimeFor(subject, node) })),
-      alarms: () => w.mission.altitudeAlarms(a, com),
+      alarms: () => (w.mission !== null ? w.mission.altitudeAlarms(a, com) : []),
       nodeEvent: () => w.plan.nodeEvent(subject),
       terrainLoading,
       terrainHold: w.heldFor(),

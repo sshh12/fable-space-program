@@ -148,8 +148,10 @@ describe('resource groups of a single-craft vessel: the computation of before th
 
   it('every scenario of the library as its session starts it (the pad, the orbits, the lunar surface, the entry)', async () => {
     let started = 0;
+    // (A scenario whose start enters no craft, kind 'none', has no vessel whose resources could be described: session-switch round 3.)
+    const entersACraft = Object.values(defs.scenarios).filter((x) => x.start.kind !== 'none');
     for (const vehicle of libraryVehicles()) {
-      for (const scenario of Object.values(defs.scenarios).filter((x) => x.vehicle === vehicle.id)) {
+      for (const scenario of entersACraft.filter((x) => x.vehicle === vehicle.id)) {
         const session = await makeSim(defs, scenario.id, terrain);
         const s = session.snapshot();
         const now = describeResources(s, defs);
@@ -158,7 +160,7 @@ describe('resource groups of a single-craft vessel: the computation of before th
         started++;
       }
     }
-    expect(started).toBe(Object.keys(defs.scenarios).length);
+    expect(started).toBe(entersACraft.length);
     expect(started).toBeGreaterThan(3);
   });
 });

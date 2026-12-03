@@ -54,7 +54,7 @@ describe('debug.setVesselState on a LocalSession over the universe', () => {
   it("the pilot's craft to another body: the island is made anew about it, the row and the island record follow, the seat and its controls go with the craft", async () => {
     const sim = await session('t-debug');
     const u = sim.directory;
-    const id = sim.active.id;
+    const id = sim.active!.id;
     sim.commands.setSasEnabled(true);
     sim.setControls(controls({ throttle: 0.25 }));
     const islandId = u.vessels.get(id)!.islandId!;
@@ -136,7 +136,7 @@ describe('debug.setVesselState on a LocalSession over the universe', () => {
     expect(u.vessels.get('second')).toMatchObject({ status: 'unattended', clockId: 'live' });
     const own2 = sim.universeHost.islandOfMember('second')!;
     expect(own2.island.member('second')!.vessel).toBe(second);
-    expect(own2.id).not.toBe(u.vessels.get(sim.active.id)!.islandId);
+    expect(own2.id).not.toBe(u.vessels.get(sim.active!.id)!.islandId);
     expect(inconsistencies(sim)).toEqual([]);
     // And out of that island again, far from anything: passive, and its island is gone.
     sim.debug.setVesselState('second', 'earth', to.r, to.v);
@@ -149,7 +149,7 @@ describe('debug.setVesselState on a LocalSession over the universe', () => {
   it("the pilot's craft to another body while its island holds other vessels: they stay where they are, as rows of the directory", async () => {
     const sim = await session('qa-leo');
     const u = sim.directory;
-    const id = sim.active.id;
+    const id = sim.active!.id;
     shed(sim);
     const before = sim.peek();
     const others = before.vessels.filter((v) => v.id !== id);
@@ -175,7 +175,7 @@ describe('debug.setVesselState on a LocalSession over the universe', () => {
   it("a member of the pilot's island that is not the pilot's is put down outside it; put down beside the pilot again, formation takes it back", async () => {
     const sim = await session('qa-leo');
     const u = sim.directory;
-    const id = sim.active.id;
+    const id = sim.active!.id;
     shed(sim);
     const piece = sim.peek().vessels.find((v) => v.id !== id)!;
     expect(sim.island.member(piece.id)).not.toBeNull();
@@ -198,7 +198,7 @@ describe('debug.setUt on a LocalSession over the universe', () => {
   it('the clock moves to the nearest tick, every vessel keeps its state about its body and its age, the rows and the live clock follow; it does not go back', async () => {
     const sim = await session('qa-leo');
     const u = sim.directory;
-    const id = sim.active.id;
+    const id = sim.active!.id;
     shed(sim);
     const second = orbiter(defs, 'second', CAPSULE, muEarth, rEarth + 300_000, { x: 0, y: 0, z: 400_000 });
     sim.addVessel(second, 'earth');
@@ -253,7 +253,7 @@ describe('debug.setUt on a LocalSession over the universe', () => {
   it('a craft held on its pad rides its body through the jump: the same place on the ground, the clamps still on', async () => {
     const sim = await session('lunar-direct');
     const u = sim.directory;
-    const id = sim.active.id;
+    const id = sim.active!.id;
     for (let k = 0; k < 30; k++) sim.step();
     const before = sim.peek();
     const row0 = { ...u.vessels.get(id)! };
@@ -282,7 +282,7 @@ describe('the debug mutators are impossible on a shared universe', () => {
   it('refused, with nothing changed, when the caller does not own the time the universe runs on, and when another account is in it', async () => {
     const sim = await session('t-debug');
     const host = sim.universeHost;
-    const id = sim.active.id;
+    const id = sim.active!.id;
     expect(debugRefusal(host, sim.time)).toBeNull();
     const hash = sim.stateHash();
     const island = sim.island.hash();

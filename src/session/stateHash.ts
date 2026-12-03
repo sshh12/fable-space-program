@@ -11,16 +11,21 @@ import type { Presenter } from '@/sim/view/presenter';
 export interface HashedSession {
   readonly ut: number;
   readonly revision: number;
-  readonly active: Vessel;
+  /** The pilot's vessel; null while the session has none (a universe nobody has entered). */
+  readonly active: Vessel | null;
   readonly roster: readonly Vessel[];
   readonly ladder: { readonly index: number };
   readonly plan: Pick<Planning, 'navballMode' | 'targetBodyId' | 'hashState'>;
   readonly view: Pick<Presenter, 'entry'>;
   readonly cheatCounter: number;
   readonly incompleteQueries: number;
-  readonly mission: { readonly failed: boolean; readonly crewAlive: boolean; readonly milestones: { stateForHash(): unknown[] } };
+  /** The objectives of the active craft; null when it has none (hashed as objectives with nothing reached and nothing failed). */
+  readonly mission: { readonly failed: boolean; readonly crewAlive: boolean; readonly milestones: { stateForHash(): unknown[] } } | null;
   readonly debris: { readonly fates: readonly { vesselId: string; ut: number; reason: string }[] };
 }
+
+/** What a craft without objectives states where one with objectives states its milestone state. */
+const NO_OBJECTIVES: unknown[] = [];
 
 const f64 = new Float64Array(1);
 const u32 = new Uint32Array(f64.buffer);
@@ -72,8 +77,9 @@ export function sessionStateHash(w: HashedSession): string {
   const h = new StateHasher();
   h.num(w.ut);
   h.num(w.revision);
-  h.str(w.active.id);
-  h.any([w.ladder.index, w.plan.navballMode, w.plan.targetBodyId ?? '', w.cheatCounter, w.mission.failed, w.mission.crewAlive, w.incompleteQueries]);
+  const m = w.mission;
+  h.str(w.active !== null ? w.active.id : '');
+  h.any([w.ladder.index, w.plan.navballMode, w.plan.targetBodyId ?? '', w.cheatCounter, m !== null ? m.failed : false, m !== null ? m.crewAlive : true, w.incompleteQueries]);
   for (const v of w.roster) {
     const e = w.view.entry(v);
     if (!e) continue;
@@ -83,7 +89,7 @@ export function sessionStateHash(w: HashedSession): string {
   const [nodes, burn] = w.plan.hashState();
   h.any(nodes);
   h.any(burn);
-  h.any(w.mission.milestones.stateForHash());
+  h.any(m !== null ? m.milestones.stateForHash() : NO_OBJECTIVES);
   h.any(w.debris.fates.map((f) => [f.vesselId, f.ut, f.reason]));
   return h.hex();
 }

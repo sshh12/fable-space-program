@@ -9,7 +9,7 @@
 import type { ControlInputs } from '@/core/contracts/controls';
 import { PHYSICS_DT } from '@/core/contracts/defs';
 import type { TimeLimitKind, TimeView } from '@/core/contracts/net';
-import type { FidelityTier, MilestoneRecord, Readouts, SimEvent, SimSnapshot, StageInfo, SurfaceTarget, VesselSituation, VesselSnapshot } from '@/core/contracts/sim';
+import type { FidelityTier, MilestoneRecord, NavballState, Readouts, SimEvent, SimSnapshot, StageInfo, SurfaceTarget, VesselSituation, VesselSnapshot } from '@/core/contracts/sim';
 import type { VesselEnvironment } from '@/core/contracts/simInternal';
 import type { Quat } from '@/core/math/quat';
 import { quat } from '@/core/math/quat';
@@ -103,12 +103,12 @@ export class StageFigures {
    * of the staging panel; any other craft with a command part aboard has its own; a craft nobody can fire
    * (debris) lists none.
    */
-  of(e: ViewVessel, craft: number, focus: ViewVessel | null, planning: Planning, subject: PlanSubject, env: () => VesselEnvironment): StageInfo[] {
+  of(e: ViewVessel, craft: number, focus: ViewVessel | null, planning: Planning, subject: PlanSubject | null, stepCount: number, env: () => VesselEnvironment): StageInfo[] {
     const v = e.vessel;
-    if (e === focus && craft === v.helm.craft) return planning.stageInfos(subject).map((s) => ({ ...s, actionKinds: s.actionKinds.slice() }));
+    if (subject !== null && e === focus && craft === v.helm.craft) return planning.stageInfos(subject).map((s) => ({ ...s, actionKinds: s.actionKinds.slice() }));
     if (!v.parts.some((p) => p.craft === craft && p.command !== null)) return [];
     const record = v.crafts[craft]!;
-    const bucket = subject.stepCount - (subject.stepCount % PATCH_REFRESH_STEPS);
+    const bucket = stepCount - (stepCount % PATCH_REFRESH_STEPS);
     let c = this.cache.get(record);
     if (!c || c.step !== bucket || c.parts !== v.parts.length) {
       const infos = stagingInfo(v, env(), craft);
@@ -337,8 +337,14 @@ export interface SnapshotSource {
   revision: number;
   /** The vessels in the order the snapshot lists them, already brought to the tick. */
   vessels: readonly ViewVessel[];
-  /** The focus vessel (the pilot's). When it is gone `focusPresent` is false and this is what it last was. */
-  focus: ViewVessel;
+  /**
+   * The focus vessel (the pilot's). When it is gone `focusPresent` is false and this is what it last was.
+   * NULL: NOTHING IS IN VIEW (a universe nobody has entered: the session has no vessel and never lost one).
+   * `focusPresent` is then false, `subject` is null, and the snapshot names no vessel at all: `activeVesselId`
+   * and `followedVesselId` are null, the singleton blocks are the neutral ones and the navball is the one of a
+   * state at rest (`neutralNavball`).
+   */
+  focus: ViewVessel | null;
   focusPresent: boolean;
   /**
    * False: the viewer sits in NO vessel: a pilot who left its seat and has taken no other ("between ships"), a
@@ -350,7 +356,8 @@ export interface SnapshotSource {
   seated?: boolean;
   /** Kept in view of a focus vessel that was destroyed with nothing left to take over. */
   wreck: VesselSnapshot | null;
-  subject: PlanSubject;
+  /** The planned vessel (the focus); null with nothing in view. */
+  subject: PlanSubject | null;
   /** The step environment of a vessel at the tick. */
   envOf(e: ViewVessel): VesselEnvironment;
   /** The targeted vessel among `vessels` (a vessel or port target of the planner); null or absent = none. */
@@ -387,6 +394,15 @@ export function neutralFlightBlocks(): Pick<SimSnapshot, 'activeVesselId' | 'app
   };
 }
 
+/**
+ * The navball of a snapshot with NOTHING IN VIEW (`SnapshotSource.focus` null): a navball is made of a state,
+ * and there is none, so it is the one of a state at rest with the nose along the local vertical (every marker
+ * finite, no manoeuvre, no target), in the mode the plan keeps.
+ */
+export function neutralNavball(mode: NavballState['mode']): NavballState {
+  return computeNavball({ mode, q: quat.identity(), r: { x: 0, y: 1, z: 0 }, v: v3.zero(), qFixedToInertial: quat.identity(), spin: v3.zero() });
+}
+
 export function buildSnapshot(s: SnapshotSource): SimSnapshot {
   const { frames, planning, root } = s;
   const system = frames.system;
@@ -410,6 +426,8 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
     }
   });
   const a = s.focus;
+  // (The cadence of the stage figures of the craft that are not the focus: the subject's step count; the tick with nothing in view.)
+  const cadence = s.subject !== null ? s.subject.stepCount : s.tick;
   const vessels: VesselSnapshot[] = [];
   for (const e of s.vessels) {
     const v = e.vessel;
@@ -425,7 +443,7 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
       vRoot: atOrigin ? v3.clone(v.v) : v3.add(b.vRoot, e.v),
       sunVisibility: e.env.sunVisibility,
       gravity: frames.gravityAt(e.bodyId, e.r),
-      stages: (craft: number) => s.figures.of(e, craft, s.focusPresent ? a : null, planning, s.subject, () => s.envOf(e)),
+      stages: (craft: number) => s.figures.of(e, craft, s.focusPresent ? a : null, planning, s.subject, cadence, () => s.envOf(e)),
       revision: e.revision,
       // The air at the vessel now (the rule of `Readouts.chuteEnvelope`): without it no chute envelope is stated.
       inAir: e.env.atmosphereAt(v3.len(e.r) - e.env.radius).density > 0,
@@ -452,7 +470,6 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
     // The wreck's ROOT state is kept with the system's root body as origin: express it in this frame.
     vessels.push(originR && originV ? { ...s.wreck, rRoot: v3.sub(s.wreck.rRoot, originR), vRoot: v3.sub(s.wreck.vRoot, originV) } : s.wreck);
   }
-  const env = s.envOf(a);
   let readouts: Readouts;
   let navball;
   let stages: StageInfo[] = [];
@@ -461,13 +478,19 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
   let complete = true;
   // The viewer is SEATED in the focus vessel only while the host says so and the vessel is there: nobody sits in a
   // craft that was left, in a piece nobody can be seated in, or in what is left in view of a vessel that is gone.
-  const seated = s.seated !== false && s.focusPresent;
+  const seated = s.seated !== false && s.focusPresent && a !== null && s.subject !== null;
   const neutral = seated ? null : neutralFlightBlocks();
-  if (neutral !== null) {
+  if (a === null || s.subject === null) {
+    // NOTHING IS IN VIEW (a universe nobody has entered): the neutral blocks, and the navball of a state at rest.
+    readouts = neutralFlightBlocks().readouts;
+    navball = neutralNavball(planning.navballMode);
+  } else if (neutral !== null) {
     // Nobody sits in the vessel the frame follows: no read-out, stage or lever of it is the viewer's (the navball needs a state to be one, and has that vessel's).
+    const env = s.envOf(a);
     readouts = neutral.readouts;
     navball = computeNavball({ mode: planning.navballMode, q: a.vessel.q, r: a.r, v: a.v, qFixedToInertial: env.qFixedToInertial, spin: env.spin });
   } else {
+    const env = s.envOf(a);
     const v = a.vessel;
     readouts = buildReadouts(frames, a, env, planning, s.subject, s.surfaceTargets, s.liftoffUt);
     const dv = planning.remainingDv();
@@ -503,12 +526,13 @@ export function buildSnapshot(s: SnapshotSource): SimSnapshot {
     bodies,
     starId: system.starId,
     vessels,
-    activeVesselId: neutral === null ? a.vessel.id : neutral.activeVesselId,
+    activeVesselId: neutral === null && a !== null ? a.vessel.id : null,
     // What the view follows is the focus: the craft the viewer sits in, the craft that was left, the piece that is
     // followed, the wreck that is kept. (Between the step in which the focus is lost and the control tick that puts
     // its wreck or a survivor in view, the id names no vessel of `vessels`: the events of its end still name it.)
-    followedVesselId: a.vessel.id,
-    appliedControls: neutral === null ? cloneControls(a.vessel.appliedControls) : neutral.appliedControls,
+    // Null with nothing in view.
+    followedVesselId: a !== null ? a.vessel.id : null,
+    appliedControls: neutral === null && a !== null ? cloneControls(a.vessel.appliedControls) : neutralFlightBlocks().appliedControls,
     navball,
     readouts,
     staging: neutral === null ? { nextStage, stages, lockout } : neutral.staging,

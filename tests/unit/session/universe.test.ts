@@ -163,7 +163,7 @@ describe('universe.spawn in Practice', () => {
   it("a pad one of the session's craft stands on is not given twice: the next pad of the site that takes the vehicle; with every such pad taken, a refusal that names the other site", async () => {
     const sim = await session('lunar-direct');
     // The scenario's craft stands on its pad of Ka Lae, flown from the start.
-    const own = sim.active.id;
+    const own = sim.active!.id;
     sim.universe.subscribe({ padSites: ['ka-lae'] });
     const start = sim.stores.pads.get().find((p) => p.vesselId === own)!;
     expect(start).toMatchObject({ class: 'heavy', state: 'occupied', accountId: PILOT });
@@ -220,7 +220,7 @@ describe('the seat: attach, detach, cycling, and a vessel nobody can be seated i
     second.q = quat.clone(active(sim.peek()).q);
     sim.addVessel(second, 'earth');
     for (let k = 0; k < 8; k++) sim.step();
-    return { sim, first: sim.active.id };
+    return { sim, first: sim.active!.id };
   }
 
   it('detach leaves the seat (U16), the clock goes on and nothing steers; attach takes it again; a craft out of reach is attached to from anywhere', async () => {
@@ -274,7 +274,7 @@ describe('the seat: attach, detach, cycling, and a vessel nobody can be seated i
   it('a vessel nobody can be seated in: attaching to it is refused and the pilot keeps the seat it has; cycling never offers it; when the pilot craft is gone the session follows the piece without a seat', async () => {
     const sim = await session('qa-leo');
     const u = sim.directory;
-    const own = sim.active.id;
+    const own = sim.active!.id;
     expect(sim.commands.stage().ok).toBe(true);
     for (let k = 0; k < 1200 && sim.peek().vessels.length < 2; k++) sim.step();
     const piece = sim.peek().vessels.find((v) => v.id !== own)!;
@@ -403,7 +403,7 @@ describe('the stores of a LocalSession', () => {
     const second = orbiter(defs, 'second', CAPSULE, muEarth, rEarth + 300_000, { x: 0, y: 0, z: 400_000 }, { x: 0, y: -100, z: 0 });
     second.name = 'Second';
     sim.addVessel(second, 'earth');
-    const own = sim.active.id;
+    const own = sim.active!.id;
     let told = 0;
     const off = st.census.subscribe(() => told++);
     const version = st.census.version;

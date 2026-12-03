@@ -109,7 +109,7 @@ describe.skipIf(!hasTiles(FIRST, SECOND))('the seat of a craft that waits outsid
     sim.addVessel(second, SECOND);
     expect(sim.held).toBe(true);
     expect(terrain.loadedBodies()).not.toContain(SECOND);
-    return { sim, terrain, open: tiles.open, own: sim.active.id };
+    return { sim, terrain, open: tiles.open, own: sim.active!.id };
   }
 
   /** One frame of the app's loop with the given levers; what it threw, as sentences (empty = nothing). */
@@ -251,7 +251,7 @@ describe.skipIf(!hasTiles(FIRST, SECOND))('the seat of a craft that waits outsid
       sim.step();
     }
     tiles.close();
-    return { sim, terrain, open: tiles.open, id: sim.active.id, name: sim.active.name };
+    return { sim, terrain, open: tiles.open, id: sim.active!.id, name: sim.active!.name };
   }
 
   describe('the seat left and taken again near the away body, the hand-over of the body switched off (the reviewer\'s case 12: the body is given back and read again)', () => {

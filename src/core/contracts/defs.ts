@@ -819,7 +819,16 @@ export type ScenarioStart =
   | { kind: 'pad' }
   | { kind: 'orbit'; bodyId: BodyId; periapsisAltitude: number; apoapsisAltitude: number; inclinationDeg: number; lanDeg: number; argPeDeg: number; trueAnomalyDeg: number }
   | { kind: 'landed'; bodyId: BodyId; latDeg: number; lonDeg: number }
-  | { kind: 'state'; bodyId: BodyId; r: Vec3Tuple; v: Vec3Tuple; attitude?: 'prograde' | 'retrograde' | 'radialOut' };
+  | { kind: 'state'; bodyId: BodyId; r: Vec3Tuple; v: Vec3Tuple; attitude?: 'prograde' | 'retrograde' | 'radialOut' }
+  /**
+   * THE SCENARIO ENTERS NO CRAFT (lead decision of 2026-12-03): a universe with nobody in it at `startUt`, the
+   * clock running: nobody is seated, every pad of its sites is free. It is what a menu holds for its life, and
+   * a craft comes into it by `UniverseCommands.spawn` (with its objectives, when the request names a
+   * `mission`). Such a scenario has no craft to describe: `stagesAlreadyFired` is 0, `resources` is absent and
+   * `milestones` is empty (the loader checks all three); `vehicle` and `pad` are still named and nothing is
+   * assembled of them; `site` is the site whose pads the session watches until it is told otherwise.
+   */
+  | { kind: 'none' };
 
 /**
  * Generic, mission-independent milestone triggers. The simulation evaluates them against the ACTIVE vessel

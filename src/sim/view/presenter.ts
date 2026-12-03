@@ -34,6 +34,12 @@ export interface PresentedHost {
   /** The pilot's island. */
   readonly island: Island;
   /**
+   * False while the host has NO island of the pilot's and never had one (a universe nobody has entered; the
+   * first seat taken there, while its craft waits outside for its ground): `island` is then not read. Absent =
+   * it always has one.
+   */
+  readonly hasIsland?: boolean;
+  /**
    * Every OTHER island the session sees (the islands of its clock: a ship of the pilot's that flies unattended
    * in an island of its own, whatever body it is about). A vessel of the roster that is a member of one of
    * them is in the snapshot as a member there: tier 'full', solid at the clock's tick, and said to be behind
@@ -44,8 +50,12 @@ export interface PresentedHost {
   /** Every vessel of the clock in the order the snapshot lists them, and those that are gone since the last control tick. */
   readonly roster: readonly Vessel[];
   readonly gone: ReadonlySet<Vessel>;
-  /** The pilot's vessel. */
-  readonly active: Vessel;
+  /**
+   * The pilot's vessel. NULL: THE HOST HAS NO VESSEL AND NEVER HAD ONE (a universe nobody has entered: a scenario
+   * whose start is of kind 'none', until the first craft is taken). Nothing is then in view (`Presenter.empty`):
+   * the snapshot names neither an active nor a followed vessel.
+   */
+  readonly active: Vessel | null;
   /**
    * False while the viewer sits in no vessel (it left its seat and has taken no other; what it follows is a
    * piece nobody can be seated in): the snapshot names no active vessel and states the neutral singleton blocks
@@ -107,16 +117,30 @@ export class Presenter {
     return t ? craftTargetHold(this.h.frames.system, mode, this.focus(), t, this.h.plan.targetCraft!, utOfTick(this.h.tick)) : null;
   }
 
-  /** The pilot's vessel exists (false once it is gone and nothing has taken over). */
+  /** The pilot's vessel exists (false once it is gone and nothing has taken over, and while the host has none at all: `empty`). */
   get present(): boolean {
-    return this.lost === null;
+    return this.lost === null && this.h.active !== null;
+  }
+
+  /**
+   * NOTHING IS IN VIEW: the host has no vessel and never lost one (a universe nobody has entered). There is then
+   * no focus and no subject (`focus()` and `subject()` are not asked), and the snapshot names no vessel.
+   */
+  get empty(): boolean {
+    return this.lost === null && this.h.active === null;
+  }
+
+  /** The pilot's island; null while the host has none (`PresentedHost.hasIsland`). */
+  private island(): Island | null {
+    return this.h.hasIsland === false ? null : this.h.island;
   }
 
   /** The island of the session that holds `v` as a member, with the member: the pilot's, or another the session sees. Null when none does. */
   private memberOf(v: Vessel): { island: Island; member: IslandMember } | null {
     const h = this.h;
-    const m = h.island.member(v.id);
-    if (m && m.vessel === v) return { island: h.island, member: m };
+    const mine = this.island();
+    const m = mine !== null ? mine.member(v.id) : undefined;
+    if (mine !== null && m && m.vessel === v) return { island: mine, member: m };
     if (h.islands) {
       for (const island of h.islands) {
         const other = island.member(v.id);
@@ -131,21 +155,24 @@ export class Presenter {
     const h = this.h;
     if (h.gone.has(v)) return null;
     const at = this.memberOf(v);
-    if (at) return viewOfMember(at.island, at.member, at.island === h.island ? at.island.tick : h.tick);
+    if (at) return viewOfMember(at.island, at.member, at.island === this.island() ? at.island.tick : h.tick);
     const o = h.far.find(v.id);
     return o && o.vessel === v ? viewOfFar(h.far, o, h.tick) : null;
   }
 
-  /** The pilot's vessel as the view reads it (what it last was once it is gone). */
+  /** The pilot's vessel as the view reads it (what it last was once it is gone). Not asked while nothing is in view (`empty`). */
   focus(): ViewVessel {
-    return this.lost ?? this.entry(this.h.active)!;
+    if (this.lost) return this.lost;
+    const active = this.h.active;
+    if (active === null) throw new Error('the view has no focus: nothing is in view');
+    return this.entry(active)!;
   }
 
   subject(): PlanSubject {
     const a = this.focus();
     const h = this.h;
     // (The plan looks for the ground ahead on the surface the craft has: the stable one of an away body only while its island holds that body for it.)
-    const ground = this.present && h.frames.awayGround(a.bodyId) && h.island.hasGround(a.vessel.id) ? a.bodyId : null;
+    const ground = this.present && h.frames.awayGround(a.bodyId) && (this.island()?.hasGround(a.vessel.id) ?? false) ? a.bodyId : null;
     return planSubject(a, this.present, h.tick, h.stepCount, () => this.envOf(a), ground);
   }
 
@@ -181,8 +208,8 @@ export class Presenter {
    */
   push(e: SimEvent, bodyId?: string, island?: Island): void {
     if (bodyId !== undefined) {
-      const from = island ?? this.h.island;
-      this.root.noteEvent(e, bodyId, from.bodyId === bodyId ? from.reference : null);
+      const from = island ?? this.island();
+      this.root.noteEvent(e, bodyId, from !== null && from.bodyId === bodyId ? from.reference : null);
     }
     this.events.push(e);
     if (this.events.length > MAX_PENDING_EVENTS) this.events.splice(0, this.events.length - MAX_PENDING_EVENTS);
@@ -200,10 +227,14 @@ export class Presenter {
     this.eventsView = null;
   }
 
-  /** A session starts (again) with the pilot's vessel about `bodyId`: the first frame has its origin there, no epoch before it. */
+  /**
+   * A session starts (again) with the pilot's vessel about `bodyId`: the first frame has its origin there, no epoch
+   * before it. A session that starts with nobody in it names the body its frame is at (the body of its site).
+   */
   reset(bodyId: string): void {
     this.lost = null;
-    this.root.reset(bodyId, this.h.island.bodyId === bodyId ? this.h.island.reference : null);
+    const mine = this.island();
+    this.root.reset(bodyId, mine !== null && mine.bodyId === bodyId ? mine.reference : null);
   }
 
   /** The pilot's vessel left the island for good. */
@@ -222,8 +253,9 @@ export class Presenter {
     this.wreck = null;
   }
 
-  /** The render root follows the pilot's vessel: to its SOI body, or to its island's reference orbit (a new one after every rebase). True when it moved. */
+  /** The render root follows the pilot's vessel: to its SOI body, or to its island's reference orbit (a new one after every rebase). True when it moved. With nothing in view it stays where it is. */
   follow(): boolean {
+    if (this.empty) return false;
     const a = this.focus();
     return this.root.follow(a.bodyId, a.frame ? a.frame.reference : null);
   }
@@ -252,11 +284,11 @@ export class Presenter {
       lag,
       revision: h.revision,
       vessels,
-      focus: this.present ? vessels.find((e) => e.vessel === h.active)! : this.lost!,
+      focus: this.present ? vessels.find((e) => e.vessel === h.active)! : this.lost,
       focusPresent: this.present,
       seated: h.seated !== false,
       wreck: this.wreck,
-      subject: this.subject(),
+      subject: this.empty ? null : this.subject(),
       envOf: (e) => this.envOf(e),
       target: h.plan.targetCraft ? (vessels.find((e) => e.vessel.id === h.plan.targetCraft!.vesselId) ?? null) : null,
       events: this.eventsView,

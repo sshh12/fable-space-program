@@ -58,7 +58,7 @@ describe.skipIf(!hasTiles(FIRST, SECOND))('under a refusal the held clock says t
       await settle(sim);
       sim.step();
     }
-    const own = sim.active.id;
+    const own = sim.active!.id;
     const body = defs.bodies[SECOND]!;
     const at = low(SECOND);
     const second = orbiter(defs, 'second', CAPSULE, body.mu, body.radius + 30_000);

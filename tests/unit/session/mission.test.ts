@@ -81,9 +81,9 @@ describe('the lunar-direct mission on createLocalSession against the trajectory 
     for (let i = 0; i < now.length; i++) expect(now[i], now[i]!.id).toEqual(file.milestones[i]);
     // It is the observer of src/universe that kept them, attached to the pilot's craft.
     const s = flight.sim as LocalUniverseSession;
-    expect(s.mission.constructor.name).toBe('ObjectivesObserver');
-    expect(s.mission.craftId).toBe(s.active.crafts[s.active.helm.craft]!.craftId);
-    expect(s.mission.vesselId()).toBe(flight.run.last.activeVesselId);
+    expect(s.mission!.constructor.name).toBe('ObjectivesObserver');
+    expect(s.mission!.craftId).toBe(s.active!.crafts[s.active!.helm.craft]!.craftId);
+    expect(s.mission!.vesselId()).toBe(flight.run.last.activeVesselId);
   });
 
   it('it flew in the universe: one pilot on the live clock at the end tick, every vessel left a row of the directory, every removed one gone from it', () => {

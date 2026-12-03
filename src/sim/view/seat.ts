@@ -33,8 +33,8 @@ export interface SeatHost {
   readonly inputs?: Pick<Island, 'applyInput'>;
   readonly plan: Planning;
   readonly view: Presenter;
-  /** The pilot's vessel. */
-  readonly active: Vessel;
+  /** The pilot's vessel; null while the host has none (a universe nobody has entered: nothing of the seat is then asked). */
+  readonly active: Vessel | null;
   /** The state a snapshot shows changed. */
   touch(): void;
   /** The plan changed: the limits of the clock must be looked at again. */
@@ -48,6 +48,13 @@ export class PilotSeat {
     private readonly h: SeatHost,
     readonly accountId: string,
   ) {}
+
+  /** The pilot's vessel (the seat is asked only by a host that has one). */
+  private get craft(): Vessel {
+    const a = this.h.active;
+    if (a === null) throw new Error('the seat has no vessel');
+    return a;
+  }
 
   /** Give the seat an input stamped for the island's tick (applied at once). */
   input(i: PilotInput): InputReceipt {
@@ -63,7 +70,7 @@ export class PilotSeat {
     const live = (x: number): boolean => Number.isFinite(x) && x !== 0;
     if ((Number.isFinite(c.throttle) && c.throttle > 0) || live(c.pitch) || live(c.yaw) || live(c.roll) || live(c.translate.x) || live(c.translate.y) || live(c.translate.z)) h.liveInput();
     if (!h.view.present) return;
-    this.input({ kind: 'controls', vesselId: h.active.id, controls: inputs, sasHold: h.island.seatOf(this.accountId)?.sasHold ?? null });
+    this.input({ kind: 'controls', vesselId: this.craft.id, controls: inputs, sasHold: h.island.seatOf(this.accountId)?.sasHold ?? null });
     // (An island that has no seat for the pilot latched nothing: the levers were refused there, and nothing a snapshot shows changed.)
     const n = h.island.seatOf(this.accountId)?.controls;
     if (!n) return;
@@ -75,9 +82,9 @@ export class PilotSeat {
     const h = this.h;
     const seat = h.view.present ? h.island.seatOf(this.accountId) : null;
     if (!seat) return;
-    const mode = h.active.sas.mode;
+    const mode = this.craft.sas.mode;
     const hold = mode === 'maneuver' ? h.plan.maneuverHold() : (SAS_TARGET_MODES as readonly SasMode[]).includes(mode) ? h.view.targetHold(mode) : null;
-    if (hold !== null || seat.sasHold !== null) this.input({ kind: 'controls', vesselId: h.active.id, controls: seat.controls, sasHold: hold });
+    if (hold !== null || seat.sasHold !== null) this.input({ kind: 'controls', vesselId: this.craft.id, controls: seat.controls, sasHold: hold });
   }
 
   /** The velocity the pilot's holds refer to follows the navball's mode. */
@@ -85,7 +92,7 @@ export class PilotSeat {
     const h = this.h;
     if (!h.view.present) return;
     const reference = h.plan.navballMode === 'surface' ? 'surface' : 'orbit';
-    if (h.island.seatOf(this.accountId)?.reference !== reference) this.input({ kind: 'reference', vesselId: h.active.id, reference });
+    if (h.island.seatOf(this.accountId)?.reference !== reference) this.input({ kind: 'reference', vesselId: this.craft.id, reference });
   }
 
   /**
@@ -96,9 +103,9 @@ export class PilotSeat {
     const h = this.h;
     const a = h.view.focus();
     h.plan.setTarget(ref, h.frames.altitudeAt(a.bodyId, comOf(a).r, h.island.ut), h.frames.base(a.bodyId).def.navballSwitchAltitude);
-    const mode = h.active.sas.mode;
+    const mode = this.craft.sas.mode;
     const needsPort = mode === 'portAlign' && h.plan.targetCraft?.portId == null;
-    if (h.view.present && (SAS_TARGET_MODES as readonly SasMode[]).includes(mode) && (h.plan.targetCraft === null || needsPort)) this.input({ kind: 'command', vesselId: h.active.id, command: { kind: 'sasMode', mode: 'stability' } });
+    if (h.view.present && (SAS_TARGET_MODES as readonly SasMode[]).includes(mode) && (h.plan.targetCraft === null || needsPort)) this.input({ kind: 'command', vesselId: this.craft.id, command: { kind: 'sasMode', mode: 'stability' } });
     this.sendReference();
     h.relimit();
     h.touch();
@@ -123,9 +130,9 @@ export class PilotSeat {
    */
   hintImpact(): void {
     const h = this.h;
-    const id = h.active.id;
+    const id = this.craft.id;
     if (this.hinted !== null && this.hinted !== id) h.island.hintImpact(this.hinted, null);
-    const marker = h.view.present && h.active.hold === null ? h.plan.impactMarker() : null;
+    const marker = h.view.present && this.craft.hold === null ? h.plan.impactMarker() : null;
     const given = marker !== null && (h.frames.base(marker.bodyId).home || (marker.bodyId === h.island.bodyId && h.island.hasGround(id))) ? marker : null;
     h.island.hintImpact(id, given);
     this.hinted = given !== null ? id : null;
@@ -135,8 +142,8 @@ export class PilotSeat {
   dropNode(id: string, completed: boolean): void {
     const h = this.h;
     if (!h.plan.dropNode(id)) return;
-    if (completed) h.view.push({ type: 'nodeCompleted', ut: h.island.ut, vesselId: h.active.id, nodeId: id });
-    if (h.plan.nodes.length === 0 && h.view.present && h.active.sas.mode === 'maneuver') this.input({ kind: 'command', vesselId: h.active.id, command: { kind: 'sasMode', mode: 'stability' } });
+    if (completed) h.view.push({ type: 'nodeCompleted', ut: h.island.ut, vesselId: this.craft.id, nodeId: id });
+    if (h.plan.nodes.length === 0 && h.view.present && this.craft.sas.mode === 'maneuver') this.input({ kind: 'command', vesselId: this.craft.id, command: { kind: 'sasMode', mode: 'stability' } });
     h.relimit();
     h.touch();
   }
@@ -150,12 +157,12 @@ export class PilotSeat {
     h.plan.ensurePatches(h.view.subject());
     if (controlTick) this.hintImpact();
     this.sendHold();
-    return h.view.present && h.plan.burn ? quat.clone(h.active.q) : null;
+    return h.view.present && h.plan.burn ? quat.clone(this.craft.q) : null;
   }
 
   /** After that step: the burn's remaining delta-v falls by the thrust acceleration of the step. */
   afterStep(qStart: Quat | null): void {
-    const a = this.h.active;
+    const a = this.craft;
     if (qStart && this.h.view.present && a.thrust > 0) this.h.plan.burnStep(quat.rotate(qStart, a.properAccel), PHYSICS_DT);
   }
 

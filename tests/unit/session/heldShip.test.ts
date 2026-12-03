@@ -109,8 +109,8 @@ describe('a second ship of the pilot whose conic meets the air', () => {
       expect(sim.snapshot().events.some((e) => e.type === 'crewLost' && e.vesselId === 'second')).toBe(true);
       // The pilot's craft is its own island's still, about its own body, untouched by the other's flight.
       expect(pilotIsland.bodyId).toBe(pilotBody);
-      expect(pilotIsland.member(sim.active.id)!.attended).toBe(true);
-      tell(sim.active.id);
+      expect(pilotIsland.member(sim.active!.id)!.attended).toBe(true);
+      tell(sim.active!.id);
       expect(sim.peek().mission.failed).toBe(true);
     }, 120_000);
   }

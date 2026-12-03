@@ -1,0 +1,12 @@
+{
+  "id": "local-universe",
+  "name": "The local universe, with nobody in it",
+  "vehicle": "meridian-lunar",
+  "site": "ka-lae",
+  "startUt": 938240818.8416667,
+  "start": { "kind": "none" },
+  "stagesAlreadyFired": 0,
+  "target": null,
+  "suggestedLanding": null,
+  "milestones": []
+}

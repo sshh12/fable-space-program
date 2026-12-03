@@ -426,6 +426,18 @@ export function validateLibrary(lib: DefLibrary): void {
     if (pad !== undefined && (typeof pad !== 'string' || !padsOf(site).some((p) => p.id === pad))) {
       throw new DefError(file, `unknown pad ${JSON.stringify(pad)} of site "${s.site}" (pads: ${padsOf(site).map((p) => p.id).join(', ')})`);
     }
+    // The start is one of the contract's kinds. A scenario that enters no craft ('none': the universe with nobody
+    // in it) has no craft to describe: no stage fired, no resource amounts, no objectives (they ride on a spawn).
+    const kind: unknown = (s.start as { kind?: unknown } | undefined)?.kind;
+    if (kind !== 'pad' && kind !== 'orbit' && kind !== 'landed' && kind !== 'state' && kind !== 'none') {
+      throw new DefError(file, `"start.kind" must be one of pad, orbit, landed, state, none; got ${JSON.stringify(kind)}`);
+    }
+    if (kind === 'none') {
+      const what = "a start of kind 'none' enters no craft";
+      if (s.stagesAlreadyFired !== 0) throw new DefError(file, `${what}: "stagesAlreadyFired" must be 0, got ${String(s.stagesAlreadyFired)}`);
+      if (s.resources !== undefined) throw new DefError(file, `${what}: "resources" must be absent`);
+      if (Array.isArray(s.milestones) && s.milestones.length > 0) throw new DefError(file, `${what}: "milestones" must be empty (the objectives of a craft ride on its spawn)`);
+    }
     if (s.target !== null && !lib.bodies[s.target]) throw new DefError(file, `unknown target "${s.target}"`);
     if (s.suggestedLanding && !lib.bodies[s.suggestedLanding.bodyId]) throw new DefError(file, `unknown landing body "${s.suggestedLanding.bodyId}"`);
     if (s.resources !== undefined) {

@@ -28,7 +28,7 @@ import type { CommandResult, ControlInputs, PlayerCommands } from '@/core/contra
 import { MAX_PHYSICS_WARP_INDEX, PHYSICS_DT, WARP_LEVELS, type DefLibrary, type ScenarioDef } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type AssemblyView, type CensusEntry, type FeedEvent, type LinkState, type LobbySummary, type PadState, type PresenceSummary, type Prompt, type RosterEntry, type ShipRecord, type TimeOffer, type UniverseRules } from '@/core/contracts/net';
 import type { ClientStores, LaunchQueueEntry, LocalSession, PlanningService, SeatResult, SessionDebug, SpawnRequest, Subscriptions, UniverseCommands } from '@/core/contracts/session';
-import { CONTROL_TICK_STEPS, type SimEvent, type SimSnapshot } from '@/core/contracts/sim';
+import { CONTROL_TICK_STEPS, type MilestoneRecord, type SimEvent, type SimSnapshot, type SurfaceTarget } from '@/core/contracts/sim';
 import { padLimitsOf, padsOf as sitePads, padTitle } from '@/core/defs/sites';
 import type { TerrainProvider } from '@/core/contracts/terrain';
 import { clockUpMsAt } from '@/core/contracts/universe';
@@ -36,6 +36,7 @@ import { v3, type Vec3 } from '@/core/math/vec3';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { ceilTick, nearestTick, tickOfInstant, utOfTick } from '@/sim/clock';
 import { refusalText, type AdvanceReport, type BodyFrames, type FarSet, type Island, type IslandCounters, type TerrainPolicy, type TerrainRefusal } from '@/sim/island';
+import { buildSurfaceTargets } from '@/sim/nav/surfaceTargets';
 import { makeOrbit } from '@/sim/orbit';
 import { warpFactor } from '@/sim/orbit/warp';
 import { seededCraftIds, stagingInfo, structureOf, type CraftIdSource, type Vessel } from '@/sim/vessel';
@@ -71,6 +72,7 @@ export interface LocalSessionOptions {
 }
 
 const NO_ISLANDS: readonly Island[] = [];
+const NO_MILESTONES: readonly MilestoneRecord[] = [];
 /** What every call of a session that was disposed throws (`FlightSession.dispose`). */
 const DISPOSED = 'the session was disposed';
 /** What a call that needs the start state throws before `ready` (`LocalSession.ready`). */
@@ -116,8 +118,20 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   readonly view: Presenter;
   readonly seat: PilotSeat;
   readonly ladder: WarpLadder;
-  /** The objectives of the craft the pilot flies (the scenario's craft; the craft of the vessel the pilot takes). */
-  readonly mission: ObjectivesObserver;
+  /**
+   * THE OBJECTIVES OF THE CRAFT THE PILOT FLIES, null when it has none (`SimSnapshot.milestones`, `mission`: "the
+   * active craft's objectives ... empty / not failed without them"). The scenario's own craft has the scenario's;
+   * a spawned craft has those of the scenario its request named (`SpawnRequest.mission`), from its seat on, and
+   * none without one; with nobody in the universe there are none. They change when the pilot TAKES another craft
+   * (a spawn, an attach, a cycle): the snapshot's objectives are then that craft's. When the session hands her to
+   * a survivor after the loss of her craft they go with her, as they always did (what is left of a mission craft
+   * may still finish it, and a failure stays told).
+   */
+  mission: ObjectivesObserver | null = null;
+  /** The objectives of every craft of the session that has some, by craft id (`mission` is the active craft's). */
+  private readonly objectives = new Map<string, ObjectivesObserver>();
+  /** The named surface places of the session's own scenario: what a snapshot states while the active craft has no objectives. */
+  private readonly siteTargets: SurfaceTarget[];
   readonly debris: DebrisLog;
   /** Spawn, attach, detach, subscriptions, rename, abandon (`UniverseCommands`): Practice has its own pads and never queues. */
   readonly universe: UniverseCommands;
@@ -168,9 +182,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private readonly pacer: FramePacer;
   private readonly ids: CraftIdSource;
   private readonly startPad: string;
-  private readonly startCraftId: string;
+  /** The id of the scenario's craft; null for a scenario that enters none (a start of kind 'none'). */
+  private readonly startCraftId: string | null;
   private readonly startTick: number;
-  private placed: { vessel: Vessel; bodyId: string };
+  private placed: { vessel: Vessel; bodyId: string } | null = null;
   /** The pilot's island as the seat and the view hold it (journaled), and the hosted island behind it; the last one when the pilot has none. */
   private pilotIsland: Island | null = null;
   private hosted: HostedIsland | null = null;
@@ -182,9 +197,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private started = false;
   private wasHeld = false;
   private wasGrounded = false;
-  /** The vessel that held the objectives' craft when last asked (the first row looked at the next time). */
-  private craftVessel: string | null = null;
-  /** The session has no seat: the pilot left its craft (`detach`), or follows a piece nobody can be seated in. */
+  /** The session has no seat: the pilot left its craft (`detach`), follows a piece nobody can be seated in, or has taken no craft yet (a universe that began with nobody in it). */
   private noSeat = false;
   /**
    * The pilot LEFT its seat (`universe.detach`) and has taken no other: it is between ships. The snapshot then
@@ -212,7 +225,13 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   /** Every vessel of the session in the order it came into being (the order of the snapshot and of the state hash). */
   roster: Vessel[] = [];
-  active: Vessel;
+  /**
+   * The pilot's vessel: the craft she sits in, the craft she left, the piece that is followed, the vessel that was
+   * lost. NULL: THE SESSION HAS NO VESSEL AND NEVER HAD ONE (a scenario whose start is of kind 'none', until the
+   * first craft is taken by `universe.spawn` or `universe.attach`): nobody is seated, nothing is in view
+   * (`view.empty`), the clock runs.
+   */
+  active: Vessel | null = null;
   /** Vessels that are gone since the last control tick (they leave the roster there). */
   readonly gone = new Set<Vessel>();
 
@@ -238,7 +257,9 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.rules = defs.rules?.['local'] ?? DEFAULT_UNIVERSE_RULES;
     this.system = createBodySystem(defs);
     this.ids = opts.ids ?? seededCraftIds();
-    this.startCraftId = this.ids.next(scenario.vehicle);
+    // (A scenario that enters no craft issues no id: the first craft spawned into it has the id the scenario's own would have had.)
+    const empty = scenario.start.kind === 'none';
+    this.startCraftId = empty ? null : this.ids.next(scenario.vehicle);
     this.startTick = tickOfInstant(scenario.startUt, `scenarios/${scenarioId}.json: startUt`);
     this.clockTick = this.startTick;
     // The local universe: its epoch is the scenario's start (ARCHITECTURE 7.7), its time the session's to move.
@@ -250,20 +271,9 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.universeHost.retainJournal = false;
     this.frames = this.universeHost.frames;
     this.policy = this.universeHost.policy;
-    this.mission = new ObjectivesObserver(defs, scenario, this.startCraftId, {
-      frames: this.frames,
-      terrain: opts.terrain,
-      ut: () => this.ut,
-      vesselOf: (craftId) => (this.craftVessel = vesselOfCraft(this.directory.vessels, craftId, this.craftVessel)),
-      islandOf: (vesselId) => this.universeHost.islandOfMember(vesselId)?.island ?? null,
-      patches: () => {
-        this.ensurePatches();
-        return this.plan.patches.current;
-      },
-      facts: () => ({ incompleteQueries: this.incompleteQueries, terrainWarpClamps: this.terrainWarpClamps, vesselCount: this.roster.length }),
-      resting: (bodyId, exceptVesselId) => this.restingOn(bodyId, exceptVesselId),
-      emit: (event) => this.view.push(event),
-    });
+    // The objectives of the scenario are those of the scenario's craft; a scenario that enters none has nobody to attach them to.
+    if (this.startCraftId !== null) this.mission = this.objectivesFor(scenario, this.startCraftId);
+    this.siteTargets = this.mission ? this.mission.surfaceTargets : buildSurfaceTargets(defs, scenario);
     this.debris = new DebrisLog(this, startPad);
     this.plan = new Planning(this.frames);
     this.plan.targetBodyId = scenario.target && defs.bodies[scenario.target] ? scenario.target : null;
@@ -315,11 +325,16 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       ...this.timeCommands(),
     }, 'ready');
     this.debug = this.guarded(this.makeDebug(), 'moving');
-    // The scenario vessel on the surface the terrain authority has before its tiles are in: what the start's
-    // terrain is asked for. A pad or landed start is placed again on the final surface (`initialise`).
-    const placed = placeStart(this.defs, this.frames, scenario, startPad, { craftId: this.startCraftId, ids: this.ids }, this.startTick, false);
-    this.placed = placed;
-    this.active = placed.vessel;
+    if (this.startCraftId === null) {
+      // NOBODY IS IN THE UNIVERSE: no craft is placed, nobody is seated, and nothing is in view until a craft is taken.
+      this.noSeat = true;
+    } else {
+      // The scenario vessel on the surface the terrain authority has before its tiles are in: what the start's
+      // terrain is asked for. A pad or landed start is placed again on the final surface (`initialise`).
+      const placed = placeStart(this.defs, this.frames, scenario, startPad, { craftId: this.startCraftId, ids: this.ids }, this.startTick, false);
+      this.placed = placed;
+      this.active = placed.vessel;
+    }
     this.ready = this.initialise();
     // A caller that never awaits `ready` still gets its errors through the next step.
     this.ready.catch(() => undefined);
@@ -348,9 +363,42 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.universeHost.dispose();
   }
 
+  /**
+   * The objectives of `scenario` attached to the craft `craftId` (its own observer of src/universe, with its own
+   * record: every craft that has objectives starts with none reached), kept by craft id.
+   */
+  private objectivesFor(scenario: ScenarioDef, craftId: string): ObjectivesObserver {
+    // (The vessel that held the craft when last asked: the first row looked at the next time.)
+    let held: string | null = null;
+    const observer = new ObjectivesObserver(this.defs, scenario, craftId, {
+      frames: this.frames,
+      terrain: this.terrain,
+      ut: () => this.ut,
+      vesselOf: (id) => (held = vesselOfCraft(this.directory.vessels, id, held)),
+      islandOf: (vesselId) => this.universeHost.islandOfMember(vesselId)?.island ?? null,
+      patches: () => {
+        this.ensurePatches();
+        return this.plan.patches.current;
+      },
+      facts: () => ({ incompleteQueries: this.incompleteQueries, terrainWarpClamps: this.terrainWarpClamps, vesselCount: this.roster.length }),
+      resting: (bodyId, exceptVesselId) => this.restingOn(bodyId, exceptVesselId),
+      emit: (event) => this.view.push(event),
+    });
+    this.objectives.set(craftId, observer);
+    return observer;
+  }
+
+  /** The pilot's vessel, where the session has one (asked behind a check that it has: `view.empty` is false). */
+  private get craft(): Vessel {
+    if (this.active === null) throw new Error('LocalSession: the session has no vessel');
+    return this.active;
+  }
+
   /** The session's own slots at the terrain authority are let go (what its islands and its far set hold is the host's to give back). */
   private releaseTerrain(): void {
-    const ids = new Set<string>([this.placed.vessel.id, ...this.roster.map((v) => v.id)]);
+    const ids = new Set<string>();
+    if (this.placed !== null) ids.add(this.placed.vessel.id);
+    for (const v of this.roster) ids.add(v.id);
     if (this.spawningId !== null) ids.add(this.spawningId);
     for (const id of ids) {
       this.policy.drop(`vessel:${id}`);
@@ -420,6 +468,11 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     return this.pilotIsland;
   }
 
+  /** `PresentedHost.hasIsland`: false until the pilot has had an island (a universe that began with nobody in it, before its first seat is in one). */
+  get hasIsland(): boolean {
+    return this.hosted !== null;
+  }
+
   /** The objects of the session's clock outside its islands. */
   get far(): FarSet {
     return this.universeHost.far(this.directory.live.id);
@@ -481,6 +534,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   /** Follow the pilot's vessel to the island that holds it (a seat taken, an island re-formed about another vessel). */
   private follow(): void {
+    if (this.active === null) return;
     const id = this.directory.vessels.get(this.active.id)?.islandId ?? null;
     const h = id !== null ? this.universeHost.islands.get(id) ?? null : null;
     if (!h || h === this.hosted) return;
@@ -498,10 +552,32 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     throw new Error(DISPOSED);
   }
 
+  /**
+   * THE START OF A UNIVERSE WITH NOBODY IN IT (a scenario whose start is of kind 'none'): the pilot is connected
+   * and sits in no craft, nothing is placed and no ground is asked for (there is no craft for it to be under),
+   * the frame is at the body of the scenario's site, and the clock runs from the scenario's instant. `ready`
+   * resolves as for any session (after a turn of the event loop: a caller that disposed the session meanwhile
+   * gets the rejection it gets from any start).
+   */
+  private async initialiseEmpty(): Promise<void> {
+    await Promise.resolve();
+    this.endedWhileStarting();
+    this.directory.connect(PILOT_ACCOUNT, PILOT_ACCOUNT);
+    this.universeHost.settle();
+    this.view.reset(this.defs.sites[this.scenario.site]!.bodyId);
+    this.warpStamp = -1;
+    this.mustStamp = -1;
+    this.far.stampAges(this.tick);
+    this.view.clearEvents();
+    this.started = true;
+    this.touch();
+  }
+
   private async initialise(): Promise<void> {
     const sc = this.scenario;
     const kind = sc.start.kind;
     const tick = this.startTick;
+    if (kind === 'none' || this.placed === null || this.startCraftId === null) return this.initialiseEmpty();
     await awaitStartTerrain(this.defs, this.frames, this.policy, this.rules, sc, this.startPad, this.placed.bodyId, this.placed.vessel, utOfTick(tick));
     this.endedWhileStarting();
     if (kind === 'pad' || kind === 'landed') {
@@ -532,8 +608,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.view.reset(bodyId);
     this.plan.resetNavball(v3.len(this.island.stateOf(vessel.id)!.r) - body.radius, body.def.navballSwitchAltitude);
     this.seat.sendReference();
-    if (kind !== 'pad') this.mission.liftoffUt = sc.startUt;
-    if (kind === 'pad' || kind === 'landed') warmStartSurface(this.frames, this.island.bodyId, this.active, this.ut);
+    if (kind !== 'pad' && this.mission !== null) this.mission.liftoffUt = sc.startUt;
+    if (kind === 'pad' || kind === 'landed') warmStartSurface(this.frames, this.island.bodyId, vessel, this.ut);
     // The island has the ground of its body before it is read: the body of an away world the craft starts within reach of is asked for and awaited.
     if (this.held) {
       await settleRequests(this.policy, `scenarios/${this.scenario.id}.json`);
@@ -579,7 +655,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * goes passive where it coasts, and flies on unattended in its island where it cannot) and is taken on the
    * next (U8b). A vessel nobody can be seated in (debris) is followed without a seat.
    */
-  takeVessel(next: Vessel): void {
+  takeVessel(next: Vessel, handedOver = false): void {
     const prev = this.active;
     const u = this.directory;
     // (The levers of the seat the pilot leaves; of the seat it was still waiting in, those it came there with.)
@@ -598,8 +674,14 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.left = false;
     this.seatRefusal = seat.ok ? null : seat.reason;
     if (seat.ok) this.lastFlown.set(next.id, this.time.wallMs());
-    // The objectives are those of the craft the pilot flies.
-    this.mission.attach(next.crafts[next.helm.craft]?.craftId ?? next.id);
+    // The objectives are those of the craft the pilot flies. A craft she TAKES has its own, or none. When the session
+    // hands her to a survivor after the loss of her craft (`handedOver`), the objectives she flew for go with her
+    // and are that craft's from then on: what was reached and what failed stands, as it always did.
+    const craftId = next.crafts[next.helm.craft]?.craftId ?? next.id;
+    if (handedOver && this.mission !== null) {
+      this.mission.attach(craftId);
+      this.objectives.set(craftId, this.mission);
+    } else this.mission = this.objectives.get(craftId) ?? null;
     this.follow();
     if (seat.ok) {
       if (this.craftOutside(this.hostedIsland())) {
@@ -615,7 +697,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.plan.clear();
     this.warpStamp = -1;
     this.mustStamp = -1;
-    this.view.push({ type: 'activeVesselChanged', ut: this.ut, vesselId: next.id, previousVesselId: prev.id });
+    // (The first craft taken in a universe that began with nobody in it has no vessel before it: the event's member is a string, and says none.)
+    this.view.push({ type: 'activeVesselChanged', ut: this.ut, vesselId: next.id, previousVesselId: prev?.id ?? '' });
     this.touch();
   }
 
@@ -648,7 +731,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       else if (this.controllable(v) !== this.controllable(next)) next = this.controllable(v) ? v : next;
       else if (v.mp.mass > next.mp.mass) next = v;
     }
-    if (next) this.takeVessel(next);
+    if (next) this.takeVessel(next, true);
     else this.view.keepWreck();
   }
 
@@ -676,6 +759,8 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   }
 
   ensurePatches(): void {
+    // (With nobody in the universe there is no vessel whose trajectory could be planned.)
+    if (this.view.empty) return;
     this.plan.ensurePatches(this.view.subject());
   }
 
@@ -703,7 +788,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       mine = this.hostedIsland();
     }
     // The pilot's craft has the ground of its body, or has it no more: the plan is made again on the surface it now has.
-    const grounded = mine !== null && this.view.present && this.frames.awayGround(mine.island.bodyId) && mine.island.hasGround(this.active.id);
+    const grounded = mine !== null && this.active !== null && this.view.present && this.frames.awayGround(mine.island.bodyId) && mine.island.hasGround(this.active.id);
     if (grounded !== this.wasGrounded) this.plan.patchesDirty = true;
     if (held !== this.wasHeld || grounded !== this.wasGrounded) this.touch();
     this.wasGrounded = grounded;
@@ -717,7 +802,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * when the seat is answered.
    */
   private craftOutside(mine: HostedIsland | null): boolean {
-    if (this.noSeat || !this.started || !this.view.present) return false;
+    if (this.noSeat || !this.started || !this.view.present || this.active === null) return false;
     return mine !== null ? !mine.island.member(this.active.id) : this.seatedIn() === this.active.id;
   }
 
@@ -744,7 +829,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.seatWaits = false;
     this.carried = null;
     if (arrived && this.hostedIsland()) {
-      if (carried) this.seat.input({ kind: 'controls', vesselId: this.active.id, controls: carried, sasHold: null });
+      if (carried) this.seat.input({ kind: 'controls', vesselId: this.craft.id, controls: carried, sasHold: null });
       this.seat.sendReference();
       if (this.view.follow()) this.touch();
       this.plan.patchesDirty = true;
@@ -775,7 +860,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private holdSentence(): string {
     const refused = this.heldRefusal();
     if (refused !== null) return refusalText(refused);
-    if (!this.seatWaits) return TERRAIN_LOADING;
+    if (!this.seatWaits || this.active === null) return TERRAIN_LOADING;
     const bodyId = this.directory.vessels.get(this.active.id)?.bodyId;
     const body = bodyId !== undefined ? this.defs.bodies[bodyId] : undefined;
     return `${this.active.name} is waiting for the ground of ${body ? body.name : 'its body'}: its seat is taken, and it can be flown when the ground is in`;
@@ -864,7 +949,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.lastAdvanceOnRails = false;
     this.railsWarpActive = false;
     this.afterAdvance(PHYSICS_DT, this.tick % CONTROL_TICK_STEPS === 0);
-    if (this.view.focus().mode !== 'rails' && this.stepCount % PATCH_REFRESH_STEPS === 0) this.plan.patchesDirty = true;
+    if (this.active !== null && this.view.focus().mode !== 'rails' && this.stepCount % PATCH_REFRESH_STEPS === 0) this.plan.patchesDirty = true;
     this.arrived();
     this.touch();
   }
@@ -906,7 +991,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     this.view.pushAll(events, bodyId, mine ? undefined : this.universeHost.islands.get(islandId)?.island);
     if (mine) for (const ev of events) this.plan.noteEvent(ev);
     // The objectives are those of the pilot's craft: the observer keeps the events of that craft's vessel and no other's.
-    this.mission.heard(events);
+    if (this.mission !== null) this.mission.heard(events);
   }
 
   /** A vessel the session put on a pad left it at `tick`: every craft of it that has no lift-off yet has this one (`liftoffs`). */
@@ -988,23 +1073,25 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   /** What an advance of the pilot's island did, as the session sees it: new vessels, lost vessels, a new frame. (Its events came through `heard`.) */
   private absorbView(report: AdvanceReport, ut0: number): void {
-    const activeId = this.active.id;
+    const activeId = this.active !== null ? this.active.id : null;
     for (const a of report.arrivals) {
       const at = this.universeHost.vesselOf(a.vesselId);
       if (!at || this.roster.includes(at.vessel)) continue;
       this.roster.push(at.vessel);
-      if (a.fromVesselId === activeId) this.mission.noteSeparation(ut0);
+      if (a.fromVesselId === activeId && this.mission !== null) this.mission.noteSeparation(ut0);
       this.plan.stageInfoDirty = true;
     }
     for (const d of report.departures) {
       this.gone.add(d.vessel);
       if (d.vessel === this.active) this.view.lose(d);
     }
-    if (report.replan.includes(activeId)) this.plan.patchesDirty = true;
+    if (activeId !== null && report.replan.includes(activeId)) this.plan.patchesDirty = true;
     if (report.frameChange && this.view.present) {
       const f = report.frameChange;
       if (this.view.follow()) this.touch();
-      this.mission.noteSoiChange(f.fromBodyId, f.toBodyId, f.ut, this.seat.frameChanged(f.fromBodyId, f.toBodyId));
+      // (The plan starts over about the new body whether or not the craft has objectives; they are told what the plan had predicted.)
+      const predicted = this.seat.frameChanged(f.fromBodyId, f.toBodyId);
+      if (this.mission !== null) this.mission.noteSoiChange(f.fromBodyId, f.toBodyId, f.ut, predicted);
       this.warpStamp = -1;
     }
   }
@@ -1013,7 +1100,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   private afterAdvance(dt: number, due: boolean): void {
     if (this.view.present) {
       if (!this.noSeat) this.seat.afterAdvance();
-      this.mission.observe(dt, due);
+      if (this.mission !== null) this.mission.observe(dt, due);
     }
     if (due) this.upkeep();
   }
@@ -1021,13 +1108,14 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   /** Control-tick cadence, the session's part (formation, the fragments and the budgets are the host's): the roster, the hand-over of the pilot, the mission state. */
   private upkeep(): void {
     if (this.gone.size > 0) {
-      if (!this.view.present) this.handOver();
+      // (With nobody in the universe there is no pilot to hand over and no wreck of hers to keep.)
+      if (!this.view.present && !this.view.empty) this.handOver();
       this.roster = this.roster.filter((v) => !this.gone.has(v));
       this.gone.clear();
     }
     this.follow();
     if (this.padded > 0) this.noteLiftoffs();
-    if (!this.mission.failed && !this.roster.some((v) => this.controllable(v))) this.mission.fail('Every command part was lost');
+    if (this.mission !== null && !this.mission.failed && !this.roster.some((v) => this.controllable(v))) this.mission.fail('Every command part was lost');
     // The stores: what flies has moved (stated again once a second of the clock and after a rails advance), and whoever listens is told.
     if (this.lastAdvanceOnRails || this.tick % TICKS_PER_SECOND === 0) this.storesChanged();
     this.flushStores();
@@ -1084,7 +1172,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       this.setWarpIndex(Math.min(this.ladder.index, MAX_PHYSICS_WARP_INDEX), this.ladder.dueReason(this));
       return;
     }
-    this.seat.hintImpact();
+    if (this.active !== null) this.seat.hintImpact();
     const ut0 = this.ut;
     const from = this.tick;
     let report: AdvanceReport | null = null;
@@ -1128,7 +1216,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     const idx = Math.max(0, Math.min(WARP_LEVELS.length - 1, Math.round(index)));
     if (idx === this.ladder.index) return;
     this.ladder.index = idx;
-    this.view.push({ type: 'warpChanged', ut: this.ut, vesselId: this.active.id, index: idx, factor: warpFactor(idx), reason });
+    this.view.push({ type: 'warpChanged', ut: this.ut, vesselId: this.active !== null ? this.active.id : '', index: idx, factor: warpFactor(idx), reason });
     this.touch();
   }
 
@@ -1198,16 +1286,28 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     const clock = this.ladder.blocks(this.tick, this.lastAdvanceOnRails);
     // (The time strip of a universe of one: the hold as rate 0, and the one offer a refused jump leaves.)
     if (this.holding || this.jumpOffer !== null) clock.time = { ...clock.time, rate: this.holding ? 0 : clock.time.rate, offers: this.jumpOffer ? [this.jumpOffer] : [] };
+    // THE OBJECTIVES ARE THE ACTIVE CRAFT'S (`mission`); a craft without any, and a universe with nobody in it, state
+    // none: no milestone, not failed. The named places are then the session's own scenario's, and the mission time
+    // of such a craft counts from the tick it left its pad (`liftoffs`).
+    const m = this.mission;
     return {
       ...clock,
       scenario: { id: this.scenario.id, startKind: this.scenario.start.kind, stagesAlreadyFired: this.scenario.stagesAlreadyFired },
-      surfaceTargets: this.mission.surfaceTargets,
+      surfaceTargets: m !== null ? m.surfaceTargets : this.siteTargets,
       terrain: { finalAt: (bodyId, dir) => this.policy.isFinalAt(bodyId, dir), pending: this.policy.pending() !== null, incompleteQueries: this.incompleteQueries },
-      milestones: this.mission.milestones.records,
-      mission: this.mission.state,
+      milestones: m !== null ? m.milestones.records : NO_MILESTONES,
+      mission: m !== null ? m.state : { failed: false, failureReason: null, crewAlive: true },
+      // (The session's count of debug mutators: any use of one voids every mission proof of the session, whichever craft flies it.)
       cheatCounter: this.cheatCounter,
-      liftoffUt: this.mission.liftoffUt,
+      liftoffUt: m !== null ? m.liftoffUt : this.liftoffOfActive(),
     };
+  }
+
+  /** Where the mission time of the active craft counts from when it has no objectives to keep it: the tick it left its pad; null while it stands, and for a craft that never stood on one. */
+  private liftoffOfActive(): number | null {
+    const a = this.active;
+    const tick = a !== null ? this.liftoffs.get(a.crafts[a.helm.craft]?.craftId ?? a.id) : undefined;
+    return tick !== undefined ? utOfTick(tick) : null;
   }
 
   snapshot(): SimSnapshot {
@@ -1430,7 +1530,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
 
   /** The session has flown to the craft it sits in (its first live input): a spawned craft is no longer an unflown seat on its pad. */
   private flew(): void {
-    const at = this.onPad.get(this.active.id);
+    const at = this.active !== null ? this.onPad.get(this.active.id) : undefined;
     if (!at || at.flown) return;
     at.flown = true;
     this.held_.pads.invalidate();
@@ -1443,14 +1543,17 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    */
   private cycle(direction: 1 | -1): CommandResult {
     const reach = this.rules.claim.seatReach;
-    const own = this.view.present ? this.view.entry(this.active) : null;
+    // (With nobody in the universe there is no vessel to cycle from: the answer is the one of a pilot between ships.)
+    const active = this.active;
+    if (active === null) return refused('No other controllable vessel in range');
+    const own = this.view.present ? this.view.entry(active) : null;
     const list = this.roster.filter((v) => {
-      if (v === this.active) return true;
+      if (v === active) return true;
       if (!own || !this.controllable(v) || !this.seatable(v.id)) return false;
       const e = this.view.entry(v);
       return e !== null && e.bodyId === own.bodyId && e.heldOffset === null && v3.dist(e.r, own.r) <= reach;
     });
-    const i = list.indexOf(this.active);
+    const i = list.indexOf(active);
     if (list.length < 2 || i < 0) return refused('No other controllable vessel in range');
     this.takeVessel(list[(i + (direction === -1 ? list.length - 1 : 1)) % list.length]!);
     this.flushStores();
@@ -1572,6 +1675,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     if (!pad) return no(`${site.name} has no pad ${request.pad}`);
     const vehicle = defs.vehicles[request.vehicleId];
     if (!vehicle) return no(`No such vehicle: ${request.vehicleId}`);
+    const objectives: ScenarioDef | null = null;
     if (request.slot.kind !== 'live') return no('Practice launches now: it has no cohort slots and no other clocks', { site: site.id, pad: pad.id, slot: { kind: 'live' } });
     // 9.3: a pad hosts its class and anything smaller; mass and diameter are the vehicle's own, the limits the rules'.
     const caps = analyzeVehicle(defs, vehicle, { rules: this.rules, launchBodyId: site.bodyId });
@@ -1674,9 +1778,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       this.lastFlown.set(vessel.id, this.time.wallMs());
       this.active = vessel;
       this.view.regain();
-      // The objectives go with the pilot, as they do when the pilot takes another craft; the mission time starts again with the new craft's lift-off.
-      this.mission.attach(craftId);
-      this.mission.liftoffUt = null;
+      // THE OBJECTIVES OF THE NEW CRAFT: those of the scenario its request named (`SpawnRequest.mission`), its own
+      // and fresh (nothing reached, not failed, its mission time from its own lift-off), from this seat on; a craft
+      // spawned without a mission has none.
+      this.mission = objectives !== null ? this.objectivesFor(objectives, craftId) : null;
       this.follow();
       this.seat.sendReference();
       warmStartSurface(this.frames, placed.bodyId, vessel, this.ut);
@@ -1690,7 +1795,7 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       this.warpStop = null;
       this.warpStamp = -1;
       this.mustStamp = -1;
-      this.view.push({ type: 'activeVesselChanged', ut: this.ut, vesselId: vessel.id, previousVesselId: prev.id });
+      this.view.push({ type: 'activeVesselChanged', ut: this.ut, vesselId: vessel.id, previousVesselId: prev?.id ?? '' });
       this.say('launch', `${vessel.name} stands on ${padTitle(site, chosen.padId)}`, [vessel.id]);
       this.storesChanged();
       this.touch();

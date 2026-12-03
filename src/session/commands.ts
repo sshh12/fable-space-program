@@ -19,12 +19,12 @@ const refuse = (reason: string): CommandResult => ({ ok: false, reason });
 /** What the pilot's commands read and call of their session. */
 export interface CommandHost {
   readonly defs: DefLibrary;
-  readonly view: Pick<Presenter, 'present' | 'target' | 'targetHold' | 'entry'>;
+  readonly view: Pick<Presenter, 'present' | 'empty' | 'target' | 'targetHold' | 'entry'>;
   readonly seat: Pick<PilotSeat, 'input' | 'sendReference' | 'dropNode' | 'setTarget'>;
   readonly plan: Planning;
   readonly ladder: { readonly index: number; readonly max: number; readonly limitedBy: string | null };
-  /** The pilot's vessel, and every vessel of the session. */
-  readonly active: Vessel;
+  /** The pilot's vessel (null while the session has none: a universe nobody has entered), and every vessel of the session. */
+  readonly active: Vessel | null;
   readonly roster: readonly Vessel[];
   readonly ut: number;
   /** Set to -1 when the warp limits must be looked at again. */
@@ -44,8 +44,9 @@ export interface CommandHost {
 export function makeCommands(w: CommandHost): Omit<PlayerCommands, 'cycleActiveVessel'> {
   /** A command of the seat on the active vessel: applied by the island now. */
   const seat = (command: IslandCommand, fallback: string): CommandResult => {
-    if (!w.view.present) return refuse('No vessel');
-    const receipt = w.seat.input({ kind: 'command', vesselId: w.active.id, command });
+    const active = w.active;
+    if (!w.view.present || active === null) return refuse('No vessel');
+    const receipt = w.seat.input({ kind: 'command', vesselId: active.id, command });
     const outcome = receipt.outcome;
     if (!outcome || !outcome.ok) return refuse(outcome?.reason ?? receipt.reason ?? fallback);
     if (receipt.report) w.absorb(receipt.report, w.ut);
@@ -87,7 +88,8 @@ export function makeCommands(w: CommandHost): Omit<PlayerCommands, 'cycleActiveV
       if (mode === 'target' && w.view.target() === null) return refuse('No vessel or port target');
       if (mode !== 'surface' && mode !== 'orbit' && mode !== 'target') return refuse('Unknown navball mode');
       w.plan.navballMode = mode;
-      w.seat.sendReference();
+      // (With nobody in the universe the mode is the plan's alone: there is no seat whose reference could follow it.)
+      if (!w.view.empty) w.seat.sendReference();
       w.touch();
       return ok;
     },
@@ -127,6 +129,8 @@ export function makeCommands(w: CommandHost): Omit<PlayerCommands, 'cycleActiveV
       return ok;
     },
     setTarget: (ref: TargetRef | null): CommandResult => {
+      // (A target is selected from a vessel: with nobody in the universe there is none to select it from.)
+      if (w.view.empty) return refuse('No vessel');
       // A body, a vessel of this clock, or a docking port of one. A refused target leaves the one that was selected.
       if (ref !== null && ref.kind === 'body' && !w.defs.bodies[ref.id]) return refuse('Unknown body');
       if (ref !== null && ref.kind !== 'body') {

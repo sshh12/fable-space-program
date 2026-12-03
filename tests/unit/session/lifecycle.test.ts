@@ -203,7 +203,7 @@ describe('cancelSpawn(): a launch that waits for the ground under its pad is wit
     const g = gatedFlat(live);
     const sim = createLocalSession(live, 'lunar-direct', { terrain: g.terrain });
     await sim.ready;
-    const first = sim.active.id;
+    const first = sim.active!.id;
     const [padA, padB] = heavyPads(live, OTHER_SITE) as [string, string];
     sim.universe.subscribe({ padSites: [sim.scenario.site, OTHER_SITE] });
     const taken = (): string[] => sim.stores.pads.get().filter((p) => p.state !== 'free').map((p) => `${p.siteId}/${p.padId}`);
@@ -327,7 +327,7 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     for (let k = 0; k < 120 * 10; k++) sim.step();
     const up = sim.peek();
     const id = up.activeVesselId!;
-    expect(id).toBe(sim.active.id);
+    expect(id).toBe(sim.active!.id);
     expect(up.followedVesselId).toBe(id);
     expect(up.appliedControls.throttle).toBe(1);
     expect(up.readouts.altitudeAsl).toBeGreaterThan(50);
@@ -373,7 +373,7 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     const sim = createLocalSession(lib, 't-orbit', { terrain: flatTerrain(lib, { earth: 21.62, moon: -1900 }) });
     await sim.ready;
     for (let k = 0; k < 120; k++) sim.step();
-    const id = sim.active.id;
+    const id = sim.active!.id;
     expect(sim.peek()).toMatchObject({ activeVesselId: id, followedVesselId: id });
     sim.setControls(controls({ throttle: 1 }));
     sim.directory.remove(id, 'destroyed', true);
@@ -410,7 +410,7 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     sim.setControls(controls({ throttle: 1 }));
     sim.commands.stage();
     for (let k = 0; k < 120 * 25; k++) sim.step();
-    const id = sim.active.id;
+    const id = sim.active!.id;
     await sim.universe.detach();
     expect(sim.peek().activeVesselId).toBeNull();
     for (let k = 0; k < 120 * 240 && sim.directory.vessels.get(id)?.status !== 'tombstone' && sim.directory.vessels.has(id); k++) sim.step();
@@ -441,7 +441,7 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     sim.setControls(controls({ throttle: 1 }));
     sim.commands.stage();
     for (let k = 0; k < 120 * 25; k++) sim.step();
-    const id = sim.active.id;
+    const id = sim.active!.id;
     expect(await sim.universe.detach()).toEqual({ ok: true });
     // Her frame loop still holds the throttle lever at 1, as the app's input does, while the craft she left falls back and is lost.
     const changes: string[] = [];
@@ -492,7 +492,7 @@ describe('protocol 7 on a LocalSession: every ship record states liftoffTick; a 
   it('a pad start: null while the stack stands on its pad, the tick the clamps were released at from lift-off on (where the mission time counts from), kept for good', async () => {
     const sim = createLocalSession(live, 'lunar-direct', { terrain: flatTerrain(live, { earth: 21.62, moon: -1900 }) });
     await sim.ready;
-    const id = sim.active.id;
+    const id = sim.active!.id;
     const ship = () => sim.stores.ships.get().find((r) => r.vesselId === id)!;
     expect(ship()).toHaveProperty('liftoffTick', null);
     for (let k = 0; k < 60; k++) sim.step();
@@ -662,7 +662,7 @@ describe.skipIf(!hasTiles(FIRST, SECOND))('on a terrain budget of 1.9 away bodie
     const sentence = refusalText(refusal!);
     const tick = sim.tick;
     const hash = sim.stateHash();
-    const id = sim.active.id;
+    const id = sim.active!.id;
     expect(() => sim.debug.setUt(sim.ut + 100)).toThrow(`debug.setUt: the clock is held (${sentence})`);
     expect(() => sim.debug.setVesselState(id, FIRST, { x: 4e6, y: 0, z: 0 }, { x: 0, y: 2000, z: 0 })).toThrow(/^debug\.setVesselState: the clock is held/);
     expect(() => sim.debug.setResource(id, 'x', 'LOX', 1)).toThrow(/^debug\.setResource: the clock is held/);

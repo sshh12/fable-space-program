@@ -58,12 +58,12 @@ describe("a ship of the pilot's in an island of its own is in the snapshot", () 
     it(`${name}: listed with its island's state, tier 'full', solid on the pilot's clock; a target with a read-out; gone from the list when it is lost`, async () => {
       const { sim, second } = await atTheEntry(scenarioId);
       const own = sim.universeHost.islandOfMember('second')!;
-      expect(own.island).not.toBe(sim.universeHost.islands.get(sim.directory.vessels.get(sim.active.id)!.islandId!)!.island);
+      expect(own.island).not.toBe(sim.universeHost.islands.get(sim.directory.vessels.get(sim.active!.id)!.islandId!)!.island);
       expect(sim.far.find('second')).toBeNull();
       expect(sim.islands).toEqual([own.island]);
       for (let k = 0; k < 240; k++) sim.step();
       const s = sim.peek();
-      expect(s.vessels.map((v) => v.id).sort()).toEqual([sim.active.id, 'second'].sort());
+      expect(s.vessels.map((v) => v.id).sort()).toEqual([sim.active!.id, 'second'].sort());
       const shown = byId(s, 'second')!;
       // What the snapshot states of it is its island's member, at the clock's tick.
       expect(shown).toMatchObject({ name: 'Second', bodyId: 'earth', tier: 'full', translationMode: 'integrated', presence: 'solid', timeOffset: 0, controllable: true, situation: 'flying' });
