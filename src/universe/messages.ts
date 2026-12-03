@@ -103,7 +103,7 @@ import { vesselReadouts } from '@/sim/vessel/facade';
 import { rejoinOffer } from './behind';
 import { clockState, upMsAtTick } from './clock';
 import { localState, maxRateOf, screenWindowTicks } from './clockPlan';
-import { vesselOfRows } from './core';
+import { headOfRow, vesselOfRows } from './core';
 import { anchorCraft, expiryOf, sweep, sweepDue } from './expiry';
 import { ruleOff } from './ruleSwitch';
 import type { HostFate, HostListener, InputFate, UniverseHost } from './host';
@@ -850,25 +850,71 @@ export function shipRecordOf(u: Universe, rec: VesselRec, craftId: string, accou
   };
 }
 
-/** `ships`: the account's ships (My Ships), each with the row's facts and the vessel's own figures where the host holds the vessel. */
-export function shipsOf(host: UniverseHost, accountId: string): ShipsMessage {
-  const u = localDirectory(host);
+/** What only the holder of a vessel knows of a ship of My Ships (`shipFiguresOf`): the seats taken and the delta-v it has left. */
+export interface ShipFigures {
+  vesselId: string;
+  crew: number;
+  deltaVRemaining: number;
+}
+
+/** The rows of an account's ships, by id, sorted: what `shipsOf` states, and what it wants the figures of (`shipFiguresOf`). */
+export function shipIdsOf(u: Universe, accountId: string): string[] {
+  return [...(u.owned.get(accountId) ?? [])].sort().filter((id) => {
+    const rec = u.vessels.get(id);
+    return rec !== undefined && rec.status !== 'tombstone';
+  });
+}
+
+/**
+ * THE TWO FIGURES OF A SHIP THAT ONLY THE HOLDER OF THE VESSEL HAS, WHERE THE HOST STANDS (request
+ * universe-directory-30): for each id the host holds a vessel of (a member of an island, or an object of a far
+ * set) its crew, off the vessel's command parts, and the delta-v it has left in the environment it is in. An id
+ * the host holds no vessel of is left out. It reads the host and its port and nothing of the directory: a
+ * gateway asks it in the worker for the ids `shipIdsOf` names and carries the answer to `shipsOf(u, accountId,
+ * figures)`.
+ */
+export function shipFiguresOf(host: UniverseHost, vesselIds: readonly string[]): ShipFigures[] {
+  const u = host.u;
+  const out: ShipFigures[] = [];
+  for (const id of vesselIds) {
+    const at = host.vesselOf(id);
+    if (!at) continue;
+    let crew = 0;
+    let deltaV = 0;
+    for (const p of at.vessel.parts) crew += p.command ? p.command.crew.length : 0;
+    const h = at.islandId !== null ? host.islands.get(at.islandId) : null;
+    const far = h ? null : host.farObject(id);
+    const rec = u.vessels.get(id);
+    // (A far object where its row's head is: the clock's committed tick while it cruises, `headOfRow`.)
+    const env = h ? h.island.environmentOf(id) : far && rec ? far.far.envOf(far.object, headOfRow(rec, (clockId) => u.clocks.get(clockId), (clock) => u.tickOf(clock)) / TPS) : null;
+    if (env) deltaV = vesselReadouts(at.vessel, env).deltaVTotal;
+    out.push({ vesselId: id, crew, deltaVRemaining: deltaV });
+  }
+  return out;
+}
+
+/**
+ * `ships`: the account's ships (My Ships), each with the row's facts and the vessel's own figures where the host
+ * holds the vessel. `shipsOf(host, accountId)`: for a host with its directory in its isolate (it takes the
+ * figures itself). `shipsOf(u, accountId, figures)`: WHERE THE DIRECTORY STANDS, with the figures the holder of
+ * the vessels made where it stands (`shipFiguresOf`); a ship that is not named among them has no crew and no
+ * delta-v stated (0), as a ship the host does not hold always had.
+ */
+export function shipsOf(host: UniverseHost, accountId: string): ShipsMessage;
+export function shipsOf(u: Universe, accountId: string, figures: readonly ShipFigures[]): ShipsMessage;
+export function shipsOf(where: UniverseHost | Universe, accountId: string, given?: readonly ShipFigures[]): ShipsMessage {
+  const u: Universe = given === undefined ? localDirectory(where as UniverseHost) : (where as Universe);
+  // (The ids before the figures: the figures are asked of the host for exactly the rows the message states.)
+  const ids = shipIdsOf(u, accountId);
+  const figures = new Map<string, ShipFigures>();
+  for (const f of given ?? shipFiguresOf(where as UniverseHost, ids)) figures.set(f.vesselId, f);
   const ships: ShipRecord[] = [];
   const pilot = u.pilots.get(accountId);
   const live = u.liveTick();
-  for (const id of [...(u.owned.get(accountId) ?? [])].sort()) {
-    const rec = u.vessels.get(id);
-    if (!rec || rec.status === 'tombstone') continue;
-    const at = host.vesselOf(id);
-    let crew = 0;
-    let deltaV = 0;
-    if (at) {
-      for (const p of at.vessel.parts) crew += p.command ? p.command.crew.length : 0;
-      const h = at.islandId !== null ? host.islands.get(at.islandId) : null;
-      const far = h ? null : host.farObject(id);
-      const env = h ? h.island.environmentOf(id) : far ? far.far.envOf(far.object, u.headOf(rec) / TPS) : null;
-      if (env) deltaV = vesselReadouts(at.vessel, env).deltaVTotal;
-    }
+  for (const id of ids) {
+    const rec = u.vessels.get(id)!;
+    const crew = figures.get(id)?.crew ?? 0;
+    const deltaV = figures.get(id)?.deltaVRemaining ?? 0;
     const body = u.system.body(rec.bodyId);
     let orbit: ShipRecord['orbit'] = null;
     let situation = 'Landed';

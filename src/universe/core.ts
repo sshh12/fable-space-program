@@ -207,6 +207,20 @@ export function vesselOfRows<R extends { readonly status: VesselRec['status']; r
   return rec;
 }
 
+/**
+ * The head of a row (`UniverseCore.headOf`): the committed tick of its clock while it cruises (it is on rails on
+ * that clock), else the stored head. A function of the row, its clock and that clock's tick, so that whoever
+ * holds the vessels where the host stands reads the same head off its port's records (./messages.ts,
+ * `shipFiguresOf`).
+ */
+export function headOfRow<C>(rec: { readonly status: VesselRec['status']; readonly clockId: string | null; readonly headTick: number }, clockOf: (clockId: string) => C | undefined, tickOf: (clock: C) => number): number {
+  if (rec.status === 'cruising' && rec.clockId !== null) {
+    const clock = clockOf(rec.clockId);
+    if (clock) return Math.max(rec.headTick, tickOf(clock));
+  }
+  return rec.headTick;
+}
+
 /** Owners of the owned craft of a row (`UniverseCore.ownersOf`). */
 export function ownersOfRow(rec: { readonly crafts: readonly { readonly ownerId: string | null }[] }): string[] {
   const out: string[] = [];
@@ -1074,11 +1088,7 @@ export class UniverseCore {
 
   /** The head of a row: the clock's committed tick while it cruises (it is on rails on that clock), else the stored head. */
   headOf(rec: VesselRec): number {
-    if (rec.status === 'cruising' && rec.clockId !== null) {
-      const clock = this.clocks.get(rec.clockId);
-      if (clock) return Math.max(rec.headTick, this.tickOf(clock));
-    }
-    return rec.headTick;
+    return headOfRow(rec, (clockId) => this.clocks.get(clockId), (clock) => this.tickOf(clock));
   }
 
   /**
