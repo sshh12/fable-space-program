@@ -111,6 +111,13 @@ export interface SpawnRequest {
   slot: SpawnSlot;
   /** Name of the new craft. */
   name: string;
+  /**
+   * The id of a scenario whose objectives - milestones and failure rules - apply to the spawned craft from its
+   * seat on; a network session ignores it today. (A `LocalSession`: the objectives are that craft's own and
+   * start with nothing reached, for every such spawn; `SimSnapshot.milestones` and `mission` state them while
+   * the pilot sits in that craft. An id the library does not have is refused. Absent = the craft has none.)
+   */
+  mission?: string;
 }
 
 /** Answer to a spawn or an attach. A refusal names the reason and, where one exists, an alternative. */

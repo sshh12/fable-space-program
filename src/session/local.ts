@@ -1101,6 +1101,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     if (this.view.present) {
       if (!this.noSeat) this.seat.afterAdvance();
       if (this.mission !== null) this.mission.observe(dt, due);
+      // (A craft without objectives has its plan brought up to date at the same cadence the objectives' look at the
+      // path ahead keeps it at: the control tick, while an island holds the craft. The view's numbers do not depend on
+      // whether the craft has a mission.)
+      else if (due && this.active !== null && this.universeHost.islandOfMember(this.active.id)) this.ensurePatches();
     }
     if (due) this.upkeep();
   }
@@ -1675,7 +1679,9 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     if (!pad) return no(`${site.name} has no pad ${request.pad}`);
     const vehicle = defs.vehicles[request.vehicleId];
     if (!vehicle) return no(`No such vehicle: ${request.vehicleId}`);
-    const objectives: ScenarioDef | null = null;
+    // The mission the request names: a scenario of the library, whose objectives the craft has from its seat on.
+    const objectives = request.mission !== undefined ? (defs.scenarios[request.mission] ?? null) : null;
+    if (request.mission !== undefined && objectives === null) return no(`No such mission: ${request.mission}`);
     if (request.slot.kind !== 'live') return no('Practice launches now: it has no cohort slots and no other clocks', { site: site.id, pad: pad.id, slot: { kind: 'live' } });
     // 9.3: a pad hosts its class and anything smaller; mass and diameter are the vehicle's own, the limits the rules'.
     const caps = analyzeVehicle(defs, vehicle, { rules: this.rules, launchBodyId: site.bodyId });
@@ -1783,6 +1789,13 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       // spawned without a mission has none.
       this.mission = objectives !== null ? this.objectivesFor(objectives, craftId) : null;
       this.follow();
+      // The craft starts as a session's own craft starts: the navball in the mode of where it stands, and, with a
+      // mission, the mission scenario's target selected (what the launch window of the read-outs is computed for).
+      if (this.hostedIsland()) {
+        const body = this.frames.info(placed.bodyId);
+        this.plan.resetNavball(v3.len(this.island.stateOf(vessel.id)!.r) - body.radius, body.def.navballSwitchAltitude);
+      }
+      if (objectives !== null && objectives.target !== null && defs.bodies[objectives.target]) this.plan.setTarget({ kind: 'body', id: objectives.target }, 0, 0);
       this.seat.sendReference();
       warmStartSurface(this.frames, placed.bodyId, vessel, this.ut);
       if (this.hostedIsland()) this.inputs.settle(vessel.id);
