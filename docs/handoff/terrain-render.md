@@ -1783,6 +1783,147 @@ Pictures looked at: `out/screens/terrain/cracks-earth-30.png` (apron, gravel mar
 whole, no hole, cover standing), `cracks-moon-8.png` (regolith, craters, rocks with their shadows to the
 horizon: whole).
 
+### 16.2a The start: no synchronous pipeline, no long task (the lead's item of the round; WHAT IS BUILT)
+
+**What the start creates.** The app's record (run c10) counted 16 shader modules, 16 pipelines with the
+synchronous call and 8 with the asynchronous one in the terrain's start. They are: the eight shader pipelines
+(`terrain.gbuffer`, `.water`, `.shadow`, `terrain.rocks.gbuffer`, `.shadow`, `terrain.cover.gbuffer`,
+`.shadow`, `.leafShadow`), which `shaders.warm` already created asynchronously first and then again with the
+synchronous call that the device answers from its cache (8 + 8); and EIGHT MORE, synchronous only, of the
+tile pools' mip generator: `gpuPools.ts` made a module and a pipeline per texture format AND per number of
+layers in a batch (`terrain.mipgen.<format>:<count>`), at the first upload that had that number - in the
+start's root-tile loop, and later inside whatever frame first uploaded two, three, ... tiles at once.
+
+**What the start computes** (headless, `npx tsx tools/terrain/start-cost.ts`): the noise volume 30 to 39 ms,
+the rock meshes 10 to 22 ms, the ground cover's meshes 60 to 80 ms (a tree is 5 ms), the two grid meshes
+under 1 ms; and per body the colour map's conversion to linear (1.5 million powers: now a table of 256).
+
+**Built** (the browser numbers are in 16.0 and in the table below when they have flown):
+- `gpuPools.ts` `BatchMipGenerator`: ONE pipeline per texture format (four), made by `prepare` with
+  `createRenderPipelineAsync` when the streamer is made; a pass always has `MAX_BATCH` = 8 attachments, and the
+  places a batch does not fill are layers of a scratch array of the pool's format, half its size, never read
+  (7 layers each; about 1.6 MB over the four pools). `streamer.ts` uploads nothing before the four exist (the
+  root-tile loop of the start polls on) and no upload creates anything. A batch's mip passes no longer depend
+  on its size: `mipLevels - 1` passes a pool. The mips of a real layer are sampled as before.
+  `tests/unit/terrain-render/mipgen.test.ts` (3): the four asynchronous creations and no synchronous one;
+  batches of 1 to 8 and of 11 on every pool create nothing, the same number of passes, every attachment of
+  the pool's mip size, the unfilled places scratch layers with `storeOp: 'discard'`; a pool that was not
+  prepared is refused.
+- THE EIGHT SHADER PIPELINES ARE IN A `PipelineSet` OF THE CORE'S (src/render/core/shaders/pipelineSet.ts,
+  the cold-start builder's 6892f431; the lead's word: no set of the terrain's own). `feature.ts` makes the
+  set, adds its three, hands `pipes.add` to `RockRenderer` and `CoverRenderer` (which add their five) and
+  asks `ready()` once every pipeline is in it: one creation ahead for the package. THE START NO LONGER WAITS
+  FOR THE PIPELINES (`renderer.warm()` and `isIdle()` do: `pipes.settled()`). Each frame `prepare` asks
+  `ready()`; when it says yes the frame TAKES the pipelines (`get()` creates nothing then) and keeps them
+  (`groundNow`, `waterNow`, `casterNow`; `RockRenderer.takePipelines`, `CoverRenderer.takePipelines`); a
+  frame that is told no draws with the ones it kept - nothing of the terrain before the first build, the
+  ground in its look of a moment ago while a replaced chunk's pipelines are created again. No frame calls a
+  `get()` on a set that is not ready. (The set has no "last built value" of its own; the terrain keeps it.)
+- The core's mip generator makes the mips of the material arrays and of the leaf atlas: its pipelines of
+  their two formats are asked for ahead with the set (`core.mips.prepare`, 6892f431), and no scale is in
+  before they exist (`materials.ts`; `materials.test.ts`: the formats asked for at creation; a scale whose
+  layers are all in waits for the pipelines, then comes in).
+- NO TASK OF THE START IS LONG BY THE START'S OWN WORK: between two pieces of it the start gives the thread
+  away once it has held it for 8 ms (`START_SLICE_MS`; a message turn, no timer): the noise volume is
+  computed slab by slab (`noiseVolumeSteps`: the same bytes; `buildNoiseVolume` runs the same steps), the
+  rock and cover meshes one by one (`RockRenderer.meshes`, `CoverRenderer.meshes`), the colour map by 64
+  rows, and between the streamer, the buffers, the layouts and each body.
+- The start states its steps as user-timing measures: `terrain.init.<step>` (provider, tileSets, streamer,
+  buffers, noise, layouts, body.<id>, rocks, cover, pipelinesBegun, roots) and `terrain.init`.
+- `tests/browser/terrain/start.perf.spec.ts`: the proof in a browser (the ocean's ahead pattern with long
+  tasks; 16.0 has what it found).
+
+### 16.3 Item 3: parked on the Moon, and the selection kept at rest (WHAT IS BUILT)
+
+`sameView` (now in `rest.ts`) compared an observer's bias EXACTLY and the frustum's planes to 1e-9. In a
+flight neither is ever equal from one frame to the next: `vesselGroundObserver` (src/camera/listener.ts)
+computes the bias again in every frame from the craft's parts in the root frame, where the Moon's centre is
+3.8e8 m from the origin (one unit in the last place of a coordinate is 6e-8 m), and the chase camera's
+direction is the difference of two such positions over some tens of metres (some 2e-9 rad of noise). So a
+selection with a craft in the view was walked in every frame - the first round's unit proof held the
+observers still to the bit. NOW: the bias and the observers' positions within `KEEP_TOLERANCE_M` = 0.1 mm of
+where they stood AT THE WALK (a drift is followed, not accumulated), the planes within
+`KEEP_PLANE_TOLERANCE` = 1e-5 per component. What a selection kept for a view that close can get wrong is
+the visibility flag of a tile whose bound touches a side plane: a sliver of at most a twelfth of a pixel at
+the frame's edge for ground 1.7 m from the eye at 1440 lines (less further away), a seventieth of a pixel
+from a turn; which tiles are split is decided by distances of metres; a frame-exact capture walks in any
+case (`resume`). COUNTED HEADLESS (`determinism.test.ts`, a new case): three settled views of two bodies,
+200 views each at the corners and inside of the two tolerances, every one walked on the settled tree: IN 0 OF
+1,200 does the walk draw another tile, quadrant or visibility flag than the kept selection, and in none does
+it ask for a tile (the control: of 24 views a hundredth of their height or of a radian further on, more than
+half draw another set). `tests/unit/terrain-render/rest.test.ts` (10): a bias last bits apart, observers
+inside and outside the tolerance (and who moved), a drift, a turn of 4e-8 rad and of 3e-5, the exact
+comparisons.
+THE READ-OUT (d1003606): `stats().cpu.walkWhy` and the flight spec's line "selection kept in N of M frames
+(walked because: ...)" say in every measured view whether the kept path is taken and what stops it.
+
+### 16.4 Item 4: a margin for the way down's 6 ms line (WHAT IS BUILT)
+
+The three frames within 0.6 ms of the line in the first round's flight (5.91, 5.74, 5.49 ms), by their parts
+(out/terrain/flight-perf-a28ecd65.json):
+- 5.91 (braking, 4x): an upload of 4.60 ms for 4 tiles. The same 4.60 ms for 2 tiles in
+  `lunarCircularise:coast` and 4.72 for 3 in `tei:coast`: three batch sizes that had not occurred before in
+  the page, each creating the mip generator's modules and pipelines of that size for up to four formats
+  SYNCHRONOUSLY INSIDE THE FRAME'S UPLOAD. Cured at the root: 16.2a (one pipeline a format, made ahead). An
+  upload's cost no longer depends on which batch sizes the page has seen.
+- 5.49 (terminal, 7 m): a selection of 1.80 ms beside a request-only pass of 2.06 ms that walked a whole
+  view to find every tile of it resident, as eight frames before. A REQUEST-ONLY PASS RESTS WHILE IT HAS
+  NOTHING TO ASK FOR (`rest.ts` `prefetchRests`; `feature.ts` `prefetchBody`): a pass that asked for nothing
+  is not walked again while the tree's version (no tile arrived or went), K, the cap and its viewpoint (to
+  5 % of its height; the camera's planes to half a degree for the pass ahead of the camera) are what they
+  were, 64 frames at most (a walk also protects what it uses from eviction, for 90). `rest.test.ts` (4).
+- 5.74 (pdiCoast, 27 km): a selection of 2.83 ms beside a `stream` of 2.49 ms of which the tile upload was
+  1.03: the rest was a detail scale of the material set coming in (the far layers are asked for from 25.7
+  km): 1024 x 1024 layer copies and the mips of two whole arrays. ONE KIND OF UPLOAD A FRAME
+  (`settleMaterials`): a frame that uploaded tiles copies no material layer and brings no scale in, for at
+  most 8 frames in a row (`MATERIAL_WAIT_FRAMES`); not under a raised budget (a loading screen).
+NOT built: a bound on the selection's own spikes (1.8 to 2.8 ms in single frames where its p99 is 0.9 to
+1.2: the collector or the scheduler by the first round's reading; with the kept selection a view at rest no
+longer walks, a view in motion does).
+
+### 16.6 The pads' wires (`pad-noon` 200 px, `pad-sunset` 127 px from 1d1906cc on): shown headless (the lead's question of 23:10Z)
+
+**THE PARAGRAPH FOR THE LEAD.** The view of `pad-noon` was built headless as its page builds it (the FakeSim's
+pad scene with the real stack on the mount, the lab's orbit at three bounding radii, the camera the one LOD
+observer, 1280 x 720) and selected on the real tiles with the quadtree as it is and with the quadtree of
+1d1906cc's parent (e69fca38); the current one gives the browser's own numbers of that page to the unit (309
+selected, 107 in view, 72 with a sea sheet, deepest level 17), the earlier one 312 / 113 / 78. THE TWO DIFFER
+ONLY 108 TO 290 km FROM THE CAMERA, BEYOND THE HORIZON (48 km from 183 m): the level-6 tile 1/6/45/42 is one
+tile where it was four quadrants, and eleven visibility flags are other, nine of quadrants of levels 5 to 7
+out there and two of near quadrants (levels 11 and 14) that lie wholly off the screen and are no longer
+taken for in view - under the wires, quadrants 0 and 1 of the level-7 tile
+1/7/92/86 (sea 136 to 138 km away) are no longer taken for in view, and quadrant 0 of the level-5 tile
+1/5/23/21 (177 km) now is. WHAT THE EYE SEES IS THE SAME TILE, QUADRANT AND LAYER AT THE SAME DISTANCE IN
+EVERY PIXEL of the rectangle x 389-523, y 195-266: every drawn tile rasterised there with its sea sheet, 0 of
+9,315 covered pixels differ (levels 9 to 14, the same before and after: nothing coarser shows through and
+nothing that was seen is culled). WHAT DIFFERS IS THE OPAQUE BUFFER UNDER THE OCEAN'S NEAR FIELD: inside 15 km
+the terrain does not draw its sea sheet (the ocean draws that water later), and through that hole a line of
+sight dips some hundreds of metres under the sea level and comes up 140 to 210 km away, on the far side of
+the horizon, at the underside of the far sea sheets and their seabed. With the sheet left out as the shader
+leaves it out, the opaque buffer differs in 1,624 of the rectangle's 9,720 pixels, ALL IN ROWS 202 TO 225:
+286 pixels that held the two level-7 quadrants (141 to 169 km) hold nothing now, 1,244 that held nothing hold
+the level-5 quadrant (161 to 210 km), 94 hold it where a level-7 quadrant stood. None of it can be seen by an
+eye over an opaque sea, before or after (the ocean's water covers every one of those pixels, and deep water
+takes nothing from the fragment under it: the sea's pixels are the same); the wires, a pixel wide, cross
+exactly those rows, and their temporal resolve is the one thing in the picture that reads the depth and the
+motion of what is behind them. MY READING OF THE RULE: the new set is right - the two level-7 quadrants are
+below the horizon by the bound of what is drawn there (the horizon test, against a sphere 100 m under the
+sea level), and the level-5 quadrant is kept by a bound that cannot rule it out; no ground an eye
+can see is coarser or missing. NOT A FAULT OF 1d1906cc, AND NOT NEW WITH IT: what lies in the opaque buffer
+under near-field water was far-side geometry or nothing before as well (2,716 of the rectangle's pixels held
+nothing before, 1,758 now); it is whatever the horizon cull leaves, and any change of that cull will move
+those wire pixels again. If that is to be made a function of nothing but the view, it is a decision about
+the ocean's hand-over (what the opaque buffer holds under the near field), not about the selection.
+
+**How to run it** (`tools/terrain/view-select.ts` NEW; the earlier quadtree is a copy of three files of
+e69fca38 - quadtree.ts, lod.ts, tileMath.ts - in one directory):
+`npx tsx tools/terrain/view-select.ts select after.json`;
+`SELECT_QUADTREE=<dir>/quadtree.ts npx tsx tools/terrain/view-select.ts select before.json`;
+`npx tsx tools/terrain/view-select.ts compare before.json after.json 389,195,523,266` (what differs, where on
+the screen); `... cover before.json after.json 389,195,523,266` (the nearest surface a pixel, every sheet
+drawn: 0 differ) and `... cover before.json after.json 389,195,523,266 15000` (the opaque buffer, the sheet
+left out inside the near field: 1,624 differ). The rasteriser leaves the geomorph out (a tile's own heights).
+
 ### 16.5 Item 5: request terrain-render-9, READ ONLY - what it would move, and who records what again
 
 The request (lobes, cracks and pressure ridges on the rock classes of the Earth's launch region) is still
