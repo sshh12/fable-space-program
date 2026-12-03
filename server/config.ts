@@ -1,0 +1,82 @@
+/**
+ * The settings of the server roles, read once from the environment (docs/ARCHITECTURE.md 16.2: every limit of a
+ * stage is a variable). A setting that has no safe default is asked for by name: a role that would have to
+ * guess refuses to start.
+ */
+import { DEFAULT_CHECKPOINT_CADENCE, type CheckpointCadence } from '@/core/contracts/universe';
+
+export type Env = Record<string, string | undefined>;
+
+export interface ServerSettings {
+  databaseUrl: string;
+  /** The lobby's schema (15.2: one schema per lobby). */
+  schema: string;
+  /** The rule set of the lobby by its id in the library, or the path of a rules document of a rehearsal (completed against the defaults). */
+  rules: string;
+  rulesFile: string | null;
+  /** The lobby's epoch: the live tick at first start (5.2). Read only when the store is empty. */
+  epochTick: number;
+  defsDir: string;
+  tilesDir: string;
+  /** The decoded-tile store's cap, bytes (10.5: 256 MB at stage 0). */
+  tileStoreBytes: number;
+  /** The port the gateway accepts sockets on. */
+  gatePort: number;
+  host: string;
+  /** The writer's transaction interval, ms (15.3). */
+  batchMs: number;
+  /** The lease's renewal interval, ms (6.2: one UPDATE every 5 s). */
+  leaseRenewMs: number;
+  /** How often a role in standby asks for the lease, ms. */
+  standbyPollMs: number;
+  /** How often what the gateway holds for a shard is sent, ms (a quarter of a control tick by default). */
+  linkFlushMs: number;
+  cadence: CheckpointCadence;
+  idleHeartbeatS: number;
+  /** The operator's token for /ops and the metrics (absent: both answer 404). */
+  opsToken: string | null;
+  /** THE OPERATOR SWITCH (16.2, 28.7): bulk provisioning, the fault commands and a lifted admission cap. On for rehearsal environments and the local stack only. */
+  operatorSwitch: boolean;
+  /** Accounts one address may create in an hour (26). */
+  accountsPerAddressHour: number;
+}
+
+function need(env: Env, key: string): string {
+  const v = env[key];
+  if (v === undefined || v === '') throw new Error(`${key} is needed`);
+  return v;
+}
+
+function numberOf(env: Env, key: string, fallback: number): number {
+  const v = env[key];
+  if (v === undefined || v === '') return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n)) throw new Error(`${key} must be a number, not "${v}"`);
+  return n;
+}
+
+export function settingsFromEnv(env: Env): ServerSettings {
+  const epoch = Number(need(env, 'LOBBY_EPOCH_TICK'));
+  if (!Number.isSafeInteger(epoch) || epoch < 0) throw new Error(`LOBBY_EPOCH_TICK must be a whole tick, not "${env.LOBBY_EPOCH_TICK}"`);
+  return {
+    databaseUrl: need(env, 'DATABASE_URL'),
+    schema: env.LOBBY_SCHEMA ?? 'lobby',
+    rules: env.RULES ?? 'default',
+    rulesFile: env.RULES_FILE ?? null,
+    epochTick: epoch,
+    defsDir: env.DEFS_DIR ?? 'data/defs',
+    tilesDir: env.TILES_DIR ?? 'data/tiles',
+    tileStoreBytes: numberOf(env, 'TILE_STORE_MB', 256) * 1024 * 1024,
+    gatePort: Number(need(env, 'GATE_PORT')),
+    host: env.HOST ?? '0.0.0.0',
+    batchMs: numberOf(env, 'BATCH_MS', 250),
+    leaseRenewMs: numberOf(env, 'LEASE_RENEW_MS', 5000),
+    standbyPollMs: numberOf(env, 'STANDBY_POLL_MS', 1000),
+    linkFlushMs: numberOf(env, 'LINK_FLUSH_MS', 8),
+    cadence: { ...DEFAULT_CHECKPOINT_CADENCE },
+    idleHeartbeatS: numberOf(env, 'IDLE_HEARTBEAT_S', 5),
+    opsToken: env.OPS_TOKEN ?? null,
+    operatorSwitch: env.OPERATOR_SWITCH === 'on',
+    accountsPerAddressHour: numberOf(env, 'ACCOUNTS_PER_ADDRESS_HOUR', 5),
+  };
+}

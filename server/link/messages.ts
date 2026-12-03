@@ -8,7 +8,7 @@
  * session protocol exists once), encoded against the LINK's handle table (`LinkTables`): the gateway's session
  * encodes them again against its client's own table and budget.
  */
-import type { ClockState, ResumedSeat, TimeOffer } from '@/core/contracts/net';
+import type { ClockState, ResumedSeat, TimeOffer, UniverseRules } from '@/core/contracts/net';
 import type { SeatResult } from '@/core/contracts/session';
 import type { StoredUniverse } from '@/core/contracts/universe';
 import type { StoreBatch } from '../db/store';
@@ -66,7 +66,7 @@ export interface ShardMetrics {
 /** What a shard says. */
 export type FromShard =
   /** The universe stands (made new, or restored): what it runs on and how long the restore took. */
-  | { t: 'ready'; restored: boolean; restoreMs: number; outageMs: number; defsHash: string; codec: { vessel: number; island: number }; liveClock: ClockState; upMs: number; islands: IslandLine[]; restoredInexact: string[] }
+  | { t: 'ready'; restored: boolean; restoreMs: number; outageMs: number; rules: UniverseRules; defsHash: string; codec: { vessel: number; island: number }; liveClock: ClockState; upMs: number; islands: IslandLine[]; restoredInexact: string[] }
   /** The answer to `open`. */
   | { t: 'opened'; session: number; ok: true; liveClock: ClockState; upMs: number; seat: ResumedSeat }
   | { t: 'opened'; session: number; ok: false; text: string }

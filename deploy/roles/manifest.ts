@@ -6,6 +6,8 @@
  * server/ in wave 5 (it edits only the entries below; the launcher, the image and the entry stay as they are).
  */
 import type { RoleModule } from './types';
+// A shard's worker isolate runs this same bundle: the module below does something only in such a thread (server/shard/entry.ts).
+import '../../server/shard/entry';
 
 export interface RoleEntry {
   load: () => Promise<{ default: RoleModule }>;
@@ -21,7 +23,7 @@ export const ROLE_MANIFEST: Record<string, RoleEntry> = {
   pgsettings: { load: () => import('./pgsettings'), owner: 'platform-delivery (operator job)' },
   derating: { load: () => import('../bench/derating'), owner: 'platform-delivery (measurement job, D7)' },
   standin: { load: () => import('./standin'), owner: 'platform-delivery (the compose form of the local stack only)' },
-  game: { load: hello, owner: 'server-persistence (hello stand-in until wave 5)' },
+  game: { load: () => import('../../server/roles/game'), owner: 'server-persistence' },
   gate: { load: hello, owner: 'server-persistence (hello stand-in until wave 5)' },
   dir: { load: hello, owner: 'server-persistence (hello stand-in until wave 5)' },
   sim: { load: hello, owner: 'server-persistence (hello stand-in until wave 5)' },

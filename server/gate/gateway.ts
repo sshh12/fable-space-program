@@ -1,0 +1,303 @@
+/**
+ * THE GATEWAY (docs/ARCHITECTURE.md 13.1, 13.2, 16.1): sockets and the SERVER HALF OF THE SESSION LAYER of
+ * src/net, one `ServerDriver` per socket (the handshake, the session token, resume before a new session,
+ * takenOver, the rate limits, the input window with the acknowledged ticks, the downstream budget and
+ * drop-superseded, declared loss, are the session layer's: they exist once). What is the gateway's own: who an
+ * account is (`Accounts.verify` over the device key), one flying session per account, the session's number on
+ * the role link, and the carrying: accepted client messages to the shard as wire frames, one batch per flush
+ * interval, and the shard's frames to the socket through the session's budget.
+ *
+ * A gateway in standby (the process does not hold the lease yet, or is draining) refuses every Hello at once
+ * with the reason `standby`: a client then moves to the next candidate of its endpoint document.
+ */
+import { randomBytes } from 'node:crypto';
+import type { ClientMessage, ServerMessage, UniverseRules } from '@/core/contracts/net';
+import { AccountLimits, decodeFrame, encodeFrame, HandleTableIn, MAX_CLIENT_FRAME_MESSAGES, nodeWsTransport, RealScheduler, ServerDriver, type IdentityProof, type ServerHost, type Transport, type WsSocketLike } from '@/net';
+import type { FromShard, ToShard } from '../link/messages';
+import type { Accounts } from './identity';
+
+export interface GatewayOptions {
+  rules: UniverseRules;
+  build: string;
+  defsHash: string;
+  /** Names this lobby's gateway in what a client signs (25). */
+  serverId: string;
+  accounts: Accounts;
+  toShard: (message: ToShard) => void;
+  /** Something waits to be forwarded: the caller flushes it with its next batch (`flushForwarded`). */
+  kick: () => void;
+  standby: () => boolean;
+  /** The directory's up-time now, ms (the shard states it with every batch; between batches it runs on). */
+  upMs: () => number;
+  /** Bytes sent to a socket (the egress meter's `sockets` route and the cost numbers). */
+  sent: (bytes: number, address: string) => void;
+  log: (event: string, fields?: Record<string, unknown>) => void;
+}
+
+interface Conn {
+  driver: ServerDriver;
+  address: string;
+  /** The session's number on the link, once the identity check passed; null before. */
+  n: number | null;
+  accountId: string | null;
+  callsign: string;
+  token: string;
+  /** What the shard's `opened` answers: an auth or a resume. */
+  pending: 'auth' | 'resume' | null;
+  /** The shard was told of it (`open`), and not yet that it is lost. */
+  open: boolean;
+  over: boolean;
+  forward: ClientMessage[];
+}
+
+export interface GatewayStats {
+  sockets: number;
+  online: number;
+  accepted: number;
+  refusedStandby: number;
+  authFailed: number;
+  takenOver: number;
+  framesToShard: number;
+  bytesOut: number;
+}
+
+export class Gateway implements ServerHost {
+  private readonly scheduler = new RealScheduler();
+  private readonly conns = new Map<ServerDriver, Conn>();
+  private readonly bySession = new Map<number, Conn>();
+  private readonly byAccount = new Map<string, Conn>();
+  private readonly limits = new Map<string, AccountLimits>();
+  private handles = new HandleTableIn();
+  private nextSession = 1;
+  private dirty = new Set<Conn>();
+  readonly stats: GatewayStats = { sockets: 0, online: 0, accepted: 0, refusedStandby: 0, authFailed: 0, takenOver: 0, framesToShard: 0, bytesOut: 0 };
+
+  constructor(private readonly opts: GatewayOptions) {}
+
+  /** A new shard link (the isolate was started again): its frames are against a new handle table. */
+  linkRenewed(): void {
+    this.handles = new HandleTableIn();
+  }
+
+  accept(ws: WsSocketLike, address: string): void {
+    const inner = nodeWsTransport(ws);
+    const opts = this.opts;
+    const stats = this.stats;
+    // Every byte that leaves for a client is counted (the socket route of the egress meter).
+    const transport: Transport = {
+      kind: inner.kind,
+      get state() {
+        return inner.state;
+      },
+      get bufferedAmount() {
+        return inner.bufferedAmount;
+      },
+      setHandler: (h) => inner.setHandler(h),
+      send: (frame) => {
+        stats.bytesOut += frame.length;
+        opts.sent(frame.length, address);
+        inner.send(frame);
+      },
+      close: (code, reason) => inner.close(code, reason),
+    };
+    const standby = opts.standby();
+    if (standby) stats.refusedStandby++;
+    const driver = new ServerDriver({
+      transport,
+      scheduler: this.scheduler,
+      upMs: opts.upMs,
+      wallMs: () => Date.now(),
+      host: this,
+      config: { build: opts.build, defsHash: opts.defsHash, serverId: opts.serverId, rules: opts.rules, nonce: () => new Uint8Array(randomBytes(16)), standby },
+    });
+    this.conns.set(driver, { driver, address, n: null, accountId: null, callsign: '', token: '', pending: null, open: false, over: false, forward: [] });
+    stats.accepted++;
+    stats.sockets = this.conns.size;
+  }
+
+  private limitsOf(accountId: string): AccountLimits {
+    let l = this.limits.get(accountId);
+    if (!l) this.limits.set(accountId, (l = new AccountLimits(this.opts.rules)));
+    return l;
+  }
+
+  private identify(req: IdentityProof, driver: ServerDriver, then: (conn: Conn, account: { accountId: string; callsign: string }) => void, refuse: () => void): void {
+    const conn = this.conns.get(driver);
+    if (!conn) return;
+    this.opts.accounts.verify(req).then(
+      (account) => {
+        if (!this.conns.has(driver)) return;
+        if (!account) {
+          this.stats.authFailed++;
+          refuse();
+          return;
+        }
+        then(conn, account);
+      },
+      (e: unknown) => {
+        this.opts.log('identity-failed', { error: (e as Error).message });
+        refuse();
+      },
+    );
+  }
+
+  private open(conn: Conn, account: { accountId: string; callsign: string }, token: string, kind: 'auth' | 'resume'): void {
+    // One session per account flies at a time: the one that stands is told and closed, and the shard hears of it before the new one.
+    const old = this.byAccount.get(account.accountId);
+    if (old && old !== conn) {
+      old.over = true;
+      this.stats.takenOver++;
+      if (old.open && old.n !== null) this.opts.toShard({ t: 'lost', session: old.n, over: true });
+      old.open = false;
+      old.driver.enter((s) => s.takeOver());
+    }
+    conn.n = this.nextSession++;
+    conn.accountId = account.accountId;
+    conn.callsign = account.callsign;
+    conn.token = token;
+    conn.pending = kind;
+    conn.open = true;
+    this.bySession.set(conn.n, conn);
+    this.byAccount.set(account.accountId, conn);
+    this.opts.toShard({ t: 'open', session: conn.n, accountId: account.accountId, callsign: account.callsign, token, resume: kind === 'resume' });
+  }
+
+  // ------------------------------------------------------------------------------ the session layer's host
+
+  verifyAuth(req: IdentityProof, driver: ServerDriver): void {
+    this.identify(
+      req,
+      driver,
+      (conn, account) => this.open(conn, account, randomBytes(18).toString('base64url'), 'auth'),
+      () => driver.authResult({ ok: false, reason: 'auth', text: 'This device key is not known.' }),
+    );
+  }
+
+  resume(req: IdentityProof & { session: string; relevantSeq: number | null }, driver: ServerDriver): void {
+    // The token alone takes no flight: the device key signs the fresh nonce, and the shard holds the token's session.
+    this.identify(
+      req,
+      driver,
+      (conn, account) => this.open(conn, account, req.session, 'resume'),
+      () => driver.resumeResult({ ok: false, reason: 'auth', text: 'This device key is not known.' }),
+    );
+  }
+
+  forward(message: ClientMessage, driver: ServerDriver): void {
+    const conn = this.conns.get(driver);
+    if (!conn || conn.n === null || !conn.open) return;
+    conn.forward.push(message);
+    this.dirty.add(conn);
+    this.opts.kick();
+  }
+
+  lost(_info: unknown, driver: ServerDriver): void {
+    const conn = this.conns.get(driver);
+    if (!conn) return;
+    if (conn.open && conn.n !== null) this.opts.toShard({ t: 'lost', session: conn.n, over: false });
+    conn.open = false;
+  }
+
+  phase(phase: string, driver: ServerDriver): void {
+    if (phase !== 'closed') return;
+    const conn = this.conns.get(driver);
+    if (!conn) return;
+    if (conn.open && conn.n !== null) this.opts.toShard({ t: 'lost', session: conn.n, over: conn.over });
+    conn.open = false;
+    this.conns.delete(driver);
+    if (conn.n !== null) this.bySession.delete(conn.n);
+    if (conn.accountId !== null && this.byAccount.get(conn.accountId) === conn) this.byAccount.delete(conn.accountId);
+    this.dirty.delete(conn);
+    this.stats.sockets = this.conns.size;
+    this.stats.online = this.byAccount.size;
+  }
+
+  error(e: unknown): void {
+    this.opts.log('session-error', { error: e instanceof Error ? e.message : String(e) });
+  }
+
+  // ---------------------------------------------------------------------------------------- the link
+
+  /** What the sessions accepted since the last flush, one frame per session (the caller sends the batch). */
+  flushForwarded(): void {
+    for (const conn of this.dirty) {
+      if (conn.n === null || !conn.open) continue;
+      const list = conn.forward;
+      conn.forward = [];
+      for (let i = 0; i < list.length; i += MAX_CLIENT_FRAME_MESSAGES) {
+        this.opts.toShard({ t: 'client', session: conn.n, frame: encodeFrame(list.slice(i, i + MAX_CLIENT_FRAME_MESSAGES)) });
+        this.stats.framesToShard++;
+      }
+    }
+    this.dirty.clear();
+  }
+
+  get hasForwarded(): boolean {
+    return this.dirty.size > 0;
+  }
+
+  /** A message of the shard for a session (the others are the directory's: the caller sorts them). */
+  fromShard(m: FromShard): void {
+    if (m.t === 'server') {
+      // Decoded in the order sent, whether or not the session is still there: the frames share the link's handle table.
+      const decoded = decodeFrame(m.frame, { source: 'server', handles: this.handles });
+      if (!decoded.ok) {
+        this.opts.log('link-frame-bad', { session: m.session, error: decoded.error.code });
+        return;
+      }
+      const conn = this.bySession.get(m.session);
+      if (!conn || !conn.open) return;
+      const list = (decoded.messages as ServerMessage[]).filter((x) => x.type !== 'handles');
+      conn.driver.enter((s) => {
+        for (const x of list) s.push(x);
+      });
+      return;
+    }
+    if (m.t !== 'opened' && m.t !== 'clock' && m.t !== 'ownSlot' && m.t !== 'ack' && m.t !== 'seat' && m.t !== 'cmd') return;
+    const conn = this.bySession.get(m.session);
+    if (!conn) return;
+    const d = conn.driver;
+    switch (m.t) {
+      case 'opened': {
+        const kind = conn.pending;
+        conn.pending = null;
+        if (!m.ok) {
+          conn.open = false;
+          if (kind === 'resume') d.resumeResult({ ok: false, reason: 'resume', text: m.text });
+          else d.authResult({ ok: false, reason: 'auth', text: m.text });
+          return;
+        }
+        const base = { ok: true as const, accountId: conn.accountId!, callsign: conn.callsign, session: conn.token, liveClock: m.liveClock, serverMs: Date.now(), upMs: m.upMs, limits: this.limitsOf(conn.accountId!) };
+        if (kind === 'resume') d.resumeResult({ ...base, seat: m.seat });
+        else d.authResult(base);
+        this.stats.online = this.byAccount.size;
+        return;
+      }
+      case 'clock':
+        d.enter((s) => s.setClock(m.clock));
+        return;
+      case 'ownSlot':
+        d.enter((s) => s.setOwnSlot(m.slot));
+        return;
+      case 'ack':
+        d.enter((s) => s.inputApplied(m.seq, m.tick));
+        return;
+      case 'seat':
+        d.enter((s) => s.seatResult(m.reqId, m.result));
+        return;
+      case 'cmd':
+        d.enter((s) => s.commandResult(m.cmdId, m.ok, m.appliedTick, m.reason, m.alternative));
+        return;
+    }
+  }
+
+  /** Every session is told and closed in order (a drain): its client resumes on whoever accepts next. */
+  endAll(reason: 'drain' | 'maintenance', text: string): void {
+    for (const conn of [...this.conns.values()]) conn.driver.enter((s) => s.end(reason, text));
+  }
+
+  /** A notice to every session that is online (`recovering`, `draining`). */
+  notice(message: Extract<ServerMessage, { type: 'notice' }>): void {
+    for (const conn of this.conns.values()) if (conn.open) conn.driver.push(message);
+  }
+}

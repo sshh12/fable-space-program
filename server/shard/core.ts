@@ -147,6 +147,7 @@ interface Session {
   out: ServerMessage[];
   fullRelevant: boolean;
   shipsDue: boolean;
+  shipsAt: number;
 }
 
 const CONTROL_MS = (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
@@ -300,7 +301,7 @@ export class ShardCore {
     this.lastHeartbeatUp = this.time.upMs();
     this.started = true;
     const live = clockMessageOf(this.u, '', 'live')!.clock;
-    this.say({ t: 'ready', restored: stored !== null, restoreMs: this.deps.now() - t0, outageMs, defsHash: hashLibrary(defs), codec: { vessel: CODEC_VERSION, island: ISLAND_CODEC_VERSION }, liveClock: live, upMs: this.time.upMs(), islands: restoredLines, restoredInexact: [...this.host.restoredInexact] });
+    this.say({ t: 'ready', restored: stored !== null, restoreMs: this.deps.now() - t0, outageMs, rules: this.rules, defsHash: hashLibrary(defs), codec: { vessel: CODEC_VERSION, island: ISLAND_CODEC_VERSION }, liveClock: live, upMs: this.time.upMs(), islands: restoredLines, restoredInexact: [...this.host.restoredInexact] });
   }
 
   private islandLines(): IslandLine[] {
@@ -332,7 +333,7 @@ export class ShardCore {
     // (A second session of the account takes the first over; a resume is the same session's socket back.)
     const pilot = u.connect(m.accountId, m.callsign, m.token);
     this.host.settle();
-    const s: Session = { n: m.session, accountId: m.accountId, token: m.token, key: null, frameTick: -1, ownSlot: undefined, clock: '', secondAt: -Infinity, halfAt: -Infinity, sites: [], relevantDistance: DEFAULT_RELEVANT_DISTANCE, out: [], fullRelevant: true, shipsDue: true };
+    const s: Session = { n: m.session, accountId: m.accountId, token: m.token, key: null, frameTick: -1, ownSlot: undefined, clock: '', secondAt: -Infinity, halfAt: -Infinity, sites: [], relevantDistance: DEFAULT_RELEVANT_DISTANCE, out: [], fullRelevant: true, shipsDue: true, shipsAt: 0 };
     this.sessions.set(s.n, s);
     this.byAccount.set(s.accountId, s);
     // Whatever replica the client holds is not the server's island any more: its next messages hold the island.
@@ -596,8 +597,10 @@ export class ShardCore {
       s.fullRelevant = false;
       if (relevant) out.push(relevant);
       if (s.sites.length > 0) out.push(padsMessageOf(u, s.sites.filter((id) => this.deps.defs.sites[id] !== undefined)));
-      if (s.shipsDue) {
+      // The account's ships: after every change of a seat, and every ten seconds while it is connected (My Ships states the orbit).
+      if (s.shipsDue || this.time.upMs() - s.shipsAt >= 10_000) {
         s.shipsDue = false;
+        s.shipsAt = this.time.upMs();
         out.push(shipsOf(this.host, s.accountId));
       }
     }
@@ -657,7 +660,8 @@ export class ShardCore {
     }
     this.metrics(t0);
     this.flushOut();
-    if (this.frozen) return Infinity;
+    // (Frozen: nothing moves until it is told to; what arrived while this pass awaited is carried out at once.)
+    if (this.frozen) return this.inbox.length > 0 ? 0 : Infinity;
     if (!this.idle) return Math.max(0, (Math.floor(up / CONTROL_MS) + 1) * CONTROL_MS - (this.time.upMs() + (this.deps.now() - t0)));
     const due = this.u.nextDueUpMs();
     const next = Math.min(due ?? Infinity, this.lastHeartbeatUp + beat);

@@ -37,6 +37,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -61,6 +62,10 @@ export const PORTS = {
   pub: 47208,
   packs: 47209,
   'gate-2': 47210,
+  /** The gateway's socket port of the combined shape (the program entry's router has no upgrade hook yet: request platform-delivery-8). */
+  gate: 47211,
+  /** The launcher's control port (stop, kill, start a process of the shape). */
+  ctl: 47212,
   pg: 47220,
   minio: 47221,
 } as const;
@@ -71,6 +76,8 @@ const PG_USER = 'postgres';
 const PG_PASSWORD = 'stack-local';
 const PG_DB = 'fsp';
 const STAND_IN = { bucket: 'packs', accessKeyId: 'stack-local', secretAccessKey: 'stack-local-secret' };
+/** The epoch of a local lobby: a tick on the grid in 2029 (the universe suites' epoch). `STACK_EPOCH_TICK` states another. */
+const LOCAL_EPOCH_TICK = '112588900000';
 const SLICE_BYTES = MEASURED_SLICE_BYTES;
 
 type Shape = 'combined' | 'split' | 'launch';
@@ -108,6 +115,8 @@ export interface StackState {
   bootPack: { hash: string; bytes: number; manifest: string } | null;
   serverBundle: string;
   timings: Record<string, number>;
+  /** The launcher's control port and its token (a suite stops, kills and starts a process of the shape through it). */
+  control?: { url: string; token: string };
 }
 
 /** The processes of a shape (ARCHITECTURE 16.1, 16.4). */
@@ -139,7 +148,7 @@ export function shapeProcesses(shape: Shape): ProcSpec[] {
 /** gate / api / pub candidates of a shape, in order (the endpoint document). */
 export function shapeEndpoints(shape: Shape): { gate: string[]; api: string[]; pub: string[]; mirrorPort: number } {
   const u = (p: number): string => `http://127.0.0.1:${p}`;
-  if (shape === 'combined') return { gate: [u(PORTS.game)], api: [u(PORTS.game)], pub: [u(PORTS.game)], mirrorPort: PORTS.shell };
+  if (shape === 'combined') return { gate: [`ws://127.0.0.1:${PORTS.gate}`], api: [u(PORTS.game)], pub: [u(PORTS.game)], mirrorPort: PORTS.shell };
   if (shape === 'split') return { gate: [u(PORTS.game)], api: [u(PORTS.dir)], pub: [u(PORTS.dir)], mirrorPort: PORTS.shell };
   return { gate: [u(PORTS.game), u(PORTS['gate-2'])], api: [u(PORTS.api)], pub: [u(PORTS.pub)], mirrorPort: PORTS.packs };
 }
@@ -474,6 +483,7 @@ async function run(opts: Options, command: string[]): Promise<number> {
   let pgStarted = false;
   let useFile: string | null = null;
   let dockerDb: { stop: () => Promise<void> } | null = null;
+  let controlServer: http.Server | null = null;
   const timings: Record<string, number> = {};
   const urls = { page: '', shell: `http://127.0.0.1:${PORTS.shell}`, packList: '', bucket: `http://127.0.0.1:${PORTS.bucket}/${STAND_IN.bucket}/p/`, mirror: '' };
   const endpointsFile = path.join(dataDir, 'endpoints.json');
@@ -505,7 +515,9 @@ async function run(opts: Options, command: string[]): Promise<number> {
           await fetch(`http://127.0.0.1:${c.port}/_ctl/stop`, { method: 'POST', headers: { 'x-stack-token': token }, signal: AbortSignal.timeout(1500) }).catch(() => undefined);
         }
       }
-      const deadline = performance.now() + 3000;
+      if (controlServer) controlServer.close();
+      // (A game process drains before it exits: the freeze, the last batch, the lease.)
+      const deadline = performance.now() + 10_000;
       while (performance.now() < deadline && children.some((c) => c.child.exitCode === null && c.child.signalCode === null)) await new Promise((r) => setTimeout(r, 100));
       for (const c of children) if (c.child.exitCode === null && c.child.pid) killTree(c.child.pid);
       if (standIn) await standIn.close();
@@ -594,18 +606,94 @@ async function run(opts: Options, command: string[]): Promise<number> {
       ENDPOINT_PUB: ep.pub.join(','),
     };
     const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PACKS_|DUMPS_|DATABASE_URL|STACK_|ROLES$|PORT$)/.test(k)));
-    for (const spec of shapeProcesses(opts.shape)) {
+    // What the game role needs beside the database (server/config.ts). The operator switch is ON here and on
+    // rehearsal environments only (16.2): the stack's token is the operator's token.
+    const gameEnv: Record<string, string> = {
+      GATE_PORT: String(PORTS.gate),
+      LOBBY_EPOCH_TICK: process.env.STACK_EPOCH_TICK ?? LOCAL_EPOCH_TICK,
+      OPS_TOKEN: token,
+      OPERATOR_SWITCH: 'on',
+      ...(process.env.STACK_RULES_FILE ? { RULES_FILE: path.resolve(REPO, process.env.STACK_RULES_FILE) } : {}),
+    };
+    /** Start (or start again) a process of the shape: the same bundle, environment and log file. */
+    const startProc = (spec: ProcSpec): ChildProcess => {
       const env: Record<string, string | undefined> = { ...baseEnv, ...common, ROLES: spec.roles, PORT: String(spec.port) };
       if (spec.db) env.DATABASE_URL = pgUrl();
       if (spec.packs) Object.assign(env, packsEnv);
+      if (spec.roles.split(',').includes('game')) Object.assign(env, gameEnv);
       if (spec.name === 'shell' && clientDir) env.STATIC_DIR = clientDir;
       if (spec.name === 'shell') env.SHELL_SOURCE_MAPS = '1'; // the local stack only: production never sets it
       const out = fs.openSync(path.join(logsDir, `${spec.name}.log`), 'a');
       const child = spawn(process.execPath, [bundle], { cwd: REPO, env, stdio: ['ignore', out, out], windowsHide: true });
-      children.push({ name: spec.name, child, port: spec.port, roles: spec.roles });
-      state.processes.push({ name: spec.name, pid: child.pid!, port: spec.port, roles: spec.roles });
+      fs.closeSync(out);
+      const at = children.findIndex((c) => c.name === spec.name);
+      const entry = { name: spec.name, child, port: spec.port, roles: spec.roles };
+      if (at >= 0) children[at] = entry;
+      else children.push(entry);
+      const listed = state.processes.find((p) => p.name === spec.name);
+      if (listed) listed.pid = child.pid!;
+      else state.processes.push({ name: spec.name, pid: child.pid!, port: spec.port, roles: spec.roles });
       writeState(state);
-    }
+      return child;
+    };
+    const specs = shapeProcesses(opts.shape);
+    for (const spec of specs) startProc(spec);
+
+    // THE CONTROL PORT: what a suite does to a process of the shape where a container would be sent a signal
+    // (Windows cannot deliver SIGTERM to another process): `stop` is the drain by control message, `kill` the
+    // death without a word, `start` the restart policy. The token is in the state file, which only this
+    // machine reads (data/stack is not in the repository).
+    const exited = (child: ChildProcess, ms: number): Promise<boolean> =>
+      new Promise((resolve) => {
+        if (child.exitCode !== null || child.signalCode !== null) return resolve(true);
+        const timer = setTimeout(() => resolve(false), ms);
+        child.once('exit', () => {
+          clearTimeout(timer);
+          resolve(true);
+        });
+      });
+    controlServer = http.createServer((req, res) => {
+      const reply = (status: number, body: Record<string, unknown>): void => {
+        const b = Buffer.from(JSON.stringify(body));
+        res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': String(b.length) }).end(b);
+      };
+      void (async () => {
+        const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+        if (req.method !== 'POST' || req.headers['x-stack-token'] !== token) return reply(404, { ok: false });
+        const action = url.pathname.slice(1);
+        if (action === 'status') return reply(200, { ok: true, processes: children.map((c) => ({ name: c.name, pid: c.child.pid, running: c.child.exitCode === null && c.child.signalCode === null, exitCode: c.child.exitCode })) });
+        const spec = specs.find((s) => s.name === url.searchParams.get('name'));
+        const entry = spec ? children.find((c) => c.name === spec.name) : undefined;
+        if (!spec || !entry) return reply(400, { ok: false, error: `no process "${url.searchParams.get('name')}" in the ${opts.shape} shape` });
+        const t = performance.now();
+        if (action === 'stop') {
+          await fetch(`http://127.0.0.1:${spec.port}/_ctl/stop`, { method: 'POST', headers: { 'x-stack-token': token }, signal: AbortSignal.timeout(5000) }).catch(() => undefined);
+          const gone = await exited(entry.child, 60_000);
+          say(`control: ${spec.name} stopped by the drain message (${gone ? `exit ${entry.child.exitCode}` : 'STILL RUNNING after 60 s'})`);
+          return reply(gone ? 200 : 500, { ok: gone, exitCode: entry.child.exitCode, ms: performance.now() - t });
+        }
+        if (action === 'kill') {
+          if (entry.child.pid && entry.child.exitCode === null) killTree(entry.child.pid);
+          const gone = await exited(entry.child, 10_000);
+          say(`control: ${spec.name} killed`);
+          return reply(gone ? 200 : 500, { ok: gone, ms: performance.now() - t });
+        }
+        if (action === 'start') {
+          if (entry.child.exitCode === null && entry.child.signalCode === null) return reply(409, { ok: false, error: `${spec.name} is running` });
+          const child = startProc(spec);
+          await waitFor(`${spec.name} health`, async () => {
+            if (child.exitCode !== null) throw new Error(`${spec.name} exited with ${child.exitCode}`);
+            return httpOk(`http://127.0.0.1:${spec.port}/healthz`);
+          }, 60_000);
+          say(`control: ${spec.name} started again (pid ${child.pid})`);
+          return reply(200, { ok: true, pid: child.pid, ms: performance.now() - t });
+        }
+        return reply(404, { ok: false });
+      })().catch((e: unknown) => reply(500, { ok: false, error: (e as Error).message }));
+    });
+    await new Promise<void>((resolve) => controlServer!.listen(PORTS.ctl, '127.0.0.1', resolve));
+    state.control = { url: `http://127.0.0.1:${PORTS.ctl}`, token };
+    writeState(state);
     const tRoles = performance.now();
     await Promise.all(
       children.map((c) =>

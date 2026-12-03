@@ -1,0 +1,93 @@
+/**
+ * THE SHARD HOST, the process's side (docs/ARCHITECTURE.md 16.1): it starts a worker isolate ON DEMAND, hands it
+ * what it is told in batches (one per flush interval, `LINK_FLUSH_MS`), and passes on what the isolate says.
+ * One isolate is what this builder's slice runs; the second isolate of stage 0, migration between isolates and
+ * the recovery of a dead one are named in docs/handoff/server-persistence.md.
+ */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
+import type { FromShard, ToShard } from '../link/messages';
+import { portLink, type LinkEnd } from '../link/port';
+import { ISOLATE_KIND } from './entry';
+import type { IsolateInit } from './isolate';
+
+export interface ShardHostOptions {
+  init: Omit<IsolateInit, 'kind'>;
+  flushMs: number;
+  /** The isolate's old-generation heap limit, MB (a worker isolate's budget is 200 MB plus what it holds of islands; 16.2). */
+  heapLimitMb: number;
+  onMessage: (message: FromShard) => void;
+  /** The isolate ended (its exit code; an operator's fault command, an error). */
+  onExit: (code: number) => void;
+}
+
+export class ShardHost {
+  private worker: Worker | null = null;
+  private link: LinkEnd<FromShard, ToShard> | null = null;
+  private queue: ToShard[] = [];
+  private timer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private readonly opts: ShardHostOptions) {}
+
+  get running(): boolean {
+    return this.worker !== null;
+  }
+
+  get stats(): LinkEnd<FromShard, ToShard>['stats'] | null {
+    return this.link?.stats ?? null;
+  }
+
+  start(): void {
+    if (this.worker) return;
+    // One bundle in the image and on the stack (`main.mjs`: a worker runs the same file); the sources under tsx otherwise.
+    const self = fileURLToPath(import.meta.url);
+    const bundled = !self.endsWith('.ts');
+    const file = bundled ? self : path.join(path.dirname(self), 'entry.ts');
+    const worker = new Worker(file, {
+      workerData: { ...this.opts.init, kind: ISOLATE_KIND } satisfies IsolateInit,
+      execArgv: bundled ? [] : ['--import', 'tsx'],
+      resourceLimits: { maxOldGenerationSizeMb: this.opts.heapLimitMb },
+    });
+    this.worker = worker;
+    const link = portLink<FromShard, ToShard>(worker);
+    this.link = link;
+    link.onBatch((messages) => {
+      for (const m of messages) this.opts.onMessage(m);
+    });
+    worker.on('error', (e) => this.opts.onMessage({ t: 'fatal', error: e.message }));
+    worker.on('exit', (code) => {
+      if (this.worker !== worker) return;
+      this.worker = null;
+      this.link = null;
+      this.opts.onExit(code);
+    });
+  }
+
+  /** Something for the shard: it leaves with the next batch. `now`: the batch leaves at once (a start, a freeze). */
+  send(message: ToShard, now = false): void {
+    this.queue.push(message);
+    if (now) this.flush();
+    else if (this.timer === null) this.timer = setTimeout(() => this.flush(), this.opts.flushMs);
+  }
+
+  flush(): void {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.queue.length === 0 || !this.link) return;
+    const batch = this.queue;
+    this.queue = [];
+    this.link.send(batch);
+  }
+
+  /** End the isolate without a word (the operator's fault command; the end of a drain). */
+  async terminate(): Promise<void> {
+    const w = this.worker;
+    this.worker = null;
+    this.link = null;
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    this.queue = [];
+    if (w) await w.terminate();
+  }
+}

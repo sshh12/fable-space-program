@@ -1,0 +1,260 @@
+/**
+ * THE VERTICAL SLICE, ONE LINE THROUGH ALL OF IT (combined shape, host stack): a wire-level client makes an
+ * account, connects through the endpoint document, spawns on a pad, and flies a scripted ascent; the game
+ * process is stopped by the drain and started again DURING THE ASCENT and again IN ORBIT; each time every
+ * island is back at its durable tick with the same island hash, held for its client until the client resumes,
+ * and the live clock did not advance while the process was down.
+ *
+ * THE SCRIPT is a flight of the generic ascent pilot on an in-process session of the same vehicle on the same
+ * pad at the same tick, recorded as the island's own inputs (what the seat sent: controls, velocity reference,
+ * commands, each with its tick) with the levers on the wire's grid, and played back over the socket at those
+ * ticks. The client has no replica: it cannot steer, it replays.
+ *
+ * THE RULE SET IS NOT THE DEFAULT ONE: tests/net/server/fixtures/rules-slice.json switches range safety off,
+ * because under the default rules every launch is destroyed 20 s after its first input (request
+ * universe-directory-10). The run is started with STACK_RULES_FILE set to that file and `--fresh`:
+ *
+ *   STACK_RULES_FILE=tests/net/server/fixtures/rules-slice.json STACK_NAME=fsp-server-persistence NET=1 \
+ *     npm run stack -- --fresh -- npx vitest run tests/net/server/slice.test.ts
+ *
+ * `SLICE_ORBIT=0` stops after the first restart and thirty more seconds of flight (the short form, for work on
+ * the server; about two minutes). The numbers of the run are written to out/scratch/server-persistence/slice.json.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { ControlInputs, Pilot, PlayerCommands } from '@/core/contracts/controls';
+import { TICKS_PER_SECOND, type WireControls } from '@/core/contracts/net';
+import type { SimSnapshot } from '@/core/contracts/sim';
+import { hashLibrary } from '@/core/defs/hash';
+import { createAscentPilot } from '@/pilot/generic/ascent';
+import { runHeadless } from '@/pilot/runner';
+import { utOfTick } from '@/sim/clock';
+import type { IslandInput } from '@/sim/island';
+import { analyzeVehicle } from '@/sim/vessel/analyze';
+import { PILOT_ACCOUNT } from '@/session/api';
+import type { UniverseHost } from '@/universe/host';
+import { controlsOfWire } from '@/universe/messages';
+import { createRealTerrain, loadLibrary, openSession, repoRoot } from '../../../tools/sim/realWorld';
+import { withScenario } from '../../unit/session/fixtures';
+import { WireClient } from './client';
+import { control, endpoints, sleep, stackState, until } from './stack';
+
+const SCENARIO = 'fleet-azimuth-pathfinder';
+const ORBIT = process.env.SLICE_ORBIT !== '0';
+/** How far ahead of the pilot's clock an input is sent, ticks (150 ms: the local link has no lag to speak of). */
+const LEAD_TICKS = 18;
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+const wireOf = (c: ControlInputs): WireControls => ({ throttle: clamp(Math.round(c.throttle * 255), 0, 255), pitch: clamp(Math.round(c.pitch * 127), -127, 127), yaw: clamp(Math.round(c.yaw * 127), -127, 127), roll: clamp(Math.round(c.roll * 127), -127, 127), tx: clamp(Math.round(c.translate.x * 127), -127, 127), ty: clamp(Math.round(c.translate.y * 127), -127, 127), tz: clamp(Math.round(c.translate.z * 127), -127, 127) });
+
+type ScriptEntry = { offset: number; input: Extract<IslandInput, { kind: 'controls' | 'reference' | 'command' }> };
+
+interface Ops {
+  state: string;
+  instance: string;
+  build: string;
+  rules: { id: string; version: number } | null;
+  defsHash: string;
+  lease: { token: string | null };
+  connections: number;
+  ready: { restored: boolean; restoreMs: number; outageMs: number; islands: { islandId: string; tick: number; hash: string }[]; restoredInexact: string[] } | null;
+  store: { transactions: number; batches: number; rows: number; bytes: number; journalRows: number; journalBytesRaw: number; journalBytesStored: number; checkpoints: number; checkpointBytesStored: number; durableSeq: number; commitP50: number | null; commitP99: number | null };
+  gateway: { bytesOut: number; framesToShard: number } | null;
+  shard: { passP50: number; passP99: number; busy: number; heapUsedBytes: number; liveTick: number; islands: number } | null;
+  memory: { rssBytes: number; heapUsedBytes: number };
+  cpu: { user: number; system: number };
+  islands: { islandId: string; tick: number; hash: string; held: boolean; behind: boolean; members: string[]; pilots: { accountId: string; connected: boolean }[] }[] | null;
+  universe: { liveTick: number; upMs: number } | null;
+}
+
+async function ops(): Promise<Ops> {
+  const res = await fetch(`${endpoints().api[0]}/ops.json`, { headers: { 'x-ops-token': stackState().control!.token } });
+  if (res.status !== 200) throw new Error(`/ops.json answered ${res.status}`);
+  return (await res.json()) as Ops;
+}
+
+/** The last line of the game process's log with `event` (the old process is gone when its drain is read). */
+function lastLogged(event: string): Record<string, unknown> {
+  const lines = fs.readFileSync(path.join(stackState().dataDir, 'logs', 'game.log'), 'utf8').split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i]!.includes(`"event":"${event}"`)) continue;
+    return JSON.parse(lines[i]!) as Record<string, unknown>;
+  }
+  throw new Error(`the game log has no "${event}" line`);
+}
+
+/** The reference flight from `startTick`: the island's inputs of the pilot's seat, by their offset from the start. */
+async function recordScript(startTick: number): Promise<{ script: ScriptEntry[]; orbitOffset: number; simSeconds: number; periapsis: number; apoapsis: number; cpuSeconds: number }> {
+  const t0 = performance.now();
+  const defs = await loadLibrary();
+  const base = defs.scenarios[SCENARIO]!;
+  const lib = withScenario(defs, { ...base, id: 'slice', startUt: utOfTick(startTick), milestones: [] });
+  const sim = openSession(lib, 'slice', { terrain: await createRealTerrain(defs) });
+  await sim.ready;
+  const script: ScriptEntry[] = [];
+  (sim as unknown as { universeHost: UniverseHost }).universeHost.taps.push({
+    journal: (_islandId, row) => {
+      if (row.kind !== 'input') return;
+      const input = row.input as IslandInput;
+      if (input.accountId !== PILOT_ACCOUNT || (input.kind !== 'controls' && input.kind !== 'reference' && input.kind !== 'command')) return;
+      script.push({ offset: input.tick - startTick, input: structuredClone(input) });
+    },
+  });
+  const inner = createAscentPilot(analyzeVehicle(defs, defs.vehicles[base.vehicle]!), {});
+  // The levers on the wire's grid: the reference flies what the server will be sent, to the bit.
+  const pilot: Pilot = {
+    update: (snapshot: SimSnapshot, commands: PlayerCommands, dt: number): ControlInputs => controlsOfWire(wireOf(inner.update(snapshot, commands, dt))),
+    get done() {
+      return inner.done;
+    },
+    get failure() {
+      return inner.failure;
+    },
+  } as Pilot;
+  const result = await runHeadless(sim, pilot, { maxSimTime: 2400 });
+  if (result.reason !== 'done' || inner.orbitUt === null) throw new Error(`the reference flight did not reach orbit: ${result.reason} ${result.failure ?? ''}`);
+  const readouts = result.last.readouts;
+  return { script, orbitOffset: Math.round((inner.orbitUt - utOfTick(startTick)) * TICKS_PER_SECOND), simSeconds: result.simTime, periapsis: readouts.periapsisAltitude, apoapsis: readouts.apoapsisAltitude, cpuSeconds: (performance.now() - t0) / 1000 };
+}
+
+describe('the vertical slice: combined shape, host stack', () => {
+  it('spawn, a scripted ascent, a drain and a restart during the ascent and in orbit: every island back at its durable tick with the same hash, held for its client', async () => {
+    const report: Record<string, unknown> = { where: 'host stack (Windows host Node processes, embedded Postgres 18), combined shape', orbit: ORBIT };
+    const defs = await loadLibrary();
+    const scenario = defs.scenarios[SCENARIO]!;
+    expect(scenario.start.kind).toBe('pad');
+    expect(scenario.resources).toBeUndefined();
+    const health = (await (await fetch(`${endpoints().api[0]}/healthz`)).json()) as { buildId: string };
+    await until('the game process active', async () => (await ops()).state === 'active', 60_000, 200);
+    const first = await ops();
+    report.rules = first.rules;
+    report.build = first.build;
+    expect(first.rules?.id, 'this line is flown on the slice rule set (request universe-directory-10): start the stack with STACK_RULES_FILE').toBe('slice-no-range-safety');
+    expect(first.defsHash).toBe(hashLibrary(defs));
+    expect(first.islands).toEqual([]);
+
+    const client = await WireClient.create(`SLICE${Date.now() % 100000}`, health.buildId, first.defsHash);
+    client.connect();
+    report.connectMs = await client.untilOnline(15_000);
+
+    // The script, recorded for a start a little ahead of the live clock; then the craft on its pad.
+    let startTick = Math.ceil((client.tickNow()! + 75 * TICKS_PER_SECOND) / 4) * 4;
+    const reference = await recordScript(startTick);
+    report.reference = { inputs: reference.script.length, orbitAtS: reference.orbitOffset / TICKS_PER_SECOND, simSeconds: reference.simSeconds, periapsisKm: reference.periapsis / 1000, apoapsisKm: reference.apoapsis / 1000, cpuSeconds: reference.cpuSeconds };
+    expect(client.tickNow()!, 'the reference flight took longer than the start was set ahead').toBeLessThan(startTick - 20 * TICKS_PER_SECOND);
+    await until('twenty seconds before the start', () => client.tickNow()! >= startTick - 20 * TICKS_PER_SECOND, 120_000, 50);
+    const seat = await client.spawn({ vehicleId: scenario.vehicle, site: scenario.site, pad: scenario.pad!, slot: { kind: 'live' }, name: 'Slice 1' });
+    expect(seat).toMatchObject({ ok: true });
+    const vesselId = (seat as { vesselId: string }).vesselId;
+    expect(client.counts.get('islandEnter')).toBe(1);
+
+    // The player: every entry of the script is sent LEAD_TICKS ahead of the pilot's clock.
+    let next = 0;
+    let sent = 0;
+    let lastControls: ScriptEntry | null = null;
+    const send = (e: ScriptEntry, tick: number): void => {
+      const i = e.input;
+      if (i.kind === 'controls') client.input(wireOf(i.controls), tick, i.sasHold);
+      else if (i.kind === 'reference') client.command(tick, { kind: 'velocityReference', reference: i.reference });
+      else client.command(tick, i.command);
+      sent++;
+    };
+    const play = (untilOffset: number): boolean => {
+      const now = client.online ? client.tickNow() : null;
+      if (now === null) return false;
+      while (next < reference.script.length && reference.script[next]!.offset <= untilOffset && startTick + reference.script[next]!.offset <= now + LEAD_TICKS) {
+        const e = reference.script[next++]!;
+        if (e.input.kind === 'controls') lastControls = e;
+        send(e, startTick + e.offset);
+      }
+      return next >= reference.script.length || reference.script[next]!.offset > untilOffset;
+    };
+    const flyTo = async (offset: number, timeoutS: number): Promise<void> => {
+      await until(`the script played to T+${(offset / TICKS_PER_SECOND).toFixed(0)} s (at entry ${next} of ${reference.script.length})`, () => play(offset) && client.tickNow()! >= startTick + offset, timeoutS * 1000, 5);
+    };
+    const mine = (o: Ops): NonNullable<Ops['islands']>[number] => o.islands!.find((i) => i.members.includes(vesselId))!;
+
+    /** The game process is stopped by the drain and started again; what must hold of it holds. */
+    const restart = async (label: string): Promise<Record<string, unknown>> => {
+      const before = await ops();
+      const tStop = performance.now();
+      // The client's network is down from here: it cannot resume before it is let.
+      client.blocked = true;
+      const stopped = await control('stop', 'game');
+      const drain = lastLogged('drain-frozen') as { freezeMs: number; flushMs: number; liveTick: number; islands: { id: string; tick: number; hash: string }[] };
+      const started = await control('start', 'game');
+      await until('the new game process active', async () => (await ops()).state === 'active', 60_000, 100);
+      const downMs = performance.now() - tStop;
+      const after = await ops();
+      // Each island at its durable tick with the same hash; nothing replayed otherwise than it was flown.
+      expect(after.ready!.restored).toBe(true);
+      expect(after.ready!.restoredInexact).toEqual([]);
+      expect(after.ready!.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash }))).toEqual(drain.islands);
+      expect(BigInt(after.lease.token!)).toBe(BigInt(before.lease.token!) + 1n);
+      expect(after.instance).not.toBe(before.instance);
+      // The live clock did not advance while the process was down (it stands for the resume window).
+      expect(Math.floor(after.universe!.liveTick)).toBe(Math.floor(drain.liveTick));
+      // HELD FOR ITS CLIENT: the pilot's socket is gone, the island stands at its durable tick.
+      const held = mine(after);
+      expect(held.pilots).toEqual([{ accountId: client.accountId, connected: false }]);
+      await sleep(1500);
+      const still = mine(await ops());
+      expect(still.tick).toBe(held.tick);
+      expect(still.hash).toBe(held.hash);
+      // The client's network is back: it finds the gateway through the endpoint document and resumes its session.
+      const tBack = performance.now();
+      client.blocked = false;
+      await client.untilOnline(30_000);
+      const resumeMs = performance.now() - tBack;
+      const resumed = client.of('welcome').at(-1)!;
+      expect(resumed.resumed).toMatchObject({ vesselId });
+      await until('the pilot connected again in the universe', async () => mine(await ops()).pilots[0]!.connected, 5_000, 100);
+      // The levers are where the client left them: it states them again, as a seat does when its link is back.
+      if (lastControls) send(lastControls, client.tickNow()!);
+      return { label, stopMs: stopped.ms, startMs: started.ms, downMs, freezeMs: drain.freezeMs, flushMs: drain.flushMs, restoreMs: after.ready!.restoreMs, outageMs: after.ready!.outageMs, resumeMs, islandTick: held.tick, islandHash: held.hash, connectionsAfter: after.connections };
+    };
+
+    // 1. THE ASCENT, to T+45 s; the drain and the restart; the flight goes on.
+    const tFlight = performance.now();
+    await flyTo(45 * TICKS_PER_SECOND, 180);
+    const midFlight = await ops();
+    expect(mine(midFlight).tick).toBeGreaterThan(startTick + 40 * TICKS_PER_SECOND);
+    report.restartInAscent = await restart('during the ascent');
+    // The resume window holds the live clock; then the island steps from the recovered tick.
+    await until('the island stepping again', async () => mine(await ops()).tick > (report.restartInAscent as { islandTick: number }).islandTick, 120_000, 250);
+    await flyTo(75 * TICKS_PER_SECOND, 180);
+    const flown = await ops();
+    expect(mine(flown).members).toContain(vesselId);
+    expect(client.of('event').filter((m) => m.event.type === 'partDestroyed')).toEqual([]);
+    report.afterRestart = { lateInputs: client.lateInputs, ackedInputs: client.ackedInputs, sent };
+
+    if (ORBIT) {
+      // 2. TO ORBIT, by the script's end; the server's own account of the orbit (the `ships` message).
+      await flyTo(reference.script.at(-1)!.offset, reference.simSeconds + 300);
+      await until('the script past its orbit tick', () => client.tickNow()! >= startTick + reference.orbitOffset + 15 * TICKS_PER_SECOND, (reference.simSeconds + 300) * 1000, 100);
+      const ship = (): { periapsisAltitude: number; apoapsisAltitude: number } | null => {
+        const m = client.newest.get('ships');
+        const s = m && m.type === 'ships' ? m.ships.find((x) => x.vesselId === vesselId) : null;
+        return s?.orbit ?? null;
+      };
+      await until('a ships message after the orbit tick', () => ship() !== null, 30_000, 200);
+      await sleep(11_000);
+      const orbit = ship()!;
+      report.orbit = { periapsisKm: orbit.periapsisAltitude / 1000, apoapsisKm: orbit.apoapsisAltitude / 1000, referencePeriapsisKm: reference.periapsis / 1000, lateInputs: client.lateInputs, ackedInputs: client.ackedInputs, sent, flightWallS: (performance.now() - tFlight) / 1000 };
+      const end = await ops();
+      const seconds = (performance.now() - tFlight) / 1000;
+      report.written = { seconds, rowsPerS: end.store.rows / seconds, bytesPerS: end.store.bytes / seconds, journalRowsPerS: end.store.journalRows / seconds, journalRawBytesPerS: end.store.journalBytesRaw / seconds, journalStoredBytesPerS: end.store.journalBytesStored / seconds, checkpoints: end.store.checkpoints, checkpointBytes: end.store.checkpointBytesStored, transactions: end.store.transactions, commitP50Ms: end.store.commitP50, commitP99Ms: end.store.commitP99, note: 'since the restart during the ascent (the counters are the process\'s)' };
+      report.process = { rssMB: end.memory.rssBytes / 2 ** 20, mainHeapMB: end.memory.heapUsedBytes / 2 ** 20, isolateHeapMB: (end.shard?.heapUsedBytes ?? 0) / 2 ** 20, passP50Ms: end.shard?.passP50, passP99Ms: end.shard?.passP99, shardBusy: end.shard?.busy, socketBytesOut: end.gateway?.bytesOut, cpuUserS: end.cpu.user / 1e6, cpuSystemS: end.cpu.system / 1e6 };
+      fs.mkdirSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence'), { recursive: true });
+      fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice.json'), `${JSON.stringify(report, null, 1)}\n`);
+      expect(orbit.periapsisAltitude, 'the craft is in orbit by the server\'s own account').toBeGreaterThan(150_000);
+      // 3. THE DRAIN AND THE RESTART IN ORBIT.
+      report.restartInOrbit = await restart('in orbit');
+    }
+    fs.mkdirSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence'), { recursive: true });
+    fs.writeFileSync(path.join(repoRoot, 'out', 'scratch', 'server-persistence', 'slice.json'), `${JSON.stringify(report, null, 1)}\n`);
+    console.log(JSON.stringify(report, null, 1));
+    client.stop();
+    expect(client.lateInputs, 'inputs applied later than their stamp').toBeLessThanOrEqual(ORBIT ? 60 : 30);
+  }, 3_000_000);
+});

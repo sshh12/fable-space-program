@@ -1,0 +1,156 @@
+/**
+ * A WIRE-LEVEL CLIENT: the session layer's client half of src/net (`ClientSession` on a `ClientDriver`) over a
+ * real WebSocket, with a device key of its own. No replica, no src/client: it sends what a pilot's seat sends
+ * (stamped inputs, commands, a spawn) and keeps what it is sent. It finds the gateway through the stack's
+ * endpoint document at every connection attempt, as a browser does: it is never handed an address.
+ */
+import { webcrypto } from 'node:crypto';
+import type { ClockState, ServerMessage, WireCommand, WireControls } from '@/core/contracts/net';
+import type { SeatResult, SpawnRequest } from '@/core/contracts/session';
+import type { Vec3 } from '@/core/math/vec3';
+import { ClientDriver, ClientSession, clockTickAt, connectWebSocket, RealScheduler, type Transport } from '@/net';
+import { proofBytes } from '../../../server/gate/identity';
+import { endpoints, until } from './stack';
+
+/** Message types that arrive tens of times a second: counted, and only the newest of each is kept. */
+const HIGH_RATE = new Set(['islandKey', 'islandDelta', 'islandSlow', 'inputAck', 'near', 'relevantDelta', 'durable', 'timeSyncReply']);
+
+export class WireClient {
+  readonly session: ClientSession;
+  readonly driver: ClientDriver;
+  readonly scheduler = new RealScheduler();
+  /** Every message that is not high-rate, in order. */
+  readonly kept: ServerMessage[] = [];
+  readonly counts = new Map<string, number>();
+  readonly newest = new Map<string, ServerMessage>();
+  /** Inputs the server applied later than they were stamped for. */
+  lateInputs = 0;
+  ackedInputs = 0;
+  /** The pilot's own clock as last stated, else the live clock. */
+  ownClock: ClockState | null = null;
+  liveClock: ClockState | null = null;
+  /** While true every connection attempt goes nowhere (the client's network is down). */
+  blocked = false;
+  connects = 0;
+  refusals: string[] = [];
+  private candidate = 0;
+
+  private constructor(
+    readonly accountId: string,
+    readonly callsign: string,
+    private readonly key: webcrypto.CryptoKey,
+    build: string,
+    defsHash: string,
+  ) {
+    let seed = 0x9e3779b9;
+    this.session = new ClientSession({
+      build,
+      defsHash,
+      cpuScore: null,
+      accountId,
+      random: () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 2 ** 32;
+      },
+    });
+    this.driver = new ClientDriver({
+      session: this.session,
+      scheduler: this.scheduler,
+      connect: (_attempt, next) => this.open(next),
+      sign: async (nonce, serverId, signedBuild) => new Uint8Array(await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, this.key, proofBytes(nonce, serverId, signedBuild))),
+      onMessage: (m) => this.heard(m),
+      onError: (e) => {
+        throw e;
+      },
+    });
+  }
+
+  /** A new account with a new device key (POST /api/account on the endpoint document's API), ready to connect. */
+  static async create(callsign: string, build: string, defsHash: string): Promise<WireClient> {
+    const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+    const publicKey = Buffer.from(await webcrypto.subtle.exportKey('raw', pair.publicKey)).toString('base64');
+    const res = await fetch(`${endpoints().api[0]}/api/account`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ callsign, publicKey }) });
+    const body = (await res.json()) as { accountId?: string; callsign?: string; error?: string };
+    if (res.status !== 201 || !body.accountId) throw new Error(`account "${callsign}" was not made: ${res.status} ${body.error ?? ''}`);
+    return new WireClient(body.accountId, body.callsign!, pair.privateKey, build, defsHash);
+  }
+
+  private open(next: boolean): Transport {
+    this.connects++;
+    if (this.blocked) return connectWebSocket('ws://127.0.0.1:9');
+    const gates = endpoints().gate;
+    if (next) this.candidate++;
+    return connectWebSocket(gates[this.candidate % gates.length]!);
+  }
+
+  private heard(m: ServerMessage): void {
+    this.counts.set(m.type, (this.counts.get(m.type) ?? 0) + 1);
+    this.newest.set(m.type, m);
+    if (m.type === 'clock') {
+      if (m.role === 'own') this.ownClock = m.clock;
+      else this.liveClock = m.clock;
+    } else if (m.type === 'welcome') {
+      this.liveClock = m.liveClock;
+      this.ownClock = null;
+    } else if (m.type === 'inputAck') {
+      this.lateInputs += m.late.length;
+      this.ackedInputs += m.late.length + m.stamped.reduce((n, r) => n + r.to - r.from + 1, 0);
+    } else if (m.type === 'refused') this.refusals.push(m.reason);
+    if (!HIGH_RATE.has(m.type)) this.kept.push(m);
+  }
+
+  get online(): boolean {
+    return this.session.phase === 'online';
+  }
+
+  connect(): void {
+    this.driver.start();
+  }
+
+  async untilOnline(timeoutMs: number): Promise<number> {
+    return until(`${this.callsign} online (phase ${this.session.phase}, refusals ${this.refusals.join(',')})`, () => this.online, timeoutMs, 20);
+  }
+
+  /** The tick of the pilot's clock now, by the session's estimate of the directory's up-time; null without a clock. */
+  tickNow(): number | null {
+    const clock = this.ownClock ?? this.liveClock;
+    const sync = this.session.clock;
+    if (!clock || !sync) return null;
+    return clockTickAt(clock, this.scheduler.now() + sync.upOffsetMs);
+  }
+
+  async spawn(request: SpawnRequest, timeoutMs = 20_000): Promise<SeatResult> {
+    let reqId = -1;
+    this.driver.enter((s) => {
+      reqId = s.spawn(request);
+    });
+    let result: SeatResult | null = null;
+    await until(`the answer to the spawn of ${this.callsign}`, () => {
+      const m = this.kept.find((x) => x.type === 'seatResult' && x.reqId === reqId);
+      if (m && m.type === 'seatResult') result = m.result;
+      return result !== null;
+    }, timeoutMs, 20);
+    return result!;
+  }
+
+  input(controls: WireControls, applyTick: number, sasHold: Vec3 | null): void {
+    this.driver.enter((s) => s.input(controls, applyTick, sasHold));
+  }
+
+  command(tick: number, command: WireCommand): number {
+    let id = -1;
+    this.driver.enter((s) => {
+      id = s.command(tick, command);
+    });
+    return id;
+  }
+
+  /** The messages of a type that were kept (not the high-rate ones: `newest` and `counts` have those). */
+  of<T extends ServerMessage['type']>(type: T): Extract<ServerMessage, { type: T }>[] {
+    return this.kept.filter((m) => m.type === type) as Extract<ServerMessage, { type: T }>[];
+  }
+
+  stop(): void {
+    this.driver.stop();
+  }
+}
