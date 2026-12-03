@@ -173,7 +173,8 @@ const gameRole = {
         case 'batch':
           // After the freeze of a drain nothing more is written: what the directory decides from there (the
           // sockets this process closes are lost) is said again by the restart, to every session (15.4).
-          if (state === 'draining' && frozen) {
+          // (The freeze's own last batch follows its `frozen` in the same link batch: it is the one that must be written.)
+          if (state === 'draining' && frozen && m.batch.seq > frozen.seq) {
             droppedAfterFreeze++;
             return;
           }
@@ -394,7 +395,12 @@ const gameRole = {
           await waited;
           const tFrozen = performance.now();
           // The last batch is durable before anybody is told and before the lease is given up.
-          while (store.durableSeq < frozen!.seq) await store.flushNow();
+          while (store.durableSeq < frozen!.seq) {
+            await store.flushNow();
+            if (store.stats.paused) throw new Error('the last batch of the drain could not be written');
+            // (A batch still on its way from the isolate.)
+            if (store.durableSeq < frozen!.seq) await new Promise((resolve) => setTimeout(resolve, 5));
+          }
           const tFlushed = performance.now();
           gateway?.endAll('drain', 'The server is restarting.');
           lastDrain = { freezeMs: tFrozen - t0, flushMs: tFlushed - tFrozen, seq: frozen!.seq, liveTick: frozen!.liveTick, islands: frozen!.islands.map((i) => ({ id: i.islandId, tick: i.tick, hash: i.hash })) };
