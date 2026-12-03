@@ -1,4 +1,4 @@
-Status: open
+Status: DECIDED BY THE LEAD (2026-12-03): ROAD 2, with road 1's cheap half. `Island.saveState()` / `Island.restoreState()` - a copy of the island's DYNAMIC state for a replica's ring, without ids, definitions or structure - is built by the contact-docking package (it owns src/sim and is adding the pair pass, whose carried state must be in that copy); its proof is the codec's: a restore of a saved state, stepped, is bit-identical to a decode of an encode, stepped, over the island's fuzz lanes. The vessel codec also writes a string's UTF-8 once (the gateway encodes frames with the same codec). The client moves its ring to saveState when it lands and measures the two rows again
 From: netcode-client (builder 5, 2026-12-03; found by measuring the session's cost on the app's thread)
 Owner path: src/sim/vessel/codec.ts (the vessel codec), src/sim/island (`Island.encode`, `decodeIsland`: SIGNED)
 Blocking: YES for two rows of netcode-client's acceptance ("session cost on the main thread: p99 at most 1.5 ms per frame with two vessels; a 150 ms replay of ten vessels at most 2 ms"): both are measured and missed, and what is left of the miss is the codec's.
