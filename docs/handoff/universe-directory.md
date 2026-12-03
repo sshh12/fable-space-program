@@ -10,10 +10,265 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F7, FOLLOW NEWEST FIRST: SECTION 0.0000000000 (F7) IS THE
-STATE NOW.
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F8, FOLLOW NEWEST FIRST: SECTION 0.00000000000 (F8) IS THE
+STATE NOW, and THE DIRECTORY SEAM after it is the answer to the lead's question (no code).
 
-## 0.0000000000 BUILDER F7 (THE SHORT LIST AFTER REVIEW 2, 2026-12-02): READ THIS FIRST. It overrides everything below where they differ
+## 0.00000000000 BUILDER F8 (WHAT THE FIRST SERVER AND THE FIRST PREDICTING CLIENT FOUND, 2026-12-03): READ THIS FIRST. It overrides everything below where they differ
+
+The package was closed for building on; server-persistence and netcode-client flew over it and found faults no
+suite of its own could see. F8 had six items and one design question. **ALL SIX ARE DONE, and a seventh the lead
+added during the round (request universe-directory-14, one piece with item 3).** Every change to a tracked file
+with Write and Edit. Outside its own paths: `src/sim/island/wire.ts` (new) and one export line of
+`src/sim/island/index.ts` (item 6, as briefed), `tests/unit/sim-island/wire.test.ts` (new), the request files.
+Nothing under server/, src/net, src/client, src/session, src/core/contracts.
+
+| Item | Request | Commit | Test (tests/universe unless said) | Switches (twins red) |
+|---|---|---|---|---|
+| 1 the pad is cleared by the rule's condition; the launch pad and the range | universe-directory-12 item 1 | ce8fdc17 | `pad-launch.test.ts` (9) | `pad.cleared`, `pad.destroyed`, `pad.launchPad`, `pad.launchPad.taken`, `pad.launchPad.piece` |
+| 2 an acknowledgement and its own batch | -12 item 2 | c85ddf1d | `ack-durable.test.ts` (2) | `ack.ownBatch` |
+| 3 a flight in progress is held for its pilot after a restart; U16's timers | -12 item 3 and -14 | dc591b42 | `restart-hold.test.ts` (4) | `restart.pilotHold`, `restart.latch` |
+| 4 a removal is told once | -11 | d72e4fd8 | `removed-once.test.ts` (1) | `removed.once` |
+| 5 a watcher is told of an input when it is journaled | -13 | a765a60b | `early-frames.test.ts` (3), `replica-rule.test.ts` as it stood | `frame.early`, `frame.keyQueued`, `frame.verified` |
+| 6 the wire's control state has one home both sides import | -10 | 7a09d21d | `tests/unit/sim-island/wire.test.ts` (2) | (moved unchanged) |
+
+**FOR THE OTHER BUILDERS (each also stands in its request file).**
+- **server-persistence**: the `it.fails` markers of `tests/unit/server/shardCore.test.ts` for universe-directory-12
+  (red from ce8fdc17) and universe-directory-14 (red from dc591b42) must go; the rehearsal rule set
+  `tests/net/server/fixtures/rules-slice.json` is no longer needed; `HostMessages.take` now hands out `inputAck`
+  with a store that lags (your `ToldGate` may stay); after `Universe.restarted` an island's record says
+  `heldFor: 'pilots'` and at the resume window's end an island still held is on a private clock of its own (the
+  `seat` effects name it); **THE PROTOCOL STEP ASKED OF YOU is `docs/requests/server-persistence-2.md`**: no member,
+  a meaning and a delivery class (a control frame must not be a 'latest' record that the next delta replaces).
+- **netcode-client**: `import { controlsOfWire, inputsOfControlState, inputOfCommandEvent, wireControlsOf } from
+  '@/sim/island'` and delete your copies and the equality test; control frames come at journal time, stamped
+  with the tick the input is applied at, with the `controls` group ALONE (no pose); a removal comes once.
+
+**HOW TO RUN AND VERIFY**: as 0.0000000000 has it, plus `tests/unit/sim-island/wire.test.ts`. Reports on request:
+`PAD_LAUNCH_REPORT=1` (the pad flight's numbers), `SEAM_REPORT=1 ... tests/universe/seam-measure.test.ts` (the
+seam's counts), `--disable-console-intercept` for the two-pilot tables.
+
+### 0.00000000000.A Item 1: the pad (D96 to D98)
+
+- **THE CONDITION** (`pads.clearOfPad`, `UniverseHost.range`): `padCleared` is said when the vehicle is above
+  `pads.clearAltitude` OVER ITS PAD'S POINT and more than `pads.clearDistance` FROM IT (the straight line; each
+  by itself: rules may state a distance larger than the altitude). **D96**: the straight line, not the ground
+  distance: a vehicle that climbs straight up has left its pad, and by the ground distance it never would. The
+  pad's point is `PadRec` (latitude, longitude, the site's stated pad elevation or 0) turned to the island's
+  instant; the vehicle's is `Island.stateOf` (its origin: 119 m over the pad for `meridian-lunar` at rest).
+- **"OR DESTROYED"** (`pads.padVehicleGone`, called by `Universe.remove`; **D98**): a vehicle removed from the
+  universe while it has a pad has cleared it at that tick. (A roll-back takes the vehicle off the record first.)
+- **THE LAUNCH PAD IS NOT "ANOTHER PAD"** until another vehicle's interval has begun on it (`pads.launchedFrom`;
+  the lead's decision). **D97**: (a) WHAT KEEPS THE LAUNCH is the launcher's own finished interval:
+  `PadTimetable.prune` keeps the newest finished interval of a pad until a later one has ended (one stored
+  document per pad more; no field of the storage contract changes: src/core/contracts is not this package's);
+  (b) "HAS BEGUN" is in ticks of the pad's one timetable: an interval after the launcher's whose first tick is
+  at or before the tick of the vehicle's island (a cohort seat booked for ticks that lie ahead stands there from
+  those ticks); (c) WHAT THE LAUNCHER SHED has its launcher's pad, by the lineage the ids state
+  (`launchedCraftId` of each craft; `<launched craft>~<root part>` of a piece).
+- **`safe()`** needed no change: with the condition a vehicle that has not lifted off is never in safing (test:
+  90 s on the pad after its first input, no fate, no notice, the interval `occupied`).
+- **MEASURED** (`PAD_LAUNCH_REPORT=1`, `meridian-lunar` straight up at full throttle from `ka-lae/lc-1`):
+  cleared 31.1 s after its seat at 1,594 m over the pad; the pad free 52.5 s after the seat with the launcher at
+  5,035 m. The launch clamps it left are recovered by that safing (the only fate of the flight).
+- **FOR THE LEAD, three consequences of the rules as they stand**: (1) THE NEXT IN THE QUEUE IS SEATED AT THE
+  SAFING'S END, and from that tick the pad is another's: a launcher still below `rangeSafetyAltitude` with its
+  impact point inside the keep-out is destroyed by the range then, and each piece of it after it. The default
+  numbers leave 35 m (5,035 against 5,000 m) for a full-throttle vertical climb of this vehicle; a slower one is
+  destroyed by the seat of the pilot behind it (the test's fall-back case is that). (2) A VEHICLE THAT LEAVES ITS
+  PAD WITHOUT EVER MEETING THE CONDITION (a hop below 1,500 m) stays on its pad's record and is rolled back to
+  the hangar at the end of its stay, wherever it is. (3) The range destroys what a destruct leaves, piece by
+  piece (six destructs for one stack in the test): each once.
+
+### 0.00000000000.B Item 2: the acknowledgement (D99)
+
+`HostMessages` keeps each `inputAck` with the number of the batch its journal row was written into, taken IN THE
+`journal` TAP (the host writes the row, tells the tap, applies the input, and may make that batch before it says
+`inputApplied`: `Universe.writeSeq` read there is one too many), and `take` releases the prefix whose batch is
+durable. With a store one batch behind an acknowledgement leaves two takes after its input (the take of its
+slice hands the batch over, the next makes it durable, the next tells).
+
+### 0.00000000000.C Items 3 and request universe-directory-14: ONE RULE, ARCHITECTURE 15.4 (D102)
+
+`Universe.restarted`: (1) the outage, (2) the resume window, (3) **`sessions.holdForPilots`**: every island that
+is not quiescent (a member `integrated`, `inContact` or in soft capture by its last report) and has a pilot
+aboard is `heldFor: 'pilots'`; (4) every socket is declared lost, `socketLost(u, id, restart = true)`, which does
+NOT arm the latch or the dead-man timers of a pilot whose island is held. The hold ends
+(`sessions.releasePilotHold`) when nobody aboard is still awaited: at `socketBack`, at `endSeat` (the grace), and
+where the plan is made (`Universe.plan`: a pilot whose craft was removed is awaited by nothing). WHERE THE
+ISLAND'S CLOCK RUNS it is behind (U18): a private or shared clock at once, the live clock and the cohorts when the
+resume window ends (`Universe.resumed` -> `sessions.pilotHoldsBehind`: `fallBehind(island, 0, 'pilots')`, a
+private clock of its own, the notice "Behind: held for its pilots"); released, it runs at 1x from the recovered
+tick (`holdsAgain`) and its pilots rejoin by the one key when quiescent. "U16's timers start at the pilot's
+resume or at the end of the grace, whichever comes first" is, as built, that they are never timers for a held
+island: at the resume the socket is back; at the grace's end `endSeat` closes the throttle and ends the seat.
+The island of several pilots stays held until the LAST of them is back or ended, as 15.4 has it; a pilot whose
+socket was lost before the outage is awaited until its own grace. A quiescent island is not held and its
+pilot's latch runs from the restart, as before.
+
+### 0.00000000000.D Item 4: a removal once (D103)
+
+The host says a report's events before its fates. `HostMessages.events` notes whom the island's
+`vesselRemoved` told; `HostMessages.gone` leaves those out. THE ISLAND'S EVENT TELLS WHOEVER IS ABOARD (it is in
+the island's stream, at its epoch); THE FATE TELLS THE CONNECTED OWNERS WHO ARE NOT.
+
+### 0.00000000000.E Item 5: told when it is journaled (D100, D101). THE TWO-PILOT TABLE BEFORE AND AFTER
+
+`HostMessages.foretell`: when an input row is journaled the control state it leaves at the tick it is applied at
+is worked out (`controlsAfter`: what `Island.applyInput` does to what `wireControlsOf` reads; the pending inputs
+of a vessel folded by tick, then as given) and goes into the control frames at once. An input stamped ahead
+therefore leaves with the session's next `take`, one input margin before the island stands at its tick.
+`HostMessages.seen` checks what was foretold against the island once the input is applied: another state, or a
+slot that moved, is `input unplaced` (the island is sent). `HostMessages.key` / `.delta` state a member's
+controls at the island's tick WITH the inputs queued for that tick (`controlsAt`): without it a key on an
+input's tick restated the state before the input after the frame had said the state after it. A control frame
+is an `islandDelta` of one vessel with the `controls` group ALONE: no pose (a tick that has not been stepped has
+none). NO MEMBER OF THE WIRE CHANGED; the delivery class is asked of server-persistence
+(`docs/requests/server-persistence-2.md`).
+
+| `replica-rule.test.ts`, two pilots, one island, 60 s, 313 inputs, as it stood | before (89f92e69) | after (a765a60b) |
+|---|---|---|
+| control ticks compared, the watcher's replica = the host's hash | 1,800 of 1,800 | 1,800 of 1,800 |
+| `islandEnter` after the first (either session) | 0 | 0 |
+| control frames; the stage off its event | 272; 1 | 272; 1 |
+| B/s to the watcher, of 6,000: total | 3,107 | 2,956 |
+| `islandKey` / `islandDelta` / `event` / `inputAck` / `islandOp` | 217 / 2,556 / 55 / 47 / 1 | 217 / 2,556 / 55 / 47 / 1 |
+| `controlFrame` | 231 | 80 |
+| with deltas at the floor of 10 Hz | 1,403 | 1,252 |
+
+`early-frames.test.ts`, the same two pilots for 30 s with EVERY input stamped one to three control ticks ahead
+(178 inputs): 158 told ahead, by 2.1 ticks in the mean (55 with a key or a delta made at their tick), no
+`islandEnter`, 2,731 B/s (`islandKey` 192, `islandDelta` 2,357, `controlFrame` 91, `inputAck` 52, `event` 38);
+**620 control ticks compared and equal, 280 at which an input waited in the server's queue and nothing can be
+compared. D101: THE HASH OF AN ISLAND IS THE HASH OF ITS ENCODING, WHICH HOLDS ITS INPUT QUEUE.** Between the
+journal row of an input stamped ahead and its tick the server holds the input in its queue; a replica that was
+told the control state (a watcher) or keeps the input itself (its own pilot's client) steps alike and hashes
+apart. That was so before this change and telling ahead does not mend it; only a message that carries the
+input itself would (its shape is in the request, NOT BUILT, the lead's to decide). `ServerHashes(rg, settled)`
+of `tests/universe/replica.ts` is the comparison where nothing waits.
+
+### 0.00000000000.F Item 6 (D104)
+
+`controlsOfWire`, `inputsOfControlState`, `inputOfCommandEvent`, `wireControlsOf`: `src/sim/island/wire.ts`,
+statement for statement; `src/universe/messages.ts` re-exports the four names.
+
+### 0.00000000000.G NOT DONE BY F8, and known limits
+
+- THE GATE'S FUZZER LANES: see 0.00000000000.H for what was run to its end and what was not.
+- The Chrome round trip of the wire (0.0000000000.K) was not run by F8 either: no member of the wire changed.
+- A control frame is a 'latest' record on the wire until server-persistence-2 is built: a frame that waits in a
+  session's budget is replaced by the next delta of the island.
+- `PadRec.altitude` is the site's stated pad elevation or 0: on real terrain the height over the pad is short by
+  the ground's elevation where the site states none.
+- The hold of 15.4 looks at the rows' last report (`integrated`, `inContact`, `softCapture`): an island whose
+  last report before the kill said coasting and whose pilot had just opened the throttle is not held.
+
+### 0.00000000000.H THE GATE
+
+Every rule on. `npm run typecheck:paths -- src/universe tests/universe src/sim/island src/session
+tests/unit/session`: OK. **THE UNIT SUITES AND THE MUTATION RUNNER** (`npx vitest run tests/universe
+src/sim/orbit/conjunction tools/dev/boundaries.test.ts tests/unit/session tests/unit/sim-island/wire.test.ts`, on
+7a09d21d): 83 files, 951 tests: 949 passed, 1 skipped (the release-scale run), 1 failed: the scheduler's test of
+a held island, which put `heldFor: 'pilots'` on an island whose pilot was connected (the hold now goes where the
+plan is made); mended in 8097b252 (its file 12 of 12). 228 switches (215 before: 13 of F8), every twin red on an
+assertion; the mission on LocalSession in it, the golden `d534fd6218d2189d`. THE FUZZERS' LANES: the lines below
+are filled in as each ended.
+
+## THE DIRECTORY SEAM (the lead's question of 2026-12-03, answered in writing; NO CODE; the lead decides)
+
+**The question.** `UniverseHost` takes a `Universe` object and calls it in process, so the directory's records
+and the islands live in one isolate (server-persistence hand-off 3.1). The architecture wants the directory on
+the main thread and islands in several worker isolates and shards of ONE universe.
+
+**(a) THE INVENTORY** (`src/universe/host.ts` at 7a09d21d, 3,515 lines; a line is the first of its kind).
+`host.ts` touches **56 members of `Universe`: 38 it calls (13 of them a holder's, with its epoch), 18 tables and
+fields it reads**, on some 120 lines. The
+island itself (src/sim/island) calls nothing: the host is the only caller. MEASURED per control tick (four steps)
+of an island of two piloted craft under thrust (`SEAM_REPORT=1`, through a proxy of the directory): **26.1 calls
+and 55 table reads; 13 % of 0.16 ms inside the directory; beside eight parked ships 83 reads and 66 % of 0.47 ms.**
+
+| Call (line) | How often | Reads / writes in the directory | Answer in the same tick? |
+|---|---|---|---|
+| `timersDue` (1426), `drainEffects` (1444), `run` (1430): `settle` | 9 and 8 per control tick (after every step and call), nearly always "nothing" | the timer heap; the effect list (what the directory decided: THE CALLS BACK, below) | yes: an effect is carried out before the next step |
+| `holder.report` (2349) | 4 per control tick (every step of a stepped island); none for an island at rest | reads the island's record (epoch, `heldFor`, copies, clearing pairs); WRITES every reported row's live part (state, head, flags, radius, mass), the island's tick, U4's claim ticks, U5's pairs, U13's fates, a re-screen (U10) when a trajectory changed | yes: `false` holds the island at this tick (U4), and it is asked again after `reserve` |
+| `plan` (3089) | 1 per pass | every island's record and clock; calls back `factsOf` per island | yes: it is the limit of this pass |
+| `sweepIfDue` (2544), `flush` (2235), `write` (645, 7 sites) | 4 per control tick (a poll); 0.04 (a batch a second and at events) | the sweep's date; the write-ahead batch (ONE batch holds the directory's rows and the island's journal rows and checkpoint: 15.4's exact restore stands on it) | no (a write), but one batch |
+| `holder.acceptInput` (3057), `noteInput` (3065) | per input | the island's epoch, its clock's schedule; the pilot's last input (U6, U16) | yes: the applied tick stamps the journal row |
+| `holder.admit` (2621), `.release` (1877), `.absorb`, `beginReservation` (2369), `.reserve` (2370), `.toPassive` (2962), `.toReduced` (2966), `.born` (2291), `.split` (2592), `.decideMerge` (2845), `.completeMerge` (2853) | per formation event (a neighbour inside the join distance, a piece born, a merge) | rows, copies, reservations, clocks (U3, U4, U5, U11); the answer decides whether a vessel is copied into the island NOW | yes today (the copy enters at this tick) |
+| `holder.fallBehind` (3178), `.holdsAgain` (3165), `fateBegan` (561), `atHorizon` (2970), `reportReduced` (2995), `remove` (596), `addPassive` (1152), `setState` (2953), `padCleared` (3020), `rangeSafety` (3024), `recoverResting` (3028) | per event; the pad duties per control tick near a pad | rows, clocks, pads | one way, but for `rangeSafety` (a destruct input) and `remove` (the member goes) |
+| READS: `islands` (24 sites), `vessels` (20), `clocks` (6), `pilots` (4), `shells` / `wanderers` / `shellSeq` (the neighbour list, every `neighbourRefresh`), `chains`, `stateAt`, `tickOf`, `ownersOf`, `pilotsAboard`, `rules`, `system`, `defs`, `live` | 42 + 8 + 5 per control tick (36 of `vessels` beside eight neighbours) | the records themselves, by reference | yes: they are read mid-step |
+
+THE CALLS BACK: 12 effects the host carries out (`exec`, 1455: `islandOpen`, `islandClosed`, `handover`, `admit`,
+`absorbed`, `reduced`, `paced`, `islandInput`, `clearing`, `relocate`, `removed`, `seat`), 9 it hands on to its
+listeners; `hostWrites.write` / `.unwritten` at every flush (530); `factsOf` in `plan`; `clockDriver`. BESIDE THE
+HOST: `HostMessages` reads 30 members on 121 lines (the island's stream from the host; census, ships, pads,
+roster, clocks, prompts from the directory); `LocalSession` 7 (`abandon`, `leave`, `live`, `pilots`, `remove`,
+`vessels`, `writeRow`).
+
+**(b) WHAT CAN BECOME TICK-STAMPED MESSAGES, ONE BATCH PER CONTROL TICK, THE ANSWER APPLIED AT A LATER STATED
+TICK.** (1) WITHOUT TOUCHING A RULE: the polls (`timersDue`, `drainEffects`, `sweepIfDue`: 21 of the 26 calls)
+go, the directory sends what it decided; `plan` and `acceptInput` are functions of a clock's schedule (closed
+form, U7) and the island's epoch, which a host can hold; `noteInput`, `fateBegan`, `reportReduced`,
+`padCleared`, `fallBehind`, `holdsAgain`, the writes are one way already. (2) `report` four times a control tick
+becomes one message per island per control tick; its answer (the hold of U4, U5's pairs, a fate, a notice)
+comes back as inputs stamped `tick + K`. THAT TOUCHES U4 (today the report at the armed margin is refused at
+once: with K control ticks of latency the armed margin must be `K / 30 s` of closing wider,
+`claim.armedClosingTime`), U5 (a pair opened K later: the clearing accelerations are small), U1 (the heads stay
+monotonic per island: one stream each), U13 and U10 (asynchronous by nature). (3) FORMATION (`admit`, `reserve`,
+`born`, `split`, the merges) as proposals answered at `tick + K`: U3, U4, U5 and U11, and the join distance by
+the same K (`claim.joinClosingTime`); `decideMerge` is tick-stamped ahead already. (4) THE DIRECTORY'S OWN TIMERS
+(U16's latches, the pads' stays, U6): "up-time becomes at tick k" from the clock's schedule plus K, not from the
+island's tick read live. (5) A rate change (U6 to U9) takes effect at a stated up-time one batch ahead: a warp
+key answers 33 ms later. NOTHING MUST STAY SYNCHRONOUS IN PRINCIPLE; what cannot take K > 0 without a rule's
+number changing is U4's hold, the admission by value at the join distance, and the applied tick of an input
+(which must be decided where the island is).
+
+**(c) WHAT REPLAY AND A REPLICA NEED.** Replay needs nothing new: `replayJournal(deps, checkpoint, rows)` runs
+without a `Universe` today, because every answer of the directory reaches an island as a journaled row with its
+tick (`input`, `add`, `remove`, `settle`, `clearing`). THE ONE CONDITION: a remote answer is applied AT THE TICK
+THE DIRECTORY STAMPED, and an island that has not been answered for tick t does not step past the tick the
+answer is due at (a barrier, not "when it arrives"); then the journal is the same on every timing and so is a
+replica's stream (operations and inputs by tick; an uncarried call is an `islandEnter` as now). The directory
+for its part takes the batches in a canonical order (tick, host, island, sequence), never in the order of
+arrival. THE WRITES: one batch must go on holding the directory's rows and the islands' journal rows and
+checkpoints (`restoredInexact` empty at 6,002 restores stands on that): a host ships its rows and bytes in its
+batch to the one writer (transferred, not copied: 51.8 to 129.3 kB/s for a steering lobby, 0.0000000000.F); two
+batch sequences would need a recovery rule nobody has written.
+
+**(d) THE SMALLEST FORM.** ONE `Universe` on the main thread. `UniverseHost` over a **`DirectoryPort`: the 56
+members, as an interface `Universe` satisfies as it is.** In process the port IS the `Universe`: no cache, no
+message, the same calls in the same order (`LocalSession` keeps exactly what it has, synchronous, the golden
+`d534fd6218d2189d` its gate at every commit). In a worker the port is a MIRROR: the records of the islands the
+host holds, their members' rows, the rows of their neighbour lists, their clocks and pilots (what the 60 read
+sites read), kept by the directory's replies; the calls of one control tick go as ONE EXCHANGE per worker in
+which the worker WAITS for the reply before it steps on (the barrier is the control tick, K = 0: no rule's
+number changes, the results are those of one isolate); the few calls whose answer is used mid-tick (`admit`,
+`reserve`, `acceptInput` where the mirror cannot answer) are blocking calls of their own. ITS COST, measured on
+this machine under load (`out/scratch/universe-f8/rpc.mjs`, a worker that posts and waits on a shared buffer):
+**a blocking exchange with the main thread 25 us with 2 member reports, 53 us with 16, 157 us with 64** (69 us
+asynchronous), per worker per control tick of 33 ms: under 0.5 %. Naively, call by call, the 26 calls would be
+0.7 to 1.3 ms a control tick against 0.16 ms of work: the batch is the form, not an optimisation. WHAT IT DOES
+NOT BUY: the directory's own work stays on one thread (13 to 66 % of a control tick's work today: 0.02 to 0.31
+ms per island), so the main thread carries on the order of a thousand quiet islands or a hundred crowded ones
+per control tick before it is the limit; and a stall of the main thread (a database callback, a collection)
+holds every island of every worker (U18 `behind`), where today it holds one isolate. THE WRITES: unchanged in
+volume, crossing an isolate once. STAGED, each commit green on the whole gate: (1) the `DirectoryPort` type, the
+host typed against it (no statement changes; golden and fuzz lanes identical); (2) the read sites through the
+port's accessors (in process they return the records); (3) a MIRROR IN THE SAME ISOLATE, for the suites only,
+that reaches the `Universe` through encoded messages: the island fuzzer, the restore lane and the replica suites
+over it prove that the surface is complete and nothing is shared by reference; (4) the per-control-tick exchange
+(the polls gone, one report per control tick), measured again; (5) a real worker, and `emigrate` / `immigrate`
+across two of them (they move an island by value already); (6) only if the main thread binds: answers at
+stated later ticks for formation, which is (b) and a decision about rule numbers.
+
+**(e) WHAT I WOULD NOT DO.** Not split the directory's records over isolates: one rule engine, one writer. Not
+apply an answer "when it arrives": at its stamped tick behind a barrier, or synchronously. Not give a worker a
+batch sequence of its own. Not share records through shared memory. Not move the directory's documents (census,
+ships, pads, roster, the queue) into workers: `HostMessages` divides along the line between the island's stream
+and those, later. Not change `LocalSession`, nor accept a step whose golden moves. Not start with (6). **My
+recommendation: steps (1) to (3) are safe to build at any time and decide nothing; (4) and (5) are the answer to
+"a worker dies, the directory survives" at K = 0; the asynchronous form waits for a measured need.**
+
+## 0.0000000000 BUILDER F7 (THE SHORT LIST AFTER REVIEW 2, 2026-12-02). It overrides everything below where they differ; 0.00000000000 overrides it
 
 F7 had eight items, in order. **DONE: 1 (N4), 2 (N7), 3 (N5), 4 (N6: the clause shown redundant and removed), 5
 (the fence's epoch mandatory by type), 7 (request universe-directory-9: `ShipsMessage.moved`, protocol 6; its
