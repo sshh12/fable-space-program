@@ -122,7 +122,9 @@ export class DirectoryThread {
    * What this thread answered: exchanges of the mirror (`told`: those by which the worker's stream handed on an
    * effect the directory decided for a session, one each: `MirrorPort.told`), calls of the door, and the passes it drove.
    */
-  readonly count = { exchanges: 0, told: 0, doorCalls: 0, passes: 0 };
+  readonly count = { exchanges: 0, told: 0, doorCalls: 0, passes: 0, lostWithAWorker: 0 };
+  /** What was handed to the pass that is under way (`workerGone` says what becomes of it when the worker ends in that pass). */
+  private handed: ToShard[] = [];
 
   constructor(private readonly o: DirectoryThreadOptions) {
     const time = new SharedTime(o.memory.time);
@@ -260,6 +262,19 @@ export class DirectoryThread {
     if (!this.gone) throw new Error('split: the worker is named gone while it is taken to live');
     const told = this.directory.hostGone();
     for (const batch of this.outgoing.splice(0)) this.o.send(batch);
+    // WHAT WAS HANDED TO THE PASS THE WORKER ENDED IN. How far it was carried out nobody knows, so only what may be
+    // said twice goes to the next worker, ahead of what arrived since: the writer's word, a question (its answer is
+    // a reading), a socket that was lost (the directory's half forgets a session once), a freeze and its thaw, and
+    // an `open` whose session the directory does not hold yet (its `opened` was not said). THE REST IS LOST WITH
+    // THE WORKER AND COUNTED: a client's frame (its samples are neither acknowledged nor told dropped: an input
+    // that was not acknowledged is lost, as after a restart, and nothing replays it from the gateway), a seed, a
+    // migration, a replica that was let go (every island is sent whole next anyway).
+    const again: ToShard[] = [];
+    for (const m of this.handed.splice(0)) {
+      if (m.t === 'durable' || m.t === 'ask' || m.t === 'lost' || m.t === 'freeze' || m.t === 'thaw' || (m.t === 'open' && !this.directory.hasSeat(m.session))) again.push(m);
+      else if (m.t !== 'start' && m.t !== 'takeover') this.count.lostWithAWorker++;
+    }
+    this.inbox.unshift(...again);
     return told;
   }
 
@@ -315,8 +330,10 @@ export class DirectoryThread {
     this.count.passes++;
     const done = await new Promise<Extract<FromIsland, { t: 'done' }>>((resolve, reject) => {
       this.waiting = { id, resolve, reject };
-      this.duplex.post({ t: 'pass', id, messages: this.inbox.splice(0) } satisfies ToIsland);
+      this.handed = this.inbox.splice(0);
+      this.duplex.post({ t: 'pass', id, messages: this.handed } satisfies ToIsland);
     });
+    this.handed = [];
     // (Everything a pass says is said before its batches leave: nothing may be left over.)
     if (done.notes.length > 0) throw new Error(`split: the shard's isolate said ${done.notes.length} thing(s) after the end of its pass`);
     this.idleNow = done.idle;

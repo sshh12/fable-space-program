@@ -117,7 +117,7 @@ export interface Rig {
    * new worker's first pass is over, with what it was told to take. The rig's clock is not moved: an outage is
    * the test's to state before or after.
    */
-  kill(how?: { midPass?: boolean }): Promise<{ islands: string[]; sessions: { session: number; accountId: string; token: string }[] }>;
+  kill(how?: { midPass?: boolean }): Promise<{ islands: string[]; sessions: { session: number; accountId: string; token: string }[]; frozen: 'drain' | 'recovering' | null }>;
 }
 
 export async function makeRig(stored: StoredUniverse | null, o: RigOptions = {}): Promise<Rig> {

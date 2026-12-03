@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { FromShard, IslandLine } from '../../../server/link/messages';
+import type { FromShard, IslandLine, Seed } from '../../../server/link/messages';
 import { firstDifference, flyLog, recordOf } from './flightLog';
 import { makeRig, type Rig } from './rig';
 
@@ -183,7 +183,7 @@ describe('the shard on two threads: the universe and the join on this thread, th
     expect(never.acked.length).toBe(never.sent);
     expect(never.enters).toBe(1);
     // THE DIRECTORY STOOD: the island was named, the session kept (no socket lost, nothing opened again).
-    expect(killed.gone).toEqual({ islands: ['i1'], sessions: [{ session: 1, accountId: 'acc-1', token: 'tok-1' }] });
+    expect(killed.gone).toEqual({ islands: ['i1'], sessions: [{ session: 1, accountId: 'acc-1', token: 'tok-1' }], frozen: null });
     expect(killed.said.opened).toBe(1);
     expect(killed.said.tookOver).toBe(1);
     // THE ISLAND IS BACK AT THE TICK AND HASH IT STOOD AT WHEN THE WORKER WAS ENDED (every pass's rows were with the
@@ -219,7 +219,7 @@ describe('the shard on two threads: the universe and the join on this thread, th
   it('A WORKER KILLED WITH A PASS UNDER WAY: the directory is not left waiting, another isolate takes the island from what was written, the session is sent it whole and the flight goes on under its pilot (what is flown again and what the directory makes of an island it knew ahead is said, not asserted: the rule that follows an island back is the universe\'s and is not built)', async () => {
     const never = await flight('never');
     const killed = await flight('midPass');
-    expect(killed.gone).toEqual({ islands: ['i1'], sessions: [{ session: 1, accountId: 'acc-1', token: 'tok-1' }] });
+    expect(killed.gone).toEqual({ islands: ['i1'], sessions: [{ session: 1, accountId: 'acc-1', token: 'tok-1' }], frozen: null });
     expect(killed.said.tookOver).toBe(1);
     const restored = killed.tookOver!.islands;
     expect(restored).toHaveLength(1);
@@ -243,4 +243,74 @@ describe('the shard on two threads: the universe and the join on this thread, th
     keep();
     console.log(`the shard on two threads, a worker killed with a pass under way: ${JSON.stringify(report.killInAPass)}`);
   }, 600_000);
+
+  /**
+   * TEN AND A HUNDRED ISLANDS (the row: "its 100 islands restored by another isolate within 10 s"): as many ships
+   * parked by value on one orbit, each attended by its own pilot who holds its attitude (an island each, stepped
+   * at the control rate for three seconds), and the worker ended between two passes. EVERY ISLAND IS BACK AT THE
+   * TICK AND HASH IT STOOD AT and every session is sent its island; what the takeover took is printed, with the
+   * part of it that is the second thread's start (the same kill with one island): a time of this rig, no line.
+   */
+  it('A WORKER KILLED WITH TEN AND WITH A HUNDRED ISLANDS: every island is restored at the tick and hash it stood at and every session is sent its island; what the takeover took, printed', async () => {
+    const many = async (n: number): Promise<{ islands: number; restored: number; same: number; wallMs: number; passMsBefore: number; journalRows: number; checkpointBytes: number }> => {
+      const a = await makeRig(null, { rules: 'default', shape: 'split' });
+      const settled = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+      const pass = async (): Promise<void> => {
+        await a.run(1 / 30 - 0.001);
+        await settled();
+      };
+      for (let i = 0; i < n; i++) a.tell({ t: 'open', session: i + 1, accountId: `acc-${i}`, callsign: `P${i}`, token: `tok-${i}`, resume: false });
+      for (let k = 0; k < 6; k++) await pass();
+      const made = await a.seed(...Array.from({ length: n }, (_, i): Seed => ({ form: 'vehicles', orbit: { bodyId: 'earth', periapsisAltitude: 400_000, apoapsisAltitude: 400_000, inclinationDeg: 20, lanDeg: 0, argPeDeg: 0, trueAnomalyDeg: (i * 360) / n }, crafts: [{ vehicleId: 'solstice-kestrel', stagesAlreadyFired: 4, ownerId: `acc-${i}`, name: `Ship ${i}` }] })));
+      const ships = made.made.map((m) => {
+        if (!m.ok) throw new Error(`a ship was not seeded: ${m.error}`);
+        return m.vesselId;
+      });
+      for (let i = 0; i < n; i++) a.client(i + 1, { type: 'attach', reqId: 1, vesselId: ships[i]!, clockId: null });
+      for (let k = 0; k < 10; k++) await pass();
+      const t0 = await a.liveTick();
+      // Three seconds attended: every pilot holds its attitude with a lever sample each pass (SAS on first).
+      for (let i = 0; i < n; i++) a.client(i + 1, { type: 'command', cmdId: 2, tick: t0 + LEAD, command: { kind: 'sas', on: true } });
+      const w0 = performance.now();
+      for (let k = 0; k < 90; k++) {
+        for (let i = 0; i < n; i++) a.client(i + 1, { type: 'input', samples: [{ seq: k + 1, applyTick: t0 + LEAD + 4 * k, sasHold: null, throttle: 0, pitch: (k + i) % 3, yaw: 0, roll: 0, tx: 0, ty: 0, tz: 0 }] });
+        await pass();
+      }
+      const passMsBefore = (performance.now() - w0) / 90;
+      await a.islands();
+      const before = await a.islands();
+      await settled();
+      const t = performance.now();
+      const gone = await a.kill();
+      const wallMs = performance.now() - t;
+      const took = a.last('tookOver')!;
+      const byId = new Map(before.map((l) => [l.islandId, l]));
+      const same = took.islands.filter((l) => byId.get(l.islandId)?.tick === l.tick && byId.get(l.islandId)?.hash === l.hash).length;
+      expect(gone.sessions).toHaveLength(n);
+      expect(took.restoredInexact).toEqual([]);
+      for (let k = 0; k < 4; k++) await pass();
+      // (Every session whose pilot is aboard an island is sent it again.)
+      const entered = [...a.messages.entries()].filter(([, list]) => list.filter((m) => m.type === 'islandEnter').length >= 2).length;
+      expect(entered).toBe(before.length);
+      let journalRows = 0;
+      let checkpointBytes = 0;
+      for (const island of a.stored.islands.values()) {
+        journalRows += island.journal.length;
+        checkpointBytes += island.checkpoint?.bytes?.length ?? 0;
+      }
+      return { islands: before.length, restored: took.islands.length, same, wallMs, passMsBefore, journalRows, checkpointBytes };
+    };
+    const one = await many(1);
+    const ten = await many(10);
+    const hundred = await many(100);
+    report.manyIslands = { one, ten, hundred, note: 'wallMs: from the worker\'s end to the end of the new worker\'s first pass, on the test\'s thread: the second thread\'s start under tsx (the transpiler, the library) is in every one of them, and is what the row with one island is made of; ships parked by value on one orbit, each attended and holding its attitude for three seconds' };
+    keep();
+    console.log(`the shard on two threads, a worker killed with one, ten and a hundred islands: ${JSON.stringify(report.manyIslands)}`);
+    for (const m of [one, ten, hundred]) {
+      expect(m.restored).toBe(m.islands);
+      expect(m.same).toBe(m.islands);
+    }
+    expect(ten.islands).toBe(10);
+    expect(hundred.islands).toBe(100);
+  }, 900_000);
 });

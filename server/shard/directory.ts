@@ -167,7 +167,8 @@ export interface DirectoryDoor {
 
   /** A pass begins: up-time and the wall clock are read once and stand for it. */
   beginPass(): void;
-  stopTime(): void;
+  /** Up-time stands from here (a freeze: a drain, a lost database) and runs again. */
+  stopTime(reason: 'drain' | 'recovering'): void;
   goTime(): void;
 
   connect(accountId: string, callsign: string, token: string): void;
@@ -261,6 +262,8 @@ export class DirectoryCore implements DirectoryDoor {
   private docs: DirectoryDocuments | null = null;
   private joined = new TakeJoin();
   private stored: StoredUniverse | null = null;
+  /** Why up-time stands, while it does (the shard's freeze; an isolate that takes over is told). */
+  private frozenAs: 'drain' | 'recovering' | null = null;
   private outbox: FromShard[] = [];
   private readonly seats = new Map<number, Seat>();
   private readonly byAccount = new Map<string, Seat>();
@@ -362,12 +365,17 @@ export class DirectoryCore implements DirectoryDoor {
    *   - the stream of the next host begins its sequence anew, so what the documents and the join kept in the
    *     dead host's sequence is dropped with it (request universe-directory-31, item 3).
    */
-  hostGone(): { islands: string[]; sessions: { session: number; accountId: string; token: string }[] } {
+  hostGone(): { islands: string[]; sessions: { session: number; accountId: string; token: string }[]; frozen: 'drain' | 'recovering' | null } {
     const islands = hostGone(this.u, [...this.u.islands.keys()]);
     this.flushOut(false);
     this.inputRows = [];
     this.streamRenewed();
-    return { islands, sessions: [...this.seats.values()].map((s) => ({ session: s.n, accountId: s.accountId, token: s.token })) };
+    return { islands, sessions: [...this.seats.values()].map((s) => ({ session: s.n, accountId: s.accountId, token: s.token })), frozen: this.frozenAs };
+  }
+
+  /** Whether the directory's half holds the session (its `opened` was said). */
+  hasSeat(session: number): boolean {
+    return this.seats.has(session);
   }
 
   liveClock(): ClockState {
@@ -381,12 +389,14 @@ export class DirectoryCore implements DirectoryDoor {
     this.censusBuiltInPass = false;
   }
 
-  stopTime(): void {
+  stopTime(reason: 'drain' | 'recovering'): void {
     this.time.stop();
+    this.frozenAs = reason;
   }
 
   goTime(): void {
     this.time.go();
+    this.frozenAs = null;
   }
 
   // ---------------------------------------------------------------------------------------- sessions

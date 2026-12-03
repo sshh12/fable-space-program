@@ -26,7 +26,8 @@ export type ToShard =
    * every batch the directory had handed over was durable), and the sessions that stand are its to tell from
    * here: their sockets were never lost, each is sent its island whole. Answered by `tookOver`.
    */
-  | { t: 'takeover'; stored: StoredUniverse; islands: string[]; sessions: { session: number; accountId: string; token: string }[] }
+  /** `frozen`: the universe stood frozen when the isolate ended (a drain, a lost database): the clocks stand, and the isolate that takes over stands with them until it is told otherwise. */
+  | { t: 'takeover'; stored: StoredUniverse; islands: string[]; sessions: { session: number; accountId: string; token: string }[]; frozen: 'drain' | 'recovering' | null }
   /** A socket passed the identity check (a new session, or a resume with `token`, which is the session's id in the universe). */
   | { t: 'open'; session: number; accountId: string; callsign: string; token: string; resume: boolean }
   /** Client messages of a session the gateway's session layer accepted, as one frame of the wire codec. */

@@ -484,6 +484,8 @@ export class ShardCore {
     this.host.settle();
     this.port.flush(true);
     this.lastHeartbeatUp = this.time.upMs();
+    // (A universe that stood frozen when its isolate ended stands frozen: up-time is the directory's and did not run.)
+    this.frozen = m.frozen;
     this.started = true;
     this.say({ t: 'tookOver', restoreMs: this.deps.now() - t0, islands: restored, restoredInexact: [...this.host.restoredInexact] });
   }
@@ -895,7 +897,7 @@ export class ShardCore {
   private freeze(reason: 'drain' | 'recovering'): void {
     if (this.frozen) return;
     const t0 = this.deps.now();
-    this.dir.stopTime();
+    this.dir.stopTime(reason);
     this.frozen = reason;
     this.host.settle();
     this.host.checkpointAll();
