@@ -73,6 +73,9 @@ import { createFrameTimings, type FrameTimings } from './timing';
 export const MAX_FRAME_SECONDS = 0.1;
 /** Vertices of the collision surface under a pad that one frame prepares for a launch (the session's own figure: about 3 ms of a desktop core). */
 const LAUNCH_SLICE_VERTICES = 1024;
+/** Milliseconds a frame for writing textures that have arrived: while the menu or a transit has the view, and in flight (the mesh store's own default). */
+const MENU_TEXTURE_UPLOAD_MS = 8;
+const FLIGHT_TEXTURE_UPLOAD_MS = 2;
 /** Microtask hops after a frame function before its task is taken for over: a chain of promise continuations that deep is measured whole. */
 const AFTER_FRAME_HOPS = 24;
 /** Frames between two hand-overs of the HUD's panel boxes to the map view (its labels keep clear of them). */
@@ -344,6 +347,10 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   const core = coreOf(ctx);
   bootTimeline.core.to = performance.now();
   bootTimeline.core.shaderModules = core.shaders.compilations().total;
+  // Texture uploads are written in pieces of a frame's budget (the vehicle package's maps arrive when a craft
+  // or a pad is in the scene): the flight's 2 ms from the hand-over on, more where nobody flies - the boot, the
+  // menu, a transit's hold (request app-integration-32, item 5).
+  if (deps.menu) core.meshes.setTextureUploadBudget(MENU_TEXTURE_UPLOAD_MS);
   // (The shader modules created and still compiling, at each change, until the key is offered.)
   const sampleCompilations = (): void => {
     const c = core.shaders.compilations();
@@ -431,6 +438,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         controller.setThrottle(0);
         hudUnderMenu = null;
         hud.setVisible(settings.hud);
+        core.meshes.setTextureUploadBudget(FLIGHT_TEXTURE_UPLOAD_MS);
         hand = v && seconds > 0 ? { offset: v3.sub(from.positionRoot, vesselComRoot(v)), q: from.qViewToRoot, t: 0, seconds, arrived } : null;
         if (!hand) arrived();
         // `&pilot=1` on the menu path: the scripted pilot flies the mission the launch carried from here (the
@@ -443,6 +451,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         hudUnderMenu = null;
         pilot.stop();
         hud.setVisible(false);
+        core.meshes.setTextureUploadBudget(MENU_TEXTURE_UPLOAD_MS);
       },
     });
     shellTicking = true;
