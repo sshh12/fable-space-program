@@ -15,6 +15,7 @@ export { TerrainPolicy, refusalText, type TerrainRefusal, type TerrainHoldState 
 export { checksumOfVessel, checksumsAgree, craftListHash, IslandOpError, opOfWire, sameOperation } from './ops';
 export { ISLAND_CODEC_VERSION } from './codec';
 export { ArmedAuditError } from './armed';
+export { controlsOfWire, inputOfCommandEvent, inputsOfControlState, wireControlsOf } from './wire';
 export { pairReach, reachTime, underThresholdWatch, ROTATION_WARP_LIMIT, SAS_TRACK_ERROR, type Seat } from './island';
 
 /** A new, empty island at a tick about a body. */

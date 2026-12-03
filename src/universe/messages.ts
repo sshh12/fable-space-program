@@ -85,21 +85,19 @@ import type {
   ShipsMessage,
   SpawnQueuedMessage,
   TimeOffer,
-  WireControls,
   WireControlState,
   WorldlineMessage,
   WorldlineSegment,
 } from '@/core/contracts/net';
 import { CENSUS_FOR_EVER_TICKS } from '@/core/contracts/net';
-import type { ControlInputs } from '@/core/contracts/controls';
 import type { SimEvent } from '@/core/contracts/sim';
 import type { InputAcceptance, JournalRow, WorldlineRow } from '@/core/contracts/universe';
 import type { Quat } from '@/core/math/quat';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import type { AppliedOp, InputReceipt, Island, IslandInput, IslandMember } from '@/sim/island';
+import { controlsOfWire, inputOfCommandEvent, inputsOfControlState, wireControlsOf, type AppliedOp, type InputReceipt, type Island, type IslandInput, type IslandMember } from '@/sim/island';
 import { makeOrbit, propagate } from '@/sim/orbit';
-import { legsDeployed, structureOf, type Vessel } from '@/sim/vessel';
+import { structureOf, type Vessel } from '@/sim/vessel';
 import { anyEngineBurning } from '@/sim/vessel/modules/engine';
 import { vesselReadouts } from '@/sim/vessel/facade';
 import { rejoinOffer } from './behind';
@@ -180,32 +178,11 @@ export function islandOpOf(host: UniverseHost, islandId: string, op: AppliedOp, 
 const axis = (x: number): number => Math.max(-127, Math.min(127, Math.round(x * 127)));
 
 /**
- * The applied control state of a member as island frames carry it: the helm's latched controls, SAS and RCS.
- * The hold direction of a vessel with a helm is the SEAT's (what its pilot gave; null when it gave none: the
- * island computes the direction of a prograde, normal or radial hold from the state on both sides), so a
- * replica that gives the helm this state as inputs has the server's seat to the bit.
+ * THE CONTROL STATE OF A HELM ON THE WIRE AND BACK is src/sim/island/wire.ts (request universe-directory-10): the
+ * rule a server and a client must make alike, where src/client may import it. The four names are re-exported
+ * here, where they were.
  */
-export function wireControlsOf(island: Island, m: IslandMember): WireControlState {
-  const v = m.vessel;
-  const seat = m.pilot !== null ? island.seatOf(m.pilot) : null;
-  const c = seat?.controls ?? v.appliedControls;
-  const hold = seat ? seat.sasHold : v.sas.holdDir;
-  return {
-    throttle: Math.max(0, Math.min(255, Math.round(c.throttle * 255))),
-    pitch: axis(c.pitch),
-    yaw: axis(c.yaw),
-    roll: axis(c.roll),
-    tx: axis(c.translate.x),
-    ty: axis(c.translate.y),
-    tz: axis(c.translate.z),
-    sasEnabled: v.sas.enabled,
-    rcsEnabled: v.rcsEnabled,
-    fineControl: v.fineControl,
-    sasMode: v.sas.mode,
-    sasHold: hold ? { x: f32(hold.x), y: f32(hold.y), z: f32(hold.z) } : null,
-    velocityReference: seat?.reference ?? 'orbit',
-  };
-}
+export { controlsOfWire, inputOfCommandEvent, inputsOfControlState, wireControlsOf };
 
 const poseOf = (m: IslandMember): PoseState => ({ pos: m.vessel.r, vel: m.vessel.v, att: m.vessel.q, rate: m.vessel.w });
 
@@ -288,11 +265,6 @@ export function inputAckOf(inputs: readonly AppliedInput[], marginMs: number | n
 
 // ------------------------------------------------------------------------------ another pilot's inputs
 
-/** A pilot's levers as the island latches them, from wire units: the one conversion a gateway and a replica both make. */
-export function controlsOfWire(c: WireControls): ControlInputs {
-  return { pitch: c.pitch / 127, yaw: c.yaw / 127, roll: c.roll / 127, translate: { x: c.tx / 127, y: c.ty / 127, z: c.tz / 127 }, throttle: c.throttle / 255 };
-}
-
 /**
  * The control state an input of a pilot leaves on its vessel, AT THE TICK THE INPUT IS APPLIED AT: said when the
  * input is journaled, which for an input stamped ahead is before the island stands there (`HostMessages.foretell`).
@@ -366,50 +338,6 @@ export function controlsAfter(island: Island, m: IslandMember, state: WireContro
     default:
       return state;
   }
-}
-
-/**
- * FOR A REPLICA: the inputs of the helm of `vesselId` that make the control state a key or a delta reports for
- * that member at `tick` (the levers and the hold direction always; the velocity reference, SAS, its mode, RCS
- * and fine control where the replica's member differs). The replica applies them, in this order, when it stands
- * at `tick`, after the operations of that stamp; a state it holds already changes nothing. Empty for a member
- * without a helm.
- */
-export function inputsOfControlState(island: Island, vesselId: string, state: WireControlState, tick: number): IslandInput[] {
-  const m = island.member(vesselId);
-  const pilot = m ? m.pilot : null;
-  const seat = pilot !== null ? island.seatOf(pilot) : null;
-  if (!m || pilot === null || !seat) return [];
-  const v = m.vessel;
-  const stamp = { tick, accountId: pilot, seq: 0, vesselId };
-  const out: IslandInput[] = [];
-  if (v.sas.enabled !== state.sasEnabled) out.push({ ...stamp, kind: 'command', command: { kind: 'sas', on: state.sasEnabled } });
-  if (v.sas.mode !== state.sasMode) out.push({ ...stamp, kind: 'command', command: { kind: 'sasMode', mode: state.sasMode } });
-  if (v.rcsEnabled !== state.rcsEnabled) out.push({ ...stamp, kind: 'command', command: { kind: 'rcs', on: state.rcsEnabled } });
-  if (v.fineControl !== state.fineControl) out.push({ ...stamp, kind: 'command', command: { kind: 'fineControl', on: state.fineControl } });
-  if (seat.reference !== state.velocityReference) out.push({ ...stamp, kind: 'reference', reference: state.velocityReference });
-  out.push({ ...stamp, kind: 'controls', controls: controlsOfWire(state), sasHold: state.sasHold ? { ...state.sasHold } : null });
-  return out;
-}
-
-/**
- * FOR A REPLICA: the command of a member's helm that an island event tells of, or null. `stageFired` is the
- * helm's stage command and `legsToggled` its legs command (nothing else makes either event); each is applied
- * at the event's instant, once: null when the replica's member has fired that stage, or has its legs as the
- * event says (its own pilot's command, or an input the island it was sent already held).
- */
-export function inputOfCommandEvent(island: Island, event: SimEvent): IslandInput | null {
-  if (event.type !== 'stageFired' && event.type !== 'legsToggled') return null;
-  const m = island.member(event.vesselId);
-  const pilot = m ? m.pilot : null;
-  if (!m || pilot === null) return null;
-  const v = m.vessel;
-  const stamp = { tick: Math.round(event.ut * TPS), accountId: pilot, seq: 0, vesselId: v.id };
-  if (event.type === 'stageFired') {
-    const craft = v.crafts[v.helm.craft];
-    return !craft || craft.nextStage > event.stageIndex ? null : { ...stamp, kind: 'command', command: { kind: 'stage' } };
-  }
-  return legsDeployed(v) === event.deployed ? null : { ...stamp, kind: 'command', command: { kind: 'legs' } };
 }
 
 // --------------------------------------------------------------------------------------------- the clock

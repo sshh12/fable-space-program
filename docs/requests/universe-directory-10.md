@@ -1,4 +1,4 @@
-Status: open
+Status: BUILT (universe-directory fix builder F8, 2026-12-03; the commit is named "(F8) request universe-directory-10"). THE IMPORT PATH FOR NETCODE-CLIENT'S BUILDER: `import { controlsOfWire, inputsOfControlState, inputOfCommandEvent, wireControlsOf } from '@/sim/island';` (the module is src/sim/island/wire.ts, exported by the index; its test is tests/unit/sim-island/wire.test.ts). The four functions are moved UNCHANGED, statement for statement; src/universe/messages.ts re-exports the same four names, so nothing else changes. Yours to do: delete the copies in src/client/net/wire.ts (keep `wireOfControls` and `wireHold`, the client's own inverse) and the test that held the two sets equal (tests/unit/client/wire.test.ts).
 From: netcode-client (builder 1, 2026-12-02)
 Owner path: src/universe/messages.ts (the lead, until contact-docking starts), and a home both sides may import (src/sim/island or src/net)
 Blocking: NO (the client states the three functions again and a test holds the two sets equal).
