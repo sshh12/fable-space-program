@@ -3,7 +3,81 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-## AT BUILDER 7's STOP (2026-12-03): read this first, it overrides builder 6's section below where they differ
+## BUILDER 8, THE REVIEW'S FIX ROUND (2026-12-03): RUNNING STATE, read this first; it overrides every section below where they differ
+
+Review 1 (`docs/qa/v2/netcode-client.review-1.md`, READY WITH CONDITIONS, of commit 84656e5a). ONE ROW PER FINDING, IN
+THE LEAD'S ORDER; a row says what is committed and what was RUN, and where. "On the working tree" means files as
+they stood before the commit named, single files or single seeds, outside the gate; "at-head" means
+`node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=<sha> -- <command>`.
+
+| # (review) | Finding | State | Commit | Proof so far |
+|---|---|---|---|---|
+| 1 [1] | The lab page does not boot in Chrome (`contactSettings()` read `process.env` unguarded in the page's server worker) | CURED; THE BATCH NOT YET FLOWN (it waits in the GPU gate since 19:38Z: the slot is taken) | a4be98b2 | `tests/unit/client/labBundle.test.ts` (2 cases: `contactSettings()` with no `process`; no module the lab page or its worker loads names `process.<member>` unguarded). The hidden-tab test is the reviewer's method (a Chrome of the test's own over the raw DevTools protocol) |
+| 2 [2] | The own craft's line missed when the watch arms late (150 ms), at 300 ms, and for a canopy staged into the flow | BUILT; THE RANGES NOT YET FLOWN | 0304d578 | THE PICTURE STANDS BEFORE A FORESEEN OUTCOME OF THE PILOT'S OWN CRAFT (below). `tests/unit/client/foresee.test.ts` 8 cases. On the working tree, the stated stream: the reviewer's 13 seeds (1052, 1070, 1232, 1073; nine canopies), builder 7's 674, 926, 998 and seeds 0 to 17: own craft put back whole 0, own break late 0, the outcome shown in the frame the picture comes to its tick, 0 reversals |
+| 3 [3] | The replica releases the live island's terrain holds twice a second | CURED within the package (no request to island-core needed) | 73c8d53d | `tests/unit/client/slots.test.ts` 3 cases over an authority that serves lazily and counts by slot. The reviewer's `terrain.ts` on the working tree: seed 1016 discs asked for 3, released 3, each once at the session's stop (was 37 / 37); seed 1002 27 / 27 on both copiers (was 54 / 245) |
+| 4 [6] | The own craft destroyed whole: the client keeps a one-part wreck, `seated` true (and request netcode-client-5: the client throws when the stream hands it the `destroy`) | NOT STARTED | | |
+| 5 [7], [8] | An undecodable `islandEnter` leaves the session deaf; a taken-over session flies on; the harness gives the second session no island | NOT STARTED | | |
+| 6 [4] | Every hard dock asks for the island again (`compareChecksums` by the pre-merge id) | NOT STARTED | | |
+| 7 [5] | The pile: a weld counted as "rejoined"; a weld split again one tick later vanishes for 1 to 3 frames | NOT STARTED | | |
+| 8 [9] | Levers obeyed during an outage (138.6 m put back, RESYNCED at the resume) | NOT STARTED | | |
+| 8 [10] | What the drain costs the pilot (the reviewer's table: the builders' numbers stand) | no change asked | | |
+| 8 [11] | Proofs that cannot fail (`it.fails` on seed 6; flight hashes not asserted; `nearCoasting` with 0 samples; the browser read-outs) | PARTLY: the browser spec's read-outs are assertions (0304d578); the rest NOT STARTED | 0304d578 | not flown |
+| 8 [12] | `correctionSizes` and `reported` grow without bound | NOT STARTED | | |
+| (lead) | `controlPoint { partKey }` from a network session (request server-persistence-14) | NOT STARTED | | |
+
+MISSES AND DEPARTURES OF BUILDER 8, FIRST:
+- FINDING 3 WAS TAKEN BEFORE FINDING 2 (the lead's order is 2 then 3): the foresight of finding 2 needs a scratch
+  island that steps, which is what finding 3's guard makes safe.
+- A WRONG NUMBER IN A COMMIT MESSAGE: 73c8d53d says the 12 s fall of `slots.test.ts` compares 23 `islandSlow`; it
+  compares 14 (written before it was read; corrected in 0304d578's message and here).
+- UNTIL THE GPU BATCH OF FINDING 1 HAS RUN, EVERYTHING ELSE WAS RUN OUTSIDE THE GATE, TWO TEST FILES OR A FEW SEEDS AT
+  A TIME ON THE WORKING TREE (one heavy command at a time: the batch has waited in the gate since 19:38Z). Every
+  count above is therefore of a working tree and is to be flown again through at-head: the final step.
+- THE FIRST BROWSER BATCH WILL FLY ON 0304d578 OR LATER, NOT ON a4be98b2 (it had not started when finding 2 was
+  committed, and the spec on disk asserts the stand): it proves findings 1, 2 and 3 in Chrome at once.
+
+FINDING 2, WHAT WAS BUILT (0304d578). THE RULE: an event of the pilot's own craft that the client can foresee is
+not flown through. THE REPLICA LOOKS AHEAD WITH THE ISLAND'S OWN CODE (`PredictingReplica.standsBefore`): before a
+step that is new, with the pilot's craft integrated and near a threshold (the island's own watch flag,
+`underThresholdWatch` asked fresh, or a stowed canopy that opening would destroy while a staging sequence runs)
+and no frame of the server of the next tick heard yet, the replica's state is put onto a TWIN island in the
+authoritative mode and the twin makes the step. If the twin breaks the pilot's craft in it (`partDestroyed`,
+`jointBroken`, `chuteFailed`, `explosion`) the replica does not make the step: it stands at the tick before
+until a frame of the server (a key, a delta) of that tick or a later one has arrived. The stream is ordered, so
+the operations of the tick are then in the log and are applied at their own tick, or the server made none and
+the step is made as ever. THE PICTURE (`NetSession.stand`): a stand is THE REST OF THE DRAIN TAKEN AT ONCE (the
+drain is set to the whole: one way and a control tick behind the server's clock); what the goal runs ahead of a
+picture that still stands is added to the drain, so it goes on from where it stood and never jumps forward; it
+is given up 67 ms past the whole drain or when the link is not up. An event of the server whose tick the
+picture has not reached waits for it (at most 67 ms), so the bang and the broken craft are in one frame.
+WHAT THE PILOT SEES: the craft stops at the last tick it was whole at for at most the lead, one way and a
+control tick less what was drained (seed 1052 at 150 ms: one stand of 217 ms; seed 1000, a canopy at 300 ms:
+383 ms; nothing where the watch had its two seconds), then the server's outcome at its own tick.
+HOW ZERO REVERSALS IS KEPT: NOTHING THAT IS FORESEEN IS SHOWN. The twin's events, operations and state are thrown
+away; the replica itself never makes a threshold outcome. A foreseen break the server does not confirm was
+never drawn as a break: the stand ends with the server's frame and the picture runs on (`foresee.test.ts`, "A
+FORESEEN BREAK THE SERVER DOES NOT CONFIRM").
+WHAT IT DOES NOT DO: (a) "nothing is ever drawn below the ground" holds for the PICTURE'S OWN SHARE (it never
+draws past the server's craft); the server's own craft goes 0.6 to 0.9 m down on its collapsing legs between
+the tick its legs break and the tick its stage is destroyed (16 ticks in seed 1052; the review says so too):
+that is the simulation's picture, drawn as the server has it. (b) A structural command of the pilot that may
+not be shown before the server (a stage under a watch or in a shared island) is still applied where the
+server's answer says, a re-time: no stand is made for it. (c) `crewLost` by g dose makes no stand (nothing
+moves). (d) Vessel contact is foreseen only as far as the replica's state of the other vessel is the server's.
+(e) The cost of the looks is NOT MEASURED YET (one authoritative step of the island for each new tick near a
+threshold while the picture is ahead of the server's frames; none when it is drained).
+
+FINDING 3, WHAT WAS BUILT (73c8d53d): `src/client/net/slots.ts`. The replica's islands are made with the
+session's terrain policy behind a guard; inside `SlotGuard.scratch` whatever an island asks of the policy
+(`hold`, `request`, `track`, `drop`, `retry`) is left out and what it reads is the live island's. Scratch: the
+island `checkSlow` reads, the island the hash line encodes (`bytesAt`), the twin of finding 2, and the island
+that a restore or an `islandEnter` REPLACES (`IslandCopier.restore` no longer disposes it: the replica does, as
+scratch, and lets go of what the successor does not hold once the replay stands again; an island of another id
+ends for good). THE HAZARD BEHIND THE COUNT: an island takes over its body's slot from the policy at its
+making; the scratch island's dispose dropped a slot the live island believed it held and would never ask for
+again: over a lazily served body, a held clock.
+
+## AT BUILDER 7's STOP (2026-12-03): superseded by builder 8's section above where they differ
 
 EVERY COUNT THROUGH `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --commit=<sha> -- <command>`
 (an export of the commit named, never the working tree). Reports and logs: `out/scratch/netcode-client/b7-*`.
