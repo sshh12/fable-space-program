@@ -25,7 +25,11 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   lines flown (the 60 s timeout, the stage-action undock). **NOT STARTED: THE PILE** (the lead's two weld
   rules, "a pile at rest is one body" and the cost backstop, with the line of 8.33 ms for 200 pieces: 11.5 has
   what was worked out and the question to decide first). The sim suites on 8ce4b333: 61 files, 574 passed;
-  the mission 38 of 39 at `d534fd6218d2189d`, 596,915 steps.
+  the mission 38 of 39 at `d534fd6218d2189d`, 596,915 steps. **`npm run gate:all` ON fa2c003e: 448 files, 4,648
+  passed, 5 RED and the mission's known line** (38 of 39, the flight at the hash): ONE IS THE FLOOR'S, in
+  another package's test: `tests/universe/stream-order.test.ts`, whose scene of two craft meeting at 5 m/s no
+  longer destroys a part (request universe-directory-27; 11.4); the other four are not this package's
+  (`tests/unit/server/seam.test.ts`, the two pads of site-bake, `tools/dev/budget-table.test.ts`).
 
 - 2026-12-03, builder 3, AT THE STOP (section 10 is builder 3's; where it differs from 1 to 9, 10 is right).
   **319117c1 and 3f1934ea: THE FIRST BURST OF A BREAK-UP IS TOLD IN THE STATE FORM** (`Island.compactOutcomes`
@@ -1019,6 +1023,11 @@ class IslandStateError extends Error { problem: 'structure' | 'foreign' | 'midSt
      OF THE FORM that the floor only uncovered (any piece that touches down and lies awake has it): the cure is
      the form's (the surface state among what it states, as it states the pose), builder 3's whole-case 2; not
      built. The test names the case (a whole member is a launch clamp or a piece that lies landed).
+  4. FOUND BY `npm run gate:all`, NOT BY THE SIM SUITES, AND NOT THIS PACKAGE'S FILE: `tests/universe/
+     stream-order.test.ts`, "two piloted craft of one island meet at 5 m/s and break up (a `split` and a
+     `destroy`)": at 5 m/s no part is above its tolerance any more (the structural default is 6 m/s): the
+     joints still break (`split`), nothing is destroyed. RED UNTIL ITS SCENE MEETS FASTER: request
+     universe-directory-27 (the stream is not wrong; the scene changed).
   The client's seeds with slow contacts will have other outcomes on this commit (told to the lead: its builder
   and the server's re-fly them).
 - **WHEN DOES A PILE GO TO SLEEP, AND CAN IT SOONER** (builder 3's standing stream of pieces that lie awake on each
