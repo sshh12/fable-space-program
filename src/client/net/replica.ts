@@ -92,6 +92,8 @@ export interface ReplicaStats {
   enters: number;
   resyncs: number;
   steps: number;
+  /** Copies of the island made for the ring (`IslandCopier.copy`): with `rollbacks` (each one restore) the ring's whole cost. */
+  copies: number;
 }
 
 /**
@@ -168,6 +170,52 @@ export interface ReplicaOptions {
    * restore of the tail's state before it and a replay from there. Older than the tail: a resync.
    */
   tailTicks: number;
+  /** How the ring copies the island and takes a copy back (`IslandCopier`). Default: the codec's copier. */
+  copier?: IslandCopier;
+}
+
+/**
+ * HOW THE RING COPIES THE ISLAND AND TAKES A COPY BACK (request island-core-12, decided by the lead on
+ * 2026-12-03). The ring's cost is this and nothing else of the replica's: measured with ten craft of nine
+ * parts, a codec copy is 0.73 ms and a decode 0.47 ms where a step is 0.04 ms. The island will offer
+ * `Island.saveState()` / `Island.restoreState()`, a copy of its DYNAMIC state without ids, definitions or
+ * structure (built by the owner of src/sim after the pair pass, whose carried state must be in it; proven
+ * against the codec: a restore of a saved state, stepped, is bit-identical to a decode of an encode, stepped).
+ * THE REPLICA REACHES ITS RING ONLY THROUGH THIS INTERFACE, so that copier is one object more and no change of
+ * the replica. What it must keep (the hand-off, "The ring behind an interface"): a state copy is valid only
+ * while no structural operation lies between the save and the restore, so it carries the codec copy of the
+ * island as it stood after the last structural operation and puts its dynamic state onto a decode of that;
+ * `bytes` of such a copy is an encode of the island it restores.
+ *
+ * `codecCopier` is the one copier there is today, THE FALLBACK AND THE PROOF: every line of this package was
+ * flown on it, and a state copier is right when the replica's suite and the flights give the same hashes on it.
+ */
+export interface IslandCopier<C = unknown> {
+  /** What the copies are ('codec': the island's bytes), for the cost table. */
+  readonly kind: string;
+  /** A copy of the island as it stands. */
+  copy(island: Island): C;
+  /** The copy that the island's bytes are (an `islandEnter`'s state: the ring's first entry). */
+  ofBytes(bytes: Uint8Array): C;
+  /** The island as `copy` has it, in predict mode. `held`: the island the replica holds now; the copier puts it back in place and returns it, or disposes it and returns another. */
+  restore(copy: C, held: Island): Island;
+  /** The island's bytes of a copy: what the server's hash of the tick is compared with, and what `islandSlow` is checked against. */
+  bytes(copy: C): Uint8Array;
+}
+
+/** The codec's copier: a copy is `Island.encode()`, a restore is `decodeIsland` of it (the old island is disposed). */
+export function codecCopier(deps: IslandDeps): IslandCopier<Uint8Array> {
+  return {
+    kind: 'codec',
+    copy: (island) => island.encode(),
+    ofBytes: (bytes) => bytes,
+    restore: (copy, held) => {
+      const island = decodeIsland(deps, copy, { mode: 'predict' });
+      held.dispose();
+      return island;
+    },
+    bytes: (copy) => copy,
+  };
 }
 
 /** One state in this many ticks is kept in the ring's tail. */
@@ -205,9 +253,11 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0 };
 
-  private readonly ring = new Map<number, Uint8Array>();
+  /** The ring: the copy of the island at each tick it holds (`IslandCopier`). */
+  private readonly ring = new Map<number, unknown>();
+  private readonly copier: IslandCopier;
   /** When each state of the ring was made, on the session's clock, ms (NaN when the caller states no time: the ring is then a span of ticks alone). */
   private readonly ringAt = new Map<number, number>();
   private nowMs = NaN;
@@ -261,6 +311,7 @@ export class PredictingReplica {
     readonly options: ReplicaOptions,
   ) {
     this.stride = Math.max(1, Math.round(options.ringStride ?? 1));
+    this.copier = options.copier ?? codecCopier(deps);
   }
 
   get tick(): number {
@@ -312,7 +363,7 @@ export class PredictingReplica {
     this.dirty = Infinity;
     this.causes.clear();
     this.onGrid(island.tick);
-    this.ring.set(island.tick, bytes);
+    this.ring.set(island.tick, this.copier.ofBytes(bytes));
     this.ringAt.clear();
     this.ringAt.set(island.tick, this.nowMs);
     this.applyAt(island.tick);
@@ -501,9 +552,10 @@ export class PredictingReplica {
     if (!m) return;
     this.slowWaiting = null;
     // A tick the ring does not hold every state of (a rails advance passed it, or it is older than the dense second): not compared.
-    const bytes = this.ring.get(m.tick);
-    if (!bytes) this.stats.slowUnheld++;
-    if (!bytes || !this.poses.has(m.tick)) return;
+    const copy = this.ring.get(m.tick);
+    if (copy === undefined) this.stats.slowUnheld++;
+    if (copy === undefined || !this.poses.has(m.tick)) return;
+    const bytes = this.copier.bytes(copy);
     // What can explain a difference without the replica being wrong: an own input the server has not answered,
     // and an operation stamped with that tick (the bytes are of before it, and the slots are the server's after it).
     if (this.own.some((x) => !x.confirmed && x.queuedAt <= m.tick)) return;
@@ -805,9 +857,7 @@ export class PredictingReplica {
       this.stats.resyncs++;
       return false;
     }
-    const island = decodeIsland(this.deps, this.ring.get(at)!, { mode: 'predict' });
-    this.island!.dispose();
-    this.island = island;
+    this.island = this.copier.restore(this.ring.get(at), this.island!);
     // What was made and held from there on is made again.
     for (const t of [...this.ring.keys()]) {
       if (t <= at) continue;
@@ -966,8 +1016,9 @@ export class PredictingReplica {
       for (const op of report.ops) this.noteMade(now, op);
       // (A state of every advance on rails, which may span any number of ticks; of a step, one in `ringStride`.)
       if (!stepped || island.tick % this.stride === this.phase) {
-        this.ring.set(island.tick, island.encode());
+        this.ring.set(island.tick, this.copier.copy(island));
         this.ringAt.set(island.tick, this.nowMs);
+        this.stats.copies++;
       }
       this.applyAt(island.tick);
     }
@@ -1084,7 +1135,8 @@ export class PredictingReplica {
 
   /** The replica's hash of the island as it stood at `tick` BEFORE anything stamped with it (control ticks compare with the server's); null when the ring holds no entry. */
   bytesAt(tick: number): Uint8Array | null {
-    return this.ring.get(tick) ?? null;
+    const copy = this.ring.get(tick);
+    return copy === undefined ? null : this.copier.bytes(copy);
   }
 
   /**

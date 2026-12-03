@@ -30,6 +30,14 @@ import { loadLibrary } from '../../../../tools/sim/realWorld';
 import { flatTerrain } from '../../../unit/session/fixtures';
 import { InProcessServer } from './server';
 
+/**
+ * `NET_RING_STRIDE=<n>` in the environment of a run: every bot's session keeps one state of its ring in `n`
+ * ticks (`ReplicaOptions.ringStride`), so that the flights and the zero-reversal line can be flown on another
+ * ring than the session's default without an edit. Unset: the session's default. A test that sets
+ * `World.botOptions` itself says what it runs on.
+ */
+const RING_STRIDE_OF_RUN: number | null = process.env['NET_RING_STRIDE'] ? Number(process.env['NET_RING_STRIDE']) : null;
+
 /** The latency profiles of the acceptance: round trips of 0, 50, 150 and 300 ms, and the same with 5 % of the sends stalling for 200 ms. */
 export const PROFILE_NAMES = ['rtt0', 'rtt50', 'rtt150', 'rtt300', 'rtt150-stalls', 'rtt300-stalls'] as const;
 export type ProfileName = (typeof PROFILE_NAMES)[number];
@@ -239,7 +247,7 @@ export class World {
   readonly server: InProcessServer;
   readonly bots: Bot[] = [];
   /** Options a test gives the session of a bot it adds (its calibration score, its planning providers, the drain), by account. */
-  botOptions: (accountId: string) => Partial<Pick<NetSessionOptions, 'cpuScore' | 'planning' | 'drainUnderWatch' | 'renderRoot' | 'ringStride'>> = () => ({});
+  botOptions: (accountId: string) => Partial<Pick<NetSessionOptions, 'cpuScore' | 'planning' | 'drainUnderWatch' | 'renderRoot' | 'ringStride'>> = () => (RING_STRIDE_OF_RUN !== null ? { ringStride: RING_STRIDE_OF_RUN } : {});
   private nextPumpAt = 0;
   private pumps = 0;
 
