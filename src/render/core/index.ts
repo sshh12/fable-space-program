@@ -8,7 +8,7 @@ export { coreOf, type CoreApi, type FullscreenPipelineDesc, type ManagedTarget, 
 export { atFloor, CORE_QUALITY, governorBudgetMs, NATIVE_PIXEL_CAP, paramsAt, QUALITY_LEVELS, renderScaleCap, resolutionLimits, type CoreQuality, type GovernorReport, type GovernorRule, type QualityChange, type QualitySetting, type RegisteredSetting, type ResolutionProfile } from './quality';
 export type { GpuFrameRecord } from './perf';
 export { createSceneBindings, type SceneBindings, type SceneBindingSet } from './sceneBindings';
-export type { CoreShaderLibrary, Tracked } from './shaders/library';
+export { createShaderLibrary, type CoreShaderLibrary, type ShaderLibraryOptions, type Tracked } from './shaders/library';
 export { addFullscreenPipeline, PipelineSet, type AddPipeline, type ModuleOf } from './shaders/pipelineSet';
 export type { CoreSharedResources } from './resources';
 export { SHADOW_UNIFORM_BYTES } from './resources';
