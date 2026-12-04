@@ -14,7 +14,7 @@
 import { activeVesselOf } from '@/core/access/snapshotAccess';
 import type { PlayerCommands } from '@/core/contracts/controls';
 import type { DefLibrary } from '@/core/contracts/defs';
-import type { FrameContext, RenderContext, ShaderLibrary } from '@/core/contracts/render';
+import type { FrameContext, RenderContext } from '@/core/contracts/render';
 import type { LocalSession } from '@/core/contracts/session';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import type { MapUpdateResult } from '@/core/contracts/ui';
@@ -28,6 +28,9 @@ import { installTestApi } from '@/core/testing/testApi';
 import { createMapView } from '@/map';
 import { orbitCamera } from '@/map/testing/camera';
 import { createSyntheticFixture } from '@/map/testing/syntheticSnapshots';
+// (The lab runs the map without a renderer, so it makes the render core's shader library itself: the module's
+// own path until the core's index exports the function - asked of the lead.)
+import { createShaderLibrary } from '@/render/core/shaders/library';
 import { Backdrop } from './backdrop';
 import { PassTimer } from './gpuTimer';
 import { LabPointer } from './pointerInput';
@@ -132,18 +135,10 @@ async function boot(): Promise<void> {
     sim = { snapshot: () => fake.snapshot(), advance: (dt) => fake.advance(dt), commands: fake.commands };
   }
 
-  // Shader library for the feature: compile errors go to window.__test.errors.
-  const shaders: ShaderLibrary = {
-    register: () => undefined,
-    createModule(label, code) {
-      const module = gpu.device.createShaderModule({ label, code });
-      void module.getCompilationInfo().then((ci) => {
-        for (const m of ci.messages) if (m.type === 'error') testApi.reportError(`shader ${label}:${m.lineNum}:${m.linePos} ${m.message}`);
-      });
-      return module;
-    },
-  };
-  const { view, feature } = createMapView(gpu, defs);
+  // The render core's shader library for the feature's pipelines (created ahead and asynchronously, as in the
+  // game): compile errors and a build that fails go to window.__test.errors.
+  const shaders = createShaderLibrary(gpu.device, testApi.reportError);
+  const { view, feature } = createMapView(gpu, defs, { pipelineHost: { shaders, reportError: testApi.reportError } });
   // The part of RenderContext the map feature reads.
   const renderContext: Pick<RenderContext, 'device' | 'canvasFormat' | 'defs' | 'shaders'> = { device: gpu.device, canvasFormat: gpu.canvasFormat, defs, shaders };
   // The feature's start in the page's performance timeline, as the lab kit notes every feature's
@@ -151,6 +146,10 @@ async function boot(): Promise<void> {
   const startFrom = performance.now();
   await feature.init(renderContext as RenderContext);
   performance.measure(`lab.start:${feature.id}`, { start: startFrom, end: performance.now() });
+  // The overlay's pipelines exist before the lab's first frame, as every lab's do (the lab kit awaits the
+  // renderer's `warm()`); with ?ahead=frames the frames run beside their creation, as the game's do, and the
+  // start log below shows what those frames draw.
+  if (params.get('ahead') !== 'frames') await shaders.warmed();
   view.setActive(true);
   if (params.get('intercept') === '1') view.setDrawAtIntercept(true);
   // The load case of the perf spec draws every debris orbit (normally only the hovered one is drawn).
@@ -237,10 +236,13 @@ async function boot(): Promise<void> {
       cam.pitch = Math.max(-1.5703, Math.min(1.5703, pitch));
       cam.dist = distance;
     },
-    isIdle: () => true,
+    isIdle: () => feature.isIdle?.() ?? true,
   });
+  /** The lab's first frames: whether the overlay was drawn and whether the feature was idle (the start's spec). */
+  const startLog: { frame: number; drawn: boolean; idle: boolean }[] = [];
   const lab = {
     view,
+    startLog: () => startLog.slice(),
     /** The home body and its moon BY ROLE (src/core/defs/home.ts), for the specs: never "the first body that has an orbit". */
     home: { bodyId: homeId, moonId },
     stats: () => view.stats(),
@@ -335,6 +337,7 @@ async function boot(): Promise<void> {
     for (const a of [cpu, ...Object.values(phases)]) if (a.length > 2000) a.splice(0, a.length - 2000);
 
     const st = view.stats();
+    if (startLog.length < 1200) startLog.push({ frame: frameCtx.frameIndex, drawn: st.drawn, idle: feature.isIdle?.() ?? true });
     const d = v3.dist(camera.positionRoot, focusPos(snapshot).pos);
     info.textContent =
       `map-view lab  scene ${sceneName}${paused ? ' (paused)' : ''}   camera ${(d / 1e3).toFixed(0)} km from ${cam.focus.vesselId ?? cam.focus.bodyId}\n` +

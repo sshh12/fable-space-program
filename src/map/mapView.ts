@@ -14,6 +14,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { FrameContext, RenderContext, RenderFeature } from '@/core/contracts/render';
 import type { MapView } from '@/core/contracts/ui';
 import type { GpuHandle } from '@/core/gpu/device';
+import { coreOf, PipelineSet, type CoreApi } from '@/render/core';
 import { defaultTextMetrics, MapController, type MapStats, type ScreenRect } from './controller';
 import { OverlayRenderer, type OverlayCounts } from './gpu/overlayRenderer';
 import { NodePanel } from './panel';
@@ -27,6 +28,13 @@ export interface MapViewOptions {
   uiRoot?: HTMLElement;
   /** Milliseconds clock for the handle rate ramp (default performance.now). */
   now?: () => number;
+  /**
+   * The shader library the overlay's pipelines are made through, and where a build that fails is reported.
+   * Default: the render core's of the context the feature is started with (`coreOf(ctx)`), which is right
+   * wherever the feature is added to a renderer. A page that drives the feature without a renderer (the map
+   * lab) names a library of its own.
+   */
+  pipelineHost?: Pick<CoreApi, 'shaders' | 'reportError'>;
 }
 
 export interface MapViewApi extends MapView {
@@ -48,7 +56,12 @@ export interface MapViewApi extends MapView {
    * Geometry statistics of the last built scene and the CPU split of the last prepare(), ms: scene build +
    * draw list, GPU buffer upload, node-panel DOM sync (labs and tests).
    */
-  stats(): MapStats & { gpu: OverlayCounts | null; cpu: { sceneMs: number; uploadMs: number; panelMs: number } };
+  stats(): MapStats & {
+    gpu: OverlayCounts | null;
+    cpu: { sceneMs: number; uploadMs: number; panelMs: number };
+    /** The last frame drew the overlay (false while the map is off, and in a frame that came before the overlay's pipelines existed). */
+    drawn: boolean;
+  };
   /** The CPU split of the last prepare() alone (cheap; for per-frame sampling in labs). */
   cpuTimes(): { sceneMs: number; uploadMs: number; panelMs: number };
   /** The node panel element (null without a DOM). */
@@ -65,6 +78,12 @@ export interface MapViewHandle {
 
 export function createMapView(gpu: GpuHandle, defs: DefLibrary, opts: MapViewOptions = {}): MapViewHandle {
   let renderer: OverlayRenderer | null = null;
+  /**
+   * The overlay's four pipelines: added in `init`, created from its end on, ahead and asynchronously (request
+   * map-view-8). A frame of the map asks `ready()` and draws no line, icon or label of the overlay before; the
+   * feature is busy (`isIdle()` false) until they exist.
+   */
+  let pipes: PipelineSet | null = null;
   let counts: OverlayCounts | null = null;
   let drawn = false;
   const cpu = { sceneMs: 0, uploadMs: 0, panelMs: 0 };
@@ -83,7 +102,12 @@ export function createMapView(gpu: GpuHandle, defs: DefLibrary, opts: MapViewOpt
     id: 'map',
     order: 100,
     init(ctx: RenderContext): void {
-      renderer = new OverlayRenderer(gpu.device, ctx.canvasFormat, ctx.shaders);
+      const host = opts.pipelineHost ?? coreOf(ctx);
+      pipes = new PipelineSet(host.shaders, 'map', host.reportError);
+      renderer = new OverlayRenderer(gpu.device, ctx.canvasFormat, pipes.add);
+      // From here on the four pipelines are being created, off the main thread (not awaited: the other
+      // features start beside it; `renderer.warm()` and the boot's status line wait for them).
+      pipes.ready();
     },
     prepare(frame: FrameContext): void {
       drawn = false;
@@ -96,7 +120,8 @@ export function createMapView(gpu: GpuHandle, defs: DefLibrary, opts: MapViewOpt
       if (!list) return;
       const t1 = clock();
       counts = renderer.upload(list);
-      drawn = true;
+      // Without its pipelines (their creation ahead is not done yet) the overlay is not drawn in this frame.
+      drawn = pipes !== null && pipes.ready();
       const t2 = clock();
       panel?.sync(controller.panelState());
       cpu.sceneMs = t1 - t0;
@@ -106,7 +131,9 @@ export function createMapView(gpu: GpuHandle, defs: DefLibrary, opts: MapViewOpt
     drawOverlay(_frame: FrameContext, pass: GPURenderPassEncoder): void {
       if (drawn && renderer) renderer.draw(pass);
     },
-    isIdle: () => true,
+    // Busy until the overlay's pipelines exist (or a build has failed and been reported): no frame-exact
+    // capture of a map that draws its panel and no lines.
+    isIdle: () => pipes === null || pipes.settled(),
     dispose(): void {
       renderer?.dispose();
       renderer = null;
@@ -137,7 +164,7 @@ export function createMapView(gpu: GpuHandle, defs: DefLibrary, opts: MapViewOpt
       return controller.selectedNodeId;
     },
     selectNode: (id) => controller.selectNode(id),
-    stats: () => ({ ...controller.stats(), gpu: counts, cpu: { ...cpu } }),
+    stats: () => ({ ...controller.stats(), gpu: counts, cpu: { ...cpu }, drawn }),
     cpuTimes: () => cpu,
     panelElement: panel?.element ?? null,
     controller,

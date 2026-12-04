@@ -2,8 +2,14 @@
  * WebGPU half of the map overlay: turns a DrawList into buffers and records the draws into the LDR
  * overlay pass (display resolution, no depth attachment, after tonemapping). Float64 geometry is narrowed
  * to camera-relative float32 only here, as the last step.
+ *
+ * Its four pipelines are added to the feature's set (the render core's PipelineSet, mapView.ts): created ahead
+ * and asynchronously from the end of the feature's start on, none with the synchronous call (request
+ * map-view-8: the display was late by 183 and 67 ms behind the four synchronous ones). Every one has an
+ * explicit layout, as a set's pipelines must, and the bind groups are made from those layouts, not read back
+ * from a pipeline. `draw` is for frames that asked the set's `ready()`.
  */
-import type { ShaderLibrary } from '@/core/contracts/render';
+import type { AddPipeline, Tracked } from '@/render/core';
 import { CASING_PX, COLORS, DASH_ON_PX, DASH_PERIOD_PX, FADE_FLOOR, OCCLUSION_FADE_PX, type Rgba } from '../constants';
 import { isBlank, type DrawList, type IconInstance, type TextRun } from '../drawList';
 import { GlyphAtlas } from './glyphAtlas';
@@ -34,11 +40,13 @@ export class OverlayRenderer {
   private readonly uniform: GPUBuffer;
   private readonly uniformData = new ArrayBuffer(UNIFORM_BYTES);
   private readonly uniformF32 = new Float32Array(this.uniformData);
-  private readonly linePipeline: GPURenderPipeline;
+  private readonly linePipeline: Tracked<GPURenderPipeline>;
   /** All casings first, then all cores (same vertex stage and bind group layout). */
-  private readonly casingPipeline: GPURenderPipeline;
-  private readonly iconPipeline: GPURenderPipeline;
-  private readonly glyphPipeline: GPURenderPipeline;
+  private readonly casingPipeline: Tracked<GPURenderPipeline>;
+  private readonly iconPipeline: Tracked<GPURenderPipeline>;
+  private readonly glyphPipeline: Tracked<GPURenderPipeline>;
+  private readonly lineLayout: GPUBindGroupLayout;
+  private readonly glyphLayout: GPUBindGroupLayout;
   private pointBuf: GPUBuffer | null = null;
   private pointCap = 0;
   private pointData = new ArrayBuffer(0);
@@ -65,7 +73,8 @@ export class OverlayRenderer {
   private glyphs0 = 0;
   private glyphs1 = 0;
 
-  constructor(device: GPUDevice, format: GPUTextureFormat, shaders: ShaderLibrary) {
+  /** `add`: the feature's pipeline set (its pipelines are created ahead from the first `ready()` on). */
+  constructor(device: GPUDevice, format: GPUTextureFormat, add: AddPipeline) {
     this.device = device;
     this.uniform = device.createBuffer({ label: 'map.uniforms', size: UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const blend: GPUBlendState = {
@@ -73,81 +82,100 @@ export class OverlayRenderer {
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
     };
     const targets: GPUColorTargetState[] = [{ format, blend }];
-    const lineModule = shaders.createModule('map.lines', LINE_WGSL);
-    const iconModule = shaders.createModule('map.icons', ICON_WGSL);
-    const glyphModule = shaders.createModule('map.glyphs', GLYPH_WGSL);
+    const both = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
     // One explicit layout for both line passes, so one bind group serves them.
-    const lineLayout = device.createBindGroupLayout({
+    this.lineLayout = device.createBindGroupLayout({
       label: 'map.lines',
       entries: [
-        { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+        { binding: 0, visibility: both, buffer: { type: 'uniform' } },
         { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
       ],
     });
-    const linePipelineLayout = device.createPipelineLayout({ label: 'map.lines', bindGroupLayouts: [lineLayout] });
-    this.casingPipeline = device.createRenderPipeline({
-      label: 'map.lineCasings',
-      layout: linePipelineLayout,
-      vertex: { module: lineModule, entryPoint: 'vsLine' },
-      fragment: { module: lineModule, entryPoint: 'fsLineCasing', targets },
-      primitive: { topology: 'triangle-list' },
+    const linePipelineLayout = device.createPipelineLayout({ label: 'map.lines', bindGroupLayouts: [this.lineLayout] });
+    this.casingPipeline = add((module) => {
+      const lineModule = module('map.lines', LINE_WGSL);
+      return device.createRenderPipeline({
+        label: 'map.lineCasings',
+        layout: linePipelineLayout,
+        vertex: { module: lineModule, entryPoint: 'vsLine' },
+        fragment: { module: lineModule, entryPoint: 'fsLineCasing', targets },
+        primitive: { topology: 'triangle-list' },
+      });
     });
-    this.linePipeline = device.createRenderPipeline({
-      label: 'map.lines',
-      layout: linePipelineLayout,
-      vertex: { module: lineModule, entryPoint: 'vsLine' },
-      fragment: { module: lineModule, entryPoint: 'fsLineCore', targets },
-      primitive: { topology: 'triangle-list' },
+    this.linePipeline = add((module) => {
+      const lineModule = module('map.lines', LINE_WGSL);
+      return device.createRenderPipeline({
+        label: 'map.lines',
+        layout: linePipelineLayout,
+        vertex: { module: lineModule, entryPoint: 'vsLine' },
+        fragment: { module: lineModule, entryPoint: 'fsLineCore', targets },
+        primitive: { topology: 'triangle-list' },
+      });
     });
-    this.iconPipeline = device.createRenderPipeline({
-      label: 'map.icons',
-      layout: 'auto',
-      vertex: {
-        module: iconModule,
-        entryPoint: 'vsIcon',
-        buffers: [
-          {
-            arrayStride: ICON_BYTES,
-            stepMode: 'instance',
-            attributes: [
-              { shaderLocation: 0, offset: 0, format: 'float32x2' },
-              { shaderLocation: 1, offset: 8, format: 'float32x2' },
-              { shaderLocation: 2, offset: 16, format: 'float32' },
-              { shaderLocation: 3, offset: 20, format: 'uint32' },
-              { shaderLocation: 4, offset: 24, format: 'unorm8x4' },
-              { shaderLocation: 5, offset: 28, format: 'float32' },
-              { shaderLocation: 6, offset: 32, format: 'float32' },
-            ],
-          },
-        ],
-      },
-      fragment: { module: iconModule, entryPoint: 'fsIcon', targets },
-      primitive: { topology: 'triangle-list' },
-    });
-    this.glyphPipeline = device.createRenderPipeline({
+    // The icons read the uniforms alone; the glyphs the uniforms and the atlas, whose texels are loaded 1:1.
+    const iconLayout = device.createBindGroupLayout({ label: 'map.icons', entries: [{ binding: 0, visibility: both, buffer: { type: 'uniform' } }] });
+    this.glyphLayout = device.createBindGroupLayout({
       label: 'map.glyphs',
-      layout: 'auto',
-      vertex: {
-        module: glyphModule,
-        entryPoint: 'vsGlyph',
-        buffers: [
-          {
-            arrayStride: GLYPH_BYTES,
-            stepMode: 'instance',
-            attributes: [
-              { shaderLocation: 0, offset: 0, format: 'float32x2' },
-              { shaderLocation: 1, offset: 8, format: 'float32x2' },
-              { shaderLocation: 2, offset: 16, format: 'float32x2' },
-              { shaderLocation: 3, offset: 24, format: 'unorm8x4' },
-              { shaderLocation: 4, offset: 28, format: 'unorm8x4' },
-            ],
-          },
-        ],
-      },
-      fragment: { module: glyphModule, entryPoint: 'fsGlyph', targets },
-      primitive: { topology: 'triangle-list' },
+      entries: [
+        { binding: 0, visibility: both, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+      ],
     });
-    this.iconGroup = device.createBindGroup({ layout: this.iconPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }] });
+    this.iconPipeline = add((module) => {
+      const iconModule = module('map.icons', ICON_WGSL);
+      return device.createRenderPipeline({
+        label: 'map.icons',
+        layout: device.createPipelineLayout({ label: 'map.icons', bindGroupLayouts: [iconLayout] }),
+        vertex: {
+          module: iconModule,
+          entryPoint: 'vsIcon',
+          buffers: [
+            {
+              arrayStride: ICON_BYTES,
+              stepMode: 'instance',
+              attributes: [
+                { shaderLocation: 0, offset: 0, format: 'float32x2' },
+                { shaderLocation: 1, offset: 8, format: 'float32x2' },
+                { shaderLocation: 2, offset: 16, format: 'float32' },
+                { shaderLocation: 3, offset: 20, format: 'uint32' },
+                { shaderLocation: 4, offset: 24, format: 'unorm8x4' },
+                { shaderLocation: 5, offset: 28, format: 'float32' },
+                { shaderLocation: 6, offset: 32, format: 'float32' },
+              ],
+            },
+          ],
+        },
+        fragment: { module: iconModule, entryPoint: 'fsIcon', targets },
+        primitive: { topology: 'triangle-list' },
+      });
+    });
+    this.glyphPipeline = add((module) => {
+      const glyphModule = module('map.glyphs', GLYPH_WGSL);
+      return device.createRenderPipeline({
+        label: 'map.glyphs',
+        layout: device.createPipelineLayout({ label: 'map.glyphs', bindGroupLayouts: [this.glyphLayout] }),
+        vertex: {
+          module: glyphModule,
+          entryPoint: 'vsGlyph',
+          buffers: [
+            {
+              arrayStride: GLYPH_BYTES,
+              stepMode: 'instance',
+              attributes: [
+                { shaderLocation: 0, offset: 0, format: 'float32x2' },
+                { shaderLocation: 1, offset: 8, format: 'float32x2' },
+                { shaderLocation: 2, offset: 16, format: 'float32x2' },
+                { shaderLocation: 3, offset: 24, format: 'unorm8x4' },
+                { shaderLocation: 4, offset: 28, format: 'unorm8x4' },
+              ],
+            },
+          ],
+        },
+        fragment: { module: glyphModule, entryPoint: 'fsGlyph', targets },
+        primitive: { topology: 'triangle-list' },
+      });
+    });
+    this.iconGroup = device.createBindGroup({ label: 'map.icons', layout: iconLayout, entries: [{ binding: 0, resource: { buffer: this.uniform } }] });
   }
 
   /** Text metrics of the atlas for a pixel scale (builds the atlas on first use or when the scale changes). */
@@ -156,7 +184,8 @@ export class OverlayRenderer {
       this.atlas?.destroy();
       this.atlas = new GlyphAtlas(this.device, pxScale);
       this.glyphGroup = this.device.createBindGroup({
-        layout: this.glyphPipeline.getBindGroupLayout(0),
+        label: 'map.glyphs',
+        layout: this.glyphLayout,
         entries: [
           { binding: 0, resource: { buffer: this.uniform } },
           { binding: 1, resource: this.atlas.view },
@@ -277,36 +306,36 @@ export class OverlayRenderer {
     return { points: n, icons: ic, glyphs: g };
   }
 
-  /** Record the overlay draws into the LDR pass. */
+  /** Record the overlay draws into the LDR pass (a frame that asked the set's `ready()`: no `get()` creates anything). */
   draw(pass: GPURenderPassEncoder): void {
     if (this.nPoints > 1 && this.lineGroup) {
       // every casing, then every core: a line crossing another never cuts it with its casing
-      pass.setPipeline(this.casingPipeline);
+      pass.setPipeline(this.casingPipeline.get());
       pass.setBindGroup(0, this.lineGroup);
       pass.draw(6, this.nPoints - 1);
-      pass.setPipeline(this.linePipeline);
+      pass.setPipeline(this.linePipeline.get());
       pass.draw(6, this.nPoints - 1);
     }
     if (this.icons0 > 0) {
-      pass.setPipeline(this.iconPipeline);
+      pass.setPipeline(this.iconPipeline.get());
       pass.setBindGroup(0, this.iconGroup);
       pass.setVertexBuffer(0, this.iconBuf!);
       pass.draw(6, this.icons0, 0, 0);
     }
     if (this.glyphs0 > 0 && this.glyphGroup) {
-      pass.setPipeline(this.glyphPipeline);
+      pass.setPipeline(this.glyphPipeline.get());
       pass.setBindGroup(0, this.glyphGroup);
       pass.setVertexBuffer(0, this.glyphBuf!);
       pass.draw(6, this.glyphs0, 0, 0);
     }
     if (this.icons1 > 0) {
-      pass.setPipeline(this.iconPipeline);
+      pass.setPipeline(this.iconPipeline.get());
       pass.setBindGroup(0, this.iconGroup);
       pass.setVertexBuffer(0, this.iconBuf!);
       pass.draw(6, this.icons1, 0, this.icons0);
     }
     if (this.glyphs1 > 0 && this.glyphGroup) {
-      pass.setPipeline(this.glyphPipeline);
+      pass.setPipeline(this.glyphPipeline.get());
       pass.setBindGroup(0, this.glyphGroup);
       pass.setVertexBuffer(0, this.glyphBuf!);
       pass.draw(6, this.glyphs1, 0, this.glyphs0);
@@ -374,7 +403,8 @@ export class OverlayRenderer {
     this.pointU32 = new Uint32Array(this.pointData);
     this.pointCap = cap;
     this.lineGroup = this.device.createBindGroup({
-      layout: this.linePipeline.getBindGroupLayout(0),
+      label: 'map.lines',
+      layout: this.lineLayout,
       entries: [
         { binding: 0, resource: { buffer: this.uniform } },
         { binding: 1, resource: { buffer: this.pointBuf } },
