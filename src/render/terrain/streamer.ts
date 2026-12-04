@@ -210,6 +210,8 @@ export class TileStreamer {
   private evictFailed = 0;
   /** Arrived tiles without a layer in the last upload pass. */
   private stalledNow = 0;
+  /** Arrived tiles that are only held ahead and found no layer in the last upload pass. */
+  private aheadWaitingNow = 0;
   /** Tiles uploaded by the last upload pass. */
   private uploadedNow = 0;
 
@@ -401,13 +403,17 @@ export class TileStreamer {
   private dispatch(): void {
     if (this.queue.size === 0) return;
     // While finished tiles wait for a layer, baking more of them only adds to the wait: pinned tiles alone go out.
+    // And while as many arrivals that are only held ahead wait for one (they hold nobody else back), nothing
+    // more that is only held ahead is baked: what a view needs still goes out.
     const blocked = this.stalledNow >= this.workers.length;
+    const blockedAhead = this.aheadWaitingNow >= this.workers.length;
     for (const slot of this.workers) {
       if (!slot.ready || slot.job) continue;
       let best: TileNode | null = null;
       let bestRank = -Infinity;
       for (const n of this.queue) {
         if (blocked && !n.pinned) continue;
+        if (blockedAhead && !neededNow(n, this.frame)) continue;
         const rank = this.rank(n);
         if (!best || rank > bestRank) {
           best = n;
@@ -449,10 +455,15 @@ export class TileStreamer {
     const fresh = { normals: [] as number[], albedo: [] as number[], aux: [] as number[], night: [] as number[] };
     let count = 0;
     let i = 0;
+    let aheadWaiting = 0;
+    let looked = 0;
     // At least one tile per frame; after that, stop before the tile that would take the frame over the
     // time budget, judging by the running cost of a tile and of the frame's mip passes with a margin of a
     // quarter (the estimates lean towards the expensive frames, and still one copy in a hundred is slower).
     while (i < this.arrived.length && count < o.uploadTiles && (count === 0 || performance.now() - t0 + 1.25 * (this.tileUploadMs + this.mipMs) < o.uploadMs)) {
+      // EVERYTHING THE PASS DOES IS INSIDE ITS TIME, not only the uploads: letting go of arrivals nobody wants
+      // any more (an image is closed with each) and looking for layers. The rest waits for the next frame.
+      if ((++looked & 7) === 0 && performance.now() - t0 > o.uploadMs) break;
       const a = this.arrived[i]!;
       if (a.at > t0) {
         i++;
@@ -488,6 +499,7 @@ export class TileStreamer {
           this.s.aheadDroppedTotal++;
           continue;
         }
+        aheadWaiting++;
         i++;
         continue;
       }
@@ -558,6 +570,7 @@ export class TileStreamer {
       this.onReady?.(a.body, n);
     }
     this.stalledNow = stalled;
+    this.aheadWaitingNow = aheadWaiting;
     this.uploadedNow = count;
     // With uploads stalled for good, what is still queued behind them is given up with them.
     if (stalled > 0 && count === 0) this.giveUpQueue();
