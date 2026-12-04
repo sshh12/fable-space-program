@@ -68,20 +68,7 @@ export function rankedOrder(order: number | undefined, rank: number): number {
   return own + rank / ORDER_RANKS;
 }
 
-export interface TimedFeatureOptions {
-  /** The `order` the wrapper states in place of the feature's own (`rankedOrder`). */
-  order?: number;
-  /**
-   * WHEN THE CORE TAKES THE START FOR OVER: the wrapper's `init` resolves with the promise this returns for the
-   * feature's own start (`own`: resolved when the feature's `init` has, rejected with its error). The core
-   * numbers a feature, lists it and warms its own pipelines when a start is over - its deferred lighting among
-   * them, which includes chunks that features replace in their starts. A page whose starts run side by side
-   * lets them END TOGETHER, so that the first start the core sees over finds every chunk registered (game.ts).
-   */
-  ended?: (own: Promise<void>) => Promise<void>;
-}
-
-export function timedFeature(feature: RenderFeature, sink: HookSink, opts: TimedFeatureOptions = {}): RenderFeature {
+export function timedFeature(feature: RenderFeature, sink: HookSink, opts: { /** The `order` the wrapper states in place of the feature's own (`rankedOrder`). */ order?: number } = {}): RenderFeature {
   const bare = feature as unknown as Record<string, unknown>;
   const id = feature.id;
   const timed: Record<string, unknown> = {};
@@ -97,12 +84,6 @@ export function timedFeature(feature: RenderFeature, sink: HookSink, opts: Timed
     }
     // No member of the contract takes more than three arguments (frame, encoder or pass, cascade or target).
     const fn = bare[name] as (a: unknown, b: unknown, c: unknown) => unknown;
-    if (name === 'init' && opts.ended) {
-      // The start is the feature's own; WHEN THE CORE TAKES IT FOR OVER is the host's to say (`ended`).
-      const ended = opts.ended;
-      timed[name] = (a: unknown): unknown => ended(Promise.resolve(fn.call(feature, a, undefined, undefined)).then(() => undefined));
-      continue;
-    }
     if (how === 'call') {
       timed[name] = (a: unknown, b: unknown, c: unknown): unknown => fn.call(feature, a, b, c);
       continue;

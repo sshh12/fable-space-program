@@ -26,7 +26,7 @@ import path from 'node:path';
 import type { LongInterval } from '../../../src/app/game';
 import type { LaunchRehearsalReport } from '../../../src/app/launchRehearsal';
 import { assertDiscreteGpu, expect, measureHarnessClock, openPage, saveScreenshot, test, withGpuLock } from '../harness';
-import { gpuMadeBetween, heroSettled, hooks, key, longFrameLine, mainThreadSince, recordGpuMade, waitMain, watchMainThread, type LongFrame } from './menuDriver';
+import { gpuMadeBetween, heroSettled, hooks, key, longFrameLine, mainThreadSince, recordGpuMade, slowFrameLine, waitMain, watchMainThread, type LongFrame } from './menuDriver';
 
 test.use({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
 test.setTimeout(20 * 60_000);
@@ -43,6 +43,11 @@ interface Leg {
   of33: number;
   /** Main-thread time of the frame function over the leg's last 300 frames, ms. */
   frameFunction: { p50: number; p99: number; max: number };
+  /** The same by stage of the frame and by render feature (`core` = the render stage less the features' hooks): [p50, p99] ms, those of 0.3 ms or more at p99. */
+  stages: Record<string, [number, number]>;
+  features: Record<string, [number, number]>;
+  /** The leg's three slowest frame functions, each by what it was made of. */
+  slowest: string[];
   /** Where the launch's rehearsal stood at the leg's end, in words. */
   rehearsal: string;
   /** Tasks of 50 ms or more in the leg (ms since its beginning). */
@@ -130,8 +135,13 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
           const madeIn = made.filter((x) => x.at > l.at - l.ms && x.at <= l.at).map((x) => x.line);
           return { atS: Number(((l.at - from) / 1000).toFixed(2)), ms: Number(l.ms.toFixed(1)), causes: causesOf(l, madeIn, browser), page: l, browser, made: madeIn };
         });
-      // The frame function's own time over the leg's last 300 frames, and where the launch's rehearsal stands.
-      const { cpu, rehearsal } = await page.evaluate(() => ({ cpu: window.__app!.cpu().frame, rehearsal: window.__app!.rehearsal() }));
+      // The frame function's own time over the leg's last 300 frames - whole, by stage and by render feature - and
+      // where the launch's rehearsal stands.
+      const { cpu, stages, features, rehearsal } = await page.evaluate(() => {
+        const c = window.__app!.cpu();
+        const round = (o: Record<string, { p50: number; p99: number }>): Record<string, [number, number]> => Object.fromEntries(Object.entries(o).filter(([, v]) => v.p99 >= 0.3).map(([k, v]) => [k, [Number(v.p50.toFixed(2)), Number(v.p99.toFixed(2))]]));
+        return { cpu: c.frame, stages: round(c.stages), features: round(c.features), rehearsal: window.__app!.rehearsal() };
+      });
       const row: Leg = {
         leg,
         frames: m.intervals.length,
@@ -139,12 +149,18 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
         longest: Number((sorted[sorted.length - 1] ?? 0).toFixed(1)),
         of33: m.intervals.filter((ms) => ms >= 33).length,
         frameFunction: { p50: Number(cpu.p50.toFixed(2)), p99: Number(cpu.p99.toFixed(2)), max: Number(cpu.max.toFixed(2)) },
+        stages,
+        features,
+        slowest: m.slowest.slice(0, 3).map(slowFrameLine),
         rehearsal: rehearsal ? `${rehearsal.state}${rehearsal.phase ? ` (${rehearsal.phase})` : ''}: ${rehearsal.slices} slices, ${rehearsal.launchSlices} of the launch, ${rehearsal.frames} frames flown, ${rehearsal.waits} waits; no room in ${rehearsal.noRoom} frames, not here in ${rehearsal.notHere}` : 'none',
         tasks: m.tasks,
         long: named,
       };
       legs.push(row);
       console.log(`legs: ${leg}: ${row.frames} frames, median ${row.median} ms, the longest ${row.longest} ms, ${row.of33} of 33 ms or more; the frame function p50 ${row.frameFunction.p50} ms, p99 ${row.frameFunction.p99} ms; tasks of 50 ms or more: ${row.tasks.map((x) => `${x.ms.toFixed(0)} ms at ${(x.at / 1000).toFixed(2)} s`).join(', ') || 'none'}; the rehearsal ${row.rehearsal}`);
+      const pairs = (o: Record<string, [number, number]>): string => Object.entries(o).sort((a, b) => b[1][1] - a[1][1]).map(([k, [p50, p99]]) => `${k} ${p50} / ${p99}`).join(', ');
+      console.log(`legs:   the frame function by stage (p50 / p99 ms): ${pairs(row.stages)}; by feature: ${pairs(row.features)}`);
+      for (const s of row.slowest) console.log(`legs:   ${s}`);
       for (const n of named) {
         console.log(`legs:   ${n.ms} ms at ${n.atS} s (frame ${n.page.frame}, screen "${n.page.screen}"): ${n.causes.join(' | ') || 'NOTHING OF THE PAGE ACCOUNTS FOR IT'}`);
         if (n.browser) console.log(`legs:     the browser's record: ${longFrameLine(n.browser)}`);

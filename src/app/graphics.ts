@@ -181,6 +181,7 @@ function pageStorage(): KeyValueStore | null {
 export async function startAppGraphics(deps: AppGraphicsDeps): Promise<AppGraphics> {
   const { canvas, renderer } = deps;
   const quality = coreOf(renderer.context).quality;
+  const meshes = coreOf(renderer.context).meshes;
   const table: QualityTable = await deps.prepared.table;
   const settings = (): ReturnType<typeof quality.settings> => quality.settings();
   const setQuality = (profile: ResolutionProfile): Promise<void> => {
@@ -262,6 +263,11 @@ export async function startAppGraphics(deps: AppGraphicsDeps): Promise<AppGraphi
         await runner.warm();
         if (!runner.resident()) throw new CalibrationNotReady();
       }
+      // The shots ask for the FULL maps alone (cold-start's word; `MeshSystem.setCoarseFirst`): their needs list
+      // has brought them, so a reduced copy would be megabytes the full map replaces at once (the bench's own
+      // calibration: 146.5 MB against its 150 MB line with this, 156.1 without). Back to coarse first behind
+      // the last shot (`finally`, below).
+      meshes.setCoarseFirst(false);
       const result = await runCalibration(runner.host, table, {
         now: () => performance.now(),
         cpuReference: table.cpuReference,
@@ -305,6 +311,7 @@ export async function startAppGraphics(deps: AppGraphicsDeps): Promise<AppGraphi
       }
       throw e;
     } finally {
+      meshes.setCoarseFirst(true);
       running = false;
     }
   };

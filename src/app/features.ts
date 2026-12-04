@@ -67,11 +67,12 @@ export interface FeatureDeps {
   tileSource: TileSourceSpec;
   /**
    * THE PAGE'S READER HAS WHAT IT IS TO ANSWER FROM (delivery.ts `begin()`: the boot pack is with the reader; at
-   * once on a page that takes none). The terrain feature's start reads nothing before: it and its tile workers
-   * ask the reader directly, and what they ask before the pack is in crosses the network although the pack holds
-   * it. The feature's start waits for this at its very first step - and ONLY the terrain's: every other start
-   * runs beside the pack's download (the sky's and the cloud layer's files go through the page's bridge, which
-   * waits for the pack itself).
+   * once on a page that takes none). The terrain feature reads nothing through the reader before: it and its
+   * tile workers ask the reader directly, and what they ask before the pack is in crosses the network although
+   * the pack holds it (`TerrainFeatureOptions.readerReady`: awaited in front of the start's first read; what
+   * needs no data is made beside the wait). ONLY the terrain's start waits for it: every other start runs beside
+   * the pack's download (the sky's and the cloud layer's files go through the page's bridge, which waits for
+   * the pack itself).
    */
   readerReady: Promise<void>;
   /** The navball texture the HUD renders and the cockpit instrument shows. */
@@ -83,8 +84,9 @@ export interface FeatureDeps {
 
 export function createGameFeatures(deps: FeatureDeps): GameFeatures {
   const { ctx, gpu, defs } = deps;
-  // (The feature asks for its height authority before anything else of its start: that is where it waits for the reader.)
-  const terrain = createTerrainFeature(ctx, () => deps.readerReady.then(() => deps.terrain), { tileSource: deps.tileSource });
+  // (The feature waits for the reader in front of its first read through it, and makes everything else of its
+  // start beside that wait - its chunks, its pipelines, its pools and workers: terrain-render's b141ea8b.)
+  const terrain = createTerrainFeature(ctx, () => deps.terrain, { tileSource: deps.tileSource, readerReady: deps.readerReady });
   // The cockpit shows its interior through its own transparent glazing, also from outside: the vehicle must not
   // close the capsule's windows with its opaque outer panes (request cockpit-8).
   const vessels = createVesselVisualFeature({ exteriorGlass: false });

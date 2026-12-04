@@ -373,6 +373,16 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     // (megabytes = the page's own requests + the reader's; `readerMegabytes` is the reader's share.)
     marks: Object.fromEntries(Object.entries(marks).map(([k, t]) => [k, { seconds: Number(t.toFixed(2)), megabytes: Number(mb(bytesAt(t))), readerMegabytes: Number(mb(readerAt(t).bytes)), requests: done.filter((d) => d.t <= t).length + readerAt(t).requests }])),
     calibration,
+    // THE PROGRAM'S WORKERS ON THIS PAGE (the production build has them as chunks of their own: the pack reader,
+    // the terrain's tile workers, the cockpit's cabin, the atmosphere's noise, the vehicle's and the site's
+    // models): each script as the page's network saw it loaded (seconds since the navigation, bytes), and what is
+    // still busy at the run's end. A worker that does not load leaves its feature busy for ever.
+    workers: {
+      scripts: done.filter((d) => /worker[^/]*\.js$/i.test(d.path)).map((d) => ({ atS: Number(d.t.toFixed(2)), bytes: d.bytes, script: d.path.split('/').pop() })),
+      startingAtTheEnd: await page.evaluate(() => window.__app!.starting()),
+      busyAtTheEnd: await page.evaluate(() => window.__app!.busyFeatures()),
+      arrivingAtTheEnd: await page.evaluate(() => window.__app!.arriving()),
+    },
     bootTimeline,
     // The display's frame intervals as the page's loop counted them: the first frame to the key (the spec's read
     // of the key is up to a quarter of a second late: the list's end is that much into the next), and the seconds
@@ -407,6 +417,7 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     for (const f of d.bridgedFiles) console.log(`cold start, bridged file ${f.url}: ${mb(f.bytes)} MB in ${(f.ms / 1000).toFixed(2)} s`);
   }
   for (const [k, m] of Object.entries(report.marks)) console.log(`cold start: ${k}: ${m.seconds} s, ${m.megabytes} MB (the reader's ${m.readerMegabytes}) in ${m.requests} requests`);
+  console.log(`cold start, THE WORKERS' SCRIPTS LOADED ON THIS PAGE: ${report.workers.scripts.map((w) => `${w.script} at ${w.atS} s`).join(', ') || 'NONE SEEN by the page\'s network'}; at the run's end: starting ${report.workers.startingAtTheEnd.join(', ') || 'nothing'}, busy ${report.workers.busyAtTheEnd.join(', ') || 'nothing'}, arriving ${report.workers.arrivingAtTheEnd.join(', ') || 'nothing'}`);
   for (const [k, v] of Object.entries(report.frameIntervals)) console.log(`cold start, frame intervals, ${k}: ${v.frames} frames, median ${v.median} ms, the longest ${v.longest} ms, ${v.of33.length} of 33 ms or more${v.of33.length > 0 ? `: ${v.of33.map((f) => `${f.ms} ms at ${f.atS} s`).join(', ')}` : ''}`);
   console.log(`cold start, still arriving when Play was offered: ${report.arrivingAtPlay.join(', ') || 'nothing'}`);
   console.log(`cold start, BY FILE SET BEFORE THE FIRST FRAME (MB): ${JSON.stringify(report.bySetAtFirstFrame)}`);

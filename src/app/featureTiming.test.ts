@@ -100,51 +100,6 @@ describe('timedFeature', () => {
   });
 });
 
-describe('when the core takes a start for over (the wrapper\'s `ended`)', () => {
-  it('the wrapper\'s init resolves with what the host returns for the feature\'s own start; the start itself is called at once, with the context', async () => {
-    const calls: string[] = [];
-    let endOwn: () => void = () => undefined;
-    const bare = {
-      id: 'a',
-      init(ctx: unknown) {
-        calls.push(`init ${JSON.stringify(ctx)}`);
-        return new Promise<void>((resolve) => (endOwn = resolve));
-      },
-    } as unknown as RenderFeature;
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    let ownOver = false;
-    const wrapped = timedFeature(bare, () => undefined, {
-      ended: (own) => {
-        void own.then(() => (ownOver = true));
-        return Promise.all([own, gate]).then(() => undefined);
-      },
-    });
-    let over = false;
-    const started = Promise.resolve(wrapped.init({ c: 1 } as never)).then(() => (over = true));
-    expect(calls).toEqual(['init {"c":1}']);
-    endOwn();
-    for (let i = 0; i < 10; i++) await Promise.resolve();
-    // The feature's own start is over; the core is not told before the host's promise resolves.
-    expect(ownOver).toBe(true);
-    expect(over).toBe(false);
-    release();
-    await started;
-    expect(over).toBe(true);
-  });
-
-  it('a start that fails rejects the host\'s `own`, and the wrapper\'s init with what the host makes of it; a synchronous start is a resolved one', async () => {
-    const failing = timedFeature({ id: 'x', init: () => Promise.reject(new Error('no device')) } as unknown as RenderFeature, () => undefined, { ended: (own) => own });
-    await expect(Promise.resolve(failing.init({} as never))).rejects.toThrow('no device');
-    let seen = false;
-    const sync = timedFeature({ id: 'y', init: () => undefined } as unknown as RenderFeature, () => undefined, { ended: (own) => own.then(() => void (seen = true)) });
-    await sync.init({} as never);
-    expect(seen).toBe(true);
-    // Without the option the start's own result is the wrapper's, as it was.
-    expect(timedFeature({ id: 'z', init: () => 'as it is' } as unknown as RenderFeature, () => undefined).init({} as never)).toBe('as it is');
-  });
-});
-
 describe('the registration order stated in `order` (rankedOrder)', () => {
   /** The game's features with their own orders, in the page's list order (src/app/features.ts). */
   const LIST: { id: string; order?: number }[] = [
