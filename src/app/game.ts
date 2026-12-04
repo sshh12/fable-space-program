@@ -84,9 +84,17 @@ import { createFrameTimings, type FrameTimings } from './timing';
 export const MAX_FRAME_SECONDS = 0.1;
 /** Vertices of the collision surface under a pad that one frame prepares for a launch (the session's own figure: about 3 ms of a desktop core). */
 const LAUNCH_SLICE_VERTICES = 1024;
-/** Milliseconds a frame for writing textures that have arrived: while the menu or a transit has the view, and in flight (the mesh store's own default). */
-const MENU_TEXTURE_UPLOAD_MS = 8;
-const FLIGHT_TEXTURE_UPLOAD_MS = 2;
+/**
+ * Milliseconds a frame for writing textures that have arrived (the mesh store writes them in pieces of this
+ * budget). WHERE FRAMES ARE WATCHED - the title, the hub and its screens, a turntable, a transit's camera
+ * flight, a flight - the mesh store's own 2 ms; ONLY WHILE A TRANSIT HOLDS above its pad (the picture waits for
+ * the craft anyway) more (request app-integration-32, item 5: "while a transit holds or a loading screen is
+ * up"). Builder 3 had the larger budget for the whole menu: on the turntable the craft's full maps then went
+ * in at 4 to 8.6 megapixels in single frames, 24 display intervals of 33 ms or more with frame functions of 10
+ * to 43 ms (the legs of run l1, the dev server, 2560 x 1440).
+ */
+const WATCHED_TEXTURE_UPLOAD_MS = 2;
+const HELD_TRANSIT_TEXTURE_UPLOAD_MS = 8;
 /** Microtask hops after a frame function before its task is taken for over: a chain of promise continuations that deep is measured whole. */
 const AFTER_FRAME_HOPS = 24;
 /** Frames between two hand-overs of the HUD's panel boxes to the map view (its labels keep clear of them). */
@@ -435,9 +443,10 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   bootTimeline.core.shaderModules = core.shaders.compilations().total;
   bootStep('the render core', bootTimeline.core.from);
   // Texture uploads are written in pieces of a frame's budget (the vehicle package's maps arrive when a craft
-  // or a pad is in the scene): the flight's 2 ms from the hand-over on, more where nobody flies - the boot, the
-  // menu, a transit's hold (request app-integration-32, item 5).
-  if (deps.menu) core.meshes.setTextureUploadBudget(MENU_TEXTURE_UPLOAD_MS);
+  // or a pad is in the scene, or are asked for ahead): 2 ms a frame wherever frames are watched, more only while
+  // a transit holds (the frame loop sets it: `textureBudgetHeld`).
+  core.meshes.setTextureUploadBudget(WATCHED_TEXTURE_UPLOAD_MS);
+  let textureBudgetHeld = false;
   // (The shader modules created and still compiling, at each change, until the key is offered.)
   const sampleCompilations = (): void => {
     const c = core.shaders.compilations();
@@ -549,7 +558,6 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         controller.setThrottle(0);
         hudUnderMenu = null;
         hud.setVisible(settings.hud);
-        core.meshes.setTextureUploadBudget(FLIGHT_TEXTURE_UPLOAD_MS);
         // The flight begins: a rehearsal that is not over is given up (this flight runs its code itself).
         rehearsal?.end();
         hand = v && seconds > 0 ? { offset: v3.sub(from.positionRoot, vesselComRoot(v)), q: from.qViewToRoot, t: 0, seconds, arrived } : null;
@@ -564,7 +572,6 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         hudUnderMenu = null;
         pilot.stop();
         hud.setVisible(false);
-        core.meshes.setTextureUploadBudget(MENU_TEXTURE_UPLOAD_MS);
       },
     });
     shellTicking = true;
@@ -1093,6 +1100,12 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     }
     // The menu or the transit has the view: no flight control reaches the session, and the flight's rigs rest.
     const inMenu = menu !== null && menu.owns;
+    // A transit that holds writes the textures that arrive faster (the picture waits for the craft anyway).
+    const budgetHeld = menu !== null && menu.holding;
+    if (budgetHeld !== textureBudgetHeld) {
+      textureBudgetHeld = budgetHeld;
+      core.meshes.setTextureUploadBudget(budgetHeld ? HELD_TRANSIT_TEXTURE_UPLOAD_MS : WATCHED_TEXTURE_UPLOAD_MS);
+    }
     const mapActive = !inMenu && view.camera.kind === 'map';
     features.map.setActive(mapActive);
     const map = mapActive ? features.map.update(snapshot, view.camera, sim.commands, f.pointer, [canvas.clientWidth, canvas.clientHeight]) : NO_MAP;

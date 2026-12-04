@@ -203,6 +203,8 @@ export interface MenuHost {
   vehicleFacts(vehicle: VehicleDef): { massWet: number; diameter: number; height: number } | null;
   /** True while a transit's camera flight is on (the launch key to the hand-over). */
   readonly inTransit: boolean;
+  /** True while a transit HOLDS above its pad (a gate is open: the launch's answer, the ground, the craft): the camera drifts, the picture waits. */
+  readonly holding: boolean;
   /**
    * THE LAUNCH A REHEARSAL FLIES before the page's first flight (launchRehearsal.ts; request app-integration-34):
    * the first mission of the definitions in id order that a presentable craft flies from the home site, as the
@@ -877,6 +879,9 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     },
     get inTransit() {
       return transit !== null;
+    },
+    get holding() {
+      return transit !== null && transit.holding;
     },
     rehearsalLaunch() {
       const id = Object.keys(defs.scenarios)
