@@ -47,6 +47,20 @@ for another's data without need.
     `&pilot=1` - the likeliest reason its pilot stood in 'prelaunch'. The number of the climb comes from the
     app's mission through the menu (not queued yet at 00:50Z).
 
+- 2026-12-04 01:00 UTC, BUILDER 3, AFTER ITS LAST LINE: JOB F RAN AND IS READ (out/scratch/cold-start/logs/
+  b3-jobF.log, b3-g2-control-<sha>.log; the lead's control run of `ascent-cloud-deck` alone, one load each).
+  THE COMMIT THAT MOVED `ascent-cloud-deck` BACK ONTO ITS REFERENCE IS BUILDER 3's ATMOSPHERE START: 909 pixels
+  off on f12a689d (the commit before it), 0 on b089d200 (the atmosphere's start), 0 on 96b7325e. WHY IS NOT
+  KNOWN, and it is not a proof of anything: the commit changes no shader text and no table, noise or map byte
+  (the noise by unit test, the cloud cover's picture at rest 0 of 921,600 against a page that loaded the map
+  alone); what it changes is WHEN things of the cloud layer become ready relative to the frames (the noise as
+  soon as its own pipeline exists, a coverage map's entry in one turn after its wide map, no cloud pass
+  before the set's pipelines). A GUESS, UNTESTED: the checkpoint's 909 pixels (one level, in the plume's
+  trail) depend on a state of the cloud layer that a frame-exact capture does not start over (the shadow
+  map's march, the history's parity) and that the load order sets - the cluster of 2026-12-02 moved it one
+  way, this commit moved it back. If so the checkpoint can move again with any change of load order: the
+  cloud layer's `resetTemporal` is where to look. Nothing of builder 3 is queued or running now.
+
 - 2026-12-04 00:45 UTC, THE LAST LINE OF BUILDER 3 (stopped on context). Every path of builder 3 is committed;
   nothing of it is queued but job F. Read this line, then the two below it (00:20 and 23:30), which stay true
   where this one does not speak.
