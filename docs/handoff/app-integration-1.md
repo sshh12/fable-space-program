@@ -6,18 +6,54 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
-- 2026-12-03 23:40Z (the machine's clock), BUILDER 4, RUNNING (it supersedes builder 3's line below where they
+- 2026-12-04 00:35Z (the machine's clock), BUILDER 4, RUNNING (it supersedes builder 3's line below where they
   differ; kept true with each commit). The lead's six items, in order; what is said here is flown unless it says
   NOT FLOWN.
 
   NOT MET / NOT FLOWN, FIRST:
-  1. T1 IS NOT MEASURED ON THE STAGED START YET. THE STAGED START IS BUILT AND WIRED WITH THIS COMMIT AND HAS NOT
-     RUN IN A BROWSER (unit-tested and type-checked only): if the menu path does not reach its title, shows no
-     craft on the turntable or stays "Building the scene", this is the commit to look at. Runs c12 (the candidate
-     boot pack) and c13 (the deploy manifest's) are the next GPU job; their numbers go here.
-  2. THE HEIGHTS AT THE KEY: the page gives the height authority its turn with this commit (request
-     terrain-core-5; game.ts `taskTurn`), NOT FLOWN; the legs spec that names every interval of 33 ms or more
-     (tests/browser/app/legs.perf.spec.ts) is written and NOT FLOWN.
+  1. T1 IS NOT MET ON THE STAGED START (runs c12, c13; the production build of the tree at d5190506 with others'
+     server/shard and the sky's two files beyond it; 50 Mbit/s, 20 ms, a clean profile, the cache on; green;
+     records out/app-integration-1/coldstart-packcache-1-candidate-boot-pack-c12.json and
+     coldstart-packcache-1-c13.json, log out/scratch/app-integration-1/logs/b4-c12-c13-coldstart.log):
+
+     | Run | Heading | THE PLANET BEHIND THE TITLE (T1: 8 s, 25 MB) | PLAY (T2: 30 s, 150 MB) | To the end of calibration |
+     |---|---|---|---|---|
+     | c11, the old order on today's tree | WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED | 14.05 s, 32.48 MB | 24.14 s, 69.63 MB | 182.8 s, 610.4 MB |
+     | c12, THE STAGED START | WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED (d5568d26a82417ffeb20846be8e907ec) | 10.28 s, 26.36 MB: NOT MET | 22.43 s, 69.35 MB: MET | 176.2 s, 611.9 MB |
+     | c9, builder 3 | THE DEPLOY MANIFEST'S BOOT PACK | 15.5 s, 55.2 MB | 34.0 s, 143.8 MB | 182.0 s, 602.7 MB |
+     | c13, THE STAGED START | THE DEPLOY MANIFEST'S BOOT PACK | 10.10 s, 34.01 MB: NOT MET | 31.19 s, 143.77 MB: 1.2 s over | 176.0 s, 603.5 MB |
+
+     The title on black: 3.5 s (c12), 3.6 s (c13). WHAT IS LEFT OF c12's 10.2 s, BY STEP (the page's clock):
+     0.38 to 1.32 the program; the definitions read and checked at 2.27 (asked for by the entry since 0.38: 122
+     of their 235 requests were answered when the program ran); THE ENDPOINT DOCUMENT AND THE PACK LIST 1.32 to
+     2.33 (queued behind the definitions' files on the page's six connections); the shell at 2.33, the render
+     core 2.36; THE FIRST STAGE 2.41 to 5.53: ocean 2.42 to 2.96 (ONE TASK OF 539 ms: its whole start), sky
+     2.98, atmosphere 3.00, terrain 2.41 to 5.53 OF WHICH 1.58 s THE WAIT FOR THE BOOT PACK (asked for at 2.33,
+     with the reader at 3.99; c13: 3.52 s for the deployed 19.97 MB), then its own steps 1.54 s (the Earth's
+     material set 0.54, the Moon's colour map 0.32, the root tiles 0.32); the canvas's settle and the quality
+     table beside them (2.36 to 3.50); THE WAIT FOR THE PIPELINES 5.53 to 10.11: FROM 4.47 s ON TWO CREATIONS ARE
+     OUTSTANDING AND NOTHING ELSE (`compilationsOverTime`: 121/2 at 4.47, 139/2 at 7.06, 139/0 at 10.2) - read
+     with the code, the core's deferred lighting created twice, one behind the other (warmed when the first
+     start ends, on the core's default land and regolith BRDF chunks; the terrain registers its own at 4.04 s;
+     the library begins the new source when the stale creation has resolved, at 7.06 s): requests core-11 and
+     terrain-render-11, a core builder and the terrain's are on it. The megabytes before the first frame: the
+     boot pack 8.17, the program 3.98, definitions 0.87, type 0.16, the reader's 13.11 (tiles 9.48, the cloud
+     cover and global maps 3.34, the catalogue 0.29): they follow the seconds.
+     BEHIND THE FIRST FRAME (c12; the display's intervals from the page's own list): THE DISPLAY STANDS STILL
+     1,166.7 ms 1.2 s AFTER THE PLANET APPEARS (c13: 1,133.8 ms), right after the effects' start made 26
+     pipelines synchronously (10.21 to 10.23 s), with no task of 50 ms: request vfx-12; and 183.3 + 66.6 ms
+     (c13: 138.7 + 70.1) after the map's four: request map-view-8. The vehicle's and the site's starts take
+     0.00 s and hold no frame; the cockpit's 2.74 s (23 asynchronous pipelines) holds none. The first frame to
+     the key: 5 intervals of 33 ms or more in 648. THE 4 s AFTER THE KEY IS OFFERED, with the intake: 1 of
+     33.4 ms in 239 (c13: none in 231).
+     COMMITTED AND NOT FLOWN (6e79b367): the entry asks for the endpoint document first and for the pack list
+     and the boot pack when it answers, beside the program (deliveryAhead.ts): run c14, queued.
+     THE REQUESTS (32f60691): terrain-render-11, core-11, ocean-20, vfx-12, map-view-8, lead-18 (the
+     definitions as one file: decided yes by the lead).
+  2. THE HEIGHTS AT THE KEY: the page gives the height authority its turn since abed7a6f (request
+     terrain-core-5; game.ts `taskTurn`): flown on the production page only as the 4 s after the key above;
+     THE LEGS ARE NOT FLOWN (tests/browser/app/legs.perf.spec.ts names every interval of 33 ms or more: run l1,
+     queued with menu.spec, the block pages and c14 in one ticket).
   3. THE WHOLE MISSION THROUGH THE MENU: not flown by this builder; the scripted pilot's time is booked to a
      stage of its own from this commit on (timing.ts `pilot`), NOT FLOWN.
   4. THE REHEARSAL (request -34; the lead's line on contact-docking's 1bff71ef): WIRED at 5153fc30, NOT FLOWN
