@@ -57,8 +57,9 @@ port first (the port's crash tolerance: 2.5 m/s; its joint: 15 g; the apex cover
     Q1     "ferry-a/sc-port" after the step is a part of: ferry-a~sc-apex-cover
 
 The port that struck at twelve times its tolerance flies on, whole, as a part of the piece `ferry-a~sc-apex-cover`. The
-same at 20, 30 and 40 m/s (`probe-physics` P2). At 12 m/s, where the g rule does not yet cut the cover's or the port's
-joint, the port is destroyed as the rule says: THE HARDER THE CRASH, THE MORE OF WHAT IT DESTROYS SURVIVES.
+same at 20 and 30 m/s (`probe-physics` P2) and at 40 m/s (`probe-physics2` Q1). At 12 m/s, where the g rule does not yet
+cut the cover's or the port's joint, the port is destroyed as the rule says (`probe-physics` P2): THE HARDER THE CRASH,
+THE MORE OF WHAT IT DESTROYS SURVIVES.
 
 Why the builders' gate does not see it: `tests/unit/docking/sweep.test.ts:101` (the acceptance line "the regime and the
 destroyed parts match the rule tables") holds the `collision` EVENT'S list against the rule (`hits[0].partsDestroyed
@@ -92,9 +93,10 @@ Ferry A strikes the core at 30 m/s; ferry B strikes the core from the other side
 
 B's impact is on the core (index 0), which A's pair destroyed a moment before in the same loop; index 0 of what is
 left is `sc-fwd-port`, a port on the station's forward end that neither ferry touched, and that is what B's pair
-destroys (four of five cases; with both at 30 m/s also `sc-aft-port`). In no flight of a single ferry, at any of the
-speeds, is a station port destroyed. On a craft whose list has a command part at the stale index this is a crew lost to
-an impact that was elsewhere.
+destroys (four of the five cases flown; with both at 30 m/s also `sc-aft-port`). In the single-ferry flights of those
+four cases no station port is destroyed (A alone: the core, and the quads the fragment cap turns into effects; B alone:
+nothing, or the core at 30 m/s). On a craft whose list has a command part at the stale index this is a crew lost to an
+impact that was elsewhere.
 
 Reproduce: `probe-physics2`, Q1.
 
@@ -179,7 +181,7 @@ times are this run's.)
 | 100 such craft | 32 | 18, 15, 15 ms | 17 ms | 15.9 / 21.9 / 24.1 ms (237 of 237 steps over a tick) | 1,890 ms |
 | 60 such craft | 18-21 | 10, 10, 8 ms | 9 ms | 8.95 / 10.3 / 14.1 ms (212 of 237 over a tick) | 1,080 ms |
 | twenty ferries in a raft, touching (each somebody's ship) | 31 | 9, 3, 3 ms | 10 ms | 3.61 / 9.10 / 14.7 ms (11 of 477 over a tick) | 400 ms |
-| a small wreck AT the budget: nine fairing panels in each other, welded to five lumps with 6 pairs, never welded further | 36 -> 6 | 12, 5, 5 ms | 7 ms (5 welds) | 3.72 / 6.07 / 7.8 ms | 455 ms |
+| a small wreck AT the budget: nine fairing panels in each other, welded to four lumps that all touch (6 pairs), never welded further | 36 -> 6 | 12, 5, 5 ms | 7 ms (5 welds) | 3.72 / 6.07 / 7.8 ms | 455 ms |
 
 The builders' own numbers for the first row (46 to 76 ms before, 111 to 141 ms the first control tick, median 1.67, p99
 5.42 after) are confirmed within the machine's noise. What the table adds:
@@ -193,7 +195,7 @@ The builders' own numbers for the first row (46 to 76 ms before, 111 to 141 ms t
   step for as long as they touch: the island runs at a fifth of real time. 60 with some twenty pairs already fill the
   tick. The realistic end of it, twenty ships in a raft, is p99 9.1 ms. Whether more than twenty ships can be in one
   island is the admission cap's to say (16.2), not this package's.
-- AT THE BUDGET THE COST STAYS: six pairs between five lumps of welded panels are 3.7 ms median, p99 6.07 ms, for
+- AT THE BUDGET THE COST STAYS: six pairs between four lumps of welded panels are 3.7 ms median, p99 6.07 ms, for
   ever (nothing more is welded at or under eight pairs). A pair of welded lumps costs what its pieces cost; the budget
   counts pairs. Two such wrecks in one island are over the line.
 
@@ -210,7 +212,8 @@ in each other, which players can arrange); a one-off hitch in the others.
 ### 6. MINOR - the docking pilot: no second approach after a miss, no target that turns faster than about 0.2 deg/s, no port off the nose
 
 (at-head 791e4a8d, `probe-pilot`: a LocalSession flown through the snapshot, the levers and `PlayerCommands`, the loop
-of the builders' own flight.)
+of the builders' own flight. `probe-pilot.run1.out.txt` is the first run, all six flights; `probe-pilot.out.txt` the
+rerun of the two misses with the pilot's last words and the two craft's rates, `PILOT_ONLY=1` before the command.)
 
 - BY READING it reads only the snapshot (`Readouts.docking`, `Readouts.target`, the navball's target marker, the parts'
   module states, the events) and the part definition of its own port (the dock node's direction), and acts only
@@ -223,8 +226,11 @@ of the builders' own flight.)
   approach, up to `attempts` times"): on the first approach a clumsy hand holds the forward lever inside 2.5 m. The
   miss itself is right: `captureLost (envelope: closing)` for both craft at 0.64 m/s, two `collision` events, the craft
   bounce, 12 parts before and after. THE PILOT THEN FAILS: `retreat: phase "retreat" timed out after 180 s`, 8.1 % of
-  the propellant gone. (The rerun with the pilot's last words and the rates of the two craft is in
-  `probe-pilot.out.txt`; see the last section for what it showed.)
+  the propellant gone. At the end it stands 7.9 m off the port by the target card, where it wants to be, and the
+  station turns at 1.75 deg/s from the bump (the ferry at 1.75 deg/s with it, its SAS on `portAlign`): it is AT the
+  stand-off and never says so, for the reason of the next item. So every miss that bumps the target ends the flight.
+  (A sideways lever held for two seconds inside 0.6 m did not make a miss: the latches closed all the same and the
+  flight was done in 97 s.)
 - A TARGET THAT TUMBLES SLOWLY (the mated pair is pitched with the levers before the pilot takes over, SAS off; the
   station keeps the rate after the undock): at 0.1 deg/s done in 99 s; at 0.3 and at 0.6 deg/s
   `depart: phase "depart" timed out after 180 s` - it never reports itself at the stand-off. Its test for "stopped"
@@ -274,10 +280,11 @@ rounding above the stated one. Nobody flies at exactly 2.5; stated because the e
   neither the island's bytes nor its journal: a replay or a restore welds differently unless the host puts the same
   ids back at the same ticks. Read only.
 - A TEST THAT CANNOT SEE FINDING 1: `sweep.test.ts:101` (above). And `replicaAgrees`
-  (tests/unit/sim-island/helpers.ts) holds a followed member by its position, velocity, attitude and part count only,
-  and, while any member is followed, no member's other state and none of the island's own items (captures, nascent
-  pairs, seats, retired ids). My probes held every member that is not followed leaf for leaf and hold for hold, and
-  found nothing (below); the oracle is weaker than the law it is named after.
+  (tests/unit/sim-island/helpers.ts) holds a followed member by its position, velocity, attitude and part count only
+  (not its body rate), and, while any member is followed, every other member by its pose, its rates and the operation
+  checksum (not its other leaves) and none of the island's own items (captures, nascent pairs, seats, retired ids). My
+  probes held every member that is not followed leaf for leaf and hold for hold, and found nothing (below); the oracle
+  is weaker than the law it is named after.
 - The builders' fuzz of `outcomeLost` (pile.test.ts:432) says the word and still delivers every operation: it cannot
   see a state form applied over a state the replica never had. `probe-replica` really drops them (it holds).
 - ONE ERROR PATH THAT SWALLOWS: `followOps` (island.ts:1977, `catch {`) takes ANY exception of the vessel code on a twin
@@ -360,7 +367,13 @@ Not built at 791e4a8d, each an acceptance line or a scope item of the brief:
 - THE COST OF A PAIR (at-head 791e4a8d, `npx tsx tools/sim/contactCost.ts`): the regime of a pair at rest 0.8 m apart
   0.95 us a tick, of a pair 200 m apart 0.13 us; an island of 2 in contact 44.8 us a step, of 64 with one pair in
   contact 538 us. (The brief's 0.1 ms for a pair at arm's length holds; a pair IN contact is the 45 us here.)
-- Tunnelling of a small piece through a thin part: see the last section.
+- NOTHING TUNNELS, a small piece at a thin part (at-head 791e4a8d, `probe-tunnel`): an apex cover (a disc of 60 kg, 0.3 m
+  thick) shot at the wall of a fairing panel (1.5 t, six wedges), straight through it and at 60 degrees to it, at 16
+  phases of the step, without spin and with 20 rad/s on the cover and 2 rad/s on the panel, at 30, 100, 200, 249, 1,000
+  and 7,800 m/s: 384 flights, the pair met (a collision event or the sub-stepped path) in 384, none crossed the wall
+  without. (The builders' sweep is a ferry at a station's hull at 0.1, 10, 300, 7,800 and 15,600 m/s; this adds the thin
+  part, the crash regime between 30 and 249 m/s and the spins. By reading, `advance` moves by true lower bounds of the
+  time of impact and its guard of 4,000 advances answers "touching", never "free".)
 
 ## WHAT I COULD NOT CHECK, and what I only read
 
