@@ -8,7 +8,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
-- 2026-12-03, builder 7, RUNNING (section 14 is builder 7's; where it differs from 1 to 13, 14 is right).
+- 2026-12-04, builder 8, RUNNING: THE FIX ROUND OF THE INDEPENDENT REVIEW (docs/qa/v2/contact-docking.review-1.md, of
+  791e4a8d: NOT READY, five majors). SECTION 15 IS THE TABLE OF THE REVIEW'S FINDINGS, each with its commit and
+  its proof, kept true at every commit; where 15 and 1 to 14 differ, 15 is right. **8f271a23 THE STREAM CHANGES
+  FOR A MEMBER IN THE ARMED TIER** (finding 4: an outcome is the member at the island's tick). **78693abb CHANGES
+  WHAT A DESTRUCTIVE CONTACT DOES** (findings 1 and 2: every plan of a tick on the tick's state, each vessel
+  changed once, a part named by what does not move). The mission on the tree of 78693abb: 38 of 39 at
+  `d534fd6218d2189d`, 596,915 steps.
+- 2026-12-03, builder 7, STOPPED AT 791e4a8d (section 14 is builder 7's; where it differs from 1 to 13, 14 is right).
   **3a66d9f1 THE ISLAND'S BYTES AND THE STREAM CHANGED: `ISLAND_CODEC_VERSION` 2** (a reader takes 1 and 2; written
   in 2 only): every seat states the craft she sits in and EVERY PILOT LEAVES AN UNDOCK IN HER OWN CRAFT, at its
   helm; `Island.retiredIds()` and AN ISSUED VESSEL ID IS NEVER ISSUED AGAIN FOR ANOTHER CRAFT (a weld alone
@@ -2418,3 +2425,69 @@ said when they are not). The server's "a version-1 checkpoint restored through a
 - Scratch of this round: `out/scratch/contact-docking/b7-*` (the gate's log, the three mission logs, the suite's
   log, the fixture's writer, the seed-1116 stream tool and its logs, the frame loop after the rehearsal). An
   export of d8b9b23d was made through at-head for the fixture; the writer was put into it and taken out again.
+
+## 15. BUILDER 8 (2026-12-04): THE FIX ROUND OF REVIEW 1 (docs/qa/v2/contact-docking.review-1.md, of 791e4a8d)
+
+The review's probes are `out/scratch/contact-docking-review/probe-*.test.ts` (git-ignored; each fault is now a case
+of the package's own suites, named below). "Red before" = the new case run against the sources of the commit
+before its cure (`out/scratch/contact-docking/b8/vitest.red.config.ts` through at-head: the working tree's test
+file, the export's `src`). The whole at-head gate (docking, sim-island, session, universe, server, net, client)
+is run on every commit that changes the island; its logs are `out/scratch/contact-docking/b8/gate-<sha>.log`.
+
+### 15.1 THE TABLE (always true; the lead's order, the review's numbers in brackets)
+
+| # | Finding | State | Commit | Proof |
+|---|---|---|---|---|
+| 1 [4] | `Island.outcomeLost` of an Armed member wrote a stale whole outcome every replica refuses; the same stale read for a followed member that is Armed | CURED; the second half PRODUCED | 8f271a23 | `tests/unit/docking/lostWord.test.ts` (3): the word 0 to 30 ticks late about a piece that coasts alone; the piece born of a break whose neighbour its host removes, Armed 63 ticks later inside its follow second (15 stale state forms before, 1 exact word now); each of its outcomes not delivered in turn, the word 0 to 30 ticks late. Red before on 2e215010 with the reviewer's message. Gate on 8f271a23: 228 files, the three known reds only |
+| 2 [1] | a part the damage rule destroys survived when the same collision broke a joint above it | CURED | 78693abb | `tests/unit/docking/collisionPlans.test.ts` (the ferry at 12, 20, 30, 40 m/s: every part a collision event names is on no member after the step and has its `partDestroyed`); `sweep.test.ts` holds the event against the island's parts after every step and has a 30 m/s row (4,804 parts named, 0 on a member) |
+| 2 [2] | a vessel in two pairs in one tick: the second pair's damage on the wrong part | CURED | 78693abb | `collisionPlans.test.ts` (the reviewer's five two-ferry cases: the port nothing touched stands; with the fragment rule out of the way the parts destroyed ARE the parts the events name) |
+
+### 15.2 Finding [4]: how it is cured, and when a followed member is Armed
+
+- `encodeMember` (codec.ts) brings the member to the island's tick itself (`IslandImpl.fresh`): one place for every
+  blob of a member. The control tick's write loop, `contactOutcomes`' look at the twins that are not touched and
+  `outcomePending` ask first. `fresh` is a function of the tick and the member's bytes (`encode()` always called
+  it): no flight, byte or hash of the island changes.
+- **WHEN A FOLLOWED MEMBER IS ARMED** (the reviewer read it and could not produce it). A member that took the
+  sub-stepped path is integrated for good (`Rec.forceIntegrate`, set in `stepGroup`; in orbit nothing clears it):
+  it never goes on its conic, so it is never Armed while followed. The members that are followed WITHOUT having
+  been in a contact are the pieces born of a break (`followOps`' `cut`: followed from birth for
+  `outcomeFollowTime`) and a member with a threshold outcome; such a piece is on its conic after
+  `coastTimeToRails` and Armed at the next control tick WHEN NOTHING FREE IS INSIDE THE ARMED MARGIN (200 m) -
+  which no blast (60 m/s at most) and no collision brings about between two survivors inside one second. It
+  needs the neighbours GONE: removed by the host (an expiry, a recovery, a hand-over to another island) or
+  destroyed in that second. The case removes the remains by the host's `remove` operation.
+- **A THING SEEN ON THE WAY, NOT CHANGED: `forceIntegrate` IS NEVER CLEARED IN ORBIT.** A member that was once in
+  a contact group stays integrated (cause 'entry' by `integrationCause`) until its own state needs integration
+  or it climbs away from an away body's ground: in a low orbit, for good. It keeps such debris out of the Armed
+  tier (cost: every piece of a wreck that ever touched is stepped at every tick for the rest of its life) and
+  it is why the reviewer's survivors "stayed in the Full tier". It is state (the island's bytes); changing it
+  changes when members go on rails. The lead's to order.
+
+### 15.3 Findings [1] and [2]: the rule of a tick's collision plans (`IslandImpl.collide`, `applyPlan`)
+
+1. Every pair's plan is made first, in the island's pair order, on the vessels as the tick left them. An impact
+   names its parts by their index in the part list the pass looked at: `stepGroup` keeps that list per member
+   (taken when the member's sub-steps begin); an index is carried to the vessel as it stands by the part object
+   (a part the vessel's own step shed or destroyed since destroys nothing).
+2. What the plans of all its pairs destroy and cut of one vessel is one list (a joint is cut when any pair's
+   acceleration breaks it and neither of its two parts is destroyed), applied once, when the first pair that
+   names the vessel is reached in the pair order; its new vessels count among that pair's fragments
+   (`maxFragmentsPerCollision`).
+3. A part is named by its instance id and the craft it was of before the cut, that craft or one derived from it
+   (`findPartOfLineage`, src/sim/vessel/ids.ts): a cut-off piece is a new craft and the part's KEY there is
+   another. A `partDestroyed` event of a part on a cut-off piece names it by the key it has there
+   (`ferry-a.sc-apex-cover/sc-port`); the `collision` event by the key it had at the impact (`ferry-a/sc-port`).
+- A collision of one pair in which no joint above a destroyed part breaks is what it was, to the bit.
+- WITHIN ONE TICK THE PAIRS ARE NOT INDEPENDENT, and that is physics, not an index: with ferry A at 30 m/s on one
+  side, ferry B at 5 m/s on the other meets a station that A has already pushed (17 m/s between the centres),
+  and B's own plan names the core too; with both at 30 m/s the station cannot give way, A goes deeper than it
+  does alone and its capsule's rim reaches the aft port (A's event names it). The cases hold what is exact: the
+  port nothing touched stands, and destroyed = named.
+- **NOT CURED, SEEN BY THE SWEEP'S NEW ROW:** at 30 m/s, followed for a second after the crash, the ferry's last part
+  meets the hull a second time 15 ticks after the first impact and stands up to 118.72 mm in it for four ticks
+  (two sub-steps' travel is 125 mm; the rows at 10 and 300 m/s hold one). The same on the commit before
+  (`out/scratch/contact-docking/b8/s4.out.txt`). Not a pass-through; not explained this round.
+- RESTATED: `breakupOutcomes.test.ts` (the stack on its own wreckage is a vessel in several pairs at every tick): 24
+  members at most and 20 split and destroy operations where the stale index made 25 and 21; 40 outcomes in
+  the first second (38 state forms) where there were 46 (44).
