@@ -8,11 +8,15 @@
  * first stage took. The link meanwhile carried the definitions' last files and little else.
  *
  * Here the entry (main.ts, the small chunk) asks AT ONCE, before the definitions' files and beside the program's
- * download: the endpoint document; and when that answers, the pack list of its first API candidate and THE BOOT
- * PACK. `fetch` is what `resolveDelivery` is handed in place of the platform's: it answers those three addresses
- * from the requests made ahead - each once, with the answer they got, a failure included - and everything else
- * from the platform. The delivery's own checks (the document's shape, the pack's length and hash) are what they
- * were: this module reads only the two addresses it needs out of the document and decides nothing.
+ * download: the endpoint document; and when that answers, the pack list of its first API candidate. THE BOOT
+ * PACK IS ASKED FOR WHEN THE PROGRAM HAS ARRIVED (`programArrived()`: the entry calls it when the program's
+ * chunk is in): asked for with the document (run c14) its 8 MB shared the link with the program's 4 MB - the
+ * program ran at 2.02 s where it ran at 1.32 s, the title on black stood at 3.72 s and 14.2 MB where it stood at
+ * 3.5 s and 5.1 MB, and the pack was with the reader 0.3 s sooner. `fetch` is what `resolveDelivery` is handed in
+ * place of the platform's: it answers those three addresses from the requests made ahead - each once, with the
+ * answer they got, a failure included - and everything else from the platform. The delivery's own checks (the
+ * document's shape, the pack's length and hash) are what they were: this module reads only the two addresses
+ * it needs out of the document and decides nothing.
  *
  * THE PACK'S BYTES ARE READ HERE AS THEY ARRIVE (a response nobody reads stalls when the browser's pipe is full)
  * and handed over whole.
@@ -33,10 +37,18 @@ export interface DeliveryAhead {
   /** The platform's `fetch`, with the endpoint document, the first pack list and the boot pack answered from the requests made ahead. */
   fetch: FetchFn;
   /**
-   * Resolved when everything this module asks for has been ASKED FOR (the document has answered and its two
-   * follow-ups are on their way, or there are none): the definitions' files are queued behind it, not in front.
+   * Resolved when the endpoint document has answered and the pack list is on its way (or there is none): the
+   * definitions' files are queued behind these two small requests, not in front.
    */
   issued: Promise<void>;
+  /**
+   * THE PROGRAM HAS ARRIVED: the boot pack is asked for now (when the document has answered; once). Not before:
+   * asked for with the document, its megabytes shared the link with the program's and the program ran 0.7 s
+   * later (run c14: at 2.02 s where it ran at 1.32; the title on black at 3.72 s and 14.2 MB where it was at
+   * 3.5 s and 5.1 MB) for a pack that was with the reader 0.3 s sooner. The title on black is the first thing a
+   * visitor sees (the lead's word): the pack's megabytes cross behind the program's.
+   */
+  programArrived(): void;
 }
 
 /** The address a request is for, absolute. */
@@ -50,9 +62,13 @@ function hrefOf(input: RequestInfo | URL, pageUrl: string): string | null {
 }
 
 export function deliveryAhead(platform: FetchFn, pageUrl: string, opts: { /** False: the page reads plain files and asks for no document (the dev server's page). */ askEndpoints: boolean; /** False: no boot pack (`&bootpack=0`). */ bootPack: boolean }): DeliveryAhead {
-  if (!opts.askEndpoints) return { fetch: platform, issued: Promise.resolve() };
+  if (!opts.askEndpoints) return { fetch: platform, issued: Promise.resolve(), programArrived: () => undefined };
   /** Address -> the answer asked for ahead; taken once. */
   const ahead = new Map<string, Promise<Response>>();
+  /** Addresses that were asked of the platform through `fetch` below: nothing is asked for ahead that the delivery has already asked for itself. */
+  const passed = new Set<string>();
+  let arrive: () => void = () => undefined;
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
   const keep = (href: string, answer: Promise<Response>): void => {
     // (Awaited by the delivery when it asks; a failure nobody has asked about yet must not be unhandled.)
     answer.catch(() => undefined);
@@ -81,20 +97,25 @@ export function deliveryAhead(platform: FetchFn, pageUrl: string, opts: { /** Fa
       const pack = doc?.bootPack?.url;
       if (opts.bootPack && typeof pack === 'string') {
         const packUrl = new URL(pack, pageUrl).href;
-        // Read whole as it arrives, and handed over as a response of its own with the same status.
-        keep(
-          packUrl,
-          measured(
-            "the boot pack's bytes (asked for by the entry)",
-            platform(packUrl).then(async (got) => new Response(got.ok ? await got.arrayBuffer() : null, { status: got.status, statusText: got.statusText })),
-          ),
-        );
+        // THE PACK, WHEN THE PROGRAM HAS ARRIVED (not awaited here: `issued` is the two small requests). Read whole
+        // as it arrives, and handed over as a response of its own with the same status.
+        void arrived.then(() => {
+          if (passed.has(packUrl)) return;
+          keep(
+            packUrl,
+            measured(
+              "the boot pack's bytes (asked for by the entry when the program had arrived)",
+              platform(packUrl).then(async (got) => new Response(got.ok ? await got.arrayBuffer() : null, { status: got.status, statusText: got.statusText })),
+            ),
+          );
+        });
       }
     })
     // (A document that cannot be read or is not the document: the delivery says so when it asks; nothing more is asked for ahead.)
     .catch(() => undefined);
   return {
     issued,
+    programArrived: () => arrive(),
     fetch(input, init) {
       const method = (init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET')).toUpperCase();
       const href = method === 'GET' ? hrefOf(input, pageUrl) : null;
@@ -103,6 +124,7 @@ export function deliveryAhead(platform: FetchFn, pageUrl: string, opts: { /** Fa
         ahead.delete(href);
         return answer;
       }
+      if (href !== null) passed.add(href);
       return platform(input, init);
     },
   };

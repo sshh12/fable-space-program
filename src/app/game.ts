@@ -997,31 +997,37 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       targetEv100: e.targetEv100,
       settledFrames: settled,
     });
-    // THE KEY IS OFFERED: what waited behind it has the link now, in the order of who needs it first - the
-    // home bodies' heights (the turntable's craft, a launch), then what the page held back (the Milky Way's
-    // faces: delivery.ts `release`), then the calibration's data (`firstCalibration`, from the next frame).
+    // THE KEY IS OFFERED: what waited behind it has the link now - the home bodies' heights (the turntable's
+    // craft, a launch) and the craft's, the pad's and the cabin's data at once; behind the sites' body's heights
+    // that body's material set and what the page held back (the Milky Way's faces: delivery.ts `release`); then
+    // the calibration's data (`firstCalibration`, from the next frame).
     bootTimeline.play = performance.now();
     sampleCompilations();
     clearInterval(compilationsTimer);
     startHomeHeights();
+    if (menu) {
+      // THE CRAFT'S, THE PAD'S AND THE CABIN'S DATA ARE ASKED FOR NOW, AT THE KEY (the lead's word on the legs of
+      // run l1): the turntable's craft and its pad are the hub's first picture below the planet, and a flight
+      // shows the cabin. A part's and a structure's geometry is generated in a worker and its maps arrive reduced
+      // copies first (`askTextures` asks for both); a cabin's geometry is built in a worker when a cabin of its
+      // layout is first in the scene or asked for (request app-integration-35: not before the title's first
+      // frame, where the worker would take a core from the terrain's tiles). Asked for only when the sites'
+      // body's heights were in, as before, they arrived 5.8 s INTO a quick player's transit on a 50 Mbit/s link:
+      // one step of the cabin's upload and a 2048-square map held three frames there, 33, 183 and 317 ms. A cabin
+      // that cannot be built is reported by the feature itself, once.
+      const home = menu.hooks() as { homeSite?: unknown; homePad?: unknown };
+      if (typeof home.homeSite === 'string' && typeof home.homePad === 'string') features.site.askTextures(home.homeSite, home.homePad);
+      for (const id of Object.keys(defs.vehicles)) if (isPresentableVehicle(defs, id)) features.vessels.askTextures(id);
+      for (const id of Object.keys(cockpitLayouts(defs))) void features.cockpit.askCabin(id).catch(() => undefined);
+    }
     const held = homeHeights as HomeHeights | null;
     void (held ? held.first : Promise.resolve()).then(() => {
-      // The turntable's craft and its pad are the hub's first picture below the planet: their textures are asked
-      // for ahead (the vehicle package loads them when a craft or a pad is in the scene, reduced copies first),
-      // and the material set of the sites' body with them (the terrain feature loads a set's layers when the
-      // camera comes within their range: asked for only then, the cut to the turntable or a transit's dive to
-      // the pad finds the terrain busy for the whole set).
+      // Behind the sites' body's heights: the material set of that body (the terrain feature loads a set's layers
+      // when the camera comes within their range: asked for only then, the cut to the turntable or a transit's
+      // dive to the pad finds the terrain busy for the whole set), and what the page held back (the Milky Way).
       if (menu) {
         const sitesBody = homeBodies[0];
         if (sitesBody !== undefined) features.terrain.requestMaterials(sitesBody).catch((e: unknown) => reportError(`terrain: the material set of ${sitesBody}: ${e instanceof Error ? e.message : String(e)}`));
-        const home = menu.hooks() as { homeSite?: unknown; homePad?: unknown };
-        if (typeof home.homeSite === 'string' && typeof home.homePad === 'string') features.site.askTextures(home.homeSite, home.homePad);
-        for (const id of Object.keys(defs.vehicles)) if (isPresentableVehicle(defs, id)) features.vessels.askTextures(id);
-        // The cabins a flight will show (request app-integration-35): a cabin's geometry is built in a worker when
-        // a cabin of its layout is first in the scene or asked for; asked for here it is there when its craft is
-        // (and not before the title's first frame, where its worker would take a core from the terrain's tiles).
-        // A cabin that cannot be built is reported by the feature itself, once.
-        for (const id of Object.keys(cockpitLayouts(defs))) void features.cockpit.askCabin(id).catch(() => undefined);
       }
       deps.delivery.release();
     });

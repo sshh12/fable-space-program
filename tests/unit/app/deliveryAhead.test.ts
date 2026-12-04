@@ -40,7 +40,7 @@ function platform() {
 }
 
 describe('the delivery asked for by the entry', () => {
-  it('asks for the endpoint document at once, and for the first pack list and the boot pack when it has answered', async () => {
+  it('asks for the endpoint document at once, for the first pack list when it has answered, and for the boot pack only when the program has arrived', async () => {
     const p = platform();
     const ahead = deliveryAhead(p.fetchFn, PAGE, { askEndpoints: true, bootPack: true });
     expect(p.asked.map((a) => a.url)).toEqual([DOC_URL]);
@@ -51,9 +51,40 @@ describe('the delivery asked for by the entry', () => {
     expect(issued).toBe(false);
     p.answer(DOC_URL, JSON.stringify(documentOf()));
     await p.settle();
-    // The first API candidate's list and the pack are on their way; `issued` says so before either has answered.
-    expect(p.asked.map((a) => a.url)).toEqual([DOC_URL, LIST_URL, PACK_URL]);
+    // The first API candidate's list is on its way; `issued` says so before it has answered. NO PACK YET: the
+    // program's megabytes have the link.
+    expect(p.asked.map((a) => a.url)).toEqual([DOC_URL, LIST_URL]);
     expect(issued).toBe(true);
+    ahead.programArrived();
+    await p.settle();
+    expect(p.asked.map((a) => a.url)).toEqual([DOC_URL, LIST_URL, PACK_URL]);
+    // Said twice, asked once.
+    ahead.programArrived();
+    await p.settle();
+    expect(p.asked).toHaveLength(3);
+  });
+
+  it('the program arrives before the document has answered: the pack is asked for when the document answers', async () => {
+    const p = platform();
+    const ahead = deliveryAhead(p.fetchFn, PAGE, { askEndpoints: true, bootPack: true });
+    ahead.programArrived();
+    await p.settle();
+    expect(p.asked.map((a) => a.url)).toEqual([DOC_URL]);
+    p.answer(DOC_URL, JSON.stringify(documentOf()));
+    await p.settle();
+    expect(p.asked.map((a) => a.url)).toEqual([DOC_URL, LIST_URL, PACK_URL]);
+  });
+
+  it('a pack the delivery has already asked for itself is not asked for a second time', async () => {
+    const p = platform();
+    const ahead = deliveryAhead(p.fetchFn, PAGE, { askEndpoints: true, bootPack: true });
+    p.answer(DOC_URL, JSON.stringify(documentOf()));
+    await ahead.issued;
+    // The delivery is quicker than the entry's word: its request is the platform's.
+    void ahead.fetch(PACK_URL);
+    ahead.programArrived();
+    await p.settle();
+    expect(p.asked.map((a) => a.url)).toEqual([DOC_URL, LIST_URL, PACK_URL]);
   });
 
   it('answers each of the three once from the requests made ahead, and everything else from the platform', async () => {
@@ -61,6 +92,8 @@ describe('the delivery asked for by the entry', () => {
     const ahead = deliveryAhead(p.fetchFn, PAGE, { askEndpoints: true, bootPack: true });
     p.answer(DOC_URL, JSON.stringify(documentOf()));
     await ahead.issued;
+    ahead.programArrived();
+    await p.settle();
     p.answer(LIST_URL, JSON.stringify({ packs: [] }));
     p.answer(PACK_URL, PACK);
     // The delivery's own requests: no new request of the platform.
@@ -84,6 +117,8 @@ describe('the delivery asked for by the entry', () => {
     const ahead = deliveryAhead(p.fetchFn, PAGE, { askEndpoints: true, bootPack: true });
     p.answer(DOC_URL, JSON.stringify(documentOf()));
     await ahead.issued;
+    ahead.programArrived();
+    await p.settle();
     p.fail(PACK_URL, 'the link went');
     p.answer(LIST_URL, 'not here', 404);
     await expect(ahead.fetch(PACK_URL)).rejects.toThrow('the link went');
@@ -93,6 +128,8 @@ describe('the delivery asked for by the entry', () => {
     const again = deliveryAhead(q.fetchFn, PAGE, { askEndpoints: true, bootPack: true });
     q.answer(DOC_URL, JSON.stringify(documentOf()));
     await again.issued;
+    again.programArrived();
+    await q.settle();
     q.answer(PACK_URL, 'gone', 404);
     expect((await again.fetch(PACK_URL)).status).toBe(404);
   });
@@ -131,6 +168,8 @@ describe('the delivery asked for by the entry', () => {
     const noPack = deliveryAhead(q.fetchFn, PAGE, { askEndpoints: true, bootPack: false });
     q.answer(DOC_URL, JSON.stringify(documentOf()));
     await noPack.issued;
+    noPack.programArrived();
+    await q.settle();
     expect(q.asked.map((a) => a.url)).toEqual([DOC_URL, LIST_URL]);
   });
 
@@ -139,6 +178,8 @@ describe('the delivery asked for by the entry', () => {
     const ahead = deliveryAhead(p.fetchFn, PAGE, { askEndpoints: true, bootPack: true });
     p.answer(DOC_URL, JSON.stringify(documentOf()));
     await ahead.issued;
+    ahead.programArrived();
+    await p.settle();
     p.answer(LIST_URL, JSON.stringify({ packs: [] }));
     p.answer(PACK_URL, PACK);
     const handed: Uint8Array[] = [];

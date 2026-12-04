@@ -44,12 +44,13 @@ function showFatal(message: string): void {
 
 // WHAT THE ENTRY ASKS FOR BESIDE THE PROGRAM'S DOWNLOAD (the cold start's first seconds: nothing waits for the
 // megabytes of the program that does not need them).
-// FIRST, where the data comes from and the boot pack (deliveryAhead.ts): the endpoint document, and when it
-// answers the pack list and the pack. Asked for by the program they were queued behind the definitions' files
-// (run c12: the document answered a second late, the pack was asked for at 2.33 s, the terrain's start stood
-// 1.58 s for it).
+// FIRST, where the data comes from (deliveryAhead.ts): the endpoint document, and when it answers the pack list.
+// Asked for by the program they were queued behind the definitions' files (run c12: the document answered a
+// second late, the boot pack was asked for at 2.33 s, the terrain's start stood 1.58 s for it). THE BOOT PACK
+// ITSELF IS ASKED FOR WHEN THE PROGRAM HAS ARRIVED (below): beside the program its megabytes delayed the
+// program's start and the title on black (run c14).
 // THEN THE DEFINITIONS (defsAhead.ts): their listing now, their 235 files - a round trip each, less than a
-// megabyte in all - behind the pack's request; asked for by the program they were 1.9 s of the cold start in
+// megabyte in all - behind those two requests; asked for by the program they were 1.9 s of the cold start in
 // which the link stood nearly idle (run c10).
 const entryAt = performance.now();
 const askEndpoints = settings.endpoints ?? !servedByDevServer();
@@ -57,6 +58,8 @@ const ahead = deliveryAhead(window.fetch.bind(window), location.href, { askEndpo
 const definitions = definitionsAhead('/defs', ahead.issued);
 import('./boot')
   .then((program) => {
+    // THE PROGRAM HAS ARRIVED: the boot pack's megabytes cross the link from here on, not beside the program's.
+    ahead.programArrived();
     // (The boot's steps as user-timing measures, `app.boot.<step>`: the cold-start spec reads them into its record.)
     performance.measure('app.boot.program (requested by the entry, loaded and run)', { start: entryAt, end: performance.now() });
     return program.bootGame({ settings, direct, testApi, loading, bootProgress, definitions, askEndpoints, fetch: ahead.fetch, onFatal: showFatal });
