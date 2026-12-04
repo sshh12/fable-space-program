@@ -160,6 +160,23 @@ the stated speed. Nobody flies at exactly 2.5; stated because the edge was asked
   breaks no joint (`probe-physics` P1); from 2.5 to 6.0 m/s it loses its docking port (tolerance 2.5) and nothing else, and
   the station nothing.
 - An undock with RCS translation held against the station: no pass-through, the ferry rests on the hull (`probe-physics` P3).
+- THE REPLICA'S TRUTH UNDER A SENDER THAT REALLY DROPS OUTCOMES (at-head 791e4a8d, `probe-replica`; the builders' fuzz says
+  `outcomeLost` and still delivers every operation - here a dropped outcome IS NOT DELIVERED, the word reaches the island
+  0 to 30 ticks later, structural operations are always delivered). Scene A, the stack that comes down on what it left
+  on its pad (25 members, the pilot's craft in the wreck, members held on the body, `outcomeLost` also said of held
+  members at random), 6 seeded runs: 113 to 214 outcomes a run, 13 to 116 of them not delivered (6 to 35 state forms),
+  36 to 76 words of a member held on the body, two runs with the island sent whole in the middle of the wreck
+  (`replicaLost` of every member). Scene B, a seeded wreck in orbit with the pilot's capsule inside it, thrusting, 10
+  runs: 103 to 412 outcomes, 31 to 152 not delivered (18 to 69 state forms). IN ALL 16: no operation refused by the
+  replica; from two seconds after the last drop the builders' law (`replicaAgrees`) held at every control tick; at the
+  end every member the server does not follow is the server's leaf for leaf and hold for hold; scene A ends on one hash
+  (scene B's wrecks still touch at the end: 2 to 4 members followed, inside the tolerances). The one way I found to
+  break it is finding 4.
+- THE GOLDEN FLIGHT (working tree at HEAD `ccb11f0f`, whose package paths are those of 791e4a8d; `npm run test:mission`
+  through the gate, once; it does not start through at-head): 38 of 39; the one red is
+  `tests/mission/full-mission.test.ts:526`, the tile-identity line (earth `2344143b520fd3c4`, moon `76a83c421fcae8c9`
+  flown against `f5e6ef420bda7cea`, `597c5d666b132450` recorded), which stands AFTER the two lines that hold the step
+  count and the state hash against `tests/mission/golden.json` (`d534fd6218d2189d`): those passed.
 
 ## WHAT I COULD NOT CHECK
 
