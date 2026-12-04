@@ -179,6 +179,8 @@ export interface LongInterval {
   shaders: { pendingBefore: number; pending: number; totalBefore: number; total: number };
   /** Main-thread time of the frame function before this one, ms. */
   previousFrameMs: number;
+  /** The slice of the launch's rehearsal taken after the frame before this one, if one was: its phase and its time, ms (launchRehearsal.ts). */
+  rehearsal?: { phase: string; sliceMs: number };
 }
 
 export interface GameDeps {
@@ -1223,6 +1225,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   };
   /** At the beginning of a frame: its interval goes into the boot's timeline, and a late one is noted with what the page knows of the wait. */
   const noteInterval = (now: number, ms: number): void => {
+    // (The slice of the rehearsal taken behind the frame before, if one was: taken from the driver every frame.)
+    const slice = rehearsal?.takeLast() ?? null;
     // (The first frame's "interval" began when the loop was made: it is no display interval.)
     if (frames === 0) return;
     if (bootTimeline.frames.length < BOOT_FRAMES_MAX && (bootTimeline.play === null || now - bootTimeline.play <= FRAMES_AFTER_KEY_MS)) bootTimeline.frames.push([now, ms]);
@@ -1241,6 +1245,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       textures: { pendingBefore: seen.texturesPending, pending: t.pending, totalBefore: seen.texturesTotal, total: t.total },
       shaders: { pendingBefore: seen.shadersPending, pending: c.pending, totalBefore: seen.shadersTotal, total: c.total },
       previousFrameMs: seen.functionMs,
+      ...(slice ? { rehearsal: slice } : {}),
     });
     if (lateFrames.length > LONG_INTERVALS) lateFrames.shift();
   };

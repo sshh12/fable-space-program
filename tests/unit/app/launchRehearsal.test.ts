@@ -117,6 +117,22 @@ describe('the launch rehearsal: which frame takes a slice', () => {
     expect(t.calls).toHaveLength(8);
   });
 
+  it('hands the slice taken behind a frame to whoever asks next, once', async () => {
+    const t = rig(LAUNCH);
+    expect(t.driver.takeLast()).toBeNull();
+    await t.frame('menu', 2);
+    expect(t.driver.takeLast()).toEqual({ phase: 'making', sliceMs: expect.closeTo(10.6, 9) });
+    expect(t.driver.takeLast()).toBeNull();
+    // A frame that takes none leaves none.
+    await t.frame('menu', 9);
+    expect(t.driver.takeLast()).toBeNull();
+    // While a slice's promise jobs are still due it is not handed over yet.
+    await t.frame('menu', 2, true);
+    expect(t.driver.takeLast()).toBeNull();
+    for (const j of t.jobs.splice(0)) j();
+    expect(t.driver.takeLast()).toEqual({ phase: 'opening', sliceMs: expect.closeTo(5, 9) });
+  });
+
   it('begins only with the menu at rest, and asks again in a later frame while what it needs is not there', async () => {
     const t = rig(LAUNCH, false);
     await t.frame('transit', 1);

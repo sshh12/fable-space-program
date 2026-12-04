@@ -84,6 +84,8 @@ export interface LaunchRehearsal {
   frame(place: RehearsalPlace, frameMs: number): void;
   /** The flight the rehearsal was for begins, or the page goes: a rehearsal that is not over is given up. */
   end(): void;
+  /** The slice taken since the last call, if one was and its work has ended: its phase and its time, ms (a late frame is noted with the slice before it). */
+  takeLast(): { phase: Rehearsal['phase']; sliceMs: number } | null;
   report(): LaunchRehearsalReport;
 }
 
@@ -98,6 +100,7 @@ export function createLaunchRehearsal(deps: LaunchRehearsalDeps): LaunchRehearsa
   let error: string | null = null;
   const phases: Partial<Record<Rehearsal['phase'], PhaseCount>> = {};
   let listed: LaunchRehearsalReport['listed'] = [];
+  let last: { phase: Rehearsal['phase']; sliceMs: number } | null = null;
 
   const over = (): boolean => state === 'done' || state === 'ended' || state === 'failed';
 
@@ -148,6 +151,7 @@ export function createLaunchRehearsal(deps: LaunchRehearsalDeps): LaunchRehearsa
         count.ms += sliceMs;
         count.longestMs = Math.max(count.longestMs, sliceMs);
         longestFrameWithSliceMs = Math.max(longestFrameWithSliceMs, frameMs + sliceMs);
+        last = { phase, sliceMs };
         if (sliceMs >= LISTED_SLICE_MS) {
           listed.push({ phase, sliceMs, frameMs });
           listed.sort((a, b) => b.sliceMs - a.sliceMs);
@@ -160,6 +164,11 @@ export function createLaunchRehearsal(deps: LaunchRehearsalDeps): LaunchRehearsa
       const begun = rehearsal !== null;
       state = begun && rehearsal!.done ? 'done' : 'ended';
       if (state === 'ended') rehearsal?.dispose();
+    },
+    takeLast() {
+      const taken = last;
+      last = null;
+      return taken;
     },
     report: () => ({
       state,

@@ -24,6 +24,7 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { LongInterval } from '../../../src/app/game';
+import type { LaunchRehearsalReport } from '../../../src/app/launchRehearsal';
 import { assertDiscreteGpu, expect, measureHarnessClock, openPage, saveScreenshot, test, withGpuLock } from '../harness';
 import { gpuMadeBetween, heroSettled, hooks, key, longFrameLine, mainThreadSince, recordGpuMade, waitMain, watchMainThread, type LongFrame } from './menuDriver';
 
@@ -40,6 +41,10 @@ interface Leg {
   median: number;
   longest: number;
   of33: number;
+  /** Main-thread time of the frame function over the leg's last 300 frames, ms. */
+  frameFunction: { p50: number; p99: number; max: number };
+  /** Where the launch's rehearsal stood at the leg's end, in words. */
+  rehearsal: string;
   /** Tasks of 50 ms or more in the leg (ms since its beginning). */
   tasks: { at: number; ms: number }[];
   long: Named[];
@@ -80,6 +85,7 @@ function causesOf(l: LongInterval, made: readonly string[], browser: LongFrame |
   // (A frame of the menu writes under a megapixel: tiles a few at a time, a model's map in bands. Four or more in one interval is an upload worth naming.)
   if (megapixels >= 4) out.push(`${written.length} texture writes, ${megapixels.toFixed(1)} megapixels`);
   if (l.previousFrameMs >= 8) out.push(`the frame function before it took ${l.previousFrameMs.toFixed(1)} ms`);
+  if (l.rehearsal) out.push(`A SLICE OF THE LAUNCH'S REHEARSAL ran behind the frame before it: ${l.rehearsal.phase}, ${l.rehearsal.sliceMs.toFixed(1)} ms after a frame function of ${l.previousFrameMs.toFixed(1)} ms`);
   const scripts = browser?.scripts.filter((s) => s.ms >= 5) ?? [];
   if (scripts.length > 0) out.push(`scripts: ${scripts.map((s) => `${s.ms.toFixed(0)} ms ${s.source}`).join('; ')}`);
   return out;
@@ -97,6 +103,7 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
   const legs: Leg[] = [];
   let clock = { p50: 0, hz: 0 };
   let intakeAtEnd: unknown = null;
+  let rehearsalAtEnd: LaunchRehearsalReport | null = null;
   let delivery: unknown = null;
 
   await withGpuLock(async () => {
@@ -123,9 +130,21 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
           const madeIn = made.filter((x) => x.at > l.at - l.ms && x.at <= l.at).map((x) => x.line);
           return { atS: Number(((l.at - from) / 1000).toFixed(2)), ms: Number(l.ms.toFixed(1)), causes: causesOf(l, madeIn, browser), page: l, browser, made: madeIn };
         });
-      const row: Leg = { leg, frames: m.intervals.length, median: Number((sorted[Math.floor(sorted.length / 2)] ?? 0).toFixed(2)), longest: Number((sorted[sorted.length - 1] ?? 0).toFixed(1)), of33: m.intervals.filter((ms) => ms >= 33).length, tasks: m.tasks, long: named };
+      // The frame function's own time over the leg's last 300 frames, and where the launch's rehearsal stands.
+      const { cpu, rehearsal } = await page.evaluate(() => ({ cpu: window.__app!.cpu().frame, rehearsal: window.__app!.rehearsal() }));
+      const row: Leg = {
+        leg,
+        frames: m.intervals.length,
+        median: Number((sorted[Math.floor(sorted.length / 2)] ?? 0).toFixed(2)),
+        longest: Number((sorted[sorted.length - 1] ?? 0).toFixed(1)),
+        of33: m.intervals.filter((ms) => ms >= 33).length,
+        frameFunction: { p50: Number(cpu.p50.toFixed(2)), p99: Number(cpu.p99.toFixed(2)), max: Number(cpu.max.toFixed(2)) },
+        rehearsal: rehearsal ? `${rehearsal.state}${rehearsal.phase ? ` (${rehearsal.phase})` : ''}: ${rehearsal.slices} slices, ${rehearsal.launchSlices} of the launch, ${rehearsal.frames} frames flown, ${rehearsal.waits} waits; no room in ${rehearsal.noRoom} frames, not here in ${rehearsal.notHere}` : 'none',
+        tasks: m.tasks,
+        long: named,
+      };
       legs.push(row);
-      console.log(`legs: ${leg}: ${row.frames} frames, median ${row.median} ms, the longest ${row.longest} ms, ${row.of33} of 33 ms or more; tasks of 50 ms or more: ${row.tasks.map((x) => `${x.ms.toFixed(0)} ms at ${(x.at / 1000).toFixed(2)} s`).join(', ') || 'none'}`);
+      console.log(`legs: ${leg}: ${row.frames} frames, median ${row.median} ms, the longest ${row.longest} ms, ${row.of33} of 33 ms or more; the frame function p50 ${row.frameFunction.p50} ms, p99 ${row.frameFunction.p99} ms; tasks of 50 ms or more: ${row.tasks.map((x) => `${x.ms.toFixed(0)} ms at ${(x.at / 1000).toFixed(2)} s`).join(', ') || 'none'}; the rehearsal ${row.rehearsal}`);
       for (const n of named) {
         console.log(`legs:   ${n.ms} ms at ${n.atS} s (frame ${n.page.frame}, screen "${n.page.screen}"): ${n.causes.join(' | ') || 'NOTHING OF THE PAGE ACCOUNTS FOR IT'}`);
         if (n.browser) console.log(`legs:     the browser's record: ${longFrameLine(n.browser)}`);
@@ -160,6 +179,7 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
     await saveScreenshot(page, 'app-integration-1', `legs${RUN ? `-${RUN}` : ''}-${PRODUCTION ? 'production' : 'dev'}-4-pad`);
     expect((await hooks(page)).flown, 'the shell named the craft that is flown').not.toBeNull();
 
+    rehearsalAtEnd = await page.evaluate(() => window.__app!.rehearsal());
     intakeAtEnd = await page.evaluate(() => window.__app!.terrainIntake());
     delivery = await page.evaluate(() => {
       const d = window.__delivery?.() ?? null;
@@ -187,6 +207,9 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
     tree: { commit: git('rev-parse --short=8 HEAD'), modified: git('status --short --untracked-files=no').split('\n').filter((l) => l.trim() !== '').map((l) => l.trim()) },
     clock,
     intakeAtEnd,
+    // The launch's rehearsal when the flight had the view (launchRehearsal.ts): how far it got before the hand-over,
+    // its slices and their time by phase, the longest frame function and slice together.
+    rehearsal: rehearsalAtEnd,
     delivery,
     legs,
     errors,
@@ -196,6 +219,11 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
   fs.writeFileSync(path.join(out, `legs-${PRODUCTION ? 'production' : 'dev'}${RUN ? `-${RUN}` : ''}.json`), JSON.stringify(record, null, 2));
   console.log(`legs: the harness clock ${clock.p50.toFixed(2)} ms (${clock.hz.toFixed(2)} Hz); the intake at the end: ${JSON.stringify(intakeAtEnd)}; the tree ${record.tree.commit}${record.tree.modified.length > 0 ? ` with ${record.tree.modified.length} tracked file(s) modified beyond it` : ''}`);
 
+  const reh = rehearsalAtEnd as LaunchRehearsalReport | null;
+  if (reh) {
+    const perPhase = Object.entries(reh.phases).map(([phase, c]) => `${phase} ${c!.slices} slices, ${c!.ms.toFixed(1)} ms in all, the longest ${c!.longestMs.toFixed(1)} ms`);
+    console.log(`legs: THE LAUNCH'S REHEARSAL at the hand-over: ${reh.state}; ${reh.slices} slices of work (${reh.launchSlices} of the launch), ${reh.frames} frames flown, ${reh.waits} waits; ${perPhase.join('; ') || 'no slice taken'}; no room in ${reh.noRoom} frames, not here in ${reh.notHere}; the longest frame function and slice together ${reh.longestFrameWithSliceMs.toFixed(1)} ms; slices of 5 ms or more: ${reh.listed.map((l) => `${l.phase} ${l.sliceMs.toFixed(1)} ms after a frame of ${l.frameMs.toFixed(1)} ms`).join(', ') || 'none'}; run once: ${reh.warmed.join(', ') || 'nothing'}${reh.error ? `; ERROR: ${reh.error}` : ''}`);
+  }
   expect.soft(errors, 'no error on the page').toEqual([]);
   // THE LINE OF REQUEST app-integration-33: with a turn given, the height authority has an intake and no slice of
   // it is larger than the stated one.
