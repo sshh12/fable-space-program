@@ -275,8 +275,10 @@ await coreOf(ctx).shaders.warm([a, b, c]);
 - A build must be repeatable (it is: it runs again whenever one of its chunks is replaced) and must not
   depend on anything but shader modules, layouts and the descriptor. A build that reads from a pipeline it
   has just created (`getBindGroupLayout`) is run again when that pipeline exists; a chunk replaced while
-  the pipelines are being created (another feature's `init`) is followed, the pipelines of the new source
-  are created ahead as well.
+  the pipelines are being created (another feature's `init`) is followed AT ONCE: the creation of the new
+  source begins at the registration, beside the stale one (which the browser cannot take back); the stale
+  one is not waited for, no longer counts as outstanding, and its result is dropped (request `core-11`: it
+  was waited for, and the cold start had the lighting created twice, one behind the other).
 - Errors arrive where they did: an asynchronous creation that fails is left to `get()`, a build that throws
   makes `warm` reject with that error.
 - Awaited at the end of `init` it keeps the order you had (the pipelines exist when `init` returns). Started
@@ -298,6 +300,28 @@ everything the features started exists: the first frame then compiles nothing of
 this). `RendererOptions.pipelineWarm: false`, or `warm=0` in the address of any page, switches the creation
 ahead off (every pipeline is compiled where it is first needed, as before): for comparison, and to rule the
 asynchronous compiles out when a driver misbehaves.
+
+**A host that starts features side by side** (the app's first stage; request `core-11`) says so, because the
+lighting's pipeline takes the browser seconds and must be created once:
+
+```ts
+renderer.stageBegins();                    // before the stage's first addFeature
+const starts = features.map((f) => renderer.addFeature(f));   // side by side
+renderer.stageRegistered();                // when every feature that replaces a default chunk has registered its own
+await Promise.all(starts);
+await renderer.warm();                     // waits for all of it, as before (and ends a stage that was not ended)
+```
+
+Between the two calls a pipeline that includes a DEFAULT chunk of the core - `brdf_terrain`, `brdf_regolith`,
+`brdf_water`, which the terrain's and the ocean's features replace in their `init`
+(`CoreShaderLibrary.declareDefaults`) - is only noted: `shaders.warm` creates nothing for it
+(`CoreShaderLibrary.hold()` / `release()`, `holding`), it counts as outstanding work, and `stageRegistered()`
+begins its creation at once from the sources of the stage. A feature that replaces a default registers it
+BEFORE ITS FIRST `await` in `init`: then the host can call `stageRegistered()` the moment the starts have
+begun and the lighting is created beside them. Without the two calls nothing changes for a host: the lighting
+is created ahead when the first feature's start has ended and again whenever a chunk it includes is replaced.
+A chunk registered after `stageRegistered()` is followed the same way; a frame that comes before a pipeline
+exists builds it on the spot, as always.
 
 ### Overridable BRDF chunks (fixed signatures)
 

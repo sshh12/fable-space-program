@@ -1,10 +1,13 @@
-/** The dev-server data plugin: generated listings, isolation headers, path containment. */
+/** The dev-server data plugin: generated listings, isolation headers, path containment; a build's definitions bundle. */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fableDataPlugin, ISOLATION_HEADERS, listTilesets } from './dataPlugin';
+import { buildDefBundle, DEF_BUNDLE_META, defBundleText } from '../../src/core/defs/bundle';
+import { fsDefSource } from '../../src/core/defs/fsSource';
+import { defsBundleOf, fableDataPlugin, ISOLATION_HEADERS, listTilesets } from './dataPlugin';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
 
@@ -158,5 +161,50 @@ describe('frozen definitions (the browser tests\' server)', () => {
       handler = live;
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('the definitions as one file (request lead-18)', () => {
+  type Hooks = {
+    configResolved(config: { command: 'build' | 'serve'; base: string }): void;
+    buildStart(): void;
+    transformIndexHtml(): { tag: string; attrs: Record<string, string>; injectTo: string }[] | undefined;
+    generateBundle(this: { emitFile(f: { fileName: string; source: string | Uint8Array }): void }): void;
+  };
+  const run = (command: 'build' | 'serve'): { files: Map<string, string>; tags: ReturnType<Hooks['transformIndexHtml']> } => {
+    const plugin = fableDataPlugin(root) as unknown as Hooks;
+    plugin.configResolved({ command, base: '/' });
+    plugin.buildStart();
+    const files = new Map<string, string>();
+    plugin.generateBundle.call({ emitFile: (f) => files.set(f.fileName, Buffer.from(f.source).toString('utf8')) });
+    return { files, tags: plugin.transformIndexHtml() };
+  };
+
+  it('a build emits the bundle as a hashed asset named by the SHA-256 of its text, and names it in the page; the files and the index stay', () => {
+    const { files, tags } = run('build');
+    const bundles = [...files.keys()].filter((k) => k.startsWith('assets/defs-'));
+    expect(bundles).toHaveLength(1);
+    const text = files.get(bundles[0]!)!;
+    expect(bundles[0]).toBe(`assets/defs-${createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 16)}.json`);
+    // The shell's rule for an immutable asset (deploy/roles/shell.ts HASHED_ASSET).
+    expect(`/${bundles[0]}`).toMatch(/^\/assets\/[^/]+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/);
+    expect(JSON.parse(text)).toEqual({ v: 1, files: { 'audio/mix.json': {}, 'bodies/earth.json': {} } });
+    expect(tags).toEqual([{ tag: 'meta', attrs: { name: DEF_BUNDLE_META, content: `/${bundles[0]}` }, injectTo: 'head' }]);
+    expect(JSON.parse(files.get('defs/index.json')!)).toEqual({ files: ['audio/mix.json', 'bodies/earth.json'] });
+    expect(files.get('defs/bodies/earth.json')).toBe('{}');
+  });
+
+  it('the dev server makes no bundle and its page names none', () => {
+    const { files, tags } = run('serve');
+    expect([...files.keys()].filter((k) => k.startsWith('assets/'))).toEqual([]);
+    expect(tags).toBeUndefined();
+  });
+
+  it('of data/defs it is the bundle the loader\'s own source builds: the same text', async () => {
+    const defsRoot = path.resolve(__dirname, '..', '..', 'data', 'defs');
+    const built = defsBundleOf(defsRoot);
+    expect(built.text).toBe(defBundleText(await buildDefBundle(fsDefSource(defsRoot))));
+    expect(built.files).toBeGreaterThan(100);
+    expect(built.fileName).toMatch(/^assets\/defs-[0-9a-f]{16}\.json$/);
   });
 });

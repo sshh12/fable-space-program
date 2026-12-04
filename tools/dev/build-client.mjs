@@ -22,12 +22,24 @@
  * build is in use while a file data/stack/client/<hash>.use-<pid> with a live pid exists, which the stack
  * launcher writes before it serves the build and removes when it stops.
  *
- * Prints one line of JSON on success: { target, dir, hash, built, seconds, files, bytes }.
+ * THE BUILD'S TEXT IN COMPRESSED FORMS (request lead-18): beside every text file of the build of a kilobyte
+ * or more (the page, the program's chunks, the definitions' bundle and files, any other .js, .css, .json,
+ * .svg, .wgsl, .txt) the build writes `<file>.br` (brotli, quality 11) and `<file>.gz` (gzip, level 9), each
+ * only when it is smaller than the file. A static host sends them under `Content-Encoding` to a request that
+ * accepts them (the stack's shell role does: deploy/roles/shell.ts), as every production host compresses
+ * text. Source maps are not compressed (the local stack only serves them), nor is anything binary (packs,
+ * images, sound: compressed already), nor the data of public/assets (the build's assets/<directory>/**: the
+ * build's file set is packed from it byte for byte, tools/pack/buildSet.ts).
+ *
+ * Prints one line of JSON on success: { target, dir, hash, built, seconds, files, bytes, text } - `files` and
+ * `bytes` count everything in the directory; `text` is { files, bytes, brBytes, gzBytes } of the text files
+ * that have compressed forms.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const COMPLETE = '.build-complete.json';
@@ -115,6 +127,48 @@ function dirStats(dir) {
   return { files, bytes };
 }
 
+/** The kinds of file that are text a host compresses, and the size from which the forms are written. */
+const TEXT_EXTENSIONS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.wgsl', '.txt']);
+const COMPRESS_FROM_BYTES = 1024;
+
+/** Write `<file>.br` and `<file>.gz` beside every text file of `dir` that they make smaller; what was written, in bytes. */
+function writeCompressedForms(dir) {
+  const text = { files: 0, bytes: 0, brBytes: 0, gzBytes: 0 };
+  const stack = [dir];
+  while (stack.length > 0) {
+    const d = stack.pop();
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) {
+        stack.push(p);
+        continue;
+      }
+      if (!e.isFile() || !TEXT_EXTENSIONS.has(path.extname(e.name).toLowerCase())) continue;
+      // The data of public/assets (the build's assets/<directory>/**) stays as it is: the build's file set is
+      // packed from those directories byte for byte (tools/pack/buildSet.ts), and their text is 27 kB in all.
+      if (/^assets\/[^/]+\//.test(path.relative(dir, p).replace(/\\/g, '/'))) continue;
+      const body = fs.readFileSync(p);
+      if (body.length < COMPRESS_FROM_BYTES) continue;
+      const br = zlib.brotliCompressSync(body, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY, [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
+      });
+      const gz = zlib.gzipSync(body, { level: 9 });
+      if (br.length >= body.length && gz.length >= body.length) continue;
+      text.files++;
+      text.bytes += body.length;
+      if (br.length < body.length) {
+        fs.writeFileSync(`${p}.br`, br);
+        text.brBytes += br.length;
+      }
+      if (gz.length < body.length) {
+        fs.writeFileSync(`${p}.gz`, gz);
+        text.gzBytes += gz.length;
+      }
+    }
+  }
+  return text;
+}
+
 const { hash, fileCount } = clientSourceHash();
 if (opts['print-hash']) {
   console.log(hash);
@@ -138,7 +192,7 @@ function alive(pid) {
 
 function reportExisting() {
   const done = JSON.parse(fs.readFileSync(marker, 'utf8'));
-  console.log(JSON.stringify({ target, dir: rel, hash, built: false, seconds: 0, files: done.files, bytes: done.bytes }));
+  console.log(JSON.stringify({ target, dir: rel, hash, built: false, seconds: 0, files: done.files, bytes: done.bytes, text: done.text }));
 }
 
 if (target === 'stack' && fs.existsSync(marker)) {
@@ -189,9 +243,10 @@ await build({
   // image build has none and no sourceMappingURL comment (lead decision, platform-delivery fix round item 1).
   build: { outDir: tmpDir, emptyOutDir: true, sourcemap: target === 'stack' },
 });
+const text = writeCompressedForms(tmpDir);
 const stats = dirStats(tmpDir);
 const seconds = (Date.now() - t0) / 1000;
-fs.writeFileSync(path.join(tmpDir, COMPLETE), `${JSON.stringify({ hash, sourceFiles: fileCount, ...stats, builtAt: new Date().toISOString() })}\n`);
+fs.writeFileSync(path.join(tmpDir, COMPLETE), `${JSON.stringify({ hash, sourceFiles: fileCount, ...stats, text, builtAt: new Date().toISOString() })}\n`);
 // An incomplete directory under the final name (a build interrupted before this scheme) gives way.
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.renameSync(tmpDir, outDir);
@@ -220,4 +275,4 @@ if (target === 'stack') {
   for (const o of others.slice(1)) fs.rmSync(path.join(parent, o.name), { recursive: true, force: true });
 }
 
-console.log(JSON.stringify({ target, dir: rel, hash, built: true, seconds: Number(seconds.toFixed(1)), ...stats }));
+console.log(JSON.stringify({ target, dir: rel, hash, built: true, seconds: Number(seconds.toFixed(1)), ...stats, text }));

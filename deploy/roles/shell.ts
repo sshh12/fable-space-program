@@ -19,6 +19,14 @@
  * against the public budget of the program entry (deploy/main.ts). Every hashed route (/p/, /boot/, hashed assets) answers
  * 404 with no body to a request with a query string; a source map (*.map) is 404 unless SHELL_SOURCE_MAPS=1
  * (set by the local stack only: the maps hold the private sources).
+ *
+ * TEXT IS SENT COMPRESSED (request lead-18; what any production static host does): the client build holds,
+ * beside each of its text files of a kilobyte or more, the file's brotli and gzip forms (`<file>.br`,
+ * `<file>.gz`, written by tools/dev/build-client.mjs). A request that accepts one (`Accept-Encoding`) is
+ * answered with it - brotli first - under `Content-Encoding`, with `Vary: Accept-Encoding`, an ETag of that
+ * form and its own length; the budgets count the bytes that are sent. A request that accepts neither, and a
+ * file without the forms (the packs, the boot pack, images, sound: binary and compressed already), get the
+ * file as it is. The forms are not addresses of their own: `/assets/x.js.br` is 404.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -87,6 +95,56 @@ export function clientBuildHash(dir: string): string | null {
 }
 
 export const sha32 = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex').slice(0, 32);
+
+/** The compressed forms the client build writes beside a text file, in the order of preference: content coding and file suffix. */
+export const ENCODED_FORMS: readonly { coding: 'br' | 'gzip'; suffix: string }[] = [
+  { coding: 'br', suffix: '.br' },
+  { coding: 'gzip', suffix: '.gz' },
+];
+
+/** Whether an `Accept-Encoding` header accepts a content coding (RFC 9110 12.5.3: by name or by `*`, a weight of 0 refuses). */
+export function acceptsCoding(header: string | string[] | undefined, coding: string): boolean {
+  const text = Array.isArray(header) ? header.join(',') : (header ?? '');
+  let star: number | null = null;
+  for (const part of text.split(',')) {
+    const [name, ...params] = part.split(';').map((s) => s.trim().toLowerCase());
+    if (!name) continue;
+    const q = params.map((p) => /^q\s*=\s*([0-9.]+)$/.exec(p)).find((m) => m !== null);
+    const weight = q ? Number(q[1]) : 1;
+    if (name === coding) return weight > 0;
+    if (name === '*') star = weight;
+  }
+  return star !== null && star > 0;
+}
+
+/**
+ * What to send for a file of the client build: its first compressed form that the request accepts and the
+ * build wrote, else the file itself (`coding` null). `varies`: the file has a compressed form, so the answer
+ * depends on the request's `Accept-Encoding` whichever form is sent.
+ */
+export function formToSend(file: string, acceptEncoding: string | string[] | undefined): { file: string; stats: fs.Stats; coding: 'br' | 'gzip' | null; varies: boolean } | null {
+  let plain: fs.Stats;
+  try {
+    plain = fs.statSync(file);
+  } catch {
+    return null;
+  }
+  if (!plain.isFile()) return null;
+  let varies = false;
+  let chosen: { file: string; stats: fs.Stats; coding: 'br' | 'gzip' } | null = null;
+  for (const form of ENCODED_FORMS) {
+    let stats: fs.Stats;
+    try {
+      stats = fs.statSync(file + form.suffix);
+    } catch {
+      continue;
+    }
+    if (!stats.isFile()) continue;
+    varies = true;
+    if (chosen === null && acceptsCoding(acceptEncoding, form.coding)) chosen = { file: file + form.suffix, stats, coding: form.coding };
+  }
+  return chosen ? { ...chosen, varies } : { file, stats: plain, coding: null, varies };
+}
 
 /** Load the boot pack from the bucket and verify it; throws with the reason (the caller retries). */
 export async function loadBootPack(b: BucketConfig, m: BootManifestLite): Promise<Uint8Array> {
@@ -169,15 +227,15 @@ const shellRole: RoleModule = {
       if (!staticDir) return false;
       const file = path.normalize(path.join(staticDir, rel));
       if (!file.startsWith(staticDir + path.sep) && file !== staticDir) return empty(res, 404, ISOLATION);
-      let st: fs.Stats;
-      try {
-        st = fs.statSync(file);
-      } catch {
-        return false;
-      }
-      if (!st.isFile()) return false;
-      const etag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+      // A compressed form is a way to send its file, not a file of the build to ask for.
+      if (ENCODED_FORMS.some((f) => file.endsWith(f.suffix) && fs.existsSync(file.slice(0, -f.suffix.length)))) return empty(res, 404, ISOLATION);
+      const form = formToSend(file, req.headers['accept-encoding']);
+      if (!form) return false;
+      const st = form.stats;
+      const etag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}${form.coding ? `-${form.coding}` : ''}"`;
       const headers: Record<string, string> = { ...ISOLATION, 'Content-Type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'Cache-Control': cache, ETag: etag };
+      if (form.varies) headers['Vary'] = 'Accept-Encoding';
+      if (form.coding) headers['Content-Encoding'] = form.coding;
       if (req.headers['if-none-match'] === etag) {
         res.writeHead(304, headers).end();
         return true;
@@ -193,7 +251,7 @@ const shellRole: RoleModule = {
       if (route !== null && !admission) return empty(res, 503, { ...ISOLATION, 'Retry-After': String(ctx.egress.secondsToReset()) });
       res.writeHead(200, headers);
       let sent = 0;
-      const stream = fs.createReadStream(file);
+      const stream = fs.createReadStream(form.file);
       stream.on('data', (c) => (sent += c.length));
       res.on('close', () => {
         if (!stream.destroyed) stream.destroy();

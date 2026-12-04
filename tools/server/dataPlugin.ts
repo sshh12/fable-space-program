@@ -15,11 +15,20 @@
  * data/ through the same middleware; only the listing tiles/index.json (as of build time) is emitted. A
  * request with a `?v=` query is treated as content-addressed (immutable); anything else revalidates with
  * an ETag.
+ *
+ * THE DEFINITIONS AS ONE FILE (request lead-18; src/core/defs/bundle.ts): a BUILD also emits every JSON file
+ * under data/defs as one bundle, `assets/defs-<16 hex digits of the SHA-256 of its text>.json` (a hashed
+ * asset: immutable, like the program's chunks), and names it to the built page with `<meta name="fsp-defs"
+ * content="<base>assets/defs-<hash>.json">` - the page's entry reads the definitions in that one request.
+ * The files and their index are still emitted (`defs/**`). The dev and preview servers' pages name no
+ * bundle: they read the index and the files.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
+import { DEF_BUNDLE_META, defBundleText } from '../../src/core/defs/bundle';
 
 const MIME: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
@@ -85,6 +94,25 @@ export function snapshotDefs(defsRoot: string): { listing: string; files: Map<st
   const names = listJson(defsRoot);
   for (const f of names) files.set(f, fs.readFileSync(path.join(defsRoot, f)));
   return { listing: JSON.stringify({ files: names }), files };
+}
+
+/**
+ * The definitions bundle of a defs root as a build writes it: the text of its file (every JSON file under
+ * the root, parsed, by its path, in the listing's order: src/core/defs/bundle.ts) and the file's name in the
+ * build, which carries the first 16 hex digits of the SHA-256 of that text.
+ */
+export function defsBundleOf(defsRoot: string): { fileName: string; text: string; files: number } {
+  const files: Record<string, unknown> = {};
+  const names = listJson(defsRoot);
+  for (const f of names) {
+    try {
+      files[f] = JSON.parse(fs.readFileSync(path.join(defsRoot, f), 'utf8')) as unknown;
+    } catch (e) {
+      throw new Error(`definitions bundle: ${f}: ${(e as Error).message}`);
+    }
+  }
+  const text = defBundleText({ v: 1, files });
+  return { fileName: `assets/defs-${createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 16)}.json`, text, files: names.length };
 }
 
 export function fableDataPlugin(repoRoot: string, options: { freezeDefs?: boolean } = {}): Plugin {
@@ -161,13 +189,30 @@ export function fableDataPlugin(repoRoot: string, options: { freezeDefs?: boolea
     });
   };
 
+  /** A build's definitions bundle (made when the build starts: the page and the bundle name the same file). */
+  let bundle: ReturnType<typeof defsBundleOf> | null = null;
+  let building = false;
+  let base = '/';
+
   return {
     name: 'fable-data',
+    configResolved(config) {
+      building = config.command === 'build';
+      base = config.base;
+    },
     configureServer(server) {
       server.middlewares.use(handler);
     },
     configurePreviewServer(server) {
       server.middlewares.use(handler);
+    },
+    buildStart() {
+      // (A build only: the dev server runs this hook too, makes no bundle, and its page names none.)
+      bundle = building ? defsBundleOf(defsRoot) : null;
+    },
+    transformIndexHtml() {
+      if (!bundle) return undefined;
+      return [{ tag: 'meta', attrs: { name: DEF_BUNDLE_META, content: base + bundle.fileName }, injectTo: 'head' }];
     },
     generateBundle() {
       const files = listJson(defsRoot);
@@ -175,6 +220,7 @@ export function fableDataPlugin(repoRoot: string, options: { freezeDefs?: boolea
         this.emitFile({ type: 'asset', fileName: `defs/${f}`, source: fs.readFileSync(path.join(defsRoot, f)) });
       }
       this.emitFile({ type: 'asset', fileName: 'defs/index.json', source: JSON.stringify({ files }) });
+      if (bundle) this.emitFile({ type: 'asset', fileName: bundle.fileName, source: bundle.text });
       this.emitFile({ type: 'asset', fileName: 'tiles/index.json', source: JSON.stringify({ tilesets: listTilesets(tilesRoot) }) });
     },
   };
