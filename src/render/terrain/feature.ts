@@ -15,7 +15,7 @@ import type { TerrainAuthority } from '@/terrain';
 import { createTileSource } from '@/terrain/tileSource';
 import { createGridMesh, GRID_VERTEX_LAYOUT, type GridMesh } from './gridMesh';
 import { loadLowResAlbedo, srgbToLinear } from './lowResAlbedo';
-import { capMaxLevel, capMorph, fitLodScale, GRID_QUADS, GRID_VERTS, GroundSpeed, levelRange, LOD_K_MAX, LOD_K_MIN, lodK, morphWindow, POOL_LOW, smooth01, warpLevelCap, type ReliefFloor } from './lod';
+import { capMaxLevel, capMorph, capRise, fitLodScale, GRID_QUADS, GRID_VERTS, GroundSpeed, levelRange, LOD_K_MAX, LOD_K_MIN, lodK, morphWindow, POOL_LOW, smooth01, warpLevelCap, type ReliefFloor } from './lod';
 import { buildMaterialUniform, createNoiseTexture, loadMaterialSet, MATERIAL_SCALES_FLOAT, materialRegions, materialScalesFor, readSurfaceParams, type MaterialSet, type SiteGroundPlan, type SurfaceParams } from './materials';
 import { BodyQuadtree, TILE_READY, type DrawItem, type LodObserverFixed, type SelectParams, type TileNode, type ViewFrustum } from './quadtree';
 import { CoverRenderer, loadLeafAtlas, type CoverBodyInfo, type CoverOptions, type CoverSite } from './cover';
@@ -790,7 +790,9 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     }
     b.prevCamFixed = v3.clone(cam);
     if (cut) fastFadeUntil = clock + FAST_FADE_WINDOW;
-    b.cap = warpLevelCap(b.tree.faceSize, b.speed, terrain.maxRenderLevel);
+    // (A cap that rises does so level by level, lod.ts `capRise`; after a cut the view is new anyway.)
+    const capNow = warpLevelCap(b.tree.faceSize, b.speed, terrain.maxRenderLevel);
+    b.cap = cut ? capNow : capRise(b.cap, capNow);
 
     // The full K of the render height, shrunk where the view would not fit into the tile pools.
     const targetK = Math.min(LOD_K_MAX, Math.max(LOD_K_MIN, lodK(frame.renderSize[1], frame.camera.fovY, coreOf(ctx).quality.params('terrain', TERRAIN_QUALITY)['pxPerQuad']!) * lodScale));

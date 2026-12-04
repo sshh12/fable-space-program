@@ -4,7 +4,7 @@
  * the selection and the factor on K that fits it into the pools.
  */
 import { describe, expect, it } from 'vitest';
-import { capMaxLevel, fitLodScale, GroundSpeed, levelRange, LOD_SCALE_MIN, lodK, morphWindow, POOL_HIGH, POOL_LOW, POOL_TARGET, SPEED_RISE_LEVELS, SPEED_WINDOW_SECONDS, warpLevelCap } from '@/render/terrain/lod';
+import { CAP_RISE_PER_FRAME, capMaxLevel, capRise, fitLodScale, GroundSpeed, levelRange, LOD_SCALE_MIN, lodK, morphWindow, POOL_HIGH, POOL_LOW, POOL_TARGET, SPEED_RISE_LEVELS, SPEED_WINDOW_SECONDS, warpLevelCap } from '@/render/terrain/lod';
 import { BodyQuadtree, EAGER_LEVELS, TILE_EMPTY, type LodObserverFixed, type SelectParams } from '@/render/terrain/quadtree';
 import { converge, countCracks, makeReady, observer, R, type TwinSim } from './cdlodTwin';
 
@@ -85,6 +85,42 @@ describe('ground speed of an observer', () => {
     expect(g.speed).toBe(5000);
     g.reset();
     expect(g.speed).toBe(0);
+  });
+
+  it('the cap that follows a falling speed rises level by level: a clock rate that drops fivefold refines the view over three frames, not in one', () => {
+    const face = (Math.PI * 1_737_400) / 2;
+    const g = new GroundSpeed();
+    // A low lunar orbit at 50x (long enough for the speed to have risen to it), then at 10x.
+    run(g, 1600 * 50, 4);
+    expect(g.speed).toBe(1600 * 50);
+    let cap = warpLevelCap(face, g.speed, 18);
+    const fast = cap;
+    const target = warpLevelCap(face, g.update(1600 * 10 * DT, DT), 18);
+    // The speed falls at once, and the cap it gives is 2.3 levels above the one before.
+    expect(target - fast).toBeCloseTo(Math.log2(5), 6);
+    const steps: number[] = [];
+    for (let frame = 0; frame < 5; frame++) {
+      const next = capRise(cap, target);
+      steps.push(next - cap);
+      cap = next;
+    }
+    expect(steps[0]).toBe(CAP_RISE_PER_FRAME);
+    expect(steps[1]).toBe(CAP_RISE_PER_FRAME);
+    expect(steps[2]).toBeCloseTo(Math.log2(5) - 2 * CAP_RISE_PER_FRAME, 6);
+    expect(steps[3]).toBe(0);
+    expect(cap).toBe(target);
+    // A cap that falls is taken at once, whatever the step.
+    expect(capRise(18, 7.5)).toBe(7.5);
+    expect(capRise(7.5, 7.5)).toBe(7.5);
+    // From a thousandfold clock (no level allowed) to rest: the full depth after as many frames as the body has levels, a third of a second.
+    let c = warpLevelCap(face, 1600 * 1000, 18);
+    expect(c).toBe(0);
+    let frames = 0;
+    while (c < 19 && frames < 100) {
+      c = capRise(c, 19);
+      frames++;
+    }
+    expect(frames).toBe(19);
   });
 });
 

@@ -149,6 +149,14 @@ test('the terrain start: its steps, its long tasks, and every module and pipelin
   console.log(
     `[start] LONG TASKS (50 ms or more) inside the start: ${tasks.length === 0 ? 'NONE' : tasks.map((t) => `${t.duration.toFixed(0)} ms at ${t.start.toFixed(0)}, ${inside(t).toFixed(0)} ms of it inside the start (by step, ms: ${stepsOf(t)}; it begins in ${stepAt(t.start)}, ends in ${stepAt(t.start + t.duration)})`).join('; ')}`,
   );
+  // (And every long task of the page up to its first rest, with where it lies about the start: one that has
+  // only moved to after the start is seen here.)
+  const others = first.tasks.filter((t) => !tasks.includes(t));
+  console.log(
+    `[start] long tasks of the page OUTSIDE the start, up to its first rest (the lab's own start is before the terrain's; what follows it is the first frames): ${
+      others.length === 0 ? 'none' : others.map((t) => `${t.duration.toFixed(0)} ms ${t.start < from ? `${(from - t.start).toFixed(0)} ms before the start` : `${(t.start - to).toFixed(0)} ms after its end`}`).join('; ')
+    }`,
+  );
   const before = first.made.filter(isTerrain);
   const inStart = before.filter((m) => m.at >= from && m.at <= to);
   const count = (list: Made[], kind: (k: string) => boolean): number => list.filter((m) => kind(m.kind)).length;

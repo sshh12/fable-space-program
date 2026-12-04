@@ -85,6 +85,25 @@ export function warpLevelCap(faceSize: number, groundSpeed: number, maxLevel: nu
   return Math.min(maxLevel + 1, Math.max(0, c));
 }
 
+/** Levels the camera's warp cap may rise in one frame (`capRise`). */
+export const CAP_RISE_PER_FRAME = 1;
+
+/**
+ * The camera's cap of this frame: the cap its ground speed gives (`warpLevelCap`), but no more than
+ * CAP_RISE_PER_FRAME levels above the cap of the frame before. A ground speed that falls is taken at once
+ * (GroundSpeed), and the cap with it: when the clock rate drops from 50x to 10x the cap rises 2.3 levels in
+ * one frame, and the selection of that frame refines the whole view by as many levels - hundreds of nodes
+ * made, measured and asked for in one walk (3.2 ms of a frame of 6.3 at the end of the 50x coast before the
+ * powered descent, the same frame in three runs of the flight spec). Level by level the same nodes are made
+ * over two or three frames; a camera that comes to rest from a thousandfold clock (no level allowed) has its
+ * full depth after as many frames as the body has levels, a third of a second, and each level still fades in
+ * tile by tile; the ground under a craft has its own observer and its own cap, which is not held back. A cap
+ * that falls is never held back.
+ */
+export function capRise(previous: number, target: number): number {
+  return target > previous + CAP_RISE_PER_FRAME ? previous + CAP_RISE_PER_FRAME : target;
+}
+
 /** Seconds of frames whose slowest one is an observer's ground speed (GroundSpeed). */
 export const SPEED_WINDOW_SECONDS = 0.25;
 /** Doublings per second by which a ground speed may rise: the warp cap falls by at most this many levels a second. */
