@@ -1620,6 +1620,8 @@ export class IslandImpl implements Island {
       for (const rec of this.recs) {
         const outcomes = this.outcomes.get(rec);
         if (!outcomes) continue;
+        // (A member in the Armed tier is not stepped: what is written of it is its state at this tick, `fresh`.)
+        this.fresh(rec);
         const inTouch = touched !== null && touched.has(rec);
         // (Followed on: a member still in contact; and, where the island follows the break-ups, one under the threshold watch.)
         const s = this.shadows.get(rec);
@@ -1697,6 +1699,10 @@ export class IslandImpl implements Island {
     if (!controlTick) return;
     for (const [r, s] of this.shadows) {
       if (touched.has(r)) continue;
+      // (A FOLLOWED MEMBER MAY BE IN THE ARMED TIER by now - a piece born of a break whose neighbours are all gone is on
+      // its conic half a second later and Armed at the next control tick, inside its follow time: it is held against
+      // its twin as it is AT THIS TICK, `fresh`, not as it stood when it was last looked at.)
+      if (!r.removed) this.fresh(r);
       // A PIECE OF DEBRIS THAT LEFT A CONTACT IS FOLLOWED ON for the rules' `outcomeFollowTime` (pieces of a wreck that
       // grinds part and meet again within ticks; put right at every parting, each was told thirty times a second all
       // the same): judged by the debris tolerances as in the contact (`contactDue`), and put right, exactly and once,
@@ -2291,6 +2297,7 @@ export class IslandImpl implements Island {
     if (due.length > 0) return true;
     const s = this.shadows.get(rec);
     if (!s || !s.ok || s.moved === true) return true;
+    this.fresh(rec);
     const a = rec.vessel;
     const b = s.rec.vessel;
     if (a.parts.length !== s.parts || a.id !== s.id || this.reference !== s.reference || this.bodyId !== s.bodyId) return true;
