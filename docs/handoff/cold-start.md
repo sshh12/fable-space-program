@@ -10,6 +10,36 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-04 00:45 UTC, THE LAST LINE OF BUILDER 3 (stopped on context). Every path of builder 3 is committed;
+  nothing of it is queued but job F. Read this line, then the two below it (00:20 and 23:30), which stay true
+  where this one does not speak.
+  NOT MET / NOT DONE, said first:
+  - REQUEST app-integration-28, THE VEHICLE'S SINGLE FRAMES (item 2a): STILL NO NUMBER OF THE CLIMB, AND WHAT
+    THE FRAMES ARE IS NOT FOUND. Job E flew the spec with its new first wait (00:40Z, HEAD 076352b1, and
+    77297b22 by the lead's control run; logs b3-p5, b3-p6; out/cold-start/vehiclePrepare-after.json and
+    -before.json): it starts now - AT THE PILOT'S START THE PAGE IS IDLE ON BOTH COMMITS (`busy: []`) - and
+    passes, BUT ITS SECOND WAIT (for the pilot to leave 'prelaunch', 'ignition', 'vertical') RETURNED AT ONCE:
+    each record holds 120 frames of 'prelaunch' on the pad (the app's note: warp 100, thrust 0) and nothing of
+    the lift-off. WHY IT RETURNED IS NOT LOOKED INTO (the predicate is `p.done() || p.failure() !== null ||
+    phase outside the list`; `pilotFailure` is null and every frame's phase is 'prelaunch': look at what
+    `window.__test.pilot.done()` returns right after `start()`, and whether the URL needs `&pilot=1` as the
+    mission spec's has). A FOURTH MISS OF THIS SPEC: FLY IT SHORT AND READ ITS PHASES BEFORE RELYING ON IT.
+    What the two seconds on the pad do say: `vehicle.prepare` median 0.41 ms after and 0.50 before, p99 0.54
+    and 0.95, maximum 0.54 and 1.01, no frame above 3 ms; the page's collections in them: 8 minor and 2 major,
+    the longest 8.17 ms (after), 9 and 1, the longest 9.53 ms (before); 103 and 117 MB allocated a second (at
+    warp 100) - so collections of the size of the request's 9.4 ms frame do run on this page every fifth of a
+    second, but none is shown inside a frame of the vehicle's.
+  - `ascent-cloud-deck` AT 0 IS NOT EXPLAINED: job F (the line of 00:20) was still in the GPU's line at the
+    stop: out/scratch/cold-start/logs/b3-jobF.log and b3-g2-control-{f12a689d,b089d200,96b7325e}.log say on
+    which of the three commits the checkpoint stands at 909 and on which at 0. NOT READ.
+  - T1 not measured by this builder; the production build not built with the three new workers (the app's
+    runs c12 and c13 of 00:14Z are its builder's: not read here).
+  MET SINCE THE LINE BELOW:
+  - ITEM 5, REQUEST capability-settings-10: RESOLVED (4db8fcf1). The calibration's page asks its mesh store
+    for the full maps alone; `calibration.perf.spec.ts` 4 OF 4 GREEN on pages of a707c04c (class gpu,
+    b3-c2-calibration.log): 146.5 MB AGAINST THE 150 MB LINE, 95.9 % of what the shots drew in the needs
+    served. The request says what the app's own calibration should do (the same call around its shots).
+
 - 2026-12-04 00:20 UTC, BUILDER 3, ADDED TO THE LINE BELOW (which stays the hand-off): JOB D HAS FLOWN, so the
   bullet "THE IMAGE GATE HAS NOT RUN ON" there is answered - THE IMAGE GATE ON THE ATMOSPHERE'S START, THE
   VEHICLE'S AND THE SITE'S STARTS AND THE CLOUD MAP'S BANDS (compare only, gpu-shared, pages of a35cb943, the

@@ -62,6 +62,21 @@ Each owner: the frames named above inside its own budget of ARCHITECTURE 17.1, o
 with the reason. The app's own stages (input, views, hud, audio, shell: under 1 ms at p99 in every phase) and its
 order of the frame (game.ts) are not in any of these frames.
 
+## Answer for "The vehicle" (cold-start, builders 2 and 3, 2026-12-04; IN PART: the section stays open)
+
+- CUT (d8b9b23d, builder 2): the hook's garbage - 132.7 kB allocated a frame in the feature's prepare headless,
+  now 60.9 kB, and about 93 kB a frame less in the mesh batches; poses and rows bit-identical by unit test; the
+  image gate on it 26 of 33 with every view of a craft at 0.
+- CUT (96b7325e, builder 3): the feature generates no geometry at its start and none in a frame (a worker;
+  a craft is drawn when every part of it is in), and the textures go up in bands (cfe5e30d: the longest frame's
+  upload 1.93 ms where it was 4.72).
+- NOT SHOWN, NOT FOUND: WHAT THE 9.4 ms FRAMES OF THE CLIMB ARE. The measurement
+  (tests/browser/cold-start/vehiclePrepare.perf.spec.ts) has not recorded a climb in five flights (its waits:
+  docs/handoff/cold-start.md section 0, the line of 2026-12-04 00:45). What it has: on the pad, two seconds,
+  `vehicle.prepare` 0.41 ms at the median and 0.54 at the maximum on HEAD (0.50 and 1.01 on 77297b22), and
+  collections of 8 to 9.5 ms on the page every fifth of a second at warp 100 - of the size of the frame the
+  request names, none of them inside a frame of the vehicle's in that record.
+
 ## Answer for "The session and the simulation" (contact-docking, builder 6, 2026-12-03; IN PART: the request stays open)
 
 Measured headless with `tools/sim/stepCost.ts` (the app's frame: `advance(1/60, onControlTick)` with the scripted
