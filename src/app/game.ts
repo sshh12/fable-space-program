@@ -135,7 +135,7 @@ const count = (n: number): string => Math.round(n).toLocaleString('en-US');
  */
 export interface BootTimeline {
   core: { from: number; to: number; shaderModules: number };
-  features: { id: string; package: string; stage: StartStage; from: number; to: number; shaderModules: number; compilingAtEnd: number }[];
+  features: { id: string; package: string; stage: StartStage; from: number; to: number; /** When the core took the start for over (the menu path's first stage: together, at the last of them). */ added: number; shaderModules: number; compilingAtEnd: number }[];
   bootPack: { from: number; to: number } | null;
   graphics: { from: number; settledAt: number | null; to: number } | null;
   warm: { from: number; to: number } | null;
@@ -667,6 +667,28 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   const nameOf = (f: { id: string }): string => PACKAGE_LABEL[features.packageOf[f.id] ?? ''] ?? f.id;
   /** Resolved when the next frame has been drawn (the starts behind the first frame take one between two). */
   const frameWaiters: (() => void)[] = [];
+  // THE FIRST STAGE'S STARTS END TOGETHER (menu path). The core takes a start for over when the feature's `init`
+  // resolves: it numbers the feature and warms its own pipelines then - its deferred lighting among them, whose
+  // module includes chunks that features replace in their starts (the land's and the regolith's BRDF: the
+  // terrain's; the water's: the ocean's). Side by side the first start to end is not the last to register: run
+  // c12 has the lighting created on the core's default land chunks when the ocean's start ended (2.96 s),
+  // replaced by the terrain's at 4.04 s, and created again when the stale creation had resolved (7.06 s) - the
+  // first frame waited for it until 10.11 s. So no first-stage start is over for the core before all of them
+  // are: the first warm of the lighting finds every chunk registered and it is created once. (Each start's own
+  // pipelines are asked for in its own start, as before: nothing but the core's waits for this. With the core's
+  // own call for it - request core-11 - and the terrain registering before its first await -
+  // terrain-render-11 - the lighting can begin a second and more earlier still.)
+  const firstStageCount = features.list.filter((f) => features.titlePicture.has(f.id)).length;
+  const firstStageOwn: Promise<void>[] = [];
+  let firstStageBegun: () => void = () => undefined;
+  const allFirstBegun = new Promise<void>((resolve) => (firstStageBegun = resolve));
+  const endTogether = (own: Promise<void>): Promise<void> => {
+    // (All of them are awaited below; one that fails before the others have begun must not be unhandled.)
+    own.catch(() => undefined);
+    firstStageOwn.push(own);
+    if (firstStageOwn.length === firstStageCount) firstStageBegun();
+    return allFirstBegun.then(() => Promise.all(firstStageOwn)).then(() => undefined);
+  };
   const startsFrom = performance.now();
   const starts = stageStarts({
     features: features.list,
@@ -682,11 +704,31 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     async start(f, stage) {
       const t0 = performance.now();
       const modules0 = core.shaders.compilations().total;
-      await renderer.addFeature(timedFeature(f, timings.hook, { order: rankedOrder(f.order, features.list.indexOf(f)) }));
-      const now = performance.now();
-      featureInitMs[f.id] = now - t0;
+      // (The feature's own start is over at `own`; the core takes it for over at `added`: together with the
+      // rest of the first stage on the menu path.)
+      let own: number | null = null;
+      const together = !!deps.menu && stage === 'first';
+      await renderer.addFeature(
+        timedFeature(f, timings.hook, {
+          order: rankedOrder(f.order, features.list.indexOf(f)),
+          ...(together
+            ? {
+                ended: (ownStart: Promise<void>) => {
+                  void ownStart.then(
+                    () => void (own = performance.now()),
+                    () => undefined,
+                  );
+                  return endTogether(ownStart);
+                },
+              }
+            : {}),
+        }),
+      );
+      const added = performance.now();
+      const to = own ?? added;
+      featureInitMs[f.id] = to - t0;
       const c = core.shaders.compilations();
-      bootTimeline.features.push({ id: f.id, package: features.packageOf[f.id] ?? '', stage, from: t0, to: now, shaderModules: c.total - modules0, compilingAtEnd: c.pending });
+      bootTimeline.features.push({ id: f.id, package: features.packageOf[f.id] ?? '', stage, from: t0, to, added, shaderModules: c.total - modules0, compilingAtEnd: c.pending });
     },
   });
   // The GPU ballast flag (`&ballast=`, ballast.ts): a pass of its own behind every feature of the game - added

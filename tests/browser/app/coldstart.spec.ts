@@ -306,7 +306,9 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     steps: [...raw.measures].sort((a, b) => a.from - b.from).map((m) => ({ step: m.name, fromS: Number((m.from / 1000).toFixed(3)), toS: Number((m.to / 1000).toFixed(3)), seconds: Number(((m.to - m.from) / 1000).toFixed(3)) })),
     compilationsOverTime: tl.compilations.map(([ms, total, pending]) => [Number((ms / 1000).toFixed(2)), total, pending]),
     compilingAtTheFirstFrame: compiling(firstFrameMs),
-    startsBeforeTheFirstFrame: { features: first.map((f) => f.id), sumS: sumS(first), fromFirstToLastS: Number(((firstTo - firstFrom) / 1000).toFixed(2)) },
+    // (`addedS`: when the core took each start for over - on the menu path the first stage's together, so that its
+    // lighting is warmed once with every chunk registered.)
+    startsBeforeTheFirstFrame: { features: first.map((f) => f.id), sumS: sumS(first), fromFirstToLastS: Number(((firstTo - firstFrom) / 1000).toFixed(2)), addedS: first.map((f) => Number((((f as { added?: number }).added ?? f.to) / 1000).toFixed(2))) },
     startsBehindTheFirstFrame: { features: behind.map((f) => f.id), sumS: sumS(behind) },
     // Every frame interval of 33 ms or more from the first frame until the record ends, with its moment (s on the page's clock).
     framesOf33: frameList.filter(([, ms]) => ms >= 33).map(([at, ms]) => ({ atS: Number((at / 1000).toFixed(2)), ms: Number(ms.toFixed(1)) })),
