@@ -1665,9 +1665,9 @@
     "meanAbs": 0,
     "p999": 0
    },
-   "loads": 3,
+   "loads": 5,
    "recorded": {
-    "at": "2026-12-03T23:26:40.725Z",
+    "at": "2026-12-04T00:02:11.113Z",
     "commit": "98017598",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
@@ -1700,8 +1700,10 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-03, request ocean-18: the sea under a cloud deck after the ocean's round of 2026-12-03 (the mirror's cloud terms from the ocean's cloud grid, sixteen rays of the sea's image a cell, b8335ba4): the pale films with drawn rims that the deck's gaps left on the water are gone; recorded on the pages of 98017598, whose image gate has every other checkpoint at its reference",
+    "note": "lead, 2026-12-03, request ocean-18: the sea under a cloud deck after the ocean's round of 2026-12-03 (the mirror's cloud terms from the ocean's cloud grid, sixteen rays of the sea's image a cell, b8335ba4); recorded on the pages of 98017598 from FIVE loads, as this checkpoint was before (it has shown a second state on some loads in the past: request lead-9)",
     "leadInDifferingPixels": [
+     0,
+     0,
      0,
      0,
      0
