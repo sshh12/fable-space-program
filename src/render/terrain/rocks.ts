@@ -312,6 +312,14 @@ interface MeshBuffers {
   indexCount: number;
 }
 
+/** The rock field's pipelines and the layouts they are made with (`RockRenderer.pipelines`). */
+export interface RockPipelines {
+  layout: GPUBindGroupLayout;
+  emptyGroup: GPUBindGroup;
+  gbuffer: Tracked<GPURenderPipeline>;
+  shadow: Tracked<GPURenderPipeline>;
+}
+
 export class RockRenderer {
   private readonly device: GPUDevice;
   private readonly bodies: RockBody[] = [];
@@ -369,41 +377,17 @@ export class RockRenderer {
   }
 
   /**
-   * `add`: adds a build to the set the renderer's pipelines belong to (the core's `PipelineSet`). Its owner (the
-   * feature: one creation ahead for the whole package) asks `ready()` of it, calls `takePipelines` when it says
-   * yes and reports busy until it has settled; neither the renderer's `prepare` nor its draws create a pipeline.
-   * Absent: a set of its own, which nobody asks (a renderer made without the feature draws nothing). `meshes`:
-   * what `RockRenderer.meshes` returned; absent, they are built here.
+   * THE ROCK FIELD'S PIPELINES AND THEIR LAYOUTS, WHICH NEED NO DATA: made before the feature reads anything
+   * (its start begins every pipeline of the package in its synchronous head, feature.ts). `add` adds a build to
+   * the set the pipelines belong to (the core's `PipelineSet`); its owner asks `ready()` of it, calls
+   * `takePipelines` when it says yes and reports busy until it has settled.
    */
-  constructor(
-    private readonly ctx: RenderContext,
-    private readonly provider: TerrainAuthority,
-    infos: RockBodyInfo[],
-    add?: AddPipeline,
-    meshes?: readonly RockMeshData[],
-  ) {
-    const device = (this.device = ctx.device);
+  static pipelines(ctx: RenderContext, add: AddPipeline): RockPipelines {
+    const device = ctx.device;
     const core = coreOf(ctx);
-    const addPipeline = add ?? new PipelineSet(core.shaders, 'terrain rocks', (m) => core.reportError(m)).add;
-    for (let variant = 0; variant < ROCK_VARIANTS; variant++) {
-      for (let lod = 0; lod < ROCK_LODS; lod++) {
-        const m = meshes ? meshes[variant * ROCK_LODS + lod]! : buildRockMesh(variant, lod);
-        const vertexBuffer = device.createBuffer({ label: `terrain.rock.${variant}.${lod}`, size: m.vertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-        device.queue.writeBuffer(vertexBuffer, 0, m.vertices);
-        const indexBuffer = device.createBuffer({ label: `terrain.rock.${variant}.${lod}.i`, size: Math.ceil(m.indices.byteLength / 4) * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
-        // Buffer writes are whole 4-byte words: an odd number of 16-bit indices is padded (never drawn).
-        const padded = m.indices.length % 2 === 0 ? m.indices : new Uint16Array(m.indices.length + 1);
-        if (padded !== m.indices) padded.set(m.indices);
-        device.queue.writeBuffer(indexBuffer, 0, padded);
-        this.meshes.push({ vertexBuffer, indexBuffer, indexCount: m.indices.length });
-      }
-    }
-    this.rockBuffer = device.createBuffer({ label: 'terrain.rocks', size: this.rockData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.chunkBuffer = device.createBuffer({ label: 'terrain.rockChunks', size: this.chunkData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.instanceBuffer = device.createBuffer({ label: 'terrain.rockInstances', size: this.instances.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
     const F = GPUShaderStage.FRAGMENT;
-    this.layout = device.createBindGroupLayout({
+    const layout = device.createBindGroupLayout({
       label: 'terrain.rocks',
       entries: [
         { binding: 0, visibility: VF, buffer: { type: 'uniform' } },
@@ -424,12 +408,12 @@ export class RockRenderer {
       ],
     };
     const emptyLayout = device.createBindGroupLayout({ label: 'terrain.rocks.empty', entries: [] });
-    this.emptyGroup = device.createBindGroup({ layout: emptyLayout, entries: [] });
-    this.gbuffer = addPipeline((moduleOf) => {
+    const emptyGroup = device.createBindGroup({ layout: emptyLayout, entries: [] });
+    const gbuffer = add((moduleOf) => {
       const module = moduleOf('terrain.rocks.gbuffer', ROCK_GBUFFER_WGSL);
       return device.createRenderPipeline({
         label: 'terrain.rocks.gbuffer',
-        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, emptyLayout, this.layout] }),
+        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, emptyLayout, layout] }),
         vertex: { module, entryPoint: 'vs', buffers: [vertexLayout] },
         fragment: {
           module,
@@ -447,16 +431,55 @@ export class RockRenderer {
         depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: true, depthCompare: 'greater' },
       });
     });
-    this.shadow = addPipeline((moduleOf) => {
+    const shadow = add((moduleOf) => {
       const module = moduleOf('terrain.rocks.shadow', ROCK_SHADOW_WGSL);
       return device.createRenderPipeline({
         label: 'terrain.rocks.shadow',
-        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, this.layout] }),
+        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, layout] }),
         vertex: { module, entryPoint: 'vs', buffers: [vertexLayout] },
         primitive: { topology: 'triangle-list', cullMode: 'none', unclippedDepth: true },
         depthStencil: { format: RENDER_FORMATS.shadow, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.5 },
       });
     });
+    return { layout, emptyGroup, gbuffer, shadow };
+  }
+
+  /**
+   * `pipelines`: what `RockRenderer.pipelines` returned (the feature makes them ahead of everything it reads);
+   * absent, they are made here in a set of their own, which nobody asks (a renderer made without the feature
+   * draws nothing). Neither the renderer's `prepare` nor its draws create a pipeline. `meshes`: what
+   * `RockRenderer.meshes` returned; absent, they are built here.
+   */
+  constructor(
+    private readonly ctx: RenderContext,
+    private readonly provider: TerrainAuthority,
+    infos: RockBodyInfo[],
+    pipelines?: RockPipelines,
+    meshes?: readonly RockMeshData[],
+  ) {
+    const device = (this.device = ctx.device);
+    const core = coreOf(ctx);
+    const made = pipelines ?? RockRenderer.pipelines(ctx, new PipelineSet(core.shaders, 'terrain rocks', (m) => core.reportError(m)).add);
+    this.layout = made.layout;
+    this.emptyGroup = made.emptyGroup;
+    this.gbuffer = made.gbuffer;
+    this.shadow = made.shadow;
+    for (let variant = 0; variant < ROCK_VARIANTS; variant++) {
+      for (let lod = 0; lod < ROCK_LODS; lod++) {
+        const m = meshes ? meshes[variant * ROCK_LODS + lod]! : buildRockMesh(variant, lod);
+        const vertexBuffer = device.createBuffer({ label: `terrain.rock.${variant}.${lod}`, size: m.vertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+        device.queue.writeBuffer(vertexBuffer, 0, m.vertices);
+        const indexBuffer = device.createBuffer({ label: `terrain.rock.${variant}.${lod}.i`, size: Math.ceil(m.indices.byteLength / 4) * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+        // Buffer writes are whole 4-byte words: an odd number of 16-bit indices is padded (never drawn).
+        const padded = m.indices.length % 2 === 0 ? m.indices : new Uint16Array(m.indices.length + 1);
+        if (padded !== m.indices) padded.set(m.indices);
+        device.queue.writeBuffer(indexBuffer, 0, padded);
+        this.meshes.push({ vertexBuffer, indexBuffer, indexCount: m.indices.length });
+      }
+    }
+    this.rockBuffer = device.createBuffer({ label: 'terrain.rocks', size: this.rockData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.chunkBuffer = device.createBuffer({ label: 'terrain.rockChunks', size: this.chunkData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.instanceBuffer = device.createBuffer({ label: 'terrain.rockInstances', size: this.instances.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
 
     for (const info of infos) {
       const faceSize = (Math.PI * info.def.radius) / 2;

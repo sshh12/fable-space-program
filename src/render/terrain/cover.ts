@@ -727,6 +727,15 @@ interface MeshBuffers {
 
 const BUCKETS = COVER_SHAPES.length * COVER_VARIANTS * COVER_LODS;
 
+/** The ground cover's pipelines and the layouts they are made with (`CoverRenderer.pipelines`). */
+export interface CoverPipelines {
+  layout: GPUBindGroupLayout;
+  emptyGroup: GPUBindGroup;
+  gbuffer: Tracked<GPURenderPipeline>;
+  shadow: Tracked<GPURenderPipeline>;
+  leafShadow: Tracked<GPURenderPipeline>;
+}
+
 export class CoverRenderer {
   private readonly device: GPUDevice;
   private readonly bodies: CoverBody[] = [];
@@ -784,45 +793,16 @@ export class CoverRenderer {
   }
 
   /**
-   * `add`: adds a build to the set the renderer's pipelines belong to (the core's `PipelineSet`). Its owner (the
-   * feature: one creation ahead for the whole package) asks `ready()` of it, calls `takePipelines` when it says
-   * yes and reports busy until it has settled; neither the renderer's `prepare` nor its draws create a pipeline.
-   * Absent: a set of its own, which nobody asks (a renderer made without the feature draws nothing). `meshes`:
-   * what `CoverRenderer.meshes` returned; absent, they are built here.
+   * THE GROUND COVER'S PIPELINES AND THEIR LAYOUTS, WHICH NEED NO DATA: made before the feature reads anything
+   * (its start begins every pipeline of the package in its synchronous head, feature.ts). `add` adds a build to
+   * the set the pipelines belong to (the core's `PipelineSet`); its owner asks `ready()` of it, calls
+   * `takePipelines` when it says yes and reports busy until it has settled.
    */
-  constructor(
-    private readonly ctx: RenderContext,
-    private readonly provider: TerrainAuthority,
-    source: TileSource,
-    private readonly noiseView: GPUTextureView,
-    infos: CoverBodyInfo[],
-    add?: AddPipeline,
-    meshes?: readonly CoverMeshData[],
-  ) {
-    const device = (this.device = ctx.device);
+  static pipelines(ctx: RenderContext, add: AddPipeline): CoverPipelines {
+    const device = ctx.device;
     const core = coreOf(ctx);
-    const addPipeline = add ?? new PipelineSet(core.shaders, 'terrain cover', (m) => core.reportError(m)).add;
-    let meshIndex = 0;
-    for (const shape of COVER_SHAPES) {
-      for (let variant = 0; variant < COVER_VARIANTS; variant++) {
-        for (let lod = 0; lod < COVER_LODS; lod++) {
-          const m = meshes ? meshes[meshIndex]! : buildCoverMesh(shape, variant, lod);
-          meshIndex++;
-          const vertexBuffer = device.createBuffer({ label: `terrain.cover.${shape}.${variant}.${lod}`, size: m.vertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-          device.queue.writeBuffer(vertexBuffer, 0, m.vertices);
-          const padded = m.indices.length % 2 === 0 ? m.indices : new Uint16Array(m.indices.length + 1);
-          if (padded !== m.indices) padded.set(m.indices);
-          const indexBuffer = device.createBuffer({ label: `terrain.cover.${shape}.${variant}.${lod}.i`, size: padded.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
-          device.queue.writeBuffer(indexBuffer, 0, padded);
-          this.meshes.push({ vertexBuffer, indexBuffer, indexCount: m.indices.length });
-        }
-      }
-    }
-    this.recordBuffer = device.createBuffer({ label: 'terrain.cover.records', size: this.recordData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.chunkBuffer = device.createBuffer({ label: 'terrain.cover.chunks', size: this.chunkData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.instanceBuffer = device.createBuffer({ label: 'terrain.cover.instances', size: this.instances.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
-    this.layout = device.createBindGroupLayout({
+    const layout = device.createBindGroupLayout({
       label: 'terrain.cover',
       entries: [
         { binding: 0, visibility: VF, buffer: { type: 'uniform' } },
@@ -844,12 +824,12 @@ export class CoverRenderer {
       ],
     };
     const emptyLayout = device.createBindGroupLayout({ label: 'terrain.cover.empty', entries: [] });
-    this.emptyGroup = device.createBindGroup({ layout: emptyLayout, entries: [] });
-    this.gbuffer = addPipeline((moduleOf) => {
+    const emptyGroup = device.createBindGroup({ layout: emptyLayout, entries: [] });
+    const gbuffer = add((moduleOf) => {
       const module = moduleOf('terrain.cover.gbuffer', COVER_GBUFFER_WGSL);
       return device.createRenderPipeline({
         label: 'terrain.cover.gbuffer',
-        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, emptyLayout, this.layout] }),
+        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, emptyLayout, layout] }),
         vertex: { module, entryPoint: 'vs', buffers: [vertexLayout] },
         fragment: {
           module,
@@ -868,27 +848,72 @@ export class CoverRenderer {
         depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: true, depthCompare: 'greater' },
       });
     });
-    this.shadow = addPipeline((moduleOf) => {
+    const shadow = add((moduleOf) => {
       const module = moduleOf('terrain.cover.shadow', COVER_SHADOW_WGSL);
       return device.createRenderPipeline({
         label: 'terrain.cover.shadow',
-        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, this.layout] }),
+        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, layout] }),
         vertex: { module, entryPoint: 'vs', buffers: [vertexLayout] },
         primitive: { topology: 'triangle-list', cullMode: 'none', unclippedDepth: true },
         depthStencil: { format: RENDER_FORMATS.shadow, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.5 },
       });
     });
-    this.leafShadow = addPipeline((moduleOf) => {
+    const leafShadow = add((moduleOf) => {
       const module = moduleOf('terrain.cover.leafShadow', COVER_LEAF_SHADOW_WGSL);
       return device.createRenderPipeline({
         label: 'terrain.cover.leafShadow',
-        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, this.layout] }),
+        layout: device.createPipelineLayout({ bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, layout] }),
         vertex: { module, entryPoint: 'vs', buffers: [vertexLayout] },
         fragment: { module, entryPoint: 'fs', targets: [] },
         primitive: { topology: 'triangle-list', cullMode: 'none', unclippedDepth: true },
         depthStencil: { format: RENDER_FORMATS.shadow, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.5 },
       });
     });
+    return { layout, emptyGroup, gbuffer, shadow, leafShadow };
+  }
+
+  /**
+   * `pipelines`: what `CoverRenderer.pipelines` returned (the feature makes them ahead of everything it reads);
+   * absent, they are made here in a set of their own, which nobody asks (a renderer made without the feature
+   * draws nothing). Neither the renderer's `prepare` nor its draws create a pipeline. `meshes`: what
+   * `CoverRenderer.meshes` returned; absent, they are built here.
+   */
+  constructor(
+    private readonly ctx: RenderContext,
+    private readonly provider: TerrainAuthority,
+    source: TileSource,
+    private readonly noiseView: GPUTextureView,
+    infos: CoverBodyInfo[],
+    pipelines?: CoverPipelines,
+    meshes?: readonly CoverMeshData[],
+  ) {
+    const device = (this.device = ctx.device);
+    const core = coreOf(ctx);
+    const made = pipelines ?? CoverRenderer.pipelines(ctx, new PipelineSet(core.shaders, 'terrain cover', (m) => core.reportError(m)).add);
+    this.layout = made.layout;
+    this.emptyGroup = made.emptyGroup;
+    this.gbuffer = made.gbuffer;
+    this.shadow = made.shadow;
+    this.leafShadow = made.leafShadow;
+    let meshIndex = 0;
+    for (const shape of COVER_SHAPES) {
+      for (let variant = 0; variant < COVER_VARIANTS; variant++) {
+        for (let lod = 0; lod < COVER_LODS; lod++) {
+          const m = meshes ? meshes[meshIndex]! : buildCoverMesh(shape, variant, lod);
+          meshIndex++;
+          const vertexBuffer = device.createBuffer({ label: `terrain.cover.${shape}.${variant}.${lod}`, size: m.vertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+          device.queue.writeBuffer(vertexBuffer, 0, m.vertices);
+          const padded = m.indices.length % 2 === 0 ? m.indices : new Uint16Array(m.indices.length + 1);
+          if (padded !== m.indices) padded.set(m.indices);
+          const indexBuffer = device.createBuffer({ label: `terrain.cover.${shape}.${variant}.${lod}.i`, size: padded.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+          device.queue.writeBuffer(indexBuffer, 0, padded);
+          this.meshes.push({ vertexBuffer, indexBuffer, indexCount: m.indices.length });
+        }
+      }
+    }
+    this.recordBuffer = device.createBuffer({ label: 'terrain.cover.records', size: this.recordData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.chunkBuffer = device.createBuffer({ label: 'terrain.cover.chunks', size: this.chunkData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.instanceBuffer = device.createBuffer({ label: 'terrain.cover.instances', size: this.instances.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
 
     const classNames = Object.keys(LANDCOVER_CLASS) as (keyof typeof LANDCOVER_CLASS)[];
     for (const info of infos) {

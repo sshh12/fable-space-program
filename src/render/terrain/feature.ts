@@ -18,10 +18,10 @@ import { loadLowResAlbedo, srgbToLinear } from './lowResAlbedo';
 import { capMaxLevel, capMorph, capRise, fitLodScale, GRID_QUADS, GRID_VERTS, GroundSpeed, levelRange, LOD_K_MAX, LOD_K_MIN, lodK, morphWindow, POOL_LOW, smooth01, warpLevelCap, type ReliefFloor } from './lod';
 import { buildMaterialUniform, createNoiseTexture, loadMaterialSet, MATERIAL_SCALES_FLOAT, materialRegions, materialScalesFor, readSurfaceParams, type MaterialSet, type SiteGroundPlan, type SurfaceParams } from './materials';
 import { BodyQuadtree, TILE_READY, type DrawItem, type LodObserverFixed, type SelectParams, type TileNode, type ViewFrustum } from './quadtree';
-import { CoverRenderer, loadLeafAtlas, type CoverBodyInfo, type CoverOptions, type CoverSite } from './cover';
+import { CoverRenderer, loadLeafAtlas, type CoverBodyInfo, type CoverOptions, type CoverPipelines, type CoverSite } from './cover';
 import { buildRecordConstants, type RecordContext, type SiteDisc } from './records';
 import { prefetchRests, PREFETCH_REST_STEP, sameView, WALK_WHY, type KeptView, type PrefetchRest } from './rest';
-import { RockRenderer } from './rocks';
+import { RockRenderer, type RockPipelines } from './rocks';
 import { BODY_UNIFORM_BYTES, MAX_OBSERVERS, RECORD_BYTES, RECORD_FLOATS, TERRAIN_SHADOW_WGSL, TILE_FRAME_BYTES, TILE_FRAME_FLOATS } from './shaders/common';
 import { regolithBrdfWgsl, TERRAIN_BRDF_WGSL } from './shaders/lighting';
 import { padPlacements, placePads, type PadPlacement } from './sitePlan';
@@ -1157,6 +1157,105 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       }
     : null;
 
+  /**
+   * THE SYNCHRONOUS HEAD OF THE START (called by `init` before its first wait): everything that needs no data.
+   * The two BRDF chunks are source text: registered here, from the definitions (a body with terrain and a
+   * surface of that kind is defined, whether or not this page's source serves its set), every feature of the
+   * first stage has registered its chunks when the first start ends and the core's deferred lighting is
+   * compiled once on them (registered behind the boot pack's wait, the lighting had already been compiled on
+   * the default chunks and was compiled again: the app's staged cold start, runs c12 and c13; request
+   * terrain-render-11). And EVERY PIPELINE OF THE PACKAGE BEGINS HERE, ahead of the tile sets, the manifests,
+   * the material sets and the bakes: the layouts, the set, the feature's three pipelines, the rock field's two
+   * and the ground cover's three, then `ready()` - the browser compiles them on its worker threads while the
+   * start reads its data.
+   */
+  const begin = (): { rocks: RockPipelines | null; cover: CoverPipelines | null } => {
+    const core = coreOf(ctx);
+    const surfaces = Object.values(ctx.defs.bodies).filter((d) => d.terrain && d.render.surface);
+    // Regolith surfaces are lit by this package's version of the regolith BRDF (shaders/lighting.ts).
+    if (surfaces.some((d) => d.render.surface!.brdf === 'hapke')) ctx.shaders.register('brdf_regolith', regolithBrdfWgsl());
+    // Land is lit by this package's version of the terrain BRDF (the shadows of relief below the mesh).
+    if (surfaces.some((d) => d.render.surface!.brdf !== 'hapke')) ctx.shaders.register('brdf_terrain', TERRAIN_BRDF_WGSL);
+
+    const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
+    tileLayout = device.createBindGroupLayout({
+      label: 'terrain.tiles',
+      entries: [
+        { binding: 0, visibility: VF, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: VF, buffer: { type: 'read-only-storage' } },
+        { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+        { binding: 3, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } },
+        { binding: 4, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+      ],
+    });
+    nearField = core.createSceneBindings(3, 11, ['oceanNearField']);
+    const F = GPUShaderStage.FRAGMENT;
+    const arr = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: F, texture: { sampleType: 'float', viewDimension: '2d-array' } });
+    surfaceLayout = device.createBindGroupLayout({
+      label: 'terrain.surface',
+      entries: [
+        arr(0),
+        arr(1),
+        arr(2),
+        arr(3),
+        { binding: 4, visibility: F, sampler: { type: 'filtering' } },
+        arr(5),
+        arr(6),
+        arr(7),
+        arr(8),
+        { binding: 9, visibility: F, texture: { sampleType: 'float', viewDimension: '3d' } },
+        { binding: 10, visibility: F, buffer: { type: 'uniform' } },
+        ...nearField.layoutEntries,
+      ],
+    });
+    const emptyLayout = device.createBindGroupLayout({ label: 'terrain.empty', entries: [] });
+    emptyGroup = device.createBindGroup({ label: 'terrain.empty', layout: emptyLayout, entries: [] });
+    const gbufferLayout = device.createPipelineLayout({ label: 'terrain.gbuffer', bindGroupLayouts: [ctx.frameBindGroupLayout, emptyLayout, tileLayout, surfaceLayout] });
+    const targets: GPUColorTargetState[] = [
+      { format: RENDER_FORMATS.gbufferAlbedo },
+      { format: RENDER_FORMATS.gbufferNormal },
+      { format: RENDER_FORMATS.gbufferMaterial },
+      { format: RENDER_FORMATS.gbufferVelocity },
+      { format: RENDER_FORMATS.gbufferExtra },
+      { format: RENDER_FORMATS.hdr },
+    ];
+    // THE PIPELINES ARE CREATED AHEAD AND ASYNCHRONOUSLY, AND THE START DOES NOT WAIT FOR THEM: on the
+    // browser's worker threads, beside the start's own reads and the other features' starts. `renderer.warm()`
+    // and `isIdle()` wait for them; a frame that comes first draws no terrain.
+    pipes = new PipelineSet(core.shaders, 'terrain', (m) => core.reportError(m));
+    const gbuffer = (label: string, wgsl: string): Tracked<GPURenderPipeline> =>
+      pipes.add((moduleOf) => {
+        const module = moduleOf(label, wgsl);
+        return device.createRenderPipeline({
+          label,
+          layout: gbufferLayout,
+          vertex: { module, entryPoint: 'vs', buffers: [GRID_VERTEX_LAYOUT] },
+          fragment: { module, entryPoint: 'fs', targets },
+          primitive: { topology: 'triangle-list', cullMode: 'none' },
+          depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: true, depthCompare: 'greater' },
+        });
+      });
+    gbufferPipeline = gbuffer('terrain.gbuffer', TERRAIN_GBUFFER_WGSL.replace('OCEAN_NEAR_FIELD_BINDINGS', nearField.wgsl));
+    waterPipeline = gbuffer('terrain.water', TERRAIN_WATER_WGSL.replace('OCEAN_NEAR_FIELD_BINDINGS', nearField.wgsl));
+    shadowPipeline = pipes.add((moduleOf) => {
+      const module = moduleOf('terrain.shadow', TERRAIN_SHADOW_WGSL);
+      return device.createRenderPipeline({
+        label: 'terrain.shadow',
+        layout: device.createPipelineLayout({ label: 'terrain.shadow', bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, tileLayout] }),
+        vertex: { module, entryPoint: 'vs', buffers: [GRID_VERTEX_LAYOUT] },
+        primitive: { topology: 'triangle-list', cullMode: 'none', unclippedDepth: true },
+        depthStencil: { format: RENDER_FORMATS.shadow, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.5 },
+      });
+    });
+    const made = {
+      rocks: options.rocks !== false ? RockRenderer.pipelines(ctx, pipes.add) : null,
+      cover: options.cover !== false ? CoverRenderer.pipelines(ctx, pipes.add) : null,
+    };
+    // Every pipeline of the package is in the set: their creation ahead begins here, all at once.
+    pipes.ready();
+    return made;
+  };
+
   const feature: TerrainFeature = {
     id: options.id ?? 'terrain',
     // Its setting 'terrain' (quality.ts; RENDER_API section 20).
@@ -1165,7 +1264,6 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
 
     async init(c: RenderContext) {
       if (c !== ctx) throw new Error('createTerrainFeature: init called with a different RenderContext');
-      const core = coreOf(ctx);
       // The start's steps as user-timing measures (`terrain.init.<step>`: read by the start spec and by any
       // profile of a page): where the start's time goes, and which step a long task of the start falls into.
       let stepFrom = performance.now();
@@ -1176,6 +1274,9 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       };
       const initFrom = stepFrom;
       sliceFrom = stepFrom;
+      // BEFORE THE FIRST WAIT: the chunks and every pipeline (`begin`).
+      const { rocks: rockPipelines, cover: coverPipelines } = begin();
+      stepDone('pipelinesBegun');
       provider = await terrainProviderFactory(ctx);
       stepDone('provider');
 
@@ -1187,10 +1288,6 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       stepDone('tileSets');
       const defs: DefLibrary = ctx.defs;
       const candidates = Object.values(defs.bodies).filter((d) => d.terrain && d.render.surface && (!baked || baked.includes(d.terrain.tileset)));
-      // Regolith surfaces are lit by this package's version of the regolith BRDF (shaders/lighting.ts).
-      if (candidates.some((d) => d.render.surface!.brdf === 'hapke')) ctx.shaders.register('brdf_regolith', regolithBrdfWgsl());
-      // Land is lit by this package's version of the terrain BRDF (the shadows of relief below the mesh).
-      if (candidates.some((d) => d.render.surface!.brdf !== 'hapke')) ctx.shaders.register('brdf_terrain', TERRAIN_BRDF_WGSL);
 
       sliceFrom = performance.now();
       streamer = new TileStreamer(
@@ -1231,79 +1328,6 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       stepDone('noise');
       await between();
 
-      const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
-      tileLayout = device.createBindGroupLayout({
-        label: 'terrain.tiles',
-        entries: [
-          { binding: 0, visibility: VF, buffer: { type: 'uniform' } },
-          { binding: 1, visibility: VF, buffer: { type: 'read-only-storage' } },
-          { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
-          { binding: 3, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } },
-          { binding: 4, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
-        ],
-      });
-      nearField = core.createSceneBindings(3, 11, ['oceanNearField']);
-      const F = GPUShaderStage.FRAGMENT;
-      const arr = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: F, texture: { sampleType: 'float', viewDimension: '2d-array' } });
-      surfaceLayout = device.createBindGroupLayout({
-        label: 'terrain.surface',
-        entries: [
-          arr(0),
-          arr(1),
-          arr(2),
-          arr(3),
-          { binding: 4, visibility: F, sampler: { type: 'filtering' } },
-          arr(5),
-          arr(6),
-          arr(7),
-          arr(8),
-          { binding: 9, visibility: F, texture: { sampleType: 'float', viewDimension: '3d' } },
-          { binding: 10, visibility: F, buffer: { type: 'uniform' } },
-          ...nearField.layoutEntries,
-        ],
-      });
-      const emptyLayout = device.createBindGroupLayout({ label: 'terrain.empty', entries: [] });
-      emptyGroup = device.createBindGroup({ label: 'terrain.empty', layout: emptyLayout, entries: [] });
-      const gbufferLayout = device.createPipelineLayout({ label: 'terrain.gbuffer', bindGroupLayouts: [ctx.frameBindGroupLayout, emptyLayout, tileLayout, surfaceLayout] });
-      const targets: GPUColorTargetState[] = [
-        { format: RENDER_FORMATS.gbufferAlbedo },
-        { format: RENDER_FORMATS.gbufferNormal },
-        { format: RENDER_FORMATS.gbufferMaterial },
-        { format: RENDER_FORMATS.gbufferVelocity },
-        { format: RENDER_FORMATS.gbufferExtra },
-        { format: RENDER_FORMATS.hdr },
-      ];
-      // THE PIPELINES ARE CREATED AHEAD AND ASYNCHRONOUSLY, AND THE START DOES NOT WAIT FOR THEM: on the
-      // browser's worker threads, beside the root tiles and the other features' starts. `renderer.warm()` and
-      // `isIdle()` wait for them; a frame that comes first draws no terrain.
-      pipes = new PipelineSet(core.shaders, 'terrain', (m) => core.reportError(m));
-      const gbuffer = (label: string, wgsl: string): Tracked<GPURenderPipeline> =>
-        pipes.add((moduleOf) => {
-          const module = moduleOf(label, wgsl);
-          return device.createRenderPipeline({
-            label,
-            layout: gbufferLayout,
-            vertex: { module, entryPoint: 'vs', buffers: [GRID_VERTEX_LAYOUT] },
-            fragment: { module, entryPoint: 'fs', targets },
-            primitive: { topology: 'triangle-list', cullMode: 'none' },
-            depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: true, depthCompare: 'greater' },
-          });
-        });
-      gbufferPipeline = gbuffer('terrain.gbuffer', TERRAIN_GBUFFER_WGSL.replace('OCEAN_NEAR_FIELD_BINDINGS', nearField.wgsl));
-      waterPipeline = gbuffer('terrain.water', TERRAIN_WATER_WGSL.replace('OCEAN_NEAR_FIELD_BINDINGS', nearField.wgsl));
-      shadowPipeline = pipes.add((moduleOf) => {
-        const module = moduleOf('terrain.shadow', TERRAIN_SHADOW_WGSL);
-        return device.createRenderPipeline({
-          label: 'terrain.shadow',
-          layout: device.createPipelineLayout({ label: 'terrain.shadow', bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, tileLayout] }),
-          vertex: { module, entryPoint: 'vs', buffers: [GRID_VERTEX_LAYOUT] },
-          primitive: { topology: 'triangle-list', cullMode: 'none', unclippedDepth: true },
-          depthStencil: { format: RENDER_FORMATS.shadow, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.5 },
-        });
-      });
-      stepDone('layouts');
-      await between();
-
       for (const def of candidates) {
         const manifest = await source.manifest(def.terrain!.tileset);
         const b = await createBody(def, manifest);
@@ -1314,13 +1338,13 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         stepDone(`body.${def.id}`);
         await between();
       }
-      if (options.rocks !== false) {
+      if (rockPipelines) {
         const meshes = await RockRenderer.meshes(between);
-        rocks = new RockRenderer(ctx, provider, bodies.map((b) => ({ id: b.id, def: b.def, params: b.params, set: b.set, albedoAt: b.albedoAt })), pipes.add, meshes);
+        rocks = new RockRenderer(ctx, provider, bodies.map((b) => ({ id: b.id, def: b.def, params: b.params, set: b.set, albedoAt: b.albedoAt })), rockPipelines, meshes);
       }
       stepDone('rocks');
       await between();
-      if (options.cover !== false) {
+      if (coverPipelines) {
         const covered: CoverBodyInfo[] = [];
         for (const b of bodies) {
           const def = b.set.manifest.cover;
@@ -1334,13 +1358,10 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         }
         if (covered.length > 0) {
           const meshes = await CoverRenderer.meshes(between);
-          cover = new CoverRenderer(ctx, provider, source, noiseView, covered, pipes.add, meshes);
+          cover = new CoverRenderer(ctx, provider, source, noiseView, covered, coverPipelines, meshes);
         }
       }
       stepDone('cover');
-      // Every pipeline of the package is in the set: their creation ahead begins here, all at once.
-      pipes.ready();
-      stepDone('pipelinesBegun');
       await between();
 
       // The six root tiles of every body are there before the first frame: there is always something to draw.
