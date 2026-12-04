@@ -74,6 +74,8 @@ const IMAGE_SIZE = 256;
 export const STALL_GIVE_UP_FRAMES = 240;
 /** Frames a tile that was given up is not requested again. */
 export const STALL_RETRY_FRAMES = 900;
+/** Evictions remembered for the read-out `StreamStats.streamedAgainTotal` (three times the tile pool). */
+const AGAIN_KEPT = 4096;
 
 interface WorkerSlot {
   worker: Worker;
@@ -137,6 +139,14 @@ export interface StreamStats {
   maxUploadTiles: number;
   maxUploadMs: number;
   /** 99th percentile of the upload time over the last 512 frames that uploaded something, ms. */
+  /**
+   * WHAT A FULL POOL GIVES AND TAKES BACK (read-outs): evictions of a tile that a counted pass - a camera
+   * selection, the parked view - had used at some time (`evictedOfViewTotal`; the others were only held ahead
+   * or cast from), and uploads of a tile that had been evicted before, among the last AGAIN_KEPT evictions
+   * (`streamedAgainTotal`: a tile the page held and had to stream a second time).
+   */
+  evictedOfViewTotal: number;
+  streamedAgainTotal: number;
   uploadMsP99: number;
   lastUploadMs: number;
   /**
@@ -204,6 +214,8 @@ export class TileStreamer {
     incompleteBakes: 0,
     maxUploadTiles: 0,
     maxUploadMs: 0,
+    evictedOfViewTotal: 0,
+    streamedAgainTotal: 0,
     uploadMsP99: 0,
     lastUploadMs: 0,
     lastUploadFindMs: 0,
@@ -235,6 +247,8 @@ export class TileStreamer {
   private uploadedNow = 0;
   /** The workers have been told what they read (`start`). */
   private started = false;
+  /** The tiles evicted last (`<body>/<tile id>`, at most AGAIN_KEPT, oldest first): an upload of one is a tile streamed again. */
+  private readonly evictedLately = new Set<string>();
 
   /**
    * WHAT NEEDS NO DATA: the pools, the mip pipelines and the workers (their script loads from here on). Nothing
@@ -614,6 +628,7 @@ export class TileStreamer {
       if (n.parent) n.parent.readyChildren++;
       this.readyCount++;
       this.s.uploadedTotal++;
+      if (this.evictedLately.delete(`${a.body.id}/${n.id}`)) this.s.streamedAgainTotal++;
       count++;
       // What else a tile needs before it can be drawn is made here, inside the upload's time (the loop's
       // clock and the running cost of a tile hold it): the feature's record of the tile (request
@@ -778,6 +793,9 @@ export class TileStreamer {
     if (n.parent) n.parent.readyChildren--;
     this.readyCount--;
     this.s.evictedTotal++;
+    if (n.neededFrame >= 0) this.s.evictedOfViewTotal++;
+    this.evictedLately.add(`${body.id}/${n.id}`);
+    if (this.evictedLately.size > AGAIN_KEPT) this.evictedLately.delete(this.evictedLately.values().next().value!);
   }
 
   /** The feature's fit of the view into the pools, for the stats. */
