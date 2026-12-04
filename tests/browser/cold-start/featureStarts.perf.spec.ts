@@ -11,11 +11,16 @@
  *     same trace, laid over the task by time);
  *   - what the device was asked to make in each start: shader modules, pipelines made synchronously and
  *     asynchronously, with the main thread's time inside the synchronous calls;
- *   - the main thread's busy time in each start by place of the program.
+ *   - the main thread's busy time in each start by place of the program;
+ *   - (starts-round) every interval of 50 ms or more in which THE DISPLAY STOOD - the page's animation frames,
+ *     counted by a loop of its own from the navigation on - with the window it began in, and what THE GPU
+ *     PROCESS did meanwhile (the same trace: its threads' busy time and its events by name): a start that
+ *     makes pipelines with the synchronous calls holds no long task and still stops the display, because the
+ *     GPU process compiles them on the thread every frame goes through.
  * Printed and written to out/cold-start/featureStarts-<label>.json. Nothing is asserted about time (a
  * measurement; the machine's load is printed): the numbers go into the hand-off.
  *
- *   STARTS=cockpit,vehicle,atmosphere (default: all three)   STARTS_LABEL=<label> (default: run)
+ *   STARTS=cockpit,vehicle,atmosphere (the default; also: vfx, map, ocean)   STARTS_LABEL=<label> (default: run)
  *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/cold-start/featureStarts.perf.spec.ts --project=perf
  */
 import { spawnSync } from 'node:child_process';
@@ -32,8 +37,12 @@ const PAGES: Record<string, { address: string; features: string[] }> = {
   cockpit: { address: '/labs/cockpit/?scene=leo&view=cockpit&hud=0&governor=off', features: ['cockpit'] },
   vehicle: { address: '/labs/vehicle/?scene=pad&sun=205,40&eye=5,-62,-19.5&at=0,-55,0&fov=72&hud=0&governor=off', features: ['vehicle', 'site'] },
   atmosphere: { address: '/labs/atmosphere/?view=8,-140,800000,120,-40&sun=120,40&governor=off&hud=0', features: ['atmosphere'] },
+  // (starts-round: the effects, the map view's overlay, the ocean.)
+  vfx: { address: '/labs/vfx/?scene=pad&paused=1&hud=0&governor=off', features: ['vfx'] },
+  map: { address: '/labs/map-view/?scene=synthetic&quiet=1', features: ['map'] },
+  ocean: { address: '/labs/ocean/?preset=splash&governor=off', features: ['ocean'] },
 };
-const WANTED = (process.env.STARTS ?? Object.keys(PAGES).join(',')).split(',').filter((n) => PAGES[n]);
+const WANTED = (process.env.STARTS ?? 'cockpit,vehicle,atmosphere').split(',').filter((n) => PAGES[n]);
 const LABEL = process.env.STARTS_LABEL ?? 'run';
 
 interface TraceEvent {
@@ -45,7 +54,7 @@ interface TraceEvent {
   pid: number;
   tid: number;
   id?: string;
-  args?: { data?: { startTime?: number; cpuProfile?: { nodes?: ProfileNode[]; samples?: number[] }; timeDeltas?: number[] } };
+  args?: { name?: string; data?: { startTime?: number; cpuProfile?: { nodes?: ProfileNode[]; samples?: number[] }; timeDeltas?: number[] } };
 }
 interface ProfileNode {
   id: number;
@@ -81,7 +90,14 @@ for (const name of WANTED) {
       await page.addInitScript(() => {
         const made: { kind: string; label: string; at: number; ms: number }[] = [];
         const tasks: { at: number; ms: number }[] = [];
-        Object.assign(window, { __csMade: made, __csTasks: tasks });
+        // The display's frames as the page gets them: a loop of its own, whatever the page draws.
+        const ticks: number[] = [];
+        const tick = (): void => {
+          ticks.push(performance.now());
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        Object.assign(window, { __csMade: made, __csTasks: tasks, __csTicks: ticks });
         new PerformanceObserver((list) => {
           for (const e of list.getEntries()) tasks.push({ at: e.startTime, ms: e.duration });
         }).observe({ type: 'longtask', buffered: true });
@@ -99,7 +115,7 @@ for (const name of WANTED) {
       });
 
       const browser = page.context().browser()!;
-      await browser.startTracing(page, { categories: ['toplevel', 'devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink.user_timing', 'v8', 'disabled-by-default-v8.cpu_profiler'] });
+      await browser.startTracing(page, { categories: ['toplevel', 'devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink.user_timing', 'v8', 'disabled-by-default-v8.cpu_profiler', 'gpu', 'gpu.dawn', 'disabled-by-default-gpu.dawn'] });
       await openPage(page, spec.address, { timeoutMs: 240_000 });
       await assertDiscreteGpu(page);
       const idleAt = await page.evaluate(
@@ -115,11 +131,12 @@ for (const name of WANTED) {
       await page.evaluate(() => window.__test!.waitFrames(60));
       const got = await page.evaluate(() => {
         performance.mark('cs-sync');
-        const w = window as unknown as { __csMade: Made[]; __csTasks: { at: number; ms: number }[] };
+        const w = window as unknown as { __csMade: Made[]; __csTasks: { at: number; ms: number }[]; __csTicks: number[] };
         return {
           sync: performance.now(),
           made: w.__csMade,
           tasks: w.__csTasks,
+          ticks: w.__csTicks,
           measures: performance.getEntriesByType('measure').map((m) => ({ name: m.name, from: m.startTime, to: m.startTime + m.duration })),
           errors: window.__test!.errors.slice(),
         };
@@ -206,6 +223,65 @@ for (const name of WANTED) {
       const tasks = (runTasks.length > 0 ? runTasks : got.tasks).sort((a, b) => a.at - b.at);
       const longTasks = tasks.map((t) => ({ atMs: Math.round(t.at), ms: Math.round(t.ms), began: windowOf(t.at), ran: ran(t.at, t.at + t.ms).functions.slice(0, 6), self: ran(t.at, t.at + t.ms).self.slice(0, 4) }));
 
+      // THE GPU PROCESS in [from, to) of the page's clock: each thread's busy time (its tasks) and its events by
+      // name with what they enclosed. Complete events as they are; begin / end pairs joined per thread.
+      const processName = new Map<number, string>();
+      const threadName = new Map<string, string>();
+      for (const e of events) {
+        if (e.ph !== 'M') continue;
+        if (e.name === 'process_name') processName.set(e.pid, e.args?.name ?? '');
+        else if (e.name === 'thread_name') threadName.set(`${e.pid}:${e.tid}`, e.args?.name ?? '');
+      }
+      const gpuSlices: { thread: string; name: string; from: number; to: number; task: boolean }[] = [];
+      {
+        const open = new Map<string, { name: string; ts: number }[]>();
+        for (const e of events) {
+          if (processName.get(e.pid) !== 'GPU Process') continue;
+          const thread = threadName.get(`${e.pid}:${e.tid}`) ?? `thread ${e.tid}`;
+          const task = e.name === 'RunTask' || e.name.endsWith('::RunTask');
+          if (e.ph === 'X') gpuSlices.push({ thread, name: e.name, from: toPage(e.ts), to: toPage(e.ts + (e.dur ?? 0)), task });
+          else if (e.ph === 'B') {
+            const stack = open.get(`${e.pid}:${e.tid}`) ?? [];
+            stack.push({ name: e.name, ts: e.ts });
+            open.set(`${e.pid}:${e.tid}`, stack);
+          } else if (e.ph === 'E') {
+            const begun = open.get(`${e.pid}:${e.tid}`)?.pop();
+            if (begun) gpuSlices.push({ thread, name: begun.name, from: toPage(begun.ts), to: toPage(e.ts), task: begun.name === 'RunTask' || begun.name.endsWith('::RunTask') });
+          }
+        }
+      }
+      const gpuSide = (from: number, to: number): { threads: { thread: string; busyMs: number; longestTaskMs: number }[]; events: { name: string; thread: string; ms: number; count: number }[] } => {
+        const threads = new Map<string, { busy: number; longest: number }>();
+        const byName = new Map<string, { ms: number; count: number }>();
+        for (const s of gpuSlices) {
+          const ms = Math.min(s.to, to) - Math.max(s.from, from);
+          if (ms <= 0) continue;
+          if (s.task) {
+            const t = threads.get(s.thread) ?? { busy: 0, longest: 0 };
+            t.busy += ms;
+            t.longest = Math.max(t.longest, s.to - s.from);
+            threads.set(s.thread, t);
+          } else {
+            const key = `${s.name}\n${s.thread}`;
+            const n = byName.get(key) ?? { ms: 0, count: 0 };
+            n.ms += ms;
+            n.count++;
+            byName.set(key, n);
+          }
+        }
+        return {
+          threads: [...threads.entries()].map(([thread, t]) => ({ thread, busyMs: r1(t.busy), longestTaskMs: r1(t.longest) })).sort((a, b) => b.busyMs - a.busyMs).slice(0, 4),
+          events: [...byName.entries()].map(([key, n]) => ({ name: key.split('\n')[0]!, thread: key.split('\n')[1]!, ms: r1(n.ms), count: n.count })).sort((a, b) => b.ms - a.ms).slice(0, 10),
+        };
+      };
+      // THE DISPLAY: every interval of 50 ms or more between two animation frames of the page, from its first.
+      const stood: { atMs: number; ms: number; began: string; mainThreadBusyMs: number; gpuProcess: ReturnType<typeof gpuSide> }[] = [];
+      for (let i = 1; i < got.ticks.length; i++) {
+        const at = got.ticks[i - 1]!;
+        const ms = got.ticks[i]! - at;
+        if (ms >= 50) stood.push({ atMs: Math.round(at), ms: Math.round(ms), began: windowOf(at), mainThreadBusyMs: ran(at, at + ms).busyMs, gpuProcess: gpuSide(at, at + ms) });
+      }
+
       const report = {
         label: LABEL,
         page: spec.address,
@@ -241,6 +317,11 @@ for (const name of WANTED) {
         })(),
         everyTaskOf50ms: longTasks,
         thePagesOwnLongTasks: got.tasks.map((t) => ({ atMs: Math.round(t.at), ms: Math.round(t.ms), began: windowOf(t.at) })),
+        theDisplayStood: stood,
+        gpuProcessSlicesInTheTrace: gpuSlices.length,
+        // The GPU process from each start's beginning to one second after its end (a start that asked for pipelines
+        // has returned by the time they are compiled).
+        gpuProcessAroundTheStarts: starts.filter((s) => spec.features.includes(s.id)).map((s) => ({ feature: s.id, ...gpuSide(s.from, s.to + 1000) })),
       };
       fs.mkdirSync(path.join(ROOT, 'out', 'cold-start'), { recursive: true });
       fs.writeFileSync(path.join(ROOT, 'out', 'cold-start', `featureStarts-${name}-${LABEL}.json`), JSON.stringify(report, null, 1));
@@ -252,6 +333,8 @@ for (const name of WANTED) {
       }
       console.log(`[cold-start] ${LABEL}: ${name} lab, after the starts until idle (idle at ${report.idleAtMs} ms): ${JSON.stringify(report.afterTheStarts)}`);
       console.log(`[cold-start] ${LABEL}: ${name} lab, every task of 50 ms or more (${report.tasksFrom}): ${JSON.stringify(longTasks)}`);
+      console.log(`[cold-start] ${LABEL}: ${name} lab, THE DISPLAY STOOD (intervals of 50 ms or more between two animation frames; ${got.ticks.length} frames; ${gpuSlices.length} slices of the GPU process in the trace): ${JSON.stringify(stood)}`);
+      console.log(`[cold-start] ${LABEL}: ${name} lab, the GPU process from each start to one second after it: ${JSON.stringify(report.gpuProcessAroundTheStarts)}`);
       console.log(`[cold-start] ${LABEL}: ${name} lab, the machine beside it: ${machine}`);
     });
   });

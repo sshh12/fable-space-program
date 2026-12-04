@@ -146,7 +146,11 @@ async function boot(): Promise<void> {
   const { view, feature } = createMapView(gpu, defs);
   // The part of RenderContext the map feature reads.
   const renderContext: Pick<RenderContext, 'device' | 'canvasFormat' | 'defs' | 'shaders'> = { device: gpu.device, canvasFormat: gpu.canvasFormat, defs, shaders };
+  // The feature's start in the page's performance timeline, as the lab kit notes every feature's
+  // (tests/browser/cold-start/featureStarts.perf.spec.ts lays the main thread's tasks over it).
+  const startFrom = performance.now();
   await feature.init(renderContext as RenderContext);
+  performance.measure(`lab.start:${feature.id}`, { start: startFrom, end: performance.now() });
   view.setActive(true);
   if (params.get('intercept') === '1') view.setDrawAtIntercept(true);
   // The load case of the perf spec draws every debris orbit (normally only the hovered one is drawn).
