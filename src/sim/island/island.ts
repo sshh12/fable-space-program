@@ -19,12 +19,12 @@ import { CONTROL_TICKS, SUN_SAMPLE_TICKS, TICKS_PER_SECOND, ceilTick, utOfTick }
 import { nextRadiusCrossing } from '../orbit/events';
 import { rcsTranslationActive } from '../control/allocation';
 import { collidersOf } from '../vessel/collide/colliders';
-import { planCollision } from '../contact/damage';
+import { planCollision, type CollisionPlan } from '../contact/damage';
 import { makePairPass, type PairPass } from '../contact/pass';
 import { contactTuning, debrisOutcomeTolerance, type ContactTuning, type DebrisOutcomeTolerance } from '../contact/tuning';
 import { destroyParts, EXPLOSION_ENERGY_PER_KG, EXPLOSION_MAX_DELTA_V, presentedArea } from '../dynamics/failure';
 import { substepForces, substepIntegrate, type StepOptions, type SubstepRun } from '../dynamics/integrator';
-import { eventPartId, findPartByKey, partKeyOf } from '../vessel/ids';
+import { eventPartId, findPartByKey, findPartOfLineage, partKeyOf } from '../vessel/ids';
 import { vesselLeaves } from '../vessel/leaves';
 import { computeMassProps } from '../vessel/massProps';
 import { armPort } from '../vessel/modules/dockingPortState';
@@ -2418,6 +2418,8 @@ export class IslandImpl implements Island {
     });
     const runs: (SubstepRun | null)[] = group.map(() => null);
     const results: StepResult[] = [];
+    // The part list each vessel has while the pass looks at it: an impact names its parts by their index in it (`collide`).
+    const lists: Vessel['parts'][] = group.map((rec) => rec.vessel.parts);
     // WHAT A REPLICA HOLDS OF A MEMBER THAT ENTERS A CONTACT is the member as it stands now, before this step, stepped
     // alone from here (`compactOutcomes`): with it the first touch can be told in the state-only form.
     // (A member HELD ON THE BODY too: a replica holds it as it stands, and when the contact breaks it the replica's copy
@@ -2462,6 +2464,7 @@ export class IslandImpl implements Island {
           lockstep: (run) => {
             entered = true;
             runs[k] = run;
+            lists[k] = rec.vessel.parts.slice();
             enter(k + 1);
           },
         }),
@@ -2469,10 +2472,12 @@ export class IslandImpl implements Island {
       // A vessel that did not come to its sub-steps (held on the body, or gone): the others go on without it.
       if (!entered) enter(k + 1);
     };
+    // (A vessel that does not come to its sub-steps is looked at as it stands before its step.)
+    for (let k = 0; k < group.length; k++) lists[k] = group[k]!.vessel.parts.slice();
     enter(0);
     // What the tick's impacts destroy and break, decided when every vessel of the group has finished its step and
     // made on the vessels before their steps are closed: the parts, the pieces and the operations are the step's.
-    const collided = this.hook === this.pass && this.mode === 'authoritative' ? this.collide(group, pairs, results, utNew) : null;
+    const collided = this.hook === this.pass && this.mode === 'authoritative' ? this.collide(group, pairs, results, lists, utNew) : null;
     let incomplete = false;
     for (let k = 0; k < group.length; k++) if (this.postStep(group[k]!, pres[k]!, results[k]!, ut0, utNew, dt, born)) incomplete = true;
     if (collided !== null) this.afterCollisions(collided);
@@ -2487,10 +2492,42 @@ export class IslandImpl implements Island {
    * Both parties get one `collision` event with the same numbers. Returns what is left to do once the pieces
    * are members: parts of cut-off pieces to destroy, fragments beyond the rules' count, the vessels whose state
    * a replica is sent whole.
+   *
+   * EVERY PLAN OF THE TICK IS MADE ON THE TICK'S STATE, THEN EACH VESSEL IS CHANGED ONCE (the review of 791e4a8d,
+   * findings 1 and 2). An impact names its two parts by their index in the part list the pass looked at
+   * (`lists`); a plan names parts by index too. Until this rule each pair's plan was applied before the next
+   * pair's was made: a vessel in two pairs in one tick had its second plan made and applied on a list the first
+   * had rebuilt - the tolerance, the mass and the destruction were those of whatever part stood at the index
+   * then (a port nothing touched fell for the core beside it). So:
+   *  1. every pair's plan is made first, in the island's pair order, on the vessels as the tick left them (an
+   *     impact on a part the vessel's own step has shed or destroyed since the pass looked destroys nothing:
+   *     it is no longer this vessel's part);
+   *  2. what the plans of ALL its pairs destroy and cut of one vessel is one list (a joint is cut when any of
+   *     its pairs' accelerations breaks it and neither of its two parts is destroyed), applied ONCE, when the
+   *     first pair that names the vessel is reached in the pair order (its new vessels count among that pair's
+   *     fragments);
+   *  3. a part is named, from the plan to its end, by WHAT DOES NOT MOVE (`applyPlan`): what a `collision` event
+   *     says was destroyed IS destroyed, in whichever piece the same tick's cuts left it.
    */
-  private collide(group: Rec[], pairs: [Rec, Rec][], results: StepResult[], ut: number): Collided | null {
-    let out: Collided | null = null;
+  private collide(group: Rec[], pairs: [Rec, Rec][], results: StepResult[], lists: readonly Vessel['parts'][], ut: number): Collided | null {
     const cap = this.deps.rules.contact.maxFragmentsPerCollision;
+    interface Planned {
+      a: Rec;
+      b: Rec;
+      idA: string;
+      idB: string;
+      plan: CollisionPlan;
+      relSpeed: number;
+      destroyed: string[];
+      twoOwners: boolean;
+    }
+    const planned: Planned[] = [];
+    const share = new Map<Rec, { k: number; destroy: Set<number>; cut: Set<number>; done: boolean }>();
+    // The parts of an impact, by their index in the vessel as it stands now (-1: no longer a part of it).
+    const now = (k: number, v: Vessel, i: number): number => {
+      const was = lists[k]!;
+      return was[i] === v.parts[i] ? i : was[i] === undefined ? -1 : v.parts.indexOf(was[i]!);
+    };
     for (const [a, b] of pairs) {
       const ia = group.indexOf(a);
       const ib = group.indexOf(b);
@@ -2500,15 +2537,32 @@ export class IslandImpl implements Island {
       const hits = this.pass.take(va.id, vb.id);
       if (hits === null || hits.impacts.length === 0) continue;
       if (va.destroyed || vb.destroyed || va.parts.length === 0 || vb.parts.length === 0) continue;
+      for (const im of hits.impacts) {
+        im.partA = now(ia, va, im.partA);
+        im.partB = now(ib, vb, im.partB);
+      }
       const plan = planCollision(this.deps.rules, va, vb, hits);
-      const idA = va.id;
-      const idB = vb.id;
-      const destroyed = plan.destroyA.map((i) => partKeyOf(va, i)).concat(plan.destroyB.map((i) => partKeyOf(vb, i)));
-      const twoOwners = ownersOf(va) !== ownersOf(vb);
-      out ??= { later: new Map(), whole: [] };
+      planned.push({ a, b, idA: va.id, idB: vb.id, plan, relSpeed: hits.relSpeed, destroyed: plan.destroyA.map((i) => partKeyOf(va, i)).concat(plan.destroyB.map((i) => partKeyOf(vb, i))), twoOwners: ownersOf(va) !== ownersOf(vb) });
+      for (const [rec, k, destroy, cut] of [[a, ia, plan.destroyA, plan.cutA], [b, ib, plan.destroyB, plan.cutB]] as const) {
+        let s = share.get(rec);
+        if (!s) share.set(rec, (s = { k, destroy: new Set(), cut: new Set(), done: false }));
+        for (const i of destroy) s.destroy.add(i);
+        for (const i of cut) s.cut.add(i);
+      }
+    }
+    if (planned.length === 0) return null;
+    const out: Collided = { later: new Map(), whole: [] };
+    for (const p of planned) {
       const made: Vessel[] = [];
-      this.applyPlan(va, atStepEnd(results[ia] as StepContext, ut), plan.destroyA, plan.cutA, out.later, made);
-      this.applyPlan(vb, atStepEnd(results[ib] as StepContext, ut), plan.destroyB, plan.cutB, out.later, made);
+      for (const rec of [p.a, p.b]) {
+        const s = share.get(rec)!;
+        if (s.done) continue;
+        s.done = true;
+        const v = rec.vessel;
+        const destroy = [...s.destroy].sort((x, y) => x - y);
+        const cut = [...s.cut].filter((i) => !s.destroy.has(i) && !s.destroy.has(v.parts[i]!.parent)).sort((x, y) => x - y);
+        this.applyPlan(v, atStepEnd(results[s.k] as StepContext, ut), destroy, cut, out.later, made);
+      }
       for (const v of made) this.late.add(v);
       if (made.length > cap) {
         // At most `maxFragmentsPerCollision` new vessels: the heaviest stay (ties by id), the rest become effects.
@@ -2516,22 +2570,29 @@ export class IslandImpl implements Island {
         const order = made.slice().sort((x, y) => y.mp.mass - x.mp.mass || byId(x.id, y.id));
         for (const v of order.slice(cap)) out.later.set(v, v.parts.map((_, i) => i));
       }
-      this.report.events.push({ type: 'collision', ut, vesselId: idA, otherVesselId: idB, relSpeed: hits.relSpeed, partsDestroyed: destroyed });
-      this.report.events.push({ type: 'collision', ut, vesselId: idB, otherVesselId: idA, relSpeed: hits.relSpeed, partsDestroyed: destroyed.slice() });
-      if (plan.regime !== 'contact') {
-        out.whole.push(a, b);
+      this.report.events.push({ type: 'collision', ut, vesselId: p.idA, otherVesselId: p.idB, relSpeed: p.relSpeed, partsDestroyed: p.destroyed });
+      this.report.events.push({ type: 'collision', ut, vesselId: p.idB, otherVesselId: p.idA, relSpeed: p.relSpeed, partsDestroyed: p.destroyed.slice() });
+      if (p.plan.regime !== 'contact') {
+        out.whole.push(p.a, p.b);
         // Destructive between two owners: the host commits it at once (ARCHITECTURE 15.1).
-        if (twoOwners) this.report.flushNow = true;
+        if (p.twoOwners) this.report.flushNow = true;
       }
     }
     return out;
   }
 
-  /** Break the joints and destroy the parts a collision plan names on one vessel, inside its step. Parts that left with a cut-off piece are destroyed when the piece is a member (`later`). */
+  /**
+   * Break the joints and destroy the parts the tick's collision plans name on one vessel, inside its step. Parts
+   * that left with a cut-off piece are destroyed when the piece is a member (`later`). A PART IS NAMED BY WHAT
+   * DOES NOT MOVE: its instance id and the craft it was of before the cut (`findPartOfLineage`) - the piece that
+   * takes it away is a new craft, and its part KEY there is another (by the key the part was looked for and
+   * not found, and flew on whole in the piece while both players were told it was destroyed).
+   */
   private applyPlan(v: Vessel, ctx: StepContext, destroy: readonly number[], cut: readonly number[], later: Map<Vessel, number[]>, made: Vessel[]): void {
     if (destroy.length === 0 && cut.length === 0) return;
     const before = ctx.spawned.length;
-    const keys = destroy.map((i) => partKeyOf(v, i));
+    const names = destroy.map((i) => ({ craftId: v.crafts[v.parts[i]!.craft]!.craftId, instanceId: v.parts[i]!.instanceId }));
+    const on = (x: Vessel): number[] => names.map((n) => findPartOfLineage(x, n.craftId, n.instanceId)).filter((i) => i >= 0).sort((p, q) => p - q);
     let pieces: Vessel[] = [];
     if (cut.length > 0) {
       const held = v.hold;
@@ -2539,13 +2600,14 @@ export class IslandImpl implements Island {
       pieces = separateVessel(v, cut, [], ctx);
       for (const x of [v, ...pieces]) releaseHold(x, held);
     }
-    if (keys.length > 0) {
-      const own = keys.map((k) => findPartByKey(v, k)).filter((i) => i >= 0).sort((x, y) => x - y);
-      if (own.length > 0) destroyParts(v, own, 'collision', ctx);
+    if (names.length > 0) {
+      // (The pieces first: destroying parts of the vessel may make more of them, which hold none of the named parts.)
       for (const piece of pieces) {
-        const there = keys.map((k) => findPartByKey(piece, k)).filter((i) => i >= 0).sort((x, y) => x - y);
+        const there = on(piece);
         if (there.length > 0) later.set(piece, there);
       }
+      const own = on(v);
+      if (own.length > 0) destroyParts(v, own, 'collision', ctx);
     }
     for (let k = before; k < ctx.spawned.length; k++) made.push(ctx.spawned[k]!);
   }

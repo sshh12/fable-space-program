@@ -137,7 +137,12 @@ describe('the first burst of a break-up', () => {
     // (the pair pass tells its step it stands on the ground through its support), a replica's copy, stepped alone,
     // has 'none', and the form states the surface state with the leaves. (Form 1 stated none, and every such piece
     // was whole, 835 B, at each control tick at which it was due: four of them in this scene.)
-    expect(compact.state).toBeGreaterThan(40);
+    // (THE WRECK'S FLIGHT CHANGED WITH THE REVIEW'S FINDING 2 - a vessel in two pairs in one tick, which a stack on its
+    // own wreckage is at every tick, has each pair's damage on the part that pair struck: 24 members at most and 20
+    // split and destroy operations where the stale index made 25 and 21; 40 outcomes in the first second, 38 of
+    // them state forms, where there were 46 and 44. The same outcomes in both forms, as before.)
+    expect(compact.state).toBeGreaterThan(30);
+    expect(compact.state + compact.whole.length).toBe(whole.whole.length);
     for (const w of compact.whole) expect(w.id.includes('~clamp-'), `${w.id} [${w.kinds}]: ${text(compact)}`).toBe(true);
     expect(compact.whole.length).toBeLessThanOrEqual(4);
     // The burst: under a third of the whole members' bytes.

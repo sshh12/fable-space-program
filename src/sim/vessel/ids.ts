@@ -103,6 +103,25 @@ export function findPartByKey(vessel: Vessel, key: string): number {
   return -1;
 }
 
+/**
+ * Index of the part that WAS `craftId/instanceId` BEFORE A DIVISION of its vessel, on `vessel` as it is after
+ * it; -1 when it is not on this vessel. A part's key does not survive a cut: the piece that takes it away from
+ * its craft's root is a new craft (`pieceCraftId`: `<craftId>.<root instance>`, and so on down the lineage),
+ * and the part's key there is of that craft. What does not move is the part's instance id and the craft at
+ * the head of that lineage: the part is the one with this instance id whose craft is `craftId` itself or a
+ * craft derived from it. Unique: an instance id is unique within a craft, and a piece takes its parts away.
+ */
+export function findPartOfLineage(vessel: Vessel, craftId: string, instanceId: string): number {
+  const derived = `${craftId}.`;
+  for (let i = 0; i < vessel.parts.length; i++) {
+    const p = vessel.parts[i]!;
+    if (p.instanceId !== instanceId) continue;
+    const id = vessel.crafts[p.craft]!.craftId;
+    if (id === craftId || id.startsWith(derived)) return i;
+  }
+  return -1;
+}
+
 /** Index of the part `instanceId` of craft `craft` (an index into `vessel.crafts`), -1 when it is not aboard. */
 export function findCraftPart(vessel: Vessel, craft: number, instanceId: string): number {
   const parts = vessel.parts;
