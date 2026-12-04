@@ -48,6 +48,24 @@ describe('prefetchedDefSource', () => {
     expect(await ahead.read('b.json')).toBe(2);
   });
 
+  it('with `after`: the listing is asked for at once, the files only when `after` has settled - whichever way', async () => {
+    const c = countedSource({ 'a.json': 1, 'b.json': 2 });
+    let release: () => void = () => undefined;
+    const ahead = prefetchedDefSource(c.source, new Promise<void>((resolve) => (release = resolve)));
+    const listing = ahead.list();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(c.lists).toBe(1);
+    expect(c.reads).toEqual([]);
+    release();
+    expect(await listing).toEqual(['a.json', 'b.json']);
+    expect(c.reads).toEqual(['a.json', 'b.json']);
+    // What is waited for failed: the files are asked for all the same.
+    const d = countedSource({ 'a.json': 1 });
+    const behind = prefetchedDefSource(d.source, Promise.reject(new Error('no endpoint document')));
+    await behind.list();
+    expect(d.reads).toEqual(['a.json']);
+  });
+
   it('a path the listing does not name goes to the source as it is', async () => {
     const c = countedSource({ 'a.json': 1 });
     const ahead = prefetchedDefSource(c.source);

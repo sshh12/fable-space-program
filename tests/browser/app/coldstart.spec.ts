@@ -240,6 +240,8 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     timeline: window.__app!.bootTimeline(),
     made: (window as unknown as { __gpuMade?: { kind: string; label: string; at: number }[] }).__gpuMade ?? [],
     tasks: (window as unknown as { __allLongTasks?: { at: number; ms: number }[] }).__allLongTasks ?? [],
+    // Every pipeline created asynchronously with the moment it was asked for and the moment it existed (menuDriver.ts).
+    created: (window as unknown as { __gpuCreated?: { label: string; from: number; to: number | null; ok: boolean }[] }).__gpuCreated ?? [],
     // The page's own steps as user-timing measures: `app.boot.<step>` (main.ts, boot.ts, game.ts: the program, the
     // GPU, the definitions, the type, the delivery, the boot pack, the shell, ...) and `terrain.init.<step>`.
     measures: performance
@@ -308,6 +310,20 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     startsBehindTheFirstFrame: { features: behind.map((f) => f.id), sumS: sumS(behind) },
     // Every frame interval of 33 ms or more from the first frame until the record ends, with its moment (s on the page's clock).
     framesOf33: frameList.filter(([, ms]) => ms >= 33).map(([at, ms]) => ({ atS: Number((at / 1000).toFixed(2)), ms: Number(ms.toFixed(1)) })),
+    // THE PIPELINES CREATED AHEAD OF THE FIRST FRAME, BY HOW LONG EACH TOOK TO EXIST (asked for with
+    // create...PipelineAsync before the first frame): the label, when it was asked for and when it existed, s. The
+    // last of them to exist is what the first frame waited for; one label twice is one pipeline created twice.
+    slowestPipelinesBeforeTheFirstFrame: raw.created
+      .filter((c) => c.from < firstFrameMs)
+      .map((c) => ({ label: c.label, fromS: Number((c.from / 1000).toFixed(2)), toS: c.to === null ? null : Number((c.to / 1000).toFixed(2)), seconds: c.to === null ? null : Number(((c.to - c.from) / 1000).toFixed(2)), failed: !c.ok }))
+      .sort((a, b) => (b.seconds ?? Number.POSITIVE_INFINITY) - (a.seconds ?? Number.POSITIVE_INFINITY))
+      .slice(0, 16),
+    // The same by when each existed: the tail of the wait.
+    lastPipelinesToExistBeforeTheFirstFrame: raw.created
+      .filter((c) => c.from < firstFrameMs && c.to !== null)
+      .sort((a, b) => b.to! - a.to!)
+      .slice(0, 8)
+      .map((c) => ({ label: c.label, fromS: Number((c.from / 1000).toFixed(2)), toS: Number((c.to! / 1000).toFixed(2)) })),
   };
   console.log('cold start, THE BOOT BY STEP (s on the page\'s clock; shader modules, pipelines made synchronously / asynchronously; long tasks):');
   for (const w of bootWindows) {
@@ -315,6 +331,11 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     console.log(`  ${w.fromS.toFixed(2)} -> ${w.toS.toFixed(2)} (${w.seconds.toFixed(2)} s) ${w.step}: ${w.shaderModules} modules, ${w.pipelinesSync} sync / ${w.pipelinesAsync} async pipelines${'compilingAtEnd' in w ? `, ${String(w.compilingAtEnd)} modules still compiling at its end` : ''}; ${w.longTasks} long task(s), ${w.longTaskMs} ms in all, the longest ${w.longestTaskMs} ms${d ? `; the display: ${d.frames} frames, the longest interval ${d.longestMs} ms, ${d.of33.length} of 33 ms or more${d.of33.length > 0 ? ` (${d.of33.slice(0, 12).join(', ')}${d.of33.length > 12 ? ', ...' : ''})` : ''}` : ''}`);
   }
   console.log(`cold start, the features' starts: before the first frame ${bootTimeline.startsBeforeTheFirstFrame.features.join(', ')} (${bootTimeline.startsBeforeTheFirstFrame.fromFirstToLastS} s from the first to begin to the last to end; ${bootTimeline.startsBeforeTheFirstFrame.sumS} s were they one after the other); behind it ${bootTimeline.startsBehindTheFirstFrame.features.join(', ') || 'none'} (${bootTimeline.startsBehindTheFirstFrame.sumS} s); ${bootTimeline.compilingAtTheFirstFrame} shader modules still compiling at the first frame`);
+  if (bootTimeline.slowestPipelinesBeforeTheFirstFrame.length > 0) {
+    console.log('cold start, THE PIPELINES CREATED AHEAD OF THE FIRST FRAME, the slowest to exist first (asked for -> existed, s):');
+    for (const p of bootTimeline.slowestPipelinesBeforeTheFirstFrame) console.log(`  ${p.fromS.toFixed(2)} -> ${p.toS === null ? 'NOT YET' : p.toS.toFixed(2)} (${p.seconds === null ? '?' : p.seconds.toFixed(2)} s) ${p.label}${p.failed ? ' FAILED' : ''}`);
+    console.log(`cold start, the last pipelines to exist before the first frame: ${bootTimeline.lastPipelinesToExistBeforeTheFirstFrame.map((p) => `${p.label} at ${p.toS.toFixed(2)} s (asked for at ${p.fromS.toFixed(2)})`).join('; ')}`);
+  }
   if (bootTimeline.steps.length > 0) {
     console.log("cold start, THE PAGE'S OWN STEPS (s on the page's clock, by their beginning):");
     for (const s of bootTimeline.steps) console.log(`  ${s.fromS.toFixed(2)} -> ${s.toS.toFixed(2)} (${s.seconds.toFixed(2)} s) ${s.step}`);

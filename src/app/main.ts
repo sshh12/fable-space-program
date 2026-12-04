@@ -14,6 +14,7 @@
 import { installTestApi } from '@/core/testing/testApi';
 import { createBootProgress } from './bootProgress';
 import { definitionsAhead } from './defsAhead';
+import { deliveryAhead, servedByDevServer } from './deliveryAhead';
 import { createLoadingScreen, type LoadingReport, type LoadingScreen } from './loading';
 import { isDirectPath, readSettings } from './settings';
 
@@ -41,16 +42,24 @@ function showFatal(message: string): void {
   box?.classList.add('visible');
 }
 
-// THE DEFINITIONS ARE ASKED FOR NOW, BESIDE THE PROGRAM (defsAhead.ts): their listing and their 235 files are a
-// round trip each and less than a megabyte in all; behind the program they were 1.9 s of the cold start in which
-// the link stood nearly idle (run c10), beside it they are in when the program needs them.
+// WHAT THE ENTRY ASKS FOR BESIDE THE PROGRAM'S DOWNLOAD (the cold start's first seconds: nothing waits for the
+// megabytes of the program that does not need them).
+// FIRST, where the data comes from and the boot pack (deliveryAhead.ts): the endpoint document, and when it
+// answers the pack list and the pack. Asked for by the program they were queued behind the definitions' files
+// (run c12: the document answered a second late, the pack was asked for at 2.33 s, the terrain's start stood
+// 1.58 s for it).
+// THEN THE DEFINITIONS (defsAhead.ts): their listing now, their 235 files - a round trip each, less than a
+// megabyte in all - behind the pack's request; asked for by the program they were 1.9 s of the cold start in
+// which the link stood nearly idle (run c10).
 const entryAt = performance.now();
-const definitions = definitionsAhead('/defs');
+const askEndpoints = settings.endpoints ?? !servedByDevServer();
+const ahead = deliveryAhead(window.fetch.bind(window), location.href, { askEndpoints, bootPack: settings.bootPack });
+const definitions = definitionsAhead('/defs', ahead.issued);
 import('./boot')
   .then((program) => {
     // (The boot's steps as user-timing measures, `app.boot.<step>`: the cold-start spec reads them into its record.)
     performance.measure('app.boot.program (requested by the entry, loaded and run)', { start: entryAt, end: performance.now() });
-    return program.bootGame({ settings, direct, testApi, loading, bootProgress, definitions, onFatal: showFatal });
+    return program.bootGame({ settings, direct, testApi, loading, bootProgress, definitions, askEndpoints, fetch: ahead.fetch, onFatal: showFatal });
   })
   .then(
     () => testApi.markReady(testApi.api.errors.length === 0),

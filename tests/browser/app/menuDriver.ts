@@ -69,6 +69,8 @@ export async function recordGpuMade(page: Page, opts: { textures?: boolean } = {
   await page.addInitScript((textures) => {
     const made: { kind: string; label: string; at: number }[] = [];
     (window as unknown as { __gpuMade: typeof made }).__gpuMade = made;
+    const created: { label: string; from: number; to: number | null; ok: boolean }[] = [];
+    (window as unknown as { __gpuCreated: typeof created }).__gpuCreated = created;
     const proto = (globalThis as unknown as { GPUDevice?: { prototype: Record<string, (this: unknown, d: { label?: string }) => unknown> } }).GPUDevice?.prototype;
     if (!proto) return;
     // (`textures`: every texture the page creates as well, with its size - a stall with no script in it may be
@@ -78,8 +80,24 @@ export async function recordGpuMade(page: Page, opts: { textures?: boolean } = {
       proto[kind] = function (d) {
         const size = kind === 'createTexture' ? (d as { size?: number[] | { width: number; height?: number; depthOrArrayLayers?: number } }).size : undefined;
         const dims = size === undefined ? '' : ` ${Array.isArray(size) ? size.join('x') : `${size.width}x${size.height ?? 1}x${size.depthOrArrayLayers ?? 1}`}`;
-        made.push({ kind, label: `${d.label ?? '(no label)'}${dims}`, at: performance.now() });
-        return create.call(this, d);
+        const at = performance.now();
+        made.push({ kind, label: `${d.label ?? '(no label)'}${dims}`, at });
+        const result = create.call(this, d);
+        // A pipeline created asynchronously: WHEN IT EXISTED (`__gpuCreated`: its label, the moment it was asked
+        // for and the moment its promise settled). The slowest of them is what a wait for "every pipeline made
+        // ahead" waits for.
+        if (kind.endsWith('Async')) {
+          const entry = { label: d.label ?? '(no label)', from: at, to: null as number | null, ok: true };
+          created.push(entry);
+          (result as Promise<unknown>).then(
+            () => void (entry.to = performance.now()),
+            () => {
+              entry.to = performance.now();
+              entry.ok = false;
+            },
+          );
+        }
+        return result;
       };
     }
     if (!textures) return;

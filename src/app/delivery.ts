@@ -38,9 +38,9 @@ import { createFetchTileSource } from '@/terrain';
 import { opfsAvailable } from '@/terrain/opfsCache';
 import type { PackSpec } from '@/terrain/packReader';
 import { createPackTileSource, type PackSourceStats, type PackTileSource } from '@/terrain/packSource';
+import { ENDPOINTS_URL } from './deliveryAhead';
 
-/** Where the page asks for the endpoint document (the shell role and the stack's dev server serve it there). */
-export const ENDPOINTS_URL = '/endpoints.json';
+export { ENDPOINTS_URL };
 /** The plain tile tree of a page without packs (tools/server/dataPlugin.ts). */
 export const PLAIN_TILES_URL = '/tiles';
 /**

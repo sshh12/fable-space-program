@@ -17,13 +17,21 @@
 import { fetchDefSource } from '@/core/defs/fetchSource';
 import type { DefSource } from '@/core/defs/loader';
 
-/** `source` with every listed file asked for as soon as the listing is known. */
-export function prefetchedDefSource(source: DefSource): DefSource {
+/**
+ * `source` with every listed file asked for as soon as the listing is known - and, with `after`, not before that
+ * has settled: what must be queued on the page's connections AHEAD of some 235 small files (the boot pack's
+ * megabytes: deliveryAhead.ts) is asked for first.
+ */
+export function prefetchedDefSource(source: DefSource, after: Promise<unknown> = Promise.resolve()): DefSource {
   const ahead = new Map<string, Promise<unknown | undefined>>();
   let listing: Promise<string[]> | null = null;
+  const settled = after.then(
+    () => undefined,
+    () => undefined,
+  );
   return {
     list() {
-      listing ??= source.list().then((files) => {
+      listing ??= Promise.all([source.list(), settled]).then(([files]) => {
         for (const file of files) {
           if (ahead.has(file)) continue;
           const read = source.read(file);
@@ -39,9 +47,9 @@ export function prefetchedDefSource(source: DefSource): DefSource {
   };
 }
 
-/** The definitions under `baseUrl`, the listing and every listed file asked for NOW; what the loader is handed later. */
-export function definitionsAhead(baseUrl = '/defs'): DefSource {
-  const source = prefetchedDefSource(fetchDefSource(baseUrl));
+/** The definitions under `baseUrl`, the listing asked for NOW and every listed file when it is known (and `after` has settled); what the loader is handed later. */
+export function definitionsAhead(baseUrl = '/defs', after?: Promise<unknown>): DefSource {
+  const source = prefetchedDefSource(fetchDefSource(baseUrl), after);
   // (A listing that cannot be read is the loader's error to state, when it asks.)
   source.list().catch(() => undefined);
   return source;

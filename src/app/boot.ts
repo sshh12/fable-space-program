@@ -53,6 +53,13 @@ export interface BootDeps {
    * download (defsAhead.ts `definitionsAhead`): the loader's reads are answered from those requests.
    */
   definitions: DefSource;
+  /** Whether this page asks for an endpoint document (a built page always; the dev server's only with `&endpoints=1`). */
+  askEndpoints: boolean;
+  /**
+   * The platform's `fetch` with the endpoint document, the pack list and the boot pack answered from the
+   * requests the entry made ahead (deliveryAhead.ts): what the delivery is handed.
+   */
+  fetch: typeof fetch;
   onFatal(message: string): void;
 }
 
@@ -62,11 +69,6 @@ function measured<T>(step: string, work: Promise<T>): Promise<T> {
   const done = (): void => void performance.measure(`app.boot.${step}`, { start: from, end: performance.now() });
   work.then(done, done);
   return work;
-}
-
-/** True on the dev server's unbundled page (Vite states it at build time: a production build has `DEV` false). */
-function servedByDevServer(): boolean {
-  return (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV === true;
 }
 
 /** The definitions' source with a count of the files read against the files listed (the boot's numbers). */
@@ -107,10 +109,11 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
   const canvas = document.getElementById('viewport') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui-root') as HTMLElement;
   // WHAT THE BOOT'S FIRST SECONDS RUN SIDE BY SIDE (the cold start's T1; each a measure `app.boot.<step>`): the
-  // definitions are in flight since the page's entry (main.ts); here, at once and none behind another: the GPU's
-  // adapter and device, the type, the cards' pictures, where the data comes from - and THE BOOT PACK AS SOON AS
-  // THAT IS KNOWN, not when the title is up (run c10: asked for at 3.15 s, in at 4.55 s, every start waiting for
-  // it; the link stood nearly idle from 1.2 s on). Its megabytes cross beside the definitions' last files.
+  // endpoint document, the boot pack and the definitions are in flight since the page's entry (main.ts:
+  // deliveryAhead.ts, defsAhead.ts); here, at once and none behind another: the GPU's adapter and device, the
+  // type, the cards' pictures, and the delivery made of what the entry asked for - THE BOOT PACK IS HANDED TO THE
+  // READER AS SOON AS THE DELIVERY EXISTS, not when the title is up (run c10: asked for at 3.15 s, in at 4.55 s,
+  // every start waiting for it; the link stood nearly idle from 1.2 s on).
   loading.begin('gpu', { detail: 'WebGPU adapter and device' });
   const gpuMade = measured('the GPU adapter and device', acquireGpu({ onError: testApi.reportError }));
   // (Awaited below; a failure of what is begun beside it must not leave this one unhandled.)
@@ -121,15 +124,15 @@ export async function bootGame(deps: BootDeps): Promise<Game> {
   const fonts = bootProgress ? measured('the type faces', loadShellFonts('/assets/ui/fonts/', testApi.reportError).then(() => type?.done())) : Promise.resolve();
   const cards = bootProgress ? measured("the cards' pictures", loadCards()) : Promise.resolve({});
 
-  // Where the baked data comes from (delivery.ts): the endpoint document and the pack list are two small requests;
-  // the boot pack is asked for when they have answered.
+  // Where the baked data comes from (delivery.ts): the endpoint document, the pack list and the boot pack were
+  // asked for by the page's entry (deliveryAhead.ts) and are answered from those requests here.
   const firstData = bootProgress?.extra('Loading the first data');
-  const deliveryMade = measured('the delivery (the endpoint document, the pack list)', resolveDelivery({
-    // (The platform's own `fetch`, bound before the file-set bridge takes the page's.)
-    fetch: window.fetch.bind(window),
+  const deliveryMade = measured('the delivery (the endpoint document, the pack list: asked for by the entry)', resolveDelivery({
+    // (The platform's own `fetch`, bound by the entry before the file-set bridge takes the page's, with the entry's requests in front.)
+    fetch: deps.fetch,
     pageUrl: location.href,
     // A built page is served by a deployment's shell role, which has the document; the dev server's has it only inside a stack.
-    askEndpoints: settings.endpoints ?? !servedByDevServer(),
+    askEndpoints: deps.askEndpoints,
     bootPack: settings.bootPack,
     cache: settings.packCache,
     // The menu path offers its key before the sky's faces are needed: the bridge holds them back until the game releases them.
