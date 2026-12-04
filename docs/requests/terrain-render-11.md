@@ -61,3 +61,36 @@ out/scratch/app-integration-1/logs/b4-c12-c13-coldstart.log):
    gate (src/app/features.ts `readerReady`).
 
 What must not change: nothing of the terrain is drawn before its set is ready; the feature is busy until then.
+
+## Resolution (in code; the request stays open until the cold start has re-flown on it)
+
+terrain-render, second round, 2026-12-04, commits **076352b1** (points 1 and 2) and **b141ea8b** (point 3);
+docs/handoff/terrain-render.md section 16.2b. Headless: 214 of 214 in 18 files, typecheck:paths OK. In a
+browser: the terrain's start spec and the image gate on these two commits are queued, not yet flown.
+
+1. `brdf_regolith` and `brdf_terrain` are registered in the synchronous head of `init` (`begin()` in
+   feature.ts), from the definitions: a body with terrain and a surface of that kind is defined.
+2. EVERY pipeline of the package begins in the same head, not only the three that need no body's data: the
+   rock field's two and the ground cover's three as well (their layouts and pipelines need no data either:
+   `RockRenderer.pipelines`, `CoverRenderer.pipelines`), then one `ready()`. The start's first measure is
+   `terrain.init.pipelinesBegun`.
+3. `TerrainFeatureOptions.readerReady: Promise<void>`, awaited in front of the start's first read through
+   the reader. THE APP NEED NOT CHANGE TO GET THE EFFECT: the feature asks its factory for the authority at
+   its first step and waits for the answer at that same place, so today's factory
+   (`readerReady.then(() => terrain)`) no longer holds the rest of the start. With the option passed
+   (`createTerrainFeature(ctx, () => deps.terrain, { tileSource, readerReady: deps.readerReady })`) the
+   factory can answer at once.
+   - Beside the wait: the chunks and the pipelines; the pools, the four mip pipelines and the tile workers
+     (their script loads; they are told what to read behind the wait); the buffers and meshes; the list of
+     the sets; THE MATERIAL SETS of the bodies the source serves (`body.earth.set`, 0.54 s in c12, is no
+     longer on the path behind the pack); the noise volume; the rock and cover meshes.
+   - Behind it: the manifests, the colour maps of both bodies (asked together: `body.moon.colour` no longer
+     waits for the Earth's body), the workers' first reads, the root tiles.
+   - WHICH STEPS READ THROUGH THE READER: the manifests, the colour maps, the workers' start (level 0 of each
+     body and the manifests) and every tile. NOT through the reader: `listTileSets` (the page's own request
+     for the pack list, `cache: 'no-cache'` - in the app a second, conditional request for a document the
+     entry already has; it is asked at the start's first step now), the material sets and the leaf atlas
+     (plain files under `<assetsUrl>/terrain/<set>/`).
+
+What did not change: nothing of the terrain is drawn before its pipelines and its root tiles are there, and
+`isIdle()` is false until the set has settled.

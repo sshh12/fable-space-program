@@ -1715,14 +1715,27 @@ of the way down; (5) request `terrain-render-9`, read only. The first lines of t
 
 ### 16.0 State (read first)
 
-- EVERYTHING BUILT IS COMMITTED (23:40Z). THE CURES OF THIS ROUND - 08a26929 (the start, the kept
-  selection, the request-only pass that rests, one kind of upload a frame: 16.2a, 16.3, 16.4) and 2379fdfd
-  (what a view needs comes first in a full pool: 16.4b) - ARE PROVED HEADLESS (210 of 210 in 17 files on an
-  export of the first; 210 of 210 on the working tree with the second) AND HAVE NOT YET FLOWN IN A BROWSER:
-  job 3 of the list below stands in the GPU line with them (queued 23:27Z).
-- FLOWN (16.1, 16.2): `smoke` and `integrity` GREEN (10 of 10) on the first round's code with the observer
-  rule; the `ocean-15` acceptance (RESOLVED); the flight spec ON THE OBSERVER RULE ALONE (run b: four of the
-  five groups met, the low lunar coast at 50x not; four frames over 6 ms on the way down in that run; the
+- EVERYTHING BUILT IS COMMITTED (00:50Z of 12-04). FOR THE COLD START'S RE-FLIGHT (request
+  `terrain-render-11`, 16.2b): **076352b1** (the two BRDF chunks registered and all eight pipelines begun
+  before `init`'s first await) and **b141ea8b** (`TerrainFeatureOptions.readerReady`; everything that needs
+  no data is made beside the reader's wait, with or without the option). Headless 214 of 214 in 18 files;
+  NOT YET FLOWN: job 5 below.
+- NOT MET, the state of the two lines of `app-integration-27` after run c (pages 1d7854b9: 08a26929 and
+  2379fdfd): the way down has 5 frames over 6 ms in 16,956 (cured in code by a35cb943 and fa09d4a1, which
+  fly in job 5); the two coasts that stream tiles stand at 2.18 and 2.01 ms against 2. `pad-pools`: the
+  pad case red on one line (30 tiles uploaded after the return from the map; the levels are 20 throughout),
+  not attributed.
+- MET in run c: parked on the Moon the selection is kept in every frame, `terrain.prepare` p99 0.64 / 0.66
+  ms (16.3); the start has no synchronous pipeline, nothing created in a frame and no long task (16.2a).
+- THE IMAGE GATE, compare only, nothing recorded (job 4, 00:36Z, pages 2e215010: every cure of the round
+  through fa09d4a1; log r2-04-image-gate.log): 33 checkpoints - 27 EXACT AT 0 PIXELS (the four daylit-sea
+  views and `ascent-cloud-deck` among them), 4 compared with a tolerance and the same (`lunar-touchdown`,
+  `sweep-map-translunar`, `sweep-lunar-orbit`, `sweep-app-pad`), 2 DIFFER: `pad-noon` 200 pixels and
+  `pad-sunset` 127, on all three loads each - the wires of 16.6, the lead's to record. NO OTHER VIEW LOSES
+  A PIXEL. (076352b1 and b141ea8b are behind that run: the gate has not flown on them.)
+- FLOWN EARLIER (16.1, 16.2): `smoke` and `integrity` GREEN (10 of 10) on the first round's code with the
+  observer rule; the `ocean-15` acceptance (RESOLVED); the flight spec ON THE OBSERVER RULE ALONE (run b:
+  four of the five groups met, the low lunar coast at 50x not; four frames over 6 ms on the way down; the
   kept selection taken in no frame; tiles wanted in every frame of the last phases of the descent); the
   start's BEFORE in the lab.
 - THE PADS' WIRES (the lead's question): 16.6 has the paragraph - the new selection is right, what differs
@@ -1741,12 +1754,14 @@ of the way down; (5) request `terrain-render-9`, read only. The first lines of t
   waits 20 to 50 minutes in the line):
   1. DONE (22:11Z): smoke, integrity (log r2-01-smoke-integrity.log).
   2. DONE (23:06Z): the flight spec and the start's BEFORE on the observer rule alone (r2-02-flight-start-before.log).
-  3. QUEUED 23:27Z, ON THE CURES: `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/terrain/flight.perf.spec.ts tests/browser/terrain/start.perf.spec.ts tests/browser/integration/pad-pools.spec.ts --project=perf --project=functional` (log r2-03-flight-start-padpools-after.log): the rest line and the way down's line AFTER, "selection kept in N of M frames", the given-up tiles and the level under the landed craft, the start's steps, tasks and creations AFTER (the spec ASSERTS them now), pad-pools.
-  4. THE IMAGE GATE, compare only, NEVER record: `BASELINE_ACTUAL_DIR=out/screens/terrain-render/baselines node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts --project=functional`
-  5. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/pops.spec.ts tests/browser/terrain/integrity.spec.ts tests/browser/terrain/smoke.spec.ts --project=functional` (on the cures)
-  6. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/views.spec.ts tests/browser/terrain/arrival.spec.ts tests/browser/terrain/left-behind.spec.ts --project=functional` (the motion specs of this round and item 2d; LOOK AT THE PICTURES: out/screens/terrain/arrival-*.png, left-behind-*.png)
-  7. `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/terrain/terrain.perf.spec.ts --project=perf`
-  8. `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/budget.perf.spec.ts --project=perf`
+  3. DONE (23:44Z, run c, pages 1d7854b9; r2-03-flight-start-padpools-after.log): the flight, the start's AFTER (asserting, green), pad-pools.
+  4. DONE (00:36Z, pages 2e215010; r2-04-image-gate.log): THE IMAGE GATE, compare only (`BASELINE_ACTUAL_DIR=out/screens/terrain-render/baselines node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/shell/baselines.record.spec.ts --project=functional`; NEVER record).
+  5. QUEUED 00:47Z ON b141ea8b (r2-05-flight-start-readerready.log): `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/terrain/flight.perf.spec.ts tests/browser/terrain/start.perf.spec.ts --project=perf` - the way down's line on a35cb943 and fa09d4a1, the start's steps, tasks and creations in the new order.
+  6. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/pops.spec.ts tests/browser/terrain/integrity.spec.ts tests/browser/terrain/smoke.spec.ts --project=functional` (on the cures and the new start)
+  7. `node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/terrain/views.spec.ts tests/browser/terrain/arrival.spec.ts tests/browser/terrain/left-behind.spec.ts --project=functional` (the motion specs of this round and item 2d; LOOK AT THE PICTURES: out/screens/terrain/arrival-*.png, left-behind-*.png)
+  8. The image gate again, on the new start (the command of 4).
+  9. `node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/terrain/terrain.perf.spec.ts --project=perf`
+  10. `BUDGET_COMPARE=1 node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/integration/budget.perf.spec.ts --project=perf`
 - NOT BUILT, said plainly: a bound in work on a request-only pass that DOES have something to ask for (it
   walks a whole view, 2 to 3 ms in braking near 2 km; it now rests when it has nothing to ask and does not
   run in full pools); a bound on the selection's own single slow frames; the material arrays' mips for the
@@ -1765,6 +1780,7 @@ the line and the round's changes were ready before those jobs had their slot.
 | `smoke.spec.ts` | b02611b8 | GREEN (1 of 1): both bodies, 100+ tiles ready, residency whole level by level, nothing compiling at rest, factor on K 1 |
 | `integrity.spec.ts` | b02611b8 | GREEN (9 of 9): no magenta pixel on either descent (12 heights x 4 captures each; Earth to level 20, Moon to level 18; 0 incomplete bakes); the hole marker; image tiles equal to a reference decode; the deepest mesh IS the collision surface (1,000 vertices of 22 / 18 tiles: 0.000 mm on both bodies); the ocean's near-field hand-over; no vertex jitter under millimetre moves |
 | `ocean/states.spec.ts` (the acceptance of `ocean-15`; the first builder's queued job) | 591d077a | `shoreline` ONE PICTURE ON 20 OF 20 LOADS (279 selected, 100 visible, 86 with a sea sheet: the headless numbers), `pad-noon` 20 OF 20; `sweep-app-pad` 19 of 20, the twentieth 12 pixels at a HUD chip's corners (lead-13: the DOM, not ground). The request is RESOLVED |
+| `shell/baselines.record.spec.ts` (the image gate, COMPARE ONLY, nothing recorded) (r2) | 2e215010 | RED on two checkpoints, both known: `pad-noon` 200 pixels (by up to 32 levels), `pad-sunset` 127 (by up to 30), the same on each of three loads - the wires of 16.6, the lead's to record. The other 31: 27 exact at 0 pixels (every ascent, orbit, translunar, lunar-orbit, cockpit, re-entry, parachute, splashdown, shoreline and ocean-climb view), 4 with a tolerance and the same (`lunar-touchdown` mean 0.0072 of 0.02, recorded on another Chrome; three sweeps) |
 
 Pictures looked at: `out/screens/terrain/cracks-earth-30.png` (apron, gravel margin, lava, scrub, grass, sea:
 whole, no hole, cover standing), `cracks-moon-8.png` (regolith, craters, rocks with their shadows to the
@@ -1914,6 +1930,51 @@ under 1 ms; and per body the colour map's conversion to linear (1.5 million powe
   buffers, noise, layouts, body.<id>, rocks, cover, pipelinesBegun, roots) and `terrain.init`.
 - `tests/browser/terrain/start.perf.spec.ts`: the proof in a browser (the ocean's ahead pattern with long
   tasks; 16.0 has what it found).
+
+### 16.2b The start's head and the reader's readiness (request `terrain-render-11`, from the app's runs c12 / c13)
+
+The lead's word of 00:35Z and the request of the app's builder 4 (32f60691): the chunks before the first
+await, the pipelines before the data, the reader's readiness as an option. IN THE ORDER OF THE ROUND this
+stands with item 2a (the start), in front of everything not yet flown. THE COMMITS, for the cold start's
+re-flight: **076352b1** (points 1 and 2) and **b141ea8b** (point 3); both are in HEAD from 00:46Z on.
+
+- **076352b1 - THE SYNCHRONOUS HEAD** (`begin()` in feature.ts, called by `init` before its first await):
+  `brdf_regolith` and `brdf_terrain` are registered from the DEFINITIONS (a body with terrain and a surface
+  of that kind is defined; not from the sets the source serves, which is a read), then the layouts, the
+  core's `PipelineSet`, the feature's three pipelines, the rock field's two and the cover's three
+  (`RockRenderer.pipelines`, `CoverRenderer.pipelines`: layouts and pipelines need no data; the renderers are
+  handed them when their data is in) and `ready()`. Before: the chunks behind two awaits, `ready()` after
+  the bodies, the rocks and the cover (c12: 2.8 s after the start began, 1.2 s after its first read). A page
+  without a covered body now compiles the cover's three pipelines for nothing (which body has cover is in a
+  material set's manifest).
+- **b141ea8b - `TerrainFeatureOptions.readerReady: Promise<void>`**, awaited IN FRONT OF THE START'S FIRST
+  READ THROUGH THE READER; the height authority is asked for at the start's first step and waited for at the
+  same place, so the app's factory of today (`readerReady.then(() => terrain)`, src/app/features.ts) holds
+  nothing else either - THE APP NEED NOT CHANGE for the start to run beside the pack; passing the option
+  lets the factory answer at once.
+  - BESIDE THE WAIT, in this order: the chunks and the eight pipelines; the authority and the list of the
+    sets asked for; the streamer's pools, its four mip pipelines and its workers (their script loads;
+    `new TileStreamer(ctx, defs, options, source)` posts nothing, `streamer.start(bodyIds)` posts each worker
+    its init); the buffers and the grid meshes; the material sets of the bodies the source serves, asked for
+    together; the noise volume; the rock field's and the cover's meshes.
+  - BEHIND IT: the manifests (asked together), the colour maps of all bodies (asked together when the
+    manifests are in), the workers' first reads (level 0 of each body, the manifests), the bodies, the two
+    renderers, the root tiles.
+  - WHICH STEPS READ THROUGH THE READER (the request's question): the manifests, the colour maps
+    (`manifest.globals.albedoLowRes`, a file of the set), the workers' start and every tile, the root tiles
+    among them. NOT the reader's: `listTileSets` (a request of the page for `index.json` or the pack list,
+    `cache: 'no-cache'`: in the app one more conditional request for the pack list beside the entry's), the
+    material sets and the leaf atlas (`<assetsUrl>/terrain/<set>/...`, plain files).
+  - The steps as measures, in the new order: `pipelinesBegun`, `streamer`, `buffers`, `tileSets`, `noise`,
+    `meshes`, `provider` (what was left of the wait for the authority and the reader), `manifests`,
+    `body.<id>` (its `.set` and `.colour` are what was left to wait for), `rocks`, `cover`, `roots`.
+  - `tests/unit/terrain-render/streamerStart.test.ts` (3, a recording device and recording workers): the
+    constructor makes the five pools, asks for the four mip pipelines with the asynchronous call, makes the
+    workers and posts nothing; `start` posts one init each (the bodies, the source made absolute, body and
+    site definitions only) and a worker is ready when it has answered; a second `start` throws.
+- HEADLESS: 214 of 214 in 18 files on the working tree; typecheck:paths OK. NO UNIT TEST RUNS THE WHOLE
+  `init` (there is no fake of the feature's start): that the start's order holds in a page is the start
+  spec's to show (job 5 of 16.0).
 
 ### 16.3 Item 3: parked on the Moon, and the selection kept at rest (WHAT IS BUILT)
 
