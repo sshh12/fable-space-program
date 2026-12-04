@@ -132,9 +132,11 @@ export interface TerrainDebug {
      * uniforms, the buffer writes), `rocksPrepare`, `coverPrepare`. `shadow` is the casters of every cascade
      * drawn in the frame. `uploads` = tiles uploaded in the frame (a count, not a time). `walked` = bodies
      * whose camera selection was walked in the frame (the others' stood: a view at rest keeps its selection),
-     * and `walkWhy` = why the body nearest to the camera was walked (`WALK_WHY`; 0 = it was not).
+     * and `walkWhy` = why the body nearest to the camera was walked (`WALK_WHY`; 0 = it was not). `upFind`,
+     * `upWrite`, `upImage`, `upTile`, `upMips` = the frame's upload pass by part (they add up to `upload`;
+     * streamer.ts `StreamStats.lastUpload...Ms`) and `upLooked` = the arrivals it looked at (a count).
      */
-    cpu: { hooks: number; stream: number; upload: number; build: number; rocks: number; cover: number; shadow: number; gbuffer: number; prepare: number; select: number; prefetch: number; records: number; lists: number; rocksPrepare: number; coverPrepare: number; uploads: number; walked: number; walkWhy: number };
+    cpu: { hooks: number; stream: number; upload: number; build: number; rocks: number; cover: number; shadow: number; gbuffer: number; prepare: number; select: number; prefetch: number; records: number; lists: number; rocksPrepare: number; coverPrepare: number; uploads: number; walked: number; walkWhy: number; upFind: number; upWrite: number; upImage: number; upTile: number; upMips: number; upLooked: number };
     /** Bytes of the detail material arrays of every body. */
     materialBytes: number;
     /** Rock field: instances listed, chunks held, triangles; `unbuilt` = chunks within the camera's range still being gathered (they draw what they held). */
@@ -439,7 +441,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
   // Fit of the view into the tile pools (lod.ts fitLodScale): factor on K, and the demand it was fitted to.
   let lodScale = 1;
   let demand: PoolDemand = { tiles: 0, images: 0, ratio: 0, room: 0 };
-  const cpu = { hooks: 0, stream: 0, upload: 0, build: 0, rocks: 0, cover: 0, shadow: 0, gbuffer: 0, prepare: 0, select: 0, prefetch: 0, records: 0, lists: 0, rocksPrepare: 0, coverPrepare: 0, uploads: 0, walked: 0, walkWhy: 0 };
+  const cpu = { hooks: 0, stream: 0, upload: 0, build: 0, rocks: 0, cover: 0, shadow: 0, gbuffer: 0, prepare: 0, select: 0, prefetch: 0, records: 0, lists: 0, rocksPrepare: 0, coverPrepare: 0, uploads: 0, walked: 0, walkWhy: 0, upFind: 0, upWrite: 0, upImage: 0, upTile: 0, upMips: 0, upLooked: 0 };
   // Time of the frame's tile records (the first pass of buildBody over every body), ms.
   let recordsMs = 0;
   let uploadedBefore = 0;
@@ -1492,6 +1494,13 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       const t4 = performance.now();
       cpu.stream = t2 - t1;
       cpu.upload = streamed.lastUploadMs;
+      // (The frame's upload pass by part, streamer.ts `lastUpload...Ms`: where a slow pass spends its time.)
+      cpu.upFind = streamed.lastUploadFindMs;
+      cpu.upWrite = streamed.lastUploadWriteMs;
+      cpu.upImage = streamed.lastUploadImageMs;
+      cpu.upTile = streamed.lastUploadTileMs;
+      cpu.upMips = streamed.lastUploadMipsMs;
+      cpu.upLooked = streamed.lastUploadLooked;
       cpu.uploads = streamed.uploadedTotal - uploadedBefore;
       uploadedBefore = streamed.uploadedTotal;
       cpu.build = t3 - t2;

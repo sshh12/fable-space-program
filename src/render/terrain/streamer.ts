@@ -139,6 +139,19 @@ export interface StreamStats {
   /** 99th percentile of the upload time over the last 512 frames that uploaded something, ms. */
   uploadMsP99: number;
   lastUploadMs: number;
+  /**
+   * The last upload pass by part (ms; they add up to `lastUploadMs`): `Find` = ordering what has arrived,
+   * letting go of what nobody wants any more and finding layers (evictions); `Write` = the heights, the
+   * normals, the masks and the lights handed to the queue; `Image` = the albedo bitmaps copied and closed;
+   * `Tile` = the tile's ranges, its place in the tree and its record; `Mips` = the mip passes encoded and
+   * submitted. `lastUploadLooked` = the arrivals the pass looked at (a count).
+   */
+  lastUploadFindMs: number;
+  lastUploadWriteMs: number;
+  lastUploadImageMs: number;
+  lastUploadTileMs: number;
+  lastUploadMipsMs: number;
+  lastUploadLooked: number;
   /** Mean worker times of completed jobs, ms. */
   bakeMs: number;
   imageMs: number;
@@ -193,6 +206,12 @@ export class TileStreamer {
     maxUploadMs: 0,
     uploadMsP99: 0,
     lastUploadMs: 0,
+    lastUploadFindMs: 0,
+    lastUploadWriteMs: 0,
+    lastUploadImageMs: 0,
+    lastUploadTileMs: 0,
+    lastUploadMipsMs: 0,
+    lastUploadLooked: 0,
     bakeMs: 0,
     imageMs: 0,
     jobs: 0,
@@ -460,6 +479,8 @@ export class TileStreamer {
   private upload(): void {
     this.uploadedNow = 0;
     // (Before the mip pipelines exist - the first moments of the start - what has arrived waits.)
+    const s = this.s;
+    s.lastUploadFindMs = s.lastUploadWriteMs = s.lastUploadImageMs = s.lastUploadTileMs = s.lastUploadMipsMs = s.lastUploadLooked = 0;
     if (this.arrived.length === 0 || !this.mips.ready) {
       this.s.lastUploadMs = 0;
       this.stalledNow = 0;
@@ -467,6 +488,14 @@ export class TileStreamer {
     }
     let stalled = 0;
     const t0 = performance.now();
+    // (The pass by part, for the read-out: the time since the last mark goes to the part that ends here.)
+    let mark = t0;
+    const lap = (): number => {
+      const now = performance.now();
+      const d = now - mark;
+      mark = now;
+      return d;
+    };
     const o = this.options;
     const device = this.ctx.device;
     // WHAT A VIEW NEEDS NOW GOES FIRST (poolPolicy.ts): in the order of the upload, and in whose layer it may take.
@@ -543,15 +572,18 @@ export class TileStreamer {
       n.heightLayer = layer;
       n.normalLayer = layer;
       this.normals.alloc();
+      s.lastUploadFindMs += lap();
       device.queue.writeTexture({ texture: this.heights.texture, origin: [0, 0, layer] }, r.heights, { bytesPerRow: GRID_VERTS * 4, rowsPerImage: GRID_VERTS }, [GRID_VERTS, GRID_VERTS, 1]);
       device.queue.writeTexture({ texture: this.normals.texture, origin: [0, 0, layer] }, r.normal, { bytesPerRow: IMAGE_SIZE * 4, rowsPerImage: IMAGE_SIZE }, [IMAGE_SIZE, IMAGE_SIZE, 1]);
       fresh.normals.push(layer);
+      s.lastUploadWriteMs += lap();
       if (r.albedo) {
         const il = this.albedo.alloc();
         this.aux.alloc();
         n.imageLayer = il;
         device.queue.copyExternalImageToTexture({ source: r.albedo }, { texture: this.albedo.texture, origin: [0, 0, il], premultipliedAlpha: false }, [IMAGE_SIZE, IMAGE_SIZE]);
         r.albedo.close();
+        s.lastUploadImageMs += lap();
         device.queue.writeTexture({ texture: this.aux.texture, origin: [0, 0, il] }, r.aux!, { bytesPerRow: IMAGE_SIZE * 2, rowsPerImage: IMAGE_SIZE }, [IMAGE_SIZE, IMAGE_SIZE, 1]);
         fresh.albedo.push(il);
         fresh.aux.push(il);
@@ -564,6 +596,7 @@ export class TileStreamer {
       } else if (r.nightDark) {
         n.nightLayer = NIGHT_DARK;
       }
+      s.lastUploadWriteMs += lap();
       n.slopeScale = r.slopeScale;
       a.body.tree.applyBake(n, r.hMin, r.hMax, quadrantRanges(r.heights, GRID_VERTS));
       n.h0 = 0.5 * (r.hMin + r.hMax);
@@ -587,13 +620,16 @@ export class TileStreamer {
       // app-integration-27: built in the frame that first drew a tile, the records of a batch of arrivals
       // were 1.8 to 2.8 ms of one frame).
       this.onReady?.(a.body, n);
+      s.lastUploadTileMs += lap();
     }
     this.stalledNow = stalled;
     this.aheadWaitingNow = aheadWaiting;
     this.uploadedNow = count;
     // With uploads stalled for good, what is still queued behind them is given up with them.
     if (stalled > 0 && count === 0) this.giveUpQueue();
-    const tMips = performance.now();
+    s.lastUploadLooked = looked;
+    s.lastUploadFindMs += lap();
+    const tMips = mark;
     if (count > 0) {
       const encoder = device.createCommandEncoder({ label: 'terrain.upload' });
       this.mips.generate(encoder, this.normals, fresh.normals);
@@ -602,9 +638,10 @@ export class TileStreamer {
       this.mips.generate(encoder, this.night, fresh.night);
       device.queue.submit([encoder.finish()]);
     }
-    const ms = performance.now() - t0;
+    s.lastUploadMipsMs = lap();
+    const ms = mark - t0;
     if (count > 0) {
-      const mips = performance.now() - tMips;
+      const mips = s.lastUploadMipsMs;
       // Running estimates, leaning towards the expensive frames (a budget is about the worst ones).
       const perTile = (tMips - t0) / count;
       this.tileUploadMs += (perTile - this.tileUploadMs) * (perTile > this.tileUploadMs ? 0.5 : 0.05);

@@ -28,8 +28,11 @@ test.use({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
 test.setTimeout(45 * 60_000);
 
 const ROOT = process.cwd();
-const PARTS = ['prepare', 'select', 'prefetch', 'stream', 'upload', 'records', 'lists', 'rocksPrepare', 'coverPrepare', 'shadow', 'gbuffer', 'hooks'] as const;
+const PARTS = ['prepare', 'select', 'prefetch', 'stream', 'upload', 'records', 'lists', 'rocksPrepare', 'coverPrepare', 'shadow', 'gbuffer', 'hooks', 'upFind', 'upWrite', 'upImage', 'upTile', 'upMips', 'upLooked'] as const;
 type Part = (typeof PARTS)[number];
+/** An upload pass by part (`TerrainDebug.stats().cpu.up*`): where its time went. */
+const uploadParts = (w: Record<Part, number>): string =>
+  `finding layers among ${w.upLooked} arrivals ${ms(w.upFind)}, writes ${ms(w.upWrite)}, image copies ${ms(w.upImage)}, tile and record ${ms(w.upTile)}, mips ${ms(w.upMips)}`;
 
 interface Stat {
   p50: number;
@@ -50,6 +53,8 @@ interface Group {
   uploadFrames: number;
   /** The frame with the largest `prepare`: every part of it, the tiles it uploaded, and where the craft was. */
   worst: Record<Part, number> & { uploads: number; altitudeRadar: number };
+  /** The frame with the slowest upload pass (null: no frame of the group uploaded or looked at anything). */
+  slowUpload: (Record<Part, number> & { uploads: number }) | null;
   /**
    * The selection kept at rest: frames in which the camera selection of the body nearest to the camera was NOT
    * walked (`kept`), and for the others why it was (`WALK_WHY` of src/render/terrain/feature.ts, by name).
@@ -145,8 +150,11 @@ async function sample(page: Page, phase: Phase): Promise<Sampled> {
         worst: number[] | null;
         worstUploads: number;
         worstAltitude: number;
+        slowUp: number[] | null;
+        slowUpUploads: number;
         why: number[];
       }
+      const uploadAt = parts.indexOf('upload');
       const groups = new Map<string, Acc>();
       const stat = (v: number[]): { p50: number; p99: number; max: number } => {
         const s = [...v].sort((a, b) => a - b);
@@ -165,7 +173,7 @@ async function sample(page: Page, phase: Phase): Promise<Sampled> {
         // A flight ends 1500 frames into the phase it is flown to.
         if (until !== null && pilotPhase.startsWith(until) && ++inLast >= 1500) break;
         let g = groups.get(key);
-        if (!g) groups.set(key, (g = { rows: [], uploads: 0, uploadFrames: 0, worst: null, worstUploads: 0, worstAltitude: 0, why: new Array<number>(why.length).fill(0) }));
+        if (!g) groups.set(key, (g = { rows: [], uploads: 0, uploadFrames: 0, worst: null, worstUploads: 0, worstAltitude: 0, slowUp: null, slowUpUploads: 0, why: new Array<number>(why.length).fill(0) }));
         g.why[Math.min(why.length - 1, cpu['walkWhy'] ?? 0)]!++;
         const row = parts.map((p) => cpu[p] ?? 0);
         g.rows.push(row);
@@ -176,6 +184,10 @@ async function sample(page: Page, phase: Phase): Promise<Sampled> {
           g.worst = row;
           g.worstUploads = uploads;
           g.worstAltitude = b ? b.altitudeRadar : app.brief().altitudeRadar;
+        }
+        if (row[uploadAt]! > 0 && (!g.slowUp || row[uploadAt]! > g.slowUp[uploadAt]!)) {
+          g.slowUp = row;
+          g.slowUpUploads = uploads;
         }
         // A descent ends three seconds after the craft stands on the ground.
         if (descent && b!.situation === 'landed' && ++landedFor >= 180) break;
@@ -193,6 +205,7 @@ async function sample(page: Page, phase: Phase): Promise<Sampled> {
           uploads: g.uploads,
           uploadFrames: g.uploadFrames,
           worst: { ...Object.fromEntries(parts.map((p, k) => [p, g.worst![k]!])), uploads: g.worstUploads, altitudeRadar: g.worstAltitude },
+          slowUpload: g.slowUp ? { ...Object.fromEntries(parts.map((p, k) => [p, g.slowUp![k]!])), uploads: g.slowUpUploads } : null,
           kept: g.why[0]!,
           walkedWhy: Object.fromEntries(why.map((w, k) => [w, g.why[k]!] as const).filter(([, n], k) => k > 0 && n > 0)),
         })),
@@ -215,7 +228,8 @@ function print(phase: Phase, s: Sampled): void {
         `parts p50 | p99: select ${ms(p.select.p50)} | ${ms(p.select.p99)}, prefetch ${ms(p.prefetch.p50)} | ${ms(p.prefetch.p99)}, stream ${ms(p.stream.p50)} | ${ms(p.stream.p99)} (upload ${ms(p.upload.p50)} | ${ms(p.upload.p99)}), records ${ms(p.records.p50)} | ${ms(p.records.p99)}, lists ${ms(p.lists.p50)} | ${ms(p.lists.p99)}, rocks ${ms(p.rocksPrepare.p50)} | ${ms(p.rocksPrepare.p99)}, cover ${ms(p.coverPrepare.p50)} | ${ms(p.coverPrepare.p99)}; ` +
         `casters p99 ${ms(p.shadow.p99)}, g-buffer hook p99 ${ms(p.gbuffer.p99)}, all hooks p99 ${ms(p.hooks.p99)}; tiles uploaded ${g.uploads} in ${g.uploadFrames} frames; ` +
         `selection kept in ${g.kept} of ${g.frames} frames${g.kept < g.frames ? ` (walked because: ${Object.entries(g.walkedWhy).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(', ')})` : ''}; ` +
-        `worst frame (radar ${g.worst.altitudeRadar.toFixed(0)} m): prepare ${ms(g.worst.prepare)} = select ${ms(g.worst.select)} + prefetch ${ms(g.worst.prefetch)} + stream ${ms(g.worst.stream)} (upload ${ms(g.worst.upload)}, ${g.worst.uploads} tiles) + records ${ms(g.worst.records)} + lists ${ms(g.worst.lists)} + rocks ${ms(g.worst.rocksPrepare)} + cover ${ms(g.worst.coverPrepare)}`,
+        `worst frame (radar ${g.worst.altitudeRadar.toFixed(0)} m): prepare ${ms(g.worst.prepare)} = select ${ms(g.worst.select)} + prefetch ${ms(g.worst.prefetch)} + stream ${ms(g.worst.stream)} (upload ${ms(g.worst.upload)}, ${g.worst.uploads} tiles: ${uploadParts(g.worst)}) + records ${ms(g.worst.records)} + lists ${ms(g.worst.lists)} + rocks ${ms(g.worst.rocksPrepare)} + cover ${ms(g.worst.coverPrepare)}` +
+        (g.slowUpload ? `; slowest upload pass ${ms(g.slowUpload.upload)} ms for ${g.slowUpload.uploads} tiles (${uploadParts(g.slowUpload)}), in a frame of ${ms(g.slowUpload.prepare)}` : ''),
     );
   }
   console.log(
