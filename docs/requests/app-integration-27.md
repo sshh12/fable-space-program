@@ -107,3 +107,24 @@ resolve of its ground, but tests/browser/integration/pad-pools.spec.ts asserts t
 its deepest level under the map camera: which observers hold tiles, and how deep when the camera is far, is the
 lead's decision. Also not shown: the selection kept at rest does not take effect parked on the Moon (the
 selection is 0.78 ms at p50 there, as walked; not investigated: the pools are full in that view).
+
+## Second round (terrain-render's second builder, 2026-12-03/04; docs/handoff/terrain-render.md section 16)
+
+THE LEAD'S DECISION (18926bbe: a craft left behind is no LOD observer for a camera further than 20 km from it)
+FLOWN ALONE (run b, pages b698bbaa): of the five groups over the rest line four are met (parked under the pilot
+at 50x and 10x 1.61 and 1.33 ms; the low lunar coast at 10x 1.97; tei:coast at 1000x 1.75, with 122 tiles
+uploaded where 400 were) and the low lunar coast at 50x is not (2.12); at the end of the flight the live demand
+on the tile pool is the always-resident levels alone.
+PARKED: the kept selection was taken in NO frame of any flight - the craft's bias and the frustum's planes were
+compared exactly and are never equal from one frame to the next in a flight. With a tolerance (08a26929) it is
+kept in every parked frame and `terrain.prepare` is p99 0.64 and 0.66 ms parked without the pilot (run c, pages
+1d7854b9; 1.27 and 1.31 in the first round's run, 1.48 and 2.50 in run b) and 0.42 to 0.79 under it.
+THE WAY DOWN'S LINE IS NOT MET IN RUNS b AND c (4 and 5 frames over 6 ms in 16,956; 0 in the first round's
+run): one frame at the clock's drop from 50x to 10x (5.74, 6.23, 6.28 ms in the three runs: cured in code by
+fa09d4a1, not flown), and in run c four upload passes that uploaded no tile (this round's own fault, cured in
+code by a35cb943, not flown). What run b found on the way down beside it: the camera selection wanted a tile
+in every frame of approach, terminal and touchdown, 168 tiles were given up for want of a layer and the landed
+craft stood on level 17 of 18; with 2379fdfd (what a view needs comes first in a full pool) level 18, none
+given up. Upload passes of 3.9 to 4.6 ms for two or three tiles remain in every run and are not attributed.
+The two coasts that stream tiles stand at 2.18 and 2.01 ms (the upload pass may take 2 ms by itself).
+THE REQUEST STAYS OPEN for those two lines.
