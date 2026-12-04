@@ -214,14 +214,19 @@ export class TileStreamer {
   private aheadWaitingNow = 0;
   /** Tiles uploaded by the last upload pass. */
   private uploadedNow = 0;
+  /** The workers have been told what they read (`start`). */
+  private started = false;
 
+  /**
+   * WHAT NEEDS NO DATA: the pools, the mip pipelines and the workers (their script loads from here on). Nothing
+   * is read: the workers are told what they read by `start`.
+   */
   constructor(
     private readonly ctx: RenderContext,
-    defs: DefLibrary,
-    bodyIds: string[],
+    private readonly defs: DefLibrary,
     options: Partial<StreamerOptions> = {},
     /** Where the workers read tiles from (default: the plain files of `ctx.tilesUrl`). */
-    source: TileSourceSpec = fetchTileSourceSpec(ctx.tilesUrl),
+    private readonly source: TileSourceSpec = fetchTileSourceSpec(ctx.tilesUrl),
   ) {
     this.options = { ...DEFAULT_STREAMER_OPTIONS, ...options };
     const o = this.options;
@@ -238,22 +243,36 @@ export class TileStreamer {
     this.mips = new BatchMipGenerator(ctx);
     this.mips.prepare([this.normals, this.albedo, this.aux, this.night]).catch((e: unknown) => this.fail(`terrain: the mip pipelines could not be made: ${e instanceof Error ? e.message : String(e)}`));
 
-    // The height authority in a worker needs the body and site definitions only.
-    const workerDefs: DefLibrary = { bodies: defs.bodies, rootBodyId: defs.rootBodyId, sites: defs.sites, resources: {}, parts: {}, vehicles: {}, scenarios: {}, sections: {} };
-    const init: WorkerInit = { type: 'init', defs: workerDefs, source: absoluteTileSourceSpec(source, globalThis.location.href), bodies: bodyIds, cacheBytes: o.workerCacheBytes };
-    // On packs the workers read through THE PAGE'S ONE READER (sharedReader.ts): each gets a port of it, and
-    // none makes a pack source of its own (eight sources read the indexes and the coarse pyramid eight times
-    // and each other's neighbours again: 630 MB for the menu's view, docs/handoff/cold-start.md).
-    const reader = init.source.kind === 'pack' ? sharedPackReader(init.source) : null;
     for (let i = 0; i < o.workers; i++) {
       const worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module', name: `terrain-tiles-${i}` });
       const slot: WorkerSlot = { worker, ready: false, job: null };
       worker.onmessage = (ev: MessageEvent<WorkerResponse>) => this.onMessage(slot, ev.data);
       worker.onerror = (ev) => this.fail(`terrain tile worker ${i}: ${ev.message || 'failed to start'}`);
-      const port = reader?.connect();
-      if (port) worker.postMessage({ ...init, port } satisfies WorkerInit, [port]);
-      else worker.postMessage(init);
       this.workers.push(slot);
+    }
+  }
+
+  /**
+   * THE WORKERS' FIRST READS BEGIN HERE (each one's height authority reads level 0 of `bodyIds` and their sets'
+   * manifests): called once, with the bodies whose sets the source serves, when the page's reader has what it
+   * is to answer from (the feature's start, in front of its own first read). A worker is ready, and is given
+   * jobs, when it has answered.
+   */
+  start(bodyIds: string[]): void {
+    if (this.started) throw new Error('TileStreamer.start: the workers were already told what they read');
+    this.started = true;
+    // The height authority in a worker needs the body and site definitions only.
+    const defs = this.defs;
+    const workerDefs: DefLibrary = { bodies: defs.bodies, rootBodyId: defs.rootBodyId, sites: defs.sites, resources: {}, parts: {}, vehicles: {}, scenarios: {}, sections: {} };
+    const init: WorkerInit = { type: 'init', defs: workerDefs, source: absoluteTileSourceSpec(this.source, globalThis.location.href), bodies: bodyIds, cacheBytes: this.options.workerCacheBytes };
+    // On packs the workers read through THE PAGE'S ONE READER (sharedReader.ts): each gets a port of it, and
+    // none makes a pack source of its own (eight sources read the indexes and the coarse pyramid eight times
+    // and each other's neighbours again: 630 MB for the menu's view, docs/handoff/cold-start.md).
+    const reader = init.source.kind === 'pack' ? sharedPackReader(init.source) : null;
+    for (const slot of this.workers) {
+      const port = reader?.connect();
+      if (port) slot.worker.postMessage({ ...init, port } satisfies WorkerInit, [port]);
+      else slot.worker.postMessage(init);
     }
   }
 

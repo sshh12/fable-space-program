@@ -45,6 +45,17 @@ export interface TerrainFeatureOptions {
    * collided with are the same bytes.
    */
   tileSource?: TileSourceSpec;
+  /**
+   * THE PAGE'S READER HAS WHAT IT IS TO ANSWER FROM (the app: the boot pack is with the reader). The start waits
+   * for it IN FRONT OF ITS FIRST READ THROUGH THE READER and not earlier: the manifests, the bodies' colour
+   * maps, the workers' first reads (level 0 of each body) and the root tiles come behind it; the BRDF chunks,
+   * the layouts and every pipeline, the pools, the mip pipelines, the workers' script, the buffers, the meshes,
+   * the noise volume, the list of the sets the source serves and the material sets (plain files of the page's
+   * assets) are made or asked for beside it. The height authority is asked for at the start's first step and
+   * waited for at the same place: a factory that itself waits for the reader holds nothing else either.
+   * Default: no wait.
+   */
+  readerReady?: Promise<void>;
   /** Levels 0..pinLevel of every body are always resident (default 2). */
   pinLevel?: number;
   /** Levels up to this one are loaded ahead for a body the camera is within 16 radii of (default 3). */
@@ -515,7 +526,12 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     }
   };
 
-  const createBody = async (def: BodyDef, manifest: TileManifest): Promise<BodyState> => {
+  /**
+   * `ahead`: the body's material set and its colour map, asked for before the body's turn in the start (the set
+   * beside the reader's wait, the colour maps of all bodies together when the manifests are in): the parts
+   * `set` and `colour` of the body's step are what was left to wait for.
+   */
+  const createBody = async (def: BodyDef, manifest: TileManifest, ahead: { set: Promise<MaterialSet>; colour: ReturnType<typeof loadLowResAlbedo> }): Promise<BodyState> => {
     const surface = def.render.surface!;
     const terrain = def.terrain!;
     const params = readSurfaceParams(def.id, surface);
@@ -526,9 +542,9 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       return now;
     };
     let partFrom = performance.now();
-    const set = await loadMaterialSet(ctx, surface.materialSet);
+    const set = await ahead.set;
     partFrom = part('set', partFrom);
-    const albedoAt = await loadLowResAlbedo(tiles, manifest, def.render.meanColor, between);
+    const albedoAt = await ahead.colour;
     partFrom = part('colour', partFrom);
     await between();
     partFrom = performance.now();
@@ -1277,26 +1293,24 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       // BEFORE THE FIRST WAIT: the chunks and every pipeline (`begin`).
       const { rocks: rockPipelines, cover: coverPipelines } = begin();
       stepDone('pipelinesBegun');
-      provider = await terrainProviderFactory(ctx);
-      stepDone('provider');
-
-      // Bodies with terrain whose tile set the source serves (the dev server lists the baked sets, a pack
-      // list its sets; a missing manifest would log a 404).
-      tiles = createTileSource(sourceSpec);
-      const source = tiles;
-      const baked = await listTileSets(sourceSpec);
-      stepDone('tileSets');
+      // A promise asked for ahead fails where the start waits for it; until then its failure is nobody's.
+      const ahead = <T>(p: Promise<T>): Promise<T> => {
+        p.catch(() => undefined);
+        return p;
+      };
+      // ASKED FOR AT ONCE, WAITED FOR IN FRONT OF THE FIRST READ THROUGH THE READER: the height authority (the
+      // app's factory answers when the page's reader has the boot pack). And the list of the sets the source
+      // serves: a plain request of the page, not the reader's.
+      const authority = ahead(Promise.resolve(terrainProviderFactory(ctx)));
+      const listed = ahead(listTileSets(sourceSpec));
       const defs: DefLibrary = ctx.defs;
-      const candidates = Object.values(defs.bodies).filter((d) => d.terrain && d.render.surface && (!baked || baked.includes(d.terrain.tileset)));
+      await between();
 
-      sliceFrom = performance.now();
-      streamer = new TileStreamer(
-        ctx,
-        defs,
-        candidates.map((d) => d.id),
-        options.streamer,
-        sourceSpec,
-      );
+      // WHAT NEEDS NO DATA IS MADE BESIDE THE READER'S WAIT (`TerrainFeatureOptions.readerReady`; in the app the
+      // boot pack's download): the pools, the mip pipelines and the workers, whose script loads from here on
+      // (they are told what to read by `streamer.start`, behind the wait), then the buffers, the grid meshes, the
+      // noise volume and the rock field's and the cover's meshes.
+      streamer = new TileStreamer(ctx, defs, options.streamer, sourceSpec);
       // A tile's record is built with its upload (inside the upload's time), not in the frame that first draws
       // it. It names layers of the tile's ancestors (its parent's, its image owners'): a tile that arrived
       // before one of them keeps to the old way, and recordOf builds its record when it is first drawn (a tile
@@ -1324,13 +1338,38 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       tileSampler = device.createSampler({ label: 'terrain.tiles', minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 8, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
       stepDone('buffers');
       await between();
+      // Bodies with terrain whose tile set the source serves (the dev server lists the baked sets, a pack
+      // list its sets; a missing manifest would log a 404). Their material sets are plain files of the page's
+      // assets, not the reader's: asked for here, they are read and uploaded beside the noise volume, the
+      // meshes and the reader's wait.
+      // (The slice's clock is not set anew behind a wait: left stale it makes the next `between` give the thread
+      // away once more, and a wait that was already answered begins no new task.)
+      const baked = await listed;
+      stepDone('tileSets');
+      const candidates = Object.values(defs.bodies).filter((d) => d.terrain && d.render.surface && (!baked || baked.includes(d.terrain.tileset)));
+      const setsAhead = candidates.map((d) => ahead(loadMaterialSet(ctx, d.render.surface!.materialSet)));
       noiseView = (await createNoiseTexture(ctx, between)).createView({ dimension: '3d' });
       stepDone('noise');
       await between();
+      const rockMeshes = rockPipelines ? await RockRenderer.meshes(between) : null;
+      const coverMeshes = coverPipelines ? await CoverRenderer.meshes(between) : null;
+      stepDone('meshes');
 
-      for (const def of candidates) {
-        const manifest = await source.manifest(def.terrain!.tileset);
-        const b = await createBody(def, manifest);
+      // THE FIRST READ THROUGH THE READER IS BEHIND THESE TWO LINES: the manifests, the bodies' colour maps, the
+      // workers' first reads and the root tiles.
+      if (options.readerReady) await options.readerReady;
+      provider = await authority;
+      stepDone('provider');
+      tiles = createTileSource(sourceSpec);
+      const source = tiles;
+      streamer.start(candidates.map((d) => d.id));
+      // Asked for together: a pack source reads the indexes of the sets it is asked for in one turn side by
+      // side, and the colour maps of all the bodies are read side by side behind them.
+      const manifests = await Promise.all(candidates.map((d) => source.manifest(d.terrain!.tileset)));
+      const coloursAhead = candidates.map((d, i) => ahead(loadLowResAlbedo(source, manifests[i]!, d.render.meanColor, between)));
+      stepDone('manifests');
+      for (const [i, def] of candidates.entries()) {
+        const b = await createBody(def, manifests[i]!, { set: setsAhead[i]!, colour: coloursAhead[i]! });
         bodies.push(b);
         streamer.addBody(b.stream);
         // The always-resident levels are on their way from here on: they bake while the other features start.
@@ -1338,9 +1377,8 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         stepDone(`body.${def.id}`);
         await between();
       }
-      if (rockPipelines) {
-        const meshes = await RockRenderer.meshes(between);
-        rocks = new RockRenderer(ctx, provider, bodies.map((b) => ({ id: b.id, def: b.def, params: b.params, set: b.set, albedoAt: b.albedoAt })), rockPipelines, meshes);
+      if (rockPipelines && rockMeshes) {
+        rocks = new RockRenderer(ctx, provider, bodies.map((b) => ({ id: b.id, def: b.def, params: b.params, set: b.set, albedoAt: b.albedoAt })), rockPipelines, rockMeshes);
       }
       stepDone('rocks');
       await between();
@@ -1356,10 +1394,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
             b.groundReach[DETAIL_SCALES - 2] = def.kinds.reduce((m, k) => Math.max(m, k.rangeM), 0);
           }
         }
-        if (covered.length > 0) {
-          const meshes = await CoverRenderer.meshes(between);
-          cover = new CoverRenderer(ctx, provider, source, noiseView, covered, coverPipelines, meshes);
-        }
+        if (covered.length > 0 && coverMeshes) cover = new CoverRenderer(ctx, provider, source, noiseView, covered, coverPipelines, coverMeshes);
       }
       stepDone('cover');
       await between();
