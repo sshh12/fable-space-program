@@ -54,7 +54,11 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   armed them when it flew again: restored with its pilot still away it flew on her last levers until her grace
   ended (120 s less the outage). NOW `hostGone.release` arms them from the release (`sessions.armLostTimers`).
   Switch `hostGone.lostTimers`; `tests/universe/host-gone.test.ts`, a sixth case over the three kinds.
-- **THE GATE OF 1d7854b9 AND 4b1bd168** (a snapshot of 4b1bd168, `out/scratch/universe-f14/c6-*.log`): C6-RESULTS
+- **THE GATE OF 1d7854b9 AND 4b1bd168** (a snapshot of 4b1bd168, `out/scratch/universe-f14/c6-*.log`): the unit command 1,183 passed, 0 red;
+  `tests/universe` over `mirror` 840 passed; over `mirror-split` 833 passed and F13's seven; THE TWO-PILOT TABLE
+  TO THE BYTE three ways (2,991 B/s: islandKey 217, islandDelta 2,556, event 55, controlFrame 80, inputAck 82);
+  client, server and net 482 passed, the same 2 red as on d5c6ee43 (`headSnapshot`; `wreckStream.test.ts:506`,
+  contact-docking's). The session's gate was not run on it (849 passed on d5c6ee43).
 - **7142ec70** (a comment): the rule's point 6 says where the outage is measured: at the restored host's first
   settle, at the universe's up-time as its source says then; A CALLER WHOSE TIME SOURCE IS READ ONCE A PASS READS
   IT ANEW BEFORE THAT SETTLE (the server's a2b69308; the lead: it stays in the caller).
@@ -341,8 +345,8 @@ and `f14m-*` (over the mirror):**
 |---|---|
 | THE ISLAND GATE IN PROCESS | 3,000 sequences, 0 failed; ITS LINE OF COUNTS IS THE LINE ON 99d9f00d TO THE CHARACTER (1,100 s): the rule for a host that is gone, the births under a tombstone that the host now passes on, the island's bytes of version 2 and its generation ids moved no count |
 | THE RESTORE LANE IN PROCESS | 1,000 sequences, 5,996 kills and restores, 39,975 operations compared, 0 SEQUENCES DIFFER (1,093 s): the table of 99d9f00d TO THE DIGIT |
-| THE ISLAND GATE OVER THE MIRROR | LANES-GATE-MIRROR |
-| THE RESTORE LANE OVER THE MIRROR | LANES-RESTORE-MIRROR |
+| THE ISLAND GATE OVER THE MIRROR | 3,000 sequences, 0 failed (2,100 s); ITS DONE LINE IS THE ONE OF THE LANE IN PROCESS AND OF 99d9f00d TO THE CHARACTER (the same digest of the line) |
+| THE RESTORE LANE OVER THE MIRROR | 1,000 sequences, 5,996 kills and restores, 39,975 operations compared, 0 SEQUENCES DIFFER (1,770 s): the table of 99d9f00d TO THE DIGIT |
 (A row that still reads LANES-... was flying when this text was committed: its `-summary.log` and `.report` say how
 it ended; the counts to hold it to are the table's at the top of this section.)
 
