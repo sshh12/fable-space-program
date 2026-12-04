@@ -10,6 +10,43 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-04 00:55 UTC, BUILDER 4 (a short verification and closing round), RUNNING. The lines of builder 3
+  below stay true where this one does not speak.
+  NOT DONE YET, said first:
+  - NOTHING OF BUILDER 4 HAS FLOWN ON THE GPU. Builder 3's job F (the three control runs of `ascent-cloud-deck`)
+    is STILL A TICKET IN THE GPU's LINE (third behind the app's job A; `out/locks/queue-gpu-*-41188.ticket`,
+    its log b3-jobF.log grows a line a minute, no b3-g2-control-<sha>.log yet): it is NOT queued again, and
+    nothing of builder 4 is queued before it has run. THEN, one job at a time: the features' own suites on HEAD
+    (tests/browser/cockpit, vehicle, atmosphere functional in gpu-shared; cold-start's and the perf specs in
+    gpu), the budget table, the production page.
+  - THE WORKERS ARE NOT YET SHOWN TO START ON THE PRODUCTION PAGE (the app's run c14 says so in its record, or
+    a run of this builder after it).
+  DONE:
+  - ITEM 3, THE BUILD (class cpu, `npm run stack:client`, which builds THE WORKING TREE and names it by its
+    source hash: data/stack/client/1835ac214f4e8341, built 00:48Z, 532 files; log
+    out/scratch/cold-start/logs/b4-build.log): THE THREE WORKERS ARE IN THE PRODUCTION BUILD, each a module of
+    its own with no import of another chunk, started by the program as
+    `new Worker(new URL('/assets/<name>.js', import.meta.url), { type: 'module', name })`:
+    `assets/cabinWorker-B_5VH5bm.js` 105,669 bytes (name `cockpit-cabin-<layout>`),
+    `assets/modelWorker-n0Mc35SO.js` 193,911 bytes (`vehicle-models`),
+    `assets/noiseWorker-CF0VXM4N.js` 1,520 bytes (`<feature id>-cloud-noise`); beside the terrain's
+    `tileWorker-DLgX91Hc.js` 612,613 and `packReaderWorker-C2efrZRW.js` 17,611. THE SAME THREE FILES, NAME FOR
+    NAME (the names are hashes of their content), ARE IN THE TWO BUILDS THE APP's RUNS c12 AND c13 MADE
+    (f5a5a8e4e580cdae of 00:14Z, be6a0ee93f5700be of 00:21Z): "never built with the three workers" was already
+    untrue at 00:14Z; what was never LOOKED AT is whether they start there.
+  - LOOKED AT (item 2's two pictures of builder 3): out/screens/cold-start/cockpit-start.png - the Kestrel's
+    cabin from the couch, whole: the quilted wall, the side window with daylight in it, the display's flight
+    page lit and legible with a patch of sun across it, the switch rows with their labels, the checklist card,
+    the seven-segment clocks; nothing missing, nothing untextured. vehicle-start.png - the stack on its pad in
+    the vehicle lab: the first stage with its roundel and markings, the interstage, the orange stage above, the
+    tower's service arm whole (truss, grating, the umbilical plate on the hull), the water tower, the tanks,
+    the roads; the craft and the pad whole, with their maps.
+  - A POINTER FOR REQUEST app-integration-28's SPEC (not rebuilt: the lead's word): the mission's spec opens
+    `/?scenario=lunar-direct&pilot=1&...` (tests/browser/mission/lunar-direct.spec.ts:587) and
+    vehiclePrepare.perf.spec.ts opens `/?scenario=lunar-direct&governor=off&mute=1&capturepill=0` WITHOUT
+    `&pilot=1` - the likeliest reason its pilot stood in 'prelaunch'. The number of the climb comes from the
+    app's mission through the menu (not queued yet at 00:50Z).
+
 - 2026-12-04 00:45 UTC, THE LAST LINE OF BUILDER 3 (stopped on context). Every path of builder 3 is committed;
   nothing of it is queued but job F. Read this line, then the two below it (00:20 and 23:30), which stay true
   where this one does not speak.
