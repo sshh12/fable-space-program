@@ -560,8 +560,9 @@ export class PlumeRenderer {
     this.group = device.createBindGroup({ label: 'vfx.plume', layout: this.layout, entries: [{ binding: 0, resource: { buffer: this.instanceBuffer } }, { binding: 1, resource: { buffer: this.nozzleBuffer } }] });
     const over: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
     const add: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
-    this.pipeline = common.core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('vfx.plume.march', MARCH_WGSL);
+    // (Added to the feature's set and created ahead with it: common.ts.)
+    this.pipeline = common.pipes.add((moduleOf) => {
+      const module = moduleOf('vfx.plume.march', MARCH_WGSL);
       return device.createRenderPipeline({
         label: 'vfx.plume.march',
         layout: device.createPipelineLayout({ label: 'vfx.plume.march', bindGroupLayouts: [ctx.frameBindGroupLayout, common.layout, this.layout] }),
@@ -570,7 +571,6 @@ export class PlumeRenderer {
         primitive: { topology: 'triangle-list', cullMode: 'front' },
       });
     });
-    this.pipeline.get();
   }
 
   /** Pack this frame's clusters (at most MAX_PLUME_INSTANCES; nozzles beyond MAX_PLUME_NOZZLES are dropped with their cluster). */

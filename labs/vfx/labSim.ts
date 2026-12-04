@@ -145,15 +145,35 @@ export class LabSim implements LocalSession {
   throttle = 0;
   /** Downward acceleration applied to every vessel's velocity, m/s^2 (vessels of a ballistic scene fall freely). */
   freeFall = 0;
-  private readonly fake: LocalSession;
+  private fake: LocalSession;
   private pending: SimEvent[] = [];
+  private readonly startUt: number | undefined;
 
   constructor(defs: DefLibrary, site: LabSite, ut?: number) {
     this.defs = defs;
     this.site = site;
+    this.startUt = ut;
     this.fake = createFakeSim(defs, { scene: 'lowOrbit', ut });
     this.scenario = { ...this.fake.scenario, id: 'vfx-lab', name: 'vfx lab' };
     this.debug = this.fake.debug;
+  }
+
+  /**
+   * ANOTHER SESSION ON THE SAME SITE, as a page gets one when it starts a new flight on the same pad or flies
+   * one scripted shot after another through one renderer (request app-integration-31): the clock is back at
+   * the lab's first instant, no vessel, no script, no event waiting. The caller builds its scene again.
+   */
+  restart(): void {
+    this.fake.dispose();
+    this.fake = createFakeSim(this.defs, { scene: 'lowOrbit', ut: this.startUt });
+    this.vessels = [];
+    this.activeIndex = 0;
+    this.time = 0;
+    this.script = null;
+    this.radarAltitude = null;
+    this.throttle = 0;
+    this.freeFall = 0;
+    this.pending = [];
   }
 
   get commands(): LocalSession['commands'] {

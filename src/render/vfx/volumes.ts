@@ -9,7 +9,7 @@
  */
 import { RENDER_FORMATS, type FrameContext, type RenderContext } from '@/core/contracts/render';
 import type { Vec3 } from '@/core/math';
-import type { ManagedTarget, Tracked } from '@/render/core';
+import { addFullscreenPipeline, type ManagedTarget, type Tracked } from '@/render/core';
 import type { VfxCommon } from './common';
 
 /**
@@ -191,12 +191,15 @@ fn volumeOut(uv: vec2f, radiance: vec3f, transmittance: f32, tMean: f32) -> Volu
 }
 `;
 
-/** Render pipeline of an analytic volume: box proxy (36 vertices per instance), drawn into the two volume targets. */
+/**
+ * Render pipeline of an analytic volume: box proxy (36 vertices per instance), drawn into the two volume targets.
+ * Added to the feature's set (common.ts): created ahead with the others, used by frames that asked `drawable()`.
+ */
 export function createVolumePipeline(ctx: RenderContext, common: VfxCommon, label: string, wgsl: string, layout: GPUBindGroupLayout): Tracked<GPURenderPipeline> {
   const over: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
   const add: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
-  return common.core.shaders.tracked(() => {
-    const module = ctx.shaders.createModule(label, wgsl);
+  return common.pipes.add((moduleOf) => {
+    const module = moduleOf(label, wgsl);
     return ctx.device.createRenderPipeline({
       label,
       layout: ctx.device.createPipelineLayout({ label, bindGroupLayouts: [ctx.frameBindGroupLayout, common.layout, layout] }),
@@ -245,19 +248,17 @@ export class VolumePass {
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       ],
     });
-    this.composite = core.fullscreenPipeline({
+    this.composite = addFullscreenPipeline(common.pipes.add, ctx, {
       label: 'vfx.composite',
       fragment: COMPOSITE_WGSL,
       layouts: [common.layout, this.compositeLayout],
       targets: [{ format: RENDER_FORMATS.hdr, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }],
       depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: false, depthCompare: 'always' },
     });
-    this.composite.get();
-    this.denoise = core.fullscreenPipeline({ label: 'vfx.volume.denoise', fragment: DENOISE_WGSL, layouts: [common.layout, this.compositeLayout], targets: [{ format: 'rgba16float' }] });
-    this.denoise.get();
+    this.denoise = addFullscreenPipeline(common.pipes.add, ctx, { label: 'vfx.volume.denoise', fragment: DENOISE_WGSL, layouts: [common.layout, this.compositeLayout], targets: [{ format: 'rgba16float' }] });
     // Blending adds to what is already in the HDR target, and the sum of two values below HDR_MAX can exceed
     // it. A fullscreen 'min' blend against HDR_MAX after the feature's last transparent draw restores the limit.
-    this.ceiling = core.fullscreenPipeline({
+    this.ceiling = addFullscreenPipeline(common.pipes.add, ctx, {
       label: 'vfx.ceiling',
       fragment: /* wgsl */ `@fragment fn fs(in: FullscreenOut) -> @location(0) vec4f { return vec4f(HDR_MAX, HDR_MAX, HDR_MAX, 1.0); }`,
       targets: [
@@ -269,7 +270,6 @@ export class VolumePass {
       ],
       depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: false, depthCompare: 'always' },
     });
-    this.ceiling.get();
   }
 
   /** Clamp the HDR target to HDR_MAX (after the last blended draw of the feature). */

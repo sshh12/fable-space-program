@@ -24,6 +24,7 @@ import { ParticleSystem } from './particles';
 import { PlasmaRenderer } from './plasma';
 import { plumeLightIntensity } from './plumeModel';
 import { PlumeRenderer, type PlacedCluster, type PlumeSlice } from './plumes';
+import { SceneClock } from './scene';
 import { SmokeSystem } from './smoke';
 import { FoamRenderer } from './splash';
 import { TrailSystem } from './trail';
@@ -73,6 +74,13 @@ export interface VfxDebug {
    * every particle's streak is drawn from. Null before the first frame and in the frame a domain starts. For tests.
    */
   domainVelocity(): Vec3 | null;
+  /**
+   * Make every pipeline of the feature again, as a start does, with the page's frames running beside it: the
+   * shared chunk is registered again (with `append` added to its text), the frames from the next on draw
+   * nothing of the effects and the feature is busy until the pipelines exist again. For the start's spec; a
+   * line that does not compile ends in the page's error list.
+   */
+  restartPipelines(append?: string): void;
 }
 
 export interface VfxFeature extends RenderFeature {
@@ -168,6 +176,22 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
   let foam: FoamRenderer;
   const domain = new EffectDomain();
 
+  /**
+   * This frame draws the effects: every pipeline of the feature exists, built from the chunks as they are now,
+   * and the noise is in (common.ts `drawable`, asked once in `prepare`). A frame that comes before that - the
+   * pipelines are created ahead and asynchronously from the end of `init` on, and again when a chunk they
+   * include is replaced - draws, lights and computes NOTHING of the effects, and the feature is busy
+   * (`isIdle()` false) until they are there: no frame-exact capture is taken on half-made effects.
+   */
+  let drawable = false;
+  /**
+   * The scene the effects belong to (scene.ts): a frame whose snapshot does not continue the last frame's - its
+   * clock stepped back or went on by more than the longest life anything of the effects has, or its scenario is
+   * another - is another scene's, and what the old one emitted is gone (`dropScene`).
+   */
+  let scene: SceneClock;
+  /** Air at the domain's origin as the last frame with a focus vessel measured it: held while there is none. */
+  let air = { density: 0, scaleHeight: 7000 };
   let effectTime = 0;
   /** Frames in which simulated time advanced (schedules staggered work independently of the frame index). */
   let stepCount = 0;
@@ -359,6 +383,27 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
     }
   };
 
+  /** What lives in the effect domain is dropped: the domain starts again (`reset`), has been lost, or the scene is another. */
+  const dropDomainThings = (): void => {
+    particles.clear();
+    director.reset();
+    fireballs.clear();
+    chutes.clear();
+    foam.clear();
+    domainVelocity = null;
+  };
+
+  /** Another scene: everything the scene before emitted is gone. */
+  const dropScene = (): void => {
+    domain.clear();
+    dom = null;
+    dropDomainThings();
+    dust.clear();
+    smoke.reset();
+    trails.clear();
+    air = { density: 0, scaleHeight: 7000 };
+  };
+
   const feature: VfxFeature = {
     id: options.id ?? VFX_FEATURE_ID,
     order: options.order ?? 0,
@@ -380,13 +425,35 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       dust = new DustSheetRenderer(c, common, data);
       chutes = new ChuteSystem(c, common, data);
       foam = new FoamRenderer(c, common, data);
+      // The longest life anything of the effects has, in seconds of the scene's clock: the pad's cloud lingers
+      // longest, then the trails (the particles, fireballs and foam live seconds).
+      scene = new SceneClock(Math.max(data.padSmoke.linger, data.trail.smokeLifetime, data.trail.contrailLifetime));
+      // Every pipeline the constructors above added is created from here on, off the main thread and beside
+      // the rest of the boot (not awaited); the noise volumes are generated when they exist (request vfx-12).
+      common.start();
     },
 
     prepare(frame) {
       lastFrame = frame;
+      drawable = common.drawable();
+      stats.drawable = drawable ? 1 : 0;
       const snap = frame.snapshot;
-      /** Simulated time between the two snapshots: the camera and the bodies moved for this long (time warp included). */
-      const frameDt = Math.max(0, snap.ut - frame.prevSnapshot.ut);
+      // The scene: a snapshot that does not continue the last frame's is another scene's, and nothing of the
+      // old one is carried into it (asked in every frame, drawable or not: the record follows the page).
+      const newScene = scene.changed({ ut: snap.ut, scenario: snap.scenario?.id ?? null });
+      if (newScene) dropScene();
+      stats.sceneChanges = (stats.sceneChanges ?? 0) + (newScene ? 1 : 0);
+      if (!drawable) {
+        placed = [];
+        myLights = [];
+        return;
+      }
+      /**
+       * Simulated time between the two snapshots: the camera and the bodies moved for this long (time warp
+       * included). The first frame of another scene has no time behind it (its previous snapshot is the old
+       * scene's).
+       */
+      const frameDt = newScene ? 0 : Math.max(0, snap.ut - frame.prevSnapshot.ut);
       const simDt = Math.min(0.1, frameDt);
       effectTime += simDt;
       if (frame.animate) noiseTime += simDt;
@@ -430,15 +497,15 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       const renderSize = frame.renderSize.join('x');
       const depthUsable = frame.frameIndex > 0 && renderSize === lastRenderSize;
       lastRenderSize = renderSize;
-      if (focus) {
-        dom = domain.update(ctx.defs, snap, focus, simDt);
-        if (dom.reset) {
-          particles.clear();
-          director.reset();
-          fireballs.clear();
-          chutes.clear();
-          foam.clear();
-        } else if (dom.rebase) {
+      // The domain rides with the focus vessel. WITHOUT ONE (a spectator, the craft is gone, the menu's universe)
+      // IT STAYS WHERE IT IS and everything in it goes on ageing by the scene's clock: the whole update below runs
+      // either way. (It ran only with a focus vessel: a frame without one prepared nothing, and the particle pass
+      // emitted the last frame's births again - a cloud that stood frozen for as long as nobody was seated.)
+      const hadDomain = domain.current !== null;
+      dom = focus ? domain.update(ctx.defs, snap, focus, simDt) : domain.coast(ctx.defs, snap, simDt);
+      if (dom) {
+        if (dom.reset) dropDomainThings();
+        else if (dom.rebase) {
           const rb = dom.rebase;
           director.rebase((p) => applyRebase(rb, p, v3.zero()).p);
           fireballs.rebase(rb);
@@ -448,13 +515,20 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
         const d = dom;
         const bodyDef = ctx.defs.bodies[d.state.bodyId]!;
         const surface = d.state.kind === 'surface';
-        // Air at the origin from the air at the focus vessel (isothermal layer between the two).
+        // Air at the origin from the air at the focus vessel (isothermal layer between the two); without a focus
+        // vessel the air of the last frame that had one (the origin has not moved since).
         let density = 0;
         let scaleHeight = 7000;
-        if (surface && bodyDef.atmosphere && focus.aero.airDensity > 0) {
-          scaleHeight = (bodyDef.atmosphere.gasConstant * Math.max(focus.aero.temperature, 50)) / Math.max(d.gravity, 0.1);
-          const hv = v3.len(focus.r) - bodyDef.radius;
-          density = focus.aero.airDensity * Math.exp(Math.min(20, Math.max(-20, (hv - d.altitude) / scaleHeight)));
+        if (focus) {
+          if (surface && bodyDef.atmosphere && focus.aero.airDensity > 0) {
+            scaleHeight = (bodyDef.atmosphere.gasConstant * Math.max(focus.aero.temperature, 50)) / Math.max(d.gravity, 0.1);
+            const hv = v3.len(focus.r) - bodyDef.radius;
+            density = focus.aero.airDensity * Math.exp(Math.min(20, Math.max(-20, (hv - d.altitude) / scaleHeight)));
+          }
+          air = { density, scaleHeight };
+        } else if (surface) {
+          density = air.density;
+          scaleHeight = air.scaleHeight;
         }
         // The level of 'effects' thins the particles on top of the governor's scale (quality.ts); at Ultra the frame itself.
         const fx = coreOf(ctx).quality.params('effects', VFX_QUALITY)['particles']!;
@@ -498,7 +572,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
         // the focus vessel is assumed.
         if (d.reset || d.rebase) domainVelocity = null;
         if (frameDt > 1e-6 && frame.frameIndex > 0) domainVelocity = v3.scale(v3.sub(originRel, prevOrigin), 1 / frameDt);
-        else if (!domainVelocity) domainVelocity = v3.sub(d.velocityRoot, focus.vRoot);
+        else if (!domainVelocity) domainVelocity = focus ? v3.sub(d.velocityRoot, focus.vRoot) : v3.zero();
         g.set([domainVelocity.x, domainVelocity.y, domainVelocity.z, 0], G.domVel);
         g.set([px.x, px.y, px.z, 0], G.domPrevX);
         g.set([py.x, py.y, py.z, 0], G.domPrevY);
@@ -528,11 +602,13 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
           quat.rotate(d.q, d.up),
         );
       } else {
+        // No domain: there has been no vessel yet, or the domain's body has left the snapshot - what lived in it is gone.
+        if (hadDomain) dropDomainThings();
         dust.clear();
         plumeLights(candidates, () => Infinity, null);
       }
       // Trails last: they also take what the burning fragments of this frame leave behind.
-      trails.update(frame, placed, effectTime, focus ? fireballs.trails : []);
+      trails.update(frame, placed, effectTime, dom ? fireballs.trails : []);
       for (const h of trails.hints) emissiveHint(frame, h);
 
       // ---- lights: the strongest first, never more than the frame can hold
@@ -581,20 +657,22 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
     },
 
     compute(frame, encoder) {
+      if (!drawable) return;
       common.runProbes(frame, encoder);
       smoke.compute(frame, encoder);
       particles.compute(frame, encoder);
     },
 
     drawShadow(_frame, pass, cascade) {
-      chutes.drawShadow(pass, cascade);
+      if (drawable) chutes.drawShadow(pass, cascade);
     },
 
     drawGBuffer(_frame, pass) {
-      chutes.drawGBuffer(pass);
+      if (drawable) chutes.drawGBuffer(pass);
     },
 
     preTransparent(frame, encoder) {
+      if (!drawable) return;
       const items: VolumeItem[] = [];
       for (let i = 0; i < plumes.instanceCount; i++) {
         const index = i;
@@ -606,6 +684,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
     },
 
     drawTransparent(_frame, pass) {
+      if (!drawable) return;
       smoke.drawGroundShadow(pass);
       volumes.draw(pass);
       foam.draw(pass);
@@ -614,7 +693,9 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       if (volumes.hasImage || particles.alive > 0 || foam.count > 0 || chutes.canopyCount > 0) volumes.drawCeiling(pass);
     },
 
-    isIdle: () => true,
+    // Busy until every pipeline exists and the noise is in (or a build has failed and been reported): the
+    // harness waits for idle before a frame-exact capture, the app before it reveals a view.
+    isIdle: () => common.settled(),
 
     dispose() {
       plumes.dispose();
@@ -662,6 +743,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       stats: () => ({ ...stats }),
       domainKind: () => dom?.state.kind ?? null,
       domainVelocity: () => (domainVelocity ? { ...domainVelocity } : null),
+      restartPipelines: (append = '') => common.reregister(append),
     },
   };
   return feature;

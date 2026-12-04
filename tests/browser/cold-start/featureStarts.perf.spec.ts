@@ -41,6 +41,9 @@ const PAGES: Record<string, { address: string; features: string[] }> = {
   vfx: { address: '/labs/vfx/?scene=pad&paused=1&hud=0&governor=off', features: ['vfx'] },
   map: { address: '/labs/map-view/?scene=synthetic&quiet=1', features: ['map'] },
   ocean: { address: '/labs/ocean/?preset=splash&governor=off', features: ['ocean'] },
+  // The integration lab adds its packages WHILE ITS LOOP RUNS (no start is noted there): the display's
+  // intervals and the GPU process's side with every package's pipelines being created beside the frames.
+  integration: { address: '/labs/integration/?scene=chutes&start=120&hud=0&governor=off', features: [] },
 };
 const WANTED = (process.env.STARTS ?? 'cockpit,vehicle,atmosphere').split(',').filter((n) => PAGES[n]);
 const LABEL = process.env.STARTS_LABEL ?? 'run';
@@ -250,6 +253,8 @@ for (const name of WANTED) {
           }
         }
       }
+      // (The events that only wrap others - the channel, the command buffer, the task runners - say nothing: left out.)
+      const WRAPPERS = new Set(['GpuChannel::ExecuteDeferredRequest', 'GPUTask', 'CommandBuffer::Flush', 'CommandBufferStub::OnAsyncFlush', 'CommandBufferService:PutChanged', 'WebGPU', 'DawnCommands', 'ThreadPool_RunTask', 'DawnPlatformImpl::RunWorkerTask', 'BrowserRasterWorker', 'ThreadControllerImpl::RunTask', 'SimpleWatcher::OnHandleReady', 'Closure']);
       const gpuSide = (from: number, to: number): { threads: { thread: string; busyMs: number; longestTaskMs: number }[]; events: { name: string; thread: string; ms: number; count: number }[] } => {
         const threads = new Map<string, { busy: number; longest: number }>();
         const byName = new Map<string, { ms: number; count: number }>();
@@ -257,11 +262,13 @@ for (const name of WANTED) {
           const ms = Math.min(s.to, to) - Math.max(s.from, from);
           if (ms <= 0) continue;
           if (s.task) {
+            // (A task may be noted under two names, one inside the other: the thread's busy time is its `RunTask`s.)
+            if (s.name !== 'RunTask') continue;
             const t = threads.get(s.thread) ?? { busy: 0, longest: 0 };
             t.busy += ms;
             t.longest = Math.max(t.longest, s.to - s.from);
             threads.set(s.thread, t);
-          } else {
+          } else if (!WRAPPERS.has(s.name)) {
             const key = `${s.name}\n${s.thread}`;
             const n = byName.get(key) ?? { ms: 0, count: 0 };
             n.ms += ms;
@@ -271,7 +278,7 @@ for (const name of WANTED) {
         }
         return {
           threads: [...threads.entries()].map(([thread, t]) => ({ thread, busyMs: r1(t.busy), longestTaskMs: r1(t.longest) })).sort((a, b) => b.busyMs - a.busyMs).slice(0, 4),
-          events: [...byName.entries()].map(([key, n]) => ({ name: key.split('\n')[0]!, thread: key.split('\n')[1]!, ms: r1(n.ms), count: n.count })).sort((a, b) => b.ms - a.ms).slice(0, 10),
+          events: [...byName.entries()].map(([key, n]) => ({ name: key.split('\n')[0]!, thread: key.split('\n')[1]!, ms: r1(n.ms), count: n.count })).sort((a, b) => b.ms - a.ms).slice(0, 14),
         };
       };
       // THE DISPLAY: every interval of 50 ms or more between two animation frames of the page, from its first.

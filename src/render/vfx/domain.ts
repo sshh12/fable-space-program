@@ -141,6 +141,34 @@ export class EffectDomain {
     return this.frame(defs, body, rebase, reset);
   }
 
+  /**
+   * Advance WITHOUT a focus vessel (a spectator, the craft is gone, the menu): the domain stays where it is - a
+   * surface domain on its body, a space domain in its free fall - so that what lives in it goes on ageing by the
+   * scene's clock. Null when there is no domain yet, or when its body is not in the snapshot: the domain is then
+   * dropped, and what lived in it with it (the caller clears).
+   */
+  coast(defs: DefLibrary, snap: SimSnapshot, dt: number): DomainFrame | null {
+    const s = this.state;
+    if (!s) return null;
+    const body = snap.bodies.find((b) => b.id === s.bodyId);
+    if (!body) {
+      this.state = null;
+      return null;
+    }
+    if (s.kind === 'space') {
+      // Free fall of the origin, as in `update`.
+      const r = v3.len(s.origin);
+      s.velocity = v3.addScaled(s.velocity, s.origin, (-defs.bodies[s.bodyId]!.mu / (r * r * r)) * dt);
+      s.origin = v3.addScaled(s.origin, s.velocity, dt);
+    }
+    return this.frame(defs, body, null, false);
+  }
+
+  /** Another scene: the domain of the scene before is dropped; the next `update` starts one (`reset`). */
+  clear(): void {
+    this.state = null;
+  }
+
   private frame(defs: DefLibrary, body: BodySnapshot, rebase: DomainRebase | null, reset: boolean): DomainFrame {
     const s = this.state!;
     const def = defs.bodies[s.bodyId]!;

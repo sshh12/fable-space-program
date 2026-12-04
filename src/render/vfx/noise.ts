@@ -1,5 +1,6 @@
 /**
- * Tileable 3-D noise for every vfx shader, generated once on the GPU at start-up (no asset files):
+ * Tileable 3-D noise for every vfx shader, generated once on the GPU when the feature's pipelines exist (no
+ * asset files; its three compute pipelines are made ahead with the feature's others, common.ts):
  *
  *  - `density` 64^3 rgba8unorm: r = Perlin fbm (large billows), g = Perlin-Worley (cauliflower), b = Worley
  *    fbm at three times the frequency (edge erosion), a = a second, decorrelated Perlin fbm.
@@ -9,7 +10,7 @@
  * Both tile with period 1 in texture coordinates; sample with the frame group's `linearRepeat`.
  */
 import type { RenderContext } from '@/core/contracts/render';
-import { coreOf } from '@/render/core';
+import { coreOf, type AddPipeline } from '@/render/core';
 
 export const NOISE_SIZE = 64;
 export const CURL_SIZE = 32;
@@ -116,10 +117,16 @@ export const NOISE_MIPS = 5;
 export interface NoiseTextures {
   density: GPUTextureView;
   curl: GPUTextureView;
+  /** Generate both volumes and the density's mip chain: once, when the set's pipelines exist (it creates none). */
+  generate(): void;
   destroy(): void;
 }
 
-export function createNoiseTextures(ctx: RenderContext): NoiseTextures {
+/**
+ * The two volumes, empty, and their three compute pipelines added to the feature's set (`add`): they are made
+ * ahead with the feature's others, and `generate` runs when they exist.
+ */
+export function createNoiseTextures(ctx: RenderContext, add: AddPipeline): NoiseTextures {
   const device = ctx.device;
   const core = coreOf(ctx);
   const density = core.createTextureChecked({
@@ -137,7 +144,6 @@ export function createNoiseTextures(ctx: RenderContext): NoiseTextures {
     size: [CURL_SIZE, CURL_SIZE, CURL_SIZE],
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING,
   });
-  const module = ctx.shaders.createModule('vfx.noise', WGSL);
   const layout = device.createBindGroupLayout({
     label: 'vfx.noise',
     entries: [
@@ -149,18 +155,16 @@ export function createNoiseTextures(ctx: RenderContext): NoiseTextures {
   const densityView = density.createView();
   const curlView = curl.createView();
   const group = device.createBindGroup({ label: 'vfx.noise', layout, entries: [{ binding: 0, resource: density.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }, { binding: 1, resource: curlView }] });
-  const encoder = device.createCommandEncoder({ label: 'vfx.noise' });
-  for (const [entryPoint, size] of [
-    ['densityMain', NOISE_SIZE],
-    ['curlMain', CURL_SIZE],
-  ] as const) {
-    const pipeline = device.createComputePipeline({ label: `vfx.noise.${entryPoint}`, layout: pipelineLayout, compute: { module, entryPoint } });
-    const pass = encoder.beginComputePass({ label: `vfx.noise.${entryPoint}` });
-    pass.setPipeline(pipeline);
-    pass.setBindGroup(0, group);
-    pass.dispatchWorkgroups(size / 4, size / 4, size / 4);
-    pass.end();
-  }
+  const fills = (
+    [
+      ['densityMain', NOISE_SIZE],
+      ['curlMain', CURL_SIZE],
+    ] as const
+  ).map(([entryPoint, size]) => ({
+    entryPoint,
+    size,
+    pipeline: add((module) => device.createComputePipeline({ label: `vfx.noise.${entryPoint}`, layout: pipelineLayout, compute: { module: module('vfx.noise', WGSL), entryPoint } })),
+  }));
   // Mip chain of the density noise (box filter), so that a march can band-limit the noise to its step size.
   const mipLayout = device.createBindGroupLayout({
     label: 'vfx.noise.mip',
@@ -169,33 +173,45 @@ export function createNoiseTextures(ctx: RenderContext): NoiseTextures {
       { binding: 1, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '3d' } },
     ],
   });
-  const mipPipeline = device.createComputePipeline({
-    label: 'vfx.noise.mip',
-    layout: device.createPipelineLayout({ label: 'vfx.noise.mip', bindGroupLayouts: [mipLayout] }),
-    compute: { module: ctx.shaders.createModule('vfx.noise.mip', MIP_WGSL), entryPoint: 'main' },
-  });
-  for (let level = 1; level < NOISE_MIPS; level++) {
-    const pass = encoder.beginComputePass({ label: `vfx.noise.mip${level}` });
-    pass.setPipeline(mipPipeline);
-    pass.setBindGroup(
-      0,
-      device.createBindGroup({
-        label: 'vfx.noise.mip',
-        layout: mipLayout,
-        entries: [
-          { binding: 0, resource: density.createView({ baseMipLevel: level - 1, mipLevelCount: 1 }) },
-          { binding: 1, resource: density.createView({ baseMipLevel: level, mipLevelCount: 1 }) },
-        ],
-      }),
-    );
-    const n = Math.max(1, Math.ceil((NOISE_SIZE >> level) / 4));
-    pass.dispatchWorkgroups(n, n, n);
-    pass.end();
-  }
-  device.queue.submit([encoder.finish()]);
+  const mipPipeline = add((module) =>
+    device.createComputePipeline({
+      label: 'vfx.noise.mip',
+      layout: device.createPipelineLayout({ label: 'vfx.noise.mip', bindGroupLayouts: [mipLayout] }),
+      compute: { module: module('vfx.noise.mip', MIP_WGSL), entryPoint: 'main' },
+    }),
+  );
   return {
     density: densityView,
     curl: curlView,
+    generate() {
+      const encoder = device.createCommandEncoder({ label: 'vfx.noise' });
+      for (const fill of fills) {
+        const pass = encoder.beginComputePass({ label: `vfx.noise.${fill.entryPoint}` });
+        pass.setPipeline(fill.pipeline.get());
+        pass.setBindGroup(0, group);
+        pass.dispatchWorkgroups(fill.size / 4, fill.size / 4, fill.size / 4);
+        pass.end();
+      }
+      for (let level = 1; level < NOISE_MIPS; level++) {
+        const pass = encoder.beginComputePass({ label: `vfx.noise.mip${level}` });
+        pass.setPipeline(mipPipeline.get());
+        pass.setBindGroup(
+          0,
+          device.createBindGroup({
+            label: 'vfx.noise.mip',
+            layout: mipLayout,
+            entries: [
+              { binding: 0, resource: density.createView({ baseMipLevel: level - 1, mipLevelCount: 1 }) },
+              { binding: 1, resource: density.createView({ baseMipLevel: level, mipLevelCount: 1 }) },
+            ],
+          }),
+        );
+        const n = Math.max(1, Math.ceil((NOISE_SIZE >> level) / 4));
+        pass.dispatchWorkgroups(n, n, n);
+        pass.end();
+      }
+      device.queue.submit([encoder.finish()]);
+    },
     destroy() {
       density.destroy();
       curl.destroy();

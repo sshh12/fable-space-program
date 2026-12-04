@@ -182,7 +182,6 @@ export class DustSheetRenderer {
     const layout = device.createBindGroupLayout({ label: 'vfx.dust', entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }] });
     this.group = device.createBindGroup({ label: 'vfx.dust', layout, entries: [{ binding: 0, resource: { buffer: this.buffer } }] });
     this.pipeline = createVolumePipeline(ctx, common, 'vfx.dust', WGSL, layout);
-    this.pipeline.get();
   }
 
   /** Pack this frame's sheets (the strongest first when there are more than the renderer holds). */

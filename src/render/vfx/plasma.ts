@@ -432,7 +432,6 @@ export class PlasmaRenderer {
     const layout = device.createBindGroupLayout({ label: 'vfx.plasma', entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }] });
     this.group = device.createBindGroup({ label: 'vfx.plasma', layout, entries: [{ binding: 0, resource: { buffer: this.buffer } }] });
     this.pipeline = createVolumePipeline(ctx, common, 'vfx.plasma', WGSL, layout);
-    this.pipeline.get();
     this.windowBuffer = device.createBuffer({ label: 'vfx.plasmaWindow', size: PLASMA_WINDOW_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     ctx.resources.publish('vfx.plasmaWindow', this.windowBuffer);
   }

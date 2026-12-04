@@ -27,7 +27,7 @@ import { padLocationOf, padsOf } from '@/core/defs/sites';
 import { RENDER_FORMATS, type FrameContext, type RenderContext } from '@/core/contracts/render';
 import { latLonToDir } from '@/core/geo/cubeSphere';
 import { DEG, quat, v3, type Vec3, type Vec3Tuple } from '@/core/math';
-import type { ManagedTarget, Tracked } from '@/render/core';
+import { addFullscreenPipeline, type ManagedTarget, type Tracked } from '@/render/core';
 import type { VfxCommon } from './common';
 import { PROBE_PAD } from './common';
 import type { VfxData } from './data';
@@ -681,8 +681,8 @@ export class SmokeSystem implements VolumeCombiner {
   private readonly marchLayout: GPUBindGroupLayout;
   private readonly combineLayout: GPUBindGroupLayout;
   private readonly shadowLayout: GPUBindGroupLayout;
-  private readonly advectPipeline: GPUComputePipeline;
-  private readonly lightPipeline: GPUComputePipeline;
+  private readonly advectPipeline: Tracked<GPUComputePipeline>;
+  private readonly lightPipeline: Tracked<GPUComputePipeline>;
   private readonly marchPipeline: Tracked<GPURenderPipeline>;
   private readonly combinePipeline: Tracked<GPURenderPipeline>;
   private readonly shadowPipeline: Tracked<GPURenderPipeline>;
@@ -776,10 +776,10 @@ export class SmokeSystem implements VolumeCombiner {
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: tex3d },
       ],
     });
-    const module = ctx.shaders.createModule('vfx.smoke.compute', COMPUTE_WGSL);
+    // (Every pipeline is added to the feature's set and created ahead with it: common.ts.)
     const layout = device.createPipelineLayout({ label: 'vfx.smoke.compute', bindGroupLayouts: [ctx.frameBindGroupLayout, common.layout, this.computeLayout] });
-    this.advectPipeline = device.createComputePipeline({ label: 'vfx.smoke.advect', layout, compute: { module, entryPoint: 'advect' } });
-    this.lightPipeline = device.createComputePipeline({ label: 'vfx.smoke.light', layout, compute: { module, entryPoint: 'light' } });
+    this.advectPipeline = common.pipes.add((moduleOf) => device.createComputePipeline({ label: 'vfx.smoke.advect', layout, compute: { module: moduleOf('vfx.smoke.compute', COMPUTE_WGSL), entryPoint: 'advect' } }));
+    this.lightPipeline = common.pipes.add((moduleOf) => device.createComputePipeline({ label: 'vfx.smoke.light', layout, compute: { module: moduleOf('vfx.smoke.compute', COMPUTE_WGSL), entryPoint: 'light' } }));
     const views = this.density.map((t) => t.createView());
     const lightView = this.lightTex.createView();
     const group = (srcView: GPUTextureView, dstView: GPUTextureView): GPUBindGroup =>
@@ -789,23 +789,37 @@ export class SmokeSystem implements VolumeCombiner {
     this.lightGroups = [group(views[0]!, lightView), group(views[1]!, lightView)];
     this.shadowGroup = device.createBindGroup({ label: 'vfx.smoke.shadow', layout: this.shadowLayout, entries: [{ binding: 0, resource: { buffer: this.uniform } }, { binding: 1, resource: lightView }] });
     const rgba: GPUColorTargetState = { format: 'rgba16float' };
-    this.marchPipeline = core.fullscreenPipeline({ label: 'vfx.smoke.march', fragment: MARCH_WGSL, layouts: [common.layout, this.marchLayout], targets: [rgba, rgba, rgba, rgba, rgba] });
-    this.combinePipeline = core.fullscreenPipeline({ label: 'vfx.smoke.combine', fragment: COMBINE_WGSL, layouts: [common.layout, this.combineLayout], targets: [rgba, { format: 'rg16float' }] });
+    this.marchPipeline = addFullscreenPipeline(common.pipes.add, ctx, { label: 'vfx.smoke.march', fragment: MARCH_WGSL, layouts: [common.layout, this.marchLayout], targets: [rgba, rgba, rgba, rgba, rgba] });
+    this.combinePipeline = addFullscreenPipeline(common.pipes.add, ctx, { label: 'vfx.smoke.combine', fragment: COMBINE_WGSL, layouts: [common.layout, this.combineLayout], targets: [rgba, { format: 'rg16float' }] });
     // Multiplies what is in the HDR target: geometry pixels only (the fullscreen triangle lies at the far plane).
-    this.shadowPipeline = core.fullscreenPipeline({
+    this.shadowPipeline = addFullscreenPipeline(common.pipes.add, ctx, {
       label: 'vfx.smoke.shadow',
       fragment: SHADOW_WGSL,
       layouts: [common.layout, this.shadowLayout],
       targets: [{ format: RENDER_FORMATS.hdr, blend: { color: { srcFactor: 'zero', dstFactor: 'src' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }],
       depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: false, depthCompare: 'less' },
     });
-    this.marchPipeline.get();
-    this.combinePipeline.get();
-    this.shadowPipeline.get();
   }
 
   active(): boolean {
     return this.isActive;
+  }
+
+  /**
+   * Another scene (feature.ts `sceneOf`): the cloud of the scene before is gone. The volume is inactive and
+   * unanchored, as before its first source; the grid is cleared when a source next activates it.
+   */
+  reset(): void {
+    this.isActive = false;
+    this.needsClear = true;
+    this.site = null;
+    this.pad = null;
+    this.lastSource = -1e9;
+    this.firstSource = -1e9;
+    this.stepped = false;
+    this.rect = null;
+    this.hint = null;
+    this.sourceRate = 0;
   }
 
   /** Site the volume is anchored to (null while inactive). */
@@ -1059,7 +1073,7 @@ export class SmokeSystem implements VolumeCombiner {
     pass.setBindGroup(1, this.common.bindGroup());
     const groups = (lo: number, hi: number, cell: number): number => Math.ceil((hi - lo) / cell / 4);
     const b: CellBox = clearing ? { lo: [0, 0, 0], hi: [this.dims[0], this.dims[1], this.dims[2]] } : this.box;
-    pass.setPipeline(this.advectPipeline);
+    pass.setPipeline(this.advectPipeline.get());
     // Clearing writes both textures (the box that is simulated afterwards never reads beyond what was cleared).
     for (let k = 0; k < (clearing ? 2 : 1); k++) {
       pass.setBindGroup(2, this.advectGroups[this.cur]!);
@@ -1068,7 +1082,7 @@ export class SmokeSystem implements VolumeCombiner {
     }
     // The light volume (transmittances and occupancy) changes slowly: every second step is enough.
     if ((this.stepIndex++ & 1) === 0) {
-      pass.setPipeline(this.lightPipeline);
+      pass.setPipeline(this.lightPipeline.get());
       pass.setBindGroup(2, this.lightGroups[this.cur]!);
       pass.dispatchWorkgroups(groups(b.lo[0], b.hi[0], 2), groups(b.lo[1], b.hi[1], 2), groups(b.lo[2], b.hi[2], 2));
     }

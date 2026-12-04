@@ -258,7 +258,6 @@ export class FireballRenderer {
     const layout = device.createBindGroupLayout({ label: 'vfx.fireball', entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }] });
     this.group = device.createBindGroup({ label: 'vfx.fireball', layout, entries: [{ binding: 0, resource: { buffer: this.buffer } }] });
     this.pipeline = createVolumePipeline(ctx, common, 'vfx.fireball', WGSL, layout);
-    this.pipeline.get();
   }
 
   /**

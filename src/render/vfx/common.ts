@@ -7,10 +7,16 @@
  *   0 VfxGlobals (uniform)        1 light probes (read-only storage)   2 noise 3-D    3 curl noise 3-D
  *   4 'scene.depth'               5 'scene.depthHalf'                  6-8 transparency set
  *   9-10 shadow set               11-13 atmosphere LUTs                14 'env.sh9'
+ *
+ * It also holds THE FEATURE'S PIPELINES (`pipes`, the core's PipelineSet): every pipeline of the package is added
+ * to it while the feature starts and created from the end of that start on, ahead and asynchronously - none with
+ * the synchronous call, none in a frame (request vfx-12: twenty-six were created synchronously in the start, and
+ * the display stood 1.2 s behind it). The two noise volumes are generated when the pipelines exist. A frame asks
+ * `drawable()` first and draws nothing of the effects before.
  */
 import type { FrameContext, RenderContext } from '@/core/contracts/render';
 import type { Vec3 } from '@/core/math';
-import { coreOf, type CoreApi, type SceneBindings } from '@/render/core';
+import { coreOf, PipelineSet, type CoreApi, type SceneBindings, type Tracked } from '@/render/core';
 import { createNoiseTextures, NOISE_MIPS, NOISE_SIZE, type NoiseTextures } from './noise';
 
 export const VFX_GLOBAL_FLOATS = 64;
@@ -121,7 +127,14 @@ export class VfxCommon {
   readonly core: CoreApi;
   readonly device: GPUDevice;
   readonly layout: GPUBindGroupLayout;
+  /** Every pipeline of the feature (each class adds its own in its constructor); created ahead from `start()` on. */
+  readonly pipes: PipelineSet;
   readonly noise: NoiseTextures;
+  /** The noise volumes hold their data (generated once, when the pipelines exist). */
+  private noiseMade = false;
+  private disposed = false;
+  /** The text of the chunk 'vfx_common' as registered. */
+  private readonly chunk: string;
   readonly globals = new Float32Array(VFX_GLOBAL_FLOATS);
   readonly globalsBuffer: GPUBuffer;
   readonly probeBuffer: GPUBuffer;
@@ -131,7 +144,7 @@ export class VfxCommon {
   private readonly probeRequests = new Float32Array(VFX_PROBES * 4);
   private readonly probeRequestBuffer: GPUBuffer;
   private readonly probeLayout: GPUBindGroupLayout;
-  private readonly probePipeline: GPUComputePipeline;
+  private readonly probePipeline: Tracked<GPUComputePipeline>;
   private probeGroup: GPUBindGroup | null = null;
   private probeVersion = -1;
 
@@ -139,7 +152,8 @@ export class VfxCommon {
     this.ctx = ctx;
     this.core = coreOf(ctx);
     const device = (this.device = ctx.device);
-    this.noise = createNoiseTextures(ctx);
+    this.pipes = new PipelineSet(this.core.shaders, 'vfx', this.core.reportError);
+    this.noise = createNoiseTextures(ctx, this.pipes.add);
     this.globalsBuffer = device.createBuffer({ label: 'vfx.globals', size: VFX_GLOBAL_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.probeBuffer = device.createBuffer({ label: 'vfx.probes', size: VFX_PROBES * 64, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.probeRequestBuffer = device.createBuffer({ label: 'vfx.probeRequests', size: VFX_PROBES * 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -156,9 +170,7 @@ export class VfxCommon {
         ...this.scene.layoutEntries,
       ],
     });
-    ctx.shaders.register(
-      'vfx_common',
-      /* wgsl */ `
+    this.chunk = /* wgsl */ `
 #include "frame"
 #include "atmosphere_common"
 #include "shadows"
@@ -208,8 +220,8 @@ fn vfxLocalLights(pos: vec3f) -> vec3f {
   }
   return e;
 }
-`,
-    );
+`;
+    ctx.shaders.register('vfx_common', this.chunk);
 
     this.probeLayout = device.createBindGroupLayout({
       label: 'vfx.probe',
@@ -221,11 +233,60 @@ fn vfxLocalLights(pos: vec3f) -> vec3f {
         { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
       ],
     });
-    this.probePipeline = device.createComputePipeline({
-      label: 'vfx.probe',
-      layout: device.createPipelineLayout({ label: 'vfx.probe', bindGroupLayouts: [ctx.frameBindGroupLayout, this.probeLayout] }),
-      compute: { module: ctx.shaders.createModule('vfx.probe', PROBE_WGSL), entryPoint: 'main' },
+    this.probePipeline = this.pipes.add((module) =>
+      device.createComputePipeline({
+        label: 'vfx.probe',
+        layout: device.createPipelineLayout({ label: 'vfx.probe', bindGroupLayouts: [ctx.frameBindGroupLayout, this.probeLayout] }),
+        compute: { module: module('vfx.probe', PROBE_WGSL), entryPoint: 'main' },
+      }),
+    );
+  }
+
+  /**
+   * The end of the feature's start: every pipeline that was added is created from here on, off the main thread
+   * (not awaited: the other features start beside it; `renderer.warm()` and the boot's status line wait), and the
+   * noise volumes are generated when they exist. A build that fails is reported once under the feature's name
+   * and nothing of the effects is ever drawn.
+   */
+  start(): void {
+    void this.pipes.whenReady().then((ok) => {
+      if (ok && !this.disposed) this.makeNoise();
     });
+  }
+
+  private makeNoise(): void {
+    if (this.noiseMade) return;
+    this.noiseMade = true;
+    this.noise.generate();
+  }
+
+  /**
+   * Asked once by each frame before anything of the effects: every pipeline is built from the chunks as they are
+   * now (a `get()` creates nothing) and the noise is in. When not, the creation of what is missing is under way,
+   * asynchronously, and the frame draws, lights and computes nothing of the effects.
+   * (The noise is generated behind the creation, outside any frame; a frame that comes between the two - the
+   * pipelines exist, the continuation that generates has not run yet - generates it itself, so that the first
+   * frame with the pipelines is the first frame of the effects on every load.)
+   */
+  drawable(): boolean {
+    if (!this.pipes.ready()) return false;
+    this.makeNoise();
+    return true;
+  }
+
+  /** Nothing is being made and nothing will be: drawable, or a build failed (reported). */
+  settled(): boolean {
+    return this.pipes.settled() && (this.noiseMade || !this.pipes.current());
+  }
+
+  /**
+   * For the start's spec (VfxDebug.restartPipelines): the shared chunk registered again, with `append` added to
+   * its text. Every pipeline of the feature includes it, so the next frame finds the set not ready, draws
+   * nothing of the effects, and the pipelines are created again ahead and asynchronously - what a start does,
+   * with the page's frames running beside it. A line that does not compile ends in the library's report.
+   */
+  reregister(append: string): void {
+    this.ctx.shaders.register('vfx_common', this.chunk + append);
   }
 
   /** Bind group 1 for this frame (rebuilt when a shared resource was re-published). */
@@ -280,7 +341,7 @@ fn vfxLocalLights(pos: vec3f) -> vec3f {
       });
     }
     const pass = encoder.beginComputePass({ label: 'vfx.probe', timestampWrites: this.ctx.perf.gpuPass('vfx.probe') as GPUComputePassTimestampWrites | undefined });
-    pass.setPipeline(this.probePipeline);
+    pass.setPipeline(this.probePipeline.get());
     pass.setBindGroup(0, frame.frameBindGroup);
     pass.setBindGroup(1, this.probeGroup);
     pass.dispatchWorkgroups(1);
@@ -288,6 +349,7 @@ fn vfxLocalLights(pos: vec3f) -> vec3f {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.noise.destroy();
     this.globalsBuffer.destroy();
     this.probeBuffer.destroy();

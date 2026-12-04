@@ -265,8 +265,9 @@ export class TrailSystem {
     this.group = device.createBindGroup({ label: 'vfx.trail', layout, entries: [{ binding: 0, resource: { buffer: this.segBuffer } }] });
     const over: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
     const add: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
-    this.pipeline = common.core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('vfx.trail', TRAIL_WGSL);
+    // (Added to the feature's set and created ahead with it: common.ts.)
+    this.pipeline = common.pipes.add((moduleOf) => {
+      const module = moduleOf('vfx.trail', TRAIL_WGSL);
       return device.createRenderPipeline({
         label: 'vfx.trail',
         layout: device.createPipelineLayout({ label: 'vfx.trail', bindGroupLayouts: [ctx.frameBindGroupLayout, common.layout, layout] }),
@@ -275,7 +276,6 @@ export class TrailSystem {
         primitive: { topology: 'triangle-list', cullMode: 'front' },
       });
     });
-    this.pipeline.get();
   }
 
   private trail(key: string, bodyId: string, taper: number): Trail {
@@ -498,6 +498,14 @@ export class TrailSystem {
         pass.draw(36, c.count, 0, c.first);
       },
     }));
+  }
+
+  /** Another scene (feature.ts `sceneOf`): every trail of the scene before is gone. */
+  clear(): void {
+    this.trails.clear();
+    this.chunks = [];
+    this.hints.length = 0;
+    this.segments = 0;
   }
 
   /** Total number of nodes (diagnostics). */

@@ -446,8 +446,9 @@ export class FoamRenderer {
     // What tells water from a hull: the opaque depth and the G-buffer material, in a group of their own.
     this.water = common.core.createSceneBindings(3, 0, ['sceneDepthOpaque', 'gbuffer']);
     this.waterLayout = device.createBindGroupLayout({ label: 'vfx.foam.water', entries: this.water.layoutEntries });
-    this.pipeline = common.core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('vfx.foam', FOAM_WGSL(this.water.wgsl));
+    // (Every pipeline is added to the feature's set and created ahead with it: common.ts.)
+    this.pipeline = common.pipes.add((moduleOf) => {
+      const module = moduleOf('vfx.foam', FOAM_WGSL(this.water.wgsl));
       return device.createRenderPipeline({
         label: 'vfx.foam',
         layout: device.createPipelineLayout({ label: 'vfx.foam', bindGroupLayouts: [ctx.frameBindGroupLayout, common.layout, layout, this.waterLayout] }),
@@ -458,7 +459,6 @@ export class FoamRenderer {
         depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: false, depthCompare: 'always' },
       });
     });
-    this.pipeline.get();
 
     this.crownBuffer = device.createBuffer({ label: 'vfx.crown', size: this.crownData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const crownUniform = device.createBuffer({ label: 'vfx.crown.u', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -472,9 +472,8 @@ export class FoamRenderer {
     });
     this.crownGroup = device.createBindGroup({ label: 'vfx.crown', layout: crownLayout, entries: [{ binding: 0, resource: { buffer: crownUniform } }, { binding: 1, resource: { buffer: this.crownBuffer } }] });
     this.crownPipeline = createVolumePipeline(ctx, common, 'vfx.crown', CROWN_WGSL, crownLayout);
-    this.crownPipeline.get();
-    this.sheetPipeline = common.core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('vfx.crown.sheet', SHEET_WGSL);
+    this.sheetPipeline = common.pipes.add((moduleOf) => {
+      const module = moduleOf('vfx.crown.sheet', SHEET_WGSL);
       return device.createRenderPipeline({
         label: 'vfx.crown.sheet',
         layout: device.createPipelineLayout({ label: 'vfx.crown.sheet', bindGroupLayouts: [ctx.frameBindGroupLayout, common.layout, crownLayout] }),
@@ -485,7 +484,6 @@ export class FoamRenderer {
         depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: false, depthCompare: 'always' },
       });
     });
-    this.sheetPipeline.get();
   }
 
   spawn(s: SplashSpawn, effectTime: number): void {

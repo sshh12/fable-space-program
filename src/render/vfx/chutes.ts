@@ -358,8 +358,9 @@ export class ChuteSystem {
     this.styles = { drogue: mkStyle('drogue'), main: mkStyle('main') };
     const vertexLayout: GPUVertexBufferLayout = { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] };
     const core = common.core;
-    this.gbufferPipeline = core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('vfx.canopy.gbuffer', GBUFFER_WGSL);
+    // (Every pipeline is added to the feature's set and created ahead with it: common.ts.)
+    this.gbufferPipeline = common.pipes.add((moduleOf) => {
+      const module = moduleOf('vfx.canopy.gbuffer', GBUFFER_WGSL);
       return device.createRenderPipeline({
         label: 'vfx.canopy.gbuffer',
         layout: device.createPipelineLayout({ label: 'vfx.canopy.gbuffer', bindGroupLayouts: [ctx.frameBindGroupLayout, layout] }),
@@ -373,8 +374,8 @@ export class ChuteSystem {
         depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: true, depthCompare: 'greater' },
       });
     });
-    this.shadowPipeline = core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('vfx.canopy.shadow', SHADOW_WGSL);
+    this.shadowPipeline = common.pipes.add((moduleOf) => {
+      const module = moduleOf('vfx.canopy.shadow', SHADOW_WGSL);
       return device.createRenderPipeline({
         label: 'vfx.canopy.shadow',
         layout: device.createPipelineLayout({ label: 'vfx.canopy.shadow', bindGroupLayouts: [ctx.frameBindGroupLayout, core.shadowPassLayout, layout] }),
@@ -386,8 +387,8 @@ export class ChuteSystem {
     this.lineBuffer = device.createBuffer({ label: 'vfx.canopy.lines', size: this.lineData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const lineLayout = device.createBindGroupLayout({ label: 'vfx.canopy.lines', entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }] });
     this.lineGroup = device.createBindGroup({ label: 'vfx.canopy.lines', layout: lineLayout, entries: [{ binding: 0, resource: { buffer: this.lineBuffer } }] });
-    this.linesPipeline = core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('vfx.canopy.lines', LINES_WGSL);
+    this.linesPipeline = common.pipes.add((moduleOf) => {
+      const module = moduleOf('vfx.canopy.lines', LINES_WGSL);
       return device.createRenderPipeline({
         label: 'vfx.canopy.lines',
         layout: device.createPipelineLayout({ label: 'vfx.canopy.lines', bindGroupLayouts: [ctx.frameBindGroupLayout, common.layout, lineLayout] }),
@@ -397,9 +398,6 @@ export class ChuteSystem {
         depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: false, depthCompare: 'greater-equal' },
       });
     });
-    this.gbufferPipeline.get();
-    this.shadowPipeline.get();
-    this.linesPipeline.get();
   }
 
   private profile(style: StyleName, inflation: number): CanopyProfile {

@@ -55,6 +55,15 @@ export interface VfxLab {
   resume(): void;
   /** Pixel of the internal render target that a site-frame point projects to (null behind the camera) and its distance from the eye. */
   project(enu: Vec3): { x: number; y: number; distance: number } | null;
+  /**
+   * THE PAGE DRAWS ANOTHER SCENE THROUGH THE SAME RENDERER (request app-integration-31: a new flight on the same
+   * pad, one scripted shot after another): the lab's session starts again - its clock back at its first
+   * instant - and the lab's scene is built anew in it (`scene` is the new set-up). Nothing of the effects of the
+   * scene before may be seen in it.
+   */
+  restartScene(): void;
+  /** Take every vessel out of the scene (nobody is in focus any more; the camera stays where it looks). What was emitted goes on ageing. */
+  removeVessels(): void;
 }
 
 declare global {
@@ -248,6 +257,20 @@ async function boot(): Promise<void> {
       const ndcX = (m[0]! * vx) / -vz;
       const ndcY = (m[5]! * vy) / -vz;
       return { x: (ndcX * 0.5 + 0.5) * fc.renderSize[0], y: (0.5 - ndcY * 0.5) * fc.renderSize[1], distance: v3.len(rel) };
+    },
+    restartScene() {
+      sim.restart();
+      setup = scene.build(sim);
+      sim.script = setup.script ?? null;
+      lab.scene = setup;
+    },
+    removeVessels() {
+      if (camera.follow) {
+        camera.target = v3.add(camera.target, sim.vessel(camera.follow).enu);
+        camera.follow = undefined;
+      }
+      sim.vessels = [];
+      sim.script = null;
     },
   };
   window.__vfx = lab;

@@ -498,8 +498,8 @@ export class ParticleSystem {
   private readonly renderLayout: GPUBindGroupLayout;
   private renderGroup: GPUBindGroup | null = null;
   private renderVersion = -1;
-  private readonly emitPipeline: GPUComputePipeline;
-  private readonly simPipeline: GPUComputePipeline;
+  private readonly emitPipeline: Tracked<GPUComputePipeline>;
+  private readonly simPipeline: Tracked<GPUComputePipeline>;
   private readonly renderPipeline: Tracked<GPURenderPipeline>;
   private queue: EmitterDesc[] = [];
   private cursor = 0;
@@ -511,6 +511,8 @@ export class ParticleSystem {
    */
   private births: [number, number][] = [];
   private needsClear = false;
+  /** Something was born into the pool since it was last wiped. */
+  private dirty = false;
   /** Particles spawned in total (diagnostics). */
   spawnedTotal = 0;
 
@@ -551,12 +553,16 @@ export class ParticleSystem {
         { binding: 2, resource: { buffer: this.buffer } },
       ],
     });
-    const computeModule = ctx.shaders.createModule('vfx.particles.compute', COMPUTE_WGSL);
+    // (Every pipeline is added to the feature's set and created ahead with it: common.ts.)
     const pipelineLayout = device.createPipelineLayout({ label: 'vfx.particles.compute', bindGroupLayouts: [ctx.frameBindGroupLayout, common.layout, computeLayout] });
-    this.emitPipeline = device.createComputePipeline({ label: 'vfx.particles.emit', layout: pipelineLayout, compute: { module: computeModule, entryPoint: 'emit' } });
-    this.simPipeline = device.createComputePipeline({ label: 'vfx.particles.simulate', layout: pipelineLayout, compute: { module: computeModule, entryPoint: 'simulate' } });
-    this.renderPipeline = common.core.shaders.tracked(() => {
-      const module = ctx.shaders.createModule('vfx.particles.render', RENDER_WGSL);
+    this.emitPipeline = common.pipes.add((moduleOf) =>
+      device.createComputePipeline({ label: 'vfx.particles.emit', layout: pipelineLayout, compute: { module: moduleOf('vfx.particles.compute', COMPUTE_WGSL), entryPoint: 'emit' } }),
+    );
+    this.simPipeline = common.pipes.add((moduleOf) =>
+      device.createComputePipeline({ label: 'vfx.particles.simulate', layout: pipelineLayout, compute: { module: moduleOf('vfx.particles.compute', COMPUTE_WGSL), entryPoint: 'simulate' } }),
+    );
+    this.renderPipeline = common.pipes.add((moduleOf) => {
+      const module = moduleOf('vfx.particles.render', RENDER_WGSL);
       return device.createRenderPipeline({
         label: 'vfx.particles.render',
         layout: device.createPipelineLayout({ label: 'vfx.particles.render', bindGroupLayouts: [ctx.frameBindGroupLayout, common.layout, renderLayout] }),
@@ -570,7 +576,6 @@ export class ParticleSystem {
         depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: false, depthCompare: 'greater-equal' },
       });
     });
-    this.renderPipeline.get();
   }
 
   /** Queue an emitter for this frame (domain coordinates). Fractional counts must be accumulated by the caller. */
@@ -578,12 +583,18 @@ export class ParticleSystem {
     if (e.count >= 1 && this.queue.length < MAX_EMITTERS) this.queue.push(e);
   }
 
-  /** Drop every particle (domain reset). */
+  /** Drop every particle (the domain starts again, or another scene) and whatever was waiting to be born. */
   clear(): void {
-    this.needsClear = true;
+    // (The pool is wiped only when something was born into it since the last wipe: a clock that runs at a
+    // high warp is "another scene" in every frame, and nothing is emitted there.)
+    if (this.dirty) this.needsClear = true;
+    this.dirty = false;
     this.births = [];
     this.live = 0;
     this.cursor = 0;
+    this.queue = [];
+    // (The births of the last prepared frame would otherwise be emitted again by every frame that prepares nothing.)
+    this.spawnNow = 0;
   }
 
   /** Size of the live window of the ring: an upper bound of the living particles (`read()` counts them exactly). */
@@ -617,6 +628,7 @@ export class ParticleSystem {
     this.queue = [];
     this.spawnNow = total;
     this.spawnedTotal += total;
+    if (total > 0) this.dirty = true;
     if (count > 0) this.device.queue.writeBuffer(this.emitterBuffer, 0, E, 0, count * EMITTER_FLOATS);
 
     // Live window: from the oldest batch that may still hold a living particle to this frame's births.
@@ -660,11 +672,11 @@ export class ParticleSystem {
     pass.setBindGroup(1, this.common.bindGroup());
     pass.setBindGroup(2, this.computeGroup);
     if (this.spawnNow > 0) {
-      pass.setPipeline(this.emitPipeline);
+      pass.setPipeline(this.emitPipeline.get());
       pass.dispatchWorkgroups(Math.ceil(this.spawnNow / 64));
     }
     if (this.live > 0) {
-      pass.setPipeline(this.simPipeline);
+      pass.setPipeline(this.simPipeline.get());
       pass.dispatchWorkgroups(Math.ceil(this.live / 64));
     }
     pass.end();
