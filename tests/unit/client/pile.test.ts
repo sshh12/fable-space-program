@@ -26,8 +26,15 @@
  * that was drawn is gone. They are counted apart (`partsLate`), not held.
  *
  * THE SCENE: seed 1116 of the zero-reversal line (the review's: a staging break-up at 0 ms whose wreck welds
- * twice and is broken again within ticks), seed 450 (builder 7's budget seed: a weld of three pieces) and seed
- * 66 (a stage behind a stalled link at 150 ms).
+ * twice and is broken again within ticks), seed 171 (a weld of three pieces behind 300 ms, broken again four
+ * seconds later) and seed 66 (a stage behind a stalled link at 150 ms).
+ *
+ * THE SCENE OF THE SECOND CASE CHANGED AND THE LAW DID NOT (the lead's word on contact-docking's 78693abb). It was
+ * seed 450, builder 7's budget seed: its wreck welded only because a part a collision named destroyed flew on
+ * in a cut-off piece and bounced on a clamp for five seconds (the fault 78693abb cured: what the event says
+ * destroyed IS destroyed). On that tree seed 450 welds nothing. EVERY CASE ASSERTS ITS SCENE FIRST, BY ITS COUNT
+ * (the server welded; an id was retired; a welded body was broken again where the case needs it): a wreck that
+ * the simulation changes fails there and says so, and the picture's assertions are never vacuous.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
@@ -39,7 +46,7 @@ const runs = new Map<number, RunResult>();
 
 beforeAll(async () => {
   defs = await library();
-  for (const seed of [1116, 450, 66]) runs.set(seed, await reversalRun(defs, seed));
+  for (const seed of [1116, 171, 66]) runs.set(seed, await reversalRun(defs, seed));
 }, 300_000);
 
 const lineOf = (r: RunResult): string =>
@@ -78,11 +85,17 @@ describe('the client meeting the pile', () => {
     expect(faultsOf(r), lineOf(r)).toEqual([]);
   });
 
-  it('seed 450: three pieces are welded into one in one tick; the body that takes them gains their parts in the frame of that tick, their ids are retired and not drawn again, and nothing else of the line is touched', () => {
-    const r = runs.get(450)!;
+  it('seed 171, behind 300 ms: three pieces are welded into one in one tick and one breaks off again seconds later; the body that takes them gains their parts with the weld, their ids are retired and not drawn again, the piece that breaks off is on screen under a new id from its tick, and nothing else of the line is touched', () => {
+    const r = runs.get(171)!;
     console.log(`[pile] ${lineOf(r)}`);
+    expect(`${runOf(171).kind}/${runOf(171).profile}`).toBe('staging/rtt300');
+    // THE SCENE, FIRST, BY ITS COUNT: a weld that ended two ids, and a body a weld had made that was broken again.
     expect(r.pile!.welded, lineOf(r)).toBeGreaterThanOrEqual(1);
-    expect(r.pile!.retired!.length, lineOf(r)).toBeGreaterThanOrEqual(1);
+    expect(r.pile!.retired!.length, lineOf(r)).toBeGreaterThanOrEqual(2);
+    expect(r.pile!.brokeOff, lineOf(r)).toBeGreaterThanOrEqual(1);
+    // THE PICTURE.
+    for (const p of r.pile!.pieces!) if (p.drawnFirst !== null) expect(p.drawnFirst, lineOf(r)).toBeGreaterThanOrEqual(p.tick);
+    expect(r.pile!.pieces!.some((p) => p.drawnFirst !== null), lineOf(r)).toBe(true);
     expect(r.pile!.retiredBorneAgain, lineOf(r)).toBe(0);
     expect(r.pile!.retiredDrawnAfter, lineOf(r)).toEqual([]);
     expect(r.rejoined, lineOf(r)).toBe(0);
