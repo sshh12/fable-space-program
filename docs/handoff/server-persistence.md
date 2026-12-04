@@ -29,7 +29,15 @@ MISSES FIRST (builder 14, running; 23:50Z):
   MEANWHILE THE LAW IT ASSERTS IS HELD, AT THE SHARD, BY `tests/unit/server/outcomeLost.test.ts` (item 2 below:
   four members due at once, one held on the body, each told whole; red with the old call). EVERY COUNT OF
   tests/unit/net BELOW NAMES THIS ONE RED.
-- NOT BEGUN (in the order's sequence): item 1 (c) seed 1116 and the wreck suite on this tree; item 2, the stack
+- **ONE STACK SUITE IS RED WITH THE ISLANDS IN A WORKER, ONE RUN, NOTHING CHANGED FOR IT: `tail+w`** (00:11Z, served
+  7b8b82b6), first failing line `tests/net/server/tail.test.ts:157`: "the 99th percentile of a batch's age when
+  it is durable (the row's 250 ms less a control tick; the largest: {ms 221.9, commitMs 30.4, waitedMs 191.5,
+  batches 2, rows 22}): expected 219.33 to be less than or equal to 216.67". The same suite in one isolate, a
+  minute before on the same commit: GREEN (alone: lag p99 210.3 ms; with the worker 211.1 ms alone, and one
+  batch of 219 ms with a commit of 10.5 ms while a second site's pad was reserved). A wall-clock bound, 2.7 ms
+  over, on a machine with the gate's three cpu slots held by others: WHETHER IT IS THE SHAPE OR THE LOAD IS NOT
+  KNOWN FROM ONE RUN (flown again: item 3 below says when it is).
+- NOT BEGUN (in the order's sequence): item 1 (c)'s seed 1116; the kill ranges, `mix`, `mix-arch` of the stack
   list; items 3 to 7.
 
 1. **REQUEST server-persistence-15: THE DEFINITIONS' HASH MOVED ONCE, 57d396c1188fa094 -> 6ea2689bef64f9f7
@@ -53,6 +61,28 @@ MISSES FIRST (builder 14, running; 23:50Z):
    "~fairing: the first outcome after it was said lost is a state form (+45 ticks)". Through at-head on
    592ce088: the case, `net.test.ts`, `protocol7.test.ts` 3 files, 22 passed. The client's harness says the
    same since netcode-client's 86d2b000.
+3. **THE STACK LIST, BOTH SHAPES (`bash out/scratch/server-persistence/b14/runs.sh <label> <suite>[+w][+c]`:
+   builder 13's runner; every suite through at-head, one at a time, the slot released between two; the log
+   `b14/runs.log` has every run's start, HEAD, shape, load, end, exit code, the commit served and the count; the
+   suites' reports `b14/<report>-<suite>-<label>.json`). THE MACHINE'S LOAD throughout: the gate's three cpu
+   slots held by other builders' suites, one gpu slot held, 28 to 36 GB free. HEAD moved under the series (other
+   packages' commits): each row names the commit its server processes were. EVERY ROW IS ONE RUN.**
+   | Suite | One isolate (the default) | The islands in a worker (`ISLAND_WORKERS=1`) | What it read |
+   |---|---|---|---|
+   | `wreck` (4 s of thrust; `COMPACT_OUTCOMES=on WITHHOLD_POSES=on`) | GREEN 1 of 1, 23:55Z, e7ecb941 | GREEN 1 of 1, 23:56Z, e7ecb941 | the fall's outcomes 1 whole + 54 state forms (19.6 kB) / 1 + 56 (21.3 kB), every one delivered, the last 2.7 s after the break; the pilot 9.4 / 9.9 kB a second in the first five seconds, the peak second 22 kB; THE LOAN 123 B AT ITS DEEPEST (162 / 123 B lent in all), HELD FOR THE CAP 0, STATE FORMS LET GO 0, replicas told lost 0, no frame dropped; `maxReliableWaitMsEver` 0 / 183 ms (it was 2,493 ms: item 7's number is gone with the debris tolerance) |
+   | `wreck-noloan` (the rules with `downstreamStructureBorrow` 0, `b11/rules-noloan.json`) | GREEN 1 of 1, 23:58Z, e7ecb941 | GREEN 1 of 1, 23:59Z, 434e072d | 1 + 54 / 1 + 57 outcomes, all delivered; nothing let go, nothing held; the wait 0 / 245 ms: THE WRECK OF TODAY NEEDS NO LOAN on the rules' link (1.2 kB of it was paid from the structure reserve) |
+   | `idle` (`IDLE_RELEASE_S=20`; the warm level) | GREEN 1 of 1, 00:02Z, c92d1097 | GREEN 1 of 1, 00:06Z, 1b9556c8 | at rest 121 s after the last client: RSS 438 / 322 MB (main heap 18 / 20, isolate heap 43 / 23, terrain store 97); the spell of 60 s: 0.0008 vCPU, the main thread 0.10 / 0.12 %, 9 / 8 passes, 2 transactions; the first Deploy after it 465 / 492 ms |
+   | `pgrestart` | GREEN 1 of 1, 00:07Z, 691df40f | GREEN 1 of 1, 00:08Z, fa09d4a1 | no failure at any point |
+   | `stall` | GREEN 1 of 1, 00:08Z, 3b4ef8b4 | GREEN 1 of 1, 00:09Z, c83fcb22 | a stalled writer noticed after 531 / 433 ms, the clocks held 2.85 / 2.75 s, 0 frames past the frozen tick, 0 acknowledged meanwhile; at the kill 600 / 567 ms of flight lost |
+   | `switch` (the operator switch off, admission cap 2) | GREEN 1 of 1, 00:09Z, 7b8b82b6 | GREEN 1 of 1, 00:09Z, 7b8b82b6 | |
+   | `tail` | GREEN 1 of 1, 00:10Z, 7b8b82b6 | **RED 1 of 1**, 00:11Z, 7b8b82b6: `tail.test.ts:157` (the top) | a batch's age when durable, alone: p50 202.9 / 201.8, p99 210.3 / 211.1 ms; commit p99 8.7 / 9.5 ms |
+   | `pub` (500 readers) | GREEN 1 of 1, 00:14Z, 7b8b82b6 (3 min 10 s) | GREEN 1 of 1, 00:20Z, 2e215010 (6 min 19 s: twice as long, not looked into) | the pilot's frames under 500 readers 30.3 / 30.6 a second, the longest gap 63 / 56 ms |
+   | `plan` | GREEN 1 of 1, 00:24Z, 2e215010 | GREEN 1 of 1, 00:24Z, 2e215010 | |
+   | `store` + `slice` (the restart in an ascent) | GREEN 16 of 16, 00:26Z, 2e215010 | GREEN 16 of 16, 00:29Z, 8f271a23 | the restored island the drained one; freeze 25 / 27 ms, restore 1,144 / 1,223 ms |
+   NOT FLOWN YET OF THE LIST (this table grows): `five` (the before series of item 4 is its count), `mix`,
+   `mix-arch`, the kill ranges, `worker`; `wreck` again on a tree at or after contact-docking's 8f271a23 (the
+   lead's word: an outcome of a member in the Armed tier after `Island.outcomeLost` was stale and refused by
+   every replica until it; these four wreck runs let nothing go and could not reach it).
 
 **BUILDER 13's RUNNING STATE (2026-12-03 from 21:50Z, kept true at every commit; builder 12's list below it stands
 where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 13: (1) the main thread's share per client:
