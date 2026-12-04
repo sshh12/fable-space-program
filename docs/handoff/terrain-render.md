@@ -1804,7 +1804,23 @@ view's own):
   in the frame).
 - the far coasts and the orbits are where they were (0.13 to 0.93).
 
-**(b) to (d)**: see 16.0 (pad-pools, the image gate and `left-behind.spec.ts` fly on this round's code).
+**(b) `pad-pools.spec.ts`** (run c, 23:44Z, pages of 1d7854b9: the rule AND this round's cures 08a26929 and
+2379fdfd; out/core-support/pad-pools.json): THE GROUND UNDER THE CRAFT THE VIEW IS ABOUT STAYS AT LEVEL 20
+UNDER THE MAP CAMERA (deepest level 20 at rest, in the map, in the first frame back and 45 frames later);
+the pad view fits the pools at rest (0 waiting, 0 given up, demand 1,019 of 1,280, factor on K 0.878); the
+first frame back differs from the picture that was left in 7.1 % of its pixels (line 9 %), the settled one
+in 1.6 % (line 2 %). The Moon's case is GREEN (level 18, 0 given up, the app's frame p99 under 6 ms).
+**ONE LINE OF THE PAD'S CASE IS RED: 30 tiles are uploaded after the return from the map (line: 8; the
+record of 2026-11-11 was 0), and in the map 189 are uploaded and 189 evicted.** NOT ATTRIBUTED BY A RUN
+between the lead's rule, the first round's code and this round's pool rule (the spec had flown on none of
+them). The reading, by the code: with 2379fdfd a tile a view needs takes the layer of a tile no view has
+needed for 90 frames, so the map camera's own tiles now arrive in a full pool (they waited before: the
+picture in the map was their parents'), and so do the tiles the camera asks for on its 0.6 s flight back;
+the view's own tiles are kept by the parked pass as before (level 20 in the first frame, the picture within
+its lines). What the 189 evictions took is what no view needed: tiles held ahead, and tiles only a shadow
+cascade cast from, which nothing asks for again (16.4b: not looked at in a picture).
+
+**(c) the image gate, (d) the picture sequence**: see 16.0.
 
 **What the read-out found beside the rule** (run b, the last line of each group; 16.3 and 16.4 have the cures):
 - THE KEPT SELECTION IS NEVER TAKEN IN ANY PHASE OF THE FLIGHT: 0 of every group's frames. Parked on the
@@ -1843,6 +1859,22 @@ start's root-tile loop, and later inside whatever frame first uploaded two, thre
   the asynchronous one. Before the page first settled: 78 modules and pipelines of the terrain's, 46 OF THEM
   INSIDE A FRAME (the mip generator's, for batches of two to eight layers in four formats); 2 more after the
   page had settled, on the cuts to the ground.
+
+**AFTER, in a browser** (the same spec, ASSERTING, pages of 1d7854b9, run c: GREEN;
+out/terrain/start-1d7854b9.json):
+- LONG TASKS INSIDE THE START: NONE (two before: 251 and 115 ms).
+- CREATED INSIDE THE START: 9 shader modules, NO PIPELINE WITH THE SYNCHRONOUS CALL (12 before), 12 with the
+  asynchronous one (the eight of the set and the mip generator's four). Before the page first settled: 29
+  modules and pipelines of the terrain's (78 before), NONE INSIDE A FRAME (46 before); the eight synchronous
+  calls of the set's pipelines come 0.74 s after their asynchronous creation, when it has resolved, and
+  outside any frame (the device answers them from its cache). AFTER THE PAGE HAD FIRST SETTLED, across three
+  cuts to the ground: NOTHING is created (2 before), and no long task.
+- The start is 2,504 ms in this run: `provider` (the lab's own) 1,887, the feature's own 617 (592 before:
+  it gives the thread away now, and no longer waits for the pipelines; in the app they compile beside the
+  other features' starts). Of the Earth's body step (281 ms) 249 are `colour`: the read and the decode of the
+  body's colour map, which is a wait now - before, the same 249 ms were one task. NOT SHOWN: whether a long
+  task has only moved to after the start (the spec prints the page's long tasks outside the start from
+  fa09d4a1 on; not yet flown), and the app's own boot record with it (the app's builder's).
 
 **What the start computes** (headless, `npx tsx tools/terrain/start-cost.ts`): the noise volume 30 to 39 ms,
 the rock meshes 10 to 22 ms, the ground cover's meshes 60 to 80 ms (a tree is 5 ms), the two grid meshes
@@ -1907,6 +1939,23 @@ comparisons.
 THE READ-OUT (d1003606): `stats().cpu.walkWhy` and the flight spec's line "selection kept in N of M frames
 (walked because: ...)" say in every measured view whether the kept path is taken and what stops it.
 
+**FLOWN** (the flight spec; run b = the first round's code with the observer rule, pages b698bbaa; run c =
+with this round's cures, pages 1d7854b9; `terrain.prepare` p50 / p99 / max, ms):
+
+| Parked on the Moon | run b | run c | selection kept (b -> c) |
+|---|---|---|---|
+| without the pilot, 1x | 1.20 / 1.48 / 2.16 | 0.36 / **0.64** / 0.78 | 0 of 900 (the craft's bias in every frame) -> 900 of 900 |
+| without the pilot, 100x | 1.18 / 2.50 / 3.52 | 0.23 / **0.66** / 0.78 | 0 of 900 -> 900 of 900 |
+| under the pilot, 100x | 1.11 / 1.73 / 5.52 | 0.36 / **0.79** / 3.63 | 0 of 417 -> 417 of 417 |
+| under the pilot, 50x | 1.08 / 1.61 / 2.25 | 0.36 / **0.42** / 0.51 | 0 of 120 -> 120 of 120 |
+| under the pilot, 10x | 1.10 / 1.33 / 1.93 | 0.35 / **0.49** / 0.69 | 0 of 480 -> 480 of 480 |
+| under the pilot, 5x; 1x | p99 1.34; 1.47 | p99 **0.44**; **0.47** | all kept |
+
+THE REST LINE HOLDS PARKED WITH A MARGIN OF 1.2 ms AND MORE; the selection's part is 0.08 ms at p50 where it
+was 0.95. What a parked frame costs now: the tiles' rows and lists 0.17, the rock field 0.06, the stream 0.04.
+The first round's 4b830da3 does what it was built for with this round's tolerances; it stays.
+NOT KEPT, and not meant to be: a coast (the camera moves, the cap changes, tiles fade in).
+
 ### 16.4 Item 4: a margin for the way down's 6 ms line (WHAT IS BUILT)
 
 The three frames within 0.6 ms of the line in the first round's flight (5.91, 5.74, 5.49 ms), by their parts
@@ -1930,6 +1979,37 @@ The three frames within 0.6 ms of the line in the first round's flight (5.91, 5.
 NOT built: a bound on the selection's own spikes (1.8 to 2.8 ms in single frames where its p99 is 0.9 to
 1.2: the collector or the scheduler by the first round's reading; with the kept selection a view at rest no
 longer walks, a view in motion does).
+
+**FLOWN** (run c, pages 1d7854b9: 08a26929 and 2379fdfd; NOT YET a35cb943 and fa09d4a1, which answer it):
+- THE WAY DOWN'S LINE IS NOT MET IN RUN c: **5 frames over 6 ms in 16,956** (4 in run b, 0 in run a).
+  - ONE at 27,114 m radar, at the end of the 50x coast: 6.28 ms (6.23 in b, 5.74 in a: THE SAME FRAME IN
+    ALL THREE RUNS). It is the frame in which the pilot drops the clock from 50x to 10x: the camera's cap
+    rises 2.3 levels at once and that frame's selection refines the whole view (select 3.22 ms, the records
+    0.36, the stream beyond its upload 1.25). CURED IN CODE, not flown: fa09d4a1 (`capRise`: a cap rises a
+    level a frame).
+  - FOUR in the terminal descent (max 6.70), and the touchdown's worst is 5.90: UPLOAD PASSES OF 4.56 AND
+    3.62 ms THAT UPLOADED NO TILE. With 2379fdfd an arrival that is only held ahead waited without holding
+    the workers back, the workers went on baking such tiles (3,373 requests cancelled in the descent), and
+    when nobody wanted them any more they were let go in one frame, outside the pass's clock. CURED IN CODE,
+    not flown: a35cb943 (the pass looks at its clock whatever it does; what is only held ahead is not baked
+    while as many such arrivals wait as there are workers).
+  - AND THE "UPLOADS OF 4.6 ms" ARE NOT GONE WITH THE MIP PIPELINES: 4.48 ms for 2 tiles (braking 4x) and
+    3.94 ms for 3 (the lunar ascent) in run c, as 4.60, 4.60, 4.72 in run a and 6.03 in b. Their length does
+    not go with the number of tiles (the same with none); the mip generator creates nothing any more (the
+    start spec). NOT ATTRIBUTED. The reading - a collection of the page's heap that lands where the arrivals'
+    buffers are let go, half a megabyte a tile - is NOT SHOWN (Chrome reports no precise heap size in this
+    harness); if it is that, the cure is to hand the buffers back to the workers instead of dropping them.
+- The request-only passes: at most 1.42 ms in any frame of the flight (2.92 in run b); the terminal descent's
+  and the touchdown's p99 0.47 and 0.02 (1.02 and 1.55).
+- THE TERMINAL DESCENT IS DEARER AT ITS MEDIAN: p50 2.11 ms (1.80 in b), touchdown 2.06 (2.19), approach
+  1.87 (1.94): the ground now arrives (373 tiles uploaded in the terminal descent where 5 were; level 18
+  under the craft), the selection is 1.08 at p50 and the rock field 0.80.
+- THE TWO COASTS THAT STREAM stand on the line, not under it: lunarCircularise:coast at 50x p99 **2.18**
+  (2.12 in b, 2.83 in a), tei:coast at 1000x **2.01** (1.75, 2.58); at 10x 1.84. Their slow frames are the
+  frames that upload (164 tiles in 67 of 827 frames; 89 in 54 of 1,498): an upload pass may take its 2 ms
+  (`uploadMs`), so a frame that uploads is over 2 ms whenever the pass uses its time. WHAT THE REST LINE
+  COSTS THERE, exactly: an upload budget of about 1.2 ms instead of 2 (`StreamerOptions.uploadMs`,
+  `TerrainDebug.setUploadBudget`), i.e. tiles arriving up to 40 % later on the way down; not changed.
 
 ### 16.4b Found by the read-out: what a view needs now did not come first in a full pool (2379fdfd)
 
@@ -1959,7 +2039,12 @@ WHAT IT GIVES UP: a tile that only a shadow cascade casts from can now go for a 
 cascade then casts from its parent (a coarser caster where the pools are full). Not looked at in a picture.
 `tests/unit/terrain-render/poolPolicy.test.ts` (6): who is needed; who may go for a needed arrival and for
 one held ahead; the order; image and night layers. NOT PROVED HEADLESS: the streamer's loop itself (it needs
-workers and a device); the flight spec's last lines are its proof (16.0).
+workers and a device).
+**FLOWN** (run c against run b, the end of the powered descent): the Moon is drawn to LEVEL 18 UNDER THE
+LANDED CRAFT (17), NO TILE WAS GIVEN UP (168), no arrival waited for a layer; the live demand is 946 of
+1,280 (788: what the camera asked for is there now); the camera selection wants a tile in 132 of 1,386
+frames of the approach (1,343), 498 of 2,048 of the terminal descent (2,048), 15 of 179 of the touchdown
+(179). At the end of the lift-off flight: none given up (129). Its cost and its fault: 16.4, FLOWN.
 
 ### 16.6 The pads' wires (`pad-noon` 200 px, `pad-sunset` 127 px from 1d1906cc on): shown headless (the lead's question of 23:10Z)
 
