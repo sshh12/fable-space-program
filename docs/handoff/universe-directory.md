@@ -43,7 +43,13 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   (`headSnapshot`, red in a snapshot by construction; `tests/unit/net/wreckStream.test.ts:506`, contact-docking's
   own precondition, said red in its d3dced20); the session's gate 849 passed. THE ISLAND GATE'S COUNTS AND THE
   MISSION: flown on 4b1bd168 (it holds this commit; the two after it touch only the mirror's routing and the
-  release of a host that was gone, which the lane in process does not reach): C6L-RESULTS
+  release of a host that was gone, which the lane in process does not reach; `c6l-*.log`): THE ISLAND GATE IN
+  PROCESS 3,000 sequences, 0 failed (1,019 s), ITS DONE LINE THE ONE OF 8f5849aa AND OF 99d9f00d TO THE CHARACTER
+  (the same digest: no count moved; the lane counts no rows of `chain`, so the rows that are no longer written
+  show in no count of it); THE MISSION 38 of 39, the flight at the golden hash and step count (its assertions
+  of the hash and the steps pass; the one red is the same as on 8f5849aa, `full-mission.test.ts:526`, "the tile
+  sets were re-baked since the golden hash was recorded", not this package's). NOT FLOWN ON IT: the island gate
+  over the mirror, the restore lane both ways.
 - **1d7854b9: A HOST THAT IS GONE WHILE THE DIRECTORY AND ANOTHER HOST LIVE** (the rule over two hosts): what names its
   island or is for a session aboard it is handed to nobody and waits for the host that restores it
   (`DirectoryEndpoint.routed`: the short way is taken only when no endpoint is gone; an island held for a host
@@ -135,10 +141,10 @@ proofs of the rule still owed (1b), request -32 section 1 (2), request -31 item 
 gate over two hosts (4).
 
 **NOT DONE, IN THE LEAD'S ORDER (a successor continues here):**
-1. **THE LONG LANES ON THE COMMITS OF THIS ROUND**: on 8f5849aa they are flown (the table "THE LONG LANES ON
-   8f5849aa" below; a row that reads LANES-... there was still flying). ON 4b1bd168 (the chain cure d5c6ee43, the
-   two-host routing of a gone host, the lost socket's latch): the island gate in process and the mission are
-   flown or flying (C6L above); THE ISLAND GATE OVER THE MIRROR AND THE RESTORE LANE BOTH WAYS ARE NOT FLOWN ON
+1. **THE LONG LANES ON THE COMMITS OF THIS ROUND**: on 8f5849aa all four are flown, every count to the digit (the table "THE
+   LONG LANES ON 8f5849aa" below). ON 4b1bd168 (the chain cure d5c6ee43, the two-host routing of a gone host, the
+   lost socket's latch): the island gate in process and the mission are flown (the block of d5c6ee43 above: the
+   DONE line to the character, 38 of 39); THE ISLAND GATE OVER THE MIRROR AND THE RESTORE LANE BOTH WAYS ARE NOT FLOWN ON
    IT, nor anything long on d72e1a3c alone. The commands: `node out/scratch/universe-f14/gate.mjs <label> --tree
    <commit> fuzzIslands restoreIslands`, `--env HOST_RIG_PORT=mirror` before `--tree` for the mirror. The counts
    to hold them to are the regression table's. If a count moves: `UniverseHost.absorb` passes a birth under a
