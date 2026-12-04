@@ -10,6 +10,19 @@ for another's data without need.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-04 00:20 UTC, BUILDER 3, ADDED TO THE LINE BELOW (which stays the hand-off): JOB D HAS FLOWN, so the
+  bullet "THE IMAGE GATE HAS NOT RUN ON" there is answered - THE IMAGE GATE ON THE ATMOSPHERE'S START, THE
+  VEHICLE'S AND THE SITE'S STARTS AND THE CLOUD MAP'S BANDS (compare only, gpu-shared, pages of a35cb943, the
+  manifest with the lead's four re-recorded sea references; out/scratch/cold-start/logs/b3-g1-image-gate.log):
+  31 OF 33 THE SAME, ONLY `pad-noon` 200 AND `pad-sunset` 127 DIFFER (the wires). cloudCover.spec.ts on the
+  same commit, the full map in sixteen bands: 0 of 921,600 pixels at rest (b3-f6-cloudCover.log).
+  NOT EXPLAINED: `ascent-cloud-deck` IS AT 0 AGAINST ITS UNCHANGED REFERENCE on a35cb943, where it stood 909
+  pixels off on 98017598 and in every gate since 2026-12-02. Which commit between the two moved it back is
+  JOB F's question (out/scratch/cold-start/jobF.sh: the lead's control run of that one checkpoint on f12a689d,
+  b089d200 and 96b7325e; logs b3-g2-control-<sha>.log; in the line behind job E, NOT READ).
+  STILL IN THE LINE, NOT READ: job E (b3-c2-calibration.log: the megabytes against 150 with the bench page's
+  call; b3-p5, b3-p6: the vehicle's frames after and before the cuts).
+
 - 2026-12-03 23:30 UTC, BUILDER 3, RUNNING (far into its context: THIS LINE IS WRITTEN AS A HAND-OFF). It
   supersedes builder 3's lines below.
   NOT MET / NOT DONE, said first:
