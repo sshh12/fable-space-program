@@ -20,8 +20,14 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
      (tests/browser/app/legs.perf.spec.ts) is written and NOT FLOWN.
   3. THE WHOLE MISSION THROUGH THE MENU: not flown by this builder; the scripted pilot's time is booked to a
      stage of its own from this commit on (timing.ts `pilot`), NOT FLOWN.
-  4. to 6. (the rehearsal: waits for the lead's line; the transit's gate on the reduced copies; the shell's side
-     of request -29, the calibration's 34 to 45 s, the two 50 ms first frames): NOT BEGUN.
+  4. THE REHEARSAL (request -34; the lead's line on contact-docking's 1bff71ef): WIRED at 5153fc30, NOT FLOWN
+     (launchRehearsal.ts decides which frame takes a slice; the legs spec reports it).
+  5. THE TRANSIT'S GATE (request -32 item 4): CHANGED at 5153fc30, NOT FLOWN - it holds until the craft and its
+     pad stand whole and of every map at least the reduced copy is on screen, never for the full maps; the
+     arrival's data is asked for when the camera sets off. The arrival's ground on the production page at
+     50 Mbit/s: NOT LOOKED AT.
+  6. The shell's side of request -29, the calibration's 34 to 45 s, the two 50 ms first frames, a calibration
+     begun while a ship is parked: NOT BEGUN.
 
   RUN c11, "BEFORE": TODAY'S TREE WITH THE OLD ORDER (every start before the first frame, one after the other;
   WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED, d5568d26a82417ffeb20846be8e907ec; the production build
@@ -98,6 +104,17 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
     control ticks (a `peek()` each) and its look after the frame are no longer in `sim`.
   - THE RECORDS: `COLDSTART_RUN` names a run's record and pictures; the record's tree is read when the test
     begins (c11's was read at its end). c10's and c9's records are kept as out/app-integration-1/c10-*.json, c9-*.
+  - THE LAUNCH'S REHEARSAL (5153fc30, 85d70a43; request -34): behind the title's key, when the sites' body's
+    heights are in, `rehearse(defs, <the menu's universe>, { terrain, launchSliceVertices, vehicleFacts, launch:
+    menu.rehearsalLaunch(), presses: 1 })` - the craft of the definitions' first mission from its own pad, the
+    mission riding on the spawn. launchRehearsal.ts takes ONE SLICE A FRAME WHERE THE FRAME HAS THE ROOM: the
+    phases 'making', 'opening', 'launching' (slices of up to 10.6 ms) with the menu's view at rest after a frame
+    function of 4 ms or less, NEVER in a transit; 'flying' (7.4 ms at the most) also in a transit, after one of
+    7 ms or less; nothing under the boot, a calibration's shot or a flight; given up at the hand-over if it is
+    not over. `window.__app.rehearsal()`; a late frame is noted with the slice behind the frame before it.
+  - THE TRANSIT'S `models` GATE (5153fc30): `core.meshes.loads().unseen === 0` and the craft and the pad whole
+    (`vessels.stats.waiting`, `.building`, `site.stats.building` all 0); `MenuDeps.transitBegins(request,
+    bodyId)` asks for the destination's material set, the pad's and the craft's data when the camera sets off.
 
 - 2026-12-03 21:45 UTC, BUILDER 3 AT ITS STOP (it supersedes this builder's two lines below). Every path of the
   package is committed. ONE RUN WAS QUEUED AT THIS WRITING: the menu's flows, the block pages and the calibration
