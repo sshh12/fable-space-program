@@ -207,14 +207,30 @@ async function boot(): Promise<void> {
     const surface = m ? ctx.defs.bodies[m[1]!]?.render.surface : undefined;
     if (m && surface) surface.params[m[2]!] = Number(value);
   }
+  // `readerWait=<step>`: THE PAGE'S READER IS READY ONLY WHEN THE TERRAIN'S START HAS REACHED <step> (its measure
+  // `terrain.init.<step>`), as the app's boot pack arrives while the start is under way. The lab's height authority
+  // waits for it as the app's does, and the feature is told (`readerReady`): a start that needed the reader before
+  // that step would never get there. The moment is the mark `lab.readerReady`.
+  const waitStep = query.get('readerWait');
+  const readerReady = waitStep
+    ? new Promise<void>((resolve) => {
+        new PerformanceObserver((list, observer) => {
+          if (!list.getEntries().some((e) => e.name === `terrain.init.${waitStep}`)) return;
+          observer.disconnect();
+          performance.mark('lab.readerReady');
+          resolve();
+        }).observe({ type: 'measure' });
+      })
+    : undefined;
   terrain = createTerrainFeature(
     ctx,
     async () => {
+      if (readerReady) await readerReady;
       provider = await createTerrainProvider(ctx.defs, tileSource);
       return provider;
     },
     // With performance attribution the rocks are a feature of their own, so their passes are timed alone.
-    { streamer: { workers: Number(query.get('workers') ?? 6) }, tileSource: sourceSpec, rocks: query.get('rocks') !== '0', cover: query.get('cover') !== '0', rocksSeparate: query.get('perf') === 'features' },
+    { streamer: { workers: Number(query.get('workers') ?? 6) }, tileSource: sourceSpec, rocks: query.get('rocks') !== '0', cover: query.get('cover') !== '0', rocksSeparate: query.get('perf') === 'features', ...(readerReady ? { readerReady } : {}) },
   );
   await app.renderer.addFeature(terrain);
   if (terrain.rocks) await app.renderer.addFeature(terrain.rocks);
