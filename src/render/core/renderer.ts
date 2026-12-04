@@ -30,7 +30,7 @@ import { frameBodyIds } from './frame/bodies';
 import { atmosphereTransmittanceAlong, buildBodyPoses, buildProjection, buildVesselPoses, cameraBasis, frameShine, frustumTangents, jitterSequenceLength, lensShiftOf, nearestBody, sunAt, sunVisibilityAt, taaJitter } from './frame/math';
 import { FRAME_UNIFORM_FLOATS, packFrameUniforms, type CloudShadowParams } from './frame/uniforms';
 import { AmbientOcclusion, type ContactShader, type ContactShadowParams } from './lighting/ao';
-import { DeferredLighting } from './lighting/deferred';
+import { DeferredLighting, LIGHTING_FORM_DEFAULT, type LightingForm } from './lighting/deferred';
 import { createMeshSystem, SHADOW_PASS_WGSL } from './mesh/meshSystem';
 import { TextureManager } from './mesh/textures';
 import { Perf, type GpuFrameRecord } from './perf';
@@ -106,6 +106,14 @@ export interface RendererOptions {
    * in the env of the page's server.
    */
   incidentBound?: boolean;
+  /**
+   * How the deferred lighting's fragment shader is written (lighting/deferred.ts `LightingForm`; request
+   * core-11): the same terms from the same expressions, with the direct BRDF called at three sites ('sites')
+   * or once in a loop over the lights ('loop'). Default LIGHTING_FORM_DEFAULT. Also by the page's address,
+   * `corelighting=sites|loop`, and by the env of the page's server, VITE_CORE_LIGHTING (a run that exercises
+   * a whole suite with it).
+   */
+  lightingForm?: LightingForm;
 }
 
 /** The env of the page's Vite server (undefined where the module is not served by Vite). */
@@ -283,8 +291,35 @@ export interface CoreRenderer extends Renderer {
    * last `addFeature`, before the first frame: that frame then compiles nothing. Without the call nothing
    * breaks: a frame that comes earlier builds what is missing synchronously, as it always did, and
    * `isIdle()` is false while pipelines are being created. RENDER_API section 5 and recipe 17.8.
+   * It also ends a stage that the host began and did not end (`stageRegistered`).
    */
   warm(): Promise<void>;
+  /**
+   * FOR A HOST THAT STARTS FEATURES SIDE BY SIDE (request core-11). Call `stageBegins()` before the stage's
+   * first `addFeature`, and `stageRegistered()` when every feature of the stage that replaces a default chunk
+   * of the core has registered its own (the land's, the regolith's and the water's BRDF, which the deferred
+   * lighting includes: the terrain's and the ocean's features, in their `init`). Between the two calls a
+   * pipeline that includes such a chunk - the core's lighting, and any feature's - is only noted, not
+   * created; `stageRegistered()` begins its creation at once, from the sources of the stage, on the
+   * browser's worker threads. So the lighting, which takes the browser seconds, is created ONCE and from the
+   * first moment its sources are known, not first from a default that a start of the same stage replaces a
+   * second later. `stageRegistered()` does not wait: `warm()` does, as before.
+   *
+   * Without the calls nothing changes: the lighting is created ahead when the first feature's start has
+   * ended and again whenever a chunk it includes is replaced (the new source at once, beside the stale one:
+   * `CoreShaderLibrary.warm`). A chunk registered after `stageRegistered()` is followed the same way. A
+   * frame that comes before a pipeline exists builds it on the spot, as always.
+   */
+  stageBegins(): void;
+  stageRegistered(): void;
+  /** The form of the deferred lighting's shader in use (RendererOptions.lightingForm). */
+  readonly lightingForm: LightingForm;
+  /**
+   * For measurements of the lighting's creation (labs/render-core/start): the source of its module in a form
+   * (default: the one in use), before the library expands its `#include`s, and the descriptor its pipeline is
+   * created with from a module. A debug read-out.
+   */
+  lightingProbe(form?: LightingForm): { label: string; wgsl: string; descriptor: (module: GPUShaderModule) => GPURenderPipelineDescriptor };
   resetPerf(): void;
   /**
    * Perf attribution mode from now on (RendererOptions.perfFeatures at creation): every feature hook in a
@@ -427,6 +462,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   shaders.register('brdf_terrain', BRDF_TERRAIN_WGSL);
   shaders.register('brdf_regolith', BRDF_REGOLITH_WGSL);
   shaders.register('brdf_water', BRDF_WATER_WGSL);
+  // Those three are defaults: the terrain's and the ocean's features replace them in their `init`
+  // (CoreRenderer.stageBegins).
+  shaders.declareDefaults(['brdf_terrain', 'brdf_regolith', 'brdf_water']);
   shaders.register('eclipse', ECLIPSE_WGSL);
   shaders.register('local_lights', LOCAL_LIGHTS_WGSL);
   shaders.register('atmosphere_common', ATMOSPHERE_COMMON_WGSL);
@@ -574,7 +612,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   // ------------------------------------------------------------------------------------ core passes
   /** The ids of the frame's bodies as the Hapke table was last written for them (null before the first frame). */
   let hapkeBodyIds: string[] | null = null;
-  const lighting = new DeferredLighting(ctx, shaders);
+  const lightingAsked = pageQuery.get('corelighting') ?? VITE_ENV?.VITE_CORE_LIGHTING;
+  const lighting = new DeferredLighting(ctx, shaders, opts.lightingForm ?? (lightingAsked === 'loop' ? 'loop' : lightingAsked === 'sites' ? 'sites' : LIGHTING_FORM_DEFAULT));
   lighting.setSpotShadows(spotShadows.arrayView, spotShadows.uniform);
   const ao = new AmbientOcclusion(ctx, shaders, core, contactShader, CORE_QUALITY.settings.find((s) => s.id === 'ambientOcclusion')!.levels.map((l) => l.params));
   qualityState.onRebuild('shadows', (p) => shadows.setMapSize(p['mapSize']!));
@@ -594,26 +633,35 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let depthHalfSource: GPUTextureView | null = null;
 
   /**
-   * The core's pipelines created ahead (shaders.warm; one that is built costs nothing). The lighting
-   * pipeline joins once a feature has been added: it includes chunks that features replace in their `init`,
-   * so before that it would be created for nothing. One run at a time, at most one waiting: a chunk replaced
-   * while a run is under way is followed by the library, one replaced later by the next run.
+   * The core's pipelines created ahead (shaders.warm; one that is built costs nothing), in two lines that do
+   * not wait for each other: the lighting, and everything else. The lighting joins once a feature has been
+   * added or the host has said that a stage begins: it includes defaults that features replace in their
+   * `init`, so before that it would be created for nothing; and it has a line of its own because its creation
+   * must begin the moment its sources are there (it is the longest of the core's by far), not when the others
+   * exist. In each line one run at a time, at most one waiting: a chunk replaced while a run is under way is
+   * followed by the library at once, one replaced later by the next run.
    */
   let lightingAhead = false;
-  let coreWarm: Promise<void> = Promise.resolve();
-  let coreWarmWaiting = false;
+  const warmLine = (items: () => Tracked<unknown>[]): (() => Promise<void>) => {
+    let line: Promise<void> = Promise.resolve();
+    let waiting = false;
+    return () => {
+      if (waiting) return line;
+      waiting = true;
+      line = line
+        .catch(() => {})
+        .then(() => {
+          waiting = false;
+          return shaders.warm(items());
+        });
+      return line;
+    };
+  };
+  const warmOthers = warmLine(() => [...tonemap.pipelines(), ...ao.pipelines(), ...post.pipelines(), ...meter.pipelines(), ...farExposure.pipelines(), depthHalfPipeline, fadePipeline, ...meshes.pipelines()]);
+  const warmLighting = warmLine(() => lighting.pipelines());
   const warmCore = (): Promise<void> => {
-    if (!pipelineWarm || coreWarmWaiting) return coreWarm;
-    coreWarmWaiting = true;
-    coreWarm = coreWarm
-      .catch(() => {})
-      .then(() => {
-        coreWarmWaiting = false;
-        const list: Tracked<unknown>[] = [...tonemap.pipelines(), ...ao.pipelines(), ...post.pipelines(), ...meter.pipelines(), ...farExposure.pipelines(), depthHalfPipeline, fadePipeline, ...meshes.pipelines()];
-        if (lightingAhead) list.push(...lighting.pipelines());
-        return shaders.warm(list);
-      });
-    return coreWarm;
+    if (!pipelineWarm) return Promise.resolve();
+    return Promise.all([warmOthers(), lightingAhead ? warmLighting() : undefined]).then(() => undefined);
   };
 
   // ----------------------------------------------------------------------------------------- features
@@ -1619,11 +1667,24 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       return { ev100, targetEv100: m.targetEv100, exposure: exposureFromEv100(ev100), litFraction: m.litFraction, histogramWeight: m.histogramWeight, evPrior: m.evPrior, evHistogram: m.evHistogram, outsideFraction: m.outsideFraction, evOutside: m.evOutside, outsideWeight: m.outsideWeight, sunlitFloor: m.sunlitFloor, incident: m.incident, incidentEv: m.incidentEv, farGain, farLevel: m.farLevel, farWeight: m.farWeight, sunVisibility: meter.lastSunVisibility(), override: evOverride, hint: evHint };
     },
     async warm() {
+      // (A stage the host did not end ends here: what was noted is created now.)
+      shaders.release();
       if (!pipelineWarm) return;
       lightingAhead = true;
       await warmCore();
       await shaders.warmed();
     },
+    stageBegins() {
+      shaders.hold();
+      // The lighting is noted from now on: its creation begins with the host's word, not behind a start.
+      lightingAhead = true;
+      void warmCore().catch(() => {});
+    },
+    stageRegistered() {
+      shaders.release();
+    },
+    lightingForm: lighting.form,
+    lightingProbe: (form) => lighting.probe(form),
     resetPerf: () => perf.reset(),
     setPerfAttribution(on) {
       perfAttribution = on;

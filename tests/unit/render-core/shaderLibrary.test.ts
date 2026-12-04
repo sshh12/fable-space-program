@@ -196,6 +196,122 @@ describe('warm', () => {
     expect(t.generation).toBe(1);
   });
 
+  it('begins the new source of a replaced chunk at the registration and does not wait for the stale creation (request core-11)', async () => {
+    const d = fakeDevice();
+    const lib = createShaderLibrary(d.device, () => {});
+    lib.register('brdf', 'one');
+    const t = lib.tracked(() => {
+      const code = lib.expand('lit', '#include "brdf"').code.includes('one') ? 'one' : 'two';
+      return render(d.device, `lit:${code}`, lib.createModule('lit', '#include "brdf"\nfn vs() {}'));
+    });
+    let done = false;
+    const warm = lib.warm([t]).then(() => {
+      done = true;
+    });
+    expect(d.log).toEqual(['async lit:one']);
+    expect(lib.warming()).toEqual({ pending: 1, total: 1 });
+    lib.register('brdf', 'two');
+    // Nothing has resolved: only the promise chains run.
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(d.log, 'the new source is begun beside the stale one').toEqual(['async lit:one', 'async lit:two']);
+    // The stale creation left the count when it was let go.
+    expect(lib.warming()).toEqual({ pending: 1, total: 2 });
+    // The NEW creation ends; the stale one is still on its way and nobody waits for it.
+    d.waiting[1]!();
+    await warm;
+    expect(done).toBe(true);
+    expect(d.log.slice(2)).toEqual(['sync lit:two']);
+    expect((t.get() as unknown as FakePipeline).label).toBe('lit:two');
+    expect(t.generation).toBe(1);
+    expect(lib.pendingCompilations()).toBe(0);
+    // The stale one arrives at last: dropped, the count does not move, nothing is built again.
+    d.waiting[0]!();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(lib.warming()).toEqual({ pending: 0, total: 2 });
+    expect(d.log).toHaveLength(3);
+    expect(t.generation).toBe(1);
+  });
+
+  it('follows a chunk replaced twice while the creations are on their way: one creation a source, the last one kept', async () => {
+    const d = fakeDevice();
+    const lib = createShaderLibrary(d.device, () => {});
+    lib.register('brdf', '1');
+    const t = lib.tracked(() => render(d.device, `lit:${lib.expand('lit', '#include "brdf"').code.match(/\d/)![0]}`, lib.createModule('lit', '#include "brdf"\nfn vs() {}')));
+    const warm = lib.warm([t]);
+    lib.register('brdf', '2');
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    lib.register('brdf', '3');
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(d.log).toEqual(['async lit:1', 'async lit:2', 'async lit:3']);
+    expect(lib.warming().pending).toBe(1);
+    await d.settle();
+    await warm;
+    expect(d.log.slice(3)).toEqual(['sync lit:3']);
+    expect(lib.warming()).toEqual({ pending: 0, total: 3 });
+  });
+
+  it('only notes an item that includes a default while the host holds, and creates it at the release from the sources of then (request core-11)', async () => {
+    const d = fakeDevice();
+    const lib = createShaderLibrary(d.device, () => {});
+    lib.register('brdf_land', 'default');
+    lib.declareDefaults(['brdf_land']);
+    lib.register('frame', 'frame');
+    const lit = lib.tracked(() => render(d.device, `lit:${lib.expand('lit', '#include "brdf_land"').code.includes('default') ? 'default' : 'feature'}`, lib.createModule('lit', '#include "frame"\n#include "brdf_land"\nfn vs() {}')));
+    const plain = lib.tracked(() => render(d.device, 'plain', lib.createModule('plain', '#include "frame"\nfn vs() {}')));
+    lib.hold();
+    expect(lib.holding).toBe(true);
+    let done = false;
+    const warm = lib.warm([lit, plain]).then(() => {
+      done = true;
+    });
+    // The item without a default is created as always; the other is noted: no module, no pipeline.
+    expect(d.log).toEqual(['async plain']);
+    expect(d.modules).toEqual(['plain']);
+    expect(lib.pendingCompilations(), 'a noted item is outstanding work').toBeGreaterThanOrEqual(1);
+    await d.settle();
+    expect(done, 'the run waits for the release').toBe(false);
+    expect(lib.pendingCompilations()).toBeGreaterThanOrEqual(1);
+    // A feature of the stage replaces the default: still nothing is created.
+    lib.register('brdf_land', 'feature');
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(d.log).toEqual(['async plain']);
+    // The host's word: created now, once, from the feature's source.
+    lib.release();
+    expect(lib.holding).toBe(false);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(d.log).toEqual(['async plain', 'async lit:feature']);
+    await d.settle();
+    await warm;
+    expect(d.log.slice(2)).toEqual(['sync lit:feature', 'sync plain']);
+    expect(d.modules.sort()).toEqual(['lit', 'plain']);
+    expect(lib.pendingCompilations()).toBe(0);
+    // A registration after the release works as without a hold: followed at once.
+    lib.register('brdf_land', 'later');
+    const again = lib.warm([lit]);
+    expect(d.log.at(-1)).toBe('async lit:feature');
+    await d.settle();
+    await again;
+    expect(lit.generation).toBe(2);
+  });
+
+  it('builds a noted item on the spot when its owner asks first, and creates nothing for it afterwards', async () => {
+    const d = fakeDevice();
+    const lib = createShaderLibrary(d.device, () => {});
+    lib.register('brdf_land', 'default');
+    lib.declareDefaults(['brdf_land']);
+    const lit = lib.tracked(() => render(d.device, 'lit', lib.createModule('lit', '#include "brdf_land"\nfn vs() {}')));
+    lib.hold();
+    const warm = lib.warm([lit]);
+    expect(d.log).toEqual([]);
+    // A frame comes before the host's word.
+    const early = lit.get();
+    expect(d.log).toEqual(['sync lit']);
+    lib.release();
+    await warm;
+    expect(lit.get()).toBe(early);
+    expect(d.log).toEqual(['sync lit']);
+  });
+
   it('does not keep what an inner item builds during the run that finds the pipelines', async () => {
     const d = fakeDevice();
     const lib = createShaderLibrary(d.device, () => {});

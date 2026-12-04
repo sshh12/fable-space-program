@@ -9,7 +9,7 @@
  */
 import { NEUTRAL_CONTROLS } from '@/core/contracts/controls';
 import type { DefLibrary } from '@/core/contracts/defs';
-import { UI_SCRIM_BYTES, type CameraState, type RenderFeature } from '@/core/contracts/render';
+import { UI_SCRIM_BYTES, type CameraState, type RenderContext, type RenderFeature } from '@/core/contracts/render';
 import type { LocalSession } from '@/core/contracts/session';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { translateFrame } from './origin';
@@ -32,8 +32,15 @@ export interface LabAppOptions {
   scene?: FakeScene;
   /** A simulation to drive instead of the FakeSim (or a factory receiving the loaded defs). */
   sim?: LocalSession | ((defs: DefLibrary) => LocalSession);
-  /** Features to register before the first frame (or a factory called once defs and sim exist). */
-  features?: RenderFeature[] | ((defs: DefLibrary, sim: LocalSession) => RenderFeature[]);
+  /** Features to register before the first frame (or a factory called once defs, sim and the renderer's context exist). */
+  features?: RenderFeature[] | ((defs: DefLibrary, sim: LocalSession, ctx: RenderContext) => RenderFeature[]);
+  /**
+   * How the features are started (default: one after the other, each start awaited before the next begins).
+   * A page that starts them as a host with stages does - side by side, with `renderer.stageBegins()` and
+   * `stageRegistered()` (request core-11; labs/render-core/start) - does it here: `start(feature)` is the
+   * kit's own start of one feature (`renderer.addFeature`, noted in the page's performance timeline).
+   */
+  startFeatures?: (renderer: CoreRenderer, features: readonly RenderFeature[], start: (feature: RenderFeature) => Promise<void>) => Promise<void>;
   /** Camera placement (or a factory receiving the first snapshot); default: from the query string. */
   camera?: LabCameraSpec | ((snapshot: SimSnapshot, defs: DefLibrary) => LabCameraSpec);
   cameraSettings?: Partial<LabCameraSettings>;
@@ -120,14 +127,16 @@ export async function createLabApp(options: LabAppOptions): Promise<LabApp> {
     const fit = (): void => renderer.resize(Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio)), Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio)));
     fit();
     window.addEventListener('resize', fit);
-    const featureList = typeof options.features === 'function' ? options.features(defs, sim) : (options.features ?? []);
-    for (const f of featureList) {
+    const featureList = typeof options.features === 'function' ? options.features(defs, sim, renderer.context) : (options.features ?? []);
+    const startFeature = async (f: RenderFeature): Promise<void> => {
       const from = performance.now();
       await renderer.addFeature(f);
       // Each feature's start in the page's performance timeline, as the renderer's own is ('render-core.create'):
       // tests/browser/cold-start/featureStarts.perf.spec.ts lays the main thread's tasks over it.
       performance.measure(`lab.start:${f.id}`, { start: from, end: performance.now() });
-    }
+    };
+    if (options.startFeatures) await options.startFeatures(renderer, featureList, startFeature);
+    else for (const f of featureList) await startFeature(f);
     // Every pipeline that was started ahead exists before the first frame (RENDER_API section 5).
     await renderer.warm();
 

@@ -73,10 +73,37 @@ export interface CoreShaderLibrary extends ShaderLibrary {
    * asynchronously is left to `get()`, which reports it as it always did; on a device without the
    * asynchronous calls `warm` is the plain `get()`s.
    *
+   * A CHUNK REPLACED WHILE AN ITEM'S PIPELINES ARE BEING CREATED IS FOLLOWED AT ONCE (request core-11): the
+   * creation of the new source begins at the registration, beside the stale one, which the browser cannot
+   * take back; the stale one is not waited for, it no longer counts as outstanding, and its result is dropped
+   * when it comes. (It was waited for: the cold start's run c12 had the deferred lighting created twice, one
+   * behind the other, 3 to 4 s each.)
+   *
    * Not awaited, the call starts the creations and the items are built when they are there; an owner that
    * calls `get()` earlier (a frame is rendered first) builds synchronously, as without `warm`.
    */
   warm(items: readonly Tracked<unknown>[]): Promise<void>;
+  /**
+   * These chunks are DEFAULTS: source the core registers so that every module compiles, which a feature that
+   * is present replaces with its own in its `init` (the BRDFs of land, regolith and water, which the
+   * deferred lighting includes). What `hold` is about.
+   */
+  declareDefaults(names: readonly string[]): void;
+  /**
+   * The host starts features side by side and some of them replace defaults (`hold`); every feature of the
+   * stage has registered its chunks (`release`). BETWEEN THE TWO, `warm` ONLY NOTES an item whose build
+   * includes a default - whether a feature has replaced that default yet or not: the library cannot know who
+   * else will - and creates nothing for it; `release` starts what was noted, at once. So a pipeline that
+   * includes defaults is created once, from the sources of the stage, and not first from a default that a
+   * start of the same stage is about to replace. Items without defaults are created as always, and so is
+   * everything outside a hold: a chunk registered after `release` is followed as described at `warm`.
+   * A `warm` that holds a noted item counts as outstanding work (`pendingCompilations`), and `get()` of such
+   * an item builds on the spot, as it always does. Calls do not nest: one `release` ends the hold.
+   */
+  hold(): void;
+  release(): void;
+  /** Between `hold` and `release`. */
+  readonly holding: boolean;
   /** Resolves when every `warm` started so far has finished, whether it succeeded or not. */
   warmed(): Promise<void>;
   /** Pipelines `warm` is creating now and has started creating so far, for a progress display. */
@@ -85,6 +112,8 @@ export interface CoreShaderLibrary extends ShaderLibrary {
 
 /** Thrown by the stand-in for a pipeline that `warm` has started and a build reads from before it exists. */
 const NOT_CREATED_YET = Symbol('pipeline not created yet');
+/** Thrown inside a run for `warm` by a module that includes a default while the library holds: the item is only noted. */
+const NOTED = Symbol('includes a default while the library holds');
 
 /** Stands for a pipeline whose asynchronous creation is running: it can be passed around, not read. */
 function standIn(): unknown {
@@ -101,7 +130,8 @@ function standIn(): unknown {
 
 /**
  * A build is run again after the pipelines it found have been created at most this often (a pipeline read by
- * its own build, a chunk replaced meanwhile); after that `get()` builds what is missing synchronously.
+ * its own build); after that `get()` builds what is missing synchronously. A chunk replaced meanwhile begins
+ * the count anew: the pipelines are those of another source.
  */
 const WARM_ROUNDS = 8;
 
@@ -109,6 +139,10 @@ type AnyPipeline = GPURenderPipeline | GPUComputePipeline;
 interface WarmEntry {
   promise: Promise<void>;
   pipeline: AnyPipeline | null;
+  /** The creation has ended, whichever way. */
+  settled: boolean;
+  /** Of a source that was replaced meanwhile: not waited for, not counted, its result not kept. */
+  dropped: boolean;
 }
 /** What `warm` knows of one tracked item. */
 interface Item {
@@ -120,6 +154,8 @@ interface DryRun {
   entries: WarmEntry[];
   index: number;
   started: number;
+  /** A module of the build includes a default while the library holds: nothing more is made for the item. */
+  noted: boolean;
 }
 /** One item of a `warm` call: the pipelines found for it, and the chunk versions they were found with. */
 interface WarmWork {
@@ -127,6 +163,10 @@ interface WarmWork {
   entries: WarmEntry[];
   deps: Map<string, number>;
   done: boolean;
+  /** Runs of the build since the item's chunks were as they are (WARM_ROUNDS). */
+  rounds: number;
+  /** Includes a default and the library holds: waits for `release`. */
+  noted: boolean;
 }
 
 export interface ShaderLibraryOptions {
@@ -150,29 +190,40 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
   let warmPending = 0;
   let warmTotal = 0;
   let allWarm: Promise<void> = Promise.resolve();
+  /** The chunks that are defaults (`declareDefaults`), and whether the host holds (`hold` / `release`). */
+  const defaults = new Set<string>();
+  let holding = false;
+  /** The `warm` runs that wait: woken by a registration and by `release`. */
+  const wakers: (() => void)[] = [];
+  const wake = (): void => {
+    for (const w of wakers.splice(0)) w();
+  };
 
   /**
    * Run the item's build with the device's synchronous pipeline creation replaced; returns how many
    * asynchronous creations it started, and notes the chunks the build included with their versions.
    */
   const dryRun = (w: WarmWork): number => {
-    const state: DryRun = { entries: w.entries, index: 0, started: 0 };
+    const state: DryRun = { entries: w.entries, index: 0, started: 0, noted: false };
     const patched = device as unknown as Record<string, unknown>;
     const intercept = <D>(create: (descriptor: D) => Promise<AnyPipeline>) => (descriptor: D): unknown => {
       const known = state.entries[state.index++];
       if (known) return known.pipeline ?? standIn();
-      const entry: WarmEntry = { promise: Promise.resolve(), pipeline: null };
+      const entry: WarmEntry = { promise: Promise.resolve(), pipeline: null, settled: false, dropped: false };
       warmPending++;
       warmTotal++;
+      const settle = (): void => {
+        entry.settled = true;
+        // (A dropped creation left the count when it was dropped.)
+        if (!entry.dropped) warmPending--;
+      };
       entry.promise = create(descriptor).then(
         (p) => {
-          warmPending--;
-          entry.pipeline = p;
+          settle();
+          if (!entry.dropped) entry.pipeline = p;
         },
-        () => {
-          // Left to the synchronous creation in get(), which reports the error where it always was reported.
-          warmPending--;
-        },
+        // Left to the synchronous creation in get(), which reports the error where it always was reported.
+        settle,
       );
       state.entries.push(entry);
       state.started++;
@@ -189,8 +240,9 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
     try {
       w.item.build();
     } catch {
-      // A pipeline that does not exist yet was read (the next round has it), or the build itself failed
-      // (get() will throw the same error where the owner expects it).
+      // A pipeline that does not exist yet was read (the next round has it), a module includes a default
+      // while the library holds (the item is noted), or the build itself failed (get() will throw the same
+      // error where the owner expects it).
     } finally {
       dry = null;
       tracking = outerTracking;
@@ -201,13 +253,45 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
       });
     }
     w.deps = new Map([...included].map((n) => [n, versions.get(n) ?? 0]));
+    w.noted = state.noted;
     return state.started;
+  };
+
+  /** One of the chunks the item's pipelines were found with has been registered again. */
+  const replaced = (w: WarmWork): boolean => {
+    for (const [n, v] of w.deps) if ((versions.get(n) ?? 0) !== v) return true;
+    return false;
+  };
+  /** The item's creations are of a source that is no more: those on their way are not waited for or counted. */
+  const drop = (w: WarmWork): void => {
+    for (const e of w.entries) {
+      if (e.settled || e.dropped) continue;
+      e.dropped = true;
+      warmPending--;
+    }
+    w.entries = [];
   };
 
   const lib: CoreShaderLibrary = {
     register(name, wgsl) {
       chunks.set(name, wgsl);
       versions.set(name, (versions.get(name) ?? 0) + 1);
+      // A run for `warm` whose item includes the chunk begins the new source now.
+      wake();
+    },
+    declareDefaults(names) {
+      for (const n of names) defaults.add(n);
+    },
+    hold() {
+      holding = true;
+    },
+    release() {
+      if (!holding) return;
+      holding = false;
+      wake();
+    },
+    get holding() {
+      return holding;
     },
     has: (name) => chunks.has(name),
     chunkVersion: (name) => versions.get(name) ?? 0,
@@ -221,6 +305,12 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
         expanded = { code: '', includes: [] };
       }
       if (tracking) for (const n of expanded.includes) tracking.add(n);
+      // A run for `warm` while the host holds: a module that includes a default is not made (its source is
+      // about to be replaced) and the item is only noted - the chunks it included so far are its record.
+      if (dry && holding && expanded.includes.some((n) => defaults.has(n))) {
+        dry.noted = true;
+        throw NOTED;
+      }
       // During a warm the same module is asked for twice (the run that finds the pipelines, then get()):
       // one module, one compilation, one report of its errors.
       const key = warms > 0 ? `${label}\n${expanded.code}` : null;
@@ -289,28 +379,47 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
           const work: WarmWork[] = [];
           for (const t of list) {
             const item = items.get(t);
-            if (canWarm && item && !item.current()) work.push({ item, entries: [], deps: new Map(), done: false });
+            if (canWarm && item && !item.current()) work.push({ item, entries: [], deps: new Map(), done: false, rounds: 0, noted: false });
           }
-          for (let round = 0; round < WARM_ROUNDS; round++) {
-            let started = 0;
+          for (;;) {
             for (const w of work) {
               // Built meanwhile by its owner (a frame was rendered): nothing left to find.
               if (w.item.current()) continue;
               // A chunk of the build was replaced while its pipelines were being created: those are of the
-              // old source, find the ones of the new.
-              let replaced = false;
-              for (const [n, v] of w.deps) if ((versions.get(n) ?? 0) !== v) replaced = true;
-              if (replaced) {
-                w.entries = [];
+              // old source and are let go; the ones of the new are found now.
+              if (replaced(w)) {
+                drop(w);
                 w.done = false;
+                w.rounds = 0;
+                w.noted = false;
               }
               if (w.done) continue;
-              const n = dryRun(w);
-              if (n === 0) w.done = true;
-              started += n;
+              // Noted and the host still holds: nothing is made until it releases.
+              if (w.noted && holding) continue;
+              // Its creations are on their way: the build is run again when they are there.
+              if (w.entries.some((e) => !e.settled)) continue;
+              if (w.rounds >= WARM_ROUNDS) {
+                w.done = true;
+                continue;
+              }
+              const started = dryRun(w);
+              if (w.noted) continue;
+              w.rounds++;
+              if (started === 0) w.done = true;
             }
-            if (started === 0) break;
-            await Promise.all(work.flatMap((w) => w.entries.map((e) => e.promise)));
+            const live = work.filter((w) => !w.done && !w.item.current());
+            if (live.length === 0) break;
+            // Until every creation that is on its way has ended - or a chunk is registered, or the host
+            // releases, whichever comes first: the loop then looks again.
+            const creations = live.flatMap((w) => w.entries.filter((e) => !e.settled).map((e) => e.promise));
+            let waker = (): void => {};
+            const woken = new Promise<void>((resolve) => {
+              waker = resolve;
+              wakers.push(resolve);
+            });
+            await (creations.length > 0 ? Promise.race([Promise.all(creations), woken]) : woken);
+            const at = wakers.indexOf(waker);
+            if (at >= 0) wakers.splice(at, 1);
           }
           // The pipelines exist: the ordinary builds find them in the device's cache, which holds a pipeline
           // only while something refers to it - `work` does until the builds have run.
