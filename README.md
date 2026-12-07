@@ -182,7 +182,7 @@ A menu that runs over the live Earth, and dives straight down to the pad when yo
 ### Preview: the shared universe
 
 > [!NOTE]
-> These shots come from flag-gated prototypes on the trailer branch. Extra vessels in the local simulation stand in for other players, and docking uses the game's own capture logic with prototype port hardware. Live multiplayer between separate clients is still in active build.
+> These shots come from flag-gated prototypes. Extra vessels in the local simulation stand in for other players, and docking uses the game's own capture logic with prototype port hardware. Live multiplayer between separate clients is still in active build.
 
 <table>
 <tr>
@@ -210,7 +210,7 @@ A menu that runs over the live Earth, and dives straight down to the pad when yo
 ### Preview: beyond the Moon
 
 > [!NOTE]
-> All 32 bodies are already in the simulation on real orbits, and you can reach them. Their renderers are still prototypes, so these frames use flag-gated planet renderers from the trailer branch.
+> All 32 bodies are already in the simulation on real orbits, and you can reach them. Their renderers are still prototypes, so these frames use flag-gated prototype renderers.
 
 <table>
 <tr>
