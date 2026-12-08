@@ -8,8 +8,8 @@
  * its own nodes. The shell rebuilds a screen only when its key changes, and never under a pressed pointer or a
  * text field in use. No screen holds a number that is a rule, a pad count or a rate: they are read here.
  */
-import type { LaunchSiteDef, VehicleDef } from '@/core/contracts/defs';
-import type { LobbySummary, PadClass, UniverseRules } from '@/core/contracts/net';
+import type { DefLibrary, LaunchSiteDef, VehicleDef } from '@/core/contracts/defs';
+import type { LobbySummary, PadClass, PadState, UniverseRules } from '@/core/contracts/net';
 import type { SpawnRequest, SpawnSlot } from '@/core/contracts/session';
 import type { VehicleCapabilities } from '@/core/contracts/vehicle';
 import { presentableVehicleIds } from '@/core/access/presentable';
@@ -251,8 +251,43 @@ function card(ctx: ScreenCtx, id: string, picture: string | null, kicker: string
   return { root: c, kicker: k, text: t };
 }
 
-const sitesOf = (ctx: ScreenCtx): LaunchSiteDef[] => Object.values(ctx.deps.defs.sites).sort((a, b) => a.name.localeCompare(b.name));
-const vehiclesOf = (ctx: ScreenCtx): VehicleDef[] => Object.values(ctx.deps.defs.vehicles).sort((a, b) => a.name.localeCompare(b.name));
+/** The launch sites in the order the menu lists them (by name). */
+const sitesIn = (defs: DefLibrary): LaunchSiteDef[] => Object.values(defs.sites).sort((a, b) => a.name.localeCompare(b.name));
+const sitesOf = (ctx: ScreenCtx): LaunchSiteDef[] => sitesIn(ctx.deps.defs);
+const vehiclesIn = (defs: DefLibrary): VehicleDef[] => Object.values(defs.vehicles).sort((a, b) => a.name.localeCompare(b.name));
+const vehiclesOf = (ctx: ScreenCtx): VehicleDef[] => vehiclesIn(ctx.deps.defs);
+
+/**
+ * THE CRAFT LIST AS "CHOOSE A CRAFT" OFFERS IT, in its order: the presentable first-offer vehicles (the light and
+ * medium ones a new player is shown first, so new players do not all queue for the heavy pads), then the other
+ * presentable ones, each group by name. The list opens on the first. (Exported for the host, which asks ahead
+ * for the data of what the menu will open on.)
+ */
+export function offeredVehicles(defs: DefLibrary): VehicleDef[] {
+  const offered = new Set(presentableVehicleIds(defs));
+  const all = vehiclesIn(defs);
+  const firstOffer = all.filter((v) => offered.has(v.id) && menuTextIn(defs, v.id)?.firstOffer === true);
+  return [...firstOffer, ...all.filter((v) => offered.has(v.id) && !firstOffer.includes(v))];
+}
+
+/**
+ * THE PAD "CHOOSE A PAD" RECOMMENDS for a craft of class `cls` (and `fit`): a free pad of the craft's own size (a
+ * larger pad's slot is another size's too), else any free pad that takes it, else the first that takes it, over
+ * the sites in the menu's order; null when no pad takes it. The screen opens on its site with it in focus.
+ * (Exported for the host, which asks ahead for the data of what the menu will open on.)
+ */
+export function recommendedPad(defs: DefLibrary, states: readonly PadState[], cls: PadClass, liveTick: number, fit?: VehicleFit): { site: string; pad: string } | null {
+  let best: { site: string; pad: string; rank: number } | null = null;
+  for (const site of sitesIn(defs)) {
+    for (const r of padRows([site], states, cls, liveTick, fit)) {
+      if (!r.usable) continue;
+      const free = r.state?.state === 'free';
+      const rank = free && r.class === cls ? 0 : free ? 1 : 2;
+      if (!best || rank < best.rank) best = { site: site.id, pad: r.padId, rank };
+    }
+  }
+  return best ? { site: best.site, pad: best.pad } : null;
+}
 const rulesOf = (ctx: ScreenCtx): UniverseRules => ctx.session.stores.rules.get();
 /** The live tick the pad states are stated against: the lobby's (its pads' clock), else the snapshot's (a session without a lobby list). */
 const liveTickOf = (ctx: ScreenCtx): number => ctx.session.stores.presence.get().lobbies[0]?.liveTick ?? ctx.deps.snapshot()?.time.liveTick ?? 0;
@@ -276,7 +311,8 @@ interface VehicleMenuText {
   /** Shown first to a new player (fleet-data: the light and medium vehicles). */
   firstOffer?: boolean;
 }
-const menuTextOf = (ctx: ScreenCtx, vehicleId: string): VehicleMenuText | null => (ctx.deps.defs.sections[`visuals/vehicles/${vehicleId}`] as VehicleMenuText | undefined) ?? null;
+const menuTextIn = (defs: DefLibrary, vehicleId: string): VehicleMenuText | null => (defs.sections[`visuals/vehicles/${vehicleId}`] as VehicleMenuText | undefined) ?? null;
+const menuTextOf = (ctx: ScreenCtx, vehicleId: string): VehicleMenuText | null => menuTextIn(ctx.deps.defs, vehicleId);
 export const vehicleTitle = (ctx: ScreenCtx, v: VehicleDef): string => menuTextOf(ctx, v.id)?.title ?? v.name;
 
 /** A request in the player's words: the craft, the site and the pad (the craft's name is the player's own string). */
@@ -546,10 +582,8 @@ export function vehicleScreen(ctx: ScreenCtx, inDeploy: boolean): ScreenView {
   const { deps } = ctx;
   const offered = new Set(presentableVehicleIds(deps.defs));
   const all = vehiclesOf(ctx);
-  // Presentable first-offer vehicles (the light and medium ones a new player is shown first, so new players do
-  // not all queue for the heavy pads), then the other presentable ones.
-  const firstOffer = all.filter((v) => offered.has(v.id) && menuTextOf(ctx, v.id)?.firstOffer === true);
-  const vehicles = [...firstOffer, ...all.filter((v) => offered.has(v.id) && !firstOffer.includes(v))];
+  // Presentable first-offer vehicles, then the other presentable ones (`offeredVehicles`).
+  const vehicles = offeredVehicles(deps.defs);
   const building = all.length - vehicles.length;
   if (!ctx.sel.vehicleId || !offered.has(ctx.sel.vehicleId)) ctx.sel.vehicleId = vehicles[0]?.id ?? null;
   const goOn = (v: VehicleDef): void => {
@@ -799,17 +833,8 @@ export function padScreen(ctx: ScreenCtx): ScreenView {
   const sites = sitesOf(ctx);
   const states = (): ReturnType<typeof ctx.session.stores.pads.get> => ctx.session.stores.pads.get();
   const rowsOf = (site: LaunchSiteDef): PadRow[] => padRows([site], states(), cls, liveTickOf(ctx), fit);
-  // The recommended pad: a free pad of the craft's own size (a larger pad's slot is another size's too), else any
-  // free pad that takes it, else the first that takes it. The screen opens on its site with it in focus.
-  let best: { site: string; pad: string; rank: number } | null = null;
-  for (const site of sites) {
-    for (const r of rowsOf(site)) {
-      if (!r.usable) continue;
-      const free = r.state?.state === 'free';
-      const rank = free && r.class === cls ? 0 : free ? 1 : 2;
-      if (!best || rank < best.rank) best = { site: site.id, pad: r.padId, rank };
-    }
-  }
+  // The recommended pad (`recommendedPad`). The screen opens on its site with it in focus.
+  const best = recommendedPad(deps.defs, states(), cls, liveTickOf(ctx), fit);
   if (!ctx.sel.siteId || !sites.some((s) => s.id === ctx.sel.siteId)) ctx.sel.siteId = best?.site ?? sites[0]?.id ?? null;
   const site = sites.find((s) => s.id === ctx.sel.siteId) ?? null;
   const outlookNow = () => classOutlook(sites, states(), cls, liveTickOf(ctx), rules, fit);

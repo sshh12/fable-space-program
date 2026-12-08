@@ -15,6 +15,7 @@ export { leaveOutcome, seatFlown, shouldGuardUnload, type LeaveOutcome } from '.
 export { LINK_DOT_CLASS, linkReachable, linkTone, linkWords, type LinkTone } from './link';
 export { formatSolarClock, solarViewAt, type SolarView } from './solar';
 export { creditEntries } from './screensMore';
+export { offeredVehicles, recommendedPad } from './screens';
 export { identityLocked, needsIdentity, newIdentityFlow, type IdentityFlow } from './identity';
 export { loadShellFonts, scrimRectsOf, SCRIM_SLOTS, SHELL_COLORS, SHELL_FONTS, type ScrimRect } from './dom/kit';
 export type { NumberFormat } from './format';
