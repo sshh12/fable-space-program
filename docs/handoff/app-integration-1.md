@@ -32,7 +32,26 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   'earth' (main.ts:167, :607) while its list opens on the Pathfinder: the lab's, not the product's. The product's
   turntable shows the Pathfinder on a pad with "TAKE APART X" (picture legs-b6s-lunar-dev-1-craft.png);
   tests/browser/app/leaveBoard.spec.ts presses X on it (unflown yet).
-  QUEUED (09:35Z, behind server-persistence's stack): the legs l3 at both ends (b6-l3-legs-both-quiet.log).
+  RUN l3, THE LEGS AT BOTH ENDS (GPU-QUIET, cold, the candidate boot pack, 50 Mbit/s, packcache=1; "THE PAGE: the
+  build of commit cc10df7f9470" - it holds first-leg's c5123d90 / 4c9493dd (cockpit-24) and 86cac7a4 (shell-menu-12)
+  and fleet-pads' 21b0aa77 (vehicle-pad-16) and ba4009e5; log b6-l3-legs-both-quiet.log; records
+  out/app-integration-1/legs-production-l3-{default,lunar}.json; no error on either page). EACH RUN RED ONLY BY ITS
+  FIRST LEG (and the lunar's second by one 33.3 ms):
+  | Leg | before: l2 (e3b98771) / l2t traced (f60c17d6), the Pathfinder to lc-4 | now l3a: the Pathfinder to lc-4 | now l3b: the lunar stack to lc-1 |
+  |---|---|---|---|
+  | title to "Choose a craft" | 7: 33, 67, 67, 100, 33, 500, 33 ms - Chrome's raster (Graphite compiles, shell-menu-12) 50/100/100; `cockpit.prepare` 33.1 (cockpit-24); `site.prepare` 511.9 at 1.31 s (vehicle-pad-16) | 8: 33.3, 33.3, 83.3, 100 ms at 0.07 to 0.37 s (in no script: 85 and 97 ms "before the rendering"); 33.3 at 1.14; 400 ms at 1.54 s; 33.3, 33.3 | 9: 33.3, 33.4, 83.3, 100 ms at 0.07 to 0.35 s (in no script); 33.3 at 1.14; 333.4 ms at 1.47 s; 66.7, 50, 33.4 |
+  | "Choose a craft" to "Choose a pad" | 0 | 0 | 1: 33.3 ms behind `vehicle.prepare` 32.6 ms (the lunar stack's turntable craft, a 1024 map made) |
+  | "Choose a pad" to the briefing | 0 | 0 | 0 |
+  | the launch key, the transit, the hand-over | 0 in 1,618 frames (the Pathfinder) | 0 IN 831 FRAMES, the longest 16.9 ms: THE AIMED ASK'S PROOF | 0 IN 895 FRAMES, the longest 16.9 ms: B25 (183, 317 ms) DOES NOT RECUR |
+  | the first cabin view, back to chase | not taken (no cabin) | not taken (the Pathfinder has no cabin) | 0 and 0 (`cockpit.compute` 8.4 ms at most) |
+  | the first map, back to chase | (unflown) | 0 and 0 | 0 and 0 (`map.prepare` 14 to 16 ms in its first frame) |
+  BY NAME NOW: `site.prepare` is 3.7 to 5.8 ms in single frames of the menu's legs (was 511.9): THE SITE'S CURE HOLDS
+  ON THE PRODUCTION PAGE. No 33 ms behind `cockpit.prepare` (its p99 1.98 / 2.11 ms): cockpit-24 holds. STILL THERE,
+  NOT NAMED BY THE PAGE: (a) 83 and 100 ms at the hub's and "Choose a craft"'s first frames, "in no script" (l2t
+  named their like Chrome's raster: shell-menu-12's raster ahead is in the page and these remain - a trace says
+  whether they are still Graphite's); (b) 333 / 400 ms about 1.5 s after the key with every frame function under 10
+  ms and "in no script" - the moment of the old 500 ms, no longer the site's script: TO BE TRACED (LEGS_TRACE=1 on
+  the production page, next).
 
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
   not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S
