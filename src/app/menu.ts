@@ -532,6 +532,8 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     stageKey({ subject: hero.subject, vehicleId: hero.subject === 'turntable' ? hero.vehicleId : null, siteId: hero.subject === 'site' || hero.subject === 'pad' ? siteOf(hero.siteId).id : null, padId: hero.subject === 'pad' ? hero.padId : null });
   /** What the stage drew after the last frame (`afterRender`); '' before the first. */
   let lastStage = '';
+  /** Whether the last frame's target had its own pose (a turntable without its craft frames the planet); null before the first. */
+  let targetPosed: boolean | null = null;
   /** The turntable: the craft seen from a slow orbit about it, at the distance from which the whole stack fills most of the free area's height. */
   const turntablePose = (h: Hero): EyePose | null => {
     const vessel = turntableVessel(h.vehicleId);
@@ -920,6 +922,13 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     const earth = bodyOf(site);
     let target = eyeFor(hero);
     const shift = lensFor(hero);
+    // The turntable's pose comes with its craft (the planet is framed until the craft's ground is in): A GLIDE WHOSE
+    // TARGET CHANGES SO ON ITS WAY IS FLOWN ON FROM WHERE THE CAMERA IS to the new target, never jumped (the quiet
+    // warm visit of run q5: the craft came 0.24 to 0.46 s into the glide to "Choose a craft"). Without a glide the
+    // change is the stage's cross-fade (stageFade.ts).
+    const posed = hero.subject !== 'turntable' || turntablePose(hero) !== null;
+    if (glide && targetPosed !== null && posed !== targetPosed && lastPose) glide = { from: lastPose, fromLens: lens, t: 0, then: glide.then };
+    targetPosed = posed;
     if (opening.phase !== 'done' && hero.subject === 'earth') {
       // The opening move: from the bearing of a dive to the home pad round to the menu's own framing.
       const first = transitPose(earth, transitSample(planTo(site, homePad.id, BRIEFING_STACK_HEIGHT, rootToFixed(earth, target.positionRoot), 0, 0), 0));
