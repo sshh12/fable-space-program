@@ -1,0 +1,35 @@
+Status: open
+From: app-integration-1 (builder 6; the lead's item D of 2026-12-08: name the whole mission's intervals of 33 ms or more)
+Owner path: src/ui (the HUD: the DOM drawn first in flight; hud/*, icons.ts); the lead routes
+Blocking: yes for the browser mission's frame-interval line in tli:align (red in run m5, m8 and m9: one interval there each time)
+
+## Problem
+
+THE ONE INTERVAL OF THE MISSION THAT RECURS - in `tli:align`, the trans-lunar injection's alignment (run m5 on
+54fc4b81: 33.3 ms; run m8 on beea31b0: 76.8 ms, "before the rendering" 67.7; run m9 on 578610c8: 50.0 ms at 7.25 s
+into the phase's second entry, the frame function before it 3.2 ms, nothing of the page: no heights, no texture,
+no shader work of the page) - IS CHROME'S OWN RASTER OF THE PAGE'S DOM COMPILING A GRAPHITE PIPELINE AT ITS FIRST
+USE, as the shell's screens did at the title's key (request shell-menu-12).
+
+The trace (tests/browser/mission/lunar-direct.spec.ts with MISSION_TRACE_PHASES=tli:align, class gpu, the dev
+server, pages of 578610c8; out/scratch/app-integration-1/traces/mission-tli-align-2.json; log
+out/scratch/app-integration-1/logs/b6-m9-mission-traced-phases.log): in the interval the GPU process's main thread
+runs one task of 63.5 ms, `RendererRasterWorker` -> `RasterDecoderImpl::DoEndRasterCHROMIUM::Flush` 62.3 ms,
+waiting for a Dawn worker task of 57.3 ms: `CreatePipelineAsyncEvent::InitializeImpl` of the Graphite pipeline
+`RP((BGRA8+D16 x1).rgba) + AnalyticRRectRenderStep + LocalMatrix[CoordNormalize[HardwareImage(0)]+PreAlpha] SrcOver
+AnalyticClip ...`, two D3D11 shader compiles (FXC 34.5 and 17.7 ms). That pipeline draws AN IMAGE INSIDE A ROUNDED,
+CLIPPED BOX - a DOM element first painted in `tli:align`. By the moment, the HUD going to its maneuver hold (the
+pictures from the TLI on show "HOLD · MANEUVER" and the burn panel beside the navball); which element exactly is not
+proven by the trace (it names Skia's pipeline, not the node).
+
+## Requested change
+
+Every look of the HUD that a flight can first show later (the hold buttons' states, the burn / maneuver panel, the
+warnings, any image in a rounded clipped box) is rastered once before it is needed - as shell-menu-12 does for the
+next screens (warm roots drawn at an opacity of 0.001 for a few displayed frames; at opacity 0 Chrome rasters
+nothing) - where nothing moves or where the page waits anyway: with the HUD's first appearance at the hand-over, or
+behind the title. The proof is the mission's `tli:align` with no interval (the spec now prints each interval of a
+phase as the page noted it, and traces a phase by name).
+
+The other two intervals of run m8 (deorbit:coast, lunarLiftoff) did not recur in run m9 (deorbit:coast traced, 0
+intervals; lunarLiftoff's three of m9 are its own picture stop's frames): not named, not requested.
