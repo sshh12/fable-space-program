@@ -2,9 +2,15 @@
 
 ## ROUND 2 (2026-12-08; the lead's decisions D1-D4 on round 1's findings)
 
-- **STATE (always true):** item 1 (D1 the deck's brightness, D2 the hazes) built and committed, its pictures NOT yet
-  flown. Items 2-5 not started. Pictures will be in out/screens/planet-render/r2/ (round 1's in
-  out/screens/planet-render/ are the BEFORE).
+- **STATE (always true):** committed and NOT yet flown (the GPU's line was long): 44d125d1 item 1 (D1, D2);
+  30532a52 item 2 (the rings filtered over each pixel's footprint) and D4 part 1 (BodyRenderDef.deck / .rings in
+  the contracts, validated by the loader; the giants read them from the definitions); e26d09b7 core-14 (the
+  lighting in a shaped body's sphere space; image gate NOT yet run on it); 4cba3e63 D4 part 3 (the maps at
+  /defs/render/<id>/: frozen server read-through, the build ships them). Written, NOT committed (waits for
+  core-14's gate): core-15 (the rings' shadow) in src/render/core/{frame,lighting,shaders}, its specs
+  (tests/browser/giants/ringShadow.spec.ts) and unit test (tests/unit/giants/ringShadow.test.ts). D4 part 2 (the
+  absorber rename) not started. Pictures will be in out/screens/planet-render/r2/ (round 1's in
+  out/screens/planet-render/ are the BEFORE); the sheets by out/scratch/planet-render/r2/sheets.py.
 - **D1 as built:** the map balanced to `render.meanColor` (kept), then one factor k so that the planet's I/F at the
   disc's centre at full phase (the deck through the shell, plane-parallel at mu = mu0 = 1; the centre = the map's
   equatorial band |lat| <= 15 deg over all longitudes) has the luminance of the published disc-centre I/F in the
