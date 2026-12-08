@@ -1,16 +1,39 @@
 # Hand-off: fleet-pads (the launch hardware of every pad; running state)
 
 STATE (always true): started 2026-12-07. PADS WITH HARDWARE: ALL 25 - Ka Lae LC-1 (by hand, untouched) and the 24
-others from step 2's commit (tools/vehicle/pad-layout.ts), each with its ground survey. NEXT: their pictures
-(tests/browser/vehicle/fleet-pads.spec.ts), then the image gate AFTER the lead's re-recording commit of
-tests/browser/baselines.manifest.json (the bloom's history moves 28 of 33; the lead names the commit). Request
-fleet-data-9 (item 3) NOT cured: both placements are in the assemblies, not in the vehicles' files (the request's
-fleet-pads section). Item 4 (the families' markings) not started.
+others (f60c17d6, the light pads' water tower out in ff48ccd6), each with its ground survey; ACCEPTED by the lead
+(2026-12-08). Request vehicle-pad-16 (the site's 512 ms frame): the cure committed (21b0aa77), its proof on the
+legs under way. IMAGE GATE (compare only, pages of 23fb6fb8, which holds every pad commit and 21b0aa77, against
+2b996dcf's references): 31 OF 33 SAME (the 28 exact to the pixel, the five within their tolerances); pad-noon
+differs in 1,666 pixels (up to 109 levels) and pad-sunset in 2,012 (up to 120): IN BOTH ONLY THE NEIGHBOUR PADS ON
+THE HORIZON (a heavy pad's 150 m tower, its 195 m masts and wires behind LC-1's south-west mast, and a smaller pad
+further left); nothing of LC-1 moves. Side-by-side crops: out/screens/fleet-pads/baselines/crop-pad-noon.png and
+crop-pad-sunset.png (reference, actual, the differing pixels); actuals beside them. For the lead to re-record. Request fleet-data-9 (item 3)
+NOT cured: both placements are in the assemblies, not in the vehicles' files (the request's fleet-pads section).
+Item 4 (the families' markings): the atlas baked and the parts' files written IN THE WORKING TREE, NOT COMMITTED
+(data/defs/visuals/parts/livery.json, solstice-s1, azimuth-s1, azimuth-fairing, kestrel-sm-fairing; public/assets/
+vehicle/decals*.png and coarse/; src/render/vehicle/decals.ts `motif`; tools/vehicle/bake-decals.ts): commit them
+together, then their pictures (out/scratch/fleet-pads/markings.json with tests/browser/vehicle/fleet.spec.ts) and
+the image gate (the atlas grew in its free corner: no existing rect moved; the lunar stack's models hash the same).
 
 LEFT IN THE WORKING TREE, NOT MINE TO KEEP: 24 untracked files data/defs/sites/<site>.lc-<n>.structures.json, the
 layout tool's first output form (a file a pad), replaced by structures written inline into the site files (a `$ref`
 each made the loader's reads run concurrently, and src/core/defs/bundle.test.ts compares their order). Deleting
-them was refused by the permission system; nothing references them and they are not committed. Delete them.
+them was refused by the permission system (the lead has put it to the user). What sees them: nothing reads them
+(no `$ref` points at one: the loader reads a dotted file of sites/ only through a `$ref`; no code names one); no
+word of the stub scan is in them; the browser runs and the stack's client build serve a commit's export, which does
+not hold them; on the working tree `fsDefSource().list()` lists them, and the bundle test, which lists the same
+tree on both of its sides, passes with them. Their one effect is `git status` noise.
+
+REQUEST vehicle-pad-16 (the lead's priority of 2026-12-08, ahead of the markings): `site.prepare` 511.9 ms in one
+frame at the cold start (trace of the production page of f60c17d6). Cause on this side: a pad's structures were
+written whole the frame they were all in - Ka Lae LC-1's 288 meshes, 47.1 MB, and with f60c17d6 every Ka Lae pad
+within the draw distance (243 MB for the nine). Cure, 21b0aa77: a budget of 1 MiB written a frame (a single larger
+mesh alone in a frame: the largest is a tower's gratings at LOD 0, 5.2 MB), nearest pad first; a structure comes
+in with only the coarsest LOD of each model (LC-1 is drawn whole from 1.6 MB), and a finer LOD is written when a
+frame first picks it (the nearest coarser one drawn meanwhile); a LOD never picked is never written, so a far pad
+stays at its coarsest. The LOD selector's measure is LOD 0's bounds as the mesh system states them (computed from
+the arrays the same way), so where the LOD is picked does not move. `SiteStats.uploadBytes`.
 
 ## Step 2: every pad's hardware
 
@@ -90,6 +113,13 @@ models and items have not changed (fleet-models: byte-identical), and for the Eg
 stack; the Albatross (fewer items) passes. The line is per item, not per triangle (the vehicle-pad hand-off:
 three `MeshBatch.add` per item); it is the one the vehicle-pad hand-off already saw fail under load. Not loosened;
 to be re-measured on a quieter machine (PACKAGE_RULES 16).
+
+Re-run on the dressed pads (pages of 9f5a5ddc with f60c17d6: every Ka Lae pad drawn in the lab; a quieter
+machine): EVERY LINE HOLDS. Vehicle G-buffer 0.017 to 0.081, shadows 0.003 to 0.261, site G-buffer + shadow 0.079
+to 0.310, vehicle update 0.130 to 0.200 ms p50 (the lunar stack 0.140 / 0.200: the first run's miss was the load).
+The SITE's own update (no line of its own) rose to 0.40 to 0.83 ms p50 with nine pads in range (LC-1 alone: 0.1 in
+the vehicle-pad hand-off): f1585d11 leaves out of the frame every structure under a pixel across; not re-measured
+after it.
 
 ### The arms meet the vessel on the pad
 

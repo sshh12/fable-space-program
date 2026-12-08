@@ -50,7 +50,7 @@ test('the dressed pads: each class by day, a night pad, a lift-off, the Madrakah
   }
   if (wants('night')) {
     await openScenario(page, 'fleet-azimuth-pathfinder-madrakah');
-    await shoot(page, 'light-madrakah-lc11-pathfinder-night', [[2.4, 0.12, 120], [0.9, 0.05, 80]]);
+    await shoot(page, 'light-madrakah-lc11-pathfinder-night', [[2.4, 0.12, 120], [0.9, 0.05, 80], [4.0, 0.1, 100]]);
   }
   if (wants('liftoff')) {
     // The Kestrel from medium LC-3: full throttle, the first stage, and three seconds after the stack leaves the
@@ -90,6 +90,21 @@ test('the dressed pads: each class by day, a night pad, a lift-off, the Madrakah
     await waitIdle(page, 120, 240_000);
     const s = await saveScreenshot(page, 'fleet-pads', 'madrakah-row-2km');
     console.log(`[row] ${s.file} mean ${s.stats.meanLuma.toFixed(1)}`);
+    // And from 600 m south of LC-8, 60 m up, along the row.
+    await page.evaluate(() => {
+      type Lab = Window & { __integration?: IntegrationLab };
+      const lab = (window as Lab).__integration!;
+      const site = lab.app.defs.sites['madrakah']!;
+      const p8 = site.location.pads!['lc-8']!;
+      const p9 = site.location.pads!['lc-9']!;
+      const R = lab.app.defs.bodies[site.bodyId]!.radius;
+      const rad = Math.PI / 180;
+      const at = (p: { latDeg: number; lonDeg: number; padElevation: number | 'terrain' }, e: number, n: number, up: number) => ({ bodyId: site.bodyId, latDeg: p.latDeg + n / (R * rad), lonDeg: p.lonDeg + e / (R * rad * Math.cos(p.latDeg * rad)), alt: (typeof p.padElevation === 'number' ? p.padElevation : 0) + up });
+      lab.lookFromTo(at(p8, 250, -600, 60), at(p9, 0, 0, 25));
+    });
+    await waitIdle(page, 120, 240_000);
+    const s2 = await saveScreenshot(page, 'fleet-pads', 'madrakah-row-600m');
+    console.log(`[row] ${s2.file} mean ${s2.stats.meanLuma.toFixed(1)}`);
     expect(await page.evaluate(() => window.__test!.errors), 'row: page errors').toEqual([]);
   }
 });
