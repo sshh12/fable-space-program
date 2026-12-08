@@ -21,8 +21,27 @@ STATE (the newest line is the truth):
   transport.test.ts:288 ('proxy exited 1') and server/headSnapshot.test.ts:26 - BOTH RED ALIKE ON THE PARENT'S EXPORT
   (469deaf7: `parent-469deaf7-transport-head.log`); tests/universe 68 files passed, 1 failed (the known
   docking-rows.test.ts :111 :142), 848 passed, 3 skipped.
-- ITEM 2 (the replica's replay by the schedule): NEXT. Items 3 (the session's level: waits for the universe's
-  commit), 4 (the lines), 5 (the depth of the server's craft at the hard landings): not begun.
+- ITEM 2 COMMITTED: **69bde095 - THE REPLICA'S REPLAY ADVANCES BY THE SERVER'S SCHEDULE** (at the replica's level;
+  `ReplicaOptions.followSchedule`, DEFAULT FALSE until the session's stream carries the records: item 3). Every tick whose
+  schedule the replica has been sent (`scheduleTo`: the newest frame, the stamp of the newest record; the island's tick at
+  an enter) is advanced by `followSchedule` of src/sim/island/schedule.ts, one advance at a time; ahead of that THE
+  PREDICTION KEEPS ITS OWN RULE (a step while its island must integrate, else rails) and remembers where it stepped; when
+  the schedule of those ticks arrives, the first tick that differs is replayed (cause 'schedule'). Where the replica
+  cannot rail where its server did it steps, counted (`stats.schedule.cannotRail`). CASES: `pile.test.ts` RESTATED
+  (`agreesAtEnd` null on both copiers); NEW `schedule.test.ts` (the pile and a flight with refused inputs, three replicas
+  each - a lead ahead, the plain replica at the server's tick, one made from the bytes in flight: every settled control
+  tick to the bit for every held member, and the end; on the replicas' own rule they differ: the request's fault
+  reproduced). THE UNIT SUITE ON ITS EXPORT (`src/client tests/unit/client tools/dev/boundaries.test.ts`, the default
+  stream): 35 files, 327 passed, 2 skipped (`unit-stated-69bde095.log`).
+- ITEM 5 FILED: **request contact-docking-7** (a question for contact-docking's review): at seed 1052's hard landing at
+  150 ms THE SERVER'S OWN CRAFT is below the terrain at 17 consecutive ticks (112624036061 to ..077, 142 ms), the deepest
+  -1.074 m; at the tick of the lowest point drawn (..076: -0.981 m drawn) the server's craft's lowest point is -1.007 m
+  (its broken landing legs, 9 parts, origin 8.043 m): after the touchdown and the four `jointBroken` of its legs (..062)
+  it falls on at 7.8 to 8.0 m/s with no contact force until its descent stage is destroyed (..078). Probe:
+  `out/scratch/netcode-client/b10/landingDepth.probe.test.ts`, log `probe-landing-1052-rtt150.log` (an export of
+  69bde095; not a proof of a commit, a measure).
+- ITEM 3 (the session's level): WAITS FOR THE UNIVERSE'S COMMIT (the host's stream carrying the record; not named yet).
+  ITEM 4 (the lines): next, on the last commit of mine if item 3 has not come.
 
 ## BUILDER 9, THE FIX ROUND CLOSED (2026-12-07): superseded by builder 10's section above where they differ
 
