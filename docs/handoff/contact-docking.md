@@ -19,7 +19,7 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   BUILT - two new input kinds change the island's bytes (codec version 6): your word.** THREE NEW REDS OF ANOTHER PACKAGE, green
   on 006f0605 and red on a4b47578 (netcode-client builder 12): tests/unit/client/crash.test.ts:140 (seed 6, `resyncsAsked`
   expected > 0, got 0), weldCut.test.ts (seed 1116, the welded piece not a member through the cut), weldRing.test.ts:46
-  (TypeError reading 'tick').
+  (TypeError reading 'tick') - all three restated since by their owner in 9bc08f87 (not run by me).
 
 - 2026-12-08, builder 15, RUNNING (section 20): **BOTH ITEMS COMMITTED. 913e8e99 THE ISLAND FIXTURES CARRY THEIR DEFINITIONS:
   PROVEN** - fixtureV1..V5 green on its export (the eight-directory gate: 10 red, none of them a fixture) AND in a private export
