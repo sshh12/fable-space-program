@@ -230,8 +230,17 @@ mission's red phases); (4) request `ocean-24` (bright white flat shapes on the n
   `pad-sunset`, `ascent-cloud-deck`, `ascent-10km`, `ascent-40km`. The decal atlas's fifteen are at 0 px (cured
   back onto the references by then); `sweep-rails-warp` 0 px. Tolerance checkpoints the same (`lunar-touchdown`
   mean 0.0008, the sweeps 0).
-- g2 (class gpu-shared, `logs/b2-g2-suites.log`): the ocean's exact spec and the terrain's smoke, integrity, pops,
-  views - queued.
+- g2 (class gpu-shared, `logs/b2-g2-suites.log`, 16.2 min), PAGES OF f823920f (they hold 681f6ba4, item 2):
+  **21 OF 23 GREEN**. The ocean's EXACT SPEC 4 OF 4, every asserted pair 0 px (near-sea-stepped, shoreline,
+  splashdown, splashdown-stepped). The terrain's POPS 7 of 7 (the control sees its pops; no pop on the earth and
+  moon descents, the moon approach, each also with streaming delayed 500 ms), SMOKE 1 of 1, VIEWS 2 of 2 (47
+  pictures, looked at as a sheet: nothing missing, nothing out of place), INTEGRITY 7 of 9: RED, "no cracks or
+  holes along a descent" on both bodies AT ITS FIRST CAPTURE (400 km, 2 frames after the first move: 735,497 and
+  794,354 px of the hole marker - THE WHOLE DISC, no terrain drawn at all, `out/screens/terrain/holes-earth-400000-
+  2.png` looked at). The reading: since b141ea8b (terrain-render 16.2a) the start no longer waits for the
+  terrain's pipelines and the feature draws nothing until they exist; this case captured two frames after the
+  page reported ready. The case was not flown after that commit (16.0 job 6 never ran). The spec now waits for
+  the terrain to settle once before its descent (`integrity.spec.ts`); to be flown again (g4).
 - THE RESIDUE AT KA LAE'S 2 km CAMERA: the pair of pages that differ by this round's files alone is a22050eb
   (`pages.mjs before 9fddc0b6 291e48ef`: 9fddc0b6 with the round's 10 files as in 291e48ef, a commit object on no
   branch) against 9fddc0b6 - to be flown.

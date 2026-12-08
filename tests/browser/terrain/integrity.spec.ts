@@ -36,6 +36,10 @@ for (const site of [
     test.setTimeout(10 * 60_000);
     // Magenta is drawn behind everything where a ray hits the sphere R + silhouette: any hole shows it.
     await openLab(page, { scene: site.body === 'moon' ? 'lunarOrbit' : 'lowOrbit', paused: 1, magenta: 1, silhouette: site.silhouette, body: site.body, lat: site.lat, lon: site.lon, alt: 500e3, heading: site.heading, pitch: -70, sun: site.sun });
+    // The terrain's start no longer waits for its pipelines (terrain-render hand-off 16.2a, b141ea8b): until they
+    // exist the feature draws nothing at all, and the whole disc shows the hole marker. What this case looks for are
+    // holes in a surface that is drawn: it begins once the terrain has started (its pipelines in, the view settled).
+    await settle(page, 2);
     let worst = 0;
     for (const [height, pitch] of DESCENT) {
       await place(page, site.body, site.lat, site.lon, height, site.heading, pitch);
