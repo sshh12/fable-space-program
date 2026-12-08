@@ -19,5 +19,19 @@ test('B20: the low lunar orbit at low sun, the checkpoint view', async ({ page }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, image);
   console.log(`[b20] ${file}`);
+  // The same view with the terrain's casting into the sun's cascades off, then with the core's screen-space contact
+  // shadow off instead (the blotches are speckled shadows in the lee of ridges: whose shadow).
+  type W = Window & { __integration?: { handles: Record<string, unknown> }; __lab?: { renderer: { setContactShadow(p: { enabled: boolean }): void } } };
+  type TerrainHandle = { debug: { setShadowCasting(v: boolean): void } };
+  const terrainKey = await page.evaluate(() => Object.keys((window as W).__integration!.handles).find((k) => k.startsWith('terrain.')) ?? null);
+  console.log(`[b20] the terrain's handle: ${terrainKey}`);
+  if (terrainKey !== null) {
+    await page.evaluate((key) => ((window as W).__integration!.handles[key] as TerrainHandle).debug.setShadowCasting(false), terrainKey);
+    fs.writeFileSync(file.replace('.png', '-nocasting.png'), await captureDeterministic(page, 64, 300_000));
+    await page.evaluate((key) => ((window as W).__integration!.handles[key] as TerrainHandle).debug.setShadowCasting(true), terrainKey);
+  }
+  await page.evaluate(() => (window as W).__lab!.renderer.setContactShadow({ enabled: false }));
+  fs.writeFileSync(file.replace('.png', '-nocontact.png'), await captureDeterministic(page, 64, 300_000));
+  await page.evaluate(() => (window as W).__lab!.renderer.setContactShadow({ enabled: true }));
   expect(await page.evaluate(() => window.__test!.errors), 'page errors').toEqual([]);
 });

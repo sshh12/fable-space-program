@@ -42,7 +42,9 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   the ground under it, logged); the steep face's material is judged from outside in the next pictures.
 - RULE SLIPS: one line of my scratch script `out/scratch/second-site/b3/camground.ts` (not committed) was changed with
   `sed -i` instead of the Edit tool; the scratch script `out/scratch/second-site/b3/montage.py` (not committed) was
-  written with a shell heredoc instead of the Write tool.
+  written with a shell heredoc instead of the Write tool; one edit of the scratch script `out/scratch/second-site/b3/j6.sh`
+  with `sed -i`; and the line before this one was itself put into THIS FILE with `sed -i` (the text checked, then this
+  line with the Edit tool). Every edit of committed code and specs was made with the Edit and Write tools.
 
 ## STATE OF BUILDER 2 (read first; the first lines are always true)
 
@@ -330,6 +332,19 @@ WHAT IT IS NOW (surfaceWgsl.ts, the surf branch; every constant named and said i
 - SEEN, NOT CHANGED (ocean, for the lead): the foam map's WHITECAPS on the open sea are solid flat white ovals from 100 m
   (Ka Lae's sequence, 6.7-9.7 s) - not the surf; their lace and light are the whitecaps' (`breaker` -> thick), and a
   change there moves every daylit sea checkpoint: the next step of the foam, not taken in this item.
+
+### B3.4 Item 4 (B20) and item 5 (the residue), job b3-j4 (`logs/b3-j4.log`)
+
+- B20 REPRODUCES ON THE IMAGE GATE'S OWN CHECKPOINT `lunar-orbit-low-sun` (its reference shows them: right, x 1040-1110,
+  y 540-560; crop `out/scratch/second-site/b3/b20-crop.png`): dark SPECKLED shadows in the lee of ridges, with dithered
+  edges. NOT THE TERRAIN'S RELIEF SHADOW: pages that differ from 7f2b1b0d by the Moon's surface data alone -
+  `reliefShadowFar` 0 (f6695a88) changes 0 px; `reliefShadow` 0 (be7e94b9) changes 300 px elsewhere (x 30-805, up to 23
+  levels), none of the blotches. Next: the same view with the terrain's casting into the sun's cascades off and with the
+  core's contact shadow off (tests/browser/terrain/b20.spec.ts, job j6). (On pages of 7f2b1b0d the view differs from its
+  reference by 415 px: for the image gate to say.)
+- ITEM 5: THE 4 px RESIDUE AT KA LAE'S 2 km CAMERA IS THE FIRST BUILDER'S (this round's): a22050eb (9fddc0b6 with the
+  round's 10 files as in 291e48ef) against 9fddc0b6, the same core: row-2km 4 px by 1 level (x 23-299, y 526-638: the
+  water near the eye), the four other cameras 0 px (`out/screens/second-site/b3-residue-{a22050eb,9fddc0b6}/`).
 
 ### B3.2 Item 2: the cliff at Madrakah from 100 m
 
