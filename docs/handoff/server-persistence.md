@@ -7,7 +7,18 @@ first touch, a call the wire has no carrier for, so the island is sent whole, an
 every operation stamped before it); the sender never saw them (0 state forms handed, pushed, offered, released; none
 held, superseded or dropped). The proof read the operations from the FIRST `islandEnter` only. The replica's
 difference at the end is the harness's kind `inContact` (the third pair rests in contact: 2.4 um, its spin), the only
-kind of difference in the whole flight. Traced on exports of a7886783, both streams (`b17/weldTrace-*.txt`).**
+kind of difference in the whole flight. Traced on exports of a7886783, both streams (`b17/weldTrace-*.txt`). ON PROTOCOL
+10 (netcode-client's a0b3442c, after this verdict) that call travels as an `input` operation and the 6 state forms are
+GIVEN (75e86e23).**
+
+**WHERE IT STANDS (16:10Z): items 1, 2, 4, 6 IN AND GREEN; item 3 red and named (the scene's, the lead's word); item 5
+built, its runs under way. ITEM 6: `shared: true` IS COMMITTED (a3a91553) with the sender's half of the throw
+(e8728f91: a frame states every list's wire bound); the ordinary flight log's words with the bound on = with it off
+(sha256 50f7a948...); the cut is the product's: 360 -> 491 batches in the rig; on the stack five under thrust +0.3 to
+0.4 kB/s to the store (1.3 to 1.6 %), one under thrust with four standing on pads +0.7 to 0.8 kB/s (31 -> 145 batches a
+second: an island on rails lands every control tick under the cut). ITEM 4 ON THE STACK: the kill row's seeds 106 and
+124, red at 258.3 and 275.0 ms, re-ran 33.3 and 75.0 ms (served 913a96e4, one isolate). wreckStream restated for
+protocol 10 (75e86e23).**
 
 **BUILDER 17's RUNNING STATE (2026-12-08 from 14:15Z machine time, kept true at every commit; builder 16's list below
 it stands where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 17, IN ORDER: (1) trace wreckStream's
@@ -74,7 +85,13 @@ ITEMS DONE (builder 17):
   of the scene's reserved copies commits them (`input reservation`, a call the wire has no carrier for) and the island
   of 35 members is sent whole, 5 times in the first 2.8 s, each followed by every member told whole (126 of the 213
   outcomes whole, where the scene on a bare island makes 79 outcomes): A COST OF THE STREAM FOR A WRECK OF COPIES (the
-  universe's `UNCARRIED`), stated for the lead, not a fault of delivery.
+  universe's `UNCARRIED`), stated for the lead, not a fault of delivery. PROTOCOL 10 (netcode-client's a0b3442c and
+  84876910, after 47b959d7) CARRIES THAT CALL as an `input` operation: on f4a0b3a5 the cause and weld cases went red
+  (the stream's `input` operations met as unreported operations; the tens scene no longer waits at 9,000 B/s: 115
+  outcomes, all state forms, no whole island but the first, at every link from 1,000 to 9,000 B/s, no resync).
+  RESTATED (75e86e23): `input` operations kept apart like `stepped` records; the cause case's link 1,500 B/s (the arm
+  without the loan holds 25 records for the cap, an outcome 58 ms late; with the loan none, 25 ms: on protocol 10 an
+  outcome is never more than a flush late, the frames wait), its precondition by those counts; the law unchanged.
 - **ITEM 4 (6c12b057): A SPAWN'S PASS NO LONGER BUILDS THE COLLISION SURFACE UNDER ITS PAD.** WHAT THE PASS WAS MADE OF
   (`b17/spawnPass.test.ts`: the unit rig, one isolate, the default rules, ON THE BAKED TILES through the server's
   terrain authority as `server/shard/isolate.ts` makes it; five pilots under thrust on Ka Lae lc-4..lc-8 with the stack
@@ -97,7 +114,13 @@ ITEMS DONE (builder 17):
   its own warm-up under a slice); its twin without the cure, `b17/padSurfaceTwin.test.ts` on d5a0b807, red: 12,763
   vertices in one pass. NOTED: the terrain's collision memo is not a function of the point to the bit - the craft's own
   warm-up 20 micrometres aside (the last bits of the direction between two ticks) found 2,628 of 15,000 missing on a
-  disc warmed whole, 248 or 0 with the metre's margin (src/terrain's, not traced).
+  disc warmed whole, 248 or 0 with the metre's margin (src/terrain's, not traced). ON THE STACK (`b17/runs.sh K1
+  kill-seeds-106.124`, one isolate, served 913a96e4 which holds 6c12b057; 15:48Z to 15:50Z, 1 to 2 of the gate's cpu
+  slots held by others, two gpu): SEED 106 RE-RAN 33.3 ms (was 258.3), SEED 124 75.0 ms (was 275.0): both green; the
+  shard's longest pass before each kill 2.4 and 2.9 ms; the writer's largest age before the kill 224.8 ms (wait 197.5 +
+  commit 27.4) and 220.8 ms (209.0 + 11.8) - the writer's tail of item 5 is still there, under the row because the
+  pass no longer adds to it (`b17/kill-seeds-106-124-kill-seeds-106.124-K1.json`). NOT RUN: the other three reservation
+  points (49, 148, 175) and seeds 0 to 199 again on the cure.
 - **ITEM 5, THE DECISION BUILT (302977e2): `tail`'s p99 FROM AT LEAST 1,000 AGES, AND THE LARGEST AGE A LINE OF ITS OWN.**
   CHOSEN: THE SUITE RUNS LONG ENOUGH (its pilot alone under thrust `TAIL_ALONE_S`, default 240 s, the ascent's script
   recorded to cover it: some 1,050 transactions at the writer's four a second), NOT A POOL: a stack serves HEAD, and on
@@ -106,15 +129,37 @@ ITEMS DONE (builder 17):
   216.67 ms as before; THE LARGEST AGE AND THE CONTROL TICK ITS PASS STEPPED against the kill row's 250 ms is its own
   line; both soft (both read in every run). Runs: below when flown.
 - **ITEM 6: REQUEST universe-directory-42 IS CURED (the universe's 95d260b8, 14:23Z): parts 1 and 2.** ON THIS SIDE OF THE
-  THROW (the lead's question): YES, NEEDED AND BUILT (uncommitted at this line): `DirectoryCore.frame` encoded every
+  THROW (the lead's question): YES, NEEDED AND BUILT (e8728f91): `DirectoryCore.frame` encoded every
   message with nothing between a `WireEncodeError` and `ShardCore.passOnce`, so ANY content over a wire bound (a
   `carryLimit` of a carried assembly of more than 64, any list) killed the pass; `server/shard/wireBound.ts`
   `encodeBounded` cuts a list or record over its bound to the bound at the place the wire's own error names (the first
   kept; the message handed in is copied, not changed), leaves out a message the wire cannot carry for another reason,
   and the frame logs (`wire-bound`) and counts (`DirectoryCore.wireBound`) both; case tests/unit/server/
   wireBound.test.ts (a clock naming 201 vessels: carried with 64, through a shard's pass and on the encoder alone).
-  `shared: true` laid in (server/shard/core.ts both host options, seam.ts, seam.test.ts's host) with builder 16's
-  server-level case as tests/unit/server/stepBound.test.ts: flown next.
+  **`shared: true` IS IN (a3a91553**: server/shard/core.ts both host options, seam.ts, seam.test.ts's host) with
+  builder 16's server-level case as tests/unit/server/stepBound.test.ts: Bob at his due tick after 88 of 90 passes and
+  never behind; the pile of 201 steps 5 times in 90 passes (work 3,657 a step against 69 a tick), the law in every
+  window, behind 42 of 90, Ann told; the twin (`host.work.rules` off) never behind, at its due tick after 89 of 90 and
+  ONE STRIDE (4 ticks) AHEAD of it once - the twin's line restated to a stride of the canonical cut (an unbounded island
+  standing a control tick past its plan's due tick: the universe's to say whether that is the cut's, not traced) - and
+  the law red. NOTED, not this package's: Ann is told "KEEP OUT: this island is above its vessel budget and runs
+  behind" once a pass or so while the pile is behind (dozens in 90 passes). THE ORDINARY FLIGHT LOG (`b17/record.test.ts`
+  over 75e86e23, `b17/record-*.json`): WITHOUT the change 1,340 words, sha256
+  78269771dcfc5a83b7aef5b97f203eed999310a976b7dd203ed6fde89e054fa4, 360 batches; WITH IT, the bound on AND the bound off
+  THE SAME 1,471 WORDS, sha256 50f7a94872b8911f3ca4b43d82e52ef1b97e416aa3f575c6b12cb1bd8bf8ba4b (one isolate and two threads
+  alike), 491 batches: THE BOUND COSTS THE ORDINARY FLIGHT NOTHING; THE CUT IS THE PRODUCT'S (360 -> 491 batches, the
+  frames and clocks of the sessions as many as before: 492 server, 13 clock). IN BYTES A SECOND, THE STACK (five.test.ts
+  now states the store's batches, rows and bytes a second; before = served 6c6632f2 without the change, after = 27d15cbe
+  / b02b56f3 with it; worker shape first; 0 to 2 of the gate's cpu slots held by others):
+  | | worker before | worker after | one isolate before | one isolate after |
+  |---|---|---|---|---|
+  | FIVE UNDER THRUST: store B/s; batches/s; rows/s | 24,768; 32.1; 160 | 25,159; 31.8; 159 | 24,772; 32.0; 159 | 25,094; 32.1; 160 |
+  | ONE UNDER THRUST, FOUR SEATED ON PADS: store B/s; batches/s | 3,298; 31.3 | 4,035; 144.6 | 3,325; 32.1 | 4,093; 145.6 |
+  | five: vCPU (row 0.15); main thread; sockets B/s; commit p99 | 0.210; 9.3 %; 20,044; 11.2 | 0.214; 8.7 %; 20,318; 12.8 | 0.124; 4.3 %; 20,345; 8.8 | 0.129; 4.3 %; 20,335; 12.4 |
+  WHAT THE CUT COSTS: five under thrust +0.3 to 0.4 kB/s to the store (+1.3 to 1.6 %, the batches as many); an island on
+  rails (a craft seated on a pad) lands every control tick under the cut, so one under thrust with four seated goes from
+  31 to 145 batches a second and +0.74 to 0.77 kB/s (about 190 B/s a seated craft). One isolate's vCPU 0.124 / 0.129
+  meets the row's 0.15 in both runs; the worker shape's 0.21 does not.
 
 **BUILDER 16's RUNNING STATE (2026-12-08 from 12:59Z machine time, kept true at every commit; builder 15's list below
 it stands where this one does not say otherwise; this lane is not the project's first priority). THE LEAD'S ORDER TO
