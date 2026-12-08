@@ -34,6 +34,7 @@
  */
 import type { SpawnRequest } from '@/core/contracts/session';
 import { padLocationOf } from '@/core/defs/sites';
+import { showWarmRoots, type WarmState } from '@/core/ui/warmRoots';
 import { pageStorage, readPrefs, writePrefs, type MenuPrefs } from './prefs';
 import { calibrateScreen, settingsScreen } from './settingsScreen';
 import { progressWords, type SettingsSection } from './settingsView';
@@ -218,14 +219,16 @@ export function createShell(deps: ShellDeps): Shell {
   let calibrating: { words: string } | null = null;
   let lastPrefs = '';
   /** The next screens rastered ahead (`warmAhead`, request shell-menu-12): where that stands, for the test hook. */
-  const warm = {
-    state: (deps.warmAhead === false ? 'off' : 'waiting') as 'off' | 'waiting' | 'loading' | 'shown' | 'done',
-    screens: [] as string[],
+  const warm: WarmState & { screens: string[]; pictures: number } = {
+    state: deps.warmAhead === false ? 'off' : 'waiting',
+    roots: 0,
+    screens: [],
     pictures: 0,
-    frames: [] as HTMLElement[],
-    shownAt: null as number | null,
-    removedAt: null as number | null,
+    shownAt: null,
+    removedAt: null,
   };
+  /** Takes the warm roots out at once (src/core/ui/warmRoots.ts `showWarmRoots`); null before they went in. */
+  let endWarm: (() => void) | null = null;
   const savePrefs = (): void => {
     const st = machine.state();
     const prefs: Partial<MenuPrefs> = { tab: st.main === 'hub' ? st.tab : (stored.tab ?? 'play'), startView: sel.startView, craftName: sel.craftName.slice(0, S.NAME_MAX), uiScale };
@@ -1481,25 +1484,11 @@ export function createShell(deps: ShellDeps): Shell {
     // A picture that cannot be had is drawn by neither the screen nor its warm copy: the copy goes on without it.
     void Promise.all(pictures.map((url) => decodePicture(url).catch(() => undefined))).then(() => {
       if (warm.state !== 'loading') return;
-      for (const f of frames) deps.root.append(f);
-      warm.state = 'shown';
-      warm.frames = frames;
-      warm.shownAt = performance.now();
-      let n = 0;
-      const next = (): void => {
-        if (warm.state !== 'shown') return;
-        // A list's scroll cue comes in as the live screen's does: a frame after the list, by its transition.
-        if (n === 0) for (const f of frames) for (const b of Array.from(f.querySelectorAll<HTMLElement>('.sh-scrollbox'))) b.dataset['more'] = 'true';
-        if (++n < WARM_FRAMES) {
-          requestAnimationFrame(next);
-          return;
-        }
-        for (const f of frames) f.remove();
-        warm.frames = [];
-        warm.state = 'done';
-        warm.removedAt = performance.now();
-      };
-      requestAnimationFrame(next);
+      // In for WARM_FRAMES displayed frames and out (src/core/ui/warmRoots.ts, the HUD's mechanism too). A list's
+      // scroll cue comes in as the live screen's does: a frame after the list, by its transition.
+      endWarm = showWarmRoots(deps.root, frames, warm, (n) => {
+        if (n === 1) for (const f of frames) for (const b of Array.from(f.querySelectorAll<HTMLElement>('.sh-scrollbox'))) b.dataset['more'] = 'true';
+      });
     });
   };
 
@@ -2143,19 +2132,12 @@ export function createShell(deps: ShellDeps): Shell {
       practiceFlow?.dispose();
       for (const off of storeOffs) off();
       deps.publishScrim([]);
-      for (const f of warm.frames) f.remove();
-      warm.frames = [];
-      if (warm.state === 'loading' || warm.state === 'shown') warm.state = 'done';
+      endWarm?.();
+      if (warm.state === 'loading') warm.state = 'done';
       root.remove();
     },
   };
 }
-
-/**
- * Displayed frames a warm root stays in the page (`warmAhead`): it goes in before the first, comes out in the
- * callback of the last; the frames between are the ones Chrome rasters it for.
- */
-const WARM_FRAMES = 3;
 
 /** The pictures a built screen draws: the URLs of its elements' background images. */
 function pictureUrls(f: HTMLElement): string[] {
