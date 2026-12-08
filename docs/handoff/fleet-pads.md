@@ -10,11 +10,12 @@ THE HORIZON (a heavy pad's 150 m tower, its 195 m masts and wires behind LC-1's 
 further left); nothing of LC-1 moves. Side-by-side crops: out/screens/fleet-pads/baselines/crop-pad-noon.png and
 crop-pad-sunset.png (reference, actual, the differing pixels); actuals beside them. For the lead to re-record. Request fleet-data-9 (item 3)
 NOT cured: both placements are in the assemblies, not in the vehicles' files (the request's fleet-pads section).
-Item 4 (the families' markings): the atlas baked and the parts' files written IN THE WORKING TREE, NOT COMMITTED
-(data/defs/visuals/parts/livery.json, solstice-s1, azimuth-s1, azimuth-fairing, kestrel-sm-fairing; public/assets/
-vehicle/decals*.png and coarse/; src/render/vehicle/decals.ts `motif`; tools/vehicle/bake-decals.ts): commit them
-together, then their pictures (out/scratch/fleet-pads/markings.json with tests/browser/vehicle/fleet.spec.ts) and
-the image gate (the atlas grew in its free corner: no existing rect moved; the lunar stack's models hash the same).
+Item 4 (the families' markings): COMMITTED in 4444148d (livery, the four parts' files, the baked atlas and its
+ORM, cut and coarse copies, the bake's `motif`). Their pictures: out/scratch/fleet-pads/markings.json with
+tests/browser/vehicle/fleet.spec.ts into out/screens/fleet-pads/markings/ (queued at the hand-off's last state);
+the image gate on 4444148d NOT flown (the atlas grew in its free corner - two roundels at the end of the last shelf,
+the two wordmarks on a new one - and no existing rect moved; the lunar stack's models hash the same as fleet-models'
+last check; a coarse mip near the new entries could still differ by a level: the gate says).
 
 LEFT IN THE WORKING TREE, NOT MINE TO KEEP: 24 untracked files data/defs/sites/<site>.lc-<n>.structures.json, the
 layout tool's first output form (a file a pad), replaced by structures written inline into the site files (a `$ref`
