@@ -154,9 +154,13 @@ interface Job<Enc, Img, Tex> {
 export const DEFAULT_PIECE_TEXELS = 2048 * 64;
 /**
  * Bytes handed to the GPU a frame by the mesh store's texture writes (and the features' geometry that takes from
- * the same budget). Derived in docs/handoff/core-textures.md from the GPU process's cost of a band, measured.
+ * the same budget): 2 MiB, four bands of a 2048-wide map. DERIVED (docs/handoff/core-textures.md;
+ * tests/browser/render-core/textureBands.perf.spec.ts): the GPU process spends 0.29 to 0.46 ms per MiB of bands
+ * in its WebGPU batches (0.83 in the noisiest fit), 0.03 to 0.10 ms per MiB of mip levels, about 1 ms of its own a
+ * frame. The page's uploads were allowed 2 ms a frame (ARCHITECTURE 29): the same 2 ms of the GPU process at the
+ * dearest rate is 2.4 MiB, rounded down to 2 MiB (no display interval of 33 ms at any budget measured, to 16 MiB).
  */
-export const TEXTURE_UPLOAD_BYTES_PER_FRAME = 1 << 20;
+export const TEXTURE_UPLOAD_BYTES_PER_FRAME = 2 << 20;
 /**
  * The page-time figure the budget was once given in, kept as its unit for `setUploadBudget(ms)`: 2 ms is the
  * default budget of bytes, 8 ms (a held transit) four times it.

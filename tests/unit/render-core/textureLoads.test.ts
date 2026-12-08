@@ -341,8 +341,8 @@ describe('texture loads: the order on the link', () => {
 });
 
 describe('texture loads: a budget of bytes a frame (request fleet-pads-1)', () => {
-  it('the budget is a mebibyte a frame by default, a band 64 rows of a 2048-wide map', () => {
-    expect(TEXTURE_UPLOAD_BYTES_PER_FRAME).toBe(MiB);
+  it('the budget is two mebibytes a frame by default (the derivation: textureLoads.ts), a band 64 rows of a 2048-wide map', () => {
+    expect(TEXTURE_UPLOAD_BYTES_PER_FRAME).toBe(2 * MiB);
     expect(DEFAULT_PIECE_TEXELS * 4).toBe(512 * KiB);
   });
 
