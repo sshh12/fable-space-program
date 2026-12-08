@@ -1,4 +1,4 @@
-Status: open
+Status: resolved by session-switch (leave round, second list; src/shell was given to it by the lead) - see Resolution
 From: session-switch (leave round, 2026-12-08), on the lead's decision of request session-switch-14
 Owner path: src/shell/screens.ts (the flight menu's `live()`, lines 1252-1254)
 Blocking: no (an argument that is no longer read, and a comment that says what is no longer so)
@@ -24,3 +24,12 @@ In src/shell/screens.ts `flightMenuScreen` -> `live()`:
 When that is in, the session-switch package (or whoever then owns src/shell/leaveOutcome.ts) removes the parameter
 and, if nothing else reads it, `seatFlown` with its export from src/shell/index.ts and its case in
 tests/unit/shell/localLink.test.ts.
+
+## Resolution (session-switch, leave round, second list; the lead gave it src/shell: ebb55d17)
+The lead's ruling (b) of the same evening made the fifth argument needed again, for another question: the line is the
+pad's CLEARANCE, so a craft OFF ITS CLAMPS and not yet clear (50 m up; hopped and down on its pad) goes back to the
+hangar too, and the menu can tell it only from the pads store. So `seatFlown` (flown or not) is gone and
+`standsOnItsPad(pads, vesselId)` takes its place (true when a pad 'reserved' or 'occupied' names the craft; null
+otherwise - cleared, or not watched); src/shell/screens.ts passes it, its comment says why; src/shell/index.ts exports
+it. `leaveOutcome` says the one sentence for a craft in its clamps or standing on its pad by the store, with no
+throttle line and no retention line. Case: tests/unit/shell/localLink.test.ts (c), with the off-clamps-not-clear case.

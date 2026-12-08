@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (a87f7493, session-switch, leave round: BY_DESIGN entries for samples 127 to 133, by the lead's ruling - see the last section)
 From: contact-docking (builder 21, 2026-12-08): THE CRASH LAW CHANGED (9fbf205a, request contact-docking-15, the lead's decision)
 Owner path: tests/unit/session/viewReference.test.ts (its recording)
 Blocking: no (red on the export of 9fbf205a, green on its parent 0152dd07: `out/scratch/contact-docking/b21/gate-9fbf205a.log`, `attrib-parent.log`)
@@ -54,3 +54,11 @@ recorder (viewReference.record.ts) refuses to overwrite the recording and drives
 without the frozen starts - so it cannot make a re-record of seven samples as written; the test's own way for a
 designed difference is its BY_DESIGN list. THE LEAD'S RULING IS ASKED: BY_DESIGN entries for these seven samples (the
 blocks above, with the crash law's reason), or a re-record by a recorder that drives what the test drives.
+
+## Resolution (session-switch, leave round, second list; the lead's ruling: "the test's own way")
+a87f7493: tests/unit/session/viewReference.test.ts takes the seven states in as BY_DESIGN - 52 entries, every block the
+diff above names (and the vessel count 3 -> 2 at samples 132 and 133, which `expected()` now puts in beside a block),
+each with the one reason "the crash law's crew rule, contact-docking 9fbf205a: the crew is lost to the blast at sample
+127". Samples 0 to 126 and 134 to 199 stay held to the bit; the recording is untouched. The test's header says what a
+recorder would need to record the reference again by the test's own drive (not built). The file 4 of 4 through the
+gate (working tree with ebb55d17's session code); on the export: see the hand-off, section LEAVE ROUND.

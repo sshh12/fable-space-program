@@ -58,3 +58,19 @@ Blocking: no (a sentence of the menu is false on a server in one case; two unive
 - NOT CHANGED, A RULING ASKED: a launch while seated (`universe.spawn` from a seat) keeps a FLOWN craft on its pad (the
   Practice launch queue is built on it; the server refuses a spawn while seated); the shared directory's line is the
   pad's CLEARANCE (1,500 m up, 1,000 m off), not the clamps' release.
+
+## Resolution, second list (session-switch, leave round, 2026-12-08, on the lead's rulings (a) and (b) and item 3)
+- ebb55d17. THE LINE IS THE PAD'S CLEARANCE (ruling (b)), measured in src/session/local.ts as the shared directory does
+  (src/universe/pads.ts `clearOfPad`: height over the pad's point and distance from it against the rules'
+  `pads.clearAltitude` and `pads.clearDistance`), at the control ticks and at every leave: a craft that has not cleared
+  its pad when its pilot leaves it goes back to the hangar - in its clamps, 50 m up, hopped and down again; once clear
+  it is a ship of hers and never stands on a pad again (item 3). A LAUNCH FROM THE SEAT IS LEAVING IT (ruling (a)): at
+  its commit point. THE PRACTICE LAUNCH QUEUE IS GONE (no LocalSession can hold two pads: its case is removed, the queue
+  is a shared universe's). The flight menu's sentence follows the same line (src/shell/leaveOutcome.ts reads the pads
+  store: request shell-menu-15, resolved in the same commit).
+- ITEM 3 PROVEN RED FIRST, then cured: tests/unit/session/landedShip.test.ts (the golden lander at rest on the Moon; a
+  launch to its pad rolled it back before ebb55d17; kept after).
+- NOT TAKEN OVER (said for the lead): the directory frees a pad for the next in its queue only when its launcher also no
+  longer threatens it (`threatensPad`: below `rangeSafetyAltitude` with its impact point inside the keep-out); the
+  session's line is `clearOfPad` alone - it has no queue, and the impact point would ask the terrain during the ascent.
+  On a server a craft left between the clearance and the end of that threat is rolled back; in a LocalSession kept.

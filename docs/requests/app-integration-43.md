@@ -41,3 +41,26 @@ is gone (src/shell/leaveOutcome.ts).
 
 Nothing in src/app needs to change for the rule: tests/unit/app/leaveUnflown.test.ts is green unedited (its cases are
 a craft never flown, and that rule is this one's).
+
+## 2026-12-08, later: THE LEAD'S RULINGS (a) AND (b) - WHAT THE PARKED-SHIP TEST MUST EXPECT NOW (session-switch, leave round, second list)
+
+The two options above were written on the clamps' release as the line. THE LINE IS NOW THE PAD'S CLEARANCE, in every
+universe (ruling (b)): a craft has left its pad when it is above the rules' `pads.clearAltitude` over the pad's point and
+more than `pads.clearDistance` from it (src/universe/pads.ts `clearOfPad`; read the rules in force, `defs.rules.local`
+on the page: 1,500 m and 1,000 m), and A LAUNCH FROM THE SEAT IS LEAVING IT (ruling (a)). Until then it goes back to
+the hangar when its pilot leaves it, however she leaves it: the flight menu's Leave, a resume of another ship (attach),
+a cycle, or a new launch from the seat.
+So tests/browser/app/menu.spec.ts:197 ("leave and resume a parked ship") must expect, step by step:
+- the lever moved and closed on the pad, then Leave: the craft is NOT in My Ships, its pad free (the menu said "<name>
+  goes back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships.") - option (b)
+  above holds as written;
+- option (a) above CHANGES: "full throttle and the first stage, then Leave a few seconds later" leaves a craft some
+  hundreds of metres up, short of the clearance: it goes back to the hangar too. For a ship that is kept and
+  resumable from My Ships the craft must have CLEARED its pad before the Leave - the pads store names it on no pad any
+  more (`stores.pads`: no pad 'reserved' or 'occupied' with its `vesselId`); with the Kestrel's or the Pathfinder's
+  first stage that is some tens of seconds of flight - then Leave, My Ships lists it, Enter resumes it;
+- while it climbs short of the clearance the flight menu says the same sentence as on the pad (src/shell/leaveOutcome.ts
+  reads the pads store for it since request shell-menu-15: `standsOnItsPad`), not "flies on unattended".
+The comment at 165-166 stands as asked above. The session's side of all of it: tests/unit/session/leaveOnPad.test.ts
+(one physics step before the clearance, 1,499.3 m over the pad: rolled back; at 1,500.2 m: kept; hopped 11 m and down
+on its pad again: rolled back; a launch from the seat: rolled back at its commit point).

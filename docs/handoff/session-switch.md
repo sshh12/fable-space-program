@@ -6,7 +6,56 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## LEAVE ROUND (2026-12-08, a short round of two items: requests session-switch-14 and session-switch-13) - THE NEWEST LINE IS THE TRUTH
 
-STATE, step 3 - THE ROUND'S END (context: about 215k tokens used of 1M; the tree clean in this round's paths): ITEM 1
+STATE, step 4 - THE SECOND LIST (the lead's rulings (a), (b), items 3 and 2 again, shell-menu-15; context: about 330k
+tokens used of 1M): BUILT AND COMMITTED (ebb55d17 code and cases, a87f7493 the view reference), CPU GATES GREEN, THE
+BROWSER JOB QUEUED (tests/browser/menu/menu.spec.ts and tests/browser/app/leaveBoard.spec.ts, class gpu-shared, log
+out/scratch/session-switch/leave-round/b2-browser.log).
+- THE RULE NOW (src/session/local.ts `onPad`, `notePads`, `clearOfItsPad`, `standsOnItsPad`): A CRAFT THAT HAS NOT
+  CLEARED ITS PAD WHEN ITS PILOT LEAVES IT GOES BACK TO THE HANGAR AND THE PAD IS RELEASED, flown or not - in its clamps,
+  50 m up, hopped and down on its pad again. THE LINE IS THE PAD'S CLEARANCE, the shared directory's own measure
+  (src/universe/pads.ts `clearOfPad`: the height over the pad's point and the distance from it against the rules'
+  `pads.clearAltitude` and `pads.clearDistance`; about another body it has left), taken at the session's control ticks
+  and at every leave. LEAVING: `detach`, `attach` to another vessel, `cycleActiveVessel`, and A LAUNCH FROM THE SEAT
+  (ruling (a): at its commit point; until then the request changes nothing). A CRAFT ONCE CLEAR NEVER STANDS ON A PAD
+  AGAIN (item 3): the pads store counts a craft from its seat on the pad until its clearance, wherever it is, and
+  never after. THE PRACTICE LAUNCH QUEUE IS GONE: only the craft the pilot sits in can stand on a pad, and a launch
+  from that seat rolls it back, so no launch of a LocalSession waits (`ClientStores.launchQueue` is always null; the
+  queue is a shared universe's, its cases tests/universe's). `ShipRecord.liftoffTick` is unchanged: the clamps'
+  release, where the mission time counts from.
+- ITEM 3 PROVEN RED BEFORE THE CURE (tests/unit/session/landedShip.test.ts on the code of 6c43aaa7; log
+  out/scratch/session-switch/leave-round/r1-landed-red.log): the golden pilot of lunar-direct flies the vessel the
+  session put on ka-lae/lc-1 - it keeps its id, meridian-lunar, through every separation - to its lunar touchdown; ten
+  seconds at rest; lc-1 read 'occupied' by meridian-lunar, and a launch to lc-1 rolled the lander back on the Moon
+  (its row gone). GREEN after ebb55d17: lc-1 free, the lander passive on the Moon and in My Ships.
+- THE EDGE (tests/unit/session/leaveOnPad.test.ts, straight up at full thrust, the rule's own measure in the test): one
+  physics step before the clearance, 1,499.29 m over the pad: left, rolled back (in flight); at the step, 1,500.19 m:
+  kept. The hop of 10.8 m, down 0.55 m from where it stood, 2.39 m over it on what its clamps left: rolled back (it was
+  kept in the first list).
+- THE MENU (src/shell/leaveOutcome.ts, screens.ts, index.ts; request shell-menu-15 resolved): `standsOnItsPad(pads,
+  vesselId)` replaces `seatFlown`; one sentence for a craft that has not cleared its pad - "<name> goes back to the
+  hangar and the pad is released. Nothing is lost, and nothing is added to My Ships." - in its clamps and off them
+  short of the clearance (where the situation alone said "flies on unattended" or "stays where it is"), with no throttle
+  line and no retention line; the status says what the craft does (e.g. "IN THE ATMOSPHERE · ENGINES FIRING 100 %").
+- ITEM 2 (request session-switch-13, the lead's ruling): BY_DESIGN entries for samples 127 to 133 of qa-lunar-surface
+  (52: every block the diff named, and the vessel count 3 -> 2 at 132-133), one reason each; samples 0 to 126 and 134
+  to 199 held to the bit; the test's header says what a recorder would need (not built).
+- CASES RESTATED WITH THE REQUEST NAMED: tests/unit/session/universe.test.ts (the Practice queue's case removed, with the
+  reason; the fleet case frees the last pad at the clearance), lifecycle.test.ts (four cancelSpawn cases; three
+  between-ships cases leave past the clearance, `climbClear`), spawnMission.test.ts (the mission craft clears its pad
+  before the next launch from its seat), leaveNeverFlown.test.ts, neverFlown.test.ts, tests/unit/shell/localLink.test.ts.
+- GATES: THE GOLDEN FLIGHT ON THE EXPORT OF ebb55d17 (log m2-mission-ebb55d17.log): 38 of 39, the one red at
+  tests/mission/full-mission.test.ts:526 (the tile sets' identity) after lines 524 and 525 passed: d534fd6218d2189d at
+  596,915 steps. THE SUITE on the export of a87f7493 (log u3-a87f7493.log): 78 files, 548 passed, 1 skipped, 0 FAILED
+  (the parent's reds - the view reference, request session-switch-13 - are gone with item 2).
+- NOT TAKEN OVER, FOR THE LEAD: the directory frees a pad for the next in its queue only when the launcher also no
+  longer threatens it (pads.ts `threatensPad`: below `pads.rangeSafetyAltitude` with its impact point inside the
+  keep-out); the session's line is `clearOfPad` alone (no queue to serve; the impact point would ask the terrain during
+  the ascent). A craft left between its clearance and the end of that threat: rolled back on a server, kept here. AND:
+  in Practice a craft that cleared its pad and came back down onto it no longer holds the pad, so a launch there would
+  place the new craft on it (the server's range recovers a craft resting in the keep-out; Practice has no range).
+- REQUEST app-integration-43 (the app's parked-ship spec) has a dated section with what the spec must expect now.
+
+STATE, step 3 - THE FIRST LIST'S END (context: about 215k tokens used of 1M; the tree clean in this round's paths): ITEM 1
 DONE (6c43aaa7, 9785520d) AND FLOWN. ITEM 2 STOPPED BY THE LEAD'S OWN CONDITION (not re-recorded: see item 2; a ruling
 asked).
 - THE BROWSER JOB (one, class gpu-shared, PAGES OF e198dc33, which hold 6c43aaa7 and 9785520d; no file of src/session or
@@ -37,6 +86,10 @@ STATE, step 2 (context: about 200k tokens used of 1M): ITEM 1 BUILT (6c43aaa7; t
   request session-switch-13 (the crash law, contact-docking 9fbf205a), item 2 below. The boundary test 93 of 93.
 
 ### Item 1 - request session-switch-14: one rule in every universe
+
+(AS BUILT IN THE FIRST LIST, 6c43aaa7. SUPERSEDED BY THE SECOND LIST, ebb55d17 - see its section above: the line is
+the pad's CLEARANCE, not the clamps' release; a launch from the seat is leaving it; there is no Practice launch queue;
+a craft once clear never stands on a pad again. What follows is the first list's account.)
 
 - THE RULE (src/session/local.ts, the comment of `onPad`; `standsOnItsPad`): a craft that STANDS ON ITS PAD when its
   pilot leaves it goes back to the hangar and the pad is released, FLOWN OR NOT, in the command's turn (`rollBack`:
@@ -92,8 +145,9 @@ all 200 samples) without the frozen starts. The test's own way for a designed di
 
 ## MENU-ROUND (2026-12-08): request session-switch-12 resolved in 019d6192 - a craft that never flew and is left is rolled back at the leave, its pad free in the command's turn
 
-(SUPERSEDED IN PART BY THE LEAVE ROUND above: a FLOWN craft on its pad is rolled back too, and so is one the pilot
-switches away from by `attach` or `cycleActiveVessel`.)
+(SUPERSEDED IN PART BY THE LEAVE ROUND above: a FLOWN craft that has not cleared its pad is rolled back too, and so
+is one the pilot switches away from by `attach` or `cycleActiveVessel`, or launches from; the line is the pad's
+clearance.)
 `UniverseCommands.detach()` of a LocalSession: NO CALL CHANGES. What changes for the app: after `detach()` of a seat
 whose craft stood on its pad and was never flown, the pads store says 'free', the directory no longer has the craft,
 and the snapshot names no active AND NO FOLLOWED vessel (the session stands as a universe nobody has entered). What
