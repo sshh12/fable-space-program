@@ -170,6 +170,32 @@ export interface HostListener {
   journal?(islandId: string, row: JournalRow): void;
 }
 
+/**
+ * What a caller of the executor bounds (`UniverseHost.run`, `runAwaited`). AN ISLAND'S STEP IS BOUNDED BY ITS HOST BY
+ * COUNTS THE ISLAND REPORTS, NEVER BY A CLOCK (request universe-directory-36; review 1's finding 5: a pile of
+ * wreckage costs what its pairs cost, and what the weld rule may not take, launched craft in one pile, is bounded by
+ * nothing). An island that is not given what it needs to reach its due tick in the call is BEHIND by the rule that
+ * exists (U18 'overload': it dilates, its pilots are told, every other island holds its clock), and holds again when
+ * it reaches it. Being stepped later changes nothing an island does at a tick: its journal holds its steps, and a
+ * replay makes the same island; what the bound decides (which pass it falls behind in) is a function of the
+ * island's counts and the caller's up-time, the same in a second flight.
+ */
+export interface RunOptions {
+  /** At most this many single steps of one island in one call. */
+  maxSteps?: number;
+  /** The deferred lane's slice, ticks (default: the rules' `time.deferredSlice`). */
+  deferredTicks?: number;
+  /**
+   * At most this much WORK of one island in one call for every tick it is asked to go (`workOf`: the vessel steps
+   * it integrated, on the free, the probe and the pair-sub-stepped paths, as its `counters` count them); none: not
+   * bounded. A step is not begun once the call's work reaches it (a step is not cut). Switch `host.work`.
+   */
+  workPerTick?: number;
+}
+
+/** The work an island has done (its counters, cumulative): vessel steps integrated on the free, the probe and the pair-sub-stepped paths. */
+export const workOf = (island: Island): number => island.counters.freeSteps + island.counters.probeSubsteps + island.counters.pairSubsteps;
+
 export interface HostOptions {
   /** The directory, through its port (./port.ts): in process the `Universe` itself, in a worker a mirror of it. */
   universe: DirectoryPort;
@@ -3950,11 +3976,12 @@ export class UniverseHost {
    * does not reach its due tick is BEHIND (U18: it dilates; nothing else is affected), and holds again when
    * it does. A deferred island (an un-paced run) is given `deferredTicks`. Returns the plans it worked from.
    */
-  run(budget: StepBudget, options: { maxSteps?: number; deferredTicks?: number } = {}): IslandPlan[] {
+  run(budget: StepBudget, options: RunOptions = {}): IslandPlan[] {
     this.settle();
     for (const h of this.islands.values()) this.onClock(h);
     const plans = this.u.plan(budget, (id) => this.factsOf(id));
     const maxSteps = options.maxSteps ?? Infinity;
+    const workPerTick = options.workPerTick !== undefined && !ruleOff('host.work') ? options.workPerTick : null;
     const deferred = options.deferredTicks ?? Math.max(1, Math.round(this.u.rules.time.deferredSlice * TPS));
     /** The islands that rest in this pass (`rests`). */
     const resting = new Set<HostedIsland>();
@@ -4003,6 +4030,9 @@ export class UniverseHost {
       if (catching) limit = Math.min(limit, h.island.tick + deferred);
       const from = h.island.tick;
       let steps = 0;
+      // THE WORK THIS ISLAND MAY DO IN THIS CALL (`RunOptions.workPerTick`): a count of what the island reports, never a time.
+      const work0 = workPerTick !== null ? workOf(h.island) : 0;
+      const workLimit = workPerTick !== null ? workPerTick * Math.max(1, plan.dueTick - from) : Infinity;
       while (this.islands.get(plan.islandId) === h && h.island.tick < limit) {
         // A merge decided while this island ran: it does not step past the merge tick (6.1); the other island comes there.
         if (h.island.mergeTick !== null && h.island.tick >= h.island.mergeTick) break;
@@ -4026,7 +4056,7 @@ export class UniverseHost {
           }
           if (this.advanceTo(h.id, Math.min(limit, look)) !== null) continue;
         }
-        if (steps >= maxSteps) break;
+        if (steps >= maxSteps || (workLimit !== Infinity && workOf(h.island) - work0 >= workLimit)) break;
         const stepped = this.step(h.id);
         if (stepped === null || stepped.held) break;
         steps++;
@@ -4192,7 +4222,7 @@ export class UniverseHost {
    * refused request is not awaited (it is answered: nothing is in flight for it): that island holds, the others
    * are where their plans put them. Nothing is polled: every pass but the first follows a settled request.
    */
-  async runAwaited(budget: StepBudget, options: { maxSteps?: number; deferredTicks?: number } = {}): Promise<IslandPlan[]> {
+  async runAwaited(budget: StepBudget, options: RunOptions = {}): Promise<IslandPlan[]> {
     for (;;) {
       const plans = this.run(budget, options);
       const waits: Promise<void>[] = [];

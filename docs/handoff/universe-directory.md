@@ -88,8 +88,17 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   COSTS THE SESSIONS ABOARD THE ISLAND AGAIN (`UNCARRIED`): the island gives the flag to a replica in the member's
   outcome too, so the stream may later carry it there instead (not done: a replica's hash between the input and
   the outcome is the question).
-- REQUEST -36 (contact-docking: an island's step bounded by its host, from counts; the lead: before D3, after item
-  3's proofs): not begun; F16's design is in the scratchpad of its session, restated here when begun.
+  THE GATE ON 0f9aad63 (`g4-0f9aad63.log`) FOUND A RED OF ITS OWN: `tests/universe/port.test.ts:109` (host.ts may
+  walk the port's pilots only where the order decides nothing; `protectMembers` built a set in a fifth walk): cured at
+  6d035999 (`protects(vessel)` per piece), port + commit-weld + weld-rows 16 passed (`pfix.log`). Otherwise the
+  known reds only (1,846 passed). THE GOLDEN FLIGHT after the protect rule, on the working tree (`m4-worktree.log`):
+  38 of 39, d534fd6218d2189d, 596,915 steps.
+- REQUEST -36 (contact-docking: an island's step bounded by its host, from counts; the lead: before D3): BUILT, commit
+  "universe-directory: (F16) AN ISLAND'S STEP BOUNDED BY ITS HOST, BY COUNTS ..." (`RunOptions.workPerTick`, `workOf`;
+  switch `host.work`; case `tests/universe/step-work.test.ts`; the request's status line has the rule whole). THE
+  NUMBER IS THE CALLER'S (as `maxSteps`): nobody passes one yet; a rules field is the lead's to decide (said in the
+  request). Proof on an export of 6d035999 with the files laid over (`w-after.log`): the case and its twin, the
+  mutation check, 6 passed. Its gate at-head: to fly.
 - ITEM 4 (F14's order), the rest: not begun.
 - ONE PROCESS MISS (item 2): the signature line of `seatInput` in `src/universe/sessions.ts` was changed once with
   `sed -i` (the type of its first parameter widened), not with the Edit tool; the line was read back and is what the
