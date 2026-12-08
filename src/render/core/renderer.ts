@@ -109,8 +109,9 @@ export interface RendererOptions {
   /**
    * How the deferred lighting's fragment shader is written (lighting/deferred.ts `LightingForm`; request
    * core-11): the same terms from the same expressions, with the direct BRDF called at three sites ('sites')
-   * or once in a loop over the lights ('loop'). Default LIGHTING_FORM_DEFAULT. Also by the page's address,
-   * `corelighting=sites|loop`, and by the env of the page's server, VITE_CORE_LIGHTING (a run that exercises
+   * or once in a loop over the lights ('loop'), or at two: the sun's own as at the sites, the other lights at one
+   * ('sun-loop'). Default LIGHTING_FORM_DEFAULT. Also by the page's address,
+   * `corelighting=sites|loop|sun-loop`, and by the env of the page's server, VITE_CORE_LIGHTING (a run that exercises
    * a whole suite with it).
    */
   lightingForm?: LightingForm;
@@ -621,7 +622,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   /** The ids of the frame's bodies as the Hapke table was last written for them (null before the first frame). */
   let hapkeBodyIds: string[] | null = null;
   const lightingAsked = pageQuery.get('corelighting') ?? VITE_ENV?.VITE_CORE_LIGHTING;
-  const lighting = new DeferredLighting(ctx, shaders, opts.lightingForm ?? (lightingAsked === 'loop' ? 'loop' : lightingAsked === 'sites' ? 'sites' : LIGHTING_FORM_DEFAULT));
+  const lighting = new DeferredLighting(ctx, shaders, opts.lightingForm ?? (lightingAsked === 'loop' || lightingAsked === 'sun-loop' || lightingAsked === 'sites' ? lightingAsked : LIGHTING_FORM_DEFAULT));
   lighting.setSpotShadows(spotShadows.arrayView, spotShadows.uniform);
   const ao = new AmbientOcclusion(ctx, shaders, core, contactShader, CORE_QUALITY.settings.find((s) => s.id === 'ambientOcclusion')!.levels.map((l) => l.params));
   qualityState.onRebuild('shadows', (p) => shadows.setMapSize(p['mapSize']!));

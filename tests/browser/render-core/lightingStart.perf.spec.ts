@@ -324,6 +324,42 @@ test('the lighting and the sea\'s surface: each alone and both begun together, w
   });
 });
 
+/**
+ * THE LEAD'S FOLLOW-UP OF THE FIRST-FRAME ROUND: the lighting's creation alone by FORM - the direct BRDF (and with
+ * it `brdfWaterDirect`) at three sites ('sites'), at two ('sun-loop': the sun's own, token for token, and one for
+ * the other lights) and at one ('loop') - and by two edits of the water's chunk that change no arithmetic (lab
+ * only, text edits of the expanded source): the far waves' and the bodies' constant tables as `var<private>`
+ * instead of `const` (DXC and indexed constant arrays inside inlined code), and the far waves' loop bound made
+ * one the compiler cannot know (no unrolling). Twice each, from sources the device has not seen.
+ */
+test('the lighting\'s creation by form (three sites, two, one) and with the water\'s tables and loop edited', async ({ page, pageLog }) => {
+  await withGpuLock(async () => {
+    await openPage(page, `${LAB}&stage=1`, { timeoutMs: 240_000 });
+    await assertDiscreteGpu(page);
+    await page.evaluate(() => window.__lab!.setLoop(false));
+    const tables: [string, string][] = ['WATER_FAR_A', 'WATER_FAR_B', 'WATER_BODY'].map((n) => [`const ${n} = array`, `var<private> ${n} = array`]);
+    const noUnroll: [string, string] = ['for (var i = 0u; i < WATER_FAR_N; i++) {', 'for (var i = 0u; i < select(WATER_FAR_N, 0u, frame.time.x < -1.0); i++) {'];
+    const variants: StartVariant[] = [];
+    for (const form of ['sites', 'sun-loop', 'loop'] as const) {
+      for (const rep of [1, 2]) variants.push({ name: `${form}-${rep}`, form });
+      variants.push({ name: `${form}-tables-private`, form, edits: tables });
+      variants.push({ name: `${form}-far-loop-not-unrolled`, form, edits: [noUnroll] });
+      variants.push({ name: `${form}-both`, form, edits: [...tables, noUnroll] });
+    }
+    const compiled: StartCompile[] = [];
+    for (const v of variants) {
+      const c = await page.evaluate((variant) => window.__start!.compile(variant), v);
+      compiled.push(c);
+      console.log(`[core] ${LABEL}: ${c.name} ('${c.form}'): ${c.chars} characters; the module ${r0(c.moduleMs)} ms, THE PIPELINE ${r0(c.pipelineMs)} ms${c.error ? `; ERROR ${c.error}` : ''}${c.replaced.length ? `; texts replaced ${c.replaced.join(', ')} time(s)` : ''}`);
+    }
+    await page.evaluate(() => window.__lab!.setLoop(true));
+    report['byForm'] = compiled;
+    save();
+    for (const c of compiled) expect(c.error, `${c.name} compiles`).toBeNull();
+    await expectNoErrors(page, pageLog);
+  });
+});
+
 test('two views drawn with the lighting in both forms, frame-exact: the pixels that differ (printed)', async ({ page }) => {
   await withGpuLock(async () => {
     const views: Record<string, string> = {

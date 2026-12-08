@@ -60,6 +60,25 @@ describe('the forms of the lighting shader', () => {
     expect(loop).toContain('let slots = 3u + min(frame.counts.y, MAX_LIGHTS);');
   });
 
+  it("'sun-loop': the sites' sun and ambient term token for token, then the planetshine and the local lights at one site", () => {
+    const a = lightingSource('BINDINGS;', 'sites');
+    const b = lightingSource('BINDINGS;', 'sun-loop');
+    const cut = '  // ---- planetshine';
+    expect(b.slice(0, b.indexOf(cut))).toBe(a.slice(0, a.indexOf(cut)));
+    const tail = '// ---- map-view fill light';
+    expect(b.slice(b.indexOf(tail))).toBe(a.slice(a.indexOf(tail)));
+    const two = norm(b);
+    expect(count(two, 'brdfDirect(s,')).toBe(2);
+    expect(two).toContain('lit += brdfDirect(s, sunDir) * sunE * shadow;');
+    expect(count(two, 'lit += brdfAmbient(s, amb);')).toBe(1);
+    expect(two).toContain('let slots = 2u + min(frame.counts.y, MAX_LIGHTS);');
+    expect(two).toContain('let sh = frame.shine[receiver * 2u + slot];');
+    expect(two).toContain('lightDir = sh.dir.xyz; lightE = sh.illuminance.rgb; lightK = g.ao * shVis;');
+    expect(two).toContain('let i = slot - 2u;');
+    expect(two).toContain('lightDir = ll.xyz; lightE = frame.lights[i].intensity.rgb; lightK = ll.w * spotVis;');
+    expect(two).toContain('if (lightOn) { lit += brdfDirect(s, lightDir) * lightE * lightK; } }');
+  });
+
   it('hand the ambient BRDF the same input, statement for statement', () => {
     const input = (s: string): string => s.slice(s.indexOf('var amb: AmbientInput;'), s.indexOf('amb.skyReflection = mix(skyHorizontal / PI, sv, near); }') + 1);
     expect(input(sites).length).toBeGreaterThan(1000);

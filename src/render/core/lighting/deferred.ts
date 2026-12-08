@@ -74,7 +74,7 @@ export function buildHapkeLut(p: HapkeParams, n = 256): Float32Array {
  *  - 'loop': the sun, the two planetshine fills and the local lights are slots of ONE loop whose body calls
  *    the direct BRDF once; the ambient term is added behind the sun's slot, where it always was in the sum.
  */
-export type LightingForm = 'sites' | 'loop';
+export type LightingForm = 'sites' | 'loop' | 'sun-loop';
 export const LIGHTING_FORM_DEFAULT: LightingForm = 'sites';
 
 /** The sun, the ambient term, the planetshine and the local lights with the direct BRDF called at each of them. */
@@ -238,6 +238,53 @@ ${AMBIENT_INPUT}
     }
   }
 `;
+
+/**
+ * TWO SITES of the direct BRDF (first-frame round, the lead's follow-up): the sun and the ambient term exactly as at
+ * the sites (`lightsAtSites`, token for token), then the planetshine and the local lights in one loop with one call -
+ * the same products added in the same order: slots 0 and 1 the planetshine, the rest the local lights.
+ */
+const lightsSunThenLoop = (): string => {
+  const sites = lightsAtSites();
+  const cut = sites.indexOf('  // ---- planetshine');
+  if (cut < 0) throw new Error('deferred lighting: the sites form has no planetshine section');
+  return `${sites.slice(0, cut)}  // ---- planetshine (slots 0 and 1) and local lights (the rest): one site of the direct BRDF
+  var receiver = MAX_BODIES;
+  if (bi >= 0 && s.altitude < 0.5 * bodyRadius) { receiver = u32(bi); }
+  let slots = 2u + min(frame.counts.y, MAX_LIGHTS);
+  for (var slot = 0u; slot < slots; slot++) {
+    var lightOn = false;
+    var lightDir = vec3f(0.0);
+    var lightE = vec3f(0.0);
+    var lightK = 0.0;
+    if (slot < 2u) {
+      let sh = frame.shine[receiver * 2u + slot];
+      if (sh.illuminance.r + sh.illuminance.g + sh.illuminance.b > 0.0) {
+        let shVis = shineVisibility(pos, sh);
+        if (shVis > 0.0) {
+          lightOn = true;
+          lightDir = sh.dir.xyz;
+          lightE = sh.illuminance.rgb;
+          lightK = g.ao * shVis;
+        }
+      }
+    } else {
+      let i = slot - 2u;
+      let ll = localLightSample(i, pos, s.n);
+      if (ll.w > 0.0) {
+        var spotVis = 1.0;
+        let kind = frame.lights[i].endKind.w;
+        if (kind > 2.5) { spotVis = spotShadow(u32(round(kind - 3.0)), pos, s.n, distance(frame.lights[i].posRange.xyz, pos)); }
+        lightOn = true;
+        lightDir = ll.xyz;
+        lightE = frame.lights[i].intensity.rgb;
+        lightK = ll.w * spotVis;
+      }
+    }
+    if (lightOn) { lit += brdfDirect(s, lightDir) * lightE * lightK; }
+  }
+`;
+};
 
 /** What the ambient BRDF is handed: the sky table or the probe, under cloud (reads s, cl, cloudBase, muS; declares amb). */
 const AMBIENT_INPUT = /* wgsl */ `
@@ -452,7 +499,7 @@ fn envIrradiance(n: vec3f) -> vec3f {
     s.albedo *= mix(1.0, 0.6, s.param * (1.0 - s.metallic));
     s.roughness = mix(s.roughness, min(s.roughness, 0.2), s.param);
   }
-${form === 'loop' ? lightsInOneLoop() : lightsAtSites()}
+${form === 'loop' ? lightsInOneLoop() : form === 'sun-loop' ? lightsSunThenLoop() : lightsAtSites()}
 
   // ---- map-view fill light (declared ambient, unshadowed)
   lit += s.albedo * frame.sunIlluminance.rgb * (frame.misc.x / PI);
