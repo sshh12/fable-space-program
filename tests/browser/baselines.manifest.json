@@ -19,7 +19,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-noon.png",
-   "sha256": "b7e1d323ec796f0d8a5384c212955977ba187614bfb8b79530ea5b995a678a0c",
+   "sha256": "57f2b421552590721f94ab103d1c972f4397d8e0894aef2875eff1b1a96e52d0",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -32,8 +32,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-04T02:17:00.097Z",
-    "commit": "a35cb943",
+    "at": "2026-12-08T07:49:48.427Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -65,7 +65,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-04: the pad's lightning wires after terrain-render's 1d1906cc (the settled selection a function of the camera and the body: a quadrant's visibility by its own bounds; request ocean-15). Found by the lead's control by commit (0 pixels up to 0c513bba, 200 from 1d1906cc on); explained headless by the terrain's builder (hand-off section 16.6, e89c8261): what the eye sees is the same tile, quadrant and layer in every pixel behind the wires (0 of 9,315 covered pixels differ); what differs is the OPAQUE BUFFER UNDER THE OCEAN'S NEAR FIELD in rows 202 to 225 - far-side geometry 140 to 210 km away, beyond the horizon, seen through the hole the terrain leaves for the near sea - and the wires' temporal resolve is the one thing that reads the depth and motion behind them. The new selection is right; nothing an eye can see is coarser or culled. Recorded on the pages of a35cb943, whose image gate has every other checkpoint at its reference",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -83,7 +83,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-sunset.png",
-   "sha256": "5b7b1989f034e4d34a9f92aefa7ceaeb7df89cbca15c66cc470b4760ad8c7ff7",
+   "sha256": "87cb06afb68cef42d93e4a4bc6a7a788744f79152d639a797e025ba4ba303fba",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -96,8 +96,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-04T02:17:57.757Z",
-    "commit": "a35cb943",
+    "at": "2026-12-08T07:50:41.027Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -129,7 +129,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-04: the pad's lightning wires after terrain-render's 1d1906cc (the settled selection a function of the camera and the body: a quadrant's visibility by its own bounds; request ocean-15). Found by the lead's control by commit (0 pixels up to 0c513bba, 200 from 1d1906cc on); explained headless by the terrain's builder (hand-off section 16.6, e89c8261): what the eye sees is the same tile, quadrant and layer in every pixel behind the wires (0 of 9,315 covered pixels differ); what differs is the OPAQUE BUFFER UNDER THE OCEAN'S NEAR FIELD in rows 202 to 225 - far-side geometry 140 to 210 km away, beyond the horizon, seen through the hole the terrain leaves for the near sea - and the wires' temporal resolve is the one thing that reads the depth and motion behind them. The new selection is right; nothing an eye can see is coarser or culled. Recorded on the pages of a35cb943, whose image gate has every other checkpoint at its reference",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -194,7 +194,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-cloud-deck.png",
-   "sha256": "22cac6c9f0cb82f376781986eb1e87b4a94adaa422b05244bb8a9e1e5ea11a2e",
+   "sha256": "61b36dd807cfc058275ea913a9bda9f3e8bc032d519e73a1c3391a0dba90ca5a",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -207,9 +207,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:18:56.255Z",
-    "commit": "5e025c29",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-08T07:51:47.056Z",
+    "commit": "65ebd0fa",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -240,11 +240,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     59,
-     46,
-     53
+     21,
+     54,
+     55
     ]
    },
    "exact": true
@@ -294,7 +294,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-10km.png",
-   "sha256": "c0f530aa007fcb4b4727b98bc329b68278c9848f21053d60420c69134dc78b52",
+   "sha256": "c18f44f2bebf9e705f4d19d7ef31998901934ee339a4d21c58ab9c9f8ec124ec",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -307,8 +307,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:05:42.704Z",
-    "commit": "e9445157",
+    "at": "2026-12-08T07:52:32.162Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -340,11 +340,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     95,
-     164,
-     95
+     3178,
+     3178,
+     2647
     ]
    },
    "exact": true
@@ -394,7 +394,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ascent-40km.png",
-   "sha256": "f3a99a3002543734f0fce56241ffc2c1466b8e90c1fb6b2645d6ae9f21cf8632",
+   "sha256": "88b55e3c76e41948a72d010eb528ba2a7133b84d72ce83bdc16d2c369032cba4",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -407,8 +407,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:06:44.861Z",
-    "commit": "e9445157",
+    "at": "2026-12-08T07:53:16.201Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -440,11 +440,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     71,
-     73,
-     61
+     192,
+     201,
+     192
     ]
    },
    "exact": true
@@ -458,7 +458,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-day.png",
-   "sha256": "e3a467d41b6709c8570b446c95455de9432ec087d29e080801fc736aa35c6e9b",
+   "sha256": "911f656a0b485d54cd98e7c723d74a8d3befa249bc2f8ee715178df1748f37e0",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -471,8 +471,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:07:44.508Z",
-    "commit": "e9445157",
+    "at": "2026-12-08T07:53:57.819Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -504,11 +504,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     0,
-     0,
-     0
+     529,
+     297,
+     412
     ]
    },
    "exact": true
@@ -537,7 +537,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-terminator.png",
-   "sha256": "772a2b39d63b4ece5a57e5e670077016c85824b0c33f2b98ff83b3639f7c6044",
+   "sha256": "5dd78136f43da9a3a7591490f66666ed3bf1dbb9f6636aa6c6a259880fd85962",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -550,8 +550,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:08:44.003Z",
-    "commit": "e9445157",
+    "at": "2026-12-08T07:54:38.828Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -583,11 +583,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     0,
-     0,
-     0
+     554755,
+     554776,
+     554777
     ]
    },
    "exact": true
@@ -616,7 +616,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "leo-night.png",
-   "sha256": "95d4b1dfb4fa257eb6f52b779163accad2a844e19119c281710f69fb50d4e3d8",
+   "sha256": "44c48f78cd02aae4550d01930f6dd6a4c90e0e449fe857e080563c1bf1466056",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -629,72 +629,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:26:11.207Z",
-    "commit": "c1cb0c1a",
-    "chrome": "157.0.8103.78",
-    "adapter": "nvidia NVIDIA GeForce RTX 5090",
-    "tiles": {
-     "ariel": "950675dcd9901e65",
-     "callisto": "587c2b7ad34feb5b",
-     "ceres": "b6eaab0b89ba7fe6",
-     "charon": "9510b3515eca6466",
-     "deimos": "676a0f9f122f1ca7",
-     "dione": "c22b18294808bd98",
-     "earth": "2344143b520fd3c4",
-     "enceladus": "1308da806d610b1e",
-     "europa": "c8abb218237ba48b",
-     "ganymede": "93a5de28998b1cc4",
-     "iapetus": "18b5e1cafdae9de6",
-     "io": "eea8111816a84917",
-     "mars": "5007e42ba39df96a",
-     "mercury": "45f4563f62640c2a",
-     "mimas": "03b86f80e275add8",
-     "miranda": "618b22e7aa41a94c",
-     "moon": "76a83c421fcae8c9",
-     "oberon": "3db3eb0a04150a79",
-     "phobos": "ea80f45352b86469",
-     "pluto": "287403cc6766d438",
-     "rhea": "eed1db418f308196",
-     "tethys": "575223da1b58060a",
-     "titan": "9eb04e3c9786ba74",
-     "titania": "f0d011f9967c2c67",
-     "triton": "5d796a5dfc79110c",
-     "umbriel": "2d09b6b2ecd217ce",
-     "venus": "20c75de9c36047e4"
-    },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
-    "leadInDifferingPixels": [
-     0,
-     0,
-     0
-    ]
-   },
-   "exact": true
-  },
-  "leo-nadir-day": {
-   "what": "Low Earth orbit looking straight down at a continent by day",
-   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=30.2&lon=31.3&alt=300000&pitch=-90&sun=150,55&sunsite=earth,30.2,31.3&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
-   "scene": "the Nile delta, Cairo and the Sinai; the sun pinned 55 degrees up there",
-   "camera": "a surface camera 300 km above 30.2 N 31.3 E, looking straight down",
-   "exposure": "auto (the core's meter, restarted with the capture's frames)",
-   "frames": 64,
-   "status": "recorded",
-   "file": "leo-nadir-day.png",
-   "sha256": "9a5bedbf32935b13c4d85f22b6e9fa170acb0992f5690a8f74f50d6eaa7c197f",
-   "width": 1280,
-   "height": 720,
-   "tolerance": {
-    "meanAbs": 0.02,
-    "p999": 1
-   },
-   "selfDifference": {
-    "meanAbs": 0,
-    "p999": 0
-   },
-   "loads": 3,
-   "recorded": {
-    "at": "2026-12-03T02:09:45.303Z",
-    "commit": "e9445157",
+    "at": "2026-12-08T07:55:21.421Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -726,25 +662,25 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     0,
-     0,
-     0
+     921375,
+     921375,
+     921363
     ]
    },
    "exact": true
   },
-  "leo-nadir-night": {
-   "what": "Low Earth orbit looking straight down at a continent by night",
-   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=30.2&lon=31.3&alt=300000&pitch=-90&sun=150,-40&sunsite=earth,30.2,31.3&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
-   "scene": "the same ground at night (the sun pinned 40 degrees below the horizon there): the lights of the delta and of Cairo",
+  "leo-nadir-day": {
+   "what": "Low Earth orbit looking straight down at a continent by day",
+   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=30.2&lon=31.3&alt=300000&pitch=-90&sun=150,55&sunsite=earth,30.2,31.3&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the Nile delta, Cairo and the Sinai; the sun pinned 55 degrees up there",
    "camera": "a surface camera 300 km above 30.2 N 31.3 E, looking straight down",
    "exposure": "auto (the core's meter, restarted with the capture's frames)",
    "frames": 64,
    "status": "recorded",
-   "file": "leo-nadir-night.png",
-   "sha256": "8a4f7fbf52c227d67c9e712a291966045076e257ac549c2024a1679b78c914ee",
+   "file": "leo-nadir-day.png",
+   "sha256": "b2540c24e68dec2c7a2dac59046ca0b9b2d4d3eca0a7ee670dd728f1c9618208",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -757,9 +693,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:28:27.727Z",
-    "commit": "d166339d",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-08T07:56:03.705Z",
+    "commit": "65ebd0fa",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -790,7 +726,71 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "leo-nadir-night": {
+   "what": "Low Earth orbit looking straight down at a continent by night",
+   "page": "/labs/integration/?scene=lowOrbit&body=earth&lat=30.2&lon=31.3&alt=300000&pitch=-90&sun=150,-40&sunsite=earth,30.2,31.3&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the same ground at night (the sun pinned 40 degrees below the horizon there): the lights of the delta and of Cairo",
+   "camera": "a surface camera 300 km above 30.2 N 31.3 E, looking straight down",
+   "exposure": "auto (the core's meter, restarted with the capture's frames)",
+   "frames": 64,
+   "status": "recorded",
+   "file": "leo-nadir-night.png",
+   "sha256": "2671994b198fc0c8d6facb17da2bea37b10dfbccb6e8ea6abdca1b7b6fab2010",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-08T07:56:54.126Z",
+    "commit": "65ebd0fa",
+    "chrome": "158.0.8127.107",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -821,7 +821,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "translunar-earth.png",
-   "sha256": "63492f5990d69589e88e35e692b8599e124cedf0a01e4efcd06acde1a74a5eae",
+   "sha256": "d2101b153f618ec2ea2c577e3de34d5c0480e50810fd9b0064c1653c9192f2e5",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -834,8 +834,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:10:41.920Z",
-    "commit": "e9445157",
+    "at": "2026-12-08T07:57:40.457Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -867,7 +867,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -898,7 +898,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "translunar-moon.png",
-   "sha256": "b7650b9d372d84ec8d006ddfed4ce1b60ce3bc3dae705085e01e7cbaabdf958a",
+   "sha256": "2ba10f03a87b5fca0bf952cdd56719f196daaccd14ef42c43992a620eb1a94e8",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -911,162 +911,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:30:30.856Z",
-    "commit": "d166339d",
-    "chrome": "157.0.8103.78",
-    "adapter": "nvidia NVIDIA GeForce RTX 5090",
-    "tiles": {
-     "ariel": "950675dcd9901e65",
-     "callisto": "587c2b7ad34feb5b",
-     "ceres": "b6eaab0b89ba7fe6",
-     "charon": "9510b3515eca6466",
-     "deimos": "676a0f9f122f1ca7",
-     "dione": "c22b18294808bd98",
-     "earth": "2344143b520fd3c4",
-     "enceladus": "1308da806d610b1e",
-     "europa": "c8abb218237ba48b",
-     "ganymede": "93a5de28998b1cc4",
-     "iapetus": "18b5e1cafdae9de6",
-     "io": "eea8111816a84917",
-     "mars": "5007e42ba39df96a",
-     "mercury": "45f4563f62640c2a",
-     "mimas": "03b86f80e275add8",
-     "miranda": "618b22e7aa41a94c",
-     "moon": "76a83c421fcae8c9",
-     "oberon": "3db3eb0a04150a79",
-     "phobos": "ea80f45352b86469",
-     "pluto": "287403cc6766d438",
-     "rhea": "eed1db418f308196",
-     "tethys": "575223da1b58060a",
-     "titan": "9eb04e3c9786ba74",
-     "titania": "f0d011f9967c2c67",
-     "triton": "5d796a5dfc79110c",
-     "umbriel": "2d09b6b2ecd217ce",
-     "venus": "20c75de9c36047e4"
-    },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
-    "leadInDifferingPixels": [
-     0,
-     0,
-     0
-    ]
-   },
-   "exact": true
-  },
-  "lunar-terminator-20000km": {
-   "what": "The lunar terminator from 20,000 km",
-   "page": "/labs/integration/?scene=lunarOrbit&fov=20&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
-   "scene": "the Moon at half phase",
-   "camera": "a free camera 20,000 km above the surface, 90 degrees off the Moon-sun line, looking at the centre; 20 degrees of field",
-   "exposure": "auto (the core's meter, restarted with the capture's frames); the page pinned ev 13 until the recording of 2026-12-02 (lead decision of 2026-12-02: a reference image shows what a player sees)",
-   "setup": [
-    {
-     "call": "__integration.viewBodyAtPhase",
-     "args": [
-      "moon",
-      90,
-      21737400
-     ]
-    },
-    {
-     "waitIdle": true
-    }
-   ],
-   "frames": 64,
-   "status": "recorded",
-   "file": "lunar-terminator-20000km.png",
-   "sha256": "c17e97ac7ed3878361ab4fb696a1bd1a559444a1b4dd0781e1ea19dfdfa66108",
-   "width": 1280,
-   "height": 720,
-   "tolerance": {
-    "meanAbs": 0.02,
-    "p999": 1
-   },
-   "selfDifference": {
-    "meanAbs": 0,
-    "p999": 0
-   },
-   "loads": 3,
-   "recorded": {
-    "at": "2026-12-02T13:58:53.179Z",
-    "commit": "af85251f",
-    "chrome": "157.0.8103.78",
-    "adapter": "nvidia NVIDIA GeForce RTX 5090",
-    "tiles": {
-     "ariel": "950675dcd9901e65",
-     "callisto": "587c2b7ad34feb5b",
-     "ceres": "b6eaab0b89ba7fe6",
-     "charon": "9510b3515eca6466",
-     "deimos": "676a0f9f122f1ca7",
-     "dione": "c22b18294808bd98",
-     "earth": "2344143b520fd3c4",
-     "enceladus": "1308da806d610b1e",
-     "europa": "c8abb218237ba48b",
-     "ganymede": "93a5de28998b1cc4",
-     "iapetus": "18b5e1cafdae9de6",
-     "io": "eea8111816a84917",
-     "mars": "5007e42ba39df96a",
-     "mercury": "45f4563f62640c2a",
-     "mimas": "03b86f80e275add8",
-     "miranda": "618b22e7aa41a94c",
-     "moon": "76a83c421fcae8c9",
-     "oberon": "3db3eb0a04150a79",
-     "phobos": "ea80f45352b86469",
-     "pluto": "287403cc6766d438",
-     "rhea": "eed1db418f308196",
-     "tethys": "575223da1b58060a",
-     "titan": "9eb04e3c9786ba74",
-     "titania": "f0d011f9967c2c67",
-     "triton": "5d796a5dfc79110c",
-     "umbriel": "2d09b6b2ecd217ce",
-     "venus": "20c75de9c36047e4"
-    },
-    "note": "lead's records agent, 2026-12-02: re-recorded under look 3 (corelook=3, the default) with the meter's incident-light bound on, the default since commit d620f1fc (lead decision of 2026-12-02: by day the exposure is never darker than sunny 16 for the sun at the camera plus 0.1 EV). The gate on the same tree immediately before (pages served from HEAD 01ea84d, look 3, the bound on): 24 of 33 the same on their first load; nine differed and are the nine of this recording: ocean-climb-400km, leo-nadir-day, translunar-earth, sweep-hud-leo, sweep-separation-debris and sweep-app-pad by the bound; lunar-terminator-20000km, lunar-terminator-5000km and shoreline because their pages no longer pin an exposure (13, 13 and 14 until now): the exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts); the commit beside this note is the HEAD when the picture was written.",
-    "leadInDifferingPixels": [
-     0,
-     0,
-     0
-    ]
-   },
-   "exact": true
-  },
-  "lunar-terminator-5000km": {
-   "what": "The lunar terminator from 5,000 km",
-   "page": "/labs/integration/?scene=lunarOrbit&fov=40&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
-   "scene": "the Moon at half phase",
-   "camera": "a free camera 5,000 km above the surface, 90 degrees off the Moon-sun line, looking at the centre; 40 degrees of field",
-   "exposure": "auto (the core's meter, restarted with the capture's frames); the page pinned ev 13 until the recording of 2026-12-02 (lead decision of 2026-12-02: a reference image shows what a player sees)",
-   "setup": [
-    {
-     "call": "__integration.viewBodyAtPhase",
-     "args": [
-      "moon",
-      90,
-      6737400
-     ]
-    },
-    {
-     "waitIdle": true
-    }
-   ],
-   "frames": 64,
-   "status": "recorded",
-   "file": "lunar-terminator-5000km.png",
-   "sha256": "5c8f89848fc389cc6599cd364887a72ffe50ecd12445b692c104f05c7b87f89f",
-   "width": 1280,
-   "height": 720,
-   "tolerance": {
-    "meanAbs": 0.02,
-    "p999": 1
-   },
-   "selfDifference": {
-    "meanAbs": 0,
-    "p999": 0
-   },
-   "loads": 3,
-   "recorded": {
-    "at": "2026-12-03T02:11:39.810Z",
-    "commit": "e9445157",
+    "at": "2026-12-08T07:58:28.616Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1098,7 +944,161 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "lunar-terminator-20000km": {
+   "what": "The lunar terminator from 20,000 km",
+   "page": "/labs/integration/?scene=lunarOrbit&fov=20&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the Moon at half phase",
+   "camera": "a free camera 20,000 km above the surface, 90 degrees off the Moon-sun line, looking at the centre; 20 degrees of field",
+   "exposure": "auto (the core's meter, restarted with the capture's frames); the page pinned ev 13 until the recording of 2026-12-02 (lead decision of 2026-12-02: a reference image shows what a player sees)",
+   "setup": [
+    {
+     "call": "__integration.viewBodyAtPhase",
+     "args": [
+      "moon",
+      90,
+      21737400
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "lunar-terminator-20000km.png",
+   "sha256": "459bb34a13b677784d9431cf05079279c2f70925da64942df2a2af4bfb4f6292",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-08T07:59:10.777Z",
+    "commit": "65ebd0fa",
+    "chrome": "158.0.8127.107",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
+    "leadInDifferingPixels": [
+     0,
+     0,
+     0
+    ]
+   },
+   "exact": true
+  },
+  "lunar-terminator-5000km": {
+   "what": "The lunar terminator from 5,000 km",
+   "page": "/labs/integration/?scene=lunarOrbit&fov=40&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar",
+   "scene": "the Moon at half phase",
+   "camera": "a free camera 5,000 km above the surface, 90 degrees off the Moon-sun line, looking at the centre; 40 degrees of field",
+   "exposure": "auto (the core's meter, restarted with the capture's frames); the page pinned ev 13 until the recording of 2026-12-02 (lead decision of 2026-12-02: a reference image shows what a player sees)",
+   "setup": [
+    {
+     "call": "__integration.viewBodyAtPhase",
+     "args": [
+      "moon",
+      90,
+      6737400
+     ]
+    },
+    {
+     "waitIdle": true
+    }
+   ],
+   "frames": 64,
+   "status": "recorded",
+   "file": "lunar-terminator-5000km.png",
+   "sha256": "4f622de3c7e2fc3d4fe60f7b2fe840e68b404503c05879436b2bfb3a7c34036e",
+   "width": 1280,
+   "height": 720,
+   "tolerance": {
+    "meanAbs": 0.02,
+    "p999": 1
+   },
+   "selfDifference": {
+    "meanAbs": 0,
+    "p999": 0
+   },
+   "loads": 3,
+   "recorded": {
+    "at": "2026-12-08T07:59:52.378Z",
+    "commit": "65ebd0fa",
+    "chrome": "158.0.8127.107",
+    "adapter": "nvidia NVIDIA GeForce RTX 5090",
+    "tiles": {
+     "ariel": "950675dcd9901e65",
+     "callisto": "587c2b7ad34feb5b",
+     "ceres": "b6eaab0b89ba7fe6",
+     "charon": "9510b3515eca6466",
+     "deimos": "676a0f9f122f1ca7",
+     "dione": "c22b18294808bd98",
+     "earth": "2344143b520fd3c4",
+     "enceladus": "1308da806d610b1e",
+     "europa": "c8abb218237ba48b",
+     "ganymede": "93a5de28998b1cc4",
+     "iapetus": "18b5e1cafdae9de6",
+     "io": "eea8111816a84917",
+     "mars": "5007e42ba39df96a",
+     "mercury": "45f4563f62640c2a",
+     "mimas": "03b86f80e275add8",
+     "miranda": "618b22e7aa41a94c",
+     "moon": "76a83c421fcae8c9",
+     "oberon": "3db3eb0a04150a79",
+     "phobos": "ea80f45352b86469",
+     "pluto": "287403cc6766d438",
+     "rhea": "eed1db418f308196",
+     "tethys": "575223da1b58060a",
+     "titan": "9eb04e3c9786ba74",
+     "titania": "f0d011f9967c2c67",
+     "triton": "5d796a5dfc79110c",
+     "umbriel": "2d09b6b2ecd217ce",
+     "venus": "20c75de9c36047e4"
+    },
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1131,7 +1131,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-orbit-low-sun.png",
-   "sha256": "5f0312248f6f96cee6fc2865e077a96f9afe517680a706a65496a197a9c1f29a",
+   "sha256": "c6bf03eb64a7dd0a5cd3b12b3b9454ddaf1fcb3ccf8d4607ad4a47f72da53e4a",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1144,9 +1144,9 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:33:41.757Z",
-    "commit": "d166339d",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-08T08:00:44.083Z",
+    "commit": "65ebd0fa",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -1177,11 +1177,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     0,
-     0,
-     0
+     442,
+     442,
+     489
     ]
    },
    "exact": true
@@ -1231,22 +1231,22 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-touchdown.png",
-   "sha256": "df5879ab068f26b27bf6c1e4f084aaec3eb0665d5c913e1b0c941ea4217b1892",
+   "sha256": "46ba34dce3e31ba21dafc625e746e86f63ef1c63f338dc6c95835f7693a03cd0",
    "width": 1280,
    "height": 720,
    "tolerance": {
-    "meanAbs": 0.02,
-    "p999": 3
+    "meanAbs": 0.05849066840277778,
+    "p999": 9
    },
    "selfDifference": {
-    "meanAbs": 0.0021408420138888887,
-    "p999": 1
+    "meanAbs": 0.019496889467592593,
+    "p999": 3
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-02T06:34:58.138Z",
-    "commit": "b46a4f19",
-    "chrome": "157.0.8103.78",
+    "at": "2026-12-08T08:01:53.583Z",
+    "commit": "65ebd0fa",
+    "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
      "ariel": "950675dcd9901e65",
@@ -1277,7 +1277,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-01: re-recorded under look 3 (corelook=3; on the day of this recording it was called 3c and was 6 on the switch), the render core's default since commit 92a7368d (lead decision of 2026-12-01). The look-2 set was compared on the same tree immediately before the flip (look 2, pages served from HEAD f3a3aee): 26 of 33 the same; pad-sunset, ocean-climb-2m and ocean-climb-200m had moved with the meter's sky rule (7a33550, ff09ca5); translunar-earth, translunar-moon and the two lunar terminators with the re-baked tiles (terrain-artefacts 0f49bf72, 62cb2260, befaad27: Earth 2344143b520fd3c4, Moon 76a83c421fcae8c9). ocean-climb-20km and ocean-climb-400km no longer pin ev=14 in their page: their exposure is the meter's from this recording on. The pages of this run were served the tree as it stood at the run's start (the frozen page server of tests/browser/globalSetup.ts, at or after 92a7368d); the commit beside this note is the HEAD when the picture was written.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1330,7 +1330,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "lunar-surface-cockpit.png",
-   "sha256": "cff108facbc5fe084cf4ed7f3ce23f1d6956eae237334defa8f4e603587c1ede",
+   "sha256": "666570611902aaf7d65a240033b21971fccd7418e87ad1480ec2b56dcb2e8432",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1343,8 +1343,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:19:48.867Z",
-    "commit": "e05a6efa",
+    "at": "2026-12-08T08:03:35.918Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1376,7 +1376,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): ENVIRONMENT RE-RECORD, on the lead's word of 2026-12-02. Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 (bugcheck 0x4E at 16:47 local). No commit moved this picture: it was its reference on c7d90fa4 under Chrome 157 four hours before (at 0 pixels; sweep-lunar-orbit within its tolerance), and WebGPU's pixels are unchanged by the update (the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158, the 17 sea views without a HUD are c7d90fa4's to the bit). What moved is Chrome's own rasterising: in the HUD views the rounded panel borders, the icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows (no text glyph, no layout, no colour); in the cabin views the display pages' line work and the glyph edges of their legends, drawn with canvas 2D, and with them single levels over the cabin they light (the displays' and the frame's mean levels are unchanged to 0.1 of a level). Looked at beside its predecessor before this note counted. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1394,7 +1394,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "reentry-peak-heating.png",
-   "sha256": "a930c3809c1284ecb4e45610b5c8ba3efc032bb52486a8178ec21f5e6ded5c09",
+   "sha256": "fa23bfe20fb5ab170fff9c60f88cd0ed4521b39470a7d5dda31b5ca9406093c3",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1407,8 +1407,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:12:39.749Z",
-    "commit": "e9445157",
+    "at": "2026-12-08T08:11:18.451Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1440,11 +1440,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     0,
-     0,
-     0
+     29,
+     8,
+     71
     ]
    },
    "exact": true
@@ -1458,7 +1458,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "parachute-descent.png",
-   "sha256": "c8dbdb010f140b8ca3ec75d2645e539f576a5540edaf32b15dce4ab1faba46c1",
+   "sha256": "f45b486953f04a1b07ace733b3abf36cd4b70e4dd35947eadfad23ef71873e17",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1471,8 +1471,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T23:24:58.112Z",
-    "commit": "98017598",
+    "at": "2026-12-08T08:12:09.838Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1504,11 +1504,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-03, request ocean-18: the sea under a cloud deck after the ocean's round of 2026-12-03 (the mirror's cloud terms from the ocean's cloud grid, sixteen rays of the sea's image a cell, b8335ba4): the pale films with drawn rims that the deck's gaps left on the water are gone; recorded on the pages of 98017598, whose image gate has every other checkpoint at its reference",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     0,
-     0,
-     0
+     921600,
+     921600,
+     921600
     ]
    },
    "exact": true
@@ -1522,7 +1522,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "splashdown.png",
-   "sha256": "ab77342c4a8f7f611787fca13e1547699038830cabf90e793788ec8859f2346f",
+   "sha256": "e65824eb1f34e697f81a10b55052bf2fabf232ac0c4a4d94c20471baa39359e9",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1535,8 +1535,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T23:25:48.871Z",
-    "commit": "98017598",
+    "at": "2026-12-08T08:13:02.144Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1568,10 +1568,10 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-03, request ocean-18: the sea under a cloud deck after the ocean's round of 2026-12-03 (the mirror's cloud terms from the ocean's cloud grid, sixteen rays of the sea's image a cell, b8335ba4): the pale films with drawn rims that the deck's gaps left on the water are gone; recorded on the pages of 98017598, whose image gate has every other checkpoint at its reference",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     0,
-     0,
+     921600,
+     921600,
      921600
     ]
    },
@@ -1586,7 +1586,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "shoreline.png",
-   "sha256": "899eb8d1a6f7054f8ef2433744b28b2610f27c6e1a87d018ada501b0a287c41f",
+   "sha256": "197006dcec915cc937aaea6ca0e26354121ac849321178fcbed650fd364043b3",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1597,10 +1597,10 @@
     "meanAbs": 0,
     "p999": 0
    },
-   "loads": 5,
+   "loads": 3,
    "recorded": {
-    "at": "2026-12-03T01:53:55.347Z",
-    "commit": "2ec87ddc",
+    "at": "2026-12-08T08:13:52.095Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1632,10 +1632,8 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     0,
-     0,
      0,
      0,
      0
@@ -1652,7 +1650,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-2m.png",
-   "sha256": "2296e9db8e556386724e80ab8ab51e5321e58f1375625d2e4e0c0be001aa88fe",
+   "sha256": "d6d760cfe97f76152effe340b2c1c3bd56957a944942e7a21804fe025557578c",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1663,10 +1661,10 @@
     "meanAbs": 0,
     "p999": 0
    },
-   "loads": 5,
+   "loads": 3,
    "recorded": {
-    "at": "2026-12-04T00:02:11.113Z",
-    "commit": "98017598",
+    "at": "2026-12-08T08:14:54.812Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1698,10 +1696,8 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-03, request ocean-18: the sea under a cloud deck after the ocean's round of 2026-12-03 (the mirror's cloud terms from the ocean's cloud grid, sixteen rays of the sea's image a cell, b8335ba4); recorded on the pages of 98017598 from FIVE loads, as this checkpoint was before (it has shown a second state on some loads in the past: request lead-9)",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     0,
-     0,
      0,
      0,
      0
@@ -1718,7 +1714,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-200m.png",
-   "sha256": "738b2814e07f40d66badb9759629c57d81231db3bc376469250d8822947f754e",
+   "sha256": "11a1e6d3290be7dfe58828f8714427afbe893f234b31cdc0f4040d221715f7a7",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1731,8 +1727,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T23:27:43.745Z",
-    "commit": "98017598",
+    "at": "2026-12-08T08:15:48.673Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1764,7 +1760,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-03, request ocean-18: the sea under a cloud deck after the ocean's round of 2026-12-03 (the mirror's cloud terms from the ocean's cloud grid, sixteen rays of the sea's image a cell, b8335ba4): the pale films with drawn rims that the deck's gaps left on the water are gone; recorded on the pages of 98017598, whose image gate has every other checkpoint at its reference",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1782,7 +1778,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-20km.png",
-   "sha256": "9a64e6a76cf64e1efe104397c8485746b7006384815d1e95d95cf8ab561aff96",
+   "sha256": "c047865a5846505ab255e6b3ae9a876a39c04dd72c959fc878448ac9ea79c7a7",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1795,8 +1791,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:02:58.877Z",
-    "commit": "fd4b305b",
+    "at": "2026-12-08T08:16:39.549Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1828,7 +1824,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1846,7 +1842,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "ocean-climb-400km.png",
-   "sha256": "2816825e9c46848939d21927e8c8473f93202e88db7896942d278a3aa536a934",
+   "sha256": "a32ee51a841f6d85f5738ac28dee16bc8d2ae1c0d4d5b19d12674be43a58251a",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1859,8 +1855,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:03:58.735Z",
-    "commit": "fd4b305b",
+    "at": "2026-12-08T08:17:29.818Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1892,7 +1888,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -1910,7 +1906,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-hud-leo.png",
-   "sha256": "7f3c5d2740d6572637c1d44caad3072e8706de33fd61ef2ea6c1ede56f861eea",
+   "sha256": "bda33f6a0b7d2b6e92afcceeb386c41669db204510b305c4e9efc317ae3a2bcf",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -1921,10 +1917,10 @@
     "meanAbs": 3.616898148148148e-7,
     "p999": 0
    },
-   "loads": 6,
+   "loads": 3,
    "recorded": {
-    "at": "2026-12-08T05:13:30.732Z",
-    "commit": "d37618bc",
+    "at": "2026-12-08T08:18:24.655Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -1956,14 +1952,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-07: the HUD's orbit panel after the trailer effort's B36 (3fd395fb: the apsis countdown has a fixed slot of 6.6em so that the row does not reflow when a countdown's string changes width at extreme warp; the two values stand a little to the left). Found by the first-frame round's gate on d37618bc: only the panel's apoapsis and periapsis lines moved; the crop looked at by the lead. Recorded on the pages of d37618bc from six loads (a first recording from three had one load one level off in one pixel)",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     1182,
-     1222,
-     1318,
-     1318,
-     1014,
-     1302
+     1463,
+     1529,
+     1786
     ]
    },
    "notExact": {
@@ -1994,7 +1987,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-map-translunar.png",
-   "sha256": "5f0dbbc851a998a326fc4d60ae4c74204200df069f27eaf5322eac24bcad7689",
+   "sha256": "dbd74c9115f6d0e5b9cc6b06eb263932e10f2c5ee28a1c44e2637989f0902724",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2007,8 +2000,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-08T05:05:54.636Z",
-    "commit": "d37618bc",
+    "at": "2026-12-08T08:19:14.390Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2040,7 +2033,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-07: the HUD's orbit panel after the trailer effort's B36 (3fd395fb: the apsis countdown has a fixed slot of 6.6em so that the row does not reflow when a countdown's string changes width at extreme warp; the two values stand a little to the left). Found by the first-frame round's gate on d37618bc: in each of the five only the panel's apoapsis and periapsis lines moved; the crop looked at by the lead. Recorded on the pages of d37618bc, whose gate has every other checkpoint at its reference",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2073,7 +2066,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-cockpit-leo.png",
-   "sha256": "2c0c0919dfe77e260ac4ba2cecff6d20013a91bb016a2479a059aeaa46ac4635",
+   "sha256": "af4e1c0838720bed5f8c2777e3e489fccf06c5d8a783b8555fff121fe0a2e3bf",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2086,8 +2079,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:21:50.838Z",
-    "commit": "e05a6efa",
+    "at": "2026-12-08T08:20:10.362Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2119,7 +2112,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): ENVIRONMENT RE-RECORD, on the lead's word of 2026-12-02. Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 (bugcheck 0x4E at 16:47 local). No commit moved this picture: it was its reference on c7d90fa4 under Chrome 157 four hours before (at 0 pixels; sweep-lunar-orbit within its tolerance), and WebGPU's pixels are unchanged by the update (the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158, the 17 sea views without a HUD are c7d90fa4's to the bit). What moved is Chrome's own rasterising: in the HUD views the rounded panel borders, the icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows (no text glyph, no layout, no colour); in the cabin views the display pages' line work and the glyph edges of their legends, drawn with canvas 2D, and with them single levels over the cabin they light (the displays' and the frame's mean levels are unchanged to 0.1 of a level). Looked at beside its predecessor before this note counted. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2176,7 +2169,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-separation-debris.png",
-   "sha256": "7dc238c53a2026fe03b238cba37af8bf0283e15a0eff663e3500e3bcec2286d0",
+   "sha256": "e54c5590881f1db85c9195867acd7fc5437d4c14ca38a0b4e5398cefe2fb49ce",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2189,8 +2182,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-08T05:07:00.177Z",
-    "commit": "d37618bc",
+    "at": "2026-12-08T08:21:11.895Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2222,11 +2215,11 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-07: the HUD's orbit panel after the trailer effort's B36 (3fd395fb: the apsis countdown has a fixed slot of 6.6em so that the row does not reflow when a countdown's string changes width at extreme warp; the two values stand a little to the left). Found by the first-frame round's gate on d37618bc: in each of the five only the panel's apoapsis and periapsis lines moved; the crop looked at by the lead. Recorded on the pages of d37618bc, whose gate has every other checkpoint at its reference",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     52,
-     71,
-     57
+     46,
+     66,
+     46
     ]
    },
    "exact": true
@@ -2240,7 +2233,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-lunar-orbit.png",
-   "sha256": "c6ea11f8bcf1efab32cc1cd4fee7c2bc330301532adb4ece18b62505a4cf2163",
+   "sha256": "6bba39c5de78475f25311c3243088b05b2a01304c941b33d3bbe8a726aa68b58",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2253,8 +2246,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-08T05:07:45.775Z",
-    "commit": "d37618bc",
+    "at": "2026-12-08T08:21:57.984Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2286,7 +2279,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-07: the HUD's orbit panel after the trailer effort's B36 (3fd395fb: the apsis countdown has a fixed slot of 6.6em so that the row does not reflow when a countdown's string changes width at extreme warp; the two values stand a little to the left). Found by the first-frame round's gate on d37618bc: in each of the five only the panel's apoapsis and periapsis lines moved; the crop looked at by the lead. Recorded on the pages of d37618bc, whose gate has every other checkpoint at its reference",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2362,7 +2355,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-rails-warp.png",
-   "sha256": "0cd9d48c526665e09aaa94c6468933b5a6f2d9948c40839b76dd59a282d61029",
+   "sha256": "aa5699f5c323ab1f16cabf760b70a4f872ed99e2656e22ed02e8ff2982288c04",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2375,8 +2368,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-08T05:08:50.359Z",
-    "commit": "d37618bc",
+    "at": "2026-12-08T08:22:46.385Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2408,7 +2401,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead, 2026-12-07: the HUD's orbit panel after the trailer effort's B36 (3fd395fb: the apsis countdown has a fixed slot of 6.6em so that the row does not reflow when a countdown's string changes width at extreme warp; the two values stand a little to the left). Found by the first-frame round's gate on d37618bc: in each of the five only the panel's apoapsis and periapsis lines moved; the crop looked at by the lead. Recorded on the pages of d37618bc, whose gate has every other checkpoint at its reference",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
@@ -2431,7 +2424,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-app-pad.png",
-   "sha256": "019dfdb5546c37db7c7447a1a8d0f034e738c6442f9b4981e3e18cda82720542",
+   "sha256": "37dc4d6dde912429cfaef274ea9003a0b8aee30a2bc7858da225428a3d5c9138",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2439,13 +2432,13 @@
     "p999": 1
    },
    "selfDifference": {
-    "meanAbs": 0.00014467592592592592,
+    "meanAbs": 0,
     "p999": 0
    },
-   "loads": 5,
+   "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:15:46.166Z",
-    "commit": "2797d74e",
+    "at": "2026-12-08T08:24:00.043Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2477,10 +2470,8 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded for TWO causes, on the lead's word. (1) The ocean's visual round of 2026-12-02 (the sea declared stable at c7d90fa4; its cure 49b7a5b9 moved no pixel): outside the HUD's panels this picture was, in the gate before the recording, the picture of c7d90fa4 to the bit, which was looked at beside its reference beforehand; what differs from the old reference there is the sea, and single levels around it in the veil of the core's bloom. (2) ENVIRONMENT: Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 and rasterises the HUD's rounded panel borders, its icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows differently (up to 159 levels on an edge; no text glyph, no layout and no colour moved; looked at beside the Chrome 157 picture). WebGPU's pixels are unchanged by the update: the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
-     0,
-     0,
      0,
      0,
      0
@@ -2505,7 +2496,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "sweep-app-cockpit.png",
-   "sha256": "c101a9f5354a97b3a29160ce4eca2e3f030afeb71fd4c72be4e9f7919c56df08",
+   "sha256": "7742cf3ddf856c747f3e05342db13483df8ebd729281b615705984c80cf3a119",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -2518,8 +2509,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T02:25:19.414Z",
-    "commit": "e05a6efa",
+    "at": "2026-12-08T08:25:23.242Z",
+    "commit": "65ebd0fa",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -2551,7 +2542,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): ENVIRONMENT RE-RECORD, on the lead's word of 2026-12-02. Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02 (bugcheck 0x4E at 16:47 local). No commit moved this picture: it was its reference on c7d90fa4 under Chrome 157 four hours before (at 0 pixels; sweep-lunar-orbit within its tolerance), and WebGPU's pixels are unchanged by the update (the seven checkpoints without HUD or cabin display are at 0 pixels under Chrome 158, the 17 sea views without a HUD are c7d90fa4's to the bit). What moved is Chrome's own rasterising: in the HUD views the rounded panel borders, the icons, the warp chevrons, the navball's ring and markers and the panels' soft shadows (no text glyph, no layout, no colour); in the cabin views the display pages' line work and the glyph edges of their legends, drawn with canvas 2D, and with them single levels over the cabin they light (the displays' and the frame's mean levels are unchanged to 0.1 of a level). Looked at beside its predecessor before this note counted. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-07: THE BLOOM HAS A HISTORY (core e5f3d3bc: its result blended 0.75 with the frame before, reprojected, at this frame's exposure - the cure of the single-frame glow balls of small bright things: the crescent Moon's ball 1,235 px to 0, the lander's glint 4,381 px to 18 px over consecutive frames), the meter's rules 6 and 7 and its test of the solar disc (f2b28840, bf261018, 2d7d0a5e) and the flare's visibility and starburst (669fbd2f). The round's gate on 2d7d0a5e: 28 of 33 moved by 1 to 6 levels, scattered like dither over bright areas and halos; the crops looked at by the lead (no difference to the eye). Recorded on the pages of 65ebd0fa",
     "leadInDifferingPixels": [
      0,
      0,
