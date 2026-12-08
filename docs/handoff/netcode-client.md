@@ -25,6 +25,17 @@ STATE (the newest line is the truth):
   `pileAHostWelds` (tests/unit/client/weldScene.ts; both need the carrier on the stated stream: the reservation enters took the
   welds' operations), slots' hard landing restated on request netcode-client-11 (80 s, the craft itself gone), docking.test's
   enters 3 -> 1 / 2 -> 1. Context: about 25 % left.
+- **VERDICT: NOT READY FOR REVIEW** (context nearly spent; the round stops here). COMMITTED **84876910** (the replica's apply,
+  `CarrierStream`, carrier.test, the restatements) and after it the harness's queued spans of carried inputs (`onQueued`).
+  THE UNIT SUITE AT-HEAD ON 84876910 (`b13/final.sh`, `b13/unit-{stated,compact}-84876910.log`): 38 files, 357 passed, 2
+  FAILED, 2 skipped, EACH STREAM - weldRing, weldCut, cutRing, carrier (26), lostWord GREEN on both; RED: (1) docking.test's
+  two pilots: hashes unexplained on i2 (6 on 84876910 from ..340; on the working tree after `onQueued` Ann 0 of 3,205 but BOB
+  2,351 of 3,199 from ..396, no resync, enters ann {entered: 1}, bob {entered: 1}) - NOT TRACED: the carrier's first
+  multi-pilot flight; suspect an input Bob's replica holds or misses after his entry at ..365 (his own seat, the helm, a timer:
+  `CarrierStream.take`'s filters); (2) slots' hard landing restated (80 s): the craft's `vessel:` and `impact:` slots released
+  ONCE (the client does release its own craft's ground), BUT the island's `body:i1` slot released and ASKED FOR AGAIN (loads 2,
+  releases 1; one replay, cause 'op', the destroy) - a finding of the line, not traced. NOT RUN: the 18 flights and the
+  tick-by-tick check, seeds 0 to 99, the landing line, the observed flight, the browser batch, item 4 (the product's shard).
 
 ## BUILDER 12 (2026-12-08): THE REPLICA'S REPLAY AND THE SESSION LAND BY THE CANONICAL CUT - superseded by builder 13's section above where they differ
 

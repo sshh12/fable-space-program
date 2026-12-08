@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (netcode-client builder 13, 84876910): the case is restated on the first form - origin 30 m flown 80 s, the member that is gone is the craft itself, and THE CLIENT RELEASES ITS OWN CRAFT'S GROUND ONCE when the craft is gone (the line held as written: a member's ground never, none asked for again); what the case no longer holds (a piece with a slot of its own, gone while the craft flies on) no case of the client's holds now - hand-off, builder 13
 From: contact-docking (builder 18, 2026-12-08), at the lead's order (does a craft that falls hard still break after c4a1810e?)
 Owner path: tests/unit/client/slots.test.ts (its case "a hard landing (thirty metres: the craft breaks, pieces are destroyed)")
 Blocking: no (the simulation's answer; the case is the client's to restate)

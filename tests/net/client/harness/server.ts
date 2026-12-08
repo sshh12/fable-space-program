@@ -207,6 +207,8 @@ export class CarrierStream extends IslandStream {
   private readonly enteredAt = new Map<string, number>();
   /** Of every operation the carrier made: its input's author when it is a command, and the queueing it was (null: applied in the call). */
   private readonly made = new WeakMap<IslandOpMessage, { author: string | null; queuedAt: number | null }>();
+  /** Told of every carried input the island queued, from the tick it stood at to the input's: its bytes hold one input more than a replica's there (`InProcessServer.queuedSpans`). */
+  onQueued: ((islandId: string, from: number, to: number) => void) | null = null;
   /** The carried inputs by kind, applied in the call and queued (a line's count). */
   readonly counts = { atOnce: 0, queued: 0, refusedInCall: 0, dropped: 0, notToAuthor: 0, heldByIsland: 0, byKind: {} as Record<string, number> };
 
@@ -271,6 +273,7 @@ export class CarrierStream extends IslandStream {
       const list = this.queued.get(islandId) ?? [];
       list.push({ input, queuedAt: ++this.queueings, seen: false });
       this.queued.set(islandId, list);
+      this.onQueued?.(islandId, h.island.tick, input.tick);
     }
   }
 
@@ -447,6 +450,8 @@ export class InProcessServer implements ServerHost {
       // THE CARRIER (`carrierSetting`): the universe's stream with the `input` operation, made as `HostMessages` makes its own.
       const documents = new DirectoryDocuments(localDirectory(this.host));
       this.carrierStream = new CarrierStream(this.host, { ...streamOptions, told: (e, at) => documents.effect(e, at) });
+      // (A carried input waits in the island's queue until its tick, sent as applied: the hashes of that span are not the replica's to match.)
+      this.carrierStream.onQueued = (islandId, from, to) => void this.queuedSpans.push({ islandId, from, to });
       this.feed = new HostMessages(this.carrierStream, documents);
     } else this.feed = new HostMessages(this.host, streamOptions);
     this.host.taps.push({

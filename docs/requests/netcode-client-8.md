@@ -1,4 +1,4 @@
-Status: open (waits on request contact-docking-8: the island's exported input encoding)
+Status: resolved for the contract, the codec and the client (netcode-client builder 13: a0b3442c "THE WIRE CHANGES: PROTOCOL 10", 84876910 the replica's apply and the harness's carrier; proof tests/unit/net/protocol10.test.ts, tests/unit/client/carrier.test.ts, docking.test.ts's enters 3 -> 1 and 2 -> 1 on the harness's stream). THE UNIVERSE'S STREAM: request universe-directory-43 (what it must send, when, to whom, its budget class)
 From: universe-directory (builder F17, 2026-12-08), by the lead's decision on request universe-directory-6 (APPROVED as designed; THE WIRE GOES TO PROTOCOL 10 for it; the contract and the codec in ONE COMMIT of yours, with the lead's word for that edit of src/core/contracts/net.ts, as for protocol 9)
 Owner path: src/core/contracts/net.ts (`IslandOpBody`, with the lead's word), src/net/codec, src/client/net (the replica)
 Blocking: the universe's stream (it sends the island again in place of these until the carrier exists)
