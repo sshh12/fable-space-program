@@ -1458,7 +1458,7 @@ class Trail<T> {
  * costs the sessions aboard (but the author of a command) the island again. Request universe-directory-6 asks
  * the wire for the carrier that ends the list.
  */
-export const UNCARRIED = ['add', 'settle', 'clearing', 'input seat', 'input helm', 'input add', 'input remove', 'input reservation', 'input destruct', 'input timer', 'input rate', 'input mergeAt', 'input protect', 'command abort', 'command lights', 'input unplaced'] as const;
+export const UNCARRIED = ['add', 'settle', 'clearing', 'input seat', 'input helm', 'input add', 'input remove', 'input reservation', 'input destruct', 'input timer', 'input rate', 'input mergeAt', 'input protect', 'command abort', 'command lights', 'input unplaced', 'input settle', 'input clearing'] as const;
 export type Uncarried = (typeof UNCARRIED)[number];
 
 /** Why a session was sent an island: it entered one, it is in another, the island's epoch changed, it asked, or a call the wire cannot carry. */
