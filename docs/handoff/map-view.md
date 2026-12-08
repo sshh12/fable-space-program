@@ -2,8 +2,14 @@
 
 ## FLIGHT-VIEW (round of 2026-12-08; map-view + flight-ui + the chase camera's framing)
 
-STATE: the image gate is RUNNING (compare only, out/screens/flight-view/baselines); everything else below is done
-and committed. ITEM 4 IS PARTIAL: the warm-up's trace is NOT 0 compiles after the first frame (below).
+STATE: THE IMAGE GATE (compare only, BASELINE_EXACT_TRIES=1, pages of 63443ec6, out/screens/flight-view/baselines):
+30 of 33 the same; NO map or HUD checkpoint moved (sweep-map-translunar max 0, sweep-hud-leo max 1 in tolerance,
+sweep-lunar-orbit, sweep-app-pad, sweep-app-cockpit, sweep-separation-debris, parachute-descent the same) - nothing
+of this round to re-record. 3 DIFFER, NOT BY THIS ROUND (a finding): pad-noon (8,970 px), pad-sunset (6,188),
+shoreline (23,936) - the surf's white foam along Ka Lae's coast is gone (the ocean's request ocean-24 commits of
+today: 37980769, 04f046a4, 19c98964); crops out/scratch/flight-view/gate-pad-noon.png, gate-pad-sunset.png,
+gate-shoreline.png. ITEM 4 IS PARTIAL: the warm-up's trace is NOT 0 compiles after the first frame (below).
+Everything below is committed; the tree is clean of this round's files.
 - ITEM 1 (7f53312c; src/camera/mapFraming.ts, mapRig.ts): at every opening the map's focus is the body of the
   followed craft's sphere, the eye 2.4 reaches from its centre (reach: the closed orbit's apoapsis radius, or the
   farthest point of the stretch still ahead in the sphere; never under 1.6 radii), from 55 deg above the
