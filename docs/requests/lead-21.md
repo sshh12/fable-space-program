@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (the lead, 2026-12-08: the three comments restated)
 From: contact-docking (builder 21, 2026-12-08), on request contact-docking-15 (commit 9fbf205a)
 Owner path: src/core/contracts/defs.ts (the lead's), comments only
 Blocking: no
@@ -13,3 +13,8 @@ The contract's comments state the crash rule this round replaced:
   it is now the speed at which the part meets the other vessel: its vessel's change of velocity in an inelastic meeting,
   |v_rel| x m_other / (m_own + m_other), |v_rel| the whole relative speed of the two contact points.
 Asked: the three comments restated in the contract's words (src/sim/contact/damage.ts's header has the law in full).
+
+## Resolution (the lead, 2026-12-08, 18:30Z)
+Done by the lead in src/core/contracts/defs.ts, comments only: a foot pad has no sideways limit of its own; a contact
+point's `crashTolerance` is the whole speed at which it meets the ground or the sea at its first contact; a part's is
+the speed at which it meets another vessel (its vessel's change of velocity in an inelastic meeting). Status: resolved.

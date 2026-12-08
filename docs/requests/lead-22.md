@@ -28,3 +28,17 @@ LocalSession's host is not shared and has no bound: the golden flight cannot mov
   REFERENCE CLASS, 8 BEGINS TO FALL BEHIND; of docking craft at 21 to 37 us a member, some 22 craft. That is the number the rules
   would promise - BY COUNTS ONLY ONCE the pile's work is counted (contact-docking-18): today's counts would let the pile of 200
   step at a third of real time at 35 ms a step, more than the worker's tick.
+
+## THE LEAD'S ANSWER (2026-12-08, 18:30Z): APPROVED; IT GOES WITH lead-20 IN ONE STEP OF THE RULES AND THE WIRE
+- THE UNIT (a microsecond of a step on the development core), THE ALLOWANCE (a quarter of a 120 Hz tick on the reference
+  class: 833 units) and THE WEIGHTS AS FIELDS of `UniverseRules.contact`, each with its derivation in its comment: approved
+  as proposed. The pile's own term waits for contact-docking-18's count and is a field from the start (0 until it is
+  fitted, said so).
+- WHAT THE RULES THEN PROMISE is written where a player and an operator can read it (the capacity document): ordinary
+  contact never behind with 8 times the room; an island of about 7 craft packed in mutual contact holds real time on the
+  reference class, more fall behind and their pilots are told; some 22 docked craft.
+- THE RULES TRAVEL ON THE WIRE, so new fields are a protocol version: THIS AND request lead-20 (the rate change's lead:
+  `time.rateChangeLead`, the clock's pending change) ARE ONE STEP - PROTOCOL 11 - built by one builder with the lead's
+  leave in the named parts of src/core/contracts, when the client's and the universe's present builders have stopped. Not
+  started. Until then universe-directory-44 stays open and the bound as it is (it holds the pile; it slows ordinary
+  contact - the reviewer's finding stands on the product until that step).

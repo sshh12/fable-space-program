@@ -484,8 +484,9 @@ export interface ThermalSurfaceDef {
 /**
  * A contact probe of a part (part frame). On a part with a `legs` module, `PartDef.contactPoints[i]`
  * describes the FOOT PAD of leg `i` (`radius`, `mu`, `crashTolerance`; `pos` repeats that leg's
- * `footDeployed`) and is not a structural probe: the engine adds one probe at each leg hinge itself. The
- * lateral touchdown limit of a foot pad is 0.625 x `crashTolerance`. On every other part the points are
+ * `footDeployed`) and is not a structural probe: the engine adds one probe at each leg hinge itself. A
+ * foot pad has no sideways limit of its own: it is judged by the one crash law (the whole speed at which it
+ * meets the ground; request contact-docking-15, 2026-12-08). On every other part the points are
  * structural probes; where they are missing, empty, or leave an end face of `PartDef.bounds` uncovered, the
  * engine derives probes from `bounds` there.
  */
@@ -495,7 +496,10 @@ export interface ContactPointDef {
   k?: number;
   c?: number;
   mu?: number;
-  /** m/s normal closing speed above which the part is destroyed. */
+  /**
+   * m/s: the WHOLE speed (normal and tangential) at which the point meets the ground or the sea at its first
+   * contact, the surface's own motion taken off, above which the part is destroyed.
+   */
   crashTolerance: number;
   /** Separate tolerance for water entry, m/s. */
   crashToleranceWater?: number;
@@ -744,7 +748,7 @@ export interface PartDef {
   collision?: CollisionShapeDef[];
   /** v2: propellant may flow through this part between its neighbours. Absent = true; false on decouplers and docking ports. */
   crossfeed?: boolean;
-  /** v2: normal closing speed (m/s) above which a vessel-to-vessel contact destroys the part. Absent = the lowest `crashTolerance` of its contact points; a part with neither takes the rules' `contact.defaultCrashTolerance`. */
+  /** v2: the speed (m/s) at which the part meets another vessel above which the contact destroys it: its own vessel's change of velocity in an inelastic meeting, |v_rel| x m_other / (m_own + m_other), |v_rel| the whole relative speed of the two contact points (request contact-docking-15). Absent = the lowest `crashTolerance` of its contact points; a part with neither takes the rules' `contact.defaultCrashTolerance`. */
   crashTolerance?: number;
   /** Tanks. v2: `transferable` (absent = true) is false for resources that cannot be pumped (ablator, solid propellant). */
   resources?: { resource: ResourceId; capacity: number; tankBottomY: number; tankHeight: number; transferable?: boolean }[];
