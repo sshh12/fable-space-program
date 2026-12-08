@@ -31,7 +31,7 @@ import { createDockingPilot } from '@/pilot';
 import { isAssemblyId } from '@/sim/vessel';
 import type { UniverseHost } from '@/universe/host';
 import type { Universe } from '@/universe/universe';
-import { FERRY_PORT, tandemLibrary } from '../unit/docking/dockSession';
+import { armTargetPort, FERRY_PORT, tandemLibrary } from '../unit/docking/dockSession';
 import { active, flatTerrain, loadLibrary, makeSim } from '../unit/session/fixtures';
 import { rule } from './mutation';
 
@@ -64,6 +64,11 @@ interface Look {
 async function flight(target: 'station' | 'buoy'): Promise<{ looks: Look[]; done: boolean; threw: string | null }> {
   const { lib, scenario } = tandemLibrary(defs, target);
   const sim = await makeSim(lib, scenario, flatTerrain(lib));
+  // THE TARGET'S PORT IS ARMED BY ITS OWNER (request universe-directory-39; craft sovereignty, contact-docking's
+  // c5b034cf: the docking pilot arms only its own port): by value in the session's island at the start, and one
+  // step so that the view sees it, as the scenario's owner would have.
+  armTargetPort(sim);
+  sim.step();
   const inside = sim as unknown as Inside;
   const port = active(sim.peek()).parts.find((x) => x.instanceId === FERRY_PORT)!;
   const pilot = createDockingPilot(lib, scenario, { ownPort: `${port.craftId}/${port.instanceId}` });

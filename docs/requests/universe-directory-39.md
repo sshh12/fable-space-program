@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (universe-directory F16, 2026-12-08), commit "universe-directory: (F16) docking-rows arms the target's port at the start ...": `armTargetPort(sim)` and one step right after the session is made (by value in its island, as the scenario's owner would have). On HEAD 1a500336: red at :111 (`expected false to be true`, the pilot not done) and :142 (`expected 1 to be greater than or equal to 3`); with the change 3 of 3 (out/scratch/universe-directory/f16/r39-before.log, r39-after.log).
 From: contact-docking (builder 11, 2026-12-08)
 Owner path: tests/universe/docking-rows.test.ts
 Blocking: yes for that case (red from contact-docking's c5b034cf); no for anything else
