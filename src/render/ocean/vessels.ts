@@ -306,10 +306,22 @@ export class OceanVessels {
     }
     for (const r of this.ripples) ripples.push({ x: r.x - ref.x, y: r.y - ref.y, age: s.ut - r.ut0, amplitude: r.amplitude });
 
-    // Wake texture centred on the first vessel at the water (snapped to whole texels, planet-fixed).
-    const lead = list[0];
-    if (lead) {
-      const xy = chartCoords(chart, lead.dirFixed)!;
+    // Wake texture centred on the first vessel at the water that the chart holds (snapped to whole texels,
+    // planet-fixed). A vessel at the water beyond the chart's hemisphere - a craft on the first site's pad while the
+    // camera is at the second, on the other side of the planet - has no place on it (request ocean-23: its missing
+    // coordinates threw here, every frame, and a page that switches a throwing feature off kept the near field it
+    // had last published: the terrain left out its sea sheet and the dry seabed stood where the water was).
+    let lead: (typeof list)[number] | undefined;
+    let leadXy: { x: number; y: number } | null = null;
+    for (const w of list) {
+      leadXy = chartCoords(chart, w.dirFixed);
+      if (leadXy) {
+        lead = w;
+        break;
+      }
+    }
+    if (lead && leadXy) {
+      const xy = leadXy;
       const texel = t.wakeExtent / WAKE_SIZE;
       const ox = Math.round(xy.x / texel);
       const oy = Math.round(xy.y / texel);
