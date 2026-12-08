@@ -26,6 +26,12 @@ export interface EmitterHint {
   clipStops?: number;
   /** Largest luminance the meter is told about, cd/m^2 (a flame in daylight must not stop the camera down below the daylight exposure). */
   cap?: number;
+  /**
+   * Told in daylight too (round picture-stability 2, B09: the entry's sheath). A flame is not told by day (the sun
+   * sets the exposure and the flame clips, requests vfx-4 and vfx-8); an emitter that can fill the frame is the
+   * scene whatever the sun (METER2 rules 4 and 7), and the meter can expose for it only if it is told of it.
+   */
+  daylight?: boolean;
 }
 
 export interface VolumeItem {

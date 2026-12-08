@@ -426,7 +426,8 @@ test('e-plume-night: a night lift-off from a ground camera 10 km away, its first
     id: 'e-plume-night',
     title: 'the stack\'s lift-off from LC-1 at night (the sun under -20 deg), seen from 7 km north and 7 km east of the pad (10 km), 20 m up, fov 16, from the ignition',
     url: url('scenario=bench-pad-dawn&view=chase&fov=16'),
-    opts: { frames: 1200, extra: 'window.__app.brief().altitudeAsl', extraEvery: 30 },
+    // (Every frame: the height and the frame's local lights - their kinds and log2 intensities in the order the frame holds them.)
+    opts: { frames: 1200, extra: '(() => { const l = window.__app.frameLights(); return { alt: window.__app.brief().altitudeAsl, n: l.length, lights: l.map((x) => x.kind[0] + Math.round(Math.log2(Math.max(x.intensity, 1)))).join(",") }; })()', extraEvery: 1 },
   };
   await openPage(page, shot.url, { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);

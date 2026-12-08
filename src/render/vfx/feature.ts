@@ -213,7 +213,8 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
    * luminance the meter is told about for a flame: with the sun down a few stops under a sunlit surface (the
    * camera opens up for what the flame lights and the flame itself clips by many stops, as in every night
    * launch photograph), towards day a sunlit grey surface. By day itself nothing is reported at all: the sun
-   * sets the exposure, and an emitter that enters the frame must not move it.
+   * sets the exposure, and an emitter that enters the frame must not move it - but for an emitter that asks to
+   * be told by day (EmitterHint.daylight: the entry's sheath, which can fill the frame and is then the scene).
    */
   const daylight = (frame: FrameContext): number => {
     const lux = Math.max(sunAtCamera(frame), 1e-3);
@@ -243,7 +244,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
     const px = (2 * d) / (m[5]! * frame.renderSize[1]);
     // A flame is meant to clip: the meter is asked to hold it three stops over its white, not under it.
     const day = daylight(frame);
-    if (day >= 1) return;
+    if (day >= 1 && !h.daylight) return;
     let luminance = Math.min(h.luminance / 2 ** (h.clipStops ?? 3), h.cap ?? flameCap(day));
     if (h.a < 0.5 * px) luminance *= h.a / (0.5 * px);
     if (h.b < 0.5 * px) luminance *= h.b / (0.5 * px);
@@ -254,7 +255,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
     const a = Math.min(Math.max(h.a, 2 * px, glare), reach);
     const b = Math.min(Math.max(h.b, 2 * px, glare), reach);
     const frameSolidAngle = 4 / (m[0]! * m[5]!);
-    const coverage = Math.min(1, (Math.PI * a * b) / (d * d) / frameSolidAngle) * (1 - day);
+    const coverage = Math.min(1, (Math.PI * a * b) / (d * d) / frameSolidAngle) * (h.daylight ? 1 : 1 - day);
     if (coverage > 0 && luminance > 0) coreOf(ctx).addEmissiveHint(luminance, coverage);
   };
 

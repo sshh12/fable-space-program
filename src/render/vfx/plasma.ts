@@ -476,7 +476,9 @@ export class PlasmaRenderer {
       // along the layer, clip, and the rest keeps its colour and its streaks. Capped like a flame, at a night
       // exposure it was six hundred times over: one white ball of glare a quarter of the frame wide; at three
       // stops over, still one airbrushed white lobe.)
-      this.hints.push({ rel: origin, a: extent + standoff, b: extent + standoff, luminance, clipStops: 1, cap: Infinity });
+      // (Told by day too: a sheath that fills the frame is the scene under any sun, METER2 rules 4 and 7; round
+      // picture-stability 2, the sunlit entry at 16 m was one white ball while the meter exposed for the sunlit cloud.)
+      this.hints.push({ rel: origin, a: extent + standoff, b: extent + standoff, luminance, clipStops: 1, cap: Infinity, daylight: true });
       const o = this.placed.length * INST_FLOATS;
       D.set([origin.x, origin.y, origin.z, boxLength], o);
       D.set([wind.x, wind.y, wind.z, boxRadius], o + 4);
