@@ -10,12 +10,23 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F18, FOLLOW NEWEST FIRST: SECTION F18 IS THE STATE NOW, F17's
-and F16's under it hold what F18 did not touch (F15 was
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F19, FOLLOW NEWEST FIRST: SECTION F19 IS THE STATE NOW, F18's,
+F17's and F16's under it hold what F19 did not touch (F15 was
 cut off at its start by the account's spend limit and left nothing); section 0.00000000000000000 (F14) holds the state
 it builds on; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
 builder (F13's and F14's sections say what they add to it); THE DIRECTORY SEAM after F8's section is the answer to
 the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## F19 (2026-12-08): PROTOCOL 10's STREAM, THE JOURNAL UNDER THE CUT, THE CUT UNDER THE FUZZERS, WAY 2's CASE, THE JUMP. A RUNNING STATE: READ THIS FIRST
+
+**STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- AT THE START (16:07Z, HEAD 70ea9c45): src/universe and tests/universe CLEAN against HEAD - INCLUDING tests/universe/
+  hostRig.ts: the uncommitted line the lead named is NOT in the working tree (no diff; the knob is only in
+  out/scratch/universe-directory/f18/hostRig-shared-knob.diff). The island's side of the jump (contact-docking-9 item 1)
+  NOT IN (`git log -- src/sim/island`: ecf3e1ac is the newest; no dated section of its builder 19 in the request).
+  Request universe-directory-43 as filed (no amendment yet). Scratch: out/scratch/universe-directory/f19/ (gate.mjs is
+  F18's). Context: about 80 % left.
+- ITEM 1 (protocol 10, the product's stream): IN DESIGN - nothing built yet.
 
 ## F18 (2026-12-08): THE TREE MADE SAFE, WHY F17's CASE NEVER ENDED, THE HOST'S PASS BOUNDED. A RUNNING STATE: READ THIS FIRST
 
