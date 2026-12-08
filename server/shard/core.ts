@@ -39,7 +39,7 @@ import { padOf, padsOf as sitePads } from '@/core/defs/sites';
 import { hashLibrary } from '@/core/defs/hash';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { canonicalPoseOp, decodeFrame, nearAttitude, quantizePose } from '@/net';
+import { canonicalPoseOp, decodeFrame, isControlFrame, nearAttitude, quantizePose } from '@/net';
 import { createBodySystem, type BodySystem } from '@/sim/bodies/bodySystem';
 import { utOfTick } from '@/sim/clock';
 import { dirFromLatLon } from '@/sim/frames/bodyFrames';
@@ -152,7 +152,7 @@ interface Session {
   accountId: string;
   token: string;
   key: SessionKey | null;
-  /** The island tick the session was last sent a frame of. */
+  /** The island tick the session was last sent a frame of (framed again at the same tick after a take that carried an input: `partOf`). */
   frameTick: number;
   ownSlot: number | null | undefined;
   /** Up-time of the last once-a-second work (the relevant set, `durable`, the pads, the ships). */
@@ -1062,9 +1062,19 @@ export class ShardCore {
     const pilot = u.pilots.get(s.accountId);
     const islandId = pilot?.vesselId ? u.vessels.get(pilot.vesselId)?.islandId ?? null : null;
     const h = islandId !== null ? this.host.islands.get(islandId) : null;
-    if (h && h.island.tick !== s.frameTick) {
+    // A FRAME AFTER EVERY TAKE THAT HANDED THE SESSION A CARRIED INPUT (the lead's ruling of 2026-12-08, until the
+    // wire states a take's tick itself): the client places another pilot's input by where the server stood when it
+    // took it, and reads that from the frame that follows the take - the `tick` of a key or of a delta (a delta
+    // states it with no group changed, no pose in it). Otherwise a session is framed when its island has moved
+    // since its last frame; a take in a pass in which the island stood (the input queued ahead, carried out in the
+    // pass after the one that framed the island's tick) had no frame after it. Framed again at the same tick then.
+    const carried = part.stream.entries.some(({ message: m }) => m.type === 'islandOp' && m.body.op === 'input');
+    if (h && (h.island.tick !== s.frameTick || carried)) {
       const tick = h.island.tick;
       part.delta = s.key !== null && tick - s.key.message.tick < TICKS_PER_SECOND ? this.stream.delta(s.accountId, s.key, quantizePose) : null;
+      // (A delta of one member that states its controls alone has the shape of a control frame, whose tick is the
+      // change's, not the island's (`isControlFrame`): after a carried input the frame is then a key.)
+      if (carried && part.delta !== null && isControlFrame(part.delta)) part.delta = null;
       if (part.delta === null) {
         const key = this.stream.key(s.accountId);
         if (key) {
