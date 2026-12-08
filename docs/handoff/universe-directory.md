@@ -156,9 +156,16 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   unattended and not let go on a warped clock - none was found by these scenes; F17's figure was by reading.
 - ITEM 5, THE PROOFS OWED (F17's chain2), each a gated job on its commit's export: THE RESTORE LANE OVER THE MIRROR ON
   4b1bd168, seeds 1-1,000 (r4bA 1-500 in 1,171 s - too near twenty minutes, so the rest is cut to 250 a job; r4bB,
-  r4bC): 5,996 kills and restores, 39,975 operations compared, 0 SEQUENCES DIFFER. THE REST RUNNING from 13:22Z as
-  out/scratch/universe-directory/f18/chain3.sh fde74d64 (on fde74d64 the island gate over the mirror
-  6 x 500, the restore lane in process and over the mirror 4 x 250 each, the session's gate): results in f18/*-summary.log.
+  r4bC): 5,996 kills and restores, 39,975 operations compared, 0 SEQUENCES DIFFER. ON fde74d64 (the host on the cut;
+  out/scratch/universe-directory/f18/chain3.sh, hm*, hr*, hrm*, hs logs): THE ISLAND GATE OVER THE MIRROR, seeds 1-3,000
+  (6 x 500, about 7 min each): 0 FAILED; THE RESTORE LANE IN PROCESS, seeds 1-1,000 (4 x 250): 5,996 kills and restores,
+  39,975 operations compared, 0 DIFFER; OVER THE MIRROR, seeds 1-1,000 (4 x 250): the same counts, 0 DIFFER; THE
+  SESSION'S GATE: 868 passed, red only tests/unit/fleet/reach.test.ts (3; "expected [ 'charon', 'miranda', 'pluto', ...]
+  to deeply equal [ 'charon', 'pluto', 'tethys' ]" - fleet-pads' known red, named in its c9b6ff59). NOTE: the lanes'
+  hosts are NOT shared (the fuzz's rig passes nothing), so they prove the code paths with the cut off; a knob that
+  flies every rig host as shared (`HOST_RIG_SHARED=1`, f18/hostRig-shared-knob.diff) is written and NOT committed or
+  flown. A RULE BROKEN: chain3's hr0 (14:12-14:20Z) ran beside my request -42 proofs e1 and e2 (two heavy jobs of mine
+  at once): the chain's pause file was laid 14 s after hr0 had passed its check. Their results are counts, not times.
 - **ITEM 4, BISECTED: THE TWO VESSELS OF SEED 1696 ARE contact-docking's 78693abb** ("IT CHANGES WHAT A DESTRUCTIVE
   CONTACT DOES"; seed 1696 alone, `FUZZ_ISLAND_FROM=1696 FUZZ_ISLAND_SEQUENCES=1`, the DONE line's counts, each on the
   commit's own export through the gate: 4b1bd168 15, 8f271a23 15, 78693abb 13, 24388539 13, 67bb83ac 13; f18/bis-*.
