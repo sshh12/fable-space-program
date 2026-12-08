@@ -273,6 +273,8 @@ const SWITCHES: Record<string, (page: Page, off: boolean) => Promise<void>> = {
   probe: (page, off) => page.evaluate((o) => void ((window as unknown as { __features: Record<string, { parts: Record<string, boolean> }> }).__features['sky']!.parts['probe'] = !o), off),
   impostors: (page, off) => page.evaluate((o) => void ((window as unknown as { __features: Record<string, { parts: Record<string, boolean> }> }).__features['sky']!.parts['impostors'] = !o), off),
   specular: async () => {},
+  // (Round picture-stability 4, item 5: the depth-aware filter over the effects' half-resolution volume image.)
+  denoise: (page, off) => page.evaluate((o) => (window as unknown as { __features: Record<string, { debug: { setVolumeDenoise(on: boolean): void } }> }).__features['vfx']!.debug.setVolumeDenoise(!o), off),
 };
 /**
  * The configurations to capture, one after the other on the same page: STABILITY_SWITCH is a list separated by
