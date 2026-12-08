@@ -206,6 +206,16 @@ STATE (the newest line is the truth):
   where it stood when it took the input) says "applied". The lead said: withdraw the field's request unless the rig shows such
   a take; it shows one, so REQUEST lead-25 STANDS, AMENDED with it and with the sender's other cure (the shard hands a pass's
   carried inputs with a frame of the island before the pass advances it): the lead's choice. The wire's comment says so.
+- COMMITTED **78dc7cdd**. THE TICK-BY-TICK CHECK ON bd8c5507: 419,991 settled ticks, builder 12's set tick for tick, each stream
+  (the identity scheme and the cure moved none). **REQUEST netcode-client-13 RESOLVED (the commit after this line): PILE SEED 171
+  RESTATED** - the weld search (`b16/probes/weldSearch.test.ts`) flew every staging of seeds 0 to 1,497 (500 runs, every profile,
+  on bd8c5507): NONE WELDS under the law. The case holds what seed 171 flies now (a staging's break-up behind 300 ms, nothing
+  welded, the picture by the line's rules), titled so; the weld's picture is held at the replica's level only (the shared-scene
+  cases); A WELD OVER THE WIRE IS HELD BY NO FLIGHT NOW. pile.test 4 of 4 on an overlay of a154a003, each stream. FOUND BY THE
+  SEARCH, NOT TRACED: SEED 231 (staging, rtt300 with stalls, stated) has a fault of the zero-reversal line - 4 frames drew more
+  parts than the server's island held (45 where 42, at most 43 in the second before), with 1 resync (`b16/weld-all-0-bd8c5507.txt`;
+  to fly: `REVERSAL_FROM=231 REVERSAL_COUNT=1 NET_CONTACT=stated`). RUNNING: the proof of 78dc7cdd (`b16/chain4.sh`); the unit
+  run of 78dc7cdd (stated) is red only on pile seed 171, restated in the commit after this line.
 
 ## BUILDER 15 (2026-12-08): THE REPLICA READS THE JUMP, THE PRODUCT'S STREAM CARRIES, THE TWO HALVES FLOWN TOGETHER - RUNNING STATE, read this first; it overrides every section below where they differ
 

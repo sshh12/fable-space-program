@@ -35,7 +35,8 @@
  * universe: a vessel entered there by value is a materialised copy, and the universe opens a clearing pair (contact
  * off) between it and what it overlaps (claims.ts `materialise`, U5) - a pile that starts in contact is not a pile
  * there. Seed 1116 flies on in the line (seeds 1000 to 1251), held by its faults. The others: seed 171 (a weld of
- * three pieces behind 300 ms, broken again four seconds later) and seed 66 (a stage behind a stalled link at 150 ms).
+ * three pieces behind 300 ms, broken again four seconds later, until the crash law: it welds nothing now, and no staging of
+ * the line does - restated below) and seed 66 (a stage behind a stalled link at 150 ms).
  *
  * THE SCENE OF THE SECOND CASE CHANGED AND THE LAW DID NOT (the lead's word on contact-docking's 78693abb). It was
  * seed 450, builder 7's budget seed: its wreck welded only because a part a collision named destroyed flew on
@@ -219,19 +220,25 @@ describe('the client meeting the pile', () => {
     }, 120_000);
   }
 
-  it('seed 171, behind 300 ms: three pieces are welded into one in one tick and one breaks off again seconds later; the body that takes them gains their parts with the weld, their ids are retired and not drawn again, the piece that breaks off is on screen under a new id from its tick, and nothing else of the line is touched', () => {
+  /**
+   * RESTATED BY BUILDER 16 (request netcode-client-13; the crash law of contact-docking's 9fbf205a). This was "three pieces are
+   * welded into one in one tick and one breaks off again seconds later" - the picture of a weld over the wire behind 300 ms.
+   * UNDER THE LAW SEED 171'S STACK BREAKS UP AND NOTHING WELDS (welded 0; the replica its server's at every settled tick: 0 of 408
+   * unexplained, each stream, builder 16's probe), AND NO SEED OF THE LINE WELDS: every staging of seeds 0 to 1,497 (500 runs, every
+   * profile; out/scratch/netcode-client/b16/weld-all-*-bd8c5507.txt) welds nothing, where 171 did before the law. So the case holds
+   * what the seed flies now - a staging's wreck behind 300 ms, the picture by the line's rules - and THE WELD'S PICTURE IS HELD AT
+   * THE REPLICA'S LEVEL ONLY, by the two shared-scene cases above (A PILE THE WELD RULE TAKES: the weld one event, an ended id
+   * never back, the re-broken piece from no tick before the server's). A weld flown over the wire waits for a scene that makes
+   * one there (the hand-off says so).
+   */
+  it('seed 171, behind 300 ms: under the crash law the stack breaks up and nothing welds; the picture holds the line - no piece rejoined, none vanished and back, no frame with a part missing or drawn twice, no fault', () => {
     const r = runs.get(171)!;
     console.log(`[pile] ${lineOf(r)}`);
     expect(`${runOf(171).kind}/${runOf(171).profile}`).toBe('staging/rtt300');
-    // THE SCENE, FIRST, BY ITS COUNT: a weld that ended two ids, and a body a weld had made that was broken again.
-    expect(r.pile!.welded, lineOf(r)).toBeGreaterThanOrEqual(1);
-    expect(r.pile!.retired!.length, lineOf(r)).toBeGreaterThanOrEqual(2);
-    expect(r.pile!.brokeOff, lineOf(r)).toBeGreaterThanOrEqual(1);
+    // THE SCENE, FIRST, BY ITS COUNT: a break-up (pieces the server's island held), and no weld.
+    expect(r.serverOutcomes['vesselRemoved'] ?? 0, lineOf(r)).toBeGreaterThan(0);
+    expect(r.pile!.welded, lineOf(r)).toBe(0);
     // THE PICTURE.
-    for (const p of r.pile!.pieces!) if (p.drawnFirst !== null) expect(p.drawnFirst, lineOf(r)).toBeGreaterThanOrEqual(p.tick);
-    expect(r.pile!.pieces!.some((p) => p.drawnFirst !== null), lineOf(r)).toBe(true);
-    expect(r.pile!.retiredBorneAgain, lineOf(r)).toBe(0);
-    expect(r.pile!.retiredDrawnAfter, lineOf(r)).toEqual([]);
     expect(r.rejoined, lineOf(r)).toBe(0);
     expect(r.reappeared, lineOf(r)).toBe(0);
     expect(r.partsMissing, lineOf(r)).toBe(0);
