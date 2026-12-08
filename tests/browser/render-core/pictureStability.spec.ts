@@ -420,10 +420,17 @@ async function shoot(page: Page, log: PageLog, shot: Shot, extra: Record<string,
  * pad (10 km), 20 m up, fov 16, from the ignition (full throttle and the first stage, no pilot: the climb is
  * straight up for the 20 s).
  */
-test('e-plume-night: a night lift-off from a ground camera 10 km away, its first 20 s (B11)', async ({ page, pageLog }) => {
-  test.skip(!wanted('e-plume-night'), 'not in STABILITY_SCENES');
+for (const oldLights of [true, false]) {
+  /**
+   * (Round picture-stability 3, item 3: `e-plume-night-oldlights` flies the same lift-off with the effects' choice of
+   * lights as it was before the round - the strongest by power afresh every frame, VfxDebug.setLightMemory(false),
+   * set before the ignition - and `e-plume-night` as the game has it: the A/B in one job, a page each.)
+   */
+  const id = oldLights ? 'e-plume-night-oldlights' : 'e-plume-night';
+test(`${id}: a night lift-off from a ground camera 10 km away, its first 20 s (B11)`, async ({ page, pageLog }) => {
+  test.skip(oldLights ? WANTED.length > 0 && !WANTED.includes(id) : !wanted('e-plume-night'), 'not in STABILITY_SCENES');
   const shot: Shot = {
-    id: 'e-plume-night',
+    id,
     title: 'the stack\'s lift-off from LC-1 at night (the sun under -20 deg), seen from 7 km north and 7 km east of the pad (10 km), 20 m up, fov 16, from the ignition',
     url: url('scenario=bench-pad-dawn&view=chase&fov=16'),
     // (Every frame: the height and the frame's local lights in the order the frame holds them - each its kind, its
@@ -440,11 +447,13 @@ test('e-plume-night: a night lift-off from a ground camera 10 km away, its first
   await revealed(page);
   await warpUntil(page, 9, `${SUN_ELEVATION} < -20`);
   await page.evaluate((pad) => window.__test!.setCinema!({ anchor: { bodyId: 'earth', latDeg: pad.latDeg + 0.063, lonDeg: pad.lonDeg + 0.0666, height: 20 }, fov: 16 }), PAD);
+  if (oldLights) await page.evaluate(() => (window as unknown as { __features: Record<string, { debug: { setLightMemory(on: boolean): void } }> }).__features['vfx']!.debug.setLightMemory(false));
   await frames(page, 300);
   await settled(page, 30_000);
   await ignite(page);
   await shoot(page, pageLog, shot);
 });
+}
 
 /**
  * The long lens at 2560 x 1440 (round picture-stability 2, item 3b: the terrain's request): the lift-off page at

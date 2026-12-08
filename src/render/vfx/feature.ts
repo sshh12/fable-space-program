@@ -10,7 +10,8 @@ import type { VesselSnapshot } from '@/core/contracts/sim';
 import { isPresentableVessel } from '@/core/access/presentable';
 import { followedVesselOf } from '@/core/access/snapshotAccess';
 import { quat, v3, type Vec3, type Vec3Tuple } from '@/core/math';
-import { coreOf, sunVisibilityAt } from '@/render/core';
+import { coreOf, MAX_LIGHTS, sunVisibilityAt } from '@/render/core';
+import { StableLightChoice } from './lightChoice';
 import { VFX_QUALITY } from './quality';
 import { ChuteSystem } from './chutes';
 import { gatherPlumeClusters, type PlumeCluster } from './clusters';
@@ -61,6 +62,13 @@ export interface VfxDebug {
   clusters(): VfxClusterInfo[];
   /** Lights this feature registered in the last frame. */
   lights(): LocalLight[];
+  /** The keys of the lights the choice holds (lightChoice.ts), in the order they were taken. */
+  lightKeys(): string[];
+  /**
+   * The choice of the frame's lights with its memory (on, the game) or as it was before round picture-stability 3
+   * (off: the strongest by power afresh every frame), from the next frame on: the measure's A/B of B11 at night.
+   */
+  setLightMemory(on: boolean): void;
   /** Density slice of a drawn cluster (see PlumeRenderer.slice). */
   plumeSlice(instance: number, nozzle: number, x0: number, x1: number, rMax: number, width?: number, height?: number): Promise<PlumeSlice>;
   /** The whole particle pool (PARTICLE_FLOATS floats per particle). */
@@ -90,6 +98,8 @@ export interface VfxFeature extends RenderFeature {
 interface LightCandidate {
   light: LocalLight;
   power: number;
+  /** Names the light from frame to frame (lightChoice.ts: the choice of the frame's lights has a memory). */
+  key: string;
 }
 
 const lum = (c: Vec3Tuple): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -200,6 +210,10 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
   let lastRenderSize = '';
   let placed: PlacedCluster[] = [];
   let myLights: LocalLight[] = [];
+  /** The frame's lights from the effects, chosen with a memory (round picture-stability 3, B11 at night). */
+  const lightChoice = new StableLightChoice();
+  /** The measure's switch (VfxDebug.setLightMemory): off = the choice as it was before round 3. */
+  let lightMemory = true;
   let dom: DomainFrame | null = null;
   /** Velocity of the effect domain's origin relative to the eye, ROOT axes, m per simulated second (null: not yet measured in this domain). */
   let domainVelocity: Vec3 | null = null;
@@ -353,10 +367,11 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
           const k = share * (1 - cut);
           // (A cluster too weak to be worth several lights keeps one line with all of its intensity.)
           if (power < 50 * L.minIntensity) {
-            candidates.push({ power: power * (1 - cut), light: { kind: 'capsule', posRelCam: v3.addScaled(pc.originRelCam, pc.axisX, start), endRelCam: v3.addScaled(pc.originRelCam, pc.axisX, end), intensity: scaled(1 - cut), range: range(power), radius: flameRadius(start + 0.3 * span) } });
+            candidates.push({ key: `${c.key}/line`, power: power * (1 - cut), light: { kind: 'capsule', posRelCam: v3.addScaled(pc.originRelCam, pc.axisX, start), endRelCam: v3.addScaled(pc.originRelCam, pc.axisX, end), intensity: scaled(1 - cut), range: range(power), radius: flameRadius(start + 0.3 * span) } });
             break;
           }
           candidates.push({
+            key: `${c.key}/line${i}`,
             power: power * k,
             light: { kind: 'capsule', posRelCam: v3.addScaled(pc.originRelCam, pc.axisX, start + from * span), endRelCam: v3.addScaled(pc.originRelCam, pc.axisX, start + to * span), intensity: scaled(k), range: range(power), radius: flameRadius(start + from * span) },
           });
@@ -378,7 +393,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
           const a = (2 * Math.PI * i) / GROUND_LIGHT_POINTS;
           const at = v3.addScaled(v3.addScaled(centre, e1, ring * Math.cos(a)), e2, ring * Math.sin(a));
           // (Each point is the flame spread over the ground and the cloud it lights: as wide as it is high.)
-          candidates.push({ power: power * k, light: { kind: 'point', posRelCam: at, intensity: scaled(k), range: range(power), radius: 0.8 * height } });
+          candidates.push({ key: `${c.key}/ground${i}`, power: power * k, light: { kind: 'point', posRelCam: at, intensity: scaled(k), range: range(power), radius: 0.8 * height } });
         }
       }
     }
@@ -397,6 +412,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
   /** Another scene: everything the scene before emitted is gone. */
   const dropScene = (): void => {
     domain.clear();
+    lightChoice.clear();
     dom = null;
     dropDomainThings();
     dust.clear();
@@ -484,7 +500,8 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       plumes.update(placed, noiseTime, frame);
       common.setProbe(PROBE_PAD, smoke.update(frame, placed, effectTime, simDt));
       plasma.update(frame, effectTime, noiseTime);
-      candidates.push(...plasma.lights);
+      // (The sheath's lights in the plasma's own order: two a body, the front and the wake.)
+      plasma.lights.forEach((l, i) => candidates.push({ ...l, key: `plasma${i}` }));
       for (const pc of placed) {
         const h = plumeHint(pc);
         if (h) emissiveHint(frame, h);
@@ -586,9 +603,9 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
         for (const f of director.flashes) {
           const k = Math.exp(-(effectTime - f.start) / f.time);
           const intensity: Vec3Tuple = [f.color[0] * f.intensity * k, f.color[1] * f.intensity * k, f.color[2] * f.intensity * k];
-          candidates.push({ power: lum(intensity), light: { kind: 'point', posRelCam: v3.add(originRel, quat.rotate(d.q, f.pos)), intensity, range: f.range } });
+          candidates.push({ key: `flash@${f.start}`, power: lum(intensity), light: { kind: 'point', posRelCam: v3.add(originRel, quat.rotate(d.q, f.pos)), intensity, range: f.range } });
         }
-        candidates.push(...fireballs.lights);
+        fireballs.lights.forEach((l, i) => candidates.push({ ...l, key: `fireball${i}` }));
         for (const h of fireballs.hints) emissiveHint(frame, h);
         stats.ground = out.ground ?? NaN;
         const level = out.ground;
@@ -612,11 +629,14 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
       trails.update(frame, placed, effectTime, dom ? fireballs.trails : []);
       for (const h of trails.hints) emissiveHint(frame, h);
 
-      // ---- lights: the strongest first, never more than the frame can hold
+      // ---- lights: never more than the frame can hold (MAX_LIGHTS, less what the features before took) nor than the
+      // effects' own number; chosen with a memory (lightChoice.ts: by their contribution to the picture, a newcomer
+      // displaces a held light only by LIGHT_HYSTERESIS, a light that leaves fades), handed over strongest first.
       myLights = [];
-      candidates.sort((a, b) => b.power - a.power);
-      for (const c of candidates.slice(0, data.lights.maxLights)) {
-        if (frame.lights.length >= 16 || c.power < data.lights.minIntensity) break;
+      const places = Math.max(0, Math.min(data.lights.maxLights, MAX_LIGHTS - frame.lights.length));
+      const eligible = candidates.filter((c) => c.power >= data.lights.minIntensity);
+      const chosen = lightMemory ? lightChoice.choose(eligible, places, simDt) : [...eligible].sort((a, b) => b.power - a.power).slice(0, places);
+      for (const c of chosen) {
         frame.lights.push(c.light);
         myLights.push(c.light);
       }
@@ -736,6 +756,11 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
           })),
         })),
       lights: () => myLights.map((l) => ({ ...l })),
+      lightKeys: () => lightChoice.keys(),
+      setLightMemory: (on) => {
+        lightMemory = on;
+        lightChoice.clear();
+      },
       plumeSlice: (instance, nozzle, x0, x1, rMax, width, height) => {
         if (!lastFrame) throw new Error('vfx: nothing has been rendered yet');
         return plumes.slice(lastFrame.frameBindGroup, instance, nozzle, x0, x1, rMax, width, height);

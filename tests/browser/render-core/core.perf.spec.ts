@@ -105,8 +105,8 @@ test('core fixed GPU budget at 1440p, 1.5 M triangle scene, CPU frame time', asy
     // CORE_PERF_AB=<stage> (round picture-stability 2; before the budget's asserts, so that a line over its budget does not hide it): the post chain's lines with one of the core's stages off
     // and on, ON THIS PAGE (the measurement handle, coredebug=1), the ballast as above, alternating four times
     // (off, on, off, on): the cost of what the stage adds, without a record from another run or another load.
-    const ab = process.env['CORE_PERF_AB'];
-    if (ab) {
+    // (Round picture-stability 3: a comma list of stages, each A/B'd in turn on the same page, e.g. 'meterDisc,meterHistogram'.)
+    for (const ab of (process.env['CORE_PERF_AB'] ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '')) {
       const rows: string[] = [];
       for (const on of [false, true, false, true]) {
         await page.evaluate(({ stage, v }) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ [stage]: v }), { stage: ab, v: on });
