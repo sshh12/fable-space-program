@@ -8,6 +8,19 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 12, **A FINDING FOR THE LEAD (item 3a; 17.3): THE FOUR REDS OF THE WHOLE MEMBER BLOB ARE NOT THE STEP
+  SCHEDULE.** In all four (breakupOutcomes seed 5 `stack~payload-adapter`, pile seed 22 `wreck-04~apex-cover`, islandBytes
+  `beta~m3`, grindingPair `wreck-06~fairing#panel3`; log out/scratch/contact-docking/b12/suites-blob.log) the server and
+  the replica both `step()` every tick, the vessel is the server's to the bit, and THE ONE LEAF THAT DIFFERS IS THE
+  RECORD'S `thresholdWatch` (both ways: true on the server and false on the replica, and the other way). It is derived at
+  every control tick from the members' states (`IslandImpl.watchThresholds`: "a collision ahead" between two members),
+  and the other member of the pair is one the server FOLLOWS: the replica's copy of it is within the tolerances, not the
+  server's, so the replica derives another flag for a member no contact follows. AND A SECOND DIFFERENCE OUTSIDE THE BLOB:
+  the replica's piece bears ITS PARENT'S NAME ("Meridian / Heron / Kestrel lunar stack" where the server's is "Meridian
+  M-3 third stage", "Kestrel apex cover"): a member told whole comes by a blob without labels. Not cured (the lead's to
+  decide; two ways in 17.3). GOLDEN FLIGHT ON THE EXPORT OF 24c31a38 (item 1): 38 of 39, the step count and the state hash
+  passed, the one red the tile identity (b12/mission-24c31a38.log): the docking pilot cannot reach it, as said.
+
 - 2026-12-08, builder 12, RUNNING (section 17; about three quarters of my context left): **ITEM 1 COMMITTED - FINDING [6] /
   B16, THE DOCKING PILOT FLIES WHAT THE ENVELOPE ALLOWS (WHAT THE PILOT COMMANDS CHANGES: src/pilot/dockingPilot.ts)**;
   tests/unit/docking/dockingPilotCases.test.ts (8, 5 red before on 9f5a5ddc); tests/unit/docking + tests/unit/session
@@ -2911,4 +2924,37 @@ quads are not enabled in the scenario (its one stage enables the ferry's): in th
 alone - the tumbling cases' station keeps its 0.3 deg/s after the undock, the bump's 1.76 deg/s. Docked, the assembly
 is held by the ferry's thrusters under the SAS the pilot sets.
 
-COMMIT: see the STATE line.
+COMMIT 24c31a38. GOLDEN FLIGHT ON ITS EXPORT: 38 of 39, the step count and the state hash passed, the one red the tile
+identity (b12/mission-24c31a38.log). Nothing of the mission imports dockingPilot.ts (its pilot is `createMissionPilot`).
+
+### 17.3 The review's three open notes
+
+**(a) `replicaAgrees` and the whole member blob: THE LEAF IS `thresholdWatch`, NOT THE STEP SCHEDULE (a finding).** Traced by
+`out/scratch/contact-docking/b12/leafTrace.test.ts` (islandBytes' flight, `beta~m3`: the record's items and the vessel
+diffed leaf by leaf at every control tick) and by the four suites run unchanged with `replicaAgrees` holding the whole blob
+and naming what differs (`b12/helpersBlob.ts` put in place of the helpers by `b12/vitest.blob.config.ts`; log
+`b12/suites-blob.log`): in all four the ONE leaf is the record's `thresholdWatch`, the vessel the server's to the bit.
+- The schedule is not it: those suites' replicas `step()` at every tick as their servers do (`stepBoth`); `followSchedule`
+  would feed them the same steps.
+- WHY: `IslandImpl.watchThresholds` derives the flag at every control tick from the members' states - a member under its
+  own threshold watch, or "A COLLISION AHEAD" of two members (spheres within `watchGroundTime` closing faster than
+  `restitutionMinSpeed`) - and here the other member of the pair is one the server FOLLOWS through a contact: the replica's
+  copy of it is within the tolerances, not the server's, so the replica derives another flag for a member no contact
+  follows (both ways: a pair the server sees closing and the replica not, and the other way).
+- WHAT THE FLAG DECIDES: on the authoritative side, which followed members keep their shadows (`stepShadows`, island.ts
+  1656, 1688, 1750) and the host's report (`island.thresholdWatch()`, src/universe/host.ts 2509, 3175); in a replica
+  (predict mode: `following()` is false) NOTHING IT STEPS BY - only its bytes and its hash.
+- A SECOND DIFFERENCE, outside the blob: such a replica's piece bears ITS PARENT'S NAME ("Meridian / Heron / Kestrel lunar
+  stack" where the server's piece is "Meridian M-3 third stage", "Kestrel apex cover"): a member told whole comes as a
+  blob without labels (`memberVessel`), and the name a server gives a piece at its birth (`pieceName`) is not in it. A
+  player's replica names debris wrongly.
+- TWO WAYS, NOT BUILT (the lead's): (1) the law for a member no contact follows is ITS VESSEL TO THE BIT AND EVERY ISLAND
+  ITEM BUT `thresholdWatch` (a flag the server derives from members it follows; nothing a replica steps by), written in
+  `replicaAgrees` with the whole blob compared less that byte - a test's change, no byte of the island moves; (2) split
+  the flag: the record's flag of the member's own state only (a replica derives it exactly), and the "collision ahead with
+  a followed member" kept by the authoritative side out of the record - THE ISLAND'S BYTES CHANGE (a codec version) and
+  when shadows are kept may move. For the name: a replica names a piece told whole by the server's rule (`pieceName` of
+  its parts), or the outcome blob carries the vessel's name (THE STREAM CHANGES). (1) and the replica's naming are mine to
+  build on the lead's word.
+
+**(b) the `outcomeLost` fuzz**: below. **(c) `retired` bounded, the design**: below.
