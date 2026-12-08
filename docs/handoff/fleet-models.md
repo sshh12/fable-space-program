@@ -125,6 +125,9 @@ shadows under 0.4 ms, instance update under 0.3 ms) were NOT re-measured on the 
 - A flown lift-off in the game (tests/browser/vehicle/fleet-liftoff.spec.ts, `solstice-kestrel` from its pad, +7 s,
   101 m): the climbing craft carries 22 parts and no clamp; the four clamps are one landed vessel
   (out/screens/fleet-models/solstice-kestrel/liftoff-plus5s.png).
+- The menu's "Choose a craft" offers all eight (tests/browser/vehicle/fleet-turntable.spec.ts, the game's menu path
+  over the empty universe; the list is `presentableVehicleIds`, the `firstOffer` crafts first): one picture each,
+  out/screens/fleet-models/<vehicle>/menu-turntable.png, every craft on the turntable at Ka Lae LC-1.
 - At-head proofs: 7fddf9cb (vehicle, render/vehicle, fakes, core defs and fakes, audio, cockpit, vfx, session, sky,
   fleet validate, app settings, boundaries: 98 files, 868 tests); tests/unit/vehicle 66 of 66 on every later step.
 
