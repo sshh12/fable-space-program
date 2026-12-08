@@ -70,7 +70,7 @@ export interface GiantsLab {
   measureDisc(bins: number): Promise<DiscMeasure>;
   /**
    * A test hull for the rings' shadow (request core-15): a 6 m box of concrete placed where the sunlight reaches it
-   * through the ring plane at `ringRadiusKm` from the centre (on the Sun's meridian, 20,000 km from the plane on its
+   * through the ring plane at `ringRadiusKm` from the centre (a quarter turn from the Sun's meridian, 20,000 km from the plane on its
    * unlit side), the camera `viewM` metres from it towards the planet's side; null takes it away. Returns the
    * Sun's elevation over the ring plane (deg).
    */
@@ -250,10 +250,10 @@ async function boot(): Promise<void> {
         craftOffset = null;
         return elevation;
       }
-      // Where the sunlight crosses the plane: on the Sun's meridian at the given radius; the hull 20,000 km down
-      // the ray on the plane's other side.
+      // Where the sunlight crosses the plane: at the given radius a quarter turn from the Sun's meridian (so that
+      // the hull, 20,000 km down the ray on the plane's other side, is clear of the planet and of its shadow).
       const meridian = v3.normalize(v3.sub(b.sunDir, v3.scale(axis, s)));
-      const crossing = v3.scale(meridian, ringRadiusKm * 1000);
+      const crossing = v3.scale(v3.normalize(v3.cross(axis, meridian)), ringRadiusKm * 1000);
       craftOffset = v3.addScaled(crossing, b.sunDir, -2.0e7 / Math.abs(s));
       const offset = v3.scale(v3.normalize(v3.cross(axis, b.sunDir)), viewM);
       const eye = v3.add(v3.add(b.rRoot, craftOffset), offset);

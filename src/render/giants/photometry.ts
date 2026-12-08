@@ -33,6 +33,8 @@ import type { AtmosphereRenderDef } from '@/core/contracts/defs';
 export const LUMA: readonly [number, number, number] = [0.2126, 0.7152, 0.0722];
 /** Half width (deg of planetocentric latitude) of the equatorial band that stands for the disc's centre. */
 export const CENTRE_BAND_DEG = 15;
+/** Where the target is out of reach: the share of the disc's centre (area) kept below the ceiling's knee. */
+export const SHORT_UNCOMPRESSED_SHARE = 0.2;
 
 export type Rgb = [number, number, number];
 
@@ -147,7 +149,10 @@ export interface DeckNormalisation {
   /** The published disc-centre I/F the rule aimed at (per band) and the rule's model of it with `factor` (per band). */
   targetIF: Rgb;
   modelIF: Rgb;
-  /** True when no factor reaches the target's luminance (the ceiling bound it): the model's I/F is then the most the deck gives. */
+  /**
+   * True when no factor reaches the target's luminance under the ceiling: the factor is then the one that keeps a
+   * fifth of the disc's centre below the knee (SHORT_UNCOMPRESSED_SHARE), and the model's I/F says how far short.
+   */
   short: boolean;
   /** The deck's mean albedo over the disc's centre (the equatorial band) after the ceiling, per channel. */
   centreAlbedo: Rgb;
@@ -230,7 +235,18 @@ export function deckNormalisation(photometry: DeckPhotometry, maps: BrightestHis
   const goal = luma(target);
   const kMax = 1e3;
   const short = luma(model(kMax).iF) < goal;
-  let factor = kMax;
+  // A target the deck cannot reach under its ceiling: the factor at which a fifth of the disc's centre (by area)
+  // still lies below the knee - the map's contrast is not given away for the last per cent of a target it misses.
+  let below = 0;
+  let q20 = maps.top;
+  for (let i = 0; i < bins; i++) {
+    below += maps.centreArea[i]! / Math.max(centreWeight, 1e-12);
+    if (below >= SHORT_UNCOMPRESSED_SHARE) {
+      q20 = mOf(i);
+      break;
+    }
+  }
+  let factor = knee / Math.max(q20, 1e-6);
   if (!short) {
     let lo = 0;
     let hi = kMax;
