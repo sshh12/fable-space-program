@@ -46,6 +46,16 @@ choosing a craft and going on to the pad never wait. The shell's lab plays such 
 (labs/shell/main.ts: the craft held back that long the first time it is asked, its parts arriving as pieces);
 tests/browser/menu/heroArrival.spec.ts flies it (pictures out/screens/shell-menu/arrival-*.png).
 
+## The frames around an arrival, recorded on the shell's lab (run g3, PAGES OF 302977e2; heroArrival.spec with `&herodelay=12`)
+
+- out/screens/shell-menu/arrival-1-before.png: the pad empty, the cell "ARRIVING / AZIMUTH 1 / PATHFINDER / 11 %", no
+  TAKE APART / TURN / ZOOM, no STAGES card. The shares the line showed: 17, 23, 29, ... 82, 88 - never back.
+- arrival-3-first-after.png, taken the moment the lab's host stopped holding the craft back: THE PAD IS STILL EMPTY and
+  the line still says 94 %: the vehicle feature draws a craft WHOLE OR NOT AT ALL once its geometry is built
+  (src/render/vehicle/vesselFeature.ts `buildPlan`), some frames after it is asked to. THEN THE CRAFT IS THERE IN ONE
+  FRAME (arrival-4-after.png): A CUT. So `heroShown` must say 'drawn' when the craft is drawn - the vessel feature's
+  plan built for it - not when it is handed to the renderer (the lab's stand-in does the latter and is that far off).
+
 ## The proof asked of the app
 
 The legs' "Choose a craft" on the production page (the app builder's measure: how long the wait is) with the line,
