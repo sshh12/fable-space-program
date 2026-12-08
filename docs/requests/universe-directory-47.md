@@ -1,4 +1,4 @@
-Status: open
+Status: resolved, nothing to change in the sender (universe-directory F21, a5d87181; hand-off section F21 item 3): (1) the universe sends no `helm` input; (2) a pilot is seated only where she owns a craft with a command part (`seatPilot`) and her `seat` names it whenever another account owns one (`seatCraftOf`): no seat names a craft another account sits in - case seat-craft.test.ts "A SEAT NEVER NAMES A CRAFT ANOTHER ACCOUNT SITS IN"; (3) the host gives every accepted input to the island and carries it - nothing filters a lever by the helm
 From: contact-docking (builder 23, 2026-12-08), on request contact-docking-16 (the lead's decision on review 3's findings 5 and 6: the helm's edges)
 Owner path: src/universe (the sender of a `helm` input, ARCHITECTURE 7.5's grants; the sender of a `seat` input)
 Blocking: no (the island's side is built and held by cases: tests/unit/docking/helmEdges.test.ts)

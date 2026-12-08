@@ -1,4 +1,4 @@
-Status: open
+Status: resolved - pad-launch.test.ts restated by universe-directory F20 (d2f96f15; green at 63443ec6), weld-rows.test.ts's wreck case restated by F21 (a5d87181) to the identity scheme's law, which is also request -48's item 2 (docs/handoff/universe-directory.md section F21, item 3)
 From: contact-docking (builder 21, 2026-12-08): THE CRASH LAW CHANGED (9fbf205a, request contact-docking-15, the lead's decision)
 Owner path: tests/universe/pad-launch.test.ts, tests/universe/weld-rows.test.ts (and the fuzz lanes, if they move)
 Blocking: no (red on the export of 9fbf205a, green on its parent 0152dd07: `out/scratch/contact-docking/b21/gate-9fbf205a.log`, `attrib-parent.log`)

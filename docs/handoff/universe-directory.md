@@ -80,7 +80,21 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   CRAFT ANOTHER ACCOUNT SITS IN": Carol (no craft of the pair) refused by the directory, Ann's and Bob's seats in their
   own crafts; ITEM 3: the host gives every accepted input to the island and carries it; nothing filters a lever by the
   helm (read, host.input / giveInput). THE CARRIER'S DEFAULT: the two suites that state protocol 9's stream
-  (clearing.test.ts, follow-out.test.ts) each say why; nothing else does.
+  (clearing.test.ts, follow-out.test.ts) each say why; nothing else does. COMMITTED a5d87181; requests -46 and -47
+  marked resolved, -48 its items' status.
+- GATES SO FAR: 63443ec6's eight directories AT-HEAD (f21/g1, 420 s): 2,335 passed, 7 skipped, 7 red in 5 files, NONE
+  NEW - wreckStream, transport's proxy, headSnapshot (the known), viewReference x3 (as at F20's g4), weld-rows (restated
+  in a5d87181). 0cff95bc and a5d87181 are gated together on a5d87181 (the later holds the earlier): UNDER WAY.
+- **ITEM 4 (request -45, a pad's hold before the seat): NOT BUILT - context.** What F21 read and would build: the hold of
+  a pad is today the interval booked AT the seat (pads.ts books it and calls `takeSeat`, which opens the island at
+  once; the `padHold` timer is armed from `seatedUpMs`). OF THE REQUEST'S TWO WAYS, (a) KEEPS ONE TRUTH: the pad's
+  timetable is the one record of who holds a pad, and a reservation is an interval of its own phase booked BEFORE the
+  seat by the same queue and timetable (a second pilot meets the booked interval and is queued by the rules' own
+  queue), told to the host as an effect naming the pad and its expiry so the shard warms that pad's ground; the spawn
+  within the hold seats at once on the reserved interval; the hold's timer releases it. Way (b) ("not yet" from
+  `materialise`) would put a second truth of the pad in the host (a row seated in the directory, no vessel in any
+  island, inputs waiting) and leave the directory's seat answered while the craft does not exist. Nothing of it is in
+  the tree.
 
 ## F20 (2026-12-08): A SHARED HOST'S RESTORE IS THE ISLAND THAT WAS KILLED; A PASS NEVER THROWS; REQUEST -44. A RUNNING STATE: READ THIS FIRST
 

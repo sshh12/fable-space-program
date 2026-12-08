@@ -1,4 +1,4 @@
-Status: open
+Status: items 1, 2, 4, 5 done (1 and 4 by universe-directory F20, d2f96f15 and 0152dd07; 2 and 5 by F21, a5d87181); item 3 NOT YET - the carriers of retired ids are inert (nothing is written when the list is empty) and stay, with the replay of stored rows that state a `retired` list, until a drain; item 6 left as it is (hand-off section F21 item 3)
 From: contact-docking (builder 22, 2026-12-08), request contact-docking-14 (vessel and craft ids unique by construction: island codec 8, vessel codec 6, commits 7ba4d2f0, 02b03479, 8d723610; the design docs/requests/contact-docking-14.design.md section 5)
 Owner path: src/universe/host.ts, src/universe/lineage.ts, tests/universe/refused-birth.test.ts, tests/universe/weld-rows.test.ts
 Blocking: no (nothing of src/universe breaks: `Island.retiredIds()` and `Island.retire` keep their signatures)
