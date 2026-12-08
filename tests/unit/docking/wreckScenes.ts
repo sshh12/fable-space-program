@@ -17,18 +17,26 @@
  *    A WELDED PIECE IS RE-BROKEN (within the first second, by a collision: the panel again, as `pile~fairing#panel0~2`).
  * HOW THE MEMBERS ENTER, EXACTLY: by `Island.add` (or the island's `add` input), which leaves a member's reservation
  * 'none'. A member entered through `UniverseHost.enter` is an admitted copy the island is told is reserved ('granted'):
- * the weld rule takes it only once the universe has COMMITTED it (since universe-directory's 24388539 the commit tells
- * the island 'none'; nothing at the host commits a copy on a touch yet), so the pile entered that way welds only after
- * its pieces' commits. The wreck of tens of outcomes needs no weld.
+ * the weld rule takes it only once the universe has COMMITTED it (the host commits a copy on its first touch,
+ * `UniverseHost.firstTouch`, and tells the island 'committed'), so a pile entered that way welds only after its pieces'
+ * commits. The wreck of tens of outcomes needs no weld. `pileTheWeldRuleTakes` CANNOT BE ENTERED THROUGH A HOST: its
+ * pieces start 2 mm inside each other, and so entered they are U5 clearing pairs (contact off) until they have been
+ * apart; for a host there is the third scene.
+ *
+ * AND A THIRD (contact-docking's builder 17, request contact-docking-10, for the server's case of the welds' order at a
+ * replica): `pileAHostWelds`, "A PILE A HOST WELDS" - its guarantees at the scene, held by wreckScenes.test.ts on a bare
+ * island AND with every member entered through `UniverseHost.enter` by value (the piloted craft for its pilot's seat),
+ * the island as the server's shard flies it (`recordOps`, `compactOutcomes`, the canonical cut).
  */
 import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import { Prng } from '@/core/math/hash';
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import type { ContactTuning } from '@/sim/contact/tuning';
-import { createIsland, isDebris, type Island, type IslandDeps } from '@/sim/island';
+import { comStateOf, createIsland, isDebris, type Island, type IslandDeps } from '@/sim/island';
 import { cloneVessel, computeMassProps, vesselClearance, type Vessel } from '@/sim/vessel';
 import { singleCraftVesselId } from '@/sim/vessel/ids';
+import { rowRadius } from '@/universe/host';
 import { input, islandAt, orbiter, PILOT, TICK0, type Setup } from '../sim-island/helpers';
 
 export const EARTH_MU = 3.986004418e14;
@@ -202,4 +210,112 @@ export function pileTheWeldRuleTakes(s: Setup, pieces: readonly Vessel[], strike
   for (let i = 0; i < 40 && Math.abs(vesselClearance(striker, base) - 1) > 1e-6; i++) striker.r.x -= 1 - vesselClearance(striker, base);
   members.push({ vessel: striker });
   return { members, rules: wreckRules({ contactPairBudget: PILE_PAIR_BUDGET }), ticks: 6 * 120 };
+}
+
+/**
+ * How far apart two vessels are AS U5 MEASURES IT (src/universe/claims.ts: a pair ends "when the two have first been
+ * Ra + Rb + materialiseClearance apart", and a copy committed is paired with every copy whose sphere it is in): the
+ * distance between their centres of mass less the radii of their rows (`rowRadius`, what the directory's row of each
+ * carries), m.
+ */
+export function u5Gap(a: Vessel, b: Vessel): number {
+  return v3.len(v3.sub(comStateOf(a).r, comStateOf(b).r)) - rowRadius(a) - rowRadius(b);
+}
+
+/** Put `v` on the circular orbit of the scenes, `along` metres along it from the orbit's point and `across` metres off its plane (+z), moving as that orbit does there with `dz` m/s across it. */
+function onOrbit(v: Vessel, along: number, across: number, dz: number): void {
+  const angle = along / LEO;
+  v.r = { x: LEO * Math.cos(angle), y: LEO * Math.sin(angle), z: across };
+  v.v = { x: -LEO_SPEED * Math.sin(angle), y: LEO_SPEED * Math.cos(angle), z: dz };
+}
+
+/** A shared scene that welds: what it guarantees, besides its members, rules and length. */
+export interface WeldScene extends SharedScene {
+  /** The welds it makes within `ticks`, at least (`WELD_PAIRS` less the rules' `contactPairBudget`). */
+  welds: number;
+  /** When the k-th pair's covers touch, s from the start (their gap over their closing speed). */
+  meets: number[];
+  /** How far apart (`u5Gap`) every two members are at the start, at least, m: the rules' `materialiseClearance` and one metre. */
+  startGap: number;
+  /** How fast the two covers of a pair close, m/s: half the rules' `restitutionMinSpeed` (they meet in a resting contact, no bounce). */
+  closing: number;
+}
+
+/** The pairs of covers of the pile a host welds, and the seconds between two pairs' meetings. */
+export const WELD_PAIRS = 3;
+export const WELD_EVERY = 1;
+
+/**
+ * THE PILE A HOST WELDS (`pileAHostWelds`; request contact-docking-10): a piloted capsule (`alpha`, `PILOT` at its helm)
+ * and `WELD_PAIRS` PAIRS OF APEX COVERS of 60 kg (`shedPieces`' lightest), every cover a piece of a wreck of its own
+ * (`weld-a<k>`, `weld-b<k>`: debris with a lineage), the covers of a pair face to face across the orbit's plane (their
+ * axis along BCI z) and CLOSING ON EACH OTHER across it; the pairs side by side along the orbit, the capsule behind the
+ * first. Every number is the rules' it is flown under (`rules`, default the pair budget stated at `PILE_PAIR_BUDGET`):
+ *
+ *  1. THE MEMBERS START APART, ON CLOSING PATHS: every two members at least `startGap` = `claim.materialiseClearance` + 1 m
+ *     apart AS U5 MEASURES IT (`u5Gap`), so no pair is a clearing pair of U5 when it is admitted or committed; the
+ *     pairs and the capsule stay that far from each other for the whole flight (the covers move across the plane only,
+ *     on the circular orbit's own velocity there: nothing drifts along it); the two covers of a pair close at `closing`
+ *     = half `contact.restitutionMinSpeed` - A RESTING CONTACT, NO BOUNCE: they come to rest on each other - which is
+ *     under every part's crash tolerance (nothing breaks). The k-th pair touches at `meets[k]` = the first's time (its
+ *     covers `startGap` apart) + k `WELD_EVERY` s.
+ *  2. THEY MEET AND ARE WELDED BY THE PAIR BUDGET: one pair in contact is within a budget of one; each later pair makes
+ *     two, and the slowest pair of covers that touch is welded (rule 'contact', a `remove` and a `replace`): AT LEAST
+ *     `welds` = `WELD_PAIRS` - `contactPairBudget` WELDS WITHIN `ticks` (the last meeting and one `WELD_EVERY` more), on a
+ *     bare island and through a host, where each weld comes after the commits the host makes on the first touch.
+ *  3. THE PILOTED CRAFT IS NEVER TOUCHED AND NOT DESTROYED: nothing comes within `startGap` of it.
+ *  4. No second of the flight with more outcome bytes than half the rules' `limits.downstreamBytesPerSecond`.
+ *  5. Flown `ticks`. Deterministic: a function of its members (made again, flown again: one island).
+ */
+export function pileAHostWelds(s: Setup, pieces: readonly Vessel[], rules: UniverseRules = wreckRules({ contactPairBudget: PILE_PAIR_BUDGET })): WeldScene {
+  const startGap = rules.claim.materialiseClearance + 1;
+  const closing = rules.contact.restitutionMinSpeed / 2;
+  const cover = pieces[0]!;
+  // The covers' axis (VES +Y) across the orbit's plane: a pair's faces meet along BCI z.
+  const across = quat.fromTo({ x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 });
+  const coverOf = (wreck: string): Vessel => {
+    const v = debrisOf(cover, wreck, v3.zero());
+    v.q = quat.clone(across);
+    return v;
+  };
+  // Two covers, the upper `gap` above the lower along z (to a micrometre), each closing at half `closing`, meeting about z = 0.
+  const pairAt = (k: number, along: number, gap: number): [Vessel, Vessel] => {
+    const a = coverOf(`weld-a${k}`);
+    const b = coverOf(`weld-b${k}`);
+    onOrbit(a, along, -gap / 2 - COVER_THICKNESS, closing / 2);
+    onOrbit(b, along, gap / 2, -closing / 2);
+    for (let i = 0; i < 40 && Math.abs(vesselClearance(a, b) - gap) > 1e-6; i++) b.r.z += gap - vesselClearance(a, b);
+    return [a, b];
+  };
+  // THE FIRST PAIR'S GAP: its covers `startGap` apart as U5 measures them.
+  let gap0 = startGap;
+  for (let i = 0; i < 40; i++) {
+    const [a, b] = pairAt(0, 0, gap0);
+    const off = startGap - u5Gap(a, b);
+    if (Math.abs(off) < 1e-6) break;
+    gap0 += off;
+  }
+  const meets = Array.from({ length: WELD_PAIRS }, (_, k) => gap0 / closing + k * WELD_EVERY);
+  // THE PAIRS SIDE BY SIDE ALONG THE ORBIT: two covers of neighbouring pairs, both at rest about z = 0 (the nearest they
+  // come), are `startGap` apart as U5 measures them.
+  const radius = rowRadius(coverOf('probe'));
+  const spacing = startGap + 2 * radius;
+  const members: SceneMember[] = [];
+  const covers: Vessel[] = [];
+  for (let k = 0; k < WELD_PAIRS; k++) covers.push(...pairAt(k, k * spacing, closing * meets[k]!));
+  // THE CAPSULE behind the first pair, `startGap` from a cover at rest where the first pair meets (the nearest any comes).
+  const capsule = orbiter(s.defs, 'alpha', 7, EARTH_MU, LEO);
+  const probe = coverOf('probe');
+  onOrbit(probe, 0, -COVER_THICKNESS / 2, 0);
+  let behind = startGap + rowRadius(capsule) + radius;
+  for (let i = 0; i < 40; i++) {
+    onOrbit(capsule, -behind, 0, 0);
+    const off = startGap - u5Gap(capsule, probe);
+    if (Math.abs(off) < 1e-6) break;
+    behind += off;
+  }
+  members.push({ vessel: capsule, pilot: PILOT });
+  for (const v of covers) members.push({ vessel: v });
+  const last = meets[WELD_PAIRS - 1]!;
+  return { members, rules, ticks: Math.ceil((last + WELD_EVERY) * 120), welds: WELD_PAIRS - rules.contact.contactPairBudget, meets, startGap, closing };
 }
