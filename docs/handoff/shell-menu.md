@@ -2,6 +2,12 @@
 
 ## MENU-ROUND (2026-12-08, builder of the round `menu-round`; packages shell-menu and session-switch) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 4 (context: about 330k tokens used): THE LEAD'S ITEM 7 (mid-round) TAKEN: the warm-up of the next screens
+before the scene's first frame - BUILT AND COMMITTED (7b5994cb: shell.ts warmAhead no longer waits for the snapshot;
+the lab's shell ticks during the boot as the app's does; warmAhead.spec measures T1/T2 per arm and the compiles after
+the scene), NOT FLOWN. The legibility list read and cured in the layout (12fd5957), not flown. Request
+app-integration-41 written (3305390c: the app fills `heroShown`; the arrival a cross-fade). Job g1 still waits for
+the GPU line (another builder's mission run held it from 13:18Z to 14:07Z). The rest of step 3 below stands.
 STATE, step 3 (context: about 210k tokens used): ITEM 1 DONE AND PROVEN (019d6192; the golden flight on its export 38
 of 39, d534fd6218d2189d at 596,915 steps; request session-switch-12 resolved). ITEM 2's SENTENCE COMMITTED (008691f2);
 its board picture (tests/browser/app/leaveBoard.spec.ts) QUEUED, NOT FLOWN (job g1, log
