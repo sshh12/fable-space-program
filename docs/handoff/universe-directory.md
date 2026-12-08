@@ -24,6 +24,14 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   `shared: true` (server/shard/core.ts's two `options`, kept as `hostOptions`; seam.ts `IslandIsolate.start`'s
   options). UNTIL IT IS IN, NO ISLAND OF THE SERVER IS BOUNDED (the lanes' `runAwaited({ upMs })` pass nothing, and
   with `shared` they need not: the host reads the rules' number where the caller states none).
+- F17's COMMITS: f0facc0f (the rules field, THE DEFINITIONS' HASH MOVED), 368842d1 (the host reads it; the work
+  counts the pairs), 3d0088c7 ('committed' after a version-3 restore), 4b6a0833 (the fuzz's seed log). Gates at-head
+  on 368842d1 and 3d0088c7: the known five red only; the golden flight on 3d0088c7's export: 38 of 39, d534fd6218d2189d.
+- ITEMS 2 AND 4 FLYING when this was written (out/scratch/universe-directory/f17, chain1.sh then chain2.sh, each step
+  a gated job under twenty minutes): the island gate in process with its seed log on 4b6a0833 (hA, hB: 2 x 1,500)
+  and on 4b1bd168 with the knob laid over (oA, oB); then the restore lane over the mirror on 4b1bd168 (r4bA, r4bB:
+  2 x 500), on 4b6a0833 the island gate over the mirror (hmA-hmD: 4 x 750), the restore lane in process (hrA, hrB:
+  2 x 500) and over the mirror (hrmA-hrmD: 4 x 250), the session's gate (hs). A line each in f17/summary.log.
 - ITEM 1, THE NUMBER: (a) **f0facc0f THE DEFINITIONS' HASH MOVES ONCE, c3642cff5c73c1f4 -> 7058079ad3a1e749**:
   `UniverseRules.contact.islandWorkPerTick`, default 69, stated and not carried by the rules message (the protocol
   stays 9; UNSENT_CONTACT_KEYS names it: the one edit of src/core/contracts/net.ts, its test, src/net/codec/common.ts
@@ -101,6 +109,31 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   ONLY the known five (wreckStream :383 :514 :545, the stand-alone proxy, headSnapshot). THE GOLDEN FLIGHT ON ITS
   EXPORT (`m2-3d0088c7.log`; it holds items 1 and 3): 38 of 39, the step count and the state hash pass (596,915,
   d534fd6218d2189d: the asserts at lines 524 and 525 before the red one), the one red the tile-identity line (526).
+- ITEM 5, THE DESIGN OF CARRIERS (request universe-directory-6; A CHANGE OF THE WIRE'S CONTRACT, THE LEAD'S TO DECIDE;
+  NOTHING BUILT). WHICH: every entry of `UNCARRIED` (messages.ts) that is an ISLAND INPUT - `input seat`, `input
+  helm`, `input add`, `input remove`, `input reservation`, `input destruct`, `input timer`, `input rate`, `input
+  mergeAt`, `input protect`, `input unplaced`, and the commands the control frame does not carry, `command abort`,
+  `command lights` (an input of kind `command`). ONE BODY FOR ALL OF THEM: `IslandOpBody { op: 'input'; input:
+  Uint8Array }`, the input in THE ISLAND'S OWN INPUT ENCODING (src/sim/island/codec.ts `wInput` at the island codec's
+  version: kind, tick, accountId, seq, then the kind's fields - the journal's form, so there is one encoding of an
+  input, not two), stamped at the input's tick (the stamp rule: the message's tick IS the input's), the message's
+  `vesselId` the input's (or '' as for `stepped`), in stamp order with the operations and the `stepped` runs; the
+  replica applies it with `applyInput` at that tick, as the authoritative island did (its journal row). What it
+  needs of others: contact-docking exports `encodeIslandInput` / `decodeIslandInput` and states that a replica
+  applies every such kind (a seat, a helm, a reservation are island state in the bytes and the hash: a replica
+  that is not told them is not its server's island to the bit - the law of contact-docking-6); the wire adds the
+  kind (A PROTOCOL STEP, 9 -> 10: a protocol-9 decoder cannot read a new op kind; the limits: one input at most a
+  few hundred bytes, an `add` the vessel blob's size, under `WIRE_LIMITS`' blob bound). The two entries that are
+  host calls and no input (`add` of formation with its born tick and head, `settle`, `clearing`): `add` goes as the
+  `input add` it is in the journal; `settle` and `clearing` need a body each or to become island inputs
+  (contact-docking's choice; then they ride the same carrier). WHAT IT SAVES, BY THE TWO-PILOT DOCK CASE
+  (tests/unit/client/docking.test.ts, F16's trace `i2-probe.log`): three enters that are no enter - Ann's `input
+  seat` at Bob's attach, `command lights` at Bob's undock (Ann's), at Ann's first undock (Bob's) - at 3.5 to 3.9 kB
+  each, 10.5 to 11.7 kB, become three `input` operations of about 70 to 110 B each (a seat: kind 1 + tick 8 +
+  account 4 + seq 8 + vessel id up to 46 + aboard 1 + craft id up to 30; a lights command: about 70 B), with the
+  message's frame about 0.3 kB in all: ABOUT 40 TIMES LESS, and no replica rebuilt at a seat or a light. Every
+  `protect` input the host gives (F16's rule) and every reservation of a copy is the same story at every target
+  and every admission.
 - ITEM 2's TOOL: tests/universe/fuzz-islands.test.ts `FUZZ_SEED_LOG=<file>`: a line a sequence, its seed and its own
   counts that are not zero (commit "universe-directory: (F17) THE ISLAND FUZZ NAMES ITS SEEDS ..."); seedDiff.mjs in
   out/scratch/universe-directory/f17 names the seeds two runs differ in.
