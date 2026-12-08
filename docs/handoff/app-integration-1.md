@@ -23,6 +23,17 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   bridge hands them to the network on `releaseHero()`) are asked behind the craft drawn on its ground, a transit or
   a flight (game.ts `releaseBehindHero`; the Milky Way, the material set, the rehearsal, the calibration's data stay
   behind the heights). Unit: delivery.test.ts (the held maps). Context: about two thirds left.
+  RUN q1 (ONE GPU-QUIET JOB IN THE STACK, "THE PAGE: the build of commit 12b20a833d90", the candidate boot pack, not
+  deployed, 50 Mbit/s, packcache=1; log b7-q1-hero-quiet.log; three cold + warm flights per craft): "Choose a craft"
+  to the craft drawn, cold 13.56 / 12.89 / 12.45 s (the Pathfinder), 12.99 / 12.52 / 12.72 s (the lunar stack); warm
+  4.63 / 3.91 / 3.99 and 4.16 / 3.46 / 3.42 s; every arrival one held cover and one cross-fade, no frame of a wait
+  offered the craft's keys. NOT BETTER, AND WHY (the cover's own timeline): it waited for EVERY tile of the
+  turntable's view, the horizon's included (37 wanted at the cut, 586 to 686 at the end; the terrain's queue 400 to
+  760 deep, 8 loading at a time), while the pad, its ground and the craft stood whole under it within a second
+  (picture hero-arrival-q1-default-1-production-cold-2b-under-the-cover.png); the reduced maps were on screen 4.7 to
+  6.6 s after "Choose a craft" because they and the home body's material set (12.1 MB) were asked only then. Cured
+  in b1b7fd00 (the ground UNDER THE PAD only; the hero's data asked behind the title's first frame); run q2 under
+  way.
 
 - 2026-12-08 ~19:45Z, BUILDER 6, THE SECOND LIST'S STATE: A built and flown on the production page (q5); B built,
   T1 / T2 unmoved, the image gate clean of anything of mine; C built (its interval did not recur); D tli:align named
