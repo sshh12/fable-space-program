@@ -29,6 +29,7 @@ import { emptyStored } from '@/universe/stored';
 import type { Seed } from '../../../server/link/messages';
 import { decodeSweep } from '../../../server/shard/decodeSweep';
 import { flatTerrain, loadLibrary } from '../session/fixtures';
+import { fixtureLibrary } from '../sim-island/fixtureDefs';
 import { makeRig, type Rig } from './rig';
 
 const corpus = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'sim-vessel', 'corpus');
@@ -161,9 +162,14 @@ describe('the decode sweep at start (ARCHITECTURE 7.2, 15.4)', () => {
 
   /**
    * A ROLLOUT THAT MOVES BOTH THE ISLAND CODEC'S VERSION AND THE DEFINITIONS' HASH, AT THE SWEEP (the row "the
-   * rollout case with the version-1 island fixture"; contact-docking's tests/unit/sim-island/fixtures: 2aabb258's
-   * blob of version 1, written under the library hash 57d396c1188fa094, and 035df847's of version 2, written under
-   * 68b519d6c1dd68f9 before the codec's step to version 3; this build's library hash is neither). WHAT A STORE KEEPS
+   * rollout case with the version-1 island fixture"; contact-docking's tests/unit/sim-island/fixtures: EVERY
+   * VERSION'S BLOB - 2aabb258's of version 1, written under the library hash 57d396c1188fa094, 035df847's of version
+   * 2 under 68b519d6c1dd68f9, and the blobs of versions 3, 4 and 5 each written by the export of the last commit of
+   * its version (e3c6f58b, b4b5bd3a, 2ae6d958) under 9cb0e3f572d39847, 6a00d79bbad80f1f and 4332b4bf247c7dc1; this
+   * build's library hash is none of them, and a blob of the version this build writes moves the hash alone). THE
+   * BUILD'S PARTS AND VEHICLES ARE THE FIXTURES' FROZEN ONES (`fixtureLibrary`: tests/unit/sim-island/fixtureDefs.ts,
+   * the definitions the blobs name as the library of 2ae6d958 held them; the bodies and the rest live): a product
+   * vehicle's change since (c9b6ff59's Kestrel LF) is not what this case is about. WHAT A STORE KEEPS
    * OF AN ISLAND CHECKPOINT IS ITS BYTES (`IslandCheckpoint`: no hash beside them; Postgres' `island_ckpt` writes
    * `codec_version` and `defs_hash` and nothing reads either: the blob's own header states both), and the sweep
    * decides by what decodes. So, OF EACH: THE OLD CHECKPOINT DECODES AND THE LOBBY IS NOT HELD CLOSED FOR ITS
@@ -174,17 +180,23 @@ describe('the decode sweep at start (ARCHITECTURE 7.2, 15.4)', () => {
    * (The sweep alone, on a store that holds nothing but the checkpoint: the fixture is an island of a scene of
    * its own, and no store exists around it: the hand-off says what a restore through a shard still needs.)
    */
-  it('A ROLLOUT THAT MOVES BOTH THE ISLAND CODEC AND THE DEFINITIONS\' HASH: a version-1 and a version-2 checkpoint, each written under another library hash, are decoded by this build\'s sweep, nothing is refused, and each is the island that was written; a checkpoint of a version this build does not read, or cut short, keeps the lobby closed and is named', async () => {
+  it('A ROLLOUT THAT MOVES BOTH THE ISLAND CODEC AND THE DEFINITIONS\' HASH: a checkpoint of every island codec version (1 to 5), each written under another library hash, is decoded by this build\'s sweep, nothing is refused, and each is the island that was written; a checkpoint of a version this build does not read, or cut short, keeps the lobby closed and is named', async () => {
     const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'sim-island', 'fixtures');
-    const defs = await loadLibrary();
+    const live = await loadLibrary();
+    const defs = fixtureLibrary(live);
     const deps = { defs, system: createBodySystem(defs), terrain: flatTerrain(defs), rules: DEFAULT_UNIVERSE_RULES };
-    for (const version of [1, 2]) {
+    // EVERY VERSION THERE IS A FIXTURE OF (1 to 5 at least; a later one is read as soon as its blob is in the directory).
+    const versions = fs.readdirSync(dir).flatMap((f) => /^island-v(\d+)\.bin$/.exec(f)?.[1] ?? []).map(Number).sort((a, b) => a - b);
+    expect(versions.slice(0, 5)).toEqual([1, 2, 3, 4, 5]);
+    expect(Math.max(...versions)).toBeLessThanOrEqual(ISLAND_CODEC_VERSION);
+    for (const version of versions) {
       const bytes = new Uint8Array(fs.readFileSync(path.join(dir, `island-v${version}.bin`)));
       const record = JSON.parse(fs.readFileSync(path.join(dir, `island-v${version}.json`), 'utf8')) as { codecVersion: number; defsHash: string; at: { tick: number; members: { id: string }[] } } & Record<string, unknown>;
       const oldBodyHash = record[`hashOfVersion${version}Body`] as string;
-      // BOTH MOVED: the blob's version is not the one this build writes, and its library hash is not this build's.
+      // WHAT MOVED: the blob's version is this build's or an older one (older: the version moved), and its library hash is neither the product's of today nor the build's.
       expect([record.codecVersion, bytes[4], bytes[5]]).toEqual([version, version, 0]);
-      expect(ISLAND_CODEC_VERSION).toBeGreaterThan(record.codecVersion);
+      expect(ISLAND_CODEC_VERSION).toBeGreaterThanOrEqual(record.codecVersion);
+      expect(record.defsHash).not.toBe(hashLibrary(live));
       expect(record.defsHash).not.toBe(hashLibrary(defs));
       const storeOf = (checkpoint: Uint8Array): StoredUniverse => {
         const stored = emptyStored();
