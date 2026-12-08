@@ -31,12 +31,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, type IslandOpMessage, type UniverseRules } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
+import type { Quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import { assembleFrame, decodeFrame } from '@/net/codec/framing';
 import { specByCode } from '@/net/codec/messages';
 import type { BudgetStats } from '@/net/session/budget';
 import type { ServerSession } from '@/net/session/server';
-import { decodeIsland, isStateOutcome, islandHash } from '@/sim/island';
+import { decodeIsland, isStateOutcome, islandHash, type Island, type IslandDeps } from '@/sim/island';
+import { encodeVessel } from '@/sim/vessel/codec';
+import { structureOf } from '@/sim/vessel/structure';
 import { library, profileOf, World } from '../../net/client/harness/world';
 import { pileAHostWelds, shedPieces, wreckOfTens, type SharedScene } from '../docking/wreckScenes';
 import { setup } from '../sim-island/helpers';
@@ -115,11 +118,16 @@ interface Flight {
   final: { tick: number; equal: boolean; kind: string } | null;
   /**
    * WHAT THE REPLICA BECAME, MEMBER BY MEMBER, at that last tick against the server's island there: the members whose
-   * state (position and velocity about the island's body) is the server's to the bit, those that are not and that the
-   * server's island held IN CONTACT there within their contact tolerance (`Island.contactTolerance`: what the island
-   * holds a replica's copy of such a member to, "not to the bit"), and every other member, in words.
+   * motion (position, velocity, attitude and body rate about the island's body) is the server's to the bit; those that
+   * are not and that the server's island held IN CONTACT there (`Island.contactTolerance`: what the island holds a
+   * replica's copy of such a member to, "not to the bit"), each with its differences and THE RULES' FIELDS it is held
+   * to (`UniverseRules.contact`: `debrisOutcomePositionTolerance` for a piece of debris - its origin, and its rim by the
+   * attitude times its bounding radius; else `outcomePositionTolerance` and `outcomeAngleTolerance`); and every other
+   * member, in words (one not in contact and not to the bit; one missing on a side).
    */
-  finalMembers: { exact: number; withinContact: number; beyond: string[] } | null;
+  finalMembers: FinalMembers | null;
+  /** The two islands' bytes at that tick and what the server's held of each member's contact there: what `finalMembers` is judged from (`membersAgainst`). */
+  finalAt: FinalAt | null;
   serverMembersAtEnd: number | null;
   replicaMembersAtEnd: number | null;
   /** The pilot's own craft, and whether the pilot still has a vessel when the flight ends. */
@@ -137,6 +145,84 @@ const DESTRUCTIVE: ReadonlySet<SimEvent['type']> = new Set<SimEvent['type']>(['p
 const THRUST_S = 4;
 const neutral = (throttle: number) => ({ pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle });
 const formOf = (member: Uint8Array): 'whole' | 'state' => (isStateOutcome(member) ? 'state' : 'whole');
+
+/** `Flight.finalMembers`: to the bit, in contact (with its differences and the rules' field it is held to), or beyond, in words. */
+type FinalMembers = { exact: number; inContact: { id: string; field: 'debrisOutcomePositionTolerance' | 'outcomePositionTolerance'; positionM: number; positionTolM: number; angleRad: number; angleTolRad: number }[]; beyond: string[] };
+/** `Flight.finalAt`: the replica's and the server's island at the last tick both hold, and each server member's contact tolerance there as the harness read it from the server's island (null: not in contact). */
+type FinalAt = { deps: IslandDeps; mine: Uint8Array; server: Uint8Array; tols: Map<string, number | null>; contact: UniverseRules['contact'] };
+
+/** The angle between two attitudes, rad (of the relative rotation's vector part against its scalar part: exact for small angles). */
+function angleBetween(a: Quat, b: Quat): number {
+  const dot = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z;
+  const cx = a.w * b.x - b.w * a.x - (a.y * b.z - a.z * b.y);
+  const cy = a.w * b.y - b.w * a.y - (a.z * b.x - a.x * b.z);
+  const cz = a.w * b.z - b.w * a.z - (a.x * b.y - a.y * b.x);
+  return 2 * Math.atan2(Math.hypot(cx, cy, cz), Math.abs(dot));
+}
+
+/**
+ * MEMBER BY MEMBER, the replica's island against the server's at the last tick both hold (`Flight.finalMembers`): a
+ * member that is the server's to the bit (its whole dynamic state as the vessel codec writes it, `encodeVessel`: the
+ * same bytes) is exact; one that is not and that the server's island held in contact
+ * there is judged by THE RULES' FIELD its contact tolerance is (`Island.contactTolerance`: a piece of debris by
+ * `contact.debrisOutcomePositionTolerance` - its origin, and its rim by the attitude times its bounding radius; any
+ * other member by `contact.outcomePositionTolerance` and `contact.outcomeAngleTolerance`); every other member is beyond.
+ * `alter` changes the replica's decoded island before it is judged (the twins).
+ */
+function membersAgainst(at: FinalAt, alter?: (mine: Island, theirs: Island) => void): FinalMembers {
+  const mine = decodeIsland(at.deps, at.mine, { mode: 'predict' });
+  const theirs = decodeIsland(at.deps, at.server, { mode: 'predict' });
+  alter?.(mine, theirs);
+  const out: FinalMembers = { exact: 0, inContact: [], beyond: [] };
+  const c = at.contact;
+  // (TO THE BIT: the member's whole dynamic state as the vessel codec writes it, the same bytes on both sides.)
+  const bytesOf = (v: Island['members'][number]['vessel']): Uint8Array => encodeVessel(v, { defsHash: '' });
+  const same = (x: Uint8Array, y: Uint8Array): boolean => x.length === y.length && x.every((n, i) => n === y[i]);
+  for (const m of theirs.members) {
+    const a = mine.stateOf(m.vessel.id);
+    const b = theirs.stateOf(m.vessel.id);
+    const va = mine.member(m.vessel.id)?.vessel;
+    const vb = m.vessel;
+    if (!a || !b || !va) {
+      out.beyond.push(`${m.vessel.id}: not in the replica`);
+      continue;
+    }
+    // (Its position by the island's state of it and by the vessel's own: the larger difference.)
+    const dr = Math.max(v3.dist(a.r, b.r), v3.dist(va.r, vb.r));
+    const dv = Math.max(v3.dist(a.v, b.v), v3.dist(va.v, vb.v));
+    const angle = angleBetween(va.q, vb.q);
+    const toTheBit = same(bytesOf(va), bytesOf(vb));
+    const tol = at.tols.get(m.vessel.id) ?? null;
+    if (toTheBit) out.exact++;
+    else if (tol !== null && (tol === c.debrisOutcomePositionTolerance || tol === c.outcomePositionTolerance)) {
+      const debris = tol === c.debrisOutcomePositionTolerance;
+      out.inContact.push({ id: m.vessel.id, field: debris ? 'debrisOutcomePositionTolerance' : 'outcomePositionTolerance', positionM: dr, positionTolM: tol, angleRad: angle, angleTolRad: debris ? c.debrisOutcomePositionTolerance / structureOf(vb).boundingRadius : c.outcomeAngleTolerance });
+    } else out.beyond.push(`${m.vessel.id}: ${dr.toExponential(2)} m, ${dv.toExponential(2)} m/s, ${angle.toExponential(2)} rad off${tol === null ? ', NOT IN CONTACT and not to the bit' : `, in contact held to ${tol} m, which is no field of the rules' contact`}`);
+  }
+  for (const m of mine.members) if (!theirs.member(m.vessel.id)) out.beyond.push(`${m.vessel.id}: not in the server's island`);
+  mine.dispose();
+  theirs.dispose();
+  return out;
+}
+
+/**
+ * THE LAW OF THE END STATE (the lead's decision of 2026-12-08 on request contact-docking-17; a replica solves no
+ * contact): at the last tick both hold, EVERY MEMBER NOT IN RESTING CONTACT IS THE SERVER'S TO THE BIT; A MEMBER IN
+ * RESTING CONTACT IS THE SERVER'S WITHIN THE CONTACT TOLERANCE THE RULES STATE, position and attitude (`membersAgainst`
+ * names the field); and where the two islands' bytes differ there, THE TICK'S KIND IS THE HARNESS'S `inContact` AND
+ * NOTHING ELSE. What breaks it, in words; empty when it holds.
+ */
+function endStateBroken(final: Flight['final'], members: FinalMembers | null): string[] {
+  if (final === null || members === null) return ['no last tick both hold, or no island of the server at it'];
+  const out = [...members.beyond];
+  for (const m of members.inContact) {
+    if (!(m.positionM <= m.positionTolM)) out.push(`${m.id} in contact: ${m.positionM.toExponential(3)} m off against ${m.field} ${m.positionTolM} m`);
+    if (!(m.angleRad <= m.angleTolRad)) out.push(`${m.id} in contact: ${m.angleRad.toExponential(3)} rad off against ${m.field === 'outcomePositionTolerance' ? 'outcomeAngleTolerance' : `${m.field} over its bounding radius`}, ${m.angleTolRad.toExponential(3)} rad`);
+  }
+  if (!final.equal && final.kind !== 'inContact') out.push(`the islands differ at the last tick and its kind is '${final.kind}', not 'inContact' alone`);
+  if (!final.equal && members.inContact.length === 0) out.push('the islands differ at the last tick and every member is the server\'s to the bit: the difference is no member\'s');
+  return out;
+}
 
 async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
   // (A shared scene is made anew for a flight, before anything takes its vessels: a scene is flown once.)
@@ -281,6 +367,7 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
   for (const key of keys) digest.update(`${key}=${server.hashes.get(key)};`);
   let final: Flight['final'] = null;
   let finalMembers: Flight['finalMembers'] = null;
+  let finalAt: FinalAt | null = null;
   if (replica.island && replica.islandId !== null) {
     const ticks = replica.ringTicks().filter((t) => server.hashes.has(`${replica.islandId}@${t}`) && !server.inputQueuedAt(replica.islandId!, t) && !replica.ownQueuedAt(t));
     if (ticks.length > 0) {
@@ -293,27 +380,14 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
       const theirs = serverBytes.get(key);
       if (theirs) {
         const d = replica.deps;
-        const deps = { defs: d.defs, system: d.system, terrain: d.terrain, rules: d.rules, ...(d.resolver ? { resolver: d.resolver } : {}), ...(d.ground ? { ground: d.ground } : {}) };
-        const mine = decodeIsland(deps, replica.bytesAt(tick)!, { mode: 'predict' });
+        const deps: IslandDeps = { defs: d.defs, system: d.system, terrain: d.terrain, rules: d.rules, ...(d.resolver ? { resolver: d.resolver } : {}), ...(d.ground ? { ground: d.ground } : {}) };
+        const mineBytes = replica.bytesAt(tick)!;
+        const tols = new Map<string, number | null>();
         const server_ = decodeIsland(deps, theirs, { mode: 'predict' });
-        finalMembers = { exact: 0, withinContact: 0, beyond: [] };
-        for (const m of server_.members) {
-          const a = mine.stateOf(m.vessel.id);
-          const b = server_.stateOf(m.vessel.id);
-          if (!a || !b) {
-            finalMembers.beyond.push(`${m.vessel.id}: not in the replica`);
-            continue;
-          }
-          const dr = v3.dist(a.r, b.r);
-          const dv = v3.dist(a.v, b.v);
-          const tol = server.poses.get(`${m.vessel.id}@${tick}`)?.tol ?? null;
-          if (dr === 0 && dv === 0) finalMembers.exact++;
-          else if (tol !== null && dr <= tol) finalMembers.withinContact++;
-          else finalMembers.beyond.push(`${m.vessel.id}: ${dr.toExponential(2)} m, ${dv.toExponential(2)} m/s off${tol === null ? ', not in contact' : `, its tolerance ${tol} m`}`);
-        }
-        for (const m of mine.members) if (!server_.member(m.vessel.id)) finalMembers.beyond.push(`${m.vessel.id}: not in the server's island`);
-        mine.dispose();
+        for (const m of server_.members) tols.set(m.vessel.id, server.poses.get(`${m.vessel.id}@${tick}`)?.tol ?? null);
         server_.dispose();
+        finalAt = { deps, mine: mineBytes, server: theirs, tols, contact: rules.contact };
+        finalMembers = membersAgainst(finalAt);
       }
     }
   }
@@ -337,6 +411,7 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
     hashLine,
     final,
     finalMembers,
+    finalAt,
     serverMembersAtEnd: hosted ? hosted.island.members.length : null,
     replicaMembersAtEnd: replica.island ? replica.island.members.length : null,
     ownId: craft.vesselId,
@@ -489,7 +564,7 @@ function lineOf(name: string, f: Flight, p: Proof): string {
     `THE ISLAND SENT WHOLE ${f.enterTicks.length} time(s) (${Object.entries(f.entersByReason).map(([k, v]) => `${k} ${v}`).join(', ')}), holding ${count(p.inEnter, 'whole')} whole and ${count(p.inEnter, 'state')} state-form outcomes and ${p.inEnter.filter((o) => o.op !== 'outcome').length} other operations of the island's report; ` +
     `the budget: ${f.stats.capHeld} records held for the cap, the loan ${Math.round(f.stats.loanBytes)} B lent and ${Math.round(f.stats.loanPeakBytes)} B at its deepest (${Math.round(f.loanOpenAtEnd)} B open at the end), the structure reserve ${f.stats.structureReserveBytes} B, state forms let go ${f.stats.stateOutcomesLost}; ` +
     `THE FIRST FIVE SECONDS FROM THE BREAK ${Math.round(five() / 5)} B/s (events ${five((k) => k === 'event')} B, operations ${five((k) => k === 'op')} B, state forms ${five((k) => k === 'state')} B, whole outcomes ${five((k) => k === 'whole')} B in ${countOf(f, t0, t0 + 5000, 'whole')}, deltas ${five((k) => k === 'islandDelta')} B in ${countOf(f, t0, t0 + 5000, 'islandDelta')}, keys ${five((k) => k === 'islandKey')} B), the ${f.spec.watchS} s from the break ${Math.round(sumOf(f, t0, t0 + f.spec.watchS * 1000) / f.spec.watchS)} B/s; ` +
-    `the replica against the server bit for bit: before the break ${comparisons(f, 0, t0).different} of ${comparisons(f, 0, t0).compared} ticks differ, in the wreck ${wreck.different} of ${wreck.compared}, at rest ${rest.different} of ${rest.compared}; at the last tick both hold: ${f.final === null ? 'no island on one side' : `${f.final.equal ? 'THE SAME BYTES' : 'DIFFERENT'}${f.final.kind ? ` (the tick's kind: ${f.final.kind})` : ''}`}${f.finalMembers ? ` - member by member ${f.finalMembers.exact} the server's to the bit, ${f.finalMembers.withinContact} in contact within their tolerance, others [${f.finalMembers.beyond.join('; ')}]` : ''}; members at the end ${f.serverMembersAtEnd ?? 'none'} on the server, ${f.replicaMembersAtEnd ?? 'none'} in the replica; the client's largest correction ${(f.largestCorrectionM * 1000).toFixed(0)} mm, resyncs ${f.resyncsAsked}; THE SCHEDULE: ${f.runsHeard.length} stepped records given (${f.runsHeard.reduce((n, r) => n + r.count, 0)} ticks), ${sumOf(f, 0, Infinity, (k) => k === 'stepped')} B released, ${countOf(f, t0, t0 + 5000, 'stepped')} in the first five seconds; ${f.inputsHeard.length} input operations given (protocol 10)`
+    `the replica against the server bit for bit: before the break ${comparisons(f, 0, t0).different} of ${comparisons(f, 0, t0).compared} ticks differ, in the wreck ${wreck.different} of ${wreck.compared}, at rest ${rest.different} of ${rest.compared}; at the last tick both hold: ${f.final === null ? 'no island on one side' : `${f.final.equal ? 'THE SAME BYTES' : 'DIFFERENT'}${f.final.kind ? ` (the tick's kind: ${f.final.kind})` : ''}`}${f.finalMembers ? ` - member by member ${f.finalMembers.exact} the server's to the bit, ${f.finalMembers.inContact.length} in contact [${f.finalMembers.inContact.map((m) => `${m.id}: ${m.positionM.toExponential(2)} m of ${m.field} ${m.positionTolM}, ${m.angleRad.toExponential(2)} of ${m.angleTolRad.toExponential(2)} rad`).join('; ')}], others [${f.finalMembers.beyond.join('; ')}]; THE END STATE'S LAW: ${endStateBroken(f.final, f.finalMembers).join('; ') || 'held'}` : ''}; members at the end ${f.serverMembersAtEnd ?? 'none'} on the server, ${f.replicaMembersAtEnd ?? 'none'} in the replica; the client's largest correction ${(f.largestCorrectionM * 1000).toFixed(0)} mm, resyncs ${f.resyncsAsked}; THE SCHEDULE: ${f.runsHeard.length} stepped records given (${f.runsHeard.reduce((n, r) => n + r.count, 0)} ticks), ${sumOf(f, 0, Infinity, (k) => k === 'stepped')} B released, ${countOf(f, t0, t0 + 5000, 'stepped')} in the first five seconds; ${f.inputsHeard.length} input operations given (protocol 10)`
   );
 }
 
@@ -609,16 +684,15 @@ describe('a wreck through the session layer to a predicting replica: the same fl
     // The loan is closed when the watch ends.
     expect(loan.loanOpenAtEnd).toBe(0);
     // WHAT THE REPLICA BECOMES, IN BOTH ARMS: nothing lost by the proof; no tick of the flight different but by the
-    // harness's kinds; and at the last tick both hold the replica's island is the server's member by member (to the
-    // bit, or in contact within the tolerance the island holds a replica's copy to there), with the same members.
+    // harness's kinds; and at the last tick both hold THE END STATE'S LAW (`endStateBroken`: every member not in
+    // resting contact the server's to the bit, one in resting contact within the rules' contact tolerance), with the
+    // same members.
     for (const [f, p] of [[none, a], [loan, b]] as const) {
       expect(p.faults).toEqual([]);
       expect(p.unheard).toEqual([]);
       expect(comparisons(f, 0, Infinity).different).toBe(0);
-      expect(f.final).not.toBeNull();
-      expect(f.finalMembers).not.toBeNull();
-      expect(f.finalMembers!.beyond).toEqual([]);
-      expect(f.finalMembers!.exact + f.finalMembers!.withinContact).toBe(f.serverMembersAtEnd);
+      expect(endStateBroken(f.final, f.finalMembers)).toEqual([]);
+      expect(f.finalMembers!.exact + f.finalMembers!.inContact.length).toBe(f.serverMembersAtEnd);
       expect(f.replicaMembersAtEnd).toBe(f.serverMembersAtEnd);
     }
   }, 240_000);
@@ -692,13 +766,16 @@ describe('a wreck through the session layer to a predicting replica: the same fl
    * gear): two landers dropped on each other no longer make "both remain, at rest" - the tanks burst some 6 s after the
    * first break, the blast (src/sim/dynamics/failure.ts) flings the remnants, and the pilot's craft is destroyed when it
    * falls back (52.9 s); no drop from 16 to 36 m makes the wreck the case needs (b17/pileTrace).
-   * RED AT ONE LINE AND NAMED (builder 18; request contact-docking-17): on this scene everything of the law holds (every
-   * operation given in order, none skipped, the loan closed, nothing held for the cap, at rest 0 of 1,756 compared
-   * ticks different) BUT `final.equal`: at the last tick both hold the islands are not the same bytes, the tick's kind
-   * `inContact` - the third pair of covers rests IN CONTACT, the scene's own guarantee, and the island holds a member in
-   * contact to its contact tolerance, not to the bit (3 members the server's to the bit, 2 within their tolerance). The
-   * request asks a shared scene that comes to rest with no member in contact, or the scenes' word that none can, for
-   * the lead to restate the law to the island's own rule.
+   * THE END STATE, RESTATED (the lead's decision of 2026-12-08 on request contact-docking-17, which builder 18 wrote when
+   * this line was red: the third pair of covers RESTS IN CONTACT, the scene's own guarantee, and a replica solves no
+   * contact - the island holds such a member to its contact tolerance, not to the bit): at the last tick both hold
+   * EVERY MEMBER NOT IN RESTING CONTACT IS THE SERVER'S TO THE BIT, A MEMBER IN RESTING CONTACT IS THE SERVER'S WITHIN
+   * THE CONTACT TOLERANCE THE RULES STATE, position and attitude (`UniverseRules.contact.debrisOutcomePositionTolerance`
+   * for a piece of debris, its rim by the attitude times its bounding radius; `outcomePositionTolerance` and
+   * `outcomeAngleTolerance` for any other member), and where the islands' bytes differ there the tick's kind is the
+   * harness's `inContact` and nothing else (`endStateBroken`). WITH ITS TWINS: the same end judged again with the
+   * replica's island altered - a member in contact moved, or turned, by 1.01 times its tolerance; a member not in
+   * contact off by one bit of its position - each breaks the law.
    */
   it('A WRECK THAT COMES TO REST, ON THE LOAN ALONE (no burst, no reserve): contact-docking\'s pile a host welds - covers meet, two pairs weld and the third comes to rest in contact, the pilot\'s craft untouched; every operation of the island reaches the replica in order, nothing is skipped, and AT REST THE REPLICA\'S ISLAND IS THE SERVER\'S, BIT FOR BIT', async () => {
     const f = await fly(defs, { kind: 'weld', limits: { downstreamBurstSeconds: 0 }, watchS: 30 });
@@ -722,12 +799,45 @@ describe('a wreck through the session layer to a predicting replica: the same fl
     expect(p.unheard).toEqual([]);
     expect(f.stats.stateOutcomesLost).toBe(0);
     // AT REST (from a second after the last operation of any kind the island reported): the replica's island is
-    // the server's at every tick no correction reaches any more, and at the last tick both hold.
-    expect(f.final).not.toBeNull();
-    expect(f.final!.equal).toBe(true);
+    // the server's at every tick no correction reaches any more.
     const rest = comparisons(f, lastReportMs(f) + 1000, Infinity);
     expect(rest.compared).toBeGreaterThan(100);
     expect(rest.different).toBe(0);
+    // AT THE LAST TICK BOTH HOLD, THE END STATE'S LAW (the lead's decision of 2026-12-08; `endStateBroken`).
+    expect(endStateBroken(f.final, f.finalMembers)).toEqual([]);
+    expect(f.finalMembers!.exact + f.finalMembers!.inContact.length).toBe(f.serverMembersAtEnd);
+    // THE TWINS: the same end judged with the replica's island altered breaks the law. (Their precondition: a member
+    // in contact and one that is not, as the scene guarantees - the third pair rests in contact, the pilot's craft untouched.)
+    const at = f.finalAt!;
+    const touching = f.finalMembers!.inContact[0];
+    const free = [...at.tols].find(([id, tol]) => tol === null && !f.finalMembers!.inContact.some((m) => m.id === id))?.[0];
+    expect(touching, 'a member in resting contact at the last tick').toBeDefined();
+    expect(free, 'a member not in contact at the last tick').toBeDefined();
+    const judged = (alter: (mine: Island, theirs: Island) => void): string[] => endStateBroken(f.final, membersAgainst(at, alter));
+    const moved = judged((mine, theirs) => {
+      const v = mine.member(touching!.id)!.vessel;
+      const s = theirs.member(touching!.id)!.vessel;
+      v.r = { x: s.r.x + 1.01 * touching!.positionTolM, y: s.r.y, z: s.r.z };
+    });
+    expect(moved.some((w) => w.startsWith(`${touching!.id} in contact:`) && w.includes(' m off against ')), `moved by 1.01 times its tolerance: ${moved.join('; ')}`).toBe(true);
+    const turned = judged((mine, theirs) => {
+      const v = mine.member(touching!.id)!.vessel;
+      const s = theirs.member(touching!.id)!.vessel.q;
+      const h = (1.01 * touching!.angleTolRad) / 2;
+      const [dw, dx] = [Math.cos(h), Math.sin(h)];
+      v.q = { w: s.w * dw - s.x * dx, x: s.w * dx + s.x * dw, y: s.y * dw + s.z * dx, z: s.z * dw - s.y * dx };
+    });
+    expect(turned.some((w) => w.startsWith(`${touching!.id} in contact:`) && w.includes(' rad off against ')), `turned by 1.01 times its tolerance: ${turned.join('; ')}`).toBe(true);
+    const bit = judged((mine) => {
+      const v = mine.member(free!)!.vessel;
+      const x = new Float64Array([v.r.x]);
+      const u = new BigUint64Array(x.buffer);
+      u[0] = u[0]! ^ 1n;
+      v.r = { ...v.r, x: x[0]! };
+    });
+    expect(bit.some((w) => w.startsWith(`${free!}:`) && w.includes('NOT IN CONTACT and not to the bit')), `off by one bit of its position: ${bit.join('; ')}`).toBe(true);
+    // (And unaltered, judged again the same way: held.)
+    expect(judged(() => undefined)).toEqual([]);
   }, 240_000);
 
   /**
