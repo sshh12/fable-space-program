@@ -10,6 +10,35 @@ pad, the core at warp.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, THE LEAD'S FOLLOW-UP (the lighting's own time; "no pixel moves that the lead has not seen and
+  accepted"; NOTHING BECOMES THE DEFAULT: every form behind `RendererOptions.lightingForm` / `corelighting=`).
+  - (1) THE 'loop' FORM'S "144 PIXELS" ARE THE LAB'S OWN CAPTION, NOT THE PICTURE. The core round's captures
+    (out/screens/core-round/start-<view>-{sites-1,loop-2}.png, 54fc4b81) differ in one box, x 642-681, y 14-25,
+    the same in all three views: the page's text line that names the form ("lighting 'sites'" against
+    "lighting 'loop'"; crops with the pixels marked: out/screens/first-frame/loop-form/, and
+    loop-form-diff.json - 192 pixels by any level, 144 of them by the harness's threshold). Not one rendered pixel
+    of the three views differs. WHY: the 'loop' form sums the same products (`brdfDirect(s, l) * e * k`) in the
+    same order (sun, ambient, planetshine 0 and 1, local lights) - one call site instead of three, no other
+    arithmetic. The image gate is the judge over every view (below).
+  - (2) THE SITES: 'sites' calls `brdfDirect` - whose switch holds `brdfWaterDirect` - at THREE sites (the sun;
+    the planetshine's loop of two; the local lights' loop); 'loop' at one; the new form 'sun-loop' (fe2f0d91) at
+    two: the sun's site and the ambient term token for token as 'sites' (unit case), the other lights at one.
+    The water's far-wave sum (`WATER_FAR_A/B`, a loop of a constant bound, two chart passes) is in the code each
+    site inlines.
+  - GPU job 5 (class gpu; pages of bf187433, which holds fe2f0d91; log out/scratch/first-frame/logs/j5-by-form.log,
+    record out/core-round/lightingStart-ff-j5.json). THE MACHINE WAS LOADED (the 'sites' form took 12.2 s here,
+    3.7 to 4.6 s on the runs before): ONLY THE RATIOS INSIDE THE RUN COUNT. The lighting created alone from fresh
+    sources: 'sites' (3 sites) 12,201 / 12,362 ms; 'sun-loop' (2) 9,985 / 8,943 ms (about 0.77 of 'sites');
+    'loop' (1) 5,262 / 5,801 ms (about 0.45; 0.52 on the core round's quiet run, 2.4 of 4.6 s).
+  - (3) THE CONSTANT TABLES: `WATER_FAR_A`, `WATER_FAR_B`, `WATER_BODY` as `var<private>` instead of `const` (the
+    same values, no arithmetic changed; lab text edits only): 'sites' 10,300 ms (-16 %), 'sun-loop' 7,970 (-15 %),
+    'loop' 5,761 (none) - one sample each, inside the +-10 % that two repeats of one source differ by. The far
+    waves' loop made un-unrollable (a bound the compiler cannot know): no gain in any form (13,283 / 8,791 / 5,973);
+    both edits together: 11,936 / 8,148 / 5,946. VERDICT: the tables are not where the time goes; the number of
+    inlined sites is. A binding for the tables (a buffer the ocean would publish and the lighting's layout would
+    take: a scene-bindings change of the core and a resource of the ocean) is not worth its change on these numbers.
+  - THE FASTEST FORM THAT CAN BE DEFENDED: 'loop' (same products, same order, one site). Its image gate: GPU job 6.
+
 - 2026-12-07, step 4 (this commit). EVERY ITEM OF 0 TO 3 IS BUILT AND FLOWN; ITEM 4 IS READ, NOT BUILT.
   - FLOWN, GPU job 4 (class gpu; pages of 7fb96127; log out/scratch/first-frame/logs/j4-exact-starts.log): 7 PASSED.
     - tests/browser/ocean/exact.spec.ts 4 OF 4 (three captures on each of three loads and another history: every
