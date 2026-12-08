@@ -120,6 +120,13 @@ export class TileNode {
   deferUntil = -1;
   /** Frame in which the tile's request entered the queue. */
   queuedAt = -1;
+  /**
+   * Frame of the upload pass that made the tile READY. Its layers are not given up in that frame (poolPolicy.ts
+   * `evictable`): the pass encodes the mips of every layer it wrote at its end, and a layer written twice in one
+   * pass was two colour attachments of one mip pass - a validation error that invalidated the frame's whole
+   * upload (request terrain-render-15).
+   */
+  readyFrame = -1;
 
   constructor(
     readonly key: TileKey,

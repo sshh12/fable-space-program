@@ -161,10 +161,44 @@ export class GroundSpeed {
 export const POOL_HIGH = 0.92;
 export const POOL_TARGET = 0.86;
 export const POOL_LOW = 0.78;
-/** Smallest factor on the split distances (the ranges are never shrunk below LOD_K_MIN either). */
+/**
+ * The fixed floor of the factor on K until request terrain-render-15 (`fitLodScale`'s default). The feature held
+ * the factor to the larger of this and what keeps K at LOD_K_MIN; at 1440 lines and a field of view of 48 degrees
+ * or more the second is the larger, and it is the floor the feature passes now at every lens (`lodScaleFloor`).
+ */
 export const LOD_SCALE_MIN = 0.4;
 /** Largest growth of the factor per second. */
 export const LOD_SCALE_GROWTH = 0.5;
+
+/**
+ * THE FLOOR OF THE FACTOR ON K FOLLOWS THE LENS (request terrain-render-15). `fullK` = the K of the frame's lens
+ * and render height (`lodK`). The ranges of a narrow lens are long - K grows as 1 / tan(fov / 2) - and the tiles a
+ * view asks for grow with them, level by level, the more so the lower the view runs over the ground (counted
+ * headless on a synthetic coast, tests/unit/terrain-render/lens.test.ts: a view at eye height over the sea at its
+ * full K asks for 0.3 pools at 55 degrees, 3.8 at 8 and 11 at 4). A fixed floor of LOD_SCALE_MIN left a long
+ * lens's view at the pool's edge or over it (8 degrees: 1.0 pools at the floor; 4: 2.6), so the floor is the share
+ * of the full K that keeps K at LOD_K_MIN: what the feature held already wherever that is above 0.4 (the game's
+ * lenses at 1440 lines), lower for a long lens, which then draws what the pools hold, its quads larger on the
+ * screen than the setting asks.
+ */
+export function lodScaleFloor(fullK: number): number {
+  return Math.min(1, LOD_K_MIN / fullK);
+}
+
+/**
+ * THE RANGES GROW NO FASTER THAN THE POOLS HAVE ROOM FOR (request terrain-render-15): the largest K the next
+ * selection may use when the one it wants is larger than the one in use. A lens drawn in from 55 to 8 degrees
+ * multiplies K by 7.4 in one frame, and the first selection at the new K asked for 3.7 pools before the fit could
+ * answer (it measures what a selection used). A view's demand grows at most with the area of its rings, K^2, so
+ * from `usedK` at `ratio` of the fullest pool (the demand of the view at `usedK`, streamed in: `selectionK`) the
+ * next selection may go to usedK sqrt(POOL_HIGH / ratio) and stay inside the fit's band; never below `usedK`
+ * (shrinking is the fit's: `fitLodScale`); nothing measured caps nothing. A view whose K does not rise is never
+ * capped: at a fixed lens and render height nothing changes, and a view that the fit would leave at its full K
+ * (its demand there inside the band) still reaches it, in steps.
+ */
+export function lensGrowthCap(usedK: number, ratio: number): number {
+  return ratio > 0 ? usedK * Math.max(1, Math.sqrt(POOL_HIGH / ratio)) : Infinity;
+}
 
 /**
  * The factor on K that fits a view into the tile pools (request app-integration-7). `ratio` = live demand /
@@ -172,14 +206,45 @@ export const LOD_SCALE_GROWTH = 0.5;
  * view goes with the area of its rings, K^2, so the factor that brings it to POOL_TARGET is
  * usedScale sqrt(POOL_TARGET / ratio). It only moves when the demand leaves the band POOL_LOW..POOL_HIGH (a
  * tenth of K of hysteresis), down at once (K itself follows smoothly), up by LOD_SCALE_GROWTH per second.
+ * `floor`: the smallest factor (`lodScaleFloor` of the lens; LOD_SCALE_MIN by default).
  */
-export function fitLodScale(scale: number, usedScale: number, ratio: number, dt: number): number {
-  if (ratio > POOL_HIGH) return Math.max(LOD_SCALE_MIN, Math.min(scale, usedScale * Math.sqrt(POOL_TARGET / ratio)));
+export function fitLodScale(scale: number, usedScale: number, ratio: number, dt: number, floor = LOD_SCALE_MIN): number {
+  if (ratio > POOL_HIGH) return Math.max(floor, Math.min(scale, usedScale * Math.sqrt(POOL_TARGET / ratio)));
   if (scale < 1 && ratio < POOL_LOW) {
     const fit = usedScale * Math.sqrt(POOL_TARGET / Math.max(ratio, 0.01));
     return Math.min(1, Math.max(scale, Math.min(fit, scale * (1 + LOD_SCALE_GROWTH * Math.max(0, dt)))));
   }
   return scale;
+}
+
+/**
+ * Tiles the camera selection of a body may still want (not resident) for its view to count as streamed in: a K
+ * above the one in use is taken only then (`selectionK`), so that the demand it grows from is the view's whole.
+ * A view in motion wants a few tiles at its edges in most frames; a view at a new K wants a level of them.
+ */
+export const LENS_SETTLED_WANTS = 32;
+
+/**
+ * The K a body's next selection aims at (the feature eases its K towards it): the lens's K (`lodK` of the render
+ * height, the field of view and the quality setting) times the fit's factor, held to K's own bounds. Above
+ * `usedK` (the K of the selection before; 0 = none yet) it goes only when the view at `usedK` has streamed in
+ * (`settled`: its camera selection wanted at most LENS_SETTLED_WANTS tiles) and no further than `lensGrowthCap`
+ * allows from the demand `ratio` that view made: a lens drawn in from 55 to 8 degrees refines the view in steps
+ * that each fit, where the first selection at the new K asked for several pools at once.
+ */
+export function selectionK(lensK: number, scale: number, usedK: number, ratio: number, settled: boolean): number {
+  const k = Math.min(LOD_K_MAX, Math.max(LOD_K_MIN, lensK * scale));
+  if (usedK <= 0 || k <= usedK) return k;
+  return settled ? Math.min(k, lensGrowthCap(usedK, ratio)) : usedK;
+}
+
+/**
+ * The fit's factor on K after a selection at `usedK` whose demand was `ratio` of the fullest pool: `fitLodScale`
+ * with the floor of the lens (`lodScaleFloor`), and never under that floor.
+ */
+export function fitLensScale(scale: number, usedK: number, lensK: number, ratio: number, dt: number): number {
+  const floor = lodScaleFloor(lensK);
+  return Math.max(floor, fitLodScale(scale, Math.min(1, usedK / lensK), ratio, dt, floor));
 }
 
 /** Morph floor the cap imposes on tiles of `level` (see warpLevelCap). */

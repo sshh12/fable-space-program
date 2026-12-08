@@ -249,6 +249,15 @@ export class TileStreamer {
   private started = false;
   /** The tiles evicted last (`<body>/<tile id>`, at most AGAIN_KEPT, oldest first): an upload of one is a tile streamed again. */
   private readonly evictedLately = new Set<string>();
+  /**
+   * THE ALWAYS-RESIDENT TILES THAT ARE NOT RESIDENT YET (true: it will need an image layer as well), and how many
+   * of them need an image. Their layers are KEPT FREE for them (`reserve`): no other arrival takes the last free
+   * layers they will need, so an always-resident tile finds a layer whatever a view has asked for - a full pool
+   * refuses what a view asks beyond it, it never refuses the levels that stand in for everything else (request
+   * terrain-render-15: a long lens's view filled the pools and the page failed on an always-resident tile).
+   */
+  private readonly pinsWaiting = new Map<TileNode, boolean>();
+  private pinImagesWaiting = 0;
 
   /**
    * WHAT NEEDS NO DATA: the pools, the mip pipelines and the workers (their script loads from here on). Nothing
@@ -348,9 +357,39 @@ export class TileStreamer {
         n.pinned = true;
         n.preload = false;
       }
+      if (pin && n.state !== TILE_READY && !n.failed) this.waitForPin(n, ownsData(body.albedoLayer, n));
       if (n.level < Math.max(pinLevel, preloadLevel)) for (const c of body.tree.childrenOf(n)) visit(c);
     };
     for (const root of body.tree.roots) visit(root);
+    // The always-resident levels of every body are a fixed number of tiles, whatever any view asks for: pools
+    // that cannot hold them are a configuration that cannot work, said at once (not after a view has filled them).
+    let tiles = 0;
+    let images = 0;
+    for (const b of this.bodies) {
+      for (const n of b.tree.allNodes()) {
+        if (!n.pinned || n.preload || n.failed) continue;
+        tiles++;
+        if (n.state === TILE_READY ? n.imageLayer >= 0 : ownsData(b.albedoLayer, n)) images++;
+      }
+    }
+    if (tiles > this.options.tileLayers || images > this.options.imageLayers) {
+      this.fail(`terrain: the always-resident levels need ${tiles} tile and ${images} image layers; the pools hold ${this.options.tileLayers} and ${this.options.imageLayers} (pools too small)`);
+    }
+  }
+
+  /** An always-resident tile on its way: its layers are kept free until it is resident (`reserve`). */
+  private waitForPin(n: TileNode, image: boolean): void {
+    if (this.pinsWaiting.has(n)) return;
+    this.pinsWaiting.set(n, image);
+    if (image) this.pinImagesWaiting++;
+  }
+
+  /** It is resident, or it will never be (its worker failed): its layers are no longer kept. */
+  private pinArrived(n: TileNode): void {
+    const image = this.pinsWaiting.get(n);
+    if (image === undefined) return;
+    this.pinsWaiting.delete(n);
+    if (image) this.pinImagesWaiting--;
   }
 
   private enqueue(n: TileNode, body: StreamBody, priority: number): void {
@@ -375,6 +414,7 @@ export class TileStreamer {
         this.jobs.delete(job.id);
         job.node.state = TILE_EMPTY;
         job.node.failed = true;
+        this.pinArrived(job.node);
       }
       return;
     }
@@ -488,6 +528,11 @@ export class TileStreamer {
   private discard(a: Arrived): void {
     a.result.albedo?.close();
     a.node.state = TILE_EMPTY;
+    // A tile of a level loaded ahead that is let go is an ordinary tile again (pinned only while it loaded).
+    if (a.node.preload) {
+      a.node.preload = false;
+      a.node.pinned = false;
+    }
   }
 
   private upload(): void {
@@ -567,9 +612,8 @@ export class TileStreamer {
       }
       if (!room) {
         this.s.stalledTotal++;
-        // A pinned tile that finds no room means the pools are too small for the always-resident levels.
-        if (n.pinned && !this.failed && t0 - a.at > 20_000) this.fail(`terrain: no free texture layer for an always-resident tile of "${a.body.id}" (pools too small)`);
-        // Given up after a long wait: the parent keeps standing in, and the tile is not asked for again for a while.
+        // (An always-resident tile always finds a layer: its layers are kept free for it, `reserve`.) Given up
+        // after a long wait: the parent keeps standing in, and the tile is not asked for again for a while.
         if (!n.pinned && ++a.stalled > STALL_GIVE_UP_FRAMES) {
           this.arrived.splice(i, 1);
           this.discard(a);
@@ -620,7 +664,9 @@ export class TileStreamer {
       n.imageOwner = null;
       n.nightOwner = null;
       n.state = TILE_READY;
+      n.readyFrame = this.frame;
       n.lastTouched = Math.max(n.lastTouched, this.frame);
+      this.pinArrived(n);
       if (n.preload) {
         n.preload = false;
         n.pinned = false;
@@ -691,20 +737,27 @@ export class TileStreamer {
    * held ahead).
    */
   private reserve(n: TileNode, image: boolean, night: boolean, needed: boolean): boolean {
+    // The layers kept free for the always-resident tiles still on their way (`pinsWaiting`): an always-resident
+    // tile may take them, nothing else may.
+    const pin = this.pinsWaiting.get(n);
+    const keepTiles = this.pinsWaiting.size - (pin === undefined ? 0 : 1);
+    const keepImages = this.pinImagesWaiting - (pin === true ? 1 : 0);
     for (let guard = 0; guard < 8; guard++) {
-      const needTile = this.heights.freeLayers === 0;
-      const needImage = image && this.albedo.freeLayers === 0;
+      const needTile = this.heights.freeLayers <= keepTiles;
+      const needImage = image && this.albedo.freeLayers <= keepImages;
       const needNight = night && this.night.freeLayers === 0;
       if (!needTile && !needImage && !needNight) return true;
       // One search per kind of layer and frame: when it found nothing, the next tile of the frame finds nothing either.
       // (Bit 4 = a search among all tiles, whose failure covers the two narrower ones. The searches for a needed
       // arrival are the low three bits, those for one held ahead the next three: where a needed arrival finds
       // nothing, one held ahead finds nothing either.)
+      // (An always-resident tile searches wider - a tile a view needs may go for it - and on its own: a failed
+      // search of a view's arrival says nothing about it.)
       const kind = needImage ? 1 : needNight ? 2 : 4;
       const failed = needed ? this.evictFailed : this.evictFailed | (this.evictFailed >> 3);
-      if ((failed & (kind | 4)) !== 0) return false;
-      if (!this.evictOne(n, needImage, needNight, needed)) {
-        this.evictFailed |= needed ? kind : kind << 3;
+      if (pin === undefined && (failed & (kind | 4)) !== 0) return false;
+      if (!this.evictOne(n, needImage, needNight, needed, pin !== undefined)) {
+        if (pin === undefined) this.evictFailed |= needed ? kind : kind << 3;
         return false;
       }
     }
@@ -746,11 +799,11 @@ export class TileStreamer {
     };
   }
 
-  private evictOne(keep: TileNode, needImage: boolean, needNight: boolean, forNeeded: boolean): boolean {
+  private evictOne(keep: TileNode, needImage: boolean, needNight: boolean, forNeeded: boolean, forPin: boolean): boolean {
     let best: TileNode | null = null;
     let bestBody: StreamBody | null = null;
     for (const body of this.bodies) {
-      const n = pickEviction(body.tree.allNodes(), this.frame, keep, needImage, needNight, forNeeded);
+      const n = pickEviction(body.tree.allNodes(), this.frame, keep, needImage, needNight, forNeeded, forPin);
       if (n && (!best || n.lastTouched < best.lastTouched)) {
         best = n;
         bestBody = body;

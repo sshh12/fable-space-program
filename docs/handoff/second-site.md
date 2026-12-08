@@ -4,6 +4,16 @@ Builder of the packages `terrain-render` (src/render/terrain) and `ocean` (src/r
 `second-site` (2026-12-08). Requests: `terrain-render-14` (the ground at Madrakah), `ocean-23` (the shelf sea),
 then `terrain-render-13` if context carries. The first lines (STATE) are always true.
 
+## STATE OF BUILDER 2 (read first; the first lines are always true)
+
+- BUILDER 2 (2026-12-08 from 11:40Z): items 1 (the proofs not run), 2 (`terrain-render-15`, the long lens), 3
+  (`terrain-render-13`, `prepare`), 4 (`ocean-24`, near-shore foam), 5 (`terrain-render-12`) - section "Builder 2"
+  at the end. NOW: job g1, the whole image gate (compare only) running on pages of fc368786
+  (`logs/b2-g1-gate.log`). ITEM 2 BUILT AND COMMITTED (the commit "terrain-render: (second-site 2) ANY LENS"):
+  headless 227 of 227 in 20 files with the boundaries test; NOT YET FLOWN. RULE SLIP: the first append to this
+  file was made with a shell heredoc (plain text, checked), and one empty scratch file was made the same way and
+  deleted; every other edit with the editor tools. Context left: about 75 %.
+
 ## STATE (read first)
 
 - FINAL CODE: 9fddc0b6. ON ITS PAGES `shoreline`, `pad-noon`, `pad-sunset` ARE 0 px (gate, BASELINE_ONLY,
@@ -200,3 +210,49 @@ and the deferred brdf_water shades it: "blue only near the horizon". The same ha
 water on the far side of the planet from the camera (a craft left on one site's pad, the camera at the other).
 The water's optics were not what the eye saw; with the near field drawing (section 3) the column's colour and the
 bed are what is left to judge (the bed's albedo is then the terrain's, section 2: pale sand in the region).
+
+## Builder 2 (2026-12-08, from 11:40Z)
+
+The lead's items in order: (1) what the first builder did not run, on HEAD; (2) request `terrain-render-15` (a
+long lens: the uploads' validation error and the pools); (3) request `terrain-render-13` (`prepare` in the
+mission's red phases); (4) request `ocean-24` (bright white flat shapes on the near-shore water); (5) request
+`terrain-render-12` if context carries. Logs `out/scratch/second-site/logs/b2-*.log`.
+
+### B2.1 Item 1: the proofs not run
+
+- g1, the whole image gate, compare only (BASELINE_ACTUAL_DIR=out/screens/second-site/baselines,
+  BASELINE_EXACT_TRIES=1, class gpu-shared): queued 11:44Z, running on pages of fc368786.
+
+### B2.2 Item 2: request terrain-render-15, any lens (WHAT IS BUILT)
+
+THE CAUSES, read in the code and shown headless (`tests/unit/terrain-render/lens.test.ts`, red on the old code
+in 8 of 9 cases - the ninth is the twin's own - on an export of ff92dbd6 with the test laid over):
+1. THE VALIDATION ERROR ("colour attachment ... read-write or write-write conflict ... terrain.mipgen.terrain.
+   normals"): a tile of a level LOADED AHEAD (`preload`, level 3 near a body: pinned only while it loads) counted
+   as always resident (`neededNow`), so it was uploaded among the view's tiles; once READY it was an ordinary
+   tile no view had used, and the next arrival of the same pass took its layer: one layer twice in the pass's
+   list, two attachments of one mip pass, the frame's whole upload command buffer invalid (case: 8 validation
+   errors, one a mip level, on the old code).
+2. THE FAILED PAGE ("no free texture layer for an always-resident tile ... (pools too small)"): the same tile
+   loaded ahead, pinned while it loads, found no layer in pools a long lens's view had filled with tiles it
+   needs, and after 20 s failed the page as an always-resident tile.
+3. THE POOLS OVERFLOW AT A LONG LENS: K grows as 1 / tan(fov / 2) and a view low over the ground asks for its
+   tiles level by level with it; the fit of the ranges into the pools stopped at a fixed floor of 0.4.
+THE RULES NOW:
+- a tile of a level loaded ahead is not needed by being loaded ahead (`poolPolicy.ts neededNow`); let go, it is
+  an ordinary tile again;
+- a tile uploaded in a pass keeps its layers in that pass (`TileNode.readyFrame`, `evictable`);
+- the layers of the always-resident tiles on their way are KEPT FREE (`streamer.ts pinsWaiting`, `reserve`);
+  an always-resident arrival may take the layer of a tile a view needs (only where a view filled the pools
+  before they were asked for); pools smaller than the always-resident levels are said at once by
+  `setResidentLevels`, whatever the lens; the 20-second failure is gone;
+- the fit's floor follows the lens (`lod.ts lodScaleFloor`: K's own floor, LOD_K_MIN, whatever the lens - at
+  1440 lines and 48 degrees or more that is what the feature held already); a K that rises (a lens drawn in) is
+  taken when the view at the K in use has streamed in and no further than the pools have room for
+  (`selectionK`, `lensGrowthCap`).
+HEADLESS COUNTS (synthetic coast, 2560 x 1440, the fit run until it stands; tiles a selection uses, pool 1,280):
+eye height over the sea 55 / 25 / 16 / 8 / 4 degrees: 413 / 991 / 1,078 / 1,090 / 1,082 (K 2.70 / 6.34 / 7.35 /
+7.45 / 7.40; the floor of 0.4: 8 degrees 1,277, 4 degrees 3,388); a ground camera 20 m up: 412 / 993 / 1,076 /
+1,087 / 1,074 (the floor of 0.4: 1,283 and 3,476); 300 m up looking down 10 degrees: 419 / 952 / 1,143 / 1,157
+/ 1,136 (4 degrees at the floor: 1,560). A lens drawn in from 55 to 8 or 4 degrees in one frame: K in four to
+fourteen steps, the worst 1,187 tiles; K at once asked for 4,858 (8 degrees) and 14,384 (4 degrees).

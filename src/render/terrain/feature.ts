@@ -15,7 +15,7 @@ import type { TerrainAuthority } from '@/terrain';
 import { createTileSource } from '@/terrain/tileSource';
 import { createGridMesh, GRID_VERTEX_LAYOUT, type GridMesh } from './gridMesh';
 import { loadLowResAlbedo, srgbToLinear } from './lowResAlbedo';
-import { capMaxLevel, capMorph, capRise, fitLodScale, GRID_QUADS, GRID_VERTS, GroundSpeed, levelRange, LOD_K_MAX, LOD_K_MIN, lodK, morphWindow, POOL_LOW, smooth01, warpLevelCap, type ReliefFloor } from './lod';
+import { capMaxLevel, capMorph, capRise, fitLensScale, GRID_QUADS, GRID_VERTS, GroundSpeed, LENS_SETTLED_WANTS, levelRange, lodK, morphWindow, POOL_LOW, selectionK, smooth01, warpLevelCap, type ReliefFloor } from './lod';
 import { buildMaterialUniform, createNoiseTexture, loadMaterialSet, MATERIAL_SCALES_FLOAT, materialRegions, materialScalesFor, readSurfaceParams, regionTableOf, type GroundTable, type MaterialSet, type SiteGroundPlan, type SurfaceParams } from './materials';
 import { BodyQuadtree, TILE_READY, type DrawItem, type LodObserverFixed, type SelectParams, type TileNode, type ViewFrustum } from './quadtree';
 import { CoverRenderer, loadLeafAtlas, type CoverBodyInfo, type CoverOptions, type CoverPipelines, type CoverSite } from './cover';
@@ -303,6 +303,8 @@ interface BodyState {
   /** Why the last walk could not be kept (WALK_WHY: wanted, eager, fading), and why this frame's selection was walked (or `kept`). */
   unkept: number;
   walkWhy: number;
+  /** Tiles the last camera selection wanted that were not resident (0 for a kept selection): lod.ts `selectionK`. */
+  pending: number;
   parked: ParkedView | null;
   observers: LodObserverFixed[];
   lists: { full: [number, number]; quad: [number, number]; waterFull: [number, number]; waterQuad: [number, number] };
@@ -644,6 +646,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       kept: null,
       unkept: WALK_WHY.eager,
       walkWhy: WALK_WHY.eager,
+      pending: 0,
       parked: null,
       observers: [],
       lists: { full: zero, quad: zero, waterFull: zero, waterQuad: zero },
@@ -819,7 +822,9 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     b.cap = cut ? capNow : capRise(b.cap, capNow);
 
     // The full K of the render height, shrunk where the view would not fit into the tile pools.
-    const targetK = Math.min(LOD_K_MAX, Math.max(LOD_K_MIN, lodK(frame.renderSize[1], frame.camera.fovY, coreOf(ctx).quality.params('terrain', TERRAIN_QUALITY)['pxPerQuad']!) * lodScale));
+    // A K that rises (a lens drawn in, a larger render height) rises when the view at the K in use has streamed
+    // in, and no further than the pools have room for (lod.ts `selectionK`, `lensGrowthCap`).
+    const targetK = selectionK(lodK(frame.renderSize[1], frame.camera.fovY, coreOf(ctx).quality.params('terrain', TERRAIN_QUALITY)['pxPerQuad']!), lodScale, b.K, demand.ratio, b.pending <= LENS_SETTLED_WANTS);
     b.targetK = targetK;
     b.K = b.K === 0 || cut ? targetK : b.K + (targetK - b.K) * (1 - Math.exp(-dt / 0.25));
     // (Arrived, to a millionth: the ease is over, and a view at rest has the same K from frame to frame.)
@@ -906,10 +911,12 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     if (kept !== null && why === WALK_WHY.kept) {
       b.tree.restamp(frameIndex);
       kept.frame = frameIndex;
+      b.pending = 0;
     } else {
       const wantedBefore = b.tree.wanted.length;
       b.tree.select(b.eager ? { ...base, eager: true } : base);
-      const wantedNothing = b.tree.wanted.length === wantedBefore;
+      b.pending = b.tree.wanted.length - wantedBefore;
+      const wantedNothing = b.pending === 0;
       if (b.eager && wantedNothing) b.eager = false;
       b.unkept = !wantedNothing ? WALK_WHY.wanted : b.eager ? WALK_WHY.eager : b.tree.fading !== 0 ? WALK_WHY.fading : WALK_WHY.kept;
       b.kept = b.unkept === WALK_WHY.kept ? { frame: frameIndex, version: b.tree.version, K: b.K, cap: b.cap, observers: obs.map((o) => ({ ...o })), planes: frustum.planes.map((pl) => ({ ...pl })) } : null;
@@ -1465,8 +1472,9 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       for (const b of active) if (!lead || frame.bodies[b.bodyIndex]!.cameraAltitude < frame.bodies[lead.bodyIndex]!.cameraAltitude) lead = b;
       if (lead) {
         const fullK = lodK(frame.renderSize[1], frame.camera.fovY, coreOf(ctx).quality.params('terrain', TERRAIN_QUALITY)['pxPerQuad']!);
-        // (Never below what K's own floor lets take effect: the way back up would be idle time.)
-        lodScale = Math.max(Math.min(1, LOD_K_MIN / fullK), fitLodScale(lodScale, Math.min(1, lead.K / fullK), demand.ratio, frame.realDt));
+        // (Never below what K's own floor lets take effect: the way back up would be idle time. That floor is the
+        // only one: a long lens shrinks its ranges until its view fits, lod.ts `lodScaleFloor`.)
+        lodScale = fitLensScale(lodScale, lead.K, fullK, demand.ratio, frame.realDt);
       }
       streamer.noteFit(lodScale, demand);
       streamer.update(frameIndex);
