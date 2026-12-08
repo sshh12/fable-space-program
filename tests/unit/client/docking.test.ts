@@ -48,7 +48,11 @@ import { decodeIsland } from '@/sim/island';
 import { UNCARRIED } from '@/universe/messages';
 import { FERRY_PORT, STATION_PORT, tandemLibrary } from '../docking/dockSession';
 import { islandAt, orbiter, PILOT, setup } from '../sim-island/helpers';
+import { contactSettings } from '../../net/client/harness/server';
 import { library, profileOf, World, type Bot } from '../../net/client/harness/world';
+
+/** The contact stream the harness flies (`NET_CONTACT`): the two pilots' case states one count per stream. */
+const COMPACT = contactSettings().compact;
 
 let defs: DefLibrary;
 /** The reason the vessel codec gives for not decoding a vessel whose SAS holds 'portAlign'; null: it decodes (request contact-docking-3 is answered). */
@@ -366,6 +370,20 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     const bob = world.addBot('bob', profileOf('rtt150', 4));
     // (What each island sent costs its pilot, watched from before Bob's seat: his attach is a call the wire has no carrier for.)
     const cost = { ann: watchEnters(ann), bob: watchEnters(bob) };
+    // THE INPUTS THE SERVER'S ISLAND IS GIVEN BY A PILOT WHO IS NOT AT THE HELM OF THE VESSEL THEY NAME, by kind (builder 9,
+    // `NetSession.seatInput`): the island refuses a `reference` 'Not at the helm' when it comes due, and a due input made it
+    // STEP at that tick where no other replica was told of it (request contact-docking-6 and the lead's decision). Bob sat
+    // aboard the pair and his seat gave its reference every 150 ms; a session sends no input its island will refuse.
+    const notAtHelm: Record<string, number> = {};
+    {
+      const island = world.server.host.islandOfMember(f.vesselId)!.island;
+      const apply = island.applyInput.bind(island);
+      island.applyInput = (input) => {
+        const named = (input as { vesselId?: string }).vesselId;
+        if (input.kind !== 'seat' && named !== undefined && island.member(named) && island.member(named)!.pilot !== input.accountId) notAtHelm[`${input.accountId} ${input.kind}`] = (notAtHelm[`${input.accountId} ${input.kind}`] ?? 0) + 1;
+        return apply(input);
+      };
+    }
     await world.seat(bob, f.vesselId);
     const islandOf = () => world.server.host.islandOfMember(world.server.u.pilots.get('ann')!.vesselId!)!.island;
     const seatOf = (p: string): string => {
@@ -411,7 +429,7 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     // THE ISLANDS EACH SESSION WAS SENT, BY THE SERVER'S REASON (`HostMessages.entersOf`).
     const sent = { ann: Object.fromEntries(world.server.feed.entersOf('ann')), bob: Object.fromEntries(world.server.feed.entersOf('bob')) };
     const line =
-      `the crafts ${crafts.join(', ')}; phases ${flight.phases.join(' > ')}; the undocks ${JSON.stringify(flight.undocks)}; the dock ${dock ? `of "${dock.absorbedVesselId}" into "${dock.vesselId}"` : 'NEVER MADE'}; the seats on the server ${JSON.stringify(seatsAt)}; the islands sent, by reason ${JSON.stringify(sent)}; what each cost its pilot ${JSON.stringify(cost)}; ` +
+      `the crafts ${crafts.join(', ')}; phases ${flight.phases.join(' > ')}; the undocks ${JSON.stringify(flight.undocks)}; the dock ${dock ? `of "${dock.absorbedVesselId}" into "${dock.vesselId}"` : 'NEVER MADE'}; the seats on the server ${JSON.stringify(seatsAt)}; the islands sent, by reason ${JSON.stringify(sent)}; what each cost its pilot ${JSON.stringify(cost)}; inputs given by a pilot not at the helm of the vessel they name ${JSON.stringify(notAtHelm)}; ` +
       `ANN: vessels ${seen.ann.flown.join(' > ')}, frames without one ${seen.ann.unseated}, events ${kinds(ann).map((e) => e.type).join(', ')}; ${statsOf(ann)}; ` +
       `BOB: vessels ${seen.bob.flown.join(' > ')}, frames without one ${seen.bob.unseated}, events ${kinds(bob).map((e) => e.type).join(', ')}; ${statsOf(bob)}`;
     console.log(`[docking] two pilots: ${line}`);
@@ -439,8 +457,14 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
       expect(w.unseated, line).toBe(0);
       expect(bot.session.seated, line).toBe(true);
       // NO ISLAND IS ASKED FOR AT THE DOCK OR THE UNDOCKS, nothing is reversed, nothing reads RESYNCED, the replica is the server's.
-      expect(st.resyncsAsked, line).toBe(0);
-      expect(st.checksumMismatches, line).toBe(0);
+      // ON THE COMPACT STREAM ANN ASKS FOR HERS ONCE, during the approach, and that is the open matter of request
+      // contact-docking-6 (the decision named below): a state-form outcome of her ferry applies to a copy whose step count
+      // and RCS state are not the server's (the server integrated ticks her replica advanced on rails), and its checksum
+      // after it is not the server's. Exact, so that it turns red with the decision's commits.
+      const askedForTheOpenMatter = COMPACT && bot === ann ? 1 : 0;
+      expect(st.resyncsAsked, line).toBe(askedForTheOpenMatter);
+      expect(st.checksumMismatches, line).toBe(askedForTheOpenMatter);
+      for (const reason of st.resyncReasons) expect(reason, line).toMatch(/checksum: after "outcome" on "/);
       // Every island the server sent was entered, and no other (the count by reason is below).
       expect(st.enters, line).toBe(Object.values(sent[bot === ann ? 'ann' : 'bob']).reduce((a, n) => a + n, 0));
       expect(st.reversals, line).toBe(0);
@@ -448,11 +472,14 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
       expect(st.corrections.maxSize, line).toBeLessThan(0.5);
       expect(bot.hashes.compared, line).toBeGreaterThan(50);
       // EVERY SETTLED CONTROL TICK IS THE SERVER'S TO THE BIT UP TO THE SESSION'S FIRST ISLAND IN FLIGHT (the one a call
-      // the wire cannot carry costs it: Ann's from Bob's attach, Bob's from Ann's first undock). AFTER IT, NOT: the
-      // replica's part temperatures stand where the server's fall (NOT TRACED: the bytes, or how a rails advance is cut;
-      // REQUEST contact-docking-6, open). Those ticks are counted, and asserted to EXIST while the request is open, so
-      // that this case turns red the day the difference is gone and the count falls to zero: then `different` is held
-      // at 0 again, with the request's commit named.
+      // the wire cannot carry costs it: Ann's from Bob's attach, Bob's from Ann's first undock). AFTER IT, NOT: THE SERVER'S
+      // ISLAND INTEGRATES AT TICKS WHERE THE REPLICA ADVANCES ON RAILS (traced by builder 9: first a refused input of a pilot
+      // aboard - cured here, the session sends none - and then integrations no record tells the replica of: step counts,
+      // RCS pulses and part temperatures part ways). REQUEST contact-docking-6 AND THE LEAD'S DECISION
+      // (docs/requests/contact-docking-6.decision.md): the schedule of steps goes into the operations' log (the island),
+      // the stream carries it (the universe), the replica follows it (this package, after those two commits). Until then
+      // these ticks are counted and asserted to EXIST, so that the case turns red the day they are gone: then `different`
+      // is held at 0 again, with the commits named.
       const inFlight = (bot === ann ? cost.ann[0] : cost.bob[1])!;
       const firstDifferent = bot.hashes.first.length > 0 ? Number(bot.hashes.first[0]!.slice(bot.hashes.first[0]!.indexOf('@') + 1)) : null;
       expect(firstDifferent === null || firstDifferent >= inFlight.tick, `the first unexplained tick ${firstDifferent}, the first island in flight at ${inFlight.tick}; ${line}`).toBe(true);
@@ -465,8 +492,12 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     // lights': Ann's first undock costs Bob one, Bob's undock costs Ann one). THESE COUNTS ARE EXACT ON PURPOSE: the
     // day the wire carries a seat or an undock the count falls and this case turns red, to be restated with the
     // request's commit named.
-    for (const p of ['ann', 'bob'] as const) for (const reason of Object.keys(sent[p])) expect(reason === 'entered' || (UNCARRIED as readonly string[]).includes(reason), `${p}: ${reason}; ${line}`).toBe(true);
-    expect(sent, line).toEqual({ ann: { entered: 1, 'input seat': 1, 'command lights': 1 }, bob: { entered: 1, 'command lights': 1 } });
+    // A SESSION SENDS NO INPUT ITS ISLAND WILL REFUSE: no reference of a pilot who is not at the helm (Bob's seat gave one every
+    // 150 ms while he sat aboard, until builder 9's cure; each made the server's island step where Ann's replica railed).
+    expect(notAtHelm['bob reference'] ?? 0, line).toBe(0);
+    expect(notAtHelm['ann reference'] ?? 0, line).toBe(0);
+    for (const p of ['ann', 'bob'] as const) for (const reason of Object.keys(sent[p])) expect(reason === 'entered' || (UNCARRIED as readonly string[]).includes(reason) || (COMPACT && reason === 'asked'), `${p}: ${reason}; ${line}`).toBe(true);
+    expect(sent, line).toEqual({ ann: { entered: 1, 'input seat': 1, ...(COMPACT ? { asked: 1 } : {}), 'command lights': 1 }, bob: { entered: 1, 'command lights': 1 } });
     ann.session.dispose();
     bob.session.dispose();
   }, 300_000);

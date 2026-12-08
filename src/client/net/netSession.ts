@@ -1213,6 +1213,13 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // (Above the physics warp the seat's own duties wait as the pilot's commands do: the navball's reference is given again when the vessel is in an island.)
     if (this.cruising()) return { appliedTick: tick, accepted: false, reason: CRUISING };
     if (input.kind === 'reference') {
+      // A PILOT WHO IS NOT AT THE HELM OF THE VESSEL GIVES IT NO REFERENCE (builder 9, found by two pilots in one island): the
+      // island refuses it 'Not at the helm' at its tick, so the seat, which gives it again whenever the seat's reference is
+      // not the navball's, gave it every control interval for as long as she sat aboard; and AN INPUT THAT COMES DUE MAKES
+      // THE SERVER'S ISLAND STEP at its tick where it would advance on rails, which no other pilot's replica is told of:
+      // theirs advanced on rails, a step short each time (step counts and part temperatures not the server's).
+      const island = this.replica.island;
+      if (island !== null && island.member(input.vesselId)?.pilot !== this.accountId) return { appliedTick: tick, accepted: false, reason: 'Not at the helm' };
       this.sendCommand({ kind: 'velocityReference', reference: input.reference }, { kind: 'reference', vesselId: input.vesselId, reference: input.reference }, false);
       return { appliedTick: tick, accepted: true };
     }
