@@ -271,17 +271,22 @@ fn oceanSurfEnclosed(p: vec2f, dir: vec2f) -> f32 {
 /// linear interpolation, so both ages are continuous in place and in time (a sample that changes sign moves an age by
 /// nothing). Over it at every sample: x = 3. Not over it in the last 3 s: y = 1e3 (no surf foam).
 fn oceanSurfAges(e0: f32, e1: f32, e2: f32, e3: f32, e4: f32) -> vec2f {
-  var e = array<f32, 5>(e0, e1, e2, e3, e4);
-  var t = array<f32, 5>(0.0, 0.35, 0.8, 1.8, 3.0);
-  var k = 0;
-  while (k < 5 && e[k] <= 0.0) { k++; }
-  if (k == 5) { return vec2f(3.0, 1e3); }
-  var since = 0.0;
-  if (k > 0) { since = t[k - 1] + (t[k] - t[k - 1]) * e[k - 1] / (e[k - 1] - e[k]); }
-  var j = k + 1;
-  while (j < 5 && e[j] > 0.0) { j++; }
+  // (Unrolled on scalars: an array indexed at run time is scratch memory for the whole pass, taken or not.)
+  // Since: the newest sample over it, and the crossing between it and the newer sample under it.
+  var since = 1e3;
   var onset = 3.0;
-  if (j < 5) { onset = t[j - 1] + (t[j] - t[j - 1]) * e[j - 1] / (e[j - 1] - e[j]); }
+  if (e0 > 0.0) { since = 0.0; }
+  else if (e1 > 0.0) { since = 0.35 * e0 / (e0 - e1); }
+  else if (e2 > 0.0) { since = 0.35 + 0.45 * e1 / (e1 - e2); }
+  else if (e3 > 0.0) { since = 0.8 + 1.0 * e2 / (e2 - e3); }
+  else if (e4 > 0.0) { since = 1.8 + 1.2 * e3 / (e3 - e4); }
+  else { return vec2f(3.0, 1e3); }
+  // The onset: the newest pair of samples whose newer one is over it and older one under it (the samples newer than the
+  // newest one over it are all under, so no pair among them qualifies); none in the 3 s: 3.
+  if (e0 > 0.0 && e1 <= 0.0) { onset = 0.35 * e0 / (e0 - e1); }
+  else if (e1 > 0.0 && e2 <= 0.0) { onset = 0.35 + 0.45 * e1 / (e1 - e2); }
+  else if (e2 > 0.0 && e3 <= 0.0) { onset = 0.8 + 1.0 * e2 / (e2 - e3); }
+  else if (e3 > 0.0 && e4 <= 0.0) { onset = 1.8 + 1.2 * e3 / (e3 - e4); }
   return vec2f(onset, since);
 }
 
@@ -1518,13 +1523,13 @@ struct FsOut {
       // The foam layer's own radiance: what this pixel would show wholly covered by its foam (its albedo, its normal,
       // its sun with the shadow, its sky), the water's terms left out.
       case 11u: {
+        // (brdf_water's foam terms with a coverage of 1, written out: a second inlined copy of the whole ambient term in
+        // this pass would weigh on every pixel's registers.)
         var foamOnly = s;
-        foamOnly.metallic = 1.0;
         foamOnly.clearcoatRoughness = max(foamOnly.clearcoatRoughness, 1.0);
-        foamOnly.lightAlpha = 0.6 * frame.sunDir.w;
-        d = brdfWaterDirect(foamOnly, sunDir) * sunEff;
-        foamOnly.lightAlpha = 0.0;
-        d += brdfWaterAmbient(foamOnly, amb);
+        var nF = normalize(pt.n + s.up);
+        if (foamOnly.clearcoatRoughness > 0.5) { nF = s.t; }
+        d = waterFoamAlbedo(foamOnly) / PI * (waterFoamCos(foamOnly, nF, sunDir) * sunEff + amb.skyIrradiance);
       }
       // The foam, on the display's scale (0.6 = 1): its coverage of the pixel (all foam), the surf's share of the surface,
       // the surf foam's mean age (0..3 s). (Its fresh band: the foamMap view's red.)
