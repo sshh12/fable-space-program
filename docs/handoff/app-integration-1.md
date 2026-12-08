@@ -61,8 +61,23 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   | "Choose a craft" to "Choose a pad" | 146 | 0 | 1.48 / 3.83 | |
   | "Choose a pad" to the briefing | 146 | 0 | 1.29 / 2.09 | |
   | the launch key, the transit, the hand-over | 1,618 | 0 (the longest 16.9 ms) | 2.97 / 6.75 | B25'S 183 AND 317 ms ARE GONE with a8eb8f6d flown cold |
-  NEXT: l2t, the same legs traced (class gpu: LEGS_TRACE=1), for what the GPU process and the renderer do in the
-  first leg's intervals and at the first views.
+  RUN l2t, THE SAME LEGS TRACED (class gpu, LEGS_TRACE=1; "THE PAGE: the build of commit f60c17d6a62d"; traces
+  out/scratch/app-integration-1/traces/legs-l2t-<n>.json, read with out/scratch/app-integration-1/trace-legs.mjs
+  and trace-inside.mjs; log b5-l2t-legs-traced.log) - THE LEAD'S FIVE, BY THE PROCESSES' OWN EVENTS:
+  - 50 / 100 / 100 ms at 0.09 to 0.41 s after the key: the GPU process's main thread blocked 62 to 101 ms in
+    Chrome's own raster of the page, waiting for Skia Graphite pipelines compiled at their first use on D3D11
+    (rounded rects, images, linear gradients of the screens "hub/play" and "deploy/vehicle"): request
+    shell-menu-12. (Not the reader, not the intake, not the page's script.)
+  - 33.4 ms at 0.77 s: behind `cockpit.prepare` 33.1 ms (a step of the cabin's upload).
+  - 533 ms at 1.31 s (the 500 ms of l2; 416 to 487 ms in all 12 quiet cold starts): `site.prepare` 511.9 ms -
+    the page waits 500.5 ms in `CommandBufferProxyImpl::WaitForToken` while the GPU process runs one WebGPU batch
+    of 510.9 ms (`HandleDawnCommands`, nothing instrumented inside: the payload of a large write) - the pad's
+    structures, asked for at the key, taken in one frame: request vehicle-pad-16. NOT THE OCEAN'S (the lead's
+    first suspect: its pipelines exist 10 s before the offer in both arms).
+  - The transit traced: one 33.4 ms at the hand-over, the HUD's first paint (Graphite `ConicalGradient4`, 70.9
+    ms of raster) and the navball's two pipelines made synchronously (`ui.navball.ball`, `ui.navball.marker`).
+  THE FIRST VIEWS (B24) WERE NOT TAKEN: the legs fly the first craft "Choose a craft" offers, which has no cabin
+  seat (the switch is refused); the spec now says so and goes on to the map (unflown).
   ITEM 1 (request -38) BUILT, NOT FLOWN YET: on the menu path `features.ocean.beginNearSea()` before the starts
   (the near sea compiles beside the core's lighting from the first moment) and `renderer.warm({ first:
   titlePicturePipeline })` (startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the
