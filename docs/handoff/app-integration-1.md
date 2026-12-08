@@ -45,6 +45,14 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   move pixels only in a transit at low sun and inside a cockpit/chase blend: no checkpoint of the gate is such a
   frame. B24: the legs spec now flies the first views after the hand-over (the cabin, chase, the map, back), each
   a leg with its long intervals named - its trace on the production page is item 2's run.
+  B29 (read): the start view never leaves the shell (`ShellIntent` 'transit' has no view): APPLY IT, request
+  shell-menu-11 (the intent carries `startView`; the app's hand-over then takes the cabin). B33 (read, NOT LOCATED
+  without a browser): the flight menu's Leave detaches, and the universe rolls an unflown craft back and frees its
+  pad (src/universe/sessions.ts `leaveSeat` -> `padGivenUp`); the transit's "Back to the menu" (offered after 20 s
+  of holding) sends `riseBack` with "the server had not answered" and `spawnFailed` even when the seat has landed,
+  and the app's `riseBack` glides back without detaching - the seat stays, the pad 'reserved' ("Taken · by a
+  briefing") until the hold ends or the next launch rolls it back, which is the contract's default for an unflown
+  seat (session.ts `spawn`). Whether a turned-round flight gives its seat up is the lead's word (confirm intent).
 
 - 2026-12-04 01:10Z (the machine's clock), BUILDER 4, RUNNING: WHAT CAME AFTER THE LINE BELOW (run c14, the legs
   l1, menu.spec; the line below stands for runs c11 to c13 and for what was built up to 32f60691).
