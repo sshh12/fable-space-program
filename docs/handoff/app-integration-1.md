@@ -51,6 +51,18 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   0.06 to 0.44 s.
   CHOSEN BY THE RECORD (this commit): the menu path leaves the near sea to the ocean (settings.ts `nearSea`
   default 'first'; `&nearsea=starts` the paired arm). Request -38 resolved with the table.
+  RUN l2, THE LEGS (GPU-QUIET; "THE PAGE: the build of commit e3b987716b9d", which holds a063c08a, 8174a361 and
+  1cd5bacf; a cold profile, the candidate boot pack, 50 Mbit/s, packcache=1; log
+  out/scratch/app-integration-1/logs/b5-l2-legs-quiet.log; the record was NOT written - the test stopped at the
+  first views, whose C key did not change the view in 20 s: they switch by `__test.setView` from the next run):
+  | Leg | Frames | 33 ms or more | Frame function p50 / p99 | What the long ones were |
+  |---|---|---|---|---|
+  | title to "Choose a craft" | 136 | 7: 33.3, 66.7, 66.7, 100, 33.3, 500, 33.3 ms | 1.37 / 15.43 | 59, 63 and 99 ms "before the rendering, in no script" at 0.06 to 0.37 s while the intake drains; 33.3 behind a 35.4 ms frame (`cockpit.prepare` 32.2: a step of the cabin's upload); 500 ms at 1.27 s, 499 of it "before the rendering, in no script" (the same interval follows the offer by about 1.3 s in all 12 quiet cold starts, where no key was pressed) |
+  | "Choose a craft" to "Choose a pad" | 146 | 0 | 1.48 / 3.83 | |
+  | "Choose a pad" to the briefing | 146 | 0 | 1.29 / 2.09 | |
+  | the launch key, the transit, the hand-over | 1,618 | 0 (the longest 16.9 ms) | 2.97 / 6.75 | B25'S 183 AND 317 ms ARE GONE with a8eb8f6d flown cold |
+  NEXT: l2t, the same legs traced (class gpu: LEGS_TRACE=1), for what the GPU process and the renderer do in the
+  first leg's intervals and at the first views.
   ITEM 1 (request -38) BUILT, NOT FLOWN YET: on the menu path `features.ocean.beginNearSea()` before the starts
   (the near sea compiles beside the core's lighting from the first moment) and `renderer.warm({ first:
   titlePicturePipeline })` (startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the

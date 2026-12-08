@@ -226,21 +226,21 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
     // 550 ms at the first exterior view; request app-integration-37): from the chase view the transit ended in, C
     // to the cabin, C back to the chase view, M to the map and M back - each the session's first switch of its
     // kind, each a leg with every interval of 33 ms or more named (a pipeline made at its first use is in `made`).
-    // A leg ends 90 frames after its blend.
-    const firstView = async (code: string, mode: (m: string) => boolean, leg: string): Promise<void> => {
+    // The switch is the test API's (`__test.setView`: the view manager's own switch, as the mission spec takes its
+    // views; run l2 pressed C after the hand-over and the view did not change in 20 s). A leg ends 90 frames after
+    // its blend.
+    const firstView = async (mode: string, leg: string): Promise<void> => {
       const f0 = await begin();
-      const was = await page.evaluate(() => window.__app!.viewMode());
-      await page.keyboard.press(code);
-      await page.waitForFunction((w) => window.__app!.viewMode() !== w && !window.__app!.viewBlending(), was, { timeout: 20_000 });
-      const now = await page.evaluate(() => ({ mode: window.__app!.viewMode(), frames: window.__app!.frames() }));
-      expect(mode(now.mode), `${leg}: the view is ${now.mode}`).toBe(true);
-      await page.waitForFunction((n) => window.__app!.frames() >= n, now.frames + 90, { timeout: 30_000 });
+      await page.evaluate((m) => window.__test!.setView(m), mode);
+      await page.waitForFunction((m) => window.__app!.viewMode() === m && !window.__app!.viewBlending(), mode, { timeout: 20_000 });
+      const n = await page.evaluate(() => window.__app!.frames());
+      await page.waitForFunction((target) => window.__app!.frames() >= target, n + 90, { timeout: 30_000 });
       await end(leg, f0);
     };
-    await firstView('KeyC', (m) => m === 'cockpit', 'the first view from the cabin (C, from the chase view)');
-    await firstView('KeyC', (m) => m === 'chase', 'back to the chase view (C)');
-    await firstView('KeyM', (m) => m === 'map', 'the first map (M)');
-    await firstView('KeyM', (m) => m === 'chase', 'back from the map to the chase view (M)');
+    await firstView('cockpit', 'the first view from the cabin (from the chase view)');
+    await firstView('chase', 'back to the chase view');
+    await firstView('map', 'the first map');
+    await firstView('chase', 'back from the map to the chase view');
 
     rehearsalAtEnd = await page.evaluate(() => window.__app!.rehearsal());
     intakeAtEnd = await page.evaluate(() => window.__app!.terrainIntake());
