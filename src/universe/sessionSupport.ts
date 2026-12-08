@@ -84,6 +84,8 @@ interface SeatKept {
   controls: ControlInputs;
   sasHold: Vec3 | null;
   reference: 'surface' | 'orbit';
+  /** The craft she sits in, when it is not the craft of the vessel's helm (request universe-directory-34); null: the helm's. */
+  craftId: string | null;
 }
 
 /** A row of the island's journal, written as the host writes its own (`UniverseHost.journalRow`). */
@@ -117,7 +119,10 @@ function seatsOf(u: Universe, island: Island): SeatKept[] {
   const out: SeatKept[] = [];
   for (const p of u.pilots.values()) {
     const seat = island.seatOf(p.accountId);
-    if (seat) out.push({ accountId: p.accountId, vesselId: seat.vesselId, controls: seat.controls, sasHold: seat.sasHold, reference: seat.reference });
+    if (!seat) continue;
+    const v = island.member(seat.vesselId)?.vessel;
+    const helmCraft = v ? (v.crafts[v.helm.craft]?.craftId ?? null) : null;
+    out.push({ accountId: p.accountId, vesselId: seat.vesselId, controls: seat.controls, sasHold: seat.sasHold, reference: seat.reference, craftId: seat.craftId !== helmCraft ? seat.craftId : null });
   }
   return out.sort((a, b) => (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0));
 }
@@ -176,7 +181,7 @@ function remake(host: UniverseHost, h: HostedIsland, tick: number, bodyId: strin
   };
   for (const s of seats) {
     if (!island.member(s.vesselId)) continue;
-    apply({ ...stamp(rec, tick), accountId: s.accountId, kind: 'seat', vesselId: s.vesselId, aboard: true });
+    apply(s.craftId !== null ? { ...stamp(rec, tick), accountId: s.accountId, kind: 'seat', vesselId: s.vesselId, aboard: true, craftId: s.craftId } : { ...stamp(rec, tick), accountId: s.accountId, kind: 'seat', vesselId: s.vesselId, aboard: true });
     apply({ tick, accountId: s.accountId, seq: 0, kind: 'controls', vesselId: s.vesselId, controls: s.controls, sasHold: s.sasHold });
     apply({ tick, accountId: s.accountId, seq: 0, kind: 'reference', vesselId: s.vesselId, reference: s.reference });
   }

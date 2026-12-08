@@ -27,9 +27,33 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   `contactPairBudget: 1`): ON HEAD's src NOTHING WELDS in 11 s ("welds of the covers ... wreck-00~apex-cover granted,
   wreck-01~apex-cover granted, wreck-02~apex-cover granted: expected 0 to be greater than 0"); with the cure the
   covers weld by the rule `contact` and the welded row is a tombstone that names the other; its twin is red with
-  the switch off. Logs `out/scratch/universe-directory/f16/i1-before.log`, `i1-after.log`. THE GATE ON THE COMMIT:
-  flying (this line says so until its result is here).
-- ITEMS 2 (-34), 3 (-33), 4 (F14's order): not begun.
+  the switch off. Logs `out/scratch/universe-directory/f16/i1-before.log`, `i1-after.log`. THE GATE ON THE COMMIT
+  (24388539, at-head, `g1-24388539.log`): 1,830 passed, 8 skipped, 5 red, ALL KNOWN: `wreckStream.test.ts` :375
+  ("expected 44 to be greater than 50"), :506 and :537 ("expected 0 to be greater than 0"), the stand-alone proxy of
+  `transport.test.ts` and `headSnapshot` (red in an export by construction); `tests/unit/client/pile.test.ts` green.
+  ITEM 1 DOES NOT CHANGE WHAT THE THREE wreckStream LINES SAY: the same three values on its parent fe2f0d91
+  (`g1-parent-wreck.log`). They are the FALLING STACK ON THE PAD (`kind: 'pad'`): no vessel of it entered by value or
+  was ever reserved, so the commit's word cannot reach them. AND THE SERVER'S CLOUD OF PIECES ENTERED BY VALUE
+  (`b14/wreckStream-cloud-explore.diff`) STILL NEEDS GROUP B (i), THE FIRST-TOUCH COMMIT: nothing at the host calls
+  `commit` on a contact (the case calls `Universe.commit` itself), so those copies stay reserved, not committed.
+  THE REQUEST'S QUESTION ("an admitted copy whose reservation is still 'none' is weldable"): ANSWERED IN THE
+  REQUEST'S STATUS LINE.
+- ITEM 2, REQUEST -34 (AN ATTACH SEATS ITS PILOT IN THE CRAFT OF THE HELM): BUILT, commit "universe-directory: (F16)
+  EVERY PILOT SITS IN HER OWN CRAFT ...". `sessions.seatCraftOf(rec, accountId)` / `seatInput`: the `seat` input of
+  `takeSeat` and of `hostGone`'s rejoin names `craftId`, her own craft with a command part (the first in the row's
+  order), WHEN THE VESSEL HOLDS A CRAFT WITH A COMMAND PART THAT IS NOT HERS; else no craft, as before (a vessel of
+  hers alone: the helm's craft is hers; the input is byte for byte the one it was). The host's carried seats
+  (`CarriedSeat.craftId`, in the `host|carried` document only when present) and the debug mutators' remake
+  (`sessionSupport`) keep the craft of a seat that was NOT the helm's craft and give it again. Switch
+  `seat.ownCraft`. CASE `tests/universe/seat-craft.test.ts` (the mated pair of `dockSession.ts`, ferry Ann's,
+  station Bob's, both attach, Ann undocks): ON 24388539's src Bob sits in `a~t-dock-tandem~112588900000/t-dock-tandem`
+  (Ann's ferry); with the cure in his station `t-dock-tandem-2`, and after the undock each in her own craft at its
+  helm, the directory's pilots in those vessels; the twin red with the switch off (`i2-before.log`, `i2-after.log`).
+  THE GATE ON THE COMMIT AND THE GOLDEN FLIGHT: flying (this line says so until their result is here).
+- ITEMS 3 (-33), 4 (F14's order): not begun.
+- ONE PROCESS MISS (item 2): the signature line of `seatInput` in `src/universe/sessions.ts` was changed once with
+  `sed -i` (the type of its first parameter widened), not with the Edit tool; the line was read back and is what the
+  commit holds.
 
 ## 0.00000000000000000 BUILDER F14 (A HOST THAT IS GONE WHILE ITS DIRECTORY LIVES; THE ISLAND'S IDS; 2026-12-03): READ THIS FIRST. A RUNNING STATE: it overrides everything below where they differ
 

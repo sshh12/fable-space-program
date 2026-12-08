@@ -372,11 +372,11 @@ function addOptionsOf(doc: StoredValue): AddOptions {
   return d.conic ? { ...d.options, conic: { orbit: orbitOfDoc(d.conic.orbit), event: eventOfDoc(d.conic.event) } } : { ...d.options };
 }
 
-const seatDoc = (s: CarriedSeat): StoredValue => ({ accountId: s.accountId, helm: s.helm, controls: { ...s.controls, translate: { ...s.controls.translate } }, sasHold: s.sasHold ? { ...s.sasHold } : null, reference: s.reference });
+const seatDoc = (s: CarriedSeat): StoredValue => ({ accountId: s.accountId, helm: s.helm, controls: { ...s.controls, translate: { ...s.controls.translate } }, sasHold: s.sasHold ? { ...s.sasHold } : null, reference: s.reference, ...(s.craftId !== undefined ? { craftId: s.craftId } : {}) });
 
 function seatOfDoc(doc: StoredValue): CarriedSeat {
   const s = doc as unknown as CarriedSeat;
-  return { accountId: s.accountId, helm: s.helm, controls: { ...s.controls, translate: { ...s.controls.translate } }, sasHold: s.sasHold ? { ...s.sasHold } : null, reference: s.reference };
+  return { accountId: s.accountId, helm: s.helm, controls: { ...s.controls, translate: { ...s.controls.translate } }, sasHold: s.sasHold ? { ...s.sasHold } : null, reference: s.reference, ...(typeof s.craftId === 'string' ? { craftId: s.craftId } : {}) };
 }
 
 /** The document `hosted/<islandId>` (`UniverseHost.hostedDoc`). */
@@ -434,6 +434,8 @@ interface CarriedSeat {
   controls: ControlInputs;
   sasHold: Vec3 | null;
   reference: 'surface' | 'orbit';
+  /** The craft of the vessel she sits in, when it is not the craft of the vessel's helm (request universe-directory-34: every pilot sits in her own craft); absent: the helm's craft. */
+  craftId?: string;
 }
 
 /** One island as the host holds it. */
@@ -2313,11 +2315,15 @@ export class UniverseHost {
   /** The seats of the pilots aboard a member as its island holds them: who is at the helm, and what each has latched. */
   private seatsOf(island: Island, vesselId: string): CarriedSeat[] {
     const out: CarriedSeat[] = [];
-    const helm = island.member(vesselId)?.pilot ?? null;
+    const m = island.member(vesselId);
+    const helm = m?.pilot ?? null;
+    // (The craft of the vessel's helm: a seat in it is given again as it was given, naming no craft.)
+    const helmCraft = m ? (m.vessel.crafts[m.vessel.helm.craft]?.craftId ?? null) : null;
     for (const p of this.u.pilotsAboard(vesselId, true)) {
       const seat = island.seatOf(p.accountId);
       if (!seat || seat.vesselId !== vesselId) continue;
-      out.push({ accountId: p.accountId, helm: p.accountId === helm, controls: { ...seat.controls, translate: { ...seat.controls.translate } }, sasHold: seat.sasHold ? { ...seat.sasHold } : null, reference: seat.reference });
+      const own = seat.craftId !== null && seat.craftId !== helmCraft && !ruleOff('seat.ownCraft') ? { craftId: seat.craftId } : {};
+      out.push({ accountId: p.accountId, helm: p.accountId === helm, controls: { ...seat.controls, translate: { ...seat.controls.translate } }, sasHold: seat.sasHold ? { ...seat.sasHold } : null, reference: seat.reference, ...own });
     }
     return out;
   }
@@ -2342,10 +2348,10 @@ export class UniverseHost {
     let passing = 0;
     for (const s of seats) {
       const at = (): { tick: number; accountId: string; seq: number } => ({ tick: h.island.tick, accountId: s.accountId, seq: (rec ? this.u.nextInputSeq(h.id) : null) ?? passing++ });
-      if (!s.helm) {
-        give({ ...at(), kind: 'seat', vesselId, aboard: true });
-        continue;
-      }
+      // (In the craft she sat in where it was not the helm's: request universe-directory-34. The helm's seat was
+      // made by the `add` in the helm's craft; one that sat elsewhere is put back in her own.)
+      if (!s.helm || s.craftId !== undefined) give(s.craftId !== undefined ? { ...at(), kind: 'seat', vesselId, aboard: true, craftId: s.craftId } : { ...at(), kind: 'seat', vesselId, aboard: true });
+      if (!s.helm) continue;
       give({ ...at(), kind: 'reference', vesselId, reference: s.reference });
       give({ ...at(), kind: 'controls', vesselId, controls: s.controls, sasHold: s.sasHold });
     }

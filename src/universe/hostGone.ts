@@ -62,7 +62,7 @@ import { dissolveIsland, fenceIsland, handOver, islandInput, islandPilots, refus
 import { enterIsland, type BornVessel } from './lineage';
 import { TPS, type ClockRec, type Effect, type IslandRec, type PilotRec } from './records';
 import { ruleOff } from './ruleSwitch';
-import { armLostTimers } from './sessions';
+import { armLostTimers, seatInput } from './sessions';
 
 /** An island that is held for the host that will restore it. */
 export interface GoneIsland {
@@ -368,8 +368,8 @@ function reseat(u: UniverseCore, said: RestoredIsland, island: IslandRec, aboard
     const pilot = u.pilot(accountId) ?? was.pilot;
     const rec = pilot.vesselId !== null ? u.vessel(pilot.vesselId) : null;
     if (rec && rec.status !== 'tombstone' && rec.islandId === island.id) {
-      // (She took the seat after the batch: it is taken in the island that came back.)
-      islandInput(u, island, { ...stamp(island, tick), accountId, kind: 'seat', vesselId: rec.id, aboard: true });
+      // (She took the seat after the batch: it is taken in the island that came back, in her own craft as `takeSeat` takes it.)
+      islandInput(u, island, seatInput(stamp(island, tick), accountId, rec));
       continue;
     }
     if (rec && rec.status !== 'tombstone') continue;

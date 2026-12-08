@@ -21,7 +21,7 @@
  * vessel becomes passive at its head and any other is flown to rest by an unattended run with no invented
  * input, paced by its pacing clock. A vessel is never taken from an island during contact.
  */
-import type { IslandTimer } from '@/sim/island';
+import type { IslandInput, IslandTimer } from '@/sim/island';
 import { chainHorizon } from '@/sim/orbit/conjunction';
 import { fallBehind, holdsAgain } from './behind';
 import { commit, dropCopies, islandParty } from './claims';
@@ -418,6 +418,26 @@ function leaveSeat(u: UniverseCore, accountId: string, explicit: boolean): { ok:
   return { ok: true };
 }
 
+/**
+ * THE CRAFT A PILOT SITS IN WHEN SHE TAKES A SEAT IN `rec` (request universe-directory-34; the lead's rule after
+ * contact-docking's 3a66d9f1: EVERY PILOT SITS IN HER OWN CRAFT, AND LEAVES AN UNDOCK IN IT). The island seats a
+ * pilot whose `seat` input names no craft in the craft of the vessel's helm; an owner who attached to an assembly
+ * whose helm is another pilot's craft (his station docked to her ferry) sat in HER craft and left the undock in it,
+ * his own going on with nobody at its helm. Null, the helm's craft as before, when no craft with a command part of
+ * the vessel is anyone else's (a vessel of hers alone: the helm's craft is hers, and the input is the one it was);
+ * else her own craft with a command part, the first in the vessel's order, or null when she has none there.
+ */
+export function seatCraftOf(rec: VesselRec, accountId: string): string | null {
+  if (ruleOff('seat.ownCraft') || !rec.crafts.some((c) => c.command && c.ownerId !== accountId)) return null;
+  return rec.crafts.find((c) => c.command && c.ownerId === accountId)?.craftId ?? null;
+}
+
+/** The island's `seat` input that puts `accountId` aboard `rec` at the stamp `at`: in the craft `seatCraftOf` names, when it names one. */
+export function seatInput(at: { tick: number; accountId: string; seq: number }, accountId: string, rec: VesselRec): IslandInput {
+  const craftId = seatCraftOf(rec, accountId);
+  return craftId === null ? { ...at, accountId, kind: 'seat', vesselId: rec.id, aboard: true } : { ...at, accountId, kind: 'seat', vesselId: rec.id, aboard: true, craftId };
+}
+
 /** Put a pilot in a vessel on a clock at a tick: the vessel is attended from here, in an island before a control input is accepted. */
 export function takeSeat(u: UniverseCore, pilot: PilotRec, rec: VesselRec, clock: ClockRec, tick: number): void {
   // A SEAT ENDS A FATE'S UNATTENDED RUN (the lead's decision of 2026-12-03). A craft with a pilot at its levers is
@@ -474,7 +494,7 @@ export function takeSeat(u: UniverseCore, pilot: PilotRec, rec: VesselRec, clock
   // written by the next call that happened to read the pilot: a kill between the two lost it.
   if (!ruleOff('persist.seatInput')) u.touch('input', pilot.accountId);
   const island = islandOf(u, rec);
-  if (island) islandInput(u, island, { ...stamp(island, Math.max(island.tick, tick)), accountId: pilot.accountId, kind: 'seat', vesselId: rec.id, aboard: true });
+  if (island) islandInput(u, island, seatInput(stamp(island, Math.max(island.tick, tick)), pilot.accountId, rec));
   renew(u, pilot.accountId);
   u.writeRow(rec);
   u.effect({ kind: 'seat', accountId: pilot.accountId, vesselId: rec.id, clockId: clock.id });
