@@ -7,6 +7,14 @@ src/render/core/index.ts, tests/unit/render-core/textureLoads.test.ts, tests/bro
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, step 2 (running). GPU job 1 (class gpu; pages of 9d17b754, which hold 2746b007; log
+  out/scratch/core-textures/logs/j1-bands.log): the 256 KiB round only (the spec then failed on its own count: the
+  read-out keeps 64 frames, fixed in 96d53ec1). ITS NUMBERS: the GPU process's time in WebGPU batches a frame =
+  1.17 ms + 0.83 ms per MiB of bands + 0.07 ms per MiB of mip levels; at 256 KiB a frame the writing frames 1.36
+  ms (p50), max 1.78; no interval of 33 ms in 144 frames (longest 17.8 ms). Job 2 (all six budgets) is queued.
+  Requests written: fleet-pads-2 (the read-out and the exact call, dated section), vehicle-pad-17 (the site's
+  geometry in the one budget).
+
 - 2026-12-08, step 1 (this commit). BUILT AND UNIT-PROVEN, NOT FLOWN: the store's writes in bytes, the texture
   made at the decode's end, the mip chain a level a frame, the read-out by texture, one budget with the features
   (`takeUploadBytes`). The budget is the site's 1 MiB until the GPU process's cost of a band is measured (next).
