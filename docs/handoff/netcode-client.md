@@ -131,7 +131,9 @@ THE STATE AT THE STOP (HEAD 9c86661a, 2d8fb310): the island's side of the decisi
 ITEM: when universe-directory-38 lands, the replica's replay advances by the stepped records (`followSchedule`), and
 the two cases are restated to assert that the difference is gone (the pile's `agreesAtEnd` null; the two pilots'
 unexplained ticks 0 and, on the compact stream, no island asked for). Request netcode-client-7 (craft sovereignty)
-resolved in 2d8fb310: on 9c86661a the docking file is green on both streams.
+resolved in 2d8fb310: THE UNIT SUITE ON 2d8fb310 THROUGH at-head, BOTH STREAMS, 34 files, 325 passed, 2 skipped (logs
+`out/scratch/netcode-client/b9/unit-{stated,compact}-2d8fb310.log`); on the commit before it (7e3cc5b3) the two docking
+flights were red by craft sovereignty alone.
 
 MISSES OF BUILDER 9, FIRST:
 - ONE EDIT OF A TRACKED FILE BY `sed -i` (the status line of docs/requests/netcode-client-7.md), against the rule that
