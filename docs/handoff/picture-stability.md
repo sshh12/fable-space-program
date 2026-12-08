@@ -31,7 +31,22 @@ brightest inset channel, 1 / 2 / 4 / 8 / 16 x sunlit white at 233 / 242 / 246 / 
 own ray and desaturated by the square of the way to white; alternatives look 5 (shorter: 235 / 246 / 250 / 252 / 253)
 and look 6 (longer: 231 / 239 / 242 / 245 / 247).
 
-STATE (the newest line is the truth): step 2 - j0, THE IMAGE GATE (compare only, BASELINE_EXACT_TRIES=1, actuals in
+STATE (the newest line is the truth): step 3 - ITEM 2 FOUND AND CURED, PROOF QUEUED (j3). j2 (pages of the commit
+after 95562c0f; log j2-cabin.log; pictures out/screens/picture-stability-4/j2-cabin/): THE WHITE IS THE ESCAPE
+MOTOR'S EXHAUST VOLUME DRAWN INSIDE THE CABIN. At x1 the white lasts 24 frames (MET 182.4-182.8 s, mean luma to
+254.9; frames over 200: 24), the exposure 3.9 -> 6.2 (1-s +2.34 EV); held 0.2 s after the jettison the HDR target's
+median is 1.6 pre-exposed at EV 8.1 (85 % of the frame over 1.0) while the meter's histogram - before the
+transparent pass - reads the cabin at a log-mean of 0.044 pre-exposed (darker than before): the white is drawn in
+the transparent pass; the frame's lights hold the motor's capsule lights 4.0-5.7 m from the eye, no emitter told;
+under look 4 the cabin shows through one even warm veil (k-cabin-jettison+0.2s-look4.png). The flare and the bloom
+change nothing (mean luma 246.0 / 246.0 / 246.1). It is NOT the meter's belief: the meter believed a dark cabin
+because it was one; the veil is gas between the eye and the walls. 2 s after: mean luma 133, EV 4.67 - right.
+Cure 0212b715 (vfx, where the white is made): in an interior view the volume composite draws nothing on a surface
+within 2.5 m of the eye (fading in over 1 m); through the windows the gas as it is. The second staging and the
+lunar lift-off in my flights are not white (mean luma 144 and 125; k-cabin-sep2-*, k-cabin-lunar-liftoff-*); the
+curve alone takes their white areas from 3,586 px to 628 px (the windows at the second staging) and the brightest
+lamp's from 3,423 px to none (the lunar lift-off). Context: about 40 % left.
+Step 2 - j0, THE IMAGE GATE (compare only, BASELINE_EXACT_TRIES=1, actuals in
 out/screens/picture-stability-4/baselines, log out/scratch/picture-stability-4/logs/j0-gate-head.log): 30 OF 33 CLEAN;
 pad-noon (8,972 px, up to 139), pad-sunset (6,189 px, up to 80), shoreline (23,949 px, up to 185) DIFFER - to the
 pixel round 3's j7 numbers on the pages of 0c217bce, before any commit of mine: the ocean's surf commits, not mine.
