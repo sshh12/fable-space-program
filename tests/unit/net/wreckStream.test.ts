@@ -69,6 +69,8 @@ interface Flight {
   enterTicks: number[];
   reported: Told[];
   heard: Told[];
+  /** The `stepped` records the replica was given (protocol 9: where the server's island integrated), kept apart from the operations. */
+  runsHeard: { first: number; count: number; atMs: number }[];
   stats: BudgetStats;
   loanOpenAtEnd: number;
   released: { atMs: number; bytes: number; kind: string }[];
@@ -116,7 +118,7 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
   let firstBreakMs: number | null = null;
   server.host.taps.push({
     ops: (_islandId, ops) => {
-      for (const o of ops) reported.push({ tick: o.tick, vesselId: o.vesselId, op: o.body.op, form: o.body.op === 'outcome' ? formOf(o.body.member) : null, bytes: o.body.op === 'outcome' ? o.body.member.length : 0, atMs: now() });
+      for (const o of ops) if (o.body.op !== 'stepped') reported.push({ tick: o.tick, vesselId: o.vesselId, op: o.body.op, form: o.body.op === 'outcome' ? formOf(o.body.member) : null, bytes: o.body.op === 'outcome' ? o.body.member.length : 0, atMs: now() });
     },
     events: (_source, list) => {
       for (const e of list) events[e.type] = (events[e.type] ?? 0) + 1;
@@ -128,10 +130,15 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
   const bot = world.addBot('ann', profileOf('rtt50', 7), 5, true);
   const replica = bot.session.replica;
   const heard: Told[] = [];
+  const runsHeard: Flight['runsHeard'] = [];
   const enterTicks: number[] = [];
   const op = replica.op.bind(replica);
   replica.op = (m: IslandOpMessage) => {
-    heard.push({ tick: m.tick, vesselId: m.vesselId, op: m.body.op, form: m.body.op === 'outcome' ? formOf(m.body.member) : null, bytes: m.body.op === 'outcome' ? m.body.member.length : 0, atMs: now() });
+    // A `stepped` RECORD (protocol 9; the law: docs/requests/contact-docking-6.decision.md) is the server's schedule,
+    // which this replica FOLLOWS (the session makes it with `followSchedule`, src/sim/island/schedule.ts the one rule
+    // both sides read): no operation of the island, so the comparison of operations leaves it out by its kind.
+    if (m.body.op === 'stepped') runsHeard.push({ first: m.body.first, count: m.body.count, atMs: now() });
+    else heard.push({ tick: m.tick, vesselId: m.vesselId, op: m.body.op, form: m.body.op === 'outcome' ? formOf(m.body.member) : null, bytes: m.body.op === 'outcome' ? m.body.member.length : 0, atMs: now() });
     op(m);
   };
   const enter = replica.enter.bind(replica);
@@ -151,7 +158,7 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
       let kind: string = specByCode(r.record[0]!)!.type;
       if (kind === 'islandOp') {
         const m = decodeFrame(assembleFrame([r.record]), { source: 'server' }).messages[0] as IslandOpMessage;
-        kind = m.body.op === 'outcome' ? formOf(m.body.member) : 'op';
+        kind = m.body.op === 'outcome' ? formOf(m.body.member) : m.body.op === 'stepped' ? 'stepped' : 'op';
       }
       released.push({ atMs: now(), bytes: r.record.length, kind });
     }
@@ -200,6 +207,7 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
     enterTicks,
     reported,
     heard,
+    runsHeard,
     stats: { ...budget.stats, sentBytes: [...budget.stats.sentBytes], superseded: [...budget.stats.superseded] },
     loanOpenAtEnd: budget.loan,
     released,
@@ -332,7 +340,7 @@ function lineOf(name: string, f: Flight, p: Proof): string {
     `THE REPLICA WAS GIVEN ${count(f.heard, 'whole')} whole and ${count(f.heard, 'state')} state forms, ${f.heard.filter((o) => o.op !== 'outcome').length} other operations (whole outcomes replaced before they left ${p.skippedWhole}, state forms missing ${p.skippedState}, operations never given ${p.unheard.length}); an outcome at the replica's door at most ${Math.round(p.lateMaxMs)} ms after the island's report; ` +
     `the budget: ${f.stats.capHeld} records held for the cap, the loan ${Math.round(f.stats.loanBytes)} B lent and ${Math.round(f.stats.loanPeakBytes)} B at its deepest (${Math.round(f.loanOpenAtEnd)} B open at the end), the structure reserve ${f.stats.structureReserveBytes} B, state forms let go ${f.stats.stateOutcomesLost}; ` +
     `THE FIRST FIVE SECONDS FROM THE BREAK ${Math.round(five() / 5)} B/s (events ${five((k) => k === 'event')} B, operations ${five((k) => k === 'op')} B, state forms ${five((k) => k === 'state')} B, whole outcomes ${five((k) => k === 'whole')} B in ${countOf(f, t0, t0 + 5000, 'whole')}, deltas ${five((k) => k === 'islandDelta')} B in ${countOf(f, t0, t0 + 5000, 'islandDelta')}, keys ${five((k) => k === 'islandKey')} B), the ${f.spec.watchS} s from the break ${Math.round(sumOf(f, t0, t0 + f.spec.watchS * 1000) / f.spec.watchS)} B/s; ` +
-    `the replica against the server bit for bit: before the break ${comparisons(f, 0, t0).different} of ${comparisons(f, 0, t0).compared} ticks differ, in the wreck ${wreck.different} of ${wreck.compared}, at rest ${rest.different} of ${rest.compared}; at the last tick both hold: ${f.final === null ? 'no island on one side' : f.final.equal ? 'THE SAME BYTES' : 'DIFFERENT'}; members at the end ${f.serverMembersAtEnd ?? 'none'} on the server, ${f.replicaMembersAtEnd ?? 'none'} in the replica; the client's largest correction ${(f.largestCorrectionM * 1000).toFixed(0)} mm, resyncs ${f.resyncsAsked}`
+    `the replica against the server bit for bit: before the break ${comparisons(f, 0, t0).different} of ${comparisons(f, 0, t0).compared} ticks differ, in the wreck ${wreck.different} of ${wreck.compared}, at rest ${rest.different} of ${rest.compared}; at the last tick both hold: ${f.final === null ? 'no island on one side' : f.final.equal ? 'THE SAME BYTES' : 'DIFFERENT'}; members at the end ${f.serverMembersAtEnd ?? 'none'} on the server, ${f.replicaMembersAtEnd ?? 'none'} in the replica; the client's largest correction ${(f.largestCorrectionM * 1000).toFixed(0)} mm, resyncs ${f.resyncsAsked}; THE SCHEDULE: ${f.runsHeard.length} stepped records given (${f.runsHeard.reduce((n, r) => n + r.count, 0)} ticks), ${sumOf(f, 0, Infinity, (k) => k === 'stepped')} B released, ${countOf(f, t0, t0 + 5000, 'stepped')} in the first five seconds`
   );
 }
 
@@ -391,7 +399,7 @@ describe('a wreck through the session layer to a predicting replica: the same fl
     // whole outcomes than without it, in the first five seconds from the break and over the whole watch.
     const t0 = loan.firstBreakMs;
     expect(none.firstBreakMs).toBe(t0);
-    const inelastic = (k: string): boolean => k === 'event' || k === 'op' || k === 'state' || k === 'whole';
+    const inelastic = (k: string): boolean => k === 'event' || k === 'op' || k === 'state' || k === 'whole' || k === 'stepped';
     const frames = (k: string): boolean => !inelastic(k);
     for (const span of [5000, 12_000]) expect(sumOf(loan, t0, t0 + span, inelastic)).toBeGreaterThanOrEqual(sumOf(none, t0, t0 + span, inelastic));
     // WHAT IS SENT LESS IS FRAMES AND NOTHING ELSE: the deltas above their floor repay the loan (no more of them
