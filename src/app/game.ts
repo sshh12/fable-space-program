@@ -647,6 +647,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
 
   // ------------------------------------------------------------------------------------- render features
   const features = createGameFeatures({ ctx, gpu, defs, terrain, navball, mfdPainter, uiRoot, tileSource: deps.delivery.spec, readerReady: bootPackIn });
+  // THE FEATURE OBJECTS FOR MEASUREMENTS (request app-integration-39): only with `coredebug=1` in the page's address,
+  // as the core's own `__core`, the objects of `features.list` by id - the ones registered below, not their timing
+  // wrappers - so that a measure can switch a feature's own parts (the sky's `parts`) between two captures. The game
+  // never reads it; without the switch nothing is published or kept.
+  if (new URLSearchParams(location.search).get('coredebug') === '1') window.__features = Object.freeze(Object.fromEntries(features.list.map((f) => [f.id, f])));
   // Footage flags (`&fov=`, `&chasemax=`, `&mapmax=`, `&mapflare=`; `window.__test.setCinema`): presentation only;
   // absent, nothing changes.
   const cinema = createCinema(settings, { chase, map: mapRig, sky: features.sky });

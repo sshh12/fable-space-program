@@ -3,6 +3,7 @@
  * own specs. Both are read-only with respect to physics: `setControls` and `commands` are the sink and the
  * commands the keyboard drives, the pilot acts through the same two, and nothing here reaches `Sim.debug`.
  */
+import type { RenderFeature } from '@/core/contracts/render';
 import type { TestApi } from '@/core/contracts/testApi';
 import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
@@ -181,6 +182,13 @@ export interface AppBrief {
 declare global {
   interface Window {
     __app?: AppDebug;
+    /**
+     * ONLY WITH `coredebug=1` in the page's address (request app-integration-39; as the core's own `__core`): the
+     * render feature objects the app registered, unwrapped, by id (the core holds the timing wrappers). For
+     * measurements that switch a feature's own parts between two captures (the sky's `parts`); the game never
+     * reads it.
+     */
+    __features?: Readonly<Record<string, RenderFeature>>;
     /** The menu path's handle: the shell's state with the host's (menu.ts `hooks`), a menu or transit action run as its key would, the host ending the flight. */
     __menu?: { hooks(): Record<string, unknown>; action(action: string): boolean; endFlight(end: FlightEnd): void; /** `Shell.calibrate()`: the host's entry to the calibration (false: refused, nothing done). */ calibrate(): boolean };
     /** The graphics profile: whether the page started one (menu path), what the start found, the profile and the governor state the renderer has in force. */
