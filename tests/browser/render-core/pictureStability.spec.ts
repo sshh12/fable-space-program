@@ -411,6 +411,32 @@ test('f-sunrise-leo: an orbital sunrise over the Earth, from before the limb to 
   await shoot(page, pageLog, shot);
 });
 
+test('f-sunrise-moon-stills: the solar disc coming up behind the lunar terrain, the flare on, a picture every 0.05 deg (B04)', async ({ page, pageLog }) => {
+  test.skip(!wanted('f-sunrise-moon-stills'), 'not in STABILITY_SCENES');
+  await openPage(page, url('scenario=qa-lunar-orbit&view=chase&fov=50'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await trailerCam(page);
+  await warpUntil(page, 8, `${SUN_FROM_LIMB} < -10`);
+  await warpUntil(page, 8, `${SUN_FROM_LIMB} > -6`);
+  await warpUntil(page, 7, `${SUN_FROM_LIMB} > -2.5`);
+  await warpUntil(page, 5, `${SUN_FROM_LIMB} > -0.6`);
+  await holdChase(page, { look: 'sun', dist: 80, dazDeg: 10 });
+  const dir = path.join(OUT, 'f-sunrise-moon-stills');
+  fs.mkdirSync(dir, { recursive: true });
+  const taken: string[] = [];
+  for (let k = 0; k < 16; k++) {
+    const at = -0.4 + 0.05 * k;
+    await page.waitForFunction((e) => new Function(`return ${e};`)() as number, `${SUN_FROM_LIMB} >= ${at}`, { timeout: 60_000, polling: 'raf' });
+    const e = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.exposure());
+    const file = path.join(dir, `limb${at >= 0 ? '+' : ''}${at.toFixed(2)}-ev${e.ev100.toFixed(1)}.png`);
+    await page.screenshot({ path: file });
+    taken.push(path.relative(repoRoot, file));
+  }
+  console.log(`[stability] f-sunrise-moon-stills: ${taken.join(', ')}`);
+  await expectNoErrors(page, pageLog);
+});
+
 test('f-sunrise-moon: an orbital sunrise over the Moon, from before the limb to the full disc (B07, B08)', async ({ page, pageLog }) => {
   test.skip(!wanted('f-sunrise-moon'), 'not in STABILITY_SCENES');
   const shot: Shot = {
