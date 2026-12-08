@@ -12,7 +12,7 @@ shape's main thread (an island's messages encoded where they are made). NOT NOW:
 level, the split shape. Scratch: `out/scratch/server-persistence/b15/` (`step.sh` one gated step with its log
 and a line in `cpu.log`; `overlay.mjs` a commit with files laid over; `runs.sh` the stack series).**
 
-MISSES FIRST (builder 15, running; 06:15Z):
+MISSES FIRST (builder 15, running; 09:00Z):
 - **tests/unit/net/wreckStream.test.ts IS STILL RED AT HEAD AT THREE LINES: THE RESTATEMENT ON THE SHARED SCENES DOES NOT
   HOLD, AND IS NOT COMMITTED** (the lead's word of about 05:50Z: restate :375 and :537 on contact-docking's
   22c51866, the precondition first by its count, the law untouched; :506 stays red and named, its restated link
@@ -29,6 +29,24 @@ MISSES FIRST (builder 15, running; 06:15Z):
   Ra + Rb + `materialiseClearance` (5 m) apart (not traced further): nothing touches. The scene is had only by
   `Island.add`, which the client's harness does not offer (its file is netcode-client's). So the three reds stand
   where they stood: :375, :506, :537. EVERY COUNT OF tests/unit/net BELOW NAMES THESE THREE. The lead's word.
+- **PROTOCOL 9's `stepped` RECORDS (the lead's word of 08:40Z): wreckStream WAS RED AT THREE MORE LINES ON 261948cd
+  (:411, :439, :477), CURED BY THE LAW AT 3aa8f6a2**: the proof's replica follows the records (the session makes it
+  with `followSchedule`), and the comparison of operations leaves them out by their kind; the file is back to its
+  three reds of before (now :383, :514, :545). THE SENDER'S BUDGET SEES THEM AS STRUCTURAL RECORDS (3cd29c85, a
+  case in tests/unit/net/outcomeOrder.test.ts): an island operation that names no member, so it leaves in the flush
+  it was offered in, on the structural loan, never superseded or held for the cap, while the frames that wait are
+  superseded; A RECORD OF FOUR TICKS IS 26 B. On the falling stack the replica was given 425 records of 1,555
+  ticks, 10,625 B; on the pile 1,493 records, 37,300 B. FIVE PILOTS UNDER THRUST WITH THE RECORDS: one run in
+  flight (item 1's series without them: 16.3 to 16.7 kB a second to the sockets, one under thrust 6.5 kB).
+- **THE KILL RANGES 0 TO 71 (one isolate): 70 OF 72 POINTS GREEN, TWO RED IN 36 TO 53** (`b15/kill-36-54-kill-36-K1.json`,
+  served 21b0aa77): SEED 49 (a reservation, killed): 266.7 ms re-run against the row's 250 - the writer's tail of
+  item 2 under load (a batch waited 277 ms for its turn, commit p50 7.2 ms, two of the gate's cpu slots and two
+  gpu slots held by others); SEED 39 (an ascent, exited): "the islands restored (i1, i3, i4) are not the store's
+  open islands (i1, i4)" - the store replayed outside the process while nothing wrote had the same three islands
+  as the restore, hash for hash; the suite reads the store's open islands AFTER the new process is active, and by
+  the host's rule every island has a checkpoint from its opening, so the likely reading is that the new process
+  closed i3 (a merge or an end) before that read: A RACE OF THE SUITE'S OWN CHECK, NOT TRACED (the cure would be
+  the open islands read before the start, as the replay is; not done). 0 to 17 and 54 to 71 green, 18 to 35 green.
 - **REQUEST universe-directory-33 IS CURED** (the universe's 67bb83ac: a prompt waits for the batch of its own
   decision): `tests/unit/server/tellAll.test.ts` now holds it while a pilot flies (743b0f45: the third session's
   prompt told at the second pass after the request, in both shapes).
@@ -45,8 +63,9 @@ MISSES FIRST (builder 15, running; 06:15Z):
   transaction whose timer was late by most of a grain takes the lag over the line. Builder 14's red: 219.33 =
   wait 208.5 + commit 10.5 (the commit's p95 about 7). NOT CHANGED: the margin is a setting with a default
   (`server/config.ts`), and a host with a 1 ms timer (the deployment's Linux) has 15 ms more room; the lead's word.
-- ITEM 3, IN PART: `mix` AND `mix-arch` GREEN IN BOTH SHAPES (item 3 below); THE KILL RANGES IN FLIGHT from 07:21Z
-  (`b15/runs.sh K1 kill-0 ... kill-198`, one isolate, seeds 0 to 199 in twelve ranges).
+- ITEM 3, IN PART: `mix` AND `mix-arch` GREEN IN BOTH SHAPES (item 3 below); THE KILL RANGES 0 TO 71 FLOWN (above),
+  72 TO 199 IN FLIGHT from about 08:57Z (`b15/runs.sh K1 kill-72 ... kill-198`, one isolate; each range about 14
+  minutes of the stack slot, under the gate's twenty).
   EACH MIX HOLDS THE STACK SLOT ABOUT 31.5 MINUTES (30 minutes of the mix, its two bases and the stack's start and
   stop); a kill range of 18 points about 14 minutes. NOT BEGUN: item 5.
 
@@ -1384,6 +1403,23 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
    restart. THE FLIGHT TO ORBIT stays with the joint gate (a replay cannot steer).
 
 ## STATE: the newest line is the truth
+
+- 2026-12-08 09:00Z, BUILDER 15. THE WIRE IS PROTOCOL 9 (netcode-client's 520d1558, not this package's: `stepped`
+  records, in the host's stream since the universe's 261948cd); THE ISLAND CODEC IS VERSION 4 (5c6094c0); THE
+  DEFINITIONS' HASH MOVED UNDER OTHERS' COMMITS (no case of this package pins it); NO RULE FIELD MOVED BY THIS
+  PACKAGE; the contact stream's two settings are OFF BY DEFAULT; `ISLAND_WORKERS` IS OFF BY DEFAULT. IN BY BUILDER
+  15: d37618bc (one call of the door a pass for all sessions, with tests/unit/server/tellAll.test.ts), 743b0f45
+  (that case after the universe's 67bb83ac; the rollout case reads the v1 and v2 fixtures), 3aa8f6a2 (wreckStream's
+  proof leaves protocol 9's `stepped` records out by their kind), 3cd29c85 (the budget's case of a `stepped`
+  record). THE UNIT COMMAND THROUGH at-head ON 3cd29c85 (`b15/unit-athead*.log`): `tools/dev/boundaries.test.ts
+  tests/unit/net tests/unit/server` 42 files, 352 passed, 2 skipped, 5 red - headSnapshot and transport's
+  stand-alone proxy (an export's own) and tests/unit/net/wreckStream.test.ts AT :383, :514, :545 (the three of
+  before protocol 9, moved by eight lines: :375, :506, :537); `RIG_SHAPE=split tests/unit/server` 84 passed, 2
+  skipped, 1 red (headSnapshot). WRECKSTREAM IS NOT DOWN TO :506 ALONE AT ANY COMMIT: :383 and :545 are the
+  scene-count preconditions, and the shared scenes did not hold them in the client's harness (the top block says
+  why; the restatement is `b15/wreckStream-scenes.diff`, not committed). THE STACK LIST, flown by builder 15 on
+  commits from ba711fef: five (both shapes, 3 + 3), tail (3 + 3), mix and mix-arch (both shapes, green), the kill
+  ranges 0 to 71 (one isolate: 70 of 72 points green; seeds 39 and 49 red, the top block); 72 to 199 in flight.
 
 - 2026-12-03 23:25Z, BUILDER 13 (the last commit of `git log --oneline -- docs/handoff/server-persistence.md` says
   whether this is its stop). THE WIRE IS PROTOCOL 8, unchanged BY THIS PACKAGE (the universe's 39fdadd1 and
