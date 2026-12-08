@@ -6,6 +6,18 @@ Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/
 ## BUILDER 14 (2026-12-08): THE TWO PILOTS TRACED, slots' body SLOT, THE LINES ON PROTOCOL 10, THE CLOCK's RATE - RUNNING STATE, read this first; it overrides every section below where they differ
 
 STATE (the newest line is the truth):
+- **FINAL (builder 14 stops on context; tree clean of the package's paths): VERDICT READY FOR AN INDEPENDENT REVIEW OF ITEMS
+  1, 2 AND 4; NOT DONE: item 5, the tick-by-tick check, the browser batch, the traced staging resync, THE LEAD'S JUMP ITEM.**
+  THE UNIT SUITE AT-HEAD ON 39c19556: 38 files, 365 passed, 2 skipped, 0 FAILED, EACH STREAM. THE LINES AT-HEAD ON 2e381f23
+  (`b14/*-2e381f23.*`; the replica's code but the rate-word check): the 18 flights 18 of 18, 419,989 settled control ticks
+  (builder 12: 419,991), 0 unexplained (7 / 875 / 0), 0 resyncs, 0 reversals, 0 corrections outside a stall's second, EACH
+  STREAM; seeds 0 to 99 stated 0 reversals, 12 resyncs in 9 staging runs, 239 of 2,896 overtaken (builder 12's numbers
+  exactly), compact 0 / 0 / 0 of 3,125; the landing line 7 of 7 each stream. NOT RUN on 39c19556: flights, seeds, landings.
+  96a59253: the harness's `CarrierStream` carries by `carryInput` (the universe's `IslandStream.carry` of its working tree):
+  tests/net and src/client TYPE-CHECK on the working tree and at HEAD. THE JUMP (island codec version 7, `{ kind: 'jump';
+  toTick }`, 'apply' / steps 'never'; the lead's message): NOT BEGUN - the replica's own grid (replica.ts `nextCut`,
+  `landingsBetween` calls) must read `island.nextCutTick()` and pass `ScheduleLog.jumps` / `jumpTo`; the case as the lead
+  states it (rates 1 and 1,000; 60 s, 1 h, 30 d jumps; landings counted). THE SUCCESSOR'S FIRST ITEM.
 - AT THE START (HEAD f4a0b3a5): `git status --short` of the package's paths, src/net and src/core/contracts: EMPTY (the tree's
   changes are server/, src/render and tests/unit/server, other builders'). The lead's items: (1) the two pilots red since the
   carrier; (2) slots' hard landing (the island's body slot asked for again); (3) the lines on protocol 10; (4) the clock's rate
