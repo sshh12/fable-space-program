@@ -1,5 +1,23 @@
 # planet-render: hand-off
 
+## ROUND 2 (2026-12-08; the lead's decisions D1-D4 on round 1's findings)
+
+- **STATE (always true):** item 1 (D1 the deck's brightness, D2 the hazes) built and committed, its pictures NOT yet
+  flown. Items 2-5 not started. Pictures will be in out/screens/planet-render/r2/ (round 1's in
+  out/screens/planet-render/ are the BEFORE).
+- **D1 as built:** the map balanced to `render.meanColor` (kept), then one factor k so that the planet's I/F at the
+  disc's centre at full phase (the deck through the shell, plane-parallel at mu = mu0 = 1; the centre = the map's
+  equatorial band |lat| <= 15 deg over all longitudes) has the luminance of the published disc-centre I/F in the
+  deck data (`deck.photometry.discCentreIF`, 650 / 550 / 444 nm, with its source in `$photometry`); the deck's
+  albedo under a soft ceiling (knee 0.6, ceiling 0.9: the map as scaled below the knee, compressed above it,
+  never past the ceiling; the deck shader applies it per channel). src/render/giants/photometry.ts.
+- **D2 as built:** a haze in every giant's shell, through the atmosphere model's Mie term (scattering, grey
+  absorption, scale height, asymmetry) and, on Jupiter and Saturn, its absorbing layer (the haze's blue
+  absorption, placed where the stratospheric haze is; on Uranus and Neptune the layer holds the methane, so their
+  haze is grey). Every number with its source in `$haze` of data/defs/render/<id>.atmosphere.json.
+
+## ROUND 1
+
 Round 1 (2026-12-08): the four giants (Jupiter, Saturn, Uranus, Neptune) drawn right from any distance, with
 Saturn's rings (ARCHITECTURE 18.6 as amended on 2026-12-08). This file is a running state; the STATE section is
 always true.

@@ -1,6 +1,6 @@
 /** Messages between the giants feature and its map worker (mapWorker.ts). */
 
-/** Bins of the brightest-channel histogram over linear values 0..1. */
+/** Bins of each channel's histogram over linear values 0..1. */
 export const HISTOGRAM_BINS = 1024;
 
 export interface MapWorkerRequest {
@@ -8,6 +8,8 @@ export interface MapWorkerRequest {
   url: string;
   /** Measure the map for the load normalisation (equirectangular cloud-top maps). */
   measure: boolean;
+  /** Half width (deg of latitude) of the equatorial band whose histograms stand for the disc's centre. */
+  centreBandDeg: number;
 }
 
 export interface MapStats {
@@ -19,6 +21,8 @@ export interface MapStats {
   areaMean: [number, number, number];
   /** Area share of the map per bin of each channel's linear value (r, g, b; HISTOGRAM_BINS bins over 0..1 each). */
   channelHistograms: [number[], number[], number[]];
+  /** The same over the equatorial band |latitude| <= centreBandDeg (shares of the band's area). */
+  centreHistograms: [number[], number[], number[]];
 }
 
 export type MapWorkerReply = { id: number; bitmap: ImageBitmap; stats: MapStats | null } | { id: number; error: string };

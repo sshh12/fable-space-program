@@ -37,7 +37,7 @@ struct DeckU {
   dm2: vec4f,
   t: vec4f,
   factor: vec4f,   // rgb = what the map is multiplied by: the load normalisation's k x the colour balance (photometry.ts)
-  spare1: vec4f,
+  ceil: vec4f,     // x = the albedo's knee, y = its ceiling (photometry.ts softCeiling)
   rates: array<vec4f, ${RATE_VEC4S}>,   // angular rate of the zonal drift (rad/s) at planetocentric latitudes -90 .. 90 every ${FLOW_LAT_STEP_DEG} deg
 }
 `;
@@ -98,6 +98,15 @@ fn deckRate(lat: f32) -> f32 {
   return mix(a, b, f);
 }
 
+/// The deck's albedo ceiling, per channel (photometry.ts softCeiling): as scaled below the knee, above it compressed
+/// towards the ceiling, which it never passes.
+fn deckSoftCeiling(x: vec3f) -> vec3f {
+  let knee = deck.ceil.x;
+  let room = deck.ceil.y - knee;
+  let over = max(x - vec3f(knee), vec3f(0.0));
+  return select(x, vec3f(knee) + room * (vec3f(1.0) - exp(-over / room)), x > vec3f(knee));
+}
+
 @fragment fn fs(in: VOut) -> Out {
   let bi = u32(deck.info.x);
   let b = frame.bodies[bi];
@@ -138,7 +147,7 @@ fn deckRate(lat: f32) -> f32 {
     let c1 = textureSampleLevel(cloudMap, mapSampler, vec2f(u1, v), lod).rgb;
     albedo = mix(c1, c0, deck.flow.y);
   }
-  albedo = albedo * deck.factor.rgb;
+  albedo = deckSoftCeiling(albedo * deck.factor.rgb);
 
   let prev = p + vec3f(dot(deck.dm0.xyz, p), dot(deck.dm1.xyz, p), dot(deck.dm2.xyz, p)) + deck.t.xyz;
   let g = gbufferPack(albedo, 1.0, n, 1.0, 0.0, MATERIAL_TERRAIN, 0.0,

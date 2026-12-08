@@ -5,6 +5,7 @@
  * the file it is in: a missing or malformed map is said, never drawn as a grey ball.
  */
 import type { BodyDef } from '@/core/contracts/defs';
+import type { DeckPhotometry } from './photometry';
 
 export interface ZonalWindTable {
   /** Latitude convention of the table ('planetographic' is converted on the body's ellipsoid). */
@@ -21,6 +22,8 @@ export interface DeckData {
   zonalWind: ZonalWindTable;
   /** Period of the two-phase flow, hours of universe time. */
   flowPeriodHours: number;
+  /** The brightness rule's data (photometry.ts): the published disc-centre I/F and the albedo's ceiling. */
+  photometry: DeckPhotometry;
 }
 
 export interface RingPhase {
@@ -88,6 +91,15 @@ export function parseGiantData(json: unknown, file: string): GiantData {
   if (winds[0] !== 0 || winds[winds.length - 1] !== 0) fail('deck.zonalWind: the wind must be 0 at the poles');
   const period = d['flowPeriodHours'];
   if (!finite(period) || period <= 0) fail('deck.flowPeriodHours must be a positive number');
+  const ph = d['photometry'];
+  if (!isObject(ph)) fail('no deck.photometry section');
+  const pm = ph as Record<string, unknown>;
+  const centreIF = pm['discCentreIF'];
+  if (!Array.isArray(centreIF) || centreIF.length !== 3 || !centreIF.every((v) => finite(v) && v > 0 && v < 1)) fail('deck.photometry.discCentreIF must be three I/F values in (0, 1) (650, 550, 444 nm)');
+  const knee = pm['albedoKnee'];
+  const ceiling = pm['albedoCeiling'];
+  if (!finite(knee) || !finite(ceiling) || !(knee > 0 && knee < ceiling && ceiling < 1)) fail('deck.photometry needs 0 < albedoKnee < albedoCeiling < 1');
+  const photometry: DeckPhotometry = { discCentreIF: [...(centreIF as number[])] as [number, number, number], albedoKnee: knee as number, albedoCeiling: ceiling as number };
   let rings: RingData | null = null;
   const r = j['rings'];
   if (r !== undefined) {
@@ -106,7 +118,7 @@ export function parseGiantData(json: unknown, file: string): GiantData {
     rings = { maps: rr['maps'] as string, map: rr['map'] as string, phase: { backwardG: bg as number, forwardG: fg as number, forwardShare: fs as number } };
   }
   return {
-    deck: { maps: d['maps'] as string, map: d['map'] as string, zonalWind: { latitude: w['latitude'] as ZonalWindTable['latitude'], latitudeDeg: latitudes, eastwardMps: winds }, flowPeriodHours: period as number },
+    deck: { maps: d['maps'] as string, map: d['map'] as string, zonalWind: { latitude: w['latitude'] as ZonalWindTable['latitude'], latitudeDeg: latitudes, eastwardMps: winds }, flowPeriodHours: period as number, photometry },
     rings,
   };
 }

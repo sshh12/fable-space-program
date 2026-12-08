@@ -4,21 +4,25 @@
     "rayleighScattering": "Computed, not looked up (tests/unit/giants/shellData.test.ts recomputes it): beta = N sum_i x_i sigma_i, sigma_i = 24 pi^3 / (lambda^4 NL^2) ((n_i^2 - 1) / (n_i^2 + 2))^2 F_K,i at lambda = 650 / 550 / 444 nm (the band centres that the ratios of earth.atmosphere.json's Rayleigh coefficients imply for a lambda^-4 law). N = p / (k T) at p = 1 bar, T = 72 K; mole fractions H2 0.80, He 0.19, CH4 0.015 (NASA NSSDC Neptune fact sheet). Refractivity at STP: H2 Peck & Huang (1977), J. Opt. Soc. Am. 67, 1550; He Mansfield & Peck (1969), J. Opt. Soc. Am. 59, 199; CH4 4.4e-4 at 550 nm with a weak dispersion term (Sneep & Ubachs 2005, JQSRT 92, 293, read to 2 %). King factor H2 1.0378 (Bates 1984), He and CH4 1.",
     "rayleighScaleHeight": "19.7 km, the scale height of the body's physical atmosphere (data/defs/bodies/neptune.json atmosphere.scaleHeight; NSSDC fact sheet: 19.1-20.3 km).",
     "topAltitude": "250 km: 12.7 scale heights (docs/research/v2/solar-system.md section 3).",
-    "mieScattering": "0: the upper tropospheric haze is not modelled in this round. The Mie scale height is the gas's (it must not be 0).",
+    "$haze": "THE HAZE OVER THE DECK (planet-render round 2, decision D2). The haze layer at 1-2 bar that sets the planets' colour is in the deck's map (an observation); the shell carries the thin extended haze above it (Irwin, Teanby, Fletcher et al. 2022, J. Geophys. Res. Planets 127, e2022JE007189, 'Hazy with a chance of star spots', their 'aerosol-3' layer: optical depth of a few hundredths, thinner on Neptune than on Uranus - which is what leaves Neptune bluer, Irwin et al. 2024, Mon. Not. R. Astron. Soc. 527, 11521). Approximate, not re-read in this round: optical depth 0.03, grey, single-scattering albedo 0.98, Henyey-Greenstein asymmetry 0.65, the gas's scale height.",
+    "mieScattering": "The haze's scattering: optical depth 0.03 over the scale height: 0.03 / 19,700 m.",
+    "mieAbsorption": "Single-scattering albedo 0.98: 1.5228e-6 x (1 / 0.98 - 1).",
+    "mieScaleHeight": "The gas's (see $haze).",
+    "miePhaseG": "0.65 (see $haze).",
     "ozoneAbsorption": "METHANE, in the model's one absorbing gas layer (the tent profile about ozoneCenterAltitude). The absorption coefficient of the gas at the 1-bar level per band is k x n_CH4, with k the methane absorption coefficient averaged over the band (600-700 / 500-600 / 400-500 nm: about 0.07 / 0.012 / 0.001 per km-amagat, read from Karkoschka (1994), Icarus 111, 174, its Table of methane coefficients and figure 3; good to about 50 %) and n_CH4 = x_CH4 (p / 1 atm) (273.15 K / T) = 0.0562 amagat at 1 bar and 72 K (x_CH4 0.015, NSSDC). Only the column above the deck is in the shell: the deeper methane is in the colour of the deck's map (Hubble OPAL), which is an observation.",
     "ozoneCenterAltitude": "0: the methane is densest at the deck.",
     "ozoneHalfWidth": "45.4 km = H ln 10: from the deck (1 bar) to the tropopause (about 0.1 bar, Lindal 1992, Astron. J. 103, 967), above which the cold trap leaves almost no methane. The tent's column is the 1-bar coefficient times half this width: vertical optical depth about 0.09 in the red band.",
-    "groundAlbedo": "Mean albedo of the deck after the load normalisation (src/render/giants/photometry.ts), rounded; it only feeds the multiple scattering's ground bounce."
+    "groundAlbedo": "The deck's albedo over the disc's centre after the load normalisation of round 2 (src/render/giants/photometry.ts, GiantStatus.normalisation.centreAlbedo), luminance, rounded; it only feeds the multiple scattering's ground bounce."
   },
   "topAltitude": 250000,
   "rayleighScattering": [0.000004885, 0.000009663, 0.000023363],
   "rayleighScaleHeight": 19700,
-  "mieScattering": 0,
-  "mieAbsorption": 0,
+  "mieScattering": 0.0000015228,
+  "mieAbsorption": 0.00000003108,
   "mieScaleHeight": 19700,
-  "miePhaseG": 0.7,
+  "miePhaseG": 0.65,
   "ozoneAbsorption": [0.0000039, 0.00000067, 0.000000056],
   "ozoneCenterAltitude": 0,
   "ozoneHalfWidth": 45400,
-  "groundAlbedo": 0.73
+  "groundAlbedo": 0.6
 }

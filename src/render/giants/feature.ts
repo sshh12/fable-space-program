@@ -23,7 +23,7 @@ import { mapOf, parseGiantData, ringOf, type GiantData, type MapDescriptor } fro
 import { boundingRadius, cameraInSphereSpace, spheroidOf, type Spheroid } from './ellipsoid';
 import { flowBounds, flowPhases, FLOW_LAT_ROWS, zonalRates } from './flow';
 import type { MapStats, MapWorkerReply, MapWorkerRequest } from './mapStats';
-import { ceilingFactorOf, deckNormalisation, shellColumns, type DeckNormalisation } from './photometry';
+import { CENTRE_BAND_DEG, deckNormalisation, EMPTY_SHELL, shellColumns, type DeckNormalisation } from './photometry';
 import { DECK_UNIFORM_FLOATS, DECK_WGSL, RING_UNIFORM_FLOATS, RING_WGSL } from './shaders';
 
 export interface GiantsFeatureOptions {
@@ -138,7 +138,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       waiting.delete(e.data.id);
       done?.(e.data);
     };
-    const request: MapWorkerRequest = { id: nextRequest++, url, measure };
+    const request: MapWorkerRequest = { id: nextRequest++, url, measure, centreBandDeg: CENTRE_BAND_DEG };
     return new Promise((resolve, reject) => {
       waiting.set(request.id, (r) => ('error' in r ? reject(new Error(r.error)) : resolve({ bitmap: r.bitmap, stats: r.stats })));
       worker!.postMessage(request);
@@ -207,8 +207,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     const stats = decoded.stats!;
     g.stats = stats;
     const atm = def.render.atmosphere;
-    const cols = atm ? shellColumns(atm) : { scattering: [0, 0, 0] as [number, number, number], absorption: [0, 0, 0] as [number, number, number], backscatterPerSr: [0, 0, 0] as [number, number, number] };
-    g.norm = deckNormalisation(def.render.geometricAlbedo, stats.discMean, cols, (balance) => ceilingFactorOf(stats.channelHistograms, balance), def.render.meanColor);
+    g.norm = deckNormalisation(data.deck.photometry, stats.discMean, stats.centreHistograms, stats.channelHistograms, atm ? shellColumns(atm) : EMPTY_SHELL, def.render.meanColor);
     g.map = makeUpload(`${id}.map.${g.id}`, decoded.bitmap, true);
     if (ringStrip && data.rings) {
       const geometry = ringOf(def, ringStrip.desc, ringStrip.file);
@@ -275,6 +274,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     const k = g.norm!.rgbFactor;
     d.set([index, g.map!.width, 0, mapWhole ? 1 : 0], 0);
     d.set([k[0], k[1], k[2], 0], 48);
+    d.set([g.norm!.knee, g.norm!.ceiling, 0, 0], 52);
     d.set([s.R / s.a, s.R / s.c, s.R, s.a], 4);
     d.set([cam.up.x, cam.up.y, cam.up.z, cam.distance], 8);
     d.set([cam.altitude, flow.weight[0], flow.shift[0], flow.shift[1]], 12);

@@ -2,7 +2,8 @@
  * Worker of the giants feature: fetches and decodes a map off the main thread and hands the decoded image back
  * (transferred, not copied). For an equirectangular cloud-top map it also measures what the load normalisation
  * needs (photometry.ts): the mean LINEAR albedo per channel with the full-phase disc weights (cos^3 of the
- * planetocentric latitude), the area mean, and an area-weighted histogram of each channel.
+ * planetocentric latitude), the area mean, and area-weighted histograms of each channel over the whole map and over
+ * the equatorial band that stands for the disc's centre.
  */
 import { HISTOGRAM_BINS, type MapWorkerReply, type MapWorkerRequest } from './mapStats';
 
@@ -15,7 +16,7 @@ for (let i = 0; i < 256; i++) {
 }
 
 scope.onmessage = (e) => {
-  const { id, url, measure } = e.data;
+  const { id, url, measure, centreBandDeg } = e.data;
   void (async (): Promise<void> => {
     try {
       const res = await fetch(url);
@@ -37,11 +38,15 @@ scope.onmessage = (e) => {
       let wDisc = 0;
       let wArea = 0;
       const hist = [new Float64Array(HISTOGRAM_BINS), new Float64Array(HISTOGRAM_BINS), new Float64Array(HISTOGRAM_BINS)];
+      const centre = [new Float64Array(HISTOGRAM_BINS), new Float64Array(HISTOGRAM_BINS), new Float64Array(HISTOGRAM_BINS)];
+      let wCentre = 0;
+      const bandRad = (centreBandDeg * Math.PI) / 180;
       const bin = (v: number): number => Math.min(HISTOGRAM_BINS - 1, Math.floor(v * HISTOGRAM_BINS));
       for (let j = 0; j < h; j++) {
         const lat = (0.5 - (j + 0.5) / h) * Math.PI;
         const ca = Math.cos(lat);
         const c3 = ca * ca * ca;
+        const inBand = Math.abs(lat) <= bandRad;
         const row = j * w * 4;
         for (let i = 0; i < w; i++) {
           const o = row + i * 4;
@@ -57,10 +62,17 @@ scope.onmessage = (e) => {
           hist[0]![bin(r)]! += ca;
           hist[1]![bin(gg)]! += ca;
           hist[2]![bin(b)]! += ca;
+          if (inBand) {
+            centre[0]![bin(r)]! += ca;
+            centre[1]![bin(gg)]! += ca;
+            centre[2]![bin(b)]! += ca;
+          }
         }
         wDisc += c3 * w;
         wArea += ca * w;
+        if (inBand) wCentre += ca * w;
       }
+      if (!(wCentre > 0)) throw new Error(`${url}: no row of the map lies within ${centreBandDeg} deg of the equator`);
       scope.postMessage(
         {
           id,
@@ -71,6 +83,7 @@ scope.onmessage = (e) => {
             discMean: [disc[0]! / wDisc, disc[1]! / wDisc, disc[2]! / wDisc],
             areaMean: [area[0]! / wArea, area[1]! / wArea, area[2]! / wArea],
             channelHistograms: [Array.from(hist[0]!, (v) => v / wArea), Array.from(hist[1]!, (v) => v / wArea), Array.from(hist[2]!, (v) => v / wArea)],
+            centreHistograms: [Array.from(centre[0]!, (v) => v / wCentre), Array.from(centre[1]!, (v) => v / wCentre), Array.from(centre[2]!, (v) => v / wCentre)],
           },
         },
         [bitmap],

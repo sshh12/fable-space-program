@@ -78,13 +78,42 @@ describe('the render data of the bodies without a surface', () => {
     }
   });
 
-  it('methane absorbs in the ice giants only, red most', () => {
-    for (const id of ['jupiter', 'saturn']) expect(defs.bodies[id]!.render.atmosphere!.ozoneAbsorption).toEqual([0, 0, 0]);
+  it('the absorbing layer: methane in the ice giants (red most), the haze\'s absorption in Jupiter and Saturn (blue most)', () => {
+    for (const id of ['jupiter', 'saturn']) {
+      const k = defs.bodies[id]!.render.atmosphere!.ozoneAbsorption;
+      expect(k[2]).toBeGreaterThan(k[1]!);
+      expect(k[1]).toBeGreaterThan(k[0]!);
+    }
     for (const id of ['uranus', 'neptune']) {
       const k = defs.bodies[id]!.render.atmosphere!.ozoneAbsorption;
       expect(k[0]).toBeGreaterThan(k[1]!);
       expect(k[1]).toBeGreaterThan(k[2]!);
     }
+  });
+
+  it('every giant has a haze over its deck (decision D2 of round 2), each number with its source', () => {
+    for (const id of Object.keys(gases)) {
+      const atm = defs.bodies[id]!.render.atmosphere!;
+      expect(atm.mieScattering, id).toBeGreaterThan(0);
+      // Single-scattering albedo of the haze's grey part: between 0.9 and 1.
+      const omega = atm.mieScattering / (atm.mieScattering + atm.mieAbsorption);
+      expect(omega, id).toBeGreaterThan(0.9);
+      expect(omega, id).toBeLessThan(1);
+      const raw = readJson(`render/${id}.atmosphere.json`) as { $sources?: Record<string, string> };
+      for (const key of ['$haze', 'mieScattering', 'mieAbsorption', 'mieScaleHeight', 'miePhaseG']) expect(raw.$sources?.[key], `${id}: $sources.${key}`).toBeTruthy();
+    }
+  });
+
+  it('every deck states its published disc-centre I/F with its source; Neptune is the bluer of the ice giants', () => {
+    const iF = (id: string) => parseGiantData(readJson(`render/${id}.deck.json`), id).deck.photometry.discCentreIF;
+    for (const id of Object.keys(gases)) {
+      const raw = readJson(`render/${id}.deck.json`) as { deck: { $photometry?: string } };
+      expect(raw.deck.$photometry, `${id}: deck.$photometry`).toBeTruthy();
+    }
+    const u = iF('uranus');
+    const n = iF('neptune');
+    expect(n[2] / n[1]).toBeGreaterThan(u[2] / u[1]);
+    expect(n[0] / n[1]).toBeLessThan(u[0] / u[1]);
   });
 
   it('the flow of every deck never displaces a point by more than 1 degree, nor shears two latitudes by more than 1.5 degrees', () => {

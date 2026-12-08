@@ -1,47 +1,63 @@
 /**
- * The deck's brightness at full phase (planet-render round 1, decision P3): THE RULE, applied once a body at load
- * as one factor k on its cloud-top map (the deck shader multiplies the map by it):
+ * The deck's brightness (planet-render round 2, the lead's decision D1, which replaces round 1's P3): THE RULE,
+ * applied once a body at load as one factor k on its cloud-top map (the deck shader multiplies the map by it):
  *
- *   k is the factor that makes the disc at phase angle 0 - the deck (a Lambert surface, the frame's terrain
- *   material) seen through its shell - have the body's geometric albedo `render.geometricAlbedo`, in luminance:
+ *   The map is first BALANCED to the body's colour (`colourBalance`: one luminance-neutral factor per channel that
+ *   gives its full-phase disc mean the chromaticity of `render.meanColor`, the colour the far image and the
+ *   planetshine use). Then k is the factor that makes the planet's I/F AT THE DISC'S CENTRE AT FULL PHASE (the deck
+ *   seen through its shell, mu = mu0 = 1) the body's PUBLISHED disc-centre I/F (the deck data's table in the
+ *   renderer's three bands), in luminance:
  *
- *     p = sum_c Y_c (k <A>_c D_c + S_c)            Y = (0.2126, 0.7152, 0.0722)
- *     D_c = 2 int_0^1 mu^2 exp(-2 tau_c / mu) dmu   the deck seen and lit through the shell (2/3 without one)
- *     S_c = 2 pi int_0^1 (omega P / 4 pi)_c (1 - exp(-2 tau_c / mu)) / 2 mu dmu   the shell's single scattering
+ *     I/F_c = <soft(k b_c x)>_centre x down_c x up_c + S_c                Y = (0.2126, 0.7152, 0.0722)
  *
- *   with <A>_c the map's mean linear albedo over the disc seen from the equatorial plane at full phase, averaged
- *   over the body's rotation (weights cos^3 of the planetocentric latitude), tau_c the vertical optical depth of
- *   the shell (Rayleigh column beta x H, absorption column of the absorbing layer) and omega P its single-scattering
- *   albedo times the phase function at 180 degrees (plane-parallel layer over the deck, homogeneous in the ratio of
- *   scattering to extinction).
+ *   <.>_centre  the mean over the map's equatorial band (|planetocentric latitude| <= CENTRE_BAND_DEG, all
+ *               longitudes, area weights): the disc's centre seen from the equatorial plane, averaged over the
+ *               rotation;
+ *   soft        the deck's ALBEDO CEILING (`softCeiling`): the map as scaled below the knee, above it compressed
+ *               towards the ceiling, which no texel passes (a soft compression of the map's top, not a clip);
+ *   down, up    the shell's transmission at normal incidence (plane-parallel, single scattering): the direct beam
+ *               exp(-tau) and the share of the scattered light that goes on in the same direction (half of the
+ *               Rayleigh's, the Henyey-Greenstein forward hemisphere of the Mie's);
+ *   S           the shell's single-scattering I/F at mu = mu0 = 1 (its phase function at 180 degrees).
  *
- * The map is first BALANCED to the body's colour (`colourBalance`: one luminance-neutral factor per channel that gives
- * its full-phase disc mean the chromaticity of `render.meanColor`, the colour the far image and the planetshine
- * use): the hand-over keeps its colour, and a map composited in other colours (Hubble OPAL's cyan Neptune) takes the
- * body's. The deck multiplies the map by k x balance (`rgbFactor`).
- *
- * What the rule leaves out, measured in the pictures instead: the multiple scattering of the shell and between the
- * shell and the deck (both add light), the sphericity of the shell at the limb, the ellipsoid's projected area against
- * a sphere's. And a CEILING: the G-buffer holds an albedo of at most 1. Where the rule's k would put more than
- * CEILING_SHARE of the map (area-weighted) at or above 1, k is lowered to the factor at which that share reaches 1
- * (`ceilingFactor`), and the body does not reach its geometric albedo: it is said (`GiantStatus.normalisation`).
+ * THE DECK'S ALBEDO IS PHYSICAL: nothing pushes it towards 1. The geometric albedo that results is not forced; it is
+ * measured on the picture (tests/browser/giants) and stated. What the rule leaves out, measured instead: the
+ * multiple scattering in the shell and between shell and deck, the sphericity of the shell, and that the renderer's
+ * view path carries the deck's light by the direct beam and the march's multiple scattering (its ground albedo), not
+ * by the single-scattered forward share that `up` counts.
  * Pure float64, unit-tested.
  */
 import type { AtmosphereRenderDef } from '@/core/contracts/defs';
 
 export const LUMA: readonly [number, number, number] = [0.2126, 0.7152, 0.0722];
-/** The share of the map (area-weighted) that the factor may put at the G-buffer's ceiling of 1 (the planet bake's rule). */
-export const CEILING_SHARE = 0.005;
+/** Half width (deg of planetocentric latitude) of the equatorial band that stands for the disc's centre. */
+export const CENTRE_BAND_DEG = 15;
 
 export type Rgb = [number, number, number];
 
+/** The deck data's photometry (render/<id>.deck.json `photometry`). */
+export interface DeckPhotometry {
+  /** Published I/F at the disc's centre at full phase in the renderer's bands (650, 550, 444 nm). */
+  discCentreIF: Rgb;
+  /** Below the knee the deck's albedo is the scaled map; above, compressed towards the ceiling. */
+  albedoKnee: number;
+  /** The deck's albedo never passes this (well under 1). */
+  albedoCeiling: number;
+}
+
 export interface ShellColumns {
+  /** Vertical optical depth of the Rayleigh scatterers per channel. */
+  rayleigh: Rgb;
+  /** Vertical optical depth of the Mie scatterers (grey). */
+  mie: number;
   /** Vertical optical depth of the scatterers (Rayleigh + Mie) per channel. */
   scattering: Rgb;
   /** Vertical optical depth of the absorbers (Mie absorption + the absorbing layer) per channel. */
   absorption: Rgb;
   /** Phase function x single-scattering share at 180 degrees, per channel and steradian: (sum sigma_k P_k / 4 pi) / sigma_scattering. */
   backscatterPerSr: Rgb;
+  /** Henyey-Greenstein asymmetry of the Mie scatterers. */
+  mieG: number;
 }
 
 /** Column (m) of the tent profile max(0, 1 - |h - centre| / halfWidth) above h = 0. */
@@ -61,62 +77,90 @@ export function tentColumn(centre: number, halfWidth: number): number {
 const phaseR = (c: number): number => 0.0596831037 * (1 + c * c);
 const phaseM = (c: number, g: number): number => (0.1193662073 * (1 - g * g) * (1 + c * c)) / ((2 + g * g) * Math.pow(Math.max(1 + g * g - 2 * g * c, 1e-4), 1.5));
 
+/** Share of a Henyey-Greenstein scatterer's light that goes into the forward hemisphere of a beam (1/2 at g = 0). */
+export function hgForwardShare(g: number): number {
+  if (Math.abs(g) < 1e-6) return 0.5;
+  return (1 + g) / (2 * g) - (1 - g * g) / (2 * g * Math.sqrt(1 + g * g));
+}
+
 /** The vertical optical depths of a shell and its backscatter, from its render data. */
 export function shellColumns(atm: AtmosphereRenderDef): ShellColumns {
   const mieS = atm.mieScattering * atm.mieScaleHeight;
   const mieA = atm.mieAbsorption * atm.mieScaleHeight;
   const tent = tentColumn(atm.ozoneCenterAltitude, atm.ozoneHalfWidth);
+  const rayleigh: Rgb = [0, 0, 0];
   const scattering: Rgb = [0, 0, 0];
   const absorption: Rgb = [0, 0, 0];
   const back: Rgb = [0, 0, 0];
   for (let c = 0; c < 3; c++) {
     const ray = atm.rayleighScattering[c]! * atm.rayleighScaleHeight;
     const sc = ray + mieS;
+    rayleigh[c] = ray;
     scattering[c] = sc;
     absorption[c] = mieA + atm.ozoneAbsorption[c]! * tent;
     back[c] = sc > 0 ? (ray * phaseR(-1) + mieS * phaseM(-1, atm.miePhaseG)) / sc : 0;
   }
-  return { scattering, absorption, backscatterPerSr: back };
+  return { rayleigh, mie: mieS, scattering, absorption, backscatterPerSr: back, mieG: atm.miePhaseG };
 }
 
-/** The two integrals of the rule per channel: D (the deck through the shell) and S (the shell's single scattering). */
-export function fullPhaseTerms(cols: ShellColumns, steps = 2000): { deck: Rgb; shell: Rgb } {
-  const deck: Rgb = [0, 0, 0];
+/** A shell with nothing in it (a body without an atmosphere). */
+export const EMPTY_SHELL: ShellColumns = { rayleigh: [0, 0, 0], mie: 0, scattering: [0, 0, 0], absorption: [0, 0, 0], backscatterPerSr: [0, 0, 0], mieG: 0 };
+
+export interface CentreTerms {
+  /** Transmission of the sunlight down to the deck at normal incidence (direct beam + forward-scattered share). */
+  down: Rgb;
+  /** The same for the deck's light on its way up to the eye. */
+  up: Rgb;
+  /** The shell's own single-scattering I/F at mu = mu0 = 1. */
+  shell: Rgb;
+}
+
+/** The shell at the disc's centre at full phase (plane-parallel, single scattering; see the file's header). */
+export function centreTerms(cols: ShellColumns): CentreTerms {
+  const down: Rgb = [0, 0, 0];
   const shell: Rgb = [0, 0, 0];
+  const fMie = hgForwardShare(cols.mieG);
   for (let c = 0; c < 3; c++) {
-    const tau = cols.scattering[c]! + cols.absorption[c]!;
-    const omega = tau > 0 ? cols.scattering[c]! / tau : 0;
-    let d = 0;
-    let s = 0;
-    for (let i = 0; i < steps; i++) {
-      const mu = (i + 0.5) / steps;
-      const t2 = Math.exp((-2 * tau) / mu);
-      d += mu * mu * t2;
-      s += (1 - t2) * 0.5 * mu;
-    }
-    deck[c] = (2 * d) / steps;
-    shell[c] = (2 * Math.PI * omega * cols.backscatterPerSr[c]! * s) / steps;
+    const sc = cols.scattering[c]!;
+    const tau = sc + cols.absorption[c]!;
+    const t = Math.exp(-tau);
+    const scattered = tau > 0 ? ((1 - t) * (cols.rayleigh[c]! * 0.5 + cols.mie * fMie)) / tau : 0;
+    down[c] = t + scattered;
+    const omega = tau > 0 ? sc / tau : 0;
+    // Single scattering of a plane-parallel layer at mu = mu0 = 1: pi omega p(180) (mu0 / (mu + mu0)) (1 - exp(-2 tau)).
+    shell[c] = Math.PI * omega * cols.backscatterPerSr[c]! * 0.5 * (1 - Math.exp(-2 * tau));
   }
-  return { deck, shell };
+  return { down, up: [...down] as Rgb, shell };
+}
+
+/** The deck's albedo ceiling: x below the knee, above it knee + (ceiling - knee)(1 - exp(-(x - knee) / (ceiling - knee))). */
+export function softCeiling(x: number, knee: number, ceiling: number): number {
+  if (x <= knee) return x;
+  const room = ceiling - knee;
+  return knee + room * (1 - Math.exp(-(x - knee) / room));
 }
 
 export interface DeckNormalisation {
-  /** The factor applied to the map (min of the rule's and the ceiling's). */
+  /** The factor applied to the map after the colour balance. */
   factor: number;
-  /** The rule's factor before the ceiling. */
-  ruleFactor: number;
-  /** The factor at which CEILING_SHARE of the map reaches 1 (Infinity when no share does). */
-  ceilingFactor: number;
-  /** Geometric albedo of the disc at full phase by the rule's model with the applied factor (= the target unless the ceiling bound). */
-  modelAlbedo: number;
-  /** The disc's colour at full phase by the model (linear, luminance-normalised). */
-  modelColour: Rgb;
-  /** Share of the luminance at full phase that the shell's single scattering gives. */
+  /** The published disc-centre I/F the rule aimed at (per band) and the rule's model of it with `factor` (per band). */
+  targetIF: Rgb;
+  modelIF: Rgb;
+  /** True when no factor reaches the target's luminance (the ceiling bound it): the model's I/F is then the most the deck gives. */
+  short: boolean;
+  /** The deck's mean albedo over the disc's centre (the equatorial band) after the ceiling, per channel. */
+  centreAlbedo: Rgb;
+  /** The area share of the map whose brightest channel is above the knee (compressed) and the largest albedo of any texel. */
+  compressedShare: number;
+  maxAlbedo: number;
+  /** Share of the centre's luminance at full phase that the shell's single scattering gives (model). */
   shellShare: number;
   /** The colour balance (luminance 1): per channel, what turns the map's disc-mean chromaticity into the body's `render.meanColor`. */
   balance: Rgb;
-  /** What the deck multiplies the map by, per channel: factor x balance. */
+  /** What the deck multiplies the map by, per channel: factor x balance (before the ceiling, which the shader applies). */
   rgbFactor: Rgb;
+  knee: number;
+  ceiling: number;
 }
 
 const luma = (c: Rgb): number => LUMA[0] * c[0] + LUMA[1] * c[1] + LUMA[2] * c[2];
@@ -132,61 +176,78 @@ export function colourBalance(discMean: Rgb, meanColor: Rgb): Rgb {
   return [0, 1, 2].map((c) => (meanColor[c]! / lm) / (discMean[c]! / ld)) as Rgb;
 }
 
-/**
- * The factor of the rule, on the map balanced to `meanColor` (colourBalance). `discMean` = the map's mean linear
- * albedo per channel with the full-phase disc weights; `ceilingOf(balance)` = the factor at which CEILING_SHARE of the
- * balanced map reaches 1 (`ceilingFactorOf` on the map's histograms).
- */
-export function deckNormalisation(geometricAlbedo: number, discMean: Rgb, cols: ShellColumns, ceilingOf: (balance: Rgb) => number, meanColor: Rgb): DeckNormalisation {
-  const { deck, shell } = fullPhaseTerms(cols);
-  const balance = colourBalance(discMean, meanColor);
-  const balanced = [0, 1, 2].map((c) => discMean[c]! * balance[c]!) as Rgb;
-  let lumDeck = 0;
-  let lumShell = 0;
-  for (let c = 0; c < 3; c++) {
-    lumDeck += LUMA[c]! * balanced[c]! * deck[c]!;
-    lumShell += LUMA[c]! * shell[c]!;
+/** Histograms of a map's linear values (`hists[c][i]` = the area share with that value in [i, i + 1) / bins). */
+export type ChannelHistograms = readonly [ArrayLike<number>, ArrayLike<number>, ArrayLike<number>];
+
+/** The mean of soft(s x) over a histogram (bin centres). */
+function softMean(hist: ArrayLike<number>, s: number, knee: number, ceiling: number): number {
+  const bins = hist.length;
+  let sum = 0;
+  let weight = 0;
+  for (let i = 0; i < bins; i++) {
+    const h = hist[i]!;
+    if (h <= 0) continue;
+    sum += h * softCeiling(((i + 0.5) / bins) * s, knee, ceiling);
+    weight += h;
   }
-  if (!(lumDeck > 0)) throw new Error('deck normalisation: the map is black');
-  const ruleFactor = Math.max(geometricAlbedo - lumShell, 0) / lumDeck;
-  const ceilingFactor = ceilingOf(balance);
-  const factor = Math.min(ruleFactor, ceilingFactor);
-  const colour: Rgb = [0, 1, 2].map((c) => factor * balanced[c]! * deck[c]! + shell[c]!) as Rgb;
-  const modelAlbedo = luma(colour);
-  return {
-    factor,
-    ruleFactor,
-    ceilingFactor,
-    modelAlbedo,
-    modelColour: colour.map((v) => v / Math.max(modelAlbedo, 1e-9)) as Rgb,
-    shellShare: lumShell / Math.max(modelAlbedo, 1e-9),
-    balance,
-    rgbFactor: balance.map((b) => b * factor) as Rgb,
-  };
+  return weight > 0 ? sum / weight : 0;
 }
 
 /**
- * The factor s at which `share` of the map (area-weighted) reaches 1 on some channel once channel c is multiplied by
- * balance_c x s, from the area-weighted histograms of the channels' linear values (`hists[c][i]` = the area share with
- * that value in [i, i + 1) / bins). The share over 1 is bounded by the sum over the channels (a texel over 1 in two
- * channels counts twice): the factor is on the safe side.
+ * THE RULE (see the file's header). `discMean` = the map's mean linear albedo per channel with the full-phase disc
+ * weights (for the colour balance); `centre` = the histograms of the map's equatorial band per channel; `whole` = the
+ * area histograms of the whole map per channel (for the share the ceiling compresses and the largest albedo).
  */
-export function ceilingFactorOf(hists: readonly ArrayLike<number>[], balance: Rgb, share = CEILING_SHARE): number {
-  const over = (s: number): number => {
-    let sum = 0;
-    hists.forEach((h, c) => {
-      const bins = h.length;
-      for (let i = bins - 1; i >= 0 && ((i + 1) / bins) * balance[c]! * s >= 1; i--) sum += h[i]!;
-    });
-    return sum;
+export function deckNormalisation(photometry: DeckPhotometry, discMean: Rgb, centre: ChannelHistograms, whole: ChannelHistograms, cols: ShellColumns, meanColor: Rgb): DeckNormalisation {
+  const { discCentreIF: target, albedoKnee: knee, albedoCeiling: ceiling } = photometry;
+  if (!(ceiling > knee && knee > 0 && ceiling < 1)) throw new Error(`deck photometry: the albedo needs 0 < knee < ceiling < 1 (knee ${knee}, ceiling ${ceiling})`);
+  const terms = centreTerms(cols);
+  const balance = colourBalance(discMean, meanColor);
+  const model = (k: number): { albedo: Rgb; iF: Rgb } => {
+    const albedo = [0, 1, 2].map((c) => softMean(centre[c]!, k * balance[c]!, knee, ceiling)) as Rgb;
+    return { albedo, iF: [0, 1, 2].map((c) => albedo[c]! * terms.down[c]! * terms.up[c]! + terms.shell[c]!) as Rgb };
   };
-  if (over(1e6) <= share) return Infinity;
-  let lo = 0;
-  let hi = 1e6;
-  for (let k = 0; k < 60; k++) {
-    const mid = 0.5 * (lo + hi);
-    if (over(mid) > share) hi = mid;
-    else lo = mid;
+  const goal = luma(target);
+  const kMax = 1e3;
+  const short = luma(model(kMax).iF) < goal;
+  let factor = kMax;
+  if (!short) {
+    let lo = 0;
+    let hi = kMax;
+    for (let i = 0; i < 80; i++) {
+      const mid = 0.5 * (lo + hi);
+      if (luma(model(mid).iF) < goal) lo = mid;
+      else hi = mid;
+    }
+    factor = 0.5 * (lo + hi);
   }
-  return lo;
+  const m = model(factor);
+  // Compressed share: the area over the knee in any channel (a texel over in two channels counts twice: an upper bound).
+  let compressed = 0;
+  let maxAlbedo = 0;
+  for (let c = 0; c < 3; c++) {
+    const h = whole[c]!;
+    const bins = h.length;
+    for (let i = bins - 1; i >= 0; i--) {
+      const x = ((i + 1) / bins) * factor * balance[c]!;
+      if (h[i]! > 0) maxAlbedo = Math.max(maxAlbedo, softCeiling(x, knee, ceiling));
+      if (x <= knee) break;
+      compressed += h[i]!;
+    }
+  }
+  const lumShell = luma(terms.shell);
+  return {
+    factor,
+    targetIF: [...target] as Rgb,
+    modelIF: m.iF,
+    short,
+    centreAlbedo: m.albedo,
+    compressedShare: Math.min(compressed, 1),
+    maxAlbedo,
+    shellShare: lumShell / Math.max(luma(m.iF), 1e-9),
+    balance,
+    rgbFactor: balance.map((b) => b * factor) as Rgb,
+    knee,
+    ceiling,
+  };
 }

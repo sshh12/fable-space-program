@@ -7,4 +7,20 @@ export { createGiantsFeature, type GiantsFeature, type GiantsFeatureOptions, typ
 export { mapOf, parseGiantData, ringOf, type DeckData, type GiantData, type MapDescriptor, type RingData, type RingPhase, type ZonalWindTable } from './data';
 export { boundingRadius, cameraInSphereSpace, limbOutline, spheroidOf, toSphereSpace, type Spheroid } from './ellipsoid';
 export { flowBounds, flowPhases, FLOW_LAT_ROWS, FLOW_LAT_STEP_DEG, planetographicDeg, windAt, zonalRates, type FlowPhases } from './flow';
-export { CEILING_SHARE, ceilingFactorOf, colourBalance, deckNormalisation, fullPhaseTerms, LUMA, shellColumns, tentColumn, type DeckNormalisation, type ShellColumns } from './photometry';
+export {
+  CENTRE_BAND_DEG,
+  centreTerms,
+  colourBalance,
+  deckNormalisation,
+  EMPTY_SHELL,
+  hgForwardShare,
+  LUMA,
+  shellColumns,
+  softCeiling,
+  tentColumn,
+  type CentreTerms,
+  type ChannelHistograms,
+  type DeckNormalisation,
+  type DeckPhotometry,
+  type ShellColumns,
+} from './photometry';

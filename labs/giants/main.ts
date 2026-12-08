@@ -22,6 +22,7 @@ import { createFakeSession, type FakeSession } from '@/core/fakes/fakeSession';
 import { DEG, quat, v3, type Vec3 } from '@/core/math';
 import { createAtmosphereFeature, type AtmosphereFeature } from '@/render/atmosphere';
 import { createGiantsFeature, limbOutline, spheroidOf, type GiantsFeature } from '@/render/giants';
+import { cameraBasis } from '@/render/core';
 import { createLabApp, createLabPlanetFeature, lookRotation, type LabApp } from '@/render/core/lab';
 import { createSkyFeature, type SkyFeature } from '@/render/sky';
 import { createLabHeavy, type LabHeavy } from '../atmosphere/probes';
@@ -56,6 +57,21 @@ export interface GiantsLab {
   outline(n: number): { x: number; y: number }[];
   /** Luminance (cd/m^2) of render pixels: the HDR target before TAA, divided by the exposure. */
   readLuminance(rect: { x: number; y: number; width: number; height: number }, target?: 'hdr' | 'resolved'): Promise<{ width: number; height: number; data: Float32Array }>;
+  /**
+   * The deck as the camera sees it now (round 2, decisions D1 and D2): every render pixel whose view ray meets the
+   * ellipsoid, its I/F per channel (pi L / E, E the sun's illuminance at the body per channel) and mu (the cosine of
+   * the angle between the ellipsoid's normal and the way to the eye; at full phase mu = mu0). The centre: mu > 0.97;
+   * the geometric albedo: the mean I/F over the deck's projected disc (the shell beyond the limb not counted); the
+   * profile: the mean I/F in `bins` bins of mu.
+   */
+  measureDisc(bins: number): Promise<DiscMeasure>;
+}
+
+export interface DiscMeasure {
+  centreIF: [number, number, number];
+  geometricAlbedo: [number, number, number];
+  profile: { mu: number; iF: [number, number, number]; n: number }[];
+  pixels: number;
 }
 
 declare global {
@@ -190,6 +206,73 @@ async function boot(): Promise<void> {
       for (let i = 0; i < data.length; i++) data[i] = (i & 3) === 3 ? px.data[i]! : px.data[i]! / e;
       return { width: px.width, height: px.height, data };
     },
+    async measureDisc(bins) {
+      const f = app.renderer.frameContext!;
+      const [w, h] = f.renderSize;
+      const pose = f.bodyPose(bodyId);
+      const s = spheroidOf(app.defs.bodies[bodyId]!);
+      const z = quat.rotate(pose.qFixedToRoot, { x: 0, y: 0, z: 1 });
+      const toS = (v: Vec3): Vec3 => {
+        const along = v3.dot(v, z);
+        return v3.add(v3.scale(v3.sub(v, v3.scale(z, along)), s.R / s.a), v3.scale(z, (along * s.R) / s.c));
+      };
+      const basis = cameraBasis(f.camera);
+      const tanY = Math.tan(f.camera.fovY / 2);
+      const tanX = (tanY * w) / h;
+      // The disc's box from its outline (plus a pixel).
+      const pts = lab.outline(256);
+      const x0 = Math.max(0, Math.floor(Math.min(...pts.map((p) => p.x))) - 1);
+      const y0 = Math.max(0, Math.floor(Math.min(...pts.map((p) => p.y))) - 1);
+      const x1 = Math.min(w, Math.ceil(Math.max(...pts.map((p) => p.x))) + 1);
+      const y1 = Math.min(h, Math.ceil(Math.max(...pts.map((p) => p.y))) + 1);
+      const lum = await lab.readLuminance({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+      const e = f.sun.color.map((c) => c * f.sun.illuminance);
+      const oS = toS(v3.neg(pose.centerRelCam));
+      const oo = v3.dot(oS, oS) - s.R * s.R;
+      const sum = [0, 0, 0];
+      const centre = [0, 0, 0];
+      let nCentre = 0;
+      let n = 0;
+      const prof = Array.from({ length: bins }, () => ({ s: [0, 0, 0], n: 0 }));
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const nx = ((x + 0.5) / w) * 2 - 1;
+          const ny = 1 - ((y + 0.5) / h) * 2;
+          const d = v3.normalize(v3.add(basis.forward, v3.add(v3.scale(basis.right, nx * tanX), v3.scale(basis.up, ny * tanY))));
+          const dS = toS(d);
+          const a = v3.dot(dS, dS);
+          const b = v3.dot(oS, dS);
+          const disc = b * b - a * oo;
+          if (disc <= 0) continue;
+          const t = (-b - Math.sqrt(disc)) / a;
+          if (t <= 0) continue;
+          const q = v3.sub(v3.scale(d, t), pose.centerRelCam);
+          const along = v3.dot(q, z);
+          const nrm = v3.normalize(v3.add(v3.scale(v3.sub(q, v3.scale(z, along)), 1 / (s.a * s.a)), v3.scale(z, along / (s.c * s.c))));
+          const mu = -v3.dot(nrm, d);
+          const k = ((y - y0) * lum.width + (x - x0)) * 4;
+          const iF = [0, 1, 2].map((c) => (Math.PI * lum.data[k + c]!) / e[c]!);
+          n++;
+          const bin = prof[Math.min(bins - 1, Math.max(0, Math.floor(mu * bins)))]!;
+          bin.n++;
+          for (let c = 0; c < 3; c++) {
+            sum[c]! += iF[c]!;
+            bin.s[c]! += iF[c]!;
+          }
+          if (mu > 0.97) {
+            nCentre++;
+            for (let c = 0; c < 3; c++) centre[c]! += iF[c]!;
+          }
+        }
+      }
+      const mean = (v: number[], k: number): [number, number, number] => [v[0]! / Math.max(k, 1), v[1]! / Math.max(k, 1), v[2]! / Math.max(k, 1)];
+      return {
+        centreIF: mean(centre, nCentre),
+        geometricAlbedo: mean(sum, n),
+        profile: prof.map((p, i) => ({ mu: (i + 0.5) / bins, iF: mean(p.s, p.n), n: p.n })),
+        pixels: n,
+      };
+    },
   };
   window.__giants = lab;
   lab.view({ radii: query.has('alt') ? undefined : num('radii', 20), altitude: query.has('alt') ? num('alt', 3e6) : undefined, phaseDeg: num('phase', 0), tiltDeg: num('tilt', 0), look: query.has('alt') ? 'limb' : 'centre' });
@@ -201,7 +284,7 @@ async function boot(): Promise<void> {
       const st = giants.status().find((s) => s.bodyId === bodyId);
       info.textContent =
         `giants lab   ${bodyId}   EV100 ${e.ev100.toFixed(2)}   gpu ${p.gpu.p50.toFixed(2)} ms\n` +
-        `deck: ${st ? `${st.state}${st.error ? ` (${st.error})` : ''}, k ${st.normalisation?.factor.toFixed(3) ?? '-'} (rule ${st.normalisation?.ruleFactor.toFixed(3) ?? '-'})` : 'not a frame body'}`;
+        `deck: ${st ? `${st.state}${st.error ? ` (${st.error})` : ''}, k ${st.normalisation?.factor.toFixed(3) ?? '-'}${st.normalisation?.short ? ' (short of the target)' : ''}` : 'not a frame body'}`;
     }, 250);
   }
   await app.testApi.api.waitFrames(3);
