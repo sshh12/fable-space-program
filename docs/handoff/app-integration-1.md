@@ -71,6 +71,17 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   single 436 ms of c17 at 1.2 s (the moment of the legs' old 500 ms) is spread now over ~3 s: what the page and
   the GPU process do there is to be named - coldstart.spec.ts now prints what the page noted of each interval and
   can trace the window (COLDSTART_TRACE=1).
+  NAMED (by the pages' commits and first-leg's own record, 4bc1fe63's message): BOTH ARE THE CABIN'S OCCLUSION BAKE
+  ON THE GPU, the cabins being asked for when the key is offered (game.ts: `askCabin` for every layout): on
+  cc10df7f (run l3) the full level in ONE DISPATCH ("383 ms", first-leg's run j2) = the 333 / 400 ms "in no script"
+  ~1.5 s after the key; on 2ae6d958 (run b6c1) 2,048 vertices a dispatch (3fb53e10: "a 50 ms interval every step of
+  the bake", first-leg's j8) = the 40 intervals of 35 to 173 ms. CURED BY first-leg's 4bc1fe63 (32,768 vertices and
+  48 rays a dispatch): RUN l3t (the lunar legs TRACED, class gpu, "THE PAGE: the build of commit 2af7e45feba2", log
+  b6-l3t-legs-traced.log; traces out/scratch/app-integration-1/traces/legs-l3t-lunar-<n>.json) HAS NO INTERVAL OF
+  33 ms IN ANY LEG, the title's included (154 frames, the longest 16.8 ms; the GPU process's main thread no event
+  over 6.0 ms in that leg), and the 83 / 100 ms at the first screens are gone with first-leg's 99c7617b (the warm
+  roots drawn at 0.001: the raster ahead was 'done', shown at 7.9 s, before the key at 23.8 s). A TRACED RUN IS NO
+  NUMBER: the legs and the cold start are re-flown in gpu-quiet on HEAD (b6-quiet-both.sh: both in one job).
 
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
   not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S
