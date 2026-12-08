@@ -28,6 +28,7 @@ import { buildCabin, cabinModel, type CabinBuild } from '@/render/cockpit/cabinB
 import { ATLAS_HEIGHT, ATLAS_WIDTH } from '@/render/cockpit/cabin/context';
 import { uploadModel } from '@/render/cockpit/feature';
 import { loadCockpitLayout } from '@/render/cockpit/layout';
+import { BAKE_VERTICES_PER_STEP } from '@/render/cockpit/occlusion';
 import { ATLAS_BAND_ROWS, PAINTED_TEXEL_BYTES, UPLOAD_STEP_BYTES, UploadAccount, type UploadStep } from '@/render/cockpit/upload';
 import { testDefs } from './helpers';
 
@@ -194,16 +195,30 @@ describe("the cabin's upload, a step a frame under its budget (cockpit-24)", () 
     expect(got.closedAt!).toBeLessThanOrEqual(got.mips[0]!.step);
   });
 
-  it('the bake dispatches each detail level once, in a step of its own, after every vertex is written and with its BVH whole', () => {
-    expect(got.dispatches.map((d) => d.label)).toEqual(['cockpit.occlusionBake.lod0', 'cockpit.occlusionBake.lod1', 'cockpit.occlusionBake.lod2']);
+  it("the bake covers each detail level's vertices once, at most BAKE_VERTICES_PER_STEP a dispatch and a dispatch a step, after every vertex is written and with its BVH whole", () => {
     const lastVertexWrite = Math.max(...got.writes.filter((w) => w.label === 'cockpit.kestrel.vertices').map((w) => w.step));
-    expect(new Set(got.dispatches.map((d) => d.step)).size).toBe(3);
-    for (const d of got.dispatches) {
-      const lod = d.label.split('.').pop()!;
-      expect(d.step).toBeGreaterThanOrEqual(lastVertexWrite);
-      const lastBvh = Math.max(...got.writes.filter((w) => w.label.endsWith(`.${lod}`)).map((w) => w.step));
-      expect(d.step, `${lod}: dispatched after its BVH is written`).toBeGreaterThanOrEqual(lastBvh);
-      expect(d.workgroups).toBe(Math.ceil(model.mesh.vertexRanges[lod]!.count / 64));
+    expect(new Set(got.dispatches.map((d) => d.step)).size, 'a dispatch a step').toBe(got.dispatches.length);
+    for (const lod of ['lod0', 'lod1', 'lod2']) {
+      const r = model.mesh.vertexRanges[lod]!;
+      const ds = got.dispatches.filter((d) => d.label === `cockpit.occlusionBake.${lod}`);
+      // Each dispatch's parameters: its first vertex and its count (the bake's params buffer, words 0 and 1).
+      const params = [...buffers.values()]
+        .filter((b) => b.label.startsWith(`cockpit.occlusionBake.params.${lod}.`))
+        .map((b) => ({ first: new Uint32Array(b.bytes.buffer, 0, 2)[0]!, count: new Uint32Array(b.bytes.buffer, 0, 2)[1]! }))
+        .sort((a, b) => a.first - b.first);
+      let at = r.start;
+      for (const p of params) {
+        expect(p.first, `${lod}: the runs follow each other`).toBe(at);
+        expect(p.count).toBeLessThanOrEqual(BAKE_VERTICES_PER_STEP);
+        at += p.count;
+      }
+      expect(at, `${lod}: every vertex baked once`).toBe(r.start + r.count);
+      expect(ds.map((d) => d.workgroups)).toEqual(params.map((p) => Math.ceil(p.count / 64)));
+      const lastBvh = Math.max(...got.writes.filter((w) => w.label === `cockpit.occlusionBake.nodes.${lod}` || w.label === `cockpit.occlusionBake.tris.${lod}`).map((w) => w.step));
+      for (const d of ds) {
+        expect(d.step).toBeGreaterThanOrEqual(lastVertexWrite);
+        expect(d.step, `${lod}: dispatched after its BVH is written`).toBeGreaterThanOrEqual(lastBvh);
+      }
     }
   });
 });

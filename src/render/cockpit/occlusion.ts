@@ -341,6 +341,12 @@ export function bakeParams(model: CockpitModel, sources: OccSources, first: numb
   return d;
 }
 
+/**
+ * Vertices one dispatch of the bake takes (a step of the cabin's upload, upload.ts): every vertex's record depends
+ * on its index and the parameters alone, so the levels are baked in runs of this many, each its own dispatch.
+ */
+export const BAKE_VERTICES_PER_STEP = 2048;
+
 /** The bake's pipeline and the layout of its one group. */
 export interface OcclusionBake {
   /** Created ahead by the feature's set: `bakeOcclusion` is for frames whose set is ready. */
@@ -371,7 +377,8 @@ export function occlusionBake(device: GPUDevice, add: AddPipeline): OcclusionBak
 /**
  * Bake every detail level of a model on the GPU, A STEP AT A TIME (request cockpit-24: the cabin's upload under
  * a budget a step, upload.ts): each detail level's BVH is written under the step's budget (`writeSliced`: a
- * step boundary wherever the budget is spent) and its dispatch is a step of its own; the generator returns the
+ * step boundary wherever the budget is spent) and its vertices are baked BAKE_VERTICES_PER_STEP at a time, a
+ * dispatch a step; the generator returns the
  * occlusion vertex stream (STORAGE | VERTEX, OCC_STRIDE bytes per vertex). `bvhs` holds the BVH of each detail
  * level's triangles, `vertex` the mesh's vertex buffer (with STORAGE usage, written before the first dispatch).
  * Each invocation writes its own vertex's record from its index and the parameters alone, so the stream is the
@@ -385,38 +392,42 @@ export function* bakeOcclusion(device: GPUDevice, bake: OcclusionBake, model: Co
   made.push(out);
   const pipeline = bake.pipeline.get();
   const temp: GPUBuffer[] = [];
+  const mk = function* (label: string, data: ArrayBufferView<ArrayBuffer>, usage: GPUBufferUsageFlags): Generator<void, GPUBuffer> {
+    const b = device.createBuffer({ label, size: Math.max(16, Math.ceil(data.byteLength / 16) * 16), usage: usage | GPUBufferUsage.COPY_DST });
+    temp.push(b);
+    yield* writeSliced(device.queue, b, data, acct, label);
+    return b;
+  };
   for (const [lod, range] of Object.entries(model.mesh.vertexRanges)) {
     const bvh = bvhs[lod];
     if (!bvh || range.count === 0) continue;
-    const params = bakeParams(model, sources, range.start, range.count);
-    const mk = function* (label: string, data: ArrayBufferView<ArrayBuffer>, usage: GPUBufferUsageFlags): Generator<void, GPUBuffer> {
-      const b = device.createBuffer({ label, size: Math.max(16, Math.ceil(data.byteLength / 16) * 16), usage: usage | GPUBufferUsage.COPY_DST });
-      temp.push(b);
-      yield* writeSliced(device.queue, b, data, acct, label);
-      return b;
-    };
-    const pBuf = yield* mk(`cockpit.occlusionBake.params.${lod}`, params, GPUBufferUsage.UNIFORM);
     const nBuf = yield* mk(`cockpit.occlusionBake.nodes.${lod}`, new Uint8Array(bvh.nodes), GPUBufferUsage.STORAGE);
     const tBuf = yield* mk(`cockpit.occlusionBake.tris.${lod}`, bvh.tris, GPUBufferUsage.STORAGE);
-    const group = device.createBindGroup({
-      layout: bake.layout,
-      entries: [
-        { binding: 0, resource: { buffer: pBuf } },
-        { binding: 1, resource: { buffer: nBuf } },
-        { binding: 2, resource: { buffer: tBuf } },
-        { binding: 3, resource: { buffer: vertex } },
-        { binding: 4, resource: { buffer: out } },
-      ],
-    });
-    const enc = device.createCommandEncoder({ label: `cockpit.occlusionBake.${lod}` });
-    const pass = enc.beginComputePass({ label: `cockpit.occlusionBake.${lod}` });
-    pass.setPipeline(pipeline);
-    pass.setBindGroup(0, group);
-    pass.dispatchWorkgroups(Math.ceil(range.count / 64));
-    pass.end();
-    device.queue.submit([enc.finish()]);
-    acct.did(`occlusion bake ${lod} (${range.count} vertices)`);
-    yield;
+    // The level's vertices BAKE_VERTICES_PER_STEP at a time, a dispatch a step: the GPU time of one dispatch of the
+    // full level (294 thousand vertices, some 380 ms on the machine's GPU) held the display as long.
+    for (let first = range.start; first < range.start + range.count; first += BAKE_VERTICES_PER_STEP) {
+      const count = Math.min(BAKE_VERTICES_PER_STEP, range.start + range.count - first);
+      const pBuf = yield* mk(`cockpit.occlusionBake.params.${lod}.${first}`, bakeParams(model, sources, first, count), GPUBufferUsage.UNIFORM);
+      const group = device.createBindGroup({
+        layout: bake.layout,
+        entries: [
+          { binding: 0, resource: { buffer: pBuf } },
+          { binding: 1, resource: { buffer: nBuf } },
+          { binding: 2, resource: { buffer: tBuf } },
+          { binding: 3, resource: { buffer: vertex } },
+          { binding: 4, resource: { buffer: out } },
+        ],
+      });
+      const enc = device.createCommandEncoder({ label: `cockpit.occlusionBake.${lod}` });
+      const pass = enc.beginComputePass({ label: `cockpit.occlusionBake.${lod}` });
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, group);
+      pass.dispatchWorkgroups(Math.ceil(count / 64));
+      pass.end();
+      device.queue.submit([enc.finish()]);
+      acct.did(`occlusion bake ${lod} vertices ${first}-${first + count - 1}`);
+      yield;
+    }
   }
   void device.queue.onSubmittedWorkDone().then(() => temp.forEach((b) => b.destroy()));
   return out;
