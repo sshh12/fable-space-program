@@ -114,11 +114,22 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   than 0", `r37-before.log`), green with the word (`r37-after.log`: commit-weld, adversarial-claims, carry-replan,
   37 passed). AN ISLAND'S BYTES CHANGE AGAIN FOR A MEMBER THAT WAS COMMITTED ('none' -> 'committed'). Not done: the
   word again after a restore from a version-3 checkpoint (the request's status line says where it would go).
-- GROUP B (i), THE FIRST-TOUCH COMMIT (`UniverseHost.firstTouch`; `holder.commit` joins the port, 69 members, and
-  the mirror's two sides; switch `U4.firstTouch`; the third case of `commit-weld.test.ts`): IN THE WORKING TREE,
-  not committed, to be proven after the island gate. Taken before the proofs owed (F14's order) because it is what
-  the lead's item 1 found missing for the server's cloud entered by value (nothing at the host committed a touched
-  copy). `AdvanceReport.flushNow` (the other half of group B (i)): NOT DONE.
+- GROUP B (i), THE FIRST-TOUCH COMMIT: BUILT, FOUND NOT TO HOLD, AND TAKEN BACK OUT OF THE TREE (diff kept:
+  `out/scratch/universe-directory/f16/groupB-i-firstTouch.diff`; run `b1-after.log`). THE WIRING: `UniverseHost.
+  firstTouch(h, report)` at the head of `absorb`: a copy the advance touched (a `collision` event names it, an
+  operation a touch makes names it, `split destroy merge capture release outcome`, or it is free and in contact) and
+  that the directory granted is committed (`holder.commit`, which joins the port: 69 members, both sides of the
+  mirror), the effects drained at once; switch `U4.firstTouch`; the case: commit-weld's covers committed by nobody
+  but the host. WHAT THE CASE FOUND: the host committed all three at their first touch (each once, each told
+  'committed') AND NOTHING WELDED: at the commit of the first of two touching copies, `claims.commit`'s U5 rule (`U5.
+  claimed`: "a claimed ship that overlaps another parked one is a pair like any other") made the other, still a copy
+  at that moment and in contact with it, A CLEARING PAIR: contact between the two is off until they are clear. U5 is
+  for ships PARKED inside each other; two copies the island has in contact are not that. THE CURE DESIGNED (not
+  built): the copies the host commits for one advance are committed as one call (`holder.commit` takes the list, or
+  a `touching` list beside the vessel) and none of them is a clearing pair of another; the strict proxy's test
+  (`port.test.ts:156`) uses `holder.commit` as its example of a call beyond the port and needs another example.
+  Taken before the proofs owed because it is what the lead's item 1 found missing for the server's cloud entered by
+  value. `AdvanceReport.flushNow` (its other half): NOT DONE.
 - ITEM 4 (F14's order), the rest: not begun.
 - ONE PROCESS MISS (item 2): the signature line of `seatInput` in `src/universe/sessions.ts` was changed once with
   `sed -i` (the type of its first parameter widened), not with the Edit tool; the line was read back and is what the
