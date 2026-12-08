@@ -45,8 +45,8 @@ MISSES FIRST (builder 15, running; 06:15Z):
   transaction whose timer was late by most of a grain takes the lag over the line. Builder 14's red: 219.33 =
   wait 208.5 + commit 10.5 (the commit's p95 about 7). NOT CHANGED: the margin is a setting with a default
   (`server/config.ts`), and a host with a 1 ms timer (the deployment's Linux) has 15 ms more room; the lead's word.
-- ITEM 3, IN PART: `mix` GREEN IN BOTH SHAPES (item 3 below); `mix-arch` and the kill ranges NOT YET FLOWN (the
-  series was stopped at 06:02Z before `mix-arch` brought a stack up, for item 4's proofs; it resumes after them).
+- ITEM 3, IN PART: `mix` AND `mix-arch` GREEN IN BOTH SHAPES (item 3 below); THE KILL RANGES IN FLIGHT from 07:21Z
+  (`b15/runs.sh K1 kill-0 ... kill-198`, one isolate, seeds 0 to 199 in twelve ranges).
   EACH MIX HOLDS THE STACK SLOT ABOUT 31.5 MINUTES (30 minutes of the mix, its two bases and the stack's start and
   stop); a kill range of 18 points about 14 minutes. NOT BEGUN: item 5.
 
@@ -131,6 +131,18 @@ MISSES FIRST (builder 15, running; 06:15Z):
    | commit p50 / p99; transactions | 4.4 / 9.8 ms; 4.73 a second | 2.7 / 5.9 ms; 4.75 a second |
    | Postgres (summed working sets, max; vCPU) | 244 MB; 0.013 | 243 MB; 0.008 |
    Each held the stack slot 31.6 minutes (the worker run waited 9.5 minutes before it for another builder's job).
+   **`mix-arch` (`MIX_AWAY_MIN_S=90 MIX_AWAY_MAX_S=138 MIX_LABEL=architecture`: each pilot away between two flights),
+   BOTH SHAPES, ONE RUN EACH: GREEN** (`b15/runs.sh M1 mix-arch mix-arch+w`; `b15/mix-architecture-mix-arch[-w]-M1.json`):
+   | | one isolate (06:09Z, served e2f19605) | the islands in a worker (06:41Z, served 70bdd828) |
+   |---|---|---|
+   | vCPU (row 0.15) | **0.079** | **0.142** |
+   | RSS mean / max (row 0.75 GB) | 601 / 655 MB | 612 / 673 MB |
+   | the main thread | 2.8 % | 7.0 % (`seam.exchange` 18.0 ms a second, `seam.door` 4.5) |
+   | flights; integrated objects a client (the architecture's 0.75) | 49; 0.80 | 48; 0.75 |
+   | socket a client; commit p99 | 1,740 B/s; 11.6 ms | 1,748 B/s; 8.2 ms |
+   Each held the stack slot 32 to 40 minutes (the worker run's 40 hold a wait for another builder's job before its
+   stack). WHAT IT SAYS: at the architecture's own ratio the worker shape costs 0.142 vCPU where one isolate costs
+   0.079: its fixed cost (the seam's exchanges on the main thread, a second thread's passes) is most of it.
 
 **BUILDER 14's RUNNING STATE (2026-12-03 from 23:28Z machine time, kept true at every commit; builder 13's list
 below it stands where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 14, IN ORDER: (1) what stood
