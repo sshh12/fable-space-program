@@ -40,7 +40,8 @@ interface ClassSpec {
   masts: { count: 2 | 3; radius: number; baseHalf: number; topHalf: number; sag: number };
   flood: { count: number; radius: number; height: number };
   farms: { scale: number; lh2: boolean };
-  water: { columnHeight: number; tankRadius: number; tankHalfHeight: number };
+  /** The deluge's water tower (null: a light pad's deluge is fed from the farm; the tower's column does not scale down). */
+  water: { columnHeight: number; tankRadius: number; tankHalfHeight: number } | null;
   crawler: { trackWidth: number; median: number } | null;
   cameras: number;
 }
@@ -81,7 +82,7 @@ const CLASS: Record<Cls, ClassSpec> = {
     masts: { count: 2, radius: 34, baseHalf: 2.2, topHalf: 0.5, sag: 3.5 },
     flood: { count: 4, radius: 36, height: 18 },
     farms: { scale: 0.45, lh2: false },
-    water: { columnHeight: 16, tankRadius: 3.2, tankHalfHeight: 2.4 },
+    water: null,
     crawler: null,
     cameras: 1,
   },
@@ -313,19 +314,19 @@ function layout(defs: DefLibrary, site: LaunchSiteDef, pad: PadDef, reference: P
   }
   const W = C.water;
   const water = { x: -120 * D + jitter(5 * D), z: -110 * D + jitter(5 * D) };
-  put('pad.waterTower', water.x, water.z, 0, { columnHeight: W.columnHeight, tankRadius: W.tankRadius, tankHalfHeight: W.tankHalfHeight, labels: 'h2o@135,0.34' });
+  if (W) put('pad.waterTower', water.x, water.z, 0, { columnHeight: W.columnHeight, tankRadius: W.tankRadius, tankHalfHeight: W.tankHalfHeight, labels: 'h2o@135,0.34' });
   const terminal = { x: -150 * D + jitter(6 * D), z: 62 * D + jitter(4 * D) };
   const tSize = cls === 'heavy' ? [32, 14, 7] : cls === 'medium' ? [24, 12, 6] : [16, 10, 5];
   put('pad.building', terminal.x, terminal.z, 0, { sizeX: tSize[0]!, sizeZ: tSize[1]!, height: tSize[2]! });
   const pump = cls === 'light' ? null : { x: -(C.apronHalf * 0.4), z: -(C.apronHalf * 0.6) };
   if (pump) put('pad.building', pump.x, pump.z, 90, { sizeX: cls === 'heavy' ? 12 : 9, sizeZ: cls === 'heavy' ? 8 : 6, height: cls === 'heavy' ? 4.5 : 4 });
-  // The water main from the tower to the pump house by the apron (or to the apron's corner).
-  {
-    const tx = pump ? pump.x - 4 : -C.apronHalf;
-    const tz = pump ? pump.z : -C.apronHalf * 0.7;
+  // The water main from the tower to the pump house by the apron.
+  if (W && pump) {
+    const tx = pump.x - 4;
+    const tz = pump.z;
     const sx = water.x + W.tankRadius * 0.9;
     const sz = water.z;
-    put('pad.pipeRun', sx, sz, (Math.atan2(tx - sx, -(tz - sz)) / DEG + 360) % 360, { length: r1(Math.hypot(tx - sx, tz - sz)), radius: cls === 'light' ? 0.25 : 0.5, count: 1, height: 1.5, material: 'paint-red', loopEvery: 200 });
+    put('pad.pipeRun', sx, sz, (Math.atan2(tx - sx, -(tz - sz)) / DEG + 360) % 360, { length: r1(Math.hypot(tx - sx, tz - sz)), radius: 0.5, count: 1, height: 1.5, material: 'paint-red', loopEvery: 200 });
   }
   const crawlerLength = C.crawler ? r1(330 * D) : 0;
   if (C.crawler) put('pad.crawlerway', -(C.apronHalf + crawlerLength / 2 + 1), 0, 90, { length: crawlerLength, trackWidth: C.crawler.trackWidth, median: C.crawler.median });
@@ -368,7 +369,7 @@ function layout(defs: DefLibrary, site: LaunchSiteDef, pad: PadDef, reference: P
   // Stone pads under the farms, the water tower and the terminal; berms between the farms and the pad with a
   // gap where the lines pass; scorch fans at the trench's exits; lamp posts along the access road.
   const stone: string[] = farms.map((f) => `${pt(m, f.x, f.z).join(',')},${r1(f.hx + 8)},${r1(f.hz + 8)},${bearing(m, f.h)}`);
-  stone.push(`${pt(m, water.x, water.z).join(',')},${r1(W.tankRadius * 2.3)}`);
+  if (W) stone.push(`${pt(m, water.x, water.z).join(',')},${r1(W.tankRadius * 2.3)}`);
   stone.push(`${pt(m, terminal.x, terminal.z).join(',')},${tSize[0]! / 2 + 10},${tSize[1]! / 2 + 9},0`);
   const berms: string[] = [];
   for (const f of farms) {

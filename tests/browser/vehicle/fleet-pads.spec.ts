@@ -70,9 +70,9 @@ test('the dressed pads: each class by day, a night pad, a lift-off, the Madrakah
     await shoot(page, 'medium-kalae-lc3-kestrel-liftoff-plus3s', [[2.4, 0.08, 150], [0.9, 0.02, 110]]);
   }
   if (wants('row')) {
-    // The integration lab on the real terrain: from 2 km east of the middle of the Madrakah row, 400 m up, along
-    // the row toward its northern pads, the sun of a Madrakah morning.
-    await openPage(page, '/labs/integration/?hud=0&governor=off&without=cockpit&scene=pad&fov=50', { timeoutMs: 240_000 });
+    // The integration lab on the real terrain: from 2 km south-east of LC-8 in the middle of the Madrakah row,
+    // 120 m up, along the row toward its northern pads with a long lens, the sun of a Madrakah morning.
+    await openPage(page, '/labs/integration/?hud=0&governor=off&without=cockpit&scene=pad&fov=24', { timeoutMs: 240_000 });
     await page.evaluate(() => {
       type Lab = Window & { __integration?: IntegrationLab };
       const lab = (window as Lab).__integration!;
@@ -85,7 +85,7 @@ test('the dressed pads: each class by day, a night pad, a lift-off, the Madrakah
         return { bodyId: site.bodyId, latDeg: p.latDeg + n / (R * rad), lonDeg: p.lonDeg + e / (R * rad * Math.cos(p.latDeg * rad)), alt: (typeof p.padElevation === 'number' ? p.padElevation : 0) + up };
       };
       lab.setSun(at('lc-8', 0, 0, 0), 115, 32);
-      lab.lookFromTo(at('lc-7', 2000, -600, 400), at('lc-10', 0, 0, 30));
+      lab.lookFromTo(at('lc-8', 1700, -1000, 120), at('lc-9', 0, 0, 20));
     });
     await waitIdle(page, 120, 240_000);
     const s = await saveScreenshot(page, 'fleet-pads', 'madrakah-row-2km');
