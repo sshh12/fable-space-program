@@ -2270,7 +2270,7 @@ export class IslandImpl implements Island {
   /** Vessels the collisions of the step under way made when their vessels' steps were over: not stepped in this tick. Empty between steps. */
   private readonly late = new Set<Vessel>();
   /** A predicting island's nascent pairs as they stood before its own upkeep of the latest control tick (not state): see `settleNascent`. */
-  private nascentBefore: { tick: number; pairs: NascentPair[] } | null = null;
+  private nascentBefore: { tick: number; pairs: NascentPair[]; born: NascentPair[] } | null = null;
   /** The groups that took the sub-stepped path together since the last control tick (authoritative, `recordOps`; not state). */
   private readonly contactGroups: Rec[][] = [];
   /** What a replica holds of each member in contact since its last outcome (authoritative, `recordOps`; not state: `contactOutcomes`). */
@@ -3071,8 +3071,9 @@ export class IslandImpl implements Island {
       if (this.recs.length > this.deps.rules.docking.islandVesselBudget) this.mergeFragments();
     }
     this.refreshMargins();
-    // A predicting island judges its pairs on states the server may still correct at this tick: it keeps what it had (`settleNascent`).
-    this.nascentBefore = this.mode === 'predict' && this.nascentPairs.length > 0 ? { tick: this.tick, pairs: this.nascentPairs.slice() } : null;
+    // A predicting island judges its pairs on states the server may still correct at this tick: it keeps what it had
+    // (`settleNascent`), and what the server's operations of the tick bring, an empty list's included.
+    this.nascentBefore = this.mode === 'predict' ? { tick: this.tick, pairs: this.nascentPairs.slice(), born: [] } : null;
     this.clearNascent();
     this.watchThresholds();
   }
@@ -3267,15 +3268,26 @@ export class IslandImpl implements Island {
    * of that tick judged the pairs on its own states (pieces a threshold made a step late, a member a blast
    * moved): a pair it let go there is put back, and the pairs are judged again on the states each operation
    * leaves. When the last operation of the tick has been applied the states are the server's, and so is the list.
+   * A PAIR BORN OF AN OPERATION OF THE TICK (a division the server made by a contact the replica does not solve) is
+   * kept with them from the operation that bore it to the tick's last: between two operations the states are of
+   * neither side - one piece told by its outcome, its partner not yet - and a pair let go there is put back when the
+   * partner is told (builder 23; breakupOutcomes seeds 5 and 6: a spent stage's engine born touching its interstage
+   * was let go between the outcome of the one and that of the other, 0.29 m apart, where the server held both).
    */
   private settleNascent(): void {
     const had = this.nascentBefore;
     if (!this.applyingReported || had === null || had.tick !== this.tick) return;
-    // In the order the list had: what it held before the upkeep (of members that are still here), then what came since.
-    const before = new Set(had.pairs.map((p) => `${p.a}\n${p.b}`));
-    const next = had.pairs.filter((p) => this.byVesselId.has(p.a) && this.byVesselId.has(p.b));
-    for (const p of this.nascentPairs) if (!before.has(`${p.a}\n${p.b}`)) next.push(p);
-    this.nascentPairs = next;
+    const key = (p: NascentPair): string => `${p.a}\n${p.b}`;
+    // What came since the upkeep, in the order it came: kept by this record, not by a list a judgement has thinned.
+    const known = new Set([...had.pairs, ...had.born].map(key));
+    for (const p of this.nascentPairs) {
+      if (known.has(key(p))) continue;
+      had.born.push(p);
+      known.add(key(p));
+    }
+    // In the order the list had: what it held before the upkeep, then what came since (of members that are still here).
+    const here = (p: NascentPair): boolean => this.byVesselId.has(p.a) && this.byVesselId.has(p.b);
+    this.nascentPairs = [...had.pairs.filter(here), ...had.born.filter(here)];
   }
 
   /**
