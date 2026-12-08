@@ -38,3 +38,24 @@ to 14 km as the trailer's telephoto takes saw it, B11) at 2560 x 1440 and at the
 fit the pools whatever the lens, or the pools grow (or the finest levels a narrow view asks for degrade) instead of
 failing the page. What must NOT change: the picture and the pools' size at the game's own lenses (fov 50 to 70) and
 the reference images.
+
+## 2026-12-08, picture-stability round 2: the same page on the current tree (pages of d728c210)
+
+The measure's `i-fov8` opened the page above (2560 x 1440) on the pages of commit d728c210: it no longer fails at
+its start; instead the terrain's uploads fail GPU validation and the page stops making frames. The console, in
+order (out/scratch/picture-stability-2/logs/j2a-after-sunrises.log):
+
+    [test-api] GPU uncaptured error: The color attachment [TextureView of Texture "terrain.normals"] has read-write or
+    write-write conflict with another attachment.
+     - While validating colorAttachments[2].
+     - While encoding [CommandEncoder "terrain.upload"].BeginRenderPass([RenderPassDescriptor ""terrain.mipgen.terrain.normals""]).
+     - While finishing [CommandEncoder "terrain.upload"].
+    [test-api] GPU uncaptured error: [Invalid CommandBuffer from CommandEncoder "terrain.upload"] is invalid due to a
+    previous error.
+     - While calling [Queue].Submit([[Invalid CommandBuffer from CommandEncoder "terrain.upload"]])
+
+and the same for colorAttachments[4] of "terrain.normals" and colorAttachments[6] of "terrain.night" (22 such
+errors in 3 s); after them the page's frame loop made no frame the test could wait for in 19 minutes (the test's
+timeout). The same tree at fov 16 and 50 (the round's sunrises, e-plume-far) shows none of it: the mip generation
+of a texture pool writes two layers of one texture in one pass (a render pass with several colour attachments that
+are views of the same texture) once a narrow view asks for many tiles in one upload.
