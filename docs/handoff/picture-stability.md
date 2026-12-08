@@ -10,7 +10,17 @@ brightest inset channel, 1 / 2 / 4 / 8 / 16 x sunlit white at 233 / 242 / 246 / 
 own ray and desaturated by the square of the way to white; alternatives look 5 (shorter: 235 / 246 / 250 / 252 / 253)
 and look 6 (longer: 231 / 239 / 242 / 245 / 247).
 
-STATE (the newest line is the truth): step 1 - the curve written (tonemap.ts HUE_SHOULDERS, looks 4-6 behind the
+STATE (the newest line is the truth): step 2 - j0, THE IMAGE GATE (compare only, BASELINE_EXACT_TRIES=1, actuals in
+out/screens/picture-stability-4/baselines, log out/scratch/picture-stability-4/logs/j0-gate-head.log): 30 OF 33 CLEAN;
+pad-noon (8,972 px, up to 139), pad-sunset (6,189 px, up to 80), shoreline (23,949 px, up to 185) DIFFER - to the
+pixel round 3's j7 numbers on the pages of 0c217bce, before any commit of mine: the ocean's surf commits, not mine.
+A SLIP: j0 was meant to fly HEAD before my first commit; it waited 32 min for its slot and its snapshot was taken
+after my commits 292d809b and 05cad58e (it served 05cad58e). Those commits change no pixel of the game by
+construction (looks 1-3's shader texts are byte-identical to before - out/scratch/picture-stability-4/sameText.ts -
+and the new knobs are off), and the gate agrees: the three that differ differ exactly as before them. Commits: 292d809b
+(items 1, 3, 4 behind the handle; unit tests), 05cad58e and d1b22c48 (the measures). Queued: j1a/j1b, the curve's
+sheets of the 33 checkpoints in two halves. Context: about 65 % left.
+Step 1 - the curve written (tonemap.ts HUE_SHOULDERS, looks 4-6 behind the
 handle), the meter's readback knobs (item 4) written, the scenes of items 1 and 2 written in pictureStability.spec.ts
 (c4-*, k-cabin-*); j0 (the image gate on HEAD before the first commit) queued. Context: about 75 % left.
 
