@@ -1532,7 +1532,10 @@ export function createShell(deps: ShellDeps): Shell {
       const label = m.el.querySelector<HTMLElement>('span');
       if (p && label) named.push({ x: p.x, y: p.y, label });
     }
-    // Pads that stand close together: their names are stacked, one below the other, never over each other.
+    // Pads that stand close together: their names are stacked, one below the other, never over each other - AND NEVER
+    // OVER ANOTHER PAD'S MARK (menu-round, item 4: a name stacked down lay on the diamond of a pad below it, and its
+    // letters were read against that white outline: "Launch Complex 6 (light)" at 1.7:1 in the legibility suite). A
+    // name whose line passes a mark to its right starts right of the last such mark.
     named.sort((a, b) => a.y - b.y || a.x - b.x);
     const line = named[0] ? Math.max(18, named[0].label.offsetHeight + 3) : 0;
     const placed: { x: number; y: number }[] = [];
@@ -1540,7 +1543,10 @@ export function createShell(deps: ShellDeps): Shell {
       let y = n.y;
       for (const p of placed) if (Math.abs(p.x - n.x) < 260 && y < p.y + line && y > p.y - line) y = p.y + line;
       placed.push({ x: n.x, y });
-      const t = y === n.y ? '' : `translateY(${Math.round(y - n.y)}px)`;
+      let dx = 0;
+      const reach = n.label.offsetWidth + line;
+      for (const o of named) if (o !== n && o.x > n.x && o.x - n.x < reach && Math.abs(o.y - y) < line) dx = Math.max(dx, o.x - n.x);
+      const t = y === n.y && dx === 0 ? '' : `translate(${Math.round(dx)}px, ${Math.round(y - n.y)}px)`;
       if (n.label.style.transform !== t) n.label.style.transform = t;
     }
   };
