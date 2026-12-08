@@ -72,3 +72,15 @@ Each bug cured where its cause is, or its cause found where the feedback says "n
 - The night lift-off's exposure: from the ignition the target goes to EV 15 (the flame-lit apron, a small lit area
   brighter than the prior, now counts by its share: METER2 rule 8): the frame near black but for the lit pad and
   the flame (mean luma 0.2 to 0.9). For the lead (a consequence of rule 8, not changed).
+
+## 2026-12-08, picture-stability round 3 (docs/handoff/picture-stability.md, ROUND 3)
+- B11 AT NIGHT: THE FRAME'S CAP OF 16 LIGHTS IS NOT ITS CAUSE. Flown at e-plume-night's own lens (fov 16, 10 km) with the
+  frame's lights recorded every frame, on one job: the effects' old choice (e-plume-night-oldlights) 143.5 blink events
+  of 16 px and more per 100 frames at T 32, period 2, largest 315 px; the effects' lights chosen with a memory
+  (src/render/vfx/lightChoice.ts, 85eeb623: hysteresis 1.5, a light that leaves fades over 0.25 s) 143.25, period 2,
+  largest 268 px - the same. The effects' four lights stay the same set over long stretches while the blinks go on at
+  period 2; what blinks is a bright patch at the foot of the flame on the lower edge of the steam cloud. NOT CURED; the
+  next flight records the simulation's clock and the effects' particle counters every frame.
+- The night lift-off's exposure is again the meter's of before round 2 on every frame (item 1 of round 3): EV 7.1 to
+  15.0 in two seconds (the lit cloud covers 2 % and more, vfx-3's rule) and back to 11.0; the stack, the flame and the
+  lit steam read against the night.

@@ -45,3 +45,14 @@ Each bug cured where its cause is, or its cause found where the feedback says "n
   bounds the sun's glow, bloom and flare, at exposures more open than sunny 16.
 - The image gate: leo-night and leo-nadir-night move (rule 8: the night side's lit geometry counts by its share);
   nothing else. Status: open for the sunlit entry and the lead's re-record.
+
+## 2026-12-08, picture-stability round 3 (docs/handoff/picture-stability.md, ROUND 3)
+- Rule 8 (b)'s log weight is for SUNLIT geometry only (the lead's correction; 4b47f7f6): the lighting writes each
+  pixel's sunlit share ('scene.sunLit'), the meter counts it. leo-night and leo-nadir-night are back on their
+  references (the gate: 0 px); the lunar sunrise's cure stands (0 frames over luma 40, 2.68 EV in a second; the low
+  limb: no white frame).
+- B09 BY DAY: NOT CURED. The meter now measures what the effects draw (848cb65c); at 16 m the sheath is drawn over 2.7 %
+  of the frame (level 3.2e5 cd/m^2) where its hint says 10.4 %: rule 7 cannot act on a drawn share. The white ball is
+  the sheath 2.8 stops over look 3's white at the daylight exposure. A decision on rule 7 for the lead.
+- The tonemap + exposure line (0.31 ms p99): the histogram pass costs 0.018 ms, the disc test nothing; the excess is the
+  tonemap pass's p99 while the meter runs (a stall of the canvas pass in ~1 % of frames). Not cured.
