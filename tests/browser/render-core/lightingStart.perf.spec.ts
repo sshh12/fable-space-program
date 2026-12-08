@@ -336,8 +336,14 @@ test('the lighting\'s creation by form (three sites, two, one) and with the wate
   await withGpuLock(async () => {
     await openPage(page, `${LAB}&stage=1`, { timeoutMs: 240_000 });
     await assertDiscreteGpu(page);
+    // The page's own form, from its address or the run's VITE_CORE_LIGHTING (the address here names none): the
+    // proof that a run's environment reaches its pages' renderer (the image gate prints no line that names it).
+    const pageForm = await page.evaluate(() => window.__lab!.renderer.lightingForm);
+    console.log(`[core] ${LABEL}: the page's own lighting form: '${pageForm}' (VITE_CORE_LIGHTING of this run: ${process.env.VITE_CORE_LIGHTING ?? 'unset'})`);
+    report['pageForm'] = { pageForm, env: process.env.VITE_CORE_LIGHTING ?? null };
+    if (process.env.VITE_CORE_LIGHTING) expect(pageForm, 'the run\'s VITE_CORE_LIGHTING reaches the page').toBe(process.env.VITE_CORE_LIGHTING);
     await page.evaluate(() => window.__lab!.setLoop(false));
-    const tables: [string, string][] = ['WATER_FAR_A', 'WATER_FAR_B', 'WATER_BODY'].map((n) => [`const ${n} = array`, `var<private> ${n} = array`]);
+    const tables: [string, string][] =['WATER_FAR_A', 'WATER_FAR_B', 'WATER_BODY'].map((n) => [`const ${n} = array`, `var<private> ${n} = array`]);
     const noUnroll: [string, string] = ['for (var i = 0u; i < WATER_FAR_N; i++) {', 'for (var i = 0u; i < select(WATER_FAR_N, 0u, frame.time.x < -1.0); i++) {'];
     const variants: StartVariant[] = [];
     for (const form of ['sites', 'sun-loop', 'loop'] as const) {
