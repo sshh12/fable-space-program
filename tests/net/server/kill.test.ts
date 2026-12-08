@@ -282,6 +282,12 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
             if (replayed.inAnIslandAndByValue.length > 0) fail(`a vessel is in an island's checkpoint AND stored by value outside every island (vessel_dyn): ${replayed.inAnIslandAndByValue.join(', ')}`);
           }
 
+          // THE STORE THE NEW PROCESS WILL RESTORE FROM, read here while nothing writes (as the replay is): the open
+          // islands of check 1 are this read's. (Read after the new process is active, as until builder 16, it raced
+          // that process: kill seed 39 found its restored i1, i3, i4 "not the store's open islands i1, i4" where the
+          // replay of the store before the start had restored the same three, tick for tick and hash for hash - the
+          // new process had closed i3 by the time the store was read.)
+          const atKill = await storeView();
           // ---- THE START, and what the new process restored.
           const started = await control('start', 'game');
           await until('the new game process active', async () => (await ops()).state === 'active', 60_000, 100);
@@ -293,9 +299,12 @@ describe('the kill points: combined shape, host stack, one isolate', () => {
           point.islands = after.ready?.islands.length;
           if (!after.ready?.restored) fail('the new process did not restore');
           if ((after.ready?.restoredInexact.length ?? 0) > 0) fail(`restored inexactly: ${after.ready!.restoredInexact.join(', ')}`);
-          // 1. Every island is back: the store's open islands are the process's.
+          // 1. Every island is back: the open islands of the store it restored from are the process's. (What the new
+          // process opened or closed before the store was read again is kept beside the point, not judged.)
           const restored = (after.ready?.islands ?? []).map((i) => i.islandId).sort();
-          if (JSON.stringify(restored) !== JSON.stringify(store.openIslands)) fail(`the islands restored (${restored.join(', ')}) are not the store's open islands (${store.openIslands.join(', ')})`);
+          point.openAtKill = atKill.openIslands;
+          if (JSON.stringify(store.openIslands) !== JSON.stringify(atKill.openIslands)) point.openOnceActive = store.openIslands;
+          if (JSON.stringify(restored) !== JSON.stringify(atKill.openIslands)) fail(`the islands restored (${restored.join(', ')}) are not the store's open islands (${atKill.openIslands.join(', ')})`);
           // 1b. THE ISLAND'S STATE: each island the new process restored stands at the tick AND THE HASH of the store's
           // last durable checkpoint replayed through its journal outside the process.
           if (replayed) {
