@@ -448,7 +448,8 @@ test(`${id}: a night lift-off from a ground camera 10 km away, its first 20 s (B
     // round picture-stability 3 - and with STABILITY_METER=1 what the meter metered, for the replay of its rules.)
     opts: {
       frames: 1200,
-      extra: `(() => { const l = window.__app.frameLights(); return { alt: window.__app.brief().altitudeAsl, n: l.length, lights: l.map((x) => x.kind[0] + x.intensity.toPrecision(4) + "@" + x.distance.toFixed(1)).join(",")${METER ? ', m: globalThis.__core.renderer.meterInput()' : ''} }; })()`,
+      // (And the simulation's clock and the effects' particle counters: what the effects advance by in each frame.)
+      extra: `(() => { const l = window.__app.frameLights(); const s = window.__features.vfx.debug.stats(); return { alt: window.__app.brief().altitudeAsl, ut: window.__app.brief().ut, spawned: s.spawned, alive: s.particles, n: l.length, lights: l.map((x) => x.kind[0] + x.intensity.toPrecision(4) + "@" + x.distance.toFixed(1)).join(",")${METER ? ', m: globalThis.__core.renderer.meterInput()' : ''} }; })()`,
       extraEvery: 1,
     },
   };
