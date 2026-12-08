@@ -2,7 +2,23 @@
 
 ## ROUND 2 (builder of round 2, 2026-12-08; the lead's decisions on round 1's open questions)
 
-STATE (the newest line is the truth): step 3 - FLOWN: B07 cured (0 frames over luma 40, was 614; 1-s rise 2.68 EV,
+STATE (the newest line is the truth): step 4 - THE CHECKPOINTS MY COMMITS MOVE (the lead's word: announce them; the
+list is kept true here; at the end the whole list with crops and the EV table):
+- KNOWN MOVED (another builder's gate on HEAD, told by the lead): leo-night, leo-nadir-night, sweep-rails-warp, by
+  680e51c6 (METER2 rule 8, the meter's sun from the picture's share, METER2_EV_MAX 21, the bloom's clip then at 10
+  stops). Their EVs before and after to the hundredth: being recorded (checkpointMeter.spec.ts, jobs j3a and j3b:
+  each checkpoint captured as the gate captures it, once with the meter's sun as before and once as now; the EV
+  before = HEAD's rules on that load's own metered input, replayed). Which part of 680e51c6 moves each: written
+  here when j3a/j3b are in.
+- Later commits that can move a checkpoint: 5b9c0c17 (the meter's disc share summed over 8 readbacks; the flare's
+  visibility followed over 8 frames: any view with the sun's disc in the frame), 9173644c (the entry's sheath told
+  to the meter by day: reentry-peak-heating if it is sunlit), 862d2b4f (the clip at 11.5 stops and the flare's
+  bound: a view whose exposure is more open than sunny 16 with the sun's disc in it).
+- A DAY CHECKPOINT MOVED BY ITEMS 1 AND 2: none known yet (the recorded daylight meter inputs of the unit fixtures
+  do not move by a bit; the checkpoints' replay is j3a/j3b).
+- NOT MINE (the lead's list): fifteen checkpoints by 1 to 8 levels in at most 93 px on the stack's markings and
+  lc-1's signs (the decal atlas), and shoreline (867 px on the open sea).
+Step 3 - FLOWN: B07 cured (0 frames over luma 40, was 614; 1-s rise 2.68 EV,
 was 13.11; the emergence's flash cured in 5b9c0c17), B08 not worse, the night entry has structure (EV 19.6, nothing
 clipped); the pad's orbs at night do NOT clip at the metered exposure (lamps 3.4 stops over white; the bloom's clip
 changes nothing there). The SUNLIT entry was one white ball (the sheath not told to the meter by day): 9173644c tells
