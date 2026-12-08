@@ -509,7 +509,7 @@ const DOOR_CALLS: Record<Exclude<keyof DirectoryDoor, 'say' | 'inputRow' | 'ship
   batchCount: true,
   flushOut: true,
   nextDueUpMs: true,
-  tell: true,
+  tellAll: true,
   tellShips: true,
   census: true,
   document: true,

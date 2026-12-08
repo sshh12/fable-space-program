@@ -57,7 +57,7 @@ import type { Effect, VehicleFacts } from '@/universe/records';
 import type { SessionInput } from '../db/store';
 import type { FromShard, IslandLine, ShardMetrics, ToShard } from '../link/messages';
 import { decodeSweep, type DecodeSweepReport } from './decodeSweep';
-import { DirectoryCore, rulesOfSettings, type DirectoryDoor, type IslandPart } from './directory';
+import { DirectoryCore, rulesOfSettings, type DirectoryDoor, type IslandPart, type SessionPart } from './directory';
 import { homeGround, ShardGround, type PadGround } from './ground';
 import { LaneExecutor } from './lanes';
 import { seedVessels } from './seed';
@@ -922,9 +922,10 @@ export class ShardCore {
    * What a session is sent of this pass: THE ISLAND'S PART, made here where the host stands (the stream's take
    * with every entry's place, the key or the delta, the near tier, the slow values, the durable tick and the
    * feed's lines), handed to the directory's half, which joins it with what the directory decided for the
-   * session, adds its documents and says the frame (`DirectoryCore.tell`).
+   * session, adds its documents and says the frame (`DirectoryDoor.tellAll`: every session's part of the pass
+   * in one call).
    */
-  private tell(s: Session, second: boolean, half: boolean): void {
+  private partOf(s: Session, second: boolean, half: boolean): IslandPart {
     const u = this.port;
     const part: IslandPart = { stream: this.stream.take(s.accountId, s.key ? { key: s.key, quantise: quantizePose } : null), debris: null, key: null, delta: null, near: [], slow: null, second: null };
     for (const { message: m } of part.stream.entries) {
@@ -1002,11 +1003,7 @@ export class ShardCore {
     // (The second's part of the island: the durable tick, and the feed's lines as the stream made them, without
     // their callsigns: accounts are the directory's.)
     if (second) part.second = { durable: this.stream.durable(s.accountId), lines: this.stream.feedOf(s.accountId) };
-    // THE ACCOUNT'S SHIPS, when the directory's half finds them due: the two figures of a ship that only the holder
-    // of its vessel has (its crew, the delta-v it has left) are made here for the rows it names (request
-    // universe-directory-30), and the frame leaves with them.
-    const ships = this.dir.tell(s.n, part);
-    if (ships !== null) this.dir.tellShips(s.n, shipFiguresOf(this.host, ships));
+    return part;
   }
 
   /** Whether the universe stands and this core makes passes of it (it was started or took a dead isolate's islands over, and the lobby is not closed): a pass of such a core begins with the pass's time. */
@@ -1171,7 +1168,15 @@ export class ShardCore {
     const second = (s: Session): boolean => (up - s.secondAt >= 1000 ? ((s.secondAt = up), true) : false);
     const half = (s: Session): boolean => (up - s.halfAt >= 500 ? ((s.halfAt = up), true) : false);
     const tTell = this.deps.now();
-    for (const s of this.sessions.values()) this.tell(s, second(s), half(s));
+    // EVERY SESSION'S ISLAND PART IS MADE FIRST, THEN ALL ARE HANDED OVER IN ONE CALL (a core in a worker waits for
+    // the directory's thread once a pass, not once a session; safe since the universe's d5c6ee43: making a
+    // session's documents writes no row, so the session after it finds nothing provisional that it left). THE
+    // ACCOUNT'S SHIPS, when the directory's half finds a session's due: the two figures of a ship that only the
+    // holder of its vessel has (its crew, the delta-v it has left) are made here for the rows it names (request
+    // universe-directory-30), that session's frame leaves with them, and the sessions after it are told on.
+    const parts: SessionPart[] = [];
+    for (const s of this.sessions.values()) parts.push({ session: s.n, part: this.partOf(s, second(s), half(s)) });
+    if (parts.length > 0) for (let due = this.dir.tellAll(parts); due !== null; due = this.dir.tellShips(due.session, shipFiguresOf(this.host, due.ids)));
     this.totals.tellMs += this.deps.now() - tTell;
     // The heartbeat (the contract: a restored universe goes on from the up-time of the store's last batch).
     const beat = (this.idle ? this.deps.settings.idleHeartbeatS : 1) * 1000;

@@ -146,17 +146,30 @@ export interface IslandPart {
   second: { durable: DurableMessage | null; lines: FeedLine[] } | null;
 }
 
+/** One session's island part of a pass, for the directory's half to join and say (`DirectoryDoor.tellAll`). */
+export interface SessionPart {
+  session: number;
+  part: IslandPart;
+}
+
+/** A session whose account's ships are due with this frame: the rows whose two figures the holder of their vessels makes (`DirectoryDoor.tellShips`). */
+export interface ShipsDue {
+  session: number;
+  ids: string[];
+}
+
 /**
  * THE DOOR: every call the shard's core makes on the directory's half. Each is synchronous and takes and gives
  * plain data (it crosses a thread by structured clone). `say`, `inputRow` and `shipsDue` wait for nothing: a
  * core in a worker keeps them and hands them over, in order, at the head of its next call.
  *
- * WHAT A PASS COSTS A CORE IN A WORKER IS ONE CALL A SESSION (`tell`), and one more for a session whose ships
- * are due. The pass's time is read before the pass is handed over and its batches leave when its end is noted
- * (`./split.ts`): neither is a call. (One call a pass for every session waits for the universe: while making a
- * session's clock message marks the directory, request universe-directory-31 item 2, the batch a session's
- * island part hands to the store must be made AFTER the session before it was told, or every later session's
- * clocks and prompts wait behind a mark that changed nothing.)
+ * WHAT A PASS COSTS A CORE IN A WORKER IS ONE CALL (`tellAll`: every session's part at once), and one more for
+ * each session whose ships are due (once in `shipsEveryS`, and after a seat changed). The pass's time is read
+ * before the pass is handed over and its batches leave when its end is noted (`./split.ts`): neither is a call.
+ * (Every session's island part is made before the first session is told. That order waited for the universe's
+ * d5c6ee43: until it, making a session's clock message wrote a row of `chain`, which stood unflushed before the
+ * next session's `DirectoryDocuments.take` and held that session's clocks and prompts; request
+ * universe-directory-31 item 2.)
  */
 export interface DirectoryDoor {
   /** Something the shard says: it leaves with the pass's batch (`flushOut`), in the order it was said on either side. */
@@ -208,12 +221,14 @@ export interface DirectoryDoor {
 
   nextDueUpMs(): number | null;
   /**
-   * What a session is sent of this pass: the island's part joined with the directory's, the frame assembled and
-   * said. When the account's ships are due it returns the ids of their rows INSTEAD of saying the frame: the
-   * core hands their figures to `tellShips`, which says it.
+   * WHAT EVERY SESSION IS SENT OF THIS PASS, in the order given: each one's island part joined with the
+   * directory's, its frame assembled and said. It stops at the first session whose account's ships are due and
+   * returns the ids of their rows INSTEAD of saying that frame (null: every session is told): the core hands
+   * their figures to `tellShips`, which says the frame and goes on with the sessions that wait, to the next
+   * such session or the end.
    */
-  tell(session: number, part: IslandPart): string[] | null;
-  tellShips(session: number, figures: readonly ShipFigures[]): void;
+  tellAll(parts: readonly SessionPart[]): ShipsDue | null;
+  tellShips(session: number, figures: readonly ShipFigures[]): ShipsDue | null;
 
   /** The census of a sphere at its bounded cost (null: beyond this pass's one build, ask again next pass). The expiry sweep runs first when it is due. */
   census(soi: string, since: number | null, frozen: boolean): CensusAnswer | null;
@@ -303,6 +318,9 @@ export class DirectoryCore implements DirectoryDoor {
   private readonly censusKept = new Map<string, { atUp: number; snapshot: CensusDocument | null; deltas: Map<number, CensusDocument>; unknown: Set<number> }>();
   private censusBuiltInPass = false;
   private readonly censusCounts = { snapshots: 0, deltas: 0, fromKept: 0, waited: 0 };
+  /** The sessions of the pass that are not told yet (`tellAll` stopped at one whose ships are due), and how far it came. */
+  private untold: readonly SessionPart[] = [];
+  private untoldAt = 0;
   /**
    * WHERE THE DIRECTORY OUTLIVES ITS ISLANDS' HOST (`DirectoryDeps.outlivesHost`): every input an island took whose
    * client has been told neither `ack` nor `drop` yet, by session and the client's number (`unanswered`); the
@@ -417,6 +435,11 @@ export class DirectoryCore implements DirectoryDoor {
   hostGone(gone: HostGone, lostAfter: number): { islands: string[]; frozen: 'drain' | 'recovering' | null } {
     this.docs!.hostGone(gone);
     this.hostless = true;
+    // (The sessions whose island part the dead core had handed over and that waited behind one whose ships' figures
+    // it never made are told nothing of that pass: the island comes back whole, and what the directory decided
+    // for them was not taken yet.)
+    this.untold = [];
+    this.untoldAt = 0;
     this.settled.clear();
     const settle = (session: number, seq: number): void => {
       let seqs = this.settled.get(session);
@@ -720,7 +743,30 @@ export class DirectoryCore implements DirectoryDoor {
     return this.u.nextDueUpMs();
   }
 
-  tell(session: number, part: IslandPart): string[] | null {
+  tellAll(parts: readonly SessionPart[]): ShipsDue | null {
+    this.untold = parts;
+    this.untoldAt = 0;
+    return this.tellOn();
+  }
+
+  /** The sessions that wait are told, in order, up to the first whose ships are due. */
+  private tellOn(): ShipsDue | null {
+    while (this.untoldAt < this.untold.length) {
+      const p = this.untold[this.untoldAt++]!;
+      const ids = this.tellOne(p.session, p.part);
+      if (ids !== null) return { session: p.session, ids };
+    }
+    this.untold = [];
+    this.untoldAt = 0;
+    return null;
+  }
+
+  /**
+   * What one session is sent of this pass: the island's part joined with the directory's, the frame assembled
+   * and said. When the account's ships are due it returns the ids of their rows INSTEAD of saying the frame
+   * (`tellShips` says it).
+   */
+  private tellOne(session: number, part: IslandPart): string[] | null {
     const s = this.seats.get(session);
     if (!s) throw new Error(`shard: session ${session} is told of its island and the directory holds no such session`);
     const u = this.u;
@@ -736,9 +782,9 @@ export class DirectoryCore implements DirectoryDoor {
     // The clocks as they stand, when the session was last sent another (the end of the resume window moves the
     // live clock's schedule without an effect of its own): a client stamps by them, so it is told at once.
     // (EVERY SESSION, EVERY PASS: each of the two messages is made once here and its clock put into text once, for
-    // the session's two clocks and for the gateway's below. THE OWN CLOCK'S MESSAGE IS MADE EVERY PASS WHETHER OR
-    // NOT IT IS SENT, and that is not free to change: making it marks the directory, see the hand-off, so a
-    // session's pass makes a batch with it.)
+    // the session's two clocks and for the gateway's below. Making a document writes nothing since the universe's
+    // d5c6ee43, `UniverseCore.reading`: until it the own clock's message wrote a row of `chain` behind every
+    // flying session's pass.)
     const own = clockMessageOf(u, s.accountId, 'own');
     const live = clockMessageOf(u, s.accountId, 'live')!;
     const ownText = own ? JSON.stringify(own.clock) : null;
@@ -793,11 +839,12 @@ export class DirectoryCore implements DirectoryDoor {
     return null;
   }
 
-  tellShips(session: number, figures: readonly ShipFigures[]): void {
+  tellShips(session: number, figures: readonly ShipFigures[]): ShipsDue | null {
     const s = this.seats.get(session);
     if (!s) throw new Error(`shard: session ${session} is told its ships and the directory holds no such session`);
     s.out.push(shipsOf(this.u, s.accountId, figures));
     this.frame(s);
+    return this.tellOn();
   }
 
   /** What waits for the session leaves as one frame of the wire codec (a `handles` message of the link's table first when it grew). */
