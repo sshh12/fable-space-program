@@ -93,7 +93,7 @@ import {
   type StepMode,
   type ThresholdOutcome,
 } from './api';
-import { COMMAND_AUTHORITY, POSE_CORRECTION_MAX_ANGLE, POSE_CORRECTION_MAX_DISTANCE, POSE_CORRECTION_MAX_RATE, POSE_CORRECTION_MAX_SPEED } from './api';
+import { COMMAND_AUTHORITY, INPUT_REPLICATION, POSE_CORRECTION_MAX_ANGLE, POSE_CORRECTION_MAX_DISTANCE, POSE_CORRECTION_MAX_RATE, POSE_CORRECTION_MAX_SPEED } from './api';
 import { ArmedTier, type ArmedModel } from './armed';
 import { GROUND_GATE_MARGIN, groundGate, IslandEnv, regimeAltitude, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
@@ -3543,6 +3543,9 @@ export class IslandImpl implements Island {
    */
   applyInput(input: IslandInput): InputReceipt {
     if (!Number.isFinite(input.tick)) return { appliedTick: this.tick, accepted: false, reason: 'Invalid tick' };
+    // AN INPUT A REPLICA DOES NOT APPLY (`INPUT_REPLICATION`, 'authoritative') is refused at once, whatever its tick: not queued.
+    const replicaRefusal = this.replicaRefuses(input);
+    if (replicaRefusal !== null) return { appliedTick: this.tick, accepted: false, reason: replicaRefusal };
     if (input.tick > this.tick) {
       this.queue.push(input);
       return { appliedTick: input.tick, accepted: true };
@@ -3594,19 +3597,31 @@ export class IslandImpl implements Island {
     for (const i of this.queue) {
       if (i.tick > this.tick) continue;
       due = true;
-      if (i.kind !== 'controls' && i.kind !== 'reference') return true;
+      // (The table's column: a kind that steps when due whatever becomes of it.)
+      if (INPUT_REPLICATION[i.kind].steps === 'always') return true;
     }
     if (!due) return false;
-    for (const i of this.queue) if (i.tick <= this.tick && !this.refusedAtTheHelm(i as Extract<IslandInput, { kind: 'controls' | 'reference' }>)) return true;
+    for (const i of this.queue) if (i.tick <= this.tick && !this.refusedAtTheHelm(i)) return true;
     return false;
   }
 
-  /** The levers or the navball's reference will be refused when applied now (the conditions of `applyNow`, read without applying). */
-  private refusedAtTheHelm(input: Extract<IslandInput, { kind: 'controls' | 'reference' }>): boolean {
+  /**
+   * An input of a kind that steps only when it will be applied (`INPUT_REPLICATION`'s 'accepted': the levers and the
+   * navball's reference) will be refused when applied now - the conditions of `applyNow`, read without applying. Throws for
+   * an input of any other kind: no rule here judges one ahead.
+   */
+  private refusedAtTheHelm(input: IslandInput): boolean {
+    if (input.kind !== 'controls' && input.kind !== 'reference') throw new Error(`island: an input of kind "${input.kind}" is not judged ahead (INPUT_REPLICATION states it steps ${INPUT_REPLICATION[input.kind].steps})`);
     const seat = this.seats.get(input.accountId);
     const rec = this.rec(input.vesselId);
     if (!seat || seat.vesselId !== input.vesselId || rec?.pilot !== input.accountId) return true;
     return input.kind === 'controls' && rec.controllable === false;
+  }
+
+  /** Why this island refuses `input` for being a replica's (the predict mode) and of a kind only the authoritative island applies (`INPUT_REPLICATION`); null = it does not. */
+  private replicaRefuses(input: IslandInput): string | null {
+    const row = INPUT_REPLICATION[input.kind];
+    return this.mode === 'predict' && row.replica === 'authoritative' ? `Authoritative only (a replica does not apply a ${input.kind}): ${row.what}` : null;
   }
 
   /**
@@ -3619,7 +3634,7 @@ export class IslandImpl implements Island {
     let t: number | null = null;
     for (const i of this.queue) {
       if (i.tick <= this.tick || (t !== null && i.tick >= t)) continue;
-      if (this.canonicalCut && (i.kind === 'controls' || i.kind === 'reference') && this.refusedAtTheHelm(i)) continue;
+      if (this.canonicalCut && INPUT_REPLICATION[i.kind].steps === 'accepted' && this.refusedAtTheHelm(i)) continue;
       t = i.tick;
     }
     return t;
@@ -3628,6 +3643,9 @@ export class IslandImpl implements Island {
   private carried: AdvanceReport = emptyReport();
 
   private applyNow(input: IslandInput): InputReceipt {
+    // (A replica that holds a queued input of a kind it does not apply - it came in the island's bytes - refuses it here, changing nothing.)
+    const replicaRefusal = this.replicaRefuses(input);
+    if (replicaRefusal !== null) return { appliedTick: this.tick, accepted: false, reason: replicaRefusal };
     // (Whatever changes a member otherwise than its step under its controls does voids what is known of a replica's copy:
     // of every member; where the island follows the break-ups, of the member the input is about, `inputVoids`.)
     if (input.kind !== 'controls') {

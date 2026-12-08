@@ -267,6 +267,60 @@ export type IslandInput =
    */
   | (InputBase & { kind: 'protect'; vesselId: string; on: boolean });
 
+/** What a replica does with an input of one kind (`INPUT_REPLICATION`). */
+export interface InputReplication {
+  /**
+   * 'apply': A REPLICA APPLIES IT (`applyInput`) AT ITS TICK, as the authoritative island did: it changes state that is in
+   * the island's bytes and hash (`what`), which no operation tells. 'authoritative': AUTHORITATIVE-ONLY - what it drives is
+   * the authoritative island's to do and reaches a replica otherwise (`what` says how): refused on a replica.
+   */
+  readonly replica: 'apply' | 'authoritative';
+  /**
+   * WHETHER AN INPUT OF THE KIND THAT COMES DUE IN AN ADVANCE MAKES THE ISLAND STEP AT ITS TICK: 'always' - accepted or
+   * refused (what it will do is not judged ahead); 'accepted' - only when it will be applied (judged from what a rails
+   * advance does not change: `IslandImpl.refusedAtTheHelm`).
+   */
+  readonly steps: 'always' | 'accepted';
+  /** What it changes of the island's state (in its bytes and hash) - or, authoritative-only, what it drives and how a replica is told the result. */
+  readonly what: string;
+}
+
+/**
+ * WHAT A REPLICA DOES WITH AN ISLAND INPUT - THE ONE TABLE (request contact-docking-8; the lead's decision on request
+ * universe-directory-6: THE WIRE CARRIES AN ISLAND INPUT IT HAS NO CARRIER OF ITS OWN FOR AS ONE OPERATION `{ op: 'input';
+ * input: bytes }` IN THE ISLAND'S OWN INPUT ENCODING, `encodeIslandInput` / `decodeIslandInput` of ./codec.ts, stamped at the
+ * input's tick, in place of saying the whole island again to every session). For every kind of `IslandInput`:
+ *  - `replica` 'apply': a replica applies it at its tick - whatever carries it to the replica: the control frame (the levers,
+ *    the navball's reference, the helm's commands), the island's events (`stage`, `legs`), the `input` operation (every
+ *    other) - EXACTLY AS THE AUTHORITATIVE ISLAND APPLIED IT: it is the same input, judged on the same state (a seat, a helm,
+ *    the membership), so it is accepted or refused alike. What the authoritative island keeps besides (the twins of the
+ *    members it follows through a contact, an outcome owed for a member whose protection changed) is its own and no state.
+ *    'authoritative': `applyInput` ON A REPLICA (the predict mode) REFUSES IT, changing nothing, with `what` in its reason;
+ *    a replica that holds one queued (it came in the island's bytes) refuses it when it comes due.
+ *  - `steps`: an input QUEUED FOR A LATER TICK that comes due in an advance makes the island step at its tick (this column is
+ *    what `IslandImpl.dueInputMayStep` reads): 'always', or 'accepted' only - a refused one forces no step and makes no
+ *    landing (request contact-docking-6). A TICK AN INPUT MAKES THE ISLAND STEP IS A RUN OF THE STEP SCHEDULE
+ *    (`AdvanceReport.stepped`) AND A LANDING OF THE CANONICAL CUT (./schedule.ts): a replica steps there by the run. An input
+ *    applied at once, where the island stands, makes no step of its own.
+ * `settle` and `setClearing` are host calls, no inputs (request contact-docking-8: they become inputs at the island codec's
+ * next version, a queued one being in the bytes; docs/handoff/contact-docking.md section 20).
+ */
+export const INPUT_REPLICATION: { readonly [K in IslandInput['kind']]: InputReplication } = {
+  controls: { replica: 'apply', steps: 'accepted', what: "the levers and the hold direction latched in the helm's seat" },
+  reference: { replica: 'apply', steps: 'accepted', what: "the velocity reference of the helm's seat" },
+  command: { replica: 'apply', steps: 'always', what: "what the command changes of the vessel and of the commanding seat (`COMMAND_AUTHORITY`): her craft's stack and abort sequence, ports, links, lamps, legs and her control point; the helm's SAS, RCS and fine control" },
+  seat: { replica: 'apply', steps: 'always', what: 'the seats (who sits in which vessel and craft), the attendance, a vacant helm taken, a helm left passed by rule' },
+  helm: { replica: 'apply', steps: 'always', what: "the vessel's helm (its pilot, craft and control part) handed over by its holder" },
+  add: { replica: 'apply', steps: 'always', what: 'the membership: the vessel, its tick of birth and, for an admitted copy, its old head' },
+  remove: { replica: 'apply', steps: 'always', what: 'the membership: the member leaves (its departure)' },
+  reservation: { replica: 'apply', steps: 'always', what: "an admitted copy's reservation, and with it what the weld rule may take (`Island.weldable`)" },
+  destruct: { replica: 'authoritative', steps: 'always', what: "a range-safety destruct is told to a replica by the 'destroy' operation it makes (every part of the vessel, cause 'explosion', stamped at its tick) and the departure that follows; a replica follows that operation as it follows every other, and the input applied as well would destroy the vessel a second time" },
+  timer: { replica: 'apply', steps: 'always', what: "a seat's timers: the latch opened or closed, her levers neutral or zeroed, her seat ended at the grace's end and a helm she held passed by rule" },
+  rate: { replica: 'apply', steps: 'always', what: "the island's clock rate (and with it the canonical cut's grid)" },
+  mergeAt: { replica: 'apply', steps: 'always', what: 'the merge tick the island does not pass' },
+  protect: { replica: 'apply', steps: 'always', what: "the member's protection from every weld (`Island.weldable`)" },
+};
+
 /** The answer to `applyInput`: where the input will be (or was) applied, and why it was refused if it was. */
 export interface InputReceipt {
   /** The tick the input is applied at (`InputAck.appliedTick`). */

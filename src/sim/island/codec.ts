@@ -259,6 +259,59 @@ function rInput(r: Reader, version: number): IslandInput {
   }
 }
 
+/** What an island input states that the island codec version `version` cannot say (the version it came with); null = nothing. */
+function unsayable(i: IslandInput, version: number): string | null {
+  if (version < 2 && i.kind === 'seat' && (i.craftId ?? null) !== null) return 'a seat input that names her craft (it came with version 2)';
+  if (version < 3 && i.kind === 'protect') return 'a protect input (it came with version 3)';
+  if (version < 4 && i.kind === 'reservation' && i.state === 'committed') return "a reservation 'committed' (it came with version 4)";
+  return null;
+}
+
+/**
+ * ONE ISLAND INPUT AS BYTES, STANDING ALONE: THE ISLAND'S OWN INPUT ENCODING (request contact-docking-8; the lead's decision on
+ * request universe-directory-6: the wire carries an island input it has no carrier of its own for as ONE operation `{ op:
+ * 'input'; input: bytes }`, these bytes, in place of saying the whole island again to every session). The blob: THE ISLAND
+ * CODEC VERSION it is written in (u16, as an island blob's header states it), then the input EXACTLY AS AN ISLAND BLOB OF THAT
+ * VERSION WRITES A QUEUED INPUT (`wInput`: its kind, tick, account, sequence and fields) and nothing after it. So there is ONE
+ * encoding of an input: the queue in an island's bytes (a checkpoint's, the journal's), and the wire's.
+ * WRITTEN IN `ISLAND_CODEC_VERSION` (5). `version` writes an older one (for what was recorded in them, as `encodeIsland`),
+ * refusing ('format') what that version cannot state: a seat that names her craft (2), a `protect` (3), a reservation
+ * 'committed' (4). Nothing of an island's own bytes changes by this.
+ */
+export function encodeIslandInput(input: IslandInput, version: 1 | 2 | 3 | 4 | 5 = ISLAND_CODEC_VERSION): Uint8Array {
+  const cannot = unsayable(input, version);
+  if (cannot !== null) throw new IslandOpError('format', `${cannot} is not written in version ${version}`);
+  const w = new Writer();
+  w.u16(version);
+  wInput(w, input, version);
+  return w.done();
+}
+
+/**
+ * The island input `encodeIslandInput` wrote. A READER OF THIS BUILD TAKES THE VERSIONS THE ISLAND CODEC READS
+ * (`ISLAND_CODEC_FIRST_VERSION` to `ISLAND_CODEC_VERSION`, as `decodeIsland`), each as it meant then (a version-1 seat names
+ * no craft: she sits in the craft of the vessel's helm; a version-3 reservation 'none' is 'none'). Throws `IslandOpError`:
+ * 'version' for a version this build does not read; 'format' for bytes that are not one input of their version, whole (cut
+ * short, an unknown kind or value, bytes after it, or what that version cannot state).
+ */
+export function decodeIslandInput(bytes: Uint8Array): IslandInput {
+  let input: IslandInput;
+  let version: number;
+  try {
+    const r = new Reader(bytes);
+    version = r.u16();
+    if (version < ISLAND_CODEC_FIRST_VERSION || version > ISLAND_CODEC_VERSION) throw new IslandOpError('version', `island codec version ${version} is not one this build reads (${ISLAND_CODEC_FIRST_VERSION} to ${ISLAND_CODEC_VERSION})`);
+    input = rInput(r, version);
+    if (r.left !== 0) throw new IslandOpError('format', `the input is followed by ${r.left} bytes its version does not read`);
+  } catch (e) {
+    if (e instanceof IslandOpError) throw e;
+    throw new IslandOpError('format', `the input does not read: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const cannot = unsayable(input, version);
+  if (cannot !== null) throw new IslandOpError('format', `${cannot} in an input of version ${version}`);
+  return input;
+}
+
 const defsHashCache = new WeakMap<object, string>();
 function defsHashOf(deps: IslandDeps): string {
   let h = defsHashCache.get(deps.defs);
