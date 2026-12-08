@@ -28,7 +28,9 @@ KESTREL DOCKED" CANNOT BE SHOWN - the aft port is type H, a Kestrel carries a ty
 the Pelican Heavy depot carry an H), and the vehicle lab has no docked scene. And THE LAND CANNOT LIE WHOLLY INSIDE
 THE MOULD LINE: the port's 2.9 m flange in its base plane 2.0 m from the axis stands outside the 2.2 m hull beyond
 0.917 m to either side; the alcove's shoulders carry it there (the core's model reaches 2.50 m from its axis).
-Items 4 and 5 not begun.
+ITEM 3b (the lead's added item, Madrakah's earthworks in its ground's tone) COMMITTED (fc368786) with its pictures;
+ITEM 4 (the wordmarks from the turntable) COMMITTED (da133ae3): AZIMUTH and SOLSTICE read from the menu's first
+view (pictures on 37b2af9b). ITEM 5 NOT BEGUN (its section).
 
 | Item | State | Commit |
 |---|---|---|
@@ -36,7 +38,9 @@ Items 4 and 5 not begun.
 | 2 fleet-data-9 (a), the Kestrel LF's tower | `kestrel-les-lf` (builder 2's files), the corpus's two solstice-kestrel blobs re-recorded and re-pinned; golden flight 38 of 39, d534fd6218d2189d | c9b6ff59 |
 | 3 fleet-data-9 (b), the Atoll's aft port | `module.hab` param `alcoves`: a faired docking alcove round the port; the pin in seats.test.ts dropped | 039edf34 |
 | 4 The wordmarks from the menu's turntable | at the azimuth the turntable opens on (306 degrees) and half a turn from it, longer, under a thin veil (`markingsFrost` 0.1) | da133ae3 |
-| 3b (the lead's added item) Madrakah's earthworks in its ground's tone | the site's stone takes the region table's gravel albedo, read from the terrain's set.json at run time | (this commit) |
+| 3b (the lead's added item) Madrakah's earthworks in its ground's tone | the site's stone takes the region table's gravel albedo, read from the terrain's set.json at run time | fc368786 |
+| 2 (restated) the Kestrel LF's fleet flights | tests/unit/session/fleetFlights.json: the two flights of the vehicle restated, their laws unchanged | f823920f |
+| 5 A far pad as one merged model | NOT BEGUN | - |
 
 ### Item 5 (a far pad as one merged model): NOT BEGUN
 
@@ -92,6 +96,14 @@ the red one, clear of the roundels at 76 to 104 / 256 to 284 degrees and the ste
 `markingsFrost` (the most frost the ink takes; 0.33 absent, as before) 0.1 on both: the frost's veil greyed the
 yellow and the red toward the frosted skin at a third. meridian-lunar's 56 models hash as before; of every model
 only azimuth-s1.markings and solstice-s1.markings change.
+PICTURES (the game's menu, 1280 x 720, fleet-turntable.spec.ts with FLEET_TURNTABLE_STILL=1 - the page prefers
+reduced motion, so the turntable holds the view it opens on - FLEET_TURNTABLE_ONLY=azimuth-pathfinder,
+solstice-kestrel; pages of 37b2af9b, which holds da133ae3; both crafts on lc-1), looked at,
+out/screens/fleet-pads/b3-turntable/: azimuth-pathfinder/menu-turntable.png (AZIMUTH reads down the first stage,
+yellow on the frosted grey, every letter, facing the camera; crop-azimuth-pathfinder.png 3x), solstice-kestrel/
+menu-turntable.png (SOLSTICE reads down the first stage in red on the white, facing the camera). A first run on the
+pages of a43799c6 did not start: "Failed to fetch dynamically imported module: src/app/boot.ts" (the page, not this
+package's; the run after it on 37b2af9b passed).
 
 ### Item 3: request fleet-data-9 (b), the Atoll's docking alcove
 
