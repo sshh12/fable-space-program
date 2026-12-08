@@ -46,7 +46,7 @@ import { v3 } from '@/core/math/vec3';
 import { createDockingPilot } from '@/pilot';
 import { decodeIsland } from '@/sim/island';
 import { UNCARRIED } from '@/universe/messages';
-import { FERRY_PORT, STATION_PORT, tandemLibrary } from '../docking/dockSession';
+import { armTargetPort, FERRY_PORT, STATION_PORT, tandemLibrary } from '../docking/dockSession';
 import { islandAt, orbiter, PILOT, setup } from '../sim-island/helpers';
 import { contactSettings } from '../../net/client/harness/server';
 import { library, profileOf, World, type Bot } from '../../net/client/harness/world';
@@ -89,6 +89,10 @@ async function mated(target: 'buoy' | 'station', owners?: readonly string[]): Pr
   const lib: DefLibrary = { ...tandem.lib, scenarios: { ...tandem.lib.scenarios, [scenario.id]: scenario } };
   const world = await World.create({ scenario: scenario.id, defs: lib });
   const craft = await world.server.addScenarioCraft(scenario.id, 'ann', { seated: false, ...(owners ? { owners } : {}) });
+  // THE TARGET'S PORT IS ARMED IN THE START, ITS OWNER'S ACT (request netcode-client-7; contact-docking's c5b034cf, craft
+  // sovereignty: a pilot arms only a port of the craft her seat sits in, and the ferry's pilot sits in the ferry):
+  // `armTargetPort` on the vessel as it is entered, before anything steps or is sent.
+  armTargetPort({ island: { members: [{ vessel: craft.vessel }] } });
   const bot = world.addBot('ann', profileOf('rtt150', 3));
   await world.seat(bot, craft.vesselId);
   return { world, bot, lib, scenario, vesselId: craft.vesselId };
@@ -202,8 +206,8 @@ function dockAgainPilot(flight: DockFlight): NonNullable<Bot['pilot']> {
       const key = keyOf(own, FERRY_PORT);
       // (Control from the port: the docking instrument reads the roll to the nearest step of the pair, which the mated pair is not at.)
       commands.setControlPoint!(key);
+      // (Her own port only: the target's is its owner's, armed in the start, `mated`.)
       commands.armPort!(key, true);
-      commands.armPort!(keyOf(own, STATION_PORT), true);
       flight.undocks.push(commands.undock!(key));
       go('away');
       return still;
