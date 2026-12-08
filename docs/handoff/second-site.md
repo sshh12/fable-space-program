@@ -12,9 +12,27 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 - STEP 1, THE TRACE: DONE (1.1 the ground, headless; 1.2 the sea, in pictures). STEP 2 and 3: BUILT (sections
   2 and 3), unit-proved on the working tree (tests/unit/terrain-render, tests/unit/ocean, src/render/terrain,
   src/render/ocean: 216 of 216 in 27 files; boundaries 93; typecheck of the paths; stub scan OK); NOT YET FLOWN.
-- NEXT, IN ORDER (one GPU job at a time): the pictures before / after on pages of the same core
-  (`out/scratch/second-site/pages.mjs`); the image gate (compare only); the ocean's exact spec, ahead-proof and
-  ceilings; the terrain's suites.
+- PICTURES (lab in deterministic mode, `tests/browser/terrain/second-site.spec.ts`; AFTER on pages of d2f1c59e =
+  every change of the round, BEFORE on pages of bd046a00 = d2f1c59e with the round's 10 files of src/render/terrain,
+  src/render/ocean, public/assets/terrain and tools/terrain as they were in 4e0afb7a - the same core, made with
+  `out/scratch/second-site/pages.mjs before d2f1c59e 4e0afb7a`, a commit object on no branch):
+  AFTER `out/screens/second-site/after-d2f1c59e/`, BEFORE `out/screens/second-site/before-bd046a00/` (both
+  flown, every picture looked at); THE SHEETS (before | after): `out/screens/second-site/sheets/madrakah-noon.png`,
+  `madrakah-sunset.png`, `madrakah-filed.png`, `kalae-noon.png`. Madrakah: pale gravel plain, sand and the pale
+  limestone scarp where Ka Lae's basalt stood, no hard-edged patch at 120 m, 600 m, 2 km or 20 km; the sea is
+  WATER again - turquoise over the pale shallows at the cliff's foot, blue-green to blue offshore, surf at the
+  shore. KA LAE'S SHEET: the views without near water are the same to the pixel (pad 0 px, climb 20 km 0 px);
+  the three with near water differ because THE BEFORE PAGE'S OCEAN WAS SWITCHED OFF AT MADRAKAH (the spec visits
+  Madrakah first; its fault, 3.1), so its Ka Lae sea is the dry seabed too - not a pair; job 7 takes Ka Lae alone
+  on both pages. The image gate (job 6) is the authority on Ka Lae.
+- SEEN, NOT MINE, FOR THE LEAD: at Madrakah the launch site's own meshes stay basalt-dark on the pale desert
+  (the ring road, its ring of dark boulders, a dark irregular hardstand some 80 m across round each mount:
+  `madrakah-noon-pad-100m.png`, `-row-600m.png`; the same shapes in the BEFORE pictures) - the site package's.
+  At Ka Lae's 600 m camera bright white flat shapes lie on the near-shore water (`after-d2f1c59e/kalae-noon-row-
+  600m.png`; also on pages before this round, `out/screens/second-site/j3-live/probe-kalae-row-600m.png`): not
+  investigated; no reference view shows that water.
+- NEXT, IN ORDER (one GPU job at a time): the image gate (compare only); the ocean's exact spec and ahead-proof;
+  the ceilings (gpu); the terrain's suites.
 - RULE BROKEN, said plainly: two edits were made with `sed -i` instead of the Edit tool (the scratch tool
   out/scratch/second-site/sample.ts, and tests/browser/terrain/second-site.spec.ts's pad camera and two comment
   lines); what the files hold is what the commits show.
