@@ -20,6 +20,17 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F19 (2026-12-08): PROTOCOL 10's STREAM, THE JOURNAL UNDER THE CUT, THE CUT UNDER THE FUZZERS, WAY 2's CASE, THE JUMP. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **AT F19's STOP (context spent), FIRST FOR THE LEAD: ITEM 2 HAS AN OPEN RESTORE DIFFERENCE ON SHARED HOSTS.** The
+  restore lane with shared hosts (`HOST_RIG_SHARED=1`) on 4be55f3e (items 2 and 5): seeds 1-250, 246 SEQUENCES DIFFER
+  (f19/sr1: the replayed tail ended short of the directory's durable record - the landings the rule implies after the
+  last row are written nowhere). CURED IN PART by 47bf5699 (a restored island brought by the rule to the directory's
+  record tick): on its working tree the lane's seeds 1-12 0 differ, BUT tests/universe/host-restore.test.ts WITH SHARED
+  HOSTS IS 6 OF 7 - "THE LONG SEEDED SCENARIO (seeds 1, 2, 3 ...)" RED (seed 1, 8,204 batches) - where on ac8bd457 (the
+  knob, before item 2) it is 7 OF 7 (f19/hrs-ac8bd457.log). NOT TRACED. The shard is shared since a3a91553: a server's
+  restore may differ from the flight that never stopped until it is. The lane's seeds 1-250 NOT re-flown on 47bf5699.
+  If it is not cured first, `git revert 47bf5699 9148220d` takes item 2 back (item 5 then writes the jump's advance row,
+  as builder 19 asked). Without the knob (every host not shared) nothing of item 2 is in force: the gates and the golden
+  flight are green.
 - AT THE START (16:07Z, HEAD 70ea9c45): src/universe and tests/universe CLEAN against HEAD - INCLUDING tests/universe/
   hostRig.ts: the uncommitted line the lead named is NOT in the working tree (no diff; the knob is only in
   out/scratch/universe-directory/f18/hostRig-shared-knob.diff). The island's side of the jump (contact-docking-9 item 1)
