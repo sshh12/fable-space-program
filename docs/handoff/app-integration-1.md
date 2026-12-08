@@ -13,18 +13,21 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   uncommitted files in their pages and are not a baseline to the last tenth):
   - cold start (title, first frame by label, Play; three runs in one slot): `STACK_NAME=fsp-app-integration-1
     STACK_BOOT_PACK=d5568d26a82417ffeb20846be8e907ec COLDSTART_QUERY=packcache=1 COLDSTART_RUN=<run>
-    COLDSTART_UNTIL=play npm run stack -- --page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu --
-    npx playwright test tests/browser/app/coldstart.spec.ts --project=functional --repeat-each=3` (records
+    COLDSTART_UNTIL=play npm run stack -- --page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu-quiet --
+    npx playwright test tests/browser/app/coldstart.spec.ts --project=functional --repeat-each=3` (FROM THE LEAD'S
+    d4970f0a A NUMBER AGAINST T1, T2 OR THE 33 ms LINE IS MEASURED IN `gpu-quiet` ONLY - nothing else runs beside
+    it, under ten minutes a job; a trace, the image gate or a short flight stays in gpu / gpu-shared; records
     out/app-integration-1/coldstart-packcache-1-candidate-boot-pack-<run>-r<n>.json; without COLDSTART_UNTIL it
     runs on to the end of calibration).
-  - the legs on the production page: the same stack command with `tests/browser/app/legs.perf.spec.ts
-    --project=perf`.
+  - the legs on the production page: the same stack command (`LEGS_LINK_MBIT=50 LEGS_QUERY=packcache=1
+    LEGS_RUN=<run>`, class gpu-quiet) with `tests/browser/app/legs.perf.spec.ts --project=perf`.
+  QUEUED: c15 (class gpu: the changed spec's first flight, NOT a T1 number), then c16 (the same in gpu-quiet).
   ITEM 1 (request -38) BUILT, NOT FLOWN YET: on the menu path `features.ocean.beginNearSea()` before the starts
   (the near sea compiles beside the core's lighting from the first moment) and `renderer.warm({ first:
   titlePicturePipeline })` (startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the
   core's own always): the first frame no longer waits for `ocean.surface`. The direct path: the near sea begun
   with the starts too and the plain `warm()` - its first frame waits for every creation, as before ce0be86e.
-  QUEUED: run c15 (three cold starts to Play; log out/scratch/app-integration-1/logs/b5-c15-coldstart.log).
+  Run c15's log: out/scratch/app-integration-1/logs/b5-c15-coldstart.log (c16's: b5-c16-coldstart-quiet.log).
   ITEM 3 READ FROM THE RECORD (run m5, pages of 54fc4b81; nothing re-flown): THE 8 PHASES OVER 6 ms ARE THE
   RENDERER'S, NONE THE HOST'S - the app's own stages (views, input, controls, map, shell) 0.0 to 0.1 ms at p99 in
   every one; `render` 4.8 to 11.2 ms at p99, of it the terrain 2.2 to 6.7 (`terrain.prepare` 4.9 to 7.3 ms in
