@@ -332,7 +332,19 @@ WHAT MUST HAPPEN IN A FRAME AND WHAT CAN LEAVE IT (the request's question, by pa
   apart (`upSubmit`) to tell the encoding from the wait on the GPU process.
 - THE GROUND COVER (p99 3.05 in the vertical climb): its chunk builds are budgeted at 0.5 ms but tested between
   chunks (the rock field's old fault, cured there by building a chunk cell by cell): NOT BUILT this round.
-AFTER: to be flown on the same pages pair (job g6).
+AFTER, FLOWN (g7, class gpu, one job, `logs/b2-g7-flight-gate.log`): BEFORE pages a4eeacc7 (= d4fb5d30 with
+src/render/terrain as in 2d62ea15) against AFTER d4fb5d30 (9e73c14c and 69995aae in), the same machine state (no
+other cpu job named in its header; g3's BEFORE above ran with three cpu slots busy and was some 1.7 times dearer):
+| Group | BEFORE p50 / p99 / max, over 6 ms | AFTER | parts p99 BEFORE -> AFTER |
+|---|---|---|---|
+| vertical 4x (328 frames) | 2.75 / 6.21 / 6.94, 4 | **2.25 / 5.00 / 6.14, 1** | select 2.44 -> 1.87, ahead 1.02 -> 0.85, upload 2.54 -> 2.29, cover 1.14 -> 1.00 |
+| pitchProgramme 4x (1,499) | 1.25 / 3.81 / 5.74, 0 | 1.21 / 4.09 / 4.80, 0 | select p50 0.97 -> 0.77 (p99 1.95 -> 2.15), upload 1.62 -> 1.53 |
+The slowest upload pass's mips: 2.69 ms for one tile BEFORE, 0.91 to 0.95 AFTER (the bind groups); the submit is
+0.00 to 0.04 ms: the mips' time was the encoding, not a wait on the GPU process. NOT MET: the terrain alone is still
+5.0 ms at p99 in the vertical climb (the request's share of 6 ms for the whole frame); what is left is the
+selection's walk in every frame of a moving camera (1.9 ms p99), the upload (2.3), the cover (1.0): the worker and
+the cover's builds by parts (above) are the next steps. pitchProgramme's p99 moved by 0.28 ms the other way, inside
+what one run varies by.
 Also built (69995aae): the selection's distance to a tile takes one arcsine for the nearest of its candidates (up
 to six before), the same number to the bit (`shellDistance.test.ts`, 200,000 cases).
 
