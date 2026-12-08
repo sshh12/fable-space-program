@@ -20,10 +20,10 @@
   ]
  },
  "fleet-solstice-kestrel": {
-  "hash": "0bdf8da1d251c9ad",
+  "hash": "291fe8c4863e53a4",
   "reason": "done",
-  "ticks": 18318,
-  "steps": 73271,
+  "ticks": 18325,
+  "steps": 73299,
   "railsAdvances": 0,
   "vessels": [
    "solstice-kestrel orbiting full",
@@ -38,7 +38,7 @@
   "milestones": [
    "LIFTOFF@938240821.8666667",
    "MAX_Q@938240901.3083333",
-   "ORBIT@938241392.6666666"
+   "ORBIT@938241392.9"
   ]
  },
  "fleet-solstice-atoll": {
@@ -140,7 +140,7 @@
   ]
  },
  "fleet-kestrel-entry": {
-  "hash": "1427927231b42005",
+  "hash": "942027ad1ff78e09",
   "reason": "done",
   "ticks": 86449,
   "steps": 345795,

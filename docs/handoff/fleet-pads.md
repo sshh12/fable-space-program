@@ -2,7 +2,12 @@
 
 ## Builder 3 (from 2026-12-08; the lead's items 1 to 5)
 
-STATE (builder 3, always true): THE IMAGE GATE ON THE PAGES OF 9d17b754 (which holds item 1, 1532c140; compare
+STATE (builder 3, always true): A MISS OF MINE FIRST - c9b6ff59 (item 2) LEFT 13 RED ROWS IN OTHER PACKAGES (found by
+contact-docking's gate): 2 are the Kestrel LF's own fleet flights, RESTATED in the commit after it (30 kg more:
+the ascent 7 ticks longer, ORBIT 0.23 s later; every law of both flights unchanged); 10 are contact-docking's
+island fixtures (the ferry "visitor" is a solstice-kestrel: its vessel hash moves; NOT re-recorded, the lead's);
+1 (slots.test.ts's hard landing) is older than my commit. The whole unit gate on the export of the restating
+commit: see the line below when it is in. THE IMAGE GATE ON THE PAGES OF 9d17b754 (which holds item 1, 1532c140; compare
 only, out/screens/fleet-pads/baselines/, gate-1.log in out/scratch/fleet-pads/b3/): 30 SAME, 3 DIFFER - leo-night
 (921,386 px), leo-nadir-night (401,176), sweep-rails-warp (3,076): the render core's exposure round, as before; THE
 FIFTEEN OF THE ATLAS ARE ON THEIR REFERENCES TO THE PIXEL (pad-noon, pad-sunset, ascent-10km, splashdown ... 0 px),
@@ -24,6 +29,14 @@ Items 4 and 5 not begun.
 | 3 fleet-data-9 (b), the Atoll's aft port | `module.hab` param `alcoves`: a faired docking alcove round the port; the pin in seats.test.ts dropped | 039edf34 |
 | 4 The wordmarks from the menu's turntable | at the azimuth the turntable opens on (306 degrees) and half a turn from it, longer, under a thin veil (`markingsFrost` 0.1) | da133ae3 |
 | 3b (the lead's added item) Madrakah's earthworks in its ground's tone | the site's stone takes the region table's gravel albedo, read from the terrain's set.json at run time | (this commit) |
+
+### Item 5 (a far pad as one merged model): NOT BEGUN
+
+Not begun by builder 3: the lead's item came after the added item 3b and the pictures, and a merged far pad (one
+model a pad at its coarsest LODs, per shadow class, the same geometry to the vertex so that pad-noon and pad-sunset
+stay on their references, proven by the image gate and the perf spec in class gpu) is a change of the site feature's
+LOD and batch paths that this builder could not also prove in the context it had left. Builder 2's numbers stand
+(the site's update with every pad in sight is under x3 + 0.05 ms of the first pad alone).
 
 ### Item 3b (added by the lead): the second site's earthworks in its ground's tone
 
@@ -99,6 +112,28 @@ data/defs/parts/kestrel-les-lf.json, its visual (les.tower with `plateRecess` "0
 TWR at sea level 1.3216 -> 1.3215 (out/scratch/fleet-pads/b3/numbers-item2.txt: builder 2's numbers to the digit);
 the definitions' hash after it d585565042d5d2a6. Models: the two of kestrel-les-lf added, every other model of the
 eight vehicles (the lunar stack's kestrel-les included) hashes as before.
+A MISS OF MINE, FOUND BY CONTACT-DOCKING'S GATE ON THE EXPORT OF c9b6ff59 (out/scratch/contact-docking/b14/
+attrib-c9b6ff59.log): 13 red rows in other packages' tests. I proved c9b6ff59 on the suites I expected
+(tests/unit/sim-vessel, guard-pins, tests/unit/fleet, tests/unit/vehicle) - tests/unit/fleet DID run (its 3 reds
+are reach.test.ts, older) but the fleet's flights pinned to their state are tests/unit/session/fleetFlights.test.ts,
+which I did not run. THE RULE I broke: a definition's commit is proven on its export by the whole gate.
+(1) tests/unit/session/fleetFlights.json, two flights of the vehicle I changed, RESTATED (SESSION_RECORD_FLEET=1 on
+the export of de1081c1, which holds c9b6ff59; the eight other flights byte-identical in the file):
+fleet-solstice-kestrel (the ascent to orbit, separating there) - the hash 0bdf8da1d251c9ad -> 291fe8c4863e53a4 (the
+vessel and its craft's definition), ticks 18,318 -> 18,325 and steps 73,271 -> 73,299 (30 kg more at lift-off: 7
+ticks more of flight), ORBIT at 938241392.667 -> 938241392.9 (0.23 s later, for the same reason); UNCHANGED, the
+laws of the flight: the reason ('done'), LIFTOFF and MAX_Q at their instants, ORBIT reached, the eight vessels in
+view with their situations and tiers (the craft orbiting, the tower 'sc-les' and the three fairing panels flying
+off, the adapter orbiting, the clamp landed). fleet-kestrel-entry (the capsule's entry and splashdown) - ONLY the
+hash moves (1427927231b42005 -> 942027ad1ff78e09: the craft's vehicle definition is in it); steps 345,795, ticks
+86,449, DROGUES, MAINS and SPLASHDOWN at their instants and the one vessel 'splashed' unchanged.
+(2) tests/unit/sim-island fixtureV1 to fixtureV5 (ten rows; contact-docking's, given to its next builder, NOT
+re-recorded): what of my change reaches them is the crew ferry "visitor" of their scene - solstice-kestrel
+(tests/unit/docking/scenes.ts FERRY) with four stages fired, 10 parts: the tower is NOT among them (jettisoned at the
+stage of the tower and fairing), but its vessel hash takes in its vehicle's definition, whose assembly now names
+`kestrel-les-lf` for `les`: "visitor"'s vesselHash moves and nothing else of the island.
+(3) tests/unit/client/slots.test.ts, the hard landing of thirty metres: NOT MINE - it flies qa-powered-descent
+(meridian-lunar, untouched) and is red on c4a1810e, c9b6ff59's parent, as on c9b6ff59 (at-head, both). No request.
 PICTURES (fleet-staging.spec.ts, FLEET_STAGING=solstice-kestrel, gpu-shared, pages of 109c7f98 which holds
 c9b6ff59; 1 passed), looked at: out/screens/fleet-pads/staging/solstice-kestrel/staging-00..07 (the new),
 builder 1's before kept in out/screens/fleet-pads/b3-kestrel-tower/before-builder1/; crop-staging-02-cover.png (3x,
