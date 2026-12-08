@@ -39,3 +39,18 @@ Blocking: the ruling (the universe's side waits for both: no number of the time 
 `planClock` on a shared host: the change pending at `now + rateChangeLead`, the `rate` input given at once stamped there
 (queued: carried when queued, built), the clock's word saying the same tick. The case: a replica fed the stream lands at
 the change's tick with the new rate before its session's clock passes it; a LocalSession's flight to the bit.
+
+## THE LEAD'S ANSWER (2026-12-08, 17:20Z): APPROVED AS PROPOSED; A ROUND OF ITS OWN
+- `UniverseRules.time.rateChangeLead`, SECONDS, default 0.25 (30 ticks), read only where a host is shared; its reason as
+  written above (a one-way trip of 150 ms, a pass, a flush; the table's `roundTripAllowance` is the same trip).
+- `ClockState` gains a PENDING CHANGE (`pending: { tick; upMs; rate } | null`): the closed form reads the old rate up to
+  it and the new one from it; the clock's word says it; at most one pending change (a second decision before the first
+  takes effect replaces it, stamped at its own decision + lead; say what the `rate` input queued for the first becomes:
+  it is superseded by an input of the same stamp or removed - one fact).
+- The exceptions as F19 states them (U18's dilation has no lead; a stop above the physics warp already has its window;
+  above the physics warp the clock's word is the only fact).
+- IT CROSSES THREE OWNERS (the contracts - mine; the wire's codec of the rules and of the clock's word - a protocol
+  version; the universe's planner) AND IS BUILT BY ONE BUILDER IN ONE STEP, with my leave to edit exactly those parts of
+  src/core/contracts for it, when the client's and the universe's present builders have stopped (the tree must compile
+  at every commit). Not started. Until then the client's prediction by the clock's word stays, checked against the
+  carried input (netcode-client 39c19556).
