@@ -2174,6 +2174,8 @@ export class IslandImpl implements Island {
   }
   /** Journal the operations of the steps (`Island.recordOps`). */
   recordOps = false;
+  /** THE CANONICAL CUT (`Island.canonicalCut`; the host's setting, not state). */
+  canonicalCut = false;
   /** Write the state-only form of a contact's outcome where it is exact (`Island.compactOutcomes`; not state). */
   compactOutcomes = false;
   /** Members that had a threshold outcome in the step under way (authoritative, `recordOps`): their `outcome` operations are written when all have stepped. */
@@ -3411,6 +3413,14 @@ export class IslandImpl implements Island {
     if (this.mergeTick !== null) landing = Math.min(landing, this.mergeTick);
     const next = this.nextEvent();
     if (next) landing = Math.min(landing, next.tick);
+    if (this.canonicalCut) {
+      // THE CANONICAL CUT (`Island.canonicalCut`): never past the next control tick; and an authoritative island does not
+      // land at a target short of it and of every event it knows - it stands where it stands (a replica lands where its
+      // log says: `followSchedule`).
+      const control = (Math.floor(this.tick / CONTROL_TICKS) + 1) * CONTROL_TICKS;
+      if (landing >= control) landing = control;
+      else if (this.mode === 'authoritative' && landing === tick && (next === null || next.tick > tick) && (this.mergeTick === null || this.mergeTick > tick)) return this.end();
+    }
     if (!(landing > this.tick) || this.mustIntegrate()) return this.end();
     this.terrainWork();
     if (!this.railsWarp) this.enterRailsWarp();
@@ -3591,10 +3601,19 @@ export class IslandImpl implements Island {
     return input.kind === 'controls' && rec.controllable === false;
   }
 
-  /** The tick of the earliest input queued for a later tick; null = none. */
+  /**
+   * The tick of the earliest input queued for a later tick; null = none. Under THE CANONICAL CUT an input that will be
+   * refused (the levers or the reference of an account not at the helm: `refusedAtTheHelm`, decided from what a rails
+   * advance does not change, and an input of another kind before it is a landing of its own) is no landing: it is
+   * applied, and refused, at the next landing.
+   */
   private nextInputTick(): number | null {
     let t: number | null = null;
-    for (const i of this.queue) if (i.tick > this.tick && (t === null || i.tick < t)) t = i.tick;
+    for (const i of this.queue) {
+      if (i.tick <= this.tick || (t !== null && i.tick >= t)) continue;
+      if (this.canonicalCut && (i.kind === 'controls' || i.kind === 'reference') && this.refusedAtTheHelm(i)) continue;
+      t = i.tick;
+    }
     return t;
   }
   /** Outcomes of queued inputs that were applied between two advances (with an input that arrived at their tick): the next advance reports them. */

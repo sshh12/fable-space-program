@@ -694,6 +694,19 @@ export interface Island {
    * to tell the server's copy of them (`applyReported`). Not state.
    */
   recordOps: boolean;
+  /**
+   * THE CANONICAL CUT (the lead's decision of 2026-12-08 on review 2's finding 5; src/sim/island/schedule.ts has the rule,
+   * `landingsBetween`): IN A SHARED UNIVERSE AN ISLAND ON RAILS LANDS ONLY AT every control tick, every tick it steps, and
+   * every tick a record of its log names (an operation; an accepted input, which steps; an outcome due, at a control tick)
+   * - and nowhere else; a refused input is no landing as it is no step. The host of a shared universe sets it on every
+   * island it runs, and a replica on its own island (not state, like `recordOps`: set again on an island decoded from its
+   * bytes). With it set: a rails advance never passes the next control tick; a queued input that will be refused (the
+   * levers or the navball's reference of an account not at the helm) makes no landing; and AN AUTHORITATIVE ISLAND DOES
+   * NOT LAND OFF THE CUT: `advanceTo(t)` with `t` short of the next control tick and of every event it knows before it
+   * moves (a queued input it will take, the merge tick, a conic's event) does not move - it stands where it stood, which
+   * is where its log and every replica stand too. Unset (a LocalSession): the island lands where it always landed.
+   */
+  canonicalCut: boolean;
 
   member(vesselId: string): IslandMember | null;
 
