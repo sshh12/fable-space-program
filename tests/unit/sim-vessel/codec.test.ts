@@ -420,7 +420,7 @@ describe('the identity (codec version 6; src/sim/vessel/ident.ts, request contac
   }
 
   it('a vessel that states nothing is version 4 to the byte but for the version in the header (version 5 the same), and so is its state hash: the IDENT block is written only when there is something to state', () => {
-    for (const name of SCENE_NAMES.filter((n) => n !== 'coasting-ended')) {
+    for (const name of SCENE_NAMES.filter((n) => n !== 'coasting-ended' && n !== 'coasting-welded')) {
       const v = buildScene(defs, name).vessel;
       expect(identStated(v), name).toBe(false);
       const [six, five, four] = [6, 5, 4].map((k) => at(v, k));
@@ -471,6 +471,16 @@ describe('the identity (codec version 6; src/sim/vessel/ident.ts, request contac
     s.crafts[0]!.solo = 'other~thing~3';
     expect(decode(encode(s)).vessel.crafts[0]!.solo).toBe('other~thing~3');
     expect(() => at(s, 5)).toThrow(/states the solo id/);
+  });
+
+  it('a piece of another launch cut off a weld (the scene `coasting-welded`) states its root part\'s origin and count and its craft\'s solo id, and reads back to them; no version before 6 writes it', () => {
+    const v = buildScene(defs, 'coasting-welded').vessel;
+    expect([v.id, v.crafts[0]!.craftId, v.crafts[0]!.solo]).toEqual(['meridian-lunar-2~apex-cover~2', 'meridian-lunar.meridian-lunar-2@apex-cover@2', 'meridian-lunar-2~apex-cover~2']);
+    expect(v.parts.map((p) => [p.instanceId, p.originCraft, p.originName, p.rooted])).toEqual([['apex-cover+2', 'meridian-lunar-2', 'apex-cover', 2]]);
+    const back = decode(encode(v)).vessel;
+    expect([back.id, back.crafts[0]!.solo, back.parts[0]!.originCraft, back.parts[0]!.originName, back.parts[0]!.rooted]).toEqual([v.id, v.crafts[0]!.solo, 'meridian-lunar-2', 'apex-cover', 2]);
+    expect(stateHash(back)).toBe(stateHash(v));
+    for (const k of [5, 4]) expect(() => at(v, k)).toThrow(/states the origin/);
   });
 
   it('the block is held to its rule: a block that states nothing, an index out of range or out of order, a default stated, are refused; an ENDED block in a blob of version 6 is refused', () => {

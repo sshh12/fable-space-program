@@ -7,7 +7,7 @@ export { canonIdent, defaultRooted, endedRecordsOf, identStated, originOf, parse
 export { G_DOSE_LIMIT, STAGE_LOCKOUT } from './types';
 export { assembleVessel, vesselPartSnapshots, setModuleStateForLab, splitForStage } from './public';
 export { cloneVessel, cloneCraft, createCraft, defaultControlPart, linkRoll, VesselAssemblyError, type CraftIdentity } from './assemble';
-export { assemblyId, assertIssuedCraftId, assertIssuedId, assertLaunchName, craftIdOfPiece, craftRootInstanceId, eventPartId, findCraftPart, findPartByKey, ID_SEPARATORS, isAssemblyId, launchedCraftId, partKey, partKeyOf, pieceCraftId, seededCraftIds, singleCraftVesselId, type CraftIdSource } from './ids';
+export { assemblyId, assertIssuedId, assertLaunchName, craftIdOfPiece, craftRootInstanceId, eventPartId, findCraftPart, findPartByKey, ID_SEPARATORS, isAssemblyId, launchedCraftId, partKey, partKeyOf, pieceCraftId, seededCraftIds, singleCraftVesselId, type CraftIdSource } from './ids';
 export { crewAliveOf, gDoseOf } from './split';
 export { addLink, applyImpulseAt, combinedMomentum, dockBase, dockFace, dockMerge, momentumOf, snapPose, undock, type Momentum } from './dock';
 export { mergeVessels, separateVessel } from './split';

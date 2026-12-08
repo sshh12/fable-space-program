@@ -20,9 +20,10 @@
  *
  * Alphabet. An id issued by a source and a part's instance id contain neither '/' (the part key's
  * separator), nor '~' (the separator of derived vessel ids), nor '.' (the separator of a piece craft's
- * lineage), nor '@' (the '~' of a solo id inside a craft id); an issued craft id is never the one string
- * 'a' (an assembly's prefix); a launch name holds no '#' (a petal's name); so every composed form parses
- * without a table, and a derived craft id cannot collide with an issued one.
+ * lineage), nor '@' (the '~' of a solo id inside a craft id); a launch name holds no '#' (a petal's name); so
+ * every composed form parses without a table, and a derived craft id cannot collide with an issued one. (That an
+ * issued craft id is never the one string 'a' - an assembly's prefix - is the issuer's: src/core/defs and the
+ * universe's source: the request to the lead of docs/handoff/contact-docking.md 27; tests of other packages name craft 'a'.)
  *
  * Every id is a deterministic function of the vessel's own state: a replay, a rollback and a re-run of a split
  * issue the same ones (a piece craft's id does not come from the counter of a source, nor from what an island
@@ -49,12 +50,6 @@ export function assertIssuedId(id: string, what: string): void {
   for (const sep of [...ID_SEPARATORS, SOLO_IN_CRAFT]) {
     if (id.includes(sep)) throw new Error(`${what}: "${id}" contains '${sep}', which composes runtime ids ('/' the part key, '~' derived vessel ids, '.' the lineage of a piece craft, '@' a solo id inside a craft id)`);
   }
-}
-
-/** Throws unless `id` is usable as an issued craft id: `assertIssuedId`, and never 'a' (`a~...` is an assembly's id). */
-export function assertIssuedCraftId(id: string, what: string): void {
-  assertIssuedId(id, what);
-  if (id === 'a') throw new Error(`${what}: the craft id "a" is the prefix of an assembly's vessel id (\`a~<id>~<tick>\`), and a piece of it would bear one`);
 }
 
 /** The id of the craft that leaves craft `parentCraftId` as the piece whose root part is `rootInstanceId`, by the old rule (a solo id of the old rule's). */
@@ -90,7 +85,7 @@ export function seededCraftIds(seed = ''): CraftIdSource {
       const n = (issued.get(vehicleId) ?? 0) + 1;
       issued.set(vehicleId, n);
       const id = n === 1 ? `${seed}${vehicleId}` : `${seed}${vehicleId}-${n}`;
-      assertIssuedCraftId(id, 'seededCraftIds');
+      assertIssuedId(id, 'seededCraftIds');
       return id;
     },
   };

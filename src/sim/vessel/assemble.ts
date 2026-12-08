@@ -12,7 +12,7 @@ import { quat, type Quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { INITIAL_PART_TEMP, type CommandRuntime, type CraftRuntime, type ModuleRt, type PartRuntime, type Vessel } from './types';
-import { assemblyId, assertIssuedCraftId, assertLaunchName, type CraftIdSource } from './ids';
+import { assemblyId, assertIssuedId, assertLaunchName, type CraftIdSource } from './ids';
 import { initialPortState, refreshPortStates } from './modules/dockingPortState';
 
 export class VesselAssemblyError extends Error {
@@ -308,7 +308,7 @@ export function buildVehicle(defs: DefLibrary, vehicleId: string, identity: Craf
   // What the vehicle's stages say about themselves is read from the library once, here, where it is at hand
   // (the snapshot's `StageInfo` words: src/core/defs/stageWords.ts). Not state: nothing of it is saved or hashed.
   rememberStages(vehicle, (id) => defs.parts[id]);
-  assertIssuedCraftId(craft.craftId, `craft of vehicle "${vehicleId}"`);
+  assertIssuedId(craft.craftId, `craft of vehicle "${vehicleId}"`);
   // (S1 of ./ident.ts: a part's origin is the craft of its tree and its instance id - what its place says, held nowhere.)
   for (const pl of vehicle.parts) assertLaunchName(pl.id, `vehicles/${vehicleId}.json: part instance id`);
   const vessel = emptyVessel(craft.craftId, craft.name, craft);
@@ -382,7 +382,7 @@ export function buildVehicle(defs: DefLibrary, vehicleId: string, identity: Craf
     const craftOfRoot = new Map<number, number>([[treeRoots[0]!, 0]]);
     for (let k = 1; k < treeRoots.length; k++) {
       const mate = createCraft(vehicle, { ...identity, craftId: source.next(vehicle.id), root: vessel.parts[treeRoots[k]!]!.instanceId });
-      assertIssuedCraftId(mate.craftId, `craft of vehicle "${vehicleId}"`);
+      assertIssuedId(mate.craftId, `craft of vehicle "${vehicleId}"`);
       if (vessel.crafts.some((c) => c.craftId === mate.craftId)) throw new VesselAssemblyError(vehicleId, `the id source issued "${mate.craftId}" twice`);
       craftOfRoot.set(treeRoots[k]!, vessel.crafts.length);
       vessel.crafts.push(mate);

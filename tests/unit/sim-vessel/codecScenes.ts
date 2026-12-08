@@ -10,11 +10,12 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { assembleVessel, fireNextStage, launchedCraftId, raiseByRecord, setRcsEnabled, setSasEnabled, setSasHoldDirection, setSasMode, stepVessel, type Vessel } from '@/sim/vessel';
+import { assembleVessel, cloneVessel, fireNextStage, launchedCraftId, raiseByRecord, separateVessel, setRcsEnabled, setSasEnabled, setSasHoldDirection, setSasMode, stepVessel, type StepContext, type Vessel } from '@/sim/vessel';
+import { weldDebris } from '@/sim/vessel/weld';
 import { controls, DT, earthAir, makeEnv, MOON_MU, MOON_RADIUS, placeUpright, STANDARD_DENSITY, VEHICLE, type FakeEnv, type FakeEnvOptions } from './helpers';
 import { drain, stageScenario } from './scenarios';
 
-export const SCENE_NAMES = ['lander-touchdown-60', 'lander-touchdown-150', 'capsule-peak-heating', 'stack-mid-staging', 'coasting', 'stack-ascent', 'coasting-ended'] as const;
+export const SCENE_NAMES = ['lander-touchdown-60', 'lander-touchdown-150', 'capsule-peak-heating', 'stack-mid-staging', 'coasting', 'stack-ascent', 'coasting-ended', 'coasting-welded'] as const;
 export type SceneName = (typeof SCENE_NAMES)[number];
 
 export interface Scene {
@@ -175,6 +176,8 @@ export function buildScene(defs: DefLibrary, name: SceneName): Scene {
       return stackAscent(defs);
     case 'coasting-ended':
       return coastingEnded(defs);
+    case 'coasting-welded':
+      return coastingWelded(defs);
   }
 }
 
@@ -194,6 +197,26 @@ function coastingEnded(defs: DefLibrary): Scene {
   ])
     if (!raiseByRecord(s.vessel, e)) throw new Error(`coasting-ended: no part "${e.root}" aboard`);
   return { ...s, name: 'coasting-ended', describe: 'the ascent stage and capsule coasting, two of its parts having rooted pieces that welds took back (counts 3 and 1)' };
+}
+
+/**
+ * A PIECE OF ANOTHER LAUNCH CUT OFF A WELD (vessel codec 6's IDENT block in full: an origin, a count and a solo id): the apex
+ * covers of two launches of the coasting vessel cut off, the second welded into the first (its part named `apex-cover+2`
+ * there, its origin and count carried) and cut off again - the piece is its root part's second, `meridian-lunar-2~apex-cover~2`,
+ * of the craft `meridian-lunar.meridian-lunar-2@apex-cover@2` (src/sim/vessel/ident.ts).
+ */
+function coastingWelded(defs: DefLibrary): Scene {
+  const s = coasting(defs);
+  const other = cloneVessel(s.vessel);
+  other.crafts[0]!.craftId = 'meridian-lunar-2';
+  other.id = 'meridian-lunar-2';
+  const ctx = (): StepContext => ({ ut: 0, env: null, instant: false, events: [], spawned: [] });
+  const cut = (v: Vessel, name: string): Vessel => separateVessel(v, [v.parts.findIndex((p) => p.instanceId === name)], [], ctx())[0]!;
+  const base = cut(s.vessel, 'apex-cover');
+  weldDebris(base, cut(other, 'apex-cover'));
+  const piece = cut(base, 'apex-cover+2');
+  if (piece.id !== 'meridian-lunar-2~apex-cover~2') throw new Error(`coasting-welded: the piece is "${piece.id}"`);
+  return { ...s, name: 'coasting-welded', describe: 'a cover of another launch cut off the cover it was welded into: its origin, its count and its craft\'s solo id stated', vessel: piece };
 }
 
 /** Fly a vessel on from a scene for `n` steps; returns the number of vessels it shed. */
