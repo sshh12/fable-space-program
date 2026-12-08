@@ -1395,6 +1395,17 @@ export class PredictingReplica {
     return n;
   }
 
+  /**
+   * The tick the oldest input of the pilot's that the replica has applied and the server has not answered was queued at
+   * (Infinity: none). After it the replica's state holds its guess of the input's route and tick until the answer says
+   * where the server applied it (`confirm`: a re-time replays from there): no tick after it is the server's for sure.
+   */
+  get unansweredFrom(): number {
+    let t = Infinity;
+    for (const e of this.own) if (!e.confirmed && !e.pending && e.queuedAt < t) t = e.queuedAt;
+    return t;
+  }
+
   private guardOf(input: OwnInput): OwnEntry['guard'] {
     if (input.kind !== 'command' || !this.island) return null;
     const v = this.island.member(input.vesselId)?.vessel;

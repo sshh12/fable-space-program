@@ -409,7 +409,11 @@ export class Bot {
     const now = this.world.scheduler.now();
     const rate = this.last ? this.last.time.rate : 1;
     if (rate >= this.fast.rate || now - this.fast.atMs > 1000) this.fast = { rate: Math.max(1, rate), atMs: now };
-    const settled = Math.min(serverTick, replica.tick) - (final ? 0 : (TICKS_PER_SECOND / 2) * this.fast.rate);
+    // (AND NOT PAST AN INPUT OF THE PILOT'S THE SERVER HAS NOT ANSWERED, builder 11: the replica's state after it is its
+    // guess of the input's route until the answer comes. Half a second was not always enough: the touchdown at rtt300 with
+    // stalls compared ..904 12 ms before the answer to three lever samples the server had applied at once at ..920 after a
+    // stall, and the replica's ..904 was the server's to the bit once they were answered.)
+    const settled = Math.min(Math.min(serverTick, replica.tick) - (final ? 0 : (TICKS_PER_SECOND / 2) * this.fast.rate), replica.unansweredFrom);
     for (const t of ticks) {
       // (Every state the ring holds that the server hashed: the ticks of the grid its frames are made on.)
       if (t <= this.hashedThrough || t > settled) continue;

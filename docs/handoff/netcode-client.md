@@ -85,7 +85,28 @@ STATE (the newest line is the truth):
   landings): the same flight compared at other moments, because its link stalled at other moments. NOT THE LANDINGS'
   MATTER; the canonical cut does not move it either. The count to be stated against 401,202 is therefore the stream's:
   the records on the wire are the product's, the flights with stalls are other flights.
-- THE CANONICAL CUT (contact-docking builder 13; the lead names its commit): NOT YET NAMED.
+- THE SETTLED LINE CURED (the harness, tests/net/client/harness/world.ts `Bot.compare`, and `PredictingReplica.
+  unansweredFrom`, the commit after 99c7d8a5): no tick is compared while an input of the pilot's queued at or before it
+  is unanswered (compared later, never skipped while the ring holds it). The lead named the canonical cut (below), and
+  its item 3 asks the 18 flights with 0 unexplained: this cause is not the cut's (proven above), so it is cured here and
+  said so; the flights on that commit are below.
+- THE CANONICAL CUT: NAMED BY THE LEAD - contact-docking's 0563925c (`landingsBetween`, `followSchedule(.., { cut:
+  'canonical' })`, `Island.canonicalCut`), request netcode-client-9; THE HOST'S SIDE (request universe-directory-40) IS
+  OPEN (its builder has uncommitted work in src/universe/host.ts). ITEM 3 NOT DONE - TRIED AND TAKEN BACK (the diff:
+  `out/scratch/netcode-client/b11/cut-attempt.diff`: the replica's islands under `canonicalCut`, `followSchedule` with
+  the cut, the harness's server setting the option on every island as the product's host will): THE UNIT SUITE RAN OUT
+  OF MEMORY in replica.test.ts, reconnect.test.ts and warp.test.ts (`unit-*-cut1.log`, 33 of 36 files passed). WHY, READ
+  NOT RUN: under the cut a rails advance never passes the next control tick, and the replica keeps a ring state of EVERY
+  rails landing (`run`: "a state of every advance on rails") for the ring's span OF REAL TIME (`trim`, 6 s): at a warp of
+  1,000x a coasting island lands 30,000 times a second where it landed at its log's ticks (some 30 a second) - the ring
+  is the memory. TWO THINGS THE SUCCESSOR MUST BUILD FOR ITEM 3: (1) the ring keeps rails states sparsely (a replay from
+  an earlier landing lands at the same ticks by the cut, so the same bits: e.g. the last landing of each advance call
+  and one in a stride of ticks); (2) THE PREDICTION AHEAD LANDS AT THE SESSION'S FRAME TICKS (`advanceTo(goal)` of a
+  predicting island under the cut still lands short of a control tick; only an authoritative island refuses): those
+  states are off the cut, and `checkSchedule` compares steps, not landings - it must also replay from a rails landing the
+  known schedule does not name (`landingsBetween`) so that every settled tick is the cut's. And the harness's server may
+  set the option only when the host lands its passes on the cut (universe-directory-40): on HEAD's host the option is
+  not known to its executor.
 
 ## BUILDER 10 (2026-12-07): THE STEP SCHEDULE ON THE WIRE AND IN THE REPLAY - superseded by builder 11's section above where they differ
 
