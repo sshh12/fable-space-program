@@ -850,12 +850,31 @@ describe('round-6 mission read-outs', () => {
   });
 
   it('names milestones by their title in the scenario data, never by the id', () => {
-    const s = missionSnap('lowOrbit', ['capsule'], (_p, _r, c) => c, { scenario: { id: 'lunar-direct', startKind: 'pad', stagesAlreadyFired: 0 } });
+    const s = missionSnap('lowOrbit', ['capsule'], (_p, _r, c) => c, { scenario: { id: 'lunar-direct', startKind: 'pad', stagesAlreadyFired: 0 }, missionScenarioId: 'lunar-direct' });
     const t = (id: string): string => n(milestoneTitle(id, s, defs));
     expect(t('TLI_COMPLETE')).toBe('TLI complete');
     expect(t('MOON_SOI_ENTER')).toBe("Entered the Moon's sphere of influence");
     expect(t('EARTH_PERIGEE_TARGETED')).toBe('Entry corridor targeted');
     for (const m of defs.scenarios['lunar-direct']!.milestones) expect(t(m.id), m.id).toBe(m.title);
+  });
+
+  it('on the menu path names milestones from the mission the snapshot names, not from the universe the craft flies in (B02 of docs/qa/v2/trailer-platform-feedback.md)', () => {
+    // The universe's scenario has no milestones: the launched craft's objectives are those of its mission
+    // (SimSnapshot.missionScenarioId). Before the field the HUD looked in `scenario` and said "Milestone reached".
+    const universe = { id: 'local-universe', startKind: 'none' as const, stagesAlreadyFired: 0 };
+    expect(defs.scenarios[universe.id]!.milestones).toEqual([]);
+    const s = missionSnap('lowOrbit', ['capsule'], (_p, _r, c) => c, { scenario: universe, missionScenarioId: 'lunar-direct' });
+    for (const m of defs.scenarios['lunar-direct']!.milestones) expect(n(milestoneTitle(m.id, s, defs)), m.id).toBe(m.title);
+    expect(milestoneSoiBody('MOON_SOI_ENTER', s, defs)).toBe('moon');
+    // A craft without objectives (null): no rules, whatever the session's own scenario has.
+    const none = missionSnap('lowOrbit', ['capsule'], (_p, _r, c) => c, { scenario: { id: 'lunar-direct', startKind: 'pad', stagesAlreadyFired: 0 }, missionScenarioId: null });
+    expect(n(milestoneTitle('TLI_COMPLETE', none, defs))).toBe('Milestone reached');
+    expect(milestoneSoiBody('MOON_SOI_ENTER', none, defs)).toBeNull();
+    // A producer that does not state the mission (the field absent): the rules of the session's own scenario.
+    const { missionScenarioId: _stated, ...older } = missionSnap('lowOrbit', ['capsule'], (_p, _r, c) => c, { scenario: { id: 'lunar-direct', startKind: 'pad', stagesAlreadyFired: 0 } });
+    expect(n(milestoneTitle('TLI_COMPLETE', older, defs))).toBe('TLI complete');
+    const { missionScenarioId: _none, ...olderMenu } = s;
+    expect(n(milestoneTitle('TLI_COMPLETE', olderMenu, defs))).toBe('Milestone reached');
   });
 
   it('words a milestone without a title from its trigger and the definitions, never from the id', () => {
@@ -865,7 +884,7 @@ describe('round-6 mission read-outs', () => {
     // The staging panel of the mission vehicle as its session states it: a stage's label is read from there,
     // never from a vehicle definition.
     const stages = defs.vehicles[MISSION_VEHICLE]!.stages.map((st) => ({ label: st.label, icon: st.icon, fired: false, deltaVVac: 0, deltaVNow: 0, twr: 0, burnTime: 0, propellantFraction: null, actionKinds: st.actions.map((a) => a.kind as string), burnLabel: null, thrustVac: 0, weightFlowVac: 0, actionChutes: st.actions.map(() => null), chuteEnvelopes: null }));
-    const s = missionSnap('lowOrbit', ['capsule'], (_p, _r, c) => c, { scenario: { id: 'lunar-direct', startKind: 'pad', stagesAlreadyFired: 0 }, staging: { nextStage: 0, stages, lockout: false } });
+    const s = missionSnap('lowOrbit', ['capsule'], (_p, _r, c) => c, { scenario: { id: 'lunar-direct', startKind: 'pad', stagesAlreadyFired: 0 }, missionScenarioId: 'lunar-direct', staging: { nextStage: 0, stages, lockout: false } });
     const t = (id: string): string => n(milestoneTitle(id, s, plain));
     expect(n(milestoneTitle('STAGE_SEP_1', { ...s, vessels: s.vessels.map((v) => ({ ...v, vehicleId: 'no-such-vehicle' })) }, plain))).toBe('M-1 separation');
     expect(t('LIFTOFF')).toBe('Lift-off');

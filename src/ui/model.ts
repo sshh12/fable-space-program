@@ -3,7 +3,7 @@
  * render from these functions, so a number can never read differently on the two.
  */
 import type { SasMode } from '@/core/contracts/controls';
-import type { DefLibrary, ParachuteEnvelope } from '@/core/contracts/defs';
+import type { DefLibrary, MilestoneRuleDef, ParachuteEnvelope } from '@/core/contracts/defs';
 import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import { activeVesselOf, craftIdOf, craftOf, craftsOf, followedVesselOf, targetNameOf } from '@/core/access/snapshotAccess';
 import {
@@ -866,15 +866,27 @@ export function describeChuteEnvelope(s: SimSnapshot, defs: DefLibrary): ChuteEn
 // ---------------------------------------------------------------------------------------- milestones
 
 /**
+ * The rule of a milestone of the active craft's objectives: in the scenario the snapshot names as their mission
+ * (`SimSnapshot.missionScenarioId`: on the menu path the launch's mission, while `scenario` is the universe's,
+ * which has no milestones); from a producer that does not state it, in the session's own scenario. Undefined
+ * when there is no such rule (a session without a scenario, a craft without objectives).
+ */
+function milestoneRuleOf(id: string, s: SimSnapshot, defs: DefLibrary): MilestoneRuleDef | undefined {
+  const scenarioId = s.missionScenarioId !== undefined ? s.missionScenarioId : (s.scenario?.id ?? null);
+  return scenarioId === null ? undefined : defs.scenarios[scenarioId]?.milestones.find((m) => m.id === id);
+}
+
+/**
  * What a mission milestone is called on screen: the rule's own title from the scenario data ("TLI complete",
  * "Entered the Moon's sphere of influence"; MilestoneRuleDef.title), or for a rule without one words from its
  * generic trigger and the names in the definitions (bodies, the vehicle's stages): "Moon encounter predicted",
  * "Entered the Moon sphere of influence", "M-1 separation", "Splashdown". Never the id. A rule the HUD cannot
- * find is announced as "Milestone reached".
+ * find is announced as "Milestone reached". The rules are those of the mission the snapshot names
+ * (`milestoneRuleOf`).
  */
 export function milestoneTitle(id: string, s: SimSnapshot, defs: DefLibrary): string {
   // (A session without a scenario has no rules: its milestones are announced like a rule that is not found.)
-  const rule = s.scenario === null ? undefined : defs.scenarios[s.scenario.id]?.milestones.find((m) => m.id === id);
+  const rule = milestoneRuleOf(id, s, defs);
   if (!rule) return 'Milestone reached';
   if (rule.title) return rule.title;
   const t = rule.trigger;
@@ -910,7 +922,7 @@ export function milestoneTitle(id: string, s: SimSnapshot, defs: DefLibrary): st
 
 /** The body whose sphere of influence a milestone is about (its trigger enters or leaves it), else null. */
 export function milestoneSoiBody(id: string, s: SimSnapshot, defs: DefLibrary): string | null {
-  const t = s.scenario === null ? undefined : defs.scenarios[s.scenario.id]?.milestones.find((m) => m.id === id)?.trigger;
+  const t = milestoneRuleOf(id, s, defs)?.trigger;
   return t && (t.kind === 'soiEnter' || t.kind === 'soiExit') ? t.bodyId : null;
 }
 

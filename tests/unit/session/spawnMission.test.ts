@@ -186,21 +186,30 @@ describe('objectives by craft (flat terrain)', () => {
       sim.setControls(controls({ throttle: 0.001 }));
       sim.setControls(controls());
     };
+    // (Before any craft: no objectives, so the snapshot names no mission.)
+    expect(sim.peek().missionScenarioId).toBeNull();
     const a = ok(await sim.universe.spawn(request(pads[0]!, 'With a mission', MISSION)));
     const mine = sim.mission!;
     expect(sim.peek().surfaceTargets.some((t) => t.kind === 'landing')).toBe(true);
+    // The snapshot names the mission whose rules the objectives keep (the HUD's milestone titles), beside the
+    // universe's own scenario (B02 of docs/qa/v2/trailer-platform-feedback.md).
+    expect(sim.peek().scenario!.id).toBe(EMPTY);
+    expect(sim.peek().missionScenarioId).toBe(MISSION);
     fly();
     const b = ok(await sim.universe.spawn(request(pads[1]!, 'Without one')));
     expect(sim.peek().activeVesselId).toBe(b.vesselId);
     expect(sim.mission).toBeNull();
     expect(sim.peek().surfaceTargets.some((t) => t.kind === 'landing')).toBe(false);
+    expect(sim.peek().missionScenarioId).toBeNull();
     fly();
     expect(await sim.universe.attach(a.vesselId)).toMatchObject({ ok: true });
     expect(sim.mission).toBe(mine);
     expect(sim.peek().surfaceTargets.some((t) => t.kind === 'landing')).toBe(true);
+    expect(sim.snapshot().missionScenarioId).toBe(MISSION);
     sim.dispose();
     // A session of the mission scenario itself: the scenario's craft has the scenario's objectives, as ever.
     const direct = await start(MISSION);
+    expect(direct.peek().missionScenarioId).toBe(MISSION);
     const own = direct.peek().activeVesselId!;
     climb(direct, 150);
     expect(ids(direct.peek())).toEqual(['LIFTOFF']);
