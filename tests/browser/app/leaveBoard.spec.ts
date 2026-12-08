@@ -68,6 +68,9 @@ test('B33: the board after a craft that never flew is left from its pad (the tra
   let h = await key(page, 'Escape', 'flightMenu');
   for (let i = 0; i < 8 && h.focus !== 'fm-leave'; i++) h = await key(page, 'ArrowDown');
   expect(h.focus).toBe('fm-leave');
+  // (The sentence the flight menu says of the leave, as it stands: src/shell/leaveOutcome.ts.)
+  const said = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').match(/[^.]*(?:hangar|Practice keeps|stays on its pad|waits on its pad)[^.]*\.(?:[^.]*My Ships[^.]*\.)?/g) ?? []);
+  console.log(`leave-board: the flight menu says of the leave: ${JSON.stringify(said)}`);
   await saveScreenshot(page, SHOTS, 'leave-board-4-flight-menu');
   await page.keyboard.press('Enter');
   await waitMain(page, 'hub', 60_000);
@@ -82,7 +85,10 @@ test('B33: the board after a craft that never flew is left from its pad (the tra
   await heroSettled(page);
   const onBoard = await padRow(page, pad);
   const words = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').match(/Taken[^A-Z]{0,40}|Free now/g)?.slice(0, 6) ?? []);
-  console.log(`leave-board: the board after the leave: the pads store ${JSON.stringify(onBoard)}; the board's words: ${JSON.stringify(words)}`);
+  // The board's count of free pads as it says it, against the pads store's (builder 7, item 3: "the board's count right").
+  const counted = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').match(/\d+\s*(?:of\s*\d+\s*)?(?:pads?\s*)?(?:free|taken)[^.·]{0,30}/gi)?.slice(0, 4) ?? []);
+  const store = await page.evaluate(() => (window.__test!.stores!()?.pads ?? []).reduce((a, p) => ({ ...a, [p.state]: (a[p.state] ?? 0) + 1 }), {} as Record<string, number>));
+  console.log(`leave-board: the board after the leave: the pads store ${JSON.stringify(onBoard)}; the board's words: ${JSON.stringify(words)}; its counts ${JSON.stringify(counted)}; the store's pads by state ${JSON.stringify(store)}`);
   await saveScreenshot(page, SHOTS, 'leave-board-5-board-after-leave');
   expect.soft(onBoard?.state, `the pad ${pad} is free at once after the leave (red until request session-switch-12)`).toBe('free');
 });
