@@ -10,12 +10,48 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F19, FOLLOW NEWEST FIRST: SECTION F19 IS THE STATE NOW, F18's,
-F17's and F16's under it hold what F19 did not touch (F15 was
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F20, FOLLOW NEWEST FIRST: SECTION F20 IS THE STATE NOW, F19's,
+F18's, F17's and F16's under it hold what F20 did not touch (F15 was
 cut off at its start by the account's spend limit and left nothing); section 0.00000000000000000 (F14) holds the state
 it builds on; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
 builder (F13's and F14's sections say what they add to it); THE DIRECTORY SEAM after F8's section is the answer to
 the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## F20 (2026-12-08): A SHARED HOST'S RESTORE IS THE ISLAND THAT WAS KILLED; A PASS NEVER THROWS; REQUEST -44. A RUNNING STATE: READ THIS FIRST
+
+**STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **FIRST FOR THE LEAD: ITEM 1's TWO RESTORE DIFFERENCES ARE TRACED AND CURED IN THE WORKING TREE (commit: the next STATE
+  line); their lanes at length NOT FLOWN YET.** Context: about 75 % left at this line.
+- AT THE START (HEAD fa9dda83): src/universe and tests/universe clean against HEAD. Scratch: out/scratch/universe-directory/
+  f20/ (gate.mjs is F19's; vitest.config.ts runs the probes of the directory, `p-lane.test.ts` is the island fuzz with a
+  per-kill trace, `P_LOG=<file>`).
+- **ITEM 1 (b), TRACED: host-restore.test.ts's long seeded scenario, seed 1, shared hosts, red on 47bf5699** - the first
+  difference, batch 6320 (slice 1603, a take): the host that never stopped journals island i6's `jump` input at
+  ..915628 naming ..915636; the restored one writes `carrier~interstage-2` to the directory instead. CAUSE: the directory
+  had moved the island's RECORD to the clock's jump tick (`clockPlan.settle`) and the batch was written before the host
+  landed it (`land`: the `jump` input where the island stands, then one rails advance); 47bf5699 filled the restored
+  island BY THE RULE TO THE RECORD - past where the live island stood - so the restored host found nothing to land and
+  gave no `jump` input. The record is not where the island stands; nor is the end of its journal (F19's item 2: landings
+  the rule implies are written nowhere). And an island with NO ROW after its checkpoint was not brought at all (its tail
+  was empty, `replayTail` never ran). CURE BY THE LAW (how far the host had brought the island when the batch was written
+  is its decision, implied by no rule, so it is written): `hosted/<island>` holds, under the canonical cut, `stands` - the
+  tick the island stood at when the batch was written; the restore brings the island by the rule from its last row TO
+  EXACTLY THERE (also with no row after the checkpoint); a document of before F20 falls back on the record (F19's rule).
+  Switch `restore.stands`. CASE jump-cut.test.ts "KILLED BETWEEN A JUMP'S DECISION AND ITS LANDING": the batch of the
+  decision (record at T, island where it stood), the host restored from it and the one never stopped - the same journal
+  rows from the batch on (the `jump` input in both), the same island at 6 pass ends; twin red.
+- **ITEM 1 (a), TRACED: the restore lane with shared hosts, seed 29 (F19 on ac8bd457, before item 2)** - killed before
+  operation 25: island i16's step costs 103 units of work and its bucket held 4 (`HostedIsland.work`: bucket 4, last
+  refill at the kill's up-time, step 103); THE BUCKET WAS TRANSIENT ("a restored host gives from empty"), so the restored
+  host gave i16 steps at once where the host that never stopped waited for its bucket - there its clock c15 fell behind
+  the island in each of the 20 passes of the next `wait` (21 `clock` effects), here not; i16 stood at ..661 against
+  ..664. CURE: the bucket is written beside the island (`hosted/<island>`: bucket, the last step's work, the last refill
+  as up-time ticks before the batch - 0 at every pass, so a resting island writes the same document); a restored host
+  gives on from there. Switch `restore.work`. CASE fuzz-islands.test.ts "seed 29 on hosts of a shared universe ..."; twin
+  red. WHAT IS STORED CHANGES (shared hosts only): `hosted/<island>` gains `stands` and `work` (positions 11 and 12, the
+  queue at 10 written as [] when empty); a host not shared writes the documents it wrote.
+- PROOF SO FAR (working tree): host-restore.test.ts WITH SHARED HOSTS 7 OF 7 (f20/t3-hrs-shared.log, 363 s; the long
+  scenario's seed 1 alone t2); the lane's seed 29 shared: 0 differ (t5); the two cases and their twins 4 of 4 (t6).
 
 ## F19 (2026-12-08): PROTOCOL 10's STREAM, THE JOURNAL UNDER THE CUT, THE CUT UNDER THE FUZZERS, WAY 2's CASE, THE JUMP. A RUNNING STATE: READ THIS FIRST
 

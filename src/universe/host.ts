@@ -461,7 +461,12 @@ function seatOfDoc(doc: StoredValue): CarriedSeat {
 
 /** The document `hosted/<islandId>` (`UniverseHost.hostedDoc`). */
 type HostedBase = [clockId: string, opSeq: number, lookLag: number, behind: boolean, terrainWait: boolean, terrainHold: boolean, terrainText: string | null, replan: string[], clones: string[], order: number];
-type HostedDoc = HostedBase | [...HostedBase, queued: QueuedDoc[]];
+/**
+ * `stands`: under the canonical cut, the tick the island stood at when the batch was written; `work`: the bucket of the
+ * work bound as it stood then (`HostedIsland.work`: the bucket, the work of the last step, and how many up-time ticks
+ * before the batch it was last given to). Both since F20 (`hostedDoc`).
+ */
+type HostedDoc = HostedBase | [...HostedBase, queued: QueuedDoc[]] | [...HostedBase, queued: QueuedDoc[], stands: number] | [...HostedBase, queued: QueuedDoc[], stands: number, work: [bucket: number, step: number, lag: number]];
 
 /** An input the host answered 'queued' as `hosted/<islandId>` holds it (`QueuedInput`): present only while the island holds one. */
 type QueuedDoc = [accountId: string, seq: number, vesselId: string, stampTick: number, tick: number];
@@ -570,6 +575,8 @@ export interface HostedIsland {
   inexact?: boolean;
   /** A restored island until its journal is replayed to its end: how far behind its durable tick formation last looked (`hostedDoc`); `upkeepTick` is set from it then. */
   lookLag?: number;
+  /** A RESTORED island under the canonical cut until its journal is replayed to its end: the tick the island that wrote the batch stood at (`hostedDoc`'s `stands`), to which the replay brings it by the rule after its last row (`replayTail`). */
+  stands?: number;
   /**
    * AN ISLAND WITH NO PILOT ABOARD THAT WAS RELEASED FROM THE HOLD OF A HOST THAT WAS GONE (15.4; ./hostGone.ts,
    * sentence (b) of the rule): it is short of its clock by the outage, and IT CATCHES UP BY ITSELF. It is not put
@@ -581,7 +588,8 @@ export interface HostedIsland {
   /**
    * THE BUCKET OF THE WORK BOUND (`RunOptions.workPerTick`, the lead's decision of 2026-12-08): the work this island
    * has been given and not spent, the up-time tick it was last given to, and the work of its last step (its counters'
-   * differences: what its next step is taken to cost). Transient, as `catchUp`: a restored host gives from empty.
+   * differences: what its next step is taken to cost). Written beside the island (`hostedDoc`, since F20): a restored
+   * host gives on from where the batch left it, as the host that never stopped does.
    */
   work?: { bucket: number; at: number; step: number };
   /** The protections the island refused at its cap, and how many it protected then (`protectMembers`). Transient. */
@@ -612,6 +620,8 @@ export class UniverseHost {
   /** How many passes of the executor ended an island at the bound of its landings (`PASS_LANDINGS`), and the last one in words. */
   guardedPasses = 0;
   guardedLast: string | null = null;
+  /** The up-time tick of the host's last pass that gave its islands work (the work bound's buckets are written against it: `hostedDoc`, `host/pass`). */
+  private passUpTick: number | null = null;
 
   private readonly recordOps: boolean;
   private readonly canonicalPose: (op: PoseOp) => PoseOp;
@@ -901,8 +911,27 @@ export class UniverseHost {
     // queued input a client was told of, and can say so when it is never applied (`dropQueued`). An island with
     // nothing queued writes the document it always wrote.
     const queued = this.queuedInputs.get(h.id);
-    if (queued && queued.length > 0 && !ruleOff('ack.restoredQueue')) return [...doc, queued.map((q): QueuedDoc => [q.accountId, q.seq, q.vesselId, q.stampTick, q.tick])];
-    return doc;
+    const queue = queued && queued.length > 0 && !ruleOff('ack.restoredQueue') ? queued.map((q): QueuedDoc => [q.accountId, q.seq, q.vesselId, q.stampTick, q.tick]) : null;
+    // WHERE THE ISLAND STANDS (F20, the law of F19's item 2: the journal holds exactly what the rule does not imply).
+    // Under the canonical cut a landing the rule implies is written nowhere, so the end of the journal is not where the
+    // island stands; NOR IS THE DIRECTORY'S RECORD (a jump of its clock moves the record ahead of the island until the
+    // host lands it: `land`, whose `jump` input is a row of its own). How far the host had brought the island when the
+    // batch was written is its decision, implied by no rule: it is written here, and a restore brings the island by the
+    // rule to exactly there (`replayTail`). Not without the cut: every landing is a row there. Switch `restore.stands`.
+    // AND THE BUCKET OF THE WORK BOUND (`HostedIsland.work`; F20, the restore lane's seed 29 with shared hosts): how much
+    // the island may step in the passes after the batch is the host's decision, from a bucket a restored host held
+    // empty - an island whose step costs a hundred units and whose bucket held four stepped at once after the restore
+    // where the host that never stopped waited, and its clock fell behind in one and not in the other. Written as it
+    // stood, its last refill as up-time ticks before the host's last pass (0 for every island that pass gave to; the
+    // pass's up-time is the one document `host/pass`): an island that rests writes the same document at every batch.
+    // Switch `restore.work`.
+    if (h.island.canonicalCut && !ruleOff('restore.stands')) {
+      const stands = h.tail ? (h.stands ?? h.island.tick) : h.island.tick;
+      const w = h.work;
+      if (!w || ruleOff('restore.work')) return [...doc, queue ?? [], stands];
+      return [...doc, queue ?? [], stands, [w.bucket, w.step, (this.passUpTick ?? w.at) - w.at]];
+    }
+    return queue ? [...doc, queue] : doc;
   }
 
   /** A checkpoint of an island as it stands (its pending steps journaled first): the store drops its journal before it. */
@@ -945,6 +974,8 @@ export class UniverseHost {
    * every far set that was touched, the vessels that came to be held, changed, or are no longer held.
    */
   private writeAhead(): void {
+    // (The up-time of the last pass that gave the islands work: their buckets beside them are written against it.)
+    if (this.passUpTick !== null && !ruleOff('restore.work')) this.put('host', 'pass', this.passUpTick);
     if (this.seqUnwritten.size > 0) {
       // (By account id: the order the inputs came in is in the journal, not here.)
       for (const accountId of [...this.seqUnwritten].sort(byId)) this.put('host', `seq/${accountId}`, this.inputSeq.get(accountId) ?? 0);
@@ -1085,6 +1116,7 @@ export class UniverseHost {
           this.opened = ids.opened;
         } else if (kind === 'order') this.orders.set(id, doc as number);
         else if (kind === 'seq') this.inputSeq.set(id, doc as number);
+        else if (kind === 'pass') this.passUpTick = doc as number;
         else if (kind === 'tick') stepped.set(id, doc as number);
         else if (kind === 'carried') {
           const c = doc as { pilot: string | null; attended: boolean; seats: StoredValue[] };
@@ -1124,7 +1156,13 @@ export class UniverseHost {
         island.canonicalCut = this.cut;
         const d = f.doc;
         const last = f.rows[f.rows.length - 1];
-        const h: HostedIsland = { id: f.id, island, clockId: d[0], journal: this.retainJournal ? [...f.rows] : [], replan: new Set(d[7]), stepRun: 0, opSeq: d[1], behind: d[3], upkeepTick: -1, lookLag: d[2], terrainWait: d[4], terrainHold: d[5], terrainText: d[6], seq: last && last.seq !== undefined ? last.seq + 1 : f.journalSeq, order: d[9], checkpointTick: f.tick, journalBytes: f.rows.reduce((n, r) => n + rowBytes(r), 0), stepped: 0, tail: f.rows.length > 0 ? [...f.rows] : null };
+        // WHERE THE ISLAND STOOD WHEN THE BATCH WAS WRITTEN, under the canonical cut (`hostedDoc`'s `stands`): its replay
+        // is brought there by the rule after its last row - ALSO WHEN IT HAS NO ROW after its checkpoint (it landed by
+        // the rule alone since). A document written before F20 says nothing of it: the directory's record (F19's rule).
+        const stands = !island.canonicalCut ? undefined : d.length > 11 ? (d as [...HostedBase, QueuedDoc[], number])[11] : this.u.islands.get(f.id)?.tick;
+        // (The bucket of the work bound as it stood at the batch, `hostedDoc`: its last refill that many ticks before the batch's up-time.)
+        const work = d.length > 12 && this.passUpTick !== null ? (d as [...HostedBase, QueuedDoc[], number, [number, number, number]])[12] : null;
+        const h: HostedIsland = { id: f.id, island, clockId: d[0], journal: this.retainJournal ? [...f.rows] : [], replan: new Set(d[7]), stepRun: 0, opSeq: d[1], behind: d[3], upkeepTick: -1, lookLag: d[2], terrainWait: d[4], terrainHold: d[5], terrainText: d[6], seq: last && last.seq !== undefined ? last.seq + 1 : f.journalSeq, order: d[9], checkpointTick: f.tick, journalBytes: f.rows.reduce((n, r) => n + rowBytes(r), 0), stepped: 0, tail: f.rows.length > 0 || (stands !== undefined && stands > f.tick) ? [...f.rows] : null, ...(stands !== undefined ? { stands } : {}), ...(work ? { work: { bucket: work[0], step: work[1], at: this.passUpTick! - work[2] } } : {}) };
         this.islands.set(h.id, h);
         if (d[8].length > 0) this.cloneIds.set(h.id, new Set(d[8]));
         // (What the host that wrote the batch had answered 'queued' of the island's queue: `hostedDoc`.)
@@ -1433,13 +1471,15 @@ export class UniverseHost {
       return false;
     }
     // THE LANDINGS THE RULE IMPLIES AFTER THE LAST ROW (F19's item 2: not written): the island that wrote the journal
-    // stood where the directory's durable record holds it (a batch writes every open run of steps first, `writeAhead`,
-    // so what lies between is rails by the rule); the restored one is brought there by the same rule.
-    const rec = this.u.islands.get(h.id);
-    if (h.island.canonicalCut && rec && rec.tick > h.island.tick && !fillByRule(h.island, rec.tick, waits)) {
+    // stood where its batch says (`HostedIsland.stands`; a batch writes every open run of steps first, `writeAhead`,
+    // so what lies between is rails by the rule); the restored one is brought there by the same rule, AND NO FURTHER:
+    // the directory's record may stand ahead of it (a jump the host had not landed yet: F20 found the restore that
+    // filled to the record skip the `jump` input the live host gave there, the long seeded scenario's seed 1).
+    if (h.stands !== undefined && h.stands > h.island.tick && !fillByRule(h.island, h.stands, waits)) {
       tail.length = 0;
       return false;
     }
+    delete h.stands;
     h.tail = null;
     this.settled(h);
     return true;
@@ -4266,6 +4306,8 @@ export class UniverseHost {
       const bucketed = workPerTick !== null && !ruleOff('host.work.bucket');
       if (bucketed) {
         const now = Math.floor((budget.upMs * TPS) / 1000);
+        // (The up-time of the pass that gave: what the buckets beside the islands are written against, `hostedDoc`.)
+        this.passUpTick = now;
         const w = (h.work ??= { bucket: 0, at: now - Math.max(1, plan.dueTick - from), step: h.island.members.length });
         // A CALL THAT GIVES NOTHING TAKES NOTHING (request universe-directory-42): a call at the up-time of the last
         // refill, or before it - `runAwaited`'s next round after a terrain answer, the shard's trailing lane behind its

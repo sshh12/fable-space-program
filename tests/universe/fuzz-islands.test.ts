@@ -52,6 +52,7 @@ import { controls } from '../unit/sim-island/helpers';
 import { DAY, TPS, pick, rulesWith } from './fixtures';
 import { report } from './hostRestore';
 import { FERRY, hostRig, type HostRig } from './hostRig';
+import { rule } from './mutation';
 import { lookAtPads, padFaults, padWatch, type PadWatch } from './padView';
 import { messagesOver, type PortKind } from './portRig';
 
@@ -833,7 +834,7 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   const RESTORES = Number(process.env.FUZZ_ISLAND_RESTORE_SEQUENCES ?? 12);
   const LANE_RULES = rulesWith({ expiry: { craftRetention: 7200, unownedCraftRetention: 1800, unownedAssemblyRetention: 1800, debrisRetention: 600, sweepInterval: 1 } });
   /** One seed of the lane: the first difference between the run that was killed and restored and the one that never stopped ('' when there is none), and how many restores it held. */
-  async function restoreLane(seed: number): Promise<{ difference: string; kills: number; operations: number }> {
+  async function restoreLane(seed: number, shared?: boolean): Promise<{ difference: string; kills: number; operations: number }> {
     const fresh = (): Pick<Model, 'denials' | 'counts' | 'pads' | 'notAsked'> => ({ denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
     const every = 3 + (seed % 9);
     const stayed: Trace = { lines: [], batches: [], restores: 0 };
@@ -841,7 +842,7 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
     // (A seed that fails an invariant of the lane, which is the lane's own finding, must fail both runs at the same place.)
     const failure = async (trace: Trace, restore: boolean): Promise<string> => {
       try {
-        await sequence(seed, await hostRig(LANE_RULES), fresh(), { every, restore }, trace);
+        await sequence(seed, await hostRig(LANE_RULES, shared === undefined ? {} : { shared }), fresh(), { every, restore }, trace);
         return '';
       } catch (error) {
         return (error as Error).message.split('\n')[0]!;
@@ -882,6 +883,15 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
   it('seeds 412 and 727 go on as the universe that never stopped, every island replayed exactly', async () => {
     expect((await restoreLane(412)).difference).toBe('');
     expect((await restoreLane(727)).difference).toBe('');
+  }, 600_000);
+
+  // SEED 29 ON HOSTS OF A SHARED UNIVERSE (found by builder F19 on ac8bd457, the lane with HOST_RIG_SHARED=1; traced and
+  // mended by F20): killed before operation 25, the restored host gave island i16 - a step of 103 units of work, a bucket
+  // of 4 - steps at once from an empty bucket (`HostedIsland.work` was transient), where the host that never stopped
+  // waited for its bucket: there its clock c15 fell behind the island in each of the 20 passes of the next `wait`, here
+  // not, and i16 stood 3 ticks apart after it. The bucket is written beside the island since (`hosted/<island>`).
+  rule('restore.work', 'seed 29 on hosts of a shared universe goes on as the one that never stopped: the bucket of the work bound is restored as it stood at the batch', async () => {
+    expect((await restoreLane(29, true)).difference).toBe('');
   }, 600_000);
 
   // SEED 345 (found by the gate of 1,000 sequences at builder F1b's stop: operation 38, `jumpClock`: "island i18

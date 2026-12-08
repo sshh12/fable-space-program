@@ -106,7 +106,59 @@ async function jump(seconds: number): Promise<void> {
   rg.host.dispose();
 }
 
+/**
+ * KILLED BETWEEN A JUMP'S DECISION AND ITS LANDING (F20; found as the long seeded scenario's seed 1 with shared hosts,
+ * host-restore.test.ts, red on 47bf5699): the batch of the decision holds the directory's record of the island at T and
+ * the island where it stood. The host restored from that batch brings the island BY THE RULE TO WHERE IT STOOD - the tick
+ * the batch says (`hosted/<island>`), not the record - and gives it the `jump` input there, as the host that never stopped
+ * does: the same journal rows from the batch on, the same island at every pass end. (Filled to the record, the restored
+ * island stood at T at once: no `jump` input, another journal - F19's rule, the twin.) Switch `restore.stands`.
+ */
+async function killedAtTheJump(seconds: number): Promise<void> {
+  const flights: { rows: string; ends: string[] }[] = [];
+  for (const kill of [false, true]) {
+    const rg = await hostRig(undefined, { padDuties: false, shared: true, recordOps: true });
+    rg.parked('alpha', 'ann', 0, undefined, CAPSULE);
+    rg.seat('ann', 'alpha');
+    await rg.fly(2);
+    const clockNow = (): number => rg.u.tickOf(rg.u.clocks.get(rg.u.pilots.get('ann')!.clockId!)!);
+    expect(rg.u.timeRequest('ann', clockNow(), { kind: 'setRate', warpIndex: WARP_LEVELS.indexOf(2) }).ok).toBe(true);
+    rg.host.settle();
+    await rg.fly(1);
+    expect(rg.u.timeRequest('ann', clockNow(), { kind: 'setRate', warpIndex: WARP_LEVELS.indexOf(1) }).ok).toBe(true);
+    rg.host.settle();
+    await rg.fly(1);
+    const h0 = rg.host.islandOfMember('alpha')!;
+    const at = h0.island.tick;
+    const T = clockNow() + seconds * TPS;
+    expect(rg.u.timeRequest('ann', clockNow(), { kind: 'jumpToTick', tick: T }).ok).toBe(true);
+    rg.host.settle();
+    // THE BATCH OF THE DECISION: the directory holds the island at T, the island stands where it stood.
+    rg.u.flush();
+    expect(rg.u.islands.get(h0.id)!.tick).toBe(T);
+    expect(h0.island.tick).toBe(at);
+    const index = h0.journal.length;
+    if (kill) await rg.restore(rg.storage.read()!);
+    const ends: string[] = [];
+    for (let pass = 0; pass < 6; pass++) {
+      rg.time.advance(PASS_MS);
+      await rg.host.runAwaited({ upMs: rg.time.upMs() });
+      const h = rg.host.islandOfMember('alpha')!;
+      ends.push(`${h.island.tick - T} ${h.island.hash()}`);
+    }
+    const h = rg.host.islandOfMember('alpha')!;
+    // (The rows from the batch on: the restored host's journal holds those since the island's checkpoint, which the batch's rows end.)
+    const rows = kill ? h.journal.filter((r) => r.seq! >= h0.seq) : h.journal.slice(index);
+    flights.push({ rows: rows.map((r) => `${r.seq} ${r.kind}${r.kind === 'input' ? `:${(r.input as IslandInput).kind}` : ''}@${r.tick - T}`).join(' '), ends });
+    if (!kill) expect(rows.filter((r) => r.kind === 'input' && (r.input as IslandInput).kind === 'jump').length).toBe(1);
+    rg.host.dispose();
+  }
+  expect(flights[1]!.rows, 'the journal from the batch of the decision on').toBe(flights[0]!.rows);
+  expect(flights[1]!.ends, 'the island at every pass end').toEqual(flights[0]!.ends);
+}
+
 describe('a clock\'s jump is one landing on a shared host (request contact-docking-9)', () => {
+  rule('restore.stands', 'KILLED BETWEEN A JUMP\'S DECISION AND ITS LANDING (60 s): the restored host brings the island to where the batch says it stood and gives it the jump input there, as the host that never stopped - the same journal rows and the same island at every pass end', () => killedAtTheJump(60), 120_000);
   rule('host.jump', 'A JUMP OF 60 s: one rails advance to its tick, the jump input in the journal and no advance row there, the replays the live island, the replica the island at T and after', () => jump(60), 120_000);
   rule('host.jump', 'A JUMP OF AN HOUR: the same', () => jump(3600), 120_000);
   rule('host.jump', 'A JUMP OF 30 DAYS: the same', () => jump(30 * 86_400), 120_000);
