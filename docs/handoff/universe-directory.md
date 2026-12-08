@@ -20,6 +20,8 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F18 (2026-12-08): THE TREE MADE SAFE, WHY F17's CASE NEVER ENDED, THE HOST'S PASS BOUNDED. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **A SHARED HOST LANDS ITS ISLANDS ON THE CANONICAL CUT: COMMIT fde74d64** (request -40 on contact's 27d08111; the
+  client's next builder flies its lines against it). Its gate at-head and the golden flight on its export: RUNNING.
 - **REQUEST -40 (ITEM 2): contact's corrected rule is in (27d08111, 11:53Z). A SHARED HOST LANDS ITS ISLANDS ON THE
   CANONICAL CUT - COMMITTED (the commit "universe-directory: (F18) A SHARED HOST LANDS ITS ISLANDS ON THE CANONICAL CUT
   ..."; its hash in the next line of this STATE once made)**: `UniverseHost.cut` (shared and switch
