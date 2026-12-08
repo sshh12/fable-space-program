@@ -910,7 +910,7 @@ struct FsOut {
   // AND THEY ARE WHERE THERE IS WATER: the surface is drawn wherever it passes the depth test, and over ground that
   // lies level with the sea it passes in patches where the bed stands at or above the water point (the film
   // seaDepth + height is none there); the edge took a film of none for its thinnest and laid flat white over those
-  // patches - on Ka Lae's coastal lava flats sheets of it, trees standing in them (`wet`: from 3 mm of film).
+  // patches - on Ka Lae's coastal lava flats sheets of it, trees standing in them (wet: from 3 mm of film).
   if (seaDepth < oceanU.surf.x && detail > 0.0 && foamOn) {
     let film = seaDepth + in.height;
     let dyn = max(film, 0.0);
