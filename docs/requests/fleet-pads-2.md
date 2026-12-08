@@ -1,4 +1,4 @@
-Status: open
+Status: BUILT (app-integration-1, builder 6, a7886783): `LongInterval.uploads = core.meshes.textureWrites(now - ms)` (src/app/game.ts `noteInterval`); the legs print the store's writes by texture and feature against its budget, and every texture write by its destination's label (menuDriver.ts `recordGpuMade`: `<w>x<h>x<n> <label>`); the mission spec prints the same for each phase's intervals. The interval it was asked for (the Pathfinder's first map, 33.4 ms in run q4) did not recur in run q5 (gpu-quiet, e5cc421e: 0 intervals in every leg), so it is not named.
 From: fleet-pads (builder 2, 2026-12-08; the lead's item 2: every write of the site's counted and named in the legs' read-out)
 Owner path: tests/browser/app/menuDriver.ts (`recordGpuMade`), tests/browser/app/legs.perf.spec.ts (`causesOf`)
 Blocking: no (the read-out counts the writes; it cannot say whose they are)

@@ -1,4 +1,4 @@
-Status: open
+Status: BUILT (app-integration-1, builder 6, a7886783: src/app/features.ts by the lines below, `GIANT_MAPS_URL = '/defs'`, `giants` in `GameFeatures`; tests/unit/app/startStages.test.ts knows its sources: a second-stage package that registers no chunk of the first stage). THE COLD START WITH IT (run q5, gpu-quiet, the production page of e5cc421e, three runs): the feature starts behind the first frame (5.54 -> 5.62 s: 15 shader modules, 2 synchronous and 15 asynchronous pipelines, no long task); T1 5.57 / 5.58 / 5.64 s at 11.98 MB, the first frame still waiting for core.lighting, no giants' pipeline among the slowest or the last: THE TITLE'S WAIT DID NOT MOVE; T2 22.25 to 22.99 s. The image gate (compare only): see the hand-off.
 From: planet-render (round 1, 2026-12-08)
 Owner path: src/app/features.ts (the game's features)
 Blocking: no for the round (the feature is proven in its lab and in the integrated lab, labs/integration); yes for the giants in the game: without it no deck and no ring is drawn there, and a giant larger than the sky's far image (over 32 px) is drawn by nothing
