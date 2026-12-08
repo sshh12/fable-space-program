@@ -1409,8 +1409,11 @@ export interface CapabilityReport {
  * 9 (2026-12-07, netcode-client; the lead's decision on request contact-docking-6): `IslandOpBody` gains `stepped`,
  * a run of ticks at which the authoritative island integrated (a body of a kind a decoder of 8 cannot read, so the two
  * ends refuse each other at the hello). Nothing else moved.
+ * 10 (2026-12-08, netcode-client; the lead's decision on requests universe-directory-6 and netcode-client-8): `IslandOpBody`
+ * gains `input`, ONE island input in the island's own input encoding (a body of a kind a decoder of 9 cannot read: the two
+ * ends refuse each other at the hello, as at every step: a build speaks one version). Nothing else moved.
  */
-export const WIRE_PROTOCOL_VERSION = 9;
+export const WIRE_PROTOCOL_VERSION = 10;
 
 /**
  * The wire layer's limits as the DEFAULT rules document states them (`DEFAULT_UNIVERSE_RULES.limits`: one
@@ -1958,7 +1961,29 @@ export type IslandOpBody =
    * other), its `vesselId` is '' (the record is the island's, not a member's: no receiver looks a member up for it;
    * the one kind with an empty id) and its `checksum` null. A replica follows it: src/sim/island/schedule.ts.
    */
-  | { op: 'stepped'; first: number; count: number };
+  | { op: 'stepped'; first: number; count: number }
+  /**
+   * AN ISLAND INPUT (protocol 10; the lead's decision on requests universe-directory-6 and netcode-client-8: ONE operation
+   * carries every island input a replica must apply that no other message carries, in place of the island said again): the
+   * input IN THE ISLAND'S OWN INPUT ENCODING (`encodeIslandInput` of src/sim/island: its codec version, then the input as an
+   * island blob writes a queued one), never a second encoding of it; opaque to the wire but for its head, the codec version
+   * (u16), the kind (u8) and THE TICK (float64, little-endian, bytes 3 to 10). THE STAMP RULE: the message is stamped at
+   * the input's tick (an encoder and a decoder refuse any other, as for `rebase`) - the tick the authoritative island APPLIED
+   * it at (an input applied late is sent restamped there). Its `vesselId` is the input's (`vesselId` of the kinds that name
+   * one) or '' (`add`, `rate`, `mergeAt`, `clearing`); its `checksum` null. At most `MAX_ISLAND_INPUT_BYTES`. A replica
+   * applies it at its stamp in the island's order, `applyInput(decodeIslandInput(input))`, as the authoritative island did;
+   * a kind `INPUT_REPLICATION` marks authoritative-only is refused (src/client/net/replica.ts). What a stream sends as this
+   * operation, and when: docs/requests/universe-directory-43.md.
+   */
+  | { op: 'input'; input: Uint8Array };
+
+/**
+ * Largest island input an `input` operation carries, bytes (protocol 10). The largest input is an `add`: the vessel's own
+ * bytes (at most a wire blob's, src/net `MAX_BLOB_BYTES`, 6 MiB) and at most 297 B of its own (the island codec version,
+ * its kind, tick, an account id of the wire's bound, sequence, the vessel's length, its tick of birth and old head), the
+ * rest rounded up; every other kind is a few hundred bytes at most (a seat 71 B, a `lights` command 52 B, a rate 32 B).
+ */
+export const MAX_ISLAND_INPUT_BYTES = 6 * 1024 * 1024 + 512;
 
 /** A threshold outcome of a member, as the island names them (island-core `ThresholdOutcome`; a type test keeps the two equal). */
 export type WireThresholdOutcome = 'partDestroyed' | 'jointBroken' | 'crewLost' | 'chuteFailed' | 'touchdown' | 'splash' | 'splashed' | 'asleep' | 'awake';
@@ -1995,13 +2020,13 @@ export interface IslandOpMessage {
   /**
    * The vessel the operation names, by the id it had BEFORE the operation (the member at the body's slot; the
    * anchor of a rebase; the vessel added). `AppliedOp.vesselId` of the island. The receiver finds its member
-   * by this, never by the body's slot. Never empty but for a `stepped` record, whose id is always '' (protocol 9); an
-   * encoder and a decoder refuse an empty id of any other kind, a `stepped` record that names one, and an `add` of
-   * another id.
+   * by this, never by the body's slot. Never empty but for a `stepped` record, whose id is always '' (protocol 9), and an
+   * `input` of a kind that names no vessel (protocol 10); an encoder and a decoder refuse an empty id of any other kind, a
+   * `stepped` record that names one, and an `add` of another id.
    */
   vesselId: string;
   body: IslandOpBody;
-  /** The result for the vessel the operation leaves at `body`'s first slot (the base for a merge); null for `remove` and `stepped`. */
+  /** The result for the vessel the operation leaves at `body`'s first slot (the base for a merge); null for `remove`, `stepped` and `input`. */
   checksum: IslandOpChecksum | null;
 }
 

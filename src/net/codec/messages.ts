@@ -51,7 +51,7 @@ import { DocumentStrings } from './handles';
 import { inputAckCodec, inputCodec, islandDeltaCodec, islandKeyCodec, islandSlowCodec, nearCodec, type HotCodec } from './island';
 import { array, blob, bool, enumOf, f64, id, name as clientName, nullable, opt, ranged, str, struct, text, tick, uint, union, varUint, type Codec, type Fields, type Gen } from './schema';
 import { WARP_LEVELS } from '@/core/contracts/defs';
-import { MAX_OUTCOME_MEMBER_BYTES, WIRE_CONSTANTS, WIRE_RANGES, type InputDropReason, type IslandDeltaMessage, type WireThresholdOutcome } from '@/core/contracts/net';
+import { MAX_ISLAND_INPUT_BYTES, MAX_OUTCOME_MEMBER_BYTES, WIRE_CONSTANTS, WIRE_RANGES, type InputDropReason, type IslandDeltaMessage, type WireThresholdOutcome } from '@/core/contracts/net';
 import type { Quat } from '@/core/math/quat';
 import type { Vec3 } from '@/core/math/vec3';
 
@@ -354,6 +354,20 @@ type PoseBody = Extract<import('@/core/contracts/net').IslandOpBody, { op: 'pose
  */
 export const MAX_STEPPED_RUN_TICKS = 2 ** 16;
 
+/**
+ * THE HEAD OF AN ISLAND INPUT'S BYTES (protocol 10, the `input` operation): the island codec version (u16), the input's kind
+ * (u8) and ITS TICK (a float64, little-endian, bytes 3 to 10) - the island's own layout (src/sim/island/codec.ts
+ * `encodeIslandInput`, the same head in every version it reads), which is all the wire reads of the bytes: the stamp rule.
+ */
+export const ISLAND_INPUT_HEAD_BYTES = 11;
+
+/** The tick an island input's bytes state (their head), or null when they are shorter than the head or it is no whole tick. */
+export function islandInputTick(input: Uint8Array): number | null {
+  if (input.length < ISLAND_INPUT_HEAD_BYTES) return null;
+  const tick = new DataView(input.buffer, input.byteOffset + 3, 8).getFloat64(0, true);
+  return Number.isSafeInteger(tick) ? tick : null;
+}
+
 const sameBits = (a: number, b: number): boolean => Object.is(a, b);
 
 /** The first index of the component largest by magnitude. */
@@ -539,6 +553,8 @@ const islandOpBody = union<import('@/core/contracts/net').IslandOpBody, 'op'>('o
   pose: { slot: uint, r: vec3, v: vec3, q: poseQuat, w: poseRate },
   // Protocol 9 (appended: every older variant keeps its index and its bytes).
   stepped: { first: tick, count: varUint(MAX_STEPPED_RUN_TICKS) },
+  // Protocol 10 (appended likewise): one island input in the island's own input encoding.
+  input: { input: blob(MAX_ISLAND_INPUT_BYTES) },
 });
 
 const checksum = struct<import('@/core/contracts/net').IslandOpChecksum>({ partCount: uint, craftHash: uint, massKg: f64 });
@@ -556,8 +572,17 @@ const islandOpFields = struct<IslandOpFields>({ island: uint, epoch: uint, tick,
  * A `stepped` record (protocol 9) is the island's, not a member's: its `vesselId` is '' (the one kind with an empty
  * id), it is stamped at `first + count`, its count is at least 1 (the bound is the count's codec), and it carries no
  * checksum.
+ * An `input` (protocol 10) is stamped at the tick its bytes state (`islandInputTick`: the only thing the wire reads of them),
+ * names the input's vessel or none ('' allowed for this kind too: an `add`, a `rate` name none), and carries no checksum.
  */
 function islandOpFault(m: IslandOpFields): string | null {
+  if (m.body.op === 'input') {
+    const stated = islandInputTick(m.body.input);
+    if (stated === null) return `an input of ${m.body.input.length} bytes states no tick (its head is ${ISLAND_INPUT_HEAD_BYTES} bytes: version, kind, tick)`;
+    if (stated !== m.tick) return `an input of tick ${stated} is stamped ${m.tick}: its stamp is its tick`;
+    if (m.checksum !== null) return 'an input carries a checksum: it is no operation of the island';
+    return null;
+  }
   if (m.body.op === 'stepped') {
     if (m.vesselId.length !== 0) return `a stepped record names the vessel "${m.vesselId}": it is the island's, its vesselId is ''`;
     if (m.body.count < 1) return `a stepped record of ${m.body.count} ticks: a run is at least one`;
@@ -595,6 +620,15 @@ const islandOp: Codec<IslandOpFields> = {
       m.body.count = Math.max(1, m.body.count);
       m.body.first = Math.min(m.body.first, Number.MAX_SAFE_INTEGER - m.body.count);
       m.tick = m.body.first + m.body.count;
+    }
+    if (m.body.op === 'input') {
+      // (Opaque bytes with a head that states the stamp; an id or none.)
+      const bytes = new Uint8Array(ISLAND_INPUT_HEAD_BYTES + g.int(0, 48));
+      for (let i = 0; i < bytes.length; i++) bytes[i] = g.int(0, 255);
+      new DataView(bytes.buffer).setFloat64(3, m.tick, true);
+      m.body.input = bytes;
+      m.checksum = null;
+      if (g.chance(0.3)) m.vesselId = '';
     }
     return m;
   },
@@ -858,6 +892,8 @@ export function operationRole(m: WireMessage): OperationRole | null {
   if (m.type !== 'islandOp') return null;
   // (A `stepped` record names no member: nothing waits for it and it waits for nothing of a member's.)
   if (m.body.op === 'stepped') return { outcomeOf: null, names: [] };
+  // (An `input`, protocol 10, names the input's vessel, or none: an outcome of that vessel goes before it, as before any operation of it.)
+  if (m.body.op === 'input' && m.vesselId.length === 0) return { outcomeOf: null, names: [] };
   const member = (vesselId: string): string => `${m.island}:${vesselId}`;
   if (m.body.op === 'outcome') return { outcomeOf: member(m.vesselId), names: [member(m.vesselId)] };
   const names = [member(m.vesselId)];
