@@ -127,6 +127,14 @@ describe('U5 on real islands: the clearing effect and what the host hands the is
     expect(replayed.tick).toBe(island.tick);
     expect(replayed.clearingPairs).toEqual(island.clearingPairs);
     expect(replayed.hash()).toBe(island.hash());
+    // A JOURNAL OF BEFORE (request universe-directory-41 (c)): the same rows with the pair as the old row of kind
+    // 'clearing' (stored journals hold them) replay to the same island - the island's thin sender is the input.
+    const old = rg.host.journalOf(islandId, checkpoint.journalIndex).map((r): JournalRow => {
+      const i = r.input as { kind?: string; a?: string; b?: string; on?: boolean; sinceTick?: number } | null;
+      return r.kind === 'input' && i?.kind === 'clearing' ? { ...r, kind: 'clearing', input: { a: i.a!, b: i.b!, on: i.on!, sinceTick: i.sinceTick! } } : r;
+    });
+    expect(old.filter((r) => r.kind === 'clearing')).toHaveLength(1);
+    expect(replayJournal(rg.host.islandDeps, checkpoint.bytes, old).hash(), 'the old rows replayed').toBe(island.hash());
     // NOTHING PUSHES (the island has no input for the acceleration): the two stay where they are, the later one at rest beside the other.
     rg.run(c.clearingTimeout - 2);
     expect(closing()).toBeLessThan(0.01);

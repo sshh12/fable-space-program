@@ -38,9 +38,11 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   and the `host|retired/<vessel>` documents (`retiredWith`), and the journals since each island's last checkpoint hold
   such rows: a replay calls `retire` for them; stopping the writes (the request's "your choice when") leaves those rows
   to be replayed until each island is checkpointed past them. NOT DONE of -41: change 3 (waits for the carrier,
-  netcode-client-8); case (a) with a replica given the inputs as `input` operations (needs the carrier); case (c), a
-  stored journal of the old rows (they replay through the unchanged `replayRow`; no case of its own); way 2's case (a
-  welded piece moved by value and broken off: `<id>~2`).
+  netcode-client-8); case (a) with a replica given the inputs as `input` operations (needs the carrier); way 2's case
+  (a welded piece moved by value and broken off: `<id>~2`). CASE (c) IS IN (commit "universe-directory: (F18) request
+  -41 case (c) ..."): clearing.test.ts replays the same journal with the pair as the OLD row of kind 'clearing' to the
+  live island's hash (working tree = HEAD in src and tests/universe but this file: the file's 25 cases green,
+  typecheck:paths tests/universe 0 errors).
 - **A SHARED HOST LANDS ITS ISLANDS ON THE CANONICAL CUT: COMMIT fde74d64** (request -40 on contact's 27d08111; the
   client's next builder flies its lines against it). ITS GATE AT-HEAD (f18/g3-lead.log): 1,968 passed, 7 skipped, 10
   red - the known (wreckStream :383 :495 :514 :545, the stand-alone proxy, headSnapshot), slots.test.ts's hard landing
