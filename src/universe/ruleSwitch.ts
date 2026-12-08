@@ -38,6 +38,7 @@ export const RULE_SWITCHES = {
   'U4.reserve.headStays': ['U4', 'the grant moves the head to the island tick (claims.requestReservation)'],
   'U4.commit.reservation': ['U4', 'a commit without the reservation is accepted (claims.commit)'],
   'U4.commit.head': ['U4', 'the commit leaves the head where it was (claims.commit)'],
+  'U4.commit.told': ['U4', 'the island is not told that the reservation of a copy it commits is over: the member stays reserved in the island\'s bytes for as long as it lives, and the island\'s weld rule never takes it (claims.commit)'],
   'U4.release.delay': ['U4', 'a reservation is not released after reservationReleaseDelay outside the armed margin (claims.tickClaims)'],
   'U4.release.dissolve': ['U4', 'a dissolved island keeps its reservations (islands.dissolveIsland)'],
   'U4.release.fence': ['U4', 'a fenced island keeps its reservations (islands.fenceIsland)'],

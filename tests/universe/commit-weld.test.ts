@@ -1,0 +1,114 @@
+/**
+ * A COMMITTED COPY IS THE ISLAND'S IN ITS BYTES TOO (request universe-directory-35; `claims.commit`, switch
+ * `U4.commit.told`).
+ *
+ * A vessel that enters the universe by value reaches an island as an admitted copy; the island is told its
+ * reservation (`{ kind: 'reservation', state: 'granted' }`) when the directory grants it. AT THE COMMIT the
+ * directory's row lets the reservation go and the vessel is the island's like any other member; until this
+ * case the ISLAND was told nothing, its member stayed `reservation: 'granted'` for as long as it lived, and the
+ * island's weld rule (`mergeable`: a member that is reserved is never welded) refused it: debris that entered by
+ * value was never welded, neither by the cost backstop of contact (`contactPairBudget`) nor under the vessel
+ * budget. NOW the commit tells the island `'none'` at the commit's tick (an input of the island's journal: the
+ * member's reservation is island state, in its bytes and its hash, and a replay has it where the commit was).
+ *
+ * THE SCENE: Ann's capsule on the low orbit and, 40 m from it, three apex covers of other wrecks (60 kg each,
+ * debris with a lineage) entered BY VALUE (`UniverseHost.enter`: passive rows in the far set of the live clock),
+ * stacked face to face 2 m apart, the outer two closing on the middle one at 0.3 m/s; the pair budget of contact
+ * is stated at 1. Ann is seated: the island admits the three as copies and the directory grants their
+ * reservations (they are inside the armed margin); each is committed (the call contact's first touch makes,
+ * `Universe.commit`). The covers meet some 5 s later: two pairs in one step against a budget of one.
+ */
+import { describe, expect } from 'vitest';
+import { quat } from '@/core/math/quat';
+import { v3, type Vec3 } from '@/core/math/vec3';
+import type { AdvanceReport, MergedFragment } from '@/sim/island';
+import type { Vessel } from '@/sim/vessel';
+import { debrisOf, shedPieces } from '../unit/docking/wreckScenes';
+import { setup } from '../unit/sim-island/helpers';
+import { rulesWith } from './fixtures';
+import { CAPSULE, hostRig, type HostRig } from './hostRig';
+import { rule } from './mutation';
+
+const COVERS = ['wreck-00', 'wreck-01', 'wreck-02'] as const;
+/** The covers' places along the orbit (BCI +Y, their own axis: face to face) and how fast each moves along it, m and m/s. */
+const ALONG = [0, -2, 2];
+const CLOSING = [0, 0.3, -0.3];
+
+/** The vessel ids the covers have (a piece of another wreck: `<wreck>.<root>`), by wreck. */
+type Ids = Record<(typeof COVERS)[number], string>;
+
+/** A cover of `wreck` at `along` metres from the rig's orbit point 40 m ahead of Ann, moving `dv` along the orbit, in BCI of the Earth. */
+function coverAt(rg: HostRig, cover: Vessel, wreck: string, along: number, dv: number): Vessel {
+  const v = debrisOf(cover, wreck, v3.zero());
+  const speed = Math.sqrt(rg.mu / rg.leo);
+  const at: Vec3 = { x: 0, y: 40 + along, z: 0 };
+  v.r = v3.add({ x: rg.leo, y: 0, z: 0 }, at);
+  v.v = { x: 0, y: speed + dv, z: 0 };
+  v.q = quat.identity();
+  return v;
+}
+
+describe('a committed copy is the island\'s in its bytes too (request universe-directory-35)', () => {
+  rule('U4.commit.told', 'DEBRIS ENTERED BY VALUE, ADMITTED, RESERVED AND COMMITTED IS WELDED BY CONTACT\'S COST BACKSTOP: the island is told at the commit that the member\'s reservation is over (one `reservation` input of state `none` a commit, in the journal at the commit\'s tick), and three covers that meet two pairs at once over a pair budget of one weld', async () => {
+    const rg = await hostRig(rulesWith({ contact: { contactPairBudget: 1 } }), { recordOps: true, padDuties: false });
+    const cover = shedPieces(setup(rg.defs))[0]!;
+    expect(cover.mp.mass).toBeLessThan(100);
+    rg.ship('alpha', 'ann', v3.zero(), v3.zero(), CAPSULE);
+    const ids = {} as Ids;
+    for (let k = 0; k < COVERS.length; k++) {
+      const v = coverAt(rg, cover, COVERS[k]!, ALONG[k]!, CLOSING[k]!);
+      ids[COVERS[k]!] = v.id;
+      rg.host.enter(v, rg.earth, rg.u.liveTick());
+      expect(rg.u.vessels.get(v.id)!.status).toBe('passive');
+    }
+    const pieces = Object.values(ids);
+    const { islandId, island } = rg.seat('ann', 'alpha');
+    const welds: MergedFragment[] = [];
+    rg.host.listener = {
+      ...rg.host.listener,
+      advanced: (id: string, report: AdvanceReport) => {
+        if (id === islandId && report.merged) welds.push(...report.merged);
+      },
+    };
+    await rg.fly(1);
+    // ADMITTED AND RESERVED: each a copy of the island's record that the directory granted, and the island holds it reserved.
+    const record = rg.u.islands.get(islandId)!;
+    for (const id of pieces) {
+      expect(record.copies.get(id)?.reservation, id).toBe('granted');
+      expect(island.member(id)?.reservation, id).toBe('granted');
+    }
+    expect(welds).toEqual([]);
+    // COMMITTED (the call contact's first touch makes): the vessel is the island's.
+    const rowsBefore = rg.journal(islandId).length;
+    for (const id of pieces) expect(rg.u.commit(islandId, record.epoch, id), id).toMatchObject({ ok: true });
+    rg.host.settle();
+    for (const id of pieces) {
+      expect(rg.u.vessels.get(id)!.status, id).toBe('unattended');
+      expect(record.vessels.has(id) && !record.copies.has(id), id).toBe(true);
+      expect(rg.u.vessels.get(id)!.reservation, id).toBeNull();
+    }
+    // (What the island was told at the commit, and what it holds of the members' reservations: asserted after the flight.)
+    const commitTick = island.tick;
+    const told = rg.journal(islandId).slice(rowsBefore).filter((r) => r.kind === 'input' && (r.input as { kind: string }).kind === 'reservation');
+    const held = pieces.map((id) => `${id} ${island.member(id)?.reservation}`);
+    // THE COVERS MEET: two pairs in a step against a budget of one, and the cost backstop welds the slowest pair of debris.
+    const retiredBefore = island.retiredIds().length;
+    await rg.fly(10);
+    expect(welds.length, `welds of the covers; the members' reservations after the commits: ${held.join(', ')}`).toBeGreaterThan(0);
+    // THE ISLAND WAS TOLD: one `reservation` input of state `none` a commit, in the journal at the commit's tick, and the member was no longer reserved.
+    expect(told.map((r) => (r.input as { vesselId: string; state: string }).vesselId).sort()).toEqual([...pieces].sort());
+    for (const r of told) expect({ state: (r.input as { state: string }).state, tick: r.tick }).toEqual({ state: 'none', tick: commitTick });
+    expect(held).toEqual(pieces.map((id) => `${id} none`));
+    for (const w of welds) {
+      expect(w.rule).toBe('contact');
+      expect(pieces).toContain(w.vesselId);
+      expect(pieces).toContain(w.intoVesselId);
+    }
+    expect(island.retiredIds().length).toBe(retiredBefore + welds.length);
+    // The directory follows the weld (`UniverseHost.welded`): the row of the welded cover is a tombstone that names the one it went into.
+    for (const w of welds) expect(rg.u.vessels.get(w.vesselId)).toMatchObject({ status: 'tombstone', mergedInto: w.intoVesselId });
+    // Ann's capsule is never welded.
+    expect(island.member('alpha')).not.toBeNull();
+    rg.host.dispose();
+  }, 120_000);
+});

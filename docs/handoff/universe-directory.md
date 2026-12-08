@@ -10,10 +10,26 @@ state now: the rule of a replica, the remaining messages, the pressure rule's no
 pass on a grid, the rules fields; and what is NOT done: 0.F), and 3D (SECTION 0.00, which is the state now:
 the four adversarial cases written whole, the fuzzer's lane on real islands with the overlap invariant, the
 pad invariants of review 1, the notice at release scale, and seven faults of src/universe found by them and
-fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F14, FOLLOW NEWEST FIRST: SECTION 0.00000000000000000 (F14) IS
-THE STATE NOW; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
+fixed). THE FIX BUILDERS AFTER THE TWO REVIEWS, F1 TO F16, FOLLOW NEWEST FIRST: SECTION F16 IS THE STATE NOW (F15 was
+cut off at its start by the account's spend limit and left nothing); section 0.00000000000000000 (F14) holds the state
+it builds on; section 0.000000000000000 (F12) holds THE TRANSPORT CONTRACT of the directory seam for the server's
 builder (F13's and F14's sections say what they add to it); THE DIRECTORY SEAM after F8's section is the answer to
 the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
+
+## F16 (2026-12-08): THE THREE REQUESTS OF 2026-12-07/08 (-35, -34, -33), THEN F14's ORDER. A RUNNING STATE: READ THIS FIRST
+
+**STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- ITEM 1, REQUEST -35 (A COMMITTED COPY STAYS RESERVED IN THE ISLAND FOR EVER): BUILT, commit "universe-directory:
+  (F16) AN ISLAND'S BYTES CHANGE FOR A MEMBER THAT WAS COMMITTED ...". `claims.commit` tells the island
+  `{ kind: 'reservation', state: 'none' }` at the commit's tick when the copy had a reservation (switch
+  `U4.commit.told`). CONFIRMED BY A CASE FIRST (`tests/universe/commit-weld.test.ts`: three apex covers of other
+  wrecks entered by value 40 m from Ann's capsule, admitted, granted, committed, closing two pairs at once under
+  `contactPairBudget: 1`): ON HEAD's src NOTHING WELDS in 11 s ("welds of the covers ... wreck-00~apex-cover granted,
+  wreck-01~apex-cover granted, wreck-02~apex-cover granted: expected 0 to be greater than 0"); with the cure the
+  covers weld by the rule `contact` and the welded row is a tombstone that names the other; its twin is red with
+  the switch off. Logs `out/scratch/universe-directory/f16/i1-before.log`, `i1-after.log`. THE GATE ON THE COMMIT:
+  flying (this line says so until its result is here).
+- ITEMS 2 (-34), 3 (-33), 4 (F14's order): not begun.
 
 ## 0.00000000000000000 BUILDER F14 (A HOST THAT IS GONE WHILE ITS DIRECTORY LIVES; THE ISLAND'S IDS; 2026-12-03): READ THIS FIRST. A RUNNING STATE: it overrides everything below where they differ
 

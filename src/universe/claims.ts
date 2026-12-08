@@ -570,6 +570,12 @@ export function commit(u: UniverseCore, islandId: string, epoch: number, vesselI
   }
   // The reservation has done its work: from here the vessel is the island's like any other member.
   rec.reservation = null;
+  // AND THE ISLAND IS TOLD SO (request universe-directory-35): it was told the grant, and a member it holds as
+  // reserved is never welded (`mergeable`: a reserved copy is not yet the island's to end). Untold, a committed copy
+  // stayed reserved in the island's bytes for as long as it lived, and debris that entered by value was never
+  // welded. The member's reservation is island state (its bytes, its hash): the input is in the journal at the
+  // commit's tick, and a replay has it there.
+  if (res !== null && !ruleOff('U4.commit.told')) reservationInput(u, island, vesselId, 'none');
   u.unindexPassive(rec);
   u.passiveCount--;
   u.fateWatch.forEach((set) => set.delete(rec.id));
