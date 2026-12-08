@@ -172,6 +172,59 @@ test('the second site: Madrakah and Ka Lae from the same cameras, the shelf sea 
       await shot(page, `probe-${s.id}-${c.name}`);
     }
   }
+  if (wants('foam') || wants('foamdiag')) {
+    // Request ocean-24: the near-shore water at both sites from 100 m, 600 m and 2 km (a camera along the coast and a
+    // little out to sea, looking at the shoreline the shore camera's march finds), and the two views of the request
+    // (Madrakah's row from 2 km, Ka Lae's row from 600 m). `foamdiag` adds what the foam is made of: the foam map's
+    // terms (breaker, density, mapped), the surf's inputs (depth, swell, film) and the picture without foam.
+    type OceanHandle = { debug: { setDebugView(v: string): void; setProfileSkip(mask: number): void } };
+    /** The ocean's debug view and its profile switches (2 = no foam). */
+    const ocean = (view: string, skip: number): Promise<void> =>
+      page.evaluate(
+        ([v, k]) => {
+          const o = (window as Window & { __integration?: IntegrationLab }).__integration!.handles['ocean.createOceanFeature'] as OceanHandle;
+          o.debug.setDebugView(v);
+          o.debug.setProfileSkip(k);
+        },
+        [view, skip] as const,
+      );
+    for (const s of [MADRAKAH, KALAE]) {
+      // The shoreline point the shore camera looks past: where the ground first lies under 0.5 m on the way from the
+      // pad along the sea's azimuth.
+      const a = (s.seaAzDeg * Math.PI) / 180;
+      const shoreAt = await page.evaluate(async (site) => {
+        const lab = (window as Window & { __integration?: IntegrationLab }).__integration!;
+        const def = lab.app.defs.sites[site.site]!;
+        const R = lab.app.defs.bodies[def.bodyId]!.radius;
+        const rad = Math.PI / 180;
+        const p = site.pad === 'pad' ? { latDeg: def.location.latDeg, lonDeg: def.location.lonDeg } : def.location.pads![site.pad]!;
+        const az = site.seaAzDeg * rad;
+        for (let d = 200; d <= 6000; d += 10) {
+          const h = await lab.groundHeight(def.bodyId, p.latDeg + (d * Math.cos(az)) / (R * rad), p.lonDeg + (d * Math.sin(az)) / (R * rad * Math.cos(p.latDeg * rad)));
+          if (h < 0.5) return { d, h0: await lab.groundHeight(def.bodyId, p.latDeg, p.lonDeg) };
+        }
+        return { d: 0, h0: 0 };
+      }, s);
+      const S = [shoreAt.d * Math.sin(a), shoreAt.d * Math.cos(a)];
+      const b = a + (120 * Math.PI) / 180;
+      const coast = [100, 600, 2000].map(
+        (D): Cam => ({ name: `coast-${D < 1000 ? `${D}m` : `${D / 1000}km`}`, fovDeg: D <= 100 ? 50 : D <= 600 ? 35 : 24, from: [s.pad, S[0]! + D * Math.sin(b), S[1]! + D * Math.cos(b), -shoreAt.h0 + 0.3 * D + 10], to: [s.pad, S[0]!, S[1]!, -shoreAt.h0] }),
+      );
+      console.log(`[${s.id}] coast cameras about the shoreline ${shoreAt.d} m from the pad (pad ground ${shoreAt.h0.toFixed(1)} m)`);
+      const list = [...coast, s === MADRAKAH ? cams(s)[2]! : cams(s)[1]!];
+      for (const c of list) {
+        await place(page, s, c, NOON);
+        await shot(page, `foam-${s.id}-${c.name}`);
+        if (!wants('foamdiag')) continue;
+        for (const [v, k, tagged] of [['foamMap', 0, 'foamMap'], ['surf', 0, 'surf'], ['none', 2, 'nofoam']] as const) {
+          await ocean(v, k);
+          await waitIdle(page, 30, 120_000);
+          await shot(page, `foam-${s.id}-${c.name}-${tagged}`);
+        }
+        await ocean('none', 0);
+      }
+    }
+  }
   if (wants('diag')) {
     type OceanHandle = { debug: { setDebugView(v: string): void; forceNearFieldOff(off: boolean): void; state(): { active: boolean; patches: number } } };
     const views = ['none', 'skyReflection', 'body', 'sunSpecular', 'refraction'];
