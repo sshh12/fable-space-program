@@ -8,6 +8,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 12, RUNNING (under half my context left): **THE LEAD'S WORD ON 17.3a COMMITTED - THE ISLAND'S
+  REPLICATED FORM** (`AUTHORITATIVE_ONLY`, `Island.replicatedHash`, `replicatedMember`: no byte of the island's own encoding
+  moves) **AND A WHOLE OUTCOME CHANGES NO NAME** (`restoreMemberBytes`); `replicaAgrees` holds the whole blob in that form
+  and every name; tests/unit/docking + sim-island 59 files, 317 passed. (ii) THE SESSION'S STREAM CARRIES NO ISLAND HASH:
+  no request (17.3a). GOLDEN FLIGHT ON 09b0bb7f's EXPORT (item 2's cut): 38 of 39, the step count and the state hash
+  passed, the tile identity the one red (b12/mission-09b0bb7f.log). Next: the golden flight and the whole gate on this
+  commit, then the fuzz (3b), the design (3c), the table.
+
 - 2026-12-08, builder 12, RUNNING (about half my context left): **ITEM 2 COMMITTED - THE PROFILE OF FINDING [5] AND A CUT OF
   THE NARROW PHASE, BIT FOR BIT** (src/sim/vessel/collide/convex.ts; 17.2: the six digests the same; 200 launched craft 45.3
   -> 38.0 ms a step); **fixtureV3.test.ts RED BY ANOTHER PACKAGE'S COMMIT ff48ccd6 ("THE DEFINITIONS' HASH MOVES"), CURED IN
@@ -2552,7 +2560,7 @@ is run on every commit that changes the island; its logs are `out/scratch/contac
 | cd-5 | request contact-docking-5: a committed copy told from one never reserved | CURED (builder 11): THE ISLAND'S BYTES AND THE STREAM CHANGE, codec version 4 ('committed'); a version-3 'none' reads 'none' | 99655dbe (the v3 fixture), 5c6094c0 (golden flight on its export: 38 of 39); the universe's word: its commit on universe-directory-37 | `committedCopies.test.ts` (5), `fixtureV3.test.ts` (4) |
 | cd-6 | request contact-docking-6 (the lead's decision): where an authoritative island integrates is told | THE ISLAND'S SHARE BUILT (builder 11): a refused input forces no step; `AdvanceReport.stepped`; `followSchedule`; the seat resends nothing off the helm. THE STREAM'S AND THE CLIENT'S SHARES OPEN (universe-directory-38) | 99ad1b1f (golden flight on its export: 38 of 39) | `schedule.test.ts` (3): 12,469 and 782 member-control-ticks to the bit in the shared scenes; decoded in flight = the server; 39 refused references, 0 steps (red before on 5c6094c0: 39) |
 | 5n-a | `followOps`' bare catch | CURED (builder 11): only `TwinRefusal` is taken for "the twin did not take it" | 796d1fde | the suites (no case reaches another exception) |
-| 5n-b | `replicaAgrees` weaker than its law | PARTLY (builder 11): it holds the retired ids and the nascent pairs too. THE WHOLE MEMBER BLOB NOT HELD: four suites red with it, a leaf or an island item of members out of contact differs, not traced (said at `replicaAgrees`) | 796d1fde | `schedule.test.ts` holds whole blobs where no outcome is pending |
+| 5n-b | `replicaAgrees` weaker than its law | CURED (builder 12, the lead's way (1), 17.3a): the four reds were the record's `thresholdWatch` (authoritative-only: derived from members the server follows) and the names a whole outcome took from the vehicle. The island's REPLICATED FORM (`AUTHORITATIVE_ONLY`, `replicatedHash`, `replicatedMember`; no byte of its own encoding moves); an outcome changes no name; `replicaAgrees` holds every member no contact follows whole and every name. The wire's session stream carries no island hash: no request | 796d1fde (retired ids, nascent pairs), the STATE line's commit of the lead's word | the four suites green with it; islandBytes (`beta~m3` "Meridian M-3 third stage") and pile seed 22 (`wreck-04~apex-cover` "Kestrel apex cover") at the replica's level |
 | 5n-c | the `outcomeLost` fuzz delivers every operation | NOT DONE (builder 11) | - | - |
 | 5n-d | `retired` grows by one id a weld for the island's life | NOT DONE (builder 11): bounding it lets an id be issued again unless ids carry a generation the bytes state; a design, not a fix | - | - |
 | 5n-e | request server-persistence-15's leftovers | CURED (builder 11): the two names in `CONTACT_TUNING_FIELDS`, `DEBRIS_OUTCOME_TOLERANCE_DEFAULT` out, the island reads the rules' fields alone, rules.test.ts states the values | bc35132b | rules.test.ts, grindingPair.test.ts |
@@ -3011,5 +3019,27 @@ and naming what differs (`b12/helpersBlob.ts` put in place of the helpers by `b1
   when shadows are kept may move. For the name: a replica names a piece told whole by the server's rule (`pieceName` of
   its parts), or the outcome blob carries the vessel's name (THE STREAM CHANGES). (1) and the replica's naming are mine to
   build on the lead's word.
+
+**(a) THE LEAD'S WORD (2026-12-08): WAY (1), A RULE OF THE ISLAND - BUILT.**
+- (i) THE REPLICATED FORM (src/sim/island/codec.ts): `IslandForm` ('authoritative' | 'replicated') and, IN ONE PLACE,
+  `AUTHORITATIVE_ONLY` - what of a member's record is the authoritative island's alone, with the value the replicated form
+  writes for it (today `thresholdWatch`: false; why, at the constant). `encodeIsland(..., form)` and `encodeMember(..., form)`
+  write it; `Island.replicatedHash()` and `Island.replicatedMember(id)` offer it. NO BYTE OF THE ISLAND'S OWN ENCODING
+  MOVES, NO CODEC VERSION: every existing caller writes the authoritative form, as before. `replicaAgrees`
+  (tests/unit/sim-island/helpers.ts) now holds every member no contact follows WHOLE - its blob in the replicated form - and
+  every member's names; the replicated hashes equal is "one hash". The four suites green with it (tests/unit/docking +
+  tests/unit/sim-island: 59 files, 317 passed; red before: b12/suites-blob.log, the flag and the names).
+- (ii) THE WIRE'S HASH DOES NOT HOLD THE FLAG FOR A SESSION: the session's stream carries no island hash at all (the wire's
+  schema, src/net/codec/schema.ts, has none; a client asks a resync by its replica's own reasons, netSession.ts
+  `askResync`); `island.hash()` leaves a host only in server/shard (`HostLine`, the migration's report), compared between
+  AUTHORITATIVE islands (a host and its restore or replay), which derive the flag alike. NO REQUEST. (Two tests of other
+  packages compare a replica's bytes with a server's `hash()` - tests/unit/net/wreckStream.test.ts:190,
+  tests/unit/client/schedule.test.ts:134 - and meet the flag beside a followed contact: `replicatedHash` is theirs to use.)
+- (iii) THE NAME (codec.ts `restoreMemberBytes`): traced (b12/leafTrace.out.txt), the replica's piece is BORN with the
+  server's name - its own split of the same operation names it by the server's rule (`pieceName` of its parts) - and A
+  WHOLE OUTCOME RENAMED IT (a member blob holds no labels; a vessel read without them is called as its vehicle). Cure: an
+  outcome changes no name; the member keeps its vessel's and its craft's names. Cases at the replica's level: islandBytes'
+  flight holds `beta~m3` as "Meridian M-3 third stage" at every control tick it has it; pile's seed 22 holds
+  `wreck-04~apex-cover` as "Kestrel apex cover" at every step (and `replicaAgrees` holds every name in every suite).
 
 **(b) the `outcomeLost` fuzz**: below. **(c) `retired` bounded, the design**: below.

@@ -741,6 +741,15 @@ export interface Island {
   /** `islandHash` of the island as it stands: the hash of its codec output without any name. */
   hash(): string;
   /**
+   * `hash()` IN THE REPLICATED FORM (src/sim/island/codec.ts, `IslandForm`): the bytes with what of a member's record is the
+   * authoritative island's alone (`AUTHORITATIVE_ONLY`: `thresholdWatch`) written as its fixed value. WHAT A REPLICA AND ITS
+   * SERVER COMPARE: equal whenever every member and every other item is the server's to the bit. The island's own bytes,
+   * `hash()`, the journal and every encoding are not touched.
+   */
+  replicatedHash(): string;
+  /** The member's blob (`encodeMember`: its vessel without labels and the island's items about it) IN THE REPLICATED FORM; null for no member. What a replica and its server compare of a member no contact follows. */
+  replicatedMember(vesselId: string): Uint8Array | null;
+  /**
    * FRAGMENT MERGING UNDER THE VESSEL BUDGET (the lead's note of 2026-12-01; `rules.docking.islandVesselBudget` is
    * a performance budget: nothing is ever refused for it). An AUTHORITATIVE island that has more members than
    * the budget at a control tick welds debris into debris until it is at the budget or nothing more can be

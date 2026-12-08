@@ -419,6 +419,8 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
     let lostFollowed = 0;
     let lostUnfollowed = 0;
     let lostTold = 0;
+    /** Seed 22's replica bore its apex cover piece (named as the server names it at every step it had it). */
+    let namedCover = false;
     // (What is compared of a report: the lineage, the structural operations, the events, the departures. NOT the
     // `outcome` operations: what an island follows of its replicas is not state, and one decoded from its bytes tells
     // the members in contact whole where the island that was never encoded tells some in the state form or not at all.)
@@ -482,6 +484,10 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
             const wrong = replicaAgrees(server, replica);
             if (wrong !== null) throw new Error(`step +${k}: ${wrong}`);
           }
+          // (THE NAME OF A PIECE TOLD WHOLE, builder 12: seed 22's apex cover, which a whole outcome named as its parent's vehicle.)
+          const cover = replica.member('wreck-04~apex-cover')?.vessel;
+          if (seed === 22 && cover && server.member('wreck-04~apex-cover') !== null && cover.name !== 'Kestrel apex cover') throw new Error(`step +${k}: the replica's apex cover is named "${cover.name}"`);
+          if (seed === 22 && cover) namedCover = true;
         }
         // Never the piloted craft; what is left is no more members than the budget, or nothing more may be welded.
         if (server.member('alpha') === null) throw new Error('the piloted craft is gone');
@@ -491,6 +497,7 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
       if (welds > 0) welding++;
     }
     expect(failures).toEqual([]);
+    expect(namedCover, 'seed 22 makes the apex cover piece "wreck-04~apex-cover"').toBe(true);
     console.log(`seeded wrecks: ${SEEDS} of ${TICKS} ticks, ${welding} that weld; ${byContact} welds of pieces that touch (the pair budget), ${byBudget} of the vessel budget, at ${weldTicks} control ticks; every step beside the island decoded before it, a replica beside the server: 0 differences`);
     expect(welding).toBeGreaterThan(SEEDS / 2);
     expect(byContact).toBeGreaterThan(SEEDS);

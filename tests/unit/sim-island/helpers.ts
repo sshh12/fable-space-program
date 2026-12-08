@@ -118,17 +118,22 @@ export const TOLERANCE = { position: 2e-4, velocity: 2e-4, angle: 2e-5 } as cons
  * server's to the bit (position, velocity, attitude, rates, the operation checksum); and the island's own items are
  * the server's: the retired ids and the nascent pairs with their births (review 1's note). Returns what is wrong, or
  * null. A hash that differs while the server follows nobody is always wrong.
- * NOT HELD HERE, AND WHY (builder 11): THE WHOLE BLOB of a member no contact follows (`encodeMember`). Held so, four
- * suites were red - members `contactTolerance` calls out of contact whose pose and checksum agree and whose blob differs
- * (breakupOutcomes seed 5 `stack~payload-adapter`, pile seed 22 `wreck-04~apex-cover`, islandBytes `beta~m3`,
- * grindingPair `wreck-06~fairing#panel3`; out/scratch/contact-docking/b11/suites-notes.log): a leaf or an island item
- * differs there and was not traced. tests/unit/docking/schedule.test.ts holds the whole blob of every member that has
- * no outcome pending as well.
+ * A MEMBER NO CONTACT FOLLOWS IS HELD WHOLE (builder 12, the lead's word on 17.3a): ITS BLOB IN THE REPLICATED FORM
+ * (`Island.replicatedMember`: the vessel and every island item about it, but what of the record is the authoritative
+ * island's alone, `AUTHORITATIVE_ONLY`) and its names (the vessel's and its craft's: labels, out of every hash). Builder
+ * 11's four reds with the whole blob (breakupOutcomes seed 5, pile seed 22, islandBytes `beta~m3`, grindingPair) were that
+ * flag, and the names a whole outcome took from the vehicle.
  */
 export function replicaAgrees(server: Island, replica: Island): string | null {
-  if (replica.hash() === server.hash()) return null;
   const sm = server.members;
   const rm = replica.members;
+  // The names first (labels: in no hash), of every member both islands have.
+  const names = (v: (typeof sm)[number]['vessel']): string => [v.name, ...v.crafts.map((c) => c.name)].join(' | ');
+  for (const a of sm) {
+    const b = replica.member(a.vessel.id);
+    if (b && names(a.vessel) !== names(b.vessel)) return `"${a.vessel.id}" is named "${names(b.vessel)}" on the replica, "${names(a.vessel)}" on the server`;
+  }
+  if (replica.replicatedHash() === server.replicatedHash()) return null;
   if (sm.length !== rm.length) return `the server has ${sm.length} members, the replica ${rm.length}`;
   let followed = 0;
   for (let i = 0; i < sm.length; i++) {
@@ -157,6 +162,9 @@ export function replicaAgrees(server: Island, replica: Island): string | null {
     const cb = replica.checksumOf(a.id);
     const sameAttitude = a.q.x === b.q.x && a.q.y === b.q.y && a.q.z === b.q.z && a.q.w === b.q.w;
     if (dr !== 0 || dv !== 0 || !sameAttitude || v3.dist(a.w, b.w) !== 0 || ca?.partCount !== cb?.partCount || ca?.massKg !== cb?.massKg || ca?.craftHash !== cb?.craftHash) return `"${a.id}" is not in contact and differs from the server's (${dr.toExponential(2)} m, ${dv.toExponential(2)} m/s, ${turned.toExponential(2)} rad)`;
+    const ba = server.replicatedMember(a.id)!;
+    const bb = replica.replicatedMember(a.id)!;
+    if (ba.length !== bb.length || ba.some((x, k) => x !== bb[k])) return `"${a.id}" is not in contact and its blob in the replicated form differs from the server's (the pose and the checksum agree: a leaf of the vessel or an item of the island about it)`;
   }
   const retired = (i: Island): string => i.retiredIds().join(',');
   if (retired(server) !== retired(replica)) return `the retired ids differ: [${retired(server)}] on the server, [${retired(replica)}] on the replica`;

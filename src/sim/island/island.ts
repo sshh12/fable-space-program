@@ -96,7 +96,7 @@ import { POSE_CORRECTION_MAX_ANGLE, POSE_CORRECTION_MAX_DISTANCE, POSE_CORRECTIO
 import { ArmedTier, type ArmedModel } from './armed';
 import { GROUND_GATE_MARGIN, groundGate, IslandEnv, regimeAltitude, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
-import { encodeIsland, encodeMember, encodeStateOutcome, encodeVesselBlob, islandHash, memberVessel } from './codec';
+import { encodeIsland, encodeMember, encodeStateOutcome, encodeVesselBlob, ISLAND_CODEC_VERSION, islandHash, memberVessel } from './codec';
 import { isDebris } from './far';
 import { afterUndocked, dockingHead, dockingMemberGone, dockingRenamed, dockingStructureChanged, dockingTail, softSpecOf, strainOf, undockPort } from './docking';
 import { applyIslandOp, checksumOfVessel, decodeBlob, executeIslandOp, IslandOpError, opFromRecord, sameOperation } from './ops';
@@ -4249,6 +4249,16 @@ export class IslandImpl implements Island {
   hash(): string {
     for (const rec of this.armedTier.armed) this.fresh(rec);
     return islandHash(encodeIsland(this, false));
+  }
+
+  replicatedHash(): string {
+    for (const rec of this.armedTier.armed) this.fresh(rec);
+    return islandHash(encodeIsland(this, false, ISLAND_CODEC_VERSION, 'replicated'));
+  }
+
+  replicatedMember(vesselId: string): Uint8Array | null {
+    const rec = this.rec(vesselId);
+    return rec ? encodeMember(this, rec, 'replicated') : null;
   }
 
   // --------------------------------------------------------------------------------------- state copy

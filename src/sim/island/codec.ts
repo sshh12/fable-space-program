@@ -266,7 +266,7 @@ function defsHashOf(deps: IslandDeps): string {
  * for what was recorded in them and for the proof that this build reads them. Each says nothing of what came after it,
  * and an island with a committed member is not written in one: refused.)
  */
-export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 | 3 | 4 = ISLAND_CODEC_VERSION): Uint8Array {
+export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 | 3 | 4 = ISLAND_CODEC_VERSION, form: IslandForm = 'authoritative'): Uint8Array {
   if (version < 4 && (island.recs.some((r) => r.reservation === 'committed') || island.queue.some((i) => i.kind === 'reservation' && i.state === 'committed'))) {
     throw new IslandOpError('format', `an island with a committed copy is not written in version ${version} (a reservation 'committed' came with version 4)`);
   }
@@ -285,7 +285,7 @@ export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 
     b.f64(ref.tick);
   }
   b.uint(island.recs.length);
-  for (const rec of island.recs) wMember(b, rec, defsHash, version >= 3);
+  for (const rec of island.recs) wMember(b, rec, defsHash, version >= 3, form);
   const anchor = island.anchorId;
   b.uint(anchor === null ? 0 : island.recs.findIndex((r) => r.vessel.id === anchor) + 1);
   b.uint(island.nascentPairs.length);
@@ -372,22 +372,43 @@ function openIsland(bytes: Uint8Array): { version: number; defsHash: string; id:
 }
 
 /** One member as the codec writes it: its vessel (without labels) and everything the island keeps about it (`stated`: its protection with it, `wMemberItems`). */
-function wMember(b: Writer, rec: Rec, defsHash: string, stated: boolean): void {
+/**
+ * THE TWO FORMS OF AN ISLAND'S BYTES (the lead's word on builder 12's finding, 2026-12-08: docs/handoff/contact-docking.md
+ * 17.3a). 'authoritative': the island's own bytes, as every encoding of it (`encode`, the journal, a checkpoint, a
+ * migration, the golden flight) has always been. 'replicated': the same bytes with WHAT OF A MEMBER'S RECORD IS THE
+ * AUTHORITATIVE ISLAND'S ALONE written as a fixed value - what a replica and its server compare (`Island.replicatedHash`,
+ * `Island.replicatedMember`). No reader ever sees the replicated form: it is for comparing, never for decoding.
+ */
+export type IslandForm = 'authoritative' | 'replicated';
+
+/**
+ * WHAT OF A MEMBER'S RECORD IS THE AUTHORITATIVE ISLAND'S ALONE, IN THIS ONE PLACE, with the value the replicated form
+ * writes for it:
+ *  - `thresholdWatch` (false): derived at every control tick (`IslandImpl.watchThresholds`) from the members' states, a
+ *    COLLISION AHEAD among them; the other member of such a pair may be one the server FOLLOWS through a contact, which a
+ *    replica holds within the tolerances and not to the bit, so a replica cannot derive it for a member no contact
+ *    follows. It decides which followed members the server keeps shadows of (`stepShadows`) and what its host reports
+ *    (`thresholdWatch()`): nothing a replica steps by (a replica's `following()` is false).
+ */
+export const AUTHORITATIVE_ONLY: { readonly thresholdWatch: boolean } = { thresholdWatch: false };
+
+function wMember(b: Writer, rec: Rec, defsHash: string, stated: boolean, form: IslandForm = 'authoritative'): void {
   wBytes(b, encodeVessel(rec.vessel, { defsHash, labels: false }));
-  wMemberItems(b, rec, stated);
+  wMemberItems(b, rec, stated, form);
 }
 
 /**
  * Everything the island keeps about a member, as the codec writes it after the member's vessel. `stated`: THE HOST'S
- * PROTECTION too, the last byte (island codec version 3, a member's outcome blob, the state form from form 3).
+ * PROTECTION too, the last byte (island codec version 3, a member's outcome blob, the state form from form 3). `form`:
+ * 'replicated' writes `AUTHORITATIVE_ONLY`'s values in place of the record's.
  */
-function wMemberItems(b: Writer, rec: Rec, stated: boolean): void {
+function wMemberItems(b: Writer, rec: Rec, stated: boolean, form: IslandForm = 'authoritative'): void {
   b.u8(indexIn(MODES, rec.mode, 'mode'));
   b.bool(rec.attended);
   wOptStr(b, rec.pilot);
   b.f64(rec.bornTick);
   b.f64(rec.revision);
-  b.bool(rec.thresholdWatch);
+  b.bool(form === 'replicated' ? AUTHORITATIVE_ONLY.thresholdWatch : rec.thresholdWatch);
   b.bool(rec.terrainRegime);
   b.bool(rec.trackHold);
   b.f64(rec.coastTime);
@@ -493,10 +514,10 @@ function setMember(rec: Rec, m: Omit<MemberState, 'vessel'>): void {
  * member's vessel is brought to the tick first (`IslandImpl.fresh`: it is not stepped, and stands where it was last
  * looked at) - a blob of an earlier tick under the island's stamp is one every holder refuses ('tick').
  */
-export function encodeMember(island: IslandImpl, rec: Rec): Uint8Array {
+export function encodeMember(island: IslandImpl, rec: Rec, form: IslandForm = 'authoritative'): Uint8Array {
   island.fresh(rec);
   const b = new Writer();
-  wMember(b, rec, defsHashOf(island.deps), true);
+  wMember(b, rec, defsHashOf(island.deps), true, form);
   return b.done();
 }
 
@@ -673,6 +694,16 @@ export function restoreMemberBytes(island: IslandImpl, rec: Rec, bytes: Uint8Arr
   const of = m.bornTick + Math.round(m.vessel.age * TICKS_PER_SECOND);
   if (of !== island.tick) throw new IslandOpError('tick', `the member blob of "${m.vessel.id}" is its state at tick ${of}, the island stands at ${island.tick}`, of);
   island.opAccess.wake(rec);
+  // THE NAMES STAY THE MEMBER'S (the lead's word, 17.3a): a member blob holds no labels (`encodeMember`), and a vessel read
+  // without them is called as its vehicle - a piece told whole would bear its parent's name ("Meridian / Heron / Kestrel
+  // lunar stack" for "Meridian M-3 third stage"). The member's names were given at its birth by the server's rule: the
+  // replica's own split of the same operation names a piece as the server does (`pieceName` of its parts, split.ts), and an
+  // `add` or a `replace` carries them; an outcome changes no name.
+  m.vessel.name = rec.vessel.name;
+  for (const c of m.vessel.crafts) {
+    const was = rec.vessel.crafts.find((x) => x.craftId === c.craftId);
+    if (was) c.name = was.name;
+  }
   rec.vessel = m.vessel;
   rec.previous = null;
   rec.revision = m.revision;

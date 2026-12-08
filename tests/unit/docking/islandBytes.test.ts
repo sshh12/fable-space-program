@@ -508,6 +508,7 @@ describe('an issued vessel id is never issued again for another craft', () => {
     const ended = new Set<string>();
     const again: string[] = [];
     const issued = new Set<string>();
+    let m3Named = 0;
     for (let k = 0; k < 8 * 120; k++) {
       const both = stepBoth(server, replica, pending);
       for (const m of both.server.merged ?? []) {
@@ -524,8 +525,15 @@ describe('an issued vessel id is never issued again for another craft', () => {
         expect(replica.members.map((m) => m.vessel.id), `control tick +${k}`).toEqual(server.members.map((m) => m.vessel.id));
         // (And it is the server by the law of a contact's outcomes: one hash, or the members in contact within the tolerances.)
         expect(replicaAgrees(server, replica), `control tick +${k}`).toBeNull();
+        // THE NAME OF A PIECE TOLD WHOLE (builder 12): the third stage that a whole outcome named as its parent's vehicle.
+        const m3 = replica.member('beta~m3')?.vessel;
+        if (m3) {
+          expect(m3.name, `control tick +${k}`).toBe('Meridian M-3 third stage');
+          m3Named++;
+        }
       }
     }
+    expect(m3Named, 'the replica bore "beta~m3"').toBeGreaterThan(0);
     // (Not one hash at the end: pieces of the wreck still lie against each other, each within the tolerances.)
     const line = welds.map((w) => `${w.vesselId} -> ${w.intoVesselId} (${w.craftId} < ${w.parent})`);
     console.log(`the island's welds of the flight, in order:\n  ${line.join('\n  ')}\n  retired: ${server.retiredIds().join(', ')}\n  issued anew: ${[...issued].join(', ') || 'none'}`);
