@@ -32,7 +32,7 @@ import type { FrameContext, RenderContext, RenderFeature, ShadowCascadeView } fr
 import type { ModuleState, PartSnapshot, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import { observeFrame, rebaseHeldAt } from '@/core/access/frameAccess';
 import { isPresentableVessel, partHasVisual, presentableVehicles } from '@/core/access/presentable';
-import { craftIdOf, craftOf } from '@/core/access/snapshotAccess';
+import { craftIdOf, craftOf, partKeyOf } from '@/core/access/snapshotAccess';
 import { FrameEpochTracker, rebasePoint, rebaseVelocity } from '@/core/math/frame';
 import { quat, v3, type Quat, type Vec3 } from '@/core/math';
 import { coreOf, type MeshBatch, type MeshInstance, type ModelHandle, type TemporalFeature } from '@/render/core';
@@ -206,12 +206,27 @@ export function fairingPanelOf(part: PartSnapshot): number | null {
  */
 export function departedVessels(prev: SimSnapshot, snapshot: SimSnapshot): VesselSnapshot[] {
   const now = new Set(snapshot.vessels.map((v) => v.id));
+  // A hard dock may leave BOTH vessels of the pair out of the new snapshot (the merged vessel is a new one, or the
+  // base vessel's id goes with the absorbed one's): every vessel whose parts the merged vessel of a docking (the
+  // vessel its event names) holds is drawn there from now on, whatever else the event names (request
+  // vehicle-pad-15, B15).
+  const merged = new Set<string>();
+  for (const ev of snapshot.events) if (ev.type === 'docked') merged.add(ev.vesselId);
+  let held: Set<string> | null = null;
+  const heldNow = (v: VesselSnapshot): boolean => {
+    if (merged.size === 0 || v.parts.length === 0) return false;
+    if (!held) {
+      held = new Set();
+      for (const w of snapshot.vessels) if (merged.has(w.id)) for (const p of w.parts) held.add(partKeyOf(w, p));
+    }
+    return v.parts.some((p) => held!.has(partKeyOf(v, p)));
+  };
   const out: VesselSnapshot[] = [];
   for (const v of prev.vessels) {
     if (now.has(v.id)) continue;
     const destroyed = snapshot.events.some((ev) => ev.type === 'vesselRemoved' && ev.vesselId === v.id && (ev.reason === 'impact' || ev.reason === 'burnedUp'));
     const absorbed = snapshot.events.some((ev) => ev.type === 'docked' && ev.absorbedVesselId === v.id);
-    if (!destroyed && !absorbed) out.push(v);
+    if (!destroyed && !absorbed && !heldNow(v)) out.push(v);
   }
   return out;
 }

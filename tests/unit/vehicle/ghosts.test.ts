@@ -43,12 +43,33 @@ describe('the vessels that fade out after they left the snapshot', () => {
     const port = (v: VesselSnapshot): string => partKey(v.crafts![0]!.id, v.parts[0]!.instanceId);
     const docked: SimEvent = { type: 'docked', ut: base.ut, vesselId: 'station', partId: port(station), otherPartId: port(tug), absorbedVesselId: 'tug' };
     expect(departedVessels(before, snapshotOf([merged], [docked]))).toEqual([]);
-    // The same snapshot without the event (or with the docking of another pair) is a vessel that went away: it fades.
+    // The same snapshot without the event is a vessel that went away: it fades. (With the docking of another pair
+    // whose merged vessel holds the tug's parts, it does not: those parts are drawn there, B15 below.)
     expect(ids(departedVessels(before, snapshotOf([merged])))).toEqual(['tug']);
-    expect(ids(departedVessels(before, snapshotOf([merged], [{ ...docked, absorbedVesselId: 'other' }])))).toEqual(['tug']);
+    expect(ids(departedVessels(before, snapshotOf([merged], [{ ...docked, absorbedVesselId: 'other' }])))).toEqual([]);
+    // A docking elsewhere (its merged vessel is another, which does not hold the tug's parts) leaves the tug to fade.
+    expect(ids(departedVessels(before, snapshotOf([merged], [{ ...docked, vesselId: 'elsewhere', absorbedVesselId: 'other' }])))).toEqual(['tug']);
     // Only the vessel the event names as absorbed: debris that expires in the snapshot of a docking still fades.
     const debris = vesselOf('debris');
     expect(ids(departedVessels(snapshotOf([station, tug, debris]), snapshotOf([merged], [docked])))).toEqual(['debris']);
+  });
+
+  it('at a hard dock the base vessel leaves no fading copy either when the merged vessel is a new one (B15)', () => {
+    // Request vehicle-pad-15, B15: the merged vessel of a hard dock may carry a new id, so the base vessel left the
+    // snapshot as well, and the event names only the absorbed one: the base vessel flew off fading for 1.2 s.
+    const station = vesselOf('station');
+    const tug = vesselOf('tug');
+    const debris = vesselOf('debris');
+    const before = snapshotOf([station, tug, debris]);
+    const merged: VesselSnapshot = { ...station, id: 'station+tug', parts: [...station.parts, ...tug.parts], crafts: [...station.crafts!, ...tug.crafts!] };
+    const port = (v: VesselSnapshot): string => partKey(v.crafts![0]!.id, v.parts[0]!.instanceId);
+    const docked: SimEvent = { type: 'docked', ut: base.ut, vesselId: 'station+tug', partId: port(station), otherPartId: port(tug), absorbedVesselId: 'tug' };
+    // Both of the pair are drawn by the merged vessel; the debris that expired in the same snapshot still fades.
+    expect(ids(departedVessels(before, snapshotOf([merged], [docked])))).toEqual(['debris']);
+    // Without the event, the same snapshot is three vessels that went away (no part is matched outside a docking).
+    expect(ids(departedVessels(before, snapshotOf([merged])))).toEqual(['station', 'tug', 'debris']);
+    // A vessel of the old snapshot none of whose parts the new one holds fades even in the snapshot of a docking.
+    expect(ids(departedVessels(snapshotOf([station, tug]), snapshotOf([{ ...merged, parts: tug.parts, crafts: tug.crafts }], [docked])))).toEqual(['station']);
   });
 
   it('expired debris fades, a destroyed vessel does not, and a vessel still in the snapshot is not looked at', () => {
