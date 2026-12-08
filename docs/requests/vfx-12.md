@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 09de34da, starts round; flown on 7fb96127 by the first-frame round)
 From: app-integration-1 (builder 4, 2026-12-03; the lead's routing of the cold start's run c12)
 Owner path: src/render/vfx (feature.ts `init`, common.ts, volumes.ts, particles.ts, plasma.ts: where pipelines are created)
 Blocking: yes for "the page never stalls" behind the title: the display stands still for 1.2 s, 1.2 s after the planet first appears
@@ -35,3 +35,12 @@ ahead with `create...PipelineAsync` from the end of `init`; a frame asks `ready(
 effects before; the feature is busy until the set has settled - the title's key waits for that), as the ocean,
 the atmosphere, the cockpit and the terrain do. Explicit layouts where 'auto' stands (the set's rule). What must
 not change: the effects' pictures; nothing is drawn half-made.
+
+## Resolution
+
+Commit 09de34da (starts round), flown by the first-frame round on the pages of 7fb96127
+(out/scratch/first-frame/logs/j4-exact-starts.log, record out/cold-start/featureStarts-vfx-ff.json): the effects'
+start 28 ms; its 26 pipelines created asynchronously and none synchronously (before: 26 synchronous); the display
+no longer stands after the starts (before: 929 ms, the GPU process creating pipelines); idle at 1,099 ms where it
+was 1,910. The pictures: the image gate on d37618bc (holds 09de34da) has every view without the HUD's orbit panel
+exact (docs/handoff/first-frame.md; the five that differ are 3fd395fb's panel).
