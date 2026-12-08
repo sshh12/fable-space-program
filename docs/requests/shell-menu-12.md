@@ -43,3 +43,15 @@ warmAhead.spec.ts (three fresh browsers, traced, run j11): without it 6 raster p
 (waits 97.6 / 57.8 / 52.5 ms), with it 0 (every wait after the key 0.5 ms or less) - all six compiled 8.3 s before the
 key, where the TITLE'S raster waited up to 126 ms once a profile. The legs fl1 (gpu-quiet, production page): the
 first leg 0 intervals of 33 ms or more. A LEGS_TRACE run of the legs was not flown.
+
+## The requester's flights (app-integration-1, builder 6, 2026-12-08)
+
+AT THE KEY, CURED: run l3t (the lunar legs TRACED, class gpu, the production page of 2af7e45f): the title's leg 0 of
+33 ms, the GPU process's main thread no event over 6.0 ms there; run q4 (gpu-quiet, the production page of
+a44f6430, the legs at both ends): the title's leg 0 of 33 ms in 154 and 153 frames, the shell's raster ahead 'done'
+(in at 7.94 s, out at 8.00 s, the key at ~24 s). WHAT MOVED TO THE TITLE: q4's three cold starts have ONE INTERVAL
+OF 183.3 / 200 / 183.3 ms at 8.40 to 8.48 s on the page's clock (~0.45 s after the warm roots went in; no
+main-thread task over 71 ms in the window; 33 to 50 ms beside it) - by its moment and by this resolution's own
+"the TITLE'S raster waited up to 126 ms", the warm roots' compiles, now a stall of the title's picture (c17 had 87
+ms near that moment). NOT TRACED by this package (a boot trace is not flown). Not reopened here: the lead weighs
+one interval of ~190 ms while the title stands against three at the key.

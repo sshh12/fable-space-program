@@ -59,3 +59,13 @@ out/scratch/app-integration-1/trace-legs.mjs.
   made (`mesh.tex./assets/vehicle/tile_orm.png` 2048 x 2048, the terrain's leaves), the frame function 30.5 ms. Its
   GPU-process side is not attributed (that needs LEGS_TRACE=1); the production page in gpu-quiet is not flown by
   fleet-pads (its context ran out). Not resolved until those two say the site is out of it.
+
+## The requester's flights (app-integration-1, builder 6, 2026-12-08): THE SITE IS OUT OF IT
+
+THE PRODUCTION PAGE IN GPU-QUIET: run l3 (the page of cc10df7f, which holds 21b0aa77; the legs at both ends):
+`site.prepare` 3.7 to 5.8 ms in the slowest single frames of the menu's legs (was 511.9 ms in l2t); the interval
+left at the old moment (333 / 400 ms) was the cabin's occlusion bake (cockpit-24, cured by first-leg's 4bc1fe63),
+not the site. Run l3t (TRACED, class gpu, 2af7e45f): no interval of 33 ms in any leg, the GPU process's main thread
+no event over 6.0 ms in the title's leg. Run q4 (gpu-quiet, a44f6430): every menu leg and the transit 0 of 33 ms at
+both ends of the fleet; in the 4 s after the key is offered the slowest frame function 10.0 ms with `site.prepare`
+7.8 (run b6c2t). For this package the request is answered; its status is the owner's to set.

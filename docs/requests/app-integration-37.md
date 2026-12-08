@@ -9,5 +9,12 @@ B24 first-use hitches of 450 to 550 ms at the first exterior view or the first S
 ## Evidence
 Each bug's section of docs/qa/v2/trailer-platform-feedback.md names the repro URL, the take and the file and line (line numbers of commit 54fc4b81); takes are under C:\devable-trailer\out	railer\shots.
 
+## Where each stands (app-integration-1, builder 6, 2026-12-08; docs/handoff/app-integration-1.md section 0)
+- B25: GONE ON THE PRODUCTION PAGE - the lunar stack to lc-1 cold at 50 Mbit/s, gpu-quiet: the transit 0 of 33 ms in 895 (l3) and 911 (q4, a44f6430) frames.
+- B24: LOCATED - the first exterior view after a cabin start and the first Sun in frame are the one flare normalisation in `sky.prepare` (483.3 ms behind 486.5 ms, traced): request sky-lighting-14 (amended), the user's held cure.
+- B33: LOCATED - the LocalSession's `detach` leaves a never-flown craft on its pad: request session-switch-12 (and shell-menu-13 for the flight menu's sentence); the app's part built (src/app/seatLeaving.ts: the transit turned round leaves its seat as the Leave does); its case tests/unit/app/leaveUnflown.test.ts red until then; the board's picture red on HEAD (leave-board-5).
+- B29: the host's side built (src/app/handOverView.ts); waits for the shell's intent (shell-menu-11, amended with exactly what it must carry).
+- B26, B22: built and unit-proven by builder 5 (dawnDive, viewBlendHull); not flown as pictures this round. B28: cured upstream by trailer-upstream's d439242f (pilot=1 for a mission the scripted pilot cannot fly no longer throws inside the frame loop); not re-flown here.
+
 ## Requested change
 Each bug cured where its cause is, or its cause found where the feedback says "not located"; a case that is red before the cure; the pictures looked at. A cure that is meant to move pixels is told to the lead before the image gate is flown (the lead re-records).

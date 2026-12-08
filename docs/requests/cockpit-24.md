@@ -44,3 +44,13 @@ and 3: every interval of the upload 16.6 to 16.9 ms (load 1: one 50 ms after the
 the build of 9d17b75461cd): the first leg 0 intervals of 33 ms or more. NOT TO THE BYTE: the bake in parts gives
 another digest of the occlusion stream than the one pass (the same non-zero count, the same CPU check); the image
 gate's three cockpit views are exact (pages of 4dc72e2e).
+
+## The requester's flights (app-integration-1, builder 6, 2026-12-08)
+
+THE BAKE WAS THE STALL OF TWO OF THIS PACKAGE'S RUNS, AND 4bc1fe63 CURED IT ON THE PRODUCTION PAGE: run l3 (gpu-quiet,
+the page of cc10df7f: the full level in one dispatch) had 400 / 333.4 ms "in no script" ~1.5 s after the key in the
+title's leg; run b6c1 (gpu-quiet, three cold starts on 2ae6d958: 2,048 vertices a dispatch) 40 to 44 intervals of
+34.5 to 172.9 ms in the 4 s after the key is offered, the cabins being asked for there (game.ts `askCabin` for every
+layout). After 4bc1fe63: run b6c2t (traced, e53344f0) 0 of 33 ms in those 4 s; run q4 (gpu-quiet, a44f6430) 0 in all
+three cold starts' 4 s and 0 in every menu leg at both ends of the fleet; no 33 ms behind `cockpit.prepare` anywhere
+(its p99 2 ms in the menu's legs), the first cabin view 0 (`cockpit.compute` 8.4 ms at most).
