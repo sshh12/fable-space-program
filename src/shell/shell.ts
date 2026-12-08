@@ -1392,11 +1392,11 @@ export function createShell(deps: ShellDeps): Shell {
    * So ONCE, while the title stands with the scene drawn behind it (`deps.snapshot()` is there), the two screens
    * the key leads to - hub/play and deploy/vehicle, built by their own functions on a COPY of the selection, in
    * the frame the menu shows them in (the bar's tabs or steps, the rail, its foot, the stage, the prompts, the
-   * focus where the screen puts it, the scroll cues) - go into the page in roots of their own beside the shell's
-   * (`.sh-warm`), their pictures decoded first, and come out again after WARM_FRAMES displayed frames. A warm root
-   * is RASTERED AND NEVER DRAWN: opacity 0 with `will-change: opacity`, the way Chrome keeps content rastered
-   * ahead of its reveal (Blink paints such a layer whatever its opacity; the compositor rasters its tiles and
-   * draws none of them), so no pixel of the menu moves. It is inert and hidden from assistive technology, carries
+   * focus where the screen puts it, every list's scroll cue) - go into the page in roots of their own beside the
+   * shell's (`.sh-warm`), their pictures decoded first, and come out again after WARM_FRAMES displayed frames. A
+   * warm root is DRAWN AT AN OPACITY OF 0.001 (kit.ts): Chrome rasters what it draws and nothing at opacity 0 (the
+   * trace: tests/browser/menu/warmAhead.spec.ts), and 0.001 of any colour moves a channel of the 8-bit frame by at
+   * most 0.255 of a level, which rounds away (the same spec's picture test). It is inert and hidden from assistive technology, carries
    * no focus id, test id or scrim (none of the shell's queries, hooks or scrim rectangles can meet it: they look
    * inside the shell's root), and is contained (`contain: strict`: its layout is its own). `deps.warmAhead` false
    * leaves it out (the A/B of the lab, `&warm=0`).
@@ -1420,7 +1420,6 @@ export function createShell(deps: ShellDeps): Shell {
     void Promise.all(pictures.map((url) => decodePicture(url).catch(() => undefined))).then(() => {
       if (warm.state !== 'loading') return;
       for (const f of frames) deps.root.append(f);
-      for (const f of frames) refreshScrollCues(f);
       warm.state = 'shown';
       warm.frames = frames;
       warm.shownAt = performance.now();
@@ -1455,6 +1454,9 @@ export function createShell(deps: ShellDeps): Shell {
     const stageOf = el('div', 'sh-stage', el('div', '', ...(v.stage ? [v.stage] : [])), el('div', 'sh-side'));
     const bottom = el('div', 'sh-bottombar', status.cloneNode(true), el('div', 'sh-prompts', ...promptButtons(v.prompts().slice(0, 5), 'menu')));
     f.append(el('div', 'sh-shade'), stageOf, bar, railOf, bottom);
+    // Every list's scroll cue drawn (a gradient over the list's foot: the screen shows it whenever its list is longer
+    // than the window allows, which depends on the window).
+    for (const b of Array.from(f.querySelectorAll<HTMLElement>('.sh-scrollbox'))) b.dataset['more'] = 'true';
     // The focus where the screen would put it (its look is part of the screen's first frame).
     const focusOn = v.focus ?? railOf.querySelector<HTMLElement>('[data-focus]')?.dataset['focus'];
     for (const e of Array.from(f.querySelectorAll<HTMLElement>('[data-focus]'))) if (e.dataset['focus'] === focusOn) e.classList.add('is-focus');

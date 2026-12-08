@@ -49,11 +49,12 @@ interface Arm {
 const isRaster = (label: string): boolean => label.startsWith('RP((');
 
 /**
- * An arm: 'off' (`&warm=0`), 'on' (the page as it ships), or 'epsilon' - the page with its warm roots drawn at an
- * opacity of 0.001 instead of 0 (a style of the test's over the shell's): the comparison that says whether the
- * shipped way (rastered, never drawn) rasters as much as a drawn one would.
+ * An arm: 'off' (`&warm=0`), 'on' (the page as it ships: warm roots drawn at 0.001), or 'held' - the warm roots
+ * at an opacity of 0 held by a running opacity animation (a style of the test's over the shell's: does Chrome
+ * raster a layer that a running animation could reveal, at 0?). Run j8 (pages of feb274d3) flew opacity 0 with
+ * will-change: it moved NONE of the six compiles after the key; 0.001 moved five.
  */
-type Mode = 'off' | 'on' | 'epsilon';
+type Mode = 'off' | 'on' | 'held';
 
 async function flyArm(mode: Mode): Promise<Arm> {
   const warm = mode !== 'off';
@@ -61,11 +62,11 @@ async function flyArm(mode: Mode): Promise<Arm> {
   try {
     const context = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
     const page: Page = await context.newPage();
-    if (mode === 'epsilon') {
+    if (mode === 'held') {
       await page.addInitScript(() => {
         document.addEventListener('DOMContentLoaded', () => {
           const s = document.createElement('style');
-          s.textContent = '.sh-root.sh-warm { opacity: 0.001 !important; }';
+          s.textContent = '@keyframes fl-held { from { opacity: 0; } to { opacity: 0; } } .sh-root.sh-warm { opacity: 0 !important; animation: fl-held 10s linear infinite !important; }';
           document.head.append(s);
         });
       });
@@ -128,14 +129,14 @@ interface TraceEvent {
 test('the hub and "Choose a craft" are rastered while the title stands: their raster pipelines exist before the key', async () => {
   const off = await flyArm('off');
   const on = await flyArm('on');
-  const epsilon = await flyArm('epsilon');
-  for (const a of [off, on, epsilon]) {
+  const held = await flyArm('held');
+  for (const a of [off, on, held]) {
     console.log(`[warm] arm ${a.mode.toUpperCase()}: the warm-up ${JSON.stringify(a.warmHook)} (ms from the key)`);
     console.log(`[warm]   raster pipelines compiled before the key: ${a.before.length}; after it: ${a.after.length}; the longest raster waits after the key ${a.rasterWaitsAfter.join(', ')} ms, before it ${a.rasterWaitsBefore.join(', ')} ms`);
     for (const c of a.after) console.log(`[warm]   after the key  +${c.atMs} ms, ${c.ms} ms: ${c.label}`);
     if (a.mode !== 'off') for (const c of a.before.filter((x) => a.warmHook.shownAt !== null && x.atMs >= a.warmHook.shownAt - 50)) console.log(`[warm]   at the warm-up ${c.atMs} ms, ${c.ms} ms: ${c.label}`);
   }
-  for (const a of [on, epsilon]) {
+  for (const a of [on, held]) {
     const after = new Set(a.after.map((c) => c.label));
     console.log(`[warm] arm ${a.mode}: of the arm off's compiles after the key, ${off.after.filter((c) => !after.has(c.label)).length} of ${off.after.length} are not compiled after the key here`);
   }
@@ -151,40 +152,59 @@ test('the hub and "Choose a craft" are rastered while the title stands: their ra
   expect(notMoved, 'every raster pipeline the key compiled is compiled before it with the warm-up').toEqual([]);
 });
 
-test('a warm root changes no pixel of a frame-exact title', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await openPage(page, '/labs/shell/?governor=off&live=0&deterministic=1&reduced=1&warm=0', { timeoutMs: 600_000 });
-  await assertDiscreteGpu(page);
+test('a warm root, as the shell styles it, moves no pixel of what it lies over', async ({ page }) => {
+  // The shipped rule, as the shell lab's page computes it for an element of the warm kind.
+  await openPage(page, '/labs/shell/?governor=off&live=0&warm=0', { timeoutMs: 600_000 });
   await waitState(page, 'title');
-  await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-testid="begin"]')?.hidden === false, undefined, { timeout: 600_000 });
-  await page.evaluate(() => window.__test!.waitFrames(60));
-  const a1 = await page.screenshot();
-  await page.evaluate(() => window.__test!.waitFrames(10));
-  const a2 = await page.screenshot();
-  expect(a1.equals(a2), 'the title is frame-exact here (two pictures without a warm root)').toBe(true);
-  await page.evaluate(() => {
-    const f = document.createElement('div');
-    f.className = 'sh-root sh-warm';
-    f.inert = true;
-    f.setAttribute('aria-hidden', 'true');
-    const panel = document.createElement('div');
-    panel.style.cssText = 'position:absolute;inset:40px;border-radius:12px;background:linear-gradient(90deg,#fff,#f80);box-shadow:0 0 40px #fff';
-    f.append(panel);
-    document.querySelector('.sh-root')!.parentElement!.append(f);
+  const rule = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.className = 'sh-root sh-warm';
+    document.body.append(probe);
+    const cs = getComputedStyle(probe);
+    const r = { opacity: cs.opacity, willChange: cs.willChange, contain: cs.contain };
+    probe.remove();
+    return r;
   });
-  await page.evaluate(() => window.__test!.waitFrames(10));
+  console.log(`[warm] the warm root's style: ${JSON.stringify(rule)}`);
+  // A still page (no clock, no animation): every level of every channel under it, a photo-like noise and text.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.setContent(`<html><body style="margin:0;background:#000"><canvas id="c" width="1280" height="720" style="display:block"></canvas>
+    <p style="position:fixed;left:40px;top:300px;margin:0;font:600 48px sans-serif;color:#e8e2d8">Choose a craft · 12 345 m/s</p></body></html>`);
+  await page.evaluate(() => {
+    const c = document.getElementById('c') as HTMLCanvasElement;
+    const x = c.getContext('2d')!;
+    const img = x.createImageData(1280, 720);
+    let s = 12345;
+    for (let i = 0; i < img.data.length; i += 4) {
+      const p = i / 4;
+      const col = p % 1280;
+      const row = Math.floor(p / 1280);
+      s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+      img.data[i] = col % 256;
+      img.data[i + 1] = row % 256;
+      img.data[i + 2] = (s >>> 24) & 255;
+      img.data[i + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+  });
+  const frames = (n: number): Promise<void> => page.evaluate((k) => new Promise<void>((r) => { let i = 0; const f = (): void => { if (++i >= k) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), n);
+  await frames(5);
+  const a1 = await page.screenshot();
+  await frames(5);
+  const a2 = await page.screenshot();
+  expect(a1.equals(a2), 'the still page is still').toBe(true);
+  await page.evaluate((r) => {
+    const f = document.createElement('div');
+    f.style.cssText = `position:fixed;inset:0;opacity:${r.opacity};will-change:${r.willChange};contain:${r.contain}`;
+    const panel = document.createElement('div');
+    panel.style.cssText = 'position:absolute;inset:40px;border-radius:12px;background:linear-gradient(90deg,#fff,#f80,#000);box-shadow:0 0 40px #fff';
+    f.append(panel);
+    document.body.append(f);
+  }, rule);
+  await frames(5);
   const b = await page.screenshot();
-  // The same at an opacity of 0.001 (the arm 'epsilon' of the first test): said, not asserted.
-  await page.evaluate(() => document.querySelector<HTMLElement>('.sh-warm')!.style.setProperty('opacity', '0.001'));
-  await page.evaluate(() => window.__test!.waitFrames(10));
-  const e = await page.screenshot();
-  await page.evaluate(() => document.querySelector('.sh-warm')!.remove());
-  const differing = (x: Buffer, y: Buffer): number => {
-    if (x.length !== y.length) return -1;
-    let n = 0;
-    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) n++;
-    return n;
-  };
-  console.log(`[warm] a warm root over the frame-exact title: ${differing(b, a2)} bytes of the PNG differ at opacity 0; ${differing(e, a2)} at 0.001 (-1: another length)`);
-  expect(differing(b, a2), 'the PNG with a warm root over the title is the PNG without it, byte for byte').toBe(0);
+  let differing = b.length === a2.length ? 0 : -1;
+  if (differing === 0) for (let i = 0; i < b.length; i++) if (b[i] !== a2[i]) differing++;
+  console.log(`[warm] a warm root (a bright panel, white to orange to black, and its glow) over every level of the page: ${differing} bytes of the PNG differ (-1: another length)`);
+  expect(differing, 'the PNG with a warm root over the page is the PNG without it, byte for byte').toBe(0);
 });

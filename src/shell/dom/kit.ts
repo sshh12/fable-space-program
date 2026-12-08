@@ -104,9 +104,11 @@ const SHELL_CSS = `
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; user-select: none; z-index: 20;
 }
 .sh-root[data-motion="reduced"] { --t-fast: 0ms; --t-base: 160ms; --t-exit: 120ms; --t-screen: 200ms; }
-/* The next screens rastered ahead while the title stands (shell-menu-12, shell.ts warmAhead): Chrome paints and
-   rasters a layer with will-change: opacity whatever its opacity, and draws nothing of it at opacity 0. */
-.sh-root.sh-warm { opacity: 0; will-change: opacity; contain: strict; z-index: 19; }
+/* The next screens rastered ahead while the title stands (shell-menu-12, shell.ts warmAhead). Drawn at an opacity of
+   0.001: a layer Chrome draws is a layer it rasters (at 0, will-change or not, it rasters none of it: the trace of
+   tests/browser/menu/warmAhead.spec.ts), and 0.001 of any colour over any colour moves a channel by at most 0.255
+   of a level, which the 8-bit frame rounds away. */
+.sh-root.sh-warm { opacity: 0.001; will-change: opacity; contain: strict; z-index: 19; }
 .sh-root.sh-warm, .sh-root.sh-warm * { pointer-events: none !important; }
 .sh-root[hidden] { display: none; }
 /* The hidden attribute hides, whatever display a class gives the element. */
