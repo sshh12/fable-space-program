@@ -13,7 +13,8 @@
  * direction is slerped and the log of the distance interpolated, which keeps a 2 m cockpit -> 40 m chase move
  * and a 40 m chase -> 20,000 km map move equally smooth. The weight follows smoothBlend (all derivatives zero
  * at both ends): no step at the start or the end of a blend. mode / kind / insideVesselId switch at the
- * midpoint, so audio, HUD and exposure metering change when the eye passes the hull.
+ * midpoint; between an interior and an exterior view where the eye leaves or reaches its seat
+ * (`presentedEnd`), so audio, HUD and exposure metering change when the eye passes the hull.
  */
 import type { AudioListener } from '@/core/contracts/audio';
 import type { ButtonAction } from '@/core/contracts/controls';
@@ -30,6 +31,30 @@ import { slerpDir, smoothBlend, vesselComRoot, ZERO_CAMERA_INPUT } from './camer
 import { buildAudioListener, buildLodObservers } from './listener';
 
 export const VIEW_BLEND_SECONDS = 0.6;
+
+/**
+ * The blend's weight within which the eye of a blend between an interior and an exterior view still stands at
+ * its seat: 1e-3 of the path (5 cm of the 50 m from a cockpit to the chase view; the first and the last four
+ * frames of the 0.6 s blend).
+ */
+export const VIEW_BLEND_AT_SEAT = 1e-3;
+
+/**
+ * WHICH END OF A BLEND THE PRESENTED CAMERA'S mode / kind / insideVesselId ARE TAKEN FROM at the blend's weight
+ * `k`. Between two views of one kind, or an exterior and the map: the midpoint. BETWEEN AN INTERIOR AND AN
+ * EXTERIOR VIEW the eye counts as inside only while it stands at its seat (`VIEW_BLEND_AT_SEAT`): the log-polar
+ * path about the centre of mass leaves a cabin within a few frames of the interior end, and switched at the
+ * midpoint the eye was a third of a second outside while the exposure was metered for the cabin - one frame of
+ * the hull, then about 20 near-white frames (B22 of docs/qa/v2/trailer-platform-feedback.md: `c11-onetake-pad`
+ * 3.13 to 3.43 s, mean luma 233). Switched where the eye leaves the seat, the core's cut between views (request
+ * cockpit-14: the exposure on the metered target with a time constant of 0.06 s for 0.75 s after `kind` changes)
+ * follows the eye through the hull and out over the whole blend; into the cabin it is the same the other way.
+ */
+export function presentedEnd(fromKind: ViewKind, toKind: ViewKind, k: number): 'from' | 'to' {
+  if (fromKind === 'interior' && toKind === 'external') return k > VIEW_BLEND_AT_SEAT ? 'to' : 'from';
+  if (fromKind === 'external' && toKind === 'interior') return k >= 1 - VIEW_BLEND_AT_SEAT ? 'to' : 'from';
+  return k >= 0.5 ? 'to' : 'from';
+}
 
 /** A lens shift between two views (absent = none), a share `k` of the way from the first to the second. */
 function blendShift(from: readonly [number, number] | undefined, to: readonly [number, number] | undefined, k: number): [number, number] {
@@ -238,7 +263,7 @@ export function createViewManager(rigs: readonly CameraRig[], opts: ViewManagerO
     const lb = Math.max(v3.len(rb), 1e-3);
     const dir = slerpDir(v3.scale(ra, 1 / la), v3.scale(rb, 1 / lb), k);
     const dist = Math.exp(Math.log(la) + (Math.log(lb) - Math.log(la)) * k);
-    const second = k >= 0.5 ? to : from.state;
+    const second = presentedEnd(from.state.kind, to.kind, k) === 'to' ? to : from.state;
     const fs = from.state;
     return {
       mode: second.mode,

@@ -14,8 +14,9 @@
  * interval (shader modules, pipelines, textures: menuDriver.ts `recordGpuMade`).
  *
  * ON THE DEV SERVER:        node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app/legs.perf.spec.ts --project=perf
- * ON THE PRODUCTION PAGE:   STACK_NAME=fsp-app-integration-1 node tools/dev/heavy.mjs --class=gpu -- npm run stack -- --page=build --shape=split -- npx playwright test tests/browser/app/legs.perf.spec.ts --project=perf
+ * ON THE PRODUCTION PAGE:   STACK_NAME=fsp-app-integration-1 npm run stack -- --page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/app/legs.perf.spec.ts --project=perf
  *                           (`LEGS_LINK_MBIT=50` puts the cold start's link in front of the page; `LEGS_QUERY` adds switches of the page.)
+ * After the hand-over: the first views of the flight (the cabin, the chase view again, the map and back), each a leg.
  *
  * Record: out/app-integration-1/legs-<dev|production>[-<LEGS_RUN>].json. Nothing here asserts a time but the one
  * line it is there for (soft: the legs are reported whole either way).
@@ -195,6 +196,26 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
     await saveScreenshot(page, 'app-integration-1', `legs${RUN ? `-${RUN}` : ''}-${PRODUCTION ? 'production' : 'dev'}-4-pad`);
     expect((await hooks(page)).flown, 'the shell named the craft that is flown').not.toBeNull();
 
+    // THE FIRST VIEWS OF THE FLIGHT (B24 of docs/qa/v2/trailer-platform-feedback.md: first-use hitches of 450 to
+    // 550 ms at the first exterior view; request app-integration-37): from the chase view the transit ended in, C
+    // to the cabin, C back to the chase view, M to the map and M back - each the session's first switch of its
+    // kind, each a leg with every interval of 33 ms or more named (a pipeline made at its first use is in `made`).
+    // A leg ends 90 frames after its blend.
+    const firstView = async (code: string, mode: (m: string) => boolean, leg: string): Promise<void> => {
+      const f0 = await begin();
+      const was = await page.evaluate(() => window.__app!.viewMode());
+      await page.keyboard.press(code);
+      await page.waitForFunction((w) => window.__app!.viewMode() !== w && !window.__app!.viewBlending(), was, { timeout: 20_000 });
+      const now = await page.evaluate(() => ({ mode: window.__app!.viewMode(), frames: window.__app!.frames() }));
+      expect(mode(now.mode), `${leg}: the view is ${now.mode}`).toBe(true);
+      await page.waitForFunction((n) => window.__app!.frames() >= n, now.frames + 90, { timeout: 30_000 });
+      await end(leg, f0);
+    };
+    await firstView('KeyC', (m) => m === 'cockpit', 'the first view from the cabin (C, from the chase view)');
+    await firstView('KeyC', (m) => m === 'chase', 'back to the chase view (C)');
+    await firstView('KeyM', (m) => m === 'map', 'the first map (M)');
+    await firstView('KeyM', (m) => m === 'chase', 'back from the map to the chase view (M)');
+
     rehearsalAtEnd = await page.evaluate(() => window.__app!.rehearsal());
     intakeAtEnd = await page.evaluate(() => window.__app!.terrainIntake());
     delivery = await page.evaluate(() => {
@@ -216,7 +237,7 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
   const errors = await page.evaluate(() => [...window.__test!.errors]);
   const record = {
     when: new Date().toISOString(),
-    page: PRODUCTION ? 'the local stack (production build; its client is built from the working tree)' : 'the dev server (a snapshot of HEAD)',
+    page: PRODUCTION ? `the local stack (production build: the build of the commit the stack serves, ${process.env.STACK_COMMIT ?? 'its header names it'})` : 'the dev server (a snapshot of HEAD)',
     link: LINK_MBIT > 0 ? `${LINK_MBIT} Mbit/s, 20 ms` : 'the local link',
     viewport: '2560 x 1440',
     query,

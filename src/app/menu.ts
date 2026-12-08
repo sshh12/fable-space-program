@@ -44,6 +44,7 @@ import {
   menuEye,
   menuFraming,
   padFrameFixed,
+  padSunlitEv,
   rootToFixed,
   transitExposure,
   transitPace,
@@ -297,11 +298,8 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     return Math.asin(Math.min(1, Math.max(-1, v3.dot(up, v3.normalize(body.sunDir))))) / DEG;
   };
   const isNight = (s: LaunchSiteDef, padId?: string): boolean => sunElevation(s, padId) < MENU_EXPOSURE.nightBelowDeg;
-  /** A first estimate of a pad's exposure: sunny 16 by the sun's elevation, a flood-lit prior below the horizon. */
-  const sunEvAt = (s: LaunchSiteDef, padId: string): number => {
-    const sun = Math.sin(sunElevation(s, padId) * DEG);
-    return sun > 0.05 ? 14 + Math.min(1, sun) : 5;
-  };
+  /** A first estimate of a pad's exposure: sunny 16 of the light on its level ground (menuRigs.ts `padSunlitEv`), a flood-lit prior below the horizon. */
+  const sunEvAt = (s: LaunchSiteDef, padId: string): number => padSunlitEv(sunElevation(s, padId));
 
   // fleet-data's analysis of a vehicle under the rules in force, once per vehicle and rules document; the reach
   // ladder's costs are solar-system-sim's deltaVToOrbit from the launch body's parking orbit.

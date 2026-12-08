@@ -296,6 +296,27 @@ export function menuExposureHint(hero: { subject: 'earth' | 'turntable' | 'site'
   }
 }
 
+/** A pad's sunlit prior with the sun overhead: sunny 16 at ISO 100, EV100. */
+const PAD_EV_OVERHEAD = 15;
+/** The pad's prior while its sun is under `PAD_SUN_MIN_SIN` (twilight, the flood-lit night), EV100. */
+const PAD_EV_LOW = 5;
+/** The sine of the sun's elevation from which a pad is taken as sunlit (2.9 degrees). */
+const PAD_SUN_MIN_SIN = 0.05;
+
+/**
+ * A pad's sunlit prior (`TransitPlan.padEv`) for its sun's elevation, deg: SUNNY 16 OF THE LIGHT ON LEVEL GROUND,
+ * which falls with the sine of the elevation - 15 with the sun overhead, 14 at 30 degrees, 11.05 at 3.7. The
+ * dive's exposure holds this prior until the meter reads within `dayFollowEv` of it (`transitExposure`,
+ * `transitPace`). It was 14 + the sine (14.06 at 3.7 degrees, 14.5 at 30): sunny 16 of the sun as it arrives,
+ * not of the ground it lights. At dawn the sunlit ground meters 10 to 11, never within three stops of 14, so the
+ * dive held 14 down to its hold and went near-black for 1.4 s (B26 of docs/qa/v2/trailer-platform-feedback.md:
+ * `?menu=1&menuscenario=trailer-menu-dawn`, the sun 3.7 degrees at Ka Lae). Under 2.9 degrees: `PAD_EV_LOW`.
+ */
+export function padSunlitEv(sunElevationDeg: number): number {
+  const sun = Math.sin(sunElevationDeg * DEG);
+  return sun > PAD_SUN_MIN_SIN ? PAD_EV_OVERHEAD + Math.log2(Math.min(1, sun)) : PAD_EV_LOW;
+}
+
 /**
  * The exposure of the dive at `altitude` (m above the pad), down to its hold. Below the hold the pad fills the
  * view and the host follows the meter, so that the hand-over lands on the settled exposure (`belowHold`).

@@ -35,6 +35,16 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   one missed vsync the record cannot attribute (no long-animation-frame entry is kept in flight): NOT LOCATED.
   THE MENU'S LEGS IN THE MISSION SPEC (the lead's decision): kept, printed and asserted only when the page served
   is the production build (no module script under /src/); on the dev server they are not judged.
+  ITEM 4 (request -37), BUILT, UNIT-PROVEN, NOT FLOWN: B26 the dawn dive - the pad's sunlit prior is sunny 16 of
+  the light on level ground (menuRigs.ts `padSunlitEv`: 15 + log2 sin(elevation); 11.05 at 3.7 degrees where it
+  was 14.06, so the dive follows the meter's 10 to 11 at once; tests/unit/app/dawnDive.test.ts, the old prior's
+  case kept as the red one). B22 the cockpit-to-chase blend - the presented kind / insideVesselId switch where
+  the eye leaves (or reaches) its seat, not at the midpoint (viewManager.ts `presentedEnd`): the core's cut rule
+  (cockpit-14) then meters the outside from the hull on; tests/unit/app/viewBlendHull.test.ts, 3 of 4 red with
+  the midpoint rule. The swing past the Sun is not separately cured (the orientation's slerp is unchanged). Both
+  move pixels only in a transit at low sun and inside a cockpit/chase blend: no checkpoint of the gate is such a
+  frame. B24: the legs spec now flies the first views after the hand-over (the cabin, chase, the map, back), each
+  a leg with its long intervals named - its trace on the production page is item 2's run.
 
 - 2026-12-04 01:10Z (the machine's clock), BUILDER 4, RUNNING: WHAT CAME AFTER THE LINE BELOW (run c14, the legs
   l1, menu.spec; the line below stands for runs c11 to c13 and for what was built up to 32f60691).
