@@ -93,6 +93,15 @@ const SURFACE_STAY_SECONDS = 600;
 const COCKPIT_AT = new Set(['EARTH_ORBIT', 'LUNAR_TOUCHDOWN']);
 /** Milestones whose chase picture is mostly black space around the vehicle (relaxed image statistics). */
 const SPACE = new Set(['EARTH_ORBIT', 'TLI_COMPLETE', 'MOON_SOI_ENTER', 'LUNAR_ORBIT', 'LUNAR_LIFTOFF', 'MOON_SOI_EXIT', 'EARTH_PERIGEE_TARGETED', 'ENTRY_INTERFACE']);
+/**
+ * `MISSION_TRACE_PHASES=<phase>,<phase>`: every time one of these pilot phases begins, a Chrome trace of the processes'
+ * own events is recorded until it ends (at most TRACE_CAP_MS a phase; out/scratch/app-integration-1/traces/
+ * mission-<phase>-<n>.json, its beginning marked `legs:begin:1`). FOR NAMING AN INTERVAL, NOT FOR A NUMBER (a traced
+ * phase's frame lines are not the line's). With MISSION_UNTIL the flight is cut where the last of them is behind.
+ */
+const TRACE_PHASES = new Set((process.env.MISSION_TRACE_PHASES ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+const TRACE_CAP_MS = 30_000;
+const TRACE_CATEGORIES = ['toplevel', 'gpu', 'gpu.dawn', 'disabled-by-default-gpu.dawn', 'gpu.service', 'viz', 'devtools.timeline', 'blink.user_timing', 'v8.gc'];
 
 /** A moment of the flight the game holds at for pictures. */
 interface StopSpec {
@@ -631,10 +640,46 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
     let lastFrames = p.frames;
     let lastFramesAt = Date.now();
     let windowFrames0 = await resetPerf(page, AFTER_PICTURES);
+    // THE PHASE'S INTERVALS OF 33 ms OR MORE AS THE PAGE NOTED THEM (game.ts `longIntervals`: the frame function
+    // before, the heights, the model textures, the shader work, what the store wrote), printed when the phase ends;
+    // and the phases named by MISSION_TRACE_PHASES traced.
+    let phaseFromPage = await page.evaluate(() => performance.now());
+    const traceCount = new Map<string, number>();
+    // (Held in an object: the closures below set it, which a narrowed `let` would hide from the loop.)
+    const trace: { on: { phase: string; wall: number } | null } = { on: null };
+    const notePhase = async (ended: string): Promise<void> => {
+      const to = await page.evaluate(() => performance.now());
+      const long = await page.evaluate(([a, b]) => window.__app!.longIntervals().filter((l) => l.at > a && l.at <= b), [phaseFromPage, to] as const);
+      for (const l of long) {
+        const uploads = (l.uploads ?? []).filter((f) => f.bytes > 0).map((f) => `the store wrote ${(f.bytes / 1048576).toFixed(2)} MiB (budget ${(f.budget / 1048576).toFixed(2)}): ${[...f.textures.map((t) => `${t.label} ${t.bands} bands`), ...f.features.map((x) => `${x.label} ${(x.bytes / 1048576).toFixed(2)} MiB`)].join('; ')}`);
+        console.log(`  interval in ${ended}: ${l.ms.toFixed(1)} ms at ${((l.at - phaseFromPage) / 1000).toFixed(2)} s into the phase: the frame function before it ${l.previousFrameMs.toFixed(1)} ms; heights ${l.heights.answered - l.heights.answeredBefore} answers; model textures ${l.textures.pendingBefore - l.textures.pending} ended, ${l.textures.total - l.textures.totalBefore} asked; shader work ${l.shaders.total - l.shaders.totalBefore} begun${uploads.length > 0 ? `; ${uploads.join(' | ')}` : ''}`);
+      }
+      phaseFromPage = to;
+    };
+    const traceStop = async (): Promise<void> => {
+      const on = trace.on;
+      if (!on) return;
+      await page.context().browser()!.stopTracing();
+      console.log(`  traced ${on.phase} for ${((Date.now() - on.wall) / 1000).toFixed(1)} s`);
+      trace.on = null;
+    };
+    const traceStart = async (phaseName: string): Promise<void> => {
+      if (!TRACE_PHASES.has(phaseName) || trace.on) return;
+      const n = (traceCount.get(phaseName) ?? 0) + 1;
+      traceCount.set(phaseName, n);
+      const dir = path.resolve('out', 'scratch', 'app-integration-1', 'traces');
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `mission-${phaseName.replace(/[^A-Za-z0-9]+/g, '-')}-${n}.json`);
+      await page.context().browser()!.startTracing(page, { path: file, categories: TRACE_CATEGORIES });
+      await page.evaluate(() => performance.mark('legs:begin:1'));
+      trace.on = { phase: phaseName, wall: Date.now() };
+      console.log(`  tracing ${phaseName} (${file}; the mark legs:begin:1 at the phase's beginning)`);
+    };
 
     for (;;) {
       p = await poll(page);
       const now = Date.now();
+      if (trace.on && now - trace.on.wall > TRACE_CAP_MS) await traceStop();
       // What the renderer made since the last poll, with the phase it was made in: a shader module or a
       // synchronous pipeline made in flight is a compile at a first use (a frame with no script in it).
       const made = await gpuMadeSince(page, madeAt);
@@ -670,7 +715,10 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
         const closed = p.frames - windowFrames0 >= MIN_WINDOW_FRAMES;
         if (closed) windows.push(await closeWindow(page, phase));
         if (phaseChanged) {
+          await notePhase(phase);
+          await traceStop();
           console.log(`[${((now - t0) / 60_000).toFixed(1)} min] phase ${phase} -> ${phaseNow} (MET ${(p.b.met / 3600).toFixed(2)} h, ${km(p.b.altitudeAsl)}, warp ${p.b.warpFactor}x)`);
+          await traceStart(phaseNow);
           phase = phaseNow;
           phaseLog.push({ phase, wallMs: now, met: p.b.met, ut: p.b.ut, warp: p.b.warpFactor, altitudeAsl: p.b.altitudeAsl });
         }
@@ -688,11 +736,14 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
         } else windowFrames0 = closed ? await frameCount(page) : await resetPerf(page);
       }
       if (p.done && scenarioMilestones.every((id) => handled.has(id))) break;
-      // A part of the flight ends with its last milestone (its pictures were taken above, at its own stop).
-      if (UNTIL && handled.has(UNTIL)) break;
+      // A part of the flight ends with its last milestone (its pictures were taken above, at its own stop) - and not
+      // inside a phase that is being traced (MISSION_TRACE_PHASES: the traced phase is flown to its end).
+      if (UNTIL && handled.has(UNTIL) && !trace.on) break;
       // Done but a milestone never came: two minutes of grace, then the gates say which one is missing.
       if (p.done && now - phaseLog[phaseLog.length - 1]!.wallMs > 120_000) break;
     }
+    await notePhase(phase);
+    await traceStop();
     // A stop that became due in the last frames (the last milestone's own): its pictures, then the end.
     for (let held = await heldStop(); held; held = await heldStop()) {
       await shootStop(held, p.phase);
