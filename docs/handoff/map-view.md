@@ -1,5 +1,16 @@
 # Hand-off: map-view
 
+## FLIGHT-VIEW (round of 2026-12-08; map-view + flight-ui + the chase camera's framing)
+
+STATE: item 1 under way, nothing committed of it yet. FINDING 1 IS THE PRODUCT'S, NOT THE SPEC'S: the mission spec
+(`tests/browser/mission/lunar-direct.spec.ts` `setViewAndWait`) takes its `-map` shots with
+`window.__test.setView('map')` alone - no focus, no zoom, no orbit; the map rig (`src/camera/mapRig.ts`) keeps the
+focus of its FIRST opening (the Earth, on the pad) for the rest of the flight, and nothing moves it at a change of
+sphere of influence.
+
+Items, in the lead's order: 1 the map opens on where the craft is; 2 far bodies unlabelled; 3 the chase camera
+frames the canopies; 4 the HUD's later panels warmed (requests flight-ui-11 / flight-ui-12); 5 HUD pictures read.
+
 Map view for the true-scale Earth/Moon simulator: predicted trajectories across SOI changes, markers with
 labels and hover details, reference orbits, SOI shells, surface targets on rotating bodies, and maneuver-node
 editing with a six-handle gizmo and a numeric panel. Everything is positioned in float64 on the CPU and
