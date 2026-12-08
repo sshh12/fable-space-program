@@ -26,7 +26,18 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   NOT IN (`git log -- src/sim/island`: ecf3e1ac is the newest; no dated section of its builder 19 in the request).
   Request universe-directory-43 as filed (no amendment yet). Scratch: out/scratch/universe-directory/f19/ (gate.mjs is
   F18's). Context: about 80 % left.
-- ITEM 1 (protocol 10, the product's stream): IN DESIGN - nothing built yet.
+- ITEM 1 (protocol 10, the product's stream): IN THE WORKING TREE, NOT COMMITTED (src/universe/host.ts `giveInput` +
+  `HostListener.inputTaken`; messages.ts `carriedByInput`, `MessagesOptions.carryInputs`, `IslandStream.inputTaken`;
+  sessionSupport.ts; tests/universe/replica.ts applies `input` operations). Request -43 AMENDED by the client's builder 14
+  (b02b56f3, read before building: the helm's four commands carried too; the canonical order within a stamp) - built so.
+- THE LEAD'S THREE FACTS OF 16:4xZ (from the server's builder 17), TAKEN INTO THE ITEMS: (1) the server passes `shared:
+  true` since a3a91553 (the product's shard on the cut and the work bound). (2) ITEM 2 BEGINS WITH AN ISLAND AT REST ON A
+  PAD: one pilot under thrust and four sitting on their pads take the store from 31 to 145 batches a second with the cut
+  (some 28 a second a clamped craft that does nothing): count what such an island lands and journals under the cut, and
+  say whether a clamped craft on a pad is "at rest" to the cut and why not; then the coasting one. (3) A NEW ITEM, NOT
+  TRACED YET: with the bound OFF the review's pile's island stood ONE STRIDE (4 ticks) PAST its due tick in 1 of 90
+  passes of the server's step-bound case - the cut (can a pass land past its due tick?) or not: to say which, held by a
+  case.
 
 ## F18 (2026-12-08): THE TREE MADE SAFE, WHY F17's CASE NEVER ENDED, THE HOST'S PASS BOUNDED. A RUNNING STATE: READ THIS FIRST
 
