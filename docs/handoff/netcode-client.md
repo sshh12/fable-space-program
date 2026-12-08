@@ -226,7 +226,8 @@ STATE (the newest line is the truth):
 - **A RUN OF MINE GREW WITHOUT BOUND, AND STOPPING IT WAS REFUSED**: an ungated `npx vitest run tests/unit/client/replica.test.ts
   tests/unit/client/schedule.test.ts` on the working tree (the change above, before its first commit) - its worker (pid
   41908) at 9.5 GB and growing after 25 minutes; `Stop-Process` of my own three processes was REFUSED by the permission
-  system (not retried another way). It ends at its heap's limit. THE CAUSE, READ: replica.test.ts "STAND AT AN EARLIER
+  system (not retried another way). IT ENDED BY ITSELF at its heap's limit ("JavaScript heap out of memory", `b12/rs-1.log`,
+  after the report; nothing of it remains). THE CAUSE, READ: replica.test.ts "STAND AT AN EARLIER
   TICK" advances a replica 20,000,000 ticks a frame (a 10,000,000x cruise) WITHOUT TELLING IT THE RATE: its island's grid
   stays 4 ticks apart, 5 million landings and ring states a frame. Cured: the case tells the replica its clock
   (`clockRate`, as the session does in a cruise), and NO ADVANCE SPINS - `LANDINGS_PER_RUN` (1,024 rails landings one
