@@ -58,6 +58,15 @@ export function crashToleranceOf(p: PartRuntime, rules: UniverseRules): number {
 
 const ascending = (s: Set<number>): number[] => [...s].sort((x, y) => x - y);
 
+/**
+ * THE RELATIVE ERROR WITHIN WHICH A CLOSING SPEED IS AT A PART'S CRASH TOLERANCE (review 1, finding 8): one part in a
+ * million. The speed the pass records at an impact is the closing speed with the sub-step's forces added (`bodyOfRun`
+ * of ./pass.ts); a ferry stated at exactly 2.5 m/s against a station is recorded 1.6e-7 m/s above it (6.4e-8 of it), and
+ * the floor "no part is destroyed at or under its tolerance" lost the port whose tolerance is 2.5. A measure of the
+ * arithmetic, not a number of the rules (no rule set states a tolerance to a millionth): 2.5 um/s at 2.5 m/s.
+ */
+export const TOLERANCE_RELATIVE_ERROR = 1e-6;
+
 function brokenJoints(v: Vessel, g: number, destroyed: Set<number>): number[] {
   const out: number[] = [];
   for (let i = 0; i < v.parts.length; i++) {
@@ -131,13 +140,15 @@ export function planCollision(rules: UniverseRules, a: Vessel, b: Vessel, rec: P
     // closing speed AT THAT PART is at or under its own tolerance; above it the energy rule decides. (The energy
     // rule alone gave a light part half of what two craft of tonnes lose: a docking port of 350 kg between a ferry
     // and a station fell at 1 m/s where its data says 2.5, and so would an antenna or a leg.)
+    // AT the tolerance is within `TOLERANCE_RELATIVE_ERROR` of it (review 1, finding 8: a ferry stated at exactly 2.5 m/s
+    // is recorded at 2.5000001596 - the sub-steps' forces - and lost a port whose tolerance is 2.5).
     if (pa) {
       const tol = crashToleranceOf(pa, rules);
-      if (im.speed > tol && half > 0.5 * partMass(pa) * tol * tol) da.add(im.partA);
+      if (im.speed > tol * (1 + TOLERANCE_RELATIVE_ERROR) && half > 0.5 * partMass(pa) * tol * tol) da.add(im.partA);
     }
     if (pb) {
       const tol = crashToleranceOf(pb, rules);
-      if (im.speed > tol && half > 0.5 * partMass(pb) * tol * tol) db.add(im.partB);
+      if (im.speed > tol * (1 + TOLERANCE_RELATIVE_ERROR) && half > 0.5 * partMass(pb) * tol * tol) db.add(im.partB);
     }
   }
   plan.destroyA = ascending(da);
