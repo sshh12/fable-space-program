@@ -6,10 +6,18 @@ STATE (the newest line is the truth): step 4 - THE CHECKPOINTS MY COMMITS MOVE (
 list is kept true here; at the end the whole list with crops and the EV table):
 - KNOWN MOVED (another builder's gate on HEAD, told by the lead): leo-night, leo-nadir-night, sweep-rails-warp, by
   680e51c6 (METER2 rule 8, the meter's sun from the picture's share, METER2_EV_MAX 21, the bloom's clip then at 10
-  stops). Their EVs before and after to the hundredth: being recorded (checkpointMeter.spec.ts, jobs j3a and j3b:
-  each checkpoint captured as the gate captures it, once with the meter's sun as before and once as now; the EV
-  before = HEAD's rules on that load's own metered input, replayed). Which part of 680e51c6 moves each: written
-  here when j3a/j3b are in.
+  stops). EVs (checkpointMeter.spec.ts: each checkpoint captured as the gate captures it, once with the meter's sun
+  as before and once as now; BEFORE = HEAD's rules on that load's own metered input, replayed - the replay of the
+  new rules matches the page's EV to 1e-4 on all 17 of job j3a, pages of e6211a2d):
+  - leo-night: EV -5.06 -> 0.75 (+5.81; the frame darker). METER2 rule 8 (b): the night side's lit geometry above the
+    floor, 0.82 % of the frame at a mean of 0.28 cd/m^2, is brighter than the prior (the dark floor, -6): its
+    weight 0.119 -> 0.854.
+  - leo-nadir-night: EV -0.73 -> 1.14 (+1.86). The same rule: 1.48 % of the frame at 0.19 cd/m^2, weight 0.725 -> 0.981.
+  - sweep-rails-warp: in job j3b (queued).
+  - The 15 other checkpoints of j3a (every day view among them: pad-noon 14.58, pad-sunset 10.15, ascent-cloud-deck
+    15.08, ascent-10km 14.58, ascent-40km 14.58, leo-day 15.02, leo-terminator 10.65, leo-nadir-day 15.18,
+    translunar-earth 15.18, translunar-moon 14.16, lunar-terminator-20000km 14.26, lunar-terminator-5000km 13.15,
+    lunar-orbit-low-sun 11.77, lunar-touchdown 13.03, lunar-surface-cockpit 9.21): THE SAME EV TO 1e-4.
 - Later commits that can move a checkpoint: 5b9c0c17 (the meter's disc share summed over 8 readbacks; the flare's
   visibility followed over 8 frames: any view with the sun's disc in the frame), 9173644c (the entry's sheath told
   to the meter by day: reentry-peak-heating if it is sunlit), 862d2b4f (the clip at 11.5 stops and the flare's
