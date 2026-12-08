@@ -59,3 +59,12 @@ errors in 3 s); after them the page's frame loop made no frame the test could wa
 timeout). The same tree at fov 50 (the round's two sunrises, in the same run) shows none of it. As the error
 reads it (not looked at in the terrain's code): the mip generation's render pass has colour attachments that are
 views of one and the same texture, which a narrow view's many tiles in one upload bring about.
+
+## 2026-12-08, picture-stability round 2: the same errors at fov 16 (pages of 2ae6d958)
+
+Not the lens alone: the round's night lift-off (scene `e-plume-night`: `/?scenario=bench-pad-dawn&view=chase&fov=16`
+with the measure's settings, a warp of the pad to the night, then the ground camera 7 km north and 7 km east of
+LC-1, 20 m up, fov 16) failed after 36 s on the pages of 2ae6d958 with the same validation error
+(`terrain.mipgen.terrain.normals`, colorAttachments[5], then the invalid "terrain.upload" command buffer;
+out/scratch/picture-stability-2/logs/j2d-low-limb-liftoff.log), where the same scene flew without an error on
+the pages of fff85740 an hour before (out/scratch/picture-stability-2/logs/j2c-day-entry-night-liftoff.log).
