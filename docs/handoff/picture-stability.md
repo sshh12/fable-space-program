@@ -2,7 +2,40 @@
 
 ## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
 
-STATE (the newest line is the truth): step 4 - ITEM 2 BUILT, UNFLOWN: 848cb65c (the meter measures what the effects
+STATE (the newest line is the truth): step 5 - j2b FLOWN (pages of ebceab87, which hold items 1-3; log
+out/scratch/picture-stability-3/logs/j2b-liftoff-entry-sunrise.log; pictures out/screens/picture-stability/r3-j2/):
+- ITEM 3: B11 REPRODUCED, AND THE CAP OF 16 LIGHTS IS NOT ITS CAUSE. Old choice of lights (e-plume-night-oldlights):
+  143.5 events of 16 px+ per 100 frames at T 32, period 2 (r 0.945), largest 315 px; the stable choice (e-plume-night):
+  143.25, period 2 (r 0.936), largest 268 px - THE SAME. The lights recorded frame by frame: the effects' four lights
+  are the same set over long stretches (frames 273-286: three ground points and one line, only their order turns)
+  while the blinks go on at period 2 (166 px at 277, 315 px at 279); the frame's count changes once in 1,200 frames
+  (16 -> 15 at frame 545, the ground ring ends as the jet clears the ground), and the blinks are MORE frequent after
+  it (in 56 % of frames with 15 lights, 20 % with 16). What blinks (r3-j2/e-plume-night-top1-f751-268px-prev-blink-
+  next.png): bright orange blobs at the foot of the flame on the lower edge of the steam cloud, in one frame and not
+  in the two beside it. Next candidate (being flown, j6): the effects' clock or their particles on alternate frames
+  (the spec now records the simulation's clock and the particle counters every frame). Item 3's stable choice is
+  kept (a light that leaves fades) but it does NOT cure B11.
+- ITEM 1 (c): the night lift-off's target on all 1,200 frames equals the rules of e2935d37 (before round 2) to 0 EV
+  (round 2's rules on the same inputs differ by up to 5.84 EV: 14.44 where 8.60 at the ignition). The exposure goes
+  EV 7.1 -> 15.0 in the first two seconds by those rules as well (the flame-lit cloud covers 2 % and more: request
+  vfx-3's rule) and back to 11.0 as the stack climbs; the picture: the stack, the flame, the lit steam and the towers
+  read against a black night (r3-j2/e-plume-night-top1-f751-full.png).
+- ITEM 1 (b): f-sunrise-moon - 0 frames over mean luma 40, the largest 1-s rise 2.68 EV, target never under 4.95
+  (round 2: 0, 2.68). The low-limb sunrise (j4) and the image gate (j3a/j3b, two halves) are queued.
+- ITEM 2: THE LEAD'S PREMISE DOES NOT HOLD ON THESE PAGES. At 16 m by day the sheath's hint covers 10.4 % of the frame
+  (not 3 %), and what is drawn over anything the sun lights (HDR > 8e4 cd/m^2) covers 2.7 % (level 3.2e5 cd/m^2, p99
+  6.4e5, peak 7.2e5); at 60 m 1.1 % told / 0.18 % drawn; at 120 m 1.1 % / 0.04 %. The drawn emitter is SMALLER than
+  its hint, so the measure (848cb65c) changes nothing (A/B on one page: EV 15.157 with and without, 16 m). The white
+  ball is the curve: look 3 shows 1, 2, 4 pre-exposed at 245, 249, 253; the sheath's level at the daylight exposure
+  (EV 15.16) is 7.2 pre-exposed. Clipped at 16 / 60 / 120 m: every channel 250+ 1.76 / 0.11 / 0.03 % of the frame;
+  the viewer's white (luma 235+, channels within 20 levels) 3.50 / 0.24 / 0.06 %. Rule 7 reads 10.4 % (weight 0.02).
+  NOT CURED: to show the sheath with structure by day the exposure must stand some 3 stops over the daylight one
+  (its level at ~1 pre-exposed: EV ~18.3) - a decision on rule 7 for the lead (the lead's item 7 of this round's
+  follow-up - rule 7 aims a high percentile of the drawn luminance at white - is the same decision; the drawn
+  histogram is in the meter's input for it).
+- THE LEAD'S ITEMS 6 (the cabin at fairing jettison) AND 7 (the night sheath as fog): NOT STARTED; with the context
+  left they are round 4's unless the queued proofs finish early.
+Context: about 30 % left. Step 4 - ITEM 2 BUILT, UNFLOWN: 848cb65c (the meter measures what the effects
 draw in the told emitter's region, after the transparent pass against the histogram pass; rules 4 and 7 take the
 drawn share and level where the drawing covers more than the hint; switch meterDrawn for the A/B). j2 was lost: HEAD
 held a broken ocean module from 07c7074e (05:05) to its fix 254be65b - every page failed to load. j2b queued (both
