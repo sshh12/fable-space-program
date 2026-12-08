@@ -98,6 +98,23 @@ ITEMS DONE (builder 17):
   vertices in one pass. NOTED: the terrain's collision memo is not a function of the point to the bit - the craft's own
   warm-up 20 micrometres aside (the last bits of the direction between two ticks) found 2,628 of 15,000 missing on a
   disc warmed whole, 248 or 0 with the metre's margin (src/terrain's, not traced).
+- **ITEM 5, THE DECISION BUILT (302977e2): `tail`'s p99 FROM AT LEAST 1,000 AGES, AND THE LARGEST AGE A LINE OF ITS OWN.**
+  CHOSEN: THE SUITE RUNS LONG ENOUGH (its pilot alone under thrust `TAIL_ALONE_S`, default 240 s, the ascent's script
+  recorded to cover it: some 1,050 transactions at the writer's four a second), NOT A POOL: a stack serves HEAD, and on
+  this machine two runs minutes apart are seldom of one commit (builder 16's six served six). The precondition asserts
+  1,000 ages or more (`/ops.json` `store.lagSamples`, new; the store keeps 4,096, `LAG_KEPT`, was 512); the p99 line is
+  216.67 ms as before; THE LARGEST AGE AND THE CONTROL TICK ITS PASS STEPPED against the kill row's 250 ms is its own
+  line; both soft (both read in every run). Runs: below when flown.
+- **ITEM 6: REQUEST universe-directory-42 IS CURED (the universe's 95d260b8, 14:23Z): parts 1 and 2.** ON THIS SIDE OF THE
+  THROW (the lead's question): YES, NEEDED AND BUILT (uncommitted at this line): `DirectoryCore.frame` encoded every
+  message with nothing between a `WireEncodeError` and `ShardCore.passOnce`, so ANY content over a wire bound (a
+  `carryLimit` of a carried assembly of more than 64, any list) killed the pass; `server/shard/wireBound.ts`
+  `encodeBounded` cuts a list or record over its bound to the bound at the place the wire's own error names (the first
+  kept; the message handed in is copied, not changed), leaves out a message the wire cannot carry for another reason,
+  and the frame logs (`wire-bound`) and counts (`DirectoryCore.wireBound`) both; case tests/unit/server/
+  wireBound.test.ts (a clock naming 201 vessels: carried with 64, through a shard's pass and on the encoder alone).
+  `shared: true` laid in (server/shard/core.ts both host options, seam.ts, seam.test.ts's host) with builder 16's
+  server-level case as tests/unit/server/stepBound.test.ts: flown next.
 
 **BUILDER 16's RUNNING STATE (2026-12-08 from 12:59Z machine time, kept true at every commit; builder 15's list below
 it stands where this one does not say otherwise; this lane is not the project's first priority). THE LEAD'S ORDER TO
