@@ -8,6 +8,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 16, RUNNING (section 21): **ITEM 1 DONE: 6bd3fa89 ISLAND CODEC VERSION 6, `settle` AND `clearing`
+  ARE ISLAND INPUTS** (`Island.settle` / `setClearing` stay as thin senders); golden flight on its export 38 of 39, 596,915
+  steps, d534fd6218d2189d (:526 tile identity the one red; `b16/mission-6bd3fa89.log`); the eight-directory gate on its export
+  2,223 passed, 8 red, ALL KNOWN (slots 30 m, weldRing - client builder 12's open -, transport, wreckStream x4, headSnapshot;
+  `b16/gate-6bd3fa89.log`). **FOR universe-directory (request universe-directory-41): src/universe/messages.ts:1793 DOES NOT
+  TYPE-CHECK since 6bd3fa89 (TS2322: two new input kinds, `Uncarried` lacks 'input settle' / 'input clearing') - two names;
+  vitest is not affected.** Request contact-docking-10 (server-persistence, a pile a host welds) arrived: not in my order,
+  not begun. ITEM 2 (way 2) in work, nothing of it committed.
 - 2026-12-08, builder 16, RUNNING (section 21): ISLAND CODEC VERSION 6, the lead's step. **ITEM 0 DONE: 13500671**
   island-v5b.bin, written by the export of 12755bff (version 5) before any byte changes - a helm passed by rule, the
   protection cap (8 protected, the ninth refused), 8 retired ids of every kind, a clearing pair, a merge tick, eleven queued
