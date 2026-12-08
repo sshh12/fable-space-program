@@ -9,11 +9,17 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 - BUILDER 3 (2026-12-08, from the lead's brief after builder 2's FINAL): items 1 (ocean-24, foam that is foam), 2 (the
   cliff at Madrakah from 100 m), 3 (terrain-render-13, prepare under 2.5 ms p99), 4 (terrain-render-12 B20), 5 (the
   residue pair), then the image gate (compare only). Section "Builder 3" below.
-- NOW: item 1 - the surf's foam rebuilt (37980769, flown in j1: B3.1) and the pools' shelter (04f046a4); job b3-j2
-  flying: the foam group on 5facf8b6 (after) and on 5facf8b6 with src/render/ocean as in 254be65b (before), measures and
-  the sequence. Item 3's first cure committed (cfb93dac, the cover's scatter in parts; unit-proved, NOT FLOWN). Item 2
-  named (B3.2). Item 4: spec and variant pages ready (f6695a88: the Moon's reliefShadowFar 0; be7e94b9: reliefShadow 0;
-  both 7f2b1b0d otherwise), NOT FLOWN. Context left: about 45 %.
+- NOW: item 1 - the surf's foam (37980769), the pool by enclosure and THE SPLASHDOWN'S FOAM BY THE SAME LAW (19c98964,
+  the lead's finding; the crown is the effects': REQUEST vfx-14 FILED); job b3-j3 flying (pages of 01cb1046: the foam
+  group's after arm, then its measures; the ocean lab's splash after | before). The BEFORE arm of the sheets is j2's
+  (`out/screens/second-site/b3-foam-c503b6d5/`: 01cb1046's tree but src/render/ocean as in 254be65b - the same cameras).
+  Item 3's first cure committed (cfb93dac; unit-proved, NOT FLOWN). Item 2 named (B3.2). Item 4: variant pages ready
+  (f6695a88: the Moon's reliefShadowFar 0; be7e94b9: reliefShadow 0), NOT FLOWN. Context left: about 35 %.
+- j2 (pages of 5facf8b6, `logs/b3-j2-foam.log`): ITS AFTER PICTURES ARE VOID but the first - the exposure the measure
+  pinned was not given back to the meter by releasing it (every next view exposed as the one before); the shelter of
+  04f046a4 probed up-swell, and the unrefracted swell at Ka Lae does not come from the sea: nearly all the surf went.
+  Both cured (above). Its measures were valid: foamRadiance / whiteCard max 0.29 to 0.98 over the 24 views, every one
+  under 1 (the highest at the fade band near fadeEnd, where the blend pulls both towards the same underlay).
 - ITEM 2 NAMED (headless, no GPU): MADRAKAH'S "BLACK WALL WITH PALE VEINS" FROM 100 m IS THE INSIDE OF THE CLIFF, NOT
   ITS MATERIAL. The foam group's coast-100m camera there stood 40.0 m up where the ground is 86.3 m - 46 m inside the
   rock (the height authority on the baked tiles, `out/scratch/second-site/b3/camground.ts`; the camera 100 m from the
