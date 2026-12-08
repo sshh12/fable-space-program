@@ -31,13 +31,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import { DEFAULT_UNIVERSE_RULES, type IslandOpMessage, type UniverseRules } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
+import { v3 } from '@/core/math/vec3';
 import { assembleFrame, decodeFrame } from '@/net/codec/framing';
 import { specByCode } from '@/net/codec/messages';
 import type { BudgetStats } from '@/net/session/budget';
 import type { ServerSession } from '@/net/session/server';
-import { isStateOutcome, islandHash } from '@/sim/island';
+import { decodeIsland, isStateOutcome, islandHash } from '@/sim/island';
 import { library, profileOf, World } from '../../net/client/harness/world';
-import { pileAHostWelds, shedPieces, type WeldScene } from '../docking/wreckScenes';
+import { pileAHostWelds, shedPieces, wreckOfTens, type SharedScene } from '../docking/wreckScenes';
 import { setup } from '../sim-island/helpers';
 
 /** An operation as the island reported it, or as the replica was given it. */
@@ -49,8 +50,14 @@ interface Told {
   form: 'whole' | 'state' | null;
   bytes: number;
   atMs: number;
-  /** Its place in the flight's one order of what the island reported and what the host's stream handed the session (`Flight.enters`). */
+  /** Its place in the flight's one order of what the island reported and what the host's stream handed the session (`Flight.takes`). */
   seq: number;
+  /**
+   * Of an operation the island reported: THE STATE IT YIELDS, the vessel's state in the server's island when it was
+   * reported (position and velocity about the island's body, and its parts; null: no member any more), whatever its
+   * form; of an operation given to the replica: null.
+   */
+  yields: string | null;
 }
 
 interface Spec {
@@ -58,8 +65,10 @@ interface Spec {
    * `pad`, `pile`: of a scenario (below). `weld`: contact-docking's SHARED SCENE "a pile a host welds"
    * (tests/unit/docking/wreckScenes.ts `pileAHostWelds`, 9074a58a, request contact-docking-10; its guarantees at that
    * file's top), entered by value at one tick, flown under the scene's own rules (the pair budget stated at 1).
+   * `tens`: contact-docking's SHARED SCENE "a wreck of tens of outcomes" (`wreckOfTens`, 22c51866), entered the same way,
+   * flown under the scene's rules with the limits stated here.
    */
-  kind: 'pad' | 'pile' | 'weld';
+  kind: 'pad' | 'pile' | 'weld' | 'tens';
   /** Fields of the rules' limits this flight states (the loan's cap, the burst). */
   limits: Partial<UniverseRules['limits']>;
   /** Numbers of contact this flight states (`contactTuning(rules)` takes each from `rules.contact` where it is stated). */
@@ -102,6 +111,13 @@ interface Flight {
    * tolerances and not to the bit; `atOperation`, `resting`, `atEnter`; empty: none).
    */
   final: { tick: number; equal: boolean; kind: string } | null;
+  /**
+   * WHAT THE REPLICA BECAME, MEMBER BY MEMBER, at that last tick against the server's island there: the members whose
+   * state (position and velocity about the island's body) is the server's to the bit, those that are not and that the
+   * server's island held IN CONTACT there within their contact tolerance (`Island.contactTolerance`: what the island
+   * holds a replica's copy of such a member to, "not to the bit"), and every other member, in words.
+   */
+  finalMembers: { exact: number; withinContact: number; beyond: string[] } | null;
   serverMembersAtEnd: number | null;
   replicaMembersAtEnd: number | null;
   /** The pilot's own craft, and whether the pilot still has a vessel when the flight ends. */
@@ -122,7 +138,7 @@ const formOf = (member: Uint8Array): 'whole' | 'state' => (isStateOutcome(member
 
 async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
   // (A shared scene is made anew for a flight, before anything takes its vessels: a scene is flown once.)
-  const scene: WeldScene | null = spec.kind === 'weld' ? pileAHostWelds(setup(defs), shedPieces(setup(defs))) : null;
+  const scene: SharedScene | null = spec.kind === 'weld' ? pileAHostWelds(setup(defs), shedPieces(setup(defs))) : spec.kind === 'tens' ? wreckOfTens(setup(defs), shedPieces(setup(defs))) : null;
   const base = scene ? scene.rules : DEFAULT_UNIVERSE_RULES;
   const rules: UniverseRules = { ...base, limits: { ...base.limits, ...spec.limits }, contact: { ...base.contact, ...spec.contact } };
   let lib = defs;
@@ -145,8 +161,14 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
   let firstBreakMs: number | null = null;
   let seq = 0;
   server.host.taps.push({
-    ops: (_islandId, ops) => {
-      for (const o of ops) reported.push({ tick: o.tick, vesselId: o.vesselId, op: o.body.op, form: o.body.op === 'outcome' ? formOf(o.body.member) : null, bytes: o.body.op === 'outcome' ? o.body.member.length : 0, atMs: now(), seq: ++seq });
+    ops: (islandId, ops) => {
+      const island = server.host.islands.get(islandId)?.island;
+      for (const o of ops) {
+        const s = island?.stateOf(o.vesselId);
+        const parts = island?.member(o.vesselId)?.vessel.parts.length;
+        const yields = s ? `r ${s.r.x} ${s.r.y} ${s.r.z} v ${s.v.x} ${s.v.y} ${s.v.z} parts ${parts}` : null;
+        reported.push({ tick: o.tick, vesselId: o.vesselId, op: o.body.op, form: o.body.op === 'outcome' ? formOf(o.body.member) : null, bytes: o.body.op === 'outcome' ? o.body.member.length : 0, atMs: now(), seq: ++seq, yields });
+      }
       // (A shared scene breaks nothing: its wreck begins with the first operation the island reports, the first touch.)
       if (scene && firstBreakMs === null && ops.length > 0) firstBreakMs = now();
     },
@@ -169,6 +191,17 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
     server.host.settle();
     craft = { vesselId: own.id };
   } else craft = await server.addScenarioCraft(scenarioId, 'ann');
+  // THE SERVER'S ISLAND OF THE PILOT'S CRAFT at its hashed ticks, the newest few hundred (`Flight.finalMembers`).
+  const serverBytes = new Map<string, Uint8Array>();
+  server.host.taps.push({
+    advanced: (islandId) => {
+      const h = server.host.islands.get(islandId);
+      const key = h ? `${islandId}@${h.island.tick}` : '';
+      if (!h || !server.hashes.has(key) || serverBytes.has(key) || !h.island.member(craft.vesselId)) return;
+      serverBytes.set(key, h.island.encode());
+      if (serverBytes.size > 400) serverBytes.delete(serverBytes.keys().next().value as string);
+    },
+  });
   // EVERY TAKE OF THE HOST'S STREAM FOR THE SESSION, and the island it handed whole in it (`Flight.takes`), in the flight's one order with the island's reports.
   const takes: Flight['takes'] = [];
   const feedTake = server.feed.take.bind(server.feed);
@@ -188,7 +221,7 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
     // which this replica FOLLOWS (the session makes it with `followSchedule`, src/sim/island/schedule.ts the one rule
     // both sides read): no operation of the island, so the comparison of operations leaves it out by its kind.
     if (m.body.op === 'stepped') runsHeard.push({ first: m.body.first, count: m.body.count, atMs: now() });
-    else heard.push({ tick: m.tick, vesselId: m.vesselId, op: m.body.op, form: m.body.op === 'outcome' ? formOf(m.body.member) : null, bytes: m.body.op === 'outcome' ? m.body.member.length : 0, atMs: now(), seq: ++seq });
+    else heard.push({ tick: m.tick, vesselId: m.vesselId, op: m.body.op, form: m.body.op === 'outcome' ? formOf(m.body.member) : null, bytes: m.body.op === 'outcome' ? m.body.member.length : 0, atMs: now(), seq: ++seq, yields: null });
     op(m);
   };
   const enter = replica.enter.bind(replica);
@@ -240,6 +273,7 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
   const keys = [...server.hashes.keys()].sort();
   for (const key of keys) digest.update(`${key}=${server.hashes.get(key)};`);
   let final: Flight['final'] = null;
+  let finalMembers: Flight['finalMembers'] = null;
   if (replica.island && replica.islandId !== null) {
     const ticks = replica.ringTicks().filter((t) => server.hashes.has(`${replica.islandId}@${t}`) && !server.inputQueuedAt(replica.islandId!, t) && !replica.ownQueuedAt(t));
     if (ticks.length > 0) {
@@ -248,6 +282,32 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
       // (The harness's kinds of a difference the replica is not asked to match there: `Bot.compare`.)
       const kind = [replica.opAt(tick) ? 'atOperation' : '', server.resting.has(key) ? 'resting' : '', server.contactTicks.has(key) ? 'inContact' : '', replica.enteredAt(tick) ? 'atEnter' : ''].filter((k) => k !== '').join('+');
       final = { tick, equal: islandHash(replica.bytesAt(tick)!) === server.hashes.get(key), kind };
+      // MEMBER BY MEMBER (`Flight.finalMembers`): the replica's island and the server's at that tick, decoded alike.
+      const theirs = serverBytes.get(key);
+      if (theirs) {
+        const d = replica.deps;
+        const deps = { defs: d.defs, system: d.system, terrain: d.terrain, rules: d.rules, ...(d.resolver ? { resolver: d.resolver } : {}), ...(d.ground ? { ground: d.ground } : {}) };
+        const mine = decodeIsland(deps, replica.bytesAt(tick)!, { mode: 'predict' });
+        const server_ = decodeIsland(deps, theirs, { mode: 'predict' });
+        finalMembers = { exact: 0, withinContact: 0, beyond: [] };
+        for (const m of server_.members) {
+          const a = mine.stateOf(m.vessel.id);
+          const b = server_.stateOf(m.vessel.id);
+          if (!a || !b) {
+            finalMembers.beyond.push(`${m.vessel.id}: not in the replica`);
+            continue;
+          }
+          const dr = v3.dist(a.r, b.r);
+          const dv = v3.dist(a.v, b.v);
+          const tol = server.poses.get(`${m.vessel.id}@${tick}`)?.tol ?? null;
+          if (dr === 0 && dv === 0) finalMembers.exact++;
+          else if (tol !== null && dr <= tol) finalMembers.withinContact++;
+          else finalMembers.beyond.push(`${m.vessel.id}: ${dr.toExponential(2)} m, ${dv.toExponential(2)} m/s off${tol === null ? ', not in contact' : `, its tolerance ${tol} m`}`);
+        }
+        for (const m of mine.members) if (!server_.member(m.vessel.id)) finalMembers.beyond.push(`${m.vessel.id}: not in the server's island`);
+        mine.dispose();
+        server_.dispose();
+      }
     }
   }
   const hosted = server.host.islandOfMember(craft.vesselId);
@@ -268,6 +328,7 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
     released,
     hashLine,
     final,
+    finalMembers,
     serverMembersAtEnd: hosted ? hosted.island.members.length : null,
     replicaMembersAtEnd: replica.island ? replica.island.members.length : null,
     ownId: craft.vesselId,
@@ -420,7 +481,7 @@ function lineOf(name: string, f: Flight, p: Proof): string {
     `THE ISLAND SENT WHOLE ${f.enterTicks.length} time(s) (${Object.entries(f.entersByReason).map(([k, v]) => `${k} ${v}`).join(', ')}), holding ${count(p.inEnter, 'whole')} whole and ${count(p.inEnter, 'state')} state-form outcomes and ${p.inEnter.filter((o) => o.op !== 'outcome').length} other operations of the island's report; ` +
     `the budget: ${f.stats.capHeld} records held for the cap, the loan ${Math.round(f.stats.loanBytes)} B lent and ${Math.round(f.stats.loanPeakBytes)} B at its deepest (${Math.round(f.loanOpenAtEnd)} B open at the end), the structure reserve ${f.stats.structureReserveBytes} B, state forms let go ${f.stats.stateOutcomesLost}; ` +
     `THE FIRST FIVE SECONDS FROM THE BREAK ${Math.round(five() / 5)} B/s (events ${five((k) => k === 'event')} B, operations ${five((k) => k === 'op')} B, state forms ${five((k) => k === 'state')} B, whole outcomes ${five((k) => k === 'whole')} B in ${countOf(f, t0, t0 + 5000, 'whole')}, deltas ${five((k) => k === 'islandDelta')} B in ${countOf(f, t0, t0 + 5000, 'islandDelta')}, keys ${five((k) => k === 'islandKey')} B), the ${f.spec.watchS} s from the break ${Math.round(sumOf(f, t0, t0 + f.spec.watchS * 1000) / f.spec.watchS)} B/s; ` +
-    `the replica against the server bit for bit: before the break ${comparisons(f, 0, t0).different} of ${comparisons(f, 0, t0).compared} ticks differ, in the wreck ${wreck.different} of ${wreck.compared}, at rest ${rest.different} of ${rest.compared}; at the last tick both hold: ${f.final === null ? 'no island on one side' : `${f.final.equal ? 'THE SAME BYTES' : 'DIFFERENT'}${f.final.kind ? ` (the tick's kind: ${f.final.kind})` : ''}`}; members at the end ${f.serverMembersAtEnd ?? 'none'} on the server, ${f.replicaMembersAtEnd ?? 'none'} in the replica; the client's largest correction ${(f.largestCorrectionM * 1000).toFixed(0)} mm, resyncs ${f.resyncsAsked}; THE SCHEDULE: ${f.runsHeard.length} stepped records given (${f.runsHeard.reduce((n, r) => n + r.count, 0)} ticks), ${sumOf(f, 0, Infinity, (k) => k === 'stepped')} B released, ${countOf(f, t0, t0 + 5000, 'stepped')} in the first five seconds`
+    `the replica against the server bit for bit: before the break ${comparisons(f, 0, t0).different} of ${comparisons(f, 0, t0).compared} ticks differ, in the wreck ${wreck.different} of ${wreck.compared}, at rest ${rest.different} of ${rest.compared}; at the last tick both hold: ${f.final === null ? 'no island on one side' : `${f.final.equal ? 'THE SAME BYTES' : 'DIFFERENT'}${f.final.kind ? ` (the tick's kind: ${f.final.kind})` : ''}`}${f.finalMembers ? ` - member by member ${f.finalMembers.exact} the server's to the bit, ${f.finalMembers.withinContact} in contact within their tolerance, others [${f.finalMembers.beyond.join('; ')}]` : ''}; members at the end ${f.serverMembersAtEnd ?? 'none'} on the server, ${f.replicaMembersAtEnd ?? 'none'} in the replica; the client's largest correction ${(f.largestCorrectionM * 1000).toFixed(0)} mm, resyncs ${f.resyncsAsked}; THE SCHEDULE: ${f.runsHeard.length} stepped records given (${f.runsHeard.reduce((n, r) => n + r.count, 0)} ticks), ${sumOf(f, 0, Infinity, (k) => k === 'stepped')} B released, ${countOf(f, t0, t0 + 5000, 'stepped')} in the first five seconds`
   );
 }
 
@@ -453,24 +514,66 @@ describe('a wreck through the session layer to a predicting replica: the same fl
     return arms;
   };
 
-  it('THE CAUSE: IT IS ONE FLIGHT UNDER BOTH SENDERS AND THE ISLAND REPORTS THE SAME OPERATIONS; WITH THE LOAN THE SESSION IS SENT NOT A BYTE LESS OF EVENTS, OPERATIONS AND OUTCOMES, every outcome in the flush of its offer (none replaced while it waits, none held for the cap), AND FEWER FRAMES: the deltas above their floor repay the loan', async () => {
-    const { none, loan, ownGoneTick } = await padArms();
-    // ONE FLIGHT: the sender does not reach the island. Every hash the server took is the same, and so is every operation it reported.
-    expect(loan.digest).toBe(none.digest);
-    expect(loan.hashesTaken).toBeGreaterThan(300);
-    expect(loan.reported.map((o) => `${o.tick} ${o.vesselId} ${o.op} ${o.form} ${o.bytes}`)).toEqual(none.reported.map((o) => `${o.tick} ${o.vesselId} ${o.op} ${o.form} ${o.bytes}`));
-    // (A wreck: tens of outcomes of ten members or more, and the budget of the arm without the loan BINDS.)
-    expect(loan.reported.filter((o) => o.op === 'outcome').length).toBeGreaterThan(50);
+  /**
+   * THE CAUSE, ON CONTACT-DOCKING'S "WRECK OF TENS OF OUTCOMES" (`wreckOfTens`; the falling stack no longer makes tens of
+   * outcomes before the pilot's craft is gone: 44), ENTERED BY VALUE THROUGH THE HOST, ON A LINK THE CASE STATES
+   * (builder 16's restatement; the law as the lead decided it on 2026-12-08, builder 17's item 2).
+   *
+   * THE LAW IS ABOUT WHAT THE ISLAND REPORTS AND WHAT THE REPLICA BECOMES, NOT ABOUT THE ENCODING: the two arms' reports
+   * are compared by each operation's identity and content (its tick, vessel, kind, and the state it yields: the
+   * vessel's state in the server's island when it was reported), the form left out, in the island's order; and in
+   * both arms the replica's island at the last tick both hold is the server's, member by member, by the island's own
+   * rule (to the bit, or for a member the server's island holds in contact there within its contact tolerance), with
+   * no tick of the flight different but by the harness's kinds.
+   *
+   * WHY THE FORM, AND THE NUMBER, OF THE ISLAND'S OUTCOMES CAN FOLLOW THE SENDER (traced by builder 17, b17/tensTrace):
+   * the island reports an outcome against what it holds a replica to know of the member (its shadow); A SESSION SENT
+   * THE ISLAND WHOLE voids that for every member (the glue's `Island.replicaLost` on an `islandEnter`: "this session's
+   * replica is a new one"), and the island then tells each member it follows whole and counts its thresholds from
+   * there. Nothing re-encodes a held outcome: it leaves as it was offered. ON 2,000 B/s (builder 16's link) THE ARM
+   * WITHOUT THE LOAN HOLDS AN OUTCOME 6.2 s, its replica is handed something for a tick older than its ring and ASKS A
+   * RESYNC, the island is sent whole a second time at that arm only, and its report parts from the other's at the next
+   * control tick (16 members told whole at once; 224 outcomes against 213 in all, 142 whole / 82 state-form against
+   * 126 / 87): THE SAME OPERATIONS CANNOT BE ASKED ACROSS AN ISLAND SENT WHOLE TO ONE ARM ONLY, form left out or not.
+   * The same on 3,000, 4,000 and the rules' own 6,000 B/s; from 9,000 B/s the arm without the loan waits (4.7 s) and
+   * asks nothing, and the two reports are one, form included. (Most of the wreck's bytes through a host are not its
+   * outcomes: every first touch of the scene's reserved copies commits them, a call the wire has no carrier for, and
+   * the island of 35 members is sent whole, 5 times in its first 2.8 s, each followed by every member told whole.)
+   * So THE LINK IS 9,000 B/s, and the precondition says first that the island was sent whole at the same ticks in both
+   * arms and that neither replica asked a resync. THE WATCH IS 30 s: the members that rest in contact are told in state
+   * forms to its end, and at 15 s (builder 16's) the loan was still open (1,049 B) and 10 members were in contact at
+   * the last tick both hold (within their tolerance); at 30 s the loan is closed and the two islands are the same bytes.
+   */
+  it('THE CAUSE: IT IS ONE FLIGHT UNDER BOTH SENDERS AND THE ISLAND REPORTS THE SAME OPERATIONS (by identity and content, the form left out); WITH THE LOAN THE SESSION IS SENT NOT A BYTE LESS OF EVENTS, OPERATIONS AND OUTCOMES, every outcome in the flush of its offer (none replaced while it waits, none held for the cap), AND FEWER FRAMES: the deltas above their floor repay the loan; IN BOTH ARMS THE REPLICA ENDS AS THE SERVER\'S ISLAND', async () => {
+    const LINK = 9_000;
+    const none = await fly(defs, { kind: 'tens', limits: { downstreamBytesPerSecond: LINK, downstreamStructureBorrow: 0 }, watchS: 30 });
+    const loan = await fly(defs, { kind: 'tens', limits: { downstreamBytesPerSecond: LINK }, watchS: 30 });
+    const ownGoneTick = ownGoneTickOf(loan);
     const a = proofOf(none, ownGoneTick - 1);
     const b = proofOf(loan, ownGoneTick - 1);
+    lines.push(lineOf(`A WRECK OF TENS OF OUTCOMES (the shared scene, entered through the host) ON A LINK OF ${LINK} B/s, NO LOAN`, none, a), lineOf(`THE SAME FLIGHT, THE RULES' LOAN OF ${DEFAULT_UNIVERSE_RULES.limits.downstreamStructureBorrow} s`, loan, b));
+    // THE PRECONDITION FIRST, BY ITS COUNTS: a wreck of tens of outcomes of eight members or more; THE LINK WITHOUT THE
+    // LOAN DOES NOT CARRY IT (its budget binds: records held for the cap, an outcome later than the link's one way and a
+    // control tick); and NO ISLAND IS SENT WHOLE TO ONE ARM ONLY (the same ticks, the same reasons; no resync asked).
+    expect(loan.reported.filter((o) => o.op === 'outcome').length).toBeGreaterThan(50);
     expect(b.members).toBeGreaterThanOrEqual(8);
     expect(none.stats.capHeld).toBeGreaterThan(0);
+    expect(a.lateMaxMs).toBeGreaterThan(25 + 1000 / 30 + 1);
+    expect([none.resyncsAsked, loan.resyncsAsked]).toEqual([0, 0]);
+    expect(none.enterTicks).toEqual(loan.enterTicks);
+    expect(none.entersByReason).toEqual(loan.entersByReason);
+    // ONE FLIGHT: the sender does not reach the island. Every hash the server took is the same, and so is every
+    // operation it reported, by identity and content, in its order.
+    expect(loan.digest).toBe(none.digest);
+    expect(loan.hashesTaken).toBeGreaterThan(300);
+    const content = (o: Told): string => `${o.tick} ${o.vesselId} ${o.op} ${o.yields}`;
+    expect(loan.reported.map(content)).toEqual(none.reported.map(content));
     expect(none.stats.loanBytes).toBe(0);
     // WITH THE LOAN nothing waits: no record is held for the cap, every outcome is at the replica's door within the
     // link's one way and a control tick of the island's report, and no whole outcome is replaced before it leaves.
     expect(loan.stats.capHeld).toBe(0);
     expect(loan.stats.loanBytes).toBeGreaterThan(0);
-    expect(loan.stats.loanPeakBytes).toBeLessThanOrEqual(DEFAULT_UNIVERSE_RULES.limits.downstreamStructureBorrow * DEFAULT_UNIVERSE_RULES.limits.downstreamBytesPerSecond);
+    expect(loan.stats.loanPeakBytes).toBeLessThanOrEqual(DEFAULT_UNIVERSE_RULES.limits.downstreamStructureBorrow * LINK);
     expect(b.skippedWhole).toBe(0);
     expect(b.lateMaxMs).toBeLessThanOrEqual(25 + 1000 / 30 + 1);
     expect(a.lateMaxMs).toBeGreaterThan(b.lateMaxMs);
@@ -490,6 +593,19 @@ describe('a wreck through the session layer to a predicting replica: the same fl
     expect(sumOf(loan, t0, t0 + 12_000)).toBeGreaterThanOrEqual(sumOf(none, t0, t0 + 12_000) * 0.9);
     // The loan is closed when the watch ends.
     expect(loan.loanOpenAtEnd).toBe(0);
+    // WHAT THE REPLICA BECOMES, IN BOTH ARMS: nothing lost by the proof; no tick of the flight different but by the
+    // harness's kinds; and at the last tick both hold the replica's island is the server's member by member (to the
+    // bit, or in contact within the tolerance the island holds a replica's copy to there), with the same members.
+    for (const [f, p] of [[none, a], [loan, b]] as const) {
+      expect(p.faults).toEqual([]);
+      expect(p.unheard).toEqual([]);
+      expect(comparisons(f, 0, Infinity).different).toBe(0);
+      expect(f.final).not.toBeNull();
+      expect(f.finalMembers).not.toBeNull();
+      expect(f.finalMembers!.beyond).toEqual([]);
+      expect(f.finalMembers!.exact + f.finalMembers!.withinContact).toBe(f.serverMembersAtEnd);
+      expect(f.replicaMembersAtEnd).toBe(f.serverMembersAtEnd);
+    }
   }, 240_000);
 
   it('NOTHING IS LOST UNDER EITHER SENDER, up to the tick the pilot\'s own craft is gone: every member that was told an outcome is given its outcomes in their order, no state form is missing or given after a gap, the last outcome of every member arrives, every operation that is no outcome arrives in the island\'s order; AN OUTCOME IS SKIPPED ONLY WHEN IT IS A WHOLE MEMBER THAT A LATER WHOLE ONE OF THE SAME MEMBER REPLACED BEFORE IT LEFT; before the first part breaks the replica is the server bit for bit', async () => {
