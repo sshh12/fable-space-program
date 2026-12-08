@@ -1416,11 +1416,12 @@ export class UniverseHost {
     let done = 0;
     for (; done < tail.length; done++) {
       const row = tail[done]!;
+      // (The steps the row made, an input row's implied steps among them and, under the cut, those of the landings
+      // the rule implies before it (`fillByRule`): what the host that wrote them counted toward its next checkpoint.)
+      const steps0 = h.island.counters.steps;
       const from = h.island.tick;
       const whole = replayRow(h.island, row, this.codec.resolver, waits, h.inexact === true);
-      // (The ticks its rows of steps stepped it, an input row's implied steps among them: what the host that wrote
-      // them counted toward its next checkpoint.)
-      const steps = row.kind === 'step' || row.kind === 'input' ? h.island.tick - from : 0;
+      const steps = h.island.canonicalCut ? h.island.counters.steps - steps0 : row.kind === 'step' || row.kind === 'input' ? h.island.tick - from : 0;
       h.stepped += steps;
       // (What the island that wrote the rows carried for its next advance, this one carries: `HostedIsland.carries`.)
       if (row.kind === 'step' || row.kind === 'advance' || steps > 0) h.carries = false;
@@ -1429,6 +1430,14 @@ export class UniverseHost {
     }
     if (done < tail.length) {
       tail.splice(0, done);
+      return false;
+    }
+    // THE LANDINGS THE RULE IMPLIES AFTER THE LAST ROW (F19's item 2: not written): the island that wrote the journal
+    // stood where the directory's durable record holds it (a batch writes every open run of steps first, `writeAhead`,
+    // so what lies between is rails by the rule); the restored one is brought there by the same rule.
+    const rec = this.u.islands.get(h.id);
+    if (h.island.canonicalCut && rec && rec.tick > h.island.tick && !fillByRule(h.island, rec.tick, waits)) {
+      tail.length = 0;
       return false;
     }
     h.tail = null;
@@ -4689,10 +4698,18 @@ export function fillByRule(island: Island, target: number, waits: ((island: Isla
  * `tolerant`: a rails advance is made TO THE TICK IT LANDED ON, however this island would have landed it (the
  * second way of `restoreHost`, for an island whose exact replay threw `ReplayLanding`).
  */
+/**
+ * UNDER THE CANONICAL CUT the landings the rule implies are not written (`UniverseHost.rails`): where the call of `row`
+ * began, to which the island is brought by the rule first - its tick, or the `from` of a run of steps or of an advance
+ * (null: no cut, or a row of before that says none).
+ */
+function rowStart(island: Island, row: JournalRow): number | null {
+  if (!island.canonicalCut) return null;
+  return (row.input as { from?: number } | null)?.from ?? (row.kind === 'step' || row.kind === 'advance' ? null : row.tick);
+}
+
 function replayRow(island: Island, row: JournalRow, resolver: DefResolver, waits: ((island: Island) => boolean) | null, tolerant = false): boolean {
-  // UNDER THE CANONICAL CUT the landings the rule implies are not written (`UniverseHost.rails`): the island is brought by
-  // the rule to where the row's call began - its tick, or the `from` of a run of steps or of an advance.
-  const from = island.canonicalCut ? ((row.input as { from?: number } | null)?.from ?? (row.kind === 'step' || row.kind === 'advance' ? null : row.tick)) : null;
+  const from = rowStart(island, row);
   if (from !== null && !fillByRule(island, from, waits)) return false;
   switch (row.kind) {
     case 'input':
