@@ -6,6 +6,24 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
+  not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; the stack's servers run an export of HEAD,
+  BUT ITS PRODUCTION PAGE IS BUILT FROM THE WORKING TREE - deploy/local/launcher.ts `buildClient` runs `npm run
+  stack:client` in the repository - so every page number says which files of others were in it):
+  - cold start (title, first frame by label, Play; three runs in one slot): `STACK_NAME=fsp-app-integration-1
+    STACK_BOOT_PACK=d5568d26a82417ffeb20846be8e907ec COLDSTART_QUERY=packcache=1 COLDSTART_RUN=<run>
+    COLDSTART_UNTIL=play npm run stack -- --page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu --
+    npx playwright test tests/browser/app/coldstart.spec.ts --project=functional --repeat-each=3` (records
+    out/app-integration-1/coldstart-packcache-1-candidate-boot-pack-<run>-r<n>.json; without COLDSTART_UNTIL it
+    runs on to the end of calibration).
+  - the legs on the production page: the same stack command with `tests/browser/app/legs.perf.spec.ts
+    --project=perf`.
+  ITEM 1 (request -38) BUILT, NOT FLOWN YET: on the menu path `features.ocean.beginNearSea()` before the starts
+  (the near sea compiles beside the core's lighting from the first moment) and `renderer.warm({ first:
+  titlePicturePipeline })` (startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the
+  core's own always): the first frame no longer waits for `ocean.surface`. The direct path: the near sea begun
+  with the starts too and the plain `warm()` - its first frame waits for every creation, as before ce0be86e.
+
 - 2026-12-04 01:10Z (the machine's clock), BUILDER 4, RUNNING: WHAT CAME AFTER THE LINE BELOW (run c14, the legs
   l1, menu.spec; the line below stands for runs c11 to c13 and for what was built up to 32f60691).
   QUEUED AT THIS WRITING: THE WHOLE MISSION THROUGH THE MENU (run m5: `MISSION_VIA=menu ... --project=mission`,

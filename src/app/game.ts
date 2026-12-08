@@ -27,7 +27,8 @@
  *
  * THE STARTS ARE STAGED ON THE MENU PATH (stagedStart.ts, startStages.ts; the cold start's T1): the features the
  * title's picture is drawn with - terrain, ocean, sky, atmosphere - start before the first frame, side by side,
- * and the first frame waits for THEIR pipelines alone; the craft, the pads, the effects, the cabin and the map
+ * and the first frame waits for the pipelines that picture draws with alone (the core's, the terrain's, the sky's,
+ * the air's: `renderer.warm({ first })`; the ocean's near sea compiles beside them, unwaited); the craft, the pads, the effects, the cabin and the map
  * start behind it, one at a time with a frame between two, and the title's key waits for all of them. The
  * direct path starts every feature before its first frame, one after the other, as its pages were recorded.
  *
@@ -77,6 +78,7 @@ import { seatName } from './seat';
 import { createPilotDriver, type PilotDriver } from './pilot';
 import type { AppSettings } from './settings';
 import { stageStarts, type StartStage } from './stagedStart';
+import { titlePicturePipeline } from './startStages';
 import { createStatusLine } from './statusLine';
 import { taskTurn } from './taskTurn';
 import { createFrameTimings, type FrameTimings } from './timing';
@@ -691,6 +693,14 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   // is begun first: when the first start is over, every chunk is there. (058c4edc held the first stage's starts
   // over together for that; it is taken out again with this commit: it would hold the lighting back to the
   // terrain's end.)
+  // THE OCEAN'S NEAR SEA IS BEGUN WITH THE STARTS (request app-integration-38; the ocean's ce0be86e). The ocean's
+  // start no longer begins it - its own fallback is a task after its first frame, and its surface pipeline takes
+  // the browser about 8 s to create, so the page would go idle (the title's key) that much later. Asked for here,
+  // before the start, it is begun at the end of the ocean's `init` and compiles beside the core's lighting on
+  // another thread of the GPU process (the first-frame round's job 2: side by side, not one behind the other). On
+  // the menu path the first frame does not wait for it (`renderer.warm({ first })` below); the direct path waits
+  // for every creation as it did when every start began its near sea.
+  features.ocean.beginNearSea();
   const startsFrom = performance.now();
   const starts = stageStarts({
     features: features.list,
@@ -782,10 +792,16 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   pipelinesPhase = 'pipelines created ahead of the first frame · shader modules compiled';
   loading.refresh();
   const warmStart = performance.now();
-  await renderer.warm();
+  // THE MENU PATH'S FIRST FRAME WAITS FOR ITS OWN PICTURE'S PIPELINES ALONE (request app-integration-38): the core's
+  // and those of the packages the title draws with (startStages.ts `TITLE_PICTURE_PIPELINES`), by the labels of
+  // their descriptors. The near sea's, the effects' and the cabin's go on behind it; `isIdle()` stays false while
+  // anything is being created, so the title's key and every capture still wait for everything. The direct path
+  // waits for every creation begun, as its pages were recorded.
+  if (deps.menu) await renderer.warm({ first: titlePicturePipeline });
+  else await renderer.warm();
   const warmMs = performance.now() - warmStart;
   bootTimeline.warm = { from: warmStart, to: warmStart + warmMs };
-  bootStep('the pipelines made ahead of the first frame (renderer.warm of what has started)', warmStart);
+  bootStep(deps.menu ? "the pipelines of the title's picture (renderer.warm by name: the core's, terrain, sky, atmosphere)" : 'the pipelines made ahead of the first frame (renderer.warm of what has started)', warmStart);
   pipelinesPhase = 'first frames · shader modules compiled';
 
   // ------------------------------------------------------------------------------------------ frame state

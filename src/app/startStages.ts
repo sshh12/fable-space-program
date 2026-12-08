@@ -22,3 +22,22 @@ export const TITLE_PICTURE_PACKAGES: readonly string[] = ['terrain', 'ocean', 's
 
 /** True for a package whose features start before the menu path's first frame. */
 export const startsBeforeFirstFrame = (pkg: string): boolean => TITLE_PICTURE_PACKAGES.includes(pkg);
+
+/**
+ * THE PIPELINES THE TITLE'S FIRST FRAME WAITS FOR, BY THE LABELS OF THEIR DESCRIPTORS (`<feature id>.<name>`;
+ * request app-integration-38: `renderer.warm({ first })`, the core's wait by name since 0e5f87bf). The menu path's
+ * first frame waits for the core's own pipelines (always) and for these; everything else begun ahead goes on
+ * behind it. Taken from the cold start's boot timeline (run c14's `slowestPipelinesBeforeTheFirstFrame`: every
+ * label asked for before the first frame is `terrain.`, `sky.`, `atmosphere.`, `ocean.` or the core's), not from
+ * a reading:
+ *  - terrain, sky, atmosphere: their passes draw the planet, the stars and the air of the menu's orbit.
+ *  - NOT THE OCEAN'S: the title's sea is drawn by `brdf_water` inside the core's lighting, which the core always
+ *    waits for; the ocean's own pipelines are the near sea (`ocean.surface` alone takes the browser about 8 s), of
+ *    which the menu's orbit draws nothing. The host begins them with the starts (`OceanFeature.beginNearSea()`)
+ *    so that they compile beside the rest from the first moment, and the first frame does not wait for them.
+ * A pipeline set (`PipelineSet`) is ready as a whole: a prefix names every label of a package's sets or none.
+ */
+export const TITLE_PICTURE_PIPELINES: readonly string[] = ['terrain.', 'sky.', 'atmosphere.'];
+
+/** True for a pipeline label the menu path's first frame waits for (beside the core's own). */
+export const titlePicturePipeline = (label: string): boolean => TITLE_PICTURE_PIPELINES.some((p) => label.startsWith(p));

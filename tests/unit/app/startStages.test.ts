@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TITLE_PICTURE_PACKAGES, startsBeforeFirstFrame } from '@/app/startStages';
+import { TITLE_PICTURE_PACKAGES, TITLE_PICTURE_PIPELINES, startsBeforeFirstFrame, titlePicturePipeline } from '@/app/startStages';
 
 const root = path.resolve(__dirname, '..', '..', '..');
 
@@ -134,5 +134,36 @@ describe('the staged start: what a late package may register', () => {
     const unreadable = [...text.matchAll(/shaders\.register\(\s*([^'"`\s][^,)]*|`[^`]*\$[^`]*`)/g)].map((m) => m[1]!.trim());
     expect(unreadable).toEqual(['`vfx_${kind}`', 'nameOf(kind']);
     for (const p of packages.filter((x) => !startsBeforeFirstFrame(x))) expect(chunksOf(SOURCES[p]!).unreadable, `${p}: every chunk name is a literal`).toEqual([]);
+  });
+});
+
+/** Every label written as a plain literal `label: '<x>'` in a package's sources. */
+function literalLabels(dir: string): string[] {
+  const out = new Set<string>();
+  for (const { text } of sourcesOf(dir)) for (const m of text.matchAll(/label:\s*'([^']+)'/g)) out.add(m[1]!);
+  return [...out];
+}
+
+describe("the title's first frame waits for its own picture's pipelines by label (request app-integration-38)", () => {
+  it("names the labels run c14 asked for before the first frame that the menu's orbit draws, and not the near sea's", () => {
+    // run c14's `slowestPipelinesBeforeTheFirstFrame` (out/app-integration-1/coldstart-packcache-1-candidate-boot-pack-c14.json)
+    for (const label of ['atmosphere.cloudMarchFine', 'atmosphere.cloudMarch', 'atmosphere.march', 'atmosphere.cloudNoise', 'atmosphere.skyView', 'atmosphere.aerial', 'atmosphere.cloudShadowMips']) expect(titlePicturePipeline(label), label).toBe(true);
+    expect(titlePicturePipeline('ocean.surface')).toBe(false);
+    // (The core's own are waited for by the core whatever the host names.)
+    expect(titlePicturePipeline('core.lighting')).toBe(false);
+  });
+
+  it("names every pipeline the terrain labels in its sources and none of the ocean's", () => {
+    const terrain = literalLabels(SOURCES['terrain']!).filter((l) => l.includes('.') && !/\s/.test(l));
+    expect(terrain.length).toBeGreaterThan(10);
+    for (const l of terrain) expect(titlePicturePipeline(l), `terrain's "${l}"`).toBe(true);
+    const ocean = literalLabels(SOURCES['ocean']!).filter((l) => l.startsWith('ocean.'));
+    expect(ocean).toContain('ocean.depthRead');
+    for (const l of ocean) expect(titlePicturePipeline(l), `ocean's "${l}"`).toBe(false);
+  });
+
+  it('names a prefix for every first-stage package but the ocean, and none for a package that starts behind the first frame', () => {
+    for (const p of TITLE_PICTURE_PACKAGES) expect(TITLE_PICTURE_PIPELINES.includes(`${p}.`), p).toBe(p !== 'ocean');
+    for (const p of gamePackages().filter((x) => !startsBeforeFirstFrame(x))) expect(titlePicturePipeline(`${p}.anything`), p).toBe(false);
   });
 });

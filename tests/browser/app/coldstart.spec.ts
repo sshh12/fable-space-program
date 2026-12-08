@@ -31,7 +31,17 @@ const LINK = { downloadThroughput: (50e6 / 8) | 0, uploadThroughput: (50e6 / 8) 
 const BUDGET = { titleBytes: 25e6, titleSeconds: 8 };
 /** `COLDSTART_RUN` names the run (c11, c12) in the record's and the pictures' names, so that a later run does not write over them. */
 const RUN = (process.env.COLDSTART_RUN ?? '').replace(/[^A-Za-z0-9]+/g, '-');
-const shotName = (what: string): string => `coldstart${RUN ? `-${RUN}` : ''}-${what}`;
+/** The run's name in this test: `COLDSTART_RUN`, and under `--repeat-each=n` the repeat's number (`c15-r2`), so that no repeat writes over another. */
+const runName = (): string => {
+  const info = test.info();
+  return info.project.repeatEach > 1 ? `${RUN ? `${RUN}-` : ''}r${info.repeatEachIndex + 1}` : RUN;
+};
+const shotName = (what: string): string => `coldstart${runName() ? `-${runName()}` : ''}-${what}`;
+/**
+ * `COLDSTART_UNTIL=play`: the record ends when Play is offered and the frames after it are taken - no key, no
+ * calibration (for runs about the title and Play: three of them in the GPU slot's time of one whole run).
+ */
+const UNTIL_PLAY = process.env.COLDSTART_UNTIL === 'play';
 /** Seconds after the key is offered whose frame intervals are kept (the home bodies' heights are asked for at the offer). */
 const AFTER_KEY_SECONDS = 4;
 /** A list of frame intervals in one line: how many, the median, those of 33 ms or more with their place and the seconds into the list at which each fell. */
@@ -208,8 +218,9 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   // minutes says what it waited for; the marks before it stand.
   type Cal = { due: boolean; running: boolean; resident: boolean; needs: { have: number; total: number; failed: string[]; absent: string[] }; last: { outcome: string; preset: string; wallMs: number | null; notes: string[] } | null };
   const cal = (): Promise<Cal | null> => page.evaluate(() => (window.__calibration?.() ?? null) as unknown as Cal | null);
-  let calibration: { began: number | null; ended: number | null; waitedFor: string; last: Cal['last'] } = { began: null, ended: null, waitedFor: '', last: null };
-  if ((await cal())?.due) {
+  let calibration: { began: number | null; ended: number | null; waitedFor: string; last: Cal['last'] } = { began: null, ended: null, waitedFor: UNTIL_PLAY ? 'NOT RUN: the record ends at Play (COLDSTART_UNTIL=play)' : '', last: null };
+  if (UNTIL_PLAY) console.log('cold start: THE RECORD ENDS AT PLAY (COLDSTART_UNTIL=play): no key, no calibration');
+  else if ((await cal())?.due) {
     await page.keyboard.press('Enter');
     marks["the title's key (the hub)"] = seconds();
     const deadline = Date.now() + 600_000;
@@ -300,6 +311,9 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   ];
   const compiling = (ms: number): number => [...tl.compilations].reverse().find((c) => c[0] <= ms)?.[2] ?? 0;
   const sumS = (list: readonly { from: number; to: number }[]): number => Number((list.reduce((a, f) => a + (f.to - f.from), 0) / 1000).toFixed(2));
+  /** Every pipeline asked for asynchronously before the first frame; the package its label names (`<package>.<name>`). */
+  const askedBeforeFirst = raw.created.filter((c) => c.from < firstFrameMs);
+  const packageOfLabel = (label: string): string => label.split('.')[0] ?? label;
   const bootTimeline = {
     windows: bootWindows,
     // The page's own steps, by their beginning (they overlap where the page runs them side by side).
@@ -320,12 +334,33 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
       .map((c) => ({ label: c.label, fromS: Number((c.from / 1000).toFixed(2)), toS: c.to === null ? null : Number((c.to / 1000).toFixed(2)), seconds: c.to === null ? null : Number(((c.to - c.from) / 1000).toFixed(2)), failed: !c.ok }))
       .sort((a, b) => (b.seconds ?? Number.POSITIVE_INFINITY) - (a.seconds ?? Number.POSITIVE_INFINITY))
       .slice(0, 16),
-    // The same by when each existed: the tail of the wait.
+    // The same by when each existed: the tail of the wait (those that existed before the first frame).
     lastPipelinesToExistBeforeTheFirstFrame: raw.created
-      .filter((c) => c.from < firstFrameMs && c.to !== null)
+      .filter((c) => c.from < firstFrameMs && c.to !== null && c.to <= firstFrameMs)
       .sort((a, b) => b.to! - a.to!)
       .slice(0, 8)
       .map((c) => ({ label: c.label, fromS: Number((c.from / 1000).toFixed(2)), toS: Number((c.to! / 1000).toFixed(2)) })),
+    // THE FIRST FRAME'S WAIT BY LABEL (request app-integration-38: the menu path waits by name, `renderer.warm({
+    // first })`): every pipeline asked for before the first frame, by the package its label names - how many, the
+    // last to exist and when, and how many existed only BEHIND the first frame (not waited for: the near sea's).
+    pipelinesAskedBeforeTheFirstFrameByPackage: [...new Set(askedBeforeFirst.map((c) => packageOfLabel(c.label)))].map((pkg) => {
+      const mine = askedBeforeFirst.filter((c) => packageOfLabel(c.label) === pkg);
+      const last = mine.filter((c) => c.to !== null).sort((a, b) => b.to! - a.to!)[0];
+      const behind = mine.filter((c) => c.to === null || c.to > firstFrameMs);
+      return {
+        package: pkg,
+        asked: mine.length,
+        lastToExist: last ? { label: last.label, fromS: Number((last.from / 1000).toFixed(2)), toS: Number((last.to! / 1000).toFixed(2)) } : null,
+        notExistingAtTheEnd: mine.length - mine.filter((c) => c.to !== null).length,
+        behindTheFirstFrame: behind.length,
+        behindLabels: [...new Set(behind.map((c) => c.label))].slice(0, 12),
+      };
+    }),
+    // Pipelines made SYNCHRONOUSLY from the end of the wait to two seconds after the first frame: a pipeline the
+    // first frames draw with that the wait did not name is built there, in a frame.
+    syncPipelinesAtTheFirstFrames: raw.made
+      .filter((m) => (m.kind === 'createRenderPipeline' || m.kind === 'createComputePipeline') && m.at >= (tl.warm?.to ?? firstFrameMs) && m.at <= firstFrameMs + 2000)
+      .map((m) => ({ label: m.label, atS: Number((m.at / 1000).toFixed(2)) })),
   };
   console.log('cold start, THE BOOT BY STEP (s on the page\'s clock; shader modules, pipelines made synchronously / asynchronously; long tasks):');
   for (const w of bootWindows) {
@@ -338,6 +373,17 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     for (const p of bootTimeline.slowestPipelinesBeforeTheFirstFrame) console.log(`  ${p.fromS.toFixed(2)} -> ${p.toS === null ? 'NOT YET' : p.toS.toFixed(2)} (${p.seconds === null ? '?' : p.seconds.toFixed(2)} s) ${p.label}${p.failed ? ' FAILED' : ''}`);
     console.log(`cold start, the last pipelines to exist before the first frame: ${bootTimeline.lastPipelinesToExistBeforeTheFirstFrame.map((p) => `${p.label} at ${p.toS.toFixed(2)} s (asked for at ${p.fromS.toFixed(2)})`).join('; ')}`);
   }
+  console.log(`cold start, THE FIRST FRAME (${(firstFrameMs / 1000).toFixed(2)} s on the page's clock) AND THE PIPELINES ASKED FOR BEFORE IT, BY PACKAGE:`);
+  for (const p of bootTimeline.pipelinesAskedBeforeTheFirstFrameByPackage) {
+    console.log(`  ${p.package}: ${p.asked} asked; the last to exist ${p.lastToExist ? `${p.lastToExist.label} ${p.lastToExist.fromS.toFixed(2)} -> ${p.lastToExist.toS.toFixed(2)} s` : 'none'}; ${p.behindTheFirstFrame} existed only behind the first frame${p.behindLabels.length > 0 ? ` (${p.behindLabels.join(', ')})` : ''}${p.notExistingAtTheEnd > 0 ? `; ${p.notExistingAtTheEnd} NOT AT ALL by the record's end` : ''}`);
+  }
+  console.log(`cold start, pipelines made SYNCHRONOUSLY from the end of the wait to 2 s after the first frame: ${bootTimeline.syncPipelinesAtTheFirstFrames.map((m) => `${m.label} at ${m.atS} s`).join(', ') || 'none'}`);
+  // WHAT PLAY WAITED FOR OF THE NEAR SEA (the lead's question on request -38): when the ocean's last pipeline
+  // existed against the moment Play was offered and the moments the boot's rows ended (`boot`: what the view waited
+  // for, row by row).
+  const nearSea = bootTimeline.pipelinesAskedBeforeTheFirstFrameByPackage.find((p) => p.package === 'ocean')?.lastToExist ?? null;
+  const rowEnds = await page.evaluate(() => window.__boot!().steps.map((s) => `${s.id} ${s.endMs === null ? 'open' : (s.endMs / 1000).toFixed(2)}`));
+  console.log(`cold start, THE NEAR SEA AND PLAY: the ocean's last pipeline ${nearSea ? `${nearSea.label} existed at ${nearSea.toS.toFixed(2)} s (asked for at ${nearSea.fromS.toFixed(2)})` : 'was not asked for before the first frame'}; Play offered at ${(playMs / 1000).toFixed(2)} s on the page's clock; the boot's rows ended: ${rowEnds.join(', ')}`);
   if (bootTimeline.steps.length > 0) {
     console.log("cold start, THE PAGE'S OWN STEPS (s on the page's clock, by their beginning):");
     for (const s of bootTimeline.steps) console.log(`  ${s.fromS.toFixed(2)} -> ${s.toS.toFixed(2)} (${s.seconds.toFixed(2)} s) ${s.step}`);
@@ -438,8 +484,8 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   // written - run c11's record has only that one, taken three minutes after its page was built.)
   const tree = { ...treeAtStart, atTheEnd: git('rev-parse --short=8 HEAD') };
   console.log(`cold start, the tree the page was built from: ${tree.commit}${tree.modified.length > 0 ? ` with ${tree.modified.length} tracked file(s) modified beyond it: ${tree.modified.join(', ')}` : ', nothing modified beyond it'}`);
-  const run = RUN;
-  const tag = `${extra ? `-${extra.replace(/[^A-Za-z0-9]+/g, '-')}` : ''}${candidate ? '-candidate-boot-pack' : ''}${run ? `-${run}` : ''}`;
+  const run = runName();
+  const tag =`${extra ? `-${extra.replace(/[^A-Za-z0-9]+/g, '-')}` : ''}${candidate ? '-candidate-boot-pack' : ''}${run ? `-${run}` : ''}`;
   fs.writeFileSync(path.join(out, process.env.STACK_URL ? `coldstart${tag}.json` : `coldstart-harness${tag}.json`), JSON.stringify({ heading, run: run || null, tree, ...report, query }, null, 2));
 
   // What this page holds: the title (the wordmark, the status line with a step named) is on the page before
