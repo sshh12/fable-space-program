@@ -194,7 +194,23 @@ export interface RunOptions {
    * Switch `host.work`.
    */
   workPerTick?: number;
+  /** At most this many landings of one island in one call (`PASS_LANDINGS` when unstated). Switch `host.pass.guard`. */
+  maxLandings?: number;
 }
+
+/**
+ * THE MOST LANDINGS OF ONE ISLAND IN ONE PASS OF THE EXECUTOR (`UniverseHost.run`; F18). A landing is one turn of the
+ * executor's loop on an island: a step, a rails advance, the landing of a jump, a look (`upkeep`). Every turn moves the
+ * island or looks at a tick it has not looked at, so a pass of n ticks makes at most about 2n of them, and the rules'
+ * largest pass makes some 9,000 (a deferred slice of 60 s, a step a tick and a look a control tick); but nothing
+ * bounds n. F17's case of request universe-directory-40 asked a two-member island for 1.1e11 ticks in one call (an
+ * absolute tick taken for up-time): about 2.8e10 landings at the canonical cut's control ticks, 9.4e7 at formation's
+ * horizon, and the pass never ended. AT THE BOUND THE PASS ENDS WHERE THE ISLAND STANDS: it is short of its due tick,
+ * so behind by U18 like any island its host cannot bring to its tick (its pilots told, its clock dilated), and it goes
+ * on in the next pass; the host counts it and says so (`HostedIsland.guarded`, `UniverseHost.guardedPasses`,
+ * `guardedLast`). A host loop never spins.
+ */
+export const PASS_LANDINGS = 65_536;
 
 /**
  * The island codec version an island's bytes were written in: the header of src/sim/island/codec.ts (`FSPI`, then the
@@ -559,6 +575,8 @@ export interface HostedIsland {
   work?: { bucket: number; at: number; step: number };
   /** The protections the island refused at its cap, and how many it protected then (`protectMembers`). Transient. */
   protectRefused?: { ids: Set<string>; protectedCount: number };
+  /** The passes of the executor that ended this island at the bound of its landings (`PASS_LANDINGS`). Transient. */
+  guarded?: number;
 }
 
 export class UniverseHost {
@@ -580,6 +598,9 @@ export class UniverseHost {
   clockDriver: ((clockId: string, tick: number) => void) | null = null;
   /** The host's own reasons to keep a vessel out of the Reduced tier, beside the directory's (a session's selection). */
   protect: (vessel: Vessel) => boolean = () => false;
+  /** How many passes of the executor ended an island at the bound of its landings (`PASS_LANDINGS`), and the last one in words. */
+  guardedPasses = 0;
+  guardedLast: string | null = null;
 
   private readonly recordOps: boolean;
   private readonly canonicalPose: (op: PoseOp) => PoseOp;
@@ -4108,6 +4129,7 @@ export class UniverseHost {
     for (const h of this.islands.values()) this.onClock(h);
     const plans = this.u.plan(budget, (id) => this.factsOf(id));
     const maxSteps = options.maxSteps ?? Infinity;
+    const maxLandings = ruleOff('host.pass.guard') ? Infinity : options.maxLandings ?? PASS_LANDINGS;
     // (The caller's number, or on a host of a shared universe the rules': `HostOptions.shared`.)
     const stated = options.workPerTick ?? (this.shared && !ruleOff('host.work.rules') ? this.u.rules.contact.islandWorkPerTick : undefined);
     const workPerTick = stated !== undefined && !ruleOff('host.work') ? stated : null;
@@ -4179,7 +4201,15 @@ export class UniverseHost {
       }
       const work0 = workPerTick !== null ? workOf(h.island, contact) : 0;
       const workLimit = workPerTick !== null && !bucketed ? workPerTick * Math.max(1, plan.dueTick - from) : Infinity;
+      // (Every turn of this loop is a landing of the island, `PASS_LANDINGS`: at the bound its pass ends where it stands.)
+      let landings = 0;
+      let guarded = false;
       while (this.islands.get(plan.islandId) === h && h.island.tick < limit) {
+        if (landings >= maxLandings) {
+          guarded = true;
+          break;
+        }
+        landings++;
         // A merge decided while this island ran: it does not step past the merge tick (6.1); the other island comes there.
         if (h.island.mergeTick !== null && h.island.tick >= h.island.mergeTick) break;
         if (this.waitsForTerrain(h)) break;
@@ -4213,6 +4243,12 @@ export class UniverseHost {
         }
         if (stepped === null || stepped.held) break;
         steps++;
+      }
+      if (guarded) {
+        // THE HOST SAYS SO AND COUNTS IT (`PASS_LANDINGS`): the island is short of its due tick, and behind below.
+        h.guarded = (h.guarded ?? 0) + 1;
+        this.guardedPasses++;
+        this.guardedLast = `universe host: island "${h.id}" made ${landings} landings in one pass, from tick ${from} to ${h.island.tick} of the ${limit} it was asked: the most one pass makes; it goes on in the next pass`;
       }
       if (this.islands.get(plan.islandId) !== h) continue;
       // Held for the ground of a body (U18): not an overload. An answer that is on its way is the caller's to await

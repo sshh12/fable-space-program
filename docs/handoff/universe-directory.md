@@ -27,7 +27,30 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   two-member island to go about 1.126e11 ticks in ONE `run`; the island lands (and the host looks, `upkeep`) at every
   control tick under contact's 0563925c rule (about 2.8e10 landings), or at every formation horizon without it (at most
   1,200 ticks: about 9.4e7). `UniverseHost.run`'s loop (`while (... h.island.tick < limit)`) has no bound of its own.
-  Not the island's "does not move" clause: where `advanceTo` does not move, the loop steps (it progresses).
+  Not the island's "does not move" clause: where `advanceTo` does not move, the loop steps (it progresses). The lead's
+  expectation, tested by reading: "no progress" - NO (every turn of the loop moves the island or looks at a tick not
+  yet looked at: `land` and `advanceTo` return non-null only when the island moved, `upkeep` sets `upkeepTick`, a step
+  moves or ends the pass); "30 landings a simulated second" - YES, and no bound on how many seconds a pass asks.
+  THE CURE OF THE PRODUCT (item 1): `PASS_LANDINGS` (65,536) / `RunOptions.maxLandings`, switch `host.pass.guard`:
+  every turn of `run`'s loop on an island is a landing; at the bound its pass ends where it stands, short, so behind
+  by U18 (told), counted (`HostedIsland.guarded`, `UniverseHost.guardedPasses`) and said (`guardedLast`). CASE
+  tests/universe/pass-guard.test.ts (Ann's and Bob's ferries 600 m apart, one island on rails; at 30 m the margin
+  keeps them integrated): a pass of 1,000 s with `maxLandings` 40 ends at the fortieth landing, short, behind, Ann
+  told, counted, the line in words to the letter (twin red: the island reaches its due tick); F17'S OWN PASS (its line
+  70's arithmetic, 1.1e11 ticks asked) ENDS AT 65,536 LANDINGS IN ABOUT 1.8 s (b3.log, provisional: one cpu job beside
+  the hung one). Proof before the commit, an export of 91dc7760 with the files laid over (b4.log): typecheck:paths 0
+  errors; tests/universe, tests/unit/session, boundaries 1,196 passed, 3 skipped, red only fleetFlights' two (not
+  mine). (A `LocalSession` does not call `run`: its own loop, src/session/local.ts `others`, moves its islands - a
+  loop that counts a `guard` and bounds nothing, NOT THIS PACKAGE'S FILE BY THE BRIEF I WAS GIVEN, so not touched; the
+  golden flight cannot move by this commit.)
+- THE GATE AT-HEAD ON 91dc7760 (f18/g1-lead.log, 5 min): 1,931 passed, 7 skipped, 19 red - THE KNOWN (wreckStream
+  :383 :514 :545, the stand-alone proxy, headSnapshot) AND, ALL RED ON THE BARE EXPORT OF ITS PARENT 039edf34 TOO
+  (f18/g1b-parent-039edf34.log, 15 of 15): wreckStream :495 "A WRECK THAT COMES TO REST ..." ("expected 54 to be
+  greater than 100"); tests/unit/client/slots.test.ts "a hard landing (thirty metres ...)" ("restores in place 0, by
+  a decode 0; ... expected false to be true"); tests/unit/sim-island/fixtureV1 to V5, both cases of each ("expected {
+  tick: 112588900018, ...(3) } to deeply equal { tick: 112588900018, ...(3) }"); fleetFlights' two. By their subjects,
+  contact-docking's c4a1810e (a collapsed leg meets the ground) and fleet-pads' c9b6ff59 (the Kestrel LF) are the
+  candidates; NOT BISECTED (not this package's).
 - ITEM 0: the working tree's request -40 work saved (out/scratch/universe-directory/f18/wt-at-start.diff, the untracked
   case as protect-cap.test.ts.wt); THE CANONICAL CUT'S PART TAKEN BACK to HEAD's (`HostOptions.canonicalCut`, the
   run loop's `onCut`, `replayJournal`'s option, tests/universe/replica.ts `cut`, step-bound.test.ts's replay): kept in
@@ -44,7 +67,8 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   fleet-solstice-kestrel ends in another state than its recording (73299 steps, recorded 73271): expected
   '291fe8c4863e53a4' to be '0bdf8da1d251c9ad'"** and fleet-kestrel-entry (345795 steps, '942027ad1ff78e09' for
   '1427927231b42005'). By its subject fleet-pads' c9b6ff59 (the Kestrel LF's escape tower, +30 kg) moves both.
-- Context at this line: about 80 % left.
+- Context at this line: about 75 % left. REQUEST -40's CORRECTED RULE (the grid by rate): NOT COMMITTED by contact at
+  12:10Z (its working tree holds `cutStride` / `nextGridTick` uncommitted): item 2 waits.
 
 ## F17 (2026-12-08): THE STEP BOUND'S NUMBER, THE MOVED COUNT, 'committed' AFTER A RESTORE, THE PROOFS OWED. A RUNNING STATE: READ THIS FIRST
 
