@@ -20,6 +20,24 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F18 (2026-12-08): THE TREE MADE SAFE, WHY F17's CASE NEVER ENDED, THE HOST'S PASS BOUNDED. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **REQUEST universe-directory-41 (the lead's word at 13:47Z: before what was not begun):** CHANGE 1 COMMITTED 985aee7d
+  (src/universe type-checks again: 'input settle' and 'input clearing' in `UNCARRIED`). CHANGE 2 COMMITTED b48328d4: the
+  journaled `settle` (a session's) and the 'clearing' effect give the island the INPUT (DIRECTORY_ACCOUNT,
+  `nextInputSeq`), journaled as an 'input' row, its report absorbed; the replay of stored rows 'settle' / 'clearing'
+  unchanged (the thin senders). tests/universe/clearing.test.ts restated: one 'input' row of kind 'clearing' and NO row of
+  kind 'clearing'; its replays from the checkpoint before are the live island to the hash, as before. commit-weld.test.ts
+  :110 RESTATED TO THE LAW (way 2, d4ae7194): `retiredIds()` does not grow for a cover welded into ANOTHER wreck's cover
+  (no member can derive that id again), no member holds a welded id, every welded cover is a tombstone (never born
+  again). Proof on an export of 209f7795 with the three files laid over (f18/d1.log): typecheck:paths 0 errors;
+  tests/universe, tests/unit/session, boundaries 1,213 passed, 3 skipped, 0 red; THE GOLDEN FLIGHT on the same (d2.log;
+  a `LocalSession` settles through the journaled proxy): 38 of 39, d534fd6218d2189d at 596,915 steps. `Island.retire`
+  IS STILL NEEDED BY STORED ROWS: the host still writes `retired` into every `add` row that carries ids (`journalAdd`)
+  and the `host|retired/<vessel>` documents (`retiredWith`), and the journals since each island's last checkpoint hold
+  such rows: a replay calls `retire` for them; stopping the writes (the request's "your choice when") leaves those rows
+  to be replayed until each island is checkpointed past them. NOT DONE of -41: change 3 (waits for the carrier,
+  netcode-client-8); case (a) with a replica given the inputs as `input` operations (needs the carrier); case (c), a
+  stored journal of the old rows (they replay through the unchanged `replayRow`; no case of its own); way 2's case (a
+  welded piece moved by value and broken off: `<id>~2`).
 - **A SHARED HOST LANDS ITS ISLANDS ON THE CANONICAL CUT: COMMIT fde74d64** (request -40 on contact's 27d08111; the
   client's next builder flies its lines against it). ITS GATE AT-HEAD (f18/g3-lead.log): 1,968 passed, 7 skipped, 10
   red - the known (wreckStream :383 :495 :514 :545, the stand-alone proxy, headSnapshot), slots.test.ts's hard landing
