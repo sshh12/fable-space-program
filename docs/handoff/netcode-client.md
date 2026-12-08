@@ -115,6 +115,19 @@ STATE (the newest line is the truth):
   then `b16/chain1.sh` (the seeds' bisect, the pile at 20/22/26 m on e7d4c6d6 and 2fab43dc, netcode-client-13's seeds, the
   staging resync's trace, every line on 2fab43dc) and `b16/chain2.sh` (a seed for the pile's weld case among 100 to 499;
   the two pilots on both servers and the rig's flights on 0aae2f3d). Context: about 420k tokens used.
+- **ITEM 2, REQUEST netcode-client-13: NEITHER CASE IS THE NASCENT-PAIR FAULT** (contact's builder 23 says the same of them,
+  its hand-off 28.1; its cure 4d02154f is in since 10:40). The replica's tick-by-tick check of each seed
+  (`b16/probes/pileProbe.test.ts` with `b16/probes/seedCase.ts`, on an overlay of 1b698f44 - the cure and the identity scheme
+  in; `b16/seed{6,171}-{stated,compact}-1b698f44.txt`): SEED 6 0 of 375 settled ticks unexplained, SEED 171 0 of 408, each
+  stream; no resync, no reversal, no correction. Both are scenes that break otherwise under the law. CRASH SEED 6 RESTATED
+  (**bd8c5507**): the stated stream no longer overtakes the seed's outcomes (40 heard where 91; 16 collisions where 44; 2
+  staging events of 3), which the case said it would fail and say: the line holds on both streams and the case is the
+  compact one on each; crash.test 6 of 6 there, each stream. PILE SEED 171: its stack welds nothing now (welded 0); no seed of
+  0 to 99 welds, before the law or after; a seed among the stagings behind 300 ms (18k+9, to 999) is being searched
+  (`b16/probes/weldSearch.test.ts`); the case is restated on the one found, or said to have none. QUEUED AS ONE CHAIN
+  (`b16/chain.sh`, after the compact tick check of e7d4c6d6): the weld search, the seeds again gated on bd8c5507, the pile at
+  20/22/26 m on e7d4c6d6 and bd8c5507, the staging resync's trace (seed 3), the seeds' bisect (0152dd07, 9fbf205a), every
+  line and the rig on both streams on bd8c5507, the tick check of bd8c5507.
 
 ## BUILDER 15 (2026-12-08): THE REPLICA READS THE JUMP, THE PRODUCT'S STREAM CARRIES, THE TWO HALVES FLOWN TOGETHER - RUNNING STATE, read this first; it overrides every section below where they differ
 
