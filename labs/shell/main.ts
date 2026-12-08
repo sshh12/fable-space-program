@@ -522,6 +522,8 @@ async function boot(): Promise<void> {
   interface TransitRun {
     plan: TransitPlan;
     site: LaunchSiteDef;
+    /** The view the flight begins in, as the shell's transit intent carries it (request shell-menu-11); a resume begins outside. */
+    startView: 'chase' | 'cockpit';
     u: number;
     speed: number;
     holdAngle: number;
@@ -711,7 +713,7 @@ async function boot(): Promise<void> {
           const s = siteOf(i.request.site);
           const body = bodyOf(s);
           const startFixed = rootToFixed(body, current().positionRoot);
-          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, u: 0, speed: 1, holdAngle: 0, acknowledged: false, vesselId: null, resume: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(s, i.request.pad), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(s, i.request.pad).position)), belowEv: 0, pace: 1, q0: current().qViewToRoot, elapsed: 0 };
+          transit = { plan: planTo(s, i.request.pad, startFixed, ev(), sunEvAt(s, i.request.pad)), site: s, startView: i.startView, u: 0, speed: 1, holdAngle: 0, acknowledged: false, vesselId: null, resume: false, practice: i.practice, request: i.request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(s, i.request.pad), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(s, i.request.pad).position)), belowEv: 0, pace: 1, q0: current().qViewToRoot, elapsed: 0 };
           lastTransit = null;
           glide = null;
           return;
@@ -744,7 +746,7 @@ async function boot(): Promise<void> {
           const body = bodyOf(site);
           const startFixed = rootToFixed(body, current().positionRoot);
           const request: SpawnRequest = { vehicleId: displayId ?? '', site: site.id, pad: homePad.id, slot: { kind: 'live' }, name: '' };
-          transit = { plan: planTo(site, homePad.id, startFixed, ev(), sunEvAt(site, homePad.id)), site, u: 0, speed: 1, holdAngle: 0, acknowledged: true, vesselId: i.vesselId, resume: true, practice: false, request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(site, homePad.id), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(site, homePad.id).position)), belowEv: 0, pace: 1, q0: current().qViewToRoot, elapsed: 0 };
+          transit = { plan: planTo(site, homePad.id, startFixed, ev(), sunEvAt(site, homePad.id)), site, startView: 'chase', u: 0, speed: 1, holdAngle: 0, acknowledged: true, vesselId: i.vesselId, resume: true, practice: false, request, steps: [], bounds: [], frameMs: [], last: null, holding: false, metering: false, lens0: lens, night: isNight(site, homePad.id), startAltitude: Math.max(1, v3.len(startFixed) - v3.len(padFrame(site, homePad.id).position)), belowEv: 0, pace: 1, q0: current().qViewToRoot, elapsed: 0 };
           lastTransit = null;
           glide = null;
           return;
@@ -1003,7 +1005,7 @@ async function boot(): Promise<void> {
     flown: () => flown,
     /** The last finished transit: per-frame steps and their bounds (m), frame times (ms), the exposure at the hand-over and now. */
     lastTransit: () =>
-      lastTransit ? { steps: lastTransit.steps.slice(), bounds: lastTransit.bounds.slice(), frameMs: lastTransit.frameMs.slice(), handOverEv: lastTransit.handOverEv, handOverTarget: lastTransit.handOverTarget, secondsSince: lastTransit.handOverAt === null ? null : (performance.now() - lastTransit.handOverAt) / 1000, evNow: ev(), site: lastTransit.request.site, pad: lastTransit.request.pad } : null,
+      lastTransit ? { steps: lastTransit.steps.slice(), bounds: lastTransit.bounds.slice(), frameMs: lastTransit.frameMs.slice(), handOverEv: lastTransit.handOverEv, handOverTarget: lastTransit.handOverTarget, secondsSince: lastTransit.handOverAt === null ? null : (performance.now() - lastTransit.handOverAt) / 1000, evNow: ev(), site: lastTransit.request.site, pad: lastTransit.request.pad, vehicleId: lastTransit.request.vehicleId, startView: lastTransit.startView } : null,
     /** Measure the page without the menu (the CDP A/B): the shell is not updated and its DOM is hidden; the scene is unchanged. */
     setMenuHidden: (on: boolean) => {
       menuHidden = on;
