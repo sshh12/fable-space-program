@@ -9,6 +9,14 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 - BUILDER 3 (2026-12-08, from the lead's brief after builder 2's FINAL): items 1 (ocean-24, foam that is foam), 2 (the
   cliff at Madrakah from 100 m), 3 (terrain-render-13, prepare under 2.5 ms p99), 4 (terrain-render-12 B20), 5 (the
   residue pair), then the image gate (compare only). Section "Builder 3" below.
+- j5 (class gpu, pages of 83ce3bcf, 3 cpu slots busy: provisional; `logs/b3-j5-perf.log`): THE OCEAN'S CEILING RED - the
+  splashdown's near pass p50 1.03 ms against 0.73 (every term of the profile small: the whole pass slower); suspects
+  taken out in the next commit (a run-time indexed array in oceanSurfAges, a second inlined ambient term in a debug
+  view); job j7 flies the budget on before | after pages and the ascent pair. Ahead-proof: the ocean lab GREEN (nothing
+  created after the start, longest interval 16.9 ms); the integration lab: NOTHING CREATED after the start, red on its
+  interval line (one interval of 33 ms in 181; as builder 2's g3 under load). The ascent, AFTER arm only (cfb93dac in):
+  vertical 4x prepare p50 2.07 / p99 4.85 / max 6.21 ms (select p99 1.71, upload 2.32, cover 0.75 - builder 2's after:
+  cover 1.00); its BEFORE arm hit the spec's 45-min timeout (the spec flies on past the ascent without FLIGHT_PHASES).
 - NOW: item 1 - the surf's foam (37980769), the pool by enclosure and THE SPLASHDOWN'S FOAM BY THE SAME LAW (19c98964,
   the lead's finding; the crown is the effects': REQUEST vfx-14 FILED); job b3-j3 flying (pages of 01cb1046: the foam
   group's after arm, then its measures; the ocean lab's splash after | before). The BEFORE arm of the sheets is j2's
