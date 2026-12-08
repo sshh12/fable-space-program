@@ -8,6 +8,14 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 22, RUNNING (section 27; context: about 830k tokens used): **STOPPING POINTS B, C, D, E (but p-ids3 and
+  p-ids4) AND F COMMITTED (27.2-27.5).** THE GOLDEN FLIGHT HELD on the export of both commits that touched src/sim (7ba4d2f0,
+  02b03479: 38 of 39, 596,915 steps, d534fd6218d2189d; :526 the tile line). The corpus in vessel codec 6 (8d723610), island-v8.bin
+  (ebcc4c4b), the reviewer's p-ids/p-ids2 and the designer's d-names as cases and THE FUZZ (02b03479: 40 x 400 operations, 0
+  flights with a finding; on 45b43990, the commit before the step, 40 of 40 - 29 with a vessel id issued again). Requests lead-24,
+  universe-directory-48, netcode-client-14, server-persistence-23 (49994f30). p-ids3 and p-ids4 as cases (crashIds.test.ts, 15
+  green on the working tree; committed with this line). RUNNING: the gate on the last commit.
+
 - 2026-12-08, builder 22, RUNNING (section 27; context: about 530k tokens used): **STOPPING POINT B COMMITTED (27.1): THE
   SCHEME AND BOTH CODECS IN ONE COMMIT - VESSEL CODEC 6, ISLAND CODEC 8; island.ts is free for builder 23.** No contradiction of
   the design found in the code; three choices the design left to the builder are said in 27.1. On the working tree (src/sim =
@@ -4474,6 +4482,65 @@ dropped and named; every division the writer's vessel ids, the guard answering o
 craft ids by S4); inputCarrier (version 8); tools/sim/pileCost.ts PILE_SCENES=ident replaces builder 17's scene of the walk.
 NOT TAKEN: the lead's note on `linkCarried` (a read that builds a structure gives a vessel a carried block): the IDENT writer
 does not touch the carried block; a successor's.
+
+### 27.2 The proofs of B (7ba4d2f0)
+- THE GOLDEN FLIGHT ON ITS EXPORT (`b22/mission-7ba4d2f0.log`): 38 of 39, :524 (596,915 steps) and :525 (d534fd6218d2189d) green,
+  :526 the tile identity the one red. It is made of the vessels' state hashes: no vessel of the flight states anything (S7 held -
+  the launch clamps' cut and weld take back their rise; uniqueIds.test.ts flies the pad's lift-off and holds it at every tick).
+- THE GATE ON ITS EXPORT (`b22/gate-7ba4d2f0.log`; the eight directories and guard-pins): 2,493 passed, 25 red, 7 skipped. Against
+  9fbf205a's (builder 21's `b21/gate-9fbf205a.log`, 19 red): the four fixtureV6b/V7 rows cured (45b43990); THE STEP'S: codec.test's
+  corpus rows x2 (until 8d723610); tests/universe/attach-copy x4 (it names a craft 'a', which 7ba4d2f0's assembler refused - the
+  refusal taken back in 02b03479, the rule is the issuer's: request lead-24); tests/universe/refused-birth x2 (F20's cases assert
+  that p-ids4's seed 7919 MEETS the fault, which is gone: universe-directory-48); tests/unit/client/pile.test x2 (its line 192
+  holds `retiredIds()` to contain the welded panel's id, always empty now: netcode-client-14). Every other red is 9fbf205a's, file
+  for file: the known four (transport's proxy, wreckStream x2, headSnapshot) and the law's (pad-launch, weld-rows - which under
+  codec 8 would hold an empty retired list too, universe-directory-48 -, net/replica, client crash seed 6 and pile seed 171,
+  viewReference x3, breakupOutcomes, lostWord x2 - builder 23 cured the last three). THE FLEET'S FLIGHTS
+  (tests/unit/session/fleetFlights.test.ts, in the gate) DID NOT MOVE. No island hash pinned as a literal moved in the gate.
+- 02b03479 (the acceptance; the assembler's 'a' refusal taken back): THE GOLDEN FLIGHT ON ITS EXPORT the same 38 of 39
+  (`b22/mission-02b03479.log`).
+
+### 27.3 C and D: the corpus in vessel codec 6 (8d723610) and island-v8.bin (ebcc4c4b)
+- 17 blobs of version 6 (the eight codec scenes - `coasting-welded` new: an origin, a count and a solo id stated - and the nine
+  fleet scenes) written by 02b03479's export (`b22/record-corpus.test.ts`, record.ts's rule); no blob re-recorded; corpus.json 17
+  added and coasting-ended.v5's hash re-derived (its records are counts now, in the hashed body); guard-pins 17 added, none
+  replaced. On its export codec + guard-pins + uniqueIds + idFuzz 47 passed (`b22/corpus-export.log`).
+- island-v8.bin (4,128 B, body hash e274d7d8d9e28716) by 49994f30's export (`b22/write-v8.test.ts`): alpha's tower holding its own
+  cover welded back (count 2) and beta's as `apex-cover+2` (origin and count); delta's tower and `gamma~apex-cover~2` cut off it
+  (origin, count, solo id; craft `delta.gamma@apex-cover@2`); a queued destruct; the ids made for every part cut off.
+  fixtureV8.test.ts (4) + fixtureV7b + the server's decodeSweep on its export: 12 passed (`b22/v8-export.log`).
+
+### 27.4 E: the acceptance (02b03479; tests/unit/docking/uniqueIds.test.ts, idFuzz.test.ts)
+- uniqueIds (9): p-ids I1 (alpha's cover in another island: beta's cover cut off alpha's tower is `beta~apex-cover~2`, craft
+  `alpha.beta@apex-cover@2`; then the cover and the piece change islands: four ids, four craft ids), I2/I3 (destroyed, a member:
+  the same id), N2 (gamma's after beta's: `gamma~apex-cover~2`), N3 (a counted generation destroyed, then another wreck's:
+  `beta~apex-cover~2`), N4 (the root's name taken: beta's tower named `les+2`, cut off `beta~les~2`, the vessel object keeps
+  `alpha~les` and `alpha.les`), way 5 (a `+2` name twice), p-ids2 (the shared pile with another wreck's panel: re-broken
+  `other~fairing#panel0~2`, craft `pile.other@fairing#panel0@2`), each by the island's own operations given to a replica too, the
+  law held (no id twice, the replica the server's hash, `idGuard` 0); THE GOLDEN FLIGHT'S KIND (the ten stage events and the
+  pad's lift-off: nothing stated).
+- THE FUZZ (idFuzz, 1; 40 seeds x 400 operations, 4 wrecks of one vehicle, two islands and a store, a replica of each): 0 flights
+  with a finding (16,000 operations: welds 1,946, breaks 898, parts destroyed 288, destructions 283, moves 1,086, restores 955;
+  about 4 s). RED BEFORE, the same flights on 45b43990's export (`b22/fuzz-before.test.ts`, its ids read off a decoded copy's
+  refusal as d-fuzz did, the old island issuing them; `b22/fuzz-before.log`): 40 OF 40 FLIGHTS WITH A FINDING, the first at
+  operation 11 at the median; 29 with a vessel id issued again and 9 with a craft id among their first six findings; the longest
+  craft id 9+ segments (`w2.apex-cover.les-jettison-motor.les...`) where the bound now holds 2 + 6. Found by the fuzz, NOT this
+  step's: (4) is held on the members only - an island decoded between two divisions of ONE TICK does not know which vessels were
+  born earlier in the tick (`bornSince` is no state), so its nascent pairs differ from the live island's; and a part destroyed
+  with propellant aboard blasts its neighbours, whose broken joints are the server's further operations, which the fuzz does not
+  carry (its pieces are drained).
+- p-ids3 AND p-ids4 (tests/unit/docking/crashIds.test.ts, 15): her crashes of craft of one vehicle about one point, the
+  wreckage to the island's own rules - AT THE BARE ISLAND both craft (the ferry, the host rig's stack with four stages fired) in
+  her three sets (6/12/30, 10/24/20, 16/64/10 seeds of 40 s), no vessel id naming a second craft and no craft id coming back once
+  gone or naming another (tick by tick), no guard, a replica beside the server in a tenth of the flights bearing its ids at every
+  control tick; THROUGH A HOST beside a pilot's capsule, her seven sets (200 flights of 400 passes of 100 ms), no call of the
+  executor throwing and `refusedBirths` 0. On the working tree 15 passed in 150 s (`b22/crashids-wt.log`).
+
+### 27.5 F: the requests (49994f30)
+lead-24 (the alphabet in src/core/defs; no craft id 'a' issued), universe-directory-48 (refused-birth and weld-rows restated; the
+host's retired carrying can go, the replay of stored retired rows stays until the drain; the standing-row arm), netcode-client-14
+(pile.test's retired line; the protocol number; the state form does not move), server-persistence-23 (the drain at the rollout;
+the decode sweep and the two new fixtures).
 
 ## 28. BUILDER 23 (2026-12-08): THE LAW'S OPEN REDS (the replica's nascent list, lostWord), THE LUNAR SURFACE SCENE, THE HELM'S EDGES
 
