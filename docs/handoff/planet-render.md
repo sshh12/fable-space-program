@@ -80,7 +80,22 @@ the deck fills the frame by at most 0.32 EV over a factor 1.65 of altitude). `ju
 `-27.png`. The hand-over (phase 0.5, fov 60, 3 to 14 px): the table in sky-lighting-15: far image 0.17-0.25, deck
 0.36-0.37, colour within 2 %.
 
-(e) The frame's cost: not yet measured (next).
+(e) The frame's cost (class gpu, alone on the GPU; 2560 x 1440, quality 1, attribution mode, a 7 ms ballast;
+five windows of 160 frames, the median of the windows' p50 / p99; pages of 0b0cfcfb; out/scratch/planet-render/
+perf-1.log, out/screens/planet-render/perf.json):
+
+| Scene | giants (G-buffer + rings) | atmosphere | core lighting p99 | frame p99 (with 7 ms ballast) |
+|---|---|---|---|---|
+| Jupiter's deck fills the frame, 1,000 km over it | 0.080 / 0.083 ms | 0.497 / 0.767 ms | 0.513 | 9.15 ms |
+| Jupiter's limb from 3,000 km | 0.042 / 0.044 | 0.292 / 0.520 | 0.120 | 8.81 |
+| Saturn's disc and rings fill the frame | 0.028 / 0.030 (rings 0.010) | 0.229 / 0.461 | 0.065 | 8.64 |
+| Jupiter behind the camera (none in view) | 0.000 / 0.000 | 0.000 / 0.000 | 0.002 | 8.28 |
+
+Against the LEO column: the deck stands in for the terrain's G-buffer line (1.5 ms): 0.08; the atmosphere 0.77 of
+0.9; the rings 0.01 (no line; under the 0.1 a package without one may cost). With none in view the feature costs
+nothing measurable. Every pipeline is created in `init` (`shaders.warm`); the app's cold start with the feature
+registered (app-integration-40, built by app-integration-1 in a7886783): T1 did not move (5.57-5.64 s, their
+measure).
 
 (f) The image gate: before on 37b2af9b, 29 of 33 (others' four, since re-recorded by the lead). After on
 913a96e4: 30 of 33, the three coastal views differing along the surf line only (the ocean's 37980769; see STATE).
