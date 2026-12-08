@@ -55,3 +55,20 @@ Each bug cured where its cause is, or its cause found where the feedback says "n
   follows the sea's surface (the ocean's height at its position, plus the cloth's float of a few centimetres), or at
   the least the flattened dome stands on the highest crest under its footprint. To confirm before the cure: in the
   take the stripes move with the swell and are absent on a flat sea (`ocean` amplitude 0).
+
+## 2026-12-08, picture-stability round 2 (docs/handoff/picture-stability.md, ROUND 2)
+- B11 REPRODUCED AT NIGHT (scene e-plume-night: bench-pad-dawn warped to the night, the sun under -20 deg; full
+  throttle and the first stage without the pilot; a ground camera 7 km north and 7 km east of LC-1, 20 m up, fov 16;
+  1,200 frames from the ignition; pages of fff85740, out/screens/picture-stability/r2-after2/e-plume-night*): the
+  blinks have PERIOD 2 (autocorrelation 0.94), 74.5 events of 16 px and more per 100 frames at T 32, 406 frames with
+  one; the largest 269 px. What blinks (the three largest events' pictures, frames i - 1, i, i + 1): the flame-lit
+  apron left of the stack is lit further in one frame than in the frames beside it - a lit patch of ground that
+  comes and goes on alternate frames, not a glow ball of the bloom (the bloom's history, e5f3d3bc, holds a glow).
+  The likely place, NOT proven: the frame's 16 local lights - the pad's 12 floodlights take 12 (siteFeature.ts),
+  leaving 4 of the plume's 6 candidates (3 lines along the flame, 3 points of the ground ring, src/render/vfx/
+  feature.ts plumeLights, sorted by power); two candidates of near-equal power trade the last slot. The round's
+  next flight records the frame's lights with every frame (the spec's e-plume-night extra) to tell; the first
+  attempt failed at its start on the terrain's upload errors (request terrain-render-15, since resolved).
+- The night lift-off's exposure: from the ignition the target goes to EV 15 (the flame-lit apron, a small lit area
+  brighter than the prior, now counts by its share: METER2 rule 8): the frame near black but for the lit pad and
+  the flame (mean luma 0.2 to 0.9). For the lead (a consequence of rule 8, not changed).
