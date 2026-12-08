@@ -20,6 +20,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   NOT TAKEN - it does not fall out of the IDENT writer (the carried block is another block); a successor's. Next: the golden
   flight and the gate on B's export, then C.
 
+- 2026-12-08, builder 23, RUNNING (section 28; context: about 400k tokens used): **ITEM 1 CURED (4d02154f, settleNascent; the
+  golden flight on its export unmoved: 38 of 39, d534fd6218d2189d at 596,915 steps). ITEM 2 DONE (ced3c100): sample 127 is the
+  crew lost to the blast of the ascent stage the session test's own drive crashes (the law's crew rule 3), not a placement;
+  the product's places held at rest (productPlaces.test.ts 8). ITEM 3 DONE (7fa29e6c): lostWord restated (both wrecks'
+  rests removed; the count's law restated with its reason).** The gate on 7fa29e6c's export: RUNNING. Next: item 4 (the helm's
+  edges).
 - 2026-12-08, builder 23, RUNNING (section 28; context: about 150k tokens used): **ITEM 1 TRACED (28.1): the replica's nascent
   list parts from the server's by a fault of `settleNascent`, NOT by a graze inside a nascent pair (the law judges none: a pair
   born of a separation is skipped whole, unchanged).** The cure (a pair born of an operation of the tick is put back until the
@@ -4499,11 +4505,48 @@ so is the list"): `nascentBefore` keeps, besides the list before the upkeep, EVE
 they come, an empty list's included (it was not kept for an empty list); each settle puts back both (of members still here)
 before the judgement. After the last operation every pair is judged on the server's states. No byte, no state, no rule of the
 server changes (the record is a predicting island's, not state). ON A PATCHED EXPORT OF HEAD's src (`patched-1.log`):
-breakupOutcomes 3 of 3 (seeds 5 and 6 green). NOT COMMITTED YET: island.ts holds builder 22's uncommitted step B; the edit
-goes in when that is committed.
+breakupOutcomes 3 of 3 (seeds 5 and 6 green). COMMITTED AS 4d02154f once builder 22's step B was in (7ba4d2f0). THE GOLDEN
+FLIGHT ON ITS EXPORT (`mission-4d02154f.log`): 38 of 39, :524 and :525 green (596,915 steps, d534fd6218d2189d), :526 the tile
+identity the one red - the same text as builder 21's. The gate: 28.4.
+A LIMIT LEFT STANDING (no case meets it; said so it is not found again): a replica's own judgement of a nascent pair whose
+member the server follows within the tolerances and does NOT tell at that control tick (no operation of it) is made on the
+replica's own state; at a clearance's edge it could differ from the server's. Every case of the package and the replica
+suites agree; a cure would be the server's judgement on the twin's state where it holds one, or the end of such a pair told.
 
 THE OTHER PACKAGES' THREE ARE NOT THIS FAULT (`patched-1.log`, the cure in): tests/unit/net/replica.test.ts seed 3 AGREES at
 every control tick (its (a) and (b) throw at the first miss; the red is the count of control ticks at which no debris is
 followed, 165 of 240 against 180: more pieces survive to grind on the ground under the law); crash.test.ts seed 6 (its
 collision event is no longer made by that seed) and pile.test.ts seed 171 (no weld in that seed's pile) are scenes the law
 flies otherwise. Each stays its owner's request (server-persistence-22, netcode-client-13) with this answer.
+
+### 28.2 Item 2: THE LUNAR SURFACE SCENE (request session-switch-13) AND THE PRODUCT'S OWN PLACES (ced3c100)
+
+THE FIELD (`trace-lunar.test.ts`, `trace-view.test.ts` on the exports of 0152dd07 `parent/` and 9fbf205a `law/`): sample 127 of
+`qa-lunar-surface` differs in `SimSnapshot.mission` only - `{failed: true, failureReason: "Crew lost: Vehicle break-up",
+crewAlive: false}` against the parent's alive crew. THE CONTACT: NEITHER A PLACEMENT NOR A LANDING. viewReference.ts's generic
+drive (full throttle, pitch 0.2, `stage`, 48 steps at 0.4, the levers released) lifts the ascent stage off and lets it fall back;
+in warp frame 1 its `ascent-stage` part meets the ground at 3.911 m/s (the touchdown event, THE SAME ON BOTH COMMITS) over its
+2 m/s points, is destroyed and explodes - on both. The law's crew rule 3 adds the crew: the blast throws the capsule 58.1 m/s in
+that step (`law/lunar-stepwise.txt`). Samples 127 to 133 move (session, activeVessel, controls, navball, readouts, events; later
+patches, staging, otherVessels); 112 to 126 are the parent's to the bit. The answer is in the request; nothing re-recorded.
+THE PRODUCT'S PLACES (tests/unit/docking/productPlaces.test.ts, 8; through the local session on the real terrain, ten seconds,
+levers neutral): ka-lae lc-1 / madrakah lc-1 (heavy: the lunar stack in its clamps, 42 of 42 parts), lc-3 / lc-5 (medium:
+solstice-kestrel, 26), lc-4 / lc-11 (light: azimuth-pathfinder, 17); the lander of qa-lunar-surface set down by the session (9
+of 9, landed); the capsule of qa-drogues under its mains (the mission pilot's rule) on the sea after 427 s, splash at 7.82 m/s.
+No part destroyed, no joint broken, no leg collapsed, the crew alive in every one (`places-3.log`, `places-4.log`). The lunar
+touchdown of the product's flight is the golden flight's (unmoved). Request fleet-data-10 answered with these numbers: no scene
+of the product asks for a pad's sideways field. The lead's pictures (pages of 499e48a7) agree: nothing moved.
+
+### 28.3 Item 3: lostWord's two cases (7fa29e6c; tests only)
+
+THE SCENE (`trace-lostword.test.ts`, `lostword.txt`): the 3.8 t tower at 150 m/s destroys the adapter's struck part and its own
+`les` part; its jettison motor (one part) flies on beside the piece at some 130 m/s, inside the 200 m Armed margin for about
+140 ticks - the "neighbour" the case meant gone. RESTATED: the host removes what is left of BOTH wrecks but the piece (no number
+changed): Armed 63 ticks after, inside its 120. THE LAW "the one exact word, and no more" RESTATED with its reason: the piece is
+an engine thrown by two blasts, tumbling at 18.5 rad/s; its TWIN IS INTEGRATED where the member and the replica's copy go on
+their conic in the Armed tier, and parts from them by the debris tolerance of angle within a control interval, so the piece is
+told at each control tick of its follow time (15 state forms) - the replica's copy found the server's member TO THE BIT before
+every one (`trace-lostword2.test.ts`, `lostword2.txt`). Held now: every word of the island's tick, none refused, none after the
+follow time but the one that ends it, the replica at the server's hash; with any one outcome dropped (46 runs) the same.
+FOR THE LEAD: the twin of a followed member that goes Armed could go on its conic as the member does (no word until its follow
+time ends); it costs one state form a control tick for at most a second, exact - not built (a change of what the server sends).
