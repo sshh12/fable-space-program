@@ -6,6 +6,21 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE (read first)
 
+- KA LAE'S `shoreline` MOVED BY 1600c2ff (867 px by up to 5 levels, single pixels of the shelf band at the shore,
+  crop `out/screens/second-site/baselines/crop-shoreline.png`), and BY ITS LOGIC, NOT ITS CODE: on pages of
+  94f2621e (the table and the near field's fix) 0 px; on 1600c2ff with only its threshold put out of reach
+  (`smoothstep(10.1, 10.16, ...)`, the same code) 0 px; on 1600c2ff 867 px (`out/scratch/second-site/gate-at.mjs`,
+  log `logs/j7-attrib.log`). The rule "a bright bed does not tint" reached single bright pixels of Ka Lae's dark
+  shelf bed (the pebbles of its basalt sand under the water). NOT THE OLD PICTURE'S FAULT: cured so that it does
+  not reach a sea it was not meant for - the darkest of the pixel and four others six pixels away decides (a
+  pale-sand shelf is pale in all five, a speck is not). The gate on that commit: see the next lines.
+- THE IMAGE GATE on pages of 098a2500 (compare only, `logs/j6-gate.log`): 16 of 33 differ = `shoreline` (above)
+  + the lead's known differences that are not this round's: 12 by 1 to 8 levels in at most 93 px (pad-noon 93,
+  pad-sunset 73, ascent-10km 15, ascent-40km 17, ascent-cloud-deck 6, leo-day 5, leo-terminator 13,
+  lunar-orbit-low-sun 4, reentry-peak-heating 22, parachute-descent 4, splashdown 5, sweep-separation-debris 9:
+  the decal atlas) and leo-night, leo-nadir-night, sweep-rails-warp (680e51c6). Every other checkpoint the same
+  (the exact ones at 0 px: the four ocean climbs, translunar, the lunar terminators, leo-nadir-day, cockpits).
+
 - THE SEA'S GREY-BROWN WAS NO WATER AT ALL: the ocean threw in every frame at Madrakah (a craft at the water on
   the far side of the planet), the lab switched it off, and its last near field kept the terrain from drawing
   the sea within 15 km: the dry seabed showed (1.2). Cured in vessels.ts (3.1).
