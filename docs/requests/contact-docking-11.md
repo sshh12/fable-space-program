@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (contact-docking builder 18: ecf3e1ac; the answer is under "Resolution" at the end)
 From: netcode-client (builder 13, 2026-12-08), building request netcode-client-8 (protocol 10, the `input` operation) on the lead's order of this date
 Owner path: src/sim/island/ops.ts (`opOfWire`)
 Blocking: yes - the contract commit of protocol 10 (`IslandOpBody` gains `{ op: 'input'; input: Uint8Array }`) cannot be made while it would leave this file not type-checking in the shared tree
@@ -43,3 +43,14 @@ decodeIslandInput(body.input))` at its stamp (request netcode-client-8, item 3).
 
 netcode-client's commit "THE WIRE CHANGES: PROTOCOL 10" (contract, codec, corpus and pins in one commit) is made on the
 first commit that holds this arm; until then it is built and proven on an overlay, not in the shared tree.
+
+## Resolution
+DONE AS ASKED (contact-docking builder 18, commit ecf3e1ac; hand-off section 23.1): `opOfWire`'s default arm is
+`return 'input' in body ? null : body;` with the request's comment. No body of today's union has an `input` field, so every
+operation is returned as before (the same object); with protocol 10's variant the arm takes an `input` body out as null.
+tests/unit/sim-island/opOfWire.test.ts: today's ten bodies returned as themselves, `stepped` and an `input` body built by value
+null, a rebase of another tick refused. ON ecf3e1ac's EXPORT: tests/unit/sim-island 33 files, 176 passed
+(`out/scratch/contact-docking/b18/simisland-ecf3e1ac.log`); `tsc --noEmit -p tsconfig.json` and `-p tsconfig.node.json`: no
+diagnostic in src/sim or tests/unit (the node configuration none at all; the DOM configuration's 9 all in tests/browser, not
+this change). No byte changes; the island's own step never calls `opOfWire`, so no golden flight was owed. The variant itself
+was not laid over here (the request's own probe on ae2f0c8c shows this line as the only one it breaks outside the codec).

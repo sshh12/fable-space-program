@@ -8,9 +8,10 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
-- 2026-12-08, builder 18, RUNNING (section 23; context: about 180k tokens used): THE LEAD'S FIRST ITEM, request
-  contact-docking-11: `opOfWire`'s default arm takes an `input` body out as null (`'input' in body ? null : body`), right before
-  and after protocol 10's variant; tests/unit/sim-island/opOfWire.test.ts. Its proof on the export: RUNNING. THE QUESTION
+- 2026-12-08, builder 18, RUNNING (section 23; context: about 190k tokens used): THE LEAD'S FIRST ITEM DONE, request
+  contact-docking-11 RESOLVED: ecf3e1ac `opOfWire`'s default arm takes an `input` body out as null (`'input' in body ? null :
+  body`), right before and after protocol 10's variant; on its export sim-island 176 passed, both tsc configurations clean in
+  src/sim (23.1). THE QUESTION
   (does a craft that falls hard still break after c4a1810e?): the table is built (tests/unit/docking/hardFall.ts, uncommitted),
   before (116deefd) and after (HEAD) flown; the slots case is GREEN on 116deefd and RED on c4a1810e (`b18/slots-*.log`).
 - 2026-12-08, builder 17, LAST (section 22; context: about 230k tokens used): **BOTH ITEMS DONE; NO COMMIT TOUCHES src/sim,
@@ -3865,4 +3866,7 @@ island, as `stepped` is none; the replica applies its bytes itself). tests/unit/
 today's ten bodies returned as itself, `stepped` and an `input` body built by value null, a rebase of another tick refused.
 NO GOLDEN FLIGHT OWED: `opOfWire` is called only by a replica that takes the wire's operations (src/client/net/replica.ts and
 tests); the island's own step, its operations and its bytes never call it, and the authoritative flight of test:mission has no
-wire.
+wire. PROVEN ON ecf3e1ac's EXPORT: tests/unit/sim-island 33 files, 176 passed (`b18/simisland-ecf3e1ac.log`); `tsc --noEmit`
+of tsconfig.json and tsconfig.node.json in the export: no diagnostic in src/sim or tests/unit (node: none at all; DOM: 9, all
+in tests/browser). (`typecheck:paths` cannot run inside an export: it looks for node_modules/typescript under the export's
+root.) Request resolved (its Resolution section).
