@@ -64,6 +64,12 @@ through a checkpoint and through `encodeVessel` / `decodeVessel`, and away with 
   (host.ts 2305-2307, 2559), `retiredWith` / `retiredOf` and its documents (host.ts 696-697, 1761-1777), and the `retired`
   of a new `add` row (host.ts 1725-1757): the vessel's bytes carry its own. While they stay they are harmless (each id goes
   to the members that can derive it, or nowhere).
+- RED IN YOUR SUITE SINCE d4ae7194 (by design of way 2): tests/universe/commit-weld.test.ts:110,
+  `expect(island.retiredIds().length).toBe(retiredBefore + welds.length)` - expected 1, received 0. Its three covers are of
+  three wrecks; a cover welded into another wreck's cover ends an id OF A LINEAGE NO MEMBER HOLDS ANY MORE (its parts are the
+  base's craft's now), which no division can derive again, so nobody keeps it and `retiredIds()` does not grow. Restate the
+  line to the law, not the old set: the welded covers' ids are never born again - your tombstones (:112) hold that - and
+  `retiredIds()` grows only for a weld of a piece into one of its own lineage.
 - The case that proves it (yours): a piece welded in one island, the welded vessel moved by the host to another island (by
   value), its welded part broken off there: the piece is issued `<id>~2` with no `retire` call; and the directory's row of
   that id is never reopened (`lineage.bornInIsland` sees no birth under the ended id).
