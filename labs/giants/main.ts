@@ -147,7 +147,8 @@ async function boot(): Promise<void> {
       const level = v3.normalize(v3.sub(side, v3.scale(out, v3.dot(side, out))));
       forward = v3.normalize(v3.add(v3.scale(v3.neg(out), Math.cos(dip)), v3.scale(level, Math.sin(dip))));
     }
-    const upHint = Math.abs(v3.dot(forward, axis)) > 0.98 ? side : axis;
+    // (Over the limb the local vertical is up: the horizon lies across the picture.)
+    const upHint = v.look === 'limb' ? out : Math.abs(v3.dot(forward, axis)) > 0.98 ? side : axis;
     let q = lookRotation(forward, upHint);
     if (v.aimDeg) {
       const right = quat.rotate(q, { x: 1, y: 0, z: 0 });
