@@ -15,7 +15,14 @@ always true.
   within 0.70 px of the computed outline (c), the approach and the hand-over measured (d), the integrated lab draws
   both giants with every package (no problem, no error). Golden flight 38 of 39 (the tile-identity line).
   Image gate BEFORE any change: 29 of 33 on 37b2af9b (pad-noon, pad-sunset, shoreline, sweep-app-pad differed:
-  others' work then; the lead has since re-recorded them, 789b6cd6). The gate AFTER: flying (gate-after.log).
+  others' work then; the lead has since re-recorded them, 789b6cd6). **The gate AFTER, on pages of 913a96e4 (all
+  of the round's code; the app registers the feature since a7886783): 30 of 33; pad-noon (8,970 px), pad-sunset
+  (6,188 px) and shoreline (23,936 px, max 185 levels) differ ALONG THE SURF LINE ONLY**
+  (out/screens/planet-render/baselines-after-913a96e4/shoreline.diff.png: the coast and nothing else): the ocean's
+  37980769 ("the surf's foam as a coverage that ages"), which landed after the re-recording's pages 47b959d7, is
+  the only change under those views between them; every view of the atmosphere (leo-night, leo-nadir-night, the
+  climbs, the Earth from afar, the Moon) is exact: the shell on the ellipsoid moved no pixel of the Earth.
+  (out/scratch/planet-render/gate-after.log.)
 - **NOT met, first:**
   1. **P3 (the hand-over continuous in light) is not met:** the deck carries 0.36-0.37 of geometric albedo where
      the data say 0.52 (Jupiter; its normalisation stops at the G-buffer's ceiling of albedo 1: a Lambert deck
@@ -75,7 +82,10 @@ the deck fills the frame by at most 0.32 EV over a factor 1.65 of altitude). `ju
 
 (e) The frame's cost: not yet measured (next).
 
-(f) The image gate: before on 37b2af9b, 29 of 33 (others' four, since re-recorded by the lead). After: running.
+(f) The image gate: before on 37b2af9b, 29 of 33 (others' four, since re-recorded by the lead). After on
+913a96e4: 30 of 33, the three coastal views differing along the surf line only (the ocean's 37980769; see STATE).
+The atmosphere's unit suites green (tests/unit/atmosphere, 48 with the new shape test); its browser suites were
+not run this round (the gate's atmosphere views are exact).
 
 (g) Exposure (request core-16): Jupiter EV 10.40 (sunny 16 at about 4,700 lux: 10.3; right), Saturn 8.65
 (8.5; right), Uranus 6.09 (6.5: 0.4 EV too bright), Neptune 4.86 (5.2: 0.4 too bright).
