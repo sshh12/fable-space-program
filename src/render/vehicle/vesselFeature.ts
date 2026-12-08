@@ -222,12 +222,20 @@ export function departedVessels(prev: SimSnapshot, snapshot: SimSnapshot): Vesse
     }
     return v.parts.some((p) => held!.has(partKeyOf(v, p)));
   };
+  // A craft STANDING ON THE GROUND that leaves the snapshot while a vessel new to it stands where it stood is
+  // REPLACED, not expired (the menu's display craft changed on its pad: each craft its own vessel id): its successor
+  // is drawn there from this frame on, and a fading copy would be two craft in one place for a second (fleet-pads
+  // builder 4: the Albatross dithered round the Egret on the turntable). Vessels in flight keep their fade.
+  const before = new Set(prev.vessels.map((v) => v.id));
+  const newcomers = snapshot.vessels.filter((w) => !before.has(w.id));
+  const replaced = (v: VesselSnapshot): boolean =>
+    (v.situation === 'prelaunch' || v.situation === 'landed') && newcomers.some((w) => w.bodyId === v.bodyId && v3.dist(w.r, v.r) <= Math.max(v.boundingRadius, w.boundingRadius));
   const out: VesselSnapshot[] = [];
   for (const v of prev.vessels) {
     if (now.has(v.id)) continue;
     const destroyed = snapshot.events.some((ev) => ev.type === 'vesselRemoved' && ev.vesselId === v.id && (ev.reason === 'impact' || ev.reason === 'burnedUp'));
     const absorbed = snapshot.events.some((ev) => ev.type === 'docked' && ev.absorbedVesselId === v.id);
-    if (!destroyed && !absorbed && !heldNow(v)) out.push(v);
+    if (!destroyed && !absorbed && !heldNow(v) && !replaced(v)) out.push(v);
   }
   return out;
 }

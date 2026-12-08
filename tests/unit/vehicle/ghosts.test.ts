@@ -34,6 +34,17 @@ const snapshotOf = (vessels: VesselSnapshot[], events: SimEvent[] = []): SimSnap
 const ids = (vessels: VesselSnapshot[]): string[] => vessels.map((v) => v.id);
 
 describe('the vessels that fade out after they left the snapshot', () => {
+  it('a craft standing on its pad that another one replaces where it stands leaves no fading copy (the menu changing its display craft); one replaced far away, or in flight, fades as before', () => {
+    const onPad = (id: string, r = base.vessels[0]!.r): VesselSnapshot => ({ ...vesselOf(id), situation: 'prelaunch', r });
+    const a = onPad('display-a');
+    expect(departedVessels(snapshotOf([a]), snapshotOf([onPad('display-b')]))).toEqual([]);
+    expect(departedVessels(snapshotOf([{ ...a, situation: 'landed' }]), snapshotOf([onPad('display-b')]))).toEqual([]);
+    const far = { ...a.r, x: a.r.x + 10_000 };
+    expect(ids(departedVessels(snapshotOf([a]), snapshotOf([onPad('display-b', far)])))).toEqual(['display-a']);
+    // (In flight: a departure where a new vessel stands keeps its fade, as the docking cases below hold.)
+    expect(ids(departedVessels(snapshotOf([vesselOf('a')]), snapshotOf([vesselOf('b')])))).toEqual(['a']);
+  });
+
   it('a vessel that docked leaves no fading copy: the vessel that absorbed it draws its parts', () => {
     const station = vesselOf('station');
     const tug = vesselOf('tug');
