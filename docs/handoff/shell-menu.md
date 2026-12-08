@@ -2,6 +2,14 @@
 
 ## MENU-ROUND (2026-12-08, builder of the round `menu-round`; packages shell-menu and session-switch) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 9 (context: about 510k tokens used): SUITE J2 GREEN - 19 of 19 in 15.9 min (class gpu, PAGES OF 70564adc,
+which hold 1b4ef5d8 and every later commit of this round; log out/scratch/menu-round/logs/g5-suite-j2.log): displays 4,
+hostile 2, legibility 3 of 3 (DAY, STATES AND NIGHT: no text under 4.5:1), menu 4, settings 3, startView (ITEM 5's B
+FLOWN: the Kestrel LF's launch carries 'cockpit', the Pathfinder's 'chase' with 'cockpit' stored and no OUTSIDE |
+CABIN offered), warmAhead 2 (ITEM 7 AGAIN: with the warm-up 0 raster compiles after the scene and 0 after the key;
+T1 3.05 s against 3.11 held and 3.28 off, T2 16.90 against 16.94 held - the arm off's Play 32.0 s, its first
+browser, as in g2). J3 (flows - C - retarget, mouse, cards, practice, coldstart, explore, tests/browser/shell but the
+recorder) queued; then the image gate.
 STATE, step 8 (context: about 470k tokens used): SUITE J1 GREEN - gallery.spec 10 of 10 sizes and heroArrival.spec, 11
 of 11 in 14.1 min (class gpu, PAGES OF 75e86e23, which hold 1b4ef5d8; log out/scratch/menu-round/logs/g4-suite-j1.log);
 the arrival line read by legibility's measure: "Arriving" 7.89:1, the name 7.89:1, the share 7.89:1. J2 (legibility,
