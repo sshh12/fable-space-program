@@ -7,6 +7,7 @@
     "wall": 0.06,
     "edgeGap": 0.012,
     "frameYs": "1.25;2.55;3.85;6.35;7.65;8.95;10.25;11.55",
+    "latches": 6,
     "skin": "skin-white",
     "shoulder": "skin-white",
     "liner": "blanket",
