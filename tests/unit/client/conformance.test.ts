@@ -54,6 +54,7 @@ interface Difference {
 const DIFFERENCES: readonly Difference[] = [
   { path: /^revision$/, reason: 'counts the state changes of THIS session (17.2): a replica counts its own advances' },
   { path: /^scenario(\.|$)/, reason: 'a network session flies no scenario: the lobby has none and no objectives are on the wire (request lead-14); with it `milestones` stays empty, as it is in a LocalSession before the first is reached (every situation here)' },
+  { path: /^missionScenarioId$/, reason: "whose rules the active craft's objectives keep (B02 of docs/qa/v2/trailer-platform-feedback.md): a LocalSession states its craft's mission; a network session has no objectives on the wire and does not state the field (it is optional in the contract)" },
   { path: /^time\.(liveTick|offset|relation|clockId|clockKind|members|offers|maxRate|limitedBy)(\.|\[|$)/, reason: "the time strip is the lobby's: the live clock with its members, where a session of one has a clock of its own and nobody else (net.ts, `TimeView`)" },
   { path: /^warp\.(maxIndex|limitedBy)$/, reason: "the highest rate is what the pilot's clock grants (`ClockMessage.maxRate`), where a LocalSession reads its own warp ladder" },
   { path: /^vessels\[\]\.crafts\[\]\.ownerId$/, reason: 'a craft of the lobby has an owner (the account it was entered for); the craft of a session of one has none' },
