@@ -8,6 +8,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 13, RUNNING (under half my context left): **0563925c (E) THE CANONICAL CUT COMMITTED** - its one
+  function `landingsBetween` (src/sim/island/schedule.ts), `Island.canonicalCut`, `followSchedule(..., { cut: 'canonical' })`.
+  **REQUESTS FILED FOR THE TWO BUILDERS WHO WAIT: docs/requests/universe-directory-40.md (the host sets the option, ends a
+  pass where the island does not move, and asks a refused protection once) and docs/requests/netcode-client-9.md (the
+  replica follows by the cut): they switch together.** 86e1c559 (B) PROVEN: golden flight 38 of 39, d534fd6218d2189d; gate
+  the known 5 only. Next: D (the protection cap), F (the pilot; the tests), their gates.
+
 - 2026-12-08, builder 13, RUNNING (a little over half my context left): **f27cac62 (C, CODEC VERSION 5) PROVEN ON ITS
   EXPORT**: golden flight 38 of 39, d534fd6218d2189d at 596,915 steps, the tile identity the one red
   (b13/mission-f27cac62.log); the seven-directory gate 251 passed, the known 5 red only (b13/gate-f27cac62.log). **B (FINDING
@@ -3150,7 +3157,11 @@ directories of the gate on its own export: `b13/mission-<sha>.log`, `b13/gate-<s
 | line | finding | state | commit | the reviewer's probe | the package's case |
 |---|---|---|---|---|---|
 | F-t | the tests: the fixtures' continuations skip themselves when the library's hash moves; island-v3.bin written from a dirty tree | CURED: island-v3.bin written again BY THE EXPORT OF e3c6f58b (the same bytes but the definitions label: 68b82b43970510c7 was the dirty tree's, 9cb0e3f572d39847 is the commit's); island-v4.bin NEW, by the export of b4b5bd3a (the last of version 4); fixtureV1 to V4 hold the continuation in the record's own label whatever the day's definitions (no skip), V3 and V4 the blob written again in its version byte for byte (`relabelDefs`) | 0514d546 | `n-bytes` | fixtureV1..V4 (16): over b4b5bd3a's sources 13 passed before the version-5 cases were added |
-| B | 2 (MAJOR): a pilot not at the helm cannot undock her own craft; nothing passes the helm | CURED: THE TABLE (`COMMAND_AUTHORITY`) and THE HELM BY RULE (18.4) | (B's commit) | `n-sovereignty` S2, S2b, S3 | `ownCraft.test.ts` (5 of B): the table; two visitors at an empty station, the second undocks first (S3); the station flown by its owner, a visitor not at the helm arms her port, fires her stack, switches her lamps (the station's stay), undocks, and is refused what moves the vessel (S2); the helm vacated and passed (to the root's owner, then the first aboard, then vacant and taken), the hand-over the holder's alone; the holder undocks and the rest's helm passes, told. sovereignty.test.ts :79 restated (her own port is hers) and its helm handed by the holder; inputs.test.ts's vacated helm passes by rule |
+| E | 5 (MAJOR for the law): the schedule's law not met by what the log tells | CURED IN THE ISLAND (18.5): THE CANONICAL CUT - `landingsBetween`, `Island.canonicalCut`, `followSchedule(..., { cut: 'canonical' })`; THE HOST'S AND THE CLIENT'S SWITCH ARE REQUESTS (universe-directory, netcode-client of this date): until both switch, nothing lands otherwise | (E's commit) | `n-schedule` T1, T1b, T1c, T3: their scenes, verbatim, are the case's (the probe as written flies without the cut, which is opt-in) | `canonicalCut.test.ts` (7): in the reviewer's four scenes the server advanced by the cut in host passes of 1, 5 and 37 ticks is ONE island (the same replicated hash at every control tick), and its replica following the log by the cut after every pass and after every fifth is that island at every control tick (240 control ticks each); a member added and removed by the host (T3); 20 refused levers queued on rails: no landing, no step, every member to the bit; `landingsBetween` itself |
+| D | 4 (MAJOR for an operator): the pile's cost; the host's bound not passed by the server | NOT CURED HERE (the universe's rules field and the server's call are in work); THE PART THAT IS MINE CURED: A PROTECTED PIECE DOES NOT UN-BOUND A PILE (18.6) | (D's commit) | `n-protect` | `protectCap.test.ts` (2): the host asks for 50 and 100 pieces of the dense cloud: 8 protected (the contact pair budget), the rest refused in words; from the second control tick the pairs in contact a step never over 8; the pilot's craft protected beyond the cap; a protection taken back frees a place. The reviewer's numbers stand for the rest: 400 pieces four steps of 123, 104, 78 and 262 ms; 200 launched craft 34 ms a step; protected 20: p99 8.0 ms, 50: 16.6 ms a step (now refused past 8) |
+| F | 6 (MINOR): the docking pilot's three faults | CURED (18.7) | (F's commit) | `n-pilot` M, N, C, E | `dockingPilotFaults.test.ts` (4): the ferry at 60 % at a full station not failed (1.04 % used, its own tanks 2,520.00 -> 2,513.81 kg); a full ferry at a 10 % station reports 1.21 % (the reviewer: -36.4 %); the target turning at 1.5 deg/s 5 m off: the failure in words, then backed off to 7.8 m and stopped, nothing touches in 60 s; the port disarmed 3 m off: named within a second, backed off to 7.7 m |
+| F-t2 | the tests: nascentParts :145 allows 0.5 m for a 0.05 m rule; :205, :207 cannot fail | CURED IN THE TEST | (F's tests commit) | - | :145 held per flight: beyond D and its slop at most 30 ticks (measured 22) or 150 (measured 123, the assembly under thrust), never deeper than 115 / 425 mm; the struck covers: 10 m/s both stand, held (91.2 mm against the ordinary 112.3) and out again; 20 and 40 m/s the lower destroyed in both flights by the same blow (2 collisions, 3 parts) |
+| B | 2 (MAJOR): a pilot not at the helm cannot undock her own craft; nothing passes the helm | CURED: THE TABLE (`COMMAND_AUTHORITY`) and THE HELM BY RULE (18.4) | 86e1c559 (golden flight on its export: 38 of 39) | `n-sovereignty` S2, S2b, S3 | `ownCraft.test.ts` (5 of B): the table; two visitors at an empty station, the second undocks first (S3); the station flown by its owner, a visitor not at the helm arms her port, fires her stack, switches her lamps (the station's stay), undocks, and is refused what moves the vessel (S2); the helm vacated and passed (to the root's owner, then the first aboard, then vacant and taken), the hand-over the holder's alone; the holder undocks and the rest's helm passes, told. sovereignty.test.ts :79 restated (her own port is hers) and its helm handed by the holder; inputs.test.ts's vacated helm passes by rule |
 | C | 3 (MAJOR): `stage`, `abort`, `controlPoint` act on the helm's craft | CURED: THE SEAT'S CRAFT, ALWAYS (18.3); a seat's control point is hers: ISLAND CODEC VERSION 5 | f27cac62 | `n-sovereignty` S2, S2b | `ownCraft.test.ts` (3 of C): the helm passed by the host without a craft (S2) and a helm its holder left taken again (S2b): her stage fires "Service module jettison" of her stack, the station's and Bob's stacks unchanged; her abort sets her craft's lockout only; her control point the station's core refused, her capsule and her port accepted, kept through the bytes. Red before on 0514d546 (b13/red-before-C.log). sovereignty.test.ts :86 asserted unconditionally; openLines' two stage-undock cases seat the pilot in the craft whose stack they fire |
 | A | 1 (MAJOR): a pilot who stages while docked is left in the station, her open throttle driving it | CURED: A SEAT GOES WITH ITS CRAFT AT EVERY DIVISION (18.2) | b4b5bd3a (golden flight on its export: 38 of 39, d534fd6218d2189d; gate: 249 passed, the known 5 red) | `n-nascent` V3 | `seatGoesWithCraft.test.ts` (3): the reviewer's docked flight with two stage presses (her seat in her capsule at its helm, the station's helm vacant and its throttle closed, the speed between the pieces moves by 0.00007 m/s in 7 s with her lever open; the reviewer's 1.8 -> 19.1 m/s); a piece of debris at 30 and 60 m/s destroys a mated port of two ferries (each pilot in her own ferry at its helm). Red before on c54ebc8d |
 
@@ -3212,3 +3223,54 @@ THE `helm` INPUT IS A DELIBERATE HAND-OVER, SENT BY THE PILOT AT THE HELM to a p
 control part); from anyone else 'Not at the helm', to anyone not aboard 'The helm is handed to a pilot aboard'. (The host's
 own grants - ARCHITECTURE 7.5's anchor owner who may take the helm at any time, a request granted after 30 s - are not the
 island's rule: a request if the universe wants them.)
+
+### 18.5 THE CANONICAL CUT (finding 5; `Island.canonicalCut`, schedule.ts `landingsBetween`, `followSchedule` `{ cut: 'canonical' }`)
+
+THE RULE (the lead's): IN A SHARED UNIVERSE AN ISLAND ON RAILS LANDS ONLY AT (i) every control tick, (ii) every tick it
+steps, (iii) every tick a record of its log names (an operation; an accepted input - it steps; an outcome due - at a control
+tick) - AND NOWHERE ELSE; a refused input is no landing as it is no step.
+- `landingsBetween(from, to, log)` (src/sim/island/schedule.ts): THE ONE RULE the host and every replica read - the
+  control ticks, the runs' first ticks and stamps, the operations' stamps in (from, to]. (An island's own events, a conic's
+  or an Armed member's, land every holder of its states alike: they need no record.)
+- `Island.canonicalCut` (the host's setting, not state, like `recordOps`): a rails advance never passes the next control
+  tick; a queued input that will be refused (the levers or the reference of an account not at the helm, judged from what a
+  rails advance does not change) is no landing - it is applied, and refused, at the next landing; AN AUTHORITATIVE ISLAND
+  DOES NOT LAND OFF THE CUT: `advanceTo(t)` short of the next control tick and of every event it knows before it moves
+  stands where it stood. A predicting island (a replica) under it lands where `followSchedule` takes it.
+- `followSchedule(island, log, target, { cut: 'canonical' })`: every rails advance ends at the next landing, so the replica
+  lands at every control tick however long its call. Without the option, as before.
+- THE ISLAND'S OWN `advanceTo` DOES NOT CHANGE FOR A LOCAL SESSION (the option unset): the golden flight lands where it
+  landed. Nothing of the island's bytes changes (the option is not state).
+- THE HOST'S AND THE CLIENT'S SHARES are their packages': requests universe-directory and netcode-client of this date (the
+  host sets the option and ends a pass where the island does not move; the client sets it on its replica and follows by the
+  cut; the two switch together).
+
+### 18.6 Finding 4: NOT CURED HERE, and the protection cap (`IslandImpl.applyNow` 'protect', `pieceOfDebris`)
+
+NOT CURED HERE (the host's bound is the universe's and the server's: its rules field, universe-directory's F17 of 2026-12-08,
+and the shard's call are in work). The reviewer's numbers stand: 400 pieces 8 m apart, the four steps to the first control
+tick 122.8, 103.7, 77.7 and 262.4 ms (567 ms, 337 welds), then a median 2.95 / p99 5.35 ms; 200 pieces each launched as a
+craft (nothing may be welded) 34.2 ms a step at the median, p99 44.1. What `protect` cost the backstop (n-protect): 20
+protected, 11-12 pairs a step and p99 8.0 ms; 50, 35 pairs and 16.6 ms a step; 100, 24.3 ms.
+THE CAP (the lead's): a protected piece of debris keeps every pair it is in out of the weld backstop. Protection is of the piece
+a pilot targets or sits in - the host protects few: THE ISLAND PROTECTS AT MOST `contactPairBudget` PIECES OF DEBRIS AT ONCE
+(the backstop's own number, 8 by default: as many protected pieces as the pairs it lets stand) and refuses a `protect` beyond
+it: 'Protection cap: N pieces of debris protected already, the most the island protects (the contact pair budget, 8)'. A
+piece of debris is one craft that left another and commands nothing (`pieceOfDebris`), whoever attends it; a craft is never
+counted nor refused (the weld rule never takes one). With 50 and 100 asked: 8 protected, the backstop at 8 pairs a step.
+No byte changes (the flag was in the bytes; what is refused is the input). FOR THE HOST: a refused `protect` is told by its
+receipt; a host that asks again every pass journals a refused input every pass (the request of this date says so).
+
+### 18.7 Finding 6: the docking pilot (src/pilot/dockingPilot.ts)
+
+- THE BUDGET IS THE FERRY'S OWN TANKS (`ownRcs`): the RCS propellant of the parts of the craft its port is of, docked or not,
+  against what those tanks hold full; never the vessel's fraction (the assembly's before the undock, the ferry's after).
+- A FAILURE IS FLOWN OUT, NOT DROPPED (`fail`, `safe`): a failure in a phase that flies near the target (depart, retreat,
+  align, approach) first nulls the closing rate and backs off to the stand-off in the target port's turning frame (the SAS on
+  'stability', the lateral motion nulled, at most 120 s), and only then is the failure: "<why>; GIVEN UP: the closing rate
+  nulled, backed off to 7.8 m in front of the port and stopped there (0.030 m/s against it)". The budget is not held while it
+  backs off. The craft is left at rest in the target port's frame (a target that turns carries that frame on; nothing in the
+  60 s after touches, in the case).
+- THE TARGET PORT IS READ AT EVERY LOOK OF ALIGN AND APPROACH (`disarmed`): disarmed by its owner, the failure names it at once
+  ("the target port ... is not armed by its owner (disarmed during the approach): no capture can be made") and the craft
+  backs off.
