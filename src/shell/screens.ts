@@ -15,7 +15,7 @@ import type { VehicleCapabilities } from '@/core/contracts/vehicle';
 import { presentableVehicleIds } from '@/core/access/presentable';
 import { padLocationOf, padsOf } from '@/core/defs/sites';
 import { el, focusable, keyCap, playerText, scrollBox, setText, svgEl, withUnit } from './dom/kit';
-import { leaveOutcome, seatFlown } from './leaveOutcome';
+import { leaveOutcome, standsOnItsPad } from './leaveOutcome';
 import type { HubTab, ShellEvent, ShellState } from './machine';
 import { delayWords } from './notices';
 import { classOutlook, cohortLeadSeconds, launchesPerHour, padRows, type PadRow, type VehicleFit } from './pads';
@@ -1249,9 +1249,10 @@ export function flightMenuScreen(ctx: ScreenCtx, open: (what: 'controls' | 'rule
   let shown = '';
   const live = (): void => {
     const snap = deps.snapshot();
-    // On the pad the sentence follows the seat's state as the pads store states it (flown or not: request shell-menu-10),
-    // and is the same on every universe (a craft never flown is rolled back at the leave: request shell-menu-13).
-    const outcome = snap ? leaveOutcome(snap, rules, deps.format, ctx.practice, seatFlown(ctx.session.stores.pads.get(), snap.activeVesselId)) : null;
+    // A craft that has not cleared its pad goes back to the hangar when it is left, flown or not, on every universe
+    // (request session-switch-14; requests shell-menu-13 and shell-menu-15): off its clamps it is the pads store that
+    // says it still stands on its pad.
+    const outcome = snap ? leaveOutcome(snap, rules, deps.format, ctx.practice, standsOnItsPad(ctx.session.stores.pads.get(), snap.activeVesselId)) : null;
     const vessel = snap && snap.activeVesselId !== null ? snap.vessels.find((v) => v.id === snap.activeVesselId) : undefined;
     // No pause exists: say what the craft does meanwhile, as it is (it does not "keep flying" on the pad).
     const doing = vessel?.situation === 'prelaunch' ? 'Your craft stands on the pad' : vessel?.situation === 'landed' || vessel?.situation === 'splashed' ? 'Your craft is at rest' : 'Nothing is paused: your craft keeps flying';

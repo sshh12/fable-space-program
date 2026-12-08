@@ -57,6 +57,22 @@ function gatedFlat(defs: DefLibrary): { terrain: TerrainProvider; close(): void;
 
 const heavyPads = (defs: DefLibrary, site: string): string[] => defs.sites[site]!.pads.filter((p) => p.class === 'heavy').map((p) => p.id);
 
+/**
+ * SAS, full throttle and the first stage, then the climb until the craft the pilot sits in has CLEARED its pad (the pads
+ * store names it on no pad any more): request session-switch-14 - a craft that has not cleared its pad goes back to the
+ * hangar when its pilot leaves it, so a case about a craft that is left in flight leaves it past the clearance.
+ */
+function climbClear(sim: LocalUniverseSession): void {
+  const id = sim.peek().activeVesselId!;
+  const held = (): boolean => sim.stores.pads.get().some((p) => p.vesselId === id);
+  expect(held()).toBe(true);
+  sim.commands.setSasEnabled(true);
+  sim.setControls(controls({ throttle: 1 }));
+  sim.commands.stage();
+  for (let k = 0; k < 120 * 90 && held(); k++) sim.step();
+  expect(held(), 'clear of its pad').toBe(false);
+}
+
 describe('dispose(): a session is ended for good', () => {
   it('every call that needs the session throws the one sentence afterwards; idempotent; the diagnostics and the stores still answer', async () => {
     const sim = createLocalSession(live, 'lunar-direct', { terrain: flatTerrain(live, { earth: 21.62, moon: -1900 }) });
@@ -194,7 +210,9 @@ describe('cancelSpawn(): a launch that waits for the ground under its pad is wit
     const seated = await kept;
     expect(seated.ok).toBe(true);
     const s = sim.peek();
-    expect(s.vessels).toHaveLength(2);
+    // (RESTATED BY REQUEST session-switch-14, ruling (a): the scenario's craft, which had not cleared its pad, went back
+    // to the hangar when the later launch was seated from its seat - two vessels until then, one now.)
+    expect(s.vessels).toHaveLength(1);
     expect(s.vessels.find((v) => v.id === s.activeVesselId)?.name).toBe('Second');
     sim.dispose();
   });
@@ -214,6 +232,9 @@ describe('cancelSpawn(): a launch that waits for the ground under its pad is wit
     const unflown = second.ok ? second.vesselId : '';
     expect(sim.directory.pilots.get('local')?.vesselId).toBe(unflown);
     expect(taken()).toContain(`${OTHER_SITE}/${padA}`);
+    // (RESTATED BY REQUEST session-switch-14, ruling (a): the scenario's craft, which had not cleared its pad, went back
+    // to the hangar when this launch was seated from its seat. Until then it stayed, and the lists below began with it.)
+    expect(sim.directory.vessels.has(first)).toBe(false);
     sim.snapshot();
     // A third launch is asked while the tiles are slow, frames go by, and the player backs out.
     g.close();
@@ -224,7 +245,7 @@ describe('cancelSpawn(): a launch that waits for the ground under its pad is wit
     for (let k = 0; k < 60; k++) sim.advance(1 / 60);
     // WHILE THE REQUEST WAITS NOTHING HAS CHANGED: the craft that was never flown stands on its pad with the pilot in it.
     expect(sim.directory.pilots.get('local')?.vesselId).toBe(unflown);
-    expect(sim.peek().vessels.map((v) => v.id)).toEqual([first, unflown]);
+    expect(sim.peek().vessels.map((v) => v.id)).toEqual([unflown]);
     expect(await sim.universe.cancelSpawn()).toEqual({ ok: true });
     await spawned;
     expect(answer).toEqual({ ok: false, reason: 'The launch request was withdrawn by the player', alternative: null });
@@ -235,7 +256,7 @@ describe('cancelSpawn(): a launch that waits for the ground under its pad is wit
     // THE CONTRACT: "the pilot keeps the seat it had".
     expect(sim.directory.pilots.get('local')?.vesselId).toBe(unflown);
     expect(after.activeVesselId).toBe(unflown);
-    expect(after.vessels.map((v) => v.id)).toEqual([first, unflown]);
+    expect(after.vessels.map((v) => v.id)).toEqual([unflown]);
     expect(sim.directory.vessels.get(unflown)?.status).not.toBe('tombstone');
     expect(after.events.filter((e) => e.type === 'padReleased' || e.type === 'vesselRemoved' || e.type === 'activeVesselChanged')).toEqual([]);
     expect(taken()).toContain(`${OTHER_SITE}/${padA}`);
@@ -244,41 +265,49 @@ describe('cancelSpawn(): a launch that waits for the ground under its pad is wit
     expect(third.ok).toBe(true);
     const seated = sim.snapshot();
     expect(seated.activeVesselId).toBe(third.ok ? third.vesselId : null);
-    expect(seated.vessels.map((v) => v.id)).toEqual([first, third.ok ? third.vesselId : '']);
+    expect(seated.vessels.map((v) => v.id)).toEqual([third.ok ? third.vesselId : '']);
     expect(seated.events.filter((e) => e.type === 'padReleased').map((e) => (e.type === 'padReleased' ? `${e.vesselId}:${e.padId}:${e.reason}` : ''))).toEqual([`${unflown}:${padA}:rolledBack`]);
     expect(seated.events.filter((e) => e.type === 'vesselRemoved').map((e) => e.vesselId)).toEqual([unflown]);
     expect(taken().filter((p) => p.startsWith(OTHER_SITE))).toEqual([`${OTHER_SITE}/${padA}`]);
     for (let k = 0; k < 120; k++) sim.advance(1 / 60);
-    expect(sim.peek().vessels).toHaveLength(2);
+    expect(sim.peek().vessels).toHaveLength(1);
     sim.dispose();
   });
 
-  it('the craft that stood unflown on the pad is flown while the launch waits: it keeps its pad and the launch is refused with another pad', async () => {
+  it('the craft that stood unflown on the pad is flown while the launch waits: it has not cleared its pad, so the launch from its seat rolls it back when it is seated (request session-switch-14, ruling (a): until then it kept its pad and the launch was refused with another)', async () => {
     const g = gatedFlat(live);
     const sim = createLocalSession(live, 'lunar-direct', { terrain: g.terrain });
     await sim.ready;
     const [padA, padB] = heavyPads(live, OTHER_SITE) as [string, string];
     const ask = (pad: string, name: string): Promise<SeatResult> => sim.universe.spawn({ vehicleId: sim.scenario.vehicle, site: OTHER_SITE, pad, slot: { kind: 'live' }, name });
+    sim.universe.subscribe({ padSites: [OTHER_SITE] });
+    const first = sim.active!.id;
     const second = await ask(padA, 'On the pad');
     expect(second.ok).toBe(true);
     const id = second.ok ? second.vesselId : '';
+    // (This launch was asked from the seat of the scenario's craft, which had not cleared its pad: it went back to the hangar.)
+    expect(sim.snapshot().events.flatMap((e) => (e.type === 'padReleased' ? [e.vesselId] : []))).toEqual([first]);
     g.close();
     const waiting = ask(padA, 'Again');
     await new Promise((r) => setTimeout(r, 10));
     // The pilot flies the craft she sits in after all (the first live lever), on its pad still.
     sim.setControls(controls({ throttle: 0.01 }));
     sim.setControls(controls());
+    expect(sim.stores.pads.get().find((p) => p.padId === padA && p.siteId === OTHER_SITE)).toMatchObject({ state: 'occupied', vesselId: id });
     g.open();
-    const refusedLaunch = await waiting;
-    expect(refusedLaunch).toMatchObject({ ok: false, reason: expect.stringMatching(/^On the pad was flown while the launch waited/) as unknown, alternative: { site: OTHER_SITE, pad: padB, slot: { kind: 'live' } } });
+    const again = await waiting;
+    expect(again.ok).toBe(true);
     const s = sim.snapshot();
-    expect(sim.directory.pilots.get('local')?.vesselId).toBe(id);
-    expect(s.activeVesselId).toBe(id);
-    expect(s.vessels).toHaveLength(2);
-    expect(s.events.filter((e) => e.type === 'padReleased' || e.type === 'vesselRemoved')).toEqual([]);
-    // The session takes the next request, on the pad it was offered.
+    expect(s.activeVesselId).toBe(again.ok ? again.vesselId : null);
+    expect(sim.directory.vessels.has(id)).toBe(false);
+    expect(s.vessels).toHaveLength(1);
+    // It stands where the craft it rolled back stood.
+    expect(sim.stores.pads.get().find((p) => p.padId === padA && p.siteId === OTHER_SITE)).toMatchObject({ state: 'reserved', vesselId: again.ok ? again.vesselId : '' });
+    expect(s.events.filter((e) => e.type === 'padReleased').map((e) => (e.type === 'padReleased' ? `${e.vesselId}:${e.padId}:${e.reason}` : ''))).toEqual([`${id}:${padA}:rolledBack`]);
+    // The session takes the next request, on another pad: the one seated now goes back in its turn.
     expect((await ask(padB, 'Third')).ok).toBe(true);
-    expect(sim.peek().vessels).toHaveLength(3);
+    expect(sim.peek().vessels).toHaveLength(1);
+    expect(sim.stores.launchQueue.get()).toBeNull();
     sim.dispose();
   });
 
@@ -311,7 +340,9 @@ describe('cancelSpawn(): a launch that waits for the ground under its pad is wit
     expect(sim.policy.stateOf('pad'), "the later launch's pad slot").toBe('in');
     expect(sim.policy.bodyOf('pad')).toBe(live.sites[OTHER_SITE]!.bodyId);
     const s = sim.peek();
-    expect(s.vessels).toHaveLength(2);
+    // (RESTATED BY REQUEST session-switch-14, ruling (a): the scenario's craft, which had not cleared its pad, went back
+    // to the hangar when the later launch was seated from its seat.)
+    expect(s.vessels).toHaveLength(1);
     expect(s.activeVesselId).toBe(seated.ok ? seated.vesselId : null);
     sim.dispose();
   });
@@ -321,10 +352,9 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
   it('a seat left in a burn in the air: activeVesselId is null, the singleton blocks are neutral, the craft flies on in the snapshot; the seat taken again names it', async () => {
     const sim = createLocalSession(live, 'lunar-direct', { terrain: flatTerrain(live, { earth: 21.62, moon: -1900 }) });
     await sim.ready;
-    sim.commands.setSasEnabled(true);
-    sim.setControls(controls({ throttle: 1 }));
-    sim.commands.stage();
-    for (let k = 0; k < 120 * 10; k++) sim.step();
+    // (Up past its pad's clearance - it was 10 s of the climb until request session-switch-14: a craft left short of
+    // the clearance goes back to the hangar, and this case is about one that flies on.)
+    climbClear(sim);
     const up = sim.peek();
     const id = up.activeVesselId!;
     expect(id).toBe(sim.active!.id);
@@ -406,10 +436,9 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
   it('the craft that was left is lost and nothing else of hers flies: no vessel is named, and the frames go on', async () => {
     const sim = createLocalSession(live, 'lunar-direct', { terrain: flatTerrain(live, { earth: 21.62, moon: -1900 }) });
     await sim.ready;
-    sim.commands.setSasEnabled(true);
-    sim.setControls(controls({ throttle: 1 }));
-    sim.commands.stage();
-    for (let k = 0; k < 120 * 25; k++) sim.step();
+    // (Up past its pad's clearance - it was 25 s of the climb until request session-switch-14: a craft left short of
+    // the clearance goes back to the hangar, and this case is about one that is left and lost.)
+    climbClear(sim);
     const id = sim.active!.id;
     await sim.universe.detach();
     expect(sim.peek().activeVesselId).toBeNull();
@@ -437,10 +466,9 @@ describe('between ships: after detach() the snapshot names no active vessel (sim
     const parked = orbiter(live, 'second', CAPSULE, earth.mu, earth.radius + 300_000);
     parked.name = 'Second';
     sim.addVessel(parked, 'earth');
-    sim.commands.setSasEnabled(true);
-    sim.setControls(controls({ throttle: 1 }));
-    sim.commands.stage();
-    for (let k = 0; k < 120 * 25; k++) sim.step();
+    // (Up past its pad's clearance - it was 25 s of the climb until request session-switch-14: a craft left short of
+    // the clearance goes back to the hangar, and this case is about one that is left and lost.)
+    climbClear(sim);
     const id = sim.active!.id;
     expect(await sim.universe.detach()).toEqual({ ok: true });
     // Her frame loop still holds the throttle lever at 1, as the app's input does, while the craft she left falls back and is lost.

@@ -10,8 +10,9 @@
  * stands on its pad when its pilot leaves it goes back to the hangar and the pad is released, flown or not): the
  * first two cases asserted that a craft flown by a lever or by a stage "stays on its pad (U16)" when it is left. It
  * is flown (the pad board says 'occupied', it is a ship of hers while she sits in it), and it is rolled back at the
- * leave all the same: it has not left its pad. The line ("flown" matters once the clamps are released) and the
- * other ways of leaving are held in leaveOnPad.test.ts.
+ * leave all the same: it has not left its pad. The line ("flown" matters once the craft has CLEARED its pad: the
+ * rules' pads.clearAltitude over it and pads.clearDistance from it, the lead's ruling (b)) and the other ways of
+ * leaving are held in leaveOnPad.test.ts.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';

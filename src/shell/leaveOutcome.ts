@@ -34,38 +34,39 @@ export function shouldGuardUnload(s: SimSnapshot): boolean {
 }
 
 /**
- * Whether the session HAS FLOWN TO the craft it sits in, as the pads store states it (`PadState.state` of the
- * pad the craft stands on: 'reserved' = a seat nobody has flown to yet, the hold "through briefing and transit";
- * 'occupied' = the craft was flown: a live input since its seat). Null when the craft stands on no pad of the
- * stores (it has left its pad, or the session watches no pad of its site).
+ * Whether the craft STILL STANDS ON ITS PAD - has not cleared it - as the pads store states it: true when a pad of the
+ * store, 'reserved' or 'occupied', names it (a shared universe keeps a vehicle on its pad's record until it has
+ * cleared the pad, src/universe/pads.ts `padCleared`; a `LocalSession` likewise, src/session/local.ts `onPad`); null
+ * when none does - it has cleared its pad, or the store watches no pad of its site: not stated.
  */
-export function seatFlown(pads: readonly Pick<PadState, 'vesselId' | 'state'>[], vesselId: string | null): boolean | null {
+export function standsOnItsPad(pads: readonly Pick<PadState, 'vesselId' | 'state'>[], vesselId: string | null): true | null {
   if (vesselId === null) return null;
-  const pad = pads.find((p) => p.vesselId === vesselId);
-  return !pad ? null : pad.state === 'occupied' ? true : pad.state === 'reserved' ? false : null;
+  return pads.some((p) => p.vesselId === vesselId && (p.state === 'reserved' || p.state === 'occupied')) ? true : null;
 }
 
 /**
  * `practice`: a LocalSession (offline): nothing of it is kept, and the lines say so instead of the retention rule.
+ * `onItsPad`: whether the craft still stands on its pad (`standsOnItsPad`); null or absent = not stated.
  *
- * ON THE PAD - THE CRAFT IN ITS CLAMPS, `situation` 'prelaunch' - THERE IS ONE SENTENCE, FLOWN OR NOT, ON EVERY
- * UNIVERSE (request session-switch-14, the lead's decision of 2026-12-08: "one rule in every universe - a craft that
- * stands on its pad when its pilot leaves it goes back to the hangar"): "<name> goes back to the hangar and the pad is
- * released. Nothing is lost, and nothing is added to My Ships." The page's own universe (a `LocalSession`: its
- * `detach`, `attach` and `cycleActiveVessel` roll such a craft back and free its pad in the command's turn) and a
- * server's (the directory gives the pad up at the leave: src/universe/sessions.ts `leaveSeat` -> pads.ts
- * `padGivenUp`) do it alike. "Flown" matters once the craft has LEFT its pad - the clamps' release, the line of
- * src/session/local.ts `onPad` - and a craft out of its clamps keeps the sentences of where it is (on the ground:
- * "stays where it is").
+ * A CRAFT THAT HAS NOT CLEARED ITS PAD GOES BACK TO THE HANGAR WHEN IT IS LEFT, FLOWN OR NOT, ON EVERY UNIVERSE
+ * (request session-switch-14 and the lead's rulings of 2026-12-08: "one rule in every universe"; the line is the
+ * pad's clearance, the rules' `pads.clearAltitude` over the pad and `pads.clearDistance` from it). So there is ONE
+ * SENTENCE for it, wherever it is short of the clearance: "<name> goes back to the hangar and the pad is released.
+ * Nothing is lost, and nothing is added to My Ships." - in its clamps (`situation` 'prelaunch', which can only be on
+ * its pad), and OFF ITS CLAMPS AND NOT YET CLEAR, where the situation alone would say "flies on unattended" (50 m up)
+ * or "stays where it is" (hopped and down on the pad again): there the pads store says it (`onItsPad`). The status
+ * says what the craft is doing; the lines say only what leaving does, and a craft that goes back has nothing else to
+ * lose (no throttle line, no retention line). The page's own universe (a `LocalSession`: `detach`, `attach`,
+ * `cycleActiveVessel` and a launch from the seat roll such a craft back and free its pad) and a server's (the
+ * directory gives the pad up at the leave: src/universe/sessions.ts `leaveSeat` -> pads.ts `padGivenUp`) do it alike.
+ * A craft that has cleared its pad keeps the sentences of where it is.
  * HISTORY: from 2026-12-03 (request shell-menu-10) a craft that WAS flown "stays on its pad" and was kept in My
  * Ships, and until 2026-12-08 (requests session-switch-12, shell-menu-13) a never-flown one waited on its pad on the
- * page's own universe; both sentences are gone with those behaviours.
- * `_flown` (`seatFlown`: the pads store's 'occupied' or 'reserved') NO LONGER CHANGES ANY LINE and is not read; the
- * flight menu (src/shell/screens.ts, not this round's path) still passes it, and the parameter goes when it stops
- * (request shell-menu-15). FOR app-integration-2: where a server holds the pad for the reservation's seconds after a
- * leave, the sentence follows `PadState.state` and those seconds.
+ * page's own universe; both sentences are gone with those behaviours. The fifth argument was `seatFlown` (flown or
+ * not) until request shell-menu-15. FOR app-integration-2: where a server holds the pad for the reservation's
+ * seconds after a leave, the sentence follows `PadState.state` and those seconds.
  */
-export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<NumberFormat, 'apsis' | 'duration' | 'number'>, practice = false, _flown: boolean | null = null): LeaveOutcome | null {
+export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<NumberFormat, 'apsis' | 'duration' | 'number'>, practice = false, onItsPad: true | null = null): LeaveOutcome | null {
   const formatApsis = fmt.apsis;
   const formatDuration = fmt.duration;
   const v = activeOf(s);
@@ -79,35 +80,32 @@ export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<Num
   if (powered) statusParts.push(`ENGINES FIRING ${Math.round(r.throttle * 100)} %`);
   if (r.sasEnabled) statusParts.push(`SAS ${r.sasMode.replace(/([A-Z])/g, ' $1').toUpperCase()}`);
 
+  if (v.situation === 'prelaunch' || onItsPad === true) {
+    statusParts.unshift(situationWord(v.situation, r, formatApsis));
+    // Rolled back at the leave, flown or not, not kept: a craft that has not cleared its pad is no ship of the account (ARCHITECTURE 9.4, 15.5).
+    lines.push(practice ? `${name} is taken off the pad. Practice keeps nothing.` : `${name} goes back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships.`);
+    return { status: statusParts.join(' · '), lines, tone: 'calm' };
+  }
   if (powered) {
     caution = true;
     lines.push(`The throttle closes the moment you leave (it is at ${Math.round(r.throttle * 100)} %).`);
   }
   const impact = s.patches.current.find((p) => p.endReason === 'impact');
+  statusParts.unshift(situationWord(v.situation, r, formatApsis));
   switch (v.situation) {
-    case 'prelaunch':
-      statusParts.unshift('ON THE PAD');
-      // Rolled back at the leave, flown or not, not kept: a craft that has not left its pad is no ship of the account (ARCHITECTURE 9.4, 15.5).
-      lines.push(practice ? `${name} is taken off the pad. Practice keeps nothing.` : `${name} goes back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships.`);
-      return { status: statusParts.join(' · '), lines, tone: 'calm' };
     case 'landed':
     case 'splashed':
-      statusParts.unshift(v.situation === 'landed' ? 'LANDED' : 'SPLASHED DOWN');
       lines.push(`${name} stays where it is.`);
       break;
     case 'orbiting':
-      // Above the body's true (flattened) surface, as the HUD's orbit block states them (src/ui/model.ts `shownApsides`; request presentation-sweep-12).
-      statusParts.unshift(`ORBITING · ${formatApsis(r.apoapsisAltitudeAsl)} × ${formatApsis(r.periapsisAltitudeAsl)}`);
       lines.push(`${name} stays in its orbit (periapsis ${formatApsis(r.periapsisAltitudeAsl)}).`);
       break;
     case 'escaping':
-      statusParts.unshift('ESCAPING');
       lines.push(`${name} coasts on along its escape path.`);
       break;
     case 'flying':
     case 'suborbital': {
       caution = true;
-      statusParts.unshift(v.situation === 'flying' ? 'IN THE ATMOSPHERE' : 'SUBORBITAL');
       if (impact) lines.push(`${name} is on a course to the ground and reaches it in ${formatDuration(impact.tEnd - s.ut)}: nobody fires a stage or opens a parachute for you.`);
       else lines.push(`${name} flies on unattended until it comes to rest: nobody fires a stage or opens a parachute for you.`);
       break;
@@ -120,4 +118,24 @@ export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<Num
   // What renews what (ARCHITECTURE 15.5): the owner's last SESSION, and any session renews every craft.
   lines.push(practice ? 'This is Practice: nothing is kept when you leave.' : `It is saved in My Ships. ${retentionSentence(rules, fmt)}`);
   return { status: statusParts.join(' · '), lines, tone: caution ? 'caution' : 'calm' };
+}
+
+/** The first word of the status: where the craft is. (In orbit, the apsides above the body's true surface, as the HUD's orbit block states them: src/ui/model.ts `shownApsides`; request presentation-sweep-12.) */
+function situationWord(situation: VesselSnapshot['situation'], r: SimSnapshot['readouts'], formatApsis: NumberFormat['apsis']): string {
+  switch (situation) {
+    case 'prelaunch':
+      return 'ON THE PAD';
+    case 'landed':
+      return 'LANDED';
+    case 'splashed':
+      return 'SPLASHED DOWN';
+    case 'orbiting':
+      return `ORBITING · ${formatApsis(r.apoapsisAltitudeAsl)} × ${formatApsis(r.periapsisAltitudeAsl)}`;
+    case 'escaping':
+      return 'ESCAPING';
+    case 'flying':
+      return 'IN THE ATMOSPHERE';
+    case 'suborbital':
+      return 'SUBORBITAL';
+  }
 }

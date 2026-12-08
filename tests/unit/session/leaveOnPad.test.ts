@@ -1,18 +1,26 @@
 /**
- * REQUEST session-switch-14 (the lead's decision of 2026-12-08): ONE RULE IN EVERY UNIVERSE - A CRAFT THAT STANDS ON
- * ITS PAD WHEN ITS PILOT LEAVES IT GOES BACK TO THE HANGAR AND THE PAD IS RELEASED, flown or not. "Flown" matters once
- * the craft has LEFT its pad, and THE LINE IS THE CLAMPS' RELEASE (src/session/local.ts, `onPad`): the tick its ship
- * row states as `liftoffTick`. Leaving is leaving however it is done: `detach`, `attach` to another vessel,
- * `cycleActiveVessel`. tests/unit/session/leaveNeverFlown.test.ts holds the throttle and the stage in the clamps.
+ * REQUEST session-switch-14 WITH THE LEAD'S RULINGS OF 2026-12-08: ONE RULE IN EVERY UNIVERSE - A CRAFT THAT HAS NOT
+ * CLEARED ITS PAD WHEN ITS PILOT LEAVES IT GOES BACK TO THE HANGAR AND THE PAD IS RELEASED, flown or not. "Flown" matters
+ * once the craft has LEFT its pad, and THE LINE IS THE PAD'S CLEARANCE as the shared directory states it
+ * (src/universe/pads.ts `clearOfPad`: above the rules' `pads.clearAltitude` over the pad's point and more than
+ * `pads.clearDistance` from it; src/session/local.ts `onPad`, `notePads`). Leaving is leaving however it is done:
+ * `detach`, `attach` to another vessel, `cycleActiveVessel`, and a launch from the seat (ruling (a)).
+ * tests/unit/session/leaveNeverFlown.test.ts holds the throttle and the stage in the clamps.
  *
- * Here: the line itself (one tick before the release the craft is rolled back, at the release it is kept); a craft
- * that lifted off and came down on its pad again is a ship that flew and is kept; cycling and attaching away from a
- * craft on its pad roll it back in the same turn; the scenario's own craft, flown from its start, likewise.
+ * Here: the line itself (one physics step before the session finds the craft clear of its pad, some 1,500 m over it,
+ * the craft left goes back to the hangar; at that step it is a ship of hers and is kept); a craft that lifted off and
+ * came down on its pad again has not cleared it and goes back (until the ruling it was kept: it had left its clamps);
+ * cycling to a ship of hers, attaching to one, and a launch from the seat roll the craft on its pad back in the same
+ * turn; the scenario's own craft, flown from its start, likewise. And no launch of a LocalSession waits for its pad.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { SimEvent } from '@/core/contracts/sim';
+import { quat } from '@/core/math/quat';
+import { v3 } from '@/core/math/vec3';
 import { createLocalSession, type LocalUniverseSession } from '@/session';
+import { dirFromLatLon } from '@/sim/frames/bodyFrames';
+import { orbiter } from '../sim-island/helpers';
 import { controls, flatTerrain, loadLibrary } from './fixtures';
 import { inconsistencies } from './helpers';
 
@@ -60,58 +68,73 @@ function touch(sim: LocalUniverseSession): void {
 }
 const padOf = (sim: LocalUniverseSession, pad: string) => sim.stores.pads.get().find((p) => p.siteId === siteId() && p.padId === pad);
 const shipOf = (sim: LocalUniverseSession, vesselId: string) => sim.stores.ships.get().find((s) => s.vesselId === vesselId);
-const situationOf = (sim: LocalUniverseSession, vesselId: string) => sim.peek().vessels.find((v) => v.id === vesselId)?.situation;
 const rolledBack = (events: readonly SimEvent[], vesselId: string): number => events.filter((e) => e.type === 'padReleased' && e.vesselId === vesselId && e.reason === 'rolledBack').length;
+/** The rule's own measure of the craft against its pad (src/universe/host.ts `range`): its height over the pad's point and its distance from it. */
+function overPad(sim: LocalUniverseSession, vesselId: string, pad: string): { height: number; distance: number } {
+  const s = sim.peek();
+  const v = s.vessels.find((x) => x.id === vesselId)!;
+  const point = sim.directory.padPoints().get(`${siteId()}/${pad}`)!;
+  const radius = defs.bodies[point.bodyId]!.radius + point.altitude;
+  const at = v3.scale(quat.rotate(sim.frames.orientAt(point.bodyId, s.simUt), dirFromLatLon(point.latitude, point.longitude)), radius);
+  return { height: v3.len(v.r) - radius, distance: v3.dist(v.r, at) };
+}
 
-describe('THE LINE IS THE CLAMPS\' RELEASE: the tick the ship row states as its lift-off', () => {
-  /** Full throttle, the first stage (its engines, and the clamps released when they carry the craft), then one physics step at a time until the clamps are released. */
-  async function toTheRelease(): Promise<{ sim: LocalUniverseSession; id: string; pad: string; steps: number }> {
+describe("THE LINE IS THE PAD'S CLEARANCE (the rules' pads.clearAltitude and pads.clearDistance, as the shared directory measures them)", () => {
+  /** Full throttle and the first stage on a heavy pad, straight up, one physics step at a time for `steps` steps, or until the rule's measure finds it clear of its pad. */
+  async function climb(steps: number | null): Promise<{ sim: LocalUniverseSession; id: string; pad: string; steps: number }> {
+    const rules = defs.rules!['local']!.pads;
     const sim = await universe();
     const pad = heavyPads()[0]!;
-    const id = await launch(sim, pad, 'At the line');
+    const id = await launch(sim, pad, 'Climber');
     rest(sim, 10);
+    sim.commands.setSasEnabled(true);
     sim.setControls(controls({ throttle: 1 }));
     expect(sim.commands.stage()).toEqual({ ok: true });
-    let steps = 0;
-    for (; steps < 120 * 30 && shipOf(sim, id)!.liftoffTick === null; steps++) sim.step();
-    expect(shipOf(sim, id)!.liftoffTick, 'the clamps were released').not.toBeNull();
-    return { sim, id, pad, steps };
+    const clear = (): boolean => {
+      const m = overPad(sim, id, pad);
+      return m.height > rules.clearAltitude && m.distance > rules.clearDistance;
+    };
+    let k = 0;
+    for (; steps === null ? k < 120 * 90 && !clear() : k < steps; k++) sim.step();
+    return { sim, id, pad, steps: k };
   }
 
-  it('one physics step before the release - full thrust, the clamps still closed - the craft left goes back to the hangar; at the release it has left its pad and is kept', async () => {
-    const at = await toTheRelease();
-    expect(at.steps).toBeGreaterThan(1);
-    expect(situationOf(at.sim, at.id)).not.toBe('prelaunch');
+  it('one physics step before the craft is clear of its pad by the rule - some 1,500 m over it, out of its clamps long since - the craft left goes back to the hangar; at that step it has left its pad and is kept', async () => {
+    const rules = defs.rules!['local']!.pads;
+    const at = await climb(null);
+    const clear = overPad(at.sim, at.id, at.pad);
+    expect(clear.height).toBeGreaterThan(rules.clearAltitude);
+    expect(clear.distance).toBeGreaterThan(rules.clearDistance);
+    expect(shipOf(at.sim, at.id)!.liftoffTick, 'its clamps were released half a minute before').not.toBeNull();
 
-    // The same flight to the step before (the session is deterministic): the clamps closed, the engines at full thrust.
-    const sim = await universe();
-    const id = await launch(sim, at.pad, 'At the line');
-    expect(id).toBe(at.id);
-    rest(sim, 10);
-    sim.setControls(controls({ throttle: 1 }));
-    expect(sim.commands.stage()).toEqual({ ok: true });
-    for (let k = 0; k < at.steps - 1; k++) sim.step();
-    expect(shipOf(sim, id)!.liftoffTick).toBeNull();
-    expect(situationOf(sim, id)).toBe('prelaunch');
-    expect(sim.peek().readouts.thrust).toBeGreaterThan(0);
-    expect(await sim.universe.detach()).toEqual({ ok: true });
-    expect(sim.directory.vessels.has(id), 'before the line: rolled back').toBe(false);
-    expect(padOf(sim, at.pad)).toMatchObject({ state: 'free', vesselId: null });
-    expect(rolledBack(sim.snapshot().events, id)).toBe(1);
-    expect(inconsistencies(sim)).toEqual([]);
-    sim.dispose();
+    // The same flight to the step before (the session is deterministic): not clear yet.
+    const before = await climb(at.steps - 1);
+    expect(before.id).toBe(at.id);
+    const below = overPad(before.sim, before.id, before.pad);
+    console.log(`the clearance: at step ${at.steps} ${clear.height.toFixed(2)} m over the pad, ${clear.distance.toFixed(2)} m from it; one step before ${below.height.toFixed(2)} m (the rule: ${rules.clearAltitude} m and ${rules.clearDistance} m)`);
+    expect(below.height).toBeLessThanOrEqual(rules.clearAltitude);
+    expect(padOf(before.sim, before.pad), 'not clear: the pad is still its').toMatchObject({ state: 'occupied', vesselId: before.id });
+    expect(before.sim.peek().vessels.find((v) => v.id === before.id)!.situation).toBe('flying');
+    const answer = before.sim.universe.detach();
+    expect(padOf(before.sim, before.pad), 'the board, in the turn of the leave').toMatchObject({ state: 'free', vesselId: null });
+    expect(await answer).toEqual({ ok: true });
+    expect(before.sim.directory.vessels.has(before.id), 'before the line: rolled back, in flight').toBe(false);
+    expect(rolledBack(before.sim.snapshot().events, before.id)).toBe(1);
+    expect(inconsistencies(before.sim)).toEqual([]);
+    before.sim.dispose();
 
-    // At the release: a ship that has left its pad, kept by the rules (U16: the throttle closed, it flies on unattended).
+    // At the step it is clear: a ship of hers, kept by the rules (U16: the throttle closed, it flies on unattended); the
+    // pad is free (the session measures at the leave as well as at its control ticks).
     expect(await at.sim.universe.detach()).toEqual({ ok: true });
+    expect(padOf(at.sim, at.pad)).toMatchObject({ state: 'free', vesselId: null });
     expect(at.sim.directory.vessels.has(at.id), 'at the line: kept').toBe(true);
     expect(shipOf(at.sim, at.id)).toBeDefined();
     expect(rolledBack([...at.sim.snapshot().events, ...rest(at.sim, 30)], at.id)).toBe(0);
-    expect(at.sim.directory.vessels.has(at.id)).toBe(true);
     expect(inconsistencies(at.sim)).toEqual([]);
     at.sim.dispose();
   });
 
-  it('a craft that lifted off and came down on its pad again is a ship that flew: left there, it is kept', async () => {
+  it('a craft that lifted off and came down on its pad again has NOT cleared it: left there, it goes back to the hangar (it was kept until the ruling: it had left its clamps)', async () => {
     const sim = await universe();
     const pad = heavyPads()[0]!;
     const id = await launch(sim, pad, 'Hopper');
@@ -161,69 +184,107 @@ describe('THE LINE IS THE CLAMPS\' RELEASE: the tick the ship row states as its 
     expect(away, 'metres from where it stood').toBeLessThan(5);
     expect(now.readouts.altitudeRadar - h0, 'metres over where it stood').toBeLessThan(3);
     expect(Math.abs(now.readouts.verticalSpeed)).toBeLessThan(0.5);
-    const row = shipOf(sim, id)!;
-    expect(row.liftoffTick, 'it left its pad').not.toBeNull();
-    console.log(`hopper: ${steps} steps up and down, ${top.toFixed(1)} m up; down ${away.toFixed(2)} m from where it stood, ${(now.readouts.altitudeRadar - h0).toFixed(2)} m over it, ${back.situation}; the pad board: ${JSON.stringify(padOf(sim, pad))}`);
-    expect(await sim.universe.detach()).toEqual({ ok: true });
-    expect(sim.directory.vessels.has(id), 'a ship that flew is kept').toBe(true);
-    expect(shipOf(sim, id)).toBeDefined();
-    expect(rolledBack([...sim.snapshot().events, ...rest(sim, 30)], id)).toBe(0);
+    expect(shipOf(sim, id)!.liftoffTick, 'it lifted off').not.toBeNull();
+    expect(padOf(sim, pad), 'it never cleared its pad: the pad is its').toMatchObject({ state: 'occupied', vesselId: id });
+    console.log(`hopper: ${steps} steps up and down, ${top.toFixed(1)} m up; down ${away.toFixed(2)} m from where it stood, ${(now.readouts.altitudeRadar - h0).toFixed(2)} m over it, ${back.situation}`);
+    const answer = sim.universe.detach();
+    expect(padOf(sim, pad), 'the board, in the turn of the leave').toMatchObject({ state: 'free', vesselId: null });
+    expect(await answer).toEqual({ ok: true });
+    expect(sim.directory.vessels.has(id), 'not cleared: rolled back').toBe(false);
+    expect(sim.stores.ships.get()).toEqual([]);
+    expect(rolledBack(sim.snapshot().events, id)).toBe(1);
     expect(inconsistencies(sim)).toEqual([]);
     sim.dispose();
   });
 });
 
-describe('leaving is leaving however it is done: a craft on its pad that the pilot switches away from goes back to the hangar in the same turn', () => {
-  it('cycleActiveVessel away from a flown craft on its pad: rolled back, its pad free when the command answers; attach away from one: the same; and the last, left, the same', async () => {
+describe('leaving is leaving however it is done: a craft on its pad that the pilot switches away from, or launches from, goes back to the hangar in the same turn', () => {
+  it('cycleActiveVessel away from a flown craft on its pad, to a ship of hers 5 km over it: rolled back, its pad free when the command answers', async () => {
+    const sim = await universe();
+    const pad = heavyPads()[0]!;
+    const a = await launch(sim, pad, 'Alpha');
+    rest(sim, 10);
+    touch(sim);
+    expect(padOf(sim, pad)).toMatchObject({ state: 'occupied', vesselId: a });
+    // A ship of hers within the seat reach: a capsule 5 km over the pad, moving with the ground (it falls; it is cycled to at once).
+    const own = sim.peek().vessels.find((v) => v.id === a)!;
+    const earth = defs.bodies[own.bodyId]!;
+    const second = orbiter(defs, 'second', 7, earth.mu, earth.radius);
+    second.name = 'Second';
+    second.r = v3.add(own.r, v3.scale(v3.normalize(own.r), 5000));
+    second.v = v3.clone(own.v);
+    second.q = quat.clone(own.q);
+    sim.addVessel(second, own.bodyId);
+    rest(sim, 2);
+    let told = 0;
+    const stop = sim.stores.pads.subscribe(() => told++);
+    expect(sim.commands.cycleActiveVessel(1)).toEqual({ ok: true });
+    expect(padOf(sim, pad), 'the board, read in the turn of the cycle').toMatchObject({ state: 'free', vesselId: null });
+    expect(told).toBeGreaterThan(0);
+    stop();
+    expect(sim.directory.vessels.has(a)).toBe(false);
+    const s = sim.snapshot();
+    expect(s.activeVesselId).toBe('second');
+    expect(rolledBack(s.events, a)).toBe(1);
+    expect(s.events.filter((e) => e.type === 'activeVesselChanged').map((e) => e.type === 'activeVesselChanged' && [e.vesselId, e.previousVesselId])).toEqual([['second', a]]);
+    expect(s.vessels.map((v) => v.id)).not.toContain(a);
+    expect(inconsistencies(sim)).toEqual([]);
+    sim.dispose();
+  });
+
+  it('attach away from a craft on its pad, to a ship of hers in orbit: rolled back, its pad free when the command answers', async () => {
+    const sim = await universe();
+    const pad = heavyPads()[0]!;
+    const a = await launch(sim, pad, 'Alpha');
+    rest(sim, 10);
+    const earth = defs.bodies[defs.sites[siteId()]!.bodyId]!;
+    const parked = orbiter(defs, 'parked', 7, earth.mu, earth.radius + 300_000);
+    parked.name = 'Parked';
+    sim.addVessel(parked, earth.id);
+    rest(sim, 2);
+    expect(padOf(sim, pad)).toMatchObject({ state: 'reserved', vesselId: a });
+    expect(await sim.universe.attach('parked')).toMatchObject({ ok: true, vesselId: 'parked' });
+    expect(padOf(sim, pad), 'the board when attach has answered').toMatchObject({ state: 'free', vesselId: null });
+    expect(sim.directory.vessels.has(a)).toBe(false);
+    const s = sim.snapshot();
+    expect(s.activeVesselId).toBe('parked');
+    expect(rolledBack(s.events, a)).toBe(1);
+    expect(inconsistencies(sim)).toEqual([]);
+    sim.dispose();
+  });
+
+  it('A LAUNCH FROM THE SEAT IS LEAVING IT (ruling (a)): the flown craft on its pad goes back when the next is seated, on another pad or on its own; no launch waits for its pad', async () => {
     const sim = await universe();
     const [padA, padB] = heavyPads() as [string, string];
     const a = await launch(sim, padA, 'Alpha');
     rest(sim, 10);
     touch(sim);
-    // A spawn keeps a flown craft on its pad (the launch path is not this request's): Alpha stands on its pad, flown, unseated.
+    expect(padOf(sim, padA)).toMatchObject({ state: 'occupied', vesselId: a });
+    // To another pad: Alpha goes back, Bravo stands on pad B.
     const b = await launch(sim, padB, 'Bravo');
+    expect(sim.stores.launchQueue.get()).toBeNull();
+    expect(sim.directory.vessels.has(a)).toBe(false);
+    expect([padOf(sim, padA), padOf(sim, padB)]).toMatchObject([
+      { state: 'free', vesselId: null },
+      { state: 'reserved', vesselId: b },
+    ]);
+    let s = sim.snapshot();
+    expect(rolledBack(s.events, a)).toBe(1);
+    expect(s.activeVesselId).toBe(b);
     rest(sim, 10);
     touch(sim);
-    expect([padOf(sim, padA), padOf(sim, padB)]).toMatchObject([
-      { state: 'occupied', vesselId: a },
-      { state: 'occupied', vesselId: b },
-    ]);
-    expect(sim.snapshot().activeVesselId).toBe(b);
-
-    // CYCLED AWAY FROM BRAVO: it goes back to the hangar in the command's turn; the pilot sits in Alpha.
+    // To the pad it stands on, flown: no wait (the store says none); Bravo goes back and Charlie stands where it stood.
     let told = 0;
-    const stop = sim.stores.pads.subscribe(() => told++);
-    expect(sim.commands.cycleActiveVessel(1)).toEqual({ ok: true });
-    expect(padOf(sim, padB), 'the board, read in the turn of the cycle').toMatchObject({ state: 'free', vesselId: null });
-    expect(told).toBeGreaterThan(0);
-    stop();
-    expect(sim.directory.vessels.has(b)).toBe(false);
-    let s = sim.snapshot();
-    expect(s.activeVesselId).toBe(a);
-    expect(rolledBack(s.events, b)).toBe(1);
-    expect(s.events.filter((e) => e.type === 'activeVesselChanged').map((e) => e.type === 'activeVesselChanged' && [e.vesselId, e.previousVesselId])).toEqual([[a, b]]);
-    expect(s.vessels.map((v) => v.id)).not.toContain(b);
-    expect(sim.stores.ships.get().map((r) => r.vesselId)).toEqual([a]);
-    // Nothing else to cycle to: Bravo is gone.
-    expect(sim.commands.cycleActiveVessel(1)).toEqual({ ok: false, reason: 'No other controllable vessel in range' });
-
-    // ATTACHED AWAY FROM CHARLIE: launched beside Alpha (which the launch keeps, flown, on its pad), then Alpha taken.
+    const stop = sim.stores.launchQueue.subscribe(() => told++);
     const c = await launch(sim, padB, 'Charlie');
-    rest(sim, 10);
+    stop();
+    expect(told, 'the launch queue was never stated').toBe(0);
+    expect(sim.directory.vessels.has(b)).toBe(false);
     expect(padOf(sim, padB)).toMatchObject({ state: 'reserved', vesselId: c });
-    expect(await sim.universe.attach(a)).toMatchObject({ ok: true, vesselId: a });
-    expect(padOf(sim, padB), 'the board when attach has answered').toMatchObject({ state: 'free', vesselId: null });
-    expect(sim.directory.vessels.has(c)).toBe(false);
     s = sim.snapshot();
-    expect(s.activeVesselId).toBe(a);
-    expect(rolledBack(s.events, c)).toBe(1);
-
-    // AND ALPHA, FLOWN AND ON ITS PAD, LEFT: the same.
-    expect(padOf(sim, padA)).toMatchObject({ state: 'occupied', vesselId: a });
-    expect(await sim.universe.detach()).toEqual({ ok: true });
-    expect([padOf(sim, padA)?.state, padOf(sim, padB)?.state]).toEqual(['free', 'free']);
+    expect(rolledBack(s.events, b)).toBe(1);
+    expect(s.activeVesselId).toBe(c);
     expect(sim.stores.ships.get()).toEqual([]);
-    expect(rest(sim, 60).filter((e) => e.type === 'missionFailed')).toEqual([]);
     expect(inconsistencies(sim)).toEqual([]);
     sim.dispose();
   });

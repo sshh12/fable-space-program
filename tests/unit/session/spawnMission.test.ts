@@ -117,6 +117,20 @@ describe('objectives by craft (flat terrain)', () => {
     expect(sim.commands.stage()).toEqual({ ok: true });
     for (let k = 0; k < 120 * 40 && sim.peek().activeVesselId !== null && sim.peek().readouts.altitudeRadar < altitude; k++) sim.step();
   };
+  /**
+   * Ignition and the climb until the craft has CLEARED its pad (the pads store names it on no pad any more): request
+   * session-switch-14 - a craft that has not cleared its pad goes back to the hangar when its pilot leaves it, a launch
+   * from its seat included.
+   */
+  const climbClear = (sim: LocalUniverseSession): void => {
+    const id = sim.peek().activeVesselId!;
+    const held = (): boolean => sim.stores.pads.get().some((p) => p.vesselId === id);
+    expect(held()).toBe(true);
+    sim.setControls(controls({ throttle: 1 }));
+    expect(sim.commands.stage()).toEqual({ ok: true });
+    for (let k = 0; k < 120 * 90 && held(); k++) sim.step();
+    expect(held(), 'clear of its pad').toBe(false);
+  };
 
   it('TWO MISSIONS IN ONE SESSION: the first craft is destroyed at its pad and its mission fails; a second spawn with the mission has objectives of its own, with nothing reached and nothing failed, and reaches its own lift-off', async () => {
     const sim = await start();
@@ -195,8 +209,11 @@ describe('objectives by craft (flat terrain)', () => {
     // universe's own scenario (B02 of docs/qa/v2/trailer-platform-feedback.md).
     expect(sim.peek().scenario!.id).toBe(EMPTY);
     expect(sim.peek().missionScenarioId).toBe(MISSION);
-    fly();
+    // RESTATED BY REQUEST session-switch-14 (the mission craft was only touched on its pad): it clears its pad before
+    // the next craft is launched from its seat - else that launch would roll it back - and flies on unattended meanwhile.
+    climbClear(sim);
     const b = ok(await sim.universe.spawn(request(pads[1]!, 'Without one')));
+    expect(sim.directory.vessels.has(a.vesselId)).toBe(true);
     expect(sim.peek().activeVesselId).toBe(b.vesselId);
     expect(sim.mission).toBeNull();
     expect(sim.peek().surfaceTargets.some((t) => t.kind === 'landing')).toBe(false);
@@ -211,7 +228,8 @@ describe('objectives by craft (flat terrain)', () => {
     const direct = await start(MISSION);
     expect(direct.peek().missionScenarioId).toBe(MISSION);
     const own = direct.peek().activeVesselId!;
-    climb(direct, 150);
+    // (RESTATED BY REQUEST session-switch-14: up past its pad's clearance, not 150 m - a launch from its seat would roll back a craft that has not cleared its pad.)
+    climbClear(direct);
     expect(ids(direct.peek())).toEqual(['LIFTOFF']);
     const beside = ok(await direct.universe.spawn(request(pads[1]!, 'Beside')));
     expect(direct.peek().activeVesselId).toBe(beside.vesselId);
