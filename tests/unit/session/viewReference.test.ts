@@ -2,6 +2,18 @@
  * The session's snapshots against the wave-3 World's at 200 recorded states (viewReference.ts): every
  * block of every state, numbers by their bits. The blocks of the snapshot are built by src/sim/view since
  * island-core; this is the proof that the move changed nothing a consumer reads.
+ *
+ * WHAT CHANGES BY DESIGN IS PUT IN, NOT RECORDED (`BY_DESIGN`, each entry with its reason). WHAT A RECORDER WOULD NEED
+ * TO RECORD THIS REFERENCE AGAIN BY THIS TEST'S OWN DRIVE (not built; the lead's note of 2026-12-08, request
+ * session-switch-13): viewReference.record.ts ran once and refuses to overwrite, and it drives `loadLibrary()` - the
+ * live library, rooted at the star (its body list and navball differ in all 200 states) and without the frozen QA
+ * starts. A recorder of this test's states would (1) drive what the test drives: `withRecordedStarts` over the
+ * THREE-BODY library of the recording (`loadDefs(v1LibrarySource())`), twice, and refuse when the two differ;
+ * (2) first write the diff of old against new, every sample and every block (as
+ * out/scratch/session-switch/leave-round/viewdiff.ts does), and refuse unless the states that differ are exactly the
+ * BY_DESIGN entries, each block and each vessel count; (3) then write the new recording with a note naming every reason
+ * it takes in, and empty BY_DESIGN in the same commit (its `is` values become the recording's); (4) leave
+ * `BY_VALUE` as it is: the Sun-rooted library stays compared by value.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,7 +46,12 @@ const NOT_COMPARED: readonly ViewBlock[] = [];
 const THREE_PERIODS = 'the three-period encounter search (ARCHITECTURE 8.4; request solar-system-sim-1, item 1): the coast of qa-translunar shows an encounter on a later revolution. Only the patches block; the flight is the same.';
 const NINE_RAILS_LEVELS = 'the warp table of nine rails levels (decision 40; MIGRATION_V2 step 4.1c, request solar-system-sim-2): a vessel held on a surface with no node ahead may take the top of the table, which is index 12 at 10,000,000x and was index 10 at 100,000x. Only warp.maxIndex and time.maxRate of the clock block; the clock, the level in use and the flight are the same.';
 const APPROACH_IN_ORBIT = "the target read-out inside the target's own sphere (review 1 of solar-system-sim, finding 8, its fix round on the lead's word): in a closed orbit about the targeted Moon readouts.target.closestApproaches names the next periapsis of that orbit, where it was empty. Only that list of the readouts block; the flight is the same.";
-const BY_DESIGN: readonly { sample: number; scenario: string; block: ViewBlock; was: string; is: string; why: string }[] = [
+const CREW_LOST = "the crash law's crew rule, contact-docking 9fbf205a: the crew is lost to the blast at sample 127 (request session-switch-13; the drive lifts the ascent stage off and lets it fall back at 3.9 m/s, it explodes as before the law, and the blast throws the capsule at 58 m/s): the crewless craft takes no lever and the rest of the drive flies otherwise; by sample 132 a vessel is gone.";
+/**
+ * `vessels`: the vessel count of the state, where the designed difference changes it too (the comparison holds the
+ * count beside the blocks: `firstDifference`).
+ */
+const BY_DESIGN: readonly { sample: number; scenario: string; block: ViewBlock; was: string; is: string; why: string; vessels?: readonly [was: number, is: number] }[] = [
   ...(
     [
       [46, 'a20153175071318a', 'c9e92980aa83f4c8'],
@@ -85,6 +102,65 @@ const BY_DESIGN: readonly { sample: number; scenario: string; block: ViewBlock; 
       [99, 'qa-powered-descent', '16eb887d8e424f20', '064e6f9744b46264'],
     ] as const
   ).map(([sample, scenario, was, is]) => ({ sample, scenario, block: 'readouts' as const, was, is, why: APPROACH_IN_ORBIT })),
+  // Measured by a diff of the recording against this test's drive, every sample and every block (session-switch, leave
+  // round: out/scratch/session-switch/leave-round/viewdiff-86a1a9e3.txt): samples 0 to 126 and 134 to 199 the
+  // recording's to the bit; these seven states of qa-lunar-surface differ in these blocks and no others.
+  ...(
+    [
+      [127, 'session', '072391f03de114e8', 'e249153074a2190c'],
+      [127, 'activeVessel', '0c31842bb772a531', '5838426ae20ba4fd'],
+      [127, 'controls', 'f7742654f4b1f950', 'b670d3ceb898b4a6'],
+      [127, 'navball', 'aa1e4e7b465dcd0b', 'a12fcaf348a39426'],
+      [127, 'readouts', '7b1ac032af71cb30', '069cd652479d1e9a'],
+      [127, 'events', 'f257bef308677782', '836513468a7b9e23'],
+      [128, 'session', '072391f03de114e8', 'e249153074a2190c'],
+      [128, 'activeVessel', 'a6a52bfe55dd1dff', '4005e27b9b5cf389'],
+      [128, 'controls', 'a5a389400fa6431b', 'b670d3ceb898b4a6'],
+      [128, 'navball', 'd3c97bf6bc673865', '588243336b1e20c4'],
+      [128, 'readouts', 'c57ae8e75659a513', '8cba7db7a8495cbd'],
+      [128, 'patches', '765395ea03aa97b6', '44785b3bee52b05a'],
+      [129, 'session', '072391f03de114e8', 'e249153074a2190c'],
+      [129, 'activeVessel', '26aa6b41c7ed2c63', '03329106b6871fa8'],
+      [129, 'controls', 'a5a389400fa6431b', 'b670d3ceb898b4a6'],
+      [129, 'navball', 'cd240ce57bcd3b03', 'b82c5a167f70f760'],
+      [129, 'readouts', 'c57ae8e75659a513', '8cba7db7a8495cbd'],
+      [129, 'patches', '765395ea03aa97b6', '44785b3bee52b05a'],
+      [130, 'session', '072391f03de114e8', 'e249153074a2190c'],
+      [130, 'activeVessel', 'c9f8534a22711482', '0b1ebe0b8fdd99dc'],
+      [130, 'controls', '280672a071e9da0f', 'b670d3ceb898b4a6'],
+      [130, 'navball', '9a2ff37a11520484', '0b338b11ee4a95a2'],
+      [130, 'readouts', '45ae51f9e6a2e93b', '4556916053896d5f'],
+      [130, 'staging', '846faabca67e3fed', '77ccacee72fae501'],
+      [130, 'patches', 'bd21a65d3a802f5c', '40828b45ac95ad6c'],
+      [130, 'events', '5d9ea3b10475e4ac', 'ace0fa738823ea62'],
+      [131, 'session', '072391f03de114e8', 'e249153074a2190c'],
+      [131, 'activeVessel', '5391c45a82f7a03f', '92f3275b4fd0aedf'],
+      [131, 'controls', '4e4f525c816b02b0', 'b670d3ceb898b4a6'],
+      [131, 'navball', 'b0bffa50dd3d3098', '2abebe30afaf8a92'],
+      [131, 'readouts', 'f12ffba1e26f7997', 'f58a32ee55d7f2f0'],
+      [131, 'staging', 'e53720aa8146d114', '77ccacee72fae501'],
+      [131, 'patches', '1a1b321cb6e599b1', 'b362709f5276e5bd'],
+      [131, 'events', '5d9ea3b10475e4ac', 'ace0fa738823ea62'],
+      [132, 'session', '072391f03de114e8', 'e249153074a2190c'],
+      [132, 'activeVessel', '783efe56510f41a8', '5c76bbc13118c29e'],
+      [132, 'otherVessels', '78d2fa989205c9ec', '34f5369c75f5d382'],
+      [132, 'controls', '3f93698a2c48edc0', 'b670d3ceb898b4a6'],
+      [132, 'navball', '18de7c528a06549b', '3a533f7968f931c2'],
+      [132, 'readouts', 'a3fc2db4c16d8e2f', '980ea29dab9cf78b'],
+      [132, 'staging', 'e53720aa8146d114', '77ccacee72fae501'],
+      [132, 'patches', 'e17b7897cfd4b3b9', '90c1872a50efde61'],
+      [132, 'events', 'a11052c2a35faf49', 'a29f5ecc07eace02'],
+      [133, 'session', '072391f03de114e8', 'e249153074a2190c'],
+      [133, 'activeVessel', '135c2cbd88a27117', '0eb5efc8b2e841d9'],
+      [133, 'otherVessels', '434fdac5535c4ecd', '92f1e1f09a31ae65'],
+      [133, 'controls', '175e792f761f31b0', 'b670d3ceb898b4a6'],
+      [133, 'navball', 'fd02d6519385a581', 'de1cb5a078e7cc25'],
+      [133, 'readouts', 'fd66e3f83ac78b6f', 'ff1038c4151c37df'],
+      [133, 'staging', 'e53720aa8146d114', '77ccacee72fae501'],
+      [133, 'patches', 'e17b7897cfd4b3b9', '90c1872a50efde61'],
+      [133, 'events', 'a11052c2a35faf49', 'a29f5ecc07eace02'],
+    ] as const
+  ).map(([sample, block, was, is]) => ({ sample, scenario: 'qa-lunar-surface', block, was, is, why: CREW_LOST, ...(block === 'otherVessels' ? { vessels: [3, 2] as const } : {}) })),
 ];
 
 /** The recording with the designed differences put in. */
@@ -93,6 +169,10 @@ function expected(): ViewSample[] {
   for (const d of BY_DESIGN) {
     expect(out[d.sample]!.blocks[d.block], `sample ${d.sample}, ${d.block}: the recording`).toBe(d.was);
     out[d.sample]!.blocks[d.block] = d.is;
+    if (d.vessels) {
+      expect(out[d.sample]!.vessels, `sample ${d.sample}: the recording's vessel count`).toBe(d.vessels[0]);
+      out[d.sample]!.vessels = d.vessels[1];
+    }
   }
   return out;
 }
@@ -159,7 +239,8 @@ describe('snapshot reference of the wave-3 World', () => {
     expect(firstDifference(expected(), got, sunRooted ? [...NOT_COMPARED, ...BY_VALUE] : NOT_COMPARED)).toBeNull();
     // What differs by design does differ from the recording: the patches block of twelve states of one scenario, the
     // clock block of the six states in which a held vessel may take the top of the warp table, the readouts block of
-    // the twenty states in a closed orbit about the targeted Moon (its approach list), and nothing else.
+    // the twenty states in a closed orbit about the targeted Moon (its approach list), the blocks of the seven states
+    // of qa-lunar-surface after the crew's loss to the blast (the crash law), and nothing else.
     for (const d of BY_DESIGN) expect(reference.samples[d.sample]!.scenario, d.why).toBe(d.scenario);
     expect(BY_DESIGN.map((d) => got[d.sample]!.blocks[d.block] !== reference.samples[d.sample]!.blocks[d.block])).toEqual(BY_DESIGN.map(() => true));
   });
