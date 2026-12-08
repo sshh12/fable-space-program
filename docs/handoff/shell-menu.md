@@ -2,6 +2,13 @@
 
 ## MENU-ROUND (2026-12-08, builder of the round `menu-round`; packages shell-menu and session-switch) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 5 (context: about 360k tokens used): ITEM 7 PROVEN ON THE LAB (job g2, pages of 6aac26e5: 0 raster
+compiles after the scene is built and 0 after the key; T1/T2 unmoved within one load; section "Item 7" below). Run g2
+also: menu.spec 4 of 4 (the deploy flow and the Hangar with the Pathfinder on the lab's turntable: item 4's lab cure
+holds there); heroArrival.spec and startView.spec red BY THEIR OWN FAULTS (capitals; a pointer left on the rail),
+cured in 54d9508e - the arrival's "before" read in the run: prompts ENTER CHOOSE | ESC BACK, the strip [arrival cell,
+three inert burn cells], "ARRIVING AZIMUTH 1 / PATHFINDER 11 %", status "Azimuth 1 / Pathfinder is on its way.".
+Job g3 (suite part B: heroArrival, startView, legibility, settings, gallery) queued.
 STATE, step 4 (context: about 330k tokens used): THE LEAD'S ITEM 7 (mid-round) TAKEN: the warm-up of the next screens
 before the scene's first frame - BUILT AND COMMITTED (7b5994cb: shell.ts warmAhead no longer waits for the snapshot;
 the lab's shell ticks during the boot as the app's does; warmAhead.spec measures T1/T2 per arm and the compiles after
@@ -124,6 +131,35 @@ The request to the app for item 3 is not written yet (it waits for the lab's fra
   LINES OF THE DIFF in the failure, not texts: the lists are ONE text, "Launch Complex 6 (light)" (12 px, p2 1.70:1,
   worst pixel 1.00:1) on the pad screen, in two states (deploy-pad-full, spawn-refused) and at night (deploy-pad).
   To be read on the next run's picture.
+
+### Item 7 (the lead's, mid-round) - the warm-up of the next screens before the scene's first frame (7b5994cb)
+
+- THE CHANGE: src/shell/shell.ts `warmAhead` no longer waits for `deps.snapshot()` (the scene's first frame): it runs
+  at the title's first text tick after the title is drawn. ON THE APP'S PAGE the shell ticks from the title by its own
+  requestAnimationFrame (src/app/game.ts, `shellTicking`), so the warm roots go in ~0.1 to 0.2 s after the title's DOM
+  (~3.2 s on the production page) - about 2.3 s BEFORE the first frame (5.5 s), over the still title, where the
+  page waits for the renderer's pipelines. Nothing else of it changed (the same two screens, the same three frames at
+  opacity 0.001).
+- THE LAB NOW BOOTS AS THE APP DOES (labs/shell/main.ts): its shell ticks during the boot from its creation (until
+  this round it was first updated with the frame loop, after the scene was built: the lab's title, and its warm-up,
+  came after the scene); marks `lab:title`, `lab:scene` (every feature started: the lab's stand-in for the app's
+  first frame, "T1 of the lab") and `lab:play` (Play offered, T2).
+- PROOF (job g2: tests/browser/menu/warmAhead.spec.ts, class gpu, traced, one fresh browser an arm, PAGES OF 6aac26e5,
+  which hold 7b5994cb; log out/scratch/menu-round/logs/g2-warm-arrival-startview-menu.log; traces
+  out/scratch/menu-round/warm-traces/warm-{off,on,held}.json): 2 of 2 passed.
+  | arm (one load each) | title | warm roots in | scene built (T1 of the lab) | Play (T2) | raster compiles after the scene | after the key | longest raster wait after the key |
+  |---|---|---|---|---|---|---|---|
+  | OFF (`&warm=0`; the first browser of the run) | 1.15 s | - | 3.98 s | 26.23 s | 9 (the title's own, ~0.5 s before the key, 47.8 ms the longest) | 6 | 99.7 ms |
+  | ON (as shipped) | 0.84 s | 1.27 s | 3.13 s | 16.81 s | **0** | **0** | 0.5 ms |
+  | HELD (the roots at opacity 0: nothing of them rastered) | 0.83 s | 1.26 s | 3.11 s | 17.02 s | 10 | 6 | 106.1 ms |
+  Every one of the arm off's 6 compiles after the key is compiled before it with the warm-up, AT THE WARM-UP ~16 s
+  before the key, before the scene was built; the title's own 9 compiles after the scene (arm off) are gone too (the
+  warm screens share their kinds of paint). T1 AND T2: ON against HELD (the same boot with nothing rastered) 3.13 against
+  3.11 s and 16.81 against 17.02 s - ONE LOAD EACH, no measurable cost; the arm OFF ran first in a cold run and its
+  3.98 / 26.23 s are not comparable. ON THE PRODUCTION PAGE IT IS THE APP BUILDER'S TO MEASURE (T1 5.5 s against 8,
+  T2 22.2 s against 30; the 183 to 200 ms ~2.95 s after the first frame should be gone): two things to look at there -
+  the warm-up now asks for the cards' pictures (3 on the lab) at ~3.2 s, beside the boot pack on the line, and the
+  vehicle screen's copy reads every presentable craft's analysis then (the app warms them one a frame from the title).
 
 ### Item 5 - B and C flown, the whole suite
 
