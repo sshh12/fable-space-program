@@ -17,11 +17,11 @@ import type { TerrainProvider } from '@/core/contracts/terrain';
 import type { MfdPainter, NavballRenderer } from '@/core/contracts/ui';
 import type { GpuHandle } from '@/core/gpu/device';
 
-export const FEATURE_PACKAGES = ['terrain', 'vehicle', 'cockpit', 'ocean', 'sky', 'atmosphere', 'vfx'] as const;
+export const FEATURE_PACKAGES = ['terrain', 'giants', 'vehicle', 'cockpit', 'ocean', 'sky', 'atmosphere', 'vfx'] as const;
 export type FeaturePackage = (typeof FEATURE_PACKAGES)[number];
 
 type Module = Record<string, unknown>;
-const RENDER_MODULES = import.meta.glob<Module>('/src/render/{terrain,vehicle,cockpit,ocean,sky,atmosphere,vfx}/index.ts');
+const RENDER_MODULES = import.meta.glob<Module>('/src/render/{terrain,giants,vehicle,cockpit,ocean,sky,atmosphere,vfx}/index.ts');
 const SESSION_MODULES = import.meta.glob<Module>('/src/session/index.ts');
 const VESSEL_MODULES = import.meta.glob<Module>('/src/sim/vessel/public.ts');
 
@@ -91,6 +91,9 @@ interface FactoryCall {
  */
 const ADAPTERS: Record<FeaturePackage, FactoryCall[]> = {
   terrain: [{ name: 'createTerrainFeature', args: (env) => [env.ctx, () => env.terrain] }],
+  // The decks and rings of the bodies without a surface (planet-render). The browser tests' page server serves
+  // only the JSON files of /defs/: the maps are read from the server's own path to data/defs (request lead-19).
+  giants: [{ name: 'createGiantsFeature', args: () => [{ mapsUrl: '/data/defs' }] }],
   vehicle: [
     // With a cockpit feature the capsule's windows are the cockpit's: its interior is scene geometry behind
     // its own transparent glazing, so the vehicle must not close them with its opaque outer panes while the

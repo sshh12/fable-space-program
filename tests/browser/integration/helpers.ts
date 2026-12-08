@@ -11,11 +11,12 @@ import { assertDiscreteGpu, expect, openPage, saveScreenshot, waitIdle, type Pag
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-export type FeaturePackage = 'terrain' | 'vehicle' | 'cockpit' | 'ocean' | 'sky' | 'atmosphere' | 'vfx';
+export type FeaturePackage = 'terrain' | 'giants' | 'vehicle' | 'cockpit' | 'ocean' | 'sky' | 'atmosphere' | 'vfx';
 
 /** Work-package id of each render package (its hand-off note and done marker carry this name). */
 export const PACKAGE_OWNER: Record<FeaturePackage, string> = {
   terrain: 'terrain-render',
+  giants: 'planet-render',
   vehicle: 'vehicle-pad',
   cockpit: 'cockpit',
   ocean: 'ocean',
