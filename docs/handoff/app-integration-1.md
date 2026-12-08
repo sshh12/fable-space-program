@@ -100,6 +100,21 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   the pilot 1.1 -> 2.3, render 10.6 -> 17.3 in vertical), the machine's, not a feature's; the GPU's p99 6.1 to 7.5
   ms (m5 3.9 to 7.3); 13 and 4 intervals of 33.4 ms in vertical and pitchProgramme. New among the features: `site`
   1.6 ms at p99 on the pad (the 25 pads).
+  B33'S BOARD PICTURE (tests/browser/app/leaveBoard.spec.ts, class gpu-shared, PAGES OF 007b701c; log
+  b6-b1-leave-board.log; pictures out/screens/app-integration-1/leave-board-*.png, looked at): THE TRAILER'S REPRO
+  REPRODUCES ON HEAD - the Pathfinder launched to lc-4, the hand-over, Esc, Leave without flying: back at the hub and
+  on "Choose a pad" lc-4 is still 'reserved' in the pads store and the board says "Taken · BY A BRIEFING" ("8 of 9
+  pads free"; leave-board-5): red as asserted, until session-switch-12.
+  ITEM 7, THE PRODUCT WITH THE PATHFINDER (same run): "Choose a craft" opens on it, the hero is the TURNTABLE (the
+  craft on lc-1), and X TAKES IT APART (explode 0 -> 1; three stages drawn apart, "PUT TOGETHER" offered:
+  leave-board-2) - NO FAULT OF THE PRODUCT: the shell's specs' reds are their lab's (one display craft) and their
+  own (a craft named by position); no request written.
+  B24 TRACED (firstViews.perf.spec.ts, run f1, class gpu, dev server, PAGES OF 681f6ba4; log
+  b6-f1-firstviews-traced.log): the first exterior view of a flight begun in the cabin holds ONE interval of 483.3
+  ms behind `sky.prepare` 486.5 ms - the flare's normalisation, skipped in interior views (`prepareFlare`), paid at
+  the first exterior frame with the sun lighting the lens: the trailer's "first exterior view" and "first Sun in
+  frame" are the one cause, sky-lighting-14 (amended, 69bafeb3; the held cure is B24's cure). The first map and
+  back: 0. Nothing else stands at a first switch of view; no other request.
 
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
   not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S
