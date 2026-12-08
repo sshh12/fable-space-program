@@ -10,11 +10,11 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import { quat } from '@/core/math/quat';
 import { DEG } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
-import { assembleVessel, fireNextStage, setRcsEnabled, setSasEnabled, setSasHoldDirection, setSasMode, stepVessel, type Vessel } from '@/sim/vessel';
+import { assembleVessel, fireNextStage, launchedCraftId, mergeEnded, setRcsEnabled, setSasEnabled, setSasHoldDirection, setSasMode, stepVessel, type Vessel } from '@/sim/vessel';
 import { controls, DT, earthAir, makeEnv, MOON_MU, MOON_RADIUS, placeUpright, STANDARD_DENSITY, VEHICLE, type FakeEnv, type FakeEnvOptions } from './helpers';
 import { drain, stageScenario } from './scenarios';
 
-export const SCENE_NAMES = ['lander-touchdown-60', 'lander-touchdown-150', 'capsule-peak-heating', 'stack-mid-staging', 'coasting', 'stack-ascent'] as const;
+export const SCENE_NAMES = ['lander-touchdown-60', 'lander-touchdown-150', 'capsule-peak-heating', 'stack-mid-staging', 'coasting', 'stack-ascent', 'coasting-ended'] as const;
 export type SceneName = (typeof SCENE_NAMES)[number];
 
 export interface Scene {
@@ -173,7 +173,24 @@ export function buildScene(defs: DefLibrary, name: SceneName): Scene {
       return coasting(defs);
     case 'stack-ascent':
       return stackAscent(defs);
+    case 'coasting-ended':
+      return coastingEnded(defs);
   }
+}
+
+/**
+ * THE COASTING VESSEL KEEPING ENDED IDS (vessel codec version 5, `Vessel.endedIds`): the ids of pieces of its own lineage that
+ * welds ended - its apex cover's piece through the third generation, and the piece a part it still holds once rooted.
+ */
+function coastingEnded(defs: DefLibrary): Scene {
+  const s = coasting(defs);
+  const lineage = launchedCraftId(s.vessel.crafts[0]!.craftId);
+  const held = s.vessel.parts.find((p) => p.parent >= 0 && p.instanceId !== 'apex-cover')!.instanceId;
+  s.vessel.endedIds = mergeEnded([
+    { lineage, root: 'apex-cover', through: 3 },
+    { lineage, root: held, through: 1 },
+  ]);
+  return { ...s, name: 'coasting-ended', describe: 'the ascent stage and capsule coasting, keeping the ids welds ended of pieces of its lineage' };
 }
 
 /** Fly a vessel on from a scene for `n` steps; returns the number of vessels it shed. */

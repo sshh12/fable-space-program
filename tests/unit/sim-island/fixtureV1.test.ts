@@ -52,7 +52,7 @@ beforeAll(async () => {
 /** The island as the fixture's record describes one (the vessels by the hash of their codec bytes under the record's definitions hash). */
 const describeIsland = (i: Island): Described => ({
   tick: i.tick,
-  members: i.members.map((m) => ({ id: m.vessel.id, pilot: m.pilot, attended: m.attended, parts: m.vessel.parts.length, crafts: m.vessel.crafts.map((c) => c.craftId), vesselHash: hashBytes(encodeVessel(m.vessel, { defsHash: record.defsHash, labels: false })) })),
+  members: i.members.map((m) => ({ id: m.vessel.id, pilot: m.pilot, attended: m.attended, parts: m.vessel.parts.length, crafts: m.vessel.crafts.map((c) => c.craftId), vesselHash: hashBytes(encodeVessel(m.vessel, { defsHash: record.defsHash, labels: false, version: 4 /* the record's vessel codec */ })) })),
   seats: [PILOT, 'pilot-b'].map((a) => ({ accountId: a, vesselId: i.seatOf(a)?.vesselId ?? null })),
   captures: i.captures.length,
 });

@@ -395,6 +395,46 @@ describe('presentation fields are free (codec version 4)', () => {
   });
 });
 
+describe('the ended ids (codec version 5; `Vessel.endedIds`, src/sim/vessel/ended.ts)', () => {
+  it('a vessel that keeps none is version 4 to the byte but for the version in the header, and so is its state hash: the ENDED block is written only when there are ids', () => {
+    for (const name of SCENE_NAMES.filter((n) => n !== 'coasting-ended')) {
+      const v = buildScene(defs, name).vessel;
+      expect(v.endedIds).toEqual([]);
+      const five = encode(v);
+      const four = encodeVessel(v, { defsHash: 'test-library', refs: libraryResolver(defs), version: 4 });
+      expect([readHeader(five).version, readHeader(four).version]).toEqual([5, 4]);
+      expect(five.length, name).toBe(four.length);
+      expect(sameBytes(five.subarray(6), four.subarray(6)), name).toBe(true);
+    }
+  });
+
+  it('a vessel that keeps some writes them in version 5 (in the state hash) and reads them back to the record; version 4 refuses to write it; a blob of version 4 reads as keeping none', () => {
+    const scene = buildScene(defs, 'coasting-ended');
+    const v = scene.vessel;
+    expect(v.endedIds.length).toBe(2);
+    const bytes = encode(v);
+    const back = decode(bytes).vessel;
+    expect(back.endedIds).toEqual(v.endedIds);
+    expect(sameBytes(encode(back), bytes)).toBe(true);
+    const bare = cloneVessel(v);
+    bare.endedIds = [];
+    expect(stateHash(v)).not.toBe(stateHash(bare));
+    expect(bytes.length).toBeGreaterThan(encode(bare).length);
+    expect(() => encodeVessel(v, { defsHash: 't', refs: libraryResolver(defs), version: 4 })).toThrow(/keeps ended ids, which version 4 cannot state/);
+    const old = new Uint8Array(fs.readFileSync(path.join(corpusDir, 'coasting.v4.bin')));
+    expect(decode(old).vessel.endedIds).toEqual([]);
+  });
+
+  it('the block is held to its rule: records out of order, twice over or of a generation 0 are refused', () => {
+    const v = buildScene(defs, 'coasting-ended').vessel;
+    for (const bad of [[...v.endedIds].reverse(), [v.endedIds[0]!, v.endedIds[0]!], [{ ...v.endedIds[0]!, through: 0 }]]) {
+      const w = cloneVessel(v);
+      w.endedIds = bad;
+      expect(() => decode(encode(w))).toThrow(VesselDecodeError);
+    }
+  });
+});
+
 describe('blocks', () => {
   /** The blob with a block of tag 99 added before the end of the body. */
   function withExtraBlock(bytes: Uint8Array, payload: number[]): Uint8Array {

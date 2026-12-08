@@ -49,6 +49,25 @@ ticks is the server's `replicatedHash` at the next landing and the next control 
 enter for either; (b) the restore lane: a journal holding both kinds replays to the live island's hash; (c) a stored journal
 of before (rows 'settle' / 'clearing') still replays to its hash.
 
+## Second part (contact-docking builder 16, the commit of item 2): THE RETIRED IDS ARE THE VESSELS' (way 2)
+
+Island codec version 6 and vessel codec version 5 (docs/handoff/contact-docking.md 17.3c, the lead's decision; section 21):
+THE ISLAND KEEPS NO RETIRED SET OF ITS OWN. The ids a weld ended are kept by every vessel that holds a craft of the ended
+piece's lineage (`Vessel.endedIds`, src/sim/vessel/ended.ts) in its own bytes: they go with the vessel to another island,
+through a checkpoint and through `encodeVessel` / `decodeVessel`, and away with the last vessel that can derive them.
+- `Island.retiredIds()` is DERIVED (the ids the members keep, expanded and sorted). What it returns for an island changes:
+  it no longer holds an id after the vessels that could derive it have left, nor an id no member can derive.
+- `Island.retire(ids)` STAYS for what you journaled before (an `add` row's `retired`, host.ts 4655-4657, and the stored
+  `host|retired/<vessel>` documents): it gives each id to every member that holds a craft of its lineage and RETURNS THE IDS
+  NO MEMBER CAN DERIVE (it returned nothing before; your calls ignore the result, which is right).
+- WHAT YOU NO LONGER NEED (your choice when): carrying `from.island.retiredIds()` into the island a vessel enters
+  (host.ts 2305-2307, 2559), `retiredWith` / `retiredOf` and its documents (host.ts 696-697, 1761-1777), and the `retired`
+  of a new `add` row (host.ts 1725-1757): the vessel's bytes carry its own. While they stay they are harmless (each id goes
+  to the members that can derive it, or nowhere).
+- The case that proves it (yours): a piece welded in one island, the welded vessel moved by the host to another island (by
+  value), its welded part broken off there: the piece is issued `<id>~2` with no `retire` call; and the directory's row of
+  that id is never reopened (`lineage.bornInIsland` sees no birth under the ended id).
+
 The island's own cases: tests/unit/sim-island/inputCarrier.test.ts (both kinds round-trip, are found in a queue's bytes,
 are refused by a version-5 writer; for each, server and replica one replicated hash at the first landing after, the next
 control tick and a second later, a replica not given it is not the server's; the thin senders are the inputs byte for byte;

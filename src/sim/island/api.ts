@@ -728,8 +728,8 @@ export interface PairHook {
 
 /**
  * What a state copy is valid for: the frame body, the ids and part set of every member in slot order, and THE
- * VESSEL IDS THE ISLAND HAS RETIRED (`Island.retiredIds`: they change with a weld alone, which is a structural
- * operation; a state says nothing of them). Compare with `sameIslandShape`.
+ * ENDED IDS THE MEMBERS KEEP (`Island.retiredIds`: they change with a weld, a division or an entry alone, which are
+ * structural; a state says nothing of them). Compare with `sameIslandShape`.
  */
 export interface IslandShape {
   readonly bodyId: string;
@@ -968,19 +968,27 @@ export interface Island {
    * staging, a break, a destroyed part, an undock) is issued its id by the island - the id the vessel package
    * derives (`singleCraftVesselId`: a pure function of the craft), unless that id is retired or is another
    * member's; then `<that id>~<n>`, n the smallest from 2 that is neither. Every holder of the island issues
-   * the same ids from the same members and the same retired ids, before its ids are held against an
-   * operation's. The set is part of the island's bytes and of its shape (`IslandShape.retired`).
+   * the same ids from the same members, before its ids are held against an operation's.
+   * WAY 2 (island codec version 6, vessel codec version 5; the lead's decision of 2026-12-08): THE ISLAND KEEPS NO SET OF
+   * ITS OWN. The ended ids are KEPT BY THE VESSELS THAT CAN DERIVE THEM AGAIN - every vessel that holds a craft of the
+   * ended piece's lineage (`Vessel.endedIds`, src/sim/vessel/ended.ts: a root and the generation ended through) - in their
+   * own bytes: they go with the vessel to another island and through a checkpoint, and away with the last vessel that
+   * can derive them. A weld gives the ended id to every member of its lineage (the welded vessel among them); a division
+   * gives each piece those of its lineages; a vessel that enters shares them with the members of its lineages, both
+   * ways. This list is DERIVED: the ids the members keep, expanded and sorted (the same empty object while none keeps
+   * any); it is of the island's shape (`IslandShape.retired`) through the members.
    */
   retiredIds(): readonly string[];
   /**
-   * THE HOST HANDS THE ISLAND RETIRED IDS IT CANNOT KNOW OF ITSELF: those of the island a member came from (a
-   * welded piece that changes islands takes none with it: without this, a part of it that roots a piece here is
-   * issued the id a weld ended there). The ids join `retiredIds`; one that is retired already changes nothing.
-   * IT IS STATE (the bytes, the hash, the shape): the host journals the call as it journals its `add`, and EVERY
-   * HOLDER OF THE ISLAND MUST BE GIVEN THE SAME IDS at the same tick - no operation carries them, so a replica is
-   * given the island anew (its bytes hold them) or the same call. Request universe-directory-32, item 3.
+   * RETIRED IDS FROM OUTSIDE, GIVEN TO THE MEMBERS THAT CAN DERIVE THEM (each to every member that holds a craft of its
+   * lineage, as the reader of a version-1-to-5 body does with its retired list). Returns the ids no member can derive (a
+   * launched craft's own id, an assembly's, one of a lineage no member holds): nobody keeps them. A host has no more
+   * need of it - a vessel carries its own ended ids between islands - but for a journal row written before (request
+   * universe-directory-41); a call changes the members' vessels (state), so every holder must be given the same.
    */
-  retire(vesselIds: readonly string[]): void;
+  retire(vesselIds: readonly string[]): readonly string[];
+  /** The ids of a version-1-to-5 body's retired list that no member could derive, dropped when the island was read from it (empty otherwise). Not state. */
+  readonly retiredDroppedOnRead: readonly string[];
   /**
    * The environment of a member's READ-OUTS at the island's tick: the step's values (start-of-step values for the
    * next step), in an object of its own, with the altitude read-outs' surface a function of the member's state

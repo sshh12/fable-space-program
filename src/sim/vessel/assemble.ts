@@ -235,6 +235,7 @@ export function emptyVessel(id: string, name: string, craft: CraftRuntime): Vess
     inWater: false,
     destroyed: false,
     carried: null,
+    endedIds: [],
     struct: null,
   };
 }
@@ -466,6 +467,7 @@ export function cloneVessel(src: Vessel): Vessel {
     properAccel: v3.clone(src.properAccel),
     contact: { ...src.contact },
     carried: src.carried ? { probes: src.carried.probes.map((p) => ({ ...p })), buoyWet: src.carried.buoyWet.slice(), wake: src.carried.wake.slice() } : null,
+    endedIds: src.endedIds.map((e) => ({ ...e })),
     struct: null,
   };
   return out;

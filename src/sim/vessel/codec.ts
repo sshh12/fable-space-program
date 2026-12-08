@@ -69,14 +69,19 @@ import type { CarriedState, CommandRuntime, CraftRuntime, HoldKind, ModuleRt, Pa
  *      recorded at this step (./migrations/legacyV3.ts), so a blob written before it reads without a
  *      migration whatever presentation field changes afterwards; what a command record copied from the
  *      definitions is dropped and read from the definitions, as for version 4.
+ *   5  (contact-docking builder 16, 2026-12-08; way 2 of docs/handoff/contact-docking.md 17.3c, the lead's decision)
+ *      THE ENDED IDS (`Vessel.endedIds`, ./ended.ts): the ids a weld has ended that the vessel can derive again, in a
+ *      block of their own (ENDED, after CARRIED) WRITTEN ONLY WHEN THERE ARE ANY: the body of a vessel that keeps none is
+ *      version 4's to the byte, and so is its state hash. READING 1 TO 4: a vessel that keeps none. A vessel that keeps
+ *      some is not written in an older version (refused).
  * Versions 1 and 2 were written by earlier states of THIS build during the package that introduced the
  * codec; no released build wrote them. Reading them proves the version dispatch and the conversions below
  * (a piece that carried a copy of its parent's craft record becomes a craft of its own), not compatibility
  * with a blob in the field.
  */
-export const CODEC_VERSION = 4;
+export const CODEC_VERSION = 5;
 /** Versions this build reads. */
-export const CODEC_VERSIONS_READ: readonly number[] = [1, 2, 3, 4];
+export const CODEC_VERSIONS_READ: readonly number[] = [1, 2, 3, 4, 5];
 
 const MAGIC = [0x46, 0x53, 0x50, 0x56];
 
@@ -89,6 +94,8 @@ const BLOCK_PARTS = 5;
 const BLOCK_CARRIED = 6;
 /** Names of the vessel and of its craft (version 4): in the blob, not in the state hash. */
 const BLOCK_LABELS = 7;
+/** The ended ids the vessel keeps (version 5; `Vessel.endedIds`): in the state hash; absent when it keeps none. */
+const BLOCK_ENDED = 8;
 
 // ------------------------------------------------------------------------------------------------ errors
 
@@ -909,6 +916,17 @@ function writeBody(vessel: Vessel, refs: VehicleRefSource, version: number, labe
   const core = writeVesselCore(st, vessel, version);
   const parts = writeParts(st, vessel, defIndex, version);
   const carried = writeCarried(vessel.carried, version);
+  // THE ENDED IDS (version 5), only when the vessel keeps any: their strings come after every other block's in the table.
+  let ended: Writer | null = null;
+  if (version >= 5 && vessel.endedIds.length > 0) {
+    ended = new Writer();
+    ended.uint(vessel.endedIds.length);
+    for (const e of vessel.endedIds) {
+      ended.uint(st.ref(e.lineage));
+      ended.uint(st.ref(e.root));
+      ended.uint(e.through);
+    }
+  }
   const strings = new Writer();
   strings.uint(st.list.length);
   for (const s of st.list) {
@@ -927,6 +945,10 @@ function writeBody(vessel: Vessel, refs: VehicleRefSource, version: number, labe
   ] as const) {
     out.u8(tag);
     out.block(block);
+  }
+  if (ended !== null) {
+    out.u8(BLOCK_ENDED);
+    out.block(ended);
   }
   if (labels && version >= 4) {
     out.u8(BLOCK_LABELS);
@@ -954,6 +976,7 @@ export interface EncodeOptions {
 export function encodeVessel(vessel: Vessel, options: EncodeOptions): Uint8Array {
   const version = options.version ?? CODEC_VERSION;
   if (!CODEC_VERSIONS_READ.includes(version)) throw new Error(`vessel codec: cannot write version ${version}`);
+  if (version < 5 && vessel.endedIds.length > 0) throw new Error(`vessel codec: "${vessel.id}" keeps ended ids, which version ${version} cannot state (they came with version 5)`);
   const body = writeBody(vessel, options.refs ?? REFS_BY_CONTENT, version, options.labels ?? true);
   const head = new Writer();
   for (const b of MAGIC) head.u8(b);
@@ -1027,7 +1050,7 @@ export function decodeVessel(bytes: Uint8Array, options: DecodeOptions): { vesse
     const tag = r.u8();
     if (tag === BLOCK_END) break;
     const block = r.block();
-    if (tag >= BLOCK_STRINGS && tag <= BLOCK_LABELS) blocks.set(tag, block);
+    if ((tag >= BLOCK_STRINGS && tag <= BLOCK_LABELS) || (tag === BLOCK_ENDED && head.version >= 5)) blocks.set(tag, block);
     else report.unknownBlocks.push(tag);
   }
   const need = (tag: number, name: string): Reader => {
@@ -1266,6 +1289,17 @@ export function decodeVessel(bytes: Uint8Array, options: DecodeOptions): { vesse
   // Carried state.
   const kr = need(BLOCK_CARRIED, 'carried');
   v.carried = readCarried(kr, head.version);
+  // The ended ids (version 5; absent: none). Each a lineage, a root and the generation ended through, sorted and unique.
+  const er = blocks.get(BLOCK_ENDED);
+  if (er) {
+    for (let n = er.uint(), i = 0; i < n; i++) {
+      const e = { lineage: str(strings, er.uint()), root: str(strings, er.uint()), through: er.uint() };
+      const last = v.endedIds[v.endedIds.length - 1];
+      if (e.through < 1 || (last && (last.lineage > e.lineage || (last.lineage === e.lineage && last.root >= e.root)))) throw new VesselDecodeError('format', `the ended ids are not sorted, unique and of a generation from 1 ("${e.lineage}~${e.root}" through ${e.through})`);
+      v.endedIds.push(e);
+    }
+    if (er.left !== 0) throw new VesselDecodeError('block', `the ended block has ${er.left} bytes this version does not read`);
+  }
   // A changed definition changes the mass: the saved mass properties no longer describe the vessel.
   if (anyMigrated) {
     computeMassProps(v);

@@ -16,6 +16,7 @@
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { combinedMomentum, momentumOf } from './dock';
+import { endedFor, endedOfId, mergeEnded } from './ended';
 import { computeMassProps } from './massProps';
 import { crewAliveOf, gDoseOf } from './split';
 import { invalidateStructure } from './structure';
@@ -73,6 +74,10 @@ export function weldDebris(base: Vessel, other: Vessel): WeldRecord {
   }
   base.crewAlive = crewAliveOf(base.parts);
   base.gDose = gDoseOf(base.parts);
+  // THE ID THE WELD ENDS (./ended.ts): the base keeps it - with what the absorbed piece kept - where it holds a craft of its
+  // lineage (a piece welded into a piece of its own wreck); the island gives it to every other member that does.
+  const endedId = endedOfId(other.id);
+  base.endedIds = endedFor(mergeEnded(base.endedIds, other.endedIds, endedId ? [endedId] : []), base);
 
   // Momentum: the welded body moves with the common centre of mass and turns with w = I^-1 L.
   invalidateStructure(base);

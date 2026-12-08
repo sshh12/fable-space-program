@@ -275,12 +275,13 @@ export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: stri
       const rec = memberAt(island, op.slot, vesselId);
       const vessel = decodeBlob(island, op.vessel.bytes, op.vessel.encoding);
       if (vessel.id !== rec.vessel.id) throw new IslandOpError('ids', `the blob holds vessel "${vessel.id}", ${vesselId === undefined ? `slot ${op.slot} holds` : 'the operation names'} "${rec.vessel.id}"`);
-      // A WELD: the member a `remove` took away directly before this, at this tick, ended in this vessel, and its id is never issued again.
-      access.welded();
       // The record stays (its seat, its tick of birth, its place in every pair list): the vessel's whole state is the blob's.
       access.wake(rec);
       access.dropOutcome(rec);
       rec.vessel = vessel;
+      // A WELD: the member a `remove` took away directly before this, at this tick, ended in this vessel, and its id is never
+      // issued again (the members that can derive it keep it ended, the welded vessel among them).
+      access.welded();
       rec.previous = null;
       rec.orbit = null;
       rec.railsEvent = null;

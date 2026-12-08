@@ -10,6 +10,7 @@ import { TICKS_PER_SECOND } from '@/core/contracts/net';
 import { quat } from '@/core/math/quat';
 import { v3 } from '@/core/math/vec3';
 import { cloneVessel, createPart, defaultControlPart, emptyVessel } from './assemble';
+import { endedFor, mergeEnded } from './ended';
 import { ASSEMBLY_ID_PREFIX, craftRootInstanceId, panelInstanceId, pieceCraft, singleCraftVesselId } from './ids';
 import { computeMassProps, partMass } from './massProps';
 import { invalidateStructure, panelCentroid, panelRadial } from './structure';
@@ -339,6 +340,8 @@ export function separateVessel(vessel: Vessel, cut: readonly number[], removed: 
     }
   }
   for (const a of all) computeMassProps(a.vessel);
+  // THE ENDED IDS (./ended.ts): each piece keeps those of the lineages it holds a craft of (a piece craft is of its parent's).
+  if (template.endedIds.length > 0) for (const a of all) a.vessel.endedIds = endedFor(template.endedIds, a.vessel);
   for (const v of created) ctx.spawned.push(v);
   // A pure split is an operation of its own; a separation after destroyed parts is part of that destroy (dynamics/failure.ts).
   if (ctx.records && removed.length === 0) ctx.records.push({ op: 'split', vesselId: idBefore, cut: cut.slice(), newVesselIds: created.map((v) => v.id) });
@@ -377,6 +380,8 @@ export function mergeVessels(base: Vessel, other: Vessel): void {
     p.craft = 0;
     base.parts.push(p);
   }
+  // (Two pieces of one craft: one lineage, the ended ids of both, ./ended.ts.)
+  base.endedIds = mergeEnded(base.endedIds, other.endedIds);
   invalidateStructure(base);
   computeMassProps(base);
 }
@@ -408,6 +413,8 @@ export function jettisonPanels(vessel: Vessel, index: number, panels: number, im
     p.resources = part.resources.map((x) => x / panels);
     for (const m of p.modules) if (m.type === 'fairing') m.jettisoned = true;
     v.parts.push(p);
+    // (A panel is a piece of the fairing's craft: it keeps the ended ids of that lineage, ./ended.ts.)
+    v.endedIds = endedFor(vessel.endedIds, v);
     v.r = v3.clone(framePos);
     v.q = quat.clone(frameQ);
     v.w = v3.clone(frameW);

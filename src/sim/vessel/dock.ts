@@ -13,6 +13,7 @@
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { linkRoll } from './assemble';
+import { mergeEnded } from './ended';
 import { assemblyId, findPartByKey, partKeyOf } from './ids';
 import { computeMassProps } from './massProps';
 import { separateVessel, crewAliveOf, gDoseOf } from './split';
@@ -156,6 +157,8 @@ export function dockMerge(base: Vessel, other: Vessel, basePort: number, otherPo
 
   // Identity.
   if (!baseWasAssembly) base.id = otherWasAssembly ? other.id : assemblyId(base.id, other.id, tick);
+  // The ended ids of both: the assembly holds the craft of both lineages (./ended.ts).
+  base.endedIds = mergeEnded(base.endedIds, other.endedIds);
   // Crew: what the command parts aboard say. A dose stays with its command part and is not shared.
   base.crewAlive = crewAliveOf(base.parts);
   base.gDose = gDoseOf(base.parts);

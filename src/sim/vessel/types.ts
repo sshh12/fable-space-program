@@ -309,8 +309,29 @@ export interface Vessel {
    * structure of this part set is built (every probe free, every sphere dry, every surface exposed).
    */
   carried: CarriedState | null;
+  /**
+   * THE VESSEL IDS A WELD HAS ENDED THAT THIS VESSEL CAN DERIVE AGAIN (vessel codec version 5; way 2 of
+   * docs/handoff/contact-docking.md 17.3c, the lead's decision of 2026-12-08): ./ended.ts has the rule. Sorted by lineage,
+   * then root; empty for almost every vessel (and then not in the bytes). Never changed in place: a new array of new
+   * records is assigned.
+   */
+  endedIds: EndedRoot[];
   /** Derived, rebuilt after every structural change (a Structure, see structure.ts; null = stale). Holds no state of its own. */
   struct: unknown;
+}
+
+/**
+ * ONE ROOT OF A LINEAGE WHOSE PIECES' IDS A WELD HAS ENDED (./ended.ts): the ids `<lineage>~<root>` (the first a division
+ * derives for a piece rooted at a part named `root` of a craft of that lineage) and `<lineage>~<root>~<n>` for n from 2 to
+ * `through` are never issued again for another craft.
+ */
+export interface EndedRoot {
+  /** The launched craft at the top of the lineage (`launchedCraftId`). */
+  lineage: string;
+  /** The instance id of the part the ended piece was rooted at. */
+  root: string;
+  /** The highest generation ended: 1 for `<lineage>~<root>` alone, n for `<lineage>~<root>~<n>` and every one before it. */
+  through: number;
 }
 
 /**

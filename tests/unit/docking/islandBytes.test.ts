@@ -19,7 +19,8 @@ import { v3 } from '@/core/math/vec3';
 import { createIsland, decodeIsland, IslandOpError, type AdvanceReport, type AppliedOp, type Island, type IslandDeps, type IslandInput, type IslandOp, type MergedFragment } from '@/sim/island';
 import { encodeIsland, ISLAND_CODEC_VERSION } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
-import { cloneVessel, defaultControlPart, vesselClearance, type Vessel } from '@/sim/vessel';
+import { hashLibrary } from '@/core/defs/hash';
+import { cloneVessel, decodeVessel, defaultControlPart, encodeVessel, libraryResolver, vesselClearance, type Vessel } from '@/sim/vessel';
 import { partKeyOf } from '@/sim/vessel/ids';
 import { controls, input, islandAt, loadLibrary, orbiter, PILOT, replicaAgrees, setup, stepBoth, TICK0, type Setup } from '../sim-island/helpers';
 import { ringProof } from '../sim-island/stateRing';
@@ -394,29 +395,37 @@ describe('an issued vessel id is never issued again for another craft', () => {
     expect(replica.members.map((m) => m.vessel.id)).toEqual(server.members.map((m) => m.vessel.id));
   });
 
-  it('THE RETIRED IDS ARE THE ISLAND\'S: a welded piece that is put into another island takes none with it, and its part roots a piece there under the id the weld ended; with `Island.retire` of the ids of the island it came from, it does not', () => {
+  it('THE ENDED IDS GO WITH THE VESSEL THAT CAN DERIVE THEM (way 2, island codec 6, vessel codec 5): a welded piece moved to another island BY VALUE (its bytes, no word of the island it left) and broken off there is `~2`; the island it left keeps none once it is gone; a checkpoint keeps them; `Island.retire` sorts ids from outside', () => {
     const { island: from, towerId, coverId, coverRoot } = wreck();
     for (let k = 0; k < 4; k++) from.step();
     expect(from.retiredIds()).toEqual([coverId]);
+    // The tower keeps the cover's ended id: it holds a craft of the cover's lineage ("alpha").
     const welded = from.member(towerId)!.vessel;
-    const arrives = (handOver: boolean): Island => {
-      const island = createIsland(deps(), { id: 'i-2', tick: from.tick, bodyId: 'earth' });
-      island.add(cloneVessel(welded));
-      if (handOver) island.retire(from.retiredIds());
-      return island;
-    };
-    // WITHOUT THE HAND-OVER the other island issues the old id again: the fault of request contact-docking-2, section 3, across two islands.
-    const bare = arrives(false);
-    expect(bare.retiredIds()).toEqual([]);
-    bare.applyOp(breakOff(bare, towerId, coverRoot, coverId));
-    expect(bare.member(coverId)).not.toBeNull();
-    // WITH IT the piece is the next that was never issued; the ids are of the island's bytes from there.
-    const told2 = arrives(true);
-    expect(told2.retiredIds()).toEqual([coverId]);
-    told2.applyOp(breakOff(told2, towerId, coverRoot, `${coverId}~2`));
-    expect(told2.member(`${coverId}~2`)).not.toBeNull();
-    expect(told2.member(coverId)).toBeNull();
-    expect(decodeIsland(deps(), told2.encode()).retiredIds()).toEqual([coverId]);
+    expect(welded.endedIds).toEqual([{ lineage: 'alpha', root: coverRoot, through: 1 }]);
+    // BY VALUE: the vessel's own bytes, decoded in another island that was told nothing else.
+    const blob = encodeVessel(welded, { defsHash: hashLibrary(s.defs) });
+    const there = createIsland(deps(), { id: 'i-2', tick: from.tick, bodyId: 'earth' });
+    there.add(decodeVessel(blob, { resolver: libraryResolver(s.defs) }).vessel);
+    expect(there.retiredIds()).toEqual([coverId]);
+    // Broken off there: never the id the weld ended.
+    let refused: unknown = null;
+    try {
+      decodeIsland(deps(), there.encode()).applyOp(breakOff(there, towerId, coverRoot, coverId));
+    } catch (e) {
+      refused = e;
+    }
+    expect((refused as IslandOpError).info.problem).toBe('ids');
+    there.applyOp(breakOff(there, towerId, coverRoot, `${coverId}~2`));
+    expect(there.member(`${coverId}~2`)).not.toBeNull();
+    // Both pieces of the lineage keep it, and a checkpoint of the island keeps it.
+    expect(there.member(`${coverId}~2`)!.vessel.endedIds).toEqual(there.member(towerId)!.vessel.endedIds);
+    expect(decodeIsland(deps(), there.encode()).retiredIds()).toEqual([coverId]);
+    // THE ISLAND IT LEFT KEEPS NONE once the vessel that could derive them is gone.
+    from.remove(towerId, 'left');
+    expect(from.retiredIds()).toEqual([]);
+    // `Island.retire`: an id of a lineage a member holds is kept by it; one of a lineage nobody holds, and a launched craft's own, are dropped (returned).
+    expect(there.retire([`alpha~${coverRoot}~3`, 'beta~apex-cover', 'gamma'])).toEqual(['beta~apex-cover', 'gamma']);
+    expect(there.retiredIds()).toEqual([coverId, `${coverId}~2`, `${coverId}~3`]);
   });
 
   describe('the state copy\'s ring across a weld and the break that follows it', () => {
