@@ -92,7 +92,11 @@ export interface SiteStats {
   updateMs: number;
   /** Pads whose structures were asked for and are still on their way (such a pad is not drawn yet; the feature is not idle). */
   building: number;
-  /** Bytes of the structures' geometry written to the GPU in the last frame (at most UPLOAD_BYTES_PER_FRAME, or one structure's alone). */
+  /**
+   * Bytes of the structures' geometry written to the GPU in the last frame: what the frame's ONE budget granted
+   * the site (`MeshSystem.takeUploadBytes`, RENDER_API 10.1; with the store's texture writes and every other
+   * feature's at most the budget, or one write alone that is larger).
+   */
   uploadBytes: number;
 }
 
@@ -132,13 +136,6 @@ interface StructureModels {
   /** The pad of the structure (its count of LODs on their way, `SiteRuntime.pendingLods`). */
   owner: SiteRuntime;
 }
-
-/**
- * Bytes of geometry the site writes to the GPU in one frame (request vehicle-pad-16: the GPU process decodes every
- * byte a frame writes, and LC-1's 47 MB taken in at once stood half a second in it). A mesh larger than this is
- * written alone in a frame of its own (the largest, a tower's gratings at LOD 0, 5.2 MB).
- */
-const UPLOAD_BYTES_PER_FRAME = 1 << 20;
 
 /** Bytes a mesh writes (its arrays). */
 const meshBytes = (mesh: object): number => {
@@ -415,19 +412,35 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
 
   /**
    * Once a frame: the next steps of the pads on their way, nearest to the camera first (the pad it looks at), in
-   * the frame's share of the page's main thread (ModelSource.step, shared with the vessel feature) and under the
-   * frame's budget of bytes written to the GPU (UPLOAD_BYTES_PER_FRAME; a mesh larger than the budget alone in a
-   * frame of its own): every structure's functions, then, as the worker's arrays arrive, the coarsest LOD of each
-   * of its models - a pad whose structures are all in is placed, and drawn from then on, whole or not at all - and
-   * then every finer LOD a frame has picked, one mesh at a time.
+   * the frame's share of the page's main thread (ModelSource.step, shared with the vessel feature) and in THE
+   * FRAME'S ONE BUDGET OF BYTES HANDED TO THE GPU (request vehicle-pad-17; RENDER_API 10.1): the mesh store writes
+   * its textures' bands at the frame's beginning, and the site takes what they left (`takeUploadBytes`; the
+   * frame's first write always goes, so a mesh larger than the budget is written alone in a frame of its own -
+   * the largest, a tower's gratings at LOD 0, 5.2 MB). The GPU process decodes every byte a frame writes (request
+   * vehicle-pad-16: LC-1's 47 MB taken in at once stood half a second in it). In that budget: every structure's
+   * functions, then, as the worker's arrays arrive, the coarsest LOD of each of its models - a pad whose
+   * structures are all in is placed, and drawn from then on, whole or not at all - and then every finer LOD a
+   * frame has picked, one mesh at a time. While a pad's maps are being written the frames are full and its next
+   * geometry waits (the nearest pad's textures, asked when it is placed, before a farther pad's structures).
+   * The bytes are taken in the step that writes them, so the frame's budget counts exactly what was written (a
+   * take refused there ends the site's writes for the frame; the step it ran in counts its least, 0.25 ms).
    */
-  /** Bytes written by this frame's `stepPads`. */
+  /** Bytes written by this frame's `stepPads` (what the frame's budget granted the site, every byte written). */
   let written = 0;
   const stepPads = (frameIndex: number): void => {
     written = 0;
-    /** Is there room this frame for `bytes` more? (The first write of a frame always goes.) */
-    const room = (bytes: number): boolean => written === 0 || written + bytes <= UPLOAD_BYTES_PER_FRAME;
     const meshes = coreOf(ctx).meshes;
+    /** Set in a step whose take the frame's budget refused: nothing more of the site's this frame. */
+    let full = false;
+    /** Take `bytes` of the frame's one budget under `label` (granted bytes are counted in it), or note it is full. */
+    const take = (bytes: number, label: string): boolean => {
+      if (meshes.takeUploadBytes(bytes, label)) {
+        written += bytes;
+        return true;
+      }
+      full = true;
+      return false;
+    };
     // (Nothing is written before the ground's tone of every site is known: a pad is drawn in its region's tone
     // from its first frame.)
     if (tones === undefined) return;
@@ -443,16 +456,14 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
           for (const key of [...m.pending]) {
             const [name, lod] = [key.slice(0, key.lastIndexOf('#')), Number(key.slice(key.lastIndexOf('#') + 1))];
             const model = m.built[name]!;
-            const bytes = meshBytes(model.lods[lod]!);
-            if (!room(bytes)) return;
             if (!source.step(frameIndex, () => {
+              if (!take(meshBytes(model.lods[lod]!), `site.${model.name}.lod${lod}`)) return;
               const h = write(model, lod, rt);
               if (rt.texturesAsked) h.requestTextures();
               m.lods[name]![lod] = h;
               m.pending.delete(key);
               rt.pendingLods--;
-            })) return;
-            written += bytes;
+            }) || full) return;
           }
         }
         continue;
@@ -480,8 +491,8 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
         }
         let bytes = 0;
         for (const model of Object.values(built)) bytes += meshBytes(model.lods[model.lods.length - 1]!);
-        if (!room(bytes)) return;
         if (!source.step(frameIndex, () => {
+          if (!take(bytes, `site.${rt.site.id}.${rt.pad.id}.structure${structure.request.index}`)) return;
           const lods: Record<string, (ModelHandle | null)[]> = {};
           const lodPixels: Record<string, readonly number[]> = {};
           const bounds: StructureModels['bounds'] = {};
@@ -496,8 +507,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
           // (The structure's visual whole again: the functions of the hollow run with the models of the worker's.)
           hollow.models = built;
           structure.models = { visual: hollow, lods, lodPixels, bounds, built, pending: new Set(), owner: rt };
-        })) return;
-        written += bytes;
+        }) || full) return;
       }
       if (whole) place(rt);
     }

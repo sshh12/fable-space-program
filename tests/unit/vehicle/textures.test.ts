@@ -18,6 +18,7 @@ import { createFakeSim } from '@/core/fakes/fakeSim';
 import { latLonToDir } from '@/core/geo/cubeSphere';
 import { DEG, mat4, quat, v3, type Vec3 } from '@/core/math';
 import { registerCore, type CoreApi } from '@/render/core/coreApi';
+import { TEXTURE_UPLOAD_BYTES_PER_FRAME, TextureLoads, type TextureIo, type TextureUploadFrame } from '@/render/core/mesh/textureLoads';
 import { buildBodyPoses, buildProjection, buildVesselPoses } from '@/render/core/frame/math';
 import { COARSE_TEXTURE_DIVISOR, coarseTextureFile, materialTextureColour, materialTextureFiles } from '@/render/vehicle/materials';
 import { createSiteFeature } from '@/render/vehicle/siteFeature';
@@ -40,6 +41,33 @@ function recordingStore() {
   const asked = new Set<string>();
   const coarse = new Map<string, string>();
   let models = 0;
+  // THE FRAME'S ONE BUDGET OF BYTES (RENDER_API 10.1), kept as the render core keeps it: the store's own maps
+  // written in bands at the frame's beginning (`uploadFrame`, before the features' `prepare`; here when a batch
+  // begins a frame of a new index) and every feature's own writes taken from what they left (`takeUploadBytes`).
+  // A map is put in its loads by `loadMap`; its pixels are not kept.
+  let clock = 0;
+  let frameIndex = -1;
+  const io: TextureIo<number, number, { url: string }> = {
+    fetch: async () => 0,
+    decode: async () => ({ image: 0, width: 2048, height: 2048 }),
+    label: (url) => `mesh.tex.${url}`,
+    create: (url) => ({ url }),
+    write() {},
+    mip() {},
+    release() {},
+    destroy() {},
+    ready: () => true,
+    now: () => clock,
+  };
+  const loads = new TextureLoads(io, (message) => {
+    throw new Error(message);
+  });
+  const beginFrame = (index: number): void => {
+    if (index === frameIndex) return;
+    frameIndex = index;
+    clock = index;
+    loads.upload();
+  };
   const meshes = {
     createModel(data: ModelData) {
       models++;
@@ -60,7 +88,9 @@ function recordingStore() {
       return handle;
     },
     createBatch: () => ({
-      begin() {},
+      begin(frame: FrameContext) {
+        beginFrame(frame.frameIndex);
+      },
       add(model: { requestTextures(): void }) {
         model.requestTextures();
       },
@@ -73,8 +103,11 @@ function recordingStore() {
     }),
     registerCoarseTexture: (id: string, c: string) => void coarse.set(id, c),
     isIdle: () => true,
+    takeUploadBytes: (bytes: number, label: string): boolean => loads.take(bytes, label),
   };
-  return { meshes, asked, coarse, models: () => models };
+  /** A map of 2048 x 2048 asked of the store's loads (written in bands under the frame's budget, then its mips); resolves when it is shown whole. */
+  const loadMap = (url: string): Promise<void> => new Promise((resolve) => loads.request(url, null, false, () => resolve()));
+  return { meshes, asked, coarse, models: () => models, loads, loadMap };
 }
 
 /**
@@ -288,6 +321,66 @@ describe('when the site feature asks for textures', () => {
     expect(store.models()).toBeGreaterThan(models);
     expect(frames).toBeGreaterThan(3);
     expect(most).toBeLessThanOrEqual(6e6);
+  }, 120_000);
+
+  it("THE FRAME'S ONE BUDGET (request vehicle-pad-17): the site's geometry takes what the store's texture writes leave - no frame hands the GPU more than the budget but a single write larger than it alone, and the pad stands whole from the frame it is placed", async () => {
+    const store = recordingStore();
+    const site = Object.values(defs.sites)[0]!;
+    const first = padsOf(site)[0]!;
+    const onePad: DefLibrary = { ...defs, sites: { [site.id]: { ...site, pads: [first] } } };
+    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(onePad), materialSet });
+    feature.init!(contextFor(store, onePad));
+    // Two of the store's maps on their way while the pad comes in: 2048 squares, 16 MiB of bands each and their mips.
+    let shown = 0;
+    void store.loadMap('a.png').then(() => shown++);
+    void store.loadMap('b.png').then(() => shown++);
+    const snapshot = { ...pad, vessels: [] };
+    const near = overPad(pad, site.id, first.id, 300);
+    const frames: { i: number; f: TextureUploadFrame | null; site: number; building: number; pads: number; instances: number }[] = [];
+    const each = (i: number): void => {
+      const f = store.loads.writesSince(i).find((x) => x.at === i) ?? null;
+      frames.push({ i, f: f && (JSON.parse(JSON.stringify(f)) as TextureUploadFrame), site: feature.stats.uploadBytes, building: feature.stats.building, pads: feature.stats.pads, instances: feature.stats.instances });
+    };
+    let next = await framesUntilIdle(feature, (i) => frameOf(snapshot, near, i), 0, each);
+    // (On until the store's maps are shown too.)
+    while (shown < 2) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      feature.prepare!(frameOf(snapshot, near, next));
+      each(next++);
+    }
+    const budget = TEXTURE_UPLOAD_BYTES_PER_FRAME;
+    const wrote = frames.filter((r) => r.f !== null);
+    let shared = 0;
+    let waited = 0;
+    let alone = 0;
+    for (const r of wrote) {
+      const f = r.f!;
+      const siteBytes = f.features.filter((x) => x.label.startsWith('site.')).reduce((a, x) => a + x.bytes, 0);
+      const texBytes = f.textures.reduce((a, x) => a + x.bytes, 0);
+      // The frame's bytes are the store's and the site's, and the site's count is what it took.
+      expect(f.bytes, `frame ${r.i}: its bytes are its writes`).toBe(siteBytes + texBytes);
+      expect(r.site, `frame ${r.i}: SiteStats.uploadBytes is what the budget granted the site`).toBe(siteBytes);
+      const writes = f.features.length + f.textures.reduce((a, x) => a + x.bands + x.mips, 0);
+      if (f.bytes > budget) {
+        // Over the budget only by a single write, alone in its frame (a mip level of 4 MiB, a tower's gratings).
+        expect(writes, `frame ${r.i}: ${f.bytes} bytes over the budget of ${budget} by more than one write`).toBe(1);
+        alone++;
+      }
+      if (siteBytes > 0 && texBytes > 0) shared++;
+      if (texBytes >= budget && siteBytes === 0 && r.building > 0) waited++;
+    }
+    // The pad: nothing of it drawn while a structure is on its way; drawn from the frame it is placed on, whole.
+    const placed = frames.find((r) => r.building === 0)!.i;
+    for (const r of frames) {
+      if (r.i < placed) expect(r.instances, `frame ${r.i}: nothing of a pad that is not whole`).toBe(0);
+      else expect(r.pads, `frame ${r.i}: the pad stands from frame ${placed} on`).toBe(1);
+    }
+    const most = Math.max(...wrote.map((r) => r.f!.bytes));
+    console.log(
+      `the one budget (${budget} bytes a frame): ${frames.length} frames, ${wrote.length} wrote; the site and the store's maps in the same frame ${shared} times, ` +
+        `the site's next structure waiting behind a frame the maps filled ${waited} times, ${alone} frame(s) over the budget by a single write alone; at most ${most} bytes a frame; the pad placed in frame ${placed}`,
+    );
+    expect([shared > 0, waited > 0]).toEqual([true, true]);
   }, 120_000);
 
   it('the camera alone brings a pad into the scene: asked for in that frame, drawn whole when its structures are in and not before', async () => {
