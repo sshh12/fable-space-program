@@ -1,4 +1,6 @@
-Status: open
+Status: open - B35 (the HUD toggle drops a frame) addressed by the HUD's warm-up of the flight-view round (822ee1cb,
+7fd53aa7: every later look, the key help and the failure banner included, rastered at the mount; see flight-ui-12's
+status) but the toggle itself NOT measured; B18, B19, B34, B32 not worked on in that round.
 From: the trailer capture effort (docs/qa/v2/trailer-platform-feedback.md; routed by the lead, 2026-12-07: docs/qa/v2/trailer-platform-feedback.routing.md)
 Owner path: src/ui (hud/hud.ts, model.ts), src/core/fakes/menuStores.ts
 Blocking: no

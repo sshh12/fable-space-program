@@ -2,15 +2,38 @@
 
 ## FLIGHT-VIEW (round of 2026-12-08; map-view + flight-ui + the chase camera's framing)
 
-STATE: items 1 (7f53312c, src/camera mapFraming / mapRig), 2 (384b09e1, src/map labelledBodies), 3 (484a9dea +
-eafd7ddc the lens shift, src/camera chaseSubject) and 4 (822ee1cb, src/ui/hud warmRoots + hud.ts warm copies)
-committed and unit-proven. PICTURES (tests/browser/flight-ui/flightView.spec.ts, pages of 0c217bce, 8 of 8, every
-one looked at, out/screens/flight-view/): the map by the M key alone on the pad, in the parking orbit, after the
-injection, in lunar orbit, on the lunar surface, on the way back, at the entry, under drogues - each on the craft's
-sphere's body, no far body named; and map-3b: opened at the Earth, warped into the Moon's sphere, opened again: on
-the Moon. ITEM 3's FIRST PICTURES MISSED: the canopies in, the capsule behind the HUD's bottom housing - cured by
-eafd7ddc (lens shift), RE-FLYING with the warm-up's trace (hudWarm.spec.ts, class gpu). The image gate not yet
-compared. Before | after composites: out/scratch/flight-view/item1-*.png, item2-*.png (pair.mjs).
+STATE: the image gate is RUNNING (compare only, out/screens/flight-view/baselines); everything else below is done
+and committed. ITEM 4 IS PARTIAL: the warm-up's trace is NOT 0 compiles after the first frame (below).
+- ITEM 1 (7f53312c; src/camera/mapFraming.ts, mapRig.ts): at every opening the map's focus is the body of the
+  followed craft's sphere, the eye 2.4 reaches from its centre (reach: the closed orbit's apoapsis radius, or the
+  farthest point of the stretch still ahead in the sphere; never under 1.6 radii), from 55 deg above the
+  trajectory's plane on the side that puts the craft in the picture's upper half (in orbit, leaving, or falling
+  from far out), else straight above the craft. THE PILOT'S OWN focus (double click on a body or craft), zoom
+  (wheel, PgUp/PgDn, Num +/-) and turn (drag, arrows, setOrbit) are HERS while the craft stays in that sphere
+  (`sphereKey`: craft id and body), kept at every reopening, and let go when it changes sphere (at the next
+  opening, or at once with a 1.1 s glide if the map is open). Unit: tests/unit/flight-ui/mapOpens.test.ts 11.
+- ITEM 2 (384b09e1; src/map/bodyOrbits.ts `labelledBodies`, scene.ts, controller.ts): named = the focus body, its
+  parent, its moons; the target and the bodies of the current and planned path; a body whose orbit line is drawn
+  and fits the picture's half-height at its parent. Anything else is an unnamed dot (no count, no sphere ring,
+  never a cluster's head; a moon of an unnamed planet not drawn). Sites and recovery zones only with their body in
+  focus; the landing target always. Unit: tests/unit/map-view/farLabels.test.ts 9.
+- ITEM 3 (484a9dea, eafd7ddc; src/camera/chaseSubject.ts, chaseRig.ts): with canopies out the chase view's subject
+  is the sphere holding the craft and its canopies as src/render/vfx/chutes.ts draws them; look point and default
+  distance eased onto it by a critically damped spring (1.5 s), the picture's axis lifted by
+  0.26 x (1 - 1/factor) of the half-height (lens shift) so the capsule stands clear of the HUD's bottom housing; the
+  pilot's zoom a factor, her turn the angles. Unit: tests/unit/flight-ui/chaseCanopies.test.ts 2.
+- PICTURES (tests/browser/flight-ui/flightView.spec.ts; out/screens/flight-view/; all looked at): maps by the M key
+  alone, pages of 0c217bce: map-1-pad, map-2-parking-orbit, map-3-translunar, map-3b-moon-sphere-after-earth (opened
+  at the Earth, warped into the Moon's sphere, opened again: the Moon), map-4-lunar-orbit, map-5-lunar-surface,
+  map-6-way-back, map-7-entry, map-8-drogues. Chutes, pages of 7ba4d2f0 (after eafd7ddc): chase-1-drogues,
+  chase-2-mains-plus-3s, chase-3-mains-plus-12s. The first chute pictures (0c217bce) MISSED: the capsule hid behind
+  the navball housing - eafd7ddc cured it. Before | after: out/scratch/flight-view/item1-*.png, item2-*.png,
+  item3-*.png (out/scratch/flight-view/pair.mjs; before = out/screens/mission-menu/).
+- ITEM 4 (822ee1cb, 7fd53aa7; src/ui/hud/warmRoots.ts, hud.ts `warm`): five warm copies of the HUD, every later look
+  shown, at an opacity of 0.001 for three frames at the HUD's mount (the shell's rule; the code cannot be shared -
+  request shell-menu-14). Trace (hudWarm.spec.ts, class gpu, two flights): compile time after the mark 126.6 / 90.5
+  ms without -> 22.9 / 11.3 ms with; NOT 0 (12 cheap 'w/ msaa load' variants, one 10.5 ms in one flight). The
+  spec's assertion (0 after the mark) is RED and left so. Requests flight-ui-12 / -11 statuses say so.
 FINDING 1 IS THE PRODUCT'S, NOT THE SPEC'S: the mission spec
 (`tests/browser/mission/lunar-direct.spec.ts` `setViewAndWait`) takes its `-map` shots with
 `window.__test.setView('map')` alone - no focus, no zoom, no orbit; the map rig (`src/camera/mapRig.ts`) keeps the

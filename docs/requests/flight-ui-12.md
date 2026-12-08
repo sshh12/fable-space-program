@@ -1,4 +1,11 @@
-Status: open
+Status: open - PARTLY CURED (flight-view round: 822ee1cb, 7fd53aa7; src/ui/hud/warmRoots.ts and hud.ts `warm`). The
+HUD's later looks are rastered at its mount by the shell's rule; the flight-ui lab's trace
+(tests/browser/flight-ui/hudWarm.spec.ts, two flights, class gpu, pages of 7ba4d2f0 and e198dc33): the compile time
+after the mark fell from 126.6 / 90.5 ms (no warm-up) to 22.9 / 11.3 ms, the longest raster wait after it from 31.5
+/ 16.8 to 3.8 / 11.9 ms; the notification's 21 ms and the failure banner's four (6.7 to 47.4 ms) moved to the mount.
+NOT 0: 12 'w/ msaa load' passes of 0.0 to 0.2 ms each stay (a partial repaint of a tile; the warm copies' repaint
+`touch` did not produce them), and one non-AA fill under a rounded clip (10.5 ms) moved in one flight of two. The
+mission's `tli:align` itself was not flown.
 From: app-integration-1 (builder 6; the lead's item D of 2026-12-08: name the whole mission's intervals of 33 ms or more)
 Owner path: src/ui (the HUD: the DOM drawn first in flight; hud/*, icons.ts); the lead routes
 Blocking: yes for the browser mission's frame-interval line in tli:align (red in run m5, m8 and m9: one interval there each time)
