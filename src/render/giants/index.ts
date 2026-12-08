@@ -4,7 +4,8 @@
  * atmosphere feature's.
  */
 export { createGiantsFeature, type GiantsFeature, type GiantsFeatureOptions, type GiantStatus } from './feature';
-export { mapOf, parseGiantData, ringOf, type DeckData, type GiantData, type MapDescriptor, type RingData, type RingPhase, type ZonalWindTable } from './data';
+export { giantDataOf, mapOf, ringOf, type DeckData, type GiantData, type MapDescriptor, type RingData, type RingPhase, type ZonalWindTable } from './data';
+export { halfTexels, ringMipCount, ringMips, toHalf } from './rings';
 export { boundingRadius, cameraInSphereSpace, limbOutline, spheroidOf, toSphereSpace, type Spheroid } from './ellipsoid';
 export { flowBounds, flowPhases, FLOW_LAT_ROWS, FLOW_LAT_STEP_DEG, planetographicDeg, windAt, zonalRates, type FlowPhases } from './flow';
 export {

@@ -19,7 +19,8 @@ import type { BodyDef } from '@/core/contracts/defs';
 import { RENDER_FORMATS, type FrameContext, type RenderContext, type RenderFeature } from '@/core/contracts/render';
 import { mat3, quat, v3, type Vec3 } from '@/core/math';
 import { cameraBasis, coreOf, createSceneBindings, mipCount, type CoreApi, type SceneBindings, type Tracked } from '@/render/core';
-import { mapOf, parseGiantData, ringOf, type GiantData, type MapDescriptor } from './data';
+import { giantDataOf, mapOf, ringOf, type GiantData, type MapDescriptor } from './data';
+import { halfTexels, ringMips } from './rings';
 import { boundingRadius, cameraInSphereSpace, spheroidOf, type Spheroid } from './ellipsoid';
 import { flowBounds, flowPhases, FLOW_LAT_ROWS, zonalRates } from './flow';
 import type { MapStats, MapWorkerReply, MapWorkerRequest } from './mapStats';
@@ -30,14 +31,15 @@ export interface GiantsFeatureOptions {
   /** Feature id (prefix of its passes) and order within each hook. */
   id?: string;
   order?: number;
-  /** Where the definitions' JSON files are served (`<defsUrl>/index.json`, `<defsUrl>/render/<id>.deck.json`); default '/defs'. */
+  /** Where the definitions' files are served (the map descriptors `<defsUrl>/render/<id>.maps.json`); default '/defs'. */
   defsUrl?: string;
-  /**
-   * Where the maps under data/defs/render are served, as the base of the descriptors' paths
-   * (`<mapsUrl>/render/<path>`); default `defsUrl`. (The browser tests' page server serves only the JSON files of
-   * /defs/; a lab there passes the page server's own path to the files.)
-   */
+  /** Where the maps under data/defs/render are served, as the base of the descriptors' paths (`<mapsUrl>/render/<path>`); default `defsUrl`. */
   mapsUrl?: string;
+  /**
+   * The rings filtered over each pixel's footprint (the default) or, false, sampled at the strip's full resolution
+   * with hard edges as round 1 drew them: an A/B switch for pictures and measures (the giants lab's `ringFilter=0`).
+   */
+  ringFilter?: boolean;
 }
 
 export interface GiantStatus {
@@ -71,6 +73,15 @@ interface MapUpload {
   levels: number;
 }
 
+/** The ring strip on the GPU: rgba16float, its premultiplied mip chain along the radius (rings.ts). */
+interface RingStrip {
+  texture: GPUTexture;
+  width: number;
+  /** The levels as half-float texels, written one after another under the frame's byte budget. */
+  levels: Uint16Array<ArrayBuffer>[];
+  levelsDone: number;
+}
+
 interface Giant {
   id: string;
   state: GiantStatus['state'];
@@ -82,7 +93,7 @@ interface Giant {
   stats: MapStats | null;
   norm: DeckNormalisation | null;
   map: MapUpload | null;
-  ring: { inner: number; outer: number; scale: number; map: MapUpload; phase: GiantData['rings'] } | null;
+  ring: { inner: number; outer: number; scale: number; strip: RingStrip; phase: GiantData['rings'] } | null;
   uploaded: number;
   deckBuffer: GPUBuffer;
   deckData: Float32Array<ArrayBuffer>;
@@ -102,6 +113,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
   const id = options.id ?? 'giants';
   const defsUrl = options.defsUrl ?? '/defs';
   const mapsUrl = options.mapsUrl ?? defsUrl;
+  const ringFilter = options.ringFilter ?? true;
   let ctx: RenderContext;
   let core: CoreApi;
   let device: GPUDevice;
@@ -111,7 +123,6 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
   let ringPipeline: Tracked<GPURenderPipeline>;
   let ringScene: SceneBindings;
   let mapSampler: GPUSampler;
-  let listing: Promise<Set<string>> | null = null;
   let worker: Worker | null = null;
   let nextRequest = 1;
   const waiting = new Map<number, (r: MapWorkerReply) => void>();
@@ -131,18 +142,41 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     return res.json() as Promise<unknown>;
   };
 
-  const decode = (url: string, measure: boolean): Promise<{ bitmap: ImageBitmap; stats: MapStats | null }> => {
+  const ask = (url: string, measure: boolean, row: boolean): Promise<MapWorkerReply> => {
     worker ??= new Worker(new URL('./mapWorker.ts', import.meta.url), { type: 'module', name: `${id}-maps` });
     worker.onmessage = (e: MessageEvent<MapWorkerReply>) => {
       const done = waiting.get(e.data.id);
       waiting.delete(e.data.id);
       done?.(e.data);
     };
-    const request: MapWorkerRequest = { id: nextRequest++, url, measure, centreBandDeg: CENTRE_BAND_DEG };
+    const request: MapWorkerRequest = { id: nextRequest++, url, measure, row, centreBandDeg: CENTRE_BAND_DEG };
     return new Promise((resolve, reject) => {
-      waiting.set(request.id, (r) => ('error' in r ? reject(new Error(r.error)) : resolve({ bitmap: r.bitmap, stats: r.stats })));
+      waiting.set(request.id, (r) => ('error' in r ? reject(new Error(r.error)) : resolve(r)));
       worker!.postMessage(request);
     });
+  };
+  const decode = async (url: string, measure: boolean): Promise<{ bitmap: ImageBitmap; stats: MapStats | null }> => {
+    const r = await ask(url, measure, false);
+    if (!('bitmap' in r)) throw new Error(`${url}: the map worker answered without an image`);
+    return { bitmap: r.bitmap, stats: r.stats };
+  };
+  const decodeRow = async (url: string): Promise<{ row: Uint8Array; width: number }> => {
+    const r = await ask(url, false, true);
+    if (!('row' in r)) throw new Error(`${url}: the map worker answered without the strip's texels`);
+    return { row: r.row, width: r.width };
+  };
+
+  /** One frame's work on the ring strip: its levels, whole, while the frame's byte budget lasts. True when all are written. */
+  const stepRing = (g: Giant, s: RingStrip, label: string): boolean => {
+    while (s.levelsDone < s.levels.length) {
+      const level = s.levels[s.levelsDone]!;
+      if (!core.meshes.takeUploadBytes(level.byteLength, label)) return false;
+      const width = level.length / 4;
+      device.queue.writeTexture({ texture: s.texture, mipLevel: s.levelsDone }, level, { bytesPerRow: width * 8 }, [width, 1]);
+      g.uploaded += level.byteLength;
+      s.levelsDone++;
+    }
+    return true;
   };
 
   const makeUpload = (label: string, bitmap: ImageBitmap, mips: boolean): MapUpload => {
@@ -185,11 +219,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
   };
 
   const load = async (g: Giant, def: BodyDef): Promise<void> => {
-    listing ??= fetchJson('index.json').then((j) => new Set(((j as { files?: string[] }).files ?? []).map((f) => f.replaceAll('\\', '/'))));
-    const files = await listing;
-    const deckFile = `render/${g.id}.deck.json`;
-    if (!files.has(deckFile)) throw new Error(`the body has surface 'none' and no render data (${deckFile}): it has no deck`);
-    const data = parseGiantData(await fetchJson(deckFile), deckFile);
+    const data = giantDataOf(def);
     g.data = data;
     g.rates = zonalRates(data.deck.zonalWind, g.spheroid.a, g.spheroid.c);
     g.periodS = data.deck.flowPeriodHours * 3600;
@@ -211,8 +241,16 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     g.map = makeUpload(`${id}.map.${g.id}`, decoded.bitmap, true);
     if (ringStrip && data.rings) {
       const geometry = ringOf(def, ringStrip.desc, ringStrip.file);
-      const strip = await decode(`${mapsUrl}/render/${ringStrip.desc.path}`, false);
-      g.ring = { inner: geometry.innerRadius, outer: geometry.outerRadius, scale: geometry.opticalDepthScale, map: makeUpload(`${id}.rings.${g.id}`, strip.bitmap, false), phase: data.rings };
+      const strip = await decodeRow(`${mapsUrl}/render/${ringStrip.desc.path}`);
+      const levels = ringMips(strip.row, strip.width).map(halfTexels);
+      const texture = core.createTextureChecked({
+        label: `${id}.rings.${g.id}`,
+        format: 'rgba16float',
+        size: [strip.width, 1],
+        mipLevelCount: levels.length,
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      g.ring = { inner: geometry.innerRadius, outer: geometry.outerRadius, scale: geometry.opticalDepthScale, strip: { texture, width: strip.width, levels, levelsDone: 0 }, phase: data.rings };
     }
     g.state = 'uploading';
   };
@@ -317,7 +355,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     const z = quat.rotate(pose.qFixedToRoot, { x: 0, y: 0, z: 1 });
     const c: Vec3 = pose.centerRelCam;
     const phase = r.phase!.phase;
-    g.ringData.set([index, r.inner, r.outer, r.scale, c.x, c.y, c.z, 0, x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, s.R / s.a, s.R / s.c, s.R, 0, phase.backwardG, phase.forwardG, phase.forwardShare, 0, 0, 0, 0, 0]);
+    g.ringData.set([index, r.inner, r.outer, r.scale, c.x, c.y, c.z, 0, x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, s.R / s.a, s.R / s.c, s.R, 0, phase.backwardG, phase.forwardG, phase.forwardShare, 0, r.strip.width, r.strip.levels.length - 1, ringFilter ? 1 : 0, 0]);
     device.queue.writeBuffer(g.ringBuffer, 0, g.ringData);
     const version = ringScene.version();
     if (!g.ringGroup || g.ringGroupVersion !== version) {
@@ -325,7 +363,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       g.ringGroup = device.createBindGroup({
         label: `${id}.rings.${g.id}`,
         layout: ringLayout,
-        entries: [{ binding: 0, resource: { buffer: g.ringBuffer } }, { binding: 1, resource: r.map.texture.createView() }, ...ringScene.entries()],
+        entries: [{ binding: 0, resource: { buffer: g.ringBuffer } }, { binding: 1, resource: r.strip.texture.createView() }, ...ringScene.entries()],
       });
     }
   };
@@ -412,10 +450,10 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
         frameGiants.push(g);
         if (g.state !== 'uploading' && g.state !== 'ready') continue;
         let whole = stepUpload(g, g.map!, `${id}.map.${g.id}`);
-        if (g.ring) whole = stepUpload(g, g.ring.map, `${id}.rings.${g.id}`) && whole;
+        if (g.ring) whole = stepRing(g, g.ring.strip, `${id}.rings.${g.id}`) && whole;
         if (whole) g.state = 'ready';
         g.drawDeck = writeDeck(g, frame, i, g.map!.levelsDone >= g.map!.levels);
-        if (g.ring && g.ring.map.levelsDone >= g.ring.map.levels) {
+        if (g.ring && g.ring.strip.levelsDone >= g.ring.strip.levels.length) {
           writeRings(g, frame, i);
           g.drawRings = true;
         }
@@ -455,7 +493,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     dispose() {
       for (const g of giants.values()) {
         g.map?.texture.destroy();
-        g.ring?.map.texture.destroy();
+        g.ring?.strip.texture.destroy();
         g.deckBuffer.destroy();
         g.ringBuffer.destroy();
       }
@@ -472,7 +510,7 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
           error: g.error,
           normalisation: g.norm && g.stats ? { ...g.norm, discMean: g.stats.discMean, areaMean: g.stats.areaMean } : null,
           flow: bounds ? { periodS: g.periodS, maxShiftDeg: (bounds.maxShiftRad * 180) / Math.PI, maxShearDeg: (bounds.maxShearRad * 180) / Math.PI } : null,
-          vramBytes: mapBytes + (g.ring ? g.ring.map.width * g.ring.map.height * 4 : 0),
+          vramBytes: mapBytes + (g.ring ? g.ring.strip.levels.reduce((a, l) => a + l.byteLength, 0) : 0),
           uploadedBytes: g.uploaded,
           rings: g.ring !== null,
         };

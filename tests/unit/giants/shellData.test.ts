@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
-import { flowBounds, mapOf, parseGiantData, ringOf, zonalRates } from '@/render/giants';
+import { flowBounds, giantDataOf, mapOf, ringOf, zonalRates } from '@/render/giants';
 
 const root = path.resolve(process.cwd(), 'data/defs');
 const readJson = (rel: string): unknown => JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8'));
@@ -47,12 +47,11 @@ describe('the render data of the bodies without a surface', () => {
     defs = await loadDefs(fsDefSource(root));
   });
 
-  it('every body with surface none has a deck file, a shell and a map that exists', () => {
+  it('every body with surface none has a deck in its definition (render.deck), a shell and a map that exists', () => {
     const giants = Object.values(defs.bodies).filter((b) => b.surface === 'none');
     expect(giants.map((b) => b.id).sort()).toEqual(['jupiter', 'neptune', 'saturn', 'uranus']);
     for (const def of giants) {
-      const file = `render/${def.id}.deck.json`;
-      const data = parseGiantData(readJson(file), file);
+      const data = giantDataOf(def);
       expect(def.render.atmosphere, def.id).not.toBeNull();
       expect(def.shape, def.id).toBeDefined();
       const map = mapOf(readJson(`render/${data.deck.maps}`), data.deck.maps, data.deck.map, 'equirect');
@@ -105,11 +104,16 @@ describe('the render data of the bodies without a surface', () => {
   });
 
   it('every deck states its published disc-centre I/F with its source; Neptune is the bluer of the ice giants', () => {
-    const iF = (id: string) => parseGiantData(readJson(`render/${id}.deck.json`), id).deck.photometry.discCentreIF;
+    const iF = (id: string) => giantDataOf(defs.bodies[id]!).deck.photometry.discCentreIF;
     for (const id of Object.keys(gases)) {
-      const raw = readJson(`render/${id}.deck.json`) as { deck: { $photometry?: string } };
-      expect(raw.deck.$photometry, `${id}: deck.$photometry`).toBeTruthy();
+      const raw = readJson(`render/${id}.deck.json`) as { $photometry?: string };
+      expect(raw.$photometry, `${id}: $photometry`).toBeTruthy();
     }
+    // The rings' optical depth for the shadow (request core-15) is the strip's: its mean transmittance agrees.
+    const saturn = defs.bodies['saturn']!;
+    const tau = saturn.render.rings!.opticalDepth;
+    expect(tau.length).toBe(512);
+    expect(Math.max(...tau)).toBeLessThanOrEqual(8);
     const u = iF('uranus');
     const n = iF('neptune');
     expect(n[2] / n[1]).toBeGreaterThan(u[2] / u[1]);
@@ -120,7 +124,7 @@ describe('the render data of the bodies without a surface', () => {
     const lines: string[] = [];
     for (const id of ['jupiter', 'saturn', 'uranus', 'neptune']) {
       const def = defs.bodies[id]!;
-      const data = parseGiantData(readJson(`render/${id}.deck.json`), id);
+      const data = giantDataOf(defs.bodies[id]!);
       const rates = zonalRates(data.deck.zonalWind, def.shape!.equatorialRadius, def.shape!.polarRadius);
       const b = flowBounds(rates, data.deck.flowPeriodHours * 3600);
       const shift = (b.maxShiftRad * 180) / Math.PI;

@@ -60,6 +60,7 @@
     "surface": null,
     "atmosphere": { "$ref": "../render/uranus.atmosphere.json" },
     "clouds": null,
-    "ocean": null
+    "ocean": null,
+    "deck": { "$ref": "../render/uranus.deck.json" }
   }
 }

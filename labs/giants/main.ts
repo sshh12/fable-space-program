@@ -12,6 +12,7 @@
  *   &tilt=<deg>               the camera turned about the Sun's direction towards the body's north (default 0)
  *   &ut=<s>                   the universe's time (seconds since J2000; default the fake's)
  *   &giants=0 &atmosphere=0 &sky=0    switch a feature off (A/B)
+ *   &ringFilter=0             the rings sampled as round 1 sampled them (full resolution, hard edges; A/B)
  * plus every parameter of createLabApp (paused=1 freezes the time, deterministic, ev, fov, scale, governor, perf).
  * Specs drive the rest through window.__giants.
  */
@@ -121,7 +122,7 @@ async function boot(): Promise<void> {
       if (query.get('atmosphere') !== '0') list.push(atmosphere);
       // The browser tests' page server serves only the JSON files under /defs/: the maps are read from the page
       // server's own path to data/defs (request lead-*, planet-render round 1).
-      giants = createGiantsFeature({ mapsUrl: '/data/defs' });
+      giants = createGiantsFeature({ mapsUrl: '/data/defs', ringFilter: query.get('ringFilter') !== '0' });
       if (query.get('giants') !== '0') list.push(giants);
       // Ballast for perf specs (a GPU at the clock of a real frame; RENDER_API section 14).
       heavy = createLabHeavy(num('heavy', 0));

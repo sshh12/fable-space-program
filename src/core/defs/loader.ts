@@ -365,6 +365,49 @@ export function validateRules(doc: UniverseRules, file: string): void {
 }
 
 /** Structural cross-reference checks shared by every consumer. Deeper physical validation lives with each owner. */
+/**
+ * A body's deck and rings (request lead-19): a deck only on a body with `surface: 'none'`, rings render data only on
+ * a body with rings; every field what the giants feature relies on. (A body with `surface: 'none'` and no deck is
+ * the giants feature's to say: it draws no deck for it and reports the error.)
+ */
+function validateDeckAndRings(b: BodyDef): void {
+  const file = `bodies/${b.id}.json`;
+  const fail = (what: string): never => {
+    throw new DefError(file, what);
+  };
+  const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  // (A test library may leave a body's render section out.)
+  const render = b.render as BodyDef['render'] | undefined;
+  const deck = render?.deck;
+  if (deck) {
+    if (b.surface !== 'none') fail("render.deck is for a body with surface 'none'");
+    if (typeof deck.maps !== 'string' || typeof deck.map !== 'string') fail('render.deck.maps and .map must name a descriptor and a map in it');
+    const w = deck.zonalWind;
+    if (!w || (w.latitude !== 'planetographic' && w.latitude !== 'planetocentric')) fail('render.deck.zonalWind.latitude must be "planetographic" or "planetocentric"');
+    const lat = w.latitudeDeg;
+    const u = w.eastwardMps;
+    if (!Array.isArray(lat) || !Array.isArray(u) || lat.length < 2 || lat.length !== u.length || !lat.every(finite) || !u.every(finite)) fail('render.deck.zonalWind: latitudeDeg and eastwardMps must be equally long lists of numbers');
+    if (lat[0] !== -90 || lat[lat.length - 1] !== 90) fail('render.deck.zonalWind.latitudeDeg must run from -90 to 90');
+    for (let i = 1; i < lat.length; i++) if (!(lat[i]! > lat[i - 1]!)) fail('render.deck.zonalWind.latitudeDeg must increase');
+    if (u[0] !== 0 || u[u.length - 1] !== 0) fail('render.deck.zonalWind: the wind must be 0 at the poles');
+    if (!finite(deck.flowPeriodHours) || deck.flowPeriodHours <= 0) fail('render.deck.flowPeriodHours must be a positive number');
+    const p = deck.photometry;
+    if (!p || !Array.isArray(p.discCentreIF) || p.discCentreIF.length !== 3 || !p.discCentreIF.every((v) => finite(v) && v > 0 && v < 1)) fail('render.deck.photometry.discCentreIF must be three I/F values in (0, 1)');
+    if (!finite(p.albedoKnee) || !finite(p.albedoCeiling) || !(p.albedoKnee > 0 && p.albedoKnee < p.albedoCeiling && p.albedoCeiling < 1)) fail('render.deck.photometry needs 0 < albedoKnee < albedoCeiling < 1');
+  }
+  const rings = render?.rings;
+  if (rings) {
+    if ((b.rings?.length ?? 0) === 0) fail('render.rings on a body without rings');
+    if (typeof rings.maps !== 'string' || typeof rings.map !== 'string') fail('render.rings.maps and .map must name a descriptor and a strip in it');
+    const ph = rings.phase;
+    if (!ph || !finite(ph.backwardG) || ph.backwardG <= -1 || ph.backwardG > 0) fail('render.rings.phase.backwardG must lie in (-1, 0]');
+    if (!finite(ph.forwardG) || ph.forwardG < 0 || ph.forwardG >= 1) fail('render.rings.phase.forwardG must lie in [0, 1)');
+    if (!finite(ph.forwardShare) || ph.forwardShare < 0 || ph.forwardShare > 1) fail('render.rings.phase.forwardShare must lie in [0, 1]');
+    const t = rings.opticalDepth;
+    if (!Array.isArray(t) || t.length < 2 || (t.length & (t.length - 1)) !== 0 || !t.every((v) => finite(v) && v >= 0)) fail('render.rings.opticalDepth must be a power-of-two number of optical depths >= 0');
+  }
+}
+
 export function validateLibrary(lib: DefLibrary): void {
   const bodyIds = Object.keys(lib.bodies);
   const roots = bodyIds.filter((id) => lib.bodies[id]!.parent === null);
@@ -373,6 +416,7 @@ export function validateLibrary(lib: DefLibrary): void {
     if (b.parent !== null && !lib.bodies[b.parent]) throw new DefError(`bodies/${b.id}.json`, `unknown parent "${b.parent}"`);
     if (!(b.mu > 0) || !(b.radius > 0)) throw new DefError(`bodies/${b.id}.json`, 'mu and radius must be positive');
     if (b.parent !== null && b.orbit === null) throw new DefError(`bodies/${b.id}.json`, 'non-root body needs an orbit');
+    validateDeckAndRings(b);
   }
   for (const s of Object.values(lib.sites)) {
     if (!lib.bodies[s.bodyId]) throw new DefError(`sites/${s.id}.json`, `unknown body "${s.bodyId}"`);

@@ -16,12 +16,25 @@ for (let i = 0; i < 256; i++) {
 }
 
 scope.onmessage = (e) => {
-  const { id, url, measure, centreBandDeg } = e.data;
+  const { id, url, measure, row, centreBandDeg } = e.data;
   void (async (): Promise<void> => {
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
       const bitmap = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      if (row) {
+        // The first row's texels (a 2D canvas keeps premultiplied colour: where the alpha is tiny the colour is
+        // coarse, and it counts for as little as its alpha in the premultiplied strip that is built from it).
+        const canvas = new OffscreenCanvas(bitmap.width, 1);
+        const g = canvas.getContext('2d', { willReadFrequently: true });
+        if (!g) throw new Error(`${url}: no 2D context in the worker`);
+        g.drawImage(bitmap, 0, 0);
+        const texels = new Uint8Array(g.getImageData(0, 0, bitmap.width, 1).data);
+        const width = bitmap.width;
+        bitmap.close();
+        scope.postMessage({ id, row: texels, width }, [texels.buffer]);
+        return;
+      }
       if (!measure) {
         scope.postMessage({ id, bitmap, stats: null }, [bitmap]);
         return;

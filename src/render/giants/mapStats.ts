@@ -8,6 +8,8 @@ export interface MapWorkerRequest {
   url: string;
   /** Measure the map for the load normalisation (equirectangular cloud-top maps). */
   measure: boolean;
+  /** Hand back the 8-bit RGBA texels of the image's first row instead of the image (the ring strip). */
+  row: boolean;
   /** Half width (deg of latitude) of the equatorial band whose histograms stand for the disc's centre. */
   centreBandDeg: number;
 }
@@ -25,4 +27,7 @@ export interface MapStats {
   centreHistograms: [number[], number[], number[]];
 }
 
-export type MapWorkerReply = { id: number; bitmap: ImageBitmap; stats: MapStats | null } | { id: number; error: string };
+export type MapWorkerReply =
+  | { id: number; bitmap: ImageBitmap; stats: MapStats | null }
+  | { id: number; row: Uint8Array<ArrayBuffer>; width: number }
+  | { id: number; error: string };

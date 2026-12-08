@@ -179,7 +179,7 @@ struct RingU {
   axisZ: vec4f,    // xyz = the spin axis, the ring plane's normal
   shape: vec4f,    // x = R / a, y = R / c (the sphere space of the planet's shadow), z = R (m)
   phase: vec4f,    // x = backward HG g, y = forward HG g, z = forward share
-  spare: vec4f,
+  strip: vec4f,    // x = the strip's width (texels at level 0), y = its last mip level, z = 1: filtered over the pixel's footprint (0: round 1's sampling, an A/B switch)
 }
 @group(1) @binding(0) var<uniform> ring: RingU;
 @group(1) @binding(1) var ringTex: texture_2d<f32>;
@@ -192,7 +192,8 @@ struct VOut {
 
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VOut {
   let corner = vec2f(f32(i & 1u), f32(i >> 1u)) * 2.0 - 1.0;
-  let r = ring.info.z;
+  // (5 % beyond the outer radius: room for the edge's coverage, which reaches half a footprint past it.)
+  let r = ring.info.z * 1.05;
   let local = corner * r;
   var o: VOut;
   o.pos = frame.viewProj * vec4f(ring.centre.xyz + ring.axisX.xyz * local.x + ring.axisY.xyz * local.y, 1.0);
@@ -222,9 +223,30 @@ fn ringPlanetShadow(rel: vec3f, sunDir: vec3f) -> f32 {
 
 @fragment fn fs(in: VOut) -> @location(0) vec4f {
   let r = length(in.plane);
-  if (r < ring.info.y || r > ring.info.z) { discard; }
-  let texel = textureSampleLevel(ringTex, linearClamp, vec2f((r - ring.info.y) / (ring.info.z - ring.info.y), 0.5), 0.0);
-  let tau = -log(max(1.0 - texel.a, 1e-4)) * ring.info.w;
+  // THE PIXEL'S FOOTPRINT ON THE RING PLANE, radially (m), taken before anything leaves the uniform control flow.
+  // The rings are filtered over it here, analytically: the frame's TAA jitter moves every sample of the pass, but
+  // eight jittered samples cannot resolve a strip with tens of texels to a pixel nor an edge that a single sample
+  // decides, and the resolve's clip then keeps their flicker.
+  let dr = max(length(vec2f(dpdx(r), dpdy(r))), 1e-3);
+  let inner = ring.info.y;
+  let outer = ring.info.z;
+  // The annulus' edges: the share of a box of width dr about r that lies inside [inner, outer].
+  var cover = saturate((r - inner) / dr + 0.5) * saturate((outer - r) / dr + 0.5);
+  // The strip over the same footprint: its mips average the premultiplied colour and the opacity (rings.ts), so a
+  // wide sample of a gappy ring passes the light its gaps pass. Level from the footprint against the texel.
+  let texelWidth = (outer - inner) / ring.strip.x;
+  var lod = clamp(log2(dr / texelWidth), 0.0, ring.strip.y);
+  if (ring.strip.z < 0.5) {
+    // (The A/B switch: round 1's sampling, the strip's full resolution and hard edges.)
+    lod = 0.0;
+    cover = select(0.0, 1.0, r >= inner && r <= outer);
+  }
+  if (cover <= 0.0) { discard; }
+  let x = clamp((r - inner) / (outer - inner), 0.0, 1.0);
+  let s = textureSampleLevel(ringTex, linearClamp, vec2f(x, 0.5), lod);
+  let opacity = s.a;
+  let texel = vec4f(s.rgb / max(opacity, 1e-4), opacity);
+  let tau = -log(max(1.0 - opacity, 1e-4)) * ring.info.w;
   if (tau <= 0.0) { discard; }
   let rel = ring.axisX.xyz * in.plane.x + ring.axisY.xyz * in.plane.y;
   let pos = ring.centre.xyz + rel;
@@ -256,8 +278,8 @@ fn ringPlanetShadow(rel: vec3f, sunDir: vec3f) -> f32 {
     light = k * max(trans, 0.0);
   }
   let sun = frame.sunIlluminance.rgb * ringPlanetShadow(rel, sunDir);
-  let alpha = 1.0 - exp(-tau / mu);
-  let c = applyAtmosphere(in.pos.xy * frame.renderSize.zw, dist, light * sun * frame.exposure.x, alpha);
+  let alpha = (1.0 - exp(-tau / mu)) * cover;
+  let c = applyAtmosphere(in.pos.xy * frame.renderSize.zw, dist, light * sun * (frame.exposure.x * cover), alpha);
   return vec4f(writeHdr(c.rgb), c.a);
 }
 `;

@@ -241,6 +241,43 @@ export interface SurfaceRenderDef {
   params: Record<string, number>;
 }
 
+/**
+ * The cloud deck of a body without a surface (request lead-19, approved 2026-12-08; ARCHITECTURE 18.6 as amended on
+ * 2026-12-08): the giants feature (src/render/giants) draws it into the G-buffer as the ellipsoid of `BodyDef.shape`.
+ */
+export interface DeckRenderDef {
+  /** The map descriptor file under render/ (the planet bake's) and the cloud-top map's key in it. */
+  maps: string;
+  map: string;
+  /** Eastward wind relative to the rotation model (m/s) by latitude, -90 to 90 degrees; 0 at the poles. */
+  zonalWind: { latitude: 'planetographic' | 'planetocentric'; latitudeDeg: number[]; eastwardMps: number[] };
+  /** Period of the deck's two-phase flow, hours of universe time. */
+  flowPeriodHours: number;
+  /** The deck's brightness rule (planet-render round 2, decision D1). */
+  photometry: {
+    /** Published I/F at the disc's centre at zero phase, 650 / 550 / 444 nm. */
+    discCentreIF: Vec3Tuple;
+    /** The deck's albedo: the scaled map below the knee, compressed softly above it, never past the ceiling (< 1). */
+    albedoKnee: number;
+    albedoCeiling: number;
+  };
+}
+
+/** The render data of `BodyDef.rings[0]` (request lead-19, approved 2026-12-08): drawn by the giants feature. */
+export interface RingRenderDef {
+  /** The map descriptor file under render/ and the radial strip's key in it (colour, opacity by radius). */
+  maps: string;
+  map: string;
+  /** A ring particle's phase function: two Henyey-Greenstein lobes. */
+  phase: { backwardG: number; forwardG: number; forwardShare: number };
+  /**
+   * The ring's NORMAL optical depth by radius for the frame's sun visibility (request core-15: the rings' shadow):
+   * entry i at inner + (i + 0.5) / n x (outer - inner) of `BodyDef.rings[0]`, n a power of two; each entry the
+   * optical depth of the mean transmittance over its span of the strip.
+   */
+  opticalDepth: number[];
+}
+
 export interface BodyRenderDef {
   /** Mean visible colour of the lit disc (linear sRGB albedo); used for planetshine and far impostors. */
   meanColor: Vec3Tuple;
@@ -250,6 +287,10 @@ export interface BodyRenderDef {
   atmosphere: AtmosphereRenderDef | null;
   clouds: CloudRenderDef | null;
   ocean: OceanRenderDef | null;
+  /** A body with `surface: 'none'`: its cloud deck (a $ref to render/<id>.deck.json). */
+  deck?: DeckRenderDef;
+  /** A body with `BodyDef.rings`: their render data. */
+  rings?: RingRenderDef;
 }
 
 /** One ring of a body (v2; render-only). */

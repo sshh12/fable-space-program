@@ -60,6 +60,7 @@
     "surface": null,
     "atmosphere": { "$ref": "../render/jupiter.atmosphere.json" },
     "clouds": null,
-    "ocean": null
+    "ocean": null,
+    "deck": { "$ref": "../render/jupiter.deck.json" }
   }
 }
