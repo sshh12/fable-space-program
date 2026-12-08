@@ -10,3 +10,14 @@ break-up of the seed's stack goes otherwise and more of its ticks have a member 
 tolerances, not to the bit). Asked: whether 180 of 240 is a number of the law (then a seed restated) or of that seed. NOTE from
 contact-docking: its own breakupOutcomes seeds 5 and 6 show, under the same law, a NASCENT PAIR the server keeps and the replica
 has dropped at one control tick (hand-off 26.4, open, contact-docking's): if this case's misses are that, it is contact-docking's.
+
+## What the case sees (server-persistence builder 18, 2026-12-08; NOT RESTATED, by the lead's word, until contact's trace is in)
+
+Flown through at-head on d4157314 (`out/scratch/server-persistence/b18/replica-s3.log`): red at its count alone - seed 3,
+165 of 240 control ticks at the server's hash against the 180 asked. At EVERY ONE of the 240 the replica agrees with the
+server by the island's law (`replicaAgrees`; the case throws at the first tick it does not, and it did not), and at EVERY
+tick at which the server follows no piece of debris through a contact the replica IS the server's hash (the case throws
+there too, and did not): the 75 others are all ticks at which a piece of debris is followed through a contact, within its
+tolerance. So the case sees no difference its law names; the 180 (three in four) is the seed's number under the old crash
+law. A nascent pair the server keeps and the replica dropped would be invisible to this case only where both its members
+are debris followed through a contact at those ticks: whether that is so is contact's trace.
