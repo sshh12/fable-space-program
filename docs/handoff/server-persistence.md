@@ -1,10 +1,13 @@
 # server-persistence: hand-off (RUNNING STATE; builder 19 of several; a successor continues from the list below, then section 6)
 
-**BUILDER 19's STATE LINE (19:40Z; kept true at every commit): ITEMS 1 TO 4 IN. (1) 9ece5b03: the two frameless takes were
-the rig's (its `liveTick` ask is a pass that framed Ann unseen), not `partOf`'s; the ruling built; five one isolate
-20,374 B/s. (2) c56c57a3: the end state's law, rest case green with twins; contact-docking-17 answered. (3) 06b5a68b: the 75
-ticks are debris followed through a contact; count from the rule; -22 resolved. (4) 86a1a9e3 + eadec826: tail green, its
-largest printed (254.4); the capacity line. Item 5 next; `five` worker shape on the stack now.**
+**BUILDER 19's STATE LINE (19:45Z, AT ITS STOP; everything committed but scratch; nothing of this builder's runs; the stack
+slot free of it): ALL FIVE ITEMS DONE, TWO PARTS OF ITEM 5 NOT FLOWN. (1) 9ece5b03: the two frameless takes were the rig's
+(its `liveTick` ask is a pass that framed Ann unseen), not `partOf`'s; the ruling built; five 20,374 / 20,454 B/s (one
+isolate / workers). (2) c56c57a3: the end state's law, the rest case green with twins; contact-docking-17 answered. (3)
+06b5a68b: the 75 ticks are debris followed through a contact; the count from the rule; -22 resolved. (4) 86a1a9e3 +
+eadec826: tail green, its largest printed (254.4); the capacity line. (5) the docking flight: enters 1 / 2 with the
+carrier, 6 / 3 without; NOT FLOWN: a hard dock in flight, a reservation. HEAD's gate: 375 passed, 3 red (2 an export's
+own, wreckStream's link case the parent's).**
 
 **BUILDER 19's RUNNING STATE (2026-12-08 from 19:12Z machine time; builder 18's list below stands where this one does not
 say otherwise). THE LEAD'S ORDER, A SHORT ROUND: (1) a frame after every take that carried an input (trace the two
@@ -68,6 +71,36 @@ ITEMS (builder 19):
   row is the lead's): "at a kill a player loses at most a quarter of a second of flight in 99 of 100 batches; the largest
   seen on the development host is 263 ms", with its sources. NOT CHANGED: tests/net/server/store.test.ts:142 still
   asserts a largest (`lagMax.ms <= INTERVAL + 16`, its slow-database case) - the same kind of line; the lead's to say.
+- **ITEM 1's COST ON THE STACK (`b19/runs.sh A1 five[+w]`, `b19/five-five*-A1.json`), FIVE PILOTS UNDER THRUST:** ONE
+  ISOLATE, served 06b5a68b (2 of 3 cpu slots held by others, one gpu): sockets **20,374 B/s** (builder 18: 20,131), vCPU
+  0.120, main thread 3.9 %, store 26,315 B/s, 32.6 batches/s, commit p99 5.8 ms, five islands. WORKER SHAPE, served
+  eadec826 (the same): sockets **20,454 B/s** (builder 18: 20,294), vCPU 0.179 - THE ROW's 0.15 NOT MET in this shape, as
+  before - main thread 7.2 %, store 25,972 B/s, 32.2 batches/s, commit p99 6.1 ms, five islands (builder 18 had four).
+  THE RULING ADDS NOTHING THERE BY CONSTRUCTION: each pilot alone in an island is handed no other pilot's input (the
+  author is never handed her own), so no frame is added; +1.2 % and +0.8 % are within the runs' spread (builder 17's
+  20,335 / 20,345). Where it adds: a frame at a take that carried an input in a pass the island stood - in the rig's
+  case 2 deltas, 150 B.
+- **ITEM 5: A DOCKING FLIGHT IN THE RIG, TWO PILOTS IN ONE ISLAND (`b19/dockflight.test.ts`; `b19/dock-{on,off}-{one,
+  split}.json`).** THE FLIGHT: Ann's and Bob's ferries (solstice-kestrel, four stages fired) DOCKED BY VALUE as one
+  assembly in orbit (the seed's `vehicles` form with two crafts), both seated in it; Bob's seat off and on; a parked
+  ferry seeded 25 m along the orbit; Ann's lights; BOB UNDOCKS HIS CRAFT (`undock` on `solstice-kestrel-2/sc-port`: the
+  `undocked` event, the helm passed to him, `helmChanged`); his RCS and SAS on, a second of translation, three of coast.
+  CARRIER ON (HEAD 18f6939d through at-head) / OFF (an overlay of eadec826 with `carryInputs: false` in core.ts):
+  | | islandEnter Ann / Bob | bytes of the shard's frames to Ann / Bob (what the gateway forwards to each socket) | `input` operations handed (B) | flight log words, sha256 |
+  |---|---|---|---|---|
+  | carrier ON | **1 / 2** (the entries alone: each entered; Bob again after his seat came back) | **45,442 / 48,769** | Ann 8 (seat off 1, on 2, undock 2, rcs, sas, the dead-man timer; 519 B), Bob 1 (lights; 58 B) | 1,284, 0d747d8b6ac93b2594f199a71a77aea44765f6e5b14001b4cc40150d424ce767 |
+  | carrier OFF | 6 / 3 | 69,173 / 53,407 | none | 1,287, 8b527cfdda25437ed8db9975cc008fc199af05aa18785806b9737cdd6a98f7a3 |
+  BOTH SHAPES THE SAME, word for word (one isolate and the split rig: one sha256 each way). THE CARRIER SAVES Ann 5 of 6
+  enters and 23.7 kB (34 %), Bob 1 of 3 and 4.6 kB (9 %). NOT FLOWN: A HARD DOCK IN FLIGHT - the rig reaches the island
+  through the wire alone and has no approach pilot; blind RCS pulses along each axis and sign (15 s coasts) never brought
+  the ports together (`dock-on-one` first tries); the dock in this flight is the seed's, by value. A RESERVATION - the
+  parked ferry 25 m off was never reserved (no `reservation` input reached either session): a reservation is asked when a
+  passive copy enters a member's armed margin (src/universe/host.ts `reserve`), and the rig's seeds gave none in 20 s;
+  the universe's tests/universe/input-carrier.test.ts holds the kind through the host.
+- **THE GATE ON HEAD's EXPORT (18f6939d; `b19/gate-head.log`: boundaries, tests/unit/server, tests/unit/net): 375 passed, 3
+  red** - headSnapshot and transport's stand-alone proxy (an export's own, by construction) and wreckStream's "A WRECK ON A
+  LINK THAT CANNOT CARRY IT" (:858, the parent's; not this round's). The rest case, replica seed 3 and frameAfterTake
+  green on the export.
 
 **BUILDER 18's STATE LINE (19:10Z; kept true at every commit): ITEM 1 IN (464df77e, c9a3a855: request -20 resolved;
 -19 marked resolved by a3a91553); REQUEST -21 IN (ec9112c9). ITEM 2: the kill suite sees a restore that is not the
