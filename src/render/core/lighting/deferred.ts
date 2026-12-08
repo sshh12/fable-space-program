@@ -73,9 +73,14 @@ export function buildHapkeLut(p: HapkeParams, n = 256): Float32Array {
  *    its wave sums) stand three times in the compiled shader.
  *  - 'loop': the sun, the two planetshine fills and the local lights are slots of ONE loop whose body calls
  *    the direct BRDF once; the ambient term is added behind the sun's slot, where it always was in the sum.
+ *  - 'sun-loop': the sun's site and the ambient term as at 'sites', the other lights at one site (two in all).
+ *
+ * THE DEFAULT IS 'loop' (first-frame round, by the lead's word): created alone in 1.9 s where 'sites' takes 3.8 to
+ * 4.9 s and 'sun-loop' 2.6 s (out/scratch/first-frame/logs/j7-quiet-by-form.log, gpu-quiet), and the image gate with
+ * it on 33 of 33 clean, every exact checkpoint at 0 pixels (j6-gate-loop.log): the same products in the same order.
  */
 export type LightingForm = 'sites' | 'loop' | 'sun-loop';
-export const LIGHTING_FORM_DEFAULT: LightingForm = 'sites';
+export const LIGHTING_FORM_DEFAULT: LightingForm = 'loop';
 
 /** The sun, the ambient term, the planetshine and the local lights with the direct BRDF called at each of them. */
 const lightsAtSites = (): string => /* wgsl */ `
