@@ -167,7 +167,8 @@ describe('the reservation tail of the kill row, without a kill: combined shape, 
       const s = storeOf(end);
       // (`reserve`: what the writer kept of its interval at the end and its measured parts, server/db/reserve.ts; `uptimeS`: the transactions a second are `transactions / uptimeS`.)
       const samples = (end.store as { lagSamples?: number }).lagSamples ?? 0;
-      report.whole = { transactions: end.store.transactions, lagSamples: samples, largestAgePlusControlTickMs: s.lagMax ? round(s.lagMax.ms + CONTROL_MS) : null, rowMs: ROW_MS, uptimeS: (end as { uptimeS?: number }).uptimeS ?? null, lagP50Ms: round(s.lagP50), lagP99Ms: round(s.lagP99), lagMax: s.lagMax, commitP50Ms: round(end.store.commitP50), commitP99Ms: round(end.store.commitP99), reserve: (end.store as { reserve?: unknown }).reserve ?? null, destroyed: pilot.of('event').filter((m) => m.event.type === 'partDestroyed').length };
+      // (`batches`: the store's batches of the process's life, so a run states its batches a transaction - what the reserve costs.)
+      report.whole = { transactions: end.store.transactions, batches: end.store.batches, lagSamples: samples, largestAgePlusControlTickMs: s.lagMax ? round(s.lagMax.ms + CONTROL_MS) : null, rowMs: ROW_MS, uptimeS: (end as { uptimeS?: number }).uptimeS ?? null, lagP50Ms: round(s.lagP50), lagP99Ms: round(s.lagP99), lagMax: s.lagMax, commitP50Ms: round(end.store.commitP50), commitP99Ms: round(end.store.commitP99), reserve: (end.store as { reserve?: unknown }).reserve ?? null, destroyed: pilot.of('event').filter((m) => m.event.type === 'partDestroyed').length };
       write();
       console.log(JSON.stringify(report, null, 1));
       // THE PRECONDITION: the percentile is read from at least `SAMPLES_MIN` ages (the store keeps every one of the run).
