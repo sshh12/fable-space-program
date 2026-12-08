@@ -98,7 +98,7 @@ export const SUN_LIT_FORMAT: GPUTextureFormat = 'r8unorm';
 const lightsAtSites = (): string => /* wgsl */ `
   // ---- sun
   var lit = vec3f(0.0);
-  let muS = dot(s.up, sunDir);
+  let muS = dot(upA, sunA);
   var vis = sunVisibility(pos, sunDir);
   // Clouds (request atmosphere-clouds-6): x = share of the sun's illuminance in the direct beam, y = share
   // that arrives at all. The beam is the sun term; y - x comes from the cloud base and is ambient light.
@@ -171,7 +171,7 @@ ${AMBIENT_INPUT}
 const lightsInOneLoop = (): string => /* wgsl */ `
   // ---- sun
   var lit = vec3f(0.0);
-  let muS = dot(s.up, sunDir);
+  let muS = dot(upA, sunA);
   var vis = sunVisibility(pos, sunDir);
   // Clouds (request atmosphere-clouds-6): x = share of the sun's illuminance in the direct beam, y = share
   // that arrives at all. The beam is the sun term; y - x comes from the cloud base and is ambient light.
@@ -508,6 +508,20 @@ struct LightingOut {
     bodyRadius = b.center.w;
     s.altitude = r - bodyRadius;
     sunDir = b.sunDir.xyz;
+  }
+  // The pixel as the atmosphere's tables see it (request core-14): a body with a shape is taken in its sphere space,
+  // as the atmosphere feature marches its shell (the deck's ellipsoid is the tables' ground there): r, the up and
+  // the sun's direction for the transmittance and the sky light; the ambient's tilt takes the ellipsoid's normal.
+  // The BRDF keeps the real normal and the real sun direction. A body without a shape takes s.up and sunDir.
+  var upA = s.up;
+  var sunA = sunDir;
+  if (bi >= 0 && bodyShaped(u32(bi))) {
+    let relS = bodyToSphere(u32(bi), pos - frame.bodies[bi].center.xyz);
+    r = length(relS);
+    upA = relS / max(r, 1.0);
+    sunA = normalize(bodyToSphere(u32(bi), sunDir));
+    s.up = normalize(bodyToSphere(u32(bi), upA));
+    s.altitude = r - bodyRadius;
   }
   var emissiveScale = 1.0;
   if (s.materialId == MATERIAL_DISPLAY) {

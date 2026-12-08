@@ -151,6 +151,10 @@ export function packBody(f: Float32Array, o: number, pose: BodyPose, def: BodyDe
     const cl = r.clouds;
     f.set([atm?.ozoneHalfWidth ?? 0, atm?.groundAlbedo ?? 0, cl ? radius + cl.bottomAltitude : 0, cl ? radius + cl.topAltitude : 0], o + 52);
   }
+  // A body with a shape (request core-14): the scales of its sphere space, R / a across the spin axis (fixedZ) and
+  // R / c along it, and the flag; all 0 for a sphere.
+  const shape = def?.shape;
+  if (shape) f.set([radius / shape.equatorialRadius, radius / shape.polarRadius, 1, 0], o + 56);
 }
 
 export function packFrameUniforms(f: Float32Array, u: Uint32Array, frame: FrameContext, x: FrameUniformExtras): void {

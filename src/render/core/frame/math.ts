@@ -202,6 +202,10 @@ export function sunVisibilityAt(point: Vec3, snapshot: SimSnapshot, defs: DefLib
     if (b.id === snapshot.starId || !system.has(b.id)) continue;
     const def = defs.bodies[b.id];
     if (!def) continue;
+    if (def.shape) {
+      vis *= shapedOccluderVisible(def, b, point, sun.dirRoot, sun.angularRadius);
+      continue;
+    }
     const to = v3.sub(b.rRoot, point);
     const dist = v3.len(to);
     const ro = Math.asin(Math.min(1, def.radius / Math.max(dist, 1e-3)));
@@ -209,6 +213,27 @@ export function sunVisibilityAt(point: Vec3, snapshot: SimSnapshot, defs: DefLib
     vis *= discVisibleFraction(sun.angularRadius, ro, sep);
   }
   return vis;
+}
+
+/**
+ * A ROOT-axes vector into the SPHERE SPACE of a body with a shape (request core-14; the WGSL twin is
+ * `bodyToSphere` of the frame chunk): scaled by R / a across the spin axis and by R / c along it, so that the
+ * ellipsoid of `BodyDef.shape` is the sphere of `BodyDef.radius`. The vector itself for a body without a shape.
+ */
+export function bodyToSphere(def: BodyDef, body: BodySnapshot, v: Vec3): Vec3 {
+  const s = def.shape;
+  if (!s) return v;
+  const z = quat.rotate(body.qFixedToRoot, { x: 0, y: 0, z: 1 });
+  const along = v3.dot(v, z);
+  return v3.add(v3.scale(v3.sub(v, v3.scale(z, along)), def.radius / s.equatorialRadius), v3.scale(z, (along * def.radius) / s.polarRadius));
+}
+
+/** Visible fraction of a source disc (radius rs, unit direction l) behind a body with a shape: the lens-area test in its sphere space. */
+function shapedOccluderVisible(def: BodyDef, body: BodySnapshot, point: Vec3, l: Vec3, rs: number): number {
+  const to = bodyToSphere(def, body, v3.sub(body.rRoot, point));
+  const dist = v3.len(to);
+  const ro = Math.asin(Math.min(1, def.radius / Math.max(dist, 1e-3)));
+  return discVisibleFraction(rs, ro, v3.angle(to, bodyToSphere(def, body, l)));
 }
 
 /**
@@ -227,20 +252,24 @@ export function atmosphereTransmittanceAlong(point: Vec3, dir: Vec3, snapshot: S
     if (!def || !atm) continue;
     const R = def.radius;
     const top = R + atm.topAltitude;
-    const o = v3.sub(point, b.rRoot);
-    const bb = v3.dot(o, dir);
+    // A body with a shape in its sphere space (request core-14): the ray's point and direction scaled, its length
+    // parameter t still metres of the real ray (aa = |direction|^2 there; exactly 1 for a sphere).
+    const o = def.shape ? bodyToSphere(def, b, v3.sub(point, b.rRoot)) : v3.sub(point, b.rRoot);
+    const dv = def.shape ? bodyToSphere(def, b, dir) : dir;
+    const aa = def.shape ? v3.dot(dv, dv) : 1;
+    const bb = v3.dot(o, dv);
     const oo = v3.dot(o, o);
     // The solid body in the way: no light.
-    const dg = bb * bb - (oo - R * R);
-    if (dg > 0 && -bb - Math.sqrt(dg) > 0) return [0, 0, 0];
-    const disc = bb * bb - (oo - top * top);
+    const dg = bb * bb - aa * (oo - R * R);
+    if (dg > 0 && (-bb - Math.sqrt(dg)) / aa > 0) return [0, 0, 0];
+    const disc = bb * bb - aa * (oo - top * top);
     if (disc <= 0) continue;
-    const t1 = -bb + Math.sqrt(disc);
+    const t1 = (-bb + Math.sqrt(disc)) / aa;
     if (t1 <= 0) continue;
-    const t0 = Math.max(0, -bb - Math.sqrt(disc));
-    const tm = Math.min(Math.max(-bb, t0), t1);
+    const t0 = Math.max(0, (-bb - Math.sqrt(disc)) / aa);
+    const tm = Math.min(Math.max(-bb / aa, t0), t1);
     const sample = (t: number, dt: number): void => {
-      const p = v3.addScaled(o, dir, t);
+      const p = v3.addScaled(o, dv, t);
       const h = v3.len(p) - R;
       const dR = Math.exp(-h / atm.rayleighScaleHeight) * dt;
       const dM = Math.exp(-h / atm.mieScaleHeight) * (atm.mieScattering + atm.mieAbsorption) * dt;
@@ -301,6 +330,11 @@ function shineVisibleAmong(system: ReadonlySet<string>, point: Vec3, shiningId: 
     if (b.id === snapshot.starId || b.id === shiningId || !system.has(b.id)) continue;
     const def = defs.bodies[b.id];
     if (!def) continue;
+    if (def.shape) {
+      vis *= shapedOccluderVisible(def, b, point, v3.scale(toS, 1 / Math.max(ds, 1e-3)), rs);
+      if (vis === 0) return 0;
+      continue;
+    }
     const to = v3.sub(b.rRoot, point);
     const dist = v3.len(to);
     const ro = Math.asin(Math.min(1, def.radius / Math.max(dist, 1e-3)));
@@ -378,7 +412,8 @@ export function nearestBody(point: Vec3, snapshot: SimSnapshot, defs: DefLibrary
     if (b.id === snapshot.starId) continue;
     const def = defs.bodies[b.id];
     if (!def) continue;
-    const altitude = v3.dist(point, b.rRoot) - def.radius;
+    // (A body with a shape: the altitude over its ellipsoid, taken in its sphere space as the shaders take it.)
+    const altitude = def.shape ? v3.len(bodyToSphere(def, b, v3.sub(point, b.rRoot))) - def.radius : v3.dist(point, b.rRoot) - def.radius;
     if (!best || altitude < best.altitude) best = { body: b, def, altitude };
   }
   return best;

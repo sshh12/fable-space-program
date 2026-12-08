@@ -67,7 +67,7 @@ struct BodyUniform {
   mie: vec4f,           // scattering, absorption (per metre), scale height (m), phase g
   ozone: vec4f,         // rgb = ozone absorption per metre, a = ozone layer centre altitude (m)
   misc: vec4f,          // ozone half width (m), ground albedo, cloud bottom radius, cloud top radius (0 = no clouds)
-  reserved0: vec4f,
+  shape: vec4f,         // a body with BodyDef.shape (request core-14): x = R / a, y = R / c (its SPHERE SPACE, bodyToSphere), z = 1; all 0 for a sphere
   reserved1: vec4f,
 }
 
@@ -187,10 +187,32 @@ fn nearestBody(posRelCam: vec3f) -> i32 {
   var bestAlt = 3.0e38;
   for (var i = 0u; i < frame.counts.x; i++) {
     if ((bodyFlags(i) & BODY_FLAG_STAR) != 0u) { continue; }
-    let alt = distance(posRelCam, frame.bodies[i].center.xyz) - frame.bodies[i].center.w;
+    var alt = 0.0;
+    if (bodyShaped(i)) {
+      // (A body with a shape: its ellipsoid, not the sphere of its radius, decides which body a point is on.)
+      alt = length(bodyToSphere(i, posRelCam - frame.bodies[i].center.xyz)) - frame.bodies[i].center.w;
+    } else {
+      alt = distance(posRelCam, frame.bodies[i].center.xyz) - frame.bodies[i].center.w;
+    }
     if (alt < bestAlt) { bestAlt = alt; best = i32(i); }
   }
   return best;
+}
+
+/// True for a body with BodyDef.shape (request core-14): its lighting is taken in its sphere space.
+fn bodyShaped(i: u32) -> bool {
+  return frame.bodies[i].shape.z != 0.0;
+}
+
+/// A ROOT-axes vector into the SPHERE SPACE of body i (request core-14; the atmosphere feature marches the shell
+/// there, src/render/atmosphere/shape.ts): scaled by R / a across the spin axis and by R / c along it, so that the
+/// ellipsoid of BodyDef.shape is the sphere of center.w. The vector itself for a body without a shape.
+fn bodyToSphere(i: u32, v: vec3f) -> vec3f {
+  let s = frame.bodies[i].shape;
+  if (s.z == 0.0) { return v; }
+  let z = frame.bodies[i].fixedZ.xyz;
+  let along = dot(v, z);
+  return (v - z * along) * s.x + z * (along * s.y);
 }
 
 /// ROOT-axes vector -> body-fixed axes of body i (rotation only).

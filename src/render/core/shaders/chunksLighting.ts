@@ -298,6 +298,12 @@ fn sunVisibility(posRelCam: vec3f, sunDir: vec3f) -> f32 {
   var vis = 1.0;
   for (var i = 0u; i < frame.counts.x; i++) {
     if ((bodyFlags(i) & BODY_FLAG_STAR) != 0u) { continue; }
+    if (bodyShaped(i)) {
+      // A body with a shape occludes as the sphere of its radius in its sphere space (request core-14): its
+      // terminator and its shadow are the ellipsoid's, within the distortion of the angles there.
+      vis *= shapedOccluderVisibility(i, posRelCam, sunDir, frame.sunDir.w);
+      continue;
+    }
     let toBody = frame.bodies[i].center.xyz - posRelCam;
     let dist = length(toBody);
     let dir = toBody / max(dist, 1e-3);
@@ -306,6 +312,17 @@ fn sunVisibility(posRelCam: vec3f, sunDir: vec3f) -> f32 {
     vis *= discVisibleFraction(frame.sunDir.w, ro, sep);
   }
   return vis;
+}
+/// Visible fraction of a source disc (angular radius rs, unit direction l) behind frame body i that has a shape,
+/// from a camera-relative point: the lens-area test in the body's sphere space (bodyToSphere, chunk frame).
+fn shapedOccluderVisibility(i: u32, posRelCam: vec3f, l: vec3f, rs: f32) -> f32 {
+  let toBody = bodyToSphere(i, frame.bodies[i].center.xyz - posRelCam);
+  let dist = length(toBody);
+  let dir = toBody / max(dist, 1e-3);
+  let ls = normalize(bodyToSphere(i, l));
+  let ro = asin(min(frame.bodies[i].center.w / max(dist, 1e-3), 1.0));
+  let sep = atan2(length(cross(dir, ls)), dot(dir, ls));
+  return discVisibleFraction(rs, ro, sep);
 }
 /// Fraction of a planetshine light's source disc that every OTHER non-star frame body leaves visible from a
 /// camera-relative point (request sky-lighting-8): the Moon behind the Earth lights nothing in low orbit.
@@ -317,6 +334,10 @@ fn shineVisibility(posRelCam: vec3f, sh: ShineLight) -> f32 {
   var vis = 1.0;
   for (var i = 0u; i < frame.counts.x; i++) {
     if ((bodyFlags(i) & BODY_FLAG_STAR) != 0u || i32(i) == shining) { continue; }
+    if (bodyShaped(i)) {
+      vis *= shapedOccluderVisibility(i, posRelCam, sh.dir.xyz, rs);
+      continue;
+    }
     let toBody = frame.bodies[i].center.xyz - posRelCam;
     let dist = length(toBody);
     let dir = toBody / max(dist, 1e-3);
