@@ -6,6 +6,80 @@ before the key), cockpit-23 (the cabin's shake at the entry's peak).
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, step 9 (the lead's A, B, C begun while the GPU queue held the legs): B BUILT, UNIT-PROVEN, NOT FLOWN
+  (929f03d8): every transit intent carries `startView` (screens.ts `startViewFor`: the choice for a craft with
+  `VehicleDef.cockpit`, 'chase' for every other), the briefing offers a craft without a cabin no OUTSIDE | CABIN
+  segment and says "Outside: this craft has no cabin."; tests/unit/shell/startView.test.ts; tests/unit/shell and
+  tests/unit/app/startView.test.ts 112 passed. The request's status is left open until the menu spec's hand-over
+  in both choices is flown. C RESTATED ON A STAND-IN (2fb53b03): the shell lab's `&bare=<pad id>` takes a pad's
+  structures away in memory; flows #27 reads the first site's second pad made bare; NOT FLOWN. A, READ NOT BUILT:
+  of the 18 reds of b5-s1 (pages of 4444148d): flows #27 = C; gallery x10, legibility (day) and menu.spec's Hangar
+  wait for `explode === 1` and menu.spec / settings's Graphics test get the hero 'earth' for 'turntable': THE
+  SHELL LAB'S (labs/shell/main.ts frames only `presentableVehicles(defs)[0]` on its turntable, every other craft as
+  'earth', while the list opens on the Pathfinder) - SPEC heap unless the lab learns the app's turntable; settings
+  "Camera" for "Cabin" (a stored start view read on a craft without a cabin) - SPEC heap, and with B the briefing
+  has no such choice for it; the two legibility lists (12 and 7 low-contrast texts) - NOT READ YET (product until
+  shown otherwise). The pictures of the first three screens with the Pathfinder from the app: the legs' own
+  picture of "Choose a craft" (j12) is the first.
+
+- 2026-12-08, step 8: ITEM 2 PROVEN ON THE LAB (j11, class gpu, pages of e6211a2d which hold 2af7e45f: the cue by its
+  transition, sh-enter; log out/scratch/first-leg/logs/j11-warm.log; traces
+  out/scratch/first-leg/warm-traces/warm-{off,on,held}.json): ARM OFF 6 raster pipelines compiled after the key,
+  the key's raster waits 97.6 / 57.8 / 52.5 / 11.5 ms; ARM ON (as shipped) 0 after the key, every wait after the key
+  0.5 ms or less - ALL SIX COMPILED AT THE WARM-UP 8.3 s BEFORE THE KEY, where the title's raster waited 126.4,
+  93.5, 58.3 ms (THE STALL MOVES TO THE TITLE'S OWN IDLE FRAMES, once a profile: said, not hidden); ARM HELD
+  (opacity 0 held by a running animation) moved none. Next: the legs quiet on the production page (j12, fl1).
+
+- 2026-12-08, step 7 (j10, class gpu, pages of b217ab55 = 4bc1fe63 the bake in parts + 99c7617b the warm at 0.001;
+  log out/scratch/first-leg/logs/j10-parts-warm.log): ITEM 1 - the upload, 217 steps, EVERY DISPLAY INTERVAL OF
+  LOADS 2 AND 3 16.6 TO 16.9 ms (the bake's 50 to 383 ms gone); load 1 (cold code): one 50.0 ms interval after the
+  step "label atlas mips" (not after loads 2, 3: a first use on D3D11?) and the ball's occlusion 13.4 ms cold (7.3
+  warm); the atlas texel for texel the main thread's (0 differing, 370,737 inked). THE BAKE IN PARTS IS NOT THE ONE
+  PASS'S STREAM TO THE BYTE: digest c3d7cde1 against 0b745d42 (j9), the same 3,610,583 non-zero bytes, the same 300
+  vertices against the CPU to 16 digits (mean 0.0024905710333784545, 10 flips): a few bytes differ, by how much not
+  known (the one pass's stream is no longer servable: the harness serves HEAD); the shader compiler may contract a
+  multiply and an add differently in the two shaders. WHETHER A PIXEL MOVES IS THE IMAGE GATE'S (its three cockpit
+  views). ITEM 2 - at 0.001 five of six moved (again); the sixth (LinearGradient4 in a rounded box, 135 to 150 ms
+  at the key) not; a warm root held at 0 by a running animation: NOTHING moved (Chrome rasters only what it draws).
+  The picture test: a warm root styled as the shell styles it over a still page of every level: 0 bytes of the PNG
+  differ. Next: j11 (the cue by its transition, sh-enter), then the legs.
+
+- 2026-12-08, step 6: (1) THE BAKE'S GPU TIME, SECOND LOOK (j8, pages of feb274d3, record out/cockpit/upload-after-
+  final.json): runs of 2,048 vertices with every ray held the display 33 to 83 ms EACH step (a dispatch's GPU time is
+  no less than one vertex's work: 552 rays for the Kestrel). Cured in 4bc1fe63, THE BAKE IN PARTS: 32,768 vertices x
+  ONE PART of their work a dispatch (the AO rays in runs of 48, then each window, display and flood), partial sums
+  in a scratch buffer added in the one pass's order; 217 steps. The one pass's stream recorded on the pages of
+  1a7de7cd (j9: 7,906,728 bytes, FNV-1a 0b745d42, 3,610,583 non-zero; against the CPU mean 0.0025, p99.5 0.002, 10
+  flips in 4,800) - the parts' stream is held to it byte for byte by tests/browser/cockpit/bake.spec.ts (j10).
+  The app's run l3 (pages of cc10df7f: c5123d90 + 4c9493dd + 86cac7a4, the bake still ONE dispatch a level) has
+  "333 / 400 ms about 1.5 s after the key, in no script": that is this bake (the moment of l2's 500 ms).
+  (2) ITEM 2's FIRST FLIGHT (j8, warmAhead.spec, three fresh browsers traced): AT OPACITY 0 WITH will-change:
+  opacity CHROME RASTERS NOTHING of a warm root - 0 of the 6 raster pipelines the key compiles moved (l3's 83 and
+  100 ms are these); drawn at 0.001, 5 of 6 compiled at the warm-up 8 s before the key, the key's raster waits
+  105.7 / 59.3 / 54.7 ms -> 103.1 ms, the one left a linear gradient in a rounded box (the list's scroll cue, shown
+  in the warm copy only where its list overflowed). 99c7617b: the warm roots at 0.001, every scroll cue on; the
+  picture test now on a still page of every level (the lab's title is not frame-exact). In flight: j10.
+
+- 2026-12-08, step 5: ITEM 3 MEASURED (tests/browser/render-core/pictureStability.spec.ts, STABILITY_SCENES=
+  c-cockpit-entry, class gpu-shared, 360 consecutive frames at 2560 x 1440; logs out/scratch/first-leg/logs/
+  j6-stability-before.log and j7-stability-after1.log; pictures out/screens/picture-stability/first-leg-before/ and
+  first-leg-after1/):
+  | per 100 frames, T > 32 | BEFORE (pages of 7daf7c5a) | AFTER (ddcfccb8, holds c7d1c31a) |
+  |---|---|---|
+  | blink pixels | 1,778,107 (17,781 a frame) | 99,148 (991 a frame) |
+  | events / of 16 px and more / of 256 px and more | 187,548 / 17,291 / 820.6 | 36,621 / 401 / 35.6 |
+  | the largest event | 2,403 px | 1,312 px |
+  | T > 16: blink pixels | 3,803,668 | 654,781 |
+  The heat maps (c-cockpit-entry-heat.png): before, EVERY edge of the cabin red; after, red only on the displays'
+  text, the lit lamps and the window frames' bright edges, the rest yellow (16 to 32 levels) or nothing. The worst
+  frames after: top1 f20 (1,312 px, a window frame's lit edge), top2 f126, top3 f292 - each prev | blink | next.
+  THE CHOICE: band limit + pixel bound (shake.ts), not a shutter: the core has no motion blur and a shake-only
+  blur would be the core's (a request); the band limit removes the component a 60 Hz display cannot show and the
+  bound holds each turnaround to a pixel. THE FEEL: at the peak heating (ESTIMATED, not read from the run: q about 16 kPa at
+  60 km and 10.1 km/s, 0.96 mm asked, a turn of about 2.2 px at 1440p and fov 70) the shake is shown at about half
+  its amplitude with 7.3 and 11.9 Hz; the knob is kestrel.json maxTurnPixels (2 would
+  keep twice the amplitude and more blinks) - the lead looks.
+
 - 2026-12-08, step 4: ITEM 1 FLOWN ONCE (j2, class gpu, pages of e2935d37 = c5123d90 + 4c9493dd; log
   out/scratch/first-leg/logs/j2-upload-after.log, record out/cockpit/upload-after-c5123d90.json): 44 steps, the
   largest main-thread step 6.41 ms (the ball's occlusion rays), every other under 2.7 ms, the atlas's bands 0.03 to
