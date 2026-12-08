@@ -753,12 +753,16 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
     const seeds = [...new Set([...Array.from({ length: SEQUENCES }, (_, k) => FROM + k), ...(process.env.FUZZ_ISLAND_FROM ? [] : FOUND)])];
     // (`FUZZ_ISLAND_KEEP_GOING=1`, the gate's way: a sequence that fails is written down, with its seed and
     // operation, and the run goes on to the next seed; the test fails at the end with all of them. `FUZZ_REPORT=<file>`
-    // takes each failure as it happens and a line of progress every hundred sequences.)
+    // takes each failure as it happens and a line of progress every hundred sequences. `FUZZ_SEED_LOG=<file>`: a line a
+    // sequence, its seed and its own counts that are not zero, so that two runs' DONE lines that differ name the
+    // seeds they differ in.)
     const failures: string[] = [];
     let ran = 0;
     for (const seed of seeds) {
+      const was = new Map(shared.counts);
       try {
         await sequence(seed, await hostRig(rules), shared);
+        if (process.env.FUZZ_SEED_LOG) appendFileSync(process.env.FUZZ_SEED_LOG, `${seed} ${[...shared.counts].sort().map(([k, v]) => `${k}=${v - (was.get(k) ?? 0)}`).filter((x) => !x.endsWith('=0')).join(',')}\n`);
       } catch (error) {
         if (!process.env.FUZZ_ISLAND_KEEP_GOING) throw error;
         failures.push((error as Error).message.split('\n')[0]!);

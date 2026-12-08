@@ -97,7 +97,13 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   CARRIES THAT INPUT ITSELF after the restore (the probe c3.log: island i12, s4 'granted', queue empty; the input
   then came twice, the directory's with the next seq). Hence version 3 only. Proof before the commit, an export of
   368842d1 with the files laid over: tests/universe, tests/unit/session, boundaries 1,191 passed, 3 skipped
-  (c4.log); typecheck:paths OK.
+  (c4.log); typecheck:paths OK. COMMIT 3d0088c7. ITS GATE AT-HEAD (`g2-3d0088c7.log`): 1,909 passed, 7 skipped, red
+  ONLY the known five (wreckStream :383 :514 :545, the stand-alone proxy, headSnapshot). THE GOLDEN FLIGHT ON ITS
+  EXPORT (`m2-3d0088c7.log`; it holds items 1 and 3): 38 of 39, the step count and the state hash pass (596,915,
+  d534fd6218d2189d: the asserts at lines 524 and 525 before the red one), the one red the tile-identity line (526).
+- ITEM 2's TOOL: tests/universe/fuzz-islands.test.ts `FUZZ_SEED_LOG=<file>`: a line a sequence, its seed and its own
+  counts that are not zero (commit "universe-directory: (F17) THE ISLAND FUZZ NAMES ITS SEEDS ..."); seedDiff.mjs in
+  out/scratch/universe-directory/f17 names the seeds two runs differ in.
 - WHERE THE HOST LANDS AN ISLAND ON RAILS TODAY (the lead's question of 2026-12-08 on contact's finding 5; by reading
   `UniverseHost.run`, not by a probe): an island that need not integrate is advanced on rails (`advanceTo`) to
   `min(limit, tick + formationHorizon)` where `limit` is the PLAN'S LIMIT TICK OF THE PASS (`plan.limitTick`: the
