@@ -107,6 +107,12 @@ export interface OceanFrameData {
   surf: { breakDepth: number; phasePerSqrtDepth: number; boresPerPeriod: number };
   /** The foam map's levels this frame. */
   foamLevels: readonly FoamLevelFrame[];
+  /**
+   * The foam's wind streaks (surfaceWgsl.ts `oceanFoamStreaks`): the downwind direction in the plane axes (sin, cos
+   * of the compass direction), and the reference point's coordinates along and across it modulo FOAM_STREAK_PERIOD
+   * (float64 on the CPU, so the streaks are fixed to the planet and continuous wherever the reference point moves).
+   */
+  streak: { sin: number; cos: number; along: number; across: number };
 }
 
 /** Write OceanUniforms into `f` (Float32Array of OCEAN_UNIFORM_VEC4 * 4) / `u` (Uint32Array view of the same buffer). */
@@ -184,6 +190,7 @@ export function packOceanUniforms(d: OceanFrameData, f: Float32Array, u: Uint32A
     if (lv) v4(lv.x, lv.y, lv.texel, lv.valid ? 1 : 0);
     else v4(0, 0, 1, 0);
   }
+  v4(d.streak.sin, d.streak.cos, d.streak.along, d.streak.across);
 
   if (o !== OCEAN_UNIFORM_VEC4 * 4) throw new Error(`ocean: uniform packing wrote ${o / 4} vec4, expected ${OCEAN_UNIFORM_VEC4}`);
 }

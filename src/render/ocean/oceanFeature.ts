@@ -32,7 +32,7 @@ import { coxMunkVariance, oceanTunables, type OceanTunables } from './params';
 import { OceanPipelines } from './pipelines';
 import { FFT_SIZE } from './spectrum';
 import { MAX_SWELL, prepareSwell, swellAmplitudeBound, swellSlopeVariance, type PreparedSwell } from './swell';
-import { OCEAN_UNIFORM_BYTES, OCEAN_UNIFORM_VEC4, OCEAN_WAVES_WGSL } from './shaders/waves';
+import { FOAM_STREAK_PERIOD, OCEAN_UNIFORM_BYTES, OCEAN_UNIFORM_VEC4, OCEAN_WAVES_WGSL } from './shaders/waves';
 import { buildWaterBrdfWgsl, whitecapCoverage, type WaterBody } from './shaders/waterBrdf';
 import { CLOUD_GRID_H, CLOUD_GRID_W, CLOUD_GRID_WGSL } from './shaders/cloudGridWgsl';
 import { FIELD_BAKE_WGSL, FIELD_MIP_WGSL, FIELD_MIPS, FIELD_SIZE } from './shaders/fieldWgsl';
@@ -346,6 +346,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
   let tablesWorker: Worker | null = null;
 
   const frac = (x: number): number => x - Math.floor(x);
+  const mod = (x: number, p: number): number => x - Math.floor(x / p) * p;
 
   const ensureFft = (b: BodyOcean): OceanFft => {
     if (!b.fft) b.fft = new OceanFft(ctx, pipes, b.tunables);
@@ -1204,6 +1205,13 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         }),
         foamResidualDensity: t.foamResidualDensity,
         foamLaceAlbedo: t.foamLaceAlbedo,
+        // Planet-fixed: the reference point along and across the wind in float64, modulo the streaks' period.
+        streak: {
+          sin: Math.sin(t.windDir),
+          cos: Math.cos(t.windDir),
+          along: mod(ref.x * Math.sin(t.windDir) + ref.y * Math.cos(t.windDir), FOAM_STREAK_PERIOD),
+          across: mod(ref.x * Math.cos(t.windDir) - ref.y * Math.sin(t.windDir), FOAM_STREAK_PERIOD),
+        },
         surf: {
           breakDepth: t.surfBreakDepth,
           // Travel time from depth h to the shore over a bed of constant slope: 2 sqrt(h) / (slope sqrt(g)).

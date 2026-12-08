@@ -21,7 +21,12 @@ import { CASCADE_COUNT, CASCADE_MIPS, LONG_LAYER } from '../spectrum';
 export const MAX_VESSELS = 8;
 export const MAX_RIPPLES = 8;
 /** Number of vec4 in OceanUniforms (see packOceanUniforms). */
-export const OCEAN_UNIFORM_VEC4 = 91;
+export const OCEAN_UNIFORM_VEC4 = 92;
+/**
+ * Period (m) along and across the wind of the foam's wind streaks (surfaceWgsl.ts `oceanFoamStreaks`): a whole
+ * number of the cells of each octave, so the reference point's coordinates are handed in modulo it without a seam.
+ */
+export const FOAM_STREAK_PERIOD = 3072;
 export const OCEAN_UNIFORM_BYTES = OCEAN_UNIFORM_VEC4 * 16;
 
 export const OCEAN_WAVES_WGSL = /* wgsl */ `
@@ -78,6 +83,10 @@ struct OceanUniforms {
   // Foam map levels (foamMap.ts): xy = plane offset of the centre of texel (0, 0) from the reference point (m),
   // z = texel (m), w = 1 when the level holds foam this frame.
   foamLevel: array<vec4f, ${FOAM_LEVELS}>,
+  // The foam's wind streaks: xy = (sin, cos) of the wind's compass direction (the data's windDir, as the foam map's
+  // trail takes it; plane axes x = east, y = north), z / w = the reference point's coordinates along / across it
+  // modulo FOAM_STREAK_PERIOD (m).
+  streak: vec4f,
 }
 
 fn oceanRot(v: vec3f) -> vec3f { return oceanU.rot0.xyz * v.x + oceanU.rot1.xyz * v.y + oceanU.rot2.xyz * v.z; }

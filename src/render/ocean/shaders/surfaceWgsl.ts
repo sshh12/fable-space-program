@@ -13,6 +13,7 @@
 import { FOAM_LEVELS, FOAM_SIZE } from '../foamMap';
 import { LACE_SIZE } from '../foamLace';
 import { LOD_RANGE, MORPH_FRACTION, PATCH_CELLS } from '../nearField';
+import { FOAM_STREAK_PERIOD } from './waves';
 
 /**
  * A wave layer filtered beyond this mip keeps under 0.1 % of its slope variance (filteredSlopeFraction): its slopes
@@ -68,6 +69,9 @@ const OCEAN_LACE_FINE = ${LACE_FINE}.0;
 const OCEAN_LACE_TILES = ${LACE_TILES}.0;
 // Slopes of the summed wave layers are limited softly from this slope on (a wave steeper than about 0.45 breaks).
 const OCEAN_SLOPE_KNEE = 0.4;
+// Widths on the ground (m) of the swash's white running edge and of its film of bubbles, whatever the beach's slope.
+const OCEAN_LIP_BAND_M = 0.5;
+const OCEAN_SWASH_BAND_M = 9.0;
 
 /// Vertical water depth (m, below sea level) of the opaque surface seen at screen uv 'uv' with reversed depth
 /// 'd' along the ray of a water point at eye distance 'waterDist'; OCEAN_DEEP where it says nothing (sky,
@@ -147,6 +151,66 @@ fn oceanDepthBelow(posRel: vec3f, up: vec3f, guess: f32, fallback: f32) -> f32 {
     }
   }
   return mix(tAbove, tBelow, saturate(gapAbove / max(gapAbove - gapBelow, 1e-4)));
+}
+
+/// Slope of the bed's SHAPE at pixel 'px' (rise over run; 'up' the unit up, ROOT): the plane through the seabed seen
+/// there and at its neighbours in the depth copy, as oceanBedPlaneDepth takes it. 0 where the neighbours say nothing
+/// (the frame's edge, a depth step, no bed): read as level ground.
+fn oceanBedSlope(px: vec2i, up: vec3f) -> f32 {
+  let dim = vec2i(textureDimensions(sceneDepthOpaqueTex));
+  let size = vec2f(dim);
+  let d0 = textureLoad(sceneDepthOpaqueTex, px, 0);
+  let qx = vec2i(select(px.x + 1, px.x - 1, px.x + 1 >= dim.x), px.y);
+  let qy = vec2i(px.x, select(px.y + 1, px.y - 1, px.y + 1 >= dim.y));
+  let dx = textureLoad(sceneDepthOpaqueTex, qx, 0);
+  let dy = textureLoad(sceneDepthOpaqueTex, qy, 0);
+  if (d0 <= 0.0 || dx <= 0.0 || dy <= 0.0) { return 0.0; }
+  let hit = positionFromDepth((vec2f(px) + 0.5) / size, d0);
+  let ea = positionFromDepth((vec2f(qx) + 0.5) / size, dx) - hit;
+  let eb = positionFromDepth((vec2f(qy) + 0.5) / size, dy) - hit;
+  let g = cross(ea, eb);
+  let gl = length(g);
+  if (gl <= 1e-12 || max(length(ea), length(eb)) >= 0.2 * length(hit)) { return 0.0; }
+  let c = abs(dot(g / gl, up));
+  return sqrt(max(1.0 - c * c, 0.0)) / max(c, 0.05);
+}
+
+/// A hash in [0, 1) of the lattice point 'i', the lattice wrapped every 'period' cells.
+fn oceanStreakHash(i: vec2f, period: vec2f) -> f32 {
+  let w = i - period * floor(i / period);
+  var h = u32(w.x) * 374761393u + u32(w.y) * 668265263u;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  h = h ^ (h >> 16u);
+  return f32(h) * (1.0 / 4294967296.0);
+}
+
+/// Value noise at lattice coordinate 'q' on a lattice that repeats every 'period' cells.
+fn oceanStreakLattice(q: vec2f, period: vec2f) -> f32 {
+  let i = floor(q);
+  let f = q - i;
+  let s = f * f * (3.0 - 2.0 * f);
+  let a = mix(oceanStreakHash(i, period), oceanStreakHash(i + vec2f(1.0, 0.0), period), s.x);
+  let b = mix(oceanStreakHash(i + vec2f(0.0, 1.0), period), oceanStreakHash(i + vec2f(1.0, 1.0), period), s.x);
+  return mix(a, b, s.y);
+}
+
+/// THE FOAM'S WIND STREAKS (request ocean-24): where on the water foam gathers, 0..1 with a mean of a half, at plane
+/// offset 'p' (m) for a pixel of footprint 'fp' (m). Old foam does not lie evenly: the wind and the currents it drives
+/// draw it into streaks along the wind and leave lanes of clear water between them. Two octaves of noise fixed to
+/// the planet, cells 32 x 6 m and 12 x 2.4 m along and across the wind, each fading to its mean where the pixel no
+/// longer resolves it (no shimmer from a climb, and the mean density stays the density). Without them a foam density
+/// that the surf or a breaker's history spreads over an area is drawn through the lace as an even cover, which from
+/// some hundreds of metres - the lace's holes unresolved - is a flat, evenly white shape.
+fn oceanFoamStreaks(p: vec2f, fp: f32) -> f32 {
+  let w = oceanU.streak.xy;
+  let along = oceanU.streak.z + dot(p, w);
+  let across = oceanU.streak.w + dot(p, vec2f(w.y, -w.x));
+  // (Whole numbers of cells in the period: 96 x 512 and 256 x 1280.)
+  let q = vec2f(along, across) * (1.0 / ${FOAM_STREAK_PERIOD}.0);
+  let a = oceanStreakLattice(q * vec2f(96.0, 512.0), vec2f(96.0, 512.0));
+  let b = oceanStreakLattice(q * vec2f(256.0, 1280.0) + 17.0, vec2f(256.0, 1280.0));
+  let n = 0.5 + 0.65 * (a - 0.5) * (1.0 - smoothstep(1.5, 4.0, fp)) + 0.35 * (b - 0.5) * (1.0 - smoothstep(0.6, 1.6, fp));
+  return smoothstep(0.25, 0.75, n);
 }
 
 /// Depth (m, vertical; negative where it lies higher) of the bed's PLANE below the camera-relative point 'p' (ROOT;
@@ -797,6 +861,7 @@ struct FsOut {
 
   // ---- foam: whitecaps of the foam map, surf, wake, the lap at a hull; one density, drawn through the lace.
   var breaker = 0.0;   // thick, fresh foam (0..1)
+  var surfBreaker = 0.0;   // the surf's fresh foam: its breaking fronts, bores and the swash's edge (0..1)
   var density = 0.0;   // share of the surface covered around the point
   var mapped = 0.0;    // how far the whitecaps are those of the foam map (the rest: the statistical coverage)
   let foamOn = (prof & 2u) == 0u;
@@ -838,24 +903,43 @@ struct FsOut {
   //    more) breaks where the surface itself draws it, and leaves foam behind (the same test 0.8, 1.8 and 3 s ago);
   //  - the swash: the film of water that runs up the beach is water (the wet sand shows through it), white only at
   //    its running edge, the last centimetres, with a little lace behind.
+  // The film's edge and the swash are BANDS OF THE GROUND, as wide as the beach's slope makes them (request
+  // ocean-24): a film thinner than 2.5 cm (or 0.35 m) is a line where the bed rises through it and was, on a bed that
+  // lies level with the sea - a reef flat, a wave-cut platform, a coarse tile's coast - a sheet of flat white
+  // hundreds of metres wide. The depths are those of a running edge LIP_BAND_M and a swash SWASH_BAND_M wide.
   if (seaDepth < oceanU.surf.x && detail > 0.0 && foamOn) {
     let dyn = max(seaDepth + in.height, 0.0);
-    let lip = 1.0 - smoothstep(0.0, 0.025, dyn);
-    let swash = max(lip, 0.3 * (1.0 - smoothstep(0.0, oceanU.shore.x, dyn)));
+    let bedSlope = oceanBedSlope(vec2i(pix), upR);
+    let lip = 1.0 - smoothstep(0.0, min(0.025, bedSlope * OCEAN_LIP_BAND_M) + 1e-4, dyn);
+    let swashFilm = 0.3 * (1.0 - smoothstep(0.0, min(oceanU.shore.x, bedSlope * OCEAN_SWASH_BAND_M) + 1e-4, dyn));
     let cu = oceanCascadeUv(0u, in.planeF);
-    let stretch = smoothstep(0.3, 0.6, 0.5 + 0.5 * sin(TWO_PI * (19.0 * cu.x + 11.0 * cu.y) + 1.3 * sin(TWO_PI * (23.0 * cu.y - 7.0 * cu.x))));
+    // The stretches along the shore (some 22 m at their finest) and the bores' fronts (a thirtieth of the bores'
+    // spacing, under a metre on the beach the phase assumes) fade to their means where the pixel no longer resolves
+    // them: from a climb they were blocky checkerboard squares that shimmered (B23 of the trailer's feedback).
+    let stretchSeen = 1.0 - smoothstep(3.0, 10.0, fpTex);
+    let stretch = mix(0.45, smoothstep(0.3, 0.6, 0.5 + 0.5 * sin(TWO_PI * (19.0 * cu.x + 11.0 * cu.y) + 1.3 * sin(TWO_PI * (23.0 * cu.y - 7.0 * cu.x)))), stretchSeen);
     let u = fract(oceanU.surf.y * sqrt(max(seaDepth, 0.0)) + oceanU.time.x * oceanU.surf.z + 0.12 * swHeight);
     let env = (1.0 - smoothstep(0.55 * oceanU.surf.x, oceanU.surf.x, seaDepth)) * smoothstep(0.02, 0.2, seaDepth) * stretch;
-    let front = smoothstep(0.0, 0.03, u) * (1.0 - smoothstep(0.03, 0.3, u)) * env;
-    let bore = smoothstep(0.0, 0.03, u) * exp(-u / 0.45) * env;
+    let frontSeen = 1.0 - smoothstep(0.5, 2.0, fpTex);
+    // (Unresolved, a front's thin white line is no area of white: what it leaves, the bore, carries the coverage.)
+    let front = smoothstep(0.0, 0.03, u) * (1.0 - smoothstep(0.03, 0.3, u)) * frontSeen * env;
+    let bore = mix(0.4, smoothstep(0.0, 0.03, u) * exp(-u / 0.45), frontSeen) * env;
     let carry = 0.3 * max(seaDepth, 0.0) + 0.12;
-    let b0 = smoothstep(0.0, 0.22, swHeight - carry);
+    let b0 = smoothstep(0.0, 0.22, oceanSwellHeightBack(deltaF, 0.0) - carry);
+    // A crest BREAKS where it has just grown higher than the water can carry - its front, at the break line - and
+    // what runs on shoreward is the bore and the foam it leaves, not fresh white over every stretch of water the crest
+    // stands over: on a shelf of even depth that was the whole shelf, a flat white sheet with the outline of the
+    // depth (request ocean-24).
+    let onset = b0 * (1.0 - smoothstep(0.0, 0.22, oceanSwellHeightBack(deltaF, 0.35) - carry));
     let b1 = smoothstep(0.0, 0.22, oceanSwellHeightBack(deltaF, 0.8) - carry);
     let b2 = smoothstep(0.0, 0.22, oceanSwellHeightBack(deltaF, 1.8) - carry);
     let b3 = smoothstep(0.0, 0.22, oceanSwellHeightBack(deltaF, 3.0) - carry);
-    let left = max(max(b0, 0.8 * b1), max(0.6 * b2, 0.42 * b3));
-    breaker = max(breaker, max(max(b0, front), 0.8 * lip) * detail);
-    density = 1.0 - (1.0 - density) * (1.0 - max(max(swash, left), bore) * detail);
+    // What the breakers and bores leave, and the swash's film, gather into streaks along the wind with lanes of clear
+    // water between them (oceanFoamStreaks; the mean density is kept): broken foam, not an even cover.
+    let streaks = 0.2 + 1.6 * oceanFoamStreaks(in.planeF, fpTex);
+    let left = max(max(b0, 0.8 * b1), max(0.6 * b2, 0.42 * b3)) * streaks;
+    surfBreaker = max(max(onset, front), 0.8 * lip) * detail;
+    density = 1.0 - (1.0 - density) * (1.0 - min(max(max(max(lip, swashFilm * streaks), left), bore * streaks), 1.0) * detail);
   }
   if ((oceanU.counts.w & 1u) != 0u && foamOn) {
     let wuv = (in.planeF - oceanU.wake.xy) * oceanU.wake.w + 0.5;
@@ -934,7 +1018,10 @@ struct FsOut {
     let laceHi = min(laceT + laceHalf, 1.0);
     let cover = saturate((laceHi - (1.0 - density)) / max(laceHi - laceLo, 1e-4));
     // (An impact's old foam is a film of bubbles, never a thick layer: no solid cores, and half the film's opacity.)
-    thick = max(saturate(1.6 * breaker), saturate((laceT - (1.0 - density)) / 0.3) * (1.0 - 0.85 * filmy));
+    // (The surf's fresh foam is thick where the lace is well inside it, and thins at its edges and around its holes
+    // like any foam: drawn solid, a front or a swash's edge read as paper laid on the water, request ocean-24.)
+    let surfThick = saturate(1.6 * surfBreaker) * smoothstep(0.0, 0.15, laceT - (1.0 - density));
+    thick = max(max(saturate(1.6 * breaker), surfThick), saturate((laceT - (1.0 - density)) / 0.3) * (1.0 - 0.85 * filmy));
     foamOpaque = cover * mix(0.32 * (0.75 + 0.5 * (laceFine - 0.5)) / 0.75 * (1.0 - 0.45 * filmy), 1.0, thick);
     foamShade = 0.9 + 0.2 * (laceFine - 0.5);
     // (A foam 3 cm thick where T is 0.3 above the threshold; the solid core is flatter, bubbles only.)
@@ -1286,7 +1373,7 @@ struct FsOut {
       case 4u: { d = vec3f(cov * s.clearcoat) * 2000.0; }
       case 5u: { d = (s.n * 0.5 + 0.5) * 2000.0; }
       case 6u: { d = vec3f(s.roughness, sqrt(alpha), detail) * 2000.0; }
-      case 7u: { d = vec3f(breaker, density, mapped) * 2000.0; }
+      case 7u: { d = vec3f(max(breaker, surfBreaker), density, mapped) * 2000.0; }
       case 8u: { d = vec3f(conf, min(seaDepth, 10.0) * 0.1, hitDepth * 0.1) * 2000.0; }
       // Surf inputs, on the display's scale: depth of the bed below sea level (0..3 m), the swell's height (-1.5..1.5 m), the film of water over the bed (0..1 m).
       case 9u: { d = vec3f(saturate(seaDepth / 3.0), saturate(swHeight / 3.0 + 0.5), saturate(seaDepth + in.height)) * (0.6 / max(frame.exposure.x, 1e-30)); }
