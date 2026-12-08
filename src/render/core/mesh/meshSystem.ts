@@ -13,7 +13,7 @@ import { frustumTangents, lensShiftOf } from '../frame/math';
 import type { CoreShaderLibrary, Tracked } from '../shaders/library';
 import { createBufferChecked, f32ToF16 } from '../util/gpu';
 import { instanceRows } from './instanceRows';
-import type { TextureUploadStats } from './textureLoads';
+import type { TextureUploadFrame, TextureUploadStats } from './textureLoads';
 import type { ProceduralTexture, TextureManager, TextureRef } from './textures';
 
 export const INSTANCE_FLOATS = 32;
@@ -424,11 +424,32 @@ export interface MeshSystem {
    */
   loads(): { pending: number; total: number; unseen: number };
   /**
-   * Textures are written to the GPU in the renderer's frames, in pieces: one piece in a frame, and more only
-   * inside this many milliseconds (default 2, the terrain's figure for its uploads). A page that nobody
-   * watches frames of (a loading screen, a held transit) may raise it.
+   * Textures are written to the GPU in the renderer's frames, in pieces (bands of rows of level 0, then the mip
+   * chain a level a frame) under a BUDGET OF BYTES A FRAME (default TEXTURE_UPLOAD_BYTES_PER_FRAME; request
+   * fleet-pads-1): a frame writes pieces while they fit, its first piece always. A page that nobody watches
+   * frames of (a loading screen, a held transit) may raise it.
+   */
+  setTextureUploadBytes(bytes: number): void;
+  /**
+   * The same budget in the unit it was once given in: `ms` / 2 times the default budget of bytes (2 -> the
+   * default, 8 -> four times it). The page's time is no longer what is counted (a band costs the page almost
+   * nothing and the GPU process its whole copy).
    */
   setTextureUploadBudget(ms: number): void;
+  /**
+   * ONE BUDGET A FRAME FOR THE STORE'S TEXTURES AND A FEATURE'S GEOMETRY: take `bytes` (what the feature is about
+   * to write: its `createModel`'s arrays) of this frame's budget. True when they fit what the frame has left or
+   * nothing was written in the frame yet - they are then counted under `label`; false: write them in a later
+   * frame. The store writes at the frame's beginning, before the features' `prepare`: a feature takes what the
+   * store left (asked outside a frame, the bytes count in the frame before).
+   */
+  takeUploadBytes(bytes: number, label: string): boolean;
+  /**
+   * What the frames since `sinceMs` (the page's clock, `performance.now()`) handed to the GPU: each frame that
+   * wrote, with its bytes and budget, by texture (`mesh.tex.<url>`: bytes, bands and mip levels written in it and
+   * left after it) and the features' takes by label. The last 64 frames that wrote are kept.
+   */
+  textureWrites(sinceMs: number): TextureUploadFrame[];
   /**
    * Whether a texture that has a reduced copy is shown from the copy first (default true). A host that has
    * every full map on hand before anything is drawn - the calibration, whose needs list brings them - sets it
@@ -436,7 +457,7 @@ export interface MeshSystem {
    * resolved before the call keep the way they were asked.
    */
   setCoarseFirst(on: boolean): void;
-  /** Pieces and images written so far, the upload time of the last frame that wrote and of the longest one (ms). */
+  /** Pieces, images and bytes written so far, the budget, the most bytes and pieces of one frame, the page's time of the writes (ms, a record). */
   textureUploads(): TextureUploadStats;
   /**
    * The texture a material texture is shown from now (null: not asked for or nothing of it in yet), for test
@@ -672,7 +693,10 @@ export function createMeshSystem(args: {
     registerCoarseTexture: (idOrUrl, coarse) => textures.registerCoarse(idOrUrl, coarse),
     isIdle: () => textures.pendingLoads() === 0,
     loads: () => ({ pending: textures.pendingLoads(), total: textures.startedLoads(), unseen: textures.unseenLoads() }),
+    setTextureUploadBytes: (bytes) => textures.setUploadBytes(bytes),
     setTextureUploadBudget: (ms) => textures.setUploadBudget(ms),
+    takeUploadBytes: (bytes, label) => textures.takeUploadBytes(bytes, label),
+    textureWrites: (sinceMs) => textures.writesSince(sinceMs),
     setCoarseFirst: (on) => textures.setCoarseFirst(on),
     textureUploads: () => textures.uploadStats(),
     textureOf: (idOrUrl, srgb) => textures.textureOf(idOrUrl, srgb),

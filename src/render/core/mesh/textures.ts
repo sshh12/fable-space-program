@@ -5,11 +5,19 @@
  *
  * A URL that has a REDUCED COPY registered (`registerCoarse`: a smaller file made from the same bake) is shown
  * in two steps: the reduced copy first, the full map in its place when it is in (`version` changes at each).
- * The order on the link, the decoding and the spreading of the uploads over the frames are textureLoads.ts;
- * `upload()` is the renderer's call, once per frame. Nothing is written to the GPU between frames.
+ * The order on the link, the decoding and the spreading of the writes over the frames under a budget of bytes
+ * are textureLoads.ts; `uploadFrame()` is the renderer's call, once per frame at its beginning. A map's texture
+ * and its view are made when its decode has ended (outside a frame); nothing is written to it between frames:
+ * its level 0 in bands, then its mip chain a level a frame, and it is shown when every level is whole.
  */
 import { createSolidTexture, createTextureChecked, mipCount, MipGenerator } from '../util/gpu';
-import { TextureLoads, type TextureUploadStats } from './textureLoads';
+import { DEFAULT_UPLOAD_BUDGET_MS, TEXTURE_UPLOAD_BYTES_PER_FRAME, TextureLoads, type TextureUploadFrame, type TextureUploadStats } from './textureLoads';
+
+/** A map's texture with the view it is shown by (made together, when the decode has ended). */
+interface MapTexture {
+  texture: GPUTexture;
+  view: GPUTextureView;
+}
 
 export interface ProceduralTexture {
   width: number;
@@ -38,7 +46,7 @@ export class TextureManager {
   private readonly mips: MipGenerator;
   /** The mip pipelines of the textures' two formats exist (they are created ahead: `uploadFrame` waits for them). */
   private mipsIn = false;
-  private readonly loads: TextureLoads<Blob, ImageBitmap, GPUTexture>;
+  private readonly loads: TextureLoads<Blob, ImageBitmap, MapTexture>;
 
   constructor(
     private readonly device: GPUDevice,
@@ -54,7 +62,7 @@ export class TextureManager {
       orm: createSolidTexture(device, 'mesh.orm', 'rgba8unorm', [1, 1, 1, 1]).createView(),
       emissive: createSolidTexture(device, 'mesh.emissiveWhite', 'rgba8unorm-srgb', [1, 1, 1, 1]).createView(),
     };
-    this.loads = new TextureLoads<Blob, ImageBitmap, GPUTexture>(
+    this.loads = new TextureLoads<Blob, ImageBitmap, MapTexture>(
       {
         fetch: async (url) => {
           const res = await fetch(url);
@@ -65,26 +73,31 @@ export class TextureManager {
           const image = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
           return { image, width: image.width, height: image.height };
         },
-        create: (url, width, height, srgb) => this.create(url, width, height, srgb),
+        label: (url) => `mesh.tex.${url}`,
+        // (In the decode's turn, not in a frame: the frames that follow only write.)
+        create: (url, width, height, srgb) => {
+          const texture = this.create(url, width, height, srgb);
+          return { texture, view: texture.createView() };
+        },
         // A BAND OF ROWS: the same call the store has always made for the whole image, with an origin in the
         // source and in the texture. What a texture holds at rest must be what it always held, to the byte of
         // every mip level, and it is: a band, written so, is the whole copy's bytes (the proof's first test, on
         // files of every kind), and all seventy library textures at rest are the old way's at every level
         // (its second; labs/vehicle/textureProof.ts, tests/browser/cold-start/textureProof.spec.ts).
-        write: (texture, image, width, row, rows) => {
-          device.queue.copyExternalImageToTexture({ source: image, origin: [0, row] }, { texture, origin: [0, row], premultipliedAlpha: false }, [width, rows]);
+        write: (t, image, width, row, rows) => {
+          device.queue.copyExternalImageToTexture({ source: image, origin: [0, row] }, { texture: t.texture, origin: [0, row], premultipliedAlpha: false }, [width, rows]);
         },
-        complete: (texture, image) => {
-          image.close();
-          this.mips.generate(texture);
-        },
-        destroy: (texture) => texture.destroy(),
+        // A LEVEL A FRAME: the pass `generate` makes for that level (the same pipeline, sampler and draw).
+        mip: (t, level) => this.mips.generateLevel(t.texture, level),
+        release: (image) => image.close(),
+        destroy: (t) => t.texture.destroy(),
+        ready: () => this.mipsIn,
         now: () => performance.now(),
       },
       reportError,
     );
-    // The mip pipelines of the two formats are created ahead, off the main thread: the first image's last
-    // band then creates none in its frame (`uploadFrame` waits for them).
+    // The mip pipelines of the two formats are created ahead, off the main thread: a mip level then creates
+    // none in its frame (the writes wait for them).
     void Promise.all([this.mips.prepare('rgba8unorm'), this.mips.prepare('rgba8unorm-srgb')]).then(() => (this.mipsIn = true));
   }
 
@@ -127,14 +140,29 @@ export class TextureManager {
     return this.loads.unseen();
   }
 
-  /** Once per frame (the renderer): write decoded images into their textures, in pieces, within the budget. */
+  /** Once per frame, at its beginning (the renderer): the frame's budget begins, and decoded images are written into their textures in pieces inside it. */
   uploadFrame(): void {
-    if (this.mipsIn) this.loads.upload();
+    this.loads.upload();
   }
 
-  /** Upload time per frame, ms: pieces after the frame's first are written only inside it. */
+  /** Bytes handed to the GPU a frame (default TEXTURE_UPLOAD_BYTES_PER_FRAME). */
+  setUploadBytes(bytes: number): void {
+    this.loads.setBudgetBytes(bytes);
+  }
+
+  /** The budget in its old unit: `ms` / DEFAULT_UPLOAD_BUDGET_MS times the default budget of bytes (2 -> the default, 8 -> four times it). */
   setUploadBudget(ms: number): void {
-    this.loads.setBudget(ms);
+    this.loads.setBudgetBytes((TEXTURE_UPLOAD_BYTES_PER_FRAME * Math.max(0, ms)) / DEFAULT_UPLOAD_BUDGET_MS);
+  }
+
+  /** A feature's own write counted in this frame's budget (TextureLoads.take). */
+  takeUploadBytes(bytes: number, label: string): boolean {
+    return this.loads.take(bytes, label);
+  }
+
+  /** The frames that wrote since `sinceMs` of the page's clock (TextureLoads.writesSince). */
+  writesSince(sinceMs: number): TextureUploadFrame[] {
+    return this.loads.writesSince(sinceMs);
   }
 
   uploadStats(): TextureUploadStats {
@@ -157,9 +185,9 @@ export class TextureManager {
       return ref;
     }
     const coarse = this.coarseFirst ? this.coarse.get(idOrUrl) : undefined;
-    this.loads.request(this.urlOf(idOrUrl), coarse === undefined ? null : this.urlOf(coarse), srgb, (texture) => {
-      ref.view = texture.createView();
-      ref.texture = texture;
+    this.loads.request(this.urlOf(idOrUrl), coarse === undefined ? null : this.urlOf(coarse), srgb, (t) => {
+      ref.view = t.view;
+      ref.texture = t.texture;
       ref.version++;
     });
     return ref;

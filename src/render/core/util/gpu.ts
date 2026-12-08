@@ -169,31 +169,53 @@ export class MipGenerator {
   /** Fill mip levels 1.. of `texture` (which must have RENDER_ATTACHMENT | TEXTURE_BINDING usage). */
   generate(texture: GPUTexture): void {
     if (texture.mipLevelCount <= 1) return;
-    let pipeline = this.pipelines.get(texture.format);
-    if (!pipeline) {
-      pipeline = this.device.createRenderPipeline(this.descriptor(texture.format));
-      this.pipelines.set(texture.format, pipeline);
-    }
+    const pipeline = this.pipelineFor(texture.format);
     const encoder = this.device.createCommandEncoder({ label: 'mipgen' });
     for (let layer = 0; layer < texture.depthOrArrayLayers; layer++) {
-      for (let level = 1; level < texture.mipLevelCount; level++) {
-        const src = texture.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: level - 1, mipLevelCount: 1 });
-        const dst = texture.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: level, mipLevelCount: 1 });
-        const bind = this.device.createBindGroup({
-          layout: pipeline.getBindGroupLayout(0),
-          entries: [
-            { binding: 0, resource: src },
-            { binding: 1, resource: this.sampler },
-          ],
-        });
-        const pass = encoder.beginRenderPass({ colorAttachments: [{ view: dst, loadOp: 'clear', storeOp: 'store' }] });
-        pass.setPipeline(pipeline);
-        pass.setBindGroup(0, bind);
-        pass.draw(3);
-        pass.end();
-      }
+      for (let level = 1; level < texture.mipLevelCount; level++) this.encodeLevel(encoder, pipeline, texture, layer, level);
     }
     this.device.queue.submit([encoder.finish()]);
+  }
+
+  /**
+   * Fill ONE mip level (1 .., every layer) of `texture` from the level above it, which must be whole: the same
+   * pass `generate` makes for that level, in a submit of its own (the mesh store makes a texture's chain a level
+   * a frame; the bytes are `generate`'s, level by level).
+   */
+  generateLevel(texture: GPUTexture, level: number): void {
+    if (level < 1 || level >= texture.mipLevelCount) throw new Error(`MipGenerator.generateLevel: level ${level} of a texture of ${texture.mipLevelCount} levels`);
+    const pipeline = this.pipelineFor(texture.format);
+    const encoder = this.device.createCommandEncoder({ label: 'mipgen' });
+    for (let layer = 0; layer < texture.depthOrArrayLayers; layer++) this.encodeLevel(encoder, pipeline, texture, layer, level);
+    this.device.queue.submit([encoder.finish()]);
+  }
+
+  /** The format's pipeline: the one made ahead (`prepare`), else made on the spot. */
+  private pipelineFor(format: GPUTextureFormat): GPURenderPipeline {
+    let pipeline = this.pipelines.get(format);
+    if (!pipeline) {
+      pipeline = this.device.createRenderPipeline(this.descriptor(format));
+      this.pipelines.set(format, pipeline);
+    }
+    return pipeline;
+  }
+
+  /** Level `level` of layer `layer` drawn from level `level - 1` through the linear sampler. */
+  private encodeLevel(encoder: GPUCommandEncoder, pipeline: GPURenderPipeline, texture: GPUTexture, layer: number, level: number): void {
+    const src = texture.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: level - 1, mipLevelCount: 1 });
+    const dst = texture.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: level, mipLevelCount: 1 });
+    const bind = this.device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: src },
+        { binding: 1, resource: this.sampler },
+      ],
+    });
+    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: dst, loadOp: 'clear', storeOp: 'store' }] });
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bind);
+    pass.draw(3);
+    pass.end();
   }
 }
 
