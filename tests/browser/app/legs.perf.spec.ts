@@ -35,9 +35,20 @@ test.setTimeout(20 * 60_000);
 const RUN = (process.env.LEGS_RUN ?? '').replace(/[^A-Za-z0-9]+/g, '-');
 const PRODUCTION = !!process.env.STACK_URL;
 const LINK_MBIT = Number(process.env.LEGS_LINK_MBIT ?? 0);
+/**
+ * `LEGS_TRACE=1`: every leg is also recorded as a Chrome trace with the GPU process's own events (its tasks, Dawn's
+ * pipeline creations and texture writes, the compositor's frames), out/scratch/app-integration-1/traces/
+ * legs-<run>-<n>.json, the leg's beginning marked `legs:begin:<n>` in the page's timeline so that the trace's clock
+ * can be read as the page's. FOR FINDING A CAUSE, NOT FOR A NUMBER: tracing costs every process time; a traced
+ * run's intervals are not the line's (the lead: a trace runs in class gpu, the numbers in gpu-quiet).
+ */
+const TRACE = process.env.LEGS_TRACE === '1';
+const TRACE_CATEGORIES = ['toplevel', 'gpu', 'gpu.dawn', 'disabled-by-default-gpu.dawn', 'gpu.service', 'viz', 'devtools.timeline', 'blink.user_timing', 'v8.gc'];
 
 interface Leg {
   leg: string;
+  /** The page's clock at the leg's beginning, ms (a trace's mark `legs:begin:<n>` stands there). */
+  beganAtMs: number;
   frames: number;
   median: number;
   longest: number;
@@ -117,10 +128,20 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
     await openPage(page, `/?${query}`, { timeoutMs: 600_000 });
     await assertDiscreteGpu(page);
 
-    /** Begin a leg: the watch of the main thread, and the page's clock. */
+    /** Begin a leg: the watch of the main thread, and the page's clock (marked `legs:begin:<n>` for a trace). */
+    let legNo = 0;
+    const traceDir = path.resolve('out', 'scratch', 'app-integration-1', 'traces');
     const begin = async (): Promise<number> => {
+      legNo++;
+      if (TRACE) {
+        fs.mkdirSync(traceDir, { recursive: true });
+        await page.context().browser()!.startTracing(page, { path: path.join(traceDir, `legs-${RUN || 'run'}-${legNo}.json`), categories: TRACE_CATEGORIES });
+      }
       await watchMainThread(page);
-      return page.evaluate(() => performance.now());
+      return page.evaluate((n) => {
+        performance.mark(`legs:begin:${n}`);
+        return performance.now();
+      }, legNo);
     };
     /** End a leg: its intervals, each of 33 ms or more named. */
     const end = async (leg: string, from: number): Promise<void> => {
@@ -145,6 +166,7 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
       });
       const row: Leg = {
         leg,
+        beganAtMs: Number(from.toFixed(1)),
         frames: m.intervals.length,
         median: Number((sorted[Math.floor(sorted.length / 2)] ?? 0).toFixed(2)),
         longest: Number((sorted[sorted.length - 1] ?? 0).toFixed(1)),
@@ -168,6 +190,10 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
       }
       // (An interval the page's loop did not log: counted by the loop's list and absent from `longIntervals` only if the log's ring turned over.)
       if (named.length !== row.of33) console.log(`legs:   (${row.of33} intervals of 33 ms or more by the loop's list, ${named.length} in the page's log of them)`);
+      if (TRACE) {
+        await page.context().browser()!.stopTracing();
+        console.log(`legs:   traced: ${path.join(traceDir, `legs-${RUN || 'run'}-${legNo}.json`)} (the leg begins at the mark legs:begin:${legNo})`);
+      }
     };
 
     let from = await begin();
