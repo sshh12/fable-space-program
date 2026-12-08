@@ -75,6 +75,29 @@ ITEMS DONE (builder 17):
   of 35 members is sent whole, 5 times in the first 2.8 s, each followed by every member told whole (126 of the 213
   outcomes whole, where the scene on a bare island makes 79 outcomes): A COST OF THE STREAM FOR A WRECK OF COPIES (the
   universe's `UNCARRIED`), stated for the lead, not a fault of delivery.
+- **ITEM 4 (6c12b057): A SPAWN'S PASS NO LONGER BUILDS THE COLLISION SURFACE UNDER ITS PAD.** WHAT THE PASS WAS MADE OF
+  (`b17/spawnPass.test.ts`: the unit rig, one isolate, the default rules, ON THE BAKED TILES through the server's
+  terrain authority as `server/shard/isolate.ts` makes it; five pilots under thrust on Ka Lae lc-4..lc-8 with the stack
+  suites' azimuth-pathfinder, a sixth spawning on lc-9; real-clock timings of every part; 1 to 2 of the gate's cpu slots
+  held by others): THE SPAWN'S PASS 69.4 ms, OF WHICH THE CRAFT'S OWN `warmStartSurface` 65.2 ms (the collision
+  surface under a craft on a pad nobody stood on: about 15,000 vertices; alone 78 to 85 ms cold, 0.13 to 0.15 ms warm);
+  the vehicle built from its parts (`assembleVessel`) 0.3 to 0.5 ms; the pad's height 0.2 (cold) / 0.02 ms; `placeStart`
+  0.5 to 0.9 ms; the directory's spawn 0.2 ms; the island's two encodes 0.3 ms; its checkpoint 0.04 ms; the batch out
+  0.5 ms. On the rig's flat terrain the same pass is 4.3 ms: THE 40 TO 60 ms IS THE GROUND, not the vehicle and not the
+  write. Nothing of it is in src/universe or src/sim to change: the terrain's contract offers the cure
+  (`prewarmCollision` "lets the sim spread the cost ... over many steps", a count budget). THE CURE (server/shard/
+  core.ts `awaitPadSurface`, `warmPads`, `PAD_WARM_SLICE` 1,024 vertices, `PAD_WARM_MARGIN` 1 m): a spawn, or the seat
+  of a craft standing on a pad that no host holds, whose pad's surface is cold waits; every pass evaluates at most a
+  slice of the disc the craft's warm-up will build (found once a vehicle and pad by placing one as `materialise` does);
+  the request is carried out in the pass after the last slice. BEFORE / AFTER, the same rig: the spawn's pass 69.4 ->
+  5.7 ms (materialise 0.5 ms), THE LONGEST PASS WITH THE SIXTH 69.4 -> 8.9 ms (a slice pass: 4.4 to 5.2 ms of
+  warm-up on 1.4 to 2.8 of stepping), the five alone 2.5 to 3.8 ms longest (6.5 in the cured run, the machine busier);
+  THE SEAT 17 PASSES LATER (about 0.55 s). The case `tests/unit/server/padSurface.test.ts` (counts only: 15,544
+  vertices cold at the request, 16 slices one a pass, none over a slice, the craft built in the pass after the last,
+  its own warm-up under a slice); its twin without the cure, `b17/padSurfaceTwin.test.ts` on d5a0b807, red: 12,763
+  vertices in one pass. NOTED: the terrain's collision memo is not a function of the point to the bit - the craft's own
+  warm-up 20 micrometres aside (the last bits of the direction between two ticks) found 2,628 of 15,000 missing on a
+  disc warmed whole, 248 or 0 with the metre's margin (src/terrain's, not traced).
 
 **BUILDER 16's RUNNING STATE (2026-12-08 from 12:59Z machine time, kept true at every commit; builder 15's list below
 it stands where this one does not say otherwise; this lane is not the project's first priority). THE LEAD'S ORDER TO
