@@ -8,9 +8,10 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 - BUILDER 2 (2026-12-08 from 11:40Z): items 1 (the proofs not run), 2 (`terrain-render-15`, the long lens), 3
   (`terrain-render-13`, `prepare`), 4 (`ocean-24`, near-shore foam), 5 (`terrain-render-12`) - section "Builder 2"
-  at the end. NOW: job g1, the whole image gate (compare only) running on pages of fc368786
-  (`logs/b2-g1-gate.log`). ITEM 2 BUILT AND COMMITTED (the commit "terrain-render: (second-site 2) ANY LENS"):
-  headless 227 of 227 in 20 files with the boundaries test; NOT YET FLOWN. RULE SLIP: the first append to this
+  at the end. THE IMAGE GATE ON PAGES OF fc368786: 31 of 33 the same, leo-night and leo-nadir-night differ (the
+  exposure round's); every sea and ground checkpoint at Ka Lae at 0 px (B2.1). NOW: job g2 (the ocean's exact spec,
+  the terrain's suites). ITEM 2 BUILT AND COMMITTED (681f6ba4): headless 227 of 227 in 20 files with the
+  boundaries test; its flight `tests/browser/terrain/lens.spec.ts` written, NOT YET FLOWN. RULE SLIP: the first append to this
   file was made with a shell heredoc (plain text, checked), and one empty scratch file was made the same way and
   deleted; every other edit with the editor tools. Context left: about 75 %.
 
@@ -220,8 +221,20 @@ mission's red phases); (4) request `ocean-24` (bright white flat shapes on the n
 
 ### B2.1 Item 1: the proofs not run
 
-- g1, the whole image gate, compare only (BASELINE_ACTUAL_DIR=out/screens/second-site/baselines,
-  BASELINE_EXACT_TRIES=1, class gpu-shared): queued 11:44Z, running on pages of fc368786.
+- g1, THE WHOLE IMAGE GATE, compare only (BASELINE_ACTUAL_DIR=out/screens/second-site/baselines,
+  BASELINE_EXACT_TRIES=1, class gpu-shared; `logs/b2-g1-gate.log`, 11.6 min), PAGES OF fc368786 (HEAD at its
+  start: every commit of the first builder, 9fddc0b6 included; not yet 681f6ba4): **31 OF 33 THE SAME, 2 DIFFER,
+  BOTH THE EXPOSURE ROUND'S**: `leo-night` 921,386 px (up to 235 levels) and `leo-nadir-night` 401,176 px (up to
+  118) - METER2 rule 8 (b), picture-stability round 2. EVERY SEA AND GROUND CHECKPOINT AT KA LAE AT 0 PIXELS:
+  `shoreline`, `ocean-climb-2m`, `-200m`, `-20km`, `-400km`, `splashdown`, `parachute-descent`, `pad-noon`,
+  `pad-sunset`, `ascent-cloud-deck`, `ascent-10km`, `ascent-40km`. The decal atlas's fifteen are at 0 px (cured
+  back onto the references by then); `sweep-rails-warp` 0 px. Tolerance checkpoints the same (`lunar-touchdown`
+  mean 0.0008, the sweeps 0).
+- g2 (class gpu-shared, `logs/b2-g2-suites.log`): the ocean's exact spec and the terrain's smoke, integrity, pops,
+  views - queued.
+- THE RESIDUE AT KA LAE'S 2 km CAMERA: the pair of pages that differ by this round's files alone is a22050eb
+  (`pages.mjs before 9fddc0b6 291e48ef`: 9fddc0b6 with the round's 10 files as in 291e48ef, a commit object on no
+  branch) against 9fddc0b6 - to be flown.
 
 ### B2.2 Item 2: request terrain-render-15, any lens (WHAT IS BUILT)
 
