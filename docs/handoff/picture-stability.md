@@ -2,7 +2,17 @@
 
 ## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
 
-STATE (the newest line is the truth): step 5 - j2b FLOWN (pages of ebceab87, which hold items 1-3; log
+STATE (the newest line is the truth): step 6 - THE IMAGE GATE (compare only, BASELINE_EXACT_TRIES=1, actuals in
+out/screens/picture-stability-3/baselines; two halves: j3a pages of f39d7627, j3b pages of e7f6ef34, both hold items
+1-3 and 848cb65c): LEO-NIGHT AND LEO-NADIR-NIGHT BACK ON THEIR REFERENCES AT 0 PIXELS; 29 OF 33 CLEAN (every exact one
+at 0 px, the four with a tolerance within it; reentry-peak-heating 0 px: items 2 and 3 move no checkpoint). FOUR
+DIFFER, ALL AT THE COAST, NOT MINE: pad-noon (8,185 px, up to 162), pad-sunset (5,945 px, up to 106), sweep-app-pad
+(0.5 % of pixels, up to 116) and shoreline (16,498 px, up to 163) - a white strip along the shore in the reference is
+gone (the ocean's 07c7074e / 254be65b, "the flat white shapes are the swash's edge where there is no water"); their
+EVs are the references' to 1e-4 (j1). Crops (reference | actual | diff): out/screens/picture-stability-3/gate-crops/
+pad-noon-x541-y189.png, sweep-app-pad-x250-y185.png, shoreline-x779-y266.png. Logs j3a-gate.log, j3b-gate.log.
+Queued: j4 the low-limb lunar sunrise, j5 the perf A/B (class gpu, three runs), j6 the night lift-off with the clock.
+Step 5 - j2b FLOWN (pages of ebceab87, which hold items 1-3; log
 out/scratch/picture-stability-3/logs/j2b-liftoff-entry-sunrise.log; pictures out/screens/picture-stability/r3-j2/):
 - ITEM 3: B11 REPRODUCED, AND THE CAP OF 16 LIGHTS IS NOT ITS CAUSE. Old choice of lights (e-plume-night-oldlights):
   143.5 events of 16 px+ per 100 frames at T 32, period 2 (r 0.945), largest 315 px; the stable choice (e-plume-night):
