@@ -75,6 +75,12 @@ The request to the app for item 3 is not written yet (it waits for the lab's fra
   every other situation unchanged. tests/unit/shell/localLink.test.ts (the sentence on the 'local' and the 'default'
   rules); tests/unit/shell 108 passed, 1 skipped. A COMMENT OF THE APP'S still quotes the old sentence
   (tests/browser/app/menu.spec.ts:166, a comment only: the app builder's file).
+- THE BOARD FLOWN (job g1: tests/browser/app/leaveBoard.spec.ts, class gpu-shared, PAGES OF f39d7627, which hold
+  019d6192 and 008691f2; log out/scratch/menu-round/logs/g1-leave-board.log): 1 passed (44.7 s). The Pathfinder to
+  ka-lae/lc-4, 'reserved' before the leave; Esc, Leave without flying; at the hub lc-4 'free'; on "Choose a pad" "9 of
+  9 pads free", LC-4 "Free NOW" (leave-board-5-board-after-leave.png, looked at); the flight menu says "Azimuth goes
+  back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships." (leave-board-4,
+  looked at; "Azimuth" is the name the app's launch gives the craft, not the shell's). Request shell-menu-13 resolved.
 
 ### Item 3 - the craft screen never offers what is not there (8c6c4aa0)
 
