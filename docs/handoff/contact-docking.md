@@ -16,6 +16,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
   RAD/S), REACHES THE DEPTH AND IS HELD THERE (68 pair sub-steps where the flight has none; panel 1 clear after
   0.83 s, the line is 0.5). Nothing was changed to make it stand. The work is NOT in the tree: its diff, its test
   file and the mission's contacts are in out/scratch/contact-docking/b9/item1-*; src/sim is HEAD's.
+  **THE SERVER'S CLOUD THAT NEVER WELDED (item 2's question), BY READING: pieces entered by value are debris to the
+  rule and are NOT nascent (`enter` makes no nascent pair); they reach the island as admitted copies, are told
+  `reservation: 'granted'` (src/universe/claims.ts:514), and the COMMIT never tells the island `'none'` (only a
+  release does, claims.ts:621 and 701): `IslandImpl.mergeable` (src/sim/island/island.ts:2820,
+  `rec.reservation !== 'none'`) refuses them for as long as they are members.** The cure is the universe's: request
+  universe-directory-35. The two shared scenes of item 2 (wreckScenes.ts) are NOT built; items 3 to 6 not begun.
 - 2026-12-04, builder 8, RUNNING: THE FIX ROUND OF THE INDEPENDENT REVIEW (docs/qa/v2/contact-docking.review-1.md, of
   791e4a8d: NOT READY, five majors). SECTION 15 IS THE TABLE OF THE REVIEW'S FINDINGS, each with its commit and
   its proof, kept true at every commit; where 15 and 1 to 14 differ, 15 is right. **8f271a23 THE STREAM CHANGES
