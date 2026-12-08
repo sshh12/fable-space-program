@@ -9,9 +9,11 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 - 2026-12-08 ~19:45Z, BUILDER 6, THE SECOND LIST'S STATE: A built and flown on the production page (q5); B built,
   T1 / T2 unmoved, the image gate clean of anything of mine; C built (its interval did not recur); D tli:align named
   (flight-ui-12), the other two did not recur, no quiet whole mission (never a quiet gate); E done (sheets); F
-  confirmed (q5 and the boot trace). B29 IN THE BROWSER: the Pathfinder's case passed (no choice, begins outside);
-  the lunar stack's CABIN case failed its first flight on the spec's keys (804e331a: chosen by the pointer now) and
-  its re-flight is QUEUED (log b6-v2-start-view.log) behind another builder's GPU job.
+  confirmed (q5 and the boot trace). B29 FLOWN IN THE BROWSER (tests/browser/app/startView.spec.ts, gpu-shared, pages
+  of f4c167a4; log b6-v2-start-view.log; 2 passed): the lunar stack with CABIN chosen - the transit carried
+  'cockpit', during the hand-over the view is 'cockpit' presented as 'external' (the outside until the eye is at its
+  seat), after it 'cockpit' / 'interior' (picture start-view-3-flight-cabin.png: the cabin on the pad); the
+  Pathfinder - no choice offered, the transit carried 'chase', the flight begins outside.
 - 2026-12-08 ~17:40Z, BUILDER 6: THE IMAGE GATE (compare only, gpu-shared, PAGES OF ca560fd9, which hold the giants'
   registration and the stage's fade; log b6-g2-image-gate.log): 29 CLEAN, sweep-app-pad (the game's page) within
   its tolerance; FOUR NOT CLEAN, ALL ON THE INTEGRATION LAB'S PAGES (labs/integration: no file of this package is

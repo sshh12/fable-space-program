@@ -13,7 +13,8 @@ Each bug's section of docs/qa/v2/trailer-platform-feedback.md names the repro UR
 - B25: GONE ON THE PRODUCTION PAGE - the lunar stack to lc-1 cold at 50 Mbit/s, gpu-quiet: the transit 0 of 33 ms in 895 (l3) and 911 (q4, a44f6430) frames.
 - B24: LOCATED - the first exterior view after a cabin start and the first Sun in frame are the one flare normalisation in `sky.prepare` (483.3 ms behind 486.5 ms, traced): request sky-lighting-14 (amended), the user's held cure.
 - B33: LOCATED - the LocalSession's `detach` leaves a never-flown craft on its pad: request session-switch-12 (and shell-menu-13 for the flight menu's sentence); the app's part built (src/app/seatLeaving.ts: the transit turned round leaves its seat as the Leave does); its case tests/unit/app/leaveUnflown.test.ts red until then; the board's picture red on HEAD (leave-board-5).
-- B29: the host's side built (src/app/handOverView.ts); waits for the shell's intent (shell-menu-11, amended with exactly what it must carry).
+- B29: CURED AND FLOWN - the host's side (src/app/handOverView.ts) and the shell's (929f03d8, shell-menu-11): tests/browser/app/startView.spec.ts, 2 passed (pages of f4c167a4): CABIN on the lunar stack's briefing begins the flight in the cabin, the outside presented until the eye is at its seat; the Pathfinder is offered no choice and begins outside.
+- B33: session-switch-12 landed (019d6192): tests/unit/app/leaveUnflown.test.ts green; the board's picture not re-flown since.
 - B26, B22: built and unit-proven by builder 5 (dawnDive, viewBlendHull); not flown as pictures this round. B28: cured upstream by trailer-upstream's d439242f (pilot=1 for a mission the scripted pilot cannot fly no longer throws inside the frame loop); not re-flown here.
 
 ## Requested change
