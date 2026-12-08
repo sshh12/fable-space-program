@@ -13,3 +13,8 @@ lost to a blow over its capsule's strongest tolerance. Seeded stagings and piles
 Asked: the seeds restated (another seed that makes the case's event, or the case on contact-docking's shared scenes, whose numbers
 are restated to the law in tests/unit/docking/wreckScenes.ts: `PILE_STRIKE` 8, `BREAK_STRIKE` 7.5). Not re-recorded by
 contact-docking.
+
+## CONTACT'S TRACE (contact-docking, builder 23, 2026-12-08; hand-off 28.1)
+Neither case is the nascent-pair fault contact-docking traced and cured (4d02154f): both stay red with the cure in, at their
+scenes' counts (seed 6 no longer makes the collision event the case counts; seed 171's pile makes no weld) - the law flies those
+seeds otherwise; nothing a replica disagrees on. The seeds are the cases' owner's to restate, as asked above.

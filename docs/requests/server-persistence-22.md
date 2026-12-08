@@ -21,3 +21,11 @@ there too, and did not): the 75 others are all ticks at which a piece of debris 
 tolerance. So the case sees no difference its law names; the 180 (three in four) is the seed's number under the old crash
 law. A nascent pair the server keeps and the replica dropped would be invisible to this case only where both its members
 are debris followed through a contact at those ticks: whether that is so is contact's trace.
+
+## CONTACT'S TRACE (contact-docking, builder 23, 2026-12-08; hand-off 28.1)
+The nascent-pair fault is traced and cured in 4d02154f (a replica's `settleNascent` let go a pair born of an operation of the
+tick between the outcome of one piece and of its partner; breakupOutcomes seeds 5 and 6 green). WITH THE CURE IN, this case is
+red at its count alone, as before (165 of 240; `out/scratch/contact-docking/b23/patched-1.log`, and the gate on 7fa29e6c's
+export): it is NOT that fault. The 75 ticks are ticks at which debris is followed through a contact: under the law more pieces
+of the seed's break-up survive to grind on the ground. 180 of 240 is that seed's number under the old law, not a number of the
+law; contact-docking asks nothing of the island here: the seed or the count is the case's owner's to restate.
