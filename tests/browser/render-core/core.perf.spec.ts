@@ -99,6 +99,20 @@ test('core fixed GPU budget at 1440p, 1.5 M triangle scene, CPU frame time', asy
     console.log(`copies (2 depth + 2 colour, timed as the gaps between passes): p50 ${copies(r, 'p50').toFixed(3)} mean ${copies(r, 'mean').toFixed(3)} p99 ${copies(r, 'p99').toFixed(3)} ms (idle GPU: p50 ${copies(idle, 'p50').toFixed(3)} p99 ${copies(idle, 'p99').toFixed(3)}); depth pyramid p99 ${(r.passes['core.depthHalf']?.p99 ?? 0).toFixed(3)} ms`);
     console.log(`features (p99 GPU ms): ${JSON.stringify(Object.fromEntries(Object.entries(r.perf.features).map(([k, v]) => [k, +v.gpuMs.toFixed(3)])))}`);
 
+    // CORE_PERF_AB=<stage> (round picture-stability 2; before the budget's asserts, so that a line over its budget does not hide it): the post chain's lines with one of the core's stages off
+    // and on, ON THIS PAGE (the measurement handle, coredebug=1), the ballast as above, alternating four times
+    // (off, on, off, on): the cost of what the stage adds, without a record from another run or another load.
+    const ab = process.env['CORE_PERF_AB'];
+    if (ab) {
+      const rows: string[] = [];
+      for (const on of [false, true, false, true]) {
+        await page.evaluate(({ stage, v }) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ [stage]: v }), { stage: ab, v: on });
+        const m = summarise(await measure(page, 330));
+        const c = (k: string): string => (m.core[k] ?? 0).toFixed(3);
+        rows.push(`${ab} ${on ? 'on ' : 'off'}: bloom ${c('bloom')}, tonemap + exposure ${c('tonemapExposure')}, TAA ${c('taa')}, lighting ${c('lighting')}; core total ${m.total.toFixed(3)}`);
+        console.log(`[A/B on one page, p99 ms, ballast on] ${rows[rows.length - 1]}`);
+      }
+    }
     expect(ballast).toBeGreaterThan(5);
     expect(r.tris.triangles).toBeGreaterThanOrEqual(1_500_000);
     expect(r.perf.qualityScale).toBe(1);
@@ -117,20 +131,6 @@ test('core fixed GPU budget at 1440p, 1.5 M triangle scene, CPU frame time', asy
     expect(Object.keys(r.perf.features)).toEqual(expect.arrayContaining(['core', 'lab-planet', 'lab-stand', 'lab-heavy']));
     expect(r.perf.features['lab-stand']!.gpuMs).toBeGreaterThan(0);
 
-    // CORE_PERF_AB=<stage> (round picture-stability 2): the post chain's lines with one of the core's stages off
-    // and on, ON THIS PAGE (the measurement handle, coredebug=1), the ballast as above, alternating four times
-    // (off, on, off, on): the cost of what the stage adds, without a record from another run or another load.
-    const ab = process.env['CORE_PERF_AB'];
-    if (ab) {
-      const rows: string[] = [];
-      for (const on of [false, true, false, true]) {
-        await page.evaluate(({ stage, v }) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ [stage]: v }), { stage: ab, v: on });
-        const m = summarise(await measure(page, 330));
-        const c = (k: string): string => (m.core[k] ?? 0).toFixed(3);
-        rows.push(`${ab} ${on ? 'on ' : 'off'}: bloom ${c('bloom')}, tonemap + exposure ${c('tonemapExposure')}, TAA ${c('taa')}, lighting ${c('lighting')}; core total ${m.total.toFixed(3)}`);
-        console.log(`[A/B on one page, p99 ms, ballast on] ${rows[rows.length - 1]}`);
-      }
-    }
     await expectNoErrors(page, pageLog);
   });
 });
