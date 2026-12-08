@@ -255,6 +255,14 @@ mission's red phases); (4) request `ocean-24` (bright white flat shapes on the n
   (the ocean's claim holds), RED on its interval line: 3 display intervals of 33, 50, 33 ms in 182 from the cut on
   (the intervals are every package's; the machine's three cpu slots were busy) - to be flown again on the final
   code.
+- g5 (pages of 85461f8f): INTEGRITY's descent with the spec's settle: GREEN on both bodies (so integrity 9 of 9).
+- g6 (class gpu-shared, `logs/b2-g6-foam-lens.log`): ITEM 2 FLOWN GREEN, `lens.spec.ts` 2 of 2, pages of HEAD at
+  14:14Z (they hold 681f6ba4 and 254be65b), 2560 x 1440, no page error, no GPU validation error, no terrain error:
+  the lift-off page's chase camera at fov 8 (factor on K 0.232, demand 1,008 tiles of 1,280), a ground camera
+  6.6 km from LC-1 at fov 8 (0.094, 1,116), at fov 4 (0.049, 1,121), then fov 55 (0.621, 1,033); the pad at night
+  from 10 km at fov 16 and the lift-off (0.187, 1,086); nothing given up, the deepest level 20 throughout.
+  Pictures `out/screens/second-site/lens/` (looked at: the stack at fov 8, the row and the plume at fov 4 from 6.6
+  km, the night lift-off).
 - THE RESIDUE AT KA LAE'S 2 km CAMERA: the pair of pages that differ by this round's files alone is a22050eb
   (`pages.mjs before 9fddc0b6 291e48ef`: 9fddc0b6 with the round's 10 files as in 291e48ef, a commit object on no
   branch) against 9fddc0b6 - to be flown.
@@ -346,5 +354,12 @@ wind with clear lanes (`oceanFoamStreaks`: planet-fixed, 32 x 6 m and 12 x 2.4 m
 resolved; the wind's direction and the reference along / across it modulo 3,072 m in a new uniform vec4); the surf's
 fresh foam thins at its edges through the lace. B23 (terrain-render-12, the surf's part): the stretches and the
 bores' fronts fade to their means where the pixel no longer resolves them. The first form (907af177, flown in g4:
-`out/screens/second-site/b2-foam-sheets/`) broke the sheets into patches but kept them: the film of none. 07c7074e:
-to be flown (g5).
+`out/screens/second-site/b2-foam-sheets/`) broke the sheets into patches but kept them: the film of none.
+254be65b FLOWN (g6; BEFORE 5fc024e1 = 254be65b with src/render/ocean as in e53344f0; sheets
+`out/screens/second-site/b2-foam-sheets/kalae-254be65b.png`, `madrakah-254be65b.png`; Ka Lae's looked at): THE
+REQUEST'S KA LAE VIEW (row from 600 m) HAS NO WHITE SHEET any more - the coast and the sea read as such; from 600 m
+and 2 km along the coast the surf is a broken white line with gaps. NOT YET FOAM ENOUGH, said plainly: from 100 m
+over Ka Lae's lava platform white patches remain where the swell's crests wash over ground at the sea's level (a
+real film there): broken by the streaks, but still flat white inside; the surf's leavings over such ground want
+the lace's thinning at full density too (the next step: what a crest leaves on an awash platform as lace, not as
+thick foam). Madrakah's sheet: not looked at in this context (the lead's to look at).
