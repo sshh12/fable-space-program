@@ -318,10 +318,62 @@ function longHolder(cls) {
       if (HELD_BY_ANCESTORS.includes(path.basename(file)) || !fs.existsSync(file)) continue;
       const h = readHolder(file);
       if (!h || typeof h.pid !== 'number' || typeof h.since !== 'string') continue;
-      if (Date.now() - Date.parse(h.since) > LONG_HOLD_MS && holderState(file, h) !== 'dead') return `${other}[${i}]`;
+      const age = Date.now() - Date.parse(h.since);
+      // (A cpu or bake job held past HUNG_HOLD_MS is taken as hung: the quiet waiter does not yield to it - it
+      // holds the line back so that the machine calms, and then starts beside it: quietBlockers.)
+      if ((other === 'cpu' || other === 'bake') && age > HUNG_HOLD_MS) continue;
+      if (age > LONG_HOLD_MS && holderState(file, h) !== 'dead') return `${other}[${i}]`;
     }
   }
   return null;
+}
+/**
+ * A QUIET JOB DOES NOT WAIT FOR EVER BEHIND A JOB THAT WILL NEVER END (2026-12-08: a test that spun on one core
+ * held a cpu slot for hours, its owner could not stop it, and every timing run of the day stood behind it).
+ * A cpu or bake slot held for more than HUNG_HOLD_MS is `soft`: the quiet job may start BESIDE it when the
+ * machine's own load has been under QUIET_LOAD_MAX for three polls in a row, and it SAYS SO in a line the job's
+ * log carries, to be quoted with every number of that job. Everything else that excludes it is `hard` as before:
+ * a GPU class always, a stack always, a cpu or bake job younger than the limit.
+ */
+const HUNG_HOLD_MS = Number(process.env.HEAVY_HUNG_HOLD_MIN ?? 45) * 60_000;
+const QUIET_LOAD_MAX = Number(process.env.HEAVY_QUIET_LOAD_MAX ?? 0.08);
+function quietBlockers() {
+  let hard = null;
+  const soft = [];
+  for (const other of EXCLUDES[QUIET]) {
+    for (let i = 0; i < CAPS[other]; i++) {
+      const file = slotFile(other, i);
+      if (HELD_BY_ANCESTORS.includes(path.basename(file)) || !fs.existsSync(file)) continue;
+      const h = readHolder(file);
+      if (!h || typeof h.pid !== 'number') {
+        hard ??= `${other}[${i}]`; // being written: held
+        continue;
+      }
+      if (holderState(file, h) === 'dead') continue;
+      const old = typeof h.since === 'string' && Date.now() - Date.parse(h.since) > HUNG_HOLD_MS;
+      if ((other === 'cpu' || other === 'bake') && old) soft.push(`${other}[${i}]`);
+      else hard ??= `${other}[${i}]`;
+    }
+  }
+  return { hard, soft };
+}
+/** The whole machine's CPU load between this call and the one before it (0..1), or null at the first call. */
+let cpuBefore = null;
+function machineLoad() {
+  const now = os.cpus().map((c) => c.times);
+  let idle = 0;
+  let total = 0;
+  if (cpuBefore && cpuBefore.length === now.length) {
+    for (let i = 0; i < now.length; i++) {
+      const a = cpuBefore[i];
+      const b = now[i];
+      idle += b.idle - a.idle;
+      total += b.user - a.user + (b.nice - a.nice) + (b.sys - a.sys) + (b.idle - a.idle) + (b.irq - a.irq);
+    }
+  }
+  const had = cpuBefore !== null;
+  cpuBefore = now;
+  return had && total > 0 ? 1 - idle / total : null;
 }
 /** Second line of a quiet waiter's ticket while another stack stands in its way (see the waiting loop). */
 const YIELDS = 'YIELDS: a stack is up';
@@ -391,6 +443,8 @@ process.on('exit', dropTicket);
 
 let lock = null;
 let lastNote = 0;
+let calmPolls = 0;
+let lastLoad = null;
 for (;;) {
   const freeGb = os.freemem() / GB;
   const waitedMin = (Date.now() - t0) / 60_000;
@@ -411,13 +465,31 @@ for (;;) {
   const nested = HELD_BY_ANCESTORS.length > 0;
   const inLine = cls === QUIET && nested ? null : olderWaiter();
   const behindQuiet = cls === QUIET || nested ? null : olderWaiter(QUIET, cls !== 'stack');
-  if (memoryOk && inLine === null && behindQuiet === null && excludedBy(cls) === null) {
+  // What excludes this waiter now. For the quiet class: nothing hard, and either nothing at all or only jobs
+  // taken as hung while the machine has been calm for three polls (see quietBlockers).
+  let beside = [];
+  const clear = () => {
+    if (cls !== QUIET) return excludedBy(cls) === null;
+    const b = quietBlockers();
+    beside = b.soft;
+    return b.hard === null && (b.soft.length === 0 || calmPolls >= 3);
+  };
+  if (cls === QUIET) {
+    lastLoad = machineLoad();
+    calmPolls = lastLoad !== null && lastLoad < QUIET_LOAD_MAX ? calmPolls + 1 : 0;
+  }
+  if (memoryOk && inLine === null && behindQuiet === null && clear()) {
     lock = tryAcquire(cls, label);
     if (lock) {
       // The excluding class is looked at AGAIN with the slot in hand: a job of it may have taken its slot in
       // the same instant (the line admits one waiter at a time, so this is the rare case of a waiter without
       // a ticket). Whoever sees both gives its slot back and waits on, ticket kept.
-      if (excludedBy(cls) === null) {
+      if (clear()) {
+        if (beside.length > 0) {
+          const line = `heavy: gpu-quiet STARTS BESIDE ${beside.join(', ')} (held for more than ${Math.round(HUNG_HOLD_MS / 60_000)} min: taken as hung), the machine's load ${((lastLoad ?? 0) * 100).toFixed(1)} % over the last polls. QUOTE THIS LINE WITH EVERY NUMBER OF THIS JOB.`;
+          console.log(line);
+          console.error(line);
+        }
         dropTicket();
         if (freeGb < MIN_FREE_GB) console.error(`heavy: starting below the memory floor after ${waitedMin.toFixed(0)} min (free ${freeGb.toFixed(1)} GB)`);
         break;
