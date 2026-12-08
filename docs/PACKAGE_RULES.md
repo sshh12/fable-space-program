@@ -71,7 +71,11 @@ close-out package), `src/core/contracts/*.ts`, `docs/requests/README.md`, and th
       vehicle and of a part's modules, a part's mass and resources, a seat's position (the crew's g dose is
       taken at it). Such an edit changes the state hash of every state that uses the definition; before its
       commit run `npx vitest run tests/unit/sim-vessel/codec.test.ts tools/dev/guard-pins.test.ts` and
-      `npm run test:mission` through the gate.
+      `npm run test:mission` through the gate. THE GOLDEN FLIGHT IS A PROOF OF A COMMIT AND IS FLOWN ON
+      ITS EXPORT (from b5a23fe1): `node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --
+      npm run -s test:mission` (38 of 39, state hash d534fd6218d2189d at 596,915 steps; the one red is
+      the tile-identity line that waits for the user). On the shared working tree it reads whatever other
+      builders have saved in src/sim and proves nothing about your commit.
     - NEW definitions freeze nothing that exists: a new vehicle, a new part, a new site, a new pad of an
       existing site, a new rules file. A new pad changes the terrain inside its own flatten disc and
       nowhere else, and the terrain guard's `pads:*` groups are the check (only points inside a new disc may
