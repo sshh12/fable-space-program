@@ -26,7 +26,7 @@
 import type { ControlInputs } from '@/core/contracts/controls';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { SimEvent } from '@/core/contracts/sim';
-import { TICKS_PER_SECOND } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES, TICKS_PER_SECOND, type UniverseRules } from '@/core/contracts/net';
 import { eventKey, type NetStats } from '@/client/net';
 import { isStateOutcome } from '@/sim/island';
 import { PROFILE_NAMES, profileOf, seeded, World, type Bot, type BotPilot, type ProfileName } from './world';
@@ -548,6 +548,8 @@ export interface RunOptions {
   holdForeseen?: boolean;
   /** The latency profile to fly the seed's flight at instead of its own (tests/net/client/landings.test.ts: the review's landings at 150 ms flown at 300 ms too). The flight, the pilot and the injector's seed are the seed's. */
   profile?: ProfileName;
+  /** Limits of the rules other than the defaults (tests/unit/client/lostWord.test.ts: a downstream link that cannot carry a wreck, so that the session's budget lets state forms go). */
+  limits?: Partial<UniverseRules['limits']>;
   /** A test's own eyes and hands in the run: called once the pilot is seated; what it returns is called after every frame (tests/unit/client/weldRing.test.ts feeds the replica a pose of an old tick to make it rewind). */
   watch?: (world: World, bot: Bot) => ((tick: number) => void) | void;
 }
@@ -559,7 +561,7 @@ export async function reversalRun(defs: DefLibrary, seed: number, options: RunOp
   const rnd = seeded(seed * 7919 + 13);
   const plan = planOf(defs, kind, rnd);
   const lib: DefLibrary = { ...defs, scenarios: { ...defs.scenarios, [plan.scenario.id]: plan.scenario } };
-  const world = await World.create({ scenario: plan.scenario.id, defs: lib });
+  const world = await World.create({ scenario: plan.scenario.id, defs: lib, ...(options.limits ? { rules: { ...DEFAULT_UNIVERSE_RULES, limits: { ...DEFAULT_UNIVERSE_RULES.limits, ...options.limits } } } : {}) });
   if (options.holdForeseen !== undefined) {
     const base = world.botOptions;
     world.botOptions = (accountId) => ({ ...base(accountId), holdForeseen: options.holdForeseen! });
