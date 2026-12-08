@@ -8,6 +8,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 20, LAST (section 25; context: about 280k tokens used): **BOTH REQUESTS RESOLVED. contact-docking-13:
+  a collapsed leg's pad was not a function of the bytes; cured in the legs' module (70564adc, no byte changed; golden flight
+  38 of 39 at d534fd6218d2189d, 596,915 steps, unmoved); the round-trip-every-tick sweep is a test of the package (54 scenes).
+  contact-docking-12: `pileAHostWeldsAndBreaks` (2e961eda, tests only).** THE GATE ON 2e961eda's EXPORT
+  (`b20/gate-2e961eda.log`): 2,442 passed, 7 skipped, 4 red, ALL KNOWN (wreckStream x2, headSnapshot, transport's proxy), no
+  new red. NOT DONE: `typecheck:paths` of the new test files (refused by the permission system, 25.4); tests/net, the
+  browser, tests/unit/fleet; the client's own probe of the request's scene on a tree with the cure.
 - 2026-12-08, builder 20, RUNNING (section 25.5; context: about 260k tokens used): **REQUEST contact-docking-12 BUILT AND
   RESOLVED (tests only, no src/sim change): `pileAHostWeldsAndBreaks`** - the pair budget welds a fairing panel into a tower
   4.0 s after the scene's first touch, and 70 ticks later a striker splits the welded body: `pile~fairing#panel0~2`; held on a
@@ -4193,3 +4200,5 @@ forms (`flyHosted` now takes the scene and what holds of its start; `pileAHostWe
 13,344 (host: committed 13,348), the weld 4.0 s after it, the split 70 ticks after the weld, `pile~fairing#panel0~2` born of
 the welded body; alpha untouched; deterministic. Added to the round-trip sweep (54 scenes, the same bytes at every tick).
 On the working tree: wreckScenes.test.ts 6 of 6, the sweep 54 of 54, boundaries 93, check-stubs OK (`b20/break-own-1.log`).
+THE GATE ON 2e961eda's EXPORT (`b20/gate-2e961eda.log`): 2,442 passed, 7 skipped, 4 red, all known (wreckStream x2,
+headSnapshot, transport's stand-alone proxy); no new red. No golden flight owed (no file of src/ changed).
