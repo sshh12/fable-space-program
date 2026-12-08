@@ -133,8 +133,11 @@ ITEMS (builder 18):
   | 40-59 | dfb1823b | 20 / 0 | -50 / 108 / 200 | 5 of 20 / 5 / **0** | 2 to 3 cpu slots held, 1 to 2 gpu |
   SEEDS 0 TO 59 ON HEAD WITH F20's CURE: 60 OF 60 GREEN, re-run at most 200 ms (none over the row's 250), and THE
   NEVER-KILLED TWIN READ AT THE RESTORE's TICK IN 19 OF 60 POINTS, ALL 19 THE SAME HASH. Reservation points among them
-  (49 is one): all 'absent' (the item 4 note above), re-run 0 to 200 ms. THE KILL ROW's OTHER RESERVATION POINTS (106,
-  124, 148, 175): NOT FLOWN by this builder (builder 17 flew 106 and 124 on 6c12b057: 33.3 and 75.0 ms).
+  (49 is one): all 'absent' (the item 4 note above), re-run 0 to 200 ms. THE KILL ROW's FIVE RESERVATION POINTS (`b18/
+  runs.sh K2 kill-seeds-49.106.124.148.175`, served ebcc4c4b, 19:07Z-19:10Z, 2 to 3 cpu slots held by others): 5 of 5
+  green - 49: 125, 106: 108, 124: 175, 148: 200, 175: 33 ms (all under 250); shard's longest pass before each kill 1.5
+  to 2.8 ms; BUT EVERY ONE 'absent': the spawn waited for its pad's surface past the kill, so on 6c12b057 these points
+  no longer kill during the transition they were made for (item 4's request would give it back).
   THE TWIN'S REACH: a read of /ops.json takes some 30 to 50 ms here, so 9 to 82 reads a point catch about two pass
   ends in three, and the restore's tick in 8 of 20 points. NOTED (item 4): every reservation point of the range ended
   'absent' (the spawn had not been carried out at the kill) - under 6c12b057 a spawn on a cold pad waits 0.5 to 1 s
