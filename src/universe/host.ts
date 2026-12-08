@@ -531,6 +531,8 @@ export interface HostedIsland {
   readonly replan: Set<string>;
   /** Single steps made since the last journal row (they are written as one run). */
   stepRun: number;
+  /** Under the canonical cut: a step of the open run was not forced by the island's state (`UniverseHost.step`); the run is written before the next row, an input's too. Transient (a run is written before every checkpoint). */
+  unforced?: boolean;
   /**
    * AN INPUT WAS GIVEN AT OR BEFORE THE ISLAND'S TICK SINCE ITS LAST STEP OR ADVANCE (island-core's hand-off 1.6,
    * item 2). Such an input applies, with itself, whatever was still queued for that tick, and what THOSE did
@@ -1679,9 +1681,12 @@ export class UniverseHost {
   // ---------------------------------------------------------------------------------------- journal
 
   private flushRun(h: HostedIsland): void {
+    h.unforced = false;
     if (h.stepRun === 0) return;
+    // (Under the canonical cut the run says where it began: landings the rule implies may stand before it, `fillByRule`.)
+    const from = h.island.tick - h.stepRun;
     h.stepRun = 0;
-    this.row(h, 'step', h.island.tick, null, false);
+    this.row(h, 'step', h.island.tick, h.island.canonicalCut ? { from } : null, false);
   }
 
   /**
@@ -1698,7 +1703,8 @@ export class UniverseHost {
     // (`flushRun`) before any row but an INPUT'S: an input row holds the tick the island stood at when it was given,
     // so it says itself how far the island was stepped before it (`replayRow` steps there, then applies it). A
     // lobby that steers wrote a `step` row before every input.
-    if (flush && kind === 'input' && tick === h.island.tick && !ruleOff('journal.inputSteps')) h.stepRun = 0;
+    // (Not after a step the island's state did not force, under the cut: `unforced`, `step`.)
+    if (flush && kind === 'input' && tick === h.island.tick && !h.unforced && !ruleOff('journal.inputSteps')) h.stepRun = 0;
     else if (flush) this.flushRun(h);
     const epoch = this.u.islands.get(h.id)?.epoch ?? 0;
     // (`seq`: the row's place in the island's journal, from 0 without gaps: a restart replays the rows from its checkpoint's on.)
@@ -2837,6 +2843,9 @@ export class UniverseHost {
     if (this.movingIn.size > 0 && this.awaitsMoveIn(h)) return heldReport();
     // (The step applies the inputs queued for this tick first.)
     if (this.queuedInputs.size > 0) this.appliedQueued(h);
+    // (A step the island's state does not force - short of the cut, where its rails advance was not made: the approach
+    // bound - is one a replay cannot tell from a landing the rule implies: its run is written, `row`.)
+    if (h.island.canonicalCut && !h.island.mustIntegrate()) h.unforced = true;
     const report = h.island.step();
     if (report.held) {
       // THE ADVANCE WAS NOT MADE (the island waits for the ground of its body): no step is counted or journaled;
@@ -2960,6 +2969,8 @@ export class UniverseHost {
     this.flushRun(h);
     // (The advance applies the inputs queued for this tick first, whether or not it moves.)
     if (this.queuedInputs.size > 0) this.appliedQueued(h);
+    // (Under the canonical cut: the landing the rule gives an advance that begins here, `implied` below.)
+    const cut = h.island.canonicalCut && !ruleOff('journal.implied') ? h.island.nextCutTick() : null;
     const report = h.island.advanceTo(landing);
     if (report.held) {
       // Not made (the ground of the island's body is not in): nothing is journaled as an advance.
@@ -2967,19 +2978,28 @@ export class UniverseHost {
       this.settle();
       return null;
     }
+    // A LANDING THE RULE IMPLIES IS NOT WRITTEN (the lead's decision for F19's item 2). Under the canonical cut an island
+    // on rails lands where its state says - the next tick of its grid or of its jump (`nextCutTick`), an event of its
+    // own (a queued input, its merge tick, a member's conic event, the ground) - whatever it is asked beyond that: a
+    // landing that moved it there, short of what it was asked or on the cut's own tick, is A FUNCTION OF THE ISLAND'S
+    // STATE, and a replay lands there by the same rule (`fillByRule`). Not with an Armed member (its tier's look-ahead
+    // runs as far as the advance was ASKED, which the rule does not give). Such a landing makes no batch of its own
+    // either (`after`): it is no decision; what it reports goes with the next batch that is made.
+    const implied = cut !== null && h.island.tick > from && (h.island.tick < landing || h.island.tick === cut) && !h.island.members.some((m) => m.mode === 'armed');
     // THE CALL IS JOURNALED AS IT WAS MADE: the tick it was asked to reach and the tick it landed on, ALSO WHEN
     // THE ISLAND DID NOT MOVE. A rails advance is no read: it applies the inputs that are due, takes the margins
     // when a member is inside one, and runs the Armed tier's schedule ahead as far as it was asked to; an island
-    // that is replayed must be asked the same (found by the island fuzzer's restore lane, seed 412).
-    this.row(h, 'advance', h.island.tick, { to: landing }, false);
+    // that is replayed must be asked the same (found by the island fuzzer's restore lane, seed 412). Under the cut it
+    // says where it began (`from`): landings the rule implies may stand between it and the row before.
+    if (!implied) this.row(h, 'advance', h.island.tick, h.island.canonicalCut ? { to: landing, from } : { to: landing }, false);
     if (h.island.tick === from) return null;
     far.advanceTo(h.island.tick);
-    this.after(h, report, true);
+    this.after(h, report, true, implied);
     return report;
   }
 
   /** The host's work after an advance of an island: the clock, the directory, formation at the control-tick cadence. */
-  private after(h: HostedIsland, report: AdvanceReport, rails: boolean): void {
+  private after(h: HostedIsland, report: AdvanceReport, rails: boolean, implied = false): void {
     const island = h.island;
     // (The report of this advance holds whatever the island carried for it: `HostedIsland.carries`.)
     h.carries = false;
@@ -3002,7 +3022,7 @@ export class UniverseHost {
       // (Not while the island carries a report for its next advance: the checkpoint is written at the next control
       // tick at which nothing was given after the landing. `HostedIsland.carries`.)
       if (this.islands.get(h.id) === h && this.checkpointDue(h) && !(h.carries && !ruleOff('checkpoint.carried'))) this.writeCheckpoint(h);
-      if (rails || this.batchDue(h, report)) this.u.flush();
+      if ((rails && !implied) || this.batchDue(h, report)) this.u.flush();
     }
     this.tell('advanced', h.id, report, rails);
   }
@@ -4631,6 +4651,27 @@ export function replayJournal(deps: IslandDeps, checkpoint: Uint8Array, rows: re
 export class ReplayLanding extends Error {}
 
 /**
+ * THE LANDINGS THE RULE IMPLIES, REPLAYED (the lead's decision for F19's item 2; `UniverseHost.rails`): an island on the
+ * canonical cut brought from where it stands to `target` as its host brought it between two rows of its journal - ON
+ * RAILS WHILE ITS STATE LETS IT, each advance landing where the rule says (the next tick of its grid or of its jump, an
+ * event of its own), and BY STEPS where its state forces them (`mustIntegrate`: a run an input row implies, D93) or no
+ * landing of the rule lies before `target`. A step its host made that its state did not force is written (`unforced`),
+ * so it is never found here. False: the island waits (the ground of its body), with the call not finished.
+ */
+export function fillByRule(island: Island, target: number, waits: ((island: Island) => boolean) | null = null): boolean {
+  while (island.tick < target) {
+    if (waits?.(island)) return false;
+    if (!island.mustIntegrate()) {
+      const before = island.tick;
+      if (island.advanceTo(target).held) return false;
+      if (island.tick > before) continue;
+    }
+    if (island.step().held) return false;
+  }
+  return true;
+}
+
+/**
  * One row of a journal applied to its island: the call the row records. `waits`: asked before every step and
  * rails advance (the host's own rule: an island does not move while a terrain request of its own is in
  * flight, 7.6); false is answered, with the row not applied or applied in part, when it says so or when the
@@ -4639,6 +4680,10 @@ export class ReplayLanding extends Error {}
  * second way of `restoreHost`, for an island whose exact replay threw `ReplayLanding`).
  */
 function replayRow(island: Island, row: JournalRow, resolver: DefResolver, waits: ((island: Island) => boolean) | null, tolerant = false): boolean {
+  // UNDER THE CANONICAL CUT the landings the rule implies are not written (`UniverseHost.rails`): the island is brought by
+  // the rule to where the row's call began - its tick, or the `from` of a run of steps or of an advance.
+  const from = island.canonicalCut ? ((row.input as { from?: number } | null)?.from ?? (row.kind === 'step' || row.kind === 'advance' ? null : row.tick)) : null;
+  if (from !== null && !fillByRule(island, from, waits)) return false;
   switch (row.kind) {
     case 'input':
       // (The row implies the steps up to the tick the island stood at when the input was given: D93. A journal of
