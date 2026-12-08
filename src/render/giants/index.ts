@@ -11,6 +11,7 @@ export { flowBounds, flowPhases, FLOW_LAT_ROWS, FLOW_LAT_STEP_DEG, planetographi
 export {
   CENTRE_BAND_DEG,
   centreTerms,
+  ceilingOf,
   colourBalance,
   deckNormalisation,
   EMPTY_SHELL,
@@ -19,8 +20,8 @@ export {
   shellColumns,
   softCeiling,
   tentColumn,
+  type BrightestHistograms,
   type CentreTerms,
-  type ChannelHistograms,
   type DeckNormalisation,
   type DeckPhotometry,
   type ShellColumns,

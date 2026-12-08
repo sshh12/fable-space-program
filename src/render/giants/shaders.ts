@@ -98,13 +98,14 @@ fn deckRate(lat: f32) -> f32 {
   return mix(a, b, f);
 }
 
-/// The deck's albedo ceiling, per channel (photometry.ts softCeiling): as scaled below the knee, above it compressed
-/// towards the ceiling, which it never passes.
+/// The deck's albedo ceiling (photometry.ts ceilingOf): the texel compressed by its brightest channel, so that its
+/// hue is kept; as scaled below the knee, above it compressed towards the ceiling, which it never passes.
 fn deckSoftCeiling(x: vec3f) -> vec3f {
   let knee = deck.ceil.x;
   let room = deck.ceil.y - knee;
-  let over = max(x - vec3f(knee), vec3f(0.0));
-  return select(x, vec3f(knee) + room * (vec3f(1.0) - exp(-over / room)), x > vec3f(knee));
+  let m = max(x.r, max(x.g, x.b));
+  if (m <= knee) { return x; }
+  return x * ((knee + room * (1.0 - exp(-(m - knee) / room))) / m);
 }
 
 @fragment fn fs(in: VOut) -> Out {

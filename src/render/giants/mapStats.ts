@@ -1,7 +1,8 @@
 /** Messages between the giants feature and its map worker (mapWorker.ts). */
 
-/** Bins of each channel's histogram over linear values 0..1. */
-export const HISTOGRAM_BINS = 1024;
+/** Bins of the histograms of a texel's brightest BALANCED channel, over 0..HISTOGRAM_TOP. */
+export const HISTOGRAM_BINS = 2048;
+export const HISTOGRAM_TOP = 2;
 
 export interface MapWorkerRequest {
   id: number;
@@ -10,8 +11,10 @@ export interface MapWorkerRequest {
   measure: boolean;
   /** Hand back the 8-bit RGBA texels of the image's first row instead of the image (the ring strip). */
   row: boolean;
-  /** Half width (deg of latitude) of the equatorial band whose histograms stand for the disc's centre. */
+  /** Half width (deg of latitude) of the equatorial band that stands for the disc's centre. */
   centreBandDeg: number;
+  /** The body's `render.meanColor`: the map is balanced to its chromaticity before the brightest channel is taken. */
+  meanColor: [number, number, number];
 }
 
 export interface MapStats {
@@ -21,10 +24,17 @@ export interface MapStats {
   discMean: [number, number, number];
   /** Area mean per channel (cos of the latitude). */
   areaMean: [number, number, number];
-  /** Area share of the map per bin of each channel's linear value (r, g, b; HISTOGRAM_BINS bins over 0..1 each). */
-  channelHistograms: [number[], number[], number[]];
-  /** The same over the equatorial band |latitude| <= centreBandDeg (shares of the band's area). */
-  centreHistograms: [number[], number[], number[]];
+  /** The colour balance (photometry.ts colourBalance of discMean to meanColor). */
+  balance: [number, number, number];
+  /**
+   * The equatorial band |latitude| <= centreBandDeg (the disc's centre), by the brightest balanced channel m of a
+   * texel (bin i holds m in [i, i + 1) x HISTOGRAM_TOP / HISTOGRAM_BINS): per bin the area share, and per channel the
+   * area-weighted sum of the balanced value (as shares of the band's area).
+   */
+  centreArea: number[];
+  centreSums: [number[], number[], number[]];
+  /** The whole map's area share per bin of the brightest balanced channel. */
+  wholeArea: number[];
 }
 
 export type MapWorkerReply =

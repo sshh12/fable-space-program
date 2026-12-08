@@ -13,8 +13,9 @@
  *   <.>_centre  the mean over the map's equatorial band (|planetocentric latitude| <= CENTRE_BAND_DEG, all
  *               longitudes, area weights): the disc's centre seen from the equatorial plane, averaged over the
  *               rotation;
- *   soft        the deck's ALBEDO CEILING (`softCeiling`): the map as scaled below the knee, above it compressed
- *               towards the ceiling, which no texel passes (a soft compression of the map's top, not a clip);
+ *   soft        the deck's ALBEDO CEILING (`softCeiling`, applied to a texel by its brightest channel, `ceilingOf`, so
+ *               that its hue is kept): the map as scaled below the knee, above it compressed towards the ceiling,
+ *               which no texel passes (a soft compression of the map's top, not a clip);
  *   down, up    the shell's transmission at normal incidence (plane-parallel, single scattering): the direct beam
  *               exp(-tau) and the share of the scattered light that goes on in the same direction (half of the
  *               Rayleigh's, the Henyey-Greenstein forward hemisphere of the Mie's);
@@ -176,35 +177,54 @@ export function colourBalance(discMean: Rgb, meanColor: Rgb): Rgb {
   return [0, 1, 2].map((c) => (meanColor[c]! / lm) / (discMean[c]! / ld)) as Rgb;
 }
 
-/** Histograms of a map's linear values (`hists[c][i]` = the area share with that value in [i, i + 1) / bins). */
-export type ChannelHistograms = readonly [ArrayLike<number>, ArrayLike<number>, ArrayLike<number>];
-
-/** The mean of soft(s x) over a histogram (bin centres). */
-function softMean(hist: ArrayLike<number>, s: number, knee: number, ceiling: number): number {
-  const bins = hist.length;
-  let sum = 0;
-  let weight = 0;
-  for (let i = 0; i < bins; i++) {
-    const h = hist[i]!;
-    if (h <= 0) continue;
-    sum += h * softCeiling(((i + 0.5) / bins) * s, knee, ceiling);
-    weight += h;
-  }
-  return weight > 0 ? sum / weight : 0;
+/**
+ * A balanced map by the brightest channel of its texels (mapWorker.ts): bin i holds the texels whose brightest
+ * balanced channel m lies in [i, i + 1) x top / bins. Over the disc's centre (the equatorial band) the area share
+ * per bin and per channel the area-weighted sum of the balanced value; over the whole map the area share per bin.
+ */
+export interface BrightestHistograms {
+  top: number;
+  balance: Rgb;
+  centreArea: ArrayLike<number>;
+  centreSums: readonly [ArrayLike<number>, ArrayLike<number>, ArrayLike<number>];
+  wholeArea: ArrayLike<number>;
 }
 
 /**
- * THE RULE (see the file's header). `discMean` = the map's mean linear albedo per channel with the full-phase disc
- * weights (for the colour balance); `centre` = the histograms of the map's equatorial band per channel; `whole` = the
- * area histograms of the whole map per channel (for the share the ceiling compresses and the largest albedo).
+ * The deck's albedo of a texel x (the balanced map times k, per channel): compressed by its brightest channel, so
+ * that its hue is kept (a pale colour does not turn white): x soft(max x) / max x. The deck shader's twin.
  */
-export function deckNormalisation(photometry: DeckPhotometry, discMean: Rgb, centre: ChannelHistograms, whole: ChannelHistograms, cols: ShellColumns, meanColor: Rgb): DeckNormalisation {
+export function ceilingOf(x: Rgb, knee: number, ceiling: number): Rgb {
+  const m = Math.max(x[0], x[1], x[2]);
+  if (m <= knee) return [...x] as Rgb;
+  const s = softCeiling(m, knee, ceiling) / m;
+  return [x[0] * s, x[1] * s, x[2] * s];
+}
+
+/**
+ * THE RULE (see the file's header). `maps` = the map balanced to `render.meanColor` (its balance) by the brightest
+ * channel of its texels, over the disc's centre and over the whole map (for the share the ceiling compresses and the
+ * largest albedo).
+ */
+export function deckNormalisation(photometry: DeckPhotometry, maps: BrightestHistograms, cols: ShellColumns): DeckNormalisation {
   const { discCentreIF: target, albedoKnee: knee, albedoCeiling: ceiling } = photometry;
   if (!(ceiling > knee && knee > 0 && ceiling < 1)) throw new Error(`deck photometry: the albedo needs 0 < knee < ceiling < 1 (knee ${knee}, ceiling ${ceiling})`);
   const terms = centreTerms(cols);
-  const balance = colourBalance(discMean, meanColor);
+  const balance = maps.balance;
+  const bins = maps.centreArea.length;
+  const mOf = (i: number): number => ((i + 0.5) / bins) * maps.top;
+  let centreWeight = 0;
+  for (let i = 0; i < bins; i++) centreWeight += maps.centreArea[i]!;
   const model = (k: number): { albedo: Rgb; iF: Rgb } => {
-    const albedo = [0, 1, 2].map((c) => softMean(centre[c]!, k * balance[c]!, knee, ceiling)) as Rgb;
+    const sum = [0, 0, 0];
+    for (let i = 0; i < bins; i++) {
+      if (!(maps.centreArea[i]! > 0)) continue;
+      const km = k * mOf(i);
+      // Each texel of the bin is k x (its balanced value), times soft(k m) / (k m) where compressed.
+      const s = km > knee ? softCeiling(km, knee, ceiling) / km : 1;
+      for (let c = 0; c < 3; c++) sum[c]! += maps.centreSums[c]![i]! * k * s;
+    }
+    const albedo = sum.map((v) => v / Math.max(centreWeight, 1e-12)) as Rgb;
     return { albedo, iF: [0, 1, 2].map((c) => albedo[c]! * terms.down[c]! * terms.up[c]! + terms.shell[c]!) as Rgb };
   };
   const goal = luma(target);
@@ -222,18 +242,14 @@ export function deckNormalisation(photometry: DeckPhotometry, discMean: Rgb, cen
     factor = 0.5 * (lo + hi);
   }
   const m = model(factor);
-  // Compressed share: the area over the knee in any channel (a texel over in two channels counts twice: an upper bound).
+  // The area the ceiling compresses (brightest channel over the knee) and the largest albedo of any texel.
   let compressed = 0;
   let maxAlbedo = 0;
-  for (let c = 0; c < 3; c++) {
-    const h = whole[c]!;
-    const bins = h.length;
-    for (let i = bins - 1; i >= 0; i--) {
-      const x = ((i + 1) / bins) * factor * balance[c]!;
-      if (h[i]! > 0) maxAlbedo = Math.max(maxAlbedo, softCeiling(x, knee, ceiling));
-      if (x <= knee) break;
-      compressed += h[i]!;
-    }
+  for (let i = maps.wholeArea.length - 1; i >= 0; i--) {
+    const x = ((i + 1) / maps.wholeArea.length) * maps.top * factor;
+    if (maps.wholeArea[i]! > 0) maxAlbedo = Math.max(maxAlbedo, softCeiling(x, knee, ceiling));
+    if (x <= knee) break;
+    compressed += maps.wholeArea[i]!;
   }
   const lumShell = luma(terms.shell);
   return {

@@ -23,7 +23,7 @@ import { giantDataOf, mapOf, ringOf, type GiantData, type MapDescriptor } from '
 import { halfTexels, ringMips } from './rings';
 import { boundingRadius, cameraInSphereSpace, spheroidOf, type Spheroid } from './ellipsoid';
 import { flowBounds, flowPhases, FLOW_LAT_ROWS, zonalRates } from './flow';
-import type { MapStats, MapWorkerReply, MapWorkerRequest } from './mapStats';
+import { HISTOGRAM_TOP, type MapStats, type MapWorkerReply, type MapWorkerRequest } from './mapStats';
 import { CENTRE_BAND_DEG, deckNormalisation, EMPTY_SHELL, shellColumns, type DeckNormalisation } from './photometry';
 import { DECK_UNIFORM_FLOATS, DECK_WGSL, RING_UNIFORM_FLOATS, RING_WGSL } from './shaders';
 
@@ -142,21 +142,21 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
     return res.json() as Promise<unknown>;
   };
 
-  const ask = (url: string, measure: boolean, row: boolean): Promise<MapWorkerReply> => {
+  const ask = (url: string, measure: boolean, row: boolean, meanColor: [number, number, number] = [1, 1, 1]): Promise<MapWorkerReply> => {
     worker ??= new Worker(new URL('./mapWorker.ts', import.meta.url), { type: 'module', name: `${id}-maps` });
     worker.onmessage = (e: MessageEvent<MapWorkerReply>) => {
       const done = waiting.get(e.data.id);
       waiting.delete(e.data.id);
       done?.(e.data);
     };
-    const request: MapWorkerRequest = { id: nextRequest++, url, measure, row, centreBandDeg: CENTRE_BAND_DEG };
+    const request: MapWorkerRequest = { id: nextRequest++, url, measure, row, centreBandDeg: CENTRE_BAND_DEG, meanColor };
     return new Promise((resolve, reject) => {
       waiting.set(request.id, (r) => ('error' in r ? reject(new Error(r.error)) : resolve(r)));
       worker!.postMessage(request);
     });
   };
-  const decode = async (url: string, measure: boolean): Promise<{ bitmap: ImageBitmap; stats: MapStats | null }> => {
-    const r = await ask(url, measure, false);
+  const decode = async (url: string, measure: boolean, meanColor?: [number, number, number]): Promise<{ bitmap: ImageBitmap; stats: MapStats | null }> => {
+    const r = await ask(url, measure, false, meanColor);
     if (!('bitmap' in r)) throw new Error(`${url}: the map worker answered without an image`);
     return { bitmap: r.bitmap, stats: r.stats };
   };
@@ -230,14 +230,14 @@ export function createGiantsFeature(options: GiantsFeatureOptions = {}): GiantsF
       const ringFile = `render/${data.rings.maps}`;
       ringStrip = { desc: mapOf(await fetchJson(ringFile), ringFile, data.rings.map, 'radial'), file: ringFile };
     }
-    const decoded = await decode(`${mapsUrl}/render/${map.path}`, true);
+    const decoded = await decode(`${mapsUrl}/render/${map.path}`, true, def.render.meanColor);
     if (decoded.bitmap.width !== map.width || decoded.bitmap.height !== map.height) {
       throw new Error(`${map.path} is ${decoded.bitmap.width} x ${decoded.bitmap.height}, its descriptor says ${map.width} x ${map.height}`);
     }
     const stats = decoded.stats!;
     g.stats = stats;
     const atm = def.render.atmosphere;
-    g.norm = deckNormalisation(data.deck.photometry, stats.discMean, stats.centreHistograms, stats.channelHistograms, atm ? shellColumns(atm) : EMPTY_SHELL, def.render.meanColor);
+    g.norm = deckNormalisation(data.deck.photometry, { top: HISTOGRAM_TOP, balance: stats.balance, centreArea: stats.centreArea, centreSums: stats.centreSums, wholeArea: stats.wholeArea }, atm ? shellColumns(atm) : EMPTY_SHELL);
     g.map = makeUpload(`${id}.map.${g.id}`, decoded.bitmap, true);
     if (ringStrip && data.rings) {
       const geometry = ringOf(def, ringStrip.desc, ringStrip.file);

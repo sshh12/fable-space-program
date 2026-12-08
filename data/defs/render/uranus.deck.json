@@ -10,6 +10,6 @@
     },
     "$flowPeriodHours": "The two phases of the flow restart every 0.4 h of universe time: no point of the map is ever further than |omega| x period / 2 from where the map holds it (under a degree; tests/unit/giants/shellData.test.ts states the bound).",
     "flowPeriodHours": 0.4,
-    "$photometry": "THE DECK'S BRIGHTNESS (planet-render round 2, decision D1; the rule and the sources' method are stated in jupiter.deck.json's $photometry). p at 550 nm 0.488 (NASA NSSDC Uranus fact sheet); at 444 nm from B-V = 0.56 (Harris 1961; Allen's Astrophysical Quantities): 0.530; at 650 nm p_V x 0.50, the methane bands at 619 and 727 nm included (Karkoschka 1994's spectrum, to about 10 %): 0.244; Minnaert k 0.8: I/F_c = 1.3 p. Neptune's B-V is 0.41 against Uranus' 0.56 (the same sources): NEPTUNE IS THE BLUER, by its colour index and by render.meanColor. Knee 0.6, ceiling 0.9.",
-    "photometry": { "discCentreIF": [0.317, 0.634, 0.689], "albedoKnee": 0.6, "albedoCeiling": 0.9 }
+    "$photometry": "THE DECK'S BRIGHTNESS (planet-render round 2, decision D1; the rule and the sources' method are stated in jupiter.deck.json's $photometry). p at 550 nm 0.488 (NASA NSSDC Uranus fact sheet); at 444 nm from B-V = 0.56 (Harris 1961; Allen's Astrophysical Quantities): 0.530; at 650 nm p_V x 0.50, the methane bands at 619 and 727 nm included (Karkoschka 1994's spectrum, to about 10 %): 0.244; Minnaert k 0.8: I/F_c = 1.3 p. Neptune's B-V is 0.41 against Uranus' 0.56 (the same sources): NEPTUNE IS THE BLUER, by its colour index and by render.meanColor. Knee 0.7, ceiling 0.9.",
+    "photometry": { "discCentreIF": [0.317, 0.634, 0.689], "albedoKnee": 0.7, "albedoCeiling": 0.9 }
 }
