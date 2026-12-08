@@ -29,7 +29,15 @@ STATE (the newest line is the truth):
   IS THE CLIENT'S (being built): the operations of one tick are one event in the picture - the replica applies the
   operations stamped k only when the stream has come past k (a frame of k or later, an operation or a record of a later
   stamp, an island sent), and replays from k when it does.
-- ITEM 2 (the solo flights' one unexplained tick, rtt300-stalls; 400,366 settled ticks): NOT STARTED.
+- ITEM 2 (the solo flights' one unexplained tick, rtt300-stalls; 400,366 settled ticks): BEING TRACED. THE COUNT'S MOVE,
+  READ FROM BUILDER 10's REPORTS (`b10/flights-{stated,compact}-{d4cf4aba,95576446}.jsonl`): THE 12 FLIGHTS WITHOUT STALLS
+  COMPARED EXACTLY AS MANY TICKS ON BOTH COMMITS (6,525 ... 8,148, each the same, both streams); ALL 836 TICKS THAT LEFT
+  ARE OF THE SIX `-stalls` FLIGHTS (ascent 3,576 -> 3,554 and 7,612 -> 7,533, entry 30,547 -> 30,597 and 61,463 -> 61,401,
+  touchdown 9,216 -> 8,631 and 6,865 -> 6,727), whose links stalled 2.2 to 2.9 times as many units (10,256 -> 22,010
+  ...): the injector draws a stall per unit sent (src/net/injector/model.ts), and the stream of 95576446 carries the
+  `stepped` records (the universe's 261948cd came after d4cf4aba), so a `-stalls` flight is another flight at the link's
+  level - other stalls, other arrivals, other replays and lever stamps. Being proven tick by tick (the replica's rule on
+  and off, the records on and off: `probes/flightTicks.test.ts`).
 - THE CANONICAL CUT (contact-docking builder 13; the lead names its commit): NOT YET NAMED.
 
 ## BUILDER 10 (2026-12-07): THE STEP SCHEDULE ON THE WIRE AND IN THE REPLAY - superseded by builder 11's section above where they differ
