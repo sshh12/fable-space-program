@@ -49,13 +49,16 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   RESTORE (rate 1, passes of 5 strides, restored at the 30th): lands as the live one did at every grid tick after. A
   host not shared: nothing set. Twin `host.cut` red. PROOF BEFORE THE COMMIT, an export of e53344f0 with the five files
   laid over (f18/c2.log): typecheck:paths 0 errors; tests/universe, tests/unit/session, boundaries 1,206 passed, 3
-  skipped, 0 red. (`LocalSession`: not shared, nothing set; the golden flight on the commit's export follows.)
-  **A FINDING BY READING,
-  NOT MEASURED: A CLOCK'S JUMP (U8, U9) UNDER THE CUT IS ONE LANDING A STRIDE** - `land` rails the island toward the
-  tick the directory holds it at "in one advance", and the island under the cut never passes the next tick of its grid:
-  at rate 1 a jump of an hour is 108,000 landings with a look each (two passes at PASS_LANDINGS, the island behind
-  meanwhile), a jump of 30 days 7.8e7. A jump would need to be a landing of its own (a record of the log both sides
-  read), the island's and the wire's to decide: FOR THE LEAD.
+  skipped, 0 red. (`LocalSession`: not shared, nothing set; the golden flight on the commit's export: above.)
+  ./replica.ts's bound then corrected for a replica that stands ahead of the tick it is asked (`Math.max(0, ..)`; an
+  export of 1cab0072 with it laid over, f18/c3.log: tests/universe 877 passed, 3 skipped).
+  **A FINDING, MEASURED: A CLOCK'S JUMP (U8, U9) UNDER THE CUT IS ONE LANDING A STRIDE** - `land` rails the island toward
+  the tick the directory holds it at "in one advance", and the island under the cut never passes the next tick of its
+  grid. Probe f18/probe/jump-cut.test.ts on fde74d64's export (j1.log), Ann alone in her capsule: a jump of 60 s is 1,741
+  landings in one pass (44 ms) on a shared host, 2 on a host that is not; A JUMP OF AN HOUR IS 65,536 LANDINGS (the
+  bound) IN 495 ms, SHORT - ANN'S ISLAND BEHIND, she is told - and 42,405 more in the next pass (355 ms); 30 days would
+  be 7.8e7 (some 1,190 passes). REQUEST contact-docking-9 (the jump a landing of its own, a record both sides read; the
+  lead first: the wire is in it).
 - **ITEM 1 FOUND (by reading; 11:45Z): F17's CASE DID NOT SPIN ON THE CUT, IT ASKED FOR 29.7 YEARS IN ONE PASS.**
   out/scratch/universe-directory/f17/probe/canonical-cut.test.ts line 70, `const base = (start * 1000) / TPS + 0.001`,
   takes the live tick (counted from the epoch, 112,588,900,000 ticks: tests/universe/fixtures.ts `EPOCH`) for a tick of

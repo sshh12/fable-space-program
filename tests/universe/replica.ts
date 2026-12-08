@@ -235,7 +235,7 @@ export class Replica {
     // the scene, and the loop ends saying so instead of spinning.)
     const start = island.tick;
     for (let turns = 0; ; turns++) {
-      if (turns > 2 * (tick - start) + 64) throw new Error(`replica of ${this.accountId}: ${turns} turns from tick ${start} and not at ${tick} (it stands at ${island.tick})`);
+      if (turns > 2 * Math.max(0, tick - start) + 64) throw new Error(`replica of ${this.accountId}: ${turns} turns from tick ${start} and not at ${tick} (it stands at ${island.tick})`);
       const now = island.tick;
       expect(this.ops.filter((o) => o.tick < now), 'an operation arrived for a tick the replica has left').toEqual([]);
       for (const m of this.ops.filter((o) => o.tick === now).sort((a, b) => a.seq - b.seq)) island.applyReported({ tick: m.tick, vesselId: m.vesselId, body: opOfWire(m.body, m.tick)!, checksum: m.checksum });
