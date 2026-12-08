@@ -177,24 +177,7 @@ export function buildCascadeSpectrum(
   const n = FFT_SIZE;
   const dk = TWO_PI / band.length;
   const omega0 = TWO_PI / repeatPeriod;
-  const amp = new Float64Array(n * n * 2);
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      const fi = freqIndex(i);
-      const fj = freqIndex(j);
-      const kx = fi * dk;
-      const ky = fj * dk;
-      const k = Math.hypot(kx, ky);
-      const o = (j * n + i) * 2;
-      if (fi === -n / 2 || fj === -n / 2 || k < band.kLow || k >= band.kHigh || k === 0) continue;
-      const s = spectrum(kx, ky, p);
-      if (s <= 0) continue;
-      const [gr, gi] = gaussianPair(i, j, cascade, seed);
-      const a = (Math.sqrt(s) * dk) / 2;
-      amp[o] = gr * a;
-      amp[o + 1] = gi * a;
-    }
-  }
+  const amp = cascadeAmplitudes(cascade, band, p, seed, spectrum);
   const h0 = new Float32Array(n * n * 4);
   const omegaIndex = new Float32Array(n * n);
   let hVar = 0;
@@ -246,6 +229,70 @@ export function buildCascadeSpectrum(
     filteredSlopeFraction: filt.map((f) => (sVar > 0 ? f / sVar : 0)),
     meanOmega: wSum > 0 ? wE / wSum : 0,
   };
+}
+
+/**
+ * The Gaussian amplitudes of one cascade's initial spectrum, per texel (j * N + i): re, im (float64). The first
+ * half of `buildCascadeSpectrum`, on its own for `cascadeSlopeVariance`.
+ */
+function cascadeAmplitudes(cascade: number, band: CascadeBand, p: SpectrumParams, seed: number, spectrum: (kx: number, ky: number, p: SpectrumParams) => number): Float64Array {
+  const n = FFT_SIZE;
+  const dk = TWO_PI / band.length;
+  const amp = new Float64Array(n * n * 2);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const fi = freqIndex(i);
+      const fj = freqIndex(j);
+      const kx = fi * dk;
+      const ky = fj * dk;
+      const k = Math.hypot(kx, ky);
+      const o = (j * n + i) * 2;
+      if (fi === -n / 2 || fj === -n / 2 || k < band.kLow || k >= band.kHigh || k === 0) continue;
+      const s = spectrum(kx, ky, p);
+      if (s <= 0) continue;
+      const [gr, gi] = gaussianPair(i, j, cascade, seed);
+      const a = (Math.sqrt(s) * dk) / 2;
+      amp[o] = gr * a;
+      amp[o + 1] = gi * a;
+    }
+  }
+  return amp;
+}
+
+/**
+ * The realised slope variance of a cascade's spectrum ALONE: `buildCascadeSpectrum(...).slopeVariance` to the
+ * bit (the same amplitudes, summed over the same texels in the same order), without the tables. What the
+ * ocean's start needs of the long-wave layer before anything else exists (the far sheet's constants in
+ * `brdf_water`), in a couple of milliseconds where the whole spectrum takes twenty.
+ */
+function cascadeSlopeVariance(cascade: number, band: CascadeBand, p: SpectrumParams, seed: number, spectrum: (kx: number, ky: number, p: SpectrumParams) => number): number {
+  const n = FFT_SIZE;
+  const dk = TWO_PI / band.length;
+  const amp = cascadeAmplitudes(cascade, band, p, seed, spectrum);
+  let sVar = 0;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const o = j * n + i;
+      const om = ((n - j) % n) * n + ((n - i) % n);
+      const re0 = amp[o * 2]!;
+      const im0 = amp[o * 2 + 1]!;
+      const reM = amp[om * 2]!;
+      const imM = -amp[om * 2 + 1]!;
+      const e = re0 * re0 + im0 * im0 + reM * reM + imM * imM;
+      if (e === 0) continue;
+      const k = Math.hypot(freqIndex(i) * dk, freqIndex(j) * dk);
+      sVar += k * k * e;
+    }
+  }
+  return sVar;
+}
+
+/** `buildLongWaveSpectrum(...).slopeVariance` to the bit, without the layer's tables (see `cascadeSlopeVariance`). */
+export function longWaveSlopeVariance(length: number, p: SpectrumParams, seed: number, swellSlopeVariance: number): number {
+  const band: CascadeBand = { length, kLow: 0, kHigh: (BAND_FRACTION * Math.PI * FFT_SIZE) / length };
+  const s = cascadeSlopeVariance(LONG_LAYER, band, p, seed, spectrumLongK);
+  const g2 = s > 0 ? Math.max(0, s - swellSlopeVariance) / s : 0;
+  return s * g2;
 }
 
 /**

@@ -192,13 +192,14 @@ export class OceanFoamMap {
   private readonly origin: ([number, number] | null)[] = Array.from({ length: FOAM_LEVELS }, () => null);
   private chartKey: object | null = null;
   private pending = false;
-  private readonly lowLod: number;
-  private readonly sigma: number[];
+  /** From the second cascade's spectrum (`setSpectrum`: the near sea's tables arrive after the start). */
+  private lowLod = 0;
+  private sigma: number[] = [];
 
+  /** `update` is for frames of the near sea: its pipelines are ready and its tables are in (`setSpectrum` was called). */
   constructor(
     private readonly ctx: RenderContext,
     pipes: OceanPipelines,
-    cascades: OceanCascadeSet,
     private readonly tunables: OceanTunables,
     uniformBuffer: GPUBuffer,
     derivView: GPUTextureView,
@@ -241,8 +242,10 @@ export class OceanFoamMap {
         ],
       });
     this.groups = [group(0), group(1)];
+  }
 
-    // Standard deviation of the criterion per level, from the layers' filtered variances.
+  /** The wave tables are in: the standard deviation of the criterion per level, from the layers' filtered variances. */
+  setSpectrum(cascades: OceanCascadeSet): void {
     const c1 = cascades.spectra[1]!;
     this.lowLod = Math.max(0, Math.log2((FOAM_LOWPASS * FFT_SIZE) / c1.band.length));
     const W = FOAM_WEIGHTS;

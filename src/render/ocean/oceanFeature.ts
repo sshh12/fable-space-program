@@ -8,12 +8,11 @@ import { RENDER_FORMATS, type FrameContext, type RenderContext, type RenderFeatu
 import { oceanSwellHeight } from '@/core/geo/oceanSwell';
 import { quat, v3, type Vec3 } from '@/core/math';
 import { coreOf, createSceneBindings, f32ToF16, lensShiftOf, MAX_BODIES, type SceneBindings, type TemporalFeature, type Tracked } from '@/render/core';
-import { buildCascades, type OceanCascadeSet } from './cascades';
+import { longSlopeVariance, type OceanCascadeSet } from './cascades';
 import { buildFarWaves } from './farWaves';
 import { OceanFft } from './fft';
 import { FINGERPRINT_INPUTS, OceanFingerprinter, type FingerprintEntry } from './fingerprint';
-import { fieldMean } from './fieldModel';
-import { buildFoamLace } from './foamLace';
+import { LACE_SIZE } from './foamLace';
 import { OceanFoamMap, type FoamLevelFrame } from './foamMap';
 import {
   ChartKeeper,
@@ -39,6 +38,7 @@ import { CLOUD_GRID_H, CLOUD_GRID_W, CLOUD_GRID_WGSL } from './shaders/cloudGrid
 import { FIELD_BAKE_WGSL, FIELD_MIP_WGSL, FIELD_MIPS, FIELD_SIZE } from './shaders/fieldWgsl';
 import { REACTIVE_WGSL } from './shaders/reactiveWgsl';
 import { OCEAN_LOD_CUT, READBACK_WGSL, SURFACE_PIPELINE_WGSL } from './shaders/surfaceWgsl';
+import type { OceanTables, OceanTablesAnswer, OceanTablesRequest } from './tables';
 import { packOceanUniforms, type OceanFrameData } from './uniforms';
 import { OceanVessels, type VesselFrame } from './vessels';
 
@@ -167,22 +167,51 @@ export interface OceanDebug {
   };
 }
 
-export type OceanFeature = RenderFeature & TemporalFeature & { readonly debug: OceanDebug };
+export type OceanFeature = RenderFeature &
+  TemporalFeature & {
+    readonly debug: OceanDebug;
+    /**
+     * Begin the near sea now (its pipelines, created ahead and asynchronously, and its tables, built in a worker),
+     * for a host that wants it before the feature would begin it itself - a task after the first frame it prepares.
+     * Called before `init`, it is begun at the end of `init`, so that the host's `renderer.warm()` waits for its
+     * pipelines as it did when every start began them. Asking twice costs nothing. Never from a frame.
+     */
+    beginNearSea(): void;
+  };
+
+/** What a body's near sea is drawn from, known once the near sea's tables are in (tables.ts). */
+interface BodyWaves {
+  cascades: OceanCascadeSet;
+  residual: number[];
+  fftHeightRms: number;
+  /** Capillary detail layers (the finest cascade compressed and rotated). */
+  detail: { scale: number; angle: number; amplitude: number }[];
+}
 
 interface BodyOcean {
   tunables: OceanTunables;
-  cascades: OceanCascadeSet;
+  /** Null until the near sea's tables are in: the near field is published inactive meanwhile. */
+  waves: BodyWaves | null;
   fft: OceanFft | null;
   /** Whitecaps of the combined surface around the camera (foamMap.ts). */
   foam: OceanFoamMap | null;
-  residual: number[];
-  fftHeightRms: number;
   swellVariance: number;
-  /** Capillary detail layers (the finest cascade compressed and rotated). */
-  detail: { scale: number; angle: number; amplitude: number }[];
+  /** The long-wave layer's slope variance (cascades.ts `longSlopeVariance`: the tables' own number, known before them). */
+  longVariance: number;
   /** What brdf_water compiles in for this body: field normalisation, far-wave bank. */
   water: WaterBody;
 }
+
+/** A turn of the event loop outside any frame: the next piece of work is a task of its own. */
+const nextTask = (): Promise<void> =>
+  new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = (): void => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(0);
+  });
 
 export function createOceanFeature(options: { id?: string; order?: number } = {}): OceanFeature {
   let ctx: RenderContext;
@@ -287,14 +316,125 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
   const swellPrev: PreparedSwell = { count: 0, dirK: new Float32Array(MAX_SWELL * 4), ampPhase: new Float32Array(MAX_SWELL * 4) };
   const swellPrevPhase = new Float32Array(MAX_SWELL);
   let disposed = false;
+  /**
+   * THE NEAR SEA IS BEGUN BEHIND THE FIRST FRAME, NOT IN THE START (request ocean-21, the cold start's run c14: the
+   * title's first frame waited 6.4 s for `ocean.surface`, of which the menu's orbit draws nothing - the host's
+   * `renderer.warm()` waits for every creation begun, and `init` began all of the package's; request ocean-20: the
+   * start built the near sea's tables on the main thread, one task of 539 to 706 ms). What a first picture needs
+   * of the sea is its chunk `brdf_water`, which `init` registers from two numbers that need no table (tables.ts).
+   * The near sea - every pipeline of the package and its tables (the wave cascades and the foam's lace, built in a
+   * worker: tablesWorker.ts) - is begun
+   *   - when the host asks (`beginNearSea()`; before `init` it is remembered and begun at the end of `init`),
+   *   - and otherwise in a task after the first frame this feature prepares, outside any frame.
+   * Never inside a frame, and so never at the first sight of the low sea (tests/browser/ocean/ahead.perf.spec.ts).
+   * Until it is in, a frame draws the far form of the sea (the near field published inactive) and the feature is
+   * busy, as it was while its pipelines were being created: no picture is taken of a half-made sea.
+   */
+  let nearAsked = false;
+  let nearBegun = false;
+  let firstFrameSeen = false;
+  /** The near sea's tables: not asked for, on their way from the worker, in (uploaded), or failed (reported: the far form for good). */
+  let tables: 'none' | 'building' | 'in' | 'failed' = 'none';
+  let tablesWorker: Worker | null = null;
 
   const frac = (x: number): number => x - Math.floor(x);
 
   const ensureFft = (b: BodyOcean): OceanFft => {
-    if (!b.fft) b.fft = new OceanFft(ctx, pipes, b.cascades, b.tunables);
-    if (!b.foam) b.foam = new OceanFoamMap(ctx, pipes, b.cascades, b.tunables, uniformBuffer, b.fft.derivView);
+    if (!b.fft) b.fft = new OceanFft(ctx, pipes, b.tunables);
+    if (!b.foam) b.foam = new OceanFoamMap(ctx, pipes, b.tunables, uniformBuffer, b.fft.derivView);
     return b.fft;
   };
+
+  /** The tables have arrived from the worker: what each body's near sea is drawn from, and the uploads, a task each. */
+  const takeTables = async (built: OceanTables): Promise<void> => {
+    const core = coreOf(ctx);
+    for (const entry of built.bodies) {
+      const b = bodies.get(entry.bodyId);
+      if (!b || disposed) continue;
+      const t = b.tunables;
+      const cascades = entry.cascades;
+      const sigma = cascades.spectra.map((s) => Math.sqrt(s.heightVariance));
+      // Inside a damping zone the two long cascades vanish and the short ones keep a 3-sigma height under 4 cm.
+      const shortSigma = Math.hypot(sigma[2] ?? 0, sigma[3] ?? 0);
+      const keep = Math.min(1, 0.04 / Math.max(3 * shortSigma, 1e-9));
+      const fftVariance = cascades.spectra.reduce((s, x) => s + x.slopeVariance, 0) + cascades.long.slopeVariance;
+      // The capillary layers carry what Cox-Munk has beyond swell + cascades + long waves, less a remainder below any pixel.
+      const layerVariance = Math.max(0, coxMunkVariance(t.windSpeed) - b.swellVariance - fftVariance - t.unresolvedFloor);
+      const v3 = cascades.spectra[3]!.slopeVariance;
+      const amplitude = v3 > 0 ? Math.sqrt(layerVariance / (2 * v3)) : 0;
+      b.waves = {
+        cascades,
+        residual: [0, 0, keep, keep],
+        fftHeightRms: Math.hypot(...sigma),
+        detail: [
+          { scale: t.capillaryScale, angle: 0.6435, amplitude },
+          { scale: t.capillaryScale * t.capillaryScale, angle: 2.2143, amplitude },
+        ],
+      };
+      // The two numbers `brdf_water` was built from in the start are the tables' own (tests/unit/ocean/tables.test.ts
+      // holds both to the bit; here a record that no longer fits its parameters is caught - a change of a parameter
+      // moves the mean by far more than the 1e-12 a page's arithmetic might differ from the test's).
+      if (cascades.long.slopeVariance !== b.longVariance) core.reportError(`ocean: the long-wave layer's slope variance of ${t.bodyId} is ${cascades.long.slopeVariance} in its table and ${b.longVariance} in brdf_water`);
+      if (Math.abs(entry.fieldMean - t.roughnessFieldMean) > 1e-12 * entry.fieldMean) {
+        core.reportError(`ocean: data/defs/render/${t.bodyId}.ocean.json records roughnessFieldMean ${t.roughnessFieldMean}, the field's mean with its parameters is ${entry.fieldMean}: record that (tests/unit/ocean/tables.test.ts)`);
+      }
+      ensureFft(b).setSpectra(cascades);
+      ensureFoam(b).setSpectrum(cascades);
+      await nextTask();
+    }
+    // The lace: r = E[T], g = E[T^2], ba = the gradient of T per unit of the tile coordinate. The two largest
+    // levels a task each, the rest in one.
+    for (const [m, lv] of built.lace.levels.entries()) {
+      if (disposed) return;
+      const gr = built.lace.gradients[m]!;
+      const half = new Uint16Array(lv.length * 2);
+      for (let k = 0; k < lv.length / 2; k++) {
+        half[k * 4] = f32ToF16(lv[k * 2]!);
+        half[k * 4 + 1] = f32ToF16(lv[k * 2 + 1]!);
+        half[k * 4 + 2] = f32ToF16(gr[k * 2]!);
+        half[k * 4 + 3] = f32ToF16(gr[k * 2 + 1]!);
+      }
+      const w = built.lace.size >> m;
+      device.queue.writeTexture({ texture: laceTex, mipLevel: m }, half, { bytesPerRow: w * 8 }, [w, w]);
+      if (m < 2) await nextTask();
+    }
+    if (!disposed) tables = 'in';
+  };
+
+  /** Begin the near sea (once): its pipelines, created ahead and asynchronously, and its tables, in a worker. */
+  const beginNearSea = (): void => {
+    if (nearBegun || disposed) return;
+    nearBegun = true;
+    pipes.ready();
+    tables = 'building';
+    const failed = (why: string): void => {
+      tables = 'failed';
+      coreOf(ctx).reportError(`ocean: the near sea's tables could not be built: ${why}`);
+    };
+    const worker = new Worker(new URL('./tablesWorker.ts', import.meta.url), { type: 'module', name: 'ocean-tables' });
+    tablesWorker = worker;
+    const end = (): void => {
+      worker.terminate();
+      tablesWorker = null;
+    };
+    worker.onmessage = (ev: MessageEvent<OceanTablesAnswer>): void => {
+      end();
+      if (disposed) return;
+      if (!ev.data.ok) failed(ev.data.error);
+      else takeTables(ev.data.tables).catch((e: unknown) => failed(e instanceof Error ? e.message : String(e)));
+    };
+    worker.onerror = (ev): void => {
+      end();
+      if (!disposed) failed(`the worker failed${ev.message ? `: ${ev.message}` : ''}`);
+    };
+    const request: OceanTablesRequest = { bodies: [...bodies.values()].map((b) => b.tunables), laceSeed: LACE_SEED };
+    worker.postMessage(request);
+  };
+
+  /** The near sea can be drawn in this frame: begun, its tables in, every pipeline built from the chunks as they are. */
+  const nearReady = (): boolean => nearBegun && tables === 'in' && pipes.ready();
+  /** Nothing of the near sea is under way: it is in (or it failed, reported), and its pipelines are settled. */
+  const nearSettled = (): boolean => nearBegun && (tables === 'in' || tables === 'failed') && pipes.settled();
 
   const ensureFoam = (b: BodyOcean): OceanFoamMap => {
     ensureFft(b);
@@ -549,8 +689,10 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       const a = active;
       const b = a?.body ?? [...bodies.values()][0] ?? null;
       const t = b?.tunables;
+      // (The wave statistics are the tables': empty until the near sea's tables are in.)
+      const w = b?.waves ?? null;
       const cm = t ? coxMunkVariance(t.windSpeed) : 0;
-      const fftVar = b ? b.cascades.spectra.reduce((s, c) => s + c.slopeVariance, 0) + b.cascades.long.slopeVariance : 0;
+      const fftVar = w ? w.cascades.spectra.reduce((s, c) => s + c.slopeVariance, 0) + w.cascades.long.slopeVariance : 0;
       return {
         active: a !== null,
         bodyId: a?.body.tunables.bodyId ?? null,
@@ -559,12 +701,12 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         chartAnchor: a ? { ...a.chart.a } : null,
         coxMunk: cm,
         swellSlopeVariance: b?.swellVariance ?? 0,
-        cascades: b
-          ? b.cascades.spectra.map((c, i) => ({ length: c.band.length, kLow: c.band.kLow, kHigh: c.band.kHigh, heightRms: Math.sqrt(c.heightVariance), slopeVariance: c.slopeVariance, residual: b.residual[i]! }))
+        cascades: w
+          ? w.cascades.spectra.map((c, i) => ({ length: c.band.length, kLow: c.band.kLow, kHigh: c.band.kHigh, heightRms: Math.sqrt(c.heightVariance), slopeVariance: c.slopeVariance, residual: w.residual[i]! }))
           : [],
         subCascadeVariance: Math.max(0, cm - (b?.swellVariance ?? 0) - fftVar),
-        capillaryAmplitude: b?.detail[0]?.amplitude ?? 0,
-        longWave: b ? { length: b.cascades.long.band.length, kHigh: b.cascades.long.band.kHigh, heightRms: Math.sqrt(b.cascades.long.heightVariance), slopeVariance: b.cascades.long.slopeVariance, gain: b.cascades.long.gain } : null,
+        capillaryAmplitude: w?.detail[0]?.amplitude ?? 0,
+        longWave: w ? { length: w.cascades.long.band.length, kHigh: w.cascades.long.band.kHigh, heightRms: Math.sqrt(w.cascades.long.heightVariance), slopeVariance: w.cascades.long.slopeVariance, gain: w.cascades.long.gain } : null,
         windSpeed: t?.windSpeed ?? 0,
         layerMask: a?.waves ? a.layerMask : 0,
         vesselZones: a?.vf.zones.length ?? 0,
@@ -617,41 +759,35 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
     requires: ['scene.colorCopy', 'post.reactive'],
     debug,
 
+    beginNearSea() {
+      nearAsked = true;
+      // (Before `init` the end of `init` begins it.)
+      if (pipes) beginNearSea();
+    },
+
     init(c) {
       ctx = c;
       device = c.device;
       const core = coreOf(c);
+      // What `brdf_water` is built from needs no table (tables.ts): the roughness field's mean is the definition's
+      // record of it, the long-wave layer's slope variance takes a couple of milliseconds without the layer.
       for (const def of Object.values(c.defs.bodies)) {
         const t = oceanTunables(def);
         if (!t) continue;
-        const cascades = buildCascades(t);
-        const sigma = cascades.spectra.map((s) => Math.sqrt(s.heightVariance));
-        // Inside a damping zone the two long cascades vanish and the short ones keep a 3-sigma height under 4 cm.
-        const shortSigma = Math.hypot(sigma[2] ?? 0, sigma[3] ?? 0);
-        const keep = Math.min(1, 0.04 / Math.max(3 * shortSigma, 1e-9));
         const swellVariance = swellSlopeVariance(t.swell);
-        const fftVariance = cascades.spectra.reduce((s, x) => s + x.slopeVariance, 0) + cascades.long.slopeVariance;
-        // The capillary layers carry what Cox-Munk has beyond swell + cascades + long waves, less a remainder below any pixel.
-        const layerVariance = Math.max(0, coxMunkVariance(t.windSpeed) - swellVariance - fftVariance - t.unresolvedFloor);
-        const v3 = cascades.spectra[3]!.slopeVariance;
-        const amplitude = v3 > 0 ? Math.sqrt(layerVariance / (2 * v3)) : 0;
+        const longVariance = longSlopeVariance(t);
         bodies.set(def.id, {
           tunables: t,
-          cascades,
+          waves: null,
           fft: null,
           foam: null,
-          residual: [0, 0, keep, keep],
-          fftHeightRms: Math.hypot(...sigma),
           swellVariance,
-          detail: [
-            { scale: t.capillaryScale, angle: 0.6435, amplitude },
-            { scale: t.capillaryScale * t.capillaryScale, angle: 2.2143, amplitude },
-          ],
+          longVariance,
           water: {
             tunables: t,
-            fieldMean: fieldMean(t),
+            fieldMean: t.roughnessFieldMean,
             // The far sheet's long waves carry what the near field resolves in long waves: swell + long-wave layer.
-            farWaves: buildFarWaves(t, swellVariance + cascades.long.slopeVariance),
+            farWaves: buildFarWaves(t, swellVariance + longVariance),
           },
         });
       }
@@ -720,26 +856,13 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
           { binding: 10, visibility: F, texture: { sampleType: 'float' } },
         ],
       });
-      const lace = buildFoamLace(LACE_SEED);
+      // The foam lace (foamLace.ts, a mip chain down to one texel): its levels arrive with the near sea's tables.
       laceTex = core.createTextureChecked({
         label: 'ocean.foamLace',
-        size: [lace.size, lace.size],
+        size: [LACE_SIZE, LACE_SIZE],
         format: 'rgba16float',
-        mipLevelCount: lace.levels.length,
+        mipLevelCount: Math.log2(LACE_SIZE) + 1,
         usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-      });
-      lace.levels.forEach((lv, m) => {
-        // r = E[T], g = E[T^2], ba = the gradient of T per unit of the tile coordinate.
-        const gr = lace.gradients[m]!;
-        const half = new Uint16Array(lv.length * 2);
-        for (let k = 0; k < lv.length / 2; k++) {
-          half[k * 4] = f32ToF16(lv[k * 2]!);
-          half[k * 4 + 1] = f32ToF16(lv[k * 2 + 1]!);
-          half[k * 4 + 2] = f32ToF16(gr[k * 2]!);
-          half[k * 4 + 3] = f32ToF16(gr[k * 2 + 1]!);
-        }
-        const w = lace.size >> m;
-        device.queue.writeTexture({ texture: laceTex, mipLevel: m }, half, { bytesPerRow: w * 8 }, [w, w]);
       });
       laceView = laceTex.createView();
       fieldTex = core.createTextureChecked({
@@ -871,14 +994,19 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         c.resources.publish('ocean.displacement', first.fft.dispView);
         c.resources.publish('ocean.derivatives', first.fft.derivView);
       }
-      // Every pipeline of the package is created from here on, off the main thread and beside the rest of the boot
-      // (not awaited: `renderer.warm()` and the boot's status line wait for it; the frames before it is done draw
-      // the far form).
-      pipes.ready();
+      // The near sea is NOT begun here (see `nearAsked`): its pipelines and tables would hold up a first picture that
+      // draws nothing of it. A host that asked for it before the start has it begun now (its `renderer.warm()` then
+      // waits for the pipelines as before).
+      if (nearAsked) beginNearSea();
     },
 
     prepare(frame) {
       if (disposed) return;
+      // Behind the first frame at the latest, in a task of its own outside any frame.
+      if (!firstFrameSeen) {
+        firstFrameSeen = true;
+        if (!nearBegun) void nextTask().then(beginNearSea);
+      }
       // (This frame rebuilds whatever a restart dropped: the chart, the field, the FFT's and the foam's history.)
       rebuilding = false;
       coreOfFrame.frameBindGroup = frame.frameBindGroup;
@@ -902,10 +1030,12 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       const t = body?.tunables ?? null;
       const camAboveSea = pose && t ? v3.len(pose.cameraFixed) - t.seaRadius : Infinity;
       lastCameraHeight = Number.isFinite(camAboveSea) ? camAboveSea : Number.NaN;
-      // Without its pipelines (their creation ahead is not done yet, or a chunk of theirs has just been replaced:
-      // pipelines.ts) the near field is published inactive like a forced one: the terrain keeps its sheet, the
-      // deferred lighting shades it, and nothing of this package is drawn or computed, so nothing is created here.
-      const off = forcedOff || !pipes.ready();
+      // Without the near sea (not begun yet, its tables not in, or its pipelines not created - their creation ahead is
+      // not done, or a chunk of theirs has just been replaced: pipelines.ts) the near field is published inactive
+      // like a forced one: the terrain keeps its sheet, the deferred lighting shades it, and nothing of this package
+      // is drawn or computed, so nothing is created here.
+      const tablesOf = body?.waves ?? null;
+      const off = forcedOff || !nearReady() || !tablesOf;
       nearField = off ? { bodyIndex: -1, fadeStart: t?.fadeStart ?? 0, fadeEnd: t?.fadeEnd ?? 0 } : nearFieldValue(bi, body !== null, camAboveSea, t?.fadeStart ?? 0, t?.fadeEnd ?? 0);
       // From the height where the wave detail is gone (detailAltitudeEnd, below fadeEnd) the near field would be the
       // flat sea-level surface shaded with brdf_water from the sheet's own inputs: exactly what the deferred pass
@@ -914,7 +1044,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       if (t && nearField.bodyIndex >= 0 && camAboveSea >= t.detailAltitudeEnd) nearField = { bodyIndex: -1, fadeStart: t.fadeStart, fadeEnd: t.fadeEnd };
       device.queue.writeBuffer(nearFieldBuffer, 0, packNearField(nearField, nearFieldData));
 
-      if (nearField.bodyIndex < 0 || !pose || !body || !t) {
+      if (nearField.bodyIndex < 0 || !pose || !body || !t || !tablesOf) {
         // Wetness is published for vessels at the water even without a near field (the mesh system applies it at any distance).
         if (body && t && pose) vessels.update(frame, t, t.seaRadius - t.radius, pose.id, null, null);
         else vessels.clearWetness();
@@ -959,9 +1089,9 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       lastWetSlots = vessels.wetSlots;
       const rip = OceanVessels.rippleConstants(t);
       const cm = coxMunkVariance(t.windSpeed);
-      const fftVar = body.cascades.spectra.reduce((s, c) => s + c.slopeVariance, 0) + body.cascades.long.slopeVariance;
+      const fftVar = tablesOf.cascades.spectra.reduce((s, c) => s + c.slopeVariance, 0) + tablesOf.cascades.long.slopeVariance;
       // (1.5 m: the rebound of an impact, half a hull radius of up to 3 m.)
-      const waveBound = swellAmplitudeBound(t.swell) + 3 * body.fftHeightRms + 1.5;
+      const waveBound = swellAmplitudeBound(t.swell) + 3 * tablesOf.fftHeightRms + 1.5;
       // Water within fadeStart of the camera (the nearest water point is the nadir, at most waveBound above sea level).
       const near = camAboveSea - waveBound < t.fadeStart;
       // The wave detail fades out with the camera's height: from detailAltitudeEnd no pixel resolves more of the sea
@@ -984,7 +1114,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       const nadirFootprint = Math.max(camAboveSea - waveBound, 0.05) * pixelAngle;
       let layerMask = 0;
       if (waves) {
-        [...body.cascades.spectra, body.cascades.long].forEach((sp, c) => {
+        [...tablesOf.cascades.spectra, tablesOf.cascades.long].forEach((sp, c) => {
           if (Math.log2((nadirFootprint * FFT_SIZE) / sp.band.length) < OCEAN_LOD_CUT + 0.75) layerMask |= 1 << c;
         });
       }
@@ -1041,9 +1171,9 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         whitecaps: whitecapCoverage(t.windSpeed),
         swell: swellNow,
         swellPrevPhase,
-        cascadeOrigin: body.cascades.spectra.map((c) => [frac(ref.x / c.band.length), frac(ref.y / c.band.length)]),
-        cascades: body.cascades.spectra,
-        cascadeResidual: body.residual,
+        cascadeOrigin: tablesOf.cascades.spectra.map((c) => [frac(ref.x / c.band.length), frac(ref.y / c.band.length)]),
+        cascades: tablesOf.cascades.spectra,
+        cascadeResidual: tablesOf.residual,
         vessels: vf.zones,
         ripples: vf.ripples,
         ripple: rip,
@@ -1058,11 +1188,11 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         field: { x: field.cx - ref.x, y: field.cy - ref.y, extent: field.extent },
         debugView,
         layerMask,
-        detail: body.detail.map((l) => {
+        detail: tablesOf.detail.map((l) => {
           // Planet-fixed: rotate and compress the reference's chart coordinates in float64, keep the fraction.
           const c = Math.cos(l.angle);
           const sn = Math.sin(l.angle);
-          const L = body.cascades.spectra[3]!.band.length / l.scale;
+          const L = tablesOf.cascades.spectra[3]!.band.length / l.scale;
           return { ...l, origin: [frac((c * ref.x - sn * ref.y) / L), frac((sn * ref.x + c * ref.y) / L)] as [number, number] };
         }),
         foamResidualDensity: t.foamResidualDensity,
@@ -1075,13 +1205,13 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         },
         foamLevels,
         long: {
-          spectrum: body.cascades.long,
+          spectrum: tablesOf.cascades.long,
           // Two copies rotated by -spread / +spread: each wave of the layer turns with its copy (and travels that
           // way), the two lattices are incommensurate, so their sum does not repeat.
           copies: [-t.longWaveSpread, t.longWaveSpread].map((angle) => {
             const c = Math.cos(angle);
             const sn = Math.sin(angle);
-            const L = body.cascades.long.band.length;
+            const L = tablesOf.cascades.long.band.length;
             return { angle, origin: [frac((c * ref.x - sn * ref.y) / L), frac((sn * ref.x + c * ref.y) / L)] as [number, number] };
           }),
         },
@@ -1223,10 +1353,14 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       rebuilding = true;
     },
 
-    isIdle: () => !rebuilding && pipes.settled() && coreOf(ctx).shaders.pendingCompilations() === 0,
+    // (Busy until the near sea is in, as it was until its pipelines existed when the start began them: whoever waits
+    // for idle - the harness before a capture, the app before it reveals a view - sees the sea whole.)
+    isIdle: () => !rebuilding && nearSettled() && coreOf(ctx).shaders.pendingCompilations() === 0,
 
     dispose() {
       disposed = true;
+      tablesWorker?.terminate();
+      tablesWorker = null;
       for (const b of bodies.values()) {
         b.fft?.dispose();
         b.foam?.dispose();

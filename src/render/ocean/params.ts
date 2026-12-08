@@ -5,7 +5,7 @@
 import type { BodyDef, OceanDef, OceanRenderDef } from '@/core/contracts/defs';
 import type { SwellComponent } from '@/core/geo/oceanSwell';
 import { DEG, type Vec3Tuple } from '@/core/math';
-import { fieldAt, fieldMean } from './fieldModel';
+import { fieldAt } from './fieldModel';
 
 export interface OceanTunables {
   bodyId: string;
@@ -106,6 +106,14 @@ export interface OceanTunables {
   /** Gusts ("cat's paws", 0.5-2 km): log amplitude of the slope variance; slick filaments (30-300 m wide): depth 0..1. */
   gustVariability: number;
   filamentStrength: number;
+  /**
+   * The mean of the raw roughness field with the four numbers above (`fieldModel.fieldMean`: 57,600 evaluations,
+   * 54 to 94 ms), RECORDED in the definition: `brdf_water` divides by it, and the chunk is built in the start's
+   * first synchronous part, where nothing may take that long (request ocean-20). The unit test holds it to the
+   * computed mean exactly and prints the number to record; a page whose record does not fit its parameters
+   * reports it when the near sea's tables are built (tables.ts).
+   */
+  roughnessFieldMean: number;
   /**
    * Side of a glitter facet (m): a pixel whose footprint holds N = area / size^2 facets shows a Poisson number of
    * them mirroring the sun (brdf_water). The size of the patches that carry the BRIGHT sun images (the glints of a
@@ -218,6 +226,7 @@ export function oceanTunables(body: BodyDef): OceanTunables | null {
     slickStrength: need(file, p, 'slickStrength', fraction),
     gustVariability: need(file, p, 'gustVariability', (v) => v >= 0 && v < 1),
     filamentStrength: need(file, p, 'filamentStrength', fraction),
+    roughnessFieldMean: need(file, p, 'roughnessFieldMean', positive),
     glintFacetSize: need(file, p, 'glintFacetSizeM', positive),
     glintLargeFacetSize: need(file, p, 'glintLargeFacetSizeM', positive),
     glintLargeShare: need(file, p, 'glintLargeShare', fraction),
@@ -232,7 +241,8 @@ export function oceanTunables(body: BodyDef): OceanTunables | null {
  * coxMunkVariance(windSpeed) x this.
  */
 export function oceanRoughnessField(t: OceanTunables): (dirFixed: { x: number; y: number; z: number }, footprint: number) => number {
-  const mean = fieldMean(t);
+  // (The mean the shader divides by: the definition's record of it.)
+  const mean = t.roughnessFieldMean;
   return (dirFixed, footprint) => fieldAt(dirFixed, t.seaRadius, t.windDir, t, mean, footprint);
 }
 

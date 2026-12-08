@@ -53,6 +53,7 @@
     "capillaryScale": 4.2,
     "unresolvedSlopeVariance": 0.0016,
     "windVariability": 0.18,
+    "roughnessFieldMean": 1.004548550294384,
     "slickStrength": 0.45,
     "gustVariability": 0.2,
     "filamentStrength": 0.8,

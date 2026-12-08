@@ -6,7 +6,7 @@
  */
 import type { RenderContext } from '@/core/contracts/render';
 import { coreOf, type Tracked } from '@/render/core';
-import type { OceanCascadeSet } from './cascades';
+import { layerLengths, type OceanCascadeSet } from './cascades';
 import type { OceanTunables } from './params';
 import type { OceanPipelines } from './pipelines';
 import { CASCADE_MIPS, FFT_LAYERS, FFT_SIZE } from './spectrum';
@@ -36,11 +36,13 @@ export class OceanFft {
   /** Layers updated by the latest update. */
   private mask = 0;
 
-  /** The pipelines are created ahead by `pipes` (pipelines.ts): `update` is for frames whose `pipes.ready()` held. */
+  /**
+   * The pipelines are created ahead by `pipes` (pipelines.ts) and the spectra arrive with the near sea's tables
+   * (`setSpectra`): `update` is for frames whose `pipes.ready()` held and whose tables are in.
+   */
   constructor(
     private readonly ctx: RenderContext,
     pipes: OceanPipelines,
-    readonly cascades: OceanCascadeSet,
     private readonly tunables: OceanTunables,
   ) {
     const device = ctx.device;
@@ -56,18 +58,10 @@ export class OceanFft {
     this.dispPrevView = arr(this.dispPrev);
     this.derivView = arr(this.deriv);
 
-    // Initial spectra and quantised dispersion indices, one block per layer (the cascades, then the long waves).
-    const layers = [...cascades.spectra, cascades.long];
-    const h0 = new Float32Array(FFT_LAYERS * n * n * 4);
-    const om = new Float32Array(FFT_LAYERS * n * n);
-    layers.forEach((s, c) => {
-      h0.set(s.h0, c * n * n * 4);
-      om.set(s.omegaIndex, c * n * n);
-    });
-    this.h0 = device.createBuffer({ label: 'ocean.h0', size: h0.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(this.h0, 0, h0);
-    this.omega = device.createBuffer({ label: 'ocean.omegaIndex', size: om.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(this.omega, 0, om);
+    // Initial spectra and quantised dispersion indices, one block per layer (the cascades, then the long waves):
+    // the buffers now, their contents when the tables arrive (`setSpectra`).
+    this.h0 = device.createBuffer({ label: 'ocean.h0', size: FFT_LAYERS * n * n * 4 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.omega = device.createBuffer({ label: 'ocean.omegaIndex', size: FFT_LAYERS * n * n * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.work = device.createBuffer({ label: 'ocean.fftWork', size: FFT_LAYERS * 4 * n * n * 8, usage: GPUBufferUsage.STORAGE });
     this.params = device.createBuffer({ label: 'ocean.fftParams', size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
@@ -135,9 +129,21 @@ export class OceanFft {
       );
     }
     // Layer c's patch length at [4 + c], the fifth layer's at [8].
-    layers.forEach((sp, c) => {
-      this.paramData[c < 4 ? 4 + c : 8] = sp.band.length;
+    layerLengths(tunables).forEach((length, c) => {
+      this.paramData[c < 4 ? 4 + c : 8] = length;
     });
+  }
+
+  /** The wave tables are in: each layer's initial spectrum and dispersion indices go into their block. */
+  setSpectra(cascades: OceanCascadeSet): void {
+    const device = this.ctx.device;
+    const n = FFT_SIZE;
+    [...cascades.spectra, cascades.long].forEach((s, c) => {
+      device.queue.writeBuffer(this.h0, c * n * n * 4 * 4, s.h0);
+      device.queue.writeBuffer(this.omega, c * n * n * 4, s.omegaIndex);
+    });
+    // (Whatever the textures hold was made without spectra: the next update starts a new history.)
+    this.primed = false;
   }
 
   /** The near field switched off: the next update starts a new history (no stale previous frame). */
