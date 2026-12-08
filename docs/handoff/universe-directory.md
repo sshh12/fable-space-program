@@ -124,6 +124,18 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   NOT MINE, said by builder 19: the client's replica must read `nextCutTick()` and the jumps it was carried.
 - **ITEM 2: COMMITTED 9148220d** (above: counted, the decision built, the replays byte for byte; switch
   `journal.implied` with its rule case).
+- **ITEM 4 (way 2's own case): NOT BUILT** (context spent on items 1, 2, 5). BY READING, `Island.retire` IS STILL NEEDED BY
+  STORED ROWS AND THE HOST STILL WRITES THEM: `UniverseHost.add` puts into an `add` row the ids retired where the vessel
+  came from that the island it enters does not hold yet (`moveIn`: `from.island.retiredIds()`; an arrival:
+  `retiredOf`), counted BEFORE the vessel - which carries its own ended ids since d4ae7194 - is in, so the row carries
+  them and a replay calls `retire`; `keepRetired` / `retiredWith` write the `host|retired/<vessel>` documents. To end
+  it: stop those writes (the vessel's bytes carry the ids), then checkpoint every island past its last such row; only
+  then the request to contact-docking to remove `retire`. NOT WRITTEN: the request, the case (`<id>~2` through the host).
+- THE CLIENT's HARNESS ADOPTS THE UNIVERSE's STREAM (its builder 15's working tree, 16:5xZ, not committed: `new
+  HostMessages(host, { ...streamOptions, carryInputs: this.carrier })`). When that is in, `carryInputs` can default to
+  true - one line, with the restatement of the cases that count the stream of protocol 9 by default (messages.test.ts's
+  rendezvous 'input mergeAt', early-frames.test.ts's 'input remove'); NOT DONE: the server's sender case (request
+  server-persistence-20) is not confirmed, and the shard states its options itself.
 - **ITEM 2 COUNTED (tests/universe/journal-cut.test.ts, a shared host, passes of a control tick, a second):** A CRAFT ON ITS
   PAD IS AT REST TO THE CUT - it rests (one member: the clamp is a part of it until the launch; `rests`), lands nowhere,
   journals and writes NOTHING. WHAT THE SERVER MEASURED IS ITS SEAT'S INPUTS: a seat at the helm sends its reference about
