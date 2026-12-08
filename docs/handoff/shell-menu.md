@@ -1,5 +1,58 @@
 # Hand-off: shell-menu (wave 4.1) - RUNNING STATE after round 6 (sixth builder, 2026-12-02)
 
+## MENU-ROUND (2026-12-08, builder of the round `menu-round`; packages shell-menu and session-switch) - THE NEWEST LINE IS THE TRUTH
+
+STATE, step 1 (context: about a fifth used): ITEM 1 BUILT AND COMMITTED (019d6192), the golden flight on its export
+RUNNING (log out/scratch/menu-round/logs/m1-mission-019d6192.log). Item 2's sentence built, NOT committed yet. Items 3 to
+6 not begun. No menu or title checkpoint moved by this round (no image gate run yet).
+
+### Item 1 - a craft that never flew and is left is rolled back, its pad free at once (request session-switch-12)
+
+- src/session/local.ts `detach()` (019d6192): when the seat's craft stands on its pad and the session never flew to it, the
+  leave rolls it back (`rollBack`: removed without debris, `padReleased` 'rolledBack', `vesselRemoved` 'rolledBack'), and
+  the stores are flushed in the command's own turn: THE PADS STORE READS 'free' BEFORE THE COMMAND'S PROMISE RESOLVES and
+  its listeners have been told. Nothing of the craft is left in view: `active` is null (the session stands as a
+  universe nobody has entered: `Presenter.empty`; no `followedVesselId`, no wreck kept on the pad - the path a left craft
+  that is gone took until now, `handOver` -> `keepWreck`, would have drawn it on the free pad), and its objectives are
+  dropped (with no controllable vessel left they would fail as "Every command part was lost"). A FLOWN craft is left as
+  before (U16: it stays where it is, its pad 'occupied').
+- WHAT "NEVER FLEW" IS, SAID ONCE (local.ts, the comment of `onPad`): the session has flown to a craft from the first
+  control the craft TOOK while the pilot sat in it: a lever off rest that reached the seat (throttle above zero, or any
+  attitude or translation axis off zero: `PilotSeat.setControls` -> `liveInput`; levers given while the session has no
+  seat or its seat waits for its craft are dropped there) or a stage the island FIRED (`commands.stage` answered ok).
+  Nothing else is (SAS, lights, a rate of the clock, a camera, frames at rest). THE ONE CHANGE TO THE REQUEST'S
+  DEFINITION (`onPad.flown`): a REFUSED stage counted as flying until now (`flew()` ran before the stage was asked);
+  it changed nothing of the craft, so it no longer counts. The lever's rule is src/sim/view/seat.ts's (not this round's
+  path) and is unchanged.
+- PROOF: tests/unit/app/leaveUnflown.test.ts (the app builder's, unedited) 3 of 3 with its two Leave cases green;
+  tests/unit/session/leaveNeverFlown.test.ts 7 of 7 (a throttle of 5 % is flying and the craft stays; a stage fired with
+  no lever is flying and the craft stays; SAS on and off and a rate of the clock are not flying; the board free in the
+  turn of the leave with no frame between the launch's answer and the leave - the snapshot then names no active and no
+  followed vessel and lists no wreck, 120 frames on no `missionFailed`, the session's structural consistency holds;
+  left twice: the second refused "The session has no seat" and nothing changes, the next launch seated on the same pad
+  and flown; left while the NEXT launch is still on its way in slices: the craft left is rolled back at once, the next
+  is seated when its slices are done and is itself rolled back when left; left with no seat while the first launch is
+  on its way: refused, and the launch withdrawn places nothing). `npx vitest run tests/unit/session tests/unit/app
+  tools/dev/boundaries.test.ts` through the gate on the working tree: 64 files, 425 of 425.
+  ("Leaving while the craft's pack is still arriving": read as the two moments the session has - no frame between the
+  seat and the leave, and the next launch still in its slices; the app's packs of models are not the session's.)
+- WHAT THE SHARED UNIVERSE DOES (read, not edited: src/universe/sessions.ts `leaveSeat`, pads.ts `padGivenUp` /
+  `rollBack`, tests/universe/review1-pads.test.ts rule 'pad.leave'): a pilot who leaves (`Universe.leave`, explicit) a
+  craft that stands on its pad (`rec.pad !== null`, she the only pilot aboard, the interval not 'safing') has it rolled
+  back at once: removed, the interval ended 'rolledBack', the pad free, the queue served, the session told "You left the
+  craft on its pad: it was rolled back to the hangar". FOR A CRAFT THAT NEVER FLEW ('reserved') THAT IS THIS ROUND'S
+  RULE: the pad is free at once. NO REQUEST TO universe-directory IS NEEDED FOR IT.
+  TWO DIFFERENCES THE LEAD SHOULD KNOW (not this rule's; no request written - a ruling first):
+  (1) THE SERVER ROLLS BACK A FLOWN CRAFT TOO ('occupied': the review's own case calls `flownTo` before the leave):
+  "Nothing stands on a pad without the session that was seated there", while the LocalSession keeps a flown craft on its
+  pad (U16, the request's "a craft the session has flown to is left as today") and the menu tells the player of a flown
+  craft "<name> stays on its pad. It is saved in My Ships." - on a server that sentence is false.
+  (2) A LocalSession's `attach` / `cycleActiveVessel` away from a never-flown craft on its pad leaves it there until the
+  next launch (`takeVessel` leaves the seat by the directory alone); the shared directory refuses an attach while
+  seated ("Leave the present seat first"), so there the leave comes first and rolls it back. The app's menu path leaves
+  by `detach` before it attaches, so the player meets this only by cycling vessels on the pad.
+- THE GOLDEN FLIGHT ON THE EXPORT OF 019d6192: running (see STATE).
+
 ROUND 6 IS SECTION 0c (READ FIRST) AND SECTION 12 (review 2, finding by finding). Sections 0b to 11 are the
 earlier rounds' own words; where round 6 changed what they describe, 0c and 12 say so.
 

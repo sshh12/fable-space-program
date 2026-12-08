@@ -55,16 +55,17 @@ export function seatFlown(pads: readonly Pick<PadState, 'vesselId' | 'state'>[],
  * ARCHITECTURE 9.4, 15.5); a craft that WAS flown stays on its pad and is one of the account's ships, kept as
  * the rules say. Both are true of a session, each in its state; the menu used to say the first for both.
  *
- * `local`: the universe is this page's own (the lobby's link is 'local': a `LocalSession`). There a craft that
- * was never flown is NOT taken off its pad at the leave: it waits there, is listed until then, and goes back
- * to the hangar when the NEXT launch is seated (src/session/local.ts: `detach` leaves it, `rollBackUnflown`
- * runs at a spawn's commit point). The sentence says that, so that it is true at the leave (the lead's word of
- * 2026-12-03). FOR app-integration-2: on a network session the pad's hold and its release are the server's
- * (`UniverseCommands.spawn`: the session gives the pad up with `detach()` and the directory frees it at once);
- * the sentence for it is the one below `local`, and where a server holds the pad for the reservation's seconds
- * after a leave it follows `PadState.state` and those seconds, as `seatFlown` reads the state here.
+ * A CRAFT NEVER FLOWN IS ROLLED BACK AT THE LEAVE ON EVERY UNIVERSE (the lead's word of 2026-12-08, requests
+ * session-switch-12 and shell-menu-13: "from the transit as from the pad, by the same path Leave takes"): the page's
+ * own (a `LocalSession`, whose `detach` rolls it back and frees its pad in the command's turn) as a server's (the
+ * directory gives the pad up at the leave: src/universe/sessions.ts `leaveSeat` -> pads.ts `padGivenUp`). So the
+ * sentence is one, whatever the link: it goes back to the hangar and the pad is released. (From 2026-12-03 to
+ * 2026-12-08 the page's own universe left it on its pad until the next launch was seated, and the menu said so
+ * for a link 'local'; that sentence is gone with that behaviour.) FOR app-integration-2: where a server holds the
+ * pad for the reservation's seconds after a leave, the sentence follows `PadState.state` and those seconds, as
+ * `seatFlown` reads the state here.
  */
-export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<NumberFormat, 'apsis' | 'duration' | 'number'>, practice = false, flown: boolean | null = null, local = false): LeaveOutcome | null {
+export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<NumberFormat, 'apsis' | 'duration' | 'number'>, practice = false, flown: boolean | null = null): LeaveOutcome | null {
   const formatApsis = fmt.apsis;
   const formatDuration = fmt.duration;
   const v = activeOf(s);
@@ -91,15 +92,8 @@ export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<Num
         lines.push(`${name} stays on its pad.`);
         break;
       }
-      // Rolled back, not kept: a craft that was never flown is no ship of the account (ARCHITECTURE 9.4, 15.5).
-      // On the page's own universe that happens when the next launch is seated, not at the leave.
-      lines.push(
-        practice
-          ? `${name} is taken off the pad. Practice keeps nothing.`
-          : local
-            ? `${name} was never flown: it waits on its pad until you launch again. That launch sends it back to the hangar and frees its pad. Nothing is lost, and it is not kept in My Ships.`
-            : `${name} goes back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships.`,
-      );
+      // Rolled back at the leave, not kept: a craft that was never flown is no ship of the account (ARCHITECTURE 9.4, 15.5).
+      lines.push(practice ? `${name} is taken off the pad. Practice keeps nothing.` : `${name} goes back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships.`);
       return { status: statusParts.join(' · '), lines, tone: 'calm' };
     case 'landed':
     case 'splashed':

@@ -84,20 +84,17 @@ describe('leaving on the pad says what will happen, by the craft\'s state (c)', 
     expect(leaveOutcome(snap, rules, fmt, true, true)!.lines.join(' ')).toContain('Practice keeps nothing');
   });
 
-  it("on the page's own universe a never-flown craft waits on its pad until the next launch, and the sentence says so", () => {
-    const rules = defs.rules!['local']!;
+  it("a never-flown craft is rolled back AT THE LEAVE on every universe, the page's own included (request shell-menu-13): one sentence, which says the pad is released and nothing of a next launch", () => {
     const snap = createFakeSession(defs, { scene: 'pad' }).snapshot();
-    const local = leaveOutcome(snap, rules, fmt, false, false, true)!;
-    expect(local.lines).toHaveLength(1);
-    expect(local.lines[0]).toContain('waits on its pad until you launch again');
-    expect(local.lines[0]).toContain('sends it back to the hangar and frees its pad');
-    expect(local.lines[0]).toContain('not kept in My Ships');
-    // Nothing of it claims that the pad is free at the leave.
-    expect(local.lines[0]).not.toContain('the pad is released');
-    expect(local.tone).toBe('calm');
-    // A universe that is not this page's (a server frees the pad at the leave) keeps the sentence it had.
-    expect(leaveOutcome(snap, rules, fmt, false, false, false)!.lines[0]).toContain('goes back to the hangar and the pad is released');
-    // A flown craft is the same sentence on either: it stays and is kept.
-    expect(leaveOutcome(snap, rules, fmt, false, true, true)!.lines[0]).toContain('stays on its pad');
+    const name = snap.vessels.find((v) => v.id === snap.activeVesselId)!.name;
+    // The page's own rules ('local') and a server's ('default'): the link no longer enters the sentence.
+    for (const rules of [defs.rules!['local']!, defs.rules!['default']!]) {
+      const never = leaveOutcome(snap, rules, fmt, false, false)!;
+      expect(never.lines).toEqual([`${name} goes back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships.`]);
+      expect(never.tone).toBe('calm');
+      expect(never.lines[0]).not.toContain('until you launch again');
+      // A flown craft is unchanged: it stays and is kept.
+      expect(leaveOutcome(snap, rules, fmt, false, true)!.lines[0]).toBe(`${name} stays on its pad.`);
+    }
   });
 });
