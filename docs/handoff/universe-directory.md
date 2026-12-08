@@ -30,10 +30,20 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   NOT THIS PACKAGE'S: neither imports src/universe (contact-docking's fixtures; the definitions moved under them in
   f823d98b, fleet-pads, nine engine visual files - not verified on its parent). THE GOLDEN FLIGHT ON ITS EXPORT
   (f20/m1-mission.log): 38 of 39, d534fd6218d2189d at 596,915 steps, the one red the tile lines.
-- IN THE WORKING TREE, NOT COMMITTED: item 2 (src/universe/host.ts `refusedBirth`, lineage.ts, ruleSwitch.ts, tests/
-  universe/refused-birth.test.ts: 5 of 5 with the twins); item 4 (messages.ts: `carryInputs` ON BY DEFAULT - the client's
-  builder 15 retired its CarrierStream in 9ba228f2 and resolved netcode-client-12 "the default can turn"; the shard states
-  true since c9a3a855); item 5's case (step-bound.test.ts, the pile with the bound off). Each is committed with its proof.
+- ITEM 2 COMMITTED 0152dd07 (below; on HEAD d18aa435 with its four files laid over, tests/universe 908 passed, 3
+  skipped, 0 red - f20/w2). ITS EIGHT DIRECTORIES AT-HEAD (f20/g2-lead.log, 361 s): 2,221 passed, 7 skipped, the same 8
+  red as f6b0e7be's (the known four; fixtureV7 and fixtureV6b, not this package's). ITS GOLDEN FLIGHT (f20/m2): 38 of
+  39, d534fd6218d2189d at 596,915 steps.
+- ITEM 4 COMMITTED e4a1aaa7, ITEM 5's CASE 86b3b51e (below). On HEAD 750c807c with their files laid over (f20/w3):
+  tests/universe 907 passed, 2 RED NOT OURS - pad-launch.test.ts "a launcher that falls back onto its own empty pad ..."
+  and weld-rows.test.ts "the pieces of the wreck part ...", both red on the bare export of 750c807c too (f20/t10): the
+  crash law of contact-docking's 9fbf205a ("ONE LAW BY THE WHOLE SPEED A PART MEETS") moves those two scenes - THEY ARE
+  THIS PACKAGE'S FILES TO RESTATE TO THE NEW LAW: NOT DONE (what each must now say is a reading of the new law's outcome
+  in the scene). The eight directories and the golden flight on 86b3b51e: the next line.
+- **A FINDING, NOT TRACED: tests/universe/two-hosts.test.ts WITH SHARED HOSTS (`HOST_RIG_SHARED=1`) IS RED - AND WAS
+  BEFORE F20** (on 1f3d5326 the same, f20/t11): entry 36, Bob's input `late` applied at ..079 on the two hosts and at
+  ..072 in one isolate. Without the knob green. Carrying the work bound's bucket in `MigratingIsland` does not change it
+  (tried, taken back). Two hosts with the cut and the bound: the server's shape when a shard has two workers.
 - AT THE START (HEAD fa9dda83): src/universe and tests/universe clean against HEAD. Scratch: out/scratch/universe-directory/
   f20/ (gate.mjs is F19's; vitest.config.ts runs the probes of the directory, `p-lane.test.ts` is the island fuzz with a
   per-kill trace, `P_LOG=<file>`).
@@ -102,9 +112,16 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   early-frames.test.ts's watcher ('entered', 'input unplaced' - the removal carried, no 'input remove'). Every stream
   outside tests/universe states the option itself (the shard true, the harness its setting); src/session makes no
   stream (no golden flight owed by it).
-- **ITEM 5, THE PILE'S ISLAND A STRIDE PAST ITS DUE TICK (bound off): A CASE WRITTEN, NOT FLOWN YET** -
+- **ITEM 5, THE PILE'S ISLAND A STRIDE PAST ITS DUE TICK (bound off): HELD BY A CASE, NOT MET IN THE UNIVERSE** -
   step-bound.test.ts "THE REVIEW'S 200 CRAFT WITH THE BOUND OFF": 90 passes of a control tick, after every pass Ann's
-  pile and Bob's flight each at or short of the tick its plan was due at.
+  pile and Bob's flight each at or short of the tick its plan was due at - GREEN on the working tree: 360 steps, 4 every
+  pass, her lead over her due tick at most 0, Bob's 0. WHAT CAN MOVE AN ISLAND PAST ITS PLAN'S DUE TICK IN `run`, BY
+  READING: only `land` (rails to the directory's record of the island, which no plan bounds: the record moved by a jump,
+  `clockPlan.settle`) - every other advance is asked `min(limit, ..)` and a step stops at `limit`; `rouse` brings an
+  island at most to its clock's tick at the input's up-time, which a later plan's due tick is not short of. So the
+  server's 1 in 90 (its case, bound off) is not the universe's executor in process: its measure (which plan's due tick
+  it holds the island to - a plan of another round of `runAwaited`, or of its trailing lane at an earlier up-time - and
+  when it reads the island's tick) is the server's builder's to say; the universe's lead and the case are here.
 
 ## F19 (2026-12-08): PROTOCOL 10's STREAM, THE JOURNAL UNDER THE CUT, THE CUT UNDER THE FUZZERS, WAY 2's CASE, THE JUMP. A RUNNING STATE: READ THIS FIRST
 
