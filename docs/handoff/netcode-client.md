@@ -3,7 +3,25 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-## BUILDER 8, THE REVIEW'S FIX ROUND (2026-12-03): RUNNING STATE, read this first; it overrides every section below where they differ
+## BUILDER 9, THE FIX ROUND CLOSED (2026-12-07): RUNNING STATE, read this first; it overrides every section below where they differ
+
+AT THE START (HEAD 203ce207): `git status --short src/client src/net tests/net/client tests/unit/client labs/net` is
+EMPTY - builder 8 left no uncommitted work in the package's paths (nothing to save or take back). Nothing under the
+client changed since builder 8's last commit 8fb393a8 (`git log 8fb393a8..HEAD -- src/sim src/universe src/net
+src/session server/shard tests/unit/docking`: empty; between 076352b1, the tree of builder 8's last lists, and HEAD
+only `tests/unit/client/pile.test.ts` and the core's `src/core/defs/bundle.ts`). THE UNIT SUITE ON 203ce207 through
+at-head, BOTH STREAMS: 33 files, 321 passed, 2 skipped (the docking pilot's two flights, request contact-docking-3),
+0 failed - `tests/unit/client/pile.test.ts` 3 of 3 (logs `out/scratch/netcode-client/b9/unit-{stated,compact}-203ce207.log`).
+Builder 8's final list on 076352b1 had run to its end (`out/scratch/netcode-client-b8/final-076352b1.out`: the
+lines green but the pile's seed-450 case, restated in 8fb393a8; the browser batch 7 of 7) and was NEVER WRITTEN
+INTO THIS FILE: the table below says "BEING FLOWN". Builder 9's lines are flown on its own last commit and replace it.
+
+IN PROGRESS: the table of the twelve findings made true (each with the case that is red without its commit, run
+on the commit's parent with the case laid over); the two rows that say NOT FLOWN (a hard dock at the session's
+level; two piloted vessels through a dock and an undock over the wire); the reviewer's three landings at 150 and
+300 ms; the final lines on one commit.
+
+## BUILDER 8, THE REVIEW'S FIX ROUND (2026-12-03): superseded by builder 9's section above where they differ
 
 Review 1 (`docs/qa/v2/netcode-client.review-1.md`, READY WITH CONDITIONS, of commit 84656e5a). ONE ROW PER FINDING, IN
 THE LEAD'S ORDER; a row says what is committed and what was RUN, and where. "On the working tree" means files as
