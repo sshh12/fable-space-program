@@ -1,4 +1,9 @@
-Status: open
+Status: open - MEASURED, NOT BUILT (universe-directory F20, 2026-12-08; hand-off F20 item 3): the step's cost per scene against
+the four counts (out/scratch/universe-directory/f20/p-weights.test.ts, fit.mjs) - the ordinary scenes fit (a step 4.6 us, a free
+vessel step 1.8, a pair sub-step 19.3), THE PILE DOES NOT: a pile member costs 106 to 176 us whatever it counts, and no counter
+names that work. Requests contact-docking-18 (a count of the pair pass's own work) and lead-22 (the unit, the weights and the
+allowance as rules fields: 833 units of a microsecond of the development core a tick; 7 craft of the review's pile hold real
+time, 8 begin to fall behind). The cases of item 3 wait for both
 From: the lead (2026-12-08, 17:10Z), on the independent review 3 of contact-docking (docs/qa/v2/contact-docking.review-3.md, finding 2 and note 7; probes `p-host`, `p-work`, `p-cost` under out/scratch/contact-docking-review-3/)
 Owner path: src/universe/host.ts (the work bucket, `workOf`), the rules field `contact.islandWorkPerTick` (data/defs rules), with contact-docking for what a step's work is counted as
 Blocking: the review's verdict (its condition 2): the bound that keeps a pile from holding a shard now slows ordinary contact

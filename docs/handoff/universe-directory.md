@@ -39,7 +39,27 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   and weld-rows.test.ts "the pieces of the wreck part ...", both red on the bare export of 750c807c too (f20/t10): the
   crash law of contact-docking's 9fbf205a ("ONE LAW BY THE WHOLE SPEED A PART MEETS") moves those two scenes - THEY ARE
   THIS PACKAGE'S FILES TO RESTATE TO THE NEW LAW: NOT DONE (what each must now say is a reading of the new law's outcome
-  in the scene). The eight directories and the golden flight on 86b3b51e: the next line.
+  in the scene). THE EIGHT DIRECTORIES AT-HEAD ON 86b3b51e (f20/g3-lead.log, 350 s): 2,265 passed, 7 skipped, 19 red -
+  FILE FOR FILE THE SET contact-docking's own gate found on the crash law's commit (out/scratch/contact-docking/b21/
+  gate-9fbf205a.log: crash, pile, breakupOutcomes, lostWord x2, net/replica, transport, wreckStream x2, headSnapshot,
+  viewReference x3, fixtureV6b x2, fixtureV7 x2, pad-launch, weld-rows): NONE NEW FROM ITEMS 4 AND 5. THE GOLDEN
+  FLIGHT ON 86b3b51e (f20/m3): 38 of 39, d534fd6218d2189d at 596,915 steps.
+- **ITEM 3 (REQUEST -44): MEASURED, NOT BUILT - TWO REQUESTS WRITTEN (contact-docking-18, lead-22).** The probe
+  (out/scratch/universe-directory/f20/p-weights.test.ts, fit.mjs, on a snapshot of HEAD e6f2aabd, the bare island; pw-
+  summary.log): per scene the four counts a step and the wall time. THE ORDINARY SCENES FIT (a least-squares fit, each
+  scene alike: 4.6 us a step, 1.8 a free vessel step, 19.3 a pair sub-step, 0 a pair; within 0.6 to 1.1 of each):
+  free flight 19 us, docking 1/2/3/4 at a station 55/52/68/97 us, the collision's wreck 24, a bump 7, a lander to rest 8.
+  THE PILE DOES NOT: the review's lattice of 10/30/100/200 craft costs 1,061/3,169/14,388/35,117 us a step - 106 to 176 us A
+  MEMBER whatever it counts (the 10 craft count less than four ferries docking and cost 11 times as much); the fit
+  predicts 7 to 9 % of it. NO WEIGHTING OF TODAY'S FOUR COUNTERS HOLDS BOTH LINES OF -44: the pile's work (by the numbers
+  the pass's queries on pairs inside the margin) has no counter - contact-docking-18 asks for one. THE UNIT AND THE
+  ALLOWANCE (lead-22): a microsecond of the development core; 833 a tick (a quarter of a 120 Hz tick on the reference
+  class, the core derated 2.5x); the dearest ordinary step counts 101 (8.2 times under it); 7 craft packed as the review's
+  pile hold real time, 8 begin to fall behind. The cases of item 3 (ordinary contact never behind, by counts) are written
+  when the fields exist; the reviewer's p-host red-before: out/scratch/universe-directory/f20/p-host.test.ts, NOT FLOWN.
+- REQUESTS AGAINST THIS PACKAGE THAT CAME IN DURING F20, NOT TAKEN (not in the lead's list): universe-directory-45
+  (server-persistence: a seated craft on a pad not yet in an island until flown to, or `materialise` answering "not yet")
+  and universe-directory-46 (contact-docking: restate pad-launch and weld-rows to the crash law - the two reds above).
 - **A FINDING, NOT TRACED: tests/universe/two-hosts.test.ts WITH SHARED HOSTS (`HOST_RIG_SHARED=1`) IS RED - AND WAS
   BEFORE F20** (on 1f3d5326 the same, f20/t11): entry 36, Bob's input `late` applied at ..079 on the two hosts and at
   ..072 in one isolate. Without the knob green. Carrying the work bound's bucket in `MigratingIsland` does not change it
