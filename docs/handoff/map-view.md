@@ -2,9 +2,10 @@
 
 ## FLIGHT-VIEW (round of 2026-12-08; map-view + flight-ui + the chase camera's framing)
 
-STATE: items 1 (7f53312c, src/camera mapFraming / mapRig) and 2 (384b09e1, src/map labelledBodies) committed and
-unit-proven, NOT YET FLOWN IN A BROWSER (pictures pending, batched with item 3's); item 3 (the chase camera under
-canopies) next. FINDING 1 IS THE PRODUCT'S, NOT THE SPEC'S: the mission spec
+STATE: items 1 (7f53312c, src/camera mapFraming / mapRig), 2 (384b09e1, src/map labelledBodies), 3 (484a9dea,
+src/camera chaseSubject) and 4 (822ee1cb, src/ui/hud warmRoots + hud.ts warm copies) committed and unit-proven;
+their pictures (tests/browser/flight-ui/flightView.spec.ts, fa9dda83) in flight, the warm-up's trace
+(hudWarm.spec.ts) not yet flown; the image gate not yet compared. FINDING 1 IS THE PRODUCT'S, NOT THE SPEC'S: the mission spec
 (`tests/browser/mission/lunar-direct.spec.ts` `setViewAndWait`) takes its `-map` shots with
 `window.__test.setView('map')` alone - no focus, no zoom, no orbit; the map rig (`src/camera/mapRig.ts`) keeps the
 focus of its FIRST opening (the Earth, on the pad) for the rest of the flight, and nothing moves it at a change of
