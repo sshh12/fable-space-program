@@ -6,9 +6,98 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
-- 2026-12-04 00:35Z (the machine's clock), BUILDER 4, RUNNING (it supersedes builder 3's line below where they
-  differ; kept true with each commit). The lead's six items, in order; what is said here is flown unless it says
-  NOT FLOWN.
+- 2026-12-04 01:10Z (the machine's clock), BUILDER 4, RUNNING: WHAT CAME AFTER THE LINE BELOW (run c14, the legs
+  l1, menu.spec; the line below stands for runs c11 to c13 and for what was built up to 32f60691).
+  QUEUED AT THIS WRITING: THE WHOLE MISSION THROUGH THE MENU (run m5: `MISSION_VIA=menu ... --project=mission`,
+  class gpu, alone, 50 to 70 min; the dev server's snapshot of HEAD at its turn - the log's first line names the
+  commit; log out/scratch/app-integration-1/logs/b4-m5-mission.log, record out/mission/browser-mission-menu.json,
+  m2's kept as browser-mission-menu-m2.json). READ ITS LOG FIRST if this line is the last.
+
+  NOT MET, FIRST:
+  1. T1 (run c14, WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED; the production build made at 00:51:46Z from the
+     working tree at 4d80707e with 25 files of others beyond it, the starts builder's unfinished src/render/vfx
+     and src/map among them; 50 Mbit/s, a clean profile, the cache on; green; record
+     out/app-integration-1/coldstart-packcache-1-candidate-boot-pack-c14.json, log
+     out/scratch/app-integration-1/logs/b4-c14-coldstart-candidate.log): THE PLANET BEHIND THE TITLE 9.79 s AND
+     27.27 MB (8 s, 25 MB): NOT MET. PLAY 21.55 s AND 69.32 MB: MET. The title on black 3.72 s and 14.23 MB.
+     THE FIRST FRAME WAITS FOR `ocean.surface`, BY LABEL (`bootTimeline.slowestPipelinesBeforeTheFirstFrame`:
+     every pipeline asked for asynchronously before the first frame, asked for -> existed): ocean.surface 3.17
+     -> 9.59 s (6.42 s); core.lighting 3.17 -> 6.85 (3.68 s, ONCE: the terrain registers its chunks in its
+     start's head since terrain-render's 076352b1); atmosphere.cloudMarchFine -> 4.87; every other under 1.5 s.
+     `renderer.warm()` waits for every creation begun, the near sea's among them, of which the menu's orbit
+     draws nothing; the app cannot leave one out. Request ocean-21 (the starts builder and the core's builder
+     are on it by the lead's routing): with it the first frame stands near 6.9 s on this run's numbers. THE
+     READING OF RUNS c12 / c13 BELOW ("the lighting created twice") WAS HALF OF IT: the two creations outstanding
+     there were the lighting (twice then) AND ocean.surface.
+     c14 BY STEP: the program runs at 2.02 s (c12: 1.32 - THE BOOT PACK, ASKED FOR BY THE ENTRY WITH THE ENDPOINT
+     DOCUMENT IN THIS RUN, SHARED THE LINK WITH IT; it was with the reader at 3.68 s where c12 had 3.99: 0.3 s
+     bought, 0.2 s and 9 MB of the title on black paid. CHANGED AT a8eb8f6d, UNFLOWN: the pack is asked for when
+     the program has arrived); definitions 2.52; the shell 2.52; the first stage 2.60 to 4.33 (terrain 1.74 s:
+     pipelines, pools, workers and meshes beside the reader's wait, then manifests, bodies, roots; the ocean's
+     start still one task of 553 ms); the wait for the pipelines 4.33 to 9.59; the first frame 9.69. Megabytes
+     before the first frame: the boot pack 8.17, the program 3.99, definitions 0.87, type 0.16, the reader's
+     14.01 (tiles 10.0, the cloud cover and global maps 3.72, the catalogue 0.29).
+     BEHIND THE FIRST FRAME in c14 (with the starts builder's unfinished files in the page): the worst display
+     interval 121.4 ms (c12: 1,166.7), then 86, 53, 52, 69 and 53 ms; the 3 s after the key is offered: none of
+     33 ms in 172 frames.
+     THE WORKERS ON THE PRODUCTION PAGE (the lead's question for cold-start): the build has cabinWorker,
+     noiseWorker and modelWorker as chunks of their own; the page's network events do not list a worker's script
+     (c14's record: none seen); what the record says: at the run's end nothing is starting, busy or arriving,
+     after a calibration to Ultra (36 s) whose shots drew the craft, the pad and the cabin and each waited for
+     the renderer to be idle - c12 and c13 the same.
+  2. "THE PAGE NEVER STALLS", THE LEGS AT 2560 x 1440 (tests/browser/app/legs.perf.spec.ts: every display
+     interval of 33 ms or more named by what the page and the browser say of it).
+     ON THE PRODUCTION PAGE (run l1: the candidate boot pack, 50 Mbit/s, the page built at 00:55:00Z from 198f4608
+     with 29 files of others beyond it; record out/app-integration-1/legs-production-l1.json, log
+     out/scratch/app-integration-1/logs/b4-l1-legs-production.log) - THE LINE IS JUDGED HERE (the lead):
+     | Leg | Frames | 33 ms or more | Frame function p50 / p99 ms | What the long ones were |
+     |---|---|---|---|---|
+     | title to "Choose a craft" | 154 | 4: 33, 33, 83, 33 ms, 0.07 to 0.24 s after the key | 1.50 / 2.33 (render 1.19 / 1.88: terrain 0.36 / 0.99, core 0.48 / 0.66) | the heights' answers arriving: 265 waiting in the intake at the first, none at the third; no script of 5 ms; the intake's slices at most 4 tiles (request -33: the reader's answers are one message each, in one burst: terrain-core has a builder on it) |
+     | "Choose a craft" to "Choose a pad" | 145 | 0 | 1.65 / 2.91 (shell 0.27 / 1.04) | |
+     | "Choose a pad" to the briefing | 145 | 0 | 1.89 / 9.78 (site.prepare 5.2 to 6.7 ms in single frames: the pad's structures arriving) | |
+     | the launch key, the transit, the hand-over | 1,268 | 3: 33, 183, 317 ms, 5.8 to 6.3 s into the transit | 5.86 / 10.97 (terrain 2.89 / 5.94, core 0.54 / 3.23) | 33 ms behind a frame with cockpit.prepare 32.3 ms (one step of the cabin's upload); 183 and 317 ms with no script while a 2048-square map and 4.2 megapixels were written: the craft and the cabin arriving, asked for only when the heights were in (CHANGED AT a8eb8f6d, UNFLOWN: asked for at the key; the 32 ms step and the map's write are cold-start's, told by the lead) |
+     THE MENU'S FRAME FUNCTION ON THE PRODUCT IS 1.5 TO 1.9 ms AT THE MEDIAN (the main thread's 6 ms line holds
+     in the menu but for the pad's arrival and the transit's p99).
+     ON THE DEV SERVER (run l1, pages of 076352b1; legs-dev-l1.json, b4-l1-legs-dev.log) 31 / 13 / 0 / 3
+     intervals of 33 ms or more in the four legs - THE DEV SERVER'S OWN, NO LINE OF THE PRODUCT: (a) at the key
+     67, 83 and 167 ms while 26 MB of heights arrive as 300 fetch answers on the main thread within 0.3 s (on
+     the production page the reader is a worker); (b) the frame function there is 5 to 9.5 ms at the median (the
+     unbundled page), 11.6 in the transit; (c) on the turntable 24 intervals with frame functions of 10 to 43 ms
+     while the craft's reduced copies (55 textures made in three frames) and its 2048-square full maps arrived
+     under builder 3's 8 ms texture budget for the whole menu (CHANGED AT fe690a10, UNFLOWN: 2 ms wherever frames
+     are watched, 8 ms only while a transit holds). THE PRODUCT'S OWN, seen there: 28 ms in the shell's
+     onKeyDown at the title's key, 26 ms of it forced layout: NOT CURED YET (the lead: read nothing of layout
+     in the handler).
+  3. THE REHEARSAL (request -34; wired at 5153fc30): AS WIRED IT BUYS NOTHING IN A QUICK RUN THROUGH THE MENU,
+     recorded, not cured by a larger allowance (the lead). On the dev server (legs l1) 392 frames had no room
+     under the 4 ms rule (the unbundled page's frame function), 11 slices ran before the hand-over and 'making'
+     took 33.8 ms in the browser (10.6 headless): one interval of 33 ms. On the production page the frames have
+     the room (1.5 ms) and IT NEVER BEGAN: it begins when the sites' body's heights are in, and at 50 Mbit/s they
+     were not in before the launch key of a run that pressed every key at once (96 MB of 103 answered at the
+     hand-over). HOW OFTEN IT WILL RUN BEFORE A REAL PLAYER'S LAUNCH: it needs the sites' body's heights (47.9 MB:
+     about 8 s of a 50 Mbit/s link behind the moment the key is OFFERED, not pressed; a second on a fast link or
+     a later visit), then 117 frames with the menu at rest for its heavy phases (2 s) and 299 more, which may be
+     the transit's (5 s of its 10): a player who presses the launch key later than about 11 s after the title
+     offered its key finds the launch rehearsed, one who is quicker does not.
+  4. menu.spec WHOLE AND THE GATE'S BLOCK PAGES ON THE STAGED START: 6 OF 6 (pages of c4122663, the dev server;
+     log b4-l1-menu-gate-dev.log). THE IMAGE GATE'S TWO APP CHECKPOINTS: NOT FLOWN YET (behind the mission).
+  5. THE TRANSIT'S ARRIVAL ON THE PRODUCTION PAGE AT 50 Mbit/s: control on the pad reached with the new gate (the
+     picture legs-l1-production-4-pad.png: NOT LOOKED AT YET).
+  6. NOT BEGUN: the shell's side of request -29, the calibration's 34 to 45 s, the two 50 ms first frames (the
+     production legs have no first frame of a screen among their long ones), a calibration begun while a ship is
+     parked. (check-stubs has one finding, of tests/browser/cold-start/featureStarts.perf.spec.ts: not this
+     package's file.)
+
+  BUILT SINCE THE LINE BELOW (each UNFLOWN unless a run above names it): 6e79b367 the entry asks for the endpoint
+  document and the pack list (deliveryAhead.ts; flown in c14 with the pack beside the program); 53a738d5 the
+  terrain feature is handed the reader's readiness as its own option (`TerrainFeatureOptions.readerReady`,
+  terrain-render's b141ea8b) and the height authority ungated - 058c4edc's "the first stage ends together" was
+  an interim that is out again, never flown; `meshes.setCoarseFirst(false)` around the calibration's shots
+  (flown in c14's calibration); fe690a10 the texture budget; a8eb8f6d the craft's, the pad's and the cabin's
+  data at the key, and the boot pack when the program has arrived. REQUESTS: ocean-21 (b293bd79).
+
+- 2026-12-04 00:35Z (the machine's clock), BUILDER 4 (superseded by the line above where they differ). The
+  lead's six items, in order; what is said here is flown unless it says NOT FLOWN.
 
   NOT MET / NOT FLOWN, FIRST:
   1. T1 IS NOT MET ON THE STAGED START (runs c12, c13; the production build of the tree at d5190506 with others'
