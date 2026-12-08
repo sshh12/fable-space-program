@@ -6,7 +6,7 @@
  * debris is drawn as full models. It is a stand for looking at models, not physics.
  */
 import type { PlayerCommands } from '@/core/contracts/controls';
-import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
+import type { DefLibrary, DockingPortModuleDef, ScenarioDef } from '@/core/contracts/defs';
 import { padLocationOf, padOf } from '@/core/defs/sites';
 import type { LocalSession, SessionDebug } from '@/core/contracts/session';
 import type { CraftSnapshot, ModuleState, PartSnapshot, SimEvent, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
@@ -17,6 +17,7 @@ import { enuAt } from '@/render/core/lab';
 import { legPose } from '@/render/vehicle';
 import { fairingPanelOf } from '@/render/vehicle/vesselFeature';
 import { assembleVessel, setModuleStateForLab, splitForStage, vesselPartSnapshots, type Vessel } from '@/sim/vessel/public';
+import { portFrame } from '@/sim/contact/capture';
 
 export type LabPlace =
   /** Standing on the launch mount of a pad of a site (absent: its first pad): lowest point at pad elevation + clamp height. */
@@ -241,6 +242,53 @@ export class VehicleLabSim implements LocalSession {
     }
     this.stage = index + 1;
     return { stage: index, spawned: res.spawned.map((s) => s.id) };
+  }
+
+  /**
+   * A DOCKED SCENE: a craft of `vehicleId` after `stagesFired` stages, its docking port `otherPort` (a part instance
+   * id, or a piece of one) mated to the main vessel's port `basePort` - faces together, axes opposed, the roll at
+   * `rollIndex` steps of the pair's roll step - in THE ISLAND'S DOCKED POSE: the port frames of the simulation
+   * (src/sim/contact/capture.ts `portFrame`) and the pose its hard dock gives the absorbed craft in the base's frame
+   * (src/sim/island/docking.ts `matedPose`, not exported: its arithmetic, line for line, below). Both craft
+   * stand still; the second drifts with nothing. Returns the vessel's id, the face points of the two ports in the
+   * lab's assembly frame and their distance (0 by construction, to rounding).
+   */
+  dock(vehicleId: string, stagesFired: number, otherPort: string, basePort: string, rollIndex = 0): { id: string; faceBase: Vec3; faceOther: Vec3; gap: number } {
+    const main = this.list[0]!;
+    const portOf = (vessel: Vessel, text: string): { part: Vessel['parts'][number]; module: DockingPortModuleDef } => {
+      const part = vessel.parts.find((p) => p.instanceId === text) ?? vessel.parts.find((p) => p.instanceId.includes(text) && p.def.modules.some((m) => m.type === 'dockingPort'));
+      const module = part?.def.modules.find((m): m is DockingPortModuleDef => m.type === 'dockingPort');
+      if (!part || !module) throw new Error(`lab sim: no docking port "${text}" on "${vessel.id}" (ports: ${vessel.parts.filter((p) => p.def.modules.some((m) => m.type === 'dockingPort')).map((p) => p.instanceId).join(', ')})`);
+      return { part, module };
+    };
+    const other = assembleVessel(this.defs, vehicleId, { stagesAlreadyFired: stagesFired });
+    other.id = `${vehicleId}-docked`;
+    const a = portOf(main.vessel, basePort);
+    const b = portOf(other, otherPort);
+    const fa = portFrame(a.part, a.module);
+    const fb = portFrame(b.part, b.module);
+    const step = (a.module.capture.rollStepDeg ?? 0) * DEG;
+    // matedPose(base, fa, other, fb, roll) of src/sim/island/docking.ts, with the other craft's attitude in the base's frame as assembled.
+    const measured = quat.normalize(quat.mul(quat.conj(main.vessel.q), other.q));
+    const now = quat.rotate(measured, fb.n);
+    let rot = quat.normalize(quat.mul(quat.fromTo(now, v3.neg(fa.n)), measured));
+    if (step > 0) {
+      const roll = rollIndex * step;
+      const want = v3.add(v3.scale(fa.u, Math.cos(roll)), v3.scale(v3.cross(fa.n, fa.u), Math.sin(roll)));
+      const have = v3.normalize(v3.reject(quat.rotate(rot, fb.u), fa.n));
+      const turn = Math.atan2(v3.dot(v3.cross(have, want), fa.n), v3.dot(have, want));
+      rot = quat.normalize(quat.mul(quat.fromAxisAngle(fa.n, turn), rot));
+    }
+    const pos = v3.sub(fa.pos, quat.rotate(rot, fb.pos));
+    // In the lab's assembly frame: the base's VES placed by its r and q.
+    other.r = v3.add(main.vessel.r, quat.rotate(main.vessel.q, pos));
+    other.q = quat.normalize(quat.mul(main.vessel.q, rot));
+    other.v = v3.clone(main.vessel.v);
+    other.w = v3.zero();
+    this.list.push({ vessel: other, parts: vesselPartSnapshots(other), t0: this.t });
+    const faceBase = v3.add(main.vessel.r, quat.rotate(main.vessel.q, fa.pos));
+    const faceOther = v3.add(other.r, quat.rotate(other.q, fb.pos));
+    return { id: other.id, faceBase, faceOther, gap: v3.dist(faceBase, faceOther) };
   }
 
   /** Remove a vessel as the simulation would expire small debris (the feature fades it out). */

@@ -22,6 +22,8 @@
  *   glass=0|1                     opaque exterior window panes (default 1)
  *   stages=<n>&coast=<s>&hold=1   fire n stages at start, let the pieces drift s seconds, then freeze time
  *   solo=1                        with focus=: show that vessel alone (the others are parked 200 km away)
+ *   dock=<veh>:<n>:<port>@<base port>[:<k>]  a craft of <veh> after n fired stages, its port docked to the main vessel's
+ *                                 in the island's pose (labSim.ts `dock`; k roll steps); window.__veh.docked says where
  *   focus=<text>                  vessel that eye= / at= refer to: panel<k> = petal k of a jettisoned fairing (the sector
  *                                 the snapshot states of the part); else the first whose id, or one of whose part
  *                                 instance ids, contains the text (default: the active vessel)
@@ -163,6 +165,8 @@ export interface VehicleLab {
    * of it; the page's clock from the first frame that waited to the first that drew).
    */
   startLog(): StartSample[];
+  /** The docked craft of `dock=` (labSim.ts `dock`): its id, the two ports' face points in the assembly frame and their distance; null without it. */
+  docked: ReturnType<VehicleLabSim['dock']> | null;
 }
 
 /** One displayed frame of the lab's start: the page's clock, what the two features drew and what was still on its way. */
@@ -319,8 +323,18 @@ async function boot(): Promise<void> {
     },
     textureProof: () => textureProof(app.renderer.context),
     uploadWays: (file, srgb) => uploadWays(app.renderer.context, file, srgb),
+    docked: null,
   };
   window.__veh = lab;
+  // dock=<vehicle>:<stages fired>:<its port>@<the main vessel's port>[:<roll steps>]: a craft docked in the island's pose.
+  const dock = params.get('dock');
+  if (dock) {
+    const [left, right] = dock.split('@') as [string, string | undefined];
+    const [veh, fired, port] = left.split(':');
+    const [base, roll] = (right ?? '').split(':');
+    if (!veh || !port || !base) throw new Error(`dock=${dock}: <vehicle>:<stages fired>:<its port>@<the main vessel's port>[:<roll steps>]`);
+    lab.docked = sim.dock(veh, Number(fired ?? 0), port, base, Number(roll ?? 0));
+  }
   // stages=<n>: fire that many stages now; coast=<s>: let the separated vessels drift for s seconds.
   for (let i = 0; i < num('stages', 0); i++) sim.fireStage();
   for (let t = 0; t < num('coast', 0); t += 1 / 60) sim.advance(1 / 60);
