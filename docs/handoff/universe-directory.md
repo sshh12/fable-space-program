@@ -97,8 +97,10 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 - **FOR THE LEAD AT ONCE (11:10Z): A JOB OF MINE MAY BE HUNG IN cpu[2]: pid 9652, `npx vitest run
   tests/universe/canonical-cut.test.ts` in out/scratch/universe-directory/f17/tree-b217ab55-k6 (since 10:52:14Z; the
   uncommitted request -40 work laid over b217ab55). A synchronous loop cannot be timed out by vitest. MY `taskkill` OF IT
-  WAS REFUSED BY THE PERMISSION SYSTEM** (not retried). STILL RUNNING AT 11:19Z (27 min): it is to be stopped; nothing
-  of it is committed. WHILE IT HOLDS ITS SLOT F17 RAN NO OTHER HEAVY JOB (13b), and stops here.
+  WAS REFUSED BY THE PERMISSION SYSTEM** (not retried). IT ENDED BY ITSELF AFTER 5,238 s (k6.log): its three tests
+  red, the first on "RangeError: Map maximum size exceeded" - the island landed at every control tick somewhere on a
+  clock far ahead (by the lead's correction: the cut at every control tick at a warp), 1,930 s for the third alone.
+  Nothing of it is committed. WHILE IT HELD ITS SLOT F17 RAN NO OTHER HEAVY JOB (13b), and stopped.
 - **THE LEAD'S QUESTION (how a host warps an island), by reading, not measured:** THE ISLAND KNOWS ITS RATE.
   `Island.rate` ("the clock's rate the island was last told", island state) is set at creation from the clock
   (`createIsland(.., { rate: min(clock.rate, time.physicsWarpMax) })`, host.ts) and by a journaled `rate` input the
