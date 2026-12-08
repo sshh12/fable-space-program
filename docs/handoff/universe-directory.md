@@ -98,7 +98,17 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   switch `host.work`; case `tests/universe/step-work.test.ts`; the request's status line has the rule whole). THE
   NUMBER IS THE CALLER'S (as `maxSteps`): nobody passes one yet; a rules field is the lead's to decide (said in the
   request). Proof on an export of 6d035999 with the files laid over (`w-after.log`): the case and its twin, the
-  mutation check, 6 passed. Its gate at-head: to fly.
+  mutation check, 6 passed. THE GATE ON 43edfe46 (at-head, `g5-43edfe46.log`; it holds every commit of F16 so far):
+  1,866 passed, 7 skipped, red ONLY the known five (wreckStream :375 :506 :537, the stand-alone proxy,
+  `headSnapshot`); the client's docking.test.ts:406 is green there (restated by its builder).
+- THE ISLAND GATE IN PROCESS (3,000 sequences), "once, at the end of items 1 to 3": flown on 43edfe46, which holds
+  items 1-3, the protect rule and -36 (`out/scratch/universe-directory/f16/f16-*.log`, `f16-fuzzIslands.report`):
+  flying when this was written.
+- GROUP B (i), THE FIRST-TOUCH COMMIT (`UniverseHost.firstTouch`; `holder.commit` joins the port, 69 members, and
+  the mirror's two sides; switch `U4.firstTouch`; the third case of `commit-weld.test.ts`): IN THE WORKING TREE,
+  not committed, to be proven after the island gate. Taken before the proofs owed (F14's order) because it is what
+  the lead's item 1 found missing for the server's cloud entered by value (nothing at the host committed a touched
+  copy). `AdvanceReport.flushNow` (the other half of group B (i)): NOT DONE.
 - ITEM 4 (F14's order), the rest: not begun.
 - ONE PROCESS MISS (item 2): the signature line of `seatInput` in `src/universe/sessions.ts` was changed once with
   `sed -i` (the type of its first parameter widened), not with the Edit tool; the line was read back and is what the
