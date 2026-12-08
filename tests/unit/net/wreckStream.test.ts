@@ -37,6 +37,8 @@ import type { BudgetStats } from '@/net/session/budget';
 import type { ServerSession } from '@/net/session/server';
 import { isStateOutcome, islandHash } from '@/sim/island';
 import { library, profileOf, World } from '../../net/client/harness/world';
+import { pileAHostWelds, shedPieces, type WeldScene } from '../docking/wreckScenes';
+import { setup } from '../sim-island/helpers';
 
 /** An operation as the island reported it, or as the replica was given it. */
 interface Told {
@@ -50,7 +52,12 @@ interface Told {
 }
 
 interface Spec {
-  kind: 'pad' | 'pile';
+  /**
+   * `pad`, `pile`: of a scenario (below). `weld`: contact-docking's SHARED SCENE "a pile a host welds"
+   * (tests/unit/docking/wreckScenes.ts `pileAHostWelds`, 9074a58a, request contact-docking-10; its guarantees at that
+   * file's top), entered by value at one tick, flown under the scene's own rules (the pair budget stated at 1).
+   */
+  kind: 'pad' | 'pile' | 'weld';
   /** Fields of the rules' limits this flight states (the loan's cap, the burst). */
   limits: Partial<UniverseRules['limits']>;
   /** Numbers of contact this flight states (`contactTuning(rules)` takes each from `rules.contact` where it is stated). */
@@ -97,7 +104,10 @@ const neutral = (throttle: number) => ({ pitch: 0, yaw: 0, roll: 0, translate: {
 const formOf = (member: Uint8Array): 'whole' | 'state' => (isStateOutcome(member) ? 'state' : 'whole');
 
 async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
-  const rules: UniverseRules = { ...DEFAULT_UNIVERSE_RULES, limits: { ...DEFAULT_UNIVERSE_RULES.limits, ...spec.limits }, contact: { ...DEFAULT_UNIVERSE_RULES.contact, ...spec.contact } };
+  // (A shared scene is made anew for a flight, before anything takes its vessels: a scene is flown once.)
+  const scene: WeldScene | null = spec.kind === 'weld' ? pileAHostWelds(setup(defs), shedPieces(setup(defs))) : null;
+  const base = scene ? scene.rules : DEFAULT_UNIVERSE_RULES;
+  const rules: UniverseRules = { ...base, limits: { ...base.limits, ...spec.limits }, contact: { ...base.contact, ...spec.contact } };
   let lib = defs;
   let scenarioId = 'lunar-direct';
   if (spec.kind === 'pile') {
@@ -119,6 +129,8 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
   server.host.taps.push({
     ops: (_islandId, ops) => {
       for (const o of ops) reported.push({ tick: o.tick, vesselId: o.vesselId, op: o.body.op, form: o.body.op === 'outcome' ? formOf(o.body.member) : null, bytes: o.body.op === 'outcome' ? o.body.member.length : 0, atMs: now() });
+      // (A shared scene breaks nothing: its wreck begins with the first operation the island reports, the first touch.)
+      if (scene && firstBreakMs === null && ops.length > 0) firstBreakMs = now();
     },
     events: (_source, list) => {
       for (const e of list) events[e.type] = (events[e.type] ?? 0) + 1;
@@ -126,7 +138,19 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
     },
   });
   if (spec.kind === 'pile') await server.addScenarioCraft('wreck-stream-under', 'bob', { seated: false });
-  const craft = await server.addScenarioCraft(scenarioId, 'ann');
+  let craft: { vesselId: string };
+  if (scene) {
+    // THE SCENE BY VALUE AT ONE TICK ON THE LIVE CLOCK, as the scene's own case enters it (wreckScenes.test.ts
+    // `flyHosted`): the piloted capsule is the pilot's ('ann'), entered for her seat; every other member enters the far
+    // set and is admitted to her island as a copy, committed by the host on its touch.
+    const tick = server.u.liveTick();
+    server.u.account('ann');
+    const own = scene.members.find((m) => m.pilot !== undefined)!.vessel;
+    for (const c of own.crafts) c.ownerId = 'ann';
+    for (const m of scene.members) server.host.enter(m.vessel, 'earth', tick, server.u.live.id, { seated: m.vessel === own });
+    server.host.settle();
+    craft = { vesselId: own.id };
+  } else craft = await server.addScenarioCraft(scenarioId, 'ann');
   const bot = world.addBot('ann', profileOf('rtt50', 7), 5, true);
   const replica = bot.session.replica;
   const heard: Told[] = [];
@@ -535,14 +559,17 @@ describe('a wreck through the session layer to a predicting replica: the same fl
    * budget of eight pairs of debris that touch (its flight is the flight of before that commit, hash for hash);
    * flown here with the pair budget stated at 1, it welds.
    */
-  it('A WRECK THAT WELDS ITS DEBRIS (the pile; the falling stack with the pair budget stated at 1): every `remove` and `replace` of a weld reaches the replica in the island\'s order with every other operation, no outcome of a welded member is skipped or out of order, nothing is held for the cap', async () => {
-    const f = await fly(defs, { kind: 'pad', limits: {}, contact: { contactPairBudget: 1 }, watchS: 12 });
+  it('A WRECK THAT WELDS ITS DEBRIS (contact-docking\'s shared scene "a pile a host welds", entered by value; its pair budget of 1): every `remove` and `replace` of a weld reaches the replica in the island\'s order with every other operation, no outcome of a welded member is skipped or out of order, nothing is held for the cap', async () => {
+    // (The falling stack with the pair budget at 1 no longer welds; the scene's last weld is 1.2 s before its end, which
+    // is 3.0 s after its first touch: the watch from the first operation is 4 s.)
+    const f = await fly(defs, { kind: 'weld', limits: {}, watchS: 4 });
     const ownGoneTick = ownGoneTickOf(f);
     const p = proofOf(f, ownGoneTick - 1);
-    lines.push(lineOf('THE STACK FALLS BACK, A PAIR BUDGET OF 1: ITS DEBRIS WELDS; THE RULES\' LOAN', f, p));
+    lines.push(lineOf('A PILE A HOST WELDS (the shared scene, a pair budget of 1); THE RULES\' LOAN', f, p));
     const upTo = (list: readonly Told[], kind: string): Told[] => list.filter((o) => o.op === kind && o.tick < ownGoneTick);
     const welds = upTo(f.reported, 'replace').length;
-    expect(welds).toBeGreaterThan(0);
+    // THE PRECONDITION, BY ITS COUNT: the scene's guarantee, two welds (three pairs of covers against a budget of one).
+    expect(welds).toBeGreaterThanOrEqual(2);
     expect(upTo(f.reported, 'remove').length).toBeGreaterThanOrEqual(welds);
     expect(upTo(f.heard, 'replace').map((o) => `${o.tick} ${o.vesselId}`)).toEqual(upTo(f.reported, 'replace').map((o) => `${o.tick} ${o.vesselId}`));
     expect(upTo(f.heard, 'remove').map((o) => `${o.tick} ${o.vesselId}`)).toEqual(upTo(f.reported, 'remove').map((o) => `${o.tick} ${o.vesselId}`));
