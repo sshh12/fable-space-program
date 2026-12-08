@@ -789,12 +789,20 @@ export class BodyQuadtree {
   }
 }
 
-/** shellDistance of tileMath.ts without allocations (the selection's inner loop). */
-function shellDistanceRaw(fr: TileFrame, p: Vec3, rEye: number, r1: number, r2: number): number {
+/**
+ * shellDistance of tileMath.ts without allocations (the selection's inner loop). The nearest of the candidates is
+ * found by their sines and chords, and its angle taken once (request terrain-render-13: a camera in motion walks
+ * some two thousand nodes a frame, four children each and every observer for each, up to six arcsines a call): the
+ * arcsine and 2 arcsin(c / 2) are increasing, so the angle is the very number the smallest of the per-candidate
+ * angles was (tests/unit/terrain-render/shellDistance.test.ts holds it to the bit against the form before).
+ */
+export function shellDistanceRaw(fr: TileFrame, p: Vec3, rEye: number, r1: number, r2: number): number {
   const m = fr.edgeNormals;
   const c = fr.corners;
   let inside = p.x * fr.cHat.x + p.y * fr.cHat.y + p.z * fr.cHat.z > 0;
-  let best = Math.PI;
+  // The smallest sine of an edge's foot on its arc, and the shortest chord to a corner of an edge whose foot is not.
+  let edgeSine = Infinity;
+  let chord = Infinity;
   for (let i = 0; i < 4; i++) {
     const mi = m[i]!;
     const s = p.x * mi.x + p.y * mi.y + p.z * mi.z;
@@ -806,7 +814,7 @@ function shellDistanceRaw(fr: TileFrame, p: Vec3, rEye: number, r1: number, r2: 
     let qy = p.y - s * mi.y;
     let qz = p.z - s * mi.z;
     const ql = Math.sqrt(qx * qx + qy * qy + qz * qz);
-    let ang = -1;
+    let onArc = false;
     if (ql > 1e-12) {
       qx /= ql;
       qy /= ql;
@@ -814,17 +822,25 @@ function shellDistanceRaw(fr: TileFrame, p: Vec3, rEye: number, r1: number, r2: 
       // (A x q) . m >= 0 and (q x B) . m >= 0: the foot lies on the arc.
       const t1 = (A.y * qz - A.z * qy) * mi.x + (A.z * qx - A.x * qz) * mi.y + (A.x * qy - A.y * qx) * mi.z;
       const t2 = (qy * B.z - qz * B.y) * mi.x + (qz * B.x - qx * B.z) * mi.y + (qx * B.y - qy * B.x) * mi.z;
-      if (t1 >= 0 && t2 >= 0) ang = Math.asin(Math.min(1, -s));
+      onArc = t1 >= 0 && t2 >= 0;
     }
-    if (ang < 0) {
+    if (onArc) {
+      const sine = Math.min(1, -s);
+      if (sine < edgeSine) edgeSine = sine;
+    } else {
       const ca = Math.sqrt((p.x - A.x) * (p.x - A.x) + (p.y - A.y) * (p.y - A.y) + (p.z - A.z) * (p.z - A.z));
       const cb = Math.sqrt((p.x - B.x) * (p.x - B.x) + (p.y - B.y) * (p.y - B.y) + (p.z - B.z) * (p.z - B.z));
       const ch = Math.min(ca, cb);
-      ang = ch >= 2 ? Math.PI : 2 * Math.asin(ch / 2);
+      if (ch < chord) chord = ch;
     }
-    if (ang < best) best = ang;
   }
   if (inside) return Math.max(0, rEye - r2, r1 - rEye);
+  let best = Math.PI;
+  if (edgeSine !== Infinity) best = Math.asin(edgeSine);
+  if (chord !== Infinity) {
+    const ang = chord >= 2 ? Math.PI : 2 * Math.asin(chord / 2);
+    if (ang < best) best = ang;
+  }
   const rs = Math.min(r2, Math.max(r1, rEye * Math.cos(best)));
   const sh = Math.sin(best / 2);
   const dr = rEye - rs;
