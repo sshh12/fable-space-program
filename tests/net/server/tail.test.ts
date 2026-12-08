@@ -151,7 +151,8 @@ describe('the reservation tail of the kill row, without a kill: combined shape, 
       }
       const end = await ops();
       const s = storeOf(end);
-      report.whole = { transactions: end.store.transactions, lagP50Ms: round(s.lagP50), lagP99Ms: round(s.lagP99), lagMax: s.lagMax, commitP50Ms: round(end.store.commitP50), commitP99Ms: round(end.store.commitP99), destroyed: pilot.of('event').filter((m) => m.event.type === 'partDestroyed').length };
+      // (`reserve`: what the writer kept of its interval at the end and its measured parts, server/db/reserve.ts; `uptimeS`: the transactions a second are `transactions / uptimeS`.)
+      report.whole = { transactions: end.store.transactions, uptimeS: (end as { uptimeS?: number }).uptimeS ?? null, lagP50Ms: round(s.lagP50), lagP99Ms: round(s.lagP99), lagMax: s.lagMax, commitP50Ms: round(end.store.commitP50), commitP99Ms: round(end.store.commitP99), reserve: (end.store as { reserve?: unknown }).reserve ?? null, destroyed: pilot.of('event').filter((m) => m.event.type === 'partDestroyed').length };
       write();
       console.log(JSON.stringify(report, null, 1));
       if (ASSERT) expect(s.lagP99!, `the 99th percentile of a batch's age when it is durable (the row's 250 ms less a control tick; the largest: ${JSON.stringify(s.lagMax)})`).toBeLessThanOrEqual(BOUND_MS);

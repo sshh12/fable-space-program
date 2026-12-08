@@ -27,11 +27,14 @@
  */
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import type pg from 'pg';
+import { TICKS_PER_SECOND } from '@/core/contracts/net';
+import { CONTROL_TICK_STEPS } from '@/core/contracts/sim';
 import { DIRECTORY_TABLES, type DirectoryTable, type DirectoryWrite, type IslandCheckpoint, type JournalRow, type RemovalReason, type StoredUniverse, type StoredValue, type UniverseStorage, type VesselRow, type WorldlineRow } from '@/core/contracts/universe';
 import { docFromText, docToText } from '../doc';
 import { pack, unpack } from '../pack';
 import type { UsageRow } from '../usage';
 import type { Db } from './pool';
+import { probeTimerLateness, WriterReserve } from './reserve';
 import { VESSEL_STATE } from './schema';
 
 export interface StoreBatch {
@@ -286,12 +289,24 @@ export class PgStore implements UniverseStorage {
   private stopped = false;
   private readonly partitions = new Set<string>();
   readonly stats: StoreStats = { transactions: 0, batches: 0, rows: 0, bytes: 0, journalRows: 0, journalBytesRaw: 0, journalBytesStored: 0, checkpoints: 0, checkpointBytesStored: 0, commitMs: [], lagMs: [], lagMax: null, waiting: 0, paused: false };
+  /** WHAT THE WRITER KEEPS OF ITS INTERVAL, built from what is measured on this host (./reserve.ts). */
+  readonly reserve: WriterReserve;
 
-  constructor(private readonly opts: StoreOptions) {}
+  constructor(private readonly opts: StoreOptions) {
+    this.reserve = new WriterReserve({ intervalMs: opts.intervalMs, marginMs: opts.marginMs ?? null, tickMs: (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND });
+  }
 
-  /** The head the store holds (the last durable batch), read once at start: `durableSeq` goes on from it. */
+  /**
+   * The head the store holds (the last durable batch), read once at start: `durableSeq` goes on from it. THE HOST'S
+   * TIMER IS MEASURED HERE, before the first turn (`probeTimerLateness`, about 170 ms beside the read; a writer with a
+   * margin stated only): the reserve's lateness starts from it.
+   */
   async open(): Promise<number> {
-    const head = await this.opts.db.use('writer', async (c) => (await c.query<{ seq: string }>('select seq from store_head where id = 1')).rows[0]);
+    const [head, lateness] = await Promise.all([
+      this.opts.db.use('writer', async (c) => (await c.query<{ seq: string }>('select seq from store_head where id = 1')).rows[0]),
+      this.opts.marginMs !== undefined ? probeTimerLateness() : Promise.resolve([]),
+    ]);
+    this.reserve.seed(lateness);
     this.durableSeq = head ? Number(head.seq) : 0;
     this.takenSeq = this.durableSeq;
     return this.durableSeq;
@@ -326,28 +341,32 @@ export class PgStore implements UniverseStorage {
    * WHEN THE NEXT TRANSACTION BEGINS. `intervalMs` (250) IS THE AGE A BATCH MAY REACH BEFORE IT IS DURABLE, counted
    * from its hand-over: what a kill may roll back of a flight (15.1; the kill row's "at most 250 ms re-run"). So
    * the transaction of the oldest batch that waits begins when that batch is `intervalMs` old LESS what it still
-   * needs: the commit itself (the 95th percentile of the last 64, measured) and the margin of the setting
-   * (`marginMs`: the control tick whose step the batch holds, and the grain of a timer).
+   * needs: THE RESERVE (./reserve.ts): a control tick, the commit and the lateness of the writer's own timer, each
+   * at the 99th percentile of what was measured on this host, never less than the margin of the setting and the
+   * commits' 95th percentile (the reserve as it was), never more than half the interval. EVERY TURN SAYS HOW LATE
+   * IT FIRED past the delay it was armed for: the reserve's lateness is kept current by the turns themselves.
    *
    * (Until builder 8 the timer was armed for a whole interval when a transaction ENDED, whatever waited by then:
    * a batch handed over as a commit began waited for that commit, the interval and its own commit, 250 + 2 x 5
-   * to 40 ms, and the kill points lost up to 325 ms where the writer was "on time".)
+   * to 40 ms, and the kill points lost up to 325 ms where the writer was "on time". Until builder 16 the reserve
+   * was the margin and the commits' 95th percentile alone: on this Windows host a timer fires 0 to 15.6 ms late, and
+   * a turn late by most of a grain with a commit over its 95th percentile took a batch over the line.)
    */
   private arm(): void {
     if (this.timer !== null || this.paused || this.stopped || this.queue.length === 0) return;
     const oldest = this.handedAt.get(this.queue[0]!.seq) ?? performance.now();
     const delay = Math.max(0, this.opts.intervalMs - this.reserveMs() - (performance.now() - oldest));
+    const due = performance.now() + delay;
     this.timer = setTimeout(() => {
       this.timer = null;
+      this.reserve.late(performance.now() - due);
       void this.commit();
     }, delay);
   }
 
-  /** What the writer keeps of the interval for the commit and the margin, ms: never more than half of the interval. */
+  /** What the writer keeps of the interval, ms (`WriterReserve`): never more than half of the interval. */
   reserveMs(): number {
-    const recent = this.stats.commitMs.slice(-64).sort((a, b) => a - b);
-    const commit = recent.length === 0 ? 0 : recent[Math.min(recent.length - 1, Math.floor(recent.length * 0.95))]!;
-    return Math.min(this.opts.intervalMs / 2, (this.opts.marginMs ?? 0) + commit);
+    return this.reserve.reserveMs();
   }
 
   /** Write what waits now, and return when it is durable (a two-owner transition, a destructive outcome, a drain). */
@@ -430,6 +449,7 @@ export class PgStore implements UniverseStorage {
         const ms = end - t0;
         this.stats.commitMs.push(ms);
         if (this.stats.commitMs.length > 512) this.stats.commitMs.shift();
+        this.reserve.commit(ms);
         // (Hand-over to durable of the transaction's oldest batch: the wait for its turn and the commit.)
         const lag = end - handed;
         this.stats.lagMs.push(lag);
