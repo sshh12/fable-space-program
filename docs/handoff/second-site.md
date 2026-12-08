@@ -6,6 +6,16 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 ## STATE OF BUILDER 2 (read first; the first lines are always true)
 
+- FINAL (14:55Z, context spent): THE IMAGE GATE ON PAGES OF 47b959d7 (all of builder 2's code; g7, compare only,
+  `out/screens/second-site/baselines-final/`): 29 OF 33 THE SAME, 4 DIFFER - pad-noon 8,185 px (up to 162 levels),
+  pad-sunset 5,945 (106), shoreline 16,498 (163), sweep-app-pad (past its tolerance): THE FOUR VIEWS OF KA LAE'S
+  COAST WITH SURF, expected of item 4 (the surf's foam); NOT ATTRIBUTED BY A PAIR (no gate flown on 47b959d7 with
+  src/render/ocean as in e53344f0), and the crops were made by nobody: the .actual and .diff pictures are there, NOT
+  LOOKED AT. planet-render's hand-off names the same four as differing before any page change of theirs.
+  leo-night and leo-nadir-night are the same now. ITEM 2 flown green; ITEM 3 AFTER flown (vertical 4x p99 6.21 ->
+  5.00 ms; the line not met); ITEM 4 flown (Ka Lae's sheet gone, patches from 100 m left); NOT RUN: the residue pair
+  (a22050eb against 9fddc0b6), the ocean's ceilings and ahead-proof on the final ocean, item 5's B20.
+
 - BUILDER 2 (2026-12-08 from 11:40Z): items 1 (the proofs not run), 2 (`terrain-render-15`, the long lens), 3
   (`terrain-render-13`, `prepare`), 4 (`ocean-24`, near-shore foam), 5 (`terrain-render-12`) - section "Builder 2"
   at the end. ITEM 1: the gate on fc368786 31 of 33 (leo-night, leo-nadir-night: the exposure round's; every Ka Lae
