@@ -50,8 +50,19 @@ import { orbitOf } from './rails';
  * nascent pair was treated as then). An island is WRITTEN in version 3 only: one that was read from an older blob has,
  * from then on, the hash of its version-3 body, not that blob's. (A member's outcome blob, which has no version of its
  * own, states the protection too, as it states the reservation; the state form states it from form 3.)
+ *
+ * VERSION 4 (contact-docking, 2026-12-08; request contact-docking-5): a member's RESERVATION may be 'committed' (its
+ * byte 4, appended to the states; in the island body, in a queued `reservation` input, in the state copy and in every
+ * member outcome blob): the directory committed the admitted copy, and only a committed copy may be welded
+ * (`Island.weldable`). THE LAYOUT IS VERSION 3'S; WHAT CHANGED IS WHAT A BYTE MEANS: under version 3 the directory's
+ * commit was told as 'none' (universe-directory's 24388539), so a version-3 copy that is 'none' is a committed copy OR
+ * one admitted and never reserved, and nothing in the bytes tells which. A reader of this build takes versions 1 to 4
+ * and READS A VERSION-3 'none' AS 'none' - such a copy is not welded until the directory says 'committed' (the safe
+ * side: a weld of a passive vessel's copy puts the parts of the directory's row into another vessel, which the
+ * directory refuses to follow; a weld not made costs pairs, which the host bounds by the island's counts). A body of an
+ * older version cannot state 'committed' (`encodeIsland` refuses to write one that has a committed member).
  */
-export const ISLAND_CODEC_VERSION = 3;
+export const ISLAND_CODEC_VERSION = 4;
 /** The first version this build reads. */
 export const ISLAND_CODEC_FIRST_VERSION = 1;
 const MAGIC = [0x46, 0x53, 0x50, 0x49]; // "FSPI"
@@ -61,7 +72,8 @@ const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
 const MODES: readonly MemberMode[] = ['landed', 'rails', 'armed', 'integrated'];
 const EVENT_KINDS: readonly RailsEventKind[] = ['soiEnter', 'soiExit', 'atmosphere', 'impact', 'recheck', 'terrain'];
-const RESERVATIONS: readonly ReservationState[] = ['none', 'requested', 'granted', 'denied'];
+/** (Appended to, never reordered: the index is in the bytes. 'committed' came with version 4.) */
+const RESERVATIONS: readonly ReservationState[] = ['none', 'requested', 'granted', 'denied', 'committed'];
 const TIMERS: readonly IslandTimer[] = ['socketLost', 'socketBack', 'latchEnd', 'deadManRotation', 'deadManThrottle', 'graceEnd'];
 /** (Appended to, never reordered: the index is in the bytes of a queued input. `protect` came with version 3.) */
 const INPUT_KINDS: readonly IslandInput['kind'][] = ['controls', 'reference', 'command', 'seat', 'helm', 'add', 'remove', 'reservation', 'destruct', 'timer', 'rate', 'mergeAt', 'protect'];
@@ -250,10 +262,14 @@ function defsHashOf(deps: IslandDeps): string {
 /**
  * The whole island as bytes. `names` false leaves the NAMES block out (the body, and so the hash, is the same).
  * (`version` 1: the body as it was written before the seats stated a craft and the island retired ids; 2: before the
- * members stated their protection and the nascent pairs their birth; kept for what was recorded in them and for the
- * proof that this build reads them. Each says nothing of what came after it.)
+ * members stated their protection and the nascent pairs their birth; 3: before a reservation could be 'committed'; kept
+ * for what was recorded in them and for the proof that this build reads them. Each says nothing of what came after it,
+ * and an island with a committed member is not written in one: refused.)
  */
-export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 | 3 = ISLAND_CODEC_VERSION): Uint8Array {
+export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 | 3 | 4 = ISLAND_CODEC_VERSION): Uint8Array {
+  if (version < 4 && (island.recs.some((r) => r.reservation === 'committed') || island.queue.some((i) => i.kind === 'reservation' && i.state === 'committed'))) {
+    throw new IslandOpError('format', `an island with a committed copy is not written in version ${version} (a reservation 'committed' came with version 4)`);
+  }
   const defsHash = defsHashOf(island.deps);
   const b = new Writer();
   b.f64(island.tick);

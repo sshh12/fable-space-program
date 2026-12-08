@@ -51,7 +51,7 @@ import { inputOrder, type IslandImpl, type Seat } from './island';
 import type { RailsEventKind } from './rails';
 
 const MODES: readonly MemberMode[] = ['landed', 'rails', 'armed', 'integrated'];
-const RESERVATIONS: readonly ReservationState[] = ['none', 'requested', 'granted', 'denied'];
+const RESERVATIONS: readonly ReservationState[] = ['none', 'requested', 'granted', 'denied', 'committed'];
 const EVENT_KINDS: readonly RailsEventKind[] = ['soiEnter', 'soiExit', 'atmosphere', 'impact', 'recheck', 'terrain'];
 const ORIGINS: readonly NascentOrigin[] = ['separation', 'undock'];
 

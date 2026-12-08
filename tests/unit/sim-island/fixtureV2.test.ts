@@ -73,14 +73,14 @@ describe('a version-2 island blob written by the codec of before the step to ver
     expect(islandHash(bytes)).toBe(record.hashOfVersion2Body);
   });
 
-  it('this build decodes it to the island it was written from: the members, the seats in their craft, the nascent pairs of the undock and of the stage, the cooldown, nothing retired; NOTHING PROTECTED AND EVERY NASCENT PAIR BORN OF A SEPARATION (what version 2 treated them all as); and it hashes as its version-3 body from then on', () => {
-    expect(ISLAND_CODEC_VERSION).toBe(3);
+  it('this build decodes it to the island it was written from: the members, the seats in their craft, the nascent pairs of the undock and of the stage, the cooldown, nothing retired; NOTHING PROTECTED AND EVERY NASCENT PAIR BORN OF A SEPARATION (what version 2 treated them all as); and it hashes as its body of this build\'s version from then on', () => {
+    expect(ISLAND_CODEC_VERSION).toBe(4);
     const island = decodeIsland(s.deps, bytes);
     expect(describeIsland(island)).toEqual(record.at);
     expect(island.members.some((m) => m.protected)).toBe(false);
     expect(island.nascentPairs.map((p) => p.origin)).toEqual(record.at.nascentPairs.map(() => 'separation'));
     const anew = island.encode();
-    expect([anew[4], anew[5]]).toEqual([3, 0]);
+    expect([anew[4], anew[5]]).toEqual([4, 0]);
     expect(island.hash()).toBe(islandHash(anew));
     expect(island.hash()).not.toBe(record.hashOfVersion2Body);
     expect(decodeIsland(s.deps, anew).hash()).toBe(island.hash());

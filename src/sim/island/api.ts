@@ -128,7 +128,7 @@ export interface IslandMember {
   readonly trackHold: boolean;
   /** The head the member had as a passive vessel when it was admitted as a copy (ARCHITECTURE U4); null = not an admitted copy. */
   readonly admittedFromHead: number | null;
-  /** Where the reservation of an admitted copy stands. */
+  /** Where the reservation of an admitted copy stands ('committed': the directory committed it, and only then may a copy be welded). */
   readonly reservation: ReservationState;
   /** The host keeps the member apart from every weld (the `protect` input; `Island.weldable` has the rule). State: in the bytes and the hash. */
   readonly protected: boolean;
@@ -158,8 +158,15 @@ export type IslandCommand =
    */
   | { kind: 'controlPoint'; partKey: string | null };
 
-/** What the reservation of an admitted copy stands at (ARCHITECTURE U4). */
-export type ReservationState = 'none' | 'requested' | 'granted' | 'denied';
+/**
+ * What the reservation of an admitted copy stands at (ARCHITECTURE U4). 'none': not reserved (a member that is no
+ * copy is always 'none'; a copy is 'none' when admitted, and again when its reservation is released while it stays
+ * admitted); 'requested', 'granted', 'denied': the directory's words on a reservation; 'committed' (island codec
+ * version 4, request contact-docking-5): THE DIRECTORY COMMITTED THE COPY (U4) - it is this island's vessel, no longer a
+ * copy of a passive vessel the directory holds. Only a committed copy may be welded (`Island.weldable`): a copy that
+ * is 'none' is a passive vessel's, and a weld would put the parts of the directory's row into another vessel.
+ */
+export type ReservationState = 'none' | 'requested' | 'granted' | 'denied' | 'committed';
 
 /** Timer-derived inputs: the host turns up-time and wall-clock timers into "at tick k" (ARCHITECTURE 3, 7.2, U16). */
 export type IslandTimer =
@@ -725,7 +732,11 @@ export interface Island {
    * Full tier, debris by its vessel (`isDebris`: no command authority, nobody aboard, no chute open, no docked
    * link), a PIECE (its craft separated from another: a craft that was launched as one is somebody's ship,
    * wrecked or not), with no pilot, no seat, no attendance and no reservation; AND NOT PROTECTED BY THE HOST.
-   * The thresholds are the rules' `fragmentMergeMass` and `fragmentMergeDistance` (`contactTuning` of
+   * AN ADMITTED COPY (`admittedFromHead` not null) ONLY ONCE THE DIRECTORY HAS COMMITTED IT (reservation
+   * 'committed', island codec version 4; request contact-docking-5): a copy that is 'none' (admitted and never
+   * reserved, or its reservation released while it stays admitted) is a copy of a passive vessel the directory
+   * still holds, and is neither welded away nor takes a weld. (For the outcomes' debris tolerances a copy that is
+   * 'none' or 'committed' is debris, as every unreserved copy was until version 4.) The thresholds are the rules' `fragmentMergeMass` and `fragmentMergeDistance` (`contactTuning` of
    * src/sim/contact/tuning.ts). A replica is sent each weld as a `remove` and a `replace`; `AdvanceReport.merged`
    * has the lineage.
    *

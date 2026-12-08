@@ -1723,7 +1723,7 @@ export class IslandImpl implements Island {
       // grinds part and meet again within ticks; put right at every parting, each was told thirty times a second all
       // the same): judged by the debris tolerances as in the contact (`contactDue`), and put right, exactly and once,
       // when it has stayed apart that long - or goes on under the tolerances when it touches again before.
-      if (s.touch && s.ok && !r.removed && r.vessel.hold === null && !this.outcomes.has(r) && this.mergeable(r)) {
+      if (s.touch && s.ok && !r.removed && r.vessel.hold === null && !this.outcomes.has(r) && this.debris(r)) {
         s.apart ??= this.tick;
         if (this.tick - s.apart < this.followTicks) {
           if (this.contactDue(r, s, true)) this.outcomes.set(r, []);
@@ -1759,7 +1759,7 @@ export class IslandImpl implements Island {
    * tolerances against what a replica holds of it - EXCEPT A PIECE OF DEBRIS (the lead's order of 2026-12-03: THE
    * GRINDING PAIR). A wreck that grinds told every member of such a pair at every control tick (measured: the
    * tenth that grinds hardest leaves the 0.2 mm inside one control tick, and is 12 cm off after a whole second
-   * without a word, against a client's bound for a piece of 5 m). So, for a member that is DEBRIS (`mergeable`:
+   * without a word, against a client's bound for a piece of 5 m). So, for a member that is DEBRIS (`debris`:
    * a piece nobody flies, sits in, attends, reserves or protects - a piloted or targeted craft keeps the rule
    * above) and that was told before (it has a twin: the contact persists), an outcome is due
    *  - when it has left THE DEBRIS TOLERANCES (the rules' `debrisOutcomePositionTolerance` and `...Velocity...`,
@@ -1784,7 +1784,7 @@ export class IslandImpl implements Island {
     const turned = 2 * Math.acos(Math.min(1, Math.abs(a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z + a.q.w * b.q.w)));
     const t = this.tuning;
     if (dr <= t.outcomePositionTolerance && dv <= t.outcomeVelocityTolerance && turned <= t.outcomeAngleTolerance) return false;
-    if (!this.mergeable(rec)) return true;
+    if (!this.debris(rec)) return true;
     const d = this.debrisTolerance;
     const reach = structureOf(a).boundingRadius;
     const rim = v3.dist(a.w, b.w) * reach;
@@ -2360,7 +2360,7 @@ export class IslandImpl implements Island {
     const rec = this.byVesselId.get(vesselId);
     if (!rec || !this.inContact(vesselId)) return null;
     const t = this.tuning;
-    if (!this.mergeable(rec)) return { position: t.outcomePositionTolerance, velocity: t.outcomeVelocityTolerance, angle: t.outcomeAngleTolerance };
+    if (!this.debris(rec)) return { position: t.outcomePositionTolerance, velocity: t.outcomeVelocityTolerance, angle: t.outcomeAngleTolerance };
     const d = this.debrisTolerance;
     return { position: d.position, velocity: d.velocity, angle: d.position / structureOf(rec.vessel).boundingRadius };
   }
@@ -2907,9 +2907,23 @@ export class IslandImpl implements Island {
     return rec !== undefined && this.mergeable(rec);
   }
 
-  /** The member may be welded into another, or take another (`Island.weldable` has the rule; a protected member does neither). */
+  /**
+   * The member may be welded into another, or take another (`Island.weldable` has the rule; a protected member does
+   * neither): DEBRIS (`debris`) that is no admitted copy, or a copy THE DIRECTORY HAS COMMITTED (reservation 'committed',
+   * request contact-docking-5: a copy that is 'none' is a passive vessel's, whose parts are the directory's row).
+   */
   private mergeable(rec: Rec): boolean {
-    if (rec.removed || rec.attended || rec.pilot !== null || rec.reservation !== 'none' || rec.protected) return false;
+    return this.debris(rec) && (rec.admittedFromHead === null || rec.reservation === 'committed');
+  }
+
+  /**
+   * A PIECE OF DEBRIS as the outcomes judge one (the debris tolerances: `contactDue`, `contactTolerance`, the follow of a
+   * piece that left a contact) and as the weld rule starts from: a piece nobody flies, sits in, attends, reserves or
+   * protects. An unreserved copy ('none') and a committed one ('committed') are debris here alike, as every unreserved
+   * copy was until island codec version 4: what is due of them did not change with the weld rule.
+   */
+  private debris(rec: Rec): boolean {
+    if (rec.removed || rec.attended || rec.pilot !== null || (rec.reservation !== 'none' && rec.reservation !== 'committed') || rec.protected) return false;
     const v = rec.vessel;
     if (v.hold !== null || v.destroyed || v.parts.length === 0 || v.crafts.length !== 1 || v.crafts[0]!.parent === null || !isDebris(v)) return false;
     for (const seat of this.seats.values()) if (seat.vesselId === v.id) return false;
@@ -2976,7 +2990,8 @@ export class IslandImpl implements Island {
    * MEMORYLESS: it reads the pass's record of the one step (`PairPass.solved`: made by the step from the state
    * before it, so an island decoded at any tick has the same) and the states of the tick. What may be welded is
    * `mergeable`, as under the vessel budget: never a piloted, attended or reserved member, a craft that was
-   * launched as one, a member the host protects, a vessel held on the body. The same weld (`weld`).
+   * launched as one, a member the host protects, a vessel held on the body, an admitted copy the directory has not
+   * committed. The same weld (`weld`).
    */
   private weldTouching(): void {
     const budget = this.tuning.contactPairBudget;

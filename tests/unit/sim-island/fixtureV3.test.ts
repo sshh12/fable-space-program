@@ -11,15 +11,25 @@
  * protect and a reservation among them), its tick, the hash of its version-3 body, which members the weld rule of
  * the writing code may take (`weldable`), and how the writing code flew the island on for 600 ticks. The writer is
  * kept as out/scratch/contact-docking/b11/write-v3-fixture.test.ts (scratch).
+ *
+ * THIS BUILD (version 4) decodes it: every reservation as written - THE TWO COPIES THAT ARE 'none' STAY 'none', the one
+ * the directory had committed (version 3 was told a commit as 'none') and the one never reserved alike, for nothing in
+ * the bytes tells them apart - so NEITHER IS WELDABLE now (the writing code's weld rule took both); every other member's
+ * weldability is as written. The layout is version 3's: re-encoded in version 4 it is the same body, so the same hash.
+ * It steps on, tick for tick, as the same island encoded anew and decoded does; and it arrives where the writing code
+ * took it (no weld was made in those 600 ticks under either rule), to the bit of every vessel, the copies' weldability
+ * as version 4 reads it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { hashLibrary } from '@/core/defs/hash';
-import { decodeIsland, islandHash, type AdvanceReport, type Island } from '@/sim/island';
+import { decodeIsland, ISLAND_CODEC_VERSION, islandHash, type AdvanceReport, type Island } from '@/sim/island';
+import { encodeIsland } from '@/sim/island/codec';
+import type { IslandImpl } from '@/sim/island/island';
 import { encodeVessel, hashBytes } from '@/sim/vessel';
-import { loadLibrary, PILOT, setup, type Setup } from './helpers';
+import { input, loadLibrary, PILOT, setup, type Setup } from './helpers';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -71,6 +81,9 @@ const describeIsland = (i: Island): Described => ({
   captures: i.captures.length,
 });
 
+/** The record as version 4 reads it: an admitted copy that is 'none' is not weldable (request contact-docking-5); nothing else differs. */
+const asVersion4 = (d: Described): Described => ({ ...d, members: d.members.map((m) => (m.admittedFromHead !== null && m.reservation === 'none' ? { ...m, weldable: false } : m)) });
+
 const told = (i: Island, r: AdvanceReport): string => `${r.events.map((e) => e.type).join()} / ${r.ops.map((o) => `${o.body.op}:${o.vesselId}`).join()} / ${i.members.map((m) => `${m.vessel.id}:${m.pilot ?? '-'}`).join()} / ${i.hash()}`;
 
 describe('a version-3 island blob written by the codec of before the step to version 4 (fixtures/island-v3.bin)', () => {
@@ -81,10 +94,29 @@ describe('a version-3 island blob written by the codec of before the step to ver
     expect(islandHash(bytes)).toBe(record.hashOfVersion3Body);
   });
 
-  it('this build decodes it to the island it was written from, the copies with their reservations and what the weld rule may take', () => {
+  it("this build decodes it to the island it was written from, every reservation as written; THE TWO COPIES THAT ARE 'none' (one committed under version 3, one never reserved) ARE NOT WELDABLE NOW; re-encoded in version 4 it is the same body", () => {
+    expect(ISLAND_CODEC_VERSION).toBe(4);
     const island = decodeIsland(s.deps, bytes);
-    expect(describeIsland(island)).toEqual(record.at);
+    const copies = record.at.members.filter((m) => m.admittedFromHead !== null);
+    expect(copies.map((m) => [m.id, m.reservation, m.weldable])).toEqual([
+      ['old-a~apex-cover', 'none', true],
+      ['old-b~fairing#panel0', 'granted', false],
+      ['old-c~apex-cover', 'none', true],
+    ]);
+    expect(describeIsland(island)).toEqual(asVersion4(record.at));
+    expect(['old-a~apex-cover', 'old-c~apex-cover'].map((id) => island.weldable(id))).toEqual([false, false]);
+    const anew = island.encode();
+    expect([anew[4], anew[5]]).toEqual([4, 0]);
+    expect(anew.subarray(6)).toEqual(bytes.subarray(6));
     expect(island.hash()).toBe(record.hashOfVersion3Body);
+  });
+
+  it("an island of version 3 is not written with a committed copy: refused (the state came with version 4)", () => {
+    const island = decodeIsland(s.deps, bytes);
+    expect(island.applyInput(input(island.tick, { kind: 'reservation', vesselId: 'old-a~apex-cover', state: 'committed' }, 'directory')).accepted).toBe(true);
+    expect(island.weldable('old-a~apex-cover')).toBe(true);
+    expect(() => encodeIsland(island as IslandImpl, true, 3)).toThrow(/not written in version 3/);
+    expect(decodeIsland(s.deps, island.encode()).member('old-a~apex-cover')!.reservation).toBe('committed');
   });
 
   it("an island so restored steps on, tick for tick, as the same island encoded anew and decoded does - and arrives where the writing commit's code took it", () => {
@@ -106,6 +138,6 @@ describe('a version-3 island blob written by the codec of before the step to ver
       return;
     }
     expect(events).toEqual(record.flownOnByTheWritingCommit.events);
-    expect(describeIsland(restored)).toEqual(record.flownOnByTheWritingCommit.after);
+    expect(describeIsland(restored)).toEqual(asVersion4(record.flownOnByTheWritingCommit.after));
   });
 });
