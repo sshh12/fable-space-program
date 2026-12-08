@@ -26,7 +26,11 @@ MISSES FIRST (builder 15, running; 04:35Z):
   as in one call a pass (`b15/promptHeld.test.ts`, logs `b15/promptHeld-head.log`, `promptHeld-ov2.log`); on
   their pads it is told by the third pass. The clocks are told all the same: the server sends a session its two
   clock messages whenever their text changes, outside the take. NOT FLOWN ON A STACK.
-- NOT BEGUN: item 1's stack numbers (five under thrust, both shapes, three runs each); items 2, 3, 5.
+- **THE WORKER SHAPE'S MAIN THREAD IS STILL MISSED AFTER THE ONE CALL A PASS, AND SO IS ITS vCPU** (item 1's
+  series below): five under thrust with the islands in a worker, THE MAIN THREAD 8.2 % (7.7 to 8.4) = 1.64 % OF A
+  CORE A PILOT against the bound of 1.1 %, 0.197 vCPU (0.185 to 0.203) against the row's 0.15; one isolate 4.1 %
+  = 0.82 % a pilot, 0.140 vCPU (0.097 to 0.148): the row met by one isolate, 3 runs of 3.
+- NOT BEGUN: items 2, 3, 5.
 
 1. **ONE CALL OF THE DOOR A PASS FOR ALL SESSIONS IS IN (d37618bc; builder 14's diff as it stood at the cut, saved
    first: `b15/b14-uncommitted-shard.diff`)**. `ShardCore.pass` makes every session's island part (`partOf`) and
@@ -54,6 +58,27 @@ MISSES FIRST (builder 15, running; 04:35Z):
    Unit in the overlay: `tools/dev/boundaries.test.ts tests/unit/net tests/unit/server` 41 files, 346 passed, 2
    skipped, 5 red (headSnapshot and transport's stand-alone proxy, an export's own; wreckStream :375, :506, :537);
    `RIG_SHAPE=split tests/unit/server` 84 passed, 2 skipped, 1 red (headSnapshot); typecheck:paths OK.
+   **THE STACK, five pilots under thrust (`tests/net/server/five.test.ts`), THREE RUNS EACH SHAPE, ALTERNATING, worker
+   first** (`b15/runs.sh after<n> five+w five`; `node b15/five-sum.cjs after`; the before is builder 14's series of
+   00:29Z to 00:40Z on 2026-12-04, served 6e79b367 / a707c04c / 058c4edc, after d5c6ee43 and before this commit,
+   `node b15/five-sum.cjs --dir=../b14 before`). HOST STACK, never a pinned-image number. THE LOAD WAS NOT THE SAME:
+   the before ran with 1 to 3 of the gate's cpu slots held by others, the after with 0 to 2 (one gpu slot held
+   throughout both).
+   | Five under thrust | before (3 runs, b14) | after, d37618bc and on (3 runs) |
+   |---|---|---|
+   | THE WORKER SHAPE: the main thread | 8.9 % (8.4 to 10.7) = 1.77 % a pilot | **8.2 % (7.7 to 8.4) = 1.64 % a pilot** (bound 1.1 %) |
+   | ... vCPU | 0.220 (0.209 to 0.234) | **0.197 (0.185 to 0.203)** (row 0.15) |
+   | ... `seam.door` / `seam.exchange`, ms a second | 13.0 to 16.5 / 14.5 to 17.9 | 10.8 to 12.1 / 13.2 to 15.0 |
+   | ... in no section, ms a second | 37.6 to 47.3 | 33.8 to 36.2 |
+   | ONE ISOLATE: the main thread | 3.9 % (3.7 to 4.3) = 0.77 % a pilot | 4.1 % (4.0 to 4.7) = 0.82 % a pilot |
+   | ... vCPU | 0.127 (0.125 to 0.127) | 0.140 (0.097 to 0.148) |
+   Served: after1 ba711fef (worker) / e1b1021f; after2 e1b1021f / 9c75d828; after3 d519f8ec / d519f8ec (other
+   packages' commits between; every one holds d37618bc; reports `b15/five-five[-w]-after<n>.json`, logs
+   `b15/run-five[-w]-after<n>.log`). WHAT IT SAYS: the door's calls a pass fell from five to one and the seam's
+   door time with them (about 3 ms a second of the main thread); the worker shape's main thread is 1.6 % a pilot,
+   not 1.1: what is left is the exchanges of the mirror (13 to 15 ms a second: request universe-directory-31 item
+   1, the mirror's), the gateway's own work, and about 35 ms a second in no section. One isolate's numbers did not
+   move beyond the spread of the load.
 
 **BUILDER 14's RUNNING STATE (2026-12-03 from 23:28Z machine time, kept true at every commit; builder 13's list
 below it stands where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 14, IN ORDER: (1) what stood
