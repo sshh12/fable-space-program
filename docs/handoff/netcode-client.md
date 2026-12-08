@@ -74,8 +74,17 @@ STATE (the newest line is the truth):
   touchdown 9,216 -> 8,631 and 6,865 -> 6,727), whose links stalled 2.2 to 2.9 times as many units (10,256 -> 22,010
   ...): the injector draws a stall per unit sent (src/net/injector/model.ts), and the stream of 95576446 carries the
   `stepped` records (the universe's 261948cd came after d4cf4aba), so a `-stalls` flight is another flight at the link's
-  level - other stalls, other arrivals, other replays and lever stamps. Being proven tick by tick (the replica's rule on
-  and off, the records on and off: `probes/flightTicks.test.ts`).
+  level - other stalls, other arrivals, other replays and lever stamps. PROVEN TICK BY TICK on 1d1d5663
+  (`probes/flightTicks.test.ts`: every compared tick written down; `tickdiff.mjs`; `ticks-{A,B,C}.jsonl`): (A) the
+  stream without the records and the replica on its own rule REPRODUCES d4cf4aba's 401,202 TO THE TICK, every flight
+  and every stall count the same; (C) the records on and the replica following (the session's way): 400,366; (B) the
+  records on and the replica on its own rule (the six -stalls flights): THE SAME TICKS AS C IN EVERY FLIGHT, and the same
+  one unexplained. So THE REPLICA'S FOLLOWING MOVES NO COMPARED TICK (builder 10's reading, "rails advances land at other
+  ticks", is refuted); A against C: the twelve flights without stalls compare the very same ticks; in the six with stalls
+  13,417 ticks left and 12,581 came (the net 836), 99.9 % of them ticks at which both sides STEPPED (10 of 26,000 rails
+  landings): the same flight compared at other moments, because its link stalled at other moments. NOT THE LANDINGS'
+  MATTER; the canonical cut does not move it either. The count to be stated against 401,202 is therefore the stream's:
+  the records on the wire are the product's, the flights with stalls are other flights.
 - THE CANONICAL CUT (contact-docking builder 13; the lead names its commit): NOT YET NAMED.
 
 ## BUILDER 10 (2026-12-07): THE STEP SCHEDULE ON THE WIRE AND IN THE REPLAY - superseded by builder 11's section above where they differ
