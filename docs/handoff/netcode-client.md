@@ -44,8 +44,30 @@ STATE (the newest line is the truth):
   on the seat's craft) and 86e1c559 (her craft's commands from her seat; the helm passes by rule); the universe's
   e41e749c filed REQUEST netcode-client-8 (protocol 10, an `input` operation; open, waits on contact-docking-8): not in
   the lead's list for this round, not started.
-- CONTEXT: about 40 % left at this line.
-- ITEM 2 (the solo flights' one unexplained tick, rtt300-stalls; 400,366 settled ticks): BEING TRACED. THE COUNT'S MOVE,
+- CONTEXT: about 40 % left at the cure's line; about 33 % at item 2's trace.
+- THE PROOF OF 1d1d5663 (the cure) AT-HEAD: the unit suite 36 files, 328 passed, 2 skipped ON EACH STREAM
+  (`b11/unit-{stated,compact}-1d1d5663.log`; weldCut green on both: the welded piece a member through all 15 frames of the
+  cut, 41 parts in each, partsMissing 0).
+- ITEM 2, THE ONE UNEXPLAINED TICK: **TRACED - NOT A LANDING'S DIFFERENCE AND NOT THE REPLICA'S: THE COMPARISON WAS TAKEN 12
+  ms BEFORE THE ANSWER THE TICK DEPENDED ON.** Reproduced on ff03b088 and on 1d1d5663 (the same flight: 6,727 compared, 1
+  unexplained, 16,273 units stalled): `i5@112624168904` of the touchdown flight at rtt300-stalls, 765 m above the ground in
+  the powered descent (not at the touchdown). BOTH SIDES STEP EVERY TICK THERE (no rails advance on either side from ..896
+  to ..920: the server's records are runs of one, the replica `STEP` with `mustIntegrate` true). WHAT DIFFERS: the pilot's
+  own levers - the replica's `appliedControls` pitch 0.05512 / yaw -0.03937 (its sample i4517, stamped ..901), the
+  server's pitch 0.06299 / yaw 0 (the sample before it), and what follows of them (the RCS torques, the gimbal, the SAS
+  integral and timers, the pose by 0.4 mm). ONE TICK BEFORE AND BEFORE THAT: the pilot gave i4517 (stamp ..901), i4518
+  (..905), i4519 (..909) at 532,622 to 532,688 ms; a stall held them upstream, and the server applied ALL THREE AT ONCE AT
+  ..920 (late, `atOnce`) at 532,972 ms; their answers reached the replica at 533,350 ms - and the bot had compared ..904
+  at 533,338 ms, 12 ms before (its settled line is half a second of real time behind the newer of the two islands; this
+  answer came 728 ms after its sample). THE REPLICA IS THE SERVER'S ONCE TOLD: at 533,355 ms, every input queued at or
+  before ..904 answered and the re-time replayed, the replica's state of ..904 IS THE SERVER'S TO THE BIT (probe
+  `b11/probes/tdTrace.test.ts`, logs `td-1.txt` the diff, `td-2.txt` both sides' advances, inputs and answers, `td-3.txt`
+  the re-check). So the miss is the harness's settled line, not the replica's state: a tick is compared while an input of
+  the pilot's that acts on it is unanswered. NOT CURED, AT THE LEAD'S WORD ("do not paper it"): the line stays red with
+  this cause beside it; THE CURE PROPOSED (the package's harness, tests/net/client/harness/world.ts `Bot.compare`): no tick
+  is settled while an input of the pilot's queued at or before it is unanswered (the newer the answer, the later the
+  tick is compared, never skipped). The canonical cut does not touch it (no landing is in it).
+- ITEM 2, THE COUNT (400,366 where 401,202 stood): THE COUNT'S MOVE,
   READ FROM BUILDER 10's REPORTS (`b10/flights-{stated,compact}-{d4cf4aba,95576446}.jsonl`): THE 12 FLIGHTS WITHOUT STALLS
   COMPARED EXACTLY AS MANY TICKS ON BOTH COMMITS (6,525 ... 8,148, each the same, both streams); ALL 836 TICKS THAT LEFT
   ARE OF THE SIX `-stalls` FLIGHTS (ascent 3,576 -> 3,554 and 7,612 -> 7,533, entry 30,547 -> 30,597 and 61,463 -> 61,401,
