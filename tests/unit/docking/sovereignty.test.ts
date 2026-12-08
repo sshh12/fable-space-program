@@ -6,7 +6,8 @@
  *
  * THE SCENES: an Atoll station and two crew ferries, each ferry flown by its own pilot, docked at two of the station's
  * side ports (one vessel of three craft, two links). TWO PILOTED CRAFT: nobody aboard the station. THREE: the station
- * flown too. Only the helm commands (one helm or none); the helm passes by the host's `helm` input.
+ * flown too. What moves the whole vessel is the helm's; a pilot's own craft's commands are hers at the helm or not
+ * (`COMMAND_AUTHORITY`, ownCraft.test.ts); the helm is handed over by its holder (`helm`) or passes by rule.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { SimEvent } from '@/core/contracts/sim';
@@ -14,7 +15,7 @@ import { v3 } from '@/core/math/vec3';
 import type { Island } from '@/sim/island';
 import { findPartByKey } from '@/sim/vessel/ids';
 import { portsOf } from '@/sim/island/docking';
-import { HOST, input, islandAt, loadLibrary, PILOT, setup, type Setup } from '../sim-island/helpers';
+import { input, islandAt, loadLibrary, PILOT, setup, type Setup } from '../sim-island/helpers';
 import { arm, meet, middle } from './dockScenes';
 import { craft, FERRY, lowOrbit, STATION } from './scenes';
 
@@ -60,9 +61,11 @@ function command(island: Island, id: string, accountId: string, c: { kind: 'armP
   return r.outcome?.ok ? 'ok' : (r.outcome?.reason ?? 'refused');
 }
 
-/** The host gives the helm of the assembly to an account (her seat in the vessel keeps the craft she sits in). */
+/** The pilot at the helm of the assembly hands it to an account aboard (the `helm` input is the holder's: review 2's finding 2). */
 function helm(island: Island, id: string, accountId: string): void {
-  expect(island.applyInput(input(island.tick, { kind: 'helm', vesselId: id, pilot: accountId, craftId: null, controlPartKey: null }, HOST)).accepted).toBe(true);
+  const holder = island.member(id)!.pilot!;
+  expect(island.applyInput(input(island.tick, { kind: 'helm', vesselId: id, pilot: accountId, craftId: null, controlPartKey: null }, holder)).accepted).toBe(true);
+  expect(island.member(id)!.pilot).toBe(accountId);
 }
 
 const NOT_MINE = 'Not a port of your craft';
@@ -73,10 +76,12 @@ describe('craft sovereignty: a pilot arms only her craft\'s ports and undocks on
     const { island, id } = assembly(false);
     expect(island.seatOf(ANN)).toMatchObject({ vesselId: id, craftId: 'a-ferry' });
     expect(island.seatOf(BOB)).toMatchObject({ vesselId: id, craftId: 'b-ferry' });
-    // Whoever holds the helm first; the other is aboard and commands nothing.
+    // Whoever holds the helm first; the other is aboard and commands her own craft, nothing else (review 2's finding 2:
+    // this line asserted her own port refused 'Not at the helm'; ownCraft.test.ts has her undock first).
     const first = island.member(id)!.pilot!;
     const [me, them, mine, theirs] = first === ANN ? [ANN, BOB, 'a-ferry', 'b-ferry'] : [BOB, ANN, 'b-ferry', 'a-ferry'];
-    expect(command(island, id, them, { kind: 'undock', portId: `${theirs}/sc-port` })).toBe('Not at the helm');
+    expect(command(island, id, them, { kind: 'armPort', portId: `${theirs}/sc-port`, armed: true })).toBe('ok');
+    expect(command(island, id, them, { kind: 'armPort', portId: `${mine}/sc-port`, armed: true })).toBe(NOT_MINE);
     expect(command(island, id, me, { kind: 'armPort', portId: 'station/sc-c-port-3', armed: true })).toBe(NOT_MINE);
     expect(command(island, id, me, { kind: 'armPort', portId: 'station/sc-c-port-1', armed: false })).toBe(NOT_MINE);
     expect(command(island, id, me, { kind: 'armPort', portId: `${theirs}/sc-port`, armed: false })).toBe(NOT_MINE);

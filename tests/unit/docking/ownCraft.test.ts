@@ -13,7 +13,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { SimEvent } from '@/core/contracts/sim';
 import { v3 } from '@/core/math/vec3';
-import { decodeIsland, type Island } from '@/sim/island';
+import { COMMAND_AUTHORITY, decodeIsland, type Island } from '@/sim/island';
 import type { Vessel } from '@/sim/vessel';
 import { HOST, input, islandAt, loadLibrary, PILOT, setup, type Setup } from '../sim-island/helpers';
 import { arm, meet, middle } from './dockScenes';
@@ -65,17 +65,23 @@ function stacks(island: Island): Map<string, { next: number; lockout: number }> 
   return out;
 }
 
+/** The pilot at the helm hands it to an account aboard (the `helm` input is the holder's). */
+function handOver(island: Island, id: string, to: string): void {
+  const holder = island.member(id)!.pilot!;
+  expect(island.applyInput(input(island.tick, { kind: 'helm', vesselId: id, pilot: to, craftId: null, controlPartKey: null }, holder)).accepted).toBe(true);
+  expect(island.member(id)!.pilot).toBe(to);
+}
+
 const helmPart = (island: Island, id: string): string => {
   const v: Vessel = island.member(id)!.vessel;
   return `${v.crafts[v.parts[v.helm.controlPart]!.craft]!.craftId}/${v.parts[v.helm.controlPart]!.instanceId}`;
 };
 
 describe("the seat's craft, always: stage, abort and the control point act on the craft her seat sits in", () => {
-  it('THE HELM PASSED BY THE HOST WITHOUT A CRAFT (S2): her control point is a part of her craft; her stage fires her stack, never the station\'s', () => {
+  it('THE HELM HANDED OVER WITHOUT A CRAFT (S2; the reviewer passed it by the host): her control point is a part of her craft; her stage fires her stack, never the station\'s', () => {
     const { island, id } = assembly(true);
     expect(island.member(id)!.pilot).toBe(SAM);
-    expect(island.applyInput(input(island.tick, { kind: 'helm', vesselId: id, pilot: ANN, craftId: null, controlPartKey: null }, HOST)).accepted).toBe(true);
-    expect(island.member(id)!.pilot).toBe(ANN);
+    handOver(island, id, ANN);
     expect(command(island, id, ANN, { kind: 'controlPoint', partKey: 'station/sc-core' }).said).toBe('No such part on this craft');
     expect(command(island, id, ANN, { kind: 'controlPoint', partKey: 'a-ferry/sc-capsule' }).said).toBe('ok');
     expect(helmPart(island, id)).toBe('a-ferry/sc-capsule');
@@ -107,7 +113,7 @@ describe("the seat's craft, always: stage, abort and the control point act on th
     expect(r0.events.filter((e) => e.type === 'stageFired').map((e) => (e as { label: string }).label)).toEqual(['Service module jettison']);
     // The abort, on a fresh assembly at the same helm: her craft's sequence and lockout, nobody else's.
     const second = assembly(true);
-    expect(second.island.applyInput(input(second.island.tick, { kind: 'helm', vesselId: second.id, pilot: ANN, craftId: null, controlPartKey: null }, HOST)).accepted).toBe(true);
+    handOver(second.island, second.id, ANN);
     const was = stacks(second.island);
     const r = command(second.island, second.id, ANN, { kind: 'abort' });
     expect(r.said).toBe('ok');
@@ -119,7 +125,7 @@ describe("the seat's craft, always: stage, abort and the control point act on th
 
   it('HER CONTROL POINT IS HER SEAT\'S (island codec version 5): set at the helm to her port, it is the helm\'s control part, and it survives the island\'s bytes', () => {
     const { island, id } = assembly(true);
-    expect(island.applyInput(input(island.tick, { kind: 'helm', vesselId: id, pilot: ANN, craftId: null, controlPartKey: null }, HOST)).accepted).toBe(true);
+    handOver(island, id, ANN);
     expect(command(island, id, ANN, { kind: 'controlPoint', partKey: 'a-ferry/sc-port' }).said).toBe('ok');
     expect(island.seatOf(ANN)!.controlPart).toBe('a-ferry/sc-port');
     expect(helmPart(island, id)).toBe('a-ferry/sc-port');
@@ -130,5 +136,98 @@ describe("the seat's craft, always: stage, abort and the control point act on th
     expect(command(island, id, ANN, { kind: 'controlPoint', partKey: null }).said).toBe('ok');
     expect(island.seatOf(ANN)!.controlPart).toBeNull();
     expect(helmPart(island, id)).toBe('a-ferry/sc-capsule');
+  });
+});
+
+describe("her own craft's commands from her seat, at the helm or not (COMMAND_AUTHORITY); the helm passes by rule", () => {
+  it('THE TABLE: every command is of her craft or of the helm, and nothing else', () => {
+    expect(Object.entries(COMMAND_AUTHORITY).filter(([, w]) => w === 'craft').map(([k]) => k).sort()).toEqual(['abort', 'armPort', 'controlPoint', 'legs', 'lights', 'stage', 'undock']);
+    expect(Object.entries(COMMAND_AUTHORITY).filter(([, w]) => w === 'helm').map(([k]) => k).sort()).toEqual(['fineControl', 'rcs', 'sas', 'sasMode']);
+  });
+
+  it('TWO VISITORS AT A STATION NOBODY IS ABOARD (S3): THE ONE NOT AT THE HELM UNDOCKS FIRST, and flies off at the helm of her own ferry; the other keeps the helm of the rest', () => {
+    const { island, id } = assembly(false, 4);
+    const first = island.member(id)!.pilot!;
+    const [them, theirs] = first === ANN ? [BOB, 'b-ferry'] : [ANN, 'a-ferry'];
+    expect(command(island, id, them, { kind: 'undock', portId: `${theirs}/sc-port` }).said).toBe('ok');
+    expect(island.members).toHaveLength(2);
+    expect(island.seatOf(them)).toMatchObject({ vesselId: theirs, craftId: theirs });
+    expect(island.member(theirs)!.pilot).toBe(them);
+    const rest = island.members.find((m) => m.vessel.id !== theirs)!.vessel.id;
+    expect(island.member(rest)!.pilot).toBe(first);
+  });
+
+  it("THE STATION FLOWN BY ITS OWNER (S2): a visitor who is not at the helm arms her port, fires her stack, switches her lights and undocks her ferry; what moves the whole vessel she may not; the owner's stack and lights are his", () => {
+    const { island, id } = assembly(true);
+    expect(island.member(id)!.pilot).toBe(SAM);
+    expect(command(island, id, ANN, { kind: 'armPort', portId: 'a-ferry/sc-port', armed: true }).said).toBe('ok');
+    expect(command(island, id, ANN, { kind: 'armPort', portId: 'station/sc-c-port-3', armed: true }).said).toBe('Not a port of your craft');
+    for (const c of [{ kind: 'sas', on: true }, { kind: 'sasMode', mode: 'prograde' }, { kind: 'rcs', on: true }, { kind: 'fineControl', on: true }]) expect(command(island, id, ANN, c).said).toBe('Not at the helm');
+    expect(command(island, id, ANN, { kind: 'legs' }).said).toBe('No landing legs');
+    // Her lights: hers only (the station's stay as its owner left them).
+    const lamps = (craftId: string): boolean[] => {
+      const v = island.member(island.seatOf(ANN)!.vesselId)!.vessel;
+      return v.parts.filter((p) => v.crafts[p.craft]!.craftId === craftId).flatMap((p) => p.modules.filter((m) => m.type === 'light').map((m) => (m as { on: boolean }).on));
+    };
+    const stationLamps = lamps('station');
+    expect(stationLamps.length).toBeGreaterThan(0);
+    expect(lamps('a-ferry').length).toBeGreaterThan(0);
+    expect(lamps('a-ferry').some((on) => on)).toBe(false);
+    expect(command(island, id, ANN, { kind: 'lights' }).said).toBe('ok');
+    expect(lamps('station')).toEqual(stationLamps);
+    expect(lamps('a-ferry').every((on) => on)).toBe(true);
+    const before = stacks(island);
+    const staged = command(island, id, ANN, { kind: 'stage' });
+    expect(staged.said).toBe('ok');
+    expect(staged.events.filter((e) => e.type === 'stageFired').map((e) => (e as { label: string }).label)).toEqual(['Service module jettison']);
+    expect(stacks(island).get('station')).toEqual(before.get('station'));
+    expect(island.member(island.seatOf(SAM)!.vesselId)!.pilot).toBe(SAM);
+    // Her undock, not at the helm: she leaves at the helm of her own ferry; Sam keeps his.
+    const asm = island.seatOf(ANN)!.vesselId;
+    expect(command(island, asm, ANN, { kind: 'undock', portId: 'a-ferry/sc-port' }).said).toBe('ok');
+    const hers = island.seatOf(ANN)!.vesselId;
+    expect(hers).not.toBe(island.seatOf(SAM)!.vesselId);
+    expect(island.member(hers)!.pilot).toBe(ANN);
+    expect(island.member(island.seatOf(SAM)!.vesselId)!.pilot).toBe(SAM);
+    // An account not aboard commands nothing of a vessel.
+    expect(command(island, island.seatOf(SAM)!.vesselId, ANN, { kind: 'stage' }).said).toBe('Not aboard this vessel');
+    expect(command(island, island.seatOf(SAM)!.vesselId, ANN, { kind: 'sas', on: true }).said).toBe('Not at the helm');
+  });
+
+  it('THE HELM VACATED AND PASSED BY RULE: to the pilot aboard whose craft holds the root, else the first aboard; told; the hand-over is the holder\'s alone, to a pilot aboard', () => {
+    const { island, id } = assembly(true);
+    expect(island.member(id)!.vessel.crafts[island.member(id)!.vessel.parts[0]!.craft]!.craftId).toBe('station');
+    // Only the holder hands the helm over, and only to a pilot aboard.
+    expect(island.applyInput(input(island.tick, { kind: 'helm', vesselId: id, pilot: ANN, craftId: null, controlPartKey: null }, BOB)).reason).toBe('Not at the helm');
+    expect(island.applyInput(input(island.tick, { kind: 'helm', vesselId: id, pilot: 'nobody', craftId: null, controlPartKey: null }, SAM)).reason).toBe('The helm is handed to a pilot aboard');
+    expect(island.applyInput(input(island.tick, { kind: 'helm', vesselId: id, pilot: ANN, craftId: null, controlPartKey: null }, HOST)).reason).toBe('Not at the helm');
+    handOver(island, id, ANN);
+    expect(helmPart(island, id)).toBe('a-ferry/sc-capsule');
+    // Ann leaves her seat: the helm passes AT ONCE to Sam, whose craft holds the root, at his craft; told.
+    const left = island.applyInput(input(island.tick, { kind: 'seat', vesselId: id, aboard: false }, ANN));
+    expect(left.accepted).toBe(true);
+    expect(island.member(id)!.pilot).toBe(SAM);
+    expect(helmPart(island, id)).toBe('station/sc-core');
+    // Sam leaves: nobody's craft holds the root, so the first pilot aboard - Bob - at his craft.
+    const r = island.applyInput(input(island.tick, { kind: 'seat', vesselId: id, aboard: false }, SAM));
+    expect(r.accepted).toBe(true);
+    expect(island.member(id)!.pilot).toBe(BOB);
+    expect(helmPart(island, id)).toBe('b-ferry/sc-capsule');
+    // The last leaves: vacant; the first pilot seated takes it.
+    island.applyInput(input(island.tick, { kind: 'seat', vesselId: id, aboard: false }, BOB));
+    expect(island.member(id)!.pilot).toBeNull();
+    expect(island.applyInput(input(island.tick, { kind: 'seat', vesselId: id, aboard: true, craftId: 'station' }, SAM)).accepted).toBe(true);
+    expect(island.member(id)!.pilot).toBe(SAM);
+  });
+
+  it('THE HELM\'S HOLDER UNDOCKS: the helm of the vessel she left passes by rule (to the owner whose craft holds the root), told by `helmChanged` in the step', () => {
+    const { island, id } = assembly(true);
+    handOver(island, id, BOB);
+    const r = island.applyInput(input(island.tick, { kind: 'command', vesselId: id, command: { kind: 'undock', portId: 'b-ferry/sc-port' } }, BOB));
+    expect(r.outcome?.ok).toBe(true);
+    expect(island.member('b-ferry')!.pilot).toBe(BOB);
+    const rest = island.seatOf(SAM)!.vesselId;
+    expect(island.member(rest)!.pilot).toBe(SAM);
+    expect((r.report?.events ?? []).filter((e) => e.type === 'helmChanged').map((e) => [e.vesselId, (e as { accountId: string | null }).accountId])).toContainEqual([rest, SAM]);
   });
 });

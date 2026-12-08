@@ -45,7 +45,7 @@ import {
   vesselClearance,
   rideBody,
   setFineControl,
-  setLights,
+  toggleLights,
   setRcsEnabled,
   setSasEnabled,
   setSasHoldDirection,
@@ -92,7 +92,7 @@ import {
   type StepMode,
   type ThresholdOutcome,
 } from './api';
-import { POSE_CORRECTION_MAX_ANGLE, POSE_CORRECTION_MAX_DISTANCE, POSE_CORRECTION_MAX_RATE, POSE_CORRECTION_MAX_SPEED } from './api';
+import { COMMAND_AUTHORITY, POSE_CORRECTION_MAX_ANGLE, POSE_CORRECTION_MAX_DISTANCE, POSE_CORRECTION_MAX_RATE, POSE_CORRECTION_MAX_SPEED } from './api';
 import { ArmedTier, type ArmedModel } from './armed';
 import { GROUND_GATE_MARGIN, groundGate, IslandEnv, regimeAltitude, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
@@ -3631,7 +3631,11 @@ export class IslandImpl implements Island {
         const rec = this.rec(input.vesselId);
         const seat = this.seats.get(input.accountId);
         if (!rec) return refuse('No vessel');
-        if (!seat || seat.vesselId !== input.vesselId || rec.pilot !== input.accountId) return refuse('Not at the helm');
+        // WHO COMMANDS WHAT (`COMMAND_AUTHORITY`, the one table): a command of her own craft from her seat, at the helm or
+        // not; what moves the whole vessel from the helm alone.
+        const helmOnly = COMMAND_AUTHORITY[input.command.kind] === 'helm';
+        if (!seat || seat.vesselId !== input.vesselId) return refuse(helmOnly ? 'Not at the helm' : 'Not aboard this vessel');
+        if (helmOnly && rec.pilot !== input.accountId) return refuse('Not at the helm');
         if (!rec.controllable) return refuse(NO_AUTHORITY);
         const saved = this.report;
         this.report = emptyReport();
@@ -3665,50 +3669,57 @@ export class IslandImpl implements Island {
           if (old) {
             const prev = this.rec(old.vesselId);
             if (prev && prev !== rec) {
-              if (prev.pilot === input.accountId) prev.pilot = null;
               old.vesselId = rec.vessel.id;
               old.craftId = craftId ?? this.helmCraftId(rec);
+              old.controlPart = null;
               prev.attended = this.seated(prev);
-            } else if (craftId !== null) old.craftId = craftId;
+              // The helm she left passes by rule (`passHelm`).
+              if (prev.pilot === input.accountId) {
+                prev.pilot = null;
+                this.passHelm(prev);
+              }
+            } else if (craftId !== null && craftId !== old.craftId) {
+              old.craftId = craftId;
+              old.controlPart = null;
+            }
           } else this.seats.set(input.accountId, this.newSeat(input.accountId, rec, craftId));
-          // A vacant helm is taken at once; an occupied one stays with its pilot until a `helm` input grants it.
-          if (rec.pilot === null) rec.pilot = input.accountId;
+          // A vacant helm is taken at once, at her craft and her control point; an occupied one stays with its pilot
+          // until she hands it over (`helm`) or leaves (`passHelm`).
+          if (rec.pilot === null) this.giveHelm(rec, this.seats.get(input.accountId)!, false);
           rec.attended = true;
           this.wake(rec);
         } else {
           if (this.seats.get(input.accountId)?.vesselId === rec.vessel.id) this.seats.delete(input.accountId);
-          if (rec.pilot === input.accountId) rec.pilot = null;
           rec.attended = this.seated(rec);
+          // The helm she left passes by rule (`passHelm`).
+          if (rec.pilot === input.accountId) {
+            rec.pilot = null;
+            this.passHelm(rec);
+          }
         }
         return ok;
       }
       case 'helm': {
+        // A DELIBERATE HAND-OVER (the lead's decision of 2026-12-08 on review 2's finding 2): sent BY THE PILOT AT THE HELM,
+        // to a pilot seated aboard (herself: another craft or control part). Nothing else is needed for the helm to move:
+        // it passes by rule when its holder leaves (`passHelm`), and a vacant helm is taken by the first pilot seated.
         const rec = this.rec(input.vesselId);
         if (!rec) return refuse('No vessel');
         const v = rec.vessel;
-        v.helm.accountId = input.pilot;
-        if (input.craftId !== null) {
-          const craft = v.crafts.findIndex((c) => c.craftId === input.craftId);
-          if (craft < 0) return refuse('No such craft');
-          v.helm.craft = craft;
-        }
+        if (rec.pilot === null || rec.pilot !== input.accountId) return refuse('Not at the helm');
+        const seat = input.pilot === null ? undefined : this.seats.get(input.pilot);
+        if (!seat || seat.vesselId !== v.id) return refuse('The helm is handed to a pilot aboard');
+        // Her craft (or the craft named) and her control point (or the part named).
+        const craft = v.crafts.findIndex((c) => c.craftId === (input.craftId ?? seat.craftId));
+        if (craft < 0) return refuse('No such craft');
+        let part = this.controlIndex(rec, seat, craft);
         if (input.controlPartKey !== null) {
-          const part = v.parts.findIndex((p) => `${v.crafts[p.craft]!.craftId}/${p.instanceId}` === input.controlPartKey);
+          part = v.parts.findIndex((p) => `${v.crafts[p.craft]!.craftId}/${p.instanceId}` === input.controlPartKey);
           if (part < 0) return refuse('No such part');
-          v.helm.controlPart = part;
         }
-        // The pilot that was at the helm keeps its seat (it is aboard still); the new one is seated if it was not.
-        rec.pilot = input.pilot;
-        if (input.pilot !== null) this.wake(rec);
-        if (input.pilot !== null) {
-          const seat = this.seats.get(input.pilot);
-          if (!seat) this.seats.set(input.pilot, this.newSeat(input.pilot, rec));
-          else if (seat.vesselId !== v.id) {
-            // (A seat that comes from another vessel is a seat in the craft of the helm she is given; one in this vessel keeps the craft she sits in.)
-            seat.vesselId = v.id;
-            seat.craftId = this.helmCraftId(rec);
-          }
-        }
+        v.helm = { accountId: input.pilot, craft, controlPart: part };
+        rec.pilot = seat.accountId;
+        this.wake(rec);
         this.report.events.push({ type: 'helmChanged', ut: this.ut, vesselId: v.id, accountId: input.pilot, callsign: null, craftId: v.crafts[v.helm.craft]!.craftId });
         return ok;
       }
@@ -3790,9 +3801,13 @@ export class IslandImpl implements Island {
             seat!.controls.throttle = 0;
             break;
           case 'graceEnd':
-            if (rec.pilot === input.accountId) rec.pilot = null;
             this.seats.delete(input.accountId);
             rec.attended = this.seated(rec);
+            // The helm she left passes by rule (`passHelm`).
+            if (rec.pilot === input.accountId) {
+              rec.pilot = null;
+              this.passHelm(rec);
+            }
             break;
         }
         return ok;
@@ -3877,9 +3892,12 @@ export class IslandImpl implements Island {
       case 'rcs':
         setRcsEnabled(twin, c.on);
         return true;
-      case 'lights':
-        setLights(twin, !twin.lightsOn);
+      case 'lights': {
+        const craft = craftId === null ? twin.helm.craft : twin.crafts.findIndex((x) => x.craftId === craftId);
+        if (craft < 0) return false;
+        toggleLights(twin, craft);
         return true;
+      }
       case 'fineControl':
         setFineControl(twin, c.on);
         return true;
@@ -3969,13 +3987,17 @@ export class IslandImpl implements Island {
         setRcsEnabled(v, c.on);
         return null;
       case 'legs': {
-        const evs = toggleLegs(v, ut);
+        // Her craft's legs (`toggleLegs` of a craft; a vessel of one craft: all of them, as ever).
+        if (craft < 0) return 'No such craft';
+        const evs = toggleLegs(v, ut, craft);
         if (evs.length === 0) return 'No landing legs';
         for (const ev of evs) this.report.events.push(ev);
         return null;
       }
       case 'lights':
-        setLights(v, !v.lightsOn);
+        // Her craft's lights (`toggleLights`; a vessel of one craft: the vessel's switch, as ever).
+        if (craft < 0) return 'No such craft';
+        toggleLights(v, craft);
         return null;
       case 'fineControl':
         setFineControl(v, c.on);
@@ -4134,12 +4156,47 @@ export class IslandImpl implements Island {
     }
     const moved = aboard.some((s) => s.vesselId !== id);
     for (const p of all) {
-      if (p.pilot === null && (p !== rec || left)) {
-        const seat = aboard.find((s) => s.vesselId === p.vessel.id && s.craftId !== null && holds(p, s.craftId));
-        if (seat) takes(p, seat);
-      }
+      // A helm the division left vacant passes by rule (`passHelm`), told.
+      if (p.pilot === null && (p !== rec || left)) this.passHelm(p);
       if (p !== rec || moved) p.attended = this.seated(p);
     }
+  }
+
+  /**
+   * THE HELM PASSES BY RULE (the lead's decision of 2026-12-08 on review 2's finding 2): when the pilot at a vessel's helm
+   * leaves it - a division that takes her away (`reseat`), her seat vacated (`seat` with `aboard` false, the reconnect
+   * grace ended), her seat taken into another vessel - the helm goes AT ONCE, the island's own decision at that tick, to
+   * THE PILOT ABOARD WHOSE CRAFT HOLDS THE VESSEL'S ROOT PART; when nobody's does, to the first pilot aboard in the order of
+   * accounts (a vacant helm is granted at once to a pilot aboard, ARCHITECTURE 7.5); nobody aboard: it stays vacant, and the
+   * first pilot seated takes it. She takes it at her craft and her control point, and it is told (`helmChanged`). No
+   * request and no host input: the `helm` input stays for a deliberate hand-over, by the holder to a pilot aboard.
+   */
+  private passHelm(rec: Rec): void {
+    if (rec.pilot !== null || rec.removed) return;
+    const v = rec.vessel;
+    const root = v.parts.length > 0 ? (v.crafts[v.parts[0]!.craft]?.craftId ?? null) : null;
+    let first: Seat | null = null;
+    let owner: Seat | null = null;
+    for (const s of this.seats.values()) {
+      if (s.vesselId !== v.id) continue;
+      if (first === null || byId(s.accountId, first.accountId) < 0) first = s;
+      if (s.craftId !== null && s.craftId === root && (owner === null || byId(s.accountId, owner.accountId) < 0)) owner = s;
+    }
+    const seat = owner ?? first;
+    if (seat !== null) this.giveHelm(rec, seat, true);
+  }
+
+  /**
+   * A pilot aboard takes a vessel's helm: at the craft her seat sits in and her control point. `told`: the island's own
+   * decision (`passHelm`), told by `helmChanged`; a vacant helm taken by the host's `seat` input is the host's to know.
+   */
+  private giveHelm(rec: Rec, seat: Seat, told: boolean): void {
+    const v = rec.vessel;
+    rec.pilot = seat.accountId;
+    const craft = seat.craftId === null ? -1 : v.crafts.findIndex((c) => c.craftId === seat.craftId);
+    if (craft >= 0) v.helm = { accountId: v.helm.accountId, craft, controlPart: this.controlIndex(rec, seat, craft) };
+    this.wake(rec);
+    if (told) this.report.events.push({ type: 'helmChanged', ut: this.ut, vesselId: v.id, accountId: seat.accountId, callsign: null, craftId: v.crafts[v.helm.craft]!.craftId });
   }
 
   /** The operations module's way in: the pieces of `applyOp` that touch the island's own lists. */

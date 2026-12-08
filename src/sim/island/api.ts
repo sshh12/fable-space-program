@@ -159,6 +159,34 @@ export type IslandCommand =
   | { kind: 'controlPoint'; partKey: string | null };
 
 /**
+ * WHO COMMANDS WHAT - THE ONE TABLE (the lead's decision of 2026-12-08 on review 2's finding 2, by ARCHITECTURE 7.5: "each
+ * owner's commands for their own craft are always accepted"; an undock "is always possible"). The island's command input
+ * reads it (`IslandImpl.applyNow`); a client may read it to know what a pilot who is not at the helm can press.
+ *  - 'craft': A COMMAND OF THE PILOT'S OWN CRAFT, accepted from her seat WHETHER OR NOT SHE IS AT THE HELM, acting on the
+ *    craft her seat sits in and nothing else: her stage stack (`stage`) and its abort sequence (`abort`), her craft's ports
+ *    armed or disarmed (`armPort`), an undock of a link one side of which is her craft (`undock`), her control point
+ *    (`controlPoint`), her craft's lights (`lights`) and landing legs (`legs`).
+ *  - 'helm': WHAT MOVES THE WHOLE VESSEL, the helm's alone: the SAS and its mode (`sas`, `sasMode`), the RCS switch (`rcs`),
+ *    fine control (`fineControl`). The levers - the throttle, the attitude and the translation levers (`controls`) - and the
+ *    navball's reference (`reference`) are inputs of their own, and the helm's alone too.
+ * An account with no seat in the vessel commands nothing of it ('Not aboard this vessel' for a craft's command, 'Not at the
+ * helm' for the helm's).
+ */
+export const COMMAND_AUTHORITY: { readonly [K in IslandCommand['kind']]: 'craft' | 'helm' } = {
+  stage: 'craft',
+  abort: 'craft',
+  armPort: 'craft',
+  undock: 'craft',
+  controlPoint: 'craft',
+  lights: 'craft',
+  legs: 'craft',
+  sas: 'helm',
+  sasMode: 'helm',
+  rcs: 'helm',
+  fineControl: 'helm',
+};
+
+/**
  * What the reservation of an admitted copy stands at (ARCHITECTURE U4). 'none': not reserved (a member that is no
  * copy is always 'none'; a copy is 'none' when admitted, and again when its reservation is released while it stays
  * admitted); 'requested', 'granted', 'denied': the directory's words on a reservation; 'committed' (island codec

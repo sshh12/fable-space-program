@@ -67,6 +67,10 @@ import { orbitOf } from './rails';
  * (`Seat.controlPart`, an optional part key after the craft she sits in): the part of her craft she flies it from, null
  * for her craft's command part. A reader of this build takes versions 1 to 5: a seat of an older body states none (null:
  * her craft's command part). An island with a seat that states one is not written in an older version (refused).
+ * VERSION 5 IS ONE VERSION FOR THE WHOLE OF REVIEW 2'S FIX ROUND (the lead's word of 2026-12-08: nothing has stored
+ * version-5 bytes yet - no deployment, no checkpoint outside the day's tests): what a later item of that round adds to the
+ * island's bytes goes into 5, not into 6; the version-5 fixture is written from an export when the round's last change of
+ * the bytes is in.
  */
 export const ISLAND_CODEC_VERSION = 5;
 /** The first version this build reads. */

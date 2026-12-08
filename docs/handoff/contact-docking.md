@@ -8,6 +8,15 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 13, RUNNING (a little over half my context left): **f27cac62 (C, CODEC VERSION 5) PROVEN ON ITS
+  EXPORT**: golden flight 38 of 39, d534fd6218d2189d at 596,915 steps, the tile identity the one red
+  (b13/mission-f27cac62.log); the seven-directory gate 251 passed, the known 5 red only (b13/gate-f27cac62.log). **B (FINDING
+  2) BUILT, BEING COMMITTED - WHAT A COMMAND DOES CHANGES**: `COMMAND_AUTHORITY` (one table: her craft's commands from her
+  seat at the helm or not; what moves the vessel the helm's), the helm passes BY RULE when its holder leaves (to the pilot
+  whose craft holds the root, else the first aboard; `helmChanged`), the `helm` input the holder's hand-over to a pilot
+  aboard (the HOST's helm inputs are refused now: no host sends one, review 2). The lead's word on version 5 (one version
+  for the round) is in the codec's header. Next: E (the canonical cut), then D, F, G.
+
 - 2026-12-08, builder 13, RUNNING (about two thirds of my context left): **b4b5bd3a (A) PROVEN ON ITS EXPORT**: golden
   flight 38 of 39, the step count and d534fd6218d2189d passed, the tile identity the one red (b13/mission-b4b5bd3a.log);
   the seven-directory gate 249 passed, 5 red - the known only (transport proxy, wreckStream :383 :514 :545 as builder 15
@@ -3141,7 +3150,8 @@ directories of the gate on its own export: `b13/mission-<sha>.log`, `b13/gate-<s
 | line | finding | state | commit | the reviewer's probe | the package's case |
 |---|---|---|---|---|---|
 | F-t | the tests: the fixtures' continuations skip themselves when the library's hash moves; island-v3.bin written from a dirty tree | CURED: island-v3.bin written again BY THE EXPORT OF e3c6f58b (the same bytes but the definitions label: 68b82b43970510c7 was the dirty tree's, 9cb0e3f572d39847 is the commit's); island-v4.bin NEW, by the export of b4b5bd3a (the last of version 4); fixtureV1 to V4 hold the continuation in the record's own label whatever the day's definitions (no skip), V3 and V4 the blob written again in its version byte for byte (`relabelDefs`) | 0514d546 | `n-bytes` | fixtureV1..V4 (16): over b4b5bd3a's sources 13 passed before the version-5 cases were added |
-| C | 3 (MAJOR): `stage`, `abort`, `controlPoint` act on the helm's craft | CURED: THE SEAT'S CRAFT, ALWAYS (18.3); a seat's control point is hers: ISLAND CODEC VERSION 5 | (C's commit) | `n-sovereignty` S2, S2b | `ownCraft.test.ts` (3 of C): the helm passed by the host without a craft (S2) and a helm its holder left taken again (S2b): her stage fires "Service module jettison" of her stack, the station's and Bob's stacks unchanged; her abort sets her craft's lockout only; her control point the station's core refused, her capsule and her port accepted, kept through the bytes. Red before on 0514d546 (b13/red-before-C.log). sovereignty.test.ts :86 asserted unconditionally; openLines' two stage-undock cases seat the pilot in the craft whose stack they fire |
+| B | 2 (MAJOR): a pilot not at the helm cannot undock her own craft; nothing passes the helm | CURED: THE TABLE (`COMMAND_AUTHORITY`) and THE HELM BY RULE (18.4) | (B's commit) | `n-sovereignty` S2, S2b, S3 | `ownCraft.test.ts` (5 of B): the table; two visitors at an empty station, the second undocks first (S3); the station flown by its owner, a visitor not at the helm arms her port, fires her stack, switches her lamps (the station's stay), undocks, and is refused what moves the vessel (S2); the helm vacated and passed (to the root's owner, then the first aboard, then vacant and taken), the hand-over the holder's alone; the holder undocks and the rest's helm passes, told. sovereignty.test.ts :79 restated (her own port is hers) and its helm handed by the holder; inputs.test.ts's vacated helm passes by rule |
+| C | 3 (MAJOR): `stage`, `abort`, `controlPoint` act on the helm's craft | CURED: THE SEAT'S CRAFT, ALWAYS (18.3); a seat's control point is hers: ISLAND CODEC VERSION 5 | f27cac62 | `n-sovereignty` S2, S2b | `ownCraft.test.ts` (3 of C): the helm passed by the host without a craft (S2) and a helm its holder left taken again (S2b): her stage fires "Service module jettison" of her stack, the station's and Bob's stacks unchanged; her abort sets her craft's lockout only; her control point the station's core refused, her capsule and her port accepted, kept through the bytes. Red before on 0514d546 (b13/red-before-C.log). sovereignty.test.ts :86 asserted unconditionally; openLines' two stage-undock cases seat the pilot in the craft whose stack they fire |
 | A | 1 (MAJOR): a pilot who stages while docked is left in the station, her open throttle driving it | CURED: A SEAT GOES WITH ITS CRAFT AT EVERY DIVISION (18.2) | b4b5bd3a (golden flight on its export: 38 of 39, d534fd6218d2189d; gate: 249 passed, the known 5 red) | `n-nascent` V3 | `seatGoesWithCraft.test.ts` (3): the reviewer's docked flight with two stage presses (her seat in her capsule at its helm, the station's helm vacant and its throttle closed, the speed between the pieces moves by 0.00007 m/s in 7 s with her lever open; the reviewer's 1.8 -> 19.1 m/s); a piece of debris at 30 and 60 m/s destroys a mated port of two ferries (each pilot in her own ferry at its helm). Red before on c54ebc8d |
 
 ### 18.2 A SEAT GOES WITH ITS CRAFT (finding 1; `IslandImpl.reseat`, `seatPart`)
@@ -3178,4 +3188,27 @@ that divides a vessel with a seat in it has other bytes than before (where the s
   of this build takes 1 to 5; an older seat states none (her command part). An island with a seat that states one is not
   written in an older version (refused). The state copy (`saveState`) holds it. THE ISLAND'S BYTES AND THE STREAM CHANGE
   (the island bytes the stream carries are of version 5; a reader of 4 refuses them: client and server of one build).
-  The fixture of version 4 was written first, from the export of b4b5bd3a (0514d546).
+  The fixture of version 4 was written first, from the export of b4b5bd3a (0514d546). THE LEAD'S WORD ON f27cac62: VERSION 5
+  IS ONE VERSION FOR THE WHOLE OF THIS ROUND (nothing has stored version-5 bytes): what a later item adds to the bytes goes
+  into 5; the version-5 fixture is written from an export when the round's last change of the bytes is in.
+
+### 18.4 WHO COMMANDS WHAT, AND THE HELM BY RULE (finding 2; `COMMAND_AUTHORITY`, `passHelm`, the `helm` input)
+
+THE TWO LISTS, IN ONE PLACE (`COMMAND_AUTHORITY`, src/sim/island/api.ts; the command input reads it):
+- OF HER OWN CRAFT, accepted from her seat WHETHER OR NOT SHE IS AT THE HELM, acting on the craft her seat sits in and
+  nothing else: `stage` and `abort` (her stack), `armPort` (her craft's ports), `undock` (a link one side of which is her
+  craft), `controlPoint` (her seat's), `lights` (her craft's lamps; a vessel of one craft: the vessel's switch, as ever;
+  `toggleLights`), `legs` (her craft's legs; `toggleLegs(v, ut, craft)`).
+- THE HELM'S ALONE, what moves the whole vessel: `sas`, `sasMode`, `rcs`, `fineControl`; and the inputs of their own, the
+  levers (`controls`: throttle, attitude, translation) and the navball's reference (`reference`).
+- An account with no seat in the vessel: 'Not aboard this vessel' for a craft's command, 'Not at the helm' for the helm's.
+THE HELM PASSES BY RULE (`passHelm`): when the pilot at a vessel's helm leaves it - a division that takes her away, her seat
+vacated (`seat` aboard false, the reconnect grace ended), her seat taken into another vessel - the helm goes AT ONCE, the
+island's own decision at that tick, to THE PILOT ABOARD WHOSE CRAFT HOLDS THE VESSEL'S ROOT PART; when nobody's does, to the
+first pilot aboard in the order of accounts (ARCHITECTURE 7.5: a vacant helm is granted at once to a pilot aboard); nobody
+aboard: vacant, and the first pilot seated takes it. She takes it at her craft and her control point; it is told
+(`helmChanged`, in the report of the advance that made it). No request and no host input.
+THE `helm` INPUT IS A DELIBERATE HAND-OVER, SENT BY THE PILOT AT THE HELM to a pilot seated aboard (herself: another craft or
+control part); from anyone else 'Not at the helm', to anyone not aboard 'The helm is handed to a pilot aboard'. (The host's
+own grants - ARCHITECTURE 7.5's anchor owner who may take the helm at any time, a request granted after 30 s - are not the
+island's rule: a request if the universe wants them.)

@@ -50,6 +50,7 @@ export {
   setLegsDeployed,
   legsDeployed,
   setLights,
+  toggleLights,
   setRcsEnabled,
   setFineControl,
   type StagingResult,

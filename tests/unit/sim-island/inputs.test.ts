@@ -149,14 +149,14 @@ describe('inputs and seats', () => {
         expect(v3.angle(m.sas.holdDir!, island.stateOf('alpha')!.v)).toBeLessThan(1e-3);
         restored = decodeIsland(s.deps, island.encode());
       }
-      // The helm leaves: the seat is vacant until it is granted, the passengers are still aboard and the vessel is attended.
+      // The helm leaves: THE HELM PASSES BY RULE AT ONCE (the lead's decision on review 2's finding 2; until then it stayed
+      // vacant until the host granted it) to the pilot aboard whose craft holds the root - every passenger's here: the
+      // first of them in the order of accounts. The passengers are still aboard and the vessel is attended.
       island.applyInput(input(island.tick, { kind: 'seat', vesselId: 'alpha', aboard: false }, helm));
-      expect(island.member('alpha')!.pilot).toBeNull();
+      const next = accounts.slice(1).sort()[0]!;
+      expect(island.member('alpha')!.pilot).toBe(next);
       expect(island.member('alpha')!.attended).toBe(true);
       expect(island.seatOf(accounts[1]!)?.vesselId).toBe('alpha');
-      const next = accounts[1]!;
-      island.applyInput(input(island.tick, { kind: 'helm', vesselId: 'alpha', pilot: next, craftId: null, controlPartKey: null }, next));
-      expect(island.member('alpha')!.pilot).toBe(next);
       expect(island.applyInput(input(island.tick, { kind: 'controls', vesselId: 'alpha', controls: controls({ pitch: 1 }), sasHold: null }, next)).accepted).toBe(true);
     });
   }

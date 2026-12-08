@@ -500,10 +500,12 @@ export function applyStageInstant(vessel: Vessel, stageIndex: number, craft: num
 
 // ------------------------------------------------------------------------------------------- toggles
 
-export function setLegsDeployed(vessel: Vessel, deployed: boolean, ut: number): SimEvent[] {
+/** Command the landing legs up or down: every leg of the vessel, or with `craft` (an index into `vessel.crafts`) the legs of that craft only. */
+export function setLegsDeployed(vessel: Vessel, deployed: boolean, ut: number, craft = -1): SimEvent[] {
   const events: SimEvent[] = [];
   let changed = false;
   for (const p of vessel.parts) {
+    if (craft >= 0 && p.craft !== craft) continue;
     for (let m = 0; m < p.modules.length; m++) {
       const rt = p.rt[m]!;
       if (rt.type === 'legs' && rt.target !== (deployed ? 1 : 0)) {
@@ -519,11 +521,12 @@ export function setLegsDeployed(vessel: Vessel, deployed: boolean, ut: number): 
   return events;
 }
 
-/** Null when the vessel has no legs; otherwise whether they are commanded down. */
-export function legsDeployed(vessel: Vessel): boolean | null {
+/** Null when the vessel (with `craft`: that craft of it) has no legs; otherwise whether they are commanded down. */
+export function legsDeployed(vessel: Vessel, craft = -1): boolean | null {
   let found = false;
   let down = true;
   for (const p of vessel.parts) {
+    if (craft >= 0 && p.craft !== craft) continue;
     for (const rt of p.rt) {
       if (rt.type === 'legs') {
         found = true;
@@ -534,14 +537,51 @@ export function legsDeployed(vessel: Vessel): boolean | null {
   return found ? down : null;
 }
 
-export function toggleLegs(vessel: Vessel, ut: number): SimEvent[] {
-  const state = legsDeployed(vessel);
-  return state === null ? [] : setLegsDeployed(vessel, !state, ut);
+/** Toggle the landing legs: every leg of the vessel, or with `craft` the legs of that craft only (a pilot's own: ARCHITECTURE 7.5). */
+export function toggleLegs(vessel: Vessel, ut: number, craft = -1): SimEvent[] {
+  const state = legsDeployed(vessel, craft);
+  return state === null ? [] : setLegsDeployed(vessel, !state, ut, craft);
 }
 
 export function setLights(vessel: Vessel, on: boolean): void {
   vessel.lightsOn = on;
   for (const p of vessel.parts) for (const m of p.modules) if (m.type === 'light') m.on = on;
+}
+
+/**
+ * A PILOT'S LIGHT SWITCH (ARCHITECTURE 7.5: her own craft's): a vessel of one craft toggles the vessel's switch and every
+ * light, as ever (`setLights`). In an assembly it toggles the lights of the craft `craft` (an index into `vessel.crafts`)
+ * only - on when none of them is on, else off; a craft without lights toggles the vessel's switch alone - and the vessel's
+ * switch (`lightsOn`) says whether any light of it is on.
+ */
+export function toggleLights(vessel: Vessel, craft: number): void {
+  if (vessel.crafts.length <= 1) {
+    setLights(vessel, !vessel.lightsOn);
+    return;
+  }
+  let lamps = 0;
+  let lit = false;
+  for (const p of vessel.parts) {
+    if (p.craft !== craft) continue;
+    for (const m of p.modules) {
+      if (m.type !== 'light') continue;
+      lamps++;
+      if (m.on) lit = true;
+    }
+  }
+  if (lamps === 0) {
+    vessel.lightsOn = !vessel.lightsOn;
+    return;
+  }
+  let any = false;
+  for (const p of vessel.parts) {
+    for (const m of p.modules) {
+      if (m.type !== 'light') continue;
+      if (p.craft === craft) m.on = !lit;
+      if (m.on) any = true;
+    }
+  }
+  vessel.lightsOn = any;
 }
 
 export function setRcsEnabled(vessel: Vessel, on: boolean): void {
