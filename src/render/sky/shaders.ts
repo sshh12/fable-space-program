@@ -366,7 +366,7 @@ export const FLARE_VIS_CS = (bindings: string): string => /* wgsl */ `
 #include "atmosphere_common"
 ${bindings}
 struct FlareVisParams { atmo: vec4f }   // x = frame body index of the camera's atmosphere (-1 none), y = camera radius (m), z = mu of the sun there
-struct FlareState { visible: vec4f, transmittance: vec4f }  // visible.x = disc fraction, .y = cloud transmittance, .z = 1 when the sun centre is on screen; transmittance.rgb
+struct FlareState { visible: vec4f, transmittance: vec4f }  // visible.x = disc fraction, .y = cloud transmittance, .z = 1 when the sun centre is on screen, .w = the frame index it was measured in (bits); transmittance.rgb
 @group(2) @binding(0) var<uniform> visParams: FlareVisParams;
 @group(2) @binding(1) var<storage, read_write> flareState: FlareState;
 var<workgroup> hits: array<f32, 64>;
@@ -396,7 +396,10 @@ fn bodyHides(d: vec3f) -> bool {
   let r = sqrt(k / 64.0) * rs;
   let phi = f32(li) * 2.39996323;
   let d = normalize(s + (e1 * cos(phi) + e2 * sin(phi)) * tan(r));
-  let c = frame.viewProjUnjittered * vec4f(d, 0.0);
+  // The jittered projection: 'scene.depth' was rasterised with it (B05, round picture-stability: with the
+  // unjittered one a point near a skyline fell on the far or the near side of it by the jitter's phase, and the
+  // starburst strobed at 30 Hz while the disc grazed the skyline).
+  let c = frame.viewProj * vec4f(d, 0.0);
   var onScreen = false;
   var h = 0.0;
   if (c.w > 0.0) {
@@ -431,7 +434,11 @@ fn bodyHides(d: vec3f) -> bool {
     var t = vec3f(1.0);
     let bi = i32(visParams.atmo.x);
     if (bi >= 0) { t = atmosphereSunTransmittance(transmittanceLut, u32(bi), visParams.atmo.y, visParams.atmo.z); }
-    flareState.visible = vec4f(sum / 64.0, saturate(cloud), inView, 0.0);
+    // The disc's share a point of it more or less is still a jitter's phase at a skyline: it is followed over two
+    // frames (half the step each frame), when the frame before measured it too (visible.w = that frame's index).
+    var seen = sum / 64.0;
+    if (bitcast<u32>(flareState.visible.w) + 1u == frame.counts.z) { seen = mix(flareState.visible.x, seen, 0.5); }
+    flareState.visible = vec4f(seen, saturate(cloud), inView, bitcast<f32>(frame.counts.z));
     flareState.transmittance = vec4f(t, 1.0);
   }
 }
@@ -531,6 +538,10 @@ fn pixelRay(pos: vec2f) -> vec4f {
 /// Nothing is added on the solar disc (including its anti-aliased rim): it is at HDR_MAX already, and the ghosts of
 /// a source on the optical axis fall onto the source itself.
 fn onDisc(theta: f32) -> bool { return theta < frame.sunDir.w + 1.5 * 2.0 * frame.cameraUp.w * frame.renderSize.w; }
+/// The pixel shows the disc itself: on its cone and with the sky behind it. Where the ground or a body stands in front
+/// of the disc the flare is drawn there as elsewhere (B04, round picture-stability: a rising sun was a black disc
+/// ringed by rays until about 5 % of it showed, because its whole cone was left out).
+fn showsDisc(pos: vec2f, theta: f32) -> bool { return onDisc(theta) && textureLoad(sceneDepthTex, vec2i(pos), 0) == 0.0; }
 fn smooth01(x: f32) -> f32 { return smoothstep(0.0, 1.0, x); }
 
 /// Light per unit length along a ray or streak of length 'len' at angle theta, per channel (flare.ts alongProfile).
@@ -576,7 +587,7 @@ fn ghostShape(gh: Ghost, p: vec2f, axis: vec2f, c: f32) -> f32 {
   let pr = pixelRay(in.pos.xy);
   let dir = pr.xyz;
   let theta = pr.w;
-  if (onDisc(theta)) { discard; }
+  if (showsDisc(in.pos.xy, theta)) { discard; }
   let xh = theta / flare.sun.y;
   let vh = 1.0 + xh * xh;
   var lines = vec3f(0.0);
@@ -631,7 +642,7 @@ fn ghostShape(gh: Ghost, p: vec2f, axis: vec2f, c: f32) -> f32 {
   if (dot(source, source) <= 0.0) { discard; }
   let pr = pixelRay(in.pos.xy);
   let dir = pr.xyz;
-  if (onDisc(pr.w)) { discard; }
+  if (showsDisc(in.pos.xy, pr.w)) { discard; }
   let gh = flare.ghosts[in.index];
   let c = gh.dir.xyz;
   let cd = dot(dir, c);
