@@ -570,6 +570,8 @@ async function drawnEmitters(page: Page): Promise<Record<string, unknown>> {
 
 test('entry-day: the sunlit entry (qa-entry-day) at the peak heating from the chase camera at 16, 60 and 120 m (B09, round 2)', async ({ page, pageLog }) => {
   test.skip(WANTED.length > 0 && !WANTED.includes('entry-day'), 'not in STABILITY_SCENES (named whole: entry-day)');
+  // (Six captures with STABILITY_DRAWN_AB, each waiting up to 30 s for the exposure to stand: a bound of its own.)
+  if (DRAWN_AB) test.setTimeout(8 * 60_000);
   await openPage(page, url('scenario=qa-entry-day&pilot=1&view=chase&chasemax=3000'), { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);
   await revealed(page);
