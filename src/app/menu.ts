@@ -189,7 +189,7 @@ export interface MenuDeps {
    * it wants and those of them that are resident, and `complete` when every wanted tile is resident and every detail
    * scale of the body's material set that the camera can show is shown (the turntable's arrival under cover: builder 7).
    */
-  viewGround(bodyId: string): { wanted: number; resident: number; complete: boolean };
+  viewGround(bodyId: string): { wanted: number; resident: number; complete: boolean; tilesIn: boolean; scalesShown: number; scalesNeeded: number };
   /** The stage's cross-fade's counts (stageFade.ts), for the test hooks; null where the page has none. */
   fadeStats?(): { kept: number; fades: number; fading: boolean } | null;
   /** The camera the flight's rigs presented last (a leave rises from it); null before the first flight. */
@@ -1005,7 +1005,8 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     if (cover?.phase !== 'held') out.push('the cover');
     if (a.vesselsWaiting > 0) out.push(`the craft's parts (${a.partsBuilding} building)`);
     if (a.mapsUnseen > 0) out.push(`maps not on screen (${a.mapsUnseen})`);
-    if (!g.complete) out.push(`the ground (${g.resident} of ${g.wanted} tiles, or a material scale)`);
+    if (!g.tilesIn) out.push(`the ground's tiles (${g.resident} of ${g.wanted})`);
+    if (g.scalesShown < g.scalesNeeded) out.push(`the ground's material scales (${g.scalesShown} of ${g.scalesNeeded})`);
     if (arriving) out.push('the exposure');
     return out;
   };

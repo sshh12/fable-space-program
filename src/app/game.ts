@@ -582,8 +582,10 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         const wanted = res ? res.wanted.reduce((a, n) => a + n, 0) : 0;
         const resident = res ? res.resident.reduce((a, n) => a + n, 0) : 0;
         const m = features.terrain.debug.materials()[bodyId];
-        const scales = !m || m.shown >= m.needed;
-        return { wanted, resident, complete: res !== null && wanted > 0 && res.residentLevel >= res.wantedLevel && resident >= wanted && scales };
+        const tilesIn = res !== null && wanted > 0 && res.residentLevel >= res.wantedLevel && resident >= wanted;
+        const scalesShown = m?.shown ?? 0;
+        const scalesNeeded = m?.needed ?? 0;
+        return { wanted, resident, complete: tilesIn && scalesShown >= scalesNeeded, tilesIn, scalesShown, scalesNeeded };
       },
       fadeStats: () => stageFade?.stats() ?? null,
       // The craft and the pad the shell's screen is about, asked for when its focus is on them (menu.ts
