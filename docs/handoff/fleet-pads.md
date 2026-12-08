@@ -2,17 +2,20 @@
 
 ## Builder 3 (from 2026-12-08; the lead's items 1 to 5)
 
-STATE (builder 3, always true): ITEM 1 COMMITTED (1532c140), ITS IMAGE GATE RUNNING (not yet read): the decal
-sheet has pages; page 0 (decals.png, decals_cut.png, decals_orm.png and their coarse copies) is again the image of
-4444148d^ byte for byte, the Solstice's and the Azimuth's four marks are on page 1 (decals1*.png, 1024 x 256).
-ITEM 2 COMMITTED (the Kestrel LF's own tower and solstice-kestrel's two corpus blobs re-recorded, the lead's word);
-its golden flight and pictures not yet flown. tests/unit/fleet/reach.test.ts is red in 3 cases on 529cadab already
-(before any commit of mine): not this package's. Items 3 to 5 not begun.
+STATE (builder 3, always true): THE IMAGE GATE ON THE PAGES OF 9d17b754 (which holds item 1, 1532c140; compare
+only, out/screens/fleet-pads/baselines/, gate-1.log in out/scratch/fleet-pads/b3/): 30 SAME, 3 DIFFER - leo-night
+(921,386 px), leo-nadir-night (401,176), sweep-rails-warp (3,076): the render core's exposure round, as before; THE
+FIFTEEN OF THE ATLAS ARE ON THEIR REFERENCES TO THE PIXEL (pad-noon, pad-sunset, ascent-10km, splashdown ... 0 px),
+and shoreline too (0 px this run). ITEM 2 COMMITTED (c9b6ff59: the Kestrel LF's own tower, solstice-kestrel's two
+corpus blobs re-recorded by the lead's word): on its export the golden flight is 38 of 39, state hash
+d534fd6218d2189d at 596,915 steps (the red: the tile-identity line); its pictures not yet flown.
+tests/unit/fleet/reach.test.ts is red in 3 cases on 529cadab already (before any commit of mine): not this
+package's. Item 3 (the Atoll's alcove) in work, items 4 and 5 not begun.
 
 | Item | State | Commit |
 |---|---|---|
 | 1 The atlas moved the lunar stack's pixels | pages: the old page restored to the references' image, the new families on a page of their own | 1532c140 |
-| 2 fleet-data-9 (a), the Kestrel LF's tower | `kestrel-les-lf` (builder 2's files), the corpus's two solstice-kestrel blobs re-recorded and re-pinned | (this commit) |
+| 2 fleet-data-9 (a), the Kestrel LF's tower | `kestrel-les-lf` (builder 2's files), the corpus's two solstice-kestrel blobs re-recorded and re-pinned; golden flight 38 of 39, d534fd6218d2189d | c9b6ff59 |
 
 ### Item 2: request fleet-data-9 (a), the Kestrel LF's own tower
 
