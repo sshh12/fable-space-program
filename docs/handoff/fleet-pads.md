@@ -1,6 +1,148 @@
 # Hand-off: fleet-pads (the launch hardware of every pad; running state)
 
-STATE (always true): started 2026-12-07. PADS WITH HARDWARE: ALL 25 - Ka Lae LC-1 (by hand, untouched) and the 24
+## Builder 2 (from 2026-12-08; the lead's items 1 to 6)
+
+STATE (builder 2, always true): THE IMAGE GATE ON THE MARKINGS (pages of d728c210, which holds 4444148d and no
+change of mine; compare only, out/screens/fleet-pads/baselines-310a1d81/): 15 SAME, 18 DIFFER - 15 of them by 1 to 8
+levels in 4 to 93 pixels, EVERY ONE ON A MARKING OF THE LUNAR STACK OR AN LC-1 SIGN (atlas rectangles and cut-out
+lettering that sample the decal atlas's coarse mips: 4444148d grew the atlas in its free corner, the lunar models
+hash the same, the atlas's coarse levels do not): pad-noon 93 px (crop-pad-noon-a.png: the tower's placard, -b: the
+LC-1 sign), pad-sunset 73, ascent-cloud-deck 6, ascent-10km 15 (crop-ascent-10km.png: the stage's stencils),
+ascent-40km 17, leo-day 5, leo-terminator 13, lunar-orbit-low-sun 4, reentry-peak-heating 22, parachute-descent 4,
+splashdown 5 (crop-splashdown.png: the capsule's flag), sweep-separation-debris 9; and leo-night (921,386 px),
+leo-nadir-night (401,176), sweep-rails-warp (3,076): the night views the render core's 680e51c6 says it moves
+(unflown there), not this package's. For the lead to re-record or to send back. ITEM 5 NOT COMMITTED: (b) the
+Atoll's aft port CANNOT stand on its hull under its fairing (with its base on the skin its rim reaches 3.47 m from
+the axis, the fairing's inner wall is at 3.24 m: the lead's choice, three ways out below); (a) the Kestrel LF's own
+tower is built and saved in out/scratch/fleet-pads/b2/kestrel-les-lf/ but needs the corpus's two Kestrel LF blobs
+re-recorded and their guard pins moved (tests/unit/sim-vessel/codec.test.ts goes red: not my paths) - not left in
+the tree. Item 2: NOT CURABLE IN THIS PACKAGE'S PATHS - the site's textures are created and written by the render
+core's store (requests fleet-pads-1, -2). Item 1: the pad cull (ba4009e5) measured; the item path made cheaper
+(31961b67), its perf run queued. Item 3: cured (b3447d4c), pictures queued. Item 6: cured (35037d73). Item 4 on the
+final HEAD: to come.
+
+| Item | State | Commit |
+|---|---|---|
+| 1 Site's update a frame | a whole pad that neither it, its shadow nor its lamps can reach into the view is skipped (`ViewCull`, src/render/vehicle/viewCull.ts; `SiteStats.culled`); the perf spec measures each site against its first pad alone | ba4009e5 |
+| 1 (cont.) | the item path makes no object; a structure drawn at its caster's LOD is one item | 31961b67 |
+| 2 Textures under the budget | not in this package's paths: requests fleet-pads-1 (the render core's store: a byte budget, creation ahead, writes counted by texture) and fleet-pads-2 (the legs' recorder names a write by its texture) | (requests) |
+| 3 Azimuth marks | `markingsSag`; the wordmark 9 m, the roundel 1.2 m | b3447d4c |
+| 5 fleet-data-9 | NOT COMMITTED: (b) blocked by the fairing; (a) blocked by the codec corpus | - |
+| 6 Untracked site files | the loader's list leaves them out; the build bundled them before | 35037d73 |
+
+### Item 2: the site's textures (not curable here)
+
+The site does not create or write a texture: it says WHEN a model's maps are wanted (`ModelHandle.requestTextures`,
+once a pad is in the scene; the pads are taken nearest first). The render core's store (src/render/core/mesh/
+textureLoads.ts, textures.ts) fetches, decodes, CREATES the texture at its first band (`job.texture ??=
+this.io.create(...)`: 2048 x 2048 with twelve levels) and writes bands of 64 rows under a budget of the PAGE'S time
+(2 ms): a band's `copyExternalImageToTexture` costs the page almost nothing, so one frame hands the GPU process a
+whole 2048-square map (16 MiB: builder 1's 43 writes, 5.4 megapixels, in the 433 ms interval) and makes its mip
+chain in the frame of its last band. Nothing the site can call changes that: `setTextureUploadBudget` is the page's
+one time budget for every feature. Request fleet-pads-1 (to the core): the store's writes under a budget of BYTES a
+frame, ideally ONE budget shared with a feature's geometry (the site's 1 MiB of 21b0aa77), a texture created when its
+decode ends or in a frame of its own, and its pieces counted by texture. Request fleet-pads-2 (to the app's legs
+spec): `recordGpuMade` keeps a write's destination label (`mesh.tex.<url>`: the site's are
+`mesh.tex./assets/vehicle/<file>`), so every write of the site's is named in the read-out. The dev-server legs with
+LEGS_TRACE=1 were NOT flown by me: with the texture side unchanged there is no "after" of the site's share to show
+beyond the geometry of 21b0aa77 and the cull of ba4009e5.
+
+### Item 3: the Azimuth first stage's marks
+
+Cause (measured on the geometry, not guessed from the picture): a marking is cut-out lettering on a patch 4 mm over
+the skin, lathed in columns 0.25 / 0.5 / 1.5 m long by LOD. A column is a chord of its arc and dips c^2 / (8 r)
+under it: 6.5 mm on the Azimuth's 1.1 m radius at LOD 0, more at LOD 1 - the skin covered the ink between the
+columns' edges (the dashes, at every column). The frost was not the cause: the ink already takes an even veil of at
+most a third. On the Solstice's 3.3 m the dip is 2.4 mm at LOD 0 (it read) and 9.5 mm at LOD 1, the turntable's.
+Cure (b3447d4c): `stage.tank` param `markingsSag` (m) - the most a column may dip, at every LOD; absent, the columns
+as before (the lunar stack's 56 models hash as before, out/scratch/fleet-pads/b2/lunar-hash-markings.txt against
+builder 1's record); 0.002 on azimuth-s1, azimuth-s2, solstice-s1. The Azimuth S1's wordmark 7.5 -> 9 m long (its
+letters 0.96 -> 1.15 m round the stage), its roundel 0.55 -> 1.2 m (a quarter of the diameter was the other
+families' proportion; on a 2.2 m stage it is a speck) at 13.4 m, under the flag. tests/unit/vehicle/markings.test.ts.
+No gated view shows a Solstice or an Azimuth (every checkpoint flies the lunar stack). Pictures: below when flown.
+
+### Item 5: request fleet-data-9 (NOT COMMITTED; the lead's decisions)
+
+(b) THE ATOLL'S AFT PORT CANNOT STAND ON ITS HULL UNDER ITS FAIRING. Built and measured: a saddle part
+(`dock-saddle-h`, 180 kg, generator `dock.saddle`: a plate on a skirt that flares onto the 2.2 m barrel and meets it
+all round; files and the generator's source in out/scratch/fleet-pads/b2/saddle/) with the port's base on it at
+2.25 m from the axis. parts.test.ts's fairing clearance then fails: "sc-aft-port reaches through sc-fairing: r 3.468
+at y 1.788 under 3.240" - the H port's 2.9 m rim stands beyond the 6.6 m ogive fairing's inner wall. Even with its
+base on the skin itself (2.2 m) the rim's corner is at sqrt(3.0^2 + 1.45^2) = 3.33 m. The port sits 0.2 m inside the
+hull because that is the only place it fits under the fairing. Ways out, each a definition and the lead's: (1) the
+aft port at the aft END of the core, on the axis (the launch adapter's joint then goes through it or beside it);
+(2) a type C port (1.55 m) on the side, on a saddle of its own (its rim's corner at about 2.86 m); (3) a wider
+fairing. The case tests/unit/vehicle/seats.test.ts pins the fault by name ('solstice-atoll: sc-aft-port 2.000 m
+inside 2.2') beside every other part stood on a station barrel's side (on the skin).
+(a) THE KESTREL LF'S TOWER, BUILT, NOT COMMITTED. `kestrel-les-lf` (out/scratch/fleet-pads/b2/kestrel-les-lf/:
+the part, its visual file, edits.patch for les.tower's opt-in `plateRecess` and the assembly's one line and the
+parts test's un-pin): kestrel-les's definition with `bounds.yMin` -3.15 -> -3.65 (its cover reaches half a metre
+further down: the generator seats the skirt from yMin, so the cover fits the capsule and its window ports line up),
+the skirt's four contact points with it, `aero.length` 10.65 -> 11.15, thermal area 60 -> 63, dry mass 2,439.85 ->
+2,469.85 kg (+30: the collar over the port, 3.3 m^2 of the cover at 8.2 kg/m^2 from its areal heat capacity),
+comOffset y 2.9 -> 2.79, the fairing module shields dock-port-c too; its model: the cover's inner radius 0.885 m over
+the port (apexCoverRadius 0.78) and a recess 0.36 m wide, 0.30 m high in the top plate over the port's petals (they
+stand 0.26 m over the face within 0.30 m of the axis, measured: out/scratch/fleet-pads/b2/portTop.ts). The
+lunar stack's kestrel-les does not change by a byte (`plateRecess` absent: the profile as before). With it the
+Kestrel LF: lift-off 600,950.0 -> 600,980.0 kg, dry 58,096.9 -> 58,126.9 kg, delta-v 12,887.5 -> 12,887.0 m/s (in
+orbit 3,381.0 -> 3,380.5), stage 0 TWR at sea level 1.3216 -> 1.3215 (out/scratch/fleet-pads/b2/numbers-*.txt); the
+definitions' hash 09f31960ed3fff74 -> 1a394abcd0ac5988 (with both new parts). parts.test.ts green with it (the pin
+dropped). WHAT STOPPED IT: tests/unit/sim-vessel/codec.test.ts - the corpus's v4 blob
+fleet-pad-solstice-kestrel.v4.bin (and fleet-orbit-kestrel-lf.v4.bin) were recorded under the current Kestrel LF
+(report.vehicleChanged, state hash dd7b6c9e8198d7e6 -> 4e84e0f4453c2890): they are re-recorded by
+tests/unit/sim-vessel/corpus/record.ts and pinned in tools/dev/guard-pins.test.ts, neither this package's (fleet-data
+re-recorded its own nine in c33d1423). With that done: apply the saved files, the golden flight on the commit's
+export, the staging pictures before (builder 1's, out/screens/fleet-pads/staging/solstice-kestrel/staging-02.png)
+and after.
+
+### Item 6: the 24 untracked first-form files
+
+The loader never saw them (it reads a dotted file of sites/ only through a `$ref`). THE BUILD DID: tools/server/
+dataPlugin.ts `defsBundleOf` bundled every JSON file under data/defs, and the dev server's /defs/index.json listed
+them (a build or a dev server on this working tree; the browser harness and the stack build a commit's export,
+which does not hold them). Cure (35037d73, in the loader's list as the lead said): src/core/defs/fsSource.ts
+`listDefFilesSync` / `listJsonFiles` leave out a dotted file of sites/ that no `$ref` chain from a site file reaches
+(`withoutUnreachedSiteFiles`); the build's bundle, the index and the frozen copy take that list. This tree: 270 listed
+of 294 on disk, the 24 left out exactly. tests/unit/vehicle/siteFiles.test.ts: the rule on a synthetic tree; the
+library from every file on disk equals the list's (value and hash); the bundle holds the list and none of the 24.
+The files are where they were.
+
+### Item 1: what a frame of the site costs
+
+THE CULL (ba4009e5). Once a frame, before anything of a pad is posed: the pad's bounds (every structure in any
+state, about its centre; at night every place its lamps light) against the camera's frustum as the mesh batches
+cull with it (the four side planes of the unjittered projection, lens shift included, and the eye plane), the
+sphere SWEPT along the pad's shadow to the slant its top can throw onto ground 500 m under the pad's plane
+(unbounded under a 3 degree sun and at night), widened by 100 m for another feature's shadow-casting spot (a
+lander's lamps reach 40 m). A pad that fails it poses nothing, picks no LOD, walks no structure; seen again it
+stands as a pad seen for the first time (arms at their targets, LODs picked afresh). The pad's count of LODs on
+their way replaced a walk over its structures every frame (`wanted`). tests/unit/vehicle/viewCull.test.ts: 20,000
+random spheres and sweeps under three cameras (one with a lens shift): nothing culled has a point of its capsule
+in the frustum. The lab: `launchsite=<site>` (the stack on that site's first pad), `sitepads=<pad,...>` (the
+feature has those pads only: `SiteFeatureOptions.pads`).
+
+MEASURED (vehicle.perf.spec.ts, class gpu, pages of e41e749c which holds ba4009e5; other agents' cpu jobs and a
+stack running): the site's update p50, every pad against the first pad alone in the same view:
+
+| View | Every pad | Drawn / culled, items | First pad alone (items) | Ratio |
+|---|---|---|---|---|
+| Ka Lae fill | 0.230 ms | 3 / 6, 199 | 0.155 ms (95) | x1.48 |
+| Ka Lae tower | 0.470 ms | 5 / 4, 412 | 0.175 ms (95) | x2.69 |
+| Madrakah fill | 0.310 ms | 3 / 13, 318 | 0.150 ms (106) | x2.07 |
+| Madrakah tower | 0.165 ms | 1 / 15, 106 | 0.150 ms (106) | x1.10 |
+
+(Builder 1's figure before the cull: 0.40 to 0.83 ms with nine pads.) Every GPU line held in every view (site
+G-buffer + shadow 0.062 to 0.384 ms against 0.5; vehicle lines as before). The line I wrote (x1.5 + 0.03 ms) failed
+in Ka Lae tower and Madrakah fill: there the neighbours ARE in sight (the tower view looks west-north-west and up,
+at LC-3, LC-6, LC-9 and LC-2 on the horizon; the Madrakah fill view along the row), a few pixels to a hundred each,
+about 0.9 us an item. Nothing of them may be left out without moving pixels (pad-noon and pad-sunset show the
+neighbours). NEXT (written, not yet measured): the item path makes no object (kept objects, the library's exact
+arithmetic: the same bits), and an ordinary structure whose drawn LOD is the LOD that casts is one item in the
+drawn batch, which now draws its casters into the shadow maps, instead of two.
+
+## Builder 1
+
+STATE (builder 1, true when it stopped): started 2026-12-07. PADS WITH HARDWARE: ALL 25 - Ka Lae LC-1 (by hand, untouched) and the 24
 others (f60c17d6, the light pads' water tower out in ff48ccd6), each with its ground survey; ACCEPTED by the lead
 (2026-12-08). Request vehicle-pad-16 (the site's 512 ms frame): the cure committed (21b0aa77), its proof on the
 legs under way. IMAGE GATE (compare only, pages of 23fb6fb8, which holds every pad commit and 21b0aa77, against
