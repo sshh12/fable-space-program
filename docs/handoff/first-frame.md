@@ -10,6 +10,28 @@ pad, the core at warp.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-07, step 4 (this commit). EVERY ITEM OF 0 TO 3 IS BUILT AND FLOWN; ITEM 4 IS READ, NOT BUILT.
+  - FLOWN, GPU job 4 (class gpu; pages of 7fb96127; log out/scratch/first-frame/logs/j4-exact-starts.log): 7 PASSED.
+    - tests/browser/ocean/exact.spec.ts 4 OF 4 (three captures on each of three loads and another history: every
+      asserted pair 0 px - 12 loads in all). The pages with every package, reported and not asserted (request
+      ocean-12), are what the ocean's hand-off last recorded: near-sea-stepped capture 1 against 2 13,922 px by up
+      to 8 on each load, splashdown-stepped the same 2 px (743,155)/(743,156) by one level.
+    - featureStarts.perf.spec.ts STARTS=vfx,map,ocean (records out/cold-start/featureStarts-{vfx,map,ocean}-ff.json;
+      "before" = the starts round's of 2026-12-03):
+      - THE EFFECTS (09de34da): their start 28 ms, 26 pipelines asynchronous and none synchronous (before: 26
+        synchronous); the display no longer stands after the starts (before: 929 ms with the GPU process in
+        pipeline creation); its longest stand 244 ms is the lab's own `createLabApp` task (230 ms, before as after);
+        idle at 1,099 ms (1,910).
+      - THE MAP (f3c7bc31): start 2 ms, 4 pipelines asynchronous (before: synchronous), built from the cache in 0.1
+        ms; no task of 50 ms after the starts. NOT A PROOF FOR THE ATLAS: the lab awaits the creations before its
+        first frame and the record's window ends at idle, so the first frame's atlas is outside it (item 4).
+      - THE OCEAN (ce0be86e): its start 20 ms where it was 624 ms, the 706 ms task gone (the page's longest task now
+        the lab's own 103 ms); the one module and asynchronous pipeline in the start's window are the core's
+        lighting, begun again when `brdf_water` is registered. BUT THE PAGE IS IDLE LATER: 10,465 ms where it was
+        6,671 ms - the near sea's surface (about 8 s to create) now begins behind the first frame. On the menu
+        path that moves the title's key unless the host begins the sea with the starts AND waits by name (request
+        app-integration-38 has both calls and the trade).
+
 - 2026-12-07, step 3.
   - ITEM 1(c) ANSWERED, GPU job 2 (class gpu; pages of 0e5f87bf; log out/scratch/first-frame/logs/j2-together.log,
     record out/core-round/lightingStart-ff-j2.json): `core.lighting` AND `ocean.surface` COMPILE SIDE BY SIDE, ON

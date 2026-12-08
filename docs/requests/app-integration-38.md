@@ -47,8 +47,17 @@ created, so the title's key and every capture wait for everything as today.
 What must not change: the direct path (`?scenario=`) keeps the plain `renderer.warm()`; a feature whose pipelines
 come in a `PipelineSet` is ready as a whole, so name every label of a set or none.
 
-Optional, for a page that wants the low sea in its first frame (none does today: every host waits for idle before
-it shows a view): `OceanFeature.beginNearSea()` before the ocean's `addFeature` begins the near sea at the end of
-its start, and the plain `renderer.warm()` then waits for its pipelines as it did.
+THE PRICE OF 1 WITHOUT 2, MEASURED (out/scratch/first-frame/logs/j4-exact-starts.log, the ocean lab on 7fb96127):
+the near sea's surface (7.9 to 8.1 s to create alone) now BEGINS AFTER THE FIRST FRAME, so the moment everything
+is idle comes later - on the ocean lab 10,465 ms where it was 6,671 ms (its first frame earlier by the wait it no
+longer makes). On the menu path that is the title's key, unless other starts behind the first frame are later still.
+TO HAVE BOTH (the first frame not waiting for the sea, the sea created from the start beside the rest): call
+`OceanFeature.beginNearSea()` where the first stage's starts begin (before or after the ocean's `addFeature`), AND
+make the call of 2 without the ocean's labels. The two creations then run side by side on two threads of the GPU
+process (measured: out/scratch/first-frame/logs/j2-together.log); in one pair of two the lighting took 4.8 s beside
+the surface where it takes 3.7 s alone, in the other no longer - fly it and choose by the record.
+
+Without the call of 2, `beginNearSea()` before the first frame brings the old wait back (the plain
+`renderer.warm()` waits for every creation begun).
 
 THE APP'S SIDE WHEN DONE: tell the first-frame builder (docs/handoff/first-frame.md) the run that flew it.
