@@ -13,7 +13,7 @@
  * differs. Nothing here writes to dist/: `npm run build` stays the lead's own command on a quiet tree.
  *
  * The source hash covers everything the bundle is made from: index.html, src/ (without tests), public/,
- * data/defs/ (the definitions ship with the build), the names of the baked tile sets (the build emits their
+ * data/defs/ (the definitions and their render assets ship with the build), the names of the baked tile sets (the build emits their
  * listing), the Vite and TypeScript configuration, the plugins it loads and the lockfile.
  *
  * A build is written to <output>.tmp-<pid> and renamed into place when complete; one builder at a time per
@@ -84,7 +84,8 @@ function clientSourceHash() {
     ...['index.html', 'package.json', 'package-lock.json', 'vite.config.ts', 'tsconfig.json'].filter((f) => fs.existsSync(path.join(repoRoot, f))),
     ...walk('src', (f) => !/\.test\.ts$/.test(f)),
     ...walk('public', () => true),
-    ...walk('data/defs', (f) => f.endsWith('.json')),
+    // (Every file: the JSON definitions and the render assets the build ships beside them, request lead-19.)
+    ...walk('data/defs', () => true),
     ...walk('tools/server', (f) => /\.(ts|mjs|js)$/.test(f) && !/\.test\.ts$/.test(f)),
     'tools/dev/stackEndpointsPlugin.ts',
     'tools/dev/build-client.mjs',

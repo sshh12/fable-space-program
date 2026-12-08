@@ -18,6 +18,8 @@
  */
 import type { DefLibrary } from '@/core/contracts/defs';
 import type { RenderFeature } from '@/core/contracts/render';
+import { boxMesh, coreOf, type MeshBatch, type ModelHandle } from '@/render/core';
+import { materialDef } from '@/render/vehicle';
 import type { SimSnapshot } from '@/core/contracts/sim';
 import { createFakeSession, type FakeSession } from '@/core/fakes/fakeSession';
 import { DEG, quat, v3, type Vec3 } from '@/core/math';
@@ -66,6 +68,13 @@ export interface GiantsLab {
    * profile: the mean I/F in `bins` bins of mu.
    */
   measureDisc(bins: number): Promise<DiscMeasure>;
+  /**
+   * A test hull for the rings' shadow (request core-15): a 6 m box of concrete placed where the sunlight reaches it
+   * through the ring plane at `ringRadiusKm` from the centre (on the Sun's meridian, 20,000 km from the plane on its
+   * unlit side), the camera `viewM` metres from it towards the planet's side; null takes it away. Returns the
+   * Sun's elevation over the ring plane (deg).
+   */
+  placeCraft(ringRadiusKm: number | null, viewM?: number): number;
 }
 
 export interface DiscMeasure {
@@ -96,6 +105,29 @@ async function boot(): Promise<void> {
   let sky: SkyFeature | null = null;
   let heavy!: LabHeavy;
   let session!: FakeSession;
+  // The test hull of the rings' shadow (placeCraft): its offset from the body's centre (ROOT axes, m), or none.
+  let craftOffset: Vec3 | null = null;
+  let craftBatch: MeshBatch;
+  let craftModel: ModelHandle;
+  const craftFeature: RenderFeature = {
+    id: 'lab-craft',
+    init(ctx) {
+      const core = coreOf(ctx);
+      craftBatch = core.meshes.createBatch('lab-craft');
+      craftModel = core.meshes.createModel({ name: 'lab-craft', lods: [boxMesh(6, 6, 6)], materials: [{ ...materialDef('concrete-wall'), name: 'lab-craft', baseColor: [0.7, 0.7, 0.68] }] });
+    },
+    prepare(frame) {
+      craftBatch.begin(frame);
+      if (craftOffset) {
+        const pose = frame.bodyPose(bodyId);
+        const q = quat.fromAxisAngle(v3.normalize({ x: 1, y: 2, z: 3 }), 0.6);
+        craftBatch.add(craftModel, { originRelCam: v3.add(pose.centerRelCam, craftOffset), q, prevOriginRelCam: v3.add(pose.prevCenterRelCam, craftOffset), prevQ: q, bodyFixed: false });
+      }
+      craftBatch.finish();
+    },
+    drawGBuffer: (_f, pass) => craftBatch.drawGBuffer(pass),
+    drawShadow: (_f, pass, cascade) => craftBatch.drawShadow(pass, cascade),
+  };
 
   const app = await createLabApp({
     canvas,
@@ -120,13 +152,14 @@ async function boot(): Promise<void> {
       }
       atmosphere = createAtmosphereFeature();
       if (query.get('atmosphere') !== '0') list.push(atmosphere);
-      // The browser tests' page server serves only the JSON files under /defs/: the maps are read from the page
-      // server's own path to data/defs (request lead-*, planet-render round 1).
-      giants = createGiantsFeature({ mapsUrl: '/data/defs', ringFilter: query.get('ringFilter') !== '0' });
+      // The maps at /defs/render/<id>/ like the definitions (request lead-19, part 3: the frozen server reads them
+      // through, the build ships them).
+      giants = createGiantsFeature({ ringFilter: query.get('ringFilter') !== '0' });
       if (query.get('giants') !== '0') list.push(giants);
       // Ballast for perf specs (a GPU at the clock of a real frame; RENDER_API section 14).
       heavy = createLabHeavy(num('heavy', 0));
       list.push(heavy.feature);
+      list.push(craftFeature);
       return list;
     },
     camera: { type: 'free', positionRoot: { x: 1e9, y: 0, z: 0 }, qViewToRoot: quat.identity() },
@@ -206,6 +239,27 @@ async function boot(): Promise<void> {
       const data = new Float32Array(px.data.length);
       for (let i = 0; i < data.length; i++) data[i] = (i & 3) === 3 ? px.data[i]! : px.data[i]! / e;
       return { width: px.width, height: px.height, data };
+    },
+    placeCraft(ringRadiusKm, viewM = 30) {
+      const snap = app.snapshot();
+      const b = snap.bodies.find((x) => x.id === bodyId)!;
+      const axis = quat.rotate(b.qFixedToRoot, { x: 0, y: 0, z: 1 });
+      const s = v3.dot(b.sunDir, axis);
+      const elevation = (Math.asin(s) * 180) / Math.PI;
+      if (ringRadiusKm === null) {
+        craftOffset = null;
+        return elevation;
+      }
+      // Where the sunlight crosses the plane: on the Sun's meridian at the given radius; the hull 20,000 km down
+      // the ray on the plane's other side.
+      const meridian = v3.normalize(v3.sub(b.sunDir, v3.scale(axis, s)));
+      const crossing = v3.scale(meridian, ringRadiusKm * 1000);
+      craftOffset = v3.addScaled(crossing, b.sunDir, -2.0e7 / Math.abs(s));
+      const offset = v3.scale(v3.normalize(v3.cross(axis, b.sunDir)), viewM);
+      const eye = v3.add(v3.add(b.rRoot, craftOffset), offset);
+      app.camera.spec = { type: 'free', positionRoot: eye, qViewToRoot: lookRotation(v3.neg(v3.normalize(offset)), axis) };
+      app.onFrame(null);
+      return elevation;
     },
     async measureDisc(bins) {
       const f = app.renderer.frameContext!;

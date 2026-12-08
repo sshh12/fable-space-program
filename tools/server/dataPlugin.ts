@@ -55,6 +55,29 @@ function listJson(root: string): string[] {
   return listDefFilesSync(root);
 }
 
+/**
+ * The definitions' render assets: every file under `<root>/render` that is not JSON (the giants' maps and ring
+ * strip, request lead-19), as paths relative to the root with forward slashes, sorted.
+ */
+export function listRenderAssets(root: string): string[] {
+  const out: string[] = [];
+  const walk = (rel: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const r = `${rel}/${e.name}`;
+      if (e.isDirectory()) walk(r);
+      else if (e.isFile() && !e.name.endsWith('.json')) out.push(r);
+    }
+  };
+  walk('render');
+  return out.sort();
+}
+
 /** Ids of the baked tile sets: sub-directories of `tilesRoot` that hold a manifest.json, sorted. */
 export function listTilesets(tilesRoot: string): string[] {
   let entries: fs.Dirent[];
@@ -126,8 +149,9 @@ export function fableDataPlugin(repoRoot: string, options: { freezeDefs?: boolea
       res.writeHead(status, { ...ISOLATION_HEADERS, ...headers });
       res.end(body);
     };
-    if (frozen && mount.prefix === '/defs/') {
-      // The library as it was when this server started (see snapshotDefs).
+    if (frozen && mount.prefix === '/defs/' && (pathname === '/defs/index.json' || pathname.endsWith('.json'))) {
+      // The library as it was when this server started (see snapshotDefs). The other files under data/defs (the
+      // render assets: the giants' maps, request lead-19) are read through below at each request, as the tiles are.
       if (pathname === '/defs/index.json') {
         send(200, { 'Content-Type': MIME['.json']!, 'Cache-Control': 'no-cache' }, frozen.listing);
         return;
@@ -207,6 +231,10 @@ export function fableDataPlugin(repoRoot: string, options: { freezeDefs?: boolea
         this.emitFile({ type: 'asset', fileName: `defs/${f}`, source: fs.readFileSync(path.join(defsRoot, f)) });
       }
       this.emitFile({ type: 'asset', fileName: 'defs/index.json', source: JSON.stringify({ files }) });
+      // The definitions' render assets (request lead-19: the giants' cloud-top maps and ring strip, under
+      // defs/render/<id>/) ship as static files at the path the dev server serves them; a page fetches one only
+      // when its giant becomes a frame body.
+      for (const f of listRenderAssets(defsRoot)) this.emitFile({ type: 'asset', fileName: `defs/${f}`, source: fs.readFileSync(path.join(defsRoot, f)) });
       if (bundle) this.emitFile({ type: 'asset', fileName: bundle.fileName, source: bundle.text });
       this.emitFile({ type: 'asset', fileName: 'tiles/index.json', source: JSON.stringify({ tilesets: listTilesets(tilesRoot) }) });
     },
