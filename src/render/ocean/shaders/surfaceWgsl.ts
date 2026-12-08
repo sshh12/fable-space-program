@@ -958,15 +958,17 @@ struct FsOut {
   // Inside fadeStart that colour is the BED the terrain drew (request ocean-23), and the bed of a pale shelf is far
   // brighter than any colour of water (sand 0.15 - 0.3 against water under 0.05): it is seen through the column by
   // the bottom term, and does not tint the water itself. (A dark bed, the basalt sand of the first site, tints as
-  // before: luminance under 0.1.) A BED, not a bright speck of a dark one: the pebbles of the first site's basalt
-  // sand are single bright pixels of its shelf, and the darkest of the pixel and four others six pixels away
-  // decides (a shelf of pale sand is pale in all five).
+  // before: luminance under 0.1.) A BED, not a bright speck of a dark one: the pebbles and stones of the first
+  // site's basalt sand are bright pixels of its shelf (a few of them near the eye, single ones further out), and
+  // the darkest of the pixel and four others 6 m of ground away (at least 8 pixels) decides: a shelf of pale sand
+  // is pale in all five.
   waterTintScale = 1.0;
   if (!sheet && !strayWater) {
     var bed = luminance(s.albedo);
     if (bed > 0.1) {
+      let tapPx = i32(clamp(6.0 / max(fpMin, 1e-3), 8.0, 96.0));
       for (var k = 0; k < 4; k++) {
-        let o = select(vec2i(select(-6, 6, k == 1), 0), vec2i(0, select(-6, 6, k == 3)), k >= 2);
+        let o = select(vec2i(select(-tapPx, tapPx, k == 1), 0), vec2i(0, select(-tapPx, tapPx, k == 3)), k >= 2);
         let q = clamp(vec2i(pix) + o, vec2i(0), vec2i(size) - 1);
         bed = min(bed, luminance(textureLoad(gbufferAlbedoTex, q, 0).rgb));
       }
