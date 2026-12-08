@@ -907,11 +907,17 @@ struct FsOut {
   // ocean-24): a film thinner than 2.5 cm (or 0.35 m) is a line where the bed rises through it and was, on a bed that
   // lies level with the sea - a reef flat, a wave-cut platform, a coarse tile's coast - a sheet of flat white
   // hundreds of metres wide. The depths are those of a running edge LIP_BAND_M and a swash SWASH_BAND_M wide.
+  // AND THEY ARE WHERE THERE IS WATER: the surface is drawn wherever it passes the depth test, and over ground that
+  // lies level with the sea it passes in patches where the bed stands at or above the water point (the film
+  // seaDepth + height is none there); the edge took a film of none for its thinnest and laid flat white over those
+  // patches - on Ka Lae's coastal lava flats sheets of it, trees standing in them (`wet`: from 3 mm of film).
   if (seaDepth < oceanU.surf.x && detail > 0.0 && foamOn) {
-    let dyn = max(seaDepth + in.height, 0.0);
+    let film = seaDepth + in.height;
+    let dyn = max(film, 0.0);
+    let wet = smoothstep(0.0, 0.003, film);
     let bedSlope = oceanBedSlope(vec2i(pix), upR);
-    let lip = 1.0 - smoothstep(0.0, min(0.025, bedSlope * OCEAN_LIP_BAND_M) + 1e-4, dyn);
-    let swashFilm = 0.3 * (1.0 - smoothstep(0.0, min(oceanU.shore.x, bedSlope * OCEAN_SWASH_BAND_M) + 1e-4, dyn));
+    let lip = wet * (1.0 - smoothstep(0.0, min(0.025, bedSlope * OCEAN_LIP_BAND_M) + 0.003, dyn));
+    let swashFilm = wet * 0.3 * (1.0 - smoothstep(0.0, min(oceanU.shore.x, bedSlope * OCEAN_SWASH_BAND_M) + 0.003, dyn));
     let cu = oceanCascadeUv(0u, in.planeF);
     // The stretches along the shore (some 22 m at their finest) and the bores' fronts (a thirtieth of the bores'
     // spacing, under a metre on the beach the phase assumes) fade to their means where the pixel no longer resolves
@@ -937,8 +943,8 @@ struct FsOut {
     // What the breakers and bores leave, and the swash's film, gather into streaks along the wind with lanes of clear
     // water between them (oceanFoamStreaks; the mean density is kept): broken foam, not an even cover.
     let streaks = 0.2 + 1.6 * oceanFoamStreaks(in.planeF, fpTex);
-    let left = max(max(b0, 0.8 * b1), max(0.6 * b2, 0.42 * b3)) * streaks;
-    surfBreaker = max(max(onset, front), 0.8 * lip) * detail;
+    let left = wet * max(max(b0, 0.8 * b1), max(0.6 * b2, 0.42 * b3)) * streaks;
+    surfBreaker = max(max(wet * onset, front), 0.8 * lip) * detail;
     density = 1.0 - (1.0 - density) * (1.0 - min(max(max(max(lip, swashFilm * streaks), left), bore * streaks), 1.0) * detail);
   }
   if ((oceanU.counts.w & 1u) != 0u && foamOn) {
