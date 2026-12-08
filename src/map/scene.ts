@@ -17,7 +17,7 @@ import { conicFromState, conicMaxTrueAnomaly, conicPosition, conicRadiusCrossing
 import { quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { isFullRevolution } from './anomalyTime';
-import { bodyOrbitLineDrawn, orbitLineView, viewSystem } from './bodyOrbits';
+import { bodyOrbitLineDrawn, labelledBodies, mapFocusBodyId, orbitLineView, unlabelledBodyDrawn, viewSystem } from './bodyOrbits';
 import { ViewConic } from './conicCurve';
 import {
   AFTER_NODE_DIM,
@@ -217,6 +217,11 @@ export interface BodyItem extends PointItem {
   star: boolean;
   /** Projected radius of its sphere of influence, device px (Infinity: none, or the eye is inside it). */
   soiPx: number;
+  /**
+   * Named in this view (bodyOrbits.ts `labelledBodies`: the focus system, the target and the path, a body whose
+   * orbit the view is wide enough to hold). An unlabelled body is a dot: no name, no count, never a cluster's head.
+   */
+  labelled: boolean;
 }
 
 export interface VesselItem extends PointItem {
@@ -689,6 +694,9 @@ export class SceneBuilder {
     // The orbit of an attractor about its parent, where the view shows that system (bodyOrbits.ts: a moon's
     // inside its planet's system, a planet's from outside a planet's sphere of influence or about the star).
     const orbitView = orbitLineView(snapshot, this.defs, camera);
+    // The bodies this view names (bodyOrbits.ts `labelledBodies`) and the body in focus, whose sites and zones are drawn.
+    const labelled = labelledBodies(snapshot, this.defs, camera, orbitView);
+    const focusBodyId = mapFocusBodyId(snapshot, camera);
     for (const b of bodies.values()) {
       if (!b.orbit || !b.parent || !b.attractor) continue;
       if (!bodyOrbitLineDrawn(this.defs, b.id, orbitView)) continue;
@@ -697,7 +705,8 @@ export class SceneBuilder {
       this.addConicLine(scene, `orbit:${b.id}`, 'bodyOrbit', b.orbit, parent.pos, 0, TWO_PI, COLORS.bodyOrbit, FAINT_LINE_WIDTH_PX, false);
     }
     for (const b of bodies.values()) {
-      if (!(b.soi && b.soi > 0)) continue;
+      // (The sphere of a body that lies in the picture by its direction alone is not drawn: a ring about a dot.)
+      if (!(b.soi && b.soi > 0) || !labelled.has(b.id)) continue;
       this.addSoiLine(scene, b);
     }
     for (const b of bodies.values()) if (b.attractor && b.radius > 0) this.addLimbLine(scene, b);
@@ -716,7 +725,8 @@ export class SceneBuilder {
       this.addVesselOrbit(scene, v, bodies, snapshot.ut);
     }
     for (const t of snapshot.surfaceTargets) {
-      if (t.kind !== 'recovery' || !(t.radius > 0)) continue;
+      // A recovery zone belongs to its body: drawn when that body is in focus.
+      if (t.kind !== 'recovery' || !(t.radius > 0) || t.bodyId !== focusBodyId) continue;
       const b = bodies.get(t.bodyId);
       if (b) this.addZoneLine(scene, t, b);
     }
@@ -845,7 +855,11 @@ export class SceneBuilder {
     const pxScale = viewport.pxScale;
     for (const b of bodies.values()) {
       if (!(b.radius > 0)) continue;
-      scene.bodies.push(this.bodyItem(scene, b.id, b, b.pos, false, pxScale, b.name));
+      const named = labelled.has(b.id);
+      if (!named && !unlabelledBodyDrawn(this.defs, b.id, snapshot.starId, labelled)) continue;
+      const item = this.bodyItem(scene, b.id, b, b.pos, false, pxScale, b.name);
+      item.labelled = named;
+      scene.bodies.push(item);
     }
     for (const g of scene.ghosts) {
       const b = bodies.get(g.bodyId);
@@ -867,6 +881,9 @@ export class SceneBuilder {
     for (const t of snapshot.surfaceTargets) {
       const b = bodies.get(t.bodyId);
       if (!b) continue;
+      // Launch sites and recovery zones belong to their body and are drawn when it is in focus; the landing target
+      // is the pilot's own, drawn wherever the map looks.
+      if (t.kind !== 'landing' && t.bodyId !== focusBodyId) continue;
       const rootT = v3.addScaled(b.pos, quat.rotate(b.q, latLonToDir(t.latitude, t.longitude)), b.radius);
       const shape: MarkerShape = t.kind === 'landing' ? 'pin' : t.kind === 'site' ? 'pad' : 'zone';
       const color = t.kind === 'landing' ? COLORS.landing : t.kind === 'site' ? COLORS.site : COLORS.recovery;
@@ -1074,6 +1091,7 @@ export class SceneBuilder {
       tint: b.tint,
       star: b.star,
       soiPx: b.soi && b.soi > 0 && L > b.soi ? Math.tan(Math.min(Math.asin(b.soi / L), 1.5)) * proj.focal : Infinity,
+      labelled: true,
     };
     const depth = -view.z;
     if (depth > proj.near) {

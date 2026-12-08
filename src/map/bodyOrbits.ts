@@ -89,3 +89,64 @@ export function bodyOrbitLineDrawn(defs: DefLibrary, bodyId: string, view: Orbit
   if (parent !== view.starId) return systemHead(defs, bodyId, view.starId) === view.frameHeadId;
   return view.frameBodyId === view.starId || view.beyondHead;
 }
+
+/**
+ * THE MAP'S FOCUS BODY: the camera's `focusBodyId`; for a craft in focus the body whose sphere it is in; with
+ * neither (a lab's free camera) the body of the view's frame.
+ */
+export function mapFocusBodyId(snapshot: SimSnapshot, camera: Pick<CameraState, 'focusBodyId' | 'focusVesselId'>): string {
+  if (camera.focusBodyId) return camera.focusBodyId;
+  const v = camera.focusVesselId ? snapshot.vessels.find((x) => x.id === camera.focusVesselId) : undefined;
+  return v ? v.bodyId : snapshot.frame.origin.bodyId;
+}
+
+/**
+ * WHICH BODIES THE MAP NAMES (flight-view round, 2026-12-08; the lead's finding 2: at the Earth's scale the map
+ * named PLUTO, CERES, SATURN, URANUS, MARS and VENUS in its margins because they lay in that direction). A body is
+ * LABELLED when
+ *   1. it is in the FOCUS SYSTEM: the map's focus body F (`mapFocusBodyId`), F's parent, F's attractor moons;
+ *   2. it is the pilot's target, or on her path: the body of a patch of the current or the planned trajectory,
+ *      the next body of one, or the body of a marker on one;
+ *   3. the view is wide enough that its orbit is in the picture: its orbit line is drawn in this view
+ *      (`bodyOrbitLineDrawn`) and its farthest distance from its parent is within the picture's half-height at
+ *      the parent (`viewExtentAt`).
+ * Anything else that lies in the picture by its direction alone is drawn as a dot: no name, no count, no sphere of
+ * influence, never a cluster's head (the caller's part). A moon whose planet is neither labelled nor the star is
+ * not drawn at all (a second dot on its planet's).
+ */
+export function labelledBodies(snapshot: SimSnapshot, defs: DefLibrary, camera: Pick<CameraState, 'positionRoot' | 'fovY' | 'focusBodyId' | 'focusVesselId'>, view: OrbitLineView): ReadonlySet<string> {
+  const ids = new Set<string>();
+  const focusId = mapFocusBodyId(snapshot, camera);
+  ids.add(focusId);
+  const parent = defs.bodies[focusId]?.parent ?? null;
+  if (parent !== null) ids.add(parent);
+  for (const b of snapshot.bodies) {
+    const def = defs.bodies[b.id];
+    if (def?.parent === focusId && def.gravityRole === 'attractor') ids.add(b.id);
+  }
+  const target = snapshot.readouts.target?.ref;
+  if (target?.kind === 'body') ids.add(target.id);
+  for (const list of [snapshot.patches.current, snapshot.patches.planned]) {
+    for (const p of list) {
+      ids.add(p.bodyId);
+      if (p.nextBodyId) ids.add(p.nextBodyId);
+      for (const m of p.markers) ids.add(m.bodyId);
+    }
+  }
+  for (const b of snapshot.bodies) {
+    if (ids.has(b.id) || !b.orbit) continue;
+    const def = defs.bodies[b.id];
+    if (!def?.parent || def.gravityRole !== 'attractor' || !bodyOrbitLineDrawn(defs, b.id, view)) continue;
+    const p = snapshot.bodies.find((x) => x.id === def.parent);
+    if (!p) continue;
+    const far = b.orbit.period !== null ? b.orbit.a * (1 + b.orbit.e) : Infinity;
+    if (far <= viewExtentAt(camera, p.rRoot)) ids.add(b.id);
+  }
+  return ids;
+}
+
+/** Whether an unlabelled body is drawn as a dot (true) or not at all: a moon of a planet that is itself unnamed is not. */
+export function unlabelledBodyDrawn(defs: DefLibrary, bodyId: string, starId: string, labelled: ReadonlySet<string>): boolean {
+  const parent = defs.bodies[bodyId]?.parent ?? null;
+  return parent === null || parent === starId || labelled.has(parent);
+}

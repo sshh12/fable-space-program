@@ -1348,6 +1348,18 @@ export class MapController implements MapView {
       const iconBody = !b.ghost && b.radiusPx < BODY_ICON_MAX_RADIUS_PX * k;
       const named = b.radiusPx < BODY_LABEL_MAX_RADIUS_PX * k;
       if (!iconBody && !named && !b.ghost) continue;
+      if (!b.ghost && !b.labelled) {
+        // A body this view does not name (bodyOrbits.ts `labelledBodies`: it lies in the picture by its direction
+        // alone): its dot, no name, no count; it gathers nothing into a cluster and keeps no label away.
+        if (!iconBody) continue;
+        const dot = point('b', b.bodyId, b.bodyId, b.x, b.y, Math.max(BODY_ICON_MIN_RADIUS_PX * k, b.radiusPx + 0.75 * k), ICON.bodyDisc, b.tint, 1, 0, b.label);
+        dot.rot = Math.atan2(-b.sunY, b.sunX);
+        dot.aux = b.star ? 2 : b.sunZ;
+        dot.clear = 0;
+        dot.cluster = false;
+        commit(dot);
+        continue;
+      }
       const r = iconBody ? Math.max(BODY_ICON_MIN_RADIUS_PX * k, b.radiusPx + 0.75 * k) : b.small ? 6 * k : 0;
       const e = point('b', b.bodyId, b.bodyId, b.x, b.y, r, iconBody ? ICON.bodyDisc : ICON.bodyRing, iconBody ? b.tint : COLORS.ghost, 1, 1000, b.label);
       if (iconBody) {
