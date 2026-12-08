@@ -3,7 +3,7 @@
  * documents it (docs/handoff/core-support.md section 6 item 8; labs/integration/features.ts builds the same set
  * for the integration lab), plus the map view's overlay.
  *
- * Registration order: opaque geometry first (terrain, vessels, launch site), then water, sky, atmosphere and
+ * Registration order: opaque geometry first (terrain, the giants' decks and rings, vessels, launch site), then water, sky, atmosphere and
  * clouds, the effects, and the cockpit last; `RenderFeature.order` decides the order inside each hook (the
  * cockpit's glass, order 100, after the plumes and the plasma, ARCHITECTURE 10.0; the map overlay, order 100,
  * after everything).
@@ -17,6 +17,7 @@ import type { GpuHandle } from '@/core/gpu/device';
 import { createMapView, type MapViewApi } from '@/map';
 import { createAtmosphereFeature, type AtmosphereFeature } from '@/render/atmosphere';
 import { createCockpitFeature, type CockpitFeature } from '@/render/cockpit';
+import { createGiantsFeature, type GiantsFeature } from '@/render/giants';
 import { createOceanFeature, type OceanFeature } from '@/render/ocean';
 import { createSkyFeature, type SkyFeature } from '@/render/sky';
 import { createTerrainFeature, type TerrainFeature } from '@/render/terrain';
@@ -30,10 +31,21 @@ import { startsBeforeFirstFrame } from './startStages';
  */
 export const MILKY_WAY_FACE_SIZE = 2048;
 
+/**
+ * The base under which the giants' maps are served (`<base>/render/<path>` of their descriptors; request
+ * app-integration-40): the definitions' own '/defs', once the page server and the build serve the binary files of
+ * data/defs/render (request lead-19, part 3). Until then a giant that becomes a frame body says that its map is not
+ * there (an error per giant; the deck is not drawn without its map). No body of the home system's frames is a giant:
+ * the feature loads nothing while none is a frame body.
+ */
+const GIANT_MAPS_URL = '/defs';
+
 export interface GameFeatures {
   /** In registration order. */
   list: RenderFeature[];
   terrain: TerrainFeature;
+  /** The cloud decks of the bodies without a surface and Saturn's rings (src/render/giants; `status()` per giant). */
+  giants: GiantsFeature;
   vessels: VesselVisualFeature;
   site: SiteFeature;
   ocean: OceanFeature;
@@ -87,6 +99,7 @@ export function createGameFeatures(deps: FeatureDeps): GameFeatures {
   // (The feature waits for the reader in front of its first read through it, and makes everything else of its
   // start beside that wait - its chunks, its pipelines, its pools and workers: terrain-render's b141ea8b.)
   const terrain = createTerrainFeature(ctx, () => deps.terrain, { tileSource: deps.tileSource, readerReady: deps.readerReady });
+  const giants = createGiantsFeature({ mapsUrl: GIANT_MAPS_URL });
   // The cockpit shows its interior through its own transparent glazing, also from outside: the vehicle must not
   // close the capsule's windows with its opaque outer panes (request cockpit-8).
   const vessels = createVesselVisualFeature({ exteriorGlass: false });
@@ -102,6 +115,7 @@ export function createGameFeatures(deps: FeatureDeps): GameFeatures {
 
   const entries: [string, RenderFeature][] = [
     ['terrain', terrain],
+    ['giants', giants],
     ['vehicle', vessels],
     ['vehicle', site],
     ['ocean', ocean],
@@ -119,6 +133,7 @@ export function createGameFeatures(deps: FeatureDeps): GameFeatures {
   return {
     list: entries.map(([, f]) => f),
     terrain,
+    giants,
     vessels,
     site,
     ocean,

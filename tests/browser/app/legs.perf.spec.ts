@@ -107,7 +107,22 @@ function causesOf(l: LongInterval, made: readonly string[], browser: LongFrame |
   if (created.length > 0) out.push(`the device was asked for ${created.length} thing(s): ${created.slice(0, 6).join('; ')}${created.length > 6 ? `; and ${created.length - 6} more` : ''}`);
   const megapixels = written.reduce((a, m) => a + (m.split(' ')[1] ?? '').split('x').reduce((p, n) => p * Number(n), 1), 0) / 1e6;
   // (A frame of the menu writes under a megapixel: tiles a few at a time, a model's map in bands. Four or more in one interval is an upload worth naming.)
-  if (megapixels >= 4) out.push(`${written.length} texture writes, ${megapixels.toFixed(1)} megapixels`);
+  // The writes BY THEIR TEXTURE (request fleet-pads-2): the destination's label, how many writes and their megapixels.
+  if (megapixels >= 4) {
+    const byLabel = new Map<string, { n: number; mp: number }>();
+    for (const m of written) {
+      const [, dims = '', ...label] = m.split(' ');
+      const e = byLabel.get(label.join(' ')) ?? { n: 0, mp: 0 };
+      e.n++;
+      e.mp += dims.split('x').reduce((p, x) => p * Number(x), 1) / 1e6;
+      byLabel.set(label.join(' '), e);
+    }
+    const named = [...byLabel].sort((a, b) => b[1].mp - a[1].mp).map(([label, e]) => `${label || '(no label)'} ${e.n} x ${e.mp.toFixed(2)} MP`);
+    out.push(`${written.length} texture writes, ${megapixels.toFixed(1)} megapixels: ${named.slice(0, 8).join('; ')}${named.length > 8 ? `; and ${named.length - 8} more` : ''}`);
+  }
+  // What the mesh store handed the GPU in the interval's frames, by texture and by feature, against its budget
+  // (request fleet-pads-2; `MeshSystem.textureWrites`, game.ts `LongInterval.uploads`).
+  for (const f of l.uploads ?? []) if (f.bytes > 0) out.push(`the store wrote ${(f.bytes / 1048576).toFixed(2)} MiB (budget ${(f.budget / 1048576).toFixed(2)}): ${[...f.textures.map((t) => `${t.label} ${t.bands} bands${t.mips ? ' + a mip level' : ''} (${t.bandsLeft} bands, ${t.mipsLeft} levels left)`), ...f.features.map((x) => `${x.label} ${(x.bytes / 1048576).toFixed(2)} MiB`)].join('; ')}`);
   if (l.previousFrameMs >= 8) out.push(`the frame function before it took ${l.previousFrameMs.toFixed(1)} ms`);
   if (l.rehearsal) out.push(`A SLICE OF THE LAUNCH'S REHEARSAL ran behind the frame before it: ${l.rehearsal.phase}, ${l.rehearsal.sliceMs.toFixed(1)} ms after a frame function of ${l.previousFrameMs.toFixed(1)} ms`);
   const scripts = browser?.scripts.filter((s) => s.ms >= 5) ?? [];

@@ -61,7 +61,7 @@ import { DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BIND
 import { UI_SCRIM_BYTES } from '@/core/contracts/render';
 import { writeScrimRects, type CoreRenderer } from '@/render/core';
 import { presentationVessel } from '@/session';
-import { createShell, offeredVehicles, recommendedPad, type BootProgress, type FlightEnd, type HeroSubject, type ScrimRect, type SettingsHost, type Shell, type ShellSession } from '@/shell';
+import { createShell, offeredVehicles, recommendedPad, type BootProgress, type FlightEnd, type HeroShown, type HeroSubject, type ScrimRect, type SettingsHost, type Shell, type ShellSession } from '@/shell';
 import { deltaVToOrbit } from '@/sim/nav/reach';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { DIAMETER_TOLERANCE, LIMIT_TOLERANCE } from '@/sim/vessel/validate';
@@ -177,6 +177,15 @@ export interface MenuDeps {
    * the key aimed at the home pad lc-1 while the list opens on the beginner's craft, whose pad is another).
    */
   focusMoved?(vehicleId: string | null, siteId: string | null, padId: string | null): void;
+  /**
+   * HOW FAR THE STAGE'S DATA HAS COME, as the scene says after its last frame (request app-integration-41, what
+   * `heroShown` reports): the vessels of the frame not drawn yet and their parts on the way (the vessel feature:
+   * a craft is drawn whole or not at all), the pads' structures being built (the site feature), and the height
+   * authority's reads asked and answered (the ground under a craft, a site, a pad).
+   */
+  stageArrival(): { vesselsWaiting: number; partsBuilding: number; siteBuilding: number; heightsAsked: number; heightsAnswered: number };
+  /** The stage's cross-fade's counts (stageFade.ts), for the test hooks; null where the page has none. */
+  fadeStats?(): { kept: number; fades: number; fading: boolean } | null;
   /** The camera the flight's rigs presented last (a leave rises from it); null before the first flight. */
   flightCamera(): CameraState | null;
   /**
@@ -236,6 +245,14 @@ export interface MenuHost {
   openingChoice(): { vehicleId: string; site: string; pad: string } | null;
   /** One frame while the menu or the transit has the view: the camera to render with; null in flight. */
   frame(snapshot: SimSnapshot, realDt: number, frameMs: number): CameraState | null;
+  /**
+   * A CHANGE OF THE STAGE IS PENDING (request app-integration-41): the hero the shell asked for is not what the stage
+   * draws (its craft, its ground or its structures are on their way) and no glide carries the camera - the frame on
+   * screen is to be kept before the next one is drawn (stageFade.ts).
+   */
+  stageMayChange(): boolean;
+  /** After the frame is drawn: true when it changed what the stage draws in one step (no glide carried it) - the kept frame is to be blended away over it. */
+  afterRender(): boolean;
   /** After the frame: the shell's own update, and the flight menu's key. */
   update(realDt: number, flightMenuPressed: boolean): void;
   /** The host ends the flight (the craft was lost): the camera rises back and the shell explains. */
@@ -471,6 +488,50 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     }
     return vessel;
   };
+  /**
+   * WHAT THE STAGE DRAWS NOW (`ShellDeps.heroShown`; request app-integration-41), as this frame's snapshot and the
+   * scene's last frame say: the turntable's craft once it stands on its pad AND the vessel feature draws it (a craft
+   * is drawn whole or not at all); while its ground is on its way the turntable has no pose and the planet is drawn
+   * instead ('earth', `turntablePose`); a site once its body's heights are in; a pad once they are and the pads'
+   * structures are built. `arriving` says how far what is fetched for the hero asked has come, in pieces: the height
+   * reads answered of those asked while the ground is on its way, the craft's parts built of its parts after.
+   */
+  const drawnStage = (): HeroShown => {
+    const none = { vehicleId: null, siteId: null, padId: null };
+    if (!owns || transit) return { subject: 'flight', ...none, arriving: null };
+    const a = deps.stageArrival();
+    const ground: HeroShown['arriving'] = { unit: 'pieces', done: a.heightsAnswered, total: a.heightsAsked > 0 ? a.heightsAsked : null };
+    const loaded = (bodyId: string): boolean => {
+      const t = deps.terrain();
+      return t !== null && t.bodyLoaded(bodyId);
+    };
+    switch (hero.subject) {
+      case 'turntable': {
+        const vessel = turntableVessel(hero.vehicleId);
+        if (!vessel) return { subject: 'earth', ...none, arriving: ground };
+        if (a.vesselsWaiting > 0) return { subject: 'turntable', ...none, arriving: { unit: 'pieces', done: Math.max(0, vessel.parts.length - a.partsBuilding), total: vessel.parts.length } };
+        return { subject: 'turntable', vehicleId: vessel.vehicleId, siteId: null, padId: null, arriving: null };
+      }
+      case 'site': {
+        const s = siteOf(hero.siteId);
+        return loaded(s.bodyId) ? { subject: 'site', vehicleId: null, siteId: s.id, padId: null, arriving: null } : { subject: 'site', ...none, arriving: ground };
+      }
+      case 'pad': {
+        const s = siteOf(hero.siteId);
+        if (!loaded(s.bodyId)) return { subject: 'pad', ...none, arriving: ground };
+        if (a.siteBuilding > 0) return { subject: 'pad', ...none, arriving: { unit: 'pieces', done: 0, total: null } };
+        return { subject: 'pad', vehicleId: null, siteId: s.id, padId: hero.padId, arriving: null };
+      }
+      default:
+        return { subject: hero.subject, ...none, arriving: null };
+    }
+  };
+  const stageKey = (s: Pick<HeroShown, 'subject' | 'vehicleId' | 'siteId' | 'padId'>): string => `${s.subject}|${s.vehicleId ?? ''}|${s.siteId ?? ''}|${s.padId ?? ''}`;
+  /** The hero the shell asked for, as `drawnStage` would state it drawn. */
+  const askedKey = (): string =>
+    stageKey({ subject: hero.subject, vehicleId: hero.subject === 'turntable' ? hero.vehicleId : null, siteId: hero.subject === 'site' || hero.subject === 'pad' ? siteOf(hero.siteId).id : null, padId: hero.subject === 'pad' ? hero.padId : null });
+  /** What the stage drew after the last frame (`afterRender`); '' before the first. */
+  let lastStage = '';
   /** The turntable: the craft seen from a slow orbit about it, at the distance from which the whole stack fills most of the free area's height. */
   const turntablePose = (h: Hero): EyePose | null => {
     const vessel = turntableVessel(h.vehicleId);
@@ -717,6 +778,9 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     capacityReport: () => null,
     wallNow: () => Date.now(),
     captured: () => input.fullscreen,
+    // What the stage draws now (request app-integration-41): the shell offers a hero's keys and cards only while it
+    // is drawn, and says what is arriving meanwhile.
+    heroShown: () => drawnStage(),
     reportError: deps.reportError,
     ...(deps.reducedMotion !== undefined ? { reducedMotion: deps.reducedMotion } : {}),
     ...(deps.uiScale !== undefined ? { uiScale: deps.uiScale } : {}),
@@ -901,6 +965,15 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     get inTransit() {
       return transit !== null;
     },
+    stageMayChange() {
+      return owns && transit === null && glide === null && lastStage !== '' && lastStage !== askedKey();
+    },
+    afterRender() {
+      const now = stageKey(drawnStage());
+      const changed = lastStage !== '' && now !== lastStage && owns && transit === null && glide === null;
+      lastStage = now;
+      return changed;
+    },
     get holding() {
       return transit !== null && transit.holding;
     },
@@ -985,6 +1058,9 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       acknowledged: acknowledged.slice(),
       hero: { ...hero, lens, gliding: glide !== null, arriving: arriving && !transit && owns },
       display: display ? { ...display } : null,
+      // What the stage draws (the shell's `heroShown`) and the stage's cross-fades (request app-integration-41).
+      heroShown: drawnStage(),
+      stageFade: deps.fadeStats?.() ?? null,
       spawnAnswerMs,
       sites: sites.map((s) => ({ id: s.id, name: s.name, pads: padsOf(s).map((p) => ({ id: p.id, name: p.name, class: p.class })) })),
       homeSite: site.id,

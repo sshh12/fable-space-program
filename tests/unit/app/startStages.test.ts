@@ -24,6 +24,7 @@ const root = path.resolve(__dirname, '..', '..', '..');
 /** Where each render package's sources are (src/app/features.ts builds every feature through its package's factory). */
 const SOURCES: Record<string, string> = {
   terrain: 'src/render/terrain',
+  giants: 'src/render/giants',
   vehicle: 'src/render/vehicle',
   ocean: 'src/render/ocean',
   sky: 'src/render/sky',

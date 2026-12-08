@@ -6,6 +6,19 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08 ~15:00Z, BUILDER 6, SECOND LIST (the lead's items A to F after the report), RUNNING. BUILT, NOT FLOWN
+  YET: (A) request app-integration-41's host side - menu.ts `heroShown` (what the stage draws: the turntable's craft
+  once the vessel feature draws it, 'earth' while its ground is on its way - the production page's "Choose a craft"
+  over the planet IS that: `turntablePose` has no vessel until the home body's heights are in, and the camera then
+  cut to the craft - a site or pad once its ground / structures are in; `arriving` in pieces) and THE STAGE'S
+  CROSS-FADE (src/app/stageFade.ts: while a change is pending the frame on screen is copied before the next is drawn;
+  the frame that changed the stage is presented with the copy over it at opacity 1, blended away over 0.33 s;
+  hooks `heroShown`, `stageFade`); tests/browser/app/heroArrival.perf.spec.ts measures it. (B) request
+  app-integration-40: the giants feature registered by its lines (features.ts, `GIANT_MAPS_URL = '/defs'`;
+  startStages.test.ts knows its sources: a second-stage package, it registers no chunk of the first stage). (C)
+  request fleet-pads-2: `LongInterval.uploads` (`core.meshes.textureWrites`), the legs' read-out by texture and by
+  the destination's label. SESSION-SWITCH-12 LANDED (019d6192): the two leave cases of leaveUnflown are green now
+  (not touched). Context: about half left.
 - 2026-12-08, BUILDER 6, RUNNING (the lead's seven items of 2026-12-08; builder 5's line below stands for what is
   not said here; logs out/scratch/app-integration-1/logs/b6-*.log).
   THE STANDING, FIRST (details below in the order they were flown): (1) RUN q4, ONE GPU-QUIET JOB ON THE PRODUCTION

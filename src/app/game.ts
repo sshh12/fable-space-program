@@ -53,7 +53,7 @@ import { shouldGuardUnload, type BootProgress, type SettingsHost } from '@/shell
 import type { CinemaOptions, CinemaState, ExactFrame } from '@/core/contracts/testApi';
 import { createFlightController, createInputSystem, DEFAULT_BINDINGS, installUnloadGuard, keyHelpEntries, keyLabel, type FlightController, type InputSystem } from '@/input';
 import { cockpitLayouts } from '@/render/cockpit';
-import { coreOf, createRenderer, type CoreRenderer } from '@/render/core';
+import { coreOf, createRenderer, type CoreRenderer, type TextureUploadFrame } from '@/render/core';
 import { createSession, rehearse } from '@/session';
 import { DEFAULT_STREAMER_OPTIONS } from '@/render/terrain';
 import { createTerrainProvider, type TerrainAuthority } from '@/terrain';
@@ -66,6 +66,7 @@ import { rankedOrder, timedFeature } from './featureTiming';
 import { createGameFeatures, type GameFeatures } from './features';
 import { createGpuBallast, type GpuBallast } from './ballast';
 import { prepareAppGraphics, startAppGraphics, type AppGraphics } from './graphics';
+import { createStageFade } from './stageFade';
 import { handOverPresented } from './handOverView';
 import { holdHomeHeights, homeTerrainBodies, type HomeHeights } from './homeHeights';
 import { createLaunchRehearsal, type LaunchRehearsalReport } from './launchRehearsal';
@@ -98,6 +99,8 @@ const LAUNCH_SLICE_VERTICES = 1024;
  */
 const WATCHED_TEXTURE_UPLOAD_MS = 2;
 const HELD_TRANSIT_TEXTURE_UPLOAD_MS = 8;
+/** Seconds the menu stage's cross-fade takes (request app-integration-41: "about a third of a second"). */
+const STAGE_FADE_S = 0.33;
 /** Microtask hops after a frame function before its task is taken for over: a chain of promise continuations that deep is measured whole. */
 const AFTER_FRAME_HOPS = 24;
 /** Frames between two hand-overs of the HUD's panel boxes to the map view (its labels keep clear of them). */
@@ -192,6 +195,11 @@ export interface LongInterval {
   previousFrameMs: number;
   /** The slice of the launch's rehearsal taken after the frame before this one, if one was: its phase and its time, ms (launchRehearsal.ts). */
   rehearsal?: { phase: string; sliceMs: number };
+  /**
+   * What the mesh store handed to the GPU in the frames of the interval, by texture and by feature (request
+   * fleet-pads-2; `MeshSystem.textureWrites`, RENDER_API 10.1): each frame's bytes against its budget.
+   */
+  uploads: TextureUploadFrame[];
 }
 
 export interface GameDeps {
@@ -355,6 +363,11 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
    * on the title's status line.
    */
   const pendingSession = deps.menu ? createPendingSession(defs) : null;
+  /**
+   * THE MENU STAGE'S CROSS-FADE (stageFade.ts; request app-integration-41, the lead's word: a change of hero is a
+   * cross-fade of the stage, never a cut): the frame before a change, laid over the changed one and blended away.
+   */
+  const stageFade = deps.menu ? createStageFade(canvas, { seconds: STAGE_FADE_S }) : null;
   /**
    * The hand-over from the menu's camera to the flight's rigs: the pose the menu ended on, held about the craft
    * (ROOT moves with the body's spin, the craft with the body), blended into the rigs' camera in log distance.
@@ -554,6 +567,10 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
         features.site.askTextures(request.site, request.pad);
         features.vessels.askTextures(request.vehicleId);
       },
+      // What the stage's data has come to, after a frame (menu.ts `heroShown`, request app-integration-41): the
+      // vessels not drawn yet and their parts on the way, the pads' structures being built, the height reads.
+      stageArrival: () => ({ vesselsWaiting: features.vessels.stats.waiting, partsBuilding: features.vessels.stats.building, siteBuilding: features.site.stats.building, heightsAsked: deps.delivery.heights.asked, heightsAnswered: deps.delivery.heights.answered }),
+      fadeStats: () => stageFade?.stats() ?? null,
       // The craft and the pad the shell's screen is about, asked for when its focus is on them (menu.ts
       // `focusMoved`): a later launch of them finds their data on its way, whatever the shell offered first.
       focusMoved(vehicleId, siteId, padId) {
@@ -1243,7 +1260,15 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     audio.update({ snapshot: shown, listener: view.listener, realDt, warpFactor: snapshot.warp.factor, paused: paused || held });
     timings.mark('audio');
     cinema.beforeRender(view.camera);
+    // While a change of the menu's stage is pending the frame on screen is kept before this one is drawn; when this
+    // frame changed the stage (what it draws is known after it is drawn), the kept frame is laid over it and blended
+    // away (stageFade.ts).
+    if (stageFade && menu) {
+      if (menu.stageMayChange()) stageFade.keep();
+      else stageFade.idle();
+    }
     renderer.render(shown, view.camera, view.observers, realDt);
+    if (stageFade && menu && menu.afterRender()) stageFade.begin();
     timings.mark('render');
     // The shell's own frame (its screens read the stores; ARCHITECTURE 17.2), inside the CPU line.
     if (menu) menu.update(realDt, flightMenuPressed && !held);
@@ -1330,6 +1355,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       shaders: { pendingBefore: seen.shadersPending, pending: c.pending, totalBefore: seen.shadersTotal, total: c.total },
       previousFrameMs: seen.functionMs,
       ...(slice ? { rehearsal: slice } : {}),
+      // (The frame before the interval began at `now - ms`; its writes are stamped inside it.)
+      uploads: core.meshes.textureWrites(now - ms),
     });
     if (lateFrames.length > LONG_INTERVALS) lateFrames.shift();
   };
@@ -1568,6 +1595,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       window.removeEventListener('keydown', resumeAudio, true);
       window.removeEventListener('pointerdown', resumeAudio, true);
       menu?.dispose();
+      stageFade?.dispose();
       rehearsal?.end();
       // (A shot that was in flight when the page went: its session is let go with the rest.)
       graphics?.calibration.runner.end();
