@@ -32,6 +32,7 @@ import { restoreUniverse, Universe } from '@/universe/universe';
 import type { SessionInput, StoreBatch } from '../db/store';
 import type { HostGone } from '@/universe/hostGone';
 import type { CensusAnswer, FromShard, LiveAnswer, LobbyFacts, StatusAnswer } from '../link/messages';
+import { encodeBounded } from './wireBound';
 
 /** What of a shard's settings the directory's half reads. */
 export interface DirectorySettings {
@@ -308,6 +309,8 @@ export class DirectoryCore implements DirectoryDoor {
   /** The numbers that left beside a batch and are not durable yet. */
   private inputsSent: { at: number; input: SessionInput }[] = [];
   private readonly table = new HandleTableOut();
+  /** The lists a session's message was cut to the wire's bound in, and the messages left out of a frame because the wire cannot carry them (`frame`, `./wireBound.ts`). */
+  readonly wireBound = { cut: 0, leftOut: 0 };
   /** The public census (13.1), made at the first request for one. */
   private book: CensusBook | null = null;
   /** The newest lines of the feed the directory made for any connected pilot, oldest first: `live.json`'s ticker. */
@@ -847,14 +850,29 @@ export class DirectoryCore implements DirectoryDoor {
     return this.tellOn();
   }
 
-  /** What waits for the session leaves as one frame of the wire codec (a `handles` message of the link's table first when it grew). */
+  /**
+   * What waits for the session leaves as one frame of the wire codec (a `handles` message of the link's table first
+   * when it grew). WHATEVER ITS CONTENT (`./wireBound.ts`): a list longer than the wire carries is cut to its bound, a
+   * message the wire cannot carry otherwise is left out; each is logged (`wire-bound`) and counted (`wireBound`), and
+   * the pass goes on.
+   */
   private frame(s: Seat): void {
     const out = s.out;
     if (out.length === 0) return;
-    const records = out.map((m) => encodeMessage(m, this.table));
+    const records: Uint8Array[] = [];
+    for (const m of out) {
+      const r = encodeBounded(m, this.table);
+      if (r.cut.length > 0 || r.record === null) {
+        this.wireBound.cut += r.cut.length;
+        if (r.record === null) this.wireBound.leftOut++;
+        this.deps.log('wire-bound', { session: s.n, type: m.type, cut: r.cut, leftOut: r.record === null ? r.error : null });
+      }
+      if (r.record !== null) records.push(r.record);
+    }
     const handles = this.table.takePending();
-    this.say({ t: 'server', session: s.n, frame: assembleFrame(handles ? [encodeMessage(handles), ...records] : records) });
     s.out = [];
+    if (records.length === 0 && !handles) return;
+    this.say({ t: 'server', session: s.n, frame: assembleFrame(handles ? [encodeMessage(handles), ...records] : records) });
   }
 
   // -------------------------------------------------------------------------- documents and the operator
