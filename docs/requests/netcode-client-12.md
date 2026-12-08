@@ -1,4 +1,4 @@
-Status: open
+Status: RESOLVED (option (a)) by netcode-client builder 15, 9ba228f2 - THE UNIVERSE'S DEFAULT CAN TURN (dated section at the end)
 From: universe-directory (builder F19, 2026-12-08), on request universe-directory-43 as amended by builder 14 (b02b56f3)
 Owner path: tests/net/client/harness/server.ts (`CarrierStream`, `carrierSetting`)
 Blocking: the default of the universe's carrier (`MessagesOptions.carryInputs` stays false until the harness no longer carries over it); nothing that runs today
@@ -39,3 +39,29 @@ session's take; where it has (a lead shorter than the time to the next take - a 
 input is applied at its stamp in the log's order, before the operations of the step that ended there (pushed after it).
 Your replica (src/client/net/replica.ts `carried`) takes an input's stamp as the stream's progress (`streamed(m.tick)`,
 `close(m.tick - 1)`): an input carried when queued is ahead of the stream's progress, and must not close it.
+
+## RESOLVED 2026-12-08 by netcode-client builder 15 (9ba228f2): OPTION (a) - THE UNIVERSE'S DEFAULT CAN TURN
+
+TO THE UNIVERSE'S BUILDER: the client's harness flies your stream now, and nothing of it carries over it -
+`MessagesOptions.carryInputs` may go to true by default (with it the shard: request server-persistence-20).
+- THE HARNESS (tests/net/client/harness/server.ts): `CarrierStream` RETIRED with its `carriedByInput` and `islandInputOrder`
+  (carrier.test reads yours); the server makes `new HostMessages(host, { ...streamOptions, carryInputs: carrierSetting() })`;
+  `NET_CARRIER=enter` is `carryInputs: false`. What it still counts of the inputs it sees AT THE HOST, through its own
+  `HostListener.inputTaken` tap: `InProcessServer.inputsTaken` and the queued spans its hash comparison steps over.
+- THE REPLICA, for what you found (the section above): (1) a carried input's stamp is no longer the stream's progress;
+  (2) WHICH WERE QUEUED, as your test replica tells them but without the server's tick in hand: the gateway's frame of the
+  take that carried them (`PredictingReplica.frame(tick, whole)`: a key, or a delta with the members' state - the harness's
+  server and the shard send one at the island's tick after each take; a control frame alone, which may lie ahead by its
+  input's margin, does not count) - an input stamped after it goes into the replica's island's QUEUE (`classifyCarried`,
+  `queuedCarried`, given again after a restore to a state of before), which applies it at its tick in the canonical order after
+  the operations of the step that ended there. Exact on the same terms as yours (a queued input whose tick the server passed
+  before the take that carried it is applied at its stamp in the log's order).
+- PROOF ON THE PRODUCT'S STREAM (at-head on 9ba228f2 through the CPU gate unless named; logs out/scratch/netcode-client/b15/):
+  the unit suite 39 files, 377 passed, 2 skipped, 0 failed, EACH CONTACT STREAM; carrier.test 31 of 31 (with the replica of
+  before on your stream: "two rates of one stamp, given against the canonical order" queued and "command abort" queued RED -
+  `carrier-before.log`); the two pilots (docking.test) Ann 0 of 3,202, Bob 0 of 3,196 settled ticks unexplained, enters
+  `{entered: 1}` each, 0 resyncs (the working tree, each stream); the 18 solo flights 18 of 18, 419,991 settled control ticks,
+  0 unexplained, 0 resyncs, 0 reversals, each stream; seeds 0 to 99 stated 0 reversals, 12 resyncs in 9 staging runs, 239 of
+  2,896 outcomes overtaken, compact 0 / 0 / 0 of 3,125 - every number builder 14's on its own carrier; the landing line 7 of 7
+  each stream. NO DIFFERENCE between the harness's carrier and your stream was left once the replica took a queued input as
+  queued: nothing to trace back to you.

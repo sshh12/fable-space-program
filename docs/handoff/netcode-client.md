@@ -54,6 +54,15 @@ STATE (the newest line is the truth):
 - COMMITTED **9ba228f2** (item 2's code). RUNNING: `b15/final.sh 9ba228f2 unit flights rev landings` (one gated job at a time;
   the tick-by-tick check next: `b15/ticks.sh 9ba228f2`, builder 11's probe on an overlay `b11/b15-ticks`, both streams, compared
   with builder 12's `b12/ticks-cut.jsonl` by `b11/tickdiff.mjs`; then the browser batch, gpu-shared).
+- **THE LINES ON THE PRODUCT'S STREAM, AT-HEAD ON 9ba228f2** (`b15/final.sh 9ba228f2`, logs `b15/*-9ba228f2.*`), beside
+  builder 14's (2e381f23, its own carrier) and builder 12's (9bc08f87): THE UNIT SUITE 39 files, 377 passed, 2 skipped, 0
+  FAILED, EACH STREAM. THE 18 SOLO FLIGHTS 18 of 18, 419,991 SETTLED CONTROL TICKS (b14 419,989; b12 419,991), 0 UNEXPLAINED
+  (7 at an operation / 875 under the rest count / 0 at an entry), 0 resyncs, 0 reversals, 0 corrections outside a stall's
+  second, EACH STREAM. THE OBSERVED FLIGHT 2 of 2 each stream, every tier's numbers builder 14's: coasting beyond 20 km 1.178 m
+  (1.214 m with the reach raised), near-tier thrust 2.570 m. SEEDS 0 TO 99: stated 0 reversals, 12 resyncs in 9 staging runs
+  (3, 12, 15, 30, 54, 66, 72, 84, 90 - the same runs), 239 of 2,896 overtaken; compact 0 / 0 / 0 of 3,125 - builder 14's and
+  12's exactly. THE LANDING LINE 7 of 7 EACH STREAM. REQUEST netcode-client-12 RESOLVED (dated section: THE UNIVERSE'S DEFAULT
+  CAN TURN). RUNNING: the tick-by-tick check (`b15/ticks.sh 9ba228f2`). Context: about 40 % left.
 - **ITEM 3 (THE RIG): NOT BUILT THIS ROUND - REQUEST server-persistence-21 FILED (5fc82a73).** What I read: `ShardCore`
   (server/shard/core.ts) builds its host `shared: true` (:494, :561) and speaks the link (`ToShard` / `FromShard`,
   server/link/messages.ts); tests/unit/server/rig.ts passes it on a clock the test moves (`makeRig`; `rig.seed`,
