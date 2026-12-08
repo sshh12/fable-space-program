@@ -82,7 +82,11 @@ tests/browser/ocean/                 swell, handover, glint, stability, foam, sp
 ```ts
 // '@/render/ocean'
 createOceanFeature(options?: { id?: string; order?: number }): OceanFeature   // id 'ocean', requires ['scene.colorCopy', 'post.reactive']
-type OceanFeature = RenderFeature & TemporalFeature & { readonly debug: OceanDebug };   // resetTemporal(): section 16.8
+type OceanFeature = RenderFeature & TemporalFeature & { readonly debug: OceanDebug; beginNearSea(): void };   // resetTemporal(): section 16.8
+// beginNearSea (first-frame round, ce0be86e; docs/handoff/first-frame.md): the near sea - every pipeline of the package
+// and its tables, built in a worker (tables.ts) - is begun in a task after the first frame the feature prepares, or
+// when the host asks; `init` builds no table and begins no pipeline; busy until the near sea is in.
+// debug.surfaceProbe(): { label, wgsl, descriptor(module) } of 'ocean.surface' (a measurement of its creation).
 interface OceanDebug {
   nearField(): OceanNearFieldValue;                       // what 'ocean.nearField' holds this frame
   forceNearFieldOff(off: boolean): void;                  // deferred water only (A/B checks)
