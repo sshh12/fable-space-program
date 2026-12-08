@@ -100,6 +100,8 @@ interface Flight {
   heard: Told[];
   /** The `stepped` records the replica was given (protocol 9: where the server's island integrated), kept apart from the operations. */
   runsHeard: { first: number; count: number; atMs: number }[];
+  /** The `input` operations the replica was given (protocol 10: the stream's carriers of island inputs), kept apart from the operations. */
+  inputsHeard: { tick: number; atMs: number }[];
   stats: BudgetStats;
   loanOpenAtEnd: number;
   released: { atMs: number; bytes: number; kind: string }[];
@@ -214,13 +216,18 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
   const replica = bot.session.replica;
   const heard: Told[] = [];
   const runsHeard: Flight['runsHeard'] = [];
+  const inputsHeard: Flight['inputsHeard'] = [];
   const enterTicks: number[] = [];
   const op = replica.op.bind(replica);
   replica.op = (m: IslandOpMessage) => {
     // A `stepped` RECORD (protocol 9; the law: docs/requests/contact-docking-6.decision.md) is the server's schedule,
     // which this replica FOLLOWS (the session makes it with `followSchedule`, src/sim/island/schedule.ts the one rule
     // both sides read): no operation of the island, so the comparison of operations leaves it out by its kind.
+    // AN `input` OPERATION (protocol 10, netcode-client's a0b3442c; docs/requests/universe-directory-43.md) is the stream's
+    // carrier of an island input the replica replays (a directory's reservation of a copy, a settle, ...): no report of
+    // the island either, so it is kept apart in the same way (`Flight.inputsHeard`).
     if (m.body.op === 'stepped') runsHeard.push({ first: m.body.first, count: m.body.count, atMs: now() });
+    else if (m.body.op === 'input') inputsHeard.push({ tick: m.tick, atMs: now() });
     else heard.push({ tick: m.tick, vesselId: m.vesselId, op: m.body.op, form: m.body.op === 'outcome' ? formOf(m.body.member) : null, bytes: m.body.op === 'outcome' ? m.body.member.length : 0, atMs: now(), seq: ++seq, yields: null });
     op(m);
   };
@@ -323,6 +330,7 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
     reported,
     heard,
     runsHeard,
+    inputsHeard,
     stats: { ...budget.stats, sentBytes: [...budget.stats.sentBytes], superseded: [...budget.stats.superseded] },
     loanOpenAtEnd: budget.loan,
     released,
@@ -481,7 +489,7 @@ function lineOf(name: string, f: Flight, p: Proof): string {
     `THE ISLAND SENT WHOLE ${f.enterTicks.length} time(s) (${Object.entries(f.entersByReason).map(([k, v]) => `${k} ${v}`).join(', ')}), holding ${count(p.inEnter, 'whole')} whole and ${count(p.inEnter, 'state')} state-form outcomes and ${p.inEnter.filter((o) => o.op !== 'outcome').length} other operations of the island's report; ` +
     `the budget: ${f.stats.capHeld} records held for the cap, the loan ${Math.round(f.stats.loanBytes)} B lent and ${Math.round(f.stats.loanPeakBytes)} B at its deepest (${Math.round(f.loanOpenAtEnd)} B open at the end), the structure reserve ${f.stats.structureReserveBytes} B, state forms let go ${f.stats.stateOutcomesLost}; ` +
     `THE FIRST FIVE SECONDS FROM THE BREAK ${Math.round(five() / 5)} B/s (events ${five((k) => k === 'event')} B, operations ${five((k) => k === 'op')} B, state forms ${five((k) => k === 'state')} B, whole outcomes ${five((k) => k === 'whole')} B in ${countOf(f, t0, t0 + 5000, 'whole')}, deltas ${five((k) => k === 'islandDelta')} B in ${countOf(f, t0, t0 + 5000, 'islandDelta')}, keys ${five((k) => k === 'islandKey')} B), the ${f.spec.watchS} s from the break ${Math.round(sumOf(f, t0, t0 + f.spec.watchS * 1000) / f.spec.watchS)} B/s; ` +
-    `the replica against the server bit for bit: before the break ${comparisons(f, 0, t0).different} of ${comparisons(f, 0, t0).compared} ticks differ, in the wreck ${wreck.different} of ${wreck.compared}, at rest ${rest.different} of ${rest.compared}; at the last tick both hold: ${f.final === null ? 'no island on one side' : `${f.final.equal ? 'THE SAME BYTES' : 'DIFFERENT'}${f.final.kind ? ` (the tick's kind: ${f.final.kind})` : ''}`}${f.finalMembers ? ` - member by member ${f.finalMembers.exact} the server's to the bit, ${f.finalMembers.withinContact} in contact within their tolerance, others [${f.finalMembers.beyond.join('; ')}]` : ''}; members at the end ${f.serverMembersAtEnd ?? 'none'} on the server, ${f.replicaMembersAtEnd ?? 'none'} in the replica; the client's largest correction ${(f.largestCorrectionM * 1000).toFixed(0)} mm, resyncs ${f.resyncsAsked}; THE SCHEDULE: ${f.runsHeard.length} stepped records given (${f.runsHeard.reduce((n, r) => n + r.count, 0)} ticks), ${sumOf(f, 0, Infinity, (k) => k === 'stepped')} B released, ${countOf(f, t0, t0 + 5000, 'stepped')} in the first five seconds`
+    `the replica against the server bit for bit: before the break ${comparisons(f, 0, t0).different} of ${comparisons(f, 0, t0).compared} ticks differ, in the wreck ${wreck.different} of ${wreck.compared}, at rest ${rest.different} of ${rest.compared}; at the last tick both hold: ${f.final === null ? 'no island on one side' : `${f.final.equal ? 'THE SAME BYTES' : 'DIFFERENT'}${f.final.kind ? ` (the tick's kind: ${f.final.kind})` : ''}`}${f.finalMembers ? ` - member by member ${f.finalMembers.exact} the server's to the bit, ${f.finalMembers.withinContact} in contact within their tolerance, others [${f.finalMembers.beyond.join('; ')}]` : ''}; members at the end ${f.serverMembersAtEnd ?? 'none'} on the server, ${f.replicaMembersAtEnd ?? 'none'} in the replica; the client's largest correction ${(f.largestCorrectionM * 1000).toFixed(0)} mm, resyncs ${f.resyncsAsked}; THE SCHEDULE: ${f.runsHeard.length} stepped records given (${f.runsHeard.reduce((n, r) => n + r.count, 0)} ticks), ${sumOf(f, 0, Infinity, (k) => k === 'stepped')} B released, ${countOf(f, t0, t0 + 5000, 'stepped')} in the first five seconds; ${f.inputsHeard.length} input operations given (protocol 10)`
   );
 }
 
@@ -539,13 +547,20 @@ describe('a wreck through the session layer to a predicting replica: the same fl
    * asks nothing, and the two reports are one, form included. (Most of the wreck's bytes through a host are not its
    * outcomes: every first touch of the scene's reserved copies commits them, a call the wire has no carrier for, and
    * the island of 35 members is sent whole, 5 times in its first 2.8 s, each followed by every member told whole.)
-   * So THE LINK IS 9,000 B/s, and the precondition says first that the island was sent whole at the same ticks in both
-   * arms and that neither replica asked a resync. THE WATCH IS 30 s: the members that rest in contact are told in state
-   * forms to its end, and at 15 s (builder 16's) the loan was still open (1,049 B) and 10 members were in contact at
-   * the last tick both hold (within their tolerance); at 30 s the loan is closed and the two islands are the same bytes.
+   * So on protocol 9 the link was 9,000 B/s (47b959d7). PROTOCOL 10 (netcode-client's a0b3442c and 84876910) CARRIES
+   * THAT CALL as an `input` operation: no island is sent whole but the first, no member's shadow is voided, and the
+   * scene is what it was made to be (b17/tensTrace on 2fb83e7b: 115 outcomes, every one a state form, in both arms at
+   * every link from 1,000 to 9,000 B/s; no resync anywhere). The arm without the loan then waits only below the
+   * rules' rate - and an outcome of it never more than a flush late (58 ms at 1,000 to 2,000 B/s: the outcomes leave
+   * first, the frames wait) - so THE LINK IS 1,500 B/s (16 records held for the cap without the loan, none with it),
+   * and the precondition asks the wait by its counts: records held for the cap, and an outcome later than with the
+   * loan. And first that the island was sent whole at the same ticks in both arms and that neither replica asked a
+   * resync. THE WATCH IS 30 s: the members that rest in contact are told in state forms to its end, and at 15 s
+   * (builder 16's) the loan was still open (1,049 B) on protocol 9 and 10 members were in contact at the last tick both
+   * hold (within their tolerance); at 30 s the loan is closed and the two islands are the same bytes.
    */
   it('THE CAUSE: IT IS ONE FLIGHT UNDER BOTH SENDERS AND THE ISLAND REPORTS THE SAME OPERATIONS (by identity and content, the form left out); WITH THE LOAN THE SESSION IS SENT NOT A BYTE LESS OF EVENTS, OPERATIONS AND OUTCOMES, every outcome in the flush of its offer (none replaced while it waits, none held for the cap), AND FEWER FRAMES: the deltas above their floor repay the loan; IN BOTH ARMS THE REPLICA ENDS AS THE SERVER\'S ISLAND', async () => {
-    const LINK = 9_000;
+    const LINK = 1_500;
     const none = await fly(defs, { kind: 'tens', limits: { downstreamBytesPerSecond: LINK, downstreamStructureBorrow: 0 }, watchS: 30 });
     const loan = await fly(defs, { kind: 'tens', limits: { downstreamBytesPerSecond: LINK }, watchS: 30 });
     const ownGoneTick = ownGoneTickOf(loan);
@@ -553,12 +568,12 @@ describe('a wreck through the session layer to a predicting replica: the same fl
     const b = proofOf(loan, ownGoneTick - 1);
     lines.push(lineOf(`A WRECK OF TENS OF OUTCOMES (the shared scene, entered through the host) ON A LINK OF ${LINK} B/s, NO LOAN`, none, a), lineOf(`THE SAME FLIGHT, THE RULES' LOAN OF ${DEFAULT_UNIVERSE_RULES.limits.downstreamStructureBorrow} s`, loan, b));
     // THE PRECONDITION FIRST, BY ITS COUNTS: a wreck of tens of outcomes of eight members or more; THE LINK WITHOUT THE
-    // LOAN DOES NOT CARRY IT (its budget binds: records held for the cap, an outcome later than the link's one way and a
-    // control tick); and NO ISLAND IS SENT WHOLE TO ONE ARM ONLY (the same ticks, the same reasons; no resync asked).
+    // LOAN DOES NOT CARRY IT (its budget binds: records held for the cap, an outcome later than with the loan); and NO
+    // ISLAND IS SENT WHOLE TO ONE ARM ONLY (the same ticks, the same reasons; no resync asked).
     expect(loan.reported.filter((o) => o.op === 'outcome').length).toBeGreaterThan(50);
     expect(b.members).toBeGreaterThanOrEqual(8);
     expect(none.stats.capHeld).toBeGreaterThan(0);
-    expect(a.lateMaxMs).toBeGreaterThan(25 + 1000 / 30 + 1);
+    expect(a.lateMaxMs).toBeGreaterThan(b.lateMaxMs);
     expect([none.resyncsAsked, loan.resyncsAsked]).toEqual([0, 0]);
     expect(none.enterTicks).toEqual(loan.enterTicks);
     expect(none.entersByReason).toEqual(loan.entersByReason);
@@ -756,11 +771,11 @@ describe('a wreck through the session layer to a predicting replica: the same fl
     // THE PRECONDITION, BY ITS COUNT: the scene's guarantee, two welds (three pairs of covers against a budget of one).
     expect(welds).toBeGreaterThanOrEqual(2);
     expect(upTo(f.reported, 'remove').length).toBeGreaterThanOrEqual(welds);
-    // (WHAT THE STREAM SENDS WHOLE IN THEIR PLACE, builder 17's item 1: a pair's first touch commits its two reserved
-    // copies, a call the wire has no carrier for ('input reservation'), and the host's stream hands the session the
-    // island whole two ticks after the pair's first outcomes, state forms on this stream: the island holds them, and
-    // the proof does not ask them of the replica's door, `proofOf`. On the default stream the same holds of the welds'
-    // `remove` and `replace` where the next pair's first touch is in the same report; this file flies the compact one.)
+    // (WHAT THE STREAM SENT WHOLE IN THEIR PLACE ON PROTOCOL 9, builder 17's item 1: a pair's first touch commits its two
+    // reserved copies, a call that wire had no carrier for ('input reservation'), and the host's stream handed the
+    // session the island whole two ticks after the pair's first outcomes, state forms on this stream: the island held
+    // them, and the proof does not ask them of the replica's door, `proofOf`. Protocol 10 carries that call as an
+    // `input` operation, kept apart like a `stepped` record: the island is entered once and every state form is given.)
     expect(upTo(f.heard, 'replace').map((o) => `${o.tick} ${o.vesselId}`)).toEqual(upTo(f.reported, 'replace').map((o) => `${o.tick} ${o.vesselId}`));
     expect(upTo(f.heard, 'remove').map((o) => `${o.tick} ${o.vesselId}`)).toEqual(upTo(f.reported, 'remove').map((o) => `${o.tick} ${o.vesselId}`));
     // A WELD'S TWO OPERATIONS REACH THE REPLICA BACK TO BACK (the lead's word on contact-docking's 3a66d9f1: a replica
