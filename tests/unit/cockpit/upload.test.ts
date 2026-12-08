@@ -28,7 +28,7 @@ import { buildCabin, cabinModel, type CabinBuild } from '@/render/cockpit/cabinB
 import { ATLAS_HEIGHT, ATLAS_WIDTH } from '@/render/cockpit/cabin/context';
 import { uploadModel } from '@/render/cockpit/feature';
 import { loadCockpitLayout } from '@/render/cockpit/layout';
-import { BAKE_VERTICES_PER_STEP } from '@/render/cockpit/occlusion';
+import { BAKE_RAYS_PER_PART, BAKE_VERTICES_PER_STEP, bakeParts, occlusionSources } from '@/render/cockpit/occlusion';
 import { ATLAS_BAND_ROWS, PAINTED_TEXEL_BYTES, UPLOAD_STEP_BYTES, UploadAccount, type UploadStep } from '@/render/cockpit/upload';
 import { testDefs } from './helpers';
 
@@ -198,19 +198,33 @@ describe("the cabin's upload, a step a frame under its budget (cockpit-24)", () 
   it("the bake covers each detail level's vertices once, at most BAKE_VERTICES_PER_STEP a dispatch and a dispatch a step, after every vertex is written and with its BVH whole", () => {
     const lastVertexWrite = Math.max(...got.writes.filter((w) => w.label === 'cockpit.kestrel.vertices').map((w) => w.step));
     expect(new Set(got.dispatches.map((d) => d.step)).size, 'a dispatch a step').toBe(got.dispatches.length);
+    const parts = bakeParts(model, occlusionSources(model));
+    // Every part a run of at most BAKE_RAYS_PER_PART rays; a source's runs cover its rays once, in order.
+    for (const p of parts) expect(p.count).toBeLessThanOrEqual(BAKE_RAYS_PER_PART);
+    for (const key of new Set(parts.map((p) => `${p.what}.${p.which}`))) {
+      const runs = parts.filter((p) => `${p.what}.${p.which}` === key);
+      runs.forEach((p, i) => expect(p.first).toBe(i === 0 ? 0 : runs[i - 1]!.first + runs[i - 1]!.count));
+      const t = model.layout.transport;
+      expect(runs[runs.length - 1]!.first + runs[runs.length - 1]!.count).toBe(runs[0]!.what === 0 ? t.aoRays : t.sourceRays);
+    }
     for (const lod of ['lod0', 'lod1', 'lod2']) {
       const r = model.mesh.vertexRanges[lod]!;
       const ds = got.dispatches.filter((d) => d.label === `cockpit.occlusionBake.${lod}`);
-      // Each dispatch's parameters: its first vertex and its count (the bake's params buffer, words 0 and 1).
+      // Each dispatch's parameters, in the order they were made: its vertices (words 0 and 1) and its part (12 to 15).
       const params = [...buffers.values()]
         .filter((b) => b.label.startsWith(`cockpit.occlusionBake.params.${lod}.`))
-        .map((b) => ({ first: new Uint32Array(b.bytes.buffer, 0, 2)[0]!, count: new Uint32Array(b.bytes.buffer, 0, 2)[1]! }))
-        .sort((a, b) => a.first - b.first);
+        .map((b) => {
+          const u = new Uint32Array(b.bytes.buffer, 0, 16);
+          return { first: u[0]!, count: u[1]!, part: { what: u[12]!, which: u[13]!, first: u[14]!, count: u[15]! } };
+        });
+      expect(params.length, `${lod}: a dispatch for every part of every run of vertices`).toBe(ds.length);
       let at = r.start;
-      for (const p of params) {
-        expect(p.first, `${lod}: the runs follow each other`).toBe(at);
-        expect(p.count).toBeLessThanOrEqual(BAKE_VERTICES_PER_STEP);
-        at += p.count;
+      for (let k = 0; k < params.length; k += parts.length) {
+        const run = params.slice(k, k + parts.length);
+        expect(run.every((p) => p.first === at && p.count === run[0]!.count), `${lod}: the parts of one run of vertices`).toBe(true);
+        expect(run.map((p) => p.part), `${lod}: the parts in their order`).toEqual(parts);
+        expect(run[0]!.count).toBeLessThanOrEqual(BAKE_VERTICES_PER_STEP);
+        at += run[0]!.count;
       }
       expect(at, `${lod}: every vertex baked once`).toBe(r.start + r.count);
       expect(ds.map((d) => d.workgroups)).toEqual(params.map((p) => Math.ceil(p.count / 64)));

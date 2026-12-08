@@ -178,8 +178,36 @@ export function unpackOcclusion(words: Uint32Array, vertex: number, windows: num
 
 /** Sources in the bake's uniform: 20 quads of 5 vec4 (corners, normal + weight). */
 const QUAD_FLOATS = 20;
-const PARAM_HEADER_FLOATS = 12;
+const PARAM_HEADER_FLOATS = 16;
 export const BAKE_PARAM_FLOATS = PARAM_HEADER_FLOATS + (MAX_WINDOWS + MAX_DISPLAYS + MAX_FLOODS) * QUAD_FLOATS;
+/** Floats of the bake's scratch a vertex (the shader's `scratch`: open AO rays, a source's sums, the floods' sum). */
+const SCRATCH_FLOATS = 5;
+
+/** A part of the bake (request cockpit-24): 0 AO, 1 a window, 2 a display, 3 a flood; which; its rays [first, first + count). */
+export interface BakePart {
+  what: 0 | 1 | 2 | 3;
+  which: number;
+  first: number;
+  count: number;
+}
+
+/**
+ * The parts of a vertex's bake, in the order they run: the AO rays, then every window, display and flood, each
+ * in runs of at most `raysPerPart` rays (a part's GPU time is a run of rays for every vertex of a dispatch; one
+ * pass of every ray of every vertex of the full level held the display 383 ms).
+ */
+export function bakeParts(model: CockpitModel, sources: OccSources, raysPerPart = BAKE_RAYS_PER_PART): BakePart[] {
+  const t = model.layout.transport;
+  const out: BakePart[] = [];
+  const runs = (what: BakePart['what'], which: number, rays: number): void => {
+    for (let first = 0; first < rays; first += raysPerPart) out.push({ what, which, first, count: Math.min(raysPerPart, rays - first) });
+  };
+  runs(0, 0, t.aoRays);
+  sources.windows.forEach((_, i) => runs(1, i, t.sourceRays));
+  sources.displays.forEach((_, i) => runs(2, i, t.sourceRays));
+  sources.floods.forEach((_, i) => runs(3, i, t.sourceRays));
+  return out;
+}
 
 export const OCCLUSION_WGSL = /* wgsl */ `
 struct Node { bmin: vec3f, a: u32, bmax: vec3f, count: u32 }
@@ -188,6 +216,7 @@ struct Params {
   range: vec4u,      // x = first vertex, y = vertex count, z = windows, w = displays
   counts: vec4u,     // x = floods, y = AO rays, z = rays per source
   misc: vec4f,       // x = AO distance
+  part: vec4u,       // x = what (0 AO, 1 a window, 2 a display, 3 a flood), y = which, z = first ray, w = rays of this part
   windows: array<Quad, ${MAX_WINDOWS}>,
   displays: array<Quad, ${MAX_DISPLAYS}>,
   floods: array<Quad, ${MAX_FLOODS}>,
@@ -197,6 +226,9 @@ struct Params {
 @group(0) @binding(2) var<storage, read> tris: array<vec4f>;
 @group(0) @binding(3) var<storage, read> verts: array<u32>;
 @group(0) @binding(4) var<storage, read_write> outOcc: array<u32>;
+// Per vertex, between the parts: the open AO rays so far (bits of a u32), the source's (unblocked, total) so far,
+// and the floods' sum so far.
+@group(0) @binding(5) var<storage, read_write> scratch: array<f32>;
 
 const RAY_LIFT = ${RAY_LIFT};
 const SOURCE_STOP = ${SOURCE_STOP};
@@ -259,11 +291,12 @@ fn quadSample(q: Quad, k: u32, count: u32, rot: f32) -> vec3f {
   return mix(mix(q.c0.xyz, q.c1.xyz, s), mix(q.c3.xyz, q.c2.xyz, s), t);
 }
 
-/// Unblocked and total kernel weight of one source seen from p (normal n).
-fn sourceWeights(q: Quad, p: vec3f, n: vec3f, rays: u32, rot: f32) -> vec2f {
-  var acc = vec2f(0.0);
+/// Unblocked and total kernel weight of one source seen from p (normal n): its samples [k0, k1) of \`rays\`, added
+/// to what its samples before k0 gave (\`acc0\`), in the order of the samples.
+fn sourceWeights(q: Quad, p: vec3f, n: vec3f, rays: u32, rot: f32, k0: u32, k1: u32, acc0: vec2f) -> vec2f {
+  var acc = acc0;
   let o = p + n * RAY_LIFT;
-  for (var k = 0u; k < rays; k++) {
+  for (var k = k0; k < k1; k++) {
     let d = quadSample(q, k, rays, rot) - o;
     let dist = length(d);
     if (dist < 1e-4) { continue; }
@@ -277,6 +310,12 @@ fn sourceWeights(q: Quad, p: vec3f, n: vec3f, rays: u32, rot: f32) -> vec2f {
 }
 fn ratio(a: vec2f) -> f32 { return select(1.0, a.x / a.y, a.y > 0.0); }
 fn byteOf(x: f32) -> u32 { return u32(clamp(x, 0.0, 1.0) * 255.0 + 0.5); }
+/// Byte b (0..23) of a vertex's record (the stream starts zeroed: a byte no part writes stays 0).
+fn setByte(index: u32, b: u32, v: u32) {
+  let wi = index * 6u + b / 4u;
+  let sh = (b % 4u) * 8u;
+  outOcc[wi] = (outOcc[wi] & ~(0xffu << sh)) | (v << sh);
+}
 
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) gid: vec3u) {
   if (gid.x >= P.range.y) { return; }
@@ -294,42 +333,60 @@ fn byteOf(x: f32) -> u32 { return u32(clamp(x, 0.0, 1.0) * 255.0 + 0.5); }
   let tx = vec3f(1.0 + sgn * n.x * n.x * ba, sgn * bb, -sgn * n.x);
   let ty = vec3f(bb, sgn + n.y * n.y * ba, -n.y);
   let o = p + n * RAY_LIFT;
-  var open = 0u;
-  let aoRays = P.counts.y;
-  for (var k = 0u; k < aoRays; k++) {
-    let u1 = (f32(k) + 0.5) / f32(aoRays);
-    let phi = 2.0 * PI * fract(f32(k) * GOLDEN + rot);
-    let r = sqrt(u1);
-    let dir = tx * (r * cos(phi)) + ty * (r * sin(phi)) + n * sqrt(1.0 - u1);
-    if (!occluded(o, dir, P.misc.x)) { open += 1u; }
+  let s = index * 5u;
+  let k0 = P.part.z;
+  let k1 = P.part.z + P.part.w;
+  // The parts of a vertex run in order (bakeParts): the AO rays in runs, then each window, display and flood
+  // (its samples in runs); every sum is added in the order the one pass added it, so the record is the one pass's.
+  if (P.part.x == 0u) {
+    let aoRays = P.counts.y;
+    var open = select(bitcast<u32>(scratch[s]), 0u, k0 == 0u);
+    for (var k = k0; k < k1; k++) {
+      let u1 = (f32(k) + 0.5) / f32(aoRays);
+      let phi = 2.0 * PI * fract(f32(k) * GOLDEN + rot);
+      let r = sqrt(u1);
+      let dir = tx * (r * cos(phi)) + ty * (r * sin(phi)) + n * sqrt(1.0 - u1);
+      if (!occluded(o, dir, P.misc.x)) { open += 1u; }
+    }
+    scratch[s] = bitcast<f32>(open);
+    if (k1 == aoRays) {
+      setByte(index, 0u, byteOf(f32(open) / f32(aoRays)));
+      // The floods' sum starts at zero; without a flood their visibility is the ratio of nothing (1).
+      scratch[s + 3u] = 0.0;
+      scratch[s + 4u] = 0.0;
+      if (P.counts.x == 0u) { setByte(index, 1u, byteOf(ratio(vec2f(0.0)))); }
+    }
+    return;
   }
-  var bytes: array<u32, 24>;
-  bytes[0] = byteOf(f32(open) / f32(aoRays));
-  var fl = vec2f(0.0);
-  for (var i = 0u; i < P.counts.x; i++) { fl += sourceWeights(P.floods[i], p, n, P.counts.z, rot); }
-  bytes[1] = byteOf(ratio(fl));
-  for (var i = 0u; i < ${MAX_WINDOWS}u; i++) {
-    bytes[2u + i] = select(0u, byteOf(ratio(sourceWeights(P.windows[i], p, n, P.counts.z, rot))), i < P.range.z);
-  }
-  for (var i = 0u; i < ${MAX_DISPLAYS}u; i++) {
-    bytes[2u + ${MAX_WINDOWS}u + i] = select(0u, byteOf(ratio(sourceWeights(P.displays[i], p, n, P.counts.z, rot))), i < P.range.w);
-  }
-  for (var i = 0u; i < ${MAX_FLOODS}u; i++) {
-    bytes[16u + i] = select(0u, byteOf(ratio(sourceWeights(P.floods[i], p, n, P.counts.z, rot))), i < P.counts.x);
-  }
-  for (var k = 0u; k < 6u; k++) {
-    outOcc[index * 6u + k] = bytes[k * 4u] | (bytes[k * 4u + 1u] << 8u) | (bytes[k * 4u + 2u] << 16u) | (bytes[k * 4u + 3u] << 24u);
+  let i = P.part.y;
+  var q: Quad;
+  if (P.part.x == 1u) { q = P.windows[i]; } else if (P.part.x == 2u) { q = P.displays[i]; } else { q = P.floods[i]; }
+  let acc = sourceWeights(q, p, n, P.counts.z, rot, k0, k1, select(vec2f(scratch[s + 1u], scratch[s + 2u]), vec2f(0.0), k0 == 0u));
+  scratch[s + 1u] = acc.x;
+  scratch[s + 2u] = acc.y;
+  if (k1 < P.counts.z) { return; }
+  if (P.part.x == 1u) {
+    setByte(index, 2u + i, byteOf(ratio(acc)));
+  } else if (P.part.x == 2u) {
+    setByte(index, 2u + ${MAX_WINDOWS}u + i, byteOf(ratio(acc)));
+  } else {
+    setByte(index, 16u + i, byteOf(ratio(acc)));
+    let fl = vec2f(scratch[s + 3u], scratch[s + 4u]) + acc;
+    scratch[s + 3u] = fl.x;
+    scratch[s + 4u] = fl.y;
+    if (i + 1u == P.counts.x) { setByte(index, 1u, byteOf(ratio(fl))); }
   }
 }
 `;
 
 /** The bake's uniform data for the vertices [first, first + count) of a model. */
-export function bakeParams(model: CockpitModel, sources: OccSources, first: number, count: number): Float32Array<ArrayBuffer> {
+export function bakeParams(model: CockpitModel, sources: OccSources, first: number, count: number, part: BakePart): Float32Array<ArrayBuffer> {
   const t = model.layout.transport;
   const d = new Float32Array(BAKE_PARAM_FLOATS);
   const u = new Uint32Array(d.buffer);
   u.set([first, count, sources.windows.length, sources.displays.length, sources.floods.length, t.aoRays, t.sourceRays, 0], 0);
   d[8] = t.aoDistance;
+  u.set([part.what, part.which, part.first, part.count], 12);
   const put = (slot: number, s: OccSource): void => {
     const o = PARAM_HEADER_FLOATS + slot * QUAD_FLOATS;
     s.c.forEach((p, k) => d.set([p.x, p.y, p.z, 0], o + k * 4));
@@ -343,9 +400,15 @@ export function bakeParams(model: CockpitModel, sources: OccSources, first: numb
 
 /**
  * Vertices one dispatch of the bake takes (a step of the cabin's upload, upload.ts): every vertex's record depends
- * on its index and the parameters alone, so the levels are baked in runs of this many, each its own dispatch.
+ * on its index, the parameters and its own scratch alone, so the levels are baked in runs of this many.
  */
-export const BAKE_VERTICES_PER_STEP = 2048;
+export const BAKE_VERTICES_PER_STEP = 32768;
+/**
+ * Rays a vertex traces in one dispatch (a part, `bakeParts`). A dispatch's GPU time is its vertices' work, and no
+ * less than one vertex's: 2,048 vertices with every ray (552 for the Kestrel) took 33 to 50 ms each on the
+ * machine's GPU (run j8), the full level in one dispatch 383 ms (run j2).
+ */
+export const BAKE_RAYS_PER_PART = 48;
 
 /** The bake's pipeline and the layout of its one group. */
 export interface OcclusionBake {
@@ -362,7 +425,14 @@ export function occlusionBake(device: GPUDevice, add: AddPipeline): OcclusionBak
   const read = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } });
   const layout = device.createBindGroupLayout({
     label: 'cockpit.occlusionBake',
-    entries: [{ binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } }, read(1), read(2), read(3), { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }],
+    entries: [
+      { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+      read(1),
+      read(2),
+      read(3),
+      { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+    ],
   });
   const pipeline = add((module) =>
     device.createComputePipeline({
@@ -398,35 +468,42 @@ export function* bakeOcclusion(device: GPUDevice, bake: OcclusionBake, model: Co
     yield* writeSliced(device.queue, b, data, acct, label);
     return b;
   };
+  // Between the parts of a vertex: its scratch (STORAGE only; the stream starts zeroed, as WebGPU's buffers do).
+  const scratch = device.createBuffer({ label: `cockpit.${model.layoutId}.occlusionBake.scratch`, size: Math.max(16, model.mesh.vertexCount * SCRATCH_FLOATS * 4), usage: GPUBufferUsage.STORAGE });
+  temp.push(scratch);
+  const parts = bakeParts(model, sources);
   for (const [lod, range] of Object.entries(model.mesh.vertexRanges)) {
     const bvh = bvhs[lod];
     if (!bvh || range.count === 0) continue;
     const nBuf = yield* mk(`cockpit.occlusionBake.nodes.${lod}`, new Uint8Array(bvh.nodes), GPUBufferUsage.STORAGE);
     const tBuf = yield* mk(`cockpit.occlusionBake.tris.${lod}`, bvh.tris, GPUBufferUsage.STORAGE);
-    // The level's vertices BAKE_VERTICES_PER_STEP at a time, a dispatch a step: the GPU time of one dispatch of the
-    // full level (294 thousand vertices, some 380 ms on the machine's GPU) held the display as long.
+    // The level's vertices BAKE_VERTICES_PER_STEP at a time, and of them a part a dispatch, a dispatch a step: one
+    // dispatch of every ray of the full level (294 thousand vertices) held the display 383 ms.
     for (let first = range.start; first < range.start + range.count; first += BAKE_VERTICES_PER_STEP) {
       const count = Math.min(BAKE_VERTICES_PER_STEP, range.start + range.count - first);
-      const pBuf = yield* mk(`cockpit.occlusionBake.params.${lod}.${first}`, bakeParams(model, sources, first, count), GPUBufferUsage.UNIFORM);
-      const group = device.createBindGroup({
-        layout: bake.layout,
-        entries: [
-          { binding: 0, resource: { buffer: pBuf } },
-          { binding: 1, resource: { buffer: nBuf } },
-          { binding: 2, resource: { buffer: tBuf } },
-          { binding: 3, resource: { buffer: vertex } },
-          { binding: 4, resource: { buffer: out } },
-        ],
-      });
-      const enc = device.createCommandEncoder({ label: `cockpit.occlusionBake.${lod}` });
-      const pass = enc.beginComputePass({ label: `cockpit.occlusionBake.${lod}` });
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(0, group);
-      pass.dispatchWorkgroups(Math.ceil(count / 64));
-      pass.end();
-      device.queue.submit([enc.finish()]);
-      acct.did(`occlusion bake ${lod} vertices ${first}-${first + count - 1}`);
-      yield;
+      for (const part of parts) {
+        const pBuf = yield* mk(`cockpit.occlusionBake.params.${lod}.${first}.${part.what}.${part.which}.${part.first}`, bakeParams(model, sources, first, count, part), GPUBufferUsage.UNIFORM);
+        const group = device.createBindGroup({
+          layout: bake.layout,
+          entries: [
+            { binding: 0, resource: { buffer: pBuf } },
+            { binding: 1, resource: { buffer: nBuf } },
+            { binding: 2, resource: { buffer: tBuf } },
+            { binding: 3, resource: { buffer: vertex } },
+            { binding: 4, resource: { buffer: out } },
+            { binding: 5, resource: { buffer: scratch } },
+          ],
+        });
+        const enc = device.createCommandEncoder({ label: `cockpit.occlusionBake.${lod}` });
+        const pass = enc.beginComputePass({ label: `cockpit.occlusionBake.${lod}` });
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, group);
+        pass.dispatchWorkgroups(Math.ceil(count / 64));
+        pass.end();
+        device.queue.submit([enc.finish()]);
+        acct.did(`occlusion bake ${lod} vertices ${first}-${first + count - 1}, ${['AO', 'window', 'display', 'flood'][part.what]}${part.what > 0 ? ` ${part.which}` : ''} rays ${part.first}-${part.first + part.count - 1}`);
+        yield;
+      }
     }
   }
   void device.queue.onSubmittedWorkDone().then(() => temp.forEach((b) => b.destroy()));
