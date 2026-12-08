@@ -15,6 +15,9 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   (907af177, 07c7074e) committed; NOW job g5 (the foam pair, the long lens's flights, the integrity descent), then g6
   (the flight pair for item 3, the ceilings and the ahead-proof on the final ocean), g7 (the image gate on the final
   code, the residue pair). ITEM 4 WILL MOVE KA LAE'S SEA REFERENCES THAT SHOW THE SURF (the list and crops after g7).
+  MY FAULT, SAID PLAINLY: 07c7074e BROKE THE OCEAN'S MODULE (a comment with two backticks inside the shader's
+  template string; not typechecked before the commit); pages of 07c7074e up to 254be65b (the fix, 13:19Z) load no
+  ocean. g5's AFTER arm and its long-lens flights ran on such pages: not valid, flown again in g6.
   RULE SLIP: the first append to this file was made with a shell heredoc (plain text, checked), and one empty
   scratch file was made the same way and deleted; every other edit with the editor tools. Context left: about 25 %.
 
