@@ -72,6 +72,27 @@ const OCEAN_SLOPE_KNEE = 0.4;
 // Widths on the ground (m) of the swash's white running edge and of its film of bubbles, whatever the beach's slope.
 const OCEAN_LIP_BAND_M = 0.5;
 const OCEAN_SWASH_BAND_M = 9.0;
+// THE SURF'S FOAM (request ocean-24, second-site builder 3): a coverage that is born where a crest breaks, thick only
+// in a narrow band there, thinning behind it into lace whose holes grow, then streaks, then nothing, carried by the
+// water. Its constants:
+// - the film of water (m) from which foam rides at its full density; a thinner film carries proportionally less (over a
+//   rock awash or the back of a swash the foam thins with the water that carries it, and where there is no water
+//   there is none: its edge is as soft as the film's);
+const OCEAN_SURF_CARRY_M = 0.05;
+// - the share of the surface a breaking crest's foam covers where it has just broken (the lace keeps its holes: never
+//   a solid sheet) and, of that, the share it keeps making while the crest stays over shallow water past its break;
+const OCEAN_SURF_DENSITY = 0.85;
+const OCEAN_SURF_HELD = 0.6;
+// - the time constant (s) of the foam's death once the crest has left: its density (the lace's threshold) falls by e
+//   in a second, under the dissolve by about 2.5 s; its strands gather into the wind's streaks meanwhile;
+const OCEAN_SURF_LIFE_S = 1.0;
+// - the speed (m/s) at which what a crest or a bore leaves drifts shoreward with the water, along the swell: the
+//   lace's noise is moved by it times the foam's age (advected, not a mask laid on the ground);
+const OCEAN_SURF_DRIFT_MPS = 1.2;
+// - how far surf foam past its break is a film of bubbles (thinner, no solid cores) rather than a thick layer;
+const OCEAN_SURF_FILMY = 0.7;
+// - the mean of what a bore leaves (boreLeft below, over its phase): what a pixel that does not resolve the bores sees.
+const OCEAN_BORE_MEAN = 0.255;
 
 /// Vertical water depth (m, below sea level) of the opaque surface seen at screen uv 'uv' with reversed depth
 /// 'd' along the ray of a water point at eye distance 'waterDist'; OCEAN_DEEP where it says nothing (sky,
@@ -211,6 +232,26 @@ fn oceanFoamStreaks(p: vec2f, fp: f32) -> f32 {
   let b = oceanStreakLattice(q * vec2f(256.0, 1280.0) + 17.0, vec2f(256.0, 1280.0));
   let n = 0.5 + 0.65 * (a - 0.5) * (1.0 - smoothstep(1.5, 4.0, fp)) + 0.35 * (b - 0.5) * (1.0 - smoothstep(0.6, 1.6, fp));
   return smoothstep(0.25, 0.75, n);
+}
+
+/// THE SURF'S AGES at a point (s), from the excess of the swell's height over what the water under it can carry, now
+/// and 0.35, 0.8, 1.8 and 3 s ago (e0 .. e4): x = since the crest last ROSE over it (it broke here then), y = since it
+/// was last over it (0 while it is). Each crossing is put where the excess changes sign between two samples, by
+/// linear interpolation, so both ages are continuous in place and in time (a sample that changes sign moves an age by
+/// nothing). Over it at every sample: x = 3. Not over it in the last 3 s: y = 1e3 (no surf foam).
+fn oceanSurfAges(e0: f32, e1: f32, e2: f32, e3: f32, e4: f32) -> vec2f {
+  var e = array<f32, 5>(e0, e1, e2, e3, e4);
+  var t = array<f32, 5>(0.0, 0.35, 0.8, 1.8, 3.0);
+  var k = 0;
+  while (k < 5 && e[k] <= 0.0) { k++; }
+  if (k == 5) { return vec2f(3.0, 1e3); }
+  var since = 0.0;
+  if (k > 0) { since = t[k - 1] + (t[k] - t[k - 1]) * e[k - 1] / (e[k - 1] - e[k]); }
+  var j = k + 1;
+  while (j < 5 && e[j] > 0.0) { j++; }
+  var onset = 3.0;
+  if (j < 5) { onset = t[j - 1] + (t[j] - t[j - 1]) * e[j - 1] / (e[j - 1] - e[j]); }
+  return vec2f(onset, since);
 }
 
 /// Depth (m, vertical; negative where it lies higher) of the bed's PLANE below the camera-relative point 'p' (ROOT;
@@ -862,6 +903,9 @@ struct FsOut {
   // ---- foam: whitecaps of the foam map, surf, wake, the lap at a hull; one density, drawn through the lace.
   var breaker = 0.0;   // thick, fresh foam (0..1)
   var surfBreaker = 0.0;   // the surf's fresh foam: its breaking fronts, bores and the swash's edge (0..1)
+  var surfFoam = 0.0;      // the surf's share of the surface covered (all of its foam, fresh and old)
+  var surfAge = 0.0;       // the mean age of the surf's foam here (s, at most 3): what its lace has drifted by
+  var laceShift = vec2f(0.0);   // the lace's drift with the water (lace uv), surf foam only
   var density = 0.0;   // share of the surface covered around the point
   var mapped = 0.0;    // how far the whitecaps are those of the foam map (the rest: the statistical coverage)
   let foamOn = (prof & 2u) == 0u;
@@ -929,23 +973,61 @@ struct FsOut {
     let frontSeen = 1.0 - smoothstep(0.5, 2.0, fpTex);
     // (Unresolved, a front's thin white line is no area of white: what it leaves, the bore, carries the coverage.)
     let front = smoothstep(0.0, 0.03, u) * (1.0 - smoothstep(0.03, 0.3, u)) * frontSeen * env;
-    let bore = mix(0.4, smoothstep(0.0, 0.03, u) * exp(-u / 0.45), frontSeen) * env;
+    // What a bore leaves: dense just behind its front, thinning over the next third of the bores' spacing, gone before
+    // the next bore (it was a tenth of the front's density there: a step at every front). Its age (s) is its phase.
+    let boreLeft = smoothstep(0.0, 0.03, u) * exp(-u / 0.3) * (1.0 - smoothstep(0.5, 0.9, u));
+    let bore = mix(OCEAN_BORE_MEAN, boreLeft, frontSeen) * env;
+    let boreAge = u * oceanU.time.z / oceanU.surf.z;
+    // A crest BREAKS where it rises higher than the water under it can carry (about 0.3 of the depth and a little more).
+    // The foam it makes is a COVERAGE THAT AGES, from the surf's ages (oceanSurfAges, continuous): thick and fresh only
+    // in the first half second after the crest rose over that depth - a band at the crest's front, a few metres wide;
+    // behind it, while the crest stands over the shallows, lace that covers OCEAN_SURF_DENSITY of the surface where it
+    // broke and OCEAN_SURF_HELD of that later; once the crest has left, lace whose holes grow (its density falls with
+    // OCEAN_SURF_LIFE_S), gathering into the wind's streaks, then nothing. It fades in over the deepest quarter of the
+    // surf's depth (no line along the depth where the surf begins). (Before: fresh white over every stretch of water the
+    // crest stood over, and what it left at full density: flat white sheets with the outline of the depth.)
     let carry = 0.3 * max(seaDepth, 0.0) + 0.12;
-    let b0 = smoothstep(0.0, 0.22, oceanSwellHeightBack(deltaF, 0.0) - carry);
-    // A crest BREAKS where it has just grown higher than the water can carry - its front, at the break line - and
-    // what runs on shoreward is the bore and the foam it leaves, not fresh white over every stretch of water the crest
-    // stands over: on a shelf of even depth that was the whole shelf, a flat white sheet with the outline of the
-    // depth (request ocean-24).
-    let onset = b0 * (1.0 - smoothstep(0.0, 0.22, oceanSwellHeightBack(deltaF, 0.35) - carry));
-    let b1 = smoothstep(0.0, 0.22, oceanSwellHeightBack(deltaF, 0.8) - carry);
-    let b2 = smoothstep(0.0, 0.22, oceanSwellHeightBack(deltaF, 1.8) - carry);
-    let b3 = smoothstep(0.0, 0.22, oceanSwellHeightBack(deltaF, 3.0) - carry);
+    let e0 = oceanSwellHeightBack(deltaF, 0.0) - carry;
+    let e1 = oceanSwellHeightBack(deltaF, 0.35) - carry;
+    let e2 = oceanSwellHeightBack(deltaF, 0.8) - carry;
+    let e3 = oceanSwellHeightBack(deltaF, 1.8) - carry;
+    let e4 = oceanSwellHeightBack(deltaF, 3.0) - carry;
+    let ages = oceanSurfAges(e0, e1, e2, e3, e4);
+    // (How hard it breaks: the crest's highest excess in the 3 s; and how far it stands over that depth now.)
+    let hard = smoothstep(0.0, 0.25, max(max(max(e0, e1), max(e2, e3)), e4));
+    let rise = smoothstep(0.0, 0.15, e0);
+    let fresh = rise * (1.0 - smoothstep(0.1, 0.6, ages.x));
+    let young = rise * (1.0 - smoothstep(0.3, 3.0, ages.x));
+    let shallow = 1.0 - smoothstep(0.75 * oceanU.surf.x, oceanU.surf.x, seaDepth);
+    let carried = smoothstep(0.003, OCEAN_SURF_CARRY_M, film);
+    let broken = OCEAN_SURF_DENSITY * hard * shallow * mix(OCEAN_SURF_HELD, 1.0, young) * exp(-ages.y / OCEAN_SURF_LIFE_S) * (1.0 - smoothstep(2.4, 3.0, ages.y)) * carried;
+    let bored = bore * carried;
+    // The foam drifts shoreward with the water, along the swell (the amplitude-weighted direction of its trains, in the
+    // plane's axes): its lace is that of the place it was made, moved by OCEAN_SURF_DRIFT_MPS times its age - the age
+    // since the crest left (while a crest stands over it, the foam rides the water's own orbit: the lace is on the
+    // undisplaced plane) or since the bore's front passed. Mixed by the two foams' densities; where neither has any,
+    // no drift (the lace of the whitecaps beyond the surf is not moved).
+    var drift = vec2f(0.0);
+    for (var i = 0u; i < min(oceanU.counts.x, OCEAN_MAX_SWELL); i++) {
+      let dk = oceanU.swellDirK[i];
+      drift += oceanU.swellAmpPhase[i].x * vec2f(dot(dk.xyz, e), dot(dk.xyz, f));
+    }
+    let dl = length(drift);
+    drift = select(vec2f(0.0), drift / dl, dl > 1e-6);
+    surfAge = (broken * min(ages.y, 3.0) + bored * min(boreAge, 3.0)) / (broken + bored + 0.02);
+    laceShift = (lr * (drift * (OCEAN_SURF_DRIFT_MPS * surfAge))) * g3;
     // What the breakers and bores leave, and the swash's film, gather into streaks along the wind with lanes of clear
-    // water between them (oceanFoamStreaks; the mean density is kept): broken foam, not an even cover.
+    // water between them (oceanFoamStreaks; the mean density is kept) as they age: broken foam, not an even cover.
     let streaks = 0.2 + 1.6 * oceanFoamStreaks(in.planeF, fpTex);
-    let left = wet * max(max(b0, 0.8 * b1), max(0.6 * b2, 0.42 * b3)) * streaks;
-    surfBreaker = max(max(wet * onset, front), 0.8 * lip) * detail;
-    density = 1.0 - (1.0 - density) * (1.0 - min(max(max(max(lip, swashFilm * streaks), left), bore * streaks), 1.0) * detail);
+    let gathered = mix(1.0, streaks, smoothstep(0.3, 2.0, surfAge));
+    // The fresh band is a few metres wide, the swash's running edge half a metre: where the pixel is wider, their
+    // thickness goes (what they cover stays, as lace: the band's mean, a pale line, not white pixels where a pixel's
+    // centre happens to fall in the band).
+    let freshSeen = 1.0 - smoothstep(1.5, 5.0, fpTex);
+    let lipSeen = 1.0 - smoothstep(0.3, 1.5, fpTex);
+    surfFoam = min(max(max(max(lip, swashFilm * streaks), broken * gathered), bored * gathered), 1.0) * detail;
+    surfBreaker = max(max(fresh * carried * freshSeen, front), 0.8 * lip * lipSeen) * detail;
+    density = 1.0 - (1.0 - density) * (1.0 - surfFoam);
   }
   if ((oceanU.counts.w & 1u) != 0u && foamOn) {
     let wuv = (in.planeF - oceanU.wake.xy) * oceanU.wake.w + 0.5;
@@ -984,8 +1066,11 @@ struct FsOut {
     splashOld = max(splashOld, dens * smoothstep(2.0, 8.0, r.z));
     aerated = max(aerated, im.y * (1.0 - smoothstep(0.5, 1.3, dc)) * smoothstep(0.0, 0.5, r.z) * exp(-3.3 * r.z / life) * detail);
   }
-  // (Before the lap and the dissolve below: how far the foam here is an impact's old foam.)
-  let filmy = saturate(splashOld / max(density, 1e-4));
+  // (Before the lap and the dissolve below: how far the foam here is an impact's old foam, or the surf's - whose thick
+  // part, its fresh band, comes in by surfBreaker - and how far it is the surf's, which brdf_water lights as a layer
+  // that takes no more light than falls on it.)
+  let filmy = saturate((splashOld + OCEAN_SURF_FILMY * surfFoam) / max(density, 1e-4));
+  let surfShare = saturate(surfFoam / max(density, 1e-4));
   // The lap at a hull: where the water lies thin over something that floats in it (the eye ray meets the hull
   // within decimetres of the surface), the water works against it and froths: a ragged white ring at the waterline.
   if (objectPix && detail > 0.0 && foamOn) {
@@ -1006,12 +1091,12 @@ struct FsOut {
   var foamSlope = vec2f(0.0);
   if (density > 0.0) {
     // The lace: mean, second moment and gradient of T over the footprint, and T again much finer for the bubbles.
-    let laceM = textureSampleGrad(oceanLace, oceanSampler, laceUv, ldx * g3, ldy * g3);
+    let laceM = textureSampleGrad(oceanLace, oceanSampler, laceUv - laceShift, ldx * g3, ldy * g3);
     let bubbles = 1.0 - smoothstep(0.0, 1.5, log2(max(fpTex * g3 * OCEAN_LACE_FINE * OCEAN_LACE_SIZE, 1e-6)));
     var laceFine = 0.5;
     var gT = laceM.ba;
     if (bubbles > 0.0) {
-      let lf = textureSampleGrad(oceanLace, oceanSampler, laceUv * OCEAN_LACE_FINE, ldx * (g3 * OCEAN_LACE_FINE), ldy * (g3 * OCEAN_LACE_FINE));
+      let lf = textureSampleGrad(oceanLace, oceanSampler, (laceUv - laceShift) * OCEAN_LACE_FINE, ldx * (g3 * OCEAN_LACE_FINE), ldy * (g3 * OCEAN_LACE_FINE));
       laceFine = mix(0.5, lf.r, bubbles);
       gT += lf.ba * (0.15 * OCEAN_LACE_FINE * bubbles);
     }
@@ -1037,7 +1122,8 @@ struct FsOut {
   }
   let statistical = oceanU.shore.w * (1.0 - mapped);
   s.metallic = 1.0 - (1.0 - foamOpaque) * (1.0 - statistical);
-  s.clearcoatRoughness = 1.0;
+  // (1 = the forward pass's resolved foam; above 1 by the surf's share of it: brdf_water's waterFoamCos.)
+  s.clearcoatRoughness = 1.0 + surfShare;
   // Albedo relative to fresh foam: the thinnest film a little greyer, and the bubbles' own shade.
   s.clearcoat = mix(1.0, mix(oceanU.foam.y, 1.0, thick) * foamShade, foamOpaque / max(s.metallic, 1e-5));
   // The foam's own normal: the wave's, flattened (foam fills the hollows), tilted by the foam's relief.
@@ -1383,6 +1469,23 @@ struct FsOut {
       case 8u: { d = vec3f(conf, min(seaDepth, 10.0) * 0.1, hitDepth * 0.1) * 2000.0; }
       // Surf inputs, on the display's scale: depth of the bed below sea level (0..3 m), the swell's height (-1.5..1.5 m), the film of water over the bed (0..1 m).
       case 9u: { d = vec3f(saturate(seaDepth / 3.0), saturate(swHeight / 3.0 + 0.5), saturate(seaDepth + in.height)) * (0.6 / max(frame.exposure.x, 1e-30)); }
+      // THE LIT WHITE REFERENCE of this pixel (cd/m^2): a white Lambertian card square to the sun, in the sun (no shadow),
+      // under this pixel's air, cloud and sky - the brightest any diffuse white can be in this light.
+      case 10u: { d = (sunAboveCloud * cl.x + skyHorizontal * mix(0.35, 1.0, cl.x) + cloudBase + frame.sunIlluminance.rgb * frame.misc.x) / PI; }
+      // The foam layer's own radiance: what this pixel would show wholly covered by its foam (its albedo, its normal,
+      // its sun with the shadow, its sky), the water's terms left out.
+      case 11u: {
+        var foamOnly = s;
+        foamOnly.metallic = 1.0;
+        foamOnly.clearcoatRoughness = max(foamOnly.clearcoatRoughness, 1.0);
+        foamOnly.lightAlpha = 0.6 * frame.sunDir.w;
+        d = brdfWaterDirect(foamOnly, sunDir) * sunEff;
+        foamOnly.lightAlpha = 0.0;
+        d += brdfWaterAmbient(foamOnly, amb);
+      }
+      // The foam, on the display's scale (0.6 = 1): its coverage of the pixel (all foam), the surf's share of the surface,
+      // the surf foam's mean age (0..3 s). (Its fresh band: the foamMap view's red.)
+      case 12u: { d = vec3f(cov, surfFoam, surfAge / 3.0) * (0.6 / max(frame.exposure.x, 1e-30)); }
       default: { d = lit; }
     }
     lit = d;

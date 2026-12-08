@@ -849,10 +849,20 @@ fn waterGlint(pt: WaterPoint, pFacet: f32, large: vec2f) -> f32 {
 
 fn waterFoamCoverage(s: Surface) -> f32 {
   let stat = min(0.2, 3.84e-6 * pow(waterWind(s), 3.41)) * 0.4;
-  return clamp(mix(stat, s.metallic, s.clearcoatRoughness), 0.0, 1.0);
+  return clamp(mix(stat, s.metallic, min(s.clearcoatRoughness, 1.0)), 0.0, 1.0);
 }
 /// Albedo of the foam on this surface (the forward pass hands thin lace in greyer than fresh foam).
-fn waterFoamAlbedo(s: Surface) -> f32 { return waterBodyParam(s, 1u).x * mix(1.0, s.clearcoat, s.clearcoatRoughness); }
+fn waterFoamAlbedo(s: Surface) -> f32 { return waterBodyParam(s, 1u).x * mix(1.0, s.clearcoat, min(s.clearcoatRoughness, 1.0)); }
+/// How the foam takes the light from direction 'l' on its normal 'n': light spreads inside the bubbles, so the terminator
+/// is soft (a quarter wrapped round). The SURF'S share of the foam (the forward pass hands it in as clearcoatRoughness
+/// above 1, request ocean-24) takes no more light than falls on it: the wrap goes with that share, so a layer of it
+/// lying flat in a low sun is no brighter than a white card lying beside it, and never brighter than one square to
+/// the sun.
+fn waterFoamCos(s: Surface, n: vec3f, l: vec3f) -> f32 {
+  if (s.clearcoatRoughness <= 1.0) { return saturate((dot(n, l) + 0.25) / 1.25); }
+  let w = 0.25 * (2.0 - min(s.clearcoatRoughness, 2.0));
+  return saturate((dot(n, l) + w) / (1.0 + w));
+}
 
 struct WaterOptics {
   kappa: vec3f,     // attenuation a + bb, 1/m
@@ -1093,7 +1103,7 @@ fn brdfWaterDirect(s: Surface, l: vec3f) -> vec3f {
   // own relief; light spreads inside it, so its terminator is soft.
   var nFoam = normalize(pt.n + s.up);
   if (s.clearcoatRoughness > 0.5) { nFoam = s.t; }
-  let foam = waterFoamAlbedo(s) / PI * saturate((dot(nFoam, l) + 0.25) / 1.25);
+  let foam = waterFoamAlbedo(s) / PI * waterFoamCos(s, nFoam, l);
   return (vec3f(spec) + body) * (1.0 - c) + vec3f(foam * c);
 }
 

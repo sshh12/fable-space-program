@@ -44,7 +44,13 @@ import { OceanVessels, type VesselFrame } from './vessels';
 
 export const OCEAN_FEATURE_ID = 'ocean';
 /** Debug views of the near-field surface: one shading term each (lab diagnostics). */
-export const OCEAN_DEBUG_VIEWS = { none: 0, skyReflection: 1, body: 2, sunSpecular: 3, foam: 4, normal: 5, roughness: 6, foamMap: 7, refraction: 8, surf: 9 } as const;
+/**
+ * The near field's debug views (surfaceWgsl.ts, the end of the fragment). whiteCard: the lit white reference of each
+ * pixel, a white Lambertian card square to the sun in the sun under that pixel's air, cloud and sky (cd/m^2, through
+ * the exposure as the picture is); foamRadiance: what the pixel would show wholly covered by its foam; surfAge: the
+ * surf's fresh band, its coverage and its mean age (request ocean-24).
+ */
+export const OCEAN_DEBUG_VIEWS = { none: 0, skyReflection: 1, body: 2, sunSpecular: 3, foam: 4, normal: 5, roughness: 6, foamMap: 7, refraction: 8, surf: 9, whiteCard: 10, foamRadiance: 11, surfAge: 12 } as const;
 /**
  * Profiling of the near pass (debug.setProfileSkip): each bit switches one term of the forward water pass off, so
  * a perf run can measure what the term costs (tests/browser/ocean/ocean.perf.spec.ts, "profile"). 0 = the pass
@@ -101,6 +107,11 @@ export interface OceanDebug {
   setChopScale(scale: number): void;
   /** Show one shading term of the near field (OCEAN_DEBUG_VIEWS); 'none' = normal shading. */
   setDebugView(view: keyof typeof OCEAN_DEBUG_VIEWS): void;
+  /**
+   * The sea's clock this many seconds after the snapshot's (0 = the snapshot's own). Debug hook: a sequence of the
+   * sea in motion on a page whose session is held (the surf's foam judged in motion, request ocean-24).
+   */
+  setTimeOffset(seconds: number): void;
   /** Scale the refraction offset (1 = the data). Debug hook for the refraction check. */
   setRefractionScale(scale: number): void;
   /** Scale the values written to the TAA reactive mask (1 = the data, 0 = none). Debug hook for the stability check. */
@@ -231,6 +242,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
   let forcedOff = false;
   let chopScale = 1;
   let debugView = 0;
+  let timeOffset = 0;
   let refractionScale = 1;
   let reactiveScale = 1;
   let profileSkip = 0;
@@ -510,6 +522,10 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
     },
     setDebugView(view) {
       debugView = OCEAN_DEBUG_VIEWS[view];
+    },
+    setTimeOffset(seconds) {
+      if (!Number.isFinite(seconds)) throw new Error(`ocean: setTimeOffset(${seconds}): a finite number of seconds`);
+      timeOffset = seconds;
     },
     setRefractionScale(scale) {
       refractionScale = scale;
@@ -1020,7 +1036,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       coreOfFrame.frameBindGroup = frame.frameBindGroup;
       lastFrame = frame;
       registerBrdf(frame);
-      lastUt = frame.snapshot.ut;
+      lastUt = frame.snapshot.ut + timeOffset;
       // The ocean body: the nearest non-star body, when it has an ocean.
       let bi = -1;
       let best = Infinity;
@@ -1086,8 +1102,8 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
         return [x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z];
       };
 
-      const ut = frame.snapshot.ut;
-      const prevUt = frame.prevSnapshot.ut;
+      const ut = frame.snapshot.ut + timeOffset;
+      const prevUt = frame.prevSnapshot.ut + timeOffset;
       const dt = Math.max(0, ut - prevUt);
       prepareSwell(t.swell, t.gravity, t.seaRadius, ref.cHat, ut, swellNow);
       prepareSwell(t.swell, t.gravity, t.seaRadius, ref.cHat, prevUt, swellPrev);
