@@ -8,6 +8,10 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 21, RUNNING (section 26; context: about 230k tokens used): **ITEM 1 (request contact-docking-15) BEGUN:
+  26.1 is what the code judged before this round, in the three places and the crew's, written before a line changed.** Nothing
+  of src/ changed yet. Next: the law in contact.ts and damage.ts, the crew's blow, the table.
+
 - 2026-12-08, builder 20, LAST (section 25; context: about 280k tokens used): **BOTH REQUESTS RESOLVED. contact-docking-13:
   a collapsed leg's pad was not a function of the bytes; cured in the legs' module (70564adc, no byte changed; golden flight
   38 of 39 at d534fd6218d2189d, 596,915 steps, unmoved); the round-trip-every-tick sweep is a test of the package (54 scenes).
@@ -4202,3 +4206,53 @@ the welded body; alpha untouched; deterministic. Added to the round-trip sweep (
 On the working tree: wreckScenes.test.ts 6 of 6, the sweep 54 of 54, boundaries 93, check-stubs OK (`b20/break-own-1.log`).
 THE GATE ON 2e961eda's EXPORT (`b20/gate-2e961eda.log`): 2,442 passed, 7 skipped, 4 red, all known (wreckStream x2,
 headSnapshot, transport's stand-alone proxy); no new red. No golden flight owed (no file of src/ changed).
+
+## 26. BUILDER 21 (2026-12-08): REVIEW 3's FINDINGS 3, 5, 6 (requests contact-docking-15 and -16), AND A READ THAT WROTE BYTES
+
+Logs and scratch: `out/scratch/contact-docking/b21/` (git-ignored; each file names its command). The reviewer's probes are
+copied there to be run again; nothing is written into the reviewer's directory.
+
+### 26.1 WHAT THE CODE DID BEFORE THIS ROUND (written before a line changed; c2571767), and what each term was for
+
+THE GROUND, A PROBE'S FIRST CONTACT (src/sim/dynamics/contact.ts `evalContact`, the block `if (!pr.s.inContact)`). Every probe's
+point velocity is taken RELATIVE TO THE TURNING GROUND (the body's spin x r taken off), so a craft at rest on a turning body
+meets it at 0 whatever its inertial speed: that term guards the craft at rest and stays. At the sub-step a probe first stands
+in the ground, with `closing` its speed along the TERRAIN NORMAL and `lateral` the rest:
+- a LEG PAD of a standing leg: its leg collapses when `closing > pr.crash` OR `lateral > LEG_LATERAL_TOLERANCE_RATIO (0.625) x
+  pr.crash` (2.5 m/s for the 4 m/s pads). The lateral term was the only sideways judgement anywhere: a leg that meets the
+  ground with drift is bent off. Its number is written in the contract's comment (src/core/contracts/defs.ts:447, the lead's).
+- any other probe (a structural probe, a leg's hinge, WHAT IS LEFT OF A COLLAPSED LEG): destroyed when `closing > pr.crash`
+  (the tolerance of its authored contact point, or the structural 6 m/s). Sideways, nothing: the reviewer's 1,600 m/s skid.
+- WATER (any probe whose point goes under the water's height): destroyed when the speed along the LOCAL VERTICAL exceeds
+  `pr.crashWater`.
+- the `touchdown` event states the WHOLE speed already (the reviewer's 1,600.00).
+A CONTACT THAT GOES ON (sliding, rolling, resting; `pr.s.inContact` true, kept in the vessel's carried block between steps) is
+NEVER JUDGED AGAIN; a probe that leaves the ground and comes back has a new first contact. A leg pushed past its stroke and
+`LEG_OVERSTROKE` collapses in a contact that goes on (no speed judged: its remains carry the craft). A collapse at a first
+contact hands the remains the same sub-step's first contact (builder 18's cure: the gear goes with the speed it arrived at).
+
+VESSEL AGAINST VESSEL (src/sim/contact/pass.ts records, src/sim/contact/damage.ts `planCollision` decides). An IMPACT is a
+touching contact whose NORMAL closing speed exceeds `restitutionMinSpeed` (0.3 m/s) and whose solve pushed (a resting or
+sliding contact below 0.3 is never one: the vessels' "contact that goes on"); per pair of parts the pass keeps the fastest
+by normal closing, with the EFFECTIVE MASS along the normal (1/kn). The pass treats a vessel held on the body as immovable.
+Above `hypervelocitySpeed` (250) nothing is solved and the hypervelocity regime decides (impactor gone, the target loses
+mass by its rule). Below, a part is destroyed when BOTH:
+- THE FLOOR: the normal closing at it is over its tolerance (`crashToleranceOf`: the part's `crashTolerance`, else the lowest of
+  its contact points', else the rules' default) - times (1 + 1e-6), the arithmetic of the sub-steps (review 1 finding 8: a
+  ferry stated at exactly 2.5 m/s is recorded 1.6e-7 over). The floor guarded "a light part between two heavy craft" (a
+  350 kg port fell at 1 m/s where its data says 2.5, because the energy share of two craft of tonnes is large); and
+- THE ENERGY RULE: half of E = 1/2 mu vn^2 (1 - e^2) exceeds 1/2 m_part tol^2. It meant "survives hitting something immovable at
+  this speed" but gives the part HALF the loss of the effective mass: the 60 kg cover lives at 9 m/s against the station and
+  12 m/s against another cover. It is NOT the new law in another form: it reads the part's own mass against the effective mass
+  at the contact (rotation included), the new law the two vessels' masses; they agree in no case of the reviewer's.
+Joints break by the impulse over each vessel's mass over `impactTime` (g), unchanged in this round.
+THE SOFT CAPTURE: the two port parts do not collide while a capture holds (`offPorts`), and a capture is taken at closing <=
+0.3 m/s: far under every port's 2.5 m/s whatever the law. NASCENT PAIRS (born of a separation or an undock): a pair of pieces
+born in each other is no contact; only a contact that closes in the step can be an impact. Both are untouched by this round.
+
+THE CREW (src/sim/dynamics/failure.ts). A crew is lost (1) WITH ITS COMMAND PART when that part is destroyed, by any cause;
+(2) BY ITS G DOSE: the filtered g at its seats (tau 0.1 s) adds (g - 10) a second above 10 g, the crew lost past 15 g s. AN
+IMPULSE IS NO G: an explosion's push (`applyImpulse`, up to 60 m/s a blast, `EXPLOSION_MAX_DELTA_V`) and a collision's solve
+change the velocity without passing the filter, so a capsule braked from 60 m/s to rest by two blasts of its own stages takes no
+dose and meets the ground under its tolerance: the reviewer's crew ALIVE at 60 m/s and lost at 8 to 40 (thrown up by a
+blast, destroyed coming back). A dose cannot stand in for a blow: one tick of 60 m/s is 6 g s of dose, under the 15.
