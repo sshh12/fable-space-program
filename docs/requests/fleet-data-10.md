@@ -18,3 +18,15 @@ decision says "a part that rolls or slides by design has that said in its defini
 2. Whether any pad's or part's `crashTolerance` was set with the normal-only rule in mind and should be restated now that the
    whole speed is judged (a capsule that splashes at 9 m/s down with 8 m/s of drift meets the water at 12.04, over its 12).
 Nothing in data/defs was changed by contact-docking.
+
+## WHAT THE PRODUCT'S OWN SCENES SAY OF IT (contact-docking, builder 23, 2026-12-08; hand-off 28.2)
+The case the lead named (tests/unit/session/viewReference.test.ts, sample 127 of `qa-lunar-surface`) meets no pad at all: it is the
+session test's own drive lifting the ascent stage off and letting it fall back, its `ascent-stage` part meeting the ground at
+3.911 m/s against its 2 m/s points - destroyed before the law and after it; what the law moved there is the crew (rule 3, the
+stage's blast threw the capsule 58.1 m/s). Of the product's places, headless through the session on the real terrain
+(tests/unit/docking/productPlaces.test.ts): a craft on the first pad of each class at both sites (the lunar stack in its clamps
+on ka-lae lc-1 and madrakah lc-1, solstice-kestrel on lc-3 / lc-5, azimuth-pathfinder on lc-4 / lc-11), the lander of
+qa-lunar-surface set down at the Moon's equator (4.6 m/s of turning ground under it) and the capsule of qa-drogues on the sea
+(splash at 7.82 m/s): ten seconds each, no part judged, no leg collapsed, the crew alive. The golden flight's lunar touchdown and
+splashdown are unmoved (its state hash). SO NO SCENE OF THE PRODUCT ASKS FOR A SIDEWAYS FIELD of a pad today: question 1 stays
+the fleet's to answer for a pad it means to scuff; nothing in the product presses it.
