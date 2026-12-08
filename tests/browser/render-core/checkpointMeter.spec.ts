@@ -7,8 +7,11 @@
  * rules outside the page (the EV a change of the rules gives each checkpoint, before the gate is flown); the EVs
  * are the table of the image gate's report. A measure, not a gate: it compares nothing.
  *
- * Environment: CHECKPOINT_METER_TAG (out/screens/picture-stability-2/checkpoint-meter/<tag>.json, default 'head'),
- * BASELINE_ONLY=a,b (the named checkpoints only).
+ * Environment: CHECKPOINT_METER_TAG (out/screens/<CHECKPOINT_METER_ROUND>/checkpoint-meter/<tag>.json, default 'head'),
+ * CHECKPOINT_METER_ROUND (default 'picture-stability-3'), BASELINE_ONLY=a,b (the named checkpoints only),
+ * CHECKPOINT_METER_SUN_AS_BEFORE=1 (round 2's pair of captures: the meter's sun as before round 2 first; without it
+ * round 3 takes the one capture as the game has it). Round 3's record holds the meter's sunlit share with its input
+ * (`input.sunLitFraction`: the share of the frame the lighting says the sun's beam lights).
  *   node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/render-core/checkpointMeter.spec.ts --project=functional
  */
 import fs from 'node:fs';
@@ -20,7 +23,8 @@ const manifest = readBaselineManifest();
 const [width, height] = manifest.viewport;
 const only = (process.env['BASELINE_ONLY'] ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '');
 const TAG = process.env['CHECKPOINT_METER_TAG'] ?? 'head';
-const OUT = path.join(repoRoot, 'out', 'screens', 'picture-stability-2', 'checkpoint-meter');
+const OUT = path.join(repoRoot, 'out', 'screens', process.env['CHECKPOINT_METER_ROUND'] ?? 'picture-stability-3', 'checkpoint-meter');
+const SUN_AS_BEFORE = process.env['CHECKPOINT_METER_SUN_AS_BEFORE'] === '1';
 
 test.use({ viewport: { width, height }, deviceScaleFactor: 1 });
 
@@ -49,10 +53,11 @@ test('the meter of every reference checkpoint', async ({ page }) => {
         return { ev100: e.ev100, targetEv100: e.targetEv100, litFraction: e.litFraction, input: core.renderer.meterInput() };
       });
     };
-    const before = await take(false);
+    const before = SUN_AS_BEFORE ? await take(false) : null;
     const r = await take(true);
-    out[name] = r ? { ...r, inputSunAsBefore: before?.input ?? null, ev100SunAsBefore: before?.ev100 ?? null } : null;
-    console.log(`[checkpoint-meter] ${name}: ${r ? `EV ${r.ev100.toFixed(4)} (target ${r.targetEv100.toFixed(4)}; with the sun's share as before ${before!.ev100.toFixed(4)}), lit ${(100 * r.litFraction).toFixed(3)} %` : 'no __core on this page'}`);
+    out[name] = r ? (SUN_AS_BEFORE ? { ...r, inputSunAsBefore: before?.input ?? null, ev100SunAsBefore: before?.ev100 ?? null } : r) : null;
+    const sunLit = (r?.input as { sunLitFraction?: number } | undefined)?.sunLitFraction;
+    console.log(`[checkpoint-meter] ${name}: ${r ? `EV ${r.ev100.toFixed(4)} (target ${r.targetEv100.toFixed(4)}${before ? `; with the sun's share as before ${before.ev100.toFixed(4)}` : ''}), lit ${(100 * r.litFraction).toFixed(3)} %, sunlit ${sunLit === undefined ? '-' : (100 * sunLit).toFixed(4)} %` : 'no __core on this page'}`);
     fs.writeFileSync(file, JSON.stringify(out));
   }
   console.log(`[checkpoint-meter] -> ${path.relative(repoRoot, file)}`);

@@ -426,8 +426,14 @@ test('e-plume-night: a night lift-off from a ground camera 10 km away, its first
     id: 'e-plume-night',
     title: 'the stack\'s lift-off from LC-1 at night (the sun under -20 deg), seen from 7 km north and 7 km east of the pad (10 km), 20 m up, fov 16, from the ignition',
     url: url('scenario=bench-pad-dawn&view=chase&fov=16'),
-    // (Every frame: the height and the frame's local lights - their kinds and log2 intensities in the order the frame holds them.)
-    opts: { frames: 1200, extra: '(() => { const l = window.__app.frameLights(); return { alt: window.__app.brief().altitudeAsl, n: l.length, lights: l.map((x) => x.kind[0] + Math.round(Math.log2(Math.max(x.intensity, 1)))).join(",") }; })()', extraEvery: 1 },
+    // (Every frame: the height and the frame's local lights in the order the frame holds them - each its kind, its
+    // intensity to four figures and its distance from the eye to the decimetre, which tells one light from another;
+    // round picture-stability 3 - and with STABILITY_METER=1 what the meter metered, for the replay of its rules.)
+    opts: {
+      frames: 1200,
+      extra: `(() => { const l = window.__app.frameLights(); return { alt: window.__app.brief().altitudeAsl, n: l.length, lights: l.map((x) => x.kind[0] + x.intensity.toPrecision(4) + "@" + x.distance.toFixed(1)).join(",")${METER ? ', m: globalThis.__core.renderer.meterInput()' : ''} }; })()`,
+      extraEvery: 1,
+    },
   };
   await openPage(page, shot.url, { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);
@@ -478,7 +484,52 @@ async function entryDistances(page: Page, prefix: string): Promise<void> {
     const st = await sceneState(page);
     const sun = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
     console.log(`[stability] ${prefix} at ${dist} m: sun ${sun.toFixed(1)} deg over the horizon; clipped ${JSON.stringify(clippedShare(shotFile))}; EV ${JSON.stringify(st['exposure'])} -> ${path.relative(repoRoot, shotFile)}`);
+    console.log(`[stability] ${prefix} at ${dist} m: WHAT IS DRAWN ${JSON.stringify(await drawnEmitters(page))}`);
   }
+}
+
+/**
+ * WHAT THE FRAME DRAWS OVER ANYTHING THE SUN LIGHTS (round picture-stability 3, item 2): the HDR target as the frame
+ * left it (the effects composited, before the resolve, the bloom and the display curve), in absolute luminance. The
+ * pixels over DRAWN_OVER_SUNLIT cd/m^2 (four times a white card square to the sun at 1 AU: nothing lit by the sun
+ * is that bright, so they are emitters as drawn): their share of the frame, their luminance-weighted level, the share
+ * drawn within 4 stops of that level, the 99th percentile and the brightest; beside them what the meter was told
+ * (`emissive` of its input: each hint's luminance and coverage) and its sunlit share.
+ */
+const DRAWN_OVER_SUNLIT = 1.6e5;
+async function drawnEmitters(page: Page): Promise<Record<string, unknown>> {
+  return page.evaluate(async (over) => {
+    const core = (globalThis as unknown as { __core: { renderer: { exposureInfo(): { exposure: number; ev100: number }; readHdrPixels(t: 'hdr'): Promise<{ width: number; height: number; data: Float32Array }>; meterInput(): { emissive?: { luminance: number; coverage: number; inside?: boolean }[]; sunLitFraction?: number } | null } } }).__core;
+    const e = core.renderer.exposureInfo();
+    const px = await core.renderer.readHdrPixels('hdr');
+    const d = px.data;
+    const n = px.width * px.height;
+    const k = 1 / e.exposure;
+    const lums: number[] = [];
+    let s1 = 0;
+    let s2 = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const l = (0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!) * k;
+      if (!(l >= over)) continue;
+      lums.push(l);
+      s1 += l;
+      s2 += l * l;
+    }
+    lums.sort((a, b) => a - b);
+    const level = s1 > 0 ? s2 / s1 : 0;
+    const within = lums.filter((l) => l >= level / 16).length;
+    const m = core.renderer.meterInput();
+    return {
+      ev100: +e.ev100.toFixed(3),
+      share: +(lums.length / n).toFixed(5),
+      level: +level.toExponential(3),
+      shareWithin4Stops: +(within / n).toFixed(5),
+      p99: lums.length > 0 ? +lums[Math.floor(0.99 * (lums.length - 1))]!.toExponential(3) : 0,
+      peak: lums.length > 0 ? +lums[lums.length - 1]!.toExponential(3) : 0,
+      told: (m?.emissive ?? []).map((h) => ({ luminance: +h.luminance.toExponential(3), coverage: +h.coverage.toFixed(5), inside: h.inside === true })),
+      sunLit: m?.sunLitFraction ?? null,
+    };
+  }, DRAWN_OVER_SUNLIT);
 }
 
 test('entry-day: the sunlit entry (qa-entry-day) at the peak heating from the chase camera at 16, 60 and 120 m (B09, round 2)', async ({ page, pageLog }) => {

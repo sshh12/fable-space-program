@@ -2,9 +2,14 @@
 
 ## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
 
-STATE (the newest line is the truth): step 0 - read; nothing built yet. Plan: item 1 first (rule 8 (b)'s share is the
-share of the frame the LIGHTING says the Sun lights: a target the lighting pass writes, counted by the histogram pass),
-then items 3, 2, 4, 5. Context: about 85 % left.
+STATE (the newest line is the truth): step 1 - ITEM 1 BUILT, UNFLOWN: 4b47f7f6 (rule 8 (b)'s log weight takes the
+share of the frame the LIGHTING says the sun's beam lights: 'scene.sunLit', written by the lighting, counted by the
+histogram pass, MeterInput.sunLitFraction; every other lit area keeps the weight before round 2). Replayed on round
+2's 33 recorded checkpoint inputs: the references' EVs to 0 EV. Item 5's two deviations said in rule 8's text (same
+commit). Queued: j1 the checkpoint meter on all 33 (waits behind a stack's gpu job). Item 3 (the effects' lights chosen
+with a memory: src/render/vfx/lightChoice.ts) written, NOT committed until the night lift-off's BEFORE flight has
+started (it records the frame's lights). Item 2: the sheath's drawn light is measured from the HDR target first
+(pictureStability.spec.ts `drawnEmitters`). Context: about 70 % left.
 
 ## ROUND 2 (builder of round 2, 2026-12-08; the lead's decisions on round 1's open questions)
 
