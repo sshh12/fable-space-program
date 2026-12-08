@@ -7,7 +7,7 @@
  *   FLEET_STAGING=solstice-kestrel,azimuth-pathfinder node tools/dev/heavy.mjs --class=gpu-shared -- \
  *     npx playwright test tests/browser/vehicle/fleet-staging.spec.ts --project=functional
  *
- * Pictures: out/screens/fleet-models/<vehicle>/staging-<k>.png (k = stages fired), framed on the active craft.
+ * Pictures: out/screens/fleet-pads/staging/<vehicle>/staging-<k>.png (k = stages fired), framed on the active craft.
  */
 import { expect } from '@playwright/test';
 import { saveScreenshot, test, waitIdle } from '../harness';
@@ -53,7 +53,7 @@ test('fleet staging sequences: every piece drawn after every separation', async 
         const f = window.__veh!.vehicle;
         return { vessels: f.stats.vessels, notShown: f.stats.notShown, waiting: f.stats.waiting, instances: f.stats.instances, errors: window.__test!.errors.slice(0, 5), status: f.status() };
       });
-      const s = await saveScreenshot(page, `fleet-models/${vehicle}`, `staging-${String(k).padStart(2, '0')}`);
+      const s = await saveScreenshot(page, `fleet-pads/staging/${vehicle}`, `staging-${String(k).padStart(2, '0')}`);
       console.log(`[${vehicle}] stage ${k}${k > 0 ? ` (${labels[k - 1]})` : ''}: ${s.file} ${JSON.stringify(stats)}`);
       expect(stats.errors, `${vehicle} after ${k} stages: page errors`).toEqual([]);
       expect(stats.notShown, `${vehicle} after ${k} stages: vessels not shown`).toBe(0);

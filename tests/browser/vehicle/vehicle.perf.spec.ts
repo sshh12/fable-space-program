@@ -39,6 +39,38 @@ const VIEWS = {
 };
 
 /**
+ * The fleet's largest stacks on the same pad and the same lines (fleet-pads): the Albatross (152 m, 1.39 M
+ * triangles at LOD 0, the most of any vehicle) and the Egret (116 draw items, the most of the new ones). Their
+ * views are the lunar stack's, scaled to the stack: `fill` from the distance at which the stack spans the
+ * frame's height with the 60 degree lens, at its middle; `tower` 20 m off its axis at three fifths of its
+ * height (the lunar view's place on its stack), where the frame is LOD 0 hardware.
+ */
+const FLEET = ['meridian-albatross', 'meridian-egret'];
+
+/** Stack-relative view of the active vessel: [eye, at, fov] in the lab's vessel frame (y = the nose). */
+async function stackView(page: Page, kind: 'fill' | 'tower'): Promise<void> {
+  await page.evaluate((k) => {
+    const lab = window.__veh!;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const p of lab.sim.partsOf(lab.sim.vesselIds[0]!)) {
+      const d = lab.sim.defs.parts[p.def]!;
+      lo = Math.min(lo, p.localPos.y + d.bounds.yMin);
+      hi = Math.max(hi, p.localPos.y + d.bounds.yMax);
+    }
+    const mid = (lo + hi) / 2;
+    if (k === 'fill') {
+      // (96 m for the lunar stack's 110.5 m: half its height over tan 30 degrees.)
+      const dist = (hi - lo) / 2 / Math.tan(Math.PI / 6);
+      lab.setView([dist * 0.625, mid, dist * 0.781], [0, mid, 0], null);
+    } else {
+      const y = lo + 0.6 * (hi - lo);
+      lab.setView([5, y - 7, -19.5], [0, y, 0], null);
+    }
+  }, kind);
+}
+
+/**
  * Three windows of 240 frames. The MEDIAN window counts, per budget line (a single quiet window proves
  * little, a single disturbed one - the GPU is shared with other agents' browser tests - should not fail the
  * run); all three are printed.
@@ -122,6 +154,16 @@ test('vehicle and site budgets at 1440p with the full stack on the pad', async (
       results[name] = await measure(page);
       await saveScreenshot(page, 'vehicle', `perf-${name}-1440p`);
       await expectNoErrors(page, pageLog);
+    }
+    for (const vehicle of FLEET) {
+      for (const name of ['fill', 'tower'] as const) {
+        await openLab(page, `vehicle=${vehicle}&scene=pad&sun=205,40&fov=${name === 'fill' ? 60 : 72}&${PERF}&ballast=${iterations}`);
+        await stackView(page, name);
+        await waitIdle(page, 60);
+        results[`${vehicle} ${name}`] = await measure(page);
+        await saveScreenshot(page, 'fleet-pads/perf', `perf-${vehicle}-${name}-1440p`);
+        await expectNoErrors(page, pageLog);
+      }
     }
     for (const [name, r] of Object.entries(results)) {
       console.log(

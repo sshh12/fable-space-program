@@ -544,7 +544,8 @@ export const padUmbilicalTower: SiteGenerator = ({ params, defs }) => {
     models[`armShadow${i}`] = armShadow(`pad.umbilicalTower.armShadow${i}`, dist - half - 0.5 - a.reach);
     models[`armGrating${i}`] = armGrating(`pad.umbilicalTower.armGrating${i}`, dist - half - 0.5 - a.reach);
   });
-  models['crewArm'] = buildModel('pad.umbilicalTower.crewArm', (b) => crewArm(b, dist - half - 0.5 - crew.reach, -crewHingeZ, crewSign ? { sheet, name: crewSign } : null));
+  // (crewArmHeight 0: a tower without a crew arm, for a pad whose vehicles carry no crew.)
+  if (crew.y > 0) models['crewArm'] = buildModel('pad.umbilicalTower.crewArm', (b) => crewArm(b, dist - half - 0.5 - crew.reach, -crewHingeZ, crewSign ? { sheet, name: crewSign } : null));
   models['lamps'] = buildModel('pad.umbilicalTower.lamps', (b) => {
     b.mat('lamp').masks(0, 1, 0, 0);
     for (const y of lampHeights) for (const z of [-2.2, 2.2]) box(b, 0.05, 0.7, 1.1, [face - 0.17, y, z], 'lens');
@@ -572,12 +573,19 @@ export const padUmbilicalTower: SiteGenerator = ({ params, defs }) => {
       emit('gratings', null, null, { castShadow: false });
       const t = state.arms * state.arms * (3 - 2 * state.arms);
       arms.forEach((a, i) => {
-        emit(`arm${i}`, [face, a.y - 1.45, hingeZ], yaw(-68 * DEG * t), { moving: moving.arms, fineShadowOnly: true });
-        emit(`armShadow${i}`, [face, a.y - 1.45, hingeZ], yaw(-68 * DEG * t), { moving: moving.arms, shadowProxy: true });
-        emit(`armGrating${i}`, [face, a.y - 1.45, hingeZ], yaw(-68 * DEG * t), { moving: moving.arms, castShadow: false });
+        // (An arm that meets nothing of the vessel on the pad, or would stand inside it, stays back: SiteState.fit.)
+        const back = state.fit ? !state.fit.arm(a.y, a.reach) : false;
+        const turn = yaw(-68 * DEG * (back ? 1 : t));
+        const move = moving.arms && !back;
+        emit(`arm${i}`, [face, a.y - 1.45, hingeZ], turn, { moving: move, fineShadowOnly: true });
+        emit(`armShadow${i}`, [face, a.y - 1.45, hingeZ], turn, { moving: move, shadowProxy: true });
+        emit(`armGrating${i}`, [face, a.y - 1.45, hingeZ], turn, { moving: move, castShadow: false });
       });
-      const c = state.crewArm * state.crewArm * (3 - 2 * state.crewArm);
-      emit('crewArm', [face, crew.y - 1.3, crewHingeZ], yaw(78 * DEG * c), { moving: moving.crewArm });
+      if (crew.y > 0) {
+        const back = state.fit ? !state.fit.crew(crew.y) : false;
+        const c = back ? 1 : state.crewArm * state.crewArm * (3 - 2 * state.crewArm);
+        emit('crewArm', [face, crew.y - 1.3, crewHingeZ], yaw(78 * DEG * c), { moving: moving.crewArm && !back });
+      }
       emit('lamps', null, null, { emissive: state.night, castShadow: false });
       emit('beacons', null, null, { emissive: state.night, castShadow: false });
     },

@@ -9,7 +9,7 @@ import { MeshBuilder, xf } from '../geom/builder';
 import { DEG, TAU, beam, bolt, boltCircle, bottle, box, extrude, frustum, pipe, rectPoly, ringSolid, rod, section, torus, zipLoops } from '../geom/prims';
 import type { MatId } from '../materials';
 import { buildModel, noise2 } from '../parts/common';
-import type { PartLight } from '../parts/types';
+import type { PartLight, PartModel } from '../parts/types';
 import { flatSite, numParam, staticSite, strParam, type SiteGenerator, type SiteSink, type SiteState } from './types';
 
 /** Extrude a polygon given in the (z, y) plane along X between x0 and x1. */
@@ -308,6 +308,11 @@ export const padFlameTrench: SiteGenerator = ({ params }) => {
   const hl = numParam(params, 'halfLength', 78);
   const dh = numParam(params, 'deflectorHeight', 5.4);
   const dr = numParam(params, 'deflectorRun', 11);
+  // The walls stand at full height `fullLength` either side of the deflector and step down beyond; the deluge
+  // headers run along that stretch. A narrower trench (a smaller pad's) has its fittings to its own scale `s`
+  // (exactly 1 for the 12 m trench).
+  const full = numParam(params, 'fullLength', 26);
+  const s = Math.min(1, hw / 6);
   const body = buildModel('pad.flameTrench', (b) => {
     // Floor and walls: the walls step down toward the exits. The floor is burnt by every launch: black
     // where the deflector turns the jets along it, fading to the brick's own colour toward the exits, in
@@ -319,16 +324,16 @@ export const padFlameTrench: SiteGenerator = ({ params }) => {
     const side: [number, number][] = [
       [-hl, -0.3],
       [hl, -0.3],
-      [hl, 1.3],
-      [26, wh],
-      [-26, wh],
-      [-hl, 1.3],
+      [hl, 1.3 * s],
+      [full, wh],
+      [-full, wh],
+      [-hl, 1.3 * s],
     ];
     for (const sx of [-1, 1]) extrudeZY(b, side, sx > 0 ? hw : -hw - wt, sx > 0 ? hw + wt : -hw, 'wall');
     // The walls' inner faces as the flame has left them: a gridded skin a centimetre off the concrete that
     // carries the soot (thick low down and by the deflector, licking up in tongues) and the rust that has
     // run down from every deluge fitting on the wall top.
-    const wallTop = (z: number): number => (Math.abs(z) <= 26 ? wh : 1.3 + ((wh - 1.3) * (hl - Math.abs(z))) / (hl - 26));
+    const wallTop = (z: number): number => (Math.abs(z) <= full ? wh : 1.3 * s + ((wh - 1.3 * s) * (hl - Math.abs(z))) / (hl - full));
     const stepZ = b.pick(2, 4, 13);
     const rows = b.pick(6, 3, 1);
     for (const sx of [-1, 1]) {
@@ -370,20 +375,21 @@ export const padFlameTrench: SiteGenerator = ({ params }) => {
     if (b.lod === 2) return;
     // Deluge headers on the wall tops with spray nozzles into the trench.
     b.mat('paint-red').masks(0.2, 1, 0.35, 0);
+    const run = full - 2;
     for (const sx of [-1, 1]) {
       const x = sx * (hw + wt * 0.5);
-      pipe(b, [[x, wh + 0.45, -24], [x, wh + 0.45, 24]], 0.32, 0.5, { segs: b.pick(14, 8, 6), tag: 'deluge-header' });
+      pipe(b, [[x, wh + 0.45 * s, -run], [x, wh + 0.45 * s, run]], 0.32 * s, 0.5 * s, { segs: b.pick(14, 8, 6), tag: 'deluge-header' });
       if (b.lod === 0) {
-        for (let z = -22; z <= 22; z += 4) {
-          rod(b, [x, wh + 0.45, z], [sx * (hw - 0.4), wh - 0.1, z], 0.07, 8, 'deluge-nozzle');
+        for (let z = -(run - 2); z <= run - 2; z += 4) {
+          rod(b, [x, wh + 0.45 * s, z], [sx * (hw - 0.4 * s), wh - 0.1 * s, z], 0.07 * s, 8, 'deluge-nozzle');
           b.mat('concrete-wall');
-          box(b, 0.5, 0.3, 0.5, [x, wh + 0.1, z + 2], 'saddle');
+          box(b, 0.5 * s, 0.3 * s, 0.5 * s, [x, wh + 0.1 * s, z + 2], 'saddle');
           b.mat('paint-red');
         }
       }
     }
     b.mat('paint-yellow').masks(0.2, 1, 0.4, 0);
-    for (const sx of [-1, 1]) handrail(b, [[sx * (hw + wt - 0.15), wh, -25.5], [sx * (hw + wt - 0.15), wh, 25.5]]);
+    for (const sx of [-1, 1]) handrail(b, [[sx * (hw + wt - 0.15), wh, -(full - 0.5)], [sx * (hw + wt - 0.15), wh, full - 0.5]]);
   });
   // (The trench shows its burns in full: they are vertex weights of the floor, the wall skins and the deflector.)
   return { models: { body }, pose: (_state, emit) => emit('body', null, null, { grime: 1 }) };
@@ -402,6 +408,13 @@ export const padLaunchMount: SiteGenerator = ({ params, pad }) => {
   const mastX = numParam(params, 'serviceMastX', 7.2);
   const mastH = numParam(params, 'serviceMastHeight', 5.6);
   const mastReach = numParam(params, 'serviceMastReach', 4.72);
+  // A smaller pad's mount (a medium or a light class): the deck's fittings stand where they stand on the 22 m
+  // deck, scaled with the deck (exactly 1 for it), and the water system with them; the clamps' seats are sized
+  // to its class's clamp (`seatSize`); `serviceMast` 0 leaves out the tail service mast (a light vehicle's
+  // umbilicals are all on the tower).
+  const k = half / 11;
+  const seat = numParam(params, 'seatSize', 1);
+  const withMast = numParam(params, 'serviceMast', 1) > 0;
   const y0 = top - thick;
 
   const body = buildModel('pad.launchMount', (b) => {
@@ -445,10 +458,10 @@ export const padLaunchMount: SiteGenerator = ({ params, pad }) => {
     if (b.lod < 2) {
       // Girder flanges, opening liner and the painted keep-out ring.
       b.mat('steel-dark').masks(0.3, 1, 1, 0);
-      ringSolid(b, holeR - 0.02, holeR + 0.35, top - 0.01, top + 0.04, b.pick(72, 36, 16), 'opening-ring');
-      ringSolid(b, holeR - 0.02, holeR + 0.25, y0 - 0.25, y0 + 0.02, b.pick(72, 36, 16), 'opening-skirt');
+      ringSolid(b, holeR - 0.02, holeR + 0.35 * k, top - 0.01, top + 0.04, b.pick(72, 36, 16), 'opening-ring');
+      ringSolid(b, holeR - 0.02, holeR + 0.25 * k, y0 - 0.25, y0 + 0.02, b.pick(72, 36, 16), 'opening-skirt');
       b.mat('paint-yellow');
-      ringSolid(b, holeR + 2.4, holeR + 2.7, top - 0.005, top + 0.012, b.pick(72, 36, 16), 'keep-out');
+      ringSolid(b, holeR + 2.4 * k, holeR + 2.7 * k, top - 0.005, top + 0.012, b.pick(72, 36, 16), 'keep-out');
       b.mat('paint-grey').masks(0.25, 1, 0.3, 0);
       for (const y of [y0 + 0.3, top - 0.3]) {
         for (const s of [-1, 1]) {
@@ -460,8 +473,8 @@ export const padLaunchMount: SiteGenerator = ({ params, pad }) => {
         // Web stiffeners on the four faces.
         for (let i = -4; i <= 4; i++) {
           for (const s of [-1, 1]) {
-            box(b, 0.12, thick - 0.7, 0.14, [i * 2, (y0 + top) / 2, s * (half + 0.06)], 'stiffener');
-            box(b, 0.14, thick - 0.7, 0.12, [s * (half + 0.06), (y0 + top) / 2, i * 2], 'stiffener');
+            box(b, 0.12, thick - 0.7, 0.14, [i * 2 * k, (y0 + top) / 2, s * (half + 0.06)], 'stiffener');
+            box(b, 0.14, thick - 0.7, 0.12, [s * (half + 0.06), (y0 + top) / 2, i * 2 * k], 'stiffener');
           }
         }
       }
@@ -473,23 +486,23 @@ export const padLaunchMount: SiteGenerator = ({ params, pad }) => {
       const x = seatR * Math.sin(phi);
       const z = seatR * Math.cos(phi);
       b.at(xf.mul(xf.translate(x, top - 0.02, z), xf.rotY(phi)), () => {
-        box(b, 1.5, 0.04, 1.9, [0, 0.0, 0.05], 'clamp-seat');
+        box(b, 1.5 * seat, 0.04, 1.9 * seat, [0, 0.0, 0.05 * seat], 'clamp-seat');
         if (b.lod === 0) {
           b.mat('steel-bare');
-          for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.at(xf.translate(sx * 0.66, 0.02, 0.05 + sz * 0.85), () => bolt(b, 0.045, 0.03));
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.at(xf.translate(sx * 0.66 * seat, 0.02, (0.05 + sz * 0.85) * seat), () => bolt(b, 0.045, 0.03));
           b.mat('steel-dark');
         }
       });
     }
     if (b.lod < 2) {
-      const ringR = holeR + 3.6;
+      const ringR = holeR + 3.6 * k;
       const nSeg = b.pick(72, 36, 16);
       // ---- refractory lining round the exhaust opening and the deck's fittings: hatches, drain grates,
       // cable trays, the hydraulic power unit of the hold-down clamps
       b.mat('refractory').masks(0, 0.9, 0.9, 0);
-      ringSolid(b, holeR + 0.35, holeR + 1.7, top - 0.02, top + 0.035, nSeg, 'refractory-ring');
+      ringSolid(b, holeR + 0.35 * k, holeR + 1.7 * k, top - 0.02, top + 0.035, nSeg, 'refractory-ring');
       b.mat('steel-dark').masks(0.3, 1, 0.1, 0);
-      for (const [x, z] of [[-8.6, -3.2], [8.2, 4.6], [-3.4, 8.8], [4.0, -8.9]] as [number, number][]) {
+      for (const [x, z] of ([[-8.6, -3.2], [8.2, 4.6], [-3.4, 8.8], [4.0, -8.9]] as [number, number][]).map(([hx, hz]) => [hx * k, hz * k] as [number, number])) {
         box(b, 1.3, 0.03, 0.95, [x, top + 0.012, z], 'hatch');
         if (b.lod === 0) {
           b.mat('steel-bare');
@@ -498,20 +511,20 @@ export const padLaunchMount: SiteGenerator = ({ params, pad }) => {
         }
       }
       b.mat('grating').masks(0.2, 0.8, 0.1, 0);
-      for (const [x, z, w, d] of [[0, -half + 1.1, 9, 0.45], [0, half - 1.1, 9, 0.45], [-half + 1.1, 0, 0.45, 9]] as [number, number, number, number][]) box(b, w, 0.02, d, [x, top + 0.008, z], 'drain');
+      for (const [x, z, w, d] of [[0, -half + 1.1, 9 * k, 0.45], [0, half - 1.1, 9 * k, 0.45], [-half + 1.1, 0, 0.45, 9 * k]] as [number, number, number, number][]) box(b, w, 0.02, d, [x, top + 0.008, z], 'drain');
       b.mat('galvanised').masks(0.2, 1, 0.1, 0);
       for (const z of [-half + 1.9, half - 1.9]) {
-        box(b, 2 * half - 7, 0.11, 0.42, [0.6, top + 0.055, z], 'cable-tray');
-        if (b.lod === 0) for (let x = -half + 4.5; x <= half - 3.4; x += 1.5) box(b, 0.06, 0.125, 0.46, [x, top + 0.063, z], 'tray-strap');
+        box(b, 2 * half - 7 * k, 0.11, 0.42, [0.6 * k, top + 0.055, z], 'cable-tray');
+        if (b.lod === 0) for (let x = -half + 4.5 * k; x <= half - 3.4 * k; x += 1.5) box(b, 0.06, 0.125, 0.46, [x, top + 0.063, z], 'tray-strap');
       }
       b.mat('paint-grey').masks(0.25, 1, 0.1, 0);
-      box(b, 1.8, 1.15, 1.0, [-half + 2.4, top + 0.575, half - 3.6], 'hydraulic-unit');
+      box(b, 1.8, 1.15, 1.0, [-half + 2.4 * k, top + 0.575, half - 3.6 * k], 'hydraulic-unit');
       if (b.lod === 0) {
         b.mat('steel-bare');
-        for (let i = 0; i < 3; i++) b.at(xf.translate(-half + 1.75 + i * 0.36, top + 1.15, half - 2.85), () => bottle(b, 0.13, 0.75, 0.1, 12, 'accumulator'));
-        for (let k = 0; k < 4; k++) {
-          const phi = ((k + 0.5) / 4) * TAU;
-          pipe(b, [[-half + 2.4 + k * 0.08, top + 0.05, half - 3.0], [-half + 2.4 + k * 0.08, top + 0.05, half - 2.4 + k * 0.1], [(seatR + 1.6) * Math.sin(phi), top + 0.05, (seatR + 1.6) * Math.cos(phi)]], 0.02, 0.2, { segs: 6, tag: 'hydraulic-line' });
+        for (let i = 0; i < 3; i++) b.at(xf.translate(-half + 1.75 * k + i * 0.36, top + 1.15, half - 2.85 * k), () => bottle(b, 0.13, 0.75, 0.1, 12, 'accumulator'));
+        for (let c = 0; c < 4; c++) {
+          const phi = ((c + 0.5) / 4) * TAU;
+          pipe(b, [[-half + 2.4 * k + c * 0.08, top + 0.05, half - 3.0 * k], [-half + 2.4 * k + c * 0.08, top + 0.05, half - 2.4 * k + c * 0.1], [(seatR + 1.6 * k) * Math.sin(phi), top + 0.05, (seatR + 1.6 * k) * Math.cos(phi)]], 0.02, 0.2, { segs: 6, tag: 'hydraulic-line' });
         }
       }
       // ---- sound-suppression water: a galvanised ring main round the opening (scaled and rust-stained by the water
@@ -521,35 +534,37 @@ export const padLaunchMount: SiteGenerator = ({ params, pad }) => {
       // (Grime weights of pipes and fittings stay under the threshold at which the mesh shader starts to
       // draw soot in streaks: streaks across a pipe read as stripes.)
       b.mat('galvanised').masks(0.25, 1, 0.42, 0);
-      torus(b, ringR, 0.17, top + 0.2, nSeg, b.pick(10, 6, 4), 'deluge-main');
-      for (const dz of [0, 0.75]) pipe(b, [[half - 0.9, -0.2, half - 2.9 - dz], [half - 0.9, top + 0.2, half - 2.9 - dz], [ringR * 0.72, top + 0.2, ringR * 0.72 - dz * 0.4]], 0.2, 0.7, { segs: b.pick(12, 8, 5), tag: 'deluge-riser' });
-      for (let k = 0; k < 6; k++) {
-        const phi = (k / 6) * TAU + 0.26;
+      // (On a smaller deck the whole water system is drawn to the deck's scale `w`; exactly 1 on the 22 m deck.)
+      const w = Math.min(1, k);
+      torus(b, ringR, 0.17 * w, top + 0.2 * w, nSeg, b.pick(10, 6, 4), 'deluge-main');
+      for (const dz of [0, 0.75 * w]) pipe(b, [[half - 0.9 * k, -0.2, half - 2.9 * k - dz], [half - 0.9 * k, top + 0.2 * w, half - 2.9 * k - dz], [ringR * 0.72, top + 0.2 * w, ringR * 0.72 - dz * 0.4]], 0.2 * w, 0.7 * w, { segs: b.pick(12, 8, 5), tag: 'deluge-riser' });
+      for (let n = 0; n < 6; n++) {
+        const phi = (n / 6) * TAU + 0.26;
         const out: Vec3Tuple = [Math.sin(phi), 0, Math.cos(phi)];
         const p: Vec3Tuple = [ringR * out[0], top, ringR * out[2]];
-        const neck: Vec3Tuple = [p[0] - out[0] * 1.15, top + 2.25, p[2] - out[2] * 1.15];
-        const tip: Vec3Tuple = [p[0] - out[0] * 1.75, top + 2.05, p[2] - out[2] * 1.75];
+        const neck: Vec3Tuple = [p[0] - out[0] * 1.15 * w, top + 2.25 * w, p[2] - out[2] * 1.15 * w];
+        const tip: Vec3Tuple = [p[0] - out[0] * 1.75 * w, top + 2.05 * w, p[2] - out[2] * 1.75 * w];
         b.mat('galvanised').masks(0.25, 1, 0.42, 0);
-        pipe(b, [[p[0], top + 0.2, p[2]], [p[0], top + 1.75, p[2]], neck, tip], 0.22, 0.55, { segs: b.pick(14, 8, 5), tag: 'rainbird' });
+        pipe(b, [[p[0], top + 0.2 * w, p[2]], [p[0], top + 1.75 * w, p[2]], neck, tip], 0.22 * w, 0.55 * w, { segs: b.pick(14, 8, 5), tag: 'rainbird' });
         // Flanges at the base and under the bend, saddle on the ring main, brace back to the deck.
-        b.at(xf.translate(p[0], top + 0.42, p[2]), () => ringSolid(b, 0.2, 0.34, -0.04, 0.04, b.pick(16, 10, 6), 'rainbird-flange'));
-        b.at(xf.translate(p[0], top + 1.4, p[2]), () => ringSolid(b, 0.2, 0.32, -0.035, 0.035, b.pick(16, 10, 6), 'rainbird-flange'));
-        rod(b, [p[0] + out[0] * 0.95, top, p[2] + out[2] * 0.95], [p[0] + out[0] * 0.18, top + 1.25, p[2] + out[2] * 0.18], 0.045, b.pick(8, 6, 4), 'rainbird-brace');
+        b.at(xf.translate(p[0], top + 0.42 * w, p[2]), () => ringSolid(b, 0.2 * w, 0.34 * w, -0.04 * w, 0.04 * w, b.pick(16, 10, 6), 'rainbird-flange'));
+        b.at(xf.translate(p[0], top + 1.4 * w, p[2]), () => ringSolid(b, 0.2 * w, 0.32 * w, -0.035 * w, 0.035 * w, b.pick(16, 10, 6), 'rainbird-flange'));
+        rod(b, [p[0] + out[0] * 0.95 * w, top, p[2] + out[2] * 0.95 * w], [p[0] + out[0] * 0.18 * w, top + 1.25 * w, p[2] + out[2] * 0.18 * w], 0.045 * w, b.pick(8, 6, 4), 'rainbird-brace');
         if (b.lod === 0) {
           b.mat('steel-bare');
-          b.at(xf.translate(p[0], top + 0.46, p[2]), () => boltCircle(b, 0.28, 0, 10, 0.016, 0.012));
-          b.at(xf.translate(p[0], top + 1.435, p[2]), () => boltCircle(b, 0.27, 0, 10, 0.015, 0.012));
+          b.at(xf.translate(p[0], top + 0.46 * w, p[2]), () => boltCircle(b, 0.28 * w, 0, 10, 0.016, 0.012));
+          b.at(xf.translate(p[0], top + 1.435 * w, p[2]), () => boltCircle(b, 0.27 * w, 0, 10, 0.015, 0.012));
         }
         // Fan nozzle: the pipe is flattened into a wide slot that throws a sheet of water across the opening.
         b.mat('paint-red').masks(0.35, 1, 0.5, 0);
         const d: Vec3Tuple = [tip[0] - neck[0], tip[1] - neck[1], tip[2] - neck[2]];
         const l = Math.hypot(d[0], d[1], d[2]);
-        const along = (t: number): Vec3Tuple => [tip[0] + (d[0] / l) * t, tip[1] + (d[1] / l) * t, tip[2] + (d[2] / l) * t];
+        const along = (t: number): Vec3Tuple => [tip[0] + (d[0] / l) * t * w, tip[1] + (d[1] / l) * t * w, tip[2] + (d[2] / l) * t * w];
         const across: Vec3Tuple = [out[2], 0, -out[0]];
-        section(b, rectPoly(0.3, 0.2, 0.06), along(-0.05), along(0.3), across, 'rainbird-head');
-        section(b, rectPoly(0.52, 0.12, 0.03), along(0.3), along(0.62), across, 'rainbird-head');
+        section(b, rectPoly(0.3 * w, 0.2 * w, 0.06 * w), along(-0.05), along(0.3), across, 'rainbird-head');
+        section(b, rectPoly(0.52 * w, 0.12 * w, 0.03 * w), along(0.3), along(0.62), across, 'rainbird-head');
         b.mat('steel-dark');
-        section(b, rectPoly(0.56, 0.035, 0.01), along(0.62), along(0.66), across, 'rainbird-lip');
+        section(b, rectPoly(0.56 * w, 0.035 * w, 0.01 * w), along(0.62), along(0.66), across, 'rainbird-lip');
       }
       // ---- handrails and the stair tower from the apron to the deck
       const e = half - 0.2;
@@ -597,7 +612,7 @@ export const padLaunchMount: SiteGenerator = ({ params, pad }) => {
 
   // Tail service mast: stands on the deck on the tower side and carries the aft umbilical; it tips back
   // at lift-off. Model frame: origin at its hinge on the deck.
-  const mast = buildModel('pad.launchMount.mast', (b) => {
+  const mast = !withMast ? null : buildModel('pad.launchMount.mast', (b) => {
     // Two side frames with cross tubes: an open mast, not a block.
     b.mat('paint-grey').masks(0.25, 1, 0.95, 0);
     for (const sz of [-0.62, 0.62]) {
@@ -647,12 +662,14 @@ export const padLaunchMount: SiteGenerator = ({ params, pad }) => {
   const pose = (state: SiteState, emit: SiteSink, moving: { arms: boolean }): void => {
     // The deck carries its scorch and rust as vertex grime (heaviest round the exhaust opening).
     emit('body', null, null, { grime: 1 });
+    if (!withMast) return;
     const a = (-28 * DEG * state.arms) / 2;
     // Tips back toward +X (away from the vehicle): rotation about Z.
     const rot: QuatTuple | null = state.arms > 0 ? [0, 0, Math.sin(a), Math.cos(a)] : null;
     emit('mast', [mastX, top, 0], rot, { moving: moving.arms });
   };
-  return { models: { body, mast }, pose };
+  const models: Record<string, PartModel> = mast ? { body, mast } : { body };
+  return { models, pose };
 };
 
 // ---------------------------------------------------------------------------------------- crawlerway

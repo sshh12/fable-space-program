@@ -27,7 +27,8 @@ import { DEFAULT_LOD_PIXELS, LodSelector, newLodState, type LodState } from './l
 import { registerCoarseTextures } from './materials';
 import { hollowStructure, type BuiltModels, type ModelRequest } from './modelBuild';
 import { sharedModelSource, type ModelSource } from './modelSource';
-import { FINE_SHADOW_TEXEL, NEAR_SHADOW_TEXEL, type SiteState, type SiteVisual } from './site/types';
+import { armFit } from './site/armFit';
+import { FINE_SHADOW_TEXEL, NEAR_SHADOW_TEXEL, type ArmFit, type SiteState, type SiteVisual } from './site/types';
 
 export interface SiteFeatureOptions {
   /**
@@ -325,12 +326,13 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
     return false;
   };
 
-  /** Is a vessel standing on this pad, and is it firing? */
-  const padActivity = (rt: SiteRuntime, snapshot: SimSnapshot): { occupied: boolean; firing: boolean } => {
+  /** Is a vessel standing on this pad, is it firing, and what do the pad's arms meet on it? */
+  const padActivity = (rt: SiteRuntime, snapshot: SimSnapshot): { occupied: boolean; firing: boolean; fit: ArmFit | null } => {
     const body = snapshot.bodies.find((b) => b.id === rt.site.bodyId);
-    if (!body) return { occupied: false, firing: false };
+    if (!body) return { occupied: false, firing: false, fit: null };
     let occupied = false;
     let firing = false;
+    let fit: ArmFit | null = null;
     for (const v of snapshot.vessels) {
       if (v.bodyId !== rt.site.bodyId || v.situation !== 'prelaunch') continue;
       const rel = quat.rotateInv(body.qFixedToRoot, v3.sub(v.rRoot, body.rRoot));
@@ -338,9 +340,11 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       const height = v3.dot(d, rt.up);
       if (v3.len(v3.addScaled(d, rt.up, -height)) > rt.pad.flatRadius * 0.25) continue;
       occupied = true;
+      // (The vessel's nose up the pad's vertical: a stack standing on its mount.)
+      if (!fit && v3.dot(quat.rotateInv(body.qFixedToRoot, quat.rotate(v.q, v3.unitY())), rt.up) > 0.99) fit = armFit(defs, v, height);
       for (const p of v.parts) for (const m of p.modules) if (m.type === 'engine' && (m.thrust > 0 || (m.active && m.throttleActual > 0.01))) firing = true;
     }
-    return { occupied, firing };
+    return { occupied, firing, fit };
   };
 
   const feature: SiteFeature = {
@@ -419,6 +423,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
         st.night = Math.max(0, Math.min(1, (3 - sunEl) / 4));
         rt.target.arms = !act.occupied || act.firing ? 1 : 0;
         rt.target.crewArm = rt.target.arms;
+        st.fit = act.fit;
         if (!rt.seen) {
           st.arms = rt.target.arms;
           st.crewArm = rt.target.crewArm;

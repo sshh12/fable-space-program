@@ -41,6 +41,21 @@ export interface SiteState {
   arms: number;
   /** Crew access arm: 0 = at the hatch, 1 = retracted. */
   crewArm: number;
+  /**
+   * The vessel standing on the pad, as the arms see it (absent or null: no vessel; every arm follows `arms` and
+   * `crewArm`). A pad serves every vehicle of its class, and a tower carries the arms of all of them: an arm
+   * whose plate would not meet the skin of THIS vessel (it would stand in the air or inside the hull) stays
+   * back, and the crew arm swings in only to a hatch at its height.
+   */
+  fit?: ArmFit | null;
+}
+
+/** What the arms of a tower meet on the vessel standing on the pad (heights above the pad plane, m). */
+export interface ArmFit {
+  /** Does an arm whose plate stands `reach` m from the vessel's axis at height `y` meet the skin there? */
+  arm(y: number, reach: number): boolean;
+  /** Is a crew hatch of the vessel at the height `y` of a crew arm's door? */
+  crew(y: number): boolean;
 }
 
 export interface SiteItemOpts {
