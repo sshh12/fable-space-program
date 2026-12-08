@@ -160,6 +160,15 @@ export class InProcessServer implements ServerHost {
   /** The ticks at which a member of an island was counting its time at rest on the server (`<islandId>@<tick>`): its hash there is not a predicting replica's (`Bot.hashes.resting`). */
   readonly resting = new Set<string>();
   /**
+   * The ticks at which the server's island FOLLOWED A MEMBER THROUGH A CONTACT (`<islandId>@<tick>`; `Island.inContact`,
+   * read as `contactTolerance` beside each pose): a replica holds such a member as it stepped it alone, the server's
+   * within the reconciliation tolerances and NOT TO THE BIT ("whoever compares a replica with its server compares a
+   * member in contact by these", src/sim/island/api.ts), so the island's hash there is not a replica's
+   * (`Bot.hashes.inContact`). Two craft of the docking scenes within the pair pass's margin of each other are such
+   * members from before the latches meet.
+   */
+  readonly contactTicks = new Set<string>();
+  /**
    * WHAT THE ISLANDS DID TO THEIR PIECES (the pile, contact-docking's 57c41887: an island welds a piece of debris
    * into the piece it touches, and may split the two again): every time a member GAINED parts (`welded`: the
    * vessel that took another, the tick, its parts after), and every time a vessel ceased to be a member
@@ -296,15 +305,26 @@ export class InProcessServer implements ServerHost {
       if (!this.retired.has(key)) this.retired.set(key, island.tick);
       if (now.has(id)) this.retiredBorneAgain++;
     }
+    let contact = false;
     for (const m of island.members) {
       const s = island.stateOf(m.vessel.id);
       if (!s) continue;
       const v = m.vessel;
       parts += v.parts.length;
+      const tol = island.contactTolerance(v.id)?.position ?? null;
+      if (tol !== null) contact = true;
       // (The vessel's origin about the island's body: `Island.stateOf`, which is what a client's replica answers too.)
-      this.poses.set(`${v.id}@${island.tick}`, { r: { ...s.r }, v: { ...s.v }, bodyId: island.bodyId, thrusting: v.thrust > 0, parts: v.parts.length, tol: island.contactTolerance(v.id)?.position ?? null });
+      this.poses.set(`${v.id}@${island.tick}`, { r: { ...s.r }, v: { ...s.v }, bodyId: island.bodyId, thrusting: v.thrust > 0, parts: v.parts.length, tol });
     }
     this.islandParts.set(`${island.id}@${island.tick}`, parts);
+    if (contact) this.contactTicks.add(`${island.id}@${island.tick}`);
+    if (this.contactTicks.size > this.poseSeconds * TICKS_PER_SECOND * 2) {
+      let n = this.contactTicks.size - this.poseSeconds * TICKS_PER_SECOND;
+      for (const k of this.contactTicks) {
+        if (n-- <= 0) break;
+        this.contactTicks.delete(k);
+      }
+    }
     // (THE SERVER'S REST COUNT: a member that stands on the ground with nothing firing counts its time at rest towards
     // 'asleep', a threshold outcome. A predicting island does not count: at these ticks its bytes are not the server's.)
     if (island.members.some((m) => m.vessel.restTimer > 0)) this.resting.add(`${island.id}@${island.tick}`);
@@ -334,9 +354,11 @@ export class InProcessServer implements ServerHost {
 
   /**
    * The craft of a scenario, placed as the scenario says and entered into the universe as a craft of `owner`
-   * (a session then takes its seat with `attach`). Returns its vessel id.
+   * (a session then takes its seat with `attach`). Returns its vessel id. `owners`: the owner of each craft of a
+   * vehicle that is more than one (craft mated port to port in its file), in the vessel's order; a craft it does
+   * not name is `owner`'s (tests/unit/client/docking.test.ts: a second pilot's station on the ferry's port).
    */
-  async addScenarioCraft(scenarioId: string, owner: string, options: { name?: string; seated?: boolean } = {}): Promise<{ vesselId: string; bodyId: string; vessel: Vessel }> {
+  async addScenarioCraft(scenarioId: string, owner: string, options: { name?: string; seated?: boolean; owners?: readonly string[] } = {}): Promise<{ vesselId: string; bodyId: string; vessel: Vessel }> {
     const { scenario, startPad } = scenarioOf(this.defs, scenarioId);
     const tick = Math.max(this.u.liveTick(), tickOfInstant(scenario.startUt, `scenarios/${scenarioId}.json: startUt`));
     const craftId = this.ids.next(scenario.vehicle);
@@ -350,7 +372,10 @@ export class InProcessServer implements ServerHost {
     }
     const { vessel, bodyId } = placed;
     if (options.name) vessel.name = options.name;
-    for (const c of vessel.crafts) c.ownerId = owner;
+    vessel.crafts.forEach((c, i) => {
+      c.ownerId = options.owners?.[i] ?? owner;
+      this.u.account(c.ownerId);
+    });
     this.u.account(owner);
     // (`seated`, the default: the craft is its pilot's whether or not it has command authority yet, as a session's own start craft is.)
     this.host.enter(vessel, bodyId, tick, this.u.live.id, { seated: options.seated ?? true });

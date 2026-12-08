@@ -65,6 +65,8 @@ export interface FlightResult {
   hashesDifferent: number;
   hashesAtOperation?: number;
   hashesResting?: number;
+  /** Ticks at which the server's island followed a member through a contact (`Bot.hashes.inContact`; absent in reports of before builder 9): none in a solo flight. */
+  hashesInContact?: number;
   drawnOwn: number;
   reversals: number;
   reversalKeys: readonly string[];
@@ -154,6 +156,7 @@ export async function fly(defs: DefLibrary, flight: FlightKind, profile: Profile
     hashesDifferent: bot.hashes.different,
     hashesAtOperation: bot.hashes.atOperation,
     hashesResting: bot.hashes.resting,
+    hashesInContact: bot.hashes.inContact,
     drawnOwn: Math.max(bot.drawn.ownCoasting, bot.drawn.ownThrusting),
     reversals: stats.reversals,
     reversalKeys: stats.reversalKeys,

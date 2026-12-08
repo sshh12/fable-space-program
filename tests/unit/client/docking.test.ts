@@ -20,10 +20,25 @@
  *    again from the undock, told again. THIS FLIGHT IS SKIPPED WHILE REQUEST contact-docking-3 IS OPEN: the pilot
  *    holds 'portAlign', and the vessel codec does not decode a vessel in a target SAS mode, so no island with
  *    it can be read by anyone. The test asks the codec, and runs by itself from the commit that cures it.
+ *  - A HARD DOCK OVER THE WIRE, FLOWN WITH NO TARGET SAS MODE (builder 9: the rows of the fix round that said NOT
+ *    FLOWN - the hard dock's story at the session's level, and two piloted vessels through a dock and an undock).
+ *    A scripted pilot of this file undocks the ferry from the station, lets the ports' cooldown pass, rolls to the
+ *    nearest step of the pair by the docking instrument (the SAS holds the attitude: no 'portAlign'), comes back
+ *    along its nose on the translation levers and is captured; the hard dock absorbs her ferry into the station;
+ *    the helm undocks again. Her vessel: her ferry from the first undock, unsaid (the pair's vessel goes on as
+ *    it); the assembly after the `docked`, told; her ferry after the `undocked`, TOLD (the server's `undocked`
+ *    names her ferry a NEW piece: the assembly's vessel goes on as the station - the session missed this until
+ *    builder 9 flew it, `NetSession.undockedInto`). Two craft within the pair pass's margin are followed through
+ *    a contact on the server, and held to the tolerances there, not to the bit (`Bot.hashes.inContact`).
+ *    WITH A SECOND PILOT in the station (Bob owns it): the case is written and SKIPS ITSELF while the universe's
+ *    attach seats a pilot in the craft of the vessel's helm and not in his own (request universe-directory-34).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { DockingPortState, SimEvent, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
+import { quat } from '@/core/math/quat';
+import { DEG } from '@/core/math/scalar';
+import { v3 } from '@/core/math/vec3';
 import { createDockingPilot } from '@/pilot';
 import { decodeIsland } from '@/sim/island';
 import { FERRY_PORT, STATION_PORT, tandemLibrary } from '../docking/dockSession';
@@ -58,12 +73,13 @@ const keyOf = (v: VesselSnapshot, instanceId: string): string => {
 };
 const portOf = (v: VesselSnapshot, instanceId: string): DockingPortState => v.parts.find((x) => x.instanceId === instanceId)!.modules.find((m): m is DockingPortState => m.type === 'dockingPort')!;
 
-async function mated(target: 'buoy' | 'station'): Promise<{ world: World; bot: Bot; lib: DefLibrary; scenario: ScenarioDef; vesselId: string }> {
+/** The mated pair flown by Ann behind 150 ms; `owners`: of each craft of the pair (the ferry, then its target), Ann's where not named. */
+async function mated(target: 'buoy' | 'station', owners?: readonly string[]): Promise<{ world: World; bot: Bot; lib: DefLibrary; scenario: ScenarioDef; vesselId: string }> {
   const tandem = tandemLibrary(defs, target);
   const scenario = tandem.scenario;
   const lib: DefLibrary = { ...tandem.lib, scenarios: { ...tandem.lib.scenarios, [scenario.id]: scenario } };
   const world = await World.create({ scenario: scenario.id, defs: lib });
-  const craft = await world.server.addScenarioCraft(scenario.id, 'ann', { seated: false });
+  const craft = await world.server.addScenarioCraft(scenario.id, 'ann', { seated: false, ...(owners ? { owners } : {}) });
   const bot = world.addBot('ann', profileOf('rtt150', 3));
   await world.seat(bot, craft.vesselId);
   return { world, bot, lib, scenario, vesselId: craft.vesselId };
@@ -130,6 +146,272 @@ describe('the three docking commands of a NetSession, behind a 150 ms link', () 
     expect(f.bot.hashes.compared, line).toBeGreaterThan(50);
     expect(f.bot.hashes.different, line).toBe(0);
     s.dispose();
+  }, 300_000);
+});
+
+/**
+ * THE HARD DOCK, FLOWN BY A SCRIPTED PILOT WITH NO TARGET SAS MODE (request contact-docking-3 keeps the docking
+ * pilot's flight skipped): the SAS holds the ferry's attitude and the thrusters' translation levers alone fly it.
+ * The ferry undocks from the mated pair (the ports' spring pushes the two apart along the ports' axis, which the
+ * mated pair's axis is: nothing turns them), lets the two ports drift apart until their cooldown is over and
+ * their origins are `OPEN` apart, comes back along its nose at `CLOSING` (inside the type C band of 0.03 to
+ * 0.30 m/s), held there by the levers until the latches take it; at the hard dock it lets go, `STAY` seconds
+ * later it undocks again and stands off.
+ */
+const OPEN = 1.5;
+const CLOSING = 0.08;
+const STAY = 2;
+
+interface DockFlight {
+  phase: 'mated' | 'away' | 'back' | 'captured' | 'docked' | 'stayed' | 'left';
+  phases: string[];
+  undocks: { ok: boolean; reason?: string }[];
+  /** At the capture: the distance between the two ports' origins, m, the closing speed, m/s, and the instrument's roll, degrees. */
+  atCapture: { gap: number; closing: number; rollDeg: number | null } | null;
+}
+
+/** The point of the part of that instance id (its origin) about the body, in a snapshot's vessel. */
+const pointOf = (v: VesselSnapshot, instanceId: string): { x: number; y: number; z: number } | null => {
+  const p = v.parts.find((x) => x.instanceId === instanceId);
+  return p ? v3.add(v.r, quat.rotate(v.q, p.localPos)) : null;
+};
+
+function dockAgainPilot(flight: DockFlight): NonNullable<Bot['pilot']> {
+  let stayed = 0;
+  const go = (p: DockFlight['phase']): void => {
+    flight.phase = p;
+    flight.phases.push(p);
+  };
+  return (s, commands) => {
+    const still = { pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle: 0 };
+    const own = s.vessels.find((v) => v.id === s.activeVesselId);
+    if (!own) return still;
+    const state = own.parts.find((p) => p.instanceId === FERRY_PORT)?.modules.find((m): m is DockingPortState => m.type === 'dockingPort')?.state;
+    if (flight.phase === 'mated') {
+      commands.setRcsEnabled(true);
+      commands.setSasEnabled(true);
+      const key = keyOf(own, FERRY_PORT);
+      // (Control from the port: the docking instrument reads the roll to the nearest step of the pair, which the mated pair is not at.)
+      commands.setControlPoint!(key);
+      commands.armPort!(key, true);
+      commands.armPort!(keyOf(own, STATION_PORT), true);
+      flight.undocks.push(commands.undock!(key));
+      go('away');
+      return still;
+    }
+    if (flight.phase === 'captured' || flight.phase === 'docked') {
+      if (state === 'hard' && flight.phase === 'captured') go('docked');
+      // (The undock after the stay is the helm's: `undockAgain`.)
+      if (flight.phase === 'docked' && (stayed += 1 / 30) >= STAY) go('stayed');
+      return still;
+    }
+    if (flight.phase === 'stayed' || flight.phase === 'left') return still;
+    const other = s.vessels.find((v) => v.id !== own.id && v.parts.some((p) => p.instanceId === STATION_PORT));
+    const mine = pointOf(own, FERRY_PORT);
+    const theirs = other ? pointOf(other, STATION_PORT) : null;
+    if (!other || !mine || !theirs) return still;
+    const gap = v3.dist(mine, theirs);
+    const n = v3.normalize(v3.sub(theirs, mine));
+    const closing = v3.dot(v3.sub(own.v, other.v), n);
+    // THE ROLL TO THE NEAREST STEP OF THE PAIR (a capture outside it is refused, 'roll'): by the docking instrument, the station's port targeted.
+    const peer = keyOf(other, STATION_PORT);
+    const t = s.readouts.target?.ref;
+    if (t?.kind !== 'port' || t.portId !== peer || t.vesselId !== other.id) commands.setTarget({ kind: 'port', vesselId: other.id, portId: peer });
+    const dk = s.readouts.docking;
+    const rollRate = own.w.y;
+    const roll = dk ? (Math.abs(dk.rollDeg) < 0.3 && Math.abs(rollRate) < 0.05 * DEG ? 0 : clamp((clamp(ROLL_GAIN * dk.rollDeg * DEG, -ROLL_RATE_MAX, ROLL_RATE_MAX) - rollRate) / ROLL_LEVER_FULL)) : 0;
+    const rolled = dk !== null && Math.abs(dk.rollDeg) < 1 && Math.abs(rollRate) < 0.1 * DEG;
+    if (flight.phase === 'away') {
+      // (The ports cool down after an undock: neither captures for the rules' cooldown time or until the faces are the cooldown distance apart.)
+      if (gap > OPEN && state !== 'cooldown' && rolled) go('back');
+      return { ...still, roll };
+    }
+    // 'back': along the nose at the closing speed wanted, held there by the levers; the latches end it.
+    if (state === 'soft' || state === 'hard') {
+      flight.atCapture ??= { gap, closing, rollDeg: dk?.rollDeg ?? null };
+      commands.setSasEnabled(false);
+      go('captured');
+      return still;
+    }
+    const error = CLOSING - closing;
+    return { ...still, roll, translate: { x: 0, y: Math.abs(error) < 0.005 ? 0 : clamp(error / 0.04), z: 0 } };
+  };
+}
+
+/** The undock after the stay, commanded by the pilot at the assembly's helm on the server (whose bot is in `bots`), by her own port. */
+function undockAgain(world: World, flight: DockFlight, bots: Record<string, Bot>): void {
+  const docked = world.server.events.find((e) => e.event.type === 'docked')?.event as Extract<SimEvent, { type: 'docked' }> | undefined;
+  const helm = docked ? (world.server.host.islandOfMember(docked.vesselId)?.island.member(docked.vesselId)?.pilot ?? null) : null;
+  const bot = helm !== null ? bots[helm] : undefined;
+  if (!docked || !bot) {
+    flight.undocks.push({ ok: false, reason: `no pilot of this test at the helm (${helm})` });
+    return;
+  }
+  const own = bot.session.peek().vessels.find((v) => v.id === bot.session.activeVesselId);
+  const port = own ? keyOf(own, helm === 'ann' ? FERRY_PORT : STATION_PORT) : '';
+  bot.session.commands.setSasEnabled(true);
+  flight.undocks.push(bot.session.commands.undock!(port));
+  flight.phase = 'left';
+  flight.phases.push('left');
+}
+
+const clamp = (x: number, lo = -1, hi = 1): number => (x < lo ? lo : x > hi ? hi : x);
+/** The docking pilot's roll (src/pilot/dockingPilot.ts): the rate asked per radian of error, the largest rate, rad/s, and the rate error that is full lever. */
+const ROLL_GAIN = 0.4;
+const ROLL_RATE_MAX = 4 * DEG;
+const ROLL_LEVER_FULL = 2 * DEG;
+
+describe('a hard dock and an undock over the wire, flown with no target SAS mode, behind a 150 ms link', () => {
+  it("THE PILOT'S FERRY IS ABSORBED BY THE STATION: undocked from the mated pair she is in her own ferry, unsaid; at the hard dock she is aboard the assembly, told by `activeVesselChanged` after the `docked`; at the undock in her own ferry again, told again; no island is asked for, nothing is reversed, the replica is the server's island at every settled control tick", async () => {
+    const f = await mated('station');
+    const s = f.bot.session;
+    const flight: DockFlight = { phase: 'mated', phases: [], undocks: [], atCapture: null };
+    const flown: string[] = [];
+    let unseated = 0;
+    f.bot.onFrame = (snap) => {
+      if (snap.activeVesselId === null) unseated++;
+      else if (flown[flown.length - 1] !== snap.activeVesselId) flown.push(snap.activeVesselId);
+    };
+    f.bot.pilot = dockAgainPilot(flight);
+    await f.world.run(120, () => flight.phase === 'stayed');
+    // THE UNDOCK, by the pilot at the assembly's helm: hers (the station's helm was vacant).
+    undockAgain(f.world, flight, { ann: f.bot });
+    await f.world.run(4);
+    f.bot.pilot = () => null;
+    f.world.finish();
+    const stats = s.netStats();
+    const events = f.bot.events.map((e) => e.event).filter((e) => DOCKING.has(e.type));
+    const docked = f.world.server.events.find((e) => e.event.type === 'docked')?.event as Extract<SimEvent, { type: 'docked' }> | undefined;
+    const line =
+      `phases ${flight.phases.join(' > ')}; the undocks ${JSON.stringify(flight.undocks)}; at the capture ${JSON.stringify(flight.atCapture)}; the server's dock ${docked ? `of "${docked.absorbedVesselId}" into "${docked.vesselId}"` : 'NONE'}; the pilot's vessel ${flown.join(' > ')} (the server's seat at the end ${f.world.server.u.pilots.get('ann')?.vesselId}); frames without a vessel of hers ${unseated}; events ${events.map((e) => e.type).join(', ')}; ` +
+      `the island asked for ${stats.resyncsAsked} time(s) ${JSON.stringify(stats.resyncReasons.map((x) => x.slice(0, 140)))}, checksum mismatches ${stats.checksumMismatches}, islands entered ${stats.enters}; corrections ${stats.corrections.count} (the largest ${stats.corrections.maxSize.toFixed(4)} m), RESYNCED ${stats.corrections.resynced}; reversals ${stats.reversals} ${JSON.stringify(stats.reversalKeys)}; re-timed ${stats.retimed}; hashes ${f.bot.hashes.different} of ${f.bot.hashes.compared} differ unexplained (${f.bot.hashes.atOperation} at an operation, ${f.bot.hashes.inContact} with a member followed through a contact, ${f.bot.hashes.queued} queued; first ${JSON.stringify(f.bot.hashes.first)})`;
+    console.log(`[docking] the hard dock over the wire: ${line}`);
+    // THE FLIGHT IS FLOWN: undocked, back, captured, hard-docked, undocked.
+    expect(flight.phases, line).toEqual(['away', 'back', 'captured', 'docked', 'stayed', 'left']);
+    expect(flight.undocks.map((u) => u.ok), line).toEqual([true, true]);
+    expect(docked, line).toBeDefined();
+    // THE PILOT'S VESSEL: the mated pair, her ferry, the assembly of the dock (the station is the base: her ferry is absorbed), her ferry.
+    expect(unseated, line).toBe(0);
+    expect(flown, line).toHaveLength(4);
+    const ferry = flown[1]!;
+    expect(flown[3], line).toBe(ferry);
+    expect(docked!.absorbedVesselId, line).toBe(ferry);
+    expect(flown[2], line).toBe(docked!.vesselId);
+    expect(f.world.server.u.pilots.get('ann')?.vesselId, line).toBe(ferry);
+    // WHAT THE VIEW IS TOLD, as a local session tells it: nothing for a vessel that merely has another id (the first undock), the assembly after the `docked`, her ferry after the `undocked`.
+    expect(events.map((e) => e.type), line).toEqual(['undocked', 'dockCapture', 'dockCapture', 'docked', 'activeVesselChanged', 'undocked', 'activeVesselChanged']);
+    const changes = events.filter((e): e is Extract<SimEvent, { type: 'activeVesselChanged' }> => e.type === 'activeVesselChanged');
+    expect(changes[0], line).toMatchObject({ previousVesselId: ferry, vesselId: docked!.vesselId });
+    expect(changes[1], line).toMatchObject({ previousVesselId: docked!.vesselId, vesselId: ferry });
+    // A HARD DOCK ASKS FOR NO ISLAND, and nothing is reversed: the replica is the server's island.
+    expect(s.seated, line).toBe(true);
+    expect(stats.resyncsAsked, line).toBe(0);
+    expect(stats.checksumMismatches, line).toBe(0);
+    expect(stats.enters, line).toBe(1);
+    expect(stats.reversals, line).toBe(0);
+    expect(stats.corrections.resynced, line).toBe(0);
+    expect(stats.corrections.maxSize, line).toBeLessThan(0.5);
+    // Every settled control tick is the server's to the bit, but where the server's island followed a member through a
+    // contact (the two craft within the pair pass's margin: there a replica holds them to the tolerances; it did here).
+    expect(f.bot.hashes.compared, line).toBeGreaterThan(50);
+    expect(f.bot.hashes.different, line).toBe(0);
+    expect(f.bot.hashes.inContact, line).toBeGreaterThan(0);
+    s.dispose();
+  }, 300_000);
+});
+
+describe('two pilots through a hard dock and an undock over the wire, each a NetSession behind its own 150 ms link', () => {
+  it("Ann's ferry on Bob's station: THE FIRST UNDOCK leaves each in her own craft (Bob told so); THE HARD DOCK makes Ann's ferry the absorbed one (she is aboard, told so) and Bob keeps the station's helm (unsaid); THE UNDOCK by the helm leaves each in her own craft again (Ann told so); neither asks for the island, nothing is reversed, every settled control tick of each replica is the server's or held to the tolerances", async ({ skip }) => {
+    const f = await mated('station', ['ann', 'bob']);
+    const world = f.world;
+    const ann = f.bot;
+    const bob = world.addBot('bob', profileOf('rtt150', 4));
+    await world.seat(bob, f.vesselId);
+    const islandOf = () => world.server.host.islandOfMember(world.server.u.pilots.get('ann')!.vesselId!)!.island;
+    const seatOf = (p: string): string => {
+      const s = islandOf().seatOf(p);
+      return s ? `${s.vesselId}/${s.craftId}${islandOf().member(s.vesselId)?.pilot === p ? ' at the helm' : ' aboard'}` : '-';
+    };
+    const atStart = { ann: seatOf('ann'), bob: seatOf('bob') };
+    const crafts = world.server.host.islandOfMember(f.vesselId)!.island.member(f.vesselId)!.vessel.crafts.map((c) => c.craftId);
+    // (BLOCKED BY REQUEST universe-directory-34 while an attach seats its pilot in the craft of the vessel's helm and not in a
+    // craft of his own: Bob would sit in Ann's ferry and leave the undock in it. The case asks the seat, and runs by
+    // itself from the commit that cures it.)
+    const blocked = atStart.bob !== `${f.vesselId}/${crafts[1]} aboard`;
+    if (blocked) console.log(`[docking] two pilots: SKIPPED, request universe-directory-34 is open: Bob's seat after his attach is ${atStart.bob}, his own craft is "${crafts[1]}"`);
+    skip(blocked);
+    const watch = (bot: Bot): { flown: string[]; unseated: number } => {
+      const w = { flown: [] as string[], unseated: 0 };
+      bot.onFrame = (snap) => {
+        if (snap.activeVesselId === null) w.unseated++;
+        else if (w.flown[w.flown.length - 1] !== snap.activeVesselId) w.flown.push(snap.activeVesselId);
+      };
+      return w;
+    };
+    const seen = { ann: watch(ann), bob: watch(bob) };
+    const flight: DockFlight = { phase: 'mated', phases: [], undocks: [], atCapture: null };
+    const seatsAt: Record<string, { ann: string; bob: string }> = { start: atStart };
+    let firstUndock = false;
+    ann.pilot = dockAgainPilot(flight);
+    await world.run(120, () => {
+      if (!firstUndock && flight.phase === 'back') {
+        firstUndock = true;
+        seatsAt['apart'] = { ann: seatOf('ann'), bob: seatOf('bob') };
+      }
+      return flight.phase === 'stayed';
+    });
+    seatsAt['docked'] = { ann: seatOf('ann'), bob: seatOf('bob') };
+    undockAgain(world, flight, { ann, bob });
+    await world.run(4);
+    ann.pilot = () => null;
+    world.finish();
+    seatsAt['end'] = { ann: seatOf('ann'), bob: seatOf('bob') };
+    const dock = world.server.events.find((e) => e.event.type === 'docked')?.event as Extract<SimEvent, { type: 'docked' }> | undefined;
+    const kinds = (bot: Bot): SimEvent[] => bot.events.map((e) => e.event).filter((e) => DOCKING.has(e.type));
+    const statsOf = (bot: Bot): string => {
+      const st = bot.stats;
+      return `the island asked for ${st.resyncsAsked} time(s) ${JSON.stringify(st.resyncReasons.map((x) => x.slice(0, 140)))}, checksum mismatches ${st.checksumMismatches}, islands entered ${st.enters}; corrections ${st.corrections.count} (the largest ${st.corrections.maxSize.toFixed(4)} m), RESYNCED ${st.corrections.resynced}; reversals ${st.reversals} ${JSON.stringify(st.reversalKeys)}; hashes ${bot.hashes.different} of ${bot.hashes.compared} differ unexplained (${bot.hashes.atOperation} at an operation, ${bot.hashes.inContact} with a member followed through a contact, ${bot.hashes.queued} queued; first ${JSON.stringify(bot.hashes.first)})`;
+    };
+    const line =
+      `the crafts ${crafts.join(', ')}; phases ${flight.phases.join(' > ')}; the undocks ${JSON.stringify(flight.undocks)}; the dock ${dock ? `of "${dock.absorbedVesselId}" into "${dock.vesselId}"` : 'NEVER MADE'}; the seats on the server ${JSON.stringify(seatsAt)}; ` +
+      `ANN: vessels ${seen.ann.flown.join(' > ')}, frames without one ${seen.ann.unseated}, events ${kinds(ann).map((e) => e.type).join(', ')}; ${statsOf(ann)}; ` +
+      `BOB: vessels ${seen.bob.flown.join(' > ')}, frames without one ${seen.bob.unseated}, events ${kinds(bob).map((e) => e.type).join(', ')}; ${statsOf(bob)}`;
+    console.log(`[docking] two pilots: ${line}`);
+    expect(flight.phases, line).toEqual(['away', 'back', 'captured', 'docked', 'stayed', 'left']);
+    expect(flight.undocks.map((u) => u.ok), line).toEqual([true, true]);
+    expect(dock, line).toBeDefined();
+    const [ferry, station] = [seen.ann.flown[1], seen.bob.flown[1]];
+    // EACH PILOT IN HER OWN CRAFT: at the start Ann at the pair's helm and Bob aboard IN HIS STATION; apart, each at her own helm; docked, Bob at the helm of the assembly (his station is the base) and Ann aboard in her ferry; at the end each at her own helm again.
+    expect(atStart, line).toEqual({ ann: `${f.vesselId}/${crafts[0]} at the helm`, bob: `${f.vesselId}/${crafts[1]} aboard` });
+    expect(seatsAt['apart'], line).toEqual({ ann: `${ferry}/${crafts[0]} at the helm`, bob: `${station}/${crafts[1]} at the helm` });
+    expect(dock!.absorbedVesselId, line).toBe(ferry);
+    expect(seatsAt['docked'], line).toEqual({ ann: `${dock!.vesselId}/${crafts[0]} aboard`, bob: `${dock!.vesselId}/${crafts[1]} at the helm` });
+    expect(seatsAt['end'], line).toEqual({ ann: `${ferry}/${crafts[0]} at the helm`, bob: `${station}/${crafts[1]} at the helm` });
+    // WHAT EACH SESSION TOLD ITS VIEW, as a local session tells it. Ann: her ferry from the first undock, unsaid (the pair's vessel goes on as it); the assembly after the `docked`; her ferry after the `undocked`.
+    expect(seen.ann.flown, line).toEqual([f.vesselId, ferry, dock!.vesselId, ferry]);
+    expect(kinds(ann).map((e) => e.type), line).toEqual(['undocked', 'dockCapture', 'dockCapture', 'docked', 'activeVesselChanged', 'undocked', 'activeVesselChanged']);
+    // Bob: his station from the first undock, told (a new piece); the assembly of the dock, unsaid (his station is the base); his station again, unsaid (it goes on as the assembly's vessel).
+    expect(seen.bob.flown, line).toEqual([f.vesselId, station, dock!.vesselId, station]);
+    expect(kinds(bob).map((e) => e.type), line).toEqual(['undocked', 'activeVesselChanged', 'dockCapture', 'dockCapture', 'docked', 'undocked']);
+    for (const [bot, w] of [
+      [ann, seen.ann],
+      [bob, seen.bob],
+    ] as const) {
+      const st = bot.stats;
+      expect(w.unseated, line).toBe(0);
+      expect(bot.session.seated, line).toBe(true);
+      // NO ISLAND IS ASKED FOR AT THE DOCK OR THE UNDOCKS, nothing is reversed, nothing reads RESYNCED, the replica is the server's.
+      expect(st.resyncsAsked, line).toBe(0);
+      expect(st.checksumMismatches, line).toBe(0);
+      expect(st.enters, line).toBe(1);
+      expect(st.reversals, line).toBe(0);
+      expect(st.corrections.resynced, line).toBe(0);
+      expect(st.corrections.maxSize, line).toBeLessThan(0.5);
+      expect(bot.hashes.compared, line).toBeGreaterThan(50);
+      expect(bot.hashes.different, line).toBe(0);
+    }
+    ann.session.dispose();
+    bob.session.dispose();
   }, 300_000);
 });
 

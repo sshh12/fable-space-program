@@ -343,11 +343,14 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   private activeId: string | null = null;
   /**
    * The vessel the view was last told the pilot sits in (`syncRoster`: `activeVesselChanged` is told when she is in
-   * another); the vessels the server's `docked` events named as absorbed; a seat that was answered since (an
-   * attach, a spawn); and when a change of the id was first seen that nothing has explained yet.
+   * another); the vessels the server's `docked` events named as absorbed; the pieces the server's `undocked` events
+   * named as NEW, each with the vessel it came off (`<vessel>\n<piece>`: the vessel object goes on with the other
+   * piece, and a pilot seated in a new one is in another vessel); a seat that was answered since (an attach, a
+   * spawn); and when a change of the id was first seen that nothing has explained yet.
    */
   private toldActive: string | null = null;
   private readonly absorbed = new Set<string>();
+  private readonly undockedInto = new Set<string>();
   private seatTaken = false;
   private activeChangedAtMs: number | null = null;
   /** The revision of the pilot's vessel as the island last stated it (`syncRoster`: what is kept in view of a craft that is gone carries it). */
@@ -1283,13 +1286,15 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
     // docking's 2206abb1): when her vessel was ABSORBED by a hard dock (the server's `docked` names it: her vessel is
     // the assembly from there), when she is seated in a piece while the vessel she sat in goes on without her (an
     // undock that leaves the assembly's vessel to the other craft: she is in her own craft again, under the id the
-    // snapshots knew), and when she took another seat. NOT when her vessel merely has another id (the piece she
+    // snapshots knew; the server's `undocked` names her piece among the NEW ones, and the vessel she sat in goes on
+    // under the other craft's id - builder 9, found by the first hard dock flown over the wire), and when she took
+    // another seat. NOT when her vessel merely has another id (the piece she
     // sits in keeps her through an undock and is named for its craft; the base of a dock keeps her and is named
     // for the assembly): there the snapshots name the new id and nothing is told. Said after the event that made
     // it so: a change whose `docked` has not been shown yet waits for it (at most `EVENT_WAIT_MS`).
     if (this.activeId !== this.toldActive && this.activeId !== null && island.member(this.activeId) !== null) {
       const previous = this.toldActive;
-      const moved = previous !== null && (this.seatTaken || island.member(previous) !== null || this.absorbed.has(previous));
+      const moved = previous !== null && (this.seatTaken || island.member(previous) !== null || this.absorbed.has(previous) || this.undockedInto.has(`${previous}\n${this.activeId}`));
       const now = this.scheduler.now();
       if (previous !== null && !moved && this.activeChangedAtMs === null) this.activeChangedAtMs = now;
       if (previous === null || moved || now - (this.activeChangedAtMs ?? now) >= EVENT_WAIT_MS) {
@@ -1537,6 +1542,14 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       if (this.absorbed.size > 256) this.absorbed.delete(this.absorbed.values().next().value as string);
       this.touch();
     }
+    if (event.type === 'undocked') {
+      // (The pieces an undock made NEW: the vessel it undocked goes on as the other piece, under that piece's craft's id.
+      // A pilot seated in a new piece is in another vessel, `syncRoster`: the assembly's pilot whose ferry was the
+      // absorbed one leaves in it. One seated in the piece that goes on only has another id.)
+      for (const piece of event.newVesselIds) this.undockedInto.add(`${event.vesselId}\n${piece}`);
+      while (this.undockedInto.size > 256) this.undockedInto.delete(this.undockedInto.values().next().value as string);
+      this.touch();
+    }
     const key = eventKey(event);
     const shown = this.predicted.get(key);
     if (shown && shown.length > 0) {
@@ -1615,7 +1628,10 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
       const w = this.eventsWaiting[i]!;
       if (w.event.provisional === true && w.tick > islandTick) this.eventsWaiting.splice(i, 1);
     }
-    for (const e of back) if (e.event.type === 'docked') this.absorbed.delete(e.event.absorbedVesselId);
+    for (const e of back) {
+      if (e.event.type === 'docked') this.absorbed.delete(e.event.absorbedVesselId);
+      else if (e.event.type === 'undocked') for (const piece of e.event.newVesselIds) this.undockedInto.delete(`${e.event.vesselId}\n${piece}`);
+    }
     this.provisionalCounts.takenBack += back.length;
     this.publishDurable();
     return back.filter((e) => e.shown).map((e) => e.event);

@@ -105,9 +105,12 @@ export class Bot {
   /**
    * Control ticks whose hash was compared with the server's; those that differed WITH NO EXPLANATION (`different`,
    * with the first few); and those that differ by rule and are counted apart: `atOperation` (an operation of the
-   * server is stamped with the tick itself) and `resting` (the server counts a member's time at rest): `compare`.
+   * server is stamped with the tick itself), `resting` (the server counts a member's time at rest) and `inContact`
+   * (the server's island follows a member through a contact: held to the reconciliation tolerances, not to the bit;
+   * builder 9, found by the first hard dock flown over the wire, where two craft are in the pair pass's margin
+   * from before the latches meet): `compare`.
    */
-  readonly hashes = { compared: 0, different: 0, atOperation: 0, resting: 0, queued: 0, first: [] as string[] };
+  readonly hashes = { compared: 0, different: 0, atOperation: 0, resting: 0, inContact: 0, queued: 0, first: [] as string[] };
   /**
    * THE PIECES ON SCREEN, HELD AGAINST THE SERVER'S ISLAND AT THE SAME TICK (review 1, finding 5: on the simulation
    * with the pile, contact-docking's 57c41887, a server WELD was counted as "pieces rejoined" and a weld the
@@ -423,6 +426,9 @@ export class Bot {
         // a replica that is not the server's island.
         if (replica.opAt(t)) this.hashes.atOperation++;
         else if (server.resting.has(`${replica.islandId}@${t}`)) this.hashes.resting++;
+        // (A MEMBER FOLLOWED THROUGH A CONTACT is the server's within the reconciliation tolerances, not to the bit: the
+        // island's own word, `Island.contactTolerance`. What it is held to there is the poses' comparison, `grind`.)
+        else if (server.contactTicks.has(`${replica.islandId}@${t}`)) this.hashes.inContact++;
         else {
           this.hashes.different++;
           if (this.hashes.first.length < 5) this.hashes.first.push(`${replica.islandId}@${t}`);

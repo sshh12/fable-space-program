@@ -47,8 +47,11 @@ export function faultsOfFlight(r: FlightResult): string[] {
   // THE REPLICA IS THE SERVER'S ISLAND BIT FOR BIT at every settled control tick (review 1, finding 11: the count was
   // recorded and held by nothing). Two kinds of tick differ by rule and are counted apart, not held (./harness/world.ts,
   // `Bot.hashes`): an operation of the server stamped with the tick itself, and the server's rest count of a craft
-  // standing on the ground. A solo flight is contact-free: every other difference is a fault.
+  // standing on the ground. A solo flight is contact-free: every other difference is a fault, AND SO IS A TICK AT WHICH
+  // THE SERVER'S ISLAND FOLLOWED A MEMBER THROUGH A CONTACT (the third kind, builder 9: no member of a solo flight has
+  // another to touch, and the kind must hide nothing here).
   if (r.hashesDifferent > 0) out.push(`${r.hashesDifferent} of ${r.hashesCompared} settled control ticks whose hash is not the server's, unexplained`);
+  if ((r.hashesInContact ?? 0) > 0) out.push(`${r.hashesInContact} settled control tick(s) at which the server followed a member through a contact, in a flight with nothing to touch`);
   if (r.hashesCompared < 1000) out.push(`only ${r.hashesCompared} settled control ticks were compared`);
   return out;
 }
