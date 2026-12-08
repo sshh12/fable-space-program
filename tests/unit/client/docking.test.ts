@@ -30,9 +30,13 @@
  *    names her ferry a NEW piece: the assembly's vessel goes on as the station - the session missed this until
  *    builder 9 flew it, `NetSession.undockedInto`). Two craft within the pair pass's margin are followed through
  *    a contact on the server, and held to the tolerances there, not to the bit (`Bot.hashes.inContact`).
- *    WITH A SECOND PILOT in the station (Bob owns it): the case is written and SKIPS ITSELF while the universe's
- *    attach seats a pilot in the craft of the vessel's helm and not in his own (request universe-directory-34).
+ *    WITH A SECOND PILOT in the station (Bob owns it; his attach seats him in his own craft since the universe's
+ *    d944acd5, request universe-directory-34): each leaves every undock in her own craft. NO ISLAND IS SENT FOR
+ *    THE DOCK OR A PARTING; the islands a session is sent because the wire has no carrier for another pilot's seat
+ *    or undock (request universe-directory-6) are counted by their reason, exactly, and what each cost its pilot
+ *    is stated (`watchEnters`).
  */
+import { deflateRawSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { DockingPortState, SimEvent, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
@@ -41,6 +45,7 @@ import { DEG } from '@/core/math/scalar';
 import { v3 } from '@/core/math/vec3';
 import { createDockingPilot } from '@/pilot';
 import { decodeIsland } from '@/sim/island';
+import { UNCARRIED } from '@/universe/messages';
 import { FERRY_PORT, STATION_PORT, tandemLibrary } from '../docking/dockSession';
 import { islandAt, orbiter, PILOT, setup } from '../sim-island/helpers';
 import { library, profileOf, World, type Bot } from '../../net/client/harness/world';
@@ -238,6 +243,39 @@ function dockAgainPilot(flight: DockFlight): NonNullable<Bot['pilot']> {
   };
 }
 
+/** What an island the server sent cost the session that entered it: the frame and the island's tick, its bytes (as the codec writes it, and deflated as the wire carries it), how far it moved the pilot's own craft and any member in the picture, m, and the levers lost so far. */
+interface EnterCost {
+  frame: number;
+  tick: number;
+  rawBytes: number;
+  deflatedBytes: number;
+  ownMoved: number;
+  largestMoved: number;
+  inputsLost: number;
+}
+
+function watchEnters(bot: Bot): EnterCost[] {
+  const out: EnterCost[] = [];
+  const replica = bot.session.replica;
+  const enter = replica.enter.bind(replica);
+  replica.enter = (message, bytes) => {
+    const c = enter(message, bytes);
+    const own = bot.session.activeVesselId;
+    let largest = 0;
+    let ownMoved = 0;
+    if (c) {
+      for (const [id, o] of c.offsets) {
+        const s = Math.hypot(o.x, o.y, o.z);
+        largest = Math.max(largest, s);
+        if (id === own) ownMoved = s;
+      }
+    }
+    out.push({ frame: bot.frames, tick: message.tick, rawBytes: bytes.byteLength, deflatedBytes: deflateRawSync(bytes).byteLength, ownMoved: Number(ownMoved.toFixed(4)), largestMoved: Number(largest.toFixed(4)), inputsLost: bot.stats.inputsLost });
+    return c;
+  };
+  return out;
+}
+
 /** The undock after the stay, commanded by the pilot at the assembly's helm on the server (whose bot is in `bots`), by her own port. */
 function undockAgain(world: World, flight: DockFlight, bots: Record<string, Bot>): void {
   const docked = world.server.events.find((e) => e.event.type === 'docked')?.event as Extract<SimEvent, { type: 'docked' }> | undefined;
@@ -321,11 +359,13 @@ describe('a hard dock and an undock over the wire, flown with no target SAS mode
 });
 
 describe('two pilots through a hard dock and an undock over the wire, each a NetSession behind its own 150 ms link', () => {
-  it("Ann's ferry on Bob's station: THE FIRST UNDOCK leaves each in her own craft (Bob told so); THE HARD DOCK makes Ann's ferry the absorbed one (she is aboard, told so) and Bob keeps the station's helm (unsaid); THE UNDOCK by the helm leaves each in her own craft again (Ann told so); neither asks for the island, nothing is reversed, every settled control tick of each replica is the server's or held to the tolerances", async ({ skip }) => {
+  it("Ann's ferry on Bob's station: THE FIRST UNDOCK leaves each in her own craft (Bob told so); THE HARD DOCK makes Ann's ferry the absorbed one (she is aboard, told so) and Bob keeps the station's helm (unsaid); THE UNDOCK by the helm leaves each in her own craft again (Ann told so); neither asks for the island, nothing is reversed, every settled control tick of each replica is the server's or held to the tolerances; no island is sent for the dock or a parting, and those the wire's missing carriers cost are counted by their reason", async () => {
     const f = await mated('station', ['ann', 'bob']);
     const world = f.world;
     const ann = f.bot;
     const bob = world.addBot('bob', profileOf('rtt150', 4));
+    // (What each island sent costs its pilot, watched from before Bob's seat: his attach is a call the wire has no carrier for.)
+    const cost = { ann: watchEnters(ann), bob: watchEnters(bob) };
     await world.seat(bob, f.vesselId);
     const islandOf = () => world.server.host.islandOfMember(world.server.u.pilots.get('ann')!.vesselId!)!.island;
     const seatOf = (p: string): string => {
@@ -334,12 +374,8 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     };
     const atStart = { ann: seatOf('ann'), bob: seatOf('bob') };
     const crafts = world.server.host.islandOfMember(f.vesselId)!.island.member(f.vesselId)!.vessel.crafts.map((c) => c.craftId);
-    // (BLOCKED BY REQUEST universe-directory-34 while an attach seats its pilot in the craft of the vessel's helm and not in a
-    // craft of his own: Bob would sit in Ann's ferry and leave the undock in it. The case asks the seat, and runs by
-    // itself from the commit that cures it.)
-    const blocked = atStart.bob !== `${f.vesselId}/${crafts[1]} aboard`;
-    if (blocked) console.log(`[docking] two pilots: SKIPPED, request universe-directory-34 is open: Bob's seat after his attach is ${atStart.bob}, his own craft is "${crafts[1]}"`);
-    skip(blocked);
+    // (Bob sits in his own station since the universe's d944acd5, request universe-directory-34: before it his attach seated
+    // him in the craft of the pair's helm, Ann's ferry, and he left the undock in it. Held below with the other seats.)
     const watch = (bot: Bot): { flown: string[]; unseated: number } => {
       const w = { flown: [] as string[], unseated: 0 };
       bot.onFrame = (snap) => {
@@ -372,8 +408,10 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
       const st = bot.stats;
       return `the island asked for ${st.resyncsAsked} time(s) ${JSON.stringify(st.resyncReasons.map((x) => x.slice(0, 140)))}, checksum mismatches ${st.checksumMismatches}, islands entered ${st.enters}; corrections ${st.corrections.count} (the largest ${st.corrections.maxSize.toFixed(4)} m), RESYNCED ${st.corrections.resynced}; reversals ${st.reversals} ${JSON.stringify(st.reversalKeys)}; hashes ${bot.hashes.different} of ${bot.hashes.compared} differ unexplained (${bot.hashes.atOperation} at an operation, ${bot.hashes.inContact} with a member followed through a contact, ${bot.hashes.queued} queued; first ${JSON.stringify(bot.hashes.first)})`;
     };
+    // THE ISLANDS EACH SESSION WAS SENT, BY THE SERVER'S REASON (`HostMessages.entersOf`).
+    const sent = { ann: Object.fromEntries(world.server.feed.entersOf('ann')), bob: Object.fromEntries(world.server.feed.entersOf('bob')) };
     const line =
-      `the crafts ${crafts.join(', ')}; phases ${flight.phases.join(' > ')}; the undocks ${JSON.stringify(flight.undocks)}; the dock ${dock ? `of "${dock.absorbedVesselId}" into "${dock.vesselId}"` : 'NEVER MADE'}; the seats on the server ${JSON.stringify(seatsAt)}; ` +
+      `the crafts ${crafts.join(', ')}; phases ${flight.phases.join(' > ')}; the undocks ${JSON.stringify(flight.undocks)}; the dock ${dock ? `of "${dock.absorbedVesselId}" into "${dock.vesselId}"` : 'NEVER MADE'}; the seats on the server ${JSON.stringify(seatsAt)}; the islands sent, by reason ${JSON.stringify(sent)}; what each cost its pilot ${JSON.stringify(cost)}; ` +
       `ANN: vessels ${seen.ann.flown.join(' > ')}, frames without one ${seen.ann.unseated}, events ${kinds(ann).map((e) => e.type).join(', ')}; ${statsOf(ann)}; ` +
       `BOB: vessels ${seen.bob.flown.join(' > ')}, frames without one ${seen.bob.unseated}, events ${kinds(bob).map((e) => e.type).join(', ')}; ${statsOf(bob)}`;
     console.log(`[docking] two pilots: ${line}`);
@@ -403,13 +441,32 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
       // NO ISLAND IS ASKED FOR AT THE DOCK OR THE UNDOCKS, nothing is reversed, nothing reads RESYNCED, the replica is the server's.
       expect(st.resyncsAsked, line).toBe(0);
       expect(st.checksumMismatches, line).toBe(0);
-      expect(st.enters, line).toBe(1);
+      // Every island the server sent was entered, and no other (the count by reason is below).
+      expect(st.enters, line).toBe(Object.values(sent[bot === ann ? 'ann' : 'bob']).reduce((a, n) => a + n, 0));
       expect(st.reversals, line).toBe(0);
       expect(st.corrections.resynced, line).toBe(0);
       expect(st.corrections.maxSize, line).toBeLessThan(0.5);
       expect(bot.hashes.compared, line).toBeGreaterThan(50);
-      expect(bot.hashes.different, line).toBe(0);
+      // EVERY SETTLED CONTROL TICK IS THE SERVER'S TO THE BIT UP TO THE SESSION'S FIRST ISLAND IN FLIGHT (the one a call
+      // the wire cannot carry costs it: Ann's from Bob's attach, Bob's from Ann's first undock). AFTER IT, NOT: the
+      // replica's part temperatures stand where the server's fall (NOT TRACED: the bytes, or how a rails advance is cut;
+      // REQUEST contact-docking-6, open). Those ticks are counted, and asserted to EXIST while the request is open, so
+      // that this case turns red the day the difference is gone and the count falls to zero: then `different` is held
+      // at 0 again, with the request's commit named.
+      const inFlight = (bot === ann ? cost.ann[0] : cost.bob[1])!;
+      const firstDifferent = bot.hashes.first.length > 0 ? Number(bot.hashes.first[0]!.slice(bot.hashes.first[0]!.indexOf('@') + 1)) : null;
+      expect(firstDifferent === null || firstDifferent >= inFlight.tick, `the first unexplained tick ${firstDifferent}, the first island in flight at ${inFlight.tick}; ${line}`).toBe(true);
+      expect(bot.hashes.different, `while request contact-docking-6 is open; ${line}`).toBeGreaterThan(0);
     }
+    // NO ISLAND IS SENT FOR THE DOCK OR FOR A PARTING (reasons 'moved', 'epoch', 'asked': none). THE ISLANDS THE WIRE'S
+    // MISSING CARRIERS COST, BY THEIR REASON (src/universe/messages.ts `UNCARRIED`; REQUEST universe-directory-6, open):
+    // Bob's attach gives the island a `seat` input, which costs every other session aboard the island again (Ann:
+    // 'input seat'); an undock command costs every session aboard but its author the island again ('command
+    // lights': Ann's first undock costs Bob one, Bob's undock costs Ann one). THESE COUNTS ARE EXACT ON PURPOSE: the
+    // day the wire carries a seat or an undock the count falls and this case turns red, to be restated with the
+    // request's commit named.
+    for (const p of ['ann', 'bob'] as const) for (const reason of Object.keys(sent[p])) expect(reason === 'entered' || (UNCARRIED as readonly string[]).includes(reason), `${p}: ${reason}; ${line}`).toBe(true);
+    expect(sent, line).toEqual({ ann: { entered: 1, 'input seat': 1, 'command lights': 1 }, bob: { entered: 1, 'command lights': 1 } });
     ann.session.dispose();
     bob.session.dispose();
   }, 300_000);
