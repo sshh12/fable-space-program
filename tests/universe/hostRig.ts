@@ -81,6 +81,9 @@ export interface HostRig extends Rig {
 export async function hostRig(rules: UniverseRules = DEFAULT_UNIVERSE_RULES, asked: Partial<Omit<HostOptions, 'universe'>> & { port?: PortKind } = {}, given: { defs: DefLibrary; system: BodySystem; epochTick: number } | null = null): Promise<HostRig> {
   // (How the host reaches its directory, ./portRig.ts: the `Universe` itself unless the option or `HOST_RIG_PORT` says otherwise.)
   const { port = portKind(), ...options } = asked;
+  // (`HOST_RIG_SHARED=1`: every host of the rig is a host of a shared universe, as the server's are - the rules' work
+  // bound and THE CANONICAL CUT - unless the case states `shared` itself: the suites and the fuzz lanes flown so.)
+  if (options.shared === undefined && process.env.HOST_RIG_SHARED === '1') options.shared = true;
   const base = await rig(rules, undefined, new MemoryStorage(Infinity, null, true), given);
   const epochTick = given ? given.epochTick : EPOCH;
   const terrainOf = (): TerrainProvider => options.terrain ?? flatTerrain(base.defs);
