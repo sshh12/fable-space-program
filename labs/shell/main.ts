@@ -617,6 +617,7 @@ async function boot(): Promise<void> {
   // The account: an existing one by default (Play goes straight to the deploy flow); &identity=new is the first Play.
   // &callsign=<string>: the account's callsign as the service states it (a test hands in a hostile one).
   const identity = createIdentityFixture({ callsign: query.get('identity') === 'new' ? null : (query.get('callsign') ?? 'PLOVER-7'), taken: ['KESTREL-41', 'ORION', 'VEGA'], answerSeconds: 0.25, accounts: [{ callsign: 'KESTREL-41', recoveryCode: LAB_RECOVERY_CODE }] });
+  performance.mark('lab:title');
   const shell = createShell({
     root: uiRoot,
     canvas,
@@ -770,6 +771,19 @@ async function boot(): Promise<void> {
       }
     },
   });
+  // THE SHELL TICKS DURING THE BOOT, AS THE APP'S DOES (src/app/game.ts: its own requestAnimationFrame from the title
+  // until the frame loop takes it; menu-round, item 7): the title stands, with its progress, while the scene is built,
+  // and what the shell does at the title (its warm-up of the next screens) happens where it happens in the app. Until
+  // this round the lab's shell was first updated with the frame loop, after the scene was built.
+  let bootTicking = true;
+  let bootLast = performance.now();
+  const bootTick = (now: number): void => {
+    if (!bootTicking) return;
+    shell.update(Math.min(0.1, Math.max(0, (now - bootLast) / 1000)));
+    bootLast = now;
+    requestAnimationFrame(bootTick);
+  };
+  requestAnimationFrame(bootTick);
 
   // A seat nobody flew to inside its hold: the directory rolled the craft back and tells the session; the shell
   // explains. While ANOTHER craft is flown (a resumed ship, with a seat that came up under its flight) the
@@ -819,6 +833,10 @@ async function boot(): Promise<void> {
     errors(`shell lab: the graphics settings did not start: ${err instanceof Error ? err.message : String(err)}`);
   }
   bootSteps[2]!.finished = true;
+  // The lab's boot in the page's timeline (tests/browser/menu/warmAhead.spec.ts): the title (`lab:title`), the scene
+  // built - every feature started, the lab's stand-in for the app's first frame of the scene (`lab:scene`) - and Play
+  // offered (`lab:play`).
+  performance.mark('lab:scene');
   await fonts;
 
   // ------------------------------------------------------------------------------------------- the loop
@@ -831,6 +849,7 @@ async function boot(): Promise<void> {
   let frameMs = 0;
   /** True while a test measures the page without the menu: the shell is not updated and its root is hidden. */
   let menuHidden = false;
+  bootTicking = false;
   app.onFrame((_s, dt) => {
     const now = performance.now();
     frameMs = lastFrameAt === null ? 0 : now - lastFrameAt;
@@ -851,6 +870,7 @@ async function boot(): Promise<void> {
       } else if (opening.phase === 'done' && idleFrames > 6) {
         bootSteps[3]!.done = 1;
         bootSteps[3]!.finished = true;
+        performance.mark('lab:play');
       }
     }
     // The turntable turns by itself by day only (by night the lamps bloom while the camera moves: request shell-menu-9).

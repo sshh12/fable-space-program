@@ -11,6 +11,11 @@
  *      (arm off), Enter to the hub, Enter to "Choose a craft". Per arm: the raster pipelines compiled before the key
  *      and after it, by label, and the longest wait of the GPU process's raster after the key. Every raster
  *      pipeline the arm off compiles after the key is compiled before the key in the arm on.
+ *   1b. (menu-round, item 7) THE WARM-UP COMES BEFORE THE SCENE IS BUILT - the lab's shell ticks during the boot as
+ *      the app's does, and the warm-up no longer waits for the scene's first frame: the warm roots go in before
+ *      `lab:scene` (every feature started: the lab's stand-in for the app's first frame), and with the warm-up NO
+ *      raster pipeline is compiled after it. Per arm, the title, the warm-up, the scene built (T1) and Play (T2) on
+ *      the page's clock (traces: out/scratch/menu-round/warm-traces/).
  *   2. NOTHING OF IT IS SEEN OR MET: once done, no warm root is left; the shell's focus, scrims and state are those
  *      of the title before it; and a root of the warm kind (`.sh-root.sh-warm`) holding a bright full-screen panel
  *      changes no pixel of a frame-exact title (`deterministic=1&reduced=1&live=0`: two pictures without it are
@@ -28,7 +33,7 @@ import { hooks, waitState } from './menuPage';
 
 test.setTimeout(20 * 60_000);
 
-const OUT = path.resolve('out', 'scratch', 'first-leg', 'warm-traces');
+const OUT = path.resolve('out', 'scratch', 'menu-round', 'warm-traces');
 
 interface Compile {
   atMs: number;
@@ -38,6 +43,14 @@ interface Compile {
 
 interface Arm {
   mode: Mode;
+  /**
+   * The lab's boot on the page's clock, ms (menu-round, item 7; labs/shell/main.ts marks): the title up (`lab:title`), the
+   * scene built - the lab's stand-in for the app's first frame of the scene, T1 (`lab:scene`) - and Play offered, T2
+   * (`lab:play`).
+   */
+  boot: { title: number | null; warm: number | null; scene: number | null; play: number | null };
+  /** Raster pipelines compiled after the scene was built (the moving title and after: none may be, with the warm-up). */
+  afterScene: Compile[];
   before: Compile[];
   after: Compile[];
   /** The longest waits of the GPU process's raster (`DoEndRasterCHROMIUM`) after the key, ms. */
@@ -81,6 +94,10 @@ async function flyArm(mode: Mode): Promise<Arm> {
     const titleHooks = await hooks(page);
     if (warm) await page.waitForFunction(() => window.__shell!.hooks().warm.state === 'done', undefined, { timeout: 120_000 });
     await page.evaluate(() => window.__test!.waitFrames(30));
+    const boot = await page.evaluate(() => {
+      const at = (n: string): number | null => performance.getEntriesByName(n)[0]?.startTime ?? null;
+      return { title: at('lab:title'), scene: at('lab:scene'), play: at('lab:play') };
+    });
     const after = await hooks(page);
     expect(await page.evaluate(() => document.querySelectorAll('.sh-warm').length), 'no warm root is left').toBe(0);
     expect({ state: after.state, focus: after.focus, scrimRects: after.scrimRects, modal: after.modal }, "the title's state, focus and scrims after the warm-up").toEqual({ state: titleHooks.state, focus: titleHooks.focus, scrimRects: titleHooks.scrimRects, modal: titleHooks.modal });
@@ -105,8 +122,11 @@ async function flyArm(mode: Mode): Promise<Arm> {
       .filter((e) => e.ph === 'X' && e.name === 'CreatePipelineAsyncEvent::InitializeImpl' && typeof e.args?.label === 'string' && isRaster(e.args.label))
       .map((e) => ({ atMs: Number((toPage(e.ts) - key).toFixed(1)), ms: Number(((e.dur ?? 0) / 1000).toFixed(1)), label: String(e.args!.label).trim() }));
     const waits = ev.filter((e) => e.ph === 'X' && e.name === 'RasterDecoderImpl::DoEndRasterCHROMIUM::Flush').map((e) => ({ at: toPage(e.ts) - key, ms: (e.dur ?? 0) / 1000 }));
+    const round = (x: number | null): number | null => (x === null ? null : Number(x.toFixed(1)));
     return {
       mode,
+      boot: { title: round(boot.title), warm: round(after.warm.shownAt), scene: round(boot.scene), play: round(boot.play) },
+      afterScene: boot.scene === null ? compiles : compiles.filter((c) => key + c.atMs >= boot.scene!),
       before: compiles.filter((c) => c.atMs < 0),
       after: compiles.filter((c) => c.atMs >= 0),
       rasterWaitsAfter: waits.filter((w) => w.at >= 0).map((w) => Number(w.ms.toFixed(1))).sort((a, b) => b - a).slice(0, 5),
@@ -131,6 +151,9 @@ test('the hub and "Choose a craft" are rastered while the title stands: their ra
   const on = await flyArm('on');
   const held = await flyArm('held');
   for (const a of [off, on, held]) {
+    const s = (x: number | null): string => (x === null ? '-' : `${(x / 1000).toFixed(2)} s`);
+    console.log(`[warm] arm ${a.mode.toUpperCase()}: THE BOOT - the title ${s(a.boot.title)}, the warm roots in ${s(a.boot.warm)}, THE SCENE BUILT (T1 of the lab) ${s(a.boot.scene)}, PLAY (T2) ${s(a.boot.play)}`);
+    console.log(`[warm]   raster pipelines compiled after the scene was built: ${a.afterScene.length}${a.afterScene.length > 0 ? ` (${a.afterScene.map((c) => `${c.atMs} ms from the key, ${c.ms} ms: ${c.label}`).join('; ')})` : ''}`);
     console.log(`[warm] arm ${a.mode.toUpperCase()}: the warm-up ${JSON.stringify(a.warmHook)} (ms from the key)`);
     console.log(`[warm]   raster pipelines compiled before the key: ${a.before.length}; after it: ${a.after.length}; the longest raster waits after the key ${a.rasterWaitsAfter.join(', ')} ms, before it ${a.rasterWaitsBefore.join(', ')} ms`);
     for (const c of a.after) console.log(`[warm]   after the key  +${c.atMs} ms, ${c.ms} ms: ${c.label}`);
@@ -150,6 +173,10 @@ test('the hub and "Choose a craft" are rastered while the title stands: their ra
   const notMoved = off.after.filter((c) => !moved.includes(c.label)).map((c) => c.label);
   console.log(`[warm] of the arm off's ${off.after.length} compiles after the key, ${moved.length} are before the key with the warm-up; not moved: ${JSON.stringify(notMoved)}`);
   expect(notMoved, 'every raster pipeline the key compiled is compiled before it with the warm-up').toEqual([]);
+  // Menu-round, item 7: the warm-up comes before the scene is built (the app: before its first frame), so that nothing
+  // of it falls on the moving title.
+  expect(on.boot.warm !== null && on.boot.scene !== null && on.boot.warm < on.boot.scene, 'the warm roots went in before the scene was built').toBe(true);
+  expect(on.afterScene.map((c) => c.label), 'no raster pipeline is compiled after the scene was built, with the warm-up').toEqual([]);
 });
 
 test('a warm root, as the shell styles it, moves no pixel of what it lies over', async ({ page }) => {

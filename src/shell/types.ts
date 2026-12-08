@@ -286,9 +286,10 @@ export interface ShellDeps {
   /** The live snapshot (site solar views, the flight menu); null before the first frame. */
   snapshot(): SimSnapshot | null;
   /**
-   * The screens the title's key leads to (hub/play, deploy/vehicle) rastered once by Chrome, unseen, while the
-   * title stands with the scene's first frame drawn (request shell-menu-12: Chrome's raster pipelines for their
-   * kinds of paint then exist before the key). Absent or true: yes; false: no (an A/B, the lab's `&warm=0`).
+   * The screens the title's key leads to (hub/play, deploy/vehicle) rastered once by Chrome, unseen, as soon as the
+   * title stands - before the scene's first frame where the shell ticks during the boot (request shell-menu-12;
+   * menu-round item 7: Chrome's raster pipelines for their kinds of paint then exist before the key, and their
+   * compiles fall on the still title). Absent or true: yes; false: no (an A/B, the lab's `&warm=0`).
    */
   warmAhead?: boolean;
   /**

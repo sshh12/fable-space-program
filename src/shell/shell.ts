@@ -119,7 +119,7 @@ export interface Shell {
   /** The element id that has the focus (test hook). */
   focused(): string | null;
   /** State, focus, the scrim rectangles last published, the open card (test hook: window.__shell). */
-  hooks(): { state: string; main: string; side: readonly string[]; focus: string | null; scrimRects: number; spawn: string; practice: boolean; textRefreshes: number; screenChanges: number; rebuilds: number; modal: string | null; /** False while the open card takes no key yet (a card the menu opened by itself, in its first moment) or waits for its command's answer. */ modalReady: boolean; /** A seat waits for the player to go to it (the ready pad: state, whether or not its card is open). */ padReady: boolean; lock: string | null; chip: boolean; /** The page of Settings in view ('list' = its list), or null when Settings is not. */ settings: string | null; /** The next screens rastered ahead while the title stands (shell-menu-12): 'off' (the host said no), 'waiting' (for the title and the scene's first frame), 'loading' (their pictures), 'shown' (in the page, rastered and not drawn), 'done'; the screens, their pictures, and when (the page's clock, ms) they went in and came out. */ warm: { state: string; screens: string[]; pictures: number; shownAt: number | null; removedAt: number | null } };
+  hooks(): { state: string; main: string; side: readonly string[]; focus: string | null; scrimRects: number; spawn: string; practice: boolean; textRefreshes: number; screenChanges: number; rebuilds: number; modal: string | null; /** False while the open card takes no key yet (a card the menu opened by itself, in its first moment) or waits for its command's answer. */ modalReady: boolean; /** A seat waits for the player to go to it (the ready pad: state, whether or not its card is open). */ padReady: boolean; lock: string | null; chip: boolean; /** The page of Settings in view ('list' = its list), or null when Settings is not. */ settings: string | null; /** The next screens rastered ahead while the title stands (shell-menu-12): 'off' (the host said no), 'waiting' (for the title's first text tick), 'loading' (their pictures), 'shown' (in the page, rastered and not drawn), 'done'; the screens, their pictures, and when (the page's clock, ms) they went in and came out. */ warm: { state: string; screens: string[]; pictures: number; shownAt: number | null; removedAt: number | null } };
   dispose(): void;
 }
 
@@ -1443,7 +1443,10 @@ export function createShell(deps: ShellDeps): Shell {
    * rasters it - a rounded box with a picture, a picture in a rounded clip, a gradient in a rounded box - and its
    * raster WAITS for the compile: at the title's key the hub and "Choose a craft" stood 50 to 100 ms three times
    * (app-integration-1, run l2t: 62 to 101 ms of the GPU process's main thread in `DoEndRasterCHROMIUM`).
-   * So ONCE, while the title stands with the scene drawn behind it (`deps.snapshot()` is there), the two screens
+   * So ONCE, AS SOON AS THE TITLE STANDS (its first text tick after the title is drawn: BEFORE THE SCENE'S FIRST
+   * FRAME on a page whose shell ticks during the boot, as the app's does - menu-round, the lead's item 7: waiting for
+   * the scene's first frame put the compiles, 183 to 200 ms of raster wait, into the moving title about 2.95 s after
+   * it, where now they fall on the still title over the dark page while the renderer makes its pipelines), the two screens
    * the key leads to - hub/play and deploy/vehicle, built by their own functions on a COPY of the selection, in
    * the frame the menu shows them in (the bar's tabs or steps, the rail, its foot, the stage, the prompts, the
    * focus where the screen puts it, every list's scroll cue) - go into the page in roots of their own beside the
@@ -1458,7 +1461,7 @@ export function createShell(deps: ShellDeps): Shell {
   const warmAhead = (): void => {
     if (warm.state !== 'waiting') return;
     const st = machine.state();
-    if ((st.main !== 'boot' && st.main !== 'gate' && st.main !== 'title') || calibrating || modal || deps.snapshot() === null) return;
+    if ((st.main !== 'boot' && st.main !== 'gate' && st.main !== 'title') || calibrating || modal) return;
     warm.state = 'loading';
     const copy: S.Selection = { ...sel };
     const base = ctx();
