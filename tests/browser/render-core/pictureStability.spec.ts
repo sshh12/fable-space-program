@@ -40,14 +40,17 @@ test.use({ viewport: { width: 2560, height: 1440 } });
 test.describe.configure({ timeout: Number(process.env['STABILITY_TIMEOUT_MIN'] ?? 19) * 60_000 });
 
 const TAG = process.env['STABILITY_TAG'] ?? 'head';
-const OUT = path.join(repoRoot, 'out', 'screens', 'picture-stability', TAG);
+// (STABILITY_ROUND, round picture-stability 4: the directory of the round under out/screens; default the first round's.)
+const OUT = path.join(repoRoot, 'out', 'screens', process.env['STABILITY_ROUND'] ?? 'picture-stability', TAG);
+/** STABILITY_LOOK (round picture-stability 4): the whole flight under another display curve (`corelook`; 4 to 6 only with the measurement handle, which BASE has). */
+const LOOK_PARAM = process.env['STABILITY_LOOK'] ? `&corelook=${process.env['STABILITY_LOOK']}` : '';
 const FRAMES = process.env['STABILITY_FRAMES'] ? Number(process.env['STABILITY_FRAMES']) : null;
 const WANTED = (process.env['STABILITY_SCENES'] ?? '').split(',').map((s) => s.trim()).filter((s) => s.length > 0);
 const SWITCH = process.env['STABILITY_SWITCH'] ?? '';
 const wanted = (...ids: string[]): boolean => WANTED.length === 0 || ids.some((id) => WANTED.some((w) => id.startsWith(w)));
 
 /** The trailer's rendering settings (trailer-platform-feedback.md 1.1) and the measurement handle (and the BRDF without its specular terms for that switch). */
-const BASE = `scale=1&governor=off&calibrate=0&hud=0&mute=1&pilotlabel=0&capturepill=0&coredebug=1${/(^|[,;])specular([,;]|$)/.test(SWITCH) ? '&corespec=0' : ''}`;
+const BASE = `scale=1&governor=off&calibrate=0&hud=0&mute=1&pilotlabel=0&capturepill=0&coredebug=1${/(^|[,;])specular([,;]|$)/.test(SWITCH) ? '&corespec=0' : ''}${LOOK_PARAM}`;
 const url = (q: string): string => `/?${q}&${BASE}`;
 
 /** The pad of LC-1 (data/defs/sites/ka-lae.location.json). */
@@ -783,4 +786,270 @@ test('f-sunrise-moon: an orbital sunrise over the Moon, from before the limb to 
   await holdChase(page, { look: 'sun', dist: 80, dazDeg: 10 });
   await frames(page, 30);
   await shoot(page, pageLog, shot);
+});
+
+// ------------------------------------------------------------------------------------------ round 4: the display curve
+
+/**
+ * THE CURVE'S PAIRS (round picture-stability 4, item 1): the problem scenes, each held and captured frame-exactly once
+ * per look of CURVE_LOOKS (default 3 and 4: the game's curve and the proposal of the hue-true shoulder; `__core.setLook`)
+ * on the same frame: the simulation paused, the presentation time frozen, `renderExact` (every temporal sequence and
+ * the exposure from their origin, the effects' particles standing with the simulation's clock). The pictures
+ * `<tag>-look<l>.png`, with the exposure, the clipped share (`clippedShare`) and the white areas of each.
+ */
+const PAIR_LOOKS = (process.env['CURVE_LOOKS'] ?? '3,4').split(',').map((s) => Number(s.trim())).filter((n) => n >= 1 && n <= 6);
+async function setLook(page: Page, look: number): Promise<void> {
+  await page.evaluate((l) => (globalThis as unknown as { __core: { setLook(l: number): void } }).__core.setLook(l), look);
+}
+async function lookPairs(page: Page, tag: string): Promise<void> {
+  await page.evaluate(() => {
+    window.__test!.setPaused(true);
+    window.__test!.setDeterministic(true);
+  });
+  for (const look of PAIR_LOOKS) {
+    await setLook(page, look);
+    let held = { idle: false, frames: 0 };
+    for (let k = 0; k < 4 && !held.idle; k++) {
+      await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 60_000 }).catch(() => undefined);
+      held = await page.evaluate(() => window.__test!.renderExact!(16));
+    }
+    const file = path.join(OUT, `${tag}-look${look}.png`);
+    await page.screenshot({ path: file });
+    const ev = await page.evaluate(() => (globalThis as unknown as { __core: { renderer: { exposureInfo(): { ev100: number } } } }).__core.renderer.exposureInfo().ev100);
+    console.log(`[curve] ${tag} look ${look}: ${held.idle ? 'held' : 'NOT HELD (work under way)'}; EV ${ev.toFixed(3)}; clipped ${JSON.stringify(clippedShare(file))}; white areas ${JSON.stringify(whiteBlobs(file, 3))} -> ${path.relative(repoRoot, file)}`);
+  }
+  // (What the meter metered for the held frame and its read-outs, for the replay of its rules: item 3's drawn histogram.)
+  const meter = await page.evaluate(() => {
+    const r = (globalThis as unknown as { __core: { renderer: { meterInput(): unknown; exposureInfo(): unknown } } }).__core.renderer;
+    return { info: r.exposureInfo(), input: r.meterInput() };
+  });
+  fs.writeFileSync(path.join(OUT, `${tag}-meter.json`), JSON.stringify(meter));
+  await setLook(page, 3);
+  await page.evaluate(() => {
+    window.__test!.setDeterministic(false);
+    window.__test!.setPaused(false);
+  });
+}
+const curveWanted = (id: string): boolean => WANTED.length > 0 && WANTED.includes(id);
+
+test('c4-entry: the night entry (qa-entry) and the sunlit one (qa-entry-day) at the peak heating, the chase camera at 16, 60 (and by day 120) m', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('c4-entry'), 'not in STABILITY_SCENES (named whole: c4-entry)');
+  for (const [scenario, tag, dists] of [['qa-entry', 'c4-entry-night', [16, 60]], ['qa-entry-day', 'c4-entry-day', [16, 60, 120]]] as const) {
+    await openPage(page, url(`scenario=${scenario}&pilot=1&view=chase&chasemax=3000`), { timeoutMs: 300_000 });
+    await assertDiscreteGpu(page);
+    await revealed(page);
+    await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.setPictureStops([{ id: 'peak-heating', trigger: { peak: 'heatFlux', floor: 1e6, drop: 0.03 } }]));
+    await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.pictureStop() !== null, undefined, { timeout: 5 * 60_000, polling: 500 });
+    const sun = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
+    console.log(`[curve] ${tag}: held at the peak heating, the sun ${sun.toFixed(1)} deg over the horizon`);
+    for (const dist of dists) {
+      await holdChase(page, { rel: true, az: 0, dist });
+      await frames(page, 60);
+      await settled(page, 30_000);
+      await lookPairs(page, `${tag}-${dist}m`);
+    }
+  }
+  await expectNoErrors(page, pageLog);
+});
+
+test('c4-plume: the lift-off by day (lunar-direct, 5 s after the clamps) and by night (bench-pad-dawn after a warp to the night, 5 s after the ignition): the chase camera and a ground camera', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('c4-plume'), 'not in STABILITY_SCENES (named whole: c4-plume)');
+  await openPage(page, url('scenario=lunar-direct&pilot=1&pilotwarp=0&view=chase'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.setPictureStops([{ id: 'liftoff+5s', trigger: { milestone: 'LIFTOFF' }, seconds: 5 }]));
+  await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.pictureStop() !== null, undefined, { timeout: 4 * 60_000, polling: 500 });
+  await frames(page, 30);
+  await lookPairs(page, 'c4-plume-day-chase');
+  await page.evaluate((pad) => window.__test!.setCinema!({ anchor: { bodyId: 'earth', latDeg: pad.latDeg + 0.018, lonDeg: pad.lonDeg + 0.019, height: 20 }, fov: 16 }), PAD);
+  await frames(page, 60);
+  await lookPairs(page, 'c4-plume-day-ground');
+  await openPage(page, url('scenario=bench-pad-dawn&view=chase'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await warpUntil(page, 9, `${SUN_ELEVATION} < -20`);
+  await frames(page, 120);
+  await ignite(page);
+  await frames(page, 300);
+  await lookPairs(page, 'c4-plume-night-chase');
+  await page.evaluate((pad) => window.__test!.setCinema!({ anchor: { bodyId: 'earth', latDeg: pad.latDeg + 0.018, lonDeg: pad.lonDeg + 0.019, height: 20 }, fov: 16 }), PAD);
+  await page.evaluate(() => window.__test!.setPaused(true));
+  await frames(page, 60);
+  await lookPairs(page, 'c4-plume-night-ground');
+  await expectNoErrors(page, pageLog);
+});
+
+test('c4-sun: the solar disc and its glow from LEO, at a sunrise limb (0.15 deg over it) and in full (sunny 16, 4 deg over it)', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('c4-sun'), 'not in STABILITY_SCENES (named whole: c4-sun)');
+  await openPage(page, url('scenario=bench-leo-terminator&view=chase&fov=50'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await trailerCam(page);
+  await warpUntil(page, 8, `${SUN_FROM_LIMB} < -10`);
+  await warpUntil(page, 8, `${SUN_FROM_LIMB} > -6`);
+  await warpUntil(page, 7, `${SUN_FROM_LIMB} > -2.2`);
+  await warpUntil(page, 5, `${SUN_FROM_LIMB} > -0.6`);
+  await holdChase(page, { look: 'sun', dist: 80, dazDeg: 10 });
+  await warpUntil(page, 3, `${SUN_FROM_LIMB} > 0.15`);
+  await frames(page, 60);
+  await settled(page, 20_000);
+  await lookPairs(page, 'c4-sun-limb');
+  await warpUntil(page, 5, `${SUN_FROM_LIMB} > 4`);
+  await frames(page, 60);
+  await settled(page, 20_000);
+  await lookPairs(page, 'c4-sun-disc');
+  await expectNoErrors(page, pageLog);
+});
+
+/** The integration lab's stills of round 4: the Moon at local noon, the Earth's clouds from orbit at noon (oblique and nadir). */
+const LAB_STILLS: [string, string][] = [
+  ['c4-moon-noon', 'scene=lunarSurface&sun=180,80&sunsite=moon,0.661471,23.435999&orbit=40,12,45'],
+  ['c4-clouds-noon', 'scene=lowOrbit&body=earth&lat=8&lon=-140&alt=400000&heading=120&pitch=-20&sun=120,80&sunsite=earth,8,-140'],
+  ['c4-clouds-nadir', 'scene=lowOrbit&body=earth&lat=6&lon=-150&alt=300000&pitch=-90&sun=150,80&sunsite=earth,6,-150'],
+];
+test('c4-lab: the Moon\'s surface at local noon, the Earth\'s clouds from orbit at noon (integration lab stills)', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('c4-lab'), 'not in STABILITY_SCENES (named whole: c4-lab)');
+  for (const [tag, q] of LAB_STILLS) {
+    await openPage(page, `/labs/integration/?${q}&hud=0&governor=off&deterministic=1&paused=1&vehicle=meridian-lunar&coredebug=1`, { timeoutMs: 300_000 });
+    await assertDiscreteGpu(page);
+    await page.waitForFunction(() => window.__test !== undefined && window.__test.isIdle(), undefined, { timeout: 180_000 });
+    await lookPairs(page, tag);
+  }
+  await expectNoErrors(page, pageLog);
+});
+
+/**
+ * WHERE A WHITE FRAME IS MADE (round picture-stability 4, item 2): the simulation held and the exposure held where it
+ * stands, the frame as it is and with one stage off at a time (the lens flare, the bloom; and the proposal's curve):
+ * each picture's mean luma; the HDR target ('hdr': the frame as the passes left it, the transparent pass included,
+ * before the resolve) and the resolved image in pre-exposed units (their mean, the share over sunlit white, 1.0, the
+ * percentiles); what the meter read (`meterInput`, written whole for the replay of its rules) and its read-outs.
+ */
+async function hdrDistribution(page: Page, target: 'hdr' | 'resolved'): Promise<Record<string, number>> {
+  return page.evaluate(async (t) => {
+    const core = (globalThis as unknown as { __core: { renderer: { readHdrPixels(t: 'hdr' | 'resolved'): Promise<{ width: number; height: number; data: Float32Array }> } } }).__core;
+    const px = await core.renderer.readHdrPixels(t);
+    const d = px.data;
+    const ls: number[] = [];
+    let sum = 0;
+    let logSum = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const l = 0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!;
+      if (!(l >= 0)) continue;
+      ls.push(l);
+      sum += l;
+      logSum += Math.log(Math.max(l, 1e-4));
+    }
+    ls.sort((a, b) => a - b);
+    const at = (q: number): number => +ls[Math.floor(q * (ls.length - 1))]!.toPrecision(4);
+    return { mean: +(sum / ls.length).toPrecision(4), logMean: +Math.exp(logSum / ls.length).toPrecision(4), over1: +(ls.filter((l) => l > 1).length / ls.length).toFixed(4), over07: +(ls.filter((l) => l > 0.7).length / ls.length).toFixed(4), p10: at(0.1), p50: at(0.5), p90: at(0.9), p99: at(0.99), max: at(1) };
+  }, target);
+}
+async function meanLumaOf(file: string): Promise<number> {
+  const png = PNG.sync.read(fs.readFileSync(file));
+  let s = 0;
+  for (let i = 0; i < png.data.length; i += 4) s += 0.2126 * png.data[i]! + 0.7152 * png.data[i + 1]! + 0.0722 * png.data[i + 2]!;
+  return +(s / (png.width * png.height)).toFixed(1);
+}
+async function whiteDiagnosis(page: Page, tag: string): Promise<void> {
+  await page.evaluate(() => window.__test!.setPaused(true));
+  const info = await page.evaluate(() => (globalThis as unknown as { __core: { renderer: { exposureInfo(): Record<string, number> } } }).__core.renderer.exposureInfo());
+  const input = await page.evaluate(() => (globalThis as unknown as { __core: { renderer: { meterInput(): unknown } } }).__core.renderer.meterInput());
+  fs.writeFileSync(path.join(OUT, `${tag}-meter.json`), JSON.stringify({ info, input }));
+  await page.evaluate((ev) => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(ev), info['ev100']!);
+  const configs: [string, (on: boolean) => Promise<unknown>][] = [
+    ['as-is', async () => {}],
+    ['no-flare', (off) => page.evaluate((o) => void window.__test!.setCinema!({ flare: o ? false : null }), off)],
+    ['no-bloom', (off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ bloom: !o }), off)],
+    ['look4', (on) => setLook(page, on ? 4 : 3)],
+  ];
+  for (const [name, set] of configs) {
+    await set(true);
+    await frames(page, 40);
+    const file = path.join(OUT, `${tag}-${name}.png`);
+    await page.screenshot({ path: file });
+    const hdr = await hdrDistribution(page, 'hdr');
+    const resolved = await hdrDistribution(page, 'resolved');
+    console.log(`[white] ${tag} ${name}: mean luma ${await meanLumaOf(file)}; EV ${info['ev100']!.toFixed(3)} (target ${info['targetEv100']!.toFixed(3)}); hdr ${JSON.stringify(hdr)}; resolved ${JSON.stringify(resolved)} -> ${path.relative(repoRoot, file)}`);
+    await set(false);
+  }
+  console.log(`[white] ${tag}: the meter's read-outs ${JSON.stringify(info)}`);
+  await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(null));
+  await page.evaluate(() => window.__test!.setPaused(false));
+}
+/** The meter's read-outs kept with every sixth captured frame of the cabin's flights. */
+const CABIN_EXTRA = '(() => { const e = globalThis.__core.renderer.exposureInfo(); return { met: window.__app.brief().met, ev: e.ev100, t: e.targetEv100, lit: e.litFraction, out: e.outsideFraction, evOut: e.evOutside, wOut: e.outsideWeight, far: e.farGain }; })()';
+
+test('k-cabin-fairing: the cabin through the fairing jettison (lunar-direct at x1, MET 2:54 to 3:19): under the fairing, the jettison, the Sun in a window (item 2)', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('k-cabin-fairing'), 'not in STABILITY_SCENES (named whole: k-cabin-fairing)');
+  const shot: Shot = {
+    id: 'k-cabin-fairing',
+    title: 'the seat\'s view of the cabin from 12 s after the first stage\'s separation (under the fairing) through the tower and fairing jettison (MET 3:02) for 25 s at x1',
+    url: url('scenario=lunar-direct&pilot=1&pilotwarp=0&view=cockpit'),
+    opts: { frames: 1500, extra: CABIN_EXTRA, extraEvery: 6 },
+  };
+  await openPage(page, shot.url, { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.setPictureStops([{ id: 'sep1+12s', trigger: { milestone: 'STAGE_SEP_1' }, seconds: 12 }]));
+  await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.pictureStop() !== null, undefined, { timeout: 5 * 60_000, polling: 500 });
+  await whiteDiagnosis(page, 'k-cabin-under-fairing');
+  await page.evaluate(() => (window as unknown as { __app: { resumeFromPictureStop(): void } }).__app.resumeFromPictureStop());
+  await shoot(page, pageLog, shot);
+  await whiteDiagnosis(page, 'k-cabin-after-jettison');
+});
+
+test('k-cabin-jettison: the cabin held 0.2 s and 2 s after the tower and fairing jettison (lunar-direct at x1): where its white is made (item 2)', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('k-cabin-jettison'), 'not in STABILITY_SCENES (named whole: k-cabin-jettison)');
+  await openPage(page, url('scenario=lunar-direct&pilot=1&pilotwarp=0&view=cockpit'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  const app = (): Promise<string | null> => page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.pictureStop()?.id ?? null);
+  await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.setPictureStops([{ id: 'jettison+0.2s', trigger: { milestone: 'FAIRING_JETTISON' }, seconds: 0.2 }, { id: 'jettison+2s', trigger: { milestone: 'FAIRING_JETTISON' }, seconds: 2 }]));
+  for (const id of ['jettison+0.2s', 'jettison+2s']) {
+    await page.waitForFunction((want) => (window as unknown as { __app: AppHooks }).__app.pictureStop()?.id === want, id, { timeout: 5 * 60_000, polling: 250 });
+    await frames(page, 60);
+    const lights = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.frameLights().map((l) => `${l.kind} ${l.intensity.toPrecision(3)} at ${l.distance.toFixed(1)} m`));
+    const emitters = await page.evaluate(() => ((globalThis as unknown as { __core: { renderer: { meterInput(): { emissive?: unknown[] } | null } } }).__core.renderer.meterInput()?.emissive ?? []));
+    console.log(`[white] k-cabin-${id}: the frame's lights ${JSON.stringify(lights)}; the emitters told to the meter ${JSON.stringify(emitters)}`);
+    await whiteDiagnosis(page, `k-cabin-${id}`);
+    if (id === 'jettison+0.2s') await lookPairs(page, `k-cabin-${id}`);
+    console.log(`[white] k-cabin-${id}: resuming from ${await app()}`);
+    await page.evaluate(() => (window as unknown as { __app: { resumeFromPictureStop(): void } }).__app.resumeFromPictureStop());
+  }
+  await expectNoErrors(page, pageLog);
+});
+
+test('k-cabin-later: the cabin at the second stage\'s separation (lunar-direct, MET 9:39) and at the lunar lift-off (qa-lunar-surface, the ascent stage fired) (item 2)', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('k-cabin-later'), 'not in STABILITY_SCENES (named whole: k-cabin-later)');
+  await openPage(page, url('scenario=lunar-direct&pilot=1&view=cockpit'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.setPictureStops([{ id: 'sep2', trigger: { milestone: 'STAGE_SEP_2' } }]));
+  await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.pictureStop() !== null, undefined, { timeout: 6 * 60_000, polling: 500 });
+  await frames(page, 120);
+  await whiteDiagnosis(page, 'k-cabin-sep2');
+  await lookPairs(page, 'k-cabin-sep2');
+  await openPage(page, url('scenario=qa-lunar-surface&view=cockpit'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await ignite(page);
+  await frames(page, 180);
+  await whiteDiagnosis(page, 'k-cabin-lunar-liftoff');
+  await lookPairs(page, 'k-cabin-lunar-liftoff');
+  await expectNoErrors(page, pageLog);
+});
+
+test('c4-splash: the splashdown (qa-drogues flown down by the pilot) 0.2 s after the splash, the chase camera (item 1)', async ({ page, pageLog }) => {
+  test.skip(!curveWanted('c4-splash'), 'not in STABILITY_SCENES (named whole: c4-splash)');
+  await openPage(page, url('scenario=qa-drogues&pilot=1&view=chase'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.setPictureStops([{ id: 'splash+0.2s', trigger: { event: 'splash', active: true }, seconds: 0.2 }]));
+  await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.pictureStop() !== null, undefined, { timeout: 9 * 60_000, polling: 500 });
+  const sun = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
+  console.log(`[curve] c4-splash: held 0.2 s after the splash, the sun ${sun.toFixed(1)} deg over the horizon`);
+  await frames(page, 30);
+  await lookPairs(page, 'c4-splash');
+  await expectNoErrors(page, pageLog);
 });

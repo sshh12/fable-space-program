@@ -109,7 +109,11 @@ test('core fixed GPU budget at 1440p, 1.5 M triangle scene, CPU frame time', asy
     for (const ab of (process.env['CORE_PERF_AB'] ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '')) {
       const rows: string[] = [];
       for (const on of [false, true, false, true]) {
-        await page.evaluate(({ stage, v }) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ [stage]: v }), { stage: ab, v: on });
+        // (Round picture-stability 4, item 4: `every=<n>` or `mapDelay=<n>` A/Bs a knob of the meter's readback against
+        // its default, 'on' being the value: `__core.setMeterReadback`.)
+        const knob = /^(every|mapDelay)=(\d+)$/.exec(ab);
+        if (knob) await page.evaluate(({ k, v }) => void (globalThis as unknown as { __core: { setMeterReadback(r: Record<string, number>): unknown } }).__core.setMeterReadback({ every: 1, mapDelay: 0, [k]: v }), { k: knob[1]!, v: on ? Number(knob[2]) : knob[1] === 'every' ? 1 : 0 });
+        else await page.evaluate(({ stage, v }) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ [stage]: v }), { stage: ab, v: on });
         const raw = await measure(page, 330);
         const m = summarise(raw);
         const c = (k: string): string => (m.core[k] ?? 0).toFixed(3);
