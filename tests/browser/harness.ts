@@ -789,6 +789,20 @@ export async function recordBaseline(
   for (let a = 0; a < captures.length; a++) {
     for (let b = a + 1; b < captures.length; b++) {
       const d = imageDifference(captures[a]!, captures[b]!);
+      // WHERE two loads differ, said at once: the lead has to name the element in the manifest (`notExact`),
+      // and a count without a place sends him to record again to find it.
+      if (d.maxAbs > 0) {
+        const A = PNG.sync.read(captures[a]!);
+        const B = PNG.sync.read(captures[b]!);
+        const places: string[] = [];
+        let count = 0;
+        for (let p = 0, i = 0; p < A.width * A.height; p++, i += 4) {
+          if (A.data[i] === B.data[i] && A.data[i + 1] === B.data[i + 1] && A.data[i + 2] === B.data[i + 2]) continue;
+          count++;
+          if (places.length < 8) places.push(`(x ${p % A.width}, y ${Math.floor(p / A.width)}: ${A.data[i]}/${A.data[i + 1]}/${A.data[i + 2]} against ${B.data[i]}/${B.data[i + 1]}/${B.data[i + 2]})`);
+        }
+        console.log(`[baseline] ${name}: loads ${a + 1} and ${b + 1} differ in ${count} pixel(s): ${places.join(', ')}${count > places.length ? ', ...' : ''}`);
+      }
       self = { ...d, meanAbs: Math.max(self.meanAbs, d.meanAbs), p999: Math.max(self.p999, d.p999), maxAbs: Math.max(self.maxAbs, d.maxAbs), differingFraction: Math.max(self.differingFraction, d.differingFraction) };
     }
   }
