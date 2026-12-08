@@ -2,33 +2,72 @@
 
 ## Builder 4 (from 2026-12-08; the lead's items 1 to 5)
 
-STATE (builder 4, always true): ITEM 1 (the white disc in a nozzle): THE LAW COMMITTED (f823d98b; THE DEFINITIONS'
-HASH MOVES 321784b8dee7e19c -> afd9970165a858d1 by nine engine visual files, no simulation field): a nozzle's heat by
-its wall's law from the part's data, the same at x1, physics warp and rails (unit-proven to 1e-6 K; and FLOWN, pages
-of eafd7ddc: the real session's Lyra-A 1019.0 K at 5 s and 542.9 K at 60 s after its cut both at x1 and on rails,
-260 K an hour on). THE DISC'S CAUSE NOT YET NAMED - RULED OUT, by the flight (out/scratch/fleet-pads/b4/jobA.log):
-the renderer's glow (cold within the hour on rails), and the effects' residual flame as the mission flew it (rails are
-granted only when the craft stops turning: 3.17 s after the cut, `shutdownAge` frozen at 3.008 s, residual
-exp(-3/0.25) = 6e-6, no engine plume drawn). FOUND ON THE WAY: on rails the simulation's RCS levels freeze as they
-were (0.055 for a whole day) and the effects draw that RCS plume all day (the lit white dome at the top right of the
-mission picture fits it; a request to the effects not yet written). LEADING CANDIDATE, under test: the Sun seen in
-the bell - the mission's Sun is ahead of the nose, beyond the craft, and a bell's inside seen from behind reflects
-the forward directions; the hot sections' vertex occlusion is 1. Job C (gpu-shared, queued over an hour behind
-another builder's job; log jobC.log) flies the cold engine with the Sun pinned ahead of the nose, the lab's before
-and after for five engines, and the turntable's second look. ITEM 4: two faults found - (a) the previous craft
-dithered round the new one on the turntable (a departure fades 1.2 s; cure written, unit-proven, NOT COMMITTED until
-job C's later picture confirms the cause) and (b) the Azimuth on LC-1's heavy mount (app's: app-integration-42).
-ITEM 5 PICTURED (faces 1.8e-15 m apart, no gap, no intersection). ITEM 3 RESOLVED (6836bc95). Item 2: spec written,
-not flown; by count (out/scratch/fleet-pads/b4/siteDraws.ts) the near pad alone issues about 290 G-buffer draws and
-some 100 per shadow cascade. The whole unit gate not run yet.
+STATE (builder 4, always true): ITEM 1: THE DISC IS THE EFFECTS' - REQUEST vfx-15, NOT CURED HERE (the mission's own
+state, flown headless: rails began with an RCS level of 0.075 and held it fifteen hours to the picture's moment; the
+effects draw plumes from levels rails froze - reproduced a day on rails, gone without the effects). The renderer's
+glow, the Sun in the bell, a see-through and the engine's residual flame are ruled out by measurement (section Item 1).
+THE LAW COMMITTED (f823d98b; THE DEFINITIONS' HASH MOVES 321784b8dee7e19c -> afd9970165a858d1, nine engine visual
+files, no simulation field): a nozzle's heat from its wall's data, the same at x1, physics warp and rails; pictured
+before | after for five engines. ITEM 4: the previous craft dithered round the new one on the turntable - CURED
+(21ce2912, unit-proven; its turntable picture NOT YET FLOWN); the Azimuth on LC-1's heavy mount - the app's
+(app-integration-42). ITEM 5 PICTURED (the faces 1.8e-15 m apart). ITEM 3 RESOLVED (6836bc95; the legs' picture NOT
+flown). ITEM 2: measurement queued (class gpu, log out/scratch/fleet-pads/b4/jobD.log); by count the near pad alone
+issues about 290 G-buffer draws and some 100 a shadow cascade. NOT RUN YET: the image gate (item 1 may move views with
+a hot nozzle: a burn's equilibrium is as before, its first seconds are not), the whole unit gate.
 
 | Item | State | Commit |
 |---|---|---|
-| 1 The nozzle's white disc | under way: reproduction spec 0323796d; the law of a nozzle's heat from the part's data (nozzleHeat.ts) | - |
-| 2 The site's main-thread cost on the pad | measurement spec written (site-cpu.perf.spec.ts, ca560fd9), not flown | - |
+| 1 The nozzle's white disc | the effects' (frozen RCS levels on rails): request vfx-15; the law of a nozzle's heat from the part's data | f823d98b, c09eec0a |
+| 2 The site's main-thread cost on the pad | measurement spec (site-cpu.perf.spec.ts), queued | ca560fd9 |
 | 3 vehicle-pad-17 (the frame's one upload budget) | the site's geometry in the frame's one budget, proof by counts; resolved | 6836bc95, 6b303a3b |
-| 4 The turntable, every craft | contact sheet tool written, not flown | - |
-| 5 A Kestrel docked at the Atoll | the lab's docked scene (`dock=`), not flown | 7949683a |
+| 4 The turntable, every craft | eight looked at; the departed craft's ghost cured; the Azimuth's pad: app-integration-42 | 21ce2912 |
+| 5 A Kestrel docked at the Atoll | the lab's docked scene (`dock=`), pictured | 7949683a |
+
+### Item 1: the nozzle's white disc (the law f823d98b; the cause: request vfx-15)
+
+WHAT THE DISC IS NOT, measured (tests/browser/vehicle/nozzle-cool.spec.ts; logs out/scratch/fleet-pads/b4/jobA.log,
+jobC.log; pictures out/screens/fleet-pads/b4-nozzle/flight/ and lab-backlit/):
+- NOT THE NOZZLE'S GLOW. The vessel feature's nozzle temperature has followed the universe's clock (snapshot.ut, not
+  frames) since the vehicle-pad round; flown in the real session (qa-trans-earth, the Lyra-A burnt 10 s and cut,
+  pages of eafd7ddc): 1094 K at the rails' start 3.17 s after the cut, 1019.0 K at 5 s and 542.9 K at 60 s BOTH at x1
+  AND ON RAILS, 260 K an hour and a day on: cold. Days after a burn it is dark metal.
+- NOT THE SUN IN THE BELL: the cold engine with the Sun pinned ahead of the nose - the mission picture's light - in
+  the game's environment (flight-backlit-sun-ahead.png, the meter at EV 2): the bell dark.
+- NOT A MATERIAL WITHOUT ITS TEXTURE OR A SEE-THROUGH: the same picture, and every lab picture (below).
+- NOT THE ENGINE'S RESIDUAL FLAME AS THE MISSION FLEW IT: the mission's own state (the golden flight's pilot flown
+  headless to its coast home, out/scratch/fleet-pads/b4/coastState.ts, log coastState.log): rails began 8.14 s after
+  the Lyra-A's shutdown (the trans-Earth trim under physics warp first), exp(-8.14 / 0.25) = 0.
+WHAT IT IS: THE EFFECTS DRAW FROM MODULE STATES THAT RAILS FROZE. In the same state RAILS BEGAN WITH AN RCS LEVEL OF
+0.075 (the trim still firing) and it stood so for the 54,289 s to the Moon's sphere exit, the picture's moment; the
+effects draw an RCS plume from any level (reproduced: rails-1d-vfx-novfx.png, an RCS plume at 0.055 a day on rails,
+gone without the effects package). The white dome at the top right of the mission picture is that plume; the centred
+disc is, by this package's reading, the trim's aft jets merged behind the stage seen end-on - REQUEST vfx-15 (on rails
+nothing fires; a flame's age is the universe's seconds), with the simulation's side (levels and shutdownAge are
+hashed state: the lead's) named there. NOT CURED HERE: the effects are not this package's.
+
+THE LAW (f823d98b; THE DEFINITIONS' HASH MOVES 321784b8dee7e19c -> afd9970165a858d1): src/render/vehicle/nozzleHeat.ts.
+A nozzle's hot section is a thin wall radiating from its outer face and heated from the gas side while the engine
+fires, C dT/dt = q_gas - e sigma (T^4 - Tc^4); in a steady burn it stands at hotTemp x throttle^0.2 (Bartz's h ~ pc^0.8
+and radiative equilibrium T ~ q^(1/4)); solved in closed form, so a step of N seconds is any steps adding up to N. The
+vessel feature hands it the universe's seconds since the frame before, whole (the other states take at most an hour a
+frame); a craft first seen firing stands at its wall's equilibrium, one first seen off stands cold. ITS NUMBERS ARE THE
+PART'S DATA (every engine.liquid visual file: hotTemp, coldTemp, wallHeatCapacity, wallEmissivity), with their source:
+the radiatively cooled extensions are niobium C-103 sheet under a silicide coating - 8,850 kg/m^3, mean specific heat
+about 330 J/(kg K) over 300 to 1,500 K, emissivity 0.85; 0.5 mm on the Lyra engines and the Wren-1V (1,460 J/(m^2 K)),
+0.6 mm on the Vela-2 / 2V (1,750), 0.8 mm on the Canopus-N's 200:1 bell (2,340); the boosters' (Atlas-9M, Wren-1)
+regeneratively cooled lips are oxidized Inconel 718, 1.2 mm (8,190 kg/m^3 x 480 J/(kg K): 4,720), emissivity 0.75;
+hotTemp 1,460 K (the steady burn's temperature as before), coldTemp 260 K. What they give (nozzleHeat.test.ts): the
+glow gone to the eye (800 K) 16.6 s after a full-thrust cut (Lyra, Wren-1V), 19.9 s (Vela), 26.6 s (Canopus), 60.7 s
+(the boosters' lips, whose glow is hotScale 0.6 of it); 600 K at 44 to 162 s. Before, the same law was code
+(tau = 6 (1400/T)^3 s) and its steps of rails' size landed up to 25 K from frames' (the old test's line).
+PICTURES, LOOKED AT (lab, no session, no effects; each engine at the bottom of its stage, burnt 30 s and cut; BEFORE =
+the old law's temperature set with the clock held, AFTER = the feature's own law over the jump; the Sun behind the
+camera and ahead of the nose): out/screens/fleet-pads/b4-nozzle/lab-backlit/sheet-<engine>.png for lunar-lyra-a,
+lunar-lyra-d, lunar-vela-2v, azimuth-wren-1v, albatross-canopus-n (rows 0 s, 5 s, 60 s, 1 h, 2 d; columns sun before |
+after, shadow before | after); every picture lab-<engine>-<t>-<sun>-<law>.png beside them. At 0 s both laws stand at
+1460 K: the lip an orange ring. At 5 s the old law had cooled to 936 K (nothing to see), the new one is at 1070 K (a
+dull red ring in the dark view). From 60 s both are cold: dark metal inside, lit by the Sun like the rest. No white
+disc in any.
 
 ### Item 5: a Kestrel docked at the Atoll's C port (7949683a; pictures on the pages of eafd7ddc)
 
@@ -54,7 +93,11 @@ a stippled shell round the whole stack, its payload's gold top seen through it -
 Each craft is its own vessel id on the turntable (`presentationVesselId`): a change of craft is a departure, and the
 vessel feature dithered the departed craft out over 1.2 s where the new one stands; the spec's picture falls inside
 it (reduced motion: no glide). Builder 3's two pictures could not show it (the Azimuth's ghost hides inside the
-Kestrel). The cure and its proof: see the STATE.
+Kestrel). CONFIRMED (FLEET_TURNTABLE_LATER_MS=3000, pages of f4c167a4, out/screens/fleet-pads/b4-turntable-later/
+crop-atoll-first-later.png): 3 s later the Atoll stands solid, its fairing white with its flag, SOLSTICE reading;
+the vehicle lab draws all three 6.6 m fairings solid (b4-turntable/lab/). CURED (21ce2912): `departedVessels` leaves
+no dithered copy of a craft STANDING ON THE GROUND that a vessel new to the snapshot replaces where it stood (the
+menu's swap); vessels in flight keep their fade (ghosts.test.ts). Its pictures: see the STATE.
 (b) THE AZIMUTH, A LIGHT CRAFT, HANGS OVER LC-1's HEAVY MOUNT on its own small clamps (crop-azimuth-base.png): the
 menu stands every craft on the first free pad whatever its class - the app's (`displayPad`): request
 app-integration-42. The medium crafts stand on the heavy mount too.
