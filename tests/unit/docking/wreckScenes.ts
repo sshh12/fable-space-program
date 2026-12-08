@@ -27,6 +27,11 @@
  * replica): `pileAHostWelds`, "A PILE A HOST WELDS" - its guarantees at the scene, held by wreckScenes.test.ts on a bare
  * island AND with every member entered through `UniverseHost.enter` by value (the piloted craft for its pilot's seat),
  * the island as the server's shard flies it (`recordOps`, `compactOutcomes`, the canonical cut).
+ *
+ * AND A FOURTH (contact-docking's builder 20, request contact-docking-12, for the client's ring across a weld AND THE LATER
+ * BREAK): `pileAHostWeldsAndBreaks`, "A PILE A HOST WELDS AND THEN BREAKS" - entered apart as the third; the pair budget
+ * welds a fairing panel into an escape tower more than 3 s after the scene's first touch, and within a second of the weld a
+ * striker cuts the welded body and the panel is a member again under `<its id>~2`; held the same two ways.
  */
 import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import { Prng } from '@/core/math/hash';
@@ -318,4 +323,178 @@ export function pileAHostWelds(s: Setup, pieces: readonly Vessel[], rules: Unive
   for (const v of covers) members.push({ vessel: v });
   const last = meets[WELD_PAIRS - 1]!;
   return { members, rules, ticks: Math.ceil((last + WELD_EVERY) * 120), welds: WELD_PAIRS - rules.contact.contactPairBudget, meets, startGap, closing };
+}
+
+/**
+ * A piece's ORIGIN `along` metres along the scenes' circular orbit and `across` off its plane, its CENTRE OF MASS AT THE
+ * ORBIT'S RADIUS and moving as the orbit does where that centre is, with `dz` across the plane. (A piece whose origin sits on
+ * the orbit with its centre of mass off it radially drifts along the orbit, 3/2 n x the offset a second: over the long
+ * approaches of a scene a host can enter, a pair of unlike pieces slides past the place it was meant to meet at.)
+ */
+function comAtRadius(v: Vessel, along: number, across: number, dz: number): void {
+  const angle = along / LEO;
+  const er = { x: Math.cos(angle), y: Math.sin(angle), z: 0 };
+  const et = { x: -Math.sin(angle), y: Math.cos(angle), z: 0 };
+  const com = quat.rotate(v.q, v.mp.com);
+  const radial = LEO - v3.dot(com, er);
+  v.r = { x: radial * er.x, y: radial * er.y, z: across };
+  const at = angle + v3.dot(com, et) / LEO;
+  v.v = { x: -LEO_SPEED * Math.sin(at), y: LEO_SPEED * Math.cos(at), z: dz };
+}
+
+/** A shared scene that welds and then breaks the welded body again (`pileAHostWeldsAndBreaks`): what it states besides its members. */
+export interface BreakScene extends SharedScene {
+  /** How far apart (`u5Gap`) every two members are at the start, at least, m, and how fast each slow pair closes, m/s (as `WeldScene`'s). */
+  startGap: number;
+  closing: number;
+  /** When the pile (the tower and the panel) touches, and when the trigger pair does, s from the start. */
+  meets: [number, number];
+  /** When the striker meets the tower, s from the start, and how fast, m/s. */
+  strikeAt: number;
+  strike: number;
+  /** The members by role: the tower (the body the weld makes), the panel (the piece welded into it and broken off again), the trigger pair, the striker. */
+  tower: string;
+  panel: string;
+  trigger: [string, string];
+  striker: string;
+}
+
+/** From the pile's touch to the trigger pair's (the weld), and from that to the strike, s. */
+export const BREAK_AFTER_TOUCH = 4;
+export const BREAK_AFTER_WELD = 0.5;
+/** Where in its tick the striker meets the tower (a fraction of the tick from its start). */
+export const STRIKE_PHASE = 0.25;
+
+/**
+ * THE PILE A HOST WELDS AND THEN BREAKS (`pileAHostWeldsAndBreaks`; request contact-docking-12, after builder 18's two tries):
+ * `pileTheWeldRuleTakes`' pile - an escape tower and a fairing panel of ONE wreck ('pile') and the 12 t capsule adapter of
+ * another ('striker') - TURNED SO THAT WHAT MET ALONG x MEETS ACROSS THE ORBIT'S PLANE (z), where the motion off the plane is
+ * the orbit's own oscillation at the mean motion n; ENTERED APART as `pileAHostWelds`' members are; with A TRIGGER PAIR OF TWO
+ * ESCAPE TOWERS of other wrecks ('trig-a', 'trig-b') beside it along the orbit, and the piloted capsule behind. Every number
+ * is the rules' (`rules`, default the pair budget stated at `PILE_PAIR_BUDGET`) or derived:
+ *
+ *  1. THE MEMBERS START APART: every two at least `startGap` = `claim.materialiseClearance` + 1 m apart as U5 measures it
+ *     (`u5Gap`; the tower and the panel exactly); the pile's two and the trigger's two close at `closing` = half
+ *     `contact.restitutionMinSpeed` (a resting contact, no bounce, under every crash tolerance), their momenta opposite (they
+ *     rest where they meet). Every centre of mass at the orbit's radius (`comAtRadius`): nothing drifts along it.
+ *  2. THE PANEL TOUCHES THE TOWER at `meets[0]` (the first touch of the scene) and rests on it; one pair in contact is within
+ *     the budget of one. THE TRIGGER PAIR meets at `meets[1]` = `meets[0]` + `BREAK_AFTER_TOUCH`: two pairs, over the budget,
+ *     and the slowest pair that touches - the pile, at rest - is WELDED (rule 'contact': the panel, the lighter, into the
+ *     tower; a `remove` and a `replace`) as the trigger pair comes within the pass's reach, MORE THAN 3 s AFTER THE FIRST
+ *     TOUCH. (The trigger's towers are each heavier than the panel and still closing when they touch: never the slowest.)
+ *  3. THE BREAK: the striker comes up the pile's axis from far below the plane (z(t) = z0 cos(n t) + (v / n) sin(n t), z0
+ *     such that it meets the tower where the pile rests) at `strike` = `PILE_STRIKE` and meets the tower at `strikeAt` =
+ *     `meets[1]` + `BREAK_AFTER_WELD` - WITHIN A SECOND OF THE WELD: the crash rule's g of the welded body is over the
+ *     panel's joint (as in `pileTheWeldRuleTakes`), THE JOINT THE WELD MADE IS CUT (a `split` of the welded body) and the
+ *     panel is a new member under the id of its next generation, `<panel>~2` (its own id retired by the weld).
+ *  4. THE PILOTED CRAFT IS NEVER TOUCHED AND NOT DESTROYED: behind the pile, `startGap` from the tower, the panel and the
+ *     striker where it meets the tower, as U5 measures it.
+ *  5. Flown `ticks` (a second past the strike). Deterministic: a function of its members.
+ */
+export function pileAHostWeldsAndBreaks(s: Setup, pieces: readonly Vessel[], rules: UniverseRules = wreckRules({ contactPairBudget: PILE_PAIR_BUDGET })): BreakScene {
+  const startGap = rules.claim.materialiseClearance + 1;
+  const closing = rules.contact.restitutionMinSpeed / 2;
+  const n = Math.sqrt(EARTH_MU / LEO ** 3);
+  const turn = quat.fromTo({ x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+  const turned = (piece: Vessel, wreck: string): Vessel => {
+    const v = debrisOf(piece, wreck, v3.zero());
+    v.q = quat.clone(turn);
+    return v;
+  };
+  const towerPiece = pieces.find((p) => p.mp.mass > 3000 && p.mp.mass <= 5000)!;
+  const panelPiece = pieces.find((p) => p.mp.mass > 1000 && p.mp.mass <= 2000)!;
+  const heavy = pieces.find((p) => p.mp.mass > 10000)!;
+  /** A pair, `hi` on the +z side of `lo` at `along`, `gap` apart (to a micrometre), closing at `closing` with opposite momenta. */
+  const pairAt = (lo: Vessel, hi: Vessel, along: number, gap: number): void => {
+    const ml = lo.mp.mass;
+    const mh = hi.mp.mass;
+    comAtRadius(lo, along, 0, (closing * mh) / (ml + mh));
+    comAtRadius(hi, along, 8, (-closing * ml) / (ml + mh));
+    for (let i = 0; i < 40 && Math.abs(vesselClearance(lo, hi) - gap) > 1e-6; i++) hi.r.z += gap - vesselClearance(lo, hi);
+  };
+  // A centre of mass's place across the plane is z0 cos(n t) + (vz / n) sin(n t); a pair touches when its centres' separation
+  // is what it is at the touch (the separation now less the pair's clearance: they move along z alone).
+  /** The offset across the plane of a piece's centre of mass from its origin (constant: no piece of the scene turns). */
+  const comZ = (v: Vessel): number => quat.rotate(v.q, v.mp.com).z;
+  /** Where a centre of mass is across the plane at `t`, from where it is now. */
+  const zAt = (v: Vessel, t: number): number => (v.r.z + comZ(v)) * Math.cos(n * t) + (v.v.z / n) * Math.sin(n * t);
+  /** When the pair (`lo`, `hi`, as placed) touches, s: the first root, by bisection (counted). */
+  const meetOf = (lo: Vessel, hi: Vessel): number => {
+    const Z = hi.r.z + comZ(hi) - lo.r.z - comZ(lo);
+    const dv = hi.v.z - lo.v.z;
+    const atTouch = Z - vesselClearance(lo, hi);
+    const sep = (t: number): number => Z * Math.cos(n * t) + (dv / n) * Math.sin(n * t) - atTouch;
+    let a = 0;
+    let b = 1;
+    for (let i = 0; i < 40 && sep(b) > 0; i++) b *= 2;
+    for (let i = 0; i < 100; i++) {
+      const m = (a + b) / 2;
+      if (sep(m) > 0) a = m;
+      else b = m;
+    }
+    return (a + b) / 2;
+  };
+  /** The clearance a pair closing at `closing` needs now to touch at `t`, its centres `atTouch` apart across the plane at the touch. */
+  const gapFor = (t: number, atTouch: number): number => (atTouch * (1 - Math.cos(n * t)) + (closing / n) * Math.sin(n * t)) / Math.cos(n * t);
+  // THE PILE: the tower about the plane, the panel on its +z side (where it lay on the tower's +x), `startGap` apart as U5 measures it.
+  const tower = turned(towerPiece, 'pile');
+  const panel = turned(panelPiece, 'pile');
+  let gap0 = startGap;
+  for (let i = 0; i < 40; i++) {
+    pairAt(tower, panel, 0, gap0);
+    const off = startGap - u5Gap(tower, panel);
+    if (Math.abs(off) < 1e-6) break;
+    gap0 += off;
+  }
+  const t0 = meetOf(tower, panel);
+  // THE TRIGGER PAIR along the orbit, `startGap` from the pile's two at least, meeting `BREAK_AFTER_TOUCH` after the pile.
+  const trigA = turned(towerPiece, 'trig-a');
+  const trigB = turned(towerPiece, 'trig-b');
+  let along = 2 * Math.max(rowRadius(tower), rowRadius(panel)) + startGap;
+  pairAt(trigA, trigB, along, 1);
+  const trigAtTouch = trigB.r.z + comZ(trigB) - trigA.r.z - comZ(trigA) - vesselClearance(trigA, trigB);
+  for (let i = 0; i < 60; i++) {
+    pairAt(trigA, trigB, along, gapFor(t0 + BREAK_AFTER_TOUCH, trigAtTouch));
+    const least = Math.min(...[trigA, trigB].flatMap((x) => [tower, panel].map((y) => u5Gap(x, y))));
+    if (least >= startGap) break;
+    along += startGap - least + 0.5;
+  }
+  const t1 = meetOf(trigA, trigB);
+  // THE STRIKER from below the plane onto the tower's -z side (where it came from -x), meeting it where the pile rests, A
+  // QUARTER INTO A TICK (`STRIKE_PHASE`): the crash rule's g is the impulse of the tick (ARCHITECTURE 7.4), and a striker
+  // that meets the tower in a tick's last sub-step carries a quarter of it before its own part is destroyed at the tick's
+  // end - its g then under the panel's joint (found flying this scene: a strike at 0.8 of a tick cut nothing).
+  const strikeAt = (Math.round((t1 + BREAK_AFTER_WELD) * 120) + STRIKE_PHASE) / 120;
+  const striker = turned(heavy, 'striker');
+  const zTower = tower.r.z;
+  tower.r.z = zAt(tower, t0) - comZ(tower);
+  comAtRadius(striker, 0, -30, PILE_STRIKE);
+  for (let i = 0; i < 40 && Math.abs(vesselClearance(striker, tower)) > 1e-6; i++) striker.r.z += vesselClearance(striker, tower);
+  const zMeet = striker.r.z + comZ(striker);
+  tower.r.z = zTower;
+  // THE CAPSULE behind the pile: `startGap` from the tower, the panel and the striker where it meets the tower, at least.
+  const capsule = orbiter(s.defs, 'alpha', 7, EARTH_MU, LEO);
+  const nearest = (): number => Math.min(u5Gap(capsule, tower), u5Gap(capsule, panel), u5Gap(capsule, striker));
+  let behind = startGap + rowRadius(capsule) + rowRadius(striker);
+  for (let i = 0; i < 60; i++) {
+    comAtRadius(capsule, -behind, 0, 0);
+    if (nearest() >= startGap) break;
+    behind += startGap - nearest() + 0.5;
+  }
+  comAtRadius(striker, 0, (zMeet - (PILE_STRIKE / n) * Math.sin(n * strikeAt)) / Math.cos(n * strikeAt) - comZ(striker), PILE_STRIKE);
+  const members: SceneMember[] = [{ vessel: capsule, pilot: PILOT }, { vessel: tower }, { vessel: panel }, { vessel: trigA }, { vessel: trigB }, { vessel: striker }];
+  return {
+    members,
+    rules,
+    ticks: Math.ceil((strikeAt + 1) * 120),
+    startGap,
+    closing,
+    meets: [t0, t1],
+    strikeAt,
+    strike: PILE_STRIKE,
+    tower: tower.id,
+    panel: panel.id,
+    trigger: [trigA.id, trigB.id],
+    striker: striker.id,
+  };
 }

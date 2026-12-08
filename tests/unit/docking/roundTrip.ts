@@ -26,7 +26,7 @@ import { flatTerrain } from '../session/fixtures';
 import { controls, input, PILOT, type Setup, type Unstamped } from '../sim-island/helpers';
 import { dockScene, middle } from './dockScenes';
 import { craftOf, place, type Drop } from './hardFall';
-import { islandOf, pileAHostWelds, pileTheWeldRuleTakes, shedPieces, wreckOfTens, type SharedScene } from './wreckScenes';
+import { islandOf, pileAHostWelds, pileAHostWeldsAndBreaks, pileTheWeldRuleTakes, shedPieces, wreckOfTens, type SharedScene } from './wreckScenes';
 
 const TPS = 120;
 
@@ -245,6 +245,7 @@ export const SHARED: readonly [string, (s: Setup, pieces: readonly Vessel[]) => 
   ['the wreck of tens of outcomes', wreckOfTens, 'collision'],
   ['the pile the weld rule takes', (s, p) => pileTheWeldRuleTakes(s, p), 'collision'],
   ['the pile a host welds', (s, p) => pileAHostWelds(s, p), 'vesselRemoved'],
+  ['the pile a host welds and then breaks', (s, p) => pileAHostWeldsAndBreaks(s, p), 'jointBroken'],
 ];
 
 /**

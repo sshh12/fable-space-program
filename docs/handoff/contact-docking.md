@@ -8,6 +8,10 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 20, RUNNING (section 25.5; context: about 260k tokens used): **REQUEST contact-docking-12 BUILT AND
+  RESOLVED (tests only, no src/sim change): `pileAHostWeldsAndBreaks`** - the pair budget welds a fairing panel into a tower
+  4.0 s after the scene's first touch, and 70 ticks later a striker splits the welded body: `pile~fairing#panel0~2`; held on a
+  bare island and through a host by value in both forms; in the round-trip sweep (54 of 54). The gate on its export: RUNNING.
 - 2026-12-08, builder 20, RUNNING (section 25; context: about 200k tokens used): **REQUEST contact-docking-13 RESOLVED.**
   70564adc's GATES: golden flight on its export 38 of 39 at d534fd6218d2189d, 596,915 steps (UNMOVED); the gate on its export
   2,439 passed, 4 red all known (wreckStream x2, headSnapshot, transport's proxy), no new red, the fleet's pins unmoved.
@@ -4180,3 +4184,12 @@ throttle) BY VALUE - the mission cannot be entered at those moments; these are m
 - NOT RUN: tests/net and the browser; tests/unit/fleet; the client's own probe (b14's dockProbe through the World harness) on
   a tree with the cure - the request's DETERMINISM TEST there is the client's to rerun; the golden flight's actual touchdown
   and lift-off moments (not enterable by value; their kind is in the sweep).
+
+### 25.5 Request contact-docking-12: A PILE A HOST WELDS AND THEN BREAKS (tests only; request resolved)
+`pileAHostWeldsAndBreaks` / `BreakScene` in tests/unit/docking/wreckScenes.ts; the request's Resolution has the scene, the
+numbers and what was learned (centres of mass at the orbit's radius; the weld rule takes the slowest touching pair; the
+strike's phase in its tick decides the cut). Held by wreckScenes.test.ts on a bare island and through a host by value in both
+forms (`flyHosted` now takes the scene and what holds of its start; `pileAHostWelds`' case flies as before): first touch
+13,344 (host: committed 13,348), the weld 4.0 s after it, the split 70 ticks after the weld, `pile~fairing#panel0~2` born of
+the welded body; alpha untouched; deterministic. Added to the round-trip sweep (54 scenes, the same bytes at every tick).
+On the working tree: wreckScenes.test.ts 6 of 6, the sweep 54 of 54, boundaries 93, check-stubs OK (`b20/break-own-1.log`).

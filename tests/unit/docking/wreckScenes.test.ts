@@ -7,7 +7,7 @@
  * island as a copy), as the client's harness and the server's shard enter vessels, on a host of a shared universe.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_UNIVERSE_RULES } from '@/core/contracts/net';
+import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import type { SimEvent } from '@/core/contracts/sim';
 import { createHash } from 'node:crypto';
 import { crashToleranceOf } from '@/sim/contact/damage';
@@ -16,7 +16,7 @@ import { decodeIsland, type AdvanceReport, type AppliedOp, type Island, type Mer
 import { vesselClearance, type Vessel } from '@/sim/vessel';
 import { hostRig } from '../../universe/hostRig';
 import { loadLibrary, PILOT, setup, type Setup } from '../sim-island/helpers';
-import { islandOf, PILE_PAIR_BUDGET, pileAHostWelds, pileTheWeldRuleTakes, shedPieces, TENS_START_GAP, u5Gap, WELD_EVERY, WELD_PAIRS, wreckOfTens, wreckRules, type SharedScene, type WeldScene } from './wreckScenes';
+import { BREAK_AFTER_TOUCH, BREAK_AFTER_WELD, islandOf, PILE_PAIR_BUDGET, pileAHostWelds, pileAHostWeldsAndBreaks, pileTheWeldRuleTakes, shedPieces, TENS_START_GAP, u5Gap, WELD_EVERY, WELD_PAIRS, wreckOfTens, wreckRules, type BreakScene, type SharedScene, type WeldScene } from './wreckScenes';
 
 let s: Setup;
 let pieces: Vessel[];
@@ -96,6 +96,72 @@ function holdsItsStart(scene: WeldScene): void {
   expect(scene.ticks).toBe(Math.ceil((scene.meets[WELD_PAIRS - 1]! + WELD_EVERY) * 120));
 }
 
+/** THE START OF THE PILE A HOST WELDS AND THEN BREAKS (its guarantees 1 to 4 as far as the start states them). */
+function holdsItsBreakStart(scene: BreakScene): void {
+  expect(scene.startGap).toBe(scene.rules.claim.materialiseClearance + 1);
+  expect(scene.closing).toBe(scene.rules.contact.restitutionMinSpeed / 2);
+  expect(contactTuning(scene.rules).contactPairBudget).toBe(PILE_PAIR_BUDGET);
+  expect(scene.members.filter((m) => m.pilot === PILOT).map((m) => m.vessel.id)).toEqual(['alpha']);
+  const vs = scene.members.map((m) => m.vessel);
+  let least = Infinity;
+  for (let i = 0; i < vs.length; i++) for (let j = i + 1; j < vs.length; j++) least = Math.min(least, u5Gap(vs[i]!, vs[j]!));
+  expect(least).toBeGreaterThanOrEqual(scene.startGap - 1e-6);
+  const v = (id: string): Vessel => vs.find((x) => x.id === id)!;
+  // The two slow pairs close at `closing` (the lower one up, the upper one down), under every crash tolerance of their parts.
+  for (const [lo, hi] of [
+    [scene.tower, scene.panel],
+    [scene.trigger[0], scene.trigger[1]],
+  ] as const) {
+    expect(v(lo).v.z - v(hi).v.z).toBeCloseTo(scene.closing, 12);
+    for (const p of [...v(lo).parts, ...v(hi).parts]) expect(crashToleranceOf(p, scene.rules), p.instanceId).toBeGreaterThan(scene.closing);
+  }
+  expect(scene.closing).toBeLessThan(scene.rules.contact.restitutionMinSpeed);
+  // The trigger's towers are each heavier than the panel; the striker comes at `strike`.
+  for (const id of scene.trigger) expect(v(id).mp.mass).toBeGreaterThan(v(scene.panel).mp.mass);
+  expect(v(scene.striker).v.z).toBe(scene.strike);
+  expect(scene.meets[1] - scene.meets[0]).toBeCloseTo(BREAK_AFTER_TOUCH, 6);
+  expect(Math.abs(scene.strikeAt - scene.meets[1] - BREAK_AFTER_WELD)).toBeLessThanOrEqual(1 / 120);
+  expect(scene.ticks).toBe(Math.ceil((scene.strikeAt + 1) * 120));
+}
+
+/** What a flight of the pile a host welds and breaks holds of it, on a bare island. */
+interface BreakFlown {
+  island: Island;
+  /** The first tick (from the start) at whose end the tower and the panel are within the pass's reach: the scene's first touch. */
+  firstTouch: number;
+  firstOutcome: number;
+  welds: { tick: number; vesselId: string; intoVesselId: string; rule: string }[];
+  /** `split` and `destroy` operations of the welded body (the tower), and the members born, each with its tick. */
+  breaks: { tick: number; op: string }[];
+  born: { tick: number; vesselId: string; from: string }[];
+  collisions: string[];
+}
+
+function flyBreak(scene: BreakScene, decodeFirst = false): BreakFlown {
+  let island = islandOf(s.deps, scene);
+  if (decodeFirst) island = decodeIsland({ ...s.deps, rules: scene.rules }, island.encode());
+  island.recordOps = true;
+  island.compactOutcomes = true;
+  const reach = contactTuning(scene.rules).speculativeMargin;
+  const out: BreakFlown = { island, firstTouch: -1, firstOutcome: -1, welds: [], breaks: [], born: [], collisions: [] };
+  for (let k = 0; k < scene.ticks; k++) {
+    const r = island.step();
+    for (const e of r.events) if (e.type === 'collision') out.collisions.push(`${e.vesselId} ${e.otherVesselId}`);
+    for (const w of r.merged ?? []) out.welds.push({ tick: k, vesselId: w.vesselId, intoVesselId: w.intoVesselId, rule: w.rule });
+    for (const a of r.arrivals) out.born.push({ tick: k, vesselId: a.vesselId, from: a.fromVesselId });
+    for (const o of r.ops) {
+      if (o.body.op === 'outcome' && out.firstOutcome < 0) out.firstOutcome = k;
+      if ((o.body.op === 'split' || o.body.op === 'destroy') && o.vesselId === scene.tower) out.breaks.push({ tick: k, op: o.body.op });
+    }
+    if (out.firstTouch < 0) {
+      const a = island.member(scene.tower)?.vessel;
+      const b = island.member(scene.panel)?.vessel;
+      if (a && b && vesselClearance(a, b) < reach) out.firstTouch = k;
+    }
+  }
+  return out;
+}
+
 /** What a flight of the pile a host welds through a host holds of it. */
 interface HostFlown {
   welds: { tick: number; vesselId: string; intoVesselId: string; rule: string }[];
@@ -114,6 +180,10 @@ interface HostFlown {
   destructive: number;
   members: number;
   hash: string;
+  /** Every `split` and `destroy` of the island and every member born, each with its tick from the entry; the first outcome's tick. */
+  structural: { tick: number; vesselId: string; op: string }[];
+  born: { tick: number; vesselId: string; from: string }[];
+  firstOutcome: number;
 }
 
 /**
@@ -124,13 +194,13 @@ interface HostFlown {
  * (the canonical cut, the rules' work bound); else as the client's harness holds its host (not shared, the canonical cut set
  * on the island). Flown the scene's `ticks` from the tick they entered at.
  */
-async function flyHosted(shared: boolean): Promise<{ scene: WeldScene; f: HostFlown }> {
+async function flyHosted<S extends SharedScene>(shared: boolean, make: (s: Setup, pieces: readonly Vessel[], rules: UniverseRules) => S, holds: (scene: S) => void): Promise<{ scene: S; f: HostFlown }> {
   // (The scene's rules, the default document with the pair budget stated: the directory and every island read the same.)
   const rg = await hostRig(wreckRules({ contactPairBudget: PILE_PAIR_BUDGET }), { recordOps: true, padDuties: false, shared });
   const hs = setup(rg.defs);
-  const scene = pileAHostWelds(hs, shedPieces(hs), rg.u.rules);
+  const scene = make(hs, shedPieces(hs), rg.u.rules);
   // (Held of the scene as it is made: the host takes its vessels and flies them.)
-  holdsItsStart(scene);
+  holds(scene);
   const own = scene.members.find((m) => m.pilot === PILOT)!.vessel;
   const ids = new Set(scene.members.map((m) => m.vessel.id));
   rg.u.account('ann');
@@ -140,6 +210,7 @@ async function flyHosted(shared: boolean): Promise<{ scene: WeldScene; f: HostFl
   rg.host.settle();
   const ops: AppliedOp[] = [];
   const welds: HostFlown['welds'] = [];
+  const born: HostFlown['born'] = [];
   const alphaTouched: string[] = [];
   let destructive = 0;
   rg.host.taps.push({
@@ -149,6 +220,12 @@ async function flyHosted(shared: boolean): Promise<{ scene: WeldScene; f: HostFl
       for (const w of report.merged ?? []) {
         const removed = report.ops.find((o) => o.body.op === 'remove' && o.vesselId === w.vesselId);
         welds.push({ tick: (removed ? removed.tick : NaN) - entered, vesselId: w.vesselId, intoVesselId: w.intoVesselId, rule: w.rule });
+      }
+      // (A member born: the tick of the `split` that made it.)
+      for (const a of report.arrivals) {
+        if (a.vesselId === a.fromVesselId) continue;
+        const split = report.ops.find((o) => o.body.op === 'split' && o.vesselId === a.fromVesselId);
+        born.push({ tick: (split ? split.tick : NaN) - entered, vesselId: a.vesselId, from: a.fromVesselId });
       }
     },
     events: (_source, list: readonly SimEvent[]) => {
@@ -184,6 +261,9 @@ async function flyHosted(shared: boolean): Promise<{ scene: WeldScene; f: HostFl
     destructive,
     members: island.members.length,
     hash: island.hash(),
+    structural: ops.filter((o) => o.body.op === 'split' || o.body.op === 'destroy').map((o) => ({ tick: o.tick - entered, vesselId: o.vesselId, op: o.body.op })),
+    born,
+    firstOutcome: (ops.find((o) => o.body.op === 'outcome')?.tick ?? NaN) - entered,
   };
   rg.host.dispose();
   return { scene, f };
@@ -305,12 +385,67 @@ describe('the shared scenes', () => {
       expect(f.destructive, name).toBe(0);
       expect(Math.max(...perSecond), name).toBeLessThan(scene.rules.limits.downstreamBytesPerSecond / 2);
     };
-    const { scene, f } = await flyHosted(true);
+    const { scene, f } = await flyHosted(true, pileAHostWelds, holdsItsStart);
     holds('a shared host', scene, f);
     // DETERMINISTIC: the same flight again, every operation of the island in its order and the island at the end.
-    const again = await flyHosted(true);
+    const again = await flyHosted(true, pileAHostWelds, holdsItsStart);
     expect([again.f.digest, again.f.hash, again.f.welds]).toEqual([f.digest, f.hash, f.welds]);
-    const harness = await flyHosted(false);
+    const harness = await flyHosted(false, pileAHostWelds, holdsItsStart);
     holds('a host as the client\'s harness holds it', harness.scene, harness.f);
   }, 600_000);
+
+  it('A PILE A HOST WELDS AND THEN BREAKS, ON A BARE ISLAND (request contact-docking-12): every two members start the rules\' materialiseClearance and a metre apart as U5 measures it; the panel rests on the tower, no outcome before that first touch; MORE THAN 3 s AFTER IT the pair budget welds the panel into the tower (rule \'contact\'); WITHIN A SECOND OF THE WELD the striker cuts the welded body (a split) and the panel is a member again under its next generation; the piloted craft never touched; one island from its bytes', () => {
+    const scene = pileAHostWeldsAndBreaks(s, pieces);
+    holdsItsBreakStart(scene);
+    const f = flyBreak(scene);
+    const reborn = `${scene.panel}~2`;
+    console.log(`the pile a host welds and breaks, a bare island: meets ${scene.meets.map((t) => t.toFixed(3)).join(', ')} s, strike ${scene.strikeAt.toFixed(3)} s, ${scene.ticks} ticks; first touch ${f.firstTouch}, first outcome ${f.firstOutcome}; welds ${f.welds.map((w) => `${w.vesselId} into ${w.intoVesselId} (${w.rule}) at ${w.tick}`).join('; ')}; the welded body ${f.breaks.map((b) => `${b.op} at ${b.tick}`).join(', ')}; born ${f.born.map((b) => `${b.vesselId} of ${b.from} at ${b.tick}`).join(', ')}; at the end ${f.island.members.map((m) => m.vessel.id).join(', ')}; retired ${f.island.retiredIds().join(', ')}`);
+    // THE FIRST TOUCH is the pile's, where the scene says; nothing is told before it.
+    expect(Math.abs(f.firstTouch - scene.meets[0] * 120)).toBeLessThan(120);
+    expect(f.firstOutcome).toBeGreaterThanOrEqual(f.firstTouch);
+    // THE WELD: the panel into the tower by the pair budget, more than 3 s after the first touch.
+    expect(f.welds.length).toBeGreaterThanOrEqual(1);
+    expect(f.welds[0]).toMatchObject({ vesselId: scene.panel, intoVesselId: scene.tower, rule: 'contact' });
+    const weld = f.welds[0]!.tick;
+    expect(weld - f.firstTouch).toBeGreaterThan(3 * 120);
+    // THE BREAK: within a second of the weld the welded body is cut, and the panel is born again under `<panel>~2`.
+    const cut = f.breaks.find((b) => b.tick > weld);
+    expect(cut).toMatchObject({ op: 'split' });
+    expect(cut!.tick - weld).toBeLessThan(120);
+    expect(f.born.find((b) => b.vesselId === reborn)).toMatchObject({ from: scene.tower, tick: cut!.tick });
+    expect(f.island.retiredIds()).toContain(scene.panel);
+    expect(f.island.member(reborn)).not.toBeNull();
+    // THE PILOTED CRAFT: never in a collision, there at the end.
+    expect(f.collisions.filter((c) => c.split(' ').includes('alpha'))).toEqual([]);
+    expect(f.island.member('alpha')).not.toBeNull();
+    expect(flyBreak(pileAHostWeldsAndBreaks(s, pieces), true).island.hash()).toBe(f.island.hash());
+  });
+
+  it('A PILE A HOST WELDS AND THEN BREAKS, ENTERED THROUGH A HOST BY VALUE (as the pile a host welds is entered; a host of a shared universe as the server\'s shard, and a host as the client\'s harness holds it): no U5 clearing pair among them; the host commits the pile on its first touch, no outcome before it; MORE THAN 3 s AFTER IT the pair budget welds the panel into the tower, a remove and a replace; WITHIN A SECOND the welded body is split and the panel is born again under its next generation; the piloted craft never touched and not destroyed; the same flight twice', async () => {
+    const holds = (name: string, scene: BreakScene, f: HostFlown): void => {
+      const touch = Math.min(...f.committed.filter((c) => c.vesselId === scene.tower || c.vesselId === scene.panel).map((c) => c.tick));
+      console.log(`the pile a host welds and breaks, through ${name}: committed ${f.committed.map((c) => `${c.vesselId} at ${c.tick}`).join(', ')}; first outcome ${f.firstOutcome}; welds ${f.welds.map((w) => `${w.vesselId} into ${w.intoVesselId} (${w.rule}) at ${w.tick}`).join('; ')}; ${f.structural.map((x) => `${x.op} ${x.vesselId} at ${x.tick}`).join(', ')}; born ${f.born.map((b) => `${b.vesselId} of ${b.from} at ${b.tick}`).join(', ')}; ${f.members} members at the end; ops digest ${f.digest}, hash ${f.hash}`);
+      expect(f.clearing, name).toEqual([]);
+      expect(Number.isFinite(touch), name).toBe(true);
+      expect(f.firstOutcome, name).toBeGreaterThanOrEqual(touch);
+      expect(f.welds.length, name).toBeGreaterThanOrEqual(1);
+      expect(f.welds[0], name).toMatchObject({ vesselId: scene.panel, intoVesselId: scene.tower, rule: 'contact' });
+      const weld = f.welds[0]!.tick;
+      expect(weld - touch, name).toBeGreaterThan(3 * 120);
+      expect(f.replaces, name).toBeGreaterThanOrEqual(1);
+      expect(f.removes, name).toBeGreaterThanOrEqual(1);
+      const cut = f.structural.find((x) => x.vesselId === scene.tower && x.tick > weld);
+      expect(cut, name).toMatchObject({ op: 'split' });
+      expect(cut!.tick - weld, name).toBeLessThan(120);
+      expect(f.born.find((b) => b.vesselId === `${scene.panel}~2`), name).toMatchObject({ from: scene.tower, tick: cut!.tick });
+      expect(f.alphaTouched, name).toEqual([]);
+      expect(f.alphaAtEnd, name).toBe(true);
+    };
+    const { scene, f } = await flyHosted(true, pileAHostWeldsAndBreaks, holdsItsBreakStart);
+    holds('a shared host', scene, f);
+    const again = await flyHosted(true, pileAHostWeldsAndBreaks, holdsItsBreakStart);
+    expect([again.f.digest, again.f.hash, again.f.welds, again.f.born]).toEqual([f.digest, f.hash, f.welds, f.born]);
+    const harness = await flyHosted(false, pileAHostWeldsAndBreaks, holdsItsBreakStart);
+    holds('a host as the client\'s harness holds it', harness.scene, harness.f);
+  }, 900_000);
 });
