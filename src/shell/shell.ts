@@ -1355,6 +1355,9 @@ export function createShell(deps: ShellDeps): Shell {
       if (top !== undefined) s.scrollTop = top;
     }
     lastName = name;
+    // The host is asked for the screen's hero BEFORE the screen reads what is drawn (its keys, its strip: heroArrival.ts),
+    // so that a hero the host draws at once is offered at once, with no frame without its keys.
+    frameHero(changed);
     tickChrome(st);
     v.live?.();
     if (!modal) {
@@ -1363,7 +1366,8 @@ export function createShell(deps: ShellDeps): Shell {
     }
     refreshScrollCues(root);
     scrimFollow = SCRIM_FOLLOW_S;
-    frameHero(changed);
+    // (Again, for a free area the chrome, the focus or the scroll moved: sent only when it changed.)
+    frameHero(false);
     moveMarkers();
     publishScrim(false);
   };

@@ -336,7 +336,7 @@ export interface ShellDeps {
    */
   spectate?: { ship?: boolean };
   /**
-   * What the stage shows now (`HeroShown`), read by the shell at every frame. Absent: the host draws every hero the
+   * What the stage shows now (`HeroShown`), read by the shell at its text clock (10 Hz) and whenever it builds a screen. Absent: the host draws every hero the
    * moment it is asked, and the shell offers its keys at once (what every host did until menu-round).
    */
   heroShown?(): HeroShown;
