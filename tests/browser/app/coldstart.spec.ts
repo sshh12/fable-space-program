@@ -22,7 +22,7 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { appUrl, assertDiscreteGpu, expect, saveScreenshot, test } from '../harness';
-import { recordGpuMade } from './menuDriver';
+import { gpuMadeBetween, recordGpuMade } from './menuDriver';
 
 test.setTimeout(15 * 60_000);
 
@@ -48,6 +48,14 @@ const shotName = (what: string): string => `coldstart${runName() ? `-${runName()
 const UNTIL_PLAY = process.env.COLDSTART_UNTIL === 'play';
 /** Seconds after the key is offered whose frame intervals are kept (the home bodies' heights are asked for at the offer). */
 const AFTER_KEY_SECONDS = 4;
+/**
+ * `COLDSTART_TRACE=1`: the seconds after the key is offered are recorded as a Chrome trace with the GPU process's own
+ * events (out/scratch/app-integration-1/traces/coldstart-<run>.json; the window begins at the page's mark
+ * `legs:begin:1`, so the legs' readers take it). FOR FINDING A CAUSE, NOT FOR A NUMBER: tracing costs every process
+ * time (the lead: a trace runs in class gpu, the numbers in gpu-quiet).
+ */
+const TRACE = process.env.COLDSTART_TRACE === '1';
+const TRACE_CATEGORIES = ['toplevel', 'gpu', 'gpu.dawn', 'disabled-by-default-gpu.dawn', 'gpu.service', 'viz', 'devtools.timeline', 'blink.user_timing', 'v8.gc'];
 /** A list of frame intervals in one line: how many, the median, those of 33 ms or more with their place and the seconds into the list at which each fell. */
 const intervalLine = (list: readonly number[]): { frames: number; median: number; longest: number; of33: { i: number; atS: number; ms: number }[] } => {
   const sorted = [...list].sort((a, b) => a - b);
@@ -220,9 +228,39 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
     window.__app!.resetCpu();
     return list;
   });
+  const tracePath = path.resolve('out', 'scratch', 'app-integration-1', 'traces', `coldstart-${runName() || 'run'}.json`);
+  if (TRACE) {
+    fs.mkdirSync(path.dirname(tracePath), { recursive: true });
+    await page.context().browser()!.startTracing(page, { path: tracePath, categories: TRACE_CATEGORIES });
+  }
+  const offeredAt = await page.evaluate(() => {
+    performance.mark('legs:begin:1');
+    return performance.now();
+  });
   // (No picture and no question of the page for these seconds: a screenshot stops the page's frames.)
   await page.waitForTimeout(AFTER_KEY_SECONDS * 1000);
   const intervalsAfterKey = await page.evaluate(() => window.__app!.rafIntervals());
+  if (TRACE) {
+    await page.context().browser()!.stopTracing();
+    console.log(`cold start: traced the seconds after the key is offered: ${tracePath} (they begin at the mark legs:begin:1)`);
+  }
+  // WHAT THE PAGE NOTED OF EVERY INTERVAL OF 33 ms OR MORE IN THOSE SECONDS (game.ts `longIntervals`, as the legs read
+  // them: the heights answered, the model textures, the shader work, what the device was asked to make, the frame
+  // function before it), and the slowest frame functions there by hook.
+  {
+    const to = await page.evaluate(() => performance.now());
+    const noted = await page.evaluate(([a, b]) => window.__app!.longIntervals().filter((l) => l.at > a && l.at <= b), [offeredAt, to] as const);
+    const made = await gpuMadeBetween(page, offeredAt, to);
+    for (const l of noted) {
+      const madeIn = made.filter((x) => x.at > l.at - l.ms && x.at <= l.at).map((x) => x.line);
+      console.log(`cold start, after the key is offered: ${l.ms.toFixed(1)} ms at ${((l.at - offeredAt) / 1000).toFixed(2)} s: the frame function before it ${l.previousFrameMs.toFixed(1)} ms; the heights ${l.heights.answered - l.heights.answeredBefore} answers (${((l.heights.bytes - l.heights.bytesBefore) / 1e6).toFixed(1)} MB)${l.intake ? `, the intake ${l.intake.waiting} waiting` : ''}; model textures ${l.textures.pendingBefore - l.textures.pending} ended, ${l.textures.total - l.textures.totalBefore} asked; shader work ${l.shaders.total - l.shaders.totalBefore} begun; the device was asked for ${madeIn.length}: ${madeIn.slice(0, 4).join('; ') || 'nothing'}`);
+    }
+    const slowest = await page.evaluate(() => window.__app!.cpuSlowest().slice(0, 3));
+    for (const f of slowest) {
+      const parts = Object.entries(f.hooks).filter(([, ms]) => ms >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, ms]) => `${k} ${ms.toFixed(1)}`).join(', ');
+      console.log(`cold start, after the key is offered, a slow frame function: frame ${f.frame}, ${f.total.toFixed(1)} ms: hooks ${parts}`);
+    }
+  }
   await page.waitForFunction(() => window.__test !== undefined, undefined, { timeout: 60_000 });
   expect(await page.evaluate(() => window.__test!.ready), 'the page is ready with no error').toBe(true);
   await assertDiscreteGpu(page);

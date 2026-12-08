@@ -52,6 +52,25 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   whether they are still Graphite's); (b) 333 / 400 ms about 1.5 s after the key with every frame function under 10
   ms and "in no script" - the moment of the old 500 ms, no longer the site's script: TO BE TRACED (LEGS_TRACE=1 on
   the production page, next).
+  RUN b6c1, THE COLD START TO PLAY (GPU-QUIET, three runs; "THE PAGE: the build of commit 2ae6d958d3aa"; the candidate
+  boot pack, 50 Mbit/s, packcache=1; 3 passed; log b6-c1-coldstart-quiet.log; records
+  out/app-integration-1/coldstart-packcache-1-candidate-boot-pack-b6c1{,-r2,-r3}.json): T1 MET IN ALL THREE, T2 MET.
+  | | c17 (bccb9237, arm a) | b6c1 now (2ae6d958) |
+  |---|---|---|
+  | the title | 3.13 to 3.22 s, 1.77 MB | 3.10 / 3.16 / 3.14 s, 1.82 MB (defs 0.35 MB, was 0.31) |
+  | THE FIRST FRAME (8 s, 25 MB) | 5.95 / 5.97 / 6.01 s, 14.9 to 15.9 MB | 5.46 / 5.48 / 5.42 s, 12.17 MB |
+  | it waits for | core.lighting 2.63 to 2.71 s | core.lighting 1.73 to 1.78 s (asked 2.59 to 2.65, existed 4.32 to 4.41); then the atmosphere's cloud marches; `core.bloomTemporal` and `core.histogramDisc` ARE NOT AMONG THE SLOWEST OR THE LAST: they did not move the title's wait |
+  | frame 0's function | 482 to 499 ms (`sky.prepare` 465 to 483) | 473.7 / 457.8 / 459.9 ms (`sky.prepare` 459.5 / 443.3 / 444.6: sky-lighting-14, held for the user) |
+  | PLAY (30 s, 150 MB) | 22.40 to 22.68 s, ~104.8 MB | 22.68 / 22.37 / 22.57 s, 104.98 / 104.55 / 104.27 MB |
+  Before Play nothing depends on the craft or the pad (the aimed ask is at the key): the cold start has one end; the
+  bytes after the key by end are the legs'. THE 25 PADS' DATA moved the definitions by +0.04 MB and nothing else of
+  the title's way.
+  A STALL THAT IS NEW, AFTER PLAY (no key pressed): THE 4 s AFTER THE KEY IS OFFERED HAVE 40 TO 44 INTERVALS OF 33 ms
+  OR MORE IN EVERY RUN (34.5 to 172.9 ms, from 1.15 s on, the display at 10 to 20 frames a second for some 3 s; "the
+  three seconds after the key": 25 to 27, NO MAIN-THREAD TASK OF 50 ms) where c17 had 4 (35, 69, 436, 35 ms). The
+  single 436 ms of c17 at 1.2 s (the moment of the legs' old 500 ms) is spread now over ~3 s: what the page and
+  the GPU process do there is to be named - coldstart.spec.ts now prints what the page noted of each interval and
+  can trace the window (COLDSTART_TRACE=1).
 
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
   not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S

@@ -23,6 +23,8 @@ export interface MenuHooks {
   display: { vehicleId: string; padId: string; explode: number; want: number } | null;
   transit: { u: number; holding: boolean; acknowledged: boolean; site: string; pad: string } | null;
   lastTransit: { steps: number[]; bounds: number[]; frameMs: number[]; handOverEv: number; handOverTarget: number; site: string; pad: string } | null;
+  /** The shell's next screens rastered ahead while the title stands (shell-menu-12): its state, the screens, and when (the page's clock, ms) they went in and came out. */
+  warm?: { state: string; screens: string[]; pictures: number; shownAt: number | null; removedAt: number | null };
 }
 
 export const hooks = (page: Page): Promise<MenuHooks> => page.evaluate(() => window.__menu!.hooks() as unknown as MenuHooks);

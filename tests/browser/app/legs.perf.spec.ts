@@ -205,6 +205,10 @@ test('the menu\'s legs at 2560 x 1440: every display interval of 33 ms or more f
       }
     };
 
+    // Where the shell's raster ahead of the next screens stood when the key was pressed (shell-menu-12: the hub's and
+    // "Choose a craft"'s first paints were Chrome's first-use compiles in run l2t).
+    const atKey = await page.evaluate(() => ({ now: performance.now(), warm: (window.__menu!.hooks() as { warm?: unknown }).warm ?? null }));
+    console.log(`legs: at the title's key (${(atKey.now / 1000).toFixed(2)} s on the page's clock): the shell's raster ahead ${JSON.stringify(atKey.warm)}`);
     let from = await begin();
     await key(page, 'Enter', 'hub/play');
     await key(page, 'Enter', 'deploy/vehicle');
