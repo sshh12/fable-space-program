@@ -657,9 +657,11 @@ THE STATE (true at every commit of this section; the newest commit is the truth)
 
 - NOT MET, FIRST: THE LINE ("no display interval of 33 ms or more because heights arrive, on the production page")
   IS NOT SHOWN HELD - the production page has not been flown with this round's commits yet (see the last lines
-  of this list for the run when it has). QUEUED at 05:05Z (the machine's clock): `STACK_NAME=fsp-terrain-core
+  of this list for the run when it has). QUEUED at 05:37Z (the machine's clock; a first queueing in class gpu
+  at 05:05Z was stopped at 05:36Z, still waiting for the stack slot and nothing of it run, on the lead's word that
+  this line's run is flown in class gpu-quiet): `STACK_NAME=fsp-terrain-core
   STACK_BOOT_PACK=d5568d26a82417ffeb20846be8e907ec LEGS_LINK_MBIT=50 LEGS_QUERY=packcache=1 LEGS_RUN=terrain-core-r2
-  npm run stack -- --page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu -- npx playwright test
+  npm run stack -- --page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu-quiet -- npx playwright test
   tests/browser/app/legs.perf.spec.ts --project=perf` (the page: the build of HEAD when the stack comes up, from
   73cc5fc6 on); log out/scratch/terrain-core/legs-production-r2.log, record
   out/app-integration-1/legs-production-terrain-core-r2.json. READ THE LOG FIRST if this line is the last.
