@@ -3,6 +3,8 @@
  * the shell listed a craft the player had only been seated in as "Kept - NO END DATE" in My Ships until the next
  * launch rolled it back). `stores.ships` of a `LocalSession` lists a spawned craft from the session's first
  * flight to it; until then it is a seat on a pad, and the pads store says that it stands there ('reserved').
+ * Since request session-switch-14 a flown craft that has not left its pad (the clamps' release) goes back to the hangar
+ * when its pilot leaves it, as a never-flown one does: the first case's last lines are restated.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
@@ -49,9 +51,12 @@ describe('stores.ships of a LocalSession', () => {
     expect(sim.stores.ships.get().map((s) => [s.vesselId, s.name, s.situation, s.sessionState])).toEqual([[second, 'Flown', 'prelaunch', 'flownHere']]);
     expect(padOf(second)).toMatchObject({ padId: heavy[1], state: 'occupied' });
     expect(told).toBeGreaterThan(before);
-    // It stays one when the pilot leaves it.
+    // RESTATED BY REQUEST session-switch-14 (it asserted "it stays one when the pilot leaves it"): flown, but still in its
+    // clamps, it has not left its pad - left there, it goes back to the hangar, and the list has no ship.
     expect(await sim.universe.detach()).toEqual({ ok: true });
-    expect(sim.stores.ships.get().map((s) => [s.vesselId, s.sessionState])).toEqual([[second, 'idle']]);
+    expect(sim.directory.vessels.has(second)).toBe(false);
+    expect(sim.stores.ships.get()).toEqual([]);
+    expect(padOf(second)).toBeUndefined();
     sim.dispose();
   });
 
