@@ -12,11 +12,15 @@
  * apart: the staging lock, a maneuver node due in seconds (the burn panel, pulsing) held by SAS maneuver, the
  * Moon targeted, a prediction on the landing target's panel, a skin near its limit (the entry panel), two
  * notifications, the map view, the cockpit view, the key help, the mission failed. Per arm: the raster pipelines
- * compiled before the mark and after it, by label, and the longest raster waits after it. THE PROOF: with the
- * warm-up, NO raster pipeline is compiled after the mark; the arm without it says what the warm-up moved.
+ * compiled before the mark and after it, by label, and the longest raster waits after it. THE LINE (the lead's
+ * decision, flight-view round 2: the wait a frame feels, not a count of compiles): with the warm-up, NO RASTER FLUSH
+ * AFTER THE MARK WAITS LONGER THAN HALF A FRAME AT 60 HZ (8.3 ms; `RasterDecoderImpl::DoEndRasterCHROMIUM::Flush`);
+ * the count of pipelines compiled after the mark is printed (a partial repaint's 'w/ msaa load' variants of 0.0 to
+ * 0.2 ms each remain), and every box of the warm copies lies inside their frame (`warm.outside` 0: Chrome rasters
+ * nothing outside it). The arm without the warm-up says what the warm-up moved. A perf spec of its own class: it
+ * asserts a wait, so it is flown in class gpu, three flights (`--repeat-each=3`), all under the line.
  *
- *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/flight-ui/hudWarm.spec.ts --project=functional
- *   (class gpu: it traces the GPU process; it asserts no time)
+ *   node tools/dev/heavy.mjs --class=gpu -- npx playwright test tests/browser/flight-ui/hudWarm.spec.ts --project=functional --repeat-each=3
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,9 +44,12 @@ interface TraceEvent {
   dur?: number;
   args?: { label?: unknown };
 }
+/** Half a frame at 60 Hz, ms: the longest a raster flush after the mark may wait with the warm-up. */
+const HALF_FRAME_MS = 8.3;
+
 interface Arm {
   warm: boolean;
-  hook: { state: string; roots: number; shownAt: number | null; removedAt: number | null };
+  hook: { state: string; roots: number; shownAt: number | null; removedAt: number | null; outside: number };
   before: Compile[];
   after: Compile[];
   rasterWaitsAfter: number[];
@@ -57,7 +64,7 @@ async function flyArm(warm: boolean): Promise<Arm> {
     const context = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
     const page: Page = await context.newPage();
     fs.mkdirSync(OUT, { recursive: true });
-    const file = path.join(OUT, `hud-warm-${warm ? 'on' : 'off'}.json`);
+    const file = path.join(OUT, `hud-warm-${warm ? 'on' : 'off'}-${test.info().repeatEachIndex}.json`);
     await browser.startTracing(page, { path: file, categories: ['gpu', 'gpu.dawn', 'blink.user_timing'] });
     await openPage(page, `/labs/flight-ui/?scene=lowOrbit&view=chase${warm ? '' : '&warm=0'}`, { timeoutMs: 300_000 });
     await assertDiscreteGpu(page);
@@ -124,21 +131,23 @@ async function flyArm(warm: boolean): Promise<Arm> {
   }
 }
 
-test("the HUD's later looks are rastered at its mount: no raster pipeline is compiled when a flight first shows them", async () => {
+test("the HUD's later looks are rastered at its mount: no raster flush waits longer than half a frame when a flight first shows them", async () => {
   const off = await flyArm(false);
   const on = await flyArm(true);
+  console.log(`[hud-warm] FLIGHT ${test.info().repeatEachIndex + 1}`);
   for (const a of [off, on]) {
     console.log(`[hud-warm] arm ${a.warm ? 'ON' : 'OFF'}: the warm-up ${JSON.stringify(a.hook)} (ms from the mark hud:later)`);
-    console.log(`[hud-warm]   raster pipelines compiled before the mark: ${a.before.length}; after it: ${a.after.length}; the longest raster waits after it ${a.rasterWaitsAfter.join(', ')} ms`);
+    console.log(`[hud-warm]   raster pipelines compiled before the mark: ${a.before.length}; after it: ${a.after.length} (${a.after.reduce((t, c) => t + c.ms, 0).toFixed(1)} ms); the longest raster waits after it ${a.rasterWaitsAfter.join(', ')} ms (the line: ${HALF_FRAME_MS} ms)`);
     for (const c of a.after) {
       const at = [...a.steps].reverse().find((s) => s.atMs <= c.atMs);
       console.log(`[hud-warm]   after the mark +${c.atMs} ms (${at ? at.name : 'before the first step'}), ${c.ms} ms: ${c.label}`);
     }
     if (a.warm && a.hook.shownAt !== null) for (const c of a.before.filter((x) => x.atMs >= a.hook.shownAt! - 50 && x.atMs <= a.hook.removedAt! + 200)) console.log(`[hud-warm]   at the warm-up ${c.atMs} ms, ${c.ms} ms: ${c.label}`);
   }
-  fs.writeFileSync(path.join(OUT, 'hud-warm-arms.json'), JSON.stringify({ off, on }, null, 2));
+  fs.writeFileSync(path.join(OUT, `hud-warm-arms-${test.info().repeatEachIndex}.json`), JSON.stringify({ off, on }, null, 2));
   expect(on.hook.state, 'the warm-up ran').toBe('done');
   expect(on.hook.roots).toBeGreaterThan(0);
+  expect(on.hook.outside, "boxes of the warm copies outside their frame (not rastered)").toBe(0);
   expect(off.hook.state).toBe('off');
-  expect(on.after.map((c) => `${c.atMs} ms: ${c.label}`), 'raster pipelines compiled after the mark, with the warm-up').toEqual([]);
+  expect(on.rasterWaitsAfter[0] ?? 0, `the longest raster flush after the mark, with the warm-up (compiles after it: ${on.after.map((c) => `${c.atMs} ms ${c.ms} ms ${c.label}`).join(' | ')})`).toBeLessThanOrEqual(HALF_FRAME_MS);
 });

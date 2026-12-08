@@ -108,23 +108,37 @@ test('after the injection: the map on the Earth with the transfer to the Moon; t
   await mapShot(page, 'map-3b-moon-sphere-after-earth', 'moon');
 });
 
-test('the chase view under drogues and under mains (qa-drogues, then the mains staged)', async ({ page }) => {
-  await open(page, 'qa-drogues');
-  // The canopies open as the page starts: the framing eases onto them over about 1.5 s.
-  const ut0 = await page.evaluate(() => window.__test!.state()!.ut);
-  await page.waitForFunction((u) => window.__test!.state()!.ut > u + 3, ut0, { polling: 100, timeout: 120_000 });
-  await exposureSettled(page);
-  notes['chase-1-drogues'] = await page.evaluate(() => window.__app!.chaseFraming());
-  await saveScreenshot(page, SHOTS, 'chase-1-drogues');
-  await mapShot(page, 'map-8-drogues', 'earth');
-  await pressMap(page, 'chase');
-  const staged = await page.evaluate(() => window.__test!.commands!.stage());
-  notes['mains-stage'] = staged;
-  const ut1 = await page.evaluate(() => window.__test!.state()!.ut);
-  for (const [after, name] of [[3, 'chase-2-mains-plus-3s'], [12, 'chase-3-mains-plus-12s']] as const) {
-    await page.waitForFunction(([u, a]) => window.__test!.state()!.ut > u + a, [ut1, after] as const, { polling: 100, timeout: 120_000 });
-    await exposureSettled(page);
-    notes[name] = await page.evaluate(() => window.__app!.chaseFraming());
-    await saveScreenshot(page, SHOTS, name);
-  }
-});
+/**
+ * Item 1 (round 2: the subject fits the free area of the picture) at the round's two picture sizes: the drogues, then
+ * the mains staged - reefed at 8 % (+3 s), reefed at 30 % (+9 s), full (+18 s). Each picture's name carries its size
+ * (2560 x 1440 keeps round 1's names). The game passes the HUD's free area to the chase rig only once request
+ * app-integration-44 is done; the run's header names the commit.
+ */
+for (const [w, h] of [[2560, 1440], [1280, 720]] as const) {
+  test.describe(`${w} x ${h}`, () => {
+    test.use({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    const sfx = w === 2560 ? '' : `-${w}x${h}`;
+    test(`the chase view under drogues and under mains (qa-drogues, then the mains staged), ${w} x ${h}`, async ({ page }) => {
+      await open(page, 'qa-drogues');
+      // The canopies open as the page starts: the framing eases onto them over about 1.5 s.
+      const ut0 = await page.evaluate(() => window.__test!.state()!.ut);
+      await page.waitForFunction((u) => window.__test!.state()!.ut > u + 3, ut0, { polling: 100, timeout: 120_000 });
+      await exposureSettled(page);
+      notes[`chase-1-drogues${sfx}`] = await page.evaluate(() => window.__app!.chaseFraming());
+      await saveScreenshot(page, SHOTS, `chase-1-drogues${sfx}`);
+      if (w === 2560) {
+        await mapShot(page, 'map-8-drogues', 'earth');
+        await pressMap(page, 'chase');
+      }
+      const staged = await page.evaluate(() => window.__test!.commands!.stage());
+      notes[`mains-stage${sfx}`] = staged;
+      const ut1 = await page.evaluate(() => window.__test!.state()!.ut);
+      for (const [after, name] of [[3, 'chase-2-mains-plus-3s'], [9, 'chase-2b-mains-plus-9s'], [18, 'chase-3-mains-plus-18s']] as const) {
+        await page.waitForFunction(([u, a]) => window.__test!.state()!.ut > u + a, [ut1, after] as const, { polling: 100, timeout: 120_000 });
+        await exposureSettled(page);
+        notes[`${name}${sfx}`] = await page.evaluate(() => window.__app!.chaseFraming());
+        await saveScreenshot(page, SHOTS, `${name}${sfx}`);
+      }
+    });
+  });
+}

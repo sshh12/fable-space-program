@@ -257,7 +257,9 @@ interface FlightUiLabApi {
   /** A HUD notification, as a refusal or a milestone gives one. */
   notify(message: string, tone?: 'caution' | 'info'): void;
   /** Where the HUD's warm-up stands (`HudImpl.warm`). */
-  hudWarm(): { state: string; roots: number; shownAt: number | null; removedAt: number | null };
+  hudWarm(): { state: string; roots: number; shownAt: number | null; removedAt: number | null; outside: number };
+  /** The HUD's free area of the picture (`HudImpl.freeArea`; what the chase rig fits its subject in). */
+  freeArea(): { width: number; height: number; x0: number; y0: number; x1: number; y1: number } | null;
   /** Frames presented since boot. */
   frameCount(): number;
   gpuTimes(): Record<string, number[]>;
@@ -646,7 +648,8 @@ async function boot(): Promise<void> {
     stableSurfaceBound: () => 0,
     stableSurfaceBoundAt: () => 0,
   };
-  const chase = createChaseRig({ defs, terrain });
+  // The chase rig fits a subject larger than the craft in the HUD's free area (as the game is to: request app-integration).
+  const chase = createChaseRig({ defs, terrain, freeArea: () => hud.freeArea() });
   const cockpit = createCockpitRig({ defs });
   const map = createMapRig({ defs });
   const rigs: CameraRig[] = [chase, cockpit, map];
@@ -816,6 +819,7 @@ async function boot(): Promise<void> {
     setLate: (l) => Object.assign(late, l),
     notify: (message, tone) => hud.notify(message, tone),
     hudWarm: () => ({ ...hud.warm }),
+    freeArea: () => hud.freeArea(),
     frameCount: () => frameCount,
     gpuTimes: () => structuredClone(timer.samples()),
     resetTimes: () => timer.reset(),

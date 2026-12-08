@@ -2,7 +2,17 @@
 
 ## FLIGHT-VIEW (round of 2026-12-08; map-view + flight-ui + the chase camera's framing)
 
-STATE: THE IMAGE GATE (compare only, BASELINE_EXACT_TRIES=1, pages of 63443ec6, out/screens/flight-view/baselines):
+ROUND 2 STATE (running; everything below this block up to "ROUND 1" is round 2's):
+- ITEM 1 BUILT, NOT YET IN THE GAME: the chase rig fits its subject in the free area (fce3649f; src/camera), the HUD
+  states the free area (74f0c864, `HudImpl.freeArea`); src/app/game.ts must pass it - REQUEST app-integration-44 (one
+  line). Unit tests/unit/flight-ui/chaseCanopies.test.ts 22 green. Pictures: not yet flown.
+- ITEM 2 BUILT (74f0c864): burn word by what the burn does; launch panel names a target one can launch to. Unit
+  tests/unit/flight-ui/hudLines.test.ts 9 green. Pictures: not yet flown.
+- ITEM 3: src/core/ui/warmRoots.ts shared, the shell's copy replaced (14f2ec08), the HUD's removed (74f0c864); the warm
+  copies' left column wraps so every box is inside the frame (the 10.5 ms fill's suspected cause: the entry panel's
+  boxes ran off the foot of the copies). hudWarm.spec restated to the line (8.3 ms) - not yet flown.
+
+ROUND 1 STATE: THE IMAGE GATE (compare only, BASELINE_EXACT_TRIES=1, pages of 63443ec6, out/screens/flight-view/baselines):
 30 of 33 the same; NO map or HUD checkpoint moved (sweep-map-translunar max 0, sweep-hud-leo max 1 in tolerance,
 sweep-lunar-orbit, sweep-app-pad, sweep-app-cockpit, sweep-separation-debris, parachute-descent the same) - nothing
 of this round to re-record. 3 DIFFER, NOT BY THIS ROUND (a finding): pad-noon (8,970 px), pad-sunset (6,188),
