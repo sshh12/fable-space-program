@@ -566,7 +566,12 @@ test(`lunar-direct flown by the test pilot in the page, pad to ${UNTIL ?? 'splas
       expect(h.lastTransit?.site, 'the launch went to the home site').toBe(h.homeSite);
       expect(h.lastTransit?.pad, 'the launch went to the home pad').toBe(h.homePad);
       // (A screenshot stops the page's frames for its own time: each segment above ends before its picture.)
-      menuLegs = [
+      // THE LEGS ARE JUDGED ONLY ON THE PRODUCTION BUILD (the lead's decision of 2026-12-07): the dev server's page
+      // is unbundled modules with the heights fetched on the main thread, which no player gets - the product's line
+      // for these legs is tests/browser/app/legs.perf.spec.ts on the stack's built page.
+      const productionPage = await page.evaluate(() => [...document.querySelectorAll('script[type="module"][src]')].every((s) => !(s.getAttribute('src') ?? '').startsWith('/src/')));
+      if (!productionPage) console.log("menu: the legs are not judged on this page (the dev server's unbundled modules: no line of the product)");
+      if (productionPage) menuLegs = [
         { leg: 'title to "Choose a craft" (the turntable)', ...toHangar },
         { leg: '"Choose a craft" to "Choose a pad"', ...toPad },
         { leg: '"Choose a pad" to the briefing', ...toBriefing },

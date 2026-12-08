@@ -7,9 +7,10 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 ## 0. STATE (read first; the newest line is the truth)
 
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
-  not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; the stack's servers run an export of HEAD,
-  BUT ITS PRODUCTION PAGE IS BUILT FROM THE WORKING TREE - deploy/local/launcher.ts `buildClient` runs `npm run
-  stack:client` in the repository - so every page number says which files of others were in it):
+  not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S
+  --page=build PAGE IS THE BUILD OF THE COMMIT ITS SERVERS RUN - the header's line "THE PAGE: the build of commit
+  <sha>" goes with every number; before it the page was the working tree's build, so runs c11 to c14 had others'
+  uncommitted files in their pages and are not a baseline to the last tenth):
   - cold start (title, first frame by label, Play; three runs in one slot): `STACK_NAME=fsp-app-integration-1
     STACK_BOOT_PACK=d5568d26a82417ffeb20846be8e907ec COLDSTART_QUERY=packcache=1 COLDSTART_RUN=<run>
     COLDSTART_UNTIL=play npm run stack -- --page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu --
@@ -23,6 +24,17 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   titlePicturePipeline })` (startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the
   core's own always): the first frame no longer waits for `ocean.surface`. The direct path: the near sea begun
   with the starts too and the plain `warm()` - its first frame waits for every creation, as before ce0be86e.
+  QUEUED: run c15 (three cold starts to Play; log out/scratch/app-integration-1/logs/b5-c15-coldstart.log).
+  ITEM 3 READ FROM THE RECORD (run m5, pages of 54fc4b81; nothing re-flown): THE 8 PHASES OVER 6 ms ARE THE
+  RENDERER'S, NONE THE HOST'S - the app's own stages (views, input, controls, map, shell) 0.0 to 0.1 ms at p99 in
+  every one; `render` 4.8 to 11.2 ms at p99, of it the terrain 2.2 to 6.7 (`terrain.prepare` 4.9 to 7.3 ms in
+  single frames at the lunar surface) and the core's own 0.5 to 3.7: requests terrain-render-13 and core-13 (the
+  table per phase is in both). The session's `sim` 0.6 to 1.8, the scripted pilot 0.2 to 1.1, the cockpit 1.9 in
+  the cockpit view at touchdown, the sky 0.9 to 1.5 in single frames of the lunar lift-off: shares, not requested
+  apart. tli:align's one interval of 33.3 ms: a window whose frame function peaked at 4.0 ms and GPU p99 2.4 ms -
+  one missed vsync the record cannot attribute (no long-animation-frame entry is kept in flight): NOT LOCATED.
+  THE MENU'S LEGS IN THE MISSION SPEC (the lead's decision): kept, printed and asserted only when the page served
+  is the production build (no module script under /src/); on the dev server they are not judged.
 
 - 2026-12-04 01:10Z (the machine's clock), BUILDER 4, RUNNING: WHAT CAME AFTER THE LINE BELOW (run c14, the legs
   l1, menu.spec; the line below stands for runs c11 to c13 and for what was built up to 32f60691).
