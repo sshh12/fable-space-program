@@ -179,6 +179,36 @@ const SHADOW_DROP = 500;
 const LOW_SUN_SIN = Math.sin(3 * DEG);
 
 /**
+ * `v3.add(o, quat.rotate(q, v))` written into `out`: the same arithmetic in the same order (an item's place is the
+ * same to the bit), without the two objects a frame's every item made.
+ */
+function rotateAdd(out: Vec3, o: Vec3, q: Quat, vx: number, vy: number, vz: number): Vec3 {
+  const tx = 2 * (q.y * vz - q.z * vy);
+  const ty = 2 * (q.z * vx - q.x * vz);
+  const tz = 2 * (q.x * vy - q.y * vx);
+  const rx = vx + q.w * tx + (q.y * tz - q.z * ty);
+  const ry = vy + q.w * ty + (q.z * tx - q.x * tz);
+  const rz = vz + q.w * tz + (q.x * ty - q.y * tx);
+  out.x = o.x + rx;
+  out.y = o.y + ry;
+  out.z = o.z + rz;
+  return out;
+}
+
+/** `quat.mul(a, b)` written into `out` (not one of its inputs), the same arithmetic. */
+function mulInto(out: Quat, a: Quat, bx: number, by: number, bz: number, bw: number): Quat {
+  const x = a.w * bx + a.x * bw + a.y * bz - a.z * by;
+  const y = a.w * by - a.x * bz + a.y * bw + a.z * bx;
+  const z = a.w * bz + a.x * by - a.y * bx + a.z * bw;
+  const w = a.w * bw - a.x * bx - a.y * by - a.z * bz;
+  out.x = x;
+  out.y = y;
+  out.z = z;
+  out.w = w;
+  return out;
+}
+
+/**
  * A structure on its way: the worker's arrays (`built`), the generator's functions from its run without
  * geometry (`visual`), and - both in, the buffers written - its models.
  */
@@ -251,6 +281,20 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
   let lastUt = Number.NaN;
   const lodSelector = new LodSelector();
   const viewCull = new ViewCull();
+  /** The kept objects of `prepare`'s every item (a frame's hundreds of items made a dozen objects each). */
+  const itemAt: Vec3 = { x: 0, y: 0, z: 0 };
+  const itemQ: Quat = { x: 0, y: 0, z: 0, w: 1 };
+  const item0: MeshInstance & { prevOriginRelCam: Vec3; prevQ: Quat } = {
+    originRelCam: { x: 0, y: 0, z: 0 },
+    q: { x: 0, y: 0, z: 0, w: 1 },
+    prevOriginRelCam: { x: 0, y: 0, z: 0 },
+    prevQ: { x: 0, y: 0, z: 0, w: 1 },
+    bodyFixed: true,
+    castShadow: true,
+    emissiveScale: 1,
+    soot: 0,
+    fade: 1,
+  };
   const stats: SiteStats = { sites: 0, pads: 0, culled: 0, instances: 0, triangles: 0, shadowTriangles: 0, fading: 0, movingInstances: 0, lights: 0, updateMs: 0, building: 0, uploadBytes: 0 };
 
   const elevationOf = (site: LaunchSiteDef, pad: PadDef): number => {
@@ -618,7 +662,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
         const parent = { originRelCam: pose.centerRelCam, q: pose.qFixedToRoot, prevOriginRelCam: pose.prevCenterRelCam, prevQ: pose.prevQFixedToRoot };
         for (const pl of rt.placed) {
           const lit = st.night > 0.05 && (pl.visual.lights?.length ?? 0) > 0;
-          if (!lit && lodSelector.sizePx(v3.add(parent.originRelCam, quat.rotate(parent.q, pl.origin)), parent.q, ORIGIN, pl.reach) < MIN_STRUCTURE_PX) continue;
+          if (!lit && lodSelector.sizePx(rotateAdd(itemAt, parent.originRelCam, parent.q, pl.origin.x, pl.origin.y, pl.origin.z), parent.q, ORIGIN, pl.reach) < MIN_STRUCTURE_PX) continue;
           let item = 0;
           pl.visual.pose(
             st,
@@ -626,33 +670,42 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
               const state = (pl.lodStates[item++] ??= newLodState());
               const lods = pl.models.lods[model];
               if (!lods) throw new Error(`site: structure posed an unknown model "${model}"`);
-              const p = pos ? v3.add(pl.origin, quat.rotate(pl.q, { x: pos[0], y: pos[1], z: pos[2] })) : pl.origin;
-              const q = rot ? quat.mul(pl.q, { x: rot[0], y: rot[1], z: rot[2], w: rot[3] }) : pl.q;
-              const inst: MeshInstance = {
-                originRelCam: v3.add(parent.originRelCam, quat.rotate(parent.q, p)),
-                q: quat.mul(parent.q, q),
-                prevOriginRelCam: v3.add(parent.prevOriginRelCam, quat.rotate(parent.prevQ, p)),
-                prevQ: quat.mul(parent.prevQ, q),
-                bodyFixed: !opts?.moving,
-              };
-              if (opts?.castShadow === false) inst.castShadow = false;
-              if (opts?.emissive !== undefined) inst.emissiveScale = opts.emissive;
-              if (opts?.grime) inst.soot = opts.grime;
+              // (Into kept objects: a mesh batch copies what it is given in `add`, and nothing of an item outlives it.)
+              const p = pos ? rotateAdd(itemAt, pl.origin, pl.q, pos[0], pos[1], pos[2]) : pl.origin;
+              const q = rot ? mulInto(itemQ, pl.q, rot[0], rot[1], rot[2], rot[3]) : pl.q;
+              const inst = item0;
+              rotateAdd(inst.originRelCam, parent.originRelCam, parent.q, p.x, p.y, p.z);
+              mulInto(inst.q, parent.q, q.x, q.y, q.z, q.w);
+              rotateAdd(inst.prevOriginRelCam, parent.prevOriginRelCam, parent.prevQ, p.x, p.y, p.z);
+              mulInto(inst.prevQ, parent.prevQ, q.x, q.y, q.z, q.w);
+              inst.bodyFixed = !opts?.moving;
+              // (Each field as the batch reads an absent one: casting, emissive x1, no soot, whole.)
+              inst.castShadow = opts?.castShadow !== false;
+              inst.emissiveScale = opts?.emissive ?? 1;
+              inst.soot = opts?.grime || 0;
+              inst.fade = 1;
               const target = opts?.shadowProxy ? (opts.fineShadowOnly ? fineCasterBatch : opts.nearShadowOnly ? proxyNearBatch : proxyBatch) : opts?.fineShadowOnly ? fineBatch : opts?.nearShadowOnly ? nearBatch : batch;
               const b0 = pl.models.bounds[model]!;
               const draw = lodSelector.pick(state, lodSelector.sizePx(inst.originRelCam, inst.q, b0.center, b0.radius), pl.models.lodPixels[model]!, lods.length);
               // (A LOD not written yet is asked for, and the nearest coarser one is drawn until it is in.)
               const solid = handleFor(pl.models, model, draw.solid);
+              const crossFading = draw.fading >= 0 && draw.fade > 0.01;
               // An ordinary structure casts from a coarser copy; the thin-structure classes cast what is drawn.
-              const proxied = target === batch && inst.castShadow !== false;
-              if (proxied) inst.castShadow = false;
-              target.add(solid, inst);
-              if (proxied) {
-                inst.castShadow = true;
-                casterBatch.add(handleFor(pl.models, model, Math.min(Math.max(draw.solid, 1), lods.length - 1)), inst);
-              }
+              if (target === batch && inst.castShadow) {
+                const caster = handleFor(pl.models, model, Math.min(Math.max(draw.solid, 1), lods.length - 1));
+                if (caster === solid && !crossFading) {
+                  // The LOD drawn is the LOD that casts: one item, drawn and casting (the batch draws its casters
+                  // into the shadow maps as the casters' batch does: the same triangles where they were).
+                  batch.add(solid, inst);
+                } else {
+                  inst.castShadow = false;
+                  batch.add(solid, inst);
+                  inst.castShadow = true;
+                  casterBatch.add(caster, inst);
+                }
+              } else target.add(solid, inst);
               if (draw.fading >= 0) stats.fading++;
-              if (draw.fading >= 0 && draw.fade > 0.01) {
+              if (crossFading) {
                 // The LOD that dithers in or out casts nothing: the solid one carries the shadow.
                 const fading = handleFor(pl.models, model, draw.fading);
                 inst.fade = draw.fade;
@@ -707,7 +760,8 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
 
     drawShadow(_frame, pass, cascade: ShadowCascadeView) {
       // The batch draws body-fixed instances into every cascade and the moving ones only where
-      // `cascade.everyFrame` is true.
+      // `cascade.everyFrame` is true. (`batch` holds the items whose drawn LOD is the one that casts.)
+      batch.drawShadow(pass, cascade);
       casterBatch.drawShadow(pass, cascade);
       if (cascade.texelSize <= NEAR_SHADOW_TEXEL) nearBatch.drawShadow(pass, cascade);
       if (cascade.texelSize <= FINE_SHADOW_TEXEL) {
@@ -717,7 +771,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
         proxyBatch.drawShadow(pass, cascade);
         if (cascade.texelSize <= NEAR_SHADOW_TEXEL) proxyNearBatch.drawShadow(pass, cascade);
       }
-      stats.shadowTriangles = casterBatch.stats.shadowTriangles + nearBatch.stats.shadowTriangles + fineBatch.stats.shadowTriangles + fineCasterBatch.stats.shadowTriangles + proxyBatch.stats.shadowTriangles + proxyNearBatch.stats.shadowTriangles;
+      stats.shadowTriangles = batch.stats.shadowTriangles + casterBatch.stats.shadowTriangles + nearBatch.stats.shadowTriangles + fineBatch.stats.shadowTriangles + fineCasterBatch.stats.shadowTriangles + proxyBatch.stats.shadowTriangles + proxyNearBatch.stats.shadowTriangles;
     },
 
     // (Busy while a pad that was asked for is on its way: a picture is not taken of a scene whose pad is not in.)
