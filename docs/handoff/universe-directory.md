@@ -137,8 +137,13 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   committed by nobody but the host: each once, each told 'committed', no clearing pair among them, the pile welds by
   'contact'); its two twins red. Proof on an export of c795a246 with the files laid over (`b2-after.log`):
   commit-weld, port, mutation, adversarial-claims, carry-replan, weld-rows 56 passed; typecheck of src/universe,
-  tests/universe, server and src/session OK. ITS GATE AT-HEAD, THE GOLDEN FLIGHT ON ITS EXPORT AND THE ISLAND GATE
-  ON IT (in runs under twenty minutes): to fly. THE FIRST FORM, FOR THE RECORD: BUILT, FOUND NOT TO HOLD, AND TAKEN
+  tests/universe, server and src/session OK. ITS GATE AT-HEAD (`g7-17933958.log`): 1,886 passed; A RED OF ITS OWN,
+  `tests/universe/follow-out.test.ts:120` (expected [3, 4] to equal [3]): the craft that hits Ann's is committed at
+  the touch now, so the island ends a pass later; RESTATED at 4b6bbb2c (the passes she is handed operations in run
+  from the pass her vessel was found gone to the pass the island ended, and the hitter was committed at the touch;
+  6 of 6 with the twins, `fo-after.log`); otherwise the known five and contact's fixtureV3. THE GOLDEN FLIGHT ON ITS
+  EXPORT (`m7-17933958.log`): 38 of 39, d534fd6218d2189d, 596,915 steps. THE ISLAND GATE ON IT, two runs of 1,500
+  (`ft1-*`, `ft2-*`): flying when this was written. THE FIRST FORM, FOR THE RECORD: BUILT, FOUND NOT TO HOLD, AND TAKEN
   BACK OUT OF THE TREE (diff kept:
   `out/scratch/universe-directory/f16/groupB-i-firstTouch.diff`; run `b1-after.log`). THE WIRING: `UniverseHost.
   firstTouch(h, report)` at the head of `absorb`: a copy the advance touched (a `collision` event names it, an
@@ -155,7 +160,24 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   (`port.test.ts:156`) uses `holder.commit` as its example of a call beyond the port and needs another example.
   Taken before the proofs owed because it is what the lead's item 1 found missing for the server's cloud entered by
   value. `AdvanceReport.flushNow` (its other half): NOT DONE.
-- ITEM 4 (F14's order), the rest: not begun.
+- REQUEST -38 (the `stepped` run on the host's stream; the lead's decision of contact-docking-6): NOT BEGUN, WAITING
+  FOR THE CONTRACT AND THE CODEC. Decided with the lead: THE WIRE'S PROTOCOL MOVES 8 -> 9 (operations are structured
+  bodies, `IslandOpBody`, that a protocol-8 decoder cannot read in a new kind); `IslandOpBody` gains `{ op:
+  'stepped'; first; count }`, stamped at first + count, the message's `vesselId` '' (the codec and the limits allow
+  the empty id for that kind alone). The contract and the codec are ONE COMMIT of the client's next builder, first
+  line THE WIRE'S PROTOCOL CHANGES; the lead names it. THEN (c) IS THIS PACKAGE'S: the host's stream turns
+  `AdvanceReport.stepped` into those records, in stamp order with the operations, a run still open at a send sent as
+  it stands, adjacent records joined (`joinRuns`), to every session that holds the island; the case: two sessions on
+  one island, one sends an input that is refused (or the island follows a contact), the other's replica fed the
+  stream (`followSchedule`) is the island's hash at the next control tick for every member no contact follows. THE
+  LEAD'S QUESTION TO ANSWER WHEN (c) IS BUILT: a session that ENTERS an island in flight (`islandEnter`) - from which
+  tick it must be told the runs, so that a replica made from the island's bytes at the enter advances by the
+  server's schedule from its first tick (F16's reading, unproven: from the enter's tick, the run open at the enter
+  cut there, since the bytes hold everything before it).
+- REQUEST -39 (docking-rows red from contact's c5b034cf): DONE, c795a246 (`armTargetPort` at the start).
+- ITEM 4 (F14's order), the rest: D3, the proofs owed (1b), `flushNow`, the restore lane over the mirror on
+  4b1bd168 (in runs under twenty minutes), the word 'committed' after a restore from a version-3 checkpoint
+  (request -37 (3)): not begun.
 - ONE PROCESS MISS (item 2): the signature line of `seatInput` in `src/universe/sessions.ts` was changed once with
   `sed -i` (the type of its first parameter widened), not with the Edit tool; the line was read back and is what the
   commit holds.
