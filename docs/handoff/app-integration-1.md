@@ -119,8 +119,33 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   4bc1fe63; log b6-c2t-coldstart-traced.log; trace traces/coldstart-b6c2t.json): THE 4 s AFTER THE KEY IS OFFERED,
   243 FRAMES, 0 OF 33 ms (the longest 17 ms; b6c1 on 2ae6d958: 40 to 44) - the cabin bake's cure confirmed; the
   slowest frame functions there 10.0 ms (`site.prepare` 7.8), 9.6, 7.7 (`cockpit.prepare` 5.9). (A traced run: its
-  title 3.18 s and first frame 6.13 s are no line's.) QUEUED (12:5xZ): the quiet re-run on HEAD,
-  b6-q4-quiet-both.log (legs l4 at both ends, cold start b6c3 x3).
+  title 3.18 s and first frame 6.13 s are no line's.)
+  RUN q4 = THE NUMBERS OF THIS ROUND (ONE GPU-QUIET JOB IN THE STACK, "THE PAGE: the build of commit a44f643043ab",
+  which holds first-leg's 4bc1fe63 (the bake in parts) and 99c7617b (the warm roots at 0.001) and fleet-pads'
+  21b0aa77; no `STARTS BESIDE` line in the log; the candidate boot pack, 50 Mbit/s, packcache=1, cold profiles;
+  log b6-q4-quiet-both.log; records legs-production-l4-{default,lunar}.json and
+  coldstart-packcache-1-candidate-boot-pack-b6c3{,-r2,-r3}.json):
+  | Leg | l2 / l2t (before) | l4a: the Pathfinder to lc-4 | l4b: the lunar stack to lc-1 |
+  |---|---|---|---|
+  | title to "Choose a craft" | 7 (to 500 ms) | 0 in 154 frames | 0 in 153 |
+  | "Choose a craft" to "Choose a pad" | 0 | 0 | 0 |
+  | "Choose a pad" to the briefing | 0 | 0 | 0 |
+  | the launch key, the transit, the hand-over | 0 | 0 IN 835 FRAMES (the aimed ask's proof) | 0 IN 911 FRAMES (B25 gone) |
+  | the first cabin view / back to chase | - | not offered (no cabin) | 0 / 0 |
+  | the first map / back | - | 1: 33.4 ms at 0.37 s (28 texture writes, 6.2 megapixels in the interval; `map.prepare` 16.6 ms in the map's first frame) / 0 | 0 / 0 |
+  THE PAGE NEVER STALLS FROM THE KEY TO CONTROL ON THE PAD, AT BOTH ENDS OF THE FLEET: MET (one 33.4 ms at the
+  Pathfinder's first map, in flight). THE COLD START (three runs): the title 3.15 / 3.14 / 3.20 s at 1.83 MB; THE
+  FIRST FRAME 5.54 / 5.49 / 5.55 s at 12.18 to 12.20 MB (T1 MET), waiting for core.lighting (2.18 to 2.29 s;
+  `core.bloomTemporal` / `core.histogramDisc` not among the slowest or last); frame 0's function 477.5 / 464.8 /
+  467.1 ms (`sky.prepare` 461.1 / 449.2 / 451.5: sky-lighting-14); PLAY 22.23 / 22.19 / 22.27 s at 104.74 / 104.33
+  / 104.65 MB (T2 MET); THE 4 s AFTER THE KEY IS OFFERED 0 OF 33 ms IN ALL THREE (241 frames each). WHAT STILL
+  STANDS "FROM THE TITLE" (between the first frame and Play, while the title waits): frame 0 itself (~465 to 500 ms:
+  the sky's normalisation, held for the user); 50 and 83 ms at 0.05 to 0.15 s after it; and 183.3 / 200 / 183.3 ms
+  at 8.40 to 8.48 s on the page's clock (~2.95 s after the first frame) with 33 to 50 ms beside it - NOT A
+  MAIN-THREAD TASK (one long task of 71 ms in the whole window), NOT TRACED: it follows the shell's warm roots (in
+  at 7.94, out at 8.00 s: 99c7617b has Chrome raster them, compiling its pipelines there instead of at the key)
+  and the map's start (8.10 s, 51 pipelines compiling asynchronously); c17 had 87 ms near that moment. A boot
+  trace is the next step (not flown this round).
 
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
   not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S
