@@ -224,8 +224,8 @@ const SUN_ELEVATION =
   'const d = n({ x: star.rRoot.x - v.rRoot.x, y: star.rRoot.y - v.rRoot.y, z: star.rRoot.z - v.rRoot.z }); return Math.asin(u.x * d.x + u.y * d.y + u.z * d.z) * 180 / Math.PI; })()';
 
 interface CoreHandle {
-  renderer: { setJitter(on: boolean): void; setExposureOverride(ev: number | null): void; exposureInfo(): { ev100: number } };
-  setStages(s: { bloom?: boolean; temporal?: boolean; bloomHistory?: boolean }): unknown;
+  renderer: { setJitter(on: boolean): void; setExposureOverride(ev: number | null): void; exposureInfo(): { ev100: number }; readHdrStats(target?: 'hdr' | 'resolved'): Promise<{ maxLuminance: number; meanLuminance: number; nanPixels: number }> };
+  setStages(s: { bloom?: boolean; temporal?: boolean; bloomHistory?: boolean; bloomClip?: boolean }): unknown;
 }
 
 /**
@@ -236,6 +236,7 @@ interface CoreHandle {
  *   temporal   no history in the resolve: each frame resolves from itself (`setStages({ temporal: false })`)
  *   bloomhist  the bloom of each frame alone, without its history (`setStages({ bloomHistory: false })`: the
  *              bloom as it was before the round's cure)
+ *   bloomclip  what enters the bloom clipped at HDR_MAX only (`setStages({ bloomClip: false })`: as before round 2)
  *   jitter     the sub-pixel jitter frozen (`renderer.setJitter(false)`); the resolve as it is
  *   exposure   the exposure held where it stands (`renderer.setExposureOverride`)
  *   flare      no lens flare (`__test.setCinema({ flare: false })`)
@@ -247,6 +248,7 @@ const SWITCHES: Record<string, (page: Page, off: boolean) => Promise<void>> = {
   bloom: (page, off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ bloom: !o }), off),
   temporal: (page, off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ temporal: !o }), off),
   bloomhist: (page, off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ bloomHistory: !o }), off),
+  bloomclip: (page, off) => page.evaluate((o) => void (globalThis as unknown as { __core: CoreHandle }).__core.setStages({ bloomClip: !o }), off),
   jitter: (page, off) => page.evaluate((o) => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setJitter(!o), off),
   exposure: (page, off) =>
     page.evaluate((o) => {
@@ -295,106 +297,115 @@ interface Shot {
 async function shoot(page: Page, log: PageLog, shot: Shot, extra: Record<string, unknown> = {}): Promise<BlinkSummary> {
   let first: BlinkSummary | null = null;
   for (const config of CONFIGS) {
-    for (const s of config) await SWITCHES[s]!(page, true);
-    if (config.length > 0) await frames(page, 30);
-    const id = config.length > 0 ? `${shot.id}~${config.join('+')}` : shot.id;
-    const state = await sceneState(page);
-    const opts: Partial<BlinkCaptureOptions> = { ...shot.opts, ...(FRAMES !== null ? { frames: FRAMES } : {}) };
-    const result = await captureBlinks(page, opts);
-    const { summary, summaries, heat, files } = writeCapture(OUT, id, result, { title: shot.title, url: shot.url, switches: config, state, ...extra });
-    for (const s of summaries) console.log(describeSummary(id, s));
-    console.log(`[stability] ${id}: pixels that blinked (heat map): ${JSON.stringify(heat)}; capture cost ${JSON.stringify(result.capture.cost)}`);
-    console.log(`[stability] ${id}: state ${JSON.stringify(state)}`);
-    console.log(`[stability] ${id}: files ${files.map((f) => path.relative(repoRoot, f)).join(', ')}`);
-    expect(result.capture.frames.length, 'every judged frame was read back').toBe(opts.until ? result.capture.frames.length : (opts.frames ?? 360));
-    expect(result.capture.counterGaps, 'consecutive frames of the game').toBe(0);
-    // (With the jitter frozen a still scene may draw the same frame twice: that is the switch, not a lost frame.)
-    if (!config.includes('jitter')) expect(result.capture.duplicates, 'no frame repeated').toBe(0);
-    await expectNoErrors(page, log);
-    for (const s of config) await SWITCHES[s]!(page, false);
-    first ??= summary;
-    if (opts.until) break;
+      for (const s of config) await SWITCHES[s]!(page, true);
+      if (config.length > 0) await frames(page, 30);
+      const id = config.length > 0 ? `${shot.id}~${config.join('+')}` : shot.id;
+      const state = await sceneState(page);
+      const opts: Partial<BlinkCaptureOptions> = { ...shot.opts, ...(FRAMES !== null ? { frames: FRAMES } : {}) };
+      const result = await captureBlinks(page, opts);
+      const { summary, summaries, heat, files } = writeCapture(OUT, id, result, { title: shot.title, url: shot.url, switches: config, state, ...extra });
+      for (const s of summaries) console.log(describeSummary(id, s));
+      console.log(`[stability] ${id}: pixels that blinked (heat map): ${JSON.stringify(heat)}; capture cost ${JSON.stringify(result.capture.cost)}`);
+      console.log(`[stability] ${id}: state ${JSON.stringify(state)}`);
+      console.log(`[stability] ${id}: files ${files.map((f) => path.relative(repoRoot, f)).join(', ')}`);
+      expect(result.capture.frames.length, 'every judged frame was read back').toBe(opts.until ? result.capture.frames.length : (opts.frames ?? 360));
+      expect(result.capture.counterGaps, 'consecutive frames of the game').toBe(0);
+      // (With the jitter frozen a still scene may draw the same frame twice: that is the switch, not a lost frame.)
+      if (!config.includes('jitter')) expect(result.capture.duplicates, 'no frame repeated').toBe(0);
+      await expectNoErrors(page, log);
+      for (const s of config) await SWITCHES[s]!(page, false);
+      first ??= summary;
+      if (opts.until) break;
+    }
+    return first!;
   }
-  return first!;
-}
-
-test.beforeAll(() => {
-  fs.mkdirSync(OUT, { recursive: true });
-});
-
-// ------------------------------------------------------------------------------------------ (a) the Moon
-
-test('a-moon-crescent: the thin crescent Moon from LEO in the Earth\'s shadow (B10)', async ({ page, pageLog }) => {
-  test.skip(!wanted('a-moon-crescent'), 'not in STABILITY_SCENES');
-  const shot: Shot = { id: 'a-moon-crescent', title: 'the crescent Moon from LEO in the Earth\'s shadow, start + 500 s, fov 62, eye 22 km behind the craft', url: url('scenario=bench-leo-terminator&view=chase&fov=62&chasemax=22000'), opts: { frames: 360 } };
-  await openPage(page, shot.url, { timeoutMs: 300_000 });
-  await assertDiscreteGpu(page);
-  await revealed(page);
-  const ut0 = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.brief().ut);
-  await warpUntil(page, 8, `window.__app.brief().ut >= ${ut0 + 490}`);
-  await holdChase(page, { look: 'moon', dist: 22_000, dazDeg: 3 });
-  await frames(page, 240);
-  // The trailer's exposure was flat: the dark adaptation (0.12 EV/s below EV -3) runs to its end first.
-  await settled(page);
-  await shoot(page, pageLog, shot);
-});
-
-// ------------------------------------------------------------------------------------------ (b) the pad
-
-test('b-pad-floodlit: the floodlit stack on the pad at dawn (B13, B12)', async ({ page, pageLog }) => {
-  test.skip(!wanted('b-pad-floodlit'), 'not in STABILITY_SCENES');
-  const shot: Shot = { id: 'b-pad-floodlit', title: 'the stack on the pad before dawn (the sun 6 deg under the horizon, the next morning), floodlights on, the chase camera\'s own framing', url: url('scenario=bench-pad-dawn&view=chase'), opts: { frames: 360 } };
-  await openPage(page, shot.url, { timeoutMs: 300_000 });
-  await assertDiscreteGpu(page);
-  await revealed(page);
-  // The scenario starts with the sun up: on to the night, then to the blue hour before the next sunrise.
-  await warpUntil(page, 9, `${SUN_ELEVATION} < -20`);
-  await warpUntil(page, 9, `${SUN_ELEVATION} > -9`);
-  await warpUntil(page, 8, `${SUN_ELEVATION} > -6`);
-  await frames(page, 240);
-  await settled(page);
-  const elevation = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
-  await shoot(page, pageLog, shot, { sunElevationDeg: elevation });
-  await orbitChase(page, await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.chaseFraming().distance), 8, 3);
-  await frames(page, 60);
-  await shoot(page, pageLog, { ...shot, id: 'b-pad-floodlit-orbit', title: 'the same, the camera turning about the stack at 3 deg/s, 8 deg up' }, { sunElevationDeg: elevation });
-});
-
-/**
- * B13 (round picture-stability 2): the pad at night (the sun 20 deg and more under the horizon, the floodlights
- * on), the trailer's framing of c00x3 (the chase camera 105 m from the stack, 30 deg round, 11 deg up), at the
- * trailer's four exposure compensations (`setCinema({ ev })`: 0, -1, -2, -3). Per step: the picture, the EV and
- * the white areas (the lamp heads' orbs among them) with the diameter of each.
- */
-test('h-pad-night-orbs: the floodlit pad at night at compensation 0, -1, -2, -3 (B13)', async ({ page, pageLog }) => {
-  test.skip(!wanted('h-pad-night-orbs'), 'not in STABILITY_SCENES');
-  await openPage(page, url('scenario=bench-pad-dawn&view=chase'), { timeoutMs: 300_000 });
-  await assertDiscreteGpu(page);
-  await revealed(page);
-  await warpUntil(page, 9, `${SUN_ELEVATION} < -20`);
-  await holdChase(page, { rel: true, az: 30, el: 11, dist: 105 });
-  await frames(page, 240);
-  const sun = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
-  const lamps = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.frameLights().filter((l) => l.kind === 'spot').length);
-  for (const ev of [0, -1, -2, -3]) {
-    await page.evaluate((e) => window.__test!.setCinema!({ ev: e }), ev);
-    await frames(page, 30);
-    await settled(page, 30_000);
-    await frames(page, 30);
-    const file = path.join(OUT, `h-pad-night-orbs-ev${ev}.png`);
-    await page.screenshot({ path: file });
-    const e = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.exposure());
-    console.log(`[stability] h-pad-night-orbs compensation ${ev}: EV100 ${e.ev100.toFixed(2)} (target ${e.targetEv100.toFixed(2)}), sun ${sun.toFixed(1)} deg, ${lamps} spot lights; white areas ${JSON.stringify(whiteBlobs(file))} -> ${path.relative(repoRoot, file)}`);
-  }
-  await page.evaluate(() => window.__test!.setCinema!({ ev: null }));
-  // The same four as absolute exposures (EV100 0, -1, -2, -3: the exposure held there by the core's handle), where
-  // the lamp heads stand over the HDR target's range (6.0e5 cd/m^2 at EV 0 is 5.0e5 pre-exposed, HDR_MAX 6.0e4).
-  for (const ev of [0, -1, -2, -3]) {
-    await page.evaluate((e) => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(e), ev);
+  
+  test.beforeAll(() => {
+    fs.mkdirSync(OUT, { recursive: true });
+  });
+  
+  // ------------------------------------------------------------------------------------------ (a) the Moon
+  
+  test('a-moon-crescent: the thin crescent Moon from LEO in the Earth\'s shadow (B10)', async ({ page, pageLog }) => {
+    test.skip(!wanted('a-moon-crescent'), 'not in STABILITY_SCENES');
+    const shot: Shot = { id: 'a-moon-crescent', title: 'the crescent Moon from LEO in the Earth\'s shadow, start + 500 s, fov 62, eye 22 km behind the craft', url: url('scenario=bench-leo-terminator&view=chase&fov=62&chasemax=22000'), opts: { frames: 360 } };
+    await openPage(page, shot.url, { timeoutMs: 300_000 });
+    await assertDiscreteGpu(page);
+    await revealed(page);
+    const ut0 = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.brief().ut);
+    await warpUntil(page, 8, `window.__app.brief().ut >= ${ut0 + 490}`);
+    await holdChase(page, { look: 'moon', dist: 22_000, dazDeg: 3 });
+    await frames(page, 240);
+    // The trailer's exposure was flat: the dark adaptation (0.12 EV/s below EV -3) runs to its end first.
+    await settled(page);
+    await shoot(page, pageLog, shot);
+  });
+  
+  // ------------------------------------------------------------------------------------------ (b) the pad
+  
+  test('b-pad-floodlit: the floodlit stack on the pad at dawn (B13, B12)', async ({ page, pageLog }) => {
+    test.skip(!wanted('b-pad-floodlit'), 'not in STABILITY_SCENES');
+    const shot: Shot = { id: 'b-pad-floodlit', title: 'the stack on the pad before dawn (the sun 6 deg under the horizon, the next morning), floodlights on, the chase camera\'s own framing', url: url('scenario=bench-pad-dawn&view=chase'), opts: { frames: 360 } };
+    await openPage(page, shot.url, { timeoutMs: 300_000 });
+    await assertDiscreteGpu(page);
+    await revealed(page);
+    // The scenario starts with the sun up: on to the night, then to the blue hour before the next sunrise.
+    await warpUntil(page, 9, `${SUN_ELEVATION} < -20`);
+    await warpUntil(page, 9, `${SUN_ELEVATION} > -9`);
+    await warpUntil(page, 8, `${SUN_ELEVATION} > -6`);
+    await frames(page, 240);
+    await settled(page);
+    const elevation = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
+    await shoot(page, pageLog, shot, { sunElevationDeg: elevation });
+    await orbitChase(page, await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.chaseFraming().distance), 8, 3);
     await frames(page, 60);
-    const file = path.join(OUT, `h-pad-night-orbs-ev100_${ev}.png`);
-    await page.screenshot({ path: file });
-    console.log(`[stability] h-pad-night-orbs EV100 held at ${ev}: white areas ${JSON.stringify(whiteBlobs(file))} -> ${path.relative(repoRoot, file)}`);
+    await shoot(page, pageLog, { ...shot, id: 'b-pad-floodlit-orbit', title: 'the same, the camera turning about the stack at 3 deg/s, 8 deg up' }, { sunElevationDeg: elevation });
+  });
+  
+  /**
+   * B13 (round picture-stability 2): the pad at night (the sun 20 deg and more under the horizon, the floodlights
+   * on), the trailer's framing of c00x3 (the chase camera 105 m from the stack, 30 deg round, 11 deg up), at the
+   * trailer's four exposure compensations (`setCinema({ ev })`: 0, -1, -2, -3). Per step: the picture, the EV and
+   * the white areas (the lamp heads' orbs among them) with the diameter of each.
+   */
+  test('h-pad-night-orbs: the floodlit pad at night at compensation 0, -1, -2, -3 (B13)', async ({ page, pageLog }) => {
+    test.skip(!wanted('h-pad-night-orbs'), 'not in STABILITY_SCENES');
+    await openPage(page, url('scenario=bench-pad-dawn&view=chase'), { timeoutMs: 300_000 });
+    await assertDiscreteGpu(page);
+    await revealed(page);
+    await warpUntil(page, 9, `${SUN_ELEVATION} < -20`);
+    await holdChase(page, { rel: true, az: 30, el: 11, dist: 105 });
+    await frames(page, 240);
+    const sun = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
+    const lamps = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.frameLights().filter((l) => l.kind === 'spot').length);
+    // Once per configuration of STABILITY_SWITCH (e.g. 'bloomclip;none': what enters the bloom clipped at HDR_MAX only, then as the game has it), on the same page.
+    for (const config of CONFIGS) {
+    const tag = config.length > 0 ? `~${config.join('+')}` : '';
+    for (const sw of config) await SWITCHES[sw]!(page, true);
+    for (const ev of [0, -1, -2, -3]) {
+      await page.evaluate((e) => window.__test!.setCinema!({ ev: e }), ev);
+      await frames(page, 30);
+      await settled(page, 30_000);
+      await frames(page, 30);
+      const file = path.join(OUT, `h-pad-night-orbs${tag}-ev${ev}.png`);
+      await page.screenshot({ path: file });
+      const e = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.exposure());
+      const hdr = await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.readHdrStats('resolved'));
+      console.log(`[stability] h-pad-night-orbs${tag} compensation ${ev}: EV100 ${e.ev100.toFixed(2)} (target ${e.targetEv100.toFixed(2)}), sun ${sun.toFixed(1)} deg, ${lamps} spot lights; the resolved image's brightest pixel ${hdr.maxLuminance.toFixed(0)} pre-exposed (HDR_MAX 60000); white areas ${JSON.stringify(whiteBlobs(file))} -> ${path.relative(repoRoot, file)}`);
+    }
+    await page.evaluate(() => window.__test!.setCinema!({ ev: null }));
+    // The same four as absolute exposures (EV100 0, -1, -2, -3: the exposure held there by the core's handle), where
+    // the lamp heads stand over the HDR target's range (6.0e5 cd/m^2 at EV 0 is 5.0e5 pre-exposed, HDR_MAX 6.0e4).
+    for (const ev of [0, -1, -2, -3]) {
+      await page.evaluate((e) => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(e), ev);
+      await frames(page, 60);
+      const file = path.join(OUT, `h-pad-night-orbs${tag}-ev100_${ev}.png`);
+      await page.screenshot({ path: file });
+      const hdr = await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.readHdrStats('resolved'));
+      console.log(`[stability] h-pad-night-orbs${tag} EV100 held at ${ev}: the resolved image's brightest pixel ${hdr.maxLuminance.toFixed(0)} pre-exposed; white areas ${JSON.stringify(whiteBlobs(file))} -> ${path.relative(repoRoot, file)}`);
+    }
+    await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(null));
+    for (const sw of config) await SWITCHES[sw]!(page, false);
   }
   await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(null));
   await expectNoErrors(page, pageLog);

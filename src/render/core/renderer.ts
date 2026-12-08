@@ -173,12 +173,18 @@ function brdfWithoutSpecular(wgsl: string, reportError: (m: string) => void): st
  * Stages of the frame a measurement page may switch off (`CoreDebugHandle.setStages`; the picture-stability
  * experiments): the bloom's share in the display (`bloom`), the temporal resolve's history (`temporal`: every frame
  * resolves from itself alone, with the jitter as it is), the bloom's own history (`bloomHistory`: the bloom of each
- * frame alone, as it was until the round picture-stability). All on in the game; nothing but the handle sets them.
+ * frame alone, as it was until the round picture-stability), the bloom's clip in exposed units (`bloomClip`: what
+ * enters the bloom clipped at HDR_MAX only, as until round picture-stability 2; post/postProcess.ts BLOOM_CLIP), the
+ * meter's sun as the picture shows it where the disc is in the frame (`meterSunFromPicture`: off, the larger of the
+ * picture's share and the spheres', as until round picture-stability 2). All on in the game; nothing but the handle
+ * sets them.
  */
 export interface CoreStages {
   bloom: boolean;
   temporal: boolean;
   bloomHistory: boolean;
+  bloomClip: boolean;
+  meterSunFromPicture: boolean;
 }
 
 export interface HdrPixels {
@@ -851,7 +857,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let disposed = false;
   let historyReset = true;
   // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game.
-  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true };
+  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true };
   let jitterEnabled = true;
   /** The gain on what an interior view shows beyond its cabin (1 = none), following its target as the exposure does. */
   let farGain = 1;
@@ -1094,10 +1100,13 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     // Exposure: meter (histogram from a few frames ago), adapt, or take the override. The meter's sun is up as
     // far as the picture shows it where the disc is in the frame (the meter's own test against the depth, read
     // back with the histogram: request core-12, B07 - a terrain lower than the body's mean sphere shows the disc
-    // before the sphere lets it up), and never less than the spheres' exact fraction: where the terrain stands
-    // higher than the sphere the sunlit ground beyond it is in the frame before the disc is (a lunar sunrise
-    // from orbit: metered without that sun, the frame stayed at the dark floor and white 12 s longer).
-    const meterSunVisibility = Math.max(sunVisibility, meter.discVisibility() ?? 0);
+    // before the sphere lets it up, a terrain higher than it hides the disc after), else by the spheres' exact
+    // fraction. (Round picture-stability 1 took the larger of the two: where the terrain stands higher than the
+    // sphere the sunlit ground beyond it was in the frame before the disc, and metered without a sun the frame
+    // stayed at the dark floor and white. Since METER2 rule 8 that ground pulls the exposure by its own share; the
+    // sphere's sun, which the picture does not show, put the frame near black for 13 s of a lunar sunrise from
+    // orbit and moved the exposure 13 EV in a second as it crossed the sphere's limb.)
+    const meterSunVisibility = stages.meterSunFromPicture ? (meter.discVisibility() ?? sunVisibility) : Math.max(sunVisibility, meter.discVisibility() ?? 0);
     const sunDiscInView = meterSunVisibility > 0 && sunInView(camera, sun.dirRoot, sun.angularRadius, rw / rh);
     // A camera in space meters with the sun's illuminance AFTER the air between it and the sun (request
     // sky-lighting-10: just over the limb that air leaves a few per cent; what is near the camera is lit by
@@ -1438,6 +1447,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       exposureRatio: historyExposure > 0 ? exposure / historyExposure : 1,
       reactive: resources.get('post.reactive'),
       bloomHistory: stages.bloomHistory,
+      bloomClip: stages.bloomClip,
     });
     historyExposure = exposure;
     historyReset = false;
@@ -1790,6 +1800,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         if (s.bloom !== undefined) stages.bloom = s.bloom;
         if (s.temporal !== undefined) stages.temporal = s.temporal;
         if (s.bloomHistory !== undefined) stages.bloomHistory = s.bloomHistory;
+        if (s.bloomClip !== undefined) stages.bloomClip = s.bloomClip;
+        if (s.meterSunFromPicture !== undefined) stages.meterSunFromPicture = s.meterSunFromPicture;
         return { ...stages };
       },
     };

@@ -67,7 +67,7 @@ test('core fixed GPU budget at 1440p, 1.5 M triangle scene, CPU frame time', asy
   test.setTimeout(30 * 60_000);
   await withGpuLock(async () => {
     // Attribution mode: every feature hook in its own pass; governor off: quality 1 and scale 1 throughout.
-    await openPage(page, '/labs/render-core/?sun=110,32&hud=0&perf=features&scale=1&governor=off&tris=1500000&probe=heavy,copies&heavy=0');
+    await openPage(page, `/labs/render-core/?sun=110,32&hud=0&perf=features&scale=1&governor=off&tris=1500000&probe=heavy,copies&heavy=0${process.env['CORE_PERF_AB'] ? '&coredebug=1' : ''}`);
     await assertDiscreteGpu(page);
     await page.evaluate(() => window.__rc!.lookAt([0, 6, 1], 200, 28, 26));
     await waitIdle(page, 120);
@@ -116,6 +116,21 @@ test('core fixed GPU budget at 1440p, 1.5 M triangle scene, CPU frame time', asy
     // The per-feature breakdown is complete: every feature and the core have a row.
     expect(Object.keys(r.perf.features)).toEqual(expect.arrayContaining(['core', 'lab-planet', 'lab-stand', 'lab-heavy']));
     expect(r.perf.features['lab-stand']!.gpuMs).toBeGreaterThan(0);
+
+    // CORE_PERF_AB=<stage> (round picture-stability 2): the post chain's lines with one of the core's stages off
+    // and on, ON THIS PAGE (the measurement handle, coredebug=1), the ballast as above, alternating four times
+    // (off, on, off, on): the cost of what the stage adds, without a record from another run or another load.
+    const ab = process.env['CORE_PERF_AB'];
+    if (ab) {
+      const rows: string[] = [];
+      for (const on of [false, true, false, true]) {
+        await page.evaluate(({ stage, v }) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ [stage]: v }), { stage: ab, v: on });
+        const m = summarise(await measure(page, 330));
+        const c = (k: string): string => (m.core[k] ?? 0).toFixed(3);
+        rows.push(`${ab} ${on ? 'on ' : 'off'}: bloom ${c('bloom')}, tonemap + exposure ${c('tonemapExposure')}, TAA ${c('taa')}, lighting ${c('lighting')}; core total ${m.total.toFixed(3)}`);
+        console.log(`[A/B on one page, p99 ms, ballast on] ${rows[rows.length - 1]}`);
+      }
+    }
     await expectNoErrors(page, pageLog);
   });
 });

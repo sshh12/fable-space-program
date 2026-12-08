@@ -217,14 +217,20 @@ describe('metering rules (ARCHITECTURE 10.4)', () => {
     expect(r.targetEv100).toBeCloseTo(r.evHistogram, 9);
     expect(r.targetEv100).toBeGreaterThan(12);
     // (It used to be weighted 0.09 against the dark floor: EV100 -1.4, the plume a white area for seconds.)
-    // Half of that area is half-way there; under 0.5 % it is still the prior alone.
-    const small = new Uint32Array(HISTOGRAM_BINS);
-    fill(small, 2e3, 2e4, 400);
-    expect(meter(small, night).histogramWeight).toBe(0);
+    // (Round picture-stability 2: a lit area brighter than the prior is weighted by its share in decades, from
+    // 0.05 % to 2 %, where it was the prior alone under 0.5 %.) Half of that area is nearly there, 0.4 % three
+    // fifths of the way, 0.04 % nothing.
     const mid = new Uint32Array(HISTOGRAM_BINS);
     fill(mid, 2e3, 2e4, 1250);
-    expect(meter(mid, night).histogramWeight).toBeGreaterThan(0.3);
-    expect(meter(mid, night).histogramWeight).toBeLessThan(0.7);
+    expect(meter(mid, night).histogramWeight).toBeGreaterThan(0.9);
+    expect(meter(mid, night).histogramWeight).toBeLessThan(1);
+    const small = new Uint32Array(HISTOGRAM_BINS);
+    fill(small, 2e3, 2e4, 400);
+    expect(meter(small, night).histogramWeight).toBeGreaterThan(0.55);
+    expect(meter(small, night).histogramWeight).toBeLessThan(0.65);
+    const speck = new Uint32Array(HISTOGRAM_BINS);
+    fill(speck, 2e3, 2e4, 40);
+    expect(meter(speck, night).histogramWeight).toBe(0);
     // A lit area DIMMER than the prior keeps the slow ramp: 2.5 % of a sunlit frame in deep shade
     // (20 to 200 cd/m^2 against sunny 16) opens the exposure by less than a stop, as before.
     const shade = new Uint32Array(HISTOGRAM_BINS);

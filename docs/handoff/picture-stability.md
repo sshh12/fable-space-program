@@ -2,9 +2,13 @@
 
 ## ROUND 2 (builder of round 2, 2026-12-08; the lead's decisions on round 1's open questions)
 
-STATE (the newest line is the truth): step 0 - reading done; nothing built yet. Items in order: 1 the meter's
-share rules as log-share weights (B07), 2 the scale's top (B09) and a sunlit entry, 3 the night lift-off (B11) and
-two requests, 4 the bloom's clip in exposed units (B13), 5 the image gate (compare only), 6 the post chain's cost.
+STATE (the newest line is the truth): step 2 - items 1, 2 and 4 COMMITTED UNFLOWN (see the commit after bbe0b4cf):
+METER2 rule 8 (LIT_PRESENT and the bright lit share as log-share weights), the meter's sun from the picture where
+the disc is in the frame, METER2_EV_MAX 21, the bloom's clip at BLOOM_CLIP_STOPS 10 over display white (the value
+is provisional until B13 is measured: h-pad-night-orbs with the switch `bloomclip` off and on, one page); and
+qa-entry-day (THE DEFINITIONS' HASH MOVES). HEAD's sunrises (job j1, pages of e2935d37, the meter recorded with
+every frame) are the BEFORE. Requests written: app-integration-39 (the sky's switches), terrain-render-15 (fov 8).
+Next: the after-flights (sunrises, entries, the pad's orbs, the night lift-off), the checkpoints' EVs, the gate.
 
 ## ROUND 1
 

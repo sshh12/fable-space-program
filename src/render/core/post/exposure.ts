@@ -44,8 +44,27 @@ export const EV_DARK_FLOOR = -6;
  */
 export const DARK_ADAPT_EV = -3;
 export const ADAPT_DARK = 0.12;
-/** Below this lit fraction of the frame the photometric prior is used alone; above LIT_FULL the histogram alone. */
+/**
+ * The histogram's weight against the photometric prior (`MeterResult.histogramWeight`, `histogramWeightOf`), by the
+ * lit share of the frame. THE SHARE OF LIT GROUND BRIGHTER THAN THE PRIOR IS A WEIGHT, NOT A SWITCH (round
+ * picture-stability 2, lead decision of 2026-12-08; B07): a lit area brighter than the prior asks for (the prior
+ * would clip it) counts from LIT_FROM, a decade under LIT_PRIOR_ONLY, and alone from LIT_FULL_BRIGHT, smoothly in
+ * the LOGARITHM of the share between (`shareWeight`). Until then the prior was used alone under LIT_PRIOR_ONLY
+ * (half a per cent of the frame) and the weight rose linearly in the share from there: at a lunar sunrise from
+ * orbit the sunlit peaks beyond the terminator (0.42 % of the frame, EV 11.6) counted for nothing, the meter sat
+ * at its dark floor with the camera in the shadow, the frame was white for ten seconds, and when the mean sphere
+ * let the sun up the exposure moved 13 EV in a second. Now lit ground that the prior would burn, however little,
+ * pulls the exposure towards itself in proportion to its share (in decades): 0.05 % nothing, 0.42 % three fifths
+ * of the way, 2 % whole.
+ * A lit area DIMMER than the prior asks for keeps its ramp from LIT_PRIOR_ONLY to LIT_FULL, linear in the share
+ * (request vfx-3: a few sparse pixels dimmer than the prior may not open the exposure; a sunlit crescent of under
+ * a per cent stays within half a stop of sunny 16): the prior shows it darker than mid-grey, nothing of it clips
+ * or washes the frame, and the ramp is smooth (no phase of the jitter flips it). Unchanged therefore: every frame
+ * whose lit area is dimmer than the prior, and every one whose brighter lit area covers LIT_FULL_BRIGHT of it or
+ * more (a daylight frame is either); a brighter lit area under that share now counts more.
+ */
 export const LIT_PRIOR_ONLY = 0.005;
+export const LIT_FROM = LIT_PRIOR_ONLY / 10;
 export const LIT_FULL = 0.1;
 /**
  * The same for a lit area that is BRIGHTER than the prior asks for (a plume and the cloud it lights at
@@ -54,8 +73,33 @@ export const LIT_FULL = 0.1;
  * the exposure (they keep the slow ramp to LIT_FULL). Request vfx-3.
  */
 export const LIT_FULL_BRIGHT = 0.02;
-/** Any lit geometry at all (fraction of the frame) counts as "something lit is in view" for the prior. */
+/**
+ * Lit geometry (fraction of the frame) at which "something lit is in view" for the prior is whole: the prior is
+ * sunny 16 of the sun at the camera rather than the dark floor, and the rules under the sun may hold. Until round
+ * picture-stability 2 a switch at this share (a jitter phase that moved the lit share across it moved the prior
+ * by up to 21 EV); now a weight over the decade under it, in the logarithm of the share (`shareWeight`).
+ */
 export const LIT_PRESENT = 0.0002;
+/**
+ * A weight, 0..1, that rises smoothly with the LOGARITHM of a share of the frame: 0 at and under `from`, 1 at and
+ * over `full` (a smoothstep in log(share)). The meter's rules that act by a share of the frame weigh by it
+ * (round picture-stability 2): a decade of the share is as wide as any other decade.
+ */
+export function shareWeight(share: number, from: number, full: number): number {
+  if (!(share > from)) return 0;
+  if (share >= full) return 1;
+  const t = Math.log(share / from) / Math.log(full / from);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The histogram's weight against the prior for a lit share of the frame (LIT_FROM, LIT_PRIOR_ONLY, LIT_FULL,
+ * LIT_FULL_BRIGHT): a lit area brighter than the prior asks for, from a twentieth of a per cent in the logarithm
+ * of its share; one dimmer, from half a per cent linearly, as before.
+ */
+export function histogramWeightOf(litFraction: number, brighterThanPrior: boolean): number {
+  return brighterThanPrior ? shareWeight(litFraction, LIT_FROM, LIT_FULL_BRIGHT) : smooth(LIT_PRIOR_ONLY, LIT_FULL, litFraction);
+}
 /** The 99th percentile of lit pixels is kept below this multiple of mid-grey (highlight protection). */
 export const HIGHLIGHT_CAP = 4;
 /**
@@ -484,6 +528,23 @@ export interface MeterResult {
  *    entry (c22) fell by about seven stops while the sheath covered a tenth of the frame and more, and the sheath
  *    was a white fireball from 16 to 120 m. It is a floor: it only stops down, and the top of the scale
  *    (METER2_EV_MAX) still holds.
+ * 8. THE SHARES THAT SWITCHED ARE WEIGHTS (round picture-stability 2, lead decision of 2026-12-08; B07). Two parts
+ *    of the meter switched at a share of the frame, and both now weigh by it, in the logarithm of the share
+ *    (`shareWeight`), so that lit ground, however little, pulls the exposure in proportion and no phase of the
+ *    jitter can flip a rule from one frame to the next:
+ *    (a) "something lit is in view" (LIT_PRESENT, 0.02 %): a switch between the dark floor and sunny 16 for the
+ *        prior, and on or off for the rules under the sun; now a weight over the decade under it.
+ *    (b) the histogram against the prior for a lit area BRIGHTER than the prior asks for (LIT_PRIOR_ONLY, 0.5 %):
+ *        nothing under it, then linear in the share to LIT_FULL_BRIGHT (2 %); now from LIT_FROM (0.05 %) to
+ *        2 % in the logarithm of the share (`histogramWeightOf`).
+ *    Not changed, each already a smooth weight over its span or not a share of lit ground: the ramp of a lit area
+ *    dimmer than the prior (0.5 to 10 %, linear: see LIT_FULL), the evidence of sunlit surfaces for the bounds
+ *    under the sun (SUNLIT_EVIDENCE_*, a decade), the emitter's share in the prior (EMISSIVE_FULL), rules 1 (the
+ *    sky's share), 2 (the scene's lit share), 3 and 4 (the emitter's), 7, the cabin's (INTERIOR_*), and the lit
+ *    range (LIT_RANGE_EV under the brightest half per cent of the metered pixels). Lowering their starts would
+ *    undo what each was made for (a daylight flame of a few per cent would release the bounds under the sun, a
+ *    thruster's flash would set the exposure, a sea's glints would drop the sunlit sea from the lit range), and
+ *    every daylight frame would move.
  */
 export const METER2_EMITTER_OWN_STOPS = 1;
 export const METER2_EMITTER_OWN_FULL = 0.15;
@@ -507,13 +568,20 @@ export const METER2_SCENE_LIT_FROM = 0.1;
 export const METER2_SCENE_LIT_FULL = 0.3;
 export const METER2_EMITTER_SCENE_FROM = 0.1;
 /**
- * The top of the scale with look 2. At the present top (EV_MAX, 16.5) the sheath of a night entry stands
- * three stops over where its hint asks (19.6): the present curve showed it with its streaks there, the
- * camera curve shows one white ball (3.8 % of the frame white). At 19.6 it is a grey cloud (the picture's
- * 95th percentile at 0.07): the hint's luminance is the sheath seen square on, not what most of it has.
- * 18 is between the two pictures of the A/B (out/screens/core-support/curve-ab/10-entry.png).
+ * The top of the scale with look 2: WHAT THE BRIGHTEST EMITTER OF THE GAME NEEDS, WITH A STOP OF MARGIN (round
+ * picture-stability 2, lead decision of 2026-12-08; B09). The brightest emitter is the entry's plasma sheath: its
+ * luminance goes with the heat flux to the power 1.3 (plumes.json `reentry`), 9.0e5 cd/m^2 at the flux its data
+ * is stated for (3 MW/m^2; the lunar return's peak, qa-entry, is 2.52 MW/m^2 and 7.2e5 cd/m^2). Its hint is
+ * half of that (one stop: the layer seen square on), and a frame filled by it, the chase camera at 16 m, asks
+ * for the hint's own exposure (the highlight cap) and the histogram's mean term about one stop over it: EV
+ * 19.63 at the lunar return's peak (measured, round 1), 19.96 at the stated flux. One stop over the latter: 21.
+ * Until then the top was 18 (between the curve A/B's two pictures, out/screens/core-support/curve-ab/
+ * 10-entry.png): from 72 km on the night entry's target sat there and the sheath was a white ball at 16 m. The
+ * emitters are not dimmed to fit; METER2 rule 7 floors a large emitter's exposure at its own less a stop.
+ * Nothing by day reaches the old top (no emitter is reported to the meter in daylight, and the rules under the
+ * sun hold every lit frame within half a stop of sunny 16, 15.05 at the Earth's distance from the sun).
  */
-export const METER2_EV_MAX = 18;
+export const METER2_EV_MAX = 21;
 
 /**
  * THE INCIDENT-LIGHT BOUND (`MeterInput.incidentBound`). THE RENDERER ASKS FOR IT BY DEFAULT since 2026-12-02
@@ -788,18 +856,19 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
   }
   const all = interior ? histogramStats(m.histogram, m.sampleCount) : stats;
 
-  // Photometric prior: sunny-16 scaled by the sun's visibility when something lit is in view, else the dark
+  // Photometric prior: sunny-16 scaled by the sun's visibility as far as something lit is in view (a lit body or
+  // vessel in the frustum: whole; lit geometry: by its share over the decade under LIT_PRESENT), else the dark
   // floor; raised towards the exposure that keeps an emitter under the highlight cap, by its coverage.
-  const somethingLit = m.litObjectInView || all.litFraction > LIT_PRESENT;
+  const somethingLit = m.litObjectInView ? 1 : shareWeight(all.litFraction, LIT_PRESENT / 10, LIT_PRESENT);
   const evSun = sunny16Ev(m.sunIlluminance * m.sunVisibility);
   // Highlight protection under the sun ends half a stop above sunny 16 (not in a cabin, not without the sun;
   // above the air not while the limb's air takes the sun's light: METER2, rule 6).
-  const sunlitOutside = somethingLit ? smooth(SUNLIT_VISIBILITY_MIN, SUNLIT_VISIBILITY_FULL, m.sunVisibility) * sunAboveTheAirWeight(m) : 0;
+  const sunlitOutside = somethingLit * smooth(SUNLIT_VISIBILITY_MIN, SUNLIT_VISIBILITY_FULL, m.sunVisibility) * sunAboveTheAirWeight(m);
   // (Look 2, rule 4: not where one emitter fills the frame.)
   const sunlit = interior ? 0 : sunlitOutside * (1 - skyWeight) * (1 - (look2 ? smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_SCENE_FULL, emitterLargest) : 0));
   const evSunlitMax = evSun + SUNLIT_HIGHLIGHT_MAX_EV;
   const underTheSun = (evHighlight: number, weight = sunlit): number => (weight > 0 && evHighlight > evSunlitMax ? evHighlight + (evSunlitMax - evHighlight) * weight : evHighlight);
-  let evPrior = somethingLit ? Math.max(EV_DARK_FLOOR, evSun) : EV_DARK_FLOOR;
+  let evPrior = somethingLit >= 1 ? Math.max(EV_DARK_FLOOR, evSun) : EV_DARK_FLOOR + (Math.max(EV_DARK_FLOOR, evSun) - EV_DARK_FLOOR) * somethingLit;
   // Under the sun, what is brighter than anything it lights raises the target by a quarter stop at most (request vfx-8).
   const overWhite = (SUNLIT_OVER_WHITE * m.sunIlluminance * m.sunVisibility) / Math.PI;
   const spot = (evWith: number, evWithout: number): number => (sunlit > 0 && evWith > evWithout + SUNLIT_SPOT_MAX_EV ? evWith + (evWithout + SUNLIT_SPOT_MAX_EV - evWith) * sunlit : evWith);
@@ -860,7 +929,7 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
       if (bulk && bulk.mean > 0) {
         const evBulkMean = ev100ForMidGrey(bulk.mean);
         const evBulk = evBulkMean - exposureCompensationCurve(evBulkMean);
-        const evBase = evPrior + (evBulk - evPrior) * smooth(LIT_PRIOR_ONLY, evBulk > evPrior ? LIT_FULL_BRIGHT : LIT_FULL, stats.litFraction);
+        const evBase = evPrior + (evBulk - evPrior) * histogramWeightOf(stats.litFraction, evBulk > evPrior);
         const evBulkHighlight = Math.min(Math.log2(bulk.p99 / (HIGHLIGHT_CAP * MID_GREY * EXPOSURE_K)), evBase + METER2_HIGHLIGHT_MAX_EV);
         evMeanTerm += (evBulk - evMeanTerm) * bulkWeight;
         evHighlight += (evBulkHighlight - evHighlight) * bulkWeight;
@@ -886,10 +955,10 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
     }
     // (Look 2: lit pixels that carry no light say "dark", not 25 stops under the dark floor.)
     if (look2 && evHistogram < EV_DARK_FLOOR) evHistogram = EV_DARK_FLOOR;
-    w = smooth(LIT_PRIOR_ONLY, evHistogram > evPrior ? LIT_FULL_BRIGHT : LIT_FULL, stats.litFraction);
+    w = histogramWeightOf(stats.litFraction, evHistogram > evPrior);
     if (look2) {
       evMeanOnly = Math.max(evMeanOnly, EV_DARK_FLOOR);
-      evMeanOnly = evPrior + (evMeanOnly - evPrior) * smooth(LIT_PRIOR_ONLY, evMeanOnly > evPrior ? LIT_FULL_BRIGHT : LIT_FULL, stats.litFraction);
+      evMeanOnly = evPrior + (evMeanOnly - evPrior) * histogramWeightOf(stats.litFraction, evMeanOnly > evPrior);
     }
   }
   let ev = evPrior + (evHistogram - evPrior) * w;

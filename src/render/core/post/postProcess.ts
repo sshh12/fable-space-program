@@ -44,6 +44,7 @@ import type { Perf } from '../perf';
 import type { CoreShaderLibrary, Tracked } from '../shaders/library';
 import { createTextureChecked } from '../util/gpu';
 import { scrimLevelIndices, type ScrimLevels } from './scrim';
+import { LONG_SHOULDER } from './tonemap';
 
 export interface PostInputs {
   hdr: GPUTextureView;
@@ -59,6 +60,8 @@ export interface PostInputs {
   reactive: GPUTextureView;
   /** The bloom's history (BLOOM_HISTORY_WEIGHT; absent: on); false: this frame's bloom alone (a measurement page's switch). */
   bloomHistory?: boolean;
+  /** The bloom's clip in exposed units (BLOOM_CLIP; absent: on); false: what enters the bloom is clipped at HDR_MAX only, as until round picture-stability 2 (a measurement page's switch). */
+  bloomClip?: boolean;
 }
 export interface PostOutputs {
   color: GPUTextureView;
@@ -78,6 +81,15 @@ export const BLOOM_REFERENCE_HEIGHT = 720;
 /** Share of the bloom's energy at a level, relative to the level half as wide. */
 export const BLOOM_FALLOFF = 0.5;
 export const BLOOM_MIX = 0.04;
+/**
+ * WHAT ENTERS THE BLOOM IS CLIPPED IN EXPOSED UNITS (round picture-stability 2, lead decision of 2026-12-08; B13):
+ * at BLOOM_CLIP_STOPS over the display's white (look 3's white, LONG_SHOULDER.white, 16 pre-exposed), whatever
+ * the exposure. A pixel of the resolved image brighter than that enters the bloom's chain scaled down to it, its
+ * colour kept. Under it a source's glow is its energy at the exposure, so it shrinks as the exposure closes and
+ * grows as it opens, as a lens's glare does; over it the glow stops growing.
+ */
+export const BLOOM_CLIP_STOPS = 10;
+export const BLOOM_CLIP = LONG_SHOULDER.white * 2 ** BLOOM_CLIP_STOPS;
 
 /** Levels of the chain for a display `height` pixels high: the widest level keeps its size relative to the frame. */
 export function bloomLevelCount(height: number): number {
@@ -251,9 +263,17 @@ fn historyCatmullRom(uv: vec2f) -> vec3f {
 }
 `;
 
-const BLOOM_DOWN_FS = /* wgsl */ `
+/**
+ * The bloom's first downsample, from the resolved image, with what enters the bloom clipped in exposed units
+ * (BLOOM_CLIP: a pixel brighter than that is scaled down to it, its colour kept); `clip` false is the downsample
+ * of every other level (and of the first with the measurement page's switch off).
+ */
+const bloomDownFs = (clip: boolean): string => /* wgsl */ `
 @group(1) @binding(0) var srcTex: texture_2d<f32>;
-fn tap(uv: vec2f) -> vec3f { return writeHdr(textureSampleLevel(srcTex, linearClamp, uv, 0.0).rgb); }
+fn tap(uv: vec2f) -> vec3f {
+  let c = writeHdr(textureSampleLevel(srcTex, linearClamp, uv, 0.0).rgb);
+  ${clip ? `return c * min(1.0, ${BLOOM_CLIP.toFixed(1)} / max(luminance(c), 1e-6));` : 'return c;'}
+}
 @fragment fn fs(in: FullscreenOut) -> @location(0) vec4f {
   let t = 1.0 / vec2f(textureDimensions(srcTex));
   let uv = in.uv;
@@ -326,6 +346,8 @@ export class PostProcess {
   private readonly upLayout: GPUBindGroupLayout;
   private readonly taaPipeline: Tracked<GPURenderPipeline>;
   private readonly downPipeline: Tracked<GPURenderPipeline>;
+  /** The first downsample, with the clip in exposed units (BLOOM_CLIP). */
+  private readonly downClipPipeline: Tracked<GPURenderPipeline>;
   private readonly upPipeline: Tracked<GPURenderPipeline>;
   private readonly bloomTemporalLayout: GPUBindGroupLayout;
   private readonly bloomTemporalPipeline: Tracked<GPURenderPipeline>;
@@ -367,7 +389,8 @@ export class PostProcess {
     this.downLayout = device.createBindGroupLayout({ label: 'core.bloomDown', entries: [tex(0)] });
     this.upLayout = device.createBindGroupLayout({ label: 'core.bloomUp', entries: [tex(0), tex(1), ubo(2)] });
     this.taaPipeline = core.fullscreenPipeline({ label: 'core.taa', fragment: TAA_FS, layouts: [this.taaLayout], targets: [{ format: 'rgba16float' }] });
-    this.downPipeline = core.fullscreenPipeline({ label: 'core.bloomDown', fragment: BLOOM_DOWN_FS, layouts: [this.downLayout], targets: [{ format: this.bloomFormat }] });
+    this.downPipeline = core.fullscreenPipeline({ label: 'core.bloomDown', fragment: bloomDownFs(false), layouts: [this.downLayout], targets: [{ format: this.bloomFormat }] });
+    this.downClipPipeline = core.fullscreenPipeline({ label: 'core.bloomDownClip', fragment: bloomDownFs(true), layouts: [this.downLayout], targets: [{ format: this.bloomFormat }] });
     this.upPipeline = core.fullscreenPipeline({ label: 'core.bloomUp', fragment: BLOOM_UP_FS, layouts: [this.upLayout], targets: [{ format: this.bloomFormat }] });
     this.bloomTemporalLayout = device.createBindGroupLayout({ label: 'core.bloomTemporal', entries: [tex(0), tex(1), tex(2), tex(3, 'depth'), ubo(4)] });
     this.bloomTemporalPipeline = core.fullscreenPipeline({ label: 'core.bloomTemporal', fragment: BLOOM_TEMPORAL_FS, layouts: [this.bloomTemporalLayout], targets: [{ format: this.bloomFormat }] });
@@ -377,7 +400,7 @@ export class PostProcess {
 
   /** The stage's tracked pipelines, for `shaders.warm`. */
   pipelines(): Tracked<unknown>[] {
-    return [this.taaPipeline, this.downPipeline, this.upPipeline, this.bloomTemporalPipeline];
+    return [this.taaPipeline, this.downPipeline, this.downClipPipeline, this.upPipeline, this.bloomTemporalPipeline];
   }
 
   /** (Re)allocate the display-resolution history and the bloom chain. */
@@ -471,7 +494,7 @@ export class PostProcess {
       });
       const pass = encoder.beginRenderPass({ label: `bloomDown${l}`, colorAttachments: [{ view: this.downViews[l]!, loadOp: 'clear', storeOp: 'store' }], timestampWrites: perf.gpuPass('core.bloom') });
       pass.setBindGroup(0, frameGroup);
-      pass.setPipeline(this.downPipeline.get());
+      pass.setPipeline((l === 0 && inputs.bloomClip !== false ? this.downClipPipeline : this.downPipeline).get());
       pass.setBindGroup(1, this.downGroups[key]!);
       pass.draw(3);
       pass.end();

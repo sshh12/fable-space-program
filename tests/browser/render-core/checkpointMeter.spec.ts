@@ -36,15 +36,23 @@ test('the meter of every reference checkpoint', async ({ page }) => {
     await openPage(page, `${u}${u.includes('?') ? '&' : '?'}coredebug=1`, { timeoutMs: 180_000 });
     await assertDiscreteGpu(page);
     await runBaselineSteps(page, entry.setup ?? [], 180_000);
-    await captureDeterministic(page, entry.frames);
-    const r = await page.evaluate(() => {
-      const core = (globalThis as unknown as { __core?: { renderer: { meterInput(): unknown; exposureInfo(): { ev100: number; targetEv100: number; litFraction: number } } } }).__core;
-      if (!core) return null;
-      const e = core.renderer.exposureInfo();
-      return { ev100: e.ev100, targetEv100: e.targetEv100, litFraction: e.litFraction, input: core.renderer.meterInput() };
-    });
-    out[name] = r;
-    console.log(`[checkpoint-meter] ${name}: ${r ? `EV ${r.ev100.toFixed(4)} (target ${r.targetEv100.toFixed(4)}), lit ${(100 * r.litFraction).toFixed(3)} %` : 'no __core on this page'}`);
+    // Twice on the load: the meter's sun as before round picture-stability 2 (the larger of the picture's share and
+    // the spheres'; the core's switch `meterSunFromPicture` off), then as the game has it. The first input replays
+    // through HEAD's rules for the EV before; the second capture's exposure is the EV after.
+    const take = async (fromPicture: boolean): Promise<{ ev100: number; targetEv100: number; litFraction: number; input: unknown } | null> => {
+      await page.evaluate((v) => void (globalThis as unknown as { __core?: { setStages(s: Record<string, boolean>): unknown } }).__core?.setStages({ meterSunFromPicture: v }), fromPicture);
+      await captureDeterministic(page, entry.frames);
+      return page.evaluate(() => {
+        const core = (globalThis as unknown as { __core?: { renderer: { meterInput(): unknown; exposureInfo(): { ev100: number; targetEv100: number; litFraction: number } } } }).__core;
+        if (!core) return null;
+        const e = core.renderer.exposureInfo();
+        return { ev100: e.ev100, targetEv100: e.targetEv100, litFraction: e.litFraction, input: core.renderer.meterInput() };
+      });
+    };
+    const before = await take(false);
+    const r = await take(true);
+    out[name] = r ? { ...r, inputSunAsBefore: before?.input ?? null, ev100SunAsBefore: before?.ev100 ?? null } : null;
+    console.log(`[checkpoint-meter] ${name}: ${r ? `EV ${r.ev100.toFixed(4)} (target ${r.targetEv100.toFixed(4)}; with the sun's share as before ${before!.ev100.toFixed(4)}), lit ${(100 * r.litFraction).toFixed(3)} %` : 'no __core on this page'}`);
     fs.writeFileSync(file, JSON.stringify(out));
   }
   console.log(`[checkpoint-meter] -> ${path.relative(repoRoot, file)}`);

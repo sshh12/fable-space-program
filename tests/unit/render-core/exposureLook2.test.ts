@@ -230,9 +230,11 @@ describe('look 2, rule 1: the sky is held by one stop at most (lead decision of 
 });
 
 describe('look 2 and emitters: the night entry', () => {
-  it('a sheath a quarter of the frame wide is the scene: at the peak of heating each look stands at the top of its scale (the hint asks for 19.6)', () => {
+  it('a sheath a quarter of the frame wide is the scene: look 1 stands at the top of its scale, look 2 at what the sheath asks for, under its top (round picture-stability 2: the top is what the brightest emitter needs and a stop)', () => {
     expect(target('entryPeakHeating', 1)).toBe(EV_MAX);
-    expect(target('entryPeakHeating', 2)).toBe(METER2_EV_MAX);
+    const r = meterExposure(input('entryPeakHeating', 2));
+    expect(r.targetEv100).toBeGreaterThan(19);
+    expect(r.targetEv100).toBeLessThan(METER2_EV_MAX - 1);
     expect(METER2_EV_MAX).toBeGreaterThan(EV_MAX);
   });
 
