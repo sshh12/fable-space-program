@@ -55,6 +55,18 @@ const FIELDS = [
   ['airglow1', 'vec4f', 'slot 1: as airglow0'],
   ['airglow1C0', 'vec4f', 'slot 1, layer 0'],
   ['airglow1C1', 'vec4f', 'slot 1, layer 1'],
+  // The frame bodies as ellipsoids (BodyDef.shape; planet-render round 1). A body with a shape is marched in its
+  // SPHERE SPACE: ROOT axes scaled by R / a across its spin axis and by R / c along it, which maps the ellipsoid
+  // onto the sphere of its radius R (frame.bodies[i].center.w), its shell onto the sphere of the shell's top.
+  ['shape0', 'vec4f', 'frame body 0: x = R / a, y = R / c (scales into its sphere space), z = 1 when it has a shape (0: a sphere, the rest unused)'],
+  ['shape1', 'vec4f', 'frame body 1: as shape0'],
+  ['shape2', 'vec4f', 'frame body 2: as shape0'],
+  ['shape3', 'vec4f', 'frame body 3: as shape0'],
+  ['shapeCam0', 'vec4f', 'frame body 0, the camera in its sphere space: xyz = unit direction from the centre (ROOT axes), w = distance from the centre (m)'],
+  ['shapeCam1', 'vec4f', 'frame body 1: as shapeCam0'],
+  ['shapeCam2', 'vec4f', 'frame body 2: as shapeCam0'],
+  ['shapeCam3', 'vec4f', 'frame body 3: as shapeCam0'],
+  ['shapeAlt', 'vec4f', 'the camera altitude above the sphere R in the sphere space of frame bodies 0 .. 3 (m, from float64)'],
 ] as const satisfies readonly (readonly [string, FieldType, string])[];
 
 export type AtmoField = (typeof FIELDS)[number][0];

@@ -149,9 +149,10 @@ fn marchEquivalent(bi: u32, ray: AtmoRay, tp: f32, dp: vec3f) -> vec2f {
   let hp = atmoRayAltitude(rayP, sp);
   let w = smoothstep(50.0, 400.0, abs(atmoRayAltitude(ray, sc) - hp));
   if (w <= 0.0) { return vec2f(tp, hp); }
-  let roots = atmoRaySphere(ray.r, ray.h - hp, ray.mu, frame.bodies[bi].center.w + hp);
+  // (Sphere-space distances along the ray of a body with a shape: divided by its m, they are metres.)
+  let roots = atmoRaySphere(ray.r, ray.h - hp, ray.mu, frame.bodies[bi].center.w + hp) / ray.m;
   // The centre ray never reaches that altitude (a block across the limb): its lowest point stands in.
-  var s = max(-ray.r * ray.mu, 0.0);
+  var s = max(-ray.r * ray.mu, 0.0) / ray.m;
   if (roots.y >= roots.x) {
     s = roots.x;
     if (abs(roots.y - sc) < abs(roots.x - sc)) { s = roots.y; }

@@ -23,7 +23,11 @@ import { atmosphereLayers, FINE_TILE_SIZE, fitsFineTile, scissorOf, selectMarchB
 import { CLOUD_SHADOW_WGSL, COMPOSITE_BLEND, compositeFineFsWgsl, compositeFsWgsl, marchFsWgsl } from './shaders/march';
 import { ATMOSPHERE_MODEL_WGSL } from './shaders/model';
 import { AtmosphereTables } from './tables';
-import { ATMO_UNIFORM_BYTES, ATMO_UNIFORM_FIELDS, AtmoUniforms } from './uniforms';
+import { cameraInSphereSpace, sphereSpaceOf } from './shape';
+import { ATMO_UNIFORM_BYTES, ATMO_UNIFORM_FIELDS, AtmoUniforms, type AtmoField } from './uniforms';
+
+const SHAPE_FIELDS: readonly AtmoField[] = ['shape0', 'shape1', 'shape2', 'shape3'];
+const SHAPE_CAM_FIELDS: readonly AtmoField[] = ['shapeCam0', 'shapeCam1', 'shapeCam2', 'shapeCam3'];
 
 export interface AtmosphereFeatureOptions {
   /** Feature id (prefix of the pass names) and order within each hook. */
@@ -424,6 +428,19 @@ export function createAtmosphereFeature(options: AtmosphereFeatureOptions | Rend
           u.set(slot === 0 ? (l === 0 ? 'airglow0C0' : 'airglow0C1') : l === 0 ? 'airglow1C0' : 'airglow1C1', e[0], e[1], e[2], 0);
         }
       });
+      // The frame bodies with a shape (BodyDef.shape) are marched in their sphere space (shape.ts): the scales,
+      // and the camera placed there in float64.
+      const shapeAlt = [0, 0, 0, 0];
+      for (let i = 0; i < MAX_BODIES; i++) {
+        const pose = frame.bodies[i];
+        const def = pose ? ctx.defs.bodies[pose.id] : undefined;
+        const space = def ? sphereSpaceOf(def) : null;
+        const cam = space && def && pose ? cameraInSphereSpace(pose, def) : null;
+        u.set(SHAPE_FIELDS[i]!, space ? space.equatorialScale : 1, space ? space.polarScale : 1, space ? 1 : 0, 0);
+        u.set(SHAPE_CAM_FIELDS[i]!, cam ? cam.up.x : 0, cam ? cam.up.y : 0, cam ? cam.up.z : 1, cam ? cam.distance : 0);
+        shapeAlt[i] = cam ? cam.altitude : 0;
+      }
+      u.set('shapeAlt', shapeAlt[0]!, shapeAlt[1]!, shapeAlt[2]!, shapeAlt[3]!);
       // The shells of the selected bodies bound everything the composite hook draws. A rectangle that fits
       // into the tile is marched at full resolution there.
       fullScissor = selection.bounds ? scissorOf(selection.bounds, rw, rh, 2) : [0, 0, 0, 0];

@@ -7,6 +7,7 @@ import type { DefLibrary } from '@/core/contracts/defs';
 import type { BodyPose } from '@/core/contracts/render';
 import { v3, type Vec3 } from '@/core/math';
 import { airglowTop } from './airglow';
+import { shellBoundScale } from './shape';
 
 export interface AtmosphereLayer {
   /** Index into FrameContext.bodies (and frame.bodies in WGSL). */
@@ -109,8 +110,10 @@ export function selectMarchBodies(layers: readonly AtmosphereLayer[], bodies: re
   for (const l of layers) {
     const pose = bodies[l.bodyIndex]!;
     const def = defs.bodies[l.bodyId]!;
-    // (The shell that bounds what the march draws: the scattering atmosphere, or the airglow above it.)
-    const rt = def.radius + Math.max(def.render.atmosphere!.topAltitude, airglowTop(def.render.atmosphere!));
+    // (The shell that bounds what the march draws: the scattering atmosphere, or the airglow above it; on a body
+    // with a shape, its sphere-space shell reaches out to max(a, c) / R of that in real space.)
+    const top = def.radius + Math.max(def.render.atmosphere!.topAltitude, airglowTop(def.render.atmosphere!));
+    const rt = def.shape ? top * shellBoundScale(def) : top;
     const distance = v3.len(pose.centerRelCam);
     const bounds = sphereScreenBounds(pose.centerRelCam, rt, view);
     if (bounds === null) continue;

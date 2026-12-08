@@ -93,12 +93,58 @@ struct AtmoRay {
   h: f32,        // its altitude above the reference radius (m)
   mu: f32,       // cos(angle between the ray and the local vertical) at the start point
   ground: f32,   // 1 when the path ends on the reference sphere
+  m: f32,        // metres of the body's sphere space per metre of the ray (1 for a sphere; see atmoRayShaped)
+}
+
+/// Frame body bi as an ellipsoid (uniform fields shape0..3): x = R / a, y = R / c, z = 1 when it has a shape.
+fn atmoShape(bi: u32) -> vec4f {
+  switch (bi) {
+    case 0u: { return atmo.shape0; }
+    case 1u: { return atmo.shape1; }
+    case 2u: { return atmo.shape2; }
+    default: { return atmo.shape3; }
+  }
+}
+fn atmoShapeCam(bi: u32) -> vec4f {
+  switch (bi) {
+    case 0u: { return atmo.shapeCam0; }
+    case 1u: { return atmo.shapeCam1; }
+    case 2u: { return atmo.shapeCam2; }
+    default: { return atmo.shapeCam3; }
+  }
+}
+fn atmoShaped(bi: u32) -> bool { return atmoShape(bi).z > 0.5; }
+
+/// A ROOT-axes vector into body bi's SPHERE SPACE: scaled by R / a across the spin axis and by R / c along it,
+/// which maps the body's ellipsoid onto the sphere of its radius (and its shell onto the shell's sphere).
+fn atmoToSphere(bi: u32, v: vec3f) -> vec3f {
+  let s = atmoShape(bi);
+  let z = frame.bodies[bi].fixedZ.xyz;
+  let along = dot(v, z);
+  return (v - z * along) * s.x + z * (along * s.y);
 }
 
 fn atmoRay(bi: u32, d: vec3f) -> AtmoRay {
-  let up = frame.bodies[bi].cameraUp.xyz;
-  let r0 = frame.bodies[bi].cameraUp.w;
-  let h0 = frame.bodies[bi].sunDir.w;
+  if (atmoShaped(bi)) { return atmoRayShaped(bi, d); }
+  return atmoRayFrom(bi, d, frame.bodies[bi].cameraUp.xyz, frame.bodies[bi].cameraUp.w, frame.bodies[bi].sunDir.w);
+}
+
+/// The ray of a body with a shape: traced in its sphere space (direction scaled and renormalised, the camera
+/// as the feature placed it there in float64), its distances returned in metres of the ray, with m = the
+/// sphere-space length of one metre along it. Altitudes along the ray are sphere-space altitudes: the shell's
+/// thickness follows the ellipsoid (a / R of the stated scale height at the equator, c / R at the poles).
+fn atmoRayShaped(bi: u32, d: vec3f) -> AtmoRay {
+  let ds = atmoToSphere(bi, d);
+  let m = length(ds);
+  let cam = atmoShapeCam(bi);
+  var ray = atmoRayFrom(bi, ds / m, cam.xyz, cam.w, atmo.shapeAlt[bi]);
+  ray.t0 = ray.t0 / m;
+  ray.len = ray.len / m;
+  ray.m = m;
+  return ray;
+}
+
+fn atmoRayFrom(bi: u32, d: vec3f, up: vec3f, r0: f32, h0: f32) -> AtmoRay {
   let rb = frame.bodies[bi].center.w;
   let rt = frame.bodies[bi].prevCenter.w;
   let top = rt - rb;
@@ -106,6 +152,7 @@ fn atmoRay(bi: u32, d: vec3f) -> AtmoRay {
   ray.t0 = 0.0;
   ray.len = -1.0;
   ray.ground = 0.0;
+  ray.m = 1.0;
   if (h0 <= top) {
     // Eye inside the shell: the path starts at the eye.
     ray.r = r0;
@@ -139,8 +186,9 @@ fn atmoRay(bi: u32, d: vec3f) -> AtmoRay {
   return ray;
 }
 
-/// Altitude (m) at distance s from the start of the path: the stable altitude formula from that point.
-fn atmoRayAltitude(ray: AtmoRay, s: f32) -> f32 { return altitudeAt(s, ray.r, ray.h, ray.mu); }
+/// Altitude (m) at distance s from the start of the path: the stable altitude formula from that point (in
+/// the sphere space of a body with a shape, where the path is m times as long).
+fn atmoRayAltitude(ray: AtmoRay, s: f32) -> f32 { return altitudeAt(s * ray.m, ray.r, ray.h, ray.mu); }
 
 /// Fraction of the solar disc above the horizon of the reference sphere, seen from radius r with the sun's
 /// centre at zenith cosine muS (the planet's shadow with its penumbra; straight-edge form).
@@ -208,8 +256,13 @@ fn atmoSampleAt(trans: texture_2d_array<f32>, ms: texture_2d_array<f32>, bi: u32
   let rb = frame.bodies[bi].center.w;
   let h = atmoRayAltitude(ray, s);
   let pos = d * (ray.t0 + s);
-  let up = normalize(pos - frame.bodies[bi].center.xyz);
-  let sunDir = frame.bodies[bi].sunDir.xyz;
+  var up = normalize(pos - frame.bodies[bi].center.xyz);
+  var sunDir = frame.bodies[bi].sunDir.xyz;
+  if (atmoShaped(bi)) {
+    // The vertical and the sun of the sphere space: what the tables are parameterised by.
+    up = normalize(atmoToSphere(bi, pos - frame.bodies[bi].center.xyz));
+    sunDir = normalize(atmoToSphere(bi, sunDir));
+  }
   let muS = dot(up, sunDir);
   // The body's own shadow (with its penumbra) from the sample's radius and sun angle; eclipses from 'others'.
   let own = atmoHorizonVisibility(rb + max(h, 0.0), rb, muS) * others;
@@ -242,8 +295,8 @@ fn atmoImportance(bi: u32, h: f32) -> f32 {
 
 fn atmoBuildCdf(bi: u32, ray: AtmoRay, sA: f32, sB: f32) -> AtmoCdf {
   var cdf: AtmoCdf;
-  // Where the lowest point of the ray lies on [sA, sB], as a fraction.
-  let up = clamp((-ray.r * ray.mu - sA) / max(sB - sA, 1e-3), 0.0, 1.0);
+  // Where the lowest point of the ray lies on [sA, sB], as a fraction (-r mu is a sphere-space distance).
+  let up = clamp((-ray.r * ray.mu / ray.m - sA) / max(sB - sA, 1e-3), 0.0, 1.0);
   var w: array<f32, 9>;
   var wMax = 0.0;
   for (var k = 0; k <= ATMO_KNOTS; k++) {
