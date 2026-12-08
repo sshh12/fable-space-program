@@ -1,4 +1,35 @@
-# server-persistence: hand-off (RUNNING STATE; builder 15 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 16 of several; a successor continues from the list below, then section 6)
+
+**BUILDER 16's RUNNING STATE (2026-12-08 from 12:59Z machine time, kept true at every commit; builder 15's list below
+it stands where this one does not say otherwise; this lane is not the project's first priority). THE LEAD'S ORDER TO
+BUILDER 16, IN ORDER: (1) the step bound in effect on the server (request server-persistence-17; review 2's line D):
+`shared: true` in the shard's host options, both shapes, with a server-level case and the ordinary flight log's
+sha256 unmoved by the bound; (2) the writer's reserve built from what is measured (`tail` three runs each shape; the
+kill row's five reservation points 49, 106, 124, 148, 175 again; seeds 180 to 199); (3) kill seed 39: the check's race
+or a wrong restore; (4) wreckStream :383 and :545 (:514 waits for the user); (5) one re-measure at the end (five
+pilots, three runs each shape). Scratch: `out/scratch/server-persistence/b16/` (`step.sh` one gated step with its log
+and a line in `cpu.log`; `runs.sh <label> <suite>[+w]` ONE stack run a call, a line in `runs.log`; `record.test.ts`
+the flight log's record with `RECORD_SWITCH_OFF`; `padwork.test.ts`; builder 15's `b15/overlay.mjs` for overlays).**
+
+MISSES FIRST (builder 16, running; 13:30Z):
+- **ITEM 1 IS NOT IN: `shared: true` IS NOT COMMITTED - ITS PROOF IS RED TWICE, BOTH IN THE UNIVERSE** (request
+  universe-directory-42, filed): laid over a43799c6 (`b16/item1-shared.diff`, the server-level case
+  `b16/stepBound.test.ts.keep`), (1) THE BOUND PUTS AN ORDINARY LAUNCH BEHIND: the unit rig's flight log (no pile) moves
+  from 37b016aa1c7971f2 (1,340 words, both shapes) to 34b403b6f5f48641 with the bound alone (`host.cut` off): PILOT1's
+  island, his Meridian and its launch clamp 3.2 s after lift-off, stops one tick short with its work bucket at 0 after
+  three steps of ONE unit each (no step of any island in the flight costs over 34.5 units) and goes onto a 0.5x clock,
+  told "Behind"; (2) THE SHARD'S PASS THROWS when the review's pile (201 vessels, touching) falls behind by the bound:
+  the clock's `limitedBy.vesselIds` lists every vessel of the island, the wire's `TimeLimit` holds 64
+  (`WireEncodeError` from `DirectoryCore.frame` through `ShardCore.passOnce`). Without the bound the same pile is
+  stepped to its due tick (4 steps a pass, 10,700 to 18,300 units a pass) and nothing throws. THE CUT ALONE (the bound
+  off) moves the log to 94ca9c9021f30e5f (1,471 words) and the store's batches of the flight 360 -> 491; both on:
+  d4f1f64627fccb3f (1,518 words), one isolate and two threads the same. Nothing of `shared` but the bound and the cut
+  moves it (both switched off: 37b016aa1c7971f2 again). The stack flight of the pile is not possible today: no message
+  of the link or the wire enters vessels by value (the seeding step's forms are library vehicles on an orbit and
+  directory rows); a seed form `pile` of the operator's, built as tools/sim/pileCost.ts builds the review's scene,
+  would make it possible.
+- ITEM 4, :545 STAYS RED AND NAMED: contact-docking's scenes file has no pile a host welds (its weld pile starts 2 mm
+  inside itself: clearing pairs when entered through the host): request contact-docking-10, filed.
 
 **BUILDER 15's RUNNING STATE (2026-12-08 from 04:17Z machine time, kept true at every commit; builder 14's list
 below it stands where this one does not say otherwise; this lane is not the project's first priority: the lead's
@@ -1422,6 +1453,12 @@ MEASURED MISSES AS BUILDER 3 LEFT THEM (kept for their numbers; 1, 3, 4, 5 and 7
    restart. THE FLIGHT TO ORBIT stays with the joint gate (a replay cannot steer).
 
 ## STATE: the newest line is the truth
+
+- 2026-12-08 13:30Z, BUILDER 16. **REQUEST server-persistence-17 IS NOT DONE: `shared: true` IS NOT COMMITTED, ITS PROOF
+  IS RED IN THE UNIVERSE (request universe-directory-42: the bound puts an ordinary launch behind; a behind island of
+  more than 64 vessels makes the shard's pass throw on the wire's `limitedBy`)**; the top block has the numbers. THE
+  WIRE IS PROTOCOL 9, THE ISLAND CODEC VERSION 5, unchanged by this package; NO RULE FIELD MOVED; the contact stream's
+  two settings and `ISLAND_WORKERS` OFF BY DEFAULT. REQUESTS FILED: universe-directory-42, contact-docking-10.
 
 - 2026-12-08 09:00Z, BUILDER 15. THE WIRE IS PROTOCOL 9 (netcode-client's 520d1558, not this package's: `stepped`
   records, in the host's stream since the universe's 261948cd); THE ISLAND CODEC IS VERSION 4 (5c6094c0); THE
