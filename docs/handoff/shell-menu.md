@@ -2,6 +2,18 @@
 
 ## MENU-ROUND (2026-12-08, builder of the round `menu-round`; packages shell-menu and session-switch) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 6 (context: about 430k tokens used): RUN g3 (suite part B, class gpu, PAGES OF 302977e2 = 54d9508e and
+before; log out/scratch/menu-round/logs/g3-suite-b.log; 20.2 min - OVER THE 20, not cancelled): 15 of 18. GREEN:
+heroArrival.spec (ITEM 3 PROVEN ON THE LAB: pictures out/screens/shell-menu/arrival-1-before.png - the empty pad, the
+cell "ARRIVING / AZIMUTH 1 / PATHFINDER / 11 %" in the STAGES card's place, prompts ENTER CHOOSE and ESC BACK only;
+arrival-4-after.png - the craft, the STAGES card with X, TAKE APART / TURN / ZOOM; looked at), gallery 9 of 10 sizes
+(the Hangar's stage view with the Pathfinder: ITEM 4's explode reds gone), legibility states and night (THE "Launch
+Complex 6 (light)" TEXT CURED: no text under 4.5:1), settings 3 of 3 (the 'Cabin' line). RED, ALL THREE THIS ROUND'S
+AND CURED IN 1b4ef5d8: legibility day - the arrival line stood on Settings > Graphics over a drawn craft ("Arriving"
+2.2:1: a turntable hero naming no craft was compared with the craft drawn); gallery 3840 x 2160 night - a crossing
+name on a pad's stacked name; startView.spec - a pointer left on the rail. Suite J1 (gallery, heroArrival) queued on
+1b4ef5d8; then J2 (legibility, settings, menu, warmAhead, displays, hostile, startView), J3 (flows, retarget, mouse,
+cards, practice, coldstart, tests/browser/shell), then the image gate.
 STATE, step 5 (context: about 360k tokens used): ITEM 7 PROVEN ON THE LAB (job g2, pages of 6aac26e5: 0 raster
 compiles after the scene is built and 0 after the key; T1/T2 unmoved within one load; section "Item 7" below). Run g2
 also: menu.spec 4 of 4 (the deploy flow and the Hangar with the Pathfinder on the lab's turntable: item 4's lab cure
