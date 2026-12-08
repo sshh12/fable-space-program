@@ -9,7 +9,7 @@
  * The renderers run on a device that only records (recordingGpu.ts): their `prepare` is plain code.
  */
 import { deflateSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BodyDef, LaunchSiteDef } from '@/core/contracts/defs';
 import { LANDCOVER_CLASS, TerrainNotLoadedError, type RockInstance, type TileLayerManifest, type TileSource } from '@/core/contracts/terrain';
 import { latLonToDir } from '@/core/geo/cubeSphere';
@@ -285,5 +285,54 @@ describe('the ground cover of a body the authority does not hold', () => {
     expect(renderer.stats().instances).toBe(placed.instances);
     expect(a.calls.refused).toBe(0);
     expect(gpu.errors).toEqual([]);
+  });
+
+  // Request terrain-render-13 (second-site builder 3): a chunk's scatter is walked in parts within the build budget. A
+  // clock that runs fast (every look at it 0.05 ms later) cuts every dense chunk into parts; a clock that stands builds
+  // each chunk at once. The chunks of the two are the same, instance for instance, to the bit.
+  it('a chunk scattered in parts is the chunk scattered at once, to the bit', async () => {
+    const dense: CoverDef = { ...cover, classDensity: { grass: { tussock: 2 } } };
+    const run = async (step: number): Promise<{ chunks: Map<number, Float32Array>; partial: number }> => {
+      let now = 0;
+      const spy = vi.spyOn(performance, 'now').mockImplementation(() => (now += step));
+      try {
+        const gpu = recordingContext();
+        const a = authority();
+        a.hold(true);
+        const info: CoverBodyInfo = { id: BODY, def: DEF, cover: dense, tileset: 'set', landcover, sites: [], seaLevel: null, leaves: {} as GPUTextureView };
+        const renderer = new CoverRenderer(gpu.ctx, a.provider, source, {} as GPUTextureView, [info]);
+        const east = v3.normalize(v3.cross({ x: 0, y: 0, z: 1 }, PLACE));
+        const north = v3.cross(PLACE, east);
+        type Inner = { bodies: { tiers: { chunks: Map<number, { built: boolean; data: Float32Array; scatter: unknown }> }[] }[] };
+        const chunksOf = () => (renderer as unknown as Inner).bodies[0]!.tiers[0]!.chunks;
+        let partial = 0;
+        let rested = false;
+        for (let i = 1; i <= 3000 && !rested; i++) {
+          const o = observerAt(RADIUS, PLACE, groundAt(PLACE) + 1.7);
+          renderer.prepare(frameOf(i, BODY, o.pos, RADIUS), [{ id: BODY, bodyIndex: 0, eye: o.pos, r: o.r, dir: o.dir, frustum: levelFrustum(o.pos, PLACE, north) }]);
+          await settle();
+          for (const c of chunksOf().values()) if (c.scatter !== null) partial++;
+          rested = renderer.isIdle() && renderer.stats().instances > 0;
+        }
+        expect(rested).toBe(true);
+        expect(gpu.errors).toEqual([]);
+        const chunks = new Map<number, Float32Array>();
+        for (const [id, c] of chunksOf()) if (c.built) chunks.set(id, c.data);
+        return { chunks, partial };
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    const once = await run(0);
+    const parts = await run(0.05);
+    expect(once.partial).toBe(0);
+    expect(parts.partial).toBeGreaterThan(10);
+    expect([...parts.chunks.keys()].sort()).toEqual([...once.chunks.keys()].sort());
+    let instances = 0;
+    for (const [id, data] of once.chunks) {
+      expect(Array.from(parts.chunks.get(id)!)).toEqual(Array.from(data));
+      instances += data.length;
+    }
+    expect(instances).toBeGreaterThan(1000);
   });
 });

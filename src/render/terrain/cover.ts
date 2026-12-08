@@ -572,7 +572,27 @@ interface Chunk {
   /** What the chunk's row on the GPU was written with: the anchor's version and the fade-in (-1: never). */
   rowAnchor: number;
   rowFade: number;
+  /** Its scatter begun and not finished (null: not begun, or built). */
+  scatter: Scatter | null;
 }
+
+/**
+ * A chunk's scatter in parts (request terrain-render-13): its candidates are walked over as many frames as the build
+ * budget asks, from where the last part stopped. The candidates are a function of their index alone (hashes of the
+ * chunk's key and the index), and what decides each of them - the land cover's class, the clumps, the site, the
+ * height authority - does not change between frames, so the chunk built in parts is the chunk built at once, instance
+ * for instance; only the frame it is finished in may be later.
+ */
+interface Scatter {
+  next: number;
+  candidates: number;
+  ceiling: number;
+  regional: number;
+  found: { data: number[]; radius: number; variant: number }[];
+}
+
+/** How many candidates of a scatter are walked between two looks at the clock. */
+const SCATTER_STRIDE = 16;
 
 interface Tier {
   kind: CoverKindDef;
@@ -1043,46 +1063,61 @@ export class CoverRenderer {
     }
   }
 
-  /** Scatter a chunk's instances. Returns false while the land cover under it is still loading. */
-  private buildChunk(b: CoverBody, tier: Tier, c: Chunk): boolean {
+  /**
+   * Scatter a chunk's instances, in parts (Scatter): walks its candidates from where the last part stopped until
+   * `deadline` (performance.now() ms), looking at the clock every SCATTER_STRIDE candidates. 'built' when the chunk is
+   * done, 'partial' when the deadline stopped it, 'waiting' while the land cover under it is still loading (it goes on
+   * from the same candidate when it is in).
+   */
+  private buildChunk(b: CoverBody, tier: Tier, c: Chunk, deadline: number): 'built' | 'partial' | 'waiting' {
     const info = b.info;
     const id = info.id;
     const R = info.def.radius;
     const kind = tier.kind;
-    const area = tier.chunkSize * tier.chunkSize;
     const sea = info.seaLevel;
-    // The densest class under the chunk (looked up on a 9 x 9 grid; the land cover must be there before
-    // anything is placed): candidates are scattered for that density, so a chunk of bare ground costs
-    // next to nothing.
-    // Inside the region of the set's region table its densities count (by the share of its feather; the share
-    // of the chunk's middle stands for the chunk: the feather is kilometres wide, a chunk metres to hundreds).
     const ground = info.groundTable;
-    const regional = ground && tier.regionDensity ? regionShareAt(ground.region, tileUvToDir(c.key, 0.5, 0.5)) : 0;
-    const densityOf = (cls: number): number => (regional > 0 ? tier.density[cls]! + (tier.regionDensity![cls]! - tier.density[cls]!) * regional : tier.density[cls]!);
-    let densest = 0;
-    for (let j = 0; j <= 8; j++) {
-      for (let i = 0; i <= 8; i++) {
-        const cls = b.land.classAt(tileUvToDir(c.key, i / 8, j / 8));
-        if (cls < 0) return false;
-        densest = Math.max(densest, densityOf(cls));
+    if (c.scatter === null) {
+      const area = tier.chunkSize * tier.chunkSize;
+      // The densest class under the chunk (looked up on a 9 x 9 grid; the land cover must be there before
+      // anything is placed): candidates are scattered for that density, so a chunk of bare ground costs
+      // next to nothing.
+      // Inside the region of the set's region table its densities count (by the share of its feather; the share
+      // of the chunk's middle stands for the chunk: the feather is kilometres wide, a chunk metres to hundreds).
+      const regional = ground && tier.regionDensity ? regionShareAt(ground.region, tileUvToDir(c.key, 0.5, 0.5)) : 0;
+      let densest = 0;
+      for (let j = 0; j <= 8; j++) {
+        for (let i = 0; i <= 8; i++) {
+          const cls = b.land.classAt(tileUvToDir(c.key, i / 8, j / 8));
+          if (cls < 0) return 'waiting';
+          densest = Math.max(densest, regional > 0 ? tier.density[cls]! + (tier.regionDensity![cls]! - tier.density[cls]!) * regional : tier.density[cls]!);
+        }
       }
+      const ceiling = densest * (1 + kind.clump) * (kind.clump > 0 ? DRIFT_MAX : 1);
+      c.scatter = { next: 0, candidates: Math.ceil(area * ceiling), ceiling, regional, found: [] };
     }
-    const ceiling = densest * (1 + kind.clump) * (kind.clump > 0 ? DRIFT_MAX : 1);
-    const candidates = Math.ceil(area * ceiling);
+    const sc = c.scatter;
+    const { ceiling, regional, found } = sc;
+    const densityOf = (cls: number): number => (regional > 0 ? tier.density[cls]! + (tier.regionDensity![cls]! - tier.density[cls]!) * regional : tier.density[cls]!);
     // Where two classes meet, each thins out into the other over some tens of metres (the class of a plant
     // is looked up a random step away from where it stands), as the ground's materials do.
     const reachDir = EDGE_REACH_M / R;
-    const found: { data: number[]; radius: number; variant: number }[] = [];
     const [r0, r1] = kind.radiusM;
     const seed = hash4(c.key.face, c.key.x, c.key.y, 0x0c07e4 + tier.kindIndex);
-    for (let i = 0; i < candidates; i++) {
+    for (let i = sc.next; i < sc.candidates; i++) {
+      if ((i - sc.next) % SCATTER_STRIDE === SCATTER_STRIDE - 1 && performance.now() > deadline) {
+        sc.next = i;
+        return 'partial';
+      }
       const h = hash4(i, seed, 1, 0);
       const dir = tileUvToDir(c.key, hashToUnit(h), hashToUnit(hash4(i, seed, 2, 0)));
       const jx = (hashToUnit(hash4(i, seed, 11, 0)) - 0.5) * 2 * reachDir;
       const jy = (hashToUnit(hash4(i, seed, 12, 0)) - 0.5) * 2 * reachDir;
       const jz = (hashToUnit(hash4(i, seed, 13, 0)) - 0.5) * 2 * reachDir;
       const cls = b.land.classAt({ x: dir.x + jx, y: dir.y + jy, z: dir.z + jz });
-      if (cls < 0) return false;
+      if (cls < 0) {
+        sc.next = i;
+        return 'waiting';
+      }
       let density = densityOf(cls);
       if (density <= 0) continue;
       const px = dir.x * R;
@@ -1165,9 +1200,10 @@ export class CoverRenderer {
     c.count = found.length;
     c.maxRadius = found.reduce((m, f) => Math.max(m, f.radius), 0);
     c.built = true;
+    c.scatter = null;
     c.born = this.clock;
     this.place(c);
-    return true;
+    return 'built';
   }
 
   /** Give a built chunk its place in the GPU record buffer: appended, after closing the holes when the end is reached. */
@@ -1264,6 +1300,7 @@ export class CoverRenderer {
             listed: false,
             rowAnchor: -1,
             rowFade: -1,
+            scatter: null,
           };
           tier.chunks.set(id, c);
         }
@@ -1433,8 +1470,9 @@ export class CoverRenderer {
     if (build) {
       // In view first, then nearest first.
       build.sort((p, q) => Number(q.c.visible) - Number(p.c.visible) || p.c.near / p.tier.kind.rangeM - q.c.near / q.tier.kind.rangeM);
+      // (Within the budget in parts: a chunk of thousands of candidates once took the whole budget and more in one go.)
       for (const { tier, c } of build) {
-        if (performance.now() - t0 > BUILD_BUDGET_MS || !this.buildChunk(b, tier, c)) this.unbuilt++;
+        if (performance.now() - t0 > BUILD_BUDGET_MS || this.buildChunk(b, tier, c, t0 + BUILD_BUDGET_MS) !== 'built') this.unbuilt++;
       }
     }
     this.unbuilt += b.land.pending;
