@@ -1,0 +1,51 @@
+/**
+ * THE EXPOSURE OF EVERY REFERENCE CHECKPOINT (round picture-stability 2, items 1, 2 and 5): each checkpoint of
+ * tests/browser/baselines.manifest.json opened as the image gate opens it (its page, with `coredebug=1` added for
+ * the core's measurement handle, which changes no pixel; then its setup steps) and captured frame-exactly once, as
+ * the gate captures it; then what the meter metered for that frame (`__core.renderer.meterInput()`: the three
+ * histograms, the sun, the emitters) and the exposure it was drawn with. The inputs replay through the meter's
+ * rules outside the page (the EV a change of the rules gives each checkpoint, before the gate is flown); the EVs
+ * are the table of the image gate's report. A measure, not a gate: it compares nothing.
+ *
+ * Environment: CHECKPOINT_METER_TAG (out/screens/picture-stability-2/checkpoint-meter/<tag>.json, default 'head'),
+ * BASELINE_ONLY=a,b (the named checkpoints only).
+ *   node tools/dev/heavy.mjs --class=gpu-shared -- npx playwright test tests/browser/render-core/checkpointMeter.spec.ts --project=functional
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { assertDiscreteGpu, captureDeterministic, openPage, readBaselineManifest, runBaselineSteps, test } from '../harness';
+import { repoRoot } from '../integration/helpers';
+
+const manifest = readBaselineManifest();
+const [width, height] = manifest.viewport;
+const only = (process.env['BASELINE_ONLY'] ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '');
+const TAG = process.env['CHECKPOINT_METER_TAG'] ?? 'head';
+const OUT = path.join(repoRoot, 'out', 'screens', 'picture-stability-2', 'checkpoint-meter');
+
+test.use({ viewport: { width, height }, deviceScaleFactor: 1 });
+
+test('the meter of every reference checkpoint', async ({ page }) => {
+  const names = Object.keys(manifest.checkpoints).filter((n) => manifest.checkpoints[n]!.page && (only.length === 0 || only.includes(n)));
+  test.setTimeout(names.length * 3 * 60_000);
+  fs.mkdirSync(OUT, { recursive: true });
+  const file = path.join(OUT, `${TAG}.json`);
+  const out: Record<string, unknown> = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : {};
+  for (const name of names) {
+    const entry = manifest.checkpoints[name]!;
+    const u = entry.page!;
+    await openPage(page, `${u}${u.includes('?') ? '&' : '?'}coredebug=1`, { timeoutMs: 180_000 });
+    await assertDiscreteGpu(page);
+    await runBaselineSteps(page, entry.setup ?? [], 180_000);
+    await captureDeterministic(page, entry.frames);
+    const r = await page.evaluate(() => {
+      const core = (globalThis as unknown as { __core?: { renderer: { meterInput(): unknown; exposureInfo(): { ev100: number; targetEv100: number; litFraction: number } } } }).__core;
+      if (!core) return null;
+      const e = core.renderer.exposureInfo();
+      return { ev100: e.ev100, targetEv100: e.targetEv100, litFraction: e.litFraction, input: core.renderer.meterInput() };
+    });
+    out[name] = r;
+    console.log(`[checkpoint-meter] ${name}: ${r ? `EV ${r.ev100.toFixed(4)} (target ${r.targetEv100.toFixed(4)}), lit ${(100 * r.litFraction).toFixed(3)} %` : 'no __core on this page'}`);
+    fs.writeFileSync(file, JSON.stringify(out));
+  }
+  console.log(`[checkpoint-meter] -> ${path.relative(repoRoot, file)}`);
+});

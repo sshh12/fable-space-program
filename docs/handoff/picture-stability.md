@@ -1,5 +1,13 @@
 # picture-stability: the picture strobes on single frames, the exposure at sunrise and at entry - hand-off, a RUNNING STATE
 
+## ROUND 2 (builder of round 2, 2026-12-08; the lead's decisions on round 1's open questions)
+
+STATE (the newest line is the truth): step 0 - reading done; nothing built yet. Items in order: 1 the meter's
+share rules as log-share weights (B07), 2 the scale's top (B09) and a sunlit entry, 3 the night lift-off (B11) and
+two requests, 4 the bloom's clip in exposed units (B13), 5 the image gate (compare only), 6 the post chain's cost.
+
+## ROUND 1
+
 Builder of the round, 2026-12-08 (the machine's clock is UTC). Requests core-12, vfx-13, sky-lighting-13; the bugs
 B04 to B13 of docs/qa/v2/trailer-platform-feedback.md 2.2 and 2.3.
 

@@ -490,6 +490,8 @@ export interface BlinkSummary {
   intervals: [number, number][];
   ev: { first: number; last: number; min: number; max: number; maxStep: number; maxStepAt: number; maxRise1s: number; maxFall1s: number };
   targetRange: [number, number];
+  /** Frames whose mean luma is over 40 of 255 (the washed frames of a sunrise; round picture-stability 2). */
+  framesOverLuma40: number;
   counterGaps: number;
   duplicates: number;
   dipsPer100: number;
@@ -568,6 +570,7 @@ export function summarise(c: BlinkCapture, threshold = c.options.thresholds[c.op
     intervals,
     ev: { first: +evs[0]!.toFixed(2), last: +evs[evs.length - 1]!.toFixed(2), min: +Math.min(...evs).toFixed(2), max: +Math.max(...evs).toFixed(2), maxStep: +maxStep.toFixed(3), maxStepAt, maxRise1s: +maxRise1s.toFixed(2), maxFall1s: +maxFall1s.toFixed(2) },
     targetRange: [+Math.min(...targets).toFixed(2), +Math.max(...targets).toFixed(2)],
+    framesOverLuma40: fr.filter((x) => x.meanLuma > 40).length,
     counterGaps: c.counterGaps,
     duplicates: c.duplicates,
     dipsPer100: +((100 * dips) / n).toFixed(1),
@@ -581,7 +584,7 @@ export function describeSummary(id: string, s: BlinkSummary): string {
     `(>=16 px ${s.over16Per100}, >=256 px ${s.over256Per100}; frames with >=16 px ${s.framesWithOver16}); blink px ${s.blinkPixelsPer100}/100; ` +
     `largest ${s.largest.pixels} px at frame ${s.largest.i}${s.largest.box ? ` box ${s.largest.box.join(',')}` : ''}; period ${s.period ? `${s.period.lag} (r ${s.period.r})` : 'none'}; ` +
     `intervals ${s.intervals.map(([l, k]) => `${l}x${k}`).join(' ') || '-'}; EV ${s.ev.first} -> ${s.ev.last} [${s.ev.min}, ${s.ev.max}] step<=${s.ev.maxStep} 1s +${s.ev.maxRise1s}/${s.ev.maxFall1s}; ` +
-    `target [${s.targetRange.join(', ')}]; dips ${s.dipsPer100}/100; counter gaps ${s.counterGaps}, duplicates ${s.duplicates}`
+    `target [${s.targetRange.join(', ')}]; frames over mean luma 40: ${s.framesOverLuma40}; dips ${s.dipsPer100}/100; counter gaps ${s.counterGaps}, duplicates ${s.duplicates}`
   );
 }
 

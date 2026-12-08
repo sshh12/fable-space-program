@@ -29,6 +29,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
+import { PNG } from 'pngjs';
 import { assertDiscreteGpu, expect, expectNoErrors, openPage, test, type PageLog } from '../harness';
 import { repoRoot } from '../integration/helpers';
 import { captureBlinks, describeSummary, writeCapture, type BlinkCaptureOptions, type BlinkSummary } from './blinkMeter';
@@ -142,6 +143,80 @@ async function warpUntil(page: Page, level: number, until: string, timeoutMs = 1
 }
 
 const SUN_FROM_LIMB = '(window.__trailer.geo() || {}).sunFromLimbDeg';
+/**
+ * STABILITY_METER=1 (round picture-stability 2): the sunrises keep, with every frame, what the meter metered
+ * (`__core.renderer.meterInput()`: the three histograms, the sun, the emitters; replayable through the rules of
+ * post/exposure.ts outside the page) and the meter's read-outs, beside the sun's height over the limb.
+ */
+const METER = process.env['STABILITY_METER'] === '1';
+const LIMB_EXTRA = METER
+  ? `(() => { const e = window.__app.exposure(); return { limb: ${SUN_FROM_LIMB}, lit: e.litFraction, w: e.histogramWeight, prior: e.evPrior, hist: e.evHistogram, m: globalThis.__core.renderer.meterInput() }; })()`
+  : SUN_FROM_LIMB;
+const LIMB_EVERY = METER ? 1 : 6;
+
+/** A saved picture's clipped share: pixels with every channel at 250 and over (white), of the frame and of its bright part (luma over 100). */
+function clippedShare(file: string): { white: number; bright: number; whiteOfBright: number } {
+  const png = PNG.sync.read(fs.readFileSync(file));
+  let white = 0;
+  let bright = 0;
+  const n = png.width * png.height;
+  for (let i = 0; i < png.data.length; i += 4) {
+    const r = png.data[i]!;
+    const g = png.data[i + 1]!;
+    const b = png.data[i + 2]!;
+    if (0.2126 * r + 0.7152 * g + 0.0722 * b > 100) bright++;
+    if (r >= 250 && g >= 250 && b >= 250) white++;
+  }
+  return { white: +(white / n).toFixed(5), bright: +(bright / n).toFixed(5), whiteOfBright: bright > 0 ? +(white / bright).toFixed(4) : 0 };
+}
+
+/** The white areas of a saved picture (every channel at 250 and over, 4-connected), the largest first: area, box and the diameter of a disc of that area, px. */
+function whiteBlobs(file: string, keep = 10): { area: number; box: [number, number, number, number]; diameter: number }[] {
+  const png = PNG.sync.read(fs.readFileSync(file));
+  const W = png.width;
+  const H = png.height;
+  const seen = new Uint8Array(W * H);
+  const isWhite = (p: number): boolean => png.data[4 * p]! >= 250 && png.data[4 * p + 1]! >= 250 && png.data[4 * p + 2]! >= 250;
+  const blobs: { area: number; box: [number, number, number, number]; diameter: number }[] = [];
+  const stack: number[] = [];
+  for (let p0 = 0; p0 < W * H; p0++) {
+    if (seen[p0] || !isWhite(p0)) continue;
+    seen[p0] = 1;
+    stack.push(p0);
+    let area = 0;
+    let x0 = W;
+    let y0 = H;
+    let x1 = 0;
+    let y1 = 0;
+    while (stack.length > 0) {
+      const p = stack.pop()!;
+      const x = p % W;
+      const y = (p - x) / W;
+      area++;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+      for (const q of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, y > 0 ? p - W : -1, y < H - 1 ? p + W : -1]) {
+        if (q >= 0 && !seen[q] && isWhite(q)) {
+          seen[q] = 1;
+          stack.push(q);
+        }
+      }
+    }
+    if (area >= 12) blobs.push({ area, box: [x0, y0, x1 - x0 + 1, y1 - y0 + 1], diameter: +(2 * Math.sqrt(area / Math.PI)).toFixed(1) });
+  }
+  return blobs.sort((a, b) => b.area - a.area).slice(0, keep);
+}
+
+/** Ignition of the stack on its pad without the scripted pilot (full throttle and the first stage; the clamps let go by the stage's own delay). */
+async function ignite(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.__test!.setControls({ throttle: 1 });
+    window.__test!.commands!.stage();
+  });
+  await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.brief().thrust > 0, undefined, { timeout: 60_000, polling: 'raf' });
+}
 /** The sun's elevation over the horizon at the active vessel, degrees (the vessel's body-centred position against the direction to the star). */
 const SUN_ELEVATION =
   '(() => { const s = window.__test.state(); const v = s.vessels.find((x) => x.id === s.activeVesselId); const star = s.bodies.find((b) => b.id === s.starId); ' +
@@ -285,7 +360,124 @@ test('b-pad-floodlit: the floodlit stack on the pad at dawn (B13, B12)', async (
   await shoot(page, pageLog, { ...shot, id: 'b-pad-floodlit-orbit', title: 'the same, the camera turning about the stack at 3 deg/s, 8 deg up' }, { sunElevationDeg: elevation });
 });
 
+/**
+ * B13 (round picture-stability 2): the pad at night (the sun 20 deg and more under the horizon, the floodlights
+ * on), the trailer's framing of c00x3 (the chase camera 105 m from the stack, 30 deg round, 11 deg up), at the
+ * trailer's four exposure compensations (`setCinema({ ev })`: 0, -1, -2, -3). Per step: the picture, the EV and
+ * the white areas (the lamp heads' orbs among them) with the diameter of each.
+ */
+test('h-pad-night-orbs: the floodlit pad at night at compensation 0, -1, -2, -3 (B13)', async ({ page, pageLog }) => {
+  test.skip(!wanted('h-pad-night-orbs'), 'not in STABILITY_SCENES');
+  await openPage(page, url('scenario=bench-pad-dawn&view=chase'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await warpUntil(page, 9, `${SUN_ELEVATION} < -20`);
+  await holdChase(page, { rel: true, az: 30, el: 11, dist: 105 });
+  await frames(page, 240);
+  const sun = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
+  const lamps = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.frameLights().filter((l) => l.kind === 'spot').length);
+  for (const ev of [0, -1, -2, -3]) {
+    await page.evaluate((e) => window.__test!.setCinema!({ ev: e }), ev);
+    await frames(page, 30);
+    await settled(page, 30_000);
+    await frames(page, 30);
+    const file = path.join(OUT, `h-pad-night-orbs-ev${ev}.png`);
+    await page.screenshot({ path: file });
+    const e = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.exposure());
+    console.log(`[stability] h-pad-night-orbs compensation ${ev}: EV100 ${e.ev100.toFixed(2)} (target ${e.targetEv100.toFixed(2)}), sun ${sun.toFixed(1)} deg, ${lamps} spot lights; white areas ${JSON.stringify(whiteBlobs(file))} -> ${path.relative(repoRoot, file)}`);
+  }
+  await page.evaluate(() => window.__test!.setCinema!({ ev: null }));
+  // The same four as absolute exposures (EV100 0, -1, -2, -3: the exposure held there by the core's handle), where
+  // the lamp heads stand over the HDR target's range (6.0e5 cd/m^2 at EV 0 is 5.0e5 pre-exposed, HDR_MAX 6.0e4).
+  for (const ev of [0, -1, -2, -3]) {
+    await page.evaluate((e) => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(e), ev);
+    await frames(page, 60);
+    const file = path.join(OUT, `h-pad-night-orbs-ev100_${ev}.png`);
+    await page.screenshot({ path: file });
+    console.log(`[stability] h-pad-night-orbs EV100 held at ${ev}: white areas ${JSON.stringify(whiteBlobs(file))} -> ${path.relative(repoRoot, file)}`);
+  }
+  await page.evaluate(() => (globalThis as unknown as { __core: CoreHandle }).__core.renderer.setExposureOverride(null));
+  await expectNoErrors(page, pageLog);
+});
+
+/**
+ * B11 at night (round picture-stability 2; vfx-13): the stack's lift-off from LC-1 after a warp to the night on
+ * the pad (the sun 20 deg and more under the horizon), seen from a ground camera 7 km north and 7 km east of the
+ * pad (10 km), 20 m up, fov 16, from the ignition (full throttle and the first stage, no pilot: the climb is
+ * straight up for the 20 s).
+ */
+test('e-plume-night: a night lift-off from a ground camera 10 km away, its first 20 s (B11)', async ({ page, pageLog }) => {
+  test.skip(!wanted('e-plume-night'), 'not in STABILITY_SCENES');
+  const shot: Shot = {
+    id: 'e-plume-night',
+    title: 'the stack\'s lift-off from LC-1 at night (the sun under -20 deg), seen from 7 km north and 7 km east of the pad (10 km), 20 m up, fov 16, from the ignition',
+    url: url('scenario=bench-pad-dawn&view=chase&fov=16'),
+    opts: { frames: 1200, extra: 'window.__app.brief().altitudeAsl', extraEvery: 30 },
+  };
+  await openPage(page, shot.url, { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await warpUntil(page, 9, `${SUN_ELEVATION} < -20`);
+  await page.evaluate((pad) => window.__test!.setCinema!({ anchor: { bodyId: 'earth', latDeg: pad.latDeg + 0.063, lonDeg: pad.lonDeg + 0.0666, height: 20 }, fov: 16 }), PAD);
+  await frames(page, 300);
+  await settled(page, 30_000);
+  await ignite(page);
+  await shoot(page, pageLog, shot);
+});
+
+/**
+ * The long lens at 2560 x 1440 (round picture-stability 2, item 3b: the terrain's request): the lift-off page at
+ * fov 8, as e-plume-far's at fov 16. Round 1's run of this page failed at its start with the terrain's pools too
+ * small; this records what the page does now: whether it opens and the page's errors, word for word.
+ */
+test('i-fov8: the lift-off page at fov 8 at 2560 x 1440 (the terrain\'s pools; a request)', async ({ page, pageLog }) => {
+  test.skip(!wanted('i-fov8'), 'not in STABILITY_SCENES');
+  const u = url('scenario=lunar-direct&pilot=1&pilotwarp=0&view=chase&fov=8');
+  let opened = 'opened';
+  try {
+    await openPage(page, u, { timeoutMs: 300_000 });
+    await page.evaluate((pad) => window.__test!.setCinema!({ anchor: { bodyId: 'earth', latDeg: pad.latDeg + 0.045, lonDeg: pad.lonDeg + 0.0475, height: 20 }, fov: 8 }), PAD);
+    await revealed(page);
+    await frames(page, 1800);
+  } catch (e) {
+    opened = `FAILED: ${(e as Error).message.split('\n')[0]}`;
+  }
+  console.log(`[stability] i-fov8: ${u} at 2560 x 1440: ${opened}; the page's errors and warnings ${JSON.stringify(pageLog.messages)}`);
+});
+
 // ------------------------------------------------------------------------------------------ (g) + (c) the entry
+
+/**
+ * The chase camera at 16, 60 and 120 m at the peak heating (round picture-stability 2: the lead's three; METER2 rule 7
+ * flown), each held until the exposure stands on its target (at most 30 s): the picture, the exposure and the
+ * clipped share (the sheath has structure where its white is a part of its bright area, not all of it).
+ */
+async function entryDistances(page: Page, prefix: string): Promise<void> {
+  for (const dist of [16, 60, 120]) {
+    await holdChase(page, { rel: true, az: 0, dist });
+    await frames(page, 60);
+    await settled(page, 30_000);
+    await frames(page, 30);
+    const shotFile = path.join(OUT, `${prefix}-${dist}m.png`);
+    await page.screenshot({ path: shotFile });
+    const st = await sceneState(page);
+    const sun = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
+    console.log(`[stability] ${prefix} at ${dist} m: sun ${sun.toFixed(1)} deg over the horizon; clipped ${JSON.stringify(clippedShare(shotFile))}; EV ${JSON.stringify(st['exposure'])} -> ${path.relative(repoRoot, shotFile)}`);
+  }
+}
+
+test('entry-day: the sunlit entry (qa-entry-day) at the peak heating from the chase camera at 16, 60 and 120 m (B09, round 2)', async ({ page, pageLog }) => {
+  test.skip(WANTED.length > 0 && !WANTED.includes('entry-day'), 'not in STABILITY_SCENES (named whole: entry-day)');
+  await openPage(page, url('scenario=qa-entry-day&pilot=1&view=chase&chasemax=3000'), { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.setPictureStops([{ id: 'peak-heating', trigger: { peak: 'heatFlux', floor: 1e6, drop: 0.03 } }]));
+  await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.pictureStop() !== null, undefined, { timeout: 14 * 60_000, polling: 500 });
+  const peak = await page.evaluate(() => ({ heatFlux: window.__test!.state()!.readouts.heatFlux, alt: (window as unknown as { __app: AppHooks }).__app.brief().altitudeAsl }));
+  console.log(`[stability] entry-day: held at the peak heating ${JSON.stringify(peak)}`);
+  await entryDistances(page, 'g-entry-day');
+  await expectNoErrors(page, pageLog);
+});
 
 test('entry: g-entry-chase (B09) and c-cockpit-entry at the peak heating, the simulation held there', async ({ page, pageLog }) => {
   test.skip(!wanted('g-entry-chase', 'c-cockpit-entry', 'entry'), 'not in STABILITY_SCENES');
@@ -313,16 +505,12 @@ test('entry: g-entry-chase (B09) and c-cockpit-entry at the peak heating, the si
   fs.writeFileSync(path.join(OUT, 'g-entry-approach.json'), JSON.stringify(approach));
   console.log(`[stability] entry approach: ${approach.length} samples; ${approach.filter((_, k) => k % 8 === 0).map((s) => `${(s.alt / 1000).toFixed(0)} km q ${(s.heatFlux / 1e6).toFixed(2)} MW plasma ${s.plasma.toFixed(2)} EV ${s.ev.toFixed(2)}/${s.target.toFixed(2)}`).join('; ')}`);
   if (wanted('g-entry-chase', 'entry')) {
-    // The chase camera at 16, 40 and 120 m (the feedback's range), the blinks at 40 m.
-    for (const dist of [16, 120, 40]) {
-      await holdChase(page, { rel: true, az: 0, dist });
-      await frames(page, 150);
-      const shotFile = path.join(OUT, `g-entry-chase-${dist}m.png`);
-      await page.screenshot({ path: shotFile });
-      const st = await sceneState(page);
-      console.log(`[stability] g-entry-chase at ${dist} m: EV ${JSON.stringify(st['exposure'])} -> ${path.relative(repoRoot, shotFile)}`);
-    }
-    await shoot(page, pageLog, { id: 'g-entry-chase', title: 'the entry at peak heating, the chase camera at 40 m, the simulation held at the peak', url: q, opts: { frames: 360 } }, { approachSamples: approach.length });
+    // The chase camera at 16, 60 and 120 m (the feedback's range; round 2), the blinks at 60 m.
+    await entryDistances(page, 'g-entry-chase');
+    await holdChase(page, { rel: true, az: 0, dist: 60 });
+    await frames(page, 60);
+    await settled(page, 30_000);
+    await shoot(page, pageLog, { id: 'g-entry-chase', title: 'the entry at peak heating, the chase camera at 60 m, the simulation held at the peak', url: q, opts: { frames: 360 } }, { approachSamples: approach.length });
   }
   if (wanted('c-cockpit-entry', 'entry')) {
     // (The cabin shakes here: the vibration of the cockpit's definition, 7 to 18 Hz at the peak's dynamic
@@ -395,7 +583,7 @@ test('f-sunrise-leo: an orbital sunrise over the Earth, from before the limb to 
     id: 'f-sunrise-leo',
     title: 'sunrise from LEO (400 km): the Sun 10 deg beside the craft, the eye 80 m behind it, fov 50, from 1.3 deg under the limb to 1.5 deg over it',
     url: url('scenario=bench-leo-terminator&view=chase&fov=50'),
-    opts: { frames: 3000, extra: SUN_FROM_LIMB, extraEvery: 6, until: `${SUN_FROM_LIMB} > 1.5` },
+    opts: { frames: 3000, extra: LIMB_EXTRA, extraEvery: LIMB_EVERY, until: `${SUN_FROM_LIMB} > 1.5` },
   };
   await openPage(page, shot.url, { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);
@@ -412,7 +600,7 @@ test('f-sunrise-leo: an orbital sunrise over the Earth, from before the limb to 
 });
 
 test('f-sunrise-moon-stills: the solar disc coming up behind the lunar terrain, the flare on, a picture every 0.02 deg from 0.26 deg over the sphere (B04)', async ({ page, pageLog }) => {
-  test.skip(!wanted('f-sunrise-moon-stills'), 'not in STABILITY_SCENES');
+  test.skip(WANTED.length > 0 && !WANTED.includes('f-sunrise-moon-stills'), 'not in STABILITY_SCENES (named whole: f-sunrise-moon-stills)');
   await openPage(page, url('scenario=qa-lunar-orbit&view=chase&fov=50'), { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);
   await revealed(page);
@@ -438,13 +626,45 @@ test('f-sunrise-moon-stills: the solar disc coming up behind the lunar terrain, 
   await expectNoErrors(page, pageLog);
 });
 
+/**
+ * THE CASE THE TRAILER REPORTED (B07, round picture-stability 2): a sunrise where the terrain's limb is LOWER than
+ * the mean sphere, so that the disc and its glare are in the picture while the sphere says night. Found by the
+ * height authority (out/scratch/picture-stability-2/limbSearch.ts: the scenario's orbit as a conic, the body
+ * system's sun, heightAt over data/tiles at a band limit of 400 m, every sphere sunrise of 16 days): the sunrise
+ * 8.63 days after qa-lunar-orbit's start (UT 939270677.1), the grazing point at 2.24 S 87.22 E (Mare Smythii, at
+ * the eastern limb), the terrain 3.8 km under the sphere there and nowhere along the ray over it by less than
+ * 3.55 km: the disc's centre clears the terrain at sunFromLimb -0.34 deg, its upper edge at about -0.6.
+ */
+const LOW_LIMB_UT = 939270677.1;
+
+test('f-sunrise-moon-low: an orbital sunrise over a mare\'s limb, the terrain under the sphere (B07)', async ({ page, pageLog }) => {
+  test.skip(!wanted('f-sunrise-moon-low'), 'not in STABILITY_SCENES');
+  const shot: Shot = {
+    id: 'f-sunrise-moon-low',
+    title: 'sunrise from low lunar orbit over Mare Smythii (the terrain 3.8 km under the sphere at the grazing point): the Sun 10 deg beside the craft, the eye 80 m behind it, fov 50, from 1.4 deg under the limb to 0.8 deg over it',
+    url: url('scenario=qa-lunar-orbit&view=chase&fov=50'),
+    opts: { frames: 3000, extra: LIMB_EXTRA, extraEvery: LIMB_EVERY, until: `${SUN_FROM_LIMB} > 0.8` },
+  };
+  await openPage(page, shot.url, { timeoutMs: 300_000 });
+  await assertDiscreteGpu(page);
+  await revealed(page);
+  await trailerCam(page);
+  await warpUntil(page, 9, `window.__app.brief().ut >= ${LOW_LIMB_UT - 1500}`, 300_000);
+  await warpUntil(page, 7, `${SUN_FROM_LIMB} > -2.5`);
+  await warpUntil(page, 5, `${SUN_FROM_LIMB} > -1.5`);
+  await holdChase(page, { look: 'sun', dist: 80, dazDeg: 10 });
+  await frames(page, 30);
+  const ut = await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.brief().ut);
+  await shoot(page, pageLog, shot, { utAtStart: ut, sphereSunriseUt: LOW_LIMB_UT });
+});
+
 test('f-sunrise-moon: an orbital sunrise over the Moon, from before the limb to the full disc (B07, B08)', async ({ page, pageLog }) => {
   test.skip(!wanted('f-sunrise-moon'), 'not in STABILITY_SCENES');
   const shot: Shot = {
     id: 'f-sunrise-moon',
     title: 'sunrise from low lunar orbit: the Sun 10 deg beside the craft, the eye 80 m behind it, fov 50, from 0.8 deg under the limb to 0.8 deg over it',
     url: url('scenario=qa-lunar-orbit&view=chase&fov=50'),
-    opts: { frames: 3000, extra: SUN_FROM_LIMB, extraEvery: 6, until: `${SUN_FROM_LIMB} > 0.8` },
+    opts: { frames: 3000, extra: LIMB_EXTRA, extraEvery: LIMB_EVERY, until: `${SUN_FROM_LIMB} > 0.8` },
   };
   await openPage(page, shot.url, { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);
