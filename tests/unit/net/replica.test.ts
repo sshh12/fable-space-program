@@ -114,10 +114,10 @@ describe('a replica fed from the wire alone (request island-core-7)', () => {
    *   (a) AT EVERY CONTROL TICK the replica agrees with the server by the island's law (`replicaAgrees`: a debris
    *       member in contact within its tolerance, everything else to the bit);
    *   (b) AT EVERY CONTROL TICK AT WHICH THE SERVER FOLLOWS NO PIECE OF DEBRIS through a contact the replica IS
-   *       the server's hash; and those are most of the flight, by count: of 240 control ticks 222, 194, 221 and
-   *       211 for the stack's seeds 16, 3, 5 and 9 and all 240 of the capsule's two at e7328e88 (the island of
-   *       4565507d; in seed 3 the hash differs at 34 of the 46 at which debris is followed, +403 to +535, and is
-   *       the server's again from +539): never fewer than three in four.
+   *       the server's hash; by count, every such tick of the scene, counted from the server's island (request
+   *       server-persistence-22: "never fewer than three in four" was a number of the seeds - of 240 control ticks
+   *       222, 194, 221 and 211 for the stack's seeds 16, 3, 5 and 9 at e7328e88 - and seed 3 made 165 under
+   *       contact-docking's crash law of 9fbf205a, where more pieces of its break-up survive to grind on the ground).
    */
   it("agrees with the server at every control tick of a break-up (a piece of debris in contact within its tolerance, everything else to the bit), and holds the server's hash at every control tick at which no debris is followed through a contact: operations by vessel id, at their stamp", () => {
     const lines: string[] = [];
@@ -137,6 +137,8 @@ describe('a replica fed from the wire alone (request island-core-7)', () => {
         let offered = 0;
         let controlTicks = 0;
         let exact = 0;
+        let followed = 0;
+        let followedOff = 0;
         let shifted = 0;
         let seq = 0;
         while (server.tick < enter.tick + 8 * 120 && server.members.length > 0) {
@@ -168,16 +170,28 @@ describe('a replica fed from the wire alone (request island-core-7)', () => {
           if (wrong !== null) throw new Error(`${at}: the replica does not agree with the server: ${wrong}`);
           // (b) THE SERVER'S HASH wherever no piece of debris is followed through a contact (a member held to more than the reconciliation tolerances).
           const debrisFollowed = server.members.some((m) => (server.contactTolerance(m.vessel.id)?.position ?? 0) > TOLERANCE.position);
-          if (debrisFollowed) continue;
+          if (debrisFollowed) {
+            followed++;
+            if (replica.hash() !== server.hash()) followedOff++;
+            continue;
+          }
           if (replica.hash() !== server.hash()) throw new Error(`${at}: the replica is not the server, and the server follows no piece of debris through a contact`);
           exact++;
         }
         expect(applied).toBe(offered);
         expect(controlTicks).toBeGreaterThan(100);
-        expect(exact, `${name}, seed ${seed}: the control ticks at which the replica is the server's hash, of ${controlTicks}`).toBeGreaterThanOrEqual(Math.ceil(0.75 * controlTicks));
+        // THE SHARE AT THE SERVER'S HASH, FROM THE RULE (request server-persistence-22, builder 19; it was "three in
+        // four", the seeds' number under the crash law before contact-docking's 9fbf205a, and seed 3 made 165 of 240
+        // under the new one): the replica is held to the server's hash AT EVERY CONTROL TICK AT WHICH THE SERVER FOLLOWS
+        // NO PIECE OF DEBRIS THROUGH A CONTACT (b), and at the others to the island's law alone (a) - a piece of debris
+        // in a lasting contact is told only when it leaves the debris tolerances (`UniverseRules.contact.
+        // debrisOutcomePositionTolerance` and `debrisOutcomeVelocityTolerance`; `Island.contactTolerance`). So the
+        // ticks at the server's hash required are THE SCENE'S OWN: its control ticks less those at which the server's
+        // island itself follows debris through a contact, counted here tick by tick - every one of them, no share.
+        expect(exact, `${name}, seed ${seed}: the control ticks at which the replica is the server's hash, of ${controlTicks} (${followed} with debris followed through a contact)`).toBe(controlTicks - followed);
         otherSlot += shifted;
-        withDebrisFollowed += controlTicks - exact;
-        lines.push(`${name}, seed ${seed}: ${applied} operations applied from the wire, ${shifted} of them the replica's own separation reported at another slot; the replica agrees with the server at ${controlTicks} control ticks and is its hash at ${exact} of them (at ${controlTicks - exact} the server follows a piece of debris through a contact)`);
+        withDebrisFollowed += followed;
+        lines.push(`${name}, seed ${seed}: ${applied} operations applied from the wire, ${shifted} of them the replica's own separation reported at another slot; the replica agrees with the server at ${controlTicks} control ticks and is its hash at ${exact} of them; at the other ${followed} the server follows a piece of debris through a contact (the replica's hash another at ${followedOff} of them, within the debris tolerances)`);
       }
     }
     console.log(lines.join('\n'));
