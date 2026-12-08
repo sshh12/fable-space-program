@@ -450,7 +450,7 @@ export function createShell(deps: ShellDeps): Shell {
     if (p.practice !== practiceOn()) send({ type: 'side', side: 'practice', on: p.practice });
     transitRequest = p.request;
     resumeName = null;
-    deps.intent({ kind: 'transit', request: p.request, practice: p.practice });
+    deps.intent({ kind: 'transit', request: p.request, practice: p.practice, startView: S.startViewFor(deps.defs, p.request.vehicleId, sel.startView) });
     send({ type: 'depart' });
     deps.intent({ kind: 'spawnAcknowledged', vesselId: p.vesselId });
   };
@@ -586,7 +586,7 @@ export function createShell(deps: ShellDeps): Shell {
       if (onItsBriefing) {
         transitRequest = p.request;
         resumeName = null;
-        deps.intent({ kind: 'transit', request: p.request, practice: ofPractice });
+        deps.intent({ kind: 'transit', request: p.request, practice: ofPractice, startView: S.startViewFor(deps.defs, p.request.vehicleId, sel.startView) });
         send({ type: 'depart' });
         deps.intent({ kind: 'spawnAcknowledged', vesselId: p.vesselId });
         return;
@@ -629,7 +629,7 @@ export function createShell(deps: ShellDeps): Shell {
     transitRequest = request;
     resumeName = null;
     send({ type: 'commit' });
-    deps.intent({ kind: 'transit', request, practice: practiceOn() });
+    deps.intent({ kind: 'transit', request, practice: practiceOn(), startView: S.startViewFor(deps.defs, request.vehicleId, sel.startView) });
   };
   const doLaunch = (request: SpawnRequest): void => {
     const f = flow();

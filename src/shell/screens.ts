@@ -315,6 +315,14 @@ const menuTextIn = (defs: DefLibrary, vehicleId: string): VehicleMenuText | null
 const menuTextOf = (ctx: ScreenCtx, vehicleId: string): VehicleMenuText | null => menuTextIn(ctx.deps.defs, vehicleId);
 export const vehicleTitle = (ctx: ScreenCtx, v: VehicleDef): string => menuTextOf(ctx, v.id)?.title ?? v.name;
 
+/**
+ * The view a launched craft's flight begins in (request shell-menu-11; the transit intent's `startView`): the
+ * player's choice for a craft with a cabin (`VehicleDef.cockpit`), outside for every other.
+ */
+export function startViewFor(defs: DefLibrary, vehicleId: string, chosen: 'chase' | 'cockpit'): 'chase' | 'cockpit' {
+  return defs.vehicles[vehicleId]?.cockpit ? chosen : 'chase';
+}
+
 /** A request in the player's words: the craft, the site and the pad (the craft's name is the player's own string). */
 export function requestWords(ctx: ScreenCtx, r: SpawnRequest): HTMLElement {
   const site = ctx.deps.defs.sites[r.site];
@@ -1039,13 +1047,15 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
   name.dataset['focus'] = 'craft-name';
   name.setAttribute('aria-label', 'Name of your craft');
   name.addEventListener('input', () => (sel.craftName = name.value));
+  // Where the flight begins (request shell-menu-11): OUTSIDE or the CABIN, offered only for a craft with a cabin
+  // (`VehicleDef.cockpit`); a craft without one begins outside and is offered no choice (`startViewFor`).
   const views = el('div', 'sh-seg');
-  const viewButtons = (['chase', 'cockpit'] as const).map((view) => {
+  const viewButtons = (vehicle.cockpit ? (['chase', 'cockpit'] as const) : []).map((view) => {
     const b = focusable(el('button', 'sh-seg-b'), `view-${view}`, () => {
       ctx.setStartView(view);
       paintViews();
     });
-    b.textContent = view === 'chase' ? 'Outside' : vehicle.cockpit ? 'Cabin' : 'Camera';
+    b.textContent = view === 'chase' ? 'Outside' : 'Cabin';
     views.append(b);
     return { view, b };
   });
@@ -1067,7 +1077,7 @@ export function briefingScreen(ctx: ScreenCtx): ScreenView {
     phase.kind === 'refused' ? refusalCard(ctx, phase) : null,
     el('label', 'sh-fieldset', el('span', 'sh-label', 'Name your craft · everyone sees it'), name),
     vehicle.crew.length > 0 ? el('div', 'sh-group', el('div', 'sh-label', 'Crew'), el('p', 'sh-body', vehicle.crew.map((c) => c.name).join(' · '))) : null,
-    el('div', 'sh-group', el('div', 'sh-label', 'You start'), views),
+    vehicle.cockpit ? el('div', 'sh-group', el('div', 'sh-label', 'You start'), views) : el('div', 'sh-group', el('div', 'sh-label', 'You start'), el('p', 'sh-body', 'Outside: this craft has no cabin.')),
     el('div', 'sh-group', el('div', 'sh-label', 'When'), when),
     el('div', 'sh-group', el('div', 'sh-label', 'Good to know'), ...ruleLines),
   );

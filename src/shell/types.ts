@@ -221,7 +221,11 @@ export type ShellIntent =
    */
   | { kind: 'frame'; screen: string; subject: HeroSubject; vehicleId: string | null; siteId: string | null; padId: string | null; exploded: boolean; quiet: boolean; free: { x0: number; y0: number; x1: number; y1: number } }
   /** Begin the transit to a pad for this request (the spawn is in flight; `practice` = a LocalSession's). */
-  | { kind: 'transit'; request: SpawnRequest; practice: boolean }
+  /**
+   * The launch's transit; `startView` the view its flight begins in (request shell-menu-11): the briefing's OUTSIDE
+   * ('chase') or CABIN ('cockpit'), always 'chase' for a craft without a cabin (`VehicleDef.cockpit` null).
+   */
+  | { kind: 'transit'; request: SpawnRequest; practice: boolean; startView: 'chase' | 'cockpit' }
   /** The spawn was acknowledged (gate G1 of the transit). */
   | { kind: 'spawnAcknowledged'; vesselId: string }
   /** The transit is called off (refused, queued, or back while a gate held): the camera rises back to the menu. */
