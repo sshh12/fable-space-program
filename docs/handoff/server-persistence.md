@@ -46,8 +46,51 @@ ITEMS (builder 18):
   commit p99 9.4 ms; four islands (two of the five share one: the carrier would carry their commands to each other,
   and none is sent in the suite).
 - **ITEM 3 BUILT (7058bfce): the reserve = control tick + THE LARGEST of the last 128 commits + the turns' lateness
-  p99; floor and cap as before.** Unit cases green (writerReserve.test.ts, "THE WORST COMMIT OF THE WINDOW"). `tail`
-  each shape on the stack: under way (`b18/runs.sh T1 tail[+w]`).
+  p99; floor and cap as before.** Unit cases green (writerReserve.test.ts, "THE WORST COMMIT OF THE WINDOW"); tail's
+  report states its batches (452738b6). `tail` ON THE STACK (`b18/runs.sh T1 tail[+w]`, `node b17/tail-sum.cjs ...`):
+  | Run | ages | p99 (line 216.67) | largest = wait + commit, + a control tick (line 250) | tx/s | commit p50 / p99 | reserve at the end (floor, measured) | served |
+  |---|---|---|---|---|---|---|---|
+  | worker, before (b17) | 1,295 | 207.4 green | 219.8 = 211.8 + 8.1 -> 253.2 RED | 4.6 | 3.2 / 6.5 | 56.3 (56.3, 52.2) | 994f5ff2 |
+  | **worker, after** | 1,296 | **207.0 green** | 221.5 = 197.9 + **23.6** -> **254.9 RED** | 4.7 | 3.1 / 6.4 | 55.9 (55.9, 47.4) | d779bd7e |
+  | one isolate, before (b17) | 1,296 | 207.7 green | 226.1 = 200.9 + 25.2 -> 259.4 RED | 4.6 | 2.7 / 7.3 | 57.1 (57.1, 50.4) | d3b47fb6 |
+  | one isolate, after | the next line |
+  WHAT THE WORKER RUN SAYS: the age that broke the line is ONE COMMIT OF 23.6 ms LARGER THAN EVERY COMMIT BEFORE IT IN
+  ITS WINDOW (the commits' p99 6.4): the reserve stood at its floor (56 ms: measured 33.3 + the window's largest, some
+  9 ms, + the lateness - under the floor), the turn began at 197.9 ms, as the floor has it; a reserve for THE WORST SEEN
+  cannot hold a commit worse than any seen. The turn was not late (197.9 = 250 - 56 + 4). ON A HOST WHOSE TIMERS ARE
+  EXACT the same commit gives 194 + 1 + 23.6 + 33.3 = 251.9: STILL RED BY 1.9 ms - the line is broken by Postgres's one
+  commit, not by Windows' timer. Machine: 0 to 1 of the gate's cpu slots held by others, one gpu.
+- **ITEM 2: WHAT THE KILL SUITE SAW: A RESTORE AGAINST A RESTORE.** Its check 1b holds the new process's restored
+  islands (`ready.islands`: tick and hash) to the store replayed in the suite's own process (tests/net/server/replay.ts:
+  a `ShardCore` of the suite restoring the same store with the same code) - so IT COULD NOT SEE A RESTORE THAT DIFFERS
+  FROM THE ISLAND THAT WAS KILLED (the universe's F19 finding): both sides would differ alike. MADE TO SEE (93c88266,
+  check 1c): from half a second before a point's target to the kill the suite reads the flight's island as the process
+  about to die states it (/ops.json every 20 ms: tick and hash between two passes) and, where a read fell on the
+  restore's tick, holds the restored island's hash to it; each point says whether it had a twin, the summary counts
+  them. A twin a SECOND OF FLIGHT LATER cannot be had on the stack (the island that was killed does not fly on; what
+  flies on is a restore). F20's CURE IS COMMITTED (f6b0e7be, 17:42Z: `hosted/<island>` gains `stands` and `work`; its
+  lanes at length not flown at its STATE line) - BEFORE THIS SUITE COULD FLY: a stack serves HEAD, so the "before the
+  cure" numbers on the stack cannot be had any more; seeds 0 to 59 are flown on HEAD with the cure (three ranges, the
+  next lines).
+- **ITEM 4: NOT BUILT - REQUEST universe-directory-45.** THE PRODUCT HAS NO RESERVATION OF A PAD BEFORE ITS CRAFT IS
+  BUILT: the briefing's hold (`pads.reservationHold`, phase 'reserved') begins AT THE SEAT, the seat is the spawn's own
+  call (src/universe/pads.ts books the interval and calls `takeSeat`), `takeSeat` opens the craft's island at once
+  (src/universe/sessions.ts) and the host builds the craft (the shard's `materialise`, `warmStartSurface`) in the
+  `settle` that follows; a `materialise` that answers null is not asked again (host.ts `moveIn`: `if (!at) return`). So
+  no moment exists at which the server knows the pad and the craft is not yet wanted; "a spawn finds the surface warm"
+  needs the universe to build a seated, unflown craft later (asked: (a) its island opened when the session flies to it,
+  or (b) `materialise` may answer "not yet"). A hold that expires leaves the surface to the terrain's own rule (the
+  collision memo is bounded in tiles and evicts the least recently used by its call sequence; vertices of incomplete
+  data dropped when the body's data changes: src/terrain/collision.ts). 6c12b057 stands (no long pass; the later seat).
+  The kill row's reservation points on the stack: the next lines.
+- **ITEM 5: RESTATED ON `pileAHostWelds` (88e0b824), RED AT ONE LINE AND NAMED - REQUEST contact-docking-17.** Flown 30
+  s from the first touch on the rules' link with no burst (b18/rest1.log): 8 outcomes of 6 members, 2 welds (remove +
+  replace), the last 2.0 s after the first touch; every one given in order, none skipped; the loan 6,787 B lent and
+  closed; nothing held for the cap; at rest 0 of 1,756 compared ticks different; THE RED: `final.equal` - at the last
+  tick the islands are not the same bytes, kind `inContact` (the third pair RESTS IN CONTACT, the scene's guarantee,
+  and the island holds a member in contact to its contact tolerance: 3 members to the bit, 2 within tolerance). Asked:
+  a shared scene that comes to rest with no member in contact, or the scenes' word that none can (then the law is the
+  lead's to restate to the island's own rule, as the cause case's is).
 
 **BUILDER 17's STATE LINE: ITEM 1's VERDICT - NOT A FAULT OF THE PRODUCT'S STREAM, A FAULT OF THE CASE'S PROOF. The 6
 state-form outcomes of wreckStream's weld scene are each stamped 2 ticks BEFORE an `islandEnter` that the host's stream
