@@ -2,6 +2,19 @@
 
 ## MENU-ROUND (2026-12-08, builder of the round `menu-round`; packages shell-menu and session-switch) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 11 - THE ROUND'S END (context: about 580k tokens used; the tree clean in this round's paths). NO MENU OR
+TITLE CHECKPOINT MOVED BY THIS ROUND: THE MANIFEST HAS NONE (its 33 are the integration lab's and the app's flight
+pages; none loads labs/shell). THE IMAGE GATE (compare only, BASELINE_ACTUAL_DIR=out/screens/menu-round/baselines,
+BASELINE_EXACT_TRIES=1, class gpu-shared, PAGES OF 422bb164 - after 47b959d7, holding every commit of this round; log
+out/scratch/menu-round/logs/g7-image-gate.log): 30 OF 33 THE SAME (sweep-app-pad within its tolerance: mean 0.0023,
+max 31, 0.107 % of pixels); THREE DIFFER, ALL THREE THE COAST'S SURF FOAM, A FINDING FOR THE OCEAN AND THE LEAD, NOT
+THIS ROUND'S: pad-noon (8,972 px, up to 139), pad-sunset (6,189 px, up to 80), shoreline (23,949 px, up to 185) - the
+bright flat foam patches of the references on the shore are not in the actual pictures (crops, reference | actual |
+diff x8: out/screens/menu-round/crops/pad-noon-surf.png, pad-noon-surf-right.png, pad-sunset-surf.png,
+shoreline-surf.png). Between 47b959d7 and 422bb164 the ocean committed 37980769 ("THE SURF'S FOAM AS A COVERAGE THAT
+AGES"), 04f046a4 ("NO SURF FOAM IN A POOL BEHIND A RIM") and 19c98964 (request ocean-24); the three pages use the
+integration lab's fake session and load neither src/shell nor src/session (labs/integration imports neither; src/session
+only with `sim=real`, which the three do not ask): BY ELIMINATION, no A/B of mine.
 STATE, step 10 (context: about 545k tokens used): THE WHOLE MENU SUITE IS GREEN (tests/browser/menu and
 tests/browser/shell but the recorder; class gpu; three jobs of 14.1, 15.9 and 16.4 min, each under the 20): J1 11 of
 11 (pages of 75e86e23), J2 19 of 19 (70564adc), J3 38 passed and 10 skipped (88e0b824; log
@@ -205,8 +218,15 @@ The request to the app for item 3 is not written yet (it waits for the lab's fra
 
 ### Item 5 - B and C flown, the whole suite
 
-- B (929f03d8): tests/browser/menu/startView.spec.ts (f9fd98da; the lab's `lastTransit()` has the intent's `startView`
-  and the craft) - NOT FLOWN YET. THE APP'S HAND-OVER INTO THE CABIN is the app's spec (src/app/handOverView.ts).
+- B (929f03d8): tests/browser/menu/startView.spec.ts (the lab's `lastTransit()` has the intent's `startView` and the
+  craft) FLOWN GREEN in J2 (pages of 70564adc): the Kestrel LF to ka-lae/lc-3 carries 'cockpit'; the Pathfinder, offered
+  no OUTSIDE | CABIN and told "Outside: this craft has no cabin.", carries 'chase' with 'cockpit' stored. THE APP'S
+  HAND-OVER INTO THE CABIN is the app's spec (src/app/handOverView.ts). Request shell-menu-11's status is the app
+  builder's to close with that spec.
+- C (2fb53b03): flows.spec #27 on the lab's `&bare=lc-2` FLOWN GREEN in J3 (pages of 88e0b824).
+- THE WHOLE SUITE: see STATE step 10 (68 passed, 10 skipped by their own switches, 0 failed; no red to own).
+
+### Item 6 - the image gate: see STATE step 11 (30 of 33; the three that differ are the coast's surf, not this round's).
 
 ROUND 6 IS SECTION 0c (READ FIRST) AND SECTION 12 (review 2, finding by finding). Sections 0b to 11 are the
 earlier rounds' own words; where round 6 changed what they describe, 0c and 12 say so.
