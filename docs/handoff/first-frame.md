@@ -10,6 +10,23 @@ pad, the core at warp.
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, END OF THE FOLLOW-UP: THE LIGHTING'S DEFAULT FORM IS 'loop' FROM 1cd5bacf (the lead's word, on the
+  gate below). CHANGES THE BOOT'S TIMELINE: the title's first frame waits for the lighting.
+  - GPU job 7 (gpu-quiet, alone on the machine; pages of 517bd7a2; log out/scratch/first-frame/logs/
+    j7-quiet-by-form.log, record out/core-round/lightingStart-ff-j7-quiet.json). THE ABSOLUTE NUMBERS, the lighting
+    created alone from fresh sources:
+
+    | form | sites of `brdfDirect` | creation alone | pixels moved (image gate) |
+    |---|---|---|---|
+    | 'sites' (the old default) | 3 | 4,919 / 3,783 ms | - (the references) |
+    | 'sun-loop' | 2 | 2,610 / 2,669 ms | not gated |
+    | 'loop' (THE DEFAULT) | 1 | 1,886 / 1,911 ms | NONE: 33 of 33 clean (job 6) |
+    | 'sites', tables `var<private>` (lab edit) | 3 | 3,222 ms | not gated |
+    | 'loop', tables `var<private>` (lab edit) | 1 | 1,819 ms | not gated |
+
+    The far waves' loop made un-unrollable: nothing in any form. The page's own form was 'loop' under
+    `VITE_CORE_LIGHTING=loop`: the environment reaches the page's renderer, so job 6's gate ran with 'loop' on.
+
 - 2026-12-08, THE LEAD'S FOLLOW-UP (the lighting's own time; "no pixel moves that the lead has not seen and
   accepted"; NOTHING BECOMES THE DEFAULT: every form behind `RendererOptions.lightingForm` / `corelighting=`).
   - (1) THE 'loop' FORM'S "144 PIXELS" ARE THE LAB'S OWN CAPTION, NOT THE PICTURE. The core round's captures
