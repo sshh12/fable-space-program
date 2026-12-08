@@ -9,6 +9,11 @@ on the pad). The features' own hand-offs (`vfx.md`, `map-view.md`, `ocean.md`) p
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-07: THIS ROUND'S BUILDER WAS CUT OFF (the account's spend limit). Its uncommitted ocean work (items 3:
+  the tables in a worker; the near sea begun behind the first frame) was finished and committed by the
+  first-frame round (ce0be86e); the flights of items 1 and 2 (f3c7bc31, 09de34da) are that round's too. THE
+  RUNNING STATE IS docs/handoff/first-frame.md. The lines below are as this round left them.
+
 - 2026-12-04 00:55 UTC. NOTHING OF THE ROUND IS FLOWN YET, AND THE TWO STARTS BELOW ARE NOT COMMITTED ON PURPOSE.
   - IN THE GPU'S LINE (class gpu, behind cold-start's job E; log `out/scratch/starts-round/logs/j1-starts-before.log`):
     THE BEFORE - `STARTS=vfx,map,ocean STARTS_LABEL=before ... featureStarts.perf.spec.ts --project=perf`. It

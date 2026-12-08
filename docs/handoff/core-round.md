@@ -11,6 +11,11 @@ lead-18); (3) the core's own part of `render` at warp (request app-integration-2
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-07: THIS ROUND'S BUILDER WAS CUT OFF (the account's spend limit). Its uncommitted "host's wait by
+  label" was finished and committed by the first-frame round (0e5f87bf: `renderer.warm({ first })`); its GPU job
+  1 DID RUN after the cut (on 54fc4b81, log out/scratch/core-round/logs/j1-lightingStart.log, 4 passed) and is
+  read in docs/handoff/first-frame.md and request core-11. THE RUNNING STATE IS docs/handoff/first-frame.md.
+
 - 2026-12-04 01:10Z, step 2 (this commit). NOTHING OF THIS ROUND HAS RUN IN A BROWSER YET: GPU job 1 (the
   measurement of step 1, log out/scratch/core-round/logs/j1-lightingStart.log) waits in the GPU's line.
 
