@@ -10,7 +10,28 @@ pad, the core at warp.
 
 ## 0. STATE (read first; the newest line is the truth)
 
-- 2026-12-07, step 1 (this commit). NOTHING OF THIS ROUND HAS RUN IN A BROWSER YET.
+- 2026-12-07, step 2 (the commits after ce0be86e).
+  - FLOWN, GPU job 1 (class gpu; pages of 2f7c018d, which holds ce0be86e; log
+    out/scratch/first-frame/logs/j1-ocean-ahead-budget.log): 3 PASSED. tests/browser/ocean/ahead.perf.spec.ts
+    both: nothing created after the page settled, nothing of the ocean's in a frame, every pipeline of the
+    ocean asynchronous first; the longest display interval from the cut on 16.9 ms (ocean lab) and 16.7 ms
+    (integration lab), the near field active after the cut (549 / 542 patches). The ocean's GPU budget at
+    1440p (ocean.perf.spec.ts): splashdown near pass p50 0.705 ms (ceiling 0.73), its ocean 0.799 (0.9); coast
+    near pass 0.892 (0.94), its ocean 0.986 (1.03); LEO 0.000. In the ocean lab the near sea was begun at
+    3,024 ms (behind the first frame) and its 13 pipelines built at 8,269 ms.
+  - ITEM 1(a), THE CORE'S WAIT BY NAME (committed in step 2; unit-tested, NOT FLOWN): `renderer.warm({ first })`
+    and `CoreShaderLibrary.warmedOnly(named)` (the predecessor's, kept and given its three cases in
+    tests/unit/render-core/shaderLibrary.test.ts). THE APP MUST MAKE THE CALL: request app-integration-<n>.
+  - ITEM 1(c): the lab's `__start.together(names)` and the spec's test "each alone and both begun together"
+    (lightingStart.perf.spec.ts) with the GPU process's thread of every creation; the ocean's
+    `debug.surfaceProbe()`. NOT RUN YET.
+  - FOUND IN THE CORE ROUND'S OWN JOB 1 (it ran on 54fc4b81, after its builder was cut off; log
+    out/scratch/core-round/logs/j1-lightingStart.log): the lighting alone from a fresh source 4.6 s, with the
+    water's BRDF taken out of it 0.41 s (direct term out: 1.49 s; ambient out: 3.17 s; the land's and the
+    regolith's out: 4.59 s); the 'loop' form 2.4 s, BUT IT MOVES 144 PIXELS (largest difference 228 levels) in
+    each of three views: not a candidate under "no pixel moves". The compiler is DXC (Chrome 158, D3D12).
+
+- 2026-12-07, step 1 (ce0be86e).
   - ITEM 0: the predecessors' diffs are saved under out/scratch/first-frame/ (`core-uncommitted.diff`,
     `ocean-uncommitted.diff`, the WIP copies `*.wip.ts`, the three new files). The tree typechecks
     (`npx tsc --noEmit -p tsconfig.json`: 0 errors).

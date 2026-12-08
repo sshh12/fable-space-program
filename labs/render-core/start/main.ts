@@ -56,6 +56,14 @@ export interface StartCompile {
   error: string | null;
 }
 
+/** One pipeline of `StartLab.together`: from the common beginning to its pipeline, ms. */
+export interface StartTogether {
+  name: 'lighting' | 'surface';
+  chars: number;
+  pipelineMs: number;
+  error: string | null;
+}
+
 export interface StartLab {
   features: string[];
   staged: boolean;
@@ -63,6 +71,18 @@ export interface StartLab {
   /** The versions of the three default chunks (1 = the core's default). */
   defaults(): Record<string, number>;
   compile(variant: StartVariant): Promise<StartCompile>;
+  /**
+   * Create pipelines from sources the device has not seen, ALL BEGUN IN THE SAME TURN (their modules made and
+   * compiled first, so that what is timed is the pipelines' creation alone): `lighting`, the core's deferred
+   * lighting as the stage has it, and `surface`, the ocean's `ocean.surface` (its feature must be on the page).
+   * One name: that pipeline alone. The first-frame round's item 1(c): do the two compile one behind the other?
+   */
+  together(names: readonly ('lighting' | 'surface')[]): Promise<StartTogether[]>;
+}
+
+/** The ocean feature's debug hook the lab reads (src/render/ocean `OceanDebug.surfaceProbe`). */
+interface SurfaceProbeOwner {
+  debug: { surfaceProbe(): { label: string; wgsl: string; descriptor: (module: GPUShaderModule) => GPURenderPipelineDescriptor } };
 }
 
 declare global {
@@ -112,6 +132,7 @@ async function boot(): Promise<void> {
   const oceanModule = wanted.includes('ocean') ? await RENDER_MODULES['/src/render/ocean/index.ts']?.() : undefined;
   const provider: TerrainProvider | null = terrainModule ? await createTerrainProvider(defs, createFetchTileSource('/tiles')) : null;
   let seed = Math.floor(Date.now() % 1e6);
+  let oceanFeature: SurfaceProbeOwner | null = null;
 
   const app: LabApp = await createLabApp({
     canvas,
@@ -126,7 +147,11 @@ async function boot(): Promise<void> {
       const createTerrain = terrainModule?.['createTerrainFeature'] as ((c: RenderContext, factory: () => Promise<TerrainProvider>) => RenderFeature) | undefined;
       const createOcean = oceanModule?.['createOceanFeature'] as (() => RenderFeature) | undefined;
       if (createTerrain && provider) list.push(createTerrain(ctx, () => new Promise((resolve) => setTimeout(() => resolve(provider), waitMs))));
-      if (createOcean) list.push(createOcean());
+      if (createOcean) {
+        const ocean = createOcean();
+        oceanFeature = ocean as unknown as SurfaceProbeOwner;
+        list.push(ocean);
+      }
       return list;
     },
     startFeatures: async (renderer: CoreRenderer, features, start) => {
@@ -202,6 +227,37 @@ async function boot(): Promise<void> {
       const scope = await device.popErrorScope();
       error ??= scope ? scope.message : null;
       return { name: variant.name, form, chars: code.length, lines: code.split('\n').length, replaced, moduleMs: t1 - t0, pipelineMs: t2 - t1, error };
+    },
+    async together(names) {
+      // Each source made fresh by a constant of its own in its result (no cache of the device answers it).
+      const fresh = (name: 'lighting' | 'surface'): { label: string; code: string; descriptor: (module: GPUShaderModule) => GPURenderPipelineDescriptor } => {
+        const probe = name === 'lighting' ? app.renderer.lightingProbe() : oceanFeature?.debug.surfaceProbe();
+        if (!probe) throw new Error('the start lab: together(surface) needs the ocean on the page (features=...,ocean)');
+        const result = name === 'lighting' ? 'lit * frame.exposure.x + emissive * emissiveScale' : 'writeHdr(lit * frame.exposure.x) * opacity';
+        const code = lib.expand(probe.label, probe.wgsl).code;
+        if (code.split(result).length !== 2) throw new Error(`the start lab: the result line of ${probe.label} is not where it was`);
+        const constant = `vec3f(${(1e-30 * ++seed).toExponential(6)})`;
+        const edited = name === 'lighting' ? code.replace(result, `${result} + ${constant}`) : code.replace(result, `writeHdr(lit * frame.exposure.x + ${constant}) * opacity`);
+        return { label: `start.together.${name}`, code: edited, descriptor: probe.descriptor };
+      };
+      const sources = names.map((n) => ({ name: n, ...fresh(n) }));
+      device.pushErrorScope('validation');
+      const modules = sources.map((s) => device.createShaderModule({ label: s.label, code: s.code }));
+      const infos = await Promise.all(modules.map((m) => m.getCompilationInfo()));
+      // One turn: every creation begun before any is waited for.
+      const t0 = performance.now();
+      const made = sources.map((s, i) =>
+        device.createRenderPipelineAsync({ ...s.descriptor(modules[i]!), label: s.label }).then(
+          () => ({ ms: performance.now() - t0, error: null as string | null }),
+          (e: unknown) => ({ ms: performance.now() - t0, error: e instanceof Error ? e.message : String(e) }),
+        ),
+      );
+      const ends = await Promise.all(made);
+      const scope = await device.popErrorScope();
+      return sources.map((s, i) => {
+        const compileError = infos[i]!.messages.find((m) => m.type === 'error');
+        return { name: s.name, chars: s.code.length, pipelineMs: ends[i]!.ms, error: compileError ? `${compileError.lineNum}:${compileError.linePos}: ${compileError.message}` : (ends[i]!.error ?? (scope ? scope.message : null)) };
+      });
     },
   };
   info.textContent = `the start of a stage: ${app.renderer.featureOrder().join(', ') || 'the core alone'} · ${sideBySide ? 'side by side' : 'one after the other'}${staged ? " · with the host's calls" : ''} · lighting '${app.renderer.lightingForm}'`;

@@ -106,6 +106,21 @@ export interface CoreShaderLibrary extends ShaderLibrary {
   readonly holding: boolean;
   /** Resolves when every `warm` started so far has finished, whether it succeeded or not. */
   warmed(): Promise<void>;
+  /**
+   * Resolves when THE PIPELINES THE CALLER NAMES exist: every pipeline that a `warm` under way has asked for
+   * and whose label `named` accepts has been created, and when all of a `warm`'s creations have ended, its
+   * items are built. What else is being created ahead goes on behind the caller's back: it is not waited for
+   * (the cold start's run c14: the first frame waited 2.7 s for a pipeline of the near sea that the menu's
+   * orbit never draws). For a host that draws its first picture with some of the pipelines begun so far.
+   *
+   * What it knows a pipeline by is the label of its descriptor. An item that is only noted (`hold`) has shown
+   * no label yet and is waited for; a pipeline that a build asks for in a later round only (one that reads
+   * from a pipeline it has just created) is known when that round has run. A `warm` whose named pipelines
+   * exist while others of the same call are still on their way is not waited for: an owner that asks for a
+   * named item of it then (`get()`) is answered from the device's cache - but a `PipelineSet` is ready as a
+   * whole, so name every pipeline of a set or none.
+   */
+  warmedOnly(named: (label: string) => boolean): Promise<void>;
   /** Pipelines `warm` is creating now and has started creating so far, for a progress display. */
   warming(): { pending: number; total: number };
 }
@@ -167,6 +182,13 @@ interface WarmWork {
   rounds: number;
   /** Includes a default and the library holds: waits for `release`. */
   noted: boolean;
+  /** The label of every pipeline the item's build has asked for so far (`warmedOnly`). */
+  labels: Set<string>;
+}
+/** One `warm` call under way: its items, and whether it has ended. */
+interface WarmRun {
+  work: WarmWork[];
+  ended: boolean;
 }
 
 export interface ShaderLibraryOptions {
@@ -198,6 +220,12 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
   const wake = (): void => {
     for (const w of wakers.splice(0)) w();
   };
+  /** The `warm` calls under way, and those who wait for some of their pipelines (`warmedOnly`): told of every step. */
+  const runs = new Set<WarmRun>();
+  const watchers: (() => void)[] = [];
+  const stepped = (): void => {
+    for (const w of watchers.splice(0)) w();
+  };
 
   /**
    * Run the item's build with the device's synchronous pipeline creation replaced; returns how many
@@ -206,7 +234,8 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
   const dryRun = (w: WarmWork): number => {
     const state: DryRun = { entries: w.entries, index: 0, started: 0, noted: false };
     const patched = device as unknown as Record<string, unknown>;
-    const intercept = <D>(create: (descriptor: D) => Promise<AnyPipeline>) => (descriptor: D): unknown => {
+    const intercept = <D extends { label?: string }>(create: (descriptor: D) => Promise<AnyPipeline>) => (descriptor: D): unknown => {
+      w.labels.add(descriptor.label ?? '');
       const known = state.entries[state.index++];
       if (known) return known.pipeline ?? standIn();
       const entry: WarmEntry = { promise: Promise.resolve(), pipeline: null, settled: false, dropped: false };
@@ -216,6 +245,7 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
         entry.settled = true;
         // (A dropped creation left the count when it was dropped.)
         if (!entry.dropped) warmPending--;
+        stepped();
       };
       entry.promise = create(descriptor).then(
         (p) => {
@@ -372,6 +402,8 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
     pendingCompilations: () => pending + Math.max(warmPending, warms > 0 ? 1 : 0),
     compilations: () => ({ pending: pending + Math.max(warmPending, warms > 0 ? 1 : 0), total: total + warmTotal }),
     warm(list) {
+      const me: WarmRun = { work: [], ended: false };
+      runs.add(me);
       const run = (async (): Promise<void> => {
         warms++;
         try {
@@ -379,8 +411,9 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
           const work: WarmWork[] = [];
           for (const t of list) {
             const item = items.get(t);
-            if (canWarm && item && !item.current()) work.push({ item, entries: [], deps: new Map(), done: false, rounds: 0, noted: false });
+            if (canWarm && item && !item.current()) work.push({ item, entries: [], deps: new Map(), done: false, rounds: 0, noted: false, labels: new Set() });
           }
+          me.work = work;
           for (;;) {
             for (const w of work) {
               // Built meanwhile by its owner (a frame was rendered): nothing left to find.
@@ -407,17 +440,19 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
               w.rounds++;
               if (started === 0) w.done = true;
             }
+            stepped();
             const live = work.filter((w) => !w.done && !w.item.current());
             if (live.length === 0) break;
-            // Until every creation that is on its way has ended - or a chunk is registered, or the host
+            // Until the creations of ONE item that are on their way have all ended (its build is run again
+            // then, whatever the other items' creations do) - or a chunk is registered, or the host
             // releases, whichever comes first: the loop then looks again.
-            const creations = live.flatMap((w) => w.entries.filter((e) => !e.settled).map((e) => e.promise));
+            const creations = live.map((w) => w.entries.filter((e) => !e.settled).map((e) => e.promise)).filter((list) => list.length > 0);
             let waker = (): void => {};
             const woken = new Promise<void>((resolve) => {
               waker = resolve;
               wakers.push(resolve);
             });
-            await (creations.length > 0 ? Promise.race([Promise.all(creations), woken]) : woken);
+            await Promise.race([...creations.map((list) => Promise.all(list)), woken]);
             const at = wakers.indexOf(waker);
             if (at >= 0) wakers.splice(at, 1);
           }
@@ -428,12 +463,32 @@ export function createShaderLibrary(device: GPUDevice, reportError: (message: st
         } finally {
           warms--;
           if (warms === 0) warmModules.clear();
+          me.ended = true;
+          runs.delete(me);
+          stepped();
         }
       })();
       allWarm = Promise.allSettled([allWarm, run]).then(() => undefined);
       return run;
     },
     warmed: () => allWarm,
+    async warmedOnly(named) {
+      for (;;) {
+        let waitFor = false;
+        for (const run of runs) {
+          if (run.ended) continue;
+          const live = run.work.filter((w) => !w.done && !w.item.current());
+          const mine = (w: WarmWork): boolean => w.noted || [...w.labels].some(named);
+          // Its named pipelines are being created (or it holds an item that is only noted, whose pipelines
+          // nobody knows yet); or every creation of it has ended and it is about to build its items, some of
+          // them named. A run whose named pipelines exist and whose others are still on their way is not
+          // waited for: an owner that asks for a named item is answered from the device's cache.
+          if (live.some(mine) || (live.length === 0 && run.work.some(mine))) waitFor = true;
+        }
+        if (!waitFor) return;
+        await new Promise<void>((resolve) => watchers.push(resolve));
+      }
+    },
     warming: () => ({ pending: warmPending, total: warmTotal }),
   };
   return lib;

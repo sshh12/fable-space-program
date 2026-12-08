@@ -347,6 +347,109 @@ describe('warm', () => {
     expect(b.generation).toBe(1);
   });
 
+  it('warmedOnly() waits for the pipelines it names, not for the others begun beside them (the first frame, run c14)', async () => {
+    const d = fakeDevice();
+    const lib = createShaderLibrary(d.device, () => {});
+    const land = lib.tracked(() => render(d.device, 'terrain.gbuffer', lib.createModule('terrain.gbuffer', 'fn vs() {}')));
+    const sea = lib.tracked(() => render(d.device, 'ocean.surface', lib.createModule('ocean.surface', 'fn vs() {}')));
+    // Two features' starts, each with a warm of its own.
+    const landWarm = lib.warm([land]);
+    void lib.warm([sea]);
+    let first = false;
+    const wait = lib.warmedOnly((label) => label.startsWith('terrain.')).then(() => {
+      first = true;
+    });
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(first, 'the named pipeline is on its way').toBe(false);
+    // The land's creation ends; the sea's goes on.
+    d.waiting[0]!();
+    await landWarm;
+    await wait;
+    expect(first).toBe(true);
+    expect(land.generation, 'its item is built').toBe(1);
+    expect(sea.generation).toBe(0);
+    expect(lib.warming().pending, "the sea's creation is still outstanding").toBe(1);
+    expect(lib.pendingCompilations(), 'and counts as outstanding work: idle stays false').toBeGreaterThanOrEqual(1);
+    let all = false;
+    void lib.warmed().then(() => {
+      all = true;
+    });
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(all, 'warmed() still waits for everything').toBe(false);
+    await d.settle();
+    await lib.warmed();
+    expect(sea.generation).toBe(1);
+    expect(d.log).toEqual(['async terrain.gbuffer', 'async ocean.surface', 'sync terrain.gbuffer', 'sync ocean.surface']);
+  });
+
+  it('warmedOnly() lets a warm go whose named items are done while its others are on their way; their owner builds them from the cache', async () => {
+    const d = fakeDevice();
+    const lib = createShaderLibrary(d.device, () => {});
+    const land = lib.tracked(() => render(d.device, 'terrain.gbuffer', lib.createModule('terrain.gbuffer', 'fn vs() {}')));
+    const sea = lib.tracked(() => render(d.device, 'ocean.surface', lib.createModule('ocean.surface', 'fn vs() {}')));
+    // One warm with both items.
+    const both = lib.warm([sea, land]);
+    let first = false;
+    const wait = lib.warmedOnly((label) => label.startsWith('terrain.')).then(() => {
+      first = true;
+    });
+    d.waiting[1]!();
+    for (let i = 0; i < 16; i++) await Promise.resolve();
+    await wait;
+    expect(first).toBe(true);
+    // The run builds its items when all of them are done: the named one is built by its owner (the first frame).
+    expect(land.generation).toBe(0);
+    expect((land.get() as unknown as FakePipeline).label).toBe('terrain.gbuffer');
+    expect(d.log).toEqual(['async ocean.surface', 'async terrain.gbuffer', 'sync terrain.gbuffer']);
+    await d.settle();
+    await both;
+    // The run's end does not build the land again; it builds the sea.
+    expect([land.generation, sea.generation]).toEqual([1, 1]);
+    expect(d.log.slice(3)).toEqual(['sync ocean.surface']);
+  });
+
+  it('warmedOnly() follows a build into its later rounds, waits for an item only noted under a hold, and resolves at once for nothing named', async () => {
+    const d = fakeDevice();
+    const lib = createShaderLibrary(d.device, () => {});
+    // A build that reads from its first pipeline before it makes its second.
+    const chain = lib.tracked(() => {
+      const a = render(d.device, 'terrain.a', lib.createModule('terrain.a', 'fn vs() {}'));
+      const layout = (a as unknown as FakePipeline).getBindGroupLayout(0);
+      return { a, b: render(d.device, `terrain.b:${layout}`, lib.createModule('terrain.b', 'fn vs() {}')) };
+    });
+    lib.register('brdf_land', 'default');
+    lib.declareDefaults(['brdf_land']);
+    const lit = lib.tracked(() => render(d.device, 'core.lighting', lib.createModule('core.lighting', '#include "brdf_land"\nfn vs() {}')));
+    const other = lib.tracked(() => render(d.device, 'vfx.x', lib.createModule('vfx.x', 'fn vs() {}')));
+    lib.hold();
+    void lib.warm([chain, lit, other]);
+    expect(d.log).toEqual(['async terrain.a', 'async vfx.x']);
+    let done = false;
+    const wait = lib.warmedOnly((label) => label.startsWith('terrain.')).then(() => {
+      done = true;
+    });
+    // terrain.a exists: its build runs again and asks for terrain.b; still waited for.
+    d.waiting[0]!();
+    for (let i = 0; i < 16; i++) await Promise.resolve();
+    expect(d.log).toEqual(['async terrain.a', 'async vfx.x', 'async terrain.b:terrain.a.layout0']);
+    expect(done).toBe(false);
+    d.waiting[2]!();
+    for (let i = 0; i < 16; i++) await Promise.resolve();
+    // Its own pipelines exist, but an item of the same warm is only noted: nobody knows its pipelines yet.
+    expect(done, 'a noted item is waited for').toBe(false);
+    lib.release();
+    for (let i = 0; i < 16; i++) await Promise.resolve();
+    expect(d.log.at(-1)).toBe('async core.lighting');
+    expect(done, 'the noted item has shown its label: not named, not waited for').toBe(true);
+    await wait;
+    // Every label is known now: a wait that names none of what is on its way resolves at once.
+    expect(lib.warming().pending).toBe(2);
+    await expect(lib.warmedOnly((label) => label.startsWith('map.'))).resolves.toBeUndefined();
+    await d.settle();
+    await lib.warmed();
+    expect([chain.generation, lit.generation, other.generation]).toEqual([1, 1, 1]);
+  });
+
   it('warmed() waits for every warm started so far', async () => {
     const d = fakeDevice();
     const lib = createShaderLibrary(d.device, () => {});

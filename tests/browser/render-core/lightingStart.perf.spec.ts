@@ -25,7 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { assertDiscreteGpu, captureDeterministic, expect, expectNoErrors, openPage, pngDiff, test, withGpuLock } from '../harness';
-import type { StartCompile, StartVariant } from '../../../labs/render-core/start/main';
+import type { StartCompile, StartTogether, StartVariant } from '../../../labs/render-core/start/main';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const LABEL = process.env.START_LABEL ?? 'run';
@@ -269,6 +269,57 @@ test('the lighting alone on the core\'s defaults (no feature), and which compile
     report['defaults'] = { compiled, toggles };
     save();
     for (const c of compiled) expect(c.error, `${c.name} compiles`).toBeNull();
+    await expectNoErrors(page, pageLog);
+  });
+});
+
+/**
+ * THE FIRST-FRAME ROUND'S ITEM 1(c): `core.lighting` and `ocean.surface` - each alone, and both begun in the same
+ * turn - from sources the device has not seen, with Dawn's `CreatePipelineAsyncEvent::InitializeImpl` of each
+ * creation in the GPU process (its thread, its beginning, its length). One behind the other: the second's
+ * creation begins on the same thread when the first's ends, and together the later one takes about the sum of the
+ * two alone; side by side: two threads, overlapping, each about its own time alone.
+ */
+test('the lighting and the sea\'s surface: each alone and both begun together, with the GPU process\'s thread of each creation', async ({ page, pageLog }) => {
+  await withGpuLock(async () => {
+    await openPage(page, `${LAB}&stage=1`, { timeoutMs: 240_000 });
+    await assertDiscreteGpu(page);
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      const look = (): void => (window.__test!.isIdle() ? resolve() : void requestAnimationFrame(look));
+      look();
+    }));
+    const browser = page.context().browser()!;
+    await page.evaluate(() => window.__lab!.setLoop(false));
+    await page.evaluate(() => window.__lab!.gpu.device.queue.onSubmittedWorkDone());
+    await browser.startTracing(page, { categories: ['gpu', 'gpu.dawn', 'disabled-by-default-gpu.dawn'] });
+    const rounds: ('lighting' | 'surface')[][] = [['lighting'], ['surface'], ['lighting', 'surface'], ['surface'], ['lighting'], ['surface', 'lighting']];
+    const results: { names: string[]; made: StartTogether[] }[] = [];
+    for (const names of rounds) {
+      const made = await page.evaluate((n) => window.__start!.together(n), names);
+      results.push({ names, made });
+      console.log(`[core] ${LABEL}: together [${names.join(' + ')}]: ${made.map((m) => `${m.name} ${r0(m.pipelineMs)} ms (${m.chars} characters)${m.error ? ` ERROR ${m.error}` : ''}`).join(', ')}`);
+    }
+    const events = (JSON.parse((await browser.stopTracing()).toString('utf8')) as { traceEvents: { name: string; ph: string; ts: number; dur?: number; pid: number; tid: number }[] }).traceEvents;
+    await page.evaluate(() => window.__lab!.setLoop(true));
+    // Every creation's initialisation in the GPU process: complete events, or begin / end pairs by thread.
+    const inits: { tid: number; from: number; ms: number }[] = [];
+    const open = new Map<string, number[]>();
+    for (const e of events) {
+      if (e.name !== 'CreatePipelineAsyncEvent::InitializeImpl') continue;
+      if (e.ph === 'X') inits.push({ tid: e.tid, from: e.ts / 1000, ms: (e.dur ?? 0) / 1000 });
+      else if (e.ph === 'B') open.set(`${e.pid}:${e.tid}`, [...(open.get(`${e.pid}:${e.tid}`) ?? []), e.ts]);
+      else if (e.ph === 'E') {
+        const from = open.get(`${e.pid}:${e.tid}`)?.pop();
+        if (from !== undefined) inits.push({ tid: e.tid, from: from / 1000, ms: (e.ts - from) / 1000 });
+      }
+    }
+    inits.sort((a, b) => a.from - b.from);
+    const t0 = inits[0]?.from ?? 0;
+    const overlaps = inits.filter((a, i) => inits.some((b, j) => j !== i && b.from < a.from + a.ms && a.from < b.from + b.ms)).length;
+    console.log(`[core] ${LABEL}: the GPU process: ${inits.length} pipeline initialisations on ${new Set(inits.map((i) => i.tid)).size} thread(s), ${overlaps} of them overlapping another: ${inits.map((i) => `thread ${i.tid} from ${r0(i.from - t0)} ms for ${r0(i.ms)} ms`).join('; ')}`);
+    report['together'] = { results, inits: inits.map((i) => ({ ...i, from: i.from - t0 })) };
+    save();
+    for (const r of results) for (const m of r.made) expect(m.error, `${m.name} compiles`).toBeNull();
     await expectNoErrors(page, pageLog);
   });
 });

@@ -292,8 +292,16 @@ export interface CoreRenderer extends Renderer {
    * breaks: a frame that comes earlier builds what is missing synchronously, as it always did, and
    * `isIdle()` is false while pipelines are being created. RENDER_API section 5 and recipe 17.8.
    * It also ends a stage that the host began and did not end (`stageRegistered`).
+   *
+   * `first`: A HOST THAT DRAWS ITS FIRST PICTURE WITH SOME OF WHAT HAS BEEN BEGUN names those pipelines by
+   * the labels of their descriptors (`<package>.<name>`: `(label) => label.startsWith('terrain.')`). The call
+   * then resolves when the core's own pipelines exist (the frame's: always) and those the host names; every
+   * other pipeline that is being created ahead goes on behind the first frame, is not waited for, and is
+   * built when it is there (`CoreShaderLibrary.warmedOnly` has the fine print; the cold start's run c14: the
+   * first frame waited for `ocean.surface`, 6.4 s, which the menu's orbit never draws). `isIdle()` stays false
+   * while anything is being created, as before.
    */
-  warm(): Promise<void>;
+  warm(options?: { first?: (label: string) => boolean }): Promise<void>;
   /**
    * FOR A HOST THAT STARTS FEATURES SIDE BY SIDE (request core-11). Call `stageBegins()` before the stage's
    * first `addFeature`, and `stageRegistered()` when every feature of the stage that replaces a default chunk
@@ -1666,13 +1674,14 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       const m = meter.last();
       return { ev100, targetEv100: m.targetEv100, exposure: exposureFromEv100(ev100), litFraction: m.litFraction, histogramWeight: m.histogramWeight, evPrior: m.evPrior, evHistogram: m.evHistogram, outsideFraction: m.outsideFraction, evOutside: m.evOutside, outsideWeight: m.outsideWeight, sunlitFloor: m.sunlitFloor, incident: m.incident, incidentEv: m.incidentEv, farGain, farLevel: m.farLevel, farWeight: m.farWeight, sunVisibility: meter.lastSunVisibility(), override: evOverride, hint: evHint };
     },
-    async warm() {
+    async warm(options) {
       // (A stage the host did not end ends here: what was noted is created now.)
       shaders.release();
       if (!pipelineWarm) return;
       lightingAhead = true;
       await warmCore();
-      await shaders.warmed();
+      if (options?.first) await shaders.warmedOnly(options.first);
+      else await shaders.warmed();
     },
     stageBegins() {
       shaders.hold();
