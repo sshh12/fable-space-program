@@ -199,6 +199,28 @@ interface PreStep {
   controlKey: string | null;
 }
 
+/**
+ * Where a seat of the craft `craftId` sits after a division (`IslandImpl.reseat`): of the parts of THE CRAFT'S LINEAGE
+ * (the craft, or a piece craft that came of it, `<craftId>.<root part>`), THE FIRST CREWED COMMAND PART, else the first
+ * command part, in the order of `pieces` and of their parts - with the piece that holds it and the craft it is of now.
+ * Null: no command part of the lineage is left in them.
+ */
+function seatPart(pieces: readonly Rec[], craftId: string): { rec: Rec; craftId: string } | null {
+  const derived = `${craftId}.`;
+  let any: { rec: Rec; craftId: string } | null = null;
+  for (const p of pieces) {
+    const v = p.vessel;
+    for (const part of v.parts) {
+      if (part.command === null) continue;
+      const id = v.crafts[part.craft]!.craftId;
+      if (id !== craftId && !id.startsWith(derived)) continue;
+      if (part.command.crew.length > 0) return { rec: p, craftId: id };
+      any ??= { rec: p, craftId: id };
+    }
+  }
+  return any;
+}
+
 /** The order of `ThresholdOutcome` (an operation lists them in it). */
 const OUTCOME_ORDER: readonly ThresholdOutcome[] = ['partDestroyed', 'jointBroken', 'crewLost', 'chuteFailed', 'touchdown', 'splash', 'splashed', 'asleep', 'awake'];
 
@@ -2172,7 +2194,7 @@ export class IslandImpl implements Island {
     // (After the step's own operations: a joint a blast breaks on another member is an operation that follows the destroy that caused it.)
     if (res.events.length > 0) this.queueBlast(rec, res.events, res.spawned);
     const outcomes = this.recordOps && this.mode === 'authoritative' ? thresholdOutcomes(res.events, pre, v) : null;
-    let undocked: Rec[] | null = null;
+    let divided: Rec[] | null = null;
     for (const s of res.spawned) {
       const child = this.adopt(s, rec, originOf(s, res.events));
       // A piece a collision made came into being when the step was over (`collide`): it IS at the new tick, and is
@@ -2181,11 +2203,11 @@ export class IslandImpl implements Island {
       else born.push(child);
       // What a threshold outcome brought into being is sent whole too: the replica's pieces come from a state held at its limits.
       if (outcomes && outcomes.length > 0 && !this.outcomes.has(child)) this.outcomes.set(child, []);
-      (undocked ??= []).push(child);
+      (divided ??= []).push(child);
     }
-    // AN UNDOCK THE VESSEL'S OWN STEP MADE (a stage action on its craft's timer) is an undock like the command's: ONE
-    // RULE FOR EVERY UNDOCK, every pilot leaves in her own craft (`reseat`; the lead's word of 2026-12-03).
-    if (undocked !== null && this.seats.size > 0 && res.events.some((e) => e.type === 'undocked')) this.reseat(rec, undocked, pre.controlKey);
+    // EVERY DIVISION THE VESSEL'S OWN STEP MADE (a stage action on its craft's timer, an undock of one, a joint that
+    // broke, a collision's cut, a destroyed part): A SEAT GOES WITH ITS CRAFT (`reseat`; the lead's rule of 2026-12-08).
+    if (divided !== null && this.seats.size > 0) this.reseat(rec, divided, pre.controlKey);
     if (outcomes && outcomes.length > 0) {
       // Folded into the one operation of the control tick: every kind once, in the order of `ThresholdOutcome`.
       const had = this.outcomes.get(rec);
@@ -2740,12 +2762,16 @@ export class IslandImpl implements Island {
     this.issue(rec, idBefore, ctx.spawned, ctx.events, ctx.records);
     for (const e of ctx.events) this.report.events.push(e);
     if (ctx.records) this.reportRecords(rec, ctx.records);
+    const pieces: Rec[] = [];
     for (const s of ctx.spawned) {
       // (Made when the step was over: at the new tick, not stepped in this one.)
       const child = this.adopt(s, rec);
       child.bornTick = this.tick + 1;
       if (this.recordOps && !this.outcomes.has(child)) this.outcomes.set(child, []);
+      pieces.push(child);
     }
+    // A seat goes with its craft (`reseat`), before a vessel that is gone departs.
+    if (pieces.length > 0 && this.seats.size > 0) this.reseat(rec, pieces, null);
     this.queueBlast(rec, ctx.events, ctx.spawned);
     if (v.destroyed || v.parts.length === 0) this.depart(rec, 'impact', utOfTick(this.tick + 1));
     else {
@@ -2778,12 +2804,16 @@ export class IslandImpl implements Island {
       }
     }
     const whole = inStep && this.recordOps;
+    const adopted: Rec[] = [];
     for (const s of ctx.spawned) {
       const child = this.adopt(s, rec);
       // (The blasts of a step are made when every member has been stepped: the pieces are of the new tick.)
       if (inStep) child.bornTick = this.tick + 1;
       if (whole && !this.outcomes.has(child)) this.outcomes.set(child, []);
+      adopted.push(child);
     }
+    // A seat goes with its craft (`reseat`).
+    if (adopted.length > 0 && this.seats.size > 0) this.reseat(rec, adopted, null);
     this.afterStructureChange(rec);
     if (whole) this.outcomes.set(rec, OUTCOME_ORDER.filter((o) => o === 'jointBroken' || (this.outcomes.get(rec) ?? []).includes(o)));
   }
@@ -3854,8 +3884,8 @@ export class IslandImpl implements Island {
         this.issue(rec, idBefore, res.spawned, res.events, undefined);
         for (const ev of res.events) this.report.events.push(ev);
         const pieces = res.spawned.map((s) => this.adopt(s, rec, originOf(s, res.events)));
-        // A stage action that undocks is an undock like the command's: every pilot leaves in her own craft.
-        if (pieces.length > 0 && this.seats.size > 0 && res.events.some((e) => e.type === 'undocked')) this.reseat(rec, pieces, controlKey);
+        // Whatever the stage divided (a decoupler, an undock): a seat goes with its craft (`reseat`).
+        if (pieces.length > 0 && this.seats.size > 0) this.reseat(rec, pieces, controlKey);
         this.afterStructureChange(rec);
         // A stage action that undocks: the two ports cool down against each other like any undock's.
         for (const ev of res.events) if (ev.type === 'undocked') afterUndocked(this, ev.partId, ev.otherPartId);
@@ -4004,15 +4034,24 @@ export class IslandImpl implements Island {
   };
 
   /**
-   * EVERY PILOT LEAVES AN UNDOCK IN HER OWN CRAFT (the lead's order of 2026-12-03; request contact-docking-2). The
-   * member `rec` was divided into itself and `pieces`. Every seat that was in it goes with THE PIECE THAT HOLDS
-   * THE CRAFT SHE SITS IN (`Seat.craftId`: an undock cuts no craft), seats in the order of their accounts. A seat
-   * that states no craft, or a craft no piece has: the pilot at the helm goes with the piece that holds the part
-   * the helm is flown from (`controlKey`, taken before the division), anyone else stays with the vessel object.
-   * THE HELMS: the pilot who was at the helm is at the helm of the piece she is in now (the helm itself went
-   * with its control part: `separateVessel`); a piece whose helm the division left vacant - a new piece, or the
-   * one the helm's pilot left - is taken by the first pilot seated in it whose craft it holds, at that craft's
-   * helm and its default control part. Attendance follows the seats.
+   * A SEAT GOES WITH ITS CRAFT (the lead's rule of 2026-12-08, review 2's finding 1; it widens the rule of 2026-12-03,
+   * "every pilot leaves an undock in her own craft", request contact-docking-2, to EVERY DIVISION). The member `rec` was
+   * divided into itself and `pieces` - by an undock, a staging or an abort (a decoupler, a stage action on its timer),
+   * a joint that broke (a load, a collision, a blast) or parts destroyed: every seat that was in it is recorded in THE
+   * PIECE THAT HOLDS HER CRAFT'S COMMAND PART (`seatPart`), in the craft that part is of now (a piece that took the
+   * command part away from her craft's root is a new craft, and her seat is in it), seats in the order of their
+   * accounts. A craft with no command part left: the piece that holds the craft (its root); none: the vessel object. A
+   * seat that states no craft (a version-1 body): the pilot at the helm goes with the piece that holds the part the helm
+   * is flown from (`controlKey`, taken before the division; null where the caller has none), anyone else stays with
+   * the vessel object.
+   * THE HELMS: the pilot who was at the helm is at the helm of the piece she is in now (the helm itself went with its
+   * control part, `separateVessel`; where that is another piece, she is at the helm of hers at her craft and its
+   * command part). A piece whose helm the division left vacant - a new piece, or the one the helm's pilot left - is
+   * taken by the first pilot seated in it whose craft it holds, at that craft's helm and its default control part.
+   * THE LEVERS: a seat's levers steer only the vessel she is at the helm of (`controlsOf`): A VESSEL WHOSE HELM HAS GONE
+   * HAS ITS LEVERS CLOSED - nobody's controls reach it (neutral: no throttle, no attitude, no translation) until a pilot
+   * is at its helm again, and a piece of an assembly the helm did not go with has its throttle closed at the division
+   * (`separateVessel`); her own levers go with her seat. Attendance follows the seats.
    */
   private reseat(rec: Rec, pieces: readonly Rec[], controlKey: string | null): void {
     const id = rec.vessel.id;
@@ -4025,9 +4064,11 @@ export class IslandImpl implements Island {
     const holds = (p: Rec, craftId: string): boolean => p.vessel.crafts.some((c) => c.craftId === craftId);
     for (const seat of aboard) {
       const craftId = seat.craftId;
-      let to = craftId === null ? undefined : all.find((p) => holds(p, craftId));
+      const at = craftId === null ? null : seatPart(all, craftId);
+      let to = at?.rec ?? (craftId === null ? undefined : all.find((p) => holds(p, craftId)));
       if (to === undefined) to = seat.accountId === helmPilot && controlKey !== null ? (all.find((p) => findPartByKey(p.vessel, controlKey) >= 0) ?? rec) : rec;
       seat.vesselId = to.vessel.id;
+      if (at !== null) seat.craftId = at.craftId;
     }
     /** The pilot of a seat takes the helm of the piece she is in: at the craft she sits in, where the piece's helm is not of it. */
     const takes = (p: Rec, seat: Seat): void => {
@@ -4058,6 +4099,10 @@ export class IslandImpl implements Island {
   /** The operations module's way in: the pieces of `applyOp` that touch the island's own lists. */
   readonly opAccess = {
     adopt: (vessel: Vessel, parent: Rec): Rec => this.adopt(vessel, parent),
+    /** An operation divided a member: a seat goes with its craft (`reseat`), as at every division the island makes itself. */
+    reseat: (rec: Rec, pieces: readonly Rec[]): void => {
+      if (pieces.length > 0 && this.seats.size > 0) this.reseat(rec, pieces, null);
+    },
     /** The ids of what an operation's division brought into being are the island's to issue, before they are held against the operation's (`issue`). */
     issue: (rec: Rec, idBefore: string, created: readonly Vessel[], events: readonly SimEvent[]): void => this.issue(rec, idBefore, created, events, undefined),
     /**

@@ -159,7 +159,7 @@ export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: stri
       access.issue(rec, id, created, ctx.events);
       if (!sameIds(created, op.newVesselIds)) throw new IslandOpError('ids', `the split of "${id}" made [${created.map((x) => x.id).join(', ')}], the operation states [${op.newVesselIds.join(', ')}]`);
       access.pushEvents(ctx.events);
-      for (const s of created) access.adopt(s, rec);
+      access.reseat(rec, created.map((s) => access.adopt(s, rec)));
       access.afterStructureChange(rec);
       const checksum = checksumOfVessel(v);
       access.pushOp({ tick, vesselId: id, body: op, checksum });
@@ -175,7 +175,7 @@ export function executeIslandOp(island: IslandImpl, op: IslandOp, vesselId: stri
       destroyParts(v, op.parts, op.cause, ctx);
       access.issue(rec, id, ctx.spawned, ctx.events);
       access.pushEvents(ctx.events);
-      for (const s of ctx.spawned) access.adopt(s, rec);
+      access.reseat(rec, ctx.spawned.map((s) => access.adopt(s, rec)));
       const gone = v.destroyed || v.parts.length === 0;
       const checksum = gone ? null : checksumOfVessel(v);
       access.pushOp({ tick, vesselId: id, body: op, checksum });

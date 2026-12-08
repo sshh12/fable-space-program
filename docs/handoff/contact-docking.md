@@ -8,6 +8,12 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 13, RUNNING (section 18: the fix round of review 2; about three quarters of my context left):
+  **FINDING 1 (A) BUILT - A SEAT GOES WITH ITS CRAFT AT EVERY DIVISION** (WHERE A SEAT IS RECORDED CHANGES, so the island's
+  bytes of such a flight: no layout, no codec version); case `tests/unit/docking/seatGoesWithCraft.test.ts` (3; red before on
+  c54ebc8d, b13/red-before-A.log); tests/unit/docking + sim-island + boundaries on the working tree: 62 files, 414 passed.
+  Next: the commit's golden flight and the seven-directory gate on its export, then B (the table; the helm passed by rule).
+
 - 2026-12-08, builder 12, LAST (section 17; the table 15.1 true to its last row): **24c31a38** finding [6] / B16 (the docking
   pilot), **09b0bb7f** finding [5]'s profile and a bit-for-bit cut of the narrow phase, **8100b980** fixtureV3 (red by
   ff48ccd6's definitions), **fac7db46** the lead's word on 17.3a (the island's replicated form; a whole outcome changes no
@@ -3114,3 +3120,37 @@ VERDICT: READY FOR REVIEW 2. Every finding of review 1 is cured, or decided by t
 19.7 bytes a weld; [5]: what stays above the host's bound, one step: 290 ms at the first control tick of 400 pieces, 38 ms a
 step of 200 unweldable craft); the known gaps 3a and 3b are stated with their cases; every commit that changed the island,
 the contact pass or what the pilot commands was flown on its export.
+
+## 18. BUILDER 13 (2026-12-08): THE FIX ROUND OF REVIEW 2 (docs/qa/v2/contact-docking.review-2.md, of 1cc68a64)
+
+Logs and scratch: `out/scratch/contact-docking/b13/` (git-ignored). The reviewer's probes are
+`out/scratch/contact-docking-review-2/` (each with its command). "Red before" = the new case run against the sources of
+the commit before its cure (`out/scratch/contact-docking/b8/vitest.red.config.ts` through at-head: the working tree's test
+file, the export's `src`). Every commit that changes the island is flown (the golden flight) and run through the seven
+directories of the gate on its own export: `b13/mission-<sha>.log`, `b13/gate-<sha>.log`.
+
+### 18.1 THE TABLE (always true; one row per finding of review 2)
+
+| line | finding | state | commit | the reviewer's probe | the package's case |
+|---|---|---|---|---|---|
+| A | 1 (MAJOR): a pilot who stages while docked is left in the station, her open throttle driving it | CURED: A SEAT GOES WITH ITS CRAFT AT EVERY DIVISION (18.2) | (this line's commit) | `n-nascent` V3 | `seatGoesWithCraft.test.ts` (3): the reviewer's docked flight with two stage presses (her seat in her capsule at its helm, the station's helm vacant and its throttle closed, the speed between the pieces moves by 0.00007 m/s in 7 s with her lever open; the reviewer's 1.8 -> 19.1 m/s); a piece of debris at 30 and 60 m/s destroys a mated port of two ferries (each pilot in her own ferry at its helm). Red before on c54ebc8d |
+
+### 18.2 A SEAT GOES WITH ITS CRAFT (finding 1; `IslandImpl.reseat`, `seatPart`)
+
+THE RULE (the lead's of 2026-12-08; it widens "every pilot leaves an undock in her own craft" of 2026-12-03 to every
+division): at EVERY division of a member - an undock, a staging or an abort (a decoupler; a stage action on its timer), a
+joint that breaks (a load, a collision's cut, a blast), parts destroyed (a collision, an operation a replica applies) - every
+seat that was in it is recorded in THE PIECE THAT HOLDS HER CRAFT'S COMMAND PART: of the parts of her craft's lineage (the
+craft, or a piece craft that came of it), the first crewed command part, else the first command part, in the order of the
+pieces and of their parts. Her seat's craft becomes the craft that part is of now (a piece that took the command part away
+from her craft's root is a new craft). No command part left: the piece that holds her craft; none: the vessel object.
+THE HELMS: the pilot who was at the helm is at the helm of the piece she is in (the helm went with its control part; where
+that is another piece, she is at the helm of hers at her craft's command part). A piece whose helm the division left vacant
+is taken by the first pilot seated in it (accounts in order) whose craft it holds.
+THE LEVERS OF A VESSEL WHOSE HELM HAS GONE: CLOSED. A seat's levers steer only the vessel she is at the helm of
+(`controlsOf`); nobody's reach a vessel with nobody at its helm (neutral), and a piece of an assembly the helm did not go
+with has its throttle closed at the division (`separateVessel`). Her own levers go with her seat.
+Every site of a division calls it: the step (`postStep`: every spawned piece, not only an undock's), the stage and abort
+commands, `destroyMember`, `breakJoints`, the undock (`dockAccess.divided`), and the operations a replica applies
+(`opAccess.reseat`, src/sim/island/ops.ts: `split`, `destroy`). Where a seat is recorded is the island's state: a flight
+that divides a vessel with a seat in it has other bytes than before (where the seat is); no layout, no codec version.
