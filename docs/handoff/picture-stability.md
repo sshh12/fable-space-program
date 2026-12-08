@@ -25,9 +25,22 @@ NOT 2d7d0a5e the meter's larger share), and on the same page the bloom as it was
 | f-sunrise-moon (B07), 1,800 frames | white (the meter at the dark floor, -6 / -4.6) until the mean sphere lets the sun up at sunFromLimb -0.26; then 13 EV in a second | the frame's lit geometry (sunlit peaks beyond the terminator, EV 11.6) is 0.42 % of the frame, under LIT_PRIOR_ONLY (0.5 %): the prior alone, and without the sun the prior is the dark floor. Here the terrain is HIGHER than the sphere | bf261018 alone made it WORSE here (white to +0.36, 23 s); 2d7d0a5e: the larger of the picture's and the spheres' shares (HEAD's behaviour where the terrain is higher; the picture's where it is lower, the trailer's c01) | with bf261018 alone: 23 s white, 12.35 EV in 1 s; with 2d7d0a5e: NOT FLOWN YET |
 | g-entry-chase (B09), the night side, held at the peak | no blink (a still frame); the target at the top of the scale, 18 (METER2_EV_MAX), from 72 km on; the sheath white at 16 m; at 120 m the target 14.8 and the exposure 3 EV under it, following at 0.5 EV/s (rule 5) | in this (night) entry the cap of the scale, 18, not a fall: the sheath wants 19.6 at 16 m. The trailer's fall (c22, a sunrise entry) is rule 4's half-released bounds | f2b28840 (METER2 rule 7, the sunrise case; unit case) | unchanged at night (no blink; the target at 18) |
 
-- 2026-12-08, step 5: THE IMAGE GATE on 2d7d0a5e running (job 8, compare only, BASELINE_ACTUAL_DIR=out/screens/picture-
-  stability/baselines). The flare's two fixes (669fbd2f, B04 and B05, src/render/sky/shaders.ts) and the meter's
-  larger share (2d7d0a5e) are not yet measured by the spec.
+- 2026-12-08, step 5: THE IMAGE GATE on 2d7d0a5e (job 8, class gpu-shared, compare only, BASELINE_ACTUAL_DIR=out/screens/
+  picture-stability/baselines; log out/scratch/picture-stability/logs/j8-gate.log): 28 OF 33 MOVED, 5 within their
+  tolerance (lunar-touchdown, sweep-hud-leo, sweep-map-translunar, sweep-lunar-orbit, sweep-app-pad). Every move is
+  1 to 6 levels, scattered like dither over the bright parts and the halos (the bloom's history against one frame's
+  bloom; the meter's rules move none of these views by a step): ascent-10km 8,440 px max 1; ascent-40km 18,390 / 1;
+  ascent-cloud-deck 7,788 / 3; leo-day 36,204 / 2; leo-nadir-day 40,414 / 1; leo-nadir-night 3,501 / 3; leo-night
+  14,588 / 2; leo-terminator 7,282 / 2; lunar-orbit-low-sun 4,237 / 1; lunar-surface-cockpit 8,548 / 2;
+  lunar-terminator-20000km 671 / 1; lunar-terminator-5000km 2,410 / 1; ocean-climb-2m 15,628 / 1; ocean-climb-200m
+  12,263 / 1; ocean-climb-20km 54,287 / 1; ocean-climb-400km 62,141 / 1; pad-noon 20,303 / 1; pad-sunset 16,976 / 1;
+  parachute-descent 6,425 / 1; reentry-peak-heating 10,820 / 2; shoreline 19,242 / 4 (the surf's halo);
+  splashdown 6,550 / 1; sweep-app-cockpit 23,393 / 6 (the halo along a window's frame); sweep-cockpit-leo 43,680 /
+  5; sweep-rails-warp 480 / 1; sweep-separation-debris 36,119 / 2; translunar-earth 746 / 1; translunar-moon 765 / 1.
+  Side-by-side crops of each one's largest difference (reference | actual | diff x8, 96 x 96 at x4):
+  out/screens/picture-stability/gate-crops/<checkpoint>-x<x>-y<y>.png (out/scratch/picture-stability/gateCrops.mjs,
+  with out/scratch/lead/crop.mjs). THESE 28 ARE MINE until the lead re-records. The run took about an hour (each
+  moved checkpoint is loaded three times): over the 20 minutes a GPU job may take; not cancelled (the rules).
 - 2026-12-08, step 4: THE CURES, committed one by one:
   - f2b28840 METER2 rule 6 (B08) and rule 7 (B09), post/exposure.ts; unit cases tests/unit/render-core/exposureLimb.test.ts
     (tests/unit/render-core 362 passed). Rule 6: above every atmosphere the rules under the sun hold by the share of
