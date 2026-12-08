@@ -68,7 +68,7 @@ struct BodyUniform {
   ozone: vec4f,         // rgb = ozone absorption per metre, a = ozone layer centre altitude (m)
   misc: vec4f,          // ozone half width (m), ground albedo, cloud bottom radius, cloud top radius (0 = no clouds)
   shape: vec4f,         // a body with BodyDef.shape (request core-14): x = R / a, y = R / c (its SPHERE SPACE, bodyToSphere), z = 1; all 0 for a sphere
-  reserved1: vec4f,
+  rings: vec4f,         // a body with rings (request core-15): BodyDef.rings[0]'s inner and outer radius (m), its optical depth scale, w = 1; all 0 without
 }
 
 struct LightUniform {

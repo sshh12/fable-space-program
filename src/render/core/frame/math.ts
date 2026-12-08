@@ -212,7 +212,37 @@ export function sunVisibilityAt(point: Vec3, snapshot: SimSnapshot, defs: DefLib
     const sep = v3.angle(to, sun.dirRoot);
     vis *= discVisibleFraction(sun.angularRadius, ro, sep);
   }
+  // The rings of the focus system's bodies (request core-15); nothing is multiplied where no body has them.
+  for (const b of snapshot.bodies) {
+    if (!system.has(b.id)) continue;
+    const def = defs.bodies[b.id];
+    if (def?.rings?.length && def.render.rings) vis *= ringTransmittanceOf(def, b, point, sun.dirRoot);
+  }
   return vis;
+}
+
+/**
+ * Share of the sunlight that one body's rings pass to a ROOT-frame point (request core-15; the WGSL twin is
+ * `ringSunTransmittance` of the deferred lighting): the sun ray from the point crosses the ring plane (the body's
+ * equatorial plane) once at most; there the normal optical depth of `RingRenderDef.opticalDepth` (linear between its
+ * entries, no penumbra) gives exp(-tau x scale / |cos|), cos the sun's elevation over the plane.
+ */
+export function ringTransmittanceOf(def: BodyDef, body: BodySnapshot, point: Vec3, sunDir: Vec3): number {
+  const ring = def.rings?.[0];
+  const table = def.render.rings?.opticalDepth;
+  if (!ring || !table) return 1;
+  const n = quat.rotate(body.qFixedToRoot, { x: 0, y: 0, z: 1 });
+  const s = v3.dot(sunDir, n);
+  if (Math.abs(s) < 1e-4) return 1;
+  const toPlane = v3.dot(v3.sub(body.rRoot, point), n) / s;
+  if (toPlane <= 0) return 1;
+  const r = v3.len(v3.sub(v3.addScaled(point, sunDir, toPlane), body.rRoot));
+  const x = ((r - ring.innerRadius) / (ring.outerRadius - ring.innerRadius)) * table.length - 0.5;
+  if (x < -0.5 || x > table.length - 0.5) return 1;
+  const i = Math.max(0, Math.min(table.length - 2, Math.floor(x)));
+  const f = Math.max(0, Math.min(1, x - i));
+  const tau = table[i]! * (1 - f) + table[i + 1]! * f;
+  return Math.exp((-tau * ring.opticalDepthScale) / Math.abs(s));
 }
 
 /**

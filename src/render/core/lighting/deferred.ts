@@ -94,12 +94,45 @@ export const LIGHTING_FORM_DEFAULT: LightingForm = 'loop';
  */
 export const SUN_LIT_FORMAT: GPUTextureFormat = 'r8unorm';
 
+/** Texels of a ring's optical-depth row at level 0 (request core-15) and its levels (down to one texel). */
+export const RING_DEPTH_WIDTH = 512;
+export const RING_DEPTH_LEVELS = 10;
+
+/**
+ * A ring's normal optical depth by radius as the lighting's table holds it (`RingRenderDef.opticalDepth`, any power
+ * of two long, resampled to RING_DEPTH_WIDTH: groups averaged in transmittance, or entries repeated) and its mip chain:
+ * level k averages pairs of level k - 1 IN TRANSMITTANCE (a wide footprint over a gappy ring passes the light its gaps
+ * pass), stored back as optical depth.
+ */
+export function ringDepthLevels(opticalDepth: readonly number[]): Float32Array[] {
+  const n = opticalDepth.length;
+  const first = new Float32Array(RING_DEPTH_WIDTH);
+  for (let i = 0; i < RING_DEPTH_WIDTH; i++) {
+    if (n >= RING_DEPTH_WIDTH) {
+      const k = n / RING_DEPTH_WIDTH;
+      let tr = 0;
+      for (let j = 0; j < k; j++) tr += Math.exp(-opticalDepth[i * k + j]!);
+      first[i] = -Math.log(Math.max(tr / k, 1e-6));
+    } else {
+      first[i] = opticalDepth[Math.floor((i * n) / RING_DEPTH_WIDTH)]!;
+    }
+  }
+  const levels = [first];
+  for (let l = 1; l < RING_DEPTH_LEVELS; l++) {
+    const up = levels[l - 1]!;
+    const level = new Float32Array(up.length / 2);
+    for (let i = 0; i < level.length; i++) level[i] = -Math.log(Math.max(0.5 * (Math.exp(-up[2 * i]!) + Math.exp(-up[2 * i + 1]!)), 1e-6));
+    levels.push(level);
+  }
+  return levels;
+}
+
 /** The sun, the ambient term, the planetshine and the local lights with the direct BRDF called at each of them. */
 const lightsAtSites = (): string => /* wgsl */ `
   // ---- sun
   var lit = vec3f(0.0);
   let muS = dot(upA, sunA);
-  var vis = sunVisibility(pos, sunDir);
+  var vis = sunVisibility(pos, sunDir) * ringSunTransmittance(pos, sunDir);
   // Clouds (request atmosphere-clouds-6): x = share of the sun's illuminance in the direct beam, y = share
   // that arrives at all. The beam is the sun term; y - x comes from the cloud base and is ambient light.
   // (Looked up at night as well: the share of the sky that is seen under cloud must not jump at sunset.)
@@ -172,7 +205,7 @@ const lightsInOneLoop = (): string => /* wgsl */ `
   // ---- sun
   var lit = vec3f(0.0);
   let muS = dot(upA, sunA);
-  var vis = sunVisibility(pos, sunDir);
+  var vis = sunVisibility(pos, sunDir) * ringSunTransmittance(pos, sunDir);
   // Clouds (request atmosphere-clouds-6): x = share of the sun's illuminance in the direct beam, y = share
   // that arrives at all. The beam is the sun term; y - x comes from the cloud base and is ambient light.
   // (Looked up at night as well: the share of the sky that is seen under cloud must not jump at sunset.)
@@ -385,6 +418,35 @@ ${bindings}
 @group(2) @binding(5) var aoTex: texture_2d<f32>;        // half resolution: r = ambient occlusion, g = contact shadow
 @group(2) @binding(6) var aoDepthTex: texture_2d<f32>;   // half resolution: the reversed-Z depth the AO was computed at
 @group(2) @binding(7) var hapkeLut: texture_2d<f32>;
+@group(2) @binding(8) var ringDepthTex: texture_2d_array<f32>;   // r = the normal optical depth of frame body i's rings by radius (layer i; mips)
+/// Share of the sunlight that the frame bodies' rings pass to a camera-relative point (request core-15; 1 = none in
+/// the way): the sun ray from the point crosses each ring plane once at most; there the normal optical depth tau(r)
+/// is read over the width the solar disc covers on the plane (the penumbra: its mip, and the share of that width
+/// inside the annulus), and the slant transmittance exp(-tau x scale / |dot(sunDir, normal)|) multiplies. A frame
+/// without a ringed body (BodyUniform.rings.w = 0 for all) returns 1 at once.
+fn ringSunTransmittance(posRelCam: vec3f, sunDir: vec3f) -> f32 {
+  var t = 1.0;
+  for (var i = 0u; i < frame.counts.x; i++) {
+    let rg = frame.bodies[i].rings;
+    if (rg.w <= 0.0) { continue; }
+    let nrm = frame.bodies[i].fixedZ.xyz;
+    let s = dot(sunDir, nrm);
+    if (abs(s) < 1e-4) { continue; }
+    let toPlane = dot(frame.bodies[i].center.xyz - posRelCam, nrm) / s;
+    if (toPlane <= 0.0) { continue; }
+    let q = posRelCam + sunDir * toPlane - frame.bodies[i].center.xyz;
+    let span = rg.y - rg.x;
+    let x = (length(q) - rg.x) / span;
+    // Half the width of the solar disc's footprint on the plane, in units of the annulus' span.
+    let h = toPlane * frame.sunDir.w / (abs(s) * span);
+    let inside = clamp((min(x + h, 1.0) - max(x - h, 0.0)) / max(2.0 * h, 1e-7), 0.0, 1.0);
+    if (inside <= 0.0) { continue; }
+    let lod = clamp(log2(max(2.0 * h * ${RING_DEPTH_WIDTH}.0, 1.0)), 0.0, ${RING_DEPTH_LEVELS - 1}.0);
+    let tau = textureSampleLevel(ringDepthTex, linearClamp, vec2f(clamp(x, 0.0, 1.0), 0.5), i, lod).r;
+    t *= mix(1.0, exp(-tau * rg.z / abs(s)), inside);
+  }
+  return t;
+}
 // Shadow maps of spot lights (request vehicle-pad-2): a light whose endKind.w is 3 + k has map k.
 struct SpotShadowU { viewProj: array<mat4x4f, ${SPOT_SHADOW_MAX}>, params: array<vec4f, ${SPOT_SHADOW_MAX}> }   // params: tan(half fov), near, far
 @group(3) @binding(0) var spotShadowTex: texture_depth_2d_array;
@@ -572,6 +634,8 @@ export class DeferredLighting {
   private readonly pipeline: Tracked<GPURenderPipeline>;
   private readonly hapkeLut: GPUTexture;
   private readonly hapkeView: GPUTextureView;
+  private readonly ringDepth: GPUTexture;
+  private readonly ringView: GPUTextureView;
   private readonly spotLayout: GPUBindGroupLayout;
   private spotGroup: GPUBindGroup | null = null;
   private sceneGroup: GPUBindGroup | null = null;
@@ -589,12 +653,16 @@ export class DeferredLighting {
     this.sceneLayout = device.createBindGroupLayout({ label: 'lighting.scene', entries: this.bindings.layoutEntries });
     this.gbufferLayout = device.createBindGroupLayout({
       label: 'lighting.gbuffer',
-      entries: [0, 1, 2, 3, 4, 5, 6, 7].map((binding) => ({
+      entries: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((binding) => ({
         binding,
         visibility: GPUShaderStage.FRAGMENT,
-        texture: { sampleType: binding === 6 ? ('unfilterable-float' as const) : ('float' as const) },
+        texture: { sampleType: binding === 6 ? ('unfilterable-float' as const) : ('float' as const), viewDimension: binding === 8 ? ('2d-array' as const) : ('2d' as const) },
       })),
     });
+    // The rings' optical depth by radius, one layer per frame body (request core-15): written by setBodies with the
+    // Hapke rows; 0 (no ring) for a body without rings.
+    this.ringDepth = device.createTexture({ label: 'lighting.ringDepth', format: 'r16float', size: [RING_DEPTH_WIDTH, 1, MAX_BODIES], mipLevelCount: RING_DEPTH_LEVELS, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.ringView = this.ringDepth.createView({ dimension: '2d-array' });
 
     // Albedo -> single-scattering albedo, one row per frame body: written by setBodies, when the first
     // snapshot says which bodies the frame holds and whenever they are others (frame/bodies.ts). (The stage
@@ -652,6 +720,18 @@ export class DeferredLighting {
       for (let i = 0; i < 256; i++) lut[b * 256 + i] = f32ToF16(row[i]!);
     }
     this.ctx.device.queue.writeTexture({ texture: this.hapkeLut }, lut, { bytesPerRow: 512 }, [256, MAX_BODIES]);
+    // The rings (request core-15): each layer's mip chain from its body's RingRenderDef.opticalDepth, 0 without.
+    for (let b = 0; b < MAX_BODIES; b++) {
+      const def = defs.bodies[bodyIds[b] ?? ''];
+      const table = def?.rings?.length ? def.render.rings?.opticalDepth : undefined;
+      const levels = table ? ringDepthLevels(table) : null;
+      for (let l = 0; l < RING_DEPTH_LEVELS; l++) {
+        const width = RING_DEPTH_WIDTH >> l;
+        const row = new Uint16Array(Math.max(width, 2));
+        if (levels) for (let i = 0; i < width; i++) row[i] = f32ToF16(levels[l]![i]!);
+        this.ctx.device.queue.writeTexture({ texture: this.ringDepth, mipLevel: l, origin: [0, 0, b] }, row, { bytesPerRow: Math.max(width * 2, 4) }, [width, 1, 1]);
+      }
+    }
   }
 
   /**
@@ -675,7 +755,7 @@ export class DeferredLighting {
       this.gbufferGroup = device.createBindGroup({
         label: 'lighting.gbuffer',
         layout: this.gbufferLayout,
-        entries: [i.albedo, i.normal, i.material, i.extra, i.emissive, i.ao, i.aoDepth, this.hapkeView].map((resource, binding) => ({ binding, resource })),
+        entries: [i.albedo, i.normal, i.material, i.extra, i.emissive, i.ao, i.aoDepth, this.hapkeView, this.ringView].map((resource, binding) => ({ binding, resource })),
       });
     }
     pass.setPipeline(this.pipeline.get());

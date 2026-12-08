@@ -155,6 +155,10 @@ export function packBody(f: Float32Array, o: number, pose: BodyPose, def: BodyDe
   // R / c along it, and the flag; all 0 for a sphere.
   const shape = def?.shape;
   if (shape) f.set([radius / shape.equatorialRadius, radius / shape.polarRadius, 1, 0], o + 56);
+  // A body with rings and their render data (request core-15): the annulus in its equatorial plane (the plane of
+  // fixedZ through the centre) whose optical depth the lighting reads (lighting/deferred.ts, ringSunTransmittance).
+  const ring = def?.rings?.[0];
+  if (ring && r?.rings) f.set([ring.innerRadius, ring.outerRadius, ring.opticalDepthScale, 1], o + 60);
 }
 
 export function packFrameUniforms(f: Float32Array, u: Uint32Array, frame: FrameContext, x: FrameUniformExtras): void {
