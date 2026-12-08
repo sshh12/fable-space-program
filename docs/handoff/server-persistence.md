@@ -1,4 +1,59 @@
-# server-persistence: hand-off (RUNNING STATE; builder 14 of several; a successor continues from the list below, then section 6)
+# server-persistence: hand-off (RUNNING STATE; builder 15 of several; a successor continues from the list below, then section 6)
+
+**BUILDER 15's RUNNING STATE (2026-12-08 from 04:17Z machine time, kept true at every commit; builder 14's list
+below it stands where this one does not say otherwise; this lane is not the project's first priority: the lead's
+list and nothing beyond it). THE LEAD'S ORDER TO BUILDER 15, IN ORDER: (1) builder 14's uncommitted shard work
+(server/shard/core.ts, directory.ts, split.ts: one call of the door a pass) finished with its proof or taken back,
+then the numbers it was for on a commit at or after d5c6ee43 (batches a pass; five pilots under thrust in both
+shapes, three runs each, alternating); (2) `tail` with the islands in a worker, red once: three runs each shape;
+(3) the stack list's rest: the kill ranges, `mix` and `mix-arch` to their end; (4) WAITING ON OTHERS, the lead
+names the commit: wreckStream's three reds, the definitions' hash about to move; (5) if there is room: the worker
+shape's main thread (an island's messages encoded where they are made). NOT NOW: two workers, the light idle
+level, the split shape. Scratch: `out/scratch/server-persistence/b15/` (`step.sh` one gated step with its log
+and a line in `cpu.log`; `overlay.mjs` a commit with files laid over; `runs.sh` the stack series).**
+
+MISSES FIRST (builder 15, running; 04:35Z):
+- **tests/unit/net/wreckStream.test.ts IS RED AT HEAD AT THREE LINES AND STAYS AS IT IS UNTIL THE LEAD SAYS**: :506 (its
+  link carries the lighter wreck; builder 14's restatement was refused to a builder by the permission system and
+  waits for the user: `b14/wreckStream-restated.diff`, not committed), :375 and :537 (scene counts; restated on
+  contact-docking's two shared scenes of tests/unit/docking/wreckScenes.ts when the lead names that commit). The
+  file imports nothing of server/. EVERY COUNT OF tests/unit/net BELOW NAMES THESE THREE.
+- **FOUND, NOT THIS PACKAGE'S TO CURE: WHILE ANY ISLAND OF A SHARD FLIES NO SESSION IS TOLD A PROMPT** (request
+  universe-directory-33, filed): `DirectoryDocuments.take` tells part 3 (the clocks, the prompts) only when the
+  store has made the directory's CURRENT write number durable, and a pass hands its own batch (an island in flight
+  reports every pass) to the store before it tells its sessions. In the unit rig the link request of one pilot
+  to another is never told in 210 passes while the first one's island flies, in the order of one call a session
+  as in one call a pass (`b15/promptHeld.test.ts`, logs `b15/promptHeld-head.log`, `promptHeld-ov2.log`); on
+  their pads it is told by the third pass. The clocks are told all the same: the server sends a session its two
+  clock messages whenever their text changes, outside the take. NOT FLOWN ON A STACK.
+- NOT BEGUN: item 1's stack numbers (five under thrust, both shapes, three runs each); items 2, 3, 5.
+
+1. **ONE CALL OF THE DOOR A PASS FOR ALL SESSIONS IS IN (d37618bc; builder 14's diff as it stood at the cut, saved
+   first: `b15/b14-uncommitted-shard.diff`)**. `ShardCore.pass` makes every session's island part (`partOf`) and
+   hands them over in one call, `DirectoryDoor.tellAll(parts: SessionPart[]): ShipsDue | null`; a session whose
+   account's ships are due stops it (`ShipsDue { session, ids }`), `tellShips(session, figures): ShipsDue | null`
+   says that frame and goes on with the sessions that wait. THE CASE, `tests/unit/server/tellAll.test.ts` (either
+   shape): on their pads the later session is told the earlier pilot's link request by the third pass after it
+   (the same pass in the order of one call a session); while the earlier pilot flies four seconds under thrust,
+   each session's take of each of 113 passes finds the directory at the write number of the pass's first take;
+   THE TWIN with the universe's `chain.read` switched off finds it marked at 13 of 113. PROOF (overlay of 3fd395fb
+   with the four files, through the gate; then the commit's export through at-head): THE FLIGHT LOG 1,343 words,
+   sha256 14616e57627c2ed0 in one isolate and on two threads AND ON 3fd395fb (one call a session) both ways, no word
+   differs (`b15/record-{ov,ov-split,hd,hd-split}.log`; the digest is not builder 13's afc2c292 nor builder 14's
+   9d1e63e9 any more: contact-docking's 78693abb changed the island's bytes); builder 13's trace of the first
+   second (`b13/clocktrace.test.ts`): every session's frame the same pass for pass (`b15/clocktrace-{ov,hd}.log`).
+   THE UNIT RIG'S COUNTS (`b13/counts.test.ts`, five sessions, `b15/counts-{hd,ov}.log`):
+   | Per pass, the core in a worker | five on their pads | one under thrust, four on pads | five under thrust |
+   |---|---|---|---|
+   | calls of the door, one call a session (3fd395fb) | 5.05 | 5.05 | 5.06 |
+   | calls of the door, one call a pass (d37618bc) | 1.05 | 1.05 | 1.06 |
+   | batches (both shapes; the same either way) | 0.05 | 1.05 | 1.11 |
+   THE BATCHES A PASS FELL WITH THE UNIVERSE'S d5c6ee43, NOT WITH THIS COMMIT: 4.30 for five under thrust and 1.69
+   for one on f2f036f3 (builder 13), 1.11 and 1.05 on every commit since (builder 14's counts on 18b7e870, these on
+   3fd395fb); the flight log 563 batches -> 360. The flight log's door calls with the worker 688 + 184 -> 394 + 101.
+   Unit in the overlay: `tools/dev/boundaries.test.ts tests/unit/net tests/unit/server` 41 files, 346 passed, 2
+   skipped, 5 red (headSnapshot and transport's stand-alone proxy, an export's own; wreckStream :375, :506, :537);
+   `RIG_SHAPE=split tests/unit/server` 84 passed, 2 skipped, 1 red (headSnapshot); typecheck:paths OK.
 
 **BUILDER 14's RUNNING STATE (2026-12-03 from 23:28Z machine time, kept true at every commit; builder 13's list
 below it stands where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 14, IN ORDER: (1) what stood
