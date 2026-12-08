@@ -48,6 +48,7 @@ import type { DefLibrary, SiteStructureDef } from '@/core/contracts/defs';
 import type { CameraInput, CameraState } from '@/core/contracts/render';
 import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import type { TerrainProvider } from '@/core/contracts/terrain';
+import type { CinemaAnchor } from '@/core/contracts/testApi';
 import { padLocationOf, padsOf } from '@/core/defs/sites';
 import { latLonToDir } from '@/core/geo/cubeSphere';
 import { quat, type Quat } from '@/core/math/quat';
@@ -86,6 +87,28 @@ export interface ChaseRigOptions {
    */
   startBehindPreviousView?: boolean;
 }
+
+/**
+ * Footage (`&fov=`, `&chasemax=`, `window.__test.setCinema`): the chase view's lens and the farthest distance (in
+ * place of the craft's `chase.maxDistance`, never inside the nearest) for a take; null = the rig's own, undefined =
+ * unchanged.
+ */
+export interface ChaseCinema {
+  fovY?: number | null;
+  maxDistance?: number | null;
+  /** Footage: exposure floor reported in CameraState.minEv100 (an operator's iris for sun-in-frame takes); null = none. */
+  minEv100?: number | null;
+  /** Footage: exposure compensation, EV (positive = brighter); null = 0. */
+  exposureCompensation?: number | null;
+  /**
+   * Footage: the camera standing on the ground (CinemaAnchor: a tripod at a press site, a tracking mount) in place
+   * of the orbit about the vessel; null = the orbit. The orbit's own state is kept and resumes when it is let go.
+   */
+  anchor?: CinemaAnchor | null;
+}
+
+/** Seconds over which the ground under an anchored eye follows refinements of the terrain (no step in the view). */
+const CHASE_ANCHOR_GROUND_SECONDS = 0.6;
 
 /** Seconds of the swing when the reference body changes (sphere of influence) or the view is reset. */
 export const CHASE_BODY_BLEND_SECONDS = 3;
@@ -288,11 +311,35 @@ export interface ChaseRig extends FlightCameraRig {
   readonly autoAzimuth: boolean;
   /** Roll of the view about its axis now, rad (0 once the player has turned or tilted the camera). */
   readonly roll: number;
+  /** Footage: change the field of view and the farthest distance during a take (a camera beyond a lowered limit travels inside it). */
+  setCinema(c: ChaseCinema): void;
+  readonly fovY: number;
 }
 
 export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
   const defs = opts.defs;
-  const fovY = opts.fovY ?? 55 * DEG;
+  const fovDefault = opts.fovY ?? 55 * DEG;
+  let fovY = fovDefault;
+  // Footage exposure (setCinema): absent, the camera state is the game's own.
+  let cineMinEv: number | null = null;
+  let cineComp = 0;
+  // Footage ground camera (setCinema anchor; null: the orbit), the ground under its eye (m above the datum, eased
+  // over terrain refinements) and the direction it was taken at (a move of the eye beyond 50 m takes it anew).
+  let anchor: CinemaAnchor | null = null;
+  let anchorGround = Number.NaN;
+  let anchorDir: Vec3 | null = null;
+  // The field of view the last frame was framed with: a footage lens change (`setCinema`) is only a lens change
+  // for a camera the player has placed (its elevation stays), while the default framing follows it.
+  let framedFovY = fovY;
+  // The footage override of the farthest distance (null: the craft's own).
+  let maxOverride: number | null = null;
+  /** The distance limits about the vessel, with the footage override of the farthest one. */
+  const limitsOf = (v: VesselSnapshot): { def: number; min: number; max: number } => {
+    const lim = chaseDistanceLimits(defs, v);
+    if (maxOverride === null) return lim;
+    const max = Math.max(lim.min, maxOverride);
+    return { def: clamp(lim.def, lim.min, max), min: lim.min, max };
+  };
   const clearance = opts.clearance ?? 2.5;
   const baseElevation = opts.elevation ?? 12 * DEG;
   const frameBody = opts.frameBody ?? true;
@@ -328,8 +375,8 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     const radius = bodyDef(defs, v.bodyId).radius;
     return r > radius ? Math.asin(radius / r) : Math.PI / 2;
   };
-  const referenceElevation = (s: SimSnapshot, v: VesselSnapshot): number =>
-    frameBody ? chaseReferenceElevation(angularRadius(v), fovY, baseElevation, roll / CHASE_DISC_ROLL) : baseElevation;
+  const referenceElevation = (s: SimSnapshot, v: VesselSnapshot, fov = fovY): number =>
+    frameBody ? chaseReferenceElevation(angularRadius(v), fov, baseElevation, roll / CHASE_DISC_ROLL) : baseElevation;
 
   /**
    * Azimuth of the eye on the sunward side of the vessel, CHASE_SUN_OFFSET off the sun's line on the side
@@ -440,6 +487,42 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     return { centre: body.rRoot, radius: ground };
   };
 
+  /**
+   * Footage: the eye and the orientation of the ground camera (`anchor`), or null where its body is not in the
+   * snapshot (the orbit is used then). The eye stands `height` above the collision surface (or the sea) under it,
+   * that ground eased over CHASE_ANCHOR_GROUND_SECONDS so that a refinement of the terrain never steps the view;
+   * the up of the view is the local vertical at the eye.
+   */
+  const anchoredView = (s: SimSnapshot, v: VesselSnapshot, a: CinemaAnchor, realDt: number): { eye: Vec3; q: Quat } | null => {
+    const body = s.bodies.find((b) => b.id === a.bodyId);
+    const def = defs.bodies[a.bodyId];
+    if (!body || !def || !Number.isFinite(a.latDeg) || !Number.isFinite(a.lonDeg) || !Number.isFinite(a.height)) return null;
+    const dir = latLonToDir(a.latDeg * DEG, a.lonDeg * DEG);
+    let alt = a.height;
+    if (!a.asl) {
+      let ground = 0;
+      if (opts.terrain && def.terrain && opts.terrain.bodyLoaded(def.id)) ground = opts.terrain.heightAt(def.id, dir);
+      if (def.ocean) ground = Math.max(ground, def.ocean.seaLevel);
+      const moved = !anchorDir || v3.dist(anchorDir, dir) * def.radius > 50 || !Number.isFinite(anchorGround);
+      anchorGround = moved ? ground : anchorGround + (ground - anchorGround) * approach(realDt, CHASE_ANCHOR_GROUND_SECONDS);
+      alt = anchorGround + Math.max(0.5, a.height);
+    }
+    anchorDir = dir;
+    const toRoot = (d: Vec3, r: number): Vec3 => v3.add(body.rRoot, quat.rotate(body.qFixedToRoot, v3.scale(d, r)));
+    const eye = toRoot(dir, def.radius + alt);
+    const com = vesselComRoot(v);
+    let aim = com;
+    if (a.aim && Number.isFinite(a.aim.latDeg) && Number.isFinite(a.aim.lonDeg) && Number.isFinite(a.aim.alt)) {
+      const place = toRoot(latLonToDir(a.aim.latDeg * DEG, a.aim.lonDeg * DEG), def.radius + a.aim.alt);
+      const k = clamp(Number.isFinite(a.vesselShare) ? a.vesselShare! : 0, 0, 1);
+      aim = v3.add(place, v3.scale(v3.sub(com, place), k));
+    }
+    let q = lookRotation(v3.sub(aim, eye), quat.rotate(body.qFixedToRoot, dir));
+    if (a.panDeg) q = quat.mul(q, quat.fromAxisAngle(v3.unitY(), -a.panDeg * DEG));
+    if (a.tiltDeg) q = quat.mul(q, quat.fromAxisAngle(v3.unitX(), a.tiltDeg * DEG));
+    return { eye, q: quat.normalize(q) };
+  };
+
   const startSwing = (seconds: number): void => {
     if (lastDir && lastFrame) swing = { dir: lastDir, frame: lastFrame, t: 0, seconds };
   };
@@ -458,6 +541,19 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     },
     get roll() {
       return roll;
+    },
+    get fovY() {
+      return fovY;
+    },
+    setCinema(c) {
+      if (c.fovY !== undefined) fovY = c.fovY !== null && Number.isFinite(c.fovY) && c.fovY > 0 && c.fovY < Math.PI ? c.fovY : fovDefault;
+      if (c.maxDistance !== undefined) maxOverride = c.maxDistance !== null && Number.isFinite(c.maxDistance) && c.maxDistance > 0 ? c.maxDistance : null;
+      if (c.minEv100 !== undefined) cineMinEv = c.minEv100 !== null && Number.isFinite(c.minEv100) ? c.minEv100 : null;
+      if (c.exposureCompensation !== undefined) cineComp = c.exposureCompensation !== null && Number.isFinite(c.exposureCompensation) ? c.exposureCompensation : 0;
+      if (c.anchor !== undefined) {
+        anchor = c.anchor;
+        if (!anchor) anchorDir = null;
+      }
     },
     // (The chase view is of the vessel the view FOLLOWS: the craft the viewer sits in, and also one that is only watched: a craft that was left, a piece of debris, a wreck.)
     isAvailable: (s) => s.vessels.some((x) => x.id === s.followedVesselId),
@@ -489,7 +585,7 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     update(s: SimSnapshot, input: CameraInput, realDt: number): CameraState {
       const v = followedVessel(s);
       if (!initialised || v.id !== vesselId) init(s, v);
-      const lim = chaseDistanceLimits(defs, v);
+      const lim = limitsOf(v);
       // What is left after a separation is approached over a second, not in a snap.
       const autoNow = chaseAutoDistance(defs, v, distanceRadii);
       autoDistance = autoDistance > 0 ? Math.exp(Math.log(autoDistance) + (Math.log(autoNow) - Math.log(autoDistance)) * approach(realDt, CHASE_AUTO_SECONDS)) : autoNow;
@@ -510,7 +606,8 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
 
       // The roll of the default view: in for a small disc, out when the player has taken the camera.
       if (input.yaw !== 0 || input.pitch !== 0) autoRoll = false;
-      const before = referenceElevation(s, v);
+      const before = referenceElevation(s, v, framedFovY);
+      framedFovY = fovY;
       const rollTarget = autoRoll && frameBody ? chaseReferenceRoll(angularRadius(v)) : 0;
       roll += (rollTarget - roll) * approach(realDt, CHASE_ROLL_SECONDS);
       if (Math.abs(rollTarget - roll) < 1e-6) roll = rollTarget;
@@ -593,17 +690,19 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
       const up = quat.rotate(frame, v3.unitZ());
       // The roll turns the camera about its own axis (view +Z points at the viewer): the body below goes to the left.
       const level = lookRotation(v3.sub(target, eye), up);
+      // Footage: a ground camera in place of the orbit (absent: nothing here runs).
+      const anchored = anchor ? anchoredView(s, v, anchor, realDt) : null;
       return {
         mode: 'chase',
         kind: 'external',
-        positionRoot: eye,
-        qViewToRoot: roll === 0 ? level : quat.normalize(quat.mul(level, quat.fromAxisAngle(v3.unitZ(), roll))),
+        positionRoot: anchored ? anchored.eye : eye,
+        qViewToRoot: anchored ? anchored.q : roll === 0 ? level : quat.normalize(quat.mul(level, quat.fromAxisAngle(v3.unitZ(), roll))),
         fovY,
         insideVesselId: null,
         focusVesselId: v.id,
         focusBodyId: v.bodyId,
-        exposureCompensation: 0,
-        minEv100: null,
+        exposureCompensation: cineComp,
+        minEv100: cineMinEv,
         fillLight: 0,
       };
     },

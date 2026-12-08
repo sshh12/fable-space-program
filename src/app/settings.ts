@@ -43,6 +43,20 @@
  *                         (request lead-6): the camera also stands in its final pose from the first frame
  *                         (no opening swing, no blend, the head's sway settled), so that
  *                         `window.__test.renderExact` gives the same picture on every load.
+ *
+ * FOOTAGE FLAGS (test/footage only; tools/footage). Absent, the game is exactly as without them:
+ *   &pilotwarp=0          the scripted pilot flies with no physics warp (MissionPilotOptions.physicsWarp false):
+ *                         ascent, braking, entry and chutes at 1x; rails warp on coasts is unchanged
+ *   &mapmax=<m>           the map view's farthest distance from its focus surface (default MAP_MAX_DISTANCE,
+ *                         2e9 m; e.g. 1e13 for the whole solar system). With it the map view draws no lens
+ *                         flare (the star's glare washes out a zoomed-out map; docs/requests/home-by-role-4.md)
+ *   &mapflare=0|1         no lens flare in the map view / the flare there as the game draws it (default: 1,
+ *                         0 when `&mapmax=` is given)
+ *   &chasemax=<m>         the chase camera's farthest distance (default: the craft's cameras.chase.maxDistance)
+ *   &fov=<deg>            the vertical field of view of the chase and map views (default 55 and 50 deg); the
+ *                         cockpit's is unchanged
+ * `window.__test.setCinema({ fov, chaseMax, mapMax, flare, mapFlare })` changes the lens, the limits and the flare
+ * during a take (src/app/cinema.ts).
  */
 import { isPresentableVehicle } from '@/core/access/presentable';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
@@ -98,6 +112,24 @@ export interface AppSettings {
    * lower profile that still holds the frame rate (the brief's acceptance). 0: none, and the pass is not made.
    */
   ballast: number;
+  /** Footage: the scripted pilot may use physics warp (default true; `&pilotwarp=0`: it flies at 1x). */
+  pilotWarp: boolean;
+  /** Footage: the map view's farthest distance from its focus surface, m (`&mapmax=`; null: MAP_MAX_DISTANCE). */
+  mapMax: number | null;
+  /** Footage: lens flare in the map view (`&mapflare=0|1`; null: the default, off when `mapMax` is given). */
+  mapFlare: boolean | null;
+  /** Footage: the chase camera's farthest distance, m (`&chasemax=`; null: the craft's own). */
+  chaseMax: number | null;
+  /** Footage: vertical field of view of the chase and map views, degrees (`&fov=`; null: the rigs' own). */
+  fovDeg: number | null;
+}
+
+/** A positive finite number from the query, else null (absent, empty, not a number, out of range). */
+function positiveParam(query: URLSearchParams, key: string, max = Infinity): number | null {
+  const raw = query.get(key);
+  if (raw === null || raw.trim() === '') return null;
+  const x = Number(raw);
+  return Number.isFinite(x) && x > 0 && x <= max ? x : null;
 }
 
 export function readSettings(query: URLSearchParams): AppSettings {
@@ -105,6 +137,11 @@ export function readSettings(query: URLSearchParams): AppSettings {
   const uiScale = Number(query.get('uiscale') ?? '');
   const ballast = Number(query.get('ballast') ?? '');
   return {
+    pilotWarp: query.get('pilotwarp') !== '0',
+    mapMax: positiveParam(query, 'mapmax'),
+    mapFlare: query.has('mapflare') ? query.get('mapflare') !== '0' : null,
+    chaseMax: positiveParam(query, 'chasemax'),
+    fovDeg: positiveParam(query, 'fov', 170),
     firstCalibration: query.get('calibrate') !== '0',
     ballast: Number.isFinite(ballast) && ballast > 0 ? Math.round(ballast) : 0,
     scenarioId: query.get('scenario'),

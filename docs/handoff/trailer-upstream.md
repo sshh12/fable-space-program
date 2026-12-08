@@ -1,7 +1,7 @@
 # trailer-upstream: the trailer effort's bundle merged into main (running state)
 
-STATE (always true): started 2026-12-07; step 1 (bugfixes) committed (B01, B02, B36, B28); step 2 (assets) committed
-(88609907), its browser look, image gate and golden flight under way; step 3 (tooling) committed; step 4 next.
+STATE (always true): started 2026-12-07; steps 1 to 4 committed (bugfixes, assets 88609907, tooling d519f8ec, footage
+hooks); the golden flight is unmoved; the browser look and the image gate under way, then the final proof.
 Bundle: C:\dev\fable-trailer\out\trailer\upstream\ as of 2026-12-06 15:13 (report.json: no worktree file is newer;
 not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
 
@@ -85,6 +85,24 @@ not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
   every unit run) behind `describe.skipIf(process.env.FOOTAGE_BOTS !== '1')`, with five.test.ts's
   `expect(first.defsHash).toBe(hashLibrary(defs))` back; `NET=1 npx vitest run` of it: 1 skipped. trailer.mjs keeps
   the FFMPEG_DIR fallback path that tools/footage/edit.mjs already has.
+- GOLDEN FLIGHT after the assets (at-head of 88609907, `MISSION=1 ... at-head.mjs -- npx vitest run`: the npm
+  script's runner names node_modules under the export and cannot run there): 38 of 39; the step count (596,915) and
+  the state hash (d534fd6218d2189d) lines of full-mission.test.ts PASS; the one red is its line 526, the tile sets'
+  identity (earth 2344143b520fd3c4 / moon 76a83c421fcae8c9 against the golden's f5e6ef420bda7cea / 597c5d666b132450),
+  which waits for the user. Never run with MISSION_UPDATE_GOLDEN.
+- FOOTAGE HOOKS (step 4): footage-hooks.diff by `git apply --include` for settings.ts, testHooks.ts, chaseRig.ts,
+  camera/index.ts, mapRig.ts, contracts/testApi.ts, cinema.ts, cinema.test.ts; BY HAND for game.ts and pilot.ts (their
+  hunks sit on B28's lines: `createPilotDriver(defs, sim, options?)`, `cinema` built after the features,
+  `beforeRender` before `renderer.render`, `Game.setCinema`). NOT APPLIED: the hunk of src/render/sky/feature.ts (that
+  file and flare.ts hold the change that waits for the user; not edited, stashed, reverted or committed). So
+  `flareGain` is typed on this side (`CinemaSkyParts.flareGain?: number`, src/app/cinema.ts; no cast) and DOES
+  NOTHING until the sky's line lands (`hood * flareGain`, with the field in `SkyParts`): said in cinema.ts. cinema.ts's
+  header: presentation only, never the simulation, and the player-reachability question of the feedback's 5.2.
+  cinema.test.ts: the three stale cases fixed (state has `minEv`, `ev`, `flareGain`; the rigs are told
+  `minEv100` / `exposureCompensation`), the bundle's milestone case REMOVED (it tested the guess by vehicle that was
+  not merged; B02's case is in displays.test.ts), two cases ADDED (the iris and the flare gain to null and back; the
+  chase rig's ground camera: eye R + 120 m at 0 N 0 E, aimed at the vessel, the iris on the camera state, let go =
+  the orbit to 1e-6 m). 11 of 11.
 - Pre-existing red seen at the first at-head run (f2c3ee13, tests/unit/session + tests/unit/fakes: 363 of 364):
   tests/unit/fakes/deprecated.test.ts 'no file looks a vehicle definition up by a value' - `src/app/menu.ts:894:
   const vehicle = mission ? defs.vehicles[mission.vehicle] : undefined;`. Not of this merge (the feedback's 3.1

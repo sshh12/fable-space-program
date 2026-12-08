@@ -128,6 +128,72 @@ export interface TestApi {
   sessionKind?: 'local' | 'net' | null;
   net?(): NetProbe | null;
   stores?(): StoresDump | null;
+  /**
+   * Footage only (the app page; tools/footage): the lens and the camera limits of a cinematic take, changed
+   * during it (a dolly zoom, a telephoto, a pull-back to the planets). Each field: a value sets it, null returns
+   * it to the game's own, absent leaves it. Returns what is in force now. The URL flags `&fov=`, `&chasemax=`,
+   * `&mapmax=`, `&mapflare=` set the same at the start (src/app/settings.ts). Presentation only.
+   */
+  setCinema?(options: CinemaOptions): CinemaState;
+}
+
+export interface CinemaOptions {
+  /** Vertical field of view of the chase and map views, degrees (the cockpit's is its own). */
+  fov?: number | null;
+  /** The chase camera's farthest distance, m (the game's: the craft's `cameras.chase.maxDistance`). */
+  chaseMax?: number | null;
+  /** The map view's farthest distance from its focus surface, m (the game's: 2e9). */
+  mapMax?: number | null;
+  /** The lens flare in the outside views (the game's: true). */
+  flare?: boolean | null;
+  /** The lens flare in the map view (the game's: true, except while a map reach of the footage's own is set). */
+  mapFlare?: boolean | null;
+  /** Exposure floor, EV100, of the chase and map views (an operator's iris; the game's: none / the map's own). */
+  minEv?: number | null;
+  /** Exposure compensation, EV, of the chase and map views (the game's: 0). */
+  ev?: number | null;
+  /** Scale of the whole lens flare (the game's: 1; 0 = none, 0.15 = a soft glint). */
+  flareGain?: number | null;
+  /**
+   * The chase view as a camera standing on the ground (a tripod at a press site, a tracking mount): its eye at a
+   * place fixed to a body, aimed at the followed vessel, at a place fixed to the body, or between the two
+   * (the game's: null, the orbit about the vessel). Presentation only, as the rest.
+   */
+  anchor?: CinemaAnchor | null;
+}
+
+/** A ground camera of the chase view (CinemaOptions.anchor). Places turn with their body. */
+export interface CinemaAnchor {
+  bodyId: string;
+  /** The eye: latitude and longitude, degrees. */
+  latDeg: number;
+  lonDeg: number;
+  /** Height of the eye above the ground (or the sea) under it, m; with `asl`, above the body's datum radius. */
+  height: number;
+  asl?: boolean;
+  /** A place to aim at: latitude, longitude (deg) and height above the datum radius (m). Absent: the vessel. */
+  aim?: { latDeg: number; lonDeg: number; alt: number } | null;
+  /** Share of the vessel's centre of mass in the aim, 0..1 (0: the place `aim`; default 0 with `aim`, else 1). */
+  vesselShare?: number;
+  /** The view turned up from the aim, degrees (positive: the aim lies below the centre of the frame). */
+  tiltDeg?: number;
+  /** The view turned right from the aim, degrees. */
+  panDeg?: number;
+}
+
+export interface CinemaState {
+  /** Overrides in force (null: the game's own value). */
+  fov: number | null;
+  chaseMax: number | null;
+  mapMax: number | null;
+  /** What is drawn: the flare in the outside views, and in the map view. */
+  flare: boolean;
+  mapFlare: boolean;
+  minEv: number | null;
+  ev: number | null;
+  flareGain: number;
+  /** The ground camera in force (null: none). */
+  anchor?: CinemaAnchor | null;
 }
 
 declare global {

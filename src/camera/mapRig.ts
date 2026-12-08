@@ -2,7 +2,7 @@
  * Map rig (mode 'map', kind 'map'): detaches from the vessel and orbits a focus body or vessel.
  *
  * - Distance is measured from the focus SURFACE (the body radius, 0 for a vessel) and spans
- *   MAP_MIN_DISTANCE (100 km) .. MAP_MAX_DISTANCE (2e9 m) with exponential zoom (each wheel step multiplies it)
+ *   MAP_MIN_DISTANCE (100 km) .. MAP_MAX_DISTANCE (2e9 m; a footage take may set another, `setCinema`) with exponential zoom (each wheel step multiplies it)
  *   smoothed in log space. Everything is float64 in the ROOT frame: at 2e9 m the eye still resolves
  *   sub-millimetre offsets from the focus.
  * - Orientation: azimuth about ROOT +Z (the root body's pole), elevation above the ROOT equator plane.
@@ -35,6 +35,19 @@ export interface MapRigOptions {
   minEv100?: number;
 }
 
+/**
+ * Footage (`&fov=`, `&mapmax=`, `window.__test.setCinema`): the map's lens and its farthest distance from the focus
+ * surface (in place of MAP_MAX_DISTANCE) for a take; null = the rig's own, undefined = unchanged.
+ */
+export interface MapCinema {
+  fovY?: number | null;
+  maxDistance?: number | null;
+  /** Footage: exposure floor in place of the map's own (null = the map's own). */
+  minEv100?: number | null;
+  /** Footage: exposure compensation, EV (null = 0). */
+  exposureCompensation?: number | null;
+}
+
 export type MapFocus = { kind: 'body'; id: string } | { kind: 'vessel'; id: string };
 
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
@@ -44,10 +57,19 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
   /** Distance from the focus surface, m. */
   readonly distance: number;
   setOrbit(azimuth: number, elevation: number, distance: number): void;
+  /** Footage: change the field of view and the farthest distance during a take (a zoom-out past the limit eases back inside it). */
+  setCinema(c: MapCinema): void;
+  readonly fovY: number;
+  readonly maxDistance: number;
 } {
   const defs = opts.defs;
-  const fovY = opts.fovY ?? 50 * DEG;
+  const fovDefault = opts.fovY ?? 50 * DEG;
+  let fovY = fovDefault;
+  let maxDistance = MAP_MAX_DISTANCE;
   const minEv100 = opts.minEv100 ?? MAP_MIN_EV100;
+  // Footage exposure (setCinema): absent, the map's own floor and no compensation.
+  let cineMinEv: number | null = null;
+  let cineComp = 0;
 
   let focus: MapFocus | null = null;
   let logDist = Math.log(1e7);
@@ -80,7 +102,7 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
       const far = Number.isFinite(ap) && ap > 0 ? Math.max(ap, alt) : alt;
       reach = Math.max(reach, R + far);
     }
-    return clamp(2.4 * reach - R, MAP_MIN_DISTANCE, MAP_MAX_DISTANCE);
+    return clamp(2.4 * reach - R, MAP_MIN_DISTANCE, maxDistance);
   };
 
   const setFocus = (s: SimSnapshot, next: MapFocus): void => {
@@ -90,7 +112,7 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
       // Keep the eye continuous: the glide starts at the current centre distance and the log distance is
       // re-based on the new focus surface.
       const eyeDist = Math.exp(logDist) + surfaceRadius(focus);
-      logDist = Math.log(clamp(eyeDist - surfaceRadius(next), MAP_MIN_DISTANCE, MAP_MAX_DISTANCE));
+      logDist = Math.log(clamp(eyeDist - surfaceRadius(next), MAP_MIN_DISTANCE, maxDistance));
       glide = { from: focus, fromEyeDistance: eyeDist, t: 0 };
     }
     focus = next;
@@ -106,9 +128,21 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
     get distance() {
       return Math.exp(logDist);
     },
+    get fovY() {
+      return fovY;
+    },
+    get maxDistance() {
+      return maxDistance;
+    },
     isAvailable: () => true,
     setOrbit(az, el, dist) {
       pendingOrbit = { azimuth: az, elevation: el, distance: dist };
+    },
+    setCinema(c) {
+      if (c.fovY !== undefined) fovY = c.fovY !== null && Number.isFinite(c.fovY) && c.fovY > 0 && c.fovY < Math.PI ? c.fovY : fovDefault;
+      if (c.maxDistance !== undefined) maxDistance = c.maxDistance !== null && Number.isFinite(c.maxDistance) && c.maxDistance > MAP_MIN_DISTANCE ? c.maxDistance : MAP_MAX_DISTANCE;
+      if (c.minEv100 !== undefined) cineMinEv = c.minEv100 !== null && Number.isFinite(c.minEv100) ? c.minEv100 : null;
+      if (c.exposureCompensation !== undefined) cineComp = c.exposureCompensation !== null && Number.isFinite(c.exposureCompensation) ? c.exposureCompensation : 0;
     },
     activate(from, s) {
       // Without an active vessel (the menu, a spectator) the map opens on the body at the render root.
@@ -124,7 +158,7 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
         if (len > 1) {
           azimuth = Math.atan2(rel.y, rel.x);
           elevation = clamp(Math.asin(clamp(rel.z / len, -1, 1)), -MAX_ELEVATION, MAX_ELEVATION);
-          logDist = Math.log(clamp(len - surfaceRadius(focus), MAP_MIN_DISTANCE, MAP_MAX_DISTANCE));
+          logDist = Math.log(clamp(len - surfaceRadius(focus), MAP_MIN_DISTANCE, maxDistance));
           return;
         }
       }
@@ -145,10 +179,10 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
       if (pendingOrbit) {
         azimuth = pendingOrbit.azimuth;
         elevation = clamp(pendingOrbit.elevation, -MAX_ELEVATION, MAX_ELEVATION);
-        logDistTarget = logDist = Math.log(clamp(pendingOrbit.distance, MAP_MIN_DISTANCE, MAP_MAX_DISTANCE));
+        logDistTarget = logDist = Math.log(clamp(pendingOrbit.distance, MAP_MIN_DISTANCE, maxDistance));
         pendingOrbit = null;
       }
-      logDistTarget = clamp(logDistTarget, Math.log(MAP_MIN_DISTANCE), Math.log(MAP_MAX_DISTANCE));
+      logDistTarget = clamp(logDistTarget, Math.log(MAP_MIN_DISTANCE), Math.log(maxDistance));
       logDist += (logDistTarget - logDist) * approach(realDt, glide ? 0.35 : 0.14);
 
       let pivot = focusPos(s, focus)!;
@@ -175,8 +209,8 @@ export function createMapRig(opts: MapRigOptions): FlightCameraRig & {
         insideVesselId: null,
         focusVesselId: focus.kind === 'vessel' ? focus.id : null,
         focusBodyId: focus.kind === 'body' ? focus.id : null,
-        exposureCompensation: 0,
-        minEv100,
+        exposureCompensation: cineComp,
+        minEv100: cineMinEv ?? minEv100,
         fillLight: MAP_FILL_LIGHT,
       };
     },

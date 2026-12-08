@@ -9,7 +9,7 @@
  */
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
 import type { LocalSession } from '@/core/contracts/session';
-import { createMissionPilot, type MissionPilot } from '@/pilot';
+import { createMissionPilot, type MissionPilot, type MissionPilotOptions } from '@/pilot';
 
 export interface PilotDriver {
   /** True while the pilot is flying. */
@@ -41,7 +41,11 @@ export interface PilotDriver {
   takeMs(): number;
 }
 
-export function createPilotDriver(defs: DefLibrary, sim: LocalSession): PilotDriver {
+/**
+ * `options` are handed to every pilot this driver makes (footage: `{ physicsWarp: false }` for `&pilotwarp=0`,
+ * settings.ts); absent, the pilot's own defaults.
+ */
+export function createPilotDriver(defs: DefLibrary, sim: LocalSession, options?: Pick<MissionPilotOptions, 'physicsWarp'>): PilotDriver {
   let pilot: MissionPilot | null = null;
   let engaged = false;
   let prevUt = 0;
@@ -61,7 +65,7 @@ export function createPilotDriver(defs: DefLibrary, sim: LocalSession): PilotDri
   const start = (mission?: ScenarioDef): void => {
     if (engaged) return;
     // The pilot starts in the phase that fits the state it finds, so a fresh one is made for every start.
-    pilot = createMissionPilot(defs, mission ?? sim.scenario);
+    pilot = createMissionPilot(defs, mission ?? sim.scenario, options);
     prevUt = sim.peek().simUt;
     engaged = true;
   };

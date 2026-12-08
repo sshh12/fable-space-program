@@ -50,7 +50,7 @@ import { buildAudioListener, buildLodObservers, createCameraInputMapper, createC
 import { v3, type Vec3 } from '@/core/math/vec3';
 import type { Quat } from '@/core/math/quat';
 import { shouldGuardUnload, type BootProgress, type SettingsHost } from '@/shell';
-import type { ExactFrame } from '@/core/contracts/testApi';
+import type { CinemaOptions, CinemaState, ExactFrame } from '@/core/contracts/testApi';
 import { createFlightController, createInputSystem, DEFAULT_BINDINGS, installUnloadGuard, keyHelpEntries, keyLabel, type FlightController, type InputSystem } from '@/input';
 import { cockpitLayouts } from '@/render/cockpit';
 import { coreOf, createRenderer, type CoreRenderer } from '@/render/core';
@@ -60,6 +60,7 @@ import { createTerrainProvider, type TerrainAuthority } from '@/terrain';
 import type { IntakeStats } from '@/terrain/intake';
 import { createHud, createMfdPainter, createNavballRenderer, HUD_OBSTACLE_SELECTOR, type HudImpl, type NavballRendererImpl } from '@/ui';
 import { runToRest } from './cameraRest';
+import { createCinema } from './cinema';
 import type { Delivery } from './delivery';
 import { rankedOrder, timedFeature } from './featureTiming';
 import { createGameFeatures, type GameFeatures } from './features';
@@ -279,6 +280,8 @@ export interface Game {
   setTestControls(partial: Partial<ControlInputs>): void;
   setView(mode: ViewMode): boolean;
   setCameraOrbit(yaw: number, pitch: number, distance: number): void;
+  /** Footage only (cinema.ts): the chase and map views' lens, limits and exposure and the lens flare for a take; returns what is in force. Presentation only. */
+  setCinema(options: CinemaOptions): CinemaState;
   /** Frames presented since the loop started (the frames under the loading screen included). */
   readonly frames: number;
   /** True until the loading screen has gone: the simulation is held and the controls are ignored. */
@@ -627,11 +630,15 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   const chase = createChaseRig({ defs, terrain });
   // The cockpit rig sits in the cockpit layout's default seat; the `ui:nextSeat` key steps through the couches.
   const cockpitRig = createCockpitRig({ defs });
-  const views = createViewManager([chase, cockpitRig, createMapRig({ defs })], { defs, terrain, initialMode: settings.view });
+  const mapRig = createMapRig({ defs });
+  const views = createViewManager([chase, cockpitRig, mapRig], { defs, terrain, initialMode: settings.view });
   const mapper = createCameraInputMapper();
 
   // ------------------------------------------------------------------------------------- render features
   const features = createGameFeatures({ ctx, gpu, defs, terrain, navball, mfdPainter, uiRoot, tileSource: deps.delivery.spec, readerReady: bootPackIn });
+  // Footage flags (`&fov=`, `&chasemax=`, `&mapmax=`, `&mapflare=`; `window.__test.setCinema`): presentation only;
+  // absent, nothing changes.
+  const cinema = createCinema(settings, { chase, map: mapRig, sky: features.sky });
   // EVERY FEATURE'S QUALITY SETTINGS ARE DECLARED NOW, in the registration order, before any start: the graphics
   // profile is solved over all of them and applied before the first frame, when the features that start behind
   // it have not been added yet (`CoreQuality.params(id, decl)` registers a declaration the core has not seen;
@@ -782,7 +789,8 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
   pipelinesPhase = 'first frames · shader modules compiled';
 
   // ------------------------------------------------------------------------------------------ frame state
-  const pilot = createPilotDriver(defs, sim);
+  // `&pilotwarp=0` (footage, visual QA): the pilot flies its integrated phases at 1x.
+  const pilot = createPilotDriver(defs, sim, settings.pilotWarp ? undefined : { physicsWarp: false });
   /**
    * `&pilot=1` for a mission the scripted pilot cannot fly (a scenario without a target body): never a throw inside
    * the frame loop (B28 of docs/qa/v2/trailer-platform-feedback.md). The refusal is an error of the page
@@ -1197,6 +1205,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     timings.mark('hud');
     audio.update({ snapshot: shown, listener: view.listener, realDt, warpFactor: snapshot.warp.factor, paused: paused || held });
     timings.mark('audio');
+    cinema.beforeRender(view.camera);
     renderer.render(shown, view.camera, view.observers, realDt);
     timings.mark('render');
     // The shell's own frame (its screens read the stores; ARCHITECTURE 17.2), inside the CPU line.
@@ -1487,6 +1496,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       const rig = views.rig(views.mode) as { setOrbit?: (az: number, el: number, d: number) => void } | undefined;
       rig?.setOrbit?.(yaw, pitch, distance);
     },
+    setCinema: (options) => cinema.set(options),
     get frames() {
       return frames;
     },

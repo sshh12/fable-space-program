@@ -234,6 +234,8 @@ export function installGameTestHooks(testApi: TestApiController, game: Game): vo
     },
     camera: () => structuredClone(game.camera()),
     setCameraOrbit: (yaw, pitch, distance) => game.setCameraOrbit(yaw, pitch, distance),
+    // Footage only (cinema.ts): the lens and the camera limits of a take, changed during it.
+    setCinema: (options) => game.setCinema(options),
     setDeterministic: (on) => game.setDeterministic(on),
     // Frame-exact capture for the reference images (request lead-3): exactly `frames` of the game's frames at
     // the fixed step, the last one held (RENDER_API section 13).
