@@ -24,8 +24,12 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   nothing taken back). Its lanes at length are flown ON 86b3b51e (items 1, 2, 4 and 5 in), each range through the gate
   (`gate.mjs <label> --athead 86b3b51e --env HOST_RIG_SHARED=1 --env FUZZ_ISLAND_FROM=<n> --env
   FUZZ_ISLAND_RESTORE_SEQUENCES=250 restoreIslands`, over the mirror with `--env HOST_RIG_PORT=mirror`; the island gate
-  `fuzzIslands` with `FUZZ_ISLAND_SEQUENCES`): the restore lane in process 1-250 (sr1) UNDER WAY; the rest: the lines
-  below as they end. Context: about 40 % left at this line.
+  `fuzzIslands` with `FUZZ_ISLAND_SEQUENCES`): THE RESTORE LANE WITH SHARED HOSTS IN PROCESS, SEEDS 1-250 (f20/sr1, 542 s):
+  1,483 KILLS AND RESTORES, 9,935 OPERATIONS COMPARED, 0 SEQUENCES DIFFER (F19: 1 on ac8bd457, 246 on 4be55f3e); its
+  host-restore line (the away body) green. 251-500 (sr2): 1,502 kills, 9,971 operations, 0 differ; 501-750 (sr3): 1,489,
+  9,945, 0; 751-1,000 (sr4): 1,474, 9,777, 0. **THE RESTORE LANE WITH SHARED HOSTS IN PROCESS, SEEDS 1-1,000: 5,948 KILLS
+  AND RESTORES, 39,628 OPERATIONS COMPARED, 0 SEQUENCES DIFFER.** Over the mirror (smr1..4) UNDER WAY; the island gate
+  shared after it. Context: about 30 % left at this line.
 - f6b0e7be's GATES: tests/universe AT-HEAD (f20/g1-universe.log, 137 s) 903 passed, 3 skipped, 0 red. THE EIGHT
   DIRECTORIES AT-HEAD (f20/g1-lead.log, 407 s): 2,216 passed, 7 skipped, 8 red - the known four (wreckStream's two,
   transport's proxy, headSnapshot) AND tests/unit/sim-island/fixtureV7.test.ts and fixtureV6b.test.ts, 2 each ("flown on
