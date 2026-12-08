@@ -53,7 +53,15 @@ ITEMS (builder 18):
   | worker, before (b17) | 1,295 | 207.4 green | 219.8 = 211.8 + 8.1 -> 253.2 RED | 4.6 | 3.2 / 6.5 | 56.3 (56.3, 52.2) | 994f5ff2 |
   | **worker, after** | 1,296 | **207.0 green** | 221.5 = 197.9 + **23.6** -> **254.9 RED** | 4.7 | 3.1 / 6.4 | 55.9 (55.9, 47.4) | d779bd7e |
   | one isolate, before (b17) | 1,296 | 207.7 green | 226.1 = 200.9 + 25.2 -> 259.4 RED | 4.6 | 2.7 / 7.3 | 57.1 (57.1, 50.4) | d3b47fb6 |
-  | one isolate, after | the next line |
+  | **one isolate, after** | 1,300 | **208.4 green** | 229.2 = **214.0** + 15.2 -> **262.5 RED** | 4.6 | 2.9 / 6.4 | 55.0 (55.0, 48.6; commit max 7.7) | 452738b6 |
+  WHAT IT COSTS: NOTHING MEASURABLE ON THIS HOST - 4.6 and 4.7 transactions a second after against 4.6 before; 6.72
+  batches a transaction (one isolate: 8,737 batches in 1,300; the runs before did not state their batches, at the same
+  rate of transactions and of batches - one a control tick - theirs were the same within a tenth). The reserve stood AT
+  ITS FLOOR at the end of both runs (measured 47.4 and 48.6 under the floor's 55 to 56: the window's largest commit some
+  8 ms), so the writer turned as it did before; the rule raises the reserve only for some 30 s after a slow commit.
+  THE ONE-ISOLATE RUN's BREAK IS A LATE TURN: armed for some 195 ms, it fired at 214.0 (about 19 ms late: Windows'
+  grain on a busy thread), then a commit of 15.2. ON A HOST WHOSE TIMERS ARE EXACT THE SAME TURN GIVES 195 + 1 + 15.2 +
+  33.3 = 244.5 ms: GREEN. Per the lead's word, not tuned further.
   WHAT THE WORKER RUN SAYS: the age that broke the line is ONE COMMIT OF 23.6 ms LARGER THAN EVERY COMMIT BEFORE IT IN
   ITS WINDOW (the commits' p99 6.4): the reserve stood at its floor (56 ms: measured 33.3 + the window's largest, some
   9 ms, + the lateness - under the floor), the turn began at 197.9 ms, as the floor has it; a reserve for THE WORST SEEN
@@ -82,7 +90,8 @@ ITEMS (builder 18):
   or (b) `materialise` may answer "not yet"). A hold that expires leaves the surface to the terrain's own rule (the
   collision memo is bounded in tiles and evicts the least recently used by its call sequence; vertices of incomplete
   data dropped when the body's data changes: src/terrain/collision.ts). 6c12b057 stands (no long pass; the later seat).
-  The kill row's reservation points on the stack: the next lines.
+  The seat on the cure, `tail`'s four reservations (served d779bd7e / 452738b6): 1,125 / 974 / 788 / 804 ms and 1,133 /
+  970 / 755 / 833 ms (builder 16's before the cure: 180 to 370 ms). The kill row's reservation points: the next lines.
 - **ITEM 5: RESTATED ON `pileAHostWelds` (88e0b824), RED AT ONE LINE AND NAMED - REQUEST contact-docking-17.** Flown 30
   s from the first touch on the rules' link with no burst (b18/rest1.log): 8 outcomes of 6 members, 2 welds (remove +
   replace), the last 2.0 s after the first touch; every one given in order, none skipped; the loan 6,787 B lent and
