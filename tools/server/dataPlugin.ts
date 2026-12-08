@@ -29,6 +29,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { DEF_BUNDLE_META, defBundleText } from '../../src/core/defs/bundle';
+import { listDefFilesSync } from '../../src/core/defs/fsSource';
 
 const MIME: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
@@ -49,23 +50,9 @@ export const ISOLATION_HEADERS: Record<string, string> = {
   'Cross-Origin-Resource-Policy': 'same-origin',
 };
 
+/** The definitions' files: every JSON file under `root`, less a section of a site that no site refers to (the loader's list, src/core/defs/fsSource.ts). */
 function listJson(root: string): string[] {
-  const out: string[] = [];
-  const walk = (dir: string, rel: string): void => {
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(path.join(dir, e.name), r);
-      else if (e.name.endsWith('.json')) out.push(r);
-    }
-  };
-  walk(root, '');
-  return out.sort();
+  return listDefFilesSync(root);
 }
 
 /** Ids of the baked tile sets: sub-directories of `tilesRoot` that hold a manifest.json, sorted. */
