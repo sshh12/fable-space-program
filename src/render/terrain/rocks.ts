@@ -19,7 +19,7 @@ import { hash4, hashToUnit, mat3, quat, v3, type Mat3, type Vec3 } from '@/core/
 import { coreOf, PipelineSet, type AddPipeline, type Tracked } from '@/render/core';
 import type { TerrainAuthority } from '@/terrain';
 import { groundUnder } from './ground';
-import type { MaterialSet, SurfaceParams } from './materials';
+import { regionShareAt, type GroundTable, type MaterialSet, type SurfaceParams } from './materials';
 import type { LodObserverFixed } from './quadtree';
 import { buildRockMesh, ROCK_LODS, ROCK_VARIANTS, ROCK_VERTEX_FLOATS, type RockMeshData } from './rockMesh';
 import { tileId } from './tileMath';
@@ -31,6 +31,8 @@ export interface RockBodyInfo {
   set: MaterialSet;
   /** Linear albedo of the body's low-resolution colour map at a body-fixed direction. */
   albedoAt: (dir: Vec3) => [number, number, number];
+  /** The set's region table: inside its region a rock has the albedo the table gives the rock material. */
+  groundTable?: GroundTable | null;
 }
 
 const ROCK_FLOATS = 16;
@@ -611,7 +613,15 @@ export class RockRenderer {
     const anchored = b.info.params.anchorNear > 0.5;
     const rockLayer = b.info.set.index.get(b.info.set.manifest.rockMaterial)!;
     const rockId = b.info.set.manifest.rockMaterial;
-    const tint = anchored ? (b.info.set.manifest.anchorAlbedo[rockId] ?? b.info.set.manifest.materials[rockLayer]!.layers[0].meanAlbedo) : b.info.albedoAt(c.centre);
+    let tint = anchored ? (b.info.set.manifest.anchorAlbedo[rockId] ?? b.info.set.manifest.materials[rockLayer]!.layers[0].meanAlbedo) : b.info.albedoAt(c.centre);
+    // Inside a region with a table of its own the rock material is what that table makes of it (by the share of
+    // the region's feather, as the ground under it): a block of limestone on a desert, not of basalt.
+    const ground = b.info.groundTable;
+    const own = anchored && ground ? ground.table.anchorAlbedo[rockId] : undefined;
+    if (own && ground) {
+      const share = regionShareAt(ground.region, v3.normalize(c.centre));
+      if (share > 0) tint = [tint[0] + (own[0] - tint[0]) * share, tint[1] + (own[1] - tint[1]) * share, tint[2] + (own[2] - tint[2]) * share];
+    }
     // (No lift over the material's albedo: a block of clinker is as dark as the flow it broke from. With one
     // and a half times the mean of the photographs the blocks were pale boxes on dark ground.)
     const scale = b.info.params.rockAlbedoScale;

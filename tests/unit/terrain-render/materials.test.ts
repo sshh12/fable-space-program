@@ -134,7 +134,8 @@ describe('a material set is made from its set.json alone; its layers arrive by s
     }
     console.log(`material sets before the first frame: ${(before / 1e6).toFixed(2)} MB in ${beforeFiles} files before, ${(bytes / 1e6).toFixed(3)} MB in ${log.length} files now`);
     expect(before).toBeGreaterThan(29e6);
-    expect(bytes).toBeLessThan(25_000);
+    // (The two set.json: 21 kB, and 26 kB since the Earth's set holds the table of its second launch region.)
+    expect(bytes).toBeLessThan(30_000);
   });
 
   it('no scale is in, and no mip is made, before the generator has the pipelines it was asked for ahead', async () => {

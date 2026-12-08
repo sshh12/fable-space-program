@@ -5,11 +5,11 @@
 import type { SurfaceRenderDef } from '@/core/contracts/defs';
 import type { RenderContext } from '@/core/contracts/render';
 import { COVERAGE_BLEND_TILES, LANDCOVER_CLASS, type TileLayerManifest } from '@/core/contracts/terrain';
-import { CUBE_FACES, type FaceId } from '@/core/geo/cubeSphere';
-import { hash4, hashToUnit } from '@/core/math';
+import { CUBE_FACES, dirToFaceSt, latLonToDir, type FaceId } from '@/core/geo/cubeSphere';
+import { DEG, hash4, hashToUnit, type Vec3 } from '@/core/math';
 import { coreOf, mipCount } from '@/render/core';
 import type { CoverDef } from './cover';
-import { DETAIL_SCALES, MATERIAL_UNIFORM_FLOATS, MAX_CLASSES, MAX_MATERIALS, MAX_REGIONS, NOISE_GRADIENT_RANGE, NOISE_PERIOD } from './shaders/surface';
+import { DETAIL_SCALES, MATERIAL_UNIFORM_FLOATS, MAX_CLASSES, MAX_MATERIALS, MAX_REGIONS, NOISE_GRADIENT_RANGE, NOISE_PERIOD, REGION_TABLE_VEC4S } from './shaders/surface';
 import { MAX_SITES, MAX_SITE_SHAPES, packSiteShapes, type SitePlan } from './sitePlan';
 import { IMAGE_DECODE_OPTIONS } from './workerProtocol';
 
@@ -104,6 +104,48 @@ export interface MaterialSetManifest {
   rockMaterial: string;
   /** What stands up from the ground by land-cover class (cover.ts), or null for bare ground. */
   cover: CoverDef | null;
+  /**
+   * The ground of other places made of the same texture layers (at most one table: the uniform holds one): the
+   * region of the body's imagery that holds the point (latDeg, lonDeg) takes its weights, albedos and
+   * calibration from its table instead of the set's (by the share of the region's feather). Absent: none.
+   */
+  regions?: MaterialRegionTable[];
+}
+
+/**
+ * A region's own material table (set.json `regions`): what ITS land-cover classes, slopes, shores and imagery
+ * make of the set's materials. Every record names materials of the set; a material a record leaves out has the
+ * set's value (albedo, chroma, toneMax, gloss) or no weight (gains, class weights).
+ */
+export interface MaterialRegionTable {
+  id: string;
+  /** A point inside the region (one of the imagery's regional rectangles: `materialRegions`). */
+  latDeg: number;
+  lonDeg: number;
+  /**
+   * The region's imagery, as the set's surface parameters state the body's: the share of its saturation kept,
+   * its usual land luminance (the tone factor is (luminance / refLuminance)^contrast), the share of the
+   * material's own hue where a pixel is a few metres (anchorNear) and tens of metres (anchorFar).
+   */
+  imagery: { saturation: number; refLuminance: number; contrast: number; anchorNear: number; anchorFar: number };
+  /** Width of the transition between two land-cover classes, m (0 = the set's boundary rule). */
+  classBandM: number;
+  classWeights: Record<string, Record<string, number>>;
+  classOrbital: Record<string, [number, number]>;
+  classTone: Record<string, [number, number]>;
+  channelGain: Record<string, number>;
+  slopeGain: Record<string, number>;
+  noiseGain: Record<string, number>;
+  albedoGain: Record<string, [number, number, number]>;
+  shoreGain: Record<string, number>;
+  anchorAlbedo: Record<string, [number, number, number]>;
+  chroma: Record<string, number>;
+  toneMax: Record<string, number>;
+  gloss: Record<string, number>;
+  /** Cover kinds (of the set's `cover.kinds`) per class there, as `cover.classDensity` (cover.ts). */
+  coverDensity: Record<string, Record<string, number>>;
+  /** Albedo of a launch site's compacted gravel there (linear rgb; the body's is `gravelAlbedo*` of the surface parameters). */
+  gravelAlbedo: [number, number, number];
 }
 
 /** Required numeric tunables of render/*.surface.json `params` (every key must be present). */
@@ -298,6 +340,7 @@ export async function loadMaterialSet(ctx: RenderContext, setId: string, files?:
   if (manifest.materials.some((m) => m.layers.length !== DETAIL_SCALES)) throw new Error(`terrain material set "${setId}": every material needs ${DETAIL_SCALES} layers`);
   if (!Array.isArray(manifest.hexBlend) || manifest.hexBlend.length !== 2 || typeof manifest.terrainRelief !== 'number') throw new Error(`terrain material set "${setId}": set.json lacks hexBlend or terrainRelief`);
   if (typeof manifest.shoreGain !== 'object' || typeof manifest.gloss !== 'object' || typeof manifest.chroma !== 'object' || typeof manifest.anchorAlbedo !== 'object' || typeof manifest.toneMax !== 'object' || typeof manifest.classTone !== 'object' || manifest.gravelMaterial === undefined || manifest.cover === undefined) throw new Error(`terrain material set "${setId}": set.json lacks shoreGain, gloss, toneMax, classTone or gravelMaterial (rebuild it: tools/terrain/gen_materials.py --manifest-only)`);
+  if ((manifest.regions?.length ?? 0) > 1) throw new Error(`terrain material set "${setId}": ${manifest.regions!.length} region tables, at most 1`);
   const core = coreOf(ctx);
   const count = manifest.materials.length;
   const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT;
@@ -447,6 +490,36 @@ export function materialRegions(layer: TileLayerManifest, calibrationLevel: numb
 }
 
 /**
+ * The set's region table and the index of the region (of `regions`, the material regions of the body) that holds
+ * its point, or null: a set without a table, or a table whose point lies in none of the regions.
+ */
+export function regionTableOf(manifest: MaterialSetManifest, regions: readonly MaterialRegion[]): { table: MaterialRegionTable; region: number } | null {
+  const table = manifest.regions?.[0];
+  if (!table) return null;
+  const { face, s, t } = dirToFaceSt(latLonToDir(table.latDeg * DEG, table.lonDeg * DEG));
+  const region = regions.findIndex((r) => r.face === face && s >= r.s0 && s <= r.s1 && t >= r.t0 && t <= r.t1);
+  return region < 0 ? null : { table, region };
+}
+
+/** A region table with the rectangle of its region: what the rock field and the ground cover look up by place. */
+export interface GroundTable {
+  table: MaterialRegionTable;
+  region: MaterialRegion;
+}
+
+/** Share (0 .. 1) of a direction (body-fixed, unit) in a material region: the shader's regionShares, the same feather. */
+export function regionShareAt(r: MaterialRegion, dir: Vec3): number {
+  const f = CUBE_FACES[r.face]!;
+  const dn = dir.x * f.n[0] + dir.y * f.n[1] + dir.z * f.n[2];
+  if (dn <= 0) return 0;
+  const s = (dir.x * f.u[0] + dir.y * f.u[1] + dir.z * f.u[2]) / dn;
+  const t = (dir.x * f.v[0] + dir.y * f.v[1] + dir.z * f.v[2]) / dn;
+  const d = Math.min(s - r.s0, r.s1 - s, t - r.t0, r.t1 - t);
+  const x = Math.min(1, Math.max(0, d / r.feather));
+  return x * x * (3 - 2 * x);
+}
+
+/**
  * Float index, in the material uniform, of the number of detail scales that are SHOWN, counted from the
  * coarsest (`mat.p2.z` of the shader: scale s has the weight saturate(p2.z - (DETAIL_SCALES - 1 - s)), so 0
  * shows none, DETAIL_SCALES all of them at their full weight, and a fraction lets the next one in). The
@@ -454,8 +527,11 @@ export function materialRegions(layer: TileLayerManifest, calibrationLevel: numb
  */
 export const MATERIAL_SCALES_FLOAT = MAX_CLASSES * 12 + MAX_MATERIALS * DETAIL_SCALES * 8 + 48 + 10;
 
-/** The TerrainMaterial uniform (shaders/surface.ts) of a body. `sites`: at most MAX_SITES, in the order of their index. */
-export function buildMaterialUniform(set: MaterialSet, p: SurfaceParams, sites: readonly SiteGroundPlan[] = [], regions: readonly MaterialRegion[] = []): Float32Array<ArrayBuffer> {
+/**
+ * The TerrainMaterial uniform (shaders/surface.ts) of a body. `sites`: at most MAX_SITES, in the order of their index.
+ * `table`: the set's region table and its region (`regionTableOf`), or null (the uniform says "no table").
+ */
+export function buildMaterialUniform(set: MaterialSet, p: SurfaceParams, sites: readonly SiteGroundPlan[] = [], regions: readonly MaterialRegion[] = [], table: { table: MaterialRegionTable; region: number } | null = null): Float32Array<ArrayBuffer> {
   const f = new Float32Array(MATERIAL_UNIFORM_FLOATS);
   const m = set.manifest;
   const idx = (id: string): number => {
@@ -528,7 +604,64 @@ export function buildMaterialUniform(set: MaterialSet, p: SurfaceParams, sites: 
     const face = CUBE_FACES[r.face]!;
     f.set([face.n[0], face.n[1], face.n[2], r.s0, face.u[0], face.u[1], face.u[2], r.t0, face.v[0], face.v[1], face.v[2], r.s1, r.t1, r.feather, 0, 0], o + i * 16);
   });
+  o += MAX_REGIONS * 16;
+  writeRegionTable(f, o, set, table);
   return f;
+}
+
+/** Floats of the region table's block, from its first (shaders/surface.ts `altClassW` .. `altQ`). */
+export const REGION_TABLE_FLOATS = REGION_TABLE_VEC4S * 4;
+/** Float index of the region table's block (its region index is the block's float REGION_TABLE_FLOATS - 12: `altP.x`). */
+export const REGION_TABLE_FLOAT = MATERIAL_UNIFORM_FLOATS - REGION_TABLE_FLOATS;
+
+function writeRegionTable(f: Float32Array, at: number, set: MaterialSet, entry: { table: MaterialRegionTable; region: number } | null): void {
+  if (at !== REGION_TABLE_FLOAT) throw new Error('terrain: the region table is not at the end of the material uniform');
+  const altP = at + REGION_TABLE_FLOATS - 12;
+  if (!entry) {
+    f[altP] = -1;
+    return;
+  }
+  const m = set.manifest;
+  const t = entry.table;
+  const idx = (id: string): number => {
+    const i = set.index.get(id);
+    if (i === undefined) throw new Error(`terrain material set "${m.id}", region table "${t.id}": unknown material "${id}"`);
+    return i;
+  };
+  const classNames = Object.keys(LANDCOVER_CLASS) as (keyof typeof LANDCOVER_CLASS)[];
+  const defaultW = t.classWeights.unknown;
+  const defaultOrb = t.classOrbital.unknown;
+  if (!defaultW || !defaultOrb) throw new Error(`terrain material set "${m.id}", region table "${t.id}": classWeights.unknown and classOrbital.unknown are required`);
+  const orbAt = at + MAX_CLASSES * 8;
+  for (let c = 0; c < MAX_CLASSES; c++) {
+    const name = classNames.find((n) => LANDCOVER_CLASS[n] === c);
+    const w = (name && t.classWeights[name]) || defaultW;
+    for (const [id, value] of Object.entries(w)) f[at + c * 8 + idx(id)] = value;
+    const orb = (name && t.classOrbital[name]) || defaultOrb;
+    const tone = (name && t.classTone[name]) || [1, 0];
+    f.set([orb[0], orb[1], tone[0], tone[1]], orbAt + c * 4);
+  }
+  const gainAt = orbAt + MAX_CLASSES * 4;
+  const gains = (table: Record<string, number>, o: number): void => {
+    for (const [id, value] of Object.entries(table)) f[o + idx(id)] = value;
+  };
+  gains(t.channelGain, gainAt);
+  gains(t.slopeGain, gainAt + 8);
+  gains(t.noiseGain, gainAt + 16);
+  for (const [id, g] of Object.entries(t.albedoGain)) g.forEach((value, feature) => (f[gainAt + 24 + feature * 8 + idx(id)] = value));
+  gains(t.shoreGain, gainAt + 48);
+  const anchorAt = gainAt + 56;
+  const lookAt = anchorAt + MAX_MATERIALS * 4;
+  m.materials.forEach((mt, i) => {
+    f.set(t.anchorAlbedo[mt.id] ?? m.anchorAlbedo[mt.id] ?? mt.layers[0].meanAlbedo, anchorAt + i * 4);
+    f.set([t.chroma[mt.id] ?? m.chroma[mt.id] ?? 1, t.toneMax[mt.id] ?? m.toneMax[mt.id] ?? 1.1, t.gloss[mt.id] ?? m.gloss[mt.id] ?? 1, 0], lookAt + i * 4);
+  });
+  // A record that names a material the set does not have is an error, not a silent default.
+  for (const record of [t.anchorAlbedo, t.chroma, t.toneMax, t.gloss]) for (const id of Object.keys(record)) idx(id);
+  const im = t.imagery;
+  f.set([entry.region, im.saturation, Math.max(im.refLuminance, 1e-4), im.contrast], altP);
+  f.set([im.anchorNear, im.anchorFar, Math.max(0, t.classBandM), 0], altP + 4);
+  f.set([t.gravelAlbedo[0], t.gravelAlbedo[1], t.gravelAlbedo[2], 0], altP + 8);
 }
 
 /** Texels of the noise volume per side, and per lattice cell. */

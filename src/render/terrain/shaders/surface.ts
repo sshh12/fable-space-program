@@ -27,8 +27,14 @@ export const HEX_PERIOD = 64;
  * regional level: where the material set was made for the ground), at most.
  */
 export const MAX_REGIONS = 4;
+/**
+ * vec4s of a region's own material table (materials.ts `MaterialRegionTable`): its class weights and class
+ * orbital amplitudes, its gains (channel, slope, noise, the imagery's darkness / saturation / greenness, the
+ * shore), the albedo and the look of every material on its ground, and its imagery calibration.
+ */
+export const REGION_TABLE_VEC4S = MAX_CLASSES * 2 + MAX_CLASSES + 14 + 2 * MAX_MATERIALS + 3;
 /** Floats of the TerrainMaterial uniform. */
-export const MATERIAL_UNIFORM_FLOATS = (MAX_CLASSES * 2 + MAX_CLASSES + 2 * MAX_MATERIALS * DETAIL_SCALES + 2 + 2 + 2 + 6 + 6 + 2 + 5 + MAX_MATERIALS + 2 * MAX_SITES + 2 * MAX_SITE_SHAPES + 4 * MAX_REGIONS) * 4;
+export const MATERIAL_UNIFORM_FLOATS = (MAX_CLASSES * 2 + MAX_CLASSES + 2 * MAX_MATERIALS * DETAIL_SCALES + 2 + 2 + 2 + 6 + 6 + 2 + 5 + MAX_MATERIALS + 2 * MAX_SITES + 2 * MAX_SITE_SHAPES + 4 * MAX_REGIONS + REGION_TABLE_VEC4S) * 4;
 
 const SURFACE_BINDINGS_WGSL = /* wgsl */ `
 struct TerrainMaterial {
@@ -56,6 +62,17 @@ struct TerrainMaterial {
   siteFrame: array<vec4f, ${2 * MAX_SITES}>,  // [2 s]: xyz = east at the site (body-fixed), w = first shape; [2 s + 1]: xyz = north, w = shape count
   siteShape: array<vec4f, ${2 * MAX_SITE_SHAPES}>, // [2 i]: centre east, north of the pad centre, half sizes x, z (m); [2 i + 1]: cos, sin of the heading, kind (0 slab, 1 gravel), corner radius (m)
   region: array<vec4f, ${4 * MAX_REGIONS}>,   // [4 r]: xyz = normal of the cube face of region r, w = lowest s; [4 r + 1]: xyz = the face's s axis, w = lowest t; [4 r + 2]: xyz = its t axis, w = highest s; [4 r + 3]: x = highest t, y = width of the feather inside the edge (face units)
+  // The material table of ONE region of its own (a set's "regions": the ground of another place made of the same
+  // texture layers): where the region's share (regionShares().y) is above 0 every weight, albedo and look below is
+  // mixed towards these by that share; elsewhere they are not read.
+  altClassW: array<vec4f, ${MAX_CLASSES * 2}>,
+  altClassOrb: array<vec4f, ${MAX_CLASSES}>,
+  altGain: array<vec4f, 14>,                  // [0, 1] channel, [2, 3] slope, [4, 5] noise, [6 .. 11] the imagery's darkness, saturation, greenness, [12, 13] shore
+  altAnchor: array<vec4f, ${MAX_MATERIALS}>,  // rgb = albedo the ground takes where material m covers it there
+  altLook: array<vec4f, ${MAX_MATERIALS}>,    // x = chroma kept, y = how far the imagery may lift the albedo, z = gloss of what stands above the mean (near and mid layers)
+  altP: vec4f,                                // x = index of its region (-1 = no table), y = share of the imagery's saturation kept, z = reference luminance, w = exponent (as p6.yzw)
+  altQ: vec4f,                                // x, y = share of the material's own hue near and far (as p7.xy); z = width of a band between two land-cover classes (m; the transition, at every level of detail); w unused
+  altR: vec4f,                                // rgb = albedo of a launch site's compacted gravel there (as p8.rgb); w unused
 }
 
 @group(3) @binding(0) var normalTex: texture_2d_array<f32>;
@@ -252,9 +269,12 @@ fn maskInfluence(t: TileRecord, k: f32, imageLevel: f32) -> f32 {
 /// ground takes the albedo of its materials. It is a place on the body, not a level of detail: the same
 /// ground has the same colour from every height, through every tile that shows it. The feather inside a
 /// region's edge is the one the bakes blend regional data into the body-wide data over.
-fn regionShare(dir: vec3f) -> f32 {
-  if (mat.p6.x < 0.0) { return 1.0; }
+/// x = that share; y = the share of the region with a material table of its own (mat.altP.x), by the same
+/// feather: 0 everywhere else, where nothing of that table is read.
+fn regionShares(dir: vec3f) -> vec2f {
+  if (mat.p6.x < 0.0) { return vec2f(1.0, 0.0); }
   var share = 0.0;
+  var alt = 0.0;
   let count = i32(mat.p9.z);
   for (var r = 0; r < count; r++) {
     let n = mat.region[4 * r];
@@ -265,9 +285,11 @@ fn regionShare(dir: vec3f) -> f32 {
     if (dn <= 0.0) { continue; }
     let st = vec2f(dot(dir, u.xyz), dot(dir, v.xyz)) / dn;
     let d = min(min(st.x - n.w, v.w - st.x), min(st.y - u.w, e.x - st.y));
-    share = max(share, smoothstep(0.0, e.y, d));
+    let here = smoothstep(0.0, e.y, d);
+    share = max(share, here);
+    if (f32(r) == mat.altP.x) { alt = here; }
   }
-  return share;
+  return vec2f(share, alt);
 }
 
 /// How much a colour of the imagery is the flat fill the body-wide mosaic paints the open sea with, or the
@@ -387,7 +409,8 @@ struct ClassBlend {
 /// it), and the caller displaces the lookup by band-limited noise, so the line between two classes is
 /// ragged like the edge of a thicket, never the straight side of a raster cell. Where a texel spans a few
 /// pixels only ('sharp' = 0) the weights stay bilinear: sharpened there, the raster's cells drew a staircase.
-fn classBlendAt(uvI: vec2f, layer: i32, sharp: f32) -> ClassBlend {
+/// 'alt' = the share of the region with a table of its own (its class weights, by that share).
+fn classBlendAt(uvI: vec2f, layer: i32, sharp: f32, alt: f32) -> ClassBlend {
   let st = uvI * 256.0 - 0.5;
   let i0 = floor(st);
   let fl = st - i0;
@@ -401,18 +424,26 @@ fn classBlendAt(uvI: vec2f, layer: i32, sharp: f32) -> ClassBlend {
       let p = clamp(vec2i(i0) + vec2i(i, j), vec2i(0), vec2i(255));
       let c = min(u32(textureLoad(auxTex, p, layer, 0).g * 255.0 + 0.5), ${MAX_CLASSES - 1}u);
       let w = select(1.0 - f.x, f.x, i == 1) * select(1.0 - f.y, f.y, j == 1);
-      o.w0 += w * mat.classW[2u * c];
-      o.w1 += w * mat.classW[2u * c + 1u];
-      o.orb += w * mat.classOrb[c];
+      var cw0 = mat.classW[2u * c];
+      var cw1 = mat.classW[2u * c + 1u];
+      var orb = mat.classOrb[c];
+      if (alt > 0.0) {
+        cw0 = mix(cw0, mat.altClassW[2u * c], alt);
+        cw1 = mix(cw1, mat.altClassW[2u * c + 1u], alt);
+        orb = mix(orb, mat.altClassOrb[c], alt);
+      }
+      o.w0 += w * cw0;
+      o.w1 += w * cw1;
+      o.orb += w * orb;
     }
   }
   return o;
 }
 
-fn classBlend(t: TileRecord, uv: vec2f, k: f32, warp: vec2f, sharp: f32) -> ClassBlend {
-  var o = classBlendAt(t.imageUv.xy + (uv + warp) * t.imageUv.z, t.images.x, sharp);
+fn classBlend(t: TileRecord, uv: vec2f, k: f32, warp: vec2f, sharp: f32, alt: f32) -> ClassBlend {
+  var o = classBlendAt(t.imageUv.xy + (uv + warp) * t.imageUv.z, t.images.x, sharp, alt);
   if (k > 0.0 && (t.flags.x & 1) != 0) {
-    let p = classBlendAt(t.parentImageUv.xy + (uv + warp) * t.parentImageUv.z, t.images.y, sharp);
+    let p = classBlendAt(t.parentImageUv.xy + (uv + warp) * t.parentImageUv.z, t.images.y, sharp, alt);
     o.w0 = mix(o.w0, p.w0, k);
     o.w1 = mix(o.w1, p.w1, k);
     o.orb = mix(o.orb, p.orb, k);
@@ -423,6 +454,43 @@ fn classBlend(t: TileRecord, uv: vec2f, k: f32, warp: vec2f, sharp: f32) -> Clas
 fn pick8(a: vec4f, b: vec4f, i: i32) -> f32 {
   if (i < 4) { return a[i]; }
   return b[i - 4];
+}
+
+/// What a material is on the ground at a point: its albedo, the share of its colour variation kept and how far
+/// the imagery may lift it - the body's set's, or, by the share 'alt', the region's own table's.
+fn anchorOf(m: i32, alt: f32) -> vec3f {
+  if (alt > 0.0) { return mix(mat.anchor[m].rgb, mat.altAnchor[m].rgb, alt); }
+  return mat.anchor[m].rgb;
+}
+fn chromaOf(m: i32, alt: f32) -> f32 {
+  if (alt > 0.0) { return mix(mat.layerB[m * ${DETAIL_SCALES}].z, mat.altLook[m].x, alt); }
+  return mat.layerB[m * ${DETAIL_SCALES}].z;
+}
+/// Albedo of a launch site's compacted gravel: of the local stone.
+fn gravelOf(alt: f32) -> vec3f {
+  if (alt > 0.0) { return mix(mat.p8.rgb, mat.altR.rgb, alt); }
+  return mat.p8.rgb;
+}
+fn toneMaxOf(m: i32, alt: f32) -> f32 {
+  if (alt > 0.0) { return mix(mat.layerB[m * ${DETAIL_SCALES}].w, mat.altLook[m].y, alt); }
+  return mat.layerB[m * ${DETAIL_SCALES}].w;
+}
+/// The gains of material weights (channel, slope, noise, the imagery's darkness / saturation / greenness, the shore).
+fn gainOf(i: i32, alt: f32) -> vec4f {
+  var g: vec4f;
+  switch (i) {
+    case 0: { g = mat.channelGain[0]; }
+    case 1: { g = mat.channelGain[1]; }
+    case 2: { g = mat.slopeGain[0]; }
+    case 3: { g = mat.slopeGain[1]; }
+    case 4: { g = mat.noiseGain[0]; }
+    case 5: { g = mat.noiseGain[1]; }
+    case 12: { g = mat.shoreGain[0]; }
+    case 13: { g = mat.shoreGain[1]; }
+    default: { g = mat.albedoGain[i - 6]; }
+  }
+  if (alt > 0.0) { g = mix(g, mat.altGain[i], alt); }
+  return g;
 }
 
 struct DetailPlane {
@@ -591,7 +659,7 @@ struct DetailLayer {
 /// = unit direction towards the sun (body-fixed), w = tangent of its elevation above the terrain times the
 /// layer's tiling length (m); 0 = no shadows of the relief wanted (they are marched on the plane that carries
 /// most of the pixel).
-fn detailSample(scale: i32, material: i32, meanLod: f32, p: vec3f, dpx: vec3f, dpy: vec3f, w: vec3f, sun: vec4f) -> DetailLayer {
+fn detailSample(scale: i32, material: i32, meanLod: f32, p: vec3f, dpx: vec3f, dpy: vec3f, w: vec3f, sun: vec4f, alt: f32) -> DetailLayer {
   var o: DetailLayer;
   o.ratio = vec3f(0.0);
   o.height = 0.0;
@@ -602,6 +670,8 @@ fn detailSample(scale: i32, material: i32, meanLod: f32, p: vec3f, dpx: vec3f, d
   let info = mat.layer[material * ${DETAIL_SCALES} + scale];
   let infoB = mat.layerB[material * ${DETAIL_SCALES} + scale];
   let meanH = infoB.x;
+  var gloss = infoB.y;
+  if (alt > 0.0) { gloss = mix(gloss, mat.altLook[material].z, alt); }
   let wTop = max(w.x, max(w.y, w.z));
   for (var axis = 0; axis < 3; axis++) {
     let wa = w[axis];
@@ -631,7 +701,7 @@ fn detailSample(scale: i32, material: i32, meanLod: f32, p: vec3f, dpx: vec3f, d
     }
     // (Gloss is of the crests of lobes and ropes, the near and mid layers' sizes: on the far layer's metre-high
     // swells it made glossy patches tens of metres wide that mirrored the sky like salt pans.)
-    let d = detailPlane(scale, material, info.rgb, meanH, select(1.0, infoB.y, scale < 2), meanLod, st, dx, dy, sunP);
+    let d = detailPlane(scale, material, info.rgb, meanH, select(1.0, gloss, scale < 2), meanLod, st, dx, dy, sunP);
     o.shadow = max(o.shadow, d.shadow);
     o.ratio += wa * d.ratio;
     o.height += wa * (d.height - meanH);
@@ -707,7 +777,7 @@ struct Detail {
 /// ground is low, level and at the water's edge; 'sun' = direction towards the sun (body-fixed) and the
 /// tangent of its elevation above the terrain (0 = the relief casts no shadows).
 fn terrainDetail(t: TileRecord, local: vec3f, dlx: vec3f, dly: vec3f, facing: vec3f, cb: ClassBlend, channel: f32, slopeMag: f32,
-                 dist: f32, footprint: f32, site: vec2f, shore: f32, normalTexel: f32, imageTexel: f32, imagery: vec3f, sun: vec4f) -> Detail {
+                 dist: f32, footprint: f32, site: vec2f, shore: f32, normalTexel: f32, imageTexel: f32, imagery: vec3f, sun: vec4f, alt: f32) -> Detail {
   var o: Detail;
   o.albedoRatio = vec3f(1.0);
   o.ratioFirst = vec3f(1.0);
@@ -728,10 +798,10 @@ fn terrainDetail(t: TileRecord, local: vec3f, dlx: vec3f, dly: vec3f, facing: ve
   let dark = 1.0 - saturate(luminance(imagery) / 0.12);
   let sat = smoothstep(0.25, 0.6, (top - min(imagery.r, min(imagery.g, imagery.b))) / max(top, 1e-4));
   let green = clamp((imagery.g - max(imagery.r, imagery.b)) / max(top, 1e-4), -0.5, 0.5);
-  let w0 = max(cb.w0 + channel * mat.channelGain[0] + steep * mat.slopeGain[0] + macroNoise * mat.noiseGain[0] +
-               dark * mat.albedoGain[0] + sat * mat.albedoGain[2] + green * mat.albedoGain[4] + shore * mat.shoreGain[0], vec4f(0.0));
-  let w1 = max(cb.w1 + channel * mat.channelGain[1] + steep * mat.slopeGain[1] + macroNoise * mat.noiseGain[1] +
-               dark * mat.albedoGain[1] + sat * mat.albedoGain[3] + green * mat.albedoGain[5] + shore * mat.shoreGain[1], vec4f(0.0));
+  let w0 = max(cb.w0 + channel * gainOf(0, alt) + steep * gainOf(2, alt) + macroNoise * gainOf(4, alt) +
+               dark * gainOf(6, alt) + sat * gainOf(8, alt) + green * gainOf(10, alt) + shore * gainOf(12, alt), vec4f(0.0));
+  let w1 = max(cb.w1 + channel * gainOf(1, alt) + steep * gainOf(3, alt) + macroNoise * gainOf(5, alt) +
+               dark * gainOf(7, alt) + sat * gainOf(9, alt) + green * gainOf(11, alt) + shore * gainOf(13, alt), vec4f(0.0));
   let count = i32(mat.p0.w);
   var first = 0;
   var second = 0;
@@ -769,20 +839,20 @@ fn terrainDetail(t: TileRecord, local: vec3f, dlx: vec3f, dly: vec3f, facing: ve
   var mixtureW = 0.0;
   for (var m = 0; m < count; m++) {
     let w = pick8(w0, w1, m);
-    mixture += w * mat.anchor[m].rgb;
+    mixture += w * anchorOf(m, alt);
     mixtureW += w;
   }
-  var meanA = mat.anchor[first].rgb;
-  var meanB = mat.anchor[second].rgb;
-  if (first == gravelM && !slab) { meanA = mat.p8.rgb; }
-  if (second == gravelM && slab) { meanB = mat.p8.rgb; }
+  var meanA = anchorOf(first, alt);
+  var meanB = anchorOf(second, alt);
+  if (first == gravelM && !slab) { meanA = gravelOf(alt); }
+  if (second == gravelM && slab) { meanB = gravelOf(alt); }
   o.matAlbedo = mix(meanA, meanB, blend);
   if (!slab && mixtureW > 0.0 && max(site.x, site.y) <= 0.0) { o.matAlbedo = mix(o.matAlbedo, mixture / mixtureW, smoothstep(4.0, 16.0, footprint)); }
-  let chromaA = mat.layerB[first * ${DETAIL_SCALES}].z;
-  let chromaB = mat.layerB[second * ${DETAIL_SCALES}].z;
+  let chromaA = chromaOf(first, alt);
+  let chromaB = chromaOf(second, alt);
   o.chroma = mix(chromaA, chromaB, blend);
-  let toneA = mat.layerB[first * ${DETAIL_SCALES}].w;
-  let toneB = mat.layerB[second * ${DETAIL_SCALES}].w;
+  let toneA = toneMaxOf(first, alt);
+  let toneB = toneMaxOf(second, alt);
   o.toneMax = mix(toneA, toneB, blend);
 
   let fadeEnd = body.morph.z;
@@ -844,7 +914,7 @@ fn terrainDetail(t: TileRecord, local: vec3f, dlx: vec3f, dly: vec3f, facing: ve
     // (The far and aerial layers' relief casts shadows only where the body asks for it, mat.p10.z: craters
     // of tens of metres on the Moon; a march per scale was 0.13 to 0.31 ms on the Earth's ground views.)
     if (sun.w > 0.0 && relief > 0.05 && (s < 2 || mat.p10.z > 0.5)) { sunS = vec4f(sun.xyz, sun.w * period); }
-    let a = detailSample(s, first, meanLod, p, dpx, dpy, tw, sunS);
+    let a = detailSample(s, first, meanLod, p, dpx, dpy, tw, sunS, alt);
     ratioA *= mix(vec3f(1.0), a.ratio, f * mat.p1.x);
     gradA += a.grad * relief;
     hA += a.height * f;
@@ -852,7 +922,7 @@ fn terrainDetail(t: TileRecord, local: vec3f, dlx: vec3f, dly: vec3f, facing: ve
     aoA *= mix(1.0, a.ao, f * mat.p3.z);
     litA *= 1.0 - a.shadow * relief;
     if (blend > 0.002) {
-      let b = detailSample(s, second, meanLod, p, dpx, dpy, tw, vec4f(0.0));
+      let b = detailSample(s, second, meanLod, p, dpx, dpy, tw, vec4f(0.0), alt);
       ratioB *= mix(vec3f(1.0), b.ratio, f * mat.p1.x);
       gradB += b.grad * relief;
       hB += b.height * f;
@@ -972,7 +1042,10 @@ ${DETAIL_WGSL}
   // The region is a place on the body (regionShare), never a level of detail: with the calibration tied to
   // the level of the tile that happened to be drawn, two treatments met along a line across the island, and
   // the land changed colour as the camera climbed.
-  let calibrated = regionShare(tn.sphere);
+  let shares = regionShares(tn.sphere);
+  let calibrated = shares.x;
+  // The share of the region whose ground has a material table of its own (0 everywhere else).
+  let alt = shares.y;
   let velocity = velocityFromClip(in.currClip, in.prevClip);
   let sphereRoot = body.rot * tn.sphere;
   // (The grain of the lights fades by the long axis of the pixel's footprint on the ground.)
@@ -1094,7 +1167,14 @@ ${DETAIL_WGSL}
   // points, or the corners of its cells show. (Averaging at every distance was tried: it cost 0.2 ms of the
   // G-buffer at 10 km, measured, and gave nothing there that the mixture does not give.)
   let band = min(2.5 * classTexel, mat.p10.y);
-  let patches = select(0.0, smoothstep(1.5, 3.0, 9.0 / footLong), mat.p7.x > 0.0 && mat.p10.y > 0.0);
+  var patches = select(0.0, smoothstep(1.5, 3.0, 9.0 / footLong), mat.p7.x > 0.0 && mat.p10.y > 0.0);
+  // A region with a table of its own may state a band of its own (mat.altQ.z, m): there a class boundary is a
+  // TRANSITION of that width, the same at every level of detail and every distance - the raster is never
+  // sharpened, its lookup meanders by noise fixed to the ground of 2.5 and 1 band widths (each where the pixel
+  // resolves it), and it is averaged over five points half a band apart; no scattered patches. (Desert classes
+  // split by a threshold on colour drew their 10 m cells as hard-edged patches.)
+  let altBand = select(0.0, mat.altQ.z * alt, alt > 0.0);
+  if (altBand > 0.0) { patches *= 1.0 - alt; }
   if (patches > 0.0) {
     let cp0 = noiseAt(classLattice.yzx * (5.0 * c0) + vec3f(6.1, 0.4, 9.9));
     classWarp += patches * band * vec2f(cp0.a, clamp(0.5 * cp0.g, -1.0, 1.0));
@@ -1104,19 +1184,36 @@ ${DETAIL_WGSL}
       classWarp += fine * 0.45 * band * vec2f(cp1.a, clamp(0.5 * cp1.b, -1.0, 1.0));
     }
   }
+  if (altBand > 0.0) {
+    let lb0 = 2.5 * mat.altQ.z;
+    let wb0 = 0.6 * altBand * smoothstep(1.5, 3.0, lb0 / footLong);
+    if (wb0 > 0.0) {
+      let nb0 = noiseAt(classLattice * max(round(body.orbital.x / lb0), 1.0) + vec3f(4.4, 9.2, 1.6));
+      classWarp += wb0 * vec2f(nb0.a, clamp(0.5 * nb0.b, -1.0, 1.0));
+      let lb1 = mat.altQ.z;
+      let wb1 = 0.3 * altBand * smoothstep(1.5, 3.0, lb1 / footLong);
+      if (wb1 > 0.0) {
+        let nb1 = noiseAt(classLattice.yzx * max(round(body.orbital.x / lb1), 1.0) + vec3f(0.8, 6.6, 3.1));
+        classWarp += wb1 * vec2f(nb1.a, clamp(0.5 * nb1.g, -1.0, 1.0));
+      }
+    }
+  }
   classWarp /= tileSize;
-  let classSharp = smoothstep(3.0, 8.0, classTexel / footLong);
-  var cb = classBlend(t, uv, k, warp + classWarp, classSharp);
-  if (classTexel > 60.0 && mat.p7.x > 0.0 && calibrated > 0.0) {
+  var classSharp = smoothstep(3.0, 8.0, classTexel / footLong);
+  if (altBand > 0.0) { classSharp *= 1.0 - alt; }
+  var cb = classBlend(t, uv, k, warp + classWarp, classSharp, alt);
+  if ((classTexel > 60.0 || altBand > 0.0) && mat.p7.x > 0.0 && calibrated > 0.0) {
     // (Two points along a line that turns with the ground, by noise of 45 m, and two across it, each over
-    // half a class texel.)
+    // half a class texel; in a region with a band of its own, at least half the band.)
     let turn = 6.2832 * noiseAt(classLattice * c0 + vec3f(8.8, 3.3, 5.5)).a;
-    let reach = 0.55 * classTexel * (1.0 - classSharp) * vec2f(cos(turn), sin(turn)) / tileSize;
+    var reachLen = 0.55 * classTexel * (1.0 - classSharp);
+    if (altBand > 0.0) { reachLen = max(reachLen, 0.5 * altBand); }
+    let reach = reachLen * vec2f(cos(turn), sin(turn)) / tileSize;
     let across = vec2f(-reach.y, reach.x);
-    let ca = classBlend(t, uv, k, warp + classWarp + reach, classSharp);
-    let cc = classBlend(t, uv, k, warp + classWarp - reach, classSharp);
-    let cd = classBlend(t, uv, k, warp + classWarp + across, classSharp);
-    let ce = classBlend(t, uv, k, warp + classWarp - across, classSharp);
+    let ca = classBlend(t, uv, k, warp + classWarp + reach, classSharp, alt);
+    let cc = classBlend(t, uv, k, warp + classWarp - reach, classSharp, alt);
+    let cd = classBlend(t, uv, k, warp + classWarp + across, classSharp, alt);
+    let ce = classBlend(t, uv, k, warp + classWarp - across, classSharp, alt);
     cb.w0 = 0.4 * cb.w0 + 0.15 * (ca.w0 + cc.w0 + cd.w0 + ce.w0);
     cb.w1 = 0.4 * cb.w1 + 0.15 * (ca.w1 + cc.w1 + cd.w1 + ce.w1);
     cb.orb = 0.4 * cb.orb + 0.15 * (ca.orb + cc.orb + cd.orb + ce.orb);
@@ -1167,7 +1264,7 @@ ${DETAIL_WGSL}
   if (mat.p8.a > 0.0 && muTerrain > 0.01 && muTerrain < 0.66) {
     sun = vec4f(sunFixed, muTerrain / sqrt(1.0 - muTerrain * muTerrain));
   }
-  let detail = terrainDetail(t, in.local, dlx, dly, tn.n, cb, s.channel, tn.slopeMag, dist, footprint, vec2f(apron, gravel), shore, normalTexel, imageTexel, s.albedo, sun);
+  let detail = terrainDetail(t, in.local, dlx, dly, tn.n, cb, s.channel, tn.slopeMag, dist, footprint, vec2f(apron, gravel), shore, normalTexel, imageTexel, s.albedo, sun, alt);
   let orb = orbitalDetail(t, in.local, cb, footLong, imageTexel, normalTexel, steep);
 
   // ---- colour. The imagery is a picture, not an albedo map: a regional mosaic is graded dark and
@@ -1175,9 +1272,17 @@ ${DETAIL_WGSL}
   // albedo of the material it is made of, times the imagery's brightness relative to its usual one (bounded):
   // mostly so where a pixel is finer than the imagery (the materials are what one sees), less from afar.
   let lumI = luminance(s.albedo);
+  // The imagery's calibration (saturation kept, reference luminance, exponent) and the share of the material's
+  // own hue (near, far): the body's, or the region's own table's by its share (another mosaic of another ground).
+  var look = mat.p6.yzw;
+  var hueShare = mat.p7.xy;
+  if (alt > 0.0) {
+    look = mix(look, mat.altP.yzw, alt);
+    hueShare = mix(hueShare, mat.altQ.xy, alt);
+  }
   // (Outside the regions the body-wide imagery keeps mat.p10.x of its saturation: it is a picture graded
   // for display, more saturated than the ground it shows.)
-  let image = mix(vec3f(lumI), s.albedo, mix(mat.p10.x, mat.p6.y, calibrated));
+  let image = mix(vec3f(lumI), s.albedo, mix(mat.p10.x, look.x, calibrated));
   var ground = image;
   var own = 0.0;
   if (mat.p7.x > 0.0) {
@@ -1198,9 +1303,9 @@ ${DETAIL_WGSL}
     // paints cream along this coast is dry grass and weathered rock). Its HUE is the material's by the share
     // mat.p7 (more where a pixel is a few metres and the materials are what one sees) and the imagery's by
     // the rest; that share follows the size of a pixel on the ground alone.
-    let rel = clamp(pow(max(lumI, 1e-4) / mat.p6.z, mat.p6.w), 0.55, detail.toneMax);
+    let rel = clamp(pow(max(lumI, 1e-4) / look.y, look.z), 0.55, detail.toneMax);
     let hue = min(image * (lumM / max(lumI, 1e-4)), vec3f(2.5 * lumM));
-    let share = max(mix(mat.p7.y, mat.p7.x, 1.0 - smoothstep(8.0, 40.0, footprint)), fillLand);
+    let share = max(mix(hueShare.y, hueShare.x, 1.0 - smoothstep(8.0, 40.0, footprint)), fillLand);
     let toned = mix(hue, made, share) * mix(rel, 1.0, fillLand);
     let inRegion = max(calibrated, fillLand);
     ground = mix(image, toned, inRegion);
@@ -1219,7 +1324,7 @@ ${DETAIL_WGSL}
     var gr = detail.ratioFirst;
     if (detail.first != i32(mat.p7.w)) { gr = detail.ratioSecond; }
     let worn = 1.0 + 0.18 * siteNoise.x + 0.1 * (1.0 - smoothstep(0.0, mat.p5.w, kerb));
-    albedo = mix(albedo, mat.p8.rgb * mix(vec3f(luminance(gr)), gr, 0.6) * worn, gravel);
+    albedo = mix(albedo, gravelOf(alt) * mix(vec3f(luminance(gr)), gr, 0.6) * worn, gravel);
     // The foot of the kerb is in the slab's shade.
     siteAo = mix(1.0, 0.55, (1.0 - smoothstep(0.0, 0.5, kerb)) * gravel);
   }

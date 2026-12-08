@@ -16,7 +16,7 @@ import { createTileSource } from '@/terrain/tileSource';
 import { createGridMesh, GRID_VERTEX_LAYOUT, type GridMesh } from './gridMesh';
 import { loadLowResAlbedo, srgbToLinear } from './lowResAlbedo';
 import { capMaxLevel, capMorph, capRise, fitLodScale, GRID_QUADS, GRID_VERTS, GroundSpeed, levelRange, LOD_K_MAX, LOD_K_MIN, lodK, morphWindow, POOL_LOW, smooth01, warpLevelCap, type ReliefFloor } from './lod';
-import { buildMaterialUniform, createNoiseTexture, loadMaterialSet, MATERIAL_SCALES_FLOAT, materialRegions, materialScalesFor, readSurfaceParams, type MaterialSet, type SiteGroundPlan, type SurfaceParams } from './materials';
+import { buildMaterialUniform, createNoiseTexture, loadMaterialSet, MATERIAL_SCALES_FLOAT, materialRegions, materialScalesFor, readSurfaceParams, regionTableOf, type GroundTable, type MaterialSet, type SiteGroundPlan, type SurfaceParams } from './materials';
 import { BodyQuadtree, TILE_READY, type DrawItem, type LodObserverFixed, type SelectParams, type TileNode, type ViewFrustum } from './quadtree';
 import { CoverRenderer, loadLeafAtlas, type CoverBodyInfo, type CoverOptions, type CoverPipelines, type CoverSite } from './cover';
 import { buildRecordConstants, type RecordContext, type SiteDisc } from './records';
@@ -233,6 +233,8 @@ interface BodyState {
   params: SurfaceParams;
   set: MaterialSet;
   albedoAt: (dir: Vec3) => [number, number, number];
+  /** The set's region table and its region (the ground of another place: its rocks' albedo, its cover), or null. */
+  groundTable: GroundTable | null;
   /**
    * The pads of the body whose centre is placed, by slot: as the tiles' records see them (`pads`, the array of
    * `recordCtx`) and as the ground cover does (`sites`: nothing of it stands on a plan). `padsWaiting` are the
@@ -570,7 +572,10 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     const nightLayer = nightSource ? { ...nightSource, globalMaxLevel: Math.max(0, nightSource.globalMaxLevel - Math.round(params.nightMinMip)), coverage: {} } : undefined;
     const stream: StreamBody = { id: def.id, tileset: terrain.tileset, tree, albedoLayer, nightLayer };
     const recordCtx: RecordContext = { tree, detailScales: [params.detailScale0M, params.detailScale1M, params.detailScale2M, params.detailScale3M], orbitalWavelength: params.orbitalWavelengthM, pads, albedoLayer, nightLayer };
-    const materialData = buildMaterialUniform(set, params, sitePlans, materialRegions(albedoLayer, params.imageryCalibrationLevel));
+    const regions = materialRegions(albedoLayer, params.imageryCalibrationLevel);
+    const regionTable = regionTableOf(set.manifest, regions);
+    if (set.manifest.regions?.length && !regionTable) coreOf(ctx).reportError(`terrain: body "${def.id}": the region table "${set.manifest.regions[0]!.id}" of set "${set.manifest.id}" lies in none of the imagery's regions; its ground takes the set's table`);
+    const materialData = buildMaterialUniform(set, params, sitePlans, regions, regionTable);
     const materialBuffer = device.createBuffer({ label: `terrain.material.${def.id}`, size: MATERIAL_UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(materialBuffer, 0, materialData);
     const uniform = device.createBuffer({ label: `terrain.body.${def.id}`, size: BODY_UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -595,6 +600,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       params,
       set,
       albedoAt,
+      groundTable: regionTable ? { table: regionTable.table, region: regions[regionTable.region]! } : null,
       pads,
       sites,
       padsWaiting,
@@ -1380,7 +1386,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
         await between();
       }
       if (rockPipelines && rockMeshes) {
-        rocks = new RockRenderer(ctx, provider, bodies.map((b) => ({ id: b.id, def: b.def, params: b.params, set: b.set, albedoAt: b.albedoAt })), rockPipelines, rockMeshes);
+        rocks = new RockRenderer(ctx, provider, bodies.map((b) => ({ id: b.id, def: b.def, params: b.params, set: b.set, albedoAt: b.albedoAt, groundTable: b.groundTable })), rockPipelines, rockMeshes);
       }
       stepDone('rocks');
       await between();
@@ -1391,7 +1397,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
           if (def && b.landcover) {
             // The renderer is made with the one-texel stand-in of a set without leaves; the set's own atlas is
             // read when a view comes within the cover's reach (materialsFor), and no cover is drawn before.
-            covered.push({ id: b.id, def: b.def, cover: def, tileset: b.def.terrain!.tileset, landcover: b.landcover, sites: b.sites, seaLevel: b.hasOcean ? b.seaLevel : null, leaves: await loadLeafAtlas(ctx, b.set.manifest.id, null) });
+            covered.push({ id: b.id, def: b.def, cover: def, tileset: b.def.terrain!.tileset, landcover: b.landcover, sites: b.sites, seaLevel: b.hasOcean ? b.seaLevel : null, leaves: await loadLeafAtlas(ctx, b.set.manifest.id, null), groundTable: b.groundTable });
             if (def.foliage) b.leaves = 'waiting';
             b.groundReach[DETAIL_SCALES - 2] = def.kinds.reduce((m, k) => Math.max(m, k.rangeM), 0);
           }

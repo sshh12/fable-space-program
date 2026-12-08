@@ -730,6 +730,75 @@ SETS = {
         # Crushed cinder, compacted: the shoulders and lane beds of a launch site (fine and even).
         "gravelMaterial": "black-sand",
         "rockMaterial": "aa",
+        # The ground of the second launch site, the Arabian Sea coast of Al Wusta (Madrakah), made of the same
+        # layers: pale desert - gravel and limestone plains, sand sheets, the darker crust of sabkha near the
+        # shore (request terrain-render-14). The region is the imagery's regional rectangle that holds the point.
+        # Its mosaic is pale (land luminance p10 / p50 / p90 = 0.29 / 0.48 / 0.64 around the pad row, against
+        # 0.015 / 0.042 / 0.091 at Ka Lae), so it has a reference of its own. The layers play other parts here:
+        # black-sand = the sand sheets (its far and aerial layers are wind-streaked sand), scrub-soil = the gravel
+        # plain (pebbly soil), aa = limestone rubble and the scarp's rock (and the rocks' material), pahoehoe =
+        # the sabkha crust (wrinkled, cracked; not glossy), pasture = the dry vegetation of the wadis. WorldCover's
+        # bare ground is split into "bareRock" and "sand" by a threshold on colour (here "bareRock" is the paler
+        # ground): both are desert of similar tone, so the threshold's cells must not become a tone or a hard
+        # edge - the imagery carries the light and dark, the classes only which layers show, across a band of
+        # 80 m that is the same at every level of detail. Albedos: Arabian gravel plains 0.25 - 0.3, coastal sand
+        # 0.35 - 0.45, limestone 0.3 - 0.35, damp sabkha crust about 0.2.
+        "regions": [
+            {
+                "id": "arabian-desert-coast",
+                "latDeg": 19.0,
+                "lonDeg": 57.8,
+                "imagery": {"saturation": 0.75, "refLuminance": 0.42, "contrast": 0.75, "anchorNear": 0.6, "anchorFar": 0.35},
+                "classBandM": 80.0,
+                "classWeights": {
+                    "unknown": {"scrub-soil": 1.0},
+                    # The bed of the shallows is sand; the sabkha's shore gain stops at the water.
+                    "water": {"black-sand": 1.0, "pahoehoe": -3.0},
+                    "bareRock": {"scrub-soil": 0.6, "aa": 0.4},
+                    "sand": {"black-sand": 0.6, "scrub-soil": 0.4},
+                    "sparseScrub": {"scrub-soil": 0.6, "black-sand": 0.25, "pasture": 0.15},
+                    "grass": {"scrub-soil": 0.55, "pasture": 0.45},
+                    "shrub": {"scrub-soil": 0.4, "pasture": 0.6},
+                    "trees": {"pasture": 1.0},
+                    "crop": {"pasture": 0.7, "scrub-soil": 0.3},
+                    "builtUp": {"scrub-soil": 0.7, "black-sand": 0.3},
+                    "snowIce": {"scrub-soil": 1.0},
+                    "wetland": {"pahoehoe": 0.8, "black-sand": 0.2},
+                },
+                "classOrbital": {
+                    "unknown": [0.06, 0.02], "water": [0.0, 0.0], "bareRock": [0.08, 0.05], "sand": [0.06, 0.02], "sparseScrub": [0.08, 0.03],
+                    "grass": [0.07, 0.02], "shrub": [0.1, 0.03], "trees": [0.12, 0.04], "crop": [0.08, 0.01], "builtUp": [0.1, 0.02],
+                    "snowIce": [0.03, 0.08], "wetland": [0.06, 0.01],
+                },
+                "classTone": {"trees": [0.5, 0.7], "shrub": [0.75, 0.35], "grass": [0.85, 0.2], "wetland": [0.9, 0.0], "crop": [0.9, 0.3]},
+                # The bake's channel is rockiness: rock shows through.
+                "channelGain": {"aa": 0.5, "black-sand": -0.3},
+                # The scarp and the wadi banks are rock and scree; sand and crust lie on level ground.
+                "slopeGain": {"aa": 2.5, "black-sand": -2.0, "pahoehoe": -3.0, "scrub-soil": -0.5, "pasture": -1.0},
+                # Sheets of sand on the gravel plain, some hundreds of metres across.
+                "noiseGain": {"black-sand": 0.3, "scrub-soil": -0.3},
+                # Yellower imagery is sand, darker imagery is rock or varnished gravel, green is growth.
+                "albedoGain": {"black-sand": [0.0, 0.5, 0.0], "scrub-soil": [0.0, -0.25, 0.0], "aa": [0.6, 0.0, 0.0], "pahoehoe": [0.4, 0.0, 0.0], "pasture": [0.0, 0.0, 4.0]},
+                # Low, level ground at the water's edge: the sabkha crust, and the beach.
+                "shoreGain": {"pahoehoe": 2.0, "black-sand": 0.8, "scrub-soil": -1.0, "aa": -0.5},
+                "anchorAlbedo": {"black-sand": [0.42, 0.33, 0.23], "scrub-soil": [0.31, 0.255, 0.19], "aa": [0.37, 0.33, 0.275], "pahoehoe": [0.23, 0.205, 0.17], "pasture": [0.16, 0.15, 0.095]},
+                "chroma": {"black-sand": 0.5, "scrub-soil": 0.55, "aa": 0.35, "pahoehoe": 0.3, "pasture": 0.8},
+                "toneMax": {"black-sand": 1.3, "scrub-soil": 1.45, "aa": 1.45, "pahoehoe": 1.45, "pasture": 1.45},
+                "gloss": {"pahoehoe": 1.0},
+                # Crushed limestone, compacted.
+                "gravelAlbedo": [0.3, 0.27, 0.22],
+                # No basalt clinker, no tussock grassland: a few bushes, grass and trees in the wadis.
+                "coverDensity": {
+                    "bareRock": {"scrub": 0.0003},
+                    "sparseScrub": {"tussock": 0.04, "scrub": 0.002},
+                    "grass": {"tussock": 0.35, "scrub": 0.002},
+                    "shrub": {"tussock": 0.15, "scrub": 0.008, "kiawe": 0.0008, "stand": 0.00005},
+                    "trees": {"tussock": 0.1, "scrub": 0.008, "kiawe": 0.004, "stand": 0.0004},
+                    "crop": {"tussock": 0.5},
+                    "wetland": {"tussock": 0.2},
+                },
+            },
+        ],
     },
     "lunar-regolith": {
         "scalesM": [2.0, 14.0, 110.0, 900.0],
@@ -767,6 +836,18 @@ SETS = {
 
 
 MANIFEST_KEYS = ("classWeights", "classOrbital", "classTone", "channelGain", "slopeGain", "noiseGain", "albedoGain", "shoreGain", "gloss", "anchorAlbedo", "toneMax", "chroma", "hexBlend", "terrainRelief", "cover", "apronMaterial", "gravelMaterial", "rockMaterial")
+# Written where a set has them (src/render/terrain/materials.ts MaterialRegionTable), left out where it has none.
+OPTIONAL_MANIFEST_KEYS = ("regions",)
+
+
+def set_manifest_keys(manifest: dict, spec: dict) -> None:
+    for key in MANIFEST_KEYS:
+        manifest[key] = spec[key]
+    for key in OPTIONAL_MANIFEST_KEYS:
+        if key in spec:
+            manifest[key] = spec[key]
+        else:
+            manifest.pop(key, None)
 
 
 def bake(layer: Layer) -> tuple[np.ndarray, np.ndarray, dict]:
@@ -841,8 +922,7 @@ def main() -> int:
                 manifest = json.load(f)
             if [m["id"] for m in manifest["materials"]] != [m[0] for m in spec["materials"]]:
                 raise SystemExit(f"{set_id}: the materials of set.json are not those of this script; build the textures")
-            for key in MANIFEST_KEYS:
-                manifest[key] = spec[key]
+            set_manifest_keys(manifest, spec)
             with open(os.path.join(out_dir, "set.json"), "w", encoding="utf-8", newline="\n") as f:
                 json.dump(manifest, f, indent=2)
                 f.write("\n")
@@ -885,8 +965,7 @@ def main() -> int:
             if args.preview:
                 sheets.append(np.concatenate(row, 1))
         manifest = {"formatVersion": 2, "id": set_id, "nearSize": NEAR_SIZE, "wideSize": WIDE_SIZE, "scalesM": spec["scalesM"], "materials": materials}
-        for key in MANIFEST_KEYS:
-            manifest[key] = spec[key]
+        set_manifest_keys(manifest, spec)
         with open(os.path.join(out_dir, "set.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(manifest, f, indent=2)
             f.write("\n")

@@ -733,5 +733,268 @@
   },
   "apronMaterial": "concrete-apron",
   "gravelMaterial": "black-sand",
-  "rockMaterial": "aa"
+  "rockMaterial": "aa",
+  "regions": [
+    {
+      "id": "arabian-desert-coast",
+      "latDeg": 19.0,
+      "lonDeg": 57.8,
+      "imagery": {
+        "saturation": 0.75,
+        "refLuminance": 0.42,
+        "contrast": 0.75,
+        "anchorNear": 0.6,
+        "anchorFar": 0.35
+      },
+      "classBandM": 80.0,
+      "classWeights": {
+        "unknown": {
+          "scrub-soil": 1.0
+        },
+        "water": {
+          "black-sand": 1.0,
+          "pahoehoe": -3.0
+        },
+        "bareRock": {
+          "scrub-soil": 0.6,
+          "aa": 0.4
+        },
+        "sand": {
+          "black-sand": 0.6,
+          "scrub-soil": 0.4
+        },
+        "sparseScrub": {
+          "scrub-soil": 0.6,
+          "black-sand": 0.25,
+          "pasture": 0.15
+        },
+        "grass": {
+          "scrub-soil": 0.55,
+          "pasture": 0.45
+        },
+        "shrub": {
+          "scrub-soil": 0.4,
+          "pasture": 0.6
+        },
+        "trees": {
+          "pasture": 1.0
+        },
+        "crop": {
+          "pasture": 0.7,
+          "scrub-soil": 0.3
+        },
+        "builtUp": {
+          "scrub-soil": 0.7,
+          "black-sand": 0.3
+        },
+        "snowIce": {
+          "scrub-soil": 1.0
+        },
+        "wetland": {
+          "pahoehoe": 0.8,
+          "black-sand": 0.2
+        }
+      },
+      "classOrbital": {
+        "unknown": [
+          0.06,
+          0.02
+        ],
+        "water": [
+          0.0,
+          0.0
+        ],
+        "bareRock": [
+          0.08,
+          0.05
+        ],
+        "sand": [
+          0.06,
+          0.02
+        ],
+        "sparseScrub": [
+          0.08,
+          0.03
+        ],
+        "grass": [
+          0.07,
+          0.02
+        ],
+        "shrub": [
+          0.1,
+          0.03
+        ],
+        "trees": [
+          0.12,
+          0.04
+        ],
+        "crop": [
+          0.08,
+          0.01
+        ],
+        "builtUp": [
+          0.1,
+          0.02
+        ],
+        "snowIce": [
+          0.03,
+          0.08
+        ],
+        "wetland": [
+          0.06,
+          0.01
+        ]
+      },
+      "classTone": {
+        "trees": [
+          0.5,
+          0.7
+        ],
+        "shrub": [
+          0.75,
+          0.35
+        ],
+        "grass": [
+          0.85,
+          0.2
+        ],
+        "wetland": [
+          0.9,
+          0.0
+        ],
+        "crop": [
+          0.9,
+          0.3
+        ]
+      },
+      "channelGain": {
+        "aa": 0.5,
+        "black-sand": -0.3
+      },
+      "slopeGain": {
+        "aa": 2.5,
+        "black-sand": -2.0,
+        "pahoehoe": -3.0,
+        "scrub-soil": -0.5,
+        "pasture": -1.0
+      },
+      "noiseGain": {
+        "black-sand": 0.3,
+        "scrub-soil": -0.3
+      },
+      "albedoGain": {
+        "black-sand": [
+          0.0,
+          0.5,
+          0.0
+        ],
+        "scrub-soil": [
+          0.0,
+          -0.25,
+          0.0
+        ],
+        "aa": [
+          0.6,
+          0.0,
+          0.0
+        ],
+        "pahoehoe": [
+          0.4,
+          0.0,
+          0.0
+        ],
+        "pasture": [
+          0.0,
+          0.0,
+          4.0
+        ]
+      },
+      "shoreGain": {
+        "pahoehoe": 2.0,
+        "black-sand": 0.8,
+        "scrub-soil": -1.0,
+        "aa": -0.5
+      },
+      "anchorAlbedo": {
+        "black-sand": [
+          0.42,
+          0.33,
+          0.23
+        ],
+        "scrub-soil": [
+          0.31,
+          0.255,
+          0.19
+        ],
+        "aa": [
+          0.37,
+          0.33,
+          0.275
+        ],
+        "pahoehoe": [
+          0.23,
+          0.205,
+          0.17
+        ],
+        "pasture": [
+          0.16,
+          0.15,
+          0.095
+        ]
+      },
+      "chroma": {
+        "black-sand": 0.5,
+        "scrub-soil": 0.55,
+        "aa": 0.35,
+        "pahoehoe": 0.3,
+        "pasture": 0.8
+      },
+      "toneMax": {
+        "black-sand": 1.3,
+        "scrub-soil": 1.45,
+        "aa": 1.45,
+        "pahoehoe": 1.45,
+        "pasture": 1.45
+      },
+      "gloss": {
+        "pahoehoe": 1.0
+      },
+      "gravelAlbedo": [
+        0.3,
+        0.27,
+        0.22
+      ],
+      "coverDensity": {
+        "bareRock": {
+          "scrub": 0.0003
+        },
+        "sparseScrub": {
+          "tussock": 0.04,
+          "scrub": 0.002
+        },
+        "grass": {
+          "tussock": 0.35,
+          "scrub": 0.002
+        },
+        "shrub": {
+          "tussock": 0.15,
+          "scrub": 0.008,
+          "kiawe": 0.0008,
+          "stand": 5e-05
+        },
+        "trees": {
+          "tussock": 0.1,
+          "scrub": 0.008,
+          "kiawe": 0.004,
+          "stand": 0.0004
+        },
+        "crop": {
+          "tussock": 0.5
+        },
+        "wetland": {
+          "tussock": 0.2
+        }
+      }
+    }
+  ]
 }

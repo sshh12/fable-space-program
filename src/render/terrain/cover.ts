@@ -26,6 +26,7 @@ import { coreOf, mipCount, PipelineSet, type AddPipeline, type Tracked } from '@
 import type { TerrainAuthority } from '@/terrain';
 import { buildCoverMesh, COVER_LODS, COVER_SHAPES, COVER_VARIANTS, COVER_VERTEX_FLOATS, FOLIAGE_CELLS, type CoverMeshData, type CoverShape } from './coverMesh';
 import { groundUnder } from './ground';
+import { regionShareAt, type GroundTable } from './materials';
 import type { ViewFrustum } from './quadtree';
 import { siteGround, type SitePlan } from './sitePlan';
 import { tileId } from './tileMath';
@@ -114,6 +115,8 @@ export interface CoverBodyInfo {
   seaLevel: number | null;
   /** The set's leaf atlas (loadLeafAtlas). */
   leaves: GPUTextureView;
+  /** The set's region table: inside its region the kinds stand by ITS densities per class (by the share of its feather). */
+  groundTable?: GroundTable | null;
 }
 
 /**
@@ -580,6 +583,8 @@ interface Tier {
   maxDensity: number;
   /** Density per class id. */
   density: Float32Array;
+  /** Density per class id inside the region of the set's region table (null: the set's everywhere). */
+  regionDensity: Float32Array | null;
   chunks: Map<number, Chunk>;
   wanted: Chunk[];
   scanned: Vec3 | null;
@@ -925,7 +930,13 @@ export class CoverRenderer {
         const chunkLevel = Math.max(0, Math.round(Math.log2(faceSize / kind.chunkM)));
         const density = new Float32Array(16);
         for (const name of classNames) density[LANDCOVER_CLASS[name]] = info.cover.classDensity[name]?.[kind.id] ?? 0;
-        return { kind, kindIndex, shape, chunkLevel, chunkSize: faceSize / 2 ** chunkLevel, maxDensity: Math.max(...density), density, chunks: new Map(), wanted: [], scanned: null, rangePerRadius: 0 };
+        let regionDensity: Float32Array | null = null;
+        if (info.groundTable) {
+          regionDensity = new Float32Array(16);
+          for (const name of classNames) regionDensity[LANDCOVER_CLASS[name]] = info.groundTable.table.coverDensity[name]?.[kind.id] ?? 0;
+        }
+        const maxDensity = Math.max(...density, ...(regionDensity ?? []));
+        return { kind, kindIndex, shape, chunkLevel, chunkSize: faceSize / 2 ** chunkLevel, maxDensity, density, regionDensity, chunks: new Map(), wanted: [], scanned: null, rangePerRadius: 0 };
       });
       const uniform = device.createBuffer({ label: `terrain.cover.body.${info.id}`, size: this.uniformData.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       const group = device.createBindGroup({
@@ -1043,12 +1054,17 @@ export class CoverRenderer {
     // The densest class under the chunk (looked up on a 9 x 9 grid; the land cover must be there before
     // anything is placed): candidates are scattered for that density, so a chunk of bare ground costs
     // next to nothing.
+    // Inside the region of the set's region table its densities count (by the share of its feather; the share
+    // of the chunk's middle stands for the chunk: the feather is kilometres wide, a chunk metres to hundreds).
+    const ground = info.groundTable;
+    const regional = ground && tier.regionDensity ? regionShareAt(ground.region, tileUvToDir(c.key, 0.5, 0.5)) : 0;
+    const densityOf = (cls: number): number => (regional > 0 ? tier.density[cls]! + (tier.regionDensity![cls]! - tier.density[cls]!) * regional : tier.density[cls]!);
     let densest = 0;
     for (let j = 0; j <= 8; j++) {
       for (let i = 0; i <= 8; i++) {
         const cls = b.land.classAt(tileUvToDir(c.key, i / 8, j / 8));
         if (cls < 0) return false;
-        densest = Math.max(densest, tier.density[cls]!);
+        densest = Math.max(densest, densityOf(cls));
       }
     }
     const ceiling = densest * (1 + kind.clump) * (kind.clump > 0 ? DRIFT_MAX : 1);
@@ -1067,7 +1083,7 @@ export class CoverRenderer {
       const jz = (hashToUnit(hash4(i, seed, 13, 0)) - 0.5) * 2 * reachDir;
       const cls = b.land.classAt({ x: dir.x + jx, y: dir.y + jy, z: dir.z + jz });
       if (cls < 0) return false;
-      let density = tier.density[cls]!;
+      let density = densityOf(cls);
       if (density <= 0) continue;
       const px = dir.x * R;
       const py = dir.y * R;
