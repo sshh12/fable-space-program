@@ -25,9 +25,17 @@
  * picture has drawn the tick. Those frames drew the fairing whole where the server held four panels: nothing
  * that was drawn is gone. They are counted apart (`partsLate`), not held.
  *
- * THE SCENE: seed 1116 of the zero-reversal line (the review's: a staging break-up at 0 ms whose wreck welds
- * twice and is broken again within ticks), seed 171 (a weld of three pieces behind 300 ms, broken again four
- * seconds later) and seed 66 (a stage behind a stalled link at 150 ms).
+ * THE SCENES. THE FIRST CASE STANDS ON A SCENE THAT WELDS BY CONSTRUCTION (builder 9, the lead's word on contact-docking's
+ * 22c51866: it stood on seed 1116 of the line, a seeded wreck that welded as the simulation happened to make it):
+ * tests/unit/docking/wreckScenes.ts' "A PILE THE WELD RULE TAKES" - under its stated pair budget the panel of the pile
+ * is welded into its tower at the first control tick (`pile~fairing#panel0` retired), and a 12 t piece of another
+ * wreck strikes the tower and breaks the panel off again within the first second as `pile~fairing#panel0~2`. IT IS
+ * FLOWN AT THE REPLICA'S LEVEL: the client's `PredictingReplica` a lead ahead of the scene's island flown as a server
+ * flies one (`recordOps`, `compactOutcomes`), its operations a way late, on both copiers. Not through the harness's
+ * universe: a vessel entered there by value is a materialised copy, and the universe opens a clearing pair (contact
+ * off) between it and what it overlaps (claims.ts `materialise`, U5) - a pile that starts in contact is not a pile
+ * there. Seed 1116 flies on in the line (seeds 1000 to 1251), held by its faults. The others: seed 171 (a weld of
+ * three pieces behind 300 ms, broken again four seconds later) and seed 66 (a stage behind a stalled link at 150 ms).
  *
  * THE SCENE OF THE SECOND CASE CHANGED AND THE LAW DID NOT (the lead's word on contact-docking's 78693abb). It was
  * seed 450, builder 7's budget seed: its wreck welded only because a part a collision named destroyed flew on
@@ -38,52 +46,158 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
+import type { IslandOpBody, IslandOpMessage } from '@/core/contracts/net';
+import { codecCopier, PredictingReplica, stateCopier } from '@/client/net/replica';
+import type { Vessel } from '@/sim/vessel';
 import { faultsOf, reversalRun, runOf, type RunResult } from '../../net/client/harness/reversalRuns';
 import { library } from '../../net/client/harness/world';
+import { islandOf, pileTheWeldRuleTakes, shedPieces } from '../docking/wreckScenes';
+import { loadLibrary, PILOT, replicaAgrees, setup, type Setup } from '../sim-island/helpers';
 
 let defs: DefLibrary;
+let s: Setup;
+let pieces: Vessel[];
 const runs = new Map<number, RunResult>();
 
 beforeAll(async () => {
   defs = await library();
-  for (const seed of [1116, 171, 66]) runs.set(seed, await reversalRun(defs, seed));
+  s = setup(await loadLibrary());
+  pieces = shedPieces(s);
+  for (const seed of [171, 66]) runs.set(seed, await reversalRun(defs, seed));
 }, 300_000);
+
+/** The replica stands this many ticks ahead of the server, and an operation reaches it this many ticks after the server made it (150 ms). */
+const LEAD = 18;
+const WAY = 9;
+
+interface PileFlight {
+  welds: { vesselId: string; into: string; tick: number }[];
+  retired: string[];
+  /** The ticks at which the replica, after its advance, held a retired id as a member, past the tick its weld reached it. */
+  retiredHeld: number[];
+  /** Replica states whose parts in all were fewer than, or more than, the server's at every tick of the window the link explains. */
+  missing: number[];
+  doubled: number[];
+  /** When the re-broken piece first stood in the replica's island, and the tick the server made it. */
+  reborn: { id: string; serverTick: number; replicaTick: number | null } | null;
+  asked: string[];
+  checksumMismatches: number;
+  agreesAtEnd: string | null;
+  members: string[];
+  serverMembers: string[];
+}
+
+function flyPile(copier: 'state' | 'codec'): PileFlight {
+  const scene = pileTheWeldRuleTakes(s, pieces);
+  const deps = { ...s.deps, rules: scene.rules };
+  const server = islandOf(s.deps, scene);
+  server.recordOps = true;
+  server.compactOutcomes = true;
+  const replica = new PredictingReplica(deps, PILOT, { ringTicks: 120, tailTicks: 720, copier: copier === 'state' ? stateCopier : codecCopier });
+  replica.enter({ island: 1, islandId: server.id, epoch: 1, tick: server.tick }, server.encode());
+  const total = (i: { members: readonly { vessel: Vessel }[] }): number => i.members.reduce((n, m) => n + m.vessel.parts.length, 0);
+  const serverParts = new Map<number, number>([[server.tick, total(server)]]);
+  const queue: { at: number; fn: () => void }[] = [];
+  const out: PileFlight = { welds: [], retired: [], retiredHeld: [], missing: [], doubled: [], reborn: null, asked: [], checksumMismatches: 0, agreesAtEnd: null, members: [], serverMembers: [] };
+  const replicaParts: { tick: number; parts: number }[] = [];
+  let seq = 0;
+  // (One tick of the server as a host makes it: a step while a member must be integrated, else the rails advance a tick.)
+  const serverTick = (): ReturnType<typeof server.step> => (server.mustIntegrate() ? server.step() : server.advanceTo(server.tick + 1));
+  const tick = (): void => {
+    const r = serverTick();
+    serverParts.set(server.tick, total(server));
+    for (const w of r.merged ?? []) out.welds.push({ vesselId: w.vesselId, into: w.intoVesselId, tick: server.tick });
+    for (const a of r.arrivals) if (out.reborn === null && /~[0-9]+$/.test(a.vesselId)) out.reborn = { id: a.vesselId, serverTick: server.tick, replicaTick: null };
+    for (const op of r.ops) {
+      const m: IslandOpMessage = { type: 'islandOp', island: 1, epoch: 1, tick: op.tick, seq: ++seq, vesselId: op.vesselId, body: op.body as IslandOpBody, checksum: op.checksum };
+      queue.push({ at: server.tick + WAY, fn: () => replica.op(m) });
+    }
+    for (;;) {
+      const i = queue.findIndex((x) => x.at <= server.tick);
+      if (i < 0) break;
+      queue.splice(i, 1)[0]!.fn();
+    }
+    replica.advance(server.tick + LEAD);
+    if (replica.needsResync) {
+      out.asked.push(replica.needsResync);
+      replica.needsResync = null;
+      const at = server.tick;
+      const bytes = server.encode();
+      queue.push({ at: server.tick + 2 * WAY, fn: () => void replica.enter({ island: 1, islandId: server.id, epoch: 1, tick: at }, bytes) });
+    }
+    const mine = replica.island!;
+    replicaParts.push({ tick: mine.tick, parts: total(mine) });
+    for (const id of server.retiredIds()) {
+      const weld = out.welds.find((w) => w.vesselId === id);
+      if (weld && server.tick >= weld.tick + WAY + 1 && mine.member(id)) out.retiredHeld.push(mine.tick);
+    }
+    if (out.reborn && out.reborn.replicaTick === null && mine.member(out.reborn.id)) out.reborn.replicaTick = server.tick;
+  };
+  for (let k = 0; k < scene.ticks; k++) tick();
+  // Everything delivered: the server brought to the replica's tick, what it made on the way handed over at once (stamped
+  // at or before the replica's tick: the replica takes it back and flies it again), and the two held against each other
+  // by the law of a contact's outcomes.
+  for (let k = 0; k < 4 * WAY; k++) tick();
+  const at = replica.tick;
+  while (server.tick < at) {
+    const r = serverTick();
+    serverParts.set(server.tick, total(server));
+    for (const op of r.ops) queue.push({ at: 0, fn: () => replica.op({ type: 'islandOp', island: 1, epoch: 1, tick: op.tick, seq: ++seq, vesselId: op.vesselId, body: op.body as IslandOpBody, checksum: op.checksum }) });
+  }
+  for (const q of queue.splice(0)) q.fn();
+  replica.advance(at);
+  // THE PARTS IN ALL, state by state, against the server's over the window a link explains: the ticks from where the
+  // server's word could have reached the replica (a lead and a way behind) to the replica's own.
+  for (const p of replicaParts) {
+    const window: number[] = [];
+    for (let t = p.tick - LEAD - 2 * WAY - 4; t <= p.tick; t++) if (serverParts.has(t)) window.push(serverParts.get(t)!);
+    if (window.length === 0) continue;
+    if (p.parts < Math.min(...window)) out.missing.push(p.tick);
+    if (p.parts > Math.max(...window)) out.doubled.push(p.tick);
+  }
+  out.retired = [...server.retiredIds()];
+  out.checksumMismatches = replica.stats.checksumMismatches;
+  out.agreesAtEnd = replica.island!.tick === server.tick ? replicaAgrees(server, replica.island!) : `the replica at ${replica.island!.tick}, the server at ${server.tick}`;
+  out.members = replica.island!.members.map((m) => m.vessel.id);
+  out.serverMembers = server.members.map((m) => m.vessel.id);
+  return out;
+}
 
 const lineOf = (r: RunResult): string =>
   `seed ${r.seed} (${r.kind} at ${r.profile}): the server welded ${r.pile!.welded} time(s) and retired ${JSON.stringify(r.pile!.retired)}; ${r.pile!.brokeOff} piece(s) broke off a body a weld had made (the soonest ${r.pile!.soonestBreakTicks} ticks after the weld): ${JSON.stringify(r.pile!.pieces)}; a retired id borne again on the server ${r.pile!.retiredBorneAgain} time(s), drawn again on screen ${JSON.stringify(r.pile!.retiredDrawnAfter)}; ON SCREEN: pieces rejoined that the server had not welded ${r.rejoined}, vessels the server held that vanished and came back ${r.reappeared}, frames with fewer parts than the server's island ${r.partsMissing}, with more ${r.partsDoubled}; reversals ${r.reversals}; ${JSON.stringify(r.pieceFaults)}`;
 
 describe('the client meeting the pile', () => {
-  it('seed 1116: the wreck welds, and a welded body is broken again within a few ticks; A RETIRED ID NEVER RETURNS, the piece that breaks off is on screen under a NEW id of its generation, THE WELD IS ONE EVENT IN THE PICTURE (no part missing and none drawn twice in any frame); nothing is reversed', () => {
-    const r = runs.get(1116)!;
-    console.log(`[pile] ${lineOf(r)}`);
-    expect(`${runOf(1116).kind}/${runOf(1116).profile}`).toBe('staging/rtt0');
-    const pile = r.pile!;
-    // THE CASE IS ONE: welds, each of which retired an id, and a body a weld had made that the server broke again at once.
-    expect(pile.welded, lineOf(r)).toBeGreaterThanOrEqual(2);
-    expect(pile.retired!.length, lineOf(r)).toBeGreaterThanOrEqual(2);
-    expect(pile.brokeOff, lineOf(r)).toBeGreaterThanOrEqual(1);
-    expect(pile.soonestBreakTicks, lineOf(r)).toBeLessThanOrEqual(8);
-    // A RETIRED ID NEVER RETURNS: no member of the server's island bears one again, and the picture draws none of them
-    // in a frame of a tick more than a second after its weld (a weld is shown when its operations arrive).
-    expect(pile.retiredBorneAgain, lineOf(r)).toBe(0);
-    expect(pile.retiredDrawnAfter, lineOf(r)).toEqual([]);
-    // THE PIECE THAT BREAKS OFF BEARS A NEW ID WITH A GENERATION (the island's rule: `<retired id>~<n>`, n from 2, when
-    // the id the vessel package derives for it is retired), and it is ON SCREEN under that id, from no tick before the
-    // one it came into being at.
-    const reborn = pile.pieces!.filter((p) => pile.retired!.some((id) => p.id.startsWith(`${id}~`) && /^[0-9]+$/.test(p.id.slice(id.length + 1)) && Number(p.id.slice(id.length + 1)) >= 2));
-    expect(reborn.length, lineOf(r)).toBeGreaterThanOrEqual(1);
-    const shown = reborn.filter((p) => p.drawnFirst !== null);
-    expect(shown.length, lineOf(r)).toBeGreaterThanOrEqual(1);
-    for (const p of shown) expect(p.drawnFirst!, lineOf(r)).toBeGreaterThanOrEqual(p.tick);
-    // THE PICTURE: the weld's two operations are one event (no frame between them: none with parts missing, none with
-    // parts drawn twice), no piece rejoins that the server did not weld, no vessel the server holds vanishes.
-    expect(r.partsMissing, lineOf(r)).toBe(0);
-    expect(r.partsDoubled, lineOf(r)).toBe(0);
-    expect(r.rejoined, lineOf(r)).toBe(0);
-    expect(r.reappeared, lineOf(r)).toBe(0);
-    expect(r.reversals, lineOf(r)).toBe(0);
-    expect(faultsOf(r), lineOf(r)).toEqual([]);
-  });
+  for (const copier of ['state', 'codec'] as const) {
+    it(`A PILE THE WELD RULE TAKES (by construction), the replica a lead ahead on the ${copier} copier: the weld's two operations are ONE EVENT (no state of the replica with a part missing or held twice), A RETIRED ID NEVER RETURNS, the re-broken panel stands in the replica under the id of its generation from no tick before the server made it; no island asked for, no checksum mismatch, and the replica holds the server's members part for part (to the bit: not yet, request contact-docking-6)`, () => {
+      const f = flyPile(copier);
+      const line = `welds ${JSON.stringify(f.welds)}; retired ${JSON.stringify(f.retired)}; the re-broken piece ${JSON.stringify(f.reborn)}; replica states holding a retired id after its weld reached it ${f.retiredHeld.length}; with parts missing ${f.missing.length}, held twice ${f.doubled.length} (first ${f.missing[0] ?? '-'} / ${f.doubled[0] ?? '-'}); the island asked for ${f.asked.length} time(s) ${JSON.stringify(f.asked.map((x) => x.slice(0, 140)))}; checksum mismatches ${f.checksumMismatches}; at the end ${f.members.join(', ')}, against the server ${f.agreesAtEnd ?? 'agrees'}`;
+      console.log(`[pile] the scene, ${copier}: ${line}`);
+      // THE SCENE IS ONE, BY ITS GUARANTEES: the panel welded into the tower, its id retired, and broken off again under the id of its generation.
+      expect(f.welds[0], line).toMatchObject({ vesselId: 'pile~fairing#panel0', into: 'pile~les' });
+      expect(f.retired, line).toContain('pile~fairing#panel0');
+      expect(f.reborn?.id, line).toBe('pile~fairing#panel0~2');
+      // A RETIRED ID NEVER RETURNS, and the piece of its generation is in the replica from no tick before the server made it.
+      expect(f.retiredHeld, line).toEqual([]);
+      expect(f.reborn!.replicaTick, line).not.toBeNull();
+      expect(f.reborn!.replicaTick!, line).toBeGreaterThanOrEqual(f.reborn!.serverTick);
+      expect(f.members, line).toContain('pile~fairing#panel0~2');
+      expect(f.members, line).not.toContain('pile~fairing#panel0');
+      // THE WELD IS ONE EVENT: no state of the replica between its remove and its replace.
+      expect(f.missing, line).toEqual([]);
+      expect(f.doubled, line).toEqual([]);
+      // Nothing it was sent failed to apply: no island asked for, no checksum mismatch, and at the end the replica holds the
+      // server's members, part for part.
+      expect(f.asked, line).toEqual([]);
+      expect(f.checksumMismatches, line).toBe(0);
+      expect(f.members, line).toEqual(f.serverMembers);
+      // NOT TO THE BIT (builder 9, found here): the server's island stepped EVERY member while its pile was in a contact the
+      // replica does not solve, where the replica's island advanced on rails; the piloted capsule 60 m off, in no contact,
+      // ends 4 steps short of the server's and its parts' temperatures differ. REQUEST contact-docking-6 (open) asks what
+      // a replica can hold to the bit there; until it is answered the difference is asserted to EXIST, so that the case
+      // turns red the day it is gone, to be restated with `agreesAtEnd` null.
+      expect(f.agreesAtEnd, `while request contact-docking-6 is open; ${line}`).not.toBeNull();
+    }, 120_000);
+  }
 
   it('seed 171, behind 300 ms: three pieces are welded into one in one tick and one breaks off again seconds later; the body that takes them gains their parts with the weld, their ids are retired and not drawn again, the piece that breaks off is on screen under a new id from its tick, and nothing else of the line is touched', () => {
     const r = runs.get(171)!;
