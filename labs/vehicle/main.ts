@@ -13,6 +13,9 @@
  *   sunv=<x>,<y>,<z>              sun direction in the frame of the vessel (of the focus= vessel when given)
  *   env=day|night|orbit|moon|void lab environment (default from the scene)
  *   site=0|1                      launch complex (default 1 on the pad)
+ *   launchsite=<siteId>           the site whose first pad the stack stands on (default the library's first site)
+ *   sitepads=<padId,...>          the launch complex has only these pads of every site (default all: a pad alone
+ *                                 is the measure of what its neighbours cost, vehicle.perf.spec.ts)
  *   slab=0|1                      concrete test slab under a 'ground' placement (default 1)
  *   planet=0|1                    analytic lab planet (default 1)
  *   glass=0|1                     opaque exterior window panes (default 1)
@@ -194,7 +197,8 @@ async function boot(): Promise<void> {
   const vehicle = createVesselVisualFeature({ exteriorGlass: flag('glass', true) });
   const env = createLabEnvFeature({ kind: envKind });
   // The lab planet has no relief: the pad surface is the reference sphere here.
-  const site = flag('site', placeKind === 'pad') ? createSiteFeature({ padElevation: () => 0, levelGround: true }) : null;
+  const sitePads = params.get('sitepads')?.split(',') ?? null;
+  const site = flag('site', placeKind === 'pad') ? createSiteFeature({ padElevation: () => 0, levelGround: true, ...(sitePads ? { pads: (_s, p) => sitePads.includes(p.id) } : {}) }) : null;
   // From here until the lab is ready: what the two features draw and what is on its way, once a displayed frame.
   const startLog: StartSample[] = [];
   let starting = true;
@@ -224,7 +228,8 @@ async function boot(): Promise<void> {
         defs.parts[partId] = { ...part, visual: { ...part.visual, params: changed } };
       }
       const vehicleId = params.get('vehicle') ?? firstPresentableVehicleId(defs)!;
-      const siteId = Object.keys(defs.sites)[0]!;
+      const siteId = params.get('launchsite') ?? Object.keys(defs.sites)[0]!;
+      if (!defs.sites[siteId]) throw new Error(`launchsite: no site "${siteId}"`);
       let place: LabPlace;
       if (placeKind === 'pad') place = { kind: 'pad', siteId, padElevation: 0 };
       else if (placeKind === 'ground') {

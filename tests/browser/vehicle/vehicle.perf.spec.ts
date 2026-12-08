@@ -26,6 +26,10 @@ interface Row {
   updateP50: number;
   updateP95: number;
   siteUpdateP50: number;
+  /** The site's pads drawn, culled whole (ViewCull) and its items posed, in the last frame of the middle window. */
+  sitePads: number;
+  siteCulled: number;
+  siteInstances: number;
   /** Medians of the same four passes: what a frame costs when no other GPU client cuts in (printed, not asserted). */
   p50: [number, number, number, number];
 }
@@ -46,6 +50,21 @@ const VIEWS = {
  * height (the lunar view's place on its stack), where the frame is LOD 0 hardware.
  */
 const FLEET = ['meridian-albatross', 'meridian-egret'];
+
+/**
+ * THE SITE'S UPDATE AGAINST ITS NEIGHBOURS (fleet-pads, builder 2): every pad within the draw distance is in the
+ * scene - nine at Ka Lae, sixteen in the Madrakah row - and a pad that neither the camera nor any shadow or lamp
+ * of it can reach into the view costs nothing a frame (ViewCull; the site's stats count it as culled). The site's
+ * CPU update p50 with all of a site's pads is held to SITE_NEIGHBOURS_LINE times the same view with its first pad
+ * alone (`sitepads=lc-1`), plus SITE_NOISE_MS for the clock's grain at these sizes; both measured in one run.
+ */
+const SITE_NEIGHBOURS_LINE = 1.5;
+const SITE_NOISE_MS = 0.03;
+/** The views of the neighbours' line: the lunar stack's two at each site. */
+const SITES = [
+  { name: 'ka-lae', query: '' },
+  { name: 'madrakah', query: '&launchsite=madrakah' },
+];
 
 /** Stack-relative view of the active vessel: [eye, at, fov] in the lab's vessel frame (y = the nose). */
 async function stackView(page: Page, kind: 'fill' | 'tower'): Promise<void> {
@@ -108,6 +127,9 @@ async function measure(page: Page): Promise<Row & { windows: string }> {
           updateP50: update[120]!,
           updateP95: update[228]!,
           siteUpdateP50: siteUpdate[120]!,
+          sitePads: lab.site!.stats.pads,
+          siteCulled: lab.site!.stats.culled,
+          siteInstances: lab.site!.stats.instances,
           p50: [ps['vehicle.gbuffer']?.p50 ?? 0, ps['vehicle.shadow']?.p50 ?? 0, ps['site.gbuffer']?.p50 ?? 0, ps['site.shadow']?.p50 ?? 0] as [number, number, number, number],
         };
       }, w === 0),
@@ -165,13 +187,44 @@ test('vehicle and site budgets at 1440p with the full stack on the pad', async (
         await expectNoErrors(page, pageLog);
       }
     }
+    // The site's update against its neighbours: the lunar stack's two views at each site with every pad (at Ka Lae
+    // the views above) and with the site's first pad alone.
+    const neighbours: { name: string; all: Row; alone: Row }[] = [];
+    for (const s of SITES) {
+      for (const [name, view] of Object.entries(VIEWS)) {
+        let all = s.query === '' ? results[name] : undefined;
+        if (!all) {
+          await openLab(page, `${view}${s.query}&${PERF}&ballast=${iterations}`);
+          await waitIdle(page, 60);
+          all = results[`${s.name} ${name}`] = await measure(page);
+          await saveScreenshot(page, 'fleet-pads/perf', `perf-${s.name}-${name}-1440p`);
+          await expectNoErrors(page, pageLog);
+        }
+        await openLab(page, `${view}${s.query}&sitepads=lc-1&${PERF}&ballast=${iterations}`);
+        await waitIdle(page, 60);
+        const alone = await measure(page);
+        await expectNoErrors(page, pageLog);
+        neighbours.push({ name: `${s.name} ${name}`, all: all!, alone });
+      }
+    }
     for (const [name, r] of Object.entries(results)) {
       console.log(
         `${name.padEnd(6)}: vehicle G-buffer ${r.vehicleGbuffer.toFixed(3)} ms, vehicle shadows ${r.vehicleShadow.toFixed(3)} ms, site G-buffer ${r.siteGbuffer.toFixed(3)} + shadow ${r.siteShadow.toFixed(3)} ms (p99); ` +
-          `instance update ${r.updateP50.toFixed(3)} ms p50 / ${r.updateP95.toFixed(3)} ms p95 (site ${r.siteUpdateP50.toFixed(3)} ms); ` +
+          `instance update ${r.updateP50.toFixed(3)} ms p50 / ${r.updateP95.toFixed(3)} ms p95 (site ${r.siteUpdateP50.toFixed(3)} ms: ${r.sitePads} pads drawn, ${r.siteCulled} culled, ${r.siteInstances} items); ` +
           `${r.instances} instances, ${r.triangles} triangles, ${r.shadowTriangles} shadow triangles; frame p99 ${r.frameP99.toFixed(2)} ms, ballast ${r.ballast.toFixed(2)} ms; ` +
           `windows gbuffer/shadow/site/update: ${r.windows}; p50 of the middle window: vehicle G-buffer ${r.p50[0].toFixed(3)}, vehicle shadows ${r.p50[1].toFixed(3)}, site G-buffer ${r.p50[2].toFixed(3)}, site shadows ${r.p50[3].toFixed(3)} ms`,
       );
+    }
+    for (const n of neighbours) {
+      console.log(
+        `site update, ${n.name}: every pad ${n.all.siteUpdateP50.toFixed(3)} ms p50 (${n.all.sitePads} drawn, ${n.all.siteCulled} culled, ${n.all.siteInstances} items), ` +
+          `the first pad alone ${n.alone.siteUpdateP50.toFixed(3)} ms (${n.alone.sitePads} drawn, ${n.alone.siteInstances} items): x${(n.all.siteUpdateP50 / Math.max(n.alone.siteUpdateP50, 1e-3)).toFixed(2)} ` +
+          `(line x${SITE_NEIGHBOURS_LINE} + ${SITE_NOISE_MS} ms); site G-buffer + shadow ${(n.all.siteGbuffer + n.all.siteShadow).toFixed(3)} against ${(n.alone.siteGbuffer + n.alone.siteShadow).toFixed(3)} ms`,
+      );
+    }
+    for (const n of neighbours) {
+      expect(n.alone.sitePads, `${n.name}: the first pad alone`).toBe(1);
+      expect(n.all.siteUpdateP50, `${n.name}: the site's update with every pad, against its first pad alone`).toBeLessThan(SITE_NEIGHBOURS_LINE * n.alone.siteUpdateP50 + SITE_NOISE_MS);
     }
     for (const r of Object.values(results)) {
       expect(r.ballast).toBeGreaterThan(5);

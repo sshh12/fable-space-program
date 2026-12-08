@@ -29,6 +29,7 @@ import { hollowStructure, type BuiltModels, type ModelRequest } from './modelBui
 import { sharedModelSource, type ModelSource } from './modelSource';
 import { armFit } from './site/armFit';
 import { FINE_SHADOW_TEXEL, NEAR_SHADOW_TEXEL, type ArmFit, type SiteState, type SiteVisual } from './site/types';
+import { ViewCull } from './viewCull';
 
 export interface SiteFeatureOptions {
   /**
@@ -58,12 +59,22 @@ export interface SiteFeatureOptions {
    * vessel feature (`sharedModelSource`); a unit test or a headless count passes `directModelSource(defs)`.
    */
   models?: ModelSource;
+  /**
+   * The pads this feature has (default every pad of every site). The vehicle lab draws a pad alone with it, to
+   * measure what its neighbours cost (vehicle.perf.spec.ts).
+   */
+  pads?: (site: LaunchSiteDef, pad: PadDef) => boolean;
 }
 
 export interface SiteStats {
   /** Sites with at least one pad drawn in the last frame, and the pads drawn. */
   sites: number;
   pads: number;
+  /**
+   * Pads within the draw distance, whole, and not drawn in the last frame because neither they, their shadows
+   * nor their lamps' light can be in the view (nothing of such a pad is posed: `ViewCull`).
+   */
+  culled: number;
   instances: number;
   triangles: number;
   shadowTriangles: number;
@@ -112,6 +123,8 @@ interface StructureModels {
   bounds: Record<string, { center: [number, number, number]; radius: number }>;
   built: BuiltModels;
   pending: Set<string>;
+  /** The pad of the structure (its count of LODs on their way, `SiteRuntime.pendingLods`). */
+  owner: SiteRuntime;
 }
 
 /**
@@ -147,6 +160,23 @@ interface Placed {
  */
 const MIN_STRUCTURE_PX = 1;
 const ORIGIN: [number, number, number] = [0, 0, 0];
+
+/**
+ * The cull of a whole pad (`ViewCull`): its bounds are widened by this much for the light of another feature's
+ * shadow-casting spot near it (a lander's lamps reach 40 m: a structure of the pad could shadow that light onto
+ * ground in the view), and by the reach of the pad's own lamps at night.
+ */
+const FOREIGN_SPOT_REACH = 100;
+
+/**
+ * How far under the pad's plane a shadow of the pad can still land, m (a coast, a valley: the pads stand at
+ * most a few hundred metres over the ground round them). The sweep of a pad's bounds along its shadow is the
+ * slant to that depth.
+ */
+const SHADOW_DROP = 500;
+
+/** Under this sine of the sun's elevation at a pad (3 degrees; and at night) its shadow's sweep is unbounded. */
+const LOW_SUN_SIN = Math.sin(3 * DEG);
 
 /**
  * A structure on its way: the worker's arrays (`built`), the generator's functions from its run without
@@ -186,6 +216,16 @@ interface SiteRuntime {
   texturesAsked: boolean;
   /** The camera's distance from the pad's centre this frame, m (Infinity: its body is not in the frame). */
   distance: number;
+  /**
+   * From the placing on: the sphere about `centre` that holds every structure of the pad in any state (`radius`),
+   * and the one that holds every place its lamps light (`lampRadius`), m.
+   */
+  radius: number;
+  lampRadius: number;
+  /** LODs a frame picked that are not written yet, over every structure of the pad. */
+  pendingLods: number;
+  /** The pad was culled in the last frame it was within the draw distance (`ViewCull`). */
+  culled: boolean;
 }
 
 export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature {
@@ -210,7 +250,8 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
   let source: ModelSource;
   let lastUt = Number.NaN;
   const lodSelector = new LodSelector();
-  const stats: SiteStats = { sites: 0, pads: 0, instances: 0, triangles: 0, shadowTriangles: 0, fading: 0, movingInstances: 0, lights: 0, updateMs: 0, building: 0, uploadBytes: 0 };
+  const viewCull = new ViewCull();
+  const stats: SiteStats = { sites: 0, pads: 0, culled: 0, instances: 0, triangles: 0, shadowTriangles: 0, fading: 0, movingInstances: 0, lights: 0, updateMs: 0, building: 0, uploadBytes: 0 };
 
   const elevationOf = (site: LaunchSiteDef, pad: PadDef): number => {
     if (options.padElevation) return options.padElevation(site, pad);
@@ -229,7 +270,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
     const north = v3.cross(up, east);
     const padHeight = elevationOf(site, pad);
     const centre = v3.scale(up, body.radius + padHeight);
-    return { site, pad, centre, up, east, north, padHeight, placed: null, structures: 'none', building: new Map(), state: { night: 0, arms: 1, crewArm: 1 }, target: { arms: 1, crewArm: 1 }, seen: false, override: null, texturesAsked: false, distance: Infinity };
+    return { site, pad, centre, up, east, north, padHeight, placed: null, structures: 'none', building: new Map(), state: { night: 0, arms: 1, crewArm: 1 }, target: { arms: 1, crewArm: 1 }, seen: false, override: null, texturesAsked: false, distance: Infinity, radius: 0, lampRadius: 0, pendingLods: 0, culled: false };
   };
 
   /** (A structure is built on the ground where it stands: the placement is part of what it is. Two alike are one.) */
@@ -266,7 +307,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
   };
 
   /** A pad with work to do: structures on their way, or LODs a frame picked that are not written yet. */
-  const wanted = (rt: SiteRuntime): boolean => rt.structures === 'building' || (rt.structures === 'ready' && !!rt.placed?.some((pl) => pl.models.pending.size > 0));
+  const wanted = (rt: SiteRuntime): boolean => rt.structures === 'building' || (rt.structures === 'ready' && rt.pendingLods > 0);
 
   /**
    * The handle to draw for LOD `lod` of a structure's model: that LOD's once written; until then it is asked for
@@ -276,7 +317,11 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
     const list = m.lods[name]!;
     const own = list[lod];
     if (own) return own;
-    m.pending.add(`${name}#${lod}`);
+    const key = `${name}#${lod}`;
+    if (!m.pending.has(key)) {
+      m.pending.add(key);
+      m.owner.pendingLods++;
+    }
     for (let i = lod + 1; i < list.length; i++) if (list[i]) return list[i]!;
     throw new Error(`site: model "${name}" has no LOD written`);
   };
@@ -312,6 +357,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
               if (rt.texturesAsked) h.requestTextures();
               m.lods[name]![lod] = h;
               m.pending.delete(key);
+              rt.pendingLods--;
             })) return;
             written += bytes;
           }
@@ -356,7 +402,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
           }
           // (The structure's visual whole again: the functions of the hollow run with the models of the worker's.)
           hollow.models = built;
-          structure.models = { visual: hollow, lods, lodPixels, bounds, built, pending: new Set() };
+          structure.models = { visual: hollow, lods, lodPixels, bounds, built, pending: new Set(), owner: rt };
         })) return;
         written += bytes;
       }
@@ -390,6 +436,15 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       );
       return { visual: entry.visual, models: entry, lodStates: [], origin, q: quat.fromBasis(x, up, z), reach };
     });
+    // The pad's bounds, for its cull: every structure in any state, and every place its lamps light.
+    rt.radius = 0;
+    rt.lampRadius = 0;
+    for (const pl of rt.placed) {
+      rt.radius = Math.max(rt.radius, v3.dist(pl.origin, centre) + pl.reach);
+      for (const l of pl.visual.lights ?? []) {
+        for (const p of l.end ? [l.pos, l.end] : [l.pos]) rt.lampRadius = Math.max(rt.lampRadius, v3.dist(v3.add(pl.origin, quat.rotate(pl.q, v3.fromTuple(p))), centre) + l.range);
+      }
+    }
     rt.structures = 'ready';
     if (rt.texturesAsked) requestTextures(rt);
   };
@@ -479,7 +534,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       // thread: 34 structures in 0.28 s for a menu that shows no pad): a pad's geometry and textures are asked
       // for when it is in the scene, or ahead (`askTextures`).
       source = options.models ?? sharedModelSource(defs);
-      for (const site of Object.values(defs.sites)) for (const pad of padsOf(site)) sites.push(buildPad(site, pad));
+      for (const site of Object.values(defs.sites)) for (const pad of padsOf(site)) if (!options.pads || options.pads(site, pad)) sites.push(buildPad(site, pad));
     },
 
     prepare(frame: FrameContext) {
@@ -489,6 +544,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       const dt = Number.isFinite(lastUt) ? Math.max(0, Math.min(60, snapshot.ut - lastUt)) : 0;
       lastUt = snapshot.ut;
       lodSelector.begin(frame);
+      viewCull.begin(frame);
       batch.begin(frame);
       casterBatch.begin(frame);
       nearBatch.begin(frame);
@@ -498,6 +554,7 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
       fineCasterBatch.begin(frame);
       stats.sites = 0;
       stats.pads = 0;
+      stats.culled = 0;
       stats.instances = 0;
       // (The pads of one site follow each other in the list.)
       let lastSite: LaunchSiteDef | null = null;
@@ -519,14 +576,31 @@ export function createSiteFeature(options: SiteFeatureOptions = {}): SiteFeature
         if (!rt.texturesAsked && (drawn || vesselNear(rt, snapshot, vesselsFixed))) askTextures(rt);
         // (A pad whose structures are not all in yet is not drawn: whole or not at all.)
         if (!drawn || !rt.placed) continue;
+        // ---- the pad's cull, once for the whole pad: can it, its shadow or its lamps' light be in the view?
+        const sinEl = Math.max(-1, Math.min(1, v3.dot(quat.rotate(pose.qFixedToRoot, rt.up), pose.sunDir)));
+        const sunEl = Math.asin(sinEl) / DEG;
+        const night = rt.override?.night ?? Math.max(0, Math.min(1, (3 - sunEl) / 4));
+        const reach = Math.max(rt.radius + FOREIGN_SPOT_REACH, night > 0.05 ? rt.lampRadius : 0);
+        const centreRel = v3.add(pose.centerRelCam, quat.rotate(pose.qFixedToRoot, rt.centre));
+        if (!viewCull.visible(centreRel, reach, v3.neg(pose.sunDir), sinEl > LOW_SUN_SIN ? (reach + SHADOW_DROP) / sinEl : Infinity)) {
+          stats.culled++;
+          if (!rt.culled) {
+            // Seen again, it stands as a pad seen for the first time: its arms at their targets, every LOD
+            // picked afresh (nothing eases or cross-fades from where it was when it left the view).
+            rt.culled = true;
+            rt.seen = false;
+            for (const pl of rt.placed) pl.lodStates.length = 0;
+          }
+          continue;
+        }
+        rt.culled = false;
         stats.pads++;
         if (rt.site !== lastSite) stats.sites++;
         lastSite = rt.site;
         // ---- state
-        const sunEl = Math.asin(Math.max(-1, Math.min(1, v3.dot(quat.rotate(pose.qFixedToRoot, rt.up), pose.sunDir)))) / DEG;
         const act = padActivity(rt, snapshot);
         const st = rt.state;
-        st.night = Math.max(0, Math.min(1, (3 - sunEl) / 4));
+        st.night = night;
         rt.target.arms = !act.occupied || act.firing ? 1 : 0;
         rt.target.crewArm = rt.target.arms;
         st.fit = act.fit;
