@@ -118,7 +118,7 @@ async function fly(defs: DefLibrary, spec: Spec): Promise<Flight> {
   let firstBreakMs: number | null = null;
   server.host.taps.push({
     ops: (_islandId, ops) => {
-      for (const o of ops) if (o.body.op !== 'stepped') reported.push({ tick: o.tick, vesselId: o.vesselId, op: o.body.op, form: o.body.op === 'outcome' ? formOf(o.body.member) : null, bytes: o.body.op === 'outcome' ? o.body.member.length : 0, atMs: now() });
+      for (const o of ops) reported.push({ tick: o.tick, vesselId: o.vesselId, op: o.body.op, form: o.body.op === 'outcome' ? formOf(o.body.member) : null, bytes: o.body.op === 'outcome' ? o.body.member.length : 0, atMs: now() });
     },
     events: (_source, list) => {
       for (const e of list) events[e.type] = (events[e.type] ?? 0) + 1;
