@@ -2,8 +2,12 @@
 
 ## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
 
-STATE (the newest line is the truth): step 2 - j1 (the checkpoint meter, pages of 5f50fcde which hold 4b47f7f6; running
-over its twenty minutes, ~1.4 min a checkpoint on a loaded machine: my miss, not cancelled) so far: LEO-NADIR-NIGHT EV
+STATE (the newest line is the truth): step 3 - j1 DONE (the test 9.5 min after 25 min waiting for the slot; pages of
+5f50fcde, which hold item 1): THE EV OF 29 OF 33 CHECKPOINTS IS THE REFERENCE'S TO 1e-4, leo-nadir-night (-0.7255) among
+them; FOUR DIFFER BY THEIR INPUTS, NOT BY THE RULES (the references' own rules, e2935d37, give the page's EV on each of
+these inputs): leo-night -1.8571 (ref -5.0595), leo-terminator 10.7734 (10.6484), parachute-descent 13.0523
+(12.6544), splashdown 12.7443 (12.7156). Table: out/scratch/picture-stability-3/ev-table-j1.md. Next: j2 (both night
+lift-offs, the sunlit entry measured, the lunar sunrise), then the image gate in two halves. Step 2 - so far: LEO-NADIR-NIGHT EV
 -0.7255 = THE REFERENCE'S (sunlit share 0); every day checkpoint so far the reference's EV to 1e-4; LEO-NIGHT -1.8571
 (reference -5.0595) and LEO-TERMINATOR 10.7734 (10.6484) - NOT THE RULES: the reference's own rules (e2935d37) give
 the same EVs on this load's inputs; leo-night's input holds a new group of lit geometry, not sunlit, 8 to 3,000 cd/m^2
