@@ -90,6 +90,16 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   l4 b6c3` (a line `heavy: gpu-quiet STARTS BESIDE ...` in its log goes with every number of it). FLYING WITHOUT THE
   STACK, class gpu: the mission through the menu to MAX_Q (log b6-m7-mission-menu-maxq.log), then B24's first views
   traced, then the whole mission.
+  RUN m7, THE MISSION THROUGH THE MENU TO MAX_Q, ITS CRAFT NAMED (dev server, class gpu; PAGES OF da133ae3; record
+  out/mission/browser-mission-menu-until-max-q.json, builder 5's red m6 kept as -m6.json): THE MILESTONES GREEN -
+  the lunar stack chosen by name, "Choose a pad" on lc-1, LIFTOFF (surface 0.017 m/s, inertial 439.3 m/s) and MAX_Q
+  (28.35 kPa at 11.0 km), cheatCounter 0, no frame of 50 ms outside the picture stops; "the launch went to the home
+  pad" is gone. RED ON FRAME LINES ONLY, AND MEASURED UNDER LOAD (a test spinning on cpu[2] since 10:52Z, another
+  package's vitest on cpu[0]; rule 16: provisional): the main thread's p99 prelaunch 8.9, ignition 10.7, vertical
+  22.3, pitchProgramme 18.1 ms (m5 on 54fc4b81: 4.3, 5.3, 12.4, 7.9) - EVERY STAGE ABOUT TWICE m5's (sim 1.8 -> 3.6,
+  the pilot 1.1 -> 2.3, render 10.6 -> 17.3 in vertical), the machine's, not a feature's; the GPU's p99 6.1 to 7.5
+  ms (m5 3.9 to 7.3); 13 and 4 intervals of 33.4 ms in vertical and pitchProgramme. New among the features: `site`
+  1.6 ms at p99 on the pad (the 25 pads).
 
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
   not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S
