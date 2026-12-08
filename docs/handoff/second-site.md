@@ -8,12 +8,15 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 
 - BUILDER 2 (2026-12-08 from 11:40Z): items 1 (the proofs not run), 2 (`terrain-render-15`, the long lens), 3
   (`terrain-render-13`, `prepare`), 4 (`ocean-24`, near-shore foam), 5 (`terrain-render-12`) - section "Builder 2"
-  at the end. THE IMAGE GATE ON PAGES OF fc368786: 31 of 33 the same, leo-night and leo-nadir-night differ (the
-  exposure round's); every sea and ground checkpoint at Ka Lae at 0 px (B2.1). NOW: job g2 (the ocean's exact spec,
-  the terrain's suites). ITEM 2 BUILT AND COMMITTED (681f6ba4): headless 227 of 227 in 20 files with the
-  boundaries test; its flight `tests/browser/terrain/lens.spec.ts` written, NOT YET FLOWN. RULE SLIP: the first append to this
-  file was made with a shell heredoc (plain text, checked), and one empty scratch file was made the same way and
-  deleted; every other edit with the editor tools. Context left: about 75 %.
+  at the end. ITEM 1: the gate on fc368786 31 of 33 (leo-night, leo-nadir-night: the exposure round's; every Ka Lae
+  sea and ground checkpoint 0 px); exact spec 4 of 4; pops, smoke, views green; integrity's descent red at its first
+  capture (no terrain drawn yet: the start's, spec fixed, re-flying); ceilings hold; ahead-proof: the integration
+  lab's interval line red under load (B2.1). ITEM 2 (681f6ba4), ITEM 3 first cures (9e73c14c, 69995aae), ITEM 4
+  (907af177, 07c7074e) committed; NOW job g5 (the foam pair, the long lens's flights, the integrity descent), then g6
+  (the flight pair for item 3, the ceilings and the ahead-proof on the final ocean), g7 (the image gate on the final
+  code, the residue pair). ITEM 4 WILL MOVE KA LAE'S SEA REFERENCES THAT SHOW THE SURF (the list and crops after g7).
+  RULE SLIP: the first append to this file was made with a shell heredoc (plain text, checked), and one empty
+  scratch file was made the same way and deleted; every other edit with the editor tools. Context left: about 25 %.
 
 ## STATE (read first)
 
