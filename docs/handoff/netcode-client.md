@@ -3,7 +3,21 @@
 Package `netcode-client` (wave 5.1): `NetSession`, the client that makes a remote universe feel local.
 Owned paths: `src/client/**`, `labs/net/**`, `tests/net/client/**`, `tests/unit/client/**`, this file.
 
-## BUILDER 9, THE FIX ROUND CLOSED (2026-12-07): RUNNING STATE, read this first; it overrides every section below where they differ
+## BUILDER 10 (2026-12-07): THE STEP SCHEDULE ON THE WIRE AND IN THE REPLAY - RUNNING STATE, read this first; it overrides every section below where they differ
+
+STATE (the newest line is the truth):
+- AT THE START (HEAD 469deaf7): `git status --short` of the package's paths and of src/net, server, src/core, src/sim:
+  EMPTY (nothing of builder 9 uncommitted).
+- ITEM 1 COMMITTED: **520d1558 - THE WIRE'S PROTOCOL CHANGES, 8 -> 9** (`IslandOpBody` `stepped` { first, count },
+  stamped first + count, vesselId '', checksum null; `WIRE_PROTOCOL_VERSION` 9; the codec with its refusals and
+  `MAX_STEPPED_RUN_TICKS` 2^16; one record 26 B in a frame of others; contact-docking's `opOfWire` given the arm
+  `case 'stepped': return null`; the client's replica keeps the runs it is sent, no replay follows them yet). THE
+  UNIVERSE'S BUILDER CAN NOW MAKE THE HOST'S STREAM CARRY THE RECORD (request universe-directory-38, its item 2).
+  The proof on its export (typecheck, tests/unit/net tests/unit/client tests/unit/server tests/universe): RUNNING.
+- ITEM 2 (the replica's replay by the schedule): NEXT. Items 3 (the session's level: waits for the universe's
+  commit), 4 (the lines), 5 (the depth of the server's craft at the hard landings): not begun.
+
+## BUILDER 9, THE FIX ROUND CLOSED (2026-12-07): superseded by builder 10's section above where they differ
 
 AT THE START (HEAD 203ce207): `git status --short src/client src/net tests/net/client tests/unit/client labs/net` is
 EMPTY - builder 8 left no uncommitted work in the package's paths (nothing to save or take back). Nothing under the
