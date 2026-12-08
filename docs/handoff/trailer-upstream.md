@@ -1,8 +1,21 @@
 # trailer-upstream: the trailer effort's bundle merged into main (running state)
 
-STATE (always true): started 2026-12-07; steps 1 to 4 committed (bugfixes, assets 88609907, tooling d519f8ec, footage
-hooks 30443505); golden flight unmoved; browser look done; image gate 28 of 33 (the five are B36's, for the lead);
-the final proof at-head is under way.
+STATE (always true): DONE 2026-12-07. Steps 1 to 4 committed (bugfixes, assets 88609907, tooling d519f8ec, footage
+hooks 30443505, last code commit 3920aab0); golden flight unmoved; browser look done; image gate 28 of 33 (the five
+are B36's, for the lead); final proof at-head of 3920aab0 below. Nothing of mine is uncommitted (other builders now
+edit src/render/vehicle/parts/dock.ts, three of the new visual files and src/camera: theirs).
+
+## Final proof (at-head of 3920aab0)
+
+- `npm run typecheck` (tsconfig.json and tsconfig.node.json): clean.
+- `npx vitest run tools/dev/boundaries.test.ts tests/unit/{app,camera,flight-ui,map-view,docking,vehicle,fakes,session,
+  server,net,client}`: 194 files, 1474 passed, 4 skipped, 7 red, none of this merge:
+  - tests/unit/net/wreckStream.test.ts :375, :506, :537 and tests/unit/net/transport.test.ts (the stand-alone proxy:
+    "proxy exited 1"), tests/unit/server/headSnapshot.test.ts :26 (an export's own): the known ones.
+  - tests/unit/fakes/deprecated.test.ts :963 - `src/app/menu.ts:894` (app-integration's 5153fc30, 2026-12-03).
+  - tests/unit/client/docking.test.ts :406 `expect(st.enters).toBe(1)` got 3 - green at b038da90, red from d944acd5
+    (universe-directory F16, "every pilot sits in her own craft") on; not in the files of this merge.
+  - (tests/unit/client/pile.test.ts passed in both runs.)
 Bundle: C:\dev\fable-trailer\out\trailer\upstream\ as of 2026-12-06 15:13 (report.json: no worktree file is newer;
 not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
 
