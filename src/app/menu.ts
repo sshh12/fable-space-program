@@ -247,8 +247,8 @@ export interface MenuHost {
   frame(snapshot: SimSnapshot, realDt: number, frameMs: number): CameraState | null;
   /**
    * A CHANGE OF THE STAGE IS PENDING (request app-integration-41): the hero the shell asked for is not what the stage
-   * draws (its craft, its ground or its structures are on their way) and no glide carries the camera - the frame on
-   * screen is to be kept before the next one is drawn (stageFade.ts).
+   * draws (its craft, its ground or its structures are on their way) and no glide carries the camera - each frame is
+   * to be kept once it is drawn, for the fade from it (stageFade.ts).
    */
   stageMayChange(): boolean;
   /** After the frame is drawn: true when it changed what the stage draws in one step (no glide carried it) - the kept frame is to be blended away over it. */

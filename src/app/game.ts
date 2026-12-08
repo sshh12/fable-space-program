@@ -1260,15 +1260,16 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
     audio.update({ snapshot: shown, listener: view.listener, realDt, warpFactor: snapshot.warp.factor, paused: paused || held });
     timings.mark('audio');
     cinema.beforeRender(view.camera);
-    // While a change of the menu's stage is pending the frame on screen is kept before this one is drawn; when this
-    // frame changed the stage (what it draws is known after it is drawn), the kept frame is laid over it and blended
-    // away (stageFade.ts).
+    renderer.render(shown, view.camera, view.observers, realDt);
+    // THE STAGE'S CROSS-FADE (stageFade.ts): when this frame changed what the menu's stage draws (known once it is
+    // drawn), the frame kept from the last one is laid over it and blended away; while a change is pending, this
+    // frame is kept - copied now, while it is the canvas's current picture (a copy taken before the next frame is
+    // drawn reads an empty canvas: the short flight of heroArrival.perf.spec.ts read a mean luma of 0).
     if (stageFade && menu) {
-      if (menu.stageMayChange()) stageFade.keep();
+      if (menu.afterRender()) stageFade.begin();
+      else if (menu.stageMayChange()) stageFade.keep();
       else stageFade.idle();
     }
-    renderer.render(shown, view.camera, view.observers, realDt);
-    if (stageFade && menu && menu.afterRender()) stageFade.begin();
     timings.mark('render');
     // The shell's own frame (its screens read the stores; ARCHITECTURE 17.2), inside the CPU line.
     if (menu) menu.update(realDt, flightMenuPressed && !held);

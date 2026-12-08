@@ -4,11 +4,11 @@
  * The menu's stage changes in one frame where something it was waiting for arrives: the turntable's craft (the
  * camera comes from the planet, where it waits while the craft's ground is on its way, to the craft on its pad), a
  * craft swapped on the turntable for another, the ground of a site or a pad. The shell's DOM lies over the canvas
- * and cannot hold the canvas's frames; this host can: while a change is pending, the frame on screen is KEPT before
- * each new frame is drawn (a copy of the canvas into a 2D canvas laid between the scene and the shell), and in the
- * frame that changed the stage the kept frame - the one before the change - is shown over it and blended away over
- * `seconds` (the compositor's animation of its opacity). The kept frame and the changed one are presented together:
- * the stage is never seen to cut.
+ * and cannot hold the canvas's frames; this host can: while a change is pending, every frame is KEPT once it is
+ * drawn (a copy of the canvas, taken in the frame's own task while it is the canvas's current picture, into a 2D
+ * canvas laid between the scene and the shell), and in the frame that changed the stage the kept frame - the one
+ * before the change - is shown over it and blended away over `seconds` (the compositor's animation of its opacity).
+ * The kept frame and the changed one are presented together: the stage is never seen to cut.
  *
  * Nothing is copied while no change is pending (the menu says so: `MenuHost.stageMayChange`), and the overlay is
  * hidden and takes no pointer.
@@ -23,7 +23,7 @@ export interface StageFadeStats {
 }
 
 export interface StageFade {
-  /** Keep the frame now on screen; call BEFORE the next frame is drawn. */
+  /** Keep the frame just drawn; call in the frame's own task, AFTER it is drawn (before, the canvas reads empty). */
   keep(): void;
   /** The frame just drawn changed the stage: the kept frame (the one before it) is laid over it and blended away. False when nothing was kept. */
   begin(): boolean;

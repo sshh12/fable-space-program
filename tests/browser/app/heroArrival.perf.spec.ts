@@ -74,7 +74,7 @@ function byKind(done: { t: number; bytes: number; path: string }[], from: number
   const out: Record<string, number> = {};
   for (const d of done) {
     if (d.t < from || d.t > to) continue;
-    const kind = d.path.startsWith('/packs/') || /\.pack$/.test(d.path) ? `pack ${path.basename(d.path)}` : d.path.includes('/tiles/') ? 'tiles' : d.path.startsWith('/assets/vehicle/') ? 'the craft and pads\' maps' : d.path.startsWith('/assets/') ? 'other assets' : d.path.startsWith('/defs/') ? 'definitions' : 'other';
+    const kind = d.path.startsWith('/packs/') || /\.pack$/.test(d.path) ? `pack ${path.basename(d.path)}` : d.path.includes('/tiles/') ? 'tiles' : d.path.startsWith('/assets/vehicle/') ? 'the craft and pads\' maps' : d.path.startsWith('/assets/') ? `assets/${d.path.split('/')[2] ?? ''}` : d.path.startsWith('/defs/') ? 'definitions' : `other: /${d.path.split('/')[1] ?? ''}/${d.path.split('/')[2] ?? ''}`;
     out[kind] = (out[kind] ?? 0) + d.bytes;
   }
   return Object.fromEntries(Object.entries(out).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Number((v / 1e6).toFixed(2))]));
@@ -110,6 +110,7 @@ async function visit(page: Page, done: { t: number; bytes: number; path: string 
   console.log(`hero (${label}): "Choose a craft" on the page; the craft asked ${craft}; the stage draws ${JSON.stringify(first)}`);
   if (pictures) await saveScreenshot(page, SHOTS, shot(`${label}-1-first-frame`));
   let waitPicture = false;
+  let fadePicture = false;
   // The wait: the stage's line and no keys (a picture while it lasts), then the cross-fade held at its middle.
   for (let i = 0; i < 1200; i++) {
     const s = await page.evaluate(() => ({ w: (window as unknown as { __heroWatch: { drawnAt: number | null; fadeAt: number | null } }).__heroWatch, fading: ((window.__menu!.hooks() as { stageFade?: { fading: boolean } | null }).stageFade?.fading ?? false) }));
@@ -117,7 +118,8 @@ async function visit(page: Page, done: { t: number; bytes: number; path: string 
       waitPicture = true;
       await saveScreenshot(page, SHOTS, shot(`${label}-2-waiting`));
     }
-    if (pictures && s.fading) {
+    if (pictures && s.fading && !fadePicture) {
+      fadePicture = true;
       // The fade's own animation paused at its middle for the picture, then let run on.
       const luma = await page.evaluate(() => {
         const overlay = document.querySelector('canvas[data-stage-fade]') as HTMLCanvasElement | null;
