@@ -180,7 +180,7 @@ describe('the decode sweep at start (ARCHITECTURE 7.2, 15.4)', () => {
    * (The sweep alone, on a store that holds nothing but the checkpoint: the fixture is an island of a scene of
    * its own, and no store exists around it: the hand-off says what a restore through a shard still needs.)
    */
-  it('A ROLLOUT THAT MOVES BOTH THE ISLAND CODEC AND THE DEFINITIONS\' HASH: a checkpoint of every island codec version (1 to 5), each written under another library hash, is decoded by this build\'s sweep, nothing is refused, and each is the island that was written; a checkpoint of a version this build does not read, or cut short, keeps the lobby closed and is named', async () => {
+  it('A ROLLOUT THAT MOVES BOTH THE ISLAND CODEC AND THE DEFINITIONS\' HASH: a checkpoint of every island codec version there is a fixture of (1 to 6), each written under another library hash than the product\'s, is decoded by this build\'s sweep, nothing is refused, and each is the island that was written; a checkpoint of a version this build does not read, or cut short, keeps the lobby closed and is named', async () => {
     const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'sim-island', 'fixtures');
     const live = await loadLibrary();
     const defs = fixtureLibrary(live);
@@ -193,11 +193,13 @@ describe('the decode sweep at start (ARCHITECTURE 7.2, 15.4)', () => {
       const bytes = new Uint8Array(fs.readFileSync(path.join(dir, `island-v${version}.bin`)));
       const record = JSON.parse(fs.readFileSync(path.join(dir, `island-v${version}.json`), 'utf8')) as { codecVersion: number; defsHash: string; at: { tick: number; members: { id: string }[] } } & Record<string, unknown>;
       const oldBodyHash = record[`hashOfVersion${version}Body`] as string;
-      // WHAT MOVED: the blob's version is this build's or an older one (older: the version moved), and its library hash is neither the product's of today nor the build's.
+      // WHAT MOVED: the blob's version is this build's or an older one (older: the version moved), and its library hash
+      // is not the product's of today. (A blob of this build's version written under the frozen definitions themselves -
+      // island-v6, d4ae7194's - is this build's island: written again, it is the blob.)
       expect([record.codecVersion, bytes[4], bytes[5]]).toEqual([version, version, 0]);
       expect(ISLAND_CODEC_VERSION).toBeGreaterThanOrEqual(record.codecVersion);
       expect(record.defsHash).not.toBe(hashLibrary(live));
-      expect(record.defsHash).not.toBe(hashLibrary(defs));
+      const thisBuilds = record.codecVersion === ISLAND_CODEC_VERSION && record.defsHash === hashLibrary(defs);
       const storeOf = (checkpoint: Uint8Array): StoredUniverse => {
         const stored = emptyStored();
         stored.islands.set('i-rollout', { checkpoint: { islandId: 'i-rollout', epoch: 1, tick: record.at.tick, journalSeq: 0, bytes: checkpoint, host: null }, journal: [] });
@@ -213,7 +215,8 @@ describe('the decode sweep at start (ARCHITECTURE 7.2, 15.4)', () => {
       expect([anew[4], anew[5]]).toEqual([ISLAND_CODEC_VERSION, 0]);
       expect(islandHash(bytes)).toBe(oldBodyHash);
       expect(island.hash()).toBe(islandHash(anew));
-      expect(island.hash()).not.toBe(oldBodyHash);
+      if (thisBuilds) expect(Buffer.from(anew).equals(Buffer.from(bytes))).toBe(true);
+      else expect(island.hash()).not.toBe(oldBodyHash);
       // (And the checkpoint this build writes of it sweeps as every other.)
       expect(decodeSweep(defs, hashLibrary(defs), storeOf(anew), deps, () => 0)).toMatchObject({ ok: true, checkpoints: 1, refusedCount: 0 });
       // A VERSION THIS BUILD DOES NOT READ: the lobby stays closed, the checkpoint named with the codec's sentence.
