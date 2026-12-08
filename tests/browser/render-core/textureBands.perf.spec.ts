@@ -106,12 +106,21 @@ test('the GPU process\'s time for the mesh store\'s texture writes, by the bytes
             materials: [{ name: `bands.${budget}`, shading: 'standard', baseColor: [1, 1, 1], metallic: 0, roughness: 0.5, textures: { orm: `${maps[0]}?bands=${budget}`, baseColor: `${maps[1]}?bands=${budget}` } }],
           });
           model.requestTextures();
-          while (!meshes.isIdle()) await window.__test!.waitFrames(1);
+          // (The store keeps the last 64 frames that wrote: read every frame, each frame once.)
+          const seen = new Map<number, ReturnType<typeof meshes.textureWrites>[number]>();
+          const gather = (): void => {
+            for (const f of meshes.textureWrites(markMs)) seen.set(f.frame, structuredClone(f));
+          };
+          while (!meshes.isIdle()) {
+            await window.__test!.waitFrames(1);
+            gather();
+          }
           await window.__test!.waitFrames(30);
+          gather();
           on = false;
           // (A texture's line holds its bands' bytes and its one mip level's. Both maps are 2048 x 2048, twelve
           // levels: the level made is 11 - mipsLeft, its bytes its texels x 4.)
-          const writes = meshes.textureWrites(markMs).map((f) => {
+          const writes = [...seen.values()].sort((a, b) => a.frame - b.frame).map((f) => {
             let mipBytes = 0;
             for (const t of f.textures) if (t.mips > 0) mipBytes += Math.max(1, 2048 >> (11 - t.mipsLeft)) ** 2 * 4;
             return { at: f.at, bytes: f.bytes, bandBytes: f.bytes - mipBytes, mipBytes, pieces: f.textures.map((t) => `${t.label.split('/').pop()}: ${t.bands} bands, ${t.mips} mips, ${t.bytes} B`) };
