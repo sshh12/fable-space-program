@@ -4,6 +4,27 @@ Builder of the packages `terrain-render` (src/render/terrain) and `ocean` (src/r
 `second-site` (2026-12-08). Requests: `terrain-render-14` (the ground at Madrakah), `ocean-23` (the shelf sea),
 then `terrain-render-13` if context carries. The first lines (STATE) are always true.
 
+## STATE OF BUILDER 3 (read first; the first lines are always true)
+
+- BUILDER 3 (2026-12-08, from the lead's brief after builder 2's FINAL): items 1 (ocean-24, foam that is foam), 2 (the
+  cliff at Madrakah from 100 m), 3 (terrain-render-13, prepare under 2.5 ms p99), 4 (terrain-render-12 B20), 5 (the
+  residue pair), then the image gate (compare only). Section "Builder 3" below.
+- NOW: item 1 - the surf's foam rebuilt in src/render/ocean, COMMITTED 37980769 (ocean unit 184 of 184 with
+  boundaries), NOT YET FLOWN: job b3-j1 (the foam group's after arm, measures and the 10 s sequence) next. Item 3's
+  first cure (the cover's scatter in parts, src/render/terrain/cover.ts + its unit case) written, NOT COMMITTED (its unit
+  run next). Item 4's spec (tests/browser/terrain/b20.spec.ts) written. Context left: about 55 %.
+- ITEM 2 NAMED (headless, no GPU): MADRAKAH'S "BLACK WALL WITH PALE VEINS" FROM 100 m IS THE INSIDE OF THE CLIFF, NOT
+  ITS MATERIAL. The foam group's coast-100m camera there stood 40.0 m up where the ground is 86.3 m - 46 m inside the
+  rock (the height authority on the baked tiles, `out/scratch/second-site/b3/camground.ts`; the camera 100 m from the
+  shoreline point at 120 degrees round from the sea's azimuth is 50 m INLAND of it at Madrakah, whose shore is a 90 m
+  cliff). Back faces are culled: what it drew was the cliff's far faces seen from within, their normals away from the
+  eye (unlit: black), the few facets that face the sun lit (the veins). Its 600 m and 2 km cameras stood over the
+  plateau with the cliff's edge 56 m over their line of sight to the shore (the surf hidden). Cured in the spec
+  (Madrakah's coast cameras 60 degrees round: over the sea, line of sight clear; every coast camera at least 10 m over
+  the ground under it, logged); the steep face's material is judged from outside in the next pictures.
+- RULE SLIP: one line of my scratch script `out/scratch/second-site/b3/camground.ts` (not committed) was changed with
+  `sed -i` instead of the Edit tool.
+
 ## STATE OF BUILDER 2 (read first; the first lines are always true)
 
 - FINAL (14:55Z, context spent): THE IMAGE GATE ON PAGES OF 47b959d7 (all of builder 2's code; g7, compare only,
@@ -227,6 +248,54 @@ and the deferred brdf_water shades it: "blue only near the horizon". The same ha
 water on the far side of the planet from the camera (a craft left on one site's pad, the camera at the other).
 The water's optics were not what the eye saw; with the near field drawing (section 3) the column's colour and the
 bed are what is left to judge (the bed's albedo is then the terrain's, section 2: pale sand in the region).
+
+## Builder 3 (2026-12-08, from 15:00Z)
+
+The lead's items in order: (1) ocean-24, foam that is foam; (2) the cliff at Madrakah from 100 m; (3) terrain-render-13,
+prepare under 2.5 ms at p99 in the vertical climb at 4x; (4) terrain-render-12 B20; (5) the residue pair; then the image
+gate, compare only. Scratch: `out/scratch/second-site/b3/` (camground.ts, sheets.py); runs on named commits with builder
+2's `out/scratch/second-site/b2/at.mjs`; logs `out/scratch/second-site/logs/b3-*.log`.
+
+### B3.1 Item 1: the surf's foam as a coverage that ages (src/render/ocean)
+
+WHAT WAS WRONG IN 254be65b (read in the code): the surf's foam was laid on as AREAS. What a crest left (`left`) was
+`max(b0, 0.8 b1, 0.6 b2, 0.42 b3)` of four near-binary tests "the swell 0, 0.8, 1.8, 3 s ago stood over what the water
+carries" (smoothstep over 0.22 m of excess) times the streaks (0.2 to 1.8) - over a lava platform awash (carry 0.12 m)
+every crest passes all four: a density of 1 over the whole wet patch, at which the lace's threshold is 0 (cover 1, no
+hole) and its "thick inside the lace" rule makes it thick: flat white with the outline of the depth test's water edge.
+Its "fresh" foam was the same test's onset over the whole stretch the crest stood on. From far nothing faded the thick
+part. Its light: a quarter wrap - a layer lying flat in a 5-degree sun took 3.6 times the light a card beside it takes.
+WHAT IT IS NOW (surfaceWgsl.ts, the surf branch; every constant named and said in the shader, OCEAN_SURF_*):
+- THE SURF'S AGES (`oceanSurfAges`): from the excess e(t) of the swell over what the water carries now and 0.35, 0.8,
+  1.8, 3 s ago, the time since the crest last ROSE over it (onset: where it broke) and since it was last over it (since),
+  each crossing put between samples by linear interpolation: continuous in place and time (the same five swell
+  evaluations as before).
+- FRESH, THICK FOAM ONLY IN A NARROW BAND: `fresh` = how far the crest stands over that depth now (0..0.15 m) x the first
+  0.1-0.6 s after its onset: a band at the crest's front a few metres wide (thick there through surfBreaker); it fades to
+  nothing where the pixel is wider than 1.5-5 m (what it covers stays, as lace: from far the band's mean, no polygon).
+- BEHIND IT LACE WHOSE HOLES GROW: the coverage (the lace's threshold) is OCEAN_SURF_DENSITY 0.85 where it broke (never
+  1: the lace keeps holes), OCEAN_SURF_HELD 0.6 of that while the crest stays over the shallows, and once the crest has
+  left it falls by e every OCEAN_SURF_LIFE_S = 1 s (under the dissolve by about 2.5 s; to 0 at 3 s, continuous), times
+  how hard it broke (the crest's highest excess in 3 s, 0..0.25 m) and the surf's depth fade (over the deepest quarter of
+  surf.x: no line along the 2.2 m contour where it began). Old foam gathers into the wind's streaks as it ages (0.3 to
+  2 s). The surf's old foam is a film of bubbles (OCEAN_SURF_FILMY 0.7 into the existing `filmy`: thinner opacity, the
+  thick cores of the lace kept at 0.4).
+- THE WATER CARRIES IT: its density goes with the film of water under it (full from OCEAN_SURF_CARRY_M = 5 cm; none
+  without water): over a rock awash it thins as the water drains and its edge is as soft as the film's.
+- ADVECTED, NOT A MASK: the lace's noise is moved shoreward along the swell (the amplitude-weighted direction of its
+  trains in the plane's axes) by OCEAN_SURF_DRIFT_MPS = 1.2 m/s times the foam's age (since the crest left, or since the
+  bore's front passed; mixed by the two foams' densities; while a crest stands over it the foam rides the water's orbit:
+  the lace is on the undisplaced plane). The lace of a pixel is that of the place its foam was made.
+- What a bore leaves (`boreLeft`) dies before the next bore (it was a tenth of the front's density there, a step at every
+  front); its unresolved mean OCEAN_BORE_MEAN 0.255 (computed).
+- LIT AS A DIFFUSE LAYER THAT TAKES NO MORE LIGHT THAN FALLS ON IT (waterBrdf.ts `waterFoamCos`): the surf's share of the
+  foam (handed in as clearcoatRoughness 1 + share) loses the quarter wrap with its share; the whitecaps and the deferred
+  sheet's statistical foam keep it, the same expression (`clearcoatRoughness <= 1`). Albedo as before (0.85 fresh, 0.68
+  thinnest): in shadow the sky's grey-blue, at sunset the sun's colour, never brighter than a white card.
+- INSTRUMENTS: debug views `whiteCard` (10: each water pixel's white Lambertian card square to the sun, in the sun, under
+  its air, cloud and sky), `foamRadiance` (11: the pixel wholly covered by its foam), `surfAge` (12: coverage, the surf's
+  share, its mean age); `debug.setTimeOffset(s)` (the sea's clock moved on a held page: the sequence). The spec's
+  `foamMeasure` reads the HDR target of the four and asserts foamRadiance / whiteCard <= 1 on every foam pixel.
 
 ## Builder 2 (2026-12-08, from 11:40Z)
 
