@@ -121,7 +121,8 @@ describe('the law of a nozzle wall', () => {
 
 // ------------------------------------------------------------------------------------------------ the feature
 
-function storeStub(): { meshes: unknown } {
+/** A mesh store that keeps nothing: the vessel feature's state is what these cases read. */
+function emptyStore(): { meshes: unknown } {
   const meshes = {
     createModel: (data: ModelData) => ({ name: data.name, lodCount: data.lods.length, boundsCenter: [0, 0, 0], boundsRadius: 1, triangles: [], requestTextures() {}, destroy() {} }),
     createBatch: () => ({ begin() {}, add() {}, finish() {}, drawGBuffer() {}, drawShadow() {}, drawSpotShadow() {}, destroy() {}, stats: { instances: 0, triangles: 0, shadowTriangles: 0 } }),
@@ -177,7 +178,7 @@ describe('the vessel feature keeps the law by the universe time', () => {
   const ready = async (ut0: number, throttle: number) => {
     const feature = createVesselVisualFeature({ models: directModelSource(defs) });
     const ctx = { defs, perf: { cpuBegin() {}, cpuEnd() {}, counter() {} } } as unknown as RenderContext;
-    registerCore(ctx, { meshes: storeStub().meshes } as unknown as CoreApi);
+    registerCore(ctx, { meshes: emptyStore().meshes } as unknown as CoreApi);
     feature.init!(ctx);
     let i = 0;
     for (; i < 400 && feature.stats.vessels === 0; i++) {

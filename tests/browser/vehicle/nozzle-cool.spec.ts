@@ -14,11 +14,12 @@
  * NOZZLE_FLIGHT_ARMS=x1,physics,rails (default all three).
  *
  * LAB - every engine on its own, no session and no effects: the vehicle lab in space, each engine of the list
- * below at the bottom of its stage, burnt at full throttle for 12 s, cut, the clock held; then the lab's clock is
+ * below at the bottom of its stage, burnt at full throttle for 30 s, cut, the clock held; then the lab's clock is
  * moved on by advanceRails to 5 s, 60 s, an hour and two days after the cut (the vessel feature takes each jump
- * in one frame, as on rails). At each time two pictures: the sun ahead of the nose (the nozzle in its stage's
- * own shadow, the view of the mission's picture) and the sun behind the camera (the nozzle's inside lit).
- * NOZZLE_ENGINES=<id,...> picks entries of the list.
+ * in one frame, as on rails). At each time BEFORE (the law as it was before f823d98b, `oldLawAfterCut`, its
+ * temperature set into the feature with the clock held) and AFTER (the feature's own law over the jump), each in two
+ * suns: ahead of the nose (the nozzle in its stage's own shadow, the view of the mission's picture) and behind the
+ * camera (the nozzle's inside lit). NOZZLE_ENGINES=<id,...> picks entries of the list.
  *
  *   NOZZLE_COOL=flight,lab node tools/dev/heavy.mjs --class=gpu-shared -- \
  *     npx playwright test tests/browser/vehicle/nozzle-cool.spec.ts --project=functional
@@ -69,38 +70,80 @@ type Loose = Record<string, any>; // eslint-disable-line @typescript-eslint/no-e
 
 // ------------------------------------------------------------------------------------------------- the lab
 
+/**
+ * THE LAW BEFORE f823d98b (src/render/vehicle/vesselFeature.ts `stepNozzleTemp` as it was, the engine off): radiative
+ * cooling toward 260 K with a time constant of 6 (1400 / T)^3 s, stepped in quarters of it. Its steady full-thrust
+ * burn stood at 560 + 900 = 1460 K. The engine's glow of a temperature is the same function before and after
+ * (above 300 K: 260 + (T - 260) x hotScale; below, no light either way), so the old law's temperature set into the
+ * feature with the clock held draws what the old law drew.
+ */
+function oldLawAfterCut(seconds: number): number {
+  const ambient = 260;
+  let t = 1460;
+  let left = seconds;
+  while (left > 1e-6 && t > ambient + 1) {
+    const tau = 6 * Math.pow(1400 / t, 3);
+    const h = Math.min(left, tau * 0.25);
+    t = ambient + (t - ambient) * Math.exp(-h / tau);
+    left -= h;
+  }
+  return t;
+}
+
 async function labEngine(page: Page, e: LabEngine): Promise<void> {
   const q = `scene=translunar&place=space&vehicle=${e.vehicle}&stage=${e.stage}&eye=${e.eye.join(',')}&at=${e.at.join(',')}&fov=${e.fov}&sunv=${SUNS[0]!.dir.join(',')}`;
   await openPage(page, `${LAB}?hud=0&governor=off&${q}`, { timeoutMs: 180_000 });
   await page.waitForFunction(() => (window as Loose).__veh !== undefined);
   await assertDiscreteGpu(page);
-  // Full throttle for 12 s of the lab's clock (the vessel feature's heating reaches its equilibrium), then cut
-  // and hold the clock at once.
+  // Full throttle for 30 s of the lab's clock (the wall at its burn's equilibrium under either law), then cut and
+  // hold the clock at once.
   const n = await page.evaluate((def) => (window as Loose).__veh.sim.setEngines(1, (p: Loose) => p.def === def), e.def);
   if (n === 0) throw new Error(`${e.name}: no engine "${e.def}" on the vessel`);
-  await page.waitForTimeout(12_000);
+  const t0 = await page.evaluate(() => (window as Loose).__test.state().ut as number);
+  await page.waitForFunction((t) => (window as Loose).__test.state().ut >= t + 30, t0, { timeout: 120_000, polling: 'raf' });
   const cut = await page.evaluate((def) => {
     const w = window as Loose;
     w.__veh.sim.setEngines(0, (p: Loose) => p.def === def);
     w.__test.setPaused(true);
     return w.__test.state().ut as number;
   }, e.def);
-  for (const s of LAB_TIMES) {
-    await page.evaluate((ut) => (window as Loose).__veh.sim.advanceRails(ut), cut + s);
-    for (const sun of SUNS) {
-      await page.evaluate((dir) => (window as Loose).__veh.setSun({ kind: 'vessel', dir }), sun.dir);
-      await waitIdle(page, 48);
-      const shot = await saveScreenshot(page, DIR, `lab-${e.name}-${label(s)}-${sun.name}`);
-      const info = await page.evaluate((def) => {
+  const temps = (): Promise<string[]> =>
+    page.evaluate((def) => {
+      const w = window as Loose;
+      const snap = w.__test.state();
+      const v = snap.vessels.find((x: Loose) => x.id === snap.activeVesselId);
+      return v.parts.filter((p: Loose) => p.def === def).map((p: Loose) => (w.__veh.vehicle.anim(p.craftId, p.instanceId).nozzleTemp as number).toFixed(1));
+    }, e.def);
+  const setTemp = (T: number): Promise<void> =>
+    page.evaluate(
+      ([def, t]) => {
         const w = window as Loose;
         const snap = w.__test.state();
         const v = snap.vessels.find((x: Loose) => x.id === snap.activeVesselId);
-        const temps = v.parts.filter((p: Loose) => p.def === def).map((p: Loose) => w.__veh.vehicle.anim(p.craftId, p.instanceId).nozzleTemp.toFixed(1));
-        return { ut: snap.ut as number, temps, ev: w.__lab.renderer.exposureInfo().ev100 as number, errors: w.__test.errors as string[] };
-      }, e.def);
-      console.log(
-        `[nozzle] lab ${e.name} ${label(s)} ${sun.name}: ${shot.file} mean ${shot.stats.meanLuma.toFixed(1)}; after cut ${(info.ut - cut).toFixed(2)} s; nozzleTemp ${info.temps.join(' ')} K; ev100 ${info.ev.toFixed(2)}${info.errors.length ? `; ERRORS ${info.errors.join(' | ')}` : ''}`,
-      );
+        for (const p of v.parts.filter((x: Loose) => x.def === def)) w.__veh.vehicle.anim(p.craftId, p.instanceId).nozzleTemp = t;
+      },
+      [e.def, T] as const,
+    );
+  for (const s of LAB_TIMES) {
+    // AFTER: the clock moved on to s after the cut, the feature's own law over the jump.
+    await page.evaluate((ut) => (window as Loose).__veh.sim.advanceRails(ut), cut + s);
+    await page.evaluate(() => (window as Loose).__test.waitFrames(2));
+    const after = await temps();
+    for (const [law, T] of [['before', oldLawAfterCut(s)], ['after', null]] as const) {
+      if (T !== null) await setTemp(T);
+      else await setTemp(Number(after[0]));
+      for (const sun of SUNS) {
+        await page.evaluate((dir) => (window as Loose).__veh.setSun({ kind: 'vessel', dir }), sun.dir);
+        await waitIdle(page, 40);
+        const shot = await saveScreenshot(page, DIR, `lab-${e.name}-${label(s)}-${sun.name}-${law}`);
+        const info = await page.evaluate(() => {
+          const w = window as Loose;
+          return { ut: w.__test.state().ut as number, ev: w.__lab.renderer.exposureInfo().ev100 as number, errors: w.__test.errors as string[] };
+        });
+        console.log(
+          `[nozzle] lab ${e.name} ${label(s)} ${sun.name} ${law}: ${shot.file} mean ${shot.stats.meanLuma.toFixed(1)}; after cut ${(info.ut - cut).toFixed(2)} s; nozzleTemp ${(await temps()).join(' ')} K (the new law's ${after.join(' ')}); ev100 ${info.ev.toFixed(2)}${info.errors.length ? `; ERRORS ${info.errors.join(' | ')}` : ''}`,
+        );
+      }
     }
   }
 }
@@ -198,12 +241,33 @@ async function burnAndCut(page: Page, seconds: number): Promise<number> {
   });
 }
 
-async function setWarp(page: Page, index: number, rails: boolean): Promise<void> {
-  const r = await page.evaluate((i) => (window as Loose).__test.commands.setWarpLevel(i), index);
-  if (!r.ok) throw new Error(`warp ${index} refused: ${r.reason}`);
+/**
+ * Ask for warp level `index` AS THE MISSION PILOT DOES (src/pilot/core.ts `setWarp`): again every second of the clock
+ * while the session refuses it or clamps it (a craft still turning after its burn is held under physics warp), the
+ * clock running meanwhile; then hold it. Returns the reasons the session gave and the clock's seconds it took.
+ */
+async function setWarp(page: Page, index: number, rails: boolean): Promise<string> {
+  const t0 = await page.evaluate(() => (window as Loose).__test.state().ut as number);
+  const reasons = new Set<string>();
   await page.evaluate(() => (window as Loose).__test.setPaused(false));
-  await page.waitForFunction((want) => (window as Loose).__test.state().warp.onRails === want, rails, { timeout: 30_000, polling: 'raf' });
+  for (;;) {
+    const r = await page.evaluate((i) => {
+      const w = window as Loose;
+      const res = w.__test.commands.setWarpLevel(i);
+      const s = w.__test.state();
+      return { ok: res.ok as boolean, reason: (res.reason ?? s.warp.limitedBy ?? '') as string, index: s.warp.index as number, onRails: s.warp.onRails as boolean, ut: s.ut as number };
+    }, index);
+    if (r.reason) reasons.add(r.reason);
+    if (r.onRails === rails && r.index === index) break;
+    if (r.ut - t0 > 120) throw new Error(`warp ${index}: not granted in 120 s of the clock (${[...reasons].join('; ')})`);
+    const ut = r.ut;
+    await page.waitForFunction((t) => (window as Loose).__test.state().ut >= t + 1 || (window as Loose).__test.state().warp.onRails, ut, { timeout: 60_000, polling: 'raf' });
+  }
   await page.evaluate(() => (window as Loose).__test.setPaused(true));
+  const t1 = await page.evaluate(() => (window as Loose).__test.state().ut as number);
+  const line = `warp ${index} after ${(t1 - t0).toFixed(2)} s of the clock${reasons.size ? ` (${[...reasons].join('; ')})` : ''}`;
+  console.log(`[nozzle] ${line}`);
+  return line;
 }
 
 async function flight(page: Page, without: string): Promise<void> {
