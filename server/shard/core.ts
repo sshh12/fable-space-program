@@ -606,7 +606,10 @@ export class ShardCore {
    */
   private streamOf(host: UniverseHost): IslandStream {
     const local = this.local;
-    return new IslandStream(host, { withholdDuePoses: this.deps.settings.withholdPoses === true, told: local ? (e, at) => local.effect(e, at) : this.deps.directory!.told });
+    // PROTOCOL 10's CARRIER (request server-persistence-20): every input the island takes of a carried kind is an
+    // `input` operation in place of the island said again; the session layer sends it as a control record
+    // (src/net/session/budget.ts, "CARRIED INPUTS").
+    return new IslandStream(host, { withholdDuePoses: this.deps.settings.withholdPoses === true, carryInputs: true, told: local ? (e, at) => local.effect(e, at) : this.deps.directory!.told });
   }
 
   private watch(host: UniverseHost): void {
