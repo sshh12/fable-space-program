@@ -8,6 +8,23 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 19, LAST (section 24; context: about 320k tokens used): **REQUEST contact-docking-9 ITEM 1 BUILT: A
+  CLOCK'S JUMP IS ONE LANDING - ISLAND CODEC VERSION 7 (reads 1 to 7, writes 7; the vessel codec does not move).** The `rate`
+  input does not state a jump (its grid counts from tick 0, a due rate steps, giving it back is a second input): a new kind
+  `{ kind: 'jump'; toTick }`, 'apply' and steps 'never'; `Island.jumpTo` (state) and `Island.nextCutTick()`; read by
+  `advanceTo` under the cut, `landingsBetween` (`ScheduleLog.jumps`) and `followSchedule`. d83a3f24 item 0 (island-v6b.bin: an
+  island on rails under warp, by 75e86e23's export); 66b3bf75 THE BYTES (jump.test.ts 16: 60 s, 1 h, 30 d one landing each at
+  rates 1 and 1,000; server and replica one hash at T and after; journal replay byte for byte; the air's edge still lands it;
+  not under the cut nothing moves; one advance of an hour vs 108 landings: place identical, attitude 2.2e-15 rad); 35457675
+  island-v7.bin by 66b3bf75's export (a jump in force and one queued). GOLDEN FLIGHT on 66b3bf75's export 38 of 39, 596,915
+  steps, d534fd6218d2189d held (:526 the one red). GATE on 35457675's export (`b19/gate-35457675.log`): 2,354 passed, 7
+  skipped, 4 red, ALL KNOWN (transport's stand-alone proxy, wreckStream x2, headSnapshot); NO NEW RED (decodeSweep reads v6b
+  and v7 green). FOR THE UNIVERSE'S BUILDER: the request's section of this date says exactly what the host gives (`land`: the
+  jump stamped at the island's own tick, then its one advance; both journal rows stay; host.ts:4271 and tests/universe/
+  replica.ts:280 to read `nextCutTick()`) and the case that proves it; FOR THE LEAD: the client's replica reads the grid itself
+  (replica.ts :739, :951, :2105) and must read the jump (netcode-client's). **REQUEST contact-docking-12 (the lead's added
+  item: a scene that welds and breaks again) NOT BEGUN - my context does not reach it; the request stays open.**
+
 - 2026-12-08, builder 18, STOPPED (section 23.5; context: about 380k tokens used, near my end): **REQUEST contact-docking-12 NOT
   BUILT; NO FAULT OF THE SIMULATION SEEN; NOTHING OF IT COMMITTED; the shared scenes files untouched (my draft:
   `out/scratch/contact-docking/b18/draft-wreckScenes*.ts`).** Three findings that shape the scene (23.5): (1) destroying the
@@ -3990,3 +4007,85 @@ WHAT THE NEXT TRY SHOULD BE: the pile with a trigger pair HEAVIER than the panel
 the lightest piece in contact when the budget is exceeded; check the pile is in contact at the trigger's meeting (print the
 island's contact pairs); the strike on the tower over the panel's 12 g by the crash rule's g (impulse / body mass /
 `contact.impactTime`), which pileTheWeldRuleTakes shows cuts it at 12 m/s (`pile~fairing#panel0~2`).
+
+## 24. BUILDER 19 (2026-12-08): REQUEST contact-docking-9 ITEM 1 - A CLOCK'S JUMP IS ONE LANDING (ISLAND CODEC VERSION 7)
+
+Logs and scratch: `out/scratch/contact-docking/b19/` (git-ignored; each file names its command). The rule in full is the `jump`
+input's own comment (src/sim/island/api.ts) and schedule.ts's top; the host's part is the request's section of this date.
+
+### 24.0 Item 0: what version 6 can hold, before any byte changed (d83a3f24; tests and fixtures only)
+island-v6.bin holds what version 6 brought (a queued settle and clearing, ended ids in the vessels, a clearing pair) with
+every member integrated at rate 1; island-v5b the older layouts (merge tick, eleven queued kinds, protections). NO VERSION-6
+BLOB HELD AN ISLAND ON RAILS UNDER WARP - the head version 7 changes. `fixtures/island-v6b.bin` (4,526 B, body hash
+bc942c004217d29e), written by 75e86e23's export (`b19/write-v6b.test.ts`): rate 1,000, the rails warp, alpha on rails turning
+at 0.03 rad/s, beta in the Armed tier, a merge tick, queued a protection and the rate back to 1 off the grid.
+fixtureV6b.test.ts (3): record; decode and write again in 6 byte for byte; flown on by the cut, 106 landings as the writer.
+
+### 24.1 Does `rate` state a jump? NO (asked first by the lead)
+`cutStride(rate)` = 4 x floor(rate) and `nextGridTick` count the grid FROM TICK 0, not from the stamp: a rate of (T - S) / 4
+lands at T only when T is a multiple of its stride and no multiple lies between (T % 4 = 0, stride T); a due `rate` input
+STEPS ('always': a jump must not); the rate before is given back by a second input at T, a step too; and `Island.rate` is read
+as the clock's rate beyond the grid (src/universe sessionSupport.ts:161 copies it into an island it makes; the client's
+replica holds its server's clock rates by it, replica.ts:1079, :1884). A rate is a rate: a new kind.
+
+### 24.2 What was built (66b3bf75, "THE ISLAND'S BYTES AND THE STREAM CHANGE: ISLAND CODEC VERSION 7")
+| what | where |
+|---|---|
+| `{ kind: 'jump'; toTick }`: from its stamp the next landing UNDER THE CUT is `toTick` in one rails advance, in place of the grid's; from there the grid goes on | api.ts (the meaning, rule by rule, in its comment) |
+| `Island.jumpTo` (state: body after the merge tick, version 7; the state copy), let go when the island stands at or past it | api.ts, island.ts `passedJump`, state.ts |
+| `Island.nextCutTick()`: the next landing of the grid - the jump in force, OR ONE DUE WHERE THE ISLAND STANDS (a replica that queued its server's jump stands at the stamp with it due: reading `jumpTo` alone it would land one stride on) | island.ts; read by `advanceTo` under the cut and `followSchedule` |
+| `INPUT_REPLICATION.jump`: 'apply', steps 'NEVER' (a new value of the column; `dueInputMayStep` reads it) | api.ts, island.ts |
+| `landingsBetween(from, to, log, rate, jumpTo)`, `ScheduleLog.jumps` / `JumpRecord`; `followSchedule` reads both | schedule.ts |
+| codec version 7: reads 1 to 7, writes 7; `jump` appended to the kinds; version 6 refuses it (input and island, in force or queued); a body whose jump is not after its tick does not read. VESSEL CODEC UNCHANGED (5) | codec.ts |
+THE RULES (each with its reason in the comment): THE HOST ALONE GIVES IT (stamped where the island stands; a replica applies
+the carried bytes, never makes one). REFUSED, nothing changed, no landing: `toTick` not whole or not after its stamp (when
+given, not queued); not after the island's tick (applied where it stands); a queued jump is never refused when due. NOT
+REFUSED: an input queued inside the span (the island lands there, steps if its kind steps, and goes on to T: the queue is
+state both sides hold, a refusal would put the host back on the grid); a member that must integrate (the island steps, the
+jump holds, its first rails advance lands at T: whether a member must integrate changes with every step). A LATER JUMP
+REPLACES IT. THE GUARDS ARE THE ADVANCE'S: the jump replaces the grid's bound alone - the conic's events (the air: lands at
+the edge, 100+ km up, in the case), the queue, the merge tick, the Armed tier and the hand-over bound end the advance as they
+did in the host's two-landing jump without the cut. WITHOUT THE CUT it changes no landing.
+THE STATE AT T is one rails advance's: the conics sampled at T (to the bit what 108 landings give: they are sampled from their
+epoch); a member turning at a constant body rate turned by w x the span in one rotation (exact on rails, where w is constant in
+the body frame: 108 landings composed give the same to 2.2e-15 rad over 108 rad - rounding; the one rotation is if anything
+the nearer); a member tracking its SAS hold turned from the hold at the start to the hold at T by the shortest arc (the hold
+met exactly; its roll about the hold differs from many landings only by the path's holonomy - none for a hold that turns in
+one plane, such as the orbit's prograde; NOT MEASURED); temperatures and resources stand, as on every rails advance.
+
+### 24.3 The cases (tests/unit/docking/jump.test.ts, 16; every flight bounded by a count of landings)
+Jumps of 60 s, 1 hour, 30 days at rates 1 and 1,000: ONE rails advance each, no step, let go at T, the grid from T (without the
+jump the advance lands one stride on: 1,800 / 108,000 / 77,760,000 landings at rate 1). Server and replica fed only the
+input's bytes - at its stamp, and when queued - at rates 1 and 1,000 with a rate change queued after T: one replicated hash at
+T and at every landing to the third grid tick past the change, the replica in ONE rails advance to T, `landingsBetween` naming
+exactly those landings (from S with the jump in force, and from before S with it as a record). A replica not given it is not
+the server. A journal (a jump queued for a later stamp, a timer queued inside its span - landing and step there, then T - and a
+30-day jump at once) replayed on its checkpoint: byte for byte; the state copy holds a jump in force. The guard: a conic into
+the air within the hour lands at the edge (server, replica and an uncut island alike), and the jump holds while the island
+integrates. The refusals. An island not under the cut lands as without the jump, every member to the bit, and past T is the
+same island byte for byte. The truth measure (24.2). inputCarrier (every kind, versions 1 to 7, the refusals of 6, the table:
+only `jump` never steps) and islandBytes (7) restated.
+
+### 24.4 The version-7 fixture (35457675; tests and fixtures only)
+`fixtures/island-v7.bin` (4,529 B, body hash 897ca33ee22b54cf) BY THE EXPORT OF 66b3bf75 (`b19/write-v7.test.ts`): alpha
+(pilot-c, turning) and beta 50 km off (Armed) on rails at rate 1,000; A JUMP IN FORCE (an hour on) and QUEUED A SECOND JUMP
+(+20 min, to +90 min: it replaces the first) and the rate back to 1. fixtureV7.test.ts (3): record; decode and write again
+byte for byte; flown on by the cut: the queued jump's stamp, its tick in ONE advance (the first jump's tick no landing), the
+grid, the rate change, the grid at 1 - as the island encoded anew and as the writer.
+
+### 24.5 Proofs, and what was not run
+- d83a3f24: write-v6b on 75e86e23's export (`b19/write-v6b.log`); fixtureV6b 3 passed on the working tree (src/sim = HEAD's).
+- 66b3bf75: on the working tree jump + sim-island + islandBytes + canonicalCut + schedule 38 files 230 passed
+  (`b19/own-wt-1.log`), boundaries passed, check-stubs OK, typecheck:paths clean for src/sim/island and the tests (`tc-1.log`;
+  outside my paths: tests/net 4 - `CarrierStream.carry` against the universe's `IslandStream.carry`, a signature mismatch of
+  theirs that names the union's newest member only because tsc stops there, `tc-net.log` - and tests/browser 1). THE GOLDEN
+  FLIGHT ON ITS EXPORT (`b19/mission-66b3bf75.log`): 38 of 39, :524 and :525 (596,915 steps, d534fd6218d2189d) green, :526 the
+  tile identity the one red.
+- 35457675: write-v7 on 66b3bf75's export (`b19/write-v7.log`); fixtureV6, V6b, V7 9 passed on the working tree. THE GATE ON
+  ITS EXPORT (`b19/gate-35457675.log`; the eight directories and guard-pins): 2,354 passed, 7 skipped, 4 red, all known -
+  transport's stand-alone proxy, wreckStream x2 (the server's builder's lines), headSnapshot. No new red; slots' 30 m and
+  weldRing, red before, green here; tests/unit/server/decodeSweep reads island-v6b (a rollout) and island-v7 (this build's)
+  green.
+- NOT RUN: tests/net and the browser; tests/unit/fleet; the universe's host with the jump (its builder's: the request); a red-
+  before run of jump.test.ts on d83a3f24 (no `jump` kind there: the case is the island's new contract); the SAS-hold roll
+  against many landings (24.2).
