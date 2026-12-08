@@ -234,6 +234,29 @@ fn oceanFoamStreaks(p: vec2f, fp: f32) -> f32 {
   return smoothstep(0.25, 0.75, n);
 }
 
+/// How far the sea-level point at plane offset 'p' is SHELTERED from the swell (0..1): ground standing over the sea
+/// up-swell of it (along -'dir', the plane's axes) 6, 15 and 35 m away, as the depth copy shows it - a rim the crests do
+/// not overtop (0.25 to 0.75 m over sea level). The swell is drawn at full height over a pool behind a rim of lava, and a
+/// crest that stood over its shallow water made foam there: a sheet of lace over a pool tens of metres inland (request
+/// ocean-24). A probe off the frame or on the sky says nothing.
+fn oceanSurfShelter(p: vec2f, dir: vec2f) -> f32 {
+  let size = vec2f(textureDimensions(sceneDepthOpaqueTex));
+  var s = 0.0;
+  for (var k = 0; k < 3; k++) {
+    let d = select(select(35.0, 15.0, k == 1), 6.0, k == 0);
+    let delta = oceanSphereOffset(p - dir * d);
+    let seaPt = oceanU.refRel.xyz + oceanRot(delta);
+    let q = projectToUv(seaPt);
+    if (q.w <= 0.0 || q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) { continue; }
+    let px = vec2i(clamp(q.xy * size, vec2f(0.0), size - 1.0));
+    let dk = textureLoad(sceneDepthOpaqueTex, px, 0);
+    if (dk <= 0.0) { continue; }
+    let hit = positionFromDepth((vec2f(px) + 0.5) / size, dk);
+    s = max(s, smoothstep(0.25, 0.75, dot(hit - seaPt, oceanRot(oceanUpAt(delta)))));
+  }
+  return s;
+}
+
 /// THE SURF'S AGES at a point (s), from the excess of the swell's height over what the water under it can carry, now
 /// and 0.35, 0.8, 1.8 and 3 s ago (e0 .. e4): x = since the crest last ROSE over it (it broke here then), y = since it
 /// was last over it (0 while it is). Each crossing is put where the excess changes sign between two samples, by
@@ -1000,13 +1023,8 @@ struct FsOut {
     let young = rise * (1.0 - smoothstep(0.3, 3.0, ages.x));
     let shallow = 1.0 - smoothstep(0.75 * oceanU.surf.x, oceanU.surf.x, seaDepth);
     let carried = smoothstep(0.003, OCEAN_SURF_CARRY_M, film);
-    let broken = OCEAN_SURF_DENSITY * hard * shallow * mix(OCEAN_SURF_HELD, 1.0, young) * exp(-ages.y / OCEAN_SURF_LIFE_S) * (1.0 - smoothstep(2.4, 3.0, ages.y)) * carried;
-    let bored = bore * carried;
-    // The foam drifts shoreward with the water, along the swell (the amplitude-weighted direction of its trains, in the
-    // plane's axes): its lace is that of the place it was made, moved by OCEAN_SURF_DRIFT_MPS times its age - the age
-    // since the crest left (while a crest stands over it, the foam rides the water's own orbit: the lace is on the
-    // undisplaced plane) or since the bore's front passed. Mixed by the two foams' densities; where neither has any,
-    // no drift (the lace of the whitecaps beyond the surf is not moved).
+    // The swell's direction (the amplitude-weighted direction of its trains, in the plane's axes): where the foam
+    // drifts, and up which a rim may shelter the point (oceanSurfShelter: no surf foam in a pool behind one).
     var drift = vec2f(0.0);
     for (var i = 0u; i < min(oceanU.counts.x, OCEAN_MAX_SWELL); i++) {
       let dk = oceanU.swellDirK[i];
@@ -1014,6 +1032,14 @@ struct FsOut {
     }
     let dl = length(drift);
     drift = select(vec2f(0.0), drift / dl, dl > 1e-6);
+    var exposed = 1.0;
+    if (hard * shallow > 0.0 || bore > 0.0) { exposed = 1.0 - oceanSurfShelter(in.planeF, drift); }
+    let broken = OCEAN_SURF_DENSITY * hard * shallow * mix(OCEAN_SURF_HELD, 1.0, young) * exp(-ages.y / OCEAN_SURF_LIFE_S) * (1.0 - smoothstep(2.4, 3.0, ages.y)) * carried * exposed;
+    let bored = bore * carried * exposed;
+    // The foam drifts shoreward with the water, along the swell: its lace is that of the place it was made, moved by
+    // OCEAN_SURF_DRIFT_MPS times its age - the age since the crest left (while a crest stands over it, the foam rides
+    // the water's own orbit: the lace is on the undisplaced plane) or since the bore's front passed. Mixed by the two
+    // foams' densities; where neither has any, no drift (the lace of the whitecaps beyond the surf is not moved).
     surfAge = (broken * min(ages.y, 3.0) + bored * min(boreAge, 3.0)) / (broken + bored + 0.02);
     laceShift = (lr * (drift * (OCEAN_SURF_DRIFT_MPS * surfAge))) * g3;
     // What the breakers and bores leave, and the swash's film, gather into streaks along the wind with lanes of clear
@@ -1026,7 +1052,7 @@ struct FsOut {
     let freshSeen = 1.0 - smoothstep(1.5, 5.0, fpTex);
     let lipSeen = 1.0 - smoothstep(0.3, 1.5, fpTex);
     surfFoam = min(max(max(max(lip, swashFilm * streaks), broken * gathered), bored * gathered), 1.0) * detail;
-    surfBreaker = max(max(fresh * carried * freshSeen, front), 0.8 * lip * lipSeen) * detail;
+    surfBreaker = max(max(fresh * carried * exposed * freshSeen, front * exposed), 0.8 * lip * lipSeen) * detail;
     density = 1.0 - (1.0 - density) * (1.0 - surfFoam);
   }
   if ((oceanU.counts.w & 1u) != 0u && foamOn) {
