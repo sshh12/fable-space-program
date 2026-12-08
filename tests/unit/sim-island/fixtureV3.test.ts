@@ -107,7 +107,8 @@ describe('a version-3 island blob written by the codec of before the step to ver
     expect(['old-a~apex-cover', 'old-c~apex-cover'].map((id) => island.weldable(id))).toEqual([false, false]);
     const anew = island.encode();
     expect([anew[4], anew[5]]).toEqual([4, 0]);
-    expect(anew.subarray(6)).toEqual(bytes.subarray(6));
+    // (The body is the same, so its hash: the header's definitions hash is the build's.)
+    expect(islandHash(anew)).toBe(record.hashOfVersion3Body);
     expect(island.hash()).toBe(record.hashOfVersion3Body);
   });
 
