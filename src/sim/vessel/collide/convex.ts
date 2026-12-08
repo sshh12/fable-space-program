@@ -562,6 +562,45 @@ function extent(p: Piece, dx: number, dy: number, dz: number): number {
   return sup[0]! * dx + sup[1]! * dy + sup[2]! * dz;
 }
 
+/** `extents`' two answers: `extent(p, d)` and `extent(p, -d)`. */
+let extHi = 0;
+let extNeg = 0;
+
+/**
+ * `extent(p, d)` into `extHi` and `extent(p, -d)` into `extNeg`, TO THE BIT, with a hull's points read ONCE for both
+ * (they were read twice: the step's cost, review 1's finding [5]). The farthest point along d is the first that has the
+ * largest p . d, and the farthest along -d the first that has the smallest (`x * -dx` is `-(x * dx)` to the bit, and so
+ * is each sum: the two orders are one); each value is then the one `extent` makes of that point.
+ */
+function extents(p: Piece, dx: number, dy: number, dz: number): void {
+  if (p.kind !== HULL) {
+    extHi = extent(p, dx, dy, dz);
+    extNeg = extent(p, -dx, -dy, -dz);
+    return;
+  }
+  const pts = p.pts!;
+  let hi = -Infinity;
+  let lo = Infinity;
+  let bi = 0;
+  let bj = 0;
+  for (let k = 0; k < pts.length; k += 3) {
+    const s = pts[k]! * dx + pts[k + 1]! * dy + pts[k + 2]! * dz;
+    if (s > hi) {
+      hi = s;
+      bi = k;
+    }
+    if (s < lo) {
+      lo = s;
+      bj = k;
+    }
+  }
+  extHi = pts[bi]! * dx + pts[bi + 1]! * dy + pts[bi + 2]! * dz;
+  const nx = -dx;
+  const ny = -dy;
+  const nz = -dz;
+  extNeg = pts[bj]! * nx + pts[bj + 1]! * ny + pts[bj + 2]! * nz;
+}
+
 let bestDepth = 0;
 let bestX = 0;
 let bestY = 0;
@@ -574,8 +613,13 @@ function tryAxis(A: Piece, B: Piece, dx: number, dy: number, dz: number): void {
   dx /= l;
   dy /= l;
   dz /= l;
-  const plus = extent(A, dx, dy, dz) + extent(B, -dx, -dy, -dz);
-  const minus = extent(A, -dx, -dy, -dz) + extent(B, dx, dy, dz);
+  extents(A, dx, dy, dz);
+  const aHi = extHi;
+  const aNeg = extNeg;
+  extents(B, dx, dy, dz);
+  // extent(A, d) + extent(B, -d), and extent(A, -d) + extent(B, d).
+  const plus = aHi + extNeg;
+  const minus = aNeg + extHi;
   if (plus < bestDepth) {
     bestDepth = plus;
     bestX = dx;
@@ -593,25 +637,32 @@ function tryAxis(A: Piece, B: Piece, dx: number, dy: number, dz: number): void {
 const axesA = new Float64Array(3 * 40);
 const axesB = new Float64Array(3 * 40);
 
+/** A piece's own axes into `out` (a hull's first 40 face normals, else its axis and, for a box or a hull, its two lateral axes); how many. (No closure made at each call.) */
 function ownAxes(p: Piece, out: Float64Array): number {
-  let n = 0;
-  const push = (x: number, y: number, z: number): void => {
-    if (n >= 40) return;
-    out[3 * n] = x;
-    out[3 * n + 1] = y;
-    out[3 * n + 2] = z;
-    n++;
-  };
-  if (p.kind === HULL && p.normals !== null) {
-    for (let k = 0; k < p.normals.length; k += 3) push(p.normals[k]!, p.normals[k + 1]!, p.normals[k + 2]!);
+  const nrm = p.normals;
+  if (p.kind === HULL && nrm !== null) {
+    const n = Math.min(40, Math.floor(nrm.length / 3));
+    for (let k = 0; k < 3 * n; k++) out[k] = nrm[k]!;
     return n;
   }
-  push(p.ax, p.ay, p.az);
-  if (p.kind === BOX || p.kind === HULL) {
-    push(p.ux, p.uy, p.uz);
-    push(p.wx, p.wy, p.wz);
-  }
-  return n;
+  out[0] = p.ax;
+  out[1] = p.ay;
+  out[2] = p.az;
+  if (p.kind !== BOX && p.kind !== HULL) return 1;
+  out[3] = p.ux;
+  out[4] = p.uy;
+  out[5] = p.uz;
+  out[6] = p.wx;
+  out[7] = p.wy;
+  out[8] = p.wz;
+  return 3;
+}
+
+/** The line of centres (dx, dy, dz) without its part along the axis of a round core or a segment `p` (the lateral direction), tried; nothing for a box or a hull. */
+function tryLateral(A: Piece, B: Piece, p: Piece, dx: number, dy: number, dz: number): void {
+  if (p.kind === BOX || p.kind === HULL) return;
+  const k = dx * p.ax + dy * p.ay + dz * p.az;
+  tryAxis(A, B, dx - k * p.ax, dy - k * p.ay, dz - k * p.az);
 }
 
 /** Overlapping cores: the smallest overlap over the candidate separating axes. The normal, the depth (as a negative distance) and the witness points go to `out`. */
@@ -637,11 +688,8 @@ function coreOverlap(A: Piece, B: Piece, out: Closest): number {
   const dz = B.cz - A.cz;
   tryAxis(A, B, dx, dy, dz);
   // The line of centres without its part along each axis of a round core or a segment (the lateral direction).
-  for (const p of [A, B]) {
-    if (p.kind === BOX || p.kind === HULL) continue;
-    const k = dx * p.ax + dy * p.ay + dz * p.az;
-    tryAxis(A, B, dx - k * p.ax, dy - k * p.ay, dz - k * p.az);
-  }
+  tryLateral(A, B, A, dx, dy, dz);
+  tryLateral(A, B, B, dx, dy, dz);
   if (!Number.isFinite(bestDepth)) {
     // Two points at one place: any direction separates them.
     bestDepth = 0;
@@ -676,10 +724,14 @@ const PARTED_NORMALS = 8;
 
 /** True when the unit axis (x, y, z) parts the two cores by more than `need`, in either sense. */
 function partedAlong(A: Piece, B: Piece, x: number, y: number, z: number, need: number): boolean {
-  // The second core wholly beyond the first along the axis ...
-  if (-extent(B, -x, -y, -z) - extent(A, x, y, z) > need) return true;
-  // ... or wholly behind it.
-  return -extent(A, -x, -y, -z) - extent(B, x, y, z) > need;
+  extents(A, x, y, z);
+  const aHi = extHi;
+  const aNeg = extNeg;
+  extents(B, x, y, z);
+  // The second core wholly beyond the first along the axis (-extent(B, -d) - extent(A, d)) ...
+  if (-extNeg - aHi > need) return true;
+  // ... or wholly behind it (-extent(A, -d) - extent(B, d)).
+  return -aNeg - extHi > need;
 }
 
 /** `partedAlong` over a piece's own axes (the ones `coreOverlap` measures by): a hull's face normals, else its axis and, for a box or a hull, its two lateral axes. */

@@ -8,6 +8,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 12, RUNNING (about half my context left): **ITEM 2 COMMITTED - THE PROFILE OF FINDING [5] AND A CUT OF
+  THE NARROW PHASE, BIT FOR BIT** (src/sim/vessel/collide/convex.ts; 17.2: the six digests the same; 200 launched craft 45.3
+  -> 38.0 ms a step); **fixtureV3.test.ts RED BY ANOTHER PACKAGE'S COMMIT ff48ccd6 ("THE DEFINITIONS' HASH MOVES"), CURED IN
+  THE TEST** (its body's hash held to the record's only under the definitions it was written under, as fixtureV2's; red on
+  the export of 994ae918 before). THE LEAD'S WORD ON 17.3a (way 1, the replicated form; the wire's hash; the name):
+  BEING BUILT next. Golden flight on the cut's export: next in the gate.
+
 - 2026-12-08, builder 12, **A FINDING FOR THE LEAD (item 3a; 17.3): THE FOUR REDS OF THE WHOLE MEMBER BLOB ARE NOT THE STEP
   SCHEDULE.** In all four (breakupOutcomes seed 5 `stack~payload-adapter`, pile seed 22 `wreck-04~apex-cover`, islandBytes
   `beta~m3`, grindingPair `wreck-06~fairing#panel3`; log out/scratch/contact-docking/b12/suites-blob.log) the server and
@@ -2540,7 +2547,7 @@ is run on every commit that changes the island; its logs are `out/scratch/contac
 | 8 [8] | exactly at its tolerance a part is destroyed | CURED (builder 10): within `TOLERANCE_RELATIVE_ERROR` (1e-6) of the tolerance is AT it | 6c64829e (golden flight on its export: the dangling 09e45946) | `tests/unit/docking/toleranceEdge.test.ts`: the ferry at exactly 2.5 m/s (recorded 2.5000001596) loses nothing; at 2.5 (1 + 1e-5) her port |
 | 7 [7] | `Readouts.docking` all green behind the port; [0, 0] at exactly 180 degrees | CURED (builder 10), the view only | e1821cf7 | `tests/unit/docking/readoutEdges.test.ts` (4): behind the face by more than the pair's capture range every lamp out (6 m, 0.15 m); within the range (5 cm) the envelope's, as the island judges a capture there; tail first reads 180 |
 | 6 [6] | the docking pilot: a second approach, a tumbling target, a lateral offset, a 30 degree roll (request contact-docking-4, B16); the docked pair's attitude after a soft capture | CURED (builder 12, 17.1): the measure in the target port's turning frame, the error resolved in the levers' frame, an integral with its anti-windup, the gate's hysteresis, a retreat and a new approach after a miss or 60 s at the gate, a failure in words after a stated time, approaches or propellant; it follows a target turning up to the envelope's rate and says so beyond it; the SAS on through the capture and 'stability' at the hard dock. Builder 11's reading of the attitude CORRECTED: the assembly's SAS is the BASE's state (`dockMerge`) | the STATE line's item-1 commit | `tests/unit/docking/dockingPilotCases.test.ts` (8): offsets 0.3 / 1 m, rolls 30 / 90 deg, both at three targets, tumbling 0.3 / 0.6 docked and 0.75 refused in words, a sideways miss and a wait at the gate each followed by a second approach that docks, the review's bump told in words, the side-port assembly held; 5 of 8 red before on 9f5a5ddc (the offset and roll rows green before in these scenes: 17.1). The on-axis flight's numbers before / after in 17.1. B17 documented for tools at `ClearingPair` (src/sim/island/api.ts, 319012cd) |
-| 5 [5] | the cost backstop bounds pairs, not time | THE BOUND IN TIME IS THE HOST'S: universe-directory built it on the island's counts (43edfe46: `workOf` = `freeSteps` + `probeSubsteps` + `pairSubsteps`, read as differences; `contactPairs` is counted too). THE PROFILE AND THE CUTS NOT DONE (builder 11, 16.4) | 517bd7a2 (the request) | - |
+| 5 [5] | the cost backstop bounds pairs, not time | THE BOUND IN TIME IS THE HOST'S: universe-directory built it on the island's counts (43edfe46: `workOf` = `freeSteps` + `probeSubsteps` + `pairSubsteps`, read as differences; `contactPairs` is counted too). PROFILED AND CUT (builder 12, 17.2): the time is the narrow phase's (the overlap measure's separating-axis search 43 % of a step of 200 launched craft) and the first control tick's welds; the cut reads a hull once per axis and makes no closure a query, BIT FOR BIT. ABOVE THE BOUND'S REACH (one step, which the host can space but not cut): the first control tick of a large blast (290 ms at 400 pieces) and every step of an unweldable pile (38 ms at 200 craft) | 517bd7a2 (the request), the STATE line's item-2 commit | the six digests (the hash at every tick of the two shared scenes, the dense cloud under two budgets, the review's two scenes) the same before and after (`b12/digest-*.txt`); 200 launched craft median 45.3 -> 38.0 ms a step, p99 68.7 -> 51.2; 400 pieces the four steps to the first control tick 600 -> 582 ms |
 | item 6 | craft sovereignty | CURED (builder 11): a pilot arms only her craft's ports and undocks only a link of her craft; a craft nobody is aboard keeps its ports as left; the three flights restated by the rule | c5b034cf (golden flight on its export: 38 of 39, the tile identity) | `tests/unit/docking/sovereignty.test.ts` (2: two piloted craft on an empty station; three piloted craft); dockingPilot.test.ts and assemblies.test.ts restated; red before on 99ad1b1f |
 | cd-5 | request contact-docking-5: a committed copy told from one never reserved | CURED (builder 11): THE ISLAND'S BYTES AND THE STREAM CHANGE, codec version 4 ('committed'); a version-3 'none' reads 'none' | 99655dbe (the v3 fixture), 5c6094c0 (golden flight on its export: 38 of 39); the universe's word: its commit on universe-directory-37 | `committedCopies.test.ts` (5), `fixtureV3.test.ts` (4) |
 | cd-6 | request contact-docking-6 (the lead's decision): where an authoritative island integrates is told | THE ISLAND'S SHARE BUILT (builder 11): a refused input forces no step; `AdvanceReport.stepped`; `followSchedule`; the seat resends nothing off the helm. THE STREAM'S AND THE CLIENT'S SHARES OPEN (universe-directory-38) | 99ad1b1f (golden flight on its export: 38 of 39) | `schedule.test.ts` (3): 12,469 and 782 member-control-ticks to the bit in the shared scenes; decoded in flight = the server; 39 refused references, 0 steps (red before on 5c6094c0: 39) |
@@ -2926,6 +2933,54 @@ is held by the ferry's thrusters under the SAS the pilot sets.
 
 COMMIT 24c31a38. GOLDEN FLIGHT ON ITS EXPORT: 38 of 39, the step count and the state hash passed, the one red the tile
 identity (b12/mission-24c31a38.log). Nothing of the mission imports dockingPilot.ts (its pilot is `createMissionPilot`).
+
+### 17.2 Finding [5]'s profile, and the cut (item 2)
+
+THE TOOL: `tools/sim/pileCost.ts` with `PILE_SCENES=review` flies the review's two scenes of finding [5] (its `probe-cost`
+lattice: 400 pieces 8 m apart with the builders' drift and spin; the same 200 pieces each LAUNCHED AS A CRAFT, no lineage,
+nothing welded), 124 steps each, and prints with the times A DIGEST (the island's hash at the end, the welds, the pairs in
+contact, the members); `PILE_REVIEW=dense|launched` one of them, for a profile of its own. THE PROFILES:
+`node --cpu-prof --cpu-prof-dir=out/scratch/contact-docking/b12/prof/<scene>-before --import tsx tools/sim/pileCost.ts`
+through the gate; read by `out/scratch/contact-docking/b12/profsum.mjs` (self and total time by function; the sums in
+`b12/prof/*.sum.txt`).
+
+WHERE THE TIME GOES (before; a shared machine, three other cpu jobs):
+- 200 LAUNCHED CRAFT, every step (5,679 ms of step in 124 steps): THE NARROW PHASE - the distance queries of the pieces
+  whose spheres meet (`walkPairs` 67 %: `pieceDistance` 52 %, of it the overlap measure `coreOverlap` 43 % - the
+  separating-axis search over both hulls' face normals AND THEIR CROSS PRODUCTS (up to 40 x 40 axes a pair), each axis four
+  scans of the hulls' points (`extent`: 29 %) - GJK `coreDistance` 9 %, the pre-test `partedBeyond` 12 %); `pairGroups`
+  19 % (the time of impact, `advance`, 17 %). The pair list, the hulls' transforms (`transformPiece` 1.3 %) and the
+  colliders (`collidersOf` 0.6 %) are not where it goes. Made anew at every query and needing not be: a closure in
+  `ownAxes` and an array in `coreOverlap` (tsx's `__name` wrapper of the closure alone 6.5 %), and every hull scanned
+  TWICE per axis (once for each sense).
+- 400 PIECES, the first five steps (727 ms of step): the narrow phase 24 % of the samples (the overlap measure 13 %);
+  the welds of the first control tick (`upkeep` 14 %: `weldTouching` 9 %, the weld's blobs written and read 4 %, the
+  fragment merge 3 %); `pairGroups` 9 %; the colliders built anew for each welded vessel (`buildColliders` 4 %).
+
+THE CUT (src/sim/vessel/collide/convex.ts; BIT FOR BIT): `extents` reads a hull's points ONCE for both senses of an axis -
+the first point with the largest p . d and the first with the smallest (`x * -dx` is `-(x * dx)` to the bit, and so is
+each sum), each value then made as `extent` makes it - in `tryAxis` and `partedAlong`; `ownAxes` without its closure;
+`coreOverlap`'s lateral axes without the array. PROOF THAT NOT A BIT MOVED: `out/scratch/contact-docking/b12/digest.test.ts`
+folds the island's hash AT EVERY TICK, with every operation and weld, into one digest a scene - the two shared scenes
+(their own 1,800 and 720 ticks), the dense cloud of 200 under the rules' budgets and under a pair budget of 1 (484 ticks
+each), the review's 400 pieces and 200 launched craft (124 each): THE SIX DIGESTS THE SAME before (HEAD's src, at-head:
+`b12/digest-before.txt`) and after (`b12/digest-after1.txt`): 83a6a6695f25e6b9, 5cfcf7d573fcb61d, 49bbc1268a705f6e,
+3e0baae8f97677c0, a7a56a9593223363, 9219c9e440d25e10.
+
+THE NUMBERS BEFORE / AFTER (`b12/pileCost-before-1.log`, `pileCost-after-1.log`; one run each, the machine shared):
+
+| scene | steps before the first control tick, ms | the first control tick, ms | the four to it | from the second control tick: median / p99 | 124 steps |
+|---|---|---|---|---|---|
+| 400 pieces | 134.3, 95.2, 94.7 / 117.5, 87.6, 86.0 | 275.5 / 290.6 (337 welds) | 600 / 582 ms | 3.24 / 4.36 -> 2.80 / 4.52 ms | 1,013 / 951 ms |
+| 200 launched craft | 55.9, 53.1, 50.3 / 46.0, 38.8, 36.1 | 64.1 / 41.8 | 223 / 163 ms | 45.31 / 68.72 -> 37.97 / 51.16 ms | 5,975 / 4,838 ms |
+
+WHAT REMAINS ABOVE THE BOUND'S REACH (the bound in time is the host's: request universe-directory-36, built by
+universe-directory at 43edfe46 on THE ISLAND'S COUNTS - `counters.freeSteps`, `probeSubsteps`, `pairSubsteps`, read as
+differences, and `contactPairs`): the host can space an island's steps, never cut one. ONE STEP is what is out of its
+reach: the first control tick of a large blast (the welds of hundreds of pieces in one step: 290 ms at 400 pieces) and
+every step of a pile nothing may be welded in (38 ms a step for 200 launched craft that touch: the narrow phase of
+their ~100 pairs a step, a separating-axis search the outcome depends on). Cutting those further moves outcomes (another
+overlap measure, fewer axes, welds spread over ticks): the lead's to order.
 
 ### 17.3 The review's three open notes
 
