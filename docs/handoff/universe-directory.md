@@ -49,7 +49,20 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   arriving bytes are the receiver's checkpoint); two hosts batch at moments of their own. Under the cut a replay derives
   every forced step and an unforced one is written, so the replays agree (asserted). two-hosts.test.ts 5 of 5 shared and
   not; migration.test.ts 2 of 2 shared and not. ONE RULE BROKEN: two trivial edits of hand-over.test.ts were made with
-  `sed` (an import name, a label), not the Edit tool; the file was read back and corrected with Edit.
+  `sed` (an import name, a label), not the Edit tool; the file was read back and corrected with Edit. COMMITTED
+  63443ec6; ITS GATES: tests/universe AT-HEAD (f21/u1, 147 s) 916 passed, 3 skipped, 1 red - weld-rows.test.ts, the known
+  one (item 3's, requests -46/-48).
+- **ITEM 2, THE ISLAND GATE WITH SHARED HOSTS: THE 12 SEEDS F20 LEFT ARE ONE CAUSE, NOT THE RATE CHANGE'S LEAD (lead-20
+  is not this): `holdsAgain` RE-ANCHORED A BEHIND CLOCK AT THE ISLAND'S LAST REPORT** - F20's fall-behind fault on the
+  way back. TRACED (FUZZ_ISLAND_TRACE, the trace line now gives each island's clock - tick, rate, anchor, BEHIND - and the
+  host's `hb`): seed 201 (op 35 `rate`; f21/t201.trace) - island i15, a pile of seven under the work bound, falls behind
+  and holds again pass after pass (rate inputs 0.9167 / 1 every few ticks); the last `holdsAgain` re-anchored c16 at the
+  record ..628 while the island stood at ..630: two ticks ahead. The `rate` operation's own decision is not in the step
+  (it set 1x on a clock that was behind: capped at the dilation). Seed 485 (op 39 `wait`; f21/t485.trace, the cure
+  switched off) - island i13, a pile of eight, Bob's clock at 3x: the same, `holdsAgain` at the record two ticks under
+  the island. CURE: the island is reported where it stands before it holds again (host.run; switch `behind.holdsReport`;
+  case fuzz-islands.test.ts "seeds 201 and 485 ...", twin red). ALL 12 SEEDS GREEN ALONE (148, 201, 485, 489, 513, 678,
+  730, 826, 897, 899, 955, 961). No probe of a rate change stamped a lead ahead was needed: no failing step holds one.
 
 ## F20 (2026-12-08): A SHARED HOST'S RESTORE IS THE ISLAND THAT WAS KILLED; A PASS NEVER THROWS; REQUEST -44. A RUNNING STATE: READ THIS FIRST
 

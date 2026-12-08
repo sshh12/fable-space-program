@@ -4506,6 +4506,11 @@ export class UniverseHost {
         if (plan.overBudget) this.keepOut(h);
       } else if (!short && h.behind && onTime) {
         h.behind = false;
+        // ITS CLOCK RUNS AGAIN FROM WHERE IT STANDS, NOT FROM ITS LAST REPORT (F21; the island gate with shared hosts, seed
+        // 201: a pile of seven under the work bound, falling behind and holding again pass after pass, held again at its
+        // record ..628 while it stood at ..630 - two ticks ahead of the clock `holdsAgain` re-anchored there). As at the
+        // fall (`behind.report`): reported where it stands first. Switch `behind.holdsReport`.
+        if ((this.u.islands.get(h.id)?.tick ?? h.island.tick) < h.island.tick && !ruleOff('behind.holdsReport')) this.report(h);
         this.u.holder.holdsAgain(h.id, this.epochOf(h.id));
       }
       this.settle();

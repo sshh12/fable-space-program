@@ -398,7 +398,12 @@ function invariants(m: Model): void {
   const live = u.liveTick();
   // FUZZ_ISLAND_TRACE=<file>: every look, one line: each island on its clock, where the directory holds it and where it stands, what holds it, what is in it.
   if (process.env.FUZZ_ISLAND_TRACE) {
-    const line = [...u.islands.values()].map((r) => `${r.id}@${r.clockId} dir ${r.tick - live} real ${(host.islands.get(r.id)?.island.tick ?? NaN) - live} held [${[...r.heldFor]}] v[${[...r.vessels]}] c[${[...r.copies.values()].map((x) => `${x.vesselId}:${x.reservation}`)}] members[${host.islands.get(r.id)?.island.members.map((x) => x.vessel.id) ?? 'NO ISLAND'}]`);
+    // (F21: and the island's clock - where it stands, its rate, its anchor - and whether the host has it behind.)
+    const clockOf = (id: string): string => {
+      const c = u.clocks.get(id);
+      return c ? `clk ${u.tickOf(c) - live} r${c.rate} t0 ${c.tick0 - live} up0 ${c.anchorUpMs}${c.behind ? ' BEHIND' : ''}` : 'clk gone';
+    };
+    const line = [...u.islands.values()].map((r) => `${r.id}@${r.clockId} ${clockOf(r.clockId)} dir ${r.tick - live} real ${(host.islands.get(r.id)?.island.tick ?? NaN) - live}${host.islands.get(r.id)?.behind ? ' hb' : ''} held [${[...r.heldFor]}] v[${[...r.vessels]}] c[${[...r.copies.values()].map((x) => `${x.vesselId}:${x.reservation}`)}] members[${host.islands.get(r.id)?.island.members.map((x) => x.vessel.id) ?? 'NO ISLAND'}]`);
     appendFileSync(process.env.FUZZ_ISLAND_TRACE, `${m.log.length} ${m.log.at(-1) ?? ''} || ${line.join(' | ')}\n`);
   }
   // ---- The first lane's invariants, on the directory under the host.
@@ -906,6 +911,24 @@ describe('the model-based fuzzer on REAL ISLANDS (ARCHITECTURE 28.2; the second 
       failed = (error as Error).message.split('\n')[0]!;
     }
     expect(failed).toBeNull();
+  }, 600_000);
+
+  // SEEDS 201 AND 485 ON HOSTS OF A SHARED UNIVERSE (F21: the 12 of seeds 1-1,000 F20's cure left, every one "island iN
+  // is 2 (or 3) ticks ahead of its clock"; traced with FUZZ_ISLAND_TRACE, f21/t201.trace and t485.trace): a pile of seven
+  // (eight) craft under the work bound falls behind and holds again pass after pass; at a `holdsAgain` between two
+  // control ticks its clock was re-anchored at the island's last report (201: ..628, the island at ..630; 485: the same
+  // two ticks, Bob's clock at 3x) - the fall's own fault on the way back. NOT the rate change's lead (request lead-20):
+  // no rate decision is in either step. The island is reported where it stands before it holds again.
+  rule('behind.holdsReport', 'seeds 201 and 485 on hosts of a shared universe hold every invariant (an island that holds real time again between two control ticks: its clock runs on from where it stands)', async () => {
+    const failed: string[] = [];
+    for (const seed of [201, 485]) {
+      try {
+        await sequence(seed, await hostRig(LANE_RULES, { shared: true }), { denials: new Map(), counts: new Map(), pads: padWatch(), notAsked: new Set() });
+      } catch (error) {
+        failed.push(`${seed}: ${(error as Error).message.split('\n')[0]!}`);
+      }
+    }
+    expect(failed).toEqual([]);
   }, 600_000);
 
   // SEED 345 (found by the gate of 1,000 sequences at builder F1b's stop: operation 38, `jumpClock`: "island i18
