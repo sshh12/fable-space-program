@@ -51,6 +51,18 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   tick: 112588900018, ...(3) } to deeply equal { tick: 112588900018, ...(3) }"); fleetFlights' two. By their subjects,
   contact-docking's c4a1810e (a collapsed leg meets the ground) and fleet-pads' c9b6ff59 (the Kestrel LF) are the
   candidates; NOT BISECTED (not this package's).
+- **ITEM 3 (F17's "33,000 landings a pass at a rails warp of 10,000,000"), MEASURED BY COUNTS: IT DOES NOT HAPPEN -
+  NO ISLAND WITH COMPANY IS RUN ON A CLOCK ABOVE THE PHYSICS WARP; THE WARP'S OWN LIMITS HOLD IT.** CASE tests/universe/
+  warp-company.test.ts (a shared host, 30 passes of one control tick after the request): (1) the attractor's
+  `warpAltitudeLimits` clamp the request: Ann asks 1e7 and is given 100 in the rig's low orbit and 1,000,000 at
+  40,000 km ("Too low for a faster warp"); (2) above `time.physicsWarpMax` (4) every attended vessel of the clock is the
+  directory's (clockPlan `cruise`: 'cruising', on no island), and Ann, warping alone, leaves on a private clock: Bob's
+  ferry 600 m away stays in its island on the live clock at 1x; three pieces of debris 40 m ahead in her island are let
+  go passive, on no clock (U12). ON THE WARPED CLOCK: 0 islands, 0 landings, 0 looks, 0 units of work in 30 passes;
+  every island the host runs is at 1x there. So an island with company is asked at most physicsWarpMax x 4 = 16 ticks
+  a pass of the server, and the bucket (69 a tick, 276 a pass) is not what holds it. (The probe with the per-pass
+  lines and looks counted: f18/probe/warp-company.test.ts, w2.log.) Not covered: an island whose members are ALL
+  unattended and not let go on a warped clock - none was found by these scenes; F17's figure was by reading.
 - ITEM 0: the working tree's request -40 work saved (out/scratch/universe-directory/f18/wt-at-start.diff, the untracked
   case as protect-cap.test.ts.wt); THE CANONICAL CUT'S PART TAKEN BACK to HEAD's (`HostOptions.canonicalCut`, the
   run loop's `onCut`, `replayJournal`'s option, tests/universe/replica.ts `cut`, step-bound.test.ts's replay): kept in
