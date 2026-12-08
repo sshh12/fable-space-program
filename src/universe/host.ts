@@ -3381,11 +3381,13 @@ export class UniverseHost {
    * ISLAND: the host takes it out of the island at the island's tick (a `remove` row: a replay takes it out where the
    * live island did, and every session aboard is handed the `remove` operation, so a replica holds the island as it
    * is), nobody is told of a vessel born or gone, and the fault is counted (`refusedBirths`) and said (a `log` effect
-   * with the id, the island and the vessel it came off). WHY NOT A FRESH ID: an id the directory would issue in the
-   * island's place is of a form the island's rule of ids does not know (contact-docking's), and the island's next
-   * division of that piece would derive the same id again; removed, the island and the directory hold one truth with
-   * nothing of either's rule bent. Its price: the piece's parts are lost to the world (a piece of wreckage, in every
-   * case the review flew). Switch `host.refusedBirth`.
+   * with the id, the island and the vessel it came off). SINCE THE IDENTITY SCHEME (island codec 8, contact-docking-14;
+   * request universe-directory-48) the island makes no id twice by construction - a piece is named by its root part's
+   * origin and count - so this is the backstop of a fault that should not come, met only by a birth made by hand
+   * (tests/universe/refused-birth.test.ts). WHY NOT A FRESH ID: an id the directory would issue in the island's place is
+   * of a form the vessel package's rule of ids does not make; removed, the island and the directory hold one truth
+   * with nothing of either's rule bent - the simpler truth. Its price: the piece's parts are lost to the world (a piece
+   * of wreckage, in every case the review flew). Switch `host.refusedBirth`.
    */
   private refusedBirth(h: HostedIsland, vesselId: string, fromVesselId: string, whose: string): void {
     this.refusedBirths++;

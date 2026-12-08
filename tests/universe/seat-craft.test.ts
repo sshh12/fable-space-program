@@ -78,6 +78,46 @@ describe('every pilot sits in her own craft (request universe-directory-34)', ()
     rg.host.dispose();
   }, 120_000);
 
+  // REQUEST universe-directory-47, item 2 (the island refuses a seat that names a craft another account sits in, "Another
+  // pilot's craft", contact-docking-16). WHAT THE UNIVERSE'S SENDER CHECKS (F21): a pilot is seated only in a vessel
+  // where she owns a craft with a command part (`seatPilot`: "Not a craft of this account with a command part"), and her
+  // seat names that craft whenever another account owns a command craft of the vessel (`seatCraftOf`) - so every pilot
+  // sits in her own craft and no seat can name one another sits in. CAROL, WHO OWNS NO CRAFT OF THE PAIR, is refused by
+  // the directory before any seat is given; Ann and Bob are seated, each seat accepted by the island in the craft it names.
+  it('A SEAT NEVER NAMES A CRAFT ANOTHER ACCOUNT SITS IN (request universe-directory-47): a pilot who owns no craft of an assembly is refused her attach by the directory; the owners\' seats name their own craft and the island seats each there', async () => {
+    const { defs, system } = await world();
+    const { lib } = tandemLibrary(defs, 'station');
+    const rg = await hostRig(undefined, { padDuties: false }, { defs: lib, system, epochTick: EPOCH });
+    const ids = seededCraftIds();
+    const pair = assembleVessel(lib, TANDEM, { stagesAlreadyFired: 1, craft: { craftId: ids.next(TANDEM), joinedTick: rg.u.liveTick(), ids } });
+    const [ferry, station] = pair.crafts.map((c) => c.craftId) as [string, string];
+    pair.crafts[0]!.ownerId = 'ann';
+    pair.crafts[1]!.ownerId = 'bob';
+    pair.r = { x: rg.leo, y: 0, z: 0 };
+    pair.v = { x: 0, y: Math.sqrt(rg.mu / rg.leo), z: 0 };
+    pair.q = quat.identity();
+    pair.w = v3.zero();
+    pair.hold = null;
+    pair.surface = 'none';
+    pair.anchor = null;
+    for (const a of ['ann', 'bob', 'carol']) rg.u.account(a);
+    rg.host.enter(pair, rg.earth, rg.u.liveTick());
+    rg.u.connect('carol', 'CAROL');
+    expect(rg.u.attach('carol', pair.id, null)).toMatchObject({ ok: false, reason: 'Not a craft of this account with a command part' });
+    expect(rg.u.vessels.get(pair.id)!.islandId, 'no island was opened for her').toBeNull();
+    const { islandId, island } = rg.seat('ann', pair.id);
+    rg.seat('bob', pair.id);
+    await rg.fly(0.3);
+    const seated = (p: string): string => {
+      const s = island.seatOf(p);
+      return s ? `${s.vesselId}/${s.craftId}` : 'not seated in the island';
+    };
+    expect({ ann: seated('ann'), bob: seated('bob'), carol: seated('carol') }).toEqual({ ann: `${pair.id}/${ferry}`, bob: `${pair.id}/${station}`, carol: 'not seated in the island' });
+    const seats = rg.journal(islandId).filter((r) => r.kind === 'input' && (r.input as { kind: string }).kind === 'seat').map((r) => r.input as { accountId: string; craftId?: string | null });
+    expect(seats.map((s) => `${s.accountId} ${s.craftId ?? 'the helm\'s'}`)).toEqual([`ann ${ferry}`, `bob ${station}`]);
+    rg.host.dispose();
+  }, 120_000);
+
   /**
    * THE SAME SCENE WITH A SESSION EACH, FED THE STREAM ALONE, BEFORE AND AFTER PROTOCOL 10's CARRIER (request
    * universe-directory-43; the lead's count for F19's item 1: the islandEnter of a docking and seat scene must fall to

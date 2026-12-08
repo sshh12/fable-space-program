@@ -63,6 +63,24 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   the island. CURE: the island is reported where it stands before it holds again (host.run; switch `behind.holdsReport`;
   case fuzz-islands.test.ts "seeds 201 and 485 ...", twin red). ALL 12 SEEDS GREEN ALONE (148, 201, 485, 489, 513, 678,
   730, 826, 897, 899, 955, 961). No probe of a rate change stamped a lead ahead was needed: no failing step holds one.
+  COMMITTED 0cff95bc.
+- **ITEM 3, THE DAY'S REQUESTS (commit below):** -48 (identity scheme): items 1 and 4 WERE DONE BY F20 (refused-birth's
+  host cases restated - the collision made by hand, the first flight asserting no refusal at all; `refusedBirth` takes
+  out a standing row's piece that is not this very member, case 'stands'); ITEM 2 DONE: weld-rows.test.ts's third case
+  restated to the scheme's law (every piece born under an id no row ever had - none twice, none issued before; no
+  island retires anything; nothing written beside a piece outside the islands; no birth refused; every member has its
+  row; a restored host the same islands to the hash) - it is also -46's weld-rows; ITEM 5 DONE (`refusedBirth`'s comment
+  restated: the backstop of a fault the scheme makes impossible, met only by hand); ITEM 3 NOT DONE THIS ROUND: the
+  carriers (`keepRetired`, `retiredOf`, an `add` row's `retired`) are inert (nothing written when the list is empty) and
+  stay until a drain with the replay of stored rows; ITEM 6 left as it is. -46: pad-launch restated by F20 (green at
+  63443ec6), weld-rows here. -47 (helm's rules): NO `helm` INPUT IS SENT by the universe (item 1 has no sender); ITEM 2
+  HOLDS BY THE DIRECTORY'S OWN RULES - a pilot is seated only where she owns a command craft (`seatPilot`) and her seat
+  names it whenever another account owns one (`seatCraftOf`), so no seat names a craft another sits in (a host-side
+  check was written and taken back: it guarded a state no path reaches); case seat-craft.test.ts "A SEAT NEVER NAMES A
+  CRAFT ANOTHER ACCOUNT SITS IN": Carol (no craft of the pair) refused by the directory, Ann's and Bob's seats in their
+  own crafts; ITEM 3: the host gives every accepted input to the island and carries it; nothing filters a lever by the
+  helm (read, host.input / giveInput). THE CARRIER'S DEFAULT: the two suites that state protocol 9's stream
+  (clearing.test.ts, follow-out.test.ts) each say why; nothing else does.
 
 ## F20 (2026-12-08): A SHARED HOST'S RESTORE IS THE ISLAND THAT WAS KILLED; A PASS NEVER THROWS; REQUEST -44. A RUNNING STATE: READ THIS FIRST
 

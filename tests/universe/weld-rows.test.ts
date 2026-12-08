@@ -134,37 +134,49 @@ describe('the directory\'s rows follow a weld of debris (request universe-direct
     rg.host.dispose();
   }, 120_000);
 
-  // REQUEST universe-directory-32, SECTION 3: THE RETIRED IDS TRAVEL WITH A VESSEL THAT CHANGES ISLANDS (the island's
-  // half is `Island.retire`, contact-docking's 34b19d7b). The pieces of the wreck part: each leaves the island of
-  // the meeting for an island of its own, or for a stay outside every island. What the island of the meeting had
-  // retired goes with each: an island that takes one in retires those ids too (the `add` row holds them, so a
-  // restored host repeats it), and one that waits outside has them written beside it.
-  it('the pieces of the wreck part: every island that takes one in has retired what the island of the meeting had, a piece outside the islands has those ids written beside it, and a host restored from the store holds the same', async () => {
+  // THE PIECES OF A WRECK UNDER THE IDENTITY SCHEME (request universe-directory-48, item 2; restated by F21 - the crash
+  // law, request -46, moved the scene, and the scheme took its premise). Until island codec 8 an island issued a piece's
+  // id from a count of its own and RETIRED the ids of welded pieces, and the retired ids travelled with a piece that left
+  // for another island or a stay outside them (request universe-directory-32, section 3: the `add` row, `retired/<id>`).
+  // NOW A PIECE'S ID IS ITS ROOT PART'S ORIGIN AND COUNT, MADE BY THE VESSEL PACKAGE AND NEVER MADE TWICE: there is
+  // nothing to carry (`Island.retiredIds()` is the frozen empty list) and the law of the rows is the piece's own id.
+  // What the case holds of it, in the wreck above the budget (welds and re-breaks under one root): EVERY PIECE IS BORN
+  // UNDER AN ID NO ROW EVER HAD (none twice, none an id issued before it was born) - so no birth is refused, and every
+  // member has its own row; NO ISLAND RETIRES ANYTHING, and nothing is written beside a piece outside the islands; and a
+  // host restored from the store holds the same islands to the hash. (The carriers of the retired ids - `keepRetired`,
+  // `retiredOf`, an `add` row's `retired` - stay inert until a drain; the replay of a stored row of before stays.)
+  it('THE PIECES OF A WRECK UNDER THE IDENTITY SCHEME (request universe-directory-48): every piece is born under an id no row ever had, no island retires anything and nothing is written beside a piece outside the islands, no birth is refused, every member has its row, and a host restored from the store holds the same islands', async () => {
     const rg = await hostRig(rulesWith({ docking: { islandVesselBudget: 6 } }), { recordOps: true, padDuties: false });
     rg.parked('alpha', 'ann', 0, undefined, FERRY);
     rg.parked('beta', null, 60, undefined, FERRY, -150);
     const { islandId } = rg.seat('ann', 'alpha');
-    await rg.fly(8);
-    const retired = [...rg.host.islands.get(islandId)!.island.retiredIds()];
-    expect(retired.length).toBeGreaterThan(3);
-    const wreck = (id: string): boolean => id.startsWith('alpha~') || id.startsWith('beta~');
-    /** The islands other than the meeting's that hold a piece of the wreck, and the pieces the directory holds outside every island. */
-    const elsewhere = (): { islands: string[]; outside: string[] } => {
-      const islands = [...rg.host.islands.values()].filter((h) => h.id !== islandId && h.island.members.some((m) => wreck(m.vessel.id))).map((h) => h.id);
-      const outside = [...rg.u.vessels.values()].filter((r) => wreck(r.id) && r.status !== 'tombstone' && r.islandId === null).map((r) => r.id);
-      return { islands, outside };
-    };
-    for (let k = 0; k < 240 && elsewhere().islands.length + elsewhere().outside.length === 0; k++) await rg.fly(1);
-    const moved = elsewhere();
-    expect(moved.islands.length + moved.outside.length, 'a piece of the wreck left the island of the meeting').toBeGreaterThan(0);
-    for (const id of moved.islands) expect(rg.host.islands.get(id)!.island.retiredIds(), `island ${id} took a piece in`).toEqual(expect.arrayContaining(retired));
+    // (Every id the directory had issued when each piece was told born, and the pieces in the order they were.)
+    const born: string[] = [];
+    const clashes: string[] = [];
+    rg.host.taps.push({
+      born: (_island, vesselId) => {
+        if (born.includes(vesselId)) clashes.push(`${vesselId} born twice`);
+        born.push(vesselId);
+      },
+    });
+    const issuedBefore = new Set([...rg.u.vessels.keys(), ...rg.u.goneIds]);
+    await rg.fly(30);
+    expect(born.length, 'the wreck broke into pieces').toBeGreaterThan(3);
+    for (const id of born) if (issuedBefore.has(id)) clashes.push(`${id} was issued before the flight`);
+    expect(clashes).toEqual([]);
+    expect(rg.host.refusedBirths, 'births refused').toBe(0);
+    for (const h of rg.host.islands.values()) {
+      expect(h.island.retiredIds(), `island ${h.id} retires nothing`).toEqual([]);
+      const rec = rg.u.islands.get(h.id)!;
+      for (const m of h.island.members) expect(rec.vessels.has(m.vessel.id) || rec.copies.has(m.vessel.id), `${m.vessel.id} of ${h.id} has its row`).toBe(true);
+    }
     rg.u.flush();
     const beside = rg.storage.read()!.rows.get('host')!;
-    for (const id of moved.outside) expect(beside.get(`retired/${id}`), `${id} waits outside the islands`).toEqual(expect.arrayContaining(retired));
-    // A RESTORED HOST HOLDS THE SAME: every island's retired ids and hash.
-    const before = [...rg.host.islands.values()].map((h) => `${h.id}@${h.island.tick}=${h.island.hash()}:${h.island.retiredIds().join(',')}`).sort();
+    expect([...beside.keys()].filter((k) => k.startsWith('retired/')), 'ids written beside a piece outside the islands').toEqual([]);
+    // A RESTORED HOST HOLDS THE SAME islands, to the hash.
+    const before = [...rg.host.islands.values()].map((h) => `${h.id}@${h.island.tick}=${h.island.hash()}`).sort();
     await rg.restore();
-    expect([...rg.host.islands.values()].map((h) => `${h.id}@${h.island.tick}=${h.island.hash()}:${h.island.retiredIds().join(',')}`).sort()).toEqual(before);
+    expect([...rg.host.islands.values()].map((h) => `${h.id}@${h.island.tick}=${h.island.hash()}`).sort()).toEqual(before);
     rg.host.dispose();
   }, 300_000);
 });
