@@ -30,7 +30,17 @@ MISSES FIRST (builder 15, running; 04:35Z):
   series below): five under thrust with the islands in a worker, THE MAIN THREAD 8.2 % (7.7 to 8.4) = 1.64 % OF A
   CORE A PILOT against the bound of 1.1 %, 0.197 vCPU (0.185 to 0.203) against the row's 0.15; one isolate 4.1 %
   = 0.82 % a pilot, 0.140 vCPU (0.097 to 0.148): the row met by one isolate, 3 runs of 3.
-- NOT BEGUN: items 2, 3, 5.
+- **`tail` IS RED IN BOTH SHAPES, MORE OFTEN IN ONE ISOLATE: IT IS NOT THE WORKER SHAPE'S COST** (item 2 below): of
+  eight runs (three each shape here, builder 14's two) one isolate is green 2 of 4 (red 217.18, 217.73 ms against
+  216.67), the worker shape 3 of 4 (red 219.33). THE MILLISECONDS ARE THE WRITER'S TIMER AND THE COMMIT: the writer
+  begins a transaction when its oldest batch is 250 - `BATCH_MARGIN_MS` (50) - the commits' 95th percentile old,
+  about 192 ms; ON THIS WINDOWS HOST A TIMER FIRES 0 TO 15.6 ms LATE (measured idle: p50 7.6, p95 14.2, max 15.1
+  ms), which the margin's 16.7 ms beside the control tick covers alone; a commit above its 95th percentile in a
+  transaction whose timer was late by most of a grain takes the lag over the line. Builder 14's red: 219.33 =
+  wait 208.5 + commit 10.5 (the commit's p95 about 7). NOT CHANGED: the margin is a setting with a default
+  (`server/config.ts`), and a host with a 1 ms timer (the deployment's Linux) has 15 ms more room; the lead's word.
+- IN FLIGHT: item 3, the mixes (`b15/runs.sh M1 mix mix+w mix-arch mix-arch+w`, 30 minutes each, from 04:50Z);
+  then the kill ranges. NOT BEGUN: item 5.
 
 1. **ONE CALL OF THE DOOR A PASS FOR ALL SESSIONS IS IN (d37618bc; builder 14's diff as it stood at the cut, saved
    first: `b15/b14-uncommitted-shard.diff`)**. `ShardCore.pass` makes every session's island part (`partOf`) and
@@ -79,6 +89,27 @@ MISSES FIRST (builder 15, running; 04:35Z):
    not 1.1: what is left is the exchanges of the mirror (13 to 15 ms a second: request universe-directory-31 item
    1, the mirror's), the gateway's own work, and about 35 ms a second in no section. One isolate's numbers did not
    move beyond the spread of the load.
+2. **`tail`, THREE RUNS EACH SHAPE, ALTERNATING, worker first** (04:43Z to 04:48Z; `b15/runs.sh T<n> tail+w tail`;
+   reports `b15/tail-tail[-w]-T<n>.json`, read by `node b15/tail-sum.cjs <reports>`, which splits a long lag into
+   its wait and its commit where the report has both). HOST STACK; 0 to 2 of the gate's cpu slots held by others,
+   one gpu slot. The line: a batch's age when durable, 99th percentile, at most 216.67 ms (the row's 250 less a
+   control tick); about 167 transactions a run, so the 99th percentile is the SECOND LARGEST.
+   | Run | the islands in a worker | one isolate |
+   |---|---|---|
+   | T1 | GREEN, p99 211.5 (largest 217.1 = wait 209.7 + commit 7.4), fc644e2b | **RED, p99 217.2** (largest 220.7 = wait 211.7 + commit 9.1), d0e407a6 |
+   | T2 | GREEN, p99 212.4 (largest 220.6 = wait 203.2 + commit 17.4), d0e407a6 | **RED, p99 217.7** (largest 230.0 = wait 206.0 + commit 24.0), f8addc9c |
+   | T3 | GREEN, p99 215.1 (largest 230.5 = wait 204.5 + commit 26.0), ffa30cfb | GREEN, p99 212.2 (largest 215.1 = wait 203.7 + commit 11.3), c372ec75 |
+   | builder 14, L1 | RED, p99 219.3 (219 = wait 208.5 + commit 10.5), 7b8b82b6 | GREEN, p99 212.9, 7b8b82b6 |
+   The median lag is 201.5 to 203.3 ms in every run of both shapes; commit p50 3 to 4 ms, p99 7 to 11. THE WAIT is
+   the writer's timer: armed for about 192 ms (250 - 50 - the commits' 95th percentile), it fired 199 to 212 ms
+   after the hand-over, which is this host's timer grain (a setTimeout of 150 to 200 ms on an idle Node loop here:
+   late by p50 7.6, p95 14.2, max 15.1 ms) and now and then a pass or a spawn on the same thread; THE COMMIT is
+   Postgres's. The 50 ms margin is the control tick and 16.7 ms for the grain: it holds the grain alone, and a
+   commit over its 95th percentile in the same transaction as a late timer is over the line. The kill row's
+   "at most 250 ms re-run" is what the line stands for: at the p99 of these runs a kill re-runs up to 251 ms.
+   WHAT WOULD CURE IT HERE, NOT DONE (a setting's default and a timing rule of the writer: the lead's word): the
+   margin at 60 ms, or the reserve taken of the commits' 99th percentile and of the timer's measured lateness
+   (`server/db/store.ts` `reserveMs`); each begins a transaction a few ms sooner, about 3 to 5 % more of them.
 
 **BUILDER 14's RUNNING STATE (2026-12-03 from 23:28Z machine time, kept true at every commit; builder 13's list
 below it stands where this one does not say otherwise). THE LEAD'S ORDER TO BUILDER 14, IN ORDER: (1) what stood
