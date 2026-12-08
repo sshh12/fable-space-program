@@ -760,9 +760,15 @@ on a 2D canvas):
 | the same burst, each arrival 0.33 ms taken up in slices of 1 ms with the turn between | 526 | 37 | 0 | 16.8 |
 | the same answers paced (16 a message, 2 in flight, the next on `taken`), taken up the same | 523 | 36 | 0 | 16.8 |
 
+AND WITH THE DECODE'S ALLOCATIONS (the second test of the same spec, after run r2 showed the long frames "in no
+script"; out/terrain-core/turns-decode.json, 06:03Z, class gpu): a page holding a heap of a million objects, 1,530
+take-ups three a slice with the page's turn between, each a zlib stream of 103,296 B inflated by
+`DecompressionStream`, the metres in a new Float32Array of 259 x 259 and the counts in a new Int16Array KEPT (205
+MB kept): 911 and 892 ms, 72 and 70 frames, 0 of 33 ms, longest 16.8; without the metres 714 ms, 0 of 33 ms.
+
 THE READING: the kinds of work a body's arrival gives the page - hundreds of messages at once, and a thread full of
-1 ms slices with a posted-message turn between - do not hold a frame of a page that draws with WebGPU in this
-Chrome. The four intervals of l1 coincide with the intake's work (it fills a thread that has nothing else to do)
+1 ms slices with a posted-message turn between, and the decode's allocations - do not hold a frame of a page that
+draws with WebGPU in this Chrome. The four intervals of l1 (and the three of r2 at 0.09 to 0.39 s) coincide with the intake's work (it fills a thread that has nothing else to do)
 but are not made by it as far as anything measured says; what makes them is not found (candidates outside this
 package: the GPU's side of the first frames after the key - the hub's first paint, the terrain's new view - which
 the legs spec's record does not time; the frame function itself was 1.5 to 2.5 ms).

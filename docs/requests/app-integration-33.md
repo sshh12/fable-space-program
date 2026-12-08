@@ -74,3 +74,48 @@ NOT MET: the line is not held, and on today's page nothing has changed yet.
 - WHAT A LOAD COSTS THE PAGE NOW: `loadBody` resolves later with a turn than without (the same half millisecond
   a tile, between the frames instead of in front of them: the Earth at 0.92 s after the key in m5, the Moon
   after it), so what waits for a home body waits that much longer.
+
+## Answer, round 2 (terrain-core, 2026-12-08) - THE REQUEST STAYS OPEN: THE LINE IS NOT HELD
+
+The production page's run l1 (the intake in, src/app's turn given) still had four intervals of 33 ms or more,
+0.07 to 0.24 s after the key (33, 33, 83, 33 ms). The lead's reading was that the reader's answers arrive as one
+message each in one burst. Measured (docs/handoff/terrain-core.md, the section "Request app-integration-33, round
+2"):
+
+- THE BURST IS REAL BUT HOLDS NO FRAME. The reader posted 1,530 messages of one answer for the two bodies. In
+  Chrome 158 on this machine (tests/browser/terrain-core/turns.perf.spec.ts, a WebGPU page of 2560 x 1440) a
+  worker's burst of 1,530 transferred 64 kB messages is 10.2 ms of the main thread in all and no interval of 33 ms;
+  1.5 s of 1 ms slices with the page's channel turn between draws every frame (longest 16.8 ms); the burst taken
+  up in such slices, paced or not, the same. l1's own record agrees: the 436 answers of the burst arrived in an
+  interval under 33 ms, the 83 ms holds 3 answers and 76 slices of the intake, and the 33 ms at 0.24 s holds no
+  work of the heights at all. WHAT HELD THOSE FRAMES IS NOT FOUND (not the heights' kinds of work, as far as
+  anything measured says).
+- BUILT ANYWAY, as asked (062a40dd): THE READER'S ANSWERS PACED - at most 2 messages of at most 1 MiB of answers a
+  port in flight, the next when the client says it has taken the last (`READER_PACING`, on for the page's reader):
+  102 messages for the two bodies where there were 1,530; the tile workers' view streams as before (5.01 s, 2,262
+  requests, 132.76 MB against 5.55 s, 2,289, 132.98 MB unpaced, headless).
+- BUILT (514fc56f): THE FIELD BY PLACE BUILT IN THE LOAD, in the intake's slices (`fieldAtLoad`, default true): the
+  first `stableSurfaceBoundAt` on the Earth 9.5 ms -> 0.20 ms; the golden flight unchanged (d534fd6218d2189d at
+  596,915 steps).
+- NOT BUILT: the asks paced by the intake (item 3: the asks' burst is one task of 3 to 9 ms, not in the stall).
+
+THE PRODUCTION RUN r2, WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED (2026-12-08 05:27Z, "THE PAGE: the build of commit
+0b428c0ac5f1", which holds both commits; 50 Mbit/s, packcache=1, 2560 x 1440; class gpu-quiet, the stack outside;
+tests/browser/app/legs.perf.spec.ts, record out/app-integration-1/legs-production-terrain-core-r2.json):
+
+| Leg | Intervals of 33 ms or more |
+|---|---|
+| title to "Choose a craft" | 5: 50 ms at 0.09 s, 83.3 at 0.20 s, 100 at 0.39 s (the intake draining 313, 208, 0 waiting; one answer arrived in each; Chrome: 56, 80, 105 ms before the rendering in no script); 66.7 at 0.82 s (a cabin texture of 2048 x 4096 written); 416.8 at 1.25 s (nothing of the page; 430 ms in no script) |
+| "Choose a craft" to "Choose a pad"; to the briefing | 0; 0 |
+| the launch key, the transit, the hand-over (1,609 frames) | 0 (l1: 3) |
+| the cabin, back, the map, back | 0 each |
+
+So the first quarter second after the key still has three long intervals that coincide with the intake taking a
+backlog up (the 437 answers of the reader's memory arrive in the first 90 ms either way) - and that Chrome counts
+as work outside any script. The answers' messages and the slices' tasks are shown not to make them (above), and
+neither are the decode's allocations: the same experiment with 1,530 real take-ups (a zlib stream inflated by
+`DecompressionStream`, the metres as Float32, the counts kept: 205 MB kept, a heap of a million objects beside)
+in slices with the turn between draws every frame (891 to 911 ms, 0 intervals of 33 ms, longest 16.8; without the
+metres 714 ms, 0). WHAT HOLDS THOSE FRAMES IS NOT FOUND BY TERRAIN-CORE; what coincides with them on the page and
+is not the heights: the first frames of the hub's screen and of "Choose a craft", the craft's, the pad's and the
+cabin's data asked at the key (a8eb8f6d), the terrain's new view. The request stays open for the lead to route.
