@@ -6,13 +6,14 @@ hour; the STATE section is always true.
 
 ## STATE
 
-- **Built (uncommitted until the image gate's before-run has started; see the log):** the giants feature
-  (src/render/giants: the deck in the G-buffer, the rings), the shell on the ellipsoid in the atmosphere feature
-  (src/render/atmosphere/shape.ts and the `atmoRayShaped` path of shaders/model.ts), the giants' render data
-  (data/defs/render/<giant>.atmosphere.json, <giant>.deck.json; the giants' `render.atmosphere`), the giants lab
-  (labs/giants), unit tests (tests/unit/giants, 210 of 210 with the atmosphere's and the library's), the specs
-  (tests/browser/giants), the registration in labs/integration, six credit entries.
-- **Proven:** unit tests only so far. No picture yet.
+- **Built and committed:** ba20e43b the shell on the ellipsoid in the atmosphere feature
+  (src/render/atmosphere/shape.ts and the `atmoRayShaped` path of shaders/model.ts); 5f76e91a the giants' render
+  data (data/defs/render/<giant>.atmosphere.json, <giant>.deck.json; the giants' `render.atmosphere`; six credit
+  entries) and the giants feature (src/render/giants: the deck in the G-buffer, the rings) with unit tests;
+  1c6eeb91 the giants lab (labs/giants), the specs (tests/browser/giants), the registration in labs/integration.
+- **Proven:** unit tests only so far (tests/unit/giants, tests/unit/atmosphere, the library's credits: green). No
+  picture yet; the golden flight not yet flown on 5f76e91a (it touches data/defs/bodies: next heavy job after the
+  image gate's before-run, which is flying on 37b2af9b, before any page change of mine).
 - **Found so far (each has its request):**
   1. **core-14 (blocking for a right deck):** the render core's lighting measures every pixel against the SPHERE
      of `BodyDef.radius`; on an oblate deck that puts Jupiter's equator 1,581 km above the shell's ground (outside
