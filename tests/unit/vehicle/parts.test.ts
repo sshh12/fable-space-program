@@ -172,11 +172,12 @@ describe('part visuals', () => {
     // test above is held from the day the model was authored (assets of the trailer effort, 2026-12-07).
     const ports = shownParts().filter((d) => d.visual!.generator === 'dock.port');
     expect(ports.map((d) => d.id).length).toBeGreaterThan(0);
+    // (The part snapshots of each vehicle as its vessel is assembled, by id: what a session would state of them.)
+    const assembled = Object.keys(defs.vehicles).map((id) => referenceParts(id));
     for (const def of ports) {
-      const vehicle = Object.values(defs.vehicles).find((v) => v.parts.some((p) => p.def === def.id));
-      expect(vehicle, `${def.id}: carried by a vehicle of the library`).toBeDefined();
-      const p = referenceParts(vehicle!.id).find((x) => x.def === def.id)!;
-      const c = boundingCylinder([posedPart(visualOf(def.id), { def, modules: p.modules }, 0)]);
+      const p = assembled.flat().find((x) => x.def === def.id);
+      expect(p, `${def.id}: carried by a vehicle of the library`).toBeDefined();
+      const c = boundingCylinder([posedPart(visualOf(def.id), { def, modules: p!.modules }, 0)]);
       const port = def.modules.find((m): m is DockingPortModuleDef => m.type === 'dockingPort')!;
       // The mating plane (the dockingPort module's node) is the part's top.
       expect(def.attachNodes.find((n) => n.id === port.node)!.pos[1]).toBe(def.bounds.yMax);

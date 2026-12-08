@@ -125,6 +125,10 @@ view shows a port; no flag is set).
   not merged; B02's case is in displays.test.ts), two cases ADDED (the iris and the flare gain to null and back; the
   chase rig's ground camera: eye R + 120 m at 0 N 0 E, aimed at the vessel, the iris on the camera state, let go =
   the orbit to 1e-6 m). 11 of 11.
+- MISS OF MINE, FIXED: the new port case of parts.test.ts searched `Object.values(defs.vehicles)` by a value from
+  outside the definition (`p.def === def.id`), which tests/unit/fakes/deprecated.test.ts's rule `vehicles` refuses:
+  red from 88609907 until the fix that takes the part snapshots of every vehicle by id
+  (`Object.keys(defs.vehicles).map(referenceParts)`) and finds the port among them. Found by the final at-head run.
 - Pre-existing red seen at the first at-head run (f2c3ee13, tests/unit/session + tests/unit/fakes: 363 of 364):
   tests/unit/fakes/deprecated.test.ts 'no file looks a vehicle definition up by a value' - `src/app/menu.ts:894:
   const vehicle = mission ? defs.vehicles[mission.vehicle] : undefined;`. Not of this merge (the feedback's 3.1
