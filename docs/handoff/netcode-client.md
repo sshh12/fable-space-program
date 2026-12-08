@@ -17,9 +17,12 @@ lines green but the pile's seed-450 case, restated in 8fb393a8; the browser batc
 INTO THIS FILE: the table below says "BEING FLOWN". Builder 9's lines are flown on its own last commit and replace it.
 
 BUILDER 9's COMMITS: 7550355f (the hard dock flown over the wire, and the session's fault it found), fc644e2b
-(request universe-directory-34), f8addc9c (the review's landings at 150 and 300 ms as a line of their own). THE
-FINAL LINES ARE FLOWN ON f8addc9c (the client's code is its; every later commit of this package is this file):
-BEING FLOWN, the table below says which.
+(request universe-directory-34), f8addc9c (the review's landings at 150 and 300 ms as a line of their own),
+5075bce3 (the two pilots' case restated by reason after the universe's d944acd5; request contact-docking-6),
+9c1cfd7a (the pile's first case on contact-docking's constructed scene, 22c51866), dc0f377d (the dropped-form path
+flown from the client's side). A FIRST FULL SET OF LINES WAS FLOWN ON f8addc9c (all green; the browser batch 7 of 7 on
+pages of 883062cb) AND IS SUPERSEDED: the simulation (the island's codec version 3, 42c12e25; a7c75fa0) and the
+universe (d944acd5, 24388539) changed under the client after it. THE FINAL LINES ARE BEING FLOWN ON dc0f377d.
 
 THE TABLE OF REVIEW 1's TWELVE FINDINGS, ONE ROW EACH, IN THE REVIEW'S NUMBERS. "Red without it": the case named,
 run through the CPU gate on an export of the commit with the files of its cure taken back as they were in its
