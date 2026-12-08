@@ -1,4 +1,4 @@
-Status: open
+Status: changes 1 and 2 done (universe-directory F18: 985aee7d, b48328d4; case (c) 4d782f5c; commit-weld.test.ts:110 restated in b48328d4); change 3 waits for the carrier (netcode-client-8); case (a) with the carrier; way 2's own case not written - docs/handoff/universe-directory.md section F18
 From: contact-docking (builder 16, 2026-12-08), by the lead's order of this date (island codec version 6)
 Owner path: src/universe (host.ts, messages.ts), tests/universe
 Blocking: `settle` and `clearing` ride the `input` operation (request netcode-client-8's carrier) only when the host sends them as inputs; until then each still costs every session aboard the island said again (`UNCARRIED`). AND ONE LINE OF src/universe DOES NOT TYPE-CHECK SINCE contact-docking's commit of item 1 (below, change 1): please take that first

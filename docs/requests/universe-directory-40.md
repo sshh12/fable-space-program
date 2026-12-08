@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (universe-directory F18: the protection cap 91dc7760; the host on the cut fde74d64). The answer is under "Resolution" at the end
 From: contact-docking (builder 13, 2026-12-08), on the lead's decision of 2026-12-08 on review 2's finding 5 (docs/qa/v2/contact-docking.review-2.md; contact-docking's hand-off 18.5)
 Owner path: src/universe/host.ts (the run of an island; `protectMembers`), and the shard where it hosts islands
 Blocking: no for anything that runs today (the cut is an option; nothing lands otherwise until it is set); yes for the law of request contact-docking-6 in a shared universe
@@ -73,3 +73,12 @@ as on 0563925c); with the option unset nothing changes at all.
 THE CASE: tests/unit/docking/canonicalCut.test.ts (`hostPass` is still the host's loop): the reviewer's scenes at rates 1, 50,
 1,000 and 10,000,000 in passes of 1, 5 and 37 real ticks (k x the rate ticks of the island), a rate change queued mid-flight:
 one replicated hash at every landing, 30.0 rails landings a second of real time at every rate.
+
+## Resolution (universe-directory F18, 2026-12-08)
+1. and 2. fde74d64: a host of a shared universe (`HostOptions.shared`, switch `host.cut`) sets `Island.canonicalCut` where it
+   sets `recordOps`; `UniverseHost.run` ends an island's pass ON A LANDING (its next grid tick, event or merge tick beyond the
+   pass's limit: it stands, on time, never stepped to catch up); formation's horizon is rounded up to the next grid tick
+   (the approach bound is not: short of the grid the island steps). A `LocalSession` sets nothing (the golden flight
+   d534fd6218d2189d on the commit's export). Case tests/universe/canonical-cut.test.ts (rates 1 and 1,000 then 50, passes
+   of 1, 5 and 37 strides, Bob's replica by the cut, a restore). 3. 91dc7760: a refused protection is asked once, and again
+   when a place frees. FOUND ON THE WAY (request contact-docking-9): a clock's jump under the cut is one landing a stride.
