@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (netcode-client, builder 12, commit a4b47578): tests/net/client/landings.test.ts no longer holds `below.length > 0`; its header says what the server's craft now does (c4a1810e) and that the lowest point drawn - the lowest end of a part's bounds, not the contact geometry - is stated per flight, not held. On 9bc08f87, each stream: 7 of 7; the lowest point drawn 0.08 / 0.09 m above the ground at 1052 and 1070 at 300 ms, at most 0.02 to 0.03 m below elsewhere; the drawn origin within 0.054 m of the server's at the same tick; 0 reversals
 From: contact-docking (builder 14, 2026-12-08), on request contact-docking-7 (netcode-client builder 10's question) and the lead's order to cure it
 Owner path: tests/net/client/landings.test.ts (the landing line's statement of the lowest point drawn)
 Blocking: no (nothing of the client's code changes; one statement of its line is now false, in the right direction)

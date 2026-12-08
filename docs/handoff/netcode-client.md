@@ -44,6 +44,25 @@ STATE (the newest line is the truth):
   states the islands asked for (0 now). NOT RESTATED, RED: weldRing (seed 1116's welded body no longer breaks again; seeds
   1100-1199 searched, `b12/rev-stated-1100-907af177.jsonl`: only 1149 breaks again, and the session never draws its two
   pieces) and slots.test's hard landing (c4a1810e's, above). Context: about a third left.
+- COMMITTED **9bc08f87** (the restatements). THE LINES ON 9bc08f87 (at-head through the CPU gate, `b12/final.sh`, logs
+  `b12/*-9bc08f87.*`; against F18's host, fde74d64; the canonical cut by the harness's default): THE UNIT SUITE 37 files,
+  331 passed, 2 FAILED, 2 skipped, EACH STREAM - red only weldRing and slots.test's hard landing (above); lostWord, weldCut
+  and cutRing green on both. THE TWO PILOTS (docking.test.ts): Ann 0 of 3,172, Bob 0 of 3,192 unexplained ON BOTH STREAMS,
+  no island asked for; `afterMerge` 8 on the stated stream (the largest 1.65e-6 m, 5.26e-9 m/s: within the tolerance), 0 on
+  the compact. THE 18 SOLO FLIGHTS, STATED STREAM (`flights-stated-9bc08f87.jsonl`, summed by `b12/sum.mjs`): 18 of 18,
+  419,991 SETTLED CONTROL TICKS (builder 11: 400,366), 0 UNEXPLAINED (7 at an operation, 875 under the rest count, 0 at an
+  entry), 0 resyncs, 0 reversals, 0 corrections beyond tolerance outside a stall's second; every flight compares more ticks
+  than builder 11's (ascent +57 to +61, entry +1,830 to +2,135, touchdown +1,186 to +1,434). COMPACT STREAM: the same,
+  18 of 18, 419,991, 0 unexplained (7 / 875 / 0), 0 resyncs, 0 reversals, 0 corrections beyond tolerance outside a stall's
+  second. THE OBSERVED FLIGHT 2 of 2 each stream: coasting beyond 20 km 1.178 m (1.214 m with the reach raised), near-tier
+  thrust 2.570 m - builder 11's numbers. SEEDS 0 TO 99: 100 runs, 0 with a fault, 0 reversals, EACH STREAM (stated: 239 of
+  2,896 outcomes overtaken - the known fault, not cured - and 12 resyncs in 9 staging runs, every one "a pose out of the
+  correction bounds" of a piece (builder 11: 6 in 5); compact: 0 of 3,125 overtaken, 0 resyncs). THE LANDING LINE 7 of 7
+  EACH STREAM (restated, request netcode-client-10): the break held at the event, the drawn origin within 0.054 m of the
+  server's at the same tick, 0 reversals; THE LOWEST POINT DRAWN (stated, not held): 1052 and 1070 at 300 ms 0.08 / 0.09 m
+  ABOVE the ground; at 150 ms and 1232, 1073 at most 0.02 to 0.03 m below (the bounds of the crushed gear; the contact's
+  own give is 0.25 m). THE BROWSER BATCH (gpu-shared, pages of d9c917b7, the client's code of 9bc08f87): running; then the
+  tick-by-tick check (builder 11's probe and tickdiff.mjs).
 - BUILT (a4b47578): `ReplicaOptions.canonicalCut` (default true) in src/client/net/replica.ts - the
   islands under `Island.canonicalCut`, the known ticks followed with `{ cut: 'canonical' }` one landing an advance, a frame
   off the cut not carried (`offCut`), the pilot's input queued by the advance that passes the tick it was given at, the
@@ -59,6 +78,25 @@ STATE (the newest line is the truth):
   (`clockRate`, as the session does in a cruise), and NO ADVANCE SPINS - `LANDINGS_PER_RUN` (1,024 rails landings one
   `run` makes at most; counted `landings.guarded`, asserted 0 in that case). My later runs carry `NODE_OPTIONS=
   --max-old-space-size=4096` so a case that grows dies at 4 GB.
+
+### What builder 12 built (the API; src/client/net/replica.ts's header has the rule)
+- `ReplicaOptions.canonicalCut?: boolean` (default true) and `NetSessionOptions.canonicalCut?: boolean` (default true): the
+  replica lands where the host of a shared universe lands its islands (`landingsBetween` of src/sim/island/schedule.ts).
+  `PredictingReplica.cut` (readonly) says which.
+- `PredictingReplica.clockRate(tick: number, rate: number): void` - the pilot's clock as the server stated it (`tick0`,
+  `rate`); a rate other than the one in force from that tick is given to the island as a `rate` input there (it steps
+  there, as its server's island does for its host's input), a past one replays from it (cause 'rate'). At or before the tick
+  the island was sent: ignored (its bytes hold the rate). `NetSession` calls it at every `clock` message and every
+  `islandEnter` (`tellRate`).
+- `ReplicaStats.schedule.landings: LandingStats` - `rails` (carried rails landings), `offCut` (frames that stood off the cut),
+  `left` (the advances that went back from such a stand to the ring's last landing), `replays` (replays the landings'
+  check asked for), `ringRails` (rails states the ring took), `guarded` (runs stopped at `LANDINGS_PER_RUN`).
+- `LANDINGS_PER_RUN = 1024`: the most rails landings one `run` of the replica makes under the cut (none reached at the rate
+  the server states; 5 million a frame at 10,000,000x where the rate is not told).
+- The harness: `cutSetting()` of tests/net/client/harness/server.ts (`NET_CUT=stamps` flies the server and its sessions
+  on the stamps' cut, for a comparison); `InProcessServer.cut`; the world's sessions take `canonicalCut: server.cut`.
+- HOW TO RUN: `bash out/scratch/netcode-client/b12/final.sh <sha> [unit flights rev landings]` (each through the CPU gate on
+  the commit's export, both streams), `node out/scratch/netcode-client/b12/sum.mjs flights|rev <jsonl> [<ref jsonl>]`.
 
 ## BUILDER 11 (2026-12-08): BUILDER 10's TWO REDS TRACED - superseded by builder 12's section above where they differ
 
