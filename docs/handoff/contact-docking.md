@@ -8,6 +8,15 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 12, LAST (section 17; the table 15.1 true to its last row): **24c31a38** finding [6] / B16 (the docking
+  pilot), **09b0bb7f** finding [5]'s profile and a bit-for-bit cut of the narrow phase, **8100b980** fixtureV3 (red by
+  ff48ccd6's definitions), **fac7db46** the lead's word on 17.3a (the island's replicated form; a whole outcome changes no
+  name), **1d4e4b71** the `outcomeLost` fuzz drops operations, **23fb6fb8** `retired` DECIDED, NOT BUILT (way 2 at the next
+  codec version) with its growth measured (19.7 B a weld). GOLDEN FLIGHTS on the exports of 24c31a38, 09b0bb7f, fac7db46:
+  38 of 39 each, the step count and the state hash passed, the tile identity the one red. GATE ON fac7db46: 249 files,
+  1,898 passed, THE KNOWN 5 RED ONLY. No request filed (the session's stream carries no island hash). READY FOR REVIEW 2
+  (17.4).
+
 - 2026-12-08, builder 12, RUNNING (under half my context left): **THE LEAD'S WORD ON 17.3a COMMITTED - THE ISLAND'S
   REPLICATED FORM** (`AUTHORITATIVE_ONLY`, `Island.replicatedHash`, `replicatedMember`: no byte of the island's own encoding
   moves) **AND A WHOLE OUTCOME CHANGES NO NAME** (`restoreMemberBytes`); `replicaAgrees` holds the whole blob in that form
@@ -2562,7 +2571,7 @@ is run on every commit that changes the island; its logs are `out/scratch/contac
 | 5n-a | `followOps`' bare catch | CURED (builder 11): only `TwinRefusal` is taken for "the twin did not take it" | 796d1fde | the suites (no case reaches another exception) |
 | 5n-b | `replicaAgrees` weaker than its law | CURED (builder 12, the lead's way (1), 17.3a): the four reds were the record's `thresholdWatch` (authoritative-only: derived from members the server follows) and the names a whole outcome took from the vehicle. The island's REPLICATED FORM (`AUTHORITATIVE_ONLY`, `replicatedHash`, `replicatedMember`; no byte of its own encoding moves); an outcome changes no name; `replicaAgrees` holds every member no contact follows whole and every name. The wire's session stream carries no island hash: no request | 796d1fde (retired ids, nascent pairs), fac7db46 (golden flight on its export: 38 of 39, the tile identity) | the four suites green with it; islandBytes (`beta~m3` "Meridian M-3 third stage") and pile seed 22 (`wreck-04~apex-cover` "Kestrel apex cover") at the replica's level |
 | 5n-c | the `outcomeLost` fuzz delivers every operation | CURED (builder 12, 17.3b): it drops three in ten outcome operations and tells the sender; the next is whole and comes by the next control tick, and the replica that missed one is the server by the law | 1d4e4b71 | pile.test.ts's seeded wrecks: 77 dropped, 536 whole outcomes, no state form, 0 differences |
-| 5n-d | `retired` grows by one id a weld for the island's life | DECIDED, NOT BUILT (the lead, 2026-12-08, on builder 12's design 17.3c): the growth is one id a weld (10 to 30 bytes; 337 welds are about 4 kB in that island's bytes and hash from then on), bounded only by the island's life; THE CURE IS WAY 2 - the ended ids kept by the vessel that can derive them again, travelling with it and going away with it - AT THE NEXT CODEC VERSION that comes for another reason (a vessel codec and an island codec version). Way 1 (the tick in every id) is out: it renames every piece and moves the golden flight's hash. No bound by age can be proven | the measuring case's commit (STATE) | `tests/unit/docking/retiredGrowth.test.ts` MEASURES IT: a cover welded into a tower and broken off again N times - N 1, 2, 4, 8, 16, 32: 1 .. 32 ids, their strings 16, 34, 70, 142, 293, 597 B, the island's blob of the same shape 1,562 -> 2,174 B: 19.7 B a weld |
+| 5n-d | `retired` grows by one id a weld for the island's life | DECIDED, NOT BUILT (the lead, 2026-12-08, on builder 12's design 17.3c): the growth is one id a weld (10 to 30 bytes; 337 welds are about 4 kB in that island's bytes and hash from then on), bounded only by the island's life; THE CURE IS WAY 2 - the ended ids kept by the vessel that can derive them again, travelling with it and going away with it - AT THE NEXT CODEC VERSION that comes for another reason (a vessel codec and an island codec version). Way 1 (the tick in every id) is out: it renames every piece and moves the golden flight's hash. No bound by age can be proven | 23fb6fb8 (the measuring case) | `tests/unit/docking/retiredGrowth.test.ts` MEASURES IT: a cover welded into a tower and broken off again N times - N 1, 2, 4, 8, 16, 32: 1 .. 32 ids, their strings 16, 34, 70, 142, 293, 597 B, the island's blob of the same shape 1,562 -> 2,174 B: 19.7 B a weld |
 | b12-f | fixtureV3.test.ts red by another package's commit (ff48ccd6 moved the definitions' hash, which every member's vessel bytes in the body state) | CURED IN THE TEST (builder 12): its body's hash held to the record's only under the definitions it was written under, as fixtureV2's | 8100b980 | red on the export of 994ae918, green after |
 | 5n-e | request server-persistence-15's leftovers | CURED (builder 11): the two names in `CONTACT_TUNING_FIELDS`, `DEBRIS_OUTCOME_TOLERANCE_DEFAULT` out, the island reads the rules' fields alone, rules.test.ts states the values | bc35132b | rules.test.ts, grindingPair.test.ts |
 
@@ -3082,3 +3091,26 @@ tied to one part: another part named `r` welded into S later derives E as well.)
 Neither is built. **THE LEAD'S DECISION (2026-12-08): WAY 2, AT THE NEXT CODEC VERSION THAT COMES FOR ANOTHER REASON; way 1 is
 out.** The growth is measured by `tests/unit/docking/retiredGrowth.test.ts` (one weld and one break a control tick, 32 times):
 19.7 bytes of the island's blob - and of its hash's input - a weld, for the island's life.
+
+### 17.4 The gates, what was not run, and the verdict
+
+GOLDEN FLIGHTS, EACH ON THE EXPORT OF ITS COMMIT (`b12/mission-<sha>.log`): 24c31a38 (the pilot), 09b0bb7f (the cut),
+fac7db46 (the replicated form, the names): 38 of 39 each, the step count and the state hash d534fd6218d2189d passed, the one
+red the tile-identity line. THE WHOLE GATE ON fac7db46's EXPORT (`b12/gate-fac7db46.log`): 249 files, 1,898 passed, 5 red -
+THE KNOWN ONLY (the transport's stand-alone proxy, wreckStream :375 :506 :537, headSnapshot); docking-rows :111 :142 and the
+client's two pilots are green there (their builders armed the target's port). No new red of another package.
+
+NOT RUN, OR NOT SHOWN RED BEFORE:
+- B16's own scene (the trailer's stand-in port on the Kestrel's apex cover, 20 m out) is in another tree: the offset and roll
+  rows of 17.1 were green before in this tree's scenes; the divergence is shown by the sideways miss (4.21 m before).
+- The replicated form's and the names' cases have no run on the island before them (the methods did not exist): their red
+  before is the traced log of the same four suites (b12/suites-blob.log) and the names' trace (b12/leafTrace.out.txt).
+- The fuzz that drops (1d4e4b71) and the measuring case (23fb6fb8) are tests only, after the whole gate: run on their own and
+  with tests/unit/docking + sim-island (the STATE line).
+- [5]: no cut beyond the bit-for-bit one; what would move outcomes (another overlap measure, welds spread over ticks) is not
+  begun - the lead's to order. 3a and 3b stay STATED for review 2.
+
+VERDICT: READY FOR REVIEW 2. Every finding of review 1 is cured, or decided by the lead and stated with a number (5n-d:
+19.7 bytes a weld; [5]: what stays above the host's bound, one step: 290 ms at the first control tick of 400 pieces, 38 ms a
+step of 200 unweldable craft); the known gaps 3a and 3b are stated with their cases; every commit that changed the island,
+the contact pass or what the pilot commands was flown on its export.
