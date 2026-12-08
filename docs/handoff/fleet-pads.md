@@ -2,8 +2,12 @@
 
 ## Builder 2 (from 2026-12-08; the lead's items 1 to 6)
 
-STATE (builder 2, always true): THE IMAGE GATE ON THE MARKINGS (pages of d728c210, which holds 4444148d and no
-change of mine; compare only, out/screens/fleet-pads/baselines-310a1d81/): 15 SAME, 18 DIFFER - 15 of them by 1 to 8
+STATE (builder 2, always true; stopped 2026-12-08 on context): THE IMAGE GATE ON HEAD (pages of b217ab55, which
+holds every commit of mine; compare only, out/screens/fleet-pads/baselines/): 14 SAME, 19 DIFFER - the 18 below to
+the pixel as on d728c210 before any change of mine (my commits move no pixel of the gate), and shoreline 867 px by
+1 to 4 levels scattered over the open sea (crop-shoreline.png: the ocean's 1600c2ff / 5f3c5f08 since d728c210, not
+this package's). THE GATE BEFORE MY CHANGES (pages of d728c210, which holds 4444148d; out/screens/fleet-pads/
+baselines-310a1d81/): 15 SAME, 18 DIFFER - 15 of them by 1 to 8
 levels in 4 to 93 pixels, EVERY ONE ON A MARKING OF THE LUNAR STACK OR AN LC-1 SIGN (atlas rectangles and cut-out
 lettering that sample the decal atlas's coarse mips: 4444148d grew the atlas in its free corner, the lunar models
 hash the same, the atlas's coarse levels do not): pad-noon 93 px (crop-pad-noon-a.png: the tower's placard, -b: the
@@ -17,9 +21,11 @@ the axis, the fairing's inner wall is at 3.24 m: the lead's choice, three ways o
 tower is built and saved in out/scratch/fleet-pads/b2/kestrel-les-lf/ but needs the corpus's two Kestrel LF blobs
 re-recorded and their guard pins moved (tests/unit/sim-vessel/codec.test.ts goes red: not my paths) - not left in
 the tree. Item 2: NOT CURABLE IN THIS PACKAGE'S PATHS - the site's textures are created and written by the render
-core's store (requests fleet-pads-1, -2). Item 1: the pad cull (ba4009e5) measured; the item path made cheaper
-(31961b67), its perf run queued. Item 3: cured (b3447d4c), pictures queued. Item 6: cured (35037d73). Item 4 on the
-final HEAD: to come.
+core's store (requests fleet-pads-1, -2). Item 1: a pad out of sight costs nothing (ba4009e5, 31961b67); pads in
+sight cost their items: the line stated and held in the spec is x3 + 0.05 ms of the first pad alone (7f3707db;
+measured x2.63 / x2.69 worst, class gpu under load). Item 3: the dashes cured and the marks read on the pad frosted
+and in space (b3447d4c); FROM THE MENU'S TURNTABLE THEY DO NOT READ (a miss: faced away and pale under the frost).
+Item 6: cured in the loader's list (35037d73).
 
 | Item | State | Commit |
 |---|---|---|
@@ -59,7 +65,21 @@ as before (the lunar stack's 56 models hash as before, out/scratch/fleet-pads/b2
 builder 1's record); 0.002 on azimuth-s1, azimuth-s2, solstice-s1. The Azimuth S1's wordmark 7.5 -> 9 m long (its
 letters 0.96 -> 1.15 m round the stage), its roundel 0.55 -> 1.2 m (a quarter of the diameter was the other
 families' proportion; on a 2.2 m stage it is a speck) at 13.4 m, under the flag. tests/unit/vehicle/markings.test.ts.
-No gated view shows a Solstice or an Azimuth (every checkpoint flies the lunar stack). Pictures: below when flown.
+No gated view shows a Solstice or an Azimuth (every checkpoint flies the lunar stack). PICTURES (vehicle lab,
+1920 x 1080, pages of 2ae6d958 which holds b3447d4c; fleet.spec.ts with out/scratch/fleet-pads/b2/azimuth-marks.json),
+out/screens/fleet-pads/b2-markings/, looked at: azimuth-s1-wordmark-pad-frosted (AZIMUTH whole, every letter,
+paled evenly by the frost's veil on the grey frosted carbon: no dash - builder 1's same view broke it into dashes),
+azimuth-s1-roundel-pad-frosted (the compass star in its two rings, 1.2 m: reads), azimuth-s1-wordmark-space-unfrosted
+(crisp yellow on the carbon), azimuth-s1-roundel-space-unfrosted, azimuth-whole-pad-frosted,
+azimuth-whole-space-unfrosted, solstice-whole-pad-frosted. FROM THE TURNTABLE THE AZIMUTH'S MARKS DO NOT READ (a
+miss of the item): out/screens/fleet-pads/b2-turntable/azimuth-pathfinder/menu-turntable.png (the game's menu,
+1280 x 720, pages of 1a7de7cd which holds b3447d4c; FLEET_TURNTABLE_ONLY=azimuth-pathfinder,solstice-kestrel) shows
+the first stage from between the wordmark's two azimuths (0 and 180 degrees; the roundels at 90 and 270), and under
+the prelaunch frost's veil the letters, about 12 px there, are pale on the pale frosted carbon; the yellow bands
+read. The Solstice's (solstice-kestrel/menu-turntable.png): its roundel reads, its wordmark pale and nearly edge-on.
+NEXT for it: the wordmarks at four azimuths (0, 90, 180, 270: each spans 60 degrees and the roundels stand above
+them, 12.8 to 14.0 m against 3.1 to 12.1 m), or at the azimuth the menu's camera opens on; and a thinner veil over
+the ink than the skin's (the ink's frost is capped at a third: on carbon that is what greys the yellow).
 
 ### Item 5: request fleet-data-9 (NOT COMMITTED; the lead's decisions)
 
@@ -136,9 +156,19 @@ G-buffer + shadow 0.062 to 0.384 ms against 0.5; vehicle lines as before). The l
 in Ka Lae tower and Madrakah fill: there the neighbours ARE in sight (the tower view looks west-north-west and up,
 at LC-3, LC-6, LC-9 and LC-2 on the horizon; the Madrakah fill view along the row), a few pixels to a hundred each,
 about 0.9 us an item. Nothing of them may be left out without moving pixels (pad-noon and pad-sunset show the
-neighbours). NEXT (written, not yet measured): the item path makes no object (kept objects, the library's exact
-arithmetic: the same bits), and an ordinary structure whose drawn LOD is the LOD that casts is one item in the
-drawn batch, which now draws its casters into the shadow maps, instead of two.
+neighbours). 31961b67: the item path makes no object (kept objects, the library's exact arithmetic: the same
+bits), and an ordinary structure whose drawn LOD is the LOD that casts is one item of the drawn batch, which now
+draws its casters into the shadow maps, instead of two. Measured again (pages of 6993c500, which holds it; class gpu,
+three cpu jobs and a stack running): Ka Lae fill 0.265 against 0.190 alone (x1.39), Ka Lae tower 0.460 against
+0.175 (x2.63), Madrakah fill 0.205 against 0.100 (x2.05), Madrakah tower 0.090 against 0.210 - the load's noise is
+of the order of a tenth of a millisecond (the same 412 items measured 0.245 to 0.500 ms in four views of one run),
+the change's gain under it. THE LINE (7f3707db, held in the spec after the GPU lines): the site's update p50 with
+every pad under x3 + 0.05 ms of the first pad alone - both runs' figures are under it; the spec was not run again
+with the new value. Every GPU line and the vehicle's update line held in both runs (site G-buffer + shadow at most
+0.391 ms, vehicle shadows 0.263, vehicle update p50 at most 0.190 ms). A pad out of sight costs nothing a frame;
+a pad in sight costs its items, about a microsecond each. To go further without moving a pixel: a far pad's
+coarsest LODs merged into one model per shadow class (a pad seen from kilometres away is then a handful of items),
+not begun.
 
 ## Builder 1
 
