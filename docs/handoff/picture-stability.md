@@ -24,6 +24,58 @@ Step 1 - the curve written (tonemap.ts HUE_SHOULDERS, looks 4-6 behind the
 handle), the meter's readback knobs (item 4) written, the scenes of items 1 and 2 written in pictureStability.spec.ts
 (c4-*, k-cabin-*); j0 (the image gate on HEAD before the first commit) queued. Context: about 75 % left.
 
+### Round 4, what is built and why
+
+- ITEM 1, THE HUE-TRUE SHOULDER (292d809b; post/tonemap.ts HUE_SHOULDERS, `hueShoulderGrey`, `agxHueShoulder`; looks 4,
+  5, 6; `corelook=4|5|6` only with `coredebug=1`, `__core.setLook`; the game's look is still 3).
+  - (a) THE KNEE: 0.7 pre-exposed on the brightest channel of AgX's inset primaries (display-linear 0.692, 217 of 255
+    for a grey; within the lead's 0.6 to 0.7 of display white, at its top, where the fewest pixels lie over it: of
+    the 33 references' pixels 3.4 % have their largest channel at 217 and over, 4.6 % at 210, 8.3 % at 190;
+    out/scratch/picture-stability-4/kneeHist.mjs). At and under it the shader runs look 3's statements and nothing
+    else (the shoulder's block follows them and replaces their value only over the knee); looks 1-3's texts are
+    byte-identical to before (out/scratch/picture-stability-4/sameText.ts). A colour whose brightest inset channel
+    is over the knee shows at 217 or more in its brightest channel under look 3 (the outset's rows and the look's
+    saturation never lower the brightest channel; unit-tested on 20,000 colours), so a pixel under 217 in a
+    reference cannot change; the measure takes 215 (the pass's triangular dither moves a level by one).
+  - (b) THE SHOULDER: d(m) = 1 - r (1 + (m - 0.7) g / (p r))^-p, r = 1 - d(0.7), g = CAMERA_GAIN (look 2's line's
+    slope): C1 at the knee, monotone, under 1 everywhere (1 - d halves every 1/p stops far over the knee). Look 4,
+    p 0.4: 1, 2, 4, 8, 16 x sunlit white at 232.7, 241.6, 245.7, 248.2, 250.0 (look 3: 244.9, 249.4, 252.5, 254.4,
+    255); look 5 (shorter, p 0.7): 235.3, 246.0, 250.1, 252.1, 253.3; look 6 (longer, p 0.28): 230.9, 238.5, 242.3,
+    244.8, 246.8. Plots: out/screens/picture-stability-4/ramps/grey-levels.png and grey-levels-top.png.
+  - (c) THE PATH TO WHITE: the curve acts on the brightest inset channel; the colour is the pixel's colour at the knee's
+    brightness (its inset primaries scaled until the brightest is at 0.7, through look 2's lines: what look 3 shows of
+    it there), lifted by d(m)/d(0.7) on its own ray (ratios kept: its hue through the look and the outset is the
+    knee's), and mixed toward the grey d(m) by w = ((d(m) - d(0.7)) / r)^2 (0 with no slope at the knee, 1 only at
+    white). The largest OKLab hue drift from luminance 0.25 to 64 (out/screens/picture-stability-4/ramps/
+    hue-table.txt; colour-ramps.png): look 3 twists the plasma's orange by +36 deg (toward yellow), the plume's shear
+    +34, afterburn +27, a sunset sky +30, a sky blue -26 (toward cyan), the plasma's pink -13; look 4 at most 6.3
+    deg for every one of them and the primaries (red 6.3 toward magenta, never toward yellow; blue 2.4, never toward
+    cyan). The residual drift is the mix toward white in linear light as OKLab sees it.
+  - (d) WHAT READ "WHITE": the bloom's clip, BLOOM_CLIP = LONG_SHOULDER.white x 2^10 = 16,384 pre-exposed: a number in
+    exposed units, it does not move (under look 4, 16 pre-exposed is 250). The meter's rules do not follow the look
+    (MeterInput.look is 1 or 2); what in them was written about the display's white: the incident-light bound puts a
+    white card square to the sun at 0.93 pre-exposed, "a tenth of a stop under sunlit white, where the long shoulder
+    begins" - under look 4 that card shows at 230 (look 3: 241); the cabin's window rule shows the world's 90th
+    percentile at INTERIOR_FAR_STOPS (1.44 pre-exposed: look 3 248, look 4 239); METER2's SUNLIT_OVER_WHITE and
+    HIGHLIGHT_CAP are scene luminances against the sun's white and mid-grey, not the display's. None is changed: a
+    re-tuning of the incident margin (the card at the knee would need 0.5 EV more exposure) is the lead's choice.
+  - (e) The HUD and the menu are DOM over the canvas (src/ui, src/shell) and do not pass through the curve; the
+    overlays drawn into the canvas after the pass (the cockpit's tunnel vision) do not either. The cabin's MFDs are
+    scene emitters (drawn into the G-buffer by the cockpit) and do. The scrim step reads the bloom's down chain in
+    scene-linear before the display transform: its code is unchanged, its backdrop is toned by the curve in use.
+- ITEM 3 (292d809b, OFF until the lead chooses): post/exposure.ts EMITTER_AIM_PERCENTILE 0.98, EMITTER_AIM_PRE_EXPOSED 8,
+  `drawnPercentile`; by night (1 - the weight of the rules under the sun) rule 7 aims, by its own weight, the 98th
+  percentile of the drawn emitter's samples within 4 stops of its level at 8 pre-exposed (look 4: 248); by day the
+  aim has no weight. MeterInput.emitterAim, the core's stage `meterEmitterAim` (setStages).
+- ITEM 4 (292d809b, the knobs; the default as before until measured): exposureMeter.ts MeterReadback {on, every,
+  mapDelay} in the live loop; deterministic mode reads every frame at once (the references' metering untouched);
+  the stage `meterReadback`; `__core.setMeterReadback`; core.perf.spec.ts CORE_PERF_AB=meterReadback,every=3,mapDelay=2.
+  The replay of a cadence on round 3's recorded flights (out/scratch/picture-stability-4/cadence.ts: the meter's rules
+  and its adaptation frame by frame with the histograms of the frame a cadence would have): f-sunrise-moon, 1-s rise
+  2.676 EV every frame -> 2.686 (every 3), 2.690 (mapped 2 late), 2.686 (both); the exposure within 0.10 EV of every
+  frame's; e-plume-night 4.321 / -0.800 unchanged, within 0.09 EV. The bound promised: the one-second EV changes
+  within 0.05 EV of reading every frame, the exposure within 0.15 EV frame by frame.
+
 ## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
 
 STATE (the newest line is the truth): step 10 - j7 FLOWN (the four coast checkpoints against the references the lead
