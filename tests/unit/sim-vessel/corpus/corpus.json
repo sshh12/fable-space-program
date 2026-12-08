@@ -357,7 +357,7 @@
   "defsHash": "3e39b58c2e2b6f6a",
   "bytes": 2140,
   "parts": 5,
-  "stateHash": "8d61ce8784ba51c3"
+  "stateHash": "bc75df7a6a1ef276"
  },
  {
   "file": "fleet-pad-azimuth-pathfinder.v5.bin",
@@ -436,6 +436,159 @@
   "scene": "fleet-orbit-pelican",
   "version": 5,
   "defsHash": "3e39b58c2e2b6f6a",
+  "bytes": 2172,
+  "parts": 9,
+  "stateHash": "3c037e44798f4359"
+ },
+ {
+  "file": "lander-touchdown-60.v6.bin",
+  "scene": "lander-touchdown-60",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 2874,
+  "parts": 9,
+  "stateHash": "a022d0b21d8caa8f"
+ },
+ {
+  "file": "lander-touchdown-150.v6.bin",
+  "scene": "lander-touchdown-150",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 2876,
+  "parts": 9,
+  "stateHash": "be8a07226b16c7fd"
+ },
+ {
+  "file": "capsule-peak-heating.v6.bin",
+  "scene": "capsule-peak-heating",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 1614,
+  "parts": 2,
+  "stateHash": "fca5541104f6c0e2"
+ },
+ {
+  "file": "stack-mid-staging.v6.bin",
+  "scene": "stack-mid-staging",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 7866,
+  "parts": 38,
+  "stateHash": "99972572bb668b03"
+ },
+ {
+  "file": "coasting.v6.bin",
+  "scene": "coasting",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 2131,
+  "parts": 5,
+  "stateHash": "9ed07eb77ef87f5c"
+ },
+ {
+  "file": "stack-ascent.v6.bin",
+  "scene": "stack-ascent",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 8100,
+  "parts": 38,
+  "stateHash": "a6c9b38a178654e6"
+ },
+ {
+  "file": "coasting-ended.v6.bin",
+  "scene": "coasting-ended",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 2141,
+  "parts": 5,
+  "stateHash": "bc75df7a6a1ef276"
+ },
+ {
+  "file": "coasting-welded.v6.bin",
+  "scene": "coasting-welded",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 959,
+  "parts": 1,
+  "stateHash": "cf78afc46e97017f"
+ },
+ {
+  "file": "fleet-pad-azimuth-pathfinder.v6.bin",
+  "scene": "fleet-pad-azimuth-pathfinder",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 3185,
+  "parts": 17,
+  "stateHash": "1234135c9b3c13c0"
+ },
+ {
+  "file": "fleet-pad-solstice-kestrel.v6.bin",
+  "scene": "fleet-pad-solstice-kestrel",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 5001,
+  "parts": 26,
+  "stateHash": "bda4b111c7ea6477"
+ },
+ {
+  "file": "fleet-pad-solstice-atoll.v6.bin",
+  "scene": "fleet-pad-solstice-atoll",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 4634,
+  "parts": 27,
+  "stateHash": "88c43ef108097d76"
+ },
+ {
+  "file": "fleet-pad-solstice-pelican.v6.bin",
+  "scene": "fleet-pad-solstice-pelican",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 4121,
+  "parts": 23,
+  "stateHash": "55081ca1bbcd695d"
+ },
+ {
+  "file": "fleet-pad-meridian-egret.v6.bin",
+  "scene": "fleet-pad-meridian-egret",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 6543,
+  "parts": 40,
+  "stateHash": "52906b22c0beb472"
+ },
+ {
+  "file": "fleet-pad-meridian-albatross.v6.bin",
+  "scene": "fleet-pad-meridian-albatross",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 6484,
+  "parts": 43,
+  "stateHash": "d94a5e1b35f7790b"
+ },
+ {
+  "file": "fleet-pad-meridian-pelican-heavy.v6.bin",
+  "scene": "fleet-pad-meridian-pelican-heavy",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 6209,
+  "parts": 38,
+  "stateHash": "f0ca45b1f07248db"
+ },
+ {
+  "file": "fleet-orbit-kestrel-lf.v6.bin",
+  "scene": "fleet-orbit-kestrel-lf",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
+  "bytes": 2571,
+  "parts": 10,
+  "stateHash": "57cab892a1faebec"
+ },
+ {
+  "file": "fleet-orbit-pelican.v6.bin",
+  "scene": "fleet-orbit-pelican",
+  "version": 6,
+  "defsHash": "5b8bd5fb547d4b1c",
   "bytes": 2172,
   "parts": 9,
   "stateHash": "3c037e44798f4359"

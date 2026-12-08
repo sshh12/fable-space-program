@@ -111,6 +111,25 @@ export const GUARD_PINS: Readonly<Record<string, string>> = {
   'tests/unit/sim-vessel/corpus/lander-touchdown-60.v5.bin': '3a4ae377e5570955bb3f74e826b18dacaf5c76b7bacb7eff0e4c707393d446a7',
   'tests/unit/sim-vessel/corpus/stack-ascent.v5.bin': '81831db91959e2673b7c4f9c44ae701db28a4bd4ed622cf511de5554bcf13148',
   'tests/unit/sim-vessel/corpus/stack-mid-staging.v5.bin': '50b225e64acb2371a271d62ae55d57b00147718507c8c3c19b8f46bee18d4d85',
+  // Vessel codec version 6 (contact-docking builder 22, request contact-docking-14: the identity block), written from the
+  // export of 02b03479; 'coasting-welded' states an origin, a count and a solo id. None of the pins above replaced.
+  'tests/unit/sim-vessel/corpus/capsule-peak-heating.v6.bin': '5dff03ea5fd2b8e4861a8bca636ee5ebe1e0af3aad98b823482ec5083835464c',
+  'tests/unit/sim-vessel/corpus/coasting-ended.v6.bin': '6333a64256c913afaf5e27753e8bdc90b2e5849ff62d4367c8c599122b937bbe',
+  'tests/unit/sim-vessel/corpus/coasting-welded.v6.bin': '707dca8683bd8eac53d651da4b54938cdc4ac30101cb924c0a32320637fa1e18',
+  'tests/unit/sim-vessel/corpus/coasting.v6.bin': '5757d5b01edd068d388bd38d66d762aff2cba9cc374b1b5b5a668626fdb76c07',
+  'tests/unit/sim-vessel/corpus/fleet-orbit-kestrel-lf.v6.bin': '9cc6cc3ba824f32cc985edd333eaff4cf31e4f883d4109e20071470511c78cd7',
+  'tests/unit/sim-vessel/corpus/fleet-orbit-pelican.v6.bin': '63d8bc2e81f09b375bd5cc0db4ad4ca846ea179ef45a10a24e0dd2b724998efe',
+  'tests/unit/sim-vessel/corpus/fleet-pad-azimuth-pathfinder.v6.bin': 'b5beb116c744747fa0d87d9abfcabf68d9a08c25941d305d0638360f279b533d',
+  'tests/unit/sim-vessel/corpus/fleet-pad-meridian-albatross.v6.bin': '860f9c8626aa14958234454d01b3ebaa9d24938c63be867fa04cdf9b1938c03e',
+  'tests/unit/sim-vessel/corpus/fleet-pad-meridian-egret.v6.bin': '0d6a24e947d5802e7e36df25e0bc472c80b7462f5e75eeb3c84770ef5319a269',
+  'tests/unit/sim-vessel/corpus/fleet-pad-meridian-pelican-heavy.v6.bin': '1039e6f7fb559db3c646186e4540c15579e1b0fd8d0fb814cde9b87d8f87c6c1',
+  'tests/unit/sim-vessel/corpus/fleet-pad-solstice-atoll.v6.bin': 'a3d920b508dcdfacbf7d579d3414ca4c51443902c5382dab5aef64ffdf7d7c5f',
+  'tests/unit/sim-vessel/corpus/fleet-pad-solstice-kestrel.v6.bin': '27cf6ca9abc8e73c5ef6f581738016762decd81c8e07ea64efa9f59d76e6e804',
+  'tests/unit/sim-vessel/corpus/fleet-pad-solstice-pelican.v6.bin': '7fbf9499036d36a9a9597e73be6fd984dc946df5102c8035c1bd30c4ea836a02',
+  'tests/unit/sim-vessel/corpus/lander-touchdown-150.v6.bin': 'e58b9805dc3e348742978b88d5e14e0fa49b1ff4251cb791a6f121901ee22e52',
+  'tests/unit/sim-vessel/corpus/lander-touchdown-60.v6.bin': 'a102f6eaeef67a6a0a9b3fb9072e9158bad93121998ed6789ff2b5bb2b5ce14a',
+  'tests/unit/sim-vessel/corpus/stack-ascent.v6.bin': 'c3e9858669dda4c035f5a6d5de2df38dc4fc7f04b98a03776ba3f2fdb015556b',
+  'tests/unit/sim-vessel/corpus/stack-mid-staging.v6.bin': 'a944d600a0440fe1d21d32f579c8d25b8d2368418a06ffdc2b391ddb9885a004',
 };
 
 const WHO =
