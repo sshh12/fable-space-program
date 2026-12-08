@@ -1,0 +1,15 @@
+{
+  "$comment": "Jupiter's cloud deck (planet-render round 1; src/render/giants reads this file for every body with surface 'none': render/<id>.deck.json). The deck is the 1-bar ellipsoid of BodyDef.shape, its albedo the cloud-top map of the descriptor named here, turned with the body's rotation model (System III) and moved by the zonal winds below as a two-phase flow of the stated period. Keys that begin with '$' are notes.",
+  "deck": {
+    "maps": "jupiter.maps.json",
+    "map": "cloudTop",
+    "zonalWind": {
+      "$source": "Eastward wind relative to System III, m/s, at planetographic latitude: approximate values read from the published Cassini / Voyager profile (Porco et al. 2003, Science 299, 1541, fig. 7; Limaye 1986, Icarus 65, 335) at its jets and between them, to about 20 m/s and 1 degree. Linear between the points; 0 at the poles.",
+      "latitude": "planetographic",
+      "latitudeDeg": [-90, -72, -65, -61, -57, -53, -48, -45, -41, -37, -34, -31, -27, -24, -20, -17, -12, -7, -3, 0, 3, 7, 12, 17, 21, 23.7, 26, 29, 31, 33, 35, 38, 40, 43, 46, 48, 52, 56, 60, 65, 72, 90],
+      "eastwardMps": [0, 10, 30, 5, 35, -15, 30, -10, 25, -15, 40, -20, 40, 15, -10, -60, 0, 130, 90, 80, 95, 130, 15, -25, 30, 150, -15, 30, 10, -10, 25, -10, 25, -10, 30, 10, 25, 15, 25, 10, 10, 0]
+    },
+    "$flowPeriodHours": "The two phases of the flow restart every 4 h of universe time: no point of the map is ever further than |omega| x period / 2 from where the map holds it (0.94 degrees at the 23.7 N jet; tests/unit/giants/shellData.test.ts states the bound).",
+    "flowPeriodHours": 4
+  }
+}

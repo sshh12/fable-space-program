@@ -1,0 +1,21 @@
+{
+  "$comment": "Saturn's cloud deck and rings (planet-render round 1; src/render/giants reads this file for every body with surface 'none': render/<id>.deck.json). The deck is the 1-bar ellipsoid of BodyDef.shape, its albedo the cloud-top map of the descriptor named here, turned with the body's rotation model and moved by the zonal winds below as a two-phase flow of the stated period. The rings' radii are BodyDef.rings'; their optical depth and colour by radius the strip named here. Keys that begin with '$' are notes.",
+  "deck": {
+    "maps": "saturn.maps.json",
+    "map": "cloudTop",
+    "zonalWind": {
+      "$source": "Eastward wind relative to the rotation model (Voyager System III, 10 h 39 min 22 s), m/s, at planetographic latitude: approximate values read from the published Voyager / HST profile (Sanchez-Lavega, Rojas & Sada 2000, Icarus 147, 405, fig. 7) at its jets and between them, to about 30 m/s and 1 degree; the southern hemisphere taken as the mirror of the northern one. Linear between the points; 0 at the poles.",
+      "latitude": "planetographic",
+      "latitudeDeg": [-90, -84, -78, -74, -70, -66, -62, -60, -55, -51, -47, -43, -40, -35, -30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30, 35, 40, 43, 47, 51, 55, 60, 62, 66, 70, 74, 78, 84, 90],
+      "eastwardMps": [0, 20, 100, 120, 20, 0, 80, 60, -5, 20, 100, 10, -10, 30, 90, 160, 240, 320, 380, 420, 430, 420, 380, 320, 240, 160, 90, 30, -10, 10, 100, 20, -5, 60, 80, 0, 20, 120, 100, 20, 0]
+    },
+    "$flowPeriodHours": "The two phases of the flow restart every hour of universe time: no point of the map is ever further than |omega| x period / 2 from where the map holds it (under a degree; tests/unit/giants/shellData.test.ts states the bound).",
+    "flowPeriodHours": 1
+  },
+  "rings": {
+    "maps": "saturn.maps.json",
+    "map": "saturn-rings",
+    "$phase": "Phase function of a ring particle (each ring element scatters as a classical many-particle layer of the strip's optical depth: Chandrasekhar's single-scattering reflection on the lit face, diffuse transmission on the unlit one). Two Henyey-Greenstein lobes: the macroscopic icy particles of the A and B rings scatter backwards (g about -0.3 to -0.4: Dones, Cuzzi & Showalter 1993, Icarus 105, 184, the HG fits to Voyager photometry of the A ring); the dust mixed into them sends a share forwards (the rings brighten towards the Sun: Cuzzi et al. 2009, 'Ring particle composition and size distribution', in Saturn from Cassini-Huygens, Springer, section 15.2). Approximate, to the precision of a picture. The single-scattering albedo of the particles is the strip's colour (NSSDC region albedos, tinted by the bake).",
+    "phase": { "backwardG": -0.35, "forwardG": 0.7, "forwardShare": 0.08 }
+  }
+}

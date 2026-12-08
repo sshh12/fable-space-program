@@ -1,0 +1,15 @@
+{
+  "$comment": "Neptune's cloud deck (planet-render round 1; src/render/giants reads this file for every body with surface 'none': render/<id>.deck.json). The deck is the 1-bar ellipsoid of BodyDef.shape, its albedo the cloud-top map of the descriptor named here, turned with the body's rotation model and moved by the zonal winds below as a two-phase flow of the stated period. Keys that begin with '$' are notes.",
+  "deck": {
+    "maps": "neptune.maps.json",
+    "map": "cloudTop",
+    "zonalWind": {
+      "$source": "Eastward wind relative to the rotation model (Voyager, 16.11 h), m/s, at planetographic latitude: the symmetric Voyager profile (Sromovsky et al. 1993, Icarus 105, 140, their polynomial fit and fig. 9), read at 10-degree steps to about 30 m/s: the strongest retrograde equatorial jet of the solar system and prograde jets near 70 degrees. Linear between the points; 0 at the poles.",
+      "latitude": "planetographic",
+      "latitudeDeg": [-90, -80, -70, -60, -50, -40, -30, -20, -10, 0, 10, 20, 30, 40, 50, 60, 70, 80, 90],
+      "eastwardMps": [0, 120, 250, 160, 30, -100, -220, -320, -380, -400, -380, -320, -220, -100, 30, 160, 250, 120, 0]
+    },
+    "$flowPeriodHours": "The two phases of the flow restart every 0.3 h of universe time: no point of the map is ever further than |omega| x period / 2 from where the map holds it (under a degree; tests/unit/giants/shellData.test.ts states the bound).",
+    "flowPeriodHours": 0.3
+  }
+}

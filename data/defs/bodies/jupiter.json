@@ -58,7 +58,7 @@
     "meanColor": [0.5258, 0.5268, 0.4354],
     "geometricAlbedo": 0.52,
     "surface": null,
-    "atmosphere": null,
+    "atmosphere": { "$ref": "../render/jupiter.atmosphere.json" },
     "clouds": null,
     "ocean": null
   }

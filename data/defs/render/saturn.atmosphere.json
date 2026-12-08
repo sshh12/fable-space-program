@@ -1,0 +1,22 @@
+{
+  "$comment": "Saturn's scattering shell over its cloud deck (planet-render round 1). The ground of this atmosphere is the deck: the 1-bar ellipsoid of BodyDef.shape. Altitudes are taken in the body's space scaled so that the ellipsoid is the sphere of BodyDef.radius (ARCHITECTURE 18.6 as amended on 2026-12-08): the shell is 3.5 % thicker than stated at the equator and 6.6 % thinner at the poles. Keys that begin with '$' are notes and are dropped by the loader.",
+  "$sources": {
+    "rayleighScattering": "Computed, not looked up (tests/unit/giants/shellData.test.ts recomputes it): beta = N sum_i x_i sigma_i, sigma_i = 24 pi^3 / (lambda^4 NL^2) ((n_i^2 - 1) / (n_i^2 + 2))^2 F_K,i at lambda = 650 / 550 / 444 nm (the band centres that the ratios of earth.atmosphere.json's Rayleigh coefficients imply for a lambda^-4 law). N = p / (k T) at p = 1 bar, T = 134 K; mole fractions H2 0.963, He 0.0325 (NASA NSSDC Saturn fact sheet). Refractivity at STP: H2 Peck & Huang (1977), J. Opt. Soc. Am. 67, 1550; He Mansfield & Peck (1969), J. Opt. Soc. Am. 59, 199. King factor H2 1.0378 (Bates 1984), He 1.",
+    "rayleighScaleHeight": "59.5 km, the scale height of the body's physical atmosphere (data/defs/bodies/saturn.json atmosphere.scaleHeight; NSSDC fact sheet).",
+    "topAltitude": "600 km: 10 scale heights (docs/research/v2/solar-system.md section 3 gives 500 km).",
+    "mieScattering": "0: the haze that gives Saturn its yellow is in the deck's colour (the Cassini map), not modelled as a scatterer in this round. The Mie scale height is the gas's (it must not be 0).",
+    "ozoneAbsorption": "The model's one absorbing gas layer (a tent profile about ozoneCenterAltitude): none on Saturn in the visible bands.",
+    "groundAlbedo": "Mean albedo of the deck after the load normalisation (src/render/giants/photometry.ts), rounded; it only feeds the multiple scattering's ground bounce."
+  },
+  "topAltitude": 600000,
+  "rayleighScattering": [0.0000026548, 0.0000052555, 0.000012726],
+  "rayleighScaleHeight": 59500,
+  "mieScattering": 0,
+  "mieAbsorption": 0,
+  "mieScaleHeight": 59500,
+  "miePhaseG": 0.7,
+  "ozoneAbsorption": [0, 0, 0],
+  "ozoneCenterAltitude": 0,
+  "ozoneHalfWidth": 59500,
+  "groundAlbedo": 0.68
+}

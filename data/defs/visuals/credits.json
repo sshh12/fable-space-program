@@ -710,6 +710,61 @@
       "bodies": [
         "Venus"
       ]
+    },
+    {
+      "id": "nssdc-giant-fact-sheets",
+      "category": "Planets and moons",
+      "title": "Jupiter, Saturn, Uranus and Neptune Fact Sheets (composition, temperature and scale height at 1 bar: the giants' scattering shells)",
+      "author": "NASA Space Science Data Coordinated Archive (D. R. Williams)",
+      "url": "https://nssdc.gsfc.nasa.gov/planetary/factsheet/",
+      "licence": "Public domain (NASA)",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "attribution": "Giant planets' atmospheres: NASA NSSDCA Planetary Fact Sheets",
+      "bodies": ["Jupiter", "Saturn", "Uranus", "Neptune"]
+    },
+    {
+      "id": "lit-gas-refractivity",
+      "category": "Planets and moons",
+      "title": "Refractive indices of hydrogen, helium and methane and the depolarisation of hydrogen (the Rayleigh scattering of the giants' shells, computed from them)",
+      "author": "E. R. Peck and S. Huang (1977), J. Opt. Soc. Am. 67, 1550; C. R. Mansfield and E. R. Peck (1969), J. Opt. Soc. Am. 59, 199; M. Sneep and W. Ubachs (2005), J. Quant. Spectrosc. Radiat. Transfer 92, 293; D. R. Bates (1984), Planet. Space Sci. 32, 785",
+      "url": "https://ui.adsabs.harvard.edu/abs/1977JOSA...67.1550P",
+      "licence": "Published measurements, cited (values from the literature; no licence applies to them)",
+      "licenceUrl": "https://ui.adsabs.harvard.edu/abs/2005JQSRT..92..293S",
+      "attribution": "Rayleigh scattering of H2, He and CH4: Peck & Huang 1977; Mansfield & Peck 1969; Sneep & Ubachs 2005; Bates 1984",
+      "bodies": ["Jupiter", "Saturn", "Uranus", "Neptune"]
+    },
+    {
+      "id": "lit-methane-absorption",
+      "category": "Planets and moons",
+      "title": "Methane absorption coefficients from 300 to 1000 nm (the methane of the ice giants' shells, band means) and the tropopauses of Uranus and Neptune",
+      "author": "E. Karkoschka (1994), Icarus 111, 174; G. F. Lindal et al. (1987), J. Geophys. Res. 92, 14987; G. F. Lindal (1992), Astron. J. 103, 967",
+      "url": "https://ui.adsabs.harvard.edu/abs/1994Icar..111..174K",
+      "licence": "Published measurements, cited (values from the literature; no licence applies to them)",
+      "licenceUrl": "https://ui.adsabs.harvard.edu/abs/1994Icar..111..174K",
+      "attribution": "Methane absorption: Karkoschka 1994; tropopauses: Lindal et al. 1987, Lindal 1992",
+      "bodies": ["Uranus", "Neptune"]
+    },
+    {
+      "id": "lit-giant-zonal-winds",
+      "category": "Planets and moons",
+      "title": "Zonal wind profiles of the giant planets (the drift of their cloud decks)",
+      "author": "C. C. Porco et al. (2003), Science 299, 1541; S. S. Limaye (1986), Icarus 65, 335; A. Sanchez-Lavega, J. F. Rojas and P. V. Sada (2000), Icarus 147, 405; L. A. Sromovsky and P. M. Fry (2005), Icarus 179, 459; L. A. Sromovsky et al. (1993), Icarus 105, 140",
+      "url": "https://ui.adsabs.harvard.edu/abs/2003Sci...299.1541P",
+      "licence": "Published measurements, cited (values read from the published profiles; no licence applies to them)",
+      "licenceUrl": "https://ui.adsabs.harvard.edu/abs/2003Sci...299.1541P",
+      "attribution": "Zonal winds: Porco et al. 2003; Limaye 1986; Sanchez-Lavega et al. 2000; Sromovsky & Fry 2005; Sromovsky et al. 1993",
+      "bodies": ["Jupiter", "Saturn", "Uranus", "Neptune"]
+    },
+    {
+      "id": "lit-saturn-ring-photometry",
+      "category": "Planets and moons",
+      "title": "Phase functions of Saturn's ring particles (the rings' backward and forward scattering)",
+      "author": "L. Dones, J. N. Cuzzi and M. R. Showalter (1993), Icarus 105, 184; J. N. Cuzzi et al. (2009), Ring particle composition and size distribution, in Saturn from Cassini-Huygens, Springer",
+      "url": "https://ui.adsabs.harvard.edu/abs/1993Icar..105..184D",
+      "licence": "Published measurements, cited (values from the literature; no licence applies to them)",
+      "licenceUrl": "https://ui.adsabs.harvard.edu/abs/1993Icar..105..184D",
+      "attribution": "Ring photometry: Dones, Cuzzi & Showalter 1993; Cuzzi et al. 2009",
+      "bodies": ["Saturn"]
     }
   ]
 }
