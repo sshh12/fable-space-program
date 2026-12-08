@@ -86,8 +86,22 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   the menu's budget: request cockpit-24 (the atlas's copy by bands of rows). A MISTAKE OF THIS BUILDER, UNDONE: the
   text of cockpit-24 was first written over picture-stability's cockpit-23.md (listed, then overwritten); restored
   from HEAD's text with Write within minutes (git diff empty), nothing committed over it; told to the lead.
-  QUEUED: the mission through the menu to MAX_Q on the dev server (class gpu; the changed spec's short flight: the
-  legs not judged there); log b5-m6-mission-menu-maxq.log. THE IMAGE GATE waits for the lead's manifest commit.
+  THE MISSION THROUGH THE MENU TO MAX_Q (dev server, pages of 1d4e4b71; log b5-m6-mission-menu-maxq.log): RED
+  BEFORE THE LEGS - "the launch went to the home pad": lc-4, not lc-1. Since 864e750b the whole fleet is offered,
+  the list opens on the beginner's craft (the Pathfinder, LIGHT) and the shell recommends its pad. The lead's word:
+  the specs NAME THEIR CRAFT (5180653b: menuDriver.ts `focusCraft`; the mission flies `meridian-lunar` to lc-1; the
+  legs take LEGS_CRAFT and record the craft and pad flown). RUNS l2 AND l2t FLEW THE PATHFINDER TO lc-4: their
+  clean transit is the Pathfinder's; the lunar stack's (B25's own case) is to be flown.
+  THE ASK AHEAD FOLLOWS THE SHELL (the lead's word): src/shell exports `offeredVehicles` and `recommendedPad` (a
+  pure extraction, 1cc68a64, the shell's unit suite 200 passed; its browser specs flying); the key asks for the
+  craft the menu opens on and its recommended pad (menu.ts `openingChoice`, 27dd471b) and every focus of the shell
+  asks for its craft and pad (`focusMoved`, 5180653b). UNFLOWN: the proof is the legs at both ends, cold, in
+  gpu-quiet (script out/scratch/app-integration-1/legs-both.sh).
+  THE IMAGE GATE (compare only, against the lead's 2b996dcf; pages of 72ee29c1, which hold 8174a361; log
+  b5-g1-image-gate.log): 31 OF 33 CLEAN; pad-noon (1,666 px) and pad-sunset (2,012 px) differ on all three loads,
+  the diff only on a pad's structures in the distance: the pads' new hardware (f60c17d6), the pads' builder's to
+  report. Nothing of B26 or B22 shows (no checkpoint is a transit or blend frame).
+  NEW, UNFLOWN: tests/browser/app/firstViews.perf.spec.ts (B24 on the direct path begun in the cabin).
   ITEM 1 (request -38) BUILT, NOT FLOWN YET: on the menu path `features.ocean.beginNearSea()` before the starts
   (the near sea compiles beside the core's lighting from the first moment) and `renderer.warm({ first:
   titlePicturePipeline })` (startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the
