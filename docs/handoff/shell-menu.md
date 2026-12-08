@@ -2,6 +2,15 @@
 
 ## MENU-ROUND (2026-12-08, builder of the round `menu-round`; packages shell-menu and session-switch) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 10 (context: about 545k tokens used): THE WHOLE MENU SUITE IS GREEN (tests/browser/menu and
+tests/browser/shell but the recorder; class gpu; three jobs of 14.1, 15.9 and 16.4 min, each under the 20): J1 11 of
+11 (pages of 75e86e23), J2 19 of 19 (70564adc), J3 38 passed and 10 skipped (88e0b824; log
+out/scratch/menu-round/logs/g6-suite-j3.log) - 68 PASSED, 0 FAILED, 10 SKIPPED BY THEIR OWN SWITCHES (cards.spec's
+render and explore.spec's six: EXPLORE=1 / a card's recording; baseline-look: BASELINE_EXPECT_LOOK; baseline-tooling
+two: BASELINE_TOOLING_PROOF). THE THREE PAGES ARE THREE HEADS (other builders committed between the jobs); EACH HOLDS
+1b4ef5d8, THE ROUND'S LAST COMMIT OF src/shell, labs/shell AND tests/browser/menu - THE SHELL'S CODE IS THE SAME IN
+ALL THREE. ITEM 5's C FLOWN: flows.spec #27 (the briefing of a pad without its model on the lab's `&bare=lc-2`) green.
+The image gate (compare only) queued: log g7-image-gate.log.
 STATE, step 9 (context: about 510k tokens used): SUITE J2 GREEN - 19 of 19 in 15.9 min (class gpu, PAGES OF 70564adc,
 which hold 1b4ef5d8 and every later commit of this round; log out/scratch/menu-round/logs/g5-suite-j2.log): displays 4,
 hostile 2, legibility 3 of 3 (DAY, STATES AND NIGHT: no text under 4.5:1), menu 4, settings 3, startView (ITEM 5's B
