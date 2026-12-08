@@ -2,8 +2,11 @@
 
 ## ROUND 4 (builder of round 4, 2026-12-08; the lead's decision: the display curve gets a shoulder, nothing under the knee moves)
 
-ITEM 1, FOR THE LEAD'S EYES (the newest line is the truth): sheets NOT YET FLOWN - they will be
-out/screens/picture-stability-4/curve-sheets/ (REFERENCE | NEW, six a sheet) and the ramps are made:
+ITEM 1, FOR THE LEAD'S EYES (the newest line is the truth): THE SHEETS OF THE FIRST 17 CHECKPOINTS ARE MADE
+(j1a, pages of dfb1823b): out/screens/picture-stability-4/curve-sheets/sheet-look4-1..3.png (REFERENCE | NEW, six a
+sheet; on each the count against the reference and THE CURVE ALONE - look 4 against look 3 on the same load - with
+the pixels under the knee that changed: 0 on all 17); the other 16 (j1b) are being flown. Crops of the largest
+change: out/screens/picture-stability-4/curve-crops/. The ramps are made:
 out/screens/picture-stability-4/ramps/ (grey-levels.png, grey-levels-top.png, colour-ramps.png). PROPOSAL (look 4,
 `corelook=4&coredebug=1` or `__core.setLook(4)`): knee 0.7 pre-exposed (217 of 255), above it a C1 shoulder on the
 brightest inset channel, 1 / 2 / 4 / 8 / 16 x sunlit white at 233 / 242 / 246 / 248 / 250, the colour lifted on its
