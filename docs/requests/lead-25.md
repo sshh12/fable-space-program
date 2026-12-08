@@ -84,3 +84,15 @@ harness's `queued` ticks compared to the bit.
 Protocol 10's rule (src/net/codec/messages.ts above `islandOpFault`): a carried input is classified by the first whole frame after
 it, held until one comes (counted, `ReplicaStats.inputs.unframed`), the island asked for if none comes within the ring's span;
 the lead's interim: the server's next builder makes the shard frame a session after every take that carried an input.
+
+## THE LEAD'S ANSWER (2026-12-08, 20:41Z): APPROVED - `ahead` ON THE `input` BODY, IN PROTOCOL 11
+The rig showed what the frame rule cannot say (a pass that advances its island before the take: the frame's tick is where
+the island stands at the take, not where it stood when it took the input). WHAT A REPLICA NEEDS TO PLACE AN INPUT IS
+STATED: the `input` body carries `ahead`, a varint - the input's stamp less the island's tick when the island took it
+(0: applied in the call; over 0: queued that many ticks ahead) - as this request words it; the frame after a take stays
+as a courtesy of the shard, no longer a rule a replica rests on. PROTOCOL 11 IS THREE THINGS IN ONE VERSION: this field;
+the rules' new fields (request lead-22: the work bound's unit, weights and allowance; request lead-20:
+`time.rateChangeLead`); the clock's pending change (lead-20). THE WIRE's HALF (the contracts by the lead's leave, the
+codec, the replica, the harness) is built first by the client's next builder WITH EVERY NEW FIELD AT A VALUE THAT CHANGES
+NO BEHAVIOUR (the lead 0 until the universe's planner uses it; the weights stated and unread; a pending change null);
+the universe's half (the stream sets `ahead`; the planner's lead; `workOf` by the weights) follows on it.
