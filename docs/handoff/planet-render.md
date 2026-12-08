@@ -36,8 +36,21 @@ always true.
   3. **The rings cast no shadow (P5: core-15).** Saturn's pictures have none on the disc.
   4. **Exposure (core-16):** at Uranus and Neptune the meter settles 0.4 EV brighter than sunny 16; Uranus' centre
      goes nearly white in the tone curve's shoulder, Neptune is pale blue rather than deep blue.
-  5. **The maps are not served by the frozen test server nor shipped (lead-19):** the labs read /data/defs/.
-- **Next:** the gate after (running), the frame's cost (giants.perf.spec.ts, class gpu), the last pictures.
+  5. **The maps are not served by the frozen test server nor shipped (lead-19):** the labs read /data/defs/. The
+     app registers the feature since a7886783 (app-integration-40) with the maps at '/defs': in the built game they
+     are not there until lead-19 part 3, and the feature says so (an error per giant, no deck).
+- **Last runs:** the pictures again with the atmosphere's browser suite on pages of 82bceece (spec-3.log): the
+  giants' 8 of 8; the atmosphere's 60: 59 passed, 1 skipped (explore), 1 failed: clouds.spec.ts "status" whose
+  expectation predated the status's `refining` field (atmosphere-clouds-14), corrected in 7611dfd7 and NOT re-run.
+  The frame's cost measured (below). The round ends here with a clean tree of mine.
+- **Next round, from what this one found:** core-14 (the lighting in the sphere space) and the P3 decision
+  (a backscattering law for decks, or the far image following the deck: core-14's owner, sky-lighting-15, the
+  lead); then the deck's detail below its map's 55 km texel (from 3,000 km the deck is the map magnified eight
+  times: soft), the hazes (the bluish rim at full phase), Saturn's ring shadow (core-15), and the frame's bodies
+  (home-by-role-2 items 2-3).
+- **Open requests against my paths not resolved this round:** atmosphere-clouds-14, -15, cockpit-20, core-9,
+  ocean-12, ocean-14, presentation-sweep-8, sky-lighting-11, vehicle-pad-12 are the Earth's clouds and sky
+  (they would move the Earth's pictures, which this round must not); terrain-render-14 is the Earth's ground.
 
 ## Running log
 
