@@ -2,10 +2,16 @@
 
 ## Builder 4 (from 2026-12-08; the lead's items 1 to 5)
 
-STATE (builder 4, always true): ITEM 1 (the white disc in a nozzle) UNDER WAY - its reproduction spec written
-(tests/browser/vehicle/nozzle-cool.spec.ts: the real session's flight of qa-trans-earth with and without the effects
-package, and every engine in the vehicle lab), its first run on the pages of HEAD in progress. Nothing of the
-product changed yet. Items 2 to 5 not begun.
+STATE (builder 4, always true): ITEM 1 (the white disc in a nozzle): THE LAW COMMITTED (f823d98b; THE DEFINITIONS'
+HASH MOVES 321784b8dee7e19c -> afd9970165a858d1 by nine engine visual files, no simulation field): a nozzle's heat by
+its wall's law from the part's data, the same at x1, physics warp and rails (unit-proven to 1e-6 K). THE DISC'S
+CAUSE NOT YET NAMED: the first flight of nozzle-cool.spec.ts (pages of 1f3d5326) stopped at "warp 5 refused: Cannot
+warp while rotating" (the spec now asks warp as the pilot does, 733acf13); its second flight (with and without the
+effects package), the turntable of every craft and the docked scene are queued as one gpu-shared job (log
+out/scratch/fleet-pads/b4/jobA.log). The renderer's glow cannot hold days after a burn (its clock is the universe's,
+since the vehicle-pad round); the effects' residual flame reads the simulation's engine `shutdownAge`, which rails do
+not advance (fadeTime 0.25 s: drawn only while it is under about 1 s). ITEM 3 RESOLVED (6836bc95). Item 2: spec
+written, not flown. Item 5: lab scene committed (7949683a), not flown. The whole unit gate not run yet.
 
 | Item | State | Commit |
 |---|---|---|
