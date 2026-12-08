@@ -2,7 +2,15 @@
 
 ## ROUND 2 (builder of round 2, 2026-12-08; the lead's decisions on round 1's open questions)
 
-STATE (the newest line is the truth): step 4 - THE CHECKPOINTS MY COMMITS MOVE (the lead's word: announce them; the
+STATE (the newest line is the truth): step 5 - A DAY CHECKPOINT MOVED BY ITEM 1: sweep-rails-warp, EV 15.04 -> 15.15 by
+680e51c6 (rule 8 (b) held by day too: the sunlit craft, 0.175 % of the frame at EV 15.44 against the prior 15.04,
+counted with weight 0.27 where it counted for nothing, and the target went to the incident bound, sunny 16 + 0.1).
+CORRECTED in the commit after 6016124e: rule 8 (b) holds where the sun does not light the scene (by the weight of
+the rules under the sun; a cabin as before); replayed on all 33 checkpoints' metered inputs the only EVs that move
+are leo-night (-5.06 -> 0.75) and leo-nadir-night (-0.73 -> 1.14). parachute-descent and splashdown do NOT move by my
+rules (12.65 and 12.72 on the first capture of a load, before and after); a second capture on the same load meters
+another input (their histograms differ by 766 and 650 counts) and 13.42 by either rule set: a second state of
+those pages, not mine. Step 4 - THE CHECKPOINTS MY COMMITS MOVE (the lead's word: announce them; the
 list is kept true here; at the end the whole list with crops and the EV table):
 - KNOWN MOVED (another builder's gate on HEAD, told by the lead): leo-night, leo-nadir-night, sweep-rails-warp, by
   680e51c6 (METER2 rule 8, the meter's sun from the picture's share, METER2_EV_MAX 21, the bloom's clip then at 10
@@ -13,7 +21,7 @@ list is kept true here; at the end the whole list with crops and the EV table):
     floor, 0.82 % of the frame at a mean of 0.28 cd/m^2, is brighter than the prior (the dark floor, -6): its
     weight 0.119 -> 0.854.
   - leo-nadir-night: EV -0.73 -> 1.14 (+1.86). The same rule: 1.48 % of the frame at 0.19 cd/m^2, weight 0.725 -> 0.981.
-  - sweep-rails-warp: in job j3b (queued).
+  - sweep-rails-warp: 15.04 -> 15.15 at 680e51c6 (a DAY view: see step 5), back to 15.04 since the correction.
   - The 15 other checkpoints of j3a (every day view among them: pad-noon 14.58, pad-sunset 10.15, ascent-cloud-deck
     15.08, ascent-10km 14.58, ascent-40km 14.58, leo-day 15.02, leo-terminator 10.65, leo-nadir-day 15.18,
     translunar-earth 15.18, translunar-moon 14.16, lunar-terminator-20000km 14.26, lunar-terminator-5000km 13.15,

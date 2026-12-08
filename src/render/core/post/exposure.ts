@@ -95,10 +95,18 @@ export function shareWeight(share: number, from: number, full: number): number {
 /**
  * The histogram's weight against the prior for a lit share of the frame (LIT_FROM, LIT_PRIOR_ONLY, LIT_FULL,
  * LIT_FULL_BRIGHT): a lit area brighter than the prior asks for, from a twentieth of a per cent in the logarithm
- * of its share; one dimmer, from half a per cent linearly, as before.
+ * of its share; one dimmer, from half a per cent linearly, as before. `asBefore` (0..1) is the share of the weight
+ * as it was before round picture-stability 2 (from half a per cent, linearly, to LIT_FULL_BRIGHT): the weight of the
+ * rules under the sun, and 1 in a cabin. UNDER THE SUN THE PRIOR IS SUNNY 16, the exposure of what the sun lights,
+ * and a small sunlit thing brighter than it is held by the bounds under the sun in any case: by day nothing changes
+ * (the image gate's sweep-rails-warp, the craft on 0.18 % of the frame, moved 0.11 EV to the incident bound when the
+ * weight held by day too). Where the sun does not light the scene (the camera in a shadow, at night, behind the limb's
+ * air) the prior is the dark floor and the lit ground the prior would burn counts by its share.
  */
-export function histogramWeightOf(litFraction: number, brighterThanPrior: boolean): number {
-  return brighterThanPrior ? shareWeight(litFraction, LIT_FROM, LIT_FULL_BRIGHT) : smooth(LIT_PRIOR_ONLY, LIT_FULL, litFraction);
+export function histogramWeightOf(litFraction: number, brighterThanPrior: boolean, asBefore = 0): number {
+  if (!brighterThanPrior) return smooth(LIT_PRIOR_ONLY, LIT_FULL, litFraction);
+  const before = smooth(LIT_PRIOR_ONLY, LIT_FULL_BRIGHT, litFraction);
+  return asBefore >= 1 ? before : before + (shareWeight(litFraction, LIT_FROM, LIT_FULL_BRIGHT) - before) * (1 - Math.max(0, asBefore));
 }
 /** The 99th percentile of lit pixels is kept below this multiple of mid-grey (highlight protection). */
 export const HIGHLIGHT_CAP = 4;
@@ -536,7 +544,8 @@ export interface MeterResult {
  *        prior, and on or off for the rules under the sun; now a weight over the decade under it.
  *    (b) the histogram against the prior for a lit area BRIGHTER than the prior asks for (LIT_PRIOR_ONLY, 0.5 %):
  *        nothing under it, then linear in the share to LIT_FULL_BRIGHT (2 %); now from LIT_FROM (0.05 %) to
- *        2 % in the logarithm of the share (`histogramWeightOf`).
+ *        2 % in the logarithm of the share (`histogramWeightOf`) WHERE THE SUN DOES NOT LIGHT THE SCENE (by the
+ *        weight of the rules under the sun: by day, where the prior is sunny 16, and in a cabin, as before).
  *    Not changed, each already a smooth weight over its span or not a share of lit ground: the ramp of a lit area
  *    dimmer than the prior (0.5 to 10 %, linear: see LIT_FULL), the evidence of sunlit surfaces for the bounds
  *    under the sun (SUNLIT_EVIDENCE_*, a decade), the emitter's share in the prior (EMISSIVE_FULL), rules 1 (the
@@ -929,7 +938,7 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
       if (bulk && bulk.mean > 0) {
         const evBulkMean = ev100ForMidGrey(bulk.mean);
         const evBulk = evBulkMean - exposureCompensationCurve(evBulkMean);
-        const evBase = evPrior + (evBulk - evPrior) * histogramWeightOf(stats.litFraction, evBulk > evPrior);
+        const evBase = evPrior + (evBulk - evPrior) * histogramWeightOf(stats.litFraction, evBulk > evPrior, interior ? 1 : sunlit);
         const evBulkHighlight = Math.min(Math.log2(bulk.p99 / (HIGHLIGHT_CAP * MID_GREY * EXPOSURE_K)), evBase + METER2_HIGHLIGHT_MAX_EV);
         evMeanTerm += (evBulk - evMeanTerm) * bulkWeight;
         evHighlight += (evBulkHighlight - evHighlight) * bulkWeight;
@@ -955,10 +964,10 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
     }
     // (Look 2: lit pixels that carry no light say "dark", not 25 stops under the dark floor.)
     if (look2 && evHistogram < EV_DARK_FLOOR) evHistogram = EV_DARK_FLOOR;
-    w = histogramWeightOf(stats.litFraction, evHistogram > evPrior);
+    w = histogramWeightOf(stats.litFraction, evHistogram > evPrior, interior ? 1 : sunlit);
     if (look2) {
       evMeanOnly = Math.max(evMeanOnly, EV_DARK_FLOOR);
-      evMeanOnly = evPrior + (evMeanOnly - evPrior) * histogramWeightOf(stats.litFraction, evMeanOnly > evPrior);
+      evMeanOnly = evPrior + (evMeanOnly - evPrior) * histogramWeightOf(stats.litFraction, evMeanOnly > evPrior, interior ? 1 : sunlit);
     }
   }
   let ev = evPrior + (evHistogram - evPrior) * w;
