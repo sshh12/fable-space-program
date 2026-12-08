@@ -8,6 +8,25 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 13, LAST (section 18; the table 18.1 true to its last row): REVIEW 2's FINDINGS 1, 2, 3, 5 AND 6 CURED,
+  finding 4 CURED IN ITS ISLAND PART (the protection cap) and NOT CURED HERE in the host's bound; the tests named by the review
+  made able to fail; the fixtures written from exports (v3 again, v4, v5). COMMITS: b4b5bd3a (A), 0514d546 (fixtures v3, v4),
+  f27cac62 (C: ISLAND CODEC VERSION 5 - one version for the round), 86e1c559 (B), 0563925c (E: the canonical cut), 6993c500
+  (requests universe-directory-40, netcode-client-9), a53713d6 (D), 0bfa525a (F: the pilot), 2ae6d958 (F: the tests), and the
+  version-5 fixture's commit. GOLDEN FLIGHTS on the exports of b4b5bd3a, f27cac62, 86e1c559, 0563925c, a53713d6, 0bfa525a:
+  38 of 39 each, 596,915 steps and d534fd6218d2189d passed, the tile identity the one red. THE SEVEN-DIRECTORY GATE on the
+  exports of b4b5bd3a, f27cac62, 86e1c559, 0563925c, a53713d6, 2ae6d958: the known 5 red only (transport's stand-alone proxy
+  :288, wreckStream :383 :514 :545 - builder 15's lines, headSnapshot :26), no new red of another package. NOT DONE: G
+  (request contact-docking-7, not begun) and `retired` way 2 (not built) - 18.8. READY FOR REVIEW 3 (the report says why).
+
+- 2026-12-08, builder 13, RUNNING (about a third of my context left): **a53713d6 (D, the protection cap), 0bfa525a (F, the
+  pilot), 2ae6d958 (F, the tests) COMMITTED**; golden flights on the exports of 0563925c (E) and a53713d6 (D): 38 of 39 each,
+  d534fd6218d2189d, the tile identity the one red; 0bfa525a's and the gates of 0563925c, a53713d6, 2ae6d958 queued behind
+  another package's quiet stack. Red before: E 7 of 7 on 86e1c559 (the replica never stood at the control ticks), D 2 of 2 on
+  6993c500 (50 and 100 protected), F 3 of 4 on a53713d6. Next: the version-5 fixture from an export (fixtureV5.test.ts is
+  in the working tree waiting for its blob), then the report. G (request contact-docking-7) and `retired` way 2: NOT BEGUN
+  (18.8).
+
 - 2026-12-08, builder 13, RUNNING (under half my context left): **0563925c (E) THE CANONICAL CUT COMMITTED** - its one
   function `landingsBetween` (src/sim/island/schedule.ts), `Island.canonicalCut`, `followSchedule(..., { cut: 'canonical' })`.
   **REQUESTS FILED FOR THE TWO BUILDERS WHO WAIT: docs/requests/universe-directory-40.md (the host sets the option, ends a
@@ -3156,10 +3175,11 @@ directories of the gate on its own export: `b13/mission-<sha>.log`, `b13/gate-<s
 
 | line | finding | state | commit | the reviewer's probe | the package's case |
 |---|---|---|---|---|---|
+| F-v5 | the version-5 fixture (the lead's word: from an export when the round's last change of the bytes is in) | WRITTEN by the export of 2ae6d958 (19,057 bytes; the stack's pilot's seat states her control point "alpha/capsule") | (the fixture's commit) | - | `fixtureV5.test.ts` (3); the five fixture files over 2ae6d958's sources: 17 passed (b13/fixtures-on-2ae6d958.log) |
 | F-t | the tests: the fixtures' continuations skip themselves when the library's hash moves; island-v3.bin written from a dirty tree | CURED: island-v3.bin written again BY THE EXPORT OF e3c6f58b (the same bytes but the definitions label: 68b82b43970510c7 was the dirty tree's, 9cb0e3f572d39847 is the commit's); island-v4.bin NEW, by the export of b4b5bd3a (the last of version 4); fixtureV1 to V4 hold the continuation in the record's own label whatever the day's definitions (no skip), V3 and V4 the blob written again in its version byte for byte (`relabelDefs`) | 0514d546 | `n-bytes` | fixtureV1..V4 (16): over b4b5bd3a's sources 13 passed before the version-5 cases were added |
 | E | 5 (MAJOR for the law): the schedule's law not met by what the log tells | CURED IN THE ISLAND (18.5): THE CANONICAL CUT - `landingsBetween`, `Island.canonicalCut`, `followSchedule(..., { cut: 'canonical' })`; THE HOST'S AND THE CLIENT'S SWITCH ARE REQUESTS (universe-directory, netcode-client of this date): until both switch, nothing lands otherwise | (E's commit) | `n-schedule` T1, T1b, T1c, T3: their scenes, verbatim, are the case's (the probe as written flies without the cut, which is opt-in) | `canonicalCut.test.ts` (7): in the reviewer's four scenes the server advanced by the cut in host passes of 1, 5 and 37 ticks is ONE island (the same replicated hash at every control tick), and its replica following the log by the cut after every pass and after every fifth is that island at every control tick (240 control ticks each); a member added and removed by the host (T3); 20 refused levers queued on rails: no landing, no step, every member to the bit; `landingsBetween` itself |
 | D | 4 (MAJOR for an operator): the pile's cost; the host's bound not passed by the server | NOT CURED HERE (the universe's rules field and the server's call are in work); THE PART THAT IS MINE CURED: A PROTECTED PIECE DOES NOT UN-BOUND A PILE (18.6) | (D's commit) | `n-protect` | `protectCap.test.ts` (2): the host asks for 50 and 100 pieces of the dense cloud: 8 protected (the contact pair budget), the rest refused in words; from the second control tick the pairs in contact a step never over 8; the pilot's craft protected beyond the cap; a protection taken back frees a place. The reviewer's numbers stand for the rest: 400 pieces four steps of 123, 104, 78 and 262 ms; 200 launched craft 34 ms a step; protected 20: p99 8.0 ms, 50: 16.6 ms a step (now refused past 8) |
-| F | 6 (MINOR): the docking pilot's three faults | CURED (18.7) | (F's commit) | `n-pilot` M, N, C, E | `dockingPilotFaults.test.ts` (4): the ferry at 60 % at a full station not failed (1.04 % used, its own tanks 2,520.00 -> 2,513.81 kg); a full ferry at a 10 % station reports 1.21 % (the reviewer: -36.4 %); the target turning at 1.5 deg/s 5 m off: the failure in words, then backed off to 7.8 m and stopped, nothing touches in 60 s; the port disarmed 3 m off: named within a second, backed off to 7.7 m |
+| F | 6 (MINOR): the docking pilot's three faults | CURED (18.7) | (F's commit) | `n-pilot` M, N, C, E | `dockingPilotFaults.test.ts` (4): the ferry at 60 % at a full station not failed (1.04 % used, its own tanks 2,520.00 -> 2,513.81 kg); a full ferry at a 10 % station reports 1.21 % (the reviewer: -36.4 %); the target turning at 1.5 deg/s 5 m off: the failure in words, then backed off to 7.8 m and stopped, nothing touches in 60 s; the port disarmed 3 m off: named within a second, backed off to 7.7 m. Red before on a53713d6: 3 of 4 (the 60 % ferry failed "spent 20.9 %" with 0.02 kg used; the 10 % station row was green before in this scene - the tandem target's tanks hold no propellant of the ferry's thrusters' kind, so the assembly's fraction was the ferry's: the reviewer's -36.4 % was its own scene's) (b13/red-before-F.log) |
 | F-t2 | the tests: nascentParts :145 allows 0.5 m for a 0.05 m rule; :205, :207 cannot fail | CURED IN THE TEST | (F's tests commit) | - | :145 held per flight: beyond D and its slop at most 30 ticks (measured 22) or 150 (measured 123, the assembly under thrust), never deeper than 115 / 425 mm; the struck covers: 10 m/s both stand, held (91.2 mm against the ordinary 112.3) and out again; 20 and 40 m/s the lower destroyed in both flights by the same blow (2 collisions, 3 parts) |
 | B | 2 (MAJOR): a pilot not at the helm cannot undock her own craft; nothing passes the helm | CURED: THE TABLE (`COMMAND_AUTHORITY`) and THE HELM BY RULE (18.4) | 86e1c559 (golden flight on its export: 38 of 39) | `n-sovereignty` S2, S2b, S3 | `ownCraft.test.ts` (5 of B): the table; two visitors at an empty station, the second undocks first (S3); the station flown by its owner, a visitor not at the helm arms her port, fires her stack, switches her lamps (the station's stay), undocks, and is refused what moves the vessel (S2); the helm vacated and passed (to the root's owner, then the first aboard, then vacant and taken), the hand-over the holder's alone; the holder undocks and the rest's helm passes, told. sovereignty.test.ts :79 restated (her own port is hers) and its helm handed by the holder; inputs.test.ts's vacated helm passes by rule |
 | C | 3 (MAJOR): `stage`, `abort`, `controlPoint` act on the helm's craft | CURED: THE SEAT'S CRAFT, ALWAYS (18.3); a seat's control point is hers: ISLAND CODEC VERSION 5 | f27cac62 | `n-sovereignty` S2, S2b | `ownCraft.test.ts` (3 of C): the helm passed by the host without a craft (S2) and a helm its holder left taken again (S2b): her stage fires "Service module jettison" of her stack, the station's and Bob's stacks unchanged; her abort sets her craft's lockout only; her control point the station's core refused, her capsule and her port accepted, kept through the bytes. Red before on 0514d546 (b13/red-before-C.log). sovereignty.test.ts :86 asserted unconditionally; openLines' two stage-undock cases seat the pilot in the craft whose stack they fire |
@@ -3274,3 +3294,22 @@ receipt; a host that asks again every pass journals a refused input every pass (
 - THE TARGET PORT IS READ AT EVERY LOOK OF ALIGN AND APPROACH (`disarmed`): disarmed by its owner, the failure names it at once
   ("the target port ... is not armed by its owner (disarmed during the approach): no capture can be made") and the craft
   backs off.
+
+### 18.8 NOT DONE by builder 13, and what was not run
+
+- G, REQUEST contact-docking-7 (the craft that falls on through the ground at a hard landing): NOT BEGUN. Read only: a
+  collapsed leg's probe carries nothing (`legActive`, src/sim/dynamics/contact.ts:93) and the leg's hinge probes and the hull's
+  probes (structure.ts 529, 573) are the next contacts; the lowest is the descent engine, destroyed on its own impact. The
+  cure the lead named (the collapsed legs' parts and the hull contacts from the collapse tick: a crushed leg kept as a rigid
+  structural contact at its crushed length, `LEG_OVERSTROKE` above the foot, with the structural crash tolerance) changes
+  hard landings' outcomes and must be proven not to move the golden flight's soft touchdowns: left for the next builder
+  with the reviewer's `n-landing` as its probe. Not begun for want of context, not for a reason in the code.
+- `retired`, WAY 2 (the lead's offer: it may ride with version 5): NOT BUILT. The table's row 5n-d stays DECIDED, NOT BUILT.
+- THE REVIEWER'S `n-schedule` AS WRITTEN flies its server without the cut and follows without it (the cut is an option the
+  host sets): it stays red by construction until requests universe-directory-40 and netcode-client-9 are done. Its scenes
+  T1, T1b, T1c and T3 are canonicalCut.test.ts's, built the same way (`capsule`, `debrisOf(pieces[0], 'wreck-x', 2 km)`,
+  the host's add and remove), under the cut.
+- The reviewer's other probes were not run again on the new commits: each finding's case of the package stands for its probe
+  (the table names which).
+- One scratch draft was placed into tests/unit/docking/canonicalCut.test.ts by a copy of a file written with the Write tool
+  (out/scratch/contact-docking/b13/canonicalCut.draft.ts), not by the Write tool itself.

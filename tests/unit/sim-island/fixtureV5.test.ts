@@ -1,0 +1,102 @@
+/**
+ * A VERSION-5 ISLAND BLOB, WRITTEN BY THE EXPORT OF THE COMMIT THAT CLOSED REVIEW 2'S FIX ROUND (the lead's word of
+ * 2026-12-08: version 5 is one version for the whole round, and its fixture is written from an export when the round's last
+ * change of the bytes is in - the seat's control point, f27cac62; the round's later commits change no byte's layout).
+ *
+ * `fixtures/island-v5.bin` was written by the export of the commit its record names (`git archive` through
+ * tools/dev/at-head.mjs), by that code and that commit's definitions - the scene of island-v3.bin and island-v4.bin (a
+ * station and a crew ferry five ticks after HER UNDOCK; the mission's stack 2 km off five ticks after ITS STAGE; three
+ * admitted copies, one COMMITTED; the seats; four inputs queued) and, what version 5 adds, THE STACK'S PILOT'S SEAT STATING
+ * HER CONTROL POINT. The writer is out/scratch/contact-docking/b13/write-fixture.test.ts (scratch: it runs only in an export).
+ *
+ * THIS BUILD decodes it to the island it was written from (the control point with it); written again it is the blob, byte
+ * for byte, in the record's own definitions label; it steps on as the same island encoded anew and decoded does, and
+ * arrives where the writing code took it, to the bit of every vessel in the record's label - whatever the day's definitions.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { hashLibrary } from '@/core/defs/hash';
+import { decodeIsland, ISLAND_CODEC_VERSION, islandHash, type AdvanceReport, type Island } from '@/sim/island';
+import { encodeIsland } from '@/sim/island/codec';
+import type { IslandImpl } from '@/sim/island/island';
+import { encodeVessel, hashBytes } from '@/sim/vessel';
+import { loadLibrary, PILOT, relabelDefs, setup, type Setup } from './helpers';
+
+const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
+
+interface Described {
+  tick: number;
+  members: { id: string; pilot: string | null; attended: boolean; parts: number; crafts: string[]; admittedFromHead: number | null; reservation: string; protected: boolean; weldable: boolean; vesselHash: string }[];
+  seats: { accountId: string; vesselId: string | null; craftId: string | null; controlPart: string | null }[];
+  nascentPairs: string[];
+  retired: string[];
+  captures: number;
+}
+interface FixtureRecord {
+  commit: string;
+  codecVersion: number;
+  defsHash: string;
+  bytes: number;
+  hashOfVersion5Body: string;
+  at: Described;
+  flownOnByTheWritingCommit: { ticks: number; events: string[]; after: Described };
+}
+
+let s: Setup;
+let bytes: Uint8Array;
+let record: FixtureRecord;
+beforeAll(async () => {
+  s = setup(await loadLibrary());
+  bytes = new Uint8Array(fs.readFileSync(path.join(dir, 'island-v5.bin')));
+  record = JSON.parse(fs.readFileSync(path.join(dir, 'island-v5.json'), 'utf8')) as FixtureRecord;
+});
+
+const describeIsland = (i: Island): Described => ({
+  tick: i.tick,
+  members: i.members.map((m) => ({ id: m.vessel.id, pilot: m.pilot, attended: m.attended, parts: m.vessel.parts.length, crafts: m.vessel.crafts.map((c) => c.craftId), admittedFromHead: m.admittedFromHead, reservation: m.reservation, protected: m.protected, weldable: i.weldable(m.vessel.id), vesselHash: hashBytes(encodeVessel(m.vessel, { defsHash: record.defsHash, labels: false })) })),
+  seats: [PILOT, 'pilot-b', 'pilot-c'].map((a) => ({ accountId: a, vesselId: i.seatOf(a)?.vesselId ?? null, craftId: i.seatOf(a)?.craftId ?? null, controlPart: i.seatOf(a)?.controlPart ?? null })),
+  nascentPairs: i.nascentPairs.map((p) => `${p.a} ${p.b} ${p.origin}`),
+  retired: i.retiredIds().slice(),
+  captures: i.captures.length,
+});
+
+const told = (i: Island, r: AdvanceReport): string => `${r.events.map((e) => e.type).join()} / ${r.ops.map((o) => `${o.body.op}:${o.vesselId}`).join()} / ${i.members.map((m) => `${m.vessel.id}:${m.pilot ?? '-'}`).join()} / ${i.hash()}`;
+
+describe('a version-5 island blob written by the export of the commit that closed review 2\'s fix round (fixtures/island-v5.bin)', () => {
+  it('is the blob its record says: version 5 in its header, its length, the hash of its body', () => {
+    expect(record.codecVersion).toBe(5);
+    expect([bytes[4], bytes[5]]).toEqual([5, 0]);
+    expect(bytes.length).toBe(record.bytes);
+    expect(islandHash(bytes)).toBe(record.hashOfVersion5Body);
+  });
+
+  it('this build decodes it to the island it was written from, the stack pilot\'s control point with it; written again it is the blob, byte for byte', () => {
+    expect(ISLAND_CODEC_VERSION).toBe(5);
+    const island = decodeIsland(s.deps, bytes);
+    expect(describeIsland(island)).toEqual(record.at);
+    expect(record.at.seats.find((x) => x.accountId === 'pilot-c')!.controlPart).not.toBeNull();
+    const again = relabelDefs(encodeIsland(island as IslandImpl, true, 5), hashLibrary(s.defs), record.defsHash);
+    expect(again).toEqual(bytes);
+    expect(islandHash(again)).toBe(record.hashOfVersion5Body);
+  });
+
+  it("an island so restored steps on, tick for tick, as the same island encoded anew and decoded does - and arrives where the writing commit's code took it", () => {
+    const restored = decodeIsland(s.deps, bytes);
+    const anew = decodeIsland(s.deps, restored.encode());
+    restored.recordOps = true;
+    anew.recordOps = true;
+    const events: string[] = [];
+    for (let i = 0; i < record.flownOnByTheWritingCommit.ticks; i++) {
+      const r = restored.step();
+      for (const e of r.events) if (e.type !== 'engineIgnition' && e.type !== 'engineShutdown') events.push(`${e.type}@+${i}`);
+      const want = told(anew, anew.step());
+      expect(told(restored, r), `tick +${i}`).toBe(want);
+    }
+    expect(restored.encode()).toEqual(anew.encode());
+    if (hashLibrary(s.defs) !== record.defsHash) console.log(`fixtures/island-v5: written under definitions ${record.defsHash}, this build's are ${hashLibrary(s.defs)}: held in the record's label`);
+    expect(events).toEqual(record.flownOnByTheWritingCommit.events);
+    expect(describeIsland(restored)).toEqual(record.flownOnByTheWritingCommit.after);
+  });
+});
