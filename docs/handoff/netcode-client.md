@@ -51,6 +51,26 @@ STATE (the newest line is the truth):
   DIFFERENCE FOUND YET between the harness's carrier and the product's stream that the replica's two changes do not answer.
   ONE EDIT OF MINE WAS MADE BY `sed -i` (the `restated: 0` initialiser of item 1, in f734b770), against the lead's rule (Edit
   and Write only): the line is right (checked by grep and the typecheck); not repeated. Context: about 55 % left.
+- COMMITTED **9ba228f2** (item 2's code). RUNNING: `b15/final.sh 9ba228f2 unit flights rev landings` (one gated job at a time;
+  the tick-by-tick check next: `b15/ticks.sh 9ba228f2`, builder 11's probe on an overlay `b11/b15-ticks`, both streams, compared
+  with builder 12's `b12/ticks-cut.jsonl` by `b11/tickdiff.mjs`; then the browser batch, gpu-shared).
+- **ITEM 3 (THE RIG): NOT BUILT THIS ROUND - REQUEST server-persistence-21 FILED (5fc82a73).** What I read: `ShardCore`
+  (server/shard/core.ts) builds its host `shared: true` (:494, :561) and speaks the link (`ToShard` / `FromShard`,
+  server/link/messages.ts); tests/unit/server/rig.ts passes it on a clock the test moves (`makeRig`; `rig.seed`,
+  `rig.client`). The server half of a client's socket is the product's `Gateway` (server/gate/gateway.ts): a `ServerDriver` of
+  src/net per socket and the link's routing (`fromShard`: `opened`, `server`, `clock`, `ownSlot`, `debris`, `keyMembers`, `ack`,
+  `drop`, `seat`, `cmd`; `forward` / `flushForwarded`; `lost`, `phase`, `replicaLost`) - ON THE MACHINE'S CLOCK
+  (`new RealScheduler()`, `Date.now()` in the welcome's `serverMs`, the driver's `wallMs`, the budget's window): a NetSession
+  behind it in a suite flies in real time or through a copy of its routing. The request asks for `GatewayOptions.scheduler`
+  and `wallMs` (defaults as today). THE RIG AS IT IS TO BE BUILT (the successor's): tests/net/client/harness/shard.ts - a
+  `ShardCore` with the game role's settings (server/roles/game.ts; `carryInputs` is the shard's to state: request
+  server-persistence-20 - until it does, the shard's stream is protocol 9's), passed on the harness's virtual scheduler at the
+  control rate; the product's `Gateway` with that scheduler (or, until -21, a copy of `fromShard` named so in its header); per
+  client a `WsSocketLike` pair on the harness's link model (`profileOf`) into `Gateway.accept`; the server's hashes read from
+  the core's host islands at every pass (a test's read of `ShardCore`'s private `host`); the scenes seeded through the link's
+  `seed` (the two pilots' station and ferry, the solo flights' pads) - the harness's `World` takes an `InProcessServer` today
+  (tests/net/client/harness/world.ts) and must take the rig's server by an interface of what it reads (`hashes`,
+  `inputQueuedAt`, `host` for the scenes). Not begun: no file of it exists.
 
 ## BUILDER 14 (2026-12-08): THE TWO PILOTS TRACED, slots' body SLOT, THE LINES ON PROTOCOL 10, THE CLOCK's RATE - RUNNING STATE, read this first; it overrides every section below where they differ
 
