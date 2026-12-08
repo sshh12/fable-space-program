@@ -48,7 +48,10 @@ function recordingDevice() {
   const device = {
     createSampler: () => ({}),
     createBindGroupLayout: (d: { label?: string }) => ({ label: d.label ?? '' }),
-    createBindGroup: (d: object) => d,
+    createBindGroup: (d: object) => {
+      calls.push({ kind: 'BindGroup', label: '' });
+      return d;
+    },
     createPipelineLayout: (d: object) => d,
     createBuffer: (d: { label?: string }) => ({ label: d.label ?? '', destroy() {} }),
     createShaderModule: (d: { label: string; code: string }) => {
@@ -178,7 +181,24 @@ describe('BatchMipGenerator: one pipeline per format, made ahead; a batch of any
     mips.generate(encoder, pools[0]!, [1, 2]);
     mips.generate(encoder, pools[1]!, []);
     expect(gpu.passes.length - from).toBe(2 * (pools[1]!.mipLevels - 1));
-    expect(gpu.calls.length, 'modules and pipelines created by the uploads').toBe(created);
+    expect(gpu.calls.filter((c) => c.kind !== 'BindGroup').length, 'modules and pipelines created by the uploads').toBe(created);
+  });
+
+  it('the bind groups of the mip passes are made once (a pool, a level, a uniform buffer) and reused by every later batch', async () => {
+    const { gpu, pools, mips } = setUp();
+    const done = mips.prepare(pools);
+    await gpu.settle();
+    await done;
+    const encoder = gpu.device.createCommandEncoder();
+    const binds = (): number => gpu.calls.filter((c) => c.kind === 'BindGroup').length;
+    const before = binds();
+    // Sixteen batches turn the ring of uniform buffers once: one bind group a level of the pool for each.
+    for (let k = 0; k < 16; k++) mips.generate(encoder, pools[1]!, [k]);
+    const made = binds() - before;
+    expect(made).toBe(16 * (pools[1]!.mipLevels - 1));
+    // Every later batch, of any size: none.
+    for (let k = 0; k < 40; k++) mips.generate(encoder, pools[1]!, [k, k + 1, k + 2].slice(0, 1 + (k % 3)));
+    expect(binds() - before).toBe(made);
   });
 
   it('a pool that was not prepared is refused, not answered by a creation on the spot', async () => {

@@ -153,14 +153,15 @@ export interface StreamStats {
    * The last upload pass by part (ms; they add up to `lastUploadMs`): `Find` = ordering what has arrived,
    * letting go of what nobody wants any more and finding layers (evictions); `Write` = the heights, the
    * normals, the masks and the lights handed to the queue; `Image` = the albedo bitmaps copied and closed;
-   * `Tile` = the tile's ranges, its place in the tree and its record; `Mips` = the mip passes encoded and
-   * submitted. `lastUploadLooked` = the arrivals the pass looked at (a count).
+   * `Tile` = the tile's ranges, its place in the tree and its record; `Mips` = the mip passes encoded; `Submit` = the
+   * pass's command buffer submitted. `lastUploadLooked` = the arrivals the pass looked at (a count).
    */
   lastUploadFindMs: number;
   lastUploadWriteMs: number;
   lastUploadImageMs: number;
   lastUploadTileMs: number;
   lastUploadMipsMs: number;
+  lastUploadSubmitMs: number;
   lastUploadLooked: number;
   /** Mean worker times of completed jobs, ms. */
   bakeMs: number;
@@ -223,6 +224,7 @@ export class TileStreamer {
     lastUploadImageMs: 0,
     lastUploadTileMs: 0,
     lastUploadMipsMs: 0,
+    lastUploadSubmitMs: 0,
     lastUploadLooked: 0,
     bakeMs: 0,
     imageMs: 0,
@@ -539,7 +541,7 @@ export class TileStreamer {
     this.uploadedNow = 0;
     // (Before the mip pipelines exist - the first moments of the start - what has arrived waits.)
     const s = this.s;
-    s.lastUploadFindMs = s.lastUploadWriteMs = s.lastUploadImageMs = s.lastUploadTileMs = s.lastUploadMipsMs = s.lastUploadLooked = 0;
+    s.lastUploadFindMs = s.lastUploadWriteMs = s.lastUploadImageMs = s.lastUploadTileMs = s.lastUploadMipsMs = s.lastUploadSubmitMs = s.lastUploadLooked = 0;
     if (this.arrived.length === 0 || !this.mips.ready) {
       this.s.lastUploadMs = 0;
       this.stalledNow = 0;
@@ -691,18 +693,22 @@ export class TileStreamer {
     s.lastUploadLooked = looked;
     s.lastUploadFindMs += lap();
     const tMips = mark;
+    let encoder: GPUCommandEncoder | null = null;
     if (count > 0) {
-      const encoder = device.createCommandEncoder({ label: 'terrain.upload' });
+      encoder = device.createCommandEncoder({ label: 'terrain.upload' });
       this.mips.generate(encoder, this.normals, fresh.normals);
       this.mips.generate(encoder, this.albedo, fresh.albedo);
       this.mips.generate(encoder, this.aux, fresh.aux);
       this.mips.generate(encoder, this.night, fresh.night);
-      device.queue.submit([encoder.finish()]);
     }
     s.lastUploadMipsMs = lap();
+    // (The submit apart: it hands the pass's writes and mip passes to the GPU process, and is where the page waits
+    // when that process is behind.)
+    if (encoder) device.queue.submit([encoder.finish()]);
+    s.lastUploadSubmitMs = lap();
     const ms = mark - t0;
     if (count > 0) {
-      const mips = s.lastUploadMipsMs;
+      const mips = s.lastUploadMipsMs + s.lastUploadSubmitMs;
       // Running estimates, leaning towards the expensive frames (a budget is about the worst ones).
       const perTile = (tMips - t0) / count;
       this.tileUploadMs += (perTile - this.tileUploadMs) * (perTile > this.tileUploadMs ? 0.5 : 0.05);

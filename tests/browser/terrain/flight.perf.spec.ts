@@ -28,11 +28,11 @@ test.use({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
 test.setTimeout(45 * 60_000);
 
 const ROOT = process.cwd();
-const PARTS = ['prepare', 'select', 'prefetch', 'stream', 'upload', 'records', 'lists', 'rocksPrepare', 'coverPrepare', 'shadow', 'gbuffer', 'hooks', 'upFind', 'upWrite', 'upImage', 'upTile', 'upMips', 'upLooked'] as const;
+const PARTS = ['prepare', 'select', 'prefetch', 'stream', 'upload', 'records', 'lists', 'rocksPrepare', 'coverPrepare', 'shadow', 'gbuffer', 'hooks', 'upFind', 'upWrite', 'upImage', 'upTile', 'upMips', 'upSubmit', 'upLooked', 'pending'] as const;
 type Part = (typeof PARTS)[number];
 /** An upload pass by part (`TerrainDebug.stats().cpu.up*`): where its time went. */
 const uploadParts = (w: Record<Part, number>): string =>
-  `finding layers among ${w.upLooked} arrivals ${ms(w.upFind)}, writes ${ms(w.upWrite)}, image copies ${ms(w.upImage)}, tile and record ${ms(w.upTile)}, mips ${ms(w.upMips)}`;
+  `finding layers among ${w.upLooked} arrivals ${ms(w.upFind)}, writes ${ms(w.upWrite)}, image copies ${ms(w.upImage)}, tile and record ${ms(w.upTile)}, mips ${ms(w.upMips)}, submit ${ms(w.upSubmit ?? 0)}`;
 
 interface Stat {
   p50: number;
@@ -230,6 +230,7 @@ function print(phase: Phase, s: Sampled): void {
       `[flight] ${phase.name}${phase.byPilotPhase ? ` | ${g.name}` : ''}: terrain.prepare p50 ${ms(p.prepare.p50)} / p99 ${ms(p.prepare.p99)} / max ${ms(p.prepare.max)} ms over ${g.frames} frames (over 2 ms: ${g.over2}, over 6 ms: ${g.over6}); ` +
         `parts p50 | p99: select ${ms(p.select.p50)} | ${ms(p.select.p99)}, prefetch ${ms(p.prefetch.p50)} | ${ms(p.prefetch.p99)}, stream ${ms(p.stream.p50)} | ${ms(p.stream.p99)} (upload ${ms(p.upload.p50)} | ${ms(p.upload.p99)}), records ${ms(p.records.p50)} | ${ms(p.records.p99)}, lists ${ms(p.lists.p50)} | ${ms(p.lists.p99)}, rocks ${ms(p.rocksPrepare.p50)} | ${ms(p.rocksPrepare.p99)}, cover ${ms(p.coverPrepare.p50)} | ${ms(p.coverPrepare.p99)}; ` +
         `casters p99 ${ms(p.shadow.p99)}, g-buffer hook p99 ${ms(p.gbuffer.p99)}, all hooks p99 ${ms(p.hooks.p99)}; tiles uploaded ${g.uploads} in ${g.uploadFrames} frames; ` +
+        `the camera selection's tiles wanted and not held p50 ${p.pending.p50.toFixed(0)} / p99 ${p.pending.p99.toFixed(0)}; upload's mips p99 ${ms(p.upMips.p99)}, submit p99 ${ms(p.upSubmit.p99)}; ` +
         `selection kept in ${g.kept} of ${g.frames} frames${g.kept < g.frames ? ` (walked because: ${Object.entries(g.walkedWhy).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(', ')})` : ''}; ` +
         `worst frame (radar ${g.worst.altitudeRadar.toFixed(0)} m): prepare ${ms(g.worst.prepare)} = select ${ms(g.worst.select)} + prefetch ${ms(g.worst.prefetch)} + stream ${ms(g.worst.stream)} (upload ${ms(g.worst.upload)}, ${g.worst.uploads} tiles: ${uploadParts(g.worst)}) + records ${ms(g.worst.records)} + lists ${ms(g.worst.lists)} + rocks ${ms(g.worst.rocksPrepare)} + cover ${ms(g.worst.coverPrepare)}` +
         (g.slowUpload ? `; slowest upload pass ${ms(g.slowUpload.upload)} ms for ${g.slowUpload.uploads} tiles (${uploadParts(g.slowUpload)}), in a frame of ${ms(g.slowUpload.prepare)}` : ''),

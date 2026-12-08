@@ -215,7 +215,8 @@ test('the second site: Madrakah and Ka Lae from the same cameras, the shelf sea 
       for (const c of list) {
         await place(page, s, c, NOON);
         await shot(page, `foam-${s.id}-${c.name}`);
-        if (!wants('foamdiag')) continue;
+        // (The terms at the camera from 100 m and at the request's own view.)
+        if (!wants('foamdiag') || (c.name.startsWith('coast') && c.name !== 'coast-100m')) continue;
         for (const [v, k, tagged] of [['foamMap', 0, 'foamMap'], ['surf', 0, 'surf'], ['none', 2, 'nofoam']] as const) {
           await ocean(v, k);
           await waitIdle(page, 30, 120_000);

@@ -102,6 +102,11 @@ export class BatchMipGenerator {
   private readonly uniforms: GPUBuffer[] = [];
   private nextUniform = 0;
   private wanted = 0;
+  /**
+   * The bind group of each (pool, mip level, uniform buffer): made once, then reused (request terrain-render-13:
+   * a frame's mip passes made one bind group each - up to 31 a frame - inside the upload's time).
+   */
+  private readonly binds = new Map<LayerPool, GPUBindGroup[]>();
 
   constructor(private readonly ctx: RenderContext) {
     this.device = ctx.device;
@@ -197,22 +202,26 @@ struct Out { ${outs} }
     if (pool.mipLevels <= 1 || layers.length === 0) return;
     const pipeline = this.pipelines.get(pool.format);
     if (!pipeline || !this.scratch.has(pool)) throw new Error(`terrain: the mip pipeline of ${pool.label} was not prepared`);
+    let binds = this.binds.get(pool);
+    if (!binds) this.binds.set(pool, (binds = []));
     for (let start = 0; start < layers.length; start += MAX_BATCH) {
       const batch = layers.slice(start, start + MAX_BATCH);
-      const uniform = this.uniforms[this.nextUniform++ % this.uniforms.length]!;
+      const u = this.nextUniform++ % this.uniforms.length;
+      const uniform = this.uniforms[u]!;
       // (A place the batch does not fill samples the batch's first layer into a scratch layer.)
       const data = new Uint32Array(8).fill(batch[0]!);
       batch.forEach((l, i) => (data[i] = l));
       this.device.queue.writeBuffer(uniform, 0, data);
       for (let mip = 1; mip < pool.mipLevels; mip++) {
-        const bind = this.device.createBindGroup({
+        const key = u * 16 + mip;
+        const bind = (binds[key] ??= this.device.createBindGroup({
           layout: this.layout,
           entries: [
             { binding: 0, resource: pool.mipView(mip - 1) },
             { binding: 1, resource: this.sampler },
             { binding: 2, resource: { buffer: uniform } },
           ],
-        });
+        }));
         const colorAttachments: GPURenderPassColorAttachment[] = [];
         for (let i = 0; i < MAX_BATCH; i++) {
           if (i < batch.length) colorAttachments.push({ view: pool.layerView(batch[i]!, mip), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] });

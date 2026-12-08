@@ -133,10 +133,11 @@ export interface TerrainDebug {
      * drawn in the frame. `uploads` = tiles uploaded in the frame (a count, not a time). `walked` = bodies
      * whose camera selection was walked in the frame (the others' stood: a view at rest keeps its selection),
      * and `walkWhy` = why the body nearest to the camera was walked (`WALK_WHY`; 0 = it was not). `upFind`,
-     * `upWrite`, `upImage`, `upTile`, `upMips` = the frame's upload pass by part (they add up to `upload`;
-     * streamer.ts `StreamStats.lastUpload...Ms`) and `upLooked` = the arrivals it looked at (a count).
+     * `upWrite`, `upImage`, `upTile`, `upMips`, `upSubmit` = the frame's upload pass by part (they add up to
+     * `upload`; streamer.ts `StreamStats.lastUpload...Ms`) and `upLooked` = the arrivals it looked at (a count).
+     * `pending` = the tiles the camera selection of the body nearest to the camera wanted and did not hold.
      */
-    cpu: { hooks: number; stream: number; upload: number; build: number; rocks: number; cover: number; shadow: number; gbuffer: number; prepare: number; select: number; prefetch: number; records: number; lists: number; rocksPrepare: number; coverPrepare: number; uploads: number; walked: number; walkWhy: number; upFind: number; upWrite: number; upImage: number; upTile: number; upMips: number; upLooked: number };
+    cpu: { hooks: number; stream: number; upload: number; build: number; rocks: number; cover: number; shadow: number; gbuffer: number; prepare: number; select: number; prefetch: number; records: number; lists: number; rocksPrepare: number; coverPrepare: number; uploads: number; walked: number; walkWhy: number; upFind: number; upWrite: number; upImage: number; upTile: number; upMips: number; upSubmit: number; upLooked: number; pending: number };
     /** Bytes of the detail material arrays of every body. */
     materialBytes: number;
     /** Rock field: instances listed, chunks held, triangles; `unbuilt` = chunks within the camera's range still being gathered (they draw what they held). */
@@ -445,7 +446,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
   // Fit of the view into the tile pools (lod.ts fitLodScale): factor on K, and the demand it was fitted to.
   let lodScale = 1;
   let demand: PoolDemand = { tiles: 0, images: 0, ratio: 0, room: 0 };
-  const cpu = { hooks: 0, stream: 0, upload: 0, build: 0, rocks: 0, cover: 0, shadow: 0, gbuffer: 0, prepare: 0, select: 0, prefetch: 0, records: 0, lists: 0, rocksPrepare: 0, coverPrepare: 0, uploads: 0, walked: 0, walkWhy: 0, upFind: 0, upWrite: 0, upImage: 0, upTile: 0, upMips: 0, upLooked: 0 };
+  const cpu = { hooks: 0, stream: 0, upload: 0, build: 0, rocks: 0, cover: 0, shadow: 0, gbuffer: 0, prepare: 0, select: 0, prefetch: 0, records: 0, lists: 0, rocksPrepare: 0, coverPrepare: 0, uploads: 0, walked: 0, walkWhy: 0, upFind: 0, upWrite: 0, upImage: 0, upTile: 0, upMips: 0, upSubmit: 0, upLooked: 0, pending: 0 };
   // Time of the frame's tile records (the first pass of buildBody over every body), ms.
   let recordsMs = 0;
   let uploadedBefore = 0;
@@ -957,6 +958,14 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
     // has touched for a while. In full pools what such a pass asks for arrives and is let go again, and what it
     // touches is held against nobody's need: poolPolicy.ts.)
     if (lodScale < 1 || demand.ratio >= POOL_LOW || demand.room < AHEAD_ROOM) {
+      b.prefetchDue = 0;
+      return;
+    }
+    // (And only while the view at hand is nearly streamed in: request terrain-render-13. While the camera's own
+    // selection wants two rounds of the workers' bakes or more, what a pass ahead asks for queues behind them and is
+    // let go again, and its walk of a whole view - 2.5 to 5 ms in single frames of the ascent at 4x, where the camera's
+    // own view wanted tiles in 212 frames of 236 - is spent for nothing. It runs again in the first frame that wants less.)
+    if (b.pending >= 2 * streamer.options.workers) {
       b.prefetchDue = 0;
       return;
     }
@@ -1514,6 +1523,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       cpu.upImage = streamed.lastUploadImageMs;
       cpu.upTile = streamed.lastUploadTileMs;
       cpu.upMips = streamed.lastUploadMipsMs;
+      cpu.upSubmit = streamed.lastUploadSubmitMs;
       cpu.upLooked = streamed.lastUploadLooked;
       cpu.uploads = streamed.uploadedTotal - uploadedBefore;
       uploadedBefore = streamed.uploadedTotal;
@@ -1534,6 +1544,7 @@ export function createTerrainFeature(ctx: RenderContext, terrainProviderFactory:
       cpu.coverPrepare = t4 - t3b;
       cpu.walked = active.reduce((n, b) => n + (b.walkWhy === WALK_WHY.kept ? 0 : 1), 0);
       cpu.walkWhy = lead ? lead.walkWhy : WALK_WHY.kept;
+      cpu.pending = lead ? lead.pending : 0;
     },
 
     drawGBuffer(_frame, pass) {
