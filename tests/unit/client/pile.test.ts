@@ -192,9 +192,10 @@ describe('the client meeting the pile', () => {
       expect(f.members, line).toEqual(f.serverMembers);
       // NOT TO THE BIT (builder 9, found here): the server's island stepped EVERY member while its pile was in a contact the
       // replica does not solve, where the replica's island advanced on rails; the piloted capsule 60 m off, in no contact,
-      // ends 4 steps short of the server's and its parts' temperatures differ. REQUEST contact-docking-6 (open) asks what
-      // a replica can hold to the bit there; until it is answered the difference is asserted to EXIST, so that the case
-      // turns red the day it is gone, to be restated with `agreesAtEnd` null.
+      // ends 4 steps short of the server's and its parts' temperatures differ. REQUEST contact-docking-6 AND THE LEAD'S
+      // DECISION (docs/requests/contact-docking-6.decision.md: the schedule of steps goes into the operations' log, the
+      // stream carries it, the replica follows it); until those commits land the difference is asserted to EXIST, so
+      // that the case turns red the day it is gone, to be restated with `agreesAtEnd` null.
       expect(f.agreesAtEnd, `while request contact-docking-6 is open; ${line}`).not.toBeNull();
     }, 120_000);
   }

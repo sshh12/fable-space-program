@@ -1,4 +1,4 @@
-Status: open (a question with its evidence: THE CAUSE IS NOT TRACED)
+Status: open - DECIDED BY THE LEAD (docs/requests/contact-docking-6.decision.md, 00492b6f): where an authoritative island integrates is part of what its replicas are told; the first cause is TRACED (below, "The trace")
 From: netcode-client (builder 9, 2026-12-07)
 Owner path: src/sim/island (what a predicting island can hold to the bit of a member: the step-or-rails decision of an island and what its bytes carry of a member's thermal state)
 Blocking: yes for "every settled control tick of a replica is the server's" in two of netcode-client's cases (below); no for the picture (nothing visible moves: corrections under 1.2 mm, no resync, no reversal)
@@ -45,3 +45,25 @@ WHAT MUST NOT CHANGE: the solo flights' 401,202 settled control ticks held to th
 None that is honest. netcode-client's two cases hold everything else to the bit, and assert that the difference
 EXISTS while this request is open, so that they turn red the day it is gone, to be restated: the pile's `agreesAtEnd`,
 the two pilots' unexplained ticks after each session's first island in flight.
+
+## The trace (builder 9, 2026-12-07; the lead asked for the first differing tick)
+On the two pilots' case over an export of HEAD with the case laid over it (logs out/scratch/netcode-client/b9/
+dock-2p-trace{,2,3,4}.log, dock-2p-diff{,2}.log):
+- BEFORE THE CLIENT'S CURE, with the flight held back a second after Bob's seat so that nothing of Ann's is in flight:
+  THE FIRST DIFFERING TICK IS ..898393. The pair (`a~t-dock-tandem~112588898261`, its only member) has `stepCount` 3 on
+  the server and 2 in Ann's replica, part 3's `temps[0]` 289.999226400 / 289.999484265 K; nothing else of the vessels
+  or the seats differs. ONE TICK BEFORE (..898392) the server's island took Bob's `reference` input, stamped ..898392
+  and queued at ..898383: Bob sits aboard, not at the helm, the island refuses it 'Not at the helm' when it comes due -
+  and its `mustIntegrate()` is true at that tick (the island log: 'rails' at every tick but those, 'INTEGRATE' at
+  ..898411, ..898429, ..898447, ...: every 18 ticks, one for each of Bob's references). Bob's seat
+  (`PilotSeat.sendReference`) gave the reference every 150 ms because his seat's reference never became the navball's.
+  Ann's replica is told nothing of an input that changes nothing; it advanced on rails through each of those ticks,
+  one step short each time.
+- THE CLIENT'S CURE (netcode-client: `NetSession.seatInput` sends no `reference` for a vessel whose helm is not the
+  pilot's): Bob's references are gone (none from him while aboard; one after the first undock, at his own helm). THE
+  FIRST DIFFERING TICK IS THEN ..898401: Ann's ferry, which the replica has firing its RCS pulse (`levels` 0.085,
+  `torque.x` -25.5, `pulseCooldown` 0.25, `firing` true) where the server's pulse had begun 4 ticks earlier
+  (`pulseCooldown` 0.2167, `firing` false); by ..898413 the ferry's `stepCount` is 19 on the server and 15 in the
+  replica (its SAS integral and g load follow). No input of either pilot is queued at those ticks on either side.
+  So the server integrated 4 ticks that the replica advanced on rails, for a reason not on the stream: the
+  decision's "anything else `mustIntegrate()` reads". NOT TRACED FURTHER by builder 9.
