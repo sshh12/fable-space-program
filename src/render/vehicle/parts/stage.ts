@@ -615,6 +615,9 @@ export const stageTank: PartGenerator = ({ def, params, defs }) => {
   // mm on a stage of 1.1 m radius: the lettering breaks into dashes, one at each column's edge). `markingsSag`
   // (m) is the most a column may dip, at every LOD; absent, the columns are 0.25, 0.5 and 1.5 m long by LOD.
   const markingsSag = P.num('markingsSag', 0);
+  // `markingsFrost`: the most frost the ink takes as a veil (0.33 absent: a third, which on a dark or coloured ink
+  // greys it toward the frosted skin; a family whose name must read on the pad states less).
+  const markingsFrost = P.num('markingsFrost', 0.33);
   const markR = R + 0.004;
   const columnMax = markingsSag > 0 ? Math.sqrt(8 * markR * markingsSag) : Infinity;
   const markings = buildModel(`${def.id}.markings`, (b) => {
@@ -633,7 +636,7 @@ export const stageTank: PartGenerator = ({ def, params, defs }) => {
         tag: 'placard',
         mask: (y: number, phi: number, _r: number, m: MaskOut) => {
           m.soot = sootAt(y, phi);
-          m.frost = Math.min(0.33, frostAt(y, phi) * frostFilm(y, phi));
+          m.frost = Math.min(markingsFrost, frostAt(y, phi) * frostFilm(y, phi));
         },
       });
     }

@@ -21,7 +21,28 @@ Items 4 and 5 not begun.
 |---|---|---|
 | 1 The atlas moved the lunar stack's pixels | pages: the old page restored to the references' image, the new families on a page of their own | 1532c140 |
 | 2 fleet-data-9 (a), the Kestrel LF's tower | `kestrel-les-lf` (builder 2's files), the corpus's two solstice-kestrel blobs re-recorded and re-pinned; golden flight 38 of 39, d534fd6218d2189d | c9b6ff59 |
-| 3 fleet-data-9 (b), the Atoll's aft port | `module.hab` param `alcoves`: a faired docking alcove round the port; the pin in seats.test.ts dropped | (this commit) |
+| 3 fleet-data-9 (b), the Atoll's aft port | `module.hab` param `alcoves`: a faired docking alcove round the port; the pin in seats.test.ts dropped | 039edf34 |
+| 4 The wordmarks from the menu's turntable | at the azimuth the turntable opens on (306 degrees) and half a turn from it, longer, under a thin veil (`markingsFrost` 0.1) | (this commit) |
+
+### Item 4: the wordmarks from the menu's turntable
+
+WHERE THE TURNTABLE OPENS, from the shell's own data: src/app/menu.ts `turntable = { yaw: 2.2, ... }` - the eye's
+bearing from the craft (east = 0, north = pi/2; `turntablePose`), drifting from there at 3 degrees a second by day
+and never reset between crafts; the display craft stands on the home site's first free pad (`displayPad`) in the
+attitude src/sim/view/presentation.ts gives it (+Y up, +Z against the pad's launch azimuth, +X = Y x Z), and every pad
+of both sites launches at azimuth 90. A stage's azimuth phi points along (sin phi, 0, cos phi) of its frame
+(`polar`). So the camera opens on phi = 90 + 126.05 + 90 = 306.05 degrees of a first stage (builder 2's picture
+showed the Azimuth from between its wordmarks at 0 and 180, and the Solstice's at 120 / 300 nearly edge-on: the
+spec walks the list craft by craft and the drift had turned them). tests/unit/vehicle/markings.test.ts finds the
+azimuth by search from those three facts (reading the yaw out of menu.ts, so a change of it goes red here) and
+holds both wordmarks within a degree of it and of half a turn from it.
+THE MARKS: the Azimuth S1's wordmark at 306 and 126 degrees, 11 m long (9: its letters 1.41 m round the 1.1 m
+stage, 73 degrees of it), centred 7.2 m up (1.7 to 12.7: under the roundels at 12.8); the Solstice S1's at 306 and 126,
+18 m long (9.5: letters 2.05 m round the 3.3 m stage), centred 10.85 m up (1.85 to 19.85: between the black band and
+the red one, clear of the roundels at 76 to 104 / 256 to 284 degrees and the stencils at 160). THE VEIL: stage.tank's
+`markingsFrost` (the most frost the ink takes; 0.33 absent, as before) 0.1 on both: the frost's veil greyed the
+yellow and the red toward the frosted skin at a third. meridian-lunar's 56 models hash as before; of every model
+only azimuth-s1.markings and solstice-s1.markings change.
 
 ### Item 3: request fleet-data-9 (b), the Atoll's docking alcove
 
