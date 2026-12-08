@@ -183,8 +183,18 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
    * answered ok; a refused stage changed nothing of the craft and is not flying). Nothing else is: the SAS, the
    * lights, a rate of the clock, a camera, a frame at rest. The scenario's own craft is flown from the start.
    * A craft never flown that still stands on its pad is a SEAT ON A PAD, not a ship: the pads store says 'reserved',
-   * it is in no ship list, and it goes back to the hangar (`rollBack`) when the pilot leaves it (`detach`) or when the
-   * next launch is seated, whichever comes first.
+   * it is in no ship list, and it goes back to the hangar (`rollBack`) when the pilot leaves it or when the next
+   * launch is seated, whichever comes first.
+   *
+   * "FLOWN" MATTERS ONCE A CRAFT HAS LEFT ITS PAD (request session-switch-14, the lead's decision of 2026-12-08: one
+   * rule in every universe). A CRAFT THAT STANDS ON ITS PAD WHEN ITS PILOT LEAVES IT GOES BACK TO THE HANGAR AND THE
+   * PAD IS RELEASED, FLOWN OR NOT (`standsOnItsPad`): never touched, throttled up and shut down again, staged and
+   * still in its clamps. LEAVING IS LEAVING HOWEVER IT IS DONE: `detach`, and the seat taken in another vessel
+   * (`attach`, `cycleActiveVessel`: `takeVessel`). THE LINE IS THE CLAMPS' RELEASE: a craft has LEFT its pad at its
+   * lift-off (`liftoffs`, the tick its ship row states as `liftoffTick`), the tick the island released its clamps
+   * (`clampsReleased`; every craft of the library stands in clamps), or, for a craft that stands on its pad without
+   * clamps, the first moment it is no longer held there. From then on it is a ship of hers, kept by the rules,
+   * wherever it comes to rest again - on its own pad too.
    */
   private readonly onPad = new Map<string, { site: string; pad: string; flown: boolean; flownTick: number | null }>();
   /**
@@ -745,7 +755,10 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
   /**
    * Move the pilot to another vessel: the seat ends on the one it was in (U16, an explicit leave: the vessel
    * goes passive where it coasts, and flies on unattended in its island where it cannot) and is taken on the
-   * next (U8b). A vessel nobody can be seated in (debris) is followed without a seat.
+   * next (U8b). A vessel nobody can be seated in (debris) is followed without a seat. TAKING ANOTHER VESSEL IS
+   * LEAVING THE ONE SHE SAT IN (request session-switch-14): a craft that stands on its pad goes back to the hangar
+   * and its pad is free in this turn, as at `detach` (`onPad`). Not when the session hands her to a survivor
+   * (`handedOver`): the craft she sat in is gone then.
    */
   takeVessel(next: Vessel, handedOver = false): void {
     const prev = this.active;
@@ -754,9 +767,13 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     const held = this.seatWaits ? (this.carried ?? undefined) : this.hostedIsland() ? this.island.seatOf(PILOT_ACCOUNT)?.controls : undefined;
     this.seatWaits = false;
     this.carried = null;
-    if (u.pilots.get(PILOT_ACCOUNT)?.vesselId) u.leave(PILOT_ACCOUNT);
+    const seated = this.seatedIn();
+    const onItsPad = !handedOver && seated !== null && seated !== next.id ? this.standsOnItsPad(seated) : null;
+    if (seated !== null) u.leave(PILOT_ACCOUNT);
     this.universeHost.settle();
     this.active = next;
+    // (After `active` names the next vessel: the craft rolled back is no loss of the one in view.)
+    if (onItsPad !== null) this.rollBack(onItsPad.vessel, onItsPad.site, onItsPad.pad);
     this.view.regain();
     // (U8b (iii): a vessel the directory holds is seated on the live clock from its head; the head is where its far set has it now.)
     settleOutside(this.universeHost, next.id, this.tick);
@@ -1872,22 +1889,23 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
       detach: () => {
         const seated = this.seatedIn();
         if (seated === null) return Promise.resolve(refused('The session has no seat'));
-        // A CRAFT NEVER FLOWN THAT STANDS ON ITS PAD IS ROLLED BACK AT THE LEAVE (the lead's word of 2026-12-08, request
-        // session-switch-12: "from the transit as from the pad, by the same path Leave takes"; `onPad` says what flown
-        // is): it goes back to the hangar and its pad is free when this command answers, as the shared directory
-        // gives the pad up at a leave (src/universe/sessions.ts `leaveSeat` -> pads.ts `padGivenUp`). Until then it
-        // waited on its pad until the next launch was seated.
-        const unflown = this.unflownOnPad(seated);
+        // A CRAFT THAT STANDS ON ITS PAD IS ROLLED BACK AT THE LEAVE, FLOWN OR NOT (request session-switch-14, the
+        // lead's decision of 2026-12-08; for a craft never flown since request session-switch-12): it goes back to
+        // the hangar and its pad is free when this command answers, as the shared directory gives the pad up at a
+        // leave (src/universe/sessions.ts `leaveSeat` -> pads.ts `padGivenUp`). `onPad` says where its pad ends: the
+        // clamps' release. Until 2026-12-08 a craft never flown waited on its pad until the next launch was seated,
+        // and a flown one stayed there.
+        const onItsPad = this.standsOnItsPad(seated);
         // U16, an explicit leave: the throttle is closed at this tick; the craft goes passive where it coasts and flies on unattended where it cannot.
         this.directory.leave(PILOT_ACCOUNT);
         this.universeHost.settle();
-        if (unflown !== null) {
+        if (onItsPad !== null) {
           // Nothing is left in view: the session stands as a universe nobody has entered stands (`Presenter.empty`),
           // with no craft to follow, no wreck kept on the pad, and no objectives of a craft that is gone (they would
           // fail as "every command part was lost").
           this.active = null;
           this.mission = null;
-          this.rollBack(unflown.vessel, unflown.site, unflown.pad);
+          this.rollBack(onItsPad.vessel, onItsPad.site, onItsPad.pad);
         }
         this.noSeat = true;
         this.left = true;
@@ -2208,14 +2226,17 @@ export class LocalUniverseSession implements LocalSession, PresentedHost, PacedC
     }
   }
 
-  /** The craft of vessel `vesselId` with its site and pad, when it stands on its pad and the session never flew to it (`onPad`); else null. */
-  private unflownOnPad(vesselId: string): { vessel: Vessel; site: string; pad: string } | null {
-    for (const [key, on] of this.standing()) {
-      if (on.flown || on.vessel.id !== vesselId) continue;
-      const [site, pad] = key.split('/') as [string, string];
-      return { vessel: on.vessel, site, pad };
-    }
-    return null;
+  /**
+   * The craft of vessel `vesselId` with its site and pad, when it STANDS ON ITS PAD: the session put it there, it is
+   * still held there, and it has not left it (`onPad`: no lift-off of it, the clamps' release, has been told), flown
+   * or not; else null. What its pilot leaves in this state goes back to the hangar.
+   */
+  private standsOnItsPad(vesselId: string): { vessel: Vessel; site: string; pad: string } | null {
+    const at = this.onPad.get(vesselId);
+    const v = at ? this.roster.find((x) => x.id === vesselId) : undefined;
+    if (!at || !v || this.gone.has(v) || v.hold === null || this.view.entry(v) === null) return null;
+    if (v.crafts.some((c) => this.liftoffs.has(c.craftId))) return null;
+    return { vessel: v, site: at.site, pad: at.pad };
   }
 
   /** A craft that stands on its pad goes back to the hangar (9.4: removed without debris, the pad free, said by `padReleased` 'rolledBack'). */

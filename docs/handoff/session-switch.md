@@ -4,8 +4,69 @@ The gated switch: `createSession` returns `LocalSession` over the universe code 
 src/universe), every flight suite of wave 4 passes on it, the single-clock host `World` (src/sim/world) is
 deleted. Builder 1 of the package, 2026-12-02.
 
+## LEAVE ROUND (2026-12-08, a short round of two items: requests session-switch-14 and session-switch-13) - THE NEWEST LINE IS THE TRUTH
+
+STATE, step 1 (context: about 150k tokens used of 1M): ITEM 1 BUILT, COMMITTED, GATES QUEUED. ITEM 2 STOPPED BY THE
+LEAD'S OWN CONDITION (not re-recorded: see item 2).
+
+### Item 1 - request session-switch-14: one rule in every universe
+
+- THE RULE (src/session/local.ts, the comment of `onPad`; `standsOnItsPad`): a craft that STANDS ON ITS PAD when its
+  pilot leaves it goes back to the hangar and the pad is released, FLOWN OR NOT, in the command's turn (`rollBack`:
+  removed without debris, `padReleased` 'rolledBack', the stores flushed before the command answers). LEAVING IS
+  LEAVING HOWEVER IT IS DONE: `universe.detach()`, and the seat taken in another vessel - `universe.attach(other)`
+  and `commands.cycleActiveVessel` (both through `takeVessel`; not when the session hands the pilot to a survivor
+  after a loss). NO CALL CHANGES.
+- THE LINE: THE CLAMPS' RELEASE. A craft has LEFT its pad at its lift-off - the tick the island released its clamps
+  (`clampsReleased`), the tick `ShipRecord.liftoffTick` states (every craft of the library stands in clamps; one
+  without clamps would leave its pad the first moment it is no longer held there). Before it: rolled back at a leave,
+  whatever was done to it (a lever, a stage with the clamps still closed, full thrust in the clamps). From it: a ship
+  of hers, kept by the rules wherever it comes to rest - on its own pad again too. It is the menu's line as well: the
+  flight menu's 'prelaunch' (`VesselSituation`) is "held by launch clamps".
+- THE MENU (src/shell/leaveOutcome.ts): one sentence for a craft in its clamps on every universe, flown or not -
+  "<name> goes back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships."; "<name>
+  stays on its pad" is gone. The fifth parameter (`seatFlown`) is no longer read; the flight menu (src/shell/screens.ts,
+  not this round's path) still passes it: request shell-menu-15.
+- NOT CHANGED, SAID SO: (1) A LAUNCH WHILE SEATED (`universe.spawn` from a seat) still keeps a FLOWN craft on its pad
+  (the seat is left at the commit point, U16; a never-flown one goes back as before) - the lead's decision names
+  `attach` and `cycleActiveVessel`, and the Practice launch queue (a launch waits for a flown craft on its pad:
+  tests/unit/session/universe.test.ts) is built on it; the server refuses a spawn while seated ("Leave the present seat
+  first"), as it refuses an attach. A RULING IS ASKED. (2) THE SERVER'S LINE IS ANOTHER: the shared directory keeps a
+  craft on its pad's record until it has CLEARED it (`clearOfPad`: above `pads.clearAltitude`, 1,500 m, and beyond
+  `clearDistance`, 1,000 m), and rolls back at a leave whatever has not - a climbing rocket 50 m up included; the session's
+  line is the clamps' release. Not this package's path (src/universe); said for the lead.
+- PROOF: tests/unit/session/leaveOnPad.test.ts (new, 4): the line (one physics step before the release, at full thrust
+  in the clamps: rolled back; at the release: kept), a craft that lifted off some 6 m and came down on its pad again
+  (on what its clamps left there): kept; cycling away from a flown craft on its pad and attaching away from a craft
+  on its pad: rolled back, its pad free when the command answers, the pads store's listeners told; the scenario's own
+  craft (flown from its start) left on its pad: rolled back, nothing failed. tests/unit/session/leaveNeverFlown.test.ts:
+  its first two cases (a throttle, a stage) asserted "a flown craft stays on its pad" and are RESTATED with request
+  session-switch-14 named (the same craft, flown, now rolled back at the leave). tests/unit/shell/localLink.test.ts:
+  case (c) restated (one sentence, flown or not; a craft out of its clamps keeps "stays where it is").
+  tests/unit/app/leaveUnflown.test.ts (the app's): no line changes. The app's browser spec
+  tests/browser/app/menu.spec.ts "leave and resume a parked ship" asserts the retired rule (a flown craft left on
+  its pad resumed from My Ships): request app-integration-43, with its comment at lines 165-166.
+
+### Item 2 - request session-switch-13: the view reference - NOT RE-RECORDED (the lead's condition)
+
+THE DIFF OF OLD AGAINST NEW (the test's own drive, the frozen QA starts, the three-body library of the recording; on the
+export of 86a1a9e3; out/scratch/session-switch/leave-round/viewdiff-86a1a9e3.txt): samples 0 to 126 and 134 to 199 are
+the recording's to the bit (every BY_DESIGN entry still differs as designed: 0 that do not); EVERY OTHER SCENE
+UNTOUCHED, samples 112 to 126 the old to the bit. BUT samples 127 to 133 of qa-lunar-surface differ in MORE THAN THE
+MISSION: 127 session (which holds `SimSnapshot.mission`), activeVessel, controls, navball, readouts, events; 128 and 129
+session, activeVessel, controls, navball, readouts, patches; 130 and 131 those and staging, events; 132 and 133 those and
+otherVessels, with 2 vessels where the recording has 3. The lead's condition ("if anything else differs, stop and say
+what") stops the re-record here: the crewless craft takes no lever (controls b670d3ceb898b4a6, the neutral levers, from
+127 on) and the rest of the drive flies otherwise - contact-docking's trace said so ("WHAT MOVES WITH IT"). AND THE
+TEST'S OWN RECORDER CANNOT MAKE THAT RE-RECORD AS WRITTEN: tests/unit/session/viewReference.record.ts refuses to
+overwrite the recording, and drives `loadLibrary()` - the live library (rooted at the star: bodies and navball differ in
+all 200 samples) without the frozen starts. The test's own way for a designed difference is its BY_DESIGN list
+(contact-docking's request asked for that). THE LEAD'S RULING IS ASKED.
+
 ## MENU-ROUND (2026-12-08): request session-switch-12 resolved in 019d6192 - a craft that never flew and is left is rolled back at the leave, its pad free in the command's turn
 
+(SUPERSEDED IN PART BY THE LEAVE ROUND above: a FLOWN craft on its pad is rolled back too, and so is one the pilot
+switches away from by `attach` or `cycleActiveVessel`.)
 `UniverseCommands.detach()` of a LocalSession: NO CALL CHANGES. What changes for the app: after `detach()` of a seat
 whose craft stood on its pad and was never flown, the pads store says 'free', the directory no longer has the craft,
 and the snapshot names no active AND NO FOLLOWED vessel (the session stands as a universe nobody has entered). What

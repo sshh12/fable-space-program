@@ -47,25 +47,25 @@ export function seatFlown(pads: readonly Pick<PadState, 'vesselId' | 'state'>[],
 
 /**
  * `practice`: a LocalSession (offline): nothing of it is kept, and the lines say so instead of the retention rule.
- * `flown`: on the pad, whether the session has flown to the craft (`seatFlown`); null or absent = not stated,
- * and the craft counts as never flown (the seat's own state right after a launch).
  *
- * ON THE PAD THE SENTENCE FOLLOWS THE CRAFT'S STATE (request shell-menu-10, the lead's decision of 2026-12-03):
- * a craft that was never flown goes back to the hangar and nothing is added to My Ships (rolled back, not kept:
- * ARCHITECTURE 9.4, 15.5); a craft that WAS flown stays on its pad and is one of the account's ships, kept as
- * the rules say. Both are true of a session, each in its state; the menu used to say the first for both.
- *
- * A CRAFT NEVER FLOWN IS ROLLED BACK AT THE LEAVE ON EVERY UNIVERSE (the lead's word of 2026-12-08, requests
- * session-switch-12 and shell-menu-13: "from the transit as from the pad, by the same path Leave takes"): the page's
- * own (a `LocalSession`, whose `detach` rolls it back and frees its pad in the command's turn) as a server's (the
- * directory gives the pad up at the leave: src/universe/sessions.ts `leaveSeat` -> pads.ts `padGivenUp`). So the
- * sentence is one, whatever the link: it goes back to the hangar and the pad is released. (From 2026-12-03 to
- * 2026-12-08 the page's own universe left it on its pad until the next launch was seated, and the menu said so
- * for a link 'local'; that sentence is gone with that behaviour.) FOR app-integration-2: where a server holds the
- * pad for the reservation's seconds after a leave, the sentence follows `PadState.state` and those seconds, as
- * `seatFlown` reads the state here.
+ * ON THE PAD - THE CRAFT IN ITS CLAMPS, `situation` 'prelaunch' - THERE IS ONE SENTENCE, FLOWN OR NOT, ON EVERY
+ * UNIVERSE (request session-switch-14, the lead's decision of 2026-12-08: "one rule in every universe - a craft that
+ * stands on its pad when its pilot leaves it goes back to the hangar"): "<name> goes back to the hangar and the pad is
+ * released. Nothing is lost, and nothing is added to My Ships." The page's own universe (a `LocalSession`: its
+ * `detach`, `attach` and `cycleActiveVessel` roll such a craft back and free its pad in the command's turn) and a
+ * server's (the directory gives the pad up at the leave: src/universe/sessions.ts `leaveSeat` -> pads.ts
+ * `padGivenUp`) do it alike. "Flown" matters once the craft has LEFT its pad - the clamps' release, the line of
+ * src/session/local.ts `onPad` - and a craft out of its clamps keeps the sentences of where it is (on the ground:
+ * "stays where it is").
+ * HISTORY: from 2026-12-03 (request shell-menu-10) a craft that WAS flown "stays on its pad" and was kept in My
+ * Ships, and until 2026-12-08 (requests session-switch-12, shell-menu-13) a never-flown one waited on its pad on the
+ * page's own universe; both sentences are gone with those behaviours.
+ * `_flown` (`seatFlown`: the pads store's 'occupied' or 'reserved') NO LONGER CHANGES ANY LINE and is not read; the
+ * flight menu (src/shell/screens.ts, not this round's path) still passes it, and the parameter goes when it stops
+ * (request shell-menu-15). FOR app-integration-2: where a server holds the pad for the reservation's seconds after a
+ * leave, the sentence follows `PadState.state` and those seconds.
  */
-export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<NumberFormat, 'apsis' | 'duration' | 'number'>, practice = false, flown: boolean | null = null): LeaveOutcome | null {
+export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<NumberFormat, 'apsis' | 'duration' | 'number'>, practice = false, _flown: boolean | null = null): LeaveOutcome | null {
   const formatApsis = fmt.apsis;
   const formatDuration = fmt.duration;
   const v = activeOf(s);
@@ -87,12 +87,7 @@ export function leaveOutcome(s: SimSnapshot, rules: UniverseRules, fmt: Pick<Num
   switch (v.situation) {
     case 'prelaunch':
       statusParts.unshift('ON THE PAD');
-      if (flown === true && !practice) {
-        // Flown and still on its pad: it stays there and is one of the account's ships (the retention line below).
-        lines.push(`${name} stays on its pad.`);
-        break;
-      }
-      // Rolled back at the leave, not kept: a craft that was never flown is no ship of the account (ARCHITECTURE 9.4, 15.5).
+      // Rolled back at the leave, flown or not, not kept: a craft that has not left its pad is no ship of the account (ARCHITECTURE 9.4, 15.5).
       lines.push(practice ? `${name} is taken off the pad. Practice keeps nothing.` : `${name} goes back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships.`);
       return { status: statusParts.join(' · '), lines, tone: 'calm' };
     case 'landed':

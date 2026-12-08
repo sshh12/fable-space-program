@@ -3,9 +3,15 @@
  * lead's word of 2026-12-08: "from the transit as from the pad, by the same path Leave takes"). The app's own case,
  * tests/unit/app/leaveUnflown.test.ts, leaves the seat from the transit and from the pad after 60 frames at rest;
  * these are the session's: what "flown" is (src/session/local.ts `onPad`: a lever off rest that reached the seat,
- * or a stage the island fired) and that a craft flown either way is NOT rolled back; the pad's board free in the
- * turn of the leave, with nothing of the craft left in view; leaving twice; leaving while the next launch is still
- * on its way.
+ * or a stage the island fired); the pad's board free in the turn of the leave, with nothing of the craft left in
+ * view; leaving twice; leaving while the next launch is still on its way.
+ *
+ * RESTATED BY REQUEST session-switch-14 (the lead's decision of 2026-12-08: ONE RULE IN EVERY UNIVERSE - a craft that
+ * stands on its pad when its pilot leaves it goes back to the hangar and the pad is released, flown or not): the
+ * first two cases asserted that a craft flown by a lever or by a stage "stays on its pad (U16)" when it is left. It
+ * is flown (the pad board says 'occupied', it is a ship of hers while she sits in it), and it is rolled back at the
+ * leave all the same: it has not left its pad. The line ("flown" matters once the clamps are released) and the
+ * other ways of leaving are held in leaveOnPad.test.ts.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DefLibrary } from '@/core/contracts/defs';
@@ -53,8 +59,8 @@ function rest(sim: LocalUniverseSession, frames: number): SimEvent[] {
 }
 const padOf = (sim: LocalUniverseSession, pad: string) => sim.stores.pads.get().find((p) => p.siteId === siteId() && p.padId === pad);
 
-describe('what flown is: a craft the session flew to is not rolled back when it is left', () => {
-  it('one lever off rest (a throttle) is flying: left, the craft stays on its pad (U16), the pad occupied, a ship of the player', async () => {
+describe('what flown is - and that a flown craft still on its pad is rolled back when it is left (request session-switch-14)', () => {
+  it('one lever off rest (a throttle) is flying: the pad occupied, a ship of the player; left on its pad, it goes back to the hangar and the pad is free in the turn of the leave (request session-switch-14)', async () => {
     const sim = await universe();
     const pad = heavyPads()[0]!;
     const id = await launch(sim, pad, 'Throttled');
@@ -64,29 +70,37 @@ describe('what flown is: a craft the session flew to is not rolled back when it 
     sim.setControls(controls());
     rest(sim, 10);
     expect(padOf(sim, pad)).toMatchObject({ state: 'occupied', vesselId: id });
-    expect(await sim.universe.detach()).toEqual({ ok: true });
-    expect(sim.directory.vessels.has(id)).toBe(true);
-    expect(padOf(sim, pad)).toMatchObject({ state: 'occupied', vesselId: id });
-    expect(sim.stores.ships.get().map((s) => [s.vesselId, s.sessionState])).toEqual([[id, 'idle']]);
-    // The craft that was left is the one the frame follows (watched, not seated).
+    expect(sim.stores.ships.get().map((s) => s.vesselId)).toEqual([id]);
+    // Throttled up and shut down again, it has gone nowhere: it is in its clamps.
+    expect(sim.peek().vessels.find((v) => v.id === id)!.situation).toBe('prelaunch');
+    const answer = sim.universe.detach();
+    expect(padOf(sim, pad), 'the board, read in the turn of the leave').toMatchObject({ state: 'free', vesselId: null });
+    expect(await answer).toEqual({ ok: true });
+    expect(sim.directory.vessels.has(id)).toBe(false);
+    expect(sim.stores.ships.get()).toEqual([]);
     const s = sim.snapshot();
-    expect([s.activeVesselId, s.followedVesselId]).toEqual([null, id]);
+    expect(s.events.filter((e) => e.type === 'padReleased').map((e) => [e.vesselId, e.padId, e.reason])).toEqual([[id, pad, 'rolledBack']]);
+    expect([s.activeVesselId, s.followedVesselId]).toEqual([null, null]);
     expect(inconsistencies(sim)).toEqual([]);
     sim.dispose();
   });
 
-  it('one stage the island fired, with no lever ever off rest, is flying: left, the craft is not rolled back', async () => {
+  it('one stage the island fired, with no lever ever off rest, is flying; staged and still in its clamps, left, it goes back to the hangar (request session-switch-14)', async () => {
     const sim = await universe();
     const pad = heavyPads()[0]!;
     const id = await launch(sim, pad, 'Staged');
     rest(sim, 30);
     expect(sim.commands.stage()).toEqual({ ok: true });
     rest(sim, 10);
+    expect(padOf(sim, pad)).toMatchObject({ state: 'occupied', vesselId: id });
+    expect(sim.peek().vessels.find((v) => v.id === id)!.situation).toBe('prelaunch');
     expect(await sim.universe.detach()).toEqual({ ok: true });
-    expect(sim.directory.vessels.has(id)).toBe(true);
-    expect(sim.stores.ships.get().map((s) => s.vesselId)).toContain(id);
-    const events = rest(sim, 5);
-    expect(events.filter((e) => e.type === 'padReleased' && e.vesselId === id && e.reason === 'rolledBack')).toEqual([]);
+    expect(sim.directory.vessels.has(id)).toBe(false);
+    expect(padOf(sim, pad)).toMatchObject({ state: 'free', vesselId: null });
+    expect(sim.stores.ships.get()).toEqual([]);
+    const events = [...sim.snapshot().events, ...rest(sim, 5)];
+    expect(events.filter((e) => e.type === 'padReleased' && e.vesselId === id).map((e) => e.type === 'padReleased' && e.reason)).toEqual(['rolledBack']);
+    expect(inconsistencies(sim)).toEqual([]);
     sim.dispose();
   });
 
