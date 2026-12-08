@@ -2,7 +2,14 @@
 
 ## ROUND 2 (builder of round 2, 2026-12-08; the lead's decisions on round 1's open questions)
 
-STATE (the newest line is the truth): step 2 - items 1, 2 and 4 COMMITTED UNFLOWN (see the commit after bbe0b4cf):
+STATE (the newest line is the truth): step 3 - FLOWN: B07 cured (0 frames over luma 40, was 614; 1-s rise 2.68 EV,
+was 13.11; the emergence's flash cured in 5b9c0c17), B08 not worse, the night entry has structure (EV 19.6, nothing
+clipped); the pad's orbs at night do NOT clip at the metered exposure (lamps 3.4 stops over white; the bloom's clip
+changes nothing there). The SUNLIT entry was one white ball (the sheath not told to the meter by day): 9173644c tells
+it (vfx), to be re-flown. The NIGHT LIFT-OFF blinks on alternate frames (B11 reproduced: period 2, r 0.94; the
+flame-lit apron's light toggling) and its exposure goes to EV 15 (the flame-lit apron, a small bright lit share,
+pulls it under rule 8: a near-black frame). Job j2a ran 21.9 min (the fov 8 page hung 19 min: my test had no
+tighter timeout). Earlier: step 2 - items 1, 2 and 4 committed (see the commit after bbe0b4cf):
 METER2 rule 8 (LIT_PRESENT and the bright lit share as log-share weights), the meter's sun from the picture where
 the disc is in the frame, METER2_EV_MAX 21, the bloom's clip at BLOOM_CLIP_STOPS 10 over display white (the value
 is provisional until B13 is measured: h-pad-night-orbs with the switch `bloomclip` off and on, one page); and
@@ -43,6 +50,15 @@ Next: the after-flights (sunrises, entries, the pad's orbs, the night lift-off),
   look 3's white (16 pre-exposed: 16384), its colour kept (core.bloomDownClip, created ahead). PROVISIONAL until the
   pad's orbs are measured with the switch off and on (HDR_MAX, 60000, is already in exposed units: 11.9 stops).
 - Switches for the measure (coredebug=1, `__core.setStages`): `bloomClip`, `meterSunFromPicture`.
+
+### Round 2, flown (2560 x 1440; logs out/scratch/picture-stability-2/logs/; pictures out/screens/picture-stability/<tag>/)
+
+| scene | BEFORE (pages of e2935d37, job j1, tag r2-head) | AFTER |
+|---|---|---|
+| f-sunrise-moon (B07, the terrain higher than the sphere) | 614 frames over mean luma 40; target -6 until sunFromLimb -0.27; 1-s rise 13.11 EV; largest frame step 0.377 | pages of d728c210 (j2a, r2-after): **0 frames over luma 40; target never under 5.0; 1-s rise 2.61 EV (at the disc's emergence, the light rising: the fast law); largest step 0.102**. NEW: the disc's emergence flashed (1,309 px at T 32, frames 1308-1321): the meter's picture share and the flare's visibility flipping with the jitter; cured in 5b9c0c17 (re-flown in j2c) |
+| f-sunrise-leo (B08) | 0 over luma 40; target never under 4.15; 1-s +1.95/0; largest blink 5 px | 0 over luma 40; target never under 4.15; 1-s +1.96/-0.01; largest blink 10 px (j2a) |
+| g-entry-chase night (B09), pages of c0eb9806 (j2b) | round 1: the target at the top, 18, from 72 km; the sheath white at 16 m | EV 19.63 at 16 m, 19.66 at 60 m, 19.74 at 120 m, each the target (not the top); NO PIXEL CLIPPED (every channel at 250 and over: 0 %); max luma 245 / 241 / 227; the bright part (luma > 100) 1.5 % / 0.10 % / 0.02 % of the frame. Pictures g-entry-chase-16m/60m/120m.png: the stagnation region and the shield's rim with structure |
+| h-pad-night-orbs (B13), the trailer's framing at night (sun -20.3 deg), pages of c0eb9806 | (the switch bloomclip off, same page) identical to on | METERED EV 11.52: the lamp heads (6.0e5 cd/m^2) are 164 pre-exposed, 3.4 stops over display white, under HDR_MAX (11.9 stops) and under the new clip (10 stops). The white area of a lamp head: 130 px (13 x 12) at compensation 0, 125, 111, 107 px (11 x 11) at -3; its glow visibly shrinks with the compensation (out/scratch/picture-stability-2/orbs-ev0-vs-ev-3.png). At EV100 held at 0..-3 the brightest pixel is HDR_MAX and one white area covers 24 to 32 % of the frame (a floodlit frame 11 to 15 stops too open). The clip changes nothing here. |
 
 ## ROUND 1
 
