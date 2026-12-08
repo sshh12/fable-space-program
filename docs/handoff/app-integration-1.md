@@ -6,6 +6,19 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, BUILDER 6, RUNNING (the lead's seven items of 2026-12-08; builder 5's line below stands for what is
+  not said here; logs out/scratch/app-integration-1/logs/b6-*.log).
+  B33 LOCATED, NOT CURED BY THE APP ALONE: THE LocalSession's `detach()` LEAVES A NEVER-FLOWN CRAFT ON ITS PAD (the
+  directory keeps it 'passive', the pads store 'reserved' with its id - the board's "Taken · by a briefing" - 61
+  frames after the leave and until the next launch is seated): the trailer's own repro (Esc > Leave from the pad)
+  is this, the lead's word of 2026-12-03 (leaveOutcome.ts's `local` sentence) as built. Request session-switch-12
+  (src/session/local.ts: roll it back at the leave) and shell-menu-13 (the `local` sentence follows it). THE APP'S
+  PART IS BUILT: src/app/seatLeaving.ts, one rule for both rises - the flight menu's Leave and a transit turned round
+  after its seat landed (`riseBack`, which kept the seat) leave the seat by the Leave's command (`detach`).
+  tests/unit/app/leaveUnflown.test.ts: the rule's cases and the red twin green; THE TWO LEAVE CASES RED until
+  session-switch-12 (committed red on purpose: they are its proof). The board's picture after it: not taken yet.
+  QUEUED: the changed legs spec flown once short on the dev server (class gpu; log b6-s1-legs-dev-short-lunar.log).
+
 - 2026-12-07, BUILDER 5, RUNNING (the lead's four items of 2026-12-07; builder 4's line below stands for what is
   not said here). THE COMMANDS (the stack OUTSIDE, the GPU gate INSIDE; FROM THE LEAD'S 73cc5fc6 THE STACK'S
   --page=build PAGE IS THE BUILD OF THE COMMIT ITS SERVERS RUN - the header's line "THE PAGE: the build of commit

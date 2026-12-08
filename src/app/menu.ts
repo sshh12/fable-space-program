@@ -67,6 +67,7 @@ import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { DIAMETER_TOLERANCE, LIMIT_TOLERANCE } from '@/sim/vessel/validate';
 import { formatApsis, formatDeltaV, formatDuration, formatMass, formatNumber } from '@/ui/format';
 import { mixAbout, smoother } from './poseMath';
+import { leaveSeat, seatToLeave } from './seatLeaving';
 import { isMissionScenario } from './settings';
 
 const DEG = Math.PI / 180;
@@ -622,15 +623,9 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     deps.leaveFlight();
     hero = { ...hero, subject: 'earth', quiet: false, free: whole() };
     startGlide(() => shell.left());
-    // The seat is left (U16: what then happens to the craft is what the flight menu stated).
-    if (snap && snap.activeVesselId !== null) {
-      universe.detach().then(
-        (r) => {
-          if (!r.ok) deps.reportError(`menu: the seat could not be left: ${r.reason ?? 'no reason given'}`);
-        },
-        (e: unknown) => deps.reportError(`menu: the seat could not be left: ${e instanceof Error ? e.message : String(e)}`),
-      );
-    }
+    // The seat is left (U16: what then happens to the craft is what the flight menu stated; seatLeaving.ts, the one
+    // rule a transit turned round follows too).
+    if (seatToLeave({ kind: 'leave' }, snap?.activeVesselId ?? null, null) !== null) void leaveSeat(universe, (m) => deps.reportError(`menu: ${m}`));
   };
   /** A resume: the seat is taken, then the view flies to wherever the ship is and the flight's rigs have it. */
   const resume = (vesselId: string): void => {
@@ -761,8 +756,12 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
         case 'riseBack':
           if (transit && i.reason === 'skip') transit.speed = 4;
           else if (transit) {
+            // A transit turned round: the seat it was flying to, landed and never flown, is left by the Leave's own
+            // command (seatLeaving.ts; B33: the pad then stood "Taken · by a briefing" for a craft nobody flew to).
+            const seat = seatToLeave(i, snap?.activeVesselId ?? null, transit.vesselId);
             transit = null;
             startGlide();
+            if (seat !== null) void leaveSeat(universe, (m) => deps.reportError(`menu: ${m}`));
           }
           return;
         case 'leave':
