@@ -23,9 +23,38 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 - **FOR THE LEAD AT ONCE (11:10Z): A JOB OF MINE MAY BE HUNG IN cpu[2]: pid 9652, `npx vitest run
   tests/universe/canonical-cut.test.ts` in out/scratch/universe-directory/f17/tree-b217ab55-k6 (since 10:52:14Z; the
   uncommitted request -40 work laid over b217ab55). A synchronous loop cannot be timed out by vitest. MY `taskkill` OF IT
-  WAS REFUSED BY THE PERMISSION SYSTEM** (not retried). If it still runs, it is to be stopped; nothing of it is
-  committed. Request -40 is NOT committed: the working tree holds it (src/universe/host.ts, ruleSwitch.ts,
-  tests/universe/replica.ts, canonical-cut.test.ts, protect-cap.test.ts, step-bound.test.ts).
+  WAS REFUSED BY THE PERMISSION SYSTEM** (not retried). STILL RUNNING AT 11:19Z (27 min): it is to be stopped; nothing
+  of it is committed. WHILE IT HOLDS ITS SLOT F17 RAN NO OTHER HEAVY JOB (13b), and stops here.
+- **THE LEAD'S QUESTION (how a host warps an island), by reading, not measured:** THE ISLAND KNOWS ITS RATE.
+  `Island.rate` ("the clock's rate the island was last told", island state) is set at creation from the clock
+  (`createIsland(.., { rate: min(clock.rate, time.physicsWarpMax) })`, host.ts) and by a journaled `rate` input the
+  directory gives every island of a clock at every change of its rate (clockPlan.ts `planClock`: `islandInput(..,
+  { kind: 'rate', rate })`, the clock's rate as it is, uncapped; hostGone.ts at a restored island's release) - an
+  `input rate` the wire has no carrier for (UNCARRIED). The host's pass asks an island to its clock's tick at the
+  caller's up-time: at a rails warp of 10,000,000 a control-rate pass (33.3 ms) asks 40,000,000 ticks (about 3.9 days).
+  WHERE IT LANDS: a single-member island that has no event of its own before that tick RESTS (`rests`: not moved,
+  nothing journaled); otherwise the executor advances it on rails to min(the plan's limit, tick + formationHorizon)
+  (formationHorizon: at least 4 ticks, at most `claim.neighbourRefresh` = 10 -> 1,200 ticks of its clock after its
+  neighbour list, less when something can reach it), the island itself stopping earlier at an event of its own (its
+  conic's entry, ground or sphere-of-influence change, a queued input, its merge tick), the host's advance also at
+  `far.nextRunTick()` and `approachHorizon`; and at every landing on rails the host looks again (`lookDue` ->
+  `upkeep`). So a multi-member island at that warp lands about every 1,200 ticks: some 33,000 landings and looks in
+  one pass, today, without the cut.
+- **REQUEST -40 (THE CANONICAL CUT): NOT COMMITTED, AND BY THE LEAD'S CORRECTION IT WAITS for contact-docking's
+  commit that scales the cut's grid with the clock's rate.** THE WORKING TREE HOLDS IT, OFF: `HostOptions.canonicalCut`
+  (default false, read only with `shared`: no host sets the cut until asked), set where `recordOps` is set (the
+  restore's two decodes, a new island, an arrival); `UniverseHost.run` ends an island's pass on the cut where its
+  next landing (the next control tick, or an event of its own, `nextEvent`) is beyond its due tick, the pass not
+  counted short (`onCut`), and steps where formation's horizon is the nearer stop; `replayJournal(.., { canonicalCut
+  })`; THE PROTECTION CAP (item 3 of -40): a protection the island refused at its cap is asked once, again when a
+  place frees (`HostedIsland.protectRefused`, switch `host.protect.cap`; CASE tests/universe/protect-cap.test.ts,
+  green with its twin red on an export of b217ab55 with the files laid over: k2.log); tests/universe/replica.ts
+  `cut: 'canonical'` (lands at every control tick, records `replicatedHash`). THE CUT'S CASE
+  (out/scratch/universe-directory/f17/probe/canonical-cut.test.ts, moved out of the suite: passes of 1, 5 and 37
+  ticks, Ann's levers at ticks every length begins a pass at, Bob's replica by the cut, a restore in the middle):
+  passes of 1 tick held at every control tick; the earlier forms found the test's own faults (an up-time summed
+  in floats skipped the lever's pass: k5.log); its last form (k6) is the job that does not end. The whole diff as it
+  stood with the switch: out/scratch/universe-directory/f17/r40-wip.diff. NOT TYPECHECKED in its last form.
 - **REQUEST -36's BUCKET IS IN: b217ab55** (below). Its gate at-head (`g3-b217ab55.log`): 1,939 passed, 7 skipped,
   red the known five AND tests/unit/session/commands.test.ts:283 "staging leaves debris vessels" TIMED OUT at 30 s
   beside three cpu jobs; ALONE on the same export 9 of 9 pass in 19.7 s (`s1-b217ab55.log`): load, not the commit.
@@ -56,11 +85,14 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 - F17's COMMITS: f0facc0f (the rules field, THE DEFINITIONS' HASH MOVED), 368842d1 (the host reads it; the work
   counts the pairs), 3d0088c7 ('committed' after a version-3 restore), 4b6a0833 (the fuzz's seed log). Gates at-head
   on 368842d1 and 3d0088c7: the known five red only; the golden flight on 3d0088c7's export: 38 of 39, d534fd6218d2189d.
-- ITEMS 2 AND 4 FLYING when this was written (out/scratch/universe-directory/f17, chain1.sh then chain2.sh, each step
-  a gated job under twenty minutes): the island gate in process with its seed log on 4b6a0833 (hA, hB: 2 x 1,500)
-  and on 4b1bd168 with the knob laid over (oA, oB); then the restore lane over the mirror on 4b1bd168 (r4bA, r4bB:
-  2 x 500), on 4b6a0833 the island gate over the mirror (hmA-hmD: 4 x 750), the restore lane in process (hrA, hrB:
-  2 x 500) and over the mirror (hrmA-hrmD: 4 x 250), the session's gate (hs). A line each in f17/summary.log.
+- ITEM 4, FLOWN: THE ISLAND GATE IN PROCESS ON 4b6a0833 (gate.mjs --athead, hA + hB, 2 x 1,500, each about 10 min):
+  3,000 SEQUENCES, 0 FAILED, its summed DONE line F16's on 17933958 to the digit (reservation committed 4,075,
+  released 10,103, commit asked 6,143, vessels 28,935). ITEM 2's OTHER SIDE: 4b1bd168 with the seed-log knob laid
+  over (oA + oB): 0 failed. NOT FLOWN (chain2.sh, ready, each step under twenty minutes): the restore lane over the
+  mirror on 4b1bd168 (2 x 500), and on HEAD the island gate over the mirror (4 x 750), the restore lane in process
+  (2 x 500) and over the mirror (4 x 250), the session's gate; and item 2's bisect of seed 1696 over the fourteen
+  commits of 4b1bd168..43edfe46 that touch src/universe or src/sim (`FUZZ_ISLAND_FROM=1696 FUZZ_ISLAND_SEQUENCES=1
+  FUZZ_SEED_LOG=..`, seconds a run). By reading, not proven: 24388539 (a committed copy weldable) or 42c12e25.
 - ITEM 1, THE NUMBER: (a) **f0facc0f THE DEFINITIONS' HASH MOVES ONCE, c3642cff5c73c1f4 -> 7058079ad3a1e749**:
   `UniverseRules.contact.islandWorkPerTick`, default 69, stated and not carried by the rules message (the protocol
   stays 9; UNSENT_CONTACT_KEYS names it: the one edit of src/core/contracts/net.ts, its test, src/net/codec/common.ts
