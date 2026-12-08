@@ -8,6 +8,11 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 14, RUNNING: **c4a1810e (ITEM 1, THE HARD LANDING) PROVEN BY ITS GOLDEN FLIGHT: on its export 38 of 39,
+  596,915 steps and d534fd6218d2189d held (:524, :525), the tile identity the one red (b14/mission-c4a1810e.log).** ITEM 2
+  (THE CUT'S GRID SCALES WITH THE RATE) BUILT IN THE WORKING TREE (schedule.ts `cutStride`, `nextGridTick`; island.ts's cut;
+  canonicalCut.test.ts restated at rates 1, 50, 1,000, 10,000,000), its cases running; not committed yet.
+
 - 2026-12-08, builder 14, RUNNING (section 19): **ITEM 1, REQUEST contact-docking-7 (THE HARD LANDING) BUILT AND BEING
   COMMITTED - WHAT A CONTACT DOES CHANGES**: what is left of a collapsed leg is a rigid structural contact at the length its
   strut had when it collapsed (kept in the leg's `compression`, already in the bytes: NO LAYOUT, NO CODEC VERSION). Case
@@ -3384,3 +3389,35 @@ topples the lander downhill (`b14/slope.test.ts`): the rigid remains stop the up
 RESTATED (they stated the old rule): debris.test.ts "a gear assembly with all legs broken rests on its hinge fittings" -> it
 rests on what is left of its legs, each crushed pad on the ground; "lander staged in flight": the debris count at least 1
 (the gear is destroyed at the impact, no longer flung off as a piece).
+
+### 19.2 THE CANONICAL CUT'S GRID SCALES WITH THE ISLAND'S RATE (the lead's correction of 2026-12-08; schedule.ts, island.ts)
+
+WHAT THE ISLAND KNOWS OF ITS RATE (asked first): `Island.rate` IS STATE - in its bytes (the island codec's head, an f64,
+every version), in the state copy (`saveState`), changed ONLY by the `rate` input (an `IslandInput`, queued in the bytes and
+applied at its tick; any due input but the levers and the reference makes the island step, so a rate change is a run of the
+log and a landing). The universe sends it at every rate change of a clock (`clockPlan.ts`, every island of the clock) and
+when a host comes back (`hostGone.ts`), and a new island is made with its clock's rate. So the stride is the island's own.
+THE RULE: under `Island.canonicalCut` an island on rails lands at the multiples of `cutStride(rate)` - the control interval
+times its rate, whole (`4 x floor(rate)`; never under one control interval: a rate under 1, or 0, lands at every control
+tick) - at every tick it steps, at every tick a record of its log names, and at every tick its rate changes (an input:
+queued, a landing of its own; due, a step). In a second of real time that is 30 landings on the grid at a whole rate (under
+60 at any rate of 1 or more), at any warp. `nextGridTick(tick, rate)`; `landingsBetween(from, to, log, rate)` takes the rate
+in force at `from` and the log's rate records (`ScheduleLog.rates`, optional: a replica that is given its server's `rate`
+inputs holds them in its own island; the one rule reads both); `followSchedule(.., { cut: 'canonical' })` reads the
+island's own `rate`; the island's own advance under the cut stops at `nextGridTick(this.tick, this.rate)` and refuses, as
+before, to land short of it and of every event it knows. At rate 1 the grid is every control tick: what 0563925c did, to
+the bit. Unset, the option changes nothing (a LocalSession, the golden flight).
+CASES (tests/unit/docking/canonicalCut.test.ts, 19): the reviewer's scenes at rate 1 as before but held at EVERY LANDING
+(not only the control ticks); and at rates 1, 50, 1,000 and 10,000,000, two seconds of real time at the rate and two at the
+next (the host's `rate` input queued at the first pass for an off-grid tick), the server in passes of 1, 5 and 37 REAL
+ticks (k x the rate ticks of the island) and a replica following after every pass and every fifth: one replicated hash at
+every landing, the server one island across pass lengths, and the rails landings counted as the flight goes - 120 (121
+where the last stretch is at rate 1) in 4.00 s of real time, 30.0 a second, at every rate. A flight that passes 30 a second
+of real time (plus its inputs) is stopped there: RED BEFORE ON 0563925c (b14/red-before-cut.log) 13 failed - every rate
+flight by the count (at 50: 6 landings in 8 ms of real time; at 1 then 50: 65 in 2.008 s), and the `cutStride` row; the 6
+cases at rate 1 pass there, as they must.
+FOR THE LEAD (a finding, not cured here): THE ARMED PAIR (T1b, T1c) IS FLOWN AT 1, 50 AND 1,000, NOT AT 10,000,000. There one
+landing spans 4e7 ticks (3.9 days) and the Armed tier's look-ahead over a landing's span grows with the span: one such
+landing with the tumbling piece 2 km off did not end in 200 s (`b14/warp.test.ts`; the lone capsule's take 1 ms). That is the
+tier's cost under rails warp whatever the grid - a host without the cut lands every 1e7 ticks at that warp and pays the same
+- and the universe's encounter screen (10 m) does not keep a pair 2 km apart out of that warp.

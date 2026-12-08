@@ -684,7 +684,10 @@ export interface Island {
   readonly members: readonly IslandMember[];
   /** The anchor: the lowest vessel id among the attended members, else the lowest id; null for an empty island. */
   readonly anchorId: string | null;
-  /** The clock's rate the island was last told. */
+  /**
+   * The clock's rate the island was last told (state, in its bytes; changed only by the `rate` input, at its tick). Under
+   * THE CANONICAL CUT it sets the stride of the grid the island lands on (`canonicalCut`).
+   */
   readonly rate: number;
   /** A pending merge tick the island does not pass; null = none. */
   readonly mergeTick: number | null;
@@ -703,11 +706,14 @@ export interface Island {
    * every tick a record of its log names (an operation; an accepted input, which steps; an outcome due, at a control tick)
    * - and nowhere else; a refused input is no landing as it is no step. The host of a shared universe sets it on every
    * island it runs, and a replica on its own island (not state, like `recordOps`: set again on an island decoded from its
-   * bytes). With it set: a rails advance never passes the next control tick; a queued input that will be refused (the
-   * levers or the navball's reference of an account not at the helm) makes no landing; and AN AUTHORITATIVE ISLAND DOES
-   * NOT LAND OFF THE CUT: `advanceTo(t)` with `t` short of the next control tick and of every event it knows before it
-   * moves (a queued input it will take, the merge tick, a conic's event) does not move - it stands where it stood, which
-   * is where its log and every replica stand too. Unset (a LocalSession): the island lands where it always landed.
+   * bytes). With it set: a rails advance never passes the next tick of THE GRID, WHICH SCALES WITH THE ISLAND'S RATE (the
+   * lead's correction of 2026-12-08: a multiple of the control interval times `rate`, `cutStride` / `nextGridTick` of
+   * schedule.ts - at rate 1 every control tick, at 1,000 every 4,000th tick: about 30 landings a second of real time at
+   * any warp); a queued input that will be refused (the levers or the navball's reference of an account not at the helm)
+   * makes no landing; and AN AUTHORITATIVE ISLAND DOES NOT LAND OFF THE CUT: `advanceTo(t)` with `t` short of the next
+   * tick of the grid and of every event it knows before it moves (a queued input it will take - a `rate` input among
+   * them, the merge tick, a conic's event) does not move - it stands where it stood, which is where its log and every
+   * replica stand too. Unset (a LocalSession): the island lands where it always landed.
    */
   canonicalCut: boolean;
 

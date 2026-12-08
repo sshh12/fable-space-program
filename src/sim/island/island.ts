@@ -16,6 +16,7 @@ import { DEG, G0 } from '@/core/math/scalar';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { belowFloor, floorAltitude } from '../bodies/shape';
 import { CONTROL_TICKS, SUN_SAMPLE_TICKS, TICKS_PER_SECOND, ceilTick, utOfTick } from '../clock';
+import { nextGridTick } from './schedule';
 import { nextRadiusCrossing } from '../orbit/events';
 import { rcsTranslationActive } from '../control/allocation';
 import { collidersOf } from '../vessel/collide/colliders';
@@ -3420,11 +3421,12 @@ export class IslandImpl implements Island {
     const next = this.nextEvent();
     if (next) landing = Math.min(landing, next.tick);
     if (this.canonicalCut) {
-      // THE CANONICAL CUT (`Island.canonicalCut`): never past the next control tick; and an authoritative island does not
-      // land at a target short of it and of every event it knows - it stands where it stands (a replica lands where its
-      // log says: `followSchedule`).
-      const control = (Math.floor(this.tick / CONTROL_TICKS) + 1) * CONTROL_TICKS;
-      if (landing >= control) landing = control;
+      // THE CANONICAL CUT (`Island.canonicalCut`): never past the next tick of the grid of the island's rate (`nextGridTick`:
+      // a multiple of the control interval times the rate - the rate in force now, the inputs of this tick applied); and an
+      // authoritative island does not land at a target short of it and of every event it knows - it stands where it
+      // stands (a replica lands where its log says: `followSchedule`).
+      const grid = nextGridTick(this.tick, this.rate);
+      if (landing >= grid) landing = grid;
       else if (this.mode === 'authoritative' && landing === tick && (next === null || next.tick > tick) && (this.mergeTick === null || this.mergeTick > tick)) return this.end();
     }
     if (!(landing > this.tick) || this.mustIntegrate()) return this.end();
