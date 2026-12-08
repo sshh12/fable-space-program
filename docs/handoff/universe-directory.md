@@ -124,6 +124,16 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   NOT MINE, said by builder 19: the client's replica must read `nextCutTick()` and the jumps it was carried.
 - **ITEM 2: COMMITTED 9148220d** (above: counted, the decision built, the replays byte for byte; switch
   `journal.implied` with its rule case).
+- **REQUEST universe-directory-44 (the lead's decision on review 3: the bound that holds the pile slows ordinary contact;
+  restate the unit's weights and the allowance from measured cost, the allowance at least five times the largest step
+  of ordinary contact): NOT TAKEN BY F19 - IT IS THE FIRST ITEM OF MY SUCCESSOR** (my context is near its end).
+- **A BIRTH THE DIRECTORY REFUSES THROWS THROUGH THE PASS TODAY (review 3; not changed):** `UniverseHost.absorb` calls
+  `this.u.holder.born(h.id, born, epoch)` for every arrival without a row (host.ts, the arrivals' loop, about :3121)
+  with no guard; the directory's `addVessel` throws for an id that was ever issued ("ids are never reused", core.ts
+  about :858), so the throw goes up through `step` / `rails` / `run`: THE PASS THROWS and every island after it in the
+  pass is not run. The cure the lead asks (the piece not born, the fault counted and logged with its id, the island's
+  sessions sent it whole) is a counter, a log line, a resync of the island's sessions and a case that makes an id
+  collide: NOT DONE, more than my context holds - my successor's, after -44.
 - THE GATES ON 4be55f3e (items 2 and 5): THE EIGHT DIRECTORIES AT-HEAD (f19/g2-lead.log, 307 s) 2,157 passed, 7 skipped, 4
   red, ALL KNOWN (wreckStream's two, transport's proxy, headSnapshot); THE GOLDEN FLIGHT ON ITS EXPORT (f19/m2) 38 of
   39, d534fd6218d2189d at 596,915 steps. The shared-host restore lane after item 2 (f19/sr1): the next line when it ends.
