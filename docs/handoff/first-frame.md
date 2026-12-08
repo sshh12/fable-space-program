@@ -37,7 +37,13 @@ pad, the core at warp.
     both edits together: 11,936 / 8,148 / 5,946. VERDICT: the tables are not where the time goes; the number of
     inlined sites is. A binding for the tables (a buffer the ocean would publish and the lighting's layout would
     take: a scene-bindings change of the core and a resource of the ocean) is not worth its change on these numbers.
-  - THE FASTEST FORM THAT CAN BE DEFENDED: 'loop' (same products, same order, one site). Its image gate: GPU job 6.
+  - THE FASTEST FORM THAT CAN BE DEFENDED: 'loop' (same products, same order, one site).
+  - GPU job 6, THE IMAGE GATE WITH 'loop' ON (gpu-shared, compare only, `VITE_CORE_LIGHTING=loop`; pages of 500f41de;
+    log out/scratch/first-frame/logs/j6-gate-loop.log, pictures out/screens/first-frame/baselines-loop): 33 OF 33
+    COMPARE CLEAN - 28 exact checkpoints at 0 pixels, the five compared within a tolerance within it
+    (`lunar-touchdown` mean 0.0076 of 0.0200; `sweep-hud-leo`, `sweep-map-translunar`, `sweep-lunar-orbit` max 0;
+    `sweep-app-pad` max 18 on 0.001 %, as with 'sites'). The gate prints no line that names the form: GPU job 7
+    (gpu-quiet, the same environment) holds the lab page's own form to `VITE_CORE_LIGHTING`.
 
 - 2026-12-07, step 4 (this commit). EVERY ITEM OF 0 TO 3 IS BUILT AND FLOWN; ITEM 4 IS READ, NOT BUILT.
   - FLOWN, GPU job 4 (class gpu; pages of 7fb96127; log out/scratch/first-frame/logs/j4-exact-starts.log): 7 PASSED.
