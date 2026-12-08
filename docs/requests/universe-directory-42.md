@@ -1,4 +1,4 @@
-Status: open
+Status: resolved for 1 and 2 (universe-directory F18: 95d260b8); 3 not traced. The answer is under "Resolution" at the end
 From: server-persistence (builder 16, 2026-12-08), on request server-persistence-17 (the shard's `shared: true`)
 Owner path: src/universe/host.ts (`UniverseHost.run`, the work bucket `HostedIsland.work`), src/universe/behind.ts (the clock's `limitedBy` of an island that falls behind)
 Blocking: YES - request server-persistence-17 is NOT COMMITTED until both are cured: with `shared: true` the shard (1) puts an ORDINARY LAUNCH FROM A PAD behind and (2) THROWS IN ITS PASS when an island of more than 64 vessels falls behind
@@ -60,3 +60,20 @@ With the cut on and the bound off the flight log has 491 batches where it had 36
 many as before (492 `server` words both) and no clock more (13 both). Why the cut writes more batches is not traced. A batch a pass more is what the stack's five-pilot suite counts as
 `batches a pass` (1.05 to 1.11 since d5c6ee43); it is the product's new log by the lead's word when the change lands,
 and is stated here so that it is not read as the bound's.
+
+## Resolution (universe-directory F18, 2026-12-08: commit 95d260b8)
+1. THE TRACE: a call of `UniverseHost.run` that refilled nothing cut the bucket. `runAwaited` calls `run` again at the same
+   up-time after a terrain answer (the trailing lane calls it at an earlier one), and every call refilled AND capped the
+   bucket at `max(given, step)`: given 0, the pass's allowance was cut to one step's worth. Your line "bucket 0 step 1 at
+   671 upTick 671" is that: the last refill at the call's own up-time; the first round waited for ground at 667, the next
+   kept 3 units, 3 steps, short. CURE: a call at or before the up-time of the last refill gives nothing and takes nothing
+   (switch `host.work.refill`). CASE tests/universe/pad-bound.test.ts: a Meridian launched from Ka Lae's LC-1 with its
+   clamp on a shared host, eight seconds in passes of a control tick: never short, never behind, never told; its journal
+   and hash those of the same flight with `host.work.rules` off; twin red; in process and over the mirror.
+2. An island's own situation names no vessel in its clock's `limitedBy` (`fallBehind`, and clockPlan's 'held'), as
+   `TimeLimit` documents; tests/universe/step-bound.test.ts's 200 craft: Ann's clock message 'held' with no vessel, and it
+   encodes. (The other limits name the one or two vessels that cause them; `carryLimit` names the carried assembly's.)
+3. The cut's 131 more batches: not traced here. By reading, every island on rails that does not rest lands at every tick of
+   its grid under the cut (every control tick at rate 1) and each landing is a journaled `advance`, where without the cut it
+   landed once a pass at most (once a batch in the trailing lane). Proof of 1 and 2 on an export of 81123c91 with the files
+   laid over: tests/universe, tests/unit/session, boundaries 1,215 passed, 0 red; the golden flight 38 of 39, d534fd6218d2189d.

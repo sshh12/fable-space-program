@@ -21,7 +21,7 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
 - **REQUEST universe-directory-42 (BLOCKING server-persistence-17; the lead's word: first), BOTH CURED, COMMIT "universe-
-  directory: (F18) request universe-directory-42 ..." (its hash in the next STATE commit).** (1) THE TRACE: the bucket
+  directory: (F18) request universe-directory-42 ...": 95d260b8** (its gate at-head: next). (1) THE TRACE: the bucket
   was emptied by a call that refilled nothing. `runAwaited` runs `run` again at the SAME up-time after a terrain answer
   (and the shard's trailing lane calls it at an earlier one); every call refilled and CAPPED the bucket at `max(given,
   step)`, so a call that gave nothing cut what the pass had been given down to one step's worth. The server's probe line
