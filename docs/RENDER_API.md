@@ -810,6 +810,31 @@ function instanceInFrame(parent: ParentPose, localPos: Vec3, localRot: Quat | nu
 
 Primitive builders for labs and props: `boxMesh`, `sphereMesh`, `planeMesh`, `cylinderMesh` (with tangents).
 
+### 10.1 The texture store's uploads: a budget in BYTES a frame (core-textures, 2026-12-08; request fleet-pads-1)
+
+What a frame hands the GPU process is bounded in bytes, not in the page's milliseconds (a band of rows costs the
+page almost nothing and the GPU process a great deal: a whole 2048-square map in one frame was a batch of 511 ms
+there). The store writes at the frame's beginning (`core.textures`, before the features' `prepare`): level 0 in
+bands of whole rows, the mip chain a level a frame; a texture and its view are created when its decode ends,
+never in a frame; a texture is bound only when its last level is whole (a material shows its neutral, then the
+reduced copy, then the full map).
+
+- `TEXTURE_UPLOAD_BYTES_PER_FRAME` (2 MiB, exported from '@/render/core'): derived from the GPU process's own
+  cost, 0.29 to 0.46 ms a MiB of bands (0.83 at the worst fit), for 2 ms of it a frame.
+- `MeshSystem.setTextureUploadBytes(bytes: number): void` - the frame's budget.
+- `MeshSystem.setTextureUploadBudget(ms: number): void` - KEPT in its old unit: `ms / 2` times the default (the
+  app's 2 is the default; a held transit's 8 is four times it).
+- `MeshSystem.takeUploadBytes(bytes: number, label: string): boolean` - A FEATURE'S OWN WRITE COUNTED IN THE
+  FRAME'S ONE BUDGET (true: write now, counted under `label`; false: a later frame). A feature takes what the
+  store left. A feature that writes geometry or textures of its own in a frame asks here first.
+- `MeshSystem.textureWrites(sinceMs: number): TextureUploadFrame[]` - the frames that wrote since that moment of
+  the page's clock: `{ frame, at, budget, bytes, textures: TextureFrameWrite[], features: { label, bytes }[] }`,
+  `TextureFrameWrite = { label ('mesh.tex.<url>'), bytes, bands, bandsLeft, mips, mipsLeft }`; the last 64 kept.
+  It is what names a slow frame's writes (the app's legs spec reads it).
+- `MeshSystem.textureUploads(): TextureUploadStats` - `{ pieces, images, bytes, budget, maxFrameBytes, maxPieces,
+  lastMs, maxMs }`.
+- `MipGenerator.generateLevel(texture, level): void` - one level from the one above (`generate`'s pass for it).
+
 ---
 
 ## 11. Utilities: `coreOf(ctx)`
