@@ -443,13 +443,13 @@ export const HUD_CSS = /* css */ `
 /* ---------------------------------------------------------------- left panels */
 .hud .orbit .apsis { display: grid; grid-template-columns: auto 1fr auto; gap: calc(var(--u) * 0.8); align-items: baseline; height: 1.34em; contain: size layout style; }
 .hud .orbit .apsis .lbl { letter-spacing: 0.04em; }
-.hud .orbit .apsis .sub { text-align: right; min-width: 4.2em; font-size: 0.78em; }
+.hud .orbit .apsis .sub { text-align: right; min-width: 6.6em; font-size: 0.78em; }
 /* A periapsis below the surface (long value, no time): both rows put the time after the label and the value at
    the panel's edge, so Ap and Pe keep one right-aligned value column. */
 .hud .orbit.wide .apsis { grid-template-columns: auto auto 1fr; }
 .hud .orbit.wide .apsis > * { grid-row: 1; }
 .hud .orbit.wide .apsis .lbl { grid-column: 1; }
-.hud .orbit.wide .apsis .sub { grid-column: 2; text-align: left; min-width: 0; }
+.hud .orbit.wide .apsis .sub { grid-column: 2; text-align: left; min-width: 6.6em; }
 .hud .orbit.wide .apsis .val { grid-column: 3; }
 .hud .ptitle .pright { display: flex; align-items: baseline; gap: 0.6em; }
 .hud .ptitle .tag { font-weight: 700; letter-spacing: 0.08em; }

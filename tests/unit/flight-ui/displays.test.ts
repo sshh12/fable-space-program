@@ -37,9 +37,11 @@ import {
   MARKER_COLORS,
   MFD_PAGES,
   NBSP,
+  ORBIT_COUNTDOWN_MIN_REAL_SECONDS,
   RADAR_ALTITUDE_SWITCH,
 } from '@/ui';
 import { WARP_LEVELS } from '@/core/contracts/defs';
+import { HUD_CSS } from '@/ui/hud/hudStyles';
 import { LAB_STAGES, labVehicleParts, tagLabVehicle, vehicleStaging, withLabVehicle } from '../../../labs/flight-ui/labVehicle';
 import { describeStages as describeStageWords } from '@/core/defs/stageWords';
 import { UI_COLORS } from '@/core/ui/theme';
@@ -645,6 +647,39 @@ describe('round-2 display rules', () => {
     expect(up.periapsisTime).toBe('—');
     // At rest just past the apoapsis (more than half a period to the next one): it comes down first.
     expect(describeOrbit({ ...s, readouts: { ...r, verticalSpeed: 0, timeToApoapsis: 5000 } }).apoapsisTime).toBe('—');
+  });
+
+  it('shows no apsis countdowns while the time warp takes the vessel round its orbit in under ORBIT_COUNTDOWN_MIN_REAL_SECONDS of real time (B36 of docs/qa/v2/trailer-platform-feedback.md)', () => {
+    const s = snap('lowOrbit');
+    const period = s.readouts.period!;
+    expect(period).toBeGreaterThan(0);
+    const at = (factor: number, readouts = s.readouts) => describeOrbit({ ...s, readouts, warp: { ...s.warp, factor } });
+    const still = at(1);
+    expect(still.apoapsisTime).toBe(formatCountdown(s.readouts.timeToApoapsis!));
+    expect(still.periapsisTime).toBe(formatCountdown(s.readouts.timeToPeriapsis!));
+    // One orbit in exactly the limit of real time: still shown.
+    expect(at(period / ORBIT_COUNTDOWN_MIN_REAL_SECONDS)).toEqual(still);
+    // Any faster: neither countdown; the apsides, the period and the rest of the panel as they were.
+    const racing = at((period / ORBIT_COUNTDOWN_MIN_REAL_SECONDS) * 1.001);
+    expect([racing.apoapsisTime, racing.periapsisTime]).toEqual(['—', '—']);
+    expect({ ...racing, apoapsisTime: still.apoapsisTime, periapsisTime: still.periapsisTime }).toEqual(still);
+    // The feedback's case: a 15-day orbit (250,000 km) passes in 1.3 s at x1,000,000 and 0.13 s at x10,000,000;
+    // at x100,000 it takes 13 s and the countdowns read.
+    const high = { ...s.readouts, period: 15 * 86400, timeToApoapsis: 7 * 86400, timeToPeriapsis: 16 * 3600 };
+    for (const factor of [1e6, 1e7]) expect([at(factor, high).apoapsisTime, at(factor, high).periapsisTime]).toEqual(['—', '—']);
+    expect(at(1e5, high).periapsisTime).toBe(formatCountdown(16 * 3600));
+    // Without a period (an escape) the rule does not apply: the time to periapsis reads at every warp.
+    expect(at(1e7, { ...s.readouts, period: null }).periapsisTime).toBe(formatCountdown(s.readouts.timeToPeriapsis!));
+  });
+
+  it("keeps the orbit panel's countdown slot one fixed width in both layouts, so a longer countdown never moves the value column (B36)", () => {
+    const minWidth = (selector: string): string | undefined => {
+      const rule = HUD_CSS.split('\n').find((l) => l.startsWith(`${selector} {`));
+      return rule ? /min-width:\s*([^;]+);/.exec(rule)?.[1] : undefined;
+    };
+    const normal = minWidth('.hud .orbit .apsis .sub');
+    expect(normal).toBeDefined();
+    expect(minWidth('.hud .orbit.wide .apsis .sub')).toBe(normal);
   });
 
   it('opens the entry panel for an entry, not for the heating of an ascent', () => {

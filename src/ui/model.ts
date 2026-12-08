@@ -350,9 +350,17 @@ export function shownApsides(s: SimSnapshot): { apoapsis: number; periapsis: num
 }
 
 /**
+ * The apsis countdowns are shown only while one orbit takes at least this many REAL seconds at the current time
+ * warp (`describeOrbit`). Below it they would change every frame and could not be read: a 15-day orbit passes in
+ * 1.3 s at x1,000,000 (B36 of docs/qa/v2/trailer-platform-feedback.md).
+ */
+export const ORBIT_COUNTDOWN_MIN_REAL_SECONDS = 4;
+
+/**
  * The osculating orbit as the HUD and the MFD show it (the apsides of `shownApsides`). A path whose periapsis
  * lies below the surface never reaches it and has no period to fly (both '—'), and coming down on such a path
- * the vessel meets the surface before its next apoapsis (no time to it either).
+ * the vessel meets the surface before its next apoapsis (no time to it either). While the time warp races the
+ * orbit round in under `ORBIT_COUNTDOWN_MIN_REAL_SECONDS` of real time, neither countdown is shown ('—').
  */
 export function describeOrbit(s: SimSnapshot): OrbitView {
   const r = s.readouts;
@@ -362,11 +370,14 @@ export function describeOrbit(s: SimSnapshot): OrbitView {
   // Past its apoapsis on this pass (falling, or more than half a period from the next one: the time from periapsis
   // to apoapsis is half the period on every ellipse), the vessel meets the surface first.
   const comingDown = meetsSurface && (r.verticalSpeed < 0 || (r.period !== null && r.timeToApoapsis !== null && r.timeToApoapsis > r.period / 2));
+  // At a time warp where a whole orbit passes in a few real seconds the apsis countdowns change every frame and
+  // cannot be read: they are not shown ('—') rather than churning.
+  const racing = r.period !== null && s.warp.factor > 1 && r.period / s.warp.factor < ORBIT_COUNTDOWN_MIN_REAL_SECONDS;
   return {
     apoapsis: closed ? formatApsis(apoapsis) : 'escape',
-    apoapsisTime: r.timeToApoapsis !== null && !comingDown ? formatCountdown(r.timeToApoapsis) : '—',
+    apoapsisTime: r.timeToApoapsis !== null && !comingDown && !racing ? formatCountdown(r.timeToApoapsis) : '—',
     periapsis: formatApsis(periapsis),
-    periapsisTime: r.timeToPeriapsis !== null && !meetsSurface ? formatCountdown(r.timeToPeriapsis) : '—',
+    periapsisTime: r.timeToPeriapsis !== null && !meetsSurface && !racing ? formatCountdown(r.timeToPeriapsis) : '—',
     inclination: formatRadAsDeg(r.inclination, 2),
     eccentricity: formatNumber(r.eccentricity, 4),
     period: r.period !== null && !meetsSurface ? formatDuration(r.period) : '—',

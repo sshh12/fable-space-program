@@ -1,6 +1,6 @@
 # trailer-upstream: the trailer effort's bundle merged into main (running state)
 
-STATE (always true): started 2026-12-07; step 1 (bugfixes) under way: B01, B02 committed; B36, B28 not yet.
+STATE (always true): started 2026-12-07; step 1 (bugfixes) under way: B01, B02, B36 committed; B28 not yet.
 Bundle: C:\dev\fable-trailer\out\trailer\upstream\ as of 2026-12-06 15:13 (report.json: no worktree file is newer;
 not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
 
@@ -32,6 +32,14 @@ not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
   ...' (red before: every title read "Milestone reached"); tests/unit/session/spawnMission.test.ts's flat case
   asserts the field through spawn (the universe's scenario beside the mission), a craft without one (null),
   attach back, and a session of the mission itself.
+- B36: src/ui/hud/hudStyles.ts by `git apply --include` (byte-identical, blob bac01dec: the countdown slot
+  `min-width: 6.6em` in both layouts). src/ui/model.ts BY HAND (the bundle's patch of that file also carries the
+  B02 guess, not merged): `ORBIT_COUNTDOWN_MIN_REAL_SECONDS = 4` with ITS OWN doc comment ABOVE describeOrbit's
+  (the bundle put it between describeOrbit's comment and the function, so it took that comment over: the
+  feedback's 5.1 note); describeOrbit's comment names the rule. Tests: displays.test.ts 'shows no apsis
+  countdowns while the time warp ...' (the limit exactly: shown; 0.1 % faster: both '—', the rest unchanged; the
+  15-day orbit at x1e6 / x1e7 '—', at x1e5 shown; no period: no rule) and 'keeps the orbit panel's countdown slot
+  one fixed width in both layouts' (both red before).
 - Pre-existing red seen at the first at-head run (f2c3ee13, tests/unit/session + tests/unit/fakes: 363 of 364):
   tests/unit/fakes/deprecated.test.ts 'no file looks a vehicle definition up by a value' - `src/app/menu.ts:894:
   const vehicle = mission ? defs.vehicles[mission.vehicle] : undefined;`. Not of this merge (the feedback's 3.1
