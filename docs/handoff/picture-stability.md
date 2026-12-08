@@ -2,7 +2,15 @@
 
 ## ROUND 2 (builder of round 2, 2026-12-08; the lead's decisions on round 1's open questions)
 
-STATE (the newest line is the truth): step 6 - THE IMAGE GATE (job j4, compare only, BASELINE_EXACT_TRIES=1,
+STATE (the newest line is the truth): step 7 (the round ends here) - THE POST CHAIN'S COST, A/B ON ONE PAGE (class gpu,
+core.perf.spec.ts with CORE_PERF_AB=bloomClip, pages of e53344f0, log out/scratch/picture-stability-2/logs/
+j5b-perf-ab.log; p99 ms with the 7 ms ballast, off/on/off/on): bloom 0.059 / 0.061 / 0.059 / 0.066; tonemap +
+exposure 0.325 / 0.322 / 0.321 / 0.320; TAA 0.112 / 0.112 / 0.112 / 0.120. The clip costs nothing measurable.
+THE TONEMAP + EXPOSURE LINE IS OVER ITS BUDGET (0.32 against 0.2; round 1 measured 0.058 on e9c01435) IN BOTH ARMS:
+not the clip, and no GPU change of this round touches those passes (exposureMeter's change is on the CPU); its
+cause NOT looked at - the spec fails on it (both runs). core.lighting's source: no commit since b60e655c.
+NOT DONE: the night lift-off's lights recorded frame by frame (B11's place unproven; request vfx-13); the sunlit
+entry's sheath (one white ball by day: rule 7 does not see it). Step 6 - THE IMAGE GATE (job j4, compare only, BASELINE_EXACT_TRIES=1,
 BASELINE_ACTUAL_DIR=out/screens/picture-stability-2/baselines; pages of 3f7147b2, which hold every commit of the
 round; log out/scratch/picture-stability-2/logs/j4-gate.log): 2 OF 33 MOVED, both night views and both mine:
 leo-night (921,386 px, up to 235 levels, mean 11.57; EV -5.06 -> 0.75: the city lights no longer blown, the stars
