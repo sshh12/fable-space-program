@@ -313,6 +313,8 @@ export const padFlameTrench: SiteGenerator = ({ params }) => {
   // (exactly 1 for the 12 m trench).
   const full = numParam(params, 'fullLength', 26);
   const s = Math.min(1, hw / 6);
+  // The walls' height at the exits: 1.3 m on the 12 m trench, never down to the floor's 0.35 m on a small one.
+  const endH = Math.max(1.3 * s, 0.8);
   const body = buildModel('pad.flameTrench', (b) => {
     // Floor and walls: the walls step down toward the exits. The floor is burnt by every launch: black
     // where the deflector turns the jets along it, fading to the brick's own colour toward the exits, in
@@ -324,16 +326,16 @@ export const padFlameTrench: SiteGenerator = ({ params }) => {
     const side: [number, number][] = [
       [-hl, -0.3],
       [hl, -0.3],
-      [hl, 1.3 * s],
+      [hl, endH],
       [full, wh],
       [-full, wh],
-      [-hl, 1.3 * s],
+      [-hl, endH],
     ];
     for (const sx of [-1, 1]) extrudeZY(b, side, sx > 0 ? hw : -hw - wt, sx > 0 ? hw + wt : -hw, 'wall');
     // The walls' inner faces as the flame has left them: a gridded skin a centimetre off the concrete that
     // carries the soot (thick low down and by the deflector, licking up in tongues) and the rust that has
     // run down from every deluge fitting on the wall top.
-    const wallTop = (z: number): number => (Math.abs(z) <= full ? wh : 1.3 * s + ((wh - 1.3 * s) * (hl - Math.abs(z))) / (hl - full));
+    const wallTop = (z: number): number => (Math.abs(z) <= full ? wh : endH + ((wh - endH) * (hl - Math.abs(z))) / (hl - full));
     const stepZ = b.pick(2, 4, 13);
     const rows = b.pick(6, 3, 1);
     for (const sx of [-1, 1]) {

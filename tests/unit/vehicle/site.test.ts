@@ -16,15 +16,17 @@ import { LEVEL_GROUND, siteGround, siteSurvey, structureGround, surveySectionOf 
 import { nozzleEquilibrium, stepNozzleTemp } from '@/render/vehicle/vesselFeature';
 
 let defs: DefLibrary;
-const visuals: { site: string; index: number; model: string; offset: Vec3Tuple; visual: SiteVisual }[] = [];
+const visuals: { site: string; pad: string; cls: string; index: number; model: string; offset: Vec3Tuple; heading: number; visual: SiteVisual }[] = [];
 
 beforeAll(async () => {
   defs = await loadDefs(fsDefSource());
-  // (The structures of a site's first pad: the pad the ground survey of today's library describes.)
+  // (The structures of every pad of every site, each on its own pad's ground survey.)
   for (const site of Object.values(defs.sites)) {
-    padsOf(site)[0]!.structures.forEach((s, index) => {
-      visuals.push({ site: site.id, index, model: s.model, offset: [s.offsetEnu[0], s.offsetEnu[1], s.offsetEnu[2]], visual: generateStructure(defs, site, s.model, s.params ?? {}, s) });
-    });
+    for (const pad of padsOf(site)) {
+      pad.structures.forEach((s, index) => {
+        visuals.push({ site: site.id, pad: pad.id, cls: pad.class ?? 'heavy', index, model: s.model, offset: [s.offsetEnu[0], s.offsetEnu[1], s.offsetEnu[2]], heading: s.headingDeg, visual: generateStructure(defs, site, s.model, s.params ?? {}, s, undefined, pad) });
+      });
+    }
   }
 });
 
@@ -103,7 +105,7 @@ describe('launch complex structures', () => {
       for (const [name, m] of Object.entries(s.visual.models)) {
         m.lods.forEach((mesh, lod) => {
           const r = checkMesh(mesh);
-          const where = `${s.model}.${name} LOD${lod}`;
+          const where = `${s.site}/${s.pad} ${s.model}.${name} LOD${lod}`;
           expect(r.badNormals, `${where}: normals`).toBe(0);
           expect(r.badTangents, `${where}: tangents`).toBe(0);
           expect(r.degenerate, `${where}: degenerate triangles`).toBe(0);
@@ -141,17 +143,21 @@ describe('launch complex structures', () => {
 
   it('earthworks, roads, fences and pipe supports are built on the surveyed ground: fill above it, feet below it', () => {
     let checked = 0;
-    for (const site of Object.values(defs.sites)) {
-      const survey = siteSurvey(defs, site);
-      // (Only a site without structures may be without a survey.)
-      if (!survey) continue;
-      // The survey bounds the terrain: it is not level, and its bounds are ordered.
-      expect(Math.max(...survey.hiCm) - Math.min(...survey.loCm)).toBeGreaterThan(50);
+    for (const site of Object.values(defs.sites)) for (const pad of padsOf(site)) {
+      const survey = siteSurvey(defs, site, pad);
+      // (Only a pad without structures may be without a survey.)
+      if (!survey) {
+        expect(pad.structures, `${site.id}/${pad.id}: structures and no survey`).toEqual([]);
+        continue;
+      }
+      // The survey bounds the terrain: its bounds are ordered (and on a site's first pad, whose shape keeps a
+      // quarter of the relief between its level areas, it is not level).
+      if (pad.id === padsOf(site)[0]!.id && pad.shape) expect(Math.max(...survey.hiCm) - Math.min(...survey.loCm)).toBeGreaterThan(50);
       for (let k = 0; k < survey.hiCm.length; k++) expect(survey.hiCm[k]!).toBeGreaterThanOrEqual(survey.loCm[k]!);
-      padsOf(site)[0]!.structures.forEach((s, index) => {
+      pad.structures.forEach((s, index) => {
         if (s.model !== 'pad.groundworks' && s.model !== 'pad.fence' && s.model !== 'pad.pipeRun') return;
-        const ground = structureGround(siteGround(defs, site), s.offsetEnu, s.headingDeg);
-        const v = visuals.find((x) => x.site === site.id && x.index === index)!.visual;
+        const ground = structureGround(siteGround(defs, site, pad), s.offsetEnu, s.headingDeg);
+        const v = visuals.find((x) => x.site === site.id && x.pad === pad.id && x.index === index)!.visual;
         for (const [name, model] of Object.entries(v.models)) {
           model.lods.forEach((mesh, lod) => {
             const p = mesh.positions;
@@ -235,20 +241,25 @@ describe('launch complex structures', () => {
         continue;
       }
       towers++;
-      // The pad axis (the vehicle) in the structure's frame: the structure stands at offsetEnu = (east, north, up).
-      const axis: [number, number] = [-s.offset[0], s.offset[1]];
+      // The pad axis (the vehicle) in the structure's frame: the structure stands at offsetEnu = (east, north, up)
+      // turned clockwise by its heading (model +X = east turned by it, +Z = south turned by it).
+      const h = (s.heading * Math.PI) / 180;
+      const axis: [number, number] = [-s.offset[0] * Math.cos(h) + s.offset[1] * Math.sin(h), s.offset[0] * Math.sin(h) + s.offset[1] * Math.cos(h)];
       for (const name of [...arms, ...crew]) {
         const is = (n: string): boolean => n === name;
         const connected = extent(s.visual, REST, 0, is, axis, 5);
         const retracted = extent(s.visual, { night: 0, arms: 1, crewArm: 1 }, 0, is, axis, 5);
         expect(connected.items, `${s.model}.${name}`).toBe(1);
-        // Connected: the arm reaches to within 7 m of the pad axis (the stack is up to 4.2 m in radius).
+        // Connected: the arm reaches to within 7 m of the pad axis (the stack is up to 4.2 m in radius; a light
+        // pad's 1.1 m).
         expect(connected.nearest, `${s.model}.${name} connected`).toBeLessThan(7);
-        expect(connected.nearest, `${s.model}.${name} inside the vehicle`).toBeGreaterThan(1.4);
-        // Retracted: clear of the vehicle's flight path by more than the largest radius of the stack.
-        console.log(`${s.model}.${name}: nearest to the pad axis ${connected.nearest.toFixed(2)} m connected, ${retracted.nearest.toFixed(2)} m retracted`);
+        expect(connected.nearest, `${s.model}.${name} inside the vehicle`).toBeGreaterThan(s.cls === 'light' ? 1.0 : 1.4);
+        // Retracted: clear of the vehicle's flight path by more than the largest radius of the class's stacks
+        // (heavy 4.75 m, medium 4 m over the upper stage's thruster pods, light 1.1 m).
+        console.log(`${s.site}/${s.pad} ${s.model}.${name}: nearest to the pad axis ${connected.nearest.toFixed(2)} m connected, ${retracted.nearest.toFixed(2)} m retracted`);
         expect(retracted.nearest - connected.nearest, `${s.model}.${name} retracts`).toBeGreaterThan(name === 'mast' ? 1 : 3);
-        expect(retracted.nearest, `${s.model}.${name} retracted`).toBeGreaterThan(name === 'mast' ? 5.5 : 7.5);
+        const clear = s.cls === 'light' ? 3.5 : s.cls === 'medium' ? 6 : 7.5;
+        expect(retracted.nearest, `${s.site}/${s.pad} ${s.model}.${name} retracted`).toBeGreaterThan(name === 'mast' ? clear - 2 : clear);
       }
     }
     expect(towers).toBeGreaterThanOrEqual(1);
@@ -270,18 +281,21 @@ describe('launch complex structures', () => {
     expect(lit).toBeGreaterThanOrEqual(6);
   });
 
-  it('triangle budget of the whole complex', () => {
-    const totals = [0, 0, 0];
-    const rows: string[] = [];
+  it('triangle budget of each complex (every pad of every site)', () => {
+    const pads = new Map<string, number[]>();
     for (const s of visuals) {
       const t = [0, 1, 2].map((lod) => extent(s.visual, REST, lod, all).triangles);
-      t.forEach((n, i) => (totals[i] = totals[i]! + n));
-      rows.push(`  ${s.model.padEnd(22)} ${t.join(' / ')}`);
+      const key = `${s.site}/${s.pad}`;
+      const sum = pads.get(key) ?? [0, 0, 0];
+      t.forEach((n, i) => (sum[i] = sum[i]! + n));
+      pads.set(key, sum);
     }
-    console.log(`launch complex: ${visuals.length} structures, triangles LOD0 ${totals[0]} LOD1 ${totals[1]} LOD2 ${totals[2]}\n${rows.join('\n')}`);
-    expect(totals[0]!).toBeLessThan(900_000);
-    expect(totals[1]!).toBeLessThan(260_000);
-    expect(totals[2]!).toBeLessThan(40_000);
+    console.log(`launch complexes: ${visuals.length} structures on ${pads.size} pads; triangles LOD0 / LOD1 / LOD2:\n${[...pads].map(([k, t]) => `  ${k.padEnd(16)} ${t.join(' / ')}`).join('\n')}`);
+    for (const [key, t] of pads) {
+      expect(t[0]!, key).toBeLessThan(900_000);
+      expect(t[1]!, key).toBeLessThan(260_000);
+      expect(t[2]!, key).toBeLessThan(40_000);
+    }
   });
 });
 

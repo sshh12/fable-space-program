@@ -24,3 +24,34 @@ Each bug cured where its cause is, or its cause found where the feedback says "n
 - At fov 8 and 2560 x 1440 the page fails at its start: "terrain: no free texture layer for an always-resident tile of
   earth (pools too small)" (src/render/terrain/streamer.ts:571) - the terrain's, told here because a far telephoto of
   a lift-off is where it shows.
+
+## 2026-12-08, fleet-pads (the launch hardware of every pad; docs/handoff/fleet-pads.md)
+- B31, THE FLAME OF A PAD WITHOUT HARDWARE: every pad now stands its vehicle on a launch mount over a flame trench
+  (structures `pad.launchMount` and `pad.flameTrench` in each pad's entry of data/defs/sites/<site>.json; the deck at the
+  pad's `mountHeight` with the exhaust opening, the deflector under it, the trench running north-south, heading 0
+  or 180). The flame now goes down the opening into the trench on every pad; smoke.ts:944 already finds the trench
+  of the pad that burns. What it does not yet read from that pad, and is asked here:
+  1. The trench's size: `trenchLength` of plumes.json is LC-1's. Each pad's `pad.flameTrench` states its own:
+     `halfLength` (heavy 78, medium 56, light 26 m), `halfWidth` (6, 4.5, 1.6 m), `deflectorHeight` (5.4, 3.8,
+     1.6 m). Read them from the structure found at smoke.ts:944 instead of the tunable.
+  2. The jet: `jetRadius` is one value for a 9 m stack. A light pad's vehicle is 2.2 m across (five small engines);
+     a medium one 6.6 m. The pad's `pad.launchMount` states the circle its clamps stand on (`clampCircle`: 5.6,
+     4.31, 1.34 m) - a measure of the stack it carries - or the firing vessel's engines give it directly.
+  3. The deluge's steam: `steam.yield` is LC-1's water. Scaled with the trench (its `halfWidth`) a light pad does
+     not raise a heavy pad's cloud.
+  4. A second launch from another pad gets no steam: the one volume stays anchored to the first pad that burned
+     for `linger` (240 s). With 25 pads dressed, the anchor should move to the pad of the vessel the camera follows
+     (or the burning pad nearest the camera) as soon as the first pad's source has stopped, not after `linger`; and
+     the ground effects of a vessel that is not the active one (a second player's launch) need a source of their own.
+- B14 (vehicle-pad-15, routed here by fleet-models and the lead): THE TEAL AND CYAN STRIPES ON A CUT CANOPY ON THE
+  WATER ARE THE SEA SHOWING THROUGH IT. A cut canopy that comes down on the water is drawn as a rigid dome flattened
+  along its axis to 7 % (chutes.ts:587, `Y = Yunit * (1 - 0.93 * flat)`) at the one height of its domain's origin;
+  the sea under it is the ocean's displaced surface, which heaves with the swell. Wherever a crest rises above the
+  flattened cloth - first along the skirt, the lowest ring of the dome - the water (teal under the sky) is drawn in
+  front of the cloth, in bands that follow the swell: the take `c23-chutes-splash` at 376 s
+  (C:\dev\fable-trailer\out\trailer\shots\c23-chutes-splash.contact.jpg, last frame) shows the band along the rim of
+  the canopy on the right. Nothing in the cloth's own shading makes cyan (its albedo is the style's orange and
+  white, `shred` is 0 for a cut canopy so no gore is discarded). The cure is the canopy's: on the water each vertex
+  follows the sea's surface (the ocean's height at its position, plus the cloth's float of a few centimetres), or at
+  the least the flattened dome stands on the highest crest under its footprint. To confirm before the cure: in the
+  take the stripes move with the swell and are absent on a flat sea (`ocean` amplitude 0).

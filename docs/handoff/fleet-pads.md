@@ -1,9 +1,56 @@
 # Hand-off: fleet-pads (the launch hardware of every pad; running state)
 
-STATE (always true): started 2026-12-07. PADS WITH HARDWARE: Ka Lae LC-1 only (untouched). Step 1 committed: the
-staging spec flown and looked at, the perf spec run with the Albatross and the Egret, the arms of a tower meet the
-vessel on the pad (or stay back), the generators sized for the smaller classes (LC-1's models byte-identical).
-NEXT: the survey of every pad (tools/vehicle/site-ground.ts), the pads' layout tool, their pictures.
+STATE (always true): started 2026-12-07. PADS WITH HARDWARE: ALL 25 - Ka Lae LC-1 (by hand, untouched) and the 24
+others from step 2's commit (tools/vehicle/pad-layout.ts), each with its ground survey. NEXT: their pictures
+(tests/browser/vehicle/fleet-pads.spec.ts), then the image gate AFTER the lead's re-recording commit of
+tests/browser/baselines.manifest.json (the bloom's history moves 28 of 33; the lead names the commit). Request
+fleet-data-9 (item 3) NOT cured: both placements are in the assemblies, not in the vehicles' files (the request's
+fleet-pads section). Item 4 (the families' markings) not started.
+
+LEFT IN THE WORKING TREE, NOT MINE TO KEEP: 24 untracked files data/defs/sites/<site>.lc-<n>.structures.json, the
+layout tool's first output form (a file a pad), replaced by structures written inline into the site files (a `$ref`
+each made the loader's reads run concurrently, and src/core/defs/bundle.test.ts compares their order). Deleting
+them was refused by the permission system; nothing references them and they are not committed. Delete them.
+
+## Step 2: every pad's hardware
+
+`tools/vehicle/pad-layout.ts` writes every pad's structures from parameters, inline in its site file's entry (a pad
+whose structures are a `$ref` to a file of their own is drawn by hand and left as it is: Ka Lae LC-1, the heavy
+class's reference). `--check` writes nothing and exits 1 when a pad would change. Per class (a table in the tool):
+
+| | heavy (Ka Lae LC-2, Madrakah LC-1..4) | medium (Ka Lae LC-3, LC-9, Madrakah LC-5..10) | light (Ka Lae LC-4..8, Madrakah LC-11..16) |
+|---|---|---|---|
+| Mount (deck at the pad's mountHeight) | LC-1's: 22 m deck, opening 4.78 m, clamp seats on 5.6 m, tail mast | 16 m deck, opening 3.49 m, seats on 4.31 m (the Solstice's clamps), tail mast to the 3.3 m S1 | 8.4 m deck, opening 0.95 m, seats 0.3 of the heavy's on 1.34 m (the Azimuth's), no tail mast |
+| Trench under it | LC-1's: 12 m wide, 156 m long, walls 6.2 m | 9 m, 112 m, walls 4.4 m, deflector 3.8 m | 3.2 m, 52 m, walls 1.9 m, deflector 1.6 m |
+| Tower (east or west) | 150 m, 8 arms (39.5 to 139.1 m) and the crew arm at 120.2 m | 66 m, arms at 23.3 and 42.3 m, crew arm at 56.8 m (the Kestrel's hatch) | 36 m, 7 m square, arms at 20.9 and 27.4 m, no crew arm |
+| Lightning masts, wires | 3 at 100 m, 195 m high (the Albatross stands 171 m) | 3 at 68 m, 95 m | 2 at 34 m, 65 m, one wire over the pad |
+| Floodlights | 6 at 80 m, 34 m poles, 3.0e7 cd | 6 at 56 m, 26 m, 1.5e7 cd | 4 at 36 m, 18 m, 6.1e6 cd |
+| Service side | LOX/methane and LH2 farms, water tower, crawlerway, terminal, pump house | the same at 0.66 of the plan, farms at 0.7 scale | one farm at 0.45 scale, small water tower, terminal, no crawlerway |
+| Earthworks | stone field, perimeter road, access road, farm spurs, berms, scorch fans, lamp posts, fence with gates, tracking cameras, parked vehicles - on every pad, to its class's plan |
+
+From the vehicles' definitions: the clamp circle (every vehicle of a class must stand on one), the opening, the
+service mast's reach (the body radius), the arms (each vehicle's `padInterface.umbilicals` at its height on the
+mount, merged within 6 m, kept 5 m apart, each meeting at least one vehicle of the class by armFit; the lunar stack
+states none and takes LC-1's), the crew arm (`padInterface.crewArm`), the tower's height (the highest arm + 8 m),
+the masts' (the tallest vehicle or the tower's crane, + 20 m), the floodlights' aim (0.66 and 0.26 of the tallest).
+From the pad's id (FNV hash): the tower east or west (the whole complex turned half round), the service side north
+or south, the masts' triangle turned up to 15 degrees, the floodlight ring 5 to 15 degrees, the farms, water tower,
+terminal and cameras moved a few metres, the parked vehicles' paint.
+
+SURVEYS: `tools/vehicle/site-ground.ts survey` measures every pad that has structures and no survey, each in its
+own east / north frame (the section's `pads[<id>].survey`; Madrakah's first pad is `survey`), and keeps every
+survey that exists (Ka Lae LC-1's lines are byte-identical: the section file only grew a `pads` block before them).
+`verify`: 25 pads, worst excess over the bounds 0.000 m on every one (LC-1: 219,240 samples). What the surveys
+record: the baked tiles as they are (nothing fetched or baked), terrain -6.3 .. +3.6 m about the pad planes (Ka
+Lae LC-7 the roughest); Ka Lae's section 355 KB, Madrakah's 675 KB. tests/unit/site-bake/pads.test.ts's recorded
+tile stamp was not touched.
+
+The pads' structures do not enter the simulation (no reader in src/sim or src/session; the chase camera, the
+terrain's ground plan, the pad smoke and the menu's "bare pad" read them: presentation).
+
+Tests: tests/unit/vehicle/site.test.ts covers every pad of every site now (meshes, ground on the survey, arms
+retracting clear of their class's stacks, a triangle budget per complex); textures.test.ts holds "a pad is drawn
+whole or not at all" on a library of one pad (with its neighbours in range several pads come in at their own times).
 
 ## Step 1: what was written and never run
 

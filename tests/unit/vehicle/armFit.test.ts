@@ -40,10 +40,13 @@ function towerOf(pad: PadDef): { arms: { y: number; reach: number }[]; crew: num
   return { arms, crew: typeof p['crewArmHeight'] === 'number' ? p['crewArmHeight'] : 119 };
 }
 
-const vehiclesOfClass = (cls: string): string[] =>
-  Object.values(defs.vehicles)
-    .filter((v) => (v.padInterface?.class ?? 'heavy') === cls)
-    .map((v) => v.id);
+/** The vehicles that fly from a pad of each class (their `padInterface.class`; the lunar stack states none: heavy). */
+const CLASS_VEHICLES: Record<string, string[]> = {
+  heavy: ['meridian-lunar', 'meridian-egret', 'meridian-albatross', 'meridian-pelican-heavy'],
+  medium: ['solstice-kestrel', 'solstice-atoll', 'solstice-pelican'],
+  light: ['azimuth-pathfinder'],
+};
+const vehiclesOfClass = (cls: string): string[] => CLASS_VEHICLES[cls] ?? [];
 
 describe('the arms of a pad meet the vessel on it', () => {
   it('Ka Lae LC-1 with the lunar stack: every arm and the crew arm swing in, as in its reference images', () => {

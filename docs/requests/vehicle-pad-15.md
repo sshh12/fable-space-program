@@ -27,6 +27,18 @@ Each bug cured where its cause is, or its cause found where the feedback says "n
   list.
 - B13 NOT TAKEN by fleet-models (not in its brief): the pad's floodlights, request shell-menu-9.
 
+## fleet-pads, 2026-12-08
+
+- B14: the cause is written into docs/requests/vfx-13.md (the sea's swell rises through the flattened cut canopy;
+  the canopy is src/render/vfx/chutes.ts). Nothing of this package's draws it.
+- B13, what the pad's lamps emit (for the picture-stability builder, who looks at the bloom; nothing tuned here to
+  hide it): a floodlight bank is eight round lenses 0.72 m across (material `lamp`, LAMP_LUMINANCE 6.0e5 cd/m^2,
+  times the pad's night 0..1) on a pole 34 m (heavy pads), 26 m (medium) or 18 m (light) high; each bank is one spot
+  light of 3.0e7 cd (heavy, 80 m from the vehicle), 1.5e7 cd (medium, 56 m) or 6.1e6 cd (light, 36 m), radius
+  1.2 m, and a wide apron pool of 8 % of that. The tower's lamps are the same 6.0e5 cd/m^2 on 0.7 x 1.1 m lenses
+  (spots of 2.6e5 cd) and work lights of 0.5 x 0.12 x 0.22 m at every level; its beacons `lamp-red` 2.0e4 cd/m^2,
+  balls 0.22 to 0.25 m across. Every dressed pad has them now (docs/handoff/fleet-pads.md).
+
 ## 2026-12-08, picture-stability (the render core's round; docs/handoff/picture-stability.md)
 - B13 MEASURED: bench-pad-dawn warped to the next blue hour (the sun 6 deg under the horizon), floodlights on, the
   chase camera's framing (out/screens/picture-stability/head/b-pad-floodlit-*): the lamp heads are white discs of

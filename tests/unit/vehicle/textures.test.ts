@@ -103,8 +103,8 @@ beforeAll(async () => {
   pad = { ...base, vessels: [vessel] };
 });
 
-function contextFor(store: ReturnType<typeof recordingStore>): RenderContext {
-  const ctx = { defs, perf: { cpuBegin() {}, cpuEnd() {}, counter() {} } } as unknown as RenderContext;
+function contextFor(store: ReturnType<typeof recordingStore>, library: DefLibrary = defs): RenderContext {
+  const ctx = { defs: library, perf: { cpuBegin() {}, cpuEnd() {}, counter() {} } } as unknown as RenderContext;
   registerCore(ctx, { meshes: store.meshes } as unknown as CoreApi);
   return ctx;
 }
@@ -277,9 +277,12 @@ describe('when the site feature asks for textures', () => {
 
   it('the camera alone brings a pad into the scene: asked for in that frame, drawn whole when its structures are in and not before', async () => {
     const store = recordingStore();
-    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(defs) });
-    feature.init!(contextFor(store));
+    // (A library of the site's first pad alone: every pad is drawn whole or not at all, and the pads near it - its
+    // neighbours within the draw distance - come in each at its own time.)
     const site = Object.values(defs.sites)[0]!;
+    const onePad: DefLibrary = { ...defs, sites: { [site.id]: { ...site, pads: [padsOf(site)[0]!] } } };
+    const feature = createSiteFeature({ padElevation: () => 0, models: directModelSource(onePad) });
+    feature.init!(contextFor(store, onePad));
     const snapshot = { ...pad, vessels: [] };
     const near = overPad(pad, site.id, padsOf(site)[0]!.id, 300);
     feature.prepare!(frameOf(snapshot, near, 0));
