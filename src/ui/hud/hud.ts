@@ -67,6 +67,8 @@ import {
   landingTargetRows,
   launchPanelView,
   nodeBurnPhase,
+  TERRAIN_NOTICE_DELAY,
+  terrainPendingFor,
   LAUNCH_HINT,
   describeAirData,
   describeChuteEnvelope,
@@ -1140,6 +1142,8 @@ export function createHud(opts: HudOptions): HudImpl {
   }
 
   /** Every frame while visible: panel visibility, indicator lights, the throttle and g gauges. */
+  /** Seconds the terrain work under the craft has been pending (`terrainPendingFor`). */
+  let terrainPending = 0;
   function updateFrame(s: SimSnapshot, kind: ViewKind, dt: number): void {
     const r = s.readouts;
     const v = activeVesselOf(s);
@@ -1202,7 +1206,9 @@ export function createHud(opts: HudOptions): HudImpl {
     nodeShow.set(nb !== null);
     // (The pulse of the last ten seconds before the start: describeNodeBurn's `imminent`.)
     nodeImminent.set(burnPhase === 'coasting' && tBurn !== null && tBurn >= 0 && tBurn < 10);
-    noticeShow.set(s.terrain.pending && r.altitudeRadar < RADAR_ALTITUDE_SWITCH);
+    // The terrain notice once the work has been pending TERRAIN_NOTICE_DELAY (no single-frame flashes: B19).
+    terrainPending = terrainPendingFor(terrainPending, s.terrain.pending && r.altitudeRadar < RADAR_ALTITUDE_SWITCH, dt);
+    noticeShow.set(terrainPending >= TERRAIN_NOTICE_DELAY);
     failedShow.set(s.mission.failed);
     failedClass.set(s.mission.failed);
     // The g-dose line reads a dim 0 % until a dose builds up (it is always there: the tubes never move).

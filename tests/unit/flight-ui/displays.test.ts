@@ -533,7 +533,9 @@ describe('display models', () => {
     const st = describeStages(s);
     expect(st.tiles[0]!.fired).toBe(true);
     expect(st.tiles[1]!.next).toBe(true);
-    const w = describeWarp(s, WARP_LEVELS);
+    // At x1 under a x4 cap the note is not shown (B34: it stood on for a whole flight); at the cap it is.
+    expect(describeWarp(s, WARP_LEVELS).limit).toBeNull();
+    const w = describeWarp({ ...s, warp: { ...s.warp, index: s.warp.maxIndex, factor: WARP_LEVELS[s.warp.maxIndex]! } }, WARP_LEVELS);
     expect(w.limit).toMatch(/^Limited to ×4: /);
   });
 });

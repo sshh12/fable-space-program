@@ -955,7 +955,12 @@ export interface WarpView {
   maxIndex: number;
   factor: string;
   onRails: boolean;
-  /** "Limited to ×4: under acceleration or in atmosphere" when the sim caps warp. */
+  /**
+   * "Limited to ×4: under acceleration or in atmosphere" when the sim caps warp AND the warp stands at the cap (the
+   * pilot warps as far as it allows, or cannot warp at all). Below the cap the note is not shown: it stood on for a
+   * whole flight at ×1 near a surface (B34 of the trailer effort's feedback); the clock's amber edge still says the
+   * cap is there.
+   */
   limit: string | null;
 }
 
@@ -967,8 +972,19 @@ export function describeWarp(s: SimSnapshot, levels: readonly number[]): WarpVie
     maxIndex: w.maxIndex,
     factor: formatWarp(w.factor),
     onRails: w.onRails,
-    limit: capped && w.limitedBy ? `Limited to ${formatWarp(levels[w.maxIndex] ?? 1)}: ${w.limitedBy.charAt(0).toLowerCase()}${w.limitedBy.slice(1)}` : null,
+    limit: capped && w.limitedBy && w.index >= w.maxIndex ? `Limited to ${formatWarp(levels[w.maxIndex] ?? 1)}: ${w.limitedBy.charAt(0).toLowerCase()}${w.limitedBy.slice(1)}` : null,
   };
+}
+
+/**
+ * The terrain-loading notice shows once terrain work has been pending this long, s: a wait of a frame or two is no
+ * news (B19 of the trailer effort's feedback: the pill flashed for single frames in the lunar descent).
+ */
+export const TERRAIN_NOTICE_DELAY = 0.25;
+
+/** How long terrain work has been pending, s: `prev` stepped by the real frame time while `pending`, else 0. */
+export function terrainPendingFor(prev: number, pending: boolean, realDt: number): number {
+  return pending ? prev + Math.max(0, realDt) : 0;
 }
 
 // -------------------------------------------------------------------------------------------- node burn

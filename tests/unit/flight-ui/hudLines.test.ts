@@ -14,7 +14,7 @@ import type { NodeBurnInfo, SimSnapshot } from '@/core/contracts/sim';
 import { fsDefSource } from '@/core/defs/fsSource';
 import { loadDefs } from '@/core/defs/loader';
 import { createFakeSim, type FakeScene } from '@/core/fakes/fakeSim';
-import { describeNodeBurn, launchPanelView, NODE_BURN_DONE_SHARE, nodeBurnPhase } from '@/ui/model';
+import { describeNodeBurn, launchPanelView, NODE_BURN_DONE_SHARE, nodeBurnPhase, TERRAIN_NOTICE_DELAY, terrainPendingFor } from '@/ui/model';
 
 let defs: DefLibrary;
 beforeAll(async () => {
@@ -109,5 +109,20 @@ describe('the launch panel names a target one can launch to from here', () => {
 
   it('in flight: no launch panel', () => {
     expect(launchPanelView(scene('lowOrbit', 'moon'), defs, true)).toBeNull();
+  });
+});
+
+describe('the terrain notice (B19 of the trailer effort: it flashed for single frames)', () => {
+  it('shows once the work has been pending TERRAIN_NOTICE_DELAY, never for a frame or two, and goes at once', () => {
+    const run = (pattern: boolean[]): boolean[] => {
+      let t = 0;
+      return pattern.map((p) => (t = terrainPendingFor(t, p, 1 / 60)) >= TERRAIN_NOTICE_DELAY);
+    };
+    expect(run([false, true, true, false, true, false])).toEqual([false, false, false, false, false, false]);
+    const long = run(Array.from({ length: 30 }, () => true));
+    // (The frame that reaches 0.25 s, or the next where the sum of 1/60 falls a rounding short of it.)
+    expect(long.indexOf(true)).toBeGreaterThanOrEqual(Math.ceil(TERRAIN_NOTICE_DELAY * 60) - 1);
+    expect(long.indexOf(true)).toBeLessThanOrEqual(Math.ceil(TERRAIN_NOTICE_DELAY * 60));
+    expect(run([...Array.from({ length: 30 }, () => true), false]).at(-1)).toBe(false);
   });
 });
