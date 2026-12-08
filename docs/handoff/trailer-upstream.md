@@ -1,7 +1,8 @@
 # trailer-upstream: the trailer effort's bundle merged into main (running state)
 
 STATE (always true): started 2026-12-07; steps 1 to 4 committed (bugfixes, assets 88609907, tooling d519f8ec, footage
-hooks); the golden flight is unmoved; the browser look and the image gate under way, then the final proof.
+hooks 30443505); golden flight unmoved; browser look done; image gate 28 of 33 (the five are B36's, for the lead);
+the final proof at-head is under way.
 Bundle: C:\dev\fable-trailer\out\trailer\upstream\ as of 2026-12-06 15:13 (report.json: no worktree file is newer;
 not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
 
@@ -17,7 +18,14 @@ not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
 B36 MOVES PIXELS OF THE IMAGE GATE (seen first by the core's first-frame round on d37618bc, docs/handoff/first-frame.md):
 the countdown slot's fixed width (4.2em -> 6.6em) shifts the HUD orbit panel's two apsis lines sideways in
 `sweep-hud-leo`, `sweep-separation-debris`, `sweep-rails-warp` and, within their tolerance's view, `sweep-map-translunar`
-and `sweep-lunar-orbit`. Not re-recorded (the lead's act); told to the lead.
+and `sweep-lunar-orbit`. Not re-recorded (the lead's act); told to the lead. MY OWN GATE (compare only, gpu-shared,
+`BASELINE_ACTUAL_DIR=out/screens/trailer-upstream/baselines`, pages of ec24a75b which holds all four steps; Chrome
+157 -> 158 printed on every line as before): 28 OF 33 CLEAN (26 exact at 0 pixels, `lunar-touchdown` and
+`sweep-app-pad` within tolerance); THE SAME FIVE DIFFER, on every one of three loads: `sweep-hud-leo` 1,147 pixels,
+`sweep-separation-debris` 1,137, `sweep-rails-warp` 1,146, `sweep-map-translunar` 0.124 % (mean 0.109 against 0.02),
+`sweep-lunar-orbit` 0.122 %. sweep-hud-leo.diff.png looked at: only the two value lines of the orbit panel
+(257.2 km, 181.0 km) moved sideways; nothing of the docking hardware or the hooks is in any picture (no reference
+view shows a port; no flag is set).
 
 ## Notes as they come
 
