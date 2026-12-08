@@ -1,7 +1,7 @@
 # trailer-upstream: the trailer effort's bundle merged into main (running state)
 
-STATE (always true): started 2026-12-07; step 1 (bugfixes) committed (B01, B02, B36, B28); step 2 (assets) committed,
-its browser look, image gate and golden flight under way; step 3 (tooling) applied in the tree, not committed.
+STATE (always true): started 2026-12-07; step 1 (bugfixes) committed (B01, B02, B36, B28); step 2 (assets) committed
+(88609907), its browser look, image gate and golden flight under way; step 3 (tooling) committed; step 4 next.
 Bundle: C:\dev\fable-trailer\out\trailer\upstream\ as of 2026-12-06 15:13 (report.json: no worktree file is newer;
 not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
 
@@ -76,6 +76,15 @@ not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
   part under it); rcs-quad-220 / -440 radius 0.226 vs 0.28 and yMin -0.015 vs 0 (the plate a hair under the base).
   Every older part with a model is within 5 %. The presentable-vehicles test will name these the day their
   vehicles are presentable.
+- TOOLING (step 3): tooling.diff applied whole, then: trailerCam's `geoEveryMs` default 0 (the three places, and the
+  header and trailer.mjs's key doc); `C.load` classes a key by the fields it has - a key with no rig field ({t},
+  {t, fov}) takes the path's rig, a path with none is a chase path that holds the camera. Checked in a fake page
+  (scratchpad camcheck.mjs, node vm): a map path beginning {t: 0} loads as 'map' (the bundle's threw "chase and map
+  keys cannot be mixed"), a chase path with {t: 0, fov} loads, a real mix is still refused. footageBots.test.ts
+  STAYS in tests/net/server (the unit suite collects *.test.ts under tools/, so tools/footage would have run it in
+  every unit run) behind `describe.skipIf(process.env.FOOTAGE_BOTS !== '1')`, with five.test.ts's
+  `expect(first.defsHash).toBe(hashLibrary(defs))` back; `NET=1 npx vitest run` of it: 1 skipped. trailer.mjs keeps
+  the FFMPEG_DIR fallback path that tools/footage/edit.mjs already has.
 - Pre-existing red seen at the first at-head run (f2c3ee13, tests/unit/session + tests/unit/fakes: 363 of 364):
   tests/unit/fakes/deprecated.test.ts 'no file looks a vehicle definition up by a value' - `src/app/menu.ts:894:
   const vehicle = mission ? defs.vehicles[mission.vehicle] : undefined;`. Not of this merge (the feedback's 3.1
