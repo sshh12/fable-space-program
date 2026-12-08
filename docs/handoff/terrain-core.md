@@ -655,16 +655,22 @@ WHAT THE RUN SHOWS:
 
 THE STATE (true at every commit of this section; the newest commit is the truth):
 
-- NOT MET, FIRST: THE LINE ("no display interval of 33 ms or more because heights arrive, on the production page")
-  IS NOT SHOWN HELD - the production page has not been flown with this round's commits yet (see the last lines
-  of this list for the run when it has). QUEUED at 05:37Z (the machine's clock; a first queueing in class gpu
+- NOT MET, FIRST: THE LINE IS NOT HELD ON THE PRODUCTION PAGE. Run r2 (below; WITH THE CANDIDATE BOOT PACK, NOT
+  DEPLOYED; "THE PAGE: the build of commit 0b428c0ac5f1", which holds 062a40dd and 514fc56f; class gpu-quiet, the
+  stack outside: no other job beside it): the leg "title to Choose a craft" has 5 intervals of 33 ms or more -
+  50 ms at 0.09 s, 83.3 at 0.20 s, 100 at 0.39 s (the intake draining: 313, 208, 0 waiting; 1 answer arrived in
+  each; Chrome's record: 56, 80, 105 ms before the rendering "in no script"), 66.7 at 0.82 s (a texture of the cabin,
+  2048 x 4096, 8.4 megapixels written) and 416.8 ms at 1.25 s (nothing of the page; 430 ms in no script). EVERY
+  OTHER LEG HAS NONE, the transit's 1,609 frames included (l1 had 3 there). Record
+  out/app-integration-1/legs-production-terrain-core-r2.json, log out/scratch/terrain-core/legs-production-r2.log.
+  (History of the queueing: QUEUED at 05:37Z (the machine's clock; a first queueing in class gpu
   at 05:05Z was stopped at 05:36Z, still waiting for the stack slot and nothing of it run, on the lead's word that
   this line's run is flown in class gpu-quiet): `STACK_NAME=fsp-terrain-core
   STACK_BOOT_PACK=d5568d26a82417ffeb20846be8e907ec LEGS_LINK_MBIT=50 LEGS_QUERY=packcache=1 LEGS_RUN=terrain-core-r2
   npm run stack -- --page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu-quiet -- npx playwright test
   tests/browser/app/legs.perf.spec.ts --project=perf` (the page: the build of HEAD when the stack comes up, from
   73cc5fc6 on); log out/scratch/terrain-core/legs-production-r2.log, record
-  out/app-integration-1/legs-production-terrain-core-r2.json. READ THE LOG FIRST if this line is the last.
+  out/app-integration-1/legs-production-terrain-core-r2.json; the stack came up at 05:27Z.)
 - THROUGH AT-HEAD ON 514fc56f (both items): tests/unit/terrain-core, tests/unit/session, tests/universe,
   tests/unit/platform, src/terrain, tools/dev/boundaries.test.ts - 142 files passed, 3 skipped; 1,471 tests passed,
   16 skipped; NO RED (log out/scratch/terrain-core/at-head-514fc56f.log). The terrain guard green, not re-recorded.
