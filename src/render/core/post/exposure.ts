@@ -365,9 +365,42 @@ export interface EmissiveHint {
    * for exterior and map views, and an interior view ignores it: its provider does not know the windows.
    */
   inside?: boolean;
+  /**
+   * The part of the frame the emitter's drawing covers (0..1 of the frame's width and height from the top left; an
+   * exterior hint only): the meter measures what is drawn there (`MeterInput.histogramDrawn`, round picture-stability 3).
+   */
+  region?: { x0: number; y0: number; x1: number; y1: number };
 }
 /** Emitter coverage from which the prior exposes fully for the emitter (below it: in proportion). */
 export const EMISSIVE_FULL = 0.01;
+/**
+ * WHAT IS DRAWN (round picture-stability 3, B09 by day; the lead's word: an emitter's extent and luminance for the meter
+ * are those of what is drawn, and rule 7's share is that drawn share). `MeterInput.histogramDrawn` holds the sampled
+ * pixels of the largest told emitter's region that the transparent pass made brighter by exposureMeter.ts DRAWN_GAIN
+ * and more, by their luminance as shown. The emitter's LEVEL is their luminance-weighted mean (where its light is), its
+ * SHARE of the frame the part of them within DRAWN_RANGE_STOPS of that level (the faint wake and the glow far under it
+ * are not the emitter the eye sees). Where that share is more than the largest hint's coverage, METER2 rules 4 and 7
+ * take the drawn share and the drawn level in place of the hint's (`drawnEmitter`).
+ */
+export const DRAWN_RANGE_STOPS = 4;
+export function drawnEmitter(histogramDrawn: ArrayLike<number> | undefined, sampleCount: number): { share: number; level: number } | null {
+  if (!histogramDrawn || !(sampleCount > 0)) return null;
+  let s1 = 0;
+  let s2 = 0;
+  for (let i = 0; i < HISTOGRAM_BINS; i++) {
+    const n = histogramDrawn[i]!;
+    if (!(n > 0)) continue;
+    const l = binLuminance(i);
+    s1 += n * l;
+    s2 += n * l * l;
+  }
+  if (!(s1 > 0)) return null;
+  const level = s2 / s1;
+  const floor = level / 2 ** DRAWN_RANGE_STOPS;
+  let n = 0;
+  for (let i = 0; i < HISTOGRAM_BINS; i++) if (binLuminance(i) >= floor) n += histogramDrawn[i]!;
+  return { share: n / sampleCount, level };
+}
 
 export interface MeterInput {
   /** Histogram of all lit geometry and of geometry within INTERIOR_RANGE. */
@@ -412,6 +445,12 @@ export interface MeterInput {
    * lights, lamps, a flame and the ground it lights, a plasma sheath. Absent: 0 (nothing is known to be sunlit).
    */
   sunLitFraction?: number;
+  /**
+   * What the effects drew in the region of the largest emitter told to the meter (`EmissiveHint.region`): the sampled
+   * pixels there that the transparent pass made brighter by exposureMeter.ts DRAWN_GAIN and more, binned by their
+   * luminance as shown (round picture-stability 3; `drawnEmitter`). Absent or empty: nothing measured.
+   */
+  histogramDrawn?: ArrayLike<number>;
   /** Unoccluded illuminance of the star at the camera (lux) and the fraction of its disc visible there. */
   sunIlluminance: number;
   sunVisibility: number;
@@ -556,7 +595,10 @@ export interface MeterResult {
  *    by half while they still pulled the target half way down to that sun's sunny 16: the trailer's sunrise
  *    entry (c22) fell by about seven stops while the sheath covered a tenth of the frame and more, and the sheath
  *    was a white fireball from 16 to 120 m. It is a floor: it only stops down, and the top of the scale
- *    (METER2_EV_MAX) still holds.
+ *    (METER2_EV_MAX) still holds. THE SHARE AND THE LUMINANCE ARE THOSE OF WHAT IS DRAWN (round picture-stability 3,
+ *    the lead's word; `drawnEmitter`, DRAWN_RANGE_STOPS): where the frame draws the emitter wider than its hint says
+ *    (the transparent pass against the histogram pass, in the emitter's region), its share of the frame here and in
+ *    rule 4 is the drawn share, and its luminance the drawn level.
  * 8. THE SHARES THAT SWITCHED ARE WEIGHTS (round picture-stability 2, lead decision of 2026-12-08; B07). Two parts
  *    of the meter switched at a share of the frame, and both now weigh by it, in the logarithm of the share
  *    (`shareWeight`), so that lit ground, however little, pulls the exposure in proportion and no phase of the
@@ -865,6 +907,16 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
     }
     histogram = h;
   }
+  // (METER2 rules 4 and 7: the largest emitter's share of the frame and its level as DRAWN, where the drawing covers
+  // more than its hint says: round picture-stability 3.)
+  let emitterShare = emitterLargest;
+  if (!interior && (m.look ?? DEFAULT_LOOK) !== 1 && emitterLargest > 0) {
+    const drawn = drawnEmitter(m.histogramDrawn, m.sampleCount);
+    if (drawn && drawn.share > emitterShare) {
+      emitterShare = Math.min(1, drawn.share);
+      largestLuminance = drawn.level;
+    }
+  }
   // Twilight (request atmosphere-clouds-11). Inside an atmosphere, once the direct sun is nearly gone (on
   // the horizon, under it, behind a mountain), what lights the frame is the sky, and the sky is an order of
   // magnitude brighter than the ground it lights: metered on the ground alone the frame goes to mid-grey
@@ -895,7 +947,7 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
   let bulk: HistogramStats | null = null;
   if (look2) {
     const lowSun = m.sunElevationSin === undefined ? 0 : Math.min(1, m.skyInAir ?? 0) * (1 - smooth(SUNLIT_ELEVATION_MIN, SUNLIT_ELEVATION_FULL, m.sunElevationSin)) * smooth(TWILIGHT_SKY_FROM, TWILIGHT_SKY_FULL, m.sunElevationSin);
-    bulkWeight = Math.max(skyWeight, lowSun) * smooth(METER2_SCENE_LIT_FROM, METER2_SCENE_LIT_FULL, stats.litFraction) * (1 - smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_SCENE_FULL, emitterLargest));
+    bulkWeight = Math.max(skyWeight, lowSun) * smooth(METER2_SCENE_LIT_FROM, METER2_SCENE_LIT_FULL, stats.litFraction) * (1 - smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_SCENE_FULL, emitterShare));
     let counted = 0;
     for (let i = 0; i < HISTOGRAM_BINS; i++) counted += histogram[i]!;
     if (bulkWeight > 0 && counted > 0) {
@@ -916,7 +968,7 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
   // above the air not while the limb's air takes the sun's light: METER2, rule 6).
   const sunlitOutside = somethingLit * smooth(SUNLIT_VISIBILITY_MIN, SUNLIT_VISIBILITY_FULL, m.sunVisibility) * sunAboveTheAirWeight(m);
   // (Look 2, rule 4: not where one emitter fills the frame.)
-  const sunlit = interior ? 0 : sunlitOutside * (1 - skyWeight) * (1 - (look2 ? smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_SCENE_FULL, emitterLargest) : 0));
+  const sunlit = interior ? 0 : sunlitOutside * (1 - skyWeight) * (1 - (look2 ? smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_SCENE_FULL, emitterShare) : 0));
   const evSunlitMax = evSun + SUNLIT_HIGHLIGHT_MAX_EV;
   const underTheSun = (evHighlight: number, weight = sunlit): number => (weight > 0 && evHighlight > evSunlitMax ? evHighlight + (evSunlitMax - evHighlight) * weight : evHighlight);
   let evPrior = somethingLit >= 1 ? Math.max(EV_DARK_FLOOR, evSun) : EV_DARK_FLOOR + (Math.max(EV_DARK_FLOOR, evSun) - EV_DARK_FLOOR) * somethingLit;
@@ -1097,7 +1149,7 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
   // Look 2: a large emitter is never exposed more openly than its own light allows (METER2, rule 7).
   if (look2 && emitterLargest > 0) {
     const own = Math.log2(largestLuminance / (HIGHLIGHT_CAP * MID_GREY * EXPOSURE_K)) - METER2_EMITTER_OWN_STOPS;
-    const large = smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_OWN_FULL, emitterLargest);
+    const large = smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_OWN_FULL, emitterShare);
     if (ev < own) ev += (own - ev) * large;
   }
 

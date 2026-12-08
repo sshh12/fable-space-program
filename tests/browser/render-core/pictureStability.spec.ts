@@ -156,20 +156,28 @@ const LIMB_EXTRA = METER
   : SUN_FROM_LIMB;
 const LIMB_EVERY = METER ? 1 : 6;
 
-/** A saved picture's clipped share: pixels with every channel at 250 and over (white), of the frame and of its bright part (luma over 100). */
-function clippedShare(file: string): { white: number; bright: number; whiteOfBright: number } {
+/**
+ * A saved picture's clipped share: pixels with every channel at 250 and over (white), of the frame and of its bright
+ * part (luma over 100); and (round picture-stability 3) THE AREA A VIEWER CALLS WHITE: luma (Rec. 709 of the display
+ * values) 235 and over with the channels within 20 levels of each other - as bright as the display's white within
+ * eight per cent and without a hue left, where no structure of the subject reads any more.
+ */
+function clippedShare(file: string): { white: number; viewerWhite: number; bright: number; whiteOfBright: number } {
   const png = PNG.sync.read(fs.readFileSync(file));
   let white = 0;
+  let viewerWhite = 0;
   let bright = 0;
   const n = png.width * png.height;
   for (let i = 0; i < png.data.length; i += 4) {
     const r = png.data[i]!;
     const g = png.data[i + 1]!;
     const b = png.data[i + 2]!;
-    if (0.2126 * r + 0.7152 * g + 0.0722 * b > 100) bright++;
+    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (luma > 100) bright++;
     if (r >= 250 && g >= 250 && b >= 250) white++;
+    if (luma >= 235 && Math.max(r, g, b) - Math.min(r, g, b) <= 20) viewerWhite++;
   }
-  return { white: +(white / n).toFixed(5), bright: +(bright / n).toFixed(5), whiteOfBright: bright > 0 ? +(white / bright).toFixed(4) : 0 };
+  return { white: +(white / n).toFixed(5), viewerWhite: +(viewerWhite / n).toFixed(5), bright: +(bright / n).toFixed(5), whiteOfBright: bright > 0 ? +(white / bright).toFixed(4) : 0 };
 }
 
 /** The white areas of a saved picture (every channel at 250 and over, 4-connected), the largest first: area, box and the diameter of a disc of that area, px. */
@@ -484,18 +492,24 @@ test('i-fov8: the lift-off page at fov 8 at 2560 x 1440 (the terrain\'s pools; a
  * flown), each held until the exposure stands on its target (at most 30 s): the picture, the exposure and the
  * clipped share (the sheath has structure where its white is a part of its bright area, not all of it).
  */
+/** STABILITY_DRAWN_AB=1 (round picture-stability 3, item 2): each distance captured with the meter's measure of what is drawn off (the emitters as their hints say; `-told`) and then on, on the same page. */
+const DRAWN_AB = process.env['STABILITY_DRAWN_AB'] === '1';
 async function entryDistances(page: Page, prefix: string): Promise<void> {
   for (const dist of [16, 60, 120]) {
     await holdChase(page, { rel: true, az: 0, dist });
-    await frames(page, 60);
-    await settled(page, 30_000);
-    await frames(page, 30);
-    const shotFile = path.join(OUT, `${prefix}-${dist}m.png`);
-    await page.screenshot({ path: shotFile });
-    const st = await sceneState(page);
-    const sun = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
-    console.log(`[stability] ${prefix} at ${dist} m: sun ${sun.toFixed(1)} deg over the horizon; clipped ${JSON.stringify(clippedShare(shotFile))}; EV ${JSON.stringify(st['exposure'])} -> ${path.relative(repoRoot, shotFile)}`);
-    console.log(`[stability] ${prefix} at ${dist} m: WHAT IS DRAWN ${JSON.stringify(await drawnEmitters(page))}`);
+    for (const drawnOn of DRAWN_AB ? [false, true] : [true]) {
+      await page.evaluate((v) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ meterDrawn: v }), drawnOn);
+      await frames(page, 60);
+      await settled(page, 30_000);
+      await frames(page, 30);
+      const tag = `${prefix}-${dist}m${drawnOn ? '' : '-told'}`;
+      const shotFile = path.join(OUT, `${tag}.png`);
+      await page.screenshot({ path: shotFile });
+      const st = await sceneState(page);
+      const sun = await page.evaluate((e) => new Function(`return ${e};`)() as number, SUN_ELEVATION);
+      console.log(`[stability] ${tag}: sun ${sun.toFixed(1)} deg over the horizon; clipped ${JSON.stringify(clippedShare(shotFile))}; white area ${JSON.stringify(whiteBlobs(shotFile))}; EV ${JSON.stringify(st['exposure'])} -> ${path.relative(repoRoot, shotFile)}`);
+      console.log(`[stability] ${tag}: WHAT IS DRAWN ${JSON.stringify(await drawnEmitters(page))}`);
+    }
   }
 }
 

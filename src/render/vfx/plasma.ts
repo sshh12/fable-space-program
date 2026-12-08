@@ -21,7 +21,7 @@ import { hashToUnit, hashU32, quat, v3, type Vec3, type Vec3Tuple } from '@/core
 import type { Tracked } from '@/render/core';
 import type { VfxCommon } from './common';
 import type { VfxData } from './data';
-import { createVolumePipeline, type EmitterHint, type VolumeItem } from './volumes';
+import { boxRegion, createVolumePipeline, type EmitterHint, type VolumeItem } from './volumes';
 
 export const MAX_PLASMA = 4;
 const INST_FLOATS = 36;
@@ -478,7 +478,12 @@ export class PlasmaRenderer {
       // stops over, still one airbrushed white lobe.)
       // (Told by day too: a sheath that fills the frame is the scene under any sun, METER2 rules 4 and 7; round
       // picture-stability 2, the sunlit entry at 16 m was one white ball while the meter exposed for the sunlit cloud.)
-      this.hints.push({ rel: origin, a: extent + standoff, b: extent + standoff, luminance, clipStops: 1, cap: Infinity, daylight: true });
+      // (Round picture-stability 3: with the part of the frame its box covers, where the meter measures what is drawn -
+      // the layer seen along its edge, the glow, the skirt - against the ellipse of the body: METER2 rules 4 and 7.)
+      const corners: Vec3[] = [];
+      for (const sx of [-(extent + 1.5 * proxy.radius), boxLength]) for (const sy of [-boxRadius, boxRadius]) for (const sz of [-boxRadius, boxRadius]) corners.push(v3.add(origin, v3.add(v3.scale(wind, sx), v3.add(v3.scale(wy, sy), v3.scale(wz, sz)))));
+      const region = boxRegion(corners, frame.view, frame.projUnjittered);
+      this.hints.push({ rel: origin, a: extent + standoff, b: extent + standoff, luminance, clipStops: 1, cap: Infinity, daylight: true, ...(region ? { region } : {}) });
       const o = this.placed.length * INST_FLOATS;
       D.set([origin.x, origin.y, origin.z, boxLength], o);
       D.set([wind.x, wind.y, wind.z, boxRadius], o + 4);

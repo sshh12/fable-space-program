@@ -78,8 +78,12 @@ export interface CoreApi {
    * It then counts as part of the outside seen through the windows (the cabin is keyed low beside it and the
    * panes are shown at their own exposure, as a sunlit world in them is); exterior and map views ignore it,
    * as an interior view ignores a hint without the flag.
+   * `region` (round picture-stability 3; exterior hints): the part of the frame the emitter's drawing covers (0..1 of
+   * its width and height from the top left; its volume's box as projected). The meter then measures what is drawn
+   * there (the transparent pass against the histogram pass: exposureMeter.ts DRAWN_GAIN) and METER2 rules 4 and 7
+   * take the emitter's share of the frame and its level from what is drawn when that is more than the hint says.
    */
-  addEmissiveHint(luminance: number, coverage: number, inside?: boolean): void;
+  addEmissiveHint(luminance: number, coverage: number, inside?: boolean, region?: { x0: number; y0: number; x1: number; y1: number }): void;
   /**
    * The current frame's place in the temporal sequences: `frame.frameIndex` until the first frame-exact
    * capture, afterwards the frames since the sequences last started (0 in the first frame of a capture and

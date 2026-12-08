@@ -34,7 +34,7 @@ import { DeferredLighting, LIGHTING_FORM_DEFAULT, SUN_LIT_FORMAT, type LightingF
 import { createMeshSystem, SHADOW_PASS_WGSL } from './mesh/meshSystem';
 import { TextureManager } from './mesh/textures';
 import { Perf, type GpuFrameRecord } from './perf';
-import { ExposureMeter } from './post/exposureMeter';
+import { ExposureMeter, type DrawnRegion } from './post/exposureMeter';
 import { FarExposure } from './post/farExposure';
 import { CUT_ADAPT_SECONDS, CUT_ADAPT_TAU, EV_DARK_FLOOR, exposureFromEv100, exposureHintOf, followExposureHint, incidentBoundAsked, interiorFarGain, sunThroughAir, type EmissiveHint, type MeterInput } from './post/exposure';
 import { DEFAULT_GOVERNOR, governorRetarget, governorRuleOf, governorStep, initialGovernorState, type GovernorConfig, type GovernorState } from './post/governor';
@@ -192,6 +192,8 @@ export interface CoreStages {
    */
   meterDisc: boolean;
   meterHistogram: boolean;
+  /** The meter's measure of what the effects draw (round picture-stability 3, B09 by day): off = the emitters as their hints say, for the A/B on one page. */
+  meterDrawn: boolean;
 }
 
 export interface HdrPixels {
@@ -659,8 +661,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     setCloudShadowParams(p) {
       cloudShadow = { ...cloudShadow, ...p };
     },
-    addEmissiveHint(luminance, coverage, inside = false) {
-      if (Number.isFinite(luminance) && Number.isFinite(coverage) && luminance > 0 && coverage > 0) emissiveHints.push(inside ? { luminance, coverage, inside } : { luminance, coverage });
+    addEmissiveHint(luminance, coverage, inside = false, region) {
+      if (Number.isFinite(luminance) && Number.isFinite(coverage) && luminance > 0 && coverage > 0) emissiveHints.push({ luminance, coverage, ...(inside ? { inside } : {}), ...(region && !inside ? { region } : {}) });
     },
     createTextureChecked: (desc) => createTextureChecked(device, desc, reportError),
     sequenceIndex: () => frameIndex - sequenceStart,
@@ -867,7 +869,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let disposed = false;
   let historyReset = true;
   // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game.
-  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true };
+  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true };
   let jitterEnabled = true;
   /** The gain on what an interior view shows beyond its cabin (1 = none), following its target as the exposure does. */
   let farGain = 1;
@@ -1432,6 +1434,23 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       );
     }
 
+    // 9a. what the effects drew, in the region of the largest emitter told to the meter this frame (round
+    // picture-stability 3: METER2 rules 4 and 7 take an emitter's share and level from what is drawn), and the copy
+    // of the frame's counts for the meter's readback.
+    {
+      let drawnRegion: DrawnRegion | null = null;
+      let largest = 0;
+      if (camera.kind !== 'interior' && stages.meterDrawn) {
+        for (const h of emissiveHints) {
+          if (h.region && h.coverage > largest) {
+            largest = h.coverage;
+            drawnRegion = h.region;
+          }
+        }
+      }
+      meter.afterTransparent(encoder, frame, perf, frameBindGroup, drawnRegion);
+    }
+
     // 9b. the outside of an interior view at its own exposure (what lies beyond the cabin, the sky included).
     if (farGain < 0.999) {
       const pass = encoder.beginRenderPass({
@@ -1814,6 +1833,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         if (s.meterSunFromPicture !== undefined) stages.meterSunFromPicture = s.meterSunFromPicture;
         if (s.meterDisc !== undefined) stages.meterDisc = s.meterDisc;
         if (s.meterHistogram !== undefined) stages.meterHistogram = s.meterHistogram;
+        if (s.meterDrawn !== undefined) stages.meterDrawn = s.meterDrawn;
         return { ...stages };
       },
     };

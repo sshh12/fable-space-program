@@ -270,7 +270,7 @@ export function createVfxFeature(_ctx?: RenderContext | null, options: VfxOption
     const b = Math.min(Math.max(h.b, 2 * px, glare), reach);
     const frameSolidAngle = 4 / (m[0]! * m[5]!);
     const coverage = Math.min(1, (Math.PI * a * b) / (d * d) / frameSolidAngle) * (h.daylight ? 1 : 1 - day);
-    if (coverage > 0 && luminance > 0) coreOf(ctx).addEmissiveHint(luminance, coverage);
+    if (coverage > 0 && luminance > 0) coreOf(ctx).addEmissiveHint(luminance, coverage, false, h.region);
   };
 
   /** The bright part of a plume cluster as an exposure hint. */

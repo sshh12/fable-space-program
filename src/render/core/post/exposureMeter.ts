@@ -20,6 +20,12 @@
  * histogram counts also adds the share of its light that the sun's beam gives it, as the lighting wrote it
  * ('scene.sunLit'). Not derived from luminance: city lights, lamps and the ground a flame lights are as bright as
  * sunlit ground at night and count nothing here (`MeterInput.sunLitFraction`).
+ *
+ * WHAT THE EFFECTS DRAW (round picture-stability 3, B09 by day): each sampled pixel's luminance is kept from this
+ * pass, and after the transparent pass a second dispatch (`afterTransparent`, 'core.histogramDrawn') bins the
+ * samples of the told emitter's region that the transparents made DRAWN_GAIN times as bright and more, by their
+ * luminance as shown (`MeterInput.histogramDrawn`): METER2 rules 4 and 7 take an emitter's share and level from it.
+ * The readback is copied after that dispatch, with the rest of the frame's counts (one read, as before).
  */
 import type { FrameContext, RenderContext } from '@/core/contracts/render';
 import type { Perf } from '../perf';
@@ -38,7 +44,23 @@ const DISC_WORDS = 4;
  */
 const SUN_LIT_WORDS = 1;
 export const SUN_LIT_UNIT = 255;
-const BUFFER_BYTES = (HISTOGRAM_BINS * SECTIONS + DISC_WORDS + SUN_LIT_WORDS) * 4;
+/**
+ * Then a fourth histogram: WHAT THE EFFECTS DRAW (round picture-stability 3, B09 by day; the lead's word: an emitter's
+ * extent and luminance for the meter are those of what is drawn). After the transparent pass the sampled pixels of the
+ * frame's region of the largest emitter told to the meter (EmissiveHint.region) are binned by their luminance as shown
+ * where the transparent pass made them DRAWN_GAIN times as bright as the histogram pass found them, or more: the
+ * emitter as the frame draws it - its shock layer, its glow and envelope, its flame - over whatever lies behind it.
+ */
+const DRAWN_OFFSET = HISTOGRAM_BINS * SECTIONS + DISC_WORDS + SUN_LIT_WORDS;
+export const DRAWN_GAIN = 1.25;
+const BUFFER_BYTES = (DRAWN_OFFSET + HISTOGRAM_BINS) * 4;
+/** The frame's region (0..1 of its width and height, from the top left) of the emitter whose drawing is measured. */
+export interface DrawnRegion {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 /** Points of the solar disc the meter tests. */
 export const DISC_SAMPLES = 64;
 /** Geometry nearer than this (m) in front of the disc does not hide the sun from the scene (the craft, a tower, the cabin). */
@@ -56,14 +78,25 @@ const STRIDE = 4;
 
 const HISTOGRAM_CS = /* wgsl */ `
 #include "frame"
-struct Histogram { bins: array<atomic<u32>, ${HISTOGRAM_BINS * SECTIONS + DISC_WORDS + SUN_LIT_WORDS}> }
+struct Histogram { bins: array<atomic<u32>, ${DRAWN_OFFSET + HISTOGRAM_BINS}> }
 @group(1) @binding(0) var<storage, read_write> histogram: Histogram;
 @group(1) @binding(1) var hdrTex: texture_2d<f32>;
 @group(1) @binding(2) var depthTex: texture_depth_2d;
 @group(1) @binding(3) var sunLitTex: texture_2d<f32>;
+/// Each sampled pixel's luminance as the histogram pass found it (cd/m^2), row by row of samples: the drawn pass's 'before'.
+@group(1) @binding(4) var<storage, read_write> before: array<f32>;
+/// The drawn pass's region of samples: x0, y0, width, height.
+@group(1) @binding(5) var<uniform> drawnRegion: vec4u;
 const DISC = ${HISTOGRAM_BINS * SECTIONS}u;
 const SUN_LIT = DISC + ${DISC_WORDS}u;
+const DRAWN = ${DRAWN_OFFSET}u;
 var<workgroup> sunLitLocal: atomic<u32>;
+
+/// Samples a row (the pitch of 'before').
+fn samplePitch(size: vec2u) -> u32 { return (size.x + ${STRIDE - 1}u) / ${STRIDE}u; }
+fn binOf(lum: f32) -> u32 {
+  return u32(clamp((log2(lum) - (${HISTOGRAM_MIN_LOG2}.0)) / ${HISTOGRAM_RANGE_LOG2}.0 * ${HISTOGRAM_BINS}.0, 0.0, ${HISTOGRAM_BINS - 1}.0));
+}
 
 /// True when the ray from the eye along unit d meets the reference sphere of a non-star frame body the eye is above.
 fn discBodyHides(d: vec3f) -> bool {
@@ -109,13 +142,14 @@ fn disc(@builtin(local_invocation_index) li: u32) {
   if (!discBodyHides(d)) { atomicAdd(&histogram.bins[DISC + 3u], 1u); }
 }
 
-/// One sampled pixel into the histograms; returns its sunlit share in 1/${SUN_LIT_UNIT} (metered geometry only, else 0).
-fn meterPixel(p: vec2u) -> u32 {
+/// One sampled pixel (sample s, pixel p) into the histograms; returns its sunlit share in 1/${SUN_LIT_UNIT} (metered geometry only, else 0).
+fn meterPixel(s: vec2u, p: vec2u, size: vec2u) -> u32 {
   let d = textureLoad(depthTex, p, 0);
   // Absolute luminance in cd/m^2 (the target is pre-exposed).
   let lum = luminance(writeHdr(textureLoad(hdrTex, p, 0).rgb)) / frame.exposure.x;
+  before[s.y * samplePitch(size) + s.x] = lum;
   if (!(lum >= ${LUMINANCE_FLOOR})) { return 0u; }
-  let b = u32(clamp((log2(lum) - (${HISTOGRAM_MIN_LOG2}.0)) / ${HISTOGRAM_RANGE_LOG2}.0 * ${HISTOGRAM_BINS}.0, 0.0, ${HISTOGRAM_BINS - 1}.0));
+  let b = binOf(lum);
   if (d == 0.0) {
     // Sky: never metered as lit geometry. Counted apart for what a cabin's windows show of a daylight sky
     // (black space is under the floor; the solar disc and its glare are over the limit).
@@ -132,13 +166,26 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_inde
   let size = textureDimensions(hdrTex);
   let p = id.xy * ${STRIDE}u + vec2u(${STRIDE >> 1}u);
   var sunLit = 0u;
-  if (p.x < size.x && p.y < size.y) { sunLit = meterPixel(p); }
+  if (p.x < size.x && p.y < size.y) { sunLit = meterPixel(id.xy, p, size); }
   if (sunLit > 0u) { atomicAdd(&sunLitLocal, sunLit); }
   workgroupBarrier();
   if (li == 0u) {
     let n = atomicLoad(&sunLitLocal);
     if (n > 0u) { atomicAdd(&histogram.bins[SUN_LIT], n); }
   }
+}
+
+/// After the transparent pass: the samples of the region that it made ${DRAWN_GAIN} times as bright and more, by their luminance as shown.
+@compute @workgroup_size(8, 8)
+fn drawn(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= drawnRegion.z || id.y >= drawnRegion.w) { return; }
+  let s = drawnRegion.xy + id.xy;
+  let size = textureDimensions(hdrTex);
+  let p = s * ${STRIDE}u + vec2u(${STRIDE >> 1}u);
+  if (p.x >= size.x || p.y >= size.y) { return; }
+  let lum = luminance(writeHdr(textureLoad(hdrTex, p, 0).rgb)) / frame.exposure.x;
+  if (!(lum >= ${LUMINANCE_FLOOR}) || !(lum > before[s.y * samplePitch(size) + s.x] * ${DRAWN_GAIN})) { return; }
+  atomicAdd(&histogram.bins[DRAWN + binOf(lum)], 1u);
 }
 `;
 
@@ -175,8 +222,15 @@ export function sumDiscCounts(ring: readonly DiscCounts[]): DiscCounts | null {
 
 export class ExposureMeter {
   private readonly layout: GPUBindGroupLayout;
-  private readonly pipeline: Tracked<{ histogram: GPUComputePipeline; disc: GPUComputePipeline }>;
+  private readonly pipeline: Tracked<{ histogram: GPUComputePipeline; disc: GPUComputePipeline; drawn: GPUComputePipeline }>;
   private readonly buffer: GPUBuffer;
+  /** Each sampled pixel's luminance from the histogram pass (the drawn pass's 'before'), and the drawn pass's region of samples. */
+  private before: GPUBuffer | null = null;
+  private readonly region: GPUBuffer;
+  /** What the effects drew in the last read back (the fourth histogram). */
+  private histogramDrawn = new Uint32Array(HISTOGRAM_BINS);
+  /** The histogram pass ran this frame and the readback is still to be copied (afterTransparent). */
+  private ranThisFrame = false;
   private disc: DiscCounts | null = null;
   /** The last DISC_CYCLE readbacks of the disc's counts (summed into `disc`). */
   private discRing: DiscCounts[] = [];
@@ -216,8 +270,11 @@ export class ExposureMeter {
         { binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float' } },
         { binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'depth' } },
         { binding: 3, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'float' } },
+        { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
       ],
     });
+    this.region = device.createBuffer({ label: 'core.histogramDrawnRegion', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.buffer = device.createBuffer({ label: 'core.histogram', size: BUFFER_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
     // One module, two entry points: the histograms and the solar disc (both created ahead with the core's).
     this.pipeline = shaders.tracked(() => {
@@ -226,6 +283,7 @@ export class ExposureMeter {
       return {
         histogram: device.createComputePipeline({ label: 'core.histogram', layout, compute: { module, entryPoint: 'main' } }),
         disc: device.createComputePipeline({ label: 'core.histogramDisc', layout, compute: { module, entryPoint: 'disc' } }),
+        drawn: device.createComputePipeline({ label: 'core.histogramDrawn', layout, compute: { module, entryPoint: 'drawn' } }),
       };
     });
   }
@@ -241,13 +299,13 @@ export class ExposureMeter {
   }
 
   /** Target EV100 for this frame from the most recent histogram that has been read back. */
-  evaluate(input: Omit<MeterInput, 'histogram' | 'histogramNear' | 'histogramSky' | 'sampleCount' | 'emitterHeldSeconds' | 'sunLitFraction'>, dt = 0): MeterResult {
+  evaluate(input: Omit<MeterInput, 'histogram' | 'histogramNear' | 'histogramSky' | 'histogramDrawn' | 'sampleCount' | 'emitterHeldSeconds' | 'sunLitFraction'>, dt = 0): MeterResult {
     this.sunVis = input.sunVisibility;
     // How long a small emitter has stood in the frame (METER2, rule 3): it earns the exposure by lasting, and
     // loses what it earned at the same rate while it is gone (a train of pulses earns nothing).
     const small = smallEmitterInFrame(input.emissive);
     this.emitterHeld = small ? this.emitterHeld + Math.max(0, dt) : Math.max(0, this.emitterHeld - Math.max(0, dt));
-    this.input = { ...input, emitterHeldSeconds: this.emitterHeld, histogram: this.histogram, histogramNear: this.histogramNear, histogramSky: this.histogramSky, sampleCount: this.sampleCount, sunLitFraction: this.sunLitFraction };
+    this.input = { ...input, emitterHeldSeconds: this.emitterHeld, histogram: this.histogram, histogramNear: this.histogramNear, histogramSky: this.histogramSky, histogramDrawn: this.histogramDrawn, sampleCount: this.sampleCount, sunLitFraction: this.sunLitFraction };
     this.result = meterExposure(this.input);
     // Whether the light itself is rising (METER2, rule 5): then the exposure follows it as it always did.
     const light = lightRises(this.lightSlow, this.result.evPrior, dt);
@@ -263,7 +321,7 @@ export class ExposureMeter {
   inputSnapshot(): MeterInput | null {
     const m = this.input;
     if (!m) return null;
-    return { ...m, emissive: m.emissive ? m.emissive.map((e) => ({ ...e })) : undefined, histogram: Array.from(m.histogram), histogramNear: Array.from(m.histogramNear), ...(m.histogramSky ? { histogramSky: Array.from(m.histogramSky) } : {}) } as MeterInput;
+    return { ...m, emissive: m.emissive ? m.emissive.map((e) => ({ ...e })) : undefined, histogram: Array.from(m.histogram), histogramNear: Array.from(m.histogramNear), ...(m.histogramSky ? { histogramSky: Array.from(m.histogramSky) } : {}), ...(m.histogramDrawn ? { histogramDrawn: Array.from(m.histogramDrawn) } : {}) } as MeterInput;
   }
 
   /** The temporal sequences start again (a frame-exact capture): what a small emitter has earned by lasting is forgotten. */
@@ -299,6 +357,14 @@ export class ExposureMeter {
    */
   run(encoder: GPUCommandEncoder, frame: FrameContext, perf: Perf, frameGroup: GPUBindGroup, hdr: GPUTextureView, depth: GPUTextureView, sunLit: GPUTextureView, disc = true): void {
     const device = this.ctx.device;
+    const gx = Math.ceil(frame.renderSize[0] / STRIDE);
+    const gy = Math.ceil(frame.renderSize[1] / STRIDE);
+    const beforeBytes = gx * gy * 4;
+    if (!this.before || this.before.size < beforeBytes) {
+      this.before?.destroy();
+      this.before = device.createBuffer({ label: 'core.histogramBefore', size: beforeBytes, usage: GPUBufferUsage.STORAGE });
+      this.group = null;
+    }
     if (!this.group || hdr !== this.hdr || depth !== this.depth || sunLit !== this.sunLitView) {
       this.hdr = hdr;
       this.depth = depth;
@@ -311,11 +377,11 @@ export class ExposureMeter {
           { binding: 1, resource: hdr },
           { binding: 2, resource: depth },
           { binding: 3, resource: sunLit },
+          { binding: 4, resource: { buffer: this.before } },
+          { binding: 5, resource: { buffer: this.region } },
         ],
       });
     }
-    const gx = Math.ceil(frame.renderSize[0] / STRIDE);
-    const gy = Math.ceil(frame.renderSize[1] / STRIDE);
     encoder.clearBuffer(this.buffer);
     const pipelines = this.pipeline.get();
     const pass = encoder.beginComputePass({ label: 'histogram', timestampWrites: perf.gpuPass('core.histogram') });
@@ -328,10 +394,39 @@ export class ExposureMeter {
       pass.dispatchWorkgroups(1);
     }
     pass.end();
+    this.ranThisFrame = true;
+  }
+
+  /**
+   * After the transparent pass (and before anything else draws into the HDR target): what the effects drew in
+   * `region` (the frame's region of the largest emitter told to the meter; null: none), then the copy of this
+   * frame's counts for the readback. Nothing when the histogram pass did not run this frame.
+   */
+  afterTransparent(encoder: GPUCommandEncoder, frame: FrameContext, perf: Perf, frameGroup: GPUBindGroup, region: DrawnRegion | null): void {
+    if (!this.ranThisFrame || !this.group) return;
+    this.ranThisFrame = false;
+    const [rw, rh] = frame.renderSize;
+    const gx = Math.ceil(rw / STRIDE);
+    const gy = Math.ceil(rh / STRIDE);
+    if (region) {
+      const x0 = Math.max(0, Math.min(gx, Math.floor(region.x0 * gx)));
+      const y0 = Math.max(0, Math.min(gy, Math.floor(region.y0 * gy)));
+      const x1 = Math.max(x0, Math.min(gx, Math.ceil(region.x1 * gx)));
+      const y1 = Math.max(y0, Math.min(gy, Math.ceil(region.y1 * gy)));
+      if (x1 > x0 && y1 > y0) {
+        this.ctx.device.queue.writeBuffer(this.region, 0, new Uint32Array([x0, y0, x1 - x0, y1 - y0]));
+        const pass = encoder.beginComputePass({ label: 'histogramDrawn', timestampWrites: perf.gpuPass('core.histogramDrawn') });
+        pass.setPipeline(this.pipeline.get().drawn);
+        pass.setBindGroup(0, frameGroup);
+        pass.setBindGroup(1, this.group);
+        pass.dispatchWorkgroups(Math.ceil((x1 - x0) / 8), Math.ceil((y1 - y0) / 8));
+        pass.end();
+      }
+    }
     if (this.inFlight < 3) {
-      const buffer = this.free.pop() ?? device.createBuffer({ label: 'core.histogramRead', size: BUFFER_BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const buffer = this.free.pop() ?? this.ctx.device.createBuffer({ label: 'core.histogramRead', size: BUFFER_BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
       encoder.copyBufferToBuffer(this.buffer, 0, buffer, 0, BUFFER_BYTES);
-      this.pendingRead = { buffer, samples: Math.floor((frame.renderSize[0] + STRIDE - (STRIDE >> 1) - 1) / STRIDE) * Math.floor((frame.renderSize[1] + STRIDE - (STRIDE >> 1) - 1) / STRIDE) };
+      this.pendingRead = { buffer, samples: Math.floor((rw + STRIDE - (STRIDE >> 1) - 1) / STRIDE) * Math.floor((rh + STRIDE - (STRIDE >> 1) - 1) / STRIDE) };
     }
   }
 
@@ -358,6 +453,7 @@ export class ExposureMeter {
         if (this.discRing.length > DISC_CYCLE) this.discRing.shift();
         this.disc = sumDiscCounts(this.discRing);
         this.sunLitFraction = data[d + DISC_WORDS]! / SUN_LIT_UNIT / this.sampleCount;
+        this.histogramDrawn = data.subarray(DRAWN_OFFSET, DRAWN_OFFSET + HISTOGRAM_BINS);
       },
       () => {
         this.inFlight--;
@@ -378,6 +474,7 @@ export class ExposureMeter {
     this.histogramSky = new Uint32Array(HISTOGRAM_BINS);
     this.sampleCount = 1;
     this.sunLitFraction = 0;
+    this.histogramDrawn = new Uint32Array(HISTOGRAM_BINS);
     this.disc = null;
     this.discRing = [];
   }

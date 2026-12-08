@@ -32,6 +32,41 @@ export interface EmitterHint {
    * scene whatever the sun (METER2 rules 4 and 7), and the meter can expose for it only if it is told of it.
    */
   daylight?: boolean;
+  /**
+   * The part of the frame its drawing covers (0..1 from the top left: `boxRegion` of its volume's box), round
+   * picture-stability 3: the meter measures what is drawn there, and takes the emitter's share of the frame and its
+   * level from that where the drawing covers more than the ellipse (CoreApi.addEmissiveHint `region`).
+   */
+  region?: { x0: number; y0: number; x1: number; y1: number };
+}
+
+/**
+ * The part of the frame (0..1 of its width and height from the top left) a box covers: `corners` relative to the eye
+ * (ROOT axes), the frame's view matrix and its projection without the jitter (column-major). The whole frame when a
+ * corner lies behind the eye; null when the box is outside the frame.
+ */
+export function boxRegion(corners: readonly Vec3[], view: ArrayLike<number>, proj: ArrayLike<number>): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  for (const p of corners) {
+    const vx = view[0]! * p.x + view[4]! * p.y + view[8]! * p.z;
+    const vy = view[1]! * p.x + view[5]! * p.y + view[9]! * p.z;
+    const vz = view[2]! * p.x + view[6]! * p.y + view[10]! * p.z;
+    if (vz >= -1e-3) return { x0: 0, y0: 0, x1: 1, y1: 1 };
+    const nx = (proj[0]! * vx + proj[8]! * vz) / -vz;
+    const ny = (proj[5]! * vy + proj[9]! * vz) / -vz;
+    x0 = Math.min(x0, 0.5 * (nx + 1));
+    x1 = Math.max(x1, 0.5 * (nx + 1));
+    y0 = Math.min(y0, 0.5 * (1 - ny));
+    y1 = Math.max(y1, 0.5 * (1 - ny));
+  }
+  x0 = Math.max(0, x0);
+  y0 = Math.max(0, y0);
+  x1 = Math.min(1, x1);
+  y1 = Math.min(1, y1);
+  return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
 }
 
 export interface VolumeItem {
