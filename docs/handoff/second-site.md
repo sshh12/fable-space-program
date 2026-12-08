@@ -318,4 +318,27 @@ WHAT MUST HAPPEN IN A FRAME AND WHAT CAN LEAVE IT (the request's question, by pa
   apart (`upSubmit`) to tell the encoding from the wait on the GPU process.
 - THE GROUND COVER (p99 3.05 in the vertical climb): its chunk builds are budgeted at 0.5 ms but tested between
   chunks (the rock field's old fault, cured there by building a chunk cell by cell): NOT BUILT this round.
-AFTER: to be flown on the same pages pair (job g5).
+AFTER: to be flown on the same pages pair (job g6).
+Also built (69995aae): the selection's distance to a tile takes one arcsine for the nearest of its candidates (up
+to six before), the same number to the bit (`shellDistance.test.ts`, 200,000 cases).
+
+### B2.4 Item 4: request ocean-24, the flat white shapes (diagnosed; cured in 907af177 + 07c7074e)
+
+WHAT THEY ARE (g4, `logs/b2-g4-foam.log`; the new `foam` / `foamdiag` groups of `second-site.spec.ts`: cameras
+along each coast at 100 m, 600 m and 2 km and the request's two views, with the foam map's terms, the surf's inputs
+and the picture without foam; pages of 8fc11d26 = 9e73c14c with the ocean as in e53344f0; sheet of the terms
+looked at): NOT WHITECAPS (the foam map holds nothing there) - THE SWASH'S RUNNING EDGE WHERE THERE IS NO WATER. Over
+ground that lies level with the sea (Ka Lae's coastal lava flats; the beach strip at Madrakah's cliff foot; the
+shelf's awash patches) the near field's surface passes the depth test in patches where the bed stands at or above
+the water point: the surf view shows them with a film (seaDepth + height) of NONE, and the edge's rule - white where
+the film is thinner than 2.5 cm - took a film of none for its thinnest. Without foam the same patches are the
+ground seen through nothing. Sheets of flat white with the outline of the ground's height, trees standing in them.
+THE CURE (ocean): every term of the surf needs water (from 3 mm of film); the edge and the swash's film are bands of
+the ground (0.5 m and 9 m) whatever the bed's slope; a crest breaks at its front (its onset over what the water
+carries), the bore and what it leaves run on; the surf's leavings and the swash's film gather into streaks along the
+wind with clear lanes (`oceanFoamStreaks`: planet-fixed, 32 x 6 m and 12 x 2.4 m, fading to the mean where not
+resolved; the wind's direction and the reference along / across it modulo 3,072 m in a new uniform vec4); the surf's
+fresh foam thins at its edges through the lace. B23 (terrain-render-12, the surf's part): the stretches and the
+bores' fronts fade to their means where the pixel no longer resolves them. The first form (907af177, flown in g4:
+`out/screens/second-site/b2-foam-sheets/`) broke the sheets into patches but kept them: the film of none. 07c7074e:
+to be flown (g5).
