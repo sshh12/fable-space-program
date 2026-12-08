@@ -79,14 +79,18 @@ export const GUARD_PINS: Readonly<Record<string, string>> = {
   'tests/unit/sim-vessel/corpus/stack-mid-staging.v2.bin': 'b9b866428997defc648362959e50bc78dccd48b74fa7034327f06aaf53e0aa56',
   'tests/unit/sim-vessel/corpus/stack-mid-staging.v3.bin': 'e8a774a961d4bf587650bbe298d5252bf941982efb9708ceab8cec08ddf6a4e7',
   // fleet-data: one blob of every vehicle of the fleet (tests/unit/sim-vessel/corpus/fleetScenes.ts), added.
-  'tests/unit/sim-vessel/corpus/fleet-orbit-kestrel-lf.v4.bin': '5a67925efb1d81c11b8f2bc486b9bacb56e1ffc892807789a26fecaaabf95b68',
+  // (Re-recorded with solstice-kestrel's pad blob below: the lead's word of 2026-12-08.)
+  'tests/unit/sim-vessel/corpus/fleet-orbit-kestrel-lf.v4.bin': 'b0fac3eca13482d5d524614c2558e0a5470c1cbf6bfd173ea694a414d3fb5e99',
   'tests/unit/sim-vessel/corpus/fleet-orbit-pelican.v4.bin': '3cce8226dfef90f650d5e3c3d631aca42f59feb8d0471f4f34604c31ca5ef053',
   'tests/unit/sim-vessel/corpus/fleet-pad-azimuth-pathfinder.v4.bin': '14ea395db3007b4d8d406ea304db64a7af2e199ee5f0df646b9d7ed84111ce36',
   'tests/unit/sim-vessel/corpus/fleet-pad-meridian-albatross.v4.bin': 'c90b8e8678a723d634a9b075bc4c2e5cfd8d10e6a5619a6378e05bfeadf77dd9',
   'tests/unit/sim-vessel/corpus/fleet-pad-meridian-egret.v4.bin': '9f392f3bc7b9593a49eb4ea1dc23ed6010190777406dac4df37b65dd89fed079',
   'tests/unit/sim-vessel/corpus/fleet-pad-meridian-pelican-heavy.v4.bin': 'dd039ad5ad95c2c2d6e3955d5599850b4178d490391cc1ba1b76efaf70ccaa23',
   'tests/unit/sim-vessel/corpus/fleet-pad-solstice-atoll.v4.bin': '9ba56a9bf8f66df92094e7e8dbd4a47210ebb4055a1551d9c7e229c333556970',
-  'tests/unit/sim-vessel/corpus/fleet-pad-solstice-kestrel.v4.bin': 'a6f7ad8d9fd83f3ce9cc9d184d38091b7f9116b7a9d3c453cf65b91f209c7586',
+  // fleet-pads builder 3, the lead's word of 2026-12-08 (request fleet-data-9 (a)): solstice-kestrel was neither
+  // presentable nor flyable before 2026-12-07 and no saved state of it exists, so its pad blob is re-recorded under
+  // its tower `kestrel-les-lf` (corpus/record.ts on an export of HEAD with the part laid over it).
+  'tests/unit/sim-vessel/corpus/fleet-pad-solstice-kestrel.v4.bin': 'f62a44365f3c2e8e845a76a42c41b4f7a427af7c0ed1bacf08a8a65cba3d3636',
   'tests/unit/sim-vessel/corpus/fleet-pad-solstice-pelican.v4.bin': 'edf274763eaaaf287d857fdbde217adbf51e52e31ae3be0a5b87006ba73108a8',
 };
 

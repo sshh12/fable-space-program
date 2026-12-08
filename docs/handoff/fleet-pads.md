@@ -2,13 +2,41 @@
 
 ## Builder 3 (from 2026-12-08; the lead's items 1 to 5)
 
-STATE (builder 3, always true): ITEM 1 COMMITTED, ITS IMAGE GATE NOT YET FLOWN: the decal sheet has pages; page 0
-(decals.png, decals_cut.png, decals_orm.png and their coarse copies) is again the image of 4444148d^ byte for byte,
-the Solstice's and the Azimuth's four marks are on page 1 (decals1*.png, 1024 x 256). Items 2 to 5 not begun.
+STATE (builder 3, always true): ITEM 1 COMMITTED (1532c140), ITS IMAGE GATE RUNNING (not yet read): the decal
+sheet has pages; page 0 (decals.png, decals_cut.png, decals_orm.png and their coarse copies) is again the image of
+4444148d^ byte for byte, the Solstice's and the Azimuth's four marks are on page 1 (decals1*.png, 1024 x 256).
+ITEM 2 COMMITTED (the Kestrel LF's own tower and solstice-kestrel's two corpus blobs re-recorded, the lead's word);
+its golden flight and pictures not yet flown. tests/unit/fleet/reach.test.ts is red in 3 cases on 529cadab already
+(before any commit of mine): not this package's. Items 3 to 5 not begun.
 
 | Item | State | Commit |
 |---|---|---|
-| 1 The atlas moved the lunar stack's pixels | pages: the old page restored to the references' image, the new families on a page of their own | (this commit) |
+| 1 The atlas moved the lunar stack's pixels | pages: the old page restored to the references' image, the new families on a page of their own | 1532c140 |
+| 2 fleet-data-9 (a), the Kestrel LF's tower | `kestrel-les-lf` (builder 2's files), the corpus's two solstice-kestrel blobs re-recorded and re-pinned | (this commit) |
+
+### Item 2: request fleet-data-9 (a), the Kestrel LF's own tower
+
+Builder 2's files as saved (out/scratch/fleet-pads/b2/kestrel-les-lf/, compared byte for byte): the part
+data/defs/parts/kestrel-les-lf.json, its visual (les.tower with `plateRecess` "0.36,0.3"), payload.ts's opt-in
+`plateRecess`, kestrel-lf.json's `les` on it, parts.test.ts's pin dropped. The Kestrel LF: lift-off 600,950.0 ->
+600,980.0 kg, dry 58,096.9 -> 58,126.9 kg, delta-v 12,887.5 -> 12,887.0 m/s (in orbit 3,381.0 -> 3,380.5), stage 0
+TWR at sea level 1.3216 -> 1.3215 (out/scratch/fleet-pads/b3/numbers-item2.txt: builder 2's numbers to the digit);
+the definitions' hash after it d585565042d5d2a6. Models: the two of kestrel-les-lf added, every other model of the
+eight vehicles (the lunar stack's kestrel-les included) hashes as before.
+THE CORPUS (the lead's word: solstice-kestrel was neither presentable nor flyable from the menu before 2026-12-07,
+no saved state of it exists): codec.test.ts went red on two blobs of that vehicle - fleet-pad-solstice-kestrel
+(decodes to 4e84e0f4453c2890, its scene was dd7b6c9e8198d7e6) and, under the restyled library, fleet-orbit-kestrel-lf
+(vehicleChanged: b88c007ce0126e85 -> 757d19a3fb15ef3c). Re-recorded with the corpus's own tool,
+tests/unit/sim-vessel/corpus/record.ts (it adds what is missing and never rewrites: the two entries and blobs taken
+out of an export, then the tool run there), ON AN EXPORT OF 1532c140 WITH THIS COMMIT'S FILES LAID OVER IT
+(out/scratch/fleet-pads/b3/export2), and its two blobs and list copied in. The 33 blobs and the list, sha256 before
+and after (out/scratch/fleet-pads/b3/corpus-before.txt, corpus-after-wt.txt): 31 blobs byte-identical; changed
+fleet-pad-solstice-kestrel.v4.bin a6f7ad8d.. -> f62a4436.. (4,998 -> 5,001 bytes, state bda4b111c7ea6477) and
+fleet-orbit-kestrel-lf.v4.bin 5a67925e.. -> b0fac3ec.. (2,571 bytes, state 57cab892a1faebec); corpus.json: those two
+entries, moved to the end by the tool, and nothing else. tools/dev/guard-pins.test.ts: those two pins moved, every
+other pin as it was. On the export: tests/unit/sim-vessel, guard-pins, tests/unit/fleet, tests/unit/vehicle 364
+passed, 2 skipped, 3 failed - the 3 of tests/unit/fleet/reach.test.ts (depot flights: Miranda), red on 529cadab and
+on 1a7b0afa without this change, not this package's.
 
 ### Item 1: the decal atlas moved the lunar stack's pixels
 

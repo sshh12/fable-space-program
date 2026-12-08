@@ -81,3 +81,13 @@ The pin in tests/unit/vehicle/parts.test.ts stays.
    green) and kept in out/scratch/fleet-pads/b2/kestrel-les-lf/; the corpus's Kestrel LF blobs (codec v4, recorded
    under the current definition) must be re-recorded and re-pinned before it can be committed green
    (tests/unit/sim-vessel/codec.test.ts, tools/dev/guard-pins.test.ts: not fleet-pads' paths).
+
+## fleet-pads builder 3, 2026-12-08: (a) CURED; (b) the lead's decision is a docking alcove in the hull's model
+
+1. Kestrel LF (a): `kestrel-les-lf` committed with the lead's word on the corpus - solstice-kestrel's two blobs
+   (fleet-pad-solstice-kestrel, fleet-orbit-kestrel-lf) re-recorded by corpus/record.ts on an export of the commit's
+   files and their two guard pins moved, every other blob and pin byte-identical (docs/handoff/fleet-pads.md,
+   builder 3, item 2). The pin in tests/unit/vehicle/parts.test.ts is dropped: every tower stands where its cover
+   fits.
+2. Atoll (b): the lead's decision - the port's definition and place stay; the Atoll core's model gets a docking
+   alcove round it (builder 3, item 3).

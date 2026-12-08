@@ -288,6 +288,14 @@ export const lesTower: PartGenerator = ({ def, params, defs }) => {
   const towerTop = nozY - 0.5;
   const skirtR = P.num('skirtRadius', 0.26);
   const plateY = 0.055;
+  /**
+   * A tower that stands on a docking port's face: "radius,height" of a recess in the cover's top plate over the
+   * node, m, under a cap of the cover's wall (the port's guide petals stand up through the face into it). Absent:
+   * the plate is solid from the node up.
+   */
+  const recessSpec = P.str('plateRecess', '');
+  const [recessR, recessH] = recessSpec === '' ? [0, 0] : recessSpec.split(',').map(Number);
+  if (recessSpec !== '' && !(recessR! > 0 && recessR! < P.num('apexCoverRadius', 0.55) && recessH! > plateY)) throw new Error(`${where}: plateRecess "${recessSpec}" must be "radius,height" inside the apex radius and over the plate`);
   const coneSlope = Math.hypot(1, (ml.heatShield.maxDiameter / 2 - ml.cone.radiusTop) / (ml.cone.yTop - ml.cone.yBottom));
 
   /** Inner radius of the cover at capsule height y. */
@@ -323,7 +331,8 @@ export const lesTower: PartGenerator = ({ def, params, defs }) => {
     for (let i = 0; i <= n; i++) ys.push(ml.heatShield.maxDiameterY + ((ml.cone.yTop - ml.heatShield.maxDiameterY) * i) / n);
     // Where the cone reaches the apex cover radius the shell becomes a cylinder. The inside is a dark
     // lining: it sees no sky and no sun (it faces the capsule a hand's width away).
-    const p = Profile.at(0, 0).mat(lining);
+    const p = Profile.at(0, recessR! > 0 ? recessH! : 0).mat(lining);
+    if (recessR! > 0) p.corner(recessR!, recessH!).corner(recessR!, 0);
     p.corner(apexR, 0).mark('in0');
     let last = Infinity;
     for (let i = ys.length - 1; i >= 0; i--) {
@@ -343,7 +352,8 @@ export const lesTower: PartGenerator = ({ def, params, defs }) => {
       last = r;
     }
     p.to(apexR + cw, plateY).hard().mark('skin1').mat('alu-machined');
-    p.corner(0, plateY);
+    if (recessR! > 0) p.corner(recessR! + cw, plateY).corner(recessR! + cw, recessH! + cw);
+    p.corner(0, recessR! > 0 ? recessH! + cw : plateY);
     p.splitAtY('skin0', 'skin1', regionHeights(regions));
     p.splitAtY('in0', 'in1', regionHeights(regions));
     b.mat(coverMat).masks(0.1, 1, 0.6, 0);
@@ -353,7 +363,8 @@ export const lesTower: PartGenerator = ({ def, params, defs }) => {
       tag: 'boost-cover',
       closed: cut.length === 0,
       mask: (y: number, _phi: number, r: number, m: MaskOut) => {
-        const outer = r > rIn(y + yCap) + cw * 0.5;
+        // (The recess's cap stands in the open over the plate: outside.)
+        const outer = r > rIn(y + yCap) + cw * 0.5 || (recessR! > 0 && y > plateY + 1e-4);
         m.soot = outer ? 0.25 + 0.75 * Math.max(0, Math.min(1, (y - yBot) / (plateY - yBot))) : 0.1;
         m.ao = outer ? 1 : 0.12;
       },

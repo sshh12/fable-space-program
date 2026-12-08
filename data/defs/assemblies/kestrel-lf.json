@@ -26,7 +26,7 @@
     },
     {
       "id": "les",
-      "def": "kestrel-les",
+      "def": "kestrel-les-lf",
       "parent": "port",
       "parentNode": "face",
       "node": "bottom",

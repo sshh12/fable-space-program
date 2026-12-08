@@ -868,11 +868,9 @@ describe('capsule exterior and the shared mould line', () => {
       }
     }
     expect(ports).toBeGreaterThanOrEqual(2);
-    // KNOWN FAULT OF A DEFINITION (request fleet-data-9): the Kestrel LF's escape tower stands on the face of its
-    // docking port, half a metre over the apex cover where the tower's model (one part definition, shared with
-    // the lunar stack) fits the capsule. Its cover floats that much over the capsule's shoulder and its ports do
-    // not line up with the windows. This line goes red when the definition is put right: drop it then.
-    expect(misplaced).toEqual(shownVehicleIds().includes('solstice-kestrel') ? ['solstice-kestrel: sc-les 0.500 m over where its cover fits'] : []);
+    // Every tower stands where its cover fits (request fleet-data-9: the Kestrel LF's tower, on the face of its
+    // docking port, is a part of its own, `kestrel-les-lf`, whose cover reaches half a metre further down).
+    expect(misplaced).toEqual([]);
   });
 });
 
