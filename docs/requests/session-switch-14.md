@@ -1,4 +1,4 @@
-Status: open (decided by the lead; not started)
+Status: built (session-switch, leave round: 6c43aaa7, 9785520d); the menu's browser specs: see Resolution
 From: the lead (2026-12-08, 18:40Z), on the menu round's report (docs/handoff/shell-menu.md, section MENU-ROUND, its miss 2: "two divergences between the two universes")
 Owner path: src/session/local.ts (`detach`, `attach`, `cycleActiveVessel`, U16), src/shell/leaveOutcome.ts (the leave's sentence), tests/unit/session, tests/unit/shell
 Blocking: no (a sentence of the menu is false on a server in one case; two universes answer one question differently)
@@ -35,3 +35,26 @@ Blocking: no (a sentence of the menu is false on a server in one case; two unive
 - The menu's suite (tests/browser/menu, tests/browser/app/leaveBoard.spec.ts) green; the comment at
   tests/browser/app/menu.spec.ts:166 that quotes the old sentence is the app's (a line in a request to it).
 - THE GOLDEN FLIGHT unmoved (38 of 39, d534fd6218d2189d at 596,915 steps): the flight leaves nothing.
+
+## Resolution (session-switch, leave round, 2026-12-08; docs/handoff/session-switch.md, section LEAVE ROUND, item 1)
+- 6c43aaa7: src/session/local.ts `standsOnItsPad` - the session put the craft on its pad, it is held there, and it has
+  not LEFT it; `detach` rolls such a craft back flown or not, and `takeVessel` (attach to another vessel,
+  cycleActiveVessel) rolls back the craft the seat is left in, in the command's turn. THE LINE IS THE CLAMPS' RELEASE:
+  the craft's lift-off, the tick the island released its clamps, the tick `ShipRecord.liftoffTick` states (every craft
+  of the library stands in clamps; one without would leave its pad the first moment it is no longer held). It is the
+  flight menu's line too ('prelaunch' = held by launch clamps). src/shell/leaveOutcome.ts: one sentence in the clamps,
+  flown or not; "<name> stays on its pad" is gone.
+- CASES: tests/unit/session/leaveOnPad.test.ts (one physics step before the release, at full thrust in the clamps:
+  rolled back; at the release: kept; a craft that lifted off and came down on its pad again: kept; cycling and
+  attaching away from a craft on its pad: rolled back, the pad free when the command answers; the scenario's own craft
+  left on its pad: rolled back). RESTATED with this request named: tests/unit/session/leaveNeverFlown.test.ts's first
+  two cases (a throttle, a stage in the clamps), tests/unit/session/neverFlown.test.ts's last lines (9785520d),
+  tests/unit/shell/localLink.test.ts case (c). tests/unit/app/leaveUnflown.test.ts green, unedited.
+- REQUESTS: app-integration-43 (tests/browser/app/menu.spec.ts: the comment at 165-166, and the parked-ship test, whose
+  premise is the retired rule); shell-menu-15 (screens.ts stops passing `seatFlown`).
+- GATES: the golden flight on the export of 6c43aaa7 38 of 39, d534fd6218d2189d at 596,915 steps (the one red the
+  tile-identity line); the suite on the export of 9785520d 542 passed, 3 failed (tests/unit/session/viewReference.test.ts,
+  request session-switch-13, red on the parent's export too).
+- NOT CHANGED, A RULING ASKED: a launch while seated (`universe.spawn` from a seat) keeps a FLOWN craft on its pad (the
+  Practice launch queue is built on it; the server refuses a spawn while seated); the shared directory's line is the
+  pad's CLEARANCE (1,500 m up, 1,000 m off), not the clamps' release.

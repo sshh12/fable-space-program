@@ -35,3 +35,22 @@ The drive of tests/unit/session/viewReference.ts on `qa-lunar-surface` (its reco
   ten seconds each, nothing judged; the lead's pictures of the landed and splashed checkpoints did not move.
 ASKED (unchanged): the reference's owner to put these samples' blocks in as by design, with this reason; contact-docking
 re-records nothing.
+
+## STOPPED BEFORE THE RE-RECORD (session-switch, leave round, 2026-12-08; docs/handoff/session-switch.md, LEAVE ROUND, item 2)
+The lead's order: re-record the reference by the test's own recorder AFTER a diff of old against new shows that nothing
+but those samples' mission changed, "if anything else differs, stop and say what". THE DIFF (the test's own drive: the
+frozen QA starts, the three-body library of the recording; export of 86a1a9e3; every sample, every block:
+out/scratch/session-switch/leave-round/viewdiff-86a1a9e3.txt, script viewdiff.ts beside it): samples 0 to 126 and 134
+to 199 are the recording's to the bit (with the test's BY_DESIGN entries, every one of which still differs as designed);
+every other scene untouched, samples 112 to 126 the old to the bit. SAMPLES 127 TO 133 DIFFER IN MORE THAN THE MISSION:
+- 127 (warp frame 1): session (the block that holds `SimSnapshot.mission`), activeVessel, controls, navball, readouts, events;
+- 128 (warp frame 2), 129 (rails advance): session, activeVessel, controls, navball, readouts, patches;
+- 130 (second staging), 131 (after cycle): those and staging, events;
+- 132 (thrust again), 133 (last frame): those and otherVessels, and 2 vessels where the recording has 3.
+From 127 on the controls block is b670d3ceb898b4a6, the neutral levers: the crewless craft takes none and the rest of the
+drive flies otherwise (the trace's own "WHAT MOVES WITH IT"). The live library (rooted at the star) differs in the same
+blocks of the same seven samples beside its body list and navball (by design there). NOT RE-RECORDED. ALSO: the test's
+recorder (viewReference.record.ts) refuses to overwrite the recording and drives `loadLibrary()` - the live library,
+without the frozen starts - so it cannot make a re-record of seven samples as written; the test's own way for a
+designed difference is its BY_DESIGN list. THE LEAD'S RULING IS ASKED: BY_DESIGN entries for these seven samples (the
+blocks above, with the crash law's reason), or a re-record by a recorder that drives what the test drives.

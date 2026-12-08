@@ -6,8 +6,20 @@ deleted. Builder 1 of the package, 2026-12-02.
 
 ## LEAVE ROUND (2026-12-08, a short round of two items: requests session-switch-14 and session-switch-13) - THE NEWEST LINE IS THE TRUTH
 
-STATE, step 1 (context: about 150k tokens used of 1M): ITEM 1 BUILT, COMMITTED, GATES QUEUED. ITEM 2 STOPPED BY THE
-LEAD'S OWN CONDITION (not re-recorded: see item 2).
+STATE, step 2 (context: about 200k tokens used of 1M): ITEM 1 BUILT (6c43aaa7; the one more case the suite found,
+9785520d) AND ITS CPU GATES GREEN; ITS BROWSER JOB QUEUED (tests/browser/menu/menu.spec.ts and
+tests/browser/app/leaveBoard.spec.ts, class gpu-shared, log out/scratch/session-switch/leave-round/b1-browser.log). ITEM 2
+STOPPED BY THE LEAD'S OWN CONDITION (not re-recorded: see item 2).
+- THE GOLDEN FLIGHT ON THE EXPORT OF 6c43aaa7 (`node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs
+  --commit=6c43aaa7 -- npm run -s test:mission`; log out/scratch/session-switch/leave-round/m1-mission-6c43aaa7.log):
+  38 of 39, the one red at tests/mission/full-mission.test.ts:526 (the tile sets' identity) after lines 524 and 525
+  passed: d534fd6218d2189d at 596,915 steps. The flight leaves nothing on a pad.
+- THE SUITE (`npx vitest run tests/unit/session tests/unit/app tests/unit/shell tools/dev/boundaries.test.ts` through
+  the gate, on the export): 86a1a9e3 (the parent's, before the round) 76 files, 537 passed, 3 failed, 1 skipped;
+  6c43aaa7 77 files, 541 passed, 4 failed (the 3 below and tests/unit/session/neverFlown.test.ts, whose last lines
+  asserted that a flown craft left on its pad stays a ship: restated in 9785520d); 9785520d 77 files, 542 passed,
+  3 failed, 1 skipped. THE 3 REDS ARE tests/unit/session/viewReference.test.ts, red on the parent's export too:
+  request session-switch-13 (the crash law, contact-docking 9fbf205a), item 2 below. The boundary test 93 of 93.
 
 ### Item 1 - request session-switch-14: one rule in every universe
 
