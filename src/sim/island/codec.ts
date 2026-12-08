@@ -28,7 +28,7 @@ import { TICKS_PER_SECOND } from '../clock';
 import { decodeVessel, encodeVessel, hashBytes, libraryResolver, rebuildStructure, VesselDecodeError, type DefResolver, type Vessel } from '../vessel';
 import { Reader, Writer } from '../vessel/codec';
 import { poseLeaves, sameLeaf, setVesselLeaves, vesselLeaves } from '../vessel/leaves';
-import type { IslandCommand, IslandDeps, IslandInit, IslandInput, IslandTimer, MemberMode, ReservationState, StepMode } from './api';
+import type { IslandCommand, IslandDeps, IslandInit, IslandInput, IslandTimer, MemberMode, NascentOrigin, ReservationState, StepMode } from './api';
 import { isStateOutcome } from './api';
 import { inputOrder, type IslandImpl, type Rec, type Seat } from './island';
 import { IslandOpError } from './ops';
@@ -40,10 +40,18 @@ import { orbitOf } from './rails';
  * (`craftId`, after `latchOpenTick`), a queued `seat` input the craft it names, and after the seats come THE
  * RETIRED VESSEL IDS (a count and the ids, sorted: `Island.retiredIds`). A reader of this build takes versions 1
  * and 2: a version-1 body is an island that has retired nothing and whose seats are each in the craft of the helm
- * of the vessel they are in (what a seat made at that moment states). An island is WRITTEN in version 2 only: one
- * that was read from a version-1 blob has, from then on, the hash of its version-2 body, not that blob's.
+ * of the vessel they are in (what a seat made at that moment states).
+ *
+ * VERSION 3 (contact-docking, 2026-12-07; the lead's decisions on review 1's notes and finding 3): after each member's
+ * items, THE HOST'S PROTECTION of it (`IslandMember.protected`, one byte: the result of a `protect` input, which a
+ * queued input of version 3 may be: its kind is appended to the list); after each nascent pair's two ids, HOW IT WAS
+ * BORN (`NascentOrigin`, one byte: 0 a separation, 1 an undock). A reader of this build takes versions 1, 2 and 3: a
+ * version-1 or -2 body is an island that protects nothing and whose nascent pairs were born of a separation (what every
+ * nascent pair was treated as then). An island is WRITTEN in version 3 only: one that was read from an older blob has,
+ * from then on, the hash of its version-3 body, not that blob's. (A member's outcome blob, which has no version of its
+ * own, states the protection too, as it states the reservation; the state form states it from form 3.)
  */
-export const ISLAND_CODEC_VERSION = 2;
+export const ISLAND_CODEC_VERSION = 3;
 /** The first version this build reads. */
 export const ISLAND_CODEC_FIRST_VERSION = 1;
 const MAGIC = [0x46, 0x53, 0x50, 0x49]; // "FSPI"
@@ -55,7 +63,10 @@ const MODES: readonly MemberMode[] = ['landed', 'rails', 'armed', 'integrated'];
 const EVENT_KINDS: readonly RailsEventKind[] = ['soiEnter', 'soiExit', 'atmosphere', 'impact', 'recheck', 'terrain'];
 const RESERVATIONS: readonly ReservationState[] = ['none', 'requested', 'granted', 'denied'];
 const TIMERS: readonly IslandTimer[] = ['socketLost', 'socketBack', 'latchEnd', 'deadManRotation', 'deadManThrottle', 'graceEnd'];
-const INPUT_KINDS: readonly IslandInput['kind'][] = ['controls', 'reference', 'command', 'seat', 'helm', 'add', 'remove', 'reservation', 'destruct', 'timer', 'rate', 'mergeAt'];
+/** (Appended to, never reordered: the index is in the bytes of a queued input. `protect` came with version 3.) */
+const INPUT_KINDS: readonly IslandInput['kind'][] = ['controls', 'reference', 'command', 'seat', 'helm', 'add', 'remove', 'reservation', 'destruct', 'timer', 'rate', 'mergeAt', 'protect'];
+/** The births of a nascent pair in the order of their byte (version 3). */
+const ORIGINS: readonly NascentOrigin[] = ['separation', 'undock'];
 /** (Appended to, never reordered: the index is in the bytes of a queued input. `armPort`, `undock` and `controlPoint` came with contact-docking.) */
 const COMMAND_KINDS: readonly IslandCommand['kind'][] = ['stage', 'abort', 'sas', 'sasMode', 'rcs', 'legs', 'lights', 'fineControl', 'armPort', 'undock', 'controlPoint'];
 const SAS_MODES: readonly string[] = ['stability', 'prograde', 'retrograde', 'normal', 'antinormal', 'radialOut', 'radialIn', 'maneuver', 'target', 'antiTarget', 'portAlign'];
@@ -171,6 +182,10 @@ function wInput(w: Writer, i: IslandInput, version: number): void {
     case 'mergeAt':
       wOptTick(w, i.mergeTick);
       break;
+    case 'protect':
+      wStr(w, i.vesselId);
+      w.bool(i.on);
+      break;
   }
 }
 
@@ -217,6 +232,8 @@ function rInput(r: Reader, version: number): IslandInput {
       return { ...base, kind, rate: r.f64() };
     case 'mergeAt':
       return { ...base, kind, mergeTick: rOptTick(r) };
+    case 'protect':
+      return { ...base, kind, vesselId: rStr(r), on: r.bool() };
   }
 }
 
@@ -232,10 +249,11 @@ function defsHashOf(deps: IslandDeps): string {
 
 /**
  * The whole island as bytes. `names` false leaves the NAMES block out (the body, and so the hash, is the same).
- * (`version` 1: the body as it was written before the seats stated a craft and the island retired ids; kept for
- * what was recorded in it and for the proof that this build reads it. It says nothing of either.)
+ * (`version` 1: the body as it was written before the seats stated a craft and the island retired ids; 2: before the
+ * members stated their protection and the nascent pairs their birth; kept for what was recorded in them and for the
+ * proof that this build reads them. Each says nothing of what came after it.)
  */
-export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 = ISLAND_CODEC_VERSION): Uint8Array {
+export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 | 3 = ISLAND_CODEC_VERSION): Uint8Array {
   const defsHash = defsHashOf(island.deps);
   const b = new Writer();
   b.f64(island.tick);
@@ -251,13 +269,15 @@ export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 
     b.f64(ref.tick);
   }
   b.uint(island.recs.length);
-  for (const rec of island.recs) wMember(b, rec, defsHash);
+  for (const rec of island.recs) wMember(b, rec, defsHash, version >= 3);
   const anchor = island.anchorId;
   b.uint(anchor === null ? 0 : island.recs.findIndex((r) => r.vessel.id === anchor) + 1);
   b.uint(island.nascentPairs.length);
   for (const p of island.nascentPairs) {
     wStr(b, p.a);
     wStr(b, p.b);
+    // How it was born (version 3).
+    if (version >= 3) b.u8(indexIn(ORIGINS, p.origin, 'nascent origin'));
   }
   b.uint(island.clearingPairs.length);
   for (const p of island.clearingPairs) {
@@ -335,14 +355,17 @@ function openIsland(bytes: Uint8Array): { version: number; defsHash: string; id:
   }
 }
 
-/** One member as the codec writes it: its vessel (without labels) and everything the island keeps about it. */
-function wMember(b: Writer, rec: Rec, defsHash: string): void {
+/** One member as the codec writes it: its vessel (without labels) and everything the island keeps about it (`stated`: its protection with it, `wMemberItems`). */
+function wMember(b: Writer, rec: Rec, defsHash: string, stated: boolean): void {
   wBytes(b, encodeVessel(rec.vessel, { defsHash, labels: false }));
-  wMemberItems(b, rec);
+  wMemberItems(b, rec, stated);
 }
 
-/** Everything the island keeps about a member, as the codec writes it after the member's vessel. */
-function wMemberItems(b: Writer, rec: Rec): void {
+/**
+ * Everything the island keeps about a member, as the codec writes it after the member's vessel. `stated`: THE HOST'S
+ * PROTECTION too, the last byte (island codec version 3, a member's outcome blob, the state form from form 3).
+ */
+function wMemberItems(b: Writer, rec: Rec, stated: boolean): void {
   b.u8(indexIn(MODES, rec.mode, 'mode'));
   b.bool(rec.attended);
   wOptStr(b, rec.pilot);
@@ -369,6 +392,7 @@ function wMemberItems(b: Writer, rec: Rec): void {
     b.u8(indexIn(EVENT_KINDS, ev.kind, 'event kind'));
     wOptStr(b, ev.nextBodyId);
   }
+  if (stated) b.bool(rec.protected);
 }
 
 /** What `wMember` wrote. */
@@ -389,15 +413,17 @@ interface MemberState {
   reservation: Rec['reservation'];
   orbit: Rec['orbit'];
   railsEvent: RailsEvent | null;
+  /** The host's protection; null = not stated (an island body of version 1 or 2, a state form of form 1 or 2). */
+  protected: boolean | null;
 }
 
-function rMember(island: IslandImpl, r: Reader, resolver: DefResolver): MemberState {
+function rMember(island: IslandImpl, r: Reader, resolver: DefResolver, stated: boolean): MemberState {
   const vessel = decodeVessel(rBytes(r), { resolver }).vessel;
-  return { vessel, ...rMemberItems(island, r) };
+  return { vessel, ...rMemberItems(island, r, stated) };
 }
 
 /** What `wMemberItems` wrote. */
-function rMemberItems(island: IslandImpl, r: Reader): Omit<MemberState, 'vessel'> {
+function rMemberItems(island: IslandImpl, r: Reader, stated: boolean): Omit<MemberState, 'vessel'> {
   const mode = fromIndex(MODES, r.u8(), 'mode');
   const attended = r.bool();
   const pilot = rOptStr(r);
@@ -422,7 +448,8 @@ function rMemberItems(island: IslandImpl, r: Reader): Omit<MemberState, 'vessel'
     railsEvent = { ut: r.f64(), kind: fromIndex(EVENT_KINDS, r.u8(), 'event kind'), nextBodyId: null };
     railsEvent.nextBodyId = rOptStr(r);
   }
-  return { mode, attended, pilot, bornTick, revision, thresholdWatch, terrainRegime, trackHold, coastTime, forceIntegrate, nearOther, admittedFromHead, reservation, orbit, railsEvent };
+  const prot = stated ? r.bool() : null;
+  return { mode, attended, pilot, bornTick, revision, thresholdWatch, terrainRegime, trackHold, coastTime, forceIntegrate, nearOther, admittedFromHead, reservation, orbit, railsEvent, protected: prot };
 }
 
 /** Put what the codec carries of a member into its record (the vessel is set by the caller). */
@@ -440,18 +467,20 @@ function setMember(rec: Rec, m: Omit<MemberState, 'vessel'>): void {
   rec.reservation = m.reservation;
   rec.orbit = m.orbit;
   rec.railsEvent = m.railsEvent;
+  // (Not stated: the member keeps the protection it has.)
+  if (m.protected !== null) rec.protected = m.protected;
 }
 
 /**
  * One member in the island codec's own form (an `outcome` operation's blob): the vessel and every item the
- * island keeps about it, as `encode` writes them. THE MEMBER AT THE ISLAND'S TICK: an Armed member's vessel is
- * brought to the tick first (`IslandImpl.fresh`: it is not stepped, and stands where it was last looked at) -
- * a blob of an earlier tick under the island's stamp is one every holder refuses ('tick').
+ * island keeps about it, as `encode` writes them, its protection included. THE MEMBER AT THE ISLAND'S TICK: an Armed
+ * member's vessel is brought to the tick first (`IslandImpl.fresh`: it is not stepped, and stands where it was last
+ * looked at) - a blob of an earlier tick under the island's stamp is one every holder refuses ('tick').
  */
 export function encodeMember(island: IslandImpl, rec: Rec): Uint8Array {
   island.fresh(rec);
   const b = new Writer();
-  wMember(b, rec, defsHashOf(island.deps));
+  wMember(b, rec, defsHashOf(island.deps), true);
   return b.done();
 }
 
@@ -459,10 +488,12 @@ export function encodeMember(island: IslandImpl, rec: Rec): Uint8Array {
 
 /**
  * THE FORM OF A STATE OUTCOME, its second byte. Form 1 (9788028f): the tick, the island's items, the shape's
- * mark, the leaves. FORM 2 (written from here on): the same with THE VESSEL'S SURFACE STATE, one byte, after the
- * island's items. A reader of this build takes both; a form-1 blob states no surface and leaves the member's.
+ * mark, the leaves. Form 2: the same with THE VESSEL'S SURFACE STATE, one byte, after the island's items. FORM 3
+ * (written from here on; island codec version 3): the island's items end with the member's PROTECTION. A reader of
+ * this build takes all three; a form-1 blob states no surface and leaves the member's, a form-1 or -2 blob states no
+ * protection and leaves the member's.
  */
-const STATE_FORM = 2;
+const STATE_FORM = 3;
 const STATE_FORM_FIRST = 1;
 /** The surface states in the order the form's byte counts them (the form's own list: the vessel codec's is its own). */
 const FORM_SURFACES: readonly Vessel['surface'][] = ['none', 'prelaunch', 'landed', 'splashed'];
@@ -494,14 +525,15 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
  * twin's vessel then encodes to the member's bytes. Null when the two have another shape (the whole member is
  * sent) or the bytes differ (then the twin is no longer what a replica holds: the caller makes it again).
  */
-export function encodeStateOutcome(island: IslandImpl, rec: Rec, twin: Vessel, form: 1 | 2 = STATE_FORM): Uint8Array | null {
+export function encodeStateOutcome(island: IslandImpl, rec: Rec, twin: Vessel, form: 1 | 2 | 3 = STATE_FORM): Uint8Array | null {
   const mine: number[] = [];
   const theirs: number[] = [];
   const shape = vesselLeaves(rec.vessel, mine);
   // The twin takes the member's surface state as a replica takes it from the form, then the shapes are compared.
-  // (`form` 1: the form as it was written before the surface state was stated; kept for what was recorded in it.)
+  // (`form` 1 and 2: the forms as they were written before the surface state, and the protection, were stated; kept
+  // for what was recorded in them.)
   const had = twin.surface;
-  if (form === STATE_FORM) twin.surface = rec.vessel.surface;
+  if (form >= 2) twin.surface = rec.vessel.surface;
   if (vesselLeaves(twin, theirs) !== shape || theirs.length !== mine.length) {
     twin.surface = had;
     return null;
@@ -522,8 +554,8 @@ export function encodeStateOutcome(island: IslandImpl, rec: Rec, twin: Vessel, f
   b.u8(0);
   b.u8(form);
   b.f64(island.tick);
-  wMemberItems(b, rec);
-  if (form === STATE_FORM) b.u8(indexIn(FORM_SURFACES, rec.vessel.surface, 'surface state'));
+  wMemberItems(b, rec, form >= 3);
+  if (form >= 2) b.u8(indexIn(FORM_SURFACES, rec.vessel.surface, 'surface state'));
   b.f64(shape);
   b.uint(mine.length);
   b.uint(indices.length);
@@ -555,10 +587,10 @@ export function applyStateBytes(island: IslandImpl, rec: Rec, bytes: Uint8Array)
   try {
     const r = new Reader(bytes, 1);
     const form = r.u8();
-    if (form !== STATE_FORM && form !== STATE_FORM_FIRST) throw new IslandOpError('format', `a state outcome of form ${form}: this build reads forms ${STATE_FORM_FIRST} and ${STATE_FORM}`);
+    if (form < STATE_FORM_FIRST || form > STATE_FORM) throw new IslandOpError('format', `a state outcome of form ${form}: this build reads forms ${STATE_FORM_FIRST} to ${STATE_FORM}`);
     tick = r.f64();
-    items = rMemberItems(island, r);
-    if (form === STATE_FORM) surface = fromIndex(FORM_SURFACES, r.u8(), 'surface state');
+    items = rMemberItems(island, r, form >= 3);
+    if (form >= 2) surface = fromIndex(FORM_SURFACES, r.u8(), 'surface state');
     shape = r.f64();
     count = r.uint();
     let at = -1;
@@ -601,7 +633,7 @@ export function encodeVesselBlob(island: IslandImpl, vessel: Vessel): Uint8Array
 
 /** The vessel of a member blob (`encodeMember`): what a holder that takes the blob has of the member from there. */
 export function memberVessel(island: IslandImpl, bytes: Uint8Array): Vessel {
-  return rMember(island, new Reader(bytes), island.deps.resolver ?? libraryResolver(island.deps.defs)).vessel;
+  return rMember(island, new Reader(bytes), island.deps.resolver ?? libraryResolver(island.deps.defs), true).vessel;
 }
 
 /** Make a member what `encodeMember` wrote of it on another island in the same state otherwise: its vessel and the island's items about it. Who sits where is not touched. */
@@ -613,7 +645,7 @@ export function restoreMemberBytes(island: IslandImpl, rec: Rec, bytes: Uint8Arr
   }
   let m: MemberState;
   try {
-    m = rMember(island, new Reader(bytes), island.deps.resolver ?? libraryResolver(island.deps.defs));
+    m = rMember(island, new Reader(bytes), island.deps.resolver ?? libraryResolver(island.deps.defs), true);
   } catch (e) {
     if (e instanceof IslandOpError) throw e;
     throw new IslandOpError('format', `the member blob does not read: ${e instanceof Error ? e.message : String(e)}`);
@@ -655,7 +687,7 @@ export function decodeIslandInto(make: (init: IslandInit) => IslandImpl, deps: I
     if (r.bool()) island.setReference({ r0: rVec(r), v0: rVec(r), tick: r.f64() });
     const count = r.uint();
     for (let k = 0; k < count; k++) {
-      const m = rMember(island, r, resolver);
+      const m = rMember(island, r, resolver, o.version >= 3);
       const rec = island.restoreMember(m.vessel, { bornTick: m.bornTick, revision: m.revision, pilot: m.pilot, attended: m.attended });
       setMember(rec, m);
     }
@@ -663,7 +695,8 @@ export function decodeIslandInto(make: (init: IslandInit) => IslandImpl, deps: I
     const anchorSlot = r.uint();
     const anchor = island.anchorId;
     if ((anchorSlot === 0 ? null : (island.recs[anchorSlot - 1]?.vessel.id ?? '?')) !== anchor) throw new IslandOpError('format', 'the anchor the blob states is not the anchor of its members');
-    for (let n = r.uint(); n > 0; n--) island.nascentPairs.push({ a: rStr(r), b: rStr(r) });
+    // (Version 3 states how each nascent pair was born; an older one's were all treated as born of a separation.)
+    for (let n = r.uint(); n > 0; n--) island.nascentPairs.push({ a: rStr(r), b: rStr(r), origin: o.version >= 3 ? fromIndex(ORIGINS, r.u8(), 'nascent origin') : 'separation' });
     for (let n = r.uint(); n > 0; n--) island.clearingPairs.push({ a: rStr(r), b: rStr(r), sinceTick: r.f64() });
     for (let n = r.uint(); n > 0; n--) island.captures.push({ a: rStr(r), b: rStr(r), aPort: r.uint(), bPort: r.uint(), state: rBytes(r), clampTicks: r.f64(), ageTicks: r.f64(), dwellTicks: r.f64() });
     for (let n = r.uint(); n > 0; n--) {

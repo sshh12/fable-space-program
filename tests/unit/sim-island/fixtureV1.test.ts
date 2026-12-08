@@ -67,14 +67,16 @@ describe('a version-1 island blob written by the codec of before the version ste
     expect(islandHash(bytes)).toBe(record.hashOfVersion1Body);
   });
 
-  it('this build decodes it to the island it was written from; nothing is retired, the pilot\'s seat is in her ferry\'s craft; and it hashes as its version-2 body from then on', () => {
-    expect(ISLAND_CODEC_VERSION).toBe(2);
+  it('this build decodes it to the island it was written from; nothing is retired, the pilot\'s seat is in her ferry\'s craft; and it hashes as its body of this build\'s version from then on', () => {
+    expect(ISLAND_CODEC_VERSION).toBe(3);
     const island = decodeIsland(s.deps, bytes);
     expect(describeIsland(island)).toEqual(record.at);
     expect(island.seatOf(PILOT)).toMatchObject({ vesselId: 'visitor', craftId: 'visitor', controls: { roll: 0.125 } });
     expect(island.retiredIds()).toEqual([]);
+    // (Version 3: nothing protected.)
+    expect(island.members.map((m) => m.protected)).toEqual([false, false]);
     const anew = island.encode();
-    expect([anew[4], anew[5]]).toEqual([2, 0]);
+    expect([anew[4], anew[5]]).toEqual([3, 0]);
     expect(island.hash()).toBe(islandHash(anew));
     expect(island.hash()).not.toBe(record.hashOfVersion1Body);
     expect(decodeIsland(s.deps, anew).hash()).toBe(island.hash());

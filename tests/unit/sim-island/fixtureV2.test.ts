@@ -11,9 +11,10 @@
  * the writing code flew the island on for 600 ticks. The writer is kept as
  * out/scratch/contact-docking/b10/write-v2-fixture.test.ts (scratch).
  *
- * THIS BUILD decodes it; it steps on, tick for tick, as the same island encoded anew and decoded does; and it
- * arrives where the writing code took it, to the bit of every vessel (while the definitions are the ones it was
- * written under).
+ * THIS BUILD (version 3) decodes it: nothing protected, every nascent pair born of a separation (what version 2
+ * treated every one as: the undock's pair too); it then hashes as its version-3 body; it steps on, tick for tick, as
+ * the same island encoded anew and decoded does; and it arrives where the writing code took it, to the bit of every
+ * vessel (while the definitions are the ones it was written under).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -72,12 +73,16 @@ describe('a version-2 island blob written by the codec of before the step to ver
     expect(islandHash(bytes)).toBe(record.hashOfVersion2Body);
   });
 
-  it('this build decodes it to the island it was written from: the members, the seats in their craft, the nascent pairs of the undock and of the stage, the cooldown, nothing retired', () => {
-    expect(ISLAND_CODEC_VERSION).toBe(2);
+  it('this build decodes it to the island it was written from: the members, the seats in their craft, the nascent pairs of the undock and of the stage, the cooldown, nothing retired; NOTHING PROTECTED AND EVERY NASCENT PAIR BORN OF A SEPARATION (what version 2 treated them all as); and it hashes as its version-3 body from then on', () => {
+    expect(ISLAND_CODEC_VERSION).toBe(3);
     const island = decodeIsland(s.deps, bytes);
     expect(describeIsland(island)).toEqual(record.at);
-    expect(island.hash()).toBe(record.hashOfVersion2Body);
+    expect(island.members.some((m) => m.protected)).toBe(false);
+    expect(island.nascentPairs.map((p) => p.origin)).toEqual(record.at.nascentPairs.map(() => 'separation'));
     const anew = island.encode();
+    expect([anew[4], anew[5]]).toEqual([3, 0]);
+    expect(island.hash()).toBe(islandHash(anew));
+    expect(island.hash()).not.toBe(record.hashOfVersion2Body);
     expect(decodeIsland(s.deps, anew).hash()).toBe(island.hash());
   });
 

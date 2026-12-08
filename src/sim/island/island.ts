@@ -82,6 +82,8 @@ import {
   type IslandState,
   type MemberMode,
   type MemberTier,
+  type NascentOrigin,
+  type NascentPair,
   type PairHook,
   type PairRef,
   type Reach,
@@ -165,6 +167,8 @@ export interface Rec {
   prevW: Vec3;
   admittedFromHead: number | null;
   reservation: ReservationState;
+  /** The host keeps the member from every weld (the `protect` input). State. */
+  protected: boolean;
   removed: boolean;
   /** Armed: the tick the vessel's own r, v and age were last brought to (they are evaluated from the conic when read); -1 = not current. */
   stateTick: number;
@@ -233,6 +237,17 @@ function takeIssuedIds(created: readonly Vessel[], stated: readonly string[]): b
   return true;
 }
 export const orderedPair = (a: string, b: string): PairRef => (a < b ? { a, b } : { a: b, b: a });
+
+/**
+ * How a vessel a member brought into being was born (`NascentOrigin`), from the events of what made it: of an undock
+ * when an `undocked` event names it among the vessels it created (the ids as the island issued them: `issue` writes
+ * them into the events), of a separation of the craft's hardware or a break otherwise. Exact: an undock is the one
+ * thing that tells `undocked`, and it names every vessel it made.
+ */
+function originOf(vessel: Vessel, events: readonly SimEvent[]): NascentOrigin {
+  for (const e of events) if (e.type === 'undocked' && e.newVesselIds.includes(vessel.id)) return 'undock';
+  return 'separation';
+}
 
 /** Why a seat's controls and commands are refused on a vessel nobody aboard can command. */
 const NO_AUTHORITY = 'No command authority';
@@ -347,7 +362,7 @@ export class IslandImpl implements Island {
   private retiredSorted: readonly string[] | null = [];
   /** Inputs stamped for ticks the island has not reached, in arrival order. */
   queue: IslandInput[] = [];
-  nascentPairs: PairRef[] = [];
+  nascentPairs: NascentPair[] = [];
   clearingPairs: ClearingPair[] = [];
   captures: CaptureConstraint[] = [];
   /** A rails advance is under way since the last step: attitudes were frozen or set to track once. */
@@ -1095,6 +1110,7 @@ export class IslandImpl implements Island {
       prevW: v3.clone(vessel.w),
       admittedFromHead: o.admittedFromHead ?? null,
       reservation: 'none',
+      protected: false,
       removed: false,
       stateTick: -1,
       sunTick: -1,
@@ -2102,7 +2118,7 @@ export class IslandImpl implements Island {
   /** Vessels the collisions of the step under way made when their vessels' steps were over: not stepped in this tick. Empty between steps. */
   private readonly late = new Set<Vessel>();
   /** A predicting island's nascent pairs as they stood before its own upkeep of the latest control tick (not state): see `settleNascent`. */
-  private nascentBefore: { tick: number; pairs: PairRef[] } | null = null;
+  private nascentBefore: { tick: number; pairs: NascentPair[] } | null = null;
   /** The groups that took the sub-stepped path together since the last control tick (authoritative, `recordOps`; not state). */
   private readonly contactGroups: Rec[][] = [];
   /** What a replica holds of each member in contact since its last outcome (authoritative, `recordOps`; not state: `contactOutcomes`). */
@@ -2144,7 +2160,7 @@ export class IslandImpl implements Island {
     const outcomes = this.recordOps && this.mode === 'authoritative' ? thresholdOutcomes(res.events, pre, v) : null;
     let undocked: Rec[] | null = null;
     for (const s of res.spawned) {
-      const child = this.adopt(s, rec);
+      const child = this.adopt(s, rec, originOf(s, res.events));
       // A piece a collision made came into being when the step was over (`collide`): it IS at the new tick, and is
       // not stepped in this one. Every other new vessel left its parent inside the parent's step, and takes its own.
       if (this.late.has(s)) child.bornTick = this.tick + 1;
@@ -2201,8 +2217,12 @@ export class IslandImpl implements Island {
     return false;
   }
 
-  /** A vessel a member brought into being: it flies on with the sample of the vessel it left, and the two ignore each other until they are clear. */
-  private adopt(vessel: Vessel, parent: Rec): Rec {
+  /**
+   * A vessel a member brought into being: it flies on with the sample of the vessel it left, and the two are a
+   * NASCENT PAIR until they are clear, born as `origin` says (`NascentOrigin`). Two pieces the same member brought into
+   * being in one tick are a nascent pair too: born of an undock when both were, of a separation otherwise.
+   */
+  private adopt(vessel: Vessel, parent: Rec, origin: NascentOrigin = 'separation'): Rec {
     const rec = this.newRec(vessel, { bornTick: this.tick });
     this.insert(rec);
     if (this.recordOps && this.mode === 'authoritative' && this.hook === this.pass) this.bornSince.push({ child: rec, parent });
@@ -2210,9 +2230,11 @@ export class IslandImpl implements Island {
     this.report.arrivals.push({ vesselId: vessel.id, fromVesselId: parent.vessel.id });
     for (const other of this.report.arrivals) {
       if (other.fromVesselId !== parent.vessel.id || other.vesselId === vessel.id) continue;
-      this.nascentPairs.push(orderedPair(other.vesselId, vessel.id));
+      const withParent = orderedPair(parent.vessel.id, other.vesselId);
+      const theirs = this.nascentPairs.find((p) => p.a === withParent.a && p.b === withParent.b)?.origin ?? 'separation';
+      this.nascentPairs.push({ ...orderedPair(other.vesselId, vessel.id), origin: origin === 'undock' && theirs === 'undock' ? 'undock' : 'separation' });
     }
-    this.nascentPairs.push(orderedPair(parent.vessel.id, vessel.id));
+    this.nascentPairs.push({ ...orderedPair(parent.vessel.id, vessel.id), origin });
     return rec;
   }
 
@@ -2747,10 +2769,10 @@ export class IslandImpl implements Island {
     }
   }
 
-  setNascent(pair: PairRef, on: boolean): void {
+  setNascent(pair: PairRef, on: boolean, origin: NascentOrigin = 'separation'): void {
     const p = orderedPair(pair.a, pair.b);
     this.nascentPairs = this.nascentPairs.filter((x) => !(x.a === p.a && x.b === p.b));
-    if (on) this.nascentPairs.push(p);
+    if (on) this.nascentPairs.push({ ...p, origin });
     this.nascentPairs.sort((x, y) => byId(x.a, y.a) || byId(x.b, y.b));
   }
 
@@ -2807,17 +2829,14 @@ export class IslandImpl implements Island {
 
   // -------------------------------------------------------------------------------- fragment merging
 
-  /** Members the host keeps apart whatever their vessels say (`Island.protect`). Not state. */
-  private readonly kept = new Set<string>();
-
-  protect(vesselId: string, on: boolean): void {
-    if (on) this.kept.add(vesselId);
-    else this.kept.delete(vesselId);
+  weldable(vesselId: string): boolean {
+    const rec = this.byVesselId.get(vesselId);
+    return rec !== undefined && this.mergeable(rec);
   }
 
-  /** The member may be welded into another, or take another (`Island.protect` has the rule). */
+  /** The member may be welded into another, or take another (`Island.weldable` has the rule; a protected member does neither). */
   private mergeable(rec: Rec): boolean {
-    if (rec.removed || rec.attended || rec.pilot !== null || rec.reservation !== 'none' || this.kept.has(rec.vessel.id)) return false;
+    if (rec.removed || rec.attended || rec.pilot !== null || rec.reservation !== 'none' || rec.protected) return false;
     const v = rec.vessel;
     if (v.hold !== null || v.destroyed || v.parts.length === 0 || v.crafts.length !== 1 || v.crafts[0]!.parent === null || !isDebris(v)) return false;
     for (const seat of this.seats.values()) if (seat.vesselId === v.id) return false;
@@ -2825,7 +2844,7 @@ export class IslandImpl implements Island {
   }
 
   /**
-   * FRAGMENT MERGING UNDER THE VESSEL BUDGET (`Island.protect` has the rule; called at a control tick, above the
+   * FRAGMENT MERGING UNDER THE VESSEL BUDGET (`Island.weldable` has the rule; called at a control tick, above the
    * budget, on the states of that tick). Deterministic: the candidates in id order, the lightest first, the
    * nearest partner, ties by id. Each weld is made as a replica makes it, by the two operations it is sent: the
    * absorbed member is REMOVED and the other is REPLACED by the welded vessel in the vessel codec's bytes (so
@@ -2869,7 +2888,7 @@ export class IslandImpl implements Island {
   }
 
   /**
-   * THE COST BACKSTOP OF CONTACT (the lead's order of 2026-12-03; `Island.protect` has the rule beside the vessel
+   * THE COST BACKSTOP OF CONTACT (the lead's order of 2026-12-03; `Island.weldable` has the rule beside the vessel
    * budget's). What a wreck costs is its PAIRS IN CONTACT, not its members: 200 pieces 30 m apart are a step of a
    * millisecond, the same 200 in one pile forty. So, at a control tick, on the states of that tick: when the pass
    * solved more pairs of members in the step that ended here than the rules' `contactPairBudget`, pieces of debris
@@ -3532,6 +3551,17 @@ export class IslandImpl implements Island {
         rec.reservation = input.state;
         return ok;
       }
+      case 'protect': {
+        // (`Island.weldable` has the rule. An id that is no member is refused: nothing is kept for an id nobody bears.)
+        const rec = this.rec(input.vesselId);
+        if (!rec) return refuse('No vessel');
+        if (rec.protected === input.on) return ok;
+        rec.protected = input.on;
+        // The flag is the member's state and a replica is not given the host's inputs: it is told the member at the next
+        // control tick, in whichever form the island tells it (the flag is among the member's items in both).
+        if (this.recordOps && this.mode === 'authoritative' && !this.outcomes.has(rec)) this.outcomes.set(rec, []);
+        return ok;
+      }
       case 'destruct': {
         const rec = this.rec(input.vesselId);
         if (!rec) return refuse('No vessel');
@@ -3593,6 +3623,7 @@ export class IslandImpl implements Island {
       case 'rate':
       case 'mergeAt':
       case 'reservation':
+      case 'protect':
       case 'add':
       case 'command':
         // Nothing of another member's vessel, and of its own nothing a replica is not given the same way (a command is seen to where it is executed).
@@ -3678,7 +3709,7 @@ export class IslandImpl implements Island {
         // The ids of what the command brought into being are the island's to issue (and the member's own, when it is one craft now).
         this.issue(rec, idBefore, res.spawned, res.events, undefined);
         for (const ev of res.events) this.report.events.push(ev);
-        const pieces = res.spawned.map((s) => this.adopt(s, rec));
+        const pieces = res.spawned.map((s) => this.adopt(s, rec, originOf(s, res.events)));
         // A stage action that undocks is an undock like the command's: every pilot leaves in her own craft.
         if (pieces.length > 0 && this.seats.size > 0 && res.events.some((e) => e.type === 'undocked')) this.reseat(rec, pieces, controlKey);
         this.afterStructureChange(rec);
@@ -3817,7 +3848,7 @@ export class IslandImpl implements Island {
     divided: (rec: Rec, idBefore: string, spawned: readonly Vessel[], events: readonly SimEvent[], controlKey: string | null): void => {
       // (The ids first: the member's own, when it is one craft now, and the pieces'; `issue`.)
       this.issue(rec, idBefore, spawned, events, undefined);
-      const pieces = spawned.map((s) => this.adopt(s, rec));
+      const pieces = spawned.map((s) => this.adopt(s, rec, originOf(s, events)));
       if (pieces.length > 0 && this.seats.size > 0) this.reseat(rec, pieces, controlKey);
       this.afterStructureChange(rec);
       this.report.replan.push(rec.vessel.id);

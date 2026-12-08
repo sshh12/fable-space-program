@@ -7,9 +7,9 @@
  * WHAT IS IN IT: everything `encode` writes that is not the island's shape. The tick, the rate, the pending
  * merge tick, the rails-warp flag, the reference orbit; of every member the island's items about it (mode and
  * tier, attendance, the helm's pilot, the tick of birth, the revision, the watch, regime and track flags, the
- * coast time, force-integrate, near-other, the admitted head, the reservation, the conic and its event) and
- * its vessel's state (src/sim/vessel/state.ts: every number, switch and enumeration a step, a command or an
- * input changes); the nascent pairs, the clearing pairs with their ticks, the capture items with their state
+ * coast time, force-integrate, near-other, the admitted head, the reservation, the conic and its event, the host's
+ * protection) and its vessel's state (src/sim/vessel/state.ts: every number, switch and enumeration a step, a command
+ * or an input changes); the nascent pairs with how each was born, the clearing pairs with their ticks, the capture items with their state
  * bytes and their three timers (the soft capture's, the cooldown's, the strain's); the seats with their latched
  * controls, hold direction, velocity reference and open latch, the vessel each is in and THE CRAFT SHE SITS IN (a
  * `seat` input changes it, which is no structural operation); the queued inputs.
@@ -46,13 +46,14 @@
 import type { ControlInputs } from '@/core/contracts/controls';
 import type { Orbit } from '../orbit/kepler';
 import { hasVesselShape, readVesselState, sameVesselShape, StateBuffer, vesselShapeOf, writeVesselState, type VesselShape } from '../vessel/state';
-import type { CaptureConstraint, ClearingPair, IslandInput, IslandState, IslandShape, MemberMode, PairRef, ReservationState } from './api';
+import type { CaptureConstraint, ClearingPair, IslandInput, IslandState, IslandShape, MemberMode, NascentOrigin, NascentPair, ReservationState } from './api';
 import { inputOrder, type IslandImpl, type Seat } from './island';
 import type { RailsEventKind } from './rails';
 
 const MODES: readonly MemberMode[] = ['landed', 'rails', 'armed', 'integrated'];
 const RESERVATIONS: readonly ReservationState[] = ['none', 'requested', 'granted', 'denied'];
 const EVENT_KINDS: readonly RailsEventKind[] = ['soiEnter', 'soiExit', 'atmosphere', 'impact', 'recheck', 'terrain'];
+const ORIGINS: readonly NascentOrigin[] = ['separation', 'undock'];
 
 /** Why a state was not taken or not made (`Island.restoreState`, `Island.saveState`): the island is unchanged. */
 export class IslandStateError extends Error {
@@ -167,6 +168,7 @@ function writeIslandItems(island: IslandImpl, b: StateBuffer): void {
   for (let i = 0; i < nascent.length; i++) {
     refs[b.r++] = nascent[i]!.a;
     refs[b.r++] = nascent[i]!.b;
+    a[n++] = ORIGINS.indexOf(nascent[i]!.origin);
   }
   const clearing = island.clearingPairs;
   a[n++] = clearing.length;
@@ -252,6 +254,7 @@ function writeMemberItems(island: IslandImpl, b: StateBuffer, slot: number): voi
   a[n++] = ev === null ? 0 : ev.ut;
   a[n++] = ev === null ? 0 : EVENT_KINDS.indexOf(ev.kind);
   b.refs[b.r++] = ev === null ? null : ev.nextBodyId;
+  a[n++] = rec.protected ? 1 : 0;
   b.n = n;
 }
 
@@ -340,9 +343,9 @@ export function restoreIslandState(island: IslandImpl, s: SavedState, kept: bool
     }
     n += 8;
     let r = 0;
-    const nascent: PairRef[] = [];
+    const nascent: NascentPair[] = [];
     for (let k = a[n++]!; k > 0; k--) {
-      nascent.push({ a: refs[r] as string, b: refs[r + 1] as string });
+      nascent.push({ a: refs[r] as string, b: refs[r + 1] as string, origin: ORIGINS[a[n++]!]! });
       r += 2;
     }
     if (nascent.length > 0 || island.nascentPairs.length > 0) island.nascentPairs = nascent;
@@ -422,6 +425,7 @@ export function restoreIslandState(island: IslandImpl, s: SavedState, kept: bool
         if (ev === null || ev.ut !== a[n + 1] || ev.kind !== kind || ev.nextBodyId !== nextBodyId) rec.railsEvent = { ut: a[n + 1]!, kind, nextBodyId };
       }
       n += 3;
+      rec.protected = a[n++] !== 0;
       b.n = n;
       kept[slot] = readVesselState(b, rec.vessel);
     }

@@ -130,6 +130,8 @@ export interface IslandMember {
   readonly admittedFromHead: number | null;
   /** Where the reservation of an admitted copy stands. */
   readonly reservation: ReservationState;
+  /** The host keeps the member apart from every weld (the `protect` input; `Island.weldable` has the rule). State: in the bytes and the hash. */
+  readonly protected: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------- inputs
@@ -217,7 +219,15 @@ export type IslandInput =
   /** The clock's rate from this tick on. Above the rules' `physicsWarpMax` the island is advanced on rails only. */
   | (InputBase & { kind: 'rate'; rate: number })
   /** The directory has decided a merge at `mergeTick` (null = withdrawn): `step` and `advanceTo` never pass it. */
-  | (InputBase & { kind: 'mergeAt'; mergeTick: number | null });
+  | (InputBase & { kind: 'mergeAt'; mergeTick: number | null })
+  /**
+   * THE HOST PROTECTS A MEMBER FROM EVERY WELD, or takes the protection back (`on` false): a vessel some session
+   * targets or has selected, a row owned in a slot - what the island cannot read off the member. Applied at its tick
+   * like every input; its result is THE MEMBER'S FLAG (`IslandMember.protected`), state in the island's bytes and
+   * hash (island codec version 3) and in the member's outcome blobs. Refused, changing nothing, for an id that is no
+   * member ('No vessel'). The rule of what it protects from: `Island.weldable`.
+   */
+  | (InputBase & { kind: 'protect'; vesselId: string; on: boolean });
 
 /** The answer to `applyInput`: where the input will be (or was) applied, and why it was refused if it was. */
 export interface InputReceipt {
@@ -422,7 +432,7 @@ export interface AdvanceReport {
    */
   flushNow?: true;
   /**
-   * FRAGMENT MERGING (`Island.protect` says the rule): the pieces of debris this advance welded into others,
+   * FRAGMENT MERGING (`Island.weldable` says the rule): the pieces of debris this advance welded into others,
    * in the order they were welded. Each is also a departure (reason 'removed': the object is gone, its parts
    * fly on in the other; `Departure.vessel` is the piece as it was), a `vesselRemoved` event with the reason
    * 'limit', and, for a replica, a `remove` (reason 'removed') and a `replace` operation. THE LINEAGE OF THE MERGED OBJECT is here: the vessel and the craft that ended,
@@ -515,6 +525,20 @@ export interface Reach {
 export interface PairRef {
   a: string;
   b: string;
+}
+
+/**
+ * HOW A NASCENT PAIR WAS BORN (island codec version 3; the lead's decision of 2026-12-07 on the review's finding 3):
+ * 'separation' - one craft's own hardware parted it (a decoupler, a fairing's jettison, a stage's drop) or a break
+ * did (a joint that failed, a collision, a blast); 'undock' - a docked link between two ports was let go (the
+ * command, a stage action that undocks, a link that broke), whoever owns the two sides. A pair of an island read from
+ * a version-1 or version-2 blob is a 'separation', which is what every nascent pair was treated as then.
+ */
+export type NascentOrigin = 'separation' | 'undock';
+
+/** A pair born overlapping (`Island.nascentPairs`), with how it was born. */
+export interface NascentPair extends PairRef {
+  origin: NascentOrigin;
 }
 
 /** A U5 pair: contact and capture are off between the two until they are clear, or the timer runs out (universe ticks). */
@@ -691,12 +715,10 @@ export interface Island {
    * (`weldDebris`). WHAT MAY BE WELDED is read off the member: free (not held), integrated or on rails in the
    * Full tier, debris by its vessel (`isDebris`: no command authority, nobody aboard, no chute open, no docked
    * link), a PIECE (its craft separated from another: a craft that was launched as one is somebody's ship,
-   * wrecked or not), with no pilot, no seat, no attendance and no reservation; AND NOT PROTECTED BY THE HOST:
-   * `protect(vesselId, true)` for what the island cannot read (a vessel some session targets or has selected, a
-   * row owned in a slot). The thresholds are the rules' `fragmentMergeMass` and `fragmentMergeDistance`
-   * (`contactTuning` of src/sim/contact/tuning.ts). A replica is sent each weld as a `remove` and a `replace`;
-   * `AdvanceReport.merged` has the lineage. `protect` is a host's setting like `recordOps`: not state, set
-   * again on an island that is decoded, and the same in a replay.
+   * wrecked or not), with no pilot, no seat, no attendance and no reservation; AND NOT PROTECTED BY THE HOST.
+   * The thresholds are the rules' `fragmentMergeMass` and `fragmentMergeDistance` (`contactTuning` of
+   * src/sim/contact/tuning.ts). A replica is sent each weld as a `remove` and a `replace`; `AdvanceReport.merged`
+   * has the lineage.
    *
    * THE COST BACKSTOP OF CONTACT (the lead's order of 2026-12-03) welds by the same rule of WHAT MAY BE WELDED and
    * with the same weld, whatever the member count: what a wreck costs is its pairs in contact. At a control
@@ -704,12 +726,22 @@ export interface Island {
    * `contactPairBudget`, pieces of debris that TOUCH are welded, the pair that is slowest at its contact first,
    * the lighter into the heavier, until the step's pairs are no more than the budget or nothing that touches may
    * be welded; the limits of mass and distance above do not apply to pieces that touch. It runs before the
-   * vessel budget's rule and keeps nothing between control ticks. `protect` exempts a member from both.
-   * THE SETTING IS BY VESSEL ID AND IS KEPT WHETHER OR NOT A MEMBER BEARS THE ID NOW: it holds for a vessel that
-   * comes (back) under it (a craft that undocks under its own id again), and it says nothing of an id nobody
-   * will bear again (a piece a weld ended: `retiredIds`; a protected piece is never the one a weld ends).
+   * vessel budget's rule and keeps nothing between control ticks.
+   *
+   * THE HOST'S PROTECTION IS AN INPUT (the lead's decision of 2026-12-07; until then a setting by id that was in
+   * neither the bytes nor the journal, so that a replay or a restore welded otherwise): `{ kind: 'protect',
+   * vesselId, on }`, applied at its tick, refused for an id that is no member. Its result is THE MEMBER'S FLAG
+   * (`IslandMember.protected`), in the island's bytes and hash and in the member's outcome blobs; an island that
+   * changes it owes the member an outcome at the next control tick (a replica is not given the host's inputs: it
+   * is told the flag as it is told the member). A PROTECTED MEMBER IS NEVER WELDED AWAY AND TAKES NO WELD: debris
+   * is not welded INTO it either (its parts, which is what a session targets or a slot owns, stay what they are).
+   * WHAT UN-PROTECTS: the input with `on` false; the member ceasing to be one (removed, departed, destroyed whole,
+   * absorbed into another at a dock); nothing else. A piece that breaks off a protected member is a new member,
+   * not protected; the member that keeps its record keeps the flag. Nothing is kept for an id nobody bears.
+   *
+   * `weldable` reads the rule of WHAT MAY BE WELDED for a member as it stands now (false for an id that is no member).
    */
-  protect(vesselId: string, on: boolean): void;
+  weldable(vesselId: string): boolean;
   /**
    * THE STATE COPY (request island-core-12; ./state.ts says what is in it): the island's dynamic state, without
    * ids, definitions or structure, for a rollback ring. A read: it changes nothing. `into` is a state of an
@@ -924,12 +956,12 @@ export interface Island {
    */
   outcomeLost(vesselId: string): void;
   setPairHook(hook: PairHook): void;
-  /** Pairs born overlapping, U5 pairs and capture constraints, as the codec carries them. */
-  readonly nascentPairs: readonly PairRef[];
+  /** Pairs born overlapping (each with how it was born), U5 pairs and capture constraints, as the codec carries them. */
+  readonly nascentPairs: readonly NascentPair[];
   readonly clearingPairs: readonly ClearingPair[];
   readonly captures: readonly CaptureConstraint[];
-  /** Add or clear an item of the three lists (contact-docking and the universe's materialisation; tests). */
-  setNascent(pair: PairRef, on: boolean): void;
+  /** Add or clear an item of the three lists (contact-docking and the universe's materialisation; tests). A nascent pair added without an origin is a 'separation'. */
+  setNascent(pair: PairRef, on: boolean, origin?: NascentOrigin): void;
   setClearing(pair: ClearingPair | PairRef, on: boolean): void;
   setCapture(constraint: CaptureConstraint | PairRef, on: boolean): void;
 }

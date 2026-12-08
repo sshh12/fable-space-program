@@ -26,7 +26,7 @@ import { contactTuning } from '@/sim/contact/tuning';
 import { createIsland, decodeIsland, isStateOutcome, type AdvanceReport, type AppliedOp, type Island, type IslandDeps, type MergedFragment } from '@/sim/island';
 import { cloneVessel, vesselClearance, type Vessel } from '@/sim/vessel';
 import { momentumOf } from '@/sim/vessel/dock';
-import { loadLibrary, orbiter, PILOT, replicaAgrees, setup, stepBoth, TICK0, type Setup } from '../sim-island/helpers';
+import { loadLibrary, orbiter, PILOT, protect, replicaAgrees, setup, stepBoth, TICK0, type Setup } from '../sim-island/helpers';
 import { ringProof } from '../sim-island/stateRing';
 import { cloud, COVER_THICKNESS, debrisOf, EARTH_MU, LEO, shedPieces, wreckRules } from './wreckScenes';
 
@@ -115,7 +115,7 @@ const sceneDeps = (rules: UniverseRules = sceneRules()): IslandDeps => ({ ...s.d
 function dress(island: Island, serve = false): Island {
   island.recordOps = true;
   island.compactOutcomes = serve;
-  for (const m of island.members) if (short(m.vessel.id) === PROTECTED) island.protect(m.vessel.id, true);
+  for (const m of island.members) if (short(m.vessel.id) === PROTECTED) protect(island, m.vessel.id);
   return island;
 }
 
@@ -397,7 +397,7 @@ describe('seeded wrecks that weld by both rules, in both modes', () => {
     const dressed = (island: Island): Island => {
       island.recordOps = true;
       island.compactOutcomes = seed % 2 === 0;
-      island.protect(kept, true);
+      if (island.member(kept) !== null) protect(island, kept);
       return island;
     };
     const make = (): Island => {

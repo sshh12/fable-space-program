@@ -544,22 +544,22 @@ describe('an issued vessel id is never issued again for another craft', () => {
 // ------------------------------------------------------------------------------------- version 1
 
 describe('a version-1 island blob', () => {
-  it('is read by this build: nothing is retired, every seat is in the craft of the helm of the vessel she is in, and the pilot at the helm still leaves an undock in her ferry; written again it is version 2', () => {
-    expect(ISLAND_CODEC_VERSION).toBe(2);
+  it('is read by this build: nothing is retired, every seat is in the craft of the helm of the vessel she is in, and the pilot at the helm still leaves an undock in her ferry; written again it is of this build\'s version (3)', () => {
+    expect(ISLAND_CODEC_VERSION).toBe(3);
     // A ferry's pilot at the helm of the assembly her ferry was absorbed into (the base nobody's), as a version-1 island held her.
     const server = ferries(false);
     let assemblyId: string | null = null;
     for (let i = 0; i < 40 * 120 && assemblyId === null; i++) assemblyId = docks(server.step())?.vesselId ?? null;
     expect(assemblyId).not.toBeNull();
     const one = encodeIsland(server as IslandImpl, true, 1);
-    const two = server.encode();
+    const now = server.encode();
     expect([one[4], one[5]]).toEqual([1, 0]);
-    expect([two[4], two[5]]).toEqual([2, 0]);
-    expect(two.length).toBeGreaterThan(one.length);
+    expect([now[4], now[5]]).toEqual([3, 0]);
+    expect(now.length).toBeGreaterThan(one.length);
     const island = decodeIsland(s.deps, one);
     expect(island.retiredIds()).toEqual([]);
     expect(island.seatOf(OTHER)).toMatchObject({ vesselId: assemblyId, craftId: 'b-ferry' });
-    // (What it says of everything else is what the version-2 bytes say: written again, it is the island.)
+    // (What it says of everything else is what the bytes of this version say: written again, it is the island.)
     expect(island.hash()).toBe(server.hash());
     expect(island.applyInput(input(island.tick, { kind: 'command', vesselId: assemblyId!, command: { kind: 'undock', portId: 'b-ferry/sc-port' } }, OTHER)).outcome).toMatchObject({ ok: true });
     expect(island.seatOf(OTHER)).toMatchObject({ vesselId: 'b-ferry', craftId: 'b-ferry' });
@@ -570,7 +570,7 @@ describe('a version-1 island blob', () => {
 
   it('a version this build does not know is refused by its number', () => {
     const bytes = ferries(true).encode();
-    bytes[4] = 3;
+    bytes[4] = ISLAND_CODEC_VERSION + 1;
     let refused: unknown = null;
     try {
       decodeIsland(s.deps, bytes);

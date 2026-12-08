@@ -24,9 +24,9 @@ import { v3 } from '@/core/math/vec3';
 import { DEBRIS_OUTCOME_TOLERANCE_DEFAULT, debrisOutcomeTolerance } from '@/sim/contact/tuning';
 import { createIsland, decodeIsland, isStateOutcome, type AppliedOp, type Island, type IslandDeps } from '@/sim/island';
 import { createLocalSession } from '@/session';
-import { structureOf, vesselClearance, type Vessel } from '@/sim/vessel';
+import { encodeVessel, hashBytes, structureOf, vesselClearance, type Vessel } from '@/sim/vessel';
 import { flatTerrain } from '../session/fixtures';
-import { loadLibrary, orbiter, PILOT, replicaAgrees, setup, stepBoth, TICK0, TOLERANCE, type Setup } from '../sim-island/helpers';
+import { loadLibrary, orbiter, PILOT, protect, replicaAgrees, setup, stepBoth, TICK0, TOLERANCE, type Setup } from '../sim-island/helpers';
 import { debrisOf, EARTH_MU, LEO, shedPieces, wreckRules } from './wreckScenes';
 
 let s: Setup;
@@ -79,13 +79,14 @@ interface Told {
 }
 
 /**
- * `asItWas`: every piece is PROTECTED by the host (`Island.protect`: a protected piece is no debris to the law and
- * is held to the reconciliation tolerances, as every member was until this rule; a host's setting, not state, and
- * nothing is welded in this scene either way): the law as it was, on the same flight.
+ * `asItWas`: every piece is PROTECTED by the host (the `protect` input: a protected piece is no debris to the law and
+ * is held to the reconciliation tolerances, as every member was until this rule; nothing is welded in this scene
+ * either way): the law as it was, on the same flight. (The protection is the members' state since island codec
+ * version 3, so the two islands' hashes differ by it: THE FLIGHT is held by the hash of every member's vessel.)
  */
 function fly(rules: UniverseRules, beside: boolean, asItWas = false): Told & { failures: string[]; farthest: number; farthestRim: number; fineAgain: number | null; due: string } {
   const { island: server, deps } = scene(rules);
-  if (asItWas) for (const m of server.members) server.protect(m.vessel.id, true);
+  if (asItWas) for (const m of server.members) protect(server, m.vessel.id);
   const replica = beside ? decodeIsland(deps, server.encode(), { mode: 'predict' }) : null;
   const pending: AppliedOp[] = [];
   const out = { debris: [] as number[], bytes: [] as number[], capsule: [] as number[], hashes: [] as string[], failures: [] as string[], farthest: 0, farthestRim: 0, fineAgain: null as number | null, due: '' };
@@ -100,7 +101,7 @@ function fly(rules: UniverseRules, beside: boolean, asItWas = false): Told & { f
         out.bytes[sec] = (out.bytes[sec] ?? 0) + op.body.member.length;
       }
     }
-    out.hashes.push(server.hash());
+    out.hashes.push(server.members.map((m) => `${m.vessel.id}:${hashBytes(encodeVessel(m.vessel, { defsHash: 'flight', labels: false }))}`).join());
     if (replica) {
       // HOW FAR THE REPLICA'S COPY OF A PIECE STANDS FROM THE SERVER'S, AT EVERY TICK (between two control ticks too: a
       // piece that is due is put right at the next one): its origin, and its rim by the two attitudes.
@@ -149,7 +150,7 @@ describe('a piece of debris that grinds in a lasting contact is told by the debr
     const held = island.contactTolerance(piece)!;
     expect(held).toMatchObject({ position: 0.25, velocity: 1 });
     expect(held.angle).toBeGreaterThan(TOLERANCE.angle);
-    island.protect(piece, true);
+    protect(island, piece);
     expect(island.contactTolerance(piece)).toEqual({ position: TOLERANCE.position, velocity: TOLERANCE.velocity, angle: TOLERANCE.angle });
     expect(island.contactTolerance('nobody')).toBeNull();
   });

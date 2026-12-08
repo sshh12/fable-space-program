@@ -144,7 +144,8 @@ describe('the stage action undock in an island', () => {
     const ports = island.members.flatMap((m) => m.vessel.parts.flatMap((p) => p.modules.filter((x) => x.type === 'dockingPort' && x.armed)));
     expect(ports.map((p) => (p.type === 'dockingPort' ? p.state : ''))).toEqual(['cooldown', 'cooldown']);
     expect(island.captures).toHaveLength(1);
-    expect(island.nascentPairs).toEqual([{ a: 'station', b: 'visitor' }]);
+    // (A stage action that undocks is an undock: the pair is born of one.)
+    expect(island.nascentPairs).toEqual([{ a: 'station', b: 'visitor', origin: 'undock' }]);
     // They drift apart on the spring; a metre apart (or the cooldown's time) the ports are ready again.
     for (let i = 0; i < 30 * 120 && island.captures.length > 0; i++) island.step();
     expect(island.captures).toEqual([]);

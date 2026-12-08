@@ -143,12 +143,15 @@ describe('the state-only outcome of a contact', () => {
     const slot = server.member('ferry')!.slot;
     const twinOf = (replica: Island): Vessel => cloneVessel(replica.member('ferry')!.vessel);
     const outcome = (member: Uint8Array): IslandOp => ({ op: 'outcome', slot, outcomes: [], member });
-    // The surface agrees ('none' on both): both forms are written, form 2 one byte longer; both are read.
-    const two = encodeStateOutcome(server, rec, twinOf(fresh()))!;
+    // The surface agrees ('none' on both): every form is written, form 2 one byte longer than form 1 (the surface), form
+    // 3 (written from island codec version 3) one more (the host's protection); all are read.
+    const three = encodeStateOutcome(server, rec, twinOf(fresh()))!;
+    const two = encodeStateOutcome(server, rec, twinOf(fresh()), 2)!;
     const one = encodeStateOutcome(server, rec, twinOf(fresh()), 1)!;
-    expect([two[0], two[1], one[0], one[1]]).toEqual([0, 2, 0, 1]);
+    expect([three[0], three[1], two[0], two[1], one[0], one[1]]).toEqual([0, 3, 0, 2, 0, 1]);
     expect(two.length).toBe(one.length + 1);
-    for (const blob of [one, two]) {
+    expect(three.length).toBe(two.length + 1);
+    for (const blob of [one, two, three]) {
       const replica = fresh();
       replica.member('ferry')!.vessel.v.x += 0.25;
       replica.applyOp(outcome(blob));
@@ -163,18 +166,18 @@ describe('the state-only outcome of a contact', () => {
     expect(encodeStateOutcome(server, rec, twinOf(replica), 1)).toBeNull();
     const landed = encodeStateOutcome(server, rec, twinOf(replica))!;
     expect(landed).not.toBeNull();
-    expect(landed.length).toBe(two.length);
+    expect(landed.length).toBe(three.length);
     replica.applyOp(outcome(landed));
     expect(replica.member('ferry')!.vessel.surface).toBe('landed');
     expect(sameMember(server, replica, 'ferry')).toBeNull();
     expect(replica.hash()).toBe(server.hash());
     // A form of a later version than this build reads is refused by name, and nothing is changed.
     const later = landed.slice();
-    later[1] = 3;
+    later[1] = 4;
     const other = fresh();
     other.member('ferry')!.vessel.surface = 'none';
     const before = other.hash();
-    expect(() => other.applyOp(outcome(later))).toThrow(/form 3/);
+    expect(() => other.applyOp(outcome(later))).toThrow(/form 4/);
     expect(other.hash()).toBe(before);
   });
 });

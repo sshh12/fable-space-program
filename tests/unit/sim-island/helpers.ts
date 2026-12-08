@@ -66,6 +66,15 @@ export function input(tick: number, i: Unstamped, accountId = PILOT): IslandInpu
   return { ...i, tick, accountId, seq: seq++ } as IslandInput;
 }
 
+/** The account a test's host gives its own inputs under (a `protect`, a `remove`). */
+export const HOST = 'host';
+
+/** The host protects a member from every weld (`on` false: takes it back) at the island's tick: the `protect` input. Throws when the island refuses it. */
+export function protect(island: Island, vesselId: string, on = true): void {
+  const receipt = island.applyInput(input(island.tick, { kind: 'protect', vesselId, on }, HOST));
+  if (!receipt.accepted) throw new Error(`the island refused to protect "${vesselId}": ${receipt.reason ?? '?'}`);
+}
+
 /**
  * THE RULE of hand-off 1.4 for a replica: the server's operations stamped k are applied when the replica
  * stands at k, in the order they were reported. `pending` holds the server's reported operations in that

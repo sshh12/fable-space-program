@@ -23,7 +23,7 @@ import { cloneVessel, computeMassProps, type Vessel } from '@/sim/vessel';
 import { combinedMomentum, momentumOf, type Momentum } from '@/sim/vessel/dock';
 import { singleCraftVesselId } from '@/sim/vessel/ids';
 import { weldDebris } from '@/sim/vessel/weld';
-import { input, islandAt, loadLibrary, orbiter, PILOT, replicaAgrees, setup, TICK0, type Setup } from '../sim-island/helpers';
+import { input, islandAt, loadLibrary, orbiter, PILOT, protect as protectMember, replicaAgrees, setup, TICK0, type Setup } from '../sim-island/helpers';
 
 const EARTH_MU = 3.986004418e14;
 const LEO = 6_371_000 + 400_000;
@@ -158,7 +158,7 @@ describe('fragment merging in an island over its vessel budget', () => {
     island.recordOps = true;
     const all = members();
     for (const i of order(all.length)) island.add(all[i]!.vessel, all[i]!.pilot ? { pilot: all[i]!.pilot, attended: true } : {});
-    for (const id of protect) island.protect(id, true);
+    for (const id of protect) protectMember(island, id);
     return island;
   }
 
@@ -192,7 +192,7 @@ describe('fragment merging in an island over its vessel budget', () => {
     const kept = island.members.find((m) => m.vessel.id.startsWith('wreck-03~'))!.vessel.id;
     // The same island with every piece protected: it welds nothing, and is what the debris would be.
     const plain = build();
-    for (const m of plain.members) plain.protect(m.vessel.id, true);
+    for (const m of plain.members) protectMember(plain, m.vessel.id);
     expect(island.members).toHaveLength(COUNT);
     const reports = toControlTick(island);
     toControlTick(plain);
@@ -287,7 +287,7 @@ describe('200 members', () => {
     cloud(island);
     const plain = createIsland(s.deps, { id: 'i-1', tick: TICK0 - 5, bodyId: 'earth' });
     cloud(plain);
-    for (const m of plain.members) plain.protect(m.vessel.id, true);
+    for (const m of plain.members) protectMember(plain, m.vessel.id);
     expect(island.members).toHaveLength(201);
     const us = (fn: () => void): number => {
       const t0 = process.hrtime.bigint();

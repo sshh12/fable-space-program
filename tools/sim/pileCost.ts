@@ -18,7 +18,7 @@
 import { contactTuning } from '../../src/sim/contact/tuning';
 import type { AdvanceReport, Island } from '../../src/sim/island';
 import { queryCounters, resetQueryCounters, setPairPreTest } from '../../src/sim/vessel/collide/colliders';
-import { loadLibrary, setup } from '../../tests/unit/sim-island/helpers';
+import { loadLibrary, protect, setup } from '../../tests/unit/sim-island/helpers';
 import { cloud, shedPieces, wreckRules } from '../../tests/unit/docking/wreckScenes';
 
 const STEPS = Number(process.env.PILE_STEPS ?? 484);
@@ -85,7 +85,7 @@ for (const budget of budgets.length > 0 ? budgets : [contactTuning(s.deps.rules)
 }
 {
   const plain = cloud(s.deps, pieces, 8);
-  for (const m of plain.members) plain.protect(m.vessel.id, true);
+  for (const m of plain.members) protect(plain, m.vessel.id);
   const rows = fly(plain, 44);
   const t = rows.slice(4).map((r) => r.ms);
   console.log(`DENSE (8 m), every piece protected (no weld): ${rows[rows.length - 1]!.members} members, ${rows[rows.length - 1]!.pairs} pairs in contact a step: median ${pct(t, 0.5).toFixed(2)} ms a step, p99 ${pct(t, 0.99).toFixed(2)}`);
