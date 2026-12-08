@@ -61,6 +61,7 @@ import {
   decodeIsland,
   FarSet,
   isDebris,
+  nextGridTick,
   orbitOf,
   railsStateAt,
   reachTime,
@@ -607,6 +608,17 @@ export class UniverseHost {
   private readonly padDuties: boolean;
   /** `HostOptions.shared`. */
   private readonly shared: boolean;
+  /**
+   * A SHARED HOST LANDS ITS ISLANDS ON THE CANONICAL CUT (request universe-directory-40; contact-docking's 0563925c and
+   * 27d08111: `Island.canonicalCut`, the host's setting and no state, set on every island it makes, decodes or
+   * receives): an island on rails lands only on the grid of its rate (the multiples of `cutStride(island.rate)`), at
+   * every tick it steps and at every tick a record of its log names (`landingsBetween`), whatever a pass's length. A
+   * host that is not shared (a `LocalSession`) sets nothing: its islands land where they always landed. Switch
+   * `host.cut`.
+   */
+  private get cut(): boolean {
+    return this.shared && !ruleOff('host.cut');
+  }
   private readonly materialise: ((rec: PortVessel) => Vessel | null) | null;
   private readonly ownerOf: ((vessel: Vessel, craftId: string) => string | null) | null;
   private readonly fars = new Map<string, FarSet>();
@@ -1099,6 +1111,7 @@ export class UniverseHost {
         const island = decodeIsland(this.islandDeps, f.bytes);
         if (island.tick !== f.tick) throw new Error(`universe host: the checkpoint of island "${f.id}" is of tick ${island.tick}, not of ${f.tick}`);
         island.recordOps = this.recordOps;
+        island.canonicalCut = this.cut;
         const d = f.doc;
         const last = f.rows[f.rows.length - 1];
         const h: HostedIsland = { id: f.id, island, clockId: d[0], journal: this.retainJournal ? [...f.rows] : [], replan: new Set(d[7]), stepRun: 0, opSeq: d[1], behind: d[3], upkeepTick: -1, lookLag: d[2], terrainWait: d[4], terrainHold: d[5], terrainText: d[6], seq: last && last.seq !== undefined ? last.seq + 1 : f.journalSeq, order: d[9], checkpointTick: f.tick, journalBytes: f.rows.reduce((n, r) => n + rowBytes(r), 0), stepped: 0, tail: f.rows.length > 0 ? [...f.rows] : null };
@@ -1137,6 +1150,7 @@ export class UniverseHost {
           h.island.dispose();
           h.island = decodeIsland(this.islandDeps, f.bytes);
           h.island.recordOps = this.recordOps;
+          h.island.canonicalCut = this.cut;
           h.tail = [...f.rows];
           h.stepped = 0;
           h.inexact = true;
@@ -1971,6 +1985,7 @@ export class UniverseHost {
         if (rec) u.islandBody(e.islandId, bodyId);
         const island = createIsland(this.islandDeps, { id: e.islandId, tick: e.tick, bodyId, rate: clock ? Math.min(clock.rate, u.rules.time.physicsWarpMax) : 1 });
         island.recordOps = this.recordOps;
+        island.canonicalCut = this.cut;
         const h: HostedIsland = { id: e.islandId, island, clockId: e.clockId, journal: [], replan: new Set(), stepRun: 0, opSeq: 0, behind: false, upkeepTick: -1, terrainWait: false, terrainHold: false, terrainText: null, seq: 0, order: this.opened++, checkpointTick: e.tick, journalBytes: 0, stepped: 0, tail: null };
         this.islands.set(h.id, h);
         this.islandsVersion++;
@@ -4204,6 +4219,8 @@ export class UniverseHost {
       // (Every turn of this loop is a landing of the island, `PASS_LANDINGS`: at the bound its pass ends where it stands.)
       let landings = 0;
       let guarded = false;
+      /** The pass ended on the canonical cut: the island's next landing is beyond the tick the pass asked of it. */
+      let onCut = false;
       while (this.islands.get(plan.islandId) === h && h.island.tick < limit) {
         if (landings >= maxLandings) {
           guarded = true;
@@ -4230,7 +4247,26 @@ export class UniverseHost {
             resting.add(h);
             break;
           }
-          if (this.advanceTo(h.id, Math.min(limit, look)) !== null) continue;
+          let stop = Math.min(limit, look);
+          if (h.island.canonicalCut) {
+            // ON THE CANONICAL CUT (request universe-directory-40) THE PASS ENDS ON A LANDING: where the island's next
+            // landing - the next tick of the grid of its rate (`nextGridTick`), an event of its own, its merge tick - is
+            // beyond the tick the pass asks of it, it stands where it stands (on rails, short of its due tick by less
+            // than a stride, never stepped to catch up) and the pass is not short (`onCut`).
+            const grid = nextGridTick(h.island.tick, h.island.rate);
+            const own = h.island.nextEvent();
+            if (limit < grid && (own === null || own.tick > limit) && (h.island.mergeTick === null || h.island.mergeTick > limit)) {
+              onCut = true;
+              break;
+            }
+            // FORMATION LOOKS ON THE GRID: its horizon is rounded up to the next landing of the cut (a stride is 4 x
+            // the rate ticks: at rate 1 never more than the horizon, at the physics warp's 4 at most 12 ticks more). The
+            // approach bound is not (`advanceTo`: a member of another island inside the join distance, a run of the
+            // clock): where it falls short of the grid the advance does not move and the island steps, tick by tick,
+            // bounded by its work and `PASS_LANDINGS`, each step a landing its log names.
+            stop = Math.min(limit, Math.max(look, grid));
+          }
+          if (this.advanceTo(h.id, stop) !== null) continue;
         }
         if (steps >= maxSteps || (workLimit !== Infinity && workOf(h.island, contact) - work0 >= workLimit)) break;
         if (bucketed && h.work!.bucket < h.work!.step) break;
@@ -4276,8 +4312,10 @@ export class UniverseHost {
       // island is no overload: the two are one island at that tick.)
       const due = h.island.mergeTick !== null ? Math.min(plan.dueTick, h.island.mergeTick) : plan.dueTick;
       const asked = due - from;
-      // (An island that rests is not short of anything: it is a function of where it stands until something changes it.)
-      const short = h.island.tick < due && plan.heldFor.length === 0 && !resting.has(h);
+      // (An island that rests is not short of anything: it is a function of where it stands until something changes it.
+      // Nor is one that stands on the canonical cut with its next landing beyond its due tick: it is on time there.)
+      const onTime = h.island.tick >= due || (onCut && limit >= due);
+      const short = !onTime && plan.heldFor.length === 0 && !resting.has(h);
       if (catching) {
         // (Brought on by its slice, not measured against its clock: it holds its clock again when it stands at its due tick.)
         if (!short) h.catchUp = false;
@@ -4285,7 +4323,7 @@ export class UniverseHost {
         h.behind = true;
         this.u.holder.fallBehind(h.id, Math.min(dilationOf(asked, h.island.tick - from), 1 - Number.EPSILON), 'overload', this.epochOf(h.id));
         if (plan.overBudget) this.keepOut(h);
-      } else if (!short && h.behind && h.island.tick >= due) {
+      } else if (!short && h.behind && onTime) {
         h.behind = false;
         this.u.holder.holdsAgain(h.id, this.epochOf(h.id));
       }
@@ -4486,6 +4524,7 @@ export class UniverseHost {
     const island = decodeIsland(this.islandDeps, m.bytes);
     if (island.tick !== m.tick) throw new Error(`universe host: the bytes of island "${m.islandId}" are of tick ${island.tick}, not of ${m.tick}`);
     island.recordOps = this.recordOps;
+    island.canonicalCut = this.cut;
     const h: HostedIsland = { id: m.islandId, island, clockId: m.clockId, journal: [], replan: new Set(m.replan), stepRun: 0, opSeq: m.opSeq, behind: false, upkeepTick: m.upkeepTick, terrainWait: false, terrainHold: false, terrainText: null, seq: m.seq, order: this.opened++, checkpointTick: m.tick, journalBytes: 0, stepped: 0, tail: null };
     this.islands.set(h.id, h);
     this.islandsVersion++;
@@ -4552,8 +4591,10 @@ function heldReport(): AdvanceReport {
  * in order. Throws when a rails advance does not land on its recorded tick. Returns the island; compare
  * `hash()` with the live island's.
  */
-export function replayJournal(deps: IslandDeps, checkpoint: Uint8Array, rows: readonly JournalRow[]): Island {
+export function replayJournal(deps: IslandDeps, checkpoint: Uint8Array, rows: readonly JournalRow[], options: { canonicalCut?: boolean } = {}): Island {
   const island = decodeIsland(deps, checkpoint);
+  // (The cut is the host's setting, not state: the journal of a shared host's island is replayed on it, `UniverseHost.cut`.)
+  island.canonicalCut = options.canonicalCut ?? false;
   const resolver = deps.resolver ?? libraryResolver(deps.defs);
   for (const row of rows) if (!replayRow(island, row, resolver, null)) throw new Error(`replay: the island is held for the ground of its body at tick ${island.tick} (a replay that may meet one awaits it: \`restoreHost\`)`);
   return island;

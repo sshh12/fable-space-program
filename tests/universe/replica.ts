@@ -22,7 +22,7 @@ import type { SimEvent } from '@/core/contracts/sim';
 import { decodeFrame, encodeFrame, encodeMessage } from '@/net/codec/framing';
 import { HandleTableIn, HandleTableOut } from '@/net/codec/handles';
 import { quantizePose } from '@/net/codec/quant';
-import { decodeIsland, opOfWire, type Island, type IslandInput } from '@/sim/island';
+import { decodeIsland, nextGridTick, opOfWire, type Island, type IslandInput } from '@/sim/island';
 import type { SeatInput } from '@/universe/host';
 import { HostMessages, controlsOfWire, inputOfCommandEvent, inputsOfControlState, type EnterReason, type MessagesOptions, type SessionKey } from '@/universe/messages';
 import { TPS } from './fixtures';
@@ -83,6 +83,13 @@ export class Replica {
   readonly heardRuns: { first: number; count: number }[] = [];
   private states: { tick: number; slot: number; controls: WireControlState }[] = [];
   private told: { tick: number; event: SimEvent }[] = [];
+  /**
+   * WHERE THE REPLICA LANDS ON RAILS (request universe-directory-40): 'stamps' - at the records' stamps and where it is
+   * asked to stand, as before; 'canonical' - BY THE CANONICAL CUT, at every tick of the grid of its island's rate besides
+   * (src/sim/island/schedule.ts `nextGridTick`, `landingsBetween`), as a shared host lands its islands; the hashes it
+   * keeps are then of the replicated form (`Island.replicatedHash`).
+   */
+  cut: 'stamps' | 'canonical' = 'stamps';
   private out = new HandleTableOut();
   private into = new HandleTableIn();
   private readonly counter = new HandleTableOut();
@@ -224,13 +231,17 @@ export class Replica {
 
   private to(tick: number): void {
     const island = this.island!;
-    for (;;) {
+    // (Every turn moves the island at least a tick: a turn that does not - a step held for its ground - is a fault of
+    // the scene, and the loop ends saying so instead of spinning.)
+    const start = island.tick;
+    for (let turns = 0; ; turns++) {
+      if (turns > 2 * (tick - start) + 64) throw new Error(`replica of ${this.accountId}: ${turns} turns from tick ${start} and not at ${tick} (it stands at ${island.tick})`);
       const now = island.tick;
       expect(this.ops.filter((o) => o.tick < now), 'an operation arrived for a tick the replica has left').toEqual([]);
       for (const m of this.ops.filter((o) => o.tick === now).sort((a, b) => a.seq - b.seq)) island.applyReported({ tick: m.tick, vesselId: m.vesselId, body: opOfWire(m.body, m.tick)!, checksum: m.checksum });
       this.ops = this.ops.filter((o) => o.tick !== now);
       // (The island at a control tick, as it stands there before any input of that tick: what `ServerHashes` took of the server's.)
-      if (this.hashes && now % 4 === 0 && !this.hashes.has(`${island.id}@${now}`)) this.hashes.set(`${island.id}@${now}`, this.entered === now ? null : island.hash());
+      if (this.hashes && now % 4 === 0 && !this.hashes.has(`${island.id}@${now}`)) this.hashes.set(`${island.id}@${now}`, this.entered === now ? null : this.cut === 'canonical' ? island.replicatedHash() : island.hash());
       for (const d of this.due.filter((x) => x.tick <= now).sort((a, b) => a.seq - b.seq)) island.applyInput({ ...d.input, tick: now, accountId: this.accountId, seq: d.seq } as IslandInput);
       this.due = this.due.filter((x) => x.tick > now);
       // The other helms: the control state the frames report at this tick, then the commands the events tell of.
@@ -266,6 +277,7 @@ export class Replica {
           continue;
         }
       }
+      if (this.cut === 'canonical') next = Math.min(next, nextGridTick(now, island.rate));
       if (!island.mustIntegrate()) island.advanceTo(next);
       if (island.tick === now) island.step();
     }

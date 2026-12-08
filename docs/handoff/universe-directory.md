@@ -20,6 +20,33 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F18 (2026-12-08): THE TREE MADE SAFE, WHY F17's CASE NEVER ENDED, THE HOST'S PASS BOUNDED. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **REQUEST -40 (ITEM 2): contact's corrected rule is in (27d08111, 11:53Z). A SHARED HOST LANDS ITS ISLANDS ON THE
+  CANONICAL CUT - COMMITTED (the commit "universe-directory: (F18) A SHARED HOST LANDS ITS ISLANDS ON THE CANONICAL CUT
+  ..."; its hash in the next line of this STATE once made)**: `UniverseHost.cut` (shared and switch
+  `host.cut`) set where `recordOps` is set (the restore's two decodes, a new island, an arrival); `run` ends a pass ON A
+  LANDING (`onCut`: the next tick of the grid `nextGridTick(tick, island.rate)`, an event of its own or its merge tick is
+  beyond the pass's limit: it stands, on time, not short); FORMATION LOOKS ON THE GRID (its horizon rounded up to the
+  next grid tick: at rate 1 never more than the horizon; the approach bound inside `advanceTo` is not rounded: short of
+  the grid the island steps, bounded by its bucket and PASS_LANDINGS); `replayJournal(.., { canonicalCut })`; tests/
+  universe/replica.ts `cut: 'canonical'` on `nextGridTick` (and its loop bounded). CASE tests/universe/canonical-cut.
+  test.ts, two sessions in one island (Ann's and Bob's ferries 600 m apart, both seated), Bob's replica by the cut,
+  passes of 1, 5 and 37 strides each ending one tick of up-time PAST a grid tick: RATE 1 (the live clock; Ann burns and
+  cuts off at a tick every length begins a pass at) and RATE 1,000 THEN 50 (a shared clock of the two - Ann forks, Bob
+  links, follows, jumps onto it; the rules' physicsWarpMax raised to 1,000 so that an island runs there, 40,000 km up;
+  Ann asks 50 mid-flight): at every length the island stands at every tick of its grid (strides 4; 4,000 then 200), ONE
+  replicated hash at each across the lengths, Bob's replica that hash at every landing both stand at (over 300 each),
+  never behind, never a stride short, the same steps; RAILS LANDINGS AT MOST 30 A SECOND OF REAL TIME ON THE GRID plus
+  one a landing its log names (rate 1,000 then 50: 371 in 12.34 s = 370 on the grid + the rate change; c1.log). THE
+  RESTORE (rate 1, passes of 5 strides, restored at the 30th): lands as the live one did at every grid tick after. A
+  host not shared: nothing set. Twin `host.cut` red. PROOF BEFORE THE COMMIT, an export of e53344f0 with the five files
+  laid over (f18/c2.log): typecheck:paths 0 errors; tests/universe, tests/unit/session, boundaries 1,206 passed, 3
+  skipped, 0 red. (`LocalSession`: not shared, nothing set; the golden flight on the commit's export follows.)
+  **A FINDING BY READING,
+  NOT MEASURED: A CLOCK'S JUMP (U8, U9) UNDER THE CUT IS ONE LANDING A STRIDE** - `land` rails the island toward the
+  tick the directory holds it at "in one advance", and the island under the cut never passes the next tick of its grid:
+  at rate 1 a jump of an hour is 108,000 landings with a look each (two passes at PASS_LANDINGS, the island behind
+  meanwhile), a jump of 30 days 7.8e7. A jump would need to be a landing of its own (a record of the log both sides
+  read), the island's and the wire's to decide: FOR THE LEAD.
 - **ITEM 1 FOUND (by reading; 11:45Z): F17's CASE DID NOT SPIN ON THE CUT, IT ASKED FOR 29.7 YEARS IN ONE PASS.**
   out/scratch/universe-directory/f17/probe/canonical-cut.test.ts line 70, `const base = (start * 1000) / TPS + 0.001`,
   takes the live tick (counted from the epoch, 112,588,900,000 ticks: tests/universe/fixtures.ts `EPOCH`) for a tick of
@@ -27,7 +54,11 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   two-member island to go about 1.126e11 ticks in ONE `run`; the island lands (and the host looks, `upkeep`) at every
   control tick under contact's 0563925c rule (about 2.8e10 landings), or at every formation horizon without it (at most
   1,200 ticks: about 9.4e7). `UniverseHost.run`'s loop (`while (... h.island.tick < limit)`) has no bound of its own.
-  Not the island's "does not move" clause: where `advanceTo` does not move, the loop steps (it progresses). The lead's
+  Not the island's "does not move" clause: where `advanceTo` does not move, the loop steps (it progresses).
+  CORROBORATED BY THE JOB ITSELF (it ended at 12:19Z after 5,238 s, f17/k6.log): each test red on "RangeError: Map
+  maximum size exceeded" at the case's own tap (line 58, a Map of one entry a control tick) INSIDE ONE `runAwaited`
+  (line 84, the first pass), the stack through `UniverseHost.run` -> `step`: the first pass had carried the island
+  past 2^24 = 16,777,216 control ticks (6.7e7 ticks), stepping, when the Map overflowed. The lead's
   expectation, tested by reading: "no progress" - NO (every turn of the loop moves the island or looks at a tick not
   yet looked at: `land` and `advanceTo` return non-null only when the island moved, `upkeep` sets `upkeepTick`, a step
   moves or ends the pass); "30 landings a simulated second" - YES, and no bound on how many seconds a pass asks.

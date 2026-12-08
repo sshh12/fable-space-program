@@ -108,7 +108,7 @@ async function flight(scene: 'pieces' | 'craft', passes: number): Promise<Flight
   out.clockText = told?.text ?? null;
   const h = rg.host.islands.get(a.islandId)!;
   out.live = h.island.hash();
-  out.replayed = replayJournal(rg.host.islandDeps, checkpoint.bytes, rg.host.journalOf(a.islandId, checkpoint.journalIndex)).hash();
+  out.replayed = replayJournal(rg.host.islandDeps, checkpoint.bytes, rg.host.journalOf(a.islandId, checkpoint.journalIndex), { canonicalCut: h.island.canonicalCut }).hash();
   rg.host.dispose();
   return out;
 }
