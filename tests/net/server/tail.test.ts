@@ -5,7 +5,7 @@
  * (seeds 31, 58, 82) and the suspects were two: the WRITER's turn, and the ISOLATE's pass held up by the ground of
  * a site that is named for the first time. This suite reads both where they stand, with nobody killed:
  *
- *   - a pilot under thrust alone for fifteen seconds: the store's own account of every transaction (`lag`: hand-over
+ *   - a pilot under thrust alone for four minutes (`ALONE_S`): the store's own account of every transaction (`lag`: hand-over
  *     to durable of its oldest batch; `commit`), the isolate's passes (their length, HOW LATE each began);
  *   - a reservation on the OTHER site, whose ground the isolate loads at that moment; a second one there (the site
  *     is held now); one on the pilot's own site: for each the answer's latency, the transactions of its second, the
@@ -14,10 +14,12 @@
  *
  *   STACK_NAME=fsp-server-persistence NET=1 STACK_GAME_ACCOUNTS_PER_ADDRESS_HOUR=1000 npm run stack -- --fresh --rules=default -- npx vitest run tests/net/server/tail.test.ts
  *
- * WHAT IT HOLDS (asserted): every reservation is seated; no transaction's oldest batch was older than the row's
- * 250 ms less one control tick when it became durable, in ninety-nine of a hundred (`TAIL_ASSERT=0` only prints:
- * the reading of a server before the writer's cure). The numbers: out/scratch/server-persistence/tail.json. HOST
- * NUMBERS, never a pinned-image or deployed number.
+ * WHAT IT HOLDS (asserted): every reservation is seated; the run made at least 1,000 transactions' ages (`ALONE_S`,
+ * four minutes under thrust alone: the precondition); no transaction's oldest batch was older than the row's 250 ms
+ * less one control tick when it became durable, in ninety-nine of a hundred; and THE LARGEST of them with the control
+ * tick its pass stepped is within the kill row's 250 ms (what a player can lose), a line of its own (the two lines
+ * soft: both are read in every run; `TAIL_ASSERT=0` only prints). The numbers: out/scratch/server-persistence/
+ * tail.json. HOST NUMBERS, never a pinned-image or deployed number.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,10 +32,22 @@ import { WireClient } from './client';
 import { ops, recordScript, SCENARIO, ScriptPlayer, type Ops } from './script';
 import { endpoints, servedCommit, sleep, until } from './stack';
 
-const SCRIPT_S = 70;
+/**
+ * THE FLIGHT ALONE, s (`TAIL_ALONE_S`). THE LEAD'S DECISION OF 2026-12-08 (builder 17's item 5): A 99TH PERCENTILE IS
+ * READ FROM AT LEAST 1,000 AGES (`SAMPLES_MIN`), and a run of one commit and one shape gives them itself: the writer
+ * makes about four transactions a second while a pilot is under thrust, so four minutes alone and the rest of the
+ * suite make some 1,050 (builder 16's runs made 170 to 176, and the statistic was the second largest of them). Not a
+ * pool of runs: a stack serves HEAD, and two runs a few minutes apart are seldom of one commit on this machine.
+ */
+const ALONE_S = Number(process.env.TAIL_ALONE_S ?? 240);
+/** The ascent's script covers the whole flight: the climb to T+8 s, the flight alone and the reservations. */
+const SCRIPT_S = ALONE_S + 40;
+const SAMPLES_MIN = 1000;
 const CONTROL_MS = (CONTROL_TICK_STEPS * 1000) / TICKS_PER_SECOND;
 /** The row's bound on a batch's age when it is durable: 250 ms less the control tick its pass stepped. */
 const BOUND_MS = 250 - CONTROL_MS;
+/** THE KILL ROW's 250 ms (what a player can lose), a line of its own on the LARGEST age (the lead's decision): the largest age and the control tick its pass stepped. */
+const ROW_MS = 250;
 const ASSERT = process.env.TAIL_ASSERT !== '0';
 
 type StoreLag = Ops['store'] & { lagP50: number | null; lagP99: number | null; lagMax: { ms: number; commitMs: number; waitedMs: number; batches: number; rows: number } | null; lagRecent: number[]; commitRecent: number[] };
@@ -94,19 +108,19 @@ describe('the reservation tail of the kill row, without a kill: combined shape, 
     try {
       await until('the pilot at T+8 s', () => player.at(8 * TICKS_PER_SECOND), 120_000, 20);
 
-      // ---- THE FLIGHT ALONE, fifteen seconds.
+      // ---- THE FLIGHT ALONE, `ALONE_S` seconds.
       const a = await ops();
       gap.max = 0;
       const lateAlone: number[] = [];
       const passAlone: number[] = [];
-      for (let i = 0; i < 15; i++) {
+      for (let i = 0; i < ALONE_S; i++) {
         await sleep(1000);
         const o = await ops();
         lateAlone.push((o.shard as unknown as { lateMax?: number } | null)?.lateMax ?? 0);
         passAlone.push(o.shard?.passMax ?? 0);
       }
       const b = await ops();
-      report.alone = { seconds: 15, transactions: b.store.transactions - a.store.transactions, lagP50Ms: round(storeOf(b).lagP50), lagP99Ms: round(storeOf(b).lagP99), lagMax: storeOf(b).lagMax, commitP50Ms: round(b.store.commitP50), commitP99Ms: round(b.store.commitP99), passMaxMs: round(Math.max(...passAlone)), lateMaxMs: round(Math.max(...lateAlone)), longestWithoutAFrameMs: round(gap.max), slowPasses: slowOf(b).filter((s) => s.upMs > (a.shard?.upMs ?? 0)) };
+      report.alone = { seconds: ALONE_S, transactions: b.store.transactions - a.store.transactions, lagP50Ms: round(storeOf(b).lagP50), lagP99Ms: round(storeOf(b).lagP99), lagMax: storeOf(b).lagMax, commitP50Ms: round(b.store.commitP50), commitP99Ms: round(b.store.commitP99), passMaxMs: round(Math.max(...passAlone)), lateMaxMs: round(Math.max(...lateAlone)), longestWithoutAFrameMs: round(gap.max), slowPasses: slowOf(b).filter((s) => s.upMs > (a.shard?.upMs ?? 0)) };
       write();
 
       // ---- THE RESERVATIONS: the other site (its ground is loaded now), the other site again (held), the pilot's own site (held).
@@ -152,13 +166,20 @@ describe('the reservation tail of the kill row, without a kill: combined shape, 
       const end = await ops();
       const s = storeOf(end);
       // (`reserve`: what the writer kept of its interval at the end and its measured parts, server/db/reserve.ts; `uptimeS`: the transactions a second are `transactions / uptimeS`.)
-      report.whole = { transactions: end.store.transactions, uptimeS: (end as { uptimeS?: number }).uptimeS ?? null, lagP50Ms: round(s.lagP50), lagP99Ms: round(s.lagP99), lagMax: s.lagMax, commitP50Ms: round(end.store.commitP50), commitP99Ms: round(end.store.commitP99), reserve: (end.store as { reserve?: unknown }).reserve ?? null, destroyed: pilot.of('event').filter((m) => m.event.type === 'partDestroyed').length };
+      const samples = (end.store as { lagSamples?: number }).lagSamples ?? 0;
+      report.whole = { transactions: end.store.transactions, lagSamples: samples, largestAgePlusControlTickMs: s.lagMax ? round(s.lagMax.ms + CONTROL_MS) : null, rowMs: ROW_MS, uptimeS: (end as { uptimeS?: number }).uptimeS ?? null, lagP50Ms: round(s.lagP50), lagP99Ms: round(s.lagP99), lagMax: s.lagMax, commitP50Ms: round(end.store.commitP50), commitP99Ms: round(end.store.commitP99), reserve: (end.store as { reserve?: unknown }).reserve ?? null, destroyed: pilot.of('event').filter((m) => m.event.type === 'partDestroyed').length };
       write();
       console.log(JSON.stringify(report, null, 1));
-      if (ASSERT) expect(s.lagP99!, `the 99th percentile of a batch's age when it is durable (the row's 250 ms less a control tick; the largest: ${JSON.stringify(s.lagMax)})`).toBeLessThanOrEqual(BOUND_MS);
+      // THE PRECONDITION: the percentile is read from at least `SAMPLES_MIN` ages (the store keeps every one of the run).
+      expect(samples, `the ages the 99th percentile is read from (the store's; ${end.store.transactions} transactions)`).toBeGreaterThanOrEqual(SAMPLES_MIN);
+      if (ASSERT) {
+        expect.soft(s.lagP99!, `the 99th percentile of a batch's age when it is durable, of ${samples} (the row's 250 ms less a control tick; the largest: ${JSON.stringify(s.lagMax)})`).toBeLessThanOrEqual(BOUND_MS);
+        // THE LARGEST AGE, A LINE OF ITS OWN (what a player can lose at a kill: that batch and the control tick its pass stepped).
+        expect.soft(s.lagMax!.ms + CONTROL_MS, `the largest age of ${samples} and a control tick against the kill row's ${ROW_MS} ms: ${JSON.stringify(s.lagMax)}`).toBeLessThanOrEqual(ROW_MS);
+      }
     } finally {
       clearInterval(pump);
       pilot.stop();
     }
-  }, 600_000);
+  }, 900_000);
 });

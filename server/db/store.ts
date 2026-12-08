@@ -132,8 +132,8 @@ export interface StoreStats {
   commitMs: number[];
   /**
    * HOW OLD THE OLDEST BATCH OF EACH OF THE LAST TRANSACTIONS WAS WHEN IT BECAME DURABLE, ms (newest last; at most
-   * 512): hand-over to durable, the wait for its turn and the commit together. It is what a kill can roll back of
-   * a flight, less the control tick the batch's own pass stepped (the kill row's 250 ms is a bound on THIS).
+   * `LAG_KEPT`): hand-over to durable, the wait for its turn and the commit together. It is what a kill can roll back
+   * of a flight, less the control tick the batch's own pass stepped (the kill row's 250 ms is a bound on THIS).
    */
   lagMs: number[];
   /** The largest such age since the start, with the commit's own length, how long its oldest batch had waited for its turn and what the transaction held. */
@@ -143,6 +143,14 @@ export interface StoreStats {
 }
 
 const WORLDLINE_KIND: Record<WorldlineRow['kind'], number> = { conic: 0, arc: 1, landed: 2, forecast: 3 };
+
+/**
+ * How many transactions' ages the store keeps (`StoreStats.lagMs`, newest last). THE LEAD'S DECISION OF 2026-12-08
+ * (builder 17's item 5): a 99th percentile of the age is read from at least 1,000 of them - one in a hundred is then
+ * the tenth largest, where about 170 made it the second largest and one slow commit took it over the line - so the
+ * game process's account (`/ops.json`: `lagP99` over what is kept) holds a run of four minutes at four a second.
+ */
+export const LAG_KEPT = 4096;
 const CLOCK_KIND: Record<string, number> = { live: 0, cohort: 1, private: 2, shared: 3 };
 const PAD_STATE: Record<string, number> = { reserved: 0, occupied: 1, safing: 2, done: 3 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -453,7 +461,7 @@ export class PgStore implements UniverseStorage {
         // (Hand-over to durable of the transaction's oldest batch: the wait for its turn and the commit.)
         const lag = end - handed;
         this.stats.lagMs.push(lag);
-        if (this.stats.lagMs.length > 512) this.stats.lagMs.shift();
+        if (this.stats.lagMs.length > LAG_KEPT) this.stats.lagMs.shift();
         if (this.stats.lagMax === null || lag > this.stats.lagMax.ms) this.stats.lagMax = { ms: lag, commitMs: ms, waitedMs: t0 - handed, batches: batches.length, rows: this.stats.rows - rowsBefore };
         this.opts.onDurable?.(this.durableSeq);
       } catch (e) {
