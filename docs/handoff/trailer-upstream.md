@@ -9,10 +9,15 @@ not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
 
 | Step | What | Status | Commits |
 |---|---|---|---|
-| 1 | bugfixes.diff: B01, B02 (reworked), B36, B28 | under way | - |
-| 2 | assets.diff: docking hardware (moves the definitions' hash) | not started | - |
-| 3 | tooling.diff: tools/footage | not started | - |
-| 4 | footage-hooks.diff (without the sky hunk) | not started | - |
+| 1 | bugfixes.diff: B01, B02 (reworked), B36, B28 | committed | c3585759 B01; f2c3ee13, 2f7c018d, 9c75d828 B02; 3fd395fb B36; d439242f B28 |
+| 2 | assets.diff: docking hardware (moves the definitions' hash) | committed; look done; golden unmoved | 88609907 |
+| 3 | tooling.diff: tools/footage | committed | d519f8ec |
+| 4 | footage-hooks.diff (without the sky hunk) | committed | 30443505 |
+
+B36 MOVES PIXELS OF THE IMAGE GATE (seen first by the core's first-frame round on d37618bc, docs/handoff/first-frame.md):
+the countdown slot's fixed width (4.2em -> 6.6em) shifts the HUD orbit panel's two apsis lines sideways in
+`sweep-hud-leo`, `sweep-separation-debris`, `sweep-rails-warp` and, within their tolerance's view, `sweep-map-translunar`
+and `sweep-lunar-orbit`. Not re-recorded (the lead's act); told to the lead.
 
 ## Notes as they come
 
@@ -85,6 +90,15 @@ not regenerated). Decisions: docs/qa/v2/trailer-platform-feedback.routing.md.
   every unit run) behind `describe.skipIf(process.env.FOOTAGE_BOTS !== '1')`, with five.test.ts's
   `expect(first.defsHash).toBe(hashLibrary(defs))` back; `NET=1 npx vitest run` of it: 1 skipped. trailer.mjs keeps
   the FFMPEG_DIR fallback path that tools/footage/edit.mjs already has.
+- BROWSER LOOK (gpu-shared, the vehicle lab's ad-hoc spec, pages of d519f8ec = the assets committed): VEH_ADHOC with
+  `vehicle=solstice-kestrel` / `solstice-atoll`, `scene=lowOrbit&place=space`, `only=` the spacecraft's parts that
+  have a model (the Kestrel LF after its tower, adapter and fairing are gone; the Atoll without its adapter and
+  fairing), `sunv=0.6,0.45,0.66&fov=45`. Four pictures, looked at, no page error, `notShown` 0:
+  out/screens/vehicle/adhoc-trailer-upstream-kestrel-lf.png (the whole craft: capsule, port with three petals, the
+  service module's radiators, two RCS quads in view), adhoc-trailer-upstream-kestrel-port.png (the type C port from
+  above: collar, hooks in the trough, three petals, the bore and the hatch target), adhoc-trailer-upstream-atoll.png
+  (the core: blankets, frames, solar panels, rails, a side port facing the camera, the forward port),
+  adhoc-trailer-upstream-atoll-ports.png (the forward type H port with four petals and two side type C ports).
 - GOLDEN FLIGHT after the assets (at-head of 88609907, `MISSION=1 ... at-head.mjs -- npx vitest run`: the npm
   script's runner names node_modules under the export and cannot run there): 38 of 39; the step count (596,915) and
   the state hash (d534fd6218d2189d) lines of full-mission.test.ts PASS; the one red is its line 526, the tile sets'
