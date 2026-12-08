@@ -8,6 +8,19 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 16, LAST (section 21): **THE STEP IS BUILT, COMMITTED AND PROVEN ON ITS EXPORTS: ISLAND CODEC VERSION 6
+  (reads 1 to 6, writes 6), VESSEL CODEC VERSION 5.** 13500671 item 0 (island-v5b.bin, by 12755bff's export); 6bd3fa89 item 1
+  (`settle`, `clearing` island inputs; `Island.settle` / `setClearing` thin senders); d4ae7194 item 2 (way 2: the ended ids kept
+  by every vessel that holds a craft of their lineage; the island's set gone; `Island.retire` KEPT, distributing, for journal
+  rows of before) and ce6607a9 its corpus (16 blobs of version 5 from d4ae7194's export; pins 44 -> 60); 162beaaa item 3
+  (island-v6.bin by d4ae7194's export). GOLDEN FLIGHT on 6bd3fa89 and d4ae7194: 38 of 39, 596,915 steps, d534fd6218d2189d
+  held. GATE on 162beaaa's export: 2,240 passed, 10 red - the 8 known (slots 30 m, weldRing, transport, wreckStream x4,
+  headSnapshot) and TWO NEW OF OTHER PACKAGES, BOTH BY DESIGN OF THE STEP, each with its request: **tests/universe/commit-weld
+  .test.ts:110** `retiredIds().length` expected 1, got 0 (since d4ae7194: a weld of a piece of a lineage no member holds keeps
+  nothing; request universe-directory-41) and **tests/unit/server/decodeSweep.test.ts:200** `record.defsHash` not to be
+  '1aae3360d5920410' (since 162beaaa: the rollout case reads island-v6.bin, which is this build's version and library; request
+  server-persistence-18). **src/universe/messages.ts:1793 DOES NOT TYPE-CHECK since 6bd3fa89** (two names for `UNCARRIED`;
+  request universe-directory-41, first change). Request contact-docking-10 (server-persistence) not begun: not in the order.
 - 2026-12-08, builder 16, RUNNING (section 21): **ITEM 2 COMMITTED: d4ae7194 WAY 2 (vessel codec 5, island codec 6) and
   ce6607a9 the corpus of version 5 (44 pins -> 60).** THE GOLDEN FLIGHT ON d4ae7194's EXPORT DID NOT MOVE: 38 of 39, 596,915
   steps, d534fd6218d2189d (:526 the one red; `b16/mission-d4ae7194.log`). The gate on ce6607a9's export: RUNNING. Item 3 (the
@@ -3704,3 +3717,38 @@ and an assembly's are never derived again and are kept by nobody.
   16 entries added, none changed. tools/dev/guard-pins: 44 pins before, 60 after (the 16 added, none replaced).
 - Request universe-directory-41, second part: what src/universe no longer needs (`retiredWith`, the `retired` of an add row,
   carrying `retiredIds()` into another island); harmless while it stays.
+- WHERE I DEPARTED FROM THE ORDER: "`Island.retire` goes" - IT STAYS, as a distributor: src/universe calls it (its `add` and
+  the replay of stored `add` rows and `host|retired/<vessel>` documents), and those rows exist; it now gives each id to the
+  members that can derive it and returns the dropped. It can go when universe-directory says no stored row needs it.
+- WHY THE LINEAGE AND NOT THE PART: a record kept only by the vessel that holds a part named r is lost when that part leaves
+  the lineage (welded into another wreck), and a part of the same name may enter the lineage later by a weld (instance names
+  repeat across launches of one vehicle): the id would be issued again. Kept by the lineage, it is lost only when no craft of
+  the lineage is left. COST: every member of a lineage keeps that lineage's records (in a pile of one wreck, pieces x ended
+  roots); a weld of a piece into another wreck's keeps nothing. `shareEnded` walks every member at every `add` (O(members)).
+- THE VERSION-6 LAYOUT CHANGED BETWEEN 6bd3fa89 AND d4ae7194 (the retired list left the body): one version for the step,
+  nothing stored version-6 bytes between (as version 5 was for review 2's round).
+
+### 21.3 Item 3: THE VERSION-6 FIXTURE (162beaaa; tests and fixtures only)
+
+`fixtures/island-v6.bin` (9,587 bytes, body hash b1565c06f089ccf6) written BY THE EXPORT OF d4ae7194 (`b16/write-v6.test.ts`,
+the fixtures' frozen vehicles): a tower that welded the cover of its own wreck "wreck-w" in another island (a vessel budget
+of one there) MOVED IN BY VALUE, keeping the cover's ended id; the stack "alpha" flown by pilot-c keeping an id the host handed
+in ("nobody~x" dropped); "beta" in a clearing pair with alpha (made by the thin sender); QUEUED: pilot-c's levers (+5), A SETTLE
+of beta (+7), A CLEARING of alpha and the tower made (+9), the clearing of alpha and beta taken away (+20).
+`fixtureV6.test.ts` (3): the record; decoded to the island (every member's state hash and ended ids) and written again byte
+for byte; 600 ticks on to the writer's record (the settle and the clearings applied).
+
+### 21.4 The proofs, and what was not run
+
+- 13500671 (item 0): fixtureV1..V5 on its export 20 passed (`b16/fixtures-13500671.log`).
+- 6bd3fa89 (item 1): golden flight on its export 38 of 39, :524 596,915 steps and :525 d534fd6218d2189d passed, :526 the tile
+  identity the one red (`b16/mission-6bd3fa89.log`); the gate on its export 2,223 passed, 8 red, all known (`b16/gate-6bd3fa89.log`).
+- d4ae7194 (item 2): golden flight on its export the same 38 of 39 at d534fd6218d2189d (`b16/mission-d4ae7194.log`); its own
+  suites before the commit 610 passed and the one corpus row red (no blob of version 5 until ce6607a9).
+- ce6607a9 (corpus): the gate on its export 2,238 passed, 9 red: the 8 known and commit-weld:110 (`b16/gate-ce6607a9.log`).
+- 162beaaa (item 3): the gate on its export 2,240 passed, 10 red: the 9 above and decodeSweep:200 (`b16/gate-162beaaa.log`).
+- RED BEFORE: the way-2 law across islands was asserted the other way round before d4ae7194 (islandBytes' "takes none with it":
+  a welded piece put into another island WAS issued the ended id); retiredGrowth asserted growth (19.7 B a weld). The carrier
+  cases of settle and clearing cannot run before 6bd3fa89 (no such kind: the codec refuses it). No separate red-before run.
+- NOT RUN: tests/net and the browser; tests/unit/fleet; the universe's restore lane and mirror beyond tests/universe; the
+  client's replica with the carrier (netcode-client-8); a measure of `shareEnded`'s cost at a host's add of hundreds of pieces.
