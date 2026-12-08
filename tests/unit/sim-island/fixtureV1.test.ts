@@ -11,15 +11,16 @@
  *
  * THIS BUILD decodes it; the island then hashes as its version-2 body; it steps on, tick for tick, as the same
  * island encoded anew and decoded does; and it arrives where the writing commit's code took it, to the bit of
- * every vessel (while the definitions are the ones it was written under).
+ * every vessel - UNDER THE PARTS AND VEHICLES IT WAS WRITTEN UNDER, WHICH IT CARRIES BESIDE IT (fixtures/island-defs.json,
+ * `fixtureLibrary`: builder 15, after c9b6ff59 moved a product vehicle it names), never data/defs' of the day.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { hashLibrary } from '@/core/defs/hash';
 import { decodeIsland, ISLAND_CODEC_VERSION, islandHash, type AdvanceReport, type Island } from '@/sim/island';
 import { encodeVessel, hashBytes } from '@/sim/vessel';
+import { fixtureLibrary } from './fixtureDefs';
 import { loadLibrary, PILOT, setup, type Setup } from './helpers';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -43,7 +44,7 @@ let s: Setup;
 let bytes: Uint8Array;
 let record: FixtureRecord;
 beforeAll(async () => {
-  s = setup(await loadLibrary());
+  s = setup(fixtureLibrary(await loadLibrary()));
   bytes = new Uint8Array(fs.readFileSync(path.join(dir, 'island-v1.bin')));
   record = JSON.parse(fs.readFileSync(path.join(dir, 'island-v1.json'), 'utf8')) as FixtureRecord;
 });
@@ -97,11 +98,10 @@ describe('a version-1 island blob written by the codec of before the version ste
     }
     expect(restored.encode()).toEqual(anew.encode());
     // THE FLIGHT OF THE WRITING COMMIT: the same events at the same ticks, every vessel to the bit, the same seats -
-    // WHATEVER THE DAY'S DEFINITIONS ARE (review 2: the guard that skipped this when the library's hash had moved held
-    // nothing). A vessel's bytes state the definitions hash they are written under: every vessel is held to the record
-    // in the record's own label (`describeIsland`); the frozen fields of the parts it flies with cannot have moved (the
-    // rule of frozen definitions, docs/PACKAGE_RULES.md 7a), and a move of one is a red here, as it should be.
-    if (hashLibrary(s.defs) !== record.defsHash) console.log(`fixtures/island-v1: written under definitions ${record.defsHash}, this build's are ${hashLibrary(s.defs)}: held in the record's label`);
+    // WHATEVER THE DAY'S PRODUCT DEFINITIONS ARE (review 2: a guard that skipped this when the library had moved held
+    // nothing; c9b6ff59: a product vehicle's change moved it). The island is decoded and flown under the parts and vehicles
+    // it was written under, frozen beside it (`fixtureLibrary`); every vessel is held to the record in the record's own
+    // label (`describeIsland`: a vessel's bytes state the definitions hash they are written under).
     expect(events).toEqual(record.flownOnByTheWritingCommit.events);
     expect(describeIsland(restored)).toEqual(record.flownOnByTheWritingCommit.after);
     // The ferry's pilot is aboard the assembly in HER craft (the station's seat took its helm before the dock): she leaves an undock in her ferry.

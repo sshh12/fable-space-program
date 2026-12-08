@@ -19,9 +19,11 @@
  * them apart - so NEITHER IS WELDABLE now (the writing code's weld rule took both); every other member's weldability is as
  * written. Written again in version 3 it is the blob, byte for byte, IN THE RECORD'S OWN DEFINITIONS LABEL (every member's
  * vessel bytes and the header state the definitions hash they were written under: this build's label is put back to the
- * record's, whatever the day's library is). It steps on, tick for tick, as the same island encoded anew and decoded does;
- * and it arrives where the writing code took it (no weld was made in those 600 ticks under either rule), to the bit of
- * every vessel in the record's label, the copies' weldability as this build reads it - WHATEVER THE DAY'S DEFINITIONS ARE.
+ * record's). It steps on, tick for tick, as the same island encoded anew and decoded does; and it arrives where the
+ * writing code took it (no weld was made in those 600 ticks under either rule), to the bit of every vessel in the
+ * record's label, the copies' weldability as this build reads it - WHATEVER THE DAY'S PRODUCT DEFINITIONS ARE: it is read
+ * and flown under the parts and vehicles it was written under, which it carries beside it (fixtures/island-defs.json,
+ * `fixtureLibrary`: builder 15, after c9b6ff59 moved a product vehicle it names), never data/defs'.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +34,7 @@ import { decodeIsland, ISLAND_CODEC_VERSION, islandHash, type AdvanceReport, typ
 import { encodeIsland } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
 import { encodeVessel, hashBytes } from '@/sim/vessel';
+import { fixtureLibrary } from './fixtureDefs';
 import { input, loadLibrary, PILOT, relabelDefs, setup, type Setup } from './helpers';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -69,7 +72,7 @@ let s: Setup;
 let bytes: Uint8Array;
 let record: FixtureRecord;
 beforeAll(async () => {
-  s = setup(await loadLibrary());
+  s = setup(fixtureLibrary(await loadLibrary()));
   bytes = new Uint8Array(fs.readFileSync(path.join(dir, 'island-v3.bin')));
   record = JSON.parse(fs.readFileSync(path.join(dir, 'island-v3.json'), 'utf8')) as FixtureRecord;
 });
@@ -139,8 +142,7 @@ describe('a version-3 island blob written by the codec of before the step to ver
       expect(told(restored, r), `tick +${i}`).toBe(want);
     }
     expect(restored.encode()).toEqual(anew.encode());
-    // Held WHATEVER THE DAY'S DEFINITIONS ARE (review 2): every vessel in the record's own label (`describeIsland`).
-    if (hashLibrary(s.defs) !== record.defsHash) console.log(`fixtures/island-v3: written under definitions ${record.defsHash}, this build's are ${hashLibrary(s.defs)}: held in the record's label`);
+    // Held WHATEVER THE DAY'S PRODUCT DEFINITIONS ARE (review 2; c9b6ff59): flown under its own frozen definitions, every vessel in the record's own label (`describeIsland`).
     expect(events).toEqual(record.flownOnByTheWritingCommit.events);
     expect(describeIsland(restored)).toEqual(asVersion4(record.flownOnByTheWritingCommit.after));
   });

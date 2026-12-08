@@ -11,7 +11,9 @@
  *
  * THIS BUILD decodes it to the island it was written from (the control point with it); written again it is the blob, byte
  * for byte, in the record's own definitions label; it steps on as the same island encoded anew and decoded does, and
- * arrives where the writing code took it, to the bit of every vessel in the record's label - whatever the day's definitions.
+ * arrives where the writing code took it, to the bit of every vessel in the record's label - whatever the day's product
+ * definitions: it is read and flown under the parts and vehicles of the library it was written under (its record's
+ * commit's), which it carries beside it (fixtures/island-defs.json, `fixtureLibrary`), never data/defs'.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +24,7 @@ import { decodeIsland, ISLAND_CODEC_VERSION, islandHash, type AdvanceReport, typ
 import { encodeIsland } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
 import { encodeVessel, hashBytes } from '@/sim/vessel';
+import { fixtureDefs, fixtureLibrary } from './fixtureDefs';
 import { loadLibrary, PILOT, relabelDefs, setup, type Setup } from './helpers';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -48,7 +51,7 @@ let s: Setup;
 let bytes: Uint8Array;
 let record: FixtureRecord;
 beforeAll(async () => {
-  s = setup(await loadLibrary());
+  s = setup(fixtureLibrary(await loadLibrary()));
   bytes = new Uint8Array(fs.readFileSync(path.join(dir, 'island-v5.bin')));
   record = JSON.parse(fs.readFileSync(path.join(dir, 'island-v5.json'), 'utf8')) as FixtureRecord;
 });
@@ -70,6 +73,8 @@ describe('a version-5 island blob written by the export of the commit that close
     expect([bytes[4], bytes[5]]).toEqual([5, 0]);
     expect(bytes.length).toBe(record.bytes);
     expect(islandHash(bytes)).toBe(record.hashOfVersion5Body);
+    // THE FIXTURES' DEFINITIONS ARE THOSE OF THE LIBRARY THIS BLOB WAS WRITTEN UNDER: the same commit, the same library hash.
+    expect([fixtureDefs().commit, fixtureDefs().library]).toEqual([record.commit, record.defsHash]);
   });
 
   it('this build decodes it to the island it was written from, the stack pilot\'s control point with it; written again it is the blob, byte for byte', () => {
@@ -95,7 +100,7 @@ describe('a version-5 island blob written by the export of the commit that close
       expect(told(restored, r), `tick +${i}`).toBe(want);
     }
     expect(restored.encode()).toEqual(anew.encode());
-    if (hashLibrary(s.defs) !== record.defsHash) console.log(`fixtures/island-v5: written under definitions ${record.defsHash}, this build's are ${hashLibrary(s.defs)}: held in the record's label`);
+    // Held whatever the day's product definitions are (c9b6ff59): flown under its own frozen definitions, every vessel in the record's own label.
     expect(events).toEqual(record.flownOnByTheWritingCommit.events);
     expect(describeIsland(restored)).toEqual(record.flownOnByTheWritingCommit.after);
   });

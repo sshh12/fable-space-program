@@ -14,15 +14,16 @@
  * THIS BUILD (version 3) decodes it: nothing protected, every nascent pair born of a separation (what version 2
  * treated every one as: the undock's pair too); it then hashes as its version-3 body; it steps on, tick for tick, as
  * the same island encoded anew and decoded does; and it arrives where the writing code took it, to the bit of every
- * vessel (while the definitions are the ones it was written under).
+ * vessel - under the parts and vehicles it was written under, which it carries beside it (fixtures/island-defs.json,
+ * `fixtureLibrary`), never data/defs' of the day.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { hashLibrary } from '@/core/defs/hash';
 import { decodeIsland, ISLAND_CODEC_VERSION, islandHash, type AdvanceReport, type Island } from '@/sim/island';
 import { encodeVessel, hashBytes } from '@/sim/vessel';
+import { fixtureLibrary } from './fixtureDefs';
 import { loadLibrary, PILOT, setup, type Setup } from './helpers';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -48,7 +49,7 @@ let s: Setup;
 let bytes: Uint8Array;
 let record: FixtureRecord;
 beforeAll(async () => {
-  s = setup(await loadLibrary());
+  s = setup(fixtureLibrary(await loadLibrary()));
   bytes = new Uint8Array(fs.readFileSync(path.join(dir, 'island-v2.bin')));
   record = JSON.parse(fs.readFileSync(path.join(dir, 'island-v2.json'), 'utf8')) as FixtureRecord;
 });
@@ -100,8 +101,7 @@ describe('a version-2 island blob written by the codec of before the step to ver
       expect(told(restored, r), `tick +${i}`).toBe(want);
     }
     expect(restored.encode()).toEqual(anew.encode());
-    // Held WHATEVER THE DAY'S DEFINITIONS ARE (review 2): every vessel in the record's own label (`describeIsland`), as fixtureV1.
-    if (hashLibrary(s.defs) !== record.defsHash) console.log(`fixtures/island-v2: written under definitions ${record.defsHash}, this build's are ${hashLibrary(s.defs)}: held in the record's label`);
+    // Held WHATEVER THE DAY'S PRODUCT DEFINITIONS ARE (review 2; c9b6ff59): flown under its own frozen definitions, every vessel in the record's own label (`describeIsland`), as fixtureV1.
     expect(events).toEqual(record.flownOnByTheWritingCommit.events);
     expect(describeIsland(restored)).toEqual(record.flownOnByTheWritingCommit.after);
   });
