@@ -84,7 +84,8 @@ async function meet(closing: number, watcher: boolean, passes: number, leaves: n
     for (const accountId of sessions) {
       if (!rg.u.pilots.has(accountId)) continue;
       const messages: ServerMessage[] = feed.take(accountId);
-      const ops = messages.filter((m): m is IslandOpMessage => m.type === 'islandOp').map((m) => words(m.tick, m.body.op, m.vesselId));
+      // (The operations; the records of the step schedule, protocol 9, are no operation of the island's report: ./step-schedule.test.ts.)
+      const ops = messages.filter((m): m is IslandOpMessage => m.type === 'islandOp' && m.body.op !== 'stepped').map((m) => words(m.tick, m.body.op, m.vesselId));
       let list = out.handed.get(accountId);
       if (!list) out.handed.set(accountId, (list = []));
       list.push(...ops);

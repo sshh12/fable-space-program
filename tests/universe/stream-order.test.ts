@@ -61,7 +61,8 @@ describe('the order of the stream: a frame of tick T is made after, and handed a
       // ASKED FOR A FRAME BEFORE TAKING: nothing is given while an operation waits.
       const early = { key: feed.key('ann'), delta: key ? feed.delta('ann', key, quantizePose) : null };
       const batch = ann.sync('none');
-      const ops = batch.filter((m): m is IslandOpMessage => m.type === 'islandOp');
+      // (The operations; the records of the step schedule, protocol 9, are counted apart by the replica: ./step-schedule.test.ts.)
+      const ops = batch.filter((m): m is IslandOpMessage => m.type === 'islandOp' && m.body.op !== 'stepped');
       expect(ann.operations - before).toBe(ops.length);
       if (ops.length > 0) {
         for (const op of ops) kinds.add(op.body.op);

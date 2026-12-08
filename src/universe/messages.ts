@@ -1958,8 +1958,8 @@ export class IslandStream implements HostListener {
    * recording island made (`AdvanceReport.stepped`) goes into the island's log as a `stepped` record, in stamp order
    * with the operations (the record is stamped at `first + count`, the tick the island stood at when the run was
    * complete; the operations of the advance are in the log before it), to every session that holds the island, as
-   * every operation is: reliable, never superseded. A STEP THAT FOLLOWS THE OPEN RUN JOINS IT (one record while the
-   * island integrates between two sends): the open run is the last record of the log, ends where the step begins,
+   * every operation is: reliable, never superseded (its `seq` is the island's operation count as it stands). A STEP
+   * THAT FOLLOWS THE OPEN RUN JOINS IT (one record while the island integrates between two sends): the open run is the last record of the log, ends where the step begins,
    * is of the island's epoch, and no session has been handed it; else a new record begins, so A RUN STILL OPEN AT A
    * SEND IS SENT AS IT STANDS and the steps after it are another record (adjacent records are one run to a receiver:
    * src/sim/island/schedule.ts `joinRuns`). A SESSION THAT ENTERS THE ISLAND (`islandEnter`) is told the runs from the
@@ -1979,7 +1979,10 @@ export class IslandStream implements HostListener {
         return;
       }
     }
-    const message: IslandOpMessage = { type: 'islandOp', island: islandNumber(islandId), epoch, tick: first + count, seq: ++h.opSeq, vesselId: '', body: { op: 'stepped', first, count }, checksum: null };
+    // (Its `seq` is the island's count of its operations as it stands, NOT ONE MORE: a record of the schedule is no
+    // operation of the island, a receiver orders and counts none by it (src/client/net/replica.ts), and the count is
+    // the host's state, in its `hosted` document: a stream that is or is not taken must not change what is stored.)
+    const message: IslandOpMessage = { type: 'islandOp', island: islandNumber(islandId), epoch, tick: first + count, seq: h.opSeq, vesselId: '', body: { op: 'stepped', first, count }, checksum: null };
     l.ops.push(message);
     l.run = { message, at: l.ops.end - 1 };
   }
