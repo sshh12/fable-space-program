@@ -576,6 +576,10 @@ var<private> waterAnchor: vec4f = vec4f(0.0);
 var<private> waterFarWeight: f32 = 1.0;
 // Factor on the weight of the drawn glitter (1; a forward pass's profiling switch sets 0).
 var<private> waterGlintScale: f32 = 1.0;
+// Factor on the tint the imagery colour gives the water column (waterOptics; 1 = the body's imageryTint). The near
+// field's pass sets it where the colour it hands in is a BED the terrain drew (request ocean-23), not the colour of
+// water: there the bed is seen through the column by the bottom term, and the column takes nothing of its colour.
+var<private> waterTintScale: f32 = 1.0;
 
 /// The cloud terms of the sky a water surface mirrors, from the cloud light of the scene's lighting (cl = cloudLight:
 /// the share of the sun's illuminance in the direct beam, and the share that arrives at all), the sun's illuminance
@@ -876,7 +880,7 @@ fn waterOptics(s: Surface) -> WaterOptics {
   let li = luminance(s.albedo);
   if (li > 1e-4 && o.shelf > 0.0) {
     let tint = clamp((s.albedo / li) / (deep / max(luminance(deep), 1e-7)), vec3f(0.25), vec3f(4.0));
-    deep *= mix(vec3f(1.0), tint, p.w * o.shelf);
+    deep *= mix(vec3f(1.0), tint, p.w * o.shelf * waterTintScale);
   }
   o.rrsDeep = deep;
   return o;

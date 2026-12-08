@@ -361,7 +361,9 @@ describe('brdf_water, the chunk says the same', () => {
     'const WATER_IMAGERY_DEPTH0 = 60.0;',
     'const WATER_IMAGERY_DEPTH1 = 150.0;',
     'o.shelf = 1.0 - smoothstep(WATER_IMAGERY_DEPTH0, WATER_IMAGERY_DEPTH1, o.depth);',
-    'deep *= mix(vec3f(1.0), tint, p.w * o.shelf);',
+    // (waterTintScale is 1 but where the near field hands in a bright bed: request ocean-23.)
+    'deep *= mix(vec3f(1.0), tint, p.w * o.shelf * waterTintScale);',
+    'var<private> waterTintScale: f32 = 1.0;',
     'let rrs = column + bottomAlbedo * (o.shelf * tb / PI);',
     'r.total = 0.5 * rrs / (1.0 - 1.5 * rrs);',
     'let beam = sunE * muS;',

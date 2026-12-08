@@ -955,6 +955,12 @@ struct FsOut {
   s.albedo = select(vec3f(0.0), ga.rgb, sheet || strayWater || seabedPix);
   // Over an object in the water: the imagery colour of the seabed beside it (the water keeps its own colour).
   if (beside.x < 0.5 * OCEAN_DEEP) { s.albedo = textureLoad(gbufferAlbedoTex, vec2i(beside.yz * size), 0).rgb; }
+  // Inside fadeStart that colour is the BED the terrain drew (request ocean-23), and the bed of a pale shelf is far
+  // brighter than any colour of water (sand 0.15 - 0.3 against water under 0.05): it is seen through the column by
+  // the bottom term, and does not tint the water itself. (A dark bed, the basalt sand of the first site, tints as
+  // before: luminance under 0.1.)
+  waterTintScale = 1.0;
+  if (!sheet && !strayWater) { waterTintScale = 1.0 - smoothstep(0.1, 0.16, luminance(s.albedo)); }
   if (sheet) {
     // The band next to fadeStart: exactly the deferred pixel's inputs (detail is zero here), its own point included.
     s.pos = positionFromDepth(uv, dOpaque);
