@@ -2,6 +2,11 @@
 
 ## MENU-ROUND (2026-12-08, builder of the round `menu-round`; packages shell-menu and session-switch) - THE NEWEST LINE IS THE TRUTH
 
+STATE, step 7 (context: about 450k tokens used): REQUEST app-integration-41 IS BUILT AND FLOWN BY THE APP'S BUILDER (its
+status line: menu.ts `heroShown`, the stage's cross-fade src/app/stageFade.ts, run q5 gpu-quiet on the production page
+of e5cc421e: "no frame of a wait offered the craft's keys; the arrival a cross-fade"; "Choose a craft" to the craft
+drawn cold 12.94 s for the Pathfinder - the home body's heights sharing the line with 43 to 50 MB of maps, the app's
+to shorten). Suite J1 (gallery, heroArrival; class gpu) still waits behind gpu-shared jobs at 15:57Z.
 STATE, step 6 (context: about 430k tokens used): RUN g3 (suite part B, class gpu, PAGES OF 302977e2 = 54d9508e and
 before; log out/scratch/menu-round/logs/g3-suite-b.log; 20.2 min - OVER THE 20, not cancelled): 15 of 18. GREEN:
 heroArrival.spec (ITEM 3 PROVEN ON THE LAB: pictures out/screens/shell-menu/arrival-1-before.png - the empty pad, the
