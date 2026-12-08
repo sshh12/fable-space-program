@@ -2,9 +2,10 @@
 
 ## MENU-ROUND (2026-12-08, builder of the round `menu-round`; packages shell-menu and session-switch) - THE NEWEST LINE IS THE TRUTH
 
-STATE, step 1 (context: about a fifth used): ITEM 1 BUILT AND COMMITTED (019d6192), the golden flight on its export
-RUNNING (log out/scratch/menu-round/logs/m1-mission-019d6192.log). Item 2's sentence built, NOT committed yet. Items 3 to
-6 not begun. No menu or title checkpoint moved by this round (no image gate run yet).
+STATE, step 2 (context: about a quarter used): ITEM 1 DONE AND PROVEN (019d6192; the golden flight on its export 38 of
+39, d534fd6218d2189d at 596,915 steps; request session-switch-12 resolved). ITEM 2's SENTENCE COMMITTED (008691f2); its
+board picture (tests/browser/app/leaveBoard.spec.ts) NOT FLOWN YET - request shell-menu-13 stays open until it is.
+Items 3 to 6 not begun. No menu or title checkpoint moved by this round (no image gate run yet).
 
 ### Item 1 - a craft that never flew and is left is rolled back, its pad free at once (request session-switch-12)
 
@@ -51,7 +52,19 @@ RUNNING (log out/scratch/menu-round/logs/m1-mission-019d6192.log). Item 2's sent
   next launch (`takeVessel` leaves the seat by the directory alone); the shared directory refuses an attach while
   seated ("Leave the present seat first"), so there the leave comes first and rolls it back. The app's menu path leaves
   by `detach` before it attaches, so the player meets this only by cycling vessels on the pad.
-- THE GOLDEN FLIGHT ON THE EXPORT OF 019d6192: running (see STATE).
+- THE GOLDEN FLIGHT ON THE EXPORT OF 019d6192 (`node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --
+  npm run -s test:mission`; log out/scratch/menu-round/logs/m1-mission-019d6192.log): 38 of 39, the one red at
+  tests/mission/full-mission.test.ts:526 (the tile sets' identity) after lines 524 and 525 passed: d534fd6218d2189d at
+  596,915 steps.
+
+### Item 2 - the flight menu's sentence follows item 1 (request shell-menu-13)
+
+- 008691f2: src/shell/leaveOutcome.ts has ONE sentence for a never-flown craft on its pad on every universe ("<name> goes
+  back to the hangar and the pad is released. Nothing is lost, and nothing is added to My Ships."); its `local` argument
+  is gone (nothing else read it), the flight menu (screens.ts) no longer passes the link. A flown craft, Practice and
+  every other situation unchanged. tests/unit/shell/localLink.test.ts (the sentence on the 'local' and the 'default'
+  rules); tests/unit/shell 108 passed, 1 skipped. A COMMENT OF THE APP'S still quotes the old sentence
+  (tests/browser/app/menu.spec.ts:166, a comment only: the app builder's file).
 
 ROUND 6 IS SECTION 0c (READ FIRST) AND SECTION 12 (review 2, finding by finding). Sections 0b to 11 are the
 earlier rounds' own words; where round 6 changed what they describe, 0c and 12 say so.

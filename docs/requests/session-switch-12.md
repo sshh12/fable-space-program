@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 019d6192; menu-round)
 From: app-integration-1 (builder 6; B33 of docs/qa/v2/trailer-platform-feedback.md, request app-integration-37; THE LEAD'S WORD OF 2026-12-08: "a craft that never flew and is left - from the transit as from the pad - is rolled back and its pad is free at once, by the same path Leave takes")
 Owner path: src/session/local.ts (`universe.detach`, line 1859 at 2a22def3; `rollBack`, `rollBackUnflown`, `onPad`, `standing`); the lead routes (session-switch is closed)
 Blocking: yes for B33 ("the pad board keeps 'Taken · by a briefing' after a craft that never flew is left"); the app's side is built (src/app/seatLeaving.ts: the transit turned round now leaves its seat by the Leave's command), and its case is red until this lands
@@ -47,3 +47,19 @@ twin (the transit as it was, no leave: the pad stays reserved) are green.
 
 WITH IT (the shell's, request shell-menu-13): the flight menu's `local` sentence for a never-flown craft on its pad
 says what then happens, the sentence of a network session ("goes back to the hangar and the pad is released").
+
+## Resolution
+
+menu-round, 2026-12-08, commit 019d6192 (src/session/local.ts; docs/handoff/shell-menu.md, section MENU-ROUND, item 1):
+`detach()` of a seat whose craft stands on its pad and was never flown rolls it back AT THE LEAVE (`rollBack`: removed
+without debris, `padReleased` and `vesselRemoved` 'rolledBack'); the stores are flushed in the command's turn, so the
+pads store reads 'free' before the command's promise resolves. Nothing of the craft is left in view (no seat, nothing
+followed, no wreck kept on the free pad, its objectives dropped). A flown craft is left as before (U16). What "flown"
+is, said once at `onPad`: a lever off rest that reached the seat, or a stage the island fired - a refused stage no
+longer counts (it did until this commit).
+PROOF: tests/unit/app/leaveUnflown.test.ts 3 of 3, UNEDITED (both Leave cases green); tests/unit/session/
+leaveNeverFlown.test.ts 7 of 7; tests/unit/session + tests/unit/app + boundaries 64 files, 425 of 425 (gate);
+THE GOLDEN FLIGHT ON THE EXPORT OF 019d6192 (`node tools/dev/heavy.mjs --class=cpu -- node tools/dev/at-head.mjs --
+npm run -s test:mission`): 38 of 39, the one red at tests/mission/full-mission.test.ts:526 (the tile sets' identity)
+after lines 524 and 525 passed: d534fd6218d2189d at 596,915 steps (log out/scratch/menu-round/logs/
+m1-mission-019d6192.log). The shell's sentence: request shell-menu-13 (008691f2).

@@ -4,6 +4,15 @@ The gated switch: `createSession` returns `LocalSession` over the universe code 
 src/universe), every flight suite of wave 4 passes on it, the single-clock host `World` (src/sim/world) is
 deleted. Builder 1 of the package, 2026-12-02.
 
+## MENU-ROUND (2026-12-08): request session-switch-12 resolved in 019d6192 - a craft that never flew and is left is rolled back at the leave, its pad free in the command's turn
+
+`UniverseCommands.detach()` of a LocalSession: NO CALL CHANGES. What changes for the app: after `detach()` of a seat
+whose craft stood on its pad and was never flown, the pads store says 'free', the directory no longer has the craft,
+and the snapshot names no active AND NO FOLLOWED vessel (the session stands as a universe nobody has entered). What
+"flown" is (local.ts, `onPad`): a lever off rest that reached the seat, or a stage the island fired (a refused stage no
+longer counts). The golden flight on the export of 019d6192: 38 of 39, d534fd6218d2189d at 596,915 steps. The whole
+account (the cases, what the shared universe does): docs/handoff/shell-menu.md, section MENU-ROUND, item 1.
+
 ## ROUND 4 (2026-12-03 evening, one job: the last long frame of a launch through the menu; request app-integration-17). THE GATE AT HEAD, every count through `tools/dev/at-head.mjs` on an export of 8b447207, which holds the round's code (7d8d046f, e45e1bfd) AND universe-directory's answer to request session-switch-10 (the three were run on 3474ad9e, before that answer, too: the same counts but for tests/universe, 56 files and 751 tests there)
 
 | Command | Count on 8b447207 |
