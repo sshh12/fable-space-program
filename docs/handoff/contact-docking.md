@@ -8,6 +8,16 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 18, LAST (section 23; context: about 290k tokens used): **VERDICT: A FAULT, CURED (9efd7186).** c4a1810e
+  judged what is left of a collapsed leg by the structural 6 m/s: a touchdown whose pads met the ground between their own 4 m/s
+  and 6 m/s (the Moon from about 5 to 11 m) collapsed the legs at full length and the gear, whole, held the craft - 9 parts,
+  crew alive, nothing above it meeting the ground. NOW the remains are judged by the pad's own tolerance: the gear is destroyed
+  in the touchdown tick and the hull meets the ground at its speed. At 30 m and above the law held already (and holds); the
+  sinking stays cured (deepest 2.6 to 9.5 cm for the landers at 5.70). THE TABLE (tests/unit/docking/hardFall, 39 flights,
+  before / HEAD / after): 23.2. Golden flight 38 of 39, 596,915 steps, d534fd6218d2189d held; gate 2,288 passed, the 6 known
+  red; the fleet's flights unmoved. THE CLIENT'S CASE stays red: what "broke off" before was the gear falling 2.8 m through the
+  ground; now every piece is gone in the tick it is made: request netcode-client-11 (23.4). Request contact-docking-11
+  resolved (ecf3e1ac, 23.1).
 - 2026-12-08, builder 18, RUNNING (section 23; context: about 190k tokens used): THE LEAD'S FIRST ITEM DONE, request
   contact-docking-11 RESOLVED: ecf3e1ac `opOfWire`'s default arm takes an `input` body out as null (`'input' in body ? null :
   body`), right before and after protocol 10's variant; on its export sim-island 176 passed, both tsc configurations clean in
@@ -3872,3 +3882,83 @@ wire. PROVEN ON ecf3e1ac's EXPORT: tests/unit/sim-island 33 files, 176 passed (`
 of tsconfig.json and tsconfig.node.json in the export: no diagnostic in src/sim or tests/unit (node: none at all; DOM: 9, all
 in tests/browser). (`typecheck:paths` cannot run inside an export: it looks for node_modules/typescript under the export's
 root.) Request resolved (its Resolution section).
+
+### 23.2 DOES A CRAFT THAT FALLS HARD STILL BREAK AFTER c4a1810e? A FAULT IN A BAND, CURED (9efd7186)
+
+THE ATTRIBUTION (the client's claim, checked): tests/unit/client/slots.test.ts's hard landing (`-t "hard landing"`) is GREEN on
+the export of 116deefd (c4a1810e's parent) and RED on c4a1810e's (`b18/slots-116deefd.log`, `slots-c4a1810e.log`): c4a1810e's.
+(Builder 14's 19.3 put it on c9b6ff59, which HOLDS c4a1810e: that attribution was wrong.)
+
+THE TOOL: tests/unit/docking/hardFall.ts / hardFall.test.ts (39 flights; a bare island of `createIsland`, the suites' flat
+ground, at qa-powered-descent's epoch, every piece a member as the island makes it; deterministic). The craft: THE SCENARIO
+LANDER (meridian-lunar, 6 stages fired, the gear deployed, its tanks as qa-powered-descent fills them - the client's craft), THE
+LANDER AT TOUCHDOWN MASS (descent stage 7 % full; the library has ONE part with legs, heron-landing-legs, on one vehicle: this is
+the "other craft with legs"), THE CAPSULE (8 stages fired). Dropped upright at rest with the lowest point 3, 10, 30, 100, 225,
+1,000 m over the Moon; on the Earth a quarter metre up, moving down so that it meets the ground at the Moon's speed of that
+height; and the client's own start (the ORIGIN 30, 225, 1,000 m up, v = 0, no rate - its "30 m" puts the pads 21 m up: 8.47
+m/s). Measured from outside at every tick's end: every probe's height and closing speed; a part's meeting speed (the end of the
+tick before / the end of its tick); its own tolerance (`Probe.crash`: the definitions' for authored points, pads 4; 6 for the
+synthesised); each leg (jointBroken events; the crushed length); each part's fate; every piece (made, gone, why); the deepest
+any part of any piece stood. THE LAW asserted: every part met OVER its tolerance (both speeds over) destroyed or broken off; no
+part deeper than 0.25 m (0.43 m for the capsule's heat shield: one probe holding alone gives v x 0.0475 s, 9 m/s its
+tolerance); every member asleep or gone. Run against an export's src with the working tree's case: `b18/vitest.over.config.ts`.
+
+THE TABLE (before = 116deefd, c4a1810e's parent; HEAD = 1765fbb9, c4a1810e in, no cure; after = 9efd7186; ticks from the
+touchdown; the full tables: `b18/table-116deefd.log`, `table-head.log`, `table-after.txt`):
+
+| drop (Moon unless said) | first contact | before | HEAD (c4a1810e) | after (9efd7186) |
+|---|---|---|---|---|
+| scenario lander 3 m | 3.12 | struts past their stroke +21, the craft sinks onto its stage (1.80 < 2: holds); rests, 9 parts, THE GEAR 1.05 m IN THE GROUND | collapse +21 at 0.68 m; rests on them, 9 parts; 4.3 cm | the same as HEAD |
+| scenario lander 10 m | 5.70 | 4 legs +0; stage met 5.98 > 2, destroyed +21; the gear BROKE OFF +21 and fell 2.7 m in, destroyed +24 | 4 legs +0 at 0.00 m; THE GEAR (met 5.69 > 4) WHOLE, NOTHING ELSE MEETS THE GROUND: 9 parts, crew alive. **LAW BROKEN** | 4 legs +0, THE GEAR DESTROYED +0; the stage met 5.98, destroyed +21 (lyra-d a piece made and gone that tick); the remnant destroyed coming back (+8590); deepest 2.6 cm |
+| scenario lander 30, 100, 225, 1,000 m | 9.87 / 18.0 / 27.0 / 57.0 | the gear broke off as a piece at the stage's end and fell 2.3 to 2.8 m in | the gear destroyed +0 (its remains over 6); the stage +13 / +7 / +5 / +2; the remnant blasted up, destroyed when it comes back (+8576, +8545, -, +3981; at 225 m it rests, 6 parts, crew alive); law holds, deepest 1 to 5 cm | the same as HEAD |
+| touchdown lander 3 m | 3.12 | legs hold | legs hold | legs hold |
+| touchdown lander 10 m | 5.70 | as the scenario lander; gear piece 2.7 m in | gear destroyed +0, stage +21, lyra-d a piece +21 gone +23; law holds | gear +0 by the rule, stage +21, lyra-d +21 gone +21; 9.5 cm |
+| touchdown lander 30 m up | 9.87 up | gear piece 2.3 to 2.8 m in | gear +0, stage next, law holds | the same as HEAD |
+| capsule, every height | | 3, 10 m: rests (5.70 on its 9 m/s shield; 27 cm, its lone apex probe's give); 30 m up: destroyed +0 | the same (no legs) | the same |
+| Earth, scenario lander, 3.12 | | struts past stroke +16, stage met 4.29 > 2 destroyed +40, gear piece 2.7 m in | collapse +16 at 0.68 m, rests, 9 parts | the same as HEAD |
+| Earth, both landers, 5.70 | | stage destroyed +19/+20, gear piece 2.7 to 2.8 m in | 4 legs +0 at 0.00 m, GEAR WHOLE, 9 parts, crew alive. **LAW BROKEN** | gear destroyed +0; stage met 7.21, destroyed +20; the remnant destroyed coming back; 3.0 / 5.1 cm |
+| Earth, both landers, 9.89 up | | gear piece 2.2 to 2.9 m in | gear +0, stage next; law holds | the same as HEAD |
+| the client's start, origin 30 m | 8.47 | gear piece +15 to +18, 2.8 m in | gear destroyed +0, stage +15, lyra-d a piece made AND GONE IN THE SAME TICK (+15), the remnant thrown up, destroyed at +8580 (71.5 s); law holds | the same as HEAD |
+
+THE VERDICT: **A FAULT, IN A BAND.** c4a1810e judged what is left of a collapsed leg at its first contact by the structural
+6 m/s: a pad that meets the ground between its own tolerance (4 m/s) and 6 m/s collapses its leg at its full length (crushed
+0.00 m: the strut had not moved), and the remains, a rigid post as long as the leg, take the craft at the same speed and hold.
+The gear part survives a meeting over its tolerance and SHIELDS EVERYTHING ABOVE IT: nothing else meets the ground. Before
+c4a1810e the stage met the ground there and was destroyed. Above 6 m/s the law held at every height on HEAD; the client's case
+sees nothing break off for the other reason (23.4).
+(The touchdown lander on the Moon at 5.70 lost its gear at +0 on HEAD, the scenario lander did not: not traced; after the cure
+both lose it by the rule.)
+
+### 23.3 THE CURE (9efd7186, src/sim/dynamics/contact.ts) AND ITS PROOFS
+
+WHAT IS LEFT OF A COLLAPSED LEG IS JUDGED AT ITS FIRST CONTACT BY ITS PAD'S OWN CRASH TOLERANCE (`pr.crash` / `pr.crashWater`,
+the definitions' 4 m/s), no longer by the structural 6 m/s. A leg that gives way because its pad met the ground faster than its
+tolerance meets it at that speed in the same sub-step: the gear part is destroyed in the touchdown tick and the hull meets the
+ground at the speed it arrives at, each part by its own tolerance. A leg that gives way slower (its strut past its stroke and
+`LEG_OVERSTROKE`, or its pad's lateral limit at a closing under 4 m/s) is unchanged: it carries the craft on what is left of it
+(the scenario lander from 3 m, the Earth's 3.5 m/s case). Above 6 m/s nothing changes (the remains were already over). No new
+rule, no new number, no byte; `STRUCTURAL_CRASH_TOLERANCE` stays exported (structure.ts's comment no longer names the legs).
+- hardFall.test.ts: 39 of 39 on 9efd7186's export (in the gate). RED BEFORE: on HEAD 1765fbb9 (c4a1810e in) 3 of 39 - the 10 m
+  rows (Moon scenario lander; Earth both landers), by the law; the other heights green there: THE FAULT IS THAT BAND ONLY. On
+  116deefd (before c4a1810e) 25 of 39 red - every hard flight of a lander, by the depth (the gear pieces 2.2 to 2.9 m in).
+- crushedGear.test.ts RESTATED (builder 14's case asserted the fault): at 5.2 m/s, flat and 10 deg, the gear is destroyed in the
+  touchdown tick (was: the craft rests whole on its crushed gear / topples whole); the depth law, every vessel asleep or gone,
+  and the four soft digests (2.5, 3.8 m/s: every tick's state hash) UNCHANGED - 13 of 13; debris.test.ts 7 of 7.
+- THE GOLDEN FLIGHT on 9efd7186's export (`b18/mission-9efd7186.log`): 38 of 39, :524 (596,915 steps) and :525 (state hash
+  d534fd6218d2189d) GREEN, the one red :526 the tile identity (waits for the user). The flight lands softly: it does not feel it.
+- THE GATE on 9efd7186's export (`b18/gate-9efd7186.log`; the eight directories and guard-pins): 2,288 passed, 7 skipped, 6
+  red, ALL KNOWN: wreckStream x2 (the server's builder's lines), transport's stand-alone proxy, headSnapshot, weldRing (seed
+  1116), and slots' 30 m case (23.4: stays red, the client's to restate). THE FLEET'S FLIGHTS (fleetFlights.test.ts) pin the
+  same states: none moved. The image gate's scenes were not flown (the browser); their soft landings are the soft digests'
+  case (legs that hold: the change cannot reach them).
+
+### 23.4 WHY THE CLIENT'S CASE SEES NOTHING BREAK OFF (request netcode-client-11)
+
+Its start (origin 30 m: the pads 21 m up, 8.47 m/s) is over 6 m/s: the cure does not touch it, and the law held there on HEAD.
+BEFORE c4a1810e what "broke off and was gone" was THE GEAR, flung off as a piece when the stage went (+15) and FALLING 2.8 m
+THROUGH THE GROUND until its hinges met it (+18): the fall-through request contact-docking-7 cured. NOW the gear is destroyed in
+place at the touchdown, the stage at +15 with its engine (a piece made and gone in the same tick: never a member at a tick's
+end, so no slot), and the craft - one member - is thrown up and destroyed when it comes back at +8581 (76.6 s from the start).
+In EVERY flight of the table every piece is gone in the tick it was made. The request gives the case the craft itself as the
+member that is gone (origin 30 m flown 80 s, or 1,000 m flown 72 s), and leaves to the client whether its own craft's ground is
+let go when it is gone.
