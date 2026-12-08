@@ -2,9 +2,14 @@
 
 ## ROUND 3 (builder of round 3, 2026-12-08; the lead takes back part of rule 8 (b): its weight is for geometry the Sun lights)
 
-STATE (the newest line is the truth): step 8 - THE ROUND'S ACCOUNT (queued and not yet flown: j6 the night lift-off
-with the simulation's clock and the particle counters, j7 the four re-recorded coast checkpoints; both wait behind
-another builder's gpu job).
+STATE (the newest line is the truth): step 9 - j6 FLOWN (pages of ca560fd9, 600 frames, log j6-plume-clock.log): B11 at
+161.5 events of 16 px+ a 100 frames, period 2 (r 0.87), largest 276 px; THE SIMULATION'S CLOCK AND THE EFFECTS'
+PARTICLES ARE RULED OUT TOO: the clock steps 1/60 s every frame (two double steps in 600), and 80 of the 113 blink
+frames had no particle born. The period-2 source is not in the simulation, the effects' clock, their particles or the
+frame's lights; next to look at (round 4): the render side's two-frame schemes (the effects' half-resolution volume
+pass and its denoise, the resolve's jitter pairs) with the core's switches on this scene. Still queued: j7 (the four
+re-recorded coast checkpoints, compare only) - its log out/scratch/picture-stability-3/logs/j7-gate-coast.log.
+Step 8 - THE ROUND'S ACCOUNT.
 MISSES: item 2 (B09 by day) NOT CURED - the sheath is drawn smaller than its hint (2.7 % against 10.4 % at 16 m), so
 rule 7 on the drawn share cannot act; a rule 7 decision for the lead (the same as the lead's item 7). Item 3 (B11 at
 night) NOT CURED - the cap of 16 lights is ruled out (the stable choice blinks as the old one: 143.25 / 143.5 a 100
