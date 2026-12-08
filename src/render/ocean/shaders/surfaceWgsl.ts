@@ -234,27 +234,35 @@ fn oceanFoamStreaks(p: vec2f, fp: f32) -> f32 {
   return smoothstep(0.25, 0.75, n);
 }
 
-/// How far the sea-level point at plane offset 'p' is SHELTERED from the swell (0..1): ground standing over the sea
-/// up-swell of it (along -'dir', the plane's axes) 6, 15 and 35 m away, as the depth copy shows it - a rim the crests do
-/// not overtop (0.25 to 0.75 m over sea level). The swell is drawn at full height over a pool behind a rim of lava, and a
-/// crest that stood over its shallow water made foam there: a sheet of lace over a pool tens of metres inland (request
-/// ocean-24). A probe off the frame or on the sky says nothing.
-fn oceanSurfShelter(p: vec2f, dir: vec2f) -> f32 {
+/// Ground over the sea at plane offset 'p' (0..1), as the depth copy shows it: what is seen where the sea-level point
+/// projects stands 0.25 to 0.75 m or more over it (a rim the crests do not overtop). Off the frame or on the sky: 0.
+fn oceanGroundOver(p: vec2f) -> f32 {
   let size = vec2f(textureDimensions(sceneDepthOpaqueTex));
-  var s = 0.0;
-  for (var k = 0; k < 3; k++) {
-    let d = select(select(35.0, 15.0, k == 1), 6.0, k == 0);
-    let delta = oceanSphereOffset(p - dir * d);
-    let seaPt = oceanU.refRel.xyz + oceanRot(delta);
-    let q = projectToUv(seaPt);
-    if (q.w <= 0.0 || q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) { continue; }
-    let px = vec2i(clamp(q.xy * size, vec2f(0.0), size - 1.0));
-    let dk = textureLoad(sceneDepthOpaqueTex, px, 0);
-    if (dk <= 0.0) { continue; }
-    let hit = positionFromDepth((vec2f(px) + 0.5) / size, dk);
-    s = max(s, smoothstep(0.25, 0.75, dot(hit - seaPt, oceanRot(oceanUpAt(delta)))));
+  let delta = oceanSphereOffset(p);
+  let seaPt = oceanU.refRel.xyz + oceanRot(delta);
+  let q = projectToUv(seaPt);
+  if (q.w <= 0.0 || q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) { return 0.0; }
+  let px = vec2i(clamp(q.xy * size, vec2f(0.0), size - 1.0));
+  let dk = textureLoad(sceneDepthOpaqueTex, px, 0);
+  if (dk <= 0.0) { return 0.0; }
+  let hit = positionFromDepth((vec2f(px) + 0.5) / size, dk);
+  return smoothstep(0.25, 0.75, dot(hit - seaPt, oceanRot(oceanUpAt(delta))));
+}
+
+/// How far the water at plane offset 'p' is ENCLOSED (0..1): ground over the sea (oceanGroundOver) 12 or 30 m away
+/// every way round - along the swell 'dir' both ways and across it both ways. The swell is drawn at full height over a
+/// pool behind a rim of lava, and a crest that stood over its shallow water made foam there: a sheet of lace over a pool
+/// tens of metres inland (request ocean-24). A shore, a platform awash, a beach have a way out to open water (the swell
+/// is the planet's, unrefracted: which way the sea lies is not its direction). Stops at the first open way.
+fn oceanSurfEnclosed(p: vec2f, dir: vec2f) -> f32 {
+  var enclosed = 1.0;
+  for (var w = 0; w < 4; w++) {
+    let way = select(select(vec2f(-dir.y, dir.x), vec2f(dir.y, -dir.x), w == 3), select(-dir, dir, w == 0), w < 2);
+    let blocked = max(oceanGroundOver(p + way * 12.0), oceanGroundOver(p + way * 30.0));
+    enclosed = min(enclosed, blocked);
+    if (enclosed <= 0.0) { break; }
   }
-  return s;
+  return enclosed;
 }
 
 /// THE SURF'S AGES at a point (s), from the excess of the swell's height over what the water under it can carry, now
@@ -1024,7 +1032,7 @@ struct FsOut {
     let shallow = 1.0 - smoothstep(0.75 * oceanU.surf.x, oceanU.surf.x, seaDepth);
     let carried = smoothstep(0.003, OCEAN_SURF_CARRY_M, film);
     // The swell's direction (the amplitude-weighted direction of its trains, in the plane's axes): where the foam
-    // drifts, and up which a rim may shelter the point (oceanSurfShelter: no surf foam in a pool behind one).
+    // drifts, and the axes the enclosure is probed along (oceanSurfEnclosed: no surf foam in a pool behind a rim).
     var drift = vec2f(0.0);
     for (var i = 0u; i < min(oceanU.counts.x, OCEAN_MAX_SWELL); i++) {
       let dk = oceanU.swellDirK[i];
@@ -1033,7 +1041,7 @@ struct FsOut {
     let dl = length(drift);
     drift = select(vec2f(0.0), drift / dl, dl > 1e-6);
     var exposed = 1.0;
-    if (hard * shallow > 0.0 || bore > 0.0) { exposed = 1.0 - oceanSurfShelter(in.planeF, drift); }
+    if (hard * shallow > 0.0 || bore > 0.0) { exposed = 1.0 - oceanSurfEnclosed(in.planeF, select(vec2f(1.0, 0.0), drift, dl > 1e-6)); }
     let broken = OCEAN_SURF_DENSITY * hard * shallow * mix(OCEAN_SURF_HELD, 1.0, young) * exp(-ages.y / OCEAN_SURF_LIFE_S) * (1.0 - smoothstep(2.4, 3.0, ages.y)) * carried * exposed;
     let bored = bore * carried * exposed;
     // The foam drifts shoreward with the water, along the swell: its lace is that of the place it was made, moved by
@@ -1072,6 +1080,7 @@ struct FsOut {
   // the end of the lifetime. Its rim stands in tongues (what the spray throws out is not a circle). The water
   // under it, and a little beyond, is full of bubbles for some seconds: a pale green that fades (aerated, below).
   var splashOld = 0.0;   // density of impact foam that is past its first seconds
+  var impactFoam = 0.0;  // density of impact foam (all of it)
   var aerated = 0.0;     // bubbles under the surface (0..1)
   for (var i = 0u; i < min(oceanU.counts.z, OCEAN_MAX_RIPPLES) && foamOn; i++) {
     let r = oceanU.ripples[i];
@@ -1086,17 +1095,25 @@ struct FsOut {
     let ang = atan2(off.y, off.x + 1e-5);
     let seed = 40.0 * r.w;
     let d = dc / (0.82 + 0.18 * (0.6 * sin(5.0 * ang + seed) + 0.4 * sin(11.0 * ang + 2.3 * seed)));
-    let dens = 0.95 * exp(-3.0 * max(r.z - 0.8, 0.0) / life) * im.y * (1.0 - smoothstep(0.8, 1.0, d)) * detail;
-    breaker = max(breaker, im.y * (1.0 - smoothstep(0.5, 0.95, d)) * (1.0 - smoothstep(0.6, 2.5, r.z)) * detail);
+    // THE SURF'S LAW (request ocean-24, the splashdown's foam: at +3 s flat pink-white blotches tens of metres round
+    // the capsule at sunset - a density of 0.95, thick inside its strands until 8 s, under the quarter-wrapped light):
+    // thick only where the water was thrown, about the hull in the first second; a lace that keeps its holes
+    // (OCEAN_SURF_DENSITY) and thins from the hull outwards (a soft rim over the outer 45 % of the reach); a film of
+    // bubbles from its second second on (splashOld: was from the second to the eighth); dying faster (its density
+    // e-folds in a fifth of the data's lifetime, was a third: 3 s at 15 s, under the dissolve by about 10 s); its light
+    // the surf's (surfShare: no more than falls on it).
+    let dens = OCEAN_SURF_DENSITY * exp(-5.0 * max(r.z - 0.8, 0.0) / life) * im.y * (1.0 - smoothstep(0.55, 1.0, d)) * detail;
+    breaker = max(breaker, im.y * (1.0 - smoothstep(0.35, 0.8, d)) * (1.0 - smoothstep(0.4, 1.5, r.z)) * detail);
     density = 1.0 - (1.0 - density) * (1.0 - dens);
-    splashOld = max(splashOld, dens * smoothstep(2.0, 8.0, r.z));
+    splashOld = max(splashOld, dens * smoothstep(0.6, 2.5, r.z));
+    impactFoam = max(impactFoam, dens);
     aerated = max(aerated, im.y * (1.0 - smoothstep(0.5, 1.3, dc)) * smoothstep(0.0, 0.5, r.z) * exp(-3.3 * r.z / life) * detail);
   }
   // (Before the lap and the dissolve below: how far the foam here is an impact's old foam, or the surf's - whose thick
   // part, its fresh band, comes in by surfBreaker - and how far it is the surf's, which brdf_water lights as a layer
   // that takes no more light than falls on it.)
   let filmy = saturate((splashOld + OCEAN_SURF_FILMY * surfFoam) / max(density, 1e-4));
-  let surfShare = saturate(surfFoam / max(density, 1e-4));
+  let surfShare = saturate((surfFoam + impactFoam) / max(density, 1e-4));
   // The lap at a hull: where the water lies thin over something that floats in it (the eye ray meets the hull
   // within decimetres of the surface), the water works against it and froths: a ragged white ring at the waterline.
   if (objectPix && detail > 0.0 && foamOn) {
