@@ -28,8 +28,8 @@
  * THE STARTS ARE STAGED ON THE MENU PATH (stagedStart.ts, startStages.ts; the cold start's T1): the features the
  * title's picture is drawn with - terrain, ocean, sky, atmosphere - start before the first frame, side by side,
  * and the first frame waits for the pipelines that picture draws with alone (the core's, the terrain's, the sky's,
- * the air's: `renderer.warm({ first })`; the ocean's near sea compiles beside them, unwaited); the craft, the pads, the effects, the cabin and the map
- * start behind it, one at a time with a frame between two, and the title's key waits for all of them. The
+ * the air's: `renderer.warm({ first })`; the ocean begins its near sea after its first frame); the craft, the
+ * pads, the effects, the cabin and the map start behind it, one at a time with a frame between two, and the title's key waits for all of them. The
  * direct path starts every feature before its first frame, one after the other, as its pages were recorded.
  *
  * Two test facilities live in the loop and write no simulation state: picture stops (pictureStops.ts: the
