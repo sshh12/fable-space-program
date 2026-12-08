@@ -19,6 +19,18 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   request fleet-pads-2: `LongInterval.uploads` (`core.meshes.textureWrites`), the legs' read-out by texture and by
   the destination's label. SESSION-SWITCH-12 LANDED (019d6192): the two leave cases of leaveUnflown are green now
   (not touched). Context: about half left.
+  (A) FLOWN SHORT TWICE ON THE DEV SERVER (class gpu, 50 Mbit/s; the dev server's plain files, NO LINE; logs
+  b6-h1/-h2-hero-arrival-dev-short.log): the first flight (pages of d96c4b68) found the kept frame EMPTY (mean luma
+  0: a WebGPU canvas copied before the next frame is drawn reads empty - the fade would have come from black); cured
+  (44f6dc2a: the copy is taken in the frame's own task after it is drawn) and re-flown (pages of a0b3442c): the kept
+  frame's luma 33.5, THE ARRIVAL A CROSS-FADE (the planet dissolving into the Pathfinder on its pad, picture
+  hero-arrival-s2-dev-cold-3-cross-fade.png held at the fade's middle), and in both flights NO FRAME OF THE WAIT
+  OFFERED THE CRAFT'S KEYS (the shell's "ARRIVING AZIMUTH 1 / PATHFINDER 4 %" in the stages card's place, TAKE APART /
+  TURN / ZOOM absent: hero-arrival-s1-dev-cold-2-waiting.png). The dev server's wait is no line's (23.7 s cold: the
+  link carried the craft and pads' maps 43.4 MB, tiles 40.2 MB and a Milky Way face 22.4 MB meanwhile); the
+  production page's is run q5. B29 IS LIVE ON THE SHELL'S SIDE (929f03d8): tests/browser/app/startView.spec.ts is its
+  browser proof (unflown). The shell moved its warm-up before the first frame (7b5994cb): item F's runs are in q5
+  (three quiet cold starts) and a boot trace (COLDSTART_TRACE=boot) follows.
   (E) THE WHOLE MISSION'S PICTURES LOOKED AT (run m8, pages of beea31b0: 78 pictures, not 60, in seven contact
   sheets out/screens/mission-menu/sheets/sheet-01..07.png, 12 a sheet at 640 px with their names; tool
   out/scratch/app-integration-1/b6-sheets.mjs, pngjs; every sheet looked at). WRONG OR DOUBTFUL, WITH THE OWNER:
