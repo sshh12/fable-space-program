@@ -78,6 +78,26 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   derated): the pass that holds it is that much late ON THE WALL CLOCK for every island of the worker, Bob's
   included, though every island is at its due tick in it by count. That residual is the island's own cost per
   step (contact-docking: 200 unweldable craft in mutual contact), or a split of the pile by its host (not built).
+  THE GATE AT-HEAD ON 368842d1 (`g1-368842d1.log`): 1,907 passed, 7 skipped, 5 red, ALL KNOWN: wreckStream.test.ts
+  :383 :514 :545 (the known three, the file eight lines longer), the stand-alone proxy of transport.test.ts,
+  headSnapshot. The golden flight: after item 3 (below), on its export.
+- ITEM 3, 'committed' AFTER A RESTORE FROM A VERSION-3 CHECKPOINT (request -37 (3)): BUILT, commit "universe-directory:
+  (F17) 'committed' SAID AGAIN AFTER A RESTORE ...": `UniverseHost.sayCommitted` (from `settle`, once an island is
+  replayed to its end): every island restored FROM A CHECKPOINT WRITTEN BEFORE ISLAND CODEC VERSION 4 (its header's
+  version, `islandBytesVersion`) is held against the directory's record, and a member that came in as a copy
+  (`admittedFromHead`), that the record counts among its vessels and that the island does not hold 'committed' is
+  told so: one journaled `reservation` input a member, vessel-id order, at the island's tick. Switch
+  `restore.committed`. CASE tests/universe/restore-committed.test.ts (commit-weld's three covers, committed; the
+  store's checkpoint of that moment laid down again as a version-3 writer wrote it, the committed members 'none',
+  `encodeIsland(.., 3)`; `restoreUniverse` + `restoreHost` from it): the three 'committed' again, one input each at
+  the island's tick, and flown on the backstop welds them by 'contact'; the twin red. THE FIRST FORM HELD EVERY
+  RESTORED ISLAND, OF VERSION 4 TOO, AND THE RESTORE LANE FOUND IT WRONG (c2.log: 6 of its 12 default sequences
+  differ, seeds 2 6 8 9 10 11, and seeds 412 / 727): at a kill between a commit the directory decided and its input
+  to the island, the restored island holds the copy 'granted' while the record counts it a vessel, and THE DIRECTORY
+  CARRIES THAT INPUT ITSELF after the restore (the probe c3.log: island i12, s4 'granted', queue empty; the input
+  then came twice, the directory's with the next seq). Hence version 3 only. Proof before the commit, an export of
+  368842d1 with the files laid over: tests/universe, tests/unit/session, boundaries 1,191 passed, 3 skipped
+  (c4.log); typecheck:paths OK.
 - WHERE THE HOST LANDS AN ISLAND ON RAILS TODAY (the lead's question of 2026-12-08 on contact's finding 5; by reading
   `UniverseHost.run`, not by a probe): an island that need not integrate is advanced on rails (`advanceTo`) to
   `min(limit, tick + formationHorizon)` where `limit` is the PLAN'S LIMIT TICK OF THE PASS (`plan.limitTick`: the

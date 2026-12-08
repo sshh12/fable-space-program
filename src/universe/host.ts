@@ -67,6 +67,7 @@ import {
   ROTATION_WARP_LIMIT,
   setFromCom,
   TerrainPolicy,
+  ISLAND_CODEC_VERSION,
   type AddOptions,
   type AdvanceReport,
   type AppliedOp,
@@ -193,6 +194,13 @@ export interface RunOptions {
    */
   workPerTick?: number;
 }
+
+/**
+ * The island codec version an island's bytes were written in: the header of src/sim/island/codec.ts (`FSPI`, then the
+ * version as a little-endian u16; `decodeIsland` refuses what it does not read, so this is read only of bytes it
+ * reads). What a restore holds against the directory depends on it (`UniverseHost.sayCommitted`).
+ */
+const islandBytesVersion = (bytes: Uint8Array): number => (bytes.length < 6 ? 0 : bytes[4]! | (bytes[5]! << 8));
 
 /** The operations of an island a touch makes (`UniverseHost.firstTouch`): what names a copy among them commits it. */
 const TOUCH_OPS: ReadonlySet<string> = new Set(['split', 'destroy', 'merge', 'capture', 'release', 'outcome']);
@@ -641,6 +649,8 @@ export class UniverseHost {
   private restoring = false;
   /** The islands this host restored of a host that was gone, until the directory is told where each stands (`followBack`); null: none. */
   private following: Set<string> | null = null;
+  /** The islands this host restored, until each is held against the directory's commits (`sayCommitted`); null: none. */
+  private committedAgain: Set<string> | null = null;
   /** The vessel ids that were retired in the island a vessel left for a stay outside every island (`add`, `keepRetired`): by vessel; written as `host|retired/<vessel>`. */
   private readonly retiredWith = new Map<string, string[]>();
   /** Restored islands formation had looked at without ever making a neighbour list of them (`putNear`, `settled`). */
@@ -1134,9 +1144,45 @@ export class UniverseHost {
       this.unwrittenFars.clear();
       // (Over a directory that lived on: its first look tells the directory where each island stands, `followBack`.)
       if (only !== null) this.following = new Set(only);
+      // (Every island restored here from a checkpoint written before the word 'committed' is held against the
+      // directory's commits once it is replayed: `sayCommitted`.)
+      const older = found.filter((f) => islandBytesVersion(f.bytes) < ISLAND_CODEC_VERSION && this.islands.has(f.id)).map((f) => f.id);
+      if (older.length > 0) this.committedAgain = new Set(older);
     } finally {
       this.restoring = false;
     }
+  }
+
+  /**
+   * 'committed' SAID AGAIN AFTER A RESTORE (request universe-directory-37 (3)): an island read from a checkpoint of
+   * island codec version 3 holds a copy the directory had committed as 'none' (the word 'committed' came with
+   * version 4), and the island's weld rule takes an admitted copy only once it is 'committed'. Every island this
+   * host restored FROM A CHECKPOINT WRITTEN BEFORE VERSION 4 is held, once it is replayed to its end, against the
+   * directory's record: a member that came in as a copy (`admittedFromHead`), that the record counts among its
+   * VESSELS (committed: no copy any more) and that the island does not hold 'committed' is told so, one journaled
+   * `reservation` input a member, in vessel-id order, at the island's tick, as `claims.commit` tells it. NOT AN
+   * ISLAND OF VERSION 4: there a commit whose input the island had not been given when its host stopped is the
+   * directory's to carry, and it does (the restore lane, seed 2: told here too, it was told twice). Switch
+   * `restore.committed`.
+   */
+  private sayCommitted(): void {
+    const ids = this.committedAgain!;
+    for (const id of [...ids].sort(byId)) {
+      const h = this.islands.get(id);
+      const rec = this.u.islands.get(id);
+      if (h && h.tail) continue;
+      ids.delete(id);
+      if (!h || !rec || ruleOff('restore.committed')) continue;
+      const told = h.island.members.filter((m) => m.admittedFromHead !== null && m.reservation !== 'committed' && rec.vessels.has(m.vessel.id)).map((m) => m.vessel.id).sort(byId);
+      for (const vesselId of told) {
+        const input: IslandInput = { tick: h.island.tick, accountId: DIRECTORY_ACCOUNT, seq: this.u.nextInputSeq(h.id) ?? 0, kind: 'reservation', vesselId, state: 'committed' };
+        this.row(h, 'input', h.island.tick, input);
+        const receipt = h.island.applyInput(input);
+        if (receipt.report) this.absorb(h, receipt.report);
+      }
+      if (told.length > 0) this.touched(h);
+    }
+    if (ids.size === 0) this.committedAgain = null;
   }
 
   /**
@@ -1805,6 +1851,7 @@ export class UniverseHost {
     if (this.movingIn.size > 0 && !this.restoring) this.moveInWaiting();
     // (The islands of a host that was gone, restored here: the directory is told where they stand before anything else is said of them.)
     if (this.following !== null && !this.restoring) this.followBack();
+    if (this.committedAgain !== null && !this.restoring) this.sayCommitted();
     // NOTHING PER STEP THAT IS NOT NEEDED PER STEP (request session-switch-2): this is called after every step of
     // every island. Nothing was said, no timer is due, the directory decided nothing: there is nothing to carry out
     // (the loop below would take an empty list, find no timer and drain nothing).
