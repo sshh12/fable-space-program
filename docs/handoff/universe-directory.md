@@ -36,7 +36,11 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   island i2 stepping under the work bound fell behind (U18) between two control ticks; its record stood at its last
   report (live-4), the island at live-2; `fallBehind` anchored its pilot's new clock c10 at the record. CURED d2f96f15
   (the island is reported where it stands before it falls behind; switch `behind.report`; case seed 126, twin red). THE
-  GATE 1-3,000 ON d2f96f15: UNDER WAY after its eight directories and golden flight. Seeds 1,001-3,000 were not flown on
+  GATES OF d2f96f15: the eight directories at-head (f20/g4, 395 s) 2,330 passed, 7 skipped, 8 red, none of its own
+  (client pile, transport's proxy, wreckStream, headSnapshot, viewReference x3 - the crash law's and the known; weld-rows
+  above); THE GOLDEN FLIGHT (f20/m4) 38 of 39, d534fd6218d2189d at 596,915. The gate 1-3,000 ON d2f96f15 (sh1..3): UNDER
+  WAY. (Its eight directories and golden flight were queued in one subshell, one after the other - a chain the rules
+  forbid; said here.) Seeds 1,001-3,000 were not flown on
   86b3b51e. The restore lanes are NOT re-flown on d2f96f15 (the change: one report before a fall behind).
 - d2f96f15 also restates refused-birth.test.ts (the identity scheme of contact-docking's 7ba4d2f0 offers no id twice: the
   collision is made) and pad-launch.test.ts (request -46); weld-rows.test.ts stays red (under the identity scheme
