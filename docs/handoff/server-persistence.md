@@ -1,8 +1,10 @@
 # server-persistence: hand-off (RUNNING STATE; builder 19 of several; a successor continues from the list below, then section 6)
 
-**BUILDER 19's STATE LINE (19:25Z; kept true at every commit): ITEM 1 IN (9ece5b03, proven on its export): the two
-frameless takes were the rig's (its `liveTick` ask is a pass that framed Ann unseen), not `partOf`'s; the ruling built (a
-frame after every take that carried an input). Items 2 to 5 next. Nothing of this builder's runs.**
+**BUILDER 19's STATE LINE (19:40Z; kept true at every commit): ITEMS 1 TO 4 IN. (1) 9ece5b03: the two frameless takes were
+the rig's (its `liveTick` ask is a pass that framed Ann unseen), not `partOf`'s; the ruling built; five one isolate
+20,374 B/s. (2) c56c57a3: the end state's law, rest case green with twins; contact-docking-17 answered. (3) 06b5a68b: the 75
+ticks are debris followed through a contact; count from the rule; -22 resolved. (4) 86a1a9e3 + eadec826: tail green, its
+largest printed (254.4); the capacity line. Item 5 next; `five` worker shape on the stack now.**
 
 **BUILDER 19's RUNNING STATE (2026-12-08 from 19:12Z machine time; builder 18's list below stands where this one does not
 say otherwise). THE LEAD'S ORDER, A SHORT ROUND: (1) a frame after every take that carried an input (trace the two
@@ -35,6 +37,37 @@ ITEMS (builder 19):
   the cure, `b19/fat-twin.log`): red at passes 84 and 130. The unit suites with the cure laid over (`b19/unit-cure.log`:
   boundaries, tests/unit/server, tests/unit/net): 373 passed, 5 red - the parent's known ones (headSnapshot and transport's
   proxy, an export's own; wreckStream x2; replica seed 3, request -22).
+- **ITEM 2 IN (c56c57a3; contact-docking-17 answered, 65a0f819).** tests/unit/net/wreckStream.test.ts: THE END STATE's LAW
+  (`endStateBroken`, judged by `membersAgainst` from the two islands' bytes at the last tick both hold, kept in
+  `Flight.finalAt`): every member not in resting contact the server's TO THE BIT (its whole dynamic state: `encodeVessel`'s
+  bytes the same); a member in resting contact (the harness's `tol` beside its pose: `Island.contactTolerance` of the
+  server's island at that tick) within THE RULES' FIELD - `UniverseRules.contact.debrisOutcomePositionTolerance` for a
+  piece of debris, position and its rim by the attitude times its bounding radius; `outcomePositionTolerance` and
+  `outcomeAngleTolerance` for any other member; where the bytes differ the tick's kind `inContact` alone. "A WRECK THAT
+  COMES TO REST" on `pileAHostWelds`: GREEN - 3 members to the bit, the 2 covers of the third pair (`weld-a2~apex-cover`,
+  `weld-b2~apex-cover`) 9.26e-5 m off against 0.25 m, 0 rad against 0.347 rad. ITS TWINS in the same case (the replica's
+  decoded island altered, judged again): a member in contact moved by 1.01 x its tolerance, the same turned by 1.01 x its
+  angle, a member not in contact off by one bit of its position - each breaks the law; unaltered it holds. The cause case
+  held to the same law in both arms: green. The file's other red ("a wreck on a link that cannot carry it", :858
+  `expected 0 to be greater than 0`) is the parent's, not this round's.
+- **ITEM 3 IN (06b5a68b; request -22 resolved, 65a0f819).** THE 75 TICKS OF SEED 3 ARE control ticks at which the server's
+  island follows a piece of debris through a lasting contact (`Island.contactTolerance` above the reconciliation
+  tolerance: the debris tolerances `contact.debrisOutcomePositionTolerance` 0.25 m / `debrisOutcomeVelocityTolerance`
+  1 m/s, request -15: such a piece is told only when it leaves them) - the replica's hash another at 39 of them, the
+  server's at 36; the island's law held at all 240. Not a nascent pair's span (no contact group; contact's 4d02154f moved
+  nothing). THE COUNT RESTATED FROM THE RULE: `exact === controlTicks - followed`, every tick of the scene with no debris
+  followed, counted tick by tick (seed 3: 165 = 240 - 75; 16, 5, 9: 222, 221, 211; the capsule 240, 240). Green.
+- **ITEM 4 IN (86a1a9e3, eadec826).** `tail` asserts its p99 alone and PRINTS ITS LARGEST with what made it (the wait, the
+  commit, the turn's lateness and the reserve it was armed with - server/db/store.ts `StoreStats.lagMax` gains `lateMs`
+  and `reserveMs`), kept in tail.json `whole.largest`. FLOWN (`b19/runs.sh T1 tail`, served 86a1a9e3, one isolate, 2 of
+  3 cpu slots held by others): GREEN, p99 207.4 ms of 1,307 ages (line 216.67), p50 203; THE LARGEST 221.1 ms = waited
+  214.2 (a reserve of 50 ms at that turn, the turn 14.1 ms late) + commit 6.9 -> 254.4 with the control tick (reported);
+  commit p50 / p99 2.7 / 6.2 ms; 8,734 batches in 1,307 transactions; reserve at the end 56.5 (floor; measured 48.8);
+  seats 1,065 / 911 / 817 / 895 ms. The worker shape's `tail` NOT FLOWN this round. docs/capacity/2026-12-08-persistence.md
+  (NEW: no capacity document stated the promise - the one there, 2026-11-12-platform.md, is Railway's; ARCHITECTURE's
+  row is the lead's): "at a kill a player loses at most a quarter of a second of flight in 99 of 100 batches; the largest
+  seen on the development host is 263 ms", with its sources. NOT CHANGED: tests/net/server/store.test.ts:142 still
+  asserts a largest (`lagMax.ms <= INTERVAL + 16`, its slow-database case) - the same kind of line; the lead's to say.
 
 **BUILDER 18's STATE LINE (19:10Z; kept true at every commit): ITEM 1 IN (464df77e, c9a3a855: request -20 resolved;
 -19 marked resolved by a3a91553); REQUEST -21 IN (ec9112c9). ITEM 2: the kill suite sees a restore that is not the
