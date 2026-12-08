@@ -131,6 +131,12 @@ export interface OceanDebug {
   setFieldMeander(on: boolean): void;
   /** false: resetTemporal does nothing (the histories are kept through a frame-exact capture). For the A/B of tests/browser/ocean/exact.spec.ts. */
   setTemporalReset(on: boolean): void;
+  /**
+   * The near sea's surface pipeline as its build makes it: its label, its source before the library's expansion,
+   * and its descriptor around a module. For a measurement of its creation from a source the device has not seen
+   * (labs/render-core/start: `ocean.surface` alone and beside the core's lighting), as `CoreRenderer.lightingProbe`.
+   */
+  surfaceProbe(): { label: string; wgsl: string; descriptor: (module: GPUShaderModule) => GPURenderPipelineDescriptor };
 
   /**
    * What the latest frame's sea was made from, as hashes (fingerprint.ts; request lead-9): the frame (camera,
@@ -265,6 +271,8 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
    */
   let pipes: OceanPipelines;
   let pipeline: Tracked<GPURenderPipeline>;
+  /** The descriptor of `ocean.surface` around its module (the build's, and `debug.surfaceProbe`'s). */
+  let surfaceDescriptor: (module: GPUShaderModule) => GPURenderPipelineDescriptor;
   let reactiveScene: SceneBindings;
   let reactiveSceneLayout: GPUBindGroupLayout;
   let reactiveSceneGroup: GPUBindGroup | null = null;
@@ -529,6 +537,7 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
     setTemporalReset(on) {
       temporalReset = on;
     },
+    surfaceProbe: () => ({ label: 'ocean.surface', wgsl: SURFACE_PIPELINE_WGSL(scene.wgsl), descriptor: surfaceDescriptor }),
     setFieldMeander(on) {
       fieldMeander = on;
       brdfKey = '';
@@ -901,17 +910,15 @@ export function createOceanFeature(options: { id?: string; order?: number } = {}
       oceanSampler = device.createSampler({ label: 'ocean.sampler', addressModeU: 'repeat', addressModeV: 'repeat', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 4 });
       const layout = device.createPipelineLayout({ label: 'ocean.surface', bindGroupLayouts: [c.frameBindGroupLayout, sceneLayout, oceanLayout] });
       const blend: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
-      pipeline = pipes.add((moduleOf) => {
-        const module = moduleOf('ocean.surface', SURFACE_PIPELINE_WGSL(scene.wgsl));
-        return device.createRenderPipeline({
-          label: 'ocean.surface',
-          layout,
-          vertex: { module, entryPoint: 'vs', buffers: [{ arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] }] },
-          fragment: { module, entryPoint: 'fs', targets: [{ format: RENDER_FORMATS.hdr, blend }, { format: RENDER_FORMATS.gbufferVelocity }] },
-          primitive: { topology: 'triangle-list', cullMode: 'none' },
-          depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: true, depthCompare: 'greater-equal' },
-        });
+      surfaceDescriptor = (module) => ({
+        label: 'ocean.surface',
+        layout,
+        vertex: { module, entryPoint: 'vs', buffers: [{ arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] }] },
+        fragment: { module, entryPoint: 'fs', targets: [{ format: RENDER_FORMATS.hdr, blend }, { format: RENDER_FORMATS.gbufferVelocity }] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: RENDER_FORMATS.depth, depthWriteEnabled: true, depthCompare: 'greater-equal' },
       });
+      pipeline = pipes.add((moduleOf) => device.createRenderPipeline(surfaceDescriptor(moduleOf('ocean.surface', SURFACE_PIPELINE_WGSL(scene.wgsl)))));
       // Reactive mask of the temporal resolve (shaders/reactiveWgsl.ts), drawn in preTransparent.
       reactiveScene = core.createSceneBindings(1, 0, ['sceneDepth', 'sceneDepthOpaque']);
       reactiveSceneLayout = device.createBindGroupLayout({ label: 'ocean.reactiveScene', entries: reactiveScene.layoutEntries });
