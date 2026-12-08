@@ -161,56 +161,60 @@ describe('the decode sweep at start (ARCHITECTURE 7.2, 15.4)', () => {
 
   /**
    * A ROLLOUT THAT MOVES BOTH THE ISLAND CODEC'S VERSION AND THE DEFINITIONS' HASH, AT THE SWEEP (the row "the
-   * rollout case with the version-1 island fixture"; contact-docking's 2aabb258: tests/unit/sim-island/fixtures,
-   * a blob the codec of version 1 wrote under the library hash 57d396c1188fa094, which this build's is not since
-   * d82be883). WHAT A STORE KEEPS OF AN ISLAND CHECKPOINT IS ITS BYTES (`IslandCheckpoint`: no hash beside them;
-   * Postgres' `island_ckpt` writes `codec_version` and `defs_hash` and nothing reads either: the blob's own header
-   * states both), and the sweep decides by what decodes. So: THE OLD CHECKPOINT DECODES AND THE LOBBY IS NOT HELD
-   * CLOSED FOR ITS VERSION NOR FOR ITS HASH; the island is the one that was written, and from here it hashes as
-   * its version-2 body, WHICH IS NOT THE HASH THE OLD BUILD SAID OF IT: a compare of an island across two builds
-   * is made after decoding, never between the two builds' own words. AND THE LOBBY STAYS CLOSED WITH THE
-   * CHECKPOINT NAMED where the blob is of a version this build does not read, or does not decode whole.
+   * rollout case with the version-1 island fixture"; contact-docking's tests/unit/sim-island/fixtures: 2aabb258's
+   * blob of version 1, written under the library hash 57d396c1188fa094, and 035df847's of version 2, written under
+   * 68b519d6c1dd68f9 before the codec's step to version 3; this build's library hash is neither). WHAT A STORE KEEPS
+   * OF AN ISLAND CHECKPOINT IS ITS BYTES (`IslandCheckpoint`: no hash beside them; Postgres' `island_ckpt` writes
+   * `codec_version` and `defs_hash` and nothing reads either: the blob's own header states both), and the sweep
+   * decides by what decodes. So, OF EACH: THE OLD CHECKPOINT DECODES AND THE LOBBY IS NOT HELD CLOSED FOR ITS
+   * VERSION NOR FOR ITS HASH; the island is the one that was written, and from here it hashes as this build's
+   * body of it, WHICH IS NOT THE HASH THE OLD BUILD SAID OF IT: a compare of an island across two builds is made
+   * after decoding, never between the two builds' own words. AND THE LOBBY STAYS CLOSED WITH THE CHECKPOINT NAMED
+   * where the blob is of a version this build does not read, or does not decode whole.
    * (The sweep alone, on a store that holds nothing but the checkpoint: the fixture is an island of a scene of
    * its own, and no store exists around it: the hand-off says what a restore through a shard still needs.)
    */
-  it('A ROLLOUT THAT MOVES BOTH THE ISLAND CODEC AND THE DEFINITIONS\' HASH: a version-1 checkpoint written under another library hash is decoded by this build\'s sweep, nothing is refused, and it is the island that was written; a checkpoint of a version this build does not read, or cut short, keeps the lobby closed and is named', async () => {
+  it('A ROLLOUT THAT MOVES BOTH THE ISLAND CODEC AND THE DEFINITIONS\' HASH: a version-1 and a version-2 checkpoint, each written under another library hash, are decoded by this build\'s sweep, nothing is refused, and each is the island that was written; a checkpoint of a version this build does not read, or cut short, keeps the lobby closed and is named', async () => {
     const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'sim-island', 'fixtures');
-    const bytes = new Uint8Array(fs.readFileSync(path.join(dir, 'island-v1.bin')));
-    const record = JSON.parse(fs.readFileSync(path.join(dir, 'island-v1.json'), 'utf8')) as { codecVersion: number; defsHash: string; hashOfVersion1Body: string; at: { tick: number; members: { id: string }[] } };
     const defs = await loadLibrary();
     const deps = { defs, system: createBodySystem(defs), terrain: flatTerrain(defs), rules: DEFAULT_UNIVERSE_RULES };
-    // BOTH MOVED: the blob's version is not the one this build writes, and its library hash is not this build's.
-    expect([record.codecVersion, bytes[4], bytes[5]]).toEqual([1, 1, 0]);
-    expect(ISLAND_CODEC_VERSION).toBeGreaterThan(record.codecVersion);
-    expect(record.defsHash).not.toBe(hashLibrary(defs));
-    const storeOf = (checkpoint: Uint8Array): StoredUniverse => {
-      const stored = emptyStored();
-      stored.islands.set('i-rollout', { checkpoint: { islandId: 'i-rollout', epoch: 1, tick: record.at.tick, journalSeq: 0, bytes: checkpoint, host: null }, journal: [] });
-      return stored;
-    };
-    const sweep = decodeSweep(defs, hashLibrary(defs), storeOf(bytes), deps, () => 0);
-    expect(sweep).toMatchObject({ ok: true, checkpoints: 1, vessels: 0, refusedCount: 0, refused: [], bytes: bytes.length });
-    // IT IS THE ISLAND THAT WAS WRITTEN (its tick, its members), and its hash from here is its version-2 body's.
-    const island = decodeIsland(deps, bytes);
-    expect(island.tick).toBe(record.at.tick);
-    expect(island.members.map((m) => m.vessel.id)).toEqual(record.at.members.map((m) => m.id));
-    const anew = island.encode();
-    expect([anew[4], anew[5]]).toEqual([ISLAND_CODEC_VERSION, 0]);
-    expect(islandHash(bytes)).toBe(record.hashOfVersion1Body);
-    expect(island.hash()).toBe(islandHash(anew));
-    expect(island.hash()).not.toBe(record.hashOfVersion1Body);
-    // (And the checkpoint this build writes of it sweeps as every other.)
-    expect(decodeSweep(defs, hashLibrary(defs), storeOf(anew), deps, () => 0)).toMatchObject({ ok: true, checkpoints: 1, refusedCount: 0 });
-    // A VERSION THIS BUILD DOES NOT READ: the lobby stays closed, the checkpoint named with the codec's sentence.
-    const later = bytes.slice();
-    later[4] = ISLAND_CODEC_VERSION + 1;
-    const unread = decodeSweep(defs, hashLibrary(defs), storeOf(later), deps, () => 0);
-    expect(unread).toMatchObject({ ok: false, checkpoints: 0, refusedCount: 1 });
-    expect(unread.refused[0]).toMatchObject({ table: 'island_ckpt', key: 'i-rollout' });
-    expect(unread.refused[0]!.error).toMatch(new RegExp(`version ${ISLAND_CODEC_VERSION + 1} is not one this build reads`));
-    // CUT SHORT (a row that was not written whole): closed and named.
-    const cut = decodeSweep(defs, hashLibrary(defs), storeOf(bytes.slice(0, bytes.length - 9)), deps, () => 0);
-    expect(cut).toMatchObject({ ok: false, checkpoints: 0, refusedCount: 1 });
-    expect(cut.refused[0]).toMatchObject({ table: 'island_ckpt', key: 'i-rollout' });
+    for (const version of [1, 2]) {
+      const bytes = new Uint8Array(fs.readFileSync(path.join(dir, `island-v${version}.bin`)));
+      const record = JSON.parse(fs.readFileSync(path.join(dir, `island-v${version}.json`), 'utf8')) as { codecVersion: number; defsHash: string; at: { tick: number; members: { id: string }[] } } & Record<string, unknown>;
+      const oldBodyHash = record[`hashOfVersion${version}Body`] as string;
+      // BOTH MOVED: the blob's version is not the one this build writes, and its library hash is not this build's.
+      expect([record.codecVersion, bytes[4], bytes[5]]).toEqual([version, version, 0]);
+      expect(ISLAND_CODEC_VERSION).toBeGreaterThan(record.codecVersion);
+      expect(record.defsHash).not.toBe(hashLibrary(defs));
+      const storeOf = (checkpoint: Uint8Array): StoredUniverse => {
+        const stored = emptyStored();
+        stored.islands.set('i-rollout', { checkpoint: { islandId: 'i-rollout', epoch: 1, tick: record.at.tick, journalSeq: 0, bytes: checkpoint, host: null }, journal: [] });
+        return stored;
+      };
+      const sweep = decodeSweep(defs, hashLibrary(defs), storeOf(bytes), deps, () => 0);
+      expect(sweep).toMatchObject({ ok: true, checkpoints: 1, vessels: 0, refusedCount: 0, refused: [], bytes: bytes.length });
+      // IT IS THE ISLAND THAT WAS WRITTEN (its tick, its members), and its hash from here is this build's body's.
+      const island = decodeIsland(deps, bytes);
+      expect(island.tick).toBe(record.at.tick);
+      expect(island.members.map((m) => m.vessel.id)).toEqual(record.at.members.map((m) => m.id));
+      const anew = island.encode();
+      expect([anew[4], anew[5]]).toEqual([ISLAND_CODEC_VERSION, 0]);
+      expect(islandHash(bytes)).toBe(oldBodyHash);
+      expect(island.hash()).toBe(islandHash(anew));
+      expect(island.hash()).not.toBe(oldBodyHash);
+      // (And the checkpoint this build writes of it sweeps as every other.)
+      expect(decodeSweep(defs, hashLibrary(defs), storeOf(anew), deps, () => 0)).toMatchObject({ ok: true, checkpoints: 1, refusedCount: 0 });
+      // A VERSION THIS BUILD DOES NOT READ: the lobby stays closed, the checkpoint named with the codec's sentence.
+      const later = bytes.slice();
+      later[4] = ISLAND_CODEC_VERSION + 1;
+      const unread = decodeSweep(defs, hashLibrary(defs), storeOf(later), deps, () => 0);
+      expect(unread).toMatchObject({ ok: false, checkpoints: 0, refusedCount: 1 });
+      expect(unread.refused[0]).toMatchObject({ table: 'island_ckpt', key: 'i-rollout' });
+      expect(unread.refused[0]!.error).toMatch(new RegExp(`version ${ISLAND_CODEC_VERSION + 1} is not one this build reads`));
+      // CUT SHORT (a row that was not written whole): closed and named.
+      const cut = decodeSweep(defs, hashLibrary(defs), storeOf(bytes.slice(0, bytes.length - 9)), deps, () => 0);
+      expect(cut).toMatchObject({ ok: false, checkpoints: 0, refusedCount: 1 });
+      expect(cut.refused[0]).toMatchObject({ table: 'island_ckpt', key: 'i-rollout' });
+    }
   });
 });
