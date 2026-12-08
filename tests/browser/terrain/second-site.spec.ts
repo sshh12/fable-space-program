@@ -152,6 +152,7 @@ async function oceanDrawing(page: Page): Promise<void> {
  * (the whole pixel, the water's glitter between the foam included). null on pages without those views.
  */
 interface FoamMeasure {
+  pixels: number;
   waterPx: number;
   foamPx: number;
   covMean: number;
@@ -163,10 +164,22 @@ interface FoamMeasure {
 }
 async function foamMeasure(page: Page): Promise<FoamMeasure | null> {
   type Handle = { debug: { setDebugView(v: string): void; setTimeOffset?(s: number): void } };
-  type Hdr = { readHdrPixels(target: 'hdr'): Promise<{ width: number; height: number; data: ArrayLike<number> }> };
+  type Hdr = {
+    readHdrPixels(target: 'hdr'): Promise<{ width: number; height: number; data: ArrayLike<number> }>;
+    exposureInfo(): { ev100: number };
+    setExposureOverride(ev: number | null): void;
+  };
   type W = Window & { __integration?: IntegrationLab; __lab?: { renderer: Hdr }; __foamGrab?: Record<string, ArrayLike<number>> };
   const has = await page.evaluate(() => typeof ((window as W).__integration!.handles['ocean.createOceanFeature'] as Handle).debug.setTimeOffset === 'function');
   if (!has) return null;
+  // The four renders at the picture's exposure (the meter restarts with each capture's frames, and a debug view is
+  // another picture to it: every pixel would differ, the water's mask and the ratios with them).
+  const ev = await page.evaluate(() => {
+    const r = (window as W).__lab!.renderer;
+    const e = r.exposureInfo().ev100;
+    r.setExposureOverride(e);
+    return e;
+  });
   for (const view of ['none', 'whiteCard', 'foamRadiance', 'surfAge']) {
     await page.evaluate((v) => ((window as W).__integration!.handles['ocean.createOceanFeature'] as Handle).debug.setDebugView(v), view);
     for (let attempt = 1; ; attempt++) {
@@ -180,8 +193,12 @@ async function foamMeasure(page: Page): Promise<FoamMeasure | null> {
       (w.__foamGrab ??= {})[v] = (await w.__lab!.renderer.readHdrPixels('hdr')).data;
     }, view);
   }
-  await page.evaluate(() => ((window as W).__integration!.handles['ocean.createOceanFeature'] as Handle).debug.setDebugView('none'));
-  return page.evaluate(() => {
+  await page.evaluate(() => {
+    const w = window as W;
+    (w.__integration!.handles['ocean.createOceanFeature'] as Handle).debug.setDebugView('none');
+    w.__lab!.renderer.setExposureOverride(null);
+  });
+  const m = await page.evaluate(() => {
     const w = window as W;
     const g = w.__foamGrab!;
     delete w.__foamGrab;
@@ -209,8 +226,11 @@ async function foamMeasure(page: Page): Promise<FoamMeasure | null> {
     }
     const q = (v: number[], p: number): number => (v.length === 0 ? 0 : [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(p * v.length))]!);
     const n = layer.length;
-    return { waterPx, foamPx: n, covMean: n ? covSum / n : 0, layerMax: q(layer, 1), layerP999: q(layer, 0.999), layerMean: n ? layerSum / n : 0, pixelMax: q(pixel, 1), pixelP999: q(pixel, 0.999) };
+    return { pixels: P.length / 4, waterPx, foamPx: n, covMean: n ? covSum / n : 0, layerMax: q(layer, 1), layerP999: q(layer, 0.999), layerMean: n ? layerSum / n : 0, pixelMax: q(pixel, 1), pixelP999: q(pixel, 0.999) };
   });
+  // (Every pixel of the frame a water pixel: the four renders were not at one exposure - no measure.)
+  if (m.waterPx >= m.pixels) throw new Error(`foamMeasure: every pixel differs between the picture and the surfAge view (ev100 ${ev}): the renders were not at one exposure`);
+  return m;
 }
 
 const NOON: [number, number] = [170, 58];
