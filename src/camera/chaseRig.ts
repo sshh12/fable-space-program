@@ -33,11 +33,17 @@
  * the capsule alone and no canopy was in any of the mission's pictures). With canopies out the look point is the
  * centre of the sphere that holds the craft and its canopies as they are drawn, and the default distance grows by
  * that sphere's radius over the craft's own (chaseSubject.ts), both eased by a critically damped spring (about
- * 1.5 s: in as the canopies open, across from the drogues to the mains, back at the splash when they collapse);
- * the farthest distance grows by the same factor, and the picture's axis is set up to CHASE_SUBJECT_LIFT of the
- * half-height higher (CameraState.lensShift, `chaseSubjectLift`; none for the craft alone) so the capsule stands
- * clear of the HUD's bottom housing. The player's zoom stays a factor on the default distance and her turn the
- * angles about the look point.
+ * 1.5 s: in as the canopies open, across from the drogues to the mains, back at the splash when they collapse).
+ * THE SUBJECT FITS THE FREE AREA OF THE PICTURE (flight-view round 2: round 1's fixed lift pushed the reefed mains
+ * out of the top of the frame): the page says where its flight display leaves the picture free (`freeArea`: for the
+ * HUD the rectangle between its top plates and its bottom housing, read from its own layout at any window size and
+ * UI scale), the picture's axis - the subject's centre - is set at that rectangle's centre by the lens shift
+ * (CameraState.lensShift) and the default distance is the one from which the subject's sphere stands inside it with
+ * CHASE_FREE_MARGIN (chaseSubject.ts `chaseFreeFrame`, `chaseFitDistance`). The craft alone keeps its framing of
+ * always (the default distance, no lens shift: `chaseFreeWeight` 0); a subject from twice its radius on is framed
+ * in the free area; between, the two are blended, so the spring's ease is the framing's. The farthest distance
+ * grows with the subject. The player's zoom stays a factor on the default distance and her turn the angles about
+ * the look point.
  *
  * The player's input always wins and persists: yaw, pitch and zoom are kept as the azimuth, the offset from
  * the reference elevation and the factor on the default distance, through view switches (cockpit, map and
@@ -66,7 +72,7 @@ import { DEG } from '@/core/math/scalar';
 import { craftsOf } from '@/core/access/snapshotAccess';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { approach, bodyById, bodyDef, enuAt, followedVessel, lookRotation, slerpDir, smoothBlend, vesselComRoot, type FlightCameraRig } from './cameraMath';
-import { chaseSubject, chaseSubjectLift, SubjectSpring } from './chaseSubject';
+import { chaseFitDistance, chaseFreeFrame, chaseFreeWeight, chaseSubject, SubjectSpring, type ChaseFreeArea } from './chaseSubject';
 
 export interface ChaseRigOptions {
   defs: DefLibrary;
@@ -97,7 +103,15 @@ export interface ChaseRigOptions {
    * placement the player left it with; the view manager blends the switch either way).
    */
   startBehindPreviousView?: boolean;
+  /**
+   * The free area of the picture now (chaseSubject.ts `ChaseFreeArea`): where the page's flight display leaves the
+   * picture free (the HUD: `HudImpl.freeArea`). Asked every frame; null, or no function: the whole picture is free.
+   */
+  freeArea?: () => ChaseFreeArea | null;
 }
+
+/** Seconds over which the framing follows a change of the free area (a resize, the HUD shown or hidden). */
+export const CHASE_FREE_SECONDS = 0.4;
 
 /**
  * Footage (`&fov=`, `&chasemax=`, `window.__test.setCinema`): the chase view's lens and the farthest distance (in
@@ -377,6 +391,10 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
   let autoDistance = 0;
   // What the craft is now (chaseSubject.ts: with canopies out, the capsule and its canopies), eased by a spring.
   const subject = new SubjectSpring();
+  // The craft's own radius the subject's factor multiplies (chaseSubject's `vesselRadius`).
+  let subjectBase = 1;
+  // The free area's framing (lens shift and the fitting tangent), eased over CHASE_FREE_SECONDS; null before the first frame.
+  let free: { sx: number; sy: number; tan: number } | null = null;
   const radiusOf = (v: VesselSnapshot): number => vesselRadiusAboutCom(defs, v) ?? v.boundingRadius;
   // Swing from a placement that was (direction to the eye and frame, ROOT, frozen) to the current one, progress 0..1.
   let swing: { dir: Vec3; frame: Quat; t: number; seconds: number } | null = null;
@@ -464,6 +482,28 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     return anglesOf(frame, v3.normalize(h)).azimuth;
   };
 
+  /** The free area's framing now, eased (`snap`: at once). */
+  const stepFree = (realDt: number, snap: boolean): void => {
+    const f = chaseFreeFrame(opts.freeArea?.() ?? null, fovY);
+    if (!free || snap) {
+      free = { sx: f.shift[0], sy: f.shift[1], tan: f.tan };
+      return;
+    }
+    const k = approach(realDt, CHASE_FREE_SECONDS);
+    free = { sx: free.sx + (f.shift[0] - free.sx) * k, sy: free.sy + (f.shift[1] - free.sy) * k, tan: free.tan + (f.tan - free.tan) * k };
+  };
+  /**
+   * The default distance for the subject as it is eased now: the craft alone at `autoDist` (its framing of always),
+   * a subject from twice its radius on at the distance that fits it in the free area, blended between.
+   */
+  const defaultDistance = (autoDist: number): number => {
+    const w = chaseFreeWeight(subject.factor);
+    const alone = autoDist * subject.factor;
+    if (w <= 0 || !free) return alone;
+    const fit = chaseFitDistance(subjectBase * subject.factor, free.tan);
+    return Math.exp((1 - w) * Math.log(alone) + w * Math.log(fit));
+  };
+
   const init = (s: SimSnapshot, v: VesselSnapshot): void => {
     vesselId = v.id;
     refMode = refModeOf(s.navball.mode);
@@ -478,8 +518,11 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
     roll = frameBody ? chaseReferenceRoll(angularRadius(v)) : 0;
     autoDistance = chaseAutoDistance(defs, v, distanceRadii);
     // A craft first seen under its canopies is framed with them at once.
-    subject.reset(chaseSubject(defs, v, radiusOf(v)));
-    distance = autoDistance * subject.factor;
+    const cs = chaseSubject(defs, v, radiusOf(v));
+    subject.reset(cs);
+    subjectBase = cs.vesselRadius;
+    stepFree(0, true);
+    distance = defaultDistance(autoDistance);
     azimuth = defaultAzimuth(s, v, chaseReferenceFrame(s, v, refMode));
     initialised = true;
   };
@@ -609,12 +652,15 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
       // What is left after a separation is approached over a second, not in a snap.
       const autoNow = chaseAutoDistance(defs, v, distanceRadii);
       autoDistance = autoDistance > 0 ? Math.exp(Math.log(autoDistance) + (Math.log(autoNow) - Math.log(autoDistance)) * approach(realDt, CHASE_AUTO_SECONDS)) : autoNow;
-      // The subject (the craft with its canopies out): the default distance grows with it, and the farthest one
-      // with it, so the player's zoom stays a factor on it.
-      subject.step(chaseSubject(defs, v, radiusOf(v)), realDt);
-      const auto = autoDistance * subject.factor;
+      // The subject (the craft with its canopies out), fitted in the free area: the default distance follows it, and
+      // the farthest one grows with it, so the player's zoom stays a factor on it.
+      const cs = chaseSubject(defs, v, radiusOf(v));
+      subject.step(cs, realDt);
+      subjectBase = cs.vesselRadius;
+      stepFree(realDt, false);
+      const auto = defaultDistance(autoDistance);
       const lim0 = limitsOf(v);
-      const lim = subject.factor > 1 ? { ...lim0, max: lim0.max * subject.factor } : lim0;
+      const lim = subject.factor > 1 ? { ...lim0, max: Math.max(lim0.max * subject.factor, auto) } : lim0;
 
       // Navball-mode change: the two frames share their vertical; the azimuth is re-expressed and nothing moves.
       if (refModeOf(s.navball.mode) !== refMode && v.bodyId === refBody) {
@@ -718,10 +764,11 @@ export function createChaseRig(opts: ChaseRigOptions): ChaseRig {
       const level = lookRotation(v3.sub(target, eye), up);
       // Footage: a ground camera in place of the orbit (absent: nothing here runs).
       const anchored = anchor ? anchoredView(s, v, anchor, realDt) : null;
-      // A subject larger than the craft (its canopies out) stands higher in the picture, clear of the HUD's bottom housing.
-      const lift = anchored ? 0 : chaseSubjectLift(subject.factor);
+      // A subject larger than the craft (its canopies out) stands in the middle of the free area (the craft alone: none).
+      const w = anchored || !free ? 0 : chaseFreeWeight(subject.factor);
+      const shift: [number, number] = [w * (free?.sx ?? 0), w * (free?.sy ?? 0)];
       return {
-        ...(lift > 1e-6 ? { lensShift: [0, lift] as [number, number] } : {}),
+        ...(Math.abs(shift[0]) > 1e-6 || Math.abs(shift[1]) > 1e-6 ? { lensShift: shift } : {}),
         mode: 'chase',
         kind: 'external',
         positionRoot: anchored ? anchored.eye : eye,

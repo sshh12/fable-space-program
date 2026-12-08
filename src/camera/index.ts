@@ -11,6 +11,7 @@ export {
   CHASE_DISC_ROLL,
   CHASE_DISTANCE_PER_RADIUS,
   CHASE_FRAME_BLEND_SECONDS,
+  CHASE_FREE_SECONDS,
   CHASE_PAD_RANGE,
   CHASE_SUN_OFFSET,
   CHASE_TOWER_CLEAR,
@@ -28,7 +29,7 @@ export {
   type ChaseRig,
   type ChaseRigOptions,
 } from './chaseRig';
-export { CHASE_SUBJECT_LIFT, CHASE_SUBJECT_OMEGA, chaseSubject, chaseSubjectLift, SubjectSpring, type ChaseSubject } from './chaseSubject';
+export { CANOPY_FLUTTER, CHASE_FREE_MARGIN, CHASE_SUBJECT_OMEGA, chaseFitDistance, chaseFreeFrame, chaseFreeWeight, chaseSubject, SubjectSpring, type ChaseFreeArea, type ChaseSubject } from './chaseSubject';
 export { createMapRig, MAP_FILL_LIGHT, MAP_FOCUS_SECONDS, MAP_MAX_DISTANCE, MAP_MIN_DISTANCE, MAP_MIN_EV100, sphereKey, type MapCinema, type MapFocus, type MapOwnChoice, type MapRigOptions } from './mapRig';
 export { FRAME_FACTOR, mapFraming, MIN_REACH_RADII, ORBIT_VIEW_ELEVATION, type MapFraming } from './mapFraming';
 export { createViewManager, VIEW_BLEND_SECONDS, type ViewFrame, type ViewManager, type ViewManagerOptions } from './viewManager';
