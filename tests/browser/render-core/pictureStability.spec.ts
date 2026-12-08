@@ -35,7 +35,9 @@ import { repoRoot } from '../integration/helpers';
 import { captureBlinks, describeSummary, writeCapture, type BlinkCaptureOptions, type BlinkSummary } from './blinkMeter';
 
 test.use({ viewport: { width: 2560, height: 1440 } });
-test.describe.configure({ timeout: 19 * 60_000 });
+// (STABILITY_TIMEOUT_MIN, round picture-stability 3: each test's own bound, so that a job of several scenes stays under
+// the machine's twenty minutes for a GPU job even when one page hangs.)
+test.describe.configure({ timeout: Number(process.env['STABILITY_TIMEOUT_MIN'] ?? 19) * 60_000 });
 
 const TAG = process.env['STABILITY_TAG'] ?? 'head';
 const OUT = path.join(repoRoot, 'out', 'screens', 'picture-stability', TAG);
@@ -547,7 +549,7 @@ test('entry-day: the sunlit entry (qa-entry-day) at the peak heating from the ch
   await assertDiscreteGpu(page);
   await revealed(page);
   await page.evaluate(() => (window as unknown as { __app: AppHooks }).__app.setPictureStops([{ id: 'peak-heating', trigger: { peak: 'heatFlux', floor: 1e6, drop: 0.03 } }]));
-  await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.pictureStop() !== null, undefined, { timeout: 14 * 60_000, polling: 500 });
+  await page.waitForFunction(() => (window as unknown as { __app: AppHooks }).__app.pictureStop() !== null, undefined, { timeout: Math.min(14 * 60_000, Number(process.env['STABILITY_TIMEOUT_MIN'] ?? 19) * 60_000 - 60_000), polling: 500 });
   const peak = await page.evaluate(() => ({ heatFlux: window.__test!.state()!.readouts.heatFlux, alt: (window as unknown as { __app: AppHooks }).__app.brief().altitudeAsl }));
   console.log(`[stability] entry-day: held at the peak heating ${JSON.stringify(peak)}`);
   await entryDistances(page, 'g-entry-day');
