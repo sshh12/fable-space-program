@@ -20,6 +20,14 @@
  *             (byte proofs, frame-exact comparisons, functional specs): two of them may run side by side,
  *             never beside a `gpu` job. The two GPU classes wait in ONE line (first come, first served), so
  *             a `gpu` job that waits is not overtaken by shared jobs that came after it.
+ *   gpu-quiet 1  A TIME OF THE PRODUCT'S OWN LINES, MEASURED ON A QUIET MACHINE: the cold start, a pipeline's
+ *             creation time, the legs' frame intervals, a calibration. Alone on the GPU AND with no cpu, bake,
+ *             gpu, gpu-shared or (other) stack job beside it: shader compilation is CPU work of the GPU process
+ *             and tripled under three vitest runs (the lighting pipeline 12.2 s where it is 3.7 to 4.6 s on a
+ *             quiet machine, 2026-12-07). It waits until every such slot is free; a job of another class that
+ *             comes AFTER it waits behind it (so it cannot be starved), a job that came before it finishes
+ *             first. It may run INSIDE its own stack (the stack outside, the quiet job inside). Everything
+ *             else stands still while it runs: keep it short (under ten minutes), one at a time.
  *   bake   1  Python or Node data bakes with worker pools (keep each pool at 6 workers or fewer)
  *   stack  1  the local stack (ARCHITECTURE 16.4): host processes with an embedded Postgres, or the docker
  *             compose form. ALWAYS ONE, with no override: the two forms never run together and never twice.
@@ -63,11 +71,27 @@ const CAPS = {
   cpu: Number(process.env.HEAVY_CAP_CPU ?? 3),
   gpu: Number(process.env.HEAVY_CAP_GPU ?? 1),
   'gpu-shared': Number(process.env.HEAVY_CAP_GPU_SHARED ?? 2),
+  'gpu-quiet': 1,
   bake: Number(process.env.HEAVY_CAP_BAKE ?? 1),
   stack: 1,
 };
 /** Classes that never hold a slot at the same time as the class named (both ways). */
-const EXCLUDES = { gpu: ['gpu-shared'], 'gpu-shared': ['gpu'] };
+const EXCLUDES = {
+  gpu: ['gpu-shared', 'gpu-quiet'],
+  'gpu-shared': ['gpu', 'gpu-quiet'],
+  cpu: ['gpu-quiet'],
+  bake: ['gpu-quiet'],
+  stack: ['gpu-quiet'],
+  'gpu-quiet': ['gpu', 'gpu-shared', 'cpu', 'bake', 'stack'],
+};
+/** The class whose waiting job holds back every job of another class that comes after it. */
+const QUIET = 'gpu-quiet';
+/**
+ * The slots this job's ANCESTORS hold (a quiet job inside its own stack; a build a stack's launcher starts):
+ * the wrapper hands its command the list in HEAVY_HELD_SLOTS. Such a slot never excludes this job, and a
+ * nested job does not wait behind a quiet waiter: its parent holds a slot that waiter is waiting for.
+ */
+const HELD_BY_ANCESTORS = (process.env.HEAVY_HELD_SLOTS ?? '').split(',').filter((n) => n.length > 0);
 /** The waiting line a class stands in: classes that exclude each other share one, so neither overtakes the other. */
 const QUEUE_OF = { 'gpu-shared': 'gpu' };
 const MIN_FREE_GB = Number(process.env.HEAVY_MIN_FREE_GB ?? 12);
@@ -76,7 +100,7 @@ const GB = 1024 ** 3;
 
 function usage(msg) {
   if (msg) console.error(`heavy: ${msg}`);
-  console.error('usage: node tools/dev/heavy.mjs --class=cpu|gpu|gpu-shared|bake|stack [--label=text] -- <command> [args...]');
+  console.error('usage: node tools/dev/heavy.mjs --class=cpu|gpu|gpu-shared|gpu-quiet|bake|stack [--label=text] -- <command> [args...]');
   console.error('       node tools/dev/heavy.mjs --status');
   process.exit(2);
 }
@@ -200,6 +224,7 @@ function excludedBy(cls) {
   for (const other of EXCLUDES[cls] ?? []) {
     for (let i = 0; i < CAPS[other]; i++) {
       const file = slotFile(other, i);
+      if (HELD_BY_ANCESTORS.includes(path.basename(file))) continue;
       if (!fs.existsSync(file)) continue;
       const h = readHolder(file);
       if (!h || typeof h.pid !== 'number') {
@@ -264,7 +289,7 @@ const opts = Object.fromEntries(
   }),
 );
 const cls = opts.class;
-if (!cls || !(cls in CAPS)) usage('--class must be cpu, gpu, gpu-shared, bake or stack');
+if (!cls || !(cls in CAPS)) usage('--class must be cpu, gpu, gpu-shared, gpu-quiet, bake or stack');
 const cmd = argv.slice(sep + 1);
 const label = opts.label ?? cmd.join(' ').slice(0, 120);
 
@@ -295,17 +320,23 @@ function dropTicket() {
     /* already gone */
   }
 }
-/** Name of an older live ticket of this class, or null when this waiter is first in line. */
-function olderWaiter() {
+/** The moment a ticket's waiter began to wait (its name holds it). */
+function ticketTime(name) {
+  return Number(/-(\d{15})-\d+\.ticket$/.exec(name)?.[1] ?? Number.NaN);
+}
+/** Name of an older live ticket of the line named (this waiter's own by default), or null when none stands before this waiter. */
+function olderWaiter(line = queueKey) {
   let names;
   try {
     names = fs.readdirSync(lockDir);
   } catch {
     return null;
   }
-  const prefix = `queue-${queueKey}-`;
-  for (const name of names.filter((n) => n.startsWith(prefix) && n.endsWith('.ticket')).sort()) {
-    if (name >= ticketName) break;
+  const prefix = `queue-${line}-`;
+  // (A line's tickets are its prefix and then the time: 'queue-gpu-' is also how the quiet line's names begin.)
+  for (const name of names.filter((n) => n.startsWith(prefix) && /^\d{15}-/.test(n.slice(prefix.length)) && n.endsWith('.ticket')).sort()) {
+    if (name === ticketName) continue;
+    if (!(ticketTime(name) < t0)) break;
     const file = path.join(lockDir, name);
     const pid = Number(/-(\d+)\.ticket$/.exec(name)?.[1]);
     let fresh;
@@ -332,7 +363,13 @@ for (;;) {
   const waitedMin = (Date.now() - t0) / 60_000;
   const memoryOk = freeGb >= MIN_FREE_GB || waitedMin >= MAX_WAIT_MIN;
   touchTicket();
-  if (memoryOk && olderWaiter() === null && excludedBy(cls) === null) {
+  // The line: a nested job in the quiet class does not stand in it (its parent holds a slot the others of
+  // that line wait for; the slot's exclusive creation still admits one). A job of another class that is not
+  // nested waits behind every quiet waiter that came before it.
+  const nested = HELD_BY_ANCESTORS.length > 0;
+  const inLine = cls === QUIET && nested ? null : olderWaiter();
+  const behindQuiet = cls === QUIET || nested ? null : olderWaiter(QUIET);
+  if (memoryOk && inLine === null && behindQuiet === null && excludedBy(cls) === null) {
     lock = tryAcquire(cls, label);
     if (lock) {
       // The excluding class is looked at AGAIN with the slot in hand: a job of it may have taken its slot in
@@ -371,11 +408,13 @@ function release() {
   }
 }
 
+// The command is told the slots held above it (this one and its ancestors'): a heavy job it starts is nested.
+const childEnv = { ...process.env, HEAVY_GATE: cls, HEAVY_HELD_SLOTS: [...HELD_BY_ANCESTORS, path.basename(lock)].join(',') };
 // A `node ...` command is started directly (the recorded pid is the command); anything else through the shell.
 const direct = /^node(\.exe)?$/i.test(cmd[0]);
 const child = direct
-  ? spawn(process.execPath, cmd.slice(1), { stdio: 'inherit', env: { ...process.env, HEAVY_GATE: cls } })
-  : spawn(cmd.map(quoteArg).join(' '), { stdio: 'inherit', shell: true, env: { ...process.env, HEAVY_GATE: cls } });
+  ? spawn(process.execPath, cmd.slice(1), { stdio: 'inherit', env: childEnv })
+  : spawn(cmd.map(quoteArg).join(' '), { stdio: 'inherit', shell: true, env: childEnv });
 
 // Record the command's pid in the slot file: the slot stays held while it lives, even without this wrapper.
 if (typeof child.pid === 'number') {

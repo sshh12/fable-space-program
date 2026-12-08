@@ -148,12 +148,23 @@ VIDEO_SCHEDULER_INTERNAL_ERROR, in the GPU driver): at 15:35 with four WebGPU Ch
 22:16 with two. These rules are binding:
 
 13a. Run every heavy command through the gate:
-     `node tools/dev/heavy.mjs --class=<cpu|gpu|bake|stack> -- <command>`.
+     `node tools/dev/heavy.mjs --class=<cpu|gpu|gpu-shared|gpu-quiet|bake|stack> -- <command>`.
      `cpu` (3 slots): vitest over more than a couple of files, benchmarks, profilers, headless mission runs,
      the client build. `gpu` (**ONE slot** since the third crash; do not raise it without a new NVIDIA
      driver): every Playwright / Chrome run. `bake` (1 slot): every data bake or other multi-process job.
      `stack` (ONE slot, no override): the local stack and the docker compose suites; the launcher is the
      wrapped command and holds the slot for as long as a stack is up (rule 9).
+     `gpu-shared` (2 slots, never beside a `gpu` job, one line with it): browser runs that assert NO time
+     and write only into a directory of their own (byte proofs, exact comparisons, the image gate with
+     `BASELINE_ACTUAL_DIR`, a lab's pictures).
+     `gpu-quiet` (1 slot; from 2026-12-07): A TIME OF THE PRODUCT'S OWN LINES - the cold start, a
+     pipeline's creation time, the legs' frame intervals on the production page, a calibration. It runs
+     alone on the GPU AND on a quiet machine: no cpu, bake, gpu, gpu-shared or other stack job beside it
+     (shader compilation is CPU work: the lighting pipeline took 12.2 s under three vitest runs where it
+     takes 3.7 to 4.6 s). It waits for every such slot; a job that comes after it waits behind it. Inside
+     a stack: the stack outside, `--class=gpu-quiet` inside. EVERYTHING ELSE STANDS STILL WHILE IT RUNS:
+     under ten minutes a job, and only for a number that is reported against one of those lines - a perf
+     spec's frame cost stays in `gpu`. A number of those lines measured in class `gpu` says so.
      The gate waits for a slot and for free memory; with one GPU slot shared by every agent a browser run
      may wait many minutes: start it in the background and wait for it rather than bypassing the gate.
      `node tools/dev/heavy.mjs --status` shows the slots and their holders.
