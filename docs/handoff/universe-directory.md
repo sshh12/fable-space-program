@@ -26,6 +26,17 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
   NOT IN (`git log -- src/sim/island`: ecf3e1ac is the newest; no dated section of its builder 19 in the request).
   Request universe-directory-43 as filed (no amendment yet). Scratch: out/scratch/universe-directory/f19/ (gate.mjs is
   F18's). Context: about 80 % left.
+- **tests/net TYPE-CHECKS AGAIN ON THE WORKING TREE (16:5xZ): the 4 errors the lead saw were MY working tree's** - two
+  private members of `IslandStream` I had named `carry` and `queueings`, the names the client harness's `CarrierStream`
+  (a subclass) uses for its own: renamed `pushCarried` and `carriedQueueings` before any commit (typecheck:paths
+  src/universe tests/net tests/universe tests/unit/client server: OK). THE HARNESS NEEDS NO CHANGE TO COMPILE. What
+  `IslandStream` gains, exactly: public `inputTaken(islandId: string, input: IslandInput, receipt: InputReceipt): void`
+  (a `HostListener` tap); private `carriesInputs`, `carriedQueueings`, `carriedOps`, `applied`, `pushCarried`, `handed`;
+  `MessagesOptions.carryInputs?: boolean` (DEFAULT FALSE: with it off the stream is protocol 9's to the byte, so the
+  harness's own carrier laid over it does not carry twice); exported `carriedByInput(input)`, `UNCARRIED` =
+  ['add', 'input unplaced'], `UNCARRIED_BEFORE_PROTOCOL_10`.
+- THE JUMP's ISLAND SIDE IS IN (66b3bf75, codec version 7; builder 19's section in contact-docking-9 is for me): item 5
+  can be built when reached.
 - ITEM 1 (protocol 10, the product's stream): IN THE WORKING TREE, NOT COMMITTED (src/universe/host.ts `giveInput` +
   `HostListener.inputTaken`; messages.ts `carriedByInput`, `MessagesOptions.carryInputs`, `IslandStream.inputTaken`;
   sessionSupport.ts; tests/universe/replica.ts applies `input` operations). Request -43 AMENDED by the client's builder 14
