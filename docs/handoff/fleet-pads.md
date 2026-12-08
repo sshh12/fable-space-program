@@ -11,17 +11,53 @@ files, no simulation field): a nozzle's heat from its wall's data, the same at x
 before | after for five engines. ITEM 4: the previous craft dithered round the new one on the turntable - CURED
 (21ce2912, unit-proven; its turntable picture NOT YET FLOWN); the Azimuth on LC-1's heavy mount - the app's
 (app-integration-42). ITEM 5 PICTURED (the faces 1.8e-15 m apart). ITEM 3 RESOLVED (6836bc95; the legs' picture NOT
-flown). ITEM 2: measurement queued (class gpu, log out/scratch/fleet-pads/b4/jobD.log); by count the near pad alone
-issues about 290 G-buffer draws and some 100 a shadow cascade. NOT RUN YET: the image gate (item 1 may move views with
-a hot nozzle: a burn's equilibrium is as before, its first seconds are not), the whole unit gate.
+flown). ITEM 2 MEASURED, NOT CURED (a miss): the site's p99 on the pad 0.51 ms at Ka Lae LC-1's chase view, 0.41 at LC-4's,
+1.32 at Madrakah LC-1's (class gpu, pages of 80493038; log out/scratch/fleet-pads/b4/jobD.log); the time is the near
+pad's own items and draws, the neighbours culled - a merged far pad would not cure the chase view (section Item 2).
+NOT RUN YET: the image gate (queued with the cured turntable, log jobE.log; item 1 may move views with a hot nozzle:
+a burn's equilibrium is as before, its first seconds are not), the whole unit gate.
 
 | Item | State | Commit |
 |---|---|---|
 | 1 The nozzle's white disc | the effects' (frozen RCS levels on rails): request vfx-15; the law of a nozzle's heat from the part's data | f823d98b, c09eec0a |
-| 2 The site's main-thread cost on the pad | measurement spec (site-cpu.perf.spec.ts), queued | ca560fd9 |
+| 2 The site's main-thread cost on the pad | MEASURED by part (the near pad's own items and draws; 0.51 ms p99 at LC-1's chase, 1.3 at Madrakah's); NOT brought under 0.5 ms | ca560fd9 |
 | 3 vehicle-pad-17 (the frame's one upload budget) | the site's geometry in the frame's one budget, proof by counts; resolved | 6836bc95, 6b303a3b |
 | 4 The turntable, every craft | eight looked at; the departed craft's ghost cured; the Azimuth's pad: app-integration-42 | 21ce2912 |
 | 5 A Kestrel docked at the Atoll | the lab's docked scene (`dock=`), pictured | 7949683a |
+
+### Item 2: the site's main-thread cost on the pad, by part (MEASURED; NOT BROUGHT UNDER 0.5 ms)
+
+tests/browser/vehicle/site-cpu.perf.spec.ts (ca560fd9), class gpu, alone on the GPU (other agents' cpu jobs
+running: the load's noise is about 0.2 ms - the same pad alone read higher than with its neighbours in two views),
+pages of 80493038 (which hold every commit of mine), 1440p, a ballast of about 7 ms, 600 frames a view, timer 5 us
+(the page is cross-origin isolated). THE SITE'S COST IS MEASURED AS THE APP MEASURES IT (every hook summed: the lab
+wraps the feature's `prepare`, `drawGBuffer` and each `drawShadow` call), with the draw calls each issues
+(`drawIndexed` while it runs) and the instance uploads. p50 / p99 of a frame, ms:
+
+| View | Site, every pad | prepare | G-buffer (draws) | shadows (calls, draws) | pads drawn / culled, items | Site, its pad alone |
+|---|---|---|---|---|---|---|
+| Ka Lae LC-1 chase | 0.385 / 0.510 | 0.170 / 0.275 | 0.115 / 0.170 (189) | 0.095 / 0.145 (5.5, 174) | 1 / 8, 95 | 0.420 / 0.705 |
+| Ka Lae LC-1 fill | 0.690 / 0.840 | 0.275 / 0.365 | 0.280 / 0.365 (363) | 0.130 / 0.185 (5.5, 193) | 3 / 6, 199 | 0.395 / 0.495 |
+| Ka Lae LC-4 chase (the Azimuth) | 0.295 / 0.405 | 0.145 / 0.230 | 0.090 / 0.115 (112) | 0.060 / 0.090 (4.6, 81) | 1 / 8, 53 | 0.405 / 0.715 |
+| Ka Lae LC-4 fill | 0.390 / 0.850 | 0.170 / 0.425 | 0.140 / 0.310 (177) | 0.070 / 0.150 (4.6, 95) | 2 / 7, 104 | 0.425 / 0.630 |
+| Madrakah LC-1 chase | 0.820 / 1.320 | 0.345 / 0.570 | 0.305 / 0.535 (261) | 0.160 / 0.285 (5.5, 172) | 1 / 15, 106 | 0.500 / 1.245 |
+| Madrakah LC-1 fill | 1.345 / 2.205 | 0.650 / 1.105 | 0.385 / 0.690 (319) | 0.280 / 0.515 (5.5, 241) | 3 / 13, 318 | 0.460 / 0.565 |
+
+WHAT I FOUND (the lead asked for it first): THE TIME IS THE PAD'S OWN ITEMS AND DRAWS, NOT ITS NEIGHBOURS, in the
+chase view the mission flies from: there every neighbour is culled (ViewCull) and the near pad alone - 95 items, 189
+G-buffer draws, 174 shadow draws over 5.5 cascade calls - costs about 0.4 ms p50; it splits roughly 40 % `prepare`
+(posing, LOD picks, `batch.add`: 1.5 to 2 us an item; the instance uploads are 0.005 to 0.02 ms), 35 % the G-buffer
+(about 0.6 us a draw: a `setPipeline`, a `setBindGroup` and a `drawIndexed` per material group of every model) and
+25 % the shadows (about 0.5 us a draw). The neighbours cost their items and draws where they are in sight (the fill
+views: x1.7 to x4.8 the pad alone). So builder 3's unbegun item 5 (a far pad as one merged model) would help the
+fill views and Madrakah's row, NOT the pad's chase view; and a merged model is not the same arithmetic to the vertex
+(a pad's frame times pre-transformed vertices against a structure's frame times its own), so the exact gate's
+neighbour pixels could move - the lead's call. Under 0.5 ms p99 WITHOUT A PIXEL MOVING needs the per-draw and
+per-item costs down: fewer models per structure (the same caveat), or the render core's batch issuing a pipeline and
+a bind group only when they change (its loop sets both for every material group; a core request, not written). NOT
+CURED; the line SITE_CPU_LINE=0.5 is in the spec, not asserted by default. The mission's 1.0 to 1.6 ms is the
+production page's under load (its chase framing and the frames that write textures and geometry); not reproduced in
+this lab's numbers (0.51 p99 at LC-1's chase).
 
 ### Item 1: the nozzle's white disc (the law f823d98b; the cause: request vfx-15)
 
