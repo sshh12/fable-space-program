@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commits 86cac7a4, ddcfccb8, 99c7617b, 2af7e45f; first-leg)
 From: app-integration-1 (builder 5; the lead's word of 2026-12-08: the five intervals of the terrain's legs run r2 are this package's to trace)
 Owner path: src/shell (the screens' styles: what the hub's and "Choose a craft"'s first paint draws); the lead routes (the shell's package is closed)
 Blocking: yes for "the page never stalls from the title" (three intervals of 50 to 100 ms at the title's key)
@@ -30,3 +30,16 @@ seconds of idle frames after its key is offered): e.g. a sample of each - the ro
 a rounded clip, the gradients - drawn into the page in a corner the title covers or at opacity that still paints,
 so that Chrome compiles their pipelines then and not at the key; or those screens drawn with the kinds the title
 already uses. Which kinds: the trace's `CreatePipelineAsyncEvent::InitializeImpl` descriptions name them.
+
+## Resolution
+
+first-leg (docs/handoff/first-leg.md section 0; shell.ts `warmAhead`): once, while the title stands with the scene's
+first frame drawn, hub/play and deploy/vehicle are built by their own functions on a copy of the selection, framed as
+the shell frames them, and put beside the shell's root for three displayed frames at an OPACITY OF 0.001 (inert,
+aria-hidden, no focus id / test id / scrim, contain: strict, no pointer). Chrome rasters nothing at opacity 0 (with
+will-change, or held by a running animation: traced, none of the compiles moved); 0.001 moves an 8-bit channel by at
+most 0.255 of a level (a warm root over a still page of every level: 0 bytes of the PNG differ). tests/browser/menu/
+warmAhead.spec.ts (three fresh browsers, traced, run j11): without it 6 raster pipelines compiled after the key
+(waits 97.6 / 57.8 / 52.5 ms), with it 0 (every wait after the key 0.5 ms or less) - all six compiled 8.3 s before the
+key, where the TITLE'S raster waited up to 126 ms once a profile. The legs fl1 (gpu-quiet, production page): the
+first leg 0 intervals of 33 ms or more. A LEGS_TRACE run of the legs was not flown.

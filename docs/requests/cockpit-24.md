@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commits c5123d90, 4c9493dd, 3fb53e10, 97d6b759, 4bc1fe63; first-leg)
 From: app-integration-1 (builder 5; the lead's question of 2026-12-08 on the 33 ms behind `cockpit.prepare`)
 Owner path: src/render/cockpit (feature.ts `uploadModel`: the label atlas's steps; atlas.ts `paintLabelAtlas`)
 Blocking: yes for "the page never stalls from the title" (one interval of 33 ms at the title's key)
@@ -32,3 +32,15 @@ jobs sliced:
   or in bands of labels a frame.
 The app re-flies the legs on the production page in gpu-quiet (tests/browser/app/legs.perf.spec.ts) and reads the
 leg "title to Choose a craft".
+
+## Resolution
+
+first-leg (docs/handoff/first-leg.md section 0): the atlas is painted in the cabin's worker (its GPU canvas: texel for
+texel the main thread's, tests/browser/cockpit/atlas.spec.ts) and copied in bands of 256 rows a step, its mips after
+the last band; every step hands the GPU process at most 2 MiB (upload.ts; tests/unit/cockpit/upload.test.ts); and
+the occlusion bake - whose one dispatch held the display 383 ms, the likely cause of l2's "site" 500 ms and l3's 333 /
+400 ms "in no script" - runs in parts (32,768 vertices x one part of their rays a dispatch). The cockpit lab, loads 2
+and 3: every interval of the upload 16.6 to 16.9 ms (load 1: one 50 ms after the atlas's mips). THE LEGS fl1 (gpu-quiet,
+the build of 9d17b75461cd): the first leg 0 intervals of 33 ms or more. NOT TO THE BYTE: the bake in parts gives
+another digest of the occlusion stream than the one pass (the same non-zero count, the same CPU check); the image
+gate's three cockpit views are exact (pages of 4dc72e2e).

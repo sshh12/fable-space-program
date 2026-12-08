@@ -6,6 +6,22 @@ before the key), cockpit-23 (the cabin's shake at the entry's peak).
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, step 11, WHERE IT STANDS AT THE END OF THIS BUILDER'S SESSION (the context ran short):
+  THE IMAGE GATE (j13, compare only, class gpu-shared, BASELINE_ACTUAL_DIR=out/screens/first-leg/baselines, pages of
+  4dc72e2e, which hold every commit of this round; log out/scratch/first-leg/logs/j13-gate.log): 28 of 33 the same;
+  THE THREE COCKPIT VIEWS EXACT (lunar-surface-cockpit, sweep-cockpit-leo, sweep-app-cockpit: 0 pixels; the bake in
+  parts moves none of them). FIVE DIFFER, NONE BY THIS ROUND: pad-noon (6,396 px, up to 138) and pad-sunset (5,028
+  px, up to 72) - lc-1's hardware (f60c17d6), the lead's allowance; leo-night (mean 11.6, up to 235, the WHOLE frame:
+  an exposure) and leo-nadir-night (mean 0.92, up to 118) - the core's picture-stability rounds (4b47f7f6 names both;
+  80da7b3e, ba30fe5f, 109c7f98 report the same two on their gates); shoreline (mean 0.13, up to 163) - the ocean's
+  second-site work (907af177 near-shore foam, 9fddc0b6 the bright-bed rule): ATTRIBUTED BY ELIMINATION AND BY THEIR
+  OWN GATES, no A/B of mine. The requests cockpit-24, shell-menu-12, cockpit-23 marked resolved with their numbers.
+  NOT DONE: a LEGS_TRACE run of the legs (the trace proof of item 2 is warmAhead.spec's, on the shell lab); item A
+  (the menu suite's 18 reds: read, sorted in step 9, not built - the lab's turntable, the two legibility lists, the
+  pictures of the first three screens with the Pathfinder, the suite on an export); B and C unflown in a browser.
+  A RULE BROKEN: one edit of feature.ts was made with sed (the stats' initial value `shake: null`), checked by a
+  count and typecheck; every other edit with Edit / Write.
+
 - 2026-12-08, step 10: THE LINE, FIRST LEG CLEAN. RUN fl1, the legs on the production page (GPU-QUIET inside the
   stack fsp-first-leg, cold, the candidate boot pack d5568d26..., WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED, 50
   Mbit/s, packcache=1; "THE PAGE: the build of commit 9d17b75461cd", which holds 97d6b759, c7d1c31a, 4bc1fe63,
