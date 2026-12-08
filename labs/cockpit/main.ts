@@ -121,6 +121,8 @@ interface CockpitLabApi {
    * copied whole. Texels of the first level that differ (0 = the same atlas), the largest difference, the first
    * texel that differs, the texels with ink, and how long the main thread's painting took here.
    */
+  /** The baked occlusion stream whole: its length, an FNV-1a digest of its bytes and the bytes that are not zero. */
+  occlusionDigest(): Promise<{ bytes: number; fnv: string; nonzero: number }>;
   atlasCheck(): Promise<{ width: number; height: number; texels: number; inked: number; differing: number; maxDiff: number; firstAt: [number, number] | null; mainThreadPaintMs: number }>;
   /** Cost attribution: CockpitFeature.setAblation (terms and draws switched off, assembly families left out). */
   setAblation(mask: number, families?: string[]): void;
@@ -514,6 +516,26 @@ async function boot(): Promise<void> {
       }
       diffs.sort((x, y) => x - y);
       return { vertices: count, values: n, mean: sum / n, p995: diffs[Math.min(diffs.length - 1, Math.floor(diffs.length * 0.995))] ?? 0, max, flips: diffs.filter((d) => d > 0.5).length, meanAo: aoSum / count };
+    },
+    async occlusionDigest() {
+      const device = app.gpu.device;
+      const src = feature!.occlusion(cockpitId)!;
+      const buf = device.createBuffer({ size: src.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder();
+      enc.copyBufferToBuffer(src, 0, buf, 0, src.size);
+      device.queue.submit([enc.finish()]);
+      await buf.mapAsync(GPUMapMode.READ);
+      const bytes = new Uint8Array(buf.getMappedRange().slice(0));
+      buf.unmap();
+      buf.destroy();
+      // FNV-1a over every byte of the stream.
+      let h = 0x811c9dc5;
+      let nonzero = 0;
+      for (let i = 0; i < bytes.length; i++) {
+        h = Math.imul(h ^ bytes[i]!, 0x01000193) >>> 0;
+        if (bytes[i] !== 0) nonzero++;
+      }
+      return { bytes: bytes.length, fnv: h.toString(16).padStart(8, '0'), nonzero };
     },
     async atlasCheck() {
       const device = app.gpu.device;
