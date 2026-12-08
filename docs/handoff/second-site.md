@@ -241,6 +241,14 @@ mission's red phases); (4) request `ocean-24` (bright white flat shapes on the n
   terrain's pipelines and the feature draws nothing until they exist; this case captured two frames after the
   page reported ready. The case was not flown after that commit (16.0 job 6 never ran). The spec now waits for
   the terrain to settle once before its descent (`integrity.spec.ts`); to be flown again (g4).
+- g3 (class gpu, `logs/b2-g3-flight-oceanperf.log`), PAGES OF 2d62ea15 (the ocean as at 9fddc0b6; three cpu slots
+  held by other builders' suites: provisional by rule 16): THE OCEAN'S CEILINGS HOLD (`ocean GPU budget`, green):
+  near pass p50 0.715 ms at the splashdown (0.73), 0.912 above the coast (0.94), the coast's whole ocean 1.005
+  (1.03); the splashdown's whole ocean 0.808 (0.9). THE AHEAD-PROOF: the ocean lab GREEN (nothing created after the
+  start, the longest interval 16.8 ms); the integration lab: NOTHING OF ANY PACKAGE CREATED after the page settled
+  (the ocean's claim holds), RED on its interval line: 3 display intervals of 33, 50, 33 ms in 182 from the cut on
+  (the intervals are every package's; the machine's three cpu slots were busy) - to be flown again on the final
+  code.
 - THE RESIDUE AT KA LAE'S 2 km CAMERA: the pair of pages that differ by this round's files alone is a22050eb
   (`pages.mjs before 9fddc0b6 291e48ef`: 9fddc0b6 with the round's 10 files as in 291e48ef, a commit object on no
   branch) against 9fddc0b6 - to be flown.
@@ -278,3 +286,36 @@ eye height over the sea 55 / 25 / 16 / 8 / 4 degrees: 413 / 991 / 1,078 / 1,090 
 1,087 / 1,074 (the floor of 0.4: 1,283 and 3,476); 300 m up looking down 10 degrees: 419 / 952 / 1,143 / 1,157
 / 1,136 (4 degrees at the floor: 1,560). A lens drawn in from 55 to 8 or 4 degrees in one frame: K in four to
 fourteen steps, the worst 1,187 tiles; K at once asked for 4,858 (8 degrees) and 14,384 (4 degrees).
+
+### B2.3 Item 3: request terrain-render-13, `prepare` in the ascent (BEFORE flown; first cures 9e73c14c)
+
+BEFORE (g3, class gpu, pages of 2d62ea15, `tests/browser/terrain/flight.perf.spec.ts` phase "the ascent from the
+home pad", `lunar-direct` under the pilot at its own clock rates, 2560 x 1440; three cpu slots busy: provisional),
+`terrain.prepare` ms and its parts p50 | p99:
+
+| Group | prepare p50 / p99 / max | over 6 ms | select | ahead | upload (mips of it) | cover | rocks | records |
+|---|---|---|---|---|---|---|---|---|
+| prelaunch (5x to 100x) | 0.9-1.0 / 1.3-1.9 / 4.0 | 0 | 0.2 \| 0.4 (kept in every frame) | 0 | 0 | 0.1 | 0.1-0.3 | 0.4 \| 0.6-0.8 |
+| ignition 1x | 0.92 / 4.35 / 4.73 | 0 | 0.13 \| 3.19 | 0 | 0 | 0.1 | 0.2 | 0.55 |
+| **vertical 4x** | **6.23 / 10.35 / 11.51** | **130 of 236** | **3.07 \| 4.06** (walked in 236 of 236) | 0 \| **2.99** | 1.01 \| **2.82** | 0.99 \| **3.05** | 0.18 \| 0.56 | 0.38 \| 0.54 |
+| **pitchProgramme 4x** | **3.15 / 7.69 / 9.57** | 86 of 1,499 | 2.01 \| 3.14 | 0 \| 2.47 | 0 \| 2.24 | 0.05 \| 0.78 | 0.02 \| 0.21 | 0.21 \| 0.43 |
+
+The worst frames: 11.51 ms = select 3.12 + the pass ahead 5.19 + stream 1.77 + cover 0.84 (radar 106 m); 9.57 =
+select 2.95 + ahead 2.62 + upload 2.24 (ONE tile: its mips 1.45). THE SLOWEST UPLOAD PASSES WERE 3.3 AND 3.6 ms
+FOR ONE TILE, 2.5 AND 2.6 OF THEM THE MIP PASSES: one tile is 31 render passes (8 mip levels of the normals,
+albedo, aux; 7 of the lights), each made a bind group; the time includes the submit.
+WHAT MUST HAPPEN IN A FRAME AND WHAT CAN LEAVE IT (the request's question, by part):
+- THE SELECTION (3 ms a frame in the vertical climb): a camera that moves walks the tree in every frame (2,100
+  nodes); it is the one part that must answer within the frame for the frame's own picture. Moving it to a worker
+  with the frame using the last complete answer means a second copy of the tree (residency, bakes, fades) kept in
+  step across threads: NOT BUILT this round.
+- THE PASS AHEAD (up to 5.2 ms in single frames): CAN LEAVE. It walks a whole view two seconds ahead; while the
+  camera's own view still wants tiles by the dozen what it asks for waits behind them and is let go. BUILT: it does
+  not run while the camera selection wants two rounds of the workers' bakes or more (`cpu.pending`).
+- THE UPLOAD (p99 2.2 to 2.8 ms; its budget is in the PAGE'S MILLISECONDS - 2 ms and 8 tiles a frame - not in bytes
+  handed to the GPU process; a tile with its image is some 0.4 to 0.66 MB of writes): its largest part is the mip
+  passes, which do not depend on the bytes. BUILT: their bind groups made once (`gpuPools.ts`); the submit timed
+  apart (`upSubmit`) to tell the encoding from the wait on the GPU process.
+- THE GROUND COVER (p99 3.05 in the vertical climb): its chunk builds are budgeted at 0.5 ms but tested between
+  chunks (the rock field's old fault, cured there by building a chunk cell by cell): NOT BUILT this round.
+AFTER: to be flown on the same pages pair (job g5).
