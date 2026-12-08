@@ -9,6 +9,43 @@ import { DEG, Profile, TAU, around, bolt, box, extrude, frustum, lathe, radialFr
 import type { MatId } from '../materials';
 import type { PartModel } from './types';
 
+/**
+ * A model built at a nominal size and stretched by (sx, sy, sz) about its origin: positions scaled, normals by the
+ * inverse scale and renormalised, tangents by the scale and renormalised (they stay perpendicular to the
+ * normals), bounds rescaled. Texture coordinates stay in the nominal metres. For hardware made in a smaller
+ * series to the same drawing (a light hold-down clamp).
+ */
+export function scaleModel(model: PartModel, sx: number, sy: number, sz: number): PartModel {
+  const lods = model.lods.map((m) => {
+    const positions = new Float32Array(m.positions.length);
+    const normals = new Float32Array(m.normals.length);
+    const tangents = new Float32Array(m.tangents.length);
+    for (let i = 0; i < m.positions.length / 3; i++) {
+      positions[i * 3] = m.positions[i * 3]! * sx;
+      positions[i * 3 + 1] = m.positions[i * 3 + 1]! * sy;
+      positions[i * 3 + 2] = m.positions[i * 3 + 2]! * sz;
+      const nx = m.normals[i * 3]! / sx;
+      const ny = m.normals[i * 3 + 1]! / sy;
+      const nz = m.normals[i * 3 + 2]! / sz;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      normals[i * 3] = nx / nl;
+      normals[i * 3 + 1] = ny / nl;
+      normals[i * 3 + 2] = nz / nl;
+      const tx = m.tangents[i * 4]! * sx;
+      const ty = m.tangents[i * 4 + 1]! * sy;
+      const tz = m.tangents[i * 4 + 2]! * sz;
+      const tl = Math.hypot(tx, ty, tz) || 1;
+      tangents[i * 4] = tx / tl;
+      tangents[i * 4 + 1] = ty / tl;
+      tangents[i * 4 + 2] = tz / tl;
+      tangents[i * 4 + 3] = m.tangents[i * 4 + 3]!;
+    }
+    const b = m.bounds;
+    return { ...m, positions, normals, tangents, bounds: { min: [b.min[0] * sx, b.min[1] * sy, b.min[2] * sz] as Vec3Tuple, max: [b.max[0] * sx, b.max[1] * sy, b.max[2] * sz] as Vec3Tuple } };
+  });
+  return { ...model, lods };
+}
+
 /** Build the three LODs of a model with one function (`b.lod` / `b.pick` select the detail). */
 export function buildModel(name: string, fn: (b: MeshBuilder) => void, lodPixels?: readonly number[]): PartModel {
   const lods = [0, 1, 2].map((l) => {

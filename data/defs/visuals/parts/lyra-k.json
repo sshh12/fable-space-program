@@ -1,0 +1,18 @@
+{
+  "generator": "engine.liquid",
+  "params": {
+    "expansion": 40,
+    "contraction": 2.2,
+    "pumps": 0,
+    "gasSide": "tinted",
+    "injectorFace": true,
+    "bands": 3,
+    "hotFrom": 0.45,
+    "hotScale": 1,
+    "exitAngleDeg": 10,
+    "bell": "nozzle-wall",
+    "extension": "nozzle-ext",
+    "lod1Pixels": 420,
+    "lod2Pixels": 30
+  }
+}

@@ -25,13 +25,13 @@
  * frames, raised radiator and body-mounted solar panels, yellow handrails, windows, an antenna dish (with an
  * antenna module) and a floodlight (with a light module).
  */
-import type { DockingPortModuleDef } from '@/core/contracts/defs';
-import type { Vec3Tuple } from '@/core/math';
+import type { DockingPortModuleDef, PartDef } from '@/core/contracts/defs';
+import type { QuatTuple, Vec3Tuple } from '@/core/math';
 import { cross3, norm3, xf, type MeshBuilder } from '../geom/builder';
 import { DEG, Profile, TAU, ball, bolt, boltCircle, boltRing, box, extrude, frustum, lathe, radialFrame, ringSolid, rod, torus } from '../geom/prims';
 import { isMatId, type MatId } from '../materials';
 import { band, buildModel, curvedPanel, parseList, raceway, seams, thruster, umbilicalPlate, ventPort } from './common';
-import { Params, moduleOf, staticPose, type PartGenerator, type PoseInput, type PoseSink } from './types';
+import { Params, moduleOf, staticPose, type PartGenerator, type PartModel, type PoseInput, type PoseSink, type VisualParams } from './types';
 
 const mat = (id: string, where: string): MatId => {
   if (!isMatId(id)) throw new Error(`${where}: unknown material "${id}"`);
@@ -221,6 +221,94 @@ export const dockPort: PartGenerator = ({ def, params }) => {
     emit('lamp', null, null, { emissive: portLampLevel(st?.state), castShadow: false, cold: true });
   };
   return { models: { body, lamp }, pose };
+};
+
+/**
+ * 'dock.adapter': a docking adapter between two port types, from a part with two dockingPort modules whose nodes
+ * face opposite ways (the first at the bottom, facing down; the second at the top, facing up). Each face is the
+ * whole 'dock.port' mechanism of its type (collar, hooks, soft-capture ring, petals phased by its roll step, lamps),
+ * built from the parameters prefixed `low_` and `high_`; a ribbed conical pressure tunnel joins the two housings.
+ */
+export const dockAdapter: PartGenerator = ({ def, params, defs }) => {
+  const where = `visuals/parts/${def.id}`;
+  const P = new Params(params, where);
+  const ports = def.modules.filter((m): m is DockingPortModuleDef => m.type === 'dockingPort');
+  if (ports.length !== 2) throw new Error(`${where}: dock.adapter needs two dockingPort modules`);
+  const nodeOf = (m: DockingPortModuleDef) => {
+    const n = def.attachNodes.find((x) => x.id === m.node);
+    if (!n) throw new Error(`${where}: the dockingPort module's node "${m.node}" is not an attach node`);
+    return n;
+  };
+  const sorted = [...ports].sort((a, c) => nodeOf(a).pos[1] - nodeOf(c).pos[1]);
+  const [low, high] = [sorted[0]!, sorted[1]!];
+  const H = def.bounds.yMax;
+  /** One port mechanism as its own part: base at y = 0, face at `height`, of radius `radius`. */
+  const mechanism = (m: DockingPortModuleDef, prefix: string): { visual: ReturnType<PartGenerator>; height: number; radius: number } => {
+    const sub: VisualParams = {};
+    for (const [k, v] of Object.entries(params)) if (k.startsWith(prefix)) sub[k.slice(prefix.length)] = v;
+    const height = P.num(`${prefix}height`);
+    const radius = P.num(`${prefix}radius`);
+    const face = nodeOf(m);
+    const subDef: PartDef = {
+      ...def,
+      bounds: { radius, yMin: 0, yMax: height },
+      attachNodes: [
+        { id: 'base', pos: [0, 0, 0], dir: [0, -1, 0], size: 2 * (radius - 0.05) },
+        { ...face, pos: [0, height, 0], dir: [0, 1, 0] },
+      ],
+      modules: [m],
+    };
+    return { visual: dockPort({ def: subDef, params: sub, defs }), height, radius };
+  };
+  const lo = mechanism(low, 'low_');
+  const hi = mechanism(high, 'high_');
+  const tunnelR0 = lo.radius - 0.12;
+  const tunnelR1 = Math.min(hi.radius - 0.05, tunnelR0);
+  const y0 = lo.height;
+  const y1 = H - hi.height;
+  if (!(y1 > y0)) throw new Error(`${where}: the two mechanisms are taller than the adapter`);
+  const skin = mat(P.str('skin', 'paint-white-b'), where);
+  const tunnel = buildModel(`${def.id}.tunnel`, (b) => {
+    const segs = b.pick(96, 48, 20);
+    b.mat(skin).masks(0.15, 1, 0.2, 0);
+    const p = Profile.at(0, y0).mat('alu-machined');
+    p.corner(tunnelR0 + 0.06, y0).mat(skin);
+    p.corner(tunnelR0, y0 + 0.06);
+    p.corner(tunnelR1, y1 - 0.06).mat('alu-machined');
+    p.corner(tunnelR1 + 0.06, y1);
+    p.corner(0, y1);
+    lathe(b, p, { segs, tag: 'tunnel' });
+    if (b.lod === 2) return;
+    // Ring frames, longitudinal stiffeners and the transfer lines' feedthrough boxes.
+    b.mat('alu-machined').masks(0.2, 1, 0.2, 0);
+    const rAt = (y: number): number => tunnelR0 + ((tunnelR1 - tunnelR0) * (y - y0 - 0.06)) / (y1 - y0 - 0.12);
+    for (const f of [0.3, 0.7]) band(b, rAt(y0 + (y1 - y0) * f), y0 + (y1 - y0) * f, 0.05, 0.016, segs, 'frame');
+    const ribs = b.pick(16, 8, 0);
+    for (let k = 0; k < ribs; k++) {
+      const phi = ((k + 0.5) / ribs) * TAU;
+      rod(b, [rAt(y0 + 0.08) * Math.sin(phi), y0 + 0.08, rAt(y0 + 0.08) * Math.cos(phi)], [rAt(y1 - 0.08) * Math.sin(phi), y1 - 0.08, rAt(y1 - 0.08) * Math.cos(phi)], 0.018, 6, 'rib');
+    }
+    b.mat('mli-silver').masks(0.1, 1, 0.2, 0);
+    for (const phi of [0.4, 0.4 + Math.PI]) b.at(radialFrame(rAt((y0 + y1) / 2) - 0.004, phi, (y0 + y1) / 2), () => box(b, (y1 - y0) * 0.6, 0.07, 0.16, [0, 0.035, 0], 'feedthrough'));
+  });
+  const flip: QuatTuple = [1, 0, 0, 0];
+  const named = (m: PartModel, name: string): PartModel => ({ ...m, name: `${def.id}.${name}` });
+  const models = {
+    lowBody: named(lo.visual.models['body']!, 'lowBody'),
+    lowLamp: named(lo.visual.models['lamp']!, 'lowLamp'),
+    highBody: named(hi.visual.models['body']!, 'highBody'),
+    highLamp: named(hi.visual.models['lamp']!, 'highLamp'),
+    tunnel,
+  };
+  const pose = (input: PoseInput, emit: PoseSink): void => {
+    // The lower mechanism turned over about +X: its base up at the tunnel, its face down at y = 0.
+    emit('lowBody', [0, lo.height, 0], flip);
+    emit('lowLamp', [0, lo.height, 0], flip, { emissive: portLampLevel(moduleOf(input.modules, 'dockingPort', ports.indexOf(low))?.state), castShadow: false, cold: true });
+    emit('tunnel', null, null);
+    emit('highBody', [0, y1, 0], null);
+    emit('highLamp', [0, y1, 0], null, { emissive: portLampLevel(moduleOf(input.modules, 'dockingPort', ports.indexOf(high))?.state), castShadow: false, cold: true });
+  };
+  return { models, pose };
 };
 
 export const rcsQuad: PartGenerator = ({ def, params }) => {
@@ -462,6 +550,11 @@ export const moduleHab: PartGenerator = ({ def, params }) => {
         frustum(b, wr, wr, 0, 0.035, b.pick(32, 16, 8), 'window');
       });
     }
+    // Systems on the barrel: raceways ("mat@phiDeg,y0,y1,width,depth"), umbilical plates ("phiDeg,y,w,h,ports":
+    // a tanker's fill and drain couplings) and vents ("phiDeg,y,radius,length").
+    for (const e of parseList(P.str('raceways', ''))) raceway(b, R, e.n[0]! * DEG, e.n[1]!, e.n[2]!, e.n[3] ?? 0.12, e.n[4] ?? 0.05, mat(e.name || 'steel-brushed', where));
+    for (const e of parseList(P.str('umbilicals', ''))) umbilicalPlate(b, R, e.n[0]! * DEG, e.n[1]!, e.n[2]!, e.n[3]!, e.n[4] ?? 4);
+    for (const e of parseList(P.str('vents', ''))) ventPort(b, R, e.n[0]! * DEG, e.n[1]!, e.n[2]!, e.n[3]!);
     // Port bosses: "phiDeg,y,radius,plane" - a machined collar standing out of the hull along its normal up to the
     // flat base plane (radial distance `plane`) of a port mounted on the side, so that the flat base meets metal
     // all round instead of a curved hull.

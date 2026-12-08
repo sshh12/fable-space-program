@@ -1,0 +1,38 @@
+/**
+ * Every craft of the menu's "Choose a craft" on its turntable, one picture each (the game's own menu path over the
+ * empty universe: title, hub, Launch, the craft list), for looking at the fleet's models where a player first sees
+ * them. Skipped unless FLEET_TURNTABLE=1:
+ *
+ *   FLEET_TURNTABLE=1 node tools/dev/heavy.mjs --class=gpu-shared -- \
+ *     npx playwright test tests/browser/vehicle/fleet-turntable.spec.ts --project=functional
+ *
+ * Pictures: out/screens/fleet-models/<vehicle>/menu-turntable.png. The list is walked with the arrow key until a
+ * craft repeats; each craft is held until the menu's camera has arrived and the display craft is the focused one.
+ */
+import { openPage, saveScreenshot, test } from '../harness';
+import { heroSettled, hooks, key } from '../app/menuDriver';
+
+test.skip(process.env.FLEET_TURNTABLE !== '1', 'set FLEET_TURNTABLE=1');
+
+test('every craft of the menu on its turntable', async ({ page }) => {
+  test.setTimeout(900_000);
+  await openPage(page, '/?mute=1&calibrate=0', { timeoutMs: 300_000 });
+  await key(page, 'Enter', 'hub/play');
+  await key(page, 'Enter', 'deploy/vehicle');
+  await heroSettled(page);
+  const seen: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    // The display craft arrives when its parts are in: wait for it to be the one the list has in focus.
+    await page.waitForFunction(() => (window.__menu!.hooks() as { display: unknown }).display !== null, undefined, { timeout: 120_000 });
+    await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 120_000 });
+    await heroSettled(page);
+    const h = await hooks(page);
+    const vehicle = h.display!.vehicleId;
+    if (seen.includes(vehicle)) break;
+    seen.push(vehicle);
+    const s = await saveScreenshot(page, `fleet-models/${vehicle}`, 'menu-turntable');
+    console.log(`[turntable] ${vehicle} on ${h.display!.padId}: ${s.file} mean ${s.stats.meanLuma.toFixed(1)} (focus ${h.focus})`);
+    await key(page, 'ArrowDown');
+  }
+  console.log(`[turntable] crafts offered: ${seen.join(', ')}`);
+});

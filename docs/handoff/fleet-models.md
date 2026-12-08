@@ -1,10 +1,10 @@
 # Hand-off: fleet-models (models of the fleet's parts; running state)
 
 STATE (always true): started 2026-12-07. PRESENTABLE: `meridian-lunar` (before this package), `solstice-kestrel`
-and `solstice-atoll` (the commit that adds this line; see the log below for its id). NEXT: the pictures of the two
-Solstice vehicles in the vehicle lab, then `solstice-pelican` (`pelican-tank`), then `azimuth-pathfinder`, then the
-three Meridian 9 m vehicles. Open request: docs/requests/fleet-data-9.md (the Kestrel LF's tower on its port, the
-Atoll's aft port inside the hull).
+and `solstice-atoll` (6cca7845, pictures accepted by the lead), `solstice-pelican` and `azimuth-pathfinder` (step 2
+of the log). NEXT: the pictures of step 2, then the three Meridian 9 m vehicles (their visual files are written and
+pass the unit suites in the working tree; committed as step 3). Open request: docs/requests/fleet-data-9.md (the
+Kestrel LF's tower on its port, the Atoll's aft port inside the hull).
 
 ## The three families' looks (decided before modelling; held to)
 
@@ -16,13 +16,31 @@ Atoll's aft port inside the hull).
   engines and a third, narrower one; a stringer-ribbed forward skirt under a broad RED band; a RED interstage. Its
   upper stage is the shared Meridian M-3 (white foam); its adapter and fairings are white with a red band at the
   base (a tangent-ogive fairing; a boat-tailed three-petal fairing round the Kestrel's service module).
-- AZIMUTH (light): to be modelled (a slender black carbon-composite rocket: see the next entry of this file).
+- AZIMUTH (light): a slender BLACK CARBON-COMPOSITE rocket, the weave of its plies in every stage, the fairing
+  and the interstage; YELLOW rings at the stage joints and round the fairing's base; five small engines under a
+  short carbon thrust skirt, a bare-aluminium payload adapter; on the light pads' small hold-down clamps (the
+  same drawing as the heavy clamp, made smaller). The upper stage's attitude thrusters stand in blocks on its
+  forward skirt. Its probe is a gold-blanketed octagonal bus with body-mounted solar cells.
+
+The lead's notes on the Solstice pictures (2026-12-07), cured with the Azimuth step: (1) the pale rectangle in the
+black thrust skirt was an access door drawn with edge wear over its whole panel: the S1's skirt is stringer-ribbed
+now with no door (and `doorWear` keeps new doors dark); (2) the first stage's bells are the Meridian M-1's Atlas
+(ONE part definition, `atlas-9m`, drawn in the lunar stack: any change to it moves the image gate's pixels, the
+lead's decision): the new engines (Wren-1, Wren-1V, Lyra-K, Canopus-N) carry the new opt-in detail of
+`engine.liquid` (`gasSide` 'tinted': a heat-tinted tube-wall band round the throat and the channel wall's
+striation down the bell; `injectorFace`: rows of elements and the igniter's boss up the throat;
+`turbineExhaust`: the gas generator's duct down the bell), and the Atlas takes them the day the lead says the
+gate may move; (3) the clamps in the space picture were the lab posing every part of the vehicle at stage 0: the
+simulation's `releaseClamps` cuts them off as ONE landed structure that stays on the pad (src/sim/vessel/staging.ts),
+and tests/browser/vehicle/fleet-liftoff.spec.ts flies the lift-off in the game and holds that no clamp rides on
+the climbing craft, with a picture at +5 s.
 
 ## Log
 
 | Step | What | Commit |
 |---|---|---|
-| 1 | Solstice launcher (`solstice-s1`, `solstice-interstage`), `adapter-4m-6m6`, `kestrel-sm-fairing`, `fairing-6m6-ogive`; the docking hardware of 88609907 brought inside its bounds (`atoll-core` 2.29 m against 2.2 with its dish stowed on the forward cone, `dock-port-c`/`-h` without the skirt under the base, `rcs-quad-220`/`-440` 0.269 m against 0.28 and their plate 12 mm under the base); `solstice-kestrel` and `solstice-atoll` presentable | this commit |
+| 1 | Solstice launcher (`solstice-s1`, `solstice-interstage`), `adapter-4m-6m6`, `kestrel-sm-fairing`, `fairing-6m6-ogive`; the docking hardware of 88609907 brought inside its bounds (`atoll-core` 2.29 m against 2.2 with its dish stowed on the forward cone, `dock-port-c`/`-h` without the skirt under the base, `rcs-quad-220`/`-440` 0.269 m against 0.28 and their plate 12 mm under the base); `solstice-kestrel` and `solstice-atoll` presentable | 6cca7845 |
+| 2 | `pelican-tank` (module.hab: an MLI-wrapped tug body with radiators, fill couplings, a boss under its side port); the Azimuth family: `azimuth-s1`, `azimuth-s2` (with its RCS blocks), `azimuth-interstage`, `azimuth-payload-adapter`, `azimuth-fairing`, `launch-clamp-s` (the heavy clamp's drawing stretched), `wren-1` / `wren-1v` (one chamber, two bells), `lyra-k`, `pathfinder-bus` (new generator `probe.bus`); the lead's three notes on step 1; `solstice-pelican` and `azimuth-pathfinder` presentable | this commit |
 
 ## Generators changed (every change leaves the lunar stack's models byte-identical: a hash of every model of every LOD of its parts, before and after, out/scratch/fleet-models/hashmodels.ts)
 
@@ -39,6 +57,15 @@ Atoll's aft port inside the hull).
   cone, deployed along its normal; param "phiDeg,boom,dishRadius").
 - `module.service`: the engine mount is a ring round the engine's flange (it reached 5 cm into the engine).
 - `rcs.quad`: `plateSink` (default 12 mm).
+- Step 2 on: `engine.liquid` `powerheadScale` / `injectorDepth` / `chamberLength` / `pumpLength` (one chamber,
+  two bells), `gasSide` 'tinted', `injectorFace`, `turbineExhaust`, `reactor` / `reactorRadius` (a nuclear
+  thermal engine: pressure vessel, internal shield, control-drum actuators); `stage.tank` `rcsBlocks` (the stage's
+  own rcs module drawn in blocks), `clearPanels`, `doorWear`, `topDeckRadius` / `topDeckDrop` (a ribbed cone and
+  ring for a narrower part on the top node); `stage.interstage` `ventWidth` / `ventHeight` / `doorWear`;
+  `pad.clamp` `scaleXZ` / `scaleY` (common.ts `scaleModel`); `fairing.petals` `vent`, `door`, `latches`,
+  `hinges` and the edge fittings kept inside their petal on a slender fairing; `capsule.mouldline` closes a
+  cabin without a heatShield module with a flat aft bulkhead. New generators: `probe.bus` (probe.ts),
+  `structure.thrust` and `structure.truss` (cruiser.ts), `dock.adapter` (dock.ts).
 
 ## Tests changed (tests/unit/vehicle/parts.test.ts) and why
 

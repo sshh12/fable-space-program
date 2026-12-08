@@ -14,7 +14,7 @@ import { decalSheetOf } from '../decals';
 import { MeshBuilder, add3, norm3, polar, scale3, xf } from '../geom/builder';
 import { DEG, Profile, TAU, arcPath, beam, bolt, boltRing, bottle, box, extrude, frustum, lathe, phisWith, pipe, radialFrame, rectPoly, ringSolid, rod, tube, type LatheRegion, type MaskOut } from '../geom/prims';
 import { isMatId, type MatId } from '../materials';
-import { accessDoor, band, bandRegion, buildModel, decalRegion, parseList, regionBounds, regionHeights, stringers, surfaceFrame, thruster, umbilicalPlate, type Surface } from './common';
+import { accessDoor, band, bandRegion, buildModel, decalRegion, parseList, regionBounds, regionHeights, scaleModel, stringers, surfaceFrame, thruster, umbilicalPlate, type Surface } from './common';
 import { mouldLine, shieldY } from './mouldline';
 import { Params, staticPose, type PartGenerator, type PoseInput, type PoseSink } from './types';
 
@@ -134,8 +134,11 @@ export const stageInterstage: PartGenerator = ({ def, params, defs }) => {
     // ---- vents, doors, umbilical, separation springs and pyro line
     const vents = P.num('vents', 8);
     b.masks(0.2, 1, 0.3, 0);
-    for (let i = 0; i < vents; i++) louvre(b, rAt, (i / vents) * TAU + P.num('ventPhase', 22.5) * DEG, H * 0.42, 0.5, 0.26);
+    for (let i = 0; i < vents; i++) louvre(b, rAt, (i / vents) * TAU + P.num('ventPhase', 22.5) * DEG, H * 0.42, P.num('ventWidth', 0.5), P.num('ventHeight', 0.26));
     b.mat(skin);
+    // (Edge wear over a whole door reads as a pale rectangle on paint: `doorWear` sets it.)
+    const doorWear = P.num('doorWear', 0.2);
+    if (doorWear !== 0.2) b.masks(doorWear, 1, 0.3, 0);
     for (const e of parseList(P.str('doors', ''))) accessDoor(b, rAt, e.n[0]! * DEG, e.n[1]!, e.n[2]!, e.n[3]!);
     for (const e of parseList(P.str('umbilicals', ''))) if (b.lod < 2) umbilicalPlate(b, rAt, e.n[0]! * DEG, e.n[1]!, e.n[2]!, e.n[3]!, e.n[4] ?? 4);
     if (b.lod === 0) {
@@ -280,7 +283,7 @@ export const stageRing: PartGenerator = ({ def, params, defs }) => {
     }
     for (const e of parseList(P.str('umbilicals', ''))) umbilicalPlate(b, rAt, e.n[0]! * DEG, e.n[1]!, e.n[2]!, e.n[3]!, e.n[4] ?? 4);
     if (doors.length > 0) {
-      b.mat(skin).masks(0.2, 1, 0.3, 0);
+      b.mat(skin).masks(0.02, 1, 0.3, 0);
       for (const e of doors) accessDoor(b, rAt, e.n[0]! * DEG, e.n[1]!, e.n[2]!, e.n[3]!);
     }
   }
@@ -393,8 +396,12 @@ export const padClamp: PartGenerator = ({ def, params, defs }) => {
   const where = `visuals/parts/${def.id}`;
   const P = new Params(params, where);
   const sheet = decalSheetOf(defs);
-  const H = def.bounds.yMax;
-  const reach = P.num('reach', def.bounds.radius);
+  // A light clamp is the same drawing in a smaller series: built at the nominal size and stretched by
+  // `scaleXZ` round the vehicle and `scaleY` in height (the definition's bounds are the stretched clamp's).
+  const sxz = P.num('scaleXZ', 1);
+  const sy = P.num('scaleY', 1);
+  const H = def.bounds.yMax / sy;
+  const reach = P.num('reach', def.bounds.radius) / sxz;
   const swing = P.num('swingDeg', 52) * DEG;
   // The warning stripes of the arm are a marking of the vehicle's livery, named by the visual file.
   const hazard = P.str('hazardDecal', '');
@@ -516,12 +523,16 @@ export const padClamp: PartGenerator = ({ def, params, defs }) => {
     }
   });
 
+  const scaled = sxz !== 1 || sy !== 1;
+  const at: Vec3Tuple = scaled ? [0, pivot[1] * sy, pivot[2] * sxz] : pivot;
+  // (Stretched, the arm turns about its pivot by the angle whose tangent the stretch keeps: tan a' = tan a * sy / sxz.)
   const pose = (input: PoseInput, emit: PoseSink): void => {
     emit('body', null, null);
-    const a = (swing * input.anim.clamp) / 2;
+    const a0 = swing * input.anim.clamp;
+    const a = (scaled ? Math.atan2(Math.sin(a0) * sy, Math.cos(a0) * sxz) : a0) / 2;
     const rot: QuatTuple | null = input.anim.clamp > 0 ? [Math.sin(a), 0, 0, Math.cos(a)] : null;
-    emit('arm', pivot, rot);
+    emit('arm', at, rot);
   };
-  return { models: { body, arm }, pose };
+  return { models: scaled ? { body: scaleModel(body, sxz, sy, sxz), arm: scaleModel(arm, sxz, sy, sxz) } : { body, arm }, pose };
 };
 

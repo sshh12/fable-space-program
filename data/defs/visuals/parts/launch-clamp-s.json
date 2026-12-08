@@ -1,0 +1,9 @@
+{
+  "generator": "pad.clamp",
+  "params": {
+    "scaleXZ": 0.3,
+    "scaleY": 0.428571,
+    "swingDeg": 52,
+    "hazardDecal": "hazard"
+  }
+}

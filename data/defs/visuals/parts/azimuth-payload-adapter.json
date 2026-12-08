@@ -1,0 +1,12 @@
+{
+  "generator": "stage.ring",
+  "params": {
+    "wall": 0.02,
+    "flange": 0.06,
+    "skin": "alu-machined",
+    "inner": "primer",
+    "stringers": 32,
+    "fittings": 4,
+    "fittingScale": 0.55
+  }
+}

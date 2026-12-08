@@ -1,0 +1,19 @@
+{
+  "generator": "stage.interstage",
+  "params": {
+    "skin": "carbon",
+    "inner": "primer",
+    "wall": 0.025,
+    "gridPitch": 0.3,
+    "vents": 4,
+    "ventPhase": 45,
+    "ventWidth": 0.28,
+    "ventHeight": 0.18,
+    "springs": 6,
+    "bands": "paint-yellow@0..360,2.12..2.4",
+    "decals": "danger@0,1.5,0.08;danger@180,1.5,0.08",
+    "doors": "90,1.0,0.36,0.3;270,1.0,0.36,0.3",
+    "doorWear": 0.02,
+    "umbilicals": "200,0.55,0.22,0.18,2"
+  }
+}

@@ -12,7 +12,7 @@
  */
 import type { QuatTuple, Vec3Tuple } from '@/core/math';
 import { MeshBuilder, polar, xf } from '../geom/builder';
-import { DEG, Profile, TAU, arcPath, bolt, boltCircle, box, frustum, lathe, pipe, rod, torus, tube } from '../geom/prims';
+import { DEG, Profile, TAU, arcPath, bolt, boltCircle, box, frustum, lathe, pipe, ringSolid, rod, torus, tube } from '../geom/prims';
 import type { MatId } from '../materials';
 import { band, buildModel } from './common';
 import { Params, type PartGenerator, type PoseInput, type PoseSink } from './types';
@@ -32,10 +32,16 @@ export const engineLiquid: PartGenerator = ({ def, params }) => {
   const top = def.attachNodes.find((n) => n.id === 'top');
   const L = -def.bounds.yMin;
   const Re = engine.nozzles[0].exitDiameter / 2;
-  const s = Re / 0.95;
+  // Size of the powerhead (pumps, ducts, chamber walls, fittings): with the exit by default. An engine built in
+  // two expansion ratios (a booster's and a vacuum one on the same chamber) states the booster's here, with
+  // the same injector depth and chamber length, and differs only in its bell.
+  const s = P.num('powerheadScale', Re / 0.95);
   const expansion = P.num('expansion', 34);
   const Rt = Re / Math.sqrt(expansion);
-  const Rc = Rt * P.num('contraction', 1.7);
+  // A nuclear thermal engine (`reactor`): the chamber is the reactor's pressure vessel (`reactorRadius`, its
+  // length the chamber's), crowned by its internal shield and the control drums' actuators.
+  const reactor = P.bool('reactor', false);
+  const Rc = reactor ? P.num('reactorRadius', Rt * 6) : Rt * P.num('contraction', 1.7);
   const mountR = (top ? top.size / 2 : Re * 0.6) * 0.97;
   const pumps = P.num('pumps', 2);
   const hotFrom = P.num('hotFrom', 0.72);
@@ -49,11 +55,15 @@ export const engineLiquid: PartGenerator = ({ def, params }) => {
   // engine's own exhaust settles inside the chamber and bell only; the outside stays bare metal.
   const sootSeconds = P.num('sootSeconds', 60);
   const innerSoot = sootSeconds > 0 ? 1 : 0;
+  const tinted = P.str('gasSide', 'plain') === 'tinted';
+  const injectorFace = P.bool('injectorFace', false);
+  // A gas-generator engine dumps its turbine's exhaust overboard: a duct from the turbine down the bell.
+  const turbineExhaust = P.bool('turbineExhaust', false);
 
   // Stations (x = distance below the mount).
-  const xI = 0.1 + 0.11 * L; // injector face
-  const Lc = 0.09 * L; // cylindrical chamber
-  const conv = 1.2 * Rc;
+  const xI = P.num('injectorDepth', 0.1 + 0.11 * L); // injector face
+  const Lc = P.num('chamberLength', 0.09 * L); // cylindrical chamber
+  const conv = (reactor ? 0.9 : 1.2) * Rc;
   const xT = xI + Lc + conv; // throat
   const Lb = L - xT; // bell
   const thetaN = 33 * DEG;
@@ -188,8 +198,41 @@ export const engineLiquid: PartGenerator = ({ def, params }) => {
     const xJ = c.x[iA]!;
     // Chamber jacket is plain alloy down to the throat, channel wall below.
     // Gas side: the copper liner shows only in the chamber, above the throat; the bell below it is the
-    // channel wall seen from inside, a dark heat-stained nickel.
-    wallBand(b, c, 0, iA, (i) => (c.x[i]! < xT - conv * 0.4 ? 'inconel' : bellMat), (i) => (c.x[i]! < xT - 1e-6 ? 'copper' : 'nozzle-hot'), segs, true);
+    // channel wall seen from inside, a dark heat-stained nickel. (`gasSide` 'tinted': a band of heat-tinted
+    // tube wall round the throat, then the channel wall's own striated tubes down the bell.)
+    const gasInner = tinted
+      ? (i: number): MatId => (c.x[i]! < xT - conv * 0.6 ? 'copper' : c.x[i]! < xT + Lb * 0.14 ? 'inconel' : 'nozzle-wall')
+      : (i: number): MatId => (c.x[i]! < xT - 1e-6 ? 'copper' : 'nozzle-hot');
+    const jacket = (i: number): MatId => (reactor && c.x[i]! < xI + Lc + 1e-6 ? 'steel-brushed' : c.x[i]! < xT - conv * 0.4 ? 'inconel' : bellMat);
+    wallBand(b, c, 0, iA, jacket, gasInner, segs, true);
+    if (reactor && b.lod < 2) {
+      // The pressure vessel's ring frames, the internal shield over its head, and round the head the control
+      // drums' actuators with their cable conduits.
+      b.mat('steel-dark').masks(0.2, 1, 0, 0);
+      for (let k = 0; k < 4; k++) band(b, Rc + 0.035 * s, -(xI + (Lc * (k + 0.5)) / 4), 0.06 * s, 0.02 * s, segs, 'frame');
+      frustum(b, Rc + 0.05 * s, Rc + 0.03 * s, -xI - 0.01, -xI + 0.2 * s, segs, 'shield');
+      const drums = 12;
+      for (let k = 0; k < drums; k++) {
+        const phi = ((k + 0.5) / drums) * TAU;
+        b.mat('steel-dark');
+        b.at(xf.translate(...polar(Rc + 0.09 * s, phi, -xI - 0.05)), () => frustum(b, 0.05 * s, 0.05 * s, -0.28 * s, 0.12 * s, b.pick(12, 8, 6), 'drum-actuator'));
+        if (b.lod === 0) {
+          b.mat('rubber');
+          pipe(b, [polar(Rc + 0.09 * s, phi, -xI + 0.07 * s), polar(Rc + 0.05 * s, phi, -xI + 0.22 * s), polar(Rc * 0.7, phi + 0.1, -xI + 0.26 * s)], 0.012 * s, 0.05 * s, { segs: 6, tag: 'conduit' });
+        }
+      }
+    }
+    if (injectorFace && b.lod < 2) {
+      // The injector face seen up the throat: concentric rows of elements and the igniter's boss at the centre.
+      b.mat('steel-bare').masks(0.05, 0.6, innerSoot, 0);
+      const rows = b.pick(6, 3, 0);
+      for (let k = 1; k <= rows; k++) {
+        const r = (Rc * 0.92 * k) / (rows + 0.6);
+        ringSolid(b, r - 0.006 * s - 0.002, r + 0.006 * s + 0.002, -xI - 0.008 * s - 0.002, -xI + 0.001, b.pick(48, 24, 12), 'injector-row');
+      }
+      b.mat('copper');
+      frustum(b, Rc * 0.12, Rc * 0.08, -xI - 0.03 * s, -xI + 0.001, b.pick(16, 10, 6), 'igniter-boss');
+    }
 
     // ---- mount, gimbal block and bearing
     b.mat('steel-dark').masks(0.2, 0.9, 0, 0);
@@ -232,7 +275,7 @@ export const engineLiquid: PartGenerator = ({ def, params }) => {
     const rp = 0.19 * s;
     const pumpR = Rc + 0.07 * s + rp;
     const pumpTop = 0.08 * s + 0.05;
-    const pumpLen = Math.min(0.3 * L, xT - pumpTop - 0.02);
+    const pumpLen = Math.min(P.num('pumpLength', 0.3 * L), xT - pumpTop - 0.02);
     if (b.lod < 2) {
       for (let k = 0; k < pumps; k++) {
         const phi = k * Math.PI + 20 * DEG;
@@ -276,6 +319,21 @@ export const engineLiquid: PartGenerator = ({ def, params }) => {
         const tb = polar(pumpR - r * 0.3, phi, -(pumpTop + 0.75 * pumpLen));
         b.mat('inconel');
         pipe(b, [tb, polar(pumpR * 0.55, phi - 0.35, -(pumpTop + 0.78 * pumpLen)), polar(c.rout[0]! * 0.95, phi - 0.6, -(xI + Lc * 0.4))], 0.07 * s, 0.16 * s, { segs: b.pick(12, 8, 6), tag: 'duct' });
+        if (turbineExhaust && k === 0) {
+          // The turbine's exhaust duct: down from the turbine, out over the bell and along it to a short flared
+          // exit pointing aft.
+          const xe = xT + Lb * 0.52;
+          const ex = polar(rOutAt(c, xe) + 0.09 * s, phi + 0.12, -xe);
+          const path: Vec3Tuple[] = [polar(pumpR, phi, -(pumpTop + pumpLen) + 0.01), polar(pumpR + 0.02 * s, phi + 0.04, -(pumpTop + pumpLen) - 0.12 * s)];
+          for (const f of [0.15, 0.3]) {
+            const x = xT + Lb * f;
+            path.push(polar(rOutAt(c, x) + 0.09 * s, phi + 0.12 * (f / 0.52), -x));
+          }
+          path.push(ex);
+          b.mat('inconel').masks(0.1, 1, 0, 0);
+          pipe(b, path, 0.06 * s, 0.18 * s, { segs: b.pick(12, 8, 6), tag: 'exhaust-duct' });
+          b.at(xf.along(ex, [ex[0], ex[1] - 1, ex[2]]), () => frustum(b, 0.065 * s, 0.1 * s, -0.01, 0.12 * s, b.pick(14, 10, 6), 'exhaust-exit'));
+        }
         // Propellant inlet with a gimbal bellows up to the stage.
         const inR = r * 0.5;
         const top0 = polar(pumpR, phi, -pumpTop);

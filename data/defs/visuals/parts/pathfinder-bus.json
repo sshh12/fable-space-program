@@ -1,0 +1,14 @@
+{
+  "generator": "probe.bus",
+  "params": {
+    "sides": 8,
+    "cornerRadius": 0.775,
+    "aftDeck": 0.17,
+    "fwdDeck": 1.27,
+    "solarFaces": "0;2;4;6",
+    "cells": "paint-navy",
+    "blanket": "mli-gold",
+    "dishRadius": 0.3,
+    "dish": "-0.12,-0.14"
+  }
+}

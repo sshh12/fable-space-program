@@ -56,6 +56,13 @@ export const fairingPetals: PartGenerator = ({ def, params, defs }) => {
   // beside them); otherwise `frames` evenly spaced up the barrel.
   const frameYs = parseList(P.str('frameYs', '')).flatMap((e) => e.n);
   const frameDepth = P.num('frameDepth', 0.07);
+  // The vent (radius, length) and the access door (width, height) on each petal: a small fairing's are smaller.
+  const ventSize = parseList(P.str('vent', '0.05,0.1'))[0]!.n;
+  const doorSize = parseList(P.str('door', '0.7,0.55'))[0]!.n;
+  // Latches along each edge, and the hinge fittings at the base (fractions of the petal's sector): where a
+  // payload's fittings stand close to the wall, they are put where those are not.
+  const latchCount = P.num('latches', 7);
+  const hingeAt = parseList(P.str('hinges', '0.25,0.75'))[0]!.n;
   const baseRingDepth = P.num('baseRingDepth', 0.15);
 
   // Tangent ogive with a spherical blunt (ogive nose): the ogive's arc of radius rho is centred at (R - rho,
@@ -215,11 +222,14 @@ export const fairingPetals: PartGenerator = ({ def, params, defs }) => {
           tag: 'frame',
         });
       }
-      for (const edge of [gap + 0.024, sector - gap - 0.024]) {
+      // (On a slender fairing the edge beam and its latches stand further in from the split line, so that they
+      // keep inside their own petal.)
+      const ein = Math.max(0.024, 0.004 + 0.05 / (R - wall - 0.09));
+      for (const edge of [gap + ein, sector - gap - ein]) {
         beam(b, polar(R - wall - 0.035, edge, bt > 0 ? bt + 0.05 : 0.12), polar(R - wall - 0.035, edge, yS), 0.07, 0.05, [Math.sin(edge), 0, Math.cos(edge)], 'edge-beam');
         if (b.lod === 0) {
           b.mat('steel-dark');
-          const latches = 7;
+          const latches = latchCount;
           const yl = (i: number): number => (bt > 0 ? bt + 0.25 + ((yS - bt - 0.55) * i) / (latches - 1) : 0.5 + ((yS - 0.8) * i) / (latches - 1));
           for (let i = 0; i < latches; i++) b.at(xf.mul(xf.translate(...polar(R - wall - 0.09, edge, yl(i))), xf.rotY(edge)), () => box(b, 0.08, 0.14, 0.06, [0, 0, 0], 'latch'));
           b.mat('alu-machined');
@@ -230,14 +240,14 @@ export const fairingPetals: PartGenerator = ({ def, params, defs }) => {
         // 0.1 m inside it), and the vent and access door on the outside.
         b.mat('steel-dark').masks(0.3, 0.8, 0.2, 0);
         const yh = bt > 0 ? bt + 0.15 : 0.2;
-        for (const f of [0.25, 0.75]) b.at(xf.mul(xf.translate(...polar(rOut(yh) - wall - 0.044, sector * f, yh)), xf.rotY(sector * f)), () => box(b, 0.22, 0.2, 0.09, [0, 0, 0], 'hinge-fitting'));
+        for (const f of hingeAt) b.at(xf.mul(xf.translate(...polar(rOut(yh) - wall - 0.044, sector * f, yh)), xf.rotY(sector * f)), () => box(b, 0.22, 0.2, 0.09, [0, 0, 0], 'hinge-fitting'));
         b.mat('steel-bare').masks(0.3, 1, 0.2, 0);
         const yb = (i: number): number => (bt > 0 ? bt + 0.1 + ((yS - bt - 0.3) * i) / 23 : 0.3 + ((yS - 0.5) * i) / 23);
         for (const edge of [gap + 0.018, sector - gap - 0.018]) for (let i = 0; i < 24; i++) b.at(radialFrame(R + 0.011, edge, yb(i)), () => bolt(b, 0.009, 0.005));
       }
       b.mat(skin).masks(0.1, 1, 0.15, 0);
-      ventPort(b, R, sector * 0.82, 1.1, 0.05, 0.1);
-      accessDoor(b, R, sector * 0.2, 1.4, 0.7, 0.55);
+      ventPort(b, R, sector * 0.82, 1.1, ventSize[0]!, ventSize[1]!);
+      accessDoor(b, R, sector * 0.2, 1.4, doorSize[0]!, doorSize[1]!);
     });
 
   const models: Record<string, PartModel> = {};

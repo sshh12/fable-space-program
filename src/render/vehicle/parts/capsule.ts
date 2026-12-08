@@ -184,6 +184,7 @@ export const capsuleMouldline: PartGenerator = ({ def, params, defs }) => {
     tilesIn.push(Math.max(3, Math.round(tileColumns / 2 ** halvings)));
   }
   const rcsDef = def.modules.find((m) => m.type === 'rcs');
+  const flatAft = !def.modules.some((m) => m.type === 'heatShield');
 
   /**
    * Soot density of the back shell after an entry, 0..1 at full char (the instance's soot value scales it
@@ -256,8 +257,11 @@ export const capsuleMouldline: PartGenerator = ({ def, params, defs }) => {
     if (b.skips) return;
     const phis = b.lod === 2 ? farPhis() : azimuths(b).phis;
     const n = phis.length - 1;
-    const sc = shieldContour(ml, b.pick(4, 2, 1));
-    const D = 2 * rB * 1.04;
+    // A cabin of the mould line without a heat shield (no heatShield module: it never enters an atmosphere)
+    // is closed by a flat aft bulkhead at the widest ring, its covering laid as on a table (UVs in metres).
+    const sc: [number, number][] = flatAft ? [0, 0.25, 0.5, 0.75, 1].map((f) => [rB * f, ml.heatShield.maxDiameterY]) : shieldContour(ml, b.pick(4, 2, 1));
+    const D = flatAft ? 1 : 2 * rB * 1.04;
+    const uv0 = flatAft ? 0 : 0.5;
     b.mat(mat).masks(0, 1, 1, 0);
     b.begin(false, 'capsule-skin');
     const rings: number[][] = [];
@@ -279,7 +283,7 @@ export const capsuleMouldline: PartGenerator = ({ def, params, defs }) => {
         const T = norm3(sub3([1, 0, 0], scale3(N, N[0])));
         const x = r * s;
         const z = r * co;
-        row.push(b.v(x, y, z, N[0], N[1], N[2], T[0], T[1], T[2], 0.5 + x / D, 0.5 + z / D));
+        row.push(b.v(x, y, z, N[0], N[1], N[2], T[0], T[1], T[2], uv0 + x / D, uv0 + z / D));
       }
       rings.push(row);
     }
@@ -290,7 +294,7 @@ export const capsuleMouldline: PartGenerator = ({ def, params, defs }) => {
         else b.quad(rings[i]![j]!, rings[i]![j + 1]!, rings[i + 1]![j + 1]!, rings[i + 1]![j]!);
       }
     }
-    if (b.lod === 0) {
+    if (b.lod === 0 && !flatAft) {
       // Compression pads where the shield sat on the adapter.
       b.mat('steel-dark').masks(0.2, 1, 1, 0);
       const padR = rB - 0.09;

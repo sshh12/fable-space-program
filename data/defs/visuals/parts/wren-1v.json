@@ -1,0 +1,22 @@
+{
+  "generator": "engine.liquid",
+  "params": {
+    "expansion": 86,
+    "contraction": 2,
+    "powerheadScale": 0.2947,
+    "injectorDepth": 0.287,
+    "chamberLength": 0.153,
+    "pumps": 1,
+    "gasSide": "tinted",
+    "injectorFace": true,
+    "turbineExhaust": true,
+    "bands": 6,
+    "hotFrom": 0.3,
+    "hotScale": 1,
+    "exitAngleDeg": 6,
+    "bell": "nozzle-wall",
+    "extension": "nozzle-ext",
+    "lod1Pixels": 420,
+    "lod2Pixels": 30
+  }
+}

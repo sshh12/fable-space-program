@@ -14,9 +14,9 @@
 import type { Vec3Tuple } from '@/core/math';
 import { decalSheetOf } from '../decals';
 import { MeshBuilder, add3, polar, scale3, xf } from '../geom/builder';
-import { DEG, Profile, TAU, ball, bolt, boltCircle, boltRing, box, frustum, lathe, phisWith, pipe, radialFrame, ringSolid, rod, torus, uniformPhis, type LatheRegion, type MaskOut } from '../geom/prims';
+import { DEG, Profile, TAU, ball, beam, bolt, boltCircle, boltRing, box, frustum, lathe, phisWith, pipe, radialFrame, ringSolid, rod, torus, uniformPhis, type LatheRegion, type MaskOut } from '../geom/prims';
 import { isMatId, type MatId } from '../materials';
-import { accessDoor, band, bandRegion, blister, buildModel, decalRegion, flatAnnulus, noise2, parseList, raceway, regionBounds, regionHeights, seams, stringers, umbilicalPlate, ventPort } from './common';
+import { accessDoor, band, bandRegion, blister, buildModel, decalRegion, flatAnnulus, noise2, parseList, raceway, regionBounds, regionHeights, seams, stringers, thruster, umbilicalPlate, ventPort } from './common';
 import { Params, staticPose, type PartGenerator, type PartModel } from './types';
 
 const mat = (id: string, where: string): MatId => {
@@ -248,13 +248,19 @@ export const stageTank: PartGenerator = ({ def, params, defs }) => {
     }
     // ---- skirts
     if (b.lod < 2) {
+      // (`clearPanels`: umbilical plates and doors on a skirt sit on smooth panels between its stringers.)
+      const panels = P.bool('clearPanels', false)
+        ? [...parseList(P.str('umbilicals', '')).map((e) => ({ phi: e.n[0]! * DEG, y: e.n[1]!, w: e.n[2]!, h: e.n[3]! })), ...parseList(P.str('doors', '')).map((e) => ({ phi: e.n[0]! * DEG, y: e.n[1]!, w: e.n[2]!, h: e.n[3]! }))]
+        : [];
+      const onPanel = (phi: number, y0: number, y1: number): boolean =>
+        panels.some((q) => q.y + q.h / 2 > y0 && q.y - q.h / 2 < y1 && Math.abs(((((phi - q.phi) % TAU) + TAU + Math.PI) % TAU) - Math.PI) < (q.w / 2 + 0.06) / R);
       if (aftStringers > 0 && aftTop > 0.6) {
         b.mat(aftMat).masks(0.1, 1, 0.9, 0);
-        stringers(b, R, 0.12, R, aftTop - 0.08, b.pick(aftStringers, aftStringers / 2, 0), 0.07, 0.04, 0, (phi) => markedAt(phi, 0.12, aftTop - 0.08));
+        stringers(b, R, 0.12, R, aftTop - 0.08, b.pick(aftStringers, aftStringers / 2, 0), 0.07, 0.04, 0, (phi) => markedAt(phi, 0.12, aftTop - 0.08) || onPanel(phi, 0.12, aftTop - 0.08));
       }
       if (fwdStringers > 0 && H - fwdBottom > 0.5) {
         b.mat(fwdMat).masks(0.1, 1, 0.1, 0);
-        stringers(b, R, fwdBottom + 0.08, R, H - 0.12, b.pick(fwdStringers, fwdStringers / 2, 0), 0.07, 0.04, 0, (phi) => markedAt(phi, fwdBottom + 0.08, H - 0.12));
+        stringers(b, R, fwdBottom + 0.08, R, H - 0.12, b.pick(fwdStringers, fwdStringers / 2, 0), 0.07, 0.04, 0, (phi) => markedAt(phi, fwdBottom + 0.08, H - 0.12) || onPanel(phi, fwdBottom + 0.08, H - 0.12));
       }
       b.mat('steel-bare').masks(0.25, 1, 0.5, 0);
       band(b, R, 0.05, 0.1, 0.016, segs, 'frame');
@@ -372,8 +378,29 @@ export const stageTank: PartGenerator = ({ def, params, defs }) => {
     }
     for (const e of parseList(P.str('doors', ''))) {
       const y = e.n[1]!;
-      b.mat(y < aftTop ? aftMat : y > fwdBottom ? fwdMat : skin).masks(0.2, 1, 0.3, 0);
+      // (Edge wear over a whole door panel reads as a pale rectangle on dark paint: `doorWear` sets it.)
+      b.mat(y < aftTop ? aftMat : y > fwdBottom ? fwdMat : skin).masks(P.num('doorWear', 0.2), 1, 0.3, 0);
       accessDoor(b, R, e.n[0]! * DEG, y, e.n[2]!, e.n[3]!);
+    }
+    // ---- attitude thrusters of the stage's own rcs module: a block on the skin at each place, one small bell per
+    // thruster along its direction (a stage without the module, or a file without `rcsBlocks`, has none)
+    const rcs = def.modules.find((m) => m.type === 'rcs');
+    if (rcs && rcs.type === 'rcs' && P.bool('rcsBlocks', false) && b.lod < 2) {
+      const exitR = P.num('rcsExitRadius', 0.016);
+      const len = P.num('rcsLength', 0.06);
+      const places = new Map<string, Vec3Tuple>();
+      for (const t of rcs.thrusters) places.set(t.pos.map((x) => x.toFixed(3)).join(','), t.pos as Vec3Tuple);
+      for (const p of places.values()) {
+        const phi = Math.atan2(p[0], p[2]);
+        b.mat('steel-dark').masks(0.2, 1, 0.4, 0);
+        b.at(radialFrame(R - 0.006, phi, p[1]), () => box(b, 0.16, 0.024, 0.16, [0, 0.012, 0], 'rcs-block'));
+      }
+      for (const t of rcs.thrusters) {
+        const phi = Math.atan2(t.pos[0], t.pos[2]);
+        const d = t.dir as Vec3Tuple;
+        const c = polar(R + 0.02, phi, t.pos[1]);
+        thruster(b, [c[0] + d[0] * 0.05, c[1] + d[1] * 0.05, c[2] + d[2] * 0.05], d, exitR, len);
+      }
     }
     // ---- hold-down posts at the base ring
     const posts = P.num('holdDownPosts', 0);
@@ -532,6 +559,31 @@ export const stageTank: PartGenerator = ({ def, params, defs }) => {
             }
           }
         }
+      }
+    }
+    // ---- a forward deck (`topDeckRadius`): what stands on a tank's top node narrower than the tank (an avionics
+    // ring) stands on a machined ring carried by a cone of ribbed sheet down to the tank's forward ring
+    const deckR = P.num('topDeckRadius', 0);
+    if (deckR > 0) {
+      const drop = P.num('topDeckDrop', 0.9);
+      b.mat('alu-machined').masks(0.2, 0.85, 0, 0);
+      ringSolid(b, deckR - 0.12, deckR + 0.12, H - 0.08, H, segs, 'deck-ring');
+      lathe(b, Profile.at(deckR + 0.1, H - 0.08).corner(Ri - 0.08, H - drop).corner(Ri - 0.02, H - drop).corner(deckR + 0.12, H - 0.08).close(), { segs, tag: 'deck-cone' });
+      if (b.lod < 2) {
+        const ribs = b.pick(24, 12, 0);
+        const slope = Math.atan2(drop - 0.08, Ri - 0.02 - deckR - 0.12);
+        for (let k = 0; k < ribs; k++) {
+          const phi = ((k + 0.5) / ribs) * TAU;
+          // (Under the cone's sheet: the ring's top stays the only face at the node.)
+          const a = polar(deckR + 0.16, phi, H - 0.17);
+          const c = polar(Ri - 0.1, phi, H - drop + 0.02);
+          beam(b, a, c, 0.04, 0.08, [Math.cos(phi) * Math.sin(slope), Math.cos(slope), -Math.sin(phi) * Math.sin(slope)], 'deck-rib');
+        }
+      }
+      if (b.lod === 0) {
+        b.mat('steel-bare').masks(0.3, 1, 0, 0);
+        // (The nuts under the ring: its top is the face the part above stands on.)
+        boltCircle(b, deckR, H - 0.08, Math.round((TAU * deckR) / 0.1), 0.01, 0.006, true);
       }
     }
     // Everything on the outside of the aft end is as sooted as the skin it stands on.
