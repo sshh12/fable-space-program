@@ -7,6 +7,18 @@ src/render/core/index.ts, tests/unit/render-core/textureLoads.test.ts, tests/bro
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, step 7, THE ROUND'S END: REQUEST fleet-pads-1 RESOLVED (2746b007 the store, 49f5a2bd the budget).
+  Every proof the lead named is run but the production page (the app's, section 3). NOTHING OF MINE IS RED: the
+  core's perf spec is red by the post chain's tonemap + exposure line alone (0.309 ms against 0.2;
+  picture-stability's own runs j5 / j5b of today read 0.25 to 0.32).
+  - (b) THE FRAME'S COST, GPU job 6 (class gpu; pages of 5f50fcde, which hold every commit of the round; log
+    out/scratch/core-textures/logs/j6-core-perf.log): THE MESH SYSTEM'S LINES UNCHANGED - G-buffer p99 0.183 ms
+    (before 0.179 / 0.180: picture-stability j10 on e9c01435, core-support), shadows amortised 0.214 (before 0.427,
+    0.173, 0.375: the line's own spread), together 0.397 of 2.0; 1.695 M triangles; CPU p50 0.73, p99 0.95 ms of
+    2.0 (before 0.56 / 1.22).
+  - Open, not mine to build: vehicle-pad-17 (the site's geometry in the one budget), fleet-pads-2 (the legs'
+    read-out by texture: the exact call written there), RENDER_API section 10 (the lead's document).
+
 - 2026-12-08, step 6: THE STALL, ON THE DEV SERVER, TRACED: GONE IN THIS RUN. GPU job 5 (class gpu, `LEGS_TRACE=1
   LEGS_RUN=core-textures`, tests/browser/app/legs.perf.spec.ts --project=perf; pages of eae17411, which hold every
   commit of this round; the Pathfinder to lc-4; log out/scratch/core-textures/logs/j5-legs-traced.log, record

@@ -1,4 +1,4 @@
-Status: open
+Status: resolved (commit 49f5a2bd; the store's change 2746b007)
 From: fleet-pads (builder 2, 2026-12-08; the lead's item 2: the site's share of vehicle-pad-16's 433 ms interval)
 Owner path: src/render/core/mesh/textureLoads.ts, src/render/core/mesh/textures.ts (the mesh store's texture uploads)
 Blocking: yes for "the site's textures under the same budget as its geometry" (the lead's item 2); the site's own side is done (21b0aa77, ba4009e5)
@@ -36,3 +36,18 @@ band, and its mip chain made (`complete`) in the frame of its last.
    its own.
 3. The store's pieces counted in its stats by texture (`mesh.tex.<url>`: pieces and bytes this frame), so that a
    read-out can name the writes (the legs spec's recorder names them by size only: request fleet-pads-2).
+
+## Resolution
+
+core-textures, 2026-12-08 (docs/handoff/core-textures.md). 1: the store's writes are a budget of BYTES a frame,
+`TEXTURE_UPLOAD_BYTES_PER_FRAME` = 2 MiB, derived from the GPU process's measured cost (0.29 to 0.46 ms per MiB of
+bands, 0.83 at the dearest fit; tests/browser/render-core/textureBands.perf.spec.ts): bands of whole rows cut to the
+room the frame has left, the frame's first piece always; the mip chain a level a frame under the same budget. ONE
+budget with a feature's geometry: `MeshSystem.takeUploadBytes(bytes, label)` - the site's change is request
+vehicle-pad-17. The held transit's 8 ms is 8 MiB (`setTextureUploadBudget(ms)` kept in its old unit;
+`setTextureUploadBytes`). 2: a texture and its view are made at its decode's end, never in a frame. 3:
+`MeshSystem.textureWrites(sinceMs)` names each frame's writes by `mesh.tex.<url>` (bytes, bands and mip levels
+written and left); the exact call for the legs is in fleet-pads-2. Proof: the unit case (16 MiB, 4 MiB, 24 small:
+the stated frames, SHA-256 of every level), the byte proof in a browser (73 textures, 810 levels, 0 differ), the
+image gate (31 of 33 clean, the two the exposure round's), the legs traced on the dev server (no interval of 33 ms
+after 1.04 s in the first leg; the GPU process's longest batch 9.8 ms where it was 511).
