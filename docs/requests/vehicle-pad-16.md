@@ -38,3 +38,24 @@ their uploads spread over frames under a budget that counts the GPU process's si
 only the page's time (the menu's texture budget of fe690a10 counts the page's side of a write). The app
 re-flies the legs on the production page in gpu-quiet; the traced form is LEGS_TRACE=1 with
 out/scratch/app-integration-1/trace-legs.mjs.
+
+## fleet-pads, 2026-12-08: the cure on this side (21b0aa77); the proof on the production page NOT YET FLOWN
+
+- CAUSE HERE: `stepPads` wrote a pad's structures whole in the frame they were all in: Ka Lae LC-1's 288 meshes,
+  47.1 MB (every LOD of every model), and from f60c17d6 every Ka Lae pad within the draw distance (the nine: 243 MB).
+- CURE (src/render/vehicle/siteFeature.ts, 21b0aa77): at most 1 MiB of geometry written a frame (`UPLOAD_BYTES_
+  PER_FRAME`; a single larger mesh alone in a frame of its own - the largest is a tower's gratings at LOD 0, 5.2
+  MB), the pad nearest the camera first; a structure comes in with only the COARSEST LOD of each model (LC-1 is
+  drawn whole from 1.6 MB), and a finer LOD is written when a frame first picks it (the nearest coarser one is drawn
+  until it is in); a LOD never picked is never written (a pad seen from afar stays at its coarsest). The LOD
+  selector's measure is LOD 0's bounds computed from the arrays as the mesh system computes a handle's, so the LOD
+  picked at a distance does not move. `SiteStats.uploadBytes` is the bytes of the last frame. The feature is not
+  idle while a picked LOD is on its way (pictures wait for it). Nothing is created that was not before: the same
+  `createModel`, spread.
+- MEASURED (dev server, class gpu, `LEGS_RUN=fleet-pads`, pages of bcfe10ad which holds 21b0aa77; log
+  out/scratch/fleet-pads/legs1.log): in the leg "title to Choose a craft" `site.prepare` is 9.0 ms in the slow frame
+  651 (it was 511.9 ms in l2t's frame) and 20.4 ms at its most (frame 679). THE 433.4 ms INTERVAL AT 1.42 s IS STILL
+  THERE: the page names in it 277 height answers (27.4 MB), 43 texture writes (5.4 megapixels) and two textures
+  made (`mesh.tex./assets/vehicle/tile_orm.png` 2048 x 2048, the terrain's leaves), the frame function 30.5 ms. Its
+  GPU-process side is not attributed (that needs LEGS_TRACE=1); the production page in gpu-quiet is not flown by
+  fleet-pads (its context ran out). Not resolved until those two say the site is out of it.
