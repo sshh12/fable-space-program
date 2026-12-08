@@ -657,7 +657,15 @@ THE STATE (true at every commit of this section; the newest commit is the truth)
 
 - NOT MET, FIRST: THE LINE ("no display interval of 33 ms or more because heights arrive, on the production page")
   IS NOT SHOWN HELD - the production page has not been flown with this round's commits yet (see the last lines
-  of this list for the run when it has).
+  of this list for the run when it has). QUEUED at 05:05Z (the machine's clock): `STACK_NAME=fsp-terrain-core
+  STACK_BOOT_PACK=d5568d26a82417ffeb20846be8e907ec LEGS_LINK_MBIT=50 LEGS_QUERY=packcache=1 LEGS_RUN=terrain-core-r2
+  npm run stack -- --page=build --shape=split -- node tools/dev/heavy.mjs --class=gpu -- npx playwright test
+  tests/browser/app/legs.perf.spec.ts --project=perf` (the page: the build of HEAD when the stack comes up, from
+  73cc5fc6 on); log out/scratch/terrain-core/legs-production-r2.log, record
+  out/app-integration-1/legs-production-terrain-core-r2.json. READ THE LOG FIRST if this line is the last.
+- THROUGH AT-HEAD ON 514fc56f (both items): tests/unit/terrain-core, tests/unit/session, tests/universe,
+  tests/unit/platform, src/terrain, tools/dev/boundaries.test.ts - 142 files passed, 3 skipped; 1,471 tests passed,
+  16 skipped; NO RED (log out/scratch/terrain-core/at-head-514fc56f.log). The terrain guard green, not re-recorded.
 - THE 83 ms OF RUN l1 IS NOT SHOWN TO BE THE HEIGHTS' - NEITHER THE READER'S BURST NOR THE INTAKE'S SLICES HOLD A
   FRAME IN THIS CHROME (measured below: "What the 83 ms is"). The lead's reading ("the reader's answers arrive as
   one message each in one burst") is true of the protocol (1,530 messages for the two bodies) but the burst costs
@@ -676,8 +684,8 @@ THE STATE (true at every commit of this section; the newest commit is the truth)
   runs them when the body is loaded (at the creation for a preloaded body, before `loadBody` resolves for a lazy
   one), EACH STEP A SLICE OF ITS OWN OF THE INTAKE when the host gave a turn (`TileIntake.enterStep`,
   `IntakeStats.steps`), all at once without one (no added await). `diagnostics().fieldsBuilt` names the bodies
-  whose field is built. Unit proof: tests/unit/terrain-core/fieldAtLoad.test.ts. THE GOLDEN FLIGHT ON HEAD fe2f0d91's
-  parent b2b260cf + THIS CHANGE ALONE (dangling commit dce2baf8 through at-head, `MISSION=1 npx vitest run`: the
+  whose field is built. Unit proof: tests/unit/terrain-core/fieldAtLoad.test.ts. THE GOLDEN FLIGHT ON b2b260cf + THIS
+  CHANGE ALONE (dangling commit dce2baf8, the same files as the commit 514fc56f, through at-head, `MISSION=1 npx vitest run`: the
   mission's runner does not start in an export): 38 of 39, d534fd6218d2189d at 596,915 steps; the one red the
   tile-identity line (log out/scratch/terrain-core/mission-at-dce2baf8.log). NOT MOVED: the collision memo's
   21,632,000 B, still allocated by the first `loadDisc` of a body (0.6 to 2.3 ms of that call): it is charged
