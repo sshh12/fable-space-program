@@ -90,6 +90,31 @@ STATE (the newest line is the truth):
   came 8 ticks later (the assembly `a~t-dock-tandem~112588905184`, the harness's `..905176`): the flight is the same script
   against another server's timing - not traced; (iii) the rig compares about twice the ticks (every tick hashed).
   Context: about 330k tokens used.
+- COMMITTED **2fab43dc** (item 3, the rig) and **7b03d12a** (item 4's sender half held: the two pilots on both servers and the
+  rig's solo flights assert `inputs.unframed` 0; the two pilots on an overlay of 1b698f44, stated: ann 3 heard / 2 queued,
+  bob 6 / 6, 0 unframed on the harness and on the rig). DIFFERENCE (ii) TRACED (`b16/probes/inputsProbe.test.ts`, every
+  input each server's host took in the two pilots' flight, `b16/inputs-{harness,rig}.txt`, 194 rows each): THE HARNESS'S
+  SERVER TAKES A CLIENT'S MESSAGE THE INSTANT ITS FRAME ARRIVES, THE PRODUCT AT THE SHARD'S NEXT PASS (the gateway forwards
+  what its sessions said with the next batch: `kick`, `flushForwarded`): Ann's seat at 375.0 ms on the harness, 400.0 on the
+  rig; her reference 563.3 / 566.7; Bob's seat 863.3 / 900.0; Ann's five commands 1,030.0 / 1,100.0 ms - each up to one pass
+  (33 ms, 4 ticks) later, and the client's own timeline with it (its commands stamped ..400 on the rig, ..392 on the
+  harness): the dock 8 ticks later. THE HARNESS UNDERSTATES THE PRODUCT'S INPUT LATENCY BY UP TO A PASS; no line of
+  correctness moves by it (0 unexplained on both), the observed flight's margins and every number of lateness would (not
+  flown on the rig yet).
+- DIFFERENCE (iv), FOUND BY THE RIG'S FIRST ASCENT, AND THE RIG'S HAND MENDED (**0aae2f3d**): THE SHARD RUNS THE RANGE'S DUTIES,
+  THE HARNESS'S HOST DOES NOT (`padDuties: false`). The stack the rig entered on its pad by the harness's hand had no pad in
+  its directory row (a spawn's has: src/universe/pads.ts `seatOnPad`, `rec.pad`); at the release of its clamps its impact
+  point was in that pad's keep-out and RANGE SAFETY destroyed it (every part, cause explosion, in one tick; `b16/rig-ascent.txt`).
+  The rig now records the pad on the row for a pad start (not the pad's booking: that is the launch queue's; a pad flight
+  through the client's own spawn is the honest form, not built). With it, on an overlay of 1b698f44 (stated, 150 ms): THE
+  ASCENT COMPLETED to the parking orbit, 6,623 settled ticks, 0 unexplained, 0 resyncs, 0 reversals; THE ENTRY COMPLETED,
+  124,684 settled ticks, 0 unexplained (1 at an operation, 19 under the rest count), 2 islands entered, 0 resyncs, 0
+  reversals, one correction of 28 mm (the harness's entry: 32,649, 0, 1, 4, 2, 0, 0, one correction).
+- THE TICK-BY-TICK CHECK ON e7d4c6d6, STATED (`b16/ticks-stated-e7d4c6d6.jsonl` by `b11/tickdiff.mjs`): 419,991 settled control
+  ticks, BUILDER 12's SET TICK FOR TICK (0 only mine, 0 only builder 12's), every one the server's. RUNNING: the compact half,
+  then `b16/chain1.sh` (the seeds' bisect, the pile at 20/22/26 m on e7d4c6d6 and 2fab43dc, netcode-client-13's seeds, the
+  staging resync's trace, every line on 2fab43dc) and `b16/chain2.sh` (a seed for the pile's weld case among 100 to 499;
+  the two pilots on both servers and the rig's flights on 0aae2f3d). Context: about 420k tokens used.
 
 ## BUILDER 15 (2026-12-08): THE REPLICA READS THE JUMP, THE PRODUCT'S STREAM CARRIES, THE TWO HALVES FLOWN TOGETHER - RUNNING STATE, read this first; it overrides every section below where they differ
 
