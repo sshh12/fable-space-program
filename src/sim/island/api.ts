@@ -265,7 +265,30 @@ export type IslandInput =
    * ('Protection cap: ...'): a protected piece keeps its pairs out of the weld backstop, so few may be. A craft is never
    * counted nor refused.
    */
-  | (InputBase & { kind: 'protect'; vesselId: string; on: boolean });
+  | (InputBase & { kind: 'protect'; vesselId: string; on: boolean })
+  /**
+   * THE HOST DECIDES A MEMBER'S MODE NOW (island codec version 6; until then the host's call `Island.settle`, which is now a
+   * thin sender of this input): on rails at once when nothing forces integration (a vessel that starts on a coast), else
+   * integrated; a vessel held on the body is 'landed'. Its result is state in the island's bytes and hash (the member's mode,
+   * and on rails its conic and next event). Refused, changing nothing, for an id that is no member ('No vessel').
+   */
+  | (InputBase & { kind: 'settle'; vesselId: string })
+  /**
+   * A U5 CLEARING PAIR MADE (`on`) OR TAKEN AWAY (island codec version 6; until then the host's call `Island.setClearing`,
+   * which is now a thin sender of this input): contact and capture are off between `a` and `b` until they are clear;
+   * `sinceTick` is the tick the exemption began (it may be before the input's: a pair the directory carries from an island
+   * before). State in the island's bytes and hash (the clearing list). A pair made of an id that is no member is refused
+   * ('No vessel'); a pair taken away that is not there changes nothing.
+   */
+  | (InputBase & { kind: 'clearing'; a: string; b: string; on: boolean; sinceTick: number });
+
+/**
+ * The account of the input an island's own call makes (`Island.settle`, `Island.setClearing`, the host's calls of before
+ * island codec version 6): such an input is applied at once where the island stands, before anything queued for that tick
+ * (as the call was), and is neither queued nor journaled as an input by the island. A host that sends the input itself
+ * (journaled, carried to replicas) stamps it with its own account and sequence.
+ */
+export const ISLAND_CALL_ACCOUNT = '#island-call';
 
 /** What a replica does with an input of one kind (`INPUT_REPLICATION`). */
 export interface InputReplication {
@@ -302,8 +325,9 @@ export interface InputReplication {
  *    landing (request contact-docking-6). A TICK AN INPUT MAKES THE ISLAND STEP IS A RUN OF THE STEP SCHEDULE
  *    (`AdvanceReport.stepped`) AND A LANDING OF THE CANONICAL CUT (./schedule.ts): a replica steps there by the run. An input
  *    applied at once, where the island stands, makes no step of its own.
- * `settle` and `setClearing` are host calls, no inputs (request contact-docking-8: they become inputs at the island codec's
- * next version, a queued one being in the bytes; docs/handoff/contact-docking.md section 20).
+ * `settle` and `clearing` (ISLAND CODEC VERSION 6; request contact-docking-8, decided by the island's owner and the lead):
+ * the host's calls `Island.settle` and `Island.setClearing` became inputs - both change state in the island's bytes - and
+ * the two methods are thin senders of them (docs/handoff/contact-docking.md section 21).
  */
 export const INPUT_REPLICATION: { readonly [K in IslandInput['kind']]: InputReplication } = {
   controls: { replica: 'apply', steps: 'accepted', what: "the levers and the hold direction latched in the helm's seat" },
@@ -319,6 +343,8 @@ export const INPUT_REPLICATION: { readonly [K in IslandInput['kind']]: InputRepl
   rate: { replica: 'apply', steps: 'always', what: "the island's clock rate (and with it the canonical cut's grid)" },
   mergeAt: { replica: 'apply', steps: 'always', what: 'the merge tick the island does not pass' },
   protect: { replica: 'apply', steps: 'always', what: "the member's protection from every weld (`Island.weldable`)" },
+  settle: { replica: 'apply', steps: 'always', what: "the member's mode decided now (rails, integrated or landed) and, on rails, its conic and next event: judged from the member's state (`memberMustIntegrate`), so a replica that holds the member to the bit decides alike (one the server follows through a contact is held within the tolerances: settle a member in contact on the authoritative island only)" },
+  clearing: { replica: 'apply', steps: 'always', what: 'the U5 clearing pairs (contact and capture off between the two until they are clear) with the tick each began' },
 };
 
 /** The answer to `applyInput`: where the input will be (or was) applied, and why it was refused if it was. */
@@ -782,6 +808,9 @@ export interface Island {
   /**
    * Decide a member's mode now: on rails at once when nothing forces integration (a vessel that starts on a
    * coast), else integrated. Without it a free member is integrated until it has coasted `COAST_TIME_TO_RAILS`.
+   * A THIN SENDER OF THE `settle` INPUT (island codec version 6): the input of `ISLAND_CALL_ACCOUNT` applied at once where
+   * the island stands, as the call always was (an id that is no member changes nothing). A host whose islands have replicas
+   * sends the input itself (`applyInput`, journaled, carried as every input).
    */
   settle(vesselId: string): void;
   /**
@@ -1115,6 +1144,11 @@ export interface Island {
   readonly captures: readonly CaptureConstraint[];
   /** Add or clear an item of the three lists (contact-docking and the universe's materialisation; tests). A nascent pair added without an origin is a 'separation'. */
   setNascent(pair: PairRef, on: boolean, origin?: NascentOrigin): void;
+  /**
+   * A THIN SENDER OF THE `clearing` INPUT (island codec version 6): the input of `ISLAND_CALL_ACCOUNT` applied at once where
+   * the island stands (`sinceTick` the pair's, else the island's tick); a pair made of an id that is no member changes
+   * nothing. A host whose islands have replicas sends the input itself (`applyInput`, journaled, carried as every input).
+   */
   setClearing(pair: ClearingPair | PairRef, on: boolean): void;
   setCapture(constraint: CaptureConstraint | PairRef, on: boolean): void;
 }

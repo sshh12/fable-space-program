@@ -552,8 +552,8 @@ describe('an issued vessel id is never issued again for another craft', () => {
 // ------------------------------------------------------------------------------------- version 1
 
 describe('a version-1 island blob', () => {
-  it('is read by this build: nothing is retired, every seat is in the craft of the helm of the vessel she is in, and the pilot at the helm still leaves an undock in her ferry; written again it is of this build\'s version (5)', () => {
-    expect(ISLAND_CODEC_VERSION).toBe(5);
+  it('is read by this build: nothing is retired, every seat is in the craft of the helm of the vessel she is in, and the pilot at the helm still leaves an undock in her ferry; written again it is of this build\'s version (6)', () => {
+    expect(ISLAND_CODEC_VERSION).toBe(6);
     // A ferry's pilot at the helm of the assembly her ferry was absorbed into (the base nobody's), as a version-1 island held her.
     const server = ferries(false);
     let assemblyId: string | null = null;
@@ -562,7 +562,7 @@ describe('a version-1 island blob', () => {
     const one = encodeIsland(server as IslandImpl, true, 1);
     const now = server.encode();
     expect([one[4], one[5]]).toEqual([1, 0]);
-    expect([now[4], now[5]]).toEqual([5, 0]);
+    expect([now[4], now[5]]).toEqual([6, 0]);
     expect(now.length).toBeGreaterThan(one.length);
     const island = decodeIsland(s.deps, one);
     expect(island.retiredIds()).toEqual([]);

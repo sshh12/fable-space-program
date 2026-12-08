@@ -78,7 +78,7 @@ describe('a version-5 island blob written by the export of the commit that close
   });
 
   it('this build decodes it to the island it was written from, the stack pilot\'s control point with it; written again it is the blob, byte for byte', () => {
-    expect(ISLAND_CODEC_VERSION).toBe(5);
+    expect(ISLAND_CODEC_VERSION).toBeGreaterThan(5);
     const island = decodeIsland(s.deps, bytes);
     expect(describeIsland(island)).toEqual(record.at);
     expect(record.at.seats.find((x) => x.accountId === 'pilot-c')!.controlPart).not.toBeNull();

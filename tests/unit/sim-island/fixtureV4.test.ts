@@ -112,7 +112,7 @@ describe('a version-4 island blob written by the export of the last commit of ve
   });
 
   it('an island of version 4 is not written with a seat that states her control point: refused (it came with version 5)', () => {
-    expect(ISLAND_CODEC_VERSION).toBe(5);
+    expect(ISLAND_CODEC_VERSION).toBeGreaterThanOrEqual(5);
     const island = decodeIsland(s.deps, bytes);
     const seat = island.seatOf('pilot-c')!;
     const v = island.member(seat.vesselId)!.vessel;

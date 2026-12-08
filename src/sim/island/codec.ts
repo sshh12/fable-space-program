@@ -71,8 +71,16 @@ import { orbitOf } from './rails';
  * version-5 bytes yet - no deployment, no checkpoint outside the day's tests): what a later item of that round adds to the
  * island's bytes goes into 5, not into 6; the version-5 fixture is written from an export when the round's last change of
  * the bytes is in.
+ *
+ * VERSION 6 (contact-docking builder 16, 2026-12-08; the lead's order of this date, request contact-docking-8 item 3): TWO
+ * INPUT KINDS, `settle` and `clearing` (the host's calls `Island.settle` and `Island.setClearing` before; both change state
+ * in the island's bytes, and what is state in the bytes goes by an input), appended to the kinds (their index is in the
+ * bytes of a queued input). The layout of the body is version 5's. A reader of this build takes versions 1 to 6; a queued
+ * `settle` or `clearing` is not written in an older version (refused). (Version 6 is one version for the lead's whole step
+ * of 2026-12-08: what its later items add to the bytes goes into 6; its fixture is written from an export when the step's
+ * last change of the bytes is in.)
  */
-export const ISLAND_CODEC_VERSION = 5;
+export const ISLAND_CODEC_VERSION = 6;
 /** The first version this build reads. */
 export const ISLAND_CODEC_FIRST_VERSION = 1;
 const MAGIC = [0x46, 0x53, 0x50, 0x49]; // "FSPI"
@@ -85,8 +93,8 @@ const EVENT_KINDS: readonly RailsEventKind[] = ['soiEnter', 'soiExit', 'atmosphe
 /** (Appended to, never reordered: the index is in the bytes. 'committed' came with version 4.) */
 const RESERVATIONS: readonly ReservationState[] = ['none', 'requested', 'granted', 'denied', 'committed'];
 const TIMERS: readonly IslandTimer[] = ['socketLost', 'socketBack', 'latchEnd', 'deadManRotation', 'deadManThrottle', 'graceEnd'];
-/** (Appended to, never reordered: the index is in the bytes of a queued input. `protect` came with version 3.) */
-const INPUT_KINDS: readonly IslandInput['kind'][] = ['controls', 'reference', 'command', 'seat', 'helm', 'add', 'remove', 'reservation', 'destruct', 'timer', 'rate', 'mergeAt', 'protect'];
+/** (Appended to, never reordered: the index is in the bytes of a queued input. `protect` came with version 3, `settle` and `clearing` with version 6.) */
+const INPUT_KINDS: readonly IslandInput['kind'][] = ['controls', 'reference', 'command', 'seat', 'helm', 'add', 'remove', 'reservation', 'destruct', 'timer', 'rate', 'mergeAt', 'protect', 'settle', 'clearing'];
 /** The births of a nascent pair in the order of their byte (version 3). */
 const ORIGINS: readonly NascentOrigin[] = ['separation', 'undock'];
 /** (Appended to, never reordered: the index is in the bytes of a queued input. `armPort`, `undock` and `controlPoint` came with contact-docking.) */
@@ -208,6 +216,15 @@ function wInput(w: Writer, i: IslandInput, version: number): void {
       wStr(w, i.vesselId);
       w.bool(i.on);
       break;
+    case 'settle':
+      wStr(w, i.vesselId);
+      break;
+    case 'clearing':
+      wStr(w, i.a);
+      wStr(w, i.b);
+      w.bool(i.on);
+      w.f64(i.sinceTick);
+      break;
   }
 }
 
@@ -256,6 +273,10 @@ function rInput(r: Reader, version: number): IslandInput {
       return { ...base, kind, mergeTick: rOptTick(r) };
     case 'protect':
       return { ...base, kind, vesselId: rStr(r), on: r.bool() };
+    case 'settle':
+      return { ...base, kind, vesselId: rStr(r) };
+    case 'clearing':
+      return { ...base, kind, a: rStr(r), b: rStr(r), on: r.bool(), sinceTick: r.f64() };
   }
 }
 
@@ -264,8 +285,12 @@ function unsayable(i: IslandInput, version: number): string | null {
   if (version < 2 && i.kind === 'seat' && (i.craftId ?? null) !== null) return 'a seat input that names her craft (it came with version 2)';
   if (version < 3 && i.kind === 'protect') return 'a protect input (it came with version 3)';
   if (version < 4 && i.kind === 'reservation' && i.state === 'committed') return "a reservation 'committed' (it came with version 4)";
+  if (version < 6 && (i.kind === 'settle' || i.kind === 'clearing')) return `a ${i.kind} input (it came with version 6)`;
   return null;
 }
+
+/** The island codec versions an encoder of this build writes (each for what was recorded in it; the newest by default). */
+export type IslandCodecVersion = 1 | 2 | 3 | 4 | 5 | 6;
 
 /**
  * ONE ISLAND INPUT AS BYTES, STANDING ALONE: THE ISLAND'S OWN INPUT ENCODING (request contact-docking-8; the lead's decision on
@@ -274,11 +299,11 @@ function unsayable(i: IslandInput, version: number): string | null {
  * CODEC VERSION it is written in (u16, as an island blob's header states it), then the input EXACTLY AS AN ISLAND BLOB OF THAT
  * VERSION WRITES A QUEUED INPUT (`wInput`: its kind, tick, account, sequence and fields) and nothing after it. So there is ONE
  * encoding of an input: the queue in an island's bytes (a checkpoint's, the journal's), and the wire's.
- * WRITTEN IN `ISLAND_CODEC_VERSION` (5). `version` writes an older one (for what was recorded in them, as `encodeIsland`),
+ * WRITTEN IN `ISLAND_CODEC_VERSION` (6). `version` writes an older one (for what was recorded in them, as `encodeIsland`),
  * refusing ('format') what that version cannot state: a seat that names her craft (2), a `protect` (3), a reservation
- * 'committed' (4). Nothing of an island's own bytes changes by this.
+ * 'committed' (4), a `settle` or a `clearing` (6). Nothing of an island's own bytes changes by this.
  */
-export function encodeIslandInput(input: IslandInput, version: 1 | 2 | 3 | 4 | 5 = ISLAND_CODEC_VERSION): Uint8Array {
+export function encodeIslandInput(input: IslandInput, version: IslandCodecVersion = ISLAND_CODEC_VERSION): Uint8Array {
   const cannot = unsayable(input, version);
   if (cannot !== null) throw new IslandOpError('format', `${cannot} is not written in version ${version}`);
   const w = new Writer();
@@ -327,9 +352,13 @@ function defsHashOf(deps: IslandDeps): string {
  * (`version` 1: the body as it was written before the seats stated a craft and the island retired ids; 2: before the
  * members stated their protection and the nascent pairs their birth; 3: before a reservation could be 'committed'; kept
  * for what was recorded in them and for the proof that this build reads them. Each says nothing of what came after it,
- * and an island with a committed member is not written in one: refused.)
+ * and an island with a committed member is not written in one: refused; nor one with a queued input its version cannot state.)
  */
-export function encodeIsland(island: IslandImpl, names: boolean, version: 1 | 2 | 3 | 4 | 5 = ISLAND_CODEC_VERSION, form: IslandForm = 'authoritative'): Uint8Array {
+export function encodeIsland(island: IslandImpl, names: boolean, version: IslandCodecVersion = ISLAND_CODEC_VERSION, form: IslandForm = 'authoritative'): Uint8Array {
+  if (version < 6) {
+    const later = island.queue.find((i) => i.kind === 'settle' || i.kind === 'clearing');
+    if (later) throw new IslandOpError('format', `an island with a ${later.kind} input queued is not written in version ${version} (it came with version 6)`);
+  }
   if (version < 4 && (island.recs.some((r) => r.reservation === 'committed') || island.queue.some((i) => i.kind === 'reservation' && i.state === 'committed'))) {
     throw new IslandOpError('format', `an island with a committed copy is not written in version ${version} (a reservation 'committed' came with version 4)`);
   }

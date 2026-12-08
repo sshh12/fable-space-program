@@ -93,7 +93,7 @@ import {
   type StepMode,
   type ThresholdOutcome,
 } from './api';
-import { COMMAND_AUTHORITY, INPUT_REPLICATION, POSE_CORRECTION_MAX_ANGLE, POSE_CORRECTION_MAX_DISTANCE, POSE_CORRECTION_MAX_RATE, POSE_CORRECTION_MAX_SPEED } from './api';
+import { COMMAND_AUTHORITY, INPUT_REPLICATION, ISLAND_CALL_ACCOUNT, POSE_CORRECTION_MAX_ANGLE, POSE_CORRECTION_MAX_DISTANCE, POSE_CORRECTION_MAX_RATE, POSE_CORRECTION_MAX_SPEED } from './api';
 import { ArmedTier, type ArmedModel } from './armed';
 import { GROUND_GATE_MARGIN, groundGate, IslandEnv, regimeAltitude, stableHeight } from './environment';
 import { BodyFrames, comStateOf, setFromCom } from './frames';
@@ -1201,9 +1201,13 @@ export class IslandImpl implements Island {
     return rec;
   }
 
+  /** A thin sender of the `settle` input (`Island.settle`): applied at once where the island stands, as the call was. */
   settle(vesselId: string): void {
-    const rec = this.rec(vesselId);
-    if (!rec) return;
+    this.applyNow({ kind: 'settle', vesselId, tick: this.tick, accountId: ISLAND_CALL_ACCOUNT, seq: 0 });
+  }
+
+  /** The `settle` input applied (`applyNow`): the member's mode decided now. */
+  private settleMember(rec: Rec): void {
     this.wake(rec);
     if (rec.vessel.hold !== null) {
       rec.mode = 'landed';
@@ -2923,10 +2927,16 @@ export class IslandImpl implements Island {
     this.nascentPairs.sort((x, y) => byId(x.a, y.a) || byId(x.b, y.b));
   }
 
+  /** A thin sender of the `clearing` input (`Island.setClearing`): applied at once where the island stands, as the call was. */
   setClearing(pair: ClearingPair | PairRef, on: boolean): void {
-    const p = orderedPair(pair.a, pair.b);
+    this.applyNow({ kind: 'clearing', a: pair.a, b: pair.b, on, sinceTick: 'sinceTick' in pair ? pair.sinceTick : this.tick, tick: this.tick, accountId: ISLAND_CALL_ACCOUNT, seq: 0 });
+  }
+
+  /** The `clearing` input applied (`applyNow`): the pair made or taken away. */
+  private clearPair(a: string, b: string, on: boolean, sinceTick: number): void {
+    const p = orderedPair(a, b);
     this.clearingPairs = this.clearingPairs.filter((x) => !(x.a === p.a && x.b === p.b));
-    if (on) this.clearingPairs.push({ ...p, sinceTick: 'sinceTick' in pair ? pair.sinceTick : this.tick });
+    if (on) this.clearingPairs.push({ ...p, sinceTick });
     this.clearingPairs.sort((x, y) => byId(x.a, y.a) || byId(x.b, y.b));
   }
 
@@ -3647,8 +3657,10 @@ export class IslandImpl implements Island {
     const replicaRefusal = this.replicaRefuses(input);
     if (replicaRefusal !== null) return { appliedTick: this.tick, accepted: false, reason: replicaRefusal };
     // (Whatever changes a member otherwise than its step under its controls does voids what is known of a replica's copy:
-    // of every member; where the island follows the break-ups, of the member the input is about, `inputVoids`.)
-    if (input.kind !== 'controls') {
+    // of every member; where the island follows the break-ups, of the member the input is about, `inputVoids`. A `settle`
+    // and a `clearing` change no vessel - a member's mode and conic, a pair of the list - and void nothing, as the host's
+    // calls they were did not.)
+    if (input.kind !== 'controls' && input.kind !== 'settle' && input.kind !== 'clearing') {
       if (this.following()) this.inputVoids(input);
       else this.voidShadows();
     }
@@ -3876,6 +3888,18 @@ export class IslandImpl implements Island {
       case 'mergeAt':
         this.mergeTick = input.mergeTick;
         return ok;
+      case 'settle': {
+        const rec = this.rec(input.vesselId);
+        if (!rec) return refuse('No vessel');
+        this.settleMember(rec);
+        return ok;
+      }
+      case 'clearing': {
+        // (A pair taken away that is not there changes nothing; one made of an id that is no member is refused.)
+        if (input.on && (!this.rec(input.a) || !this.rec(input.b))) return refuse('No vessel');
+        this.clearPair(input.a, input.b, input.on, input.sinceTick);
+        return ok;
+      }
     }
   }
 
@@ -3890,6 +3914,8 @@ export class IslandImpl implements Island {
       case 'protect':
       case 'add':
       case 'command':
+      case 'settle':
+      case 'clearing':
         // Nothing of another member's vessel, and of its own nothing a replica is not given the same way (a command is seen to where it is executed).
         return;
       case 'seat':

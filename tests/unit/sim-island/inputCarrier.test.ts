@@ -37,6 +37,8 @@ import {
   type IslandInput,
   type SteppedRun,
 } from '@/sim/island';
+import { encodeIsland } from '@/sim/island/codec';
+import type { IslandImpl } from '@/sim/island/island';
 import { encodeVessel } from '@/sim/vessel';
 import { controls, HOST, input, islandAt, loadLibrary, orbiter, PILOT, setup, TICK0, type Setup, type Unstamped } from './helpers';
 
@@ -97,6 +99,9 @@ const APPLIED: readonly Case[] = [
   { name: 'rate', input: () => ({ i: { kind: 'rate', rate: 2 }, account: HOST }), rate: 2 },
   { name: 'mergeAt', input: () => ({ i: { kind: 'mergeAt', mergeTick: TICK0 + 100_000 }, account: DIRECTORY }) },
   { name: 'protect', input: () => ({ i: { kind: 'protect', vesselId: 'beta', on: true }, account: HOST }) },
+  // ISLAND CODEC VERSION 6: the host's calls of before, as inputs (beta on rails settled again: its conic of the input's tick).
+  { name: 'settle', input: () => ({ i: { kind: 'settle', vesselId: 'beta' }, account: HOST }) },
+  { name: 'clearing', input: () => ({ i: { kind: 'clearing', a: 'alpha', b: 'beta', on: true, sinceTick: TICK0 }, account: HOST }) },
 ];
 
 /** A host's pass to `end` by the canonical cut (steps where the island must integrate, rails advances elsewhere), its log kept and its replicated hash at every landing. Fails where the island does not move. */
@@ -189,13 +194,13 @@ describe("the island's own input encoding: encodeIslandInput / decodeIslandInput
     return out;
   };
 
-  it('every kind of the table round-trips; the version written is the codec\'s (5); and the bytes after it are the input as an island blob writes it queued - ONE encoding', () => {
+  it('every kind of the table round-trips (`settle` and `clearing` among them); the version written is the codec\'s (6); and the bytes after it are the input as an island blob writes it queued - ONE encoding', () => {
     const all = samples();
     expect(new Set(all.map((i) => i.kind))).toEqual(new Set(Object.keys(INPUT_REPLICATION)));
     for (const x of all) {
       const bytes = encodeIslandInput(x);
       expect([bytes[0], bytes[1]]).toEqual([ISLAND_CODEC_VERSION, 0]);
-      expect(ISLAND_CODEC_VERSION).toBe(5);
+      expect(ISLAND_CODEC_VERSION).toBe(6);
       expect(decodeIslandInput(bytes), x.kind).toEqual(x);
       // The island's queue holds the same bytes.
       const island = scene();
@@ -210,9 +215,9 @@ describe("the island's own input encoding: encodeIslandInput / decodeIslandInput
     }
   });
 
-  it('a reader takes every version the island codec reads (1 to 5), each as it meant then; it refuses what it does not read, and an older version is not written with what it cannot state', () => {
+  it('a reader takes every version the island codec reads (1 to 6), each as it meant then; it refuses what it does not read, and an older version is not written with what it cannot state', () => {
     const lever = input(TICK0 + 3, { kind: 'controls', vesselId: 'alpha', controls: controls({ yaw: 0.125 }), sasHold: null });
-    for (const v of [1, 2, 3, 4, 5] as const) {
+    for (const v of [1, 2, 3, 4, 5, 6] as const) {
       const bytes = encodeIslandInput(lever, v);
       expect([bytes[0], bytes[1]]).toEqual([v, 0]);
       expect(decodeIslandInput(bytes)).toEqual(lever);
@@ -234,6 +239,15 @@ describe("the island's own input encoding: encodeIslandInput / decodeIslandInput
     refused(() => encodeIslandInput(input(TICK0, { kind: 'seat', vesselId: 'beta', aboard: true, craftId: 'beta' }, PILOT_C), 1), 'format', /names her craft.*version 1/);
     refused(() => encodeIslandInput(input(TICK0, { kind: 'protect', vesselId: 'beta', on: true }, HOST), 2), 'format', /protect.*version 2/);
     refused(() => encodeIslandInput(input(TICK0, { kind: 'reservation', vesselId: 'gamma', state: 'committed' }, DIRECTORY), 3), 'format', /committed.*version 3/);
+    refused(() => encodeIslandInput(input(TICK0, { kind: 'settle', vesselId: 'beta' }, HOST), 5), 'format', /settle input.*version 5/);
+    refused(() => encodeIslandInput(input(TICK0, { kind: 'clearing', a: 'alpha', b: 'beta', on: true, sinceTick: TICK0 }, HOST), 5), 'format', /clearing input.*version 5/);
+    const settle5 = encodeIslandInput(input(TICK0, { kind: 'settle', vesselId: 'beta' }, HOST));
+    settle5[0] = 5;
+    refused(() => decodeIslandInput(settle5), 'format', /settle input.*version 5/);
+    // An island with one queued is not written in an older version.
+    const queued = scene();
+    expect(queued.applyInput(input(TICK0 + 9, { kind: 'clearing', a: 'alpha', b: 'beta', on: true, sinceTick: TICK0 }, HOST)).accepted).toBe(true);
+    refused(() => encodeIsland(queued as IslandImpl, true, 5), 'format', /clearing input queued is not written in version 5/);
     const good = encodeIslandInput(lever);
     // A version this build does not read.
     for (const v of [0, ISLAND_CODEC_VERSION + 1]) {
@@ -293,6 +307,62 @@ describe('INPUT_REPLICATION: what a replica does with each kind', () => {
     expect(replica.applyInput(decodeIslandInput(encodeIslandInput(lever)))).toMatchObject({ accepted: false, reason: 'Not at the helm' });
     followSchedule(replica, { ops: log.ops.filter((o) => o.tick > E), runs: log.runs.slice() }, E + 120, { cut: 'canonical' });
     expect([at.get(E), at.get(E + 120)]).toEqual([expect.any(String), replica.replicatedHash()]);
+  });
+});
+
+describe("`settle` and `clearing`, the host's calls of before, as inputs (island codec version 6)", () => {
+  it('the calls `Island.settle` and `Island.setClearing` are thin senders: an island so called is, byte for byte, the island given the input where it stands', () => {
+    const called = scene();
+    const given = decodeIsland(s.deps, called.encode());
+    called.settle('beta');
+    called.setClearing({ a: 'alpha', b: 'gamma' }, true);
+    called.setClearing({ a: 'alpha', b: 'nobody' }, true);
+    expect(given.applyInput(input(given.tick, { kind: 'settle', vesselId: 'beta' }, HOST)).accepted).toBe(true);
+    expect(given.applyInput(input(given.tick, { kind: 'clearing', a: 'alpha', b: 'gamma', on: true, sinceTick: given.tick }, HOST)).accepted).toBe(true);
+    // An id that is no member: refused, changing nothing (the call changes nothing alike).
+    const nobody = given.applyInput(input(given.tick, { kind: 'clearing', a: 'alpha', b: 'nobody', on: true, sinceTick: given.tick }, HOST));
+    expect([nobody.accepted, nobody.reason]).toEqual([false, 'No vessel']);
+    expect(given.applyInput(input(given.tick, { kind: 'settle', vesselId: 'nobody' }, HOST)).reason).toBe('No vessel');
+    expect(called.clearingPairs.map((p) => `${p.a} ${p.b}`)).toEqual(['alpha gamma']);
+    expect(given.encode()).toEqual(called.encode());
+  });
+
+  it("a journal of them, replayed on the checkpoint it was kept after (each input from its own bytes, at the tick the live island was given it), makes the live island again, byte for byte - at once, queued, made and taken away", () => {
+    const live = scene();
+    const checkpoint = live.encode();
+    const T = nextControlTick(TICK0 + 20) + 1;
+    const journal: { at: number; bytes: Uint8Array }[] = [];
+    const end = nextGridTick(T + 41, 1) + 30 * CONTROL_TICKS;
+    const give = (island: Island, x: IslandInput): void => {
+      expect(island.applyInput(x).accepted, `${x.kind} at ${x.tick}`).toBe(true);
+    };
+    const inputs = [
+      input(TICK0, { kind: 'settle', vesselId: 'gamma' }, HOST),
+      input(T, { kind: 'clearing', a: 'alpha', b: 'gamma', on: true, sinceTick: TICK0 }, HOST),
+      input(T + 5, { kind: 'settle', vesselId: 'beta' }, HOST),
+      input(T + 41, { kind: 'clearing', a: 'alpha', b: 'gamma', on: false, sinceTick: T + 41 }, HOST),
+    ];
+    for (const x of inputs) {
+      journal.push({ at: live.tick, bytes: encodeIslandInput(x) });
+      give(live, x);
+    }
+    const liveLog = { ops: [] as AppliedOp[], runs: [] as SteppedRun[] };
+    hostPass(live, end, liveLog, new Map());
+    const replay = decodeIsland(s.deps, checkpoint);
+    replay.recordOps = true;
+    replay.canonicalCut = true;
+    for (const j of journal) {
+      expect(replay.tick).toBe(j.at);
+      give(replay, decodeIslandInput(j.bytes));
+    }
+    const replayLog = { ops: [] as AppliedOp[], runs: [] as SteppedRun[] };
+    hostPass(replay, end, replayLog, new Map());
+    expect(replay.tick).toBe(live.tick);
+    expect(replay.encode()).toEqual(live.encode());
+    expect(replayLog.runs).toEqual(liveLog.runs);
+    // What the four did: the pair made at T and taken away at T + 41; both settled.
+    expect(live.clearingPairs).toEqual([]);
+    expect(steppedAt(liveLog.runs, T) && steppedAt(liveLog.runs, T + 5) && steppedAt(liveLog.runs, T + 41)).toBe(true);
   });
 });
 
