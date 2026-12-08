@@ -189,7 +189,11 @@ VIDEO_SCHEDULER_INTERNAL_ERROR, in the GPU driver): at 15:35 with four WebGPU Ch
        tile and sky data are read through the links at each request; a `VITE_...` setting reaches a page
        only from the environment of your own command (the working tree's `.env` files are not read). A
        run INSIDE A LOCAL STACK (rule 9) loads the stack's own page, as before: the harness starts no
-       server there.
+       server there. THE STACK'S PRODUCTION PAGE (`--page=build`) IS THE BUILD OF THE COMMIT ITS SERVER
+       PROCESSES RUN (from 73cc5fc6; until then it was the working tree's, and a cold start's number
+       carried other builders' uncommitted files): the stack's header says `THE PAGE: the build of
+       commit <sha>` - quote it with every number; `STACK_SERVE=worktree` serves the working tree's
+       bundle AND page, for iteration only, never for a number that is reported.
      - THE HEADER every run prints before its first test, each line beginning `[harness] `:
        `PAGES SERVED: commit <full sha> "<subject>" - a snapshot of HEAD, not the working tree`;
        `SNAPSHOT: out/scratch/harness/<run id>/tree (the <n> files of the commit; linked, not copied:
