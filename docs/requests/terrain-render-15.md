@@ -56,6 +56,6 @@ order (out/scratch/picture-stability-2/logs/j2a-after-sunrises.log):
 
 and the same for colorAttachments[4] of "terrain.normals" and colorAttachments[6] of "terrain.night" (22 such
 errors in 3 s); after them the page's frame loop made no frame the test could wait for in 19 minutes (the test's
-timeout). The same tree at fov 16 and 50 (the round's sunrises, e-plume-far) shows none of it: the mip generation
-of a texture pool writes two layers of one texture in one pass (a render pass with several colour attachments that
-are views of the same texture) once a narrow view asks for many tiles in one upload.
+timeout). The same tree at fov 50 (the round's two sunrises, in the same run) shows none of it. As the error
+reads it (not looked at in the terrain's code): the mip generation's render pass has colour attachments that are
+views of one and the same texture, which a narrow view's many tiles in one upload bring about.
