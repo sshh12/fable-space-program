@@ -8,6 +8,19 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 15, RUNNING (section 20): **BOTH ITEMS COMMITTED. 913e8e99 THE ISLAND FIXTURES CARRY THEIR DEFINITIONS:
+  PROVEN** - fixtureV1..V5 green on its export (the eight-directory gate: 10 red, none of them a fixture) AND in a private export
+  of it with product changes laid over data/defs (kestrel-capsule, atoll-core, meridian-m3, dock-port-c masses; the Atoll's port
+  moved): 17 of 17. **285e87fb REQUEST contact-docking-8, THE ISLAND'S SIDE OF THE CARRIERS (NO BYTE OF THE ISLAND CHANGES; A
+  REPLICA REFUSES A DESTRUCT)**: `encodeIslandInput` / `decodeIslandInput` (version 5 written, 1 to 5 read), the table
+  `INPUT_REPLICATION` (every kind applied by a replica but `destruct`, authoritative-only); its golden flight on its export 38 of
+  39, 596,915 steps and d534fd6218d2189d held, the tile identity the one red; its eight-directory gate: RUNNING. **FOR THE LEAD:
+  `settle` AND `clearing` ARE DECIDED TO BECOME ISLAND INPUTS AND ARE NOT BUILT - two new input kinds change the island's bytes
+  (version 6): your word.** NEW REDS OF ANOTHER PACKAGE on 913e8e99's export (not of my commits, which touch tests/unit/sim-island
+  only; they came with a4b47578, netcode-client builder 12, by attribution): tests/unit/client/crash.test.ts:140 (seed 6:
+  `resyncsAsked` expected > 0, 0), weldCut.test.ts (seed 1116: the welded piece not a member through the cut), weldRing.test.ts:46
+  (TypeError: reading 'tick' of undefined).
+
 - 2026-12-08, builder 15, RUNNING (section 20): **913e8e99 THE ISLAND FIXTURES CARRY THEIR DEFINITIONS** (item 1; tests and
   fixtures only, NO BYTE OF THE ISLAND CHANGES, the blobs not written again). WHAT BROKE: in every blob the crew ferry
   `visitor` is a craft of the product vehicle solstice-kestrel; c9b6ff59 moved its content hash (b88c007ce0126e85 ->
@@ -3523,7 +3536,50 @@ it moves the golden flight: the lead's decision, PACKAGE_RULES 7a), the sites, t
 is not read by the simulation. FOR THE NEXT VERSION'S FIXTURE (v6): its writer builds the scene of these vehicles from
 `fixtureLibrary` (or adds what it needs to the file by the recorder), so that it too is held whatever the fleet does.
 
-### 20.2 Request contact-docking-8 (the island's side of the carriers)
+### 20.2 Request contact-docking-8: THE ISLAND'S SIDE OF THE CARRIERS (285e87fb; NO BYTE OF THE ISLAND CHANGES)
 
-BUILT IN THE WORKING TREE, NOT COMMITTED YET (the STATE line): `encodeIslandInput` / `decodeIslandInput` (codec.ts), the table
-`INPUT_REPLICATION` (api.ts), the replica's refusal (island.ts), tests/unit/sim-island/inputCarrier.test.ts.
+The lead's decision on request universe-directory-6: the wire carries an island input it has no carrier of its own for as ONE
+operation `{ op: 'input'; input: bytes }` in the island's own input encoding (protocol 10 and the stream are netcode-client's
+and universe-directory's). THE ISLAND'S SHARE:
+
+| export (src/sim/island) | what |
+|---|---|
+| `encodeIslandInput(input: IslandInput, version: 1 \| 2 \| 3 \| 4 \| 5 = ISLAND_CODEC_VERSION): Uint8Array` (codec.ts) | ONE ENCODING of an input: the island codec version (u16, as an island blob's header) and the input exactly as an island blob of that version writes a queued input (`wInput`), nothing after. WRITES VERSION 5. An older version refuses ('format') what it cannot state: a seat naming her craft (2), a `protect` (3), 'committed' (4) |
+| `decodeIslandInput(bytes: Uint8Array): IslandInput` (codec.ts) | A READER TAKES VERSIONS 1 TO 5 (the island codec's), each as it meant then; `IslandOpError` 'version' for another, 'format' for bytes that are not one whole input of their version (cut short, unknown kind or value, bytes after it, what the version cannot state) |
+| `ISLAND_CODEC_FIRST_VERSION` | now exported beside `ISLAND_CODEC_VERSION` |
+| `INPUT_REPLICATION: { [K in IslandInput['kind']]: InputReplication }` (api.ts) | THE ONE TABLE, for every kind: `replica` 'apply' / 'authoritative', `steps` 'always' / 'accepted', `what` (the state it changes, or how a replica is told) |
+
+THE TABLE: A REPLICA APPLIES (at the input's tick, exactly as the authoritative island did: the same input on the same state,
+accepted or refused alike) `controls`, `reference`, `command`, `seat`, `helm`, `add`, `remove`, `reservation`, `timer`, `rate`,
+`mergeAt`, `protect`. AUTHORITATIVE-ONLY: `destruct` - its carrier is the `destroy` operation it makes (every part, cause
+'explosion', stamped at its tick) and the departure; `applyInput` on a replica (predict mode) REFUSES IT ("Authoritative only (a
+replica does not apply a destruct): ..."), at once whatever its tick (not queued), and a replica that holds a queued one from
+the island's bytes refuses it when it comes due (`applyNow`). STEPS: a due input makes the island step at its tick - every kind
+'always' (accepted or refused) but `controls` and `reference` ('accepted': a refused one no step, no landing). THE ISLAND READS
+THE TABLE: `dueInputMayStep` and `nextInputTick` (the same rule as before, now from the table's column; `refusedAtTheHelm`
+throws for a kind it does not judge), and the replica's refusal. What changes in behaviour: a replica no longer applies a
+destruct (no package gives one to a replica today: pads.ts gives it to the host's island).
+`settle` AND `clearing`, DECIDED AS THE ISLAND'S OWNER: THEY BECOME ISLAND INPUTS (both are state in the bytes: the member's
+mode, conic and next event; the clearing pairs with their tick) - `{ kind: 'settle'; vesselId }`, `{ kind: 'clearing'; a; b;
+on; sinceTick }`, riding the `input` operation, no wire body of their own. NOT BUILT: two new kinds are in the island's bytes
+(a queued input is written with its kind), a step of the island codec (version 6), which the lead closed for this round: THE
+LEAD'S WORD. The answer is in both requests (contact-docking-8 "Resolution", universe-directory-6's section of this date).
+CASES `tests/unit/sim-island/inputCarrier.test.ts` (20): every kind round-trips and its bytes are found verbatim in an island
+blob whose queue holds it; versions 1 to 5; the refusals of the reader and of an older writer. FOR EACH APPLIED KIND (the
+command as `lights`, `abort`, `controlPoint`), in the scene of a Meridian stack flown by pilot-a with pilot-b seated, another
+5 km off, an admitted copy 5 km the other way, all on rails: the authoritative island under the canonical cut (recording) and
+a replica decoded from its bytes that follows its log by the cut and is given `decodeIslandInput(encodeIslandInput(input))` AT
+THE INPUT'S TICK, WHEN THE SERVER QUEUED IT, or WHERE BOTH STAND when the server applied it at once, are ONE `replicatedHash` at
+the first landing after the input's tick, at the next control tick and a second later; the server stepped at a due one's tick;
+A REPLICA NOT GIVEN IT IS NOT THE SERVER'S (every applied kind is state in the hash). The levers of a pilot not at the helm,
+queued: no step and no landing at their tick. A destruct: refused by a replica at once and from the bytes, the replica
+following the `destroy` operation to the server's hash. Red before: the file does not load on 4570267a (no `encodeIslandInput`);
+there a replica applies a destruct itself.
+FOUND FOR THE STREAM (written into both requests): the island's order within one stamp (the step's operations, then the
+inputs in canonical order, each before the operations it made); an input queued before a session's `islandEnter` is in the
+bytes it was sent - never send it again (two presses of `lights`); a refused lever is never sent (no landing); an input may be
+sent when queued (the replica queues it alike and is the server's at every tick between) or at its tick (the server's from
+then on: between, the server's queue holds one input more). The island still owes an outcome for a member whose protection
+changed (`recordOps`): redundant once the input is carried; kept until asked.
+
+### 20.3 The proofs, and what was not run

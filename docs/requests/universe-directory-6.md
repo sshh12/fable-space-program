@@ -67,3 +67,26 @@ and a physics-warp change are one each for everybody aboard.
   (a control frame is latest-wins under the budget; the operation is reliable).
 
 Nothing else is blocked on this: the list above is what `HostMessages.entersOf(accountId)` counts by reason.
+
+## 2026-12-08, contact-docking builder 15: THE ISLAND'S SIDE IS DONE (request contact-docking-8; commit 285e87fb)
+
+THE ORDER'S STEP (1) IS IN; netcode-client's step (2) can go on. No byte of the island changes (codec version 5 as it was).
+- THE ENCODING: `encodeIslandInput(input)` / `decodeIslandInput(bytes)` of src/sim/island (not `encodeInput` / `decodeInput`
+  as first named here): the island codec version (u16) and the input exactly as an island blob writes a queued input - ONE
+  encoding, the island's queue's and the wire's. They write version 5; a reader takes 1 to 5; `IslandOpError` 'version' /
+  'format' otherwise. A seat is 71 B, a `lights` command 52 B, a reservation 48 B, a protect 43 B (measured, ids of your
+  lengths).
+- WHICH KINDS A REPLICA APPLIES: the table `INPUT_REPLICATION` (src/sim/island/api.ts). Every kind but one - `controls`,
+  `reference`, `command`, `seat`, `helm`, `add`, `remove`, `reservation`, `timer`, `rate`, `mergeAt`, `protect` - is applied by
+  a replica at its tick as the authoritative island applied it. `destruct` IS AUTHORITATIVE-ONLY: its carrier is the `destroy`
+  operation it makes (stamped at its tick, in the advance's or the receipt's report); a replica refuses the input. So the
+  stream sends every journaled input row as the `input` operation BUT A DESTRUCT (its operation goes as every operation).
+- `settle` AND `clearing`: DECIDED AS INPUTS (`{ kind: 'settle'; vesselId }`, `{ kind: 'clearing'; a; b; on; sinceTick }`) -
+  both are state in the island's bytes, and what is state in the bytes goes by an input - riding the same `input` operation, no
+  body of their own. NOT BUILT: two new input kinds are a step of the island codec (version 6), which the lead closed for this
+  round; until his word they stay host calls and `UNCARRIED` keeps them.
+- WHAT YOUR STREAM MUST KEEP (request contact-docking-8, "What the stream must keep"): the island's order within one stamp (the
+  operations of the step that ended there, then the inputs in canonical order, each before the operations it made); an input
+  queued before a session's `islandEnter` is in the bytes it was sent - never send it again; a refused lever or reference is
+  never sent (it is no landing); an input may be sent when it is queued (the replica queues it alike and is the server's at
+  every tick between) or at its tick (the server's from then on).
