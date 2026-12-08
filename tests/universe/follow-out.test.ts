@@ -43,8 +43,9 @@ interface Flown {
   /** The passes after that in which her session was handed any operation, and what it was handed in all of them besides: an island, a frame. */
   passesAfter: number[];
   entersAfter: number;
-  /** The island was closed by the end. */
+  /** The island was closed by the end, and in which pass (-1: not closed). */
   closed: boolean;
+  closedPass: number;
 }
 
 const words = (tick: number, kind: string, vesselId: string): string => `${tick} ${kind} ${vesselId}`;
@@ -60,7 +61,8 @@ async function meet(closing: number, watcher: boolean, passes: number, leaves: n
   rg.parked('beta', watcher ? 'bob' : null, 60, undefined, FERRY, -closing);
   const { islandId } = rg.seat('ann', 'alpha');
   if (watcher) rg.seat('bob', 'beta');
-  const out: Flown = { rg, feed, said: [], handed: new Map(), gone: null, passesAfter: [], entersAfter: 0, closed: false };
+  const out: Flown = { rg, feed, said: [], handed: new Map(), gone: null, passesAfter: [], entersAfter: 0, closed: false, closedPass: -1 };
+  let current = -1;
   rg.host.taps.push({
     ops: (id: string, ops: readonly AppliedOp[]) => {
       if (id === islandId) for (const op of ops) out.said.push(words(op.tick, op.body.op, op.vesselId));
@@ -72,7 +74,9 @@ async function meet(closing: number, watcher: boolean, passes: number, leaves: n
       if (island.member(vesselId)) out.said.push(words(island.tick, 'remove', vesselId));
     },
     islandClosed: (id: string) => {
-      if (id === islandId) out.closed = true;
+      if (id !== islandId) return;
+      out.closed = true;
+      out.closedPass = current;
     },
   });
   const sessions = watcher ? ['ann', 'bob'] : ['ann'];
@@ -92,6 +96,7 @@ async function meet(closing: number, watcher: boolean, passes: number, leaves: n
   };
   take(-1);
   for (let pass = 0; pass < passes; pass++) {
+    current = pass;
     if (leaves === pass) rg.u.leave('ann');
     rg.time.advance(pass % 3 === 2 ? 34 : 33);
     await rg.host.runAwaited({ upMs: rg.time.upMs() });
@@ -116,8 +121,14 @@ describe('a session follows its island out when the island has ended its pilot\'
     expect(f.said.at(-1)).toMatch(/ remove beta$/);
     // HANDED: the island's log whole, entry for entry.
     expect(f.handed.get('ann')).toEqual(f.said);
-    // In the pass in which her vessel was found gone, with no island and no frame; and nothing after it.
-    expect(f.passesAfter).toEqual([f.gone!.pass]);
+    // From the pass in which her vessel was found gone TO THE PASS IN WHICH THE ISLAND ENDED, with no island and no
+    // frame; and nothing after it. (Since the first-touch commit, 17933958, the craft that hit hers is the island's
+    // vessel from the touch: with hers gone it leaves the island at the next look, and the island ends a pass later
+    // than when it stayed a copy. Her session is handed the island's log to its end all the same.)
+    expect(f.rg.storage.writes('reservation').some((w) => w.vesselId === 'beta' && w.result === 'committed'), 'beta committed at the touch').toBe(true);
+    expect(f.passesAfter[0]).toBe(f.gone!.pass);
+    expect(f.closedPass).toBeGreaterThanOrEqual(f.gone!.pass);
+    expect(f.passesAfter.every((p) => p <= f.closedPass)).toBe(true);
     expect(f.entersAfter).toBe(0);
     f.rg.host.dispose();
   }, 120_000);
