@@ -45,7 +45,6 @@ import type { SimSnapshot } from '@/core/contracts/sim';
 import type { MapUpdateResult } from '@/core/contracts/ui';
 import type { GpuHandle } from '@/core/gpu/device';
 import { createAudioEngine, type FableAudioEngine } from '@/audio';
-import { isPresentableVehicle } from '@/core/access/presentable';
 import { followedVesselOf } from '@/core/access/snapshotAccess';
 import { buildAudioListener, buildLodObservers, createCameraInputMapper, createChaseRig, createCockpitRig, createMapRig, createViewManager, smoothBlend, vesselComRoot, type ChaseRig, type CockpitRig, type ViewFrame, type ViewManager } from '@/camera';
 import { v3, type Vec3 } from '@/core/math/vec3';
@@ -1055,9 +1054,15 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       // body's heights were in, as before, they arrived 5.8 s INTO a quick player's transit on a 50 Mbit/s link:
       // one step of the cabin's upload and a 2048-square map held three frames there, 33, 183 and 317 ms. A cabin
       // that cannot be built is reported by the feature itself, once.
-      const home = menu.hooks() as { homeSite?: unknown; homePad?: unknown };
-      if (typeof home.homeSite === 'string' && typeof home.homePad === 'string') features.site.askTextures(home.homeSite, home.homePad);
-      for (const id of Object.keys(defs.vehicles)) if (isPresentableVehicle(defs, id)) features.vessels.askTextures(id);
+      // AIMED AT WHAT THE MENU WILL OPEN ON (menu.ts `openingChoice`, by the shell's own `offeredVehicles` and
+      // `recommendedPad`; the lead's word of 2026-12-08): since the whole fleet is offered the list opens on the
+      // beginner's craft and recommends its pad, not the home pad lc-1 and every craft. What the player moves to
+      // afterwards is asked for when the shell's focus is on it (`focusMoved`).
+      const opening = menu.openingChoice();
+      if (opening) {
+        features.site.askTextures(opening.site, opening.pad);
+        features.vessels.askTextures(opening.vehicleId);
+      }
       for (const id of Object.keys(cockpitLayouts(defs))) void features.cockpit.askCabin(id).catch(() => undefined);
     }
     const held = homeHeights as HomeHeights | null;

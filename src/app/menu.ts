@@ -61,7 +61,7 @@ import { DEFAULT_BINDINGS, keyHelpEntries, keyLabel, MENU_BINDINGS, TRANSIT_BIND
 import { UI_SCRIM_BYTES } from '@/core/contracts/render';
 import { writeScrimRects, type CoreRenderer } from '@/render/core';
 import { presentationVessel } from '@/session';
-import { createShell, type BootProgress, type FlightEnd, type HeroSubject, type ScrimRect, type SettingsHost, type Shell, type ShellSession } from '@/shell';
+import { createShell, offeredVehicles, recommendedPad, type BootProgress, type FlightEnd, type HeroSubject, type ScrimRect, type SettingsHost, type Shell, type ShellSession } from '@/shell';
 import { deltaVToOrbit } from '@/sim/nav/reach';
 import { analyzeVehicle } from '@/sim/vessel/analyze';
 import { DIAMETER_TOLERANCE, LIMIT_TOLERANCE } from '@/sim/vessel/validate';
@@ -221,6 +221,13 @@ export interface MenuHost {
    * and the ignition's code run once. Null when the definitions have no such mission.
    */
   rehearsalLaunch(): SpawnRequest | null;
+  /**
+   * WHAT THE MENU WILL OPEN ON, by the shell's own functions (src/shell `offeredVehicles`, `recommendedPad`): the
+   * craft "Choose a craft" opens on and the pad "Choose a pad" recommends for it now. The page asks ahead for
+   * their data at the title's key (the lead's word of 2026-12-08: the ask was aimed at the home pad lc-1 while the
+   * list opens on the beginner's craft, whose pad is another). Null when no craft is offered or no pad takes it.
+   */
+  openingChoice(): { vehicleId: string; site: string; pad: string } | null;
   /** One frame while the menu or the transit has the view: the camera to render with; null in flight. */
   frame(snapshot: SimSnapshot, realDt: number, frameMs: number): CameraState | null;
   /** After the frame: the shell's own update, and the flight menu's key. */
@@ -890,6 +897,17 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     },
     get holding() {
       return transit !== null && transit.holding;
+    },
+    openingChoice() {
+      const vehicle = offeredVehicles(defs)[0];
+      if (!vehicle) return null;
+      const rules = stores.rules.get();
+      const caps = capabilities(vehicle, rules);
+      // (The pads' states are stated against the lobby's live tick, else the snapshot's: as the shell reads them.)
+      const liveTick = stores.presence.get().lobbies[0]?.liveTick ?? snap?.time.liveTick ?? 0;
+      const fit = { massWet: caps.massWet, diameter: caps.diameter, rules, tolerance: { massShare: LIMIT_TOLERANCE, diameter: DIAMETER_TOLERANCE } };
+      const pad = recommendedPad(defs, stores.pads.get(), caps.padClass, liveTick, fit);
+      return pad ? { vehicleId: vehicle.id, site: pad.site, pad: pad.pad } : null;
     },
     rehearsalLaunch() {
       const id = Object.keys(defs.scenarios)
