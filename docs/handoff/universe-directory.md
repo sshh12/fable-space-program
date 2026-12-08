@@ -22,7 +22,17 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 - **THE STREAM CARRIES THE STEP SCHEDULE: 261948cd** (request -38, protocol 9 on netcode-client's 520d1558): `stepped`
   records from `AdvanceReport.stepped`, stamped at first + count, `vesselId` '', in stamp order with the operations,
   a run joined while no session has been handed it; A SESSION THAT ENTERS AN ISLAND IN FLIGHT IS TOLD THE RUNS FROM
-  THE TICK OF THE ISLAND'S BYTES IT IS SENT. Case `tests/universe/step-schedule.test.ts`. Its gate at-head: flying.
+  THE TICK OF THE ISLAND'S BYTES IT IS SENT. Case `tests/universe/step-schedule.test.ts`. ITS GATE AT-HEAD
+  (`g8-261948cd.log`) FOUND REDS OF ITS OWN, CURED AT **bbea09f1**: a record's `seq` took a number of the island's
+  operation count (`h.opSeq`, stored in the host's `hosted` document: host-restore.test.ts :318 :576, restored
+  batches differing), now it is the count as it stands; follow-out (:123 :149 :164 :173) and stream-order (:65)
+  compared what a session was handed with the island's reported operations, now they leave the records out (24
+  passed, `s38-fix.log`). AND A NEW RED IN server-persistence's tests/unit/net/wreckStream.test.ts (:411 :439 :477,
+  besides the known :375 :506 :537): its proof meets `stepped` records that are no reported operation; told to the
+  lead (its harness must leave them out or follow them). The gate at-head on bbea09f1: flying.
+- THE ISLAND GATE ON 17933958 (the first-touch commit), two runs of 1,500 (`ft1-*`, `ft2-*`, about 10 min each): 0
+  FAILED; summed: every count of 43edfe46's line but reservation committed 4,075 (was 4,073), released 10,103 (was
+  10,104), commit asked 6,143 (was 6,141); vessels 28,935.
 - ITEM 1, REQUEST -35 (A COMMITTED COPY STAYS RESERVED IN THE ISLAND FOR EVER): BUILT, commit "universe-directory:
   (F16) AN ISLAND'S BYTES CHANGE FOR A MEMBER THAT WAS COMMITTED ...". `claims.commit` tells the island
   `{ kind: 'reservation', state: 'none' }` at the commit's tick when the copy had a reservation (switch
