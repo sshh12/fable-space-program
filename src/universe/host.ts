@@ -3294,20 +3294,13 @@ export class UniverseHost {
   private protectMembers(h: HostedIsland): void {
     if (ruleOff('host.protect')) return;
     const island = h.island;
-    let wanted: Set<string> | null = null;
     const changes: { vesselId: string; on: boolean }[] = [];
     for (const m of island.members) {
       const v = m.vessel;
       const piece = v.crafts.length === 1 && v.crafts[0]!.parent !== null && isDebris(v);
       if (!piece && !m.protected) continue;
-      if (piece && wanted === null) {
-        wanted = new Set<string>();
-        for (const p of this.u.pilots.values()) {
-          if (p.target !== null) wanted.add(p.target);
-          if (p.vesselId !== null) wanted.add(p.vesselId);
-        }
-      }
-      const want = piece && (wanted!.has(v.id) || this.protect(v));
+      // (`protects`: the host's hook, or any pilot that targets or sits in it; asked only of a piece.)
+      const want = piece && this.protects(v);
       if (want !== m.protected) changes.push({ vesselId: v.id, on: want });
     }
     if (changes.length === 0) return;
