@@ -185,11 +185,13 @@ export interface MenuDeps {
    */
   stageArrival(): { vesselsWaiting: number; partsBuilding: number; siteBuilding: number; heightsAsked: number; heightsAnswered: number; mapsUnseen: number };
   /**
-   * THE GROUND OF THE CAMERA'S VIEW of `bodyId`, as the terrain's selection for the last frame's camera has it: the tiles
-   * it wants and those of them that are resident, and `complete` when every wanted tile is resident and every detail
-   * scale of the body's material set that the camera can show is shown (the turntable's arrival under cover: builder 7).
+   * THE GROUND OF THE CAMERA'S VIEW of `bodyId`, as the terrain's selection for the last frame's camera has it (the
+   * turntable's arrival under cover: builder 7): the tiles it wants and those of them that are resident, the deepest
+   * level it wants, `allIn` when every wanted tile is resident; at each of the body-fixed directions `at`, the level
+   * of the deepest tile drawn there (-1: none); and the detail scales of the body's material set the camera can show
+   * and those shown.
    */
-  viewGround(bodyId: string): { wanted: number; resident: number; complete: boolean; tilesIn: boolean; scalesShown: number; scalesNeeded: number };
+  viewGround(bodyId: string, at: readonly Vec3[]): { wanted: number; resident: number; wantedLevel: number; allIn: boolean; levelsAt: number[]; scalesShown: number; scalesNeeded: number };
   /** The stage's cross-fade's counts (stageFade.ts), for the test hooks; null where the page has none. */
   fadeStats?(): { kept: number; fades: number; fading: boolean } | null;
   /** The camera the flight's rigs presented last (a leave rises from it); null before the first flight. */
@@ -249,6 +251,8 @@ export interface MenuHost {
    * list opens on the beginner's craft, whose pad is another). Null when no craft is offered or no pad takes it.
    */
   openingChoice(): { vehicleId: string; site: string; pad: string } | null;
+  /** The pad of the home site the turntable's craft stands on now (the first free one); null when every pad is taken. */
+  turntablePad(): { site: string; pad: string } | null;
   /** One frame while the menu or the transit has the view: the camera to render with; null in flight. */
   frame(snapshot: SimSnapshot, realDt: number, frameMs: number): CameraState | null;
   /**
@@ -547,14 +551,31 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   const coverCounts = { whole: 0, left: 0 };
   /** Which turntable a vessel is: its display pad, or the vessel itself. */
   const turntableKey = (vessel: VesselSnapshot): string => (vessel.presentation === true && display ? `pad:${display.padId}` : `vessel:${vessel.id}`);
+  /**
+   * THE GROUND UNDER THE PAD (the lead's word: "the pad's own disc ... at the level the camera's distance needs, not the
+   * body's every tile"): the tile drawn at the craft's foot is of the deepest level the view wants, and so - or one
+   * level coarser, their distance being the camera's - are those under the camera and as far beyond the craft. The
+   * rest of the view (the horizon's tiles) refines in place behind the arrival, as a glide's does. Body-fixed directions.
+   */
+  const groundPoints = (vessel: VesselSnapshot): Vec3[] => {
+    const body = snap?.bodies.find((b) => b.id === vessel.bodyId);
+    if (!body) return [];
+    const foot = v3.normalize(rootToFixed(body, vessel.rRoot));
+    if (!lastPose) return [foot];
+    const under = v3.normalize(rootToFixed(body, lastPose.positionRoot));
+    return [foot, under, v3.normalize(v3.sub(v3.scale(foot, 2), under))];
+  };
+  const groundIn = (g: ReturnType<MenuDeps['viewGround']>): boolean => g.wanted > 0 && g.levelsAt.length > 0 && g.levelsAt[0]! >= g.wantedLevel && g.levelsAt.every((l) => l >= g.wantedLevel - 1);
   /** The turntable's stage at the camera's pose, whole: what the cover waits for. Pieces in of pieces needed meanwhile. */
   const turntableStage = (vessel: VesselSnapshot): { whole: boolean; done: number; total: number } => {
     const a = deps.stageArrival();
-    const g = deps.viewGround(vessel.bodyId);
+    const g = deps.viewGround(vessel.bodyId, groundPoints(vessel));
     const parts = vessel.parts.length;
     const built = a.vesselsWaiting > 0 ? Math.max(0, parts - a.partsBuilding) : parts;
-    const whole = cover?.phase === 'held' && a.vesselsWaiting === 0 && a.mapsUnseen === 0 && g.complete && !arriving;
-    return { whole, done: built + Math.min(g.resident, g.wanted), total: parts + g.wanted };
+    const whole = cover?.phase === 'held' && a.vesselsWaiting === 0 && a.mapsUnseen === 0 && groundIn(g) && g.scalesShown >= g.scalesNeeded && !arriving;
+    // (The pieces: the craft's parts, and the points under the pad at their level.)
+    const points = g.levelsAt.filter((l, i) => l >= g.wantedLevel - (i === 0 ? 0 : 1)).length;
+    return { whole, done: built + points, total: parts + Math.max(1, g.levelsAt.length) };
   };
 
   const drawnStage = (): HeroShown => {
@@ -1000,13 +1021,15 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     const vessel = hero.subject === 'turntable' ? turntableVessel(hero.vehicleId) : null;
     if (!vessel) return ['the craft'];
     const a = deps.stageArrival();
-    const g = deps.viewGround(vessel.bodyId);
+    const g = deps.viewGround(vessel.bodyId, groundPoints(vessel));
     const out: string[] = [];
     if (cover?.phase !== 'held') out.push('the cover');
     if (a.vesselsWaiting > 0) out.push(`the craft's parts (${a.partsBuilding} building)`);
     if (a.mapsUnseen > 0) out.push(`maps not on screen (${a.mapsUnseen})`);
-    if (!g.tilesIn) out.push(`the ground's tiles (${g.resident} of ${g.wanted})`);
+    if (!groundIn(g)) out.push(`the ground under the pad (levels ${g.levelsAt.join(', ')} of ${g.wantedLevel})`);
     if (g.scalesShown < g.scalesNeeded) out.push(`the ground's material scales (${g.scalesShown} of ${g.scalesNeeded})`);
+    // (Not waited for: the view's other tiles, which refine in place.)
+    if (!g.allIn) out.push(`refining: the view's tiles (${g.resident} of ${g.wanted})`);
     if (arriving) out.push('the exposure');
     return out;
   };
@@ -1143,6 +1166,10 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       const fit = { massWet: caps.massWet, diameter: caps.diameter, rules, tolerance: { massShare: LIMIT_TOLERANCE, diameter: DIAMETER_TOLERANCE } };
       const pad = recommendedPad(defs, stores.pads.get(), caps.padClass, liveTick, fit);
       return pad ? { vehicleId: vehicle.id, site: pad.site, pad: pad.pad } : null;
+    },
+    turntablePad() {
+      const pad = displayPad();
+      return pad !== null ? { site: site.id, pad } : null;
     },
     rehearsalLaunch() {
       const id = Object.keys(defs.scenarios)

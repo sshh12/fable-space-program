@@ -119,6 +119,10 @@ async function visit(page: Page, done: { t: number; bytes: number; path: string 
   const readerAtShown = await readerMB();
   // (The turntable's arrival under cover, menu.ts `cover`: what it waited for, each reason with the second it was first and last seen.)
   const waits = new Map<string, [number, number]>();
+  // A line a second of the wait: the cover's reasons with their counts, and the terrain's stream (queued, loading,
+  // uploading, stalled, given up, the factor on K).
+  const timeline: string[] = [];
+  let nextLine = 0;
   // The wait: the stage's line and no keys (a picture while it lasts), then the cross-fade held at its middle.
   for (let i = 0; i < 1200; i++) {
     const s = await page.evaluate(() => ({ w: (window as unknown as { __heroWatch: { drawnAt: number | null; fadeAt: number | null } }).__heroWatch, fading: ((window.__menu!.hooks() as { stageFade?: { fading: boolean } | null }).stageFade?.fading ?? false), cover: (window.__menu!.hooks() as { cover?: { phase: string; waiting: string[] } | null }).cover ?? null, now: performance.now() }));
@@ -127,6 +131,12 @@ async function visit(page: Page, done: { t: number; bytes: number; path: string 
       const seen = waits.get(why);
       if (seen) seen[1] = at;
       else waits.set(why, [at, at]);
+    }
+    if (s.cover && at >= nextLine) {
+      nextLine = Math.floor(at) + 1;
+      const st = await page.evaluate(() => (window as unknown as { __app?: { terrainStats?: () => { stream: Record<string, number> } } }).__app?.terrainStats?.().stream ?? null);
+      const pick = st ? ['queued', 'loading', 'uploading', 'stalled', 'droppedTotal', 'lodScale'].map((k) => `${k} ${st[k] ?? '-'}`).join(', ') : 'no stream stats';
+      timeline.push(`${at.toFixed(1)} s: ${s.cover.waiting.join('; ') || 'nothing'} | ${pick}`);
     }
     if (pictures && !waitPicture && s.w.drawnAt === null && i >= 8) {
       waitPicture = true;
@@ -197,6 +207,7 @@ async function visit(page: Page, done: { t: number; bytes: number; path: string 
   };
   console.log(`hero (${label}): THE CRAFT DRAWN ${row.drawnS} s after it was asked (its ground in at ${row.groundS} s: the stage left the planet; the fade begun at ${row.fadeS} s); frames of the wait with the craft's keys offered: ${row.keysWhileNotDrawn}; the link meanwhile (MB): ${JSON.stringify(row.linkMB)}, the pack reader's ${row.readerMB} MB; the stage's fades ${JSON.stringify(fade)}`);
   console.log(`hero (${label}): the cover waited for (s, first and last seen) ${JSON.stringify(row.coverWaits)}; behind the hero: ${JSON.stringify(row.behindHero)}`);
+  for (const line of timeline) console.log(`hero (${label}) under cover at ${line}`);
   return row;
 }
 

@@ -46,6 +46,7 @@ import type { MapUpdateResult } from '@/core/contracts/ui';
 import type { GpuHandle } from '@/core/gpu/device';
 import { createAudioEngine, type FableAudioEngine } from '@/audio';
 import { followedVesselOf } from '@/core/access/snapshotAccess';
+import { dirToLatLon } from '@/core/geo/cubeSphere';
 import { buildAudioListener, buildLodObservers, createCameraInputMapper, createChaseRig, createCockpitRig, createMapRig, createViewManager, smoothBlend, vesselComRoot, type ChaseRig, type CockpitRig, type ViewFrame, type ViewManager } from '@/camera';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import type { Quat } from '@/core/math/quat';
@@ -577,15 +578,17 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       stageArrival: () => ({ vesselsWaiting: features.vessels.stats.waiting, partsBuilding: features.vessels.stats.building, siteBuilding: features.site.stats.building, heightsAsked: deps.delivery.heights.asked, heightsAnswered: deps.delivery.heights.answered, mapsUnseen: core.meshes.loads().unseen }),
       // The ground of the camera's view (the turntable's arrival under cover): the rule the title's key is offered
       // on (`viewPending`: every tile the selection wants resident) and the material scales the camera can show.
-      viewGround(bodyId) {
-        const res = features.terrain.debug.residency(bodyId);
+      viewGround(bodyId, at) {
+        const debug = features.terrain.debug;
+        const res = debug.residency(bodyId);
         const wanted = res ? res.wanted.reduce((a, n) => a + n, 0) : 0;
         const resident = res ? res.resident.reduce((a, n) => a + n, 0) : 0;
-        const m = features.terrain.debug.materials()[bodyId];
-        const tilesIn = res !== null && wanted > 0 && res.residentLevel >= res.wantedLevel && resident >= wanted;
-        const scalesShown = m?.shown ?? 0;
-        const scalesNeeded = m?.needed ?? 0;
-        return { wanted, resident, complete: tilesIn && scalesShown >= scalesNeeded, tilesIn, scalesShown, scalesNeeded };
+        const m = debug.materials()[bodyId];
+        const levelsAt = at.map((dir) => {
+          const { lat, lon } = dirToLatLon(dir);
+          return debug.readyTileAt(bodyId, (lat * 180) / Math.PI, (lon * 180) / Math.PI)?.level ?? -1;
+        });
+        return { wanted, resident, wantedLevel: res?.wantedLevel ?? 0, allIn: res !== null && wanted > 0 && res.residentLevel >= res.wantedLevel && resident >= wanted, levelsAt, scalesShown: m?.shown ?? 0, scalesNeeded: m?.needed ?? 0 };
       },
       fadeStats: () => stageFade?.stats() ?? null,
       // The craft and the pad the shell's screen is about, asked for when its focus is on them (menu.ts
@@ -1417,6 +1420,31 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
    * ballast of a page that asked for one. The title's key waits for all of them (`viewPending`). A start that
    * fails stops the game with its word, as a start before the first frame fails the boot.
    */
+  /**
+   * THE HERO'S DATA ASKED BEHIND THE TITLE'S FIRST FRAME (builder 7, the lead's item 1 (b): "what could be asked behind
+   * the title's first frame"): once the starts behind it are over, the turntable's first stage is asked for - the
+   * craft "Choose a craft" opens on (its models and the reduced copies of its maps: the full ones wait in the bridge
+   * for the hero, delivery.ts `HELD_FOR_HERO`), the turntable's pad and the pad the list recommends (their
+   * structures' reduced maps), and the home body's material set (12.1 MB: the detail of the ground at the turntable).
+   * Measured with them in run q1 of builder 7 (pages of 12b20a83, asked at the key and by the camera): 3.9 MB of
+   * reduced maps and the 12.1 MB of the set crossed the line from "Choose a craft" on, and the reduced maps were on
+   * screen 4.7 s after it. The title's key waits for none of them (`viewPending`); what they cost the key is the
+   * cold start's number (coldstart.spec.ts).
+   */
+  let heroAskedAhead = false;
+  const askHeroAhead = (): void => {
+    if (!menu || heroAskedAhead) return;
+    heroAskedAhead = true;
+    const opening = menu.openingChoice();
+    if (opening) {
+      features.vessels.askTextures(opening.vehicleId);
+      features.site.askTextures(opening.site, opening.pad);
+    }
+    const turntable = menu.turntablePad();
+    if (turntable) features.site.askTextures(turntable.site, turntable.pad);
+    const sitesBody = homeBodies[0];
+    if (sitesBody !== undefined) features.terrain.requestMaterials(sitesBody).catch((e: unknown) => reportError(`terrain: the material set of ${sitesBody}: ${e instanceof Error ? e.message : String(e)}`));
+  };
   const startBehindFirstFrame = (): void => {
     if (starts.complete) return;
     const from = performance.now();
@@ -1426,6 +1454,7 @@ async function buildGame(deps: GameDeps, onSession: (session: LocalSession) => v
       .then(
         () => {
           bootTimeline.behind = { from, to: performance.now() };
+          askHeroAhead();
         },
         (e: unknown) => fail(`start: ${e instanceof Error ? e.message : String(e)}`),
       );
