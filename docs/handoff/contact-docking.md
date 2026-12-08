@@ -8,6 +8,19 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 15, LAST (section 20): **BOTH ITEMS BUILT, COMMITTED AND PROVEN ON THEIR EXPORTS; NO BYTE OF THE ISLAND
+  CHANGED.** **913e8e99 THE ISLAND FIXTURES CARRY THEIR DEFINITIONS** (fixtures/island-defs.json: the 3 vehicles and 37 parts
+  the five blobs need, from 2ae6d958's library; the blobs not written again): fixtureV1..V5 green on its export and, 17 of 17,
+  in a private export with product parts and the Atoll's port changed. What broke at c9b6ff59 was the comparison, not the
+  decode nor the continuation (the ferry's craft bound to the day's solstice-kestrel). **285e87fb REQUEST contact-docking-8**:
+  `encodeIslandInput` / `decodeIslandInput` (writes 5, reads 1 to 5), `INPUT_REPLICATION` (a replica applies every kind but
+  `destruct`, which it refuses); golden flight on its export 38 of 39 at d534fd6218d2189d, 596,915 steps; the eight-directory
+  gate the same ten reds as before it. **FOR THE LEAD: `settle` AND `clearing` ARE DECIDED TO BECOME ISLAND INPUTS AND ARE NOT
+  BUILT - two new input kinds change the island's bytes (codec version 6): your word.** THREE NEW REDS OF ANOTHER PACKAGE, green
+  on 006f0605 and red on a4b47578 (netcode-client builder 12): tests/unit/client/crash.test.ts:140 (seed 6, `resyncsAsked`
+  expected > 0, got 0), weldCut.test.ts (seed 1116, the welded piece not a member through the cut), weldRing.test.ts:46
+  (TypeError reading 'tick').
+
 - 2026-12-08, builder 15, RUNNING (section 20): **BOTH ITEMS COMMITTED. 913e8e99 THE ISLAND FIXTURES CARRY THEIR DEFINITIONS:
   PROVEN** - fixtureV1..V5 green on its export (the eight-directory gate: 10 red, none of them a fixture) AND in a private export
   of it with product changes laid over data/defs (kestrel-capsule, atoll-core, meridian-m3, dock-port-c masses; the Atoll's port
@@ -3583,3 +3596,23 @@ then on: between, the server's queue holds one input more). The island still owe
 changed (`recordOps`): redundant once the input is carried; kept until asked.
 
 ### 20.3 The proofs, and what was not run
+
+- 913e8e99 (item 1): the recorder on 2ae6d958's export (`b15/record-defs.log`, `record-defs.txt`): every vehicle hash the five
+  blobs state is that library's, every member of every blob the record's at the decode and after its continuation. On the
+  working tree: the five files 17 passed. ON ITS EXPORT, the eight-directory gate (`b15/gate-913e8e99.log`): 2,186 passed, 10
+  failed, 7 skipped - NO FIXTURE AMONG THE FAILED. UNDER DELIBERATE PRODUCT CHANGES: a private export of 913e8e99
+  (`b15/mod-913e8e99/tree`, made by `git archive`, removed after the run) with data/defs changed there for the run -
+  kestrel-capsule 4,640 -> 4,700 kg, atoll-core 15,080 -> 15,500, meridian-m3 9,500 -> 9,600, dock-port-c 350 -> 360 (each
+  part's fingerprint moved), the Atoll's port c-port-1 moved from 8.4 to 8.5 m up its core (solstice-atoll 706d22b49999a2d1 ->
+  fa8c24896ba031f8), solstice-kestrel as HEAD has it (757d19a3fb15ef3c); `b15/modcheck.test.ts` showed every change live in that
+  tree's library (`modcheck.txt`): fixtureV1..V5 17 of 17 (`b15/mod-913e8e99.log`).
+- 285e87fb (item 2): on the working tree 20 passed, tools/dev/boundaries 93 passed. THE GOLDEN FLIGHT ON ITS EXPORT
+  (`b15/mission-285e87fb.log`): 38 of 39, 596,915 steps and d534fd6218d2189d held (:524, :525), the tile identity (:526) the one
+  red. THE EIGHT-DIRECTORY GATE ON ITS EXPORT (`b15/gate-285e87fb.log`): 2,211 passed, 10 failed, 7 skipped - THE SAME TEN ROWS
+  AS ON 913e8e99: the known (transport's stand-alone proxy, wreckStream's 4, headSnapshot, slots' 30 m hard landing) and THREE
+  NEW ROWS OF ANOTHER PACKAGE in tests/unit/client (the STATE line has their first lines): GREEN ON 006f0605, RED ON a4b47578
+  (netcode-client builder 12, the replica lands by the canonical cut), the three files run on both exports
+  (`b15/attrib-a4b47578.log`). tests/unit/session/fleetFlights' two Kestrel flights, red at 27d08111, are green on both exports.
+- NOT RUN: tests/net and the browser (nothing there reads what changed); tests/unit/fleet; a red-before run of the carrier's
+  cases (the file does not load before 285e87fb: no `encodeIslandInput`); the client's replica with the carrier (request
+  netcode-client-8, its builder's); `settle` / `clearing` as inputs (decided, not built).
