@@ -68,7 +68,45 @@ STATE (the newest line is the truth):
   BUILDER 12's SET TICK FOR TICK (against `b12/ticks-cut.jsonl`, 9bc08f87 on the harness's server of before the carrier): 0
   only mine, 0 only builder 12's, every one the server's (0 unexplained); the compact stream's set is the stated one's, tick
   for tick. (Builder 14 did not run it: the product's stream and the carrier between leave the compared ticks where they were.)
-  RUNNING: the browser batch (gpu-shared, `b15/browser-batch.log`).
+- **THE BROWSER BATCH** (gpu-shared, one job, `b15/browser-batch.log`; it waited 32 minutes for the slot): 7 OF 7, pages of
+  804e331a (HEAD at its start: the client's code and the harness of 9ba228f2 in it, and server-persistence's 464df77e in
+  src/net/session - the budget's carried input as a control record; no file of src/client or labs/net in its "not served"
+  list; the page's harness server flies the universe's carrier - a page has no `process`: `carrierSetting()` true). ALL 19
+  PICTURES LOOKED AT: `landing-rtt0-strobe` (red and yellow lines a few ms apart, the blue line an unbroken V, the last whole
+  silhouette at the ground, the cabin rising after: right); `landing-rtt0-film` (whole through -37 ms, the cabin alone over the
+  orange bar from 0 ms with the debris marks, rising: right); `landing-rtt0-wreck` (landed, 16.54 m, +12.57 m/s, 6 parts,
+  touchdown / partDestroyed / explosion / crewLost / partDestroyed / vesselRemoved / partDestroyed / vesselRemoved - `crewLost`
+  is new beside builder 12's list, another package's event - corrections 0, reversals 0, drain 119 ms: right);
+  `landing-rtt0-falling` (flying, 38.50 m, -2.83 m/s, 9 parts, legsToggled: right); `landing-rtt150-strobe` (red about 90 ms
+  before yellow, the blue line unbroken, the orange bar of the destroyed stage at the ground under the break: right);
+  `landing-rtt150-film` (whole through -21 ms, the cabin alone from 14 ms: right); `landing-rtt150-wreck` (16.42 m, +12.59
+  m/s, 6 parts, the same list, drain 253 ms, corrections 0: right); `landing-rtt150-falling` (37.83 m, -3.20 m/s, 9 parts:
+  right); `landing-rtt300-strobe` (red about 180 ms before yellow, the blue line unbroken; the strobe's frame a 200 ms caught
+  at the break is the LAST WHOLE SILHOUETTE, its base some 0.9 m into the ground band - the page's "lowest point in the frame
+  before the break" -0.93 m, builder 12's -0.90 m: the same crushed gear, where builder 12's sampling caught the orange bar of
+  the debris: right, not a change); `landing-rtt300-film` (whole through -20 ms, the cabin alone from 18 ms: right);
+  `landing-rtt300-wreck` (16.26 m, +12.61 m/s, drain 275 ms, corrections 0: right); `landing-rtt300-falling` (37.53 m, -3.34
+  m/s, 9 parts: right); `landing-rtt150-nodrain-strobe` (the comparison, wrong as it must be: the stage drawn through the
+  ground line, the blue line broken from about 5 m to 12 m); `landing-rtt150-nodrain-film` (the stage's base into the ground
+  band from about -340 ms to -43 ms, the cabin alone from 0 ms: wrong as it must be); `landing-rtt150-nodrain-wreck` (19.51 m,
+  corrections 1, drain 0: the comparison's jump, right); `landing-rtt150-nodrain-falling` (37.84 m, 9 parts: right);
+  `ascent-30s` (online, rtt 152, lead 116, margin 42 ms, 689.22 m at 71.13 m/s, 38 parts, 42 in view, 2 vessels, corrections
+  0: right); `identity-first-load` (LAB721837, signature verified, key not extractable, persisted false, warn true: right);
+  `hidden-tab-after-return` (burn, flying, 377,555 m, rtt 154, lead 142, margin 42 ms, corrections 0, reversals 0: right).
+- **FINAL (builder 15 stops: context; tree clean of the package's paths). VERDICT: READY FOR AN INDEPENDENT REVIEW OF ITEMS 1
+  AND 2; NOT DONE: ITEM 3 (the rig - request server-persistence-21, the plan above), ITEM 4 (the staging resync not traced; the
+  clock's word: F19 has not changed src/universe/clockPlan.ts since 95d260b8, so `clockRate`'s prediction stays), THE HARD
+  LANDING AT 22 m NOT FLOWN (contact-docking-13 not cured: the newest commit under src/sim/island and src/sim/dynamics is
+  66b3bf75, before the request).** For the staging resync, what the logs say (not a trace): every one of the 12 is "a pose
+  out of the correction bounds" of a piece just after a staging (`m1-retro`, `m2`, `atlas-3`, `fairing#panel1`), about 0.2 m
+  and 33 to 38 m/s from the replica's member - the server's piece has had a velocity change the replica's has not, within a
+  tick (a separation's or a retro's impulse, or a contact the replica does not solve); the 9 runs are the same on 9bc08f87,
+  2e381f23 and 9ba228f2. Builder 11's 6 in 5 were flown before the canonical cut moved the seeded flights.
+- FOR THE NEXT BUILDER, IN ORDER: (1) the rig (item 3) as written above, on the product's gateway once
+  server-persistence-21 is in (a copy of `Gateway.fromShard` before then, said so); its first flights the two pilots and
+  three solo flights, each contact stream, with the shard's `carryInputs` as server-persistence-20 states it; (2) the staging
+  resync of seed 3 traced (`REVERSAL_FROM=3 REVERSAL_COUNT=1`, stated); (3) `clockRate` goes when F19 commits the clock's lead
+  (universe-directory-43 C and D's last line); (4) `PILE_OVER_H=22` with your own `PILE_TAG` once contact-docking-13 is cured.
 - **ITEM 3 (THE RIG): NOT BUILT THIS ROUND - REQUEST server-persistence-21 FILED (5fc82a73).** What I read: `ShardCore`
   (server/shard/core.ts) builds its host `shared: true` (:494, :561) and speaks the link (`ToShard` / `FromShard`,
   server/link/messages.ts); tests/unit/server/rig.ts passes it on a clock the test moves (`makeRig`; `rig.seed`,
