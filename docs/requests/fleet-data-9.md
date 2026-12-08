@@ -48,3 +48,23 @@ Two placements of the fleet's definitions cannot be modelled plausibly with the 
 Until then: the tower's cover floats half a metre over the Kestrel LF's capsule on the pad and in the first
 minutes of flight (the tower is jettisoned with the service-module fairing), and the Atoll's aft port shows its
 hull joint.
+
+## fleet-pads, 2026-12-08: NOT CURED - the two placements are not in the vehicles' files
+
+The lead gave fleet-pads the two VEHICLES' definitions for these faults (data/defs/vehicles/solstice-kestrel.json,
+solstice-atoll.json). Neither placement is there: both vehicles are `uses` of assemblies and carry no part of their
+own (`"parts": []`), and a use can only say where an assembly's ROOT attaches (`VehicleUseDef`: parent, parentNode,
+node, resources). The tower is `les` on `port.face` in data/defs/assemblies/kestrel-lf.json; the port is `aft-port`
+at [1.414214, 2, 1.414214] in data/defs/assemblies/atoll.json. Curing them from the vehicles' files means copying
+each assembly into its vehicle (some 300 lines each, the assemblies left unused): not done without the lead's word.
+What each cure is, once the lead says in which file:
+1. Atoll: `aft-port` at [1.555635, 2, 1.555635] (its base plane on the 2.2 m hull, as the four C ports and the
+   quads stand) takes it out of the hull; its 2.9 m flange then stands up to 0.55 m off the curving barrel at its
+   sides (the hull at 1.65 m from the axis 1.45 m to either side), which a saddle closes - a part of its own
+   (request item 2), since the shared `dock-port-h` stands flat on the core's top node too.
+2. Kestrel LF: no placement of the shared parts cures it. With `les` on the apex cover (the lunar stack's place,
+   where its cover fits the capsule) the port's 0.5 m stands inside the tower's base; on the port's face the cover
+   floats 0.5 m. It needs request item 1's part (`kestrel-les-lf`, `bounds.yMin` 0.5 m lower, a bottom node on the
+   port's face), whose model fleet-pads or the next vehicle builder then draws; `kestrel-les`'s model stays the
+   lunar stack's to the byte.
+The pin in tests/unit/vehicle/parts.test.ts stays.
