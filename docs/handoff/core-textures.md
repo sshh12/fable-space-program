@@ -7,6 +7,14 @@ src/render/core/index.ts, tests/unit/render-core/textureLoads.test.ts, tests/bro
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, step 5: THE IMAGE GATE MOVES NO PIXEL OF MINE. GPU job 4 (gpu-shared, compare only, never recorded;
+  pages of feb34dd3, which hold every commit of this round to 30e3f62d; log
+  out/scratch/core-textures/logs/j4-image-gate.log, pictures out/screens/core-textures/baselines): 31 OF 33 CLEAN
+  (26 exact at 0 pixels, the five within tolerance - lunar-touchdown mean 0.0007). TWO DIFFER, BOTH ON THE LEAD'S
+  LIST AS NOT MINE (the exposure round): leo-night (921,386 px, up to 235 levels) and leo-nadir-night (401,176 px,
+  up to 118). The rest of the lead's known list compares CLEAN on these pages: the fifteen lunar-marking
+  checkpoints, sweep-rails-warp and shoreline. No "ENVIRONMENT CHANGED" line. The legs traced (job 5) are running.
+
 - 2026-12-08, step 4: THE BYTES AT REST ARE THE OLD WAY'S, IN A BROWSER. GPU job 3 (gpu-shared; pages of 109c7f98,
   which hold 49f5a2bd; log out/scratch/core-textures/logs/j3-textureProof.log): tests/browser/cold-start/
   textureProof.spec.ts 2 PASSED - 73 library textures, 810 mip levels compared against the whole image copied
