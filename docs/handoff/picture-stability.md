@@ -94,6 +94,44 @@ Next: the after-flights (sunrises, entries, the pad's orbs, the night lift-off),
 | entry-day (B09 by day: qa-entry-day, the sun 39.4 deg up), pages of fff85740 (j2c) and, with the sheath told by day, b217ab55 (j2e) | - | EV 15.11 then 15.16 at 16 m, 15.11 at 60 and 120 m (the daylight exposure: the incident bound); white (every channel at 250+) 1.8 % of the frame at 16 m (3.1 % of its bright part), 0.11 % at 60 m, 0.03 % at 120 m. TO THE EYE THE SHEATH AT 16 m IS ONE WHITE BALL (g-entry-day-16m.png, about 8 % of the frame near white). Rule 7 does not act: the sheath's hint covers 3 % of the frame (its ellipse is the body's, the glow drawn round it about 2.5 times as wide), under rule 7's 10 %; rules 3 and the bounds under the sun hold it to the daylight exposure. NOT CURED |
 | h-pad-night-orbs (B13), the trailer's framing at night (sun -20.3 deg), pages of c0eb9806 | (the switch bloomclip off, same page) identical to on | METERED EV 11.52: the lamp heads (6.0e5 cd/m^2) are 164 pre-exposed, 3.4 stops over display white, under HDR_MAX (11.9 stops) and under the new clip (10 stops). The white area of a lamp head: 130 px (13 x 12) at compensation 0, 125, 111, 107 px (11 x 11) at -3; its glow visibly shrinks with the compensation (out/scratch/picture-stability-2/orbs-ev0-vs-ev-3.png). At EV100 held at 0..-3 the brightest pixel is HDR_MAX and one white area covers 24 to 32 % of the frame (a floodlit frame 11 to 15 stops too open). The clip changes nothing here. |
 
+### Round 2, the EV of every reference checkpoint (rules of db2ff300; BEFORE = HEAD's rules, AFTER = the round's, both on the metered input of the checkpoint's first exact capture of a load, recorded by tests/browser/render-core/checkpointMeter.spec.ts on the pages of e6211a2d and 5bc2c3d5; out/screens/picture-stability-2/checkpoint-meter/after.json; out/scratch/picture-stability-2/table.ts)
+
+| checkpoint | EV before (HEAD) | EV after | moved |
+|---|---|---|---|
+| pad-noon | 14.58 | 14.58 | - |
+| pad-sunset | 10.15 | 10.15 | - |
+| ascent-cloud-deck | 15.08 | 15.08 | - |
+| ascent-10km | 14.58 | 14.58 | - |
+| ascent-40km | 14.58 | 14.58 | - |
+| leo-day | 15.02 | 15.02 | - |
+| leo-terminator | 10.65 | 10.65 | - |
+| leo-night | -5.06 | 0.75 | 5.81 |
+| leo-nadir-day | 15.18 | 15.18 | - |
+| leo-nadir-night | -0.73 | 1.14 | 1.86 |
+| translunar-earth | 15.18 | 15.18 | - |
+| translunar-moon | 14.16 | 14.16 | - |
+| lunar-terminator-20000km | 14.26 | 14.26 | - |
+| lunar-terminator-5000km | 13.15 | 13.15 | - |
+| lunar-orbit-low-sun | 11.77 | 11.77 | - |
+| lunar-touchdown | 13.03 | 13.03 | - |
+| lunar-surface-cockpit | 9.21 | 9.21 | - |
+| reentry-peak-heating | 14.58 | 14.58 | - |
+| parachute-descent | 12.65 | 12.65 (a second capture on the same load meters 13.42: its input differs) | - |
+| splashdown | 12.72 | 12.72 (a second capture on the same load meters 13.42: its input differs) | - |
+| shoreline | 14.58 | 14.58 | - |
+| ocean-climb-2m | 12.17 | 12.17 | - |
+| ocean-climb-200m | 12.16 | 12.16 | - |
+| ocean-climb-20km | 15.11 | 15.11 | - |
+| ocean-climb-400km | 15.18 | 15.18 | - |
+| sweep-hud-leo | 15.14 | 15.14 | - |
+| sweep-map-translunar | 15.03 | 15.03 | - |
+| sweep-cockpit-leo | 3.92 | 3.92 | - |
+| sweep-separation-debris | 15.14 | 15.14 | - |
+| sweep-lunar-orbit | 13.40 | 13.40 | - |
+| sweep-rails-warp | 15.04 | 15.04 | - |
+| sweep-app-pad | 15.12 | 15.12 | - |
+| sweep-app-cockpit | 5.53 | 5.53 | - |
+
 ## ROUND 1
 
 Builder of the round, 2026-12-08 (the machine's clock is UTC). Requests core-12, vfx-13, sky-lighting-13; the bugs
