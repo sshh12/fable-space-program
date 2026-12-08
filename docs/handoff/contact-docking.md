@@ -8,6 +8,16 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 11, LATER: **99ad1b1f THE STREAM CHANGES (request contact-docking-6, the island's share)**: a refused
+  input forces no step; `AdvanceReport.stepped` names every step of a recording island; src/sim/island/schedule.ts
+  (`followSchedule`) is the rule for both sides; the seat resends nothing from off the helm. NOT in `AdvanceReport.ops`:
+  the wire's `IslandOpBody` is the contract - **request universe-directory-38 filed** (the lead's body `stepped`, the
+  host's stream, the protocol number). e8e1b41b: fixtureV3's header assertion (red in the gate on bccb9237: the blob was
+  written under the working tree's definitions hash). GATE ON bccb9237 (5c6094c0): 244 files, 1,873 passed, 7 red: the
+  known five (transport proxy, wreckStream x3, headSnapshot), fixtureV3 (cured by e8e1b41b) and
+  `tests/universe/commit-weld.test.ts` (expected: request universe-directory-37, since answered by the universe). GOLDEN
+  FLIGHT ON 5c6094c0's EXPORT: 38 of 39, the step count and the state hash passed, the one red the tile identity
+  (out/scratch/contact-docking/b11/mission-5c6094c0.log). On 99ad1b1f: running.
 - 2026-12-08, builder 11, RUNNING (section 16). **99655dbe** the version-3 fixture (written before the step);
   **5c6094c0 THE ISLAND'S BYTES AND THE STREAM CHANGE: ISLAND CODEC VERSION 4** (request contact-docking-5 resolved: a
   reservation 'committed'; the weld rule takes an admitted copy only once committed). TO THE LEAD: **request
