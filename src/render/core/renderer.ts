@@ -34,7 +34,7 @@ import { DeferredLighting, LIGHTING_FORM_DEFAULT, SUN_LIT_FORMAT, type LightingF
 import { createMeshSystem, SHADOW_PASS_WGSL } from './mesh/meshSystem';
 import { TextureManager } from './mesh/textures';
 import { Perf, type GpuFrameRecord } from './perf';
-import { ExposureMeter, type DrawnRegion } from './post/exposureMeter';
+import { ExposureMeter, type DrawnRegion, type MeterReadback } from './post/exposureMeter';
 import { FarExposure } from './post/farExposure';
 import { CUT_ADAPT_SECONDS, CUT_ADAPT_TAU, EV_DARK_FLOOR, exposureFromEv100, exposureHintOf, followExposureHint, incidentBoundAsked, interiorFarGain, sunThroughAir, type EmissiveHint, type MeterInput } from './post/exposure';
 import { DEFAULT_GOVERNOR, governorRetarget, governorRuleOf, governorStep, initialGovernorState, type GovernorConfig, type GovernorState } from './post/governor';
@@ -194,6 +194,16 @@ export interface CoreStages {
   meterHistogram: boolean;
   /** The meter's measure of what the effects draw (round picture-stability 3, B09 by day): off = the emitters as their hints say, for the A/B on one page. */
   meterDrawn: boolean;
+  /**
+   * For the perf A/B only (round picture-stability 4, item 4): the copy and the read back of the meter's counts (off:
+   * the histogram pass runs every frame and the meter keeps what it last read; MeterReadback.on).
+   */
+  meterReadback: boolean;
+  /**
+   * Rule 7 AIMS a large emitter's drawn light at the hue-true shoulder's top by night (round picture-stability 4, item 3;
+   * post/exposure.ts EMITTER_AIM_*). OFF in the game until the lead has chosen the shoulder; on for the A/B on one page.
+   */
+  meterEmitterAim: boolean;
 }
 
 export interface HdrPixels {
@@ -216,6 +226,8 @@ export interface CoreDebugHandle {
   readonly incidentBound: boolean;
   /** Stages of the frame switched off from the next frame on (what is not given stays); returns those in force. */
   setStages(stages: Partial<CoreStages>): CoreStages;
+  /** The meter's readback in the live loop (post/exposureMeter.ts MeterReadback: its cadence and the delay of its map), from the next frame on; returns the knobs. */
+  setMeterReadback(r: Partial<MeterReadback>): MeterReadback;
 }
 
 export interface ExposureInfo {
@@ -508,7 +520,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   const contactAsked = pageQuery.get('contact') ?? VITE_ENV?.VITE_CORE_CONTACT;
   const contactShader: ContactShader = opts.contactShader ?? (contactAsked === 'first' ? 'first' : 'near');
   const lookAsked = pageQuery.get('corelook') ?? VITE_ENV?.VITE_CORE_LOOK;
-  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : lookAsked === '3' ? 3 : DEFAULT_LOOK);
+  // (The hue-true shoulders, looks 4 to 6 (round picture-stability 4), only on a page with the measurement handle until the lead has chosen.)
+  const hueShoulderAsked = pageQuery.get('coredebug') === '1' && (lookAsked === '4' || lookAsked === '5' || lookAsked === '6');
+  const look: Look = opts.look ?? (lookAsked === '1' ? 1 : lookAsked === '2' ? 2 : lookAsked === '3' ? 3 : hueShoulderAsked ? (Number(lookAsked) as Look) : DEFAULT_LOOK);
   // The meter's incident-light bound, on by default (post/exposure.ts, INCIDENT_BOUND_DEFAULT): never darker than the
   // incident-light exposure. `coreincident=0` / VITE_CORE_INCIDENT=0 turn it off.
   let incidentBound = incidentBoundAsked(opts.incidentBound, pageQuery.get('coreincident') ?? VITE_ENV?.VITE_CORE_INCIDENT);
@@ -869,7 +883,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
   let disposed = false;
   let historyReset = true;
   // Stages a measurement page has switched off (CoreDebugHandle.setStages); all on in the game.
-  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true };
+  const stages: CoreStages = { bloom: true, temporal: true, bloomHistory: true, bloomClip: true, meterSunFromPicture: true, meterDisc: true, meterHistogram: true, meterDrawn: true, meterReadback: true, meterEmitterAim: false };
   let jitterEnabled = true;
   /** The gain on what an interior view shows beyond its cabin (1 = none), following its target as the exposure does. */
   let farGain = 1;
@@ -1140,6 +1154,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       // (Look 3 is look 2's meter: the long shoulder is a curve, not a rule of the exposure.)
       look: look === 1 ? 1 : 2,
       incidentBound,
+      // (Rule 7's aim by night under the hue-true shoulder: round picture-stability 4, item 3; the stage is off in the game.)
+      ...(stages.meterEmitterAim ? { emitterAim: true } : {}),
       ...(sunInFrame !== undefined ? { sunInFrame } : {}),
       ...(sunElevationSin !== undefined ? { sunElevationSin } : {}),
       // Where the direct sun is nearly gone the sky is what lights the frame (request atmosphere-clouds-11).
@@ -1642,6 +1658,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
       cycleNoise = cycle;
       jitterIndex = 0;
       historyReset = true;
+      // (In deterministic mode the meter reads every frame's counts at once, whatever its readback's knobs: round picture-stability 4.)
+      meter.setLive(!on);
       if (!on) {
         // The hold of a frame-exact capture ends with deterministic mode; the exposure adapts again.
         exactRun++;
@@ -1834,8 +1852,14 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
         if (s.meterDisc !== undefined) stages.meterDisc = s.meterDisc;
         if (s.meterHistogram !== undefined) stages.meterHistogram = s.meterHistogram;
         if (s.meterDrawn !== undefined) stages.meterDrawn = s.meterDrawn;
+        if (s.meterEmitterAim !== undefined) stages.meterEmitterAim = s.meterEmitterAim;
+        if (s.meterReadback !== undefined) {
+          stages.meterReadback = s.meterReadback;
+          meter.setReadback({ on: s.meterReadback });
+        }
         return { ...stages };
       },
+      setMeterReadback: (r) => meter.setReadback(r),
     };
     (globalThis as unknown as { __core?: CoreDebugHandle }).__core = handle;
   }

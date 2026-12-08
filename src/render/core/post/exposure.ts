@@ -402,6 +402,32 @@ export function drawnEmitter(histogramDrawn: ArrayLike<number> | undefined, samp
   return { share: n / sampleCount, level };
 }
 
+/**
+ * RULE 7 UNDER THE HUE-TRUE SHOULDER (round picture-stability 4, item 3; the lead's judgement of round 2's night entry:
+ * readable and too cautious, the sheath's brightest part a light grey-pink at about 210 of 255 and the whole a mist). With
+ * the shoulder a large emitter's hottest part belongs at display white with its structure under it. BY NIGHT - as far
+ * as the rules under the sun do not hold (1 - their weight) - rule 7 no longer only floors the exposure: it AIMS it so
+ * that the EMITTER_AIM_PERCENTILE of the emitter's DRAWN luminance (the drawn histogram's samples within
+ * DRAWN_RANGE_STOPS of its level: the emitter as the eye sees it) stands at EMITTER_AIM_PRE_EXPOSED (on look 4's shoulder
+ * 8 times sunlit white, 248 of 255: two per cent of the sheath at the shoulder's top, the rest with its gradation
+ * under it), by rule 7's own weight (the share of the frame the emitter covers). BY DAY the scene's exposure stands (the
+ * weight of the rules under the sun takes the aim away) and the shoulder carries the sheath. Off unless the meter's
+ * input asks for it (`MeterInput.emitterAim`).
+ */
+export const EMITTER_AIM_PERCENTILE = 0.98;
+export const EMITTER_AIM_PRE_EXPOSED = 8;
+/** The `q` quantile (by count) of the drawn emitter's samples within DRAWN_RANGE_STOPS of its level, cd/m^2 (null: nothing drawn). */
+export function drawnPercentile(histogramDrawn: ArrayLike<number> | undefined, sampleCount: number, q: number): number | null {
+  const drawn = drawnEmitter(histogramDrawn, sampleCount);
+  if (!drawn || !histogramDrawn) return null;
+  const floor = drawn.level / 2 ** DRAWN_RANGE_STOPS;
+  const from = luminanceBin(floor);
+  let total = 0;
+  for (let i = from; i < HISTOGRAM_BINS; i++) total += histogramDrawn[i]!;
+  if (!(total > 0)) return null;
+  return binLuminance(percentileBin(histogramDrawn, from, total, q));
+}
+
 export interface MeterInput {
   /** Histogram of all lit geometry and of geometry within INTERIOR_RANGE. */
   histogram: ArrayLike<number>;
@@ -451,6 +477,12 @@ export interface MeterInput {
    * luminance as shown (round picture-stability 3; `drawnEmitter`). Absent or empty: nothing measured.
    */
   histogramDrawn?: ArrayLike<number>;
+  /**
+   * Rule 7 AIMS a large emitter's drawn light at the hue-true shoulder's top by night (EMITTER_AIM_*; round
+   * picture-stability 4, item 3). Absent or false: rule 7 as before (a floor). The renderer states it from its stage
+   * `meterEmitterAim`, off until the lead has chosen the shoulder.
+   */
+  emitterAim?: boolean;
   /** Unoccluded illuminance of the star at the camera (lux) and the fraction of its disc visible there. */
   sunIlluminance: number;
   sunVisibility: number;
@@ -1151,6 +1183,12 @@ function meterFrame(m: MeterInput, withSky: boolean): MeterResult {
     const own = Math.log2(largestLuminance / (HIGHLIGHT_CAP * MID_GREY * EXPOSURE_K)) - METER2_EMITTER_OWN_STOPS;
     const large = smooth(METER2_EMITTER_SCENE_FROM, METER2_EMITTER_OWN_FULL, emitterShare);
     if (ev < own) ev += (own - ev) * large;
+    // (Round picture-stability 4, item 3: by night the drawn emitter's hottest part aimed at the shoulder's top.)
+    const night = 1 - sunlitOutside;
+    if (m.emitterAim === true && night > 0) {
+      const hot = drawnPercentile(m.histogramDrawn, m.sampleCount, EMITTER_AIM_PERCENTILE);
+      if (hot !== null) ev += (Math.log2(hot / (EXPOSURE_K * EMITTER_AIM_PRE_EXPOSED)) - ev) * large * night;
+    }
   }
 
   ev -= m.exposureCompensation;

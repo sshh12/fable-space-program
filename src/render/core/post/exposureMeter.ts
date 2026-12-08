@@ -54,6 +54,27 @@ export const SUN_LIT_UNIT = 255;
 const DRAWN_OFFSET = HISTOGRAM_BINS * SECTIONS + DISC_WORDS + SUN_LIT_WORDS;
 export const DRAWN_GAIN = 1.25;
 const BUFFER_BYTES = (DRAWN_OFFSET + HISTOGRAM_BINS) * 4;
+
+/**
+ * THE READBACK OF THE COUNTS (round picture-stability 4, item 4). Round 3 found the tonemap and exposure line's
+ * excess over its 0.2 ms (0.31 at p99, the tonemap's p50 0.041) to be a stall of the canvas pass in about one frame
+ * in a hundred while the meter reads its counts back, not the GPU work of either pass. How the frame's counts come
+ * back, in the live loop (a frame-exact capture, in deterministic mode, reads every frame at once as before, so that
+ * the reference images' metering is the same to the bit):
+ *   on        the copy and the read at all (off: the histogram pass runs and the meter keeps what it last read; the
+ *             perf A/B's switch `meterReadback`);
+ *   every     the counts of one frame in `every` are copied for the read (the pass runs every frame);
+ *   mapDelay  frames between a copy's submission and its `mapAsync`: a map asked for later is asked for work the GPU
+ *             has finished, and waits on no frame.
+ */
+export interface MeterReadback {
+  on: boolean;
+  every: number;
+  mapDelay: number;
+}
+export const METER_READBACK_DEFAULT: Readonly<MeterReadback> = { on: true, every: 1, mapDelay: 0 };
+/** Reads copied and not yet arrived, at most, beyond the delay's: the staging buffers of the ring. */
+const READS_IN_FLIGHT = 3;
 /** The frame's region (0..1 of its width and height, from the top left) of the emitter whose drawing is measured. */
 export interface DrawnRegion {
   x0: number;
@@ -242,7 +263,13 @@ export class ExposureMeter {
   private sunLitView: GPUTextureView | null = null;
   /** The share of the frame that is sunlit geometry, as the last histogram read back counted it (round picture-stability 3). */
   private sunLitFraction = 0;
-  private pendingRead: { buffer: GPUBuffer; samples: number } | null = null;
+  private pendingRead: PendingRead | null = null;
+  /** Reads copied and submitted whose map is not asked for yet (MeterReadback.mapDelay), oldest first. */
+  private readonly waiting: (PendingRead & { age: number })[] = [];
+  private readback: MeterReadback = { ...METER_READBACK_DEFAULT };
+  /** False in deterministic mode: every frame's counts are read at once. */
+  private live = true;
+  private readFrame = 0;
   /** Reads under way, and the count of restarts: a read started before a restart is dropped when it arrives. */
   private readonly reads = new Set<Promise<void>>();
   private generation = 0;
@@ -423,20 +450,52 @@ export class ExposureMeter {
         pass.end();
       }
     }
-    if (this.inFlight < 3) {
+    const r = this.readbackInForce();
+    const taken = r.on && this.readFrame++ % r.every === 0;
+    if (taken && this.inFlight + this.waiting.length < READS_IN_FLIGHT + r.mapDelay) {
       const buffer = this.free.pop() ?? this.ctx.device.createBuffer({ label: 'core.histogramRead', size: BUFFER_BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
       encoder.copyBufferToBuffer(this.buffer, 0, buffer, 0, BUFFER_BYTES);
-      this.pendingRead = { buffer, samples: Math.floor((rw + STRIDE - (STRIDE >> 1) - 1) / STRIDE) * Math.floor((rh + STRIDE - (STRIDE >> 1) - 1) / STRIDE) };
+      this.pendingRead = { buffer, samples: Math.floor((rw + STRIDE - (STRIDE >> 1) - 1) / STRIDE) * Math.floor((rh + STRIDE - (STRIDE >> 1) - 1) / STRIDE), generation: this.generation };
     }
   }
 
-  /** Call after queue.submit(): starts the asynchronous read of this frame's histogram. */
+  /** How the counts come back now: the knobs in the live loop, every frame at once in deterministic mode. */
+  private readbackInForce(): MeterReadback {
+    if (!this.live) return METER_READBACK_DEFAULT;
+    return { on: this.readback.on, every: Math.max(1, Math.round(this.readback.every)), mapDelay: Math.max(0, Math.round(this.readback.mapDelay)) };
+  }
+
+  /** The readback's knobs (measurement pages; MeterReadback), from the next frame on; returns those in force in the live loop. */
+  setReadback(r: Partial<MeterReadback>): MeterReadback {
+    this.readback = { ...this.readback, ...r };
+    return { ...this.readback };
+  }
+
+  /** In deterministic mode (`live` false) every frame's counts are copied and read at once, whatever the knobs say. */
+  setLive(live: boolean): void {
+    if (live === this.live) return;
+    this.live = live;
+    if (!live) this.flushWaiting();
+  }
+
+  /** Call after queue.submit(): this frame's copy joins the reads waiting for their map, and those that have waited `mapDelay` frames are mapped. */
   afterSubmit(): void {
     const read = this.pendingRead;
-    if (!read) return;
     this.pendingRead = null;
+    if (read) this.waiting.push({ ...read, age: 0 });
+    const delay = this.readbackInForce().mapDelay;
+    while (this.waiting.length > 0 && this.waiting[0]!.age >= delay) this.map(this.waiting.shift()!);
+    for (const w of this.waiting) w.age++;
+  }
+
+  private flushWaiting(): void {
+    while (this.waiting.length > 0) this.map(this.waiting.shift()!);
+  }
+
+  /** Starts the asynchronous read of a copy's counts. */
+  private map(read: PendingRead): void {
     this.inFlight++;
-    const generation = this.generation;
+    const generation = read.generation;
     const done = read.buffer.mapAsync(GPUMapMode.READ).then(
       () => {
         const data = new Uint32Array(read.buffer.getMappedRange().slice(0));
@@ -479,8 +538,16 @@ export class ExposureMeter {
     this.discRing = [];
   }
 
-  /** Resolves when every read started so far has arrived: the next evaluation sees the last submitted frame. */
+  /** Resolves when every read started so far has arrived (those waiting for their map are mapped now): the next evaluation sees the last submitted frame. */
   settled(): Promise<void> {
+    this.flushWaiting();
     return Promise.all([...this.reads]).then(() => undefined);
   }
+}
+
+interface PendingRead {
+  buffer: GPUBuffer;
+  samples: number;
+  /** The meter's generation when the counts were copied: a read of an older one is dropped when it arrives. */
+  generation: number;
 }
