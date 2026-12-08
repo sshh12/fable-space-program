@@ -586,13 +586,17 @@ test('finding 18: the Enter that commits an input method composition is the text
 });
 
 test('the briefing of a pad whose structures are not modelled yet shows its SITE: the coast, the neighbouring pads, the pad marked', async ({ page, pageLog }) => {
+  // Every pad of the library has its hardware since the pads' round (f60c17d6): the case is held on a STAND-IN, the
+  // lab's second pad of its first site with its structures taken away in memory (`&bare=<pad>`, labs/shell/main.ts).
   await openLab(page, '&queue=free');
+  const first = (await page.evaluate(() => window.__shell!.sites[0]!))!;
+  await openLab(page, `&queue=free&bare=${first.pads[1]!.id}`);
   await press(page, 'Enter', 'hub/play');
   await press(page, 'Enter', 'deploy/vehicle', 'vehicle-*');
   await press(page, 'Enter', 'deploy/pad', 'pad-*');
   const site = (await page.evaluate(() => window.__shell!.sites[0]!))!;
   const [modelled, bare] = [site.pads[0]!, site.pads[1]!];
-  // The second heavy pad has no model yet: from the transit's hold it is a bare slab, so its briefing frames the site.
+  // The second pad stands bare: from the transit's hold it is a slab, so its briefing frames the site.
   await page.locator(`[data-focus="pad-${site.id}-${bare.id}"]`).hover();
   await waitFocus(page, `pad-${site.id}-${bare.id}`);
   await press(page, 'Enter', 'deploy/briefing', 'launch-commit');

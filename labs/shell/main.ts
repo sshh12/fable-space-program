@@ -12,7 +12,8 @@
  * a resume is refused with the reason), &padhour=<local solar hour at the home pad>, &tune=<name>:<value>,... (what the camera asks
  * of the exposure and how it frames a pad by night: `Tuning`), &holdboot=1 (the hangar's data is held back),
  * &planet=1 (the LabPlanet instead of the render packages, for quick looks), &warm=0 (the next screens are not
- * rastered ahead while the title stands: shell-menu-12's A/B), plus the lab app's renderer
+ * rastered ahead while the title stands: shell-menu-12's A/B), &bare=<pad id> (that pad's structures taken away in
+ * memory: the stand-in for a pad the picture cannot draw), plus the lab app's renderer
  * parameters (governor=off, deterministic=1, ...).
  *
  * The camera frames each screen's HERO into the area the shell says is free (`ShellIntent` 'frame'): the craft
@@ -144,7 +145,13 @@ async function boot(): Promise<void> {
   // (`__shell.releaseHangar()`); the title must show the progress and keep Play closed until then.
   const hangarStep = query.get('holdboot') === '1' ? { label: 'Loading the hangar', done: 0, total: 1, finished: false } : null;
   if (hangarStep) bootSteps.push(hangarStep);
-  const defs = await loadDefs(fetchDefSource());
+  const loaded = await loadDefs(fetchDefSource());
+  // &bare=<pad id>: that pad's structures taken away in memory (a stand-in: since the pads' round every pad of the
+  // library has its hardware, and the briefing's rule for a pad the picture cannot draw needs one that has none).
+  const barePad = query.get('bare');
+  const defs: typeof loaded = barePad
+    ? { ...loaded, sites: Object.fromEntries(Object.entries(loaded.sites).map(([id, s]) => [id, { ...s, pads: s.pads.map((p) => (p.id === barePad ? { ...p, structures: [] } : p)) }])) }
+    : loaded;
   bootSteps[0]!.done = 1;
   bootSteps[0]!.finished = true;
   const sites = Object.values(defs.sites).sort((a, b) => a.name.localeCompare(b.name));
