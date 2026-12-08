@@ -1091,11 +1091,13 @@ export async function createRenderer(canvas: HTMLCanvasElement, gpu: GpuHandle, 
     const sun = sunAt(camera.positionRoot, snapshot, defs);
     const sunVisibility = sunVisibilityAt(camera.positionRoot, snapshot, defs, sun);
 
-    // Exposure: meter (histogram from a few frames ago), adapt, or take the override. The meter's sun is the
-    // one the picture shows where the disc is in the frame (the meter's own test against the depth, read back
-    // with the histogram: request core-12, B07 - a terrain lower than the body's mean sphere shows the disc
-    // before the sphere lets it up); elsewhere the spheres' exact fraction.
-    const meterSunVisibility = meter.discVisibility() ?? sunVisibility;
+    // Exposure: meter (histogram from a few frames ago), adapt, or take the override. The meter's sun is up as
+    // far as the picture shows it where the disc is in the frame (the meter's own test against the depth, read
+    // back with the histogram: request core-12, B07 - a terrain lower than the body's mean sphere shows the disc
+    // before the sphere lets it up), and never less than the spheres' exact fraction: where the terrain stands
+    // higher than the sphere the sunlit ground beyond it is in the frame before the disc is (a lunar sunrise
+    // from orbit: metered without that sun, the frame stayed at the dark floor and white 12 s longer).
+    const meterSunVisibility = Math.max(sunVisibility, meter.discVisibility() ?? 0);
     const sunDiscInView = meterSunVisibility > 0 && sunInView(camera, sun.dirRoot, sun.angularRadius, rw / rh);
     // A camera in space meters with the sun's illuminance AFTER the air between it and the sun (request
     // sky-lighting-10: just over the limb that air leaves a few per cent; what is near the camera is lit by
