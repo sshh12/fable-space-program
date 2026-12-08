@@ -81,6 +81,8 @@ interface Flight {
   bot: Bot;
   world: World;
   restores: { inPlace: number; decoded: number };
+  /** The pilot's craft. */
+  craft: string;
 }
 
 async function fly(height: number, seconds: number, script: ((world: World, bot: Bot) => void) | null = null): Promise<Flight> {
@@ -105,7 +107,7 @@ async function fly(height: number, seconds: number, script: ((world: World, bot:
   await world.seat(bot, craft.vesselId);
   script?.(world, bot);
   await world.run(seconds);
-  return { terrain, bot, world, restores };
+  return { terrain, bot, world, restores, craft: craft.vesselId };
 }
 
 const levers = (throttle: number): ControlInputs => ({ pitch: 0, yaw: 0, roll: 0, translate: { x: 0, y: 0, z: 0 }, throttle });
@@ -208,11 +210,22 @@ describe("the replica's scratch islands and the live island's ground, over an au
     holdsItsMembers(f, line);
   }, 120_000);
 
-  it('a hard landing (thirty metres: the craft breaks, pieces are destroyed): the ground of every piece that is gone is let go once, a member\'s never, and none is asked for again', async () => {
-    const f = await fly(30, 14);
+  // RESTATED (builder 13, on request netcode-client-11 - contact-docking's answer, 9efd7186's table): what "broke off and was
+  // gone" in fourteen seconds before c4a1810e was the landing gear FALLING THROUGH THE GROUND (the fault that commit cured).
+  // Now every piece a hard fall makes is made and gone in the same tick (no island holds it at a tick's end: it never has a
+  // slot), and THE MEMBER THAT IS GONE IS THE CRAFT ITSELF: thrown up by the blast of its descent stage at the touchdown, it
+  // comes down again and is destroyed 76.6 s after the start. So the flight is eighty seconds, and what is let go is the
+  // ground of THE PILOT'S OWN CRAFT, gone: THE CLIENT RELEASES IT, ONCE (the replica's island ends the member with the
+  // server's operation, followed out). What this case no longer holds - a piece with a slot of its own that is gone while the
+  // craft flies on - no case of the client's holds now (hand-off, builder 13).
+  it('a hard landing (thirty metres: the craft breaks at the touchdown and is destroyed when it comes down, 76.6 s): the ground of the craft that is gone is let go once, a member\'s never, and none is asked for again', async () => {
+    const f = await fly(30, 80);
     const line = lineOf(f);
-    // (Something broke off and is gone, or the line proves nothing.)
-    expect([...bySlot(f.terrain.log).values()].some((n) => n.releases === 1), line).toBe(true);
+    const craft = f.craft;
+    const slots = bySlot(f.terrain.log);
+    // (The craft is gone, and its ground with it - or the line proves nothing.)
+    expect(f.bot.session.replica.island!.member(craft), line).toBeNull();
+    expect([...slots].some(([name, n]) => vesselOf(name) === craft && n.releases === 1), line).toBe(true);
     holdsItsMembers(f, line);
-  }, 120_000);
+  }, 300_000);
 });

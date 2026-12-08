@@ -1,0 +1,167 @@
+/**
+ * PROTOCOL 10'S `input` OPERATION, END TO END (request netcode-client-8; the lead's order of 2026-12-08, item 1 (d)): FOR EVERY
+ * KIND OF INPUT THE OPERATION CARRIES, A SERVER UNDER THE CANONICAL CUT AND A REPLICA FED ONLY THE WIRE ARE ONE REPLICATED HASH
+ * at the first landing after the input, at the next control tick and a second later, and NO ISLAND IS SENT FOR IT.
+ *
+ * THE SERVER is the client's harness server (tests/net/client/harness/server.ts) with the carrier the universe's stream is
+ * asked for (request universe-directory-43; `CarrierStream`): the host's island is given the input as the directory or the
+ * host gives it - through the island the host journals (`UniverseHost.journaled`: a journal row, then the call) - and the
+ * stream sends it as the island applies it. THE CLIENT is a `NetSession` behind a link of 50 ms round trip: its replica hears
+ * nothing but the wire's messages. The scene is the shared one (`pileAHostWelds` through a host by value; the inputs are given
+ * seconds before its first touch at 45.5 s): ann's capsule and six covers admitted to her island as copies.
+ *
+ * Each kind is given twice: AT ONCE (stamped at the island's tick, where it stands) and QUEUED (stamped 9 ticks ahead, off the
+ * grid: the island lands and steps there for it). A command is bob's (seated in ann's capsule first): her own command her replica
+ * applies as hers, and the stream does not send it back to her. Compared: the server's island's `replicatedHash` as the host
+ * left it at each landing, against the replica's ring state of that tick (decoded) once the replica has settled it (the stream
+ * past it, half a second behind, no input of the pilot's unanswered).
+ *
+ * NOT FLOWN HERE: an `add` input (a vessel the directory holds no row of would enter the host's island: the host's own rows
+ * would not follow it) - its bytes travel in the wire's corpus (tests/unit/net/protocol10.test.ts) and the island applies them
+ * to its replica as its server did in contact-docking's tests/unit/sim-island/inputCarrier.test.ts; the levers and the
+ * reference are not this operation's (the control frames: the two pilots' case).
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { DefLibrary } from '@/core/contracts/defs';
+import { TICKS_PER_SECOND } from '@/core/contracts/net';
+import { CONTROL_TICKS } from '@/sim/clock';
+import { decodeIsland, type IslandInput } from '@/sim/island';
+import { carriedByInput } from '../../net/client/harness/server';
+import { library, profileOf } from '../../net/client/harness/world';
+import { weldWorld } from './weldScene';
+
+let defs: DefLibrary;
+beforeAll(async () => {
+  defs = await library();
+});
+
+type Unstamped = IslandInput extends infer I ? (I extends IslandInput ? Omit<I, 'tick' | 'accountId' | 'seq'> : never) : never;
+
+/** The cases: each an input of one kind, by its author, made of the scene's ids (`own` ann's capsule, `c` the covers). */
+interface Case {
+  name: string;
+  make: (own: string, c: string[], partKey: string) => { i: Unstamped; account: string };
+}
+const CASES: readonly Case[] = [
+  { name: 'command lights', make: (own) => ({ i: { kind: 'command', vesselId: own, command: { kind: 'lights' } }, account: 'bob' }) },
+  { name: 'command abort', make: (own) => ({ i: { kind: 'command', vesselId: own, command: { kind: 'abort' } }, account: 'bob' }) },
+  { name: 'command controlPoint', make: (own, _c, partKey) => ({ i: { kind: 'command', vesselId: own, command: { kind: 'controlPoint', partKey } }, account: 'bob' }) },
+  { name: 'seat', make: (_own, c) => ({ i: { kind: 'seat', vesselId: c[0]!, aboard: true, craftId: null }, account: 'carol' }) },
+  { name: 'helm', make: (own) => ({ i: { kind: 'helm', vesselId: own, pilot: 'bob', craftId: null, controlPartKey: null }, account: 'ann' }) },
+  { name: 'remove', make: (_own, c) => ({ i: { kind: 'remove', vesselId: c[5]!, reason: 'left' }, account: '' }) },
+  { name: 'reservation', make: (_own, c) => ({ i: { kind: 'reservation', vesselId: c[1]!, state: 'granted' }, account: '' }) },
+  { name: 'timer', make: (own) => ({ i: { kind: 'timer', timer: 'socketLost', vesselId: own }, account: 'bob' }) },
+  { name: 'rate', make: () => ({ i: { kind: 'rate', rate: 2 }, account: '' }) },
+  { name: 'mergeAt', make: () => ({ i: { kind: 'mergeAt', mergeTick: 1e15 }, account: '' }) },
+  { name: 'protect', make: (_own, c) => ({ i: { kind: 'protect', vesselId: c[2]!, on: true }, account: '' }) },
+  { name: 'settle', make: (_own, c) => ({ i: { kind: 'settle', vesselId: c[3]! }, account: '' }) },
+  { name: 'clearing', make: (own, c) => ({ i: { kind: 'clearing', a: own, b: c[4]!, on: true, sinceTick: 0 }, account: '' }) },
+];
+
+/** The seconds flown before the input (the session seated and settled) and after it (a second past the next control tick, and the half second the comparison stays behind). */
+const BEFORE_S = 2;
+const AFTER_S = 2.5;
+
+interface Flown {
+  /** The input's tick, and the three ticks compared with what each side held there. */
+  T: number;
+  /** `opAt`: the replica's log holds an operation stamped with the tick (its ring's state is of before it, the server's of after: the harness's rule, `Bot.compare`'s 'atOperation'). */
+  at: { tick: number; server: string | null; replica: string | null; opAt: boolean }[];
+  heard: number;
+  applied: number;
+  refused: number;
+  enters: Record<string, number>;
+  resyncs: number;
+  carried: Record<string, number>;
+}
+
+async function fly(c: Case, queued: boolean): Promise<Flown> {
+  const { world, own } = await weldWorld(defs);
+  const server = world.server;
+  // The server's island of ann's capsule as the host left it at every landing (`replicatedHash`: what a replica and its server compare).
+  const serverAt = new Map<number, string>();
+  server.host.taps.push({
+    advanced: (id) => {
+      const h = server.host.islands.get(id);
+      if (h && h.island.member(own.id) !== null) serverAt.set(h.island.tick, h.island.replicatedHash());
+    },
+  });
+  const bot = world.addBot('ann', profileOf('rtt50', 7), 5, true);
+  await world.seat(bot, own.id);
+  const islandId = server.host.islandOfMember(own.id)!.id;
+  bot.pilot = () => null;
+  const replica = bot.session.replica;
+  const island = (): ReturnType<typeof server.host.journaled> => server.host.journaled(islandId);
+  const now = (): number => server.host.islands.get(islandId)!.island.tick;
+  let seq = 900;
+  const give = (i: Unstamped, account: string, tick: number): void => void island()!.applyInput({ ...i, tick, accountId: account, seq: ++seq } as IslandInput);
+  // (Bob sits in ann's capsule: his commands are a pilot's aboard who is not at the helm, carried as every seat.)
+  give({ kind: 'seat', vesselId: own.id, aboard: true, craftId: null }, 'bob', now());
+  await world.run(BEFORE_S);
+  const covers = server.host.islands.get(islandId)!.island.members.map((m) => m.vessel.id).filter((id) => id !== own.id).sort();
+  const v = server.host.islands.get(islandId)!.island.member(own.id)!.vessel;
+  const part = v.parts.find((p) => p.command !== null)!;
+  const { i, account } = c.make(own.id, covers, `${v.crafts[part.craft]!.craftId}/${part.instanceId}`);
+  expect(carriedByInput({ ...i, tick: 0, accountId: account, seq: 0 } as IslandInput), c.name).toBe(true);
+  const T = queued ? now() + 9 : now();
+  give(i, account, T);
+  // THE THREE TICKS: the server's first landing after T, the next control tick, a second after it.
+  const out: Flown = { T, at: [], heard: 0, applied: 0, refused: 0, enters: {}, resyncs: 0, carried: {} };
+  const control = (Math.floor(T / CONTROL_TICKS) + 1) * CONTROL_TICKS;
+  let targets: number[] | null = null;
+  bot.onFrame = () => {
+    if (targets === null) {
+      const first = [...serverAt.keys()].filter((t) => t > T).sort((a, b) => a - b)[0];
+      if (first === undefined) return;
+      targets = [...new Set([first, control, control + TICKS_PER_SECOND])];
+    }
+    const settled = Math.min(now(), replica.tick) - TICKS_PER_SECOND / 2;
+    for (const t of targets) {
+      if (out.at.some((x) => x.tick === t) || t > settled || t >= replica.unansweredFrom || !serverAt.has(t)) continue;
+      const bytes = replica.bytesAt(t);
+      let mine: string | null = null;
+      if (bytes !== null) {
+        const held = decodeIsland(replica.deps, bytes, { mode: 'predict' });
+        mine = held.replicatedHash();
+        held.dispose();
+      }
+      out.at.push({ tick: t, server: serverAt.get(t) ?? null, replica: mine, opAt: replica.opAt(t) });
+    }
+  };
+  await world.run(AFTER_S);
+  world.finish();
+  out.heard = replica.stats.inputs.heard;
+  out.applied = replica.stats.inputs.applied;
+  out.refused = replica.stats.inputs.refused;
+  out.enters = Object.fromEntries(server.feed.stream.entersOf('ann'));
+  out.resyncs = bot.stats.resyncsAsked;
+  out.carried = { ...server.carrierStream!.counts.byKind };
+  bot.session.stop();
+  return out;
+}
+
+describe('the island inputs protocol 10 carries, end to end: a server under the canonical cut and a replica fed only the wire', () => {
+  for (const c of CASES) {
+    for (const queued of [false, true]) {
+      it(`${c.name} ${queued ? 'queued 9 ticks ahead' : 'at once'}: one replicated hash at the first landing after it, the next control tick and a second later; no island sent for it`, async () => {
+        const f = await fly(c, queued);
+        const line = `[carrier] ${c.name} ${queued ? 'queued' : 'at once'} at ${f.T}: ${JSON.stringify(f.at.map((x) => ({ tick: x.tick, same: x.server === x.replica, held: x.replica !== null, opAt: x.opAt })))}; inputs heard ${f.heard}, applied ${f.applied}, refused ${f.refused}; carried ${JSON.stringify(f.carried)}; enters ${JSON.stringify(f.enters)}; resyncs ${f.resyncs}`;
+        console.log(line);
+        expect(f.at.length, line).toBe(3);
+        for (const x of f.at) {
+          expect(x.replica, line).not.toBeNull();
+          // (A tick with an operation stamped at it is compared after it by the next: `protect` owes its member an outcome at
+          // the next control tick - contact-docking-8, "redundant with the input carried" - and the ring's state of that tick
+          // is of before it. Every other tick to the bit.)
+          if (!x.opAt) expect(x.replica, `${line} at ${x.tick}`).toBe(x.server);
+        }
+        // A second later, to the bit whatever was stamped where.
+        expect(f.at[f.at.length - 1]!.replica, line).toBe(f.at[f.at.length - 1]!.server);
+        expect(f.enters, line).toEqual({ entered: 1 });
+        expect(f.resyncs, line).toBe(0);
+        expect(f.heard, line).toBeGreaterThanOrEqual(2);
+        expect(f.refused, line).toBe(0);
+      }, 120_000);
+    }
+  }
+});

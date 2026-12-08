@@ -49,7 +49,7 @@ import { decodeIsland } from '@/sim/island';
 import { UNCARRIED } from '@/universe/messages';
 import { armTargetPort, FERRY_PORT, STATION_PORT, tandemLibrary } from '../docking/dockSession';
 import { islandAt, orbiter, PILOT, setup } from '../sim-island/helpers';
-import { contactSettings } from '../../net/client/harness/server';
+import { carrierSetting, contactSettings } from '../../net/client/harness/server';
 import { library, profileOf, World, type Bot } from '../../net/client/harness/world';
 
 /** The contact stream the harness flies (`NET_CONTACT`): the two pilots' case states one count per stream. */
@@ -504,14 +504,18 @@ describe('two pilots through a hard dock and an undock over the wire, each a Net
     // 'input seat'); an undock command costs every session aboard but its author the island again ('command
     // lights': Ann's first undock costs Bob one, Bob's undock costs Ann one). THESE COUNTS ARE EXACT ON PURPOSE: the
     // day the wire carries a seat or an undock the count falls and this case turns red, to be restated with the
-    // request's commit named.
+    // request's commit named. RESTATED (builder 13): PROTOCOL 10 CARRIES THEM (THE WIRE CHANGES: PROTOCOL 10, a0b3442c; the
+    // replica's apply in the commit after it) and the harness's stream sends them as the universe's is asked to (request
+    // universe-directory-43, `CarrierStream`): THE ENTERS FALL FROM 3 TO 1 FOR ANN AND FROM 2 TO 1 FOR BOB (each her first),
+    // as request netcode-client-8 asked; `NET_CARRIER=enter` flies the stream of before, and the counts of before hold there.
     // A SESSION SENDS NO INPUT ITS ISLAND WILL REFUSE: no reference of a pilot who is not at the helm (Bob's seat gave one every
     // 150 ms while he sat aboard, until builder 9's cure; each made the server's island step where Ann's replica railed).
     expect(notAtHelm['bob reference'] ?? 0, line).toBe(0);
     expect(notAtHelm['ann reference'] ?? 0, line).toBe(0);
     // (No island asked for, on either stream: on the compact one Ann's was 'asked' once until the replay followed the schedule.)
     for (const p of ['ann', 'bob'] as const) for (const reason of Object.keys(sent[p])) expect(reason === 'entered' || (UNCARRIED as readonly string[]).includes(reason), `${p}: ${reason}; ${line}`).toBe(true);
-    expect(sent, line).toEqual({ ann: { entered: 1, 'input seat': 1, 'command lights': 1 }, bob: { entered: 1, 'command lights': 1 } });
+    if (carrierSetting()) expect(sent, line).toEqual({ ann: { entered: 1 }, bob: { entered: 1 } });
+    else expect(sent, line).toEqual({ ann: { entered: 1, 'input seat': 1, 'command lights': 1 }, bob: { entered: 1, 'command lights': 1 } });
     ann.session.dispose();
     bob.session.dispose();
   }, 300_000);

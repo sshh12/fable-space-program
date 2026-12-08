@@ -10,8 +10,9 @@
  * THE SERVER here is a host of a shared universe at the island's level: its island under `Island.canonicalCut`, flown in
  * passes of real time (k real ticks at rate r are k x r ticks of the island: canonicalCut.test.ts's `hostPass`), its stream -
  * the operations, the runs of its steps as `stepped` records stamped first + count, a frame of the tick each pass ends at -
- * handed to the replica a way late in the stream's order, and its clock (`clockRate`: the rate the host gave the island and
- * the tick it gave it for).
+ * handed to the replica a way late in the stream's order, the host's `rate` input as the stream carries it (protocol 10: an
+ * `input` operation stamped at its tick, sent when the island applies it, before the operations of the advance from there),
+ * and ahead of it the clock's word as the session hears it (`clockRate`: the input it foretells).
  *
  * 1. THE PREDICTION AHEAD OF WHAT IT HAS BEEN TOLD (the lead's item 3): the reviewer's scenes - a capsule coasting on rails
  *    and turning at 0.03 rad/s with its SAS off (T1), and with it a piece 2 km off tumbling at 0.22 rad/s in the Armed tier
@@ -30,7 +31,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_UNIVERSE_RULES, type IslandOpMessage } from '@/core/contracts/net';
 import { PredictingReplica } from '@/client/net/replica';
 import { CONTROL_TICKS } from '@/sim/clock';
-import { cutStride, decodeIsland, type AdvanceReport, type Island, type IslandDeps } from '@/sim/island';
+import { cutStride, decodeIsland, encodeIslandInput, type AdvanceReport, type Island, type IslandDeps, type IslandInput } from '@/sim/island';
 import { hashBytes, type Vessel } from '@/sim/vessel';
 import { HOST, input, loadLibrary, orbiter, PILOT, setup, type Setup } from '../sim-island/helpers';
 import { debrisOf, EARTH_MU, islandOf, LEO, shedPieces, type SharedScene } from '../docking/wreckScenes';
@@ -120,11 +121,14 @@ function fly(o: Options): Flown {
   const replica = new PredictingReplica(deps, PILOT, { ringTicks: REAL, tailTicks: SPAN_SECONDS * REAL, followSchedule: true, canonicalCut: o.cut });
   replica.enter({ island: 1, islandId: server.id, epoch: 1, tick: server.tick }, server.encode());
   const start = server.tick;
-  // THE HOST'S RATE: an input for the next tick of the grid (a landing; the island steps there for it), told to the replica as its clock.
+  // THE HOST'S RATE: an input for the next tick of the grid (a landing; the island steps there for it), carried to the replica
+  // as the stream carries it (when the island applies it: the head of the advance from its tick).
+  let rateInput: IslandInput | null = null;
   if (o.rate !== 1) {
-    const at = start + CONTROL_TICKS;
-    expect(server.applyInput({ ...input(at, { kind: 'rate', rate: o.rate }, HOST), seq: 1 }).accepted).toBe(true);
-    replica.clockRate(at, o.rate);
+    rateInput = { ...input(start + CONTROL_TICKS, { kind: 'rate', rate: o.rate }, HOST), seq: 1 };
+    expect(server.applyInput(rateInput).accepted).toBe(true);
+    // (The clock's word comes first, as the session hears it: the input it foretells until the carried one arrives.)
+    replica.clockRate(rateInput.tick, o.rate);
   }
   let seq = 0;
   const queue: { at: number; fn: () => void }[] = [];
@@ -144,6 +148,10 @@ function fly(o: Options): Flown {
       const due = start + (o.rate === 1 ? k : CONTROL_TICKS + (k - CONTROL_TICKS) * o.rate);
       while (server.tick < due) {
         const before = server.tick;
+        if (rateInput !== null && before >= rateInput.tick) {
+          send(k, { type: 'islandOp', island: 1, epoch: 1, tick: rateInput.tick, seq: ++seq, vesselId: '', body: { op: 'input', input: encodeIslandInput(rateInput) }, checksum: null });
+          rateInput = null;
+        }
         const stepping = server.mustIntegrate();
         const r: AdvanceReport = stepping ? server.step() : server.advanceTo(due);
         for (const op of r.ops) send(k, { type: 'islandOp', island: 1, epoch: 1, tick: op.tick, seq: ++seq, vesselId: op.vesselId, body: op.body as IslandOpMessage['body'], checksum: op.checksum });

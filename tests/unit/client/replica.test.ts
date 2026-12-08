@@ -755,9 +755,10 @@ describe.each([
       // (On the server's schedule as a session's replica is; the link is lost here, so nothing of it is known past the island sent.)
       const replica = new PredictingReplica(s.deps, PILOT, { ringTicks: 60, tailTicks: 360, copier: COPIER === 'codec' ? codecCopier : stateCopier, followSchedule: true });
       replica.enter({ island: 1, islandId: 'i-1', epoch: 1, tick: server.tick }, server.encode());
-      // (THE CRUISE'S CLOCK, as the session tells it: 20,000,000 ticks a frame of 60 Hz is 10,000,000x. Under the canonical
-      // cut the island lands on the grid of the rate it was told - 4e7 ticks apart, a landing every other frame; told
-      // nothing, it would land 4 ticks apart, 5 million times a frame: builder 11's attempt ran out of memory here.)
+      // (THE CRUISE'S CLOCK, as the session tells it above the physics warp, where the vessel is no island's and nothing is
+      // carried: 20,000,000 ticks a frame of 60 Hz is 10,000,000x. Under the canonical cut the island lands on the grid of the
+      // rate it was told - 4e7 ticks apart, a landing every other frame; told nothing, it would land 4 ticks apart, 5 million
+      // times a frame: builder 11's attempt ran out of memory here.)
       replica.clockRate(server.tick + 1, (STEP * 60) / 120);
       let ms = 0;
       for (let i = 1; i <= 90; i++) replica.advance(server.tick + i * STEP, (ms += FRAME));

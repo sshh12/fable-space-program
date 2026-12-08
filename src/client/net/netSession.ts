@@ -719,10 +719,12 @@ export class NetSession implements FlightSession, PresentedHost, SeatHost {
   /**
    * THE REPLICA HOLDS ITS SERVER'S RATE (request netcode-client-9 as 27d08111 changed it): under the canonical cut an island
    * on rails lands on the grid of ITS rate (the control interval times it), which is its own state, told by its host with
-   * every plan of its clock at the clock's tick then (`tick0`). The pilot's clock as the server stated it is told to the
-   * replica (`PredictingReplica.clockRate`) whenever it comes and whenever an island is sent; in a cruise above the physics
-   * warp, where the vessel is no island's, the island the session keeps on rails lands so on the grid of the cruise's rate
-   * (30 landings a second of real time at 10,000,000x, where a grid of the island's last rate would be 300 million).
+   * every plan of its clock at the clock's tick then (`tick0`), CARRIED to the replica as every input (protocol 10). The
+   * clock message comes before it: the pilot's clock as the server stated it is told to the replica as the input it foretells
+   * (`PredictingReplica.clockRate`) whenever it comes and whenever an island is sent - the carried input, when it is heard, is
+   * the authority. Above the physics warp the vessel is no island's and nothing is carried: the island the session keeps on
+   * rails lands on the grid of the cruise's rate by this word alone (30 landings a second of real time at 10,000,000x, where a
+   * grid of the island's last rate would be 300 million).
    */
   private tellRate(): void {
     const c = this.clockNow();
