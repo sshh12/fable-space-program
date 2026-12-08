@@ -1348,8 +1348,13 @@ export function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pic
     }
   }
   const ball = yield* buffer(`cockpit.${id}.ball`, new Float32Array(bv), GPUBufferUsage.VERTEX);
+  acct.did('the displays and the attitude ball');
+  yield;
+  // (Rays against the full detail level's BVH on the main thread: a step of its own.)
   const sources = occlusionSources(model);
   const ballOcc = packOcclusion(occlusionAt(model, model.bvh, sources, v3.addScaled(nb.frame.o, nb.frame.n, R + 0.003), nb.frame.n, 0));
+  acct.did("the attitude ball's occlusion");
+  yield;
 
   // Glass: every window pane, the display cover glasses and the attitude indicator's cover glass.
   const gv: number[] = [];
@@ -1438,7 +1443,7 @@ export function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pic
     );
   });
   const materials = yield* buffer(`cockpit.${id}.materials`, mats, GPUBufferUsage.UNIFORM);
-  acct.did('the small buffers');
+  acct.did('the glass, the probe windows and the materials');
   yield;
 
   // Label atlas: painted in the cabin's worker (cabinWorker.ts), single channel, mip-mapped. Copied in bands
