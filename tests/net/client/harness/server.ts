@@ -225,8 +225,10 @@ export class InProcessServer implements ServerHost {
   readonly contact: { compact: boolean; withhold: boolean };
   /** The stream follows a session out of the island that ended its pilot's vessel (`ServerOptions.followOut`); undefined: the universe's own default. */
   readonly followOut: boolean | undefined;
-  /** Members the island was told it no longer knows a replica's state of (`Island.replicaLost`), counted. */
+  /** Members the island was told it no longer knows a replica's state of (`Island.replicaLost`, and `Island.outcomeLost` below), counted. */
   replicasLost = 0;
+  /** Of those, the members a session's budget let a state form of go, told by `Island.outcomeLost` (the dropped-form path, `replicaLost`): `RunResult.outcomesLost`. */
+  outcomesLost = 0;
   /** Keys handed to a session's server half, with the vessel ids each stated and the slot of each (as the host made the key: the session layer may leave members out of what it sends). */
   readonly keysSent: { tick: number; vesselIds: readonly string[]; slots: readonly number[] }[] = [];
   /** Events the host told of, in order. */
@@ -436,6 +438,7 @@ export class InProcessServer implements ServerHost {
       if (islandNumber(h.id) !== island) continue;
       h.island.outcomeLost(vesselId);
       this.replicasLost++;
+      this.outcomesLost++;
     }
   }
 

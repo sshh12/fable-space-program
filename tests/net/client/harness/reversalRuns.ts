@@ -114,6 +114,12 @@ export interface RunResult {
   answers?: { held: number; givenUp: number; waits: number; heldMs: number; longestMs: number };
   /** The members the server's island held in contact, as the replica held them at each frame, against the server's at the same tick, and the slides (`Bot.grind`; absent in reports of before contact-docking's 4565507d). Counted, not held. */
   grind?: Bot['grind'];
+  /**
+   * Members the session's budget let a state form of go and the island was told so by `Island.outcomeLost` (the
+   * harness's dropped-form path, `InProcessServer.replicaLost`, request server-persistence-16; absent in reports of
+   * before builder 9): each is due a whole outcome at the next control tick.
+   */
+  outcomesLost?: number;
 }
 
 /**
@@ -540,13 +546,16 @@ export function runOf(seed: number): { kind: RunKind; profile: ProfileName } {
 /** How a seed is flown when it is not flown as the session flies by default: `holdForeseen: false`, the picture as it was before it stood before a foreseen outcome (the comparison of tests/unit/client/foresee.test.ts). */
 export interface RunOptions {
   holdForeseen?: boolean;
+  /** The latency profile to fly the seed's flight at instead of its own (tests/net/client/landings.test.ts: the review's landings at 150 ms flown at 300 ms too). The flight, the pilot and the injector's seed are the seed's. */
+  profile?: ProfileName;
   /** A test's own eyes and hands in the run: called once the pilot is seated; what it returns is called after every frame (tests/unit/client/weldRing.test.ts feeds the replica a pose of an old tick to make it rewind). */
   watch?: (world: World, bot: Bot) => ((tick: number) => void) | void;
 }
 
 export async function reversalRun(defs: DefLibrary, seed: number, options: RunOptions = {}): Promise<RunResult> {
   const started = Date.now();
-  const { kind, profile } = runOf(seed);
+  const kind = runOf(seed).kind;
+  const profile = options.profile ?? runOf(seed).profile;
   const rnd = seeded(seed * 7919 + 13);
   const plan = planOf(defs, kind, rnd);
   const lib: DefLibrary = { ...defs, scenarios: { ...defs.scenarios, [plan.scenario.id]: plan.scenario } };
@@ -649,6 +658,7 @@ export async function reversalRun(defs: DefLibrary, seed: number, options: RunOp
     contact: contactBoundOf(moves, bot),
     foreseen: stats.foreseen,
     grind: bot.grind,
+    outcomesLost: world.server.outcomesLost,
     answers: { held: bot.session.replica.stats.answersHeld, givenUp: bot.session.replica.stats.answersGivenUp, waits: bot.session.replica.stats.answerWaits, heldMs: bot.session.replica.stats.answersHeldMs, longestMs: bot.session.replica.stats.answersHeldLongestMs },
   };
   bot.session.stop();
