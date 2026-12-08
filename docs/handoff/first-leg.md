@@ -6,6 +6,23 @@ before the key), cockpit-23 (the cabin's shake at the entry's peak).
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08, step 10: THE LINE, FIRST LEG CLEAN. RUN fl1, the legs on the production page (GPU-QUIET inside the
+  stack fsp-first-leg, cold, the candidate boot pack d5568d26..., WITH THE CANDIDATE BOOT PACK, NOT DEPLOYED, 50
+  Mbit/s, packcache=1; "THE PAGE: the build of commit 9d17b75461cd", which holds 97d6b759, c7d1c31a, 4bc1fe63,
+  2af7e45f, 929f03d8; log out/scratch/first-leg/logs/j12-legs-quiet-fl1.log, record
+  out/app-integration-1/legs-production-fl1.json, pictures out/screens/app-integration-1/legs-fl1-production-*.png):
+  | Leg | before: l2 (e3b98771) | l3a (cc10df7f, the app's) | NOW fl1 (9d17b754) |
+  |---|---|---|---|
+  | title to "Choose a craft" | 7 of 33 ms+ (50-100 x3 Graphite, 33 cockpit, 500 at 1.3 s) | 8 (83, 100 Graphite; 400 at 1.5 s) | **0 in 153 frames, the longest 16.8 ms**; frame function p99 9.0 ms |
+  | "Choose a craft" to "Choose a pad" | 0 | 0 | 0 in 146, the longest 16.8 (cockpit.prepare 4.8 ms at most) |
+  | "Choose a pad" to the briefing | 0 | 0 | 0 in 146, 16.7 |
+  | the launch key, the transit, the hand-over | 0 | 0 | 0 in 849, 16.9 |
+  | the first map / back | - | 0 / 0 | 0 in 126 / 0 in 127 |
+  The shell's raster ahead was done at 7.9 s on the page's clock, the key at 23.8 s. The craft flown: the Azimuth
+  Pathfinder to lc-4 (no cabin: the cabin views not taken). SEEN IN THE LEG'S PICTURE (legs-fl1-production-1-
+  craft.png, for item A): "Choose a craft" shows the planet from orbit behind the list, NOT the Pathfinder on its
+  turntable (the host's turntable: whether mid-glide or not shown is the app's / item A's to read).
+
 - 2026-12-08, step 9 (the lead's A, B, C begun while the GPU queue held the legs): B BUILT, UNIT-PROVEN, NOT FLOWN
   (929f03d8): every transit intent carries `startView` (screens.ts `startViewFor`: the choice for a craft with
   `VehicleDef.cockpit`, 'chase' for every other), the briefing offers a craft without a cabin no OUTSIDE | CABIN
