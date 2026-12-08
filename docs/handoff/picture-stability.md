@@ -25,6 +25,23 @@ NOT 2d7d0a5e the meter's larger share), and on the same page the bloom as it was
 | f-sunrise-moon (B07), 1,800 frames | white (the meter at the dark floor, -6 / -4.6) until the mean sphere lets the sun up at sunFromLimb -0.26; then 13 EV in a second | the frame's lit geometry (sunlit peaks beyond the terminator, EV 11.6) is 0.42 % of the frame, under LIT_PRIOR_ONLY (0.5 %): the prior alone, and without the sun the prior is the dark floor. Here the terrain is HIGHER than the sphere | bf261018 alone made it WORSE here (white to +0.36, 23 s); 2d7d0a5e: the larger of the picture's and the spheres' shares (HEAD's behaviour where the terrain is higher; the picture's where it is lower, the trailer's c01) | with bf261018 alone: 23 s white, 12.35 EV in 1 s. WITH 2d7d0a5e (pages of 1f171aa8, job 9): as HEAD - the target rises at -0.27, 643 frames over mean luma 40 (HEAD 610), 13 EV in 1 s: B07's white phase NOT CURED in this geometry (its cause is LIT_PRIOR_ONLY); its blinks 0.05 / 0 of 256 px, largest 17 px (HEAD 15.4 / 9.35, 8,704 px) |
 | g-entry-chase (B09), the night side, held at the peak | no blink (a still frame); the target at the top of the scale, 18 (METER2_EV_MAX), from 72 km on; the sheath white at 16 m; at 120 m the target 14.8 and the exposure 3 EV under it, following at 0.5 EV/s (rule 5) | in this (night) entry the cap of the scale, 18, not a fall: the sheath wants 19.6 at 16 m. The trailer's fall (c22, a sunrise entry) is rule 4's half-released bounds | f2b28840 (METER2 rule 7, the sunrise case; unit case) | unchanged at night (no blink; the target at 18) |
 
+- 2026-12-08, step 7: B04 LOOKED AT (pages of 469deaf7 then the stills' second range; f-sunrise-moon-stills, the flare
+  on, the disc coming out from behind the lunar ridge between sunFromLimb +0.36 and +0.40): at the first sliver the
+  starburst's rays meet over the terrain at the disc's place, NO BLACK DISC; from +0.40 the white core and its rays.
+  Sheet out/screens/picture-stability/after2/f-sunrise-moon-stills-emergence.png (+0.38, +0.40, +0.42, +0.46); the
+  sixteen stills in out/screens/picture-stability/after2/f-sunrise-moon-stills/. In that scene the meter exposes for
+  the sun from the sphere's crossing (EV 15) while the picture shows no disc and no sunlit ground until +0.38: the
+  frame is near black for 0.65 deg (HEAD's behaviour; the picture-only share gave the white frame instead).
+- 2026-12-08, step 6: THE FRAME'S COST (item 5; class gpu; tests/browser/render-core/core.perf.spec.ts on the pages of
+  e9c01435, which hold every cure of the round; log out/scratch/picture-stability/logs/j10-core-perf.log), p99 at
+  2560 x 1440 with the 7 ms ballast: bloom 0.059 ms (the core's last record, docs/handoff/core-support.md: 0.045;
+  the history's pass is timed with the bloom), tonemap + histogram 0.058 (0.047; the disc's one workgroup of 64 rides
+  in the histogram's pass), TAA 0.111 (0.110), lighting 0.212 (0.172: NOT this round's - `core.lighting`'s source is
+  unchanged by it; the 'loop' form and the features since), core total 0.614 of 3.0. One sample each, the machine
+  shared; the before numbers are the record's, not a run of this round (the harness serves HEAD only). Pipelines added
+  (core.bloomTemporal, core.histogramDisc) are created ahead with the core's (their stages' `pipelines()`), nothing in
+  a frame. `core.lighting`'s source does not grow (the BRDF's variant without specular is compiled only by a page
+  with `coredebug=1&corespec=0`).
 - 2026-12-08, step 5: THE IMAGE GATE on 2d7d0a5e (job 8, class gpu-shared, compare only, BASELINE_ACTUAL_DIR=out/screens/
   picture-stability/baselines; log out/scratch/picture-stability/logs/j8-gate.log): 28 OF 33 MOVED, 5 within their
   tolerance (lunar-touchdown, sweep-hud-leo, sweep-map-translunar, sweep-lunar-orbit, sweep-app-pad). Every move is
