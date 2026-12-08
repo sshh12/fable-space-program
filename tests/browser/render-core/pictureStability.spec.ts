@@ -799,7 +799,8 @@ test('f-sunrise-moon: an orbital sunrise over the Moon, from before the limb to 
  * the exposure from their origin, the effects' particles standing with the simulation's clock). The pictures
  * `<tag>-look<l>.png`, with the exposure, the clipped share (`clippedShare`) and the white areas of each.
  */
-const PAIR_LOOKS = (process.env['CURVE_LOOKS'] ?? '3,4').split(',').map((s) => Number(s.trim())).filter((n) => n >= 1 && n <= 6);
+// (An entry `<look>+aim` captures that look with rule 7's aim by night on - item 3, the core's stage meterEmitterAim.)
+const PAIR_LOOKS = (process.env['CURVE_LOOKS'] ?? '3,4').split(',').map((s) => s.trim()).filter((s) => /^[1-6](\+aim)?$/.test(s));
 async function setLook(page: Page, look: number): Promise<void> {
   await page.evaluate((l) => (globalThis as unknown as { __core: { setLook(l: number): void } }).__core.setLook(l), look);
 }
@@ -808,24 +809,30 @@ async function lookPairs(page: Page, tag: string): Promise<void> {
     window.__test!.setPaused(true);
     window.__test!.setDeterministic(true);
   });
-  for (const look of PAIR_LOOKS) {
+  for (const entry of PAIR_LOOKS) {
+    const look = Number(entry[0]);
+    const aim = entry.endsWith('+aim');
     await setLook(page, look);
+    await page.evaluate((v) => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ meterEmitterAim: v }), aim);
     let held = { idle: false, frames: 0 };
     for (let k = 0; k < 4 && !held.idle; k++) {
       await page.waitForFunction(() => window.__test!.isIdle(), undefined, { timeout: 60_000 }).catch(() => undefined);
       held = await page.evaluate(() => window.__test!.renderExact!(16));
     }
-    const file = path.join(OUT, `${tag}-look${look}.png`);
+    const file = path.join(OUT, `${tag}-look${look}${aim ? '-aim' : ''}.png`);
     await page.screenshot({ path: file });
     const ev = await page.evaluate(() => (globalThis as unknown as { __core: { renderer: { exposureInfo(): { ev100: number } } } }).__core.renderer.exposureInfo().ev100);
-    console.log(`[curve] ${tag} look ${look}: ${held.idle ? 'held' : 'NOT HELD (work under way)'}; EV ${ev.toFixed(3)}; clipped ${JSON.stringify(clippedShare(file))}; white areas ${JSON.stringify(whiteBlobs(file, 3))} -> ${path.relative(repoRoot, file)}`);
+    console.log(`[curve] ${tag} look ${entry}: ${held.idle ? 'held' : 'NOT HELD (work under way)'}; EV ${ev.toFixed(3)}; clipped ${JSON.stringify(clippedShare(file))}; white areas ${JSON.stringify(whiteBlobs(file, 3))} -> ${path.relative(repoRoot, file)}`);
+    // (What the meter metered for the held frame and its read-outs, for the replay of its rules: item 3's drawn histogram.)
+    if (look === 3 || aim) {
+      const meter = await page.evaluate(() => {
+        const r = (globalThis as unknown as { __core: { renderer: { meterInput(): unknown; exposureInfo(): unknown } } }).__core.renderer;
+        return { info: r.exposureInfo(), input: r.meterInput() };
+      });
+      fs.writeFileSync(path.join(OUT, `${tag}-meter${aim ? '-aim' : ''}.json`), JSON.stringify(meter));
+    }
   }
-  // (What the meter metered for the held frame and its read-outs, for the replay of its rules: item 3's drawn histogram.)
-  const meter = await page.evaluate(() => {
-    const r = (globalThis as unknown as { __core: { renderer: { meterInput(): unknown; exposureInfo(): unknown } } }).__core.renderer;
-    return { info: r.exposureInfo(), input: r.meterInput() };
-  });
-  fs.writeFileSync(path.join(OUT, `${tag}-meter.json`), JSON.stringify(meter));
+  await page.evaluate(() => void (globalThis as unknown as { __core: { setStages(s: Record<string, boolean>): unknown } }).__core.setStages({ meterEmitterAim: false }));
   await setLook(page, 3);
   await page.evaluate(() => {
     window.__test!.setDeterministic(false);
