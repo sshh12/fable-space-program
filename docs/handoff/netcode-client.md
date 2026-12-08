@@ -16,6 +16,15 @@ STATE (the newest line is the truth):
   src/universe or server/). Asked for an arm right before and after the variant (`'input' in body ? null : body`), so the
   contract commit leaves no moment of a shared tree that does not compile. Until it is in, item 1 is built and proven on
   an overlay (`b13/probe`), not in the shared tree. Context: about 85 % left.
+- contact-docking-11 RESOLVED (ecf3e1ac). COMMITTED **a0b3442c "THE WIRE CHANGES: PROTOCOL 10"** (contract, codec, corpus
+  tests/unit/net/corpus/protocol10-input.json, pins; 9 files of tests/unit/net + boundaries 191 passed on the working tree;
+  REQUEST universe-directory-43 filed: what the host's stream must send). REQUEST contact-docking-12 filed (a welded body that
+  breaks again: weldRing's second half). IN THE WORKING TREE, NOT YET COMMITTED: the replica's apply (`carried`,
+  `applyCarried`, `ReplicaStats.inputs`; `clockRate` -> `cruiseRate`, told only above the physics warp), the harness's
+  `CarrierStream` (`NET_CARRIER=enter` for the stream of before), tests/unit/client/carrier.test.ts, weldRing / weldCut on
+  `pileAHostWelds` (tests/unit/client/weldScene.ts; both need the carrier on the stated stream: the reservation enters took the
+  welds' operations), slots' hard landing restated on request netcode-client-11 (80 s, the craft itself gone), docking.test's
+  enters 3 -> 1 / 2 -> 1. Context: about 25 % left.
 
 ## BUILDER 12 (2026-12-08): THE REPLICA'S REPLAY AND THE SESSION LAND BY THE CANONICAL CUT - superseded by builder 13's section above where they differ
 
