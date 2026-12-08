@@ -1,10 +1,11 @@
 {
-  "what": "An island blob written by the island codec of VERSION 3 (the working tree of commit e3c6f58b, whose src/sim is the last before the codec became version 4). Never to be written again: no build after that step writes version 3 with that code.",
-  "scene": "An Atoll station (\"station\", nobody aboard, PROTECTED by the host five ticks after the undock) and a crew ferry (\"visitor\", flown by \"pilot-a\", attended), docked at the station's side port and UNDOCKED BY HER COMMAND five ticks before the blob (the nascent pair \"station visitor\", born of an undock); in the same tick the mission's stack (\"alpha\", flown by \"pilot-c\", 2 km off) FIRED ITS NEXT STAGE (nascent pairs born of a separation). THREE ADMITTED COPIES of pieces of old wrecks 300 m off, 30 m apart: \"old-a~apex-cover\" (a cover; reserved 'granted', then COMMITTED, which version 3 is told as 'none'), \"old-b~fairing#panel0\" (a fairing panel, 'granted'), \"old-c~apex-cover\" (a cover, admitted and never reserved: 'none'). QUEUED INPUTS: the ferry's levers to neutral at +6 ticks, a seat of \"pilot-b\" in the station's craft at +10, the station's protection taken back at +12, \"old-b~fairing#panel0\" told 'none' at +14. With the names block.",
+  "what": "An island blob written by the island codec of VERSION 3, BY THE EXPORT OF COMMIT e3c6f58b8609fad832d36a73822727558df8025d (`git archive`, tools/dev/at-head.mjs: no uncommitted file of any builder in it), with that commit's code and definitions. Written by out/scratch/contact-docking/b13/write-fixture.test.ts (builder 13). Never to be written again: no build after the step from version 3 writes it with that code.",
+  "scene": "An Atoll station (\"station\", nobody aboard, PROTECTED by the host five ticks after the undock) and a crew ferry (\"visitor\", flown by \"pilot-a\", attended), docked at the station's side port and UNDOCKED BY HER COMMAND five ticks before the blob (the nascent pair \"station visitor\", born of an undock); in the same tick the mission's stack (\"alpha\", flown by \"pilot-c\", 2 km off) FIRED ITS NEXT STAGE (nascent pairs born of a separation). THREE ADMITTED COPIES of pieces of old wrecks 300 m off, 30 m apart: \"old-a~apex-cover\" (a cover; reserved 'granted', then COMMITTED, told as 'none' (version 3 has no other word)), \"old-b~fairing#panel0\" (a fairing panel, 'granted'), \"old-c~apex-cover\" (a cover, admitted and never reserved: 'none'). QUEUED INPUTS: the ferry's levers to neutral at +6 ticks, a seat of \"pilot-b\" in the station's craft at +10, the station's protection taken back at +12, \"old-b~fairing#panel0\" told 'none' at +14. With the names block.",
+  "commit": "e3c6f58b8609fad832d36a73822727558df8025d",
   "codecVersion": 3,
-  "defsHash": "68b82b43970510c7",
+  "defsHash": "9cb0e3f572d39847",
   "bytes": 19041,
-  "hashOfVersion3Body": "0e65a94528affcd0",
+  "hashOfVersion3Body": "927077ea786ff10d",
   "at": {
     "tick": 112588900724,
     "members": [
@@ -20,7 +21,7 @@
         "reservation": "none",
         "protected": false,
         "weldable": false,
-        "vesselHash": "966f4d641dfda74f"
+        "vesselHash": "24f2d7719bf72777"
       },
       {
         "id": "alpha~fairing#panel0",
@@ -34,7 +35,7 @@
         "reservation": "none",
         "protected": false,
         "weldable": true,
-        "vesselHash": "9300ed7c5cf5f704"
+        "vesselHash": "cf5e82bb79c00636"
       },
       {
         "id": "alpha~fairing#panel1",
@@ -48,7 +49,7 @@
         "reservation": "none",
         "protected": false,
         "weldable": true,
-        "vesselHash": "45a4c74d4a3a845b"
+        "vesselHash": "84a02452ecb83c2d"
       },
       {
         "id": "alpha~fairing#panel2",
@@ -62,7 +63,7 @@
         "reservation": "none",
         "protected": false,
         "weldable": true,
-        "vesselHash": "398e3b773775cd6d"
+        "vesselHash": "b428416dc474005d"
       },
       {
         "id": "alpha~fairing#panel3",
@@ -76,7 +77,7 @@
         "reservation": "none",
         "protected": false,
         "weldable": true,
-        "vesselHash": "0610b6aa341b6981"
+        "vesselHash": "796d2f75208617aa"
       },
       {
         "id": "alpha~les",
@@ -90,7 +91,7 @@
         "reservation": "none",
         "protected": false,
         "weldable": true,
-        "vesselHash": "c33e43b1c5eab8b0"
+        "vesselHash": "8371472848bb2a09"
       },
       {
         "id": "old-a~apex-cover",
@@ -104,7 +105,7 @@
         "reservation": "none",
         "protected": false,
         "weldable": true,
-        "vesselHash": "1993a0f449ac8a16"
+        "vesselHash": "f51bf50ae02d5bf6"
       },
       {
         "id": "old-b~fairing#panel0",
@@ -118,7 +119,7 @@
         "reservation": "granted",
         "protected": false,
         "weldable": false,
-        "vesselHash": "26014c456180956a"
+        "vesselHash": "b39ac8a5674efb3e"
       },
       {
         "id": "old-c~apex-cover",
@@ -132,7 +133,7 @@
         "reservation": "none",
         "protected": false,
         "weldable": true,
-        "vesselHash": "392113487dc917e1"
+        "vesselHash": "7e5ee82045a20259"
       },
       {
         "id": "station",
@@ -146,7 +147,7 @@
         "reservation": "none",
         "protected": true,
         "weldable": false,
-        "vesselHash": "e3999ae11e6e9b3e"
+        "vesselHash": "1862548eae1a37f3"
       },
       {
         "id": "visitor",
@@ -160,7 +161,7 @@
         "reservation": "none",
         "protected": false,
         "weldable": false,
-        "vesselHash": "9c0902477448ef6b"
+        "vesselHash": "dfded386bd15123f"
       }
     ],
     "seats": [
@@ -209,7 +210,7 @@
           "reservation": "none",
           "protected": false,
           "weldable": false,
-          "vesselHash": "a2e228b2c9961aec"
+          "vesselHash": "9b65900f56e8151a"
         },
         {
           "id": "alpha~fairing#panel0",
@@ -223,7 +224,7 @@
           "reservation": "none",
           "protected": false,
           "weldable": true,
-          "vesselHash": "d82b1daa2e3e263e"
+          "vesselHash": "c7dab1eee55fd3ac"
         },
         {
           "id": "alpha~fairing#panel1",
@@ -237,7 +238,7 @@
           "reservation": "none",
           "protected": false,
           "weldable": true,
-          "vesselHash": "70a771d8ab4d1947"
+          "vesselHash": "92a6cd3214c3278d"
         },
         {
           "id": "alpha~fairing#panel2",
@@ -251,7 +252,7 @@
           "reservation": "none",
           "protected": false,
           "weldable": true,
-          "vesselHash": "66e918a172ccea0a"
+          "vesselHash": "6d19cacc8b6c0b40"
         },
         {
           "id": "alpha~fairing#panel3",
@@ -265,7 +266,7 @@
           "reservation": "none",
           "protected": false,
           "weldable": true,
-          "vesselHash": "08456f2c9817b09c"
+          "vesselHash": "87b2fdd529b7cd51"
         },
         {
           "id": "alpha~les",
@@ -279,7 +280,7 @@
           "reservation": "none",
           "protected": false,
           "weldable": true,
-          "vesselHash": "6f8d88e37f7a9dc1"
+          "vesselHash": "0a76972a721d3699"
         },
         {
           "id": "old-a~apex-cover",
@@ -293,7 +294,7 @@
           "reservation": "none",
           "protected": false,
           "weldable": true,
-          "vesselHash": "a584f80b08ed1d7a"
+          "vesselHash": "e5f550f4675bc206"
         },
         {
           "id": "old-b~fairing#panel0",
@@ -307,7 +308,7 @@
           "reservation": "none",
           "protected": false,
           "weldable": true,
-          "vesselHash": "9c60309e4fc540ec"
+          "vesselHash": "df9f011c5069bd88"
         },
         {
           "id": "old-c~apex-cover",
@@ -321,7 +322,7 @@
           "reservation": "none",
           "protected": false,
           "weldable": true,
-          "vesselHash": "bf185736789fa060"
+          "vesselHash": "07bb20c454f6ea2f"
         },
         {
           "id": "station",
@@ -335,7 +336,7 @@
           "reservation": "none",
           "protected": false,
           "weldable": false,
-          "vesselHash": "c8b2f91df0e65677"
+          "vesselHash": "f6916dd7269fa767"
         },
         {
           "id": "visitor",
@@ -349,7 +350,7 @@
           "reservation": "none",
           "protected": false,
           "weldable": false,
-          "vesselHash": "9bf1ad5800c5d3f5"
+          "vesselHash": "700f2ba5276206b5"
         }
       ],
       "seats": [

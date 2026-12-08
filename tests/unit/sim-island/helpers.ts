@@ -69,6 +69,31 @@ export function input(tick: number, i: Unstamped, accountId = PILOT): IslandInpu
 /** The account a test's host gives its own inputs under (a `protect`, a `remove`). */
 export const HOST = 'host';
 
+/**
+ * Island bytes with the DEFINITIONS LABEL `from` written as `to` wherever it stands (the header and every member's vessel
+ * bytes state the definitions hash they were written under, as a string of 16 hexadecimal digits): bytes of this build
+ * held against a fixture's in the label it was written under. Throws when the labels are not of one length or `from` is
+ * nowhere in the bytes.
+ */
+export function relabelDefs(bytes: Uint8Array, from: string, to: string): Uint8Array {
+  const a = new TextEncoder().encode(from);
+  const b = new TextEncoder().encode(to);
+  if (a.length !== b.length) throw new Error(`relabelDefs: "${from}" and "${to}" are not of one length`);
+  const out = bytes.slice();
+  if (from === to) return out;
+  let found = 0;
+  for (let i = 0; i + a.length <= out.length; i++) {
+    let k = 0;
+    while (k < a.length && out[i + k] === a[k]) k++;
+    if (k < a.length) continue;
+    out.set(b, i);
+    found++;
+    i += a.length - 1;
+  }
+  if (found === 0) throw new Error(`relabelDefs: the label "${from}" is nowhere in the bytes`);
+  return out;
+}
+
 /** The host protects a member from every weld (`on` false: takes it back) at the island's tick: the `protect` input. Throws when the island refuses it. */
 export function protect(island: Island, vesselId: string, on = true): void {
   const receipt = island.applyInput(input(island.tick, { kind: 'protect', vesselId, on }, HOST));

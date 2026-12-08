@@ -68,7 +68,7 @@ describe('a version-1 island blob written by the codec of before the version ste
   });
 
   it('this build decodes it to the island it was written from; nothing is retired, the pilot\'s seat is in her ferry\'s craft; and it hashes as its body of this build\'s version from then on', () => {
-    expect(ISLAND_CODEC_VERSION).toBe(4);
+    expect(ISLAND_CODEC_VERSION).toBeGreaterThan(1);
     const island = decodeIsland(s.deps, bytes);
     expect(describeIsland(island)).toEqual(record.at);
     expect(island.seatOf(PILOT)).toMatchObject({ vesselId: 'visitor', craftId: 'visitor', controls: { roll: 0.125 } });
@@ -76,7 +76,7 @@ describe('a version-1 island blob written by the codec of before the version ste
     // (Version 3: nothing protected.)
     expect(island.members.map((m) => m.protected)).toEqual([false, false]);
     const anew = island.encode();
-    expect([anew[4], anew[5]]).toEqual([4, 0]);
+    expect([anew[4], anew[5]]).toEqual([ISLAND_CODEC_VERSION, 0]);
     expect(island.hash()).toBe(islandHash(anew));
     expect(island.hash()).not.toBe(record.hashOfVersion1Body);
     expect(decodeIsland(s.deps, anew).hash()).toBe(island.hash());
@@ -96,12 +96,12 @@ describe('a version-1 island blob written by the codec of before the version ste
       expect(told(restored, r), `tick +${i}`).toBe(want);
     }
     expect(restored.encode()).toEqual(anew.encode());
-    // THE FLIGHT OF THE WRITING COMMIT: the same events at the same ticks, every vessel to the bit, the same seats.
-    // (Under the definitions the blob was written under; under others the vessels fly otherwise, and that is said.)
-    if (hashLibrary(s.defs) !== record.defsHash) {
-      console.log(`fixtures/island-v1: THE DEFINITIONS CHANGED since the blob was written (${record.defsHash} then, ${hashLibrary(s.defs)} now): the continuation is not held against the writing commit's`);
-      return;
-    }
+    // THE FLIGHT OF THE WRITING COMMIT: the same events at the same ticks, every vessel to the bit, the same seats -
+    // WHATEVER THE DAY'S DEFINITIONS ARE (review 2: the guard that skipped this when the library's hash had moved held
+    // nothing). A vessel's bytes state the definitions hash they are written under: every vessel is held to the record
+    // in the record's own label (`describeIsland`); the frozen fields of the parts it flies with cannot have moved (the
+    // rule of frozen definitions, docs/PACKAGE_RULES.md 7a), and a move of one is a red here, as it should be.
+    if (hashLibrary(s.defs) !== record.defsHash) console.log(`fixtures/island-v1: written under definitions ${record.defsHash}, this build's are ${hashLibrary(s.defs)}: held in the record's label`);
     expect(events).toEqual(record.flownOnByTheWritingCommit.events);
     expect(describeIsland(restored)).toEqual(record.flownOnByTheWritingCommit.after);
     // The ferry's pilot is aboard the assembly in HER craft (the station's seat took its helm before the dock): she leaves an undock in her ferry.

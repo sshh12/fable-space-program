@@ -3,22 +3,25 @@
  * island tells a copy the directory COMMITTED from one that was admitted and never reserved; an island is restored
  * from stored bytes after a rollout, as fixtures/island-v1.bin and island-v2.bin are for the steps before).
  *
- * `fixtures/island-v3.bin` was written on the working tree of commit e3c6f58b, whose src/sim is the last with
- * `ISLAND_CODEC_VERSION` 3, by that code: no build after the step can write one. `fixtures/island-v3.json` says what
- * is in it (a station and a crew ferry five ticks after HER UNDOCK, the station protected by the host; the mission's
- * stack 2 km off five ticks after ITS STAGE; THREE ADMITTED COPIES - one the directory committed, which version 3 is
- * told as 'none', one 'granted', one admitted and never reserved, 'none' too; the seats; four inputs queued, a
- * protect and a reservation among them), its tick, the hash of its version-3 body, which members the weld rule of
- * the writing code may take (`weldable`), and how the writing code flew the island on for 600 ticks. The writer is
- * kept as out/scratch/contact-docking/b11/write-v3-fixture.test.ts (scratch).
+ * `fixtures/island-v3.bin` was written BY THE EXPORT OF COMMIT e3c6f58b (`git archive` through tools/dev/at-head.mjs; review
+ * 2: the blob before was written on a working tree shared with other builders, and no commit could be named whose library
+ * it was written under), whose src/sim is the last with `ISLAND_CODEC_VERSION` 3, by that code and that commit's
+ * definitions: no build after the step can write one. `fixtures/island-v3.json` says what is in it (a station and a crew
+ * ferry five ticks after HER UNDOCK, the station protected by the host; the mission's stack 2 km off five ticks after ITS
+ * STAGE; THREE ADMITTED COPIES - one the directory committed, which version 3 is told as 'none', one 'granted', one
+ * admitted and never reserved, 'none' too; the seats; four inputs queued, a protect and a reservation among them), the
+ * commit, its tick, the hash of its version-3 body, which members the weld rule of the writing code may take
+ * (`weldable`), and how the writing code flew the island on for 600 ticks. The writer is
+ * out/scratch/contact-docking/b13/write-fixture.test.ts (scratch: it runs only in an export).
  *
- * THIS BUILD (version 4) decodes it: every reservation as written - THE TWO COPIES THAT ARE 'none' STAY 'none', the one
- * the directory had committed (version 3 was told a commit as 'none') and the one never reserved alike, for nothing in
- * the bytes tells them apart - so NEITHER IS WELDABLE now (the writing code's weld rule took both); every other member's
- * weldability is as written. The layout is version 3's: re-encoded in version 4 it is the same body, so the same hash.
- * It steps on, tick for tick, as the same island encoded anew and decoded does; and it arrives where the writing code
- * took it (no weld was made in those 600 ticks under either rule), to the bit of every vessel, the copies' weldability
- * as version 4 reads it.
+ * THIS BUILD decodes it: every reservation as written - THE TWO COPIES THAT ARE 'none' STAY 'none', the one the directory
+ * had committed (version 3 was told a commit as 'none') and the one never reserved alike, for nothing in the bytes tells
+ * them apart - so NEITHER IS WELDABLE now (the writing code's weld rule took both); every other member's weldability is as
+ * written. Written again in version 3 it is the blob, byte for byte, IN THE RECORD'S OWN DEFINITIONS LABEL (every member's
+ * vessel bytes and the header state the definitions hash they were written under: this build's label is put back to the
+ * record's, whatever the day's library is). It steps on, tick for tick, as the same island encoded anew and decoded does;
+ * and it arrives where the writing code took it (no weld was made in those 600 ticks under either rule), to the bit of
+ * every vessel in the record's label, the copies' weldability as this build reads it - WHATEVER THE DAY'S DEFINITIONS ARE.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,7 +32,7 @@ import { decodeIsland, ISLAND_CODEC_VERSION, islandHash, type AdvanceReport, typ
 import { encodeIsland } from '@/sim/island/codec';
 import type { IslandImpl } from '@/sim/island/island';
 import { encodeVessel, hashBytes } from '@/sim/vessel';
-import { input, loadLibrary, PILOT, setup, type Setup } from './helpers';
+import { input, loadLibrary, PILOT, relabelDefs, setup, type Setup } from './helpers';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -94,8 +97,8 @@ describe('a version-3 island blob written by the codec of before the step to ver
     expect(islandHash(bytes)).toBe(record.hashOfVersion3Body);
   });
 
-  it("this build decodes it to the island it was written from, every reservation as written; THE TWO COPIES THAT ARE 'none' (one committed under version 3, one never reserved) ARE NOT WELDABLE NOW; re-encoded in version 4 it is the same body", () => {
-    expect(ISLAND_CODEC_VERSION).toBe(4);
+  it("this build decodes it to the island it was written from, every reservation as written; THE TWO COPIES THAT ARE 'none' (one committed under version 3, one never reserved) ARE NOT WELDABLE NOW; written again in version 3 it is the blob, byte for byte", () => {
+    expect(ISLAND_CODEC_VERSION).toBeGreaterThan(3);
     const island = decodeIsland(s.deps, bytes);
     const copies = record.at.members.filter((m) => m.admittedFromHead !== null);
     expect(copies.map((m) => [m.id, m.reservation, m.weldable])).toEqual([
@@ -106,18 +109,12 @@ describe('a version-3 island blob written by the codec of before the step to ver
     expect(describeIsland(island)).toEqual(asVersion4(record.at));
     expect(['old-a~apex-cover', 'old-c~apex-cover'].map((id) => island.weldable(id))).toEqual([false, false]);
     const anew = island.encode();
-    expect([anew[4], anew[5]]).toEqual([4, 0]);
-    // (The body is the same, so its hash - WHILE THE DEFINITIONS ARE THE ONES IT WAS WRITTEN UNDER: every member's vessel
-    // bytes in the body state the definitions hash they were written under, and a commit that moves it (ff48ccd6, the
-    // fleet's pads) moves the body's hash with it. Otherwise it is said, and the body read back is the body written.)
-    if (hashLibrary(s.defs) === record.defsHash) {
-      expect(islandHash(anew)).toBe(record.hashOfVersion3Body);
-      expect(island.hash()).toBe(record.hashOfVersion3Body);
-    } else {
-      console.log(`fixtures/island-v3: THE DEFINITIONS CHANGED since the blob was written (${record.defsHash} then, ${hashLibrary(s.defs)} now): its body's hash is not held to the record's`);
-      expect(decodeIsland(s.deps, anew).hash()).toBe(islandHash(anew));
-      expect(island.hash()).toBe(islandHash(anew));
-    }
+    expect([anew[4], anew[5]]).toEqual([ISLAND_CODEC_VERSION, 0]);
+    expect(decodeIsland(s.deps, anew).hash()).toBe(island.hash());
+    // WRITTEN AGAIN IN VERSION 3, IN THE RECORD'S LABEL: the blob, byte for byte, so its body's hash.
+    const again = relabelDefs(encodeIsland(island as IslandImpl, true, 3), hashLibrary(s.defs), record.defsHash);
+    expect(again).toEqual(bytes);
+    expect(islandHash(again)).toBe(record.hashOfVersion3Body);
   });
 
   it("an island of version 3 is not written with a committed copy: refused (the state came with version 4)", () => {
@@ -142,10 +139,8 @@ describe('a version-3 island blob written by the codec of before the step to ver
       expect(told(restored, r), `tick +${i}`).toBe(want);
     }
     expect(restored.encode()).toEqual(anew.encode());
-    if (hashLibrary(s.defs) !== record.defsHash) {
-      console.log(`fixtures/island-v3: THE DEFINITIONS CHANGED since the blob was written (${record.defsHash} then, ${hashLibrary(s.defs)} now): the continuation is not held against the writing commit's`);
-      return;
-    }
+    // Held WHATEVER THE DAY'S DEFINITIONS ARE (review 2): every vessel in the record's own label (`describeIsland`).
+    if (hashLibrary(s.defs) !== record.defsHash) console.log(`fixtures/island-v3: written under definitions ${record.defsHash}, this build's are ${hashLibrary(s.defs)}: held in the record's label`);
     expect(events).toEqual(record.flownOnByTheWritingCommit.events);
     expect(describeIsland(restored)).toEqual(asVersion4(record.flownOnByTheWritingCommit.after));
   });

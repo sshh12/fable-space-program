@@ -74,13 +74,13 @@ describe('a version-2 island blob written by the codec of before the step to ver
   });
 
   it('this build decodes it to the island it was written from: the members, the seats in their craft, the nascent pairs of the undock and of the stage, the cooldown, nothing retired; NOTHING PROTECTED AND EVERY NASCENT PAIR BORN OF A SEPARATION (what version 2 treated them all as); and it hashes as its body of this build\'s version from then on', () => {
-    expect(ISLAND_CODEC_VERSION).toBe(4);
+    expect(ISLAND_CODEC_VERSION).toBeGreaterThan(2);
     const island = decodeIsland(s.deps, bytes);
     expect(describeIsland(island)).toEqual(record.at);
     expect(island.members.some((m) => m.protected)).toBe(false);
     expect(island.nascentPairs.map((p) => p.origin)).toEqual(record.at.nascentPairs.map(() => 'separation'));
     const anew = island.encode();
-    expect([anew[4], anew[5]]).toEqual([4, 0]);
+    expect([anew[4], anew[5]]).toEqual([ISLAND_CODEC_VERSION, 0]);
     expect(island.hash()).toBe(islandHash(anew));
     expect(island.hash()).not.toBe(record.hashOfVersion2Body);
     expect(decodeIsland(s.deps, anew).hash()).toBe(island.hash());
@@ -100,10 +100,8 @@ describe('a version-2 island blob written by the codec of before the step to ver
       expect(told(restored, r), `tick +${i}`).toBe(want);
     }
     expect(restored.encode()).toEqual(anew.encode());
-    if (hashLibrary(s.defs) !== record.defsHash) {
-      console.log(`fixtures/island-v2: THE DEFINITIONS CHANGED since the blob was written (${record.defsHash} then, ${hashLibrary(s.defs)} now): the continuation is not held against the writing commit's`);
-      return;
-    }
+    // Held WHATEVER THE DAY'S DEFINITIONS ARE (review 2): every vessel in the record's own label (`describeIsland`), as fixtureV1.
+    if (hashLibrary(s.defs) !== record.defsHash) console.log(`fixtures/island-v2: written under definitions ${record.defsHash}, this build's are ${hashLibrary(s.defs)}: held in the record's label`);
     expect(events).toEqual(record.flownOnByTheWritingCommit.events);
     expect(describeIsland(restored)).toEqual(record.flownOnByTheWritingCommit.after);
   });
