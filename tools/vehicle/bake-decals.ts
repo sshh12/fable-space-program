@@ -68,6 +68,50 @@ function paint(args: { size: number; decals: DecalSpec[]; layout: Record<string,
     g.letterSpacing = '0px';
   };
 
+  /** A sun: a disc of radius `s` / 2.4 with twelve rays out to `s` (the 'sun' motif). */
+  const sunMark = (x: number, y: number, s: number, disc: string, rays: string): void => {
+    g.fillStyle = disc;
+    g.beginPath();
+    g.arc(x, y, s * 0.42, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = rays;
+    g.lineWidth = s * 0.12;
+    g.lineCap = 'round';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const r0 = s * (i % 2 === 0 ? 0.6 : 0.62);
+      const r1 = s * (i % 2 === 0 ? 1.0 : 0.82);
+      g.beginPath();
+      g.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
+      g.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+      g.stroke();
+    }
+    g.lineCap = 'butt';
+  };
+
+  /** A compass: a ring of radius `s` with a four-pointed needle, its north point in the second colour (the 'compass' motif). */
+  const compassMark = (x: number, y: number, s: number, ring: string, north: string): void => {
+    g.strokeStyle = ring;
+    g.lineWidth = s * 0.11;
+    g.beginPath();
+    g.arc(x, y, s * 0.8, 0, Math.PI * 2);
+    g.stroke();
+    const point = (a: number, len: number, colour: string): void => {
+      g.fillStyle = colour;
+      g.beginPath();
+      g.moveTo(x + Math.sin(a) * len, y - Math.cos(a) * len);
+      g.lineTo(x + Math.sin(a + Math.PI / 2) * s * 0.16, y - Math.cos(a + Math.PI / 2) * s * 0.16);
+      g.lineTo(x, y);
+      g.lineTo(x + Math.sin(a - Math.PI / 2) * s * 0.16, y - Math.cos(a - Math.PI / 2) * s * 0.16);
+      g.closePath();
+      g.fill();
+    };
+    point(Math.PI / 2, s * 0.72, ring);
+    point(Math.PI, s * 0.72, ring);
+    point(-Math.PI / 2, s * 0.72, ring);
+    point(0, s * 1.0, north);
+  };
+
   for (const d of decals) {
     const r = layout[d.name]!;
     g.save();
@@ -81,8 +125,16 @@ function paint(args: { size: number; decals: DecalSpec[]; layout: Record<string,
     const cy = r.y + r.h / 2;
     switch (d.style) {
       case 'word': {
-        // Word mark: wide bold capitals with a meridian arc through the first letter.
+        // Word mark: wide bold capitals after an emblem (the sheet's `motif`; none = a globe with its meridian).
         text(d.text!, r.x + r.h * 0.9, r.y, r.w - r.h * 1.0, r.h, d.fg, d.bg, { weight: 700, stretch: 'normal', spacing: 0.16, fill: 0.74 });
+        if (d.motif === 'sun') {
+          sunMark(r.x + r.h * 0.5, cy + r.h * 0.12, r.h * 0.36, d.fg, d.fg);
+          break;
+        }
+        if (d.motif === 'compass') {
+          compassMark(r.x + r.h * 0.5, cy, r.h * 0.4, d.fg, d.fg);
+          break;
+        }
         g.strokeStyle = d.fg;
         g.lineWidth = r.h * 0.075;
         g.beginPath();
@@ -163,7 +215,8 @@ function paint(args: { size: number; decals: DecalSpec[]; layout: Record<string,
         break;
       }
       case 'roundel': {
-        // Disc in the marking colour with an orbit, a meridian and a star (colours: lines, star).
+        // Disc in the marking colour with an orbit, a meridian and a star (colours: lines, star); or with the
+        // sheet's `motif` inside the ring.
         const R = r.h * 0.45;
         g.fillStyle = d.fg;
         g.beginPath();
@@ -174,6 +227,23 @@ function paint(args: { size: number; decals: DecalSpec[]; layout: Record<string,
         g.beginPath();
         g.arc(cx, cy, R * 0.86, 0, Math.PI * 2);
         g.stroke();
+        if (d.motif === 'sun') {
+          // The sun at the top of its arc: the arc of its day across the disc, the horizon under it.
+          g.lineWidth = R * 0.06;
+          g.beginPath();
+          g.arc(cx, cy + R * 0.42, R * 0.62, Math.PI * 1.08, Math.PI * 1.92);
+          g.stroke();
+          g.beginPath();
+          g.moveTo(cx - R * 0.66, cy + R * 0.42);
+          g.lineTo(cx + R * 0.66, cy + R * 0.42);
+          g.stroke();
+          sunMark(cx, cy - R * 0.2, R * 0.3, d.colors?.[1] ?? d.bg, d.colors?.[1] ?? d.bg);
+          break;
+        }
+        if (d.motif === 'compass') {
+          compassMark(cx, cy, R * 0.7, d.colors?.[0] ?? d.bg, d.colors?.[1] ?? d.bg);
+          break;
+        }
         // Orbit ellipse and a meridian with a rising star.
         g.beginPath();
         g.ellipse(cx, cy, R * 0.62, R * 0.24, -0.45, 0, Math.PI * 2);

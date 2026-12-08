@@ -16,6 +16,6 @@
     "liner": "blanket",
     "variants": 1,
     "bands0": "paint-red@1..119,0.42..0.62",
-    "decals0": "danger@60,2.85,0.12"
+    "decals0": "roundel-solstice@0,1.9,1.2;danger@60,2.85,0.12"
   }
 }

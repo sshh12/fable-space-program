@@ -16,8 +16,8 @@
     "liner": "blanket",
     "variants": 2,
     "bands0": "paint-yellow@1..179,0.1..0.32",
-    "decals0": "flag@90,1.55,0.5;danger@30,0.55,0.07",
+    "decals0": "roundel-azimuth@90,2.25,0.5;wordmark-azimuth@90,0.95,0.2;flag@90,1.55,0.5;danger@30,0.55,0.07",
     "bands1": "paint-yellow@1..179,0.1..0.32",
-    "decals1": "flag@90,1.55,0.5;danger@150,0.55,0.07"
+    "decals1": "roundel-azimuth@90,2.25,0.5;wordmark-azimuth@90,0.95,0.2;flag@90,1.55,0.5;danger@150,0.55,0.07"
   }
 }

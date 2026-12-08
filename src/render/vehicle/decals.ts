@@ -37,6 +37,12 @@ export interface DecalSpec {
   /** Further colours of a 'flag' or 'roundel' (field, band, ground, emblem, outline), in the style's own order. */
   colors?: string[];
   /**
+   * The emblem of a 'word' or 'roundel' marking: absent = a globe with its meridian (a word mark) or an orbit, a
+   * meridian and a star (a roundel); 'sun' = a sun at the top of its arc over a horizon; 'compass' = a compass
+   * needle in a ring.
+   */
+  motif?: 'sun' | 'compass';
+  /**
    * The marking is painted on bare metal film (a capsule's taped back shell), not on paint: `bg` is the film's
    * colour, and the bake writes the film as metal and the ink as paint into the atlas's ORM map
    * (decals_orm.png, material 'decal-foil').

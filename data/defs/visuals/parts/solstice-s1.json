@@ -24,7 +24,7 @@
     "holdDownDepth": 0.15,
     "holdDownWidth": 0.3,
     "bands": "paint-red@0..360,20.3..21.2;paint-black@0..360,1.2..1.42",
-    "decals": "flag@45,17.6,1.7;flag@225,17.6,1.7;lox@160,11.6,0.5;lch4@160,19.4,0.5;cryo@168,1.9,0.42;nostep@20,21.55,0.22;nostep@200,21.55,0.22",
+    "decals": "wordmark-solstice@120,7.2,9.5,rot;wordmark-solstice@300,7.2,9.5,rot;roundel-solstice@90,17.4,1.6;roundel-solstice@270,17.4,1.6;flag@45,17.6,1.7;flag@225,17.6,1.7;lox@160,11.6,0.5;lch4@160,19.4,0.5;cryo@168,1.9,0.42;nostep@20,21.55,0.22;nostep@200,21.55,0.22",
     "raceways": "skin-grey@90,1.3,13.4,0.56,0.13;skin-grey@270,1.3,13.4,0.56,0.13;skin-white@200,1.5,21.0,0.36,0.11",
     "lines": "steel-brushed@214,13.5,20.9,0.05;steel-bare@352,1.6,12.8,0.035",
     "blisters": "skin-white@0,20.0,1.1,0.38,0.17;skin-white@135,12.9,0.9,0.34,0.15;paint-black@300,0.75,0.9,0.36,0.15",

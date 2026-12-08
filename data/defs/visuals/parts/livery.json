@@ -1,7 +1,7 @@
 {
   "size": 2048,
   "padding": 12,
-  "skinColors": ["#e7e7e4", "#b7c6ca"],
+  "skinColors": ["#e7e7e4", "#b7c6ca", "#1b1b1d"],
   "decals": [
     { "name": "wordmark", "w": 2000, "h": 280, "style": "word", "text": "MERIDIAN", "fg": "#1c345d", "bg": "#e7e7e4" },
     { "name": "wordmark-dark", "w": 1000, "h": 140, "style": "word", "text": "MERIDIAN", "fg": "#e7e7e4", "bg": "#292929" },
@@ -32,6 +32,10 @@
     { "name": "hazard", "w": 768, "h": 96, "style": "hazard", "fg": "#292929", "bg": "#dcbd2f" },
     { "name": "flag-foil", "w": 432, "h": 270, "style": "flag", "fg": "#1c345d", "bg": "#b7c6ca", "colors": ["#17325f", "#ecece8", "#1f8a7a", "#e2b53a", "#0d1d38"], "foil": true },
     { "name": "white", "w": 48, "h": 48, "style": "solid", "fg": "#e7e7e4", "bg": "#e7e7e4" },
-    { "name": "yellow", "w": 48, "h": 48, "style": "solid", "fg": "#dcbd2f", "bg": "#dcbd2f" }
+    { "name": "yellow", "w": 48, "h": 48, "style": "solid", "fg": "#dcbd2f", "bg": "#dcbd2f" },
+    { "name": "roundel-solstice", "w": 100, "h": 100, "style": "roundel", "motif": "sun", "fg": "#b3262b", "bg": "#e7e7e4", "colors": ["#ecece8", "#e8b23a"] },
+    { "name": "roundel-azimuth", "w": 100, "h": 100, "style": "roundel", "motif": "compass", "fg": "#1b1b1d", "bg": "#1b1b1d", "colors": ["#e2b53a", "#ecece8"] },
+    { "name": "wordmark-solstice", "w": 880, "h": 100, "style": "word", "motif": "sun", "text": "SOLSTICE", "fg": "#b3262b", "bg": "#e7e7e4" },
+    { "name": "wordmark-azimuth", "w": 780, "h": 100, "style": "word", "motif": "compass", "text": "AZIMUTH", "fg": "#e2b53a", "bg": "#1b1b1d" }
   ]
 }

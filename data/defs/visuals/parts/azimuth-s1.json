@@ -28,7 +28,7 @@
     "holdDownDepth": 0.04,
     "holdDownWidth": 0.12,
     "bands": "paint-yellow@0..360,16.25..16.55;paint-yellow@0..360,0.6..0.68",
-    "decals": "flag@90,14.6,0.62;flag@270,14.6,0.62;danger@200,16.05,0.09;cryo@160,1.05,0.16",
+    "decals": "wordmark-azimuth@0,7.5,7.5,rot;wordmark-azimuth@180,7.5,7.5,rot;roundel-azimuth@90,13.7,0.55;roundel-azimuth@270,13.7,0.55;flag@90,14.6,0.62;flag@270,14.6,0.62;danger@200,16.05,0.09;cryo@160,1.05,0.16",
     "raceways": "carbon@180,0.75,16.6,0.15,0.033",
     "blisters": "carbon@0,15.2,0.5,0.16,0.04;carbon@0,1.1,0.5,0.16,0.04",
     "umbilicals": "180,0.38,0.2,0.18,2",
