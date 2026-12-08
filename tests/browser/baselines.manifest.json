@@ -19,7 +19,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-noon.png",
-   "sha256": "d1064b25ce3292373313995fec1cb6ae01d4b8377b16b6b464e4ebd0cbc0a58e",
+   "sha256": "b7e1d323ec796f0d8a5384c212955977ba187614bfb8b79530ea5b995a678a0c",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -30,10 +30,10 @@
     "meanAbs": 0,
     "p999": 0
    },
-   "loads": 5,
+   "loads": 3,
    "recorded": {
-    "at": "2026-12-03T01:51:19.909Z",
-    "commit": "2ec87ddc",
+    "at": "2026-12-04T02:17:00.097Z",
+    "commit": "a35cb943",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -65,10 +65,8 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-04: the pad's lightning wires after terrain-render's 1d1906cc (the settled selection a function of the camera and the body: a quadrant's visibility by its own bounds; request ocean-15). Found by the lead's control by commit (0 pixels up to 0c513bba, 200 from 1d1906cc on); explained headless by the terrain's builder (hand-off section 16.6, e89c8261): what the eye sees is the same tile, quadrant and layer in every pixel behind the wires (0 of 9,315 covered pixels differ); what differs is the OPAQUE BUFFER UNDER THE OCEAN'S NEAR FIELD in rows 202 to 225 - far-side geometry 140 to 210 km away, beyond the horizon, seen through the hole the terrain leaves for the near sea - and the wires' temporal resolve is the one thing that reads the depth and motion behind them. The new selection is right; nothing an eye can see is coarser or culled. Recorded on the pages of a35cb943, whose image gate has every other checkpoint at its reference",
     "leadInDifferingPixels": [
-     0,
-     0,
      0,
      0,
      0
@@ -85,7 +83,7 @@
    "frames": 64,
    "status": "recorded",
    "file": "pad-sunset.png",
-   "sha256": "2a6c3f19cd2a9012c746d647a3c3daf61a9124f4f9005307e4529113c9af7103",
+   "sha256": "5b7b1989f034e4d34a9f92aefa7ceaeb7df89cbca15c66cc470b4760ad8c7ff7",
    "width": 1280,
    "height": 720,
    "tolerance": {
@@ -98,8 +96,8 @@
    },
    "loads": 3,
    "recorded": {
-    "at": "2026-12-03T01:58:15.800Z",
-    "commit": "fd4b305b",
+    "at": "2026-12-04T02:17:57.757Z",
+    "commit": "a35cb943",
     "chrome": "158.0.8127.107",
     "adapter": "nvidia NVIDIA GeForce RTX 5090",
     "tiles": {
@@ -131,7 +129,7 @@
      "umbriel": "2d09b6b2ecd217ce",
      "venus": "20c75de9c36047e4"
     },
-    "note": "lead's records agent, 2026-12-03 (UTC): re-recorded after the ocean's visual round of 2026-12-02, on the lead's word (the sea declared stable at commit c7d90fa4; the round's commits b2f5f4e9, 8e35feaf, c7d90fa4: under a cloud deck the sea mirrors the sky the camera would see, the mean Fresnel of the visible facets is physical at grazing angles, the slick filaments no longer draw concentric lines, the hull's image and the calm pond under the capsule are corrected, deep water takes no imagery tint from the seabed; and 49b7a5b9, the round's cure of its budget row, which moved no pixel; the lead looked at ocean-climb-2m and pad-sunset and approved). In the gate before the recording this picture was, to the bit, the picture of c7d90fa4 that was looked at beside its reference and explained beforehand: what differs from the reference of 2026-12-01 and 02 is the sea, and single levels around it in the veil of the core's bloom; in ocean-climb-2m and ocean-climb-200m the whole frame, because under their overcast the meter answers the brighter sea (EV100 10.84 to 12.12 and 11.23 to 12.18); in ocean-climb-20km the meter moves by 0.0005 EV and single levels flip on the cloud banks and in the sky (with the exposure pinned they are one picture). Chrome updated itself from 157.0.8103.78 to 158.0.8127.107 with the machine's restart of 2026-12-02: the pixels WebGPU draws are unchanged by it, and this picture has no HUD and no cabin display. Look 3 (corelook=3) and the meter's incident-light bound as before. The gate immediately before the recording: pages a snapshot of commit 17943005, one load a checkpoint. The pages of this run are a snapshot of the commit beside this note (tests/browser/snapshot.ts), not the working tree.",
+    "note": "lead, 2026-12-04: the pad's lightning wires after terrain-render's 1d1906cc (the settled selection a function of the camera and the body: a quadrant's visibility by its own bounds; request ocean-15). Found by the lead's control by commit (0 pixels up to 0c513bba, 200 from 1d1906cc on); explained headless by the terrain's builder (hand-off section 16.6, e89c8261): what the eye sees is the same tile, quadrant and layer in every pixel behind the wires (0 of 9,315 covered pixels differ); what differs is the OPAQUE BUFFER UNDER THE OCEAN'S NEAR FIELD in rows 202 to 225 - far-side geometry 140 to 210 km away, beyond the horizon, seen through the hole the terrain leaves for the near sea - and the wires' temporal resolve is the one thing that reads the depth and motion behind them. The new selection is right; nothing an eye can see is coarser or culled. Recorded on the pages of a35cb943, whose image gate has every other checkpoint at its reference",
     "leadInDifferingPixels": [
      0,
      0,
