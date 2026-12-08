@@ -12,13 +12,15 @@
  * shelf). Pictures: out/screens/second-site/<tag>/.
  *
  * The five cameras of a site, from its pad P towards the next pad Q along the row, with the sea at azimuth A:
- * the pad from 100 m, the row from 600 m, the row from 2 km (120 m up, a long lens: the lead's filed picture
+ * the pad from 120 m, the row from 600 m, the row from 2 km (120 m up, a long lens: the lead's filed picture
  * at Madrakah), the site from 20 km up on the climb (25 km out to sea), and the shore from the cliff's edge
- * (2 m over the ground where it first falls 10 m below the pad on the way to the sea, looking out along A).
+ * (30 m over the ground 60 m before it first falls 10 m below the pad on the way to the sea, looking out along A).
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { IntegrationLab } from '../../../labs/integration/main';
-import { expect, openPage, saveScreenshot, test, waitIdle } from '../harness';
+import { captureDeterministic, expect, openPage, pngStats, test, waitIdle } from '../harness';
 
 const only = (process.env.SECOND_SITE ?? '').split(',').filter((v) => v.length > 0 && v !== '1');
 const wants = (group: string): boolean => only.length === 0 || only.includes(group);
@@ -46,16 +48,19 @@ interface Cam {
 
 function cams(s: SiteCams): Cam[] {
   return [
-    { name: 'pad-100m', fovDeg: 50, from: [s.pad, 70, -70, 25], to: [s.pad, 0, 0, 12] },
+    { name: 'pad-100m', fovDeg: 50, from: [s.pad, 85, -85, 15], to: [s.pad, 0, 0, 12] },
     { name: 'row-600m', fovDeg: 24, from: [s.pad, 250, -600, 60], to: [s.next, 0, 0, 25] },
     { name: 'row-2km', fovDeg: 24, from: [s.pad, 1700, -1000, 120], to: [s.next, 0, 0, 20] },
     { name: 'climb-20km', fovDeg: 50, from: [s.pad, 25000, 0, 20000], to: [s.pad, 0, 0, 0] },
   ];
 }
 
+/** The lab in deterministic mode with the session's clock stopped: a view is one picture on every load (captureDeterministic). */
 async function openLab(page: Page): Promise<void> {
-  await openPage(page, '/labs/integration/?hud=0&governor=off&without=cockpit&scene=pad', { timeoutMs: 240_000 });
+  await openPage(page, `/labs/integration/?hud=0&governor=off&without=cockpit&scene=pad${live ? '' : '&deterministic=1&paused=1'}`, { timeoutMs: 240_000 });
 }
+/** SECOND_SITE_LIVE=1: the lab as fleet-pads opened it (its clock running), pictures after the page settles. */
+const live = process.env.SECOND_SITE_LIVE === '1';
 
 /** Place the camera (and the sun, azimuth / elevation at the pad) and wait for the page to settle. */
 async function place(page: Page, s: SiteCams, cam: Cam, sun: [number, number]): Promise<void> {
@@ -102,19 +107,22 @@ async function shoreCam(page: Page, s: SiteCams): Promise<Cam> {
         break;
       }
     }
-    edge = Math.max(edge - 20, 150);
+    edge = Math.max(edge - 60, 150);
     return { edge, hEdge: await heightAt(edge), shore, h0 };
   }, s);
   console.log(`[${s.id}] shore camera: cliff edge ${r.edge} m from the pad (ground ${r.hEdge.toFixed(1)} m), shoreline ${r.shore} m (pad ground ${r.h0.toFixed(1)} m)`);
   const a = (s.seaAzDeg * Math.PI) / 180;
   const ahead = r.shore + 600;
-  // Heights relative to the pad's ground: 2 m over the ground at the edge, the sea's level ahead.
-  return { name: 'shore', fovDeg: 60, from: [s.pad, r.edge * Math.sin(a), r.edge * Math.cos(a), r.hEdge - r.h0 + 2], to: [s.pad, ahead * Math.sin(a + 0.35), ahead * Math.cos(a + 0.35), -r.h0] };
+  // Heights relative to the pad's ground: 30 m over the ground behind the edge, the sea's level ahead.
+  return { name: 'shore', fovDeg: 60, from: [s.pad, r.edge * Math.sin(a), r.edge * Math.cos(a), r.hEdge - r.h0 + 30], to: [s.pad, ahead * Math.sin(a + 0.35), ahead * Math.cos(a + 0.35), -r.h0] };
 }
 
 async function shot(page: Page, name: string): Promise<void> {
-  const s = await saveScreenshot(page, 'second-site', `${tag}/${name}`);
-  console.log(`[second-site] ${s.file} mean ${s.stats.meanLuma.toFixed(1)}`);
+  const image = live ? await page.screenshot() : await captureDeterministic(page, 64, 300_000);
+  const file = path.join(process.cwd(), 'out', 'screens', 'second-site', tag, `${name}.png`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, image);
+  console.log(`[second-site] ${file} mean ${pngStats(image).meanLuma.toFixed(1)}`);
 }
 
 const NOON: [number, number] = [170, 58];
@@ -140,6 +148,28 @@ test('the second site: Madrakah and Ka Lae from the same cameras, the shelf sea 
     for (const c of list) {
       await place(page, KALAE, c, NOON);
       await shot(page, `kalae-noon-${c.name}`);
+    }
+  }
+  if (wants('probe')) {
+    // What the ocean does at the shelf: its state and the near field it publishes, at Ka Lae's pad and at the
+    // filed camera, with what the lab loaded, switched off or could not make.
+    type OceanProbe = { debug: { state(): Record<string, unknown>; nearField(): Record<string, unknown> } };
+    for (const [s, c] of [
+      [KALAE, cams(KALAE)[1]!],
+      [MADRAKAH, { name: 'filed', fovDeg: 24, from: ['lc-8', 1700, -1000, 120], to: ['lc-9', 0, 0, 20] } as Cam],
+    ] as const) {
+      await place(page, s, c, [115, 32]);
+      for (const when of ['settled', 'after 60 more frames']) {
+        if (when !== 'settled') await waitIdle(page, 60, 120_000);
+        const r = await page.evaluate(() => {
+          const lab = (window as Window & { __integration?: IntegrationLab }).__integration!;
+          const o = lab.handles['ocean.createOceanFeature'] as OceanProbe | undefined;
+          const st = o?.debug.state() ?? null;
+          return { loaded: lab.loaded, problems: lab.problems, quarantined: lab.quarantined, state: st && { active: st.active, bodyId: st.bodyId, patches: st.patches, cameraHeight: st.cameraHeight, chartAnchor: st.chartAnchor }, nearField: o?.debug.nearField() ?? null, errors: window.__test!.errors };
+        });
+        console.log(`[probe ${s.id}, ${when}] ${JSON.stringify(r)}`);
+      }
+      await shot(page, `probe-${s.id}-${c.name}`);
     }
   }
   if (wants('diag')) {
