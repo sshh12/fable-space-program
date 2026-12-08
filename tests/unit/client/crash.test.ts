@@ -130,20 +130,24 @@ describe('the picture of a crash at 150 ms', () => {
    * its poses arrive in the frames while it grinds, and such a pose is ahead of nothing. What is counted is an
    * outcome that exists and arrives after a frame of its own tick or a later one had stated its member
    * (`watchOutcomeOrder`): unchanged by that commit.
+   *
+   * RESTATED BY BUILDER 16 (request netcode-client-13; the crash law of contact-docking's 9fbf205a, ONE LAW BY THE WHOLE SPEED A
+   * PART MEETS). THE STATED-POSE STREAM NO LONGER OVERTAKES THIS SEED'S OUTCOMES, AS THIS CASE SAID IT WOULD FAIL AND SAY: by the
+   * law the stack falling back on its pad breaks at once into fewer pieces (40 outcomes heard where there were 91; 16 collisions
+   * where there were 44; 2 staging events of 3), and no frame states a member whose outcome is unsent; the replica's agreement
+   * holds (its tick-by-tick check of the seed, builder 16's probe: none unexplained). THE LINE HOLDS ON BOTH STREAMS, AND THE CASE
+   * IS THE COMPACT ONE ON EACH. The stated stream's known fault is not gone: the seeded line counts it (seeds 0 to 99 on the law:
+   * 32 of 2,038 outcomes overtaken, 6 islands asked for in 5 staging runs; `tests/net/client/reversals.test.ts`).
    */
-  it(`seed 6 on the ${COMPACT ? 'COMPACT' : 'STATED-POSE'} stream: ${COMPACT ? 'no frame states a member of which an outcome stamped at or before the frame has not been sent, and the island is never asked for again' : "the stream's known fault is there and counted (frames state members whose outcomes are unsent; the islands asked for again stated), and nothing is reversed"}`, () => {
+  it(`seed 6 on the ${COMPACT ? 'COMPACT' : 'STATED-POSE'} stream: no frame states a member of which an outcome stamped at or before the frame has not been sent, the island is never asked for again, and nothing is reversed`, () => {
     const r = runs.get(6)!;
     const order = r.outcomeOrder!;
     console.log(`seed 6: ${order.outcomes} outcomes heard, ${order.overtaken} of a member that a frame of the outcome's tick or a later one had stated first (by up to ${order.overtakenByTicks} ticks); ${r.resyncsAsked} resyncs asked: ${r.resyncReasons.join('; ').slice(0, 300)}`);
     expect(order.outcomes).toBeGreaterThan(10);
-    if (COMPACT) {
-      expect(order.overtaken, text(r)).toBe(0);
-      expect(r.resyncsAsked, text(r)).toBe(0);
-    } else {
-      expect(order.overtaken, text(r)).toBeGreaterThan(0);
-      expect(r.reversals, text(r)).toBe(0);
-      expect(faultsOf(r), text(r)).toEqual([]);
-    }
+    expect(order.overtaken, text(r)).toBe(0);
+    expect(r.resyncsAsked, text(r)).toBe(0);
+    expect(r.reversals, text(r)).toBe(0);
+    expect(faultsOf(r), text(r)).toEqual([]);
   });
 
   /**
