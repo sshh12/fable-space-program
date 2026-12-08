@@ -22,6 +22,16 @@
  * out as a correction (`Correction`) and the session keeps it as a visual offset that decays. A tick older
  * than the ring cannot be reached: `needsResync` is set and the session asks the server for its island.
  *
+ * THE SERVER'S SCHEDULE (protocol 9; request contact-docking-6: WHERE AN AUTHORITATIVE ISLAND INTEGRATES IS PART OF WHAT
+ * ITS REPLICAS ARE TOLD; `ReplicaOptions.followSchedule`). A tick is advanced by a step (every member integrated: its
+ * thermal state and step count with it) or on rails, and the two do not give the same bits; the server steps where a
+ * replica cannot see why (a contact it follows, an input of another account). Its `stepped` records name every tick it
+ * stepped from. EVERY TICK WHOSE SCHEDULE THE REPLICA HAS BEEN SENT (before `scheduleTo`: the newest frame, the newest
+ * record) IS ADVANCED BY IT, with the island's own rule (src/sim/island/schedule.ts `followSchedule`). AHEAD OF THAT (the
+ * prediction) the replica keeps its own rule - a step while its island must integrate, else rails - and remembers what it
+ * did; when the schedule of those ticks arrives the two are compared and the first tick at which they differ is
+ * replayed like any other arrival for the past (cause 'schedule').
+ *
  * Nothing here touches time, a socket or the DOM: the session says which tick to stand at.
  */
 import { TICKS_PER_SECOND, WIRE_CONSTANTS, type IslandKeyMessage, type IslandOpChecksum, type IslandOpMessage, type IslandSlowMessage, type WireControlState } from '@/core/contracts/net';
@@ -29,7 +39,7 @@ import { CONTROL_TICK_STEPS, type SimEvent } from '@/core/contracts/sim';
 import { quat, type Quat } from '@/core/math/quat';
 import { v3, type Vec3 } from '@/core/math/vec3';
 import { quatAngle } from '@/net';
-import { checksumsAgree, decodeIsland, IslandOpError, IslandStateError, joinRuns, opOfWire, sameIslandShape, sameOperation, underThresholdWatch, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState, type SteppedRun } from '@/sim/island';
+import { checksumsAgree, decodeIsland, followSchedule, IslandOpError, IslandStateError, joinRuns, opOfWire, sameIslandShape, sameOperation, ScheduleError, steppedAt, underThresholdWatch, type AdvanceReport, type AppliedOp, type Departure, type InputReceipt, type Island, type IslandDeps, type IslandInput, type IslandOp, type IslandShape, type IslandState, type SteppedRun } from '@/sim/island';
 import { anyPending, legsDeployed, type Vessel } from '@/sim/vessel';
 import { slotGuard, type SlotGuard } from './slots';
 import { inputOfCommandEvent, inputsOfControlState } from './wire';
@@ -87,6 +97,15 @@ export interface ReplicaStats {
   opsBeforeEnter: number;
   /** `stepped` records of the server's schedule received (protocol 9). */
   runsHeard: number;
+  /**
+   * THE SCHEDULE (`ReplicaOptions.followSchedule`): advances made by the server's schedule (`followed`) and by the
+   * replica's own rule ahead of what it was told (`ahead`); ticks the schedule names for rails at which the replica had
+   * to integrate (`cannotRail`: an input of the pilot's own the server has not answered, or a replica that is not its
+   * server's; it stepped there by its own rule); and the times the replica's own schedule of ticks it had passed was
+   * found other than its server's when that arrived (`replays`: a replay from the first such tick); ticks whose schedule
+   * arrived when the ring no longer reached them (`beyondRing`: not compared, no replay could mend them).
+   */
+  schedule: { followed: number; ahead: number; cannotRail: number; replays: number; beyondRing: number };
   /** Operations after which the replica's vessel was not the one the server's checksum states (each asks for the island). */
   checksumMismatches: number;
   /** `islandSlow` messages compared with the replica's state at their tick, values that differed beyond the wire's grid, and the times that asked for the island. */
@@ -233,6 +252,16 @@ export interface ReplicaOptions {
    * lab's comparison page).
    */
   foresee?: boolean;
+  /**
+   * THE SERVER'S SCHEDULE IS ON THE STREAM (protocol 9's `stepped` records; request contact-docking-6, the lead's law:
+   * WHERE AN AUTHORITATIVE ISLAND INTEGRATES IS PART OF WHAT ITS REPLICAS ARE TOLD). True: every tick whose schedule the
+   * replica has been sent (`scheduleTo`) is advanced BY IT - a step exactly where a run names the tick, rails elsewhere
+   * (src/sim/island/schedule.ts `followSchedule`) - and what it did ahead of what it was told is put to the server's
+   * schedule when that arrives (`checkSchedule`: a replay from the first tick at which the two differ). False: its own
+   * rule everywhere (a step while its island must integrate, else rails), for a feeder whose stream does not carry the
+   * schedule. Default false: the session turns it on where its stream carries the records.
+   */
+  followSchedule?: boolean;
 }
 
 /**
@@ -408,7 +437,7 @@ export class PredictingReplica {
   private frameChanges: NonNullable<AdvanceReport['frameChange']>[] = [];
   private replans = new Set<string>();
 
-  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
+  readonly stats: ReplicaStats = { rollbacks: 0, rollbackCauses: {}, replayTicks: 0, deepest: 0, corrections: 0, correctionMax: 0, correctionSizes: [], retimed: 0, rerouted: 0, poseCorrections: 0, posesBeyondBounds: 0, opsDeferred: 0, ownOpsConfirmed: 0, opsBeforeEnter: 0, runsHeard: 0, schedule: { followed: 0, ahead: 0, cannotRail: 0, replays: 0, beyondRing: 0 }, checksumMismatches: 0, slowChecked: 0, slowDiffered: 0, slowResyncs: 0, slowUnheld: 0, enters: 0, resyncs: 0, steps: 0, copies: 0, slotsLeftOut: 0, slotsReaped: 0, foresight: { looks: 0, stands: 0, heard: 0, letGo: 0, replayed: 0 }, answersHeld: 0, answersGivenUp: 0, answersHeldMs: 0, answersHeldLongestMs: 0, answerWaits: 0 };
 
   /**
    * THE FORESEEN OUTCOME (`standsBefore`). `foresee`: the caller's switch (the session: on while the link is up
@@ -451,6 +480,16 @@ export class PredictingReplica {
    * integrated, as its `stepped` records state them (joined: `joinRuns`), from the island that was sent on.
    */
   private runs: SteppedRun[] = [];
+  /**
+   * The tick BEFORE WHICH the server's schedule of the island held is known (`followSchedule` on): a frame of tick T was
+   * sent after every record of the ticks before T (a run still open at a send is sent as it stands), a record stamped S
+   * after every record of an earlier stamp. The island's tick at `enter`.
+   */
+  private scheduleTo = -Infinity;
+  /** The ticks the replica's island STEPPED from as it was flown (in the ring's span): put to the server's schedule as that becomes known (`checkSchedule`). */
+  private readonly ownSteps = new Set<number>();
+  /** The oldest tick `ownSteps` still knows (it is trimmed with the ring: no replay reaches further back). */
+  private ownStepsFrom = -Infinity;
   private own: OwnEntry[] = [];
   private states: { tick: number; order: number; slot: number; controls: WireControlState; after: number }[] = [];
   /**
@@ -633,6 +672,44 @@ export class PredictingReplica {
   frame(tick: number): void {
     if (tick > this.heard) this.heard = tick;
     this.streamed(tick);
+    this.learnSchedule(tick);
+  }
+
+  /** The server's schedule is known before `to` now (`scheduleTo`): what the replica did at the ticks it passed before it knew is put to it. */
+  private learnSchedule(to: number): void {
+    if (this.options.followSchedule !== true || !this.island || to <= this.scheduleTo) return;
+    const from = this.scheduleTo;
+    this.scheduleTo = to;
+    this.checkSchedule(from, to);
+  }
+
+  /**
+   * THE REPLICA'S OWN SCHEDULE AGAINST ITS SERVER'S over the ticks from `from` to `to` that the replica has passed: where
+   * it stepped and the server advanced on rails, or the other way round, the first such tick is marked and the next
+   * advance replays from it by the server's schedule (`stats.schedule.replays`).
+   */
+  private checkSchedule(from: number, to: number): void {
+    const end = Math.min(to, this.island!.tick);
+    if (end <= from) return;
+    if (from < this.ownStepsFrom) {
+      // (Ticks no replay reaches any more: the schedule of them came after the ring let them go. Counted, not compared.)
+      this.stats.schedule.beyondRing += Math.min(end, this.ownStepsFrom) - from;
+      from = this.ownStepsFrom;
+      if (end <= from) return;
+    }
+    let first = Infinity;
+    for (const t of this.ownSteps) if (t >= from && t < end && t < first && !steppedAt(this.runs, t)) first = t;
+    for (const r of this.runs) {
+      const last = Math.min(r.first + r.count, end, first);
+      for (let t = Math.max(r.first, from); t < last; t++) {
+        if (this.ownSteps.has(t)) continue;
+        first = t;
+        break;
+      }
+    }
+    if (first === Infinity) return;
+    this.stats.schedule.replays++;
+    this.mark(first, 'schedule');
   }
 
   /**
@@ -738,6 +815,10 @@ export class PredictingReplica {
     this.reported.clear();
     this.ops = [];
     this.runs = [];
+    // (The island is the server's through its tick: its schedule from there on is what the stream says next.)
+    this.scheduleTo = message.tick;
+    this.ownSteps.clear();
+    this.ownStepsFrom = message.tick;
     this.states = [];
     this.told = [];
     this.samples.clear();
@@ -795,7 +876,11 @@ export class PredictingReplica {
       // was sent is in that island.
       this.streamed(m.tick);
       this.stats.runsHeard++;
-      if (m.tick > this.enteredTick) this.runs = joinRuns([...this.runs, { first: m.body.first, count: m.body.count }]);
+      if (m.tick <= this.enteredTick) return;
+      this.runs = joinRuns([...this.runs, { first: m.body.first, count: m.body.count }]);
+      // (A record of ticks the replica already held for known, as rails, arrived after a frame of a later tick: what it did there is checked again.)
+      if (this.options.followSchedule === true && m.body.first < this.scheduleTo) this.checkSchedule(m.body.first, Math.min(m.tick, this.scheduleTo));
+      this.learnSchedule(m.tick);
       return;
     }
     // AN OPERATION STAMPED BEFORE THE ISLAND THAT WAS SENT IS IN THAT ISLAND: the server's island at the tick of
@@ -1350,6 +1435,8 @@ export class PredictingReplica {
     // What was made and held from there on is made again.
     for (const t of [...this.ring.keys()]) if (t > at) this.drop(t);
     for (const t of [...this.poses.keys()]) if (t >= at) this.poses.delete(t);
+    // (The replay steps again where it steps.)
+    for (const t of [...this.ownSteps]) if (t >= at) this.ownSteps.delete(t);
     // (What an advance from `at` or later made is made again by the replay; what the advance that ended at `at` made stays.)
     for (const [t, list] of [...this.made]) {
       const kept = list.filter((x) => x.from < at);
@@ -1488,7 +1575,63 @@ export class PredictingReplica {
     for (const s of this.states) if (s.tick > now && s.tick < next) next = s.tick;
     for (const t of this.told) if (t.tick > now && t.tick < next) next = t.tick;
     for (const t of this.samples.keys()) if (t > now && t < next) next = t;
+    // (Following the server's schedule: where a run of its steps begins.)
+    if (this.options.followSchedule === true) for (const r of this.runs) if (r.first > now && r.first < next) next = r.first;
     return next;
+  }
+
+  /**
+   * ONE ADVANCE OF THE REPLICA'S ISLAND FROM `now`, landing no later than the next tick its log names; null when none
+   * was made (the island waits for its ground). `stepped`: it was a step (else a rails advance).
+   *
+   * WHERE THE SERVER'S SCHEDULE IS KNOWN (`followSchedule` on, `now` before `scheduleTo`): BY IT, with the island's own
+   * rule (src/sim/island/schedule.ts `followSchedule`): a step where a run names `now`, else a rails advance - to the
+   * next tick of the log (a run's start is one), the end of what is known, or the island's next event, whichever is
+   * first, so that the rule makes the one advance. Where the replica cannot advance on rails where its server did
+   * (`ScheduleError`: its own `mustIntegrate()`; an input of the pilot's that the server applied elsewhere and has not
+   * said so yet, or a replica that is not its server's) it steps by its own rule (`schedule.cannotRail`).
+   * AHEAD OF WHAT IT HAS BEEN TOLD, and with the option off: ITS OWN RULE, a step while its island must integrate, else
+   * a rails advance (and a step where that does not move). What it did there is put to the server's schedule when that
+   * arrives (`checkSchedule`).
+   */
+  private advanceOnce(now: number, target: number): { reports: AdvanceReport[]; stepped: boolean } | null {
+    const island = this.island!;
+    const following = this.options.followSchedule === true;
+    if (following && now < this.scheduleTo) {
+      const step = steppedAt(this.runs, now);
+      let to = now + 1;
+      if (!step) {
+        to = Math.min(this.nextLogTick(now, target), this.scheduleTo);
+        const event = island.nextEvent();
+        if (event !== null && event.tick > now && event.tick < to) to = event.tick;
+      }
+      try {
+        const reports = followSchedule(island, { ops: [], runs: this.runs.filter((r) => r.first + r.count > now) }, to);
+        if (island.tick === now) return null;
+        this.stats.schedule.followed++;
+        return { reports, stepped: step };
+      } catch (e) {
+        if (!(e instanceof ScheduleError)) throw e;
+        this.stats.schedule.cannotRail++;
+        if (island.tick !== now) {
+          // (The rule landed at an event of the replica's own and could not go on: what it advanced through is not in hand.)
+          this.needsResync = `${e.message} (after a rails advance from tick ${now})`;
+          return null;
+        }
+      }
+    } else if (following) this.stats.schedule.ahead++;
+    let report: AdvanceReport;
+    let stepped = true;
+    if (!island.mustIntegrate()) {
+      report = island.advanceTo(this.nextLogTick(now, target));
+      stepped = false;
+      if (island.tick === now && !report.held) {
+        report = island.step();
+        stepped = true;
+      }
+    } else report = island.step();
+    if (report.held || island.tick === now) return null;
+    return { reports: [report], stepped };
   }
 
   /** Step (or coast) to `target`, applying the log at every tick stood at. `live`: ticks beyond the frontier are new. */
@@ -1499,21 +1642,20 @@ export class PredictingReplica {
       if (island.terrainHeld()) return;
       // (A step that is new: not into a foreseen outcome of the pilot's own craft before the server has spoken.)
       if (live && now >= this.frontier && this.standsBefore(now)) return;
-      let report: AdvanceReport;
-      let stepped = true;
-      if (!island.mustIntegrate()) {
-        report = island.advanceTo(this.nextLogTick(now, target));
-        stepped = false;
-        if (island.tick === now && !report.held) {
-          report = island.step();
-          stepped = true;
-        }
-      } else report = island.step();
-      if (report.held || island.tick === now) return;
+      const made = this.advanceOnce(now, target);
+      if (made === null) return;
+      const stepped = made.stepped;
       this.stats.steps++;
+      // (Following the schedule: the replica's own schedule as it was flown, a step from `now` or none from `now` to where it landed.)
+      if (this.options.followSchedule === true) {
+        if (stepped) this.ownSteps.add(now);
+        else if (this.ownSteps.size > 0) for (const t of this.ownSteps) if (t >= now && t < island.tick) this.ownSteps.delete(t);
+      }
       const fresh = live && island.tick > this.frontier;
-      this.absorb(report, fresh, island.tick);
-      for (const op of report.ops) this.noteMade(now, op);
+      for (const report of made.reports) {
+        this.absorb(report, fresh, island.tick);
+        for (const op of report.ops) this.noteMade(now, op);
+      }
       // (A state of every advance on rails, which may span any number of ticks; of a step, one in `ringStride`.)
       if (!stepped || island.tick % this.stride === this.phase) {
         this.ring.set(island.tick, this.copier.copy(island));
@@ -1569,6 +1711,8 @@ export class PredictingReplica {
     for (const t of this.made.keys()) if (t < Math.min(oldest, horizon)) this.made.delete(t);
     if (this.ops.length > 0 && this.ops[0]!.tick < horizon) this.ops = this.ops.filter((m) => m.tick >= horizon);
     if (this.runs.length > 0 && this.runs[0]!.first + this.runs[0]!.count <= horizon) this.runs = this.runs.filter((r) => r.first + r.count > horizon);
+    for (const t of this.ownSteps) if (t < horizon) this.ownSteps.delete(t);
+    if (horizon > this.ownStepsFrom) this.ownStepsFrom = horizon;
     if (this.states.length > 0 && this.states[0]!.tick < horizon) this.states = this.states.filter((s) => s.tick >= horizon);
     if (this.told.length > 0 && this.told[0]!.tick < horizon) this.told = this.told.filter((t) => t.tick >= horizon);
     for (const t of this.samples.keys()) if (t < horizon) this.samples.delete(t);

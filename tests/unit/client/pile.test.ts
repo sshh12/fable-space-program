@@ -93,7 +93,8 @@ function flyPile(copier: 'state' | 'codec'): PileFlight {
   const server = islandOf(s.deps, scene);
   server.recordOps = true;
   server.compactOutcomes = true;
-  const replica = new PredictingReplica(deps, PILOT, { ringTicks: 120, tailTicks: 720, copier: copier === 'state' ? stateCopier : codecCopier });
+  // (By the server's schedule, as a stream of protocol 9 carries it: request contact-docking-6.)
+  const replica = new PredictingReplica(deps, PILOT, { ringTicks: 120, tailTicks: 720, copier: copier === 'state' ? stateCopier : codecCopier, followSchedule: true });
   replica.enter({ island: 1, islandId: server.id, epoch: 1, tick: server.tick }, server.encode());
   const total = (i: { members: readonly { vessel: Vessel }[] }): number => i.members.reduce((n, m) => n + m.vessel.parts.length, 0);
   const serverParts = new Map<number, number>([[server.tick, total(server)]]);
@@ -101,6 +102,15 @@ function flyPile(copier: 'state' | 'codec'): PileFlight {
   const out: PileFlight = { welds: [], retired: [], retiredHeld: [], missing: [], doubled: [], reborn: null, asked: [], checksumMismatches: 0, agreesAtEnd: null, members: [], serverMembers: [] };
   const replicaParts: { tick: number; parts: number }[] = [];
   let seq = 0;
+  const scheduleOf = (r: ReturnType<typeof server.step>, now: number, way: number): { at: number; fn: () => void }[] => {
+    const out: { at: number; fn: () => void }[] = [];
+    if (r.stepped) {
+      const m: IslandOpMessage = { type: 'islandOp', island: 1, epoch: 1, tick: r.stepped.first + r.stepped.count, seq: ++seq, vesselId: '', body: { op: 'stepped', first: r.stepped.first, count: r.stepped.count }, checksum: null };
+      out.push({ at: now + way, fn: () => replica.op(m) });
+    }
+    if (now % 4 === 0) out.push({ at: now + way, fn: () => replica.frame(now) });
+    return out;
+  };
   // (One tick of the server as a host makes it: a step while a member must be integrated, else the rails advance a tick.)
   const serverTick = (): ReturnType<typeof server.step> => (server.mustIntegrate() ? server.step() : server.advanceTo(server.tick + 1));
   const tick = (): void => {
@@ -112,6 +122,8 @@ function flyPile(copier: 'state' | 'codec'): PileFlight {
       const m: IslandOpMessage = { type: 'islandOp', island: 1, epoch: 1, tick: op.tick, seq: ++seq, vesselId: op.vesselId, body: op.body as IslandOpBody, checksum: op.checksum };
       queue.push({ at: server.tick + WAY, fn: () => replica.op(m) });
     }
+    // THE SCHEDULE: the run of the step as its record, and a frame of every control tick behind it.
+    queue.push(...scheduleOf(r, server.tick, WAY));
     for (;;) {
       const i = queue.findIndex((x) => x.at <= server.tick);
       if (i < 0) break;
@@ -143,8 +155,11 @@ function flyPile(copier: 'state' | 'codec'): PileFlight {
     const r = serverTick();
     serverParts.set(server.tick, total(server));
     for (const op of r.ops) queue.push({ at: 0, fn: () => replica.op({ type: 'islandOp', island: 1, epoch: 1, tick: op.tick, seq: ++seq, vesselId: op.vesselId, body: op.body as IslandOpBody, checksum: op.checksum }) });
+    queue.push(...scheduleOf(r, server.tick, 0).map((x) => ({ ...x, at: 0 })));
   }
   for (const q of queue.splice(0)) q.fn();
+  // (The frame of the tick both stand at: the server's schedule is known to it.)
+  replica.frame(at);
   replica.advance(at);
   // THE PARTS IN ALL, state by state, against the server's over the window a link explains: the ticks from where the
   // server's word could have reached the replica (a lead and a way behind) to the replica's own.
@@ -168,7 +183,7 @@ const lineOf = (r: RunResult): string =>
 
 describe('the client meeting the pile', () => {
   for (const copier of ['state', 'codec'] as const) {
-    it(`A PILE THE WELD RULE TAKES (by construction), the replica a lead ahead on the ${copier} copier: the weld's two operations are ONE EVENT (no state of the replica with a part missing or held twice), A RETIRED ID NEVER RETURNS, the re-broken panel stands in the replica under the id of its generation from no tick before the server made it; no island asked for, no checksum mismatch, and the replica holds the server's members part for part (to the bit: not yet, request contact-docking-6)`, () => {
+    it(`A PILE THE WELD RULE TAKES (by construction), the replica a lead ahead on the ${copier} copier: the weld's two operations are ONE EVENT (no state of the replica with a part missing or held twice), A RETIRED ID NEVER RETURNS, the re-broken panel stands in the replica under the id of its generation from no tick before the server made it; no island asked for, no checksum mismatch, and at the end the replica IS the server's island, to the bit (by the server's schedule: request contact-docking-6)`, () => {
       const f = flyPile(copier);
       const line = `welds ${JSON.stringify(f.welds)}; retired ${JSON.stringify(f.retired)}; the re-broken piece ${JSON.stringify(f.reborn)}; replica states holding a retired id after its weld reached it ${f.retiredHeld.length}; with parts missing ${f.missing.length}, held twice ${f.doubled.length} (first ${f.missing[0] ?? '-'} / ${f.doubled[0] ?? '-'}); the island asked for ${f.asked.length} time(s) ${JSON.stringify(f.asked.map((x) => x.slice(0, 140)))}; checksum mismatches ${f.checksumMismatches}; at the end ${f.members.join(', ')}, against the server ${f.agreesAtEnd ?? 'agrees'}`;
       console.log(`[pile] the scene, ${copier}: ${line}`);
@@ -190,13 +205,12 @@ describe('the client meeting the pile', () => {
       expect(f.asked, line).toEqual([]);
       expect(f.checksumMismatches, line).toBe(0);
       expect(f.members, line).toEqual(f.serverMembers);
-      // NOT TO THE BIT (builder 9, found here): the server's island stepped EVERY member while its pile was in a contact the
+      // AND TO THE BIT, BY THE SERVER'S SCHEDULE (request contact-docking-6; protocol 9's `stepped` record; builder 10).
+      // Before it (builder 9, found here): the server's island stepped EVERY member while its pile was in a contact the
       // replica does not solve, where the replica's island advanced on rails; the piloted capsule 60 m off, in no contact,
-      // ends 4 steps short of the server's and its parts' temperatures differ. REQUEST contact-docking-6 AND THE LEAD'S
-      // DECISION (docs/requests/contact-docking-6.decision.md: the schedule of steps goes into the operations' log, the
-      // stream carries it, the replica follows it); until those commits land the difference is asserted to EXIST, so
-      // that the case turns red the day it is gone, to be restated with `agreesAtEnd` null.
-      expect(f.agreesAtEnd, `while request contact-docking-6 is open; ${line}`).not.toBeNull();
+      // ended 4 steps short of the server's and its parts' temperatures differed. The replica now advances every tick whose
+      // schedule it has been sent by that schedule (tests/unit/client/schedule.test.ts holds every settled control tick).
+      expect(f.agreesAtEnd, line).toBeNull();
     }, 120_000);
   }
 
