@@ -1,0 +1,111 @@
+/**
+ * A VERSION-3 ISLAND BLOB, WRITTEN BY THE CODEC OF BEFORE THE STEP TO VERSION 4 (request contact-docking-5: the
+ * island tells a copy the directory COMMITTED from one that was admitted and never reserved; an island is restored
+ * from stored bytes after a rollout, as fixtures/island-v1.bin and island-v2.bin are for the steps before).
+ *
+ * `fixtures/island-v3.bin` was written on the working tree of commit e3c6f58b, whose src/sim is the last with
+ * `ISLAND_CODEC_VERSION` 3, by that code: no build after the step can write one. `fixtures/island-v3.json` says what
+ * is in it (a station and a crew ferry five ticks after HER UNDOCK, the station protected by the host; the mission's
+ * stack 2 km off five ticks after ITS STAGE; THREE ADMITTED COPIES - one the directory committed, which version 3 is
+ * told as 'none', one 'granted', one admitted and never reserved, 'none' too; the seats; four inputs queued, a
+ * protect and a reservation among them), its tick, the hash of its version-3 body, which members the weld rule of
+ * the writing code may take (`weldable`), and how the writing code flew the island on for 600 ticks. The writer is
+ * kept as out/scratch/contact-docking/b11/write-v3-fixture.test.ts (scratch).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { hashLibrary } from '@/core/defs/hash';
+import { decodeIsland, islandHash, type AdvanceReport, type Island } from '@/sim/island';
+import { encodeVessel, hashBytes } from '@/sim/vessel';
+import { loadLibrary, PILOT, setup, type Setup } from './helpers';
+
+const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
+
+interface DescribedMember {
+  id: string;
+  pilot: string | null;
+  attended: boolean;
+  parts: number;
+  crafts: string[];
+  admittedFromHead: number | null;
+  reservation: string;
+  protected: boolean;
+  weldable: boolean;
+  vesselHash: string;
+}
+interface Described {
+  tick: number;
+  members: DescribedMember[];
+  seats: { accountId: string; vesselId: string | null; craftId: string | null }[];
+  nascentPairs: string[];
+  retired: string[];
+  captures: number;
+}
+interface FixtureRecord {
+  codecVersion: number;
+  defsHash: string;
+  bytes: number;
+  hashOfVersion3Body: string;
+  at: Described;
+  flownOnByTheWritingCommit: { ticks: number; events: string[]; after: Described };
+}
+
+let s: Setup;
+let bytes: Uint8Array;
+let record: FixtureRecord;
+beforeAll(async () => {
+  s = setup(await loadLibrary());
+  bytes = new Uint8Array(fs.readFileSync(path.join(dir, 'island-v3.bin')));
+  record = JSON.parse(fs.readFileSync(path.join(dir, 'island-v3.json'), 'utf8')) as FixtureRecord;
+});
+
+/** The island as the fixture's record describes one (the vessels by the hash of their codec bytes under the record's definitions hash). */
+const describeIsland = (i: Island): Described => ({
+  tick: i.tick,
+  members: i.members.map((m) => ({ id: m.vessel.id, pilot: m.pilot, attended: m.attended, parts: m.vessel.parts.length, crafts: m.vessel.crafts.map((c) => c.craftId), admittedFromHead: m.admittedFromHead, reservation: m.reservation, protected: m.protected, weldable: i.weldable(m.vessel.id), vesselHash: hashBytes(encodeVessel(m.vessel, { defsHash: record.defsHash, labels: false })) })),
+  seats: [PILOT, 'pilot-b', 'pilot-c'].map((a) => ({ accountId: a, vesselId: i.seatOf(a)?.vesselId ?? null, craftId: i.seatOf(a)?.craftId ?? null })),
+  nascentPairs: i.nascentPairs.map((p) => `${p.a} ${p.b} ${p.origin}`),
+  retired: i.retiredIds().slice(),
+  captures: i.captures.length,
+});
+
+const told = (i: Island, r: AdvanceReport): string => `${r.events.map((e) => e.type).join()} / ${r.ops.map((o) => `${o.body.op}:${o.vesselId}`).join()} / ${i.members.map((m) => `${m.vessel.id}:${m.pilot ?? '-'}`).join()} / ${i.hash()}`;
+
+describe('a version-3 island blob written by the codec of before the step to version 4 (fixtures/island-v3.bin)', () => {
+  it('is the blob its record says: version 3 in its header, its length, the hash of its body', () => {
+    expect(record.codecVersion).toBe(3);
+    expect([bytes[4], bytes[5]]).toEqual([3, 0]);
+    expect(bytes.length).toBe(record.bytes);
+    expect(islandHash(bytes)).toBe(record.hashOfVersion3Body);
+  });
+
+  it('this build decodes it to the island it was written from, the copies with their reservations and what the weld rule may take', () => {
+    const island = decodeIsland(s.deps, bytes);
+    expect(describeIsland(island)).toEqual(record.at);
+    expect(island.hash()).toBe(record.hashOfVersion3Body);
+  });
+
+  it("an island so restored steps on, tick for tick, as the same island encoded anew and decoded does - and arrives where the writing commit's code took it", () => {
+    const restored = decodeIsland(s.deps, bytes);
+    const anew = decodeIsland(s.deps, restored.encode());
+    restored.recordOps = true;
+    anew.recordOps = true;
+    const events: string[] = [];
+    const n = record.flownOnByTheWritingCommit.ticks;
+    for (let i = 0; i < n; i++) {
+      const r = restored.step();
+      for (const e of r.events) if (e.type !== 'engineIgnition' && e.type !== 'engineShutdown') events.push(`${e.type}@+${i}`);
+      const want = told(anew, anew.step());
+      expect(told(restored, r), `tick +${i}`).toBe(want);
+    }
+    expect(restored.encode()).toEqual(anew.encode());
+    if (hashLibrary(s.defs) !== record.defsHash) {
+      console.log(`fixtures/island-v3: THE DEFINITIONS CHANGED since the blob was written (${record.defsHash} then, ${hashLibrary(s.defs)} now): the continuation is not held against the writing commit's`);
+      return;
+    }
+    expect(events).toEqual(record.flownOnByTheWritingCommit.events);
+    expect(describeIsland(restored)).toEqual(record.flownOnByTheWritingCommit.after);
+  });
+});

@@ -1,0 +1,377 @@
+{
+  "what": "An island blob written by the island codec of VERSION 3 (the working tree of commit e3c6f58b, whose src/sim is the last before the codec became version 4). Never to be written again: no build after that step writes version 3 with that code.",
+  "scene": "An Atoll station (\"station\", nobody aboard, PROTECTED by the host five ticks after the undock) and a crew ferry (\"visitor\", flown by \"pilot-a\", attended), docked at the station's side port and UNDOCKED BY HER COMMAND five ticks before the blob (the nascent pair \"station visitor\", born of an undock); in the same tick the mission's stack (\"alpha\", flown by \"pilot-c\", 2 km off) FIRED ITS NEXT STAGE (nascent pairs born of a separation). THREE ADMITTED COPIES of pieces of old wrecks 300 m off, 30 m apart: \"old-a~apex-cover\" (a cover; reserved 'granted', then COMMITTED, which version 3 is told as 'none'), \"old-b~fairing#panel0\" (a fairing panel, 'granted'), \"old-c~apex-cover\" (a cover, admitted and never reserved: 'none'). QUEUED INPUTS: the ferry's levers to neutral at +6 ticks, a seat of \"pilot-b\" in the station's craft at +10, the station's protection taken back at +12, \"old-b~fairing#panel0\" told 'none' at +14. With the names block.",
+  "codecVersion": 3,
+  "defsHash": "68b82b43970510c7",
+  "bytes": 19041,
+  "hashOfVersion3Body": "0e65a94528affcd0",
+  "at": {
+    "tick": 112588900724,
+    "members": [
+      {
+        "id": "alpha",
+        "pilot": "pilot-c",
+        "attended": true,
+        "parts": 23,
+        "crafts": [
+          "alpha"
+        ],
+        "admittedFromHead": null,
+        "reservation": "none",
+        "protected": false,
+        "weldable": false,
+        "vesselHash": "966f4d641dfda74f"
+      },
+      {
+        "id": "alpha~fairing#panel0",
+        "pilot": null,
+        "attended": false,
+        "parts": 1,
+        "crafts": [
+          "alpha.fairing#panel0"
+        ],
+        "admittedFromHead": null,
+        "reservation": "none",
+        "protected": false,
+        "weldable": true,
+        "vesselHash": "9300ed7c5cf5f704"
+      },
+      {
+        "id": "alpha~fairing#panel1",
+        "pilot": null,
+        "attended": false,
+        "parts": 1,
+        "crafts": [
+          "alpha.fairing#panel1"
+        ],
+        "admittedFromHead": null,
+        "reservation": "none",
+        "protected": false,
+        "weldable": true,
+        "vesselHash": "45a4c74d4a3a845b"
+      },
+      {
+        "id": "alpha~fairing#panel2",
+        "pilot": null,
+        "attended": false,
+        "parts": 1,
+        "crafts": [
+          "alpha.fairing#panel2"
+        ],
+        "admittedFromHead": null,
+        "reservation": "none",
+        "protected": false,
+        "weldable": true,
+        "vesselHash": "398e3b773775cd6d"
+      },
+      {
+        "id": "alpha~fairing#panel3",
+        "pilot": null,
+        "attended": false,
+        "parts": 1,
+        "crafts": [
+          "alpha.fairing#panel3"
+        ],
+        "admittedFromHead": null,
+        "reservation": "none",
+        "protected": false,
+        "weldable": true,
+        "vesselHash": "0610b6aa341b6981"
+      },
+      {
+        "id": "alpha~les",
+        "pilot": null,
+        "attended": false,
+        "parts": 2,
+        "crafts": [
+          "alpha.les"
+        ],
+        "admittedFromHead": null,
+        "reservation": "none",
+        "protected": false,
+        "weldable": true,
+        "vesselHash": "c33e43b1c5eab8b0"
+      },
+      {
+        "id": "old-a~apex-cover",
+        "pilot": null,
+        "attended": false,
+        "parts": 1,
+        "crafts": [
+          "old-a.apex-cover"
+        ],
+        "admittedFromHead": 41,
+        "reservation": "none",
+        "protected": false,
+        "weldable": true,
+        "vesselHash": "1993a0f449ac8a16"
+      },
+      {
+        "id": "old-b~fairing#panel0",
+        "pilot": null,
+        "attended": false,
+        "parts": 1,
+        "crafts": [
+          "old-b.fairing#panel0"
+        ],
+        "admittedFromHead": 42,
+        "reservation": "granted",
+        "protected": false,
+        "weldable": false,
+        "vesselHash": "26014c456180956a"
+      },
+      {
+        "id": "old-c~apex-cover",
+        "pilot": null,
+        "attended": false,
+        "parts": 1,
+        "crafts": [
+          "old-c.apex-cover"
+        ],
+        "admittedFromHead": 43,
+        "reservation": "none",
+        "protected": false,
+        "weldable": true,
+        "vesselHash": "392113487dc917e1"
+      },
+      {
+        "id": "station",
+        "pilot": null,
+        "attended": false,
+        "parts": 13,
+        "crafts": [
+          "station"
+        ],
+        "admittedFromHead": null,
+        "reservation": "none",
+        "protected": true,
+        "weldable": false,
+        "vesselHash": "e3999ae11e6e9b3e"
+      },
+      {
+        "id": "visitor",
+        "pilot": "pilot-a",
+        "attended": true,
+        "parts": 10,
+        "crafts": [
+          "visitor"
+        ],
+        "admittedFromHead": null,
+        "reservation": "none",
+        "protected": false,
+        "weldable": false,
+        "vesselHash": "9c0902477448ef6b"
+      }
+    ],
+    "seats": [
+      {
+        "accountId": "pilot-a",
+        "vesselId": "visitor",
+        "craftId": "visitor"
+      },
+      {
+        "accountId": "pilot-b",
+        "vesselId": null,
+        "craftId": null
+      },
+      {
+        "accountId": "pilot-c",
+        "vesselId": "alpha",
+        "craftId": "alpha"
+      }
+    ],
+    "nascentPairs": [
+      "station visitor undock",
+      "alpha alpha~les separation",
+      "alpha alpha~fairing#panel0 separation",
+      "alpha alpha~fairing#panel1 separation",
+      "alpha alpha~fairing#panel2 separation",
+      "alpha alpha~fairing#panel3 separation"
+    ],
+    "retired": [],
+    "captures": 1
+  },
+  "flownOnByTheWritingCommit": {
+    "ticks": 600,
+    "events": [],
+    "after": {
+      "tick": 112588901324,
+      "members": [
+        {
+          "id": "alpha",
+          "pilot": "pilot-c",
+          "attended": true,
+          "parts": 23,
+          "crafts": [
+            "alpha"
+          ],
+          "admittedFromHead": null,
+          "reservation": "none",
+          "protected": false,
+          "weldable": false,
+          "vesselHash": "a2e228b2c9961aec"
+        },
+        {
+          "id": "alpha~fairing#panel0",
+          "pilot": null,
+          "attended": false,
+          "parts": 1,
+          "crafts": [
+            "alpha.fairing#panel0"
+          ],
+          "admittedFromHead": null,
+          "reservation": "none",
+          "protected": false,
+          "weldable": true,
+          "vesselHash": "d82b1daa2e3e263e"
+        },
+        {
+          "id": "alpha~fairing#panel1",
+          "pilot": null,
+          "attended": false,
+          "parts": 1,
+          "crafts": [
+            "alpha.fairing#panel1"
+          ],
+          "admittedFromHead": null,
+          "reservation": "none",
+          "protected": false,
+          "weldable": true,
+          "vesselHash": "70a771d8ab4d1947"
+        },
+        {
+          "id": "alpha~fairing#panel2",
+          "pilot": null,
+          "attended": false,
+          "parts": 1,
+          "crafts": [
+            "alpha.fairing#panel2"
+          ],
+          "admittedFromHead": null,
+          "reservation": "none",
+          "protected": false,
+          "weldable": true,
+          "vesselHash": "66e918a172ccea0a"
+        },
+        {
+          "id": "alpha~fairing#panel3",
+          "pilot": null,
+          "attended": false,
+          "parts": 1,
+          "crafts": [
+            "alpha.fairing#panel3"
+          ],
+          "admittedFromHead": null,
+          "reservation": "none",
+          "protected": false,
+          "weldable": true,
+          "vesselHash": "08456f2c9817b09c"
+        },
+        {
+          "id": "alpha~les",
+          "pilot": null,
+          "attended": false,
+          "parts": 2,
+          "crafts": [
+            "alpha.les"
+          ],
+          "admittedFromHead": null,
+          "reservation": "none",
+          "protected": false,
+          "weldable": true,
+          "vesselHash": "6f8d88e37f7a9dc1"
+        },
+        {
+          "id": "old-a~apex-cover",
+          "pilot": null,
+          "attended": false,
+          "parts": 1,
+          "crafts": [
+            "old-a.apex-cover"
+          ],
+          "admittedFromHead": 41,
+          "reservation": "none",
+          "protected": false,
+          "weldable": true,
+          "vesselHash": "a584f80b08ed1d7a"
+        },
+        {
+          "id": "old-b~fairing#panel0",
+          "pilot": null,
+          "attended": false,
+          "parts": 1,
+          "crafts": [
+            "old-b.fairing#panel0"
+          ],
+          "admittedFromHead": 42,
+          "reservation": "none",
+          "protected": false,
+          "weldable": true,
+          "vesselHash": "9c60309e4fc540ec"
+        },
+        {
+          "id": "old-c~apex-cover",
+          "pilot": null,
+          "attended": false,
+          "parts": 1,
+          "crafts": [
+            "old-c.apex-cover"
+          ],
+          "admittedFromHead": 43,
+          "reservation": "none",
+          "protected": false,
+          "weldable": true,
+          "vesselHash": "bf185736789fa060"
+        },
+        {
+          "id": "station",
+          "pilot": "pilot-b",
+          "attended": true,
+          "parts": 13,
+          "crafts": [
+            "station"
+          ],
+          "admittedFromHead": null,
+          "reservation": "none",
+          "protected": false,
+          "weldable": false,
+          "vesselHash": "c8b2f91df0e65677"
+        },
+        {
+          "id": "visitor",
+          "pilot": "pilot-a",
+          "attended": true,
+          "parts": 10,
+          "crafts": [
+            "visitor"
+          ],
+          "admittedFromHead": null,
+          "reservation": "none",
+          "protected": false,
+          "weldable": false,
+          "vesselHash": "9bf1ad5800c5d3f5"
+        }
+      ],
+      "seats": [
+        {
+          "accountId": "pilot-a",
+          "vesselId": "visitor",
+          "craftId": "visitor"
+        },
+        {
+          "accountId": "pilot-b",
+          "vesselId": "station",
+          "craftId": "station"
+        },
+        {
+          "accountId": "pilot-c",
+          "vesselId": "alpha",
+          "craftId": "alpha"
+        }
+      ],
+      "nascentPairs": [],
+      "retired": [],
+      "captures": 1
+    }
+  }
+}
