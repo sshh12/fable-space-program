@@ -106,7 +106,10 @@ export function opOfWire(body: IslandOpBody, stamp: number): IslandOp | null {
       // (Protocol 9: the schedule's record is no operation of the island; a replica follows it, ./schedule.ts.)
       return null;
     default:
-      return body;
+      // (Protocol 10: an `input` operation carries an island input, no operation of the island; a replica applies it
+      // with `applyInput(decodeIslandInput(body.input))`, request netcode-client-8. Before the variant exists no body has
+      // an `input` and every one is returned as before; request contact-docking-11.)
+      return 'input' in body ? null : body;
   }
 }
 

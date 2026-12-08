@@ -8,6 +8,11 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 18, RUNNING (section 23; context: about 180k tokens used): THE LEAD'S FIRST ITEM, request
+  contact-docking-11: `opOfWire`'s default arm takes an `input` body out as null (`'input' in body ? null : body`), right before
+  and after protocol 10's variant; tests/unit/sim-island/opOfWire.test.ts. Its proof on the export: RUNNING. THE QUESTION
+  (does a craft that falls hard still break after c4a1810e?): the table is built (tests/unit/docking/hardFall.ts, uncommitted),
+  before (116deefd) and after (HEAD) flown; the slots case is GREEN on 116deefd and RED on c4a1810e (`b18/slots-*.log`).
 - 2026-12-08, builder 17, LAST (section 22; context: about 230k tokens used): **BOTH ITEMS DONE; NO COMMIT TOUCHES src/sim,
   NO BYTE CHANGED.** ITEM 1: 9074a58a A PILE A HOST WELDS (request contact-docking-10 resolved, 9618f156), held on a bare
   island and through a host of both forms (the server's shared host; the client's harness's) - at least 2 welds within 5,833
@@ -3846,3 +3851,18 @@ call alone. WITHOUT: the same scenes with the method a no-op. The island's code 
   (slots 30 m, weldRing, transport, wreckStream x4, headSnapshot), as on 9074a58a. No new red.
 - NOT RUN: tests/net and the browser; tests/unit/fleet; the client's harness itself with the new scene (wreckStream's line is
   the server's builder's to restate on it).
+
+## 23. BUILDER 18 (2026-12-08): REQUEST contact-docking-11 (`opOfWire` and protocol 10's `input`), AND DOES A CRAFT THAT FALLS HARD STILL BREAK?
+
+Logs and scratch: `out/scratch/contact-docking/b18/` (git-ignored; each names its command).
+
+### 23.1 Request contact-docking-11 (the lead's first item)
+
+`opOfWire` (src/sim/island/ops.ts) ends `default: return 'input' in body ? null : body;` - the form the request asks for. No
+body of today's union has an `input` field, so every operation is returned as before (the same object); once protocol 10's
+`{ op: 'input'; input: Uint8Array }` is in `IslandOpBody` the arm takes it out as null (an island input, no operation of the
+island, as `stepped` is none; the replica applies its bytes itself). tests/unit/sim-island/opOfWire.test.ts: every one of
+today's ten bodies returned as itself, `stepped` and an `input` body built by value null, a rebase of another tick refused.
+NO GOLDEN FLIGHT OWED: `opOfWire` is called only by a replica that takes the wire's operations (src/client/net/replica.ts and
+tests); the island's own step, its operations and its bytes never call it, and the authoritative flight of test:mission has no
+wire.
