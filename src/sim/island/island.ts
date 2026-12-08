@@ -253,6 +253,8 @@ const sameNumbers = (a: readonly number[], b: readonly number[]): boolean => a.l
 const sameStrings = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 /** The canonical order of inputs (ARCHITECTURE 6.1): tick, account id, sequence. */
 export const inputOrder = (a: IslandInput, b: IslandInput): number => a.tick - b.tick || byId(a.accountId, b.accountId) || a.seq - b.seq;
+/** A `jump` to `toTick` is taken where the island (or its stamp) stands at `tick`: a whole tick after it - never into the past or nowhere. */
+export const jumpAccepted = (toTick: number, tick: number): boolean => Number.isInteger(toTick) && toTick > tick;
 const pairKey = (a: string, b: string): string => (a < b ? `${a}\n${b}` : `${b}\n${a}`);
 
 /**
@@ -382,6 +384,8 @@ export class IslandImpl implements Island {
   mode: StepMode;
   rate: number;
   mergeTick: number | null = null;
+  /** THE JUMP IN FORCE (`Island.jumpTo`; the `jump` input, island codec version 7): let go when the island stands at or past it. */
+  jumpTo: number | null = null;
   readonly counters: IslandCounters = { steps: 0, railsAdvances: 0, freeSteps: 0, probeSubsteps: 0, pairSubsteps: 0, contactPairs: 0, armedTests: 0, armedSweeps: 0, debrisDuePosition: 0, debrisDueVelocity: 0, debrisDueStill: 0, debrisDueApart: 0 };
 
   readonly frames: BodyFrames;
@@ -1715,6 +1719,7 @@ export class IslandImpl implements Island {
     }
     report.incompleteTerrain = incomplete;
     this.tick += 1;
+    this.passedJump();
     // THE SCHEDULE'S RECORD (`AdvanceReport.stepped`): this tick was integrated.
     if (this.recordOps) report.stepped = { first: this.tick - 1, count: 1 };
     this.stampAges();
@@ -3489,10 +3494,12 @@ export class IslandImpl implements Island {
     if (next) landing = Math.min(landing, next.tick);
     if (this.canonicalCut) {
       // THE CANONICAL CUT (`Island.canonicalCut`): never past the next tick of the grid of the island's rate (`nextGridTick`:
-      // a multiple of the control interval times the rate - the rate in force now, the inputs of this tick applied); and an
+      // a multiple of the control interval times the rate - the rate in force now, the inputs of this tick applied) - OR, A
+      // CLOCK'S JUMP IN FORCE (`jumpTo`, the inputs of this tick applied), past the tick it names: in place of the grid's,
+      // and nothing else (every bound below stays: the events, the merge tick, the queue, the Armed tier); and an
       // authoritative island does not land at a target short of it and of every event it knows - it stands where it
       // stands (a replica lands where its log says: `followSchedule`).
-      const grid = nextGridTick(this.tick, this.rate);
+      const grid = this.nextCutTick();
       if (landing >= grid) landing = grid;
       else if (this.mode === 'authoritative' && landing === tick && (next === null || next.tick > tick) && (this.mergeTick === null || this.mergeTick > tick)) return this.end();
     }
@@ -3572,10 +3579,25 @@ export class IslandImpl implements Island {
     // A member that was sampled before the island handed over (the anchor crossed later in the loop) is sampled again in the frame of the landing.
     for (const rec of this.active) if (sampledAbout.get(rec) !== this.bodyId) this.refreshSun(rec, target);
     this.tick = landing;
+    this.passedJump();
     this.stampAges();
     this.counters.railsAdvances++;
     this.upkeep();
     return this.end();
+  }
+
+  nextCutTick(): number {
+    // (A `jump` due where the island stands is applied first by the advance that begins now, in the canonical order: the
+    // last one it will accept is in force from here - a replica that queued its server's jump stands at the stamp with it.)
+    let jump = this.jumpTo;
+    const due = this.queue.filter((i) => i.kind === 'jump' && i.tick <= this.tick).sort(inputOrder);
+    for (const i of due) if (i.kind === 'jump' && jumpAccepted(i.toTick, this.tick)) jump = i.toTick;
+    return jump !== null && jump > this.tick ? jump : nextGridTick(this.tick, this.rate);
+  }
+
+  /** The jump in force is let go where the island stands at or past the tick it named (`Island.jumpTo`: never at or behind the island's tick). */
+  private passedJump(): void {
+    if (this.jumpTo !== null && this.tick >= this.jumpTo) this.jumpTo = null;
   }
 
   private enterRailsWarp(): void {
@@ -3613,6 +3635,9 @@ export class IslandImpl implements Island {
     // AN INPUT A REPLICA DOES NOT APPLY (`INPUT_REPLICATION`, 'authoritative') is refused at once, whatever its tick: not queued.
     const replicaRefusal = this.replicaRefuses(input);
     if (replicaRefusal !== null) return { appliedTick: this.tick, accepted: false, reason: replicaRefusal };
+    // A JUMP INTO THE PAST OR NOWHERE (its `toTick` not a whole number, or not after its own tick) is refused when it is
+    // given, at once and not queued: what can be refused then is (a refused jump forces no landing).
+    if (input.kind === 'jump' && !jumpAccepted(input.toTick, input.tick)) return { appliedTick: this.tick, accepted: false, reason: 'Invalid jump' };
     if (input.tick > this.tick) {
       this.queue.push(input);
       return { appliedTick: input.tick, accepted: true };
@@ -3663,12 +3688,14 @@ export class IslandImpl implements Island {
     let due = false;
     for (const i of this.queue) {
       if (i.tick > this.tick) continue;
+      // (The table's column: a kind that steps when due whatever becomes of it; one that never steps - a jump - is no reason.)
+      const steps = INPUT_REPLICATION[i.kind].steps;
+      if (steps === 'never') continue;
       due = true;
-      // (The table's column: a kind that steps when due whatever becomes of it.)
-      if (INPUT_REPLICATION[i.kind].steps === 'always') return true;
+      if (steps === 'always') return true;
     }
     if (!due) return false;
-    for (const i of this.queue) if (i.tick <= this.tick && !this.refusedAtTheHelm(i)) return true;
+    for (const i of this.queue) if (i.tick <= this.tick && INPUT_REPLICATION[i.kind].steps === 'accepted' && !this.refusedAtTheHelm(i)) return true;
     return false;
   }
 
@@ -3716,8 +3743,8 @@ export class IslandImpl implements Island {
     // (Whatever changes a member otherwise than its step under its controls does voids what is known of a replica's copy:
     // of every member; where the island follows the break-ups, of the member the input is about, `inputVoids`. A `settle`
     // and a `clearing` change no vessel - a member's mode and conic, a pair of the list - and void nothing, as the host's
-    // calls they were did not.)
-    if (input.kind !== 'controls' && input.kind !== 'settle' && input.kind !== 'clearing') {
+    // calls they were did not; nor does a `jump`, which changes where the island lands next and no member.)
+    if (input.kind !== 'controls' && input.kind !== 'settle' && input.kind !== 'clearing' && input.kind !== 'jump') {
       if (this.following()) this.inputVoids(input);
       else this.voidShadows();
     }
@@ -3957,6 +3984,12 @@ export class IslandImpl implements Island {
         this.clearPair(input.a, input.b, input.on, input.sinceTick);
         return ok;
       }
+      case 'jump':
+        // (The island stands at or past the tick it names: nothing to land - refused, changing nothing. Never so for a
+        // queued one when it comes due: it was given before its `toTick`, and the island lands at its stamp.)
+        if (!jumpAccepted(input.toTick, this.tick)) return refuse('Invalid jump');
+        this.jumpTo = input.toTick;
+        return ok;
     }
   }
 
@@ -3973,6 +4006,7 @@ export class IslandImpl implements Island {
       case 'command':
       case 'settle':
       case 'clearing':
+      case 'jump':
         // Nothing of another member's vessel, and of its own nothing a replica is not given the same way (a command is seen to where it is executed).
         return;
       case 'seat':

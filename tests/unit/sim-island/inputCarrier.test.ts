@@ -191,16 +191,18 @@ describe("the island's own input encoding: encodeIslandInput / decodeIslandInput
     out.push(input(TICK0 + 7, { kind: 'command', vesselId: 'alpha', command: { kind: 'sasMode', mode: 'retrograde' } }));
     out.push(input(TICK0 + 7, { kind: 'command', vesselId: 'alpha', command: { kind: 'armPort', portId: 'alpha/port', armed: true } }));
     out.push(input(TICK0 + 7, { kind: 'reservation', vesselId: 'gamma', state: 'committed' }, DIRECTORY));
+    // ISLAND CODEC VERSION 7: a clock's jump (its flights: tests/unit/docking/jump.test.ts).
+    out.push(input(TICK0 + 7, { kind: 'jump', toTick: TICK0 + 432_007 }, HOST));
     return out;
   };
 
-  it('every kind of the table round-trips (`settle` and `clearing` among them); the version written is the codec\'s (6); and the bytes after it are the input as an island blob writes it queued - ONE encoding', () => {
+  it('every kind of the table round-trips (`settle`, `clearing` and `jump` among them); the version written is the codec\'s (7); and the bytes after it are the input as an island blob writes it queued - ONE encoding', () => {
     const all = samples();
     expect(new Set(all.map((i) => i.kind))).toEqual(new Set(Object.keys(INPUT_REPLICATION)));
     for (const x of all) {
       const bytes = encodeIslandInput(x);
       expect([bytes[0], bytes[1]]).toEqual([ISLAND_CODEC_VERSION, 0]);
-      expect(ISLAND_CODEC_VERSION).toBe(6);
+      expect(ISLAND_CODEC_VERSION).toBe(7);
       expect(decodeIslandInput(bytes), x.kind).toEqual(x);
       // The island's queue holds the same bytes.
       const island = scene();
@@ -215,9 +217,9 @@ describe("the island's own input encoding: encodeIslandInput / decodeIslandInput
     }
   });
 
-  it('a reader takes every version the island codec reads (1 to 6), each as it meant then; it refuses what it does not read, and an older version is not written with what it cannot state', () => {
+  it('a reader takes every version the island codec reads (1 to 7), each as it meant then; it refuses what it does not read, and an older version is not written with what it cannot state', () => {
     const lever = input(TICK0 + 3, { kind: 'controls', vesselId: 'alpha', controls: controls({ yaw: 0.125 }), sasHold: null });
-    for (const v of [1, 2, 3, 4, 5, 6] as const) {
+    for (const v of [1, 2, 3, 4, 5, 6, 7] as const) {
       const bytes = encodeIslandInput(lever, v);
       expect([bytes[0], bytes[1]]).toEqual([v, 0]);
       expect(decodeIslandInput(bytes)).toEqual(lever);
@@ -248,6 +250,17 @@ describe("the island's own input encoding: encodeIslandInput / decodeIslandInput
     const queued = scene();
     expect(queued.applyInput(input(TICK0 + 9, { kind: 'clearing', a: 'alpha', b: 'beta', on: true, sinceTick: TICK0 }, HOST)).accepted).toBe(true);
     refused(() => encodeIsland(queued as IslandImpl, true, 5), 'format', /clearing input queued is not written in version 5/);
+    // A jump (version 7): not written in 6, not read as 6; an island with one queued, or in force, not written in 6.
+    const jump = input(TICK0 + 9, { kind: 'jump', toTick: TICK0 + 7_209 }, HOST);
+    refused(() => encodeIslandInput(jump, 6), 'format', /jump input.*version 6/);
+    const jump6 = encodeIslandInput(jump);
+    jump6[0] = 6;
+    refused(() => decodeIslandInput(jump6), 'format', /jump input.*version 6/);
+    const jumping = scene();
+    expect(jumping.applyInput(jump).accepted).toBe(true);
+    refused(() => encodeIsland(jumping as IslandImpl, true, 6), 'format', /jump queued is not written in version 6/);
+    expect(jumping.applyInput(input(jumping.tick, { kind: 'jump', toTick: TICK0 + 7_209 }, HOST)).accepted).toBe(true);
+    refused(() => encodeIsland(jumping as IslandImpl, true, 6), 'format', /jump in force is not written in version 6/);
     const good = encodeIslandInput(lever);
     // A version this build does not read.
     for (const v of [0, ISLAND_CODEC_VERSION + 1]) {
@@ -268,10 +281,12 @@ describe("the island's own input encoding: encodeIslandInput / decodeIslandInput
 });
 
 describe('INPUT_REPLICATION: what a replica does with each kind', () => {
-  it('the table: every kind is applied by a replica but the destruct, which is authoritative-only; only the levers and the reference step only when accepted', () => {
+  it('the table: every kind is applied by a replica but the destruct, which is authoritative-only; only the levers and the reference step only when accepted; only the jump never steps', () => {
     expect(Object.entries(INPUT_REPLICATION).filter(([, r]) => r.replica === 'authoritative').map(([k]) => k)).toEqual(['destruct']);
     expect(Object.entries(INPUT_REPLICATION).filter(([, r]) => r.steps === 'accepted').map(([k]) => k)).toEqual(['controls', 'reference']);
-    expect(new Set(APPLIED.map((c) => c.input(scene()).i.kind))).toEqual(new Set(Object.keys(INPUT_REPLICATION).filter((k) => k !== 'destruct')));
+    expect(Object.entries(INPUT_REPLICATION).filter(([, r]) => r.steps === 'never').map(([k]) => k)).toEqual(['jump']);
+    // (The jump's flights - one landing, no step, the replica one hash with its server - are tests/unit/docking/jump.test.ts.)
+    expect(new Set(APPLIED.map((c) => c.input(scene()).i.kind))).toEqual(new Set(Object.keys(INPUT_REPLICATION).filter((k) => k !== 'destruct' && k !== 'jump')));
   });
 
   for (const c of APPLIED) {

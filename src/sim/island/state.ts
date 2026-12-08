@@ -5,7 +5,7 @@
  * objects.
  *
  * WHAT IS IN IT: everything `encode` writes that is not the island's shape. The tick, the rate, the pending
- * merge tick, the rails-warp flag, the reference orbit; of every member the island's items about it (mode and
+ * merge tick, the jump in force (`Island.jumpTo`, island codec version 7), the rails-warp flag, the reference orbit; of every member the island's items about it (mode and
  * tier, attendance, the helm's pilot, the tick of birth, the revision, the watch, regime and track flags, the
  * coast time, force-integrate, near-other, the admitted head, the reservation, the conic and its event, the host's
  * protection) and its vessel's state (src/sim/vessel/state.ts: every number, switch and enumeration a step, a command
@@ -153,6 +153,8 @@ function writeIslandItems(island: IslandImpl, b: StateBuffer): void {
   a[n++] = island.rate;
   a[n++] = island.mergeTick === null ? 0 : 1;
   a[n++] = island.mergeTick === null ? 0 : island.mergeTick;
+  a[n++] = island.jumpTo === null ? 0 : 1;
+  a[n++] = island.jumpTo === null ? 0 : island.jumpTo;
   a[n++] = island.railsWarp ? 1 : 0;
   const ref = island.reference;
   a[n++] = ref === null ? 0 : 1;
@@ -334,6 +336,8 @@ export function restoreIslandState(island: IslandImpl, s: SavedState, kept: bool
     island.tick = s.tick;
     island.rate = a[n++]!;
     island.mergeTick = a[n] !== 0 ? a[n + 1]! : null;
+    n += 2;
+    island.jumpTo = a[n] !== 0 ? a[n + 1]! : null;
     n += 2;
     island.railsWarp = a[n++] !== 0;
     const ref = island.reference;

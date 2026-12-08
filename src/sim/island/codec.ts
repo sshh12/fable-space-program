@@ -30,7 +30,7 @@ import { Reader, Writer } from '../vessel/codec';
 import { poseLeaves, sameLeaf, setVesselLeaves, vesselLeaves } from '../vessel/leaves';
 import type { IslandCommand, IslandDeps, IslandInit, IslandInput, IslandTimer, MemberMode, NascentOrigin, ReservationState, StepMode } from './api';
 import { isStateOutcome } from './api';
-import { inputOrder, type IslandImpl, type Rec, type Seat } from './island';
+import { inputOrder, jumpAccepted, type IslandImpl, type Rec, type Seat } from './island';
 import { IslandOpError } from './ops';
 import type { RailsEvent, RailsEventKind } from './rails';
 import { orbitOf } from './rails';
@@ -85,8 +85,16 @@ import { orbitOf } from './rails';
  * list states what they keep, as ids; a queued `settle` or `clearing` is not written in an older version (refused).
  * (Version 6 is one version for the lead's whole step of 2026-12-08: its items went in by two commits, nothing stored the
  * bytes between; its fixture is written from an export when the step's last change of the bytes is in.)
+ *
+ * VERSION 7 (contact-docking builder 19, 2026-12-08; request contact-docking-9, the lead's decision: A CLOCK'S JUMP IS ONE
+ * LANDING, TOLD AS AN ISLAND INPUT): ONE INPUT KIND, `jump` (its index appended to the kinds: a queued input's bytes), and
+ * after the pending merge tick in the body THE JUMP IN FORCE (`Island.jumpTo`, an optional tick as the merge tick is written).
+ * A reader of this build takes versions 1 to 7: a body of version 1 to 6 has no jump in force. WRITTEN IN AN OLDER VERSION:
+ * refused for an island with a jump in force or one queued (an older version cannot state it), as for its input alone.
+ * (island-v6.bin and island-v6b.bin record what version 6 held before this step: its queued settle and clearing, the ended
+ * ids, and an island on rails under warp.)
  */
-export const ISLAND_CODEC_VERSION = 6;
+export const ISLAND_CODEC_VERSION = 7;
 /** The first version this build reads. */
 export const ISLAND_CODEC_FIRST_VERSION = 1;
 const MAGIC = [0x46, 0x53, 0x50, 0x49]; // "FSPI"
@@ -99,8 +107,8 @@ const EVENT_KINDS: readonly RailsEventKind[] = ['soiEnter', 'soiExit', 'atmosphe
 /** (Appended to, never reordered: the index is in the bytes. 'committed' came with version 4.) */
 const RESERVATIONS: readonly ReservationState[] = ['none', 'requested', 'granted', 'denied', 'committed'];
 const TIMERS: readonly IslandTimer[] = ['socketLost', 'socketBack', 'latchEnd', 'deadManRotation', 'deadManThrottle', 'graceEnd'];
-/** (Appended to, never reordered: the index is in the bytes of a queued input. `protect` came with version 3, `settle` and `clearing` with version 6.) */
-const INPUT_KINDS: readonly IslandInput['kind'][] = ['controls', 'reference', 'command', 'seat', 'helm', 'add', 'remove', 'reservation', 'destruct', 'timer', 'rate', 'mergeAt', 'protect', 'settle', 'clearing'];
+/** (Appended to, never reordered: the index is in the bytes of a queued input. `protect` came with version 3, `settle` and `clearing` with version 6, `jump` with version 7.) */
+const INPUT_KINDS: readonly IslandInput['kind'][] = ['controls', 'reference', 'command', 'seat', 'helm', 'add', 'remove', 'reservation', 'destruct', 'timer', 'rate', 'mergeAt', 'protect', 'settle', 'clearing', 'jump'];
 /** The births of a nascent pair in the order of their byte (version 3). */
 const ORIGINS: readonly NascentOrigin[] = ['separation', 'undock'];
 /** (Appended to, never reordered: the index is in the bytes of a queued input. `armPort`, `undock` and `controlPoint` came with contact-docking.) */
@@ -231,6 +239,9 @@ function wInput(w: Writer, i: IslandInput, version: number): void {
       w.bool(i.on);
       w.f64(i.sinceTick);
       break;
+    case 'jump':
+      w.f64(i.toTick);
+      break;
   }
 }
 
@@ -283,6 +294,8 @@ function rInput(r: Reader, version: number): IslandInput {
       return { ...base, kind, vesselId: rStr(r) };
     case 'clearing':
       return { ...base, kind, a: rStr(r), b: rStr(r), on: r.bool(), sinceTick: r.f64() };
+    case 'jump':
+      return { ...base, kind, toTick: r.f64() };
   }
 }
 
@@ -292,11 +305,12 @@ function unsayable(i: IslandInput, version: number): string | null {
   if (version < 3 && i.kind === 'protect') return 'a protect input (it came with version 3)';
   if (version < 4 && i.kind === 'reservation' && i.state === 'committed') return "a reservation 'committed' (it came with version 4)";
   if (version < 6 && (i.kind === 'settle' || i.kind === 'clearing')) return `a ${i.kind} input (it came with version 6)`;
+  if (version < 7 && i.kind === 'jump') return 'a jump input (it came with version 7)';
   return null;
 }
 
 /** The island codec versions an encoder of this build writes (each for what was recorded in it; the newest by default). */
-export type IslandCodecVersion = 1 | 2 | 3 | 4 | 5 | 6;
+export type IslandCodecVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 /**
  * ONE ISLAND INPUT AS BYTES, STANDING ALONE: THE ISLAND'S OWN INPUT ENCODING (request contact-docking-8; the lead's decision on
@@ -305,9 +319,9 @@ export type IslandCodecVersion = 1 | 2 | 3 | 4 | 5 | 6;
  * CODEC VERSION it is written in (u16, as an island blob's header states it), then the input EXACTLY AS AN ISLAND BLOB OF THAT
  * VERSION WRITES A QUEUED INPUT (`wInput`: its kind, tick, account, sequence and fields) and nothing after it. So there is ONE
  * encoding of an input: the queue in an island's bytes (a checkpoint's, the journal's), and the wire's.
- * WRITTEN IN `ISLAND_CODEC_VERSION` (6). `version` writes an older one (for what was recorded in them, as `encodeIsland`),
+ * WRITTEN IN `ISLAND_CODEC_VERSION` (7). `version` writes an older one (for what was recorded in them, as `encodeIsland`),
  * refusing ('format') what that version cannot state: a seat that names her craft (2), a `protect` (3), a reservation
- * 'committed' (4), a `settle` or a `clearing` (6). Nothing of an island's own bytes changes by this.
+ * 'committed' (4), a `settle` or a `clearing` (6), a `jump` (7). Nothing of an island's own bytes changes by this.
  */
 export function encodeIslandInput(input: IslandInput, version: IslandCodecVersion = ISLAND_CODEC_VERSION): Uint8Array {
   const cannot = unsayable(input, version);
@@ -361,6 +375,9 @@ function defsHashOf(deps: IslandDeps): string {
  * and an island with a committed member is not written in one: refused; nor one with a queued input its version cannot state.)
  */
 export function encodeIsland(island: IslandImpl, names: boolean, version: IslandCodecVersion = ISLAND_CODEC_VERSION, form: IslandForm = 'authoritative'): Uint8Array {
+  if (version < 7 && (island.jumpTo !== null || island.queue.some((i) => i.kind === 'jump'))) {
+    throw new IslandOpError('format', `an island with a jump ${island.jumpTo !== null ? 'in force' : 'queued'} is not written in version ${version} (it came with version 7)`);
+  }
   if (version < 6) {
     const later = island.queue.find((i) => i.kind === 'settle' || i.kind === 'clearing');
     if (later) throw new IslandOpError('format', `an island with a ${later.kind} input queued is not written in version ${version} (it came with version 6)`);
@@ -377,6 +394,8 @@ export function encodeIsland(island: IslandImpl, names: boolean, version: Island
   wStr(b, island.bodyId);
   b.f64(island.rate);
   wOptTick(b, island.mergeTick);
+  // The jump in force (version 7).
+  if (version >= 7) wOptTick(b, island.jumpTo);
   b.bool(island.railsWarp);
   const ref = island.reference;
   b.bool(ref !== null);
@@ -840,6 +859,12 @@ export function decodeIslandInto(make: (init: IslandInit) => IslandImpl, deps: I
     if (!deps.defs.bodies[bodyId]) throw new IslandOpError('frame', `the island is about body "${bodyId}", which the library does not have`);
     const island = make({ id, tick, bodyId, mode, rate: r.f64() });
     island.mergeTick = rOptTick(r);
+    // (Version 7 states the jump in force - never at or behind the island's tick; an older body has none.)
+    if (o.version >= 7) {
+      const jumpTo = rOptTick(r);
+      if (jumpTo !== null && !jumpAccepted(jumpTo, tick)) throw new IslandOpError('format', `the jump in force (tick ${jumpTo}) is not after the island's tick ${tick}`);
+      island.jumpTo = jumpTo;
+    }
     island.railsWarp = r.bool();
     if (r.bool()) island.setReference({ r0: rVec(r), v0: rVec(r), tick: r.f64() });
     const count = r.uint();

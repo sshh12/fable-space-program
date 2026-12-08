@@ -49,6 +49,21 @@
  * landings in a second of REAL time are so bounded at any warp (30 at a whole rate, under 60 at any rate of 1 or more), and
  * both sides compute them: THE RATE IS THE ISLAND'S OWN STATE (`Island.rate`, in its bytes; changed only by the `rate`
  * input, which a replica is given as its server was).
+ *
+ * A CLOCK'S JUMP IS ONE LANDING (request contact-docking-9, the lead's decision of 2026-12-08; island codec version 7): the
+ * host gives the island a `jump` input at the jump's stamp S, where the island stands, naming the tick T the directory holds
+ * it at; from S the island's next landing under the cut is T in place of the next tick of its grid (`Island.jumpTo`, state
+ * in its bytes, which a replica is given as its server was), and from T the grid of the rate in force goes on. Before it a
+ * jump under the cut was one landing a stride (an hour at rate 1: 108,000 landings; 30 days: 7.8e7). The jump lifts the
+ * grid's bound and nothing else: the island's own events, its queued inputs, its merge tick and the records of its log
+ * still land it on the way, and it goes on to T from each. `Island.nextCutTick()` is the island's next landing of the grid,
+ * its jump in force (or due where it stands) read; `landingsBetween` reads the log's jumps (`ScheduleLog.jumps`) as it reads
+ * its rate changes.
+ * WHY NOT THE `rate` INPUT (asked by the lead first): a rate does not state a jump. Its grid is the multiples of the stride
+ * counted from tick 0, not from the stamp (a rate of (T - S) / 4 lands at T only when T is a multiple of its stride and no
+ * multiple lies between); a due `rate` input makes the island STEP ('always': a jump makes no step); it takes a second input
+ * at T to give the rate back, itself a step; and the rate is read as the clock's rate by more than the grid (the universe
+ * copies it into the islands it makes, a replica holds its server's clock rates by it).
  */
 import { CONTROL_TICKS } from '../clock';
 import type { AdvanceReport, AppliedOp, Island, SteppedRun } from './api';
@@ -87,15 +102,24 @@ export interface RateRecord {
   rate: number;
 }
 
+/** A clock's jump: a `jump` input applied at `tick` - a landing of its own - whose next landing is `toTick` (a record of the log: `ScheduleLog.jumps`). */
+export interface JumpRecord {
+  tick: number;
+  toTick: number;
+}
+
 /**
  * What a replica has been sent of its server's log: the operations in the order they were reported, and the runs
  * (`joinRuns`). Both are consumed as the replica passes them. `rates`: the island's rate changes, in tick order (a replica
  * that is given its server's `rate` inputs holds them in its own island and need not list them; the one rule reads both).
+ * `jumps`: the island's jumps, in tick order, as the rates (a replica given the `jump` inputs holds the one in force,
+ * `Island.jumpTo`).
  */
 export interface ScheduleLog {
   ops: AppliedOp[];
   runs: SteppedRun[];
   rates?: RateRecord[];
+  jumps?: JumpRecord[];
 }
 
 /** The first control tick after `tick`. */
@@ -124,23 +148,43 @@ export function nextGridTick(tick: number, rate: number): number {
  * run is complete), the stamp of an operation of the log, or the tick of a rate change - in order, each once. With an
  * empty log at rate 1: the control ticks, which is where a host lands an island that coasts. (An island's own events - a
  * conic's, an Armed member's - are found by every holder of its states alike and land it there too: they need no record.)
+ * A CLOCK'S JUMP: `jumpTo` is the jump in force at `from` (`Island.jumpTo`), and each of the log's `jumps` is one applied at
+ * its tick (a landing of its own): while a jump is in force no tick of the grid is a landing; its `toTick` is, and from
+ * there the grid of the rate in force goes on. (A jump record whose `toTick` is not after its tick is a refused one: no
+ * landing, nothing changed.)
  */
-export function landingsBetween(from: number, to: number, log: { readonly ops: readonly { tick: number }[]; readonly runs: readonly SteppedRun[]; readonly rates?: readonly RateRecord[] }, rate = 1): number[] {
+export function landingsBetween(from: number, to: number, log: { readonly ops: readonly { tick: number }[]; readonly runs: readonly SteppedRun[]; readonly rates?: readonly RateRecord[]; readonly jumps?: readonly JumpRecord[] }, rate = 1, jumpTo: number | null = null): number[] {
   const out = new Set<number>();
   const take = (t: number): void => {
     if (t > from && t <= to) out.add(t);
   };
-  // The stretches of one rate: from `from` at `rate`, and from each rate change in (from, to] at its rate.
+  // The stretches of one rate and one jump: from `from` at `rate` (and `jumpTo`), and from each rate change or jump in
+  // (from, to] (in tick order; a rate change before a jump of the same tick: they change different things).
   let start = from;
   let r = rate;
-  for (const c of [...(log.rates ?? []).filter((x) => x.tick > from && x.tick <= to), { tick: Infinity, rate: 0 }]) {
-    const end = Math.min(to, c.tick);
-    for (let t = nextGridTick(start, r); t <= end; t += cutStride(r)) out.add(t);
-    if (c.tick === Infinity) break;
+  let jump = jumpTo !== null && jumpTo > from ? jumpTo : null;
+  /** The grid's landings in (a, b] at the rate and jump in force from a: none while the jump holds past b; else its tick, then the grid from there. */
+  const grid = (a: number, b: number): void => {
+    let t0 = a;
+    if (jump !== null) {
+      if (jump > b) return;
+      out.add(jump);
+      t0 = jump;
+      jump = null;
+    }
+    for (let t = nextGridTick(t0, r); t <= b; t += cutStride(r)) out.add(t);
+  };
+  type Change = { tick: number; rate: number } | { tick: number; toTick: number };
+  const changes: Change[] = [...(log.rates ?? []), ...(log.jumps ?? [])].filter((x) => x.tick > from && x.tick <= to).sort((a, b) => a.tick - b.tick || ('rate' in a ? 0 : 1) - ('rate' in b ? 0 : 1));
+  for (const c of changes) {
+    if (!('rate' in c) && !(c.toTick > c.tick)) continue;
+    grid(start, c.tick);
     take(c.tick);
     start = c.tick;
-    r = c.rate;
+    if ('rate' in c) r = c.rate;
+    else jump = c.toTick;
   }
+  grid(start, to);
   for (const run of log.runs) {
     take(run.first);
     take(run.first + run.count);
@@ -151,11 +195,12 @@ export function landingsBetween(from: number, to: number, log: { readonly ops: r
 
 /**
  * The first landing by the canonical cut after `from`, no later than `to` (`to` when there is none before it): the grid of
- * `rate` (the island's, in force from `from` until a rate change, which is a landing of its own), a run's first tick or
- * stamp, an operation's stamp, a rate change of the log.
+ * the island (`Island.nextCutTick`: its jump in force or due now, else the grid of its rate, in force from `from` until a
+ * rate change or a jump, each a landing of its own), a run's first tick or stamp, an operation's stamp, a rate change or a
+ * jump of the log.
  */
-function nextLanding(from: number, to: number, log: ScheduleLog, rate: number): number {
-  let t = Math.min(to, nextGridTick(from, rate));
+function nextLanding(from: number, to: number, log: ScheduleLog, island: Island): number {
+  let t = Math.min(to, island.nextCutTick());
   for (const r of log.runs) {
     if (r.first > from && r.first < t) t = r.first;
     const end = r.first + r.count;
@@ -163,6 +208,7 @@ function nextLanding(from: number, to: number, log: ScheduleLog, rate: number): 
   }
   for (const o of log.ops) if (o.tick > from && o.tick < t) t = o.tick;
   for (const c of log.rates ?? []) if (c.tick > from && c.tick < t) t = c.tick;
+  for (const c of log.jumps ?? []) if (c.tick > from && c.tick < t && c.toTick > c.tick) t = c.tick;
   return t;
 }
 
@@ -178,9 +224,9 @@ export interface FollowOptions {
  * own, and goes on from there). Returns the reports of its advances; stops early on a held advance (the island waits
  * for its ground) and throws `ScheduleError` where it cannot advance on rails where the server did.
  * `{ cut: 'canonical' }`: BY THE CANONICAL CUT - every rails advance ends at the next landing (`landingsBetween`: a tick of
- * the grid of the island's rate - its own state, `Island.rate` - a run's first tick or stamp, an operation's stamp, a rate
- * change), so the replica lands at every tick of the grid however long the call, as its server (under
- * `Island.canonicalCut`) did.
+ * the grid of the island's rate - its own state, `Island.rate` - or the tick of its jump in force, `Island.jumpTo`; a run's
+ * first tick or stamp, an operation's stamp, a rate change or a jump), so the replica lands at every tick of the grid
+ * however long the call, and at a jump's tick in one advance, as its server (under `Island.canonicalCut`) did.
  */
 export function followSchedule(island: Island, log: ScheduleLog, target: number, options: FollowOptions = {}): AdvanceReport[] {
   const canonical = options.cut === 'canonical';
@@ -189,14 +235,16 @@ export function followSchedule(island: Island, log: ScheduleLog, target: number,
     while (log.ops.length > 0 && log.ops[0]!.tick <= island.tick) island.applyReported(log.ops.shift()!);
     while (log.runs.length > 0 && log.runs[0]!.first + log.runs[0]!.count <= island.tick) log.runs.shift();
     while (log.rates !== undefined && log.rates.length > 0 && log.rates[0]!.tick <= island.tick) log.rates.shift();
+    while (log.jumps !== undefined && log.jumps.length > 0 && log.jumps[0]!.tick <= island.tick) log.jumps.shift();
     const now = island.tick;
     if (now >= target) return reports;
     let report: AdvanceReport;
     if (steppedAt(log.runs, now)) report = island.step();
     else {
       let to = target;
-      // (A rails advance applies no input that changes the rate: one due here makes the island step, and its run says so.)
-      if (canonical) to = nextLanding(now, target, log, island.rate);
+      // (A rails advance applies no input that changes the rate: one due here makes the island step, and its run says so. A
+      // jump due here is applied by the advance itself, which then lands at its tick: the island's own bound.)
+      if (canonical) to = nextLanding(now, target, log, island);
       if (log.ops.length > 0) to = Math.min(to, log.ops[0]!.tick);
       for (const r of log.runs) if (r.first > now) to = Math.min(to, r.first);
       if (island.mustIntegrate()) throw new ScheduleError(now, `the replica must integrate at tick ${now}, where its server advanced on rails`);

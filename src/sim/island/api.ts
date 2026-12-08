@@ -280,7 +280,50 @@ export type IslandInput =
    * before). State in the island's bytes and hash (the clearing list). A pair made of an id that is no member is refused
    * ('No vessel'); a pair taken away that is not there changes nothing.
    */
-  | (InputBase & { kind: 'clearing'; a: string; b: string; on: boolean; sinceTick: number });
+  | (InputBase & { kind: 'clearing'; a: string; b: string; on: boolean; sinceTick: number })
+  /**
+   * A CLOCK'S JUMP (island codec version 7; request contact-docking-9, the lead's decision of 2026-12-08): FROM THIS INPUT'S
+   * TICK THE ISLAND'S NEXT LANDING IS AT `toTick`, IN ONE ADVANCE. Its result is state in the island's bytes and hash: THE JUMP
+   * IN FORCE (`Island.jumpTo`). WHAT IT MEANS, EXACTLY:
+   *  - WHO GIVES IT: THE HOST ALONE, for a jump of the island's clock (U8 `jumpToTick`, U9 an advance), stamped WHERE THE
+   *    ISLAND STANDS (its own tick, not the directory's tick of it), with `toTick` the tick the directory holds it at after the
+   *    jump. A REPLICA NEVER MAKES ONE: it applies the bytes it is carried (the `input` operation) at the stamp, as every input
+   *    of `INPUT_REPLICATION`'s 'apply'.
+   *  - WHAT IT DOES: applied at its tick S (a queued one lands the island at S, as every queued input does), the island's
+   *    next landing UNDER THE CANONICAL CUT is `toTick` (T) in place of the next tick of its grid: `advanceTo(T)` lands at T in
+   *    one rails advance, and a replica that follows the log by the cut does the same (`nextCutTick`, `landingsBetween`,
+   *    `followSchedule`). It holds until the island stands at T (or past it: there it is let go); from T the grid of the rate
+   *    in force goes on (the next landing is `nextGridTick(T, rate)`). T is a landing whether or not it is a tick of the grid.
+   *    A later jump replaces it (the last applied names the next landing). WITHOUT THE CUT IT CHANGES NO LANDING: there is no
+   *    grid to lift - an advance lands where it is asked or at the island's events, as it always did.
+   *  - IT MAKES NO STEP (`INPUT_REPLICATION` 'never'): due, or applied at once, it changes no member; a tick where only a
+   *    jump is applied is a landing (its stamp) and no run of the step schedule.
+   *  - REFUSED ('Invalid jump'), CHANGING NOTHING AND FORCING NO LANDING: a `toTick` that is not a whole number, or not after
+   *    the input's own tick (a jump into the past, or nowhere) - judged WHEN IT IS GIVEN, at once and not queued; and,
+   *    applied where the island stands, a `toTick` not after the island's tick (it stands at or past T already: nothing to
+   *    land). A queued jump is never refused when it comes due (the island stands at S, before T): no refused jump is a
+   *    landing.
+   *  - NOT REFUSED - AN INPUT QUEUED BETWEEN S AND T: it is applied at its tick. The island lands there (a queued input is a
+   *    landing, as ever), steps there when its kind steps, and GOES ON TO T: the jump stays in force. Why not refuse the jump:
+   *    the queue is state both sides hold (in the bytes; carried when queued), so both land alike at each; a refusal would
+   *    put the host back to walking the grid (the fault this cures); each costs one landing, bounded by the queue. A rate
+   *    changed there sets the grid that goes on from T.
+   *  - NOT REFUSED - A MEMBER THAT MUST INTEGRATE (under thrust, in the air, inside a margin, in a contact): the island steps
+   *    as it always does (`mustIntegrate`), the jump stays in force, and its first rails advance lands at T. Why not refuse:
+   *    whether a member must integrate changes with every step (a burn ends) - a refusal judged at S would be undone by
+   *    the next tick and is no rule a host can foresee; kept, the jump costs nothing until the island can coast, and both
+   *    sides step where the log's runs say. (A host does not land an island that must integrate: universe host.ts `land`.)
+   *  - THE GUARDS STAY - A JUMP DOES NOT FLY A CRAFT THROUGH A PLANET: it replaces the grid's bound and nothing else. A rails
+   *    advance still ends at the first of a queued input's tick, the merge tick, a member's conic event (the atmosphere's
+   *    edge, the ground: 'atmosphere', 'impact'), a member that waits for its ground (the next tick), an Armed member that
+   *    leaves the tier, a hand-over into a sphere with ground or with Armed members, and the Armed tier's look-ahead - every
+   *    bound the host's two-landing jump had before the cut (`advanceTo`) - and goes on to T from there. Those are the
+   *    island's own events: every holder of its state finds them alike (no record).
+   *  - THE STATE AT T is one rails advance's from the last landing: each member's conic sampled at T; a member still
+   *    turning turned by its body rate times the span in one rotation; one tracking its SAS hold turned from the hold at the
+   *    start to the hold at T; temperatures and resources stand, as on every rails advance.
+   */
+  | (InputBase & { kind: 'jump'; toTick: number });
 
 /**
  * The account of the input an island's own call makes (`Island.settle`, `Island.setClearing`, the host's calls of before
@@ -301,9 +344,10 @@ export interface InputReplication {
   /**
    * WHETHER AN INPUT OF THE KIND THAT COMES DUE IN AN ADVANCE MAKES THE ISLAND STEP AT ITS TICK: 'always' - accepted or
    * refused (what it will do is not judged ahead); 'accepted' - only when it will be applied (judged from what a rails
-   * advance does not change: `IslandImpl.refusedAtTheHelm`).
+   * advance does not change: `IslandImpl.refusedAtTheHelm`); 'never' - it changes no member and makes no step (the `jump`:
+   * its tick is a landing, and a rails advance applies it).
    */
-  readonly steps: 'always' | 'accepted';
+  readonly steps: 'always' | 'accepted' | 'never';
   /** What it changes of the island's state (in its bytes and hash) - or, authoritative-only, what it drives and how a replica is told the result. */
   readonly what: string;
 }
@@ -328,6 +372,8 @@ export interface InputReplication {
  * `settle` and `clearing` (ISLAND CODEC VERSION 6; request contact-docking-8, decided by the island's owner and the lead):
  * the host's calls `Island.settle` and `Island.setClearing` became inputs - both change state in the island's bytes - and
  * the two methods are thin senders of them (docs/handoff/contact-docking.md section 21).
+ * `jump` (ISLAND CODEC VERSION 7; request contact-docking-9): a clock's jump, one landing - 'apply', and 'never' steps: a
+ * replica applies it at its stamp and lands at its `toTick` in one advance as its server does (the input's own comment).
  */
 export const INPUT_REPLICATION: { readonly [K in IslandInput['kind']]: InputReplication } = {
   controls: { replica: 'apply', steps: 'accepted', what: "the levers and the hold direction latched in the helm's seat" },
@@ -345,6 +391,7 @@ export const INPUT_REPLICATION: { readonly [K in IslandInput['kind']]: InputRepl
   protect: { replica: 'apply', steps: 'always', what: "the member's protection from every weld (`Island.weldable`)" },
   settle: { replica: 'apply', steps: 'always', what: "the member's mode decided now (rails, integrated or landed) and, on rails, its conic and next event: judged from the member's state (`memberMustIntegrate`), so a replica that holds the member to the bit decides alike (one the server follows through a contact is held within the tolerances: settle a member in contact on the authoritative island only)" },
   clearing: { replica: 'apply', steps: 'always', what: 'the U5 clearing pairs (contact and capture off between the two until they are clear) with the tick each began' },
+  jump: { replica: 'apply', steps: 'never', what: "the jump in force (`Island.jumpTo`): the island's next landing under the canonical cut, in one rails advance" },
 };
 
 /** The answer to `applyInput`: where the input will be (or was) applied, and why it was refused if it was. */
@@ -771,6 +818,20 @@ export interface Island {
   readonly rate: number;
   /** A pending merge tick the island does not pass; null = none. */
   readonly mergeTick: number | null;
+  /**
+   * THE JUMP IN FORCE (island codec version 7; request contact-docking-9): the tick a `jump` input named, the island's next
+   * landing under the canonical cut in place of the next tick of its grid (`nextCutTick` of schedule.ts); null = none. State,
+   * in its bytes and its state copy; set only by the `jump` input and let go when the island stands at or past it - so
+   * never at or behind the island's tick.
+   */
+  readonly jumpTo: number | null;
+  /**
+   * THE ISLAND'S NEXT LANDING OF THE CUT'S GRID AS AN ADVANCE THAT BEGINS NOW FINDS IT: the tick of its jump in force - or of
+   * a `jump` input due at its tick, which that advance applies first - else the next tick of the grid of its rate
+   * (`nextGridTick`). What `advanceTo` under the canonical cut never passes, what a replica's `followSchedule` reads, and
+   * what a host reads for where its island's next landing of the grid is. (A read: it changes nothing.)
+   */
+  nextCutTick(): number;
   readonly counters: Readonly<IslandCounters>;
   /**
    * Journal the operations of the steps: with it set, `AdvanceReport.ops` holds every `split` and `destroy`
@@ -793,7 +854,9 @@ export interface Island {
    * makes no landing; and AN AUTHORITATIVE ISLAND DOES NOT LAND OFF THE CUT: `advanceTo(t)` with `t` short of the next
    * tick of the grid and of every event it knows before it moves (a queued input it will take - a `rate` input among
    * them, the merge tick, a conic's event) does not move - it stands where it stood, which is where its log and every
-   * replica stand too. Unset (a LocalSession): the island lands where it always landed.
+   * replica stand too. A CLOCK'S JUMP (`jumpTo`, the `jump` input; island codec version 7) puts the next landing at the tick
+   * it names in place of the grid's: one rails advance, however long. Unset (a LocalSession): the island lands where it
+   * always landed.
    */
   canonicalCut: boolean;
 
