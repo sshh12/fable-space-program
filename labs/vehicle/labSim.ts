@@ -7,7 +7,7 @@
  */
 import type { PlayerCommands } from '@/core/contracts/controls';
 import type { DefLibrary, ScenarioDef } from '@/core/contracts/defs';
-import { padOf } from '@/core/defs/sites';
+import { padLocationOf, padOf } from '@/core/defs/sites';
 import type { LocalSession, SessionDebug } from '@/core/contracts/session';
 import type { CraftSnapshot, ModuleState, PartSnapshot, SimEvent, SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
 import { createFakeSim, type FakeScene } from '@/core/fakes/fakeSim';
@@ -19,8 +19,8 @@ import { fairingPanelOf } from '@/render/vehicle/vesselFeature';
 import { assembleVessel, setModuleStateForLab, splitForStage, vesselPartSnapshots, type Vessel } from '@/sim/vessel/public';
 
 export type LabPlace =
-  /** Standing on the launch mount of a site: lowest point at pad elevation + clamp height. */
-  | { kind: 'pad'; siteId: string; padElevation: number }
+  /** Standing on the launch mount of a pad of a site (absent: its first pad): lowest point at pad elevation + clamp height. */
+  | { kind: 'pad'; siteId: string; padId?: string; padElevation: number }
   /** Lowest point at `height` above the reference radius of a body. */
   | { kind: 'ground'; bodyId: string; latDeg: number; lonDeg: number; height: number; headingDeg: number }
   /** Where the FakeSim scene puts its vessel; attitude: nose across the sun line, dorsal side to the zenith. */
@@ -318,13 +318,15 @@ export class VehicleLabSim implements LocalSession {
     }
     const bodyId = place.kind === 'pad' ? this.defs.sites[place.siteId]!.bodyId : place.bodyId;
     const site = place.kind === 'pad' ? this.defs.sites[place.siteId]! : null;
-    const lat = site ? site.location.latDeg : (place as { latDeg: number }).latDeg;
-    const lon = site ? site.location.lonDeg : (place as { lonDeg: number }).lonDeg;
+    const padId = place.kind === 'pad' ? place.padId : undefined;
+    const at = site ? padLocationOf(site, padId) : null;
+    const lat = at ? at.latDeg : (place as { latDeg: number }).latDeg;
+    const lon = at ? at.lonDeg : (place as { lonDeg: number }).lonDeg;
     const body = snap.bodies.find((b) => b.id === bodyId)!;
     const { east, north, up } = enuAt(body.qFixedToRoot, latLonToDir(lat * DEG, lon * DEG));
     const radius = this.defs.bodies[bodyId]!.radius;
-    const baseHeight = place.kind === 'pad' ? place.padElevation + padOf(site!).mountHeight : place.height;
-    const az = (place.kind === 'pad' ? padOf(site!).azimuthDeg : place.headingDeg) * DEG;
+    const baseHeight = place.kind === 'pad' ? place.padElevation + padOf(site!, padId).mountHeight : place.height;
+    const az = (place.kind === 'pad' ? padOf(site!, padId).azimuthDeg : place.headingDeg) * DEG;
     // Ventral side (-Z) faces the pad azimuth; +Y up.
     const z = v3.neg(v3.add(v3.scale(east, Math.sin(az)), v3.scale(north, Math.cos(az))));
     const x = v3.cross(up, z);

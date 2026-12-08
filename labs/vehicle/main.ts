@@ -14,6 +14,7 @@
  *   env=day|night|orbit|moon|void lab environment (default from the scene)
  *   site=0|1                      launch complex (default 1 on the pad)
  *   launchsite=<siteId>           the site whose first pad the stack stands on (default the library's first site)
+ *   launchpad=<padId>             the pad of that site the stack stands on instead of its first
  *   sitepads=<padId,...>          the launch complex has only these pads of every site (default all: a pad alone
  *                                 is the measure of what its neighbours cost, vehicle.perf.spec.ts)
  *   slab=0|1                      concrete test slab under a 'ground' placement (default 1)
@@ -36,6 +37,7 @@
 import { firstPresentableVehicleId } from '@/core/access/presentable';
 import type { RenderFeature } from '@/core/contracts/render';
 import { homeBodyId } from '@/core/defs/home';
+import { padOf } from '@/core/defs/sites';
 import { boxMesh, type MeshBatch, type ModelHandle, type TextureUploadStats, coreOf } from '@/render/core';
 import { createLabApp, createLabPlanetFeature, type LabApp } from '@/render/core/lab';
 import { createSiteFeature, createVesselVisualFeature, materialDef, type SiteFeature, type VesselVisualFeature } from '@/render/vehicle';
@@ -231,7 +233,11 @@ async function boot(): Promise<void> {
       const siteId = params.get('launchsite') ?? Object.keys(defs.sites)[0]!;
       if (!defs.sites[siteId]) throw new Error(`launchsite: no site "${siteId}"`);
       let place: LabPlace;
-      if (placeKind === 'pad') place = { kind: 'pad', siteId, padElevation: 0 };
+      if (placeKind === 'pad') {
+        const padId = params.get('launchpad') ?? undefined;
+        if (padId !== undefined) padOf(defs.sites[siteId]!, padId);
+        place = { kind: 'pad', siteId, ...(padId !== undefined ? { padId } : {}), padElevation: 0 };
+      }
       else if (placeKind === 'ground') {
         // (BY ROLE: the ground at home is the site's body, the lunar ground its moon; not the root of the body tree and its child.)
         const site = defs.sites[siteId]!;
