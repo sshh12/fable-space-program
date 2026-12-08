@@ -90,6 +90,19 @@ STATE (the newest line is the truth):
   is unanswered (compared later, never skipped while the ring holds it). The lead named the canonical cut (below), and
   its item 3 asks the 18 flights with 0 unexplained: this cause is not the cut's (proven above), so it is cured here and
   said so; the flights on that commit are below.
+- THE LINES ON 337ecbc2 (each at-head through the CPU gate, `b11/final.sh`, logs `b11/*-337ecbc2.*`; THE STAMPS' CUT, the
+  canonical cut not built - below), BOTH STREAMS (stated: the server's default; compact: `NET_CONTACT=compact,withhold`):
+  the unit suite 36 files, 328 passed, 2 skipped, EACH STREAM (lostWord green on both; weldCut green on both); THE TWO
+  PILOTS 0 unexplained on both (stated: Ann 0 of 3,166 with 8 `afterMerge` within the tolerance, the largest 1.65e-6 m and
+  5.26e-9 m/s; Bob 0 of 3,191, 1 at an island's entry; compact: Ann 0 of 3,166, afterMerge 0; Bob 0 of 3,191);
+  SEEDS 0 TO 99: 100 runs, 0 with a fault, each stream (stated: 252 of 2,779 outcomes overtaken - its known fault, not
+  cured - 6 resyncs in 5 staging runs; compact: 0 of 2,959, 0 resyncs); THE 18 SOLO FLIGHTS: 18 of 18 completed, 400,366
+  SETTLED CONTROL TICKS, 0 UNEXPLAINED (7 at an operation, 496 under the rest count, 0 at an entry), 0 resyncs, 0
+  reversals, 0 corrections beyond tolerance outside a stall's second, EACH STREAM - the count against 401,202 is the
+  stream's (proven above: the same ticks in the twelve flights without stalls; the six with stalls compared at other
+  moments because the records add units to a link that stalls per unit; ..904 of the touchdown at rtt300-stalls is still
+  compared, after its answer, and is the server's); THE OBSERVED FLIGHT 2 of 2 each stream (coasting beyond 20 km 1.178 m,
+  1.214 m with the reach raised; near-tier thrust 2.570 m; the same as builder 10's).
 - THE CANONICAL CUT: NAMED BY THE LEAD - contact-docking's 0563925c (`landingsBetween`, `followSchedule(.., { cut:
   'canonical' })`, `Island.canonicalCut`), request netcode-client-9; THE HOST'S SIDE (request universe-directory-40) IS
   OPEN (its builder has uncommitted work in src/universe/host.ts). ITEM 3 NOT DONE - TRIED AND TAKEN BACK (the diff:
