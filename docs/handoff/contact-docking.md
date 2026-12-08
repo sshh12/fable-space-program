@@ -8,6 +8,16 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 11, LAST (section 16; the table 15.1 true to its last row): **c5b034cf CRAFT SOVEREIGNTY** (what a
+  command may do changes), **bc35132b** request server-persistence-15's leftovers, **796d1fde** `followOps`' catch and
+  `replicaAgrees`' island items. GOLDEN FLIGHTS ON THE EXPORTS of 99ad1b1f, c5b034cf and 796d1fde: 38 of 39 each, the step
+  count and the state hash passed, the one red the tile identity. GATE ON 796d1fde (gate-796d1fde.log): 246 files, 1,876
+  passed, 9 red - the known (transport proxy, wreckStream :375 :506 :537, headSnapshot, the client's two pilots) AND A NEW
+  RED OF ANOTHER PACKAGE, BY c5b034cf: `tests/universe/docking-rows.test.ts:111` `expect(f.done).toBe(true)` (and :142):
+  the docking pilot no longer arms the target's port and fails at the start of the tandem scenario whose target port is
+  not armed - **requests universe-directory-39 and netcode-client-7 filed** (arm it in the start: `armTargetPort`).
+  NOT DONE: finding [6] / B16 (the docking pilot's controller and its six cases), finding [5]'s profile and cuts, the
+  `outcomeLost` fuzz, `retired` bounded, the whole member blob in `replicaAgrees` (16.4).
 - 2026-12-08, builder 11, LATER: **99ad1b1f THE STREAM CHANGES (request contact-docking-6, the island's share)**: a refused
   input forces no step; `AdvanceReport.stepped` names every step of a recording island; src/sim/island/schedule.ts
   (`followSchedule`) is the rule for both sides; the seat resends nothing from off the helm. NOT in `AdvanceReport.ops`:
@@ -2509,9 +2519,16 @@ is run on every commit that changes the island; its logs are `out/scratch/contac
 | item 2 | two shared scenes for other packages (the wreck of tens of outcomes; the pile the weld rule takes) | BUILT (builder 10) | 22c51866 | `tests/unit/docking/wreckScenes.test.ts` (2); 15.6. For wreckStream.test.ts :375 :537 and client/pile.test.ts: the other packages' to take up |
 | 8 [8] | exactly at its tolerance a part is destroyed | CURED (builder 10): within `TOLERANCE_RELATIVE_ERROR` (1e-6) of the tolerance is AT it | 6c64829e (golden flight on its export: the dangling 09e45946) | `tests/unit/docking/toleranceEdge.test.ts`: the ferry at exactly 2.5 m/s (recorded 2.5000001596) loses nothing; at 2.5 (1 + 1e-5) her port |
 | 7 [7] | `Readouts.docking` all green behind the port; [0, 0] at exactly 180 degrees | CURED (builder 10), the view only | e1821cf7 | `tests/unit/docking/readoutEdges.test.ts` (4): behind the face by more than the pair's capture range every lamp out (6 m, 0.15 m); within the range (5 cm) the envelope's, as the island judges a capture there; tail first reads 180 |
-| 6 [6] | the docking pilot: a second approach, a tumbling target, a lateral offset, a 30 degree roll (request contact-docking-4, B16) | NOT BEGUN (builder 10) | - | B17 documented for tools at `ClearingPair` (src/sim/island/api.ts, 319012cd) |
-| 5 [5] | the cost backstop bounds pairs, not time | REQUEST universe-directory-36 (builder 10); THE PROFILE NOT TAKEN | 517bd7a2 | - |
-| item 6 | craft sovereignty | NOT COMMITTED: tried and taken back (15.6) | - | - |
+| 6 [6] | the docking pilot: a second approach, a tumbling target, a lateral offset, a 30 degree roll (request contact-docking-4, B16); the docked pair's attitude after a soft capture | NOT BEGUN (builders 10 and 11): the controller (a lateral loop in the port's axes, an integral term, the gate's hysteresis, a back-off and retry, a reported failure after a stated time) and its six headless cases are not built; who holds a docked pair's attitude is not decided (16.4) | - | B17 documented for tools at `ClearingPair` (src/sim/island/api.ts, 319012cd) |
+| 5 [5] | the cost backstop bounds pairs, not time | THE BOUND IN TIME IS THE HOST'S: universe-directory built it on the island's counts (43edfe46: `workOf` = `freeSteps` + `probeSubsteps` + `pairSubsteps`, read as differences; `contactPairs` is counted too). THE PROFILE AND THE CUTS NOT DONE (builder 11, 16.4) | 517bd7a2 (the request) | - |
+| item 6 | craft sovereignty | CURED (builder 11): a pilot arms only her craft's ports and undocks only a link of her craft; a craft nobody is aboard keeps its ports as left; the three flights restated by the rule | c5b034cf (golden flight on its export: 38 of 39, the tile identity) | `tests/unit/docking/sovereignty.test.ts` (2: two piloted craft on an empty station; three piloted craft); dockingPilot.test.ts and assemblies.test.ts restated; red before on 99ad1b1f |
+| cd-5 | request contact-docking-5: a committed copy told from one never reserved | CURED (builder 11): THE ISLAND'S BYTES AND THE STREAM CHANGE, codec version 4 ('committed'); a version-3 'none' reads 'none' | 99655dbe (the v3 fixture), 5c6094c0 (golden flight on its export: 38 of 39); the universe's word: its commit on universe-directory-37 | `committedCopies.test.ts` (5), `fixtureV3.test.ts` (4) |
+| cd-6 | request contact-docking-6 (the lead's decision): where an authoritative island integrates is told | THE ISLAND'S SHARE BUILT (builder 11): a refused input forces no step; `AdvanceReport.stepped`; `followSchedule`; the seat resends nothing off the helm. THE STREAM'S AND THE CLIENT'S SHARES OPEN (universe-directory-38) | 99ad1b1f (golden flight on its export: 38 of 39) | `schedule.test.ts` (3): 12,469 and 782 member-control-ticks to the bit in the shared scenes; decoded in flight = the server; 39 refused references, 0 steps (red before on 5c6094c0: 39) |
+| 5n-a | `followOps`' bare catch | CURED (builder 11): only `TwinRefusal` is taken for "the twin did not take it" | 796d1fde | the suites (no case reaches another exception) |
+| 5n-b | `replicaAgrees` weaker than its law | PARTLY (builder 11): it holds the retired ids and the nascent pairs too. THE WHOLE MEMBER BLOB NOT HELD: four suites red with it, a leaf or an island item of members out of contact differs, not traced (said at `replicaAgrees`) | 796d1fde | `schedule.test.ts` holds whole blobs where no outcome is pending |
+| 5n-c | the `outcomeLost` fuzz delivers every operation | NOT DONE (builder 11) | - | - |
+| 5n-d | `retired` grows by one id a weld for the island's life | NOT DONE (builder 11): bounding it lets an id be issued again unless ids carry a generation the bytes state; a design, not a fix | - | - |
+| 5n-e | request server-persistence-15's leftovers | CURED (builder 11): the two names in `CONTACT_TUNING_FIELDS`, `DEBRIS_OUTCOME_TOLERANCE_DEFAULT` out, the island reads the rules' fields alone, rules.test.ts states the values | bc35132b | rules.test.ts, grindingPair.test.ts |
 
 ### 15.2 Finding [4]: how it is cured, and when a followed member is Armed
 
@@ -2730,3 +2747,70 @@ port in the tandem scenario's start (its owner's act), let the pilot arm only it
 rule, then the cases with two and three pilots. The review's other notes of item 6 (`followOps`' bare catch,
 `replicaAgrees`, the `outcomeLost` fuzz, `retired` and `kept`: `kept` is gone with 42c12e25) and the two names of
 `CONTACT_TUNING_FIELDS`: NOT BEGUN.
+
+## 16. BUILDER 11 (2026-12-08): THE CLOSE OF THE FIX ROUND - what is built, and what is not
+
+Logs and probes: `out/scratch/contact-docking/b11/` (git-ignored). Red-before runs use builder 8's
+`out/scratch/contact-docking/b8/vitest.red.config.ts` (the working tree's test file over an export's src).
+
+### 16.1 Request contact-docking-5: ISLAND CODEC VERSION 4 (99655dbe the fixture, 5c6094c0 the change)
+
+- `ReservationState` gains **'committed'** (byte 4, appended): the directory's word at a commit (U4). `IslandImpl.mergeable` =
+  `debris` (the old rule, read alike for a copy 'none' or 'committed') AND (no admitted copy, OR a copy 'committed'). The
+  outcomes' debris tolerances (`contactDue`, `contactTolerance`, the follow of a piece that left a contact) read `debris`:
+  WHEN AN OUTCOME IS DUE DID NOT CHANGE.
+- WHY VERSION 4 AND NOT AN EXTENDED 3: the layout is version 3's; what changed is what a byte means (a version-3 'none' copy
+  was a committed one or one never reserved, and since 42c12e25 version-3 bytes may be stored by servers: nothing shows
+  there are none). A reader takes 1 to 4 and READS A VERSION-3 'none' AS 'none' (the safe side: not welded until the
+  directory says 'committed'); an island with a committed copy is refused by `encodeIsland` in an older version.
+- Fixture `tests/unit/sim-island/fixtures/island-v3.bin` (written on e3c6f58b's src by
+  `out/scratch/contact-docking/b11/write-v3-fixture.test.ts`; its definitions hash is the working tree's of that hour, so
+  its continuation is not held against the writing code on another library, as island-v2's): `fixtureV3.test.ts` (4).
+- Cases `tests/unit/docking/committedCopies.test.ts` (5). The universe answered request universe-directory-37 at once
+  (its commit says 'committed'; commit-weld.test.ts green with it).
+
+### 16.2 Request contact-docking-6: WHERE AN AUTHORITATIVE ISLAND INTEGRATES IS TOLD (99ad1b1f, "THE STREAM CHANGES")
+
+- A REFUSED INPUT FORCES NO STEP: `mustIntegrate()` counts a due input only when it may be accepted
+  (`IslandImpl.dueInputMayStep`): the levers and the navball's reference of an account not at the helm of the vessel
+  named (and levers without command authority) are refused by a rails advance as by a step. Judged per input only when
+  every due input is one of those two kinds (they change no seat, helm or member); with any other kind due the step
+  stays. NOTHING NEW IS REFUSED AT THE QUEUE: an input queued for later may be made acceptable by a seat or a helm
+  queued before it. Red before on 5c6094c0: a lone capsule on rails took 39 steps for 39 refused references, and its
+  hash moved (`out/scratch/contact-docking/b11/red-before-cd6.log`).
+- THE SCHEDULE'S RECORD: `AdvanceReport.stepped` (`SteppedRun { first, count }`) for EVERY step of an island with
+  `recordOps` - no rule a replica could apply by itself sees every reason a server steps. THE RULE IN ONE PLACE:
+  src/sim/island/schedule.ts (`joinRuns`, `steppedAt`, `followSchedule`, `ScheduleError`). Not in `AdvanceReport.ops`:
+  an `AppliedOp`'s body goes into the wire's `IslandOpBody` (the lead's contract; src/universe/messages.ts:183) and a body
+  it does not have would break the universe's types. Request universe-directory-38 (the body, the stream, the protocol).
+- `PilotSeat.sendReference` and `sendHold` (src/sim/view/seat.ts) send nothing from a seat not at the helm of its craft.
+- The island's state and bytes do not change. Cases `tests/unit/docking/schedule.test.ts` (3); numbers in the table.
+- NOT DONE: the stream's and the client's shares (their builders, in that order); a cost of the record on the wire
+  (about 30 records a second while an island integrates, none on rails: the stream joins adjacent runs).
+
+### 16.3 Craft sovereignty (c5b034cf) and the review's notes (bc35132b, 796d1fde)
+
+- THE RULE (`IslandImpl.command`, the seat's craft; a seat that states none, the helm's craft): arm or disarm only a port
+  of the craft one sits in ('Not a port of your craft'); undock only a link one side of which is one's craft ('Neither
+  side of this link is your craft'). Only the helm commands (unchanged). A CRAFT WITH NOBODY ABOARD (a station its owner
+  left): its ports keep the state its owner left them in and nobody else arms or disarms them; a link between it and a
+  visitor is the visitor's to undock. Who may sit in an empty craft (and so command it) is the directory's lend policy.
+- The docking pilot arms only its own port; started docked to a port its owner did not arm, it fails in words before it
+  lets go. The tandem scenario's target port is armed by its owner in the start (`armTargetPort`, by value: a scenario
+  has no word for a port's state). tests/unit/client/docking.test.ts flies the same pilot on that scenario: its start
+  must arm the target port the same way (the client's builder's).
+- Notes: table rows 5n-a to 5n-e.
+
+### 16.4 NOT DONE by builder 11, and the way on
+
+1. FINDING [6] / B16 (the docking pilot) - not begun: the six headless cases (lateral offsets 0.3 and 1 m, rolls of 30
+   and 90 degrees, a target tumbling at 0.3 and 0.6 deg/s, a second approach after a deliberate miss) and the controller
+   they need (the lateral loop in the TARGET PORT's axes, an integral term, hysteresis on the 2.5 m gate,
+   src/pilot/dockingPilot.ts about line 330, a back-off and second approach after a miss, a failure after a stated
+   time), through the controls only. THE DOCKED PAIR'S ATTITUDE after a soft capture (0.23 deg/s): not decided; my
+   reading for the lead - the helm's SAS acts on the whole assembly once it is one vessel (hard dock); during the soft
+   capture the two are two vessels and each holds its own if its SAS is on, so a pair that turns there is a pair whose
+   SAS is off; a case would fly the capture with the ferry's SAS on and measure the rate at the hard dock.
+2. FINDING [5]'s profile (`tools/sim/pileCost.ts`) and the cuts of what is made again every step: not taken.
+3. `outcomeLost`'s fuzz that drops operations; `retired` bounded (a design: ids with a generation); the whole member
+   blob in `replicaAgrees` (four reds to trace first).
