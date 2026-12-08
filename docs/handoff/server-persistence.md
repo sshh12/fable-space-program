@@ -36,8 +36,12 @@ MISSES FIRST (builder 15, running; 09:00Z):
   case in tests/unit/net/outcomeOrder.test.ts): an island operation that names no member, so it leaves in the flush
   it was offered in, on the structural loan, never superseded or held for the cap, while the frames that wait are
   superseded; A RECORD OF FOUR TICKS IS 26 B. On the falling stack the replica was given 425 records of 1,555
-  ticks, 10,625 B; on the pile 1,493 records, 37,300 B. FIVE PILOTS UNDER THRUST WITH THE RECORDS: one run in
-  flight (item 1's series without them: 16.3 to 16.7 kB a second to the sockets, one under thrust 6.5 kB).
+  ticks, 10,625 B; on the pile 1,493 records, 37,300 B. FIVE PILOTS UNDER THRUST WITH THE RECORDS (one run, one
+  isolate, 08:54Z, served 3cd29c85, `b15/five-five-P9.json`): THE SOCKETS 20,375 B A SECOND where item 1's six runs
+  without them were 16,273 to 16,719 (+3.7 to 4.1 kB a second, about a quarter more); one under thrust 7,302 B a
+  second where it was 6,517 to 6,636 (+0.7 to 0.8 kB). That is about 0.75 to 0.8 kB a second a pilot under thrust:
+  some thirty 26-byte records a second, one a pass, since a run is joined only while no session has been handed
+  it. (vCPU 0.138, the main thread 4.1 %, as before.)
 - **THE KILL RANGES 0 TO 71 (one isolate): 70 OF 72 POINTS GREEN, TWO RED IN 36 TO 53** (`b15/kill-36-54-kill-36-K1.json`,
   served 21b0aa77): SEED 49 (a reservation, killed): 266.7 ms re-run against the row's 250 - the writer's tail of
   item 2 under load (a batch waited 277 ms for its turn, commit p50 7.2 ms, two of the gate's cpu slots and two
