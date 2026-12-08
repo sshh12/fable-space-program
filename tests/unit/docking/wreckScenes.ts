@@ -16,9 +16,10 @@
  *    GUARANTEED: IT WELDS AT LEAST ONCE (at the first control tick: the panel into the tower, the panel's id retired), AND
  *    A WELDED PIECE IS RE-BROKEN (within the first second, by a collision: the panel again, as `pile~fairing#panel0~2`).
  * HOW THE MEMBERS ENTER, EXACTLY: by `Island.add` (or the island's `add` input), which leaves a member's reservation
- * 'none'. A member entered through `UniverseHost.enter` is an admitted copy the island is told is reserved ('granted'),
- * and nothing tells it the reservation is over (request universe-directory-35): the weld rule never takes it, so the
- * pile does not weld that way until that request is answered. The wreck of tens of outcomes needs no weld.
+ * 'none'. A member entered through `UniverseHost.enter` is an admitted copy the island is told is reserved ('granted'):
+ * the weld rule takes it only once the universe has COMMITTED it (since universe-directory's 24388539 the commit tells
+ * the island 'none'; nothing at the host commits a copy on a touch yet), so the pile entered that way welds only after
+ * its pieces' commits. The wreck of tens of outcomes needs no weld.
  */
 import { DEFAULT_UNIVERSE_RULES, type UniverseRules } from '@/core/contracts/net';
 import { Prng } from '@/core/math/hash';
