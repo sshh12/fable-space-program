@@ -9,6 +9,11 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
 - BUILDER 3 (2026-12-08, from the lead's brief after builder 2's FINAL): items 1 (ocean-24, foam that is foam), 2 (the
   cliff at Madrakah from 100 m), 3 (terrain-render-13, prepare under 2.5 ms p99), 4 (terrain-render-12 B20), 5 (the
   residue pair), then the image gate (compare only). Section "Builder 3" below.
+- j7 (class gpu, one job, `logs/b3-j7-perf.log`): THE ROUND'S FOAM COSTS THE NEAR PASS ~0.25 ms AT THE SPLASHDOWN - p50
+  0.761 ms on pages with 254be65b's ocean, 1.016 ms on 8cfdcfc7 (the same job; the ceiling 0.73: the before over it too
+  under that load). The two first suspects out did not cure it; the enclosure probe (the pool) TAKEN OUT next (the
+  round's largest code); job j8 measures that pair, then j9 the image gate (compare only). The flight pair in j7 failed
+  at once ("phases to measure": wrong FLIGHT_PHASES names) - item 3 has the AFTER arm of j5 only.
 - j5 (class gpu, pages of 83ce3bcf, 3 cpu slots busy: provisional; `logs/b3-j5-perf.log`): THE OCEAN'S CEILING RED - the
   splashdown's near pass p50 1.03 ms against 0.73 (every term of the profile small: the whole pass slower); suspects
   taken out in the next commit (a run-time indexed array in oceanSurfAges, a second inlined ambient term in a debug
