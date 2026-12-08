@@ -8,6 +8,8 @@
  *   capture=1                  request fullscreen + keyboard lock on the first gesture (the app default)
  *   extraRig=1                 register an extra rig of unknown mode 'lab-orbit-cam' (kind external)
  *   node=1                     plan a 120 m/s prograde maneuver node 10 minutes ahead (orbit scenes)
+ *   burn=<left>,<since>        lab decoration of that node's burn as a flight leaves it: <left> m/s of it remaining,
+ *                              its planned start <since> s ago (the burn panel's word: done, overdue, burning)
  *   target=<bodyId>            set a target body at start
  *   targetOffset=<m>,<deg>     landing target at that distance and compass bearing (down/cross-range resolved
  *                              along the ground track; 0 without one)
@@ -377,6 +379,7 @@ async function boot(): Promise<void> {
   const throttleParam = numParam('throttle');
   const attitudeParam = params.get('attitude')?.split(',').map(Number) ?? null;
   const doseParam = params.get('dose');
+  const burnParam = params.get('burn')?.split(',').map(Number).filter(Number.isFinite) ?? null;
   const liftParam = params.get('lift');
   const metParam = params.get('met');
   const offsetParam = params.get('targetOffset')?.split(',').map(Number) ?? null;
@@ -589,6 +592,14 @@ async function boot(): Promise<void> {
       s = offsetAttitude(s, yaw ?? 0, pitch ?? 0, roll ?? 0);
     }
     if (late.thermal) s = { ...s, readouts: { ...s.readouts, maxTempFraction: 0.97, ablatorFraction: s.readouts.ablatorFraction !== null ? 0.08 : null } };
+    if (burnParam?.length === 2 && s.readouts.nodeBurn) {
+      // The next node's burn as a flight leaves it: `left` m/s of it remaining, its planned start `since` s ago.
+      const [left, since] = burnParam as [number, number];
+      const nb = s.readouts.nodeBurn;
+      const mag = Math.max(0, left);
+      const dir = nb.dvRemainingMag > 0 ? v3.scale(nb.dvRemaining, 1 / nb.dvRemainingMag) : v3.unitX();
+      s = { ...s, readouts: { ...s.readouts, nodeBurn: { ...nb, dvRemaining: v3.scale(dir, mag), dvRemainingMag: mag, timeToBurnStart: nb.burnTime === null ? null : -since, timeToNode: -since } } };
+    }
     if (params.get('failed') === '1' || late.failed) {
       // A burn-through: the shield's ablator gone, the skin past its limit, the crew lost, at the height shown.
       const r = s.readouts;

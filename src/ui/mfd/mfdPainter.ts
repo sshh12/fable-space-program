@@ -202,7 +202,7 @@ export function buildMfdPage(page: MfdPage, s: SimSnapshot, defs: DefLibrary): M
               rows: [
                 { label: 'Δv remaining', value: nb.deltaV, tone: nb.insufficient ? 'warning' : 'accent' },
                 { label: 'Burn time', value: nb.burnTime },
-                { label: 'Burn start', value: nb.startIn, tone: nb.imminent ? 'caution' : 'normal' },
+                { label: 'Burn start', value: nb.phase === 'done' ? nb.word : nb.startIn, tone: nb.imminent ? 'caution' : 'normal' },
               ],
             }
           : undefined,

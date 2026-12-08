@@ -65,6 +65,9 @@ import {
   keyHelpLineShown,
   landingTargetExpanded,
   landingTargetRows,
+  launchPanelView,
+  nodeBurnPhase,
+  LAUNCH_HINT,
   describeAirData,
   describeChuteEnvelope,
   hasGroundTrack,
@@ -83,7 +86,7 @@ import { HUD_BALL_LIP, HUD_BALL_RADIUS_FRACTION } from '../navball/navballMath';
 import type { NavballRendererImpl } from '../navball/navballRenderer';
 import { AttrSlot, bar, classFlag, el, FillSlot, Flag, hiddenFlag, hudButton, INTERACTIVE_ATTR, RevealSlot, TextSlot, ToneSlot } from './dom';
 import { HUD_CSS, HUD_STYLE_ID } from './hudStyles';
-import { showWarmRoots, type WarmState } from './warmRoots';
+import { showWarmRoots, type WarmState } from '@/core/ui/warmRoots';
 
 /**
  * Everything the HUD draws over the scene that a map label or a floating panel must keep clear of (the plates, the
@@ -136,7 +139,7 @@ export interface HudOptions {
    */
   failureActions?: readonly HudFailureAction[];
   /**
-   * Raster the HUD's later looks ahead, once, at `mount` (request flight-ui-12; warmRoots.ts and `warm` below).
+   * Raster the HUD's later looks ahead, once, at `mount` (request flight-ui-12; src/core/ui/warmRoots.ts and `warm` below).
    * Default true; false leaves it out (the flight-ui lab's `&warm=0`, the A/B of its trace).
    */
   warmAhead?: boolean;
@@ -178,7 +181,26 @@ export interface HudImpl extends Hud {
   /** Current notifications (oldest first). */
   notifications(): string[];
   /** The later looks rastered ahead at `mount` (request flight-ui-12): where that stands, for a test hook. */
-  readonly warm: Readonly<WarmState>;
+  readonly warm: Readonly<WarmState & { outside: number }>;
+  /**
+   * THE FREE AREA OF THE PICTURE (flight-view round 2; what the chase camera fits its subject in): the rectangle the
+   * HUD leaves free - below its top plates (the altimeter plate, the top-right pills), above its bottom housing (the
+   * instrument with the navball and its windows), between its side columns - in CSS pixels from the HUD root's top
+   * left, with the root's size (the picture's). Read from the HUD's own layout (the boxes' rectangles), so it holds at
+   * any window size and UI scale; the panels a flight shows and takes away (notifications, the burn panel) are not
+   * part of it. Null while the HUD is hidden or not in the page: the whole picture is free.
+   */
+  freeArea(): HudFreeArea | null;
+}
+
+/** The HUD's free area (`HudImpl.freeArea`): the picture's size and the free rectangle, CSS pixels. */
+export interface HudFreeArea {
+  width: number;
+  height: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
 
 /** Refresh rate of the numeric text readouts. */
@@ -596,7 +618,8 @@ export function createHud(opts: HudOptions): HudImpl {
   // explicit "Set <body> as target" button; a set target is a lit chip in the title (a click clears it).
   const padNone = el('span', 'pname none', ['No target']);
   const padNoneShow = hiddenFlag(padNone);
-  const padHint = el('div', 'padhint', ['Pick a target for its launch window and plane']);
+  const padHintText = new TextSlot(LAUNCH_HINT.buttons);
+  const padHint = el('div', 'padhint', [padHintText.node]);
   const padHintShow = hiddenFlag(padHint);
   const padSuggest = el('div', 'suggest');
   const padSuggestShow = hiddenFlag(padSuggest);
@@ -1140,25 +1163,16 @@ export function createHud(opts: HudOptions): HudImpl {
     // The lift vector is flown while the entry heats up (the hypersonic part); under chutes it means nothing.
     const liftRelevant = r.liftVectorUp !== null && heating;
     const showEntry = heating || chuteRelevant || liftRelevant || thermalWarn;
-    // The launch panel offers bodies: `targetBody` is the targeted body (null for a vessel or port target, which
-    // the panel neither shows as a body nor offers to replace), `noTarget` that nothing is targeted.
-    const targetBody = targetBodyOf(r);
-    const noTarget = r.target === null;
-    let targetButtonsShown = 0;
+    // The launch panel names a target one can launch to from here (model.ts `launchPanelView`: the bodies offered go
+    // round the body underfoot; a target that is the body underfoot reads as no target, with the way to pick one).
+    const launch = launchPanelView(s, defs, targetButtons.size > 0);
     for (const [id, b] of targetButtons) {
-      // The body the vessel sits on cannot be its target, and a launch target goes round that body: its plane is
-      // what a launch is timed for (the Moon from the Earth; not the Earth itself or another planet, which are
-      // attractors with a parent too once the root of the body tree is the star).
-      const allowed = id !== v?.bodyId && (v === null || defs.bodies[id]?.parent === v.bodyId);
-      b.show.set(allowed && targetBody === id);
-      b.offer.set(allowed && noTarget);
-      if (allowed) targetButtonsShown++;
+      b.show.set(launch !== null && launch.chip === id);
+      b.offer.set(launch !== null && launch.none && launch.offered.includes(id));
     }
-    const onGround = v !== null && (v.situation === 'prelaunch' || v.situation === 'landed');
-    // The launch panel shows only with something in it: a target to pick, a target, or a launch window.
-    const showPad = onGround && (targetButtonsShown > 0 || !noTarget || r.targetRelativeInclination !== null || r.launchWindow !== null);
     const nb = r.nodeBurn;
     const tBurn = nb?.timeToBurnStart ?? null;
+    const burnPhase = nodeBurnPhase(s);
     const ltExpanded = landingTargetExpanded(s, defs);
     orbitShow.set(showOrbit);
     placeAtm(showEntry ? 'entry' : showOrbit ? 'orbit' : 'own');
@@ -1174,18 +1188,20 @@ export function createHud(opts: HudOptions): HudImpl {
     ltRowsShow.set(ltExpanded);
     ltLineShow.set(!ltExpanded);
     if (r.landingTarget === null) ltCurrentRows = null;
-    padShow.set(showPad);
-    padTargetsShow.set(targetButtonsShown > 0 && targetBody !== null);
-    padNoneShow.set(targetButtonsShown > 0 && noTarget);
-    padSuggestShow.set(targetButtonsShown > 0 && noTarget);
-    padNameShow.set(targetButtonsShown === 0);
-    padHintShow.set(targetButtonsShown > 0 && noTarget);
+    padShow.set(launch !== null);
+    padTargetsShow.set(launch !== null && launch.chip !== null);
+    padNoneShow.set(launch !== null && launch.none);
+    padSuggestShow.set(launch !== null && launch.none && launch.offered.length > 0);
+    padNameShow.set(launch !== null && launch.name !== null);
+    padHintShow.set(launch !== null && launch.hint !== null);
+    if (launch?.hint) padHintText.set(LAUNCH_HINT[launch.hint]);
     relIncShow.set(r.targetRelativeInclination !== null);
     crossShow.set(r.launchWindow !== null);
     azShow.set(r.launchWindow !== null);
-    for (const [id, b] of targetButtons) b.on.set(targetBody === id);
+    for (const [id, b] of targetButtons) b.on.set(launch !== null && launch.chip === id);
     nodeShow.set(nb !== null);
-    nodeImminent.set(tBurn !== null && tBurn >= 0 && tBurn < 10);
+    // (The pulse of the last ten seconds before the start: describeNodeBurn's `imminent`.)
+    nodeImminent.set(burnPhase === 'coasting' && tBurn !== null && tBurn >= 0 && tBurn < 10);
     noticeShow.set(s.terrain.pending && r.altitudeRadar < RADAR_ALTITUDE_SWITCH);
     failedShow.set(s.mission.failed);
     failedClass.set(s.mission.failed);
@@ -1230,7 +1246,7 @@ export function createHud(opts: HudOptions): HudImpl {
     const lt = r.landingTarget;
     const st = s.staging;
     const activeStage = describeActiveStage(s);
-    const sig = `${kind}|${altMode}|${altSrc}|${landed}|${s.navball.mode}|${r.sasEnabled}|${r.sasMode}|${w.index}|${w.maxIndex}|${w.onRails}|${w.limitedBy}|${v?.bodyId}|${showOrbit}|${phase.periapsisTone}|${phase.suborbital}|${shownApsides(s).periapsis < 0}|${inAir}|${showEntry}|${heating}|${r.ablatorFraction !== null}|${r.gDose > 0}|${liftRelevant && r.liftVectorUp}|${r.chuteEnvelope}|${lt?.targetId}|${lt?.predicted?.kind}|${ltExpanded}|${hasGroundTrack(r.horizontalSpeed, r.verticalSpeed)}|${showPad}|${targetBody}|${noTarget}|${r.launchWindow !== null}|${nb === null ? '-' : tBurn === null ? 'n' : tBurn < 0 ? 'b' : 'w'}|${nb?.insufficientDeltaV}|${st.nextStage}|${st.lockout}|${st.stages.length}|${activeStage}|${s.mission.failed}`;
+    const sig = `${kind}|${altMode}|${altSrc}|${landed}|${s.navball.mode}|${r.sasEnabled}|${r.sasMode}|${w.index}|${w.maxIndex}|${w.onRails}|${w.limitedBy}|${v?.bodyId}|${showOrbit}|${phase.periapsisTone}|${phase.suborbital}|${shownApsides(s).periapsis < 0}|${inAir}|${showEntry}|${heating}|${r.ablatorFraction !== null}|${r.gDose > 0}|${liftRelevant && r.liftVectorUp}|${r.chuteEnvelope}|${lt?.targetId}|${lt?.predicted?.kind}|${ltExpanded}|${hasGroundTrack(r.horizontalSpeed, r.verticalSpeed)}|${launch === null ? '-' : `${launch.chip}|${launch.none}|${launch.hint}|${launch.name}`}|${r.launchWindow !== null}|${burnPhase}|${nb?.insufficientDeltaV}|${st.nextStage}|${st.lockout}|${st.stages.length}|${activeStage}|${s.mission.failed}`;
     textClock += dt;
     const due = textClock >= TEXT_PERIOD - 1e-4;
     if (forceText || due || sig !== lastSig) {
@@ -1238,7 +1254,7 @@ export function createHud(opts: HudOptions): HudImpl {
       forceText = false;
       lastSig = sig;
       textUpdates++;
-      updateText(s, kind, { showOrbit, inAir: inAir || showEntry, showEntry, showPad, ltExpanded });
+      updateText(s, kind, { showOrbit, inAir: inAir || showEntry, showEntry, showPad: launch !== null, ltExpanded });
     }
   }
 
@@ -1399,7 +1415,7 @@ export function createHud(opts: HudOptions): HudImpl {
     if (nbv) {
       node.dv.set(nbv.deltaV);
       node.burn.set(nbv.burnTime);
-      nodeWord.set(nbv.started ? 'Burning' : 'Burn in');
+      nodeWord.set(nbv.word);
       node.start.set(nbv.startIn);
       nodeDvTone.set(nbv.insufficient ? 'warning' : 'accent');
     }
@@ -1413,7 +1429,7 @@ export function createHud(opts: HudOptions): HudImpl {
    * waits for Chrome to compile its raster pipeline - 33 to 77 ms in the mission's `tli:align`, when the burn panel
    * pulsed and the maneuver hold came on). Once, at `mount` - before the flight's first frame on the direct path,
    * behind the title or the transit on the menu's, where the HUD itself is still hidden - WARM_VARIANTS copies of
-   * the HUD go into the page beside it as warm roots (warmRoots.ts, the shell's rule: drawn at an opacity of
+   * the HUD go into the page beside it as warm roots (src/core/ui/warmRoots.ts, the shell's rule: drawn at an opacity of
    * 0.001 for three displayed frames, then removed). Each is the live HUD's tree with EVERYTHING A FLIGHT CAN
    * SHOW LATER SHOWN: every hidden panel, row, button and notice (the burn panel, the entry panel, the landing
    * target and recovery panel with its zone, the launch panel and its target buttons, the target holds, the
@@ -1423,6 +1439,8 @@ export function createHud(opts: HudOptions): HudImpl {
    * fading notification drawn as the half-transparent layers they are in flight, every tone, and the view kinds
    * (external, map, interior; the failure banner's dimming filter and the key help each in a copy of its own).
    * The navball's canvas is not copied (WebGPU's, not rastered). The copies carry no listener, id or test id.
+   * Every box of a copy lies inside its frame (Chrome rasters nothing outside it): the left column, all of whose
+   * panels a copy shows, wraps into columns side by side (hudStyles.ts); `warm.outside` counts what does not.
    */
   const warm: WarmState = { state: opts.warmAhead === false ? 'off' : 'waiting', roots: 0, shownAt: null, removedAt: null };
   let endWarm: (() => void) | null = null;
@@ -1510,13 +1528,62 @@ export function createHud(opts: HudOptions): HudImpl {
       for (const c of copies) for (const e of Array.from(c.querySelectorAll<HTMLElement>(WARM_TOUCHED))) e.style.color = n % 2 === 1 ? 'rgb(250, 250, 250)' : 'rgb(240, 240, 240)';
     };
     endWarm = showWarmRoots(container, copies, warm, touch);
+    // What of a copy lies outside its frame, or outside the stage stack's clip, is not rastered: counted for the
+    // test hook (`warm.outside`; hudWarm.spec holds it at 0). One layout of the copies, at the mount.
+    warmOutside = 0;
+    for (const c of copies) {
+      const F = c.getBoundingClientRect();
+      const clip = c.querySelector('.stages')?.getBoundingClientRect() ?? null;
+      for (const e of Array.from(c.querySelectorAll(WARM_TOUCHED))) {
+        const r = e.getBoundingClientRect();
+        if (!(r.width > 0 && r.height > 0)) continue;
+        const inside = (b: DOMRect): boolean => r.left >= b.left - 0.5 && r.top >= b.top - 0.5 && r.right <= b.right + 0.5 && r.bottom <= b.bottom + 0.5;
+        if (!inside(F) || (clip && e.closest('.stages') && !inside(clip))) warmOutside++;
+      }
+    }
+  };
+  let warmOutside = 0;
+
+  // ------------------------------------------------------------------------- the free area of the picture
+  // (`HudImpl.freeArea`.) The boxes that bound it are sized by the window alone (every size derives from --u), so it
+  // is measured again only when the window's size or scale or the view kind changes: no layout read in other frames.
+  let freeKey = '';
+  let freeLast: HudFreeArea | null = null;
+  const freeArea = (): HudFreeArea | null => {
+    if (!visible || !root.isConnected) return null;
+    const key = `${window.innerWidth}x${window.innerHeight}|${window.devicePixelRatio}|${root.dataset['kind'] ?? ''}`;
+    if (key === freeKey) return freeLast;
+    const R = root.getBoundingClientRect();
+    const box = (e: Element): DOMRect | null => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? r : null;
+    };
+    let x0 = 0;
+    let y0 = 0;
+    let x1 = R.width;
+    let y1 = R.height;
+    const left = box(lcol);
+    if (left) x0 = Math.max(x0, left.right - R.left);
+    const right = box(rcol);
+    if (right) x1 = Math.min(x1, right.left - R.left);
+    // The top plates over the band between the columns: the altimeter plate, the top-right pills.
+    for (const e of [altPanel, tr]) {
+      const b = box(e);
+      if (b && b.right - R.left > x0 && b.left - R.left < x1) y0 = Math.max(y0, b.bottom - R.top);
+    }
+    const housing = box(bottom);
+    if (housing) y1 = Math.min(y1, housing.top - R.top);
+    freeKey = key;
+    freeLast = R.width > 0 && R.height > 0 && x1 > x0 && y1 > y0 ? { width: R.width, height: R.height, x0, y0, x1, y1 } : null;
+    return freeLast;
   };
 
   const hud: HudImpl = {
     root,
     get warm() {
-      return warm;
+      return { ...warm, outside: warmOutside };
     },
+    freeArea,
     get visible() {
       return visible;
     },

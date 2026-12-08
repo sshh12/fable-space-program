@@ -5,7 +5,7 @@
 import type { SasMode } from '@/core/contracts/controls';
 import type { DefLibrary, MilestoneRuleDef, ParachuteEnvelope } from '@/core/contracts/defs';
 import type { SimSnapshot, VesselSnapshot } from '@/core/contracts/sim';
-import { activeVesselOf, craftIdOf, craftOf, craftsOf, followedVesselOf, targetNameOf } from '@/core/access/snapshotAccess';
+import { activeVesselOf, craftIdOf, craftOf, craftsOf, followedVesselOf, targetBodyOf, targetNameOf } from '@/core/access/snapshotAccess';
 import {
   formatAltitude,
   formatApsis,
@@ -973,26 +973,64 @@ export function describeWarp(s: SimSnapshot, levels: readonly number[]): WarpVie
 
 // -------------------------------------------------------------------------------------------- node burn
 
+/**
+ * What the burn of the next node is doing (flight-view round 2: the burn panel read "BURNING T+ 2:56" with the
+ * throttle at 0 % after the injection had ended, because its word followed the node's start time alone):
+ *  - 'coasting': its start is still ahead (the panel: "Burn in T- mm:ss");
+ *  - 'burning': thrust is on and the node's burn is under way - its start has come, or some of its delta-v is
+ *    delivered (an early ignition) ("Burning T+ mm:ss", from the planned start);
+ *  - 'done': thrust is off and what remains is no more than NODE_BURN_DONE_SHARE of the node's planned delta-v
+ *    (the residual a burn leaves; "Burn done");
+ *  - 'overdue': thrust is off, its start has passed and more than that share remains - not started, or stopped
+ *    short ("Overdue T+ mm:ss").
+ * Without an engine (no burn time) the node's own time stands for the start.
+ */
+export type NodeBurnPhase = 'coasting' | 'burning' | 'done' | 'overdue';
+/** A node's burn is done once what remains of it is at most this share of its planned delta-v. */
+export const NODE_BURN_DONE_SHARE = 0.01;
+
+/** The burn panel's word for each phase. */
+export const NODE_BURN_WORD: Readonly<Record<NodeBurnPhase, string>> = { coasting: 'Burn in', burning: 'Burning', done: 'Burn done', overdue: 'Overdue' };
+
 export interface NodeBurnView {
   deltaV: string;
   burnTime: string;
+  /** The countdown to the planned start (T-), or the time since it (T+); empty once the burn is done. */
   startIn: string;
   /** True inside the last 10 s before the burn should start (the HUD pulses). */
   imminent: boolean;
-  started: boolean;
+  phase: NodeBurnPhase;
+  /** The panel's word for the phase (NODE_BURN_WORD). */
+  word: string;
   insufficient: boolean;
+}
+
+/** The phase of the next node's burn (see NodeBurnPhase); null without a node. */
+export function nodeBurnPhase(s: SimSnapshot): NodeBurnPhase | null {
+  const nb = s.readouts.nodeBurn;
+  if (!nb) return null;
+  const node = s.nodes.find((n) => n.id === nb.nodeId);
+  const planned = node ? Math.hypot(node.dv.prograde, node.dv.normal, node.dv.radial) : nb.dvRemainingMag;
+  const left = nb.dvRemainingMag;
+  const due = nb.timeToBurnStart ?? nb.timeToNode;
+  const delivered = planned > 0 ? 1 - left / planned : 0;
+  if (s.readouts.thrust > 0 && (due <= 0 || delivered >= NODE_BURN_DONE_SHARE)) return 'burning';
+  if (planned > 0 && left <= NODE_BURN_DONE_SHARE * planned) return 'done';
+  return due < 0 ? 'overdue' : 'coasting';
 }
 
 export function describeNodeBurn(s: SimSnapshot): NodeBurnView | null {
   const nb = s.readouts.nodeBurn;
-  if (!nb) return null;
+  const phase = nodeBurnPhase(s);
+  if (!nb || !phase) return null;
   const t = nb.timeToBurnStart;
   return {
     deltaV: formatDeltaV(nb.dvRemainingMag),
     burnTime: nb.burnTime === null ? 'no engine' : nb.burnTime < 10 ? `${formatNumber(nb.burnTime, 1)}${NBSP}s` : formatDuration(nb.burnTime),
-    startIn: t !== null ? formatCountdown(t) : '—',
-    imminent: t !== null && t >= 0 && t < 10,
-    started: t !== null && t < 0,
+    startIn: phase === 'done' ? '' : t !== null ? formatCountdown(t) : '—',
+    imminent: phase === 'coasting' && t !== null && t >= 0 && t < 10,
+    phase,
+    word: NODE_BURN_WORD[phase],
     insufficient: nb.insufficientDeltaV,
   };
 }
@@ -1022,6 +1060,56 @@ export function describePad(s: SimSnapshot, _defs: DefLibrary): PadView | null {
     launchAzimuth: lw ? formatBearing(lw.launchAzimuthDeg) : null,
   };
 }
+
+/**
+ * THE LAUNCH PANEL NAMES A TARGET ONE CAN LAUNCH TO FROM HERE (flight-view round 2: on the Moon's surface it read
+ * "LAUNCH · Moon", the target set since the injection being the body the craft stood on). The rule:
+ *  - the bodies OFFERED as launch targets are those that go round the body underfoot (a launch is timed for their
+ *    plane: the Moon from the Earth), never the body underfoot itself; only where targets can be set (`canPick`);
+ *  - a target that is the body underfoot is no launch target: the panel reads as without one - "No target" - with
+ *    the control to pick one: the offered bodies' buttons where there are any, else the hint that a click on a body
+ *    in the map targets it (src/map's single click; nothing new is offered - from the Moon the panel offers no body);
+ *  - any other target (a body, a craft, a port) is named, by its lit chip where it is an offered body, else by name;
+ *  - the panel shows on the ground with something in it: a body to offer, a target, a relative inclination or a
+ *    launch window. Null: the panel is not shown.
+ */
+export interface LaunchPanelView {
+  /** Bodies offered from here, in the library's order. */
+  offered: string[];
+  /** The offered body that is the target (its chip lit), or null. */
+  chip: string | null;
+  /** The target's name in the title when it is one to launch to and no chip shows it, or null. */
+  name: string | null;
+  /** "No target" in the title: nothing one can launch to is targeted (none, or the body underfoot). */
+  none: boolean;
+  /** How to pick one, under the title: 'buttons' (the offered bodies), 'map' (a click on a body there), or null. */
+  hint: 'buttons' | 'map' | null;
+}
+
+export function launchPanelView(s: SimSnapshot, defs: DefLibrary, canPick: boolean): LaunchPanelView | null {
+  const v = activeVesselOf(s);
+  if (!v || (v.situation !== 'prelaunch' && v.situation !== 'landed')) return null;
+  const r = s.readouts;
+  const offered = canPick ? Object.values(defs.bodies).filter((b) => b.gravityRole === 'attractor' && b.parent !== null && b.id !== v.bodyId && b.parent === v.bodyId).map((b) => b.id) : [];
+  const targetBody = targetBodyOf(r);
+  const underfoot = targetBody !== null && targetBody === v.bodyId;
+  const none = r.target === null || underfoot;
+  if (offered.length === 0 && none && !underfoot && r.targetRelativeInclination === null && r.launchWindow === null) return null;
+  const chip = !none && targetBody !== null && offered.includes(targetBody) ? targetBody : null;
+  return {
+    offered,
+    chip,
+    name: !none && chip === null ? (targetNameOf(s) ?? null) : null,
+    none,
+    hint: !none ? null : offered.length > 0 ? 'buttons' : canPick ? 'map' : null,
+  };
+}
+
+/** The launch panel's hint for each way of picking a target. */
+export const LAUNCH_HINT: Readonly<Record<'buttons' | 'map', string>> = {
+  buttons: 'Pick a target for its launch window and plane',
+  map: 'Pick a target in the map: click a body',
+};
 
 // ------------------------------------------------------------------------------------------- key card
 

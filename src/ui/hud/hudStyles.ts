@@ -56,6 +56,11 @@ export const HUD_CSS = /* css */ `
 .hud.hud-warm, .hud.hud-warm * { pointer-events: none !important; }
 .hud.hud-warm *:not(.toast), .hud.hud-warm *::before, .hud.hud-warm *::after { animation: none !important; transition: none !important; }
 .hud.hud-warm .node.imminent::after, .hud.hud-warm .toast.fade { opacity: 0.5 !important; }
+/* Every panel of a copy's left column is shown at once: in one column they run off the foot of the frame, and Chrome
+   rasters nothing outside it (the entry panel's bars and lines were first rastered in flight: flight-view round 2).
+   The copy's column wraps into columns side by side, each panel at the column's width, all inside the frame. */
+.hud.hud-warm .lcol { flex-wrap: wrap; height: calc(100% - var(--gap) * 2); align-content: flex-start; column-gap: calc(var(--u) * 0.8); }
+.hud.hud-warm .lcol > * { width: var(--lcol); }
 .hud [hidden] { display: none !important; }
 .hud[data-kind="interior"] [data-show]:not([data-show~="interior"]),
 .hud[data-kind="external"] [data-show]:not([data-show~="external"]),
