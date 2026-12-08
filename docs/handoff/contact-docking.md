@@ -8,6 +8,11 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 20, RUNNING (section 25; context: about 200k tokens used): **REQUEST contact-docking-13 RESOLVED.**
+  70564adc's GATES: golden flight on its export 38 of 39 at d534fd6218d2189d, 596,915 steps (UNMOVED); the gate on its export
+  2,439 passed, 4 red all known (wreckStream x2, headSnapshot, transport's proxy), no new red, the fleet's pins unmoved.
+  `typecheck:paths` REFUSED by the permission system (25.4): the new test files are not tsc-checked. NEXT: request
+  contact-docking-12 (a scene that welds and breaks again), begun in `b20/breakScene.test.ts`.
 - 2026-12-08, builder 20, RUNNING (section 25; context: about 130k tokens used): **REQUEST contact-docking-13: THE CAUSE FOUND
   AND CURED, NO BYTE CHANGED. A COLLAPSED LEG'S PAD (`Probe.x/y/z` of the structure, in memory) WAS NOT A FUNCTION OF THE
   BYTES:** the live island left it where the legs' module last placed it before the collapse (`legFootLocal(def, l, 1)` =
@@ -4161,4 +4166,17 @@ throttle) BY VALUE - the mission cannot be entered at those moments; these are m
   the Earth), each at the tick after the collapse; the 47 others the same bytes at every tick.
 
 ### 25.4 Proofs, and what was not run
-- RUNNING.
+- 70564adc (the cure and the sweep): THE GOLDEN FLIGHT ON ITS EXPORT (`b20/mission-70564adc.log`): 38 of 39, :524 (596,915
+  steps) and :525 (state hash d534fd6218d2189d) green, :526 the tile identity the one red - UNMOVED. THE GATE ON ITS EXPORT
+  (`b20/gate-70564adc.log`; tests/unit/docking, sim-island, sim-vessel, session, tests/universe, unit/server, unit/net,
+  unit/client, guard-pins): 2,439 passed, 7 skipped, 4 red, ALL KNOWN - wreckStream x2, headSnapshot, transport's stand-alone
+  proxy; no new red. The fleet's flights (fleetFlights.test.ts) pin the same states: none moved. hardFall 39 of 39 and
+  crushedGear in it.
+- Before the commit, on the working tree: boundaries 93 passed (`b20/boundaries-1.log`), check-stubs OK.
+- REFUSED BY THE PERMISSION SYSTEM, NOT RETRIED: `npm run typecheck:paths -- <the five files>` (twice: once wrapped in a
+  `timeout`, once plain). THE NEW FILES ARE NOT TYPE-CHECKED BY tsc in this round (vitest transforms without checking): the
+  next builder or the lead runs `npm run typecheck:paths -- tests/unit/docking/roundTrip.ts tests/unit/docking/roundTripFalls.test.ts
+  tests/unit/docking/roundTripScenes.test.ts tests/unit/docking/hardFall.ts src/sim/vessel/modules/legs.ts`.
+- NOT RUN: tests/net and the browser; tests/unit/fleet; the client's own probe (b14's dockProbe through the World harness) on
+  a tree with the cure - the request's DETERMINISM TEST there is the client's to rerun; the golden flight's actual touchdown
+  and lift-off moments (not enterable by value; their kind is in the sweep).
