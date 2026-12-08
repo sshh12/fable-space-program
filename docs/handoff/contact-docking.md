@@ -8,6 +8,13 @@ session's, the wire's and the pilots' shares are the successors' (section 6). Se
 
 ## STATE: the newest line is the truth
 
+- 2026-12-08, builder 17, RUNNING (section 22; context: about 150k tokens used): **ITEM 1 DONE, REQUEST contact-docking-10
+  RESOLVED: 9074a58a "A PILE A HOST WELDS"** (`pileAHostWelds`, tests/unit/docking/wreckScenes.ts; tests only, no byte
+  changes): a capsule and 3 pairs of covers that start 6 m apart as U5 measures them (`u5Gap`), close at half the
+  restitution speed and rest on each other; under a pair budget of 1 AT LEAST 2 WELDS within 5,833 ticks - held on a bare
+  island (welds at 5,579, 5,699) and entered through `UniverseHost.enter` by value on a shared host (commits on the touch at
+  5,464 / 5,584 / 5,704, welds at 5,580, 5,700; no U5 pair; the capsule untouched; at most 1,442 outcome bytes a second; the
+  same flight twice). The gate on 9074a58a's export: RUNNING. ITEM 2 (the cost of way 2 at a large add): in work.
 - 2026-12-08, builder 16, LAST (section 21): **THE STEP IS BUILT, COMMITTED AND PROVEN ON ITS EXPORTS: ISLAND CODEC VERSION 6
   (reads 1 to 6, writes 6), VESSEL CODEC VERSION 5.** 13500671 item 0 (island-v5b.bin, by 12755bff's export); 6bd3fa89 item 1
   (`settle`, `clearing` island inputs; `Island.settle` / `setClearing` thin senders); d4ae7194 item 2 (way 2: the ended ids kept
@@ -3752,3 +3759,29 @@ for byte; 600 ticks on to the writer's record (the settle and the clearings appl
   cases of settle and clearing cannot run before 6bd3fa89 (no such kind: the codec refuses it). No separate red-before run.
 - NOT RUN: tests/net and the browser; tests/unit/fleet; the universe's restore lane and mirror beyond tests/universe; the
   client's replica with the carrier (netcode-client-8); a measure of `shareEnded`'s cost at a host's add of hundreds of pieces.
+
+## 22. BUILDER 17 (2026-12-08): A PILE A HOST WELDS (request contact-docking-10), AND THE COST OF WAY 2 AT A LARGE ADD
+
+Logs and scratch: `out/scratch/contact-docking/b17/` (git-ignored; each file names its command).
+
+### 22.1 Item 1: A PILE A HOST WELDS (9074a58a; tests only; request contact-docking-10 resolved)
+
+`pileAHostWelds(s, pieces, rules?)` in tests/unit/docking/wreckScenes.ts, the third shared scene (a `WeldScene`: a
+`SharedScene` with `welds`, `meets`, `startGap`, `closing`), and `u5Gap(a, b)` (U5's own measure: centres of mass less both
+`rowRadius`). WHY THE OLD PILE CANNOT BE ENTERED THROUGH A HOST: its pieces start 2 mm inside each other, and a copy the
+host commits is made a U5 pair with every copy whose sphere it is in (claims.ts `commit`, 'U5.claimed'); the scene's header
+says so now.
+- THE SCENE: the piloted capsule and 3 pairs of 60 kg apex covers, each a piece of a wreck of its own, face to face across
+  the orbit's plane; every two members at least `claim.materialiseClearance` + 1 m apart by `u5Gap` (the first pair
+  exactly), each cover moving across the plane only on the circular orbit's velocity there (no drift along it), the covers
+  of a pair closing at half `contact.restitutionMinSpeed` - a resting contact: they come to rest on each other, under every
+  crash tolerance - meeting at 45.60, 46.60, 47.60 s. Under a pair budget of 1 each later pair makes two pairs in contact
+  and the slowest is welded: AT LEAST `WELD_PAIRS` - budget = 2 WELDS within `ticks` = 5,833.
+- HELD (wreckScenes.test.ts, two cases; `npx vitest run tests/unit/docking/wreckScenes.test.ts --reporter=verbose`, 4 passed
+  in 3.7 s, `b17/scenes-2.log`): ON A BARE ISLAND welds at steps 5,579 and 5,699 (`weld-b0` into `weld-a0`, `weld-b1` into
+  `weld-a1`), the pair left at rest (-0.00 mm, 0.000 mm/s), at most 922 outcome bytes a second, the capsule in no collision,
+  one island from its bytes; ENTERED THROUGH `UniverseHost.enter` BY VALUE at one live tick (the capsule `{ seated: true }`
+  for ann's seat, the covers into the far set and admitted to her island as copies; `hostRig(..., { recordOps, shared:
+  true })`, `compactOutcomes`): no U5 pair at any tenth of a second, each pair committed by the host on its touch (5,464,
+  5,584, 5,704 from the entry) and the welds at 5,580 and 5,700 after them, 2 replace and 2 remove, the capsule never in
+  contact, at most 1,442 B a second (half the rules' rate 3,000), flown twice to one operation digest and one hash.
