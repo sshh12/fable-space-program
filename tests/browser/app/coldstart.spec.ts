@@ -192,10 +192,22 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
   };
   await until(() => (window.__app?.frames() ?? 0) > 0, 'the first frame of the scene');
   marks['first frame of the scene'] = seconds();
+  // THE FIRST FRAMES' OWN FUNCTION, BY STAGE, FEATURE AND HOOK (read before the reset below wipes it): runs c15 and
+  // c16 had a task of 467 to 688 ms between the end of the wait and the first frame's stamp, which is set at the end
+  // of the first frame's function.
+  const firstFrames = await page.evaluate(() => window.__app!.cpuSlowest().slice(0, 3));
   // THE DISPLAY'S FRAME INTERVALS FROM HERE ON (the page's own list, `rafIntervals()`, begun again at each read):
   // from the first frame to the key, and the seconds after the key is offered (the home bodies' heights arrive
   // there: request app-integration-33). A page with `bootTimeline().frames` has them with their moments as well.
   await page.evaluate(() => window.__app!.resetCpu());
+  const top = (o: Record<string, number>, n: number): string =>
+    Object.entries(o)
+      .filter(([, ms]) => ms >= 1)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, n)
+      .map(([k, ms]) => `${k} ${ms.toFixed(1)}`)
+      .join(', ');
+  for (const f of firstFrames) console.log(`cold start, THE SLOWEST OF THE FIRST FRAMES: frame ${f.frame}, ${f.total.toFixed(1)} ms: stages ${top(f.stages, 6)}; hooks ${top(f.hooks, 8)}`);
   // What the first frame was drawn without (the home bodies' heights wait for nobody: "ground heights 0 of 2"
   // here is the planet drawn from its tiles with no height loaded).
   const arrivingAtFirstFrame = await page.evaluate(() => window.__app!.arriving());
@@ -442,6 +454,8 @@ test('cold start at 50 Mbit/s from a clean profile: bytes and seconds to the tit
       arrivingAtTheEnd: await page.evaluate(() => window.__app!.arriving()),
     },
     bootTimeline,
+    // The slowest of the first frames (up to the first frame's stamp) with their breakdown: stages, features, hooks.
+    slowestOfTheFirstFrames: firstFrames,
     // The display's frame intervals as the page's loop counted them: the first frame to the key (the spec's read
     // of the key is up to a quarter of a second late: the list's end is that much into the next), and the seconds
     // after the key was offered.

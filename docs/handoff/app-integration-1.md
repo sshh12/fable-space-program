@@ -28,9 +28,20 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
   while `ocean.surface` compiled beside it (12.0 to 12.75 s) and existed only behind the first frame (the wait by
   name holds); PLAY 21.73 / 22.34 / 21.96 s at 66 MB, held by the ground and the opening move (the status line
   "Loading the ground", "Opening the view from orbit" to the end), NOT by the near sea (in at 14.5 to 15.4 s).
-  QUEUED: c16 in gpu-quiet, two arms alternating three times: a = the near sea with the starts (the default), b =
-  `&nearsea=first` (settings.ts: left to the ocean, begun after its first frame, so the lighting compiles alone);
-  script out/scratch/app-integration-1/c16-arms.sh.
+  RUN c16 (GPU-QUIET; "THE PAGE: the build of commit 517bd7a2c844" - the 'sites' lighting form, WITHOUT the lead's
+  1cd5bacf; the candidate boot pack, 50 Mbit/s, packcache=1; 6 passed; two arms alternating, script
+  out/scratch/app-integration-1/c16-arms.sh): T1 MET IN ALL SIX.
+  | Arm | The title | THE FIRST FRAME (8 s, 25 MB) | waits for | PLAY (30 s, 150 MB) |
+  |---|---|---|---|---|
+  | a, the near sea with the starts | 2.63 to 2.70 s, 1.72 MB | 6.27 / 6.05 / 6.26 s, 16.77 / 15.25 / 16.90 MB | core.lighting 3.06 to 3.18 s (ocean.surface 5.27 to 5.37 s beside it, existing behind the first frame) | 21.58 / 22.14 / 21.34 s, 104.4 / 104.4 / 65.8 MB |
+  | b, `&nearsea=first` | 2.65 to 2.70 s, 1.72 MB | 5.73 / 5.85 / 5.74 s, 15.34 / 15.34 / 14.85 MB | core.lighting alone 2.72 to 2.78 s | 22.45 / 22.52 / 22.44 s, 103.9 / 104.5 / 104.1 MB |
+  Play is held by the terrain's row (19.1 to 19.9 s) and the opening move in both arms, not by the sea. No pipeline
+  is built on the spot at the first frames (26 to 39 synchronous creations, every one answered from the cache).
+  FOUND: THE FIRST FRAME'S OWN FUNCTION IS ONE TASK OF 467 TO 517 ms (c15 under load: 645 to 688), between the end
+  of the wait and the first frame's stamp (set at the function's end; c14 had none there): its breakdown is
+  recorded from c17 on (`slowestOfTheFirstFrames`). And 416 to 450 ms about 1.3 s after Play in every run (the
+  terrain legs' r2 "416.8 ms at 1.25 s": the lead gave it to this package).
+  NEXT: c17 on HEAD (with 1cd5bacf, the 'loop' form), gpu-quiet, both arms.
   ITEM 1 (request -38) BUILT, NOT FLOWN YET: on the menu path `features.ocean.beginNearSea()` before the starts
   (the near sea compiles beside the core's lighting from the first moment) and `renderer.warm({ first:
   titlePicturePipeline })` (startStages.ts `TITLE_PICTURE_PIPELINES`: `terrain.`, `sky.`, `atmosphere.`; the
