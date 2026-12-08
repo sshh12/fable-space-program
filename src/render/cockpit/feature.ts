@@ -1474,7 +1474,8 @@ export function* uploadModel(ctx: RenderContext, model: CockpitModel, extra: Pic
     format: LABEL_ATLAS_FORMAT,
     size: [ATLAS_WIDTH, ATLAS_HEIGHT],
     mipLevelCount: mipCount(ATLAS_WIDTH, ATLAS_HEIGHT),
-    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    // COPY_SRC: tests read its first level back (the lab's atlasCheck, tests/browser/cockpit/atlas.spec.ts).
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT,
   });
   made.push(atlas);
   for (const band of atlasBands(ATLAS_HEIGHT)) {
