@@ -19,6 +19,10 @@ the lead's question, with "AS BUILT" per stage (stages 1 to 4 are built).
 ## F16 (2026-12-08): THE THREE REQUESTS OF 2026-12-07/08 (-35, -34, -33), THEN F14's ORDER. A RUNNING STATE: READ THIS FIRST
 
 **STATE (kept true at every commit; what is not listed as built with its proof is not done):**
+- **THE STREAM CARRIES THE STEP SCHEDULE: 261948cd** (request -38, protocol 9 on netcode-client's 520d1558): `stepped`
+  records from `AdvanceReport.stepped`, stamped at first + count, `vesselId` '', in stamp order with the operations,
+  a run joined while no session has been handed it; A SESSION THAT ENTERS AN ISLAND IN FLIGHT IS TOLD THE RUNS FROM
+  THE TICK OF THE ISLAND'S BYTES IT IS SENT. Case `tests/universe/step-schedule.test.ts`. Its gate at-head: flying.
 - ITEM 1, REQUEST -35 (A COMMITTED COPY STAYS RESERVED IN THE ISLAND FOR EVER): BUILT, commit "universe-directory:
   (F16) AN ISLAND'S BYTES CHANGE FOR A MEMBER THAT WAS COMMITTED ...". `claims.commit` tells the island
   `{ kind: 'reservation', state: 'none' }` at the commit's tick when the copy had a reservation (switch
