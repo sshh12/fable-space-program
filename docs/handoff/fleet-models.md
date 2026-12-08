@@ -128,8 +128,10 @@ shadows under 0.4 ms, instance update under 0.3 ms) were NOT re-measured on the 
 - The menu's "Choose a craft" offers all eight (tests/browser/vehicle/fleet-turntable.spec.ts, the game's menu path
   over the empty universe; the list is `presentableVehicleIds`, the `firstOffer` crafts first): one picture each,
   out/screens/fleet-models/<vehicle>/menu-turntable.png, every craft on the turntable at Ka Lae LC-1.
-- At-head proofs: 7fddf9cb (vehicle, render/vehicle, fakes, core defs and fakes, audio, cockpit, vfx, session, sky,
-  fleet validate, app settings, boundaries: 98 files, 868 tests); tests/unit/vehicle 66 of 66 on every later step.
+- At-head proofs (vehicle, render/vehicle, fakes, core defs and fakes, audio, cockpit, vfx, session, sky, fleet
+  validate, app settings, boundaries): 7fddf9cb 98 files, 868 tests; 07221acc (after dd52e02a, every vehicle
+  presentable) 98 files, 869 tests. 864e750b ALONE IS RED in the fairing-clearance case (the ogive fairing's latch
+  count was left out of it; dd52e02a puts it in).
 
 ## Not taken, and why
 
