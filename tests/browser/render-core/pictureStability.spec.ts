@@ -1070,7 +1070,8 @@ test('c16-giants: the meter beside each giant\'s full disc (request core-16)', a
       return { info: r.exposureInfo(), input: r.meterInput() };
     });
     fs.writeFileSync(path.join(OUT, `c16-${giant}-meter.json`), JSON.stringify(meter));
-    console.log(`[core-16] ${giant}: ${JSON.stringify(meter.info)} -> ${path.relative(repoRoot, file)}`);
+    // (The frame as drawn against what the meter metered: the HDR target after the transparent pass, pre-exposed.)
+    console.log(`[core-16] ${giant}: ${JSON.stringify(meter.info)}; hdr ${JSON.stringify(await hdrDistribution(page, 'hdr'))} -> ${path.relative(repoRoot, file)}`);
   }
   await expectNoErrors(page, pageLog);
 });
