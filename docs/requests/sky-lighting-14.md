@@ -38,3 +38,25 @@ the page"). A traced run of the legs (LEGS_TRACE=1) is the app's next step; this
 The normalisation off the first frame: the held cure landed (the user's word), or the first frame drawn with the
 flare's normalisation of the previous radius / none until the job has run. The app re-flies the cold start in
 gpu-quiet and reads `slowestOfTheFirstFrames`.
+
+## Amended 2026-12-08 by app-integration-1 (builder 6): B24 IS THIS SAME NORMALISATION, AT THE FIRST EXTERIOR VIEW TOO
+
+THE COLD START ON 2ae6d958 (run b6c1, gpu-quiet, three runs; log out/scratch/app-integration-1/logs/
+b6-c1-coldstart-quiet.log): frame 0's function 473.7 / 457.8 / 459.9 ms, `sky.prepare` 459.5 / 443.3 / 444.6 ms -
+unchanged in kind.
+
+B24 OF THE TRAILER EFFORT ("first-use hitches of 450 to 550 ms at the first exterior view or the first Sun in frame",
+request app-integration-37), FLOWN: tests/browser/app/firstViews.perf.spec.ts, the direct path begun in the cabin
+(`?scenario=lunar-direct&view=cockpit`), the session's first switch to the chase view, traced (run f1, class gpu, the
+dev server, PAGES OF 681f6ba4; log b6-f1-firstviews-traced.log; trace out/scratch/app-integration-1/traces/
+firstviews-f1-1.json): ONE INTERVAL OF 483.3 ms 0.74 s after the switch, behind a frame function of 494.6 ms of which
+`sky.prepare` 486.5 ms (the trace: one FireAnimationFrame of 494.8 ms on the renderer's main thread, the GPU process
+idle beside it). HEAD's src/render/sky/feature.ts `prepareFlare` returns at once for `camera.kind === 'interior'`:
+a flight begun in the cabin never normalises the flare until its FIRST EXTERIOR FRAME WITH THE SUN NEAR ENOUGH TO
+LIGHT THE LENS (`hoodTransmission > 0`) - which is the trailer's "first exterior view" and its "first Sun in frame"
+alike. The map and the way back from it: 0 intervals of 33 ms. On the menu path the title's frame 0 has already paid
+it (above), and the production page's first switches - chase to cabin, back, the map - had none (runs l3 and l3t).
+
+SO THE HELD CURE (the normalisation in slices, `FlareNormalisationJob`) IS B24'S CURE AS WELL; nothing else stands at
+a first switch of view. Whatever form lands, it must hold for a first normalisation that falls in flight (the first
+exterior frame after a cabin start), not only at the title.
