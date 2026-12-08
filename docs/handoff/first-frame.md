@@ -23,7 +23,30 @@ pad, the core at warp.
     each view; its cost is the water's BRDF inside it (4.6 s with it, 0.41 s without: the core round's job 1).
     A candidate for a later round, judged by the image gate: the deferred lighting split by material into two
     pipelines (they would compile side by side).
-  - IMAGE GATE (GPU job 3, gpu-shared, compare only, out/screens/first-frame/baselines): RUNNING.
+  - IMAGE GATE (GPU job 3, gpu-shared, compare only; pages of d37618bc, which holds ce0be86e, 023439b4, 0e5f87bf;
+    log out/scratch/first-frame/logs/j3-image-gate.log, pictures out/screens/first-frame/baselines): 28 OF 33 CLEAN
+    - 26 exact checkpoints at 0 pixels (every sea view among them), `lunar-touchdown` and `sweep-app-pad` within
+    their tolerance. FIVE DIFFER, NONE BY THIS ROUND: `sweep-hud-leo` (1,147 pixels), `sweep-separation-debris`
+    (1,137), `sweep-rails-warp` (1,146), and the tolerance views `sweep-map-translunar` and `sweep-lunar-orbit`
+    (0.12 % each) - the same on every load, and in every diff picture ONLY THE TWO LINES OF THE HUD'S ORBIT PANEL
+    (the apoapsis and periapsis readouts, upper left) moved sideways. Cause: commit 3fd395fb (trailer-upstream B36,
+    after ce0be86e) widened that panel's apsis column (`.hud .orbit .apsis .sub` min-width 4.2em -> 6.6em in
+    src/ui/hud/hudStyles.ts). The five are the lead's to re-record for that commit; nothing of the render core or
+    the ocean is in them.
+  - ITEM 4, NOT BUILT IN THIS ROUND (read only):
+    - THE MAP'S FIRST FRAME (147 ms, 117 of it `GlyphAtlas`'s `draw`): the atlas is painted lazily by the first
+      frame that lays out a label (`MapController` -> `textMetrics` -> `OverlayRenderer.atlasFor(k)`), with Canvas
+      2D, twice (fill, then fill and a 3.2 px halo stroke) for 103 characters of Bahnschrift 600 (a system font),
+      then read back. Its pixel scale `k * uiScale(css size)` is known only in a frame. Two ways, both needing the
+      frame to draw without labels until the atlas is in (the feature busy meanwhile): paint it in a worker's
+      OffscreenCanvas (a system font is there too; pixels to be proven equal by the map's checkpoints), or paint it
+      in tasks of a few characters into the same canvases. The earlier "after" record of the starts round
+      (out/cold-start/featureStarts-map-after.json) shows no task of 50 ms after the map's start, but its window
+      ends at idle, which the map reaches before its first drawn frame: it does not show the atlas.
+    - `vfx.prepare` 3.8 ms in prelaunch's slowest frame and THE CORE'S PART OF `render` AT WARP (request
+      app-integration-28): not begun. The mission record (out/mission/browser-mission-menu-m2.json) has no
+      breakdown of those frames; they need a profiled flight.
+    - `createShaderLibrary` IS exported from '@/render/core' (c4122663, the core round): nothing to do.
 
 - 2026-12-07, step 2 (the commits after ce0be86e).
   - FLOWN, GPU job 1 (class gpu; pages of 2f7c018d, which holds ce0be86e; log
