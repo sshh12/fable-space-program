@@ -720,6 +720,8 @@ function heatPicture(capture: BlinkCapture, heat: HeatMap): { png: Buffer; stats
 /** Write the capture's JSON, its summary, the exposure chart, the heat map and the pictures of its largest events under `dir`. */
 export function writeCapture(dir: string, id: string, result: { capture: BlinkCapture; pictures: (PagePicture | null)[]; heat: HeatMap }, extra: Record<string, unknown> = {}): { summary: BlinkSummary; summaries: BlinkSummary[]; heat: HeatStats; files: string[] } {
   fs.mkdirSync(dir, { recursive: true });
+  // The pictures of an earlier capture of this id go (their frame numbers are in their names).
+  for (const f of fs.readdirSync(dir)) if (f.startsWith(`${id}-top`)) fs.rmSync(path.join(dir, f));
   const { capture, pictures } = result;
   const summaries = capture.options.thresholds.map((t) => summarise(capture, t));
   const summary = summaries[summaries.length - 1]!;

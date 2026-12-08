@@ -288,8 +288,8 @@ test('b-pad-floodlit: the floodlit stack on the pad at dawn (B13, B12)', async (
 
 // ------------------------------------------------------------------------------------------ (g) + (c) the entry
 
-test('entry: g-entry-chase (B09) and c-cockpit-cw (B12) at the peak heating, the simulation held there', async ({ page, pageLog }) => {
-  test.skip(!wanted('g-entry-chase', 'c-cockpit-cw', 'entry'), 'not in STABILITY_SCENES');
+test('entry: g-entry-chase (B09) and c-cockpit-entry at the peak heating, the simulation held there', async ({ page, pageLog }) => {
+  test.skip(!wanted('g-entry-chase', 'c-cockpit-entry', 'entry'), 'not in STABILITY_SCENES');
   const q = url('scenario=qa-entry&pilot=1&view=chase&chasemax=3000');
   await openPage(page, q, { timeoutMs: 300_000 });
   await assertDiscreteGpu(page);
