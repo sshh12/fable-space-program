@@ -65,6 +65,16 @@ export const BRIDGED: readonly { prefix: string; set: string | null }[] = [
  */
 export const HELD_BACK: readonly RegExp[] = [/^\/sky\/milkyway-/];
 
+/**
+ * WHAT WAITS FOR THE HERO ON A PAGE WITH A MENU (builder 7, the lead's item 1 (b): the hero's asks go first on the
+ * line): THE FULL MAPS of the crafts and the pads (public/assets/vehicle/*, 43 to 50 MB asked at the title's key in
+ * run q5 beside the 1,020 height reads, which together were the 12.9 s of a cold "Choose a craft"). Their reduced
+ * copies (`/assets/vehicle/coarse/`) are not held: they are the hero's, and the mesh store asks them first. The
+ * bridge answers the held addresses when the page says `releaseHero()` (the turntable's craft drawn on its ground,
+ * a transit, a flight: game.ts); the store shows the reduced copies meanwhile and refines in place when they are in.
+ */
+export const HELD_FOR_HERO: readonly RegExp[] = [/^\/assets\/vehicle\/[^/]+\.(?:png|webp|jpg|ktx2)$/];
+
 type FetchFn = typeof fetch;
 
 export interface DeliveryReport {
@@ -115,6 +125,8 @@ export interface Delivery {
   begin(): Promise<void>;
   /** What the bridge held back (`HELD_BACK`, a page made with `holdBack`) is answered from now on; nothing to do on any other page. */
   release(): void;
+  /** What the bridge held for the hero (`HELD_FOR_HERO`, a page made with `holdBack`) is answered from now on; nothing to do on any other page. */
+  releaseHero(): void;
   /** The reader's counters asked for now (a worker's requests: no network panel of the page shows them); null on plain files. */
   readStats(): Promise<PackSourceStats | null>;
   report(): DeliveryReport;
@@ -137,9 +149,9 @@ export interface DeliveryOptions {
   /** False: no origin-private cache. The page's own default is false, by measurement (settings.ts `packCache`; `&packcache=1` turns it on). */
   cache?: boolean;
   /**
-   * True: the bridge answers the addresses of `HELD_BACK` only after `release()` (the menu path, whose key is
-   * offered before they are needed). False or absent: at once (the direct path waits for the sky's cube before
-   * its reveal).
+   * True: the bridge answers the addresses of `HELD_BACK` only after `release()` and those of `HELD_FOR_HERO` only
+   * after `releaseHero()` (the menu path, whose key is offered before they are needed). False or absent: at once
+   * (the direct path waits for the sky's cube before its reveal).
    */
   holdBack?: boolean;
   /**
@@ -241,6 +253,8 @@ export function bridgeFileSets(
   now: () => number,
   /** Addresses answered only after `until` (the page's `release()`); absent: none is held. */
   held?: { test(pathname: string): boolean; until: Promise<void> },
+  /** Addresses the bridge does not answer itself, handed to the platform only after `until` (the page's `releaseHero()`); absent: none. */
+  passedLater?: { test(pathname: string): boolean; until: Promise<void> },
 ): { counts: DeliveryReport['bridge']; files: DeliveryReport['bridgedFiles']; remove(): void } {
   const platform = scope.fetch;
   const origin = new URL(pageUrl).origin;
@@ -282,6 +296,7 @@ export function bridgeFileSets(
         const read = (): Promise<Response> => (b.set !== null ? answer(i, b.set, rest, pathname) : answer(i, slash < 0 ? rest : rest.slice(0, slash), slash < 0 ? '' : rest.slice(slash + 1), pathname));
         return held && held.test(pathname) ? held.until.then(read) : read();
       }
+      if (passedLater && passedLater.test(url.pathname)) return passedLater.until.then(() => platform.call(scope, input, init));
     }
     return platform.call(scope, input, init);
   };
@@ -332,6 +347,7 @@ export async function resolveDelivery(o: DeliveryOptions): Promise<Delivery> {
       boot: { received: 0, total: 0, done: true },
       begin: () => Promise.resolve(),
       release: () => undefined,
+      releaseHero: () => undefined,
       readStats: () => Promise.resolve(null),
       report: () => ({ kind: 'fetch', reason, build: endpoints?.build ?? null, packListUrl: null, cache: false, bootPack: null, packs: null, reader: null, bridge: [], bridgedFiles: [], heights: { ...heights } }),
       dispose: () => undefined,
@@ -386,8 +402,20 @@ export async function resolveDelivery(o: DeliveryOptions): Promise<Delivery> {
   };
   let release: () => void = () => undefined;
   const released = new Promise<void>((resolve) => (release = resolve));
-  if (!o.holdBack) release();
-  const bridge = bridgeFileSets(o.scope ?? (globalThis as { fetch: FetchFn }), gated, o.pageUrl, now, { test: (pathname) => HELD_BACK.some((r) => r.test(pathname)), until: released });
+  let releaseHero: () => void = () => undefined;
+  const heroIn = new Promise<void>((resolve) => (releaseHero = resolve));
+  if (!o.holdBack) {
+    release();
+    releaseHero();
+  }
+  const bridge = bridgeFileSets(
+    o.scope ?? (globalThis as { fetch: FetchFn }),
+    gated,
+    o.pageUrl,
+    now,
+    { test: (pathname) => HELD_BACK.some((r) => r.test(pathname)), until: released },
+    { test: (pathname) => HELD_FOR_HERO.some((r) => r.test(pathname)), until: heroIn },
+  );
   log(`[app] delivery: packs from ${list.url}${cache ? ', cached in the origin-private file system' : ''}${wantBoot ? '' : ', no boot pack'}`);
   return {
     kind: 'pack',
@@ -400,6 +428,7 @@ export async function resolveDelivery(o: DeliveryOptions): Promise<Delivery> {
     boot,
     begin,
     release: () => release(),
+    releaseHero: () => releaseHero(),
     readStats: () => (packs.readStats ? packs.readStats() : Promise.resolve(packs.stats())),
     report: () => ({
       kind: 'pack',

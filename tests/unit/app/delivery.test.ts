@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { BRIDGED, bridgeFileSets, fetchBootPack, findPackList, HELD_BACK, readEndpointDocument, resolveDelivery } from '@/app/delivery';
+import { BRIDGED, bridgeFileSets, fetchBootPack, findPackList, HELD_BACK, HELD_FOR_HERO, readEndpointDocument, resolveDelivery } from '@/app/delivery';
 
 const PAGE = 'http://page.test/';
 const DOC = { v: 1, build: 'b1', gate: ['ws://gate.test'], api: ['http://api-a.test', 'http://api-b.test'], pub: ['http://pub.test'], bootPack: { url: '/boot/x.pack', hash: '', bytes: 0 } };
@@ -168,6 +168,30 @@ describe('what the bridge holds back (the menu path)', () => {
     await new Promise((r) => setTimeout(r, 5));
     expect((face as Response | null)?.status).toBe(200);
     expect(asked).toEqual(['sky/stars.f32', 'sky/milkyway-px.rgb9e5']);
+    d.dispose();
+  });
+
+  it('hands the crafts\' and pads\' full maps to the network only once the hero is in; their reduced copies and everything else at once (builder 7)', async () => {
+    const asked: string[] = [];
+    const s = server({ ...routes, 'http://page.test/assets/vehicle/coarse/steel_albedo.png': () => new Response('c'), 'http://page.test/assets/vehicle/steel_albedo.png': () => new Response('f'), 'http://page.test/assets/cockpit/detail.json': () => json({}) });
+    const scope = { fetch: s.fetch };
+    const d = await resolveDelivery({ fetch: s.fetch, pageUrl: PAGE, sha256, log: () => undefined, scope, bootPack: false, holdBack: true, reader: () => reader(asked) as never });
+    expect(HELD_FOR_HERO.some((r) => r.test('/assets/vehicle/steel_albedo.png'))).toBe(true);
+    expect(HELD_FOR_HERO.some((r) => r.test('/assets/vehicle/coarse/steel_albedo.png') || r.test('/assets/cockpit/detail.json') || r.test('/assets/vehicle/textures.json'))).toBe(false);
+    let full: Response | null = null;
+    void scope.fetch('http://page.test/assets/vehicle/steel_albedo.png').then((r) => (full = r));
+    expect(await (await scope.fetch('http://page.test/assets/vehicle/coarse/steel_albedo.png')).text()).toBe('c');
+    expect((await scope.fetch('http://page.test/assets/cockpit/detail.json')).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(full).toBeNull();
+    expect(s.asked.some((u) => u.endsWith('/assets/vehicle/steel_albedo.png'))).toBe(false);
+    // (The Milky Way's release is another: it does not hand the full maps over.)
+    d.release();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(full).toBeNull();
+    d.releaseHero();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(await (full as Response | null)?.text()).toBe('f');
     d.dispose();
   });
 

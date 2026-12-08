@@ -12,7 +12,10 @@
  *   - THE CROSS-FADE: a fade begun in the frame the stage changed (`stageFade.fades`), the kept frame a picture (its
  *     mean luma), and no frame of the wait drawn with the craft's keys offered;
  *   - then THE SECOND VISIT (the page reloaded in the same browser: its cache and its pack cache warm), the same
- *     seconds without pictures.
+ *     seconds without pictures;
+ *   - (builder 7) THE ARRIVAL UNDER COVER (menu.ts `cover`): what it waited for and when (the craft's parts, maps not
+ *     on screen, the ground of the view, the exposure), the pack reader's megabytes meanwhile (a worker's: not in the
+ *     page's network events), when what waits behind the hero was asked for, and a picture of what the cover hides.
  *
  * `HERO_CRAFT=<vehicle id>`: the craft is chosen by name on "Choose a craft" (menuDriver.ts `focusCraft`) and the
  * seconds run from that move; without it, the craft the list opens on. `HERO_LINK_MBIT` (default 50) puts the cold
@@ -111,12 +114,29 @@ async function visit(page: Page, done: { t: number; bytes: number; path: string 
   if (pictures) await saveScreenshot(page, SHOTS, shot(`${label}-1-first-frame`));
   let waitPicture = false;
   let fadePicture = false;
+  // What the reader (a worker: no network event of the page shows its bytes) had received when the screen opened.
+  const readerMB = (): Promise<number> => page.evaluate(() => Object.values((window as unknown as { __delivery?: () => { packs: { bytesReceived: Record<string, number> } | null } }).__delivery?.().packs?.bytesReceived ?? {}).reduce((a, b) => a + b, 0) / 1e6);
+  const readerAtShown = await readerMB();
+  // (The turntable's arrival under cover, menu.ts `cover`: what it waited for, each reason with the second it was first and last seen.)
+  const waits = new Map<string, [number, number]>();
   // The wait: the stage's line and no keys (a picture while it lasts), then the cross-fade held at its middle.
   for (let i = 0; i < 1200; i++) {
-    const s = await page.evaluate(() => ({ w: (window as unknown as { __heroWatch: { drawnAt: number | null; fadeAt: number | null } }).__heroWatch, fading: ((window.__menu!.hooks() as { stageFade?: { fading: boolean } | null }).stageFade?.fading ?? false) }));
+    const s = await page.evaluate(() => ({ w: (window as unknown as { __heroWatch: { drawnAt: number | null; fadeAt: number | null } }).__heroWatch, fading: ((window.__menu!.hooks() as { stageFade?: { fading: boolean } | null }).stageFade?.fading ?? false), cover: (window.__menu!.hooks() as { cover?: { phase: string; waiting: string[] } | null }).cover ?? null, now: performance.now() }));
+    const at = Number(((s.now - askedAt) / 1000).toFixed(2));
+    for (const why of s.cover ? [`cover ${s.cover.phase}`, ...s.cover.waiting.map((x) => x.replace(/\(.*\)/, '').trim())] : []) {
+      const seen = waits.get(why);
+      if (seen) seen[1] = at;
+      else waits.set(why, [at, at]);
+    }
     if (pictures && !waitPicture && s.w.drawnAt === null && i >= 8) {
       waitPicture = true;
       await saveScreenshot(page, SHOTS, shot(`${label}-2-waiting`));
+      // What the cover hides at that moment (the stage arriving at the turntable), the held frame taken away for the picture alone.
+      if (s.cover?.phase === 'held') {
+        await page.evaluate(() => ((document.querySelector('canvas[data-stage-fade]') as HTMLCanvasElement).style.visibility = 'hidden'));
+        await saveScreenshot(page, SHOTS, shot(`${label}-2b-under-the-cover`));
+        await page.evaluate(() => ((document.querySelector('canvas[data-stage-fade]') as HTMLCanvasElement).style.visibility = 'visible'));
+      }
     }
     if (pictures && s.fading && !fadePicture) {
       fadePicture = true;
@@ -153,6 +173,9 @@ async function visit(page: Page, done: { t: number; bytes: number; path: string 
   }, undefined, { timeout: 120_000 });
   const w = await page.evaluate(() => (window as unknown as { __heroWatch: { from: number; groundAt: number | null; drawnAt: number | null; keysWhileNotDrawn: number; frames: number; fadeAt: number | null; lastArriving: unknown } }).__heroWatch);
   const fade = await page.evaluate(() => (window.__menu!.hooks() as { stageFade?: unknown }).stageFade ?? null);
+  const readerAtDrawn = await readerMB();
+  // When what waits behind the hero (the home bodies' heights, the full maps) was asked for, on the same clock.
+  const behind = await page.evaluate(() => (window as unknown as { __app?: { behindHero?: () => { at: number; why: string } | null } }).__app?.behindHero?.() ?? null);
   if (pictures) await saveScreenshot(page, SHOTS, shot(`${label}-4-arrived`));
   const s = (x: number | null): number | null => (x === null ? null : Number(((x - askedAt) / 1000).toFixed(2)));
   const drawnWall = askedWall + (w.drawnAt! - askedAt);
@@ -168,8 +191,12 @@ async function visit(page: Page, done: { t: number; bytes: number; path: string 
     lastArriving: w.lastArriving,
     stageFade: fade,
     linkMB: byKind(done, shownWall, drawnWall),
+    readerMB: Number((readerAtDrawn - readerAtShown).toFixed(2)),
+    coverWaits: Object.fromEntries(waits),
+    behindHero: behind ? { atS: Number(((behind.at - askedAt) / 1000).toFixed(2)), why: behind.why } : null,
   };
-  console.log(`hero (${label}): THE CRAFT DRAWN ${row.drawnS} s after it was asked (its ground in at ${row.groundS} s: the stage left the planet; the fade begun at ${row.fadeS} s); frames of the wait with the craft's keys offered: ${row.keysWhileNotDrawn}; the link meanwhile (MB): ${JSON.stringify(row.linkMB)}; the stage's fades ${JSON.stringify(fade)}`);
+  console.log(`hero (${label}): THE CRAFT DRAWN ${row.drawnS} s after it was asked (its ground in at ${row.groundS} s: the stage left the planet; the fade begun at ${row.fadeS} s); frames of the wait with the craft's keys offered: ${row.keysWhileNotDrawn}; the link meanwhile (MB): ${JSON.stringify(row.linkMB)}, the pack reader's ${row.readerMB} MB; the stage's fades ${JSON.stringify(fade)}`);
+  console.log(`hero (${label}): the cover waited for (s, first and last seen) ${JSON.stringify(row.coverWaits)}; behind the hero: ${JSON.stringify(row.behindHero)}`);
   return row;
 }
 

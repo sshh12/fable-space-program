@@ -6,6 +6,24 @@ lead's word of 2026-12-03 for request shell-menu-10 only, five files of `src/she
 
 ## 0. STATE (read first; the newest line is the truth)
 
+- 2026-12-08 ~20:30Z, BUILDER 7 (the lead's five items; logs out/scratch/app-integration-1/logs/b7-*.log), ITEM 1
+  BUILT, NOT FLOWN. WHAT `turntablePose` WAITED FOR AND WHY: `displayCraft` returned no craft until the WHOLE home
+  body's heights were in (`bodyLoaded`), put there by builder 3 (2cbdf319) because the camera code asked a body's
+  heights of every craft in the frame. It asks none of a body the authority does not hold since trailer-upstream's
+  c3585759 (chase rig) and camera/listener.ts (LOD observers: the top of the range), and every pad of the two sites
+  STATES its elevation (data/defs/sites/*.location.json), so the craft's pose needs no height: THE GATE IS GONE for
+  a pad with a stated elevation (kept for a 'terrain' pad; the site and pad screens likewise). NOT AN INTERFACE OF
+  THE HEIGHT AUTHORITY: no terrain-core request. WHAT IS LEFT IS THE GROUND OF THE VIEW: the terrain feature loads
+  the CAMERA's view only (an observer ahead is culled by the camera's horizon and frustum; no view ahead):
+  REQUEST terrain-render-16. THE APP'S SIDE AS FAR AS IT GOES: a turntable never seen whole on the page is reached
+  UNDER COVER (menu.ts `cover`: one planet frame kept, the camera at the turntable under it held at full opacity -
+  stageFade.ts `hold` - until the craft is drawn, its maps on screen, the view's tiles and material scales in and the
+  exposure on target; then the cross-fade; the planet stands FROZEN meanwhile, which -16 would take away). THE HERO
+  FIRST ON THE LINE: the home bodies' heights and the crafts' and pads' FULL maps (delivery.ts `HELD_FOR_HERO`, the
+  bridge hands them to the network on `releaseHero()`) are asked behind the craft drawn on its ground, a transit or
+  a flight (game.ts `releaseBehindHero`; the Milky Way, the material set, the rehearsal, the calibration's data stay
+  behind the heights). Unit: delivery.test.ts (the held maps). Context: about two thirds left.
+
 - 2026-12-08 ~19:45Z, BUILDER 6, THE SECOND LIST'S STATE: A built and flown on the production page (q5); B built,
   T1 / T2 unmoved, the image gate clean of anything of mine; C built (its interval did not recur); D tli:align named
   (flight-ui-12), the other two did not recur, no quiet whole mission (never a quiet gate); E done (sheets); F

@@ -11,9 +11,10 @@
  *
  * NOTHING OF THE BOOT WAITS FOR THEM (game.ts): the terrain feature draws a body the authority does not hold
  * from its tiles (request app-integration-30, terrain-render's 62082888), so the first frame of the scene and
- * the title's key need no height. What stands on a body waits for it itself: the turntable's display craft
- * (menu.ts `displayCraft` asks `bodyLoaded`: the camera code asks a body's heights for every craft in the
- * frame), a launch (the session asks for the pad's disc and the transit's gate waits for it).
+ * the title's key need no height; nor does the turntable's craft on a pad that states its elevation (builder 7:
+ * they are asked for behind it, game.ts `releaseBehindHero`). What stands on a body at the natural height of its
+ * ground waits for it itself (menu.ts `displayCraft` on a pad without a stated elevation), and a launch (the
+ * session asks for the pad's disc and the transit's gate waits for it).
  *
  * A slot holds ONE body (src/terrain/provider.ts: "a slot holds the body its latest successful request named"),
  * so each body has a slot of its own. A refusal (the authority's budget) is kept and said (`failed()`): the page

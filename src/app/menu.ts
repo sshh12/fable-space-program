@@ -183,7 +183,13 @@ export interface MenuDeps {
    * a craft is drawn whole or not at all), the pads' structures being built (the site feature), and the height
    * authority's reads asked and answered (the ground under a craft, a site, a pad).
    */
-  stageArrival(): { vesselsWaiting: number; partsBuilding: number; siteBuilding: number; heightsAsked: number; heightsAnswered: number };
+  stageArrival(): { vesselsWaiting: number; partsBuilding: number; siteBuilding: number; heightsAsked: number; heightsAnswered: number; mapsUnseen: number };
+  /**
+   * THE GROUND OF THE CAMERA'S VIEW of `bodyId`, as the terrain's selection for the last frame's camera has it: the tiles
+   * it wants and those of them that are resident, and `complete` when every wanted tile is resident and every detail
+   * scale of the body's material set that the camera can show is shown (the turntable's arrival under cover: builder 7).
+   */
+  viewGround(bodyId: string): { wanted: number; resident: number; complete: boolean };
   /** The stage's cross-fade's counts (stageFade.ts), for the test hooks; null where the page has none. */
   fadeStats?(): { kept: number; fades: number; fading: boolean } | null;
   /** The camera the flight's rigs presented last (a leave rises from it); null before the first flight. */
@@ -251,6 +257,17 @@ export interface MenuHost {
    * to be kept once it is drawn, for the fade from it (stageFade.ts).
    */
   stageMayChange(): boolean;
+  /**
+   * THE STAGE IS UNDER COVER (builder 7, item 1): the camera has gone to a turntable whose stage is still arriving (the
+   * ground of its view, the craft, their maps, the exposure), and the frame kept before it went is to be held over
+   * what is drawn until `afterRender` says the stage changed (stageFade.ts `hold`).
+   */
+  stageHeld(): boolean;
+  /**
+   * True once the turntable's craft has been drawn whole on its ground on this page (game.ts: what the page asks
+   * behind the hero - the home bodies' heights, the full maps - waits for it, or for a transit or a flight).
+   */
+  readonly heroArrived: boolean;
   /** After the frame is drawn: true when it changed what the stage draws in one step (no glide carried it) - the kept frame is to be blended away over it. */
   afterRender(): boolean;
   /** After the frame: the shell's own update, and the flight menu's key. */
@@ -316,6 +333,10 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   const ev = (): number => core().exposureInfo().ev100;
   const meter = (): number => core().exposureInfo().targetEv100;
 
+  /** True when the site file states the pad's elevation (else it stands at the natural height of its centre: 'terrain'). */
+  const padStatesElevation = (s: LaunchSiteDef, padId?: string): boolean => typeof padLocationOf(s, padId).padElevation === 'number';
+  /** True when the site's stage needs its body's heights: a pad of it that states no elevation. */
+  const siteNeedsHeights = (s: LaunchSiteDef): boolean => padsOf(s).some((p) => !padStatesElevation(s, p.id));
   /** A pad's surface point and frame, body-fixed, at the height the site file states or the terrain has there now. */
   const padHeightOf = (s: LaunchSiteDef, padId?: string): number => {
     const l = padLocationOf(s, padId);
@@ -466,11 +487,17 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   const displayCraft = (snapshot: SimSnapshot, d: NonNullable<typeof display>): VesselSnapshot | null => {
     const body = snapshot.bodies.find((b) => b.id === site.bodyId);
     if (!body) return null;
-    // The craft stands on a pad of the sites' body, and the camera code asks that body's heights for every craft
-    // in the frame: on a height authority that holds its bodies lazily (the menu path's: homeHeights.ts) the
-    // craft arrives when its body is in; until then the turntable shows the pad.
-    const heights = deps.terrain();
-    if (!heights || !heights.bodyLoaded(site.bodyId)) return null;
+    // THE CRAFT STANDS ON ITS PAD'S STATED ELEVATION (builder 7, item 1: what the turntable waited for and why). Until
+    // now it waited for the WHOLE home body's heights (1,020 reads through the pack reader, 12.9 s of a cold page at
+    // 50 Mbit/s, run q5): the camera code asked a body's heights of every craft in the frame. It asks none of a body
+    // the authority does not hold since trailer-upstream's c3585759 (the chase rig, as camera/listener.ts: above the
+    // top of the body's range), and a pad that states its elevation (every pad of the sites' location files) needs
+    // no height for the craft's pose: the craft stands at once. Only a pad that stands at the natural height of its
+    // centre ('terrain') waits for its body's heights. The ground of the view is the terrain feature's: see `cover`.
+    if (!padStatesElevation(site, d.padId)) {
+      const heights = deps.terrain();
+      if (!heights || !heights.bodyLoaded(site.bodyId)) return null;
+    }
     const place = { body, site: site.id, pad: d.padId };
     const elevation = { padElevation: padHeightOf(site, d.padId) };
     // The pad turns with its body and the frame's origin moves: the craft is stated anew for every frame's body
@@ -491,34 +518,74 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
   /**
    * WHAT THE STAGE DRAWS NOW (`ShellDeps.heroShown`; request app-integration-41), as this frame's snapshot and the
    * scene's last frame say: the turntable's craft once it stands on its pad AND the vessel feature draws it (a craft
-   * is drawn whole or not at all); while its ground is on its way the turntable has no pose and the planet is drawn
-   * instead ('earth', `turntablePose`); a site once its body's heights are in; a pad once they are and the pads'
-   * structures are built. `arriving` says how far what is fetched for the hero asked has come, in pieces: the height
-   * reads answered of those asked while the ground is on its way, the craft's parts built of its parts after.
+   * is drawn whole or not at all); while its stage arrives under cover the planet held over it is what is seen
+   * ('earth', `cover`); a site at once, and a pad once the pads' structures are built (a site with a pad standing at
+   * the natural height of its centre: once its body's heights are in, as the turntable on such a pad). `arriving`
+   * says how far what is fetched for the hero asked has come, in pieces: under cover the craft's parts built and the
+   * view's tiles resident, of both; the craft's parts built of its parts after; the height reads where they are waited for.
    */
+  /**
+   * THE TURNTABLE'S ARRIVAL UNDER COVER (builder 7, item 1: the turntable stands when the ground under its pad is in).
+   * The terrain loads the ground of the CAMERA's view: its selection is culled against the camera's frustum and its
+   * horizon, and it has no view ahead for an eye that is not the camera's (request terrain-render-16). So the ground
+   * of the turntable's view comes in only once the camera is there - and a turntable whose stage has not been seen
+   * whole on this page is approached UNDER COVER: one frame where the camera is is kept ('arming'), the camera goes
+   * to the turntable's pose under that frame held at full opacity ('held': stageFade.ts `hold`), and when the stage
+   * there is whole - the craft drawn, every map on screen at least in its reduced copy, every tile of the view and
+   * every material scale it shows in, the exposure on its target - the held frame is blended away. The shell is told
+   * meanwhile that the planet is drawn, with how far the arrival has come. A cover the player leaves (another screen)
+   * ends where it began: the camera goes on from the pose of the held frame.
+   */
+  let cover: { phase: 'arming' | 'held'; key: string; from: EyePose | null } | null = null;
+  /** Turntables (a display pad, or the flown craft) whose stage was seen whole on this page: glided to as before. */
+  const stageSeen = new Set<string>();
+  /** The cover was shown over the last frame (its end is a change of the stage: `afterRender`). */
+  let coverShown = false;
+  /** The turntable's craft was drawn whole on its ground (`MenuHost.heroArrived`). */
+  let heroArrived = false;
+  /** Covers ended with the stage whole, and left (the hero changed first), for the hooks. */
+  const coverCounts = { whole: 0, left: 0 };
+  /** Which turntable a vessel is: its display pad, or the vessel itself. */
+  const turntableKey = (vessel: VesselSnapshot): string => (vessel.presentation === true && display ? `pad:${display.padId}` : `vessel:${vessel.id}`);
+  /** The turntable's stage at the camera's pose, whole: what the cover waits for. Pieces in of pieces needed meanwhile. */
+  const turntableStage = (vessel: VesselSnapshot): { whole: boolean; done: number; total: number } => {
+    const a = deps.stageArrival();
+    const g = deps.viewGround(vessel.bodyId);
+    const parts = vessel.parts.length;
+    const built = a.vesselsWaiting > 0 ? Math.max(0, parts - a.partsBuilding) : parts;
+    const whole = cover?.phase === 'held' && a.vesselsWaiting === 0 && a.mapsUnseen === 0 && g.complete && !arriving;
+    return { whole, done: built + Math.min(g.resident, g.wanted), total: parts + g.wanted };
+  };
+
   const drawnStage = (): HeroShown => {
     const none = { vehicleId: null, siteId: null, padId: null };
     if (!owns || transit) return { subject: 'flight', ...none, arriving: null };
     const a = deps.stageArrival();
     const ground: HeroShown['arriving'] = { unit: 'pieces', done: a.heightsAnswered, total: a.heightsAsked > 0 ? a.heightsAsked : null };
-    const loaded = (bodyId: string): boolean => {
+    // (A site whose pads all state their elevation needs no height of its body: its ground is the terrain's tiles.)
+    const loaded = (s: LaunchSiteDef): boolean => {
+      if (!siteNeedsHeights(s)) return true;
       const t = deps.terrain();
-      return t !== null && t.bodyLoaded(bodyId);
+      return t !== null && t.bodyLoaded(s.bodyId);
     };
     switch (hero.subject) {
       case 'turntable': {
         const vessel = turntableVessel(hero.vehicleId);
         if (!vessel) return { subject: 'earth', ...none, arriving: ground };
+        if (cover) {
+          const st = turntableStage(vessel);
+          return { subject: 'earth', ...none, arriving: { unit: 'pieces', done: st.done, total: st.total } };
+        }
         if (a.vesselsWaiting > 0) return { subject: 'turntable', ...none, arriving: { unit: 'pieces', done: Math.max(0, vessel.parts.length - a.partsBuilding), total: vessel.parts.length } };
         return { subject: 'turntable', vehicleId: vessel.vehicleId, siteId: null, padId: null, arriving: null };
       }
       case 'site': {
         const s = siteOf(hero.siteId);
-        return loaded(s.bodyId) ? { subject: 'site', vehicleId: null, siteId: s.id, padId: null, arriving: null } : { subject: 'site', ...none, arriving: ground };
+        return loaded(s) ? { subject: 'site', vehicleId: null, siteId: s.id, padId: null, arriving: null } : { subject: 'site', ...none, arriving: ground };
       }
       case 'pad': {
         const s = siteOf(hero.siteId);
-        if (!loaded(s.bodyId)) return { subject: 'pad', ...none, arriving: ground };
+        if (!loaded(s)) return { subject: 'pad', ...none, arriving: ground };
         if (a.siteBuilding > 0) return { subject: 'pad', ...none, arriving: { unit: 'pieces', done: 0, total: null } };
         return { subject: 'pad', vehicleId: null, siteId: s.id, padId: hero.padId, arriving: null };
       }
@@ -816,6 +883,8 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
           return;
         }
         case 'transit':
+          // (A transit begun under the turntable's cover sets off from the pose of the frame the cover holds.)
+          leaveCover();
           // (The briefing's "YOU START" choice, once the intent carries it: request shell-menu-11.)
           startTransit(i.request, startViewOf(i));
           return;
@@ -918,8 +987,69 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     }
   };
 
+  /**
+   * The cover's step, at the head of a menu frame (see `cover`): begun for a turntable whose stage was never seen whole
+   * on this page; 'arming' for the one frame that is kept, then 'held' with the camera at the turntable until the
+   * stage there is whole (it is then seen, and the craft has arrived) or the hero is another (the camera goes on from
+   * the held frame's pose).
+   */
+  /** What the cover still waits for, in words (the hooks). */
+  const coverWaiting = (): string[] => {
+    const vessel = hero.subject === 'turntable' ? turntableVessel(hero.vehicleId) : null;
+    if (!vessel) return ['the craft'];
+    const a = deps.stageArrival();
+    const g = deps.viewGround(vessel.bodyId);
+    const out: string[] = [];
+    if (cover?.phase !== 'held') out.push('the cover');
+    if (a.vesselsWaiting > 0) out.push(`the craft's parts (${a.partsBuilding} building)`);
+    if (a.mapsUnseen > 0) out.push(`maps not on screen (${a.mapsUnseen})`);
+    if (!g.complete) out.push(`the ground (${g.resident} of ${g.wanted} tiles, or a material scale)`);
+    if (arriving) out.push('the exposure');
+    return out;
+  };
+  /** The cover is left before its stage was whole (another hero, a transit): the view goes on from the pose of the frame it held. */
+  const leaveCover = (): void => {
+    if (!cover) return;
+    if (cover.phase === 'held' && cover.from) lastPose = cover.from;
+    cover = null;
+    coverCounts.left++;
+  };
+  const stepCover = (): void => {
+    const vessel = hero.subject === 'turntable' ? turntableVessel(hero.vehicleId) : null;
+    const key = vessel ? turntableKey(vessel) : null;
+    if (cover && cover.key !== key) {
+      leaveCover();
+      startGlide();
+    }
+    if (!cover && vessel && key !== null && !stageSeen.has(key)) {
+      cover = { phase: 'arming', key, from: lastPose };
+      glide = null;
+      return;
+    }
+    if (cover?.phase === 'arming') {
+      cover.phase = 'held';
+      arriving = true;
+      return;
+    }
+    if (cover?.phase === 'held' && vessel && turntableStage(vessel).whole) {
+      stageSeen.add(cover.key);
+      cover = null;
+      heroArrived = true;
+      coverCounts.whole++;
+    }
+  };
+
   const menuFrame = (dt: number): void => {
     const earth = bodyOf(site);
+    stepCover();
+    if (cover) {
+      // Under cover: 'arming' keeps the camera where it is for the frame that is kept; 'held' puts it at the turntable.
+      const turntable = cover.phase === 'held' ? turntablePose(hero) : null;
+      glide = null;
+      if (turntable) place(turntable, lensFor(hero), heroHint(hero));
+      else place(current(), lens, heroHint(hero));
+      return;
+    }
     let target = eyeFor(hero);
     const shift = lensFor(hero);
     // The turntable's pose comes with its craft (the planet is framed until the craft's ground is in): A GLIDE WHOSE
@@ -977,9 +1107,19 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
     stageMayChange() {
       return owns && transit === null && glide === null && lastStage !== '' && lastStage !== askedKey();
     },
+    stageHeld() {
+      return owns && transit === null && cover !== null && cover.phase === 'held';
+    },
+    get heroArrived() {
+      return heroArrived;
+    },
     afterRender() {
       const now = stageKey(drawnStage());
-      const changed = lastStage !== '' && now !== lastStage && owns && transit === null && glide === null;
+      // (The end of a cover is a change of the stage, whole or left: the frame it held is blended away.)
+      const held = owns && transit === null && cover !== null && cover.phase === 'held';
+      const uncovered = coverShown && !held;
+      coverShown = held;
+      const changed = uncovered || (lastStage !== '' && now !== lastStage && owns && transit === null && glide === null);
       lastStage = now;
       return changed;
     },
@@ -1065,11 +1205,16 @@ export function createMenuHost(deps: MenuDeps): MenuHost {
       opening: opening.phase,
       flown,
       acknowledged: acknowledged.slice(),
-      hero: { ...hero, lens, gliding: glide !== null, arriving: arriving && !transit && owns },
+      // (A stage under cover is still arriving: what is seen is the frame the cover holds.)
+      hero: { ...hero, lens, gliding: glide !== null, arriving: (arriving || cover !== null) && !transit && owns },
       display: display ? { ...display } : null,
       // What the stage draws (the shell's `heroShown`) and the stage's cross-fades (request app-integration-41).
       heroShown: drawnStage(),
       stageFade: deps.fadeStats?.() ?? null,
+      // The turntable's arrival under cover (builder 7): its phase, what it waits for, the turntables seen whole.
+      cover: cover ? { phase: cover.phase, key: cover.key, waiting: coverWaiting() } : null,
+      covers: { ...coverCounts, seen: [...stageSeen] },
+      heroArrived,
       spawnAnswerMs,
       sites: sites.map((s) => ({ id: s.id, name: s.name, pads: padsOf(s).map((p) => ({ id: p.id, name: p.name, class: p.class })) })),
       homeSite: site.id,
