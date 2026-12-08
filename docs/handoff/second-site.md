@@ -15,6 +15,17 @@ then `terrain-render-13` if context carries. The first lines (STATE) are always 
   (`out/screens/second-site/b3-foam-c503b6d5/`: 01cb1046's tree but src/render/ocean as in 254be65b - the same cameras).
   Item 3's first cure committed (cfb93dac; unit-proved, NOT FLOWN). Item 2 named (B3.2). Item 4: variant pages ready
   (f6695a88: the Moon's reliefShadowFar 0; be7e94b9: reliefShadow 0), NOT FLOWN. Context left: about 35 %.
+- j3 (pages of 01cb1046 = the ocean as it stands, `logs/b3-j3.log`): the foam group GREEN, its 24 measures valid,
+  foamRadiance / whiteCard max 0.22 (Madrakah in its cliff's shadow) to 0.98 (Ka Lae, low sun from the land, at the
+  fade band); THE SHEETS (before 254be65b's ocean, j2 | after, j3): `out/screens/second-site/b3-foam/{kalae,madrakah}-
+  {noon,lowsea,lowland}.png`, the 10 s sequence `kalae-sequence-01cb1046.png` (cropped to the surf:
+  `kalae-sequence-crop-01cb1046.png`). At Ka Lae the after arm is exposed 0.25 to 0.7 EV brighter than the before (land
+  pixels 1.19 / 1.33 / 1.62 x at 100 m / 600 m / 2 km; Madrakah's arms alike): the meter, not the shading (the clipped
+  white sheets of the before pulled it down; the spec now logs each picture's ev100 to show it). The pool at the right
+  edge of Ka Lae's 100 m view keeps some lace: it lies at the frame's edge, where a probe off the frame counts as open.
+  THE SPLASH SPEC (tests/browser/ocean/splash.spec.ts) FAILED ON BOTH ARMS AT ITS START ("sampleSurface: the near field
+  is not active": 90 frames are not always enough for the near sea since the first-frame round): it now waits for the
+  near field; the splashdown before | after is to be flown.
 - j2 (pages of 5facf8b6, `logs/b3-j2-foam.log`): ITS AFTER PICTURES ARE VOID but the first - the exposure the measure
   pinned was not given back to the meter by releasing it (every next view exposed as the one before); the shelter of
   04f046a4 probed up-swell, and the unrefracted swell at Ka Lae does not come from the sea: nearly all the surf went.

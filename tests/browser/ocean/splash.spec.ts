@@ -15,6 +15,9 @@ test('splash: cavity, ring waves and a foam patch at the impact, as a time seque
   await assertDiscreteGpu(page);
   await page.evaluate(() => document.body.classList.add('shot'));
   await page.evaluate(() => window.__test!.waitFrames(90));
+  // (The near sea is begun after the first frame and built in a worker - first-frame round: 90 frames are not always
+  // enough for it, and sampleSurface throws while the near field is not active. Seen 2026-12-08, second-site builder 3.)
+  await page.waitForFunction(() => window.__ocean!.ocean!.debug.state().active && window.__test!.isIdle(), undefined, { timeout: 180_000 });
   const before = await page.evaluate(() => window.__test!.hdrStats());
   expect(before.nanPixels).toBe(0);
   /**

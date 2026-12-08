@@ -129,7 +129,8 @@ async function shot(page: Page, name: string): Promise<void> {
   const file = path.join(process.cwd(), 'out', 'screens', 'second-site', tag, `${name}.png`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, image);
-  console.log(`[second-site] ${file} mean ${pngStats(image).meanLuma.toFixed(1)}`);
+  const ev = await page.evaluate(() => (window as Window & { __lab?: { renderer: { exposureInfo(): { ev100: number } } } }).__lab?.renderer.exposureInfo().ev100 ?? null);
+  console.log(`[second-site] ${file} mean ${pngStats(image).meanLuma.toFixed(1)} ev100 ${ev === null ? '-' : ev.toFixed(3)}`);
 }
 
 /** Fail at once when the ocean does not draw (a page error, or no near field): every picture after it would be void. */
